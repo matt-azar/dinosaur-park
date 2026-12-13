@@ -756,7 +756,10 @@ func _view_test() -> void:
 		var tower := _buy_building("viewing_tower", Vector2i(cx + 1, 24), true, false, 16)
 		# The Viewing Dome tool: the first click only chooses the entrance's
 		# place, the second builds the dome and the entrance and charges for both.
-		var door_at := _free_spot("dome_entrance", Vector2i(cx - 1, 20), true)
+		# Where the tool, held there, turns the entrance to face the path.
+		var door_at := ParkMap.first_in_rings(Vector2i(cx - 1, 20), 8, func(at: Vector2i) -> bool:
+			var r := BuildTool.fit_turn("dome_entrance", at, 0)
+			return BuildTool.site_problem("dome_entrance", BuildTool.held_origin("dome_entrance", at, r), r) == "")
 		var dome_at := _free_spot("viewing_dome", Vector2i(cx - 10, 22), false)
 		var before := Game.buildings.size()
 		var money := Game.money
@@ -767,6 +770,7 @@ func _view_test() -> void:
 		build_tool._place_building()
 		var staged: bool = Game.buildings.size() == before and build_tool.door_spot == door_at and Game.money == money
 		build_tool._hover_cell = dome_at + Vector2i.ONE
+		build_tool.rot = 0   # the entrance was turned to face the path, the dome keeps its turn
 		build_tool._place_building()
 		var dome := map.building_at(dome_at)
 		var door := map.building_at(door_at)

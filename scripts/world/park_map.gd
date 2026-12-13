@@ -2840,14 +2840,18 @@ func footprint_fenced(origin: Vector2i, size: Vector2i) -> bool:
 	return false
 
 
-## Whether a cell beside the footprint (not diagonal) satisfies `test`.
-func _footprint_touches(origin: Vector2i, size: Vector2i, test: Callable, moving: Building = null) -> bool:
+## Whether a cell beside the footprint (not diagonal) satisfies `test`. With
+## `front` (a turn, 0-3), only the cells along the side a building turned so
+## faces (Building.FRONTS): the side its door is on.
+func _footprint_touches(origin: Vector2i, size: Vector2i, test: Callable, moving: Building = null, front := -1) -> bool:
 	var own := Rect2i(moving.origin, moving.size) if moving != null and moving.data.has("walks") else Rect2i()
 	for z in range(origin.y - 1, origin.y + size.y + 1):
 		for x in range(origin.x - 1, origin.x + size.x + 1):
 			var inside_x := x >= origin.x and x < origin.x + size.x
 			var inside_z := z >= origin.y and z < origin.y + size.y
 			if inside_x == inside_z:
+				continue
+			if front >= 0 and not Building.on_front(origin, size, front, Vector2i(x, z)):
 				continue
 			if own.has_point(Vector2i(x, z)):
 				continue   # a footpath of the building being moved: it goes with it
@@ -2856,23 +2860,28 @@ func _footprint_touches(origin: Vector2i, size: Vector2i, test: Callable, moving
 	return false
 
 
-## A path beside the footprint that guests can step from into it: one behind
-## a fence is no door (access_cells would find none).
-func footprint_touches_path(origin: Vector2i, size: Vector2i, moving: Building = null) -> bool:
-	var door := func(o: Vector2i) -> bool:
-		if not is_staff_cell(o):
-			return false
-		var c := Vector2i(clampi(o.x, origin.x, origin.x + size.x - 1), clampi(o.y, origin.y, origin.y + size.y - 1))
-		return fence_between(c, o) <= 0.0
-	return _footprint_touches(origin, size, door, moving)
+## Whether `o`, a cell beside the footprint, is a path guests can step from
+## into it: one behind a fence is no door (access_cells would find none).
+func is_path_door(origin: Vector2i, size: Vector2i, o: Vector2i) -> bool:
+	if not is_staff_cell(o):
+		return false
+	var c := Vector2i(clampi(o.x, origin.x, origin.x + size.x - 1), clampi(o.y, origin.y, origin.y + size.y - 1))
+	return fence_between(c, o) <= 0.0
+
+
+## A path beside the footprint that guests can step from into it (`is_path_door`);
+## with `front`, on the building's front (see _footprint_touches).
+func footprint_touches_path(origin: Vector2i, size: Vector2i, moving: Building = null, front := -1) -> bool:
+	return _footprint_touches(origin, size, func(o: Vector2i) -> bool: return is_path_door(origin, size, o), moving, front)
 
 
 func footprint_touches_track(origin: Vector2i, size: Vector2i) -> bool:
 	return _footprint_touches(origin, size, is_track)
 
 
-func footprint_touches_road(origin: Vector2i, size: Vector2i) -> bool:
-	return _footprint_touches(origin, size, is_road)
+## A road beside the footprint; with `front`, on the building's front.
+func footprint_touches_road(origin: Vector2i, size: Vector2i, front := -1) -> bool:
+	return _footprint_touches(origin, size, is_road, null, front)
 
 
 func place_building(b: Building) -> void:

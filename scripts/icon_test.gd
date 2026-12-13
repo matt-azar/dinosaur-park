@@ -38,7 +38,7 @@ func _process(_delta: float) -> void:
 		chips += String(c[0]) + "|"
 	if not chips.contains("$7,000") or not chips.contains("$1,200 a day") or not chips.contains(" x "):
 		fails.append("restaurant chips: " + chips)
-	if (rest["needs"] as Array).is_empty() or String(rest["needs"][0][0]) != "Must touch a path" or String(rest["text"]).contains("Must touch"):
+	if (rest["needs"] as Array).is_empty() or String(rest["needs"][0][0]) != "Must face a path" or String(rest["text"]).contains("Must face"):
 		fails.append("restaurant needs: %s / %s" % [rest["needs"], rest["text"]])
 	# The flyout's buttons wear their pictures, and pointing shows the card.
 	main.build_tool.set_tool("building", "restaurant")

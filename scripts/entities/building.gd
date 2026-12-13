@@ -71,14 +71,44 @@ func gate_cell() -> Vector2i:
 	return front_cell(type, origin, rot)
 
 
+## The way a building turned `r` quarter turns faces, in cells: its model's
+## front (+Z, where the door is) turned with it.
+const FRONTS: Array[Vector2i] = [Vector2i(0, 1), Vector2i(1, 0), Vector2i(0, -1), Vector2i(-1, 0)]
+
+
 ## The cell just outside the middle of a building's front (the side it faces).
 static func front_cell(t: String, o: Vector2i, r: int) -> Vector2i:
 	var s := footprint(t, r)
-	var fronts: Array[Vector2i] = [Vector2i(0, 1), Vector2i(1, 0), Vector2i(0, -1), Vector2i(-1, 0)]
-	var f := fronts[r % 4]
+	var f := FRONTS[r % 4]
 	var mid := Vector2(o) + Vector2(s) * 0.5
 	var p := mid + Vector2(f) * ((s.x if f.x != 0 else s.y) * 0.5 + 0.5)
 	return Vector2i(floori(p.x), floori(p.y))
+
+
+## Whether cell `c` lies just outside the front of a footprint at `o` of
+## `size` turned `r` (along the whole side, corners not included).
+static func on_front(o: Vector2i, size: Vector2i, r: int, c: Vector2i) -> bool:
+	match r % 4:
+		0:
+			return c.y == o.y + size.y and c.x >= o.x and c.x < o.x + size.x
+		1:
+			return c.x == o.x + size.x and c.y >= o.y and c.y < o.y + size.y
+		2:
+			return c.y == o.y - 1 and c.x >= o.x and c.x < o.x + size.x
+		_:
+			return c.x == o.x - 1 and c.y >= o.y and c.y < o.y + size.y
+
+
+## The cells just outside the front of a building of type `t` at `o` turned `r`
+## (the side `on_front` takes).
+static func front_cells(t: String, o: Vector2i, r: int) -> Array[Vector2i]:
+	var size := footprint(t, r)
+	var out: Array[Vector2i] = []
+	for z in range(o.y - 1, o.y + size.y + 1):
+		for x in range(o.x - 1, o.x + size.x + 1):
+			if on_front(o, size, r, Vector2i(x, z)):
+				out.append(Vector2i(x, z))
+	return out
 
 
 func setup(t: String, o: Vector2i, r := 0, theme_key := VenueDesign.DEFAULT) -> void:

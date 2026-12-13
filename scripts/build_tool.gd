@@ -96,6 +96,7 @@ var _flatten_target := 0.0
 var _brush_timer := 0.0
 var _last_paint := Vector2i(-99, -99)
 var _preview_key := ""
+var _faced := ""   # the type, cell and turn _face_path last turned for
 var _preview_mesh := ArrayMesh.new()
 
 
@@ -185,8 +186,8 @@ func _dome_under_cursor() -> Building:
 ## Why the chosen entrance can't serve a dome at `origin` (of `size`), or "".
 func _door_problem(origin: Vector2i, size: Vector2i) -> String:
 	var door_size := Building.footprint("dome_entrance", door_rot)
-	if not Game.map.footprint_ok(door_spot, door_size) or not Game.map.footprint_touches_path(door_spot, door_size):
-		return "The entrance's place is no longer clear and beside a path. Press Esc and choose another."
+	if site_problem("dome_entrance", door_spot, door_rot) != "":
+		return "The entrance's place is no longer clear and facing a path. Press Esc and choose another."
 	if Rect2i(door_spot, door_size).intersects(Rect2i(origin, size)):
 		return "The dome goes inside an enclosure, away from its entrance."
 	var gap := (Vector2(door_spot) + Vector2(door_size) * 0.5).distance_to(Vector2(origin) + Vector2(size) * 0.5)
@@ -1133,8 +1134,14 @@ func _bulldoze_area() -> void:
 
 
 func _building_origin() -> Vector2i:
-	var size := Building.footprint(placing(), rot)
-	return _hover_cell - Vector2i((size.x - 1) / 2, (size.y - 1) / 2)
+	return held_origin(placing(), _hover_cell, rot)
+
+
+## The origin of a building of `type` turned `r` as the tools hold it: centered
+## on cell `at` (the one under the pointer), a cell back where it is even.
+static func held_origin(type: String, at: Vector2i, r: int) -> Vector2i:
+	var size := Building.footprint(type, r)
+	return at - Vector2i((size.x - 1) / 2, (size.y - 1) / 2)
 
 
 func _building_problem(origin: Vector2i) -> String:
@@ -1161,11 +1168,67 @@ static func site_problem(type: String, origin: Vector2i, r: int, moving: Buildin
 	if not Game.map.footprint_ok(origin, size, moving):
 		return "Can't build there: needs clear, dry, fairly level ground."
 	var kind: String = info["kind"]
-	if (kind in PATH_KINDS or kind == "bus_stop") and not info.has("walks") and not Game.map.footprint_touches_path(origin, size, moving):
-		return "%s must be built next to a path." % info["name"]
-	if (kind == "bus_stop" or kind == "bus_depot") and not Game.map.footprint_touches_road(origin, size):
-		return "%s must be built next to a road." % info["name"]
+	var name: String = info["name"]
+	var face := faces(type)
+	var map := Game.map
+	if (kind in PATH_KINDS or kind == "bus_stop") and not info.has("walks"):
+		if not map.footprint_touches_path(origin, size, moving):
+			return "%s must be built next to a path%s." % [name, ", facing it" if face == "path" else ""]
+		if face == "path" and not map.footprint_touches_path(origin, size, moving, r):
+			return "%s must face the path, with its front (yellow) on it." % name
+	if kind == "bus_stop" or kind == "bus_depot":
+		if not map.footprint_touches_road(origin, size):
+			return "%s must be built next to a road, facing it." % name
+		if not map.footprint_touches_road(origin, size, r):
+			return "%s must face the road, with its front (yellow) on it." % name
 	return ""
+
+
+## Which way the front (the door) of a building of `type` must face where it
+## is built or moved: "path", "road", or "" for no rule. Matt, 2026-12-13:
+## buildings that need a path or a road are placed in the right orientation,
+## not with their backs to it. A Bus Stop or a Bus Depot faces its road (a
+## stop's path may be on any side). Every other building that must touch a
+## path faces it, except those with footpaths of their own (the Grand Garden)
+## and those that look the same from every side (data "any_side": the gazebo,
+## the round gardens, the egg nest, the picnic tables, the tower, whose
+## stairs turn to the path, Deck._tower_way). Buildings that stood with their
+## backs to the path before the rule (old saves) stay as they are and work as
+## before. Moving one lets it be turned.
+static func faces(type: String) -> String:
+	var info: Dictionary = Game.BUILDINGS[type]
+	var kind: String = info["kind"]
+	if kind == "bus_stop" or kind == "bus_depot":
+		return "road"
+	if kind in PATH_KINDS and not info.has("walks") and not info.get("any_side", false):
+		return "path"
+	return ""
+
+
+## Whether `b` stands with its back (or side) to the path or road it must face
+## and its front on none: one built before the rule, from an old save. It
+## works as before. The inspector says so, and moving it turns it.
+static func faces_away(b: Building) -> bool:
+	var map := Game.map
+	match faces(b.type):
+		"path":
+			return map.footprint_touches_path(b.origin, b.size) and not map.footprint_touches_path(b.origin, b.size, null, b.rot)
+		"road":
+			return map.footprint_touches_road(b.origin, b.size) and not map.footprint_touches_road(b.origin, b.size, b.rot)
+	return false
+
+
+## The turn from `r` on round (r, r + 1, ...) at which a building of `type`
+## held at cell `at` (`held_origin`) can stand, or `r` when none can. The
+## build and move tools turn a building that must face a path or road this
+## way as the pointer moves, so it faces one by itself, and the rotate key
+## steps on to the next turn that fits.
+static func fit_turn(type: String, at: Vector2i, r: int, moving: Building = null) -> int:
+	for k in 4:
+		var t := (r + k) % 4
+		if site_problem(type, held_origin(type, at, t), t, moving) == "":
+			return t
+	return r
 
 
 static func _rect_cells(origin: Vector2i, size: Vector2i) -> Array:
@@ -1273,11 +1336,11 @@ static func level_site(origin: Vector2i, size: Vector2i) -> void:
 
 
 func _relocate_origin() -> Vector2i:
-	var size := Building.footprint(moving.type, rot)
-	return _hover_cell - Vector2i((size.x - 1) / 2, (size.y - 1) / 2)
+	return held_origin(moving.type, _hover_cell, rot)
 
 
 func _place_relocate() -> void:
+	_face_path()
 	var b := moving
 	var why := move_problem(b)
 	if why == "":
@@ -1299,6 +1362,7 @@ func _place_relocate() -> void:
 
 
 func _place_building() -> void:
+	_face_path()
 	var origin := _building_origin()
 	var old := _dome_under_cursor()
 	if old != null:
@@ -1864,9 +1928,48 @@ func _select_at(follow: bool) -> void:
 const OK_COL := Color(0.3, 1.0, 0.4, 0.45)
 const BAD_COL := Color(1.0, 0.25, 0.2, 0.45)
 const NEUTRAL_COL := Color(1.0, 1.0, 1.0, 0.25)
+## A building's front, where it must face a path or road: where it meets one, and the rest.
+const DOOR_COL := Color(1.0, 0.82, 0.15, 0.7)
+const DOOR_DIM := Color(1.0, 0.82, 0.15, 0.3)
+
+
+## While the building or move tool holds a building that must face a path or
+## road (`faces`), it is turned to face one (`fit_turn`) whenever the pointer
+## or the turn changes. Where no turn fits it stays as the player turned it.
+func _face_path() -> void:
+	if not _hover_valid:
+		return
+	var type := ""
+	var who: Building = null
+	if tool == "building" and _dome_under_cursor() == null:
+		type = placing()
+	elif tool == "relocate" and is_instance_valid(moving):
+		type = moving.type
+		who = moving
+	if type == "" or faces(type) == "":
+		return
+	if "%s|%s|%d" % [type, _hover_cell, rot] == _faced:
+		return
+	rot = fit_turn(type, _hover_cell, rot, who)
+	_faced = "%s|%s|%d" % [type, _hover_cell, rot]
+
+
+## The cells along the front of a building that must face a path or road,
+## brighter where the front meets one.
+func _front_quads(mb: MeshBuilder, type: String, origin: Vector2i, r: int) -> void:
+	var face := faces(type)
+	if face == "":
+		return
+	var map := Game.map
+	var size := Building.footprint(type, r)
+	for c in Building.front_cells(type, origin, r):
+		if map.in_bounds(c):
+			var on := map.is_path_door(origin, size, c) if face == "path" else map.is_road(c)
+			_cell_quad(mb, c, DOOR_COL if on else DOOR_DIM)
 
 
 func _refresh_preview() -> void:
+	_face_path()
 	var key := "%s|%s|%s|%s|%s|%s|%s|%s|%s|%d|%d|%d|%s" % [tool, arg, _hover_valid, _hover_cell, _hover_vertex, _dragging, _drag_cell, _drag_vertex, rot, terrain_size, paint_size, path_width * 100 + rock_size * 10 + rock_shape, door_spot]
 	key += "|" + food_theme
 	if tool == "gate":
@@ -2123,6 +2226,8 @@ func _refresh_preview() -> void:
 				for z in range(origin.y, origin.y + size.y):
 					for x in range(origin.x, origin.x + size.x):
 						_cell_quad(mb, Vector2i(x, z), OK_COL if problem == "" else BAD_COL)
+				if old == null:
+					_front_quads(mb, type, origin, rot)
 				# A small arrow shows which way the front faces.
 				var front := Vector2(0, 1).rotated(-rot * PI * 0.5)
 				var mid := Vector3((origin.x + size.x * 0.5) * Game.CELL, 0, (origin.y + size.y * 0.5) * Game.CELL)
@@ -2136,6 +2241,8 @@ func _refresh_preview() -> void:
 				elif info.has("salaries"):
 					hint += ", wages $%d/day" % int(info["salaries"])
 				hint += ". %s rotates. " % Keys.short("rotate")
+				if faces(type) != "":
+					hint += "Its front (yellow) must face a %s. " % faces(type)
 				if VenueDesign.themed(arg):
 					hint += "Mouse wheel: style, now %s (Ctrl + wheel zooms). " % VenueDesign.THEMES[food_theme].name
 				if arg in GARDEN_SIZES:
@@ -2163,6 +2270,7 @@ func _refresh_preview() -> void:
 					for z in range(origin.y, origin.y + size.y):
 						for x in range(origin.x, origin.x + size.x):
 							_cell_quad(mb, Vector2i(x, z), OK_COL if problem == "" else BAD_COL)
+					_front_quads(mb, moving.type, origin, rot)
 					var front := Vector2(0, 1).rotated(-rot * PI * 0.5)
 					var mid := Vector3((origin.x + size.x * 0.5) * Game.CELL, 0, (origin.y + size.y * 0.5) * Game.CELL)
 					mid += Vector3(front.x, 0, front.y) * (maxi(size.x, size.y) * Game.CELL * 0.5 + 0.6)

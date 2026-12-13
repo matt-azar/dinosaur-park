@@ -239,18 +239,18 @@ const BUILDINGS := {
 	"food_stand": {
 		"name": "Food Stand", "kind": "shop", "serves": "hunger", "price": 24,
 		"cost": 2500, "upkeep": 300, "size": Vector2i(2, 2), "color": Color(0.85, 0.42, 0.2),
-		"desc": "Feeds hungry guests and earns money. Must touch a path.",
+		"desc": "Feeds hungry guests and earns money. Must face a path.",
 	},
 	"restroom": {
 		"name": "Restrooms", "kind": "shop", "serves": "bladder", "price": 0,
 		"cost": 1500, "upkeep": 200, "size": Vector2i(2, 2), "color": Color(0.3, 0.52, 0.78),
-		"desc": "Guests get unhappy without one. Must touch a path.",
+		"desc": "Guests get unhappy without one. Must face a path.",
 	},
 	# Medical care (guests' emergencies: see Medical).
 	"first_aid": {
 		"name": "First Aid Clinic", "kind": "clinic", "serves": "first_aid", "salaries": 350,
 		"cost": 4000, "upkeep": 200, "size": Vector2i(3, 2), "color": Color(0.2, 0.55, 0.38),
-		"desc": "A paramedic in a buggy treats guests who fall ill or are hurt within about 180 m and brings serious cases here. Guests left without help think much worse of the park. Must touch a path.",
+		"desc": "A paramedic in a buggy treats guests who fall ill or are hurt within about 180 m and brings serious cases here. Guests left without help think much worse of the park. Must face a path.",
 	},
 	"helipad": {
 		"name": "Helipad", "kind": "helipad", "salaries": 400,
@@ -263,7 +263,7 @@ const BUILDINGS := {
 	"souvenir_shop": {
 		"name": "Souvenir Shop", "kind": "shop", "serves": "souvenir",
 		"cost": 3500, "upkeep": 480, "size": Vector2i(2, 2), "color": Color(0.7, 0.35, 0.65),
-		"desc": "Sells postcards, key chains, T-shirts, plush dinosaurs, field guides and fossil casts. Excited guests come in to look, and many buy. Must touch a path.",
+		"desc": "Sells postcards, key chains, T-shirts, plush dinosaurs, field guides and fossil casts. Excited guests come in to look, and many buy. Must face a path.",
 		"items": [
 			{"id": "postcards", "name": "Postcards", "price": 8, "age": [0.3, 0.8, 1.3], "tourist": 0.3, "taste": {"nature": 0.4, "learner": 0.2}},
 			{"id": "keychain", "name": "Key chain", "price": 18, "age": [0.9, 0.7, 0.3], "taste": {"thrill": 0.3}},
@@ -276,15 +276,15 @@ const BUILDINGS := {
 	"drinks_stand": {
 		"name": "Drinks Stand", "kind": "shop", "serves": "thirst", "price": 12,
 		"cost": 1800, "upkeep": 180, "size": Vector2i(1, 1), "color": Color(0.3, 0.7, 0.85),
-		"desc": "Sells cold drinks to thirsty guests. Must touch a path.",
+		"desc": "Sells cold drinks to thirsty guests. Must face a path.",
 	},
 	"restaurant": {
 		"name": "Restaurant", "kind": "shop", "serves": "meal", "price": 60, "also": ["bladder"],
 		"cost": 7000, "upkeep": 1200, "size": Vector2i(3, 2), "color": Color(0.75, 0.25, 0.22),
-		"desc": "A sit-down meal that feeds guests, quenches thirst and rests tired feet. Any guest can use its restrooms. Must touch a path.",
+		"desc": "A sit-down meal that feeds guests, quenches thirst and rests tired feet. Any guest can use its restrooms. Must face a path.",
 	},
 	"picnic_area": {
-		"name": "Picnic Area", "kind": "rest", "serves": "rest", "price": 0,
+		"name": "Picnic Area", "kind": "rest", "any_side": true, "serves": "rest", "price": 0,
 		"cost": 800, "upkeep": 40, "size": Vector2i(2, 2), "color": Color(0.55, 0.38, 0.22),
 		"desc": "Benches and tables where tired guests sit down for free. Must touch a path.",
 	},
@@ -294,7 +294,7 @@ const BUILDINGS := {
 	"garden": {
 		"name": "Fountain Garden", "kind": "decor", "scenery": "garden", "tend": true,
 		"cost": 1200, "upkeep": 60, "size": Vector2i(2, 2), "color": Color(0.85, 0.4, 0.6),
-		"desc": "Flowers and a fountain. Guests walking past enjoy the park a little more. Landscapers keep it tidy. Must touch a path. The mouse wheel switches to the 9 x 9 Grand Garden.",
+		"desc": "Flowers and a fountain. Guests walking past enjoy the park a little more. Landscapers keep it tidy. Must face a path. The mouse wheel switches to the 9 x 9 Grand Garden.",
 	},
 	"grand_garden": {
 		"name": "Grand Garden", "kind": "decor", "scenery": "garden", "tend": true, "walks": true, "also": ["rest"],
@@ -302,33 +302,33 @@ const BUILDINGS := {
 		"desc": "A large formal garden. A footpath from each side leads to a loop around the fountain in the middle, and guests walk through it. Tired guests rest on its benches for free. Landscapers keep it tidy.",
 	},
 	"flower_garden": {
-		"name": "Flower Garden", "kind": "decor", "scenery": "garden", "tend": true,
+		"name": "Flower Garden", "kind": "decor", "any_side": true, "scenery": "garden", "tend": true,
 		"cost": 2400, "upkeep": 100, "size": Vector2i(3, 3), "color": Color(0.9, 0.5, 0.3),
 		"desc": "Formal flower beds around a sundial. Each kind of decoration a guest walks past adds a little to the visit. Landscapers keep it tidy. Must touch a path.",
 	},
 	"topiary": {
 		"name": "Topiary Garden", "kind": "decor", "scenery": "garden", "tend": true,
 		"cost": 1800, "upkeep": 80, "size": Vector2i(2, 2), "color": Color(0.3, 0.6, 0.3),
-		"desc": "A hedge clipped into a long-necked dinosaur. Each kind of decoration a guest walks past adds a little to the visit. Landscapers keep it trimmed. Must touch a path.",
+		"desc": "A hedge clipped into a long-necked dinosaur. Each kind of decoration a guest walks past adds a little to the visit. Landscapers keep it trimmed. Must face a path.",
 	},
 	"statue": {
 		"name": "Bronze Statue", "kind": "decor", "scenery": "sculpture",
 		"cost": 3000, "upkeep": 20, "size": Vector2i(2, 2), "color": Color(0.3, 0.45, 0.4),
-		"desc": "A life-size bronze horned dinosaur on a limestone plinth. Each kind of decoration a guest walks past adds a little to the visit. Needs no care. Must touch a path.",
+		"desc": "A life-size bronze horned dinosaur on a limestone plinth. Each kind of decoration a guest walks past adds a little to the visit. Needs no care. Must face a path.",
 	},
 	"fossil_display": {
 		"name": "Fossil Display", "kind": "decor", "scenery": "sculpture",
 		"cost": 2200, "upkeep": 20, "size": Vector2i(2, 1), "color": Color(0.85, 0.75, 0.5),
-		"desc": "A limestone slab with a fossil skeleton, under its own little roof. Each kind of decoration a guest walks past adds a little to the visit. Needs no care. Must touch a path.",
+		"desc": "A limestone slab with a fossil skeleton, under its own little roof. Each kind of decoration a guest walks past adds a little to the visit. Needs no care. Must face a path.",
 	},
 	# Out of the build menu (Matt, 2026-12-12: so Amenities fits in two rows). Parks that have one keep it.
 	"egg_sculpture": {
-		"name": "Egg Sculpture", "kind": "decor", "scenery": "sculpture", "hidden": true,
+		"name": "Egg Sculpture", "kind": "decor", "any_side": true, "scenery": "sculpture", "hidden": true,
 		"cost": 900, "upkeep": 10, "size": Vector2i(1, 1), "color": Color(0.9, 0.87, 0.75),
 		"desc": "Three giant stone eggs in a nest. Each kind of decoration a guest walks past adds a little to the visit. Needs no care. Must touch a path.",
 	},
 	"gazebo": {
-		"name": "Gazebo", "kind": "rest", "serves": "rest", "price": 0, "scenery": "gazebo",
+		"name": "Gazebo", "kind": "rest", "any_side": true, "serves": "rest", "price": 0, "scenery": "gazebo",
 		"cost": 1600, "upkeep": 50, "size": Vector2i(2, 2), "color": Color(0.5, 0.62, 0.5),
 		"desc": "A timber pavilion with benches where tired guests sit down for free. It counts as a decoration too. Must touch a path.",
 	},
@@ -338,17 +338,17 @@ const BUILDINGS := {
 	"dig_pit": {
 		"name": "Fossil Dig Pit", "kind": "play", "serves": "play", "price": 0, "play": "dig_pit",
 		"cost": 1800, "upkeep": 60, "size": Vector2i(3, 3), "color": Color(0.88, 0.78, 0.55),
-		"desc": "A sand pit where children dig up plaster bones. Free. Children who play here enjoy the visit more, and so do the adults with them. Must touch a path.",
+		"desc": "A sand pit where children dig up plaster bones. Free. Children who play here enjoy the visit more, and so do the adults with them. Must face a path.",
 	},
 	"playground": {
 		"name": "Dinosaur Playground", "kind": "play", "serves": "play", "price": 0, "play": "playground",
 		"cost": 3200, "upkeep": 90, "size": Vector2i(3, 3), "color": Color(0.45, 0.68, 0.4),
-		"desc": "A long-necked dinosaur slide and a rib-cage climbing frame. Free. Children who play here enjoy the visit more, and so do the adults with them. Must touch a path.",
+		"desc": "A long-necked dinosaur slide and a rib-cage climbing frame. Free. Children who play here enjoy the visit more, and so do the adults with them. Must face a path.",
 	},
 	"fossil_museum": {
 		"name": "Fossil Museum", "kind": "attraction", "serves": "museum", "price": 30,
 		"cost": 12000, "upkeep": 450, "size": Vector2i(3, 3), "color": Color(0.8, 0.72, 0.55),
-		"desc": "Skeletons and exhibits. Adds excitement even in a park with few dinosaurs. Must touch a path.",
+		"desc": "Skeletons and exhibits. Adds excitement even in a park with few dinosaurs. Must face a path.",
 	},
 	"resort": {
 		# $250 a night (Matt, 2026-12-11: hotels were too profitable at $500; the
@@ -357,15 +357,15 @@ const BUILDINGS := {
 		# Open to every guest, not just those staying: its restaurant, restrooms and lounge.
 		"also": ["meal", "bladder", "rest"], "meal_price": 60,
 		"cost": 90000, "upkeep": 6000, "salaries": 2000, "size": Vector2i(8, 6), "color": Color(0.35, 0.55, 0.7),
-		"desc": "A grand hotel with 48 rooms around a pool. Parties pay per night, and happy guests stay several days. Any guest can eat, rest, use the restrooms and shelter from storms here. Must touch a path.",
+		"desc": "A grand hotel with 48 rooms around a pool. Parties pay per night, and happy guests stay several days. Any guest can eat, rest, use the restrooms and shelter from storms here. Must face a path.",
 	},
 	"viewing_platform": {
 		"name": "Viewing Platform", "kind": "viewing",
 		"cost": 1200, "upkeep": 80, "size": Vector2i(1, 1), "color": Color(0.6, 0.45, 0.3),
-		"desc": "Guests on the path beside it enjoy dinosaurs twice as much.",
+		"desc": "Guests on the path beside it enjoy dinosaurs twice as much. Must face a path.",
 	},
 	"viewing_tower": {
-		"name": "Viewing Tower", "kind": "tower", "serves": "view",
+		"name": "Viewing Tower", "kind": "tower", "any_side": true, "serves": "view",
 		"view": {"range": 70.0, "bonus": 2.5, "height": 10.15, "time": 15.0},
 		"cost": 9000, "upkeep": 240, "size": Vector2i(3, 3), "color": Color(0.35, 0.55, 0.6),
 		"desc": "Stairs up to a roofed deck 9 m high. Guests see dinosaurs up to 70 m away and enjoy them 2.5 times as much. Must touch a path.",
@@ -373,23 +373,23 @@ const BUILDINGS := {
 	"viewing_dome": {
 		"name": "Viewing Dome", "kind": "dome",
 		"cost": 15000, "upkeep": 400, "size": Vector2i(3, 3), "color": Color(0.55, 0.7, 0.75),
-		"desc": "A glass dome inside an enclosure, reached by tunnel from an entrance outside the fence. Place the entrance beside a path first, then the dome within 30 tiles. Guests see the animals face to face, three times as thrilling. The price includes the entrance.",
+		"desc": "A glass dome inside an enclosure, reached by tunnel from an entrance outside the fence. Place the entrance facing a path first, then the dome within 30 tiles. Guests see the animals face to face, three times as thrilling. The price includes the entrance.",
 	},
 	"dome_entrance": {
 		"name": "Dome Entrance", "kind": "dome_entrance", "serves": "view",
 		"view": {"range": 40.0, "bonus": 3.0, "height": 1.80, "time": 20.0},
 		"cost": 2500, "upkeep": 80, "size": Vector2i(1, 2), "color": Color(0.55, 0.7, 0.75),
-		"desc": "Stairs down to the tunnel that leads to the nearest Viewing Dome (within 30 tiles). Must touch a path.",
+		"desc": "Stairs down to the tunnel that leads to the nearest Viewing Dome (within 30 tiles). Must face a path.",
 	},
 	"shelter": {
 		"name": "Storm Shelter", "kind": "shelter",
 		"cost": 1500, "upkeep": 60, "size": Vector2i(2, 2), "color": Color(0.35, 0.5, 0.4),
-		"desc": "Keeps nearby guests happy during storms. Must touch a path.",
+		"desc": "Keeps nearby guests happy during storms. Must face a path.",
 	},
 	"tour_station": {
 		"name": "Safari Tour Station", "kind": "tour", "serves": "tour", "price": 50,
 		"cost": 5000, "upkeep": 500, "size": Vector2i(2, 2), "color": Color(0.9, 0.7, 0.2),
-		"desc": "Runs jeep tours along tour track, even through enclosures. Must touch a path and tour track.",
+		"desc": "Runs jeep tours along tour track, even through enclosures. Must face a path and touch tour track.",
 	},
 	"balloon_field": {
 		"name": "Balloon Ride", "kind": "attraction", "serves": "view", "price": 60,
@@ -397,7 +397,7 @@ const BUILDINGS := {
 		"view": {"range": 95.0, "bonus": 2.5, "height": 28.0, "time": 60.0},
 		"balloon": {"parties": 3, "altitude": 28.0},
 		"cost": 14000, "upkeep": 220, "salaries": 500, "size": Vector2i(4, 4), "color": Color(0.8, 0.3, 0.2),
-		"desc": "A hot air balloon lifts up to 3 parties 28 m up and drifts over the nearest dinosaurs. Guests see animals up to 95 m away, 2.5 times as thrilling. Ticket per person. Must touch a path.",
+		"desc": "A hot air balloon lifts up to 3 parties 28 m up and drifts over the nearest dinosaurs. Guests see animals up to 95 m away, 2.5 times as thrilling. Ticket per person. Must face a path.",
 	},
 	"herbivore_feeder": {
 		"name": "Herbivore Feeder", "kind": "feeder", "diet": "herbivore",
@@ -443,17 +443,17 @@ const BUILDINGS := {
 	"cleaning_hut": {
 		"name": "Cleaning Hut", "kind": "cleaning", "salaries": 160,
 		"cost": 2000, "upkeep": 100, "size": Vector2i(2, 2), "color": Color(0.35, 0.6, 0.85),
-		"desc": "Two cleaners empty the bins and sweep the paths. A park copes with about 30 guests without cleaners, and each cleaner handles 80 more. Beyond that, guests start dropping litter. Cleaners sweep up whatever is dropped, wherever it lies. Must touch a path.",
+		"desc": "Two cleaners empty the bins and sweep the paths. A park copes with about 30 guests without cleaners, and each cleaner handles 80 more. Beyond that, guests start dropping litter. Cleaners sweep up whatever is dropped, wherever it lies. Must face a path.",
 	},
 	"bus_depot": {
 		"name": "Bus Depot", "kind": "bus_depot", "salaries": 240,
 		"cost": 6000, "upkeep": 300, "size": Vector2i(4, 2), "color": Color(0.2, 0.45, 0.75),
-		"desc": "Houses two park buses that run a line round the Bus Stops nearest it (build at least two), so guests and staff can reach the far side of a big park. Lines meet at a shared stop, where riders change. A bus never crosses a fence. Must touch a road.",
+		"desc": "Houses two park buses that run a line round the Bus Stops nearest it (build at least two), so guests and staff can reach the far side of a big park. Lines meet at a shared stop, where riders change. A bus never crosses a fence. Must face a road.",
 	},
 	"bus_stop": {
 		"name": "Bus Stop", "kind": "bus_stop",
 		"cost": 400, "upkeep": 20, "size": Vector2i(2, 1), "color": Color(0.2, 0.45, 0.75),
-		"desc": "Where guests and staff catch the park bus. Build two or more, each touching both a path and a road, and a Bus Depot. Guests take the bus when it saves them a long walk.",
+		"desc": "Where guests and staff catch the park bus. Build two or more, each facing a road with a path beside it, and a Bus Depot. Guests take the bus when it saves them a long walk.",
 	},
 	# A workshop with a garage for its two trucks (Matt, 2026-12-13: "Currently
 	# the trucks are parking in the road"): 5 x 3, the old 3 x 2 grown by the
@@ -482,12 +482,12 @@ const BUILDINGS := {
 	"guest_office": {
 		"name": "Guest Services Office", "kind": "guest_services", "salaries": 200,
 		"cost": 3000, "upkeep": 160, "size": Vector2i(2, 2), "color": Color(0.25, 0.5, 0.72),
-		"desc": "Two staff survey guests and write the Feedback report: what guests think and where the park loses stars. Without one you see only the rating. Must touch a path.",
+		"desc": "Two staff survey guests and write the Feedback report: what guests think and where the park loses stars. Without one you see only the rating. Must face a path.",
 	},
 	"security_post": {
 		"name": "Security Post", "kind": "security", "salaries": 360,
 		"cost": 4000, "upkeep": 160, "size": Vector2i(2, 2), "color": Color(0.22, 0.3, 0.5),
-		"desc": "Two guards patrol within 140 m and a third drives the cart. No theft from shops and the museum on their rounds. They calm guests who make a scene, up to 240 m away by cart. Guests feel safer near them. A loose dinosaur will not attack guests beside a guard. Guards give first aid. Must touch a path.",
+		"desc": "Two guards patrol within 140 m and a third drives the cart. No theft from shops and the museum on their rounds. They calm guests who make a scene, up to 240 m away by cart. Guests feel safer near them. A loose dinosaur will not attack guests beside a guard. Guards give first aid. Must face a path.",
 	},
 	# Staff housing (Matt, 2026-12-10; `Staff._house`): three floors of
 	# apartments. Staff with no bed in a lodge take Resort Hotel rooms free.

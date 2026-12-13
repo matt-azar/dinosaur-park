@@ -1288,7 +1288,7 @@ static func card_facts(e: Array) -> Dictionary:
 		var kept: PackedStringArray = []
 		for sentence in text.split(". ", false):
 			var line := sentence.strip_edges().trim_suffix(".")
-			if line.begins_with("Must touch") or line.begins_with("Needs no path"):
+			if line.begins_with("Must touch") or line.begins_with("Must face") or line.begins_with("Needs no path"):
 				needs.append([line, UiKit.TEXT if line.begins_with("Needs no") else UiKit.WARN])
 			else:
 				kept.append(line)
@@ -2874,6 +2874,8 @@ func _fill_building(body: VBoxContainer, b: Building) -> void:
 				_text(body, "  %s" % w.status, DIM)
 			_text(body, "%d piece%s of advice at the moment." % [m.items.size(), "" if m.items.size() == 1 else "s"])
 			_button(body, "Read the advice (%s)" % Keys.short("advice"), func() -> void: open_window("manager"), "Open the Manager window.")
+	if BuildTool.faces_away(b):
+		_text(body, "Faces away from the %s. Move it to turn it round." % BuildTool.faces(b.type), WARN)
 	if b.data.get("kind", "") != "entrance" and not (Game.reserve and not Livestock.is_feeder(b)):
 		_button(body, "Move  $%d" % BuildTool.move_cost(b), func() -> void: build_tool.start_relocate(b),
 			"Pick it up and right-click where it should stand. It keeps its staff, its books and its guests' bookings.").size_flags_horizontal = Control.SIZE_SHRINK_BEGIN

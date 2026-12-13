@@ -9,7 +9,10 @@ extends Node
 ##   takes its entrance's tunnel along and may not leave its reach. A garden
 ##   keeps its care and a Grand Garden its footpaths. An idle jeep drives to
 ##   its station's new place. Game.building_moved is emitted. All of it is
-##   the same after saving.
+##   the same after saving. Buildings face their path or road (Matt,
+##   2026-12-13): refused with their backs to it, turned to face it by the
+##   build and move tools, round ones on any side; one already standing
+##   with its back to the path (an old save) still serves and says so.
 ## Prints RELOCATETEST PASS or the checks that failed.
 
 var main: Node
@@ -90,7 +93,8 @@ func _setup() -> void:
 		line.append(Vector2i(x, c.y))
 	map.add_paths(line)
 
-	# --- The price.
+	# --- The price. (The stand stands with its back to the path, as in a
+	# park saved before buildings had to face it: it works all the same.)
 	_stand = BuildTool.spawn_building("food_stand", Vector2i(c.x - 20, c.y + 1))
 	var resort := BuildTool.spawn_building("resort", Vector2i(c.x - 4, c.y + 1))
 	var hq_like := BuildTool.spawn_building("drinks_stand", Vector2i(c.x - 16, c.y + 1))
@@ -104,9 +108,11 @@ func _setup() -> void:
 	_check("not off the path", BuildTool.move_site_problem(_stand, Vector2i(c.x - 20, c.y + 8), 0) != "")
 	_check("not where it stands", BuildTool.move_site_problem(_stand, _stand.origin, _stand.rot) != "")
 	_check("not onto another building", BuildTool.move_site_problem(_stand, resort.origin, 0) != "")
-	_check("turned on the spot", BuildTool.move_site_problem(_stand, _stand.origin, 1) == "")
-	_check("one cell along, over its own ground", BuildTool.move_site_problem(_stand, _stand.origin + Vector2i(1, 0), 0) == "")
-	_check("across the path", BuildTool.move_site_problem(_stand, Vector2i(c.x + 14, c.y - 2), 2) == "")
+	_check("turned on the spot to face the path", BuildTool.move_site_problem(_stand, _stand.origin, 2) == "")
+	_check("not turned on the spot to face along it", BuildTool.move_site_problem(_stand, _stand.origin, 1).contains("must face the path"))
+	_check("one cell along, over its own ground", BuildTool.move_site_problem(_stand, _stand.origin + Vector2i(1, 0), 2) == "")
+	_check("across the path", BuildTool.move_site_problem(_stand, Vector2i(c.x + 14, c.y - 2), 0) == "")
+	_facing(c)
 
 	# --- Never over a fence (Matt, 2026-12-13), built or moved; beside one is fine.
 	var fenced_at := Vector2i(c.x + 3, c.y - 3)
@@ -155,12 +161,13 @@ func _setup() -> void:
 	var from := _stand.origin
 	tool.start_relocate(_stand)
 	_check("the tool picks it up", tool.tool == "relocate" and tool.moving == _stand)
-	tool.rot = 2
+	tool.rot = 1   # along the path: the tool turns it to face the path
 	tool._hover_valid = true
 	tool._hover_cell = Vector2i(c.x + 14, c.y - 2)
 	tool._on_press(false)
 	var to := _stand.origin
-	_check("it stands at the new place", to != from and map.building_at(to) == _stand and map.building_at(from) == null and _stand.rot == 2)
+	_check("it stands at the new place, turned to face the path", to != from and map.building_at(to) == _stand and map.building_at(from) == null and _stand.rot == 0)
+	_check("and no longer faces away", not BuildTool.faces_away(_stand))
 	_check("charged once (%d)" % (money - Game.money), money - Game.money == price)
 	_check("the tool is put down", tool.tool == "select")
 	_check("the hook was called", _heard.size() == 1 and _heard[0][0] == _stand and _heard[0][1] == from and _heard[0][2] == 0)
@@ -184,7 +191,7 @@ func _setup() -> void:
 	copy.free()
 	# A second move keeps the first place.
 	BuildTool.move_building(_stand, to + Vector2i(1, 0))
-	_check("a second move changes nobody", _stand.founded == from and Interior.cast(_stand).first_name == face.first_name and _stand.rot == 2)
+	_check("a second move changes nobody", _stand.founded == from and Interior.cast(_stand).first_name == face.first_name and _stand.rot == 0)
 
 	# --- A queue and a booked room.
 	var station := BuildTool.spawn_building("tour_station", Vector2i(c.x + 6, c.y + 1))
@@ -269,6 +276,52 @@ func _setup() -> void:
 			BuildTool.move_building(home, spot)
 			_check("the jeep sets off", not _jeep._parked)
 	print("RELOCATE jeep %s" % ("followed" if _jeep != null else "not tried: no idle jeep or no room"))
+
+
+## Buildings face the path or road they need (Matt, 2026-12-13). The path
+## runs along x at c.y, the old stand stands south of it with its back to it.
+func _facing(c: Vector2i) -> void:
+	var map := Game.map
+	_check("the old stand faces away and says so", BuildTool.faces_away(_stand))
+	var south := Vector2i(c.x - 10, c.y + 1)
+	var back := BuildTool.site_problem("food_stand", south, 0)
+	_check("no stand with its back to the path (%s)" % back, back.contains("must face the path"))
+	_check("nor its side", BuildTool.site_problem("food_stand", south, 1).contains("must face the path") and BuildTool.site_problem("food_stand", south, 3).contains("must face the path"))
+	_check("a stand facing the path", BuildTool.site_problem("food_stand", south, 2) == "")
+	_check("and north of it, facing it", BuildTool.site_problem("food_stand", Vector2i(c.x - 10, c.y - 2), 0) == "")
+	var far := BuildTool.site_problem("food_stand", Vector2i(c.x - 10, c.y + 6), 2)
+	_check("none away from a path (%s)" % far, far.contains("next to a path"))
+	_check("a restaurant turns to face it", BuildTool.fit_turn("restaurant", Vector2i(c.x - 10, c.y + 1), 1) == 2)
+	_check("round ones face any way", BuildTool.site_problem("gazebo", south, 0) == "" and BuildTool.site_problem("picnic_area", south, 1) == "" and BuildTool.site_problem("viewing_tower", south, 0) == "")
+	_check("which ones face", BuildTool.faces("restroom") == "path" and BuildTool.faces("gazebo") == "" and BuildTool.faces("grand_garden") == ""
+		and BuildTool.faces("bus_stop") == "road" and BuildTool.faces("bus_depot") == "road" and BuildTool.faces("park_hq") == "" and BuildTool.faces("ranger_station") == "")
+	# The build tool turns what it holds to face the path, and R can't turn it away.
+	var tool: BuildTool = main.build_tool
+	tool.set_tool("building", "food_stand")
+	tool.rot = 0
+	tool._hover_valid = true
+	tool._hover_cell = south
+	tool._refresh_preview()
+	var turned := tool.rot
+	tool.rot = (tool.rot + 1) % 4
+	tool._refresh_preview()
+	_check("the build tool turns it to face the path (%d, then %d)" % [turned, tool.rot], turned == 2 and tool.rot == 2)
+	tool._hover_cell = Vector2i(c.x - 10, c.y + 6)
+	tool.rot = 1
+	tool._refresh_preview()
+	_check("away from paths it stays as turned", tool.rot == 1)
+	tool.set_tool("select")
+	# A Bus Stop faces its road, with the path behind it.
+	var road: Array[Vector2i] = []
+	for x in range(c.x + 10, c.x + 14):
+		road.append(Vector2i(x, c.y + 2))
+	map.add_roads(road)
+	var stop := Vector2i(c.x + 10, c.y + 1)
+	_check("a bus stop facing the road", BuildTool.site_problem("bus_stop", stop, 0) == "")
+	_check("not with its back to the road", BuildTool.site_problem("bus_stop", stop, 2).contains("must face the road"))
+	_check("a depot needs a road", BuildTool.site_problem("bus_depot", Vector2i(c.x + 10, c.y + 8), 0).contains("next to a road"))
+	for r in road:
+		map.remove_road(r)
 
 
 ## The name the cast would give slot `slot` of a building of `b`'s type first built at `at`.

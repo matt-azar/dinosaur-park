@@ -33,7 +33,7 @@ This file is the core: rules, layout, conventions, setup and the main test comma
 | `docs/concepts/dinosaurs.md` | Dinosaurs among themselves (stalking, herd defense, rank at a kill, routines, nests, calls), drinking, wading and swimming, Thescelosaurus, Quetzalcoatlus, fish and flight, Deinosuchus and Ankylosaurus, naming dinosaurs |
 | `docs/concepts/survival.md` | The owner as prey, the reserve rifle and stealth, hit shapes, living off the land (axe, fires, huts, meat), survival controls and HUD, the animated owner and inventory slots |
 | `docs/concepts/staff.md` | Park security, staff housing (lodges), shifts and commutes, security incidents and the cart, litter and cleaners, emergencies |
-| `docs/concepts/buildings.md` | Giant trees, decorations, the Grand Garden, play areas, scenery and grass, `"also"` services, the Viewing Dome, viewing buildings, the Balloon Ride, moving buildings |
+| `docs/concepts/buildings.md` | Giant trees, decorations, the Grand Garden, play areas, scenery and grass, `"also"` services, the Viewing Dome, viewing buildings, the Balloon Ride, moving buildings, buildings facing their path |
 | `docs/concepts/decks.md` | Walkable viewing decks, walkways, stairs and the dome's tunnel |
 | `docs/concepts/interiors-story.md` | Interiors, the owner's office, staff with a story, the island's story (journal, Moby, The Chase) |
 | `docs/concepts/owner.md` | Freeing the mouse, walk mode, talking to people, the owner swimming, the helicopter's gun, flying the helicopter, driving, who is aboard (seating, bus doors), doing the job, measuring, units and the compass |
