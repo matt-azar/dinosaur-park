@@ -59,6 +59,7 @@ var _gate := Vector3.ZERO
 var _animal := Vector3.ZERO
 var _animal_d: Dinosaur = null   # followed in the exhibit shot (it stays in its exhibit)
 var _route := PackedVector3Array()   # the walk shot: from the gate along the paths toward `_animal`
+var _walk_at := Vector3.ZERO  # where the walk shot looks: that dinosaur where it was at the start
 var _prewalk := 0.0          # seconds left in first person before the first pass's warm-up
 var _first_ms := 0.0         # the slowest frame of the first time into first person
 var _walked := false         # the last frame was aimed in first person
@@ -194,6 +195,7 @@ func _places() -> void:
 			best = dist
 			_animal = d.global_position
 			_animal_d = d
+	_walk_at = _animal
 	_route = _walk_route(Game.map)
 
 
@@ -255,9 +257,10 @@ func _aim(i: int, k: float) -> void:
 			_view(_center, 3.6 + 0.9 * s, 0.32, 200.0)
 
 
-## The owner `meters` along the route in first person, looking at the exhibit
-## shot's dinosaur as he goes (what a visitor on foot looks at; along the way
-## ahead once he is within 6 m of it).
+## The owner `meters` along the route in first person, looking where the
+## exhibit shot's dinosaur was at the start (what a visitor on foot looks at;
+## a fixed point, so runs see the same view; along the way ahead once he is
+## within 6 m of it).
 func _walk(meters: float) -> void:
 	if rig.player == null:
 		return
@@ -265,9 +268,7 @@ func _walk(meters: float) -> void:
 		rig._set_mode("first")
 	var map := Game.map
 	var at := _along(meters)
-	if is_instance_valid(_animal_d) and not _animal_d.dead:
-		_animal = _animal_d.global_position
-	var ahead := _animal
+	var ahead := _walk_at
 	if Vector2(ahead.x - at.x, ahead.z - at.z).length() < 6.0:
 		ahead = _along(meters + 8.0)
 	if Vector2(ahead.x - at.x, ahead.z - at.z).length() < 0.5:
