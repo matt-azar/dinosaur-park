@@ -6,23 +6,34 @@ extends Node
 ##
 ##   godot --headless --path . --fixed-fps 60 -- --makeshowcase --nodraw
 ##
-## A Medium island (CELLS) on a fixed seed (SEED) with every kind of thing the
-## game has, laid out by hand below (Matt, 2026-12-13: "a well thought out
-## showcase park on a medium sized park, aesthetically pleasing and a good
-## demonstration of all the features"): Main Street from the gate to the Grand
-## Garden, the gardens and children's corner on Garden Row, the hotel, a staff
-## yard with garages, lodges and the helipad, a service road with buses and a
-## footbridge over it, ten exhibits with all twelve species round the lakes, a
-## safari ring through the Triceratops plains, the balloon, the tower and the
-## dome. The park is put up at no cost on its first morning (as --demo's is),
-## with every project and study done and each species' genome part decoded,
-## then the real game runs it to day DAY, SAVE_TIME (guests, staff, breeding,
-## the labs with a dig team always out, which finish most genomes by then,
-## Dave's ticket price) and it is saved. `--fixed-fps 60` makes the
-## same park every time. Without --cells/--seed the island is chosen here (the
-## scene is reloaded once with it).
+## A Medium island (CELLS) on a fixed seed (SEED), laid out by hand below.
+## Matt, 2026-12-13, asked for "a well thought out showcase park on a medium
+## sized park, aesthetically pleasing and a good demonstration of all the
+## features", rejected a first layout (buildings facing away from their paths,
+## paths not in loops, staff buildings in guest sight, an exhibit for every
+## species) and approved this scheme: a road perimeter round about half the
+## island with four mixed exhibits and every amenity and attraction inside it,
+## and a small staff village outside it. Guests cross the road from the gate on
+## a footbridge into Main Street, which leads to the Grand Garden at the hub. A
+## promenade runs north from the hub, past the Fossil Camp, to the lake with
+## the tower and the balloon, and walks in loops run beside the exhibits:
+## Savanna (Triceratops, Edmontosaurus, Ankylosaurus, the safari ring), Lagoon
+## (Spinosaurus, Deinosuchus, Quetzalcoatlus), Predator Ridge (Tyrannosaurus,
+## Allosaurus, Deinonychus, the dome) and Giant Forest (Brachiosaurus,
+## Stegosaurus, Thescelosaurus). Every building opens onto its path or road
+## (placed through BuildTool.site_problem). Cleaning huts, security posts and
+## landscaping sheds sit in staff pockets behind bollards and trees, and the
+## headquarters, labs, lodges, garages, depot and helipad in the village. The
+## park is put up at no cost on its first morning (as --demo's is), with every
+## project and study done and each species' genome part decoded, then the real
+## game runs it to day DAY, SAVE_TIME (guests, staff, breeding, the labs with a
+## dig team always out, Dave's ticket price) and it is saved. `--fixed-fps 60`
+## makes the same park every time. Without --cells/--seed the island is chosen
+## here (the scene is reloaded once with it).
 ##
 ##   --survey=FILE.png    builds, paints the map (debug) and quits
+##   --dumpmap=FILE.json  after building, writes the map's layers and buildings
+##                        as JSON (for drawing a plan outside the game)
 ##   --showdays=N         saves on day N instead of DAY
 
 const SEED := 3
@@ -64,6 +75,8 @@ func _process(delta: float) -> void:
 		_setup()
 		for f in _fails:
 			print("MAKESHOWCASE could not place ", f)
+		if args.has("dumpmap"):
+			_dump(String(args["dumpmap"]))
 		if args.has("survey"):
 			paint(String(args["survey"]))
 			_done = true
@@ -111,43 +124,43 @@ func _right_island() -> bool:
 
 # --- The layout ------------------------------------------------------------------
 # Cells: x grows to the west, z to the north (the gate is on the south coast,
-# the mountains to the west).
+# the mountains to the west). Matt's plan (2026-12-13): a perimeter road round
+# about half the island with everything guests use inside it, four exhibits of
+# three species each, the lands round a hub joined by loops of path, every door
+# on its path or road, and a small staff village outside the road.
+#
+# The core is laid out on the gate's axis, x = 96: Main Street (x 95-97) from
+# the footbridge over the road to the Grand Garden, the promenade on to the
+# lake. The East Walk (x 81-82) and the West Walk (x 110-111) run north beside
+# the exhibits, one cell off each fence so viewing platforms fit between.
 
-## Exhibits: fence corners p, q (cells p .. q - 1), high-security or not.
+## Exhibits: the corners of the fence (cell edges, in order round it), high
+## fence or not. Each has a bay where a plaza looks in.
 const EXHIBITS := {
-	"duckbill": [Vector2i(22, 36), Vector2i(59, 75), false],
-	"armored": [Vector2i(62, 44), Vector2i(95, 75), false],
-	"trike": [Vector2i(99, 40), Vector2i(139, 75), false],
-	"rex": [Vector2i(113, 81), Vector2i(137, 123), true],
-	"spino": [Vector2i(82, 96), Vector2i(109, 147), true],
-	"lagoon": [Vector2i(42, 83), Vector2i(78, 121), false],
-	"ptero": [Vector2i(113, 126), Vector2i(137, 153), false],
-	"brachio": [Vector2i(18, 124), Vector2i(78, 162), true],
-	"allo": [Vector2i(82, 151), Vector2i(110, 179), false],
-	"raptor": [Vector2i(18, 83), Vector2i(39, 121), false],
+	"savanna": [[Vector2i(48, 24), Vector2i(80, 24), Vector2i(80, 48), Vector2i(76, 48), Vector2i(76, 60), Vector2i(80, 60), Vector2i(80, 76), Vector2i(48, 76)], false],
+	"lagoon": [[Vector2i(46, 80), Vector2i(80, 80), Vector2i(80, 122), Vector2i(46, 122)], true],
+	"ridge": [[Vector2i(113, 38), Vector2i(138, 38), Vector2i(138, 85), Vector2i(113, 85), Vector2i(113, 60), Vector2i(117, 60), Vector2i(117, 50), Vector2i(113, 50)], true],
+	"forest": [[Vector2i(113, 89), Vector2i(138, 89), Vector2i(138, 145), Vector2i(113, 145), Vector2i(113, 124), Vector2i(117, 124), Vector2i(117, 114), Vector2i(113, 114)], true],
 }
 
-## A gate in each exhibit's fence (edges: dir 0 runs along x on the line z,
-## dir 1 along z on the line x), facing open ground the vehicles can reach.
-const GATES: Array[Vector3i] = [
-	Vector3i(40, 36, 0), Vector3i(70, 44, 0), Vector3i(128, 81, 0), Vector3i(104, 96, 0), Vector3i(46, 83, 0),
-	Vector3i(133, 126, 0), Vector3i(30, 124, 0), Vector3i(98, 151, 0), Vector3i(28, 83, 0),
-]
+## The vehicle gate of each exhibit, on the side away from the guests, facing
+## the perimeter road (dir 1: along z on the line x).
+const GATES: Array[Vector3i] = [Vector3i(48, 40, 1), Vector3i(46, 100, 1), Vector3i(138, 66, 1), Vector3i(138, 106, 1)]
 
 ## Who lives where: species, how many, where they are let out, how many young.
 const ANIMALS := [
-	["edmontosaurus", 5, Vector2i(42, 52), 1],
-	["thescelosaurus", 4, Vector2i(30, 64), 1],
-	["stegosaurus", 3, Vector2i(76, 52), 1],
-	["ankylosaurus", 2, Vector2i(86, 66), 0],
-	["triceratops", 4, Vector2i(112, 52), 1],
-	["tyrannosaurus", 2, Vector2i(126, 100), 0],
-	["spinosaurus", 2, Vector2i(105, 104), 0],
-	["deinosuchus", 3, Vector2i(47, 92), 0],
-	["quetzalcoatlus", 3, Vector2i(131, 136), 0],
-	["brachiosaurus", 3, Vector2i(44, 132), 1],
-	["allosaurus", 2, Vector2i(92, 158), 0],
-	["deinonychus", 4, Vector2i(26, 92), 0],
+	["triceratops", 4, Vector2i(58, 54), 1],
+	["edmontosaurus", 5, Vector2i(62, 36), 1],
+	["ankylosaurus", 2, Vector2i(72, 66), 0],
+	["spinosaurus", 2, Vector2i(56, 112), 0],
+	["deinosuchus", 3, Vector2i(64, 84), 0],
+	["quetzalcoatlus", 3, Vector2i(70, 116), 0],
+	["tyrannosaurus", 2, Vector2i(126, 72), 0],
+	["allosaurus", 2, Vector2i(124, 46), 0],
+	["deinonychus", 3, Vector2i(120, 64), 0],
+	["brachiosaurus", 3, Vector2i(124, 112), 1],
+	["stegosaurus", 3, Vector2i(122, 96), 1],
+	["thescelosaurus", 4, Vector2i(120, 136), 1],
 ]
 
 ## How far each species' genome has come (what the labs carry on with).
@@ -157,68 +170,40 @@ const GENOME := {
 	"quetzalcoatlus": 0.7, "brachiosaurus": 0.7, "spinosaurus": 0.65, "tyrannosaurus": 0.6,
 }
 
+## The way a building's front looks, by its turn (Building.front_cell).
+const FRONTS: Array[Vector2i] = [Vector2i(0, 1), Vector2i(1, 0), Vector2i(0, -1), Vector2i(-1, 0)]
+const N := Vector2i(0, 1)
+const S := Vector2i(0, -1)
+const W := Vector2i(1, 0)    # x grows to the west
+const E := Vector2i(-1, 0)
+
 
 func _build() -> void:
 	var map: ParkMap = Game.map
-	var t: Terrain = Game.terrain
-	# Ground first: the two lakes kept apart, the lagoon's two pools joined,
-	# and a pond in every exhibit that has no lake, and one in the gardens.
-	t.blend_rect(Rect2i(74, 97, 8, 14), 1.4, 2.0)
-	_pond(Vector2(57, 103), 3.5, 2.0)
-	_pond(Vector2(62, 102), 2.5, 2.0)
-	_pond(Vector2(36, 56), 4.0)
-	_pond(Vector2(31, 59), 3.0)
-	_pond(Vector2(80, 60), 3.5)
-	_pond(Vector2(119, 57), 4.0)
-	_pond(Vector2(124, 110), 4.0)
-	_pond(Vector2(40, 141), 4.5)
-	_pond(Vector2(96, 165), 4.0)
-	_pond(Vector2(28, 101), 3.5)
-	_pond(Vector2(82, 38), 4.5, 3.0)
-	# The gate and Main Street.
-	var gate := Vector2i(96, 7)
-	BuildTool.place_entrance(BuildTool.entrance_origin(gate))
-	_wide(Vector2i(95, 7), Vector2i(95, 26), 3)
-	_b("grand_garden", Vector2i(92, 27))
-	_wide(Vector2i(96, 36), Vector2i(96, 74), 2)
-	# Garden Row across Main Street, out to the staff yard (staff only past
-	# the bollards), and the walk round the pond garden.
-	_path(Vector2i(60, 22), Vector2i(138, 22))
-	_path(Vector2i(90, 31), Vector2i(66, 31))
-	_path(Vector2i(66, 32), Vector2i(66, 42))
-	_path(Vector2i(102, 31), Vector2i(110, 31))
-	# The service road: in beside Main Street, west past the staff yard, up
-	# the island's west side and back east between the plains and the valley
-	# to the lakes.
-	_road(Vector2i(100, 17), Vector2i(141, 17))
-	_road(Vector2i(141, 18), Vector2i(141, 78))
-	_road(Vector2i(140, 78), Vector2i(92, 78))
-	# Walks between the exhibits.
-	_path(Vector2i(60, 23), Vector2i(60, 81))          # Meadow Walk
-	_path(Vector2i(98, 75), Vector2i(138, 75))         # Ridge Walk
-	_path(Vector2i(40, 81), Vector2i(111, 81))         # Lake Walk
-	_path(Vector2i(40, 82), Vector2i(40, 122))         # East Walk
-	_path(Vector2i(41, 122), Vector2i(80, 122))        # Brachiosaurus Walk
-	_path(Vector2i(80, 82), Vector2i(80, 149))         # Causeway
-	_path(Vector2i(81, 149), Vector2i(111, 149))       # North Walk
-	_path(Vector2i(111, 82), Vector2i(111, 156))       # Valley Walk
-	_path(Vector2i(112, 124), Vector2i(136, 124))      # Cliff Walk
-	_path(Vector2i(81, 94), Vector2i(110, 94))         # Spinosaurus Shore
-	_path(Vector2i(81, 87), Vector2i(110, 87))         # through Lakeside Plaza
-	_path(Vector2i(92, 82), Vector2i(92, 93))
-	# Main Street over the road on a footbridge.
-	var plan: Dictionary = map.bridge_plan(Vector2i(96, 76), Vector2i(96, 80), ParkMap.BRIDGE_FOOT, false, 2)
-	if String(plan["problem"]) == "":
-		map.build_bridge(plan, ParkMap.BRIDGE_FOOT)
-	else:
-		_fails.append("footbridge over the road: %s" % plan["problem"])
-	# Bollards: the staff yard is staff only.
-	map.add_bollard(Vector2i(111, 22))
-	# Fences, each exhibit with a gate the rangers and mechanics drive in by
-	# (the Triceratops plains have the safari's).
+	_ground()
+	# The gate on the south shore.
+	BuildTool.place_entrance(BuildTool.entrance_origin(Vector2i(96, 7)))
+	# The staff crossing from the village into the park (a path the road
+	# crosses), then the perimeter road and the village's loop off it.
+	_wide(Vector2i(37, 77), Vector2i(44, 77), 2)
+	_wide(Vector2i(33, 50), Vector2i(33, 60), 2)           # the village lane's south end
+	for leg: Array in [[Vector2i(42, 16), Vector2i(128, 16)], [Vector2i(128, 16), Vector2i(128, 36)], [Vector2i(128, 36), Vector2i(140, 36)],
+			[Vector2i(140, 36), Vector2i(140, 147)], [Vector2i(140, 147), Vector2i(42, 147)], [Vector2i(42, 147), Vector2i(42, 16)],
+			[Vector2i(42, 58), Vector2i(26, 58)], [Vector2i(26, 58), Vector2i(26, 82)], [Vector2i(26, 82), Vector2i(42, 82)]]:
+		_road(leg[0], leg[1])
+	_paths()
+	# Over the road on a footbridge from the gate into Main Street.
+	_bridge(Vector2i(95, 14), Vector2i(95, 18), ParkMap.BRIDGE_FOOT, 3, "the gate's footbridge")
+	# The lake promenade over the mouth of the Lagoon.
+	_bridge(Vector2i(81, 98), Vector2i(81, 110), ParkMap.BRIDGE_FOOT, 2, "the lagoon footbridge")
+	# Bollards: the staff pockets and the village are staff only.
+	for c: Vector2i in [Vector2i(109, 39), Vector2i(109, 90), Vector2i(80, 130), Vector2i(84, 22), Vector2i(38, 77), Vector2i(38, 78)]:
+		if not map.add_bollard(c):
+			_fails.append("bollard at %s" % c)
+	# The exhibits, each with its gate on the road side.
 	for k: String in EXHIBITS:
 		var e: Array = EXHIBITS[k]
-		_fence(e[0], e[1], e[2])
+		_fence_poly(e[0], e[1])
 	for g: Vector3i in GATES:
 		if map.can_place_gate(g):
 			map.place_gate(g)
@@ -226,169 +211,363 @@ func _build() -> void:
 			_fails.append("gate at %s" % g)
 	map.ensure_regions()
 	_buildings()
+	_village()
 	_safari()
 	_scenery()
 	map.trees_changed.emit()
 	map.ensure_regions()
 
 
+## Water: a pond in each exhibit that has no lake, and the reflecting pond
+## between Main Street and the East Walk.
+func _ground() -> void:
+	_pond(Vector2(60, 44), 4.0)
+	_pond(Vector2(60, 63), 3.5)
+	_pond(Vector2(126, 62), 4.0)
+	# The ground between Main Street and the East Walk lies in a hollow at sea
+	# level: raised to a meter first, so only the pond holds water.
+	_raise(Rect2i(79, 28, 17, 22), 1.0)
+	_pond(Vector2(88, 39), 2.8, 2.5)
+
+
+func _paths() -> void:
+	# The entry plaza, Main Street, the cross streets and the hub's ring.
+	for z in range(7, 13):
+		_path(Vector2i(93, z), Vector2i(99, z))
+	_path(Vector2i(98, 13), Vector2i(101, 13))             # to the gate's bus stop
+	_wide(Vector2i(95, 19), Vector2i(95, 46), 3)
+	_wide(Vector2i(81, 20), Vector2i(122, 20), 2)          # Station Row
+	_wide(Vector2i(81, 30), Vector2i(122, 30), 2)          # Garden Row
+	_wide(Vector2i(121, 22), Vector2i(121, 29), 2)         # round the hotel
+	_wide(Vector2i(90, 47), Vector2i(102, 47), 2)          # the hub's ring
+	_wide(Vector2i(90, 58), Vector2i(102, 58), 2)
+	_wide(Vector2i(90, 49), Vector2i(90, 57), 2)
+	_wide(Vector2i(101, 49), Vector2i(101, 57), 2)
+	_wide(Vector2i(83, 53), Vector2i(89, 53), 2)           # spokes east and west
+	_wide(Vector2i(103, 53), Vector2i(109, 53), 2)
+	_wide(Vector2i(95, 60), Vector2i(95, 94), 3)           # the promenade to the lake
+	# The walks beside the exhibits, and the passes between them out to the
+	# bus stops on the road.
+	_wide(Vector2i(81, 22), Vector2i(81, 98), 2)           # East Walk
+	_wide(Vector2i(81, 110), Vector2i(81, 142), 2)
+	_wide(Vector2i(110, 22), Vector2i(110, 142), 2)        # West Walk
+	_wide(Vector2i(45, 77), Vector2i(80, 77), 2)           # the east pass
+	_wide(Vector2i(83, 77), Vector2i(94, 77), 2)           # Camp Crossing
+	_wide(Vector2i(98, 77), Vector2i(109, 77), 2)
+	_wide(Vector2i(112, 86), Vector2i(137, 86), 2)         # the west pass
+	# The plazas in the bays.
+	for z in range(49, 59):
+		_path(Vector2i(79, z), Vector2i(80, z))            # Savanna bay
+	for z in range(50, 60):
+		_path(Vector2i(112, z), Vector2i(114, z))          # Ridge bay
+	for z in range(115, 123):
+		_path(Vector2i(112, z), Vector2i(114, z))          # Forest bay
+	# Round the lake: the south shore, the north shore.
+	_wide(Vector2i(83, 95), Vector2i(109, 95), 2)
+	_wide(Vector2i(83, 143), Vector2i(109, 143), 2)
+	# Staff only, past the bollards: the pocket behind Main Street, the one in
+	# the grove by the lake, the one in the north woods.
+	_path(Vector2i(103, 39), Vector2i(109, 39))
+	_path(Vector2i(103, 90), Vector2i(109, 90))
+	_path(Vector2i(73, 130), Vector2i(80, 130))
+	_path(Vector2i(84, 22), Vector2i(84, 27))
+	# The village's lane, from the crossing to its bus stop.
+	_wide(Vector2i(33, 61), Vector2i(33, 79), 2)
+	_path(Vector2i(35, 77), Vector2i(36, 77))
+	_path(Vector2i(35, 78), Vector2i(36, 78))
+
+
 func _buildings() -> void:
-	# Main Street, west side (shops facing the street).
-	_b("food_stand", Vector2i(98, 8), 3)
-	_b("souvenir_shop", Vector2i(98, 10), 3)
-	_b("drinks_stand", Vector2i(98, 12), 3)
-	_b("restroom", Vector2i(98, 13), 3)
-	_b("bus_stop", Vector2i(98, 16), 1)
-	_b("restaurant", Vector2i(98, 19), 3)
-	_b("souvenir_shop", Vector2i(98, 23), 3)
-	# East side.
-	_b("park_hq", Vector2i(91, 8), 1)
-	_b("food_stand", Vector2i(93, 11), 1)
-	_b("drinks_stand", Vector2i(94, 13), 1)
-	_b("restroom", Vector2i(93, 14), 1)
-	_b("first_aid", Vector2i(93, 16), 1)
-	_b("guest_office", Vector2i(93, 19), 1)
-	_b("gazebo", Vector2i(93, 23), 1)
-	# Garden Row: the gardens and the children's corner east of Main Street.
-	_b("fossil_museum", Vector2i(88, 23), 2)
-	_b("garden", Vector2i(85, 23), 2)
-	_b("flower_garden", Vector2i(81, 23), 2)
-	_b("topiary", Vector2i(78, 23), 2)
-	_b("playground", Vector2i(74, 23), 2)
-	_b("dig_pit", Vector2i(70, 23), 2)
-	_b("picnic_area", Vector2i(67, 23), 2)
-	_b("restroom", Vector2i(62, 23), 2)
-	_b("statue", Vector2i(89, 20))
-	_b("picnic_area", Vector2i(85, 20))
-	_b("restaurant", Vector2i(81, 20))
-	_b("food_stand", Vector2i(78, 20))
-	_b("drinks_stand", Vector2i(76, 21))
-	_b("cleaning_hut", Vector2i(72, 20))
-	_b("shelter", Vector2i(68, 20))
-	_b("security_post", Vector2i(63, 20))
-	_b("billboard", Vector2i(101, 13))
-	# The pond garden.
-	_b("gazebo", Vector2i(86, 32))
-	_b("picnic_area", Vector2i(72, 32))
-	_b("fossil_display", Vector2i(78, 32))
-	# West of Main Street: the hotel and its garden.
-	_b("resort", Vector2i(102, 23), 2)
-	_b("flower_garden", Vector2i(104, 32))
-	_b("topiary", Vector2i(108, 32))
-	# The staff yard, south of the road: garages, helipad, lodges, buses.
-	_garage("ranger_station", Vector2i(104, 11), 0)
-	_garage("maintenance", Vector2i(110, 11), 0)
-	_b("helipad", Vector2i(116, 11))
-	_b("staff_lodge", Vector2i(121, 11))
-	_b("staff_lodge", Vector2i(127, 11))
-	_b("bus_depot", Vector2i(133, 14))
-	# North of the road: research and the rest of the staff.
-	_b("fossil_lab", Vector2i(113, 19))
-	_b("fossil_lab", Vector2i(116, 19))
-	_b("hatchery", Vector2i(119, 19))
-	_b("rd_workshop", Vector2i(122, 19))
-	_b("landscaping_shed", Vector2i(126, 19))
-	_b("staff_lodge", Vector2i(113, 23))
-	_b("cleaning_hut", Vector2i(119, 23))
-	_b("security_post", Vector2i(122, 23))
-	# Between the meadows and the lakes: a second ranger station and
-	# workshop, nearer the exhibits up north.
-	_garage("ranger_station", Vector2i(64, 76), 0)
-	_garage("maintenance", Vector2i(71, 76), 0)
-	# Lakeside Plaza, where the footbridge comes down.
-	_b("bus_stop", Vector2i(91, 80))
-	_b("balloon_field", Vector2i(100, 82))
-	_b("viewing_tower", Vector2i(106, 82))
-	_b("restaurant", Vector2i(85, 82), 2)
-	_b("restroom", Vector2i(82, 82), 2)
-	_b("drinks_stand", Vector2i(88, 82), 2)
-	_b("souvenir_shop", Vector2i(93, 82))
-	_b("food_stand", Vector2i(93, 88))
-	_b("picnic_area", Vector2i(89, 88))
-	_b("garden", Vector2i(85, 88))
-	_b("cleaning_hut", Vector2i(82, 88))
-	_b("gazebo", Vector2i(100, 88))
-	_b("flower_garden", Vector2i(104, 88))
-	_b("security_post", Vector2i(96, 88))
-	_b("landscaping_shed", Vector2i(97, 91))
-	_b("landscaping_shed", Vector2i(64, 27))
-	# The Ridge: a bus stop between the plains and the valley.
-	_b("bus_stop", Vector2i(124, 76))
-	_b("drinks_stand", Vector2i(130, 76))
-	# The dome: its door on the Valley Walk, the dome out among the tyrannosaurs.
-	var door := _b("dome_entrance", Vector2i(110, 88))
-	var dome := _b("viewing_dome", Vector2i(121, 92))
+	# Main Street. West side (doors on x 97, the buildings face east), then
+	# the east side (doors on x 95, facing west).
+	_at("garden", Vector2i(97, 23), E)
+	_at("food_stand", Vector2i(97, 25), E)
+	_at("drinks_stand", Vector2i(97, 26), E)
+	_at("restroom", Vector2i(97, 28), E)
+	_at("restaurant", Vector2i(97, 33), E)
+	_at("guest_office", Vector2i(97, 36), E)
+	_at("food_stand", Vector2i(97, 39), E)
+	_at("drinks_stand", Vector2i(97, 41), E)
+	_at("first_aid", Vector2i(95, 23), W)
+	_at("drinks_stand", Vector2i(95, 25), W)
+	_at("souvenir_shop", Vector2i(95, 27), W)
+	_at("restaurant", Vector2i(95, 33), W)
+	_at("food_stand", Vector2i(95, 36), W)
+	_at("restroom", Vector2i(95, 39), W)
+	_at("drinks_stand", Vector2i(95, 41), W)
+	_at("statue", Vector2i(95, 45), W)
+	_at("statue", Vector2i(97, 45), E)
+	_at("billboard", Vector2i(99, 10), E)
+	# The hub: gardens round the Grand Garden's ring.
+	_b("grand_garden", Vector2i(92, 49))
+	_at("topiary", Vector2i(90, 49), W)
+	_at("garden", Vector2i(90, 56), W)
+	_at("topiary", Vector2i(102, 49), E)
+	_at("garden", Vector2i(102, 56), E)
+	_at("flower_garden", Vector2i(92, 59), S)
+	_at("flower_garden", Vector2i(100, 59), S)
+	# The hotel on Garden Row, its garden beside it.
+	_at("resort", Vector2i(117, 30), N)
+	_at("flower_garden", Vector2i(122, 26), E)
+	# Round the reflecting pond and along Garden Row.
+	_at("gazebo", Vector2i(82, 37), E)
+	_at("picnic_area", Vector2i(88, 30), N)
+	_at("garden", Vector2i(105, 31), S)
+	# The staff pocket behind Main Street (past the bollard on the West Walk).
+	_at("cleaning_hut", Vector2i(104, 39), N)
+	_at("security_post", Vector2i(107, 39), N)
+	_at("landscaping_shed", Vector2i(107, 39), S)
+	_b("landscaping_shed", Vector2i(104, 42))
+	# Savanna bay: the safari station by the track, platforms either side.
+	_at("tour_station", Vector2i(79, 53), W)
+	_at("viewing_platform", Vector2i(79, 49), W)
+	_at("viewing_platform", Vector2i(79, 58), W)
+	# Ridge bay: the dome's entrance at its head, the dome out on the ridge.
+	var door := _at("dome_entrance", Vector2i(114, 54), E)
+	var dome := _b("viewing_dome", Vector2i(120, 53))
 	if door != null and dome != null:
 		door.dome_at = dome.origin
-	# Up north: somewhere to eat and rest, and a second ranger station.
-	_b("drinks_stand", Vector2i(79, 123))
-	_b("restroom", Vector2i(38, 122))
-	_b("picnic_area", Vector2i(112, 153))
-	_b("drinks_stand", Vector2i(110, 145))
-	_b("cleaning_hut", Vector2i(112, 155))
-	_b("food_stand", Vector2i(84, 147))
-	_b("restroom", Vector2i(88, 147))
-	_b("food_stand", Vector2i(44, 79))
-	_b("drinks_stand", Vector2i(47, 80))
-	_b("restroom", Vector2i(50, 79))
-	for c: Vector2i in [Vector2i(81, 135), Vector2i(110, 120), Vector2i(112, 140), Vector2i(58, 123), Vector2i(41, 110), Vector2i(124, 123)]:
-		_b("drinks_stand", c)
-	_b("landscaping_shed", Vector2i(78, 145))
-	# Feeders.
-	_b("herbivore_feeder", Vector2i(30, 44))
-	_b("herbivore_feeder", Vector2i(50, 66))
-	_b("herbivore_feeder", Vector2i(70, 66))
-	_b("herbivore_feeder", Vector2i(130, 46))
-	_b("herbivore_feeder", Vector2i(26, 150))
-	_b("carnivore_feeder", Vector2i(132, 116))
-	_b("carnivore_feeder", Vector2i(104, 99))
-	_b("carnivore_feeder", Vector2i(44, 86))
-	_b("carnivore_feeder", Vector2i(132, 148))
-	_b("carnivore_feeder", Vector2i(104, 174))
-	_b("carnivore_feeder", Vector2i(22, 116))
-	# Viewing platforms along the walks.
-	for c: Vector2i in [Vector2i(59, 40), Vector2i(59, 56), Vector2i(59, 70), Vector2i(61, 50), Vector2i(61, 64),
-			Vector2i(95, 50), Vector2i(95, 64), Vector2i(98, 46), Vector2i(98, 60), Vector2i(110, 76), Vector2i(118, 76),
-			Vector2i(112, 96), Vector2i(112, 110), Vector2i(110, 100), Vector2i(110, 128), Vector2i(86, 95), Vector2i(102, 95),
-			Vector2i(79, 90), Vector2i(79, 106), Vector2i(81, 110), Vector2i(81, 132), Vector2i(50, 82), Vector2i(66, 82),
-			Vector2i(39, 92), Vector2i(39, 108), Vector2i(41, 100), Vector2i(50, 123), Vector2i(66, 123), Vector2i(50, 121),
-			Vector2i(118, 125), Vector2i(130, 125), Vector2i(112, 138), Vector2i(96, 148), Vector2i(90, 150), Vector2i(102, 150)]:
-		_b("viewing_platform", c)
+	_at("viewing_platform", Vector2i(114, 50), E)
+	_at("viewing_platform", Vector2i(114, 59), E)
+	_at("restroom", Vector2i(110, 50), W)
+	_at("drinks_stand", Vector2i(110, 57), W)
+	# The Forest's bay.
+	_at("viewing_platform", Vector2i(114, 116), E)
+	_at("viewing_platform", Vector2i(114, 121), E)
+	_at("picnic_area", Vector2i(110, 118), W)
+	# Fossil Camp, between the promenade and the East Walk.
+	_at("fossil_museum", Vector2i(95, 65), W)
+	_at("playground", Vector2i(95, 69), W)
+	_at("dig_pit", Vector2i(95, 73), W)
+	_at("picnic_area", Vector2i(82, 63), E)
+	_at("food_stand", Vector2i(82, 66), E)
+	_at("restroom", Vector2i(82, 69), E)
+	_at("drinks_stand", Vector2i(82, 71), E)
+	_at("fossil_display", Vector2i(82, 74), E)
+	_at("food_stand", Vector2i(85, 77), N)
+	_at("gazebo", Vector2i(88, 78), S)
+	# Ridge side, between the promenade and the West Walk.
+	_at("restaurant", Vector2i(97, 65), E)
+	_at("souvenir_shop", Vector2i(97, 68), E)
+	_at("food_stand", Vector2i(97, 71), E)
+	_at("drinks_stand", Vector2i(97, 73), E)
+	_at("restroom", Vector2i(97, 75), E)
+	_at("shelter", Vector2i(110, 63), W)
+	_at("gazebo", Vector2i(110, 67), W)
+	_at("picnic_area", Vector2i(110, 71), W)
+	_at("flower_garden", Vector2i(110, 74), W)
+	_at("topiary", Vector2i(104, 78), S)
+	# Gardens where the promenade meets the lake.
+	_at("flower_garden", Vector2i(95, 82), W)
+	_at("garden", Vector2i(95, 86), W)
+	_at("flower_garden", Vector2i(97, 82), E)
+	_at("garden", Vector2i(97, 86), E)
+	_at("picnic_area", Vector2i(82, 84), E)
+	_at("gazebo", Vector2i(110, 84), W)
+	# The staff pocket in the grove by the lake (past the bollard on the West
+	# Walk): two cleaning huts for the busiest part of the park, and a shed.
+	_at("cleaning_hut", Vector2i(104, 90), N)
+	_at("cleaning_hut", Vector2i(107, 90), N)
+	_at("landscaping_shed", Vector2i(105, 90), S)
+	# The lake: the tower at the head of the promenade, the balloon beside it,
+	# somewhere to eat on the shore, and on the far shore.
+	_at("viewing_tower", Vector2i(96, 96), S)
+	_at("balloon_field", Vector2i(102, 96), S)
+	_at("restaurant", Vector2i(91, 96), S)
+	_at("souvenir_shop", Vector2i(87, 96), S)
+	_at("drinks_stand", Vector2i(85, 96), S)
+	_at("food_stand", Vector2i(106, 96), S)
+	_at("restroom", Vector2i(108, 96), S)
+	_at("shelter", Vector2i(88, 95), N)
+	_at("gazebo", Vector2i(85, 143), N)
+	_at("topiary", Vector2i(89, 143), N)
+	_at("restroom", Vector2i(100, 143), N)
+	_at("picnic_area", Vector2i(104, 143), N)
+	# The staff pocket off Station Row, behind the east side of Main Street.
+	_at("cleaning_hut", Vector2i(84, 24), E)
+	_b("landscaping_shed", Vector2i(85, 26))
+	# The north staff pocket (past the bollard on the East Walk).
+	_at("cleaning_hut", Vector2i(75, 130), N)
+	_at("security_post", Vector2i(78, 130), S)
+	_b("landscaping_shed", Vector2i(70, 134))
+	# Bus stops: at the gate, the east pass, the north shore, the west pass,
+	# each opening onto the road with the path behind.
+	_b("bus_stop", Vector2i(100, 14), 0)
+	_at("shelter", Vector2i(104, 21), S)                   # for rain at the gate end of Main Street
+	_b("bus_stop", Vector2i(44, 79), 3)
+	_b("bus_stop", Vector2i(95, 145), 0)
+	_b("bus_stop", Vector2i(138, 86), 1)
+	# Restrooms and drinks where the east bus stop lets guests off.
+	_at("restroom", Vector2i(46, 77), N)
+	_at("drinks_stand", Vector2i(44, 77), N)
+	# Feeders inside the exhibits.
+	_b("herbivore_feeder", Vector2i(72, 34))
+	_b("herbivore_feeder", Vector2i(72, 70))
+	_b("herbivore_feeder", Vector2i(130, 98))
+	_b("herbivore_feeder", Vector2i(130, 128))
+	_b("carnivore_feeder", Vector2i(50, 88))
+	_b("carnivore_feeder", Vector2i(52, 118))
+	_b("carnivore_feeder", Vector2i(132, 44))
+	_b("carnivore_feeder", Vector2i(132, 78))
+	# Viewing platforms along the walks, between path and fence.
+	for z: int in [28, 36, 42, 64, 70]:
+		_at("viewing_platform", Vector2i(81, z), W)        # East Walk, Savanna
+	for z: int in [84, 90, 114, 119]:
+		_at("viewing_platform", Vector2i(81, z), W)        # East Walk, Lagoon
+	for x: int in [52, 60, 68, 74]:
+		_at("viewing_platform", Vector2i(x, 77), N)        # east pass, Savanna side
+		_at("viewing_platform", Vector2i(x, 78), S)        # Lagoon side
+	for z: int in [42, 66, 74, 80]:
+		_at("viewing_platform", Vector2i(111, z), E)       # West Walk, Ridge
+	for z: int in [94, 102, 108, 130, 138]:
+		_at("viewing_platform", Vector2i(111, z), E)       # West Walk, Forest
+	for x: int in [118, 124, 130]:
+		_at("viewing_platform", Vector2i(x, 86), N)        # west pass, Ridge side
+		_at("viewing_platform", Vector2i(x, 87), S)        # Forest side
 
 
-## The safari: a ring from the station by Main Street, out through the
-## Triceratops plains and back, with a gate wherever it crosses the fence.
+## The staff village outside the road, on the east coast: the lane down the
+## middle of the loop with the homes and offices on it, the garages and the
+## depot on the loop's far side facing the road, the helipad behind them.
+func _village() -> void:
+	_at("park_hq", Vector2i(34, 63), E)
+	_at("fossil_lab", Vector2i(34, 66), E)
+	_at("fossil_lab", Vector2i(34, 69), E)
+	_at("hatchery", Vector2i(34, 72), E)
+	_at("rd_workshop", Vector2i(34, 75), E)
+	_at("staff_lodge", Vector2i(33, 64), W)
+	_at("staff_lodge", Vector2i(33, 70), W)
+	_at("staff_lodge", Vector2i(33, 76), W)
+	_at("staff_lodge", Vector2i(34, 53), E)
+	_b("bus_stop", Vector2i(33, 80), 0)
+	_garage_at("ranger_station", Vector2i(25, 62), W)
+	_garage_at("ranger_station", Vector2i(25, 68), W)
+	_garage_at("maintenance", Vector2i(25, 74), W)
+	_at("bus_depot", Vector2i(25, 79), W)
+	_b("helipad", Vector2i(16, 64))
+
+
+## The safari: a loop through the Savanna from the station in its bay, in by
+## one gate and out by another.
 func _safari() -> void:
-	_b("tour_station", Vector2i(98, 37))
 	var ring: Array[Vector2i] = []
-	ring.append_array(_line(Vector2i(100, 38), Vector2i(126, 38)))
-	ring.append_array(_line(Vector2i(126, 39), Vector2i(126, 69)))
-	ring.append_array(_line(Vector2i(125, 69), Vector2i(102, 69)))
-	ring.append_array(_line(Vector2i(102, 68), Vector2i(102, 40)))
-	ring.append_array(_line(Vector2i(101, 40), Vector2i(100, 39)))
+	for leg: Array in [[Vector2i(76, 50), Vector2i(76, 58)], [Vector2i(76, 58), Vector2i(68, 58)], [Vector2i(68, 58), Vector2i(68, 72)],
+			[Vector2i(68, 72), Vector2i(52, 72)], [Vector2i(52, 72), Vector2i(52, 28)], [Vector2i(52, 28), Vector2i(68, 28)],
+			[Vector2i(68, 28), Vector2i(68, 50)], [Vector2i(68, 50), Vector2i(76, 50)]]:
+		for c in _line(leg[0], leg[1]):
+			if ring.is_empty() or ring[ring.size() - 1] != c:
+				ring.append(c)
 	Game.map.add_tracks(ring)
 	Game.map.widen_tracks()
 
 
-## Trees, giant trees and rocks: cover in every exhibit, the giants in the
-## Brachiosaurus forest, shade on Main Street.
+## Trees, giant trees and rocks: the Forest's giants and woods, cover in every
+## exhibit, the promenade's rows, and belts that hide the road and the staff.
 func _scenery() -> void:
-	for c: Vector3i in [Vector3i(28, 42, 4), Vector3i(48, 70, 3), Vector3i(24, 70, 3), Vector3i(66, 48, 3), Vector3i(90, 50, 3),
-			Vector3i(134, 66, 3), Vector3i(104, 46, 2), Vector3i(132, 90, 4), Vector3i(118, 118, 3), Vector3i(106, 140, 3),
-			Vector3i(46, 112, 3), Vector3i(70, 90, 2), Vector3i(132, 140, 3), Vector3i(26, 132, 5), Vector3i(60, 140, 5),
-			Vector3i(68, 156, 4), Vector3i(88, 172, 4), Vector3i(106, 158, 3), Vector3i(24, 110, 3), Vector3i(32, 86, 3)]:
-		_clump(Vector2i(c.x, c.y), c.z, 0.55, c.x)
-	for c: Vector2i in [Vector2i(24, 128), Vector2i(30, 138), Vector2i(52, 134), Vector2i(58, 146), Vector2i(66, 130),
-			Vector2i(34, 154), Vector2i(48, 156), Vector2i(72, 150), Vector2i(20, 146)]:
+	var map: ParkMap = Game.map
+	# The Giant Forest.
+	for c: Vector3i in [Vector3i(126, 96, 4), Vector3i(128, 104, 4), Vector3i(126, 134, 4), Vector3i(130, 140, 3), Vector3i(124, 120, 3), Vector3i(134, 114, 3)]:
+		_clump(Vector2i(c.x, c.y), c.z, 0.5, c.x)
+	for c: Vector2i in [Vector2i(116, 104), Vector2i(124, 98), Vector2i(132, 108), Vector2i(122, 126), Vector2i(130, 120), Vector2i(116, 138), Vector2i(134, 134)]:
 		_giant(c)
-	for c: Vector3i in [Vector3i(128, 96, 3), Vector3i(120, 104, 2), Vector3i(30, 106, 2), Vector3i(124, 146, 2), Vector3i(100, 166, 3), Vector3i(36, 150, 3)]:
+	# Cover in the other exhibits.
+	for c: Vector3i in [Vector3i(56, 30, 2), Vector3i(64, 68, 2), Vector3i(50, 50, 2), Vector3i(74, 40, 2),
+			Vector3i(50, 84, 2), Vector3i(76, 90, 2), Vector3i(48, 108, 2), Vector3i(72, 118, 2), Vector3i(66, 106, 2),
+			Vector3i(134, 56, 3), Vector3i(132, 80, 2)]:
+		_clump(Vector2i(c.x, c.y), c.z, 0.5, c.x)
+	for c: Vector2i in [Vector2i(58, 50), Vector2i(64, 38)]:
+		_giant(c)
+	for c: Vector3i in [Vector3i(128, 70, 3), Vector3i(118, 80, 2), Vector3i(134, 50, 2), Vector3i(54, 100, 2), Vector3i(74, 96, 2)]:
 		_rocks(Vector2i(c.x, c.y), c.z, 4, c.y)
-	# Shade along Main Street and the pond garden.
-	for z in range(9, 26, 3):
-		Game.map.add_tree(Vector2i(90, z), false)
-		Game.map.add_tree(Vector2i(101, z), false)
-	_clump(Vector2i(74, 40), 2, 0.5, 3)
-	_clump(Vector2i(90, 41), 2, 0.5, 4)
+	# Rows of trees along the promenade and the walks' outer sides.
+	for z in range(61, 94, 4):
+		_tree(Vector2i(94, z))
+		_tree(Vector2i(98, z))
+	for z in range(22, 46, 3):
+		_tree(Vector2i(83, z))
+		_tree(Vector2i(109, z))
+	# Belts: inside the road, round the staff pockets, round the village.
+	for x in range(44, 127, 2):
+		_tree(Vector2i(x, 19))
+	for z in range(26, 145, 3):
+		_tree(Vector2i(44, z))
+		_tree(Vector2i(45, z + 1))
+	for x in range(48, 136, 3):
+		_tree(Vector2i(x, 145))
+	_clump(Vector2i(104, 44), 3, 0.6, 1)
+	_clump(Vector2i(74, 134), 4, 0.6, 2)
+	_clump(Vector2i(105, 90), 5, 0.7, 3)
+	_clump(Vector2i(86, 25), 3, 0.6, 5)
+	# Groves in the middle of the blocks, so the lawns between the paths read
+	# as parkland.
+	for c: Vector3i in [Vector3i(103, 69, 3), Vector3i(88, 68, 2), Vector3i(88, 89, 3), Vector3i(106, 25, 2)]:
+		_clump(Vector2i(c.x, c.y), c.z, 0.45, c.y)
+	_clump(Vector2i(85, 45), 2, 0.6, 4)
+	for z in range(56, 86, 2):
+		_tree(Vector2i(39, z))
+	for x in range(14, 40, 3):
+		_tree(Vector2i(x, 86))
+		_tree(Vector2i(x, 54))
+	# The woods north of the Lagoon and round the lake.
+	for c: Vector3i in [Vector3i(56, 134, 5), Vector3i(66, 140, 3), Vector3i(48, 128, 3), Vector3i(104, 132, 1), Vector3i(106, 122, 1)]:
+		_clump(Vector2i(c.x, c.y), c.z, 0.55, c.x)
+
+
+func _tree(c: Vector2i) -> void:
+	var map: ParkMap = Game.map
+	if map.in_bounds(c) and map.can_place_path(c) and map.is_walkable(c) and map.road[map.idx_v(c)] == 0:
+		map.add_tree(c, false)
+
+
+## A building whose door opens onto `door` (the path or road cell just
+## outside the middle of its front), its front looking `facing` (N, S, E, W).
+func _at(type: String, door: Vector2i, facing: Vector2i) -> Building:
+	var r := FRONTS.find(facing)
+	return _b(type, _origin_for(type, door, r), r)
+
+
+## The origin that puts a building's front cell (Building.front_cell) on `door`.
+static func _origin_for(type: String, door: Vector2i, r: int) -> Vector2i:
+	var s := Building.footprint(type, r)
+	for dz in range(-s.y - 1, s.y + 2):
+		for dx in range(-s.x - 1, s.x + 2):
+			var o := door + Vector2i(dx, dz)
+			if Building.front_cell(type, o, r) == door:
+				return o
+	return door
+
+
+## A building with a garage, its doors opening onto `door` (a road).
+func _garage_at(type: String, door: Vector2i, facing: Vector2i) -> Building:
+	var r := FRONTS.find(facing)
+	var o := _origin_for(type, door, r)
+	var why := BuildTool.site_problem(type, o, r)
+	if why.begins_with("Can't build there"):
+		_level(o, Building.footprint(type, r))
+		why = BuildTool.site_problem(type, o, r)
+	if why == "" and not Garage.site_ok(type, o, r):
+		why = "no room in front of its garage"
+	if why != "":
+		_fails.append("%s at %s r%d: %s" % [type, o, r, why])
+		return null
+	return BuildTool.spawn_building(type, o, r)
+
+
+## A footbridge or road bridge from bank `a` to bank `b`, `wide` cells.
+func _bridge(a: Vector2i, b: Vector2i, kind: int, wide: int, what: String) -> void:
+	var plan: Dictionary = Game.map.bridge_plan(a, b, kind, false, wide)
+	if String(plan["problem"]) == "":
+		Game.map.build_bridge(plan, kind)
+	else:
+		_fails.append("%s: %s" % [what, plan["problem"]])
+
+
+## A fence round the corners `pts` (cell edges, in order, closed).
+func _fence_poly(pts: Array, high: bool) -> void:
+	var edges: Array[Vector3i] = []
+	for i in pts.size():
+		edges.append_array(Game.map.fence_line_edges(pts[i], pts[(i + 1) % pts.size()]))
+	Game.map.add_fences(edges, ParkMap.FENCE_HIGH if high else ParkMap.FENCE_BASIC)
 
 # --- Research, animals, marketing ------------------------------------------------
 
@@ -458,6 +637,12 @@ func _report_line() -> void:
 	for it: Dictionary in Game.manager.items:
 		var show: Dictionary = it.get("show", {})
 		print("MAKESHOWCASE advice: %s at %s" % [String(it.get("title", it["id"])), str(show.get("cell", "-"))])
+	var fb := Game.feedback_summary()
+	var top := []
+	for t: Array in fb["thoughts"]:
+		if top.size() < 10:
+			top.append("%s %.2f" % [t[0], float(t[1])])
+	print("MAKESHOWCASE feedback (%d): parts %s; said %s" % [int(fb["count"]), str(fb["parts"]), ", ".join(top)])
 
 
 func _finish() -> void:
@@ -547,17 +732,6 @@ func _b(type: String, origin: Vector2i, r := 0) -> Building:
 	return BuildTool.spawn_building(type, origin, r)
 
 
-## A building with a garage: the first turn whose doors open onto open ground,
-## `prefer` first.
-func _garage(type: String, origin: Vector2i, prefer: int) -> Building:
-	for k in 4:
-		var r := (prefer + k) % 4
-		if BuildTool.site_problem(type, origin, r) == "" and Garage.site_ok(type, origin, r):
-			return BuildTool.spawn_building(type, origin, r)
-	_fails.append("%s at %s: no turn has room for its garage" % [type, origin])
-	return null
-
-
 func _path(a: Vector2i, b: Vector2i) -> void:
 	var cells: Array[Vector2i] = []
 	for c in _line(a, b):
@@ -623,6 +797,16 @@ func _pond(c: Vector2, radius: float, bank := -1.0) -> void:
 			var want := -1.3 - 0.5 * (1.0 - d / radius) if d <= radius else lerpf(-0.9, t.heights[i], smoothstep(0.0, 1.0, (d - radius) / bank))
 			t.heights[i] = minf(t.heights[i], want)
 	t._after_edit(x0, z0, x1, z1)
+
+
+## The ground in `rect` raised to at least `h` (never lowered).
+func _raise(rect: Rect2i, h: float) -> void:
+	var t: Terrain = Game.terrain
+	for z in range(rect.position.y, rect.end.y + 1):
+		for x in range(rect.position.x, rect.end.x + 1):
+			var i := t._vi(x, z)
+			t.heights[i] = maxf(t.heights[i], h)
+	t._after_edit(rect.position.x, rect.position.y, rect.end.x, rect.end.y)
 
 
 ## Trees in a round clump (`share` of the cells), chosen by the cell.
@@ -708,3 +892,51 @@ static func paint(path: String, scale := 4) -> void:
 		var cell := map.world_to_cell(d.position)
 		big.fill_rect(Rect2i(cell.x * scale - 2, cell.y * scale - 2, 5, 5), Color(1, 0.4, 0.0))
 	big.save_png(path)
+
+
+func _dump(path: String) -> void:
+	var map: ParkMap = Game.map
+	var t: Terrain = Game.terrain
+	var n := map.n
+	var h := []
+	var w := []
+	var tr := []
+	var ok := []
+	for z in n:
+		for x in n:
+			var c := Vector2i(x, z)
+			h.append(snappedf(t.cell_height(c), 0.01))
+			w.append(1 if map.is_water(c) else 0)
+			tr.append(int(map.tree[map.idx_v(c)]))
+			ok.append(1 if map.is_walkable(c) else 0)
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	var pa := []
+	var ro := []
+	var tk := []
+	var br := []
+	var bo := []
+	var fh := []
+	var fv := []
+	for i in n * n:
+		pa.append(int(map.path[i]))
+		ro.append(int(map.road[i]))
+		tk.append(int(map.track[i]))
+		br.append(int(map.bridge[i]))
+		bo.append(int(map.bollard[i]))
+		fh.append(int(map.fence_kind_h[i]) if map.fence_h[i] > 0.0 else 0)
+	for z in n:
+		for x in n + 1:
+			fv.append(int(map.fence_kind_v[z * (n + 1) + x]) if map.fence_v[z * (n + 1) + x] > 0.0 else 0)
+	var bl := []
+	for b in Game.buildings:
+		bl.append([b.type, b.origin.x, b.origin.y, b.size.x, b.size.y, b.rot, Building.front_cell(b.type, b.origin, b.rot).x, Building.front_cell(b.type, b.origin, b.rot).y])
+	var dn := []
+	for d in Game.dinosaurs:
+		var cc := map.world_to_cell(d.position)
+		dn.append([d.species, cc.x, cc.y])
+	var gates := []
+	for g in map.gate_edges():
+		gates.append([g.x, g.y, g.z])
+	f.store_string(JSON.stringify({"n": n, "h": h, "water": w, "tree": tr, "walk": ok, "path": pa, "road": ro, "track": tk, "bridge": br,
+		"bollard": bo, "fh": fh, "fv": fv, "buildings": bl, "dinos": dn, "gates": gates, "fails": _fails}))
+	f.close()
