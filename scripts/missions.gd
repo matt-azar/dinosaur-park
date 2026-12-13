@@ -124,7 +124,7 @@ func setup(mission_id: String, start_cell: Vector2i, edit := false, placed := fa
 		status = "editing"
 	spawn = Game.map.nearest_walkable(_cell_of(def.get("start_cell"), start_cell), 12)
 	best_time = best(id)
-	_rng.seed = hash(mission_id)
+	_rng.seed = Sim.seed_of("mission", [mission_id])
 	if String(def["kind"]) == "stray" and not edit:
 		_setup_stray(placed)
 		return

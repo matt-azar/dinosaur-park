@@ -93,7 +93,7 @@ var _sets := {}               # kind -> MultiMeshInstance3D
 func _init() -> void:
 	# Seeded from the run (`--rng`), as the dinosaurs' are: a park is built
 	# after `Sim.begin`, so the run's seed is known.
-	rng.seed = Animals.run_seed("livestock")
+	rng.seed = Sim.seed_of("livestock")
 	Animals.reseed()
 	_k = Animals.kernel()
 	_k.pasture_clock(0.0)

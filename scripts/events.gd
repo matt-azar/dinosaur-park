@@ -51,7 +51,7 @@ var rng := RandomNumberGenerator.new()
 
 
 func _ready() -> void:
-	rng.seed = hash("events %d" % int(Sim.core.call("seed")))
+	rng.seed = Sim.seed_of("events")
 	_left = rng.randf_range(220.0, 380.0)
 	_next = "cloudy"
 	Sim.register("events", self)

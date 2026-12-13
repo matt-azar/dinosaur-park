@@ -130,8 +130,7 @@ static func settle(parent: Node) -> void:
 		_place()
 	elif garage_site().is_empty() and not garage_tried and not sites.is_empty():
 		# An island whose ruins came before the garage: it gets one now.
-		var rng := RandomNumberGenerator.new()
-		rng.seed = hash([Game.island_seed, Game.map.n, "garage"])
+		var rng := Sim.island_rng("garage", [Game.map.n])
 		var g := _place_garage(rng)
 		if not g.is_empty():
 			_overgrow_site(g, rng)
@@ -169,8 +168,7 @@ static func site_count(n: int) -> int:
 static func _place() -> void:
 	var map := Game.map
 	var n := map.n
-	var rng := RandomNumberGenerator.new()
-	rng.seed = hash([Game.island_seed, n, "outpost"])
+	var rng := Sim.island_rng("outpost", [n])
 	var landing := Vector2i(n / 2, 7)
 	var home := map.region_of(_dry_near(landing))
 	placed = true
@@ -816,8 +814,7 @@ static func new_run() -> void:
 	have = []
 	evac = ""
 	evac_t = 0.0
-	var rng := RandomNumberGenerator.new()
-	rng.seed = hash([Game.island_seed, rescues, "crates"])
+	var rng := Sim.island_rng("crates", [rescues])
 	for s: Dictionary in sites:
 		s["searched"] = false
 		if s["crate"] != ParkMap.NO_CELL:

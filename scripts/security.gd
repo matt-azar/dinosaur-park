@@ -58,7 +58,7 @@ var _rng := RandomNumberGenerator.new()
 
 
 func _ready() -> void:
-	_rng.seed = hash("security incidents")
+	_rng.seed = Sim.seed_of("security")
 	Sim.register("security", self)
 
 

@@ -48,7 +48,7 @@ func setup(post: Building) -> void:
 	_make_body(NpcProfile.new(Person.TYPE_GUARD))
 	display_name = "Security: %s" % profile.first_name
 	_start_at_home()
-	_rng.seed = hash("guard %d %d %d" % [post.origin.x, post.origin.y, Game.staff.guards.size() if Game.staff != null else 0])
+	_rng.seed = Sim.seed_of("guard", [post.origin.x, post.origin.y, Game.staff.guards.size() if Game.staff != null else 0])
 	_think = _rng.randf() * 2.0
 	status = "At the post"
 

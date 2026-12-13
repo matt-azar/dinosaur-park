@@ -182,7 +182,7 @@ func _ready() -> void:
 	# Placed after the camera has moved and swayed (CameraRig is 1), so the
 	# iron sights stay on the middle of the view.
 	process_priority = 2
-	_rng.seed = 2026121101
+	_rng.seed = Sim.seed_of("rifle")
 	if _mesh == null:
 		_mesh = load(SCOPE_MODEL if SCOPED else MODEL) as Mesh
 	_model = MeshInstance3D.new()

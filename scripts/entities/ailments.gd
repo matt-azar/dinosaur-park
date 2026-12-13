@@ -54,7 +54,7 @@ static var sure := -1               # tests: 1 every chance comes up, 0 none, -1
 
 
 static func _chance(p: float) -> bool:
-	return randf() < p if sure < 0 else sure == 1
+	return Sim.stream("ailments").randf() < p if sure < 0 else sure == 1
 
 
 ## A bite took `share` of his health.

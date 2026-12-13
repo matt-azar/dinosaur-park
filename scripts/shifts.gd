@@ -62,7 +62,7 @@ var _rng := RandomNumberGenerator.new()
 
 
 func _ready() -> void:
-	_rng.seed = 7_211
+	_rng.seed = Sim.seed_of("shifts")
 
 
 ## Once a tick (Staff's system, after those at work: docs/perf/tick-rest.md):

@@ -40,7 +40,7 @@ var _mm: Array[MultiMesh] = []
 
 func _ready() -> void:
 	it = self
-	_rng.seed = hash("tracks %d" % int(Sim.core.call("seed")))
+	_rng.seed = Sim.seed_of("tracks")
 	Sim.register("wildlife", self)   # after the animals have moved
 	for k in 3:
 		var mi := MultiMeshInstance3D.new()

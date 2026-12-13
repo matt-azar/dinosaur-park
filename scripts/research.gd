@@ -46,7 +46,7 @@ func _ready() -> void:
 		genome[sp] = 0.0
 		fossils[sp] = 0
 	genome["edmontosaurus"] = 1.0
-	rng.seed = hash("research %d" % int(Sim.core.call("seed")))
+	rng.seed = Sim.seed_of("research")
 	Sim.register("research", self)
 
 

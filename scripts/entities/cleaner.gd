@@ -28,7 +28,7 @@ var _rng := RandomNumberGenerator.new()
 
 func setup(hut: Building) -> void:
 	home = hut
-	_rng.seed = hash(hut.origin) + Game.staff.cleaners.size() * 7919 if Game.staff != null else hash(hut.origin)
+	_rng.seed = Sim.seed_of("cleaner", [hut.origin.x, hut.origin.y, Game.staff.cleaners.size() if Game.staff != null else 0])
 	_make_body(NpcProfile.new(Person.TYPE_CLEANER))
 	display_name = "Cleaner %s" % profile.first_name
 	_start_at_home()

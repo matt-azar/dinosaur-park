@@ -137,6 +137,7 @@ var _goal := 0                       # --ticks=N
 var _acc := 0.0                      # game time not yet ticked
 var _holds := {}                     # why ticks are held (Sim.hold)
 var _by_slot := {}                   # slot -> Array of systems
+var _streams := {}                   # name -> the run's shared generator (stream)
 var _tickers: Array = []             # [system, cost key], in ORDER
 var _drawers: Array = []
 var _settlers: Array = []
@@ -264,6 +265,50 @@ func begin(park: Node, run_seed: int) -> void:
 	_now_inside.clear()
 	_frame_start = 0
 	measuring = false
+	_streams.clear()
+
+
+# --- Random numbers ------------------------------------------------------
+# Every generator the simulation draws from is made here, so `--rng=N` changes
+# them all and one seed repeats them (docs/perf/tick-rest.md). What happens in
+# a run (weather, guests, incidents, the story, a shot's spread) draws from the
+# run (`rng`, `stream`); what the island is (where the old outpost stands, its
+# crates) from the island seed (`island_rng`), the same in every run on it.
+# What a thing is for its whole life (a dinosaur's routine, a room's
+# furniture, who works in a building) stays keyed to the thing itself, so it
+# is the same after loading. Drawing, sound and effects draw from the global
+# generator or their own; never the simulation's.
+
+## The seed of the run's stream `name`: `"<name> <run seed>"` and `parts` (a
+## balloon's field), hashed.
+func seed_of(name: String, parts: Array = []) -> int:
+	var key := "%s %d" % [name, int(core.call("seed")) if core != null else 12345]
+	for p: Variant in parts:
+		key += " %s" % str(p)
+	return hash(key)
+
+
+## A new generator for the run's stream `name`, from its start.
+func rng(name: String, parts: Array = []) -> RandomNumberGenerator:
+	var r := RandomNumberGenerator.new()
+	r.seed = seed_of(name, parts)
+	return r
+
+
+## The run's one shared generator for `name`, for code with no object of its
+## own to keep it in (Ailments): made on first use, started again with a run.
+func stream(name: String) -> RandomNumberGenerator:
+	if not _streams.has(name):
+		_streams[name] = rng(name)
+	return _streams[name]
+
+
+## A new generator for the island's stream `name` (with `parts`): the island
+## seed, the parts and the name, hashed.
+func island_rng(name: String, parts: Array = []) -> RandomNumberGenerator:
+	var r := RandomNumberGenerator.new()
+	r.seed = hash([Game.island_seed] + parts + [name])
+	return r
 
 
 ## Adds `system` to `slot` (one of ORDER). It is stepped from the next tick,

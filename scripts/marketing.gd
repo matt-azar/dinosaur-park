@@ -139,7 +139,7 @@ var _tick := 0.0
 
 func _ready() -> void:
 	Game.day_started.connect(_on_day)
-	_rng.seed = hash("marketing %d" % int(Sim.core.call("seed")))
+	_rng.seed = Sim.seed_of("marketing")
 	Sim.register("marketing", self)
 
 

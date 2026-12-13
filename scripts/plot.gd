@@ -107,7 +107,7 @@ var _epilogue := false          # the morning after it died is still to be writt
 
 
 func _ready() -> void:
-	_rng.randomize()
+	_rng.seed = Sim.seed_of("plot")
 	Game.day_started.connect(_on_day)
 	Sim.register("story", self)
 

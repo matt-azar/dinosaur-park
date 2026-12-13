@@ -143,7 +143,7 @@ var _mm: MultiMesh
 
 
 func _ready() -> void:
-	rng.seed = Animals.run_seed("wildlife")
+	rng.seed = Sim.seed_of("wildlife")
 	Sim.register("wildlife", self)
 	Game.day_started.connect(_close_day)
 	_mm = MultiMesh.new()

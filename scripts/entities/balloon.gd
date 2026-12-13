@@ -80,7 +80,7 @@ func _ready() -> void:
 	crew.position = Vector3(0, 0.16, -0.58)
 	crew.rotation.y = 0.35
 	add_child(crew)
-	_rng.seed = hash("balloon %d %d %d" % [int(Sim.core.call("seed")), field.origin.x, field.origin.y])
+	_rng.seed = Sim.seed_of("balloon", [field.origin.x, field.origin.y])
 	_place()
 	_ease.reset()
 	Sim.register("vehicles", self)

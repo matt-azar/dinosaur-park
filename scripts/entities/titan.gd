@@ -83,7 +83,7 @@ var _ease := Eased.new(self)
 
 func _ready() -> void:
 	# Its own generator, seeded from the run like every simulated one.
-	_rng.seed = Animals.run_seed("titan")
+	_rng.seed = Sim.seed_of("titan")
 	Game.day_started.connect(_on_day)
 	Sim.register("animals", self)
 

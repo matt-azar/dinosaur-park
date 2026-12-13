@@ -291,15 +291,9 @@ static var _moving := PackedFloat32Array()
 static var rng := RandomNumberGenerator.new()
 
 
-## The run's seed (`--rng`), mixed with `what`: a stream of its own for each.
-static func run_seed(what: String) -> int:
-	var s := int(Sim.core.call("seed")) if Sim.core != null else 12345
-	return hash("%s %d" % [what, s])
-
-
 ## The dinosaurs' generator from the start of the run (a new park).
 static func reseed() -> void:
-	rng.seed = run_seed("animals")
+	rng.seed = Sim.seed_of("animals")
 
 
 ## A test that starts a part from a seed of its own: the global generator and

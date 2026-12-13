@@ -91,7 +91,7 @@ func _ready() -> void:
 	GuestDraw.reset()
 	Visitor._looked = -1
 	Visitor.in_sim = false
-	Visitor.rng.seed = hash("guests %d" % int(Sim.core.call("seed")))
+	Visitor.rng.seed = Sim.seed_of("guests")
 	Sim.register("guests", self)
 
 

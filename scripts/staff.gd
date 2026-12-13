@@ -118,7 +118,7 @@ func _ready() -> void:
 	grounds.setup(Game.map.n)
 	shifts = Shifts.new()
 	add_child(shifts)
-	rng.seed = hash("staff %d" % int(Sim.core.call("seed")))
+	rng.seed = Sim.seed_of("staff")
 	# On the tick (docs/perf/tick-rest.md).
 	Sim.register("staff", self)
 	Sim.register("vehicles", Vehicle.Fleet.new())
