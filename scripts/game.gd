@@ -246,10 +246,21 @@ const BUILDINGS := {
 		"cost": 22000, "upkeep": 500, "size": Vector2i(4, 4), "color": Color(0.9, 0.55, 0.15),
 		"desc": "The park's helicopter flies seriously ill or injured guests to your First Aid Clinic or the mainland from anywhere in the park. Its ranger darts loose dinosaurs from the air and it lifts them home. On its pad you can fly it yourself (select it, or walk up and press F) and do its work with E.",
 	},
+	# A range of items, each priced on its own (ShopItems; Matt, 2026-12-13).
+	# Guests browse and not all of them buy. The items and figures are ours:
+	# about twice real park prices, as the food and drink are.
 	"souvenir_shop": {
-		"name": "Souvenir Shop", "kind": "shop", "serves": "souvenir", "price": 40,
+		"name": "Souvenir Shop", "kind": "shop", "serves": "souvenir",
 		"cost": 3500, "upkeep": 480, "size": Vector2i(2, 2), "color": Color(0.7, 0.35, 0.65),
-		"desc": "Excited guests buy souvenirs here. Must touch a path.",
+		"desc": "Sells postcards, key chains, T-shirts, plush dinosaurs, field guides and fossil casts. Excited guests come in to look, and many buy. Must touch a path.",
+		"items": [
+			{"id": "postcards", "name": "Postcards", "price": 8, "age": [0.3, 0.8, 1.3], "tourist": 0.3, "taste": {"nature": 0.4, "learner": 0.2}},
+			{"id": "keychain", "name": "Key chain", "price": 18, "age": [0.9, 0.7, 0.3], "taste": {"thrill": 0.3}},
+			{"id": "tshirt", "name": "T-shirt", "price": 55, "age": [0.5, 1.0, 0.4], "tourist": 0.2, "taste": {"thrill": 0.5}},
+			{"id": "plush", "name": "Plush dinosaur", "price": 50, "age": [2.0, 0.3, 0.5], "taste": {"family": 0.8}},
+			{"id": "guide", "name": "Field guide", "price": 40, "age": [0.3, 0.6, 1.0], "taste": {"learner": 0.9, "nature": 0.4}},
+			{"id": "fossil", "name": "Fossil cast", "price": 100, "age": [0.3, 0.5, 0.6], "tourist": 0.3, "taste": {"learner": 0.5, "thrill": 0.4}},
+		],
 	},
 	"drinks_stand": {
 		"name": "Drinks Stand", "kind": "shop", "serves": "thirst", "price": 12,
@@ -1007,13 +1018,51 @@ static func set_view_range(node: Node) -> void:
 			set_view_range(c)
 
 
-## What buildings of `type` charge.
+## What guests think fair for a price key: a building type, or one item of
+## a shop that sells several ("souvenir_shop/plush", ShopItems).
+func fair_of(key: String) -> int:
+	if ShopItems.is_item_key(key):
+		return ShopItems.fair(key)
+	return int(BUILDINGS[key].get("price", 0)) if BUILDINGS.has(key) else 0
+
+
+## What buildings of `type` charge, or what an item costs ("type/item").
 func price_of(type: String) -> int:
-	return int(type_prices.get(type, BUILDINGS[type].get("price", 0)))
+	return int(type_prices.get(type, fair_of(type)))
 
 
-## Sets the price for every building of `type`, built now or later.
+## Every price the player sets, in the order the Park window lists them.
+func price_keys() -> Array[String]:
+	return ShopItems.price_keys()
+
+
+## A price key's name: the building type's, or the item's.
+func price_name(key: String) -> String:
+	if ShopItems.is_item_key(key):
+		var it := ShopItems.item(key)
+		return ShopItems.name_of(it) if not it.is_empty() else key
+	return String(BUILDINGS[key]["name"]) if BUILDINGS.has(key) else key
+
+
+## The day the price of `type` or of any of its items last changed (-1: never).
+func price_day(type: String) -> int:
+	var d := int(price_days.get(type, -1))
+	for it: Dictionary in ShopItems.of(type):
+		d = maxi(d, int(price_days.get(ShopItems.key(type, String(it["id"])), -1)))
+	return d
+
+
+## Sets the price for every building of `type`, built now or later, or of
+## one item ("type/item") at every shop of its type. A whole shop that sells
+## items has no price of its own: a value given for it moves onto its items
+## as the old one-price shops' did (ShopItems.migrate).
 func set_type_price(type: String, value: int) -> void:
+	if ShopItems.has_items(type):
+		var each := {type: value}
+		ShopItems.migrate(each, {})
+		for k: String in each:
+			set_type_price(k, int(each[k]))
+		return
 	if value != price_of(type):
 		price_days[type] = day
 	type_prices[type] = value
@@ -1114,6 +1163,7 @@ func from_dict(d: Dictionary) -> void:
 	var changed: Dictionary = d.get("price_days", {})
 	for k: String in changed:
 		price_days[k] = int(changed[k])
+	ShopItems.migrate(type_prices, price_days)
 	stories = {}
 	var told: Dictionary = d.get("stories", {})
 	for k: String in told:

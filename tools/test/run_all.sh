@@ -87,6 +87,7 @@ fenceinspect | --demo --fenceinspect
 containtest  | --demo --containtest
 securitytest | --demo --securitytest
 marketingtest | --demo --marketingtest
+shoptest     | --demo --shoptest
 tickettest   | --demo --tickettest
 menutest     | --demo --menutest
 icontest     | --demo --icontest

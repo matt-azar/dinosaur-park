@@ -1712,8 +1712,9 @@ func _saw_diet(carnivores: bool) -> int:
 ## The most this guest will pay at `b` right now: the fair price, scaled by how
 ## well off (tourists +30%) and how happy they are (an unhappy guest won't pay
 ## even the fair price; a delighted one pays about 25% over), and by how badly
-## they need it (+40% when starving or parched).
-func price_limit(b: Building) -> float:
+## they need it (+40% when starving or parched). `fair`: for one item of a
+## shop that sells several (ShopItems), its fair price.
+func price_limit(b: Building, fair := -1) -> float:
 	var wealth := 1.3 if origin == "Tourist" and age_group != "Child" else 1.0
 	var urgency := 1.0
 	match String(b.data.get("serves", "")):
@@ -1724,7 +1725,7 @@ func price_limit(b: Building) -> float:
 	if String(b.data.get("serves", "")) == "souvenir" and Game.marketing != null:
 		# A mascot of an animal they love: they pay a little more for it.
 		urgency *= 1.0 + Marketing.MASCOT_PRICE * Game.marketing.mascot_pull()
-	return b.fair_price() * wealth * (1.0 + 0.4 * (happiness - 0.3)) * urgency
+	return (b.fair_price() if fair < 0 else fair) * wealth * (1.0 + 0.4 * (happiness - 0.3)) * urgency
 
 
 ## How likely an excited guest is to go and buy a souvenir: more with a
@@ -1737,7 +1738,8 @@ func _souvenir_odds() -> float:
 ## Whether they'll buy at `b`. Turning it down for its price (or paying well
 ## over the odds) leaves a gripe that lowers their sense of value.
 func _accepts_price(b: Building) -> bool:
-	if not b.is_priced() or b.data.get("serves", "") == "room":
+	# A shop with a range of items: they go in and look (ShopItems).
+	if not b.is_priced() or b.data.get("serves", "") == "room" or b.data.has("items"):
 		return true
 	var gripe: String = PRICE_GRIPES.get(String(b.data.get("serves", "")), "")
 	if b.price > price_limit(b):
@@ -1777,8 +1779,8 @@ func _begin_service(b: Building, serves: String) -> bool:
 	_service_price = b.price
 	if _use != "":
 		_service_price = int(b.data.get("meal_price", 0)) if serves == "meal" else 0
-	if serves == "room":
-		_service_price = 0   # all nights were paid when this party booked
+	if serves == "room" or b.data.has("items"):
+		_service_price = 0   # all nights were paid when this party booked; each item has its own price
 	if b.broken or _service_price > cash:
 		state = S.PAUSE
 		_wait = 0.5
@@ -1814,6 +1816,9 @@ func _finish_wait() -> void:
 		for v in _service_party:
 			if not is_instance_valid(v) or v.dead or v.emergency != "" or _service_price > cash:
 				continue
+			if b.data.has("items") and _use == "":
+				_browse(b, v, serves)
+				continue
 			if _service_price > 0:
 				_pay(b, _service_price, serves, v)
 			v._apply_service(serves)
@@ -1828,6 +1833,36 @@ func _finish_wait() -> void:
 	_deck_walk = 0.0
 	state = S.WALK
 	_choose_destination()
+
+
+## Party member `v` looks around a shop that sells items (ShopItems) and buys
+## something (sometimes more than one thing), paid from this guest's purse
+## (the party's), or nothing. Each buyer is one customer, each item one sold.
+func _browse(b: Building, v: Visitor, serves: String) -> void:
+	if serves == "souvenir":
+		v._bought_souvenir = true   # been souvenir shopping, bought or not
+	var bought := ShopItems.basket(v, b, cash)
+	var gripe: String = PRICE_GRIPES.get(serves, "")
+	if bought.is_empty():
+		b.looked += 1
+		return
+	if bought[0].has("refused"):
+		b.refusals += 1
+		if gripe != "":
+			v._gripes[gripe] = true
+			v.thoughts[gripe] = true
+		return
+	v._apply_service(serves)
+	b.customers += 1
+	for pick in bought:
+		var id := String(pick["id"])
+		var price := int(pick["price"])
+		if price > 0:
+			_pay(b, price, serves, v)
+		b.sell(id, price)
+		if gripe != "" and price > ShopItems.fair(ShopItems.key(b.type, id)) * 1.3:
+			v._gripes[gripe] = true
+			v.thoughts[gripe] = true
 
 
 ## Building `b` has just been moved (BuildTool.move_building). A party using it

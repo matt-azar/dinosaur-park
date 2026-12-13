@@ -26,6 +26,13 @@ var days: Array = []
 var _day_customers := 0   # the all-time counters as the day began
 var _day_refusals := 0
 var refusals := 0         # guests who wanted it but thought the price too high
+## Shops that sell items (ShopItems): item id -> [sold, takings] all time, the
+## counts sold as the day began, and guests who looked around and bought
+## nothing they were not put off by the prices (all time, as the day began). Saved.
+var sold := {}
+var _day_sold := {}
+var looked := 0
+var _day_looked := 0
 ## Resort: guests currently booked in.
 var occupants: Array[Visitor] = []
 ## Housing, set by `Staff._house` and never saved: hotel rooms the park's own
@@ -224,6 +231,21 @@ func refusals_today() -> int:
 	return refusals - _day_refusals
 
 
+func looked_today() -> int:
+	return looked - _day_looked
+
+
+## Item `id` sold today (shops with items).
+func sold_today(id: String) -> int:
+	return int((sold.get(id, [0, 0]) as Array)[0]) - int(_day_sold.get(id, 0))
+
+
+## A shop sold one `id` for `amount` (the money itself goes through Visitor._pay).
+func sell(id: String, amount: int) -> void:
+	var row: Array = sold.get(id, [0, 0])
+	sold[id] = [int(row[0]) + 1, int(row[1]) + amount]
+
+
 ## Ends the day in the books.
 func close_day() -> void:
 	days.append([income_today, customers_today(), refusals_today(), daily_cost() - Game.rebate_share(self)])
@@ -233,6 +255,10 @@ func close_day() -> void:
 	income_today = 0
 	_day_customers = customers
 	_day_refusals = refusals
+	_day_looked = looked
+	_day_sold = {}
+	for id: String in sold:
+		_day_sold[id] = int((sold[id] as Array)[0])
 
 
 ## Income less cost on the finished day `back` days ago (1 = yesterday); 0 if not kept.
@@ -300,6 +326,10 @@ func to_dict() -> Dictionary:
 		saved["founded"] = [founded.x, founded.y]
 	if dome_at != ParkMap.NO_CELL:
 		saved["dome"] = [dome_at.x, dome_at.y]
+	if not sold.is_empty() or looked > 0:
+		saved["sold"] = sold.duplicate(true)
+		saved["sold_start"] = _day_sold.duplicate()
+		saved["looked"] = [looked, _day_looked]
 	return saved
 
 
@@ -314,6 +344,21 @@ func load_dict(d: Dictionary) -> void:
 	feeder_on = not bool(d.get("feeder_off", false))
 	customers = int(d.get("customers", 0))
 	price = Game.price_of(type) if Game.type_prices.has(type) else int(d.get("price", price))
+	if data.has("items"):
+		price = 0   # each item has its price (a save from before items priced the shop)
+	sold = {}
+	var items: Dictionary = d.get("sold", {})
+	for id: String in items:
+		var row: Array = items[id]
+		if row.size() == 2:
+			sold[id] = [int(row[0]), int(row[1])]
+	_day_sold = {}
+	var start_sold: Dictionary = d.get("sold_start", {})
+	for id: String in start_sold:
+		_day_sold[id] = int(start_sold[id])
+	var look: Array = d.get("looked", [])
+	looked = int(look[0]) if look.size() == 2 else 0
+	_day_looked = int(look[1]) if look.size() == 2 else 0
 	revenue = int(d.get("revenue", 0))
 	var inc: Array = d.get("income", [])
 	if inc.size() == 2:
@@ -333,10 +378,11 @@ func load_dict(d: Dictionary) -> void:
 
 ## Whether the player can set a price for this building.
 func is_priced() -> bool:
-	return int(data.get("price", 0)) > 0
+	return int(data.get("price", 0)) > 0 or data.has("items")
 
 
-## The price guests consider fair (the default price).
+## The price guests consider fair (the default price). 0 for a shop that
+## sells items: each item has its own (ShopItems).
 func fair_price() -> int:
 	return int(data.get("price", 0))
 

@@ -71,6 +71,7 @@ extends Node3D
 ##   --terraintest      the island generator: same seed same island, limits, sea at the edge, a gentle landing, mountains away from it
 ##   --tastetest         with --demo: what guests come for (Taste): the mix, carnivores and herbivores, kills in sight, exhibits chosen, verdicts, stars by taste
 ##   --marketingtest     with --demo: campaigns, reputation and headlines, launches, billboards, the mascot, Dave's advice, saving
+##   --shoptest          with --demo: shops that sell a range of items (ShopItems): item prices, old saves, who buys what, the books, saving
 ##   --securitytest      with --demo: the Security Post's guards patrol, shield guests from a loose carnivore, calm frights, give first aid
 ##   --containtest       with --demo: nothing runs through a fence in a slow frame, fence in water is not "incomplete"
 ##   --regioncheck[=X0,Z0,X1,Z1]  with --load: exhibits, where each animal is, fence sections with no ground beside them, a text map
@@ -2711,6 +2712,8 @@ func _ready() -> void:
 		add_child(_test_script("security_test").new(self))
 	if _args.has("marketingtest"):
 		add_child(_test_script("marketing_test").new(self))
+	if _args.has("shoptest"):
+		add_child(_test_script("shop_test").new(self))
 	if _args.has("tickettest"):
 		add_child(_test_script("ticket_test").new(self))
 	if _args.has("menutest"):

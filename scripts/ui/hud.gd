@@ -1725,30 +1725,15 @@ func _fill_park(body: VBoxContainer) -> void:
 	_text(body, "Prices (each applies to every building of that type, including ones you build later):", DIM)
 	for key: String in Game.BUILDINGS:
 		var info: Dictionary = Game.BUILDINGS[key]
-		var fair := int(info.get("price", 0))
-		if fair <= 0:
-			continue
-		var prow := HBoxContainer.new()
-		body.add_child(prow)
 		var built := Game.count_buildings_of_type(key)
-		var name_l := _label(prow, "%s%s" % [info["name"], "" if built == 0 else "  (%d)" % built])
-		name_l.custom_minimum_size = Vector2(230, 0)
-		if built == 0:
-			name_l.modulate = DIM
-		var step := price_step(fair)
-		var cur := Game.price_of(key)
-		_button(prow, "-", func() -> void:
-			Game.set_type_price(key, maxi(0, Game.price_of(key) - step))
-			_fill_window(), "Lower the price.")
-		var pl := _label(prow, "$%d" % cur)
-		pl.custom_minimum_size = Vector2(60, 0)
-		pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		var ratio := float(cur) / maxf(1.0, fair)
-		pl.modulate = BAD if ratio > 1.3 else (WARN if ratio > 1.05 else GOOD)
-		_button(prow, "+", func() -> void:
-			Game.set_type_price(key, mini(fair * 4, Game.price_of(key) + step))
-			_fill_window(), "Raise the price.")
-		_label(prow, "fair $%d" % fair).modulate = DIM
+		var shop_name := "%s%s" % [info["name"], "" if built == 0 else "  (%d)" % built]
+		if ShopItems.has_items(key):
+			# A shop with a range of items: a line for the shop, one for each item.
+			_label(body, shop_name).modulate = DIM if built == 0 else Color.WHITE
+			for it: Dictionary in ShopItems.of(key):
+				_price_row(body, ShopItems.key(key, String(it["id"])), "    " + ShopItems.name_of(it), built)
+		elif int(info.get("price", 0)) > 0:
+			_price_row(body, key, shop_name, built)
 	_text(body, "")
 	for line in guests_tooltip().split("\n"):
 		_text(body, line, DIM if line.begins_with("  ") else Color.WHITE)
@@ -1767,6 +1752,61 @@ func _taste_mix(body: VBoxContainer) -> void:
 		rows.append({"label": Taste.many(t), "value": share, "text": "%d%%" % roundi(share * 100.0), "tip": Taste.desc(t)})
 	UiKit.hbars(body, rows, 1.0, 130, 44)
 	_text(body, "Each guest comes for one thing. Who comes depends on age, children in the party and marketing campaigns. See how each kind rates the park in Guest Feedback.", DIM)
+
+
+## One price in the Park window: `key` is a building type or a shop's item
+## ("type/item"), `built` how many of its buildings the park has.
+func _price_row(body: VBoxContainer, key: String, label: String, built: int) -> void:
+	var fair := Game.fair_of(key)
+	var prow := HBoxContainer.new()
+	body.add_child(prow)
+	var name_l := _label(prow, label)
+	name_l.custom_minimum_size = Vector2(230, 0)
+	if built == 0:
+		name_l.modulate = DIM
+	var step := price_step(fair)
+	var cur := Game.price_of(key)
+	_button(prow, "-", func() -> void:
+		Game.set_type_price(key, maxi(0, Game.price_of(key) - step))
+		_fill_window(), "Lower the price.")
+	var pl := _label(prow, "$%d" % cur)
+	pl.custom_minimum_size = Vector2(60, 0)
+	pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var ratio := float(cur) / maxf(1.0, fair)
+	pl.modulate = BAD if ratio > 1.3 else (WARN if ratio > 1.05 else GOOD)
+	_button(prow, "+", func() -> void:
+		Game.set_type_price(key, mini(fair * 4, Game.price_of(key) + step))
+		_fill_window(), "Raise the price.")
+	_label(prow, "fair $%d" % fair).modulate = DIM
+
+
+## A shop that sells a range of items (ShopItems): each item's price at every
+## shop of its type, the fair price and how many this one sold today.
+func _shop_items(body: VBoxContainer, b: Building) -> void:
+	var same := Game.count_buildings_of_type(b.type)
+	var where := " at all %d of your %ss" % [same, b.data["name"]] if same > 1 else ""
+	var t := UiKit.table(body, [["Item", 0], ["Price", 100, "c"], ["Fair", 40, "r"], ["Today", 44, "r"]])
+	for it: Dictionary in ShopItems.of(b.type):
+		var id := String(it["id"])
+		var k := ShopItems.key(b.type, id)
+		var fair := int(it["price"])
+		var cur := Game.price_of(k)
+		var step := price_step(fair)
+		var ratio := float(cur) / maxf(1.0, fair)
+		var item_name := ShopItems.name_of(it)
+		var stepper := UiKit.stepper("$%d" % cur, BAD if ratio > 1.3 else (WARN if ratio > 1.05 else GOOD),
+			func() -> void:
+				Game.set_type_price(k, maxi(0, Game.price_of(k) - step))
+				_update_info(),
+			func() -> void:
+				Game.set_type_price(k, mini(fair * 4, Game.price_of(k) + step))
+				_update_info(),
+			"Lower the price%s." % where, "Raise the price%s." % where, 44)
+		UiKit.row(t, [item_name, stepper, ["$%d" % fair, DIM], str(b.sold_today(id))], Callable(),
+			"%s: guests think $%d is fair. Tourists and happy guests pay more, and above about 130%% of fair most won't buy it. Sold here today: %d, all time: %d." % [
+				item_name, fair, b.sold_today(id), int((b.sold.get(id, [0, 0]) as Array)[0])])
+	Readout.line(body, "Guests look around. Many buy something, some more than one thing, and some buy nothing. Excited guests buy more often.",
+		"Each guest likes some items more than others: children the plush toys, seniors the postcards and field guides. Below fair price an item tempts more, above it less, and a guest short of money buys less. Prices apply to every %s." % b.data["name"], DIM, 12)
 
 
 ## A discounted ticket in words: "Free", "Quarter", "Half", "Three quarters", "Full".
@@ -2571,7 +2611,7 @@ func _fill_building(body: VBoxContainer, b: Building) -> void:
 	if b.is_priced():
 		var ratio := float(b.price) / maxf(1.0, b.fair_price())
 		var same := Game.count_buildings_of_type(b.type)
-		chips.append(["Sold today", str(b.customers_today()), UiKit.TEXT, "%d turned away by the price today." % b.refusals_today()])
+		chips.append(["Sold today", str(b.customers_today()), UiKit.TEXT, ("%d looked around and bought nothing today, %d were put off by the prices." % [b.looked_today(), b.refusals_today()]) if b.data.has("items") else "%d turned away by the price today." % b.refusals_today()])
 		chips.append(["Taken today", "$%s" % thousands(b.income_today), UiKit.TEXT, "Takings since the morning."])
 		chips.append(["Cost a day", "$%s" % thousands(b.daily_cost()), UiKit.TEXT, running + "."])
 		if not b.days.is_empty():
@@ -2594,7 +2634,10 @@ func _fill_building(body: VBoxContainer, b: Building) -> void:
 			_button(body, "Call a contractor  $%d" % Game.CONTRACTOR_COST, fix, "Pay an outside firm to fix it now. A Maintenance Workshop does this automatically and cheaper.")
 		else:
 			_text(body, "A mechanic will fix it soon.", DIM)
-	if b.is_priced():
+	if b.data.has("items"):
+		_shop_items(body, b)
+		_building_books(body, b)
+	elif b.is_priced():
 		var row := HBoxContainer.new()
 		body.add_child(row)
 		_label(row, "Price per night" if kind_key == "resort" else "Price").custom_minimum_size = Vector2(110, 0)
@@ -2988,7 +3031,7 @@ func _fill_building_table(body: VBoxContainer) -> void:
 ## A building's books in its inspector: today so far, a bar per finished day
 ## (income, green; red where the day lost money) and when its price last changed.
 func _building_books(body: VBoxContainer, b: Building) -> void:
-	var changed := int(Game.price_days.get(b.type, -1))
+	var changed := Game.price_day(b.type)
 	Readout.line(body, "Last %d days" % maxi(1, b.days.size()) if not b.days.is_empty() else "Its days",
 		"Bars are a day's income: green made money, red lost it. The white tick is the day's running cost. A yellow line marks the day the price changed%s. All time: %d customers, %d turned away, $%s taken." % [
 		" (day %d)" % changed if changed > 0 else "", b.customers, b.refusals, thousands(b.revenue)], UiKit.HEAD, 12)

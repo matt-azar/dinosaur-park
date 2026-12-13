@@ -11,7 +11,7 @@ extends Node
 ##   "title", "brief" (the briefing), "goal" (one line), "lesson" (what it teaches)
 ##   "cells", "seed"                 the island
 ##   "money", "fee"                  starting money and ticket price
-##   "prices": {type: price}         over- or under-priced shops to start with
+##   "prices": {type: price}         over- or under-priced shops to start with ("type/item" for one item of a shop that sells several, ShopItems)
 ##   "unlock": [tech ids] or ["all"] park development already done
 ##   "genome": {species: 0..1}       genomes already decoded
 ##   "guests": N                     guests already in the park at the start
@@ -42,7 +42,7 @@ const LIST := {
 		"brief": "The previous owners built big and priced high. The park has a fine herd, but the ticket costs far more than guests think fair, the stands overcharge, and half the buildings cost more to run than they bring in: two labs and two hatcheries with nothing to hatch, three ranger stations for a herd of herbivores. The bank wants to see a profit before the week is out.",
 		"goal": "Make a daily operating profit of $5,000 by the end of day 3.",
 		"cells": 128, "seed": 3, "money": 9000, "fee": 630,
-		"prices": {"food_stand": 52, "drinks_stand": 28, "souvenir_shop": 90},
+		"prices": {"food_stand": 52, "drinks_stand": 28, "souvenir_shop/tshirt": 90, "souvenir_shop/plush": 100, "souvenir_shop/fossil": 190},
 		"unlock": ["guest_services", "sanitation", "engineering", "catering"],
 		"guests": 12,
 		"layout": [

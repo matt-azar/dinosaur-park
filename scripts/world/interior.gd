@@ -182,6 +182,8 @@ static func fact(b: Building) -> String:
 		"shop", "restaurant", "food", "drinks", "museum":
 			if b.broken:
 				return "We're closed until the mechanics have been."
+			if b.data.has("items"):
+				return "%d sold so far, $%d taken." % [b.customers, b.revenue] if b.customers > 0 else "Nobody has bought anything yet today."
 			return "%d served so far, $%d taken at $%d." % [b.customers, b.revenue, b.price] if b.customers > 0 else "Nobody has been in yet today."
 		"lobby":
 			return "%d of %d rooms are free tonight, at $%d a night." % [b.vacancies(), b.rooms(), b.price]

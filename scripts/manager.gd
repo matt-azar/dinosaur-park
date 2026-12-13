@@ -109,6 +109,14 @@ func _do(a: Dictionary) -> bool:
 			return true
 		"price":
 			var t := String(a["type"])
+			if a.has("items"):
+				# A shop's items (ShopItems), each to the price given.
+				var items: Dictionary = a["items"]
+				for k: String in items:
+					Game.set_type_price(k, int(items[k]))
+					_takings.erase(k)
+				Game.post("%s prices set to fair." % Game.BUILDINGS[t]["name"], "good")
+				return true
 			var old := Game.price_of(t)
 			Game.set_type_price(t, int(a["value"]))
 			_takings.erase(t)
@@ -657,7 +665,10 @@ func _losing(out: Array[Dictionary]) -> void:
 		var why := ""
 		var show := _show(b.origin, [], "finances", "takings")
 		if refused > maxf(2.0, sold * 0.4):
-			why = "The price is the trouble: about %d guests a day came and were turned away by $%d, against %d who bought. %s" % [roundi(refused), b.price, roundi(sold), ("Lower it toward $%d." % b.fair_price()) if b.price > b.fair_price() else "Even the fair price is too much for the guests who pass it: try it lower, or move it."]
+			if b.data.has("items"):
+				why = "The prices are the trouble: about %d guests a day came in and were put off by them, against %d who bought. Bring the dearest items back toward fair." % [roundi(refused), roundi(sold)]
+			else:
+				why = "The price is the trouble: about %d guests a day came and were turned away by $%d, against %d who bought. %s" % [roundi(refused), b.price, roundi(sold), ("Lower it toward $%d." % b.fair_price()) if b.price > b.fair_price() else "Even the fair price is too much for the guests who pass it: try it lower, or move it."]
 		elif b.broken:
 			why = "It is broken down: get it fixed."
 		else:
@@ -673,30 +684,24 @@ func _prices(out: Array[Dictionary], said: Dictionary) -> void:
 		var info: Dictionary = Game.BUILDINGS[type]
 		var fair := int(info.get("price", 0))
 		var count := Game.count_buildings_of_type(type)
+		var serves := String(info.get("serves", ""))
+		var gripe := String(Visitor.PRICE_GRIPES.get(serves, ""))
+		var moaned := float(said.get(gripe, 0.0)) if gripe != "" else 0.0
+		if ShopItems.has_items(type) and count > 0:
+			_item_prices(out, type, count, moaned, now)
+			continue
 		if fair <= 0 or count == 0:
 			_takings.erase(type)
 			continue
 		var cur := Game.price_of(type)
-		# Takings per day since the price was last noted (for estimates).
-		var total := 0
-		for b in Game.buildings:
-			if b.type == type:
-				total += b.revenue
-		var mark: Array = _takings.get(type, [])
-		if mark.is_empty() or int(mark[2]) != cur or now - float(mark[1]) > 2.0:
-			_takings[type] = [total, now, cur]
-			mark = _takings[type]
-		var days := now - float(mark[1])
-		var per_day := float(total - int(mark[0])) / days if days >= 0.3 else -1.0
-		var serves := String(info.get("serves", ""))
-		var gripe := String(Visitor.PRICE_GRIPES.get(serves, ""))
-		var moaned := float(said.get(gripe, 0.0)) if gripe != "" else 0.0
+		var per_day := _per_day(type, now, cur)
 		var name := String(info["name"])
 		var step := Hud.price_step(fair)
+		var who := ("The %s charges" % name) if count == 1 else ("Your %d %ss charge" % [count, name])
 		if cur > fair * 1.05 and (moaned >= 0.05 or cur > fair * 1.3):
 			_add(out, "price:" + type, "price", 2 if moaned >= 0.15 else 1, moaned * 10.0 + 1.0, "Lower the %s price" % name,
-				"%s charge $%d against a fair $%d%s. Guests who think a price too high go without and rate the park's value lower." % [
-					name if count == 1 else "Your %d %ss" % [count, name], cur, fair,
+				"%s $%d against a fair $%d%s. Guests who think a price too high go without and rate the park's value lower." % [
+					who, cur, fair,
 					(": %d%% of guests complained" % _pct(moaned)) if moaned >= 0.05 else ""],
 				{"do": "price", "type": type, "value": fair, "label": "Set to $%d" % fair}, _show(ParkMap.NO_CELL, [], "park"))
 		elif cur <= fair - step and Game.rating >= 1.6 and moaned < 0.03:
@@ -706,9 +711,70 @@ func _prices(out: Array[Dictionary], said: Dictionary) -> void:
 				est = roundi(per_day / cur * (fair - cur))
 				gain = " At yesterday's sales that is about %s a day more." % _money_text(est)
 			_add(out, "price:" + type, "price", 2 if est >= 1500 else 1, 1.0 + est / 1000.0, "Raise the %s price to fair" % name,
-				"%s charge $%d, below the $%d guests think fair: they don't enjoy the park any more for it, and the park earns less.%s" % [
-					name if count == 1 else "Your %d %ss" % [count, name], cur, fair, gain],
+				"%s $%d, below the $%d guests think fair: they don't enjoy the park any more for it, and the park earns less.%s" % [
+					who, cur, fair, gain],
 				{"do": "price", "type": type, "value": fair, "label": "Set to $%d" % fair}, _show(ParkMap.NO_CELL, [], "park"))
+
+
+## Takings a day of price key `key` (a type, or a shop's item) since its
+## price was last noted at `cur`, for estimates (-1 until there is a day of it).
+func _per_day(key: String, now: float, cur: int) -> float:
+	var shop := ShopItems.type_of(key)
+	var id := key.get_slice(ShopItems.SEP, 1) if ShopItems.is_item_key(key) else ""
+	var total := 0
+	for b in Game.buildings:
+		if b.type == shop:
+			total += b.revenue if id == "" else int((b.sold.get(id, [0, 0]) as Array)[1])
+	var mark: Array = _takings.get(key, [])
+	if mark.is_empty() or int(mark[2]) != cur or now - float(mark[1]) > 2.0:
+		_takings[key] = [total, now, cur]
+		mark = _takings[key]
+	var days := now - float(mark[1])
+	return float(total - int(mark[0])) / days if days >= 0.3 else -1.0
+
+
+## A shop that sells items (ShopItems): one piece of advice for the whole
+## shop, naming the items priced too high (or too low), and one click puts
+## them back to fair.
+func _item_prices(out: Array[Dictionary], type: String, count: int, moaned: float, now: float) -> void:
+	var name := String(Game.BUILDINGS[type]["name"])
+	var dear: Array[String] = []
+	var cheap: Array[String] = []
+	var fix := {}
+	var worst := 1.0
+	var est := 0
+	for it: Dictionary in ShopItems.of(type):
+		var k := ShopItems.key(type, String(it["id"]))
+		var fair := int(it["price"])
+		var cur := Game.price_of(k)
+		var per_day := _per_day(k, now, cur)
+		var what := "%s $%d (fair $%d)" % [ShopItems.name_of(it).to_lower(), cur, fair]
+		if cur > fair * 1.05:
+			dear.append(what)
+			fix[k] = fair
+			worst = maxf(worst, float(cur) / fair)
+		elif cur <= fair - Hud.price_step(fair):
+			cheap.append(what)
+			fix[k] = fair
+			if per_day > 0.0 and cur > 0:
+				est += roundi(per_day / cur * (fair - cur))
+	var where := ("the %s" % name) if count == 1 else ("your %d %ss" % [count, name])
+	if not dear.is_empty() and (moaned >= 0.05 or worst > 1.3):
+		_add(out, "price:" + type, "price", 2 if moaned >= 0.15 else 1, moaned * 10.0 + 1.0, "Lower the %s prices" % name,
+			"At %s %s %s over what guests think fair%s: %s. Guests who think a price too high buy nothing and rate the park's value lower." % [
+				where, _n_items(dear.size()), "is" if dear.size() == 1 else "are",
+				(" and %d%% of guests complained" % _pct(moaned)) if moaned >= 0.05 else "", ", ".join(dear)],
+			{"do": "price", "type": type, "items": fix, "label": "Set to fair"}, _show(ParkMap.NO_CELL, [], "park"))
+	elif dear.is_empty() and not cheap.is_empty() and Game.rating >= 1.6 and moaned < 0.03:
+		var gain := (" At yesterday's sales that is about %s a day more." % _money_text(est)) if est > 0 else ""
+		_add(out, "price:" + type, "price", 2 if est >= 1500 else 1, 1.0 + est / 1000.0, "Raise the %s prices to fair" % name,
+			"At %s %s %s below what guests think fair: %s. Guests don't enjoy the park any more for it, and the park earns less.%s" % [
+				where, _n_items(cheap.size()), "is" if cheap.size() == 1 else "are", ", ".join(cheap), gain],
+			{"do": "price", "type": type, "items": fix, "label": "Set to fair"}, _show(ParkMap.NO_CELL, [], "park"))
+
+
+static func _n_items(n: int) -> String:
+	return "1 item" if n == 1 else "%d items" % n
 
 
 ## Recent guests' excitement (and whether they rode a tour), for judging the ticket price.

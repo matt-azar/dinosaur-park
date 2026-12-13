@@ -401,6 +401,25 @@ func _a_fee(_q2: Dictionary) -> Dictionary:
 
 func _a_prices(q: Dictionary) -> Dictionary:
 	var type := String(q["building"])
+	if type != "" and ShopItems.has_items(type):
+		# A shop with a range of items: each one against its fair price.
+		var off: Array[String] = []
+		for it: Dictionary in ShopItems.of(type):
+			var k := ShopItems.key(type, String(it["id"]))
+			if Game.price_of(k) != Game.fair_of(k):
+				off.append("%s %s (fair %s)" % [ShopItems.name_of(it), _m(Game.price_of(k)), _m(Game.fair_of(k))])
+		var span := ShopItems.price_range(type)
+		var text := "The %s sells %d items from %s to %s." % [_name_of(type), ShopItems.of(type).size(), _m(span.x), _m(span.y)]
+		text += (" Off the fair price: %s." % _join(off)) if not off.is_empty() else " Every one is at the price guests think fair."
+		var refused := 0
+		for b in _of_type(type):
+			refused += b.refusals
+		if refused > 0:
+			text += " %s left without buying because of the prices." % _n(refused, "guest has", "guests have")
+		if Game.count_buildings_of_type(type) == 0:
+			text += " We haven't built one yet."
+		var advice := _advice(["price:" + type])
+		return _say(text + _advice_text(advice), {"window": "park"}, advice)
 	if type != "" and Game.BUILDINGS.has(type) and int(Game.BUILDINGS[type].get("price", 0)) > 0:
 		var fair := int(Game.BUILDINGS[type]["price"])
 		var cur := Game.price_of(type)
@@ -423,15 +442,16 @@ func _a_prices(q: Dictionary) -> Dictionary:
 	var over: Array[String] = []
 	var under: Array[String] = []
 	var fine := 0
-	for key: String in Game.BUILDINGS:
-		var fair := int(Game.BUILDINGS[key].get("price", 0))
-		if fair <= 0 or Game.count_buildings_of_type(key) == 0:
+	for key: String in Game.price_keys():
+		var fair := Game.fair_of(key)
+		if fair <= 0 or Game.count_buildings_of_type(ShopItems.type_of(key)) == 0:
 			continue
 		var cur := Game.price_of(key)
+		var what := _name_of(key) if not ShopItems.is_item_key(key) else "%s %s" % [_name_of(ShopItems.type_of(key)), Game.price_name(key).to_lower()]
 		if cur > fair * 1.05:
-			over.append("%s %s (fair %s)" % [_name_of(key), _m(cur), _m(fair)])
+			over.append("%s %s (fair %s)" % [what, _m(cur), _m(fair)])
 		elif cur < fair * 0.95:
-			under.append("%s %s (fair %s)" % [_name_of(key), _m(cur), _m(fair)])
+			under.append("%s %s (fair %s)" % [what, _m(cur), _m(fair)])
 		else:
 			fine += 1
 	var text := ""
@@ -1279,6 +1299,9 @@ func _a_building_info(q: Dictionary) -> Dictionary:
 		text += " Wages are %s a day." % _m(int(info["salaries"]))
 	if int(info.get("price", 0)) > 0:
 		text += " Guests pay %s (fair %s)." % [_m(Game.price_of(key)), _m(int(info["price"]))]
+	elif ShopItems.has_items(key):
+		var span := ShopItems.price_range(key)
+		text += " It sells %d items from %s to %s." % [ShopItems.of(key).size(), _m(span.x), _m(span.y)]
 	var id := Game.tech_for(key)
 	if id != "" and not Game.research.unlocked.has(id):
 		text += " It needs the %s project first." % Game.TECH[id]["name"]
