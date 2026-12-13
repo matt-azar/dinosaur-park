@@ -334,7 +334,22 @@ func _brush_test() -> void:
 				if not build_tool.tree_gap(c) and not first.has(c):
 					added += 1
 			var share := float(first.size()) / all.size()
-			e = e and share > 0.06 and share < 0.25 and added > 0 and float(added) / all.size() < 0.25
+			e = e and share > 0.03 and share < 0.12 and added > 0 and float(added) / all.size() < 0.12
+			# Giants from a big brush keep GIANT_PATCH_GAP clear of each other (Matt,
+			# 2026-12-13: patches were too dense), from a one-cell brush only GIANT_GAP.
+			build_tool.set_tool("tree", "giant")
+			build_tool._hover_cell = at
+			build_tool.paint_size = BuildTool.PAINT_SIZE_MAX
+			var giants := build_tool.tree_plan()
+			var apart := not giants.is_empty()
+			for i in giants.size():
+				for j in range(i + 1, giants.size()):
+					apart = apart and maxi(absi(giants[i].x - giants[j].x), absi(giants[i].y - giants[j].y)) > BuildTool.GIANT_PATCH_GAP
+			build_tool.paint_size = 0
+			var one := build_tool.tree_plan()
+			e = e and apart and one.size() <= 1
+			print("BRUSHTEST trees: %d of %d cells in a stroke (%d more in the next), %d giants from the biggest brush" % [first.size(), all.size(), added, giants.size()])
+			build_tool.set_tool("tree")
 			build_tool.paint_size = 0
 			Game.test_state["e"] = e
 			# A building with styles: the wheel goes round them and does not zoom.

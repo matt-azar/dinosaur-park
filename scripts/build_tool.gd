@@ -340,12 +340,21 @@ func brush_cost() -> int:
 
 
 ## A big tree brush plants thinly, for a natural stand (Matt, 2026-12-09: much
-## sparser over large patches; going over the area again makes it denser):
-## every cell up to a radius of one, then the share in `TREE_DENSITY` for the
-## size. Which cells are planted depends on the cell and on the stroke
-## (`_tree_stroke`, one per press of the button), so one drag never fills in
-## behind itself and each new stroke plants a different scatter on top.
-const TREE_DENSITY: Array[float] = [1.0, 1.0, 0.5, 0.36, 0.26, 0.19, 0.14]
+## sparser over large patches; going over the area again makes it denser;
+## Matt, 2026-12-13: thinner still, about half as many as before): every cell
+## up to a radius of one, then the share in `TREE_DENSITY` for the size. Which
+## cells are planted depends on the cell and on the stroke (`_tree_stroke`, one
+## per press of the button), so one drag never fills in behind itself and each
+## new stroke plants a different scatter on top.
+const TREE_DENSITY: Array[float] = [1.0, 1.0, 0.3, 0.2, 0.14, 0.1, 0.07]
+
+## Giant trees planted with a brush bigger than one cell keep at least this
+## many cells clear round each other (Matt, 2026-12-13: large patches of giants
+## were too dense). `ParkMap.GIANT_GAP` (2) is the rule for any giant and what a
+## one-cell brush keeps, so a giant can still be set closer by hand. With 4 the
+## 8 m crowns stand at least 2 m apart: a patch comes out at about 2 to 4% of
+## the ground, against 6 to 11% before.
+const GIANT_PATCH_GAP := 4
 
 var _tree_stroke := 0
 
@@ -365,6 +374,32 @@ func tree_density() -> float:
 ## Whether the tree brush, at its present size, leaves cell `c` bare in this stroke.
 func tree_gap(c: Vector2i) -> bool:
 	return Terrain._hash01(c.x * 29 + 7 + _tree_stroke * 131, c.y * 53 + 11 + _tree_stroke * 77) >= tree_density()
+
+
+## The cells the tree brush plants where it is now, in the order it plants
+## them: the cells its scatter does not leave bare that can take a tree, and
+## for giants with a bigger brush only those `GIANT_PATCH_GAP` clear of every
+## other giant, planted or in this plan. The preview shows the same cells.
+func tree_plan() -> Array[Vector2i]:
+	var map := Game.map
+	var kind := tree_kind()
+	var gap := GIANT_PATCH_GAP if kind == ParkMap.TREE_GIANT and paint_size > 0 else 0
+	var out: Array[Vector2i] = []
+	for c in _paint_cells():
+		if tree_gap(c) or not map.can_place_tree(c, kind):
+			continue
+		if gap > 0 and (map.giant_near(c, gap) or _near_any(out, c, gap)):
+			continue
+		out.append(c)
+	return out
+
+
+## Whether any cell of `cells` lies within `r` cells of `c` (a square, as `ParkMap.giant_near`).
+static func _near_any(cells: Array[Vector2i], c: Vector2i, r: int) -> bool:
+	for o in cells:
+		if absi(o.x - c.x) <= r and absi(o.y - c.y) <= r:
+			return true
+	return false
 
 
 ## The cells the tree and bulldoze tools act on around the cursor.
@@ -908,8 +943,8 @@ func _paint(pressed := false) -> void:
 	if tool == "tree":
 		var planted := false
 		var kind := tree_kind()
-		for pc in _paint_cells():
-			if map.can_place_tree(pc, kind) and not tree_gap(pc) and Game.spend(tree_cost(), "Construction", true):
+		for pc in tree_plan():
+			if Game.spend(tree_cost(), "Construction", true):
 				planted = map.add_tree(pc, false, kind) or planted
 		if planted:
 			map.trees_changed.emit()
@@ -1797,14 +1832,20 @@ func _refresh_preview() -> void:
 					if kind == ParkMap.FENCE_HIGH:
 						hint += " Drag along an ordinary fence to upgrade it ($%d a section)." % upgrade_cost()
 			"tree":
+				# Green where a tree goes, red where none can, faint where the scatter leaves it bare.
+				var plan := {}
+				for c in tree_plan():
+					plan[c] = true
 				for c in _paint_cells():
-					if tree_gap(c):
-						_cell_quad(mb, c, Color(1.0, 1.0, 1.0, 0.1))
+					if plan.has(c):
+						_cell_quad(mb, c, OK_COL)
+					elif not tree_gap(c) and not map.can_place_tree(c, tree_kind()):
+						_cell_quad(mb, c, BAD_COL)
 					else:
-						_cell_quad(mb, c, OK_COL if map.can_place_tree(c, tree_kind()) else BAD_COL)
+						_cell_quad(mb, c, Color(1.0, 1.0, 1.0, 0.1))
 				hint = "Trees: right-click or right-drag to plant. $%d each. Many dinosaurs want tree cover. Mouse wheel: size." % Game.COST_TREE
 				if arg == "giant":
-					hint = "Giant trees: right-click or right-drag to plant. $%d each. Only a grown Brachiosaurus reaches the leaves. They stand at least %d cells apart and do not hide animals from guests on the ground. Mouse wheel: size." % [Game.COST_GIANT_TREE, ParkMap.GIANT_GAP + 1]
+					hint = "Giant trees: right-click or right-drag to plant. $%d each. Only a grown Brachiosaurus reaches the leaves. They stand at least %d cells apart, %d with a bigger brush, and do not hide animals from guests on the ground. Mouse wheel: size." % [Game.COST_GIANT_TREE, ParkMap.GIANT_GAP + 1, GIANT_PATCH_GAP + 1]
 				elif paint_size > 1:
 					hint += " A big brush plants a thin scatter (about %d%% of the ground): go over it again for a denser wood." % roundi(tree_density() * 100.0)
 			"bollard":
