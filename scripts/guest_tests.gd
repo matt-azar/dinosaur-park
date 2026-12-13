@@ -687,6 +687,30 @@ func _ranger_jeep() -> Vehicle:
 	return null
 
 
+## The way from `v` with the longest straight run (up to 40 m) on drivable
+## ground and through no fence.
+func _open_heading(v: Vehicle) -> float:
+	var map := Game.map
+	var best := v.drive.heading
+	var far := -1.0
+	for k in 16:
+		var h := v.drive.heading + k * TAU / 16.0
+		var fw := Vector2(sin(h), cos(h))
+		var c := v.cell()
+		var run := 0.0
+		while run < 40.0:
+			var p := Vector2(v.position.x, v.position.z) + fw * (run + 1.0)
+			var q := map.world_to_cell(Vector3(p.x, 0.0, p.y))
+			if q != c and (not map.is_drivable(q) or map.vehicle_fenced(c, q) or map.building_at(q) != null):
+				break
+			c = q
+			run += 1.0
+		if run > far:
+			far = run
+			best = h
+	return best
+
+
 func _drive_test() -> void:
 	var s := _drv
 	var pl := Game.player
@@ -713,8 +737,11 @@ func _drive_test() -> void:
 			s["idle"] = jeep.busy_with() == ""
 			pl.take_wheel()
 			s["aboard"] = pl.busy == "drive" and jeep.pilot == pl and pl.reply.contains("all yours")
+			# Facing open ground: no vehicle drives through a fence (2026-12-13),
+			# and this one parks with an exhibit's fence a few meters ahead.
+			jeep.drive.heading = _open_heading(jeep)
 			s["from"] = jeep.position
-			s["h0"] = jeep.rotation.y
+			s["h0"] = jeep.drive.heading
 			jeep.test_input = Vector2(1, 0)
 			_next_drive(2)
 		2:
@@ -728,7 +755,7 @@ func _drive_test() -> void:
 			jeep.test_input = Vector2.ZERO
 			var from: Vector3 = s["from"]
 			s["drove"] = Vector2(jeep.position.x - from.x, jeep.position.z - from.z).length()
-			s["turned"] = absf(angle_difference(float(s["h0"]), jeep.rotation.y))
+			s["turned"] = absf(angle_difference(float(s["h0"]), jeep.drive.heading))
 			s["with"] = pl.position.distance_to(jeep.position) < 0.1 and rig.camera.position.distance_to(jeep.position) < 25.0
 			s["dry"] = not map.is_water(jeep.cell()) and map.building_at(jeep.cell()) == null
 			_next_drive(3)

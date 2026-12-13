@@ -1004,9 +1004,10 @@ func _make_categories() -> Array:
 			["Path", "path", "", Game.COST_PATH, "Guests walk only on paths. Connect them to the entrance. The mouse wheel sets the width, one to four cells. Dragged across water it builds a footbridge, which dinosaurs can't use. Dragged across a road it builds a footbridge over the traffic."],
 			["Employees Only", "bollard", "", Bollards.COST, "Bollards across a path keep guests out and let staff through. Use them to close off staff lodges and work areas. Right-drag across the path. Right-click a bollard to take it down."],
 			["Fence", "fence", "", Game.COST_FENCE, "Right-drag along grid lines. A closed loop of fence makes an enclosure. Fences may stand in water."],
-			["High-Security Fence", "fence", "high", int(ParkMap.FENCE_TYPES[ParkMap.FENCE_HIGH]["cost"]), "Six times as strong. The only fence that holds Brachiosaurus, Spinosaurus and Tyrannosaurus. Right-drag along an ordinary fence to upgrade it, or click a fence to upgrade a whole exhibit."]]],
+			["High-Security Fence", "fence", "high", int(ParkMap.FENCE_TYPES[ParkMap.FENCE_HIGH]["cost"]), "Six times as strong. The only fence that holds Brachiosaurus, Spinosaurus and Tyrannosaurus. Right-drag along an ordinary fence to upgrade it, or click a fence to upgrade a whole exhibit."],
+			["Gate", "gate", "", Gates.COST, "A sliding gate, two fence sections wide, that opens for vehicles and closes behind them. Rangers and mechanics drive into an exhibit only through a gate or where tour track or a road crosses its fence. Animals never pass one. Right-click a fence. $%d in a high-security fence." % Gates.COST_HIGH]]],
 		["Roads", [
-			["Road", "road", "", Game.COST_ROAD, "A two-lane road, three tiles wide. Rangers, mechanics and buses drive faster on roads and keep to them. Roads may cross paths (a crossing) and fences (a gate), but buses never cross a fence. Dragged across water it builds a bridge."]] + roads_b],
+			["Road", "road", "", Game.COST_ROAD, "A two-lane road, three tiles wide. Rangers, mechanics and buses drive faster on roads and keep to them. Roads may cross paths (a crossing) and fences (a gate staff vehicles use), but buses never cross a fence. Dragged across water it builds a bridge."]] + roads_b],
 		["Amenities", amen_b],
 		["Attractions", attr_b],
 		["Operations", ops_b],

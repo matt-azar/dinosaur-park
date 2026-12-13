@@ -598,8 +598,8 @@ func _process(delta: float) -> void:
 	_show_ghost()
 	_show_torch()
 	_hold_shift()
-	if rifle != null and Game.reserve:
-		Camp.show_gates(self)
+	if Gates.current != null and inside == null and busy != "drive" and busy != "fly":
+		Gates.current.near_owner(global_position)
 	hurt_dir_t = maxf(0.0, hurt_dir_t - delta)
 	reply_t = maxf(0.0, reply_t - delta)
 	hurt_flash = maxf(0.0, hurt_flash - delta * 1.5)
@@ -1067,8 +1067,8 @@ func can_move(a: Vector3, b: Vector3) -> bool:
 				return false
 		elif sideways:
 			return false   # up on the deck, between the rails
-	# A fence stops him, but a gate of his own lets him through.
-	return map.fence_between(ca, cb) <= 0.0 or (ca.x == cb.x or ca.y == cb.y) and map.hand_gates.has(map.edge_between(ca, cb))
+	# A fence stops him, but a gate lets him through (it opens as he comes, Gates).
+	return map.fence_between(ca, cb) <= 0.0 or (ca.x == cb.x or ca.y == cb.y) and map.gate_between(ca, cb)
 
 
 # --- Interacting -------------------------------------------------------------

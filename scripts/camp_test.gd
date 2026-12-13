@@ -390,7 +390,8 @@ func _hut() -> void:
 		gb.y = map.ground_y(gb.x, gb.z)
 		_pl.position = ga
 		_check(_pl.can_move(ga, gb) and map.fenced(gc[0], gc[1]), "he walks through it and it is a fence to everything else")
-		var kept := JSON.parse_string(JSON.stringify(Camp.to_dict())) as Dictionary
+		# Saved with the map since 2026-12-13 (one gate for every mode, `Gates`).
+		var kept := JSON.parse_string(JSON.stringify(map.to_dict())) as Dictionary
 		_check(kept.has("gates") and kept["gates"].size() == 1, "the gate is saved")
 		# The axe takes his own things down for half the wood (Matt, same day).
 		var before := int(_pl.pack["wood"])

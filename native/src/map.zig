@@ -180,6 +180,16 @@ pub const Map = struct {
     // --- The fence edges ---
     fence_h: []u8, // (n + 1) * n
     fence_v: []u8, // n * (n + 1)
+    /// The gates the player built on fence edges (ParkMap.hand_gates), 1 a
+    /// gate, indexed as `fence_h` and `fence_v`. Road and tour track that
+    /// run through a fence make a gate there of themselves (`gateBetween`).
+    gate_h: []u8,
+    gate_v: []u8,
+    /// What a ground vehicle can drive to (route.zig `zoneOf`): a number
+    /// for each cell, the same for cells joined by a vehicle's steps, -1
+    /// where none can be. Flooded when asked after any change (`zone_rev`).
+    zone: []i32,
+    zone_rev: i64,
 
     // --- Regions: flooded when asked for after a change ---
     region: []i32, // n * n: the region of each cell, -1 where nothing can stand
@@ -228,6 +238,10 @@ pub const Map = struct {
             .hole = &.{},
             .fence_h = &.{},
             .fence_v = &.{},
+            .gate_h = &.{},
+            .gate_v = &.{},
+            .zone = &.{},
+            .zone_rev = -1,
             .region = &.{},
             .sea = &.{},
             .reach = &.{},
@@ -269,6 +283,10 @@ pub const Map = struct {
         drop(&self.hole);
         drop(&self.fence_h);
         drop(&self.fence_v);
+        drop(&self.gate_h);
+        drop(&self.gate_v);
+        drop(&self.zone);
+        self.zone_rev = -1;
         drop(&self.region);
         drop(&self.sea);
         drop(&self.reach);
@@ -333,6 +351,10 @@ pub const Map = struct {
         self.hole = grid(u8, nn, 0);
         self.fence_h = grid(u8, (un + 1) * un, FENCE_NONE);
         self.fence_v = grid(u8, un * (un + 1), FENCE_NONE);
+        self.gate_h = grid(u8, (un + 1) * un, 0);
+        self.gate_v = grid(u8, un * (un + 1), 0);
+        self.zone = grid(i32, nn, -1);
+        self.zone_rev = -1;
         self.region = grid(i32, nn, -1);
         self.sea = grid(u8, nn, 0);
         self.reach = grid(u8, nn, 0);
@@ -438,6 +460,25 @@ pub const Map = struct {
         self.rev += 1;
         self.regions_dirty = true;
         return true;
+    }
+    /// Every gate the player built at once (ParkMap.hand_gates), each edge as
+    /// x | z << 12 | dir << 24 (`fenceEdges`): the others are taken away.
+    /// Gates are no fences to a vehicle, so only the vehicles' zones and
+    /// routes change: an animal is kept in by a gate as by any fence.
+    pub fn setGates(self: *Map, edges: []const i64) void {
+        if (self.n <= 0) return;
+        @memset(self.gate_h, 0);
+        @memset(self.gate_v, 0);
+        for (edges) |e| {
+            const x = e & 0xfff;
+            const z = (e >> 12) & 0xfff;
+            const dir = (e >> 24) & 1;
+            const at = if (dir == 0) z * self.n + x else z * (self.n + 1) + x;
+            const g = if (dir == 0) self.gate_h else self.gate_v;
+            if (at >= 0 and at < @as(i64, @intCast(g.len))) g[@intCast(at)] = 1;
+        }
+        self.rev += 1;
+        self.fence_rev += 1;
     }
     /// All the trees again (the script wrote its `tree` array directly).
     pub fn setTrees(self: *Map, tree: []const u8) bool {
@@ -738,6 +779,37 @@ pub const Map = struct {
         if (az < 0 or az >= self.n or x < 0 or x > self.n) return FENCE_NONE;
         return self.fence_v[@intCast(az * (self.n + 1) + x)];
     }
+    /// ParkMap.gate_between: a gate stands on the edge two neighboring cells
+    /// share, a fence that vehicles (and the owner on foot) pass through and
+    /// animals do not. One the player built, or where road or tour track runs
+    /// on both sides of the fence (ParkMap.is_gate). False where no fence
+    /// stands, so ask `fenceBetween` first.
+    pub fn gateBetween(self: *const Map, ax: i64, az: i64, bx: i64, bz: i64) bool {
+        if (!self.inBounds(ax, az) or !self.inBounds(bx, bz)) return false;
+        if (ax == bx) {
+            if (self.gate_h[@intCast(@max(az, bz) * self.n + ax)] != 0) return true;
+        } else if (self.gate_v[@intCast(az * (self.n + 1) + @max(ax, bx))] != 0) return true;
+        const both = self.flags[self.index(ax, az)] & self.flags[self.index(bx, bz)];
+        return (both & (ROAD | TRACK)) != 0;
+    }
+    /// A vehicle may cross the edge between two neighboring cells: no fence
+    /// stands on it, or a gate does (`gates`: a bus has none to use).
+    pub inline fn vehicleOpen(self: *const Map, ax: i64, az: i64, bx: i64, bz: i64, gates: bool) bool {
+        if (self.fenceBetween(ax, az, bx, bz) == FENCE_NONE) return true;
+        return gates and self.gateBetween(ax, az, bx, bz);
+    }
+    /// `fenced` for a vehicle on the move (Drive): a straight step only
+    /// through a gate (`gates`), a diagonal one past a corner whose four edges
+    /// are all open to it, so across the middle of a run of gates, where no
+    /// post stands, but never past a post. (A route keeps its diagonals clear
+    /// of any fence: route.zig.)
+    pub fn vehicleFenced(self: *const Map, ax: i64, az: i64, bx: i64, bz: i64, gates: bool) bool {
+        const dx = @abs(bx - ax);
+        const dz = @abs(bz - az);
+        if (dx > 1 or dz > 1) return true;
+        if (dx + dz == 1) return !self.vehicleOpen(ax, az, bx, bz, gates);
+        return !(self.vehicleOpen(ax, az, bx, az, gates) and self.vehicleOpen(bx, az, bx, bz, gates) and self.vehicleOpen(ax, az, ax, bz, gates) and self.vehicleOpen(ax, bz, bx, bz, gates));
+    }
     /// ParkMap.can_step_ortho.
     pub inline fn canStepOrtho(self: *const Map, ax: i64, az: i64, bx: i64, bz: i64) bool {
         return self.isWalkable(ax, az) and self.isWalkable(bx, bz) and self.fenceBetween(ax, az, bx, bz) == FENCE_NONE;
@@ -830,6 +902,26 @@ pub const Map = struct {
         return (self.flags[i] & self.flags[i + n] & WALK) != 0 and self.fence_h[(z + 1) * n + x] == FENCE_NONE;
     }
 
+    /// ParkMap.gate_edges: every edge a gate stands on (a fence that is a
+    /// gate, `gateBetween`), in `fenceEdges`' order and form.
+    pub fn gateEdges(self: *const Map, out: *List(i32)) void {
+        const n: usize = @intCast(self.n);
+        const in: i64 = self.n;
+        for (0..n + 1) |z| {
+            for (0..n) |x| {
+                const iz: i64 = @intCast(z);
+                const ix: i64 = @intCast(x);
+                if (self.fence_h[z * n + x] != FENCE_NONE and iz > 0 and iz < in and self.gateBetween(ix, iz - 1, ix, iz)) out.push(@intCast(x | z << 12));
+            }
+        }
+        for (0..n) |z| {
+            for (0..n + 1) |x| {
+                const iz: i64 = @intCast(z);
+                const ix: i64 = @intCast(x);
+                if (self.fence_v[z * (n + 1) + x] != FENCE_NONE and ix > 0 and ix < in and self.gateBetween(ix - 1, iz, ix, iz)) out.push(@intCast(x | z << 12 | 1 << 24));
+            }
+        }
+    }
     /// ParkMap.all_fence_edges: every edge a fence stands on, the edges of
     /// `fence_h` row by row and then those of `fence_v`, each as
     /// x | z << 12 | dir << 24.

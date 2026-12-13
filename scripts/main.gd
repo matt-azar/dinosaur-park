@@ -116,7 +116,7 @@ extends Node3D
 ##   --seattest          with --demo: passengers' places in a bus, standing when full, the limit, the driver's seat
 ##   --seats[=tour][,N][,drive][,first]  with --demo: a bus or safari jeep with N people aboard, to look at
 ##   --drivetest         with --demo: the owner drives a jeep and takes a paramedic's buggy off a call, which it then finishes
-##   --busfencetest      with --demo: a bus goes round a fenced pen between its stops, stops at the fence with the owner driving, gets out of a pen
+##   --busfencetest      with --demo: no vehicle over a fence, rangers through gates only, a bus never through one; --gates[=open] a gate to look at
 ##   --drive[=first]     with --demo: the owner at the wheel of a ranger jeep (to look at)
 ##   --jobtest           with --demo: the owner does each vehicle's job himself (F): mend, treat, dart, load, sling, fly and drive guests to care
 ##   --venuetest         with --demo: restaurant parties, hotel rooms and dining, museum tickets and saved food themes
@@ -1492,15 +1492,48 @@ func _walk_test() -> void:
 			get_tree().quit()
 
 
+## --gates[=open] (with --demo, for pictures): a gate in the exhibit fence
+## nearest the landing with open ground on both sides; `open` holds every
+## gate open. Prints its cell and those of the road and track crossings.
+var _gate_shown := Vector3i.ZERO
+
+
+func _gates_show() -> void:
+	for e in map.gate_edges():
+		if not map.hand_gates.has(e):
+			print("GATES crossing gate at edge %s (%s, %s), cell %s" % [e, "high" if map.edge_kind(e) == ParkMap.FENCE_HIGH else "basic",
+				"track" if map.is_track(map.edge_cells(e)[0]) else "road", map.edge_cells(e)[0]])
+	var best := Vector3i.ZERO
+	var far := INF
+	for e in map.all_fence_edges():
+		var cs := map.edge_cells(e)
+		var d := Vector2(cs[0] - LANDING).length()
+		if d < far and map.can_place_gate(e) and map.is_drivable(cs[0]) and map.is_drivable(cs[1]) \
+				and map.is_drivable(map.edge_cells(map.edge_along(e, 1))[0]) and map.is_drivable(map.edge_cells(map.edge_along(e, 1))[1]):
+			far = d
+			best = e
+	if best == Vector3i.ZERO:
+		print("GATES no room for a gate")
+		return
+	map.place_gate(best)
+	_gate_shown = best
+	print("GATES gate at edge %s, cell %s" % [best, map.edge_cells(best)[0]])
+
+
 ## Builds `type` beside `near` (touching a path if `path`), with a road cell
-## laid against it. Free; for tests. Returns null if nothing fits.
+## laid against it. Free; for tests. Returns null if nothing fits. A Bus Depot
+## is kept out of exhibits (the demo's predator pen is 8 cells from its gate's
+## path): no vehicle drives over a fence, and a bus not through a gate.
 func _place_with_road(type: String, near: Vector2i, path: bool) -> Building:
 	var size := Building.footprint(type, 0)
-	for radius in range(1, 7):
+	var open := type == "bus_depot"
+	for radius in range(1, 17 if open else 7):
 		for dz in range(-radius, radius + 1):
 			for dx in range(-radius, radius + 1):
 				var o := near + Vector2i(dx, dz)
 				if maxi(absi(dx), absi(dz)) != radius or not map.footprint_ok(o, size):
+					continue
+				if open and (map.is_exhibit(map.region_of(o)) or map.is_exhibit(map.region_of(o + size - Vector2i.ONE))):
 					continue
 				if path and not map.footprint_touches_path(o, size):
 					continue
@@ -2228,6 +2261,7 @@ func _ready() -> void:
 	add_child(LitterRenderer.new())
 	if not Game.reserve:
 		add_child(Bollards.new())
+	add_child(Gates.new())
 	var clutter := Clutter.new()
 	add_child(clutter)
 	clutter.setup(map, terrain)
@@ -3119,6 +3153,11 @@ func _process(delta: float) -> void:
 		_balloon_show()
 	if _args.has("decks"):
 		_decks_show()
+	if _args.has("gates") and _frame == 3:
+		_gates_show()
+	if _args.has("gates") and _args["gates"] == "open" and Gates.current != null and _frame > 3:
+		for e in map.gate_edges():
+			Gates.current.ask_open(e)
 	if _args.has("waterfence") and _frame == 3:
 		var cross := _find_crossing(LANDING)
 		if not cross.is_empty():

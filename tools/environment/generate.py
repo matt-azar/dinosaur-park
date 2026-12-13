@@ -96,6 +96,16 @@ FURNISHINGS = {'owner_desk', 'owner_chair', 'trophy_cabinet', 'office_computer',
 # The abandoned research outpost in a nature reserve (Matt, 2026-12-12: "sparsely placed and
 # heavily overgrown buildings (not used in years)", "remnants of some sort of abandoned research
 # outpost"): the park's own palette decades on, left to the jungle.
+# Sliding fence gate leaves (Matt, 2026-12-13: "Add fence gates (generate in fal)", slide
+# style rather than swing): one leaf, flat on to the camera, no posts or rail, so the game
+# can slide it along the fence line between its own code-built posts (Gates).
+GATE = ("Single isolated 3D game asset reference render of {subject}. Seen straight from the front, perfectly square on, "
+ "camera at half the gate's height, the whole object in frame with margin, centered, on a plain flat light-gray studio "
+ "background, no ground, no posts, no fence, no rail, no people, no lettering or readable text, no cast shadow. "
+ "Art style: the service gate of a tropical island dinosaur safari park built like a 1990s expedition outpost, well kept and in daily use: "
+ "freshly painted, clean and in good repair, nothing broken, rusted or overgrown; stylized realism with hand-painted textures like an "
+ "early-2000s console game; chunky readable shapes, soft even overcast lighting.")
+GATES = {'gate_slide', 'gate_slide_high'}
 RUIN = ("Single isolated 3D game asset reference render of {subject}. Three-quarter view from the front-left, "
  "camera slightly above eye level, the whole object in frame with margin, centered, on a plain flat light-gray studio "
  "background, no ground beyond the object's own base and the plants growing on it, no people, no animals, no lettering or readable text, no cast shadow. "
@@ -141,7 +151,7 @@ def run(model, body, label):
 def fetch(url, path):
     urllib.request.urlretrieve(url, path)
 def ref(name, prompts):
-    out = run('fal-ai/nano-banana-2', {'prompt': (RUIN if name in RUINS else OLD if name in OLDS else HUMAN if name in HUMANS else PROP if name in PROPS else TREE if name in TREES else BIPED if name in BIPEDS else DINO if name in DINOS else BIRD if name in BIRDS else ANIMAL if name in ANIMALS else FURNITURE if name in FURNISHINGS else STYLE).format(subject=prompts[name]), 'aspect_ratio': '9:16' if name in TREES else '16:9' if name in PROPS else '1:1',
+    out = run('fal-ai/nano-banana-2', {'prompt': (GATE if name in GATES else RUIN if name in RUINS else OLD if name in OLDS else HUMAN if name in HUMANS else PROP if name in PROPS else TREE if name in TREES else BIPED if name in BIPEDS else DINO if name in DINOS else BIRD if name in BIRDS else ANIMAL if name in ANIMALS else FURNITURE if name in FURNISHINGS else STYLE).format(subject=prompts[name]), 'aspect_ratio': '9:16' if name in TREES or name == 'gate_slide_high' else '16:9' if name in PROPS else '1:1',
         'num_images': 1, 'output_format': 'jpeg', 'resolution': '4K' if name in DETAIL else '1K'}, name)
     url = out['images'][0]['url']
     fetch(url, SRC / 'refs' / (name + '.jpg'))

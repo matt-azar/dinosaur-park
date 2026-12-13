@@ -390,6 +390,9 @@ func _safety(out: Array[Dictionary]) -> void:
 	for d in Game.dinosaurs:
 		if d.dead or d.carried:
 			continue
+		if d.loose and d.state == Dinosaur.State.SLEEP and rangers > 0 and d.home_cell != ParkMap.NO_CELL and st.ranger_for(d) != null and not st.ranger_reaches(d.home_cell):
+			_gate_advice(out, d, d.home_cell, "%s is darted, but the rangers can't drive it home." % d.display_name)
+			continue
 		if d.loose and d.state != Dinosaur.State.SLEEP:
 			if st.ranger_for(d) != null or heli_busy.has(d):
 				continue
@@ -404,7 +407,9 @@ func _safety(out: Array[Dictionary]) -> void:
 		elif d.sick and not d.loose:
 			if st.ranger_for(d) != null:
 				continue
-			if rangers > 0:
+			if rangers > 0 and not st.ranger_reaches(d.cell()):
+				_gate_advice(out, d, d.cell(), "%s is sick, and the rangers can't drive in to treat it." % d.display_name)
+			elif rangers > 0:
 				_add(out, "sick:%d" % d.number, "dino", 2, 5.0, "Treat %s" % d.display_name,
 					"%s is sick and no ranger is on the way yet: guests who see it worry, and it can die. Treatment costs %s." % [d.display_name, _money_text(Game.TREAT_COST)],
 					{"do": "treat", "dino": d.number, "label": "Send a ranger"}, _show(d.cell()))
@@ -484,6 +489,17 @@ func _closing(out: Array[Dictionary]) -> void:
 		_add(out, "open:park", "park", 2, 9.0, "Reopen the park",
 			"The park is closed and every animal is behind a fence. Each hour closed is tickets not sold.",
 			{"do": "open", "label": "Reopen the park"}, _show(ParkMap.NO_CELL, [], "park"))
+
+
+## An exhibit rangers can't drive into (Matt, 2026-12-13: "If an exhibit has
+## no gate then rangers can't access them via ground vehicle"): put a gate in
+## its fence. `why` says what is waiting on it.
+func _gate_advice(out: Array[Dictionary], d: Dinosaur, at: Vector2i, why: String) -> void:
+	var map := Game.map
+	var exhibit := map.exhibit_name(map.region_of(at))
+	_add(out, "gate:%d" % d.number, "fence", 2, 6.0, "Put a gate in the %s" % exhibit,
+		why + " The %s has no gate. Rangers drive in only through a gate, or where tour track or a road crosses the fence." % exhibit,
+		{}, _show(at, ["gate", ""]))
 
 
 func _first_number(ds: Array[Dinosaur]) -> int:

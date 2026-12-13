@@ -1,17 +1,25 @@
 extends Node
-## --busfencetest (with --demo; run_all gives it --speed=4): a bus never
-## crosses a fence (Matt, 2026-12-13: "Bus can drive through fences"). Staff
-## vehicles still do (the rangers use the gates).
+## --busfencetest (with --demo; run_all gives it --speed=4): no vehicle crosses
+## a fence but through a gate, and a bus not even there (Matt, 2026-12-13: "Bus
+## can drive through fences", then "No vehicles driving through fences
+## anymore", rangers "enter/exit through" sliding gates, and "If an exhibit has
+## no gate then rangers can't access them via ground vehicle").
 ##   1. Two bus stops about 90 cells apart with a closed fenced pen across the
-##      straight way between them: a staff vehicle's route runs through the
-##      pen, the bus's goes round it, and the bus calls at both stops without
-##      its middle ever crossing a fence.
-##   2. The owner drives the bus straight at the pen's fence: it stops with its
-##      nose at the fence and no part of it is ever over one. A ranger jeep
-##      driven the same way passes.
-##   3. A bus found inside the pen (its depot built in an exhibit, a fence put
-##      up round it, or a save from before) drives out over the fence, the
-##      one way out, and keeps off fences again after.
+##      straight way between them: neither a staff vehicle's route nor the
+##      bus's runs through the pen, and the bus calls at both stops without its
+##      middle ever crossing a fence.
+##   2. The owner drives the bus, then a ranger jeep, straight at the pen's
+##      fence: each stops with its nose at the fence and no part of it is ever
+##      over one.
+##   3. A sick dinosaur in the pen with no gate: no ranger is sent, though one
+##      is idle and its treatment asked for, and Dave says to put in a gate.
+##   4. A gate in the pen's fence (saved and drawn): a ranger drives in through
+##      it, the gate opening before him and closing after, treats the animal
+##      and comes out, never over a fence.
+##   5. The owner drives the jeep through the gate: it opens for him.
+##   6. A bus shut in the pen leaves through the gate (the one way out) and
+##      keeps off gates again after. With the gate taken away, nothing leads in
+##      and a bus shut in there is brought out to its depot.
 
 const LIMIT := 9000   # frames for the round (600 game-seconds at --speed=4)
 
@@ -30,6 +38,13 @@ var _was := Vector3.INF
 var _start := ParkMap.NO_CELL
 var _dir := Vector2i.ZERO
 var _line_at := Vector2.ZERO
+## The pen's cell at the fence where the run meets it, and the gate put there.
+var _inside := ParkMap.NO_CELL
+var _gate := Vector3i.ZERO
+var _pen := -1
+var _dino: Dinosaur
+var _jeep: Vehicle
+var _in_pen := false
 
 
 func _init(m: Node, args: Dictionary) -> void:
@@ -51,8 +66,14 @@ func _process(_delta: float) -> void:
 		2:
 			_owner_run(since)
 		3:
-			_ranger_run(since)
+			_jeep_run(since)
 		4:
+			_no_gate(since)
+		5:
+			_through_gate(since)
+		6:
+			_owner_gate(since)
+		7:
 			_get_out(since)
 
 
@@ -91,7 +112,7 @@ func _lay_out() -> void:
 		if map.is_visitor_cell(ent + Vector2i(0, k)):
 			near = ent + Vector2i(0, k)
 	var a: Building = main._place_with_road("bus_stop", near, true)
-	# The depot on open land: --bustest's place for it is in the demo's
+	# The depot on open land: --bustest's place for it was in the demo's
 	# predator pen, where its bus starts shut in (part 3 tries that).
 	var spot := ParkMap.NO_CELL
 	for dz in range(-10, 11, 2):
@@ -141,7 +162,9 @@ func _lay_out() -> void:
 	map.add_fences(edges)
 	var ia := map.idx_v(_road[0])
 	var ib := map.idx_v(_road[1])
-	_s["staff_over"] = _fences_crossed(map.vehicle_path(ia, ib))
+	var staff := map.vehicle_path(ia, ib)
+	_s["staff_way"] = staff.size()
+	_s["staff_over"] = _fences_crossed(staff, true)
 	var way := map.vehicle_path(ia, ib, true)
 	_s["bus_way"] = way.size()
 	_s["bus_over"] = _fences_crossed(way)
@@ -160,11 +183,14 @@ func _open_land(c: Vector2i, r: int) -> bool:
 	return true
 
 
-func _fences_crossed(ids: PackedInt64Array) -> int:
+## Fences a route crosses (`gates`: not counting a gate).
+func _fences_crossed(ids: PackedInt64Array, gates := false) -> int:
 	var map := Game.map
 	var over := 0
 	for i in range(1, ids.size()):
-		if map.fenced(map.cell_of(int(ids[i - 1])), map.cell_of(int(ids[i]))):
+		var a := map.cell_of(int(ids[i - 1]))
+		var b := map.cell_of(int(ids[i]))
+		if map.fenced(a, b) and not (gates and map.gate_between(a, b)):
 			over += 1
 	return over
 
@@ -224,6 +250,7 @@ func _pick_run() -> bool:
 				continue
 			_start = inside - d * 7
 			_dir = d
+			_inside = inside
 			var a := map.cell_center(inside)
 			var b := map.cell_center(inside - d)
 			_line_at = Vector2((a.x + b.x) * 0.5, (a.z + b.z) * 0.5)
@@ -231,14 +258,18 @@ func _pick_run() -> bool:
 	return false
 
 
-## Puts vehicle `v` at the start of the run, facing the fence, and the owner at its wheel.
-func _put_at_wheel(v: Vehicle) -> void:
+## Puts vehicle `v` at `p` (world; the run's start if omitted), facing the
+## fence, and the owner at its wheel.
+func _put_at_wheel(v: Vehicle, p := Vector2.INF) -> void:
 	var map := Game.map
-	var p := map.cell_center(_start)
-	v.position = Vector3(p.x, v.position.y, p.z)
+	if p == Vector2.INF:
+		var c := map.cell_center(_start)
+		p = Vector2(c.x, c.z)
+	v.position = Vector3(p.x, map.ground_y(p.x, p.y), p.y)
 	v.drive.heading = atan2(float(_dir.x), float(_dir.y))
 	v.drive.halt()
 	v._route.clear()
+	v._ease.reset()
 	var rig: CameraRig = main.rig
 	if not rig.walking():
 		rig.cycle_mode()
@@ -246,77 +277,203 @@ func _put_at_wheel(v: Vehicle) -> void:
 	v.test_input = Vector2(1, 0)
 
 
+## The owner's run at the fence in vehicle `v` (stages 2 and 3): `key` keeps
+## its figures. True once done.
+func _run_at_fence(v: Vehicle, key: String, since: int) -> bool:
+	if since == 1:
+		_put_at_wheel(v)
+		_s[key + "wheel"] = Game.player.driving == v
+		_s[key + "over"] = 0
+		_s[key + "from"] = v.position
+		return false
+	if v.drive._fence_hits(v.position.x, v.position.z, v.drive.heading) > 0:
+		_s[key + "over"] = int(_s[key + "over"]) + 1
+	if since < 360:
+		return false
+	v.test_input = Vector2.ZERO
+	var fwd := Vector2(sin(v.drive.heading), cos(v.drive.heading))
+	var nose := Vector2(v.position.x, v.position.z) + fwd * v.drive.length * 0.5
+	_s[key + "gap"] = (_line_at - nose).dot(Vector2(_dir))
+	var from: Vector3 = _s[key + "from"]
+	_s[key + "drove"] = Vector2(v.position.x - from.x, v.position.z - from.z).length()
+	_s[key + "still"] = absf(v.drive.speed) < 0.5
+	v.drive.speed = 0.0
+	Game.player.leave_controls()
+	return true
+
+
+func _stopped(key: String) -> bool:
+	return _s[key + "wheel"] and int(_s[key + "over"]) == 0 and float(_s[key + "drove"]) > 4.0 and _s[key + "still"] \
+		and float(_s[key + "gap"]) >= 0.2 and float(_s[key + "gap"]) < 2.0
+
+
 ## 2. The owner drives the bus at the pen's fence.
 func _owner_run(since: int) -> void:
 	var bus := _bus()
-	if since == 1:
-		if not _pick_run():
-			_fail("no clear run up to the pen's fence")
-			return
-		_put_at_wheel(bus)
-		_s["at_wheel"] = Game.player.driving == bus
-		_s["over"] = 0
-		_s["from"] = bus.position
+	if since == 1 and not _pick_run():
+		_fail("no clear run up to the pen's fence")
 		return
-	_watch(bus)
-	if bus.drive._fence_hits(bus.position.x, bus.position.z, bus.drive.heading) > 0:
-		_s["over"] = int(_s["over"]) + 1
-	if since < 360:
-		return
-	bus.test_input = Vector2.ZERO
-	var fwd := Vector2(sin(bus.drive.heading), cos(bus.drive.heading))
-	var nose := Vector2(bus.position.x, bus.position.z) + fwd * bus.drive.length * 0.5
-	_s["gap"] = (_line_at - nose).dot(Vector2(_dir))
-	var from: Vector3 = _s["from"]
-	_s["drove"] = Vector2(bus.position.x - from.x, bus.position.z - from.z).length()
-	_s["still"] = absf(bus.drive.speed) < 0.5
-	Game.player.leave_controls()
-	_next(3)
+	if since > 1:
+		_watch(bus)   # from where it was put
+	if _run_at_fence(bus, "drv_bus_", since):
+		_next(3)
 
 
-## 2b. A ranger jeep driven the same way goes through (the gates); 3. a bus
-## inside the pen gets out.
-func _ranger_run(since: int) -> void:
+## 3. A ranger jeep driven the same way stops at the fence too.
+func _jeep_run(since: int) -> void:
+	_jeep = _ranger()
+	if _jeep == null:
+		_fail("no ranger jeep")
+		return
+	if _run_at_fence(_jeep, "drv_jeep_", since):
+		_next(4)
+
+
+## 4. A sick dinosaur in the pen, which has no gate: no ranger goes, Dave
+## asks for a gate.
+func _no_gate(since: int) -> void:
 	var map := Game.map
-	var jeep := _ranger()
-	if jeep == null:
-		_s["ranger_through"] = false
-	elif since == 1:
-		_put_at_wheel(jeep)
-		_s["jeep_from"] = jeep.position
+	if since == 1:
+		var c := map.nearest_walkable(_box.get_center(), 6)
+		_pen = map.region_of(c)
+		_dino = BuildTool.spawn_dino("edmontosaurus", c)
+		_dino.make_sick()
+		_s["asked"] = Game.staff.request_treat(_dino)
+		_s["sent"] = false
+		_s["idle"] = 0
 		return
-	elif since < 300:
+	if Game.staff.ranger_for(_dino) != null:
+		_s["sent"] = true
+	for v in Game.staff.vehicles:
+		if is_instance_valid(v) and v.kind == "ranger" and not v.has_job():
+			_s["idle"] = int(_s["idle"]) + 1
+			break
+	if since < 600:
 		return
-	else:
-		jeep.test_input = Vector2.ZERO
-		var from: Vector3 = _s["jeep_from"]
-		_s["ranger_through"] = jeep.drive._line_fenced(Vector2(from.x, from.z), Vector2(jeep.position.x, jeep.position.z))
-		jeep.drive.speed = 0.0
-		Game.player.leave_controls()
-	# The bus shut in the pen: it gets out.
+	_s["reaches"] = Game.staff.ranger_reaches(_dino.cell())
+	_s["advice"] = false
+	for a in Game.manager.survey():
+		if a["id"] == "gate:%d" % _dino.number:
+			_s["advice"] = true
+			_s["advice_title"] = a["title"]
+	# The gate, where the owner drove up to the fence.
+	_gate = map.edge_between(_inside - _dir, _inside)
+	if not map.can_place_gate(_gate):
+		_fail("can't put a gate at %s" % _gate)
+		return
+	map.place_gate(_gate)
+	var saved: Array = map.to_dict().get("gates", [])
+	_s["saved"] = saved.size()
+	_s["reaches_now"] = Game.staff.ranger_reaches(_dino.cell())
+	_s["through_shut"] = 0
+	_s["max_open"] = 0.0
+	_s["closed_after"] = false
+	_jeep = null
+	_in_pen = false
+	_next(5)
+
+
+## 5. A ranger drives in through the gate, treats the animal and comes out.
+func _through_gate(since: int) -> void:
+	var map := Game.map
+	var g := Gates.current
+	_s["max_open"] = maxf(float(_s["max_open"]), g.openness(_gate))
+	if _jeep == null:
+		_jeep = Game.staff.ranger_for(_dino)
+		if _jeep == null:
+			if since > 3000:
+				_fail("no ranger sent through the gate")
+			return
+	_s["drawn"] = g.drawn().has(_gate) and g.drawn().has(map.edge_along(_gate, 1))
+	if _was != Vector3.INF and _jeep.drive._line_fenced(Vector2(_was.x, _was.z), Vector2(_jeep.position.x, _jeep.position.z), true):
+		_s["through_shut"] = int(_s["through_shut"]) + 1
+	_was = _jeep.position
+	var inside := map.region_of(_jeep.cell()) == _pen
+	if inside:
+		_in_pen = true
+	if _in_pen and not inside and g.openness(_gate) == 0.0 and not _dino.sick:
+		_s["closed_after"] = true
+	if not bool(_s["closed_after"]) and since < 12000:
+		return
+	_s["went_in"] = _in_pen
+	_s["cured"] = not _dino.sick
+	_s["treat_s"] = since * Game.sim_dt(1.0 / 60.0)
+	_next(6)
+
+
+## 6. The owner drives the jeep in through the gate: it opens for him.
+func _owner_gate(since: int) -> void:
+	var map := Game.map
+	var g := Gates.current
+	if since == 1:
+		var c := map.cell_center(_inside)
+		var along := Vector2(absf(float(_dir.y)), absf(float(_dir.x)))   # along the fence
+		var mid := Vector2(c.x, c.z) + along * (Game.CELL * 0.5 + 0.05)
+		_put_at_wheel(_jeep, mid - Vector2(_dir) * 14.0)
+		_s["own_over"] = 0
+		_s["own_open"] = 0.0
+		return
+	_s["own_open"] = maxf(float(_s["own_open"]), g.openness(_gate))
+	if _jeep.drive._fence_hits(_jeep.position.x, _jeep.position.z, _jeep.drive.heading) > 0:
+		_s["own_over"] = int(_s["own_over"]) + 1
+	var c := map.cell_center(_inside)
+	var past := (Vector2(_jeep.position.x - c.x, _jeep.position.z - c.z)).dot(Vector2(_dir))
+	if past < 8.0 and since < 600:
+		return
+	_jeep.test_input = Vector2.ZERO
+	_jeep.drive.speed = 0.0
+	_s["own_in"] = map.region_of(_jeep.cell()) == _pen
+	_s["own_s"] = since * Game.sim_dt(1.0 / 60.0)
+	Game.player.leave_controls()
+	# The bus shut in the pen: it leaves through the gate.
 	var bus := _bus()
-	var inside := map.nearest_walkable(_box.get_center(), 6)
+	var inside := map.nearest_walkable(_box.get_center() + Vector2i(3, 3), 6)
 	var p := map.cell_center(inside)
 	bus.position = Vector3(p.x, bus.position.y, p.z)
 	bus.drive.halt()
+	bus._ease.reset()
 	_s["shut"] = map.is_exhibit(map.region_of(inside)) and map.vehicle_route(inside, _road[0], true).is_empty()
 	_s["way_out"] = bus._go_to(_road[0])
-	_s["over_fence"] = not bus.drive.fences
-	_next(4)
+	_s["by_gate"] = bus.drive.gates
+	_s["bus_shut"] = 0
+	_next(7)
 
 
-## 3. The bus drives out of the pen; its next route keeps off fences again.
+## 7. The bus drives out through the gate; its next route keeps off gates
+## again. Then the gate is taken away: nothing drives in, and a bus shut in
+## the pen is brought out to its depot.
 func _get_out(since: int) -> void:
 	var map := Game.map
 	var bus := _bus()
-	var out := not map.is_exhibit(map.region_of(bus.cell()))
-	if not (out and bus.drive.fences) and since < 3000:
+	if _was != Vector3.INF and bus.drive._line_fenced(Vector2(_was.x, _was.z), Vector2(bus.position.x, bus.position.z), true):
+		_s["bus_shut"] = int(_s["bus_shut"]) + 1
+	_was = bus.position
+	var out := map.region_of(bus.cell()) != _pen
+	if not (out and not bus.drive.gates) and since < 3000:
 		return
+	var out_s := since * Game.sim_dt(1.0 / 60.0)
+	map.remove_gate(_gate)
+	var gone: bool = not map.is_gate(_gate) and not map.is_gate(map.edge_along(_gate, 1)) and map.to_dict().get("gates", []).is_empty()
+	var closed := not map.vehicle_reaches(_dino.cell(), _road[0])
+	var inside := map.nearest_walkable(_box.get_center() + Vector2i(3, 3), 6)
+	var p := map.cell_center(inside)
+	bus.position = Vector3(p.x, bus.position.y, p.z)
+	bus.drive.halt()
+	var moved := bus._go_to(_road[0]) and map.region_of(bus.cell()) != _pen and not bus.drive.gates
 	var s := _s
-	var ok: bool = int(s["staff_over"]) > 0 and int(s["bus_way"]) > 1 and int(s["bus_over"]) == 0 and int(s["crossed"]) == 0 and int(s["called"]) == 2 \
-		and s["at_wheel"] and int(s["over"]) == 0 and float(s["drove"]) > 4.0 and s["still"] and float(s["gap"]) >= 0.2 and float(s["gap"]) < 2.0 \
-		and s["ranger_through"] and s["shut"] and s["way_out"] and s["over_fence"] and out and bus.drive.fences
-	print("BUSFENCETEST %s (a staff vehicle's way crosses %d fences, the bus's %d in %d cells; the bus called at %d of 2 stops in %.0f s, its middle over a fence %d times; at the owner's wheel %s, drove %.1f m at the fence and stopped %s with its nose %.2f m short of it, frames with part of it over a fence %d; a ranger jeep goes through %s; a bus shut in the pen %s finds a way out over the fence %s %s, out %s and keeping off fences again %s after %.0f s)" % [
-		"PASS" if ok else "FAIL", s["staff_over"], s["bus_over"], s["bus_way"], s["called"], s["round_s"], s["crossed"], s["at_wheel"], s["drove"], s["still"], s["gap"], s["over"],
-		s["ranger_through"], s["shut"], s["way_out"], s["over_fence"], out, bus.drive.fences, since * Game.sim_dt(1.0 / 60.0)])
+	var ok: bool = int(s["staff_way"]) > 1 and int(s["staff_over"]) == 0 and int(s["bus_way"]) > 1 and int(s["bus_over"]) == 0 \
+		and int(s["crossed"]) == 0 and int(s["called"]) == 2 and _stopped("drv_bus_") and _stopped("drv_jeep_") \
+		and s["asked"] and not s["sent"] and int(s["idle"]) > 0 and not s["reaches"] and s["advice"] \
+		and int(s["saved"]) == 2 and s["reaches_now"] and s["drawn"] and s["went_in"] and s["cured"] and int(s["through_shut"]) == 0 \
+		and float(s["max_open"]) >= Gates.OPEN_ENOUGH and s["closed_after"] \
+		and int(s["own_over"]) == 0 and float(s["own_open"]) >= Gates.OPEN_ENOUGH and s["own_in"] \
+		and s["shut"] and s["way_out"] and s["by_gate"] and int(s["bus_shut"]) == 0 and out and not bus.drive.gates \
+		and gone and closed and moved
+	print("BUSFENCETEST %s (round: a staff vehicle's way crosses %d fences in %d cells, the bus's %d in %d, the bus called at %d of 2 stops in %.0f s, its middle over a fence %d times; the owner drove the bus %.1f m and stopped %s %.2f m short of the fence, frames over it %d; the jeep %.1f m, stopped %s %.2f m short, frames over %d; no gate: treatment asked %s, ranger sent %s with one idle %d frames, reaches %s, Dave's advice %s; a gate: saved %d edges, drawn %s, reaches %s, a ranger went in %s, cured it %s in %.0f s, opened to %.2f, closed after %s, crossed a fence or shut gate %d times; the owner's jeep through the gate: in %s after %.1f s, opened to %.2f, frames over %d; a bus shut in leaves %s by the gate %s, crossings %d, out %s after %.0f s and off gates again %s; gate taken away %s, pen shut again %s, a bus shut in is brought out %s)" % [
+		"PASS" if ok else "FAIL", s["staff_over"], s["staff_way"], s["bus_over"], s["bus_way"], s["called"], s["round_s"], s["crossed"],
+		s["drv_bus_drove"], s["drv_bus_still"], s["drv_bus_gap"], s["drv_bus_over"], s["drv_jeep_drove"], s["drv_jeep_still"], s["drv_jeep_gap"], s["drv_jeep_over"],
+		s["asked"], s["sent"], s["idle"], s["reaches"], s.get("advice_title", false),
+		s["saved"], s["drawn"], s["reaches_now"], s["went_in"], s["cured"], s["treat_s"], s["max_open"], s["closed_after"], s["through_shut"],
+		s["own_in"], s["own_s"], s["own_open"], s["own_over"],
+		s["way_out"], s["by_gate"], s["bus_shut"], out, out_s, not bus.drive.gates, gone, closed, moved])
 	get_tree().quit()

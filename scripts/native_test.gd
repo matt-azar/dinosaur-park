@@ -255,7 +255,8 @@ func _map_checks() -> void:
 	_check(g == "" and steps == _map.rebuild_steps() and first == 0.0 and rising and _map.rebuild_progress() == 1.0 and _map.drift() == "",
 		"and the same in %d steps, the progress rising from 0 to 1%s" % [steps, "" if g == "" else " (wrong: %s)" % g])
 	_routes(2400, 600)
-	_bus_routes(600)
+	_fenced_routes(600, false)
+	_fenced_routes(600, true)
 	_speed(whole)
 	print("NATIVE map: %d answers compared in %d ms" % [_asked, Time.get_ticks_msec() - t0])
 
@@ -367,6 +368,11 @@ func _steps_wrong(rect: Rect2i, thin: int) -> int:
 				if _map.fenced(a, b) != _ref.fenced(a, b):
 					wrong += 1
 				_asked += 2
+				# A vehicle on the move: through gates, or (a bus) not.
+				if _map.in_bounds(a) and _map.in_bounds(b):
+					if _map.vehicle_fenced(a, b) != _ref.vehicle_fenced(a, b) or _map.vehicle_fenced(a, b, false) != _ref.vehicle_fenced(a, b, false):
+						wrong += 1
+					_asked += 2
 				if more or thin > 1:
 					if (int(_k.may_step(x, z, b.x, b.y)) == 1) != _ref.may_step(a, b) or _map.can_step_ortho(a, b) != _ref.can_step_ortho(a, b):
 						wrong += 1
@@ -379,7 +385,14 @@ func _steps_wrong(rect: Rect2i, thin: int) -> int:
 						bus |= 1 << k
 				if int(_k.bus_steps(x, z)) != bus:
 					wrong += 1
-				_asked += 1
+				# And a staff vehicle's: through gates (2026-12-13).
+				var car := 0
+				for k in 8:
+					if _ref.can_drive(a, a + STEP_TO[k]):
+						car |= 1 << k
+				if int(_k.vehicle_steps(x, z)) != car:
+					wrong += 1
+				_asked += 2
 			if more:
 				for d in FAR3:
 					var b := a + d
@@ -547,10 +560,11 @@ func _graphs_wrong(exact: bool) -> String:
 			steps |= int(STEP_BIT.get(id - i, 256))
 		if _map.dino_steps(c) != steps:
 			return "a dinosaur's steps from %s (%d, not %d)" % [c, _map.dino_steps(c), steps]
+		# A vehicle's: the grid's, less a fence crossed but straight through a gate.
 		var drive := 0
 		for d in 8:
 			var q := c + STEP_TO[d]
-			if grid.is_in_boundsv(q) and not grid.is_point_solid(q) and (d < 4 or (not grid.is_point_solid(Vector2i(q.x, c.y)) and not grid.is_point_solid(Vector2i(c.x, q.y)))):
+			if grid.is_in_boundsv(q) and not grid.is_point_solid(q) and (d < 4 or (not grid.is_point_solid(Vector2i(q.x, c.y)) and not grid.is_point_solid(Vector2i(c.x, q.y)))) and _ref.can_drive(c, q):
 				drive |= 1 << d
 		if int(_k.vehicle_steps(c.x, c.y)) != drive:
 			return "a vehicle's steps from %s (%d, not %d)" % [c, int(_k.vehicle_steps(c.x, c.y)), drive]
@@ -577,7 +591,9 @@ func _routes(dinos: int, cars: int) -> void:
 	_ref.rebuild(dino, visitor, staff, grid)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4711
-	for vehicle: bool in [false, true]:
+	# A vehicle's routes keep to fences and gates since 2026-12-13, which the
+	# engine's grid can't hold: they are checked by `_fenced_routes`.
+	for vehicle: bool in [false]:
 		var bad := ""
 		var found := 0
 		var none := 0
@@ -691,13 +707,14 @@ func _routes(dinos: int, cars: int) -> void:
 			"a vehicle's" if vehicle else "a dinosaur's", steps / ends.size(), engine, worst_engine / 1000.0, library, worst / 1000.0, looked / ends.size(), library * 1000.0 * ends.size() / maxi(1, looked)])
 
 
-## A bus's routes (`vehicle_path` with `fences`, route.zig's `.bus`) against
-## the engine's AStar2D on a graph the GDScript makes of the steps
-## `MapRef.can_drive(a, b, true)` allows, each cell weighing 1 on a road and
-## OFFROAD_WEIGHT elsewhere: a route exactly when the engine finds one, every
-## step open, none dearer. Then how many cross no fence where a staff
-## vehicle's route would.
-func _bus_routes(pairs: int) -> void:
+## A vehicle's routes (`vehicle_path`, route.zig's `.vehicle`: through gates)
+## or a bus's (`bus`: `.bus`, no fence at all) against the engine's AStar2D on
+## a graph the GDScript makes of the steps `MapRef.can_drive(a, b, bus)`
+## allows, each cell weighing 1 on a road and OFFROAD_WEIGHT elsewhere: a
+## route exactly when the engine finds one, every step open, none dearer.
+## For a bus, then how many go round or find no way where a staff vehicle's
+## route goes through a gate.
+func _fenced_routes(pairs: int, bus: bool) -> void:
 	var n := _map.n
 	var t := Time.get_ticks_msec()
 	var g := AStar2D.new()
@@ -714,11 +731,11 @@ func _bus_routes(pairs: int) -> void:
 				continue
 			for k: int in [0, 2, 4, 5]:   # east, south, southeast, southwest: each pair once
 				var q: Vector2i = c + STEP_TO[k]
-				if _ref.can_drive(c, q, true):
+				if _ref.can_drive(c, q, bus):
 					g.connect_points(z * n + x, q.y * n + q.x)
 	var built := Time.get_ticks_msec() - t
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 4712
+	rng.seed = 4712 if bus else 4713
 	var bad := ""
 	var found := 0
 	var none := 0
@@ -739,7 +756,7 @@ func _bus_routes(pairs: int) -> void:
 		var want := PackedInt64Array()
 		if g.has_point(ia) and g.has_point(ib):
 			want = g.get_id_path(ia, ib)
-		var got := _map.vehicle_path(ia, ib, true)
+		var got := _map.vehicle_path(ia, ib, bus)
 		var staff := _map.vehicle_path(ia, ib)
 		_asked += 1
 		if want.is_empty() != got.is_empty():
@@ -757,8 +774,8 @@ func _bus_routes(pairs: int) -> void:
 		for i in range(1, got.size()):
 			var p := Vector2i(got[i - 1] % n, got[i - 1] / n)
 			var q := Vector2i(got[i] % n, got[i] / n)
-			if not _ref.can_drive(p, q, true):
-				bad = "%s to %s: the step from %s to %s is not open to a bus" % [a, b, p, q]
+			if not _ref.can_drive(p, q, bus):
+				bad = "%s to %s: the step from %s to %s is not open to a %s" % [a, b, p, q, "bus" if bus else "vehicle"]
 				break
 		if bad != "":
 			break
@@ -769,9 +786,14 @@ func _bus_routes(pairs: int) -> void:
 			break
 		if mine > _route_cost(staff, true) + 1e-6:
 			round_fence += 1
-	var fenced_park := not _map.all_fence_edges().is_empty()
-	_check(bad == "" and found > pairs / 6 and none > 0 and (round_fence > 0 or not fenced_park),
-		"a bus's routes: %d found where the engine finds one and none where it finds none (%d), every step open to a bus, none dearer than the engine's; %d go round a fence or find no way where a staff vehicle drives over it (graph made in %d ms)%s" % [
+	if not bus:
+		_check(bad == "" and found > pairs / 6 and none > 0,
+			"a vehicle's routes: %d found where the engine finds one and none where it finds none (%d), every step open, across a fence only through a gate, none dearer than the engine's (graph made in %d ms)%s" % [
+				found, none, built, "" if bad == "" else " (wrong: %s)" % bad])
+		return
+	var gated_park := not _map.gate_edges().is_empty()
+	_check(bad == "" and found > pairs / 6 and none > 0 and (round_fence > 0 or not gated_park),
+		"a bus's routes: %d found where the engine finds one and none where it finds none (%d), every step open to a bus, none dearer than the engine's; %d go round a gate or find no way where a staff vehicle drives through one (graph made in %d ms)%s" % [
 			found, none, round_fence, built, "" if bad == "" else " (wrong: %s)" % bad])
 
 

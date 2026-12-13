@@ -11,11 +11,14 @@
 //!     the square root of 2;
 //!   - a vehicle steps onto any neighbor that is drivable, diagonally only
 //!     when both cells beside the step are too, and a step onto a cell costs
-//!     its length times the cell's weight: 1 on a road, `off_road` elsewhere;
-//!   - a bus is a vehicle that never crosses a fence: a straight step needs
-//!     the edge between the two cells clear, a diagonal all four edges round
-//!     the corner it passes (as `Map.fenced`). Staff vehicles pass fences
-//!     (the rangers' gates), a bus full of guests does not (Matt, 2026-12-13).
+//!     its length times the cell's weight: 1 on a road, `off_road` elsewhere.
+//!     It crosses a fence only through a gate, straight on (Matt,
+//!     2026-12-13: "No vehicles driving through fences anymore"): a straight
+//!     step needs the edge between the two cells clear or a gate
+//!     (`Map.gateBetween`), a diagonal all four edges round the corner it
+//!     passes clear of any fence (as `Map.fenced`);
+//!   - a bus is a vehicle that never crosses a fence, gates included (Matt,
+//!     2026-12-13: a bus full of guests stays out of the exhibits).
 //!
 //! A* with the octile distance, which never overestimates and is tighter
 //! than the straight line the engine used. A vehicle's search also knows how
@@ -243,8 +246,19 @@ pub fn dinosaurSteps(m: *const Map, x: usize, z: usize) u8 {
 
 /// The steps a vehicle may take from cell (x, z): onto a drivable neighbor,
 /// diagonally only past two drivable cells (the vehicles' grid had the
-/// engine's "only if no obstacles" rule).
+/// engine's "only if no obstacles" rule), across a fence only through a gate.
 pub fn vehicleSteps(m: *const Map, x: usize, z: usize) u8 {
+    return fencedSteps(m, x, z, wheelSteps(m, x, z), true);
+}
+
+/// The steps a bus may take from cell (x, z): a vehicle's, but none across
+/// a fence, not even at a gate.
+pub fn busSteps(m: *const Map, x: usize, z: usize) u8 {
+    return fencedSteps(m, x, z, wheelSteps(m, x, z), false);
+}
+
+/// The steps onto drivable cells from (x, z), whatever fences stand.
+fn wheelSteps(m: *const Map, x: usize, z: usize) u8 {
     const n: usize = @intCast(m.n);
     if (x >= n or z >= n) return 0;
     const i = z * n + x;
@@ -264,10 +278,10 @@ pub fn vehicleSteps(m: *const Map, x: usize, z: usize) u8 {
     return steps;
 }
 
-/// The steps a bus may take from cell (x, z): a vehicle's, but none across
-/// a fence. A diagonal needs the four edges round its corner clear.
-pub fn busSteps(m: *const Map, x: usize, z: usize) u8 {
-    var steps = vehicleSteps(m, x, z);
+/// `steps` less those across a fence: a straight one only through a gate
+/// (`gates`), a diagonal one only with the four edges round its corner clear.
+fn fencedSteps(m: *const Map, x: usize, z: usize, wheels: u8, gates: bool) u8 {
+    var steps = wheels;
     if (steps == 0) return 0;
     const ix: i64 = @intCast(x);
     const iz: i64 = @intCast(z);
@@ -276,10 +290,10 @@ pub fn busSteps(m: *const Map, x: usize, z: usize) u8 {
     const w = m.fenceBetween(ix, iz, ix - 1, iz) == map_zig.FENCE_NONE;
     const s = m.fenceBetween(ix, iz, ix, iz + 1) == map_zig.FENCE_NONE;
     const nn = m.fenceBetween(ix, iz, ix, iz - 1) == map_zig.FENCE_NONE;
-    if (!e) steps &= ~EAST;
-    if (!w) steps &= ~WEST;
-    if (!s) steps &= ~SOUTH;
-    if (!nn) steps &= ~NORTH;
+    if (!e and !(gates and m.gateBetween(ix, iz, ix + 1, iz))) steps &= ~EAST;
+    if (!w and !(gates and m.gateBetween(ix, iz, ix - 1, iz))) steps &= ~WEST;
+    if (!s and !(gates and m.gateBetween(ix, iz, ix, iz + 1))) steps &= ~SOUTH;
+    if (!nn and !(gates and m.gateBetween(ix, iz, ix, iz - 1))) steps &= ~NORTH;
     // A diagonal: the two edges of this cell it leaves by and the two of the
     // cell it enters that face them.
     if ((steps & SOUTH_EAST) != 0 and !(e and s and m.fenceBetween(ix + 1, iz, ix + 1, iz + 1) == map_zig.FENCE_NONE and m.fenceBetween(ix, iz + 1, ix + 1, iz + 1) == map_zig.FENCE_NONE)) steps &= ~SOUTH_EAST;
@@ -287,6 +301,50 @@ pub fn busSteps(m: *const Map, x: usize, z: usize) u8 {
     if ((steps & NORTH_EAST) != 0 and !(e and nn and m.fenceBetween(ix + 1, iz, ix + 1, iz - 1) == map_zig.FENCE_NONE and m.fenceBetween(ix, iz - 1, ix + 1, iz - 1) == map_zig.FENCE_NONE)) steps &= ~NORTH_EAST;
     if ((steps & NORTH_WEST) != 0 and !(w and nn and m.fenceBetween(ix - 1, iz, ix - 1, iz - 1) == map_zig.FENCE_NONE and m.fenceBetween(ix, iz - 1, ix - 1, iz - 1) == map_zig.FENCE_NONE)) steps &= ~NORTH_WEST;
     return steps;
+}
+
+/// The zone of cell `i` for a ground vehicle (`Map.zone`): cells with the
+/// same number are joined by its steps (`vehicleSteps`, so through gates and
+/// never over a fence), -1 where no vehicle can be. Flooded again when the
+/// map has changed since (`Map.rev`). For the rangers' jobs: a jeep is only
+/// sent where it can drive (Matt, 2026-12-13: "If an exhibit has no gate
+/// then rangers can't access them via ground vehicle").
+pub fn zoneOf(m: *Map, i: i64) i32 {
+    if (m.n <= 0 or i < 0 or i >= m.n * m.n) return -1;
+    if (m.zone_rev != m.rev) floodZones(m);
+    return m.zone[@intCast(i)];
+}
+
+fn floodZones(m: *Map) void {
+    const n: usize = @intCast(m.n);
+    @memset(m.zone, -1);
+    var stack: List(i32) = .{};
+    defer stack.free();
+    var next: i32 = 0;
+    const in: i64 = @intCast(n);
+    const offset = [8]i64{ 1, -1, in, -in, in + 1, in - 1, 1 - in, -in - 1 };
+    for (0..n * n) |start| {
+        if (m.zone[start] >= 0 or !drivable(m, start)) continue;
+        m.zone[start] = next;
+        stack.clear();
+        stack.push(@intCast(start));
+        while (stack.len > 0) {
+            stack.len -= 1;
+            const i: usize = @intCast(stack.buf[stack.len]);
+            const steps = vehicleSteps(m, i % n, i / n);
+            inline for (0..8) |d| {
+                if ((steps & (@as(u8, 1) << d)) != 0) {
+                    const j: usize = @intCast(@as(i64, @intCast(i)) + offset[d]);
+                    if (m.zone[j] < 0) {
+                        m.zone[j] = next;
+                        stack.push(@intCast(j));
+                    }
+                }
+            }
+        }
+        next += 1;
+    }
+    m.zone_rev = m.rev;
 }
 
 /// The cheapest route from cell `from` to cell `to` (indices, z * n + x) for

@@ -330,6 +330,7 @@ func to_dict() -> Dictionary:
 		"entrance2": [entrance2_cell.x, entrance2_cell.y],
 		"broken": broken_list,
 		"litter": Marshalls.raw_to_base64(litter.to_byte_array()),
+		"gates": gate_list(),
 	}
 
 
@@ -385,6 +386,12 @@ func load_dict(d: Dictionary) -> void:
 	broken.clear()
 	for b: Array in d.get("broken", []):
 		broken[Vector3i(int(b[0]), int(b[1]), int(b[2]))] = int(b[3]) if b.size() > 3 else FENCE_BASIC
+	hand_gates.clear()
+	for g: Array in d.get("gates", []):
+		var ge := Vector3i(int(g[0]), int(g[1]), int(g[2]))
+		if edge_valid(ge):
+			hand_gates[ge] = true
+	gates_rev += 1
 	_push_all()
 
 
@@ -429,6 +436,15 @@ func _push_edge(e: Vector3i) -> void:
 		_regions_dirty = true
 
 
+## Tells the library which edges hold a gate the player built (the others,
+## where road or track runs through a fence, it sees for itself).
+func _push_gates() -> void:
+	var edges := PackedInt64Array()
+	for e: Vector3i in hand_gates:
+		edges.append(e.x | e.y << 12 | e.z << 24)
+	_k.set_gates(edges)
+
+
 ## Hands the library every cell again.
 func _push_cells() -> void:
 	if _k != null:
@@ -442,6 +458,7 @@ func _push_all() -> void:
 	_k.set_water_level(Game.WATER_LEVEL)
 	_push_cells()
 	_k.set_fences(fence_h, fence_v, fence_kind_h, fence_kind_v)
+	_push_gates()
 	_regions_dirty = true
 
 
@@ -1350,6 +1367,7 @@ func _tree_changed(c: Vector2i) -> void:
 
 func _fence_changed(e: Vector3i) -> void:
 	changes += 1
+	gates_rev += 1
 	fence_dirty[Vector2i(e.x / VIS_CHUNK, e.y / VIS_CHUNK)] = true
 
 
@@ -1440,7 +1458,16 @@ func cell_edges(c: Vector2i) -> Array[Vector3i]:
 	return [Vector3i(c.x, c.y, 0), Vector3i(c.x, c.y + 1, 0), Vector3i(c.x, c.y, 1), Vector3i(c.x + 1, c.y, 1)]
 
 
-## A fence section the safari track or a road passes through is drawn as a gate.
+## Gates (Matt, 2026-12-13: "Add fence gates ... and require rangers to
+## enter/exit through them. No vehicles driving through fences anymore"). A
+## gate is a fence section that vehicles (all but the bus) and the owner on
+## foot pass through, sliding open for them (`Gates`), and that animals do
+## not: to them, and to the regions, it is the fence it stands on. One is
+## either built (`hand_gates`: the Gate tool in a park, `Camp` in a reserve)
+## or made where road or tour track runs through a fence on both sides of it.
+## The library knows both (`Map.gateBetween`), so routes, zones and
+## `vehicle_fenced` follow them. A gate destroyed by an animal stays one when
+## the fence is rebuilt; a fence taken down takes its gate with it.
 func is_gate(e: Vector3i) -> bool:
 	if hand_gates.has(e):
 		return true
@@ -1448,9 +1475,17 @@ func is_gate(e: Vector3i) -> bool:
 	return (is_track(cs[0]) and is_track(cs[1])) or (is_road(cs[0]) and is_road(cs[1]))
 
 
-## Gates the owner built in a reserve (Camp, Matt 2026-12-12): fence sections
-## drawn as gates that he walks through and animals do not. Saved by Camp.
-var hand_gates := {}   # Vector3i edge -> true
+## A gate stands, on its fence, between two neighboring cells.
+func gate_between(a: Vector2i, b: Vector2i) -> bool:
+	return _k.gate_between(a.x, a.y, b.x, b.y) != 0
+
+
+## The gates built by hand (Vector3i edge -> true). Saved with the map
+## (`"gates"`; before 2026-12-13 a reserve's were saved by Camp).
+var hand_gates := {}
+## Moves on whenever a gate is built or taken away, or the fences or
+## crossings that make gates change (what `Gates` redraws by).
+var gates_rev := 0
 
 func set_hand_gate(e: Vector3i, on: bool) -> void:
 	if on == hand_gates.has(e):
@@ -1459,7 +1494,81 @@ func set_hand_gate(e: Vector3i, on: bool) -> void:
 		hand_gates[e] = true
 	else:
 		hand_gates.erase(e)
-	_fence_changed(e)
+	_gate_changed(e)
+
+
+func _gate_changed(e: Vector3i) -> void:
+	_push_gates()
+	gates_rev += 1
+	# The posts at its ends and those of the gates in line with it change.
+	for k in [-1, 0, 1]:
+		var o := e + (Vector3i(k, 0, 0) if e.z == 0 else Vector3i(0, k, 0))
+		if edge_valid(o):
+			_fence_changed(o)
+
+
+## The gates built by hand, as [x, z, dir] rows (the save's "gates").
+func gate_list() -> Array:
+	var out: Array = []
+	for e: Vector3i in hand_gates:
+		out.append([e.x, e.y, e.z])
+	out.sort()
+	return out
+
+
+## The edge next to `e` along its line: `k` -1 before it, 1 after it.
+func edge_along(e: Vector3i, k: int) -> Vector3i:
+	return e + (Vector3i(k, 0, 0) if e.z == 0 else Vector3i(0, k, 0))
+
+
+## A standing fence section that is a gate.
+func is_standing_gate(e: Vector3i) -> bool:
+	return edge_valid(e) and edge_hp(e) > 0.0 and is_gate(e)
+
+
+## The run of standing gates in line that `e` is part of, first to last
+## (empty if `e` is no standing gate): leaves that open together.
+func gate_run(e: Vector3i) -> Array[Vector3i]:
+	var out: Array[Vector3i] = []
+	if not is_standing_gate(e):
+		return out
+	var a := e
+	while is_standing_gate(edge_along(a, -1)):
+		a = edge_along(a, -1)
+	while is_standing_gate(a):
+		out.append(a)
+		a = edge_along(a, 1)
+	return out
+
+
+## Where a gate can be built (the Gate tool): two sections in line of one
+## standing fence, `e` and the next (Gates.WIDE: a vehicle wants 4 m), with
+## ground a vehicle can stand on at both sides of both. Not where one stands.
+func can_place_gate(e: Vector3i) -> bool:
+	for k in Gates.WIDE:
+		var g := edge_along(e, k)
+		if not edge_valid(g) or edge_hp(g) <= 0.0 or is_gate(g) or edge_kind(g) != edge_kind(e):
+			return false
+		for c in edge_cells(g):
+			if not in_bounds(c) or is_water(c) or building_at(c) != null:
+				return false
+	return true
+
+
+## Builds a gate on `e` and the sections after it in line (`can_place_gate`).
+func place_gate(e: Vector3i) -> void:
+	for k in Gates.WIDE:
+		var g := edge_along(e, k)
+		hand_gates[g] = true
+		_gate_changed(g)
+
+
+## Takes the gate on `e` away with the others of its run that were built: the
+## fence stays.
+func remove_gate(e: Vector3i) -> void:
+	for g in gate_run(e):
+		if hand_gates.erase(g):
+			_gate_changed(g)
 
 
 ## The edge between two neighboring cells.
@@ -1553,7 +1662,11 @@ func remove_fence(e: Vector3i, was_destroyed := false) -> void:
 		return
 	var kind := edge_kind(e)
 	_set_edge_hp(e, 0.0)
-	hand_gates.erase(e)
+	# Broken by an animal, it is rebuilt as the gate it was; taken down, the
+	# gate goes with it.
+	if not was_destroyed and hand_gates.erase(e):
+		_gate_changed(e)
+	gates_rev += 1
 	_fence_changed(e)
 	damaged.erase(e)
 	if was_destroyed:
@@ -1848,9 +1961,11 @@ func _refresh_foot_graph(g: AStar2D, area: Array[Vector2i], stands: Callable) ->
 ## Route for a jeep between two cells, as world points. Empty if unreachable.
 ## The library finds it on the map itself (`vehicle_path`), by the rules the
 ## vehicles' old engine grid had: the cheapest way, a road cell costing 1 and any other
-## OFFROAD_WEIGHT, no corner cut past water or a building. `fences`: never
-## across a fence (a bus; staff vehicles pass them).
-func vehicle_route(from: Vector2i, to: Vector2i, fences := false) -> Array[Vector3]:
+## OFFROAD_WEIGHT, no corner cut past water or a building, across a fence
+## only through a gate (straight on, so the two points either side of it are
+## moved over to the gate's middle: `_through_gates`). `bus`: never across a
+## fence, gates included.
+func vehicle_route(from: Vector2i, to: Vector2i, bus := false) -> Array[Vector3]:
 	var out: Array[Vector3] = []
 	if not is_drivable(from):
 		from = nearest_walkable(from)
@@ -1858,18 +1973,89 @@ func vehicle_route(from: Vector2i, to: Vector2i, fences := false) -> Array[Vecto
 		to = nearest_walkable(to)
 	if from == NO_CELL or to == NO_CELL:
 		return out
-	for id: int in vehicle_path(idx_v(from), idx_v(to), fences):
+	var ids := vehicle_path(idx_v(from), idx_v(to), bus)
+	for id: int in ids:
 		out.append(_k.cell_center(id % n, id / n))
+	if not bus:
+		_through_gates(ids, out)
 	return out
+
+
+## A vehicle goes through the middle of a gate: a gate built by hand is two
+## sections wide, and the route crosses one of them. The two points either
+## side of a crossing are moved along the fence to the middle of the run of
+## gates (or, in a wide one such as a road's, at least `Gates.CLEAR` from its
+## ends).
+func _through_gates(ids: PackedInt64Array, out: Array[Vector3]) -> void:
+	for k in range(1, ids.size()):
+		var a := cell_of(ids[k - 1])
+		var b := cell_of(ids[k])
+		if absi(a.x - b.x) + absi(a.y - b.y) != 1 or not gate_between(a, b):
+			continue
+		var run := gate_run(edge_between(a, b))
+		if run.is_empty():
+			continue
+		# Along the fence: x for an edge of fence_h (z == 0), z for one of fence_v.
+		var along := 0 if run[0].z == 0 else 2
+		var lo := float(run[0][0 if along == 0 else 1]) * Game.CELL
+		var hi := lo + run.size() * Game.CELL
+		var at: float = out[k][along]
+		var want := clampf(at, lo + Gates.CLEAR, hi - Gates.CLEAR) if hi - lo > 2.0 * Gates.CLEAR else (lo + hi) * 0.5
+		for j in [k - 1, k]:
+			var p := out[j]
+			p[along] = want
+			out[j] = p
 
 
 ## The cells of the cheapest way for a vehicle between two cells (indices),
 ## both ends included: what the old `vehicle_grid.get_id_path` gave, as indices. Empty
-## if there is none. `fences`: a bus's way, never across a fence.
-func vehicle_path(from_id: int, to_id: int, fences := false) -> PackedInt64Array:
-	if fences:
+## if there is none. `bus`: a bus's way, never across a fence.
+func vehicle_path(from_id: int, to_id: int, bus := false) -> PackedInt64Array:
+	if bus:
 		return _k.bus_path(from_id, to_id, int(OFFROAD_WEIGHT))
 	return _k.vehicle_path(from_id, to_id, int(OFFROAD_WEIGHT))
+
+
+## The zone a ground vehicle at cell `c` can drive about in: cells of one zone
+## are joined through gates, never over a fence. -1 where none can be.
+func vehicle_zone(c: Vector2i) -> int:
+	return _k.vehicle_zone(idx_v(c)) if in_bounds(c) else -1
+
+
+## `vehicle_zone` of the nearest cell to `c` a vehicle can stand on (as
+## `vehicle_route` takes its ends): -1 if there is none near.
+func drive_zone(c: Vector2i) -> int:
+	if not is_drivable(c):
+		c = nearest_walkable(c)
+	return -1 if c == NO_CELL else vehicle_zone(c)
+
+
+## A vehicle at cell `a` can drive to cell `b` (each taken to the nearest
+## ground it can stand on, as `vehicle_route` does), going through gates.
+func vehicle_reaches(a: Vector2i, b: Vector2i) -> bool:
+	if not is_drivable(a):
+		a = nearest_walkable(a)
+	if not is_drivable(b):
+		b = nearest_walkable(b)
+	if a == NO_CELL or b == NO_CELL:
+		return false
+	var za := vehicle_zone(a)
+	return za >= 0 and za == vehicle_zone(b)
+
+
+## Every standing gate on the map, built or made by a crossing.
+func gate_edges() -> Array[Vector3i]:
+	var out: Array[Vector3i] = []
+	for v: int in _k.gate_edges():
+		out.append(Vector3i(v & 0xfff, (v >> 12) & 0xfff, (v >> 24) & 1))
+	return out
+
+
+## `fenced` for a vehicle: true if it may not go from cell `a` to cell `b`.
+## Straight across a gate it may (`gates`; not the bus), across a corner only
+## where no fence stands on its four edges.
+func vehicle_fenced(a: Vector2i, b: Vector2i, gates := true) -> bool:
+	return _k.vehicle_fenced(a.x, a.y, b.x, b.y, 1 if gates else 0) != 0
 
 
 ## The shortest way for a dinosaur (or anyone who walks where one can: stock,

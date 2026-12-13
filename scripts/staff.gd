@@ -847,6 +847,48 @@ func catching(a: Stock) -> bool:
 	return false
 
 
+## The vehicle zones a job's vehicle must reach (ParkMap.drive_zone): the
+## animal to treat, spay or dart; for a catch the wild animal and the exhibit
+## it goes to. None for fence and building work, which is done from the
+## nearest place a vehicle gets to.
+func job_zones(j: Dictionary) -> Array[int]:
+	var map := Game.map
+	var out: Array[int] = []
+	var t: Variant = j["target"]
+	if t is Dinosaur:
+		out.append(map.drive_zone((t as Dinosaur).cell()))
+	elif t is Stock:
+		out.append(map.drive_zone((t as Stock).cell()))
+		if j.has("home"):
+			out.append(map.drive_zone(j["home"]))
+	return out
+
+
+func _zones_fit(zone: int, need: Array[int]) -> bool:
+	for z in need:
+		if z < 0 or z != zone:
+			return false
+	return true
+
+
+## Whether a ranger jeep can drive to cell `c` (through gates, never over a
+## fence): one of them, or a Ranger Station's parking place, is in its zone.
+func ranger_reaches(c: Vector2i) -> bool:
+	var map := Game.map
+	var z := map.drive_zone(c)
+	if z < 0:
+		return false
+	for v in vehicles:
+		if v.kind == "ranger" and map.drive_zone(v.cell()) == z:
+			return true
+	for b in Game.buildings:
+		if is_instance_valid(b) and b.type == "ranger_station":
+			for a in map.access_cells(b, "road") + map.access_cells(b, "dino"):
+				if map.drive_zone(a) == z:
+					return true
+	return false
+
+
 ## A cell of region `r`. Jobs remember an exhibit by one, because regions are
 ## numbered afresh whenever anything is built.
 func _region_cell(r: int) -> Vector2i:
@@ -983,6 +1025,11 @@ func _assign(kind: String, jobs: Array[Dictionary]) -> void:
 	if idle.is_empty():
 		return
 	var map := Game.map
+	# Where each can drive (Matt, 2026-12-13: through gates only): a job
+	# inside an exhibit with no gate is nobody's.
+	var zones: Array[int] = []
+	for v in idle:
+		zones.append(map.drive_zone(v.cell()))
 	for j in jobs:
 		if idle.is_empty():
 			break
@@ -998,11 +1045,17 @@ func _assign(kind: String, jobs: Array[Dictionary]) -> void:
 			where = (target as Stock).position
 		else:
 			where = (target as Dinosaur).position
-		var best := 0
+		var need := job_zones(j)
+		var best := -1
 		for k in idle.size():
-			if idle[k].position.distance_squared_to(where) < idle[best].position.distance_squared_to(where):
+			if not _zones_fit(zones[k], need):
+				continue
+			if best < 0 or idle[k].position.distance_squared_to(where) < idle[best].position.distance_squared_to(where):
 				best = k
+		if best < 0:
+			continue
 		idle[best].assign(j)
+		zones.remove_at(best)
 		idle.remove_at(best)
 		claimed[target] = true
 		if j.has("manual"):

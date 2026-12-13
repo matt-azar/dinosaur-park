@@ -465,6 +465,8 @@ func _on_press(double_click: bool) -> void:
 		"fence":
 			_dragging = true
 			_drag_vertex = _hover_vertex
+		"gate":
+			_place_gate()
 		"tree", "bulldoze", "rock", "bollard":
 			_dragging = true
 			_last_paint = Vector2i(-99, -99)
@@ -895,6 +897,65 @@ func _commit_causeway() -> void:
 ## The kind of fence the fence tool lays.
 func fence_kind() -> int:
 	return ParkMap.FENCE_HIGH if arg == "high" else ParkMap.FENCE_BASIC
+
+
+## The Gate tool (Matt, 2026-12-13): a gate built into a standing fence,
+## Gates.WIDE sections wide, on the section pointed at and the one beside it
+## on the pointer's side (or the other side, if only that one will do). The
+## first of its sections, or NO_EDGE.
+func gate_pick() -> Vector3i:
+	var map := Game.map
+	var e := map.fence_edge_near(_hover_point, 1.2)
+	if e == ParkMap.NO_EDGE:
+		return e
+	var along := _hover_point.x / Game.CELL - e.x if e.z == 0 else _hover_point.z / Game.CELL - e.y
+	var first := e if along >= 0.5 else map.edge_along(e, 1 - Gates.WIDE)
+	if map.can_place_gate(first):
+		return first
+	var other := map.edge_along(e, 1 - Gates.WIDE) if along >= 0.5 else e
+	return other if map.can_place_gate(other) else first
+
+
+## What a gate costs on a fence of `kind` (ours, unconfirmed by Matt).
+static func gate_cost(kind: int) -> int:
+	return Gates.COST_HIGH if kind == ParkMap.FENCE_HIGH else Gates.COST
+
+
+func _place_gate() -> void:
+	var map := Game.map
+	var near := map.fence_edge_near(_hover_point, 1.2)
+	if near != ParkMap.NO_EDGE and map.hand_gates.has(near):
+		# A click on a gate built here takes it out again; the fence stays.
+		map.remove_gate(near)
+		Audio.ui("ui_bulldoze")
+		return
+	var e := gate_pick()
+	if e == ParkMap.NO_EDGE:
+		Game.post("Point at a fence to put a gate in it.", "warn")
+		return
+	if not map.can_place_gate(e):
+		Game.post(_gate_problem(e), "warn")
+		return
+	if not Game.spend(gate_cost(map.edge_kind(e)), "Construction", true):
+		return
+	map.place_gate(e)
+	Audio.ui("ui_build")
+
+
+func _gate_problem(e: Vector3i) -> String:
+	var map := Game.map
+	for k in Gates.WIDE:
+		var g := map.edge_along(e, k)
+		if not map.edge_valid(g) or map.edge_hp(g) <= 0.0:
+			return "A gate needs %d fence sections in a straight line." % Gates.WIDE
+		if map.is_gate(g):
+			return "There is a gate there already."
+		if map.edge_kind(g) != map.edge_kind(e):
+			return "A gate goes in one kind of fence, not where two kinds meet."
+		for c in map.edge_cells(g):
+			if not map.in_bounds(c) or map.is_water(c) or map.building_at(c) != null:
+				return "A gate needs open ground on both sides."
+	return "Can't put a gate there."
 
 
 ## What upgrading a basic section to high-security costs.
@@ -1687,6 +1748,8 @@ const NEUTRAL_COL := Color(1.0, 1.0, 1.0, 0.25)
 func _refresh_preview() -> void:
 	var key := "%s|%s|%s|%s|%s|%s|%s|%s|%s|%d|%d|%d|%s" % [tool, arg, _hover_valid, _hover_cell, _hover_vertex, _dragging, _drag_cell, _drag_vertex, rot, terrain_size, paint_size, path_width * 100 + rock_size * 10 + rock_shape, door_spot]
 	key += "|" + food_theme
+	if tool == "gate":
+		key += "|%d|%d" % [roundi(_hover_point.x * 2.0), roundi(_hover_point.z * 2.0)]
 	if tool == "measure":
 		# The line follows the pointer exactly, and its width the camera.
 		key += "|%s|%d|%.2f|%.1f" % [measure_stage, int(measure_b.length_squared() * 10.0), _hover_point.length_squared(), camera.global_position.length_squared() if camera != null else 0.0]
@@ -1841,6 +1904,23 @@ func _refresh_preview() -> void:
 					hint = "%s: right-drag between grid corners. $%d per section. Drag over a damaged or broken fence to repair it." % [name, each]
 					if kind == ParkMap.FENCE_HIGH:
 						hint += " Drag along an ordinary fence to upgrade it ($%d a section)." % upgrade_cost()
+			"gate":
+				var near := map.fence_edge_near(_hover_point, 1.2)
+				if near != ParkMap.NO_EDGE and map.hand_gates.has(near):
+					for g in map.gate_run(near):
+						_edge_bar(mb, g, BAD_COL)
+					hint = "Right-click to take this gate out. The fence stays."
+				else:
+					var e := gate_pick()
+					if e != ParkMap.NO_EDGE:
+						var ok := map.can_place_gate(e)
+						for k in Gates.WIDE:
+							var g := map.edge_along(e, k)
+							if map.edge_valid(g):
+								_edge_bar(mb, g, OK_COL if ok else BAD_COL)
+						hint = "Gate in %s: right-click to build it, $%d. %s" % ["a high-security fence" if map.edge_kind(e) == ParkMap.FENCE_HIGH else "an ordinary fence", gate_cost(map.edge_kind(e)), "" if ok else _gate_problem(e)]
+					else:
+						hint = "Gate: right-click a fence to put a %d m gate in it ($%d, $%d in a high-security fence). Rangers and mechanics drive only through gates. Animals never pass one." % [Gates.WIDE * int(Game.CELL), Gates.COST, Gates.COST_HIGH]
 			"tree":
 				# Green where a tree goes, red where none can, faint where the scatter leaves it bare.
 				var plan := {}

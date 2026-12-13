@@ -138,7 +138,7 @@ func setup(k: String, station: Building) -> void:
 			drive.length = 8.0
 			drive.width = 2.8
 			drive.lock = 0.85
-			drive.fences = true
+			drive.gates = false   # a bus full of guests stays out of the exhibits
 		"tour":
 			drive.length = 5.6
 			drive.width = 2.3
@@ -458,7 +458,10 @@ func take_over(pl: Player) -> String:
 	_parked = false
 	_ease.reset()   # his from where it is drawn
 	_show_aboard()
-	drive.fences = kind == "bus"   # never over a fence at the owner's hands, even one getting out of a pen
+	# Never over a fence at the owner's hands, even one getting out of a pen;
+	# through a gate as it opens for him (not the bus).
+	drive.fences = true
+	drive.gates = kind != "bus"
 	drive.offroad_factor = 1.0 if kind == "tour" else OFFROAD_FACTOR
 	if kind == "old_truck":
 		drive.offroad_factor = 1.0   # there are no roads on a reserve's island
@@ -484,7 +487,7 @@ func hand_back() -> void:
 		var map := Game.map
 		if kind in ["tour", "bus"]:
 			# Back to where it left its round, then on along it.
-			var lead := map.vehicle_route(cell(), map.world_to_cell(_route[0]), drive.fences)
+			var lead := map.vehicle_route(cell(), map.world_to_cell(_route[0]), not drive.gates)
 			if lead.size() > 1:
 				lead.pop_front()
 			lead.append_array(_route)
@@ -579,19 +582,24 @@ func _park_cell() -> Vector2i:
 	return cells[posmod(home.origin.x * 7 + home.origin.y * 13, cells.size())] if kind != "tour" else cells[0]
 
 
-## Plans the way to cell `c`; false if there is none (or it is here). A bus
-## keeps off fences: with no way round, it does not go. Only a bus shut in an
-## exhibit (its depot built inside one, a fence put up round it, or a save
-## from before buses kept off fences) drives out over the fence the way the
-## other vehicles would, on this one route.
+## Plans the way to cell `c`; false if there is none (or it is here). No
+## vehicle crosses a fence but through a gate, and a bus not even there: with
+## no way round, it does not go. Only a bus shut in an exhibit (its depot
+## built inside one, a fence put up round it, or a save from before buses
+## kept off fences) leaves through a gate the way the other vehicles would,
+## on this one route.
 func _go_to(c: Vector2i) -> bool:
 	var map := Game.map
 	var bus := kind == "bus"
-	drive.fences = bus
+	drive.fences = true
+	drive.gates = not bus
 	_route = map.vehicle_route(cell(), c, bus)
 	if _route.is_empty() and bus and map.is_exhibit(map.region_of(cell())):
-		drive.fences = false
+		drive.gates = true
 		_route = map.vehicle_route(cell(), c)
+		if _route.is_empty() and _shut_in():
+			drive.gates = false
+			_route = map.vehicle_route(cell(), c, true)
 	if _route.size() > 1:
 		_route.pop_front()
 	return not _route.is_empty()
@@ -748,13 +756,29 @@ func _finish() -> void:
 	_route.clear()
 
 
+## Fenced in where no gate leads out (a fence put up round it, a gate taken
+## away behind it, a save from before vehicles kept to gates): the crew is
+## brought out with it to its parking place, as no vehicle drives over a
+## fence. True if it was moved.
+func _shut_in() -> bool:
+	var map := Game.map
+	var park := _park_cell()
+	if park == ParkMap.NO_CELL or map.vehicle_reaches(cell(), park):
+		return false
+	var p := map.cell_center(park)
+	position = Vector3(p.x, map.ground_y(p.x, p.z), p.z)
+	_halt()
+	_ease.reset()
+	return true
+
+
 func _process_ranger(dt: float) -> void:
 	var map := Game.map
 	if job.is_empty():
 		status = "Idle"
 		if not _parked:
-			if _route.is_empty():
-				_go_to(_park_cell())
+			if _route.is_empty() and not _go_to(_park_cell()):
+				_shut_in()
 			if _drive(dt, SPEED * 0.6):
 				_parked = true
 		return
@@ -964,6 +988,14 @@ func _process_tranq(d: Dinosaur, dt: float) -> void:
 				_finish()
 			elif map.is_region_public(map.region_of(d.home_cell)):
 				status = "Guarding %s until its enclosure is repaired" % d.display_name
+				if d.state != Dinosaur.State.SLEEP:
+					phase = "go"
+				elif d.sleep_left < 20.0:
+					d.dart(Jobs.TOP_UP)
+			elif not map.vehicle_reaches(cell(), d.home_cell):
+				# No gate into its enclosure: the jeep can't take it home
+				# (Matt, 2026-12-13), so it is kept asleep where it lies.
+				status = "Guarding %s: its enclosure has no gate" % d.display_name
 				if d.state != Dinosaur.State.SLEEP:
 					phase = "go"
 				elif d.sleep_left < 20.0:

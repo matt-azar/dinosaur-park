@@ -66,7 +66,7 @@ const GraphSink = struct {
 };
 
 pub const MapKernel = struct {
-    pub const VERSION: i64 = 9;
+    pub const VERSION: i64 = 10;
 
     own: Map,
     shared: bool,
@@ -194,6 +194,11 @@ pub const MapKernel = struct {
     pub fn setEdge(self: *MapKernel, dir: i64, at: i64, state: i64) i64 {
         return @intFromBool(self.map().setEdge(dir, at, @truncate(@as(u64, @bitCast(state)))));
     }
+    /// Every gate the player built (ParkMap.hand_gates), each edge as
+    /// x | z << 12 | dir << 24; the ones not listed are taken away.
+    pub fn setGates(self: *MapKernel, edges: *const Longs) void {
+        self.map().setGates(edges.items());
+    }
     /// All the trees again. 1 if taken.
     pub fn setTrees(self: *MapKernel, tree: *const Bytes) i64 {
         return @intFromBool(self.map().setTrees(tree.items()));
@@ -284,6 +289,20 @@ pub const MapKernel = struct {
     /// ParkMap.fenced.
     pub fn fenced(self: *MapKernel, ax: i64, az: i64, bx: i64, bz: i64) i64 {
         return @intFromBool(self.map().fenced(ax, az, bx, bz));
+    }
+    /// ParkMap.vehicle_fenced: a vehicle may not go from one cell to the
+    /// other (`gates` 1: through a gate it may, as all but the bus).
+    pub fn vehicleFenced(self: *MapKernel, ax: i64, az: i64, bx: i64, bz: i64, gates: i64) i64 {
+        return @intFromBool(self.map().vehicleFenced(ax, az, bx, bz, gates != 0));
+    }
+    /// ParkMap.gate_between: a gate stands between two neighboring cells.
+    pub fn gateBetween(self: *MapKernel, ax: i64, az: i64, bx: i64, bz: i64) i64 {
+        return @intFromBool(self.map().fenceBetween(ax, az, bx, bz) != map_zig.FENCE_NONE and self.map().gateBetween(ax, az, bx, bz));
+    }
+    /// ParkMap.vehicle_zone: the zone a ground vehicle at cell `i` can drive
+    /// about in (route.zig `zoneOf`), -1 where none can be.
+    pub fn vehicleZone(self: *MapKernel, i: i64) i64 {
+        return route.zoneOf(self.map(), i);
     }
     /// Dinosaur._may_step.
     pub fn mayStep(self: *MapKernel, ax: i64, az: i64, bx: i64, bz: i64) i64 {
@@ -434,6 +453,17 @@ pub const MapKernel = struct {
         var list: map_zig.List(i32) = .{};
         defer list.free();
         self.map().fenceEdges(&list);
+        var out = Ints.init();
+        out.resize(list.len);
+        if (list.len != 0) @memcpy(out.itemsMut(), list.items());
+        return out;
+    }
+
+    /// ParkMap.gate_edges: every edge a gate stands on, as `fenceEdges`.
+    pub fn gateEdges(self: *MapKernel) Ints {
+        var list: map_zig.List(i32) = .{};
+        defer list.free();
+        self.map().gateEdges(&list);
         var out = Ints.init();
         out.resize(list.len);
         if (list.len != 0) @memcpy(out.itemsMut(), list.items());
@@ -609,6 +639,10 @@ pub const MapKernel = struct {
         gd.registerMethod(MapKernel, n, "can_step", canStep);
         gd.registerMethod(MapKernel, n, "fenced", fenced);
         gd.registerMethod(MapKernel, n, "may_step", mayStep);
+        gd.registerMethod(MapKernel, n, "vehicle_fenced", vehicleFenced);
+        gd.registerMethod(MapKernel, n, "gate_between", gateBetween);
+        gd.registerMethod(MapKernel, n, "vehicle_zone", vehicleZone);
+        gd.registerMethod(MapKernel, n, "set_gates", setGates);
         gd.registerMethod(MapKernel, n, "nearest_walkable", nearestWalkable);
         gd.registerMethod(MapKernel, n, "tree_fraction", treeFraction);
         gd.registerMethod(MapKernel, n, "giant_near", giantNear);
@@ -622,6 +656,7 @@ pub const MapKernel = struct {
         gd.registerMethod(MapKernel, n, "graph_points", graphPoints);
         gd.registerMethod(MapKernel, n, "graph_links", graphLinks);
         gd.registerMethod(MapKernel, n, "fence_edges", fenceEdges);
+        gd.registerMethod(MapKernel, n, "gate_edges", gateEdges);
         gd.registerMethod(MapKernel, n, "dino_path", dinoPath);
         gd.registerMethod(MapKernel, n, "vehicle_path", vehiclePath);
         gd.registerMethod(MapKernel, n, "bus_path", busPath);

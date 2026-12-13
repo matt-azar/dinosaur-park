@@ -452,10 +452,16 @@ func _fill_fence_chunk(mb: MeshBuilder, edges: Array[Vector3i], bridges: Array[V
 		var a := _corner(v[0])
 		var b := _corner(v[1])
 		var hp := map.edge_hp(e) / map.edge_max_hp(e)
+		var gate := map.is_gate(e)
+		if gate:
+			# Inside a run of gates there is no post: the leaves part there (Gates).
+			for i in 2:
+				if map.is_standing_gate(map.edge_along(e, -1 if i == 0 else 1)):
+					posts[v[i]] = true
 		if map.edge_kind(e) == ParkMap.FENCE_HIGH:
-			_high_fence(mb, e, a, b, hp, map.is_gate(e), posts)
+			_high_fence(mb, e, a, b, hp, gate, posts)
 		else:
-			_basic_fence(mb, e, a, b, hp, map.is_gate(e), posts)
+			_basic_fence(mb, e, a, b, hp, gate, posts)
 	for b in bridges:
 		_bridge_cell(mb, b)
 	mb.mat = Tex.S_METAL
@@ -476,9 +482,9 @@ func _basic_fence(mb: MeshBuilder, e: Vector3i, a: Vector3, b: Vector3, hp: floa
 			posts[v[i]] = true
 			_post(mb, v[i], a if i == 0 else b, 0.26, 3.2, true)
 	if gate:
-		# His own gate in a reserve is a model of its own that swings (Camp.show_gates): only the posts here.
-		if not map.hand_gates.has(e):
-			_gate(mb, a, b, 3.2, 0.26, false)
+		# His own gate in a reserve swings between plain posts (Gates draws the leaf).
+		if not (Game.reserve and map.hand_gates.has(e)):
+			_gate(mb, e, a, b, 3.2, 0.26, false)
 		return
 	var hurt := 1.0 - hp if hp < 0.99 else 0.0
 	_panel(mb, "fence_panel", a, b, 0.6, 2.05, 0.14, hurt)
@@ -498,7 +504,7 @@ func _high_fence(mb: MeshBuilder, e: Vector3i, a: Vector3, b: Vector3, hp: float
 			posts[v[i]] = true
 			_post(mb, v[i], a if i == 0 else b, 0.4, 5.9, false)
 	if gate:
-		_gate(mb, a, b, 5.9, 0.4, true)
+		_gate(mb, e, a, b, 5.9, 0.4, true)
 		return
 	_panel(mb, "high_panel", a, b, 0.58, 4.4, 0.2, hurt)
 	_hazard_band(mb, a, b, 5.3, 0.16, 0.26)
@@ -530,27 +536,29 @@ func _hazard_band(mb: MeshBuilder, a: Vector3, b: Vector3, h: float, w: float, t
 		mb.add_decal(Transform3D(basis, mid + nrm * s * (w * 0.5 + 0.006)), length, tall, _GATE, Tex.SIGN_HAZARD)
 
 
-## A gate where a road or track crosses a fence: taller posts, a lintel
-## with a hazard band, and a braced steel leaf, all in safety yellow.
-func _gate(mb: MeshBuilder, a: Vector3, b: Vector3, height: float, post_w: float, high: bool) -> void:
+## The frame of a gate (one built, or where a road or track crosses a
+## fence): tall posts at the ends of its run (none between its sections, where
+## the leaves part), a lintel with a hazard band across, and a steel guide
+## rail on the ground for the leaves. The leaves themselves slide (`Gates`).
+func _gate(mb: MeshBuilder, e: Vector3i, a: Vector3, b: Vector3, height: float, post_w: float, high: bool) -> void:
 	var top := height + (0.9 if high else 1.0)
 	mb.mat = Tex.S_METAL
-	for p: Vector3 in [a, b]:
-		mb.add_box(Transform3D(Basis(), p + Vector3(0, top * 0.5, 0)), Vector3(post_w + 0.08, top, post_w + 0.08), _GATE.darkened(0.4), MeshBuilder.NO_BOTTOM)
+	var ends := [not map.is_standing_gate(map.edge_along(e, -1)), not map.is_standing_gate(map.edge_along(e, 1))]
+	for i in 2:
+		if ends[i]:
+			var p: Vector3 = a if i == 0 else b
+			mb.add_box(Transform3D(Basis(), p + Vector3(0, top * 0.5, 0)), Vector3(post_w + 0.08, top, post_w + 0.08), _GATE.darkened(0.4), MeshBuilder.NO_BOTTOM)
 	_hazard_band(mb, a, b, top - 0.3, post_w * 0.7, 0.42)
+	# The rail the leaves run on, along the front of the fence and on under
+	# the sections they slide behind.
 	var dir := (b - a).normalized()
-	var l0 := a + dir * (post_w * 0.5 + 0.06)
-	var l1 := b - dir * (post_w * 0.5 + 0.06)
-	var low := Vector3(0, 0.3, 0)
-	var high_y := Vector3(0, top - 0.75, 0)
-	var t := 0.1 if high else 0.08
-	mb.mat = Tex.S_METAL
-	mb.add_bar(l0 + low, l1 + low, t, t, _GATE)
-	mb.add_bar(l0 + high_y, l1 + high_y, t, t, _GATE)
-	mb.add_bar(l0 + (low + high_y) * 0.5, l1 + (low + high_y) * 0.5, t, t, _GATE)
-	for p: Vector3 in [l0, l1, (l0 + l1) * 0.5]:
-		mb.add_bar(p + low, p + high_y, t, t, _GATE.darkened(0.1))
-	mb.add_bar(l0 + low, l1 + high_y, t * 0.8, t * 0.8, _GATE.darkened(0.15))
+	var out := dir.cross(Vector3.UP).normalized() * (0.4 if high else 0.3)
+	var reach := dir * Game.CELL * 0.98
+	var r0 := a + out - (reach if ends[0] else Vector3.ZERO)
+	var r1 := b + out + (reach if ends[1] else Vector3.ZERO)
+	r0.y = map.ground_y(r0.x, r0.z)
+	r1.y = map.ground_y(r1.x, r1.z)
+	mb.add_bar(r0 + Vector3(0, 0.03, 0), r1 + Vector3(0, 0.03, 0), 0.12, 0.06, _WIRE.darkened(0.35))
 
 
 ## One cell of bridge: deck, edging, rails and supports. Footbridges are

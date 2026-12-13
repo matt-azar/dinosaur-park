@@ -23,14 +23,18 @@ extends RefCounted
 ## it falls back to following the route line exactly for a few seconds
 ## (`_rail`), so a vehicle always arrives.
 ##
-## Fences (`fences`, the bus): staff vehicles pass fences (the rangers use
-## the gates), a bus never does (Matt, 2026-12-13: "Bus can drive through
-## fences"). Its routes keep off them (`ParkMap.vehicle_route` with
-## `fences`), an arc that would take its middle over one falls back to the
-## route line as for a wall, and a route that runs into a fence put up since
-## is planned again or, with no way round, ends there. With the owner at the
-## wheel it stops at a fence: neither its middle nor its nose, tail or
-## corners go over one (`_fence_hits`).
+## Fences (Matt, 2026-12-13: "Bus can drive through fences", then "No
+## vehicles driving through fences anymore"): no vehicle crosses a fence but
+## through a gate, and a bus not even there (`gates` false). Routes keep to
+## that (`ParkMap.vehicle_route`), an arc that would take its middle over a
+## fence falls back to the route line as for a wall, and a route that runs
+## into a fence put up since is planned again or, with no way round, ends
+## there. A gate is called open as the route comes within `Gates.CALL_AHEAD`
+## of it and kept open while the body is in it (`_call_gates`); a vehicle
+## stops short of one that is not open yet and waits (`_gate_cap`). With the
+## owner at the wheel it stops at a fence or a gate still shut: neither its
+## middle nor its nose, tail or corners go over one (`_fence_hits`), and the
+## gates ahead of him open as he comes.
 
 ## Every vehicle on the ground, to look out for each other.
 static var all: Array[Drive] = []
@@ -39,6 +43,8 @@ const NONE := 0
 const VEHICLE := 1
 const PERSON := 2
 const ANIMAL := 3
+const GATE := 4
+const NO_EDGE := Vector3i(-1, -1, -1)
 
 var owner: Node3D
 var wheelbase := 2.55
@@ -60,8 +66,10 @@ var ignore: Node3D = null
 var solid_trees := false
 ## Stops for dinosaurs in its way (off only for the test cars of --movetest).
 var heeds_animals := true
-## Never crosses a fence (the bus; see the head of the file).
-var fences := false
+## Never crosses a fence (every vehicle since 2026-12-13; see the head of
+## the file) but through a gate (`gates`: all but the bus).
+var fences := true
+var gates := true
 
 var heading := 0.0
 var speed := 0.0      # meters a second along the heading; negative backing up
@@ -98,6 +106,12 @@ var _stall := 0.0
 var _slot := 0
 var _scan_in := 0.0
 var _curving := false
+## The next gate on the route and where the route crosses it; the last one
+## crossed, while the body may still be in it.
+var _gate_ahead := NO_EDGE
+var _gate_at := Vector3.INF
+var _gate_behind := NO_EDGE
+var _gate_was := Vector3.INF
 
 
 func _init(node: Node3D) -> void:
@@ -136,6 +150,8 @@ func halt() -> void:
 	_reverse = 0.0
 	_rail = 0.0
 	_known = 0
+	_gate_ahead = NO_EDGE
+	_gate_behind = NO_EDGE
 
 
 ## Rolls to a stop with no route to follow.
@@ -177,6 +193,8 @@ func manual(throttle: float, turn: float, dt: float, top: float) -> void:
 			speed = move_toward(speed, 0.0, brake * 2.5 * dt)
 			waiting_for = PERSON
 	reversing = speed < -0.1
+	if fences and gates:
+		_owner_gates()
 	# Less lock the faster it goes, so it does not spin on the spot at speed.
 	var most := lock / (1.0 + absf(speed) * 0.10)
 	steer = move_toward(steer, clampf(turn, -1.0, 1.0) * most, 2.2 * dt)
@@ -215,6 +233,7 @@ func _advance(route: Array[Vector3], dt: float, top: float) -> bool:
 	_scan_in -= dt
 	if _scan_in <= 0.0:
 		_scan_in += 0.1
+		_call_gates(route)
 		_scan(route)
 	_pass = maxf(0.0, _pass - dt)
 	_creep = maxf(0.0, _creep - dt)
@@ -257,7 +276,7 @@ func _step(route: Array[Vector3], dt: float, top: float) -> bool:
 	if remain < _best - 0.3:
 		_best = remain
 		_stall = 0.0
-	elif held <= 0.0:
+	elif held <= 0.0 and _gate_cap(pos) > 0.5:
 		_stall += dt
 		if _stall > 4.0:
 			_stall = 0.0
@@ -265,7 +284,7 @@ func _step(route: Array[Vector3], dt: float, top: float) -> bool:
 			_rail = 3.0
 	if _rail > 0.0:
 		_rail -= dt
-		return _on_rails(route, dt, minf(vmax, 5.0))
+		return _on_rails(route, dt, minf(minf(vmax, 5.0), _gate_cap(pos)))
 
 	# Where to steer: a point ahead on the route, moved over into our lane.
 	var look := clampf(2.2 + absf(speed) * 0.4, 2.2, 6.5) + wheelbase * 0.25
@@ -339,6 +358,11 @@ func _step(route: Array[Vector3], dt: float, top: float) -> bool:
 	elif _oncoming and want_lane > 0.0 and lane < want_lane - 0.2:
 		want = minf(want, 5.0)
 	waiting_for = NONE
+	var gate_cap := _gate_cap(pos)
+	if gate_cap < want:
+		want = gate_cap
+		if gate_cap < 0.5 and absf(speed) < 0.4:
+			waiting_for = GATE
 	var blocked := false
 	if _gap < INF and not (_gap_drive != null and _pass > 0.0):
 		var safe := _gap_speed + sqrt(2.0 * brake * 0.6 * maxf(0.0, _gap - 1.2))
@@ -376,7 +400,7 @@ func _step(route: Array[Vector3], dt: float, top: float) -> bool:
 	var nx := pos.x + sin(heading) * speed * dt
 	var nz := pos.z + cos(heading) * speed * dt
 	var c1 := map.world_to_cell(Vector3(nx, 0.0, nz))
-	if c1 != c0 and ((_solid(c1) and not _solid(c0)) or (fences and map.fenced(c0, c1))):
+	if c1 != c0 and ((_solid(c1) and not _solid(c0)) or (fences and map.vehicle_fenced(c0, c1, gates))):
 		# The arc would put us in a lake or through a wall or a fence: keep to the line.
 		_rail = 2.5
 		speed = minf(speed, 2.0)
@@ -397,11 +421,11 @@ func _roll(dt: float) -> void:
 		speed = 0.0
 		return
 	if fences:
-		# Up against a fence: it stops there, as it does at a wall. A bus left
-		# across one (an old save) may still back off it.
+		# Up against a fence, or a gate still shut: it stops there, as it does
+		# at a wall. A vehicle left across one (an old save) may still back off it.
 		var was := wrapf(heading - yaw_rate * dt, -PI, PI)
 		var hits := _fence_hits(nx, nz, heading)
-		if _line_fenced(Vector2(pos.x, pos.z), Vector2(nx, nz)) or (hits > 0 and hits > _fence_hits(pos.x, pos.z, was)):
+		if _line_fenced(Vector2(pos.x, pos.z), Vector2(nx, nz), true) or (hits > 0 and hits > _fence_hits(pos.x, pos.z, was)):
 			heading = was
 			speed = 0.0
 			yaw_rate = 0.0
@@ -442,7 +466,7 @@ func _on_rails(route: Array[Vector3], dt: float, top: float) -> bool:
 				var fresh: Array[Vector3] = []
 				if _replan_t <= 0.0:
 					_replan_t = 3.0
-					fresh = Game.map.vehicle_route(c0, Game.map.world_to_cell(route[-1]), fences)
+					fresh = Game.map.vehicle_route(c0, Game.map.world_to_cell(route[-1]), not gates)
 				if fresh.size() > 1:
 					fresh.pop_front()
 					var c2 := Game.map.world_to_cell(fresh[0])
@@ -488,8 +512,9 @@ func _solid(c: Vector2i) -> bool:
 
 
 ## Whether the straight line from `a` to `b` (world x, z) crosses a fence,
-## cell by cell.
-func _line_fenced(a: Vector2, b: Vector2) -> bool:
+## cell by cell: through a gate it may (`gates`), and with `shut` only once
+## the gate is open (the owner at the wheel; the others wait short of it).
+func _line_fenced(a: Vector2, b: Vector2, shut := false) -> bool:
 	var map := Game.map
 	var c := map.world_to_cell(Vector3(a.x, 0.0, a.y))
 	var steps := ceili(a.distance_to(b) / 0.5)
@@ -497,16 +522,117 @@ func _line_fenced(a: Vector2, b: Vector2) -> bool:
 		var p := a.lerp(b, float(k) / steps)
 		var q := map.world_to_cell(Vector3(p.x, 0.0, p.y))
 		if q != c:
-			if map.fenced(c, q):
+			if map.vehicle_fenced(c, q, gates):
 				return true
+			if shut and gates:
+				for e in _gates_crossed(c, q):
+					if Gates.current == null or not Gates.current.is_open(e):
+						return true
 			c = q
 	return false
 
 
+## The gates a move from cell `c` to the neighboring cell `q` goes through:
+## the edge between them, or across a corner the gates on its four edges.
+func _gates_crossed(c: Vector2i, q: Vector2i) -> Array[Vector3i]:
+	var map := Game.map
+	var out: Array[Vector3i] = []
+	if c.x == q.x or c.y == q.y:
+		if map.gate_between(c, q):
+			out.append(map.edge_between(c, q))
+		return out
+	var corner := [[c, Vector2i(q.x, c.y)], [Vector2i(q.x, c.y), q], [c, Vector2i(c.x, q.y)], [Vector2i(c.x, q.y), q]]
+	for pair: Array in corner:
+		if map.gate_between(pair[0], pair[1]):
+			out.append(map.edge_between(pair[0], pair[1]))
+	return out
+
+
+## Calls the gates on the route ahead (within Gates.CALL_AHEAD) and the one
+## just crossed while the body may still be in it; remembers the next one and
+## where the route crosses it, for `_gate_cap`.
+func _call_gates(route: Array[Vector3]) -> void:
+	var g := Gates.current
+	_gate_ahead = NO_EDGE
+	_gate_at = Vector3.INF
+	if g == null or not gates or route.is_empty():
+		return
+	var map := Game.map
+	var pos := owner.position
+	if _gate_behind != NO_EDGE:
+		if Vector2(_gate_was.x - pos.x, _gate_was.z - pos.z).length() < length * 0.5 + 2.5:
+			g.ask_open(_gate_behind)
+		else:
+			_gate_behind = NO_EDGE
+	var a := Vector2(pos.x, pos.z)
+	var c := map.world_to_cell(pos)
+	var gone := 0.0
+	for p: Vector3 in route:
+		var b := Vector2(p.x, p.z)
+		var leg := a.distance_to(b)
+		var steps := maxi(1, ceili(leg / 0.5))
+		for k in range(1, steps + 1):
+			var q2 := a.lerp(b, float(k) / steps)
+			var q := map.world_to_cell(Vector3(q2.x, 0.0, q2.y))
+			if q == c:
+				continue
+			var crossed := _gates_crossed(c, q)
+			c = q
+			if crossed.is_empty():
+				continue
+			for e in crossed:
+				g.ask_open(e)
+			if gone + leg * float(k) / steps < length * 0.5:
+				# Already in it (the nose is through): it is the one behind now.
+				_gate_behind = crossed[0]
+				_gate_was = Vector3(q2.x, 0.0, q2.y)
+				continue
+			_gate_ahead = crossed[0]
+			_gate_at = Vector3(q2.x, 0.0, q2.y)
+			_gate_behind = crossed[0]
+			_gate_was = _gate_at
+			return
+		gone += leg
+		if gone > Gates.CALL_AHEAD:
+			return
+		a = b
+
+
+## The speed that stops the nose short of the next gate if it is not open
+## yet (INF when there is none, or it is open).
+func _gate_cap(pos: Vector3) -> float:
+	if _gate_ahead == NO_EDGE or Gates.current == null or Gates.current.is_open(_gate_ahead):
+		return INF
+	var d := Vector2(_gate_at.x - pos.x, _gate_at.z - pos.z).length() - (length * 0.5 + 1.0)
+	return sqrt(2.0 * brake * 0.55 * maxf(d, 0.0))
+
+
+## The owner at the wheel: the gates within a few meters of the line ahead
+## of him, and any the body is in, open as he comes.
+func _owner_gates() -> void:
+	var g := Gates.current
+	if g == null:
+		return
+	var map := Game.map
+	var fwd := Vector2(sin(heading), cos(heading)) * (1.0 if speed >= 0.0 else -1.0)
+	var mid := Vector2(owner.position.x, owner.position.z)
+	var a := mid - fwd * (length * 0.5 + 1.5)
+	var b := mid + fwd * (length * 0.5 + 6.0 + absf(speed))
+	var c := map.world_to_cell(Vector3(a.x, 0.0, a.y))
+	var steps := ceili(a.distance_to(b) / 0.5)
+	for k in range(1, steps + 1):
+		var p := a.lerp(b, float(k) / steps)
+		var q := map.world_to_cell(Vector3(p.x, 0.0, p.y))
+		if q != c:
+			for e in _gates_crossed(c, q):
+				g.ask_open(e)
+			c = q
+
+
 ## How many of the six lines from the car's middle (at x, z, facing `h`) to
-## its nose and tail, middle and corners, cross a fence: 0 when none of it is
-## over one. The ends reach a little past the body, so the bumper stops short
-## of the rails.
+## its nose and tail, middle and corners, cross a fence or a gate not open:
+## 0 when none of it is over one. The ends reach a little past the body, so
+## the bumper stops short of the rails.
 func _fence_hits(x: float, z: float, h: float) -> int:
 	var fwd := Vector2(sin(h), cos(h))
 	var right := Vector2(-fwd.y, fwd.x)
@@ -516,7 +642,7 @@ func _fence_hits(x: float, z: float, h: float) -> int:
 	var hits := 0
 	for end: float in [half_l, -half_l]:
 		for side: float in [-half_w, 0.0, half_w]:
-			if _line_fenced(mid, mid + fwd * end + right * side):
+			if _line_fenced(mid, mid + fwd * end + right * side, true):
 				hits += 1
 	return hits
 

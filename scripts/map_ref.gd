@@ -212,13 +212,41 @@ func fenced(a: Vector2i, b: Vector2i) -> bool:
 
 ## Whether a vehicle may step from `a` to the neighboring cell `b` (route.zig
 ## `vehicleSteps`): onto a drivable cell, diagonally only past two drivable
-## ones. `fences` (a bus, `busSteps`): never across a fence either.
-func can_drive(a: Vector2i, b: Vector2i, fences := false) -> bool:
+## ones, across a fence only straight through a gate (2026-12-13). `bus`
+## (`busSteps`): never across a fence, gates included.
+func can_drive(a: Vector2i, b: Vector2i, bus := false) -> bool:
 	if maxi(absi(a.x - b.x), absi(a.y - b.y)) != 1 or not map.in_bounds(a) or not is_drivable(b):
 		return false
 	if a.x != b.x and a.y != b.y and not (is_drivable(Vector2i(b.x, a.y)) and is_drivable(Vector2i(a.x, b.y))):
 		return false
-	return not (fences and fenced(a, b))
+	if not fenced(a, b):
+		return true
+	return not bus and (a.x == b.x or a.y == b.y) and gate_between(a, b)
+
+
+## ParkMap.vehicle_fenced: a vehicle on the move may not go from `a` to `b`.
+func vehicle_fenced(a: Vector2i, b: Vector2i, gates := true) -> bool:
+	var d := (b - a).abs()
+	if d.x > 1 or d.y > 1:
+		return true
+	var open := func(p: Vector2i, q: Vector2i) -> bool: return fence_between(p, q) <= 0.0 or (gates and gate_between(p, q))
+	if d.x + d.y == 1:
+		return not open.call(a, b)
+	var c1 := Vector2i(b.x, a.y)
+	var c2 := Vector2i(a.x, b.y)
+	return not (open.call(a, c1) and open.call(c1, b) and open.call(a, c2) and open.call(c2, b))
+
+
+## ParkMap.gate_between from the arrays: a fence stands between two
+## neighbors and is a gate (built by hand, or road or tour track on both sides).
+func gate_between(a: Vector2i, b: Vector2i) -> bool:
+	if fence_between(a, b) <= 0.0 or not map.in_bounds(a) or not map.in_bounds(b):
+		return false
+	if map.hand_gates.has(map.edge_between(a, b)):
+		return true
+	var ia := a.y * map.n + a.x
+	var ib := b.y * map.n + b.x
+	return (map.road[ia] == 1 and map.road[ib] == 1) or (map.track[ia] == 1 and map.track[ib] == 1)
 
 
 ## Dinosaur._may_step.

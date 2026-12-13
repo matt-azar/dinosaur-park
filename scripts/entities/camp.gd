@@ -170,68 +170,10 @@ static func chop_target(pl: Player) -> Dictionary:
 ## a fal model, `camp_gate`, tools/environment/office_props.py): a fence
 ## section on the map (`ParkMap.hand_gates`), so animals are kept out, drawn
 ## as a timber leaf between the fence's posts that swings open while he is
-## within GATE_OPEN_AT of it. Drawing only: `Player.can_move` lets him through.
-const GATE_MODEL := "camp_gate"
-const GATE_OPEN_AT := 2.3
-const GATE_SWING := 1.45
-const GATE_WIDE := 1.7
-static var _gate_nodes := {}   # edge -> the hinge Node3D
-
-static func show_gates(pl: Player) -> void:
-	var map := Game.map
-	if map == null or pl == null:
-		return
-	for e: Vector3i in _gate_nodes.keys():
-		var n: Node3D = Game.live(_gate_nodes[e])
-		if n == null or not map.hand_gates.has(e):
-			if n != null:
-				n.queue_free()
-			_gate_nodes.erase(e)
-	for e: Vector3i in map.hand_gates:
-		if not _gate_nodes.has(e):
-			_gate_nodes[e] = _make_gate(pl.get_parent(), e)
-	var dt := pl.get_process_delta_time()
-	for e: Vector3i in _gate_nodes:
-		var hinge: Node3D = _gate_nodes[e]
-		var mid: Vector3 = hinge.get_meta("mid")
-		var near := Vector2(mid.x - pl.global_position.x, mid.z - pl.global_position.z).length() < GATE_OPEN_AT and absf(pl.global_position.y - mid.y) < 3.0
-		var open := move_toward(float(hinge.get_meta("open")), 1.0 if near else 0.0, dt * 2.6)
-		hinge.set_meta("open", open)
-		hinge.rotation.y = float(hinge.get_meta("yaw")) + smoothstep(0.0, 1.0, open) * GATE_SWING
-
-
-static func _make_gate(parent: Node, e: Vector3i) -> Node3D:
-	var map := Game.map
-	var cs := map.edge_cells(e)
-	var mid := (map.cell_center(cs[0]) + map.cell_center(cs[1])) * 0.5
-	var dir := Vector3.RIGHT if e.z == 0 else Vector3.BACK
-	var a := mid - dir * (GATE_WIDE * 0.5)
-	a.y = Game.terrain.height_at(a.x, a.z)
-	var b := mid + dir * (GATE_WIDE * 0.5)
-	b.y = Game.terrain.height_at(b.x, b.z)
-	mid.y = (a.y + b.y) * 0.5
-	var hinge := Node3D.new()
-	var yaw := atan2(-dir.z, dir.x)
-	hinge.set_meta("yaw", yaw)
-	hinge.set_meta("open", 0.0)
-	hinge.set_meta("mid", mid)
-	var leaf := MeshInstance3D.new()
-	if ResourceLoader.exists("res://assets/environment/%s.res" % GATE_MODEL):
-		leaf.mesh = ParkArt.mesh(GATE_MODEL)
-	else:
-		var box := BoxMesh.new()
-		box.size = Vector3(GATE_WIDE, 2.0, 0.08)
-		leaf.mesh = box
-		leaf.position.y = 1.0
-	leaf.position.x = GATE_WIDE * 0.5
-	leaf.position.y += 0.1
-	# The leaf leans with the ground between its posts.
-	leaf.rotation.z = atan2(b.y - a.y, GATE_WIDE)
-	hinge.add_child(leaf)
-	parent.add_child(hinge)
-	hinge.global_position = a
-	hinge.rotation.y = yaw
-	return hinge
+## within Gates.OPEN_FOOT of it. Since 2026-12-13 one mechanism with the
+## park's gates (`Gates`: the leaf, its opening, vehicles through it), with
+## this model and a swing as the reserve's difference; `Player.can_move` lets
+## him through. Saved with the map.
 
 
 ## Wood back for taking `what` ("fence", "gate", "hut", "tower") down.
@@ -642,12 +584,6 @@ static func to_dict() -> Dictionary:
 			snares.append([snappedf(sn.global_position.x, 0.01), snappedf(sn.global_position.z, 0.01), snappedf(sn.wait, 0.1), sn.caught, snappedf(sn.held, 0.1)])
 	if not snares.is_empty():
 		out["snares"] = snares
-	var gates: Array = []
-	if Game.map != null:
-		for e: Vector3i in Game.map.hand_gates:
-			gates.append([e.x, e.y, e.z])
-	if not gates.is_empty():
-		out["gates"] = gates
 	if not dropped.is_empty():
 		var at: Vector3 = dropped["p"]
 		out["dropped"] = [snappedf(at.x, 0.01), snappedf(at.y, 0.01), snappedf(at.z, 0.01), dropped["wood"], dropped["raw"], dropped["cooked"]]
@@ -701,6 +637,7 @@ static func restore(pl: Player) -> void:
 		for b in Game.buildings:
 			if is_instance_valid(b) and b.type == HUT and b.origin == o:
 				pl.home_hut = b
+	# Saves from before 2026-12-13 kept his gates here; the map keeps them now.
 	for g: Array in _pending.get("gates", []):
 		var e := Vector3i(int(g[0]), int(g[1]), int(g[2]))
 		if Game.map.edge_hp(e) > 0.0:
@@ -721,6 +658,5 @@ static func reset() -> void:
 	_pending = {}
 	dropped = {}
 	_drop_node = null
-	_gate_nodes = {}
 	Campfire.all.clear()
 	Snare.all.clear()
