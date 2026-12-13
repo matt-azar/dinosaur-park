@@ -85,7 +85,7 @@ Cloud container (4 cores), the full reserve: `godot --headless --path . --fixed-
 
 One run each, and the container varies by about a millisecond. Of the 6.8 ms: about 2.2 is posing the skeletons of the dinosaurs in view (`DinoModel.animate`, workstream E's), about 1.5 the dinosaurs' decisions (`_decide`), about 1.5 the rest of their script a tick (`_live`, `_act`, the routine), 1.4 the goats' and pigs' decisions.
 
-## Second session (2026-12-13, 04:45 to 07:40 UTC)
+## Second session (2026-12-13, 04:45 to 07:10 UTC)
 
 All on dev, the whole suite green:
 
@@ -114,7 +114,7 @@ The reserve swings either way in both the old and new code: hunters win in some 
 
 The full reserve (the command above), this session's code against the first session's (89ba57b), run alternately on the same container: animals 6.89 and 5.84 ms a frame before, 6.21 and 7.26 now. The container swings by more than this session changed: the mean was not its aim. Where the dinosaurs' time goes now, from `tools/profile/instrument.py` on the same run (wrapped, so about 1.5 times the real figures): `_pose` 2.6 ms (148 animals posed a frame), `_live` 1.1 ms of its own and 3.9 with what it calls (219 a frame), `Livestock._step` 0.6 (2.2 with the goats' and pigs' decisions, `Stock._choose` 0.55 of its own for 130 a frame), `_act` 0.43, `_decide` 0.34 of its own (31 a frame, 1.2 with what it calls), the routine 0.56, `_move` 0.17, `_guard_brood` 0.14, `breeding_block` 0.25 with what it calls.
 
-## Where it stopped (2026-12-13, 07:40 UTC) and what is next
+## Where it stopped (2026-12-13, 07:10 UTC) and what is next
 
 Not done, in the order worth doing:
 
