@@ -9,7 +9,9 @@ extends Node3D
 ##   Zoom:   mouse wheel, + / -        Top-down view: V        Reset view: Home
 ## (While an area tool is active BuildTool takes the plain wheel to resize its
 ## brush; Ctrl + wheel still zooms.)
-## Tab enters and leaves walk mode. V there switches between third person
+## Tab enters and leaves walk mode: in the strategy view it first asks where on
+## the ground the owner starts (the build tool's "walk" tool, `walk_key`), and
+## Tab again starts him in the middle of the view. V there switches between third person
 ## (camera behind the Player) and first person, and the choice is kept. Walking, the mouse is captured and looks around; the
 ## wheel sets the third-person distance. Flying the helicopter the camera sits
 ## further back and turns with it.
@@ -42,6 +44,9 @@ var mode := "orbit"
 var player: Player = null
 ## Set by main: while it is open, the mouse is not captured.
 var menu: Menu = null
+## Set by main: Tab picks the owner's starting spot with its "walk" tool.
+var build_tool: BuildTool = null
+var _start_at := Vector3.INF   # where `walk_from` puts him
 var _walk_dist := 5.0
 var _walk_pitch := 0.25
 var _mount: Node3D
@@ -131,6 +136,29 @@ func toggle_walk() -> void:
 		_set_mode("first" if Settings.walk_view == "first" else "third")
 
 
+## Tab and the walk button (Matt, 2026-12-13: the player picks where on the
+## ground he starts). In the strategy view the first press picks the spot (the
+## build tool's "walk" tool: click the ground) and a second starts him in the
+## middle of the view, as Tab did before. After a death with a hut to wake
+## in, and while walking, it is `toggle_walk`.
+func walk_key() -> void:
+	if not walking() and build_tool != null and build_tool.tool != "walk" and player != null \
+			and not player.respawn_pending():
+		build_tool.set_tool("walk")
+		return
+	toggle_walk()
+
+
+## Into walk mode with the owner standing at `p` (`Player.start_spot`), facing
+## the way the view looks.
+func walk_from(p: Vector3) -> void:
+	if walking() or p == Vector3.INF:
+		return
+	_start_at = p
+	toggle_walk()
+	_start_at = Vector3.INF
+
+
 ## V while walking: third person <-> first person, without leaving walk mode. The choice is remembered.
 func toggle_view() -> void:
 	if not walking():
@@ -179,8 +207,12 @@ func _set_mode(to: String) -> void:
 			if home != Vector3.INF:
 				follow = null
 				target = Vector3(home.x, target.y, home.z)
-			var beside: Vector3 = follow.position if follow != null and is_instance_valid(follow) else target
-			player.place_near(beside)
+			if home == Vector3.INF and _start_at != Vector3.INF:
+				follow = null
+				player.position = _start_at
+			else:
+				var beside: Vector3 = follow.position if follow != null and is_instance_valid(follow) else target
+				player.place_near(beside)
 			player.heading = yaw + PI
 			_walk_pitch = 0.25
 		elif to == "third":
@@ -214,7 +246,7 @@ func _input(event: InputEvent) -> void:
 	if get_viewport().gui_get_focus_owner() is LineEdit or (menu != null and menu.is_open()):
 		return
 	if tab:
-		toggle_walk()
+		walk_key()
 	else:
 		toggle_view()
 	get_viewport().set_input_as_handled()

@@ -130,7 +130,7 @@ static func lock_key(t: String, a: String) -> String:
 ## bar offers (`Hud.reserve_categories`, the one list of them), the measure tool
 ## and the Move button's relocate; the hotkeys for the rest do nothing there.
 static func allowed(t: String, a := "") -> bool:
-	if not Game.has(&"wild_build") or t in ["relocate", "measure"]:
+	if not Game.has(&"wild_build") or t in ["relocate", "measure", "walk"]:
 		return true
 	for cat: Array in Hud.reserve_categories():
 		for item: Array in cat[1]:
@@ -253,7 +253,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				var rig := camera.get_parent() as CameraRig
 				if rig == null or not rig.was_dragged:
 					_update_hover(mb.position)
-					if _hover_valid:
+					if _hover_valid and tool == "walk":
+						_place_walk()   # picking where the walk starts: either button
+					elif _hover_valid:
 						_select_at(_left_double)
 		elif mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed and tool != "select":
 			_update_hover(mb.position)
@@ -520,6 +522,8 @@ func _on_press(double_click: bool) -> void:
 			_place_stock()
 		"move":
 			_place_move()
+		"walk":
+			_place_walk()
 		"relocate":
 			_place_relocate()
 		"measure":
@@ -1766,6 +1770,21 @@ static func pick_fence(from: Vector3, dir: Vector3, max_t: float) -> Array:
 	return []
 
 
+## The "walk" tool (Tab in the strategy view, `CameraRig.walk_key`): the owner
+## starts walking where the player clicks.
+func _place_walk() -> void:
+	var at := Player.start_spot(_hover_point)
+	if at == Vector3.INF:
+		Game.post(WALK_NO_SPOT, "warn")
+		return
+	var rig := camera.get_parent() as CameraRig
+	if rig != null:
+		rig.walk_from(at)
+
+
+const WALK_NO_SPOT := "You can't start there. Pick open ground or a path."
+
+
 func _select_at(follow: bool) -> void:
 	var mouse := get_viewport().get_mouse_position()
 	var from := camera.project_ray_origin(mouse)
@@ -1852,6 +1871,9 @@ func _refresh_preview() -> void:
 	key += "|" + food_theme
 	if tool == "gate":
 		key += "|%d|%d" % [roundi(_hover_point.x * 2.0), roundi(_hover_point.z * 2.0)]
+	if tool == "walk" and camera != null:
+		# The marker follows the pointer exactly, its arrow the view's turn and its size the camera.
+		key += "|%d|%d|%d|%d" % [roundi(_hover_point.x * 4.0), roundi(_hover_point.z * 4.0), roundi(camera.global_rotation.y * 40.0), roundi(camera.global_position.distance_to(_hover_point))]
 	if tool == "measure":
 		# The line follows the pointer exactly, and its width the camera.
 		key += "|%s|%d|%.2f|%.1f" % [measure_stage, int(measure_b.length_squared() * 10.0), _hover_point.length_squared(), camera.global_position.length_squared() if camera != null else 0.0]
@@ -2170,6 +2192,10 @@ func _refresh_preview() -> void:
 					hint = "Move: right-click where to set the %s down. $%d." % ["nest" if Game.live(move_target) is Nest else "dinosaur", Game.MOVE_COST]
 				if ok and map.is_region_public(map.region_of(_hover_cell)):
 					hint += " WARNING: this spot is not enclosed!"
+	if tool == "walk":
+		hint = _walk_preview(mb) if _hover_valid else ""
+		if hint == "":
+			hint = "Walk: click the ground where you want to start. %s starts you in the middle of the view. Esc cancels." % Keys.short("walk_mode")
 	if tool == "measure":
 		hint = "Measure: right-click a place on the ground, then right-click another. The small peaks mark height above the sea."
 		var m := measure()
@@ -2205,6 +2231,42 @@ func _measure_line(mb: MeshBuilder, a: Vector3, b: Vector3, fixed: bool) -> void
 		var pin := Transform3D(Basis.IDENTITY, foot)
 		mb.add_cylinder(pin, w * 0.6, w * 0.6, w * 14.0, 8, Color(0.98, 0.96, 0.9, 0.95))
 		mb.add_cylinder(Transform3D(Basis.IDENTITY, foot + Vector3(0, w * 14.0, 0)), w * 2.2, w * 2.2, w * 2.2, 10, Color(0.85, 0.2, 0.15, 0.95))
+
+
+## The "walk" tool's marker: a figure of the owner's height where he will
+## stand, a ring and an arrow the way he will face (the view's way), sized to
+## be seen from far off. Returns the hint for the spot ("" for the usual one).
+func _walk_preview(mb: MeshBuilder) -> String:
+	var at := Player.start_spot(_hover_point)
+	var map := Game.map
+	var eye := camera.global_position
+	if at == Vector3.INF:
+		var x := Vector3(_hover_point.x, maxf(surface_y(_hover_point.x, _hover_point.z), Game.WATER_LEVEL) + 0.15, _hover_point.z)
+		var r := clampf(eye.distance_to(x) * 0.02, 1.0, 10.0)
+		mb.add_ring(x, r * 0.8, r, 24, BAD_COL)
+		return WALK_NO_SPOT
+	var col := Color(0.35, 1.0, 0.45, 0.8)
+	var foot := at + Vector3(0, 0.12, 0)
+	var r := clampf(eye.distance_to(foot) * 0.02, 1.0, 10.0)
+	mb.add_ring(foot, r * 0.78, r, 28, col)
+	# The arrow: the way the view looks, flat on the ground.
+	var fwd := -camera.global_basis.z
+	fwd = Vector3(fwd.x, 0.0, fwd.z).normalized() if Vector2(fwd.x, fwd.z).length() > 0.01 else Vector3(0, 0, -1)
+	var side := Vector3(-fwd.z, 0.0, fwd.x)
+	var tip := foot + fwd * r * 1.9
+	var base := foot + fwd * r * 1.15
+	mb.tri(base - side * r * 0.45, tip, base + side * r * 0.45, col, Vector3.UP)
+	# Him, life-size: legs and body as a slim post, a head on top.
+	var body := Color(0.9, 1.0, 0.92, 0.7)
+	mb.add_cylinder(Transform3D(Basis.IDENTITY, at), 0.16, 0.24, 1.45, 10, body)
+	mb.add_sphere(Transform3D(Basis.IDENTITY, at + Vector3(0, 1.62, 0)), Vector3(0.14, 0.15, 0.14), 10, 6, body)
+	var c := map.world_to_cell(at)
+	var r_id := map.region_of(c)
+	if not map.is_region_public(r_id):
+		for d in map.region_dinosaurs(r_id):
+			if d.is_carnivore():
+				return "Walk: click to start here. WARNING: carnivores live in this exhibit."
+	return ""
 
 
 ## Shades the cells the terrain brush reaches.

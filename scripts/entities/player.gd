@@ -523,6 +523,32 @@ func respawn_spot() -> Vector3:
 	return h.global_position + h.global_basis.z * Game.CELL * 2.0
 
 
+## Whether the next walk starts at his hut (after a death), not where the player picks.
+func respawn_pending() -> bool:
+	return _fell and home() != null
+
+
+## How far (cells) a picked start spot moves to the nearest open ground when
+## the click lands on water or a building.
+const START_SNAP := 3
+
+
+## Where a walk picked at world point `p` starts (the build tool's "walk"
+## tool): right there on open ground or a path, else in the middle of the
+## nearest open cell within START_SNAP, else INF (deep in a lake or a building).
+static func start_spot(p: Vector3) -> Vector3:
+	var map := Game.map
+	var c := map.world_to_cell(p)
+	if not map.in_bounds(c):
+		return Vector3.INF
+	if map.is_visitor_cell(c) or map.is_walkable(c):
+		if map.is_bridge(c):
+			return map.cell_center(c)
+		return Vector3(p.x, map.ground_y(p.x, p.z), p.z)
+	var near := map.nearest_walkable(c, START_SNAP)
+	return Vector3.INF if near == ParkMap.NO_CELL else map.cell_center(near)
+
+
 ## After a death: whole again, fed and watered, standing, a full magazine.
 func revive() -> void:
 	health = 1.0

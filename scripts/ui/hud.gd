@@ -1461,8 +1461,8 @@ func _build_corner_tools(root: Control) -> void:
 	cam_b.toggle_mode = true
 	cam_b.toggled.connect(func(on: bool) -> void: _camera_panel.visible = on)
 	row.add_child(cam_b)
-	var walk_b := IconButton.new("walk", "Walk the park yourself (%s). %s again comes back to this view. %s switches between third and first person." % [Keys.short("walk_mode"), Keys.short("walk_mode"), Keys.short("view")])
-	walk_b.pressed.connect(func() -> void: rig.toggle_walk())
+	var walk_b := IconButton.new("walk", "Walk the park yourself (%s). Then click the ground where you want to start, or press %s again to start in the middle of the view. %s switches between third and first person." % [Keys.short("walk_mode"), Keys.short("walk_mode"), Keys.short("view")])
+	walk_b.pressed.connect(func() -> void: rig.walk_key())
 	row.add_child(walk_b)
 
 

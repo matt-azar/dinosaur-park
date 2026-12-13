@@ -78,7 +78,7 @@ extends Node3D
 ##   --containtest       with --demo: nothing runs through a fence in a slow frame, fence in water is not "incomplete"
 ##   --regioncheck[=X0,Z0,X1,Z1]  with --load: exhibits, where each animal is, fence sections with no ground beside them, a text map
 ##   --fenceinspect      with --demo: split a pen in two, inspect, upgrade one exhibit then the other
-##   --walktest          with --demo: walk mode: walking, collisions, a drink, a talk, a tour, views
+##   --walktest          with --demo: walk mode: walking, collisions, a drink, a talk, a tour, views, picking where it starts
 ##   --preytest          with --demo: a loose carnivore hunts the owner on foot, knocks him down, the clinic
 ##   --swimpreytest      with --demo: carnivores after the owner in the water: a croc swims after him, a raptor waits at the bank
 ##   --interiortest      with --buildings: every building's room, staff and door (see Interior)
@@ -1484,7 +1484,7 @@ func _walk_test() -> void:
 			rig.toggle_walk()
 			Settings.set_value("walk_view", kept)
 			print("WALKVIEW V to first %s, V back to third %s, Tab out %s, Tab in again in the view last used %s" % [first, third, orbit, again])
-			first = first and third and again
+			first = first and third and again and _walk_pick_test()
 			var ok: bool = s["cursor"] and s["mode"] == "third" and s["on_path"] and float(s["walked"]) > 1.5 and s["rough"] and s["blocked_building"] and s["blocked_water"] \
 				and s["drank"] and String(s["talk"]) != "" and s["selected"] and back and float(s.get("max_dist", 0.0)) > 10.0 and first and orbit and feet < 0.05
 			print("WALKTEST %s (on path %s, walked %.1f m in 1 s, blocked by building %s, may enter water %s; \"%s\" -> drank %s; talk: %s; \"%s\" -> rode %s, back %s after %.0f s, went %.0f m out; feet %.2f m off the ground; first person %s, back to strategy view %s)" % [
@@ -1492,6 +1492,110 @@ func _walk_test() -> void:
 				s["talk"], s["tour_prompt"], s["rode"], back, s["t"], s.get("max_dist", 0.0), feet, first, orbit])
 			Game.test_state = {}
 			get_tree().quit()
+
+
+## --walktest, picking where the walk starts (Matt, 2026-12-13): Tab picks the
+## build tool's "walk" tool, a click on open ground starts him right there
+## facing the view's way, a click on deep water does nothing, a click on a
+## building starts him beside it, Tab twice starts him in the middle of the
+## view as before, and Esc lets it be. Starts and ends in the strategy view.
+func _walk_pick_test() -> bool:
+	var pl := Game.player
+	var t := build_tool
+	var key := func(code: int) -> void:
+		var ev := InputEventKey.new()
+		ev.keycode = code
+		ev.pressed = true
+		rig._input(ev)
+		if code == KEY_ESCAPE:
+			t._unhandled_input(ev)
+	# Open ground with open ground all round, near the view.
+	var open := ParkMap.NO_CELL
+	var mid := map.world_to_cell(rig.target)
+	for r in range(2, 60):
+		for dz in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				var c := mid + Vector2i(dx, dz)
+				if open != ParkMap.NO_CELL or maxi(absi(dx), absi(dz)) != r:
+					continue
+				var clear := true
+				for oz in range(-1, 2):
+					for ox in range(-1, 2):
+						var o := c + Vector2i(ox, oz)
+						clear = clear and map.is_walkable(o) and not map.is_visitor_cell(o) and map.region_of(o) == map.region_of(c)
+				if clear and map.is_region_public(map.region_of(c)):
+					open = c
+	# Lake water with water all round, further than a picked spot moves.
+	var deep := ParkMap.NO_CELL
+	for z in range(4, map.n - 4):
+		for x in range(4, map.n - 4):
+			if deep != ParkMap.NO_CELL:
+				break
+			var all_wet := true
+			for oz in range(-Player.START_SNAP - 1, Player.START_SNAP + 2):
+				for ox in range(-Player.START_SNAP - 1, Player.START_SNAP + 2):
+					all_wet = all_wet and map.is_water(Vector2i(x + ox, z + oz)) and not map.is_bridge(Vector2i(x + ox, z + oz))
+			if all_wet:
+				deep = Vector2i(x, z)
+	var stand: Building = null
+	for b in Game.buildings:
+		if b.type == "drinks_stand":
+			stand = b
+	if open == ParkMap.NO_CELL or deep == ParkMap.NO_CELL or stand == null:
+		print("WALKPICK FAIL no open ground (%s), lake (%s) or drinks stand" % [open, deep])
+		return false
+	# Tab: the tool, not the walk.
+	key.call(KEY_TAB)
+	var picking := t.tool == "walk" and not rig.walking()
+	# Deep water: he stays put, and the marker says why.
+	t._hover_valid = true
+	t._hover_point = map.cell_center(deep)
+	var wet_hint := t._walk_preview(MeshBuilder.new())
+	t._on_press(false)
+	var refused := not rig.walking() and t.tool == "walk" and wet_hint == BuildTool.WALK_NO_SPOT
+	# A left click on open ground (through the real click: the pointer on the spot).
+	var spot := map.cell_center(open) + Vector3(0.4, 0.0, -0.3)
+	spot.y = map.ground_y(spot.x, spot.z)
+	rig.target = spot
+	rig._apply()
+	var screen := rig.camera.unproject_position(spot)
+	var mb := InputEventMouseButton.new()
+	mb.button_index = MOUSE_BUTTON_LEFT
+	mb.position = screen
+	mb.pressed = true
+	rig.was_dragged = false
+	t._unhandled_input(mb)
+	mb = mb.duplicate() as InputEventMouseButton
+	mb.pressed = false
+	t._unhandled_input(mb)
+	var off := Vector2(pl.position.x - spot.x, pl.position.z - spot.z).length()
+	var facing := absf(wrapf(pl.heading - (rig.yaw + PI), -PI, PI)) < 0.01
+	var there := rig.walking() and off < 0.5 and facing and t.tool == "select"
+	print("WALKPICK clicked (%.1f, %.1f), he stands %.2f m from it, facing the view %s" % [spot.x, spot.z, off, facing])
+	key.call(KEY_TAB)
+	var back := not rig.walking()
+	# On the drinks stand: beside it instead.
+	key.call(KEY_TAB)
+	t._hover_valid = true
+	t._hover_point = stand.center()
+	t._on_press(false)
+	var beside := rig.walking() and map.building_at(map.world_to_cell(pl.position)) == null \
+			and pl.position.distance_to(stand.center()) < (Player.START_SNAP + 3) * Game.CELL
+	key.call(KEY_TAB)
+	# Tab twice: the middle of the view, as before.
+	rig.target = map.cell_center(open)
+	key.call(KEY_TAB)
+	key.call(KEY_TAB)
+	var middle := rig.walking() and Vector2(pl.position.x - rig.target.x, pl.position.z - rig.target.z).length() < 13.0 * Game.CELL
+	key.call(KEY_TAB)
+	# Tab, then Esc: no walk.
+	key.call(KEY_TAB)
+	key.call(KEY_ESCAPE)
+	var cancel := not rig.walking() and t.tool == "select"
+	var ok := picking and refused and there and back and beside and middle and cancel
+	print("WALKPICK %s (Tab picks %s, deep water refused %s, starts on the clicked spot %s, beside a building %s, Tab twice in the middle %s, Esc cancels %s)" % [
+		"PASS" if ok else "FAIL", picking, refused, there, beside, middle, cancel])
+	return ok
 
 
 ## --gates[=open] (with --demo, for pictures): a gate in the exhibit fence
@@ -2320,6 +2424,7 @@ func _ready() -> void:
 	build_tool = BuildTool.new()
 	add_child(build_tool)
 	build_tool.camera = rig.camera
+	rig.build_tool = build_tool
 	hud = Hud.new()
 	hud.build_tool = build_tool
 	hud.rig = rig
@@ -3044,6 +3149,10 @@ func _process(delta: float) -> void:
 	if _args.has("tool") and _frame == 20:
 		var tp: PackedStringArray = String(_args["tool"]).split(":")
 		build_tool.set_tool(tp[0], tp[1] if tp.size() > 1 else "")
+		if _args.has("pointer"):
+			# --pointer=X,Y: the tool's pointer held at that place on the screen (pictures).
+			var pp: PackedStringArray = String(_args["pointer"]).split(",")
+			build_tool.fake_pointer = Vector2(float(pp[0]), float(pp[1]))
 	if _args.has("buildcard") and _frame == 26 and hud != null:
 		# --tool=...: --buildcard shows the hover card of the chosen item, for pictures.
 		hud.card_for_tool()
