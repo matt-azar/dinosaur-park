@@ -16,7 +16,9 @@ var color := Color.WHITE    # the compass's color
 var far := ""               # the compass's distance, "" for the true one
 ## How the minimap draws it: "" not at all, "flag" (a pennant, on the map's
 ## edge when off it), "area" (a circle `radius` meters round `map_pos`, where
-## it is somewhere), "ring" (a ring on `map_pos`, kept on the map's edge).
+## it is somewhere), "ring" (a ring on `map_pos`, kept on the map's edge),
+## "spot" (a dot in `color` on `map_pos`, kept on the map's edge: the radio
+## relay and the landed rescue helicopter, Matt, 2026-12-13).
 var map := ""
 var map_pos := Vector3.ZERO
 var radius := 0.0

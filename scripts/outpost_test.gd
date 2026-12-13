@@ -38,6 +38,8 @@ func _process(delta: float) -> void:
 		1:
 			if Outpost.evac == "landed" or _t > 200.0:
 				_check(Outpost.evac == "landed", "the helicopter comes down by the relay (%s, %.0f s)" % [Outpost.evac, _t])
+				var heli := Outpost.marks().filter(func(m: GoalMark) -> bool: return m.label == "Helicopter")
+				_check(heli.size() == 1 and (heli[0] as GoalMark).map == "spot", "the landed helicopter is on the minimap too")
 				_land()
 
 
@@ -52,6 +54,8 @@ func _setup() -> void:
 		_finish()
 		return
 	_check(String(sites[0]["type"]) == Outpost.RELAY, "the relay first")
+	var relay_mark: Array[GoalMark] = Outpost.marks()
+	_check(not relay_mark.is_empty() and relay_mark[0].map == "spot", "the relay is on the minimap too")
 	var relay_h := map.terrain.cell_height(sites[0]["o"])
 	var parts: Array[String] = []
 	var main := 0

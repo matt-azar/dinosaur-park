@@ -155,9 +155,9 @@ static func marks() -> Array[GoalMark]:
 		return out
 	var b := building_of(sites[0])
 	if b != null:
-		out.append(GoalMark.at(b.global_position, "Radio relay", Color(0.75, 0.95, 0.75)))
+		out.append(GoalMark.at(b.global_position, "Radio relay", Color(0.75, 0.95, 0.75)).on_map("spot", b.global_position))
 	if evac == "landed" and _flight != null and is_instance_valid(_flight):
-		out.append(GoalMark.at(_flight.global_position, "Helicopter", Color(1.0, 0.9, 0.5)))
+		out.append(GoalMark.at(_flight.global_position, "Helicopter", Color(1.0, 0.9, 0.5)).on_map("spot", _flight.global_position))
 	return out
 
 

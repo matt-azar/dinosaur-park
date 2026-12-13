@@ -430,6 +430,8 @@ func _draw_goals() -> void:
 				_draw_flag(_to_local_point(m.map_pos))
 			"area", "ring":
 				_draw_collar(m)
+			"spot":
+				_draw_spot(m)
 
 
 func _draw_flag(p: Vector2) -> void:
@@ -443,6 +445,14 @@ func _draw_flag(p: Vector2) -> void:
 	draw_line(p, p + Vector2(0, -16), Color(1, 1, 1, a), 2.0)
 	draw_colored_polygon(PackedVector2Array([p + Vector2(1, -16.5), p + Vector2(12, -12.5), p + Vector2(1, -8.5)]), red)
 	draw_circle(p, 2.5, Color(1, 1, 1, a))
+
+
+## A place in the mark's own color (the radio relay, the landed rescue
+## helicopter), kept on the map's edge when the map is zoomed away from it.
+func _draw_spot(m: GoalMark) -> void:
+	var q := _to_local_point(m.map_pos).clamp(Vector2(5, 5), size - Vector2(5, 5))
+	draw_circle(q, 5.5, Color(0, 0, 0, 0.8))
+	draw_circle(q, 4.0, Color(m.color, 1.0))
 
 
 func _draw_collar(m: GoalMark) -> void:
