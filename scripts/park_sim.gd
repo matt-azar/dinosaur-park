@@ -258,7 +258,7 @@ func _arrivals(dt: float) -> void:
 static func list_shows() -> void:
 	shows.clear()
 	for d in Game.dinosaurs:
-		if not d.loose and not d.pen_hidden and d.spectacle() != "":
+		if not d.loose and not d.in_hidden_pen() and d.spectacle() != "":
 			shows.append(d)
 
 

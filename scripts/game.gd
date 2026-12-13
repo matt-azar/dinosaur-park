@@ -179,7 +179,7 @@ const SPECIES := {
 		"mass": 250, "food": 11, "meal": 2.0, "thirst_rate": 1.0 / 240.0,
 		"health": 160.0, "attack": 22.0, "defense": 4.0,
 		"space": 90, "social": Vector2i(1, 4), "forest": 0.0, "aggression": 0.3, "shore": true, "fisher": true, "flies": true,
-		"desc": "A giant pterosaur as tall as a giraffe, with a wingspan of 10 m. It stalks small animals on foot, takes carcasses and catches fish from the shore. Raised by hand and fitted with a tracking collar, it flies home to its exhibit's water. Keep fish in that water. A hungry one, or one caught in a storm, can stray, and rangers bring it back.",
+		"desc": "A giant pterosaur as tall as a giraffe, with a wingspan of 10 m. It stalks small animals on foot, takes carcasses and catches fish from the shore. With no meat in its exhibit it flies out to hunt wild goats and pigs and carries the kill home. Raised by hand and fitted with a tracking collar, it flies home to its exhibit's water. Keep fish in that water. A hungry one, or one caught in a storm, can stray, and rangers bring it back.",
 	},
 	"brachiosaurus": {
 		"name": "Brachiosaurus", "diet": "herbivore", "model": "sauropod",

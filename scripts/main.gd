@@ -166,6 +166,8 @@ extends Node3D
 ##   --goats[=poses|vultures]    with --demo: six goats and pigs out of every Livestock Feeder at once (to look at)
 ##   --flylook[=fished]  with --demo: fish in the predators' pond and a Quetzalcoatlus gliding over it, to look at
 ##   --fishtest          with --demo: fish stocks and the Quetzalcoatlus fishing and flying (part of --dinotest)
+##   --foraytest         with --demo --speed=4: a Quetzalcoatlus flies out of its exhibit for a wild goat and a pig and carries each home
+##   --foraylook         with --demo (and --speed=0): a Quetzalcoatlus flying a goat's carcass home, to look at
 ##   --dinotest          with --demo: observe a full day and check social, rest and survival decisions
 ##   --behaviortest      with --demo: stalking, herd defense, rank at a kill, sparring, play, baths, basking, guests, frights (prints BEHAVIORTEST PASS)
 ##   --daytest[=walk|first]  with --demo: log the frames either side of the day's change; nothing may jump
@@ -2701,6 +2703,8 @@ func _ready() -> void:
 		add_child(_test_script("herd_test").new())
 	if _args.has("breedtest"):
 		add_child(_test_script("breed_test").new(self))
+	if _args.has("foraytest"):
+		add_child(_test_script("foray_test").new(self))
 	if _args.has("dinotest"):
 		add_child(_test_script("dino_routine_test").new())
 	if _args.has("fishtest"):
@@ -3195,6 +3199,22 @@ func _process(delta: float) -> void:
 		q.flight.start(q, path)
 		q.flight.step(q, q.flight._span * 0.3, 0.0)
 		print("FLYLOOK pond at cell (%d, 25), the Quetzalcoatlus over (%d, %d)" % [fx + 10, q.cell().x, q.cell().y])
+	if _args.has("foraylook") and _frame == 3:
+		# To look at: a Quetzalcoatlus flying a goat's carcass home to the
+		# predators' pond exhibit (Flight "Hunting outside its exhibit").
+		var fx := Game.map_cells / 2
+		var pen := Vector2i(fx + 14, 30)
+		var q := BuildTool.spawn_dino("quetzalcoatlus", pen)
+		var goat := Game.livestock.release_grown("goat", pen + Vector2i(30, 2))
+		q.position = goat.position
+		goat.take_damage(1000.0, q)
+		q.foray = pen
+		q._fly_home(goat)
+		q.flight.step(q, q.flight._span * 0.55, 0.0)
+		q._carry_along()
+		for f: int in [Animals.S_X, Animals.S_Y, Animals.S_Z]:
+			Animals.K.sset(goat.row, f + 3, Animals.K.sget(goat.row, f))   # drawn there, not eased from the ground
+		print("FORAYLOOK the Quetzalcoatlus over (%d, %d), %.0f m up" % [q.cell().x, q.cell().y, q.position.y - map.road_y(q.position.x, q.position.z)])
 	if _args.has("lurk") and _frame == 3:
 		# To look at: a Deinosuchus lying in wait in the predators' pond (made bigger for it).
 		# `--lurk=goat`: a goat comes to the bank once it floats, for the lunge.

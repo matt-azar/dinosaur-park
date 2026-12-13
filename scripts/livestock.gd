@@ -295,14 +295,18 @@ func wild_near(p: Vector3, r: float) -> int:
 	return _k.count_near(p.x, p.z, r, Animals.K_STOCK, Animals.E_WILD, Animals.E_DEAD)
 
 
-## The wild animal nearest `p`, grown ones first (null: none).
-func wild_nearest(p: Vector3) -> Stock:
+## The wild animal nearest `p`, grown ones first (null: none). Within `reach`
+## meters only (a Quetzalcoatlus flying out to hunt, `Flight.foray_prey`).
+func wild_nearest(p: Vector3, reach := INF) -> Stock:
 	var best: Stock = null
 	var best_d := INF
 	for a in animals:
 		if not is_wild(a) or a.is_queued_for_deletion():
 			continue
-		var dist := a.position.distance_squared_to(p) + (0.0 if a.growth >= 1.0 else 1.0e6)
+		var far := a.position.distance_squared_to(p)
+		if far > reach * reach:
+			continue
+		var dist := far + (0.0 if a.growth >= 1.0 else 1.0e6)
 		if dist < best_d:
 			best_d = dist
 			best = a

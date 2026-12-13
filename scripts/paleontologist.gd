@@ -404,7 +404,7 @@ func _hatch(out: Array[Dictionary]) -> void:
 				"" if Game.count_buildings("ranger") > 0 else ". Build a %s first, in case one gets out" % Game.BUILDINGS["ranger_station"]["name"]]
 	if new_sp and info.get("flies", false):
 		# Matt, 2026-12-12: say why a flyer does not just fly away (Flight).
-		fence += " It flies, but it comes home. We raise them by hand at the exhibit's water, where the fish are, and each wears a tracking collar. Keep fish in that water and have rangers ready. A hungry one, or one caught in a storm, can stray."
+		fence += " It flies, but it comes home. We raise them by hand at the exhibit's water, where the fish are, and each wears a tracking collar. Keep fish in that water and have rangers ready. A hungry one, or one caught in a storm, can stray. With no meat in its exhibit it flies out after wild goats and pigs and brings the kill home."
 	if new_sp and info.get("aquatic", false):
 		fence += " It lives in water: its enclosure needs at least %d m² of pond inside the fence." % (WaterHabitat.REQUIRED * 4)
 	if Game.count_buildings("hatchery") == 0:

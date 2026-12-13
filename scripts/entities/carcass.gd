@@ -70,7 +70,7 @@ static func rot(c: Node3D, dt: float, keep_days: float, crowd: float, vulture_kg
 ## meters of `from`, of `kinds`. With `clear`, a dinosaur's only while no
 ## living dinosaur stands within that many meters of it (a pig keeps off).
 ## Goats' and pigs' are weighed first, then dinosaurs': a nearer dinosaur
-## carcass wins.
+## carcass wins. Never one a Quetzalcoatlus is flying home (`Stock.aloft`).
 static func nearest(from: Vector3, r: int, reach: float, kinds: int, clear := 0.0) -> Node3D:
 	var lv: Livestock = Game.livestock
 	if lv == null:
@@ -84,7 +84,7 @@ static func nearest(from: Vector3, r: int, reach: float, kinds: int, clear := 0.
 			if not is_instance_valid(it):
 				continue
 			var a: Stock = it
-			if a.meat <= GONE or a.is_queued_for_deletion() or (kinds & NO_PIGS and a._pig):
+			if a.meat <= GONE or a.aloft or a.is_queued_for_deletion() or (kinds & NO_PIGS and a._pig):
 				continue
 			var dist := _apart(from, a.position, flat)
 			if dist < best_d and (r == ANY or map.region_of(a.cell()) == r):

@@ -139,6 +139,7 @@ var dead := false:
 ## Bumped whenever one's `dead` is written: `Livestock.count` keeps its answers until this moves.
 static var changes := 0
 var lonely := false           # a carcass in the wild with nothing alive near it (`Livestock` says)
+var aloft := false            # a carcass a Quetzalcoatlus is flying home (`Dinosaur.carry`; not saved)
 var vulture_t := 0.0          # game-seconds the vultures have had it to themselves
 var _carrion: Node3D          # the carcass a pig is eating of: a goat's or a dinosaur's
 var _carrion_t := 0.0

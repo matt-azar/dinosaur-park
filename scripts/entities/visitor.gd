@@ -1288,7 +1288,7 @@ func _think(tdt: float) -> void:
 				continue
 			var d: Dinosaur = dv
 			# Nothing in a holding pen counts: no guest can see into it (Exhibit.on_display).
-			if d.pen_hidden and not d.loose:
+			if d.in_hidden_pen():
 				continue
 			var dist := eye.distance_to(d.position)
 			if dist > view_range:

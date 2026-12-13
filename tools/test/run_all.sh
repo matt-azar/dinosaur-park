@@ -132,6 +132,7 @@ dinotest     | --demo --dinotest
 behaviortest | --demo --behaviortest
 herdtest     | --demo --herdtest
 breedtest    | --demo --speed=4 --breedtest
+foraytest    | --demo --speed=4 --foraytest
 titantest    | --demo --speed=4 --titantest
 reservetest  | --reserve --speed=4 --reservetest
 rifletest    | --reserve --speed=4 --rifletest

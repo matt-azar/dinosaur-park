@@ -162,6 +162,12 @@ var _fish_cell := ParkMap.NO_CELL  # the water a shore fisher is fishing
 var flight: Flight                 # flyers only (species data "flies")
 var _fly_check := false            # a new route to look at for flying
 var stray_why := ""                # a flyer that strayed from its exhibit: "storm" or "fish" (Flight)
+## A park's flyer out hunting wild goats and pigs (Flight "Hunting outside its
+## exhibit"): the cell of its exhibit it flew out from (saved), NO_CELL at home.
+var foray := ParkMap.NO_CELL
+var carry: Stock = null            # the carcass it is flying home (not saved)
+var _foray_t := 0.0                # game-seconds out
+var _foray_rest := 0.0             # game-seconds before it looks for wild prey again
 ## When a hungry flyer over a fished-out pool may take off to fish elsewhere (Flight).
 const STRAY_STATES := [State.IDLE, State.WANDER, State.TO_FOOD, State.TO_WATER, State.TO_REST, State.PATROL, State.INVESTIGATE, State.WATCH]
 ## What a flyer takes to the air for (Flight).
@@ -232,6 +238,14 @@ var spay_wanted := false
 ## time its exhibit's card is measured; not saved): guests pay it no heed and
 ## it draws none. Read it with `loose`: an animal out of its pen is seen.
 var pen_hidden := false
+
+
+## Out of every guest's sight in a holding pen: not loose, and not out
+## hunting either (a Quetzalcoatlus's trip, Flight).
+func in_hidden_pen() -> bool:
+	return pen_hidden and not loose and foray == ParkMap.NO_CELL
+
+
 var beaten: float:   # row
 	get:
 		return _k.dget(row, Animals.D_BEATEN)
@@ -392,6 +406,8 @@ func to_dict() -> Dictionary:
 	var at := position
 	if carried and not dead and Game.map.is_walkable(home_cell) and Game.map.is_exhibit(Game.map.region_of(home_cell)):
 		at = Game.map.cell_center(home_cell)
+	elif flight != null and flight.active and Game.map.in_bounds(flight.home):
+		at = Game.map.cell_center(flight.home)   # a flight is not saved: it stands where it took off
 	return {
 		"name": custom_name,
 		"swim_bank": [water_habitat.bank.x, water_habitat.bank.y],
@@ -406,6 +422,7 @@ func to_dict() -> Dictionary:
 		"male": male, "band": band, "exile": exile, "mother": mother, "breed_t": breed_t,
 		"sterile": sterile, "spay_wanted": spay_wanted, "life_v": 2, "pen": pen_hidden,
 		"beaten": beaten, "wins": wins, "kills": kills, "stray": stray_why,
+		"foray": [foray.x, foray.y],
 	}
 
 
@@ -449,6 +466,8 @@ func load_dict(d: Dictionary) -> void:
 		_age_to_days()
 	sick = bool(d.get("sick", false))
 	stray_why = String(d.get("stray", ""))
+	var out: Array = d.get("foray", [])
+	foray = Vector2i(int(out[0]), int(out[1])) if out.size() == 2 else ParkMap.NO_CELL
 	var h: Array = d.get("home", [-1, -1])
 	home_cell = Vector2i(int(h[0]), int(h[1]))
 	var shore: Array = d.get("swim_bank", [])
@@ -660,6 +679,8 @@ func showing() -> float:
 func spectacle() -> String:
 	if dead or carried:
 		return ""
+	if carry != null:
+		return "hunt"   # flying its kill home (Flight "Hunting outside its exhibit")
 	match state:
 		State.HUNT, State.AMBUSH:
 			return "hunt"
@@ -744,6 +765,8 @@ func cell() -> Vector2i:
 
 
 func exhibit_region() -> int:
+	if foray != ParkMap.NO_CELL:
+		return Game.map.region_of(foray)   # out hunting: it counts as in its exhibit
 	if flight != null and flight.active:
 		return Game.map.region_of(flight.home)
 	if _in_water():
@@ -836,6 +859,13 @@ func wade_depth() -> float:
 
 
 func state_name() -> String:
+	if foray != ParkMap.NO_CELL and not dead:
+		if carry != null:
+			return "Flying its kill home"
+		if flight.active:
+			return "Flying home" if Game.map.region_of(Game.map.world_to_cell(flight.bound_for())) == exhibit_region() else "Flying out to hunt"
+		if state == State.HUNT:
+			return "Stalking prey outside its exhibit" if stalking else "Hunting outside its exhibit"
 	if water_habitat.mode == "wade":
 		match state:
 			State.TO_SWIM:
@@ -1104,6 +1134,7 @@ func _live(dt: float) -> void:
 			flight.come_down(self, dead or state in [State.SLEEP, State.DOZE])
 		if flight.falling:
 			flight.step(self, dt, dt)
+			_carry_along()
 			if flight.active:
 				return
 	if dead:
@@ -1137,8 +1168,12 @@ func _live(dt: float) -> void:
 	water_habitat.snub = maxf(0.0, water_habitat.snub - dt)
 	fish_poor = maxf(0.0, fish_poor - dt)
 	_fish_flash = maxf(0.0, _fish_flash - dt)
+	_foray_rest = maxf(0.0, _foray_rest - dt)
+	if foray != ParkMap.NO_CELL:
+		_foray_t += dt
 	if flight != null and flight.active:
 		flight.step(self, dt, dt)
+		_carry_along()
 		return
 	if flight != null and state in STRAY_STATES and not _in_water() and Flight.wants_out(self, dt):
 		# Its water is fished out: it flies off to fish elsewhere (Flight "Why
@@ -1189,6 +1224,8 @@ func _live(dt: float) -> void:
 		_think = Animals.rng.randf_range(0.5, 0.9)
 		_think_n += 1
 		_decide()
+		if flight != null and flight.active:
+			return   # it took off to hunt outside (Flight): the flight steps from the next tick
 	if _answer_t >= 0.0:
 		_answer_t -= dt
 		if _answer_t < 0.0 and state in [State.IDLE, State.WATCH, State.PATROL, State.INVESTIGATE, State.WANDER, State.DOZE, State.WALLOW, State.BASK]:
@@ -1508,6 +1545,8 @@ const COVER_REACH := 6     # cells round it that count as the trees near it
 
 
 func _update_loose() -> void:
+	if foray != ParkMap.NO_CELL:
+		return   # out hunting from its exhibit (Flight): not loose, and its home stays where it is
 	var c := cell()
 	var r := Game.map.region_of(c)
 	if r < 0 and _in_water():
@@ -1635,6 +1674,8 @@ func _put_down(sleep: float) -> void:
 ## Puts the animal down somewhere else (after a jeep or helicopter move).
 func place_at(c: Vector2i) -> void:
 	position = Game.map.cell_center(c)
+	if foray != ParkMap.NO_CELL:
+		_end_foray()
 	pen_hidden = false   # until its new exhibit is measured
 	routine.bed = ParkMap.NO_CELL
 	routine.patrol_post = ParkMap.NO_CELL
@@ -1681,6 +1722,8 @@ func desperate() -> bool:
 func _decide() -> void:
 	_update_loose()
 	if state in [State.FLEE, State.RAMPAGE, State.FIGHT]:
+		return
+	if foray != ParkMap.NO_CELL and _foraging():
 		return
 	if state != State.HUNT:
 		stalking = false
@@ -1826,6 +1869,9 @@ func _hunter_eat(r: int) -> bool:
 		if goat != null:
 			_start_hunt(goat)
 			return true
+		# A park's Quetzalcoatlus flies out for a wild one (Flight "Hunting outside its exhibit").
+		if flight != null and _fly_out():
+			return true
 	elif _hunt_rest <= 0.0 and growth > 0.3 and hunger > Wildlife.HUNT_FROM:
 		var prey: Object = Predation.pick(self, r)
 		if prey != null:
@@ -1878,6 +1924,147 @@ func _hunter_eat(r: int) -> bool:
 	if hunger > Wildlife.HUNT_FROM and swims() and water_habitat.leave_islet(self):
 		return true
 	return desperate() and _range_far()
+
+
+# --- Hunting outside its exhibit (a park's Quetzalcoatlus, Flight) ----------
+
+## At home, with meat due and none in its exhibit: it flies out to the nearest
+## wild goat or pig in reach (`Flight.may_foray`, `foray_prey`) and comes down
+## short of it. True if it went.
+func _fly_out() -> bool:
+	if _foray_rest > 0.0 or not Flight.may_foray(self):
+		return false
+	_foray_rest = Flight.FORAY_LOOK
+	var found: Array = Flight.foray_prey(self)
+	if found[0] == null:
+		return false
+	var prey: Stock = found[0]
+	foray = cell()
+	_foray_t = 0.0
+	_target = null   # chosen again once down: it will have moved
+	_route.clear()
+	_speed = 0.0
+	_fly_check = false
+	stalking = false
+	state = State.PATROL
+	flight.start_to(self, Game.map.cell_center(found[1]), "")
+	Game.post("%s flew out of its exhibit to hunt a wild %s." % [display_name, prey.kind], "info", true)
+	return true
+
+
+## Out hunting (first in `_decide`): it hunts the wild goats and pigs near
+## it, takes up meat lying near, and with neither, or out too long, flies
+## home. False once the trip is over: home, or its exhibit is gone (then it
+## is loose where it stands, and the rangers bring it home).
+func _foraging() -> bool:
+	var map := Game.map
+	var home := map.region_of(foray)
+	if Game.reserve or flight == null or not map.is_exhibit(home):
+		_end_foray()
+		_update_loose()
+		return false
+	if flight.active:
+		return true
+	var r := map.region_of(cell())
+	if r == home:
+		_end_foray()
+		return false
+	if state == State.TO_FOOD and is_instance_valid(_target) and _target is Stock:
+		return true   # on its way to its kill (or meat lying near): it takes that home
+	if _foray_t < Flight.FORAY_MOST:
+		if state == State.HUNT and _valid_prey(_target):
+			return true
+		var meat := Carcass.nearest(position, r, Flight.FORAY_NEAR, Carcass.STOCK)
+		if meat != null and _route_to(meat.cell()):
+			_target = meat
+			_food_kind = "goat"
+			state = State.TO_FOOD
+			return true
+		var prey: Stock = Game.livestock.nearest(position, r) if Game.livestock != null else null
+		if prey != null and _flat_dist(prey.position) < Flight.FORAY_NEAR:
+			_start_hunt(prey)
+			return true
+	_fly_home(null)
+	return true
+
+
+## Out hunting: it flies home to the cell it left from, with `meat` (a
+## carcass, or null) hanging under it (`_carry_along`).
+func _fly_home(meat: Stock) -> void:
+	if meat != null and meat.dead and not meat.aloft and not meat.is_queued_for_deletion():
+		carry = meat
+		meat.aloft = true
+		_target = meat
+		_food_kind = "goat"
+		state = State.TO_FOOD   # on to eat it, once home
+	else:
+		_target = null
+		state = State.WANDER
+		_foray_rest = Flight.FORAY_REST   # an empty trip: not again for a while
+	_route.clear()
+	_speed = 0.0
+	_fly_check = false
+	stalking = false
+	flight.start_to(self, Game.map.cell_center(foray), "")
+	_carry_along()
+
+
+## The carcass it is flying home hangs under it. Moved in its row in the
+## library, so it is drawn between ticks as the flyer is (`Flight.carry_point`).
+func _carry_along() -> void:
+	if carry == null:
+		return
+	if not is_instance_valid(carry) or carry.is_queued_for_deletion() or carry.row < 0:
+		carry = null
+		return
+	if flight == null or not flight.active:
+		return
+	var p := Flight.carry_point(self)
+	_k.sset(carry.row, Animals.S_X, p.x)
+	_k.sset(carry.row, Animals.S_Y, p.y)
+	_k.sset(carry.row, Animals.S_Z, p.z)
+	_k.sset(carry.row, Animals.S_HEADING, _heading)
+
+
+## Down from a flight (`Flight.land`): a carcass it carried is set down before
+## it, and back in its exhibit a hunting trip is over (it goes on to eat).
+func _landed() -> void:
+	if carry != null:
+		_set_down()
+	if foray == ParkMap.NO_CELL:
+		return
+	if dead or Game.map.region_of(cell()) == Game.map.region_of(foray):
+		_end_foray()
+	else:
+		_think = 0.0   # out there: it looks about at once
+		if state == State.PATROL:
+			state = State.IDLE
+
+
+## The carcass it carried, on the ground before it.
+func _set_down() -> void:
+	if not is_instance_valid(carry) or carry.is_queued_for_deletion():
+		carry = null
+		return
+	var meat: Stock = carry
+	carry = null
+	meat.aloft = false
+	var map := Game.map
+	var p := position + Vector3(sin(_heading), 0.0, cos(_heading)) * (girth() + 0.6)
+	var c := map.world_to_cell(p)
+	if not map.in_bounds(c) or not map.is_walkable(c) or map.is_water(c) or map.region_of(c) != map.region_of(cell()):
+		p = position
+	meat.place(p)
+	meat.region = map.region_of(meat.cell())
+
+
+## The trip is over: home, dead, set down by hand, or its exhibit gone. A
+## carcass it holds is set down, unless it is still in the air with it.
+func _end_foray() -> void:
+	foray = ParkMap.NO_CELL
+	_foray_t = 0.0
+	if carry != null and (flight == null or not flight.active):
+		_set_down()
 
 
 ## A Herbivore Feeder of its exhibit (`r`), for when the land is eaten down.
@@ -3122,6 +3309,9 @@ func _act(dt: float) -> void:
 					if not _route_to(_target.cell()):
 						state = State.IDLE
 					return
+				if foray != ParkMap.NO_CELL and _target is Stock:
+					_fly_home(_target as Stock)   # out hunting: it carries it home (Flight)
+					return
 				state = State.EAT
 				_timer = 8.0
 				if _feeds_at_kill():
@@ -3559,6 +3749,8 @@ func die(reason: String) -> void:
 	health = 0.0
 	sick = false
 	cause_of_death = reason
+	if foray != ParkMap.NO_CELL:
+		_end_foray()
 	meat = full_meat()
 	if Game.livestock != null:
 		Game.livestock.bodies.append(self)   # a carcass for the hunters and pigs from now on (`Carcass.nearest`)
