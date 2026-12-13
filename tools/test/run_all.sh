@@ -35,6 +35,7 @@
 #                       run): passes when both print the same TICKS line
 #   REFUSE flags        the game must stop at startup, saying NATIVE FATAL
 #                       and native/build.sh, with a failing exit status
+#   SHELL path          runs a script of the repository (no game is started)
 #
 # The native library is built first (native/build.sh, a few seconds): the game
 # does not start without it, or with one built from other sources. NO_BUILD=1
@@ -183,6 +184,7 @@ loadtest     | --cells=128 --staged --loadtest
 loadclose    | --demo --staged --loadclose
 stagedsave   | --demo --savetest=600 --staged          | SAVETEST PASS
 rigtest      | SCENE tools/rigging/check.tscn
+playgputest  | SHELL tools/test/play_gpu_test.sh
 '
 
 run_one() {
@@ -196,7 +198,9 @@ run_one() {
 	# achievements), so no test can touch the player's or another test's.
 	local home
 	home=$(mktemp -d "${TMPDIR:-/tmp}/dinopark-user.XXXXXX")
-	if [[ $flags == SCENE* ]]; then
+	if [[ $flags == SHELL* ]]; then
+		timeout "$LIMIT" ${flags#SHELL } >"$log" 2>&1
+	elif [[ $flags == SCENE* ]]; then
 		XDG_DATA_HOME="$home/data" XDG_CONFIG_HOME="$home/config" XDG_CACHE_HOME="$home/cache" \
 			timeout "$LIMIT" "$GODOT" --headless --path . ${flags#SCENE } >"$log" 2>&1
 	elif [[ $flags == SAME* ]]; then
@@ -244,6 +248,7 @@ run_one() {
 	local verdict=PASS why=""
 	if [ $status -eq 124 ]; then verdict=FAIL; why="did not end in ${LIMIT}s"
 	elif [ $status -ne 0 ]; then verdict=FAIL; why="exit status $status"
+		if grep -q "FAIL" "$log"; then why="$why: $(grep -m1 "FAIL" "$log" | cut -c1-90)"; fi
 	elif ! grep -q "$pass" "$log"; then verdict=FAIL; why="no \"$pass\""
 	elif grep -q "FAIL" "$log"; then verdict=FAIL; why=$(grep -m1 "FAIL" "$log" | cut -c1-90)
 	elif grep -q "SCRIPT ERROR" "$log"; then verdict=FAIL; why=$(grep -m1 -A1 "SCRIPT ERROR" "$log" | tr '\n' ' ' | cut -c1-90)

@@ -270,8 +270,48 @@ Benchmarks on real machines (`./play --benchmark=all`). The benchmark report now
 
 | Machine | Result |
 |---|---|
-| Mid-range, `omarchy` (Matt's 2019 gaming laptop) | being measured in the thread "Benchmark the gaming laptop as mid-range". Its figures go here |
+| Mid-range, `omarchy` (Matt's 2019 gaming laptop, a Dell G5 5590) | Low 87.6 fps, Medium 81.2, High 78.2, Ultra 74.8 on its GTX 1660 Ti at 1920 x 1080 (below) |
 | Laptop, `mjapc` | Low 27.9 fps, Medium 20.9, High 14.4, Ultra 10.0 (below) |
+
+Mid-range baseline, 2026-12-12 (`omarchy`: Dell G5 5590, i7-9750H with 6 cores and 12 threads, GeForce GTX 1660 Ti 6 GB on NVIDIA's driver 620.85.02 beside an Intel UHD 630 on Mesa 26.3.1, 16 GB, Linux 7.3.6 with Hyprland, the game through Xwayland, a 1920 x 1080 screen, mains power, "performance" profile, native library loaded). It is in the class the rules name, not above it, so the targets need no margin. Benchmark fullscreen at 1920 x 1080 on the GTX 1660 Ti, 350 guests, vsync off, dev b19737c (the code before phase 0):
+
+| Preset | fps | 1% low | mean ms | GPU ms | draw CPU ms | draw calls | triangles |
+|---|---|---|---|---|---|---|---|
+| Low | 87.6 | 36.7 | 11.4 | 2.8 | 2.6 | 737 | 961k |
+| Medium | 81.2 | 31.9 | 12.3 | 3.6 | 2.9 | 841 | 1,652k |
+| High | 78.2 | 30.9 | 12.8 | 5.2 | 3.1 | 984 | 2,463k |
+| Ultra | 74.8 | 23.3 | 13.4 | 7.6 | 3.5 | 1,348 | 3,667k |
+
+- CPU bound at every preset, the opposite of `mjapc`: the card's own time is 2.8 to 7.6 ms of an 11.4 to 13.4 ms frame and it is 35 to 70% busy. The frame is the game logic (8.4 ms headless with 350 guests) plus the drawing's CPU share (2.6 to 3.5 ms) and about a millisecond more. So on this machine fewer triangles alone buy little: the frame rate comes from the logic lines (C, D, G) and from the drawing's CPU share (draw calls, E).
+- The frame by system on Medium (phase 0's benchmark, cd07f9b, 11.95 ms): guests 3.14, animals 1.42, staff 1.27, vehicles 1.00, ui 0.80, world 0.36, drawing 0.26, player 0.05, engine 3.66 (the engine's own work and the drawing).
+- Run to run about 3 fps: a second run gave 87.3, 83.3, 77.1 and 73.1 fps, and phase 0's code (cd07f9b, through the plain `./play`) 85.6, 83.7, 78.7 and 71.9, so phase 0 cost nothing here. The CPU package peaks at 95 to 100 C in every run (this laptop's cooling is at its limit): from the Medium or High pass in the two b19737c runs, already in the Low pass in the phase 0 runs. Ultra alone, started at 61 C, was at 95 C within half a minute and no faster (71.4 fps).
+- Started alone (`--benchmark=3`) Ultra draws 1,688 calls a frame against 1,348 as the last pass of `=all`, more in every shot, with the same triangles within 6%. Something is drawn in fewer calls, or not at all, once the presets have been stepped through. For E to look at before trusting draw-call figures across passes.
+- Run it fullscreen (`./play --fullscreen -- --benchmark=all`). In a half-screen tiled window (932 x 1005) the same code ran slower with less than half the pixels (Low 75.7 fps against 85.6, with the guests, animals, staff and engine lines 12 to 17% longer). On 2026-12-13 Hyprland (0.57.2, Omarchy 4.6.1) ignored `--fullscreen` and tiled the window beside the others on the workspace. Check the report's `Window` line: it must say 1920 x 1080. If it does not, make the game fullscreen with Super+F, or with `hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = "fullscreen", action = "set", window = "address:<the window's address>" })'` while the loading screen shows (the address is in `hyprctl -j clients`).
+- Hybrid graphics: until 2026-12-12 a plain `./play` started on the Intel chip here, because Godot's own search for a dedicated card does not reach NVIDIA's driver. On the chip the benchmark gives Low 48.2 fps, Medium 28.9, High 18.7, Ultra 12.0 (GPU 19 to 81 ms a frame: GPU bound, like `mjapc`). `./play` now picks the card ("Hybrid graphics" in `docs/concepts/performance.md`). `godot --path .` by itself still starts on the chip, so measure through `./play`.
+
+Logic headless on `omarchy` by system (cd07f9b, the flags of the cloud table above, mean ms a frame over frames 300 to 1,500, the first run of each; `player` is 0.07 to 0.08 in each):
+
+| Scene | Mean frame | Median | Guests | Animals | Wildlife | Staff | Vehicles | World | Drawing | UI | Engine |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Showcase, 1,000 guests, 1x | 17.40 | 16.45 | 11.40 | 1.60 | 0.00 | 1.31 | 1.22 | 0.43 | 0.38 | 0.64 | 0.35 |
+| Showcase, 5,000 guests, 1x | 63.17 | 61.85 | 56.65 | 1.59 | 0.00 | 1.38 | 1.45 | 0.44 | 0.55 | 0.67 | 0.35 |
+| Reserve, 376 dinosaurs and 1,040 livestock, 4x | 27.12 | 26.24 | 0.12 | 23.76 | 0.28 | 0.13 | 0.01 | 0.18 | 0.14 | 0.90 | 1.52 |
+
+- About 1.4 to 1.5 times the cloud's lines: one core of this laptop is slower than the cloud container's. Guests cost 11.4 ms a thousand at 1,000 and 11.3 at 5,000 (`visitor` 10.34 and 51.77). Animals in the reserve: `dinosaur` 12.70, `livestock` 11.05.
+- Before phase 0 (b19737c, no timers, `--load=showcase` with the save in place): 350 guests 8.35 ms, 1,000 guests 17.3 and 16.8 (two runs), 2,000 guests 25.6, 5,000 guests 57.3, the reserve at 4x 28.2 and 28.1 (two runs to frame 2,400) and at 1x 14.2. On phase 0's code the 5,000-guest frame measured 63.2 and 60.3 ms with the timers and 61.3 without (`--nomeasure`), and the 1,000-guest frame 16.2 without: runs differ by about 3 ms at 5,000 guests, so phase 0 costs a few milliseconds there at most.
+
+The two target scenes on screen on `omarchy` (cd07f9b, High, fullscreen on the GTX 1660 Ti, vsync off, the starting camera, `--framecost`). To repeat: `./play --fullscreen --disable-vsync -- <flags>` with a data folder of its own (`XDG_DATA_HOME` set to a scratch folder, because `--preset` is saved to the settings). These runs used `godot --path .` with NVIDIA's two variables set by hand, which `./play` now does, and `-s probe.gd` before the `--` for the GPU columns (the script is in the raw archive):
+
+| Scene | Flags | fps | Mean frame | Median | Largest line | Engine | GPU ms | draw CPU ms | draw calls | triangles |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Showcase, 2,000 guests | `--showcase --crowd=2000 --preset=2 --framecost=1500` | 26.1 | 38.3 | 32.1 | guests 26.5 (`visitor` 24.8) | 4.2 | 9.1 | 3.3 | 1,135 | 3,409k |
+| Reserve, 366 dinosaurs and 1,024 livestock at the end, 4x | the reserve's flags with `--preset=2 --framecost=2400` | 17.7 | 56.4 | 51.8 | animals 47.9 (`dinosaur` 24.2, `livestock` 23.7) | 5.2 | 14.4 | 3.1 | 425 | 927k |
+
+- Against the 60 fps goal (16.7 ms a frame): everything but the guests is 11.9 ms in the showcase, so the guests line has to come from 26.5 ms to about 5. Everything but the animals is 8.5 ms in the reserve, so the animals line has to come from 47.9 ms to about 8.
+- On screen the reserve's animals line is twice the headless one (47.9 against 23.8) because at 18 fps a frame steps 0.23 game-seconds at 4x, against 0.067 at a fixed 60 fps. A fixed tick does not take that away by itself: a tick is the headless step (0.067 game-seconds, 23.8 ms of animals here), a frame at 60 fps and 4x is one tick, and below 60 fps a frame runs several (3.4 at 18 fps, up to `Sim.MAX_TICKS`). So the figure D has to bring to about 8 ms is the tick's 23.8 (from the code and the two runs, not measured).
+- The same two scenes before phase 0 (b19737c): 37.1 ms (27.0 fps) and 54.0 ms (18.5 fps). On Medium before phase 0: the showcase with 1,000 guests 19.3 ms (51.9 fps, vsync on: GPU 5.6, draw CPU 3.2, 1,035 draw calls, 1,716k triangles, and 19.9 ms with vsync off), the reserve at 4x 46.0 ms (21.7 fps, vsync on: GPU 10.2, draw CPU 2.7, 300 draw calls, 714k triangles, and 45.3 ms with it off). The showcase with 1,000 guests on High 20.3 ms (49.3 fps).
+- Every on-screen reserve run has one frame of 0.8 to 1.0 s after frame 300 (the `max` of `FRAMECOST`: 959, 803, 839 and 952 ms). The headless runs' worst is 0.11 s.
+- GPU, draw CPU, draw calls and triangles of these `--framecost` runs come from a script kept outside the project (`godot -s`: it loads the main scene and reads the `RenderingServer` figures the benchmark reads). Its mean frame agrees with `FRAMECOST` to 0.05 ms. Everything measured, with the logs, is in the project's library (`/mnt/project-files/`) as `baseline-omarchy.md` and `baseline-omarchy-raw.tar.gz`.
 
 Laptop baseline, 2026-12-12 (dev ae8f5b2, native library loaded). mjapc is Matt's laptop (i7-10510U, Intel UHD, 12 GB, Mesa 26.3.1, mains power, "performance" profile), not a mid-range desktop: the mid-range machine is `omarchy`. Benchmark window 1896 x 1030, 350 guests, vsync off:
 
