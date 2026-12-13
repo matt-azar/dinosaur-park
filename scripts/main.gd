@@ -2790,6 +2790,7 @@ func _ready() -> void:
 	if Loading.stage("gates"): await Loading.frame()
 	process_mode = Node.PROCESS_MODE_INHERIT
 	Loading.done()
+	add_child(ShaderWarm.new(self))   # walk mode's sun shadow compiled under the loading screen (scripts/util/shader_warm.gd, workstream E)
 
 
 ## Staged loads only: what the first frame would otherwise do in one long

@@ -19,7 +19,8 @@ extends Node
 ## picture as kind `all`, the shadow pass by itself as `(shadow pass)`. With
 ## `--rcout=PATH` the same goes to a CSV, and with `--rcshots=DIR` a picture of
 ## each shot is saved there (the same moment every run, so before and after
-## can be laid side by side). `--rcshot=NAME` counts that shot alone and
+## can be laid side by side). `--rcshot=NAME` counts that shot alone
+## (`--rcat=K`: K of the way through it, 0..1, half by default) and
 ## `--rcquick` only the whole picture and the shadow pass of each (half a
 ## minute, for a look at a change). With `--rctime[=FRAMES]` (on a real
 ## graphics card) each reading is also timed over that many frames (60) with
@@ -64,6 +65,7 @@ var _sun_shadows := true
 var _speed := 1.0
 var _sorted := false
 var _only := ""             # --rcshot=NAME: that shot alone
+var _at := 0.5              # --rcat=K: how far through each shot it is counted
 var _quick := false         # --rcquick: the whole picture of each shot and no kinds
 var _time_frames := 0       # --rctime[=N]: frames each reading is timed over (0: counts only)
 var _acc := [0.0, 0.0]      # GPU and drawing CPU milliseconds summed over the frames so far
@@ -87,6 +89,7 @@ func setup(main_node: Node3D, camera: CameraRig, args: Dictionary) -> RenderCoun
 	shots_dir = String(args.get("rcshots", ""))
 	_only = String(args.get("rcshot", ""))
 	_quick = args.has("rcquick")
+	_at = clampf(float(args.get("rcat", 0.5)), 0.0, 1.0)
 	if args.has("rctime"):
 		_time_frames = maxi(10, int(args["rctime"])) if String(args["rctime"]).is_valid_int() else 60
 	if args.has("rcwarm"):
@@ -263,7 +266,7 @@ func _next_shot() -> void:
 	if _shot >= Benchmark.SHOTS.size():
 		_finish()
 		return
-	_bench._aim(_shot, 0.5)
+	_bench._aim(_shot, _at)
 	_sorted = false
 	_step = -1
 	_wait = SETTLE_CAMERA

@@ -20,7 +20,19 @@ extends Node
 const WARM_UP := 4.0
 ## The camera path: one shot after another, each `SHOT` seconds.
 const SHOT := 12.0
-const SHOTS: Array[String] = ["overview", "exhibit", "sweep", "low", "horizon"]
+## "walk" (2026-12-13, workstream E) is the owner in first person, the view
+## Matt's frame-rate targets are mainly for: from the gate along the guest
+## paths toward the dinosaur of the exhibit shot, looking at it. It comes last, so the first
+## five are the same shots as before it, and "first five" in the report is the
+## figure to compare with earlier runs.
+const SHOTS: Array[String] = ["overview", "exhibit", "sweep", "low", "horizon", "walk"]
+## Meters a second the owner walks in the walk shot (ours: a brisk walk).
+const WALK_SPEED := 3.0
+## Seconds in first person at the walk's start after the first pass's warm-up
+## (then as long again over the park): the first time into walk mode costs a
+## slow frame (seconds in software rendering, the next time not), reported
+## apart and kept out of the shots.
+const FIRST_PERSON_WARM := 2.0
 ## Late morning (0..1 is 06:00 to 22:00) at the start of each pass.
 const DAY_TIME := 0.3
 ## Guests in the park before measuring starts. The showcase was saved at dawn
@@ -46,6 +58,11 @@ var _center := Vector3.ZERO
 var _gate := Vector3.ZERO
 var _animal := Vector3.ZERO
 var _animal_d: Dinosaur = null   # followed in the exhibit shot (it stays in its exhibit)
+var _route := PackedVector3Array()   # the walk shot: from the gate along the paths toward `_animal`
+var _prewalk := 0.0          # seconds left in first person before the first pass's warm-up
+var _first_ms := 0.0         # the slowest frame of the first time into first person
+var _walked := false         # the last frame was aimed in first person
+var _prewalked := false
 var _started_at := ""
 var _shot_saved := -1
 var _skip := false   # the frame after a picture is saved is not counted (reading the picture back stalls it)
@@ -87,9 +104,27 @@ func _process(_delta: float) -> void:
 		_places()
 		_next_pass()
 		return
+	if _prewalk > 0.0:
+		# The first time into first person, kept out of the figures (`_first_ms`).
+		if _walked:
+			_first_ms = maxf(_first_ms, ms)
+		_walked = true
+		_prewalk -= ms / 1000.0
+		_walk(0.0)
+		return
+	if _walked:
+		_first_ms = maxf(_first_ms, ms)   # the frame that drew the last of it
+		_walked = false
 	if _warm > 0.0:
 		_warm -= ms / 1000.0
 		_aim(0, 0.0)
+		if _warm <= 0.0 and _pass == 0 and not _prewalked:
+			# Once the first warm-up has drawn the park, into first person
+			# (`_first_ms`), then back to the overview to settle again.
+			_prewalked = true
+			_prewalk = FIRST_PERSON_WARM
+			_warm = FIRST_PERSON_WARM
+			return
 		if _warm <= 0.0:
 			_guests.append(Game.visitors.size())
 			Sim.cost_reset()   # the pass's costs by system start here
@@ -159,11 +194,52 @@ func _places() -> void:
 			best = dist
 			_animal = d.global_position
 			_animal_d = d
+	_route = _walk_route(Game.map)
+
+
+## The walk shot's way: guest path cells from the gate to the one nearest the
+## exhibit shot's dinosaur (a straight line if the paths do not join them).
+func _walk_route(map: ParkMap) -> PackedVector3Array:
+	var route := PackedVector3Array()
+	var from := map.world_to_cell(_gate)
+	var near := map.world_to_cell(_animal)
+	var to := ParkMap.NO_CELL
+	var best := 1 << 30
+	for dz in range(-20, 21):
+		for dx in range(-20, 21):
+			var o := near + Vector2i(dx, dz)
+			if dx * dx + dz * dz < best and map.is_visitor_cell(o):
+				best = dx * dx + dz * dz
+				to = o
+	if to != ParkMap.NO_CELL and map.visitor_graph.has_point(map.idx_v(from)) and map.visitor_graph.has_point(map.idx_v(to)):
+		for id in map.visitor_graph.get_id_path(map.idx_v(from), map.idx_v(to)):
+			route.append(map.cell_center(map.cell_of(id)))
+	if route.size() < 2:
+		route = PackedVector3Array([_gate, _gate.lerp(_animal, 0.8)])
+	return route
+
+
+## The point `meters` along the walk shot's route (its end if the route is shorter).
+func _along(meters: float) -> Vector3:
+	var left := maxf(0.0, meters)
+	for i in _route.size() - 1:
+		var a := _route[i]
+		var b := _route[i + 1]
+		var leg := Vector2(b.x - a.x, b.z - a.z).length()
+		if left <= leg:
+			return a.lerp(b, left / maxf(leg, 0.001))
+		left -= leg
+	return _route[_route.size() - 1]
 
 
 ## Puts the camera on the path: shot `i`, `k` of the way through it (0..1).
 func _aim(i: int, k: float) -> void:
 	var s := smoothstep(0.0, 1.0, k)
+	if SHOTS[i] == "walk":
+		_walk(k * SHOT * WALK_SPEED)
+		return
+	if rig.walking():
+		rig._set_mode("orbit")
 	match SHOTS[i]:
 		"overview":   # high over the park, turning slowly
 			_view(_center, 0.3 + 0.8 * s, 0.95, 150.0)
@@ -177,6 +253,30 @@ func _aim(i: int, k: float) -> void:
 			_view(_gate, 3.14 + 0.5 * sin(s * TAU), 0.2, 26.0)
 		"horizon":    # far out, toward the rest of the island
 			_view(_center, 3.6 + 0.9 * s, 0.32, 200.0)
+
+
+## The owner `meters` along the route in first person, looking at the exhibit
+## shot's dinosaur as he goes (what a visitor on foot looks at; along the way
+## ahead once he is within 6 m of it).
+func _walk(meters: float) -> void:
+	if rig.player == null:
+		return
+	if rig.mode != "first":
+		rig._set_mode("first")
+	var map := Game.map
+	var at := _along(meters)
+	if is_instance_valid(_animal_d) and not _animal_d.dead:
+		_animal = _animal_d.global_position
+	var ahead := _animal
+	if Vector2(ahead.x - at.x, ahead.z - at.z).length() < 6.0:
+		ahead = _along(meters + 8.0)
+	if Vector2(ahead.x - at.x, ahead.z - at.z).length() < 0.5:
+		ahead = at + (_route[_route.size() - 1] - _route[0]).normalized()
+	rig.player.position = Vector3(at.x, map.ground_y(at.x, at.z), at.z)
+	var yaw := atan2(at.x - ahead.x, at.z - ahead.z)
+	rig.yaw = yaw
+	rig._want_yaw = yaw
+	rig.player.heading = yaw + PI
 
 
 func _view(target: Vector3, yaw: float, pitch: float, dist: float) -> void:
@@ -272,10 +372,13 @@ func _report() -> String:
 	t += "Park: the showcase, %d cells, %d dinosaurs, guests topped up to %d at the start of each pass. Vsync off.\n" % [
 		Game.map.n, Game.dinosaurs.size(), GUESTS]
 	t += "Each preset: %d s warm-up, then %s, %d s each.\n" % [int(WARM_UP), ", ".join(SHOTS), int(SHOT)]
+	t += "The first time into first person (before the first pass, not in the figures): slowest frame %.0f ms.\n" % _first_ms
 	for p in presets.size():
 		var rows: Array = _frames.filter(func(r: Array) -> bool: return r[0] == p)
 		t += "\n%s (%d guests)\n" % [_preset_name(presets[p]), _guests[p] if p < _guests.size() else Game.visitors.size()]
 		t += _line("all", rows)
+		var walk := SHOTS.find("walk")
+		t += _line("first five", rows.filter(func(r: Array) -> bool: return r[1] != walk))
 		for i in SHOTS.size():
 			t += _line(SHOTS[i], rows.filter(func(r: Array) -> bool: return r[1] == i))
 		if p < _costs.size():
