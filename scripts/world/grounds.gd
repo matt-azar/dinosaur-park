@@ -3,8 +3,9 @@ extends RefCounted
 ## Grass and garden upkeep, kept by landscapers (Staff, `Gardener`).
 ##
 ## Grass grows everywhere, in blocks of BLOCK x BLOCK cells: each block only
-## remembers when it was last cut (`cut_at`, in game days), so growth costs
-## nothing per frame. Long grass on a block guests walk through looks untidy
+## remembers when it was last cut (`cut_at`, on the growing clock `clock()`:
+## game days that pass faster in the wet season and slower in the dry,
+## `Season.grown`, 2026-12-13), so growth costs nothing per frame. Long grass on a block guests walk through looks untidy
 ## and costs them stars (`untidy_at`, Visitor "Scenery"). Gardens (buildings of
 ## kind "decor") need tending too: `care` falls from 1 to 0 over CARE_DAYS
 ## after a gardener last saw to them. Clutter draws the grass cards taller and
@@ -33,12 +34,27 @@ func setup(cells: int) -> void:
 	n = ceili(float(cells) / BLOCK)
 	cut_at = PackedFloat32Array()
 	cut_at.resize(n * n)
-	cut_at.fill(now() - START_LENGTH * GROW_DAYS)
+	cut_at.fill(clock() - START_LENGTH * GROW_DAYS)
 	tended_at = {}
 
 
 static func now() -> float:
 	return float(Game.day) + Game.day_time
+
+
+static var _clock_at := -1.0
+static var _clock_shift := 0.0
+static var _clock := 0.0
+
+## Days of growth the grass has known by now, at the season's rate
+## (`Season.grown(now())`, worked out once per moment of game time).
+static func clock() -> float:
+	var t := now()
+	if t != _clock_at or Season.shift != _clock_shift:
+		_clock_at = t
+		_clock_shift = Season.shift
+		_clock = Season.grown(t)
+	return _clock
 
 
 func block_of(c: Vector2i) -> int:
@@ -51,7 +67,7 @@ func block_cell(b: int) -> Vector2i:
 
 ## Grass length on a block, 0 (just cut) .. 1 (fully grown).
 func length(b: int) -> float:
-	return clampf((now() - cut_at[b]) / GROW_DAYS, 0.0, 1.0)
+	return clampf((clock() - cut_at[b]) / GROW_DAYS, 0.0, 1.0)
 
 
 func length_at(c: Vector2i) -> float:
@@ -69,7 +85,7 @@ func stage(b: int) -> int:
 
 
 func cut(b: int) -> void:
-	cut_at[b] = now()
+	cut_at[b] = clock()
 
 
 ## How well kept a garden is, 1 (just tended) .. 0 (neglected).
@@ -167,21 +183,32 @@ func to_dict() -> Dictionary:
 	var gardens: Array = []
 	for o: Vector2i in tended_at:
 		gardens.append([o.x, o.y, float(tended_at[o])])
-	return {"n": n, "cut": Marshalls.raw_to_base64(cut_at.to_byte_array()), "gardens": gardens}
+	return {"n": n, "cut": Marshalls.raw_to_base64(cut_at.to_byte_array()), "grown": true, "gardens": gardens}
 
 
 func from_dict(d: Dictionary) -> void:
+	var loaded := false
 	if int(d.get("n", -1)) == n and d.has("cut"):
 		var a := Marshalls.base64_to_raw(String(d["cut"])).to_float32_array()
 		if a.size() == n * n:
 			cut_at = a
+			loaded = true
+	var old: bool = loaded and not bool(d.get("grown", false))
 	tended_at = {}
 	for g: Array in d.get("gardens", []):
 		tended_at[Vector2i(int(g[0]), int(g[1]))] = float(g[2])
 	# A save from when the day was shorter: the grass is as many game-seconds
 	# long as it was, which is fewer of today's days.
 	if not is_equal_approx(Game.loaded_day_length, Game.DAY_LENGTH):
-		for i in cut_at.size():
-			cut_at[i] = Game.day_rescale(cut_at[i])
+		if old:
+			for i in cut_at.size():
+				cut_at[i] = Game.day_rescale(cut_at[i])
 		for o: Vector2i in tended_at:
 			tended_at[o] = Game.day_rescale(float(tended_at[o]))
+	# A save from before the seasons (2026-12-13) kept the day each block was
+	# cut: the grass loads as long as it was, and grows by the season from now.
+	if old:
+		var clock_now := clock()
+		var day_now := now()
+		for i in cut_at.size():
+			cut_at[i] = clock_now - (day_now - cut_at[i])

@@ -128,7 +128,8 @@ extends Node3D
 ##   --savebrowser=save|open  with --window=menu: the saves window, for pictures
 ##   --stafftest         with --demo: staff counts change wages and service, survive saving; sandbox grants land in Grants
 ##   --cleantest         with --demo: stray scraps everywhere are swept up, idle cleaners walk a round
-##   --grasstest         with --demo: grass grows, guests mind long grass and neglected gardens, landscapers fix both
+##   --grasstest         with --demo: grass grows, guests mind long grass and neglected gardens, landscapers fix both (starts with the season checks)
+##   --seasontest        with --demo: the wet and dry seasons alone (scripts/season_test.gd), SEASONTEST PASS
 ##   --exercise=ID       start an exercise (scripts/exercises.gd) instead of a new park
 ##   --exercisetest      every exercise sets up, evaluates, survives a save and load, can be failed and won
 ##   --balloontest       with --demo: a party rides a Balloon Ride and comes back thrilled
@@ -1986,12 +1987,13 @@ func _grass_test() -> void:
 	var g := st.grounds
 	var s := Game.test_state
 	if _frame == 20:
+		_test_script("season_test").run()
 		# The shed stands away from any path: landscapers cross open ground.
 		var shed := _place_off_path("landscaping_shed", Vector2i(Game.map_cells / 2 + 1, 12), 16)
 		st.set_employed("landscaping", 0)
 		var at := Grounds.now()
 		for b in g.n * g.n:
-			g.cut_at[b] = at - 0.9 * Grounds.GROW_DAYS
+			g.cut_at[b] = Grounds.clock() - 0.9 * Grounds.GROW_DAYS
 		var garden: Building = null
 		for b in Game.buildings:
 			if b.data.get("tend", false):
@@ -2485,8 +2487,6 @@ func _ready() -> void:
 			rig.set_view(PI, 0.7, 45.0)
 	if Game.reserve and _args.has("survivalprobe"):
 		add_child(SurvivalProbe.new(self, String(_args["survivalprobe"])))
-	if Game.reserve and _args.has("season"):
-		Wildlife.season_shift = float(_args["season"])
 	if Game.reserve and _args.has("rifle"):
 		_rifle_look.call_deferred(String(_args["rifle"]))
 	if Game.reserve and _args.has("camp"):
@@ -2874,6 +2874,9 @@ func _parse_args() -> void:
 			_args[s] = "1"
 	if _args.has("ticks") and _args.has("simtest"):
 		_args["simtest"] = "2000000000"   # Sim ends the run after its ticks, not a frame count
+	# --season=F: the year starts that share of the way through (parks and
+	# reserves; set before the world is built, so the grass starts as it should).
+	Season.shift = float(_args.get("season", 0.0))
 	if String(_args.get("load", "")) == "showcase" and not SaveSystem.exists("showcase"):
 		_args.erase("load")   # --load=showcase with no save of that name is --showcase: the park that ships with the game
 		_args["showcase"] = "1"
@@ -3134,6 +3137,9 @@ func _process(delta: float) -> void:
 		_slot_test()
 	if _args.has("grasstest"):
 		_grass_test()
+	if _args.has("seasontest") and _frame == 20:
+		_test_script("season_test").run()
+		get_tree().quit()
 	if _args.has("cleantest"):
 		_clean_test()
 	if _args.has("fenceinspect") and _frame == 20:

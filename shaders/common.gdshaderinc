@@ -11,7 +11,7 @@ global uniform vec3 amb_ground;
 global uniform vec3 fill_dir;
 // 0 = plain surfaces (Low preset), 1 = detail textures and bump maps.
 global uniform float surface_detail;
-// 0..1: how far into a nature reserve's dry season (Wildlife.season_phase); 0 in parks.
+// 0..1: how far into the dry season the grass has browned (Season.dryness, parks and reserves).
 global uniform float dry_season;
 
 // Overgrazing (GrazeMarks): grass left per pasture patch and leaves left per

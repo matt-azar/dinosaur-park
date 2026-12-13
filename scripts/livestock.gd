@@ -71,7 +71,7 @@ var _band_t := 0.5
 var _full_told := false
 var clock := 0.0              # game-seconds the park's pasture has known (saved)
 var _wild_most := 0.0         # wild_most, as of the last census (once a second)
-var grass_clock := 0.0        # the same at the season's growing rate (Wildlife.season_rate): pasture regrows by it
+var grass_clock := 0.0        # the same at the season's growing rate (Season.rate): pasture regrows by it
 var lost := {}                # cause -> animals lost to hunger or thirst today
 var _lost_day := -1
 var coarse := true            # from when far animals moved in coarse steps: every animal moves every tick now (tests still set it)
@@ -422,7 +422,7 @@ func _moment() -> void:
 func begin_tick(dt: float) -> void:
 	_begun = true
 	clock += dt
-	grass_clock += dt * (Wildlife.season_rate() if Game.reserve else 1.0)
+	grass_clock += dt * Season.rate()
 	_moment()
 	Animals.sync(grass_clock)
 	var t0 := Sim.clock()

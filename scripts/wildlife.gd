@@ -137,7 +137,6 @@ var _mm: MultiMesh
 func _ready() -> void:
 	rng.seed = Animals.run_seed("wildlife")
 	Sim.register("wildlife", self)
-	RenderingServer.global_shader_parameter_set("dry_season", 0.0)
 	Game.day_started.connect(_close_day)
 	_mm = MultiMesh.new()
 	_mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -331,7 +330,6 @@ func sim_tick(dt: float) -> void:
 	_t -= dt
 	if _t <= 0.0:
 		_t += 1.0
-		RenderingServer.global_shader_parameter_set("dry_season", maxf(0.0, -sin(TAU * season_phase())))
 		_band()
 		_breed(1.0 / Game.DAY_LENGTH)
 		_tick_nests(1.0 / Game.DAY_LENGTH)
@@ -1335,42 +1333,27 @@ func _leaf_clock() -> float:
 
 
 # --- Seasons -------------------------------------------------------------------
-# A reserve has a wet and a dry season (2026-12-11, ours): grass and leaves grow
-# back at `season_rate()`, from 1 + SEASON_SWING at the height of the rains to
-# 1 - SEASON_SWING at the height of the dry, a full turn every SEASON_DAYS. The
-# mean is 1, so a whole year feeds what it did before seasons. The island
-# starts at the beginning of the wet season.
-const SEASON_DAYS := 24.0
-const SEASON_SWING := 0.6
-var leaf_clock := 0.0
+# The island's wet and dry seasons are `Season` (scripts/season.gd), in parks
+# too since 2026-12-13. These wrappers stay for the code that asks Wildlife.
+var leaf_clock := 0.0         # game-seconds of growing the trees have known, at `Season.rate()`
 
 
-## 0..1 through the year: 0 the start of the rains, 0.5 the start of the dry.
 static func season_phase() -> float:
-	return fposmod((Game.day - 1 + Game.day_time) / SEASON_DAYS + season_shift, 1.0)
+	return Season.phase()
 
 
-## --season=F: start that share of the way through the year (pictures, tests).
-static var season_shift := 0.0
-
-
-## How fast grass and leaves grow back, as a share of the usual (parks: 1).
+## How fast grass and leaves grow back, as a share of the usual.
 static func season_rate() -> float:
-	if not Game.reserve:
-		return 1.0
-	return 1.0 + SEASON_SWING * sin(TAU * season_phase())
+	return Season.rate()
 
 
 static func wet_season() -> bool:
-	return season_phase() < 0.5
+	return Season.wet()
 
 
 ## "Wet season, day 3 of 12" for the Reserve window.
 static func season_text() -> String:
-	var into := season_phase() * SEASON_DAYS
-	var half := SEASON_DAYS * 0.5
-	var day := int(fmod(into, half)) + 1
-	return "%s season, day %d of %d" % ["Wet" if wet_season() else "Dry", day, int(half)]
+	return Season.text()
 
 
 ## Leaves left on the tree at `c`, 0..1.

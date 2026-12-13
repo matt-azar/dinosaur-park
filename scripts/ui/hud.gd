@@ -22,6 +22,7 @@ var rig: CameraRig
 var _root: Control
 var _money: Button
 var _clock: Label
+var _clock_grow := -1   # the day and growth rate the clock's season tooltip was written for
 var _guests: Button
 var _rating: Button
 var _wild: Button            # a nature reserve's count of dinosaurs, in place of money
@@ -3811,7 +3812,12 @@ func _process(delta: float) -> void:
 	_money.text = "$%s" % thousands(Game.money)
 	_money.modulate = BAD if Game.money < 0 else Color.WHITE
 	var minutes := Game.clock_minutes()
-	_clock.text = "Day %d  %02d:%02d  %s" % [Game.day, minutes / 60, minutes % 60, Game.events.weather_name()]
+	var wet := Season.wet()
+	_clock.text = "Day %d, %s season  %02d:%02d  %s" % [Game.day, "wet" if wet else "dry", minutes / 60, minutes % 60, Game.events.weather_name()]
+	var grow := roundi(Season.rate() * 100.0) + Game.day * 1000
+	if grow != _clock_grow:
+		_clock_grow = grow
+		_clock.tooltip_text = Season.summary()
 	_clock.modulate = WARN if Game.events.is_stormy() else Color.WHITE
 	_guests.text = "Guests %d%s" % [Game.visitors.size(), "  (closed)" if Game.closed else ""]
 	_rating.text = "Rating %.1f" % Game.rating if Game.has_rating() else "Rating -"
