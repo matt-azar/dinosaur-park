@@ -65,7 +65,7 @@ var _pop_day := -1
 const CEILING := 1500         # living dinosaurs, eggs, goats and pigs together (Matt, 2026-12-11: it was 240 dinosaurs and eggs, livestock apart)
 const BROWSE_KG := 350.0      # kilograms of leaves a whole tree is to a dinosaur
 const BROWSE_DAYS := 8.0      # days a stripped tree takes to come back into leaf
-var _browse := {}             # tree cell -> Vector2(leaves left 0..1, the clock then), only trees fed from
+var _browse := {}             # tree cell -> Vector3(leaves left 0..1, the clock then, strain then), only trees fed from
 const PASTURE_KG := 90.0      # kilograms of plants a whole patch of pasture is to a dinosaur
 const SENSE := 70.0           # meters a hunter notices prey or a carcass at
 const SCENT := 2000.0         # meters a hungry hunter finds its way to prey from: the whole island
@@ -352,10 +352,12 @@ func water_near(c: Vector2i, reach: int) -> bool:
 func sim_tick(dt: float) -> void:
 	if dt <= 0.0:
 		return
+	# Leaves grow back and browsed trees heal or die in every park.
+	leaf_clock += dt * season_rate()
+	_tend_trees(dt)
 	if not Game.reserve:
 		_park_tick(dt)
 		return
-	leaf_clock += dt * season_rate()
 	_t -= dt
 	if _t <= 0.0:
 		_t += 1.0
@@ -1483,12 +1485,12 @@ static func season_text() -> String:
 	return Season.text()
 
 
-## Leaves left on the tree at `c`, 0..1.
+## Leaves left on the tree at `c`, 0..1 (none on a dead one).
 func browse(c: Vector2i) -> float:
 	var e: Variant = _browse.get(c)
 	if e == null:
-		return 1.0
-	return minf(1.0, (e as Vector2).x + (_leaf_clock() - (e as Vector2).y) / (BROWSE_DAYS * Game.DAY_LENGTH))
+		return 0.0 if _dead.has(c) else 1.0
+	return minf(1.0, (e as Vector3).x + (_leaf_clock() - (e as Vector3).y) / (BROWSE_DAYS * Game.DAY_LENGTH))
 
 
 ## `want` and the answer are in ordinary trees' worth of leaves. A giant tree
@@ -1496,12 +1498,185 @@ func browse(c: Vector2i) -> float:
 const GIANT_LEAVES := 5.0
 
 func take_browse(c: Vector2i, want: float) -> float:
+	var e: Variant = _browse.get(c)
+	if e == null and _dead.has(c):
+		return 0.0
 	var have := browse(c)
+	var strained := 0.0 if e == null else _strain_now(e)
 	var k := GIANT_LEAVES if Game.map.is_giant(c) else 1.0
 	var got := minf(have * k, want)
 	if got > 0.0:
-		_browse[c] = Vector2(have - got / k, _leaf_clock())
+		_browse[c] = Vector3(have - got / k, _leaf_clock(), strained)
 	return got
+
+
+# --- Trees browsed to death ------------------------------------------------------
+# Matt, 2026-12-13: overgrazing shows, and "trees stripped often lose leaves and
+# eventually die, slowly enough that a balanced herd doesn't flatten its
+# exhibit". The same in a park and a reserve (his rule: one way for both). The
+# figures are ours. A tree is strained while its leaves are under `STRAIN_BELOW`
+# and heals while they are over it: a tree browsed bare and left to grow back
+# spends `STRAIN_BELOW` x `BROWSE_DAYS` (3.2) days under, then heals. Browsed
+# again as soon as it has leaves on it, it never gets over. `STRAIN_DAYS` days
+# under (in all) kill it; `HEAL_DAYS` days over heal all strain. Leaves grow back
+# in a straight line between bites, so how long it has been under is worked
+# out when it is next looked at (`_strain_now`), and nothing is stepped a tick.
+# On the leaf clock, so a dry season, when leaves come back slower, is harder.
+#   Browsed bare each time its leaves are back to 0.25 (as soon as it can be
+#   browsed again) or 0.4, it dies in about 8 days; to 0.5 in about 13, 0.625
+#   about 22, 0.7 about 42, 0.75 about 80; back in full leaf, never. Animals
+#   take the leafier tree (`Dinosaur._nearest_tree`), so a tree is browsed low
+#   again only where the browsers eat more leaves than their trees grow.
+# A dead tree stands bare as a snag for `SNAG_DAYS` and then falls
+# (`map.remove_tree`). After `RETURN_DAYS` a new tree grows on the same cell,
+# with few leaves at first, once the grass there is no longer grazed down
+# (`SAPLING_GRASS`) and nothing has been put there; a snag the player clears is
+# gone for good. `life(c)` (1 healthy, 0 dead) dulls a strained tree's leaves
+# and grays a dead one (GrazeMarks, the tree shaders).
+const STRAIN_BELOW := 0.4
+const STRAIN_DAYS := 8.0
+const HEAL_DAYS := 8.0
+const SNAG_DAYS := 4.0
+const RETURN_DAYS := 12.0
+const SAPLING_GRASS := 0.6
+const SAPLING_LEAVES := 0.3
+const TEND_EVERY := 1.0        # game-seconds between looks over some of the trees
+const TEND_SOME := 48          # browsed trees looked at each time (dead ones: all)
+var _dead := {}               # tree cell -> Vector3(tree kind, the clock it died or fell, 0 standing / 1 fallen)
+var trees_died := 0            # since the park began
+var trees_died_today := 0
+var died_where := {}           # region -> trees browsed to death in it lately (Paula's advice; halves each day)
+var _tend_t := 0.0
+var _tend_keys: Array = []
+
+
+## For the park's checksum: browsed trees as saved, dead ones, all that died.
+func tree_sum() -> String:
+	var browsed := 0
+	for c: Vector2i in _browse:
+		if _keeps(c):
+			browsed += 1
+	return "browsed=%d dead=%d died=%d" % [browsed, _dead.size(), trees_died]
+
+
+## For test runs: trees standing, browsed ones that are thin (under half
+## their leaves) or strained (over half way to dying), dead ones standing.
+func forest_text() -> String:
+	var map := Game.map
+	var standing := 0
+	for i in map.n * map.n:
+		if map.tree[i] != 0:
+			standing += 1
+	var thin := 0
+	var strained := 0
+	for c: Vector2i in _browse:
+		thin += 1 if browse(c) < 0.5 else 0
+		strained += 1 if strain(c) > 0.5 else 0
+	return "standing=%d browsed=%d thin=%d strained=%d snags=%d" % [standing, _browse.size(), thin, strained, snags().size()]
+
+
+## Whether a browsed tree is saved: not back in full leaf, or still strained.
+func _keeps(c: Vector2i) -> bool:
+	return (browse(c) < 0.99 or strain(c) >= 0.001) and Game.map.in_bounds(c) and Game.map.tree[Game.map.idx_v(c)] != 0
+
+
+## Strain of a browsed tree as of now, from what it was at its last bite.
+func _strain_now(e: Vector3) -> float:
+	var span := maxf(0.0, _leaf_clock() - e.y)
+	var under := clampf((STRAIN_BELOW - e.x) * BROWSE_DAYS * Game.DAY_LENGTH, 0.0, span)
+	return maxf(0.0, e.z + under / (STRAIN_DAYS * Game.DAY_LENGTH) - (span - under) / (HEAL_DAYS * Game.DAY_LENGTH))
+
+
+## How strained the tree at `c` is, 0 to 1 (1: it dies).
+func strain(c: Vector2i) -> float:
+	if _dead.has(c):
+		return 1.0
+	var e: Variant = _browse.get(c)
+	return 0.0 if e == null else minf(1.0, _strain_now(e))
+
+
+## The tree at `c` as drawn: 1 healthy, toward 0.15 as strain grows, 0 dead.
+func life(c: Vector2i) -> float:
+	if _dead.has(c):
+		return 0.0
+	var e: Variant = _browse.get(c)
+	return 1.0 if e == null else lerpf(1.0, 0.15, minf(1.0, _strain_now(e)))
+
+
+## Whether the tree at `c` has been browsed to death (still standing or fallen).
+func is_dead_tree(c: Vector2i) -> bool:
+	return _dead.has(c)
+
+
+## Dead trees standing as snags (GrazeMarks draws them bare).
+func snags() -> Array:
+	var out: Array = []
+	for c: Vector2i in _dead:
+		if (_dead[c] as Vector3).z < 0.5:
+			out.append(c)
+	return out
+
+
+## Every tick: some of the browsed trees are looked at (dead of their strain,
+## or back in full leaf and forgotten), and every dead one (fallen yet, grown
+## back yet).
+func _tend_trees(dt: float) -> void:
+	_tend_t -= dt
+	if _tend_t > 0.0:
+		return
+	_tend_t += TEND_EVERY
+	var map := Game.map
+	if _tend_keys.is_empty():
+		_tend_keys = _browse.keys()
+	for n in mini(TEND_SOME, _tend_keys.size()):
+		var c: Vector2i = _tend_keys.pop_back()
+		var e: Variant = _browse.get(c)
+		if e == null:
+			continue
+		if not map.in_bounds(c) or map.tree[map.idx_v(c)] == 0:
+			_browse.erase(c)   # cleared or bulldozed
+			continue
+		var now := _strain_now(e)
+		if now >= 1.0:
+			_kill_tree(c)
+		elif now <= 0.0 and browse(c) >= 1.0:
+			_browse.erase(c)   # whole again: as if never browsed
+	if _dead.is_empty():
+		return
+	for c: Vector2i in _dead.keys():
+		var d: Vector3 = _dead[c]
+		var since := _leaf_clock() - d.y
+		if d.z < 0.5:
+			if map.tree[map.idx_v(c)] == 0:
+				_dead.erase(c)   # the player took the snag away
+			elif since >= SNAG_DAYS * Game.DAY_LENGTH:
+				_dead[c] = Vector3(d.x, _leaf_clock(), 1.0)
+				map.remove_tree(c)
+		elif since >= RETURN_DAYS * Game.DAY_LENGTH:
+			var kind := int(d.x)
+			if map.tree[map.idx_v(c)] != 0 or not map.can_place_tree(c, kind):
+				# Something stands there now (a building, a path, a tree planted
+				# by hand): nothing grows back.
+				if map.tree[map.idx_v(c)] != 0 or map.bld[map.idx_v(c)] != null or map.path[map.idx_v(c)] != 0 \
+						or map.road[map.idx_v(c)] != 0 or map.track[map.idx_v(c)] != 0 or not map.is_walkable(c):
+					_dead.erase(c)
+				continue
+			if Game.livestock.pasture(c) < SAPLING_GRASS:
+				continue   # grazed down: the seedlings are eaten as they come up
+			_dead.erase(c)
+			if map.add_tree(c, true, kind):
+				_browse[c] = Vector3(SAPLING_LEAVES, _leaf_clock(), 0.0)
+
+
+func _kill_tree(c: Vector2i) -> void:
+	var map := Game.map
+	_browse.erase(c)
+	_forage.erase(c)
+	_dead[c] = Vector3(float(map.tree[map.idx_v(c)]), _leaf_clock(), 0.0)
+	trees_died += 1
+	trees_died_today += 1
+	var r := map.region_of(c)
+	died_where[r] = float(died_where.get(r, 0.0)) + 1.0
 
 
 ## Forage for the owner (Matt, 2026-12-12): "Not every tree should have
@@ -1517,7 +1692,7 @@ var _forage := {}             # bearing tree cell -> Vector2(forage left 0..1, t
 
 
 func bears(c: Vector2i) -> bool:
-	if not Game.map.in_bounds(c) or Game.map.tree[Game.map.idx_v(c)] == 0 or Game.map.is_giant(c):
+	if not Game.map.in_bounds(c) or Game.map.tree[Game.map.idx_v(c)] == 0 or Game.map.is_giant(c) or _dead.has(c):
 		return false
 	if all_bear:
 		return true
@@ -1613,11 +1788,18 @@ func census() -> Dictionary:
 
 
 func _close_day(day: int) -> void:
+	var trees_lost := trees_died_today
+	trees_died_today = 0
+	for r: int in died_where.keys():
+		died_where[r] = float(died_where[r]) * 0.5
+		if float(died_where[r]) < 0.1:
+			died_where.erase(r)
 	if not Game.reserve:
 		return
 	var row := census()
 	row["day"] = day - 1
 	row["born"] = born_today
+	row["trees_died"] = trees_lost
 	var died := 0
 	for cause: String in died_today:
 		died += int(died_today[cause])
@@ -1644,15 +1826,19 @@ func to_dict() -> Dictionary:
 		saved[str(id)] = [b["species"], (b["anchor"] as Vector2i).x, (b["anchor"] as Vector2i).y, b["move_t"]]
 	var leaves: Array = []
 	for c: Vector2i in _browse:
-		var left := browse(c)
-		if left < 0.99 and Game.map.in_bounds(c) and Game.map.tree[Game.map.idx_v(c)] != 0:
-			leaves.append([c.x, c.y, snappedf(left, 0.01)])
+		if _keeps(c):
+			leaves.append([c.x, c.y, snappedf(browse(c), 0.01), snappedf(strain(c), 0.001)])
+	var dead: Array = []
+	for c: Vector2i in _dead:
+		var d: Vector3 = _dead[c]
+		dead.append([c.x, c.y, int(d.x), snappedf((_leaf_clock() - d.y) / Game.DAY_LENGTH, 0.01), int(d.z)])
 	var picked: Array = []
 	for c: Vector2i in _forage:
 		var left := forage_left(c)
 		if left < 0.99 and bears(c):
 			picked.append([c.x, c.y, snappedf(left, 0.01)])
 	return {"bands": saved, "nests": nests, "history": history, "counter": _counter, "browse": leaves, "forage": picked,
+		"dead_trees": dead, "trees_died": trees_died, "trees_died_today": trees_died_today, "died_where": died_where,
 		"born_today": born_today, "died_today": died_today, "kills_today": kills_today, "lost_today": lost_today, "camp": Camp.to_dict(), "outpost": Outpost.to_dict()}
 
 
@@ -1678,8 +1864,18 @@ func from_dict(d: Dictionary) -> void:
 	for row: Dictionary in d.get("history", []):
 		history.append(row)
 	_browse.clear()
+	_tend_keys.clear()
 	for row: Array in d.get("browse", []):
-		_browse[Vector2i(int(row[0]), int(row[1]))] = Vector2(float(row[2]), _leaf_clock())
+		_browse[Vector2i(int(row[0]), int(row[1]))] = Vector3(float(row[2]), _leaf_clock(), float(row[3]) if row.size() > 3 else 0.0)
+	_dead.clear()
+	for row: Array in d.get("dead_trees", []):
+		_dead[Vector2i(int(row[0]), int(row[1]))] = Vector3(float(row[2]), _leaf_clock() - float(row[3]) * Game.DAY_LENGTH, float(row[4]))
+	trees_died = int(d.get("trees_died", 0))
+	trees_died_today = int(d.get("trees_died_today", 0))
+	died_where.clear()
+	var where: Dictionary = d.get("died_where", {})
+	for key: Variant in where:
+		died_where[int(key)] = float(where[key])
 	_forage.clear()
 	for row: Array in d.get("forage", []):
 		_forage[Vector2i(int(row[0]), int(row[1]))] = Vector2(float(row[2]), _leaf_clock())

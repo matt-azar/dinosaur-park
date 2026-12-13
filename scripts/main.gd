@@ -2557,8 +2557,9 @@ func _ready() -> void:
 				# For pictures of a reserve some days on: saved to the hidden "test" slot.
 				SaveSystem.save("test")
 				print("SAVED test on day %d" % (day - 1))
-			print("RESERVE day=%d herb=%d carn=%d stock=%d born=%d died=%d (%s) eggs=%d herds=%d prey=%.0fd | %s | %ds" % [day - 1, int(row.get("herbivores", 0)), int(row.get("carnivores", 0)), int(row.get("livestock", 0)),
-				int(row.get("born", 0)), int(row.get("died", 0)), " ".join(causes), Game.wildlife.eggs(), Game.wildlife.bands.size(), Game.wildlife.prey_days(), " ".join(parts), (Time.get_ticks_msec() - t0) / 1000])
+			print("RESERVE day=%d herb=%d carn=%d stock=%d born=%d died=%d (%s) eggs=%d herds=%d prey=%.0fd trees=%d/%d (%s) | %s | %ds" % [day - 1, int(row.get("herbivores", 0)), int(row.get("carnivores", 0)), int(row.get("livestock", 0)),
+				int(row.get("born", 0)), int(row.get("died", 0)), " ".join(causes), Game.wildlife.eggs(), Game.wildlife.bands.size(), Game.wildlife.prey_days(),
+				int(row.get("trees_died", 0)), Game.wildlife.trees_died, Game.wildlife.forest_text(), " ".join(parts), (Time.get_ticks_msec() - t0) / 1000])
 			if day > last_day:
 				get_tree().quit())
 	if _args.has("simtest") or _args.has("savetest"):
@@ -4623,6 +4624,7 @@ func _checksum() -> String:
 			males += 1 if d.male else 0
 			herds += d.band
 		wild = "reserve males=%d herds=%d/%d nests=%d eggs=%d days=%d " % [males, Game.wildlife.bands.size(), herds, Game.wildlife.nests.size(), Game.wildlife.eggs(), Game.wildlife.history.size()]
+	wild += Game.wildlife.tree_sum() + " "
 	return wild + "habits=%d " % "|".join(habits).hash() + _staff_checksum() + "money=%d day=%d buildings=%d dinos=%d fences=%d paths=%d tracks=%d trees=%d pos=%.1f needs=%.2f genome=%.2f feedback=%d objectives=%d unlocked=%d project=%s studied=%d study=%s paleo=%s high_fences=%d broken=%d roads=%d stock=%d" % [
 		Game.money, Game.day, Game.buildings.size(), Game.dinosaurs.size(), map.all_fence_edges().size(),
 		paths, tracks, trees, pos, needs, genome, Game.feedback.size(), Game.events.completed.size(),
@@ -4686,6 +4688,9 @@ func _report_day(day: int) -> void:
 		Game.events.weather, map.broken.size(), map.damaged.size(), Game.staff.returned, Game.staff.vehicles.size(), riders,
 		" ".join(genome), Game.research.completed, Game.events.completed.size(),
 		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)])
+	if _args.has("forest"):
+		# Overgrazing: trees browsed to death in all, the forest, patches grazed under a quarter.
+		print("FOREST %d died=%d %s grazed=%d" % [day - 1, Game.wildlife.trees_died, Game.wildlife.forest_text(), Game.livestock.bare_patches(0.25)])
 	if _args.has("fin"):
 		var f: Array[String] = []
 		for k: String in Game.finance_yesterday:

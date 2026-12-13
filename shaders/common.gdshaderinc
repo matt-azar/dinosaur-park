@@ -28,14 +28,32 @@ float grass_left(vec2 xz) {
 	return textureLod(graze_tex, xz / graze_world, 0.0).r;
 }
 
-// Leaves left on the tree standing at `xz` (its root), 0..1.
-float leaves_left(vec2 xz) {
+// The tree standing at `xz` (its root) as browsing has left it: x the leaves
+// left 0..1 (Wildlife.browse), y its life (Wildlife.life: 1 healthy, lower as
+// browsing strains it, 0 a dead snag).
+vec2 tree_state(vec2 xz) {
 	if (graze_world <= 0.0) {
-		return 1.0;
+		return vec2(1.0);
 	}
 	// A texel a 2 m cell (Game.CELL).
 	float cells = graze_world * 0.5;
-	return textureLod(browse_tex, (floor(xz * 0.5) + 0.5) / cells, 0.0).r;
+	return textureLod(browse_tex, (floor(xz * 0.5) + 0.5) / cells, 0.0).rg;
+}
+
+float leaves_left(vec2 xz) {
+	return tree_state(xz).x;
+}
+
+// A strained tree's leaves (`leaf`: a green texel) dull and yellow; a dead
+// one has none (`keep` set to 0) and its bark grays.
+vec3 tree_life_color(vec3 c, bool leaf, float life, inout float keep) {
+	float dead = 1.0 - smoothstep(0.03, 0.12, life);
+	if (leaf) {
+		keep *= 1.0 - step(0.5, dead);
+		return mix(c, c * vec3(1.12, 0.98, 0.55), (1.0 - life) * 0.75);
+	}
+	float lum = dot(c, vec3(0.3, 0.5, 0.2));
+	return mix(c, vec3(lum * 1.12, lum * 1.08, lum * 1.02), dead * 0.85);
 }
 
 // Grass browned toward straw in the dry season (`k` varies it over the ground).

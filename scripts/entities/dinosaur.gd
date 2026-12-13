@@ -1693,7 +1693,7 @@ func _decide() -> void:
 	# ranging far in desperation died of thirst on the way).
 	if thirst > dry and (thirst >= hunger or thirst > THIRST_FIRST) and _go_drink():
 		return
-	if hunger > appetite and _go_eat(forage and hunger < 0.65):
+	if hunger > appetite and _go_eat():
 		return
 	if thirst > dry and _go_drink():
 		return
@@ -1721,13 +1721,15 @@ func _decide() -> void:
 		routine.choose()
 
 
-func _go_eat(prefer_browse := false) -> bool:
+func _go_eat() -> bool:
 	var map := Game.map
 	var my_r := map.region_of(cell())
 	if my_r < 0:
 		return false
 	if Game.reserve:
 		return _wild_eat(my_r)
+	if not is_carnivore():
+		return _land_eat(my_r)
 	# A fisher takes half its food from the water: fish when fish is due,
 	# unless the water has lately come up empty (`fish_poor`).
 	if fishes() and fish_balance <= 0.0 and fish_poor <= 0.0:
@@ -1735,40 +1737,55 @@ func _go_eat(prefer_browse := false) -> bool:
 			return true
 		if hunger < 0.75 and swims():
 			return false
-	if is_carnivore():
-		var carc := _find_carcass(my_r)
-		if carc != null and not _shuns(carc) and _route_to(carc.cell()):
-			_target = carc
-			_food_kind = "carcass"
+	var carc := _find_carcass(my_r)
+	if carc != null and not _shuns(carc) and _route_to(carc.cell()):
+		_target = carc
+		_food_kind = "carcass"
+		state = State.TO_FOOD
+		return true
+	if Game.livestock != null:
+		var left := Game.livestock.nearest(position, my_r, true)
+		if left != null and not _shuns(left) and _route_to(left.cell()):
+			_target = left
+			_food_kind = "goat"
 			state = State.TO_FOOD
 			return true
-		if Game.livestock != null:
-			var left := Game.livestock.nearest(position, my_r, true)
-			if left != null and not _shuns(left) and _route_to(left.cell()):
-				_target = left
-				_food_kind = "goat"
-				state = State.TO_FOOD
-				return true
-			# An ambusher waits for its meat in the water until it is really hungry.
-			if hunger < 0.75 and water_habitat.lurk(self) > 0:
-				return state == State.TO_SWIM
-			var goat := _find_goat(my_r)
-			if goat != null:
-				_start_hunt(goat)
-				return true
-	if prefer_browse and _go_browse(my_r):
+		# An ambusher waits for its meat in the water until it is really hungry.
+		if hunger < 0.75 and water_habitat.lurk(self) > 0:
+			return state == State.TO_SWIM
+		var goat := _find_goat(my_r)
+		if goat != null:
+			_start_hunt(goat)
+			return true
+	# Nothing else on land: a starving fisher fishes whatever the balance.
+	if fishes() and hunger > 0.75 and fish_poor <= 0.0 and _go_fish():
 		return true
-	# A giant tree in reach is what a Brachiosaurus would rather eat from.
-	if _nearest_giant(my_r, 16) != ParkMap.NO_CELL and _go_browse(my_r):
+	# With a Livestock Feeder it waits for the next goat before turning on
+	# the animals it lives with, until it is nearly starving.
+	if hunger < 0.85 and Livestock.feeders_in(my_r) > 0:
+		return false
+	# Driven off by the herd's defenders: it leaves them be for a while.
+	var prey := _find_prey(my_r) if _hunt_rest <= 0.0 else null
+	if prey != null:
+		_start_hunt(prey)
 		return true
+	return false
+
+
+## A Herbivore Feeder of its exhibit (`r`), for when the land is eaten down.
+## A reserve has none.
+func _go_feeder(r: int) -> bool:
+	if is_carnivore():
+		return false
+	var map := Game.map
 	var best_b: Building = null
 	var best_c := Vector2i.ZERO
 	var best_d := INF
 	for b in Game.buildings:
-		if is_carnivore() or b.data.get("kind", "") != "feeder" or b.data.get("diet", "") != data["diet"]:
+		if b.data.get("kind", "") != "feeder" or b.data.get("diet", "") != data["diet"]:
 			continue
 		for c in map.access_cells(b, "dino"):
-			if map.region_of(c) != my_r:
+			if map.region_of(c) != r:
 				continue
 			var dist := position.distance_squared_to(map.cell_center(c))
 			if dist < best_d:
@@ -1780,21 +1797,7 @@ func _go_eat(prefer_browse := false) -> bool:
 		_food_kind = "feeder"
 		state = State.TO_FOOD
 		return true
-	if is_carnivore():
-		# Nothing else on land: a starving fisher fishes whatever the balance.
-		if fishes() and hunger > 0.75 and fish_poor <= 0.0 and _go_fish():
-			return true
-		# With a Livestock Feeder it waits for the next goat before turning on
-		# the animals it lives with, until it is nearly starving.
-		if hunger < 0.85 and Livestock.feeders_in(my_r) > 0:
-			return false
-		# Driven off by the herd's defenders: it leaves them be for a while.
-		var prey := _find_prey(my_r) if _hunt_rest <= 0.0 else null
-		if prey != null:
-			_start_hunt(prey)
-			return true
-		return false
-	return not prefer_browse and _go_browse(my_r)
+	return false
 
 
 ## A reserve: hunters take a carcass or a kill within their senses, the rest
@@ -1867,13 +1870,20 @@ func _wild_eat(r: int) -> bool:
 		if desperate() and _range_far():
 			return true
 		return false
-	# Browsers feed from trees, grazers from grass, some from both (Wildlife.ECO
-	# "browse"). A pure browser grazes only when it is starving.
+	return _land_eat(r)
+
+
+## What herbivores eat, in a park and a reserve alike (Matt, 2026-12-13: one
+## way for both, so overgrazing shows in parks too). Browsers feed from trees,
+## grazers from grass, some from both (Wildlife.ECO "browse"); a pure browser
+## grazes only when it is starving. Only where the land in reach is eaten down
+## does it go to a Herbivore Feeder (`_go_feeder`, parks).
+func _land_eat(r: int) -> bool:
 	var share := Wildlife.browse_share(species)
 	if share > 0.0 and Animals.rng.randf() < share and _go_browse(r):
 		return true
 	if share >= 1.0 and hunger < 0.85:
-		return _go_browse(r)
+		return _go_browse(r) or _go_feeder(r)
 	var here := cell()
 	if Game.livestock.pasture(here) >= 0.25:
 		_route.clear()
@@ -1890,6 +1900,8 @@ func _wild_eat(r: int) -> bool:
 		state = State.TO_FOOD
 		return true
 	if share > 0.0 and _go_browse(r):
+		return true
+	if _go_feeder(r):
 		return true
 	return desperate() and _range_far()
 
@@ -1914,10 +1926,10 @@ func _range_far() -> bool:
 
 
 func _go_browse(r: int) -> bool:
-	var tree_c := _nearest_giant(r, 24 if Game.reserve else 16)
+	var tree_c := _nearest_giant(r, 24)
 	if tree_c == ParkMap.NO_CELL:
 		tree_c = _nearest_tree(r, 10)
-	if tree_c == ParkMap.NO_CELL and Game.reserve and hunger > 0.5:
+	if tree_c == ParkMap.NO_CELL and hunger > 0.5:
 		tree_c = _nearest_tree(r, 24)
 	if tree_c == ParkMap.NO_CELL:
 		return false
@@ -2245,7 +2257,7 @@ func _nearest_tree(r: int, radius: int, giants := false) -> Vector2i:
 	var map := Game.map
 	var my := cell()
 	var best := ParkMap.NO_CELL
-	var best_d := 1 << 30
+	var best_d := INF
 	var tall := reaches_giants()
 	for dz in range(-radius, radius + 1):
 		for dx in range(-radius, radius + 1):
@@ -2257,11 +2269,14 @@ func _nearest_tree(r: int, radius: int, giants := false) -> Vector2i:
 				continue
 			if (kind == ParkMap.TREE_GIANT and not tall) or (giants and kind != ParkMap.TREE_GIANT):
 				continue
-			if Game.reserve and Game.wildlife.browse(c) < 0.25:
-				continue   # stripped: its leaves grow back in a few days
-			var dist := dx * dx + dz * dz
-			if dist < best_d:
-				best_d = dist
+			var left: float = Game.wildlife.browse(c)
+			if left < 0.25:
+				continue   # stripped (or dead): its leaves grow back in a few days
+			# The leafier tree a little further off before a thin one close by,
+			# so a herd spreads over its trees instead of stripping the nearest.
+			var score := (dx * dx + dz * dz + 4.0) / (left * left)
+			if score < best_d:
+				best_d = score
 				best = c
 	return best
 
@@ -3181,11 +3196,8 @@ func _act(dt: float) -> void:
 					if not _can_browse():
 						state = State.IDLE
 						return
-					if Game.reserve:
-						if not _strip(_browse_tree, dt):
-							return
-					else:
-						hunger -= bite * (GIANT_BITE if map.is_giant(_browse_tree) else 0.8)
+					if not _strip(_browse_tree, dt):
+						return
 				"graze":
 					if not _crop(cell(), dt):
 						return
@@ -3303,8 +3315,8 @@ func _act(dt: float) -> void:
 			routine.act(dt)
 
 
-## A reserve: eats from the pasture at `c` (Livestock.pasture, the grass the
-## goats and pigs share), a full stomach in about twenty seconds. False once
+## Eats from the pasture at `c` (Livestock.pasture, the grass the goats and
+## pigs share), a full stomach in about twenty seconds. False once
 ## the patch is bare: it looks for better ground.
 func _crop(c: Vector2i, dt: float) -> bool:
 	var kg := minf(stomach() * dt / 20.0, hunger * stomach())
@@ -3316,9 +3328,9 @@ func _crop(c: Vector2i, dt: float) -> bool:
 	return true
 
 
-## Leaves off the tree at `c`, as `_crop` takes grass.
+## Leaves off the tree at `c`, as `_crop` takes grass (faster at a giant).
 func _strip(c: Vector2i, dt: float) -> bool:
-	var kg := minf(stomach() * dt / 20.0, hunger * stomach())
+	var kg := minf(stomach() * dt / 20.0 * (GIANT_BITE if Game.map.is_giant(c) else 1.0), hunger * stomach())
 	var got: float = Game.wildlife.take_browse(c, kg / Wildlife.BROWSE_KG) * Wildlife.BROWSE_KG
 	eat_kg(got)
 	if got < kg * 0.3:
