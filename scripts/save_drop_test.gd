@@ -2,10 +2,10 @@ class_name SaveDropTest
 extends Node
 ## --savedroptest: what a load used to drop (docs/concepts/saves.md).
 ##
-## One run, a park and then a reserve. The park is where the later items are
-## proved. This part is the owner's body: set it, save to the hidden "test"
-## slot, load, and read it back, including the first walk after the load.
-## Prints SAVEDROPTEST PASS.
+## One run, a park and then a reserve. In the park a dead goat is saved under
+## "carcasses" and comes back dead and edible. In the reserve the owner's body
+## is set, saved to the hidden "test" slot, loaded and read back, including
+## the first walk after the load. Prints SAVEDROPTEST PASS.
 
 var main: Node
 var failures: Array[String] = []
@@ -41,17 +41,83 @@ func _process(_delta: float) -> void:
 	if phase == "" or phase == "reserve":
 		if not Game.reserve:
 			_done = true
-			Game.test_state["phase"] = "reserve"
-			Game.pending_reserve = true
-			Game.pending_load = {}
-			Loading.reload(get_tree())
+			_save_carcass()
 			return
 		_done = true
 		_save_body()
 		return
+	if phase == "carcass":
+		_done = true
+		_check_carcass()
+		return
 	if phase == "body":
 		_done = true
 		_check_body()
+
+
+## A dead goat, saved on its own and not among the living.
+func _save_carcass() -> void:
+	var stand := _find_stand()
+	if stand == ParkMap.NO_CELL or Game.livestock == null:
+		failures.append("no ground for a carcass")
+		_finish()
+		return
+	var goat := Stock.new()
+	goat.kind = "goat"
+	goat.growth = 1.0
+	goat.age = 3.0
+	goat.male = false
+	goat.number = 7
+	goat.place(Game.map.cell_center(stand))
+	goat.heading = 0.8
+	goat.dead = true
+	goat._k.stock_die(goat.row)
+	goat.meat = 12.5
+	goat.cause = "shot"
+	goat.vulture_t = 4.0
+	goat._dead_time = 20.0
+	Game.entities.add_child(goat)
+	Game.livestock.animals.append(goat)
+	Game.livestock.carcasses.append(goat)
+	Game.livestock._counter = maxi(Game.livestock._counter, goat.number)
+	Game.test_state["phase"] = "carcass"
+	if not SaveSystem.save("test"):
+		failures.append("the carcass save was not written")
+		_finish()
+		return
+	SaveSystem.load_slot("test", get_tree())
+
+
+func _check_carcass() -> void:
+	var saved := SaveSystem.read("test")
+	var stock: Dictionary = saved.get("livestock", {})
+	var living: Array = stock.get("animals", [])
+	var filed: Array = stock.get("carcasses", [])
+	var among := false
+	for row in living:
+		if row is Array and row.size() > 0 and String(row[0]) == "goat":
+			among = true
+	_check(not among, "the dead goat is not saved among the living")
+	_check(filed.size() == 1 and filed[0] is Dictionary and is_equal_approx(float(filed[0].get("meat", 0.0)), 12.5), "the save keeps one carcass with its meat")
+	var goat: Stock = null
+	for a in Game.livestock.animals:
+		if a.dead and a.kind == "goat" and a.number == 7:
+			goat = a
+	_check(goat != null and goat.dead and is_equal_approx(goat.meat, 12.5) and goat.cause == "shot", "the goat is back, dead, shot, with 12.5 kg on it")
+	if goat != null:
+		_check(is_equal_approx(goat.vulture_t, 4.0) and is_equal_approx(goat._dead_time, 20.0), "the vultures' time and how long it has lain")
+		_check(Game.livestock.carcasses.has(goat), "it is a carcass the park still counts")
+		_check(Carcass.nearest(goat.position, Carcass.ANY, 4.0, Carcass.STOCK) == goat, "a carnivore can still find it")
+		var pack := Game.player.pack
+		Camp.cut_meat(Game.player, goat)
+		_check(int(pack["raw"]) == 2 and is_equal_approx(goat.meat, 12.5 - 2.0 * Camp.PORTION_KG), "the owner can still cut meat from it")
+	if not failures.is_empty():
+		_finish()
+		return
+	Game.test_state["phase"] = "reserve"
+	Game.pending_reserve = true
+	Game.pending_load = {}
+	Loading.reload(get_tree())
 
 
 ## A dry cell with nothing built on it, or NO_CELL.

@@ -1099,7 +1099,16 @@ func to_dict() -> Dictionary:
 		for v in Game.staff.vehicles:
 			if not v.caught.is_empty():
 				rows.append(v.caught)
-	return {"animals": rows, "timers": timers, "counter": _counter, "pasture": eaten, "shot_today": shot_today, "bands": _bands}
+	# Dead goats and pigs, apart from "animals": an older build would read a row there as alive.
+	var carrion: Array = []
+	for a in animals:
+		if a.dead and is_instance_valid(a) and not a.is_queued_for_deletion():
+			carrion.append({"row": a.to_row(), "meat": snappedf(a.meat, 0.01), "cause": a.cause,
+				"vulture_t": snappedf(a.vulture_t, 0.01), "dead_time": snappedf(a._dead_time, 0.1)})
+	var out := {"animals": rows, "timers": timers, "counter": _counter, "pasture": eaten, "shot_today": shot_today, "bands": _bands}
+	if not carrion.is_empty():
+		out["carcasses"] = carrion
+	return out
 
 
 func from_dict(d: Dictionary) -> void:
@@ -1133,6 +1142,30 @@ func from_dict(d: Dictionary) -> void:
 		if a.mother_number >= 0 and a.growth < 1.0 and by_number.has(a.mother_number) and by_number[a.mother_number] != a:
 			a.mother = by_number[a.mother_number]
 		a.mother_number = -1
+	# After the living animals, so their random draws stay what they were, and a
+	# living young is not given a dead mother. No new draw here.
+	for raw in d.get("carcasses", []):
+		if typeof(raw) != TYPE_DICTIONARY:
+			continue
+		var saved: Dictionary = raw
+		var row: Array = saved.get("row", [])
+		if row.size() < 13 or not Stock.KINDS.has(String(row[0])):
+			continue
+		var body := Stock.new()
+		body.from_row(row)
+		body.region = Game.map.region_of(body.cell())
+		body.dead = true
+		body._k.stock_die(body.row)
+		body.meat = float(saved.get("meat", body.meat))
+		body.cause = String(saved.get("cause", ""))
+		body.vulture_t = float(saved.get("vulture_t", 0.0))
+		body._dead_time = float(saved.get("dead_time", 0.0))
+		body.mother = null
+		body.mother_number = -1
+		_counter = maxi(_counter, body.number)
+		Game.entities.add_child(body)
+		animals.append(body)
+		carcasses.append(body)
 	var timers: Dictionary = d.get("timers", {})
 	for b in Game.buildings:
 		var key := "%d,%d" % [b.origin.x, b.origin.y]
