@@ -1,12 +1,13 @@
 # Living Paleoart world palette
 
-Status: open
+Status: done
 
 ## Done
 - `a3953b6` claimed codex-3.
 - `bf21230` added the named sRGB swatches in `scripts/util/palette.gd`, set water colors when Looks creates the material, painted the clothing rows once at texture warm-up and recolored the hazard bands.
 - `7ec8339` recorded the baseline and first stage.
 - `1ffb742` moved the ground ramps, paving, grass cards, stones, flower colors, road markings and sign paint onto Palette. Terrain and grass use the same drying function and cached material parameters.
+- `d944a7d` recorded the paired timings and guest-row comparison.
 
 ## Measured
 
@@ -39,7 +40,10 @@ The ordinary `TICKS 1500` lines matched byte for byte (habits 3665561033, money 
 - First stage passed `godot --headless --path . --import`, `tools/test/run_all.sh -q` (17/17) and `NO_BUILD=1 tools/test/run_all.sh -k terrain` (1/1). No test matches `ground`.
 - Second stage passed `native/build.sh`, the headless import, `NO_BUILD=1 tools/test/run_all.sh -q` (17/17) and `NO_BUILD=1 tools/test/run_all.sh -k terrain` (1/1). An inline Python comparison matched all 45 distinct palette hex values to the guide, checked base and accent HSV limits and verified the vertex decode on 303 samples before quantization.
 
+- `tools/test/run_all.sh` passed 114/116 in 11 min 50 s. Both failures passed on the unchanged build with `NO_BUILD=1 tools/test/run_all.sh -j 1 -k 'dinotest|threadguests'` (2/2). The 1,000-animal stress case took 73,556 µs in parallel and 10,673 µs on retry against a 20,000 µs limit. The logs are under `tmp/dinopark-tests` and `retest/dinopark-tests` in the cache above.
+
 ## Left
+- Investigate intermittent `threadguests` separately. The full run gave guest hashes `20ab3fcf` and `e68528da` with one and eight threads and money 1344557 and 1345464. Both thread counts in the serial test run gave `20ab3fcf` and 1344557. The cause is unconfirmed. This is separate from the 1,500-tick drawing comparison.
 - Review `scripts/entities/seating.gd:154` separately. It uses the leader’s instance ID to choose among seats. Loading resources can shift those IDs. That is a likely explanation for the rider drawing differences above. No seating changes here.
 - Staff uniforms need khaki and deep teal in the people textures.
 - `xvfb-run` is missing. No installs, on-screen runs, five-camera pictures or renderer counts. A headless dummy renderer cannot measure draws.
