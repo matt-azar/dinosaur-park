@@ -72,7 +72,7 @@ Matt, 21:51 UTC: Codex has shown it knows its way around this codebase, so it ge
 ## Codex
 
 Task: codex-7
-Status: ready
+Status: claimed
 
 **Living Paleoart museum plates.** Bring the shared interface theme to the Esc menu, management windows and inspector. Claim `scripts/ui/` theme and panel files, `assets/fonts/` for the two OFL fonts and licenses, `docs/art-direction.md`, `docs/concepts/advisers-ui.md` and `docs/handoffs/paleoart-plates.md`. Keep text readable across states and UI scales. Save before and after contact sheets offscreen, check layout and measure with the standing mandate's flags. Run the import, quick tier, menu, hover and scroll tests and full suite with `-j 4`. Leave icons and portraits for later.
 
