@@ -49,6 +49,7 @@ func check_species(species: String) -> void:
 	measure_drift(species, animal, skeleton)
 	measure_drift(species, animal, skeleton, 1.0)
 	measure_drift(species, animal, skeleton, -1.0)
+	check_stop(species, animal, skeleton)
 	check_lag(species, animal)
 	animal.roar()
 	for frame in 150:
@@ -226,3 +227,40 @@ func check_lag(species: String, animal: DinoModel) -> void:
 		if not ok or animal._neck_lag.x <= 0.0:
 			failures += 1
 			push_error("%s turn or braking lag at %d fps" % [species, fps])
+
+
+## Braking on a bend can freeze a foot halfway through stance. Releasing
+## the whole offset in one frame made an ankle jump by half a hip height.
+func check_stop(species: String, animal: DinoModel, sk: Skeleton3D) -> void:
+	var data: Dictionary = Game.SPECIES[species]
+	var ground := func(x: float, z: float) -> float: return 0.15 * sin(0.42 * x) + 0.24 * sin(0.32 * z)
+	var dt := 1.0 / 60.0
+	var previous := {}
+	var peak := 0.0
+	animal.position = Vector3(5.0, 0.0, 5.0)
+	animal._phase = 0.0
+	animal._time = 0.0
+	animal._stride = 0.0
+	for frame in 600:
+		var t := frame * dt
+		var speed := float(data.run_speed) * smoothstep(0.3, 2.5, t) * (1.0 - smoothstep(7.0, 9.0, t))
+		animal.turn_rate = 0.6 * sin(t * 1.8) * smoothstep(0.0, 1.0, speed)
+		animal.rotation.y += animal.turn_rate * dt
+		animal.position += animal.basis.z.normalized() * speed * dt
+		animal.position.y = ground.call(animal.position.x, animal.position.z)
+		animal.animate(dt, speed / float(data.walk_speed), false, 0.0, false, DinoModel.Attention.NEUTRAL, 0.0, ground)
+		if t < 8.5:
+			continue
+		for i in sk.get_bone_count():
+			if sk.get_bone_name(i).begins_with("foot_"):
+				var ankle := sk.global_transform * sk.get_bone_global_pose(i).origin
+				if speed < 0.1 and previous.has(i):
+					peak = maxf(peak, ankle.distance_to(previous[i]))
+				previous[i] = ankle
+	var jump := peak / (animal._hip * animal._size)
+	if jump > 0.12 or previous.is_empty():
+		failures += 1
+		push_error("%s foot jumped while stopping" % species)
+	print("STOP %-15s %.1f%% of hip height per frame" % [species, jump * 100.0])
+	animal.position = Vector3.ZERO
+	animal.rotation = Vector3.ZERO

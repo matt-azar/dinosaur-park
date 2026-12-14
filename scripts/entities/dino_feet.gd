@@ -56,20 +56,22 @@ func plant(sk: Skeleton3D, floor_y: Callable, cycles: float, run: float, stride:
 		var phase := cycles + leg.offset - step
 		var goal := at
 		var contact := 1.0 - smoothstep(duty, duty + 0.15, phase) + smoothstep(0.85, 1.0, phase)
-		if stride < 0.95:
+		if stride <= 0.0:
 			leg.step = -1
 			leg.release = Vector3.ZERO
-			contact = 1.0
 		elif phase <= duty:
-			if leg.step != step or leg.anchor.distance_squared_to(at) > height * height * 0.25:
+			if leg.step != step:
 				leg.anchor = at
 				leg.step = step
-			goal.x = leg.anchor.x
-			goal.z = leg.anchor.z
-			leg.release = goal - at
-		elif leg.step == step:
-			# Ease the last contact correction away as the foot comes forward.
-			goal += leg.release * (1.0 - smoothstep(duty, duty + 0.25, phase))
+			# A sharp turn or a change of pace can pull the ankle out of
+			# reach. Let it slip at the limit instead of snapping back.
+			var offset := leg.anchor - at
+			offset.y = 0.0
+			leg.release = offset.limit_length(0.38 * height)
+		if leg.step == step:
+			# Fade with the stride even when stopping freezes the cycle.
+			var weight := stride * (1.0 - smoothstep(duty, duty + 0.25, phase))
+			goal += leg.release * weight
 		var ground: float = floor_y.call(goal.x, goal.z)
 		var rise := clampf(ground - world.origin.y, -0.28 * height, 0.28 * height)
 		var sole_y := world.origin.y + leg.sole * scale
@@ -88,4 +90,4 @@ func plant(sk: Skeleton3D, floor_y: Callable, cycles: float, run: float, stride:
 			sk.set_bone_pose_position(leg.shin, upper * stretch)
 			sk.set_bone_pose_position(leg.foot, lower * stretch)
 		BoneIK.two_bone(sk, leg.thigh, leg.shin, leg.foot, target)
-		BoneIK.set_global(sk, leg.foot, Basis(Quaternion.IDENTITY.slerp(tilt, contact)) * pose.basis)
+		BoneIK.set_global(sk, leg.foot, Basis(Quaternion.IDENTITY.slerp(tilt, lerpf(1.0, contact, stride))) * pose.basis)
