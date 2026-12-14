@@ -85,7 +85,10 @@ else
 	want_godot || { echo "setup: godot did not install" >&2; exit 1; }
 	say "installed $(godot --version | head -1) at ~/.local/bin/godot"
 fi
-ln -sf "$ROOT/play" "$HOME/.local/bin/dinopark"
+# `dinopark` keeps pointing at the first checkout that set it up (Matt's own), so a
+# second clone for another agent does not take the command over; a broken link
+# (a moved checkout) is replaced.
+[ -e "$HOME/.local/bin/dinopark" ] || ln -sf "$ROOT/play" "$HOME/.local/bin/dinopark"
 
 # --- Zig and the native library ---------------------------------------------
 if [ $NATIVE = 1 ]; then

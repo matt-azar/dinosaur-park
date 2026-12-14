@@ -22,10 +22,12 @@ The desktop game is the product. A browser build exists as a reduced edition and
 ## 2. First hour
 
 1. `git checkout dev && git pull`, read `CLAUDE.md`, then `docs/handoffs/ACTIVE.md` and claim your area (rule in `CLAUDE.md`, "Working beside other agents").
-2. `tools/setup.sh`: Godot 4.7 into `~/.local/opt` linked as `~/.local/bin/godot`, `./play` linked as `dinopark`, Zig 0.17.1 (from a PyPI wheel, sha256 checked, Linux x86_64 and aarch64), `native/build.sh`, then `godot --headless --path . --import`, which fails on any script error. A minute with a warm cache, a few minutes the first time. Rerunning skips what is done. Cache: `$DINOPARK_CACHE`, else `/mnt/project-files/tool-cache` in a Claude cloud container, else `~/.cache/dinopark`. `--meshopt` and `--speech` add the model and voice tools (section 12).
+2. `tools/setup.sh`: Godot 4.7 into `~/.local/opt` linked as `~/.local/bin/godot`, `./play` linked as `dinopark` (only if that link is missing or broken, so it stays on Matt's checkout), Zig 0.17.1 (from a PyPI wheel, sha256 checked, Linux x86_64 and aarch64), `native/build.sh`, then `godot --headless --path . --import`, which fails on any script error. A minute with a warm cache, a few minutes the first time. Rerunning skips what is done. Cache: `$DINOPARK_CACHE`, else `/mnt/project-files/tool-cache` in a Claude cloud container, else `~/.cache/dinopark`. `--meshopt` and `--speech` add the model and voice tools (section 12).
 3. `./play --demo` opens a test park on screen. `./play` alone opens the title menu. `./play` rebuilds the native library when `native/src` is newer than it and reimports when any file is newer than the last import.
 4. `tools/test/run_all.sh -q` (17 tests, about a minute on 4 cores) must pass before you change anything.
 5. After a pull that changed `native/src`, run `native/build.sh`. After a pull that added scripts, run `godot --headless --path . --import`: without it a new `class_name` gives parse errors and a run can hang.
+
+Where you run decides what you may do: an agent on Matt's computer works in a clone of its own, never in his checkout, and runs benchmarks only with user folders of its own; a cloud container does code, headless tests and docs, and its frame times are not measurements. The details and commands: `docs/handoffs/assignments.md`, "Local and cloud".
 
 ## 3. A frame and a tick
 

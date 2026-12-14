@@ -4,7 +4,7 @@ Matt's coordinator (a Claude session) writes your current task here. Read this f
 
 ## Rules for every assignment
 
-1. **Set up and read.** `git checkout dev && git pull --rebase`, then `tools/setup.sh` (first time on a machine, or after a pull that changed `native/src`). Read `CLAUDE.md` in full and `docs/orientation.md` (at least sections 1, 2, 11, 13 and 15 for a docs task).
+1. **Set up and read.** In your own clone ("Local and cloud" below): `git checkout dev && git pull --rebase`, then `tools/setup.sh` (first time on a machine, or after a pull that changed `native/src`). Read `CLAUDE.md` in full and `docs/orientation.md` (at least sections 1, 2, 11, 13 and 15 for a docs task).
 2. **Claim first.** Add your line to `docs/handoffs/ACTIVE.md` (format at the top of that file), commit it alone as `Claim: <area>`, rebase onto the latest `dev` and push, before you change anything else. If the rebase conflicts in `ACTIVE.md`, keep every line.
 3. **Stay in your files.** Change only the files your task lists. Never touch the files claimed in `ACTIVE.md` by others (vehicle collision, the animation overhaul), `assets/parks/` (Matt's own saves), `CLAUDE.md`, `AGENTS.md`, `docs/orientation.md` or this file. If you find something wrong outside your files, write it under **Left** in your handoff rather than fix it.
 4. **One branch, `dev`.** No other branches, no pull requests. Rebase onto the latest `dev` right before each push. Push each working stage, not one big push at the end.
@@ -12,6 +12,29 @@ Matt's coordinator (a Claude session) writes your current task here. Read this f
 6. **Tests.** Changes to `.gd` files, comments included: `godot --headless --path . --import` (must show no script errors), then `tools/test/run_all.sh -q` (17 tests) before pushing. Changes to `.md` files only: no tests needed.
 7. **Handoff.** Keep `docs/handoffs/<your handoff file>` current as you push, with the headings Done (each commit and what it did), Measured, Choices made (calls you made that Matt has not confirmed), Tests, Left. First line under the title: `Status: working` while you work, `Status: done` when finished.
 8. **Finish.** In your last push: the handoff says `Status: done`, your line is out of `ACTIVE.md`, and your status line below says `done` with the last commit. Then tell Matt in one line that you are done, and stop.
+
+## Local and cloud
+
+Where you run decides what you may do.
+
+- **On Matt's computer (`dellpc`): a clone of your own.** Never work in Matt's checkout (`~/Projects/dinosaur-park`): his uncommitted edits live there. One agent per clone. Make yours once, then work only in it (`-grok` for Grok Build):
+
+  ```sh
+  git clone -b dev "$(git -C ~/Projects/dinosaur-park remote get-url origin)" ~/Projects/dinosaur-park-codex
+  cd ~/Projects/dinosaur-park-codex && tools/setup.sh
+  ```
+
+  Setup shares the download cache (`~/.cache/dinopark`), so a second clone is quick, and it leaves the `dinopark` command pointing at Matt's checkout. If you are ever told to work in Matt's checkout instead, only do it while `git status` there is clean and no other agent is working in it.
+- **Commits from `dellpc`** carry the git identity Matt sets up on that machine. Your `Agent:` line says which agent wrote them.
+- **Benchmarks, screenshots and anything that needs a real GPU** run only on a local machine, never in the cloud, and never with Matt's own user folder: give the run folders of its own so it cannot touch his settings, saves or achievements, and keep them between runs so the shader cache stays warm. Ask Matt before a benchmark: it takes over the screen and the GPU for several minutes.
+
+  ```sh
+  U=~/.cache/dinopark/agent-user/codex; mkdir -p $U/data $U/config $U/cache
+  XDG_DATA_HOME=$U/data XDG_CONFIG_HOME=$U/config XDG_CACHE_HOME=$U/cache ./play --benchmark=all
+  ```
+
+  The report is then in `$U/data/godot/app_userdata/Dinosaur Park/benchmarks/`. Headless tests need nothing of this: `run_all.sh` gives each test its own folders.
+- **In a cloud container** (software rendering, no GPU): code, headless tests and docs. Frame times there are not measurements. For a performance change compare `--framecost`'s per-system `COST` lines before and after, and leave frame rates to a local run.
 
 How to fix a doc (both tasks): check every claim against the code before you change it, since the list below is a starting point and may itself be wrong. Correct what is wrong now. Keep the dated history: these docs record who decided what and when, so where an old statement was true then and is superseded now, add a short "since <date>: ..." note beside it rather than delete it. While you are in a file, fix any other statement in it that the code contradicts, and say so in your handoff. American spelling, plain direct sentences, no new rules. The machine Matt called `omarchy` is now `dellpc`: where a doc names the machine, write `dellpc` (keep `omarchy` only inside quoted command output or file names that really have it).
 
