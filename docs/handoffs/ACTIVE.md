@@ -11,5 +11,4 @@ Line format: `- YYYY-MM-DD · agent · area · files · handoff`
 
 ## Claimed
 
-- 2026-12-14 · Grok Build · Living Paleoart light and grade · `scripts/main.gd` (`_setup_environment`, `_update_sky`, `night_at`), `scripts/world/grade.gd`, `shaders/sky.gdshader`, `scripts/day_test.gd` only if the sun path breaks it · `docs/handoffs/paleoart-light.md`
 - 2026-12-14 · animation overhaul (outside agent, reviewed by Claude; code on `dev`) · dinosaur foot placement, gaits, neck and tail lag, vehicle wheels: waiting on Matt's live check in walk mode and benchmarks on `dellpc` and `mjapc`, no agent working on it now. Ask Matt before changing how these look · `scripts/entities/dino_model.gd`, `dino_feet.gd`, `wheel_set.gd`, `owner_body.gd`, `scripts/util/bone_ik.gd` · `docs/handoffs/animation-overhaul.md`

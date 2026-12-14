@@ -82,29 +82,20 @@ Tests: `bash -n` on each script you change. Then the quick tier with `TMPDIR` on
 
 ## Grok Build
 
-Task: grok-3
-Status: claimed
+Task: grok-4
+Status: ready
 
-**Task: Living Paleoart, step 2: the grade, the sun, the sky and the haze.** Handoff file: `docs/handoffs/paleoart-light.md`. Area for your `ACTIVE.md` line: "Living Paleoart light and grade".
+**Task: finish grok-3 (Living Paleoart light and grade).** Handoff file: `docs/handoffs/paleoart-light.md` (yours, already on `dev`). Area for your `ACTIVE.md` line: "Living Paleoart light and grade" (the coordinator took your old line out so the watcher could start you; claim again as usual).
 
-Why: Matt picked the Living Paleoart look (2026-12-14). Its light is warm and golden with teal and violet shadows, a lower sun, a painted sky and layered haze. Today the light is flat: the sun is high most of the day (`sun_angle` runs from 18 to 162 degrees, overhead at 14:00, and a park opens at 10:48), and depth fog washes out the strategy view when it is made denser.
-
-Read first: `docs/principles.md`, `docs/art-direction.md` in full (the style guide's **Light** and **Sky, haze and water** sections are your spec, its **What every preset keeps** your budget).
+Why: your grok-3 run pushed its work (`461a35d`, 15:37 ET) and was then killed at 15:51:07 ET during the full suite (`dinopark-agent-run: line 4: ... Killed  timeout --kill-after=120 ...`, exit 137), about 40 minutes into a 3-hour limit, so the limit did not stop it. At that moment Codex was finishing its own full suite with 8 jobs, and `/tmp` on this machine is a RAM disk that was full of test leftovers (about 6.2 GB). Codex is fixing the leftovers as codex-4.
 
 Do:
 
-1. **The grade:** a 3D lookup table in `env.adjustment_color_correction` (it works in the Compatibility renderer; adjustments are already on in `main._setup_environment`, so the table costs one lookup a pixel). The mood only: shadows toward teal and violet, lights toward ochre, black point lifted to a deep teal-violet, white point toward paper, midtones near neutral, no overall sepia or orange wash, and no hue-selective fixes (Codex fixes single colors at their source in the same hours, task codex-3). Build the table once, not each frame: bake it into an image under `assets/grade/` with a tool script, or build it fast at startup (a `PackedByteArray`, not 36,000 `set_pixel` calls) and say what it costs in ms. A starting point from the scratch prototype, 33 entries a side: luminance `lum = 0.3r + 0.55g + 0.15b`, then `c = c.lerp(Color(0.13, 0.22, 0.3), pow(1 - lum, 2) * 0.38)` and `c = c.lerp(Color(1.0, 0.86, 0.6), pow(lum, 2) * 0.22)`. On its own that came out too dark and muddy, so tune it with pictures.
-2. **The sun:** lower for most of the day, at most about 55 degrees up at midday, warm white at midday and gold early and late, moving smoothly through the twilight changeover that `_update_sky` already handles (read its comments: nothing may snap). Retune the sky fill (`amb_sky` toward violet-blue) and ground bounce (`amb_ground` toward ochre) to the guide. Prototype tints, as `color.lerp(target, weight)`: sun `(1.0, 0.84, 0.6)` 0.5, `amb_sky` `(0.5, 0.56, 0.82)` 0.6, `amb_ground` `(0.56, 0.44, 0.3)` 0.6.
-3. **The sky** (`shaders/sky.gdshader` and the colors `_update_sky` gives it): a painted gradient, warm at the horizon, teal-blue above, big soft clouds with warm tops and violet-gray undersides (the guide's sky row). Prototype tints: top `(0.3, 0.46, 0.7)` 0.7, horizon `(0.95, 0.87, 0.72)` 0.6, cloud lit `(1.0, 0.93, 0.8)` 0.6, cloud dark `(0.62, 0.58, 0.72)` 0.6.
-4. **The haze:** builds along the ground with distance, not with the camera's height, so the strategy view stays clear. Check whether this renderer supports `Environment.fog_height` and `fog_height_density` (Godot 4.7 docs and a picture) and use them with the exponential fog; never `FOG_MODE_DEPTH` (`CLAUDE.md`, renderer gotchas). Warm toward the sun, violet-blue away from it if it can be done without a new pass.
-5. Every case keeps working: night and a reserve's deep night (`Settings.night_share`), storms, indoors (`Game.indoors`), and each preset. Drawing only: the same `TICKS` checksum before and after.
-6. Measure: `--framecost` before and after, and the table's startup cost. GPU figures are Matt's to take later: under **Left**, ask for `./play --benchmark=all` on `dellpc` and `--benchmark=0` on `mjapc`.
+1. **Why it was killed.** Read the end of your run's log (`~/.local/state/dinopark-agents/logs/grok-grok-3-20261214-151003.log`) and, if you can read them without sudo, the kernel and user journals around 15:51 ET (`journalctl -k --since "2026-12-14 15:45" --until "2026-12-14 15:55"`, `journalctl --user` for the same window): an OOM kill, systemd-oomd, or something else. Write what you found under **Left** (or "not found" with what you checked). Change nothing outside your clone.
+2. **The full suite, gently:** `TMPDIR=$HOME/.cache/dinopark-agents/tmp/grok tools/test/run_all.sh -j 4` (make the folder first), so nothing lands in `/tmp` and it leaves room for Codex's tests. If a test fails, rerun only it with `-j 1 -k NAME`; if it fails again, decide whether your grok-3 change caused it (run the same test in a second worktree at `d944a7d`, the commit just before your `461a35d`, made under your TMPDIR and removed after) and fix it in your grok-3 files only (`scripts/main.gd`: `_setup_environment`, `_update_sky`, `night_at` and helpers beside them; `scripts/world/grade.gd`; `shaders/sky.gdshader`; `scripts/day_test.gd`). A failure that is not yours goes under **Left** with its log lines.
+3. **Finish** as the rules say: the handoff's **Tests** and **Left** current (keep everything already there, including the pictures item), `Status: done`, your line out of `ACTIVE.md`, your status line below `done` with the date and the last work commit.
 
-Your files, and only these: `scripts/main.gd` (only `_setup_environment`, `_update_sky`, `night_at` and new helpers beside them), a new `scripts/world/grade.gd` if the grade or the light table wants a file of its own, `shaders/sky.gdshader`, new files under `assets/grade/` and a tool script under `tools/grade/` if you bake the table, `scripts/day_test.gd` only if the sun path change breaks what it checks (say so), your handoff. Not `shaders/water.gdshader`, `shaders/terrain.gdshader`, `scripts/util/palette.gd` or any file of codex-3.
-
-Pictures: offscreen only, never on Matt's screen. `xvfb-run` with software OpenGL is allowed for this task (`CLAUDE.md`, Testing, "Screenshot"; about 3 fps, so keep runs short and one at a time). The five comparison pictures, before and after your change: `env -u WAYLAND_DISPLAY xvfb-run -a -s "-screen 0 1600x900x24" godot --path . --display-driver x11 --rendering-driver opengl3 --resolution 1600x900 -- --showcase --nohud --shots=tools/store/art_direction.json` (about two minutes, pictures in the run's user folder under `shots/art-direction/`; give it XDG folders of its own as in "Local and cloud"). Keep the pictures outside the repository and say where in the handoff. If `xvfb-run` is missing, do not install anything: write it under **Left** and check by values and tests.
-
-Tests: the import, the quick tier, `-k day` and `-k sky` if such tests exist, and the full suite once before your last push.
+Your files, and only these: `docs/handoffs/paleoart-light.md`, plus the grok-3 files above only if a test failure is yours. No new features, no tuning.
 
 ## Queued tasks
 
