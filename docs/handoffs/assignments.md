@@ -61,25 +61,27 @@ Where you run decides what you may do.
 
 ## Codex
 
-Task: codex-4
-Status: done 2026-12-14 (last work commit cde026a)
+Task: codex-5
+Status: ready
 
-**Task: test runs clean up after themselves, and agent runs keep their temporary files on disk.** Handoff file: `docs/handoffs/test-temp-cleanup.md`. Area for your `ACTIVE.md` line: "Test temp files".
+**Task: Living Paleoart, step 3: the fal style briefs and the first batch of buildings.** Handoff file: `docs/handoffs/paleoart-buildings.md`. Area for your `ACTIVE.md` line: "Living Paleoart buildings".
 
-Why (Matt, 2026-12-14): on `dellpc`, `/tmp` is a RAM disk with a quota per user. The agents' test runs filled it with about 6.2 GB, all written at 15:37 ET: `/tmp/dinopark-tests` held 3.3 GB and eight `/tmp/dinopark-user.*` folders held 360 to 400 MB each. Past the quota, other tools broke (the clipboard sync to `dellpc` failed with "Disk quota exceeded"). `run_all.sh` removes a test's user folder only when the test ends normally, so a run that is killed (the watcher's 3-hour limit, a timeout, Ctrl-C) leaves them all behind, eight at a time with `-j 8`.
+Why: Matt picked the Living Paleoart look (2026-12-14) and added $50 of fal credit for it. The buildings were generated with briefs written for the old "early-2000s console" look. `FAL_KEY` is in your environment (Matt set it, 2026-12-14). Xvfb is now installed on this machine, so pictures are possible (offscreen only, never on Matt's screen).
+
+Read first: `docs/principles.md`, `docs/art-direction.md` in full (the style guide, including "Palette in code"), `tools/environment/README.md`, `docs/concepts/building-art.md`.
 
 Do:
 
-1. **Find what is big.** Why is one test user folder about 400 MB (an imported-project or shader cache? saves? logs?), and what wrote 3.3 GB into `dinopark-tests` (one runaway log? kept folders?). If `/tmp/dinopark-tests` and the `/tmp/dinopark-user.*` folders on this machine are still there, look at them before anything removes them (`du -sh` by subfolder, the biggest files). Fix the cause where it is in `tools/test/`. If it is in game code, write it under **Left** with what you found.
-2. **`tools/test/run_all.sh` cleans up on every exit.** A trap on EXIT, INT, TERM and HUP stops the run's own child processes and removes every user folder it made. Logs stay for reading (they are how a failure is investigated) but must stay small: megabytes, not gigabytes. Cap or trim a log that runs away, and say how in the handoff. Two runs at the same time (two agents' clones, or Matt and an agent) must not share or delete each other's folders or logs: if both use the same `TMPDIR`, today they write the same `dinopark-tests/<name>.log` files, so give each run its own log folder or a lock, your call.
-3. **Stale leftovers.** At its start, `run_all.sh` removes `dinopark-user.*` folders under its `TMPDIR` that no live process uses. Never remove one that a running process still uses (another clone may be testing right now): a folder is in use if any live process has it in its environment (`/proc/*/environ` holding the path) or open (`/proc/*/fd`). Once that check works, run it once against `/tmp` on this machine (`TMPDIR=/tmp`) to clear today's leftovers there, and say in the handoff how much it freed. Remove nothing else outside your clone.
-4. **The watcher gives each agent run a `TMPDIR` on disk.** In `tools/agents/watch.sh`, each run gets `TMPDIR=$HOME/.cache/dinopark-agents/tmp/<agent>` (made if missing, emptied before each new run of that agent, since one run per agent goes at a time). Do not reinstall or restart the watcher service yourself: your own run is under it. Put the exact reinstall line for Matt under **Left**.
-5. **Other scripts with a fixed `/tmp`:** `tools/tsan/run.sh` writes `/tmp/dinopark-tsan*` directly: use `${TMPDIR:-/tmp}`. Check that `tools/setup.sh` removes its `mktemp` folders on every path, failures included.
-6. **Docs:** a short paragraph in `docs/testing-flags.md` (where the temporary files go, what is cleaned and when, how to run two suites at once). Under **Left**, the lines that `CLAUDE.md` ("Testing": logs in `${TMPDIR:-/tmp}/dinopark-tests/`) and the "Local and cloud" section of `assignments.md` need, for the coordinator to change.
+1. Rewrite the briefs in `tools/environment/generate.py` from the style guide: one shared wording for the look (painted naturalism, a museum mural's brushwork, true proportions, the palette's families, nothing about "early-2000s console game" or "chunky"), each kind keeping its own framing (views, poses, background). References must be lit evenly and without shadows: the texture is the color, the engine paints the light. Update the art-direction section of `tools/environment/README.md` and `docs/concepts/building-art.md` to match.
+2. Trial on three buildings of different kinds (for example `first_aid`, `restaurant_tidewater`, `fossil_museum`) before any batch. Compare two routes: the text route (`model.py NAME`, subject from `prompts.json`) and an edit route that keeps each design (`fal-ai/nano-banana-2/edit` with the model's build-menu picture `assets/icons/build/NAME.png` as the input image, a data URI works, and the new brief), then the mesh as usual. Look at every reference before paying for its mesh. Keep the trial pictures (old and new side by side) outside the repository and name where in the handoff. Pick the route and say why.
+3. Then the buildings in batches of about ten, each through `model.py` as the README says (fitters, `clean.py` where it applies, cutaways, doors, `TURNS`, `TALLER`, `Effects.FOUNTAIN`: check each model's notes in the README and `docs/concepts/building-art.md` before replacing it). After each batch: re-bake its build-menu pictures (`xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --display-driver x11 --rendering-driver opengl3 -- --demo --mute --bakeicons --only=ID,...`, then the import), `--demo --icontest`, the quick tier, and push the batch.
+4. Pictures: after the first batch and at the end, the five comparison shots (`env -u WAYLAND_DISPLAY xvfb-run -a -s "-screen 0 1600x900x24" godot --path . --display-driver x11 --rendering-driver opengl3 --resolution 1600x900 -- --showcase --nohud --shots=tools/store/art_direction.json`, XDG folders of your own as in "Local and cloud"), and one contact sheet a run (before beside after, the five shots, one JPEG under 1 MB) in `~/.cache/dinopark-agents/shots/codex-5/`. Say where in the handoff.
+5. Spend: log every fal call's cost in the handoff (reference $0.08, $0.16 at 4K, edit about the same, mesh $0.375, never raise `face_count`). Stop at $25 in total for this task and set `blocked` ("fal spend reached $25") for Matt to allow more.
+6. Keep the dense sources and references outside the repository (`~/.cache/dinopark/fal-stage` is `model.py`'s default) and say where in the handoff. Run `tools/setup.sh --meshopt` once if `MESHOPT_LIBRARY` is not set.
 
-Your files, and only these: `tools/test/run_all.sh`, `tools/agents/watch.sh`, `tools/tsan/run.sh`, `tools/setup.sh` (its temporary folders only), `docs/testing-flags.md` (your paragraph), your handoff. Not `CLAUDE.md` or this file.
+Your files, and only these: `tools/environment/` (the briefs, `prompts.json`, the fitters' tables and notes for the buildings you replace), the replaced buildings' files in `assets/environment/`, their pictures in `assets/icons/build/`, `docs/concepts/building-art.md`, your handoff. Not the shaders, `scripts/util/palette.gd`, `scripts/main.gd` or `scripts/ui/` (other tasks). If a building needs a code change to fit (a door box, a turn in code), write it under **Left**.
 
-Tests: `bash -n` on each script you change. Then the quick tier with `TMPDIR` on disk (`TMPDIR=$HOME/.cache/dinopark-agents/tmp/codex tools/test/run_all.sh -q`), and prove the cleanup: start `run_all.sh -q`, kill it with SIGINT and with SIGTERM part way through (one run each), and show that no `dinopark-user.*` folder and no `godot` child of it is left. Show two quick-tier runs side by side in one `TMPDIR` passing with separate logs. `watch.sh --check` if it has such a mode. No full suite needed (no game code changes).
+Tests: the import, `--demo --icontest`, the quick tier after each batch (with your on-disk `TMPDIR`), and the full suite once (`-j 4`) before your last push.
 
 ## Grok Build
 
@@ -101,16 +103,6 @@ Your files, and only these: `docs/handoffs/paleoart-light.md`, plus the grok-3 f
 ## Queued tasks
 
 Written by the Living Paleoart lead (`docs/handoffs/living-paleoart.md`). Not started: when an agent's task above is done, the coordinator moves the next one into that agent's section with a new id and `Status: ready`.
-
-### Next: the fal style briefs and the first batch of buildings
-
-Needs `FAL_KEY` in the agent's environment on `dellpc` (see the lead's handoff), and `tools/setup.sh --meshopt` once. Matt added $50 of fal credit for the art identity on 2026-12-14.
-
-1. Rewrite the briefs in `tools/environment/generate.py` from the style guide: one shared wording for the look (painted naturalism, a museum mural's brushwork, true proportions, the palette's families, nothing about "early-2000s console game" or "chunky"), each kind keeping its own framing (views, poses, background). References must be lit evenly and without shadows: the texture is the color, the engine paints the light. Update the art-direction section of `tools/environment/README.md` and `docs/concepts/building-art.md` to match.
-2. Trial on three buildings of different kinds (for example `first_aid`, `restaurant_tidewater`, `fossil_museum`) before any batch. Compare two routes: the text route (`model.py NAME`, subject from `prompts.json`) and an edit route that keeps each design (`fal-ai/nano-banana-2/edit` with the model's build-menu picture `assets/icons/build/NAME.png` as the input image, a data URI works, and the new brief), then the mesh as usual. Look at every reference before paying for its mesh. Put the trial pictures beside the old ones in the handoff and pick the route; say why.
-3. Then the buildings in batches of about ten, each through `model.py` as `tools/environment/README.md` says (fitters, `clean.py` where it applies, cutaways, doors, `TURNS`, `TALLER`, `Effects.FOUNTAIN`: check each model's notes in the README and `docs/concepts/building-art.md` before replacing it), the build-menu pictures re-baked (`docs/concepts/advisers-ui.md`, "Build menu pictures"), quick tier after each batch, push each batch.
-4. Spend: log every fal call's cost in the handoff (reference $0.08, $0.16 at 4K, edit about the same, mesh $0.375, never raise `face_count`). Stop at $25 in total for this task and set `blocked` ("fal spend reached $25") for Matt to allow more.
-5. Keep the dense sources and references outside the repository (`~/.cache/dinopark/fal-stage` is model.py's default) and say where in the handoff.
 
 ### Then: the interface theme
 
