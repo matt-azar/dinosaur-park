@@ -192,6 +192,7 @@ start_run() {
 		echo "#!/usr/bin/env bash"
 		echo "# $(name_of "$agent"), task $id: written by tools/agents/watch.sh"
 		printf 'export BIN=%q CLONE=%q OUT=%q PROMPT=%q\n' "$bin" "$clone" "$out" "$pf"
+		printf 'export TMPDIR=%q\n' "$HOME/.cache/dinopark-agents/tmp/$agent"
 		printf 'CMD=%q MAX=%q PIDFILE=%q\n' "$cmd" "$MAX_RUN" "$STATE/$agent.pid"
 		cat <<'RUN'
 # Never two at once (a herdr tab that started late beside a background run).
@@ -199,11 +200,17 @@ old=$(cat "$PIDFILE" 2>/dev/null)
 if [ -n "$old" ] && [ "$old" != $$ ] && kill -0 "$old" 2>/dev/null && grep -q dinopark-agent-run "/proc/$old/cmdline" 2>/dev/null; then
 	echo "[watch] this task is already running (pid $old)"; exit 0
 fi
+# A late tab and the background launch can both pass the pid check.
+# Only the winner may clear the previous run's temporary files.
+exec 9>"$PIDFILE.lock" || exit 1
+flock -n 9 || exit 0
 echo $$ > "$PIDFILE"
 cd "$CLONE" || exit 1
 {
 	echo "[watch] $(date "+%F %T") starting in $CLONE: $BIN (limit $MAX)"
-	timeout --kill-after=120 "$MAX" bash -c "$CMD" < /dev/null
+	[ ! -L "$TMPDIR" ] && mkdir -p -m 700 "$TMPDIR" &&
+		find "$TMPDIR" -mindepth 1 -delete || exit 1
+	timeout --kill-after=120 "$MAX" bash -c "$CMD" 9>&- < /dev/null
 	code=$?
 	echo "[watch] $(date "+%F %T") ended, exit $code"
 } 2>&1 | tee -a "$OUT"

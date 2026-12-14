@@ -23,6 +23,13 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT=$PWD
 
+# Zig extraction and the meshoptimizer build never overlap.
+work_dir=
+trap 'if [[ -n $work_dir ]]; then rm -rf -- "$work_dir"; fi' EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
 GODOT_VERSION=4.7-stable
 GODOT_ZIP=Godot_v${GODOT_VERSION}_linux.x86_64.zip
 GODOT_URL=https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/${GODOT_ZIP}
@@ -110,10 +117,12 @@ if [ $NATIVE = 1 ]; then
 				say "Zig from the cache"
 			fi
 			echo "${!sha_var}  $wheel" | sha256sum -c --quiet - || { rm -f "$wheel"; echo "setup: the Zig download does not match its checksum" >&2; exit 1; }
-			tmp=$(mktemp -d)
-			unzip -q "$wheel" 'ziglang/*' -d "$tmp"
+			work_dir=$(mktemp -d)
+			unzip -q "$wheel" 'ziglang/*' -d "$work_dir"
 			rm -rf "$zdir"; mkdir -p "$(dirname "$zdir")"
-			mv "$tmp/ziglang" "$zdir"; rm -rf "$tmp"
+			mv "$work_dir/ziglang" "$zdir"
+			rmdir "$work_dir"
+			work_dir=
 			chmod +x "$zdir/zig"
 			say "installed Zig $("$zdir/zig" version) at $zdir"
 		fi
@@ -132,12 +141,13 @@ if [ $MESHOPT = 1 ]; then
 	lib=$CACHE/libmeshoptimizer-$MESHOPT_COMMIT.so
 	if [ ! -s "$lib" ]; then
 		say "building meshoptimizer $MESHOPT_COMMIT"
-		src=$(mktemp -d)
-		git clone -q https://github.com/zeux/meshoptimizer.git "$src/meshoptimizer"
-		git -C "$src/meshoptimizer" checkout -q "$MESHOPT_COMMIT"
-		g++ -O2 -shared -fPIC "$src"/meshoptimizer/src/*.cpp -o "$lib.part"
+		work_dir=$(mktemp -d)
+		git clone -q https://github.com/zeux/meshoptimizer.git "$work_dir/meshoptimizer"
+		git -C "$work_dir/meshoptimizer" checkout -q "$MESHOPT_COMMIT"
+		g++ -O2 -shared -fPIC "$work_dir"/meshoptimizer/src/*.cpp -o "$lib.part"
 		mv "$lib.part" "$lib"
-		rm -rf "$src"
+		rm -rf "$work_dir"
+		work_dir=
 	else
 		say "meshoptimizer from the cache"
 	fi
