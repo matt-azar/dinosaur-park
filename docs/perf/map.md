@@ -92,7 +92,7 @@ All are methods of `Map` (`native/src/map.zig`). "Reads" = takes `*const Map`.
 | `vehicleFenced(ax, az, bx, bz, gates) bool` | `ParkMap.vehicle_fenced` | a vehicle's step crosses a fence (`gates`: a gate is open ground). A diagonal is open when the four edges round its corner are, so a vehicle can pass the post-less middle of a gate run |
 | `setGates(edges)` | `ParkMap._push_gates` | the gates built by hand, `x \| z << 12 \| dir << 24` each; bumps `rev` and `fence_rev` |
 | `gateEdges(out)` | `ParkMap.gate_edges` | every standing gate, built or made by a crossing, as `fenceEdges` lists them |
-| `setGateOpen` | `set_gate_open` on the kernel | Records whether a gate is open now. Since 2026-12-13, `ParkMap._push_gates` also mirrors the locations of hand-built gates through `setGates`. |
+| `setGateOpen(dir, at, open)` | `ParkMap.set_gate_open` (from `Gates`) | whether the gate on an edge stands open now, which the body checks read (since 2026-12-14) |
 | `bodyFence`, `bodySweep` | `ParkMap.body_fence`, `ParkMap.body_sweep` | Measure overlap with fences and the fraction of a move the body can complete. |
 | `bodyBend`, `bodyFits` | `ParkMap.body_bend`, `ParkMap.body_fits` | Find a clear joint angle and test whether the body fits with its neck and tail bent. |
 | `bodyStep` | Native dinosaur movement | Sweep the body and bend the neck and tail as needed. |
