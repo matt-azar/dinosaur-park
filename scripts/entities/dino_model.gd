@@ -26,6 +26,22 @@ const GRAZE_PITCH := {
 	"hadrosaur": 0.6, "ceratopsian": 0.3, "stegosaur": 0.25, "sauropod": 0.25,
 	"crocodilian": 0.12, "ankylosaur": 0.2, "thescelosaur": 0.65, "pterosaur": 0.7,
 }
+## Planted stride multiplier, extra stance per side and lateral sway.
+## The latter two are fractions of hip height. Same clips for every animal.
+const GAITS := {
+	"tyrannosaur": Vector3(1.00, 0.015, 0.023),
+	"hadrosaur": Vector3(0.88, 0.012, 0.014),
+	"raptor": Vector3(1.01, 0.0, 0.012),
+	"thescelosaur": Vector3(0.98, 0.005, 0.016),
+	"crocodilian": Vector3(0.84, 0.025, 0.025),
+	"stegosaur": Vector3(0.78, 0.018, 0.016),
+	"theropod": Vector3(0.99, 0.010, 0.018),
+	"ankylosaur": Vector3(0.86, 0.022, 0.018),
+	"ceratopsian": Vector3(0.90, 0.016, 0.013),
+	"pterosaur": Vector3(0.92, 0.008, 0.014),
+	"sauropod": Vector3(0.87, 0.014, 0.012),
+	"spinosaur": Vector3(0.98, 0.012, 0.021),
+}
 static var _shared := {}  # model -> {"scene", "detail"}; "model:variant" -> material
 
 var _skel: Skeleton3D
@@ -42,6 +58,8 @@ var _walk: Animation
 var _run: Animation
 var _leg_tracks: Array = []  # [bone, walk track, run track, sleep angle, is a thigh]
 var _leg_slides: Array = []  # [bone, walk track, run track, rest position]: the legs' stretch
+var _gait: Vector3
+var _feet: DinoFeet
 var _walk_cadence := 1.0
 var _body_rest := Vector3.ZERO
 var _hip := 2.5
@@ -136,6 +154,13 @@ func build(_species: String, data: Dictionary, variant: int) -> void:
 	var tag := "L" if _biped else "hind_L"
 	var hip_y := _skel.get_bone_global_rest(_skel.find_bone("thigh_" + tag)).origin.y
 	_hip = hip_y
+	_gait = GAITS[model]
+	for leg: Array in _leg_tracks:
+		if leg[4]:
+			var bone: int = leg[0]
+			var at := _skel.get_bone_rest(bone).origin
+			at.x += _hip * _gait.y * (1.0 if _skel.get_bone_name(bone).ends_with("_L") else -1.0)
+			_skel.set_bone_pose_position(bone, at)
 	_head_y = _skel.get_bone_global_rest(_head).origin.y
 	# During stance the planted foot travels twice the leg's swing radius.
 	var walk_stride := 2.0 * hip_y * sin(0.36) / 0.63
@@ -268,10 +293,11 @@ func _turn(b: int, q: Quaternion) -> void:
 
 ## speed_factor: speed relative to walking. look_yaw: where the head should
 ## turn, relative to the body, in radians. sleeping: lie down.
-func animate(dt: float, speed_factor: float, grazing: bool, look_yaw: float, sleeping: bool, attention := Attention.NEUTRAL, look_pitch := 0.0) -> void:
+func animate(dt: float, speed_factor: float, grazing: bool, look_yaw: float, sleeping: bool, attention := Attention.NEUTRAL, look_pitch := 0.0, floor_y := Callable()) -> void:
 	if Game.no_draw:
 		return
 	if _dead:
+		_feet = null
 		if _fall < 1.0:
 			_fall = minf(1.0, _fall + dt * 1.2)
 			var f := _fall * _fall
@@ -285,7 +311,9 @@ func animate(dt: float, speed_factor: float, grazing: bool, look_yaw: float, sle
 	var running := smoothstep(1.0, 1.8, sf)
 	if moving:
 		# Limit the bob and sway, but never the ground distance covered by the legs.
-		_phase += TAU * dt * _walk_cadence * speed_factor / lerpf(1.0, 2.4, running)
+		# With no foot placement the unmodified clips need their baked stride.
+		var stride := _gait.x if floor_y.is_valid() else 1.0
+		_phase += TAU * dt * _walk_cadence * speed_factor / (stride * lerpf(1.0, 2.4, running))
 	_crouch = lerpf(_crouch, 1.0 if sleeping else 0.0, minf(1.0, dt * 2.0))
 	var awake := 1.0 - _crouch
 	# Running bipeds lean into the stride, body level, tail out behind.
@@ -299,7 +327,7 @@ func animate(dt: float, speed_factor: float, grazing: bool, look_yaw: float, sle
 		var ft := 1.0 - _flinch
 		jolt = smoothstep(0.0, 0.08, ft) * (1.0 - smoothstep(0.08, 1.0, ft)) * _flinch_k
 		body_pitch -= 0.16 * jolt
-	# The legs follow the clips exactly while the animal moves (a pose that
+	# Start with the clips at the current phase (a pose that
 	# trails behind lifts planted feet and makes the two legs differ) and
 	# ease between the stride and the stance it was modeled in.
 	# (a big animal takes longer over its first and last step)
@@ -333,7 +361,7 @@ func animate(dt: float, speed_factor: float, grazing: bool, look_yaw: float, sle
 	# Favoring a leg: on the bad leg's step the body drops and rolls away from it.
 	var hitch := maxf(0.0, sin(_phase)) * limp * clampf(sf, 0.0, 1.5) if moving else 0.0
 	bob -= 0.06 * hitch * (_hip / 2.6)
-	var sway := s2 * (0.05 if _biped else 0.025) * clampf(speed_factor, 0.0, 1.5) * (_hip / 2.6)
+	var sway := s2 * _gait.z * _hip * clampf(speed_factor, 0.0, 1.5)
 	var idle := (1.0 - clampf(speed_factor * 3.0, 0.0, 1.0)) * awake
 	var shift := sin(_time * 0.37) * 0.6 + sin(_time * 0.23 + 1.0) * 0.4
 	sway += shift * 0.025 * idle * (_hip / 2.6)
@@ -449,6 +477,12 @@ func animate(dt: float, speed_factor: float, grazing: bool, look_yaw: float, sle
 		var side := 1.0 if _skel.get_bone_name(_arms[i]).ends_with("_L") else -1.0
 		var a := (-sin(_phase) * 0.12 * side * clampf(speed_factor, 0.0, 1.5) + sin(_time * 0.9 + i) * 0.03) * awake + 0.25 * _crouch
 		_turn(_arms[i], Quaternion(Vector3.RIGHT, a))
+	if floor_y.is_valid() and _crouch < 0.01 and not sleeping:
+		if _feet == null:
+			_feet = DinoFeet.new(_skel)
+		_feet.plant(_skel, floor_y, _phase / TAU, running, striding, _hip)
+	else:
+		_feet = null
 
 
 ## Where a bullet can strike it (Rifle), in world space, as it stands posed

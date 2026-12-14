@@ -47,6 +47,8 @@ func check_species(species: String) -> void:
 			push_error("%s gait did not move the thigh at speed %.1f" % [species, speed])
 	measure_gait(species, animal, skeleton)
 	measure_drift(species, animal, skeleton)
+	measure_drift(species, animal, skeleton, 1.0)
+	measure_drift(species, animal, skeleton, -1.0)
 	check_lag(species, animal)
 	animal.roar()
 	for frame in 150:
@@ -129,11 +131,11 @@ func measure_gait(species: String, animal: DinoModel, skeleton: Skeleton3D) -> v
 				reach[0], reach[1], reach[2], reach[3], low[0], low[1], skeleton.get_bone_global_rest(skeleton.find_bone("foot_" + pair + "L")).origin.y, off, 100.0 * maxf(worst, absf(off) / hip_y), "ok" if ok else "UNEVEN"])
 
 
-## At constant speed on level ground, a planted ankle should stay over the
+## At constant speed on flat or sloping ground, a planted ankle should stay over the
 ## same spot. Advance the model independently of the clip, in world meters.
 ## From rig.py's stride(): right is half a cycle ahead, front a quarter.
-## During a blend only count time both clips have the foot down.
-func measure_drift(species: String, animal: DinoModel, sk: Skeleton3D) -> void:
+## Use the full blended stance. Also check the cadence without foot placement.
+func measure_drift(species: String, animal: DinoModel, sk: Skeleton3D, slope := 0.0) -> void:
 	var data: Dictionary = Game.SPECIES[species]
 	var walk := float(data.walk_speed)
 	var run := float(data.run_speed)
@@ -144,13 +146,17 @@ func measure_drift(species: String, animal: DinoModel, sk: Skeleton3D) -> void:
 		if bone.begins_with("foot_"):
 			feet.append(i)
 			offsets.append((0.5 if bone.ends_with("_R") else 0.0) + (0.25 if bone.begins_with("foot_front") else 0.0))
-	var speeds := [0.5 * walk, walk, run]
-	for n in range(11, ceili(10.0 * run / walk)):
-		speeds.append(n * 0.1 * walk)
-	speeds.sort()
+	var floor_y := func(x: float, z: float) -> float: return (x * 0.06 + z * 0.08) * slope
+	var speeds: Array[float] = [0.5 * walk, walk, run]
+	if slope == 0.0:
+		for n in range(1, ceili(10.0 * run / walk)):
+			if n != 5 and n != 10:
+				speeds.append(n * 0.1 * walk)
+		speeds.sort()
 	for speed: float in speeds:
 		var factor := speed / walk
-		var duty := 0.63 if factor <= 1.0 else 0.44
+		var blend := smoothstep(1.0, 1.8, factor)
+		var duty := lerpf(0.63, 0.44, blend)
 		var dt := 1.0 / 120.0
 		animal._phase = 0.0
 		animal._time = 0.0
@@ -161,9 +167,15 @@ func measure_drift(species: String, animal: DinoModel, sk: Skeleton3D) -> void:
 		start.fill(Vector3.INF)
 		var worst := 0.0
 		var contacts := 0
-		for frame in 2400:
+		var vertical := 0.0
+		# Check the clip clock independently too. IK could otherwise
+		# conceal a wrong cadence from a viewer standing close by.
+		var clip_period := lerpf(1.0, 2.4, blend) / (animal._walk_cadence * factor)
+		var period := clip_period * animal._gait.x
+		for frame in ceili(3.0 * period / dt):
 			animal.position.z += dt * speed
-			animal.animate(dt, factor, false, 0.0, false)
+			animal.position.y = floor_y.call(0.0, animal.position.z)
+			animal.animate(dt, factor, false, 0.0, false, DinoModel.Attention.NEUTRAL, 0.0, floor_y)
 			var cycle := animal._phase / TAU
 			for j in feet.size():
 				var t := cycle + offsets[j]
@@ -174,14 +186,23 @@ func measure_drift(species: String, animal: DinoModel, sk: Skeleton3D) -> void:
 				if start[j] == Vector3.INF:
 					start[j] = at
 					contacts += 1
+				var floor_at: float = floor_y.call(at.x, at.z)
+				var sole := sk.get_bone_global_rest(feet[j]).origin.y * animal._size
+				vertical = maxf(vertical, absf(at.y - sole - floor_at))
 				var drift := at - start[j]
 				worst = maxf(worst, Vector2(drift.x, drift.z).length())
 			if cycle > 2.0 + duty:
 				break
-		var ok := contacts == feet.size() and worst < 0.12 * animal._hip * animal._size
+		var height := animal._hip * animal._size
+		var timed := absf(animal._phase / TAU - animal._time / period) < 0.001
+		var phase := animal._phase
+		animal.animate(dt, factor, false, 0.0, false)
+		timed = timed and absf((animal._phase - phase) / TAU - dt / clip_period) < 0.000001
+		var ok := timed and contacts == feet.size() and worst < 0.02 * height and vertical < 0.025 * height
 		if not ok:
 			failures += 1
-		print("DRIFT %-15s %5.2f m/s  %7.4f m  %s  %s" % [species, speed, worst,
+		var label := "UPHILL" if slope > 0.0 else ("DOWNHILL" if slope < 0.0 else "DRIFT")
+		print("%s %-15s %5.2f m/s  %7.4f m  vertical %.4f  %s  %s" % [label, species, speed, worst, vertical,
 			"run" if speed == run else ("walk" if speed == walk else "other"), "ok" if ok else "SLIP"])
 	animal.position = Vector3.ZERO
 

@@ -1265,18 +1265,19 @@ func _pose(dt: float, adt: float) -> void:
 			model.animate(adt, 0.0, true, 0.0, false)
 			model.fishing_pose(_fish_flash - 0.1 if _fish_flash > 0.1 else -1.0)
 		return
+	# A hatchling covers less ground per stride, even below half adult size.
+	var speed_f := _speed * float(data["scale"]) / (float(data["walk_speed"]) * size())
 	if state in WATER_AND_TO or (water_habitat.mode == "chase" and _in_water()):
 		var wet := _in_water()
-		var walk_f := _speed / (float(data["walk_speed"]) * maxf(0.5, size() / float(data["scale"])))
 		if water_habitat.mode == "swim" or state == State.FISH or (water_habitat.mode == "chase" and water_habitat.afloat):
 			if adt > 0.0:
-				model.animate(adt, 0.0 if wet else walk_f, state == State.FISH, 0.0, false,
+				model.animate(adt, 0.0 if wet else speed_f, state == State.FISH, 0.0, false,
 					DinoModel.Attention.SWIM if wet else DinoModel.Attention.NEUTRAL)
 				model.fishing_pose(_fish_flash - 0.1 if state == State.FISH and _fish_flash > 0.1 else -1.0)
 		else:
 			# Wading: it walks on the bed, and now and then lowers its head to drink.
 			if adt > 0.0:
-				model.animate(adt, walk_f, wet and _speed < 0.05 and fmod(water_habitat._float, 6.0) > 3.5 and Game.WATER_LEVEL - position.y < wade_depth() * 0.5, 0.0, false)
+				model.animate(adt, speed_f, wet and _speed < 0.05 and fmod(water_habitat._float, 6.0) > 3.5 and Game.WATER_LEVEL - position.y < wade_depth() * 0.5, 0.0, false)
 			_fx_t -= dt
 			if wet and _speed > 0.3 and _fx_t <= 0.0 and Game.fx != null:
 				_fx_t = 0.55
@@ -1284,7 +1285,6 @@ func _pose(dt: float, adt: float) -> void:
 		return
 	_turn = lerpf(_turn, swing / dt, minf(1.0, dt * 6.0))
 	model.turn_rate = _turn
-	var speed_f := _speed / (float(data["walk_speed"]) * maxf(0.5, size() / float(data["scale"])))
 	if adt > 0.0:
 		var look_yaw := 0.0
 		var look_pitch := 0.0
@@ -1314,7 +1314,8 @@ func _pose(dt: float, adt: float) -> void:
 		# Feeding in a giant tree's crown the head stays up where the leaves are.
 		var head_up := state == State.EAT and _food_kind == "browse" and Game.map.is_giant(_browse_tree)
 		model.animate(adt, speed_f, (state == State.EAT and not head_up) or state == State.DRINK or (state == State.SPAR and routine.locked),
-				look_yaw, state == State.DOZE or state == State.BASK or (state == State.WALLOW and routine.down), attention, look_pitch)
+				look_yaw, state == State.DOZE or state == State.BASK or (state == State.WALLOW and routine.down), attention, look_pitch,
+				Game.map.road_y if _lod == 0 else Callable())
 	if _lod == 3:
 		return
 	_fx_t -= dt
