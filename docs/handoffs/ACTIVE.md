@@ -11,6 +11,7 @@ Line format: `- YYYY-MM-DD · agent · area · files · handoff`
 
 ## Claimed
 
+- 2026-12-14 · Grok Build · stale docs, second half · `docs/perf-overhaul-plan.md`, `docs/web-build.md`, `docs/desktop-build.md`, `docs/perf/rendering.md`, `docs/concepts/performance.md`, header comments in `scripts/settings.gd`, `scripts/benchmark.gd`, `scripts/keys.gd`, the docstring of `tools/rigging/rig.py` · `docs/handoffs/stale-docs-grok.md`
 - 2026-12-14 · Claude thread "Add vehicle collision bodies" · vehicle collision bodies (rectangles for every vehicle, swept moves, garage docking), then why Spinosaurus kills fell in the reserve runs · `scripts/entities/drive.gd`, `vehicle.gd`, `garage.gd`, `scripts/vehicle_body_test.gd`, `scripts/bus_fence_test.gd`, `garage_test.gd`, `docs/concepts/movement.md` (vehicles); for the Spinosaurus only reading until a fix is found · `docs/handoffs/collision-pass.md`
 - 2026-12-14 · animation overhaul (outside agent, reviewed by Claude; code on `dev`) · dinosaur foot placement, gaits, neck and tail lag, vehicle wheels: waiting on Matt's live check in walk mode and benchmarks on `dellpc` and `mjapc`, no agent working on it now. Ask Matt before changing how these look · `scripts/entities/dino_model.gd`, `dino_feet.gd`, `wheel_set.gd`, `owner_body.gd`, `scripts/util/bone_ik.gd` · `docs/handoffs/animation-overhaul.md`
 - 2026-12-14 · Codex · stale docs, first half · `docs/native.md`, `docs/perf/{handoff,map,animals,tick-rest}.md`, `scripts/entities/eased.gd` · `docs/handoffs/stale-docs-codex.md`
