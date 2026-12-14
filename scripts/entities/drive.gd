@@ -427,18 +427,15 @@ func _dock_step(at: Vector3, face: float, door: float, dt: float, top: float) ->
 				_dock_next = 0.5
 	if _way_going():
 		# Others in the way (in its own garage none are looked for: Drive.berth).
+		# Backing counts too: the gap check used to run only on the way in.
 		_scan_in -= dt
 		if _scan_in <= 0.0:
 			_scan_in += 0.1
 			_scan(_way)
-		var cap := minf(top, 2.4)
-		if _gap < INF and _way_back <= 0.0:
-			cap = minf(cap, maxf(0.0, _gap_speed + sqrt(2.0 * brake * 0.6 * maxf(0.0, _gap - 1.0))))
-			if cap < 0.3:
-				waiting_for = VEHICLE if _gap_drive != null else PERSON
-				speed = move_toward(speed, 0.0, brake * dt)
-				return false
-		var r := _way_step(dt, cap)
+		# Dock does not go through `_advance`, which is where these run down.
+		_pass = maxf(0.0, _pass - dt)
+		_creep = maxf(0.0, _creep - dt)
+		var r := _way_step(dt, minf(top, 2.4))
 		if r > 0:
 			heading = face
 			speed = 0.0
@@ -548,9 +545,41 @@ func _plan_way(entry: Vector3, face: float, tail: Array[Vector3]) -> bool:
 	return false
 
 
+## The fastest it may go along a way and still stop short of what `_scan`
+## found in the way (`top` when the way is clear). The same following gap as
+## the ordinary drive.
+func _way_speed(top: float) -> float:
+	if _gap >= INF or (_gap_drive != null and _pass > 0.0):
+		return top
+	var safe := _gap_speed + sqrt(2.0 * brake * 0.6 * maxf(0.0, _gap - 1.2))
+	if _gap_drive == null and _creep > 0.0:
+		safe = maxf(safe, 1.2)
+	return minf(top, maxf(0.0, safe))
+
+
 ## One step along the way: 1 once at its end, -1 if its body is stopped by a
-## fence (the way is dropped), 0 on its way.
+## fence (the way is dropped), 0 on its way. Traffic `_scan` found in the way
+## limits the speed, backing included (`_way_speed`).
 func _way_step(dt: float, top: float) -> int:
+	var cap := _way_speed(top)
+	if _gap < INF and cap < 0.3 and not (_gap_drive != null and _pass > 0.0):
+		# Close to something in the way: wait, then creep past a guest or go
+		# by a vehicle, as the ordinary drive does, so a way cannot sit forever.
+		waiting_for = VEHICLE if _gap_drive != null else PERSON
+		held += dt
+		if _gap_drive != null and held > 1.5:
+			_pass = 5.0
+			held = 0.0
+			cap = top
+		elif _gap_drive == null and held > 4.0:
+			_creep = 4.0
+			held = 0.0
+			cap = maxf(cap, 1.2)
+		else:
+			speed = move_toward(speed, 0.0, brake * dt)
+			return 0
+	else:
+		held = maxf(0.0, held - dt * 2.0)
 	if _way_back > 0.0:
 		reversing = true
 		waiting_for = NONE
@@ -560,7 +589,7 @@ func _way_step(dt: float, top: float) -> int:
 			steer = move_toward(steer, _way_steer, 2.6 * dt)
 			yaw_rate = 0.0
 			return 0
-		speed = move_toward(speed, -1.4, (accel if speed <= 0.0 else brake) * dt)
+		speed = move_toward(speed, -minf(1.4, cap), (accel if speed <= 0.0 else brake) * dt)
 		var go := minf(-speed * dt, _way_back)
 		var pos := owner.position
 		var h0 := heading
@@ -583,7 +612,7 @@ func _way_step(dt: float, top: float) -> int:
 			_from = owner.position
 		return 0
 	reversing = false
-	if _on_rails(_way, dt, top):
+	if _on_rails(_way, dt, cap):
 		return 1
 	if _rail_blocked:
 		_way.clear()
@@ -1642,8 +1671,14 @@ func _scan(route: Array[Vector3]) -> void:
 	_gap_speed = 0.0
 	_gap_drive = null
 	_oncoming = false
-	if reversing:
+	# A way leg backs up with the nose still pointing forward, so look the way
+	# it is moving. Backing up to turn round (not on a way) is unchanged.
+	var along_way := _way_back > 0.0 or (reversing and _way_going())
+	if reversing and not along_way:
 		return
+	if along_way:
+		fwd = -fwd
+		right = -right
 	for i in range(all.size() - 1, -1, -1):
 		var o := all[i]
 		if o == self:
