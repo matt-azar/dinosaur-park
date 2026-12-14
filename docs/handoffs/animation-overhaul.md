@@ -86,8 +86,19 @@ The median of the three means moved from 5.77 to 5.42 ms. The overlapping ranges
 - Additional local checks at 30 and 60 Hz passed half walk, walk and run on flat ground and both grades for every species. In side projection, all 14,112 rim and spoke samples across the 28 wheels cleared the imported shells (seven radii and 72 angles per wheel). The headless renderer discards MultiMesh transforms, so the movement test checks the rotation supplied to it.
 - Full `tools/test/run_all.sh` passed 115/115 before the braking fix and 115/115 again after it (3 min 23 s). The final run included the frame-rate and thread-count comparisons. No failing tests remain.
 
+## Review fixes (2026-12-14, after Matt's "Do it")
+
+A review found three gaps: the frame-cost run above used the overview camera, where few dinosaurs are inside 70 m; the wheels' draw calls were not counted; and the feet and hips could jump in one frame when stopping and at the 70 m switch.
+
+- **Cost.** Posing a dinosaur with foot placement measured 42.5 µs against 17.5 µs without (36 models of all twelve species at 1.5x walk on a slope, 300 frames, cloud CPU): about 0.9 ms a frame with 36 dinosaurs inside 70 m. Foot placement is now off at Low Model detail (`Settings.models` 0, the Low preset), the setting that already decides how near a thing must be to be drawn whole. Matt approved "Surface detail"; Model detail was chosen because Surface detail is textures and bump maps. Both are off on Low.
+- **The 70 m switch and lying down.** Foot placement fades in and out over `DinoModel.CONTACT_FADE` (0.4 s, `_planted`), keeping the last ground (`_floor`) while it fades out. `DinoFeet.plant` takes the fade and scales the hip drop, the ankle target and the sole tilt by it. The leg clock still switches to the baked stride at once (a change of cadence, not a jump, and `DRIFT` checks it). New `SWITCH` check in `rigtest`: walking up a 10% grade, the ground taken away halfway. Hips at most 2.5% of hip height a frame (worst now 1.2%, Deinonychus; an instant switch measured 8.8 to 9.7%), feet no faster than while walking.
+- **Stopping.** The last stride now settles at half the rate it starts at (`_stride` in `DinoModel.animate`). The clips alone moved an ankle 2 to 5% of hip height a frame there, before any foot placement. `STOP` worst fell from 8.2% to 4.2% (Stegosaurus), and its limit from 12% to 6%.
+- **Wheels.** `--rendercount` has a `vehicle wheels` kind. On the showcase they cost 2 to 4 draw calls and 2k to 4k triangles a shot with shadows. The overlay now casts none (the molded tires under it already do): 1 or 2 draw calls and 1k to 2k triangles a shot, against 247 to 363 for the whole picture.
+
+Tests: quick tier and the animation tests (`rigtest|animaltest|dinotest|walktest|titantest|securitytest|drivetest|seattest|garagetest|movetest|hittest|rifletest`) pass.
+
 ## Left
 
 - Review live in walk mode. Watch Edmontosaurus at the walk/run transition, Stegosaurus downhill, tight turns, stops, and the switch at 70 m. Check all wheels from oblique angles and while reversing. The worker had no usable display.
-- Benchmark a close herd and moving vehicles on the target hardware, including Low on the laptop. Check 60 fps on the mid-range desktop and 30 fps on the laptop.
+- Benchmark a close herd and moving vehicles on the target hardware: Medium on the mid-range laptop (60 fps), Low on the old laptop (30 fps, no foot placement there now).
 - Authored activity clips, motion-captured guests, predictive crowd avoidance and vehicle recovery changes remain deferred as requested.

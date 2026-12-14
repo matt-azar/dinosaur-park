@@ -1315,7 +1315,8 @@ func _pose(dt: float, adt: float) -> void:
 		var head_up := state == State.EAT and _food_kind == "browse" and Game.map.is_giant(_browse_tree)
 		model.animate(adt, speed_f, (state == State.EAT and not head_up) or state == State.DRINK or (state == State.SPAR and routine.locked),
 				look_yaw, state == State.DOZE or state == State.BASK or (state == State.WALLOW and routine.down), attention, look_pitch,
-				Game.map.road_y if _lod == 0 else Callable())
+				# Foot placement only near, and not at Low model detail (it more than doubles the cost of posing).
+				Game.map.road_y if _lod == 0 and Settings.models > 0 else Callable())
 	if _lod == 3:
 		return
 	_fx_t -= dt

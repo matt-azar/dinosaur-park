@@ -32,7 +32,8 @@ func _init(sk: Skeleton3D) -> void:
 		_legs.append(leg)
 
 
-func plant(sk: Skeleton3D, floor_y: Callable, cycles: float, run: float, stride: float, hip: float) -> void:
+## `fade` fades the whole correction in and out (DinoModel.CONTACT_FADE).
+func plant(sk: Skeleton3D, floor_y: Callable, cycles: float, run: float, stride: float, hip: float, fade := 1.0) -> void:
 	var world := sk.global_transform
 	var local := world.affine_inverse()
 	var scale := world.basis.y.length()
@@ -46,7 +47,7 @@ func plant(sk: Skeleton3D, floor_y: Callable, cycles: float, run: float, stride:
 	var grade := (Vector2(dx, dz) / (2.0 * e)).limit_length(0.3)
 	var normal := (local.basis * Vector3(-grade.x, 1.0, -grade.y)).normalized()
 	var tilt := Quaternion(Vector3.UP, normal)
-	var drop := minf(0.12, grade.length() * 0.9) * hip
+	var drop := minf(0.12, grade.length() * 0.9) * hip * fade
 	sk.set_bone_pose_position(_body, sk.get_bone_pose_position(_body) - Vector3.UP * drop)
 	var duty := lerpf(0.63, 0.44, run)
 	for leg in _legs:
@@ -78,6 +79,7 @@ func plant(sk: Skeleton3D, floor_y: Callable, cycles: float, run: float, stride:
 		var lift := maxf(0.0, at.y + drop * scale - sole_y)
 		lift *= 1.0 - stride * contact
 		goal.y = sole_y + rise + lift
+		goal = at.lerp(goal, fade)
 		# The clip already slides knees and ankles along the bones. Continue
 		# that slide a little for a downhill step beyond full extension.
 		var target := local * goal
@@ -90,4 +92,4 @@ func plant(sk: Skeleton3D, floor_y: Callable, cycles: float, run: float, stride:
 			sk.set_bone_pose_position(leg.shin, upper * stretch)
 			sk.set_bone_pose_position(leg.foot, lower * stretch)
 		BoneIK.two_bone(sk, leg.thigh, leg.shin, leg.foot, target)
-		BoneIK.set_global(sk, leg.foot, Basis(Quaternion.IDENTITY.slerp(tilt, lerpf(1.0, contact, stride))) * pose.basis)
+		BoneIK.set_global(sk, leg.foot, Basis(Quaternion.IDENTITY.slerp(tilt, lerpf(1.0, contact, stride) * fade)) * pose.basis)

@@ -60,6 +60,12 @@ var _leg_tracks: Array = []  # [bone, walk track, run track, sleep angle, is a t
 var _leg_slides: Array = []  # [bone, walk track, run track, rest position]: the legs' stretch
 var _gait: Vector3
 var _feet: DinoFeet
+## How much foot placement applies (0..1). It fades in and out over
+## `CONTACT_FADE` seconds at the near range and when lying down, so the hips
+## and feet never jump in one frame. `_floor` keeps the ground while it fades out.
+var _planted := 0.0
+var _floor := Callable()
+const CONTACT_FADE := 0.4
 var _walk_cadence := 1.0
 var _body_rest := Vector3.ZERO
 var _hip := 2.5
@@ -331,7 +337,9 @@ func animate(dt: float, speed_factor: float, grazing: bool, look_yaw: float, sle
 	# trails behind lifts planted feet and makes the two legs differ) and
 	# ease between the stride and the stance it was modeled in.
 	# (a big animal takes longer over its first and last step)
-	_stride = move_toward(_stride, 1.0 if moving else 0.0, dt * clampf(9.0 / maxf(_hip * _size, 0.5), 1.6, 5.0))
+	# (and half as fast again over the last one: the legs settle into the
+	# stance rather than snapping to it when the clock stops)
+	_stride = move_toward(_stride, 1.0 if moving else 0.0, dt * clampf(9.0 / maxf(_hip * _size, 0.5), 1.6, 5.0) * (1.0 if moving else 0.5))
 	var striding := smoothstep(0.0, 1.0, _stride)
 	for leg: Array in _leg_tracks:
 		var pose := _walk.rotation_track_interpolate(leg[1], cycle * _walk.length)
@@ -477,12 +485,17 @@ func animate(dt: float, speed_factor: float, grazing: bool, look_yaw: float, sle
 		var side := 1.0 if _skel.get_bone_name(_arms[i]).ends_with("_L") else -1.0
 		var a := (-sin(_phase) * 0.12 * side * clampf(speed_factor, 0.0, 1.5) + sin(_time * 0.9 + i) * 0.03) * awake + 0.25 * _crouch
 		_turn(_arms[i], Quaternion(Vector3.RIGHT, a))
-	if floor_y.is_valid() and _crouch < 0.01 and not sleeping:
+	if floor_y.is_valid():
+		_floor = floor_y
+	var contact := 1.0 if floor_y.is_valid() and _crouch < 0.01 and not sleeping else 0.0
+	_planted = move_toward(_planted, contact, dt / CONTACT_FADE)
+	if _planted > 0.0 and _floor.is_valid():
 		if _feet == null:
 			_feet = DinoFeet.new(_skel)
-		_feet.plant(_skel, floor_y, _phase / TAU, running, striding, _hip)
+		_feet.plant(_skel, _floor, _phase / TAU, running, striding, _hip, smoothstep(0.0, 1.0, _planted))
 	else:
 		_feet = null
+		_floor = Callable()
 
 
 ## Where a bullet can strike it (Rifle), in world space, as it stands posed

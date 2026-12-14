@@ -354,6 +354,10 @@ func _sort() -> Array:
 					add.call("dinosaurs", e)
 				else:
 					add.call(_label(e), e)
+					# The spinning wheel faces by themselves (also counted in their vehicle's kind).
+					for w in e.find_children("*", "MultiMeshInstance3D", true, false):
+						if w is WheelSet:
+							add.call("vehicle wheels", w)
 		elif n is VisitorRenderer:
 			add.call("guests", n)
 		elif n is MeshInstance3D and (n as MeshInstance3D).mesh is PlaneMesh:

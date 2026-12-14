@@ -35,6 +35,8 @@ func _init(kind: String) -> void:
 	multimesh.mesh = _face
 	multimesh.instance_count = 4
 	visibility_range_end = 85.0
+	# The molded tires under them already cast the shadow.
+	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	draw(0.0)
 
 

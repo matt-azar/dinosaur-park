@@ -50,6 +50,7 @@ func check_species(species: String) -> void:
 	measure_drift(species, animal, skeleton, 1.0)
 	measure_drift(species, animal, skeleton, -1.0)
 	check_stop(species, animal, skeleton)
+	check_switch(species, animal, skeleton)
 	check_lag(species, animal)
 	animal.roar()
 	for frame in 150:
@@ -258,9 +259,54 @@ func check_stop(species: String, animal: DinoModel, sk: Skeleton3D) -> void:
 					peak = maxf(peak, ankle.distance_to(previous[i]))
 				previous[i] = ankle
 	var jump := peak / (animal._hip * animal._size)
-	if jump > 0.12 or previous.is_empty():
+	if jump > 0.06 or previous.is_empty():
 		failures += 1
 		push_error("%s foot jumped while stopping" % species)
 	print("STOP %-15s %.1f%% of hip height per frame" % [species, jump * 100.0])
 	animal.position = Vector3.ZERO
 	animal.rotation = Vector3.ZERO
+
+
+## Foot placement ends at the near range (DinoModel.CONTACT_FADE): walking
+## up a 10% grade, the hips and feet ease back to the clips instead of
+## jumping in one frame when the ground is taken away.
+func check_switch(species: String, animal: DinoModel, sk: Skeleton3D) -> void:
+	var ground := func(_x: float, z: float) -> float: return 0.1 * z
+	var dt := 1.0 / 60.0
+	var speed := float(Game.SPECIES[species].walk_speed)
+	var height := animal._hip * animal._size
+	var body := sk.find_bone("body")
+	animal.position = Vector3.ZERO
+	animal.rotation = Vector3.ZERO
+	var last_hips := INF
+	var hips := 0.0
+	var last := {}
+	var walking := 0.0
+	var switched := 0.0
+	for frame in 180:
+		var near := frame < 90
+		animal.position.z += speed * dt
+		animal.position.y = ground.call(0.0, animal.position.z)
+		animal.animate(dt, 1.0, false, 0.0, false, DinoModel.Attention.NEUTRAL, 0.0, ground if near else Callable())
+		if frame < 30:
+			continue
+		var y := (sk.global_transform * sk.get_bone_global_pose(body).origin).y - animal.position.y
+		if last_hips != INF:
+			hips = maxf(hips, absf(y - last_hips) / height)
+		last_hips = y
+		for i in sk.get_bone_count():
+			if sk.get_bone_name(i).begins_with("foot_"):
+				var ankle := sk.global_transform * sk.get_bone_global_pose(i).origin - animal.position
+				if last.has(i):
+					var moved := ankle.distance_to(last[i]) / height
+					if near:
+						walking = maxf(walking, moved)
+					else:
+						switched = maxf(switched, moved)
+				last[i] = ankle
+	var ok := hips < 0.025 and switched < walking * 1.25
+	if not ok:
+		failures += 1
+		push_error("%s jumped when foot placement ended" % species)
+	print("SWITCH %-15s hips %.1f%%, feet %.1f%% (walking %.1f%%) of hip height per frame" % [species, hips * 100.0, switched * 100.0, walking * 100.0])
+	animal.position = Vector3.ZERO
