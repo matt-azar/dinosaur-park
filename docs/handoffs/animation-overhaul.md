@@ -2,7 +2,28 @@
 
 2026-12-14 · `dev` · Review from `26f1f07` through `457f624`. The concept notes are in [Movement](../concepts/movement.md) and [Dinosaur models](../models.md).
 
-## Done
+## Collision work interrupted on December 14
+
+**Resume here.** The last pass ran in a separate checkout. Shared `dev` at `a47825f` contains the animation review fixes below. I found no commit for the collision changes or their new tests. The results here come from that session's progress reports. Recover its diff if available. Otherwise reproduce the failures below before rebuilding the fixes in order.
+
+| Step | Failure to reproduce | Result in the interrupted checkout |
+|---|---|---|
+| Long dinosaur against a fence | The center stayed inside while the Brachiosaurus nose crossed by 10.82 m and the tail swung through by 4.37 m. | After capsule checks, both measured 0.000 m. Keep both measurements in the regression test. |
+| 1. Vehicle rectangles | A bus corner could cross a fence. The fallback path on a bend could also cross it. | Checked the footprint and braked when the fallback was unsafe. Bend checks passed. |
+| 2. Dinosaur capsules | A center check missed the ends of a long animal. | Containment passed. Check that an animal can still escape a corner and reach food and water. |
+| 3. Swept checks | Both end poses could be clear even when a bus passed through a fence or a turning nose crossed it mid-step. | Checked the entire straight path in both directions and intermediate poses during turns. The new crossing cases passed. |
+
+Keep one implementation across modes. Reuse the Zig spatial index and existing fence subdivision. Leave guest behavior and dinosaur temperament unchanged.
+
+### Where verification stopped
+
+The quick suite passed 17/17 after all three steps. The full run then exposed an Edmontosaurus starving and two swimmer pond failures. The session reported fixes and two revised test assumptions. Corner escape, swimming and fishing checks passed on recheck. Review those test edits if recovered. There was no confirmed final full-suite pass. The 115/115 results below cover the earlier animation work only.
+
+1. Run `tools/test/run_all.sh -k 'animaltest|drivetest|dinotest|movetest|swimpreyres'` before and after. The animal case uses `--reserve --stock --animaltest`. Rerun the 1,000-livestock stress case alone on an idle machine. It exceeded 20 ms with every animal updating each frame. The cause is open. Finish with `tools/test/run_all.sh`.
+2. Compare `python3 tools/test/reserve_runs.py --days 40 --seeds 1-4` on the baseline and patched revisions. Baseline seed 3 stopped logging on day 18 and was restarted separately. Confirm it reaches day 40. Record kills before and after and the difference for each seed here. No complete paired results survived. See [the reserve protocol](../perf/animals.md#balance-after-the-change-40-day-reserve-runs) for the setup.
+3. With the reserve runs and tests stopped, repeat the [showcase benchmark](#showcase-frame-cost-in-milliseconds) on both revisions. Record the added frame time against the **0.5 ms collision budget**. This comparison was deferred. The animation timings below cannot establish collision cost.
+
+## Animation work completed
 
 - `c47cb5d` Added a world-space ankle drift test before touching the stride limit.
 - `b2ea445` Removed the 2.2× cap on leg cadence while keeping the bound on body motion.
