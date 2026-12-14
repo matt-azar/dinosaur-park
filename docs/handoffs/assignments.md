@@ -86,7 +86,7 @@ Tests: the import, `--demo --icontest`, the quick tier after each batch (with yo
 ## Grok Build
 
 Task: grok-5
-Status: claimed
+Status: done 2026-12-14 (last work commit 4f4285c)
 
 **Task: two small fixes to the test tooling.** Handoff file: `docs/handoffs/agent-tooling.md`. Area for your `ACTIVE.md` line: "Test tooling".
 
