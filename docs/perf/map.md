@@ -6,7 +6,7 @@ The park's map as the native library holds it: the ground, what lies on each cel
 |---|---|
 | `native/src/map.zig` | `Map`: the grids and every question, plain Zig over them |
 | `native/src/height_field.zig` | `HeightField`: `Terrain.height_at` |
-| `native/src/map_kernel.zig` | `MapKernel` (version 10): the script's side, which writes the map, asks one question at a time and has the graphs built |
+| `native/src/map_kernel.zig` | `MapKernel` (version 11, matching `Terrain.KERNEL`): the script's side, which writes the map, asks one question at a time and has the graphs built |
 | `scripts/world/park_map.gd`, `terrain.gd` | the writers: every write is told to the library as it is made. Their own questions (`ground_y`, `can_step`, `sight`, the regions ...) are the library's answers since 2026-12-13 |
 | `scripts/map_ref.gd` | `MapRef`: the same questions in GDScript as they were, for the test only |
 | `native/src/route.zig` | routes for dinosaurs and vehicles, searched on the map itself (no graph) |
@@ -92,8 +92,12 @@ All are methods of `Map` (`native/src/map.zig`). "Reads" = takes `*const Map`.
 | `vehicleFenced(ax, az, bx, bz, gates) bool` | `ParkMap.vehicle_fenced` | a vehicle's step crosses a fence (`gates`: a gate is open ground). A diagonal is open when the four edges round its corner are, so a vehicle can pass the post-less middle of a gate run |
 | `setGates(edges)` | `ParkMap._push_gates` | the gates built by hand, `x \| z << 12 \| dir << 24` each; bumps `rev` and `fence_rev` |
 | `gateEdges(out)` | `ParkMap.gate_edges` | every standing gate, built or made by a crossing, as `fenceEdges` lists them |
+| `setGateOpen` | `set_gate_open` on the kernel | Records whether a gate is open now. Since 2026-12-13, `ParkMap._push_gates` also mirrors the locations of hand-built gates through `setGates`. |
+| `bodyFence`, `bodySweep` | `ParkMap.body_fence`, `ParkMap.body_sweep` | Measure overlap with fences and the fraction of a move the body can complete. |
+| `bodyBend`, `bodyFits` | `ParkMap.body_bend`, `ParkMap.body_fits` | Find a clear joint angle and test whether the body fits with its neck and tail bent. |
+| `bodyStep` | Native dinosaur movement | Sweep the body and bend the neck and tail as needed. |
 
-A fence's health is not here (only whether it stands and its kind). Damage goes through the script.
+The library tracks standing fences, their kinds and gate state. Fence health stays in GDScript. Damage goes through the script.
 
 ### Sight (reads)
 
@@ -166,11 +170,11 @@ From GDScript: `terrain._build_chunk(c)` as before. Inside it is one call, `_ker
 
 ### Not in the library (ask F if a kernel needs one)
 
-`rock`, `litter` (and `litter_near`), which building stands on a cell (only that one does: `BUILT`, and `hole` where it opens the ground), `viewing_bonus`, fence health, `hand_gates`, the tour route, `region_tree_share`. Adding a grid is cheap: say what the kernel asks and how often.
+`rock`, `litter` (and `litter_near`), which building stands on a cell (only that one does: `BUILT`, and `hole` where it opens the ground), `viewing_bonus`, fence health, the tour route, `region_tree_share`. Adding a grid is cheap: say what the kernel asks and how often.
 
 ## For the script: `MapKernel`
 
-`Terrain._kernel` (`ParkMap._k` is the same object) is the park's `MapKernel`, which reads and writes the world's map after `Terrain.join_world()`. A terrain outside the park (a preview, a test) has a map of its own. Methods, all snake case: the questions above one at a time (`height_at`, `heights_at` for a batch, `ground_y`, `road_y`, `cell_center`, `raycast` (x is not a number for no hit), `flags_at`, `walkable`, `visitor_cell`, `staff_cell`, `drivable`, `can_step`, `can_step_ortho`, `fenced`, `may_step`, `nearest_walkable` (the cell's index or -1), `tree_fraction`, `giant_near`, `sight`, `region_at`), the regions whole (`region_grid`, `region_info`, `sea_grid`), the counters (`rev`, `ground_rev`, `cells_rev`, `tree_rev`, `fence_rev`, `region_rev`, `layout_rev` = cells + fences), the writers (`set_heights`, `patch_heights`, `set_water_level`, `set_cells`, `set_fences`, `set_cell`, `set_edge`, `set_trees`, `regions_stale`), the rebuild (`water_from_heights`, `graph_points`, `graph_links`, `fence_edges`), the ground's mesh (`ground_chunk`, `ground_verts`, `ground_normals`, `ground_colors`, `ground_uv`, `ground_uv2`, `surface_at`, `bend_code`), the routes (`dino_path`, `vehicle_path`, `bus_path`, `dino_steps`, `vehicle_steps`, `bus_steps`, `route_cost`, `route_expanded`), the gates (`set_gates`, `gate_between`, `vehicle_fenced`, `vehicle_zone`, `gate_edges`, 2026-12-13), the rain (`erode`) and the checks (`cells_drift`, `fences_drift`, `heights_drift`). A call from GDScript costs about 0.12 to 0.15 µs whatever it asks.
+`Terrain._kernel` (`ParkMap._k` is the same object) is the park's `MapKernel`, which reads and writes the world's map after `Terrain.join_world()`. A preview or test terrain starts with a private map. `Terrain.join_world()` calls `use_world()` to switch to the shared map. `in_world()` returns 1 after the switch. Methods, all snake case: the questions above one at a time (`height_at`, `heights_at` for a batch, `ground_y`, `road_y`, `cell_center`, `raycast` (x is not a number for no hit), `flags_at`, `walkable`, `visitor_cell`, `staff_cell`, `drivable`, `can_step`, `can_step_ortho`, `fenced`, `may_step`, `nearest_walkable` (the cell's index or -1), `tree_fraction`, `giant_near`, `sight`, `region_at`), the regions whole (`region_grid`, `region_info`, `sea_grid`), the counters (`rev`, `ground_rev`, `cells_rev`, `tree_rev`, `fence_rev`, `region_rev`, `layout_rev` = cells + fences), the writers (`set_heights`, `patch_heights`, `set_water_level`, `set_cells`, `set_fences`, `set_cell`, `set_edge`, `set_trees`, `regions_stale`), the rebuild (`water_from_heights`, `graph_points`, `graph_links`, `fence_edges`), the ground's mesh (`ground_chunk`, `ground_verts`, `ground_normals`, `ground_colors`, `ground_uv`, `ground_uv2`, `surface_at`, `bend_code`), the routes (`dino_path`, `vehicle_path`, `bus_path`, `dino_steps`, `vehicle_steps`, `bus_steps`, `route_cost`, `route_expanded`), the gates (`set_gates`, `gate_between`, `vehicle_fenced`, `vehicle_zone`, `gate_edges`, 2026-12-13), gate state and body collisions (`set_gate_open`, `body_fence`, `body_sweep`, `body_bend`, `body_fits`, 2026-12-14), the rain (`erode`) and the checks (`cells_drift`, `fences_drift`, `heights_drift`). A call from GDScript costs about 0.12 to 0.15 µs whatever it asks.
 
 ### The script's own questions (since 2026-12-13)
 
@@ -321,5 +325,5 @@ Before the port (dev cd07f9b, instrumented profile, wrappers inflate small funct
 Done and on dev: the native map and its function list, the script's questions on the library, the regions, the rebuild, erosion, routes for dinosaurs, vehicles and buses, and (second session, 2026-12-13) the dinosaurs' route shim gone with D's two lines, the ground's mesh in the library, and the vehicles' engine grid gone. Left:
 
 1. `route.find` inside jobs when H starts threading (it is a plain function over `*const Map` with its scratch passed in; regions settled first). The ground's mesh could move to a worker the same way (`ground.build` reads only the map), but at 0.07 ms a chunk there is nothing to gain yet.
-2. Nothing here has been measured on Matt's machines: the whole-game runs are A's (`--loadtime` there would show the ground stage).
+2. These map timings came from the development container. See `rendering.md` for the whole-game runs on both laptops later on 2026-12-13.
 3. Not recommended: the noise of `Terrain.generate` (see "Recommended, not done").

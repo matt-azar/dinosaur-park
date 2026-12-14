@@ -1,14 +1,14 @@
 # Performance pass: handoff (2026-12-13)
 
-The pass of 2026-12-12 stopped part way when Matt neared his usage limit. This file tells the next agent in each thread how to carry on. Each workstream's thread wrote its own section. Where a section and the workstream's notes file differ, the notes file and the code are right.
+The pass paused when Matt neared his usage limit and ended on 2026-12-13. This file records the work and remaining ideas. For current assignments and file claims, see `docs/handoffs/`. Each workstream's thread wrote its own section. Where a section and the workstream's notes file differ, the notes file and the code are right.
 
 ## Start here (every thread)
 
 1. `git checkout dev && git pull`, then `tools/setup.sh` (Godot, the pinned Zig, the native library, the import). After any later pull: `native/build.sh` if `native/src` changed, and `godot --headless --path . --import` if scripts were added. Without the import new `class_name` scripts give parse errors and a run can hang.
 2. Read `CLAUDE.md`, then `docs/perf-overhaul-plan.md`: "Contracts" (the tick, rows, the world, threads, measuring), "Where the pass stands" (the state of every workstream) and your workstream's section, which lists the files you own. Then your file in `docs/perf/`.
-3. `tools/test/run_all.sh` must say every test passed before you change anything (96 of 96 on dev 71469e4). Then, after each change, the quick tier `run_all.sh -q` (about a minute) and your own tests (`-k PATTERN`), and the whole suite before the push that ends a step (see "Testing" in `CLAUDE.md`). `NO_BUILD=1` skips the library build.
+3. The full suite passed 96 of 96 at `71469e4`. On 2026-12-14 the `TESTS` table in `tools/test/run_all.sh` has 116 entries including the vehicle body test (`c6e0727`). Run the quick tier (`tools/test/run_all.sh -q`) and relevant tests (`-k PATTERN`) after each change, then the full suite before finishing a step (see "Testing" in `CLAUDE.md`). `NO_BUILD=1` skips the library build.
 
-Rules that bind every thread:
+### Rules used during the pass
 
 - One branch, `dev`. Pull before starting, commit and push finished work without asking, rebase right before each push. No other branches, no pull requests.
 - Stay in the files your workstream owns. For a change in another's file, ask its thread or the integrator (A). Shared files (`main.gd`, `project.godot`, `run_all.sh`, `CLAUDE.md`, the plan) are A's, apart from one-line additions the plan allows.
@@ -19,7 +19,7 @@ Rules that bind every thread:
 - Nobody starts loading threads beside the loading screen's own (`docs/perf/render-thread.md`).
 - Measure with `--framecost=N` (`COST` lines by system) before and after, and write the figures in your notes file. Cloud frame times are noisy by about 2 ms, so compare the per-system lines. In a cloud thread use `--showcase`, not `--load=showcase`.
 - New tests count ticks (`--ticks=N`). A fully converted scene must give the same checksum at two frame rates with `--unlocked` (`SAME 30 144 ...` in `run_all.sh`). Seeded runs shift when startup objects change. Matt accepted that: compare balance by outcome.
-- Targets (Matt): at least 30 fps everywhere, Low on the old laptop `mjapc` included. 60 fps is the goal on the mid-range machine `omarchy`, mainly in first person. The browser build never constrains the desktop game.
+- Targets (Matt): at least 30 fps everywhere, Low on the old laptop `mjapc` included. 60 fps is the goal on the mid-range machine `dellpc`, mainly in first person. The browser build never constrains the desktop game.
 - American spelling everywhere. New notes go in `docs/`, not `CLAUDE.md`.
 
 ## A foundation and integration
@@ -32,7 +32,7 @@ Next, in order:
 
 1. Keep the plan's "What is on the tick" and "Where the pass stands" tables true as threads push. Answer requests for new slots in `Sim.ORDER` and for changes to contracts.
 2. Two calls of A's that Matt has not confirmed: dinosaurs' routes as a grid A* in the library (F, conditions in the plan under F), and tracks' prints by game time. Ask him once when he is back. Also mine, unconfirmed: the run seed rule (any flag keeps 12345, a player's park gets a new seed, not saved with the park).
-3. Done 2026-12-13 for `omarchy` (dev 843f8f8) and `mjapc` Low (e2be245): see `rendering.md`, "The pass on real hardware, and the presets". Once, before: the whole-game measurement, `./play --benchmark=all` on `omarchy` and on `mjapc` (E's laptop-runs recipe in E's section is the same run; one pair of runs serves both), and fill the empty mid-range row of the plan's Baseline. H landed on 2026-12-13 night; E's presets are tuned from those runs. Look at `--framecost`'s `COST spike` lines on those machines too: a hitch over 33 ms misses the target even when the mean meets it. At the end of the night in the cloud (dev 3c4efe3) the showcase's slowest frame was 12.0 ms at speed 1 and 15.8 at speed 4, the full reserve's 17.4.
+3. Done 2026-12-13 for `dellpc` (dev 843f8f8) and `mjapc` Low (e2be245): see `rendering.md`, "The pass on real hardware, and the presets". Once, before: the whole-game measurement, `./play --benchmark=all` on `dellpc` and on `mjapc` (E's laptop-runs recipe in E's section is the same run; one pair of runs serves both), and fill the empty mid-range row of the plan's Baseline. H landed on 2026-12-13 night; E's presets are tuned from those runs. Look at `--framecost`'s `COST spike` lines on those machines too: a hitch over 33 ms misses the target even when the mean meets it. At the end of the night in the cloud (dev 3c4efe3) the showcase's slowest frame was 12.0 ms at speed 1 and 15.8 at speed 4, the full reserve's 17.4.
 6. A Hud frame of about 7.7 ms once in 3,000 (speed 1, the showcase, frame 2,880): probably an adviser's card being posted. Not looked into.
 4. Done 2026-12-13 night: Dave's `Exhibit.blockers` runs in parts (at most 1.7 ms a tick, same answers) and Paula's `Exhibit.cover_cells` sorts in the engine (10 to 5.5 ms) and is kept until the map changes. What is left over 4 ms in the advisers is a park's first review only (see `docs/concepts/advisers-ui.md`).
 5. C offered guests in `main._checksum`'s general line (they are only in `tickguests`' today): it would hold saves to guests' places and timers to the bit. Not tried.
@@ -55,13 +55,13 @@ Also done by the second thread: Matt's bus stop error (2026-12-13: after demolis
 
 Next, in order:
 
-1. Only if guests still show in a real benchmark (`./play --benchmark` on `omarchy` and `mjapc`, A's whole-game runs): the ideas under "What is left" in the notes. Thinking once a game-second at speed 1 changes behavior, so ask Matt first.
-2. When D's dinosaurs are rows, offer D and G the kernel's guests-by-cell list (`cell_count`, `cell_ids`, `ParkSim.people_at`) for "guests near a point". Leave chunked loops as they are for H (`jobs.each`, a chunk writes only its own rows).
+1. Only if guests still show in a real benchmark (`./play --benchmark` on `dellpc` and `mjapc`, A's whole-game runs): the ideas under "What is left" in the notes. Thinking once a game-second at speed 1 changes behavior, so ask Matt first.
+2. Dinosaurs have been rows since 2026-12-13. Offer D and G the kernel's guests-by-cell list (`cell_count`, `cell_ids`, `ParkSim.people_at`) for "guests near a point". Leave chunked loops as they are for H (`jobs.each`, a chunk writes only its own rows).
 3. If A wants it: guests in `main._checksum`'s general line (they are only in `tickguests`' today). That holds saves to guests' places and timers to the bit, which has not been tried.
 
 Traps:
 
-- After changing `native/src`, bump `GuestKernel.VERSION` and `GuestDraw.KERNEL` together, and keep `F` in `guests.zig` and the constants in `guest_draw.gd` in the same order (`Native.fields_differ` stops the game otherwise).
+- When changing the guest kernel's interface or results, bump `GuestKernel.VERSION` and `GuestDraw.KERNEL` together, and keep `F` in `guests.zig` and the constants in `guest_draw.gd` in the same order. Only `--guesttest` calls `Native.fields_differ` to check the field order.
 - New guest code that rolls dice uses `Visitor.rng`, never `randf()`. A test that pins guests with `seed(n)` sets `Visitor.rng.seed` as well. `tickguests` catches a slip only if the scene reaches that code.
 - `Visitor.in_sim` and `look_about()`: inside ParkSim's tick, settling and frame the lists of animals and buildings are a tick old. Outside they are rebuilt at every call. A new place that guests look up belongs in `look_about`.
 - A function named like a member fails to parse with only "Could not parse global class Visitor" in the import log. `godot --headless --path . --check-only --script scripts/entities/visitor.gd` names the line.
@@ -94,12 +94,12 @@ Traps:
 - Simulated animal code draws from `Animals.rng` (or `Livestock.rng`, `Wildlife.rng`), never the global `randf()`; drawing keeps the global one. A test seeds with `Animals.seed_all(n)`.
 - Nothing simulated may depend on the last frame: out of view is worked out at the tick from the camera (`Animals.watched`), and the checksum is taken after `Eased.restore()`. `tickreserve` (`SAME 30 144 --unlocked`) catches a slip.
 - The index is as of the start of the tick. Outside a tick (tests, the inspector, a tool) call `Animals.refresh()` first, or `Dinosaur._fresh()`, or a query returns animals where they stood a tick ago.
-- The field constants in `animals.gd` (`D_`, `DF_`, `GO_`, `DS_`, `DE_`) must match the Zig structs. `Animals.check()` compares the names at startup. Change the struct, the constants and `VERSION` (Zig and `Animals.VERSION`) together.
+- The field constants in `animals.gd` (`D_`, `DF_`, `GO_`, `DS_`, `DE_`) must match the Zig structs. Only `--animaltest` calls `Animals.check()` to compare field names, indices and flag values. Change the struct, the constants and `VERSION` (Zig and `Animals.VERSION`) together.
 - A dinosaur's `_process` is off. It is kept only as a step by hand for tests. Do not turn it on, and do not write a row-backed property (hunger, health, `_heading`, ...) per frame.
 - `rotation.y` and the node's `position` between ticks are drawn state, set by `dino_draw`. Simulated code reads `_heading` and the row.
 - `_route` stays the script's. The library is handed its first two waypoints (`dino_go`) and reports what it popped (`_moved`). After `_route_to` the route's length changes: read it again.
 - Remove a goat or pig with `Livestock.remove()`, never `free()`. `Livestock.carcasses` (and `bodies`) can hold freed objects: check `is_instance_valid` before typing one.
-- A carried animal is drawn by its carrier (`Eased.rider`, G's). The kernel skips carried rows.
+- A carried animal is drawn by its carrier (`Eased.rider`, G's). The kernel skips position interpolation for carried dinosaurs.
 - After a setup, a load or `Wildlife.inherit`, call `_fill_row()` or the row keeps the old figures.
 
 Measure: `godot --headless --path . --fixed-fps 60 -- --reserve --cells=384 --stock --stockx=4 --livestock=65 --speed=4 --framecost=1500` and read the `COST` lines for animals, livestock and wildlife, not the frame total.
@@ -126,12 +126,12 @@ Done on 2026-12-13 (the night pass, `rendering.md` steps 8 to 12): near trees me
     run                    # A again, for the noise
     ls "$T/data/godot/app_userdata/Dinosaur Park/benchmarks/"   # one .txt (+ .csv, pictures) a run
 
-Read from each report: the `first five` line of each preset (the same five shots as every older report, so it compares with `mjapc` Low 42.3 / Medium 30.9 / High 24.1 / Ultra 15.2 and `omarchy` 87.6 / 81.2 / 78.2 / 74.8 from 2026-12-12), the `walk` line (first person: the targets are 30 fps on Low on `mjapc`, 60 on `omarchy`), and `The first time into first person` (the first run in a fresh folder has no shader cache, so it is the worst case a player sees once; the later runs show it with the cache). A against B is the tree merge; mipmaps, the far viewing buildings and litter have no switch, so they show only against the older reports. Copy the three reports to project files `perf-rendering/`.
+Read from each report: the `first five` line of each preset (the same five shots as every older report, so it compares with `mjapc` Low 42.3 / Medium 30.9 / High 24.1 / Ultra 15.2 and `dellpc` 87.6 / 81.2 / 78.2 / 74.8 from 2026-12-12), the `walk` line (first person: the targets are 30 fps on Low on `mjapc`, 60 on `dellpc`), and `The first time into first person` (the first run in a fresh folder has no shader cache, so it is the worst case a player sees once; the later runs show it with the cache). A against B is the tree merge; mipmaps, the far viewing buildings and litter have no switch, so they show only against the older reports. Copy the three reports to project files `perf-rendering/`.
 
 Next, in order:
 
-1. Done 2026-12-13: the laptop runs and the presets (`rendering.md`, "The pass on real hardware, and the presets"). `omarchy` first five Low 211 / Medium 169 / High 152 / Ultra 110 fps, walk 157 to 209 at every preset; `mjapc` Low 72.6, 1% low 34. Presets unchanged: both targets met with room to spare. The tree merge stays (3.5 to 7.8% faster on `omarchy`). On Hyprland the benchmark's window tiles unless made fullscreen by hand (`omarchy`).
-2. **The trial on `mjapc`** ran on 2026-12-13 (results in `rendering.md`, "The depth pass and filtering trial"): neither setting changes fps at Low or Medium. The Low rerun on an idle laptop (dev e2be245) settled it: depth pass off gains 0.43 ms only in views from above and nothing in first person, so it stays on. Done; still open only A and B on `omarchy` if wanted. How it was run: The engine draws every opaque surface twice (a depth pass outside the draw-call counts) and filters model textures anisotropically. Run `./play --benchmark=0` and `--benchmark=1` in four variants, twice, in the order A B C D A B C D: A as is, B `rendering/driver/depth_prepass/enable=false`, C `rendering/textures/default_filters/anisotropic_filtering_level=0`, D both. A variant is an untracked `override.cfg` in the project root holding a `[rendering]` section with those lines. The laptop's checkout was left clean (no `override.cfg`). Then A and B at Medium, High and Ultra on `omarchy`. If the depth pass loses on both machines, ask A to turn it off in `project.godot` and set the filtering by preset in `settings.gd`.
+1. Done 2026-12-13: the laptop runs and the presets (`rendering.md`, "The pass on real hardware, and the presets"). `dellpc` first five Low 211 / Medium 169 / High 152 / Ultra 110 fps, walk 157 to 209 at every preset; `mjapc` Low 72.6, 1% low 34. Presets unchanged: both targets met with room to spare. The tree merge stays (3.5 to 7.8% faster on `dellpc`). On Hyprland the benchmark's window tiles unless made fullscreen by hand (`dellpc`).
+2. **The trial on `mjapc`** ran on 2026-12-13 (results in `rendering.md`, "The depth pass and filtering trial"): neither setting changes fps at Low or Medium. The Low rerun on an idle laptop (dev e2be245) settled it: depth pass off gains 0.43 ms only in views from above and nothing in first person, so it stays on. Done; still open only A and B on `dellpc` if wanted. How it was run: The engine draws every opaque surface twice (a depth pass outside the draw-call counts) and filters model textures anisotropically. Run `./play --benchmark=0` and `--benchmark=1` in four variants, twice, in the order A B C D A B C D: A as is, B `rendering/driver/depth_prepass/enable=false`, C `rendering/textures/default_filters/anisotropic_filtering_level=0`, D both. A variant is an untracked `override.cfg` in the project root holding a `[rendering]` section with those lines. The laptop's checkout was left clean (no `override.cfg`). Then A and B at Medium, High and Ultra on `dellpc`. If the depth pass loses on both machines, ask A to turn it off in `project.godot` and set the filtering by preset in `settings.gd`.
 3. On real hardware while there: the block merge's time while loading (`BuildingDraw._part`, 0.4 s for 35 models in software rendering) and a look at far buildings at 30 m on Low (256-pixel layers); a tree merge's time (`RCOUNT ... longest merge`, 1.5 ms in the cloud); whether video memory is short on `mjapc` (if so, let the merged trees' simple meshes go nearer, `_tree_levels`).
 4. VRAM compression of the model textures: a choice for Matt (`rendering.md` step 9), measured on the laptop first.
 5. The rest of the first step into walk mode on a first run: a warm-up that draws each material once in both shadow kinds under the loading screen (`ShaderWarm` does the sun shadow only).
@@ -158,7 +158,7 @@ Prompt for the next thread:
 
 ## F map
 
-Notes: `docs/perf/map.md` (the Zig function list, the rules, every measurement with its flags, the choices, and "Where this stopped"). On dev since 54aacdc, suite 96 of 96.
+Notes: `docs/perf/map.md` (the Zig function list, the rules, every measurement with its flags, the choices, and "Where this stopped"). On dev since 54aacdc, suite 96 of 96 at that stage.
 
 Done:
 
@@ -171,13 +171,13 @@ Done:
 Second session (2026-12-13, 04:45 to 05:40 UTC), all on dev:
 
 - D changed its two lines to `map.dino_path(a, b)`, and the `DinoRoutes` shim (`dino_graph`) is gone.
-- The ground's mesh is in the library (`native/src/ground.zig`, `MapKernel` 9): `Terrain._build_chunk` is one call that returns the five arrays, byte for byte what the GDScript made (`MapRef.ground_chunk`, compared chunk by chunk in `--nativetest`). 12.5 ms a chunk to 0.43; a load's "ground" stage 490 to about 50 ms (256 cells), 1,040 to 85 (384), 609 to 40 (showcase). `ParkMap._cell_surface` and `bend_code` are the library's answers too (the bend cache is gone), and `built` = 2 marks a building that opens the ground (`Map.hole`).
+- The ground's mesh is in the library (`native/src/ground.zig`, `MapKernel` version 9 at the time, 11 since 2026-12-14): `Terrain._build_chunk` is one call that returns the five arrays, byte for byte what the GDScript made (`MapRef.ground_chunk`, compared chunk by chunk in `--nativetest`). 12.5 ms a chunk to 0.43; a load's "ground" stage 490 to about 50 ms (256 cells), 1,040 to 85 (384), 609 to 40 (showcase). `ParkMap._cell_surface` and `bend_code` are the library's answers too (the bend cache is gone), and `built` = 2 marks a building that opens the ground (`Map.hole`).
 - The vehicles' engine grid is gone: `Drive._solid` asks `map.is_drivable` (A agreed).
 
 Next, in order:
 
 1. For H: `route.find` (and `ground.build`, if it ever matters) inside jobs. Regions must be settled first (`Map.settle()`), on the main thread.
-2. Nothing here was measured on Matt's machines. Ask A for the whole-game runs.
+2. These map timings came from the development container. For the whole-game runs completed on 2026-12-13, see the hardware results in `rendering.md`.
 3. Not recommended: the noise of `Terrain.generate` in Zig. It runs only on worker threads (the loading screen's, the title's island preview) and finishes well inside the textures stage, so a player never waits on it. Reasons in `map.md`, "Recommended, not done".
 
 Not confirmed by Matt (listed under "Choices made here" in the notes): the library's own copy told of each write, no sight cache (every look is the true line), `MAP FAIL` failing a test, originals in a test-only file, the rebuild in steps, and routes as a grid A* (A approved it, Matt has not seen it). Routes are never longer than the engine's were but often pass through other cells, so seeded runs shifted.
@@ -185,11 +185,11 @@ Not confirmed by Matt (listed under "Choices made here" in the notes): the libra
 Traps:
 
 - A map rule is changed in two places, `native/src/map.zig` and `scripts/map_ref.gd`, never in `park_map.gd`. `--nativetest` and `--showcase --nativetest` then compare about 7 million answers and 3,000 routes a map.
-- `MapKernel.VERSION` in `native/src/map_kernel.zig` and `Terrain.KERNEL` in `terrain.gd` change together (9 today). Other scripts use `Terrain.KERNEL`, never a number.
+- `MapKernel.VERSION` in `native/src/map_kernel.zig` and `Terrain.KERNEL` in `terrain.gd` change together (11 since 2026-12-14). Other scripts use `Terrain.KERNEL`, never a number.
 - Code that writes `ParkMap`'s arrays directly (tests mostly) must call `map.touch()`, `map.bridge_rev += 1`, or `_tree_changed(c)`. A drift check every 32 ticks and at exit prints `MAP FAIL`, which fails the test.
 - `Terrain.new()` and `generate()` run on a loading worker: no rendering-server or scene-tree calls in them (`--cells=128 --staged --loadtest`).
 - Route costs are kept as two integers (straight steps and diagonal steps) so that ties break the same on every machine and thread. Do not turn them into floats.
-- Not in the library: rocks, litter, which building stands on a cell, fence health, hand gates, the tour route. A kernel that needs one asks for it to be mirrored first.
+- Not in the library: rocks, litter, which building stands on a cell, fence health, the tour route. Since 2026-12-13 the library mirrors hand-built gates, and since 2026-12-14 it also tracks open gates and checks bodies against fences. A kernel that needs one asks for it to be mirrored first.
 - `built` is 0, 1, or 2 where a building opens the ground (`ParkMap._built_code`). Code that sets `bld[i]` itself sets `built[i]` with it, or the drift check prints `MAP FAIL`.
 - Do not edit `scripts/` or `native/` while the suite runs in the same folder (run it on a copy). `--bench` runs do not quit: use `timeout`. After a pull that touched `native/src`, a run with `NO_BUILD=1` dies with `NATIVE FATAL`.
 
@@ -208,7 +208,7 @@ Starting prompt:
 
 Notes: `docs/perf/tick-rest.md`. Staff on foot, vehicles, medics, the helicopter, security, research, events, marketing, the advisers, the balloon, the story and the clock step on the tick. `--resttest` and `tickrest` (30 against 144 fps) hold it.
 
-Left, none of it urgent ("What is left" there): `Drive` in Zig on F's map (a vehicle a row, about 0.3 ms a frame today), staff drawing as rows, the 87 ms hitch when a full bus's passengers are baked. Start a thread for these only if the staff or vehicles line stands out in the final measurement.
+Left, none of it urgent ("What is left" there): `Drive` in Zig on F's map (a vehicle a row, about 0.3 ms a frame during the pass) and staff drawing as rows. Instanced seating fixed the 87 ms bus hitch on 2026-12-13 (`--seattest`). Start a thread for these only if the staff or vehicles line stands out in the final measurement.
 
 ## H threads (finished, 2026-12-13 night)
 
