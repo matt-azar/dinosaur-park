@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://cdq7xaxj0bu4h"
 path.s3tc="res://.godot/imported/raptor_orm.png-909e7999ea2d6725ec3816055ab62ad0.s3tc.ctex"
+path.etc2="res://.godot/imported/raptor_orm.png-909e7999ea2d6725ec3816055ab62ad0.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/models/raptor_orm.png"
-dest_files=["res://.godot/imported/raptor_orm.png-909e7999ea2d6725ec3816055ab62ad0.s3tc.ctex"]
+dest_files=["res://.godot/imported/raptor_orm.png-909e7999ea2d6725ec3816055ab62ad0.s3tc.ctex", "res://.godot/imported/raptor_orm.png-909e7999ea2d6725ec3816055ab62ad0.etc2.ctex"]
 
 [params]
 

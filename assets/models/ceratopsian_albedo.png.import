@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://do6rxvhqmbi1s"
 path.s3tc="res://.godot/imported/ceratopsian_albedo.png-9df256f392d1b883f38560c41ba8868b.s3tc.ctex"
+path.etc2="res://.godot/imported/ceratopsian_albedo.png-9df256f392d1b883f38560c41ba8868b.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/models/ceratopsian_albedo.png"
-dest_files=["res://.godot/imported/ceratopsian_albedo.png-9df256f392d1b883f38560c41ba8868b.s3tc.ctex"]
+dest_files=["res://.godot/imported/ceratopsian_albedo.png-9df256f392d1b883f38560c41ba8868b.s3tc.ctex", "res://.godot/imported/ceratopsian_albedo.png-9df256f392d1b883f38560c41ba8868b.etc2.ctex"]
 
 [params]
 

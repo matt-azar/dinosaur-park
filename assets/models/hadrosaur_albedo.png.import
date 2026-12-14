@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://debbdmljmr0aw"
 path.s3tc="res://.godot/imported/hadrosaur_albedo.png-e5dbac2db8868eee5c991605132a5f5b.s3tc.ctex"
+path.etc2="res://.godot/imported/hadrosaur_albedo.png-e5dbac2db8868eee5c991605132a5f5b.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/models/hadrosaur_albedo.png"
-dest_files=["res://.godot/imported/hadrosaur_albedo.png-e5dbac2db8868eee5c991605132a5f5b.s3tc.ctex"]
+dest_files=["res://.godot/imported/hadrosaur_albedo.png-e5dbac2db8868eee5c991605132a5f5b.s3tc.ctex", "res://.godot/imported/hadrosaur_albedo.png-e5dbac2db8868eee5c991605132a5f5b.etc2.ctex"]
 
 [params]
 

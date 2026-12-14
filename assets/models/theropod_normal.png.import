@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://brk8n75fm3y6s"
 path.s3tc="res://.godot/imported/theropod_normal.png-7aac2096c8285bc242ab60b84252d9e7.s3tc.ctex"
+path.etc2="res://.godot/imported/theropod_normal.png-7aac2096c8285bc242ab60b84252d9e7.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/models/theropod_normal.png"
-dest_files=["res://.godot/imported/theropod_normal.png-7aac2096c8285bc242ab60b84252d9e7.s3tc.ctex"]
+dest_files=["res://.godot/imported/theropod_normal.png-7aac2096c8285bc242ab60b84252d9e7.s3tc.ctex", "res://.godot/imported/theropod_normal.png-7aac2096c8285bc242ab60b84252d9e7.etc2.ctex"]
 
 [params]
 

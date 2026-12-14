@@ -63,8 +63,10 @@ for t in "${want[@]}"; do
 		linux-arm) lib aarch64-linux libdinopark.linux.arm64.so ;;
 		windows) lib x86_64-windows-gnu dinopark.windows.x86_64.dll ;;
 		macos)
-			lib x86_64-macos libdinopark.macos.x86_64.dylib
-			lib aarch64-macos libdinopark.macos.arm64.dylib ;;
+			# macOS 11 at the least, as the exported app (Godot 4.7 asks for 11 on
+			# Intel, 13 on Apple Silicon). Zig's default would be its newest, 15.
+			lib x86_64-macos.11.0 libdinopark.macos.x86_64.dylib
+			lib aarch64-macos.11.0 libdinopark.macos.arm64.dylib ;;
 		web) lib wasm32-freestanding libdinopark.web.wasm32.wasm ;;
 	esac
 done

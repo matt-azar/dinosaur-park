@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://cdoq8yf6ed6rq"
 path.s3tc="res://.godot/imported/tyrannosaur_normal.png-6a7e877d576a086efec16e3a4712777a.s3tc.ctex"
+path.etc2="res://.godot/imported/tyrannosaur_normal.png-6a7e877d576a086efec16e3a4712777a.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/models/tyrannosaur_normal.png"
-dest_files=["res://.godot/imported/tyrannosaur_normal.png-6a7e877d576a086efec16e3a4712777a.s3tc.ctex"]
+dest_files=["res://.godot/imported/tyrannosaur_normal.png-6a7e877d576a086efec16e3a4712777a.s3tc.ctex", "res://.godot/imported/tyrannosaur_normal.png-6a7e877d576a086efec16e3a4712777a.etc2.ctex"]
 
 [params]
 

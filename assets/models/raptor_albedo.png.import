@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://b48ofv34ejdi"
 path.s3tc="res://.godot/imported/raptor_albedo.png-3bc2a3175f939b7cf9cf8670b3fe72c0.s3tc.ctex"
+path.etc2="res://.godot/imported/raptor_albedo.png-3bc2a3175f939b7cf9cf8670b3fe72c0.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/models/raptor_albedo.png"
-dest_files=["res://.godot/imported/raptor_albedo.png-3bc2a3175f939b7cf9cf8670b3fe72c0.s3tc.ctex"]
+dest_files=["res://.godot/imported/raptor_albedo.png-3bc2a3175f939b7cf9cf8670b3fe72c0.s3tc.ctex", "res://.godot/imported/raptor_albedo.png-3bc2a3175f939b7cf9cf8670b3fe72c0.etc2.ctex"]
 
 [params]
 

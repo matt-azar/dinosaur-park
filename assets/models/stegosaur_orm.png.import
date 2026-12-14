@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://b3c0esndc01n6"
 path.s3tc="res://.godot/imported/stegosaur_orm.png-bae0ee977f46de6e72a84b832f01fb23.s3tc.ctex"
+path.etc2="res://.godot/imported/stegosaur_orm.png-bae0ee977f46de6e72a84b832f01fb23.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/models/stegosaur_orm.png"
-dest_files=["res://.godot/imported/stegosaur_orm.png-bae0ee977f46de6e72a84b832f01fb23.s3tc.ctex"]
+dest_files=["res://.godot/imported/stegosaur_orm.png-bae0ee977f46de6e72a84b832f01fb23.s3tc.ctex", "res://.godot/imported/stegosaur_orm.png-bae0ee977f46de6e72a84b832f01fb23.etc2.ctex"]
 
 [params]
 

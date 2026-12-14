@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://dcs85s6ffm658"
 path.s3tc="res://.godot/imported/sauropod_normal.png-c4d9fe477541c992d2a12813e8a16fd3.s3tc.ctex"
+path.etc2="res://.godot/imported/sauropod_normal.png-c4d9fe477541c992d2a12813e8a16fd3.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/models/sauropod_normal.png"
-dest_files=["res://.godot/imported/sauropod_normal.png-c4d9fe477541c992d2a12813e8a16fd3.s3tc.ctex"]
+dest_files=["res://.godot/imported/sauropod_normal.png-c4d9fe477541c992d2a12813e8a16fd3.s3tc.ctex", "res://.godot/imported/sauropod_normal.png-c4d9fe477541c992d2a12813e8a16fd3.etc2.ctex"]
 
 [params]
 

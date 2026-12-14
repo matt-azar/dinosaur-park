@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://dy1u4k6c2car3"
 path.s3tc="res://.godot/imported/theropod_albedo.png-b9f40db08c435838b6042ba8c7e208e7.s3tc.ctex"
+path.etc2="res://.godot/imported/theropod_albedo.png-b9f40db08c435838b6042ba8c7e208e7.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/models/theropod_albedo.png"
-dest_files=["res://.godot/imported/theropod_albedo.png-b9f40db08c435838b6042ba8c7e208e7.s3tc.ctex"]
+dest_files=["res://.godot/imported/theropod_albedo.png-b9f40db08c435838b6042ba8c7e208e7.s3tc.ctex", "res://.godot/imported/theropod_albedo.png-b9f40db08c435838b6042ba8c7e208e7.etc2.ctex"]
 
 [params]
 

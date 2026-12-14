@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://buvj3mw7hu2ek"
 path.s3tc="res://.godot/imported/stegosaur_albedo.png-567910405c5292253bbe5e32968c33b3.s3tc.ctex"
+path.etc2="res://.godot/imported/stegosaur_albedo.png-567910405c5292253bbe5e32968c33b3.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/models/stegosaur_albedo.png"
-dest_files=["res://.godot/imported/stegosaur_albedo.png-567910405c5292253bbe5e32968c33b3.s3tc.ctex"]
+dest_files=["res://.godot/imported/stegosaur_albedo.png-567910405c5292253bbe5e32968c33b3.s3tc.ctex", "res://.godot/imported/stegosaur_albedo.png-567910405c5292253bbe5e32968c33b3.etc2.ctex"]
 
 [params]
 
