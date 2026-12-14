@@ -1,6 +1,6 @@
 # Handoff: art direction options (2026-12-14)
 
-Status: open (the proposal is delivered, waiting for Matt's pick). The subject's notes are in `docs/art-direction.md`.
+Status: done (Matt picked B, Living Paleoart, on 2026-12-14). Everything lasting is already in `docs/art-direction.md`; fold and delete this file.
 
 ## Done
 - aacbec5: CLAUDE.md and `docs/orientation.md` no longer name an early-2000s console look as the goal. Matt's new goal is there instead: as good as possible on the targets, with one cohesive identity.
@@ -13,12 +13,11 @@ Status: open (the proposal is delivered, waiting for Matt's pick). The subject's
 
 ## Choices made (not confirmed by Matt)
 - The three directions, their names, palettes and interface mock-ups, and the ratings on the page.
-- The recommendation: B, Living Paleoart.
 - Keep the Compatibility renderer unless A is picked.
 
 ## Tests
 - Docs and a JSON file only: no tests ran. The camera file was checked by rendering it (`--showcase --nohud --shots=tools/store/art_direction.json` under xvfb, about two minutes).
 
 ## Left
-1. Matt picks a direction (or a mix).
-2. Then: a style guide in `docs/art-direction.md`, the fal briefs in `tools/environment/generate.py` rewritten (they still say "early-2000s console game"), and the shared first steps in that file's order: palette, grade and day, contact shading, assets in batches, interface, mountains. Start the grade from `prototype/look-prototype.patch`, with height-based haze in place of its denser depth fog.
+1. Matt picked B, Living Paleoart. The work to build it is a new thread, started from `docs/art-direction.md`, "The order of work".
+2. In it: a style guide in `docs/art-direction.md`, the fal briefs in `tools/environment/generate.py` rewritten (they still say "early-2000s console game"), and the shared first steps in that file's order: palette, grade and day, contact shading, assets in batches, interface, mountains. Start the grade from `prototype/look-prototype.patch`, with height-based haze in place of its denser depth fog.

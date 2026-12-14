@@ -6,7 +6,7 @@ Part of the project notes: `CLAUDE.md` is the core and its index says which file
 
 Graphics as good as possible while the game stays playable on the targets (`CLAUDE.md`, "Rules": 60 fps on `dellpc`, 30 fps on Low on `mjapc`), and one cohesive artistic identity across buildings, animals, people, terrain, foliage, sky, light and the interface. The early-2000s console look was only an early, loose reference and is no longer the target.
 
-**Status: three directions proposed on 2026-12-14, waiting for Matt's pick.** Until he picks, keep new art in line with what is there and change no existing look. The options page (pictures, palettes, interface mock-ups, ratings) is in the project files at `art-direction/index.html`, with its pictures in `art-direction/img/`, and published for Matt at https://claude.ai/artifact/SFaCmTGdpfdgrV2gpqKNQH.
+**Matt picked B, Living Paleoart (2026-12-14, on the options card).** True anatomy and real places, painted surfaces and painted light, like a natural-history museum mural come to life. Every new piece of art follows it. The style guide (palette values, light, texture and foliage rules, the interface) is the first step below and is not written yet. The options page (pictures, palettes, interface mock-ups, ratings) is in the project files at `art-direction/index.html`, with its pictures in `art-direction/img/`, and published for Matt at https://claude.ai/artifact/SFaCmTGdpfdgrV2gpqKNQH.
 
 ## Where the look stood on 2026-12-14 (dev aacbec5)
 
@@ -20,10 +20,15 @@ Graphics as good as possible while the game stays playable on the targets (`CLAU
 ## The three directions
 
 - **A, Field Station** (grounded naturalism): a real island filmed for a nature documentary. Muted olive and moss greens, humid haze, believable materials, much more detailed people. Highest asset bar, shows every seam between our model sources, closest to the famous film and the realistic park games, and wants the Forward+ renderer for occlusion and bounced light.
-- **B, Living Paleoart** (painted naturalism, recommended by the thread): a natural-history museum mural come to life. True anatomy, painted textures and painted light: jade and teal greens, golden light, teal and violet shadows, layered painted haze, a museum-plate interface (warm paper, ink, a display serif). Joins up the mixed model sources, costs about what the game costs now, and is our own. Needs the textures repainted (a filter alone is not enough).
+- **B, Living Paleoart** (painted naturalism, recommended by the thread, **picked by Matt**): a natural-history museum mural come to life. True anatomy, painted textures and painted light: jade and teal greens, golden light, teal and violet shadows, layered painted haze, a museum-plate interface (warm paper, ink, a display serif). Joins up the mixed model sources, costs about what the game costs now, and is our own. Needs the textures repainted (a filter alone is not enough).
 - **C, Island Postcard** (bright, clean stylized): a holiday-island diorama with smooth textures, pastel buildings, turquoise water, a friendly rounded interface. Cheapest and most readable from above, but fights the darker side (survival, raptor packs at night, Moby) and pulls the dinosaurs toward toys.
 
-## First steps whichever is picked
+## The order of work for Living Paleoart
+
+0. A style guide in this file: the palette (the options page's swatches are the start: deep teal `#1e4a48`, jade `#3f7f6d`, leaf `#6d8f45`, ochre light `#c68a2e`, violet shade `#5a5884`, plate paper `#f3e7cb`), warm key light with teal and violet shadows, brushwork on every texture, foliage as massed shapes, painted skies, layered haze, the museum-plate interface. Anatomy and proportions stay true.
+1. Then the steps below, in order. The brush filter is a High and Ultra extra and needs a real post pass after the transparent objects (see the prototype note at the end); measure it on `dellpc`.
+
+### First steps (any direction)
 
 1. One palette for the world in one place (grass, water, flowers, clothes, hazard and road paint).
 2. A color grade as a 3D table (`Environment.adjustment_color_correction`: it works in the Compatibility renderer, the prototype below uses one), a lower sun for more of the day, and haze that builds along the ground with distance rather than with camera height (depth fog alone washes out the strategy view: the prototype's denser fog did).
