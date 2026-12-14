@@ -36,32 +36,40 @@ Where you run decides what you may do.
   The report is then in `$U/data/godot/app_userdata/Dinosaur Park/benchmarks/`. Headless tests need nothing of this: `run_all.sh` gives each test its own folders.
 - **In a cloud container** (software rendering, no GPU): code, headless tests and docs. Frame times there are not measurements. For a performance change compare `--framecost`'s per-system `COST` lines before and after, and leave frame rates to a local run.
 
-How to fix a doc (both tasks): check every claim against the code before you change it, since the list below is a starting point and may itself be wrong. Correct what is wrong now. Keep the dated history: these docs record who decided what and when, so where an old statement was true then and is superseded now, add a short "since <date>: ..." note beside it rather than delete it. While you are in a file, fix any other statement in it that the code contradicts, and say so in your handoff. American spelling, plain direct sentences, no new rules. The machine Matt called `omarchy` is now `dellpc`: where a doc names the machine, write `dellpc` (keep `omarchy` only inside quoted command output or file names that really have it).
-
 ## Codex
 
-Status: done 2026-12-14 (last work commit `3efcb44`)
+Status: assigned 2026-12-14
 
-**Task: fix the first half of the stale docs** (`docs/orientation.md`, section 15, items 1 to 4). Handoff file: `docs/handoffs/stale-docs-codex.md`. Area for your `ACTIVE.md` line: "stale docs, first half".
+**Task: the Linux desktop download starts on the NVIDIA card.** Handoff file: `docs/handoffs/linux-gpu-launcher.md`. Area for your `ACTIVE.md` line: "Linux download picks the graphics card".
 
-Your files, and only these:
+Why: on a laptop whose screen belongs to the built-in chip with an NVIDIA card beside it (Matt's `dellpc`), the game runs on the chip unless NVIDIA's offload variables are set: 29 fps against 81 on Medium. `pick_gpu` in `./play` sets them, but the itch.io Linux download is Godot's export (`export/desktop/linux/DinosaurPark.x86_64`) and never runs `./play`, so every player with such a laptop gets the chip (found by Grok Build, `docs/concepts/performance.md`, "Hybrid graphics").
 
-- `docs/native.md`: the kernel table and the source list leave out `DrawKernel` (`native/src/draw_kernel.zig`), `TreeKernel` (`tree_kernel.zig`), `route.zig` and `ground.zig`, and still say dinosaurs are to follow (they are rows in `animals.zig`). Give each class its current version (`Native.make` calls and each Zig file's `VERSION`).
-- `docs/perf/handoff.md`: `MapKernel` given as version 9 (it is 11, `Terrain.KERNEL`). It says `Native.fields_differ` stops the game and `Animals.check()` runs at startup: both run only in tests (`--guesttest`, `--animaltest`). It says "96 of 96" for the suite: today's table has 115. `omarchy` to `dellpc`.
-- `docs/perf/map.md`: `MapKernel` given as version 10 (it is 11).
-- `docs/perf/animals.md`: names `Animals.run_seed("animals")`, which does not exist. Find how `Animals.rng` is seeded now (`Animals.reseed`, `Sim.rng` in `scripts/sim.gd`) and say that.
-- `docs/perf/tick-rest.md` and the header comment of `scripts/entities/eased.gd`: both say `Eased.begin()` is called from `main._build` or `Staff._ready`. It is called in `main._ready`, right after `Sim.begin`. This is the one `.gd` file in your task: run the import and the quick tier before that push.
+Do:
+
+1. Move `pick_gpu` and the comment that explains it out of `./play` into one script of its own (for example `tools/desktop/pick_gpu.sh`) that `./play` sources. One implementation: no second copy anywhere. `./play` must behave exactly as before, `DINOPARK_GPU=integrated` and `=report`, `DINOPARK_SYSROOT` and the `failglob` guard included.
+2. A launcher for the Linux export (for example `DinosaurPark.sh`) that `tools/desktop/build.sh` copies into `export/desktop/linux/` with the shared script beside it: it finds its own folder, runs `pick_gpu`, and `exec`s `DinosaurPark.x86_64` with the player's arguments, passing on its exit status. Running the `.x86_64` directly still works as now.
+3. Have the itch app start the launcher: an itch.io manifest (`.itch.toml`, an action whose path is the launcher) written into the Linux folder by `build.sh`. Check itch.io's own manifest documentation before relying on any detail of it, and write down in the handoff what you checked.
+4. Extend `tools/test/play_gpu_test.sh` so every made-up machine it checks through `./play` is also checked through the exported launcher (a stand-in `DinosaurPark.x86_64` like its stand-in `godot`). It must still print `PLAYGPUTEST PASS`.
+5. Update `docs/desktop-build.md` and the "Hybrid graphics" bullets of `docs/concepts/performance.md` (the sentence that says the export does not run `pick_gpu`).
+
+Your files, and only these: `play`, the new shared script and launcher under `tools/desktop/`, `tools/desktop/build.sh`, `tools/test/play_gpu_test.sh`, `docs/desktop-build.md`, `docs/concepts/performance.md`.
+
+Never run `tools/desktop/build.sh --push`: that publishes to Matt's itch.io page, which is his call. Tests before each push: `tools/test/play_gpu_test.sh` and the quick tier. On `dellpc`, if Godot 4.7's desktop templates are installed, you may also build with `tools/desktop/build.sh --only linux` (no `--push`) and run `DINOPARK_GPU=report export/desktop/linux/<launcher>`, which names the card it would use and starts nothing. Starting the game itself takes over the screen: ask Matt first. In the cloud, the test's made-up machines are the check.
 
 ## Grok Build
 
-Status: done 2026-12-14 (last work commit `bd9c019`)
+Status: assigned 2026-12-14
 
-**Task: fix the second half of the stale docs** (`docs/orientation.md`, section 15, items 5 to 9). Handoff file: `docs/handoffs/stale-docs-grok.md`. Area for your `ACTIVE.md` line: "stale docs, second half".
+**Task: audit what saves and the checksum leave out. Report only, change no code.** Handoff file: `docs/handoffs/save-audit-grok.md`. Area for your `ACTIVE.md` line: "save audit (read only)", files: your handoff only.
 
-Your files, and only these:
+Why: `CLAUDE.md` says new state goes into its owner's `to_dict()` / `from_dict()` (or `load_dict`) and, if it matters, into `_checksum()` in `main.gd`. Dozens of threads have added state in the last week, and nobody has checked the rule as a whole. A field a save drops comes back wrong after loading, and `--savetest` only compares the checksum, a summary, so it misses anything the summary does not count.
 
-- `docs/perf-overhaul-plan.md`: still reads as a live plan. Add a short status note at its top (the pass ended on 2026-12-13, this file is now its record, what is still open is in `docs/perf/handoff.md`), and correct what the code contradicts: the guest row tables belong to the guest kernel (`native/src/guest_kernel.zig`), not `World`, and the laptop runs it lists as next were done (`docs/perf/rendering.md`, "The pass on real hardware"). `omarchy` to `dellpc`.
-- `docs/web-build.md`: names the export template `web_nothreads_release.zip`. The build needs `web_dlink_nothreads_release.zip` (see `tools/web/build.sh` and the Web preset in `export_presets.cfg`). Its list of included files leaves out `assets/models/*.hits` and `assets/speech/index.json`.
-- `docs/desktop-build.md`: names a `4.7.2.stable` template folder. Check which Godot `tools/setup.sh` installs and what folder its templates need.
-- `docs/perf/rendering.md` and `docs/concepts/performance.md`: `omarchy` to `dellpc` (and fix anything else in them the code contradicts).
-- Comments only, no code: the header of `scripts/settings.gd` (says the presets are tuned for Intel UHD with Medium at 60 fps; the targets are in `CLAUDE.md`, "Rules"), the header of `scripts/benchmark.gd` (names the i7-10510U as the target machine and says "about 4 minutes"), the header of `scripts/keys.gd` (says a new key needs a row in `Menu._build_controls_tab`: the row goes in the `Menu.CONTROLS` table in `scripts/ui/menu.gd`, which that function's tab is built from), and the docstring of `tools/rigging/rig.py` (says eight models: `FILES` lists twelve). These are `.gd` files: run the import and the quick tier before that push.
+Do:
+
+1. List every owner of saved state (`grep -rn "func to_dict" scripts`, about 20 files, plus `scripts/save_system.gd`, which assembles the file, and whatever `main.gd` rebuilds on loading).
+2. For each, compare the state its simulation keeps (fields that `sim_tick` and the code it calls read and write, rows in the native kernels included: `docs/perf/guests.md`, `animals.md`) with what `to_dict` writes and `from_dict` reads back. Leave out what is rebuilt from saved state on loading or is drawing only (`draw_frame`, effects, `Eased`), and say which you left out and why.
+3. Check every candidate before you report it: a probe that sets the value, saves, loads and reads it back (`--demo`, `--reserve`, a mission), run headless. Keep probe scripts outside the repository (a temporary folder) and quote the command and its output in the handoff.
+4. Note what matters and is not in `_checksum()`, so the tick and save tests cannot see it change.
+5. Random generators (`Sim.rng`, `Animals.rng`, `Visitor.rng` and the rest) are not saved, so a loaded park does not continue exactly as an unsaved one would. Say whether anything depends on that and leave the choice to Matt. Do not count it as a bug.
+
+Handoff: one finding a line under **Left**, ranked by what a player would notice (money, animals, guests, story and goals first), each with the file and field, what goes wrong after loading, and the probe that showed it. Fixes come later, after a Claude review, since saves are on the cross-review list. Write nothing but your handoff and your `ACTIVE.md` line: no `.gd` changes, no test changes. Markdown only, so no tests are needed for your pushes, but push the handoff in stages as findings come in.
