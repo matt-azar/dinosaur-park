@@ -41,6 +41,16 @@ for p in "${only[@]}"; do
 	mkdir -p "$(dirname "$out")"
 	"$GODOT" --headless --path . --export-release "$preset" "$out" >"export/desktop/$p.log" 2>&1 \
 		|| { grep -E "ERROR|error" "export/desktop/$p.log" >&2; echo "The $preset export failed (export/desktop/$p.log)." >&2; exit 1; }
+	if [ "$p" = linux ]; then
+		dir=$(dirname "$out")
+		install -m 755 tools/desktop/DinosaurPark.sh "$dir/"
+		install -m 644 tools/desktop/pick_gpu.sh "$dir/"
+		cat > "$dir/.itch.toml" <<'EOF'
+[[actions]]
+name = "play"
+path = "DinosaurPark.sh"
+EOF
+	fi
 	echo "desktop: $preset -> $out"
 done
 du -sh export/desktop/linux export/desktop/windows export/desktop/DinosaurPark-macos.zip 2>/dev/null || true

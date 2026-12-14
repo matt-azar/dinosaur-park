@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
-# Which graphics chip ./play starts the game on (pick_gpu in ./play), checked
-# against made-up machines: a folder standing in for /sys and /usr
-# (DINOPARK_SYSROOT), a stand-in `godot` that prints what it was given and a
-# stand-in `xrandr`. Needs no graphics card and starts no game.
+# Check ./play and the packaged Linux launcher against the same made-up
+# machines. Stand-ins for /sys, /usr, xrandr, Godot and the game let this run
+# without a graphics card or desktop export templates.
 #
 #   tools/test/play_gpu_test.sh        must print PLAYGPUTEST PASS
 set -u
@@ -28,13 +27,23 @@ fails=0
 proj=$tmp/project
 mkdir -p "$proj/native/src" "$proj/bin" "$proj/.godot" "$tmp/bin"
 cp play "$proj/play"
+mkdir -p "$proj/tools/desktop"
+cp tools/desktop/pick_gpu.sh "$proj/tools/desktop/"
 touch "$proj/native/build.sh"
 sleep 0.05; touch "$proj/bin/dinopark.gdextension"
 sleep 0.05; touch "$proj/.godot/play_imported"
 # It ends with status 7, which the launcher must pass on.
 cat > "$tmp/bin/godot" <<'EOF'
 #!/usr/bin/env bash
-echo "offload=${__NV_PRIME_RENDER_OFFLOAD-unset} glx=${__GLX_VENDOR_LIBRARY_NAME-unset} prime=${DRI_PRIME-unset} args=$*"
+# Quote each exported argument separately so splitting or dropping an empty
+# argument changes the result. ./play has its own Godot option handling.
+if [[ $0 == *.x86_64 ]]; then
+	args=""
+	for arg in "$@"; do printf -v args '%s <%q>' "$args" "$arg"; done
+else
+	args=$*
+fi
+echo "offload=${__NV_PRIME_RENDER_OFFLOAD-unset} glx=${__GLX_VENDOR_LIBRARY_NAME-unset} prime=${DRI_PRIME-unset} args=$args"
 exit 7
 EOF
 # The X server's list of providers, as the test case says (XRANDR_SAYS): a
@@ -55,6 +64,30 @@ echo "Providers: number : ${XRANDR_SAYS:+2}"
 exit 0
 EOF
 chmod +x "$tmp/bin/godot" "$tmp/bin/xrandr"
+
+# Exercise the real packaging step in a separate folder. Only the native
+# build and Godot are stand-ins. Give the install path a space, like the title.
+build="$tmp/Dinosaur Park"
+linux=$build/export/desktop/linux
+mkdir -p "$build/tools/desktop" "$build/native"
+cp tools/desktop/{build,DinosaurPark,pick_gpu}.sh "$build/tools/desktop/"
+cp "$tmp/probe" "$build/native/build.sh"
+cat > "$tmp/bin/exporter" <<'EOF'
+#!/usr/bin/env bash
+case $4 in
+	--import) exit 0 ;;
+	--export-release) cp "$(dirname "$0")/godot" "$6" ;;
+	*) exit 1 ;;
+esac
+EOF
+chmod +x "$tmp/bin/exporter"
+if ! "$build/tools/desktop/build.sh" --only linux "$tmp/bin/exporter" ||
+	! grep -Fxq '[[actions]]' "$linux/.itch.toml" ||
+	! grep -Fxq 'name = "play"' "$linux/.itch.toml" ||
+	! grep -Fxq 'path = "DinosaurPark.sh"' "$linux/.itch.toml"; then
+	echo "PLAYGPUTEST FAIL: Linux packaging or manifest"
+	exit 1
+fi
 
 # machine NAME PART...   a made-up machine. A card is VENDOR:DRIVER:CLASS:FLAGS, with
 # b in FLAGS for the screen the machine boots on (boot_vga 1), n for boot_vga 0
@@ -113,25 +146,36 @@ machine() {
 # `asked` is then how many times the launcher ran xrandr.
 asked=0
 expect() {
+	check_launcher "$proj/play" "$@"
+	play_asked=$asked
+	check_launcher "$linux/DinosaurPark.sh" "$@"
+}
+check_launcher() {
+	local launcher=$1 arg
+	shift
 	local name=$1 want=$2 got status want_status=7
 	shift 2
 	local envs=() args=()
 	while [ $# -gt 0 ] && [ "$1" != -- ]; do envs+=("$1"); shift; done
 	[ $# -gt 0 ] && shift
 	args=("$@")
+	if [ "$launcher" = "$linux/DinosaurPark.sh" ] && [[ $want == *" args="* ]]; then
+		want="${want%% args=*} args="
+		for arg in "$@"; do printf -v want '%s <%q>' "$want" "$arg"; done
+	fi
 	got=$(env -u DRI_PRIME -u __NV_PRIME_RENDER_OFFLOAD -u __NV_PRIME_RENDER_OFFLOAD_PROVIDER -u __GLX_VENDOR_LIBRARY_NAME \
 		-u DINOPARK_GPU -u XRANDR_SAYS -u XDG_SESSION_TYPE \
 		-u BASHOPTS XRANDR_LOG="$tmp/xrandr.log" \
 		PATH="$tmp/bin:$PATH" DINOPARK_SYSROOT="$tmp/$name" WAYLAND_DISPLAY=wayland-test DISPLAY=:0 \
-		${envs[@]+"${envs[@]}"} "$proj/play" ${args[@]+"${args[@]}"} 2>&1)
+		${envs[@]+"${envs[@]}"} "$launcher" ${args[@]+"${args[@]}"} 2>&1)
 	status=$?
 	case $want in "dinopark: graphics:"*) want_status=0 ;; esac
 	asked=0
 	if [ -f "$tmp/xrandr.log" ]; then asked=$(grep -c . "$tmp/xrandr.log"); rm -f "$tmp/xrandr.log"; fi
 	if [ "$got" = "$want" ] && [ $status = $want_status ]; then
-		echo "PLAYGPU ok: $name ${envs[*]-} ${args[*]-}"
+		echo "PLAYGPU ok: ${launcher##*/} $name ${envs[*]-} ${args[*]-}"
 	else
-		echo "PLAYGPU FAIL: $name ${envs[*]-} ${args[*]-}"
+		echo "PLAYGPU FAIL: ${launcher##*/} $name ${envs[*]-} ${args[*]-}"
 		echo "   wanted: $want (status $want_status)"
 		echo "   got:    $got (status $status)"
 		fails=$((fails + 1))
@@ -139,10 +183,10 @@ expect() {
 }
 # xrandr_asked N   the last case must have run xrandr N times.
 xrandr_asked() {
-	if [ "$asked" = "$1" ]; then
+	if [ "$play_asked" = "$1" ] && [ "$asked" = "$1" ]; then
 		echo "PLAYGPU ok: xrandr asked $1 time(s)"
 	else
-		echo "PLAYGPU FAIL: xrandr was asked $asked time(s) in the case above, not $1"
+		echo "PLAYGPU FAIL: xrandr calls: play=$play_asked export=$asked expected=$1"
 		fails=$((fails + 1))
 	fi
 }
@@ -265,6 +309,8 @@ expect intel-nvidia "$ON args=$P -- --demo --speed=4" -- --demo --speed=4
 expect intel-nvidia "$ON args=$P --fullscreen -- --load=slot2" -- --fullscreen -- --load=slot2
 expect intel-only "$OFF args=$P -- --demo --speed=4" -- --demo --speed=4
 expect intel-only "$OFF args=$P --fullscreen -- --load=slot2" -- --fullscreen -- --load=slot2
+
+expect intel-nvidia "$ON args=$P -- --load=My Park  *" -- "--load=My Park" "" "*"
 
 # Asking only: says which, starts nothing.
 expect intel-nvidia "dinopark: graphics: the NVIDIA card (PRIME render offload)" DINOPARK_GPU=report
