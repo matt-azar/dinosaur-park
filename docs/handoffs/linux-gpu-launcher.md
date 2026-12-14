@@ -1,11 +1,11 @@
 # Linux download GPU selection
 
-Status: working
+Status: done
 
 ## Done
 
 - `cff7f48` claimed the launcher, build, test and documentation files. `8417bc3` marked `codex-2` claimed after the watcher rules landed during the first rebase.
-- Moved the GPU selection block unchanged into `tools/desktop/pick_gpu.sh`. Both `./play` and the Linux launcher source it. The Linux build installs the launcher, helper and itch manifest beside the original binary.
+- `c3960f0` moved the GPU selection block unchanged into `tools/desktop/pick_gpu.sh`. Both `./play` and the Linux launcher source it. The Linux build installs the launcher, helper and itch manifest beside the original binary.
 - The GPU test now runs the Linux packaging step with stand-ins for Godot and the native build. It exercises both launchers from outside their folders. Updated the desktop build notes and the hybrid graphics section.
 
 ## Measured
@@ -24,8 +24,8 @@ Status: working
 - `bash -n` on each changed shell script and `tools/test/play_gpu_test.sh` passed (`PLAYGPUTEST PASS`).
 - After the changes, `tools/test/run_all.sh -q -j 4` passed 17 of 17.
 - `tools/desktop/build.sh --only linux /usr/bin/godot`, `butler validate export/desktop/linux` and `DINOPARK_GPU=report export/desktop/linux/DinosaurPark.sh` passed. Butler found one native play action targeting the executable launcher. No upload.
+- Ran all 116 cases in two batches with four workers. The quick tier passed 17/17 and the remaining tests passed 98/99. `dinotest` exceeded its 20 ms limit for stepping every animal every frame (21.606 ms). Its normal-play measurement passed (1.438 ms against 8 ms). The isolated rerun `NO_BUILD=1 tools/test/run_all.sh -j 1 -k '^dinotest '` passed at 11.203 ms and 0.816 ms respectively. The test uses headless Godot directly. No timing thresholds changed.
 
 ## Left
 
-- Complete the repository test suite.
 - Matt can check an on-screen launch on `dellpc` and confirm the renderer names the NVIDIA card. The actual itch app has not been run against a published update.

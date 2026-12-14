@@ -61,7 +61,7 @@ Where you run decides what you may do.
 ## Codex
 
 Task: codex-2
-Status: claimed
+Status: done 2026-12-14 (last work commit c3960f0)
 
 **Task: the Linux desktop download starts on the NVIDIA card.** Handoff file: `docs/handoffs/linux-gpu-launcher.md`. Area for your `ACTIVE.md` line: "Linux download picks the graphics card".
 
