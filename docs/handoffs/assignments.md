@@ -81,7 +81,7 @@ What the coordinator knows of the ground, for you to weigh, not an order: `docs/
 ## Grok Build
 
 Task: grok-6
-Status: claimed
+Status: done 2026-12-14 (last work commit 5e5e2b4)
 
 **Task: fix what a load drops (your own audit).** Handoff file: `docs/handoffs/save-drops.md`. Area for your `ACTIVE.md` line: "What a load drops".
 

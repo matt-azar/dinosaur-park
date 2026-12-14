@@ -1,6 +1,6 @@
 # What a load drops (grok-6)
 
-Status: open
+Status: done
 
 ## Done
 
@@ -9,7 +9,7 @@ Status: open
 - `852d9c9` saves dead goats and pigs under `carcasses`, never in `animals`, and brings them back dead with their meat, so vultures, carnivores and the owner can still eat them.
 - `4fca724` saves a dinosaur the papers have already reported (`Marketing._loose_seen`) as an array of numbers (`loose_seen`) and restores int keys, so a load does not print the story again or take the reputation.
 - `9894994` saves what a dinosaur was doing: `fight_cool`, `_hunt_rest` (set after `_fill_row()`), `dart_dose`, `dart_in`, `_dart_sleep`, `darted` and `water_habitat.mode`. A darted sleeper stays darted. `dart()` is not called on load.
-- Advice already read is saved on the adviser (`seen`), so the manager's badge and the paleontologist's stay dark for it. Dave's last answers are saved as `asked`, and a "Show me" cell is two numbers because a save cannot hold a Vector2i.
+- `5e5e2b4` saves advice already read on the adviser (`seen`), so the manager's badge and the paleontologist's stay dark for it. Dave's last answers are saved as `asked`, and a "Show me" cell is two numbers because a save cannot hold a Vector2i.
 
 ## Measured
 
@@ -37,6 +37,7 @@ Status: open
 - Import when the class cache was stale (9 s), then `--savedroptest` passed in 8 s: the goat, the papers, the dinosaur's fight, rest, dart and wade, advice already read, Dave's last answer with its cell, and the body. Logs: `run.Vfmhs2`.
 - After that change, `TMPDIR=$HOME/.cache/dinopark-agents/tmp/grok`, `tools/test/run_all.sh -q -j 4`: 17 of 17 passed in 1 min 34 s. Logs: `run.YQwBpA`.
 - `tools/test/run_all.sh -k 'savedrop|save|migrate|camp|reserve' -j 4`: 13 of 13 passed in 1 min 32 s (`savedroptest` 7 s). Logs: `run.2dZ9pz`.
+- Full suite before the close, `TMPDIR=$HOME/.cache/dinopark-agents/tmp/grok`, `tools/test/run_all.sh -j 4`: import 7 s (class cache was stale), then 117 of 117 passed in 8 min 59 s. Logs: `run.6uPF6h`.
 
 ## Left
 
