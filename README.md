@@ -83,7 +83,7 @@ Guests, staff and the advisers speak a short line aloud. Talking to a guest chee
 
 ### Flying the helicopter
 
-Press F beside a helicopter standing on its Helipad, or choose "Fly it yourself" in its inspector. W and S fly forward and back, A and D turn, Space climbs, and C or Ctrl descends. G arms its gun (the left mouse button fires), and E darts a loose dinosaur. F gets out once it has landed on open dry ground. Emergencies come first: if a call comes in, the pilot flies the job with you aboard and then hands back.
+Press E beside a helicopter standing on its Helipad (F talks to the pilot), or choose "Fly it yourself" in its inspector. W and S fly forward and back, A and D turn, Space climbs, and C or Ctrl descends. G arms its gun (the left mouse button fires). E does the helicopter's job: it darts a dinosaur, slings a sleeping one and sets it down, and takes aboard a guest who is down once you land beside him. F gets out once it has landed on open dry ground. Calls are yours while you fly: the pilot points each one out, and H lets the pilot fly it with you aboard and then hand back.
 
 ## Watching the dinosaurs
 
