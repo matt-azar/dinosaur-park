@@ -56,6 +56,7 @@ Where you run decides what you may do.
   ```
 
   The report is then in `$U/data/godot/app_userdata/Dinosaur Park/benchmarks/`. Headless tests need nothing of this: `run_all.sh` gives each test its own folders.
+- **Tests on `dellpc`** (2026-12-14): both agents may be testing at once, and `/tmp` there is a RAM disk with a per-user quota. Run every suite with `TMPDIR=$HOME/.cache/dinopark-agents/tmp/<agent>` (on disk; make it first) and the full suite with `-j 4` at most. A run of Grok Build was killed during an 8-job suite while Codex ran one too.
 - **In a cloud container** (software rendering, no GPU): code, headless tests and docs. Frame times there are not measurements. For a performance change compare `--framecost`'s per-system `COST` lines before and after, and leave frame rates to a local run.
 
 ## Codex
