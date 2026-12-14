@@ -55,6 +55,10 @@ Colors are sRGB. Large surfaces (ground, walls, roofs, foliage, hides, clothes) 
 | Hide | umber, olive, slate, ochre, belly cream | `#6b5139`, `#6b6a42`, `#5a6068`, `#b38545`, `#d9c9a4` | dinosaur and livestock base colors, countershaded |
 | Flowers | madder, ochre, heather, cream, rose | `#a8432f`, `#d2a03c`, `#7a6aa0`, `#efe2c4`, `#c27f7a` | flower beds and wildflowers, as small dabs |
 
+### Palette in code (codex-3, 2026-12-14)
+
+`Palette` (`scripts/util/palette.gd`) holds the table's swatches by name as sRGB `Color`s and is the one source of world colors in GDScript; nothing else keeps a color literal for these. Shaders get them as uniforms that `Looks._mat` sets when it makes the material (`grass_leaf`, `dry_grass`, `road_paint`, `gravel`, `limestone` as raw sRGB `vec3`s, mixed before the texture is converted to linear; water's `shallow_col`, `deep_col`, `foam_col` keep `source_color`). The terrain's vertex colors still carry the native encoding (`ground.zig`: red minus blue is dryness 0 to 0.16, green the corner noise), which `MapRef` compares byte for byte, so the shader decodes dryness and brightness and ramps grass from moss through leaf to dry grass. Guests' clothes keep the 14 shirt and 8 pants slots `NpcProfile` picks (same random draws); their pixels on the shared `Person` texture are repainted from the clothes swatches once at texture warm-up, at the 0.6 saturation ceiling. Hazard bands multiply the sign atlas in linear light, so ink is matched by brightness only (two independent colors in `world_surface.gdshaderinc` would be needed for its hue). Drawing only: the `TICKS` lines were byte-identical before and after, and `--framecost` unchanged (6.13 to 6.12 ms on the showcase with 1,000 guests).
+
 ### Light
 
 - **Key light:** a warm sun. Warm white at midday (about `#fff0d8`), toward gold (about `#ffc27a`) in the first and last hours. The sun stays lower than now for most of the day: at most about 55 degrees above the horizon, so shadows stay long enough to model forms. Golden hour is the look at its best (the itch.io cover).
