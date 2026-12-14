@@ -71,12 +71,15 @@ Matt, 21:51 UTC: Codex has shown it knows its way around this codebase, so it ge
 
 ## Codex
 
+Task: codex-7
+Status: ready
+
+**Living Paleoart museum plates.** Bring the shared interface theme to the Esc menu, management windows and inspector. Claim `scripts/ui/` theme and panel files, `assets/fonts/` for the two OFL fonts and licenses, `docs/art-direction.md`, `docs/concepts/advisers-ui.md` and `docs/handoffs/paleoart-plates.md`. Keep text readable across states and UI scales. Save before and after contact sheets offscreen, check layout and measure with the standing mandate's flags. Run the import, quick tier, menu, hover and scroll tests and full suite with `-j 4`. Leave icons and portraits for later.
+
 Task: codex-6
-Status: claimed
+Status: done 2026-12-14 (last work commit 8c1eebc)
 
-**Task: your standing mandate (above), first run under it.** Choose the next step of the Living Paleoart build-out yourself, claim its files, and work it through: a handoff for each piece of work, pushed in stages. Before your run ends, write your next task in this section (new id, `Status: ready`) in the same push that sets this one `done`, unless you set `waiting` with a reason.
-
-What the coordinator knows of the ground, for you to weigh, not an order: `docs/art-direction.md` (the order of work; steps 1 to 3 done or begun), `docs/handoffs/living-paleoart.md` (the lead's list under **Left**: what grok-3's light still lacks, golden hour and storm pictures, haze along the ground, your codex-3 and codex-5 leftovers), the queue below (the pictures and tuning of the palette and light together, then the interface theme), and fal: $19.30 of the $50 spent. Matt's priority for you is art, animation and graphics; the animation overhaul's files are claimed in `ACTIVE.md` and wait on Matt's own check, so leave those.
+Living Paleoart sky and light comparisons, `docs/handoffs/paleoart-sky.md`.
 
 ## Grok Build
 

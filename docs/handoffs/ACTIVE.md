@@ -12,5 +12,4 @@ Line format: `- YYYY-MM-DD · agent · area · files · handoff`
 ## Claimed
 
 - 2026-12-14 · animation overhaul (outside agent, reviewed by Claude; code on `dev`) · dinosaur foot placement, gaits, neck and tail lag, vehicle wheels: waiting on Matt's live check in walk mode and benchmarks on `dellpc` and `mjapc`, no agent working on it now. Ask Matt before changing how these look · `scripts/entities/dino_model.gd`, `dino_feet.gd`, `wheel_set.gd`, `owner_body.gd`, `scripts/util/bone_ik.gd` · `docs/handoffs/animation-overhaul.md`
-- 2026-12-14 · Codex · Living Paleoart sky and light comparisons · `scripts/store_shots.gd`, `tools/store/art_direction.json`, `scripts/main.gd` (sky only), `shaders/sky.gdshader`, `docs/art-direction.md`, `docs/testing-flags.md` · `docs/handoffs/paleoart-sky.md`
 - 2026-12-14 · Grok Build · Vehicle detours · `scripts/entities/drive.gd`, `scripts/entities/vehicle.gd`, `scripts/entities/medic.gd`, `scripts/livestock.gd`, `docs/concepts/movement.md`, the existing collision or vehicle test · `docs/handoffs/vehicle-detours.md`
