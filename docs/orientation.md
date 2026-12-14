@@ -6,7 +6,7 @@ Contents: 1 the game · 2 first hour · 3 a frame and a tick · 4 nodes and rows
 
 ## 1. The game
 
-An original dinosaur park game: same genre as classic park builders, nothing taken from any existing game or film. Godot 4.7, the Compatibility (OpenGL) renderer, full 3D with an early-2000s console look. About 116,000 lines of GDScript in 239 files (59 of them headless tests, 22,000 lines) and a native library in Zig (`native/`) that holds the hot loops.
+An original dinosaur park game: same genre as classic park builders, nothing taken from any existing game or film. Godot 4.7, the Compatibility (OpenGL) renderer, full 3D. The graphics should be as good as the hardware targets allow (section 10), with one cohesive artistic identity (Matt, 2026-12-14). About 116,000 lines of GDScript in 239 files (59 of them headless tests, 22,000 lines) and a native library in Zig (`native/`) that holds the hot loops.
 
 Modes (`Game.mode()`):
 
