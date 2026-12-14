@@ -39,7 +39,10 @@
 #
 # The native library is built first (native/build.sh, a few seconds): the game
 # does not start without it, or with one built from other sources. NO_BUILD=1
-# skips that.
+# skips that. The class cache is then refreshed when it is missing or any .gd
+# file is newer than it (godot --import). NO_BUILD does not skip that: a new
+# class_name needs no new library, and a stale cache makes every test print a
+# parse error every frame. A failed import stops the run before the tests.
 set -u
 cd "$(dirname "$0")/../.."
 
@@ -165,6 +168,58 @@ capture() {
 	fi
 	exec {stream}<&-
 	wait "$pid"
+}
+
+# Godot rewrites .godot/global_script_class_cache.cfg on import, not when the
+# game starts. A pull that adds a class_name leaves the cache stale until then.
+CLASS_CACHE=.godot/global_script_class_cache.cfg
+
+class_cache_stale() {
+	[ -f "$CLASS_CACHE" ] || return 0
+	local hit
+	# A find failure counts as stale: import rather than test on a bad cache.
+	hit=$(find . \( -path ./.git -o -path ./.godot \) -prune -o \
+		-name '*.gd' -newer "$CLASS_CACHE" -print -quit) || return 0
+	[ -n "$hit" ]
+}
+
+# Held only for the check and the import. Closed before the tests so a second
+# suite in this clone is not blocked for the whole run. The check runs after
+# the lock is held, so it sees an import the other suite just finished.
+refresh_class_cache() {
+	local start status=0
+	mkdir -p .godot || return 1
+	exec 7<>.godot/class-cache.lock || return 1
+	if ! flock 7; then
+		echo "Could not lock the class cache. Tests were not started."
+		exec 7<&-
+		return 1
+	fi
+	if class_cache_stale; then
+		echo "Class cache is stale. Importing before the tests."
+		start=$SECONDS
+		# Own process group, same as the native build, so the exit trap can
+		# kill a stuck import. 180 s is well past a warm import (measured
+		# under 15s when nothing changed).
+		(set +m; capture "$OUT/import.log" timeout --foreground --kill-after=3 180 \
+			"$GODOT" --headless --path . --import) &
+		# setup.sh rejects the same two strings. The failure this guards is a
+		# parse error printed every frame once the tests start.
+		if ! wait "$!" || grep -q "SCRIPT ERROR\|Parse Error" "$OUT/import.log"; then
+			cat "$OUT/import.log"
+			echo "The import failed. Tests were not started."
+			status=1
+		elif [ ! -s "$CLASS_CACHE" ]; then
+			echo "The import left no class cache. Tests were not started."
+			status=1
+		else
+			echo "Import finished in $((SECONDS - start))s."
+		fi
+	else
+		echo "Class cache is current."
+	fi
+	exec 7<&-
+	return "$status"
 }
 
 set -m
@@ -378,6 +433,7 @@ if [ -z "$LINES" ]; then
 	echo "No test matches \"$ONLY\"."
 	exit 1
 fi
+refresh_class_cache || exit 1
 # Longest first (a test not in the durations file counts as the longest).
 [ -f "$DURATIONS" ] || DURATIONS_IN=/dev/null
 LINES=$(echo "$LINES" | awk 'FILENAME == ARGV[1] { if (!/^#/ && NF == 2) secs[$1] = $2; next }
