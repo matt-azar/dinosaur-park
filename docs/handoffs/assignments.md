@@ -101,6 +101,8 @@ Tests: `bash -n` on the script; the quick tier with your on-disk `TMPDIR`; and p
 
 Written by the Living Paleoart lead (`docs/handoffs/living-paleoart.md`). Not started: when an agent's task above is done, the coordinator moves the next one into that agent's section with a new id and `Status: ready`.
 
+Who gets what (Matt, 2026-12-14): art, animation and graphics tasks go to Codex first; Grok Build gets the rest (saves, simulation, tooling, bugs). The queue below is Codex's, in order: the pictures and tuning of the palette and light together (before `2c44396` against `dev`, plus golden hour and a storm), then the interface theme.
+
 ### Then: the interface theme
 
 The museum-plate interface from the style guide: two open-licensed typefaces checked in under `assets/fonts/` with their licenses, `Hud.make_theme` and `UiKit` (`scripts/ui/`) in plate paper, ink, ochre rules and deep teal, the bar and button colors, then one icon set and painted portraits as later steps. Files: `scripts/ui/` and `assets/fonts/`. Pictures of the Esc menu, a window and the inspector before and after (`--demo --menutest` and the five shots).
