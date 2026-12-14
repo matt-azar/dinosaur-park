@@ -8,8 +8,12 @@
 shader_type spatial;
 render_mode cull_back;
 #include "res://shaders/common.gdshaderinc"
+#include "res://shaders/palette.gdshaderinc"
 
 uniform sampler2DArray ground_tex : filter_linear_mipmap, repeat_enable;
+uniform vec3 road_paint;
+uniform vec3 gravel;
+uniform vec3 limestone;
 uniform float water_level = 0.0;
 uniform float detail = 1.0;
 uniform float cell_size = 2.0;
@@ -19,6 +23,10 @@ varying vec3 wnrm;
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wnrm = NORMAL;
+	// Decode ground.zig's weights before interpolation. The corner noise
+	// cancels in red minus blue, even on paving with quarter-strength tint.
+	float dry = clamp((COLOR.r - COLOR.b) / 0.16, 0.0, 1.0);
+	COLOR.rg = vec2(dry, COLOR.g - 0.05 * dry);
 }
 
 // Bits of a neighbor mask: 1 west (-x), 2 east, 4 north (-z), 8 south.
@@ -90,9 +98,9 @@ void fragment() {
 	// A second, larger grass sample hides the repeat when seen from far away.
 	if (detail > 0.5) {
 		c = mix(c, textureGrad(ground_tex, vec3(uv * 0.23 + 0.5, 0.0), dx * 0.23, dy * 0.23).rgb, 0.4);
-		c *= mix(vec3(0.8, 0.9, 0.78), vec3(1.2, 1.1, 0.96), smoothstep(0.25, 0.75, patch));
+		c *= mix(0.9, 1.1, smoothstep(0.25, 0.75, patch));
 	}
-	c = season_grass(c, patch);
+	c = grass_color(c, patch, COLOR.r);
 	// Grazed down: the grass thins to trampled dirt in ragged patches.
 	float bare = 1.0 - grass_left(p);
 	if (bare > 0.02) {
@@ -102,7 +110,7 @@ void fragment() {
 		float k = smoothstep(0.42, 0.78, bare + (ragged - 0.5) * 0.8);
 		vec3 dirt = textureGrad(ground_tex, vec3(uv, 1.0), dx, dy).rgb;
 		dirt = mix(dirt, vec3(dot(dirt, vec3(0.3, 0.5, 0.2))) * vec3(1.08, 1.0, 0.86), 0.35);
-		vec3 thin = mix(c, c * vec3(0.92, 0.86, 0.6) + dirt * 0.12, smoothstep(0.05, 0.55, bare));
+		vec3 thin = mix(c, mix(grass_color(c, patch, 1.0), dirt, 0.12), smoothstep(0.05, 0.55, bare));
 		c = mix(thin, dirt, k);
 	}
 	vec3 grass = c;
@@ -118,7 +126,7 @@ void fragment() {
 	float rough = 0.95;
 	vec3 lit = wnrm;
 	float code = floor(UV2.y + 0.5);
-	vec3 tint = COLOR.rgb;
+	float tint = COLOR.g - 0.5;
 	if (code > 0.5) {
 		// A bend or a fillet rides above the way code (ParkMap.bend_code).
 		float bendc = floor(code / 4096.0 + 0.001);
@@ -163,7 +171,7 @@ void fragment() {
 							way = 2.0;
 							joined = 15.0;
 							other = 15.0;
-							tint = 0.5 + (tint - 0.5) * 0.25;
+							tint *= 0.25;
 							ea = arc_r - 1.0;
 							arc_side = -1.0;
 						} else {
@@ -195,7 +203,7 @@ void fragment() {
 					verge_r = arc_r - 4.0;
 				} else {
 					whole = true;
-					tint = 0.5 + (tint - 0.5) * 0.25;
+					tint *= 0.25;
 					if (arc_r - 1.0 < 4.0 - arc_r) { ea = arc_r - 1.0; arc_side = -1.0; }
 					else { ea = 4.0 - arc_r; arc_len = 4.0; }
 				}
@@ -220,10 +228,10 @@ void fragment() {
 			}
 			band *= smoothstep(water_level, water_level + 0.45, wpos.y);
 			if (band > 0.004) {
-				vec3 shoulder = vec3(0.40, 0.34, 0.24);
+				vec3 shoulder = gravel;
 				if (detail > 0.5) {
 					vec3 dirt = textureGrad(ground_tex, vec3(uv * 1.35, 1.0), dx * 1.35, dy * 1.35).rgb;
-					shoulder = mix(dirt, vec3(0.48, 0.42, 0.32), 0.35);
+					shoulder = mix(dirt, gravel, 0.35);
 				}
 				c = mix(c, shoulder * (0.82 + 0.36 * macro), band * 0.92);
 				c *= 1.0 - 0.45 * seam;
@@ -245,13 +253,13 @@ void fragment() {
 			float curb = 1.0 - smoothstep(0.14 - aa, 0.14 + aa, eo.x);
 			float gutter = (1.0 - smoothstep(0.16, 0.28, eo.x)) * (1.0 - curb);
 			vec3 stone = textureGrad(ground_tex, vec3(wuv * 2.0, 3.0), wdx * 2.0, wdy * 2.0).rgb;
-			vec3 kc = vec3(0.78, 0.76, 0.70) * (0.72 + 0.5 * stone.g);
+			vec3 kc = limestone * (0.72 + 0.5 * stone.g);
 			float kj = 0.5 - abs(fract(along * 4.0) - 0.5);
 			kc *= 1.0 - 0.45 * (1.0 - smoothstep(0.03, 0.03 + aa * 6.0, kj));
 			kc *= 1.0 - 0.35 * (1.0 - smoothstep(0.0, aa * 1.5, abs(eo.x - 0.14)));
 			c *= 1.0 - 0.28 * gutter;
 			c = mix(c, kc, curb);
-			vec3 paint = vec3(0.86, 0.84, 0.76) * (0.9 + 0.1 * stone.r);
+			vec3 paint = road_paint * (0.9 + 0.1 * stone.r);
 			if (way > 3.5) {
 				// Zebra crossing: stripes along the road, side by side across it.
 				// way 4: the road runs along x, 5: along z (Terrain._way_code).
@@ -272,7 +280,7 @@ void fragment() {
 					// Round a bend: the center line follows the curve.
 					float line = 1.0 - smoothstep(0.04, 0.04 + aa * 2.0, abs(arc_r - 2.5));
 					float dash = step(abs(fract(arc_t * 4.0) - 0.5), 0.28);
-					c = mix(c, vec3(0.93, 0.78, 0.28), line * dash);
+					c = mix(c, road_paint, line * dash);
 				} else if (other > 14.5) {
 					// Part of a two-lane road with no line of its own.
 				} else if (other > 0.5) {
@@ -294,7 +302,7 @@ void fragment() {
 					c *= 1.0 - 0.18 * track;
 					float line = 1.0 - smoothstep(0.04, 0.04 + aa * 2.0, dl);
 					float dash = step(abs(al - 0.5), 0.28);
-					c = mix(c, vec3(0.93, 0.78, 0.28), line * dash);
+					c = mix(c, road_paint, line * dash);
 				} else if (r.z > 0.5) {
 					// Two darker wheel tracks, then a dashed center line
 					// (a dash through the middle of each cell).
@@ -302,15 +310,15 @@ void fragment() {
 					c *= 1.0 - 0.18 * track;
 					float line = 1.0 - smoothstep(0.04, 0.04 + aa * 2.0, abs(r.x));
 					float dash = step(abs(fract(r.y + 0.5) - 0.5), 0.28);
-					c = mix(c, vec3(0.93, 0.78, 0.28), line * dash);
+					c = mix(c, road_paint, line * dash);
 					bool ns = (has(joined, 4.0) || has(joined, 8.0)) && !(has(joined, 1.0) || has(joined, 2.0));
 					bool ew = (has(joined, 1.0) || has(joined, 2.0)) && !(has(joined, 4.0) || has(joined, 8.0));
 					if (ns) { lit += vec3(r.x, 0.0, 0.0) * 0.55; }
 					else if (ew) { lit += vec3(0.0, 0.0, r.x) * 0.55; }
 				}
-				// White edge lines just inside the curb (0.40 m from the cell edge).
+				// Cream edge lines just inside the curb (0.40 m from the cell edge).
 				float el = 1.0 - smoothstep(0.03, 0.03 + aa * 2.0, abs(eo.x - 0.20));
-				c = mix(c, vec3(0.84, 0.82, 0.76), el * (1.0 - curb));
+				c = mix(c, road_paint, el * (1.0 - curb));
 			}
 			// The curb face leans outward so the sun catches it.
 			if (eo.x < 0.2) {
@@ -348,14 +356,14 @@ void fragment() {
 			c *= (0.92 + 0.16 * macro) * (0.78 + 0.5 * stone.g);
 			float along = ed.y > 0.5 ? q.y : q.x;
 			float edge = 1.0 - smoothstep(0.08 - aa, 0.08 + aa, ed.x);
-			vec3 sc = vec3(0.56, 0.55, 0.52) * (0.7 + 0.6 * stone.g);
+			vec3 sc = gravel * (0.7 + 0.6 * stone.g);
 			float sj = 0.5 - abs(fract(along * 8.0) - 0.5);
 			sc *= 1.0 - 0.5 * (1.0 - smoothstep(0.05, 0.05 + aa * 10.0, sj));
 			sc *= 1.0 - 0.35 * (1.0 - smoothstep(0.0, aa * 1.5, abs(ed.x - 0.08)));
 			c = mix(c, sc, edge);
 		}
 	}
-	c = tex_to_lin(c) * tint * 2.0 * (0.9 + 0.2 * macro);
+	c = tex_to_lin(c) * (1.0 + tint * 2.0) * (0.9 + 0.2 * macro);
 	// Wet, darker ground just above the water line; dim, blue-green ground below it.
 	float wet = 1.0 - smoothstep(water_level, water_level + 0.35, wpos.y);
 	c *= 1.0 - 0.3 * wet;

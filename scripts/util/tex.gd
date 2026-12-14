@@ -104,11 +104,14 @@ static func ground() -> Texture2DArray:
 	var tarmac := PackedByteArray()
 	for a: PackedByteArray in [grass, dirt, sand, rock, tarmac]:
 		a.resize(n * 3)
-	var r_grass := _ramp([Color(0.17, 0.29, 0.1), Color(0.25, 0.39, 0.14), Color(0.35, 0.48, 0.19), Color(0.46, 0.56, 0.25), Color(0.6, 0.64, 0.33)])
-	var r_dirt := _ramp([Color(0.2, 0.15, 0.1), Color(0.33, 0.25, 0.16), Color(0.44, 0.34, 0.22), Color(0.55, 0.45, 0.31)])
-	var r_sand := _ramp([Color(0.62, 0.54, 0.36), Color(0.76, 0.68, 0.47), Color(0.86, 0.79, 0.57), Color(0.93, 0.87, 0.67)])
-	var r_rock := _ramp([Color(0.2, 0.19, 0.18), Color(0.38, 0.36, 0.33), Color(0.52, 0.5, 0.45), Color(0.66, 0.63, 0.57)])
-	var r_tar := _ramp([Color(0.15, 0.15, 0.16), Color(0.27, 0.27, 0.28), Color(0.34, 0.34, 0.34), Color(0.55, 0.54, 0.52)])
+	var r_grass := _ramp([Palette.MOSS, Palette.MOSS.lerp(Palette.LEAF, 0.6), Palette.LEAF,
+		Palette.LEAF.lightened(0.08), Palette.DRY_GRASS])
+	var r_dirt := _ramp([Palette.STAINED_TIMBER, Palette.PACKED_EARTH.darkened(0.15),
+		Palette.PACKED_EARTH, Palette.PACKED_EARTH.lerp(Palette.SAND, 0.45)])
+	var r_sand := _ramp([Palette.SAND.darkened(0.25), Palette.SAND.darkened(0.08), Palette.SAND, Palette.CREAM_PLASTER])
+	var r_rock := _ramp([Palette.ROCK_SHADE.darkened(0.3), Palette.ROCK_SHADE,
+		Palette.ROCK_SHADE.lerp(Palette.ROCK_LIT, 0.65), Palette.ROCK_LIT])
+	var r_tar := _ramp([Palette.CHARCOAL, Palette.SLATE.darkened(0.25), Palette.SLATE, Palette.GRAVEL])
 	for i in n:
 		var o := i * 3
 		var fb := fbm[i]
@@ -178,17 +181,17 @@ static func ground() -> Texture2DArray:
 ## Painted with fill_rect, which is far quicker than a loop over the pixels.
 static func _paving(s: int) -> Image:
 	var img := Image.create_empty(s, s, false, Image.FORMAT_RGB8)
-	img.fill(Color(0.4, 0.36, 0.3))
+	img.fill(Palette.GRAVEL.darkened(0.3))
 	for row in s / 16:
 		var y0 := row * 16
 		var off := 16 if row & 1 == 1 else 0
 		for col in s / 32:
 			var h := _hash(col, row + 40)
-			var pc := Color(0.72, 0.65, 0.53)
+			var pc := Palette.LIMESTONE
 			if h > 238:
-				pc = Color(0.68, 0.54, 0.44)
+				pc = Palette.PACKED_EARTH.lerp(Palette.LIMESTONE, 0.4)
 			elif h > 150:
-				pc = Color(0.66, 0.62, 0.56)
+				pc = Palette.ROCK_LIT
 			pc = pc * (0.86 + (h & 31) * 0.0045)
 			# The block that starts half a block in wraps round the tile.
 			for x0: int in [col * 32 - off, col * 32 - off + s]:
@@ -335,16 +338,12 @@ static func surface() -> Texture2DArray:
 # Each picture is a few shapes in cell units (0..1, y down). The value 128 is
 # the board's own color, 255 white paint and low values dark paint.
 
-const _WHITE := 245
-const _DARK := 30
-
-
 ## Picture `k` of the atlases: shapes [kind, value, params...]: "r" rect
 ## (x0, y0, x1, y1), "c" disk (x, y, r), "o" ring (x, y, r, width), "l" line
 ## (x0, y0, x1, y1, width), "t" triangle (x0, y0, x1, y1, x2, y2).
 static func _sign_shapes(k: int) -> Array:
-	var w := _WHITE
-	var dk := _DARK
+	var w := roundi(Palette.PLATE_PAPER.get_luminance() * 255.0)
+	var dk := roundi(Palette.INK.get_luminance() * 255.0)
 	var out := []
 	match k:
 		SIGN_TEXT:
@@ -544,8 +543,8 @@ static func foliage() -> Texture2DArray:
 	var s := GROUND_SIZE
 	var tuft := PackedByteArray()
 	var flowers := PackedByteArray()
-	_fill(tuft, s * s, Color(0.24, 0.4, 0.14))
-	_fill(flowers, s * s, Color(0.24, 0.4, 0.14))
+	_fill(tuft, s * s, Palette.MOSS)
+	_fill(flowers, s * s, Palette.MOSS)
 	# Grass tuft: a fan of blades from the bottom edge.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 77
@@ -554,19 +553,19 @@ static func foliage() -> Texture2DArray:
 		var lean := rng.randf_range(-0.34, 0.34) + (base_x - 0.5) * 0.7
 		var height := rng.randf_range(0.5, 0.97)
 		var width := rng.randf_range(0.022, 0.04)
-		var dark := Color(0.2, 0.36, 0.1).lerp(Color(0.26, 0.42, 0.13), rng.randf())
-		var light := Color(0.4, 0.56, 0.2).lerp(Color(0.54, 0.66, 0.26), rng.randf())
+		var dark := Palette.MOSS.lerp(Palette.LEAF, rng.randf() * 0.3)
+		var light := Palette.LEAF.lerp(Palette.OCHRE_LIGHT, rng.randf() * 0.25)
 		_blade(tuft, s, Rect2(0, 0, 1, 1), base_x, lean, height, width, dark, light)
 	# Flowers: four kinds, one per quarter of the image.
-	var petals: Array[Color] = [Color(0.98, 0.86, 0.22), Color(0.96, 0.96, 0.98), Color(0.9, 0.36, 0.52), Color(0.62, 0.46, 0.92)]
+	var petals: Array[Color] = [Palette.FLOWER_OCHRE, Palette.FLOWER_CREAM, Palette.FLOWER_ROSE, Palette.FLOWER_HEATHER]
 	for q in 4:
 		var cell := Rect2((q % 2) * 0.5, (q / 2) * 0.5, 0.5, 0.5)
 		for b in 5:
-			_blade(flowers, s, cell, rng.randf_range(0.35, 0.65), rng.randf_range(-0.3, 0.3), rng.randf_range(0.35, 0.6), 0.035, Color(0.16, 0.3, 0.09), Color(0.36, 0.52, 0.18))
+			_blade(flowers, s, cell, rng.randf_range(0.35, 0.65), rng.randf_range(-0.3, 0.3), rng.randf_range(0.35, 0.6), 0.035, Palette.MOSS, Palette.LEAF)
 		for f in 3:
 			var bx := 0.3 + 0.2 * f + rng.randf_range(-0.04, 0.04)
 			var top := rng.randf_range(0.62, 0.84)
-			_blade(flowers, s, cell, 0.5 + (bx - 0.5) * 0.3, (bx - 0.5) * 1.1, top, 0.022, Color(0.18, 0.32, 0.1), Color(0.3, 0.46, 0.16))
+			_blade(flowers, s, cell, 0.5 + (bx - 0.5) * 0.3, (bx - 0.5) * 1.1, top, 0.022, Palette.MOSS, Palette.LEAF)
 			var center := cell.position + Vector2(bx, 1.0 - top) * cell.size
 			_bloom(flowers, s, center, 0.058, petals[q])
 	var stone := Image.create_from_data(s, s, false, Image.FORMAT_RGB8, _cache["rock_rgb"])
@@ -608,7 +607,7 @@ static func _bloom(a: PackedByteArray, s: int, center: Vector2, radius: float, p
 			var d := p.length()
 			var lobes := 0.72 + 0.28 * cos(p.angle() * 5.0)
 			if d < 0.3:
-				_put(a, y * s + x, Color(0.95, 0.7, 0.15) if petal.g < 0.9 or petal.b > 0.5 else Color(0.8, 0.45, 0.1), 255)
+				_put(a, y * s + x, Palette.FLOWER_MADDER if petal == Palette.FLOWER_OCHRE else Palette.FLOWER_OCHRE, 255)
 			elif d < lobes:
 				_put(a, y * s + x, petal.darkened(0.25 * (1.0 - d)), 255)
 

@@ -298,9 +298,11 @@ inline fn f32of(v: f64) f32 {
     return @floatCast(v);
 }
 
-/// The tint's two ends (Terrain: lush and low, dry and high), as Colors hold them.
-const LUSH = [3]f32{ f32of(0.43), f32of(0.5), f32of(0.43) };
-const DRY = [3]f32{ f32of(0.62), f32of(0.55), f32of(0.46) };
+/// Preserve MapRef's vertex encoding. Red minus blue carries dryness
+/// (0..0.16), green carries the corner noise plus 0.05 times dryness.
+/// The terrain shader reads those weights and gets the colors from Palette.
+const tint_offset = [3]f32{ 0.43, 0.5, 0.43 };
+const tint_span = [3]f32{ @as(f32, 0.62) - tint_offset[0], @as(f32, 0.55) - tint_offset[1], @as(f32, 0.46) - tint_offset[2] };
 
 /// Where `build` puts the mesh: `w * d * 6` of each.
 pub const Out = struct {
@@ -376,7 +378,7 @@ pub fn build(m: *const Map, sc: *Scratch, n: i64, cell: f64, x0: i64, z0: i64, w
             const rnd = (hash01(gx, gz) - 0.5) * 0.1;
             const wt = f32of(dry);
             for (0..3) |k| {
-                const t = LUSH[k] + (DRY[k] - LUSH[k]) * wt;
+                const t = tint_offset[k] + tint_span[k] * wt;
                 sc.col[i][k] = f32of(@as(f64, t) + rnd);
             }
         }

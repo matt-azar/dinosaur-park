@@ -364,7 +364,7 @@ func _row(c: Vector2i, z: int) -> void:
 			elif r3 < 0.13 and tree[i] == 0 and grass > 0.7:
 				_cards(p, yaw, 0.55, 0.55, Tex.F_FLOWERS, Rect2(float(int(r2 * 4.0) % 2) * 0.5, float(int(r2 * 4.0) / 2) * 0.5, 0.5, 0.5), 1.0)
 			else:
-				_cards(p, yaw, 0.75 + r1 * 0.5, (0.5 + r2 * 0.45) * grass, Tex.F_TUFT, Rect2(0, 0, 1, 1), 0.82 + r1 * 0.3 + (1.0 - grass) * 0.12)
+				_cards(p, yaw, 0.75 + r1 * 0.5, (0.5 + r2 * 0.45) * grass, Tex.F_TUFT, Rect2(0, 0, 1, 1), 0.82 + r1 * 0.12 + (1.0 - grass) * 0.06)
 
 
 func _finish(c: Vector2i) -> void:
@@ -420,8 +420,8 @@ func _room(more: int) -> void:
 ## well as from the side), each with `uv` of a foliage layer. Their tops sway
 ## (alpha 1); normals point up so they are lit like the ground.
 func _cards(p: Vector3, yaw: float, width: float, height: float, layer: int, uv: Rect2, shade: float) -> void:
-	var base := Color(0.5 * shade, 0.5 * shade, 0.5 * shade, 0.0)
-	var tip := Color(0.5 * shade, 0.5 * shade, 0.5 * shade, 1.0)
+	var base := Color(shade, shade, shade, 0.0)
+	var tip := Color(shade, shade, shade, 1.0)
 	_room(12)
 	for b in 2:
 		var a := yaw + PI * b
@@ -458,8 +458,8 @@ func _cards(p: Vector3, yaw: float, width: float, height: float, layer: int, uv:
 
 ## A low rounded rock.
 func _stone(p: Vector3, yaw: float, size: float) -> void:
-	var shade := 0.42 + 0.14 * Terrain._hash01(int(p.x * 10.0), int(p.z * 10.0))
-	var col := Color(shade, shade, shade * 0.96, 0.0)
+	var shade := 0.84 + 0.16 * Terrain._hash01(int(p.x * 10.0), int(p.z * 10.0))
+	var col := Color(shade, shade, shade, 0.0)
 	var l := Vector2(Tex.F_STONE, 0)
 	var top := p + Vector3(0, size * 0.7, 0)
 	var ring: Array[Vector3] = []

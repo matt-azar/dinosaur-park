@@ -6,11 +6,19 @@ extends RefCounted
 static var _cache := {}
 
 
+# Ground texture samples are still sRGB when these colors are mixed in.
+static func _rgb(color: Color) -> Vector3:
+	return Vector3(color.r, color.g, color.b)
+
+
 static func _mat(name: String) -> ShaderMaterial:
 	if not _cache.has(name):
 		var m := ShaderMaterial.new()
 		m.shader = load("res://shaders/%s.gdshader" % name)
 		m.set_shader_parameter("noise_tex", Tex.clouds())
+		if name == "terrain" or name == "grass":
+			m.set_shader_parameter("grass_leaf", _rgb(Palette.LEAF))
+			m.set_shader_parameter("dry_grass", _rgb(Palette.DRY_GRASS))
 		match name:
 			"world":
 				m.set_shader_parameter("surface_tex", Tex.surface())
@@ -24,6 +32,9 @@ static func _mat(name: String) -> ShaderMaterial:
 				m.set_shader_parameter("foliage_tex", Tex.foliage())
 			"terrain":
 				m.set_shader_parameter("ground_tex", Tex.ground())
+				m.set_shader_parameter("road_paint", _rgb(Palette.ROAD_PAINT))
+				m.set_shader_parameter("gravel", _rgb(Palette.GRAVEL))
+				m.set_shader_parameter("limestone", _rgb(Palette.LIMESTONE))
 			"water":
 				m.set_shader_parameter("ripple_tex", Tex.water_normal())
 				m.set_shader_parameter("shallow_col", Palette.SHALLOWS)

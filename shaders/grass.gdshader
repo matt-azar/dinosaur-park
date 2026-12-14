@@ -5,6 +5,7 @@
 shader_type spatial;
 render_mode cull_disabled;
 #include "res://shaders/common.gdshaderinc"
+#include "res://shaders/palette.gdshaderinc"
 
 uniform sampler2DArray foliage_tex : filter_linear_mipmap, repeat_enable;
 uniform float fade_start = 40.0;
@@ -35,7 +36,9 @@ void fragment() {
 	if (!FRONT_FACING) {
 		NORMAL = -NORMAL;
 	}
-	ALBEDO = season_grass(tex_to_lin(t.rgb) * COLOR.rgb * 2.0, fract(wpos.x * 0.013 + wpos.z * 0.017)) * cloud_factor(wpos.xz);
+	// Only the tuft layer dries. Keep petals and stones in their own colors.
+	vec3 c = grass_color(t.rgb, fract(wpos.x * 0.013 + wpos.z * 0.017), 0.0);
+	ALBEDO = tex_to_lin(mix(c, t.rgb, step(0.5, UV2.x))) * COLOR.rgb * cloud_factor(wpos.xz);
 	EMISSION = ALBEDO * hemi(vec3(0.0, 1.0, 0.0));
 	ROUGHNESS = 0.95;
 	SPECULAR = 0.1;
