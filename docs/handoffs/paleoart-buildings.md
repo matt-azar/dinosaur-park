@@ -4,10 +4,13 @@ Status: open
 ## Done
 
 - `033a71b` claimed Living Paleoart buildings.
-- Shared the museum mural brief across all reference kinds, aligned subject colors and updated the building notes. Preserved pose, view and aspect ratio requirements.
+- `1ec72cf` shared the museum mural brief across all reference kinds, aligned subject colors and updated the building notes. Preserved pose, view and aspect ratio requirements.
+
+- First batch of eight buildings and their menu icons. The next ten meshes are on order.
 
 ## Measured
 
+- `godot --headless --path . -- --demo --buildingtris` reported 439,157 triangles across building types before and 425,341 after batch one. See `batch1-icons.jpg` for the menu comparison.
 - fal costs at assignment rates, USD. Each name in a row is one call. No increase to face count.
 
 | Route | Subjects | Each | Total |
@@ -16,13 +19,24 @@ Status: open
 | 1K icon edit | first_aid, bus_stop, fossil_museum | 0.08 | 0.24 |
 | Default mesh from text | first_aid, bus_stop, fossil_museum | 0.375 | 1.125 |
 | Default mesh from edit | first_aid, bus_stop, fossil_museum | 0.375 | 1.125 |
+| 1K icon edit | welcome_center (twice), rd_workshop, cleaning_hut, landscaping_shed, guest_office, dome_entrance, security_post | 0.08 | 0.64 |
+| Default mesh from edit | welcome_center, rd_workshop, cleaning_hut, landscaping_shed, guest_office, security_post | 0.375 | 2.25 |
+| 1K icon edit | restaurant, food_stand, drinks_stand, souvenir_shop, fossil_lab, park_hq, shelter, tour_station, bus_depot | 0.08 | 0.72 |
+| Default mesh from edit | restaurant, food_stand, drinks_stand, souvenir_shop, fossil_lab, park_hq, shelter, tour_station, bus_depot | 0.375 | 3.375 |
+| 1K text | cleaning_hut twice | 0.08 | 0.16 |
+| Default mesh from text | cleaning_hut | 0.375 | 0.375 |
 
-Total committed $2.81 of $25. fal could quote only a unit price for Hunyuan, so mesh amounts use the coordinator's rate.
+Total committed $10.33 of $25. fal could quote only a unit price for Hunyuan, so mesh amounts use the coordinator's rate.
 
 ## Choices made
 
 - Trial subjects have distinct icons and structures, including an open shelter. Tidewater shares the default restaurant icon. Rejected the museum with two extra cars before meshing and removed the vehicle color example from the building brief. Vehicle subjects carry their own colors.
 - The process lacked `FAL_KEY`. Used Matt's connected fal account for the same Nano Banana 2 and Hunyuan 3D 3.1 Pro endpoints. Used the request bodies from `generate.ref` and added a design preservation instruction and the menu PNG for edits. Kept separate stages under `~/.cache/dinopark/fal-stage/codex-5/{text,edit}/` for dense GLBs and references. Pictures under `~/.cache/dinopark-agents/shots/codex-5/`. In `trial-refs.jpg` the columns are original, text and edit.
+
+- `trial-icons.jpg` shows the same columns after fitting and packing. Prefer edits for design continuity. The clinic keeps a legible cross and a wider facade. Chose text for the bus stop (black slashes across the edited roof) and museum (four columns and a clearer ammonite). The first hall edit included the code-built plaza. Repeated without the plaza before meshing.
+- Original close counts from `--demo --buildingtris` for clinic, shelter and museum were 5,400 / 3,300 / 7,800. Standard fit of the text meshes gave 15,332 / 9,508 / 13,708. Used `prepare.py` DETAIL for the new buildings to rebake within the original budgets. These skip `clean.py` per `model.py`.
+
+- Dropped the first Cleaning Hut mesh for dark gashes in the roof. Rejected a worn text reference and asked for a continuous roof and fresh paint.
 
 ## Tests
 
@@ -30,6 +44,8 @@ Total committed $2.81 of $25. fal could quote only a unit price for Hunyuan, so 
 - Post-change quick tier passed 17/17 in 81 s (run.4pdYcw) after a concurrent capture and test run ended with SIGTERM.
 - Exercised `generate.ref` offline over all 87 subjects with mocked submission and download. Each prompt contains the shared brief once, with no unresolved subject or old style wording. Checked the biped pose separately.
 
+- Batch one passed Xvfb `--demo --mute --bakeicons --only=first_aid,bus_stop,fossil_museum,entrance,rd_workshop,landscaping_shed,guest_office,security_post` (also baked the rejected hut), headless import, `--demo --icontest` and 17/17 quick tests in 81 s (run.jCCtUs).
+
 ## Left
 
-- Compare fitted trial models, select the route and check the batch in game.
+- Deferred the dome entrance after reference review. The generated raised steps and doorway conflict with the descending stairs and fixed cut in `RideModels.hut` (z 0.95 to 1.2). Its cut needs checking against a replacement in a task that owns the code.

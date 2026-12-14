@@ -140,6 +140,10 @@ TALLER = {"maintenance_garage": 1.32, "ranger_garage": 1.4}
 # still meets the budget in SPECS (Matt, 2026-12-09: the Resort Hotel at the
 # highest detail, without costing the laptop anything at a distance).
 DETAIL = {"resort": (30000, 2048)}
+# Living Paleoart sources have too many UV seams for the usual reduction. Keep the original budgets.
+DETAIL.update({"first_aid": (5400, 768), "bus_stop": (3300, 768), "fossil_museum": (7800, 1024)})
+DETAIL.update({"welcome_center": (9000, 1024), "rd_workshop": (5700, 768),
+    "landscaping_shed": (5400, 768), "guest_office": (4500, 768), "security_post": (4800, 768)})
 # The decorations of 2026-12-10 are all leaves, petals and twigs: thousands of
 # small parts that the usual route cannot reduce (the statue stayed at 31,000
 # triangles). The same new layout brings them to a building's usual size.
