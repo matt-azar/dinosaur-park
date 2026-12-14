@@ -23,6 +23,18 @@ The quick suite passed 17/17 after all three steps. The full run then exposed an
 
 1. Run `tools/test/run_all.sh -k 'animaltest|drivetest|dinotest|movetest|swimpreyres'` before and after. The animal case uses `--reserve --stock --animaltest`. Rerun the 1,000-livestock stress case alone on an idle machine. It exceeded 20 ms with every animal updating each frame. The cause is open. Finish with `tools/test/run_all.sh`.
 2. Compare `python3 tools/test/reserve_runs.py --days 40 --seeds 1-4` on the baseline and patched revisions. Baseline seed 3 stopped logging on day 18 and was restarted separately. Confirm it reaches day 40. Record kills before and after and the difference for each seed here. No complete paired results survived. See [the reserve protocol](../perf/animals.md#balance-after-the-change-40-day-reserve-runs) for the setup.
+
+   **Baseline done (2026-12-14, cloud, on `a47825f`, the same code as `5f2ff18`).** All four seeds reached day 40, so only the patched runs are left. The runs repeat exactly: two starts of each seed gave the same figures on days 9 and 14. One pass a seed is enough after the patch, and any difference is the patch's. Seed 1 is the slowest (about 65 minutes with three or four running on four cores, 934 herbivores by day 40). Logs and the full summary are in the project files, `collision-review/`. `animaltest` passed on the same revision.
+
+   | Seed | Day 40 herbivores / carnivores / livestock | Kills (all 40 days) | Kills by hunter |
+   |---|---|---:|---|
+   | 1 | 934 / 114 / 95 | 794 | Deinosuchus 673, Allosaurus 47, Deinonychus 27, Tyrannosaurus 24, Quetzalcoatlus 14, Spinosaurus 9 |
+   | 2 | 353 / 59 / 199 | 757 | Deinosuchus 629, Allosaurus 69, Deinonychus 25, Quetzalcoatlus 15, Tyrannosaurus 14, Spinosaurus 5 |
+   | 3 | 315 / 164 / 207 | 555 | Deinosuchus 386, Allosaurus 55, Deinonychus 51, Tyrannosaurus 27, Spinosaurus 20, Quetzalcoatlus 13, Triceratops 2, Ankylosaurus 1 |
+   | 4 | 142 / 97 / 231 | 333 | Deinosuchus 183, Allosaurus 49, Deinonychus 44, Tyrannosaurus 28, Quetzalcoatlus 18, Spinosaurus 10, Stegosaurus 1 |
+
+   Died out: Thescelosaurus in seed 3 (day 23), Stegosaurus in seed 4 (day 32). Deinosuchus makes three kills in four. Collision should not move that much, because a capsule changes where a body may stand, not how a hunt is decided. A large shift in its count would point at the water's edge (swimmers and waders against fences in ponds).
+
 3. With the reserve runs and tests stopped, repeat the [showcase benchmark](#showcase-frame-cost-in-milliseconds) on both revisions. Record the added frame time against the **0.5 ms collision budget**. This comparison was deferred. The animation timings below cannot establish collision cost.
 
 ## Animation work completed
