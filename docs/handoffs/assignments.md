@@ -86,7 +86,7 @@ Tests: the import, `--demo --icontest`, the quick tier after each batch (with yo
 ## Grok Build
 
 Task: grok-6
-Status: ready
+Status: claimed
 
 **Task: fix what a load drops (your own audit).** Handoff file: `docs/handoffs/save-drops.md`. Area for your `ACTIVE.md` line: "What a load drops".
 
