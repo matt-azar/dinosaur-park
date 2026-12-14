@@ -62,7 +62,7 @@ On 2026-12-13 these waited for other threads; by 16:35 UTC the seasons, overgraz
 
 ## Gameplay choices for Matt
 
-Put to Matt on one card on 2026-12-13 (sixteen, numbered and recommended in `docs/handoffs/shared-mechanics.md`, "The gameplay choices card"). Matt (19:11 UTC): yes to the eight recommended yes, the other eight kept as they are. Made on dev, one commit each:
+Put to Matt on one card on 2026-12-13 (sixteen, numbered and recommended in the doc "Gameplay choices from merging mechanics across modes", https://claude.ai/artifact/JGhMLMPdumn2ioNYAjsvKS). Matt (19:11 UTC): yes to the eight recommended yes, the other eight kept as they are. Made on dev, one commit each:
 - Done: a goat's or pig's gore drives a raptor off (`Stock.power()`, `Blow.DEFENDER`, 012d260); dinosaurs bolt from gunfire nearby (`Animals.gunfire` at the gun's and the rifle bullet's strike, bae170b); one rating rule (`Game.rating_counts`, b3cd5a4; achievements now need 50 guests' feedback); the relay and the landed rescue helicopter on the minimap (`on_map("spot", ...)`, 2a241a8); the outpost's notes in the Journal, which a reserve's dock now has (8836ded); a park's lurker in the water judges prey by the chase's limit (`Predation.might(h)`, 0f5ca3a); dinosaurs step off a moving vehicle's line to the side (`Drive.aside`, `Dinosaur.step_off`, d1f9711); the parked helicopter's F talks to the pilot and E flies it (67aa08e).
 - Proof: against the item 18 baseline, the first six leave every checksum run the same (parks, scratch, crews, reserves, both missions, two exercises: none of them comes up in those runs); the vehicle change shifts only the park demo runs (dinosaurs stepping aside for jeeps and trucks); the helicopter keys are the player's alone. Each has its own check (`--herdtest`, `--flytest`, `--achievetest`, `--outposttest`, `--dinoroutinetest`).
 - Kept as they are (Matt's no): park hunters judging prey, park hunts giving up, the gun on the models' hit shapes, the mauled park owner as a Medical case, dinosaurs' bank memory, reserve survival records per player, staff characters silent in exercises, charging the guard's top-up dart.
@@ -72,3 +72,23 @@ Every merge above keeps today's behavior, mode by mode. Only these choices made 
 ## Not worth merging
 
 On-foot movement (already one `Player._walk` for every mode), fishing (one `fish_tick`), fleeing (`_flee_from` with the mode as a parameter: the shape to copy), spawning (`spawn_dino`, `Wildlife.release`, `Livestock.release_grown`), camp placement (already `site_problem`), saves (one collect/restore), terrain (one generator), sparring against goat butting (different moves), beds (rules per kind on purpose), Moby (a scripted event, it should only ask the index), how the owner is noticed against how prey notices (merging adds a costly sight check per pair), bus boarding three ways (touches guest rows and the door clock), the mission stray's ranger timer, the two restarts (their island data differs).
+
+## How to merge, and prove a merge
+
+The rules the merge series kept (2026-12-13), for any merge still to come:
+
+- A merge keeps each mode's behavior: differences become parameters. Anything that would make modes act alike is a gameplay choice for Matt, put to him in player terms.
+- One merge a commit, pushed to `dev`, its line above marked Merged with the proof. Fix doc mentions of the names you remove (`grep -rn` the old names in `docs/`).
+- Tests (Matt, 2026-12-13): the quick tier plus the area's tests (`-k`) and the checksum comparisons after each merge, the whole suite once, before the push that ends the work.
+
+Proof:
+
+- Baseline from a copy of the pushed tree: `cp -a . /tmp/base && cd /tmp/base && git checkout -- . && godot --headless --path . --import` (the import matters: a copy made before importing new classes fails to parse them). Run baselines from the copy so you can keep editing.
+- Checks that print one checksum line (`grep ^TICKS`), compared before and after, each run with its own `XDG_DATA_HOME`/`XDG_CONFIG_HOME`/`XDG_CACHE_HOME` temp folders:
+  - `godot --headless --path . --fixed-fps 60 -- --demo --speed=4 --ticks=8000`
+  - `... -- --scratch --speed=4 --ticks=8000`
+  - `... -- --resttest --speed=4 --ticks=6000 --unlocked` (hashes every vehicle, walker, cleaner, crew)
+  - `... -- --reserve --stock --speed=4 --ticks=2000 --unlocked --rowsum` (every animal row)
+  - longer, where hunts, carcasses or litters matter: `--reserve --stock --speed=4 --ticks=20000 --unlocked --rowsum` and `--demo --speed=4 --ticks=30000 --rowsum`.
+- To prove a fix: first merge with the old rule emulated (identical checksums), then switch to the fix.
+- Reserve balance: `python3 tools/test/reserve_runs.py --days 40 --seeds 1-4 --out DIR` (about 45 minutes on 4 cores; run before and after from two copies).

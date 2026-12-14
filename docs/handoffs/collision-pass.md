@@ -1,5 +1,7 @@
 # Collision pass
 
+Status: done (vehicle stage finished 2026-12-14, 144519d; waiting for review)
+
 2026-12-14 · `dev` · Matt chose a fresh thread to redo the outside agent's lost collision work (its plan and the interrupted results are in [the animation handoff](animation-overhaul.md)). The concept note is the bullet "A dinosaur's whole body stays off the fences" in [Movement](../concepts/movement.md).
 
 ## Done

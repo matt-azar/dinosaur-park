@@ -188,14 +188,14 @@ Matt owns the game and decides gameplay. These are his standing rules beyond `CL
 ## 14. Where the work stands (2026-12-14)
 
 - **In flight:** `docs/handoffs/ACTIVE.md`. On this date: vehicle collision bodies (a Claude thread) and the animation overhaul (on `dev`, waiting on Matt's live check).
-- **Handoffs:** `docs/handoffs/` (collision pass, animation overhaul, shared mechanics, showcase park).
+- **Handoffs:** `docs/handoffs/`, one file per piece of work that is open or finished and not yet reviewed (`tools/agents/handoffs.sh` lists them; how they are folded into the docs: `docs/handoffs/README.md`).
 - **Performance pass** of 2026-12-12/13: mostly done (`docs/perf/handoff.md`). Open: moving more of the dinosaurs' thinking into the library, an 8-seed ecology check, texture compression, a stall entering walk mode after a preset change, warming every material up, far levels for fences and vehicles, a first-frame Hud hitch.
 - **Shared mechanics:** the merge series and Matt's open gameplay choices are in `docs/shared-mechanics.md`.
 - **Release:** `master` was last merged from `dev` on 2026-12-14 (PR 36). The browser zip and the itch.io cover are built. Desktop builds for itch.io go through `tools/desktop/build.sh --push` (`docs/desktop-build.md`). Building or publishing either waits for Matt's word.
 
 ## 15. Known stale spots in the docs
 
-The list found while writing this file was fixed on 2026-12-14 (Codex and Grok Build, handoffs `docs/handoffs/stale-docs-codex.md` and `stale-docs-grok.md`). What is left:
+The list found while writing this file was fixed on 2026-12-14 (Codex and Grok Build, dev 906d9ca to 3293299). What is left:
 
 - About 30 older tests count frames, not ticks. Fine for them, but new tests count ticks.
 - Notes in `docs/handoffs/` and older commit messages call `dellpc` `omarchy`. The living docs say `dellpc`.

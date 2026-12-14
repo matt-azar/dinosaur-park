@@ -1,5 +1,7 @@
 # Animation overhaul
 
+Status: open (waiting on Matt's live check in walk mode and the benchmarks on `dellpc` and `mjapc`)
+
 2026-12-14 · `dev` · Review from `26f1f07` through `457f624`. The concept notes are in [Movement](../concepts/movement.md) and [Dinosaur models](../models.md).
 
 ## Collision work
