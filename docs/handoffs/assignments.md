@@ -89,7 +89,7 @@ Living Paleoart sky and light comparisons, `docs/handoffs/paleoart-sky.md`.
 ## Grok Build
 
 Task: grok-7
-Status: claimed
+Status: done 2026-12-14 (last work commit 8200c28)
 
 **Task: the vehicle bugs left by the collision pass.** Handoff file: `docs/handoffs/vehicle-detours.md`. Area for your `ACTIVE.md` line: "Vehicle detours".
 

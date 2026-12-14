@@ -1,6 +1,6 @@
 # Vehicle detours
 
-Status: open
+Status: done
 
 The collision review's vehicle leftovers (items 1 to 5 in `docs/concepts/movement.md`), plus the one carcass line from the grok-6 review.
 
@@ -69,7 +69,7 @@ Changed: `habits` (the hash), `money` 254495 to 254519, `pos` 1407.6 to 1484.8, 
 
 ## Tests
 
-Quick tier (`tools/test/run_all.sh -q -j 4`, on-disk `TMPDIR`) passed before each of `f1ec8ef`, `e24a56f`, `11bae4b` and `309fb76`: 17 of 17. `tickrates` printed the same `TICKS` line at both frame rates (above). The vehicle, gate, bus and collision set, on this code before it was split into commits, was 12 of 12 (`-k 'movetest|drivetest|bustest|busfencetest|buslinetest|staffbustest|garagetest|walktest|medtest|vehiclebody'`, 3 min 4 s), including `vehiclebody` at 9,000 ticks under the cap. The full suite runs before the last push.
+Quick tier (`tools/test/run_all.sh -q -j 4`, on-disk `TMPDIR`) passed before each of `f1ec8ef`, `e24a56f`, `11bae4b`, `309fb76`, `d0385a4` and `a1ba4e4`: 17 of 17. `tickrates` printed the same `TICKS` line at both frame rates (above). The vehicle, gate, bus and collision set, on this code before it was split into commits, was 12 of 12 (`-k 'movetest|drivetest|bustest|busfencetest|buslinetest|staffbustest|garagetest|walktest|medtest|vehiclebody'`, 3 min 4 s), including `vehiclebody` at 9,000 ticks under the cap. The full suite (`tools/test/run_all.sh -j 4`) was 117 of 117 in 10 min 3 s, on the code at `8200c28`.
 
 The first headless import after the museum-plate fonts landed printed `SCRIPT ERROR` for the two `.ttf` preloads in `scripts/ui/hud.gd` (no loader yet, because autoloads parse before the font import). `run_all.sh` then refuses to start tests. A second import, once the `.import` files exist, is clean. Those files are Codex's. Not changed here.
 
