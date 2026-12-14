@@ -104,6 +104,10 @@ Your files, and only these: `docs/handoffs/paleoart-light.md`, plus the grok-3 f
 
 Written by the Living Paleoart lead (`docs/handoffs/living-paleoart.md`). Not started: when an agent's task above is done, the coordinator moves the next one into that agent's section with a new id and `Status: ready`.
 
+### First: one herdr tab per agent (Matt, 2026-12-14)
+
+Each run opens a new tab in herdr's `dinopark-agents` workspace, and they pile up. In `tools/agents/watch.sh`: keep one tab per agent, by reusing that agent's tab for its next run or closing its previous, finished tab when the next run starts (never a tab whose run is still going). A finished run's output stays in its log file. Test with a fake agent and herdr off and, if herdr is running, on; under **Left**, the reinstall line for Matt. Files: `tools/agents/watch.sh`, its header comment, your handoff.
+
 ### Then: the interface theme
 
 The museum-plate interface from the style guide: two open-licensed typefaces checked in under `assets/fonts/` with their licenses, `Hud.make_theme` and `UiKit` (`scripts/ui/`) in plate paper, ink, ochre rules and deep teal, the bar and button colors, then one icon set and painted portraits as later steps. Files: `scripts/ui/` and `assets/fonts/`. Pictures of the Esc menu, a window and the inspector before and after (`--demo --menutest` and the five shots).
