@@ -41,6 +41,8 @@ var _item_buttons: Array = []      # [Button, key, label, tooltip] for the open 
 var _camera_panel: PanelContainer
 var _dock_panel: PanelContainer
 var _bottom_col: VBoxContainer
+var _categories_panel: Control
+var _corner_panel: Control
 var _walk_box: VBoxContainer
 var _walk_reply: Label
 var _talk_panel: PanelContainer   # the conversation with a staff character (Player.talk)
@@ -152,9 +154,13 @@ func _ready() -> void:
 	_messages = VBoxContainer.new()
 	_messages.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_messages.position = Vector2(14, 92)
-	_messages.custom_minimum_size = Vector2(560, 0)
 	_messages.add_theme_constant_override("separation", 2)
 	_root.add_child(_messages)
+	# A burst of notices must never paint over the controls underneath.
+	_root.move_child(_messages, 0)
+	for panel: Control in [_window, _info]:
+		panel.resized.connect(_fit_messages)
+		panel.visibility_changed.connect(_fit_messages)
 	_advice = VBoxContainer.new()
 	_advice.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	# Bottom left: beside the dock, stacked upward from just above the build
@@ -797,7 +803,15 @@ func _apply_scale() -> void:
 	# Leave the status strip clear even at Larger on a short screen.
 	var dock_h := _dock_panel.get_combined_minimum_size().y
 	_dock_panel.position.y = maxf(64.0, (_root.size.y - dock_h) * 0.5 - DOCK_RAISE)
-	_messages.position.x = 152.0 if _dock_panel.position.y < 150.0 else 14.0
+	_fit_messages()
+	# Shift the build row only as far as the corner tools require.
+	var width := _root.size.x
+	var room := width - _corner_panel.get_combined_minimum_size().x - 18.0
+	var half := _categories_panel.get_combined_minimum_size().x * 0.5
+	var center := minf(width * 0.5, maxf(room - half, half + 10.0))
+	var anchor := center / maxf(width, 1.0)
+	_bottom_col.set_anchor(SIDE_LEFT, anchor, true)
+	_bottom_col.set_anchor(SIDE_RIGHT, anchor, true)
 	if _window.visible:
 		_fit_window()
 	if _info.visible:
@@ -1153,7 +1167,8 @@ func _build_bottom(root: Control) -> void:
 	_items.add_theme_constant_override("v_separation", 6)
 	_flyout.add_child(_items)
 	var cats := _bar_panel(col, 4)
-	(cats.get_parent() as Control).size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_categories_panel = cats.get_parent()
+	_categories_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	for i in _categories.size():
 		var b := _button(cats, _categories[i][0], func() -> void: _on_category(i))
 		b.toggle_mode = true
@@ -1495,7 +1510,8 @@ func _build_corner_tools(root: Control) -> void:
 	_map_legend.visible = false
 	_map_panel.visible = Settings.show_minimap
 	var row := _bar_panel(holder, 2)
-	(row.get_parent() as Control).size_flags_horizontal = Control.SIZE_SHRINK_END
+	_corner_panel = row.get_parent()
+	_corner_panel.size_flags_horizontal = Control.SIZE_SHRINK_END
 	compass = CompassButton.new()
 	compass.rig = rig
 	compass.camera = build_tool.camera
@@ -1628,6 +1644,10 @@ func _end_rename(keep: bool) -> void:
 ## Fits the inspector's scroll area to its content, up to the screen's height.
 func _fit_info() -> void:
 	var max_h := _root.size.y - 200.0
+	if _map_panel.is_visible_in_tree():
+		# Keep a usable scroll area even when the map itself is enlarged.
+		var room := _map_panel.get_global_rect().position.y - _info.position.y - 58.0
+		max_h = minf(max_h, maxf(110.0, room))
 	_info_scroll.custom_minimum_size = Vector2(320, minf(_info_body.get_minimum_size().y, max_h))
 	UiKit.keep_hover(_info_body)   # the panel may move under the pointer
 
@@ -4520,9 +4540,19 @@ func _bar(parent: Node, name: String, value: float, name_width := 96, suffix := 
 	UiKit.meter(parent, name, value, name_width, suffix)
 
 
+func _fit_messages() -> void:
+	var left := 152.0 if _dock_panel.position.y < 150.0 else 14.0
+	if _window.visible and _window.position.y < 150.0:
+		left = _window.get_rect().end.x + 8.0
+	var right := _info.position.x if _info.visible else _root.size.x
+	_messages.position.x = left
+	_messages.size.x = clampf(right - left - 10.0, 140.0, 700.0)
+
+
 func _on_message(text: String, kind: String) -> void:
 	var l := Label.new()
 	l.text = text
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.add_theme_color_override("font_color", Palette.PLATE_PAPER)
 	l.add_theme_color_override("font_outline_color", MESSAGE_COLORS.get(kind, UiKit.TEXT))
 	l.add_theme_constant_override("outline_size", 4)
