@@ -1,13 +1,13 @@
 # Save audit (read only)
 
-Status: working
+Status: done
 
 What a save writes, what a load reads back, and what `main._checksum()` never sees. Report only. No game code is changed. Fixes wait for a Claude review (saves are on the cross-review list).
 
 ## Done
 
 - `369aef7` claimed the area in `docs/handoffs/ACTIVE.md`.
-- This file. The probes below are the whole of the check. Each candidate was set, saved to the hidden slot `test`, loaded, and read back, headless, in a user folder of its own under `/tmp/dinopark-save-audit/`. The probe scripts stay outside the repository (`boot.gd` loads `probe.gd` onto the scene-tree root so it survives the reload).
+- `cad4e3f` wrote this file. The probes below are the whole of the check. Each candidate was set, saved to the hidden slot `test`, loaded, and read back, headless, in a user folder of its own under `/tmp/dinopark-save-audit/`. The probe scripts stay outside the repository (`boot.gd` loads `probe.gd` onto the scene-tree root so it survives the reload).
 
 ## Measured
 
