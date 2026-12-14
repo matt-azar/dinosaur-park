@@ -86,6 +86,14 @@ func _save_carcass() -> void:
 		spot = stand + Vector2i(0, 10)
 	var hunter := BuildTool.spawn_dino("deinonychus", spot, 1.0, 1.0)
 	hunter.loose = true
+	hunter.fight_cool = 12.5
+	hunter._hunt_rest = 8.0
+	hunter.dart_dose = 0.4
+	hunter.dart_in = 3.5
+	hunter._dart_sleep = 40.0
+	hunter.sleep_left = 25.0
+	hunter.darted = true
+	hunter.water_habitat.mode = "wade"
 	Game.marketing._known = true
 	Game.marketing.shown[hunter.species] = true
 	Game.marketing._loose_seen[hunter.number] = true
@@ -135,6 +143,10 @@ func _check_carcass() -> void:
 		if d.number == number:
 			hunter = d
 			d.loose = true
+	if hunter != null:
+		_check(is_equal_approx(hunter.fight_cool, 12.5) and is_equal_approx(hunter._hunt_rest, 8.0), "the fight cooling off and the rest after a hunt")
+		_check(is_equal_approx(hunter.dart_dose, 0.4) and is_equal_approx(hunter.dart_in, 3.5) and is_equal_approx(hunter._dart_sleep, 40.0) and hunter.darted and hunter.state == Dinosaur.State.SLEEP, "a darted sleeper stays down")
+		_check(hunter.water_habitat.mode == "wade", "it was wading")
 	var rep := Game.marketing.reputation
 	var headlines := Game.marketing.press.size()
 	if hunter != null:

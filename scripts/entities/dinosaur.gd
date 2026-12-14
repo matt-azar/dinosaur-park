@@ -509,6 +509,10 @@ func to_dict() -> Dictionary:
 		"beaten": beaten, "wins": wins, "kills": kills, "stray": stray_why,
 		"foray": [foray.x, foray.y],
 		"bend": [_k.dget(row, Animals.D_NECK_BEND), _k.dget(row, Animals.D_TAIL_BEND)] if at == position else [0.0, 0.0],
+		"fight_cool": snappedf(fight_cool, 0.01), "hunt_rest": snappedf(_hunt_rest, 0.01),
+		"dart_dose": snappedf(dart_dose, 0.001), "dart_in": snappedf(dart_in, 0.01),
+		"dart_sleep": snappedf(_dart_sleep, 0.1), "darted": darted,
+		"water": water_habitat.mode,
 	}
 
 
@@ -576,6 +580,15 @@ func load_dict(d: Dictionary) -> void:
 	elif float(d.get("doze", 0.0)) > 0.0:
 		state = State.DOZE
 		_timer = float(d["doze"])
+	# After _fill_row, which runs above and does not keep these. A save from
+	# before this has none of them: no fight to cool, no dart on the way, on land.
+	fight_cool = float(d.get("fight_cool", 0.0))
+	_hunt_rest = float(d.get("hunt_rest", 0.0))
+	dart_dose = float(d.get("dart_dose", 0.0))
+	dart_in = float(d.get("dart_in", -1.0))
+	_dart_sleep = float(d.get("dart_sleep", 0.0))
+	darted = bool(d.get("darted", false))
+	water_habitat.mode = String(d.get("water", ""))
 
 
 # --- Derived values ----------------------------------------------------------
