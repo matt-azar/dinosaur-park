@@ -53,6 +53,7 @@ This file is the core: rules, layout, conventions, setup and the main test comma
 | `docs/dave.md` | Asking the manager: Dave's question classifier and how to retrain it |
 | `docs/sound.md` | Synthesized sounds, `Audio`, ambience, music, speech (Kokoro) |
 | `docs/web-build.md` | The browser build for itch.io and its limits |
+| `docs/desktop-build.md` | The desktop builds (Linux, Windows, macOS) for itch.io: `tools/desktop/build.sh [--push]`, butler and the channels, the export templates, the Mac app's signing and textures, testing a build (`tools/desktop/as_godot.sh`, Wine) |
 | `docs/testing-flags.md` | Every other test and picture flag (`--buildings`, `--...test`, `--fly`, ...) |
 | `docs/devlog/` | Pictures for `DEVLOG.md` |
 

@@ -14,6 +14,7 @@ cd "$(dirname "$0")/../.."
 GODOT="${1:-godot}"
 rm -rf export/web export/dinosaur-park-web.zip
 mkdir -p export/web
+touch export/.gdignore   # Godot must not import what is exported
 native/build.sh web
 "$GODOT" --headless --path . --import
 "$GODOT" --headless --path . --export-release Web export/web/index.html
