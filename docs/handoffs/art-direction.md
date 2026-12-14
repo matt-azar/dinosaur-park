@@ -5,7 +5,7 @@ Status: open (the proposal is delivered, waiting for Matt's pick). The subject's
 ## Done
 - aacbec5: CLAUDE.md and `docs/orientation.md` no longer name an early-2000s console look as the goal. Matt's new goal is there instead: as good as possible on the targets, with one cohesive identity.
 - The next commit adds `docs/art-direction.md` (the survey, three directions, first steps), `tools/store/art_direction.json` (the five comparison cameras for `--shots`) and this file.
-- Project files `art-direction/`: the options page (`index.html`, published as an artifact for Matt) and its pictures in `img/`: now, concept and in-engine for each direction. `prototype/` has the scratch look patch, the paint-over script and its style briefs.
+- Project files `art-direction/`: the options page (`index.html`, published for Matt at https://claude.ai/artifact/SFaCmTGdpfdgrV2gpqKNQH) and its pictures in `img/`: now, concept and in-engine for each direction. `prototype/` has the scratch look patch, the offline brush filter, the paint-over script and its style briefs.
 
 ## Measured
 - No frame rates: the cloud container renders in software. The in-engine grades change only the environment (LUT, adjustments, fog), the light colors and, for B, add a full-screen Kuwahara filter (64 texture reads a pixel). Measure that filter on `dellpc` before shipping it on any preset.
