@@ -6,11 +6,14 @@ Status: open
 - `033a71b` claimed Living Paleoart buildings.
 - `1ec72cf` shared the museum mural brief across all reference kinds, aligned subject colors and updated the building notes. Preserved pose, view and aspect ratio requirements.
 
-- First batch of eight buildings and their menu icons. The next ten meshes are on order.
+- `7f56b0a` installed the first eight buildings and their menu icons.
+
+- Second batch of eight buildings, including the new Cleaning Hut. Added subjects for original buildings that predate `prompts.json`.
 
 ## Measured
 
 - `godot --headless --path . -- --demo --buildingtris` reported 439,157 triangles across building types before and 425,341 after batch one. See `batch1-icons.jpg` for the menu comparison.
+- Batch two brought the same total to 386,169. `batch1.jpg` (672 KiB) shows all five showcase views, original on the left. `batch2-icons.jpg` includes the two rejected shop candidates.
 - fal costs at assignment rates, USD. Each name in a row is one call. No increase to face count.
 
 | Route | Subjects | Each | Total |
@@ -25,8 +28,12 @@ Status: open
 | Default mesh from edit | restaurant, food_stand, drinks_stand, souvenir_shop, fossil_lab, park_hq, shelter, tour_station, bus_depot | 0.375 | 3.375 |
 | 1K text | cleaning_hut twice | 0.08 | 0.16 |
 | Default mesh from text | cleaning_hut | 0.375 | 0.375 |
+| 1K icon edit | flower_garden, topiary, statue, gazebo, fossil_display, dig_pit, playground, picnic_area, billboard | 0.08 | 0.72 |
+| 1K text | flower_garden, billboard, food_stand, souvenir_shop | 0.08 | 0.32 |
+| Default mesh from edit | topiary, statue, gazebo, fossil_display, dig_pit, playground, picnic_area | 0.375 | 2.625 |
+| Default mesh from text | flower_garden, billboard, food_stand, souvenir_shop | 0.375 | 1.50 |
 
-Total committed $10.33 of $25. fal could quote only a unit price for Hunyuan, so mesh amounts use the coordinator's rate.
+Total committed $15.495 of $25. fal could quote only a unit price for Hunyuan, so mesh amounts use the coordinator's rate.
 
 ## Choices made
 
@@ -38,6 +45,8 @@ Total committed $10.33 of $25. fal could quote only a unit price for Hunyuan, so
 
 - Dropped the first Cleaning Hut mesh for dark gashes in the roof. Rejected a worn text reference and asked for a continuous roof and fresh paint.
 
+- Rejected the first food stand and souvenir shop for streaks on the roof and awnings. Requested solid panels and a continuous awning from text. Used text for flowers to avoid rainbow stripes and for the billboard to keep the painted dinosaurs clear.
+
 ## Tests
 
 - `tools/setup.sh --meshopt` passed including import. Baseline `tools/test/run_all.sh -q -j 4` passed 17/17. Suites use `TMPDIR=$HOME/.cache/dinopark-agents/tmp/codex`.
@@ -45,6 +54,8 @@ Total committed $10.33 of $25. fal could quote only a unit price for Hunyuan, so
 - Exercised `generate.ref` offline over all 87 subjects with mocked submission and download. Each prompt contains the shared brief once, with no unresolved subject or old style wording. Checked the biped pose separately.
 
 - Batch one passed Xvfb `--demo --mute --bakeicons --only=first_aid,bus_stop,fossil_museum,entrance,rd_workshop,landscaping_shed,guest_office,security_post` (also baked the rejected hut), headless import, `--demo --icontest` and 17/17 quick tests in 81 s (run.jCCtUs).
+
+- Batch two baked ten icons under Xvfb. After SIGTERM during post-bake work and dropping the two shops, reran import, `--demo --icontest` and quick tier. All passed (17/17 in 81 s, run.ZlczRl).
 
 ## Left
 
