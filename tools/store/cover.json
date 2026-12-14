@@ -1,0 +1,11 @@
+{"out": "user://shots", "preset": 3, "guests": 400, "settle": 8,
+ "remove": [{"type": "billboard", "cell": [166, 111]}],
+ "crowds": [{"cell": [111, 128], "reach": 7, "count": 70}],
+ "shots": [
+  {"name": "cover", "eye": [102, 128, 9], "look": [117, 125.5, 9], "time": 0.15, "fov": 40, "frames": 20,
+   "dinos": [{"species": "brachiosaurus", "cell": [116, 126], "offset": [0, 1], "heading": -2.75},
+             {"species": "brachiosaurus", "index": 1, "cell": [121, 129], "offset": [1, 0], "heading": -2.3},
+             {"species": "stegosaurus", "cell": [118, 131], "heading": -1.6},
+             {"species": "thescelosaurus", "cell": [115, 129], "heading": -2.0}]},
+  {"name": "cover-above", "eye": [101, 140, 24], "look": [117, 127, 5], "time": 0.15, "fov": 42, "frames": 20}
+ ]}

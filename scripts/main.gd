@@ -35,6 +35,7 @@ extends Node3D
 ##   --units=D,H         distances in meters, yards or feet (0, 1, 2) and heights in meters or feet (0, 1) for this run
 ##   --benchmark[=all|N] the frame-rate benchmark on the showcase park (scripts/benchmark.gd)
 ##   --rendercount [--rcout=CSV]  draw calls and triangles kind by kind from the benchmark's five shots (scripts/render_count.gd)
+##   --shots=FILE.json   store-page pictures (the itch.io cover) from fixed camera places, with --showcase --nohud on screen (scripts/store_shots.gd)
 ##   --nodraw            headless: simulate without drawing or posing (balance runs, same results)
 ##   --preset=N          apply graphics preset N (0 Low .. 3 Ultra) at start (saved to settings)
 ##   --mapimg=PATH       save the minimap picture of the whole island as a PNG, then quit
@@ -2452,6 +2453,7 @@ func _ready() -> void:
 		bench.setup(self, rig, String(_args["benchmark"]))
 		add_child(bench)
 	if _args.has("rendercount"): add_child(RenderCount.new().setup(self, rig, _args))   # scripts/render_count.gd
+	if _args.has("shots"): add_child(_test_script("store_shots").new().setup(self, rig, String(_args["shots"])))   # store-page pictures (scripts/store_shots.gd)
 	var player := Player.new()
 	player.rig = rig
 	add_child(player)
