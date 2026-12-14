@@ -87,15 +87,16 @@ All are methods of `Map` (`native/src/map.zig`). "Reads" = takes `*const Map`.
 | `mayStep(ax, az, bx, bz) bool` | `Dinosaur._may_step` | a stride: an animal standing where it cannot may walk off, but never through a fence |
 | `fenceBetween(ax, az, bx, bz) u8` | `ParkMap.fence_between` | the fence on the shared edge as a state: `FENCE_NONE 0`, `FENCE_BASIC 1`, `FENCE_HIGH 2`. Only for neighbors |
 | fields `fence_h`, `fence_v: []u8` | `fence_h`, `fence_v` with `fence_kind_*` | the same states, indexed as the script's (`z * n + x`, `z * (n + 1) + x`) |
-
 | `gateBetween(ax, az, bx, bz) bool` | `ParkMap.gate_between` | the edge between neighbors is a gate if a fence stands there: built as one (fields `gate_h`, `gate_v`, written whole by `setGates`) or road on both sides or tour track on both sides (2026-12-13, see Gates in `docs/concepts/map.md`) |
 | `vehicleFenced(ax, az, bx, bz, gates) bool` | `ParkMap.vehicle_fenced` | a vehicle's step crosses a fence (`gates`: a gate is open ground). A diagonal is open when the four edges round its corner are, so a vehicle can pass the post-less middle of a gate run |
 | `setGates(edges)` | `ParkMap._push_gates` | the gates built by hand, `x \| z << 12 \| dir << 24` each; bumps `rev` and `fence_rev` |
 | `gateEdges(out)` | `ParkMap.gate_edges` | every standing gate, built or made by a crossing, as `fenceEdges` lists them |
 | `setGateOpen(dir, at, open)` | `ParkMap.set_gate_open` (from `Gates`) | whether the gate on an edge stands open now, which the body checks read (since 2026-12-14) |
-| `bodyFence`, `bodySweep` | `ParkMap.body_fence`, `ParkMap.body_sweep` | Measure overlap with fences and the fraction of a move the body can complete. |
-| `bodyBend`, `bodyFits` | `ParkMap.body_bend`, `ParkMap.body_fits` | Find a clear joint angle and test whether the body fits with its neck and tail bent. |
-| `bodyStep` | Native dinosaur movement | Sweep the body and bend the neck and tail as needed. |
+| `bodyFence`, `bodySweep` | `ParkMap.body_fence`, `ParkMap.body_sweep` | how far the fences reach into a body where it stands, and the share of a move its rigid shapes make (`sweepAmong`): the vehicles' checks (`Drive`, 2026-12-14) |
+| `bodyBend`, `bodyFits` | `ParkMap.body_bend`, `ParkMap.body_fits` | a clear angle for a neck or tail, and whether the body fits with them bent (a dinosaur's drawn bends, `WaterHabitat._lands`) |
+| `gatherFences`, `bodyStep` | (Zig only) | the fence edges near a move, gathered once (the broad phase), and a dinosaur's step among them, its neck and tail bending as they need (`Animals.bodyTo`: its walk and `Dinosaur.body_move`) |
+
+A body is up to three `Shape`s (a rectangle each, a neck or tail hinged at its joint), swept in samples so that no point of it moves more than `BODY_STEP` 0.4 m, and stopped where a fence would reach further into it than where it set out. The mode says what is a fence to it: `BODY_ALL` every fence, gates too (animals, the bus), `BODY_GATES` every fence but a gate (the other vehicles, which wait for a gate to open), `BODY_OPEN` every fence but a gate standing open now (the owner at the wheel). The broad phase holds at most `BODY_SEGS` (512) fence edges, about a 28 m square's worth: beyond it a body counts as blocked. What the bodies are for: Dinosaur and vehicle bodies in `docs/concepts/movement.md`.
 
 The library tracks standing fences, their kinds and gate state. Fence health stays in GDScript. Damage goes through the script.
 

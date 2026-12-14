@@ -6,7 +6,7 @@ Status: open (waiting on Matt's live check in walk mode and the benchmarks on `d
 
 ## Collision work
 
-The outside agent's collision pass was lost with its container (only its notes were pushed). Matt had it redone in a fresh thread on 2026-12-14: dinosaur bodies are on `dev` since `3051091`, vehicle bodies are still open. Results, the reserve runs before and after, and what is left: [collision-pass.md](collision-pass.md). Its plan, as the outside agent reported it: vehicles as rectangles (bus corners and the fallback path on bends off the fences, braking when unsafe), dinosaurs as capsules (the long Brachiosaurus's nose went 10.82 m and its tail 4.37 m through a fence), and swept checks over whole moves and mid-turn poses, all in one implementation across modes, reusing the spatial index and the fence subdivision, guests and temperament untouched.
+The outside agent's collision pass was lost with its container (only its notes were pushed). Matt had it redone in a fresh thread on 2026-12-14: dinosaur bodies are on `dev` since `3051091`, vehicle bodies since `c6e0727`. Results, the reserve runs before and after, and what is left: the two body bullets in [Movement](../concepts/movement.md) and "Reserve runs part ways" in [Nature reserve](../concepts/reserve.md). Its plan, as the outside agent reported it: vehicles as rectangles (bus corners and the fallback path on bends off the fences, braking when unsafe), dinosaurs as capsules (the long Brachiosaurus's nose went 10.82 m and its tail 4.37 m through a fence), and swept checks over whole moves and mid-turn poses, all in one implementation across modes, reusing the spatial index and the fence subdivision, guests and temperament untouched.
 
 ## Animation work completed
 

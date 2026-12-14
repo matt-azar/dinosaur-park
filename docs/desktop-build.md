@@ -17,6 +17,8 @@ Since 2026-12-14 the Linux build includes a [Play action](https://itch.io/docs/i
 
 The launcher and `./play` share `tools/desktop/pick_gpu.sh`. On supported hybrid laptops this selects the NVIDIA card. Run `DINOPARK_GPU=report ./DinosaurPark.sh` to see the choice without starting the game. Use `DINOPARK_GPU=integrated ./DinosaurPark.sh` to leave selection to the system and Godot. Running `./DinosaurPark.x86_64` directly bypasses the launcher. See “Hybrid graphics” in `docs/concepts/performance.md`.
 
+Checked 2026-12-14 (Codex, on `mjapc` with Godot 4.7.2 and its templates): the Linux export with the launcher is 308 MiB, `butler validate` finds one native play action, and report mode picks the system default there and the NVIDIA card on a simulated Intel and NVIDIA pair. Not yet checked: an on-screen start on `dellpc` naming the NVIDIA card, and the itch app against a published update.
+
 ## The presets
 
 - The three desktop presets share the Web preset's `include_filter` (the files the game opens with `FileAccess`: `assets/dave/*.bin`, `assets/models/*.hits`, the JSON data) and exclude `tools/*`, `docs/*`, `*.md`, `native/*` and `export/*`. JSON files go into a pack even without the filter (Godot 4 counts them as resources: `assets/outpost/notes.json` and `assets/environment/cleaned.json` are in it), so the filter matters for `.bin` and `.hits`. Unlike the browser version, the desktop has the voices. The pack measured 249 MB on 2026-12-13 (Matt's Summit Run included), the same for each platform.
