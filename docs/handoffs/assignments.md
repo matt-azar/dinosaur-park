@@ -72,7 +72,7 @@ Matt, 21:51 UTC: Codex has shown it knows its way around this codebase, so it ge
 ## Codex
 
 Task: codex-6
-Status: ready
+Status: claimed
 
 **Task: your standing mandate (above), first run under it.** Choose the next step of the Living Paleoart build-out yourself, claim its files, and work it through: a handoff for each piece of work, pushed in stages. Before your run ends, write your next task in this section (new id, `Status: ready`) in the same push that sets this one `done`, unless you set `waiting` with a reason.
 
