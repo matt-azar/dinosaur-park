@@ -1102,7 +1102,7 @@ func to_dict() -> Dictionary:
 	# Dead goats and pigs, apart from "animals": an older build would read a row there as alive.
 	var carrion: Array = []
 	for a in animals:
-		if a.dead and is_instance_valid(a) and not a.is_queued_for_deletion():
+		if is_instance_valid(a) and a.dead and not a.is_queued_for_deletion():
 			carrion.append({"row": a.to_row(), "meat": snappedf(a.meat, 0.01), "cause": a.cause,
 				"vulture_t": snappedf(a.vulture_t, 0.01), "dead_time": snappedf(a._dead_time, 0.1)})
 	var out := {"animals": rows, "timers": timers, "counter": _counter, "pasture": eaten, "shot_today": shot_today, "bands": _bands}
