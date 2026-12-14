@@ -61,7 +61,7 @@ Where you run decides what you may do.
 ## Codex
 
 Task: codex-3
-Status: ready
+Status: claimed
 
 **Task: Living Paleoart, step 1: one palette for the world, in one place.** Handoff file: `docs/handoffs/paleoart-palette.md`. Area for your `ACTIVE.md` line: "Living Paleoart palette".
 
