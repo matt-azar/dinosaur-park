@@ -1155,7 +1155,14 @@ func _roll(dt: float) -> void:
 		# one (an old save, a fence put up across it) may still back off it.
 		var turn := yaw_rate * dt
 		var was := wrapf(heading - turn, -PI, PI)
-		var f := _sweep(pos.x, pos.z, was, nx, nz, heading, true)
+		# The owner at the wheel used to count only 0.75 m of flank, so a bus
+		# could put the rest of its width into a fence. His moves use the
+		# whole body. A crew's coast and a bay's reverse stay on the lane body.
+		var at_hands := false
+		var pilot: Variant = owner.get("pilot")
+		if pilot != null and is_instance_valid(pilot):
+			at_hands = true
+		var f := _sweep(pos.x, pos.z, was, nx, nz, heading, true, at_hands)
 		if f < 1.0:
 			owner.position.x = lerpf(pos.x, nx, f)
 			owner.position.z = lerpf(pos.z, nz, f)
