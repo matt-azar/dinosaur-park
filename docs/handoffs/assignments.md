@@ -62,7 +62,7 @@ Where you run decides what you may do.
 ## Codex
 
 Task: codex-5
-Status: ready
+Status: claimed
 
 **Task: Living Paleoart, step 3: the fal style briefs and the first batch of buildings.** Handoff file: `docs/handoffs/paleoart-buildings.md`. Area for your `ACTIVE.md` line: "Living Paleoart buildings".
 
