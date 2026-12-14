@@ -4,7 +4,9 @@
 
 ## Collision work interrupted on December 14
 
-**Resume here.** The last pass ran in a separate checkout. Shared `dev` at `a47825f` contains the animation review fixes below. I found no commit for the collision changes or their new tests. The results here come from that session's progress reports. Recover its diff if available. Otherwise reproduce the failures below before rebuilding the fixes in order.
+**Resume here.** The collision results below come from progress reports in this thread. The code and new tests were missing from the checkout available when work resumed. The cause is unknown. The animation review fixes are in `a47825f`.
+
+**Recovery check, December 14, through `ef294f8`.** Neither accessible checkout contained a stash or unreferenced file contents. Searches of Git history, remote refs, archives and saved files found no collision patch. No tests were rerun during recovery. If the original diff surfaces, preserve it before testing. Otherwise start with the long-dinosaur regression below. Commit and push each working stage before starting the long balance runs, and record the commit IDs here.
 
 | Step | Failure to reproduce | Result in the interrupted checkout |
 |---|---|---|
