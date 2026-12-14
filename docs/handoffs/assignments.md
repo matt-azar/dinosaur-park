@@ -86,7 +86,7 @@ Tests: the import, `--demo --icontest`, the quick tier after each batch (with yo
 ## Grok Build
 
 Task: grok-4
-Status: claimed
+Status: done 2026-12-14 (last work commit 1e044a9)
 
 **Task: finish grok-3 (Living Paleoart light and grade).** Handoff file: `docs/handoffs/paleoart-light.md` (yours, already on `dev`). Area for your `ACTIVE.md` line: "Living Paleoart light and grade" (the coordinator took your old line out so the watcher could start you; claim again as usual).
 

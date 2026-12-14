@@ -1,12 +1,13 @@
 # Handoff: Living Paleoart light and grade
 
-Status: open
+Status: done
 
 ## Done
 
 - c2ec33c: claim.
 - The grade, the lower sun, the painted sky and the ground haze. Drawing only. `scripts/world/grade.gd` builds one 33-cube table once, during the loading screen (between the texture stage and the island), and `main._setup_environment` puts it on `adjustment_color_correction`. Saturation and contrast stay 1.06. The sun peaks at 55 degrees and walks from the morning side to the evening side. The sky is a three-stop gradient with larger, softer clouds. Exponential fog is unchanged in density, with a small height term and sun scatter.
 - 4d4341b: claim grok-4, to finish the suite the killed grok-3 run never recorded.
+- 1e044a9: why that run was killed. The journals do not name a sender. Details under Left.
 
 ## Measured
 
@@ -69,6 +70,7 @@ Headless, this machine, XDG folders under `~/.cache/dinopark/agent-user/grok`. N
 - Fog stays exponential. Godot 4.7's compatibility shader (`drivers/gles3/shaders/scene.glsl`, `fog_process`, checked against the 4.7-stable source) does support `fog_height` and `fog_height_density`: a veil from the fragment's height, then `max` with the distance term. It does not integrate density along the ray, so it cannot by itself build haze along the ground with distance. Height is 18 m, density 0.005 (times `1 + 2 * storm`), off indoors. Distance density is not raised. `fog_sun_scatter` is 0.22 while the sun is up: the same shader adds sun color times `pow(dot(view, sun), 8) * scatter`, which is the warm-toward-the-sun haze, with no second pass. Away from the sun the fog color is violet-blue `(0.64, 0.66, 0.78)`.
 - These tuned numbers are not written back into `docs/art-direction.md`. That file is outside this task. The reviewer folds them in.
 - The grok-3 log line `timeout ... Killed` is GNU timeout passing on a signal, not the 3-hour limit firing. Checked on this machine (coreutils 9.12): `kill -9` of the command under `timeout` makes the shell print `Killed` for `timeout` and status 137. A real time limit exits 124.
+- Stopped the first full-suite attempt after about a minute. Every running log already had `SCRIPT ERROR: Parse Error: Identifier "Palette" not declared` at `scripts/util/tex.gd:107`, and the test logs were 467 MB. This clone's class cache was last written at 15:27, and `palette.gd` did not land here until 15:37, so Godot had never registered `Palette`. Ran `godot --headless --path . --import` (it registered `Palette`) and ran the suite again. No game file changed. The two `.uid` files that import created are not mine to add: I deleted the untracked copies so this clone stays clean, and noted them under Left.
 
 ## Tests
 
@@ -77,6 +79,7 @@ Headless, this machine, XDG folders under `~/.cache/dinopark/agent-user/grok`. N
 - `godot --headless --path . --fixed-fps 60 -- --demo --daytest` → `DAYTEST PASS`. `scripts/day_test.gd` did not need a change.
 - No test name matches sky (`rg sky tools/test/run_all.sh` is empty). `-k day` is `daytest`, which passed.
 - `tools/test/run_all.sh -q` → 17 of 17 passed in 1 min 39 s.
+- grok-4, this clone, after the import above registered `Palette`: `TMPDIR=$HOME/.cache/dinopark-agents/tmp/grok tools/test/run_all.sh -j 4` at `1e044a9` → 116 of 116 passed in 8 min 52 s. Logs for that run are 1.2 MB under that `TMPDIR`, and it left no `dinopark-user.*` folders. The runner changes in `cde026a` landed after this run and do not touch game code, so the suite was not repeated.
 
 ## Left
 
@@ -106,3 +109,7 @@ Headless, this machine, XDG folders under `~/.cache/dinopark/agent-user/grok`. N
    - Codex's run in the other clone exited 0 at 15:51:57, fifty seconds later.
 
    So something sent SIGKILL to the agent process (timeout then raised that signal on itself, which is why the log names `timeout`). Nothing in the journals says who. A full `/tmp` and two suites at once are the circumstance the coordinator described. They did not leave an OOM record.
+
+   The class cache still in this clone explains the size of those logs. It was written at 15:27, during grok-3, and it names `Grade` but not `Palette`. `palette.gd` reached this clone at 15:37, when `461a35d` was committed, and the run's last line says the full suite was next. A suite started from that cache prints `Palette` parse errors on every frame (the first grok-4 attempt did, and `dinopark-tests` was 467 MB within a minute). That is the kind of output that filled `/tmp`. It is not, by itself, a SIGKILL.
+
+6. `scripts/util/palette.gd.uid` and `shaders/palette.gdshaderinc.uid` are not on `dev`. The other uid files are tracked, including `scripts/world/grade.gd.uid`. `godot --import` created these two. I deleted the untracked copies so this clone's `git status` stays clean (a dirty tree stops the watcher). The next import here will recreate them. They belong with the palette files.
