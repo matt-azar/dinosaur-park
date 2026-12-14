@@ -147,6 +147,7 @@ DETAIL.update({"welcome_center": (9000, 1024), "rd_workshop": (5700, 768),
 DETAIL.update({"cleaning_hut": (4500, 768), "restaurant": (4500, 768),
     "drinks_stand": (4200, 768), "fossil_lab": (5700, 768),
     "park_hq": (8100, 1024), "shelter": (5400, 768), "tour_station": (4500, 768), "bus_depot": (6000, 1024)})
+DETAIL.update({"food_stand": (4500, 768), "souvenir_shop": (4500, 768), "billboard": (3300, 768)})
 # The decorations of 2026-12-10 are all leaves, petals and twigs: thousands of
 # small parts that the usual route cannot reduce (the statue stayed at 31,000
 # triangles). The same new layout brings them to a building's usual size.

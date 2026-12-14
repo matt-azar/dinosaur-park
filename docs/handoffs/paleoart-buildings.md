@@ -8,7 +8,9 @@ Status: open
 
 - `7f56b0a` installed the first eight buildings and their menu icons.
 
-- Second batch of eight buildings, including the new Cleaning Hut. Added subjects for original buildings that predate `prompts.json`.
+- `623de0d` installed the second batch of eight buildings, including the new Cleaning Hut. Added subjects for original buildings that predate `prompts.json`.
+
+- Third batch of eleven, including the replacement shops, garden attractions and billboard.
 
 ## Measured
 
@@ -32,8 +34,10 @@ Status: open
 | 1K text | flower_garden, billboard, food_stand, souvenir_shop | 0.08 | 0.32 |
 | Default mesh from edit | topiary, statue, gazebo, fossil_display, dig_pit, playground, picnic_area | 0.375 | 2.625 |
 | Default mesh from text | flower_garden, billboard, food_stand, souvenir_shop | 0.375 | 1.50 |
+| 1K text | restaurant_tidewater, restaurant_orchard, food_stand_tidewater, food_stand_orchard, balloon_kiosk, garden_bed, grand_fountain, garden, restaurant_orchard retry, balloon_kiosk retry | 0.08 | 0.80 |
+| Default mesh from text | restaurant_tidewater, restaurant_orchard, food_stand_tidewater, food_stand_orchard, balloon_kiosk, garden_bed, grand_fountain, garden | 0.375 | 3.00 |
 
-Total committed $15.495 of $25. fal could quote only a unit price for Hunyuan, so mesh amounts use the coordinator's rate.
+Total committed $19.295 of $25. fal could quote only a unit price for Hunyuan, so mesh amounts use the coordinator's rate.
 
 ## Choices made
 
@@ -47,6 +51,8 @@ Total committed $15.495 of $25. fal could quote only a unit price for Hunyuan, s
 
 - Rejected the first food stand and souvenir shop for streaks on the roof and awnings. Requested solid panels and a continuous awning from text. Used text for flowers to avoid rainbow stripes and for the billboard to keep the painted dinosaurs clear.
 
+- Text references for alternate themes and components that have no individual icon. Retried the Orchard restaurant for a rusty roof and the balloon kiosk for a strong shadow under the awning.
+
 ## Tests
 
 - `tools/setup.sh --meshopt` passed including import. Baseline `tools/test/run_all.sh -q -j 4` passed 17/17. Suites use `TMPDIR=$HOME/.cache/dinopark-agents/tmp/codex`.
@@ -56,6 +62,8 @@ Total committed $15.495 of $25. fal could quote only a unit price for Hunyuan, s
 - Batch one passed Xvfb `--demo --mute --bakeicons --only=first_aid,bus_stop,fossil_museum,entrance,rd_workshop,landscaping_shed,guest_office,security_post` (also baked the rejected hut), headless import, `--demo --icontest` and 17/17 quick tests in 81 s (run.jCCtUs).
 
 - Batch two baked ten icons under Xvfb. After SIGTERM during post-bake work and dropping the two shops, reran import, `--demo --icontest` and quick tier. All passed (17/17 in 81 s, run.ZlczRl).
+
+- Batch three passed Xvfb icon bake (11), import, icon test and 17/17 quick tests in 107 s (run.Gl28Th). See `batch3-icons.jpg`. The catalog now has 378,777 triangles.
 
 ## Left
 
