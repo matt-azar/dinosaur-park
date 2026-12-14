@@ -18,7 +18,8 @@ extends RefCounted
 ## in a conversation, and the mouse.
 ##
 ## To add a key: an entry in ACTIONS, `Keys.hit` / `Keys.held` where it is read,
-## and a row in the Controls tab (`Menu._build_controls_tab`).
+## and a row in `Menu.CONTROLS` (`scripts/ui/menu.gd`). `_build_controls_tab`
+## builds the Controls tab from that table.
 
 const PATH := "user://keys.cfg"
 

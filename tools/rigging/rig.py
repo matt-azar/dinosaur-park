@@ -1,7 +1,7 @@
 """Bind the approved single-mesh GLBs to the park's runtime animation skeleton.
 
 Run with Python 3, numpy, scipy and Pillow. Input is the directory containing
-the eight named source GLBs. Output is the game's assets/models directory.
+the twelve named source GLBs. Output is the game's assets/models directory.
 
     python tools/rigging/rig.py SOURCE_DIR assets/models [names...]
 

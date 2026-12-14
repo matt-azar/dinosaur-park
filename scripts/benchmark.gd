@@ -1,11 +1,13 @@
 class_name Benchmark
 extends Node
 ## The frame-rate benchmark (2026-12-12): a fixed scene and camera path through
-## the showcase park, with frame times written to a file. For measuring the real
-## GPU cost on the laptop the game is aimed at (CLAUDE.md: i7-10510U, Intel UHD).
+## the showcase park, with frame times written to a file. The targets are in
+## CLAUDE.md: 60 fps the goal on a mid-range PC (`dellpc`), mainly in first
+## person, and at least 30 fps on Low on the old laptop (`mjapc`, i7-10510U,
+## Intel UHD).
 ##
 ##   ./play --benchmark          the current graphics preset
-##   ./play --benchmark=all      Low, Medium, High and Ultra in turn (about 4 minutes)
+##   ./play --benchmark=all      Low, Medium, High and Ultra in turn (about 5 minutes)
 ##   ./play --benchmark=2        one preset by number (0 Low .. 3 Ultra)
 ##
 ## The park is the showcase (`SaveSystem.read_showcase`), not a save of the

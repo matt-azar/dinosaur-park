@@ -3,8 +3,10 @@ extends Node
 ## user://settings.cfg. A quality preset sets every graphics option at once;
 ## changing one option by hand makes the preset "Custom".
 ##
-## Presets are tuned for Intel UHD-class integrated graphics: Medium (the
-## default) should hold 60 fps comfortably; Ultra is the most it can manage.
+## Medium is the default. Low is held to 30 fps on the old laptop (`mjapc`:
+## i7-10510U, Intel UHD). Medium, and High if it can, is aimed at 60 fps on a
+## mid-range PC (`dellpc`: about 6 cores, a GTX 1660 or RTX 3050 class card),
+## mainly in first person. Do not chase 60 on weak hardware.
 
 signal changed
 
