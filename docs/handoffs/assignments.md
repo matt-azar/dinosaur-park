@@ -40,7 +40,7 @@ How to fix a doc (both tasks): check every claim against the code before you cha
 
 ## Codex
 
-Status: assigned 2026-12-14
+Status: done 2026-12-14 (last work commit `3efcb44`)
 
 **Task: fix the first half of the stale docs** (`docs/orientation.md`, section 15, items 1 to 4). Handoff file: `docs/handoffs/stale-docs-codex.md`. Area for your `ACTIVE.md` line: "stale docs, first half".
 

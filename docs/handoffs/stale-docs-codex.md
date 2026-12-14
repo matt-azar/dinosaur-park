@@ -1,13 +1,13 @@
 # Native and simulation documentation
 
-Status: working
+Status: done
 
 ## Done
 
 - `24d4c1c` claimed the first half of the stale docs.
 - `906d9ca` Native and performance notes now cover all six class versions, rendering helpers, routes, terrain meshes, gate state, body collisions and dinosaur rows. Corrected test-only field checks, animal seeding, index timing, animal synchronization and stock routing. Updated the laptop name, benchmark references and bus seating notes.
 
-- Corrected the registration order in the tick notes and the comment on `Eased.begin()`. Updated carried dinosaur interpolation, map caching, instanced seating, fishery and Titan tick slots, and dated the old vehicle timings.
+- `3efcb44` Corrected the registration order in the tick notes and the comment on `Eased.begin()`. Updated carried dinosaur interpolation, map caching, instanced seating, fishery and Titan tick slots, and dated the old vehicle timings.
 
 ## Measured
 
@@ -26,4 +26,4 @@ Kept dated results with their original counts. Distinguished the existing animal
 
 ## Left
 
-Mark the assignment done and release the claim.
+No assigned work remains. The coordinator can retire items 1–4 of `docs/orientation.md` section 15 and update the older 115-test counts in that file and `CLAUDE.md`.
