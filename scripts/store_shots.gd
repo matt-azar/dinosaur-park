@@ -15,7 +15,9 @@ extends Node
 ## the orbit camera does (`CameraRig.set_view`), "lift" raises the point looked
 ## at (meters); or "eye" and "look", each [cell x, cell z, meters above the
 ## ground], put the camera at one looking at the other, low angles included.
-## "time" is the time of day (0 = 06:00, 1 = 22:00). "dinos" moves
+## "time" is the time of day (0 = 06:00, 1 = 22:00). "storm" sets the
+## paused lighting from clear (0) to severe (1), 0.75 for a typical storm.
+## Omit it to keep the weather at the end of settling. "dinos" moves
 ## the nearest living dinosaur of that species (or the n-th with "index") to a
 ## cell and turns it to a heading (radians, 0 = facing +z), standing still
 ## ("roar": true throws its head up and roars). The park runs at
@@ -36,6 +38,7 @@ var _wait := 0
 var _settle := 0.0
 var _old_settings := {}
 var _old_preset := 0
+var _weather := Vector3.ZERO
 
 
 func setup(main_node: Node3D, camera: CameraRig, path: String) -> Node:
@@ -79,6 +82,7 @@ func _process(delta: float) -> void:
 		_settle -= delta
 		if _settle <= 0.0:
 			Game.set_speed(0.0)
+			_weather = Vector3(Game.events.cloud, Game.events.storm, Game.events.flash)
 			_next()
 		return
 	if _i >= _shots.size():
@@ -103,6 +107,15 @@ func _next() -> void:
 	_wait = int(shot.get("frames", 40))
 	if shot.has("time"):
 		Game.day_time = clampf(float(shot["time"]), 0.0, 0.9999)
+	# Only pose the light in the frozen park. A real storm would change the
+	# park and move guests out of the way between comparison pictures.
+	var weather := _weather
+	if shot.has("storm"):
+		var strength := clampf(float(shot["storm"]), 0.0, 1.0)
+		weather = Vector3(1.0 if strength > 0.0 else 0.0, strength, 0.0)
+	Game.events.cloud = weather.x
+	Game.events.storm = weather.y
+	Game.events.flash = weather.z
 	for d: Dictionary in shot.get("dinos", []):
 		_pose(d)
 	_aim(shot)
