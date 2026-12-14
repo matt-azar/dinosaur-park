@@ -4,7 +4,7 @@ Status: open (the style guide is done; the build-out runs as Codex and Grok Buil
 
 ## Done
 - 4211675: claim.
-- The next commit: the style guide in `docs/art-direction.md` ("Style guide: Living Paleoart": five checks, the palette table with limits, light, surfaces, shapes, foliage, sky, haze and water, animals and people, the museum-plate interface, what every preset keeps, off-model, checking new art) and the order of work rewritten as tasks. The done options handoff `art-direction.md` deleted (its lasting content was already in `docs/art-direction.md`). Tasks written in `docs/handoffs/assignments.md`: codex-3 (palette in one place), grok-3 (grade, sun, sky, haze), queued: fal briefs and the first building batch, then the interface theme.
+- 63345f7: the style guide in `docs/art-direction.md` ("Style guide: Living Paleoart": five checks, the palette table with limits, light, surfaces, shapes, foliage, sky, haze and water, animals and people, the museum-plate interface, what every preset keeps, off-model, checking new art) and the order of work rewritten as tasks. The done options handoff `art-direction.md` deleted (its lasting content was already in `docs/art-direction.md`). Tasks written in `docs/handoffs/assignments.md`: codex-3 (palette in one place), grok-3 (grade, sun, sky, haze), queued: fal briefs and the first building batch, then the interface theme.
 
 ## Measured
 - Nothing: docs only. Adjustments are already on in `main._setup_environment` (saturation and contrast 1.06), so the grade's table adds one lookup a pixel to a pass that already runs.
