@@ -408,9 +408,10 @@ func _med_test() -> void:
 			s["t0"] = _frame
 		3:
 			var gs: Array = s["g"]
-			var g1: Visitor = gs[0]
-			var g2: Visitor = gs[1]
-			var g3: Visitor = gs[2]
+			# (A guest who went home is freed: read them through Game.live.)
+			var g1 := Game.live(gs[0]) as Visitor
+			var g2 := Game.live(gs[1]) as Visitor
+			var g3 := Game.live(gs[2]) as Visitor
 			s["max_alt"] = maxf(float(s.get("max_alt", 0.0)), med.helis[0].position.y - map.ground_y(med.helis[0].position.x, med.helis[0].position.z) if not med.helis.is_empty() else 0.0)
 			var up1 := is_instance_valid(g1) and not g1.dead and g1.emergency == "" and g1.thoughts.has("treated")
 			var up2 := is_instance_valid(g2) and not g2.dead and g2.emergency == "" and g2.thoughts.has("treated")

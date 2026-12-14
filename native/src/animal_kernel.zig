@@ -63,7 +63,7 @@ inline fn inf3() gd.Vector3 {
 }
 
 pub const AnimalKernel = struct {
-    pub const VERSION: i64 = 8;
+    pub const VERSION: i64 = 9;
 
     recs: gd.PackedFloat64Array,
     plans: gd.PackedInt32Array,
@@ -336,6 +336,7 @@ pub const AnimalKernel = struct {
         const body = an.Animals.bodyOf(r, &shapes);
         var fences: map_zig.Fences = .{};
         an.Animals.fencesNear(g, r, body, @sqrt(dx * dx + dz * dz) + 0.5, &fences);
+        r.fence_seen = 1.0 + @as(f64, @floatFromInt(fences.n));
         return an.Animals.bodyTo(g, r, body, &fences, x + dx, z + dz, heading);
     }
     /// One dinosaur's walking for `dt` (a test stepping it by hand): what

@@ -433,6 +433,13 @@ var _shapes_at := 0.0
 func _drawn_bend(which: int, want: float) -> float:
 	if Game.map == null:
 		return want
+	# No fence within its reach at its last step: drawn as it swings.
+	var seen: float = _k.dget(row, Animals.D_FENCE_SEEN)
+	if seen == 1.0:
+		return want
+	# Far off (POSE_FULL), the bend the library keeps it at, clear of them.
+	if _lod > 1 and seen > 1.0:
+		return _k.dget(row, Animals.D_NECK_BEND if which == 1 else Animals.D_TAIL_BEND)
 	var at := global_position
 	return Game.map.body_bend(at.x, at.z, global_rotation.y, body_shapes(), which, want)
 

@@ -224,6 +224,7 @@ pub const Dino = extern struct {
     neck_bend: f64,
     tail_bend: f64,
     free_t: f64, // seconds before it looks again for a place clear of the fences (freeBody)
+    fence_seen: f64, // 1 + the fence edges within its reach at its last step; 0 not yet looked (Dinosaur._drawn_bend)
 
     pub inline fn has(self: *const Dino, bit: u32) bool {
         return bits(self.flags) & bit != 0;
@@ -2308,6 +2309,7 @@ pub const Animals = struct {
         const body = bodyOf(d, &shapes);
         var fences: map_zig.Fences = .{};
         fencesNear(g, d, body, (@max(d.speed, d.run) + 2.0) * dt + 0.5, &fences);
+        d.fence_seen = 1.0 + @as(f64, @floatFromInt(fences.n));
         // Over a fence already (a save from before bodies, a fence put up
         // across it): it is set down at the nearest place its body is clear.
         d.free_t -= dt;
