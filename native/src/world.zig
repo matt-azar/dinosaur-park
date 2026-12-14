@@ -1,8 +1,10 @@
-//! The one native world: what the kernels share. The map, and (as the
-//! workstreams land) the spatial index and the row tables of each kind of
-//! entity. Kernels are plain functions over it and call each other in Zig,
-//! never through the script. The script hands arrays over when they change
-//! and tells the world the tick; kernels never call the engine.
+//! The one native world: what the kernels share. The map, and the animals'
+//! rows with the spatial index (animals.zig). The guests' rows are not here:
+//! they are the guest kernel's own (guest_kernel.zig), because guests outlive
+//! a park's world by a frame. Kernels are plain functions over it and call
+//! each other in Zig, never through the script. The script hands arrays over
+//! when they change and tells the world the tick; kernels never call the
+//! engine.
 //!
 //! One instance, the running park's (`get()`). A part is a struct in its
 //! owner's file with `init(self)` and `deinit(self)`, and one line here in

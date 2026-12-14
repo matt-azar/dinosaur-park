@@ -3,7 +3,8 @@ extends Node
 ## Counts what the picture costs, kind by kind (`--rendercount`, 2026-12-12, the
 ## performance pass's workstream E): draw calls and triangles of the terrain,
 ## the water, fences, trees near and far, rocks, clutter, buildings, guests,
-## animals and the rest, from the benchmark's five camera shots on the park
+## animals and the rest, from the benchmark's six camera shots
+## (`Benchmark.SHOTS`, the last in first person) on the park
 ## that is loaded (the showcase with `--load=showcase` or `--benchmark`'s park).
 ##
 ##   xvfb-run ... godot --path . --rendering-driver opengl3 --resolution 1600x900 -- --rendercount [--load=SLOT] [--preset=N] [--rcout=CSV] [--rcshots=DIR] [--rcshot=NAME] [--rcquick] [--rctime[=FRAMES]] [--rcwarm=SECONDS] [--rckinds=WORD,WORD] [--nohud]

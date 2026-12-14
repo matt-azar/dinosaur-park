@@ -195,14 +195,7 @@ Matt owns the game and decides gameplay. These are his standing rules beyond `CL
 
 ## 15. Known stale spots in the docs
 
-Found while writing this file. Trust the code over these until someone fixes them:
+The list found while writing this file was fixed on 2026-12-14 (Codex and Grok Build, handoffs `docs/handoffs/stale-docs-codex.md` and `stale-docs-grok.md`). What is left:
 
-- `docs/native.md`'s kernel table leaves out `DrawKernel`, `TreeKernel`, `route.zig` and `ground.zig`, and still says dinosaurs are to follow (they are rows).
-- `docs/perf/handoff.md` and `docs/perf/map.md` give older `MapKernel` versions (9, 10); it is 11. `docs/perf/handoff.md` says `Native.fields_differ` stops the game and `Animals.check()` runs at startup: both run only in tests (`--guesttest`, `--animaltest`).
-- `docs/perf/animals.md` names `Animals.run_seed`, which is now `Animals.reseed` / `Sim.rng`.
-- `docs/perf/tick-rest.md` and `eased.gd` say `Eased.begin()` is called from `main._build` or `Staff._ready`: it is called in `main._ready`.
-- `docs/perf-overhaul-plan.md` still reads as a live plan, puts the guest rows in `World` (they belong to the guest kernel) and lists laptop runs as next (they were done).
-- `docs/web-build.md` names the `web_nothreads_release.zip` template: the build needs `web_dlink_nothreads_release.zip`. `docs/desktop-build.md` names a `4.7.2.stable` template folder: setup installs 4.7-stable.
-- Comments: `settings.gd`'s header (Medium at 60 fps on Intel UHD) and `benchmark.gd`'s target machine predate the current targets. `keys.gd`'s header points at `_build_controls_tab`: the rows are in `Menu.CONTROLS`. `tools/rigging/rig.py`'s docstring says eight models: there are twelve.
 - About 30 older tests count frames, not ticks. Fine for them, but new tests count ticks.
-- Older notes call `dellpc` `omarchy`.
+- Notes in `docs/handoffs/` and older commit messages call `dellpc` `omarchy`. The living docs say `dellpc`.

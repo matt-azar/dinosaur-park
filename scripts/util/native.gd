@@ -4,7 +4,7 @@ class_name Native
 ## library, or with one built from other sources than these scripts, the game
 ## stops at startup and says so (Matt, 2026-12-12: no GDScript fallback).
 ##
-##   var k: Object = Native.make("MapKernel", 2)
+##   var k: Object = Native.make("MapKernel", Terrain.KERNEL)
 ##
 ## Every native class has a version of its own (`pub const VERSION` in its Zig
 ## file). The script names the one it was written for, so a change to one class
