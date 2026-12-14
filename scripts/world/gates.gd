@@ -121,7 +121,10 @@ func sim_tick(dt: float) -> void:
 	for e: Vector3i in _open.keys():
 		var hold := float(_hold.get(e, 0.0)) - dt
 		var gone := map == null or not map.is_standing_gate(e)
-		var open := move_toward(float(_open[e]), 1.0 if hold > 0.0 and not gone else 0.0, SPEED * dt)
+		var was := float(_open[e])
+		var open := move_toward(was, 1.0 if hold > 0.0 and not gone else 0.0, SPEED * dt)
+		if map != null and (was >= OPEN_ENOUGH) != (open >= OPEN_ENOUGH):
+			map.set_gate_open(e, open >= OPEN_ENOUGH)   # what the owner at the wheel may pass (ParkMap.BODY_OPEN)
 		if open <= 0.0 and hold <= 0.0:
 			_open.erase(e)
 			_hold.erase(e)

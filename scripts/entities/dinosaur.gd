@@ -323,6 +323,7 @@ func setup(sp: String, pos: Vector3, num: int, genome_value := 1.0, growth_value
 	model = DinoModel.new()
 	add_child(model)
 	model.build(sp, data, variant)
+	model.bend_of = _drawn_bend
 	_fill_row()
 	Game.set_view_range(self)
 	position = pos
@@ -362,13 +363,90 @@ func _set_life() -> void:
 		_k.dset(row, Animals.D_LIFE, lifespan())
 
 
-## Sizes the model to its growth and tells the library how wide it stands.
+## Sizes the model to its growth and tells the library how wide it stands
+## and how far its body reaches (`body()`, kept off the fences).
 func _resize() -> void:
 	if model == null:
 		return
 	model.set_size(size())
 	_k.dset(row, Animals.D_GIRTH, girth())
 	_k.dset(row, Animals.D_SHOWN, growth)
+	var b := body()
+	for i in b.size():
+		_k.dset(row, Animals.D_TRUNK_FRONT + i, b[i])
+
+
+## Its body against the fences at its size, meters (DinoModel.BODY): trunk
+## ahead, behind and to each side, head ahead and to each side, tail behind
+## and to each side, the neck's joint ahead and the tail's behind. To the
+## side no more than SIDE_MOST.
+func body() -> PackedFloat64Array:
+	var out := PackedFloat64Array(DinoModel.BODY[String(data["model"])])
+	var k := size()
+	for i in out.size():
+		out[i] *= k
+	for i in [2, 4, 6]:
+		out[i] = minf(out[i], SIDE_MOST)
+	return out
+
+
+## The most a body reaches to the side as far as fences go, meters: any
+## animal fits a cell beside a fence, its middle 1 m from the fence's line
+## less a high fence's 0.2 m half thickness, so the routes, banks and
+## feeders by a fence are still its to use. A broad animal's flank may brush
+## the fence by the rest of its width; its nose, tail and legs ahead and
+## behind never pass one.
+const SIDE_MOST := 0.75
+
+
+## The most its neck and tail bend at their joints to keep off a fence,
+## radians either way (animals.zig `BODY_BEND`): a long animal in a narrow
+## strip of land or a corner turns with its neck and tail swung round, as a
+## real one would, where a rigid body 16 m long could not turn at all. The
+## bends are kept in its row from step to step (saved as "bend").
+const BODY_BEND := 1.0
+
+
+## The same as the library's shapes (map.zig `Shape`: front, back, half,
+## round, pivot, angle, most each; animals.zig `bodyOf`), for
+## `ParkMap.body_fence`: trunk, then neck and head (1), then tail (2), the
+## neck and tail at their bends now.
+func body_shapes() -> PackedFloat64Array:
+	if _shapes.is_empty() or _shapes_at != size():
+		var b := body()
+		_shapes = PackedFloat64Array([b[0], b[1], b[2], 0.0, 0.0, 0.0, 0.0,
+				b[3] - b[7], 0.0, b[4], 0.0, b[7], 0.0, BODY_BEND,
+				0.0, b[5] - b[8], b[6], 0.0, -b[8], 0.0, BODY_BEND])
+		_shapes_at = size()
+	_shapes[12] = _k.dget(row, Animals.D_NECK_BEND)
+	_shapes[19] = _k.dget(row, Animals.D_TAIL_BEND)
+	return _shapes
+
+
+var _shapes := PackedFloat64Array()
+var _shapes_at := 0.0
+
+
+## DinoModel.bend_of: the angle its neck (1) or tail (2) is drawn at where
+## it is drawn now, from the bend the library keeps it at as far toward
+## `want` (the drawing's own swing) as stays off the fences.
+func _drawn_bend(which: int, want: float) -> float:
+	if Game.map == null:
+		return want
+	var at := global_position
+	return Game.map.body_bend(at.x, at.z, global_rotation.y, body_shapes(), which, want)
+
+
+## Moves it by (dx, dz) and turns it to `heading`, as far as its body clears
+## the fences on the way, its neck and tail bending as they do in its walk
+## (animals.zig `bodyTo`, the same step as the library's walk): for what
+## moves it outside that walk (wading, swimming, a lunge from the water, a
+## nudge, facing something). The share of the move made.
+func body_move(dx: float, dz: float, heading: float) -> float:
+	var f: float = _k.dino_body_move(row, position.x, position.z, dx, dz, heading)
+	position.x += dx * f
+	position.z += dz * f
+	return f
 
 
 ## A park saved before 2026-12-13 counted lives in years (a Tyrannosaurus
@@ -423,6 +501,7 @@ func to_dict() -> Dictionary:
 		"sterile": sterile, "spay_wanted": spay_wanted, "life_v": 2, "pen": pen_hidden,
 		"beaten": beaten, "wins": wins, "kills": kills, "stray": stray_why,
 		"foray": [foray.x, foray.y],
+		"bend": [_k.dget(row, Animals.D_NECK_BEND), _k.dget(row, Animals.D_TAIL_BEND)] if at == position else [0.0, 0.0],
 	}
 
 
@@ -431,6 +510,9 @@ func load_dict(d: Dictionary) -> void:
 	rename(String(d.get("name", "")))
 	_heading = float(d.get("heading", 0.0))
 	rotation.y = _heading
+	var bend: Array = d.get("bend", [0.0, 0.0])
+	_k.dset(row, Animals.D_NECK_BEND, float(bend[0]))
+	_k.dset(row, Animals.D_TAIL_BEND, float(bend[1]))
 	hunger = float(d.get("hunger", 0.2))
 	thirst = float(d.get("thirst", 0.2))
 	fish_balance = float(d.get("fish_balance", 0.0))
@@ -3217,8 +3299,7 @@ func react_to_owner(at: Vector3) -> bool:
 func nudge(by: Vector3) -> void:
 	var np := position + by
 	if _may_step(cell(), Game.map.world_to_cell(np)):
-		position.x = np.x
-		position.z = np.z
+		body_move(by.x, by.z, _heading)
 
 
 ## Walks a little way off from `from`. False if there is nowhere to go.
@@ -3636,6 +3717,18 @@ func _fishing_edge() -> Vector2i:
 func _drinking_edge() -> Vector2i:
 	var here := cell()
 	var i := _k.drink_edge(here.x, here.y)
+	if i < 0:
+		# A long neck reaches the water from where its body has room to stand
+		# (a fence near the bank stops its nose short of the bank's cell).
+		var reach := body()[3] * 0.9
+		var fwd := Vector3(sin(_heading), 0.0, cos(_heading))
+		var r := Game.map.region_of(here)
+		for k in range(1, ceili(reach / Game.CELL) + 1):
+			var c := Game.map.world_to_cell(position + fwd * minf(k * Game.CELL, reach))
+			if c != here and Game.map.in_bounds(c) and Game.map.region_of(c) == r:
+				i = _k.drink_edge(c.x, c.y)
+				if i >= 0:
+					break
 	return Game.map.cell_of(i) if i >= 0 else ParkMap.NO_CELL
 
 
@@ -3973,13 +4066,13 @@ func clear_ground_to(p: Vector3) -> bool:
 func turn_toward(p: Vector3, dt: float) -> void:
 	_look = p
 	var diff := wrapf(atan2(p.x - position.x, p.z - position.z) - _heading, -PI, PI)
-	_heading += clampf(diff, -1.6 * dt, 1.6 * dt)
+	body_move(0.0, 0.0, _heading + clampf(diff, -1.6 * dt, 1.6 * dt))
 
 
 func _face(p: Vector3) -> void:
 	var to := p - position
 	if Vector2(to.x, to.z).length() > 0.1:
-		_heading = atan2(to.x, to.z)
+		body_move(0.0, 0.0, atan2(to.x, to.z))
 		rotation.y = _heading
 
 

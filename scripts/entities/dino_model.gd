@@ -20,6 +20,31 @@ const WARMTH := {
 }
 const DIR := "res://assets/models/"
 
+## Its body against the fences (Matt, 2026-12-14: a Brachiosaurus's nose went
+## 10.8 m through a fence and its tail 4.4 m), in meters at size 1, by its
+## middle and heading: [trunk ahead, trunk behind, trunk to each side, head
+## ahead, head to each side, tail behind, tail to each side, the neck's
+## joint ahead, the tail's joint behind]. The trunk takes the legs and arms,
+## the head the neck, jaw and head. Neck and tail bend at their joints (the
+## bones `neck1` and `tail1`) to keep off a fence (Dinosaur.BODY_BEND), and
+## the drawing bends them the same way (`fence_bend` in `animate`). Measured
+## from the skinned mesh posed standing, walking, running and grazing, 3%
+## added. `--demo --containtest` checks the poses stay inside.
+const BODY := {
+	"hadrosaur": [3.6, 1.75, 1.15, 4.65, 0.6, 6.65, 0.9, 1.97, 1.75],
+	"raptor": [2.1, 1.35, 1.5, 3.5, 3.85, 7.6, 0.95, 1.36, 1.67],
+	"thescelosaur": [1.15, 0.75, 0.55, 1.9, 0.35, 2.35, 0.35, 0.68, 0.64],
+	"crocodilian": [3.8, 1.55, 1.6, 5.35, 0.8, 7.05, 1.25, 2.54, 0.6],
+	"stegosaur": [2.85, 1.35, 1.0, 4.0, 0.6, 5.0, 1.4, 1.63, 1.11],
+	"theropod": [2.1, 1.45, 0.9, 4.25, 0.65, 6.4, 1.4, 1.33, 1.94],
+	"ankylosaur": [3.05, 1.25, 1.25, 3.8, 0.75, 3.95, 0.8, 1.87, 1.05],
+	"ceratopsian": [3.4, 1.7, 1.3, 5.4, 1.8, 3.85, 0.65, 1.57, 1.22],
+	"pterosaur": [2.9, 1.2, 1.2, 4.5, 0.65, 1.05, 0.7, 1.46, 0.31],
+	"sauropod": [5.75, 2.25, 1.4, 11.3, 1.2, 7.85, 1.1, 3.16, 1.93],
+	"spinosaur": [3.1, 1.2, 1.25, 6.85, 0.75, 8.05, 1.1, 2.34, 1.79],
+	"tyrannosaur": [3.45, 2.15, 1.85, 6.45, 0.9, 5.4, 0.95, 2.16, 1.82],
+}
+
 ## Head dip while grazing, in radians.
 const GRAZE_PITCH := {
 	"theropod": 0.75, "raptor": 0.75, "tyrannosaur": 0.7, "spinosaur": 0.6,
@@ -109,6 +134,18 @@ var _bank := 0.0
 var _pace := 0.0
 var _neck_lag := Vector2.ZERO
 var _tail_lag := Vector2.ZERO
+## Keeps its neck and tail off the fences (Dinosaur sets it; nothing for the
+## giant): called with 1 (neck) or 2 (tail) and the angle, about its joint,
+## the drawing would put it at, it answers the angle to draw: from the bend
+## the library keeps it at as far toward that as is clear (ParkMap.body_bend).
+var bend_of := Callable()
+## The extra yaw at the neck's and the tail's joints that keeps them off a
+## fence, radians, eased toward what `bend_of` asks for at FENCE_TURN.
+var _fence := Vector2.ZERO
+const FENCE_TURN := 12.0
+## How much each neck bone's yaw swings the nose about the neck's joint
+## (neck1, neck2, head): by how far each lies from the nose.
+var _neck_w := Vector3(1.0, 0.75, 0.5)
 
 
 func build(_species: String, data: Dictionary, variant: int) -> void:
@@ -168,6 +205,7 @@ func build(_species: String, data: Dictionary, variant: int) -> void:
 			at.x += _hip * _gait.y * (1.0 if _skel.get_bone_name(bone).ends_with("_L") else -1.0)
 			_skel.set_bone_pose_position(bone, at)
 	_head_y = _skel.get_bone_global_rest(_head).origin.y
+	_neck_w = _neck_weights(model)
 	# During stance the planted foot travels twice the leg's swing radius.
 	var walk_stride := 2.0 * hip_y * sin(0.36) / 0.63
 	_walk_cadence = float(data["walk_speed"]) / (float(data["scale"]) * walk_stride)
@@ -295,6 +333,27 @@ func _turn(b: int, q: Quaternion) -> void:
 	var g := _grest[b]
 	var want := _rest_rot[b] * (g.inverse() * q * g)
 	_skel.set_bone_pose_rotation(b, want)
+
+
+## `_neck_w`: neck1 swings the nose about the neck's joint fully, neck2 and
+## the head by the share of the neck's length (joint to nose, BODY) ahead of
+## them, from the bones' places at rest along the body.
+func _neck_weights(model: String) -> Vector3:
+	var b: Array = BODY[model]
+	if _neck1 < 0 or _neck2 < 0 or _head < 0 or _body < 0:
+		return Vector3(1.0, 0.75, 0.5)
+	var mid := _skel.get_bone_global_rest(_body).origin
+	var n1 := _skel.get_bone_global_rest(_neck1).origin - mid
+	var n2 := _skel.get_bone_global_rest(_neck2).origin - mid
+	var hd := _skel.get_bone_global_rest(_head).origin - mid
+	var fwd := Vector3(n1.x, 0.0, n1.z).normalized()
+	var unit := n1.dot(fwd)
+	if unit <= 0.0:
+		return Vector3(1.0, 0.75, 0.5)
+	# Meters at size 1 to the skeleton's units, by the neck's joint.
+	var nose := float(b[3]) / float(b[7]) * unit
+	var whole := nose - unit
+	return Vector3(1.0, clampf((nose - n2.dot(fwd)) / whole, 0.0, 1.0), clampf((nose - hd.dot(fwd)) / whole, 0.0, 1.0))
 
 
 ## speed_factor: speed relative to walking. look_yaw: where the head should
@@ -461,14 +520,16 @@ func animate(dt: float, speed_factor: float, grazing: bool, look_yaw: float, sle
 	_tail_lag = _tail_lag.lerp(_neck_lag, 1.0 - exp(-5.0 * dt))
 	# The neck carries most of a slow turn, the head leads a quick one; both
 	# cancel some of the body's sway so the head stays on target.
-	_turn(_neck1, Quaternion.from_euler(Vector3(_head_pitch * 0.45 + _neck_lag.x, _neck_yaw * 0.4 - hips_yaw * 0.6 + _neck_lag.y, 0)))
-	_turn(_neck2, Quaternion.from_euler(Vector3(_head_pitch * 0.35, _neck_yaw * 0.35 - hips_yaw * 0.4, 0)))
-	_turn(_head, Quaternion.from_euler(Vector3(_head_pitch * 0.2 - _neck_lag.x, _head_yaw - _neck_yaw * 0.75 - _neck_lag.y, _tilt)))
-	_turn(_jaw, Quaternion(Vector3.RIGHT, _jaw_open))
+	var y1 := _neck_yaw * 0.4 - hips_yaw * 0.6 + _neck_lag.y
+	var y2 := _neck_yaw * 0.35 - hips_yaw * 0.4
+	var y3 := _head_yaw - _neck_yaw * 0.75 - _neck_lag.y
 	# The tail swings in a wave traveling back from the hips (countering
 	# their turn as the animal walks), rises behind a running animal and to
 	# roar, and droops asleep.
 	var wag := (0.07 + 0.06 * clampf(speed_factor, 0.0, 2.0)) * awake
+	var tail_yaw: Array[float] = []
+	var tail_pitch: Array[float] = []
+	var tail_at := hips_yaw
 	for i in _tail.size():
 		var lag := i * 0.7
 		var yaw := sin(_time * 1.3 - lag) * wag * (0.6 + 0.25 * i) * (1.0 - 0.6 * clampf(speed_factor, 0.0, 1.0))
@@ -479,7 +540,23 @@ func animate(dt: float, speed_factor: float, grazing: bool, look_yaw: float, sle
 		pitch += sin(_phase * 2.0 - lag) * 0.015 * sf + br * 0.006 * idle
 		yaw += _tail_lag.y * 0.65
 		pitch += _tail_lag.x * 0.4
-		_turn(_tail[i], Quaternion.from_euler(Vector3(pitch, yaw, 0)))
+		tail_yaw.append(yaw)
+		tail_pitch.append(pitch)
+		tail_at += yaw * float(_tail.size() - i) / _tail.size()
+	# Near a fence the neck and tail bend at their joints just enough to keep
+	# off it: the angle the bones above would put the nose (and the tail's
+	# tip) at, about the joint, against the nearest the fences allow.
+	var want := Vector2.ZERO
+	if bend_of.is_valid():
+		var neck_at := hips_yaw + y1 + y2 * _neck_w.y + y3 * _neck_w.z
+		want = Vector2(float(bend_of.call(1, neck_at)) - neck_at, float(bend_of.call(2, tail_at)) - tail_at)
+	_fence = _fence.move_toward(want, dt * FENCE_TURN)
+	_turn(_neck1, Quaternion.from_euler(Vector3(_head_pitch * 0.45 + _neck_lag.x, y1 + _fence.x, 0)))
+	_turn(_neck2, Quaternion.from_euler(Vector3(_head_pitch * 0.35, y2, 0)))
+	_turn(_head, Quaternion.from_euler(Vector3(_head_pitch * 0.2 - _neck_lag.x, y3, _tilt)))
+	_turn(_jaw, Quaternion(Vector3.RIGHT, _jaw_open))
+	for i in _tail.size():
+		_turn(_tail[i], Quaternion.from_euler(Vector3(tail_pitch[i], tail_yaw[i] + (_fence.y if i == 0 else 0.0), 0)))
 	# Arms (the carnivores): held tucked, swinging a little against the stride.
 	for i in _arms.size():
 		var side := 1.0 if _skel.get_bone_name(_arms[i]).ends_with("_L") else -1.0

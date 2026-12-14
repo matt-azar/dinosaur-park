@@ -278,7 +278,12 @@ func _check_ambush() -> void:
 			break
 	_check(lunged and landed, "it surges at the goat and lands (lunged %s, state %d)" % [lunged, croc.state])
 	_check(goat.dead or goat.health < 1.0, "the first strike comes as it lands")
-	_check(map.is_walkable(croc.cell()) and map.region_of(croc.cell()) == home, "it comes out on its own exhibit's land")
+	# Where the bank is too narrow for its body (12 m long, facing the fence
+	# 4 m off) it strikes from the water's edge instead (2026-12-14).
+	var narrow := map.is_water(croc.cell()) and croc._flat_dist(goat.position) < 3.4 * croc.size() + 4.0
+	_check((map.is_walkable(croc.cell()) and map.region_of(croc.cell()) == home) or narrow,
+		"it comes out on its own exhibit's land, or strikes from the water's edge where the bank is too narrow for it (in the water %s)" % map.is_water(croc.cell()))
+	_check(map.body_fence(croc.position.x, croc.position.z, croc._heading, croc.body_shapes()) <= 0.0, "with no part of it over the fence")
 	_check(croc.state in [Dinosaur.State.HUNT, Dinosaur.State.TO_FOOD, Dinosaur.State.EAT], "and the hunt goes on from there (state %d)" % croc.state)
 	print("AMBUSHTEST lunged %s, goat dead %s, croc on land %s" % [lunged, goat.dead, map.is_walkable(croc.cell())])
 	# From the water it judges what it can take by the chase's limit (Matt,
@@ -440,7 +445,11 @@ func _check_stray(q: Dinosaur, pen: Vector2i) -> void:
 	q.hunger = 0.9
 	var flew := false
 	var states := {}
-	for i in 20000:
+	# Up to about 22 game-minutes: it flies off about once in
+	# STRAY_HUNGRY_TIME of the time it spends in a stray state (about half
+	# of it), so in 11 minutes one run in 14 never went (2026-12-14, when the
+	# fences' bodies changed its day).
+	for i in 40000:
 		if not flew:
 			q.hunger = 0.9   # no meat in its pen in this test: it stays hungry
 		q._process(1.0 / 30.0)

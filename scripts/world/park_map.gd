@@ -21,6 +21,10 @@ const FENCE_HP := 400.0
 ## (species with "security": 1) in.
 const FENCE_BASIC := 0
 const FENCE_HIGH := 1
+## What counts as a fence to a body (`body_fence`, map.zig `BODY_...`).
+const BODY_ALL := 0
+const BODY_GATES := 1
+const BODY_OPEN := 2
 const FENCE_TYPES: Array[Dictionary] = [
 	{"name": "Fence", "hp": 400.0, "cost": 60},
 	{"name": "High-security fence", "hp": 2400.0, "cost": 180},
@@ -1860,6 +1864,43 @@ func _after_fence_change(cells: Array[Vector2i]) -> void:
 
 # (The library's answers, `Map.canStep` and the rest in native/src/map.zig.
 # `MapRef` has the same rules in GDScript, for the test.)
+
+## A body against the fences (map.zig `bodyFence`): how far the fences reach
+## into a body standing at world (x, z) facing `heading`, meters, 0 when it
+## is clear. `shapes`: seven numbers a shape (front, back, half, round,
+## pivot, angle, most; see map.zig `Shape`). `mode` what counts as a fence: BODY_ALL every one,
+## BODY_GATES all but gates, BODY_OPEN all but gates standing open.
+func body_fence(x: float, z: float, heading: float, shapes: PackedFloat64Array, mode := BODY_ALL) -> float:
+	return _k.body_fence(x, z, heading, shapes, mode)
+
+
+## The share (0 to 1) of a straight move from (x0, z0) facing h0 to (x1, z1)
+## facing h1, turning evenly, that a body makes before a fence reaches
+## further into it than where it set out. Every pose between is weighed
+## (map.zig `bodySweep`), so neither a corner nor a turning nose passes a
+## fence between two of them.
+func body_sweep(x0: float, z0: float, h0: float, x1: float, z1: float, h1: float, shapes: PackedFloat64Array, mode := BODY_ALL) -> float:
+	return _k.body_sweep(x0, z0, h0, x1, z1, h1, shapes, mode)
+
+
+## The angle, radians, shape `which` of a body (a neck, a tail: shapes that
+## bend) is drawn at so it stays off the fences: from its angle in `shapes`
+## as far toward `want` as stays clear (map.zig `bodyBend`).
+func body_bend(x: float, z: float, heading: float, shapes: PackedFloat64Array, which: int, want: float, mode := BODY_ALL) -> float:
+	return _k.body_bend(x, z, heading, shapes, which, want, mode)
+
+
+## Whether a body could stand at world (x, z) facing `heading` clear of the
+## fences, its neck and tail bent as need be (map.zig `bodyFits`).
+func body_fits(x: float, z: float, heading: float, shapes: PackedFloat64Array, mode := BODY_ALL) -> bool:
+	return _k.body_fits(x, z, heading, shapes, mode) != 0
+
+
+## Gates tells the library which gates stand open (`BODY_OPEN`).
+func set_gate_open(e: Vector3i, open: bool) -> void:
+	if edge_valid(e):
+		_k.set_gate_open(e.z, e.y * n + e.x if e.z == 0 else e.y * (n + 1) + e.x, 1 if open else 0)
+
 
 ## Both cells are ground a dinosaur can stand on and no fence stands between them.
 func can_step_ortho(a: Vector2i, b: Vector2i) -> bool:

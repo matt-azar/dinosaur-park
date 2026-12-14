@@ -14,6 +14,7 @@ const sp = @import("spatial.zig");
 const an = @import("animals.zig");
 const List = sp.List;
 const Ground = an.Ground;
+const map_zig = @import("map.zig");
 
 /// The engine's methods the mirror uses, looked up once (main thread only).
 const Engine = struct {
@@ -62,7 +63,7 @@ inline fn inf3() gd.Vector3 {
 }
 
 pub const AnimalKernel = struct {
-    pub const VERSION: i64 = 7;
+    pub const VERSION: i64 = 8;
 
     recs: gd.PackedFloat64Array,
     plans: gd.PackedInt32Array,
@@ -318,6 +319,24 @@ pub const AnimalKernel = struct {
             if (a.d_live[i] != 0) dinoPush(a, i);
         }
         return self.eventsOut();
+    }
+    /// Dinosaur.body_move: from (x, z) by (dx, dz), turning to `heading`, as
+    /// far as its body clears the fences (animals.zig `bodyTo`, its neck and
+    /// tail bending as they do in its walk), for what moves it outside its
+    /// walk (wading, swimming, a lunge, a nudge, facing something). Its row
+    /// takes the place, heading and bends; the answer is the share of the
+    /// move made, for its node.
+    pub fn dinoBodyMove(_: *AnimalKernel, row: i64, x: f64, z: f64, dx: f64, dz: f64, heading: f64) f64 {
+        const a = the();
+        const r = a.dinoAt(row) orelse return 1.0;
+        const g = Ground.now();
+        r.x = x;
+        r.z = z;
+        var shapes: [3]map_zig.Shape = undefined;
+        const body = an.Animals.bodyOf(r, &shapes);
+        var fences: map_zig.Fences = .{};
+        an.Animals.fencesNear(g, r, body, @sqrt(dx * dx + dz * dz) + 0.5, &fences);
+        return an.Animals.bodyTo(g, r, body, &fences, x + dx, z + dz, heading);
     }
     /// One dinosaur's walking for `dt` (a test stepping it by hand): what
     /// `dino_move` answers for a row.
@@ -925,6 +944,7 @@ pub const AnimalKernel = struct {
         gd.registerMethod(AnimalKernel, n, "dino_stand", dinoStand);
         gd.registerMethod(AnimalKernel, n, "dino_move", dinoMove);
         gd.registerMethod(AnimalKernel, n, "dino_move_row", dinoMoveRow);
+        gd.registerMethod(AnimalKernel, n, "dino_body_move", dinoBodyMove);
         gd.registerMethod(AnimalKernel, n, "dino_draw", dinoDraw);
         gd.registerMethod(AnimalKernel, n, "restore", restore);
         gd.registerMethod(AnimalKernel, n, "begin_tick", beginTick);

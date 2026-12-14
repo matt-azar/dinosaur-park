@@ -58,6 +58,166 @@ pub const FENCE_NONE: u8 = 0;
 pub const FENCE_BASIC: u8 = 1;
 pub const FENCE_HIGH: u8 = 2;
 
+/// A body against the fences (`Map.bodyFence`, `bodySweep`): what counts as
+/// a fence to it. Every fence, gates too (an animal, the bus); every fence
+/// but a gate (the other vehicles, which wait for a gate to open); every
+/// fence but a gate standing open now (the owner at the wheel).
+pub const BODY_ALL: u32 = 0;
+pub const BODY_GATES: u32 = 1;
+pub const BODY_OPEN: u32 = 2;
+/// Half a fence's thickness to each side of its line, meters: an ordinary
+/// fence's posts are 0.26 m across, a high-security fence's 0.4
+/// (ParkVisuals.FENCE_PART_SIZE).
+pub const FENCE_HALF_BASIC: f64 = 0.13;
+pub const FENCE_HALF_HIGH: f64 = 0.2;
+/// Most fence sections one body check weighs (a 28 m square holds about 450
+/// cell edges). More, and the body counts as blocked.
+pub const BODY_SEGS: usize = 512;
+/// The furthest any point of a body moves between two poses `bodySweep`
+/// checks, meters: under the thinnest body (a tail's tip with the fence's
+/// thickness is about 0.6 m across), so no fence slips through between them.
+pub const BODY_STEP: f64 = 0.4;
+
+/// One shape of a body, meters: a rectangle from `back` behind its joint to
+/// `front` ahead of it and `half` to each side, grown by `round` all round
+/// (a capsule when `half` is 0). Its joint is `pivot` ahead of the body's
+/// middle (behind when below 0), and it is turned `angle` radians there
+/// (toward the body's right, +x of its model, when above 0). A rigid shape
+/// (`most` 0) always points along the body; one that bends (a neck, a tail)
+/// turns at its joint up to `most` either way as `bodyStep` finds room, and
+/// its angle is kept from step to step (a dinosaur's row), so it never
+/// swings through a fence to the other side. A dinosaur has three (trunk
+/// and legs, neck and head, tail: Dinosaur.body), a vehicle one.
+pub const Shape = extern struct {
+    front: f64,
+    back: f64,
+    half: f64,
+    round: f64,
+    pivot: f64,
+    angle: f64,
+    most: f64,
+
+    /// The furthest any point of it lies from its joint.
+    pub fn length(self: Shape) f64 {
+        return @sqrt(@max(self.front * self.front, self.back * self.back) + self.half * self.half) + self.round;
+    }
+
+    /// The furthest any point of it lies from the body's middle.
+    pub fn reach(self: Shape) f64 {
+        return @abs(self.pivot) + self.length();
+    }
+};
+
+/// The most a neck or tail turns at its joint in one step of `bodyStep`
+/// when it needs room, radians (and twice that).
+pub const BEND_STEP: f64 = 0.25;
+/// How fast a bent neck or tail comes straight again as the body moves,
+/// radians a meter its tip travels.
+pub const BEND_EASE: f64 = 0.15;
+/// The most shapes a body has.
+pub const BODY_SHAPES: usize = 4;
+
+/// A fence section in a body's frame (u ahead, v to the side), with its half
+/// thickness: what `depthAmong` weighs each shape against.
+const Seg = struct { au: f64, av: f64, bu: f64, bv: f64, th: f64 };
+
+/// How far the deepest of `segs` reaches into shape `s` turned `a` radians
+/// at its joint (below 0: clear of them all), each grown by `extra` (a
+/// margin); with `sum`, how far all of them reach in, added up.
+fn shapeDepth(segs: []const Seg, s: Shape, a: f64, extra: f64, sum: bool) f64 {
+    const ca = @cos(a);
+    const sa = @sin(a);
+    var deepest: f64 = if (sum) 0.0 else -std.math.inf(f64);
+    for (segs) |g| {
+        // Into the shape's own frame: about its joint, by its angle.
+        const pu = g.au - s.pivot;
+        const qu = g.bu - s.pivot;
+        var t = s;
+        t.round += g.th + extra;
+        const d = segDepth(pu * ca + g.av * sa, g.av * ca - pu * sa, qu * ca + g.bv * sa, g.bv * ca - qu * sa, t);
+        if (sum) deepest += @max(0.0, d) else deepest = @max(deepest, d);
+    }
+    return deepest;
+}
+
+/// How far a fence segment from a to b (in a shape's frame: u ahead, v to
+/// the side) reaches into the shape, meters: the shape's `round` less the
+/// segment's distance from its rectangle when it is outside, more by how
+/// deep it goes when it cuts the rectangle. Below 0 it is clear of it.
+fn segDepth(au: f64, av: f64, bu: f64, bv: f64, s: Shape) f64 {
+    const lo_u = -s.back;
+    const hi_u = s.front;
+    const lo_v = -s.half;
+    const hi_v = s.half;
+    const du = bu - au;
+    const dv = bv - av;
+    // Liang-Barsky: the part of the segment inside the rectangle, [t0, t1].
+    var t0: f64 = 0.0;
+    var t1: f64 = 1.0;
+    var cuts = true;
+    const ps = [4]f64{ -du, du, -dv, dv };
+    const qs = [4]f64{ au - lo_u, hi_u - au, av - lo_v, hi_v - av };
+    for (ps, qs) |p, q| {
+        if (p == 0.0) {
+            if (q < 0.0) cuts = false;
+        } else {
+            const r = q / p;
+            if (p < 0.0) {
+                if (r > t1) cuts = false else if (r > t0) t0 = r;
+            } else {
+                if (r < t0) cuts = false else if (r < t1) t1 = r;
+            }
+        }
+        if (!cuts) break;
+    }
+    if (cuts and t0 <= t1) {
+        // How deep inside: how far the shape would have to move across one
+        // of its sides to leave the part of the segment inside it behind,
+        // the least of the four (for a fence across a neck near the nose,
+        // the nose's distance past it: backing off brings it down).
+        const cs = [4]f64{ au - lo_u, hi_u - au, av - lo_v, hi_v - av };
+        const ss = [4]f64{ du, -du, dv, -dv };
+        var least: f64 = std.math.inf(f64);
+        for (cs, ss) |c, sl| least = @min(least, @max(c + sl * t0, c + sl * t1));
+        return s.round + least;
+    }
+    // Outside: the nearer of the ends to the rectangle, and of its corners to the segment.
+    var d2 = @min(rectDist2(au, av, lo_u, hi_u, lo_v, hi_v), rectDist2(bu, bv, lo_u, hi_u, lo_v, hi_v));
+    const len2 = du * du + dv * dv;
+    if (len2 > 1.0e-12) {
+        const corners = [4][2]f64{ .{ lo_u, lo_v }, .{ lo_u, hi_v }, .{ hi_u, lo_v }, .{ hi_u, hi_v } };
+        for (corners) |k| {
+            const t = std.math.clamp(((k[0] - au) * du + (k[1] - av) * dv) / len2, 0.0, 1.0);
+            const ex = au + du * t - k[0];
+            const ez = av + dv * t - k[1];
+            d2 = @min(d2, ex * ex + ez * ez);
+        }
+    }
+    return s.round - @sqrt(d2);
+}
+
+/// An angle in (-pi, pi].
+inline fn wrapPi(v: f64) f64 {
+    var a = @mod(v + std.math.pi, 2.0 * std.math.pi);
+    if (a <= 0.0) a += 2.0 * std.math.pi;
+    return a - std.math.pi;
+}
+
+inline fn rectDist2(pu: f64, pv: f64, lo_u: f64, hi_u: f64, lo_v: f64, hi_v: f64) f64 {
+    const dx = @max(@max(lo_u - pu, pu - hi_u), 0.0);
+    const dz = @max(@max(lo_v - pv, pv - hi_v), 0.0);
+    return dx * dx + dz * dz;
+}
+
+/// The fence sections near a body (`Map.gatherFences`): each as
+/// x | z << 12 | dir << 24 | high << 25.
+pub const Fences = struct {
+    edges: [BODY_SEGS]u32 = undefined,
+    n: usize = 0,
+    /// More sections stood there than it holds.
+    full: bool = false,
+};
+
 /// Sight lines (ParkMap.SIGHT_TREE, SIGHT_TREE_TOP, SIGHT_MIN, GIANT_CROWN, GIANT_TOP).
 pub const SIGHT_TREE: f64 = 0.78;
 pub const SIGHT_TREE_TOP: f64 = 8.0;
@@ -185,6 +345,10 @@ pub const Map = struct {
     /// run through a fence make a gate there of themselves (`gateBetween`).
     gate_h: []u8,
     gate_v: []u8,
+    /// 1 where a gate stands open now (Gates.is_open), indexed as `fence_h`
+    /// and `fence_v`: the owner at the wheel passes only those (`BODY_OPEN`).
+    open_h: []u8,
+    open_v: []u8,
     /// What a ground vehicle can drive to (route.zig `zoneOf`): a number
     /// for each cell, the same for cells joined by a vehicle's steps, -1
     /// where none can be. Flooded when asked after any change (`zone_rev`).
@@ -240,6 +404,8 @@ pub const Map = struct {
             .fence_v = &.{},
             .gate_h = &.{},
             .gate_v = &.{},
+            .open_h = &.{},
+            .open_v = &.{},
             .zone = &.{},
             .zone_rev = -1,
             .region = &.{},
@@ -285,6 +451,8 @@ pub const Map = struct {
         drop(&self.fence_v);
         drop(&self.gate_h);
         drop(&self.gate_v);
+        drop(&self.open_h);
+        drop(&self.open_v);
         drop(&self.zone);
         self.zone_rev = -1;
         drop(&self.region);
@@ -353,6 +521,8 @@ pub const Map = struct {
         self.fence_v = grid(u8, un * (un + 1), FENCE_NONE);
         self.gate_h = grid(u8, (un + 1) * un, 0);
         self.gate_v = grid(u8, un * (un + 1), 0);
+        self.open_h = grid(u8, (un + 1) * un, 0);
+        self.open_v = grid(u8, un * (un + 1), 0);
         self.zone = grid(i32, nn, -1);
         self.zone_rev = -1;
         self.region = grid(i32, nn, -1);
@@ -839,6 +1009,314 @@ pub const Map = struct {
         if (self.isWalkable(ax, az)) return self.canStep(ax, az, bx, bz);
         return !self.fenced(ax, az, bx, bz);
     }
+    // --- Bodies against fences (collision) ------------------------------------------
+
+    /// The gate on an edge stands open now (`Gates.is_open`): the script says
+    /// so as it opens and as it shuts. `dir` 0 an edge of `fence_h`, 1 of `fence_v`.
+    pub fn setGateOpen(self: *Map, dir: i64, at: i64, open: bool) void {
+        const g = if (dir == 0) self.open_h else self.open_v;
+        if (at < 0 or at >= @as(i64, @intCast(g.len))) return;
+        g[@intCast(at)] = @intFromBool(open);
+    }
+
+    /// Whether the fence on an edge holds a body (`mode`, `BODY_...`).
+    inline fn holds(self: *const Map, dir: u32, x: i64, z: i64, mode: u32) bool {
+        if (mode == BODY_ALL) return true;
+        const gate = if (dir == 0) self.gateBetween(x, z - 1, x, z) else self.gateBetween(x - 1, z, x, z);
+        if (!gate) return true;
+        if (mode == BODY_GATES) return false;
+        const at: usize = @intCast(if (dir == 0) z * self.n + x else z * (self.n + 1) + x);
+        return (if (dir == 0) self.open_h[at] else self.open_v[at]) == 0;
+    }
+
+    /// Every fence section that could touch a body of `reach` (meters from
+    /// its middle) anywhere between (x0, z0) and (x1, z1): the broad phase.
+    pub fn gatherFences(self: *const Map, x0: f64, z0: f64, x1: f64, z1: f64, reach: f64, mode: u32, out: *Fences) void {
+        out.n = 0;
+        out.full = false;
+        if (self.n <= 0) return;
+        const c = self.field.cell;
+        const r = reach + FENCE_HALF_HIGH;
+        const lx = @min(x0, x1) - r;
+        const hx = @max(x0, x1) + r;
+        const lz = @min(z0, z1) - r;
+        const hz = @max(z0, z1) + r;
+        if (!(lx < hx and lz < hz) or hx < 0.0 or hz < 0.0) return;
+        const n = self.n;
+        const cx0 = std.math.clamp(toInt(@floor(lx / c)), 0, n - 1);
+        const cx1 = std.math.clamp(toInt(@floor(hx / c)), 0, n - 1);
+        const cz0 = std.math.clamp(toInt(@floor(lz / c)), 0, n - 1);
+        const cz1 = std.math.clamp(toInt(@floor(hz / c)), 0, n - 1);
+        // Lines of `fence_h` (z = k * c) across cells cx0..cx1, and of `fence_v`.
+        const kz0 = std.math.clamp(toInt(@ceil(lz / c)), 0, n);
+        const kz1 = std.math.clamp(toInt(@floor(hz / c)), 0, n);
+        const kx0 = std.math.clamp(toInt(@ceil(lx / c)), 0, n);
+        const kx1 = std.math.clamp(toInt(@floor(hx / c)), 0, n);
+        var k = kz0;
+        while (k <= kz1) : (k += 1) {
+            var x = cx0;
+            while (x <= cx1) : (x += 1) {
+                const f = self.fence_h[@intCast(k * n + x)];
+                if (f == FENCE_NONE or !self.holds(0, x, k, mode)) continue;
+                if (out.n == BODY_SEGS) {
+                    out.full = true;
+                    return;
+                }
+                out.edges[out.n] = @intCast(x | k << 12 | @as(i64, @intFromBool(f == FENCE_HIGH)) << 25);
+                out.n += 1;
+            }
+        }
+        k = kx0;
+        while (k <= kx1) : (k += 1) {
+            var z = cz0;
+            while (z <= cz1) : (z += 1) {
+                const f = self.fence_v[@intCast(z * (n + 1) + k)];
+                if (f == FENCE_NONE or !self.holds(1, k, z, mode)) continue;
+                if (out.n == BODY_SEGS) {
+                    out.full = true;
+                    return;
+                }
+                out.edges[out.n] = @intCast(k | z << 12 | 1 << 24 | @as(i64, @intFromBool(f == FENCE_HIGH)) << 25);
+                out.n += 1;
+            }
+        }
+    }
+
+    /// The narrow phase: how far the deepest of `fences` reaches into a body
+    /// at (x, z) facing (fx, fz) (a unit vector) made of `shapes`, meters; 0
+    /// or less when it is clear of them all. A fence is a line along its
+    /// cell edge with its thickness (`FENCE_HALF_...`) added to each shape's round.
+    pub fn depthAmong(self: *const Map, fences: *const Fences, x: f64, z: f64, fx: f64, fz: f64, shapes: []const Shape) f64 {
+        return self.weigh(fences, x, z, fx, fz, shapes, 0.0, false);
+    }
+
+    /// The fence sections of `fences` near a body at (x, z) facing (fx, fz),
+    /// in its frame, into `out`: those whose middle lies within `near` along
+    /// both axes.
+    fn segsNear(self: *const Map, fences: *const Fences, x: f64, z: f64, fx: f64, fz: f64, near: f64, out: []Seg) usize {
+        const c = self.field.cell;
+        var n: usize = 0;
+        for (fences.edges[0..fences.n]) |e| {
+            const ex: f64 = @floatFromInt(e & 0xfff);
+            const ez: f64 = @floatFromInt((e >> 12) & 0xfff);
+            const along_z = (e >> 24) & 1 != 0;
+            const ax = ex * c;
+            const az = ez * c;
+            const bx = if (along_z) ax else ax + c;
+            const bz = if (along_z) az + c else az;
+            // Its middle further than any part of the body can reach: skip.
+            const mx = (ax + bx) * 0.5 - x;
+            const mz = (az + bz) * 0.5 - z;
+            if (@abs(mx) > near or @abs(mz) > near) continue;
+            out[n] = .{
+                .au = (ax - x) * fx + (az - z) * fz,
+                .av = (ax - x) * fz - (az - z) * fx,
+                .bu = (bx - x) * fx + (bz - z) * fz,
+                .bv = (bx - x) * fz - (bz - z) * fx,
+                .th = if ((e >> 25) & 1 != 0) FENCE_HALF_HIGH else FENCE_HALF_BASIC,
+            };
+            n += 1;
+        }
+        return n;
+    }
+
+    /// `depthAmong` (the deepest fence, `sum` false) or `contactAmong` (the
+    /// fences within `margin` added up, `sum` true), each shape at its angle.
+    fn weigh(self: *const Map, fences: *const Fences, x: f64, z: f64, fx: f64, fz: f64, shapes: []const Shape, margin: f64, sum: bool) f64 {
+        if (fences.full) return if (sum) 0.0 else std.math.inf(f64);
+        var reach: f64 = 0.0;
+        for (shapes) |s| reach = @max(reach, s.reach());
+        var buf: [BODY_SEGS]Seg = undefined;
+        const n = self.segsNear(fences, x, z, fx, fz, reach + margin + FENCE_HALF_HIGH + self.field.cell, &buf);
+        const segs = buf[0..n];
+        var total: f64 = if (sum) 0.0 else -std.math.inf(f64);
+        if (n == 0) return total;
+        for (shapes) |s| {
+            const d = shapeDepth(segs, s, s.angle, margin, sum);
+            if (sum) total += d else total = @max(total, d);
+        }
+        return total;
+    }
+
+    /// How hard a body at (x, z) facing (fx, fz) presses on the fences near
+    /// it: for every fence within `margin` of one of its shapes, how far
+    /// within, added up (0 when all are further). A body caught between two
+    /// fences (a long animal in a corner, nose on one and tail on the other)
+    /// shuffles toward less of it to get free.
+    pub fn contactAmong(self: *const Map, fences: *const Fences, x: f64, z: f64, fx: f64, fz: f64, shapes: []const Shape, margin: f64) f64 {
+        return self.weigh(fences, x, z, fx, fz, shapes, margin, true);
+    }
+
+    /// The angle, radians, shape `which` of a body at (x, z) facing `heading`
+    /// is drawn at (a neck, a tail): from its angle in `shapes` (clear of
+    /// the fences, as `bodyStep` keeps it) as far toward `want` (where the
+    /// drawing would put it) as stays clear all the way, in steps of a
+    /// fifth of BEND_STEP.
+    pub fn bodyBend(self: *const Map, x: f64, z: f64, heading: f64, shapes: []const Shape, which: usize, want: f64, mode: u32) f64 {
+        if (which >= shapes.len) return want;
+        const s = shapes[which];
+        var fences: Fences = .{};
+        self.gatherFences(x, z, x, z, s.reach(), mode, &fences);
+        if (fences.n == 0) return want;
+        if (fences.full) return s.angle;
+        var buf: [BODY_SEGS]Seg = undefined;
+        const n = self.segsNear(&fences, x, z, @sin(heading), @cos(heading), s.reach() + FENCE_HALF_HIGH + self.field.cell, &buf);
+        const segs = buf[0..n];
+        if (n == 0) return want;
+        const step = BEND_STEP / 5.0;
+        const span = want - s.angle;
+        const steps: usize = @intFromFloat(@min(64.0, @ceil(@abs(span) / step)));
+        var at = s.angle;
+        var k: usize = 1;
+        while (k <= steps) : (k += 1) {
+            const a = s.angle + span * @as(f64, @floatFromInt(k)) / @as(f64, @floatFromInt(steps));
+            if (shapeDepth(segs, s, a, 0.0, false) > 0.0) break;
+            at = a;
+        }
+        return at;
+    }
+
+    /// Whether a body could stand at (x, z) facing `heading` clear of the
+    /// fences, its rigid shapes as they are and each neck and tail at some
+    /// angle within its `most`, in BEND_STEPs (where an animal can come out
+    /// of the water: WaterHabitat._lands).
+    pub fn bodyFits(self: *const Map, x: f64, z: f64, heading: f64, shapes: []const Shape, mode: u32) bool {
+        var reach: f64 = 0.0;
+        for (shapes) |s| reach = @max(reach, s.reach());
+        var fences: Fences = .{};
+        self.gatherFences(x, z, x, z, reach, mode, &fences);
+        if (fences.n == 0 and !fences.full) return true;
+        if (fences.full) return false;
+        var buf: [BODY_SEGS]Seg = undefined;
+        const n = self.segsNear(&fences, x, z, @sin(heading), @cos(heading), reach + FENCE_HALF_HIGH + self.field.cell, &buf);
+        const segs = buf[0..n];
+        for (shapes) |s| {
+            if (shapeDepth(segs, s, s.angle, 0.0, false) <= 0.0) continue;
+            if (s.most <= 0.0) return false;
+            var ok = false;
+            var a: f64 = -s.most;
+            while (a <= s.most + 1.0e-9) : (a += BEND_STEP) {
+                if (shapeDepth(segs, s, a, 0.0, false) <= 0.0) {
+                    ok = true;
+                    break;
+                }
+            }
+            if (!ok) return false;
+        }
+        return true;
+    }
+
+    /// How far the fences reach into a body standing at (x, z) facing
+    /// `heading` (radians, 0 along +z), meters: 0 when it is clear of them.
+    pub fn bodyFence(self: *const Map, x: f64, z: f64, heading: f64, shapes: []const Shape, mode: u32) f64 {
+        var reach: f64 = 0.0;
+        for (shapes) |s| reach = @max(reach, s.reach());
+        var fences: Fences = .{};
+        self.gatherFences(x, z, x, z, reach, mode, &fences);
+        if (fences.n == 0 and !fences.full) return 0.0;
+        return @max(0.0, self.depthAmong(&fences, x, z, @sin(heading), @cos(heading), shapes));
+    }
+
+    /// A body moving from (x0, z0) facing h0 to (x1, z1) facing h1 in a
+    /// straight line, turning evenly: the share of the way (0 to 1) it can
+    /// go before a fence reaches further into it than one did where it set
+    /// out (so a body caught over a fence, by an old save or a fence put up
+    /// across it, may still back off). Every pose between is weighed, close
+    /// enough that no point of the body moves `BODY_STEP` between two
+    /// (swept, not only the ends: a turning nose or a bus's corner cannot
+    /// pass a fence between them). 1: the whole way is clear.
+    pub fn bodySweep(self: *const Map, x0: f64, z0: f64, h0: f64, x1: f64, z1: f64, h1: f64, shapes: []const Shape, mode: u32) f64 {
+        var reach: f64 = 0.0;
+        for (shapes) |s| reach = @max(reach, s.reach());
+        var fences: Fences = .{};
+        self.gatherFences(x0, z0, x1, z1, reach, mode, &fences);
+        return self.sweepAmong(&fences, x0, z0, h0, x1, z1, h1, shapes, null);
+    }
+    /// `bodySweep` among fences already gathered for the whole move, each
+    /// shape turning evenly at its joint from its angle to `to` (one an
+    /// entry; null: they keep their angles).
+    pub fn sweepAmong(self: *const Map, fences: *const Fences, x0: f64, z0: f64, h0: f64, x1: f64, z1: f64, h1: f64, shapes: []const Shape, to: ?[]const f64) f64 {
+        if (fences.n == 0 and !fences.full) return 1.0;
+        if (shapes.len > BODY_SHAPES) return 0.0;
+        var reach: f64 = 0.0;
+        var swing: f64 = 0.0;
+        for (shapes, 0..) |s, i| {
+            reach = @max(reach, s.reach());
+            if (to) |a| swing = @max(swing, @abs(a[i] - s.angle) * s.length());
+        }
+        const turn = wrapPi(h1 - h0);
+        const limit = @max(0.0, self.depthAmong(fences, x0, z0, @sin(h0), @cos(h0), shapes)) + 1.0e-6;
+        const dx = x1 - x0;
+        const dz = z1 - z0;
+        const move = @sqrt(dx * dx + dz * dz) + reach * @abs(turn) + swing;
+        const steps: usize = @intFromFloat(@min(4096.0, @max(1.0, @ceil(move / BODY_STEP))));
+        var at: [BODY_SHAPES]Shape = undefined;
+        @memcpy(at[0..shapes.len], shapes);
+        var ok: f64 = 0.0;
+        var k: usize = 1;
+        while (k <= steps) : (k += 1) {
+            const t = @as(f64, @floatFromInt(k)) / @as(f64, @floatFromInt(steps));
+            const h = h0 + turn * t;
+            if (to) |a| {
+                for (shapes, 0..) |s, i| at[i].angle = s.angle + (a[i] - s.angle) * t;
+            }
+            if (self.depthAmong(fences, x0 + dx * t, z0 + dz * t, @sin(h), @cos(h), at[0..shapes.len]) > limit) return ok;
+            ok = t;
+        }
+        return 1.0;
+    }
+
+    /// A body's move from (x0, z0) facing h0 toward (x1, z1) facing h1,
+    /// among `fences`: the share of it (0 to 1) its rigid shapes can make
+    /// (`sweepAmong`), with each neck and tail turning at its joint as it
+    /// goes to make room (by up to two BEND_STEPs, the way it already bends
+    /// first, never past its `most`) or, with room, easing back toward
+    /// straight (BEND_EASE). Each bending shape takes the first of those
+    /// that lets it go as far as the rest, or else the one that goes
+    /// furthest; the move is then as far as the least of them, and the
+    /// angles in `shapes` are left where that share of the move puts them.
+    pub fn bodyStep(self: *const Map, fences: *const Fences, x0: f64, z0: f64, h0: f64, x1: f64, z1: f64, h1: f64, shapes: []Shape) f64 {
+        if (shapes.len > BODY_SHAPES) return 0.0;
+        const dx = x1 - x0;
+        const dz = z1 - z0;
+        const turn = @abs(wrapPi(h1 - h0));
+        const moved = @sqrt(dx * dx + dz * dz);
+        const open = fences.n == 0 and !fences.full;
+        var rigid: [BODY_SHAPES]Shape = undefined;
+        var nr: usize = 0;
+        for (shapes) |s| {
+            if (s.most > 0.0) continue;
+            rigid[nr] = s;
+            nr += 1;
+        }
+        var f: f64 = if (open or nr == 0) 1.0 else self.sweepAmong(fences, x0, z0, h0, x1, z1, h1, rigid[0..nr], null);
+        var change: [BODY_SHAPES]f64 = @splat(0.0);
+        for (shapes, 0..) |s, i| {
+            if (s.most <= 0.0) continue;
+            const ease = @min(@abs(s.angle), BEND_EASE * (moved + turn * s.reach()));
+            const way: f64 = if (s.angle < 0.0) -1.0 else 1.0;
+            const tries = [_]f64{ -way * ease, 0.0, way * BEND_STEP, -way * BEND_STEP, way * 2.0 * BEND_STEP, -way * 2.0 * BEND_STEP };
+            var best: f64 = -1.0;
+            var pick: f64 = 0.0;
+            for (tries, 0..) |by, k| {
+                if (k == 1 and ease == 0.0) continue; // the same as the first
+                const a = std.math.clamp(s.angle + by, -s.most, s.most);
+                if (k > 1 and a == s.angle) continue;
+                const one = [1]f64{a};
+                const g = if (open) 1.0 else self.sweepAmong(fences, x0, z0, h0, x1, z1, h1, shapes[i .. i + 1], &one);
+                if (g > best + 1.0e-9) {
+                    best = g;
+                    pick = a - s.angle;
+                }
+                if (g >= f) break;
+            }
+            f = @min(f, best);
+            change[i] = pick;
+        }
+        for (shapes, 0..) |*s, i| s.angle += change[i] * f;
+        return f;
+    }
+
     /// ParkMap._deck_open: a step between cells i and j (along z or along x)
     /// as far as decks go. A bridge is entered and left only at its ends.
     inline fn deckOpen(self: *const Map, i: usize, j: usize, step_z: bool) bool {

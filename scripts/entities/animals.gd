@@ -18,7 +18,7 @@ class_name Animals
 ## own lists (`--animaltest`), so the two cannot drift apart.
 
 ## The version of `AnimalKernel` these scripts were written for.
-const VERSION := 7
+const VERSION := 8
 
 const S_X := 0
 const S_Y := 1
@@ -120,6 +120,18 @@ const D_SHOWN := 52
 const D_LOD := 53
 const D_POSE_OWED := 54
 const D_AWAY := 55
+const D_TRUNK_FRONT := 56
+const D_TRUNK_BACK := 57
+const D_TRUNK_HALF := 58
+const D_HEAD_FRONT := 59
+const D_HEAD_HALF := 60
+const D_TAIL_BACK := 61
+const D_TAIL_HALF := 62
+const D_NECK_AT := 63
+const D_TAIL_AT := 64
+const D_NECK_BEND := 65
+const D_TAIL_BEND := 66
+const D_FREE_T := 67
 
 ## A dinosaur's `D_DFLAGS`.
 const DF_SICK := 1

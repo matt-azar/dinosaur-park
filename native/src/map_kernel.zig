@@ -66,7 +66,7 @@ const GraphSink = struct {
 };
 
 pub const MapKernel = struct {
-    pub const VERSION: i64 = 10;
+    pub const VERSION: i64 = 11;
 
     own: Map,
     shared: bool,
@@ -298,6 +298,41 @@ pub const MapKernel = struct {
     /// ParkMap.gate_between: a gate stands between two neighboring cells.
     pub fn gateBetween(self: *MapKernel, ax: i64, az: i64, bx: i64, bz: i64) i64 {
         return @intFromBool(self.map().fenceBetween(ax, az, bx, bz) != map_zig.FENCE_NONE and self.map().gateBetween(ax, az, bx, bz));
+    }
+    /// Gates.is_open for the edge `dir` (0 of `fence_h`, 1 of `fence_v`) at
+    /// index `at`: the owner at the wheel passes only an open gate (`BODY_OPEN`).
+    pub fn setGateOpen(self: *MapKernel, dir: i64, at: i64, open: i64) void {
+        self.map().setGateOpen(dir, at, open != 0);
+    }
+    /// ParkMap.body_fence: how far the fences reach into a body standing at
+    /// (x, z) facing `heading`, meters (0: clear). `shapes` are seven numbers
+    /// a shape (`map.zig` `Shape`: front, back, half, round, pivot, angle, most);
+    /// `mode` what counts as a fence (`BODY_...`).
+    pub fn bodyFence(self: *MapKernel, x: f64, z: f64, heading: f64, shapes: *const gd.PackedFloat64Array, mode: i64) f64 {
+        return self.map().bodyFence(x, z, heading, asShapes(shapes), @intCast(mode));
+    }
+    /// ParkMap.body_sweep: the share of a straight move, turning evenly, that
+    /// a body can make before a fence reaches further into it than where it
+    /// set out (map.zig `bodySweep`). 1: the whole way is clear.
+    pub fn bodySweep(self: *MapKernel, x0: f64, z0: f64, h0: f64, x1: f64, z1: f64, h1: f64, shapes: *const gd.PackedFloat64Array, mode: i64) f64 {
+        return self.map().bodySweep(x0, z0, h0, x1, z1, h1, asShapes(shapes), @intCast(mode));
+    }
+    /// ParkMap.body_bend: the angle shape `which` (a neck, a tail) is drawn
+    /// at, from its angle as far toward `want` as is clear (map.zig `bodyBend`).
+    pub fn bodyBend(self: *MapKernel, x: f64, z: f64, heading: f64, shapes: *const gd.PackedFloat64Array, which: i64, want: f64, mode: i64) f64 {
+        if (which < 0) return want;
+        return self.map().bodyBend(x, z, heading, asShapes(shapes), @intCast(which), want, @intCast(mode));
+    }
+    /// ParkMap.body_fits: whether a body could stand there clear of the
+    /// fences, its neck and tail bent as need be (map.zig `bodyFits`).
+    pub fn bodyFits(self: *MapKernel, x: f64, z: f64, heading: f64, shapes: *const gd.PackedFloat64Array, mode: i64) i64 {
+        return @intFromBool(self.map().bodyFits(x, z, heading, asShapes(shapes), @intCast(mode)));
+    }
+    fn asShapes(shapes: *const gd.PackedFloat64Array) []const map_zig.Shape {
+        const v = shapes.items();
+        const n = v.len / 7;
+        if (n == 0) return &.{};
+        return @as([*]const map_zig.Shape, @ptrCast(@alignCast(v.ptr)))[0..n];
     }
     /// ParkMap.vehicle_zone: the zone a ground vehicle at cell `i` can drive
     /// about in (route.zig `zoneOf`), -1 where none can be.
@@ -642,6 +677,11 @@ pub const MapKernel = struct {
         gd.registerMethod(MapKernel, n, "vehicle_fenced", vehicleFenced);
         gd.registerMethod(MapKernel, n, "gate_between", gateBetween);
         gd.registerMethod(MapKernel, n, "vehicle_zone", vehicleZone);
+        gd.registerMethod(MapKernel, n, "set_gate_open", setGateOpen);
+        gd.registerMethod(MapKernel, n, "body_fence", bodyFence);
+        gd.registerMethod(MapKernel, n, "body_sweep", bodySweep);
+        gd.registerMethod(MapKernel, n, "body_bend", bodyBend);
+        gd.registerMethod(MapKernel, n, "body_fits", bodyFits);
         gd.registerMethod(MapKernel, n, "set_gates", setGates);
         gd.registerMethod(MapKernel, n, "nearest_walkable", nearestWalkable);
         gd.registerMethod(MapKernel, n, "tree_fraction", treeFraction);

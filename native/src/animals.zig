@@ -203,6 +203,27 @@ pub const Dino = extern struct {
     lod: f64, // how closely it is watched (Dinosaur._watch_level), as of the last frame
     pose_owed: f64,
     away: f64, // 1: its node is drawn away from where it stands
+    // Its body against the fences, meters at its size (map.zig `Shape`,
+    // Dinosaur.body): its trunk and legs; its neck and head from the neck's
+    // joint `neck_at` ahead of its middle to its nose; its tail from the
+    // tail's joint `tail_at` behind its middle to the tip; each as wide as it
+    // reaches to the side. Neck and tail bend at their joints, up to BODY_BEND.
+    // With `trunk_front` 0 only its middle is kept from fences, cell by cell.
+    trunk_front: f64,
+    trunk_back: f64,
+    trunk_half: f64,
+    head_front: f64,
+    head_half: f64,
+    tail_back: f64,
+    tail_half: f64,
+    neck_at: f64,
+    tail_at: f64,
+    // How far its neck and tail are turned at their joints now, radians
+    // (map.zig `bodyStep` keeps them clear of the fences; the drawing
+    // starts from them, Dinosaur._drawn_bend).
+    neck_bend: f64,
+    tail_bend: f64,
+    free_t: f64, // seconds before it looks again for a place clear of the fences (freeBody)
 
     pub inline fn has(self: *const Dino, bit: u32) bool {
         return bits(self.flags) & bit != 0;
@@ -2185,10 +2206,117 @@ pub const Animals = struct {
         }
         return what;
     }
+    /// The most a neck or tail bends at its joint to keep off a fence, radians
+    /// either way (Dinosaur.BODY_BEND).
+    const BODY_BEND: f64 = 1.0;
+    /// A dinosaur's body as map.zig `Shape`s in `out`, its neck and tail at
+    /// their bends, or none before its script has sized it.
+    pub fn bodyOf(d: *const Dino, out: *[3]map_zig.Shape) []map_zig.Shape {
+        if (d.trunk_front <= 0.0) return out[0..0];
+        out[0] = .{ .front = d.trunk_front, .back = d.trunk_back, .half = d.trunk_half, .round = 0.0, .pivot = 0.0, .angle = 0.0, .most = 0.0 };
+        out[1] = .{ .front = d.head_front - d.neck_at, .back = 0.0, .half = d.head_half, .round = 0.0, .pivot = d.neck_at, .angle = d.neck_bend, .most = BODY_BEND };
+        out[2] = .{ .front = 0.0, .back = d.tail_back - d.tail_at, .half = d.tail_half, .round = 0.0, .pivot = -d.tail_at, .angle = d.tail_bend, .most = BODY_BEND };
+        return out[0..3];
+    }
+    /// Moves it to (x, z) facing `h` as far as its body lets it
+    /// (map.zig `bodyStep`, its neck and tail bending to make room), the
+    /// share of the way it went; with no body, the whole way.
+    pub fn bodyTo(g: Ground, d: *Dino, body: []map_zig.Shape, fences: *const map_zig.Fences, x: f64, z: f64, h: f64) f64 {
+        if (body.len == 0) {
+            d.x = x;
+            d.z = z;
+            d.heading = h;
+            return 1.0;
+        }
+        const turn = wrapPi(h - d.heading);
+        const f = g.m.bodyStep(fences, d.x, d.z, d.heading, x, z, d.heading + turn, body);
+        d.x += (x - d.x) * f;
+        d.z += (z - d.z) * f;
+        d.heading += turn * f;
+        d.neck_bend = body[1].angle;
+        d.tail_bend = body[2].angle;
+        return f;
+    }
+    /// The fences that could meet its body moving up to `go` meters.
+    pub fn fencesNear(g: Ground, d: *const Dino, body: []const map_zig.Shape, go: f64, out: *map_zig.Fences) void {
+        out.n = 0;
+        out.full = false;
+        var reach: f64 = 0.0;
+        for (body) |b| reach = @max(reach, b.reach());
+        if (body.len > 0) g.m.gatherFences(d.x - go, d.z - go, d.x + go, d.z + go, reach, map_zig.BODY_ALL, out);
+    }
+    /// The waypoint ahead is done: on to the next.
+    fn popWaypoint(d: *Dino) void {
+        d.route_n -= 1.0;
+        d.wn -= 1.0;
+        d.w0x = d.w1x;
+        d.w0z = d.w1z;
+    }
+    /// Turns it by `by` radians, as far as its body clears the fences on the
+    /// way round (its nose and tail sweep wide: every pose between is weighed).
+    fn turnBy(d: *Dino, g: Ground, body: []map_zig.Shape, fences: *const map_zig.Fences, by: f64) void {
+        if (by == 0.0) return;
+        _ = bodyTo(g, d, body, fences, d.x, d.z, d.heading + by);
+    }
+    /// Its body met a fence going straight: it turns along the fence, a
+    /// little or more, the side that leads nearer its waypoint, if the
+    /// turn and a short stride that way are both clear and still take it
+    /// toward the waypoint. The meters it went, 0 if no way was clear.
+    fn slideAlong(d: *Dino, g: Ground, body: []map_zig.Shape, fences: *const map_zig.Fences, most: f64) f64 {
+        const ax = d.w0x - d.x;
+        const az = d.w0z - d.z;
+        const dist = hyp(ax, az);
+        if (dist < 0.05 or most <= 0.0) return 0.0;
+        const toward = std.math.atan2(ax, az);
+        const side: f64 = if (wrapPi(toward - d.heading) >= 0.0) 1.0 else -1.0;
+        const turns = [_]f64{ 0.35, -0.35, 0.7, -0.7, 1.05, -1.05 };
+        for (turns) |k| {
+            const h = d.heading + k * side;
+            const fx = @sin(h);
+            const fz = @cos(h);
+            if ((fx * ax + fz * az) / dist < 0.2) continue;
+            const s = @min(most, 0.5);
+            const nx = d.x + fx * s;
+            const nz = d.z + fz * s;
+            if (!g.m.mayStep(g.cellOf(d.x), g.cellOf(d.z), g.cellOf(nx), g.cellOf(nz))) continue;
+            // Tried on a copy: only a way that is clear all through is taken.
+            var t = d.*;
+            var shapes: [3]map_zig.Shape = undefined;
+            const b = bodyOf(&t, &shapes);
+            if (bodyTo(g, &t, b, fences, t.x, t.z, h) < 1.0) continue;
+            if (bodyTo(g, &t, b, fences, nx, nz, h) < 1.0) continue;
+            d.heading = t.heading;
+            d.x = t.x;
+            d.z = t.z;
+            d.neck_bend = t.neck_bend;
+            d.tail_bend = t.tail_bend;
+            @memcpy(body, b);
+            return s;
+        }
+        return 0.0;
+    }
     fn walkStep(self: *Animals, d: *Dino, row: usize, dt: f64, g: Ground, so_far: i32) i32 {
         const t = &self.tune;
         var what = so_far;
         var want: f64 = 0.0;
+        // Its body and the fences it could meet this step (the broad phase:
+        // with none near it walks as a point does).
+        const x_was = d.x;
+        const z_was = d.z;
+        const h_was = d.heading;
+        var shapes: [3]map_zig.Shape = undefined;
+        const body = bodyOf(d, &shapes);
+        var fences: map_zig.Fences = .{};
+        fencesNear(g, d, body, (@max(d.speed, d.run) + 2.0) * dt + 0.5, &fences);
+        // Over a fence already (a save from before bodies, a fence put up
+        // across it): it is set down at the nearest place its body is clear.
+        d.free_t -= dt;
+        if (body.len > 0 and fences.n > 0 and d.free_t <= 0.0 and g.m.depthAmong(&fences, d.x, d.z, @sin(d.heading), @cos(d.heading), body) > 0.0) {
+            if (freeBody(d, g)) {
+                _ = bodyOf(d, body[0..3]);
+                fencesNear(g, d, body, (@max(d.speed, d.run) + 2.0) * dt + 0.5, &fences);
+            } else d.free_t = 5.0;
+        }
         d.shy_t -= dt;
         if (d.shy_t <= 0.0) {
             d.shy_t = 0.25;
@@ -2209,10 +2337,7 @@ pub const Animals = struct {
             const tz = d.w0z - d.z;
             dist = hyp(tx, tz);
             if (dist < 0.8) {
-                d.route_n -= 1.0;
-                d.wn -= 1.0;
-                d.w0x = d.w1x;
-                d.w0z = d.w1z;
+                popWaypoint(d);
                 what += 1;
             } else {
                 want = if (run) d.run else d.walk * (if (go & GO.GO_STALK != 0) t.Dinosaur_STALK_PACE else 1.0);
@@ -2236,13 +2361,13 @@ pub const Animals = struct {
                 const diff = wrapPi(std.math.atan2(ax, az) - d.heading);
                 // Big animals come round slowly, and a running one swings wider.
                 const agility = clamp(3.4 - d.girth * 0.55, 1.5, 3.2) * (if (run) @as(f64, 0.8) else 1.0);
-                d.heading += clamp(diff, -agility * dt, agility * dt);
+                turnBy(d, g, body, &fences, clamp(diff, -agility * dt, agility * dt));
                 want *= @max(0.15, (@sin(d.heading) * tx + @cos(d.heading) * tz) / dist);
             }
         } else if (hyp(d.shy_x, d.shy_z) > 0.3 and (st == DS.DS_IDLE or st == DS.DS_WATCH or st == DS.DS_GREET)) {
             // Standing on top of another: turn away and take a few steps clear.
             const diff = wrapPi(std.math.atan2(d.shy_x, d.shy_z) - d.heading);
-            d.heading += clamp(diff, -2.0 * dt, 2.0 * dt);
+            turnBy(d, g, body, &fences, clamp(diff, -2.0 * dt, 2.0 * dt));
             if (@abs(diff) < 1.0) want = d.walk * 0.5;
         }
         // Weight: a big animal gathers way slowly and takes longer to pull
@@ -2256,11 +2381,15 @@ pub const Animals = struct {
         d.speed = moveToward(d.speed, want, (if (want > d.speed) gain else brake) * dt);
         if (d.speed > 0.01) {
             // In strides of under half a cell, each checked, so that a
-            // running animal never passes a fence it did not touch.
-            const fx = @sin(d.heading);
-            const fz = @cos(d.heading);
+            // running animal never passes a fence it did not touch. Its
+            // middle goes cell by cell (`mayStep`), and its body is swept
+            // along each stride: no part of it, nose and tail tip too, goes
+            // over a fence (Matt, 2026-12-14: a Brachiosaurus's nose went
+            // 10.8 m through one and its tail 4.4 m).
             var left = d.speed * dt;
             while (left > 0.0) {
+                const fx = @sin(d.heading);
+                const fz = @cos(d.heading);
                 const stride = @min(left, t.Dinosaur_STRIDE);
                 left -= stride;
                 const nx = d.x + fx * stride;
@@ -2272,12 +2401,131 @@ pub const Animals = struct {
                     what |= DE.DE_BLOCKED;
                     break;
                 }
+                if (body.len > 0) {
+                    const f = bodyTo(g, d, body, &fences, nx, nz, d.heading);
+                    if (f < 1.0) {
+                        // Up to the fence, then along it if that still takes
+                        // it on its way; at a waypoint its head has reached,
+                        // that waypoint is done.
+                        if (d.route_n > 0.0 and d.wn > 0.0) {
+                            const rest = stride * (1.0 - f) + left;
+                            const by = slideAlong(d, g, body, &fences, rest);
+                            if (by > 0.0) {
+                                left = rest - by;
+                                continue;
+                            }
+                            const ax = d.w0x - d.x;
+                            const az = d.w0z - d.z;
+                            if (hyp(ax, az) <= d.head_front + 2.0) {
+                                popWaypoint(d);
+                                what += 1;
+                                d.speed = 0.0;
+                                break;
+                            }
+                        }
+                        d.speed = 0.0;
+                        d.route_n = 0.0;
+                        d.wn = 0.0;
+                        what |= DE.DE_BLOCKED;
+                        break;
+                    }
+                    continue;
+                }
                 d.x = nx;
                 d.z = nz;
             }
         }
+        // Wedged: it wanted to go but its body let it neither turn nor step
+        // (a long animal in a corner, nose against one fence and tail against
+        // the other). It shuffles a little, the way that presses least.
+        if (body.len > 0 and (want > 0.0 or (d.route_n > 0.0 and d.wn > 0.0)) and d.x == x_was and d.z == z_was and d.heading == h_was)
+            shuffle(d, g, body, &fences);
         d.y = g.m.roadY(d.x, d.z);
         return what;
+    }
+    /// The nearest pose to where it stands, in its own region, with its body
+    /// clear of the fences (straight back first, then any way, turned a
+    /// little if need be, neck and tail straight): it is put there. False if
+    /// there is none within FREE_MOST meters.
+    fn freeBody(d: *Dino, g: Ground) bool {
+        const here = g.regionOf(d.x, d.z);
+        var t = d.*;
+        t.neck_bend = 0.0;
+        t.tail_bend = 0.0;
+        var shapes: [3]map_zig.Shape = undefined;
+        const body = bodyOf(&t, &shapes);
+        var reach: f64 = 0.0;
+        for (body) |b| reach = @max(reach, b.reach());
+        var fences: map_zig.Fences = .{};
+        g.m.gatherFences(d.x - FREE_MOST, d.z - FREE_MOST, d.x + FREE_MOST, d.z + FREE_MOST, reach, map_zig.BODY_ALL, &fences);
+        const turns = [_]f64{ 0.0, 0.4, -0.4, 0.8, -0.8, 1.6, -1.6, std.math.pi };
+        var ring: f64 = 0.0;
+        while (ring <= FREE_MOST) : (ring += 0.5) {
+            const ways: usize = if (ring == 0.0) 1 else 16;
+            var k: usize = 0;
+            while (k < ways) : (k += 1) {
+                // Straight back, then to either side of that, further round.
+                const m: f64 = @floatFromInt((k + 1) / 2);
+                const off = if (k % 2 == 1) m else -m;
+                const a = d.heading + std.math.pi + off * (std.math.pi / 8.0);
+                const x = d.x + @sin(a) * ring;
+                const z = d.z + @cos(a) * ring;
+                const cx = g.cellOf(x);
+                const cz = g.cellOf(z);
+                if (!g.inBounds(cx, cz) or !g.walkable(cx, cz) or g.regionAt(cx, cz) != here) continue;
+                for (turns) |turn| {
+                    const h = d.heading + turn;
+                    if (g.m.depthAmong(&fences, x, z, @sin(h), @cos(h), body) > 0.0) continue;
+                    d.x = x;
+                    d.z = z;
+                    d.heading = h;
+                    d.neck_bend = 0.0;
+                    d.tail_bend = 0.0;
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+    const FREE_MOST: f64 = 8.0;
+    /// A small step or turn that leaves its body pressing least on the
+    /// fences about it (`Map.contactAmong`), never deeper over one than it is
+    /// (each tried with `bodyTo`, its neck and tail bending as they need).
+    fn shuffle(d: *Dino, g: Ground, body: []map_zig.Shape, fences: *const map_zig.Fences) void {
+        const margin = 0.3;
+        var best = g.m.contactAmong(fences, d.x, d.z, @sin(d.heading), @cos(d.heading), body, margin) - 1.0e-4;
+        var pick: ?Dino = null;
+        var k: usize = 0;
+        while (k < 10) : (k += 1) {
+            var x = d.x;
+            var z = d.z;
+            var h = d.heading;
+            if (k < 8) {
+                const a = d.heading + @as(f64, @floatFromInt(k)) * (std.math.pi / 4.0);
+                x += @sin(a) * 0.2;
+                z += @cos(a) * 0.2;
+                if (!g.m.mayStep(g.cellOf(d.x), g.cellOf(d.z), g.cellOf(x), g.cellOf(z))) continue;
+            } else {
+                h += if (k == 8) @as(f64, 0.08) else -0.08;
+            }
+            var t = d.*;
+            var shapes: [3]map_zig.Shape = undefined;
+            const b = bodyOf(&t, &shapes);
+            if (bodyTo(g, &t, b, fences, x, z, h) < 1.0) continue;
+            const c = g.m.contactAmong(fences, t.x, t.z, @sin(t.heading), @cos(t.heading), b, margin);
+            if (c < best) {
+                best = c;
+                pick = t;
+            }
+        }
+        if (pick) |t| {
+            d.x = t.x;
+            d.z = t.z;
+            d.heading = t.heading;
+            d.neck_bend = t.neck_bend;
+            d.tail_bend = t.tail_bend;
+            _ = bodyOf(d, body[0..3]);
+        }
     }
     /// Dinosaur.vigor: how much of its speed and strength it has, by its
     /// age (the last fifth of its life, in parks too since 2026-12-13), its health, an empty stomach and a lame leg.

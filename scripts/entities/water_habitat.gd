@@ -48,6 +48,9 @@ var _float := -1.0
 ## looked up from it each time: region numbers change whenever a fence, a
 ## building or the ground changes anywhere in the park.
 var _home_cell := ParkMap.NO_CELL
+## Landings its body could not reach this time in the water (cell -> true):
+## the way out is looked for again without them (`_lands`).
+var _refused := {}
 var _legs := 0
 var _scan := 0.0
 var _lunge := 0.0
@@ -184,6 +187,7 @@ func _open_water(a: Vector2i, b: Vector2i) -> bool:
 func start(d: Dinosaur) -> bool:
 	if cooldown > 0.0:
 		return false
+	_refused.clear()
 	if not swims:
 		return _start_wade(d)
 	survey(Game.map.region_of(d.cell()))
@@ -275,7 +279,7 @@ func _step_lunge(d: Dinosaur, dt: float) -> void:
 		return
 	var home := map.region_of(bank)
 	var prey: Vector3 = t.position
-	d._heading = atan2(prey.x - d.position.x, prey.z - d.position.z)
+	d.body_move(0.0, 0.0, atan2(prey.x - d.position.x, prey.z - d.position.z))
 	d.rotation.y = d._heading
 	d._speed = float(d.data["run_speed"]) * lerpf(0.6, 1.0, d.growth) * AMBUSH_SPEED
 	var left := d._speed * dt
@@ -300,15 +304,20 @@ func _step_lunge(d: Dinosaur, dt: float) -> void:
 				_end_lunge(d)
 				return
 			if not map.is_water(next):
-				if not map.is_walkable(next) or map.region_of(next) != home:
+				if not map.is_walkable(next) or map.region_of(next) != home or d.body_move(move.x, move.y, d._heading) < 1.0:
 					_end_lunge(d)
 					return
-				d.position.x += move.x
-				d.position.z += move.y
 				_land(d)
 				return
-		d.position.x += move.x
-		d.position.z += move.y
+		if d.body_move(move.x, move.y, d._heading) < 1.0:
+			# Its body met a fence (a bank too narrow for it to come out on):
+			# it strikes from the water's edge if its prey is in reach, and
+			# then makes for a bank it has room on (`_lands`), else it gives up.
+			if is_instance_valid(t) and d._flat_dist(t.position) < 3.4 * d.size() + 4.0:
+				_land(d)
+			else:
+				_end_lunge(d)
+			return
 
 
 ## Out of the water beside its prey: the first strike, and then it is a hunt.
@@ -329,10 +338,28 @@ func _land(d: Dinosaur) -> void:
 		return
 	var map := Game.map
 	var reach := 3.4 * d.size() + 4.0
-	# Only what stands on its own side: never a bite through a fence.
-	if map.region_of(map.world_to_cell(t.position)) == map.region_of(d.cell()) and d.clear_ground_to(t.position) \
+	# Only what stands on its own side: never a bite through a fence. From
+	# the water's edge (a bank too narrow for its body to come out on), its
+	# own side is its bank's.
+	var wet := map.is_water(d.cell())
+	var own := map.region_of(bank) if wet else map.region_of(d.cell())
+	var clear := _unfenced_to(d, t.position) if wet else d.clear_ground_to(t.position)
+	if map.region_of(map.world_to_cell(t.position)) == own and clear \
 			and d._flat_dist(t.position) < reach + (t.bulk() * 1.5 if t is Dinosaur else 0.0):
 		t.take_damage(float(d.data["attack"]) * lerpf(0.4, 1.0, d.growth) * AMBUSH_BITE, d)
+
+
+## No fence stands on the straight line from it to `p` (cell by cell), the
+## ground under it aside: a strike from the water onto the bank.
+func _unfenced_to(d: Dinosaur, p: Vector3) -> bool:
+	var steps := ceili(d._flat_dist(p) / (Game.CELL * 0.45))
+	var last := d.cell()
+	for i in range(1, steps + 1):
+		var next := Game.map.world_to_cell(d.position.lerp(p, float(i) / steps))
+		if last != next and Game.map.fenced(last, next):
+			return false
+		last = next
+	return true
 
 
 func step(d: Dinosaur, dt: float) -> void:
@@ -351,7 +378,7 @@ func step(d: Dinosaur, dt: float) -> void:
 		if not d._route.is_empty():
 			d._move(dt)
 			return
-		if c != bank or trip_version != map.graph_version:
+		if not _at_bank(d) or trip_version != map.graph_version:
 			finish(d)
 			return
 		d.state = Dinosaur.State.SWIM
@@ -370,10 +397,21 @@ func step(d: Dinosaur, dt: float) -> void:
 		while parent.has(cursor):
 			cursor = parent[cursor]
 			path.append(cursor)
-		# If a fence cuts off the old bank, use an open bank of the current
-		# pool, even if the keeper has divided or opened the original exhibit.
+		# The nearest bank, if its body has room there to come out; else the
+		# nearest that has. If a fence cuts off the old bank, use an open
+		# bank of the current pool, even if the keeper has divided or opened
+		# the original exhibit.
+		if not path.is_empty() and not _lands(d, path[path.size() - 2] if path.size() > 1 else c, path[path.size() - 1]):
+			path.clear()
 		if path.is_empty():
-			_find_exit(c)
+			_find_exit(c, false, d)
+		if path.is_empty() and mode == "swim" and map.is_water(c):
+			# No bank its body has room on (a long animal in a pond ringed by
+			# narrow banks): it lies in the water a while and looks again.
+			_refused.clear()
+			d.state = Dinosaur.State.SWIM
+			_float = Animals.rng.randf_range(20.0, 40.0)
+			return
 		if path.is_empty():
 			d._timer = 2.0
 	if d.state == Dinosaur.State.FISH:
@@ -413,10 +451,17 @@ func step(d: Dinosaur, dt: float) -> void:
 	var delta := Vector2(goal.x - d.position.x, goal.z - d.position.z)
 	d.turn_toward(goal, dt)
 	var move := delta.limit_length(dt * 2.4)
-	d.position.x += move.x
-	d.position.z += move.y
+	var made := d.body_move(move.x, move.y, d._heading)
 	d.rotation.y = d._heading
-	if move.is_equal_approx(delta):
+	if made < 1.0:
+		# Its body met a fence: coming out, that landing is no good this
+		# time (another way out next); else on to the next spot, or done.
+		if d.state == Dinosaur.State.RETURN_BANK and not path.is_empty() and not map.is_water(path[path.size() - 1]):
+			_refused[path[path.size() - 1]] = true
+			path.clear()
+		else:
+			path.pop_front()
+	elif move.is_equal_approx(delta):
 		path.pop_front()
 		if d.state == Dinosaur.State.RETURN_BANK and path.is_empty():
 			finish(d)
@@ -454,7 +499,7 @@ func fish_tick(d: Dinosaur, dt: float, at: Vector2i) -> bool:
 const MISSES := 4
 
 
-func _find_exit(start_cell: Vector2i, main_only := false) -> void:
+func _find_exit(start_cell: Vector2i, main_only := false, d: Dinosaur = null) -> void:
 	var map := Game.map
 	var cells: Array[Vector2i] = [start_cell]
 	var previous := {start_cell: start_cell}
@@ -472,6 +517,8 @@ func _find_exit(start_cell: Vector2i, main_only := false) -> void:
 			if previous.has(next) or map.fence_between(c, next) > 0.0:
 				continue
 			if map.is_walkable(next) and not map.is_bridge(next):
+				if d != null and not _lands(d, c, next) and not (main_only and map.region_of(next) == map.region_of(start_cell)):
+					continue
 				if main < 0 or map.region_of(next) == main:
 					_exit_path(start_cell, c, next, previous)
 					return
@@ -511,7 +558,7 @@ func leave_islet(d: Dinosaur) -> bool:
 	if r < 0 or r == map.region_largest:
 		return false
 	path.clear()
-	_find_exit(here, true)
+	_find_exit(here, true, d)
 	if path.is_empty():
 		return false
 	mode = "swim"
@@ -526,6 +573,7 @@ func leave_islet(d: Dinosaur) -> bool:
 
 func finish(d: Dinosaur) -> void:
 	path.clear()
+	_refused.clear()
 	d._route.clear()
 	cooldown = 16.0 if mode == "swim" else 45.0
 	mode = ""
@@ -637,6 +685,8 @@ func _wade_out(d: Dinosaur, from: Vector2i, far: bool) -> void:
 				var next := c + dir
 				if via.has(next) or map.fence_between(c, next) > 0.0 or not map.is_walkable(next) or map.is_bridge(next):
 					continue
+				if not _lands(d, c, next):
+					continue
 				if map.region_of(next) == home or (pass_no == 1 and home < 0):
 					via[next] = c
 					exits.append(next)
@@ -656,12 +706,43 @@ func _wade_out(d: Dinosaur, from: Vector2i, far: bool) -> void:
 			c = prev[c]
 		bank = out
 		return
-	_find_exit(from)
+	_find_exit(from, false, d)
 
 
 ## The exhibit a wader belongs to now, or -1.
 func home_region() -> int:
 	return Game.map.region_of(_home_cell) if _home_cell != ParkMap.NO_CELL else -1
+
+
+## Its way to the bank is done and it is there: on the bank's cell, or as
+## near as its body has room for with its head over the bank (a fence close
+## by stops a long animal's nose short of the cell, Dinosaur.body).
+func _at_bank(d: Dinosaur) -> bool:
+	if d.cell() == bank:
+		return true
+	var at := Game.map.cell_center(bank)
+	return Vector2(at.x - d.position.x, at.z - d.position.z).length() <= d.body()[3] + Game.CELL \
+			and Game.map.region_of(d.cell()) == Game.map.region_of(bank)
+
+
+## Whether its body has room on `landing`, coming out of the water from
+## `from`: standing on it facing out, or turned up to about 70 degrees either
+## way, its neck and tail bent as need be (ParkMap.body_fits). A long animal
+## cannot come out onto a bank narrower than it is, facing a fence (Matt,
+## 2026-12-14: no nose or tail over a fence). Not a landing it has already
+## failed to reach this time out.
+func _lands(d: Dinosaur, from: Vector2i, landing: Vector2i) -> bool:
+	if _refused.has(landing):
+		return false
+	var at := Game.map.cell_center(landing)
+	var out := atan2(float(landing.x - from.x), float(landing.y - from.y))
+	var shapes := d.body_shapes().duplicate()
+	shapes[12] = 0.0
+	shapes[19] = 0.0
+	for turn: float in [0.0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2]:
+		if Game.map.body_fits(at.x, at.z, out + turn, shapes):
+			return true
+	return false
 
 
 func _step_wade(d: Dinosaur, dt: float) -> void:
@@ -671,7 +752,7 @@ func _step_wade(d: Dinosaur, dt: float) -> void:
 		if not d._route.is_empty():
 			d._move(dt)
 			return
-		if c != bank or trip_version != map.graph_version:
+		if not _at_bank(d) or trip_version != map.graph_version:
 			finish(d)
 			return
 		d.state = Dinosaur.State.WADE
@@ -690,9 +771,16 @@ func _step_wade(d: Dinosaur, dt: float) -> void:
 			finish(d)
 			return
 		if d.state == Dinosaur.State.RETURN_BANK:
+			if d._timer > 0.0:
+				d._timer -= dt
+				return
 			_wade_out(d, c, false)
 			if path.is_empty():
-				return   # shut in by fences: it waits where it stands
+				# Shut in by fences, or no bank its body has room on: it
+				# waits where it stands and looks again.
+				_refused.clear()
+				d._timer = 3.0
+				return
 		elif _float < 0.0:
 			_float = Animals.rng.randf_range(5.0, 12.0)
 			d._speed = 0.0
@@ -734,9 +822,18 @@ func _step_wade(d: Dinosaur, dt: float) -> void:
 	var facing := Vector2(sin(d._heading), cos(d._heading)).dot(delta.normalized()) if delta.length() > 0.01 else 1.0
 	d._speed = move_toward(d._speed, want * clampf(facing, 0.2, 1.0), 4.0 * dt)
 	var move := delta.limit_length(dt * d._speed)
-	d.position.x += move.x
-	d.position.z += move.y
+	var made := d.body_move(move.x, move.y, d._heading)
 	d.rotation.y = d._heading
+	if made < 1.0:
+		# Its body met a fence: going out, that landing is no good this time;
+		# going in, back to the bank.
+		if d.state == Dinosaur.State.RETURN_BANK and not map.is_water(path[path.size() - 1]):
+			_refused[path[path.size() - 1]] = true
+		path.clear()
+		d._speed = 0.0
+		d.state = Dinosaur.State.RETURN_BANK
+		d._timer = 0.0
+		return
 	if move.is_equal_approx(delta):
 		path.pop_front()
 		if path.is_empty() and not map.is_water(next):
@@ -1107,7 +1204,7 @@ func step_chase(d: Dinosaur, dt: float) -> void:
 	if delta.length() > 0.05:
 		var agility := clampf(3.4 - d.girth() * 0.55, 1.5, 3.2) * 0.8
 		var diff := wrapf(atan2(delta.x, delta.y) - d._heading, -PI, PI)
-		d._heading += clampf(diff, -agility * dt, agility * dt)
+		d.body_move(0.0, 0.0, d._heading + clampf(diff, -agility * dt, agility * dt))
 		d.rotation.y = d._heading
 	var left := minf(d._speed * dt, delta.length())
 	while left > 0.0:
@@ -1115,15 +1212,14 @@ func step_chase(d: Dinosaur, dt: float) -> void:
 		left -= hop
 		var move := delta.normalized() * hop
 		var at := map.world_to_cell(d.position + Vector3(move.x, 0.0, move.y))
-		if at != d.cell() and not _may_be(d, d.cell(), at):
-			# The way is shut (a fence, deep water, a bank not its own): look again.
+		if (at != d.cell() and not _may_be(d, d.cell(), at)) or d.body_move(move.x, move.y, d._heading) < 1.0:
+			# The way is shut (a fence, deep water, a bank not its own, its
+			# body against a fence): look again.
 			path.clear()
 			_direct = false
 			_plan_t = 0.0
 			d._speed = 0.0
 			return
-		d.position.x += move.x
-		d.position.z += move.y
 		delta = Vector2(goal.x - d.position.x, goal.z - d.position.z)
 	if not path.is_empty() and delta.length() < 0.3:
 		path.pop_front()

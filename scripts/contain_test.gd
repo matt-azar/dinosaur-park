@@ -10,6 +10,13 @@ extends Node
 ##    carries across the water, like `ParkMap.region_fence` says.
 ##  - A wader remembers its exhibit by a cell, not by a region number, which
 ##    changes when anything is built elsewhere.
+##  - No part of a long animal goes over a fence (Matt, 2026-12-14: a
+##    Brachiosaurus's nose went 10.82 m through one and its tail swung 4.37 m
+##    through while its middle stayed in). Its body (DinoModel.BODY) stays
+##    behind the fence's thickness whether it runs about in slow frames or
+##    good ones, its neck and tail bending at a fence, the skin as drawn
+##    stays inside its body (the drawing bends them the same way), and set
+##    down over a corner it is freed and still gets where it is going.
 ##
 ## `report` (--load=SLOT --regioncheck[=X0,Z0,X1,Z1]) prints what a real park's
 ## fences and animals look like to the simulation.
@@ -131,6 +138,8 @@ func _run() -> void:
 	_check(now != was, "building elsewhere renumbers the exhibit (%d to %d)" % [was, now])
 	_check(d.water_habitat.home_region() == now, "and the wader still knows which exhibit is its own")
 	d.water_habitat.finish(d)
+	d.queue_free()
+	_long_bodies()
 	_finished = true
 
 
@@ -238,3 +247,212 @@ static func _dump(x0: int, z0: int, x1: int, z1: int) -> void:
 			row += ("|" if map.fence_between(c, c + Vector2i(-1, 0)) > 0.0 else " ") + ch
 		print("MAP " + top)
 		print("MAP " + row + "  " + str(z))
+
+
+
+# --- Long bodies --------------------------------------------------------------
+
+## A pen `half` cells each way from a clear middle, high-security fence: the
+## pen's rectangle in cells, or an empty one.
+func _pen(half: int, avoid: Rect2i) -> Rect2i:
+	var map := Game.map
+	for r in range(10, 110, 3):
+		for k in 24:
+			var c := Vector2i(map.n / 2 + roundi(cos(k * 0.26) * r), map.n / 2 + roundi(sin(k * 0.26) * r))
+			if avoid.grow(half + 2).has_point(c):
+				continue
+			var ok := true
+			for dx in range(-half - 1, half + 2):
+				for dz in range(-half - 1, half + 2):
+					var q := c + Vector2i(dx, dz)
+					ok = ok and map.in_bounds(q) and map.is_walkable(q) and map.region_of(q) == map.region_largest and map.path[map.idx_v(q)] == 0
+					if not ok:
+						break
+				if not ok:
+					break
+			if ok:
+				var pen: Array[Vector3i] = []
+				for x in range(c.x - half, c.x + half):
+					pen.append(Vector3i(x, c.y - half, 0))
+					pen.append(Vector3i(x, c.y + half, 0))
+				for z in range(c.y - half, c.y + half):
+					pen.append(Vector3i(c.x - half, z, 1))
+					pen.append(Vector3i(c.x + half, z, 1))
+				map.add_fences(pen, ParkMap.FENCE_HIGH)
+				map.ensure_regions()
+				return Rect2i(c.x - half, c.y - half, half * 2, half * 2)
+	return Rect2i()
+
+
+## How far a point (world x, z) is past the inner face of a pen's fence, meters (0 inside).
+static func _past(p: Vector2, pen: Rect2i) -> float:
+	var c := Game.CELL
+	var t := 0.2   # a high-security fence's half thickness (map.zig FENCE_HALF_HIGH)
+	var lo := Vector2(pen.position) * c + Vector2(t, t)
+	var hi := Vector2(pen.end) * c - Vector2(t, t)
+	return maxf(maxf(maxf(lo.x - p.x, p.x - hi.x), maxf(lo.y - p.y, p.y - hi.y)), 0.0)
+
+
+## [nose, tail tip, the rest of the body] past the fence, meters: the
+## body's shapes (DinoModel.BODY) at its middle and heading, the neck and
+## tail at the bends the library keeps them at, or straight (`bent` false).
+static func _body_past(d: Dinosaur, pen: Rect2i, bent := true) -> Vector3:
+	var b := d.body()
+	var h := d._heading
+	var f := Vector2(sin(h), cos(h))
+	var side := Vector2(f.y, -f.x)
+	var mid := Vector2(d.position.x, d.position.z)
+	var shapes := d.body_shapes()
+	var an := shapes[12] if bent else 0.0
+	var at := shapes[19] if bent else 0.0
+	var nose := 0.0
+	var tail := 0.0
+	var rest := 0.0
+	var neck := mid + f * b[7]
+	var nf := f * cos(an) + side * sin(an)
+	var ns := Vector2(nf.y, -nf.x)
+	var root := mid - f * b[8]
+	var tf := -(f * cos(at) + side * sin(at))
+	var ts := Vector2(tf.y, -tf.x)
+	for s in [-1.0, 1.0]:
+		nose = maxf(nose, maxf(_past(neck + nf * (b[3] - b[7]) + ns * b[4] * s, pen), _past(neck + ns * b[4] * s, pen)))
+		tail = maxf(tail, maxf(_past(root + tf * (b[5] - b[8]) + ts * b[6] * s, pen), _past(root + ts * b[6] * s, pen)))
+		for along: float in [b[0], -b[1]]:
+			rest = maxf(rest, _past(mid + f * along + side * b[2] * s, pen))
+	return Vector3(nose, tail, rest)
+
+
+## The skinned mesh as drawn now, every `every`th vertex, in world space (x, z).
+static func _skin(d: Dinosaur, every := 4) -> PackedVector2Array:
+	var skel: Skeleton3D = d.model._skel
+	var mi: MeshInstance3D = d.model.find_children("*", "MeshInstance3D", true, false)[0]
+	var arr := mi.mesh.surface_get_arrays(0)
+	var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var bones: PackedInt32Array = arr[Mesh.ARRAY_BONES]
+	var weights: PackedFloat32Array = arr[Mesh.ARRAY_WEIGHTS]
+	var per := bones.size() / verts.size()
+	var mats: Array[Transform3D] = []
+	for b in mi.skin.get_bind_count():
+		var bb := mi.skin.get_bind_bone(b)
+		if bb < 0:
+			bb = skel.find_bone(mi.skin.get_bind_name(b))
+		mats.append(skel.global_transform * skel.get_bone_global_pose(bb) * mi.skin.get_bind_pose(b))
+	var out := PackedVector2Array()
+	for v in range(0, verts.size(), every):
+		var p := Vector3.ZERO
+		for j in per:
+			var w := weights[v * per + j]
+			if w > 0.0:
+				p += mats[bones[v * per + j]] * verts[v] * w
+		out.append(Vector2(p.x, p.z))
+	return out
+
+
+func _long_bodies() -> void:
+	var map := Game.map
+	var pen := _pen(15, Rect2i())
+	_check(pen.size.x > 0, "open ground for a pen 30 cells square")
+	if pen.size.x == 0:
+		return
+	var inside := pen.get_center()
+	var r := map.region_of(inside)
+	var cells: Array[Vector2i] = []
+	for i: int in map.region_cells[r]:
+		cells.append(map.cell_of(i))
+	var d := BuildTool.spawn_dino("brachiosaurus", inside)
+	var b := d.body()
+	print("CONTAIN Brachiosaurus body: trunk %.1f ahead, %.1f behind, %.1f to each side; head %.1f ahead; tail %.1f behind" % [b[0], b[1], b[2], b[3], b[5]])
+	# Running and walking about the pen in slow frames and good ones.
+	for dt: float in [0.5, 0.05]:
+		for run in 2:
+			var got := _long_runs(d, cells, dt, pen, run == 1, 60)
+			_check(got[0] == Vector3.ZERO, "a Brachiosaurus %s in %.2f s frames: nose %.2f m, tail tip %.2f m, trunk %.2f m past the fence" % ["running" if run else "walking", dt, got[0].x, got[0].y, got[0].z])
+			_check(got[2] == 0 and got[1] >= 45, "and it got where it was going %d times of 60, out of its pen %d times" % [got[1], got[2]])
+	# A corner: put in it facing the corner (already over the fences, as a
+	# save from before bodies or a fence put up across it might leave it),
+	# it is set down at the nearest place clear of them (animals.zig
+	# `freeBody`) and gets out to the middle.
+	d.place_at(pen.position + Vector2i(2, 2))
+	d._heading = atan2(-1.0, -1.0)
+	d.state = Dinosaur.State.WANDER
+	var start_past := _body_past(d, pen, false)
+	var out := false
+	if d._route_to(inside):
+		for k in int(60.0 / 0.1):
+			d._move(0.1)
+			if d._route.is_empty():
+				break
+		out = Vector2(d.position.x, d.position.z).distance_to(Vector2(map.cell_center(inside).x, map.cell_center(inside).z)) < 6.0
+	_check(start_past.x > 1.0 and out, "from a corner with its nose %.1f m over the fence it walked out to the middle" % start_past.x)
+	# The skin as drawn: walking up to the fence and along it, turning at it.
+	Game.no_draw = false
+	var worst := 0.0
+	var worst_sim := Vector3.ZERO
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	for t in 24:
+		_place_clear(d, cells, rng)
+		d.state = Dinosaur.State.WANDER
+		var edge := pen.position + Vector2i(rng.randi_range(1, pen.size.x - 2), rng.randi_range(1, pen.size.y - 2))
+		match t % 4:
+			0: edge.x = pen.position.x
+			1: edge.x = pen.end.x - 1
+			2: edge.y = pen.position.y
+			3: edge.y = pen.end.y - 1
+		if not d._route_to(edge):
+			continue
+		for k in 300:
+			d._move(1.0 / 30.0)
+			d._pose(1.0 / 30.0, 1.0 / 30.0)
+			if k % 6 == 5:
+				for p in _skin(d, 6):
+					worst = maxf(worst, _past(p, pen))
+				var bp := _body_past(d, pen)
+				worst_sim = worst_sim.max(bp)
+			if d._route.is_empty():
+				break
+	Game.no_draw = true
+	_check(worst_sim == Vector3.ZERO and worst <= 0.15, "walking up to the fence and turning there: body %.2f m past it, skin as drawn %.2f m" % [maxf(worst_sim.x, maxf(worst_sim.y, worst_sim.z)), worst])
+	d.queue_free()
+
+
+## Sends a long animal from one random cell of its pen to another `runs`
+## times, in frames of `dt`: [the furthest its body went past the fence
+## (nose, tail tip, trunk), times it got there (its head within reach of the
+## goal, or the goal reached), times it left the pen].
+func _long_runs(d: Dinosaur, cells: Array[Vector2i], dt: float, pen: Rect2i, running: bool, runs: int) -> Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	var worst := Vector3.ZERO
+	var arrived := 0
+	var out := 0
+	var b := d.body()
+	for t in runs:
+		_place_clear(d, cells, rng)
+		var goal := cells[rng.randi_range(0, cells.size() - 1)]
+		d.state = Dinosaur.State.FLEE if running else Dinosaur.State.WANDER
+		if not d._route_to(goal):
+			continue
+		for k in int(60.0 / dt):
+			d._move(dt)
+			worst = worst.max(_body_past(d, pen))
+			if not pen.has_point(d.cell()):
+				out += 1
+				break
+			if d._route.is_empty():
+				break
+		var g := Game.map.cell_center(goal)
+		var to := Vector2(g.x - d.position.x, g.z - d.position.z)
+		if to.length() < 3.0 or to.length() < b[3] + 2.5:
+			arrived += 1
+	return [worst, arrived, out]
+
+
+## Puts it on a random cell of its pen facing a random way with its body
+## clear of the fence (as it always is once it walks).
+static func _place_clear(d: Dinosaur, cells: Array[Vector2i], rng: RandomNumberGenerator) -> void:
+	for k in 200:
+		d.place_at(cells[rng.randi_range(0, cells.size() - 1)])
+		d._heading = rng.randf_range(-PI, PI)
+		if Game.map.body_fence(d.position.x, d.position.z, d._heading, d.body_shapes()) <= 0.0:
+			return
