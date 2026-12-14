@@ -7,7 +7,7 @@ This repository has one rulebook, `CLAUDE.md`. Despite its name it is written fo
 Every session, before you change anything:
 
 0. Read `docs/handoffs/assignments.md` for your task and its rules.
-1. Read `CLAUDE.md` in full (one branch `dev`, the simulation tick, the native library, tests, American spelling, one implementation per mechanic, and "Working beside other agents").
+1. Read `docs/principles.md` (the design principles every agent follows), then `CLAUDE.md` in full (one branch `dev`, the simulation tick, the native library, tests, American spelling, one implementation per mechanic, and "Working beside other agents").
 2. Read `docs/handoffs/ACTIVE.md` and claim your area and files there before your first code change. Stay out of files another line claims.
 3. In your first session, and whenever you move into an area that is new to you, read `docs/orientation.md`: how the code fits together, where things live, recipes, the tools, and Matt's working rules.
 4. Read the `docs/` file for the area you are about to change (the index in `CLAUDE.md`).
