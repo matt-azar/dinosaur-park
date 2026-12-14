@@ -55,6 +55,7 @@ func _process(delta: float) -> void:
 	_frame += 1
 	var dt := Game.sim_dt(delta)
 	if _frame == 5:
+		_check_wheels()
 		_lay_out()
 		# Guests walking about to watch (arrivals alone are few in the demo park).
 		main.seed_guests(40, _spot, 40)
@@ -342,3 +343,18 @@ func _report() -> void:
 	var ok := _fails.is_empty() and guests_ok and cars_ok
 	print("MOVETEST %s%s" % ["PASS" if ok else "FAIL", "" if _fails.is_empty() else " (%s)" % ", ".join(_fails)])
 	get_tree().quit()
+
+
+func _check_wheels() -> void:
+	for kind: String in ["ranger", "maintenance", "tour", "bus", "old_truck", "medic_buggy", "security_cart"]:
+		var wheels := WheelSet.new(kind)
+		var quarter := PI * 0.5 * wheels.radius
+		# Half of 2.5 turns, then back to the start, then a quarter in reverse.
+		for distance: float in [quarter * 10.0, 0.0, -quarter * 2.0]:
+			wheels.draw(distance, 0.5)
+			var expected := Basis(Vector3.RIGHT, distance * 0.5 / wheels.radius)
+			# The headless renderer discards MultiMesh transforms. Check the
+			# rotation sent to all four wheels on its own basis vectors.
+			if wheels._hubs.size() != 4 or (wheels._roll() * Vector3.UP).distance_to(expected * Vector3.UP) > 0.00001:
+				_fails.append("%s wheels at %.2f m" % [kind, distance * 0.5])
+		wheels.free()

@@ -31,10 +31,14 @@ func crew_word() -> String:
 	return "security officer"
 
 
+func _art_key() -> String:
+	return "security_cart" if ResourceLoader.exists("res://assets/environment/security_cart.res") else "medic_buggy"
+
+
 func _shared_mesh() -> ArrayMesh:
 	if _cart_mesh == null:
 		var mb := MeshBuilder.new()
-		mb.add_art("security_cart" if ResourceLoader.exists("res://assets/environment/security_cart.res") else "medic_buggy", Transform3D.IDENTITY)
+		mb.add_art(_art_key(), Transform3D.IDENTITY)
 		_cart_mesh = mb.commit()
 	return _cart_mesh
 

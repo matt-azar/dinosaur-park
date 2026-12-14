@@ -102,6 +102,7 @@ var _pitch_v := 0.0
 var _roll_v := 0.0
 var _drove := false
 ## Steering, speed, lanes and looking out for others: see Drive.
+var _wheels: WheelSet
 var drive: Drive
 var _body: MeshInstance3D
 ## Drawn between ticks (see "On the tick"): the node between its last two
@@ -134,6 +135,8 @@ func setup(k: String, station: Building) -> void:
 	add_child(_body)
 	_driver = _body.get_child(0)
 	drive = Drive.new(self)
+	_wheels = WheelSet.new(k)
+	_body.add_child(_wheels)
 	drive.wheelbase = _wheelbase()
 	drive.track = _track()
 	drive.accel = _accel_rate()
@@ -289,6 +292,7 @@ func _process(delta: float) -> void:
 func sim_tick(dt: float) -> void:
 	if pilot != null:
 		return
+	_wheels.previous = drive.traveled
 	if kind == "bus" and not _doors.is_empty():
 		_door_step(dt)
 	if kind == "old_truck":
@@ -346,6 +350,7 @@ func draw_frame(delta: float, alpha: float) -> void:
 		if near and (Sim.ticks_frame > 0 or _aboard_key < 0):
 			_show_aboard()
 	_ease.draw(alpha)
+	_wheels.draw(drive.traveled, alpha if _ease.stamp == Sim.tick else 1.0)
 	if _pose_tick == Sim.tick and alpha < 1.0:
 		_posed = false
 		_body.rotation = Vector3(lerpf(_pitch_was, _pitch, alpha), 0.0, lerpf(_roll_was, _roll, alpha))
@@ -553,6 +558,7 @@ func top_speed() -> float:
 func _manual(dt: float) -> void:
 	var keys := pilot.steering() if test_input == Vector2.INF else Vector3(test_input.x, test_input.y, 0.0)
 	drive.manual(keys.x, keys.y, dt, top_speed())
+	_wheels.draw(drive.traveled)
 	_heading = drive.heading
 	_speed = drive.speed
 	_yaw_rate = drive.yaw_rate

@@ -30,6 +30,7 @@ var _parked := false
 var _sound := false
 var _drove := false
 ## Steering, speed, lanes and looking out for others: see Drive.
+var _wheels: WheelSet
 var drive: Drive
 ## The owner at the wheel (as Vehicle).
 var pilot: Player = null
@@ -64,6 +65,8 @@ func setup(clinic: Building) -> void:
 	_crew.visible = false
 	add_child(_crew)
 	drive = Drive.new(self)
+	_wheels = WheelSet.new(_art_key())
+	mi.add_child(_wheels)
 	drive.wheelbase = 1.9
 	drive.track = 1.3
 	drive.length = 3.0
@@ -98,6 +101,10 @@ func _title() -> String:
 ## What the owner calls the person at the wheel.
 func crew_word() -> String:
 	return "paramedic"
+
+
+func _art_key() -> String:
+	return "medic_buggy"
 
 
 func _shared_mesh() -> ArrayMesh:
@@ -151,6 +158,7 @@ func _ready() -> void:
 func sim_tick(tick: float) -> void:
 	if pilot != null:
 		return
+	_wheels.previous = drive.traveled
 	var dt := tick * Player.work_boost(self)
 	_heading_was = _heading
 	_work(dt)
@@ -170,6 +178,7 @@ func draw_frame(_delta: float, alpha: float) -> void:
 	if pilot != null:
 		return
 	_ease.draw(alpha)
+	_wheels.draw(drive.traveled, alpha if _ease.stamp == Sim.tick else 1.0)
 	var yaw := lerp_angle(_heading_was, _heading, alpha) if alpha < 1.0 and _ease.stamp == Sim.tick else _heading
 	if yaw != _yaw_shown:
 		_yaw_shown = yaw
@@ -183,6 +192,7 @@ func _process(delta: float) -> void:
 		return
 	var keys := pilot.steering() if test_input == Vector2.INF else Vector3(test_input.x, test_input.y, 0.0)
 	drive.manual(keys.x, keys.y, minf(delta, 0.1), top_speed())
+	_wheels.draw(drive.traveled)
 	_heading = drive.heading
 	_drove = false
 	position.y = Game.map.road_y(position.x, position.z)
