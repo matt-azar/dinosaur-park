@@ -11,6 +11,15 @@
 # time and logged. The watcher itself only fetches: it never changes a clone,
 # commits or pushes.
 #
+# herdr (Matt, 2026-12-14): when a herdr server is running, each run opens in a
+# tab of its own ("codex codex-3") in the herdr workspace `dinopark-agents`, so
+# Matt sees both agents at work, and herdr marks a tab working or done. The run
+# is the same as without herdr (same command, limit and log). To step in, press
+# Ctrl-C in its tab: the run ends and the tab is a shell in the agent's clone
+# (`codex resume --last` there carries the session on by hand). Tabs stay open
+# after a run: close them in herdr. Without herdr (not installed, no server,
+# or DINOPARK_AGENTS_HERDR=off) runs go on in the background as before.
+#
 #   tools/agents/watch.sh --install   copy the watcher, make missing clones, write
 #                                     the settings file and start it as a systemd
 #                                     user service (dinopark-agents); then --check
@@ -35,6 +44,8 @@
 #   DINOPARK_AGENTS_EVERY          seconds between looks (180)
 #   DINOPARK_AGENTS_MAX_RUN        longest run, as `timeout` reads it (3h)
 #   DINOPARK_AGENTS_ONLY           "codex", "grok" or both (default both)
+#   DINOPARK_AGENTS_HERDR          auto (herdr when its server answers) or off
+#   HERDR_BIN                      the herdr program (herdr)
 #
 # Unattended means no questions and no approvals: `codex exec
 # --dangerously-bypass-approvals-and-sandbox` and `grok -p ... --always-approve`
@@ -56,6 +67,9 @@ CODEX_BIN=${CODEX_BIN:-codex}
 GROK_BIN=${GROK_BIN:-grok}
 CODEX_FLAGS=${CODEX_FLAGS:---dangerously-bypass-approvals-and-sandbox}
 GROK_FLAGS=${GROK_FLAGS:---always-approve}
+HERDR=${DINOPARK_AGENTS_HERDR:-auto}
+HERDR_BIN=${HERDR_BIN:-herdr}
+HERDR_WS=dinopark-agents
 ASSIGN=docs/handoffs/assignments.md
 mkdir -p "$STATE/logs"
 ACTIVE=docs/handoffs/ACTIVE.md
@@ -106,12 +120,67 @@ You are $(name_of "$agent"), started unattended by tools/agents/watch.sh because
 EOF
 }
 
+# herdr's answers are JSON, read with python3. `jget KEY.PATH` prints the string
+# there; `jget ws LABEL` the id of the workspace with that label. Fails if none.
+jget() {
+	python3 -c '
+import json, sys
+try:
+    d = json.load(sys.stdin)
+except Exception:
+    sys.exit(1)
+if sys.argv[1] == "ws":
+    def walk(x):
+        if isinstance(x, dict):
+            if x.get("label") == sys.argv[2] and isinstance(x.get("workspace_id"), str):
+                print(x["workspace_id"]); sys.exit(0)
+            for v in x.values(): walk(v)
+        elif isinstance(x, list):
+            for v in x: walk(v)
+    walk(d); sys.exit(1)
+if sys.argv[1] == "ok":
+    sys.exit(0 if isinstance(d, dict) and "result" in d else 1)
+for k in sys.argv[1].split("."):
+    d = d.get(k) if isinstance(d, dict) else None
+if not isinstance(d, str) or not d: sys.exit(1)
+print(d)' "$@"
+}
+
+# Whether runs open in herdr: not turned off, installed, python3 there to read
+# its answers, and a server that answers.
+herdr_up() {
+	[ "$HERDR" != off ] && command -v "$HERDR_BIN" >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1 \
+		&& timeout 10 "$HERDR_BIN" workspace list 2>/dev/null | jget ok
+}
+
+# Open a herdr tab for a run in workspace $HERDR_WS (made the first time) and
+# type the run into its shell. Prints the tab id. Fails if herdr says no.
+herdr_open() {
+	local label=$1 clone=$2 run=$3 ws answer pane tab
+	ws=$(timeout 10 "$HERDR_BIN" workspace list 2>/dev/null | jget ws "$HERDR_WS")
+	if [ -n "$ws" ]; then
+		answer=$(timeout 10 "$HERDR_BIN" tab create --workspace "$ws" --cwd "$clone" --label "$label" --no-focus 2>>"$STATE/watch.log") || return 1
+	else
+		answer=$(timeout 10 "$HERDR_BIN" workspace create --cwd "$clone" --label "$HERDR_WS" --no-focus 2>>"$STATE/watch.log") || return 1
+	fi
+	pane=$(printf '%s' "$answer" | jget result.root_pane.pane_id) || return 1
+	tab=$(printf '%s' "$answer" | jget result.tab.tab_id) || tab=""
+	# Typed into whatever shell the pane has (bash, zsh, fish), so plain quoting.
+	timeout 10 "$HERDR_BIN" pane run "$pane" "bash '$run'" >/dev/null 2>>"$STATE/watch.log" || return 1
+	echo "${tab:-$pane}"
+}
+
 start_run() {
 	local agent=$1 id=$2 clone=$3
 	local bin; bin=$(bin_of "$agent")
 	local when; when=$(date '+%Y%m%d-%H%M%S')
 	local out="$STATE/logs/$agent-$id-$when.log"
 	local pf="$STATE/logs/$agent-$id-$when.prompt"
+	# The run's own script. "dinopark-agent-run" in its name, so in its command
+	# line, is how `running` knows it. It writes its pid, runs the agent in the
+	# clone limited in time, and copies everything to the log (and to its herdr
+	# tab, when it has one), its exit status at the end.
+	local run="$STATE/logs/$agent-$id-$when.dinopark-agent-run"
 	mkdir -p "$STATE/logs"
 	prompt_for "$agent" "$id" "$clone" > "$pf"
 	local cmd
@@ -119,24 +188,49 @@ start_run() {
 		codex) cmd="exec \"\$BIN\" exec $CODEX_FLAGS -C \"\$CLONE\" -o \"\$OUT.last\" \"\$(cat \"\$PROMPT\")\"" ;;
 		grok) cmd="exec \"\$BIN\" -p \"\$(cat \"\$PROMPT\")\" --cwd \"\$CLONE\" $GROK_FLAGS" ;;
 	esac
-	# The run: its own session (a closed terminal or a stopped watcher leaves
-	# it going), limited in time, its exit status written at the end of its log.
-	# "dinopark-agent-run" in its command line is how `running` knows it.
-	(
-		cd "$clone" || exit 1
-		BIN=$bin CLONE=$clone OUT=$out PROMPT=$pf CMD=$cmd MAX=$MAX_RUN exec setsid bash -c '
-			# dinopark-agent-run
-			echo "[watch] $(date "+%F %T") starting in $CLONE: $BIN (limit $MAX)"
-			timeout --kill-after=120 "$MAX" bash -c "$CMD"
-			code=$?
-			echo "[watch] $(date "+%F %T") ended, exit $code"
-			exit $code' dinopark-agent-run < /dev/null >> "$out" 2>&1
-	) &
-	echo $! > "$STATE/$agent.pid"
+	{
+		echo "#!/usr/bin/env bash"
+		echo "# $(name_of "$agent"), task $id: written by tools/agents/watch.sh"
+		printf 'export BIN=%q CLONE=%q OUT=%q PROMPT=%q\n' "$bin" "$clone" "$out" "$pf"
+		printf 'CMD=%q MAX=%q PIDFILE=%q\n' "$cmd" "$MAX_RUN" "$STATE/$agent.pid"
+		cat <<'RUN'
+# Never two at once (a herdr tab that started late beside a background run).
+old=$(cat "$PIDFILE" 2>/dev/null)
+if [ -n "$old" ] && [ "$old" != $$ ] && kill -0 "$old" 2>/dev/null && grep -q dinopark-agent-run "/proc/$old/cmdline" 2>/dev/null; then
+	echo "[watch] this task is already running (pid $old)"; exit 0
+fi
+echo $$ > "$PIDFILE"
+cd "$CLONE" || exit 1
+{
+	echo "[watch] $(date "+%F %T") starting in $CLONE: $BIN (limit $MAX)"
+	timeout --kill-after=120 "$MAX" bash -c "$CMD" < /dev/null
+	code=$?
+	echo "[watch] $(date "+%F %T") ended, exit $code"
+} 2>&1 | tee -a "$OUT"
+RUN
+	} > "$run"
+	rm -f "$STATE/$agent.pid"
+	local where="" tab
+	if herdr_up && tab=$(herdr_open "$(name_of "$agent" | tr 'A-Z ' 'a-z-') $id" "$clone" "$run"); then
+		# The run writes its pid once the tab's shell has started it.
+		local i
+		for i in $(seq 1 30); do [ -s "$STATE/$agent.pid" ] && break; sleep 1; done
+		if [ -s "$STATE/$agent.pid" ]; then
+			where="in herdr ($HERDR_WS, tab $tab)"
+		else
+			log "$(name_of "$agent"): herdr tab $tab did not start the run in 30 s: running it in the background instead"
+			timeout 10 "$HERDR_BIN" tab close "$tab" >/dev/null 2>&1 || true
+		fi
+	fi
+	if [ -z "$where" ]; then
+		# Its own session: a closed terminal or a stopped watcher leaves it going.
+		( setsid bash "$run" < /dev/null > /dev/null 2>&1 & echo $! > "$STATE/$agent.pid" )
+		where="in the background"
+	fi
 	echo "$id" >> "$STATE/$agent.started"
 	echo "$id $out" > "$STATE/$agent.current"
-	log "$(name_of "$agent"): started on task $id (pid $!, log $out)"
-	notify "$(name_of "$agent") started task $id"
+	log "$(name_of "$agent"): started on task $id $where (pid $(cat "$STATE/$agent.pid" 2>/dev/null), log $out)"
+	notify "$(name_of "$agent") started task $id $where"
 }
 
 # One look at one agent.
@@ -203,6 +297,12 @@ check() {
 	echo "Settings: ${CONF} ($( [ -f "$CONF" ] && echo found || echo "not written: defaults" ))"
 	echo "State and logs: $STATE"
 	echo "Looks every ${EVERY}s, a run at most $MAX_RUN"
+	if [ "$HERDR" = off ]; then echo "herdr: off (DINOPARK_AGENTS_HERDR=off), runs go in the background"
+	elif ! command -v "$HERDR_BIN" >/dev/null 2>&1; then echo "herdr: '$HERDR_BIN' not on PATH, runs go in the background"
+	elif ! command -v python3 >/dev/null 2>&1; then echo "herdr: found, but no python3 to read its answers, runs go in the background"
+	elif herdr_up; then echo "herdr: $(command -v "$HERDR_BIN") answers, runs open in its workspace $HERDR_WS"
+	else echo "herdr: $(command -v "$HERDR_BIN") found but no server answers now, runs go in the background (start herdr to watch them)"
+	fi
 	for agent in $ONLY; do
 		local name clone bin
 		name=$(name_of "$agent"); clone=$(clone_of "$agent"); bin=$(bin_of "$agent")
@@ -267,6 +367,8 @@ GROK_CLONE=$(printf '%q' "$GROK_CLONE")
 # DINOPARK_AGENTS_EVERY=180
 # DINOPARK_AGENTS_MAX_RUN=3h
 # DINOPARK_AGENTS_ONLY="codex grok"
+# DINOPARK_AGENTS_HERDR=auto
+# HERDR_BIN=herdr
 EOF
 		echo "Settings written: $CONF"
 	else
@@ -323,5 +425,5 @@ case ${1:-} in
 			look_all
 			sleep "$EVERY"
 		done ;;
-	*) sed -n '2,40p' "$0"; exit 2 ;;
+	*) sed -n '2,/^set -uo/p' "$0" | sed '$d'; exit 2 ;;
 esac

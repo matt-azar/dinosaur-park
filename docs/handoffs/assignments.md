@@ -12,7 +12,7 @@ Each agent's section below starts with two lines, `Task: <id>` and `Status: <sta
 - `blocked`: you cannot go on without Matt. Follow the word with one line saying why, put the details under **Left** in your handoff, take your line out of `ACTIVE.md`, push and stop.
 - `waiting`: there is nothing for you now.
 
-On Matt's machine `tools/agents/watch.sh` (a systemd user service) fetches `dev` in your clone every few minutes. When your status is `ready` with an id it has not started before, it starts you headless in your clone with a prompt to read `AGENTS.md` and do that task. It runs one session of yours at a time, never starts the same id twice, and starts nothing while `ACTIVE.md` holds a claim of yours or your clone has uncommitted changes. You may also be started by hand: then read this file first, do your task if it is `ready`, and otherwise say its state to Matt and stop.
+On Matt's machine `tools/agents/watch.sh` (a systemd user service) fetches `dev` in your clone every few minutes. When your status is `ready` with an id it has not started before, it starts you headless in your clone with a prompt to read `AGENTS.md` and do that task. It runs one session of yours at a time, never starts the same id twice, and starts nothing while `ACTIVE.md` holds a claim of yours or your clone has uncommitted changes. When Matt has herdr running, the run opens in a tab of its own in herdr's workspace `dinopark-agents`, where he can watch it and stop it with Ctrl-C; it is the same unattended run either way, so never wait for input. You may also be started by hand: then read this file first, do your task if it is `ready`, and otherwise say its state to Matt and stop.
 
 ## Unattended runs
 
