@@ -6,7 +6,7 @@ Status: done
 
 - `1f2e247` Claim: the area in `docs/handoffs/ACTIVE.md`.
 - `82a2c71` The performance plan is the record of the finished pass and points at `docs/perf/handoff.md` for what is still open. Guest rows belong to the guest kernel (`native/src/guest_kernel.zig`), not `World`. The laptop runs the plan listed as next are marked done (`docs/perf/rendering.md`, "The pass on real hardware"). The browser template is `web_dlink_nothreads_release.zip`, and the include list has `assets/models/*.hits` and `assets/speech/index.json`. Desktop templates follow the Godot `tools/setup.sh` installs (4.7-stable, folder `4.7.stable`). The machine is `dellpc`. Also corrected the Low depth-pass item the same file had already finished, and the note that there was no desktop export.
-- Comment headers: `scripts/settings.gd` and `scripts/benchmark.gd` state the current targets (30 fps on Low on `mjapc`, 60 fps the goal on `dellpc`, mainly in first person) and the benchmark's four presets take about 5 minutes. `scripts/keys.gd` points a new key at `Menu.CONTROLS`. `tools/rigging/rig.py` says twelve models.
+- `ac00c52` Comment headers: `scripts/settings.gd` and `scripts/benchmark.gd` state the current targets (30 fps on Low on `mjapc`, 60 fps the goal on `dellpc`, mainly in first person) and the benchmark's four presets take about 5 minutes. `scripts/keys.gd` points a new key at `Menu.CONTROLS`. `tools/rigging/rig.py` says twelve models.
 
 ## Measured
 

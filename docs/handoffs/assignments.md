@@ -54,7 +54,7 @@ Your files, and only these:
 
 ## Grok Build
 
-Status: assigned 2026-12-14
+Status: done 2026-12-14 (last work commit `ac00c52`)
 
 **Task: fix the second half of the stale docs** (`docs/orientation.md`, section 15, items 5 to 9). Handoff file: `docs/handoffs/stale-docs-grok.md`. Area for your `ACTIVE.md` line: "stale docs, second half".
 
