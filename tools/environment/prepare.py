@@ -135,6 +135,8 @@ TURNS = {"bench": 2, "maintenance_garage": 2, "ranger_garage": 2}
 # Drawn taller than the source's own proportions (height 0 in SPECS): the
 # garages' bay doors came out lower than the trucks and jeeps that park in them.
 TALLER = {"maintenance_garage": 1.32, "ranger_garage": 1.4}
+# Match the spray in Effects after the Grand Garden scales its fountain by 0.85.
+TALLER.update({"garden": 0.91781, "grand_fountain": 0.72493})
 # Models kept at more detail than the usual three times the budget and a
 # 1024 px picture: triangles close up, picture size. The distant index buffer
 # still meets the budget in SPECS (Matt, 2026-12-09: the Resort Hotel at the
@@ -148,6 +150,8 @@ DETAIL.update({"cleaning_hut": (4500, 768), "restaurant": (4500, 768),
     "drinks_stand": (4200, 768), "fossil_lab": (5700, 768),
     "park_hq": (8100, 1024), "shelter": (5400, 768), "tour_station": (4500, 768), "bus_depot": (6000, 1024)})
 DETAIL.update({"food_stand": (4500, 768), "souvenir_shop": (4500, 768), "billboard": (3300, 768)})
+DETAIL.update({"restaurant_tidewater": (6000, 1024), "restaurant_orchard": (6000, 1024),
+    "food_stand_tidewater": (4500, 768), "food_stand_orchard": (4500, 768), "balloon_kiosk": (2700, 768)})
 # The decorations of 2026-12-10 are all leaves, petals and twigs: thousands of
 # small parts that the usual route cannot reduce (the statue stayed at 31,000
 # triangles). The same new layout brings them to a building's usual size.
