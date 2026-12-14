@@ -169,7 +169,7 @@ func _corner(v: Vector2i) -> Vector3:
 
 const _WIRE := Color(0.45, 0.47, 0.5)
 const _HURT := Color(0.85, 0.3, 0.15)
-const _GATE := Color(0.93, 0.72, 0.16)
+const _GATE := Palette.HAZARD
 const _CONCRETE := Color(0.68, 0.67, 0.63)
 const _STEEL := Color(0.47, 0.49, 0.52)
 const _DARK := Color(0.16, 0.16, 0.17)
@@ -522,7 +522,7 @@ func _panel(mb: MeshBuilder, key: String, a: Vector3, b: Vector3, bottom: float,
 	mb.add_art(key, xf, Color.WHITE.lerp(_HURT, damage))
 
 
-## A yellow bar from a to b at height `h` with black chevrons painted on both faces.
+## An ochre bar from a to b at height `h` with ink chevrons painted on both faces.
 func _hazard_band(mb: MeshBuilder, a: Vector3, b: Vector3, h: float, w: float, tall: float) -> void:
 	var up := Vector3(0, h, 0)
 	mb.mat = Tex.S_PLAIN

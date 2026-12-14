@@ -26,6 +26,9 @@ static func _mat(name: String) -> ShaderMaterial:
 				m.set_shader_parameter("ground_tex", Tex.ground())
 			"water":
 				m.set_shader_parameter("ripple_tex", Tex.water_normal())
+				m.set_shader_parameter("shallow_col", Palette.SHALLOWS)
+				m.set_shader_parameter("deep_col", Palette.DEEP)
+				m.set_shader_parameter("foam_col", Palette.FOAM)
 		_cache[name] = m
 	return _cache[name]
 

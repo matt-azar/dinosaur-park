@@ -11,11 +11,11 @@ uniform float cells = 128.0;
 uniform float cell_size = 2.0;
 uniform float water_level = 0.0;
 uniform float detail = 1.0;
-uniform vec3 shallow_col : source_color = vec3(0.16, 0.52, 0.5);
-uniform vec3 deep_col : source_color = vec3(0.03, 0.17, 0.3);
+uniform vec3 shallow_col : source_color;
+uniform vec3 deep_col : source_color;
 uniform vec3 sky_col : source_color = vec3(0.6, 0.75, 0.9);
 uniform vec3 cloud_col : source_color = vec3(0.95, 0.96, 0.98);
-uniform vec3 foam_col : source_color = vec3(0.92, 0.95, 0.95);
+uniform vec3 foam_col : source_color;
 uniform float cloud_cover = 0.4;
 
 varying vec3 wpos;

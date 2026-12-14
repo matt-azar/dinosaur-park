@@ -413,6 +413,9 @@ static func _sign_shapes(k: int) -> Array:
 				out.append(["r", w, 0.12, 0.28 + i * 0.11, 0.58 - (i % 3) * 0.08, 0.33 + i * 0.11])
 				out.append(["r", w, 0.72, 0.28 + i * 0.11, 0.88, 0.33 + i * 0.11])
 		SIGN_HAZARD:
+			# The sign atlas stores a scalar multiplier of linear board color.
+			# Match ink luminance against the ochre band in world_surface.
+			dk = roundi(127.5 * Palette.INK.srgb_to_linear().get_luminance() / Palette.HAZARD.srgb_to_linear().get_luminance())
 			for i in 5:
 				var x0 := -0.4 + i * 0.36
 				out.append(["t", dk, x0, 1.0, x0 + 0.18, 1.0, x0 + 0.62, 0.0])
@@ -665,6 +668,9 @@ static func clouds() -> ImageTexture:
 ## Builds everything now (so the first frame doesn't hitch) and returns how long it took.
 static func warm_up() -> int:
 	var t := Time.get_ticks_msec()
+	if not _cache.has("clothes"):
+		Palette.dress_guests()
+		_cache["clothes"] = true
 	ground()
 	surface()
 	foliage()
