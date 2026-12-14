@@ -72,7 +72,7 @@ Matt, 21:51 UTC: Codex has shown it knows its way around this codebase, so it ge
 ## Codex
 
 Task: codex-8
-Status: ready
+Status: claimed
 
 **Living Paleoart roster performance.** Keep the Dinosaurs window responsive when the showcase roster refreshes. Reproduce the one-second spike in `docs/handoffs/paleoart-plates.md` with the inspector open, measure where the time goes, and reduce it without changing the displayed data, actions, simulation or controls. Claim `scripts/ui/hud.gd`, `scripts/ui/ui_kit.gd`, `docs/concepts/advisers-ui.md` and `docs/handoffs/paleoart-roster.md`. Compare offscreen pictures, `--framecost` spikes and `--rendercount`. Run import, quick tier, menu, hover and scroll tests and full suite with `-j 4`.
 
