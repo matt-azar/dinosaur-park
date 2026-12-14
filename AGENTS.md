@@ -2,8 +2,11 @@
 
 This repository has one rulebook, `CLAUDE.md`. Despite its name it is written for every agent that works here (Claude, Codex, Grok Build and any other) and binds you exactly as it binds Claude. This file only points to it, so no rule is ever written twice. Do not add rules here: a rule every agent must follow goes in `CLAUDE.md`, anything else in `docs/`.
 
+**Your current task is in [`docs/handoffs/assignments.md`](docs/handoffs/assignments.md), under your name.** Matt's coordinator writes it there. Do that task and nothing else, and when it is done, stop and wait for the next one in that file.
+
 Every session, before you change anything:
 
+0. Read `docs/handoffs/assignments.md` for your task and its rules.
 1. Read `CLAUDE.md` in full (one branch `dev`, the simulation tick, the native library, tests, American spelling, one implementation per mechanic, and "Working beside other agents").
 2. Read `docs/handoffs/ACTIVE.md` and claim your area and files there before your first code change. Stay out of files another line claims.
 3. In your first session, and whenever you move into an area that is new to you, read `docs/orientation.md`: how the code fits together, where things live, recipes, the tools, and Matt's working rules.

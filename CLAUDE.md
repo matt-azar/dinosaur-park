@@ -32,7 +32,7 @@ This file is the core: rules, layout, conventions, setup and the main test comma
 | File | What it covers |
 |---|---|
 | `docs/orientation.md` | For an agent new to the repository: how a frame and a tick run, nodes and native rows, startup order, where each system lives, recipes (a building, a species, a key, a setting, a mode rule, a test), the tools, Matt's working rules, known stale spots in the docs |
-| `docs/handoffs/` | `ACTIVE.md` (who is working on what, read and claim first), then one handoff file per piece of work that ended or was passed on |
+| `docs/handoffs/` | `ACTIVE.md` (who is working on what, read and claim first), `assignments.md` (Codex's and Grok Build's current tasks, written by Matt's coordinator), then one handoff file per piece of work that ended or was passed on |
 | `docs/concepts/building-art.md` | MeshBuilder and surface textures, art direction (the 1990s outpost style, fal models, `clean.py`), shared building meshes, hidden building types |
 | `docs/concepts/map.md` | Grid cells and map sizes, compass, regions and exhibits, fence kinds and `FencePart`, fences in water, roads on the map, track bridges for dinosaurs, brush sizes, the bulldozer, the tree brush, rocks, "employees only" bollards (guest and staff path graphs) |
 | `docs/concepts/park.md` | New-park opening and entrances (Welcome Center, second entrance), park history, closing the park, day and night, the 480 s day, rating, goals, notifications, sandbox |
