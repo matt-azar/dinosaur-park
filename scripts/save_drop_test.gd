@@ -3,10 +3,11 @@ extends Node
 ## --savedroptest: what a load used to drop (docs/concepts/saves.md).
 ##
 ## One run, a park and then a reserve. In the park a dead goat is saved under
-## "carcasses" and comes back dead and edible, and a loose carnivore the papers
-## have already reported does not make them again. In the reserve the owner's
-## body is set, saved to the hidden "test" slot, loaded and read back, including
-## the first walk after the load. Prints SAVEDROPTEST PASS.
+## "carcasses" and comes back dead and edible, a loose carnivore the papers
+## have already reported does not make them again, and advice already read
+## stays read (Dave's last answer too, its cell included). In the reserve the
+## owner's body is set, saved to the hidden "test" slot, loaded and read back,
+## including the first walk after the load. Prints SAVEDROPTEST PASS.
 
 var main: Node
 var failures: Array[String] = []
@@ -98,6 +99,17 @@ func _save_carcass() -> void:
 	Game.marketing.shown[hunter.species] = true
 	Game.marketing._loose_seen[hunter.number] = true
 	Game.marketing.reputation = 40.0
+	Game.manager.seen = {"fee": true, "housing:lodge": true}
+	Game.paleo.seen = {"dig": true}
+	Game.manager.asked = [{
+		"q": "Where is the gate?",
+		"text": "The entrance is the south gate.",
+		"show": {"cell": Vector2i(4, 9), "window": "map"},
+		"advice": "entrance",
+		"intent": "where",
+		"conf": 0.8,
+		"sure": true,
+	}]
 	Game.test_state["loose"] = hunter.number
 	Game.test_state["phase"] = "carcass"
 	if not SaveSystem.save("test"):
@@ -152,6 +164,26 @@ func _check_carcass() -> void:
 	if hunter != null:
 		Game.marketing._watch()
 	_check(hunter != null and Game.marketing._loose_seen.has(number) and is_equal_approx(Game.marketing.reputation, rep) and Game.marketing.press.size() == headlines, "the papers do not run again for a dinosaur already loose")
+	var mgr: Dictionary = saved.get("manager", {})
+	var seen_file: Dictionary = mgr.get("seen", {})
+	_check(bool(seen_file.get("fee", false)) and bool(seen_file.get("housing:lodge", false)), "the save remembers advice already read")
+	var asked_file: Array = mgr.get("asked", [])
+	var cell_ok := false
+	if asked_file.size() == 1 and asked_file[0] is Dictionary:
+		var show: Dictionary = (asked_file[0] as Dictionary).get("show", {})
+		var cell: Variant = show.get("cell", [])
+		cell_ok = cell is Array and (cell as Array).size() == 2 and int((cell as Array)[0]) == 4 and int((cell as Array)[1]) == 9 and String(show.get("window", "")) == "map"
+	_check(cell_ok, "Dave's answer saves the cell as two numbers")
+	var paleo_seen: Dictionary = (saved.get("paleo", {}) as Dictionary).get("seen", {})
+	_check(bool(paleo_seen.get("dig", false)), "the paleontologist's read advice is saved too")
+	_check(Game.manager.seen.has("fee") and Game.manager.seen.has("housing:lodge") and Game.paleo.seen.has("dig"), "a load remembers what was already read")
+	var back: Dictionary = Game.manager.asked[0] if Game.manager.asked.size() == 1 else {}
+	var back_show: Dictionary = back.get("show", {})
+	_check(String(back.get("q", "")) == "Where is the gate?" and String(back.get("advice", "")) == "entrance" and bool(back.get("sure", false)) and is_equal_approx(float(back.get("conf", 0.0)), 0.8) and back_show.get("cell", Vector2i.ZERO) == Vector2i(4, 9) and String(back_show.get("window", "")) == "map", "Dave's last answer is back, and Show me still points at the cell")
+	Game.manager.items.clear()
+	Game.manager.items.append({"id": "fee", "kind": "fee", "prio": 2, "score": 1.0, "title": "Fee", "text": "Fee", "action": {}, "show": {}})
+	Game.manager.items.append({"id": "fresh", "kind": "staff", "prio": 3, "score": 1.0, "title": "Fresh", "text": "Fresh", "action": {}, "show": {}})
+	_check(Game.manager.unseen_count() == 1, "advice already read does not light the badge again")
 	if not failures.is_empty():
 		_finish()
 		return

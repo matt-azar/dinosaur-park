@@ -162,7 +162,7 @@ func _do(_a: Dictionary) -> bool:
 # --- Saving ------------------------------------------------------------------------
 
 func to_dict() -> Dictionary:
-	return {"name": person_name, "dismissed": dismissed, "posted": posted, "settled": settled, "reviews": reviews}
+	return {"name": person_name, "dismissed": dismissed, "posted": posted, "settled": settled, "seen": seen, "reviews": reviews}
 
 
 func from_dict(d: Dictionary) -> void:
@@ -178,6 +178,10 @@ func from_dict(d: Dictionary) -> void:
 		posted[k] = float(d["posted"][k])
 	for k: String in d.get("settled", {}):
 		settled[k] = float(d["settled"][k])
+	# A save from before this has no "seen": the badge lights, as it always did.
+	seen = {}
+	for k: String in d.get("seen", {}):
+		seen[k] = true
 	reviews = int(d.get("reviews", 0))
 	# Already working when the park was saved: no second welcome.
 	_active = person_name != "" and active()

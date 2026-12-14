@@ -14,7 +14,7 @@ extends Advisor
 
 ## Typed questions ("Ask Dave" in the Manager window) are answered by `dave`
 ## (scripts/dave.gd) from the same state; `asked` keeps the last few answers
-## for the window (not saved).
+## for the window, and a save keeps them too.
 
 ## Days a piece of advice stays quiet after its one-click action was applied, by kind.
 const SETTLE := {"fee": 1.5, "price": 1.0, "staff": 0.5, "research": 0.25,
@@ -97,6 +97,84 @@ func icon() -> String:
 
 func settle_days(kind: String) -> float:
 	return float(SETTLE.get(kind, 0.5))
+
+
+# --- Saving ------------------------------------------------------------------------
+
+func to_dict() -> Dictionary:
+	var out := super.to_dict()
+	var rows: Array = []
+	for a in asked:
+		if a is Dictionary:
+			rows.append(_pack_answer(a))
+	if not rows.is_empty():
+		out["asked"] = rows
+	return out
+
+
+func from_dict(d: Dictionary) -> void:
+	super.from_dict(d)
+	asked = []
+	var rows: Array = d.get("asked", [])
+	# Newest last, and the window keeps only the last few.
+	var start := maxi(0, rows.size() - ASKED_KEPT)
+	for i in range(start, rows.size()):
+		if typeof(rows[i]) != TYPE_DICTIONARY:
+			continue
+		asked.append(_unpack_answer(rows[i]))
+
+
+## A save cannot hold a Vector2i, so a "Show me" cell is two numbers.
+func _pack_answer(a: Dictionary) -> Dictionary:
+	var out := a.duplicate()
+	var show: Variant = out.get("show", {})
+	if show is Dictionary:
+		out["show"] = _pack_show(show)
+	return out
+
+
+func _pack_show(show: Dictionary) -> Dictionary:
+	var out := {}
+	for k in show:
+		var v: Variant = show[k]
+		if v is Vector2i:
+			var cell: Vector2i = v
+			out[k] = [cell.x, cell.y]
+		else:
+			out[k] = v
+	return out
+
+
+func _unpack_answer(a: Dictionary) -> Dictionary:
+	var out := a.duplicate()
+	var show: Variant = out.get("show", {})
+	out["show"] = _unpack_show(show) if show is Dictionary else {}
+	return out
+
+
+func _unpack_show(show: Dictionary) -> Dictionary:
+	var out := {}
+	for k in show:
+		var v: Variant = show[k]
+		if _is_cell(v):
+			var pair: Array = v
+			out[k] = Vector2i(int(pair[0]), int(pair[1]))
+		else:
+			out[k] = v
+	return out
+
+
+## A saved cell is two numbers. A tool is strings, so it stays an array.
+func _is_cell(v: Variant) -> bool:
+	if not v is Array or (v as Array).size() != 2:
+		return false
+	var pair: Array = v
+	return _number(pair[0]) and _number(pair[1])
+
+
+func _number(v: Variant) -> bool:
+	var t := typeof(v)
+	return t == TYPE_INT or t == TYPE_FLOAT
 
 
 # --- One-click actions -------------------------------------------------------------
