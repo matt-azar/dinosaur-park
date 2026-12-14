@@ -65,7 +65,7 @@ func _ready() -> void:
 	var title := Label.new()
 	title.text = "Dinosaur Park"
 	title.add_theme_font_size_override("font_size", 24)
-	title.add_theme_color_override("font_color", Hud.ACCENT)
+	title.theme_type_variation = "PlateTitle"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(title)
 	var tabs := TabContainer.new()
@@ -95,7 +95,7 @@ func _ready() -> void:
 		tabs.add_child(scroll)
 		_dev.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		scroll.add_child(_dev)
-	_button(col, "Back" if title_mode else "Resume", close)
+	_button(col, "Back" if title_mode else "Resume", close).theme_type_variation = "PlateAction"
 	_root.visible = false
 
 
@@ -151,7 +151,7 @@ func _build_game_tab(col: VBoxContainer) -> void:
 	_button(col, "Quit to desktop", func() -> void: get_tree().quit())
 	# The island's seed, at the foot of the tab (Matt, 2026-12-11).
 	_seed_label = Label.new()
-	_seed_label.add_theme_color_override("font_color", Color(1, 1, 1, 0.6))
+	_seed_label.add_theme_color_override("font_color", UiKit.DIM)
 	col.add_child(_seed_label)
 
 
@@ -176,7 +176,7 @@ func _build_browser() -> void:
 	panel.add_child(col)
 	_browser_title = Label.new()
 	_browser_title.add_theme_font_size_override("font_size", 22)
-	_browser_title.add_theme_color_override("font_color", Hud.ACCENT)
+	_browser_title.theme_type_variation = "PlateTitle"
 	_browser_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(_browser_title)
 	_browser_new = HBoxContainer.new()
@@ -265,13 +265,13 @@ func _fill_saves() -> void:
 		row.add_child(text)
 		var name := Label.new()
 		name.text = String(h["name"]) + ("  (this park)" if slot == SaveSystem.current and not title_mode else "")
-		name.add_theme_color_override("font_color", Hud.ACCENT)
+		name.theme_type_variation = "PlateTitle"
 		name.clip_text = true
 		text.add_child(name)
 		var sub := Label.new()
 		# A save this game cannot load says why: too old, too new, or in the browser a Large or Huge island.
 		sub.text = "%s  -  %s" % [h["summary"], SaveSystem.when(int(h["saved_at"]))] if h["ok"] else String(h["why"])
-		sub.modulate = Color(0.75, 0.78, 0.75)
+		sub.add_theme_color_override("font_color", UiKit.DIM)
 		sub.add_theme_font_size_override("font_size", 14)
 		sub.clip_text = true
 		text.add_child(sub)
@@ -453,12 +453,12 @@ func _build_exercises_tab(col: VBoxContainer) -> void:
 		var t := Label.new()
 		t.text = String(def["title"])
 		t.add_theme_font_size_override("font_size", 18)
-		t.add_theme_color_override("font_color", Hud.ACCENT)
+		t.theme_type_variation = "PlateTitle"
 		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		head.add_child(t)
 		var sub := Label.new()
 		sub.text = String(def.get("lesson", ""))
-		sub.modulate = Color(0.75, 0.78, 0.75)
+		sub.add_theme_color_override("font_color", UiKit.DIM)
 		head.add_child(sub)
 		var goal := Label.new()
 		goal.text = "Goal: %s" % str(def.get("goal", ""))
@@ -471,7 +471,7 @@ func _build_exercises_tab(col: VBoxContainer) -> void:
 		box.add_child(row)
 		var size := Label.new()
 		size.text = "%s island, $%s to start  " % [Game.MAP_SIZE_NAMES[maxi(0, Game.MAP_SIZES.find(int(def["cells"])))].get_slice(" ", 0), Hud.thousands(int(def["money"]))]
-		size.modulate = Color(0.75, 0.78, 0.75)
+		size.add_theme_color_override("font_color", UiKit.DIM)
 		row.add_child(size)
 		var start := _button(row, "Start", func() -> void: _start_exercise(id))
 		# The browser version (Matt, 2026-12-13): an exercise on a Large or
@@ -496,7 +496,7 @@ func _build_missions_tab(col: VBoxContainer) -> void:
 		var t := Label.new()
 		t.text = String(def["title"])
 		t.add_theme_font_size_override("font_size", 18)
-		t.add_theme_color_override("font_color", Hud.ACCENT)
+		t.theme_type_variation = "PlateTitle"
 		box.add_child(t)
 		var goal := Label.new()
 		goal.text = "Goal: %s" % str(def.get("goal", ""))
@@ -511,7 +511,7 @@ func _build_missions_tab(col: VBoxContainer) -> void:
 		var note := Label.new()
 		note.text = "%s island   Best time: %s  " % [Game.MAP_SIZE_NAMES[maxi(0, Game.MAP_SIZES.find(int(def["cells"])))].get_slice(" ", 0),
 				Missions.time_text(best) if best > 0.0 else "none yet"]
-		note.modulate = Color(0.75, 0.78, 0.75)
+		note.add_theme_color_override("font_color", UiKit.DIM)
 		row.add_child(note)
 		_button(row, "Start", func() -> void: _start_mission(id))
 
@@ -722,7 +722,7 @@ func _fill_controls() -> void:
 	col.add_child(top)
 	var note := Label.new()
 	note.text = "Click a key, then press the new one. Esc cancels."
-	note.add_theme_color_override("font_color", Color(0.7, 0.74, 0.7))
+	note.add_theme_color_override("font_color", UiKit.DIM)
 	note.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(note)
 	var reset := _button(top, "Reset all keys", func() -> void:
@@ -759,7 +759,7 @@ func _fill_controls() -> void:
 			var sub := Label.new()
 			sub.text = String(g[0]).to_upper()
 			sub.add_theme_font_size_override("font_size", 12)
-			sub.add_theme_color_override("font_color", Color(0.6, 0.64, 0.6))
+			sub.add_theme_color_override("font_color", UiKit.DIM)
 			page.add_child(sub)
 			var grid := GridContainer.new()
 			grid.columns = 2
@@ -789,8 +789,8 @@ func _fixed_row(grid: GridContainer, key: String, what: String) -> void:
 	k.text = key
 	k.custom_minimum_size = Vector2(170, 0)
 	k.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	k.add_theme_color_override("font_color", Color(0.75, 0.75, 0.7))
-	k.add_theme_stylebox_override("normal", _key_style(Color(1, 1, 1, 0.03)))
+	k.add_theme_color_override("font_color", UiKit.DIM)
+	k.add_theme_stylebox_override("normal", _key_style(UiKit.ROW_ODD))
 	grid.add_child(k)
 	_action_label(grid, what)
 
@@ -800,9 +800,9 @@ func _key_row(grid: GridContainer, id: String) -> void:
 	b.focus_mode = Control.FOCUS_NONE
 	b.custom_minimum_size = Vector2(170, 0)
 	b.alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	b.add_theme_stylebox_override("normal", _key_style(Color(1, 1, 1, 0.07)))
-	b.add_theme_stylebox_override("hover", _key_style(Color(0.95, 0.78, 0.36, 0.18)))
-	b.add_theme_stylebox_override("pressed", _key_style(Color(0.95, 0.78, 0.36, 0.3)))
+	b.add_theme_stylebox_override("normal", _key_style(Color(Palette.DEEP_TEAL, 0.09)))
+	b.add_theme_stylebox_override("hover", _key_style(UiKit.ROW_HOVER))
+	b.add_theme_stylebox_override("pressed", _key_style(Palette.SAND))
 	b.pressed.connect(func() -> void:
 		rebinding = "" if rebinding == id else id
 		_show_keys())
@@ -832,16 +832,16 @@ func _show_key(id: String) -> void:
 	if b == null:
 		return
 	var clash := Keys.clashes(id)
-	var col := Color(0.98, 0.93, 0.8)
+	var col := UiKit.TEXT
 	if rebinding == id:
 		b.text = "Press a key..."
-		col = Color(0.95, 0.78, 0.36)
+		col = UiKit.WARN
 	else:
 		b.text = Keys.label(id)
 		if not clash.is_empty():
-			col = Color(1.0, 0.5, 0.42)
+			col = UiKit.BAD
 		elif Keys.changed(id):
-			col = Color(0.75, 0.95, 0.7)
+			col = UiKit.GOOD
 	for st: String in ["font_color", "font_hover_color", "font_pressed_color"]:
 		b.add_theme_color_override(st, col)
 	var tip := "Click, then press the new key."
@@ -969,7 +969,7 @@ func _heading(parent: Node, text: String) -> void:
 	l.text = text
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.custom_minimum_size = Vector2(480, 0)
-	l.modulate = Color(0.75, 0.78, 0.75)
+	l.add_theme_color_override("font_color", UiKit.DIM)
 	parent.add_child(l)
 
 

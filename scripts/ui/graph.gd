@@ -18,11 +18,11 @@ const PAD_L := 6.0
 const PAD_R := 6.0
 const TOP := 22.0
 const BOTTOM := 18.0
-const BACK := Color(0.0, 0.0, 0.0, 0.28)
-const GRID := Color(1.0, 1.0, 1.0, 0.10)
-const AXIS := Color(1.0, 1.0, 1.0, 0.32)
-const TEXT := Color(0.8, 0.83, 0.8)
-const MARK := Color(1.0, 0.82, 0.35, 0.8)
+const BACK := UiKit.ROW_ODD
+const GRID := Color(Palette.INK, 0.14)
+const AXIS := Color(Palette.INK, 0.52)
+const TEXT := UiKit.TEXT
+const MARK := Palette.OCHRE_LIGHT
 
 var rows: Array = []
 var lines: Array = []
@@ -157,7 +157,7 @@ func _draw() -> void:
 	if _hover >= 0 and _hover < rows.size():
 		var hx := _x(_hover, r)
 		draw_line(Vector2(hx, r.position.y), Vector2(hx, r.end.y), AXIS, 1.0)
-		draw_string(font, Vector2(PAD_L, by), reading(_hover), HORIZONTAL_ALIGNMENT_LEFT, size.x - PAD_L, fs, Color.WHITE)
+		draw_string(font, Vector2(PAD_L, by), reading(_hover), HORIZONTAL_ALIGNMENT_LEFT, size.x - PAD_L, fs, UiKit.TEXT)
 	else:
 		draw_string(font, Vector2(PAD_L, by), "Day %d" % int(rows[0].get("day", 0)), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, TEXT)
 		var last := "Day %d" % int(rows[rows.size() - 1].get("day", 0))

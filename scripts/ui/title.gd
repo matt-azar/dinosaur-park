@@ -16,7 +16,7 @@ extends Node3D
 
 const SCENE := "res://scenes/title.tscn"
 const BG := Color(0.035, 0.05, 0.045)       # the loading screen's background
-const ACCENT := Color(0.98, 0.78, 0.36)     # Hud.ACCENT
+const ACCENT := Color(0.98, 0.78, 0.36)
 const DIM := Color(0.62, 0.67, 0.64)
 ## Flags that do not ask for a particular park, so the menu still comes first.
 const NEUTRAL_FLAGS: Array[String] = ["mute", "title", "titletest", "titlepanel", "asweb"]
@@ -350,7 +350,7 @@ func _describe(b: Button, text: String) -> void:
 	about.name = "About"
 	about.text = text
 	about.add_theme_font_size_override("font_size", ABOUT_SIZE)
-	about.add_theme_color_override("font_color", DIM)
+	about.add_theme_color_override("font_color", UiKit.DIM)
 	about.add_theme_constant_override("line_spacing", -2)
 	about.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	about.vertical_alignment = VERTICAL_ALIGNMENT_CENTER

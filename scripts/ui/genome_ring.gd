@@ -4,12 +4,12 @@ extends Control
 ## the Paleontology window), the percentage in the middle and a tick at `mark`
 ## (the share needed to hatch). Drawn in code.
 
-const TRACK := Color(1.0, 1.0, 1.0, 0.12)
-const TEXT := Color(0.95, 0.97, 0.95)
+const TRACK := UiKit.TRACK
+const TEXT := UiKit.TEXT
 
 var share := 0.0
 var mark := -1.0
-var color := Color(0.98, 0.78, 0.36)
+var color := Palette.OCHRE_LIGHT
 var center := ""   # text in the middle; "" draws the percentage
 
 
@@ -29,7 +29,7 @@ func _draw() -> void:
 	if mark > 0.0 and mark < 1.0:
 		var a := -PI * 0.5 + TAU * mark
 		var dir := Vector2(cos(a), sin(a))
-		draw_line(c + dir * (r - w * 0.9), c + dir * (r + w * 0.9), Color(1, 1, 1, 0.85), 2.0)
+		draw_line(c + dir * (r - w * 0.9), c + dir * (r + w * 0.9), Palette.INK, 2.0)
 	var font := get_theme_default_font()
 	var fs := 13 if r > 20.0 else 11
 	var text := center if center != "" else "%d%%" % floori(k * 100.0)

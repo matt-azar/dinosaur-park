@@ -80,7 +80,7 @@ const ADVICE_NARROW := 150.0
 const DOCK_RAISE := 80.0
 const ADVICE_FACE := 40.0
 ## How solid an advice card is until the mouse is on it.
-const ADVICE_QUIET := 0.82
+const ADVICE_QUIET := 0.95
 var _advice: VBoxContainer
 var _advice_hint: Label
 var _welcome: CanvasLayer   # the welcome to a new park or reserve (show_welcome, `UiKit.modal`)
@@ -121,12 +121,12 @@ var _fps_advised := false
 const FEE_STEP := 5
 const FEE_MAX := 1000
 const SPEEDS: Array[float] = [0.0, 1.0, 2.0, 4.0]
-const GOOD := Color(0.55, 0.95, 0.55)
-const BAD := Color(1.0, 0.5, 0.45)
-const WARN := Color(1.0, 0.85, 0.35)
-const DIM := Color(0.72, 0.76, 0.74)
-const ACCENT := Color(0.98, 0.78, 0.36)
-const MESSAGE_COLORS := {"info": Color(0.92, 0.92, 0.92), "good": GOOD, "warn": WARN, "alert": BAD}
+const GOOD := UiKit.GOOD
+const BAD := UiKit.BAD
+const WARN := UiKit.WARN
+const DIM := UiKit.DIM
+const ACCENT := UiKit.ACCENT
+const MESSAGE_COLORS := {"info": UiKit.TEXT, "good": GOOD, "warn": WARN, "alert": BAD}
 ## Seconds an achievement's card stays up.
 const TOAST_TIME := 5.0
 var _toasts: Array[String] = []
@@ -171,6 +171,7 @@ func _ready() -> void:
 	_advice_hint = Label.new()
 	_advice_hint.text = "Hold %s to use the mouse" % Keys.short("free_mouse")
 	_advice_hint.add_theme_font_size_override("font_size", 13)
+	_advice_hint.add_theme_color_override("font_color", Palette.PLATE_PAPER)
 	_advice_hint.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
 	_advice_hint.add_theme_constant_override("outline_size", 4)
 	_advice_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -210,6 +211,7 @@ func _build_walk(root: Control) -> void:
 	_shot_note.offset_top = 46
 	_shot_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_shot_note.add_theme_font_size_override("font_size", 16)
+	_shot_note.add_theme_color_override("font_color", Palette.PLATE_PAPER)
 	_shot_note.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
 	_shot_note.add_theme_constant_override("outline_size", 5)
 	_shot_note.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -295,7 +297,7 @@ func _build_walk(root: Control) -> void:
 					m.add_theme_constant_override("separation", 5)
 					var ml := _label(m, name)
 					ml.add_theme_font_size_override("font_size", 13)
-					ml.modulate = DIM
+					ml.add_theme_color_override("font_color", DIM)
 					var bar := UiKit.mini_bar(1.0, 54, Color(0, 0, 0, 0), 8)
 					m.add_child(bar)
 					_walk_meter_box.add_child(m)
@@ -347,14 +349,14 @@ func _fill_pack(pl: Player) -> void:
 	var about := Label.new()
 	about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	about.custom_minimum_size = Vector2(0, 40 * Settings.ui_scale)
-	about.modulate = DIM
+	about.add_theme_color_override("font_color", DIM)
 	about.text = "Left click uses. Right click moves to or from the locker." if hut != null else "Left click uses or picks."
 	var tell := func(slot: InvSlot) -> void:
 		slot.hovered.connect(func(on: bool) -> void:
 			if is_instance_valid(about):
 				about.text = (slot.title + ". " + slot.hint) if on else ("Left click uses. Right click moves to or from the locker." if hut != null else "Left click uses or picks."))
 	# In his hands: 1, 2, 3.
-	_label(_pack_body, "In your hands").modulate = ACCENT
+	_label(_pack_body, "In your hands").add_theme_color_override("font_color", ACCENT)
 	var hands := HBoxContainer.new()
 	_pack_body.add_child(hands)
 	for i in Player.TOOLS.size():
@@ -379,7 +381,7 @@ func _fill_pack(pl: Player) -> void:
 		tell.call(slot)
 		hands.add_child(slot)
 	# The pack: stacks of wood and meat, and the canteen.
-	_label(_pack_body, "Pack").modulate = ACCENT
+	_label(_pack_body, "Pack").add_theme_color_override("font_color", ACCENT)
 	var grid := GridContainer.new()
 	grid.columns = 4
 	_pack_body.add_child(grid)
@@ -459,7 +461,7 @@ func _fill_pack(pl: Player) -> void:
 			tell.call(slot)
 		grid.add_child(slot)
 	# What he can build.
-	_label(_pack_body, "Build").modulate = ACCENT
+	_label(_pack_body, "Build").add_theme_color_override("font_color", ACCENT)
 	var builds := HBoxContainer.new()
 	_pack_body.add_child(builds)
 	for what: String in Camp.BUILDS:
@@ -476,7 +478,7 @@ func _fill_pack(pl: Player) -> void:
 		tell.call(slot)
 		builds.add_child(slot)
 	# What he can make by hand.
-	_label(_pack_body, "Make").modulate = ACCENT
+	_label(_pack_body, "Make").add_theme_color_override("font_color", ACCENT)
 	var makes := HBoxContainer.new()
 	_pack_body.add_child(makes)
 	for what: String in Ailments.RECIPES:
@@ -490,7 +492,7 @@ func _fill_pack(pl: Player) -> void:
 		tell.call(slot)
 		makes.add_child(slot)
 	if hut != null:
-		_label(_pack_body, "Locker").modulate = ACCENT
+		_label(_pack_body, "Locker").add_theme_color_override("font_color", ACCENT)
 		var shelf := HBoxContainer.new()
 		_pack_body.add_child(shelf)
 		for kind: String in ["wood", "cooked", "raw"]:
@@ -515,13 +517,13 @@ func _fill_pack(pl: Player) -> void:
 	_button(rest, ("Torch off (%s)" if pl.torch_on else "Torch on (%s)") % Keys.short("torch"), func() -> void: pl.toggle_torch(), "Lights the way at night. Animals see you from much further off with it on.")
 	if not Camp.dropped.is_empty():
 		var lost := _label(_pack_body, "Your dropped pack: %d wood, %d raw, %d cooked. The compass shows where." % [Camp.dropped["wood"], Camp.dropped["raw"], Camp.dropped["cooked"]])
-		lost.modulate = DIM
+		lost.add_theme_color_override("font_color", DIM)
 		lost.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_label(_pack_body, "Survival record").modulate = ACCENT
+	_label(_pack_body, "Survival record").add_theme_color_override("font_color", ACCENT)
 	_label(_pack_body, "This life: %s on foot, kills: %s" % [Survival.span(pl.alive_time), Survival.kills_text(pl.life_kills)]).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var best := _label(_pack_body, "Best: %s on foot, %d kills in one life. Longest shot %s. Deaths %d." % [Survival.span(maxf(pl.best_alive, pl.alive_time)),
 		maxi(pl.most_kills, Survival.kill_count(pl.life_kills)), Units.dist(pl.longest_shot), pl.deaths])
-	best.modulate = DIM
+	best.add_theme_color_override("font_color", DIM)
 	best.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_button(_pack_body, "Close (%s)" % Keys.short("inventory"), func() -> void: pl.pack_open = false)
 
@@ -761,11 +763,11 @@ func _fill_talk(pl: Player) -> void:
 	var head := HBoxContainer.new()
 	_talk_body.add_child(head)
 	var who := _label(head, String(pl.talk["name"]))
-	who.modulate = ACCENT
+	who.add_theme_color_override("font_color", ACCENT)
 	who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var got := StaffStory.progress(id)
 	var how := _label(head, "Story told" if StaffStory.complete(id) else "Story %d of %d" % [got.x, got.y])
-	how.modulate = DIM
+	how.add_theme_color_override("font_color", DIM)
 	how.add_theme_font_size_override("font_size", 13)
 	var said := _text(_talk_body, "\"%s\"" % String(pl.talk["text"]))
 	said.custom_minimum_size = Vector2(560, 0)
@@ -780,7 +782,8 @@ func _fill_talk(pl: Player) -> void:
 		var b := _button(_talk_body, "%d.  %s" % [i + 1, "Goodbye" if bye else String(list[i]["ask"])], pl.choose.bind(i))
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.flat = true
-		b.modulate = DIM if heard or bye else Color.WHITE
+		if heard or bye:
+			b.add_theme_color_override("font_color", DIM)
 		if heard:
 			b.tooltip_text = "Asked before"
 
@@ -791,53 +794,109 @@ func _apply_scale() -> void:
 	scale = Vector2(s, s)
 	_root.position = Vector2.ZERO
 	_root.size = Vector2(get_viewport().get_visible_rect().size) / s
+	# Leave the status strip clear even at Larger on a short screen.
+	var dock_h := _dock_panel.get_combined_minimum_size().y
+	_dock_panel.position.y = maxf(64.0, (_root.size.y - dock_h) * 0.5 - DOCK_RAISE)
+	_messages.position.x = 152.0 if _dock_panel.position.y < 150.0 else 14.0
+	if _window.visible:
+		_fit_window()
+	if _info.visible:
+		_fit_info()
 	if _items != null:
 		_fit_flyout()
 
 
+## Two fine rules on the sheet itself, independent of the viewport scale.
+class Plate extends StyleBox:
+	func _init() -> void:
+		set_content_margin_all(8)
+
+	func _draw(canvas: RID, rect: Rect2) -> void:
+		RenderingServer.canvas_item_add_rect(canvas, rect, Palette.OCHRE_LIGHT)
+		RenderingServer.canvas_item_add_rect(canvas, rect.grow(-1), Palette.SAND)
+		RenderingServer.canvas_item_add_rect(canvas, rect.grow(-2), Palette.PLATE_PAPER)
+
+
+static func _box(bg: Color, edge: Color, x: int, y: int) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = bg
+	box.border_color = edge
+	box.set_border_width_all(1)
+	box.set_corner_radius_all(3)
+	box.corner_detail = 2
+	box.content_margin_left = x
+	box.content_margin_right = x
+	box.content_margin_top = y
+	box.content_margin_bottom = y
+	return box
+
+
 static func make_theme() -> Theme:
 	var theme := Theme.new()
+	var body := FontVariation.new()
+	body.base_font = preload("res://assets/fonts/sourcesans3/SourceSans3.ttf")
+	# The variable face defaults to ExtraLight. Its lining figures are tabular.
+	body.variation_opentype = {0x77676874: 500} # wght
+	theme.default_font = body
 	theme.default_font_size = 15
-	var panel := StyleBoxFlat.new()
-	panel.bg_color = Color(0.07, 0.09, 0.085, 0.9)
-	panel.set_corner_radius_all(8)
-	panel.set_content_margin_all(8)
-	panel.border_color = Color(1, 1, 1, 0.07)
-	panel.set_border_width_all(1)
-	panel.shadow_color = Color(0, 0, 0, 0.25)
-	panel.shadow_size = 4
-	theme.set_stylebox("panel", "PanelContainer", panel)
-	var normal := StyleBoxFlat.new()
-	normal.bg_color = Color(1, 1, 1, 0.06)
-	normal.set_corner_radius_all(6)
-	normal.content_margin_left = 10
-	normal.content_margin_right = 10
-	normal.content_margin_top = 4
-	normal.content_margin_bottom = 4
-	var hover := normal.duplicate() as StyleBoxFlat
-	hover.bg_color = Color(1, 1, 1, 0.14)
-	var pressed := normal.duplicate() as StyleBoxFlat
-	pressed.bg_color = Color(0.98, 0.78, 0.36, 0.28)
-	pressed.border_color = Color(0.98, 0.78, 0.36, 0.8)
-	pressed.set_border_width_all(1)
-	var disabled := normal.duplicate() as StyleBoxFlat
-	disabled.bg_color = Color(1, 1, 1, 0.03)
-	theme.set_stylebox("normal", "Button", normal)
-	theme.set_stylebox("hover", "Button", hover)
-	theme.set_stylebox("pressed", "Button", pressed)
-	theme.set_stylebox("hover_pressed", "Button", pressed)
-	theme.set_stylebox("disabled", "Button", disabled)
-	theme.set_stylebox("focus", "Button", StyleBoxEmpty.new())
-	theme.set_color("font_color", "Button", Color(0.92, 0.94, 0.92))
-	theme.set_color("font_hover_color", "Button", Color.WHITE)
-	theme.set_color("font_pressed_color", "Button", ACCENT)
-	theme.set_color("font_hover_pressed_color", "Button", ACCENT)
-	var tip := StyleBoxFlat.new()
-	tip.bg_color = Color(0.05, 0.06, 0.06, 0.96)
-	tip.set_corner_radius_all(6)
-	tip.set_content_margin_all(8)
-	theme.set_stylebox("panel", "TooltipPanel", tip)
+	var title := FontVariation.new()
+	title.base_font = preload("res://assets/fonts/fraunces/Fraunces-Italic.ttf")
+	title.variation_opentype = {0x77676874: 600, 0x6f70737a: 22} # wght, opsz
+	theme.set_type_variation("PlateTitle", "Label")
+	theme.set_font("font", "PlateTitle", title)
+	theme.set_color("font_color", "PlateTitle", ACCENT)
+	theme.set_color("font_color", "Label", UiKit.TEXT)
+	var plate := Plate.new()
+	for kind: String in ["PanelContainer", "TooltipPanel", "PopupMenu"]:
+		theme.set_stylebox("panel", kind, plate)
+	theme.set_color("font_color", "TooltipLabel", UiKit.TEXT)
 	theme.set_font_size("font_size", "TooltipLabel", 14)
+
+	var outline := _box(Palette.PLATE_PAPER, ACCENT, 9, 4)
+	var hover := _box(Palette.ROAD_PAINT, ACCENT, 9, 4)
+	var solid := _box(ACCENT, ACCENT, 9, 4)
+	var muted := _box(Palette.CREAM_PLASTER, Palette.KHAKI, 9, 4)
+	var focus := _box(Color.TRANSPARENT, Palette.OCHRE_LIGHT, 0, 0)
+	theme.set_type_variation("PlateAction", "Button")
+	for kind: String in ["Button", "OptionButton", "PlateAction"]:
+		var primary := kind == "PlateAction"
+		theme.set_stylebox("normal", kind, solid if primary else outline)
+		theme.set_stylebox("hover", kind, _box(GOOD, Palette.OCHRE_LIGHT, 9, 4) if primary else hover)
+		theme.set_stylebox("pressed", kind, solid)
+		theme.set_stylebox("hover_pressed", kind, solid)
+		theme.set_stylebox("disabled", kind, muted)
+		theme.set_stylebox("focus", kind, focus)
+		for state: String in ["font_color", "font_hover_color", "font_focus_color"]:
+			theme.set_color(state, kind, Palette.PLATE_PAPER if primary else ACCENT)
+		theme.set_color("font_pressed_color", kind, Palette.PLATE_PAPER)
+		theme.set_color("font_hover_pressed_color", kind, Palette.PLATE_PAPER)
+		theme.set_color("font_disabled_color", kind, DIM)
+	theme.set_constant("modulate_arrow", "OptionButton", 1)
+	theme.set_color("font_color", "PopupMenu", UiKit.TEXT)
+	theme.set_color("font_hover_color", "PopupMenu", Palette.PLATE_PAPER)
+	theme.set_color("font_disabled_color", "PopupMenu", DIM)
+	theme.set_stylebox("hover", "PopupMenu", solid)
+	theme.set_stylebox("normal", "LineEdit", _box(Palette.CLOUD_LIT, ACCENT, 7, 4))
+	theme.set_stylebox("read_only", "LineEdit", muted)
+	theme.set_stylebox("focus", "LineEdit", focus)
+	theme.set_color("font_color", "LineEdit", UiKit.TEXT)
+	theme.set_color("font_placeholder_color", "LineEdit", DIM)
+	theme.set_color("font_uneditable_color", "LineEdit", DIM)
+	theme.set_color("caret_color", "LineEdit", ACCENT)
+	theme.set_color("selection_color", "LineEdit", Palette.SAND)
+	theme.set_color("font_selected_color", "LineEdit", UiKit.TEXT)
+
+	theme.set_stylebox("panel", "TabContainer", _box(Palette.PLATE_PAPER, Palette.SAND, 10, 10))
+	theme.set_stylebox("tab_selected", "TabContainer", solid)
+	theme.set_stylebox("tab_unselected", "TabContainer", muted)
+	theme.set_stylebox("tab_hovered", "TabContainer", hover)
+	theme.set_color("font_selected_color", "TabContainer", Palette.PLATE_PAPER)
+	theme.set_color("font_unselected_color", "TabContainer", ACCENT)
+	theme.set_color("font_hovered_color", "TabContainer", UiKit.TEXT)
+	theme.set_stylebox("scroll", "VScrollBar", _box(Palette.SAND, Palette.SAND, 6, 2))
+	theme.set_stylebox("grabber", "VScrollBar", _box(Palette.JADE, ACCENT, 5, 5))
+	for state: String in ["grabber_highlight", "grabber_pressed"]:
+		theme.set_stylebox(state, "VScrollBar", _box(ACCENT, ACCENT, 5, 5))
 	return theme
 
 
@@ -889,12 +948,10 @@ func _build_dock(root: Control) -> void:
 	p.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
 	p.offset_left = 10
 	# A little above the middle: the bottom left corner is the advisers'.
-	p.offset_top = -DOCK_RAISE
-	p.offset_bottom = -DOCK_RAISE
 	p.grow_vertical = Control.GROW_DIRECTION_BOTH
 	root.add_child(p)
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 4)
+	col.add_theme_constant_override("separation", 2)
 	p.add_child(col)
 	var entries := [
 		["park", "Park", "Ticket price, guest numbers and what brings guests in."],
@@ -923,7 +980,7 @@ func _build_dock(root: Control) -> void:
 		var b := IconButton.new("", e[2])
 		b.text = e[1]
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.custom_minimum_size = Vector2(118, 32)
+		b.custom_minimum_size = Vector2(118, 30)
 		b.toggle_mode = true
 		b.pressed.connect(func() -> void: _toggle_window(kind))
 		col.add_child(b)
@@ -941,7 +998,7 @@ func _build_speed(root: Control) -> void:
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(holder)
 	_fps = Label.new()
-	_fps.modulate = DIM
+	_fps.add_theme_color_override("font_color", Palette.PLATE_PAPER)
 	_fps.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
 	_fps.add_theme_constant_override("outline_size", 4)
 	holder.add_child(_fps)
@@ -1200,7 +1257,7 @@ func _show_card(b: Button, e: Array) -> void:
 	var title := Label.new()
 	title.text = String(e[0])
 	title.add_theme_font_size_override("font_size", 18)
-	title.add_theme_color_override("font_color", UiKit.ACCENT)
+	title.theme_type_variation = "PlateTitle"
 	col.add_child(title)
 	var chips := HFlowContainer.new()
 	chips.add_theme_constant_override("h_separation", 6)
@@ -1340,7 +1397,6 @@ func _refresh_locks() -> void:
 		var key: String = item[1]
 		var locked := not Game.research.is_unlocked(key)
 		b.disabled = locked
-		b.modulate = Color(1, 1, 1, 0.55) if locked else Color.WHITE
 	if _window.visible and _window_kind == "engineering":
 		_fill_window()
 
@@ -1503,7 +1559,7 @@ func _build_info(root: Control) -> void:
 	_info = PanelContainer.new()
 	_info.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	_info.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	_info.offset_top = 56
+	_info.offset_top = 64
 	_info.offset_right = -10
 	_info.custom_minimum_size = Vector2(330, 0)
 	root.add_child(_info)
@@ -1514,7 +1570,7 @@ func _build_info(root: Control) -> void:
 	_info_title = _label(head)
 	_info_title.add_theme_font_size_override("font_size", 18)
 	_info_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_info_title.add_theme_color_override("font_color", ACCENT)
+	_info_title.theme_type_variation = "PlateTitle"
 	_name_edit = LineEdit.new()
 	_name_edit.max_length = Dinosaur.NAME_MAX
 	_name_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1581,7 +1637,7 @@ func _fit_info() -> void:
 func _build_window(root: Control) -> void:
 	_window = PanelContainer.new()
 	_window.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
-	_window.offset_left = 142
+	_window.offset_left = 152
 	_window.grow_vertical = Control.GROW_DIRECTION_BOTH
 	root.add_child(_window)
 	var col := VBoxContainer.new()
@@ -1589,8 +1645,8 @@ func _build_window(root: Control) -> void:
 	var head := HBoxContainer.new()
 	col.add_child(head)
 	_window_title = _label(head)
-	_window_title.add_theme_font_size_override("font_size", 18)
-	_window_title.add_theme_color_override("font_color", ACCENT)
+	_window_title.add_theme_font_size_override("font_size", 21)
+	_window_title.theme_type_variation = "PlateTitle"
 	_window_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var close := IconButton.new("close", "Close")
 	close.pressed.connect(func() -> void: _toggle_window(_window_kind))
@@ -1611,7 +1667,7 @@ func _build_window(root: Control) -> void:
 			_ask_edit.release_focus()
 			_ask_edit.accept_event())
 	_ask_row.add_child(_ask_edit)
-	_button(_ask_row, "Ask", _ask_dave, "Ask the park manager (Enter).")
+	_button(_ask_row, "Ask", _ask_dave, "Ask the park manager (Enter).").theme_type_variation = "PlateAction"
 	_window_scroll = ScrollContainer.new()
 	_window_scroll.custom_minimum_size = Vector2(560, 440)
 	_window_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -1642,15 +1698,21 @@ func _toggle_window(kind: String) -> void:
 		(_dock[k] as Button).set_pressed_no_signal(k == _window_kind)
 
 
+func _fit_window() -> void:
+	# Keep the title and Dave's question outside the scrolling area.
+	var big := _window_kind == "reserve" and reserve_tab == 1
+	var height := clampf(_root.size.y - 340.0, 440.0, 560.0) if big else 440.0
+	var room := _root.size.y - (212.0 if _ask_row.visible else 178.0)
+	_window_scroll.custom_minimum_size = Vector2(720 if big else 560, minf(height, maxf(120.0, room)))
+
+
 func _fill_window() -> void:
 	var scroll := _window_scroll.scroll_vertical
 	_hold_height(_window_body)
 	_clear(_window_body)
 	_window_title.text = WINDOW_TITLES.get(_window_kind, "")
-	# The Ecosystem chart is large (Matt, 2026-12-11): the window grows for it.
-	var big := _window_kind == "reserve" and reserve_tab == 1
-	_window_scroll.custom_minimum_size = Vector2(720, clampf(_root.size.y - 340.0, 440.0, 560.0)) if big else Vector2(560, 440)
 	_ask_row.visible = _window_kind == "manager" and Game.manager != null
+	_fit_window()
 	if not _ask_row.visible:
 		_ask_edit.release_focus()
 	_office_back(_window_body)
@@ -1693,7 +1755,7 @@ func _fill_park(body: VBoxContainer) -> void:
 		var gate := HBoxContainer.new()
 		body.add_child(gate)
 		var state := _label(gate, "The park is closed" if Game.closed else "The park is open")
-		state.modulate = WARN if Game.closed else GOOD
+		state.add_theme_color_override("font_color", WARN if Game.closed else GOOD)
 		state.custom_minimum_size = Vector2(190, 0)
 		if Game.closed and Game.plot != null and Game.plot.shut():
 			_text(body, Plot.SHUT_TEXT, WARN)
@@ -1737,14 +1799,14 @@ func _fill_park(body: VBoxContainer) -> void:
 		var shop_name := "%s%s" % [info["name"], "" if built == 0 else "  (%d)" % built]
 		if ShopItems.has_items(key):
 			# A shop with a range of items: a line for the shop, one for each item.
-			_label(body, shop_name).modulate = DIM if built == 0 else Color.WHITE
+			_label(body, shop_name).add_theme_color_override("font_color", DIM if built == 0 else UiKit.TEXT)
 			for it: Dictionary in ShopItems.of(key):
 				_price_row(body, ShopItems.key(key, String(it["id"])), "    " + ShopItems.name_of(it), built)
 		elif int(info.get("price", 0)) > 0:
 			_price_row(body, key, shop_name, built)
 	_text(body, "")
 	for line in guests_tooltip().split("\n"):
-		_text(body, line, DIM if line.begins_with("  ") else Color.WHITE)
+		_text(body, line, DIM if line.begins_with("  ") else UiKit.TEXT)
 
 
 ## What the guests in the park now come for (Taste): a bar a taste.
@@ -1771,7 +1833,7 @@ func _price_row(body: VBoxContainer, key: String, label: String, built: int) -> 
 	var name_l := _label(prow, label)
 	name_l.custom_minimum_size = Vector2(230, 0)
 	if built == 0:
-		name_l.modulate = DIM
+		name_l.add_theme_color_override("font_color", DIM)
 	var step := price_step(fair)
 	var cur := Game.price_of(key)
 	_button(prow, "-", func() -> void:
@@ -1781,11 +1843,11 @@ func _price_row(body: VBoxContainer, key: String, label: String, built: int) -> 
 	pl.custom_minimum_size = Vector2(60, 0)
 	pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var ratio := float(cur) / maxf(1.0, fair)
-	pl.modulate = BAD if ratio > 1.3 else (WARN if ratio > 1.05 else GOOD)
+	pl.add_theme_color_override("font_color", BAD if ratio > 1.3 else (WARN if ratio > 1.05 else GOOD))
 	_button(prow, "+", func() -> void:
 		Game.set_type_price(key, mini(fair * 4, Game.price_of(key) + step))
 		_fill_window(), "Raise the price.")
-	_label(prow, "fair $%d" % fair).modulate = DIM
+	_label(prow, "fair $%d" % fair).add_theme_color_override("font_color", DIM)
 
 
 ## A shop that sells a range of items (ShopItems): each item's price at every
@@ -1883,14 +1945,14 @@ func _fill_staff(body: VBoxContainer) -> void:
 	body.add_child(total)
 	var tl := _label(total, "Wages a day")
 	tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tl.modulate = DIM
-	_label(total, "$%s" % thousands(st.payroll())).modulate = ACCENT
+	tl.add_theme_color_override("font_color", DIM)
+	_label(total, "$%s" % thousands(st.payroll())).add_theme_color_override("font_color", ACCENT)
 	if st.headcount() > 0:
 		var h := st.housing
 		UiKit.section(body, "Housing")
 		if int(h["staff"]) > 0:
 			UiKit.stacked(body, [["In lodges", float(h["lodged"]), GOOD], ["In hotel rooms", float(h["hotel"]), WARN], ["From the mainland", float(h["none"]), DIM]], 12)
-		_text(body, st.housing_text(), WARN if int(h["rooms"]) > 0 or int(h["none"]) > 0 else Color.WHITE)
+		_text(body, st.housing_text(), WARN if int(h["rooms"]) > 0 or int(h["none"]) > 0 else UiKit.TEXT)
 		if st.shifts != null:
 			UiKit.note(body, st.shifts.text())
 		if int(h["lodged"]) < int(h["staff"]):
@@ -1906,7 +1968,7 @@ func _fill_goals(body: VBoxContainer) -> void:
 	if Game.exercise != null:
 		_text(body, Game.exercise.goal_line(), WARN)
 		for line: Array in Game.exercise.progress_lines():
-			_text(body, String(line[0]), GOOD if line[1] else Color.WHITE)
+			_text(body, String(line[0]), GOOD if line[1] else UiKit.TEXT)
 		return
 	# Two tabs (Matt, 2026-12-10): the park's objectives, and the story.
 	var story: Array = Game.plot.quest_lines() if Game.plot != null else []
@@ -1940,7 +2002,7 @@ func _fill_goals(body: VBoxContainer) -> void:
 			var l := Label.new()
 			l.text = String(o["text"])
 			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			l.modulate = WARN
+			l.add_theme_color_override("font_color", WARN)
 			col.add_child(l)
 			var prog: Array = Game.events.objective_progress(o["id"])
 			if not prog.is_empty():
@@ -1950,7 +2012,7 @@ func _fill_goals(body: VBoxContainer) -> void:
 				line.add_child(bar)
 				var fig := Label.new()
 				fig.add_theme_font_size_override("font_size", UiKit.SMALL)
-				fig.modulate = DIM
+				fig.add_theme_color_override("font_color", DIM)
 				if String(prog[2]) == "stars":
 					fig.text = "%.1f of %.1f stars" % [float(prog[0]), float(prog[1])]
 				elif String(prog[2]) == "profit":
@@ -1964,7 +2026,7 @@ func _fill_goals(body: VBoxContainer) -> void:
 			var l2 := Label.new()
 			l2.text = String(o["text"])
 			l2.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			l2.modulate = DIM if done else Color.WHITE
+			l2.add_theme_color_override("font_color", DIM if done else UiKit.TEXT)
 			cell = l2
 		var reward: Variant = ""
 		if int(o["reward"]) > 0:
@@ -2058,7 +2120,7 @@ func _fill_office(body: VBoxContainer) -> void:
 			_from_office = true
 			open_window(kind))
 		b.custom_minimum_size = Vector2(250, 34)
-	_text(body, "Walk away or close this window to get up.", Color(1, 1, 1, 0.6))
+	_text(body, "Walk away or close this window to get up.", DIM)
 
 
 ## A row at the head of a window opened from the office computer, back to it.
@@ -2120,17 +2182,15 @@ func _fill_notices(body: VBoxContainer) -> void:
 		var msg := Label.new()
 		msg.text = (who + ": " if who != "" and open else "") + shown
 		msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		msg.add_theme_color_override("font_color", MESSAGE_COLORS.get(kind, Color.WHITE) if not bool(n["minor"]) else DIM)
+		msg.add_theme_color_override("font_color", MESSAGE_COLORS.get(kind, UiKit.TEXT) if not bool(n["minor"]) else DIM)
 		var when := "%02d:%02d" % [minutes / 60, minutes % 60]
 		if int(n["day"]) != last_day:
 			when = "Day %d  %s" % [int(n["day"]), when]
 			last_day = int(n["day"])
 		var stripe := BAD if kind == "alert" else (WARN if kind == "warn" else Color(0, 0, 0, 0))
-		var r := UiKit.row(t, [mark, [when, DIM], msg], func() -> void:
+		UiKit.row(t, [mark, [when, DIM], msg], func() -> void:
 			_notice_open[key] = not open
 			_fill_window(), (who + "\n" if who != "" else "") + ("Click to open." if cut >= 0 and not open else ""), stripe)
-		if bool(n["minor"]):
-			r.modulate.a = 0.65
 	UiKit.note(body, "Newest first. Dimmed lines were handled by your staff and did not pop up. Click a line to read all of it.")
 
 
@@ -2308,7 +2368,7 @@ func _sell_button(row: HBoxContainer, key: String, price: int, problem: String, 
 			_fill_window(), problem if problem != "" else tip + (" Click again to sell." if sure else ""))
 	b.disabled = problem != ""
 	if sure:
-		b.modulate = WARN
+		b.add_theme_color_override("font_color", WARN)
 
 
 ## A nest of eggs in a park (Matt, 2026-12-13: "Let the player move/sell eggs
@@ -2608,7 +2668,7 @@ func _exhibit_card(body: VBoxContainer, e: Exhibit, brief: bool) -> void:
 		return
 	var draw := roundi((e.draw() - 1.0) * 100.0)
 	_text(body, "As an exhibit: %.1f / 10%s" % [e.mark, "" if draw == 0 else " (draws %s%d%% guests)" % ["+" if draw > 0 else "", draw]],
-		GOOD if e.mark >= 8.8 else (WARN if e.mark < 6.0 else Color.WHITE))
+		GOOD if e.mark >= 8.8 else (WARN if e.mark < 6.0 else UiKit.TEXT))
 	if not brief:
 		for key in Exhibit.SCORES:
 			_bar(body, String(Exhibit.SCORE_NAMES[key]), e.score(key))
@@ -2653,7 +2713,7 @@ func _fill_stock(body: VBoxContainer, a: Stock) -> void:
 	_info_title.text = a.display_name
 	var stock := Game.livestock
 	_text(body, "%s. %s." % [a.title(), "Born in the park" if a.born else ("Released by hand" if a.by_hand or (Game.reserve and a.feeder == null) else "Let out by a Livestock Feeder")], DIM)
-	_text(body, a.state_name(), BAD if a.dead else Color.WHITE)
+	_text(body, a.state_name(), BAD if a.dead else UiKit.TEXT)
 	if a.dead:
 		_text(body, "About %d kg of meat left." % roundi(maxf(0.0, a.meat)), DIM)
 		# Causes read "died of thirst", "starved", "shot", "killed by ...".
@@ -2754,7 +2814,7 @@ func _fill_building(body: VBoxContainer, b: Building) -> void:
 		fair.tooltip_text = "Guests think about $%d is fair. Tourists and happy guests pay more. Above about 130%% of fair most refuse.%s" % [b.fair_price(),
 			" The price applies to all %d of your %s buildings." % [same, b.data["name"]] if same > 1 else ""]
 		fair.mouse_filter = Control.MOUSE_FILTER_STOP
-		fair.modulate = DIM
+		fair.add_theme_color_override("font_color", DIM)
 		fair.add_theme_font_size_override("font_size", 13)
 		fair.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		fair.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -2829,7 +2889,7 @@ func _fill_building(body: VBoxContainer, b: Building) -> void:
 				if c.home == b:
 					_text(body, "  %s: %s" % [c.display_name, c.status], DIM)
 		"lodge":
-			_text(body, "Residents: %d of %d" % [b.residents, b.beds()], GOOD if b.residents > 0 else Color.WHITE)
+			_text(body, "Residents: %d of %d" % [b.residents, b.beds()], GOOD if b.residents > 0 else UiKit.TEXT)
 			_text(body, "Rent: $%d a day ($%d each)" % [b.residents * Staff.LODGE_RENT, Staff.LODGE_RENT])
 			var h := Game.staff.housing
 			if int(h["hotel"]) > 0:
@@ -2896,7 +2956,7 @@ func _fill_feedback(body: VBoxContainer) -> void:
 	body.add_child(head)
 	var big := _label(head, "%.1f" % Game.rating)
 	big.add_theme_font_size_override("font_size", 30)
-	big.modulate = ACCENT
+	big.add_theme_color_override("font_color", ACCENT)
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 0)
 	head.add_child(col)
@@ -2990,10 +3050,10 @@ func _fill_feedback(body: VBoxContainer) -> void:
 
 ## Colors of the finance categories in the Finances window's bars.
 const FINANCE_COLORS := {
-	"Tickets": Color(0.4, 0.8, 0.45), "Resort": Color(0.3, 0.65, 0.85), "Food & drink": Color(0.85, 0.75, 0.35),
-	"Souvenirs": Color(0.75, 0.5, 0.85), "Tours": Color(0.35, 0.8, 0.75), "Museum": Color(0.6, 0.7, 0.4), "Staff rent": Color(0.55, 0.6, 0.75),
-	"Upkeep": Color(0.9, 0.45, 0.35), "Salaries": Color(0.95, 0.65, 0.3), "Staff work": Color(0.8, 0.35, 0.5), "Staff transport": Color(0.6, 0.45, 0.8),
-	"Compensation": Color(0.7, 0.25, 0.25), "Marketing": Color(0.95, 0.5, 0.65)}
+	"Tickets": Palette.JADE, "Resort": Palette.SEA_TRIM, "Food & drink": Palette.OCHRE_LIGHT,
+	"Souvenirs": Palette.HEATHER, "Tours": Palette.SHALLOWS, "Museum": Palette.LEAF, "Staff rent": Palette.SLATE_BLUE,
+	"Upkeep": Palette.MADDER_RED, "Salaries": Palette.AMBER, "Staff work": Palette.ROSE, "Staff transport": Palette.VIOLET_SHADE,
+	"Compensation": Palette.STAINED_TIMBER, "Marketing": Palette.MADDER}
 
 
 func _fill_finances(body: VBoxContainer) -> void:
@@ -3018,7 +3078,7 @@ func _fill_finances(body: VBoxContainer) -> void:
 		UiKit.section(body, "Yesterday's operating profit")
 		var big := _label(body, "%s$%s" % ["" if Game.last_profit >= 0 else "-", thousands(absi(Game.last_profit))])
 		big.add_theme_font_size_override("font_size", 24)
-		big.modulate = GOOD if Game.last_profit >= 0 else BAD
+		big.add_theme_color_override("font_color", GOOD if Game.last_profit >= 0 else BAD)
 		var most := maxf(inc_total, run_total)
 		for pair: Array in [["Income", inc, inc_total], ["Running costs", run, run_total]]:
 			var line := HBoxContainer.new()
@@ -3048,7 +3108,7 @@ func _fill_finances(body: VBoxContainer) -> void:
 			var fig := _label(line, "$%s" % thousands(int(pair[2])))
 			fig.custom_minimum_size = Vector2(90, 0)
 			fig.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-			fig.modulate = DIM
+			fig.add_theme_color_override("font_color", DIM)
 		UiKit.note(body, "Income minus running costs: building and research are left out. Upkeep and salaries are charged at the end of each day. Point at a bar for its parts.")
 	UiKit.section(body, "By category")
 	var cats := {}
@@ -3105,7 +3165,7 @@ func _fill_building_table(body: VBoxContainer) -> void:
 	body.add_child(grid)
 	for head: String in ["", "Income", "Cost", "Profit", "%d-day income" % Building.DAYS_KEPT, "Sold", "Refused"]:
 		var hl := _label(grid, head)
-		hl.modulate = DIM
+		hl.add_theme_color_override("font_color", DIM)
 		hl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	for b in rows:
 		if b.days.is_empty():
@@ -3121,12 +3181,12 @@ func _fill_building_table(body: VBoxContainer) -> void:
 		_money_cell(grid, b.profit())
 		var avg := _label(grid, "$%s" % thousands(roundi(b.mean(0))))
 		avg.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		avg.modulate = DIM
+		avg.add_theme_color_override("font_color", DIM)
 		var sold := _label(grid, str(int(day[1])))
 		sold.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		var refused := _label(grid, str(int(day[2])) if int(day[2]) > 0 else "-")
 		refused.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		refused.modulate = WARN if int(day[2]) > int(day[1]) / 3 and int(day[2]) > 2 else DIM
+		refused.add_theme_color_override("font_color", WARN if int(day[2]) > int(day[1]) / 3 and int(day[2]) > 2 else DIM)
 	_text(body, "Worst first. Cost is upkeep plus the wages of those who work there. The map's Takings view shows where the money is made.", DIM)
 
 
@@ -3144,7 +3204,7 @@ func _building_books(body: VBoxContainer, b: Building) -> void:
 
 func _money_cell(grid: GridContainer, v: int) -> void:
 	var l := _label(grid, ("+$" if v > 0 else "$") + thousands(v) if v != 0 else "-")
-	l.modulate = GOOD if v > 0 else (BAD if v < 0 else DIM)
+	l.add_theme_color_override("font_color", GOOD if v > 0 else (BAD if v < 0 else DIM))
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	l.custom_minimum_size = Vector2(100, 0)
 
@@ -3184,7 +3244,7 @@ func _fill_reserve(body: VBoxContainer) -> void:
 	body.add_child(grid)
 	# Young count under their sex (Matt, 2026-12-11: no Young column).
 	for head: String in ["Species", "Males", "Females", "Eggs", "Herds"]:
-		_label(grid, head).modulate = DIM
+		_label(grid, head).add_theme_color_override("font_color", DIM)
 	for sp: String in Game.SPECIES:
 		var m := 0
 		var f := 0
@@ -3205,7 +3265,7 @@ func _fill_reserve(body: VBoxContainer) -> void:
 		name_l.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		name_l.flat = true
 		if m + f + young == 0:
-			name_l.modulate = DIM
+			name_l.add_theme_color_override("font_color", DIM)
 			name_l.disabled = true
 		for v: int in [m, f, w.eggs(sp), herds]:
 			var l := _label(grid, str(v) if m + f + young + w.eggs(sp) > 0 else "-")
@@ -3227,7 +3287,7 @@ func _fill_reserve(body: VBoxContainer) -> void:
 		name_l.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		name_l.flat = true
 		if m + f + young == 0:
-			name_l.modulate = DIM
+			name_l.add_theme_color_override("font_color", DIM)
 			name_l.disabled = true
 		for v: int in [m, f, -1, herds.size()]:
 			var l := _label(grid, str(v) if v >= 0 and m + f + young > 0 else "-")
@@ -3243,7 +3303,7 @@ func _fill_reserve(body: VBoxContainer) -> void:
 		body.add_child(ng)
 		for row: Array in notes:
 			var who: Dinosaur = row[1]
-			_label(ng, String(row[0])).modulate = DIM
+			_label(ng, String(row[0])).add_theme_color_override("font_color", DIM)
 			var b := _button(ng, who.display_name, func() -> void:
 				if is_instance_valid(who) and not who.dead:
 					Game.select(who)
@@ -3266,10 +3326,10 @@ func _eco_series() -> Array:
 	var out: Array = [["herbivores", "Herbivores", GOOD], ["carnivores", "Carnivores", BAD]]
 	var hues := 0
 	for sp: String in Game.SPECIES:
-		out.append([sp, String(Game.SPECIES[sp]["name"]), Color.from_hsv(fmod(0.08 + hues * 0.618, 1.0), 0.55, 0.95)])
+		out.append([sp, String(Game.SPECIES[sp]["name"]), Color.from_hsv(fmod(0.08 + hues * 0.618, 1.0), 0.55, 0.50)])
 		hues += 1
 	for kind in Livestock.KINDS:
-		out.append([kind, String(Stock.KINDS[kind]["plural"]).capitalize(), Color.from_hsv(fmod(0.08 + hues * 0.618, 1.0), 0.35, 0.85)])
+		out.append([kind, String(Stock.KINDS[kind]["plural"]).capitalize(), Color.from_hsv(fmod(0.08 + hues * 0.618, 1.0), 0.35, 0.45)])
 		hues += 1
 	out.append(["born", "Born in the day", ACCENT])
 	out.append(["died", "Died in the day", DIM])
@@ -3294,12 +3354,15 @@ func _fill_ecosystem(body: VBoxContainer, w: Wildlife) -> void:
 			_fill_window())
 		b.toggle_mode = true
 		b.button_pressed = eco_shown.get(key, false)
-		b.add_theme_color_override("font_color", s[2])
-		b.add_theme_color_override("font_pressed_color", s[2])
-		b.add_theme_color_override("font_hover_color", (s[2] as Color).lightened(0.3))
-		b.add_theme_color_override("font_hover_pressed_color", (s[2] as Color).lightened(0.3))
-		if not eco_shown.get(key, false):
-			b.modulate = Color(1, 1, 1, 0.55)
+		var swatch := ColorRect.new()
+		swatch.color = s[2]
+		swatch.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		swatch.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
+		swatch.offset_left = 3
+		swatch.offset_right = 7
+		swatch.offset_top = 4
+		swatch.offset_bottom = -4
+		b.add_child(swatch)
 	var g := Graph.new()
 	g.setup(w.history, lines)
 	g.shared = true
@@ -3443,7 +3506,7 @@ func _fill_dinos(body: VBoxContainer) -> void:
 		for d: Dinosaur in list:
 			var problems := d.problems()
 			var tip: Array[String] = []
-			var name_color := Color.WHITE
+			var name_color := UiKit.TEXT
 			var stripe := Color(0, 0, 0, 0)
 			if d.dead or d.loose:
 				stripe = BAD
@@ -3492,7 +3555,7 @@ func _fill_dinos(body: VBoxContainer) -> void:
 		for nest: Dictionary in laid.get(key, []):
 			var nn := Nest.new(nest)
 			var left := float(nest["left"])
-			var cells: Array = [["%s, %d egg%s" % [nn.title(), nn.eggs(), "" if nn.eggs() == 1 else "s"], Color.WHITE], "", "", "", "",
+			var cells: Array = [["%s, %d egg%s" % [nn.title(), nn.eggs(), "" if nn.eggs() == 1 else "s"], UiKit.TEXT], "", "", "", "",
 				["Hatches today" if left < 1.0 else "%d day%s to hatch" % [roundi(left), "" if roundi(left) == 1 else "s"], DIM]]
 			if acts:
 				var move := HBoxContainer.new()
@@ -3530,6 +3593,7 @@ func _fill_hatching(body: VBoxContainer) -> void:
 		hb.text = "Hatch  $%s" % thousands(int(info["cost"]))
 		hb.focus_mode = Control.FOCUS_NONE
 		hb.tooltip_text = problem if problem != "" else String(info["desc"])
+		hb.theme_type_variation = "PlateAction"
 		hb.disabled = problem != ""
 		hb.pressed.connect(hatch)
 		var release_cell: Variant = ""
@@ -3538,7 +3602,7 @@ func _fill_hatching(body: VBoxContainer) -> void:
 			rb.text = "Release (%d)" % waiting_n
 			rb.focus_mode = Control.FOCUS_NONE
 			rb.tooltip_text = "Click, then right-click inside an enclosure to release the hatchling."
-			rb.modulate = GOOD
+			rb.theme_type_variation = "PlateAction"
 			rb.pressed.connect(func() -> void:
 				build_tool.set_tool("dino", sp)
 				_toggle_window("dinos"))
@@ -3553,7 +3617,7 @@ func _fill_hatching(body: VBoxContainer) -> void:
 			sell_cell = sb
 		var diet := String(info["diet"])
 		var chip := UiKit.chip(diet, BAD if diet == "carnivore" else GOOD)
-		UiKit.row(t, [[String(info["name"]), DIM if problem != "" else Color.WHITE], chip, [str(int(have.get(sp, 0))), DIM], hb, release_cell, sell_cell],
+		UiKit.row(t, [[String(info["name"]), DIM if problem != "" else UiKit.TEXT], chip, [str(int(have.get(sp, 0))), DIM], hb, release_cell, sell_cell],
 			Callable(), (problem + "\n" if problem != "" else "") + String(info["desc"]))
 	if t == null:
 		_text(body, "No species can be hatched yet. Paleontology shows how far each genome has come.", DIM)
@@ -3597,7 +3661,7 @@ func _fill_development(body: VBoxContainer) -> void:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		if problem.begins_with("Needs"):
-			l.modulate = DIM
+			l.add_theme_color_override("font_color", DIM)
 	if todo == 0:
 		_text(body, "Everything has been developed.", GOOD)
 
@@ -3770,7 +3834,7 @@ func _fill_species_strip(body: VBoxContainer) -> void:
 		var step: Dictionary = steps[sp]
 		var tile := PanelContainer.new()
 		var st := StyleBoxFlat.new()
-		st.bg_color = Color(1, 1, 1, 0.12) if sp == paleo_pick else Color(1, 1, 1, 0.04)
+		st.bg_color = UiKit.ROW_HOVER if sp == paleo_pick else UiKit.ROW_ODD
 		st.set_corner_radius_all(6)
 		st.content_margin_top = 4
 		st.content_margin_bottom = 4
@@ -3793,7 +3857,7 @@ func _fill_species_strip(body: VBoxContainer) -> void:
 		var ring := GenomeRing.new(48.0)
 		ring.share = float(r.genome[sp])
 		ring.mark = Game.HATCH_GENOME
-		ring.color = GOOD if r.can_breed(sp) else (Color(0.95, 0.45, 0.35) if info["diet"] == "carnivore" else ACCENT)
+		ring.color = GOOD if r.can_breed(sp) else (Palette.MADDER_RED if info["diet"] == "carnivore" else ACCENT)
 		ring.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		col.add_child(ring)
 		for t: Array in [[String(info["name"]), UiKit.TEXT, 11], [String(step["text"]), step["color"], 11]]:
@@ -3953,10 +4017,10 @@ static func _study_slot_line(body: VBoxContainer) -> void:
 static func _study_kind(id: String) -> Array:
 	var info: Dictionary = Game.PALEO[id]
 	if info.has("site"):
-		return ["Survey", Color(0.55, 0.75, 1.0)]
+		return ["Survey", Palette.SEA_TRIM]
 	if info.has("species"):
 		return ["Embryology", ACCENT]
-	return ["Field work", Color(0.8, 0.65, 1.0)]
+	return ["Field work", Palette.VIOLET_SHADE]
 
 
 ## The foot of a study, on its own card or a dig site's: its progress while
@@ -4057,9 +4121,9 @@ static func _study_blocker(id: String) -> String:
 
 
 ## A color for each species, for the dig sites' finds.
-const SPECIES_COLORS := [Color(0.55, 0.8, 0.45), Color(0.95, 0.45, 0.35), Color(0.75, 0.85, 0.45), Color(0.45, 0.7, 0.65),
-	Color(0.9, 0.7, 0.35), Color(0.9, 0.35, 0.5), Color(0.6, 0.6, 0.45), Color(0.65, 0.55, 0.9),
-	Color(0.45, 0.65, 0.95), Color(0.85, 0.85, 0.6), Color(0.95, 0.6, 0.25), Color(0.8, 0.3, 0.3)]
+const SPECIES_COLORS := [Palette.LEAF, Palette.MADDER_RED, Palette.DRY_GRASS, Palette.JADE,
+	Palette.OCHRE_LIGHT, Palette.ROSE, Palette.OLIVE, Palette.HEATHER,
+	Palette.SLATE_BLUE, Palette.KHAKI, Palette.PACKED_EARTH, Palette.MADDER]
 
 
 ## The Dig sites tab: a card per site with what its fossils are likely to be.
@@ -4130,6 +4194,12 @@ func _fill_digs(body: VBoxContainer) -> void:
 
 # --- Frame update ------------------------------------------------------------
 
+# Changing an override invalidates the control's theme and layout.
+func _status_color(control: Control, color: Color) -> void:
+	if control.get_theme_color("font_color") != color:
+		control.add_theme_color_override("font_color", color)
+
+
 func _process(delta: float) -> void:
 	_update_desk()
 	_update_walk()
@@ -4139,7 +4209,7 @@ func _process(delta: float) -> void:
 	if _wild != null:
 		_wild.text = "Dinosaurs %d" % Game.alive_dinosaurs()
 	_money.text = "$%s" % thousands(Game.money)
-	_money.modulate = BAD if Game.money < 0 else Color.WHITE
+	_status_color(_money, BAD if Game.money < 0 else UiKit.TEXT)
 	var minutes := Game.clock_minutes()
 	var wet := Season.wet()
 	_clock.text = "Day %d, %s season  %02d:%02d  %s" % [Game.day, "wet" if wet else "dry", minutes / 60, minutes % 60, Game.events.weather_name()]
@@ -4147,10 +4217,10 @@ func _process(delta: float) -> void:
 	if grow != _clock_grow:
 		_clock_grow = grow
 		_clock.tooltip_text = Season.summary()
-	_clock.modulate = WARN if Game.events.is_stormy() else Color.WHITE
+	_status_color(_clock, WARN if Game.events.is_stormy() else UiKit.TEXT)
 	_guests.text = "Guests %d%s" % [Game.visitors.size(), "  (closed)" if Game.closed else ""]
 	_rating.text = "Rating %.1f" % Game.rating if Game.has_rating() else "Rating -"
-	_rating.modulate = Color.WHITE if not Game.has_rating() else (GOOD if Game.rating >= 3.5 else (WARN if Game.rating >= 2.0 else BAD))
+	_status_color(_rating, UiKit.TEXT if not Game.has_rating() else (GOOD if Game.rating >= 3.5 else (WARN if Game.rating >= 2.0 else BAD)))
 	_fps.visible = Settings.show_stats
 	if Settings.show_stats:
 		_fps.text = "%d fps  %d draws  %dk tris  " % [Engine.get_frames_per_second(),
@@ -4436,9 +4506,9 @@ func _clear(box: Node) -> void:
 	UiKit.clear(box)
 
 
-func _text(parent: Node, text: String, color := Color.WHITE) -> Label:
+func _text(parent: Node, text: String, color := UiKit.TEXT) -> Label:
 	var l := _label(parent, text)
-	l.modulate = color
+	l.add_theme_color_override("font_color", color)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.custom_minimum_size = Vector2(280, 0)
 	return l
@@ -4453,8 +4523,8 @@ func _bar(parent: Node, name: String, value: float, name_width := 96, suffix := 
 func _on_message(text: String, kind: String) -> void:
 	var l := Label.new()
 	l.text = text
-	l.modulate = MESSAGE_COLORS.get(kind, Color.WHITE)
-	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	l.add_theme_color_override("font_color", Palette.PLATE_PAPER)
+	l.add_theme_color_override("font_outline_color", MESSAGE_COLORS.get(kind, UiKit.TEXT))
 	l.add_theme_constant_override("outline_size", 4)
 	_messages.add_child(l)
 	while _messages.get_child_count() > 7:
@@ -4498,7 +4568,7 @@ func _update_toast(delta: float) -> void:
 		_toast.add_child(row)
 		row.add_child(Achievements.medal(true, false))
 		var l := _label(row, "Achievement:  %s" % a["title"])
-		l.modulate = ACCENT
+		l.add_theme_color_override("font_color", ACCENT)
 		_toast_t = 0.0
 		Audio.ui("msg_good")
 		return
@@ -4556,7 +4626,7 @@ func show_welcome() -> void:
 		var says := VBoxContainer.new()
 		row.add_child(says)
 		var who := _label(says, String(part[1]))
-		who.modulate = DIM
+		who.add_theme_color_override("font_color", DIM)
 		who.add_theme_font_size_override("font_size", 13)
 		var text := _label(says, String(part[2]))
 		text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -4604,7 +4674,7 @@ func _on_action_message(msg: Dictionary) -> void:
 		across.add_child(col)
 	else:
 		p.add_child(col)
-	var color: Color = MESSAGE_COLORS.get(String(msg.get("kind", "info")), Color.WHITE)
+	var color: Color = MESSAGE_COLORS.get(String(msg.get("kind", "info")), UiKit.TEXT)
 	var head := HBoxContainer.new()
 	col.add_child(head)
 	if msg.has("icon") and not face:
@@ -4616,13 +4686,13 @@ func _on_action_message(msg: Dictionary) -> void:
 	var who: Label = null
 	if msg.has("from"):
 		who = _label(head, String(msg["from"]) + ":")
-		who.modulate = DIM
+		who.add_theme_color_override("font_color", DIM)
 		who.add_theme_font_size_override("font_size", 13)
 		# The face says who it is until the card is opened.
 		who.visible = not face
 	if msg.has("title"):
 		var t := _label(head, String(msg["title"]))
-		t.modulate = color
+		t.add_theme_color_override("font_color", color)
 		t.add_theme_font_size_override("font_size", 14)
 		# One width whatever the title: a long one is cut short until opened.
 		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -4806,7 +4876,7 @@ func _fill_answers(body: VBoxContainer, m: Manager) -> void:
 		var newest := k == m.asked.size() - 1
 		var asked := _text(body, "You: %s" % String(a["q"]), DIM)
 		asked.add_theme_font_size_override("font_size", 13)
-		var said := _text(body, "%s: %s" % [m.person_name, String(a["text"])], Color.WHITE if newest else DIM)
+		var said := _text(body, "%s: %s" % [m.person_name, String(a["text"])], UiKit.TEXT if newest else DIM)
 		said.add_theme_font_size_override("font_size", 14)
 		if newest:
 			var buttons := HBoxContainer.new()
@@ -4858,7 +4928,7 @@ func _fill_manager(body: VBoxContainer) -> void:
 func _fill_advice(body: VBoxContainer, m: Advisor) -> void:
 	# Cards (2026-12-12): the edge and the tag say how pressing it is.
 	var labels := ["Suggestion", "Worth doing", "Important", "Urgent"]
-	var colors := [DIM, Color(0.55, 0.75, 0.95), WARN, BAD]
+	var colors := [DIM, Palette.VIOLET_SHADE, WARN, BAD]
 	for it: Dictionary in m.items:
 		var prio := clampi(int(it["prio"]), 0, 3)
 		var card := UiKit.stripe_card(body, colors[prio])
@@ -4866,11 +4936,11 @@ func _fill_advice(body: VBoxContainer, m: Advisor) -> void:
 		top.add_theme_constant_override("separation", 8)
 		card.add_child(top)
 		var title := _label(top, String(it["title"]))
-		title.modulate = colors[prio] if prio >= 2 else ACCENT
+		title.add_theme_color_override("font_color", colors[prio] if prio >= 2 else ACCENT)
 		title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		top.add_child(UiKit.chip(String(labels[prio]), colors[prio]))
-		var why := _text(card, String(it["text"]), Color(0.85, 0.88, 0.86))
+		var why := _text(card, String(it["text"]), UiKit.TEXT)
 		why.add_theme_font_size_override("font_size", 14)
 		var buttons := HBoxContainer.new()
 		buttons.add_theme_constant_override("separation", 6)

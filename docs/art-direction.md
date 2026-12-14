@@ -118,6 +118,7 @@ The interface looks like the plates of a natural-history book: warm paper, ink a
 - **Type:** a display serif for names and titles (italic, deep teal), a humanist sans for everything else, figures with tabular numerals. Both open-licensed (SIL OFL), checked in under `assets/fonts/` with their licenses. The mock-up used Fraunces and Source Sans 3.
 - **Bars and states:** good is deep teal to jade, warning is umber to ochre, danger is madder red.
 - **Buttons:** the main action filled deep teal with paper text, the others outlined in deep teal.
+- Codex, 2026-12-14 (pending review). Use Source Sans 3 at weight 500 for small tabular figures and Fraunces Italic at weight 600 for plate titles. Darken warning text to umber and jade text toward teal for contrast. Keep ochre on borders and meters. Use paper lettering with an ink outline for notices drawn straight over the world.
 - **Icons:** one set, inked lines of one weight in ink color. No emoji, no mixed styles.
 - **Portraits:** Dave, Paula and the staff painted in the same hand as the world, like plate illustrations.
 - **First person** keeps the interface to what is needed, in the same style.
@@ -166,7 +167,7 @@ The style guide above came first (2026-12-14). The work after it runs as tasks f
 2. Done 2026-12-14 (grok-3, `461a35d`; see "Light in code"; layered ground haze still open): the grade as a 3D table (`Environment.adjustment_color_correction`: it works in the Compatibility renderer), the lower sun, a painted sky, and haze that builds along the ground with distance rather than with camera height (depth fog alone washes out the strategy view: the prototype's denser fog did).
 3. Briefs and the park buildings done 2026-12-14 (codex-5, `1ec72cf`..`1213081`: 35 models in the new look, edit route from the menu picture preferred, `tools/environment/README.md`); trees, furniture, props, people and dinosaurs still to come. New fal style briefs in `tools/environment/generate.py` (they still say "early-2000s console game" until then), then new assets in batches: buildings, trees, furniture and props, people; dinosaurs last.
 4. Contact shading: baked occlusion in models, darker ground under buildings and animals.
-5. The interface theme: the typefaces, one icon set, plate panels, painted portraits.
+5. Museum plates (codex-7, 2026-12-14) bring the typefaces and panel theme to the Esc menu, management windows and inspector. One icon set and painted portraits remain.
 6. Procedural textures (`util/tex.gd`) painted with strokes, and mountains retextured by slope and strata with a finer mesh.
 7. The brush filter, a High and Ultra extra: a real post pass after the transparent objects (see the prototype note below), measured on `dellpc` before it ships.
 

@@ -3,7 +3,7 @@ class_name Readout
 ## key figures in boxes at the top, two bars a row under it, and lines whose
 ## explanation is in a tooltip, marked with a small "i". In the look of UiKit.
 ##
-##   Readout.stats(body, [["Age", "4 days"], ["Weight", "2.1 t", Color.WHITE, "Build 1.04"]])
+##   Readout.stats(body, [["Age", "4 days"], ["Weight", "2.1 t", UiKit.TEXT, "Build 1.04"]])
 ##   Readout.bars(body, [["Health", d.health], ["Fed", 1.0 - d.hunger]])
 ##   Readout.line(body, "As an exhibit 7.4 / 10", "Visibility: ...")
 
@@ -16,7 +16,7 @@ static func stats(parent: Node, items: Array) -> HBoxContainer:
 	for it: Array in items:
 		var p := PanelContainer.new()
 		var st := StyleBoxFlat.new()
-		st.bg_color = Color(1, 1, 1, 0.06)
+		st.bg_color = UiKit.ROW_ODD
 		st.set_corner_radius_all(4)
 		st.content_margin_left = 6
 		st.content_margin_right = 6
@@ -82,17 +82,17 @@ static func line(parent: Node, text: String, tip := "", color := UiKit.TEXT, siz
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	h.add_child(l)
 	if tip != "":
-		var g := UiKit.glyph("info", Color(0.72, 0.76, 0.74, 0.8), 13)
+		var g := UiKit.glyph("info", UiKit.DIM, 13)
 		g.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 		h.add_child(g)
 	return h
 
 
-## A dark, rounded box to hold a card's rows (a study, a dig site, a species).
+## A shaded box to hold a card's rows (a study, a dig site, a species).
 static func card(parent: Node, border := Color(0, 0, 0, 0), tip := "") -> VBoxContainer:
 	var p := PanelContainer.new()
 	var st := StyleBoxFlat.new()
-	st.bg_color = Color(1, 1, 1, 0.045)
+	st.bg_color = UiKit.ROW_ODD
 	st.set_corner_radius_all(6)
 	st.content_margin_left = 8
 	st.content_margin_right = 8

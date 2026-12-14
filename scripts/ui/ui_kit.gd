@@ -13,23 +13,28 @@ class_name UiKit
 ## [title, width, align]: width 0 takes the room left, align "l" (default),
 ## "c" or "r". Explanations belong in tooltips (`tip`), not in the window.
 
-const HEAD := Color(0.6, 0.64, 0.6)
-const TEXT := Color(0.92, 0.94, 0.92)
-const DIM := Color(0.72, 0.76, 0.74)
-const GOOD := Color(0.55, 0.95, 0.55)
-const BAD := Color(1.0, 0.5, 0.45)
-const WARN := Color(1.0, 0.85, 0.35)
-const ACCENT := Color(0.98, 0.78, 0.36)
-const ROW_ODD := Color(1, 1, 1, 0.035)
-const ROW_EVEN := Color(1, 1, 1, 0.0)
-const ROW_HOVER := Color(0.98, 0.78, 0.36, 0.14)
+const HEAD := Palette.DEEP_TEAL
+const TEXT := Palette.INK
+const DIM := Color("#554b3f")
+const GOOD := Color("#205644")
+const BAD := Color("#913523")
+const WARN := Palette.UMBER
+const ACCENT := Palette.DEEP_TEAL
+const ROW_ODD := Color(Palette.INK, 0.05)
+const ROW_EVEN := Color.TRANSPARENT
+const ROW_HOVER := Color(Palette.OCHRE_LIGHT, 0.18)
+const TRACK := Palette.LIMESTONE
 const SMALL := 13
 const TINY := 12
 
 
 ## Red through amber to green for a share that is good when full.
 static func need_color(v: float) -> Color:
-	return Color(0.9, 0.3, 0.25).lerp(Color(0.35, 0.85, 0.4), clampf(v, 0.0, 1.0))
+	if v < 0.25:
+		return Palette.MADDER_RED
+	if v < 0.6:
+		return Palette.UMBER.lerp(Palette.OCHRE_LIGHT, inverse_lerp(0.25, 0.6, v))
+	return Palette.DEEP_TEAL.lerp(Palette.JADE, inverse_lerp(0.6, 1.0, minf(v, 1.0)))
 
 
 ## A small-caps heading over a group of rows, as in the Controls tab.
@@ -183,7 +188,7 @@ static func mini_bar(value: float, width := 56, color := Color(0, 0, 0, 0), heig
 	bar.custom_minimum_size = Vector2(width, height)
 	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var bg := StyleBoxFlat.new()
-	bg.bg_color = Color(1, 1, 1, 0.08)
+	bg.bg_color = TRACK
 	bg.set_corner_radius_all(3)
 	var fill := StyleBoxFlat.new()
 	fill.bg_color = color if color.a > 0.0 else need_color(value)
@@ -222,7 +227,7 @@ static func meter(parent: Node, name: String, value: float, name_width := 96, su
 static func chip(text: String, color := ACCENT, tip := "") -> PanelContainer:
 	var p := PanelContainer.new()
 	var c := color
-	c.a = 0.16
+	c.a = 0.07
 	var st := _style(c, 9, 7)
 	st.border_color = Color(color.r, color.g, color.b, 0.45)
 	st.set_border_width_all(1)
@@ -233,7 +238,7 @@ static func chip(text: String, color := ACCENT, tip := "") -> PanelContainer:
 	var l := Label.new()
 	l.text = text
 	l.add_theme_font_size_override("font_size", SMALL)
-	l.add_theme_color_override("font_color", color.lerp(Color.WHITE, 0.25))
+	l.add_theme_color_override("font_color", color.lerp(TEXT, 0.25))
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.add_child(l)
 	return p
@@ -339,7 +344,7 @@ static func _small_button(text: String, cb: Callable, tip: String) -> Button:
 
 ## A card with a colored edge on its left (a piece of advice by priority).
 ## Returns the column inside it to fill.
-static func stripe_card(parent: Node, stripe: Color, bg := Color(1, 1, 1, 0.045)) -> VBoxContainer:
+static func stripe_card(parent: Node, stripe: Color, bg := ROW_ODD) -> VBoxContainer:
 	var p := PanelContainer.new()
 	var st := _style(bg, 6, 10)
 	st.content_margin_top = 6
@@ -400,7 +405,7 @@ static func modal(parent: Node, title: String, body: Variant, buttons: Array, pa
 	var t := Label.new()
 	t.text = title
 	t.add_theme_font_size_override("font_size", 22)
-	t.add_theme_color_override("font_color", Hud.ACCENT)
+	t.theme_type_variation = "PlateTitle"
 	col.add_child(t)
 	if body is Control:
 		col.add_child(body as Control)
@@ -417,6 +422,8 @@ static func modal(parent: Node, title: String, body: Variant, buttons: Array, pa
 	for b: Array in buttons:
 		var btn := Button.new()
 		btn.text = String(b[0])
+		if buttons.size() == 1:
+			btn.theme_type_variation = "PlateAction"
 		btn.focus_mode = Control.FOCUS_NONE
 		if b.size() > 2:
 			btn.tooltip_text = String(b[2])
@@ -550,7 +557,7 @@ class Bar extends Control:
 	func _draw() -> void:
 		var h := minf(size.y, 12.0)
 		var y := (size.y - h) * 0.5
-		draw_rect(Rect2(0, y, size.x, h), Color(1, 1, 1, 0.05))
+		draw_rect(Rect2(0, y, size.x, h), TRACK)
 		if share > 0.0:
 			draw_rect(Rect2(0, y, maxf(2.0, size.x * clampf(share, 0.0, 1.0)), h), color)
 
@@ -563,7 +570,7 @@ class Stack extends Control:
 		var total := 0.0
 		for p: Array in parts:
 			total += maxf(0.0, float(p[1]))
-		draw_rect(Rect2(Vector2.ZERO, size), Color(1, 1, 1, 0.05))
+		draw_rect(Rect2(Vector2.ZERO, size), TRACK)
 		if total <= 0.0:
 			return
 		var x := 0.0
@@ -597,12 +604,12 @@ class Glyph extends Control:
 			"alert":
 				var tri := PackedVector2Array([c + Vector2(0, -r), c + Vector2(r, r * 0.8), c + Vector2(-r, r * 0.8)])
 				draw_colored_polygon(tri, color)
-				draw_line(c + Vector2(0, -r * 0.35), c + Vector2(0, r * 0.25), Color(0, 0, 0, 0.8), maxf(1.5, s * 0.1))
-				draw_circle(c + Vector2(0, r * 0.55), maxf(0.8, s * 0.05), Color(0, 0, 0, 0.8))
+				draw_line(c + Vector2(0, -r * 0.35), c + Vector2(0, r * 0.25), Palette.PLATE_PAPER, maxf(1.5, s * 0.1))
+				draw_circle(c + Vector2(0, r * 0.55), maxf(0.8, s * 0.05), Palette.PLATE_PAPER)
 			"info":
 				draw_circle(c, r, color)
-				draw_line(c + Vector2(0, -r * 0.05), c + Vector2(0, r * 0.55), Color(0, 0, 0, 0.8), maxf(1.5, s * 0.1))
-				draw_circle(c + Vector2(0, -r * 0.45), maxf(0.8, s * 0.06), Color(0, 0, 0, 0.8))
+				draw_line(c + Vector2(0, -r * 0.05), c + Vector2(0, r * 0.55), Palette.PLATE_PAPER, maxf(1.5, s * 0.1))
+				draw_circle(c + Vector2(0, -r * 0.45), maxf(0.8, s * 0.06), Palette.PLATE_PAPER)
 			"cross":
 				draw_circle(c, r, Color(color.r, color.g, color.b, 0.22))
 				draw_line(c + Vector2(-r, -r) * 0.45, c + Vector2(r, r) * 0.45, color, maxf(1.5, s * 0.12))

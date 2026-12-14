@@ -7,10 +7,10 @@ extends Control
 
 const TOP := 4.0
 const BOTTOM := 15.0
-const GOOD := Color(0.35, 0.78, 0.42)
-const BAD := Color(0.86, 0.36, 0.3)
-const MARK := Color(1.0, 0.82, 0.35, 0.9)
-const TEXT := Color(0.72, 0.76, 0.74)
+const GOOD := Palette.JADE
+const BAD := Palette.MADDER_RED
+const MARK := Palette.OCHRE_LIGHT
+const TEXT := UiKit.TEXT
 
 var days: Array = []      # rows [income, customers, refusals, cost], oldest first
 var last_day := 0         # the day of the newest row
@@ -63,7 +63,7 @@ func _get_tooltip(at: Vector2) -> String:
 
 func _draw() -> void:
 	var h := size.y - TOP - BOTTOM
-	draw_rect(Rect2(0, TOP - 2.0, size.x, h + 4.0), Color(0, 0, 0, 0.25))
+	draw_rect(Rect2(0, TOP - 2.0, size.x, h + 4.0), UiKit.ROW_ODD)
 	var font := get_theme_default_font()
 	if days.is_empty():
 		draw_string(font, Vector2(6, TOP + h * 0.5 + 4.0), "Its days appear here after the first.", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, TEXT)
@@ -84,10 +84,10 @@ func _draw() -> void:
 			col = col.lightened(0.25)
 		draw_rect(Rect2(x - bw * 0.5, TOP + h - bh, bw, bh), col)
 		var cy := TOP + h - h * cost / most
-		draw_line(Vector2(x - bw * 0.5 - 3.0, cy), Vector2(x + bw * 0.5 + 3.0, cy), Color(1, 1, 1, 0.85), 2.0)
+		draw_line(Vector2(x - bw * 0.5 - 3.0, cy), Vector2(x + bw * 0.5 + 3.0, cy), Palette.INK, 2.0)
 		var d := _day_of(k)
 		if d == changed:
 			draw_line(Vector2(x - w * 0.5 + 1.0, TOP - 2.0), Vector2(x - w * 0.5 + 1.0, TOP + h + 2.0), MARK, 2.0)
 		var label := str(d)
 		var tw := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
-		draw_string(font, Vector2(x - tw * 0.5, size.y - 2.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, TEXT if k != _hover else Color.WHITE)
+		draw_string(font, Vector2(x - tw * 0.5, size.y - 2.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, TEXT if k != _hover else UiKit.TEXT)
