@@ -1,0 +1,27 @@
+# Handoff: Living Paleoart build-out (lead)
+
+Status: open (the style guide is done; the build-out runs as Codex and Grok Build tasks, Claude reviews)
+
+## Done
+- 4211675: claim.
+- The next commit: the style guide in `docs/art-direction.md` ("Style guide: Living Paleoart": five checks, the palette table with limits, light, surfaces, shapes, foliage, sky, haze and water, animals and people, the museum-plate interface, what every preset keeps, off-model, checking new art) and the order of work rewritten as tasks. The done options handoff `art-direction.md` deleted (its lasting content was already in `docs/art-direction.md`). Tasks written in `docs/handoffs/assignments.md`: codex-3 (palette in one place), grok-3 (grade, sun, sky, haze), queued: fal briefs and the first building batch, then the interface theme.
+
+## Measured
+- Nothing: docs only. Adjustments are already on in `main._setup_environment` (saturation and contrast 1.06), so the grade's table adds one lookup a pixel to a pass that already runs.
+
+## Choices made (not confirmed by Matt)
+- Every palette value beyond the six core colors of the options page: ground, water, sky, outpost paints, signal colors, clothes, hides, flowers, and the limits (large surfaces at most 0.6 saturation, value 0.12 to 0.92; accents up to 0.8).
+- Hazard bands in ochre and ink, road paint in cream, staff in khaki with deep teal.
+- A lower sun (at most about 55 degrees), the museum-plate interface details, the order of tasks and the split between the agents.
+- The fal work as an agent task with a $25 stop, by the coordinator's note.
+
+## fal spend
+- This thread: $0. Matt added $50 on 2026-12-14 for the art identity. Each fal task logs its own spend in its handoff; the coordinator tells Matt when the total passes $25.
+
+## Tests
+- Docs only, no tests.
+
+## Left
+1. **For Matt, before the fal task can run on `dellpc`:** `generate.py` reads `FAL_KEY` from the environment (in a Claude cloud thread the network adds it instead). The watcher sources `~/.config/dinopark/agents.env` once when it starts and passes only exported variables to the agents. So: make a key at https://fal.ai/dashboard/keys, add the line `export FAL_KEY=<your key>` to `~/.config/dinopark/agents.env` (`chmod 600` it), then `systemctl --user restart dinopark-agents`. The agent runs `tools/setup.sh --meshopt` itself.
+2. Review codex-3 and grok-3 when they are done (both change drawing only: check the `TICKS` checksum is unchanged, look at the five shots), fold their handoffs into `docs/art-direction.md`, then move the queued tasks in `assignments.md` into the free agent's section.
+3. After those: contact shading, procedural textures with strokes, mountains, more fal batches (trees, furniture and props, people, dinosaurs last), the brush filter. Each a task in the same shape.

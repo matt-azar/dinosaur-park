@@ -60,40 +60,69 @@ Where you run decides what you may do.
 
 ## Codex
 
-Task: codex-2
-Status: done 2026-12-14 (last work commit c3960f0)
+Task: codex-3
+Status: ready
 
-**Task: the Linux desktop download starts on the NVIDIA card.** Handoff file: `docs/handoffs/linux-gpu-launcher.md`. Area for your `ACTIVE.md` line: "Linux download picks the graphics card".
+**Task: Living Paleoart, step 1: one palette for the world, in one place.** Handoff file: `docs/handoffs/paleoart-palette.md`. Area for your `ACTIVE.md` line: "Living Paleoart palette".
 
-Why: on a laptop whose screen belongs to the built-in chip with an NVIDIA card beside it (Matt's `dellpc`), the game runs on the chip unless NVIDIA's offload variables are set: 29 fps against 81 on Medium. `pick_gpu` in `./play` sets them, but the itch.io Linux download is Godot's export (`export/desktop/linux/DinosaurPark.x86_64`) and never runs `./play`, so every player with such a laptop gets the chip (found by Grok Build, `docs/concepts/performance.md`, "Hybrid graphics").
+Why: Matt picked the Living Paleoart look (2026-12-14) and wants the agents building it. Today the world's colors are scattered and too loud: the grass is pushed green twice (`LUSH` in `native/src/ground.zig`, then about x2 in `shaders/terrain.gdshader`) into a neon lawn, flower beds and guests' clothes are pure primaries, fences carry black-and-yellow hazard bands and roads highway-yellow lines.
+
+Read first: `docs/principles.md`, `docs/art-direction.md` in full (the style guide: the **Palette** table and its saturation and value limits are your spec).
 
 Do:
 
-1. Move `pick_gpu` and the comment that explains it out of `./play` into one script of its own (for example `tools/desktop/pick_gpu.sh`) that `./play` sources. One implementation: no second copy anywhere. `./play` must behave exactly as before, `DINOPARK_GPU=integrated` and `=report`, `DINOPARK_SYSROOT` and the `failglob` guard included.
-2. A launcher for the Linux export (for example `DinosaurPark.sh`) that `tools/desktop/build.sh` copies into `export/desktop/linux/` with the shared script beside it: it finds its own folder, runs `pick_gpu`, and `exec`s `DinosaurPark.x86_64` with the player's arguments, passing on its exit status. Running the `.x86_64` directly still works as now.
-3. Have the itch app start the launcher: an itch.io manifest (`.itch.toml`, an action whose path is the launcher) written into the Linux folder by `build.sh`. Check itch.io's own manifest documentation before relying on any detail of it, and write down in the handoff what you checked.
-4. Extend `tools/test/play_gpu_test.sh` so every made-up machine it checks through `./play` is also checked through the exported launcher (a stand-in `DinosaurPark.x86_64` like its stand-in `godot`). It must still print `PLAYGPUTEST PASS`.
-5. Update `docs/desktop-build.md` and the "Hybrid graphics" bullets of `docs/concepts/performance.md` (the sentence that says the export does not run `pick_gpu`).
+1. A `Palette` class (`scripts/util/palette.gd`) holding the style guide's colors by name, the one source for world colors in GDScript. Shaders cannot read it: give them the values as global shader parameters set from `Palette` at startup, or one `shaders/palette.gdshaderinc`, whichever keeps a single source of truth. If you must keep two copies, add a check to an existing test that fails when they differ.
+2. Move these onto it, so each reads its color from `Palette` and none keeps a literal of its own: the ground tint (`LUSH`, `DRY` in `ground.zig`, and the green boost in `terrain.gdshader`: lit grass should land on leaf `#6d8f45`, shade on moss, dry on dry grass), road lines and markings (road paint), water (shallows, deep, foam in `shaders/water.gdshader`), grass cards and wildflowers (`scripts/world/clutter.gd`, `shaders/grass.gdshader`), the hazard bands on fences and gates (`_hazard_band` in `scripts/world/park_visuals.gd`: ochre and ink), the colors guests' clothes are picked from (`scripts/world/person_batch.gd`, `scripts/entities/visitor.gd`: the clothes row), and the color constants in `scripts/util/tex.gd`.
+3. Colors only. Keep every texture pattern, size, mesh and shader structure as it is: painting the procedural textures with strokes is a later task.
+4. Drawing only, so the simulation must not change: the same `TICKS` checksum before and after (`--ticks=N`, `CLAUDE.md` Conventions and `docs/principles.md` 5). If a clothes color is picked with a random draw, keep the number of draws the same.
+5. Measure: `--framecost` before and after (should be unchanged), and `--rendercount` if you touched anything drawn per instance.
 
-Your files, and only these: `play`, the new shared script and launcher under `tools/desktop/`, `tools/desktop/build.sh`, `tools/test/play_gpu_test.sh`, `docs/desktop-build.md`, `docs/concepts/performance.md`.
+Your files, and only these: `scripts/util/palette.gd` (new), `native/src/ground.zig` (the tint constants and what reads them only), `shaders/terrain.gdshader`, `shaders/water.gdshader`, `shaders/grass.gdshader`, a new `shaders/palette.gdshaderinc` if you choose it, `scripts/util/tex.gd`, `scripts/world/clutter.gd`, `scripts/world/park_visuals.gd` (`_hazard_band` and its callers' colors), `scripts/world/person_batch.gd` and `scripts/entities/visitor.gd` (the clothes colors only), `scripts/util/looks.gd` (where it passes colors to materials), `project.godot` (only to declare global shader parameters), your handoff. Not `scripts/main.gd`, `shaders/sky.gdshader` or `shaders/common.gdshaderinc`: Grok Build has the light and the grade at the same time. Do not grade the whole image: you fix single colors at their source, the grade does the mood.
 
-Never run `tools/desktop/build.sh --push`: that publishes to Matt's itch.io page, which is his call. Tests before each push: `tools/test/play_gpu_test.sh` and the quick tier. On Matt's machine, if Godot 4.7's desktop templates are installed, you may also build with `tools/desktop/build.sh --only linux` (no `--push`) and run `DINOPARK_GPU=report export/desktop/linux/<launcher>`, which names the card it would use and starts nothing. Never start the game itself on screen: leave that check to Matt under **Left**. In the cloud, the test's made-up machines are the check.
+Pictures: offscreen only, never on Matt's screen. `xvfb-run` with software OpenGL is allowed for this task (`CLAUDE.md`, Testing, "Screenshot"; about 3 fps, so keep runs short and one at a time). The five comparison pictures, before and after your change: `env -u WAYLAND_DISPLAY xvfb-run -a -s "-screen 0 1600x900x24" godot --path . --display-driver x11 --rendering-driver opengl3 --resolution 1600x900 -- --showcase --nohud --shots=tools/store/art_direction.json` (about two minutes, pictures in the run's user folder under `shots/art-direction/`; give it XDG folders of its own as in "Local and cloud"). Keep the pictures outside the repository and say where in the handoff. If `xvfb-run` is missing, do not install anything: write it under **Left** and check by values and tests.
+
+Tests: after a pull that changed `native/src`, and after your own change to it, `native/build.sh`; then the import, the quick tier, and `-k terrain`, `-k ground` if such tests exist (`tools/test/run_all.sh -k PATTERN`). Run the full suite once before your last push (you changed the native library). Under **Left**: the staff uniforms (khaki and deep teal) live in the people textures, an asset task; anything else you found off the palette outside your files.
 
 ## Grok Build
 
-Task: grok-2
-Status: done 2026-12-14 (last work commit cad4e3f)
+Task: grok-3
+Status: ready
 
-**Task: audit what saves and the checksum leave out. Report only, change no code.** Handoff file: `docs/handoffs/save-audit-grok.md`. Area for your `ACTIVE.md` line: "save audit (read only)", files: your handoff only.
+**Task: Living Paleoart, step 2: the grade, the sun, the sky and the haze.** Handoff file: `docs/handoffs/paleoart-light.md`. Area for your `ACTIVE.md` line: "Living Paleoart light and grade".
 
-Why: `CLAUDE.md` says new state goes into its owner's `to_dict()` / `from_dict()` (or `load_dict`) and, if it matters, into `_checksum()` in `main.gd`. Dozens of threads have added state in the last week, and nobody has checked the rule as a whole. A field a save drops comes back wrong after loading, and `--savetest` only compares the checksum, a summary, so it misses anything the summary does not count.
+Why: Matt picked the Living Paleoart look (2026-12-14). Its light is warm and golden with teal and violet shadows, a lower sun, a painted sky and layered haze. Today the light is flat: the sun is high most of the day (`sun_angle` runs from 18 to 162 degrees, overhead at 14:00, and a park opens at 10:48), and depth fog washes out the strategy view when it is made denser.
+
+Read first: `docs/principles.md`, `docs/art-direction.md` in full (the style guide's **Light** and **Sky, haze and water** sections are your spec, its **What every preset keeps** your budget).
 
 Do:
 
-1. List every owner of saved state (`grep -rn "func to_dict" scripts`, about 20 files, plus `scripts/save_system.gd`, which assembles the file, and whatever `main.gd` rebuilds on loading).
-2. For each, compare the state its simulation keeps (fields that `sim_tick` and the code it calls read and write, rows in the native kernels included: `docs/perf/guests.md`, `animals.md`) with what `to_dict` writes and `from_dict` reads back. Leave out what is rebuilt from saved state on loading or is drawing only (`draw_frame`, effects, `Eased`), and say which you left out and why.
-3. Check every candidate before you report it: a probe that sets the value, saves, loads and reads it back (`--demo`, `--reserve`, a mission), run headless. Keep probe scripts outside the repository (a temporary folder) and quote the command and its output in the handoff.
-4. Note what matters and is not in `_checksum()`, so the tick and save tests cannot see it change.
-5. Random generators (`Sim.rng`, `Animals.rng`, `Visitor.rng` and the rest) are not saved, so a loaded park does not continue exactly as an unsaved one would. Say whether anything depends on that and leave the choice to Matt. Do not count it as a bug.
+1. **The grade:** a 3D lookup table in `env.adjustment_color_correction` (it works in the Compatibility renderer; adjustments are already on in `main._setup_environment`, so the table costs one lookup a pixel). The mood only: shadows toward teal and violet, lights toward ochre, black point lifted to a deep teal-violet, white point toward paper, midtones near neutral, no overall sepia or orange wash, and no hue-selective fixes (Codex fixes single colors at their source in the same hours, task codex-3). Build the table once, not each frame: bake it into an image under `assets/grade/` with a tool script, or build it fast at startup (a `PackedByteArray`, not 36,000 `set_pixel` calls) and say what it costs in ms. A starting point from the scratch prototype, 33 entries a side: luminance `lum = 0.3r + 0.55g + 0.15b`, then `c = c.lerp(Color(0.13, 0.22, 0.3), pow(1 - lum, 2) * 0.38)` and `c = c.lerp(Color(1.0, 0.86, 0.6), pow(lum, 2) * 0.22)`. On its own that came out too dark and muddy, so tune it with pictures.
+2. **The sun:** lower for most of the day, at most about 55 degrees up at midday, warm white at midday and gold early and late, moving smoothly through the twilight changeover that `_update_sky` already handles (read its comments: nothing may snap). Retune the sky fill (`amb_sky` toward violet-blue) and ground bounce (`amb_ground` toward ochre) to the guide. Prototype tints, as `color.lerp(target, weight)`: sun `(1.0, 0.84, 0.6)` 0.5, `amb_sky` `(0.5, 0.56, 0.82)` 0.6, `amb_ground` `(0.56, 0.44, 0.3)` 0.6.
+3. **The sky** (`shaders/sky.gdshader` and the colors `_update_sky` gives it): a painted gradient, warm at the horizon, teal-blue above, big soft clouds with warm tops and violet-gray undersides (the guide's sky row). Prototype tints: top `(0.3, 0.46, 0.7)` 0.7, horizon `(0.95, 0.87, 0.72)` 0.6, cloud lit `(1.0, 0.93, 0.8)` 0.6, cloud dark `(0.62, 0.58, 0.72)` 0.6.
+4. **The haze:** builds along the ground with distance, not with the camera's height, so the strategy view stays clear. Check whether this renderer supports `Environment.fog_height` and `fog_height_density` (Godot 4.7 docs and a picture) and use them with the exponential fog; never `FOG_MODE_DEPTH` (`CLAUDE.md`, renderer gotchas). Warm toward the sun, violet-blue away from it if it can be done without a new pass.
+5. Every case keeps working: night and a reserve's deep night (`Settings.night_share`), storms, indoors (`Game.indoors`), and each preset. Drawing only: the same `TICKS` checksum before and after.
+6. Measure: `--framecost` before and after, and the table's startup cost. GPU figures are Matt's to take later: under **Left**, ask for `./play --benchmark=all` on `dellpc` and `--benchmark=0` on `mjapc`.
 
-Handoff: one finding a line under **Left**, ranked by what a player would notice (money, animals, guests, story and goals first), each with the file and field, what goes wrong after loading, and the probe that showed it. Fixes come later, after a Claude review, since saves are on the cross-review list. Write nothing but your handoff, your `ACTIVE.md` line and your `Status:` line here: no `.gd` changes, no test changes. Markdown only, so no tests are needed for your pushes, but push the handoff in stages as findings come in.
+Your files, and only these: `scripts/main.gd` (only `_setup_environment`, `_update_sky`, `night_at` and new helpers beside them), a new `scripts/world/grade.gd` if the grade or the light table wants a file of its own, `shaders/sky.gdshader`, new files under `assets/grade/` and a tool script under `tools/grade/` if you bake the table, `scripts/day_test.gd` only if the sun path change breaks what it checks (say so), your handoff. Not `shaders/water.gdshader`, `shaders/terrain.gdshader`, `scripts/util/palette.gd` or any file of codex-3.
+
+Pictures: offscreen only, never on Matt's screen. `xvfb-run` with software OpenGL is allowed for this task (`CLAUDE.md`, Testing, "Screenshot"; about 3 fps, so keep runs short and one at a time). The five comparison pictures, before and after your change: `env -u WAYLAND_DISPLAY xvfb-run -a -s "-screen 0 1600x900x24" godot --path . --display-driver x11 --rendering-driver opengl3 --resolution 1600x900 -- --showcase --nohud --shots=tools/store/art_direction.json` (about two minutes, pictures in the run's user folder under `shots/art-direction/`; give it XDG folders of its own as in "Local and cloud"). Keep the pictures outside the repository and say where in the handoff. If `xvfb-run` is missing, do not install anything: write it under **Left** and check by values and tests.
+
+Tests: the import, the quick tier, `-k day` and `-k sky` if such tests exist, and the full suite once before your last push.
+
+## Queued tasks
+
+Written by the Living Paleoart lead (`docs/handoffs/living-paleoart.md`). Not started: when an agent's task above is done, the coordinator moves the next one into that agent's section with a new id and `Status: ready`.
+
+### Next: the fal style briefs and the first batch of buildings
+
+Needs `FAL_KEY` in the agent's environment on `dellpc` (see the lead's handoff), and `tools/setup.sh --meshopt` once. Matt added $50 of fal credit for the art identity on 2026-12-14.
+
+1. Rewrite the briefs in `tools/environment/generate.py` from the style guide: one shared wording for the look (painted naturalism, a museum mural's brushwork, true proportions, the palette's families, nothing about "early-2000s console game" or "chunky"), each kind keeping its own framing (views, poses, background). References must be lit evenly and without shadows: the texture is the color, the engine paints the light. Update the art-direction section of `tools/environment/README.md` and `docs/concepts/building-art.md` to match.
+2. Trial on three buildings of different kinds (for example `first_aid`, `restaurant_tidewater`, `fossil_museum`) before any batch. Compare two routes: the text route (`model.py NAME`, subject from `prompts.json`) and an edit route that keeps each design (`fal-ai/nano-banana-2/edit` with the model's build-menu picture `assets/icons/build/NAME.png` as the input image, a data URI works, and the new brief), then the mesh as usual. Look at every reference before paying for its mesh. Put the trial pictures beside the old ones in the handoff and pick the route; say why.
+3. Then the buildings in batches of about ten, each through `model.py` as `tools/environment/README.md` says (fitters, `clean.py` where it applies, cutaways, doors, `TURNS`, `TALLER`, `Effects.FOUNTAIN`: check each model's notes in the README and `docs/concepts/building-art.md` before replacing it), the build-menu pictures re-baked (`docs/concepts/advisers-ui.md`, "Build menu pictures"), quick tier after each batch, push each batch.
+4. Spend: log every fal call's cost in the handoff (reference $0.08, $0.16 at 4K, edit about the same, mesh $0.375, never raise `face_count`). Stop at $25 in total for this task and set `blocked` ("fal spend reached $25") for Matt to allow more.
+5. Keep the dense sources and references outside the repository (`~/.cache/dinopark/fal-stage` is model.py's default) and say where in the handoff.
+
+### Then: the interface theme
+
+The museum-plate interface from the style guide: two open-licensed typefaces checked in under `assets/fonts/` with their licenses, `Hud.make_theme` and `UiKit` (`scripts/ui/`) in plate paper, ink, ochre rules and deep teal, the bar and button colors, then one icon set and painted portraits as later steps. Files: `scripts/ui/` and `assets/fonts/`. Pictures of the Esc menu, a window and the inspector before and after (`--demo --menutest` and the five shots).

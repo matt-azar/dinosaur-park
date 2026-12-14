@@ -6,7 +6,130 @@ Part of the project notes: `CLAUDE.md` is the core and its index says which file
 
 Graphics as good as possible while the game stays playable on the targets (`CLAUDE.md`, "Rules": 60 fps on `dellpc`, 30 fps on Low on `mjapc`), and one cohesive artistic identity across buildings, animals, people, terrain, foliage, sky, light and the interface. The early-2000s console look was only an early, loose reference and is no longer the target.
 
-**Matt picked B, Living Paleoart (2026-12-14, on the options card).** True anatomy and real places, painted surfaces and painted light, like a natural-history museum mural come to life. Every new piece of art follows it. The style guide (palette values, light, texture and foliage rules, the interface) is the first step below and is not written yet. The options page (pictures, palettes, interface mock-ups, ratings) is in the project files at `art-direction/index.html`, with its pictures in `art-direction/img/`, and published for Matt at https://claude.ai/artifact/SFaCmTGdpfdgrV2gpqKNQH.
+**Matt picked B, Living Paleoart (2026-12-14, on the options card).** True anatomy and real places, painted surfaces and painted light, like a natural-history museum mural come to life. Every new piece of art follows the style guide below. The options page (pictures, palettes, interface mock-ups, ratings) is in the project files at `art-direction/index.html`, with its pictures in `art-direction/img/`, and published for Matt at https://claude.ai/artifact/SFaCmTGdpfdgrV2gpqKNQH. The concept paint-overs `art-direction/img/*-B.jpg` are the reference pictures for the look: they show where it leads, not what the engine must copy pixel for pixel.
+
+## Style guide: Living Paleoart
+
+Written 2026-12-14 from Matt's pick. The six core colors are the options page's, which Matt picked with the direction. Every other value below is a starting value chosen by Claude and not yet confirmed by Matt: tune it in the engine, and when a value changes, change it here first.
+
+### Five checks for any piece of art
+
+1. **True form.** Anatomy, proportions, buildings and machines are true to life. No toy proportions, no chunky cartoon shapes, no outlines, no cel shading.
+2. **Painted surface.** Every texture shows confident brushwork that follows the form, with a few values per material. No photographic texture, no per-pixel noise or grain.
+3. **Painted light.** Warm key light, cool shadows. Shadows are teal or violet, never gray or black. The light lives in the engine, not in the textures.
+4. **One palette.** Every color comes from the families below. Strong color is a small accent, never a large surface.
+5. **Depth by haze.** Distance steps back in bands of haze, lighter, cooler and simpler, like a diorama backdrop.
+
+### Palette
+
+Colors are sRGB. Large surfaces (ground, walls, roofs, foliage, hides, clothes) stay at or under 0.6 saturation and between 0.12 and 0.92 value in HSV. Small accents may reach 0.8 saturation. Nothing in the world is pure white, pure black or a pure primary.
+
+| Family | Name | Hex | Use |
+|---|---|---|---|
+| Core | deep teal | `#1e4a48` | the darkest shade: deep foliage, deep water, shadow tint, interface headings and buttons |
+| Core | jade | `#3f7f6d` | foliage in shade, water, interface accents and good bars |
+| Core | leaf | `#6d8f45` | lit grass and lit foliage (replaces the lime lawn) |
+| Core | ochre light | `#c68a2e` | the color of sunlight and highlights, dry grass tips, the interface's rule lines and warnings |
+| Core | violet shade | `#5a5884` | shadow and haze tint, far mountains, dusk |
+| Core | plate paper | `#f3e7cb` | interface panels, the lightest cloud tops |
+| Core | ink | `#2b231d` | interface text and icons, hazard stripes |
+| Ground | moss | `#3e5d3a` | grass in shade, under trees |
+| Ground | dry grass | `#a99a5b` | dry season, worn grass, tips |
+| Ground | packed earth | `#8f6e4e` | footpaths, bare ground, trampled exhibits |
+| Ground | gravel | `#8c8577` | roads, shoulders, track bed |
+| Ground | sand | `#d8c49a` | beaches, shallows' floor |
+| Ground | rock lit / rock shade | `#a39a88` / `#625d6e` | cliffs and mountains: warm on top, violet in shade |
+| Water | shallows / deep / foam | `#5f9e8f` / `#1e4a48` / `#efe6cf` | jade in between; foam as painted cream strokes |
+| Sky | zenith / mid / horizon | `#4f7aa3` / `#9db8c8` / `#ecdcbc` | a warm band at the horizon, never white |
+| Sky | cloud lit / cloud shade | `#f6ead2` / `#9d9ab3` | warm tops, violet-gray undersides |
+| Outpost | cream plaster / limestone | `#e9dcc0` / `#d3c4a2` | walls, footings, paving |
+| Outpost | stained timber | `#5b3f2b` | posts, beams, decks, rails |
+| Outpost | sage roof | `#7f927a` | corrugated roofs, park vehicles with cream |
+| Outpost | brass / enamel | `#b0893f` / `#1e4a48` | small fittings; the enamel is the deep teal |
+| Outpost | sea trim | `#3d6b78` | the Tidewater buildings' trim |
+| Signal | hazard | `#c68a2e` with `#2b231d` | hazard bands and bollards: ochre and ink, not yellow and black |
+| Signal | road paint | `#e6d6b2` | road lines and markings: cream, not highway yellow or white |
+| Signal | madder red | `#a8432f` | first aid, beacons, alarms, danger in the interface: small areas only |
+| Signal | amber | `#d9902e` | warning lights, lamps at night |
+| Clothes | khaki, madder, ochre, slate blue, jade, cream, charcoal, rose, heather | `#b9a77a`, `#9e4a37`, `#c68a2e`, `#4f6a86`, `#3f7f6d`, `#e9dcc0`, `#3a3936`, `#b67a6e`, `#6a6590` | guests' clothes, mixed per person. Staff wear khaki with deep teal |
+| Hide | umber, olive, slate, ochre, belly cream | `#6b5139`, `#6b6a42`, `#5a6068`, `#b38545`, `#d9c9a4` | dinosaur and livestock base colors, countershaded |
+| Flowers | madder, ochre, heather, cream, rose | `#a8432f`, `#d2a03c`, `#7a6aa0`, `#efe2c4`, `#c27f7a` | flower beds and wildflowers, as small dabs |
+
+### Light
+
+- **Key light:** a warm sun. Warm white at midday (about `#fff0d8`), toward gold (about `#ffc27a`) in the first and last hours. The sun stays lower than now for most of the day: at most about 55 degrees above the horizon, so shadows stay long enough to model forms. Golden hour is the look at its best (the itch.io cover).
+- **Shadow side:** the sky fills it with violet-blue, the ground bounces ochre into it from below (`hemi()` in the shaders). A shadow is a cooler, darker version of the surface's own color, never gray.
+- **Contact:** dark, cool pools where things meet the ground and in creases (baked occlusion in models, darker ground under buildings and animals).
+- **Night:** deep teal-blue moonlight, never black. Lamps are amber. Storms are violet-gray, not neutral gray. Interiors are warm lamplight on cream.
+- **The grade** (a 3D table in `Environment.adjustment_color_correction`) does the overall mood only: shadows toward teal and violet, lights toward ochre, the black point lifted to a deep teal-violet, the white point toward paper, midtones close to neutral so every material keeps its own color. It does not fix single colors (a wrong green is fixed at its source, in the palette) and never washes the whole frame sepia, orange or yellow.
+
+### Surfaces and textures
+
+- **Brushwork that follows the form:** planks along the grain, plaster in broad patches, roof sheets along their ribs, hide along its scale rows and muscles, grass in strokes from root to tip. Strokes are big enough to read from the usual camera at the texture's size: about two to four values per material, a lighter edge where light catches, a darker one in creases.
+- **Color only:** a texture holds the material's color and painted form, not the light. No cast shadows, no sun direction, no strong highlights baked in, since the sun moves through the day. Soft occlusion in deep creases is fine.
+- **Sizes stay as they are** (512 to 1,024 px for buildings, 1,536 px for dinosaurs, 512 px for people and livestock). The look comes from what is painted, not from more pixels.
+- **Bump maps** stay, with soft rounded relief, not sharp noise. Detail textures (the Surface detail setting) add finer strokes, not grain.
+- **Procedural textures** (`util/tex.gd`) are painted the same way: directed strokes and a few flat values, not value noise.
+- **Condition:** park buildings are well kept and in daily use (Matt, 2026-12-09). Wear, rust and overgrowth only on the reserve's ruins and the old truck.
+
+### Shapes
+
+- **Animals:** true to current scientific reconstructions, with muscle, fat and soft tissue (no shrink-wrapped skull and ribs), each species' own integument. Proportions are never exaggerated for effect.
+- **Buildings:** the 1990s expedition outpost, simple readable masses, straight true walls. No signposts or floating lettering: a building says what it is by its own shape.
+- **People:** real proportions, simple clothes in the clothes colors, faces kept simple.
+- **Silhouettes over triangles:** low-poly models with smooth shading are fine. What matters is a clear silhouette from the strategy camera and in first person.
+
+### Foliage
+
+- **Massed shapes:** clumps with a lit side and a shade side, like brush-painted masses, not hundreds of separate leaf cards. Lit leaves in leaf green with ochre on the tips, shade in jade and deep teal. No lime.
+- **Distance simplifies:** far trees are fewer, larger shapes, lighter and cooler with the haze.
+- **Grass:** leaf green when lit, moss in shade, ochre dry tips. Fewer, broader cards rather than many thin ones.
+- **Flowers** are dabs of accent color from the flower row, never pure primaries in large beds.
+
+### Sky, haze and water
+
+- **Sky:** a painted gradient, warm at the horizon and teal-blue at the top, with big soft cumulus clouds: warm lit tops, violet-gray undersides.
+- **Haze:** builds along the ground with distance, not with the camera's height, so the strategy view stays clear. Warm toward the sun, violet-blue away from it. Mountains step back in three or four bands of value.
+- **Water:** jade over depth to deep teal, lighter and warmer over sand in the shallows, sky reflections softened, foam in cream strokes.
+
+### Animals and people in the world
+
+- **Dinosaurs:** painted hides with plausible natural patterns (countershading, broken stripes, mottling) in the hide colors. Small display colors (crests, throats, wattles) may use the accent colors. A clear pattern of light and dark so each species reads from the strategy camera.
+- **Guests:** a mix of the clothes colors per person, so a crowd reads as a soft mottle, not as confetti.
+- **Staff:** khaki with deep teal, one uniform look for the whole outpost, each kind told apart by a small accent.
+
+### The interface: museum plates
+
+The interface looks like the plates of a natural-history book: warm paper, ink and one display serif.
+
+- **Panels:** plate paper `#f3e7cb`, a thin ochre rule (`#c68a2e`) with a hairline inside it (`#d8c49a`), ink text `#2b231d`. A panel over the 3D view may be slightly see-through, never dark glass.
+- **Type:** a display serif for names and titles (italic, deep teal), a humanist sans for everything else, figures with tabular numerals. Both open-licensed (SIL OFL), checked in under `assets/fonts/` with their licenses. The mock-up used Fraunces and Source Sans 3.
+- **Bars and states:** good is deep teal to jade, warning is umber to ochre, danger is madder red.
+- **Buttons:** the main action filled deep teal with paper text, the others outlined in deep teal.
+- **Icons:** one set, inked lines of one weight in ink color. No emoji, no mixed styles.
+- **Portraits:** Dave, Paula and the staff painted in the same hand as the world, like plate illustrations.
+- **First person** keeps the interface to what is needed, in the same style.
+
+### What every preset keeps
+
+The look must hold on Low on `mjapc`. Textures, the palette, the grade and the light are the same on every preset and cost about what the game costs now: the grade is one table lookup in the adjustment pass, which is already on (saturation and contrast 1.06 in `main._setup_environment`). Only extras go behind settings: the brush filter (High and Ultra, a real post pass after the transparent objects, measured on `dellpc` first), and any extra haze or occlusion pass that measures over its budget.
+
+### Off-model
+
+- Neon or pure primary colors, lime greens, highway-yellow paint, black-and-yellow hazard stripes.
+- Photographic textures, per-pixel noise, film grain, chromatic aberration, lens dirt.
+- Outlines, cel shading, toy or chunky proportions.
+- Black or neutral gray shadows, gray fog, a sepia or orange wash over the whole frame.
+- Paper borders, vignettes or canvas texture laid over the 3D view: the plates are the interface only.
+- Lettering on models, signposts in front of buildings.
+- Rust, grime or overgrowth on the working park.
+- Anything taken from the famous film or another game (`CLAUDE.md` Rules).
+
+### Checking new art
+
+- Look at it from the five comparison cameras (`tools/store/art_direction.json`, below) at 10:48 and in golden hour, and in first person, and set the pictures beside the concept pictures (`art-direction/img/*-B.jpg` in the project files).
+- Ask the five checks above. Then: does a surface go past the palette's limits, is any light baked into a texture, does it read from the strategy camera?
+- fal references are checked against this guide before the mesh is paid for (`tools/environment/model.py` stops after the reference for that).
 
 ## Where the look stood on 2026-12-14 (dev aacbec5)
 
@@ -25,17 +148,15 @@ Graphics as good as possible while the game stays playable on the targets (`CLAU
 
 ## The order of work for Living Paleoart
 
-0. A style guide in this file: the palette (the options page's swatches are the start: deep teal `#1e4a48`, jade `#3f7f6d`, leaf `#6d8f45`, ochre light `#c68a2e`, violet shade `#5a5884`, plate paper `#f3e7cb`), warm key light with teal and violet shadows, brushwork on every texture, foliage as massed shapes, painted skies, layered haze, the museum-plate interface. Anatomy and proportions stay true.
-1. Then the steps below, in order. The brush filter is a High and Ultra extra and needs a real post pass after the transparent objects (see the prototype note at the end); measure it on `dellpc`.
+The style guide above came first (2026-12-14). The work after it runs as tasks for Codex and Grok Build in `docs/handoffs/assignments.md` (Matt, 2026-12-14: they do the building, Claude coordinates and reviews), each with its own handoff, folded into this file when reviewed. The lead's handoff, with the task list and the fal spend so far, is `docs/handoffs/living-paleoart.md`.
 
-### First steps (any direction)
-
-1. One palette for the world in one place (grass, water, flowers, clothes, hazard and road paint).
-2. A color grade as a 3D table (`Environment.adjustment_color_correction`: it works in the Compatibility renderer, the prototype below uses one), a lower sun for more of the day, and haze that builds along the ground with distance rather than with camera height (depth fog alone washes out the strategy view: the prototype's denser fog did).
-3. Contact shading: baked occlusion in models, darker ground under buildings and animals.
-4. New fal style briefs, then new assets in batches (buildings, trees, furniture, people; dinosaurs last).
-5. An interface theme: a real typeface, one icon set, panels and portraits in the direction's style.
-6. Mountains retextured by slope and strata, with a finer mesh.
+1. One palette for the world in one place (grass, water, flowers, clothes, hazard and road paint), from the table above.
+2. The grade as a 3D table (`Environment.adjustment_color_correction`: it works in the Compatibility renderer), the lower sun, a painted sky, and haze that builds along the ground with distance rather than with camera height (depth fog alone washes out the strategy view: the prototype's denser fog did).
+3. New fal style briefs in `tools/environment/generate.py` (they still say "early-2000s console game" until then), then new assets in batches: buildings, trees, furniture and props, people; dinosaurs last.
+4. Contact shading: baked occlusion in models, darker ground under buildings and animals.
+5. The interface theme: the typefaces, one icon set, plate panels, painted portraits.
+6. Procedural textures (`util/tex.gd`) painted with strokes, and mountains retextured by slope and strata with a finer mesh.
+7. The brush filter, a High and Ultra extra: a real post pass after the transparent objects (see the prototype note below), measured on `dellpc` before it ships.
 
 ## How the comparison pictures were made
 
