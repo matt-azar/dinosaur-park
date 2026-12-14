@@ -23,6 +23,11 @@ extends Node
 ##   "stock"           true: the usual starter animals ("Stock the island")
 ##   "summit_least"    "summit": the lowest the flag may stand, in meters
 ##   "reach"           meters from the goal that count as there
+##   "start_cell", "goal_cell"  [x, z] cells, in place of the landing and
+##                     the goal found on the island (as the developer tools set)
+##   "island"          a res:// park save whose ground, map and animals take
+##                     the place of the seed's island and the stocking (as an
+##                     island edited in the developer tools does)
 ##   "stray"           "stray": its species and name, "stray_from" and
 ##                     "stray_to" how far from the start it is set down
 ##                     (meters, by fresh water), "darts" how many he has,
@@ -40,6 +45,11 @@ const LIST := {
 		"stock": true,
 		"summit_least": 30.0,
 		"reach": 4.0,
+		# Matt's own Summit Run (his Developer-tab edit of 2026-12-12, made
+		# the game's on 2026-12-14 so every copy plays it): his start and
+		# flag, and his island with the animals where he put them.
+		"start_cell": [132, 38], "goal_cell": [44, 146],
+		"island": "res://assets/parks/mission_summit.json",
 	},
 	# Matt, 2026-12-12 ("Do 1."): track a collared Quetzalcoatlus, dart it,
 	# hold out till the rangers come. The island, figures and name are ours.

@@ -180,11 +180,15 @@ static func set_keys(kind: String, id: String, keys: Dictionary) -> String:
 	return save(kind, id, def, String(file.get("notes", "")))
 
 
-## The island file as a park save ready to load ({} if none or broken).
+## The island file as a park save ready to load ({} if none or broken): his
+## edit's, or else the one the entry ships with ("island", a res:// park save,
+## such as Summit Run's).
 static func island(kind: String, id: String) -> Dictionary:
 	var p := island_path(kind, id)
 	if not FileAccess.file_exists(p):
-		return {}
+		p = String(def_of(kind, id).get("island", ""))
+		if p == "" or not FileAccess.file_exists(p):
+			return {}
 	return SaveSystem._parse(FileAccess.get_file_as_string(p), "")
 
 
