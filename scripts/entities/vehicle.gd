@@ -688,6 +688,10 @@ func _dock(dt: float) -> bool:
 		_unberth()
 		return true
 	var done := drive.dock(Garage.spot(home, _bay), Garage.heading_in(home), Garage.depth(home, _bay), dt, 3.0)
+	if drive.dock_stuck:
+		# A fence across the way in: it parks where it is.
+		_unberth()
+		return true
 	_heading = drive.heading
 	_speed = drive.speed
 	_yaw_rate = drive.yaw_rate

@@ -33,25 +33,39 @@
 - **Water.** No bank that fits: a swimmer floats 20 to 40 s and looks again, a wader waits 3 s. A Deinosuchus whose bank is too narrow to climb out on strikes from the water's edge when the prey is within 3.4 x size + 4 m.
 - **Tests.** `--dinotest`'s Quetzalcoatlus flight check now waits 40,000 ticks (was 20,000): with the new random sequence it had about a 7% chance of no flight in 20,000. Its Deinosuchus ambush check accepts a strike from the water's edge where the bank is too narrow, and adds "no part of it over the fence".
 
-## Left: vehicle bodies (step 1, and step 3 for vehicles)
+## Vehicle bodies (in progress, thread "Add vehicle collision bodies")
 
-Not on `dev`. My attempt is a patch in the project files, `collision-review/vehicle-bodies-wip.patch` (applies to `3051091`; `drive.gd`, `vehicle.gd`, `bus_fence_test.gd`). It gives a vehicle a rectangle from bumper to bumper (`Drive.body_shape`, side cap 0.75 m), sweeps every driven move, rail move and the owner's moves (`ParkMap.body_sweep`; replaces `_fence_hits`), steers to the nearest clear wheel angle or brakes, backs off after 1.5 s stuck, and makes garage docking body-aware with a three-point shuffle.
+On `dev` from this push (`scripts/entities/drive.gd`, the probe `scripts/vehicle_body_test.gd`). Every vehicle is a rectangle from bumper to bumper (`Drive.body_shape`, flanks counted up to `SIDE_MOST` 0.75 m as for a dinosaur, so a jeep still uses a lane of single cells beside a fence). Every driven move, rail move, way move and the owner's moves are swept against the fences (`ParkMap.body_sweep`, the dinosaur stage's library call, no new native code):
 
-With it, 2 of the 9 vehicle tests passed (`movetest1`, `movetest2`). What failed and what I found:
+- **Driving:** keeps its whole width off a fence beside its lane where there is room (`_clearance`), takes a gate of one or two sections square on until its tail is through (`_gate_line`), brakes for a fence its arc runs into (`_brake_for_fence`), takes the nearest wheel angle that keeps the body clear (`_steer_clear`) or stops there (`_fenced`).
+- **Held up by a fence:** plans a way round in a few goes (`_plan_round` / `_plan_way`: backing up to 6 m with the wheels turned, then a Dubins way onto its route a little further on, or square through the gate it is making for), else backs off with its nose toward the side with room (`_back_off`). Along the route line (`_on_rails`) it turns where it stands if that keeps it clear.
+- **Near enough:** held up by a fence within half its length plus 2 m of the end of its route, it has arrived (`_near_enough`: a station or stop beside a fence).
+- **No passing a route point from across a fence**, and a vehicle whose next point lies across a fence goes on the line, which plans again from where it is. This fixed the safari truck finishing its tour on the far side of the station's fence and setting out from there.
+- **Set down clear:** a vehicle over a fence at a new route or a halt (put there, a fence built across it) is set down at the nearest clear pose, turned toward where it sets out (`settle`).
+- **Squeezing past:** a layout can be too tight for a body (a bus between a fence and a stop in a 2 m strip in the demo's bus test park). Held up by fences 8 s without a meter of headway, its body counts 0.3 m a second smaller each side (`_give`), its middle never over a fence, until it fits, and grows back 2 s after it is free. `Drive.squeezed` counts them.
+- **Docking:** the garage bay is reached with the same way planner (backing legs included), so the demo workshop's 8 m apron works.
+- **Tests:** `--busfencetest` counts the body where the simulation has it (`Eased.to`), not the drawn pose between ticks.
 
-- **Garages** (`garagetest`, `drivetest`'s "jeep went home into its bay"). The demo's workshop has about 8 m between its doors and an exhibit fence. Once the truck's turn at that fence keeps its body off it, the truck arrives about 1 m nearer the doors, side-on, and no forward way into the bay fits (`_dock_plan` is forward-only Dubins with turns at least 1.08 x the tightest). The old code's turn swung the body over the fence. Needs a docking plan with forward and backward legs (a multi-point turn), or a garage-site rule for apron depth.
-- **Buses** (`bustest`, `buslinetest`, `staffbustest`, `walktest`'s safari tour). Rides do not finish. Not diagnosed. Start by tracing one bus with the patch.
-- **`busfencetest`**: the ranger's body counted over a fence 112 times passing through a gate (my new count, in `BODY_GATES` mode, probably the fence beside the gate as the jeep comes at it at an angle).
-- **`movetest4`**: park traffic 1.6% sliding (more rail driving).
-- **A bug in the patch, fixed in it:** the "back up to turn round" trigger had slipped under the wrong `if`, so no vehicle ever backed up.
+Measured on the showcase, `--showcase --speed=4 --vehiclebodytest=20000` (1,333 game-seconds), flanks counted to 0.75 m, ticks over a fence and deepest:
 
-Recommended order for the next thread: the owner at the wheel first (only `_roll`, low risk, replaces the six lines), then the bus alone (`gates` false, `BODY_ALL`) on bends, then the crews, with docking last.
+| Kind | Before (dev 6ffe3a6) | After |
+|---|---|---|
+| Ranger jeeps | 541 ticks, 1.55 m | 201 ticks, all while squeezing (1 squeeze) |
+| Maintenance trucks | 933 ticks, 0.88 m | 220 ticks, all while squeezing |
+| Safari truck | 486 ticks, 1.51 m | 2 ticks, 0.02 m |
+| Bus | 276 ticks, 0.18 m | 0 |
+| Paramedic | 98 ticks (drawn), 1.03 m | 0 |
+
+None stuck either way. Runs part ways after the first difference, so per-kind counts move from run to run (one run had no squeeze at all). The full-width count (a 2.3 m safari truck in a 2 m corridor beside a fence) is reported but not held to.
+
+Left for this stage: the frame cost, the Spinosaurus question, docs in `docs/concepts/movement.md`.
 
 ## How to test
 
 ```sh
 tools/test/run_all.sh -k 'containtest|dinotest|animaltest|swimprey|behaviortest|herdtest|preytest|straytest|fencetest|foraytest|camptest|reservetest|savetest|nativetest'
-tools/test/run_all.sh -k 'movetest|drivetest|bustest|busfencetest|buslinetest|staffbustest|garagetest|walktest|medtest'
+tools/test/run_all.sh -k 'movetest|drivetest|bustest|busfencetest|buslinetest|staffbustest|garagetest|walktest|medtest|vehiclebody'
+godot --headless --path . --fixed-fps 60 -- --showcase --speed=4 --vehiclebodytest=20000 --vbodylog   # --vbodytrace=KIND,FROM,TO[,EVERY] --vbodymap=X,Z[,R]
 python3 tools/test/reserve_runs.py --days 40 --seeds 1-4 -j 4 --out /tmp/reserve-after
 godot --headless --path . --fixed-fps 60 -- --showcase --crowd=1000 --framecost=1500
 godot --headless --path . --fixed-fps 60 -- --reserve --cells=384 --stock --stockx=4 --livestock=65 --speed=4 --framecost=1500

@@ -32,9 +32,34 @@ extends RefCounted
 ## there. A gate is called open as the route comes within `Gates.CALL_AHEAD`
 ## of it and kept open while the body is in it (`_call_gates`); a vehicle
 ## stops short of one that is not open yet and waits (`_gate_cap`). With the
-## owner at the wheel it stops at a fence or a gate still shut: neither its
-## middle nor its nose, tail or corners go over one (`_fence_hits`), and the
-## gates ahead of him open as he comes.
+## owner at the wheel it stops at a fence or a gate still shut, and the gates
+## ahead of him open as he comes.
+##
+## Its body (Matt, 2026-12-14, the collision pass: "oriented rectangles"
+## for vehicles, "swept movement checks", "vehicle and building: brake
+## before contact"): a rectangle from bumper to bumper (`body_shape`, the
+## library's `Shape` as for a dinosaur, its flanks counted up to `SIDE_MOST`
+## so it still fits a lane of single cells). Every move, driven, along the
+## route line or at the owner's hands, is swept against the fences
+## (`ParkMap.body_sweep`, no point of the body moving 0.4 m between two poses
+## weighed), so neither its nose, its tail nor a corner swinging round a bend
+## goes over one. Driving, it
+##   - keeps its whole width off a fence beside its lane where there is room
+##     (`_clearance`, a few times a second),
+##   - goes through a gate of one or two sections square on, along the line
+##     through its middle (`_gate_line`),
+##   - brakes to stop short of a fence its arc runs into (`_fence_cap`),
+##   - and on a move that would still put its body over one takes the wheels
+##     at the nearest angle that keeps it clear (`_steer_clear`), or stops
+##     there; held up a while, it backs up, its nose swinging toward the side
+##     with room, and comes at it again (`_fenced`).
+## Only after `GIVE_AFTER` seconds held up by fences without getting any
+## nearer (a way too tight for it, as some park layouts are) does it squeeze
+## past: its body counts smaller and smaller against the fences (`_give`,
+## `GIVE_RATE` meters a second off each side, its middle still never over a
+## fence) until it fits, and grows back once it is on its way. So it always
+## arrives, over a fence only as far as it had to; `squeezed` counts those
+## for the tests.
 
 ## Every vehicle on the ground, to look out for each other.
 static var all: Array[Drive] = []
@@ -74,6 +99,40 @@ var gates := true
 ## of (`Garage`): the cells under the bays are not walls to it, and the other
 ## vehicles of that garage are not in its way (they stand in their own bays).
 var berth: Building = null
+## Seconds its body has been stopped by a fence on its way (`_fenced`), and
+## whether it is backing off one (then it backs up for all of `_reverse`,
+## its wheels at `_back_steer`).
+var _fenced_t := 0.0
+var _backing := false
+var _back_steer := 0.0
+## Seconds before it may back up to turn round again: backing up just put a
+## fence in its body's way.
+var _back_wait := 0.0
+## The route line was stopped by a fence on its last step (`_on_rails`).
+var _rail_blocked := false
+## Seconds blocked by fences (or backing off them) since it last got a meter
+## nearer its goal (`_lost_best`), and seconds left squeezing past.
+var _lost := 0.0
+var _lost_best := INF
+var _give := 0.0
+var _free_t := 0.0   # game-seconds since a fence last held it up
+## How fast it may go to stop short of a fence its arc runs into, and how far
+## to the side of its line it keeps to hold its whole width off a fence
+## (wanted, and eased toward), both found a few times a second (`_probe`).
+var _fence_cap := INF
+var _shift_want := 0.0
+var _fence_shift := 0.0
+var _probe := false
+## The gate it is going through square on: the middle of its opening and
+## the way through (`_gate_line`); INF when none.
+var _gate_mid := Vector2.INF
+var _gate_n := Vector2.ZERO
+## Which way its target lay, radians off its heading, at its last step.
+var _err := 0.0
+var _shape := PackedFloat64Array()
+var _full := PackedFloat64Array()
+## Times any vehicle squeezed past a fence it could not get round (tests).
+static var squeezed := 0
 
 var heading := 0.0
 var speed := 0.0      # meters a second along the heading; negative backing up
@@ -143,8 +202,12 @@ func retire() -> void:
 			d._gap_drive = null
 
 
-## After a teleport: stands still, and the next route starts from here.
+## After a teleport: stands still, and the next route starts from here. Put
+## down with any of its body over a fence (a stop or a station whose spot is
+## by one, a fence put up across it), it is set down clear of it (`settle`).
 func halt() -> void:
+	_give = 0.0
+	settle()
 	speed = 0.0
 	steer = 0.0
 	yaw_rate = 0.0
@@ -156,6 +219,54 @@ func halt() -> void:
 	_known = 0
 	_gate_ahead = NO_EDGE
 	_gate_behind = NO_EDGE
+	_gate_mid = Vector2.INF
+	_fenced_t = 0.0
+	_backing = false
+	_lost = 0.0
+	_lost_best = INF
+	_give = 0.0
+	_fence_cap = INF
+	_fence_shift = 0.0
+	_shift_want = 0.0
+
+
+## Where it stands, its body over a fence: it is set down at the nearest
+## pose that is clear, turned as little as will do (at most `SETTLE_REACH`
+## meters away, on the same side of every fence, on ground it can drive on).
+## Left as it is if none is.
+const SETTLE_REACH := 4.0
+
+## With `face` (radians) it is turned toward that way rather than as little
+## as will do: the way its route sets out.
+func settle(face := NAN) -> void:
+	if not fences or not is_instance_valid(owner):
+		return
+	var map := Game.map
+	var p := owner.position
+	var shape := body_shape()
+	var mode := _body_mode()
+	if map.body_fence(p.x, p.z, heading, shape, mode) <= 0.01:
+		return
+	var aim := heading if is_nan(face) else face
+	var hs: Array[float] = [heading]
+	for k in 9:
+		for sgn: float in ([1.0] if k == 0 or k == 8 else [1.0, -1.0]):
+			hs.append(wrapf(aim + sgn * k * PI / 8.0, -PI, PI))
+	var r := 0.0
+	while r <= SETTLE_REACH + 0.01:
+		var ways := 1 if r == 0.0 else 12
+		for h in hs:
+			for k in ways:
+				var a := TAU * k / ways
+				var q := Vector3(p.x + sin(a) * r, p.y, p.z + cos(a) * r)
+				if r > 0.0 and (_solid(map.world_to_cell(q)) or _line_fenced(Vector2(p.x, p.z), Vector2(q.x, q.z))):
+					continue
+				if map.body_fence(q.x, q.z, h, shape, mode) <= 0.0:
+					owner.position.x = q.x
+					owner.position.z = q.z
+					heading = h
+					return
+		r += 0.5
 
 
 ## Rolls to a stop with no route to follow.
@@ -242,13 +353,15 @@ func straight(to: Vector3, dt: float, top: float) -> bool:
 ## Parking nose first in a garage bay (Garage): drives in and stops with its
 ## middle on `at`, pointing `face`, the doors `door` meters before `at`. It
 ## plans the way onto the bay's line, its nose just out of the doors and
-## pointing in: the shortest of the four turn-straight-turn ways a car can go
-## (Dubins), on the widest turn that fits, kept off buildings, water and
-## fences (`_dock_plan`), then follows it and drives straight in. With no way
-## that fits from where it is, it backs up a little at a time and looks again,
-## as a driver shuffles into a tight space. If that finds none either, it is
-## eased in along the line from out in front (the old way, `_on_rails`), so
-## it always gets in. True once in. Call `undock` before the next route.
+## pointing in (`_plan_way`: the shortest of the turn-straight-turn ways a car
+## can go, on the widest turn that fits, first straight from where it stands,
+## else after backing up along an arc, as a driver turns in two or three goes,
+## kept off buildings and water and its body off the fences), then follows it
+## and drives straight in. With no way that fits from where it is, it backs up
+## a little at a time and looks again. If that finds none either, it is eased
+## in along the line from out in front (the old way, `_on_rails`), so it gets
+## in unless a fence is across even that (`dock_stuck`: it parks where it
+## is). True once in. Call `undock` before the next route.
 ## How much wider than its tightest turn it turns into a bay, widest first.
 const DOCK_TURNS: Array[float] = [1.6, 1.3, 1.08]
 ## Its way in is no longer than this many times the straight line plus
@@ -258,10 +371,12 @@ const DOCK_LONGEST := 1.5
 const DOCK_LOOP := 6.0
 ## How far it backs up looking for a way in before it gives up (meters).
 const DOCK_BACK := 6.0
-var _dock_rail: Array[Vector3] = []
 var _dock_backed := 0.0   # meters backed up looking for a way in
 var _dock_next := 0.0     # backs this much further before it looks again
 var _dock_eased := false
+## No way into the bay at all, not even along the line (a fence across it):
+## it parks where it is instead (Vehicle._dock).
+var dock_stuck := false
 
 
 func dock(at: Vector3, face: float, door: float, dt: float, top: float) -> bool:
@@ -273,10 +388,12 @@ func dock(at: Vector3, face: float, door: float, dt: float, top: float) -> bool:
 
 
 func undock() -> void:
-	_dock_rail.clear()
+	_way.clear()
+	_way_back = 0.0
 	_dock_backed = 0.0
 	_dock_next = 0.0
 	_dock_eased = false
+	dock_stuck = false
 	_known = 0
 
 
@@ -284,7 +401,7 @@ func _dock_step(at: Vector3, face: float, door: float, dt: float, top: float) ->
 	_known = 0
 	waiting_for = NONE
 	var line := Vector3(sin(face), 0.0, cos(face))
-	if _dock_rail.is_empty():
+	if not _way_going():
 		var pos := owner.position
 		var s := -Vector2(pos.x - at.x, pos.z - at.z).dot(Vector2(line.x, line.z))
 		if s <= 0.04:
@@ -297,34 +414,40 @@ func _dock_step(at: Vector3, face: float, door: float, dt: float, top: float) ->
 			reversing = false
 			return true
 		if _dock_next <= 0.0:
-			var way := _dock_plan(at, face, door)
-			if not way.is_empty():
-				_dock_rail = way
-				_from = owner.position
+			var entry := at - line * (length * 0.5 + door + 0.3)
+			if _plan_way(entry, face, [entry, at] as Array[Vector3]):
+				pass
 			elif _dock_backed >= DOCK_BACK:
 				_dock_eased = true
-				_dock_rail = [at - line * maxf(s, length * 0.5 + door + 0.5), at] as Array[Vector3]
+				_way = [at - line * maxf(s, length * 0.5 + door + 0.5), at] as Array[Vector3]
 				_from = owner.position
 			else:
 				_dock_next = 0.5
-	if not _dock_rail.is_empty():
-		reversing = false
+	if _way_going():
 		# Others in the way (in its own garage none are looked for: Drive.berth).
 		_scan_in -= dt
 		if _scan_in <= 0.0:
 			_scan_in += 0.1
-			_scan(_dock_rail)
+			_scan(_way)
 		var cap := minf(top, 2.4)
-		if _gap < INF:
+		if _gap < INF and _way_back <= 0.0:
 			cap = minf(cap, maxf(0.0, _gap_speed + sqrt(2.0 * brake * 0.6 * maxf(0.0, _gap - 1.0))))
 			if cap < 0.3:
 				waiting_for = VEHICLE if _gap_drive != null else PERSON
 				speed = move_toward(speed, 0.0, brake * dt)
 				return false
-		if _on_rails(_dock_rail, dt, cap):
+		var r := _way_step(dt, cap)
+		if r > 0:
 			heading = face
 			speed = 0.0
 			return true
+		if r < 0:
+			# Its body would go over a fence on the way in after all: back up
+			# and look again, or, on the last resort, it cannot get in.
+			if _dock_eased:
+				dock_stuck = true
+			else:
+				_dock_next = 0.5
 		return false
 	# Backing up a little to look again: wheels straight.
 	reversing = true
@@ -344,34 +467,149 @@ func _dock_step(at: Vector3, face: float, door: float, dt: float, top: float) ->
 	return false
 
 
-## The way into the bay from where it stands (points along it, ending in the
-## bay), or none.
-func _dock_plan(at: Vector3, face: float, door: float) -> Array[Vector3]:
-	var line := Vector3(sin(face), 0.0, cos(face))
-	var entry := at - line * (length * 0.5 + door + 0.3)
+# --- Ways round in tight spots ----------------------------------------------
+#
+# Into a garage bay, through a narrow gate it could not take in one go, round
+# a corner too tight for its body: from where it stands, backing up along an
+# arc first if need be (the wheels full over either way, or straight), then
+# the shortest turn-straight-turn way (Dubins) to a pose `entry` facing `face`,
+# then on along `tail`. Every candidate is weighed against the fences with its
+# body all the way (`_way_clear`), shortest first. Followed by `_way_step`.
+
+## How far it may back up first, meters (0: straight from where it stands).
+const WAY_BACKS: Array[float] = [0.0, 1.5, 3.0, 4.5, 6.0]
+## The most candidates weighed against the fences in one look.
+const WAY_CHECKS := 24
+## Its way: meters still to back up with the wheels at `_way_steer`, then the
+## points to follow on along the line (`_on_rails`).
+var _way_back := 0.0
+var _way_steer := 0.0
+var _way: Array[Vector3] = []
+
+
+func _way_going() -> bool:
+	return _way_back > 0.0 or not _way.is_empty()
+
+
+## Plans a way (see above) and starts it: false if none fits.
+func _plan_way(entry: Vector3, face: float, tail: Array[Vector3]) -> bool:
 	var tight := wheelbase / tan(lock)
 	var start := owner.position
-	for k in DOCK_TURNS:
-		var r := tight * k
-		var best: Array[Vector3] = []
-		var best_len := start.distance_to(entry) * DOCK_LONGEST + DOCK_LOOP
-		for word in ["LSL", "RSR", "LSR", "RSL"]:
-			var segs := _dubins(word, start, heading, entry, face, r)
-			if segs.is_empty():
-				continue
-			var total := (segs[0] + segs[1] + segs[2]) * r
-			if total >= best_len:
-				continue
-			var pts := _dubins_points(word, segs, start, heading, r)
-			if pts.is_empty() or not _dock_clear(pts):
-				continue
-			best = pts
-			best_len = total
-		if not best.is_empty():
-			best.append(entry)
-			best.append(at)
-			return best
-	return [] as Array[Vector3]
+	var cands: Array = []
+	for bi in WAY_BACKS.size():
+		var back := WAY_BACKS[bi]
+		var wheels: Array[float] = [0.0]
+		if back > 0.0:
+			wheels = [lock, -lock, 0.0]
+		for s in wheels:
+			var e := _arc_end(start, heading, -back, s)
+			var p0: Vector3 = e[0]
+			var h0: float = e[1]
+			var longest := p0.distance_to(entry) * DOCK_LONGEST + DOCK_LOOP
+			for ki in DOCK_TURNS.size():
+				var r := tight * DOCK_TURNS[ki]
+				for word in ["LSL", "RSR", "LSR", "RSL"]:
+					var segs := _dubins(word, p0, h0, entry, face, r)
+					if segs.is_empty():
+						continue
+					var total := (segs[0] + segs[1] + segs[2]) * r
+					if total >= longest:
+						continue
+					# Straight from where it stands first, the widest turn first,
+					# then the least backing; the shortest of those.
+					var cost := (bi * 3 + ki) * 1000.0 + total + back
+					cands.append([cost, back, s, word, segs, r, p0, h0])
+	cands.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	for i in mini(cands.size(), WAY_CHECKS):
+		var c: Array = cands[i]
+		if c[1] > 0.0 and not _arc_clear(start, heading, -c[1], c[2]):
+			continue
+		var pts := _dubins_points(c[3], c[4], c[6], c[7], c[5])
+		if not _way_clear(c[6], c[7], pts) or not _way_clear(entry, face, tail, false):
+			continue
+		pts.append_array(tail)
+		_way_back = c[1]
+		_way_steer = c[2]
+		_way = pts
+		_from = owner.position
+		return true
+	return false
+
+
+## One step along the way: 1 once at its end, -1 if its body is stopped by a
+## fence (the way is dropped), 0 on its way.
+func _way_step(dt: float, top: float) -> int:
+	if _way_back > 0.0:
+		reversing = true
+		waiting_for = NONE
+		if absf(steer - _way_steer) > 0.02:
+			# The wheels go over before it moves, so it backs along the arc planned.
+			speed = move_toward(speed, 0.0, brake * dt)
+			steer = move_toward(steer, _way_steer, 2.6 * dt)
+			yaw_rate = 0.0
+			return 0
+		speed = move_toward(speed, -1.4, (accel if speed <= 0.0 else brake) * dt)
+		var go := minf(-speed * dt, _way_back)
+		var pos := owner.position
+		var h0 := heading
+		var e := _arc_end(pos, h0, -go, steer)
+		var to: Vector3 = e[0]
+		if _sweep(pos.x, pos.z, h0, to.x, to.z, e[1]) < 1.0:
+			_way.clear()
+			_way_back = 0.0
+			speed = 0.0
+			return -1
+		owner.position.x = to.x
+		owner.position.z = to.z
+		heading = e[1]
+		yaw_rate = wrapf(e[1] - h0, -PI, PI) / maxf(dt, 0.001)
+		traveled -= go
+		_way_back -= go
+		if _way_back <= 0.001:
+			_way_back = 0.0
+			speed = 0.0
+			_from = owner.position
+		return 0
+	reversing = false
+	if _on_rails(_way, dt, top):
+		return 1
+	if _rail_blocked:
+		_way.clear()
+		return -1
+	return 0
+
+
+## Where it ends up rolling `d` meters (backward below 0) with the wheels at
+## `s`: [position, heading].
+func _arc_end(p: Vector3, h: float, d: float, s: float) -> Array:
+	var k := tan(s) / wheelbase
+	if absf(k) < 0.0001:
+		return [p + Vector3(sin(h), 0.0, cos(h)) * d, h]
+	var h1 := h + k * d
+	return [Vector3(p.x + (cos(h) - cos(h1)) / k, p.y, p.z + (sin(h1) - sin(h)) / k), wrapf(h1, -PI, PI)]
+
+
+## Whether rolling `d` meters with the wheels at `s` from `p` facing `h`
+## keeps its middle off walls and water and its body off the fences.
+func _arc_clear(p: Vector3, h: float, d: float, s: float) -> bool:
+	var map := Game.map
+	var n := maxi(1, ceili(absf(d) / 0.5))
+	var at := p
+	var ha := h
+	var was := map.world_to_cell(p)
+	for i in range(1, n + 1):
+		var e := _arc_end(p, h, d * i / n, s)
+		var q: Vector3 = e[0]
+		var c := map.world_to_cell(q)
+		if c != was:
+			if not map.in_bounds(c) or _solid(c) or (fences and map.vehicle_fenced(was, c, gates)):
+				return false
+			was = c
+		if _sweep(at.x, at.z, ha, q.x, q.z, e[1]) < 1.0:
+			return false
+		at = q
+		ha = e[1]
+	return true
 
 
 ## One Dubins way of three parts (`word`: L left, R right, S straight) from
@@ -451,18 +689,26 @@ static func _dubins_points(word: String, segs: Array[float], p0: Vector3, h0: fl
 	return out
 
 
-## Whether a way to the doors keeps its middle off buildings (the garage's
-## too), water and fences.
-func _dock_clear(pts: Array[Vector3]) -> bool:
+## Whether a way from `from` facing `h` along `pts` keeps its middle off
+## buildings (a garage's own too: it drives into its bay only along the line)
+## and water, and its body off the fences; without `cells` only its body.
+func _way_clear(from: Vector3, h: float, pts: Array[Vector3], cells := true) -> bool:
 	var map := Game.map
-	var was := map.world_to_cell(owner.position)
+	var was := map.world_to_cell(from)
+	var at := from
 	for p in pts:
 		var c := map.world_to_cell(p)
-		if c == was:
-			continue
-		if not map.in_bounds(c) or _solid(c) or (berth != null and map.building_at(c) == berth) or (fences and map.vehicle_fenced(was, c, gates)):
-			return false
-		was = c
+		if c != was and cells:
+			if not map.in_bounds(c) or _solid(c) or (berth != null and map.building_at(c) == berth) or (fences and map.vehicle_fenced(was, c, gates)):
+				return false
+			was = c
+		var d := Vector2(p.x - at.x, p.z - at.z)
+		if d.length() > 0.01:
+			var h1 := atan2(d.x, d.y)
+			if _sweep(at.x, at.z, h, p.x, p.z, h1) < 1.0:
+				return false
+			at = p
+			h = h1
 	return true
 
 
@@ -486,10 +732,17 @@ func _advance(route: Array[Vector3], dt: float, top: float) -> bool:
 		return true
 	var n := route.size()
 	if n > _known or route[n - 1] != _last:
-		# A new route: its first leg starts where we are.
+		# A new route: its first leg starts where we are (first set down clear
+		# of the fences if it stands over one: put there, or a fence built
+		# across it).
+		if absf(speed) < 0.5:
+			var a := _ahead(route, owner.position, length)
+			settle(atan2(a[0].x - owner.position.x, a[0].z - owner.position.z))
 		_from = owner.position
 		_best = INF
 		_stall = 0.0
+		_lost = 0.0
+		_lost_best = INF
 	_last = route[n - 1]
 	# A look round ten times a game-second, not all vehicles in the same frame.
 	_scan_in -= dt
@@ -497,6 +750,10 @@ func _advance(route: Array[Vector3], dt: float, top: float) -> bool:
 		_scan_in += 0.1
 		_call_gates(route)
 		_scan(route)
+		_probe = fences
+	_free_t += dt
+	if _free_t > 2.0:
+		_give = maxf(0.0, _give - GIVE_RATE * dt)
 	_pass = maxf(0.0, _pass - dt)
 	_creep = maxf(0.0, _creep - dt)
 	# Fast-forward makes long steps: cut them up so the steering keeps up.
@@ -525,6 +782,10 @@ func _step(route: Array[Vector3], dt: float, top: float) -> bool:
 			passed = rel.length() < (0.4 if final else 1.5)
 		else:
 			passed = rel.dot(seg / sl) <= (0.15 if final else 0.7)
+		if passed and fences and rel.length() > 0.5 and _line_fenced(Vector2(pos.x, pos.z), Vector2(p.x, p.z)):
+			# Gone by it on the far side of a fence (round a corner too tight
+			# for its body): not there yet.
+			passed = false
 		if not passed:
 			break
 		_from = p
@@ -544,9 +805,32 @@ func _step(route: Array[Vector3], dt: float, top: float) -> bool:
 			_stall = 0.0
 			_best = remain
 			_rail = 3.0
+	if remain < _lost_best - 1.0:
+		_lost_best = remain
+		_lost = 0.0
+	if _way_going():
+		# Its way round a tight spot (`_plan_round`), then the route again.
+		_lost += dt
+		var r := _way_step(dt, minf(minf(vmax, 3.0), _gate_cap(pos)))
+		if r != 0:
+			_way.clear()
+			_way_back = 0.0
+			_from = owner.position
+		return false
 	if _rail > 0.0:
 		_rail -= dt
-		return _on_rails(route, dt, minf(minf(vmax, 5.0), _gate_cap(pos)))
+		var done := _on_rails(route, dt, minf(minf(vmax, 5.0), _gate_cap(pos)))
+		if _rail_blocked and _near_enough(route):
+			return true
+		if _rail_blocked and _fenced_t > 1.0:
+			# The line itself would take its body over a fence (a bend too
+			# tight for it there): a way round in a few goes, or it steers its
+			# own way again, backing up first.
+			_rail = 0.0
+			_fenced_t = 0.0
+			if not _plan_round(route, owner.position):
+				_back_off(owner.position)
+		return done
 
 	# Where to steer: a point ahead on the route, moved over into our lane.
 	var look := clampf(2.2 + absf(speed) * 0.4, 2.2, 6.5) + wheelbase * 0.25
@@ -587,21 +871,46 @@ func _step(route: Array[Vector3], dt: float, top: float) -> bool:
 			radius = sqrt(radius * radius + look * look * 0.25)
 			tx = curve.x + out.x * radius
 			tz = curve.y + out.y * radius
+	if fences:
+		if _probe and _line_fenced(Vector2(pos.x, pos.z), Vector2(route[0].x, route[0].z)):
+			# The route goes on across a fence from here (it came round a
+			# corner on the wrong side of one): along the line, which plans
+			# the way again from here.
+			_rail = 2.5
+			_replan_t = 0.0
+			return false
+		# Its whole width off a fence beside the lane, where there is room.
+		if _probe:
+			_shift_want = _clearance(tx, tz, atan2(dir.x, dir.y), Vector2(-dir.y, dir.x))
+		_fence_shift = move_toward(_fence_shift, _shift_want, 1.5 * dt)
+		tx -= dir.y * _fence_shift
+		tz += dir.x * _fence_shift
+		# A narrow gate is taken square on, along the line through its middle.
+		var g := _gate_line(pos, look)
+		if g != Vector2.INF:
+			tx = g.x
+			tz = g.y
 	var to := Vector2(tx - pos.x, tz - pos.z)
 	var ld := maxf(to.length(), 0.5)
 	var err := wrapf(atan2(to.x, to.y) - heading, -PI, PI)
+	_err = err
 
-	# Facing the wrong way and standing: back up with the wheels turned.
+	# Facing the wrong way and standing: back up with the wheels turned. Off a
+	# fence it backs up for all of `_reverse`, its nose swinging toward the
+	# side with room (`_back_off`).
+	_back_wait = maxf(0.0, _back_wait - dt)
 	if _reverse > 0.0:
 		_reverse -= dt
-		if absf(err) < 0.9 or not _clear(pos, -1.0):
+		if (absf(err) < 0.9 and not _backing) or not _clear(pos, -1.0):
 			_reverse = 0.0
-	elif absf(err) > 2.1 and absf(speed) < 1.0 and _clear(pos, -1.0):
+		if _reverse <= 0.0:
+			_backing = false
+	elif absf(err) > 2.1 and absf(speed) < 1.0 and _back_wait <= 0.0 and _clear(pos, -1.0):
 		_reverse = 3.0
 	reversing = _reverse > 0.0
 	var want_steer := clampf(atan2(2.0 * wheelbase * sin(err), ld), -lock, lock)
 	if reversing:
-		want_steer = -signf(err) * lock
+		want_steer = _back_steer if _backing else -signf(err) * lock
 	steer = move_toward(steer, want_steer, 2.6 * dt)
 
 	# How fast: slower into bends (the one we are in and the one coming),
@@ -655,8 +964,16 @@ func _step(route: Array[Vector3], dt: float, top: float) -> bool:
 		held = maxf(0.0, held - dt * 2.0)
 	if reversing:
 		want = -2.5
+	elif fences:
+		# A fence its arc runs into within its stopping distance: it brakes
+		# to stop short of it (and the steering takes it round if it can).
+		if _probe:
+			_fence_cap = _brake_for_fence(pos)
+		want = minf(want, _fence_cap)
+	_probe = false
 	speed = move_toward(speed, want, (accel if absf(want) > absf(speed) else brake) * dt)
 
+	var h0 := heading
 	yaw_rate = speed * tan(steer) / wheelbase
 	heading = wrapf(heading + yaw_rate * dt, -PI, PI)
 	var nx := pos.x + sin(heading) * speed * dt
@@ -664,13 +981,120 @@ func _step(route: Array[Vector3], dt: float, top: float) -> bool:
 	var c1 := map.world_to_cell(Vector3(nx, 0.0, nz))
 	if c1 != c0 and ((_solid(c1) and not _solid(c0)) or (fences and map.vehicle_fenced(c0, c1, gates))):
 		# The arc would put us in a lake or through a wall or a fence: keep to the line.
+		heading = h0
 		_rail = 2.5
 		speed = minf(speed, 2.0)
 		return false
+	if fences and absf(speed) > 0.001:
+		var f := _sweep(pos.x, pos.z, h0, nx, nz, heading)
+		if f < 1.0 or _sweep(pos.x, pos.z, h0, nx, nz, heading, false, true) < 1.0:
+			# Its nose, tail or a corner would go over a fence (a bus swinging
+			# round a bend beside one, a jeep cutting into a gate): the wheels
+			# at the nearest angle that keeps its whole width clear, else its
+			# body (`body_shape`, the flanks counted only so far), or it stops
+			# there.
+			var s := _steer_clear(pos, h0, dt, steer, true)
+			if s == INF:
+				s = steer if f >= 1.0 else _steer_clear(pos, h0, dt, steer)
+			if s == INF:
+				_fenced(route, pos, h0, nx, nz, f, dt)
+				return _near_enough(route)
+			steer = s
+			yaw_rate = speed * tan(steer) / wheelbase
+			heading = wrapf(h0 + yaw_rate * dt, -PI, PI)
+			nx = pos.x + sin(heading) * speed * dt
+			nz = pos.z + cos(heading) * speed * dt
+	_fenced_t = maxf(0.0, _fenced_t - dt)
 	owner.position.x = nx
 	owner.position.z = nz
 	traveled += speed * dt
 	return false
+
+
+## A move from `pos` facing `h0` to (nx, nz) its body cannot make whole
+## (`f` of it can): it goes that far and stops. Held there a while it backs
+## up to come at it again (backing into a fence, it stops backing); held up
+## by fences `GIVE_AFTER` seconds without getting nearer, it squeezes past.
+func _fenced(route: Array[Vector3], pos: Vector3, h0: float, nx: float, nz: float, f: float, dt: float) -> void:
+	var turn := wrapf(heading - h0, -PI, PI)
+	owner.position.x = lerpf(pos.x, nx, f)
+	owner.position.z = lerpf(pos.z, nz, f)
+	traveled += speed * dt * f
+	heading = wrapf(h0 + turn * f, -PI, PI)
+	speed = 0.0
+	yaw_rate = 0.0
+	waiting_for = NONE
+	_fenced_t += dt
+	_lost += dt
+	if reversing:
+		# Backing up into one: forward again, and no backing for a while.
+		_reverse = 0.0
+		_backing = false
+		_back_wait = 2.0
+		_fenced_t = 0.0
+	elif _fenced_t > 1.0:
+		_fenced_t = 0.0
+		if not _plan_round(route, owner.position):
+			_back_off(owner.position)
+	_squeeze_on(dt)
+
+
+## Held up by a fence this close to the end of its route (the last bend too
+## tight for its body, into a station beside a fence): it has arrived.
+func _near_enough(route: Array[Vector3]) -> bool:
+	if reversing or route.is_empty() or _remaining(route, owner.position) > length * 0.5 + 2.0:
+		return false
+	route.clear()
+	speed = 0.0
+	return true
+
+
+## Held up by a fence (`_fenced`, or the route line in `_on_rails`): plans a
+## way round in a few goes (`_plan_way`) square through the narrow gate it is
+## making for, else onto its route a little further on. False if none fits.
+func _plan_round(route: Array[Vector3], pos: Vector3) -> bool:
+	if _gate_mid != Vector2.INF:
+		var at := Vector2(pos.x, pos.z) - _gate_mid
+		var sd := at.dot(_gate_n)
+		if sd < 0.0 and sd > -(GATE_SQUARE + length) and absf(at.dot(Vector2(-_gate_n.y, _gate_n.x))) < GATE_SQUARE:
+			var face := atan2(_gate_n.x, _gate_n.y)
+			var into := _gate_mid - _gate_n * (length * 0.5 + 0.8)
+			var out := _gate_mid + _gate_n * (length * 0.5 + 1.0)
+			if _plan_way(Vector3(into.x, pos.y, into.y), face, [Vector3(out.x, pos.y, out.y)] as Array[Vector3]):
+				return true
+	if route.is_empty():
+		return false
+	for d: float in [length + 2.0, length + 5.0, length + 9.0]:
+		var a := _ahead(route, pos, d)
+		var p: Vector3 = a[0]
+		var dir: Vector3 = a[1]
+		if _plan_way(Vector3(p.x, pos.y, p.z), atan2(dir.x, dir.z), [] as Array[Vector3]):
+			return true
+	return false
+
+
+## Starts backing up off a fence (`_fenced`), if it has room behind: for two
+## seconds, the wheels turned so that its nose swings toward the side where
+## the fences leave its body more room.
+func _back_off(pos: Vector3) -> void:
+	if _back_wait > 0.0 or not _clear(pos, -1.0):
+		return
+	var fwd := Vector2(sin(heading), cos(heading))
+	if _sweep(pos.x, pos.z, heading, pos.x - fwd.x, pos.z - fwd.y, heading) < 1.0:
+		return
+	var right := Vector2(-fwd.y, fwd.x)
+	var map := Game.map
+	var shape := body_shape()
+	var mode := _body_mode()
+	var on_right := map.body_fence(pos.x + right.x * 0.5, pos.z + right.y * 0.5, heading, shape, mode)
+	var on_left := map.body_fence(pos.x - right.x * 0.5, pos.z - right.y * 0.5, heading, shape, mode)
+	# Backing with the wheels to the left (steer above 0) turns its nose right.
+	_back_steer = lock if on_right < on_left else -lock
+	if on_right == on_left:
+		_back_steer = -signf(_err) * lock if _err != 0.0 else lock
+	_reverse = 2.0
+	_backing = true
+	reversing = true
 
 
 func _roll(dt: float) -> void:
@@ -683,12 +1107,18 @@ func _roll(dt: float) -> void:
 		speed = 0.0
 		return
 	if fences:
-		# Up against a fence, or a gate still shut: it stops there, as it does
-		# at a wall. A vehicle left across one (an old save) may still back off it.
-		var was := wrapf(heading - yaw_rate * dt, -PI, PI)
-		var hits := _fence_hits(nx, nz, heading)
-		if _line_fenced(Vector2(pos.x, pos.z), Vector2(nx, nz), true) or (hits > 0 and hits > _fence_hits(pos.x, pos.z, was)):
-			heading = was
+		# Up against a fence, or a gate still shut: it rolls up to it and
+		# stops there, as it does at a wall, no part of its body over one
+		# (swept, so not even a corner swinging round). A vehicle left across
+		# one (an old save, a fence put up across it) may still back off it.
+		var turn := yaw_rate * dt
+		var was := wrapf(heading - turn, -PI, PI)
+		var f := _sweep(pos.x, pos.z, was, nx, nz, heading, true)
+		if f < 1.0:
+			owner.position.x = lerpf(pos.x, nx, f)
+			owner.position.z = lerpf(pos.z, nz, f)
+			traveled += speed * dt * f
+			heading = wrapf(was + turn * f, -PI, PI)
 			speed = 0.0
 			yaw_rate = 0.0
 			return
@@ -703,6 +1133,7 @@ func _on_rails(route: Array[Vector3], dt: float, top: float) -> bool:
 	_replan_t -= dt
 	reversing = false
 	_reverse = 0.0
+	_rail_blocked = false
 	speed = move_toward(maxf(speed, 0.0), top, accel * dt)
 	var budget := speed * dt
 	var turned := 0.0
@@ -742,11 +1173,37 @@ func _on_rails(route: Array[Vector3], dt: float, top: float) -> bool:
 					route.clear()
 					speed = 0.0
 					return true
+		var h_was := heading
 		if dist > 0.05:
 			var diff := wrapf(atan2(to.x, to.z) - heading, -PI, PI)
 			var turn := clampf(diff, -3.5 * dt - turned, 3.5 * dt - turned)
 			turned += absf(turn)
 			heading = wrapf(heading + turn, -PI, PI)
+		var go := minf(dist, budget)
+		var dest := owner.position + (to / dist * go if dist > 0.0 else Vector3.ZERO)
+		if _sweep(owner.position.x, owner.position.z, h_was, dest.x, dest.z, heading) < 1.0:
+			# Along the line its body would go over a fence (a bend too tight
+			# for it there): it turns where it stands first if that keeps it
+			# clear (this is the way out of trouble, as the line itself is),
+			# else goes on along the line without turning its nose yet, else
+			# as far as it can, and stops.
+			var h_to := heading
+			heading = h_was
+			if absf(wrapf(h_to - h_was, -PI, PI)) > 0.001 and _sweep(owner.position.x, owner.position.z, h_was, owner.position.x, owner.position.z, h_to) >= 1.0:
+				heading = h_to
+				break
+			var f := _sweep(owner.position.x, owner.position.z, h_was, dest.x, dest.z, h_was)
+			if f < 1.0:
+				owner.position = owner.position.lerp(dest, f)
+				traveled += go * f
+				_rail_blocked = true
+				_fenced_t += dt
+				_lost += dt
+				_squeeze_on(dt)
+				speed = 0.0
+				steer = 0.0
+				yaw_rate = 0.0
+				return false
 		if dist <= budget:
 			owner.position.x = tgt.x
 			owner.position.z = tgt.z
@@ -762,6 +1219,163 @@ func _on_rails(route: Array[Vector3], dt: float, top: float) -> bool:
 	yaw_rate = 0.0
 	lane = 0.0
 	return route.is_empty()
+
+
+## The most of its width counted against a fence each side of its middle,
+## meters: as for a dinosaur (Dinosaur.SIDE_MOST), so a vehicle still uses a
+## lane of single cells beside a fence (its middle 1 m from the fence's
+## line). Its flank may brush a fence by the rest of its width; its nose,
+## tail and the corners there never go over one.
+const SIDE_MOST := 0.75
+## Meters added before and behind it: the bumpers stop short of the rails.
+const BUMPER := 0.2
+
+
+## Its body against the fences (map.zig `Shape`): a rectangle from bumper to
+## bumper, SIDE_MOST to each side.
+func body_shape() -> PackedFloat64Array:
+	var half := maxf(length * 0.5 + BUMPER - _give, 0.3)
+	var side := maxf(minf(width * 0.5, SIDE_MOST) - _give, 0.2)
+	if _shape.is_empty() or _shape[0] != half or _shape[2] != side:
+		_shape = PackedFloat64Array([half, half, side, 0.0, 0.0, 0.0, 0.0])
+	return _shape
+
+
+## What counts as a fence to it (`ParkMap.BODY_...`): every one to the bus
+## (no gates); to the rest every one but a gate (they wait at a gate still
+## shut, `_gate_cap`), or with the owner at the wheel (`at_wheel`) every one
+## but a gate standing open.
+func _body_mode(at_wheel := false) -> int:
+	if not gates:
+		return ParkMap.BODY_ALL
+	return ParkMap.BODY_OPEN if at_wheel else ParkMap.BODY_GATES
+
+
+## The share of a move from (x0, z0) facing h0 to (x1, z1) facing h1 its
+## body makes before a fence goes further into it than one did where it set
+## out (all of it with `fences` off).
+## With `full` its whole width counts, and a margin (`_full_shape`).
+func _sweep(x0: float, z0: float, h0: float, x1: float, z1: float, h1: float, at_wheel := false, full := false) -> float:
+	if not fences:
+		return 1.0
+	return Game.map.body_sweep(x0, z0, h0, x1, z1, h1, _full_shape() if full else body_shape(), _body_mode(at_wheel))
+
+
+## Whether any of its body is over a fence where it stands now (the tests).
+func over_fence(at_wheel := false) -> bool:
+	return fences and Game.map.body_fence(owner.position.x, owner.position.z, heading, body_shape(), _body_mode(at_wheel)) > 0.0
+
+
+## The wheels' angle, nearest `want`, at which this step's arc from `pos`
+## facing `h0` keeps its body (with `full` its whole width) off the fences
+## and out of walls; INF if none.
+func _steer_clear(pos: Vector3, h0: float, dt: float, want: float, full := false) -> float:
+	var map := Game.map
+	var c0 := map.world_to_cell(pos)
+	var tries: Array[float] = []
+	var k := 0.0
+	while k <= 2.0 * lock + 0.001:
+		for s: float in [want + k, want - k]:
+			if absf(s) <= lock + 0.001 and not tries.has(s):
+				tries.append(s)
+		k += 0.1
+	for s in tries:
+		var h := wrapf(h0 + speed * tan(s) / wheelbase * dt, -PI, PI)
+		var nx := pos.x + sin(h) * speed * dt
+		var nz := pos.z + cos(h) * speed * dt
+		var c1 := map.world_to_cell(Vector3(nx, 0.0, nz))
+		if c1 != c0 and _solid(c1) and not _solid(c0):
+			continue
+		# Its whole width is weighed against where it set out, so a body
+		# already brushing a fence still keeps its middle part off it too.
+		if _sweep(pos.x, pos.z, h0, nx, nz, h) >= 1.0 and (not full or _sweep(pos.x, pos.z, h0, nx, nz, h, false, true) >= 1.0):
+			return s
+	return INF
+
+
+## Seconds held up by fences without getting nearer before it squeezes past,
+## and how fast it then counts smaller (meters a second off each side).
+const GIVE_AFTER := 8.0
+const GIVE_RATE := 0.3
+
+
+## Held up by fences `GIVE_AFTER` seconds: its body counts a little smaller.
+func _squeeze_on(dt: float) -> void:
+	_free_t = 0.0
+	if _lost <= GIVE_AFTER and _give <= 0.0:
+		return
+	if _give <= 0.0:
+		squeezed += 1
+	_give = minf(_give + GIVE_RATE * dt, length * 0.5)
+
+
+## Meters its whole width is kept off a fence where there is room
+## (`_clearance`), and the furthest it moves over for that.
+const CLEAR_MARGIN := 0.15
+const CLEAR_MOST := 1.2
+
+
+## Its body as drawn, its whole width and a margin (`_clearance`).
+func _full_shape() -> PackedFloat64Array:
+	var half := maxf(length * 0.5 + BUMPER - _give, 0.3)
+	var side := maxf(width * 0.5 + CLEAR_MARGIN - _give, 0.2)
+	if _full.is_empty() or _full[0] != half or _full[2] != side:
+		_full = PackedFloat64Array([half, half, side, 0.0, 0.0, 0.0, 0.0])
+	return _full
+
+
+## How far to the right (`right`, meters; to the left below 0) of the point
+## it steers at, (tx, tz) facing `h`, its whole width is clear of the fences:
+## the least of a few tries out to CLEAR_MOST each way, 0 when it is clear
+## there already or nowhere near is.
+func _clearance(tx: float, tz: float, h: float, right: Vector2) -> float:
+	var map := Game.map
+	var full := _full_shape()
+	var mode := _body_mode()
+	if map.body_fence(tx, tz, h, full, mode) <= 0.0:
+		return 0.0
+	var k := 0.3
+	while k <= CLEAR_MOST + 0.01:
+		for o: float in [k, -k]:
+			if map.body_fence(tx + right.x * o, tz + right.y * o, h, full, mode) <= 0.0:
+				return o
+		k += 0.3
+	return 0.0
+
+
+## How fast it may go and still stop short of a fence its body runs into on
+## its present arc, within its stopping distance (INF when none).
+func _brake_for_fence(pos: Vector3) -> float:
+	var reach := speed * speed / (2.0 * brake * 0.55) + 1.5
+	if speed < 0.5:
+		return INF
+	var turn := clampf(reach * tan(steer) / wheelbase, -1.2, 1.2)
+	var mid := heading + turn * 0.5
+	var chord := reach * (sin(absf(turn) * 0.5) / (absf(turn) * 0.5) if absf(turn) > 0.01 else 1.0)
+	var f := _sweep(pos.x, pos.z, heading, pos.x + sin(mid) * chord, pos.z + cos(mid) * chord, heading + turn)
+	if f >= 1.0:
+		return INF
+	return sqrt(2.0 * brake * 0.55 * maxf(f * reach - 0.4, 0.0)) + 0.6
+
+
+## The point to steer at on the way through a gate of one or two sections
+## (the next on its route, `_gate_ahead`, or the one its body is in): on the
+## line square through the middle of its opening, `look` meters past where it
+## is, from `GATE_SQUARE` meters before the gate until its tail is through.
+## Vector2.INF when there is none (a wide one, a road's, it takes in its lane).
+const GATE_SQUARE := 9.0
+
+func _gate_line(pos: Vector3, look: float) -> Vector2:
+	if _gate_mid == Vector2.INF:
+		return Vector2.INF
+	var at := Vector2(pos.x, pos.z) - _gate_mid
+	var s := at.dot(_gate_n)
+	if s > length * 0.5 + BUMPER + 0.1:
+		_gate_mid = Vector2.INF   # its tail through: it may turn
+		return Vector2.INF
+	if s < -(GATE_SQUARE + length * 0.5) or absf(at.dot(Vector2(-_gate_n.y, _gate_n.x))) > GATE_SQUARE:
+		return Vector2.INF
+	return _gate_mid + _gate_n * (s + look)
 
 
 func _solid(c: Vector2i) -> bool:
@@ -855,11 +1469,30 @@ func _call_gates(route: Array[Vector3]) -> void:
 			_gate_at = Vector3(q2.x, 0.0, q2.y)
 			_gate_behind = crossed[0]
 			_gate_was = _gate_at
+			_square_to(crossed[0], a)
 			return
 		gone += leg
 		if gone > Gates.CALL_AHEAD:
 			return
 		a = b
+
+
+## The gate on edge `e` ahead, coming from `from`: the middle of its opening
+## and the way through, for `_gate_line`, if it is one or two sections wide.
+func _square_to(e: Vector3i, from: Vector2) -> void:
+	var map := Game.map
+	var run := map.gate_run(e)
+	if run.is_empty() or run.size() > 2:
+		_gate_mid = Vector2.INF
+		return
+	var mid := Vector3.ZERO
+	for r in run:
+		mid += map.edge_midpoint(r)
+	mid /= run.size()
+	_gate_mid = Vector2(mid.x, mid.z)
+	_gate_n = Vector2(0.0, 1.0) if e.z == 0 else Vector2(1.0, 0.0)
+	if (_gate_mid - from).dot(_gate_n) < 0.0:
+		_gate_n = -_gate_n
 
 
 ## The speed that stops the nose short of the next gate if it is not open
@@ -891,24 +1524,6 @@ func _owner_gates() -> void:
 			for e in _gates_crossed(c, q):
 				g.ask_open(e)
 			c = q
-
-
-## How many of the six lines from the car's middle (at x, z, facing `h`) to
-## its nose and tail, middle and corners, cross a fence or a gate not open:
-## 0 when none of it is over one. The ends reach a little past the body, so
-## the bumper stops short of the rails.
-func _fence_hits(x: float, z: float, h: float) -> int:
-	var fwd := Vector2(sin(h), cos(h))
-	var right := Vector2(-fwd.y, fwd.x)
-	var mid := Vector2(x, z)
-	var half_l := length * 0.5 + 0.3
-	var half_w := width * 0.5 - 0.15
-	var hits := 0
-	for end: float in [half_l, -half_l]:
-		for side: float in [-half_w, 0.0, half_w]:
-			if _line_fenced(mid, mid + fwd * end + right * side, true):
-				hits += 1
-	return hits
 
 
 ## Room to roll a length forward (`way` 1) or back (-1).

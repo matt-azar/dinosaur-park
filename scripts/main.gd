@@ -2735,6 +2735,9 @@ func _ready() -> void:
 	# A bus never crosses a fence (scripts/bus_fence_test.gd).
 	if _args.has("busfencetest"):
 		add_child(_test_script("bus_fence_test").new(self, _args))
+	# Vehicles' bodies against the fences in a park left to run (scripts/vehicle_body_test.gd).
+	if _args.has("vehiclebodytest"):
+		_test_script("vehicle_body_test").run(self, _args)
 	# Garages for workshop trucks and ranger jeeps (scripts/garage_test.gd).
 	if _args.has("garagetest"):
 		add_child(_test_script("garage_test").new(self, _args))

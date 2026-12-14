@@ -104,6 +104,7 @@ bustest      | --demo --bustest
 stopgonetest | --demo --stopgonetest
 busfencetest | --demo --speed=4 --busfencetest
 garagetest   | --demo --speed=4 --garagetest
+vehiclebody  | --showcase --speed=4 --vehiclebodytest=9000 | VBODYTEST PASS
 viewtest     | --demo --viewtest
 walktest     | --demo --walktest
 slottest     | --demo --slottest

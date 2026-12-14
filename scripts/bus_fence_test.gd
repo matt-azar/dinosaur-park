@@ -7,7 +7,8 @@ extends Node
 ##   1. Two bus stops about 90 cells apart with a closed fenced pen across the
 ##      straight way between them: neither a staff vehicle's route nor the
 ##      bus's runs through the pen, and the bus calls at both stops without its
-##      middle ever crossing a fence.
+##      middle ever crossing a fence or any of its body (nose, tail, corners
+##      round the bends) over one (Matt, 2026-12-14, the collision pass).
 ##   2. The owner drives the bus, then a ranger jeep, straight at the pen's
 ##      fence: each stops with its nose at the fence and no part of it is ever
 ##      over one.
@@ -195,11 +196,28 @@ func _fences_crossed(ids: PackedInt64Array, gates := false) -> int:
 	return over
 
 
-## Whether the bus's middle crossed a fence since the last frame.
+## Where the simulation has `v`: between ticks its node is drawn eased
+## between its last two places (`Eased`) while its heading is the tick's.
+func _at(v: Vehicle) -> Vector3:
+	return v._ease.to if v.pilot == null and v._ease.stamp >= 0 else v.position
+
+
+## Whether any of its body (nose, tail, a corner round a bend:
+## Drive.body_shape) is over a fence where the simulation has it.
+func _over(v: Vehicle) -> bool:
+	var p := _at(v)
+	return Game.map.body_fence(p.x, p.z, v.drive.heading, v.drive.body_shape(), v.drive._body_mode(false)) > 0.001
+
+
+## Whether the bus's middle crossed a fence since the last frame, or any of
+## its body is over one.
 func _watch(v: Vehicle) -> void:
-	if _was != Vector3.INF and v.drive._line_fenced(Vector2(_was.x, _was.z), Vector2(v.position.x, v.position.z)):
+	var p := _at(v)
+	if _was != Vector3.INF and v.drive._line_fenced(Vector2(_was.x, _was.z), Vector2(p.x, p.z)):
 		_s["crossed"] = int(_s["crossed"]) + 1
-	_was = v.position
+	elif _over(v):
+		_s["crossed"] = int(_s["crossed"]) + 1
+	_was = p
 
 
 ## 1. The bus's round between the two stops.
@@ -286,7 +304,7 @@ func _run_at_fence(v: Vehicle, key: String, since: int) -> bool:
 		_s[key + "over"] = 0
 		_s[key + "from"] = v.position
 		return false
-	if v.drive._fence_hits(v.position.x, v.position.z, v.drive.heading) > 0:
+	if v.drive.over_fence(true):
 		_s[key + "over"] = int(_s[key + "over"]) + 1
 	if since < 360:
 		return false
@@ -385,9 +403,10 @@ func _through_gate(since: int) -> void:
 				_fail("no ranger sent through the gate")
 			return
 	_s["drawn"] = g.drawn().has(_gate) and g.drawn().has(map.edge_along(_gate, 1))
-	if _was != Vector3.INF and _jeep.drive._line_fenced(Vector2(_was.x, _was.z), Vector2(_jeep.position.x, _jeep.position.z), true):
+	var jp := _at(_jeep)
+	if (_was != Vector3.INF and _jeep.drive._line_fenced(Vector2(_was.x, _was.z), Vector2(jp.x, jp.z), true)) or _over(_jeep):
 		_s["through_shut"] = int(_s["through_shut"]) + 1
-	_was = _jeep.position
+	_was = jp
 	var inside := map.region_of(_jeep.cell()) == _pen
 	if inside:
 		_in_pen = true
@@ -414,7 +433,7 @@ func _owner_gate(since: int) -> void:
 		_s["own_open"] = 0.0
 		return
 	_s["own_open"] = maxf(float(_s["own_open"]), g.openness(_gate))
-	if _jeep.drive._fence_hits(_jeep.position.x, _jeep.position.z, _jeep.drive.heading) > 0:
+	if _jeep.drive.over_fence(true):
 		_s["own_over"] = int(_s["own_over"]) + 1
 	var c := map.cell_center(_inside)
 	var past := (Vector2(_jeep.position.x - c.x, _jeep.position.z - c.z)).dot(Vector2(_dir))
@@ -445,9 +464,10 @@ func _owner_gate(since: int) -> void:
 func _get_out(since: int) -> void:
 	var map := Game.map
 	var bus := _bus()
-	if _was != Vector3.INF and bus.drive._line_fenced(Vector2(_was.x, _was.z), Vector2(bus.position.x, bus.position.z), true):
+	var bp := _at(bus)
+	if (_was != Vector3.INF and bus.drive._line_fenced(Vector2(_was.x, _was.z), Vector2(bp.x, bp.z), true)) or _over(bus):
 		_s["bus_shut"] = int(_s["bus_shut"]) + 1
-	_was = bus.position
+	_was = bp
 	var out := map.region_of(bus.cell()) != _pen
 	if not (out and not bus.drive.gates) and since < 3000:
 		return
@@ -469,7 +489,7 @@ func _get_out(since: int) -> void:
 		and int(s["own_over"]) == 0 and float(s["own_open"]) >= Gates.OPEN_ENOUGH and s["own_in"] \
 		and s["shut"] and s["way_out"] and s["by_gate"] and int(s["bus_shut"]) == 0 and out and not bus.drive.gates \
 		and gone and closed and moved
-	print("BUSFENCETEST %s (round: a staff vehicle's way crosses %d fences in %d cells, the bus's %d in %d, the bus called at %d of 2 stops in %.0f s, its middle over a fence %d times; the owner drove the bus %.1f m and stopped %s %.2f m short of the fence, frames over it %d; the jeep %.1f m, stopped %s %.2f m short, frames over %d; no gate: treatment asked %s, ranger sent %s with one idle %d frames, reaches %s, Dave's advice %s; a gate: saved %d edges, drawn %s, reaches %s, a ranger went in %s, cured it %s in %.0f s, opened to %.2f, closed after %s, crossed a fence or shut gate %d times; the owner's jeep through the gate: in %s after %.1f s, opened to %.2f, frames over %d; a bus shut in leaves %s by the gate %s, crossings %d, out %s after %.0f s and off gates again %s; gate taken away %s, pen shut again %s, a bus shut in is brought out %s)" % [
+	print("BUSFENCETEST %s (round: a staff vehicle's way crosses %d fences in %d cells, the bus's %d in %d, the bus called at %d of 2 stops in %.0f s, its middle or body over a fence %d times; the owner drove the bus %.1f m and stopped %s %.2f m short of the fence, frames over it %d; the jeep %.1f m, stopped %s %.2f m short, frames over %d; no gate: treatment asked %s, ranger sent %s with one idle %d frames, reaches %s, Dave's advice %s; a gate: saved %d edges, drawn %s, reaches %s, a ranger went in %s, cured it %s in %.0f s, opened to %.2f, closed after %s, crossed a fence or shut gate %d times; the owner's jeep through the gate: in %s after %.1f s, opened to %.2f, frames over %d; a bus shut in leaves %s by the gate %s, crossings %d, out %s after %.0f s and off gates again %s; gate taken away %s, pen shut again %s, a bus shut in is brought out %s)" % [
 		"PASS" if ok else "FAIL", s["staff_over"], s["staff_way"], s["bus_over"], s["bus_way"], s["called"], s["round_s"], s["crossed"],
 		s["drv_bus_drove"], s["drv_bus_still"], s["drv_bus_gap"], s["drv_bus_over"], s["drv_jeep_drove"], s["drv_jeep_still"], s["drv_jeep_gap"], s["drv_jeep_over"],
 		s["asked"], s["sent"], s["idle"], s["reaches"], s.get("advice_title", false),
