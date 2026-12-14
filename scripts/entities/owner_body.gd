@@ -347,10 +347,10 @@ func _pose_seated() -> void:
 	for side: String in ["l", "r"]:
 		var grip := mid + b.x * (WHEEL_GRIP if side == "l" else -WHEEL_GRIP)
 		var hand: int = _bone["hand_" + side]
-		_two_bone(_bone["upperarm_" + side], _bone["lowerarm_" + side], hand, to_skel * grip)
+		BoneIK.two_bone(skel, _bone["upperarm_" + side], _bone["lowerarm_" + side], hand, to_skel * grip)
 		# The hand along the forearm, palm in toward the rim.
 		var fore := skel.get_bone_global_pose(_bone["lowerarm_" + side]).basis
-		_set_global(hand, fore)
+		BoneIK.set_global(skel, hand, fore)
 
 
 func _stride(clip: String) -> float:
@@ -415,7 +415,7 @@ func _aim_spine() -> void:
 	var fwd := -p.rig.camera.global_basis.z
 	var pitch := clampf(asin(clampf(fwd.y, -1.0, 1.0)), -0.9, 0.9) * maxf(w, lying * 0.5) + p.rifle.kick() * 5.0 * maxf(w, lying)
 	for nm in ["spine_01", "spine_02", "spine_03"]:
-		_rotate_global(_bone[nm], Basis(Vector3.RIGHT, -pitch / 3.0))
+		BoneIK.rotate_global(skel, _bone[nm], Basis(Vector3.RIGHT, -pitch / 3.0))
 
 
 ## Standing about, his head turns toward where the camera looks.
@@ -429,8 +429,8 @@ func _turn_head(delta: float) -> void:
 	_look = lerpf(_look, want, 1.0 - exp(-delta * 4.0))
 	if absf(_look) < 0.01:
 		return
-	_rotate_global(_bone["neck_01"], Basis(Vector3.UP, _look * 0.4))
-	_rotate_global(_bone["Head"], Basis(Vector3.UP, _look * 0.6))
+	BoneIK.rotate_global(skel, _bone["neck_01"], Basis(Vector3.UP, _look * 0.4))
+	BoneIK.rotate_global(skel, _bone["Head"], Basis(Vector3.UP, _look * 0.6))
 
 
 ## Each foot on the ground under it, the hips lowered for the lower one.
@@ -467,10 +467,10 @@ func _feet(delta: float) -> void:
 		var lift := float(_foot[i]) - _hips
 		var gf := skel.get_bone_global_pose(f)
 		var target := gf.origin + Vector3(0, lift, 0)
-		_two_bone(_bone[leg[0]], _bone[leg[1]], f, target)
+		BoneIK.two_bone(skel, _bone[leg[0]], _bone[leg[1]], f, target)
 		# The sole follows the slope.
 		var tilt := Basis(Quaternion(Vector3.UP, n).slerp(Quaternion.IDENTITY, 1.0 - k * 0.7))
-		_set_global(f, tilt * gf.basis)
+		BoneIK.set_global(skel, f, tilt * gf.basis)
 
 
 func _ground_normal() -> Vector3:
@@ -480,53 +480,6 @@ func _ground_normal() -> Vector3:
 	var hz := Game.map.ground_y(at.x, at.z + e) - Game.map.ground_y(at.x, at.z - e)
 	var n := Vector3(-hx, 2.0 * e, -hz).normalized()
 	return (skel.global_basis.inverse() * n).normalized()
-
-
-## Thigh and calf turned so the ankle reaches `target` (skeleton space), the knee bending the way it was.
-func _two_bone(thigh: int, calf: int, foot: int, target: Vector3) -> void:
-	var a := skel.get_bone_global_pose(thigh).origin
-	var b := skel.get_bone_global_pose(calf).origin
-	var c := skel.get_bone_global_pose(foot).origin
-	var la := a.distance_to(b)
-	var lb := b.distance_to(c)
-	var to := target - a
-	var d := clampf(to.length(), 0.05, (la + lb) * 0.999)
-	var dir := to.normalized()
-	var line := (c - a).normalized()
-	var bend := (b - a) - line * (b - a).dot(line)
-	if bend.length_squared() < 1e-6:
-		bend = Vector3(0, 0, 1)
-	bend = (bend - dir * bend.dot(dir))
-	if bend.length_squared() < 1e-8:
-		return
-	bend = bend.normalized()
-	var x := (la * la - lb * lb + d * d) / (2.0 * d)
-	var knee := a + dir * x + bend * sqrt(maxf(la * la - x * x, 0.0))
-	_swing_bone(thigh, b - a, knee - a)
-	var b2 := skel.get_bone_global_pose(calf).origin
-	var c2 := skel.get_bone_global_pose(foot).origin
-	_swing_bone(calf, c2 - b2, target - b2)
-
-
-func _swing_bone(bone: int, from: Vector3, to: Vector3) -> void:
-	if from.length_squared() < 1e-8 or to.length_squared() < 1e-8:
-		return
-	var f := from.normalized()
-	var t := to.normalized()
-	if f.dot(t) > 0.99999:
-		return
-	_rotate_global(bone, Basis(Quaternion(f, t)))
-
-
-## Turns a bone in skeleton space about its own origin.
-func _rotate_global(bone: int, by: Basis) -> void:
-	_set_global(bone, by * skel.get_bone_global_pose(bone).basis)
-
-
-func _set_global(bone: int, basis: Basis) -> void:
-	var parent := skel.get_bone_parent(bone)
-	var pb := skel.get_bone_global_pose(parent).basis if parent >= 0 else Basis.IDENTITY
-	skel.set_bone_pose_rotation(bone, (pb.inverse() * basis).orthonormalized().get_rotation_quaternion())
 
 
 # --- What he holds -----------------------------------------------------------------
