@@ -6,6 +6,7 @@ Status: open
 
 - c2ec33c: claim.
 - The grade, the lower sun, the painted sky and the ground haze. Drawing only. `scripts/world/grade.gd` builds one 33-cube table once, during the loading screen (between the texture stage and the island), and `main._setup_environment` puts it on `adjustment_color_correction`. Saturation and contrast stay 1.06. The sun peaks at 55 degrees and walks from the morning side to the evening side. The sky is a three-stop gradient with larger, softer clouds. Exponential fog is unchanged in density, with a small height term and sun scatter.
+- 4d4341b: claim grok-4, to finish the suite the killed grok-3 run never recorded.
 
 ## Measured
 
@@ -67,6 +68,7 @@ Headless, this machine, XDG folders under `~/.cache/dinopark/agent-user/grok`. N
 - The sun's yaw walks from -35° to 145° across the day. The old pitch through 90 did that flip by passing overhead, and a 55° cap never does. The 180° return is at the day wrap, while `night_at` is 1. Once the light is fully back (`t=0.022`) the sun is already 18° up, so the shadow map is not asked to cover a sun on the horizon.
 - Fog stays exponential. Godot 4.7's compatibility shader (`drivers/gles3/shaders/scene.glsl`, `fog_process`, checked against the 4.7-stable source) does support `fog_height` and `fog_height_density`: a veil from the fragment's height, then `max` with the distance term. It does not integrate density along the ray, so it cannot by itself build haze along the ground with distance. Height is 18 m, density 0.005 (times `1 + 2 * storm`), off indoors. Distance density is not raised. `fog_sun_scatter` is 0.22 while the sun is up: the same shader adds sun color times `pow(dot(view, sun), 8) * scatter`, which is the warm-toward-the-sun haze, with no second pass. Away from the sun the fog color is violet-blue `(0.64, 0.66, 0.78)`.
 - These tuned numbers are not written back into `docs/art-direction.md`. That file is outside this task. The reviewer folds them in.
+- The grok-3 log line `timeout ... Killed` is GNU timeout passing on a signal, not the 3-hour limit firing. Checked on this machine (coreutils 9.12): `kill -9` of the command under `timeout` makes the shell print `Killed` for `timeout` and status 137. A real time limit exits 124.
 
 ## Tests
 
@@ -89,3 +91,18 @@ Headless, this machine, XDG folders under `~/.cache/dinopark/agent-user/grok`. N
 3. Haze along the ground. The renderer will not integrate fog along a ray. A real ground-following haze, and mountains stepping back in three or four bands, needs a different approach (a short pass, or the height term used harder and accepted as a veil). Left for Matt if the pictures show the horizon still too thin.
 
 4. `docs/art-direction.md` still has the old "flat midday light" note and the prototype tint sentence. The values that should replace them are in Choices made.
+
+5. Why the grok-3 run died. Not found as a named killer. The run was SIGKILLed, and it was not the kernel OOM killer, not systemd-oomd, and not its own time limit.
+
+   The log is `~/.local/state/dinopark-agents/logs/grok-grok-3-20261214-151003.log`. Watcher pid 59256, started 15:10:03 ET by the pre-herdr watcher (`setsid`, its own session; the log line has no "in herdr"). Last agent line says the full suite is next. Then `dinopark-agent-run: line 4: 59262 Killed timeout --kill-after=120 "$MAX" bash -c "$CMD"` and `[watch] 2026-12-14 15:51:07 ended, exit 137`. That `bash -c` is the one in the watcher of that hour: line 4 is the `timeout` line, and `$0` is `dinopark-agent-run`. The work commit `461a35d` is 15:37:06 ET, so the run lived 14 minutes past the push and 41 minutes in all. The limit in the log is `3h`. A fired limit exits 124.
+
+   What was checked, all without sudo, same boot (up since 10:20 ET):
+
+   - `journalctl -k --since "2026-12-14 15:00" --until "2026-12-14 16:10"` filtered for oom, "Out of memory", and "Killed process": no entries. UFW kernel lines were still being recorded through 15:51, so the kernel log was live.
+   - `journalctl -u systemd-oomd --since "2026-12-14 14:00" --until "2026-12-14 17:00"`: no entries. The unit is active. `earlyoom` is inactive.
+   - Root slice and `user-1000.slice`: `OOMKills=0` and `ManagedOOMKills=0`. User slice `MemoryMax=infinity`. No coredump in 15:40–16:00.
+   - User journal 15:48–15:53, priority warning: only xdg-desktop-portal "Invalid session type". No kill.
+   - The watcher was not restarted at 15:51. It had started at 15:23:35 and at 15:53:37 logged this run as ended. Earlier restarts (15:10:13, 15:12, 15:14, 15:18, 15:23) left the run going.
+   - Codex's run in the other clone exited 0 at 15:51:57, fifty seconds later.
+
+   So something sent SIGKILL to the agent process (timeout then raised that signal on itself, which is why the log names `timeout`). Nothing in the journals says who. A full `/tmp` and two suites at once are the circumstance the coordinator described. They did not leave an OOM record.
