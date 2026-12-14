@@ -80,30 +80,29 @@ What the coordinator knows of the ground, for you to weigh, not an order: `docs/
 
 ## Grok Build
 
-Task: grok-6
-Status: done 2026-12-14 (last work commit 5e5e2b4)
+Task: grok-7
+Status: ready
 
-**Task: fix what a load drops (your own audit).** Handoff file: `docs/handoffs/save-drops.md`. Area for your `ACTIVE.md` line: "What a load drops".
+**Task: the vehicle bugs left by the collision pass.** Handoff file: `docs/handoffs/vehicle-detours.md`. Area for your `ACTIVE.md` line: "Vehicle detours".
 
-Why: your grok-2 audit, verified by Claude, is in `docs/concepts/saves.md` under "What a load drops". A player who saves and loads gets a free heal and meal in a reserve, loses carcasses, takes the same reputation hit again for a dinosaur already loose, and sees the manager's badge light up for advice already read.
+Why: the collision pass's review (2026-12-14) left a ranked list in `docs/concepts/movement.md` under the vehicles' collision bullet, "Left (2026-12-14 review), in order". Read that bullet and the whole vehicles part of `movement.md` first, then `scripts/entities/drive.gd`.
 
-Read first: `docs/principles.md`, `docs/concepts/saves.md` in full, and the `CLAUDE.md` conventions on saves (`to_dict`/`from_dict`, `_checksum()`, `Game.live`).
+Do, one commit and push each (quick tier before each push):
 
-Do, in this order, one commit and push each (quick tier before each push):
+1. Item 1 (medium): the way round is never cleared. `Drive.halt()` and the new-route branch of `_advance` keep `_way`, `_way_back`, `_way_steer` and `_rail_blocked`, so after a teleport a vehicle first finishes an old detour. Clear them wherever the route is replaced or the vehicle is placed.
+2. Item 2 (medium-low): way legs ignore traffic (`_way_step` has no `_gap` limit; `_dock_step` skips the gap check while backing).
+3. Item 3 (low-medium): the owner at the wheel sweeps the flanks only to 0.75 m in `_roll`; use the full shape when he drives.
+4. Item 4 (low): `settle` through a shut gate, `BODY_GATES` ignoring shut gates beyond the nose, `straight()` not swept. Fix what is clearly a bug; for the one marked "unsure", find out and say.
+5. Item 5: the probe the bullet describes (a cap on squeezes), then measure its table again before and after your fixes, same seeds and ticks, and write both tables in your handoff.
+6. One line in `scripts/livestock.gd` from the grok-6 review: in `to_dict`'s carcass loop, test `is_instance_valid(a)` before reading `a.dead`.
 
-1. **The owner's body in a reserve** (item 1): hunger, thirst, bladder, energy, health, position, heading, stance, held item, torch, and the half-felled trees (`chopping`: its keys are Vector2i, Vector3i and Building, so encode them; a Building by the id the save already uses for buildings). Saved with the owner (`Camp.to_dict` or the player's own dict, whichever already owns each value), so a load puts him back where and as he was. Not the camera (item 5 is Matt's call: leave it, list it under **Left**).
-2. **Carcasses** (item 2): dead goats and pigs saved under a new key `"carcasses"` (never in `"animals"`, where an older build would bring them back alive), restored as carcasses that vultures, carnivores and the owner can still eat.
-3. **A loose dinosaur in the papers** (item 3): save `Marketing._loose_seen`, so a load does not make the papers again (-6 reputation each).
-4. **What a dinosaur was doing** (item 4): `fight_cool`, `_hunt_rest` (native rows: set them after `_fill_row()`), `dart_dose`, `dart_in`, `_dart_sleep`, `darted`, and `water_habitat.mode`.
-5. **The manager's badge and Dave's answers** (item 6): `Advisor.seen` and `Manager.asked` (its `"show"` holds a Vector2i: encode it).
+Not in this task: items 6 to 8 (Matt's hands-on check, a placement warning nobody asked for, braking for dinosaur rectangles) and item 9 (the duplicates: list under **Left** which you would merge and how, for a later task).
 
-Rules: no `SaveSystem.VERSION` bump: read every new key with `.get(key, default)`, so older saves still load (`migratetest` must keep passing). Do not add any of these to `_checksum()` in this task (that changes the tick tests' expected lines; list under **Left** which of them should go in). Per-frame state (the walking owner's needs while he moves) stays out of the checksum, or `tickrates` breaks. Keep the RNG streams as they are: a save and load must not draw a random number it did not draw before.
+Rules: vehicles step on the tick, so this changes the simulation. Keep the RNG streams (no new draws), keep `tickrates` passing (the same `TICKS` at two frame rates), and say in the handoff which `TICKS` lines changed and why. Update the Left list in `movement.md` (mark each item fixed with its commit; keep the rest).
 
-Prove each fix with a probe like your audit's (set, save to a hidden slot, load, read back), made into one test: a new `scripts/save_drop_test.gd` loaded with `main._test_script(...)` (never by class name in `main.gd`), a `--savedroptest` flag beside the other test hooks in `main.gd`, and a line in `run_all.sh`'s `TESTS` table (shared lines: add yours and rebase). It must print `SAVEDROPTEST PASS` and run in a reserve and a park as each item needs.
+Your files, and only these: `scripts/entities/drive.gd`, `scripts/entities/vehicle.gd` and `scripts/entities/medic.gd` only where a fix needs them, the collision or vehicle test script that already covers this (extend it rather than add a test), the carcass line in `scripts/livestock.gd`, `docs/concepts/movement.md` (the Left list), your handoff. If a fix needs another file, write it under **Left**.
 
-Your files, and only these: `scripts/entities/camp.gd`, `scripts/entities/player.gd` and `scripts/entities/axe.gd` (save and load of the owner's state only), `scripts/livestock.gd`, `scripts/marketing.gd`, `scripts/entities/dinosaur.gd` and `scripts/entities/water_habitat.gd` (`to_dict`/`load_dict` and what they need), `scripts/advisor.gd`, `scripts/manager.gd`, `scripts/save_system.gd` only if a key must be wired there, the new test script, your lines in `main.gd` and `run_all.sh`, `docs/concepts/saves.md` (mark each item fixed with its commit, keep the list), your handoff. If a fix needs another file, write it under **Left** instead.
-
-Tests: the import, the quick tier after each item (on-disk `TMPDIR`, `-j 4`), `-k 'savedrop|save|migrate|camp|reserve'`, and the full suite once (`-j 4`) before your last push (saves changed). This is a save change, so the coordinator reviews the diff when you finish.
+Tests: the import, the quick tier (on-disk `TMPDIR`, `-j 4`), the vehicle, gate, bus and collision tests (`-k`), and the full suite once (`-j 4`) before your last push. The coordinator reviews the diff when you finish.
 
 ## Queued tasks
 
