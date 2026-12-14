@@ -9,7 +9,8 @@ The collision review's vehicle leftovers (items 1 to 5 in `docs/concepts/movemen
 - A detour is dropped wherever a route is replaced or a vehicle is placed. `Drive._clear_way` clears `_way`, `_way_back`, `_way_steer` and `_rail_blocked`. `halt()` (every teleport: `_shut_in`, the work-from-closest jump, the tour start, `park_at`, and a medic with nowhere to drive), `undock()`, and the new-route branch of `_advance` call it. `vehicle.gd` and `medic.gd` needed no edit: those placements already call `halt()`.
 - A way leg stops for traffic. `_way_step` uses the ordinary drive's following gap, backing included, and `_scan` looks along a backing way instead of clearing the gap. After the same short wait as the ordinary drive it creeps past a guest or goes by a vehicle. `_dock_step` no longer skips that check while `_way_back > 0`. Dock runs `_pass` and `_creep` down itself, because it does not go through `_advance`.
 - The owner at the wheel sweeps `_roll` with the full body (`_full_shape`), so a bus cannot put the flank past 0.75 m into a fence. A crew coasting, or backing while it looks for a way into a bay, still uses the lane body. The showcase table does not exercise this: nobody is at the wheel in that run.
-- `settle` will not cross a shut gate (`_line_fenced(..., shut)`). Crews use `BODY_OPEN`, so a shut gate holds the whole body and not only the nose. Within `length + 2` m of the shut gate they are making for, they wait and do not plan a way round it. `straight()` (out of a bay) is swept. `straight()` gained a fence sweep only, not a new solid-cell check: the review's line was the fence.
+- `settle` will not cross a shut gate (`_line_fenced(..., shut)`). Crews use `BODY_OPEN`, so a shut gate holds the whole body and not only the nose. Within `length + 2` m of the shut gate they are making for, they wait and do not plan a way round it. `straight()` (out of a bay) is swept. `straight()` gained a fence sweep only, not a new solid-cell check: the review's line was the fence. (`309fb76`)
+- `--vehiclebodytest` fails when `Drive.squeezed` exceeds one per 500 ticks, and at least 8. On the first tick that has a vehicle it checks that `halt()` and a new route drop a detour and that a way leg stops for traffic, then puts that vehicle back so the table is the park.
 
 ## Measured
 
@@ -26,7 +27,19 @@ VBODY medic         60000 ticks (985 moving, 218 m on its way): drawn body over 
 VBODY 20000 ticks, 1333 game-seconds, 0 vehicles stuck, 5 squeezed past a fence
 ```
 
-After, with items 1 to 4 together (the same command, filled in when that commit lands): 14 squeezes, cap 40, 0 stuck, `VBODYTEST PASS`. The lines are written with the probe commit. This run squeezed 5 times before the fixes; the review's own re-run the same day squeezed 14. The counts move when the driving changes.
+After, items 1 to 4 together, the same command. The prove printed `VBODY prove: a teleport and a new route drop the detour, and a way leg stops for traffic`.
+
+```
+VBODY ranger        80000 ticks (12701 moving, 4221 m on its way): drawn body over a fence 2026 ticks, deepest 0.85 m (cell (137, 66), tick 17529); flanks to 0.75 m over 0 ticks, deepest 0.00 m, and 163 ticks squeezing past
+VBODY maintenance   40000 ticks (28634 moving, 8031 m on its way): drawn body over a fence 2711 ticks, deepest 0.83 m (cell (138, 89), tick 13684); flanks to 0.75 m over 0 ticks, deepest 0.00 m, and 401 ticks squeezing past
+VBODY tour          20000 ticks (15163 moving, 2695 m on its way): drawn body over a fence 5877 ticks, deepest 0.54 m (cell (76, 52), tick 19812); flanks to 0.75 m over 0 ticks, deepest 0.00 m, and 28 ticks squeezing past
+VBODY bus           40000 ticks (30584 moving, 14331 m on its way): drawn body over a fence 337 ticks, deepest 0.48 m (cell (130, 36), tick 3366); flanks to 0.75 m over 0 ticks, deepest 0.00 m, and 0 ticks squeezing past
+VBODY medic         60000 ticks (3850 moving, 1413 m on its way): drawn body over a fence 0 ticks, deepest 0.00 m (cell (0, 0), tick 0); flanks to 0.75 m over 0 ticks, deepest 0.00 m, and 0 ticks squeezing past
+VBODY 20000 ticks, 1333 game-seconds, 0 vehicles stuck, 14 squeezed past a fence (cap 40)
+VBODYTEST PASS
+```
+
+What moved. Squeezes 5 to 14, still under the cap of 40. The review's own re-run the same day, before these fixes, also had 14, so the count moves from run to run as well as with the driving. Flanks to 0.75 m outside a squeeze stayed 0 for every kind. The ranger's deepest overlap fell from 1.56 m to 0.85 m. Ticks with the drawn full width over a fence rose for the ranger (704 to 2026) and the maintenance trucks (1027 to 2711), fell for the safari truck (7641 to 5877), and stayed near the bus (289 to 337). Crews now wait at shut gates and yield on a detour, so they spend longer beside a fence. The paramedic drove 218 m to 1413 m: it no longer cuts a shut gate or finishes a stale detour. None stuck, either way. The owner-at-the-wheel shape is not in this table. Nobody drives by hand in the showcase.
 
 `--demo --speed=4 --ticks=4000` before, at 60 fps:
 
@@ -34,7 +47,13 @@ After, with items 1 to 4 together (the same command, filled in when that commit 
 TICKS 4000 browsed=1 dead=0 died=0 habits=1451028039 staff=2,2,1,0,2,2,2,0,0,1 grass=2458.87 gardens=1 manager=Dave/0 money=254495 day=1 buildings=23 dinos=5 fences=144 paths=59 tracks=74 trees=4217 pos=1407.6 needs=14.94 genome=1.00 feedback=0 objectives=2 unlocked=13 project=- studied=18 study=- paleo=Paula high_fences=12 broken=0 roads=125 stock=3
 ```
 
-The checksum does not name a vehicle. It can still move, because a vehicle that takes a different path changes guests, money and dinosaurs. The line after the edits, and which fields moved, is under Tests.
+The checksum does not name a vehicle. It moved anyway, because a crew that waits at a shut gate, yields on a detour, or drops an old way arrives later, and guests and dinosaurs shift. After the edits, the same command, and the same line at 30 fps and at 144 fps (`tickrates`, quick tier on `309fb76`):
+
+```
+TICKS 4000 browsed=1 dead=0 died=0 habits=3482228517 staff=2,2,1,0,2,2,2,0,0,1 grass=2458.87 gardens=1 manager=Dave/0 money=254519 day=1 buildings=23 dinos=5 fences=144 paths=59 tracks=74 trees=4217 pos=1484.8 needs=14.88 genome=1.00 feedback=0 objectives=2 unlocked=13 project=- studied=18 study=- paleo=Paula high_fences=12 broken=0 roads=125 stock=3
+```
+
+Changed: `habits` (the hash), `money` 254495 to 254519, `pos` 1407.6 to 1484.8, `needs` 14.94 to 14.88. Staff counts, dinosaurs, fences and stock did not change.
 
 ## Choices made
 
@@ -44,19 +63,20 @@ The checksum does not name a vehicle. It can still move, because a vehicle that 
 - Within `length + 2` m of the shut gate on the route, a body stopped by a sweep waits (`waiting_for = GATE`) instead of planning a detour. A fence beside that gate can hold the vehicle until the gate is open, and then the fence is handled as before. Chosen so a jeep waiting on a gate does not turn around.
 - `freeBody` against `sweepAmong`'s `1e-6` m is not a bug. The epsilon lets a body already against a fence slide along it instead of freezing on float noise. `freeBody` requires a resting pose the fence does not reach into. They answer different questions. Not changed, and the code is in `native/src`, outside this task's files.
 - `settle` may now leave a vehicle overlapping a fence when no clear pose on the same side of every fence, including shut gates, exists within 4 m. That is the old "left as it is if none is" rule, applied to the shut gate as well.
+- The squeeze cap is one per 500 ticks, and at least 8 (40 at 20,000 ticks, 18 at the 9,000-tick `vehiclebody` run). It is there so a vehicle that gives up on its body all day fails the probe. It is not tight against the measured 5 or 14, because the counts move when the driving changes. The prove runs on the first tick that has a vehicle and restores that vehicle, including `_reverse` and `_scan_in`, so the table is not the prove.
 
 ## Tests
 
-Quick tier before each push. The vehicle, gate, bus and collision set, on the finished code, was 12 of 12 (`-k 'movetest|drivetest|bustest|busfencetest|buslinetest|staffbustest|garagetest|walktest|medtest|vehiclebody'`, 3 min 4 s). The full suite runs before the last push.
+Quick tier (`tools/test/run_all.sh -q -j 4`, on-disk `TMPDIR`) passed before each of `f1ec8ef`, `e24a56f`, `11bae4b` and `309fb76`: 17 of 17. `tickrates` printed the same `TICKS` line at both frame rates (above). The vehicle, gate, bus and collision set, on this code before it was split into commits, was 12 of 12 (`-k 'movetest|drivetest|bustest|busfencetest|buslinetest|staffbustest|garagetest|walktest|medtest|vehiclebody'`, 3 min 4 s), including `vehiclebody` at 9,000 ticks under the cap. The full suite runs before the last push.
 
-`TMPDIR` is the watcher's on-disk directory.
+The first headless import after the museum-plate fonts landed printed `SCRIPT ERROR` for the two `.ttf` preloads in `scripts/ui/hud.gd` (no loader yet, because autoloads parse before the font import). `run_all.sh` then refuses to start tests. A second import, once the `.import` files exist, is clean. Those files are Codex's. Not changed here.
 
 ## Left
 
-1. The squeeze cap and the after table in this file (review item 5).
-2. The carcass line in `scripts/livestock.gd`.
-3. Matt's hands-on check (review item 6). An unattended run does not take the screen.
-4. A placement warning for a stop, station or gate too close to a fence (review item 7). Not started.
-5. Vehicles still brake for a dinosaur's point, not its rectangles (review item 8).
-6. The duplicates (review item 9). How a later task would merge them is written when this handoff closes, in `docs/concepts/movement.md`.
-7. The dock's search reverse still ignores traffic. See Choices made.
+1. The carcass line in `scripts/livestock.gd`.
+2. Matt's hands-on check (review item 6). An unattended run does not take the screen.
+3. A placement warning for a stop, station or gate too close to a fence (review item 7). Not started.
+4. Vehicles still brake for a dinosaur's point, not its rectangles (review item 8).
+5. The duplicates (review item 9). How a later task would merge them is written when this handoff closes, in `docs/concepts/movement.md`.
+6. The dock's search reverse still ignores traffic. See Choices made.
+7. `Drive.squeezed` and the detour fields are not in `_checksum()`. A save does not keep a detour either: `halt` on load would be the place, and nothing saves `_way`. Left as the review left it.

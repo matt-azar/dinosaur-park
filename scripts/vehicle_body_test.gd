@@ -9,10 +9,16 @@ extends RefCounted
 ## still with somewhere to go. Prints `VBODY` lines and `VBODYTEST PASS` when
 ## no driven body went over a fence except while squeezing past one it could
 ## not get round (`Drive._give`, and until it is clear again after it: counted
-## apart) and none was stuck, then quits. Squeezes are allowed (a park can be
-## too tight for a bus) but counted; with --vbodystrict any one fails it.
+## apart), none was stuck, and the squeezes stayed under the cap, then quits.
+## A few squeezes are allowed (a park can be too tight for a bus) but not an
+## unbounded number; with --vbodystrict any one fails it. Before the run it
+## also checks that a teleport and a new route drop a detour, and that a way
+## leg stops for traffic (the collision review's items 1 and 2).
 
 const STUCK_S := 40.0      # game-seconds without a meter of headway on a route
+## Squeezes the run may contain. One per 500 ticks, and at least 8: a tight
+## corner can force one, and a vehicle that gives up on its body all day cannot.
+const SQUEEZE_PER := 500
 
 var main: Node
 var _ticks := 0
@@ -28,6 +34,7 @@ var _routes := {}          # routes already printed by --vbodytrace
 var _squeezing := {}       # Drive -> true while squeezing past a fence and until clear after
 var _trace := []           # --vbodytrace=KIND,FROM,TO: that kind's state every few ticks
 var _ep := {}              # Drive -> the overlap it is in: [kind, start, deepest, where, what]
+var _proved := false
 
 
 static func run(m: Node, args: Dictionary) -> void:
@@ -42,10 +49,21 @@ static func run(m: Node, args: Dictionary) -> void:
 	if args.has("vbodymap"):
 		var at := String(args["vbodymap"]).split(",")
 		t.draw_map(Vector2i(int(at[0]), int(at[1])), int(at[2]) if at.size() > 2 else 12)
+	# The crews are not in Drive.all until the park has finished building, so
+	# the prove runs on the first tick that has a vehicle (below).
 	Sim.register("world", t)
 
 
 func sim_tick(dt: float) -> void:
+	if not _proved and not Drive.all.is_empty():
+		_proved = true
+		var proved := _prove()
+		if proved != "":
+			print("VBODY prove FAIL: %s" % proved)
+			print("VBODYTEST FAIL")
+			main.get_tree().quit(1)
+			return
+		print("VBODY prove: a teleport and a new route drop the detour, and a way leg stops for traffic")
 	_ticks += 1
 	_t += dt
 	var map := Game.map
@@ -145,11 +163,140 @@ func _report() -> void:
 			ok = false
 	for line in _stuck:
 		print("VBODY stuck: %s" % line)
-	print("VBODY %d ticks, %.0f game-seconds, %d vehicles stuck, %d squeezed past a fence" % [_ticks, _t, _stuck.size(), Drive.squeezed])
+	var cap := _squeeze_cap()
+	print("VBODY %d ticks, %.0f game-seconds, %d vehicles stuck, %d squeezed past a fence (cap %d)" % [_ticks, _t, _stuck.size(), Drive.squeezed, cap])
 	if Drive.squeezed > 0 and _strict:
 		ok = false
+	if Drive.squeezed > cap:
+		ok = false
+		print("VBODY squeeze cap: %d squeezes, cap %d" % [Drive.squeezed, cap])
 	print("VBODYTEST %s" % ("PASS" if ok else "FAIL"))
 	main.get_tree().quit(0 if ok else 1)
+
+
+func _squeeze_cap() -> int:
+	return maxi(8, ceili(float(_limit) / float(SQUEEZE_PER)))
+
+
+## Items 1 and 2 of the collision review, on a live vehicle, then put back
+## so the run below is the park as it was loaded. Empty string when they hold.
+func _prove() -> String:
+	if Drive.all.is_empty():
+		return "no vehicle"
+	var d: Drive = Drive.all[1] if Drive.all.size() > 1 else Drive.all[0]
+	var why := _prove_halt(d)
+	if why != "":
+		return why
+	why = _prove_new_route(d)
+	if why != "":
+		return why
+	return _prove_way_gap(d)
+
+
+func _snap(d: Drive) -> Dictionary:
+	return {
+		"p": d.owner.position, "h": d.heading, "speed": d.speed, "steer": d.steer,
+		"yaw": d.yaw_rate, "lane": d.lane, "held": d.held, "rev": d.reversing,
+		"rail": d._rail, "known": d._known, "last": d._last, "from": d._from,
+		"best": d._best, "stall": d._stall, "lost": d._lost, "lost_best": d._lost_best,
+		"give": d._give, "fence_cap": d._fence_cap, "fence_shift": d._fence_shift,
+		"shift_want": d._shift_want, "gate_ahead": d._gate_ahead, "gate_behind": d._gate_behind,
+		"gate_mid": d._gate_mid, "fenced_t": d._fenced_t, "backing": d._backing,
+		"way": d._way.duplicate(), "way_back": d._way_back, "way_steer": d._way_steer,
+		"rail_blocked": d._rail_blocked, "gap": d._gap, "gap_speed": d._gap_speed,
+		"pass": d._pass, "creep": d._creep, "waiting": d.waiting_for, "traveled": d.traveled,
+		"scan_in": d._scan_in, "reverse": d._reverse,
+	}
+
+
+func _restore(d: Drive, s: Dictionary) -> void:
+	d.owner.position = s["p"]
+	d.heading = s["h"]
+	d.speed = s["speed"]
+	d.steer = s["steer"]
+	d.yaw_rate = s["yaw"]
+	d.lane = s["lane"]
+	d.held = s["held"]
+	d.reversing = s["rev"]
+	d._rail = s["rail"]
+	d._known = s["known"]
+	d._last = s["last"]
+	d._from = s["from"]
+	d._best = s["best"]
+	d._stall = s["stall"]
+	d._lost = s["lost"]
+	d._lost_best = s["lost_best"]
+	d._give = s["give"]
+	d._fence_cap = s["fence_cap"]
+	d._fence_shift = s["fence_shift"]
+	d._shift_want = s["shift_want"]
+	d._gate_ahead = s["gate_ahead"]
+	d._gate_behind = s["gate_behind"]
+	d._gate_mid = s["gate_mid"]
+	d._fenced_t = s["fenced_t"]
+	d._backing = s["backing"]
+	d._way.clear()
+	d._way.assign(s["way"])
+	d._way_back = s["way_back"]
+	d._way_steer = s["way_steer"]
+	d._rail_blocked = s["rail_blocked"]
+	d._gap = s["gap"]
+	d._gap_speed = s["gap_speed"]
+	d._gap_drive = null
+	d._pass = s["pass"]
+	d._creep = s["creep"]
+	d.waiting_for = s["waiting"]
+	d.traveled = s["traveled"]
+	d._scan_in = s["scan_in"]
+	d._reverse = s["reverse"]
+
+
+func _prove_halt(d: Drive) -> String:
+	var s := _snap(d)
+	d._way = [d.owner.position + Vector3(4.0, 0.0, 1.0)] as Array[Vector3]
+	d._way_back = 2.5
+	d._way_steer = 0.4
+	d._rail_blocked = true
+	d.halt()
+	var clear := d._way.is_empty() and d._way_back == 0.0 and d._way_steer == 0.0 and not d._rail_blocked
+	_restore(d, s)
+	return "" if clear else "halt() left the detour in place"
+
+
+func _prove_new_route(d: Drive) -> String:
+	var s := _snap(d)
+	d._way = [Vector3(1.0, 0.0, 1.0)] as Array[Vector3]
+	d._way_back = 3.0
+	d._way_steer = -0.2
+	d._rail_blocked = true
+	d._known = 0
+	d._last = Vector3.INF
+	d._scan_in = 1.0   # do not scan or call a gate while proving
+	var route: Array[Vector3] = [d.owner.position]
+	d._advance(route, 0.0, 1.0)
+	var clear := d._way.is_empty() and d._way_back == 0.0 and d._way_steer == 0.0 and not d._rail_blocked
+	_restore(d, s)
+	return "" if clear else "a new route left the detour in place"
+
+
+func _prove_way_gap(d: Drive) -> String:
+	var s := _snap(d)
+	d._gap = 0.2
+	d._gap_speed = 0.0
+	d._gap_drive = null
+	d._pass = 0.0
+	d._creep = 0.0
+	d.held = 0.0
+	d._way_back = 2.0
+	d._way_steer = d.steer
+	d._way = [d.owner.position] as Array[Vector3]
+	d.speed = 2.0
+	var r := d._way_step(0.05, 4.0)
+	var back := d._way_back
+	var spd := d.speed
+	var stopped := r == 0 and back == 2.0 and absf(spd) < 2.0
+	_restore(d, s)
+	return "" if stopped else "a way leg drove on with traffic 0.2 m ahead (back %.2f, speed %.2f, step %d)" % [back, spd, r]
 
 
 ## --vbodymap=X,Z[,R]: the cells round (X, Z) as text, z down: R road, p path,
