@@ -262,7 +262,9 @@ func settle(face := NAN) -> void:
 			for k in ways:
 				var a := TAU * k / ways
 				var q := Vector3(p.x + sin(a) * r, p.y, p.z + cos(a) * r)
-				if r > 0.0 and (_solid(map.world_to_cell(q)) or _line_fenced(Vector2(p.x, p.z), Vector2(q.x, q.z))):
+				# `shut`: a shut gate is not open ground. Without it a crew was set
+				# down on the far side of a gate that had not opened.
+				if r > 0.0 and (_solid(map.world_to_cell(q)) or _line_fenced(Vector2(p.x, p.z), Vector2(q.x, q.z), true)):
 					continue
 				if map.body_fence(q.x, q.z, h, shape, mode) <= 0.0:
 					owner.position.x = q.x
@@ -347,8 +349,20 @@ func straight(to: Vector3, dt: float, top: float) -> bool:
 		step = along
 		speed = 0.0
 		reversing = false
-	owner.position.x += fwd.x * step
-	owner.position.z += fwd.y * step
+	var dest_x := owner.position.x + fwd.x * step
+	var dest_z := owner.position.z + fwd.y * step
+	# Swept, as every other move is: backing out of a bay used to slide the
+	# body through a fence that had gone up across the apron.
+	var f := _sweep(owner.position.x, owner.position.z, heading, dest_x, dest_z, heading)
+	if f < 1.0:
+		owner.position.x += fwd.x * step * f
+		owner.position.z += fwd.y * step * f
+		traveled += step * f
+		speed = 0.0
+		reversing = false
+		return false
+	owner.position.x = dest_x
+	owner.position.z = dest_z
 	traveled += step
 	return done
 
@@ -1029,6 +1043,10 @@ func _step(route: Array[Vector3], dt: float, top: float) -> bool:
 		return false
 	if fences and absf(speed) > 0.001:
 		var f := _sweep(pos.x, pos.z, h0, nx, nz, heading)
+		if f < 1.0 and _shut_ahead(pos):
+			# The shut gate it is waiting on, not a fence to plan around.
+			_wait_at_gate(pos, h0, nx, nz, f, dt)
+			return false
 		if f < 1.0 or _sweep(pos.x, pos.z, h0, nx, nz, heading, false, true) < 1.0:
 			# Its nose, tail or a corner would go over a fence (a bus swinging
 			# round a bend beside one, a jeep cutting into a gate): the wheels
@@ -1231,6 +1249,19 @@ func _on_rails(route: Array[Vector3], dt: float, top: float) -> bool:
 		var go := minf(dist, budget)
 		var dest := owner.position + (to / dist * go if dist > 0.0 else Vector3.ZERO)
 		if _sweep(owner.position.x, owner.position.z, h_was, dest.x, dest.z, heading) < 1.0:
+			if _shut_ahead(owner.position):
+				# Held by the shut gate it is making for: wait, and do not
+				# mark the line blocked (that would plan a way round the gate).
+				var gf := _sweep(owner.position.x, owner.position.z, h_was, dest.x, dest.z, h_was)
+				if gf < 1.0:
+					owner.position = owner.position.lerp(dest, gf)
+					traveled += go * gf
+				heading = h_was
+				speed = 0.0
+				steer = 0.0
+				yaw_rate = 0.0
+				waiting_for = GATE
+				return false
 			# Along the line its body would go over a fence (a bend too tight
 			# for it there): it turns where it stands first if that keeps it
 			# clear (this is the way out of trouble, as the line itself is),
@@ -1291,13 +1322,14 @@ func body_shape() -> PackedFloat64Array:
 
 
 ## What counts as a fence to it (`ParkMap.BODY_...`): every one to the bus
-## (no gates); to the rest every one but a gate (they wait at a gate still
-## shut, `_gate_cap`), or with the owner at the wheel (`at_wheel`) every one
-## but a gate standing open.
-func _body_mode(at_wheel := false) -> int:
+## (no gates). To the rest, every one but a gate that stands open. A shut
+## gate holds the whole body, not only the nose (`_gate_cap` used to be the
+## only check, and `BODY_GATES` ignored the gate, so a flank or a corner
+## went through it). The owner and a crew are the same here.
+func _body_mode(_at_wheel := false) -> int:
 	if not gates:
 		return ParkMap.BODY_ALL
-	return ParkMap.BODY_OPEN if at_wheel else ParkMap.BODY_GATES
+	return ParkMap.BODY_OPEN
 
 
 ## The share of a move from (x0, z0) facing h0 to (x1, z1) facing h1 its
@@ -1542,6 +1574,29 @@ func _square_to(e: Vector3i, from: Vector2) -> void:
 	_gate_n = Vector2(0.0, 1.0) if e.z == 0 else Vector2(1.0, 0.0)
 	if (_gate_mid - from).dot(_gate_n) < 0.0:
 		_gate_n = -_gate_n
+
+
+## The shut gate it is making for is close enough that the body can be
+## against it. Waiting there is not a fence to plan a way round.
+func _shut_ahead(pos: Vector3) -> bool:
+	if not gates or _gate_ahead == NO_EDGE or Gates.current == null:
+		return false
+	if Gates.current.is_open(_gate_ahead):
+		return false
+	return Vector2(_gate_at.x - pos.x, _gate_at.z - pos.z).length() < length + 2.0
+
+
+## Rolls up to a shut gate and waits. The same stop as `_fenced`, without
+## counting the time that starts a detour.
+func _wait_at_gate(pos: Vector3, h0: float, nx: float, nz: float, f: float, dt: float) -> void:
+	var turn := wrapf(heading - h0, -PI, PI)
+	owner.position.x = lerpf(pos.x, nx, f)
+	owner.position.z = lerpf(pos.z, nz, f)
+	traveled += speed * dt * f
+	heading = wrapf(h0 + turn * f, -PI, PI)
+	speed = 0.0
+	yaw_rate = 0.0
+	waiting_for = GATE
 
 
 ## The speed that stops the nose short of the next gate if it is not open

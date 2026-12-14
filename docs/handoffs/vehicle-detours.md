@@ -9,6 +9,7 @@ The collision review's vehicle leftovers (items 1 to 5 in `docs/concepts/movemen
 - A detour is dropped wherever a route is replaced or a vehicle is placed. `Drive._clear_way` clears `_way`, `_way_back`, `_way_steer` and `_rail_blocked`. `halt()` (every teleport: `_shut_in`, the work-from-closest jump, the tour start, `park_at`, and a medic with nowhere to drive), `undock()`, and the new-route branch of `_advance` call it. `vehicle.gd` and `medic.gd` needed no edit: those placements already call `halt()`.
 - A way leg stops for traffic. `_way_step` uses the ordinary drive's following gap, backing included, and `_scan` looks along a backing way instead of clearing the gap. After the same short wait as the ordinary drive it creeps past a guest or goes by a vehicle. `_dock_step` no longer skips that check while `_way_back > 0`. Dock runs `_pass` and `_creep` down itself, because it does not go through `_advance`.
 - The owner at the wheel sweeps `_roll` with the full body (`_full_shape`), so a bus cannot put the flank past 0.75 m into a fence. A crew coasting, or backing while it looks for a way into a bay, still uses the lane body. The showcase table does not exercise this: nobody is at the wheel in that run.
+- `settle` will not cross a shut gate (`_line_fenced(..., shut)`). Crews use `BODY_OPEN`, so a shut gate holds the whole body and not only the nose. Within `length + 2` m of the shut gate they are making for, they wait and do not plan a way round it. `straight()` (out of a bay) is swept. `straight()` gained a fence sweep only, not a new solid-cell check: the review's line was the fence.
 
 ## Measured
 
@@ -39,6 +40,10 @@ The checksum does not name a vehicle. It can still move, because a vehicle that 
 
 - Every teleport already calls `halt()`, so the clear lives there rather than in `vehicle.gd` and `medic.gd`.
 - Way legs that are blocked by traffic creep or pass on the same timers as the ordinary drive (1.5 s for a vehicle, 4 s for a guest). Without that, a guest standing on a detour would leave the vehicle stuck, and the probe fails a vehicle with no headway for 40 s. The dock's search reverse (wheels straight, `_roll`, not a planned way leg) still does not look for traffic. The review's line was the `_way_back <= 0` skip on the planned way.
+- Crews now use `BODY_OPEN`, the same rule as the owner. A shut gate holds the body. An open one does not. `BODY_GATES` (ignore every gate, shut or open) is unused by `Drive` after this. The test still weighs overlaps with `BODY_GATES`, as it did, so a body in an open gateway is not "over a fence".
+- Within `length + 2` m of the shut gate on the route, a body stopped by a sweep waits (`waiting_for = GATE`) instead of planning a detour. A fence beside that gate can hold the vehicle until the gate is open, and then the fence is handled as before. Chosen so a jeep waiting on a gate does not turn around.
+- `freeBody` against `sweepAmong`'s `1e-6` m is not a bug. The epsilon lets a body already against a fence slide along it instead of freezing on float noise. `freeBody` requires a resting pose the fence does not reach into. They answer different questions. Not changed, and the code is in `native/src`, outside this task's files.
+- `settle` may now leave a vehicle overlapping a fence when no clear pose on the same side of every fence, including shut gates, exists within 4 m. That is the old "left as it is if none is" rule, applied to the shut gate as well.
 
 ## Tests
 
@@ -48,11 +53,10 @@ Quick tier before each push. The vehicle, gate, bus and collision set, on the fi
 
 ## Left
 
-1. `settle` through a shut gate, `BODY_GATES` past the nose, `straight()` not swept, and the `freeBody` / `sweepAmong` question (review item 4).
-2. The squeeze cap and the after table in this file (review item 5).
-3. The carcass line in `scripts/livestock.gd`.
-4. Matt's hands-on check (review item 6). An unattended run does not take the screen.
-5. A placement warning for a stop, station or gate too close to a fence (review item 7). Not started.
-6. Vehicles still brake for a dinosaur's point, not its rectangles (review item 8).
-7. The duplicates (review item 9). How a later task would merge them is written when this handoff closes, in `docs/concepts/movement.md`.
-8. The dock's search reverse still ignores traffic. See Choices made.
+1. The squeeze cap and the after table in this file (review item 5).
+2. The carcass line in `scripts/livestock.gd`.
+3. Matt's hands-on check (review item 6). An unattended run does not take the screen.
+4. A placement warning for a stop, station or gate too close to a fence (review item 7). Not started.
+5. Vehicles still brake for a dinosaur's point, not its rectangles (review item 8).
+6. The duplicates (review item 9). How a later task would merge them is written when this handoff closes, in `docs/concepts/movement.md`.
+7. The dock's search reverse still ignores traffic. See Choices made.
