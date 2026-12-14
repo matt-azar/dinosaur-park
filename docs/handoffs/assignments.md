@@ -81,7 +81,7 @@ What the coordinator knows of the ground, for you to weigh, not an order: `docs/
 ## Grok Build
 
 Task: grok-7
-Status: ready
+Status: claimed
 
 **Task: the vehicle bugs left by the collision pass.** Handoff file: `docs/handoffs/vehicle-detours.md`. Area for your `ACTIVE.md` line: "Vehicle detours".
 
