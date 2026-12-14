@@ -33,14 +33,15 @@ static func beats(value: float, best: float, fewer: bool) -> bool:
 
 ## Whether this run keeps the player's records: not headless, nor a test
 ## (`--...test`), the showcase (`--demo`), a picture (`--screenshot`,
-## `--frames`) or a measurement (`--bench`, `--benchmark`, `--loadtime`). A
+## `--frames`), a measurement (`--bench`, `--benchmark`, `--loadtime`) or a
+## bot playing (`--missionbot`, `--inputbot`: its times are not the player's). A
 ## test that checks the records keeps them in its own file and says so itself.
 static func keeps() -> bool:
 	if DisplayServer.get_name() == "headless":
 		return false
 	for arg in OS.get_cmdline_user_args():
 		var flag := arg.split("=")[0]
-		if flag.ends_with("test") or flag in ["--demo", "--screenshot", "--frames", "--bench", "--benchmark", "--loadtime"]:
+		if flag.ends_with("test") or flag in ["--demo", "--screenshot", "--frames", "--bench", "--benchmark", "--loadtime", "--missionbot", "--inputbot"]:
 			return false
 	return true
 

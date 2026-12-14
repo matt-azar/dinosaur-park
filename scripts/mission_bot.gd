@@ -8,6 +8,11 @@ extends Node
 ## second and BOT RESULT at the end. Nothing is moved or set but the input
 ## (and, on screen, the briefing's Begin is pressed).
 ## `--botpause` pauses and holds the keys: he must not move (BOT PAUSE ok).
+## `--botshoot` stands and shoots a carnivore that hunts him within
+## `SHOOT_FROM` meters: right mouse held to sight in, the mouse turned onto its
+## head (led for its run), left mouse when the sights are on it. Headless the
+## mouse is never captured, so with `--botscout` the scope and the shot go
+## through the rifle's test hooks: for scouting, not for a time to quote.
 
 var _f := 0
 var _way: Array[Vector3] = []
@@ -21,6 +26,15 @@ var _last_print := -1
 var _after := 0
 var _paused := 0
 var _from := Vector3.ZERO
+var _shoot := false
+var _foe: Dinosaur = null
+var _foe_was := Vector3.ZERO
+var _foe_vel := Vector3.ZERO
+var _rmb := false
+var _shots := 0
+var _kills := 0
+const SHOOT_FROM := 45.0   # meters: a hunter this close is shot at
+const AIM_GAIN := 0.3      # share of the aim's error the mouse takes up a frame, on screen
 
 
 func _ready() -> void:
@@ -28,10 +42,113 @@ func _ready() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg == "--botpause":
 			_pause = true
+		if arg == "--botshoot":
+			_shoot = true
 		if arg.begins_with("--missionbot="):
 			for part in arg.trim_prefix("--missionbot=").split(";", false):
 				var xy := part.split(",")
 				_way.append(Vector3(float(xy[0]), 0, float(xy[1])))
+
+
+func _button(index: MouseButton, down: bool) -> void:
+	var ev := InputEventMouseButton.new()
+	ev.button_index = index
+	ev.pressed = down
+	ev.button_mask = MOUSE_BUTTON_MASK_RIGHT if _rmb and index != MOUSE_BUTTON_RIGHT else 0
+	Input.parse_input_event(ev)
+
+
+func _scouting() -> bool:
+	return Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and OS.get_cmdline_user_args().has("--botscout")
+
+
+## The rifle up (right mouse held) or down.
+func _sight(on: bool) -> void:
+	if on == _rmb:
+		return
+	_rmb = on
+	var pl := Game.player
+	if _scouting() and pl != null and pl.rifle != null:
+		pl.rifle.test_scope = on
+	else:
+		_button(MOUSE_BUTTON_RIGHT, on)
+
+
+## A carnivore hunting him close by: stop, sight in, put the sights on its
+## head and fire. True while it takes the turn from running.
+func _defend(pl: Player) -> bool:
+	if pl.rifle == null:
+		return false
+	if _foe != null and (not is_instance_valid(_foe) or _foe.dead or _foe.state == Dinosaur.State.DEAD):
+		if _foe == null or not is_instance_valid(_foe) or _foe.dead:
+			_kills += 1
+			print("BOT down at %.1f" % Game.mission.elapsed)
+		_foe = null
+	if _foe != null and (_foe.state != Dinosaur.State.HUNT or _foe.get("_target") != pl or _foe.position.distance_to(pl.position) > SHOOT_FROM + 15.0):
+		_foe = null
+	if _foe == null:
+		var best := SHOOT_FROM
+		for d: Dinosaur in Game.dinosaurs:
+			if is_instance_valid(d) and not d.dead and d.state == Dinosaur.State.HUNT and d.get("_target") == pl and d.model != null:
+				var far := d.position.distance_to(pl.position)
+				if far < best:
+					best = far
+					_foe = d
+		if _foe == null:
+			if _rmb:
+				_sight(false)
+				_key(int(Keys.keys("forward")[0]), true)
+			return false
+		_foe_was = _foe.position
+		_foe_vel = Vector3.ZERO
+		print("BOT foe %s at %.1f m, clock %.1f" % [_foe.display_name, _foe.position.distance_to(pl.position), Game.mission.elapsed])
+		_key(int(Keys.keys("forward")[0]), false)
+	var dt := maxf(get_process_delta_time(), 0.001)
+	_foe_vel = _foe_vel.lerp((_foe.position - _foe_was) / dt, 0.3)
+	_foe_was = _foe.position
+	_sight(true)
+	var head := Vector3.INF
+	var r := 0.0
+	for ball: Array in _foe.model.hit_shapes():
+		if float(ball[2]) >= Rifle.VITAL:
+			head = ball[0]
+			r = ball[1]
+	if head == Vector3.INF:
+		return true
+	var cam := pl.rig.camera
+	var eye := cam.global_position
+	var lead := head + _foe_vel * (eye.distance_to(head) / Rifle.MUZZLE_SPEED + 0.02)
+	var want := (lead - eye).normalized()
+	var fwd := -cam.global_basis.z
+	var want_yaw := atan2(want.x, want.z) + PI
+	var have_yaw := atan2(fwd.x, fwd.z) + PI
+	var want_pitch := asin(clampf(want.y, -1, 1))
+	var have_pitch := asin(clampf(fwd.y, -1, 1))
+	var dyaw := angle_difference(have_yaw, want_yaw)
+	var dpitch := want_pitch - have_pitch
+	if _scouting():
+		pl.rig.yaw += dyaw
+		pl.rig._want_yaw = pl.rig.yaw
+		pl.rig._walk_pitch += dpitch
+	else:
+		# The camera shows a turn a frame or two after the mouse moves, so
+		# only part of the error is taken each frame (all of it overshoots).
+		var s := 0.0035 * cam.fov / CameraRig.FOV
+		var mm := InputEventMouseMotion.new()
+		mm.relative = Vector2(-dyaw / s, -dpitch / s) * AIM_GAIN
+		Input.parse_input_event(mm)
+	var off := absf(dyaw) + absf(dpitch)
+	if OS.get_cmdline_user_args().has("--botdebug"):
+		print("BOT aim %.1f m dyaw %.4f dpitch %.4f aim_k %.2f ready %s rmb %s sighting %s fov %.1f" % [eye.distance_to(head), dyaw, dpitch, pl.rifle.aim_k, pl.rifle.ready_to_fire(), Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT), pl.rifle.sighting, cam.fov])
+	if pl.rifle.aim_k > 0.95 and pl.rifle.ready_to_fire() and off < 0.35 * r / maxf(1.0, eye.distance_to(head)):
+		_shots += 1
+		print("BOT shot %d at %s %.1f m, off %.4f" % [_shots, _foe.display_name, eye.distance_to(head), off])
+		if _scouting():
+			pl.use_held()
+		else:
+			_button(MOUSE_BUTTON_LEFT, true)
+			_button(MOUSE_BUTTON_LEFT, false)
+	return true
 
 
 func _key(code: Key, down: bool) -> void:
@@ -71,7 +188,8 @@ func _process(_delta: float) -> void:
 	if ms.status in ["won", "failed"]:
 		_done = true
 		_key(int(Keys.keys("forward")[0]), false)
-		print("BOT RESULT %s clock %.2f (%s) frames %d lowest health %.2f nearest hunter %.1f m %s" % [ms.status, ms.elapsed, Missions.time_text(ms.elapsed), _f, _low, _near, ms.reason])
+		_sight(false)
+		print("BOT RESULT %s clock %.2f (%s) frames %d lowest health %.2f nearest hunter %.1f m shots %d kills %d %s" % [ms.status, ms.elapsed, Missions.time_text(ms.elapsed), _f, _low, _near, _shots, _kills, ms.reason])
 		return
 	if not _held:
 		_held = true
@@ -87,6 +205,9 @@ func _process(_delta: float) -> void:
 		elif _paused == 180:
 			print("BOT PAUSE %s: moved %.2f m in three seconds paused, clock %.2f" % ["ok" if pl.position.distance_to(_from) < 0.01 else "FAULT", pl.position.distance_to(_from), ms.elapsed])
 			get_tree().quit()
+		return
+	_low = minf(_low, pl.health)
+	if _shoot and _defend(pl):
 		return
 	# Turn the view toward the next waypoint with the mouse.
 	var to := _way[_i]
@@ -107,7 +228,6 @@ func _process(_delta: float) -> void:
 			# the view is turned as the mouse would have turned it.
 			pl.rig.yaw = want
 			pl.rig._want_yaw = want
-	_low = minf(_low, pl.health)
 	for d: Dinosaur in Game.dinosaurs:
 		if is_instance_valid(d) and d.state == Dinosaur.State.HUNT and d.get("_target") == pl:
 			_near = minf(_near, d.position.distance_to(pl.position))
@@ -156,3 +276,12 @@ func _dump(path: String) -> void:
 				row += "#" if deep > 0.3 else "~"
 		f.store_line(row)
 	f.close()
+	# Beside it, the ground height of each cell's middle in meters (CSV), for planning slopes.
+	var h := FileAccess.open(path + ".heights.csv", FileAccess.WRITE)
+	for z in n:
+		var line := PackedStringArray()
+		for x in n:
+			var p := Game.map.cell_center(Vector2i(x, z))
+			line.append("%.1f" % Game.terrain.height_at(p.x, p.z))
+		h.store_line(",".join(line))
+	h.close()
