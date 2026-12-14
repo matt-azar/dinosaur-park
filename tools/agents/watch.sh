@@ -19,6 +19,9 @@
 #   tools/agents/watch.sh --retry codex   let the agent's last task start again
 #   tools/agents/watch.sh             look every DINOPARK_AGENTS_EVERY seconds
 #
+# To install or update it without touching a checkout's working tree:
+#   git -C ~/Projects/dinosaur-park fetch -q origin dev && git -C ~/Projects/dinosaur-park show origin/dev:tools/agents/watch.sh > /tmp/dinopark-watch.sh && bash /tmp/dinopark-watch.sh --install
+#
 # Logs and state: ~/.local/state/dinopark-agents/ (watch.log, logs/<agent>-<id>-<time>.log,
 # <agent>.pid, <agent>.started). Stop the watcher with
 # `systemctl --user stop dinopark-agents`: a run already going carries on (stop
@@ -239,11 +242,16 @@ check() {
 }
 
 do_install() {
-	local here; here="$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd)"
-	local url; url=$(git -C "$here" remote get-url origin)
+	# The repository's address, from wherever one is known: the checkout this
+	# copy of the watcher came from, an agent's clone, Matt's checkout.
+	local self; self=$(readlink -f "$0")
+	local url="" d
+	for d in "$(dirname "$self")/../.." "$GROK_CLONE" "$CODEX_CLONE" "$HOME/Projects/dinosaur-park"; do
+		url=$(git -C "$d" remote get-url origin 2>/dev/null) && [ -n "$url" ] && break
+	done
 	local home=$HOME/.local/share/dinopark-agents
 	mkdir -p "$home" "$STATE" "$(dirname "$CONF")"
-	install -m 755 "$here/tools/agents/watch.sh" "$home/watch.sh"
+	[ "$self" = "$home/watch.sh" ] || install -m 755 "$self" "$home/watch.sh"
 	echo "Watcher copied to $home/watch.sh (run --install again after a change to it on dev)"
 	if [ ! -f "$CONF" ]; then
 		cat > "$CONF" <<EOF
@@ -269,7 +277,8 @@ EOF
 		local clone; clone=$(clone_of "$agent")
 		if [ ! -d "$clone/.git" ]; then
 			echo "Making $(name_of "$agent")'s clone: $clone"
-			git clone -q -b dev "$url" "$clone" && (cd "$clone" && tools/setup.sh --no-import) || echo "  could not make it: do it by hand (docs/handoffs/assignments.md, Local and cloud)"
+			{ [ -n "$url" ] && git clone -q -b dev "$url" "$clone" && (cd "$clone" && tools/setup.sh --no-import); } \
+				|| echo "  could not make it: do it by hand (docs/handoffs/assignments.md, Local and cloud)"
 		fi
 	done
 	if command -v systemctl >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1; then
