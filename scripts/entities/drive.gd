@@ -205,7 +205,10 @@ func retire() -> void:
 ## After a teleport: stands still, and the next route starts from here. Put
 ## down with any of its body over a fence (a stop or a station whose spot is
 ## by one, a fence put up across it), it is set down clear of it (`settle`).
+## A detour planned for the old place is dropped (`_clear_way`): finishing it
+## from here would back up through whatever now stands there.
 func halt() -> void:
+	_clear_way()
 	_give = 0.0
 	settle()
 	speed = 0.0
@@ -388,8 +391,7 @@ func dock(at: Vector3, face: float, door: float, dt: float, top: float) -> bool:
 
 
 func undock() -> void:
-	_way.clear()
-	_way_back = 0.0
+	_clear_way()
 	_dock_backed = 0.0
 	_dock_next = 0.0
 	_dock_eased = false
@@ -489,6 +491,16 @@ var _way: Array[Vector3] = []
 
 func _way_going() -> bool:
 	return _way_back > 0.0 or not _way.is_empty()
+
+
+## Drops a detour (`_plan_way`) and the "line was blocked" flag. A new route,
+## a teleport or a placement starts from where the vehicle is now: the old
+## way would be driven first, backing up with no check for walls or water.
+func _clear_way() -> void:
+	_way.clear()
+	_way_back = 0.0
+	_way_steer = 0.0
+	_rail_blocked = false
 
 
 ## Plans a way (see above) and starts it: false if none fits.
@@ -732,9 +744,10 @@ func _advance(route: Array[Vector3], dt: float, top: float) -> bool:
 		return true
 	var n := route.size()
 	if n > _known or route[n - 1] != _last:
-		# A new route: its first leg starts where we are (first set down clear
-		# of the fences if it stands over one: put there, or a fence built
-		# across it).
+		# A new route: the detour for the old one is finished, and its first
+		# leg starts where we are (first set down clear of the fences if it
+		# stands over one: put there, or a fence built across it).
+		_clear_way()
 		if absf(speed) < 0.5:
 			var a := _ahead(route, owner.position, length)
 			settle(atan2(a[0].x - owner.position.x, a[0].z - owner.position.z))

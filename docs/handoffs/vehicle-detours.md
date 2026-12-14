@@ -1,0 +1,56 @@
+# Vehicle detours
+
+Status: open
+
+The collision review's vehicle leftovers (items 1 to 5 in `docs/concepts/movement.md`), plus the one carcass line from the grok-6 review.
+
+## Done
+
+- A detour is dropped wherever a route is replaced or a vehicle is placed. `Drive._clear_way` clears `_way`, `_way_back`, `_way_steer` and `_rail_blocked`. `halt()` (every teleport: `_shut_in`, the work-from-closest jump, the tour start, `park_at`, and a medic with nowhere to drive), `undock()`, and the new-route branch of `_advance` call it. `vehicle.gd` and `medic.gd` needed no edit: those placements already call `halt()`.
+
+## Measured
+
+Showcase, `--showcase --speed=4 --vehiclebodytest=20000`, headless, fixed 60 fps. The per-kind tick counts are every vehicle of that kind (four ranger jeeps, two trucks, one safari truck, two buses, three paramedic buggies). "Flanks to 0.75 m over" is outside a squeeze. `Drive.squeezed` is how many times a vehicle started squeezing.
+
+Before, on the claim `2cd1894` (code as the review left it):
+
+```
+VBODY ranger        80000 ticks (6853 moving, 2349 m on its way): drawn body over a fence 704 ticks, deepest 1.56 m (cell (45, 100), tick 11880); flanks to 0.75 m over 0 ticks, deepest 0.00 m, and 368 ticks squeezing past
+VBODY maintenance   40000 ticks (28148 moving, 7652 m on its way): drawn body over a fence 1027 ticks, deepest 0.82 m (cell (138, 89), tick 10127); flanks to 0.75 m over 0 ticks, deepest 0.00 m, and 164 ticks squeezing past
+VBODY tour          20000 ticks (14563 moving, 2512 m on its way): drawn body over a fence 7641 ticks, deepest 0.42 m (cell (76, 54), tick 16576); flanks to 0.75 m over 0 ticks, deepest 0.00 m, and 7 ticks squeezing past
+VBODY bus           40000 ticks (31127 moving, 14754 m on its way): drawn body over a fence 289 ticks, deepest 0.49 m (cell (130, 36), tick 3372); flanks to 0.75 m over 0 ticks, deepest 0.00 m, and 0 ticks squeezing past
+VBODY medic         60000 ticks (985 moving, 218 m on its way): drawn body over a fence 0 ticks, deepest 0.00 m (cell (0, 0), tick 0); flanks to 0.75 m over 0 ticks, deepest 0.00 m, and 0 ticks squeezing past
+VBODY 20000 ticks, 1333 game-seconds, 0 vehicles stuck, 5 squeezed past a fence
+```
+
+After, with items 1 to 4 together (the same command, filled in when that commit lands): 14 squeezes, cap 40, 0 stuck, `VBODYTEST PASS`. The lines are written with the probe commit. This run squeezed 5 times before the fixes; the review's own re-run the same day squeezed 14. The counts move when the driving changes.
+
+`--demo --speed=4 --ticks=4000` before, at 60 fps:
+
+```
+TICKS 4000 browsed=1 dead=0 died=0 habits=1451028039 staff=2,2,1,0,2,2,2,0,0,1 grass=2458.87 gardens=1 manager=Dave/0 money=254495 day=1 buildings=23 dinos=5 fences=144 paths=59 tracks=74 trees=4217 pos=1407.6 needs=14.94 genome=1.00 feedback=0 objectives=2 unlocked=13 project=- studied=18 study=- paleo=Paula high_fences=12 broken=0 roads=125 stock=3
+```
+
+The checksum does not name a vehicle. It can still move, because a vehicle that takes a different path changes guests, money and dinosaurs. The line after the edits, and which fields moved, is under Tests.
+
+## Choices made
+
+- Every teleport already calls `halt()`, so the clear lives there rather than in `vehicle.gd` and `medic.gd`.
+
+## Tests
+
+Quick tier before each push. The vehicle, gate, bus and collision set, on the finished code, was 12 of 12 (`-k 'movetest|drivetest|bustest|busfencetest|buslinetest|staffbustest|garagetest|walktest|medtest|vehiclebody'`, 3 min 4 s). The full suite runs before the last push.
+
+`TMPDIR` is the watcher's on-disk directory.
+
+## Left
+
+1. Way legs still ignore traffic (review item 2).
+2. The owner at the wheel still sweeps 0.75 m flanks (review item 3).
+3. `settle` through a shut gate, `BODY_GATES` past the nose, `straight()` not swept, and the `freeBody` / `sweepAmong` question (review item 4).
+4. The squeeze cap and the after table in this file (review item 5).
+5. The carcass line in `scripts/livestock.gd`.
+6. Matt's hands-on check (review item 6). An unattended run does not take the screen.
+7. A placement warning for a stop, station or gate too close to a fence (review item 7). Not started.
+8. Vehicles still brake for a dinosaur's point, not its rectangles (review item 8).
+9. The duplicates (review item 9). How a later task would merge them is written when this handoff closes, in `docs/concepts/movement.md`.
