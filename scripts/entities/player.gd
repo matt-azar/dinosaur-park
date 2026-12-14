@@ -145,6 +145,10 @@ var walkway: Walkway = null
 var _piece := -1
 var _deck_said := false
 var heading := 0.0
+## Where a load put him, until the first time he walks. Entering walk mode
+## stands him where the camera looks; `_reclaim_where` puts him back that once.
+var _kept_at := Vector3.INF
+var _kept_heading := 0.0
 var moving := false
 ## R toggles running (Shift runs while held either way).
 ## Running is how he moves unless the toggle has set him walking (Matt, 2026-12-12:
@@ -588,6 +592,28 @@ func place_near(p: Vector3) -> void:
 	if best == ParkMap.NO_CELL:
 		best = c
 	position = map.cell_center(best)
+
+
+## A load put him at `at`, facing `face`. The first step into walk mode stands
+## him where the camera looks (`CameraRig._set_mode`); this puts him back, once.
+## A later walk starts where the view says.
+func keep_where(at: Vector3, face: float) -> void:
+	position = at
+	heading = face
+	_kept_at = at
+	_kept_heading = face
+	if rig != null and not rig.walk_changed.is_connected(_reclaim_where):
+		rig.walk_changed.connect(_reclaim_where)
+
+
+func _reclaim_where(m: String) -> void:
+	if m == "orbit" or _kept_at == Vector3.INF:
+		return
+	position = _kept_at
+	heading = _kept_heading
+	_kept_at = Vector3.INF
+	if rig != null and rig.walk_changed.is_connected(_reclaim_where):
+		rig.walk_changed.disconnect(_reclaim_where)
 
 
 ## Eye position for the first-person camera.

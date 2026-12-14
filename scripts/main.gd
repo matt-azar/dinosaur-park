@@ -104,6 +104,7 @@ extends Node3D
 ##   --wildtest          with --reserve --speed=4: scent, tracks, injuries, spoiled meat, spear, snare, cold, the night pack; prints WILDTEST PASS
 ##   --outposttest       with --reserve --speed=4: the abandoned outpost's ruins, crates, parts, notes and the rescue; prints OUTPOSTTEST PASS
 ##   --camptest          with --reserve --speed=4: axe, wood, building, fire, meat, the pack and the hut; prints CAMPTEST PASS
+##   --savedroptest      save and load of what a load used to drop (the owner's body in a reserve, then the rest as each is fixed); prints SAVEDROPTEST PASS
 ##   --reserverun=DAYS   with --reserve --stock --speed=4: a RESERVE line a day of who lives
 ##   --titantest         with --demo --speed=4: a whole visit of the giant; prints TITANTEST PASS
 ##   --mute              no sound (also off under --headless and --screenshot)
@@ -2924,6 +2925,9 @@ func _ready() -> void:
 		add_child(_test_script("rifle_test").new())
 	if _args.has("camptest"):
 		add_child(_test_script("camp_test").new())
+	# What a load used to drop (scripts/save_drop_test.gd): the owner's body, then the rest.
+	if _args.has("savedroptest"):
+		add_child(_test_script("save_drop_test").new(self))
 	if _args.has("wildtest"):
 		add_child(_test_script("wild_test").new())
 	if _args.has("animaltest"):

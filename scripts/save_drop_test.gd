@@ -1,0 +1,165 @@
+class_name SaveDropTest
+extends Node
+## --savedroptest: what a load used to drop (docs/concepts/saves.md).
+##
+## One run, a park and then a reserve. The park is where the later items are
+## proved. This part is the owner's body: set it, save to the hidden "test"
+## slot, load, and read it back, including the first walk after the load.
+## Prints SAVEDROPTEST PASS.
+
+var main: Node
+var failures: Array[String] = []
+var _done := false
+
+
+func _init(m: Node) -> void:
+	main = m
+
+
+func _ready() -> void:
+	# Needs and the day must not move between the save and the read-back.
+	Game.speed = 0
+
+
+func _check(ok: bool, what: String) -> void:
+	if not ok:
+		failures.append(what)
+
+
+func _finish() -> void:
+	if failures.is_empty():
+		print("SAVEDROPTEST PASS")
+	else:
+		print("SAVEDROPTEST FAIL: %s" % ", ".join(failures))
+	get_tree().quit()
+
+
+func _process(_delta: float) -> void:
+	if _done:
+		return
+	var phase := String(Game.test_state.get("phase", ""))
+	if phase == "" or phase == "reserve":
+		if not Game.reserve:
+			_done = true
+			Game.test_state["phase"] = "reserve"
+			Game.pending_reserve = true
+			Game.pending_load = {}
+			Loading.reload(get_tree())
+			return
+		_done = true
+		_save_body()
+		return
+	if phase == "body":
+		_done = true
+		_check_body()
+
+
+## A dry cell with nothing built on it, or NO_CELL.
+func _open(c: Vector2i) -> bool:
+	var map := Game.map
+	return map.in_bounds(c) and map.is_walkable(c) and not map.is_water(c) and map.building_at(c) == null
+
+
+func _find_stand() -> Vector2i:
+	var map := Game.map
+	for z in range(8, map.n - 16):
+		for x in range(8, map.n - 16):
+			var c := Vector2i(x, z)
+			if _open(c) and _open(c + Vector2i(0, 10)) and _open(c + Vector2i(6, 0)) and _open(c + Vector2i(7, 1)):
+				return c
+	return ParkMap.NO_CELL
+
+
+func _save_body() -> void:
+	var pl := Game.player
+	if pl == null or pl.rifle == null:
+		failures.append("the reserve has no owner to save")
+		_finish()
+		return
+	var stand := _find_stand()
+	if stand == ParkMap.NO_CELL:
+		failures.append("no dry ground to stand on")
+		_finish()
+		return
+	var map := Game.map
+	pl.position = map.cell_center(stand)
+	pl.heading = 1.25
+	pl.hunger = 0.42
+	pl.thirst = 0.55
+	pl.bladder = 0.33
+	pl.energy = 0.61
+	pl.health = 0.77
+	pl.stance = Player.Stance.CROUCH
+	pl.held = "axe"
+	pl.last_held = "spear"
+	pl.torch_on = true
+	var tree := stand + Vector2i(1, 0)
+	var edge := Vector3i(stand.x, stand.y, 1)
+	var cabin := BuildTool.spawn_building(Camp.HUT, stand + Vector2i(6, 0), 0, VenueDesign.DEFAULT, false)
+	if cabin == null:
+		failures.append("no cabin to leave half taken down")
+		_finish()
+		return
+	pl.chopping = {tree: 2, edge: 1, cabin: 3}
+	Game.test_state["expect"] = {
+		"cell": [stand.x, stand.y],
+		"x": snappedf(pl.position.x, 0.01), "z": snappedf(pl.position.z, 0.01),
+		"heading": 1.25,
+		"hunger": 0.42, "thirst": 0.55, "bladder": 0.33, "energy": 0.61, "health": 0.77,
+		"stance": int(Player.Stance.CROUCH), "held": "axe", "last_held": "spear", "torch": true,
+		"tree": [tree.x, tree.y, 2], "fence": [edge.x, edge.y, edge.z, 1],
+		"origin": [cabin.origin.x, cabin.origin.y, 3],
+	}
+	Game.test_state["phase"] = "body"
+	if not SaveSystem.save("test"):
+		failures.append("the save was not written")
+		_finish()
+		return
+	SaveSystem.load_slot("test", get_tree())
+
+
+func _near(a: float, b: float) -> bool:
+	return absf(a - b) < 0.002
+
+
+func _check_body() -> void:
+	var pl := Game.player
+	var ex: Dictionary = Game.test_state.get("expect", {})
+	if pl == null or ex.is_empty():
+		failures.append("nothing to read back")
+		_finish()
+		return
+	var cell := Vector2i(int(ex["cell"][0]), int(ex["cell"][1]))
+	_check(Game.map.world_to_cell(pl.position) == cell, "he stands on the saved cell")
+	_check(_near(pl.position.x, float(ex["x"])) and _near(pl.position.z, float(ex["z"])), "his place on the ground")
+	_check(_near(pl.heading, float(ex["heading"])), "the way he faced")
+	_check(_near(pl.hunger, float(ex["hunger"])) and _near(pl.thirst, float(ex["thirst"])) and _near(pl.bladder, float(ex["bladder"])), "hunger, thirst and bladder")
+	_check(_near(pl.energy, float(ex["energy"])) and _near(pl.health, float(ex["health"])), "energy and health")
+	_check(int(pl.stance) == int(ex["stance"]), "crouching, as he was")
+	_check(pl.held == String(ex["held"]) and pl.last_held == String(ex["last_held"]), "the axe in hand, the spear set aside")
+	_check(pl.torch_on == bool(ex["torch"]), "the torch still lit")
+	var tree := Vector2i(int(ex["tree"][0]), int(ex["tree"][1]))
+	var edge := Vector3i(int(ex["fence"][0]), int(ex["fence"][1]), int(ex["fence"][2]))
+	var origin := Vector2i(int(ex["origin"][0]), int(ex["origin"][1]))
+	var cabin: Building = null
+	for b in Game.buildings:
+		if is_instance_valid(b) and b.origin == origin:
+			cabin = b
+			break
+	_check(cabin != null and int(pl.chopping.get(tree, -1)) == int(ex["tree"][2]) and int(pl.chopping.get(edge, -1)) == int(ex["fence"][3]) and int(pl.chopping.get(cabin, -1)) == int(ex["origin"][2]), "half-felled tree, fence and cabin")
+	# The camera would stand him where it looks. The first walk puts him back.
+	var back := pl.position
+	var face := pl.heading
+	var rig: CameraRig = main.rig
+	rig.follow = null
+	rig.target = Game.map.cell_center(Vector2i(Game.map.n - 8, Game.map.n - 8))
+	rig._set_mode("third")
+	_check(_near(pl.position.x, back.x) and _near(pl.position.z, back.z), "the first walk keeps where he was")
+	_check(absf(angle_difference(pl.heading, face)) < 0.01, "the first walk keeps the way he faced")
+	# Once only: the next walk follows the camera, and does not pull him back.
+	rig._set_mode("orbit")
+	rig.follow = null
+	rig.target = Game.map.cell_center(Vector2i(Game.map.n - 8, Game.map.n - 8))
+	rig._set_mode("third")
+	_check(Vector2(pl.position.x, pl.position.z).distance_to(Vector2(back.x, back.z)) > 8.0, "a later walk is not pulled back to the saved spot")
+	_finish()

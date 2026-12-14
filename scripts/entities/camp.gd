@@ -587,6 +587,11 @@ static func to_dict() -> Dictionary:
 	if not dropped.is_empty():
 		var at: Vector3 = dropped["p"]
 		out["dropped"] = [snappedf(at.x, 0.01), snappedf(at.y, 0.01), snappedf(at.z, 0.01), dropped["wood"], dropped["raw"], dropped["cooked"]]
+	if Game.player != null:
+		out["body"] = _owner_body(Game.player)
+		var chops := _chop_rows(Game.player)
+		if not chops.is_empty():
+			out["chopping"] = chops
 	return out
 
 
@@ -598,7 +603,36 @@ static func from_dict(d: Dictionary) -> void:
 	_pending = d
 
 
-## Once the player stands: his pack and the fires come back.
+## Hunger, thirst, where he stands and what he holds. The camera is not here.
+## `chopping` is beside it: a save cannot hold a cell, a fence edge or a building.
+static func _owner_body(pl: Player) -> Dictionary:
+	var p := pl.position
+	return {
+		"hunger": snappedf(pl.hunger, 0.001), "thirst": snappedf(pl.thirst, 0.001),
+		"bladder": snappedf(pl.bladder, 0.001), "energy": snappedf(pl.energy, 0.001),
+		"health": snappedf(pl.health, 0.001),
+		"position": [snappedf(p.x, 0.01), snappedf(p.y, 0.01), snappedf(p.z, 0.01)],
+		"heading": snappedf(pl.heading, 0.001), "stance": int(pl.stance),
+		"held": pl.held, "last_held": pl.last_held, "torch": pl.torch_on,
+	}
+
+
+## ["t", x, y, hits] a tree, ["f", x, y, axis, hits] a fence edge,
+## ["b", origin x, origin y, hits] a cabin or a lookout (its origin, the id its own save uses).
+static func _chop_rows(pl: Player) -> Array:
+	var rows: Array = []
+	for k in pl.chopping:
+		var hits := int(pl.chopping[k])
+		if k is Vector2i:
+			rows.append(["t", k.x, k.y, hits])
+		elif k is Vector3i:
+			rows.append(["f", k.x, k.y, k.z, hits])
+		elif k is Building and is_instance_valid(k):
+			rows.append(["b", k.origin.x, k.origin.y, hits])
+	return rows
+
+
+## Once the player stands: his pack, his body and the fires come back.
 static func restore(pl: Player) -> void:
 	if _pending.is_empty():
 		return
@@ -650,6 +684,39 @@ static func restore(pl: Player) -> void:
 		var f := Campfire.make(pl.get_parent(), Vector3(float(row[0]), float(row[1]), float(row[2])), float(row[3]))
 		if f.fuel <= 0.0:
 			f._show()
+	# A save from before this has no body: he keeps the fresh one, as he did.
+	var body: Dictionary = _pending.get("body", {})
+	if not body.is_empty():
+		pl.hunger = float(body.get("hunger", pl.hunger))
+		pl.thirst = float(body.get("thirst", pl.thirst))
+		pl.bladder = float(body.get("bladder", pl.bladder))
+		pl.energy = float(body.get("energy", pl.energy))
+		pl.health = float(body.get("health", pl.health))
+		pl.stance = clampi(int(body.get("stance", pl.stance)), 0, 2) as Player.Stance
+		pl.held = String(body.get("held", pl.held))
+		pl.last_held = String(body.get("last_held", pl.last_held))
+		pl.torch_on = bool(body.get("torch", pl.torch_on))
+		var at: Array = body.get("position", [])
+		var face := float(body.get("heading", pl.heading))
+		if at.size() == 3:
+			# The camera stands him where it looks the first time he walks. This puts him back.
+			pl.keep_where(Vector3(float(at[0]), float(at[1]), float(at[2])), face)
+		else:
+			pl.heading = face
+	for row: Array in _pending.get("chopping", []):
+		if row.is_empty():
+			continue
+		var kind := String(row[0])
+		if kind == "t" and row.size() >= 4:
+			pl.chopping[Vector2i(int(row[1]), int(row[2]))] = int(row[3])
+		elif kind == "f" and row.size() >= 5:
+			pl.chopping[Vector3i(int(row[1]), int(row[2]), int(row[3]))] = int(row[4])
+		elif kind == "b" and row.size() >= 4:
+			var origin := Vector2i(int(row[1]), int(row[2]))
+			for built in Game.buildings:
+				if is_instance_valid(built) and built.origin == origin:
+					pl.chopping[built] = int(row[3])
+					break
 	_pending = {}
 
 

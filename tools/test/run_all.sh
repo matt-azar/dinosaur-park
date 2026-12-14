@@ -304,6 +304,7 @@ straytest    | --mission=stray --speed=4 --missiontest | MISSIONTEST PASS
 devedittest  | --devedittest
 hittest      | --demo --hittest
 camptest     | --reserve --speed=4 --camptest
+savedroptest | --cells=128 --savedroptest
 swimpreyres  | --reserve --swimpreytest | SWIMPREYTEST PASS
 wildtest     | --reserve --speed=4 --wildtest
 animaltest   | --reserve --stock --animaltest
