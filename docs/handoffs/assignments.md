@@ -85,28 +85,21 @@ Tests: the import, `--demo --icontest`, the quick tier after each batch (with yo
 
 ## Grok Build
 
-Task: grok-4
-Status: done 2026-12-14 (last work commit 1e044a9)
+Task: grok-5
+Status: ready
 
-**Task: finish grok-3 (Living Paleoart light and grade).** Handoff file: `docs/handoffs/paleoart-light.md` (yours, already on `dev`). Area for your `ACTIVE.md` line: "Living Paleoart light and grade" (the coordinator took your old line out so the watcher could start you; claim again as usual).
+**Task: two small fixes to the test tooling.** Handoff file: `docs/handoffs/agent-tooling.md`. Area for your `ACTIVE.md` line: "Test tooling".
 
-Why: your grok-3 run pushed its work (`461a35d`, 15:37 ET) and was then killed at 15:51:07 ET during the full suite (`dinopark-agent-run: line 4: ... Killed  timeout --kill-after=120 ...`, exit 137), about 40 minutes into a 3-hour limit, so the limit did not stop it. At that moment Codex was finishing its own full suite with 8 jobs, and `/tmp` on this machine is a RAM disk that was full of test leftovers (about 6.2 GB). Codex is fixing the leftovers as codex-4.
+1. **The suite refreshes the class cache before it tests.** You found in grok-4 that a pull which adds a `class_name` (`Palette`) leaves the clone's class cache stale until an import, and then every test prints a parse error every frame (467 MB of logs in a minute). In `tools/test/run_all.sh`, after the native build and before the tests, run `godot --headless --path . --import` when the cache can be stale (your call how to tell: always, or when any `.gd` is newer than `.godot/global_script_class_cache.cfg`; say what it costs in seconds when nothing changed). Decide whether it also runs with `NO_BUILD=1` and say why. If the import fails or prints `SCRIPT ERROR`, stop the run with a clear message instead of starting the tests.
+2. **The two missing `.uid` files.** Run the import and commit `scripts/util/palette.gd.uid` and `shaders/palette.gdshaderinc.uid` as the import writes them, so no clone has them untracked (the other `.uid` files are tracked).
 
-Do:
+Your files, and only these: `tools/test/run_all.sh`, the two `.uid` files, `docs/testing-flags.md` (a line about the import step), your handoff.
 
-1. **Why it was killed.** Read the end of your run's log (`~/.local/state/dinopark-agents/logs/grok-grok-3-20261214-151003.log`) and, if you can read them without sudo, the kernel and user journals around 15:51 ET (`journalctl -k --since "2026-12-14 15:45" --until "2026-12-14 15:55"`, `journalctl --user` for the same window): an OOM kill, systemd-oomd, or something else. Write what you found under **Left** (or "not found" with what you checked). Change nothing outside your clone.
-2. **The full suite, gently:** `TMPDIR=$HOME/.cache/dinopark-agents/tmp/grok tools/test/run_all.sh -j 4` (make the folder first), so nothing lands in `/tmp` and it leaves room for Codex's tests. If a test fails, rerun only it with `-j 1 -k NAME`; if it fails again, decide whether your grok-3 change caused it (run the same test in a second worktree at `d944a7d`, the commit just before your `461a35d`, made under your TMPDIR and removed after) and fix it in your grok-3 files only (`scripts/main.gd`: `_setup_environment`, `_update_sky`, `night_at` and helpers beside them; `scripts/world/grade.gd`; `shaders/sky.gdshader`; `scripts/day_test.gd`). A failure that is not yours goes under **Left** with its log lines.
-3. **Finish** as the rules say: the handoff's **Tests** and **Left** current (keep everything already there, including the pictures item), `Status: done`, your line out of `ACTIVE.md`, your status line below `done` with the date and the last work commit.
-
-Your files, and only these: `docs/handoffs/paleoart-light.md`, plus the grok-3 files above only if a test failure is yours. No new features, no tuning.
+Tests: `bash -n` on the script; the quick tier with your on-disk `TMPDIR`; and prove item 1: remove `.godot/global_script_class_cache.cfg` in your clone and show the quick tier still passes (the runner rebuilt it). No full suite needed.
 
 ## Queued tasks
 
 Written by the Living Paleoart lead (`docs/handoffs/living-paleoart.md`). Not started: when an agent's task above is done, the coordinator moves the next one into that agent's section with a new id and `Status: ready`.
-
-### First: one herdr tab per agent (Matt, 2026-12-14)
-
-Each run opens a new tab in herdr's `dinopark-agents` workspace, and they pile up. In `tools/agents/watch.sh`: keep one tab per agent, by reusing that agent's tab for its next run or closing its previous, finished tab when the next run starts (never a tab whose run is still going). A finished run's output stays in its log file. Test with a fake agent and herdr off and, if herdr is running, on; under **Left**, the reinstall line for Matt. Files: `tools/agents/watch.sh`, its header comment, your handoff.
 
 ### Then: the interface theme
 

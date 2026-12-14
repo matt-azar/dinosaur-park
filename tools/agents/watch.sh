@@ -16,8 +16,10 @@
 # Matt sees both agents at work, and herdr marks a tab working or done. The run
 # is the same as without herdr (same command, limit and log). To step in, press
 # Ctrl-C in its tab: the run ends and the tab is a shell in the agent's clone
-# (`codex resume --last` there carries the session on by hand). Tabs stay open
-# after a run: close them in herdr. Without herdr (not installed, no server,
+# (`codex resume --last` there carries the session on by hand). Each agent
+# keeps one tab: a finished run's tab stays until that agent's next run starts,
+# which closes it first (so carry on by hand in a tab of your own, not that
+# one). Without herdr (not installed, no server,
 # or DINOPARK_AGENTS_HERDR=off) runs go on in the background as before.
 #
 #   tools/agents/watch.sh --install   copy the watcher, make missing clones, write
@@ -217,13 +219,22 @@ cd "$CLONE" || exit 1
 RUN
 	} > "$run"
 	rm -f "$STATE/$agent.pid"
-	local where="" tab
+	local where="" tab old_tab
+	# One herdr tab per agent (Matt, 2026-12-14: they piled up, one a run). We
+	# only get here when `running` found no run of this agent, so the tab of its
+	# last run is finished: close it (its output is in that run's log).
+	old_tab=$(cat "$STATE/$agent.tab" 2>/dev/null)
+	if [ -n "$old_tab" ] && herdr_up; then
+		timeout 10 "$HERDR_BIN" tab close "$old_tab" >/dev/null 2>>"$STATE/watch.log" || true
+		rm -f "$STATE/$agent.tab"
+	fi
 	if herdr_up && tab=$(herdr_open "$(name_of "$agent" | tr 'A-Z ' 'a-z-') $id" "$clone" "$run"); then
 		# The run writes its pid once the tab's shell has started it.
 		local i
 		for i in $(seq 1 30); do [ -s "$STATE/$agent.pid" ] && break; sleep 1; done
 		if [ -s "$STATE/$agent.pid" ]; then
 			where="in herdr ($HERDR_WS, tab $tab)"
+			echo "$tab" > "$STATE/$agent.tab"
 		else
 			log "$(name_of "$agent"): herdr tab $tab did not start the run in 30 s: running it in the background instead"
 			timeout 10 "$HERDR_BIN" tab close "$tab" >/dev/null 2>&1 || true
