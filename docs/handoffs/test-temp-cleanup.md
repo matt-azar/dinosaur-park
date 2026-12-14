@@ -1,10 +1,10 @@
 # Test temp files
-Status: open
+Status: done
 
 ## Done
 - `cb391cb` claimed codex-4.
 - `e0ff3c2` gives both launch paths a fresh per-agent TMPDIR, honors TMPDIR in TSan and cleans both setup work directories on exit.
-- “Isolate suite logs, bound test output and reap interrupted tests” adds the runner changes and the testing-flags note.
+- `cde026a` isolated logs, capped output, added interruption and stale directory cleanup and documented concurrent runs.
 
 ## Measured
 - The original /tmp folders were already absent. The earlier codex-3 full suite's log directory totaled 1.2 MiB by du, largest paleo-one.log at 216 KiB.

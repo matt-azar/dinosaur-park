@@ -62,7 +62,7 @@ Where you run decides what you may do.
 ## Codex
 
 Task: codex-4
-Status: claimed
+Status: done 2026-12-14 (last work commit cde026a)
 
 **Task: test runs clean up after themselves, and agent runs keep their temporary files on disk.** Handoff file: `docs/handoffs/test-temp-cleanup.md`. Area for your `ACTIVE.md` line: "Test temp files".
 
