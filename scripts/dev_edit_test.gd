@@ -110,7 +110,18 @@ func _edit_mission() -> void:
 	if ms == null:
 		_finish()
 		return
-	_check(Game.dinosaurs.is_empty(), "no animals let out while editing")
+	# Nothing is let out while editing: the animals there are the ones the
+	# built-in island ships with (Summit Run's, Matt's own), taken away here
+	# with the bar's "Clear animals" so the hand-placed ones can be counted.
+	var shipped: Array = DevEdits.island("mission", "summit").get("dinosaurs", [])
+	_check(Game.alive_dinosaurs() == shipped.size(), "no animals let out while editing, only the island's own (%d of %d)" % [Game.alive_dinosaurs(), shipped.size()])
+	var devbar: DevBar = null
+	for c in get_parent().get_children():
+		if c is DevBar:
+			devbar = c
+	if devbar != null:
+		devbar._clear()
+	_check(Game.alive_dinosaurs() == 0 and Game.livestock.animals.is_empty(), "Clear animals takes them all away")
 	var n := Game.map.n
 	var start := Game.map.nearest_walkable(Vector2i(n / 2 + 10, 20), 12)
 	var goal := Game.map.nearest_walkable(Vector2i(n / 2, n / 2), 12)
@@ -131,10 +142,6 @@ func _edit_mission() -> void:
 	var keep := Game.wildlife.release("triceratops", a, 0)
 	var gone := Game.wildlife.release("allosaurus", b, 1)
 	Game.select(gone)
-	var devbar: DevBar = null
-	for c in get_parent().get_children():
-		if c is DevBar:
-			devbar = c
 	if devbar != null:
 		devbar._remove_selected()
 	_check(Game.alive_dinosaurs() == 1, "a selected animal is removed")
