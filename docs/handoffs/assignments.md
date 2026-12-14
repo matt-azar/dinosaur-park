@@ -82,7 +82,7 @@ Never run `tools/desktop/build.sh --push`: that publishes to Matt's itch.io page
 ## Grok Build
 
 Task: grok-2
-Status: ready
+Status: claimed
 
 **Task: audit what saves and the checksum leave out. Report only, change no code.** Handoff file: `docs/handoffs/save-audit-grok.md`. Area for your `ACTIVE.md` line: "save audit (read only)", files: your handoff only.
 
