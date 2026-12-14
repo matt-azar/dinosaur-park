@@ -72,7 +72,7 @@ Matt, 21:51 UTC: Codex has shown it knows its way around this codebase, so it ge
 ## Codex
 
 Task: codex-5
-Status: claimed
+Status: done 2026-12-14 (last work commit 1213081)
 
 **Task: Living Paleoart, step 3: the fal style briefs and the first batch of buildings.** Handoff file: `docs/handoffs/paleoart-buildings.md`. Area for your `ACTIVE.md` line: "Living Paleoart buildings".
 
