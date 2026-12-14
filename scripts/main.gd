@@ -120,6 +120,7 @@ extends Node3D
 ##   --drivetest         with --demo: the owner drives a jeep and takes a paramedic's buggy off a call, which it then finishes
 ##   --garagetest        with --demo: trucks and jeeps start in their garages, back out straight, drive back in through the doors; old workshops and stations grow in place
 ##   --busfencetest      with --demo: no vehicle over a fence, rangers through gates only, a bus never through one; --gates[=open] a gate to look at
+##   --vehiclebodytest[=TICKS]  with --showcase --speed=4: every vehicle's body against the fences each tick, none stuck; prints VBODYTEST PASS
 ##   --drive[=first]     with --demo: the owner at the wheel of a ranger jeep (to look at)
 ##   --jobtest           with --demo: the owner does each vehicle's job himself (F): mend, treat, dart, load, sling, fly and drive guests to care
 ##   --venuetest         with --demo: restaurant parties, hotel rooms and dining, museum tickets and saved food themes
