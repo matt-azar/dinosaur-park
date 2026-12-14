@@ -178,8 +178,8 @@ static func far(at: Vector3, reach: float) -> bool:
 	return eye != Vector3.INF and at.distance_squared_to(eye) > reach * reach
 
 
-## A park is being built (`Staff._ready`): nothing is eased yet, and the
-## restorer joins the tick.
+## Called in `main._ready` right after `Sim.begin`. Clear the previous park's
+## eased nodes and register the restorer before Game joins the clock slot.
 static func begin() -> void:
 	_list.clear()
 	ticking = false

@@ -5,7 +5,9 @@ Status: working
 ## Done
 
 - `24d4c1c` claimed the first half of the stale docs.
-- Native and performance notes now cover all six class versions, rendering helpers, routes, terrain meshes, gate state, body collisions and dinosaur rows. Corrected test-only field checks, animal seeding, index timing, animal synchronization and stock routing. Updated the laptop name, benchmark references and bus seating notes.
+- `906d9ca` Native and performance notes now cover all six class versions, rendering helpers, routes, terrain meshes, gate state, body collisions and dinosaur rows. Corrected test-only field checks, animal seeding, index timing, animal synchronization and stock routing. Updated the laptop name, benchmark references and bus seating notes.
+
+- Corrected the registration order in the tick notes and the comment on `Eased.begin()`. Updated carried dinosaur interpolation, map caching, instanced seating, fishery and Titan tick slots, and dated the old vehicle timings.
 
 ## Measured
 
@@ -19,7 +21,9 @@ Kept dated results with their original counts. Distinguished the existing animal
 
 - `tools/setup.sh` with the official Godot 4.7 first on PATH.
 - Baseline `tools/test/run_all.sh -q` passed 17 of 17.
+- `godot --headless --path . --import` passed with the library in place. One repeat import overlapped the native rebuild and could not load the library. The clean rerun reported no errors.
+- After editing, `tools/test/run_all.sh -q -j 4` passed 17 of 17. Checked six versions against Zig and GDScript, all 75 registered map methods against the notes, and verified that only comments changed in GDScript.
 
 ## Left
 
-Finish the tick notes and the comment on `Eased.begin()`, verify import and rerun the quick tier.
+Mark the assignment done and release the claim.
