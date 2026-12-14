@@ -71,8 +71,13 @@ Matt, 21:51 UTC: Codex has shown it knows its way around this codebase, so it ge
 
 ## Codex
 
+Task: codex-8
+Status: ready
+
+**Living Paleoart roster performance.** Keep the Dinosaurs window responsive when the showcase roster refreshes. Reproduce the one-second spike in `docs/handoffs/paleoart-plates.md` with the inspector open, measure where the time goes, and reduce it without changing the displayed data, actions, simulation or controls. Claim `scripts/ui/hud.gd`, `scripts/ui/ui_kit.gd`, `docs/concepts/advisers-ui.md` and `docs/handoffs/paleoart-roster.md`. Compare offscreen pictures, `--framecost` spikes and `--rendercount`. Run import, quick tier, menu, hover and scroll tests and full suite with `-j 4`.
+
 Task: codex-7
-Status: claimed
+Status: done 2026-12-14 (last work commit 39e3a90)
 
 **Living Paleoart museum plates.** Bring the shared interface theme to the Esc menu, management windows and inspector. Claim `scripts/ui/` theme and panel files, `assets/fonts/` for the two OFL fonts and licenses, `docs/art-direction.md`, `docs/concepts/advisers-ui.md` and `docs/handoffs/paleoart-plates.md`. Keep text readable across states and UI scales. Save before and after contact sheets offscreen, check layout and measure with the standing mandate's flags. Run the import, quick tier, menu, hover and scroll tests and full suite with `-j 4`. Leave icons and portraits for later.
 
