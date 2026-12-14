@@ -3542,11 +3542,15 @@ func _setup_environment() -> void:
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure = 1.0
-	# A touch more color and contrast than the raw render: a warmer, livelier park.
+	# A touch more color and contrast than the raw render, then the Living Paleoart
+	# grade (one table lookup in this same pass, on every preset).
 	env.adjustment_enabled = true
 	env.adjustment_saturation = 1.06
 	env.adjustment_contrast = 1.06
 	env.adjustment_brightness = 1.0
+	var grade_ms := Grade.apply(env)
+	if DisplayServer.get_name() == "headless":
+		print("Grade table in %.1f ms" % grade_ms)
 	# Glow only blooms highlights (sun glints on water, lit roofs), it doesn't restyle the image.
 	env.glow_intensity = 0.4
 	env.glow_strength = 1.0
@@ -3555,7 +3559,15 @@ func _setup_environment() -> void:
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
 	env.fog_enabled = true
 	env.fog_sky_affect = 0.0
-	# Depth fog: the park near the camera stays crisp; haze builds toward the horizon.
+	# Exponential only. Depth fog breaks the final color conversion.
+	# The height term (Godot 4.7, compatibility fog_process) is a veil on fragments
+	# below fog_height, then max()'d with the distance term. It is not a ray
+	# integral, so it cannot build along the ground by itself. Density stays
+	# small, and _update_sky turns it off indoors (rooms sit at y = -90).
+	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
+	env.fog_height = 18.0
+	env.fog_height_density = 0.0
+	env.fog_sun_scatter = 0.0
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -3638,27 +3650,29 @@ func _update_sky(delta: float) -> void:
 	if Game.night_left > 0.0:
 		deep = smoothstep(0.0, NIGHT_FADE, Game.NIGHT_LENGTH - Game.night_left) * smoothstep(0.0, NIGHT_FADE, Game.night_left)
 	var sun_k := 1.0 - night
-	var sun_angle := lerpf(18.0, 162.0, t)
-	sun_angle = lerpf(sun_angle, 7.0 if t < 0.5 else 173.0, night)
-	sun.rotation_degrees = Vector3(-sun_angle, -35.0, 0.0)
+	sun.rotation_degrees = sun_rotation(t, night)
 	var e := sin(t * PI)
 	var golden := 1.0 - smoothstep(0.0, 0.22, t) + smoothstep(0.78, 1.0, t)
 	var dim := 1.0 - 0.3 * cloud - 0.4 * storm
 	sun.light_energy = ((0.62 + 0.38 * e) * dim + flash * 1.5) * sun_k
-	sun.light_color = Color(1.0, 0.96, 0.88).lerp(Color(1.0, 0.66, 0.4), golden).lerp(Color(0.8, 0.84, 0.9), cloud)
+	# Warm white at midday (#fff0d8), gold in the first and last hours (#ffc27a).
+	# Storm light is violet-gray, not a neutral gray.
+	sun.light_color = Color("#fff0d8").lerp(Color("#ffc27a"), golden).lerp(Color(0.78, 0.76, 0.84), cloud)
 	var amb := (1.0 - 0.25 * storm) * (0.75 + 0.25 * e) * (1.0 + 0.9 * night) + flash * 1.2
-	var amb_sky := Color(0.62, 0.7, 0.84).lerp(Color(0.72, 0.6, 0.66), golden * 0.6).lerp(Color(0.62, 0.66, 0.72), cloud * 0.7)
-	var amb_ground := Color(0.5, 0.46, 0.36).lerp(Color(0.5, 0.36, 0.26), golden * 0.6)
+	# Violet-blue from the sky, ochre bounced off the ground. The weights are the
+	# scratch prototype's; the targets are those tints. Luminance stays near the old fill.
+	var amb_sky := Color(0.62, 0.7, 0.84).lerp(Color(0.5, 0.56, 0.82), 0.6).lerp(Color(0.64, 0.52, 0.56), golden * 0.45).lerp(Color(0.58, 0.56, 0.66), cloud * 0.7)
+	var amb_ground := Color(0.5, 0.46, 0.36).lerp(Color(0.56, 0.44, 0.3), 0.6).lerp(Color(0.58, 0.40, 0.24), golden * 0.55)
 	if night > 0.0:
-		# With the sun gone the sky lights the park: brighter and bluer, so the
-		# twilight is soft and shadowless but never too dark to play in.
-		amb_sky = amb_sky.lerp(Color(0.5, 0.6, 0.86), night * 0.8)
-		amb_ground = amb_ground.lerp(Color(0.38, 0.4, 0.5), night * 0.8)
+		# With the sun gone the sky lights the park. Teal-blue, not gray, and the
+		# energy above keeps the twilight readable. Hue only: brightness is `amb`.
+		amb_sky = amb_sky.lerp(Color(0.46, 0.56, 0.74), night * 0.8)
+		amb_ground = amb_ground.lerp(Color(0.40, 0.38, 0.46), night * 0.8)
 	if deep > 0.0:
-		# Moonlight: dim and blue, enough to make out shapes nearby.
+		# Moonlight: deep teal-blue, never black. night_share still sets how dark.
 		amb *= lerpf(1.0, Settings.night_share(), deep)
-		amb_sky = amb_sky.lerp(Color(0.42, 0.52, 0.86), deep)
-		amb_ground = amb_ground.lerp(Color(0.34, 0.37, 0.5), deep)
+		amb_sky = amb_sky.lerp(Color(0.42, 0.55, 0.76), deep)
+		amb_ground = amb_ground.lerp(Color(0.34, 0.38, 0.48), deep)
 	RenderingServer.global_shader_parameter_set("amb_sky", _lin(amb_sky) * 1.15 * amb)
 	RenderingServer.global_shader_parameter_set("amb_ground", _lin(amb_ground) * 1.45 * amb)
 	var away := -sun.global_basis.z
@@ -3667,13 +3681,19 @@ func _update_sky(delta: float) -> void:
 	RenderingServer.global_shader_parameter_set("fill_dir", (away.normalized() if away.length() > 0.01 else Vector3.FORWARD) * sun_k)
 	sun.visible = not Game.indoors   # (hidden, it draws no shadow maps of the park overhead)
 	if Game.indoors:
-		# Inside a building (Interior, far below the island): no sun, the even
-		# light of ceiling lamps whatever the hour, a little stronger from the door's side.
-		RenderingServer.global_shader_parameter_set("amb_sky", _lin(Color(0.8, 0.77, 0.7)) * 1.0)
-		RenderingServer.global_shader_parameter_set("amb_ground", _lin(Color(0.66, 0.62, 0.56)) * 1.0)
+		# Inside a building (Interior, far below the island): no sun, warm lamplight
+		# on cream whatever the hour, a little stronger from the door's side.
+		RenderingServer.global_shader_parameter_set("amb_sky", _lin(Color(0.86, 0.78, 0.66)) * 1.0)
+		RenderingServer.global_shader_parameter_set("amb_ground", _lin(Color(0.72, 0.62, 0.48)) * 1.0)
 		RenderingServer.global_shader_parameter_set("fill_dir", Vector3(0.3, 0.0, 0.95).normalized() * 0.5)
 	var vd := Settings.view_distance()
+	# Distance density is the old one: raising it washes the strategy view, whose
+	# rays are long. The height term only veils fragments below 18 m, a few percent
+	# on the park and nothing on the sky. Rooms are far below that, so it is off indoors.
 	env.fog_density = 0.35 / vd * (1.0 + 4.0 * storm)
+	env.fog_height_density = 0.0 if Game.indoors else 0.005 * (1.0 + 2.0 * storm)
+	# The fog shader adds the sun's color where the view looks toward it. No second pass.
+	env.fog_sun_scatter = 0.0 if Game.indoors or sun_k < 0.05 else 0.22
 	# Shader globals: wind picks up with the weather; cloud shadows drift over the land.
 	var wind := 0.7 + 0.8 * cloud + 2.2 * storm
 	_wind = lerpf(_wind, wind, minf(1.0, delta * 0.5))
@@ -3697,33 +3717,41 @@ func _update_sky(delta: float) -> void:
 		_sky_cloud = mix
 		_sky_golden = golden
 		_sky_night = night
-		var gray := Color(0.5, 0.53, 0.57).lerp(Color(0.3, 0.32, 0.36), storm)
-		var top := Color(0.2, 0.42, 0.8).lerp(Color(0.28, 0.33, 0.6), golden * 0.7)
-		var horizon := Color(0.72, 0.84, 0.94).lerp(Color(0.98, 0.72, 0.5), golden * 0.8)
+		# Storms are violet-gray. The daytime sky is the guide: zenith #4f7aa3,
+		# mid #9db8c8, horizon #ecdcbc, cloud tops #f6ead2, cloud shade #9d9ab3.
+		var gray := Color(0.50, 0.48, 0.58).lerp(Color(0.34, 0.32, 0.42), storm)
+		var top := Color("#4f7aa3").lerp(Color(0.24, 0.34, 0.50), golden * 0.4)
+		var mid := Color("#9db8c8").lerp(Color(0.72, 0.62, 0.52), golden * 0.35)
+		var horizon := Color("#ecdcbc").lerp(Color(0.98, 0.74, 0.50), golden * 0.55)
 		top = top.lerp(gray, mix)
-		horizon = horizon.lerp(gray.lightened(0.15), mix)
+		mid = mid.lerp(gray.lightened(0.08), mix)
+		horizon = horizon.lerp(gray.lightened(0.12), mix)
 		var cover := clampf(0.36 + 0.5 * cloud + 0.3 * storm, 0.0, 0.95)
-		var lit := Color(1.0, 0.99, 0.96).lerp(Color(1.0, 0.82, 0.66), golden * 0.7).lerp(gray.lightened(0.35), mix)
-		var dark := Color(0.62, 0.68, 0.78).lerp(Color(0.5, 0.42, 0.5), golden * 0.6).lerp(gray.darkened(0.25), mix)
+		var lit := Color("#f6ead2").lerp(Color(1.0, 0.82, 0.62), golden * 0.55).lerp(gray.lightened(0.28), mix)
+		var dark := Color("#9d9ab3").lerp(Color(0.48, 0.40, 0.52), golden * 0.45).lerp(gray.darkened(0.15), mix)
 		if night > 0.0:
-			# Twilight: a deep blue sky over a last band of color, clouds in shade.
-			top = top.lerp(Color(0.1, 0.14, 0.32), night * 0.8)
-			horizon = horizon.lerp(Color(0.36, 0.34, 0.5), night * 0.7)
-			lit = lit.lerp(Color(0.4, 0.4, 0.52), night * 0.75)
-			dark = dark.lerp(Color(0.2, 0.22, 0.32), night * 0.75)
+			# Twilight: a deep teal-blue sky over a last violet band, clouds in shade.
+			top = top.lerp(Color(0.08, 0.12, 0.24), night * 0.8)
+			mid = mid.lerp(Color(0.14, 0.16, 0.28), night * 0.75)
+			horizon = horizon.lerp(Color(0.34, 0.30, 0.44), night * 0.7)
+			lit = lit.lerp(Color(0.38, 0.38, 0.50), night * 0.75)
+			dark = dark.lerp(Color(0.18, 0.18, 0.28), night * 0.75)
 		if dsky > 0.0:
-			top = top.lerp(Color(0.02, 0.03, 0.08), dsky)
-			horizon = horizon.lerp(Color(0.07, 0.08, 0.15), dsky)
-			lit = lit.lerp(Color(0.16, 0.17, 0.24), dsky)
-			dark = dark.lerp(Color(0.05, 0.06, 0.1), dsky)
+			top = top.lerp(Color(0.03, 0.045, 0.09), dsky)
+			mid = mid.lerp(Color(0.04, 0.05, 0.10), dsky)
+			horizon = horizon.lerp(Color(0.07, 0.08, 0.14), dsky)
+			lit = lit.lerp(Color(0.14, 0.15, 0.22), dsky)
+			dark = dark.lerp(Color(0.05, 0.055, 0.09), dsky)
 		sky.set_shader_parameter("top_col", top)
+		sky.set_shader_parameter("mid_col", mid)
 		sky.set_shader_parameter("horizon_col", horizon)
 		sky.set_shader_parameter("cloud_lit", lit)
 		sky.set_shader_parameter("cloud_dark", dark)
 		sky.set_shader_parameter("sun_col", sun.light_color)
 		sky.set_shader_parameter("cover", cover)
 		env.background_color = horizon
-		env.fog_light_color = Color(0.75, 0.82, 0.88).lerp(Color(0.92, 0.75, 0.6), golden * 0.6).lerp(gray, mix).lerp(Color(0.3, 0.31, 0.44), night * 0.7).lerp(Color(0.05, 0.06, 0.11), dsky)
+		# Violet-blue away from the sun. fog_sun_scatter warms the view toward it.
+		env.fog_light_color = Color(0.64, 0.66, 0.78).lerp(Color(0.86, 0.70, 0.52), golden * 0.25).lerp(gray, mix).lerp(Color(0.28, 0.28, 0.40), night * 0.7).lerp(Color(0.07, 0.08, 0.14), dsky)
 		var water := Looks.water()
 		water.set_shader_parameter("sky_col", horizon.lerp(top, 0.45))
 		water.set_shader_parameter("cloud_col", lit)
@@ -3743,6 +3771,27 @@ const NIGHT_FADE := 30.0     # game-seconds the reserve's night takes to deepen,
 
 static func night_at(t: float) -> float:
 	return 1.0 - smoothstep(0.005, 0.022, t) + smoothstep(0.978, 0.995, t)
+
+
+# The sun tops out at 55 degrees, so noon shadows stay long enough to model forms.
+# It used to pitch through 90, which flipped it to the evening side as it passed
+# overhead. A 55 degree arc never does, so the yaw carries it across the sky
+# instead. The 180 degree return to morning is at the wrap, while night_at is 1
+# and the light is off. 0.022 matches the end of night_at's morning fade: once
+# the light is fully back the sun is already 18 degrees up, not on the horizon.
+const SUN_NOON_DEG := 55.0
+const SUN_LIT_DEG := 18.0
+const SUN_SINK_DEG := 7.0
+const SUN_YAW_MORNING := -35.0
+const SUN_FULL_T := 0.022
+
+static func sun_rotation(t: float, night: float) -> Vector3:
+	var arc := sin(t * PI)
+	var lit := smoothstep(sin(SUN_FULL_T * PI), 1.0, arc)
+	var elev := lerpf(SUN_LIT_DEG, SUN_NOON_DEG, lit)
+	elev = lerpf(elev, SUN_SINK_DEG, night)
+	var yaw := lerpf(SUN_YAW_MORNING, SUN_YAW_MORNING + 180.0, t)
+	return Vector3(-elev, yaw, 0.0)
 
 
 static func _lin(c: Color) -> Vector3:
