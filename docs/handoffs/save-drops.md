@@ -6,11 +6,12 @@ Status: open
 
 - `a1338dd` claimed the area.
 - `aefbc0b` saves the owner's body with the camp and restores it on a load: hunger, thirst, bladder, energy, health, position, heading, stance, held item, the item Q swaps back to, torch, and half-felled trees. The first walk after a load puts him back; a later walk follows the camera.
-- Dead goats and pigs are saved under `carcasses`, never in `animals`, and come back dead with their meat, so vultures, carnivores and the owner can still eat them.
+- `852d9c9` saves dead goats and pigs under `carcasses`, never in `animals`, and brings them back dead with their meat, so vultures, carnivores and the owner can still eat them.
+- A dinosaur the papers have already reported (`Marketing._loose_seen`) is saved as an array of numbers (`loose_seen`) and restored with int keys, so a load does not print the story again or take the reputation.
 
 ## Measured
 
-- `--savedroptest` passed in 7 s: a dead goat in the park (saved under `carcasses`, still dead, still edible) and the owner's body in the reserve.
+- `--savedroptest` passed in 12 s: a dead goat in the park, a loose Deinonychus the papers had already reported (reputation stays put when `_watch` runs again), and the owner's body in the reserve.
 
 ## Choices made
 
@@ -23,16 +24,17 @@ Status: open
 - No `SaveSystem.VERSION` bump. A save without `body`, `chopping` or `carcasses` loads as it did (`migratetest`).
 - A carcass is the animal's living row plus the meat left, the cause, the vultures' time and how long it has lain. It is restored with `Stock.new` and `from_row`, then marked dead (`stock_die`), and the meat is set after `from_row`, which would otherwise fill it. No `setup`, so the load draws no random number it did not draw before. Carcasses are added after the living animals and their mothers, and a carcass is not linked to a mother.
 - The carcass's number bumps the livestock counter when it is higher, so the next birth does not reuse it.
+- `_loose_seen` is saved as an array of ints. A JSON object would turn the keys into strings, and the papers would not recognize them. A save without the key still reports a loose dinosaur once. `_deaths` is left unsaved: the first look after a load only records the current toll.
 
 ## Tests
 
-- Import when the class cache was stale (8 s), then `--savedroptest` passed in 7 s.
-- After the carcass change, `TMPDIR=$HOME/.cache/dinopark-agents/tmp/grok`, `tools/test/run_all.sh -q -j 4`: 17 of 17 passed in 1 min 30 s.
-- `tools/test/run_all.sh -k 'savedrop|save|migrate|camp|reserve' -j 4`: 13 of 13 passed in 1 min 58 s (savedroptest, animaltest, rifletest, tickreserve, swimpreyres, savetest, stagedsave, reservetest, outposttest, migratetest, camptest, wildtest, threadreserve).
+- Import when the class cache was stale, then `--savedroptest` passed (12 s with the loose dinosaur).
+- After that change, `TMPDIR=$HOME/.cache/dinopark-agents/tmp/grok`, `tools/test/run_all.sh -q -j 4`: 17 of 17 passed in 2 min 58 s.
+- `tools/test/run_all.sh -k 'savedrop|save|migrate|camp|reserve' -j 4`: 13 of 13 passed in 2 min 5 s.
 
 ## Left
 
 - The camera (item 5). Whether a load should aim it where it was is Matt's call. Left unsaved.
-- A loose dinosaur already in the papers, what a dinosaur was doing, and the manager's badge (items 3, 4 and 6).
-- None of these new fields are in `_checksum()` yet. The owner's needs, and his position while he walks, must stay out, or `tickrates` breaks. The camera stays out for the same reason. A carcass's presence (that a goat or pig is dead, and the meat left) should go in later; the owner's needs should not.
+- What a dinosaur was doing, and the manager's badge (items 4 and 6).
+- None of these new fields are in `_checksum()` yet. The owner's needs, and his position while he walks, must stay out, or `tickrates` breaks. The camera stays out for the same reason. Later, the checksum should see a carcass (that a goat or pig is dead, and the meat left) and which loose dinosaurs the papers have already reported. It should not see the owner's needs.
 - `--savedroptest` is not in `docs/testing-flags.md` (that file is outside this task). It should be folded in when the docs are reviewed.

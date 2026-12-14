@@ -3,8 +3,9 @@ extends Node
 ## --savedroptest: what a load used to drop (docs/concepts/saves.md).
 ##
 ## One run, a park and then a reserve. In the park a dead goat is saved under
-## "carcasses" and comes back dead and edible. In the reserve the owner's body
-## is set, saved to the hidden "test" slot, loaded and read back, including
+## "carcasses" and comes back dead and edible, and a loose carnivore the papers
+## have already reported does not make them again. In the reserve the owner's
+## body is set, saved to the hidden "test" slot, loaded and read back, including
 ## the first walk after the load. Prints SAVEDROPTEST PASS.
 
 var main: Node
@@ -80,6 +81,16 @@ func _save_carcass() -> void:
 	Game.livestock.animals.append(goat)
 	Game.livestock.carcasses.append(goat)
 	Game.livestock._counter = maxi(Game.livestock._counter, goat.number)
+	var spot := stand + Vector2i(12, 0)
+	if not _open(spot):
+		spot = stand + Vector2i(0, 10)
+	var hunter := BuildTool.spawn_dino("deinonychus", spot, 1.0, 1.0)
+	hunter.loose = true
+	Game.marketing._known = true
+	Game.marketing.shown[hunter.species] = true
+	Game.marketing._loose_seen[hunter.number] = true
+	Game.marketing.reputation = 40.0
+	Game.test_state["loose"] = hunter.number
 	Game.test_state["phase"] = "carcass"
 	if not SaveSystem.save("test"):
 		failures.append("the carcass save was not written")
@@ -111,6 +122,24 @@ func _check_carcass() -> void:
 		var pack := Game.player.pack
 		Camp.cut_meat(Game.player, goat)
 		_check(int(pack["raw"]) == 2 and is_equal_approx(goat.meat, 12.5 - 2.0 * Camp.PORTION_KG), "the owner can still cut meat from it")
+	var number := int(Game.test_state.get("loose", -1))
+	var seen: Array = (saved.get("marketing", {}) as Dictionary).get("loose_seen", [])
+	var filed_seen := false
+	for n in seen:
+		if int(n) == number:
+			filed_seen = true
+	_check(filed_seen, "the save remembers the papers already ran")
+	_check(Game.marketing._loose_seen.has(number), "the load remembers it too")
+	var hunter: Dinosaur = null
+	for d in Game.dinosaurs:
+		if d.number == number:
+			hunter = d
+			d.loose = true
+	var rep := Game.marketing.reputation
+	var headlines := Game.marketing.press.size()
+	if hunter != null:
+		Game.marketing._watch()
+	_check(hunter != null and Game.marketing._loose_seen.has(number) and is_equal_approx(Game.marketing.reputation, rep) and Game.marketing.press.size() == headlines, "the papers do not run again for a dinosaur already loose")
 	if not failures.is_empty():
 		_finish()
 		return

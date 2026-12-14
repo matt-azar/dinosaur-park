@@ -600,9 +600,16 @@ func draw_parts() -> Array:
 # --- Saving ----------------------------------------------------------------------
 
 func to_dict() -> Dictionary:
-	return {"reputation": reputation, "campaigns": campaigns, "launch": launch, "launch_result": launch_result,
+	var out := {"reputation": reputation, "campaigns": campaigns, "launch": launch, "launch_result": launch_result,
 		"mascot": mascot, "press": press, "shown": shown.keys(), "opened": opened.keys(), "known": _known,
 		"mascot_rep": _mascot_rep_today}
+	# Int keys become strings in a save, so this is an array of the numbers already reported.
+	var loose: Array = []
+	for n in _loose_seen:
+		loose.append(int(n))
+	if not loose.is_empty():
+		out["loose_seen"] = loose
+	return out
 
 
 func from_dict(d: Dictionary) -> void:
@@ -634,3 +641,7 @@ func from_dict(d: Dictionary) -> void:
 	# A save from before marketing: what is there now is not news.
 	_known = bool(d.get("known", false))
 	_mascot_rep_today = float(d.get("mascot_rep", 0.0))
+	# A save without this reports a loose dinosaur once, as it always did.
+	_loose_seen = {}
+	for n in d.get("loose_seen", []):
+		_loose_seen[int(n)] = true
