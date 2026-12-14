@@ -86,7 +86,7 @@ Tests: after a pull that changed `native/src`, and after your own change to it, 
 ## Grok Build
 
 Task: grok-3
-Status: ready
+Status: claimed
 
 **Task: Living Paleoart, step 2: the grade, the sun, the sky and the haze.** Handoff file: `docs/handoffs/paleoart-light.md`. Area for your `ACTIVE.md` line: "Living Paleoart light and grade".
 
