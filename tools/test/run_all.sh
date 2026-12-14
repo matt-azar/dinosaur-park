@@ -16,7 +16,7 @@
 #
 # A test passes when its output has a line matching its PASS pattern and none
 # with FAIL, and it ends by itself within the time limit. Logs are kept in
-# $TMPDIR/dinopark-tests/<name>.log. Exit status: the number of failures.
+# $TMPDIR/dinopark-tests/run.XXXXXX/<name>.log. Exit status: the number of failures.
 #
 # Tests start longest first, by tools/test/durations.txt (a test it does not
 # list starts first of all), so the run does not end waiting on one long test.
@@ -60,11 +60,117 @@ done
 shift $((OPTIND - 1))
 GODOT=${1:-godot}
 LIMIT=${LIMIT:-900}
-OUT=${TMPDIR:-/tmp}/dinopark-tests
 DURATIONS=tools/test/durations.txt
-mkdir -p "$OUT"
+TMPDIR=$(realpath -m -- "${TMPDIR:-/tmp}") || exit 1
+export TMPDIR
+logs=$TMPDIR/dinopark-tests
+mkdir -p "$logs" || exit 1
+OUT=$(mktemp -d "$logs/run.XXXXXX") || exit 1
+
+# A killed runner may have left a directory behind. Check old-style per-test
+# homes too, including an open file below a home with no XDG variable left.
+remove_stale() {
+	python3 - <<'PYTHON'
+import fcntl, os, shutil, stat
+from contextlib import suppress
+from pathlib import Path
+
+proc = Path("/proc")
+if not (proc / "self/environ").exists():
+    raise SystemExit()
+homes = set()
+for path in Path(os.environ["TMPDIR"]).glob("dinopark-user.*"):
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        continue
+    if stat.S_ISDIR(info.st_mode) and info.st_uid == os.getuid():
+        homes.add(os.fsencode(path))
+
+def protect(data):
+    if b"dinopark-user." in data:
+        homes.difference_update([home for home in homes if home in data])
+
+# A process or file can disappear between listing and reading it.
+gone = (ProcessLookupError, FileNotFoundError, PermissionError)
+for process in proc.glob("[0-9]*"):
+    if not homes:
+        break
+    with suppress(*gone):
+        protect((process / "environ").read_bytes())
+    with suppress(*gone):
+        for fd in (process / "fd").iterdir():
+            with suppress(*gone):
+                protect(os.readlink(os.fsencode(fd)))
+
+# A shared lock also protects new runners when /proc access is restricted.
+for home in homes:
+    with suppress(FileNotFoundError, BlockingIOError):
+        fd = os.open(home, os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            print("Removing stale test directory", os.fsdecode(home))
+            shutil.rmtree(os.fsdecode(home))
+        finally:
+            os.close(fd)
+PYTHON
+}
+
+# Bash defers traps during a foreground pipeline. Wait on a background job
+# instead, with a private process group including xargs, timeout and Godot.
+cleanup() {
+	trap '' INT TERM HUP
+	local group
+	for group in $(jobs -p); do
+		kill -TERM -- "-$group" 2>/dev/null || continue
+		for i in {1..20}; do
+			kill -0 -- "-$group" 2>/dev/null || break
+			sleep 0.1
+		done
+		kill -KILL -- "-$group" 2>/dev/null || true
+		wait "$group" 2>/dev/null || true
+	done
+	if [[ -n $RUN_HOME ]]; then rm -rf -- "$RUN_HOME"; fi
+}
+RUN_HOME=
+trap cleanup EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+# Serialize the scan and creation only. Keep the directory open in the
+# runner and its children, even between tests and before the first exec.
+exec 8<"$logs" || exit 1
+flock 8 || exit 1
+remove_stale || exit 1
+RUN_HOME=$(mktemp -d "$TMPDIR/dinopark-user.XXXXXX") || exit 1
+exec 9<"$RUN_HOME" || exit 1
+flock -s 9 || exit 1
+exec 8<&-
+
+# Godot also writes user://logs/godot.log. Stop the producer on overflow
+# so that copy cannot keep growing even if the writer ignores a broken pipe.
+capture() {
+	local file=$1 stream pid
+	shift
+	exec {stream}< <(exec "$@" 2>&1) || return 1
+	pid=$!
+	# Flush even short diagnostics before an interrupt kills the group.
+	if ! stdbuf -o0 head -c 1048577 <&"$stream" >"$file" || [[ $(stat -c %s "$file") -gt 1048576 ]]; then
+		kill -TERM "$pid" 2>/dev/null || true
+		exec {stream}<&-
+		wait "$pid" 2>/dev/null
+		printf '\nFAIL: log truncated (1 MiB limit or write error)\n' >>"$file"
+		return 1
+	fi
+	exec {stream}<&-
+	wait "$pid"
+}
+
+set -m
 if [ -z "${NO_BUILD:-}" ]; then
-	native/build.sh >"$OUT/native-build.log" 2>&1 || { cat "$OUT/native-build.log"; echo "The native library did not build."; exit 1; }
+	(set +m; capture "$OUT/native-build.log" native/build.sh) &
+	wait "$!" || { cat "$OUT/native-build.log"; echo "The native library did not build."; exit 1; }
 fi
 
 # The quick tier: a save and load (plain, staged, an old save), the tick's
@@ -203,26 +309,26 @@ run_one() {
 	start=$(date +%s)
 	# Each test has a user data folder of its own (saves, settings,
 	# achievements), so no test can touch the player's or another test's.
-	local home
-	home=$(mktemp -d "${TMPDIR:-/tmp}/dinopark-user.XXXXXX")
+	local home="$RUN_HOME/$name"
+	mkdir "$home" || return 1
+	export XDG_DATA_HOME="$home/data" XDG_CONFIG_HOME="$home/config" XDG_CACHE_HOME="$home/cache"
+	local engine=("$GODOT" --headless --path .)
+	local timed=(timeout --foreground --kill-after=3)
 	if [[ $flags == SHELL* ]]; then
-		timeout "$LIMIT" ${flags#SHELL } >"$log" 2>&1
+		capture "$log" "${timed[@]}" "$LIMIT" ${flags#SHELL }
 	elif [[ $flags == SCENE* ]]; then
-		XDG_DATA_HOME="$home/data" XDG_CONFIG_HOME="$home/config" XDG_CACHE_HOME="$home/cache" \
-			timeout "$LIMIT" "$GODOT" --headless --path . ${flags#SCENE } >"$log" 2>&1
+		capture "$log" "${timed[@]}" "$LIMIT" "${engine[@]}" ${flags#SCENE }
 	elif [[ $flags == SAME* ]]; then
 		# The same tick run at two frame rates must end in the same state.
 		local f1 f2 rest x1="" x2=""
 		read -r _ f1 f2 rest <<<"$flags"
 		[[ $f1 == *:* ]] && { x1=${f1#*:}; f1=${f1%%:*}; }
 		[[ $f2 == *:* ]] && { x2=${f2#*:}; f2=${f2%%:*}; }
-		XDG_DATA_HOME="$home/data" XDG_CONFIG_HOME="$home/config" XDG_CACHE_HOME="$home/cache" \
-			timeout "$LIMIT" "$GODOT" --headless --path . --fixed-fps "$f1" -- $rest $x1 >"$log" 2>&1
+		capture "$log" "${timed[@]}" "$LIMIT" "${engine[@]}" --fixed-fps "$f1" -- $rest $x1
 		status=$?
 		if [ $status -eq 0 ]; then
 			rm -rf "$home/data"
-			XDG_DATA_HOME="$home/data" XDG_CONFIG_HOME="$home/config" XDG_CACHE_HOME="$home/cache" \
-				timeout "$LIMIT" "$GODOT" --headless --path . --fixed-fps "$f2" -- $rest $x2 >"$log.2" 2>&1
+			capture "$log.2" "${timed[@]}" "$LIMIT" "${engine[@]}" --fixed-fps "$f2" -- $rest $x2
 			status=$?
 			cat "$log.2" >>"$log"; rm -f "$log.2"
 		fi
@@ -236,8 +342,7 @@ run_one() {
 		( exit $status )
 	elif [[ $flags == REFUSE* ]]; then
 		# The game ends itself with a kill: keep the shell's "Killed" line out of the results.
-		{ XDG_DATA_HOME="$home/data" XDG_CONFIG_HOME="$home/config" XDG_CACHE_HOME="$home/cache" \
-			timeout 120 "$GODOT" --headless --path . --fixed-fps 60 -- ${flags#REFUSE } >"$log" 2>&1; } 2>/dev/null
+		{ capture "$log" "${timed[@]}" 120 "${engine[@]}" --fixed-fps 60 -- ${flags#REFUSE }; } 2>/dev/null
 		status=$?
 		if [ $status -ne 0 ] && [ $status -ne 124 ] && grep -q "NATIVE FATAL" "$log" && grep -q "native/build.sh" "$log" && ! grep -q "SCRIPT ERROR" "$log"; then
 			echo "${name^^} PASS: stopped with status $status" >>"$log"
@@ -247,8 +352,7 @@ run_one() {
 			( exit 1 )
 		fi
 	else
-		XDG_DATA_HOME="$home/data" XDG_CONFIG_HOME="$home/config" XDG_CACHE_HOME="$home/cache" \
-			timeout "$LIMIT" "$GODOT" --headless --path . --fixed-fps 60 -- $flags >"$log" 2>&1
+		capture "$log" "${timed[@]}" "$LIMIT" "${engine[@]}" --fixed-fps 60 -- $flags
 	fi
 	status=$?
 	rm -rf "$home"
@@ -262,8 +366,8 @@ run_one() {
 	fi
 	printf '%-4s %-13s %4ds  %s\n' "$verdict" "$name" $(($(date +%s) - start)) "$why"
 }
-export -f run_one
-export GODOT LIMIT OUT
+export -f run_one capture
+export GODOT LIMIT OUT RUN_HOME
 
 LINES=$(echo "$TESTS" | grep -v '^\s*$' | grep -E -- "$ONLY")
 if [ "$QUICK_ONLY" = 1 ]; then
@@ -281,7 +385,13 @@ LINES=$(echo "$LINES" | awk 'FILENAME == ARGV[1] { if (!/^#/ && NF == 2) secs[$1
 	"${DURATIONS_IN:-$DURATIONS}" - | sort -t$'\t' -k1,1nr -s | cut -f2-)
 
 START=$SECONDS
-RESULT=$(echo "$LINES" | xargs -d '\n' -P "$JOBS" -I{} bash -c 'run_one "$1"' _ {} | tee /dev/stderr)
+(
+	set +m
+	set -o pipefail
+	xargs -d '\n' -P "$JOBS" -I{} bash -c 'run_one "$1"' _ {} <<<"$LINES" | tee "$OUT/results" >&2
+) &
+wait "$!" || { echo "Test runner failed. Logs: $OUT" >&2; exit 1; }
+RESULT=$(<"$OUT/results")
 WALL=$((SECONDS - START))
 FAILED=$(echo "$RESULT" | grep -c '^FAIL')
 TOTAL=$(echo "$RESULT" | grep -c .)
@@ -293,13 +403,13 @@ if [ "$UPDATE" = 1 ]; then
 		echo "$RESULT" | awk '{ sub(/s$/, "", $3); print "new", $2, $3 }'
 		awk '!/^#/ && NF == 2 { print "old", $1, $2 }' "$DURATIONS" 2>/dev/null
 	} | awk -v names="$NAMES" 'BEGIN { n = split(names, a, "\n"); for (i = 1; i <= n; i++) keep[a[i]] = 1 }
-		$2 in keep && !($2 in t) { t[$2] = $3 } END { for (k in t) print k, t[k] }' | sort -k2,2nr -k1,1 >"$DURATIONS.new"
+		$2 in keep && !($2 in t) { t[$2] = $3 } END { for (k in t) print k, t[k] }' | sort -k2,2nr -k1,1 >"$OUT/durations.new"
 	{
 		echo "# Seconds each test took in the last run_all.sh -u (on $(nproc) cores, $JOBS at a time),"
 		echo "# longest first. run_all.sh starts the tests in this order; a test not listed starts first."
-		cat "$DURATIONS.new"
+		cat "$OUT/durations.new"
 	} >"$DURATIONS"
-	rm -f "$DURATIONS.new"
+	rm -f "$OUT/durations.new"
 	echo "Times written to $DURATIONS."
 fi
 echo "$((TOTAL - FAILED)) of $TOTAL passed in $((WALL / 60)) min $((WALL % 60)) s ($JOBS at a time). Logs: $OUT"
