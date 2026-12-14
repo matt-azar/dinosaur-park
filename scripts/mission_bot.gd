@@ -33,6 +33,13 @@ var _foe_vel := Vector3.ZERO
 var _rmb := false
 var _shots := 0
 var _kills := 0
+var _fwd := false
+var _her_was := Vector3.ZERO
+var _her_vel := Vector3.ZERO
+var _waited := -1.0
+var _flee := false         # running from her while the dart takes hold
+const DART_AT := 45.0      # meters from the stray he stops and darts her (she hunts him from 22 m, 45 hungry)
+const STAND_BY := 8.0      # meters from her he waits for the rangers
 const SHOOT_FROM := 45.0   # meters: a hunter this close is shot at
 const AIM_GAIN := 0.3      # share of the aim's error the mouse takes up a frame, on screen
 
@@ -84,40 +91,59 @@ func _defend(pl: Player) -> bool:
 			_kills += 1
 			print("BOT down at %.1f" % Game.mission.elapsed)
 		_foe = null
-	if _foe != null and (_foe.state != Dinosaur.State.HUNT or _foe.get("_target") != pl or _foe.position.distance_to(pl.position) > SHOOT_FROM + 15.0):
+	var her: Dinosaur = Game.mission.stray if Game.mission.stray != null and is_instance_valid(Game.mission.stray) and Game.mission.stray.darted else null
+	if _foe != null and (_foe.state != Dinosaur.State.HUNT or not (_foe.get("_target") == pl or (her != null and _foe.get("_target") == her)) or _foe.position.distance_to(pl.position) > SHOOT_FROM + 15.0):
 		_foe = null
 	if _foe == null:
 		var best := SHOOT_FROM
 		for d: Dinosaur in Game.dinosaurs:
-			if is_instance_valid(d) and not d.dead and d.state == Dinosaur.State.HUNT and d.get("_target") == pl and d.model != null:
+			if is_instance_valid(d) and not d.dead and d.state == Dinosaur.State.HUNT and d != Game.mission.stray and (d.get("_target") == pl or (her != null and d.get("_target") == her)) and d.model != null:
 				var far := d.position.distance_to(pl.position)
 				if far < best:
 					best = far
 					_foe = d
 		if _foe == null:
-			if _rmb:
+			if _rmb and Game.mission.stray == null:
 				_sight(false)
-				_key(int(Keys.keys("forward")[0]), true)
 			return false
 		_foe_was = _foe.position
 		_foe_vel = Vector3.ZERO
-		print("BOT foe %s at %.1f m, clock %.1f" % [_foe.display_name, _foe.position.distance_to(pl.position), Game.mission.elapsed])
-		_key(int(Keys.keys("forward")[0]), false)
+		print("BOT foe %s at %.1f m, after %s, clock %.1f" % [_foe.display_name, _foe.position.distance_to(pl.position), "you" if _foe.get("_target") == pl else "her", Game.mission.elapsed])
+	_run(false)
 	var dt := maxf(get_process_delta_time(), 0.001)
 	_foe_vel = _foe_vel.lerp((_foe.position - _foe_was) / dt, 0.3)
 	_foe_was = _foe.position
-	_sight(true)
+	if pl.rifle.ammo != "round":
+		_key(KEY_1, true)
+		_key(KEY_1, false)
 	var head := Vector3.INF
 	var r := 0.0
 	for ball: Array in _foe.model.hit_shapes():
 		if float(ball[2]) >= Rifle.VITAL:
 			head = ball[0]
 			r = ball[1]
-	if head == Vector3.INF:
-		return true
+	if head != Vector3.INF:
+		_aim(pl, head, _foe_vel, r, _foe.display_name)
+	return true
+
+
+## Sights on `point` (moving at `vel`, a target `r` meters round), led for the
+## flight and the drop of what is loaded, and fire once on it. Not while the
+## line would go through the stray first.
+func _aim(pl: Player, point: Vector3, vel: Vector3, r: float, what: String) -> void:
+	_sight(true)
+	var dart := pl.rifle.ammo == "dart"
+	var speed := Rifle.DART_SPEED if dart else Rifle.MUZZLE_SPEED
+	var zero := Rifle.DART_ZERO if dart else Rifle.ZERO
 	var cam := pl.rig.camera
 	var eye := cam.global_position
-	var lead := head + _foe_vel * (eye.distance_to(head) / Rifle.MUZZLE_SPEED + 0.02)
+	var far := eye.distance_to(point)
+	var t := far / speed
+	var lead := point + vel * (t + 0.02)
+	# The shot leaves a hair above the line, crosses it at `zero` and falls below.
+	var t0 := zero / speed
+	var above := far * 0.5 * Rifle.GRAVITY * t0 * t0 / zero - 0.5 * Rifle.GRAVITY * t * t
+	lead.y -= above
 	var want := (lead - eye).normalized()
 	var fwd := -cam.global_basis.z
 	var want_yaw := atan2(want.x, want.z) + PI
@@ -139,15 +165,80 @@ func _defend(pl: Player) -> bool:
 		Input.parse_input_event(mm)
 	var off := absf(dyaw) + absf(dpitch)
 	if OS.get_cmdline_user_args().has("--botdebug"):
-		print("BOT aim %.1f m dyaw %.4f dpitch %.4f aim_k %.2f ready %s rmb %s sighting %s fov %.1f" % [eye.distance_to(head), dyaw, dpitch, pl.rifle.aim_k, pl.rifle.ready_to_fire(), Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT), pl.rifle.sighting, cam.fov])
-	if pl.rifle.aim_k > 0.95 and pl.rifle.ready_to_fire() and off < 0.35 * r / maxf(1.0, eye.distance_to(head)):
+		print("BOT aim %.1f m dyaw %.4f dpitch %.4f aim_k %.2f ready %s ammo %s fov %.1f" % [far, dyaw, dpitch, pl.rifle.aim_k, pl.rifle.ready_to_fire(), pl.rifle.ammo, cam.fov])
+	if pl.rifle.aim_k > 0.95 and pl.rifle.ready_to_fire() and off < 0.35 * r / maxf(1.0, far):
+		var ms := Game.mission
+		if not dart and ms.stray != null and is_instance_valid(ms.stray) and ms.stray.model != null:
+			if not ms.stray.model.ray_hit(eye, fwd, far + 2.0).is_empty():
+				return   # she is in the line
 		_shots += 1
-		print("BOT shot %d at %s %.1f m, off %.4f" % [_shots, _foe.display_name, eye.distance_to(head), off])
+		print("BOT shot %d (%s) at %s %.1f m, off %.4f, clock %.1f" % [_shots, pl.rifle.ammo, what, far, off, ms.elapsed])
 		if _scouting():
 			pl.use_held()
 		else:
 			_button(MOUSE_BUTTON_LEFT, true)
 			_button(MOUSE_BUTTON_LEFT, false)
+
+
+## The forward key held (running) or let go.
+func _run(on: bool) -> void:
+	if on != _fwd:
+		_fwd = on
+		_key(int(Keys.keys("forward")[0]), on)
+
+
+## "stray": run to her by the collar's bearing, stop within DART_AT and dart
+## her, follow her while it takes hold, then stand by her till the rangers
+## come (`_defend` shoots what comes for either of them). True while it takes
+## the turn from the steering.
+func _stray_turn(pl: Player, ms: Missions) -> bool:
+	var her := ms.stray
+	if her == null or not is_instance_valid(her):
+		return false
+	var far := Vector2(her.position.x - pl.position.x, her.position.z - pl.position.z).length()
+	# A full dose in her ("Darted Jessica."), even before it takes hold.
+	var dosed: bool = her.darted or her.dart_dose >= 1.0
+	_flee = false
+	if dosed and ms.phase != "wait" and her.state == Dinosaur.State.HUNT and her.get("_target") == pl:
+		# She is coming for him and the dart has not taken hold: run from her.
+		_flee = true
+		_sight(false)
+		_run(true)
+		return false
+	if dosed:
+		if pl.rifle.ammo != "round":
+			_key(KEY_1, true)
+			_key(KEY_1, false)
+		_sight(false)
+		if ms.phase == "wait" and _waited < 0.0:
+			_waited = ms.elapsed
+			print("BOT she is down at %.1f, %.0f m off" % [ms.elapsed, far])
+		_run(far > STAND_BY)
+		return far <= STAND_BY
+	if far > DART_AT:
+		_sight(false)
+		_run(true)
+		return false
+	_run(false)
+	if pl.rifle.darts <= 0 and pl.rifle.ammo == "dart":
+		return true
+	if pl.rifle.ammo != "dart":
+		# Darts are the hotbar's last slot: key 3 without a spear, 4 with one.
+		var slot := pl.hotbar().find("dart")
+		_key(KEY_1 + slot, true)
+		_key(KEY_1 + slot, false)
+		return true
+	var dt := maxf(get_process_delta_time(), 0.001)
+	_her_vel = _her_vel.lerp((her.position - _her_was) / dt, 0.3)
+	_her_was = her.position
+	var body := Vector3.INF
+	var r := 0.0
+	for ball: Array in her.model.hit_shapes():
+		if float(ball[1]) > r and float(ball[2]) < Rifle.VITAL:
+			body = ball[0]
+			r = ball[1]
+	if body != Vector3.INF:
+		_aim(pl, body, _her_vel, r, String(ms.def["name"]))
 	return true
 
 
@@ -172,7 +263,10 @@ func _process(_delta: float) -> void:
 	if ms == null or pl == null or pl.rig == null:
 		return
 	if _f == 5:
-		_way.append(ms.goal_pos)
+		if ms.stray == null:
+			_way.append(ms.goal_pos)
+		else:
+			print("BOT stray %s at (%.0f, %.0f), %.0f m off" % [ms.def["name"], ms.stray.position.x, ms.stray.position.z, pl.position.distance_to(ms.stray.position)])
 		_profile(pl.position, ms)
 		for arg in OS.get_cmdline_user_args():
 			if arg.begins_with("--botmap="):
@@ -187,13 +281,13 @@ func _process(_delta: float) -> void:
 		return
 	if ms.status in ["won", "failed"]:
 		_done = true
-		_key(int(Keys.keys("forward")[0]), false)
+		_run(false)
 		_sight(false)
 		print("BOT RESULT %s clock %.2f (%s) frames %d lowest health %.2f nearest hunter %.1f m shots %d kills %d %s" % [ms.status, ms.elapsed, Missions.time_text(ms.elapsed), _f, _low, _near, _shots, _kills, ms.reason])
 		return
 	if not _held:
 		_held = true
-		_key(int(Keys.keys("forward")[0]), true)   # running is the default on foot (Shift crouches)
+		_run(true)   # running is the default on foot (Shift crouches)
 		if _pause:
 			_key(KEY_SPACE, true)
 			_key(KEY_SPACE, false)
@@ -209,8 +303,16 @@ func _process(_delta: float) -> void:
 	_low = minf(_low, pl.health)
 	if _shoot and _defend(pl):
 		return
-	# Turn the view toward the next waypoint with the mouse.
-	var to := _way[_i]
+	if ms.stray != null and _i >= _way.size() - 1 and (_way.is_empty() or Vector2(_way[-1].x - pl.position.x, _way[-1].z - pl.position.z).length() < 1.5):
+		_i = _way.size()
+		if _stray_turn(pl, ms):
+			return
+	elif not _rmb:
+		_run(true)
+	# Turn the view toward the next waypoint (or the stray) with the mouse.
+	var to: Vector3 = _way[_i] if _i < _way.size() else ms.stray.position
+	if _flee:
+		to = pl.position * 2.0 - ms.stray.position
 	var flat := Vector2(to.x - pl.position.x, to.z - pl.position.z)
 	if _i < _way.size() - 1 and flat.length() < 1.5:
 		_i += 1
