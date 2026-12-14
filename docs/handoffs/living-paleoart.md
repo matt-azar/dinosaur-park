@@ -17,6 +17,7 @@ Status: open (the style guide is done; the build-out runs as Codex and Grok Buil
 
 ## fal spend
 - This thread: $0. Matt added $50 on 2026-12-14 for the art identity. Each fal task logs its own spend in its handoff; the coordinator tells Matt when the total passes $25.
+- codex-5 (buildings, 2026-12-14): $19.30 (49 references at $0.08, 41 meshes at $0.375). Running total for the art identity: $19.30 of $50.
 
 ## Tests
 - Docs only, no tests.
@@ -28,4 +29,5 @@ Status: open (the style guide is done; the build-out runs as Codex and Grok Buil
 4. Left by codex-3 (palette, folded 2026-12-14): staff uniforms need khaki and deep teal in the people textures (an asset task); the tunnel's board (`scripts/world/tunnel.gd`) is still yellow; the road bridge's separate white and yellow lines (`ParkVisuals._road_bridge`); the Grand Garden uses the imported `garden_bed` asset's own colors; `xvfb-run` is missing on `dellpc`, so no pictures were taken of the palette change.
 5. Found by codex-3, not art: `threadguests` was intermittent in a full run (guest hashes `20ab3fcf` vs `e68528da` at one and eight threads, money 1344557 vs 1345464; both matched when rerun alone), and `scripts/entities/seating.gd:154` picks among seats by the leader's instance id, which can shift when resources load (riders' drawing fields differed between runs). Both want their own task.
 6. Left by grok-3 (light, folded 2026-12-14): the five shots before and after, plus golden hour (`t` near 0.15 and 0.85) and a storm; GPU figures (`--benchmark=all` on `dellpc`, `--benchmark=0` on `mjapc`, Matt's to run); real haze along the ground (a pass of its own) if the pictures show the horizon too thin. Why the grok-3 run was SIGKILLed was not found (not the OOM killer, systemd-oomd or its time limit; no journal record). A stale class cache (a pull that added `Palette` without an import) made every test print a parse error each frame: that is what filled `/tmp`, and why a runner that imports first would help.
+7. Left by codex-5 (buildings, folded 2026-12-14; 35 models and 30 menu pictures replaced, building triangles 439k to 377k, no view gained draws): the dome entrance was deferred (the new reference's raised steps clash with the stair cut in `RideModels.hut`, z 0.95 to 1.2: a task that owns that code); models tied to code kept their old meshes for a pass with that code (garage door boxes and headroom, resort pool, lodge windows, helipad top, restroom sign, hatchery roof and signs, viewing structures, feeder attachments); hidden and reserve models untouched; `--rendercount` runs report three leaked ObjectDB instances and one resource in use at exit (investigate separately).
 

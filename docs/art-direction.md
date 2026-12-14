@@ -164,7 +164,7 @@ The style guide above came first (2026-12-14). The work after it runs as tasks f
 
 1. One palette for the world in one place (grass, water, flowers, clothes, hazard and road paint), from the table above.
 2. Done 2026-12-14 (grok-3, `461a35d`; see "Light in code"; layered ground haze still open): the grade as a 3D table (`Environment.adjustment_color_correction`: it works in the Compatibility renderer), the lower sun, a painted sky, and haze that builds along the ground with distance rather than with camera height (depth fog alone washes out the strategy view: the prototype's denser fog did).
-3. New fal style briefs in `tools/environment/generate.py` (they still say "early-2000s console game" until then), then new assets in batches: buildings, trees, furniture and props, people; dinosaurs last.
+3. Briefs and the park buildings done 2026-12-14 (codex-5, `1ec72cf`..`1213081`: 35 models in the new look, edit route from the menu picture preferred, `tools/environment/README.md`); trees, furniture, props, people and dinosaurs still to come. New fal style briefs in `tools/environment/generate.py` (they still say "early-2000s console game" until then), then new assets in batches: buildings, trees, furniture and props, people; dinosaurs last.
 4. Contact shading: baked occlusion in models, darker ground under buildings and animals.
 5. The interface theme: the typefaces, one icon set, plate panels, painted portraits.
 6. Procedural textures (`util/tex.gd`) painted with strokes, and mountains retextured by slope and strata with a finer mesh.

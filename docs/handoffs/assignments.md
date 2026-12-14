@@ -71,27 +71,12 @@ Matt, 21:51 UTC: Codex has shown it knows its way around this codebase, so it ge
 
 ## Codex
 
-Task: codex-5
-Status: done 2026-12-14 (last work commit 1213081)
+Task: codex-6
+Status: ready
 
-**Task: Living Paleoart, step 3: the fal style briefs and the first batch of buildings.** Handoff file: `docs/handoffs/paleoart-buildings.md`. Area for your `ACTIVE.md` line: "Living Paleoart buildings".
+**Task: your standing mandate (above), first run under it.** Choose the next step of the Living Paleoart build-out yourself, claim its files, and work it through: a handoff for each piece of work, pushed in stages. Before your run ends, write your next task in this section (new id, `Status: ready`) in the same push that sets this one `done`, unless you set `waiting` with a reason.
 
-Why: Matt picked the Living Paleoart look (2026-12-14) and added $50 of fal credit for it. The buildings were generated with briefs written for the old "early-2000s console" look. `FAL_KEY` is in your environment (Matt set it, 2026-12-14). Xvfb is now installed on this machine, so pictures are possible (offscreen only, never on Matt's screen).
-
-Read first: `docs/principles.md`, `docs/art-direction.md` in full (the style guide, including "Palette in code"), `tools/environment/README.md`, `docs/concepts/building-art.md`.
-
-Do:
-
-1. Rewrite the briefs in `tools/environment/generate.py` from the style guide: one shared wording for the look (painted naturalism, a museum mural's brushwork, true proportions, the palette's families, nothing about "early-2000s console game" or "chunky"), each kind keeping its own framing (views, poses, background). References must be lit evenly and without shadows: the texture is the color, the engine paints the light. Update the art-direction section of `tools/environment/README.md` and `docs/concepts/building-art.md` to match.
-2. Trial on three buildings of different kinds (for example `first_aid`, `restaurant_tidewater`, `fossil_museum`) before any batch. Compare two routes: the text route (`model.py NAME`, subject from `prompts.json`) and an edit route that keeps each design (`fal-ai/nano-banana-2/edit` with the model's build-menu picture `assets/icons/build/NAME.png` as the input image, a data URI works, and the new brief), then the mesh as usual. Look at every reference before paying for its mesh. Keep the trial pictures (old and new side by side) outside the repository and name where in the handoff. Pick the route and say why.
-3. Then the buildings in batches of about ten, each through `model.py` as the README says (fitters, `clean.py` where it applies, cutaways, doors, `TURNS`, `TALLER`, `Effects.FOUNTAIN`: check each model's notes in the README and `docs/concepts/building-art.md` before replacing it). After each batch: re-bake its build-menu pictures (`xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --display-driver x11 --rendering-driver opengl3 -- --demo --mute --bakeicons --only=ID,...`, then the import), `--demo --icontest`, the quick tier, and push the batch.
-4. Pictures: after the first batch and at the end, the five comparison shots (`env -u WAYLAND_DISPLAY xvfb-run -a -s "-screen 0 1600x900x24" godot --path . --display-driver x11 --rendering-driver opengl3 --resolution 1600x900 -- --showcase --nohud --shots=tools/store/art_direction.json`, XDG folders of your own as in "Local and cloud"), and one contact sheet a run (before beside after, the five shots, one JPEG under 1 MB) in `~/.cache/dinopark-agents/shots/codex-5/`. Say where in the handoff.
-5. Spend: log every fal call's cost in the handoff (reference $0.08, $0.16 at 4K, edit about the same, mesh $0.375, never raise `face_count`). Stop at $25 in total for this task and set `blocked` ("fal spend reached $25") for Matt to allow more.
-6. Keep the dense sources and references outside the repository (`~/.cache/dinopark/fal-stage` is `model.py`'s default) and say where in the handoff. Run `tools/setup.sh --meshopt` once if `MESHOPT_LIBRARY` is not set.
-
-Your files, and only these: `tools/environment/` (the briefs, `prompts.json`, the fitters' tables and notes for the buildings you replace), the replaced buildings' files in `assets/environment/`, their pictures in `assets/icons/build/`, `docs/concepts/building-art.md`, your handoff. Not the shaders, `scripts/util/palette.gd`, `scripts/main.gd` or `scripts/ui/` (other tasks). If a building needs a code change to fit (a door box, a turn in code), write it under **Left**.
-
-Tests: the import, `--demo --icontest`, the quick tier after each batch (with your on-disk `TMPDIR`), and the full suite once (`-j 4`) before your last push.
+What the coordinator knows of the ground, for you to weigh, not an order: `docs/art-direction.md` (the order of work; steps 1 to 3 done or begun), `docs/handoffs/living-paleoart.md` (the lead's list under **Left**: what grok-3's light still lacks, golden hour and storm pictures, haze along the ground, your codex-3 and codex-5 leftovers), the queue below (the pictures and tuning of the palette and light together, then the interface theme), and fal: $19.30 of the $50 spent. Matt's priority for you is art, animation and graphics; the animation overhaul's files are claimed in `ACTIVE.md` and wait on Matt's own check, so leave those.
 
 ## Grok Build
 
