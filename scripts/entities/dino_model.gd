@@ -280,7 +280,8 @@ func animate(dt: float, speed_factor: float, grazing: bool, look_yaw: float, sle
 	var sf := clampf(speed_factor, 0.0, 2.2)
 	var running := smoothstep(1.0, 1.8, sf)
 	if moving:
-		_phase += TAU * dt * _walk_cadence * sf / lerpf(1.0, 2.4, running)
+		# Limit the bob and sway, but never the ground distance covered by the legs.
+		_phase += TAU * dt * _walk_cadence * speed_factor / lerpf(1.0, 2.4, running)
 	_crouch = lerpf(_crouch, 1.0 if sleeping else 0.0, minf(1.0, dt * 2.0))
 	var awake := 1.0 - _crouch
 	# Running bipeds lean into the stride, body level, tail out behind.
