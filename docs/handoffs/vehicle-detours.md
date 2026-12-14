@@ -6,12 +6,13 @@ The collision review's vehicle leftovers (items 1 to 5 in `docs/concepts/movemen
 
 ## Done
 
-- A detour is dropped wherever a route is replaced or a vehicle is placed. `Drive._clear_way` clears `_way`, `_way_back`, `_way_steer` and `_rail_blocked`. `halt()` (every teleport: `_shut_in`, the work-from-closest jump, the tour start, `park_at`, and a medic with nowhere to drive), `undock()`, and the new-route branch of `_advance` call it. `vehicle.gd` and `medic.gd` needed no edit: those placements already call `halt()`.
-- A way leg stops for traffic. `_way_step` uses the ordinary drive's following gap, backing included, and `_scan` looks along a backing way instead of clearing the gap. After the same short wait as the ordinary drive it creeps past a guest or goes by a vehicle. `_dock_step` no longer skips that check while `_way_back > 0`. Dock runs `_pass` and `_creep` down itself, because it does not go through `_advance`.
-- The owner at the wheel sweeps `_roll` with the full body (`_full_shape`), so a bus cannot put the flank past 0.75 m into a fence. A crew coasting, or backing while it looks for a way into a bay, still uses the lane body. The showcase table does not exercise this: nobody is at the wheel in that run.
+- A detour is dropped wherever a route is replaced or a vehicle is placed (`f1ec8ef`). `Drive._clear_way` clears `_way`, `_way_back`, `_way_steer` and `_rail_blocked`. `halt()` (every teleport: `_shut_in`, the work-from-closest jump, the tour start, `park_at`, and a medic with nowhere to drive), `undock()`, and the new-route branch of `_advance` call it. `vehicle.gd` and `medic.gd` needed no edit: those placements already call `halt()`.
+- A way leg stops for traffic (`e24a56f`). `_way_step` uses the ordinary drive's following gap, backing included, and `_scan` looks along a backing way instead of clearing the gap. After the same short wait as the ordinary drive it creeps past a guest or goes by a vehicle. `_dock_step` no longer skips that check while `_way_back > 0`. Dock runs `_pass` and `_creep` down itself, because it does not go through `_advance`.
+- The owner at the wheel sweeps `_roll` with the full body (`_full_shape`), so a bus cannot put the flank past 0.75 m into a fence (`11bae4b`). A crew coasting, or backing while it looks for a way into a bay, still uses the lane body. The showcase table does not exercise this: nobody is at the wheel in that run.
 - `settle` will not cross a shut gate (`_line_fenced(..., shut)`). Crews use `BODY_OPEN`, so a shut gate holds the whole body and not only the nose. Within `length + 2` m of the shut gate they are making for, they wait and do not plan a way round it. `straight()` (out of a bay) is swept. `straight()` gained a fence sweep only, not a new solid-cell check: the review's line was the fence. (`309fb76`)
 - `--vehiclebodytest` fails when `Drive.squeezed` exceeds one per 500 ticks, and at least 8. On the first tick that has a vehicle it checks that `halt()` and a new route drop a detour and that a way leg stops for traffic, then puts that vehicle back so the table is the park. (`d0385a4`)
-- `Livestock.to_dict` tests `is_instance_valid(a)` before `a.dead` in the carcass loop.
+- `Livestock.to_dict` tests `is_instance_valid(a)` before `a.dead` in the carcass loop (`a1ba4e4`).
+- The Left list in `docs/concepts/movement.md` marks items 1 to 5 fixed with those commits and keeps 6 to 8. Item 9 says how a later task would merge the duplicates.
 
 ## Measured
 
@@ -77,6 +78,6 @@ The first headless import after the museum-plate fonts landed printed `SCRIPT ER
 1. Matt's hands-on check (review item 6). An unattended run does not take the screen.
 2. A placement warning for a stop, station or gate too close to a fence (review item 7). Not started.
 3. Vehicles still brake for a dinosaur's point, not its rectangles (review item 8).
-4. The duplicates (review item 9). How a later task would merge them is written when this handoff closes, in `docs/concepts/movement.md`.
+4. The duplicates (review item 9). How a later task would merge them is in `docs/concepts/movement.md`. Not done here.
 5. The dock's search reverse still ignores traffic. See Choices made.
 6. `Drive.squeezed` and the detour fields are not in `_checksum()`. A save does not keep a detour either: `halt` on load would be the place, and nothing saves `_way`. Left as the review left it.
