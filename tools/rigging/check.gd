@@ -46,6 +46,7 @@ func check_species(species: String) -> void:
 			failures += 1
 			push_error("%s gait did not move the thigh at speed %.1f" % [species, speed])
 	measure_gait(species, animal, skeleton)
+	measure_drift(species, animal, skeleton)
 	animal.roar()
 	for frame in 150:
 		animal.animate(1.0 / 30.0, 0.0, frame < 75, 0.3, frame >= 75)
@@ -125,3 +126,60 @@ func measure_gait(species: String, animal: DinoModel, skeleton: Skeleton3D) -> v
 			print("GAIT %-13s %-4s %-5s ankle dy %.3f dz %.3f m, hip dy %.3f m, sole %.3f rad, reach L %+.2f..%+.2f R %+.2f..%+.2f m, lowest L %.3f R %.3f (stands at %.3f), pivot off center %+.3f m: worst %.1f%% of hip height %s" % [
 				species, "walk" if speed < 1.5 else "run", pair + "legs" if pair != "" else "legs", d_ankle.x, d_ankle.y, d_hip, d_sole,
 				reach[0], reach[1], reach[2], reach[3], low[0], low[1], skeleton.get_bone_global_rest(skeleton.find_bone("foot_" + pair + "L")).origin.y, off, 100.0 * maxf(worst, absf(off) / hip_y), "ok" if ok else "UNEVEN"])
+
+
+## At constant speed on level ground, a planted ankle should stay over the
+## same spot. Advance the model independently of the clip, in world meters.
+## From rig.py's stride(): right is half a cycle ahead, front a quarter.
+## During a blend only count time both clips have the foot down.
+func measure_drift(species: String, animal: DinoModel, sk: Skeleton3D) -> void:
+	var data: Dictionary = Game.SPECIES[species]
+	var walk := float(data.walk_speed)
+	var run := float(data.run_speed)
+	var feet: Array[int] = []
+	var offsets: Array[float] = []
+	for i in sk.get_bone_count():
+		var bone := sk.get_bone_name(i)
+		if bone.begins_with("foot_"):
+			feet.append(i)
+			offsets.append((0.5 if bone.ends_with("_R") else 0.0) + (0.25 if bone.begins_with("foot_front") else 0.0))
+	var speeds := [0.5 * walk, walk, run]
+	for n in range(11, ceili(10.0 * run / walk)):
+		speeds.append(n * 0.1 * walk)
+	speeds.sort()
+	for speed: float in speeds:
+		var factor := speed / walk
+		var duty := 0.63 if factor <= 1.0 else 0.44
+		var dt := 1.0 / 120.0
+		animal._phase = 0.0
+		animal._time = 0.0
+		animal._stride = 1.0
+		animal.position = Vector3.ZERO
+		var start: Array[Vector3] = []
+		start.resize(feet.size())
+		start.fill(Vector3.INF)
+		var worst := 0.0
+		var contacts := 0
+		for frame in 2400:
+			animal.position.z += dt * speed
+			animal.animate(dt, factor, false, 0.0, false)
+			var cycle := animal._phase / TAU
+			for j in feet.size():
+				var t := cycle + offsets[j]
+				# Take one complete stance per foot after settling.
+				if t < 2.0 or t > 2.0 + duty:
+					continue
+				var at := sk.global_transform * sk.get_bone_global_pose(feet[j]).origin
+				if start[j] == Vector3.INF:
+					start[j] = at
+					contacts += 1
+				var drift := at - start[j]
+				worst = maxf(worst, Vector2(drift.x, drift.z).length())
+			if cycle > 2.0 + duty:
+				break
+		var ok := contacts == feet.size() and worst < 0.12 * animal._hip * animal._size
+		if not ok:
+			failures += 1
+		print("DRIFT %-15s %5.2f m/s  %7.4f m  %s  %s" % [species, speed, worst,
+			"run" if speed == run else ("walk" if speed == walk else "other"), "ok" if ok else "SLIP"])
+	animal.position = Vector3.ZERO
