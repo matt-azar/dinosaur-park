@@ -84,7 +84,7 @@ Tests: `bash -n` on each script you change. Then the quick tier with `TMPDIR` on
 ## Grok Build
 
 Task: grok-4
-Status: ready
+Status: claimed
 
 **Task: finish grok-3 (Living Paleoart light and grade).** Handoff file: `docs/handoffs/paleoart-light.md` (yours, already on `dev`). Area for your `ACTIVE.md` line: "Living Paleoart light and grade" (the coordinator took your old line out so the watcher could start you; claim again as usual).
 
