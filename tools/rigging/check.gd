@@ -47,6 +47,7 @@ func check_species(species: String) -> void:
 			push_error("%s gait did not move the thigh at speed %.1f" % [species, speed])
 	measure_gait(species, animal, skeleton)
 	measure_drift(species, animal, skeleton)
+	check_lag(species, animal)
 	animal.roar()
 	for frame in 150:
 		animal.animate(1.0 / 30.0, 0.0, frame < 75, 0.3, frame >= 75)
@@ -183,3 +184,24 @@ func measure_drift(species: String, animal: DinoModel, sk: Skeleton3D) -> void:
 		print("DRIFT %-15s %5.2f m/s  %7.4f m  %s  %s" % [species, speed, worst,
 			"run" if speed == run else ("walk" if speed == walk else "other"), "ok" if ok else "SLIP"])
 	animal.position = Vector3.ZERO
+
+
+func check_lag(species: String, animal: DinoModel) -> void:
+	for fps: int in [30, 60]:
+		var dt := 1.0 / fps
+		for i in fps * 2:
+			animal.animate(dt, 0.0, false, 0.0, false)
+		animal.turn_rate = 2.0
+		for i in int(0.1 * fps):
+			animal.animate(dt, 2.0, false, 0.0, false)
+		var neck := animal._neck_lag
+		var tail := animal._tail_lag
+		var ok := neck.y < tail.y and tail.y < 0.0 and neck.x < tail.x and tail.x < 0.0
+		animal.turn_rate = 0.0
+		for i in fps * 2:
+			animal.animate(dt, 2.0, false, 0.0, false)
+		ok = ok and animal._tail_lag.length() < 0.001 and animal._neck_lag.length() < 0.001
+		animal.animate(dt, 0.0, false, 0.0, false)
+		if not ok or animal._neck_lag.x <= 0.0:
+			failures += 1
+			push_error("%s turn or braking lag at %d fps" % [species, fps])

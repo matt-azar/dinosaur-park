@@ -81,6 +81,10 @@ var _lean := 0.0
 ## set by Dinosaur each frame: it banks into the turn and its head leads.
 var turn_rate := 0.0
 var _bank := 0.0
+# Drawing only. Pitch from speeding up or braking, yaw from the turn.
+var _pace := 0.0
+var _neck_lag := Vector2.ZERO
+var _tail_lag := Vector2.ZERO
 
 
 func build(_species: String, data: Dictionary, variant: int) -> void:
@@ -411,11 +415,19 @@ func animate(dt: float, speed_factor: float, grazing: bool, look_yaw: float, sle
 	_head_yaw = lerpf(_head_yaw, want_yaw, minf(1.0, dt * 4.0))
 	_neck_yaw = lerpf(_neck_yaw, _head_yaw, minf(1.0, dt * 1.6))
 	_tilt = lerpf(_tilt, -_head_yaw * 0.25 - roll * 0.8, minf(1.0, dt * 3.0))
+	# A turn reaches the shoulders first and the tail later. Once the pace
+	# settles, the extra pitch dies away, even at a sustained run.
+	_pace = lerpf(_pace, sf, 1.0 - exp(-5.0 * dt))
+	var impulse := Vector2(clampf(_pace - sf, -1.0, 1.0) * 0.055, clampf(-turn_rate * 0.08, -0.12, 0.12))
+	if sleeping or attention == Attention.SWIM:
+		impulse = Vector2.ZERO
+	_neck_lag = _neck_lag.lerp(impulse, 1.0 - exp(-11.0 * dt))
+	_tail_lag = _tail_lag.lerp(_neck_lag, 1.0 - exp(-5.0 * dt))
 	# The neck carries most of a slow turn, the head leads a quick one; both
 	# cancel some of the body's sway so the head stays on target.
-	_turn(_neck1, Quaternion.from_euler(Vector3(_head_pitch * 0.45, _neck_yaw * 0.4 - hips_yaw * 0.6, 0)))
+	_turn(_neck1, Quaternion.from_euler(Vector3(_head_pitch * 0.45 + _neck_lag.x, _neck_yaw * 0.4 - hips_yaw * 0.6 + _neck_lag.y, 0)))
 	_turn(_neck2, Quaternion.from_euler(Vector3(_head_pitch * 0.35, _neck_yaw * 0.35 - hips_yaw * 0.4, 0)))
-	_turn(_head, Quaternion.from_euler(Vector3(_head_pitch * 0.2, _head_yaw - _neck_yaw * 0.75, _tilt)))
+	_turn(_head, Quaternion.from_euler(Vector3(_head_pitch * 0.2 - _neck_lag.x, _head_yaw - _neck_yaw * 0.75 - _neck_lag.y, _tilt)))
 	_turn(_jaw, Quaternion(Vector3.RIGHT, _jaw_open))
 	# The tail swings in a wave traveling back from the hips (countering
 	# their turn as the animal walks), rises behind a running animal and to
@@ -429,6 +441,8 @@ func animate(dt: float, speed_factor: float, grazing: bool, look_yaw: float, sle
 			yaw += sin(_time * 2.7 - lag) * (0.12 + i * 0.035)
 		var pitch := 0.09 * _crouch - 0.05 * roaring - _lean * (0.6 if i == 0 else 0.15)
 		pitch += sin(_phase * 2.0 - lag) * 0.015 * sf + br * 0.006 * idle
+		yaw += _tail_lag.y * 0.65
+		pitch += _tail_lag.x * 0.4
 		_turn(_tail[i], Quaternion.from_euler(Vector3(pitch, yaw, 0)))
 	# Arms (the carnivores): held tucked, swinging a little against the stride.
 	for i in _arms.size():
