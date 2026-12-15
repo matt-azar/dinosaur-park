@@ -1,0 +1,52 @@
+# Open bugs
+
+Status: open
+
+Grok Build@dellpc. Three pieces: a reserve steps without reading the camera, vehicles stop for people and stay off buildings, and feeders, the stand's name, and a or an. Each piece has its own handoff.
+
+## Reserve stepping
+
+## Done
+
+`5f3d5683` A reserve steps every living dinosaur every third tick, staggered by its number, and every tick while it is hunting, fleeing, fighting, swimming, or within 40 m of the owner. The camera is not read. A park still steps every dinosaur every tick. Details in `docs/handoffs/reserve-stepping.md`.
+
+## Measured
+
+On `dev` after the feeder commit, the showcase `--ticks=300` line did not move when the schedule landed. The reserve `--stock --ticks=600` line moved (`habits`, `pos`, `needs`) and Low and Ultra printed that same line. `animals tick` on a 376-dinosaur reserve fell from 7.34 ms to 4.41 ms in the worktree measurement. Eight-day kills on seeds 1-4 stayed inside the old seed spread. Figures are in the piece handoff.
+
+## Vehicles
+
+## Done
+
+Not on `dev` yet. The patch is applied in the worktree, with the staff-bus debug prints removed. `docs/handoffs/vehicle-people-buildings.md` is still the Claude thread's note.
+
+## Measured
+
+Nothing new on `dev`. The patch's earlier showcase count (people run down 1,061 ticks before, 264 after) is in that handoff.
+
+## Feeders and names
+
+## Done
+
+`fcafe6eb` The `"juniper"` stand shows as Brassclaw Grill. An exhibit whose Herbivore Feeders cover what its herbivores eat takes most meals from the feeders and still takes 15% from the land. A or an follows the word's first sound (`Article.choose`), including the hatch notice that read "A Edmontosaurus". Details in `docs/handoffs/feeders-and-names.md`.
+
+## Measured
+
+Reserve `--stock --ticks=600` did not move. Showcase grass use fell a little: four feeders are 1,600 kg a day and do not cover every herd. The lines are in the piece handoff.
+
+## Choices made
+
+- Brassclaw Grill. The theme key stays `"juniper"`.
+- One Herbivore Feeder counts as 400 kg of plants a day. At full coverage, 15% of eating decisions still take the land. Both figures are ours, 2026-12-15.
+- Near the owner, for the step schedule, is 40 m. The notice distances live only in GDScript.
+- Parks are not put on the third-tick schedule.
+
+## Tests
+
+Feeder push: import, quick tier 18 of 18 including `articletest`, `scenerytest`. Stepping push: import, quick tier 18 of 18, `behaviortest`, and the reserve `TICKS` pair at Low and Ultra. The whole suite waits until the vehicle piece lands or this item ends.
+
+## Left
+
+- Vehicles: people and buildings, guests yielding, the jeep camera, and deleting `docs/handoffs/vehicle-people-buildings.patch` once that behavior is on `dev`.
+- Juniper remains in `docs/handoffs/assignments.md` and `docs/handoffs/living-paleoart.md` on purpose.
+- The reserve kill comparison is 8 days, not 40.
