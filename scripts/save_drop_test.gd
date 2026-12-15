@@ -7,7 +7,8 @@ extends Node
 ## have already reported does not make them again, and advice already read
 ## stays read (Dave's last answer too, its cell included). In the reserve the
 ## owner's body is set, saved to the hidden "test" slot, loaded and read back,
-## including the first walk after the load. Prints SAVEDROPTEST PASS.
+## including the first walk after the load. Check the tick checksum sees
+## individual saved changes but ignores the walking body. Prints SAVEDROPTEST PASS.
 
 var main: Node
 var failures: Array[String] = []
@@ -110,6 +111,10 @@ func _save_carcass() -> void:
 		"conf": 0.8,
 		"sure": true,
 	}]
+	_check_checksum(goat, hunter)
+	if not failures.is_empty():
+		_finish()
+		return
 	Game.test_state["loose"] = hunter.number
 	Game.test_state["phase"] = "carcass"
 	if not SaveSystem.save("test"):
@@ -117,6 +122,26 @@ func _save_carcass() -> void:
 		_finish()
 		return
 	SaveSystem.load_slot("test", get_tree())
+
+
+func _check_checksum(goat: Stock, hunter: Dinosaur) -> void:
+	var before: String = main._checksum()
+	goat.meat -= 1.0
+	_check(main._checksum() != before, "checksum sees remaining meat")
+	goat.meat += 1.0
+	hunter.fight_cool = 0.0
+	_check(main._checksum() != before, "checksum sees fight cooldown")
+	hunter.fight_cool = 12.5
+	hunter.water_habitat.mode = ""
+	_check(main._checksum() != before, "checksum sees water mode")
+	hunter.water_habitat.mode = "wade"
+	Game.marketing._loose_seen.erase(hunter.number)
+	_check(main._checksum() != before, "checksum sees escape coverage")
+	Game.marketing._loose_seen[hunter.number] = true
+	Game.manager.seen.erase("fee")
+	_check(main._checksum() != before, "checksum sees read advice")
+	Game.manager.seen["fee"] = true
+	_check(main._checksum() == before, "checksum ignores dictionary insertion order")
 
 
 func _check_carcass() -> void:
@@ -221,6 +246,7 @@ func _save_body() -> void:
 		_finish()
 		return
 	var map := Game.map
+	var before: String = main._checksum()
 	pl.position = map.cell_center(stand)
 	pl.heading = 1.25
 	pl.hunger = 0.42
@@ -232,6 +258,9 @@ func _save_body() -> void:
 	pl.held = "axe"
 	pl.last_held = "spear"
 	pl.torch_on = true
+	_check(main._checksum() == before, "checksum ignores the walking body")
+	pl.pack["wood"] = 2
+	_check(main._checksum() != before, "checksum sees pack contents")
 	var tree := stand + Vector2i(1, 0)
 	var edge := Vector3i(stand.x, stand.y, 1)
 	var cabin := BuildTool.spawn_building(Camp.HUT, stand + Vector2i(6, 0), 0, VenueDesign.DEFAULT, false)

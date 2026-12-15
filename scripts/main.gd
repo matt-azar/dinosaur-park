@@ -4908,6 +4908,34 @@ func _staff_checksum() -> String:
 	return "staff=%s grass=%.2f gardens=%d manager=%s/%d " % [",".join(hired), grass, Game.staff.grounds.tended_at.size(), Game.manager.person_name, Game.manager.dismissed.size()]
 
 
+## Only at the end of a test run or across a save. Sort dictionary keys and
+## compare numbers as JSON reads them (e.g. a press entry's day loads as a float).
+func _saved_hash(value: Variant) -> int:
+	return hash(JSON.parse_string(JSON.stringify(value)))
+
+
+func _saved_checksum() -> String:
+	# Inventory counts persist, but meat ages on the owner's frame clock.
+	var pack := Game.player.pack.duplicate()
+	pack.erase("raw_t")
+	pack.erase("cooked_t")
+	var buildings: Array = []
+	for b in Game.buildings:
+		buildings.append([b.type, b.origin.x, b.origin.y, b.price, b.broken, b.feeder_on])
+	var dinosaurs: Array = []
+	for d in Game.dinosaurs:
+		dinosaurs.append(d.to_dict())
+	# Keep the groups separate so a difference points to the system to check.
+	return "park=%d weather=%d marketing=%d story=%d security=%d venues=%d lab=%d fish=%d litter=%d pack=%d livestock=%d animals=%d advice=%d " % [
+		_saved_hash([Game.day_time, Game.night_left, Game.closed, Game.entrance_fee, Game.child_ticket,
+			Game.senior_ticket, Game.type_prices, Game.price_days]),
+		_saved_hash(Game.events.to_dict()), _saved_hash(Game.marketing.to_dict()),
+		_saved_hash([Game.plot.flags, Game.plot.stage, Game.plot.chase_day]), _saved_hash(Game.security.to_dict()),
+		_saved_hash(buildings), _saved_hash(Game.research.to_dict()), _saved_hash(Game.fishery.to_dict()),
+		hash(map.litter), _saved_hash(pack), _saved_hash(Game.livestock.to_dict()), _saved_hash(dinosaurs),
+		_saved_hash([Game.manager.to_dict(), Game.paleo.to_dict()])]
+
+
 func _checksum() -> String:
 	Sim.settle()   # the whole of the last tick: what it queued for the frames after it too
 	Eased.restore()   # simulated places, not where the last frame drew things (dinosaurs included)
@@ -4952,7 +4980,7 @@ func _checksum() -> String:
 			herds += d.band
 		wild = "reserve males=%d herds=%d/%d nests=%d eggs=%d days=%d " % [males, Game.wildlife.bands.size(), herds, Game.wildlife.nests.size(), Game.wildlife.eggs(), Game.wildlife.history.size()]
 	wild += Game.wildlife.tree_sum() + " "
-	return wild + "habits=%d " % "|".join(habits).hash() + _staff_checksum() + "money=%d day=%d buildings=%d dinos=%d fences=%d paths=%d tracks=%d trees=%d pos=%.1f needs=%.2f genome=%.2f feedback=%d objectives=%d unlocked=%d project=%s studied=%d study=%s paleo=%s high_fences=%d broken=%d roads=%d stock=%d" % [
+	return wild + "habits=%d " % "|".join(habits).hash() + _staff_checksum() + _saved_checksum() + "money=%d day=%d buildings=%d dinos=%d fences=%d paths=%d tracks=%d trees=%d pos=%.1f needs=%.2f genome=%.2f feedback=%d objectives=%d unlocked=%d project=%s studied=%d study=%s paleo=%s high_fences=%d broken=%d roads=%d stock=%d" % [
 		Game.money, Game.day, Game.buildings.size(), Game.dinosaurs.size(), map.all_fence_edges().size(),
 		paths, tracks, trees, pos, needs, genome, Game.feedback.size(), Game.events.completed.size(),
 		Game.research.unlocked.size(), project, Game.research.studied.size(), study, Game.paleo.person_name, high, map.broken.size(), roads, Game.livestock.count()]
