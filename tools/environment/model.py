@@ -171,15 +171,24 @@ def build(run, name, stage):
     print(f"\n== {name} ({k}), stage {stage}")
     gen = run.py + [HERE / "generate.py", stage]
 
-    if run.want("ref", ref.exists()):
+    has_ref = ref.exists() or ref.with_suffix(".url").exists()
+    if has_ref and not a.dry_run and "ref" not in a.redo and (not a.only or "ref" in a.only):
+        try:
+            generate.reference_url(ref)
+        except (OSError, ValueError) as error:
+            sys.exit(f"model.py: {name}: {error}. Restore the pair or use --redo ref.")
+    if run.want("ref", has_ref):
         run.sh(gen + ["ref", name], "the reference")
         if not a.yes and not a.only:
             print(f"\nLook at {ref} before paying for the mesh, then run the same command again.")
             return False
     if run.want("mesh", glb.exists()):
         run.sh(gen + ["mesh", name], "the mesh")
-    if not a.dry_run and not glb.exists() and (not a.only or "fit" in a.only):
-        sys.exit(f"model.py: {glb} is missing")
+    if not a.dry_run and (not a.only or "mesh" in a.only or "fit" in a.only):
+        try:
+            generate.validate(glb)
+        except (OSError, ValueError) as error:
+            sys.exit(f"model.py: {name}: {error}")
 
     if run.want("fit", fitted.exists() and "fit" not in a.redo):
         if k == "building" or k == "tree":

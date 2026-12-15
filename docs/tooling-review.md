@@ -2,9 +2,13 @@
 
 Codex, 2026-12-15, for Matt’s tooling request. Reviewed `dev` at `973a691`. The order below weighs silent failures and lost work first, then how often a problem slows an artist down. These are recommendations. The measurements come from offline checks in this clone or the named earlier work.
 
-**Fix the generation result first.** A failed mesh can look like a successful build to both the caller and the next person resuming it. This affects every generated model. The first fix needs no new service, paid job or change to the game.
+**Original priority at review time.** A failed mesh can look like a successful build to both the caller and the next person resuming it. This affects every generated model. The first fix needs no new service, paid job or change to the game.
 
 ## 1. Make failures stop the build and preserve the last good files
+
+**Fixed in codex-40, 2026-12-15.** The reproduction below now exits 1 and
+stops before the success message. See [recovery and offline tests](../tools/environment/README.md#recovering-from-failed-generation).
+The following describes the original failure.
 
 In [generate.py](../tools/environment/generate.py), the thread loop prints each exception and returns success. [model.py](../tools/environment/model.py) checks the exit code in `Run.sh`. Its later missing-GLB check catches an absent file on a full build, but skips a mesh-only run and accepts an old GLB on a failed redo.
 

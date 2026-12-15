@@ -89,6 +89,24 @@ python3 tools/environment/model.py kiosk            # the reference: look at it
 python3 tools/environment/model.py kiosk            # mesh, fit, clean, import, pack, save
 ```
 
+### Recovering from failed generation
+
+Codex, 2026-12-15. `generate.py` finishes the batch, reports every failed name
+on stderr and exits 1 if any failed. Retry only those names. Successful
+siblings stay in the stage. `model.py` stops at the failed command, including
+a failed `--redo mesh` over an existing GLB.
+
+Downloads are checked for JPEG markers or GLB version and length before
+replacement. Keep `refs/NAME.jpg` and `refs/NAME.url` together. Use one writer
+per name and a stage that supports hard links. If interrupted during the two
+renames, restore a missing URL and its matching image together or explicitly
+order another reference with `--only ref --redo ref`. Inspect it before
+ordering a mesh. An older mesh still requires an explicit `--redo mesh`.
+For offline fitting of archived sources without URLs, use `--only fit`.
+
+Run `uv run --offline python tools/environment/test_generate.py` from the
+project root to check failures and byte preservation without contacting fal.
+
 ## Art direction and the 2026-12-08 buildings
 
 Matt chose [Living Paleoart](../../docs/art-direction.md) on 2026-12-14. Every reference in `generate.py` uses `LOOK` for painted naturalism, with true proportions and the broad brushwork of a natural-history museum mural. Each kind keeps its own view, pose, background and materials. Check the silhouette and the brushwork before ordering the mesh. Look for two to four values per material under even, shadowless light. Reject baked sunlight, shine and shadows. The engine lights the texture through the day.

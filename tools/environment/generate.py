@@ -8,6 +8,7 @@ Look at STAGE/refs/NAME.jpg before paying for the mesh. The requests carry no
 key: the session's network adds the Authorization header ("Key ...") for
 queue.fal.run, or set FAL_KEY.
 """
+import tempfile
 import json, os, sys, time, urllib.request, concurrent.futures as cf, pathlib
 # The stage folder (the first argument). Set in __main__ so model.py can import the wording and sets.
 SRC = pathlib.Path(sys.argv[1]) if __name__ == '__main__' else None
@@ -148,27 +149,95 @@ def run(model, body, label):
         if st['status'] == 'COMPLETED': break
         if st['status'] not in ('IN_QUEUE', 'IN_PROGRESS'): raise RuntimeError(f'{label}: {st}')
     return call(q['response_url'])
+
+
+def validate(path):
+    """Catch short transfers even without a Content-Length header."""
+    with path.open('rb') as f:
+        header = f.read(12)
+        if path.suffix == '.glb':
+            if (header[:8] != b'glTF\x02\0\0\0' or len(header) != 12 or
+                    int.from_bytes(header[8:], 'little') != path.stat().st_size or not f.read(1)):
+                raise ValueError(f'{path.name}: invalid or truncated GLB')
+        else:
+            if header.startswith(b'\xff\xd8'):
+                f.seek(-2, os.SEEK_END)
+                if f.read() == b'\xff\xd9':
+                    return
+            raise ValueError(f'{path.name}: invalid or truncated JPEG')
+
+
+def reference_url(image):
+    validate(image)
+    url = image.with_suffix('.url').read_text().strip()
+    if not url:
+        raise ValueError(f'{image.name}: empty reference URL')
+    return url
+
+
 def fetch(url, path):
-    urllib.request.urlretrieve(url, path)
+    with tempfile.TemporaryDirectory(dir=path.parent) as folder:
+        temp = pathlib.Path(folder)
+        download = temp / path.name
+        urllib.request.urlretrieve(url, download)
+        validate(download)
+        if path.suffix == '.glb':
+            download.replace(path)
+            return
+
+        link = path.with_suffix('.url')
+        pending = temp / link.name
+        pending.write_text(url)
+        # Withdraw the URL first and publish it last. Even a hard stop between
+        # renames leaves no usable URL pointing at the wrong picture.
+        old_link = temp / 'old.url'
+        old_image = temp / 'old.jpg'
+        if path.exists():
+            old_image.hardlink_to(path)
+        if link.exists():
+            link.replace(old_link)
+        try:
+            download.replace(path)
+            pending.replace(link)
+        except BaseException:
+            if old_image.exists():
+                old_image.replace(path)
+            else:
+                path.unlink(missing_ok=True)
+            if old_link.exists():
+                old_link.replace(link)
+            raise
+
+
 def ref(name, prompts):
     out = run('fal-ai/nano-banana-2', {'prompt': (GATE if name in GATES else RUIN if name in RUINS else OLD if name in OLDS else HUMAN if name in HUMANS else PROP if name in PROPS else TREE if name in TREES else BIPED if name in BIPEDS else DINO if name in DINOS else BIRD if name in BIRDS else ANIMAL if name in ANIMALS else FURNITURE if name in FURNISHINGS else STYLE).format(subject=prompts[name]), 'aspect_ratio': '9:16' if name in TALL_TREES or name == 'gate_slide_high' else '16:9' if name in PROPS else '1:1',
         'num_images': 1, 'output_format': 'jpeg', 'resolution': '4K' if name in DETAIL else '1K'}, name)
     url = out['images'][0]['url']
     fetch(url, SRC / 'refs' / (name + '.jpg'))
-    (SRC / 'refs' / (name + '.url')).write_text(url)
     return name + ' ref ok'
 def mesh(name, prompts):
-    url = (SRC / 'refs' / (name + '.url')).read_text()
+    url = reference_url(SRC / 'refs' / (name + '.jpg'))
     out = run('fal-ai/hunyuan-3d/v3.1/pro/image-to-3d', dict({'input_image_url': url, 'generate_type': 'Normal'}, **({'enable_pbr': True} if name in DINOS or name in HUMANS else {})), name)
     glb = (out.get('model_glb') or {}).get('url') or out['model_urls']['glb']['url']
     fetch(glb, SRC / (name + '.glb'))
     return name + ' mesh ok'
-if __name__ == '__main__':
+
+
+def batch(step, names):
     (SRC / 'refs').mkdir(parents=True, exist_ok=True)
     prompts = json.loads(pathlib.Path(__file__).with_name('prompts.json').read_text())
-    fn = {'ref': ref, 'mesh': mesh}[sys.argv[2]]
+    fn = {'ref': ref, 'mesh': mesh}[step]
+    failed = False
     with cf.ThreadPoolExecutor(8) as ex:
-        futs = {ex.submit(fn, n, prompts): n for n in sys.argv[3:]}
-        for f in cf.as_completed(futs):
-            try: print(f.result(), flush=True)
-            except Exception as e: print(futs[f], 'FAILED', repr(e)[:300], flush=True)
+        futures = {ex.submit(fn, n, prompts): n for n in dict.fromkeys(names)}
+        for future in cf.as_completed(futures):
+            try:
+                print(future.result(), flush=True)
+            except Exception as error:
+                failed = True
+                print(futures[future], 'FAILED', type(error).__name__, str(error)[:300], file=sys.stderr, flush=True)
+    return int(failed)
+
+
+if __name__ == '__main__':
+    sys.exit(batch(sys.argv[2], sys.argv[3:]))
