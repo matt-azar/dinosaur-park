@@ -9,7 +9,9 @@ Codex@dellpc · item-11 · 2026-12-15
 - 4662851 added the test-only roster, individual visit traces and pictures. See [guest notes](../concepts/guests.md) for the replay flags.
 - b3e959b names the place where a guest rests. The inspector claimed a guest was sitting even at a gazebo with no assigned seats.
 - cb7d963 direct trips to specific buildings now take the primary service as the plan. Booking or returning to the hotel replaces a previous plan, which could otherwise suppress a detour for a real need. The audit covers returning to a room with an old restroom plan.
-- [Ranked report](../guest-realism.md), 18 photos and 62 selected log records. Every photo has a matching guest and tick in the sample.
+- 01dee29 [ranked report](../guest-realism.md), 18 photos and 62 selected log records. Every photo has a matching guest and tick in the sample.
+
+- Fixed the meal check in `dino_routine_test.gd` separately. The 4,800-step deadline still covers the chase and first bite. Once eating starts the test allows the meal its own time. No change to feeding, movement, the 20 kg minimum or the hunger tolerance.
 
 ## Measured
 
@@ -34,6 +36,8 @@ Python Random(21) sampled by kind without repeating a party. I added a solo thri
 
 - Headless import, quick tier 18/18 and targeted taste, crowd, party, seat and bus line tests 5/5 passed for the logger. On-screen runs used the GTX 1660 Ti, isolated user folders, the GPU lock and a 20-minute limit.
 - The new audit failed on the old plan. With the fix, `FAST=1 tools/test/run_all.sh -j 2 -k 'audittest|tastetest|crowdtest|partytest|seattest|buslinetest|relocatetest'` passed 7/7. The import had no script errors. The final FAST=1 quick tier passed 18/18 with three jobs.
+
+- The first locked suite passed 126/127 (run.tjikZr). At fixed 60, 4662851 ran the goat 27.9 m and measured 39 kg. With the new guest behavior the same test ran it 35.8 m and stopped after 9 kg, partway through the meal. With the test fix and the same 35.8 m chase, 41 kg and hunger 0.02 passed (`FAST=1 tools/test/run_all.sh -j 1 -k '^dinotest '`, run.5D5fO6). Headless import clean. Quick tier passed 18/18 again (run.K0haN9).
 
 ## Left
 

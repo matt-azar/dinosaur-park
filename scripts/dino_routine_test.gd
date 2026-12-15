@@ -556,12 +556,17 @@ func _check_goats() -> void:
 	var fled := 0.0
 	var from := goat.position
 	var ate := false
-	for i in 4800:
-		allo._process(1.0 / 120.0)
+	# Keep the chase deadline, then allow a full meal even after a late catch.
+	const CHASE_STEPS := 4800
+	const STEP := 1.0 / 120.0
+	for i in CHASE_STEPS + ceili(Dinosaur.MEAL_TIME / STEP):
+		if i >= CHASE_STEPS and not ate:
+			break
+		allo._process(STEP)
 		stock._hunt_t = 0.0
 		stock._step(0.0)
 		if is_instance_valid(goat) and not goat.is_queued_for_deletion():
-			goat.step(Game.sim_dt(1.0 / 120.0))
+			goat.step(Game.sim_dt(STEP))
 			if not goat.dead:
 				fled = maxf(fled, goat.position.distance_to(from))
 		ate = ate or (allo.state == Dinosaur.State.EAT and allo._food_kind == "goat")
