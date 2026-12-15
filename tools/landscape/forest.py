@@ -13,7 +13,9 @@ PITCHES = (0, 37.5, 75)
 ART = Path("assets/environment")
 
 
-def render(tile_size, vertices, faces, texture, yaw, elevation):
+def render(tile_size, vertices, faces, texture, yaw, elevation, supersample=False):
+    if supersample:
+        tile_size *= 2
     pos = vertices[:, :3]
     center = (pos.min(0) + pos.max(0)) / 2
     # Same bounding sphere and axes as the shared billboard in ParkVisuals.
@@ -53,6 +55,17 @@ def render(tile_size, vertices, faces, texture, yaw, elevation):
         n = weights[solid] @ vertices[idx, 3:6]
         n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-8)
         normal[yy, xx] = np.rint((n * 0.5 + 0.5) * 255).astype(np.uint8)
+    if supersample:
+        tile_size //= 2
+        # Keep fractional coverage of fine leaf tips. Only covered samples
+        # contribute color or normals. The shader normalizes after filtering.
+        def blocks(values):
+            return values.reshape(tile_size, 2, tile_size, 2, -1).sum(axis=(1, 3))
+
+        count = blocks(color[:, :, 3] > 0)
+        color = np.rint(blocks(color) / np.maximum(count, 1)).astype(np.uint8)
+        color[:, :, 3] = np.rint(count[:, :, 0] * (255 / 4)).astype(np.uint8)
+        normal = np.rint(blocks(normal) / np.maximum(count, 1)).astype(np.uint8)
     empty = color[:, :, 3] == 0
     near = distance_transform_edt(empty, return_distances=False, return_indices=True)
     color[:, :, :3] = color[near[0], near[1], :3]
@@ -74,7 +87,8 @@ def bake(folder):
             for k in range(VIEWS):
                 x = k * TILE
                 rgba[y : y + TILE, x : x + TILE], normals[y : y + TILE, x : x + TILE] = render(
-                    TILE, vertices, faces, texture, k * 2 * np.pi / VIEWS, np.deg2rad(angle)
+                    TILE, vertices, faces, texture, k * 2 * np.pi / VIEWS, np.deg2rad(angle),
+                    supersample=not key.startswith("giant_"),
                 )
     Image.fromarray(rgba).save(ART / "forest_views.png", optimize=True)
     Image.fromarray(normals).save(ART / "forest_normals.jpg", quality=90, subsampling=0)

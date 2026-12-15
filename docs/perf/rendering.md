@@ -194,6 +194,19 @@ The pictures match (side by side, enlarged crops and a difference image: mean di
 
 `--treetest` (with `--demo`, in the suite): the kernel's surface against the engine's own conversion of the same trees (format, counts, points, normals and tangents within one step, attribute, index and level lists byte for byte), then whole under the camera, simple around it, the MultiMeshes hidden, and after a tree is planted the chunk back on its MultiMeshes and then merged again with the tree in it.
 
+### Ordinary trees in Living Paleoart (Codex, 2026-12-14, pending review)
+
+The six ordinary textures now match the 512 px square merged layers. A trunk and two painted sprays occupy each texture. Solid wood and bent branches replace full-tree cutout slices, so fewer transparent pixels overlap. The original LOD errors (0.009 times nominal height in meters), chunk merging, one surface per mesh, mipmaps and alpha test stay in place. Both giants keep their own meshes, textures and separate MultiMeshes. Rebuild with the ordinary tree recipe in `tools/environment/README.md`, including the forest atlas for the two-triangle level.
+
+| Model | Full triangles before → after | Simple triangles before → after |
+|---|---:|---:|
+| Conifer A | 504 → 406 | 90 → 84 |
+| Conifer B | 542 → 454 | 96 → 96 |
+| Cycad A | 652 → 640 | 148 → 116 |
+| Cycad B | 926 → 874 | 204 → 160 |
+| Broadleaf A | 482 → 436 | 96 → 96 |
+| Broadleaf B | 458 → 436 | 82 → 96 |
+
 ## Step 9: mipmaps on every model texture (2026-12-13)
 
 75 of the 109 textures in `assets/environment/` were imported without mipmaps (`mipmaps/generate=false` in their `.import`: most buildings, the office furniture, the survival kit, the ruins, goats, pigs, vultures and the two giant trees). Far off, a texture without mipmaps is read a texel here and there across the whole image, which shimmers as the camera moves and misses the graphics card's texture cache. All 109 now have them. The import of the 75 grows from 24.2 MB to 35.4 MB (they stay lossless, as before), and their video memory by a third (about 164 MB to 218 MB if every one is loaded; a park loads only the models it uses). The five shots side by side match (mean difference 0.9 to 4.3 of 255, nearly all of it people who walk differently now that each park has its own random seed); far buildings are a touch smoother. The draw counts are unchanged. Any machine reimports them by itself after the pull (10 s here).

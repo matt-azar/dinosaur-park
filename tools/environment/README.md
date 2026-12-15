@@ -1,12 +1,12 @@
 # Park environment models
 
-The fleet, landmarks, feeders, furniture, fence kit and six trees use individual Nano Banana 2.1 references. Hunyuan 3D 3.1 Pro generated the meshes for 33 assets. The high-containment post uses a measured radial profile, steel braces and the generated reference as its texture. Godot loads the finished meshes and textures in `assets/environment`. A fresh checkout needs the usual `godot --headless --import`.
+The fleet, landmarks, feeders, furniture and fence kit use individual Nano Banana 2.1 references. Hunyuan 3D 3.1 Pro generated the meshes for 33 assets. The high-containment post uses a measured radial profile, steel braces and the generated reference as its texture. Godot loads the finished meshes and textures in `assets/environment`. A fresh checkout needs the usual `godot --headless --import`.
 
 The original coordinate system is converted to +Z forward. Dimensions in `prepare.py` are in meters. Modular pieces use a unit bounding box so the caller can fit them to a building or a sloping fence edge. The mesh reducer includes UV coordinates in its error metric to preserve texture seams. Furniture and fence pieces share one texture atlas.
 
 The vehicle cabins and observation decks combine trimmed exteriors with shared runtime geometry in `RideModels`. The fitting step clips both mesh resolutions at the same sills and rooflines. The dome has a separate transparent glazing surface. The balloon envelope is aligned to the burner collar. Run `godot --headless tools/environment/check_interiors.tscn` after importing to check the actual sightlines and the moving passenger camera.
 
-Trees use intersecting cutout layers sampled from the original textured mesh. Each layer bends to the sampled depth to preserve trunks and branch forks up close. Curved strips textured from the reference restore the fine cycad fronds. The park batches the two silhouettes for each tree kind by chunk. At a distance, each textured layer reduces to a coarser grid before the park switches to a single camera-facing quad per distant tree. All eight installed tree meshes (the six trees and, since 2026-12-10, the two giant trees) supply the distant tree atlas. Each has eight azimuths and three elevations with color, coverage and object-space normals.
+The ordinary trees use solid trunks and folded, painted boughs. Giants use intersecting cutout layers bent to the sampled depth of the original textured mesh. The park merges ordinary trees by chunk and draws giants in MultiMeshes. Both drop to a simpler mesh before switching to one camera-facing quad per tree. All eight installed tree meshes (the six trees and, since 2026-12-10, the two giant trees) supply the distant tree atlas. Each has eight azimuths and three elevations with color, coverage and object-space normals.
 
 To rebuild, use Python with NumPy, SciPy, Pillow and the meshoptimizer shared library (tested at commit `a225a57`), then run Godot from the project root. Set `MESHOPT_LIBRARY` to the shared library path if it is outside the system search path. The original environment source archive contains the dense GLBs with 1K source maps, plus the 34 original reference images in `models/refs`. A standalone post mesh is included in `derived/high_post.glb`. The rebuild uses its reference photograph.
 
@@ -92,6 +92,23 @@ python tools/environment/livestock.py "$stage" goat
 python tools/environment/livestock.py "$stage" pig 1
 godot --headless --import
 godot --headless --script tools/environment/pack.gd -- "$stage/goat.json" "$stage/pig.json"
+```
+
+## Ordinary trees (Codex, 2026-12-14)
+
+Rebuild all six from the project root with NumPy, SciPy and Pillow. `prepare.py` supplies the heights, `foliage.py` draws the bark and sprays and builds both levels from the same vertices. No source GLBs or paid calls are needed. Export to a separate directory so the forest baker cannot overwrite the fitted mesh JSON files.
+
+```sh
+stage=$(mktemp -d)
+mkdir "$stage/views"
+for name in conifer_a conifer_b cycad_a cycad_b broadleaf_a broadleaf_b; do
+    python tools/environment/prepare.py "$stage" "$name" || exit 1
+done
+godot --headless --import
+godot --headless --script tools/environment/pack.gd -- "$stage"/*.json
+godot --headless --script tools/landscape/export_trees.gd -- "$stage/views"
+python tools/landscape/forest.py "$stage/views"
+godot --headless --import
 ```
 
 ## Giant trees and decorations (2026-12-10)
