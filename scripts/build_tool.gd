@@ -243,8 +243,17 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
-		# A left click (press and release without dragging) always inspects;
-		# left-drag moves the camera. Right-click uses the current build tool.
+		# Pick the marker on press, before a small movement can turn the
+		# click into a pan. Keep modified left drags for orbiting.
+		if tool == "walk" and mb.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
+			_left_pressed = false
+			var orbit := mb.button_index == MOUSE_BUTTON_LEFT and (mb.ctrl_pressed or mb.alt_pressed)
+			if mb.pressed and not orbit:
+				get_viewport().set_input_as_handled()
+				_update_hover(mb.position)
+				_on_press(mb.double_click)
+			return
+		# Other tools inspect on left release unless the camera dragged.
 		if mb.button_index == MOUSE_BUTTON_LEFT:
 			if mb.pressed:
 				_left_pressed = true
@@ -254,9 +263,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				var rig := camera.get_parent() as CameraRig
 				if rig == null or not rig.was_dragged:
 					_update_hover(mb.position)
-					if _hover_valid and tool == "walk":
-						_place_walk()   # picking where the walk starts: either button
-					elif _hover_valid:
+					if _hover_valid:
 						_select_at(_left_double)
 		elif mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed and tool != "select":
 			_update_hover(mb.position)

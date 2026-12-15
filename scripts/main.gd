@@ -1392,6 +1392,9 @@ func _office_test() -> void:
 ## and the water, buy a drink, talk to a guest, ride the safari tour, then
 ## first person and third with V, and Tab back to the strategy view.
 func _walk_test() -> void:
+	if _frame == 1 and DisplayServer.get_name() == "headless":
+		# At the headless default of 64 x 64, HUD buttons cover the ground.
+		get_window().size = Vector2i(1600, 900)
 	var pl := Game.player
 	var s := Game.test_state
 	if _frame == 20:
@@ -1516,13 +1519,14 @@ func _walk_test() -> void:
 func _walk_pick_test() -> bool:
 	var pl := Game.player
 	var t := build_tool
+	var viewport := get_viewport()
+	var walk_key: int = Keys.keys("walk_mode")[0]
 	var key := func(code: int) -> void:
-		var ev := InputEventKey.new()
-		ev.keycode = code
-		ev.pressed = true
-		rig._input(ev)
-		if code == KEY_ESCAPE:
-			t._unhandled_input(ev)
+		for down: bool in [true, false]:
+			var ev := InputEventKey.new()
+			ev.keycode = code
+			ev.pressed = down
+			viewport.push_input(ev)
 	# Open ground with open ground all round, near the view.
 	var open := ParkMap.NO_CELL
 	var mid := map.world_to_cell(rig.target)
@@ -1559,7 +1563,7 @@ func _walk_pick_test() -> bool:
 		print("WALKPICK FAIL no open ground (%s), lake (%s) or drinks stand" % [open, deep])
 		return false
 	# Tab: the tool, not the walk.
-	key.call(KEY_TAB)
+	key.call(walk_key)
 	var picking := t.tool == "walk" and not rig.walking()
 	# Deep water: he stays put, and the marker says why.
 	t._hover_valid = true
@@ -1567,7 +1571,8 @@ func _walk_pick_test() -> bool:
 	var wet_hint := t._walk_preview(MeshBuilder.new())
 	t._on_press(false)
 	var refused := not rig.walking() and t.tool == "walk" and wet_hint == BuildTool.WALK_NO_SPOT
-	# A left click on open ground (through the real click: the pointer on the spot).
+	# The press picks the spot even when the pointer moves past the camera's
+	# drag threshold before release. Send both through the HUD and camera.
 	var spot := map.cell_center(open) + Vector3(0.4, 0.0, -0.3)
 	spot.y = map.ground_y(spot.x, spot.z)
 	rig.target = spot
@@ -1575,35 +1580,45 @@ func _walk_pick_test() -> bool:
 	var screen := rig.camera.unproject_position(spot)
 	var mb := InputEventMouseButton.new()
 	mb.button_index = MOUSE_BUTTON_LEFT
+	mb.button_mask = MOUSE_BUTTON_MASK_LEFT
 	mb.position = screen
+	mb.global_position = screen
 	mb.pressed = true
-	rig.was_dragged = false
-	t._unhandled_input(mb)
-	mb = mb.duplicate() as InputEventMouseButton
-	mb.pressed = false
-	t._unhandled_input(mb)
+	viewport.push_input(mb, true)
 	var off := Vector2(pl.position.x - spot.x, pl.position.z - spot.z).length()
 	var facing := absf(wrapf(pl.heading - (rig.yaw + PI), -PI, PI)) < 0.01
-	var there := rig.walking() and off < 0.5 and facing and t.tool == "select"
+	var there := rig.walking() and off < 0.01 and facing and t.tool == "select"
+	var motion := InputEventMouseMotion.new()
+	motion.button_mask = MOUSE_BUTTON_MASK_LEFT
+	motion.relative = Vector2(9, 0)
+	motion.position = screen + motion.relative
+	motion.global_position = motion.position
+	viewport.push_input(motion, true)
+	var release := InputEventMouseButton.new()
+	release.button_index = MOUSE_BUTTON_LEFT
+	release.position = motion.position
+	release.global_position = motion.position
+	viewport.push_input(release, true)
+	there = there and rig.walking() and not rig._left_down and pl.position.distance_to(spot) < 0.01
 	print("WALKPICK clicked (%.1f, %.1f), he stands %.2f m from it, facing the view %s" % [spot.x, spot.z, off, facing])
-	key.call(KEY_TAB)
+	key.call(walk_key)
 	var back := not rig.walking()
 	# On the drinks stand: beside it instead.
-	key.call(KEY_TAB)
+	key.call(walk_key)
 	t._hover_valid = true
 	t._hover_point = stand.center()
 	t._on_press(false)
 	var beside := rig.walking() and map.building_at(map.world_to_cell(pl.position)) == null \
 			and pl.position.distance_to(stand.center()) < (Player.START_SNAP + 3) * Game.CELL
-	key.call(KEY_TAB)
+	key.call(walk_key)
 	# Tab twice: the middle of the view, as before.
 	rig.target = map.cell_center(open)
-	key.call(KEY_TAB)
-	key.call(KEY_TAB)
+	key.call(walk_key)
+	key.call(walk_key)
 	var middle := rig.walking() and Vector2(pl.position.x - rig.target.x, pl.position.z - rig.target.z).length() < 13.0 * Game.CELL
-	key.call(KEY_TAB)
+	key.call(walk_key)
 	# Tab, then Esc: no walk.
-	key.call(KEY_TAB)
+	key.call(walk_key)
 	key.call(KEY_ESCAPE)
 	var cancel := not rig.walking() and t.tool == "select"
 	var ok := picking and refused and there and back and beside and middle and cancel
