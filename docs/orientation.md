@@ -15,7 +15,7 @@ Modes (`Game.mode()`):
 | park | Build and run a park: guests, staff, money, research, advisers (Dave the manager, Paula the paleontologist), the island's story | title menu, `--demo` (free showcase-like park for tests), `--scratch` (starter park bought at full price, for economy tuning), `--showcase` (the shipped save) |
 | exercise | Short park challenges with goals. Matt is not interested in these right now: spend no effort or questions on them | title menu, `--exercise=ID` |
 | reserve | No guests: an island's wild ecology (herds, hunting, breeding), with the owner on foot surviving (rifle, axe, fires, huts) | title menu, `--reserve` (`--stock` releases starting herds) |
-| mission | A reserve-based run with a goal, always in first person, speed capped at 1 | title menu, `--mission=ID` |
+| mission | A reserve-based run with a goal, first person as the owner and third person as an animal, speed capped at 1 | title menu, `--mission=ID` |
 
 The desktop game is the product. A browser build exists as a reduced edition and never constrains the desktop game (section 12).
 
@@ -64,7 +64,7 @@ The full rules for a new system: `docs/perf/tick-rest.md`, "Rules for every thre
 - **Source** (`native/src/`): `gdext.zig` (a thin binding of our own, no godot-cpp), `main.zig` (the core class `DinoparkNative` and class registration), the shared core `world.zig`, `rows.zig`, `jobs.zig`, `rng.zig`, then the map (`map.zig`, `map_kernel.zig`, `height_field.zig`, `erosion.zig`, `route.zig`, `ground.zig`), guests (`guests.zig`, `guest_kernel.zig`), animals (`animals.zig`, `spatial.zig`, `animal_kernel.zig`) and drawing helpers (`draw_kernel.zig`, `tree_kernel.zig`).
 - **Build:** `native/build.sh [--safe DIR] [linux|linux-arm|windows|macos|web|desktop|all]` (default linux) writes the shipped ReleaseFast library into `bin/` (git-ignored, never committed) and `bin/dinopark.gdextension`; `--safe DIR` writes a checked ReleaseSafe one into DIR instead, which `run_all.sh` builds and loads for every test but `dinotest` (`FAST=1` runs all on `bin/`; see `docs/native.md`, the build table). Zig is pinned at 0.17.1 in two places that must match: `native/build.sh` and `tools/setup.sh`. The web target is a side module built without Emscripten.
 - **Required, no fallback.** `Native.make("Class", version)` (`scripts/util/native.gd`) never returns null. A missing library, missing class or version mismatch prints `NATIVE FATAL ...` and quits (the `refuse` test checks this).
-- **Versions** (2026-12-14): core 5, `AnimalKernel` 9 (`Animals.VERSION`), `GuestKernel` 5 (`GuestDraw.KERNEL`; 5 since grok-12, 2026-12-15), `MapKernel` 11 (`Terrain.KERNEL`), `DrawKernel` 1, `TreeKernel` 2 (literals at their `make` calls). When a class's methods or results change, raise its `VERSION` in Zig and the number at its `Native.make` call in the same commit.
+- **Versions** (2026-12-14): core 5, `AnimalKernel` 12 (`Animals.VERSION`, controlled rows since 2026-12-15), `GuestKernel` 5 (`GuestDraw.KERNEL`; 5 since grok-12, 2026-12-15), `MapKernel` 11 (`Terrain.KERNEL`), `DrawKernel` 1, `TreeKernel` 2 (literals at their `make` calls). When a class's methods or results change, raise its `VERSION` in Zig and the number at its `Native.make` call in the same commit.
 - **GDScript references for tests only:** `scripts/map_ref.gd` (`MapRef`), `GuestDraw.*_gd`, `Erosion.run_gd`. `--nativetest` checks millions of library answers against them, so a change to a map rule is made in both `map.zig` and `map_ref.gd`.
 - **Threads.** `jobs.each` splits a loop into chunks of 256 rows run on the engine's `WorkerThreadPool` (the library starts no threads). `Sim.threads` is cores minus 2 (1 on the web, `--threads=N`, `--deterministic` forces 1). A chunk writes only its own rows, reads others only if no chunk writes them, collects shared results in per-chunk lists merged in row order, and draws random numbers only from `rng.at(seed, id, tick, salt)`, so any thread count gives the same rows (`--rowsum`, the `threadguests` and `threadreserve` tests). Thread sanitizer: `tools/tsan/run.sh NAME [flags]`.
 - More: `docs/native.md` (layout, why Zig, CI), `docs/perf/threads.md`.
@@ -193,7 +193,7 @@ Matt owns the game and decides gameplay. These are his standing rules beyond `CL
 - **Writing.** Story text is plain and unsentimental (the owner's journal is a terse log of facts and decisions), never melodramatic. Dialog is not reworded.
 - **Economy** is due for one large re-tuning pass later: leave starter income alone unless asked.
 - **Exercises:** no effort or questions on them for now.
-- **Missions** always start in first person.
+- **Missions** start in third person as an animal and first person as the owner. V switches views.
 - **Merging `dev` into master** happens only when Matt asks: one pull request from `dev`, with a merge commit (not squash) so `dev` stays an ancestor.
 - **Size work to one deliverable** (a few hours), push in working stages, write the handoff file, and stop at a clean point rather than carrying a long session on. Never stop part way with failing tests.
 

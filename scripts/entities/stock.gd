@@ -105,7 +105,9 @@ const TRAFFIC := 14.0         # meters from a moving vehicle that has them step 
 
 const WATER_PATIENCE := 90.0  # game-seconds it makes for one bank before it looks for another
 
-var controlled := false
+var controlled: bool:
+	get:
+		return row >= 0 and _k.sflag(row, Animals.SF_CONTROLLED) != 0
 var row := -1                 # its row in the native library (`Animals.stock`), -1 once let go
 var _k: AnimalKernel = Animals.K
 var kind := "goat":

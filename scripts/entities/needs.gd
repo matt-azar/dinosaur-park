@@ -33,12 +33,17 @@ const RESERVE := {"hunger": Survival.HUNGER_TIME, "thirst": Survival.THIRST_TIME
 	"rest_needs": Survival.SLEEP_NEEDS}
 
 
+## The owner's two food and water bars, also used by a played animal.
+static func step_food(body: Node3D, dt: float, hunger_s: float, thirst_s: float) -> void:
+	body.hunger = minf(1.0, body.hunger + dt / hunger_s)
+	body.thirst = minf(1.0, body.thirst + dt / thirst_s)
+
+
 ## A game-step of `sdt` of the owner's needs by `m` (PARK or RESERVE).
 static func step_owner(pl: Player, sdt: float, m: Dictionary) -> void:
 	var resting: bool = pl.busy == String(m["rest_busy"])
 	var needs := sdt * (float(m["rest_needs"]) if resting else 1.0)
-	pl.hunger = minf(1.0, pl.hunger + needs / float(m["hunger"]))
-	pl.thirst = minf(1.0, pl.thirst + needs / float(m["thirst"]))
+	step_food(pl, needs, float(m["hunger"]), float(m["thirst"]))
 	var bladder := float(m["bladder"])
 	pl.bladder = minf(1.0, pl.bladder + needs / bladder) if bladder > 0.0 else 0.0
 	if resting:

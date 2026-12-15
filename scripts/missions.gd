@@ -78,13 +78,13 @@ const LIST := {
 		"title": "The Tables Turn",
 		"goal": "Catch the owner before he brings you down.",
 		"brief": "You are a Tyrannosaurus. The owner has a rifle and knows where to hide. Look for his ring on the map.",
-		"kind": "rex", "cells": 128, "seed": 24, "animal": "tyrannosaurus",
+		"kind": "rex", "cells": 128, "seed": 8, "animal": "tyrannosaurus",
 	},
 	"pig": {
 		"title": "A Day in the Reeds",
 		"goal": "Survive one full day as a feral pig.",
 		"brief": "Thirty-two carnivores share your island. You can swim, but so can Spinosaurus and Deinosuchus.",
-		"kind": "pig", "cells": 128, "seed": 24, "animal": "pig", "hunger": Wildlife.OPPORTUNE,
+		"kind": "pig", "cells": 128, "seed": 8, "animal": "pig", "hunger": Wildlife.OPPORTUNE,
 		"herd": {"deinosuchus": 5, "spinosaurus": 4, "deinonychus": 13, "allosaurus": 7, "tyrannosaurus": 3},
 	},
 }
@@ -472,7 +472,8 @@ func _enter() -> void:
 				return
 			to = _owner.position - control.body.position
 	rig.yaw = atan2(to.x, to.z) + PI
-	rig._set_mode("first")   # a mission starts in his own view (Matt, 2026-12-12); V still switches
+	if control == null:
+		rig._set_mode("first")   # AnimalControl chose the animal’s view.
 	pl.heading = atan2(to.x, to.z)
 	var hud: Hud = get_parent().get("hud") as Hud
 	if hud != null:

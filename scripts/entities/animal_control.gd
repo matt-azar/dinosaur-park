@@ -49,7 +49,7 @@ class PlayedDinosaur extends Dinosaur:
 		_k.dino_go(row, 1, _w0.x, _w0.z, _w0.x, _w0.z, Animals.GO_RUN)
 
 
-static func start(kind: String, cell: Vector2i, third := false) -> AnimalControl:
+static func start(kind: String, cell: Vector2i, third := true) -> AnimalControl:
 	var pl := Game.player
 	if pl.animal != null or not Game.map.is_walkable(cell):
 		return null
@@ -59,6 +59,7 @@ static func start(kind: String, cell: Vector2i, third := false) -> AnimalControl
 		var d := BuildTool.spawn_dino(kind, cell, 1.0, 1.0, -1, PlayedDinosaur.new())
 		d._heading = facing
 		control.body = d
+		d._k.dput(d.row, Animals.D_DFLAGS, Animals.DF_CONTROLLED, 1)
 		control._height = d.eye_point().y - d.position.y
 		control._length = (float(DinoModel.BODY[d.data["model"]][3]) + float(DinoModel.BODY[d.data["model"]][5])) * d.size()
 	elif Stock.KINDS.has(kind):
@@ -66,7 +67,7 @@ static func start(kind: String, cell: Vector2i, third := false) -> AnimalControl
 		if a == null:
 			return null
 		a.heading = facing
-		a.controlled = true
+		a._k.sput(a.row, Animals.SF_CONTROLLED, 1)
 		control.body = a
 		control._length = float(a.data["length"])
 	else:
@@ -116,10 +117,10 @@ func _within_reach(d: Dinosaur, target: Node3D, facing: Vector3) -> bool:
 func prompt() -> String:
 	if not alive():
 		return "You died"
-	var text := "%s    Health %d%%" % [body.data["name"], roundi(body.health * 100.0)]
+	var text := "%s to %s" % [Keys.short("run"), "walk" if Game.player.run_on else "run"]
 	if body is Dinosaur and (body as Dinosaur).is_carnivore():
 		text += "    Hold %s to bite" % Keys.short("bite")
-	return text + "    %s to %s    %s to change view" % [Keys.short("run"), "walk" if Game.player.run_on else "run", Keys.short("view")]
+	return text + "    %s to change view" % Keys.short("view")
 
 
 func shown_at() -> Vector3:

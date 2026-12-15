@@ -65,7 +65,7 @@ extends Node3D
 ##   --lodge             with --demo: an Employee Lodge by the landing, to look at (prints its cell)
 ##   --audittest         with --demo: the faults of the 2026-12-10 audit stay fixed (fares, fences, saves, regions, the lab's order)
 ##   --tickettest       with --demo: child and senior discounts, what a party pays at the gate, the shares saved
-##   --playas=KIND      play a dinosaur or livestock kind, --animalview=third for pictures
+##   --playas=KIND      play a dinosaur or livestock kind, --animalview=first for the eye view
 ##   --playastest       with --playas=pig or tyrannosaurus and --deterministic: exercise animal controls
 ##   --keytest          with --demo: key bindings (Keys): rebinding, saving, clashes, prompts, the menu
 ##   --icontest         with --demo: the build menu's pictures and hover cards
@@ -2753,7 +2753,7 @@ func _ready() -> void:
 	if _args.has("playas") and _mission_id == "":
 		var kind := String(_args["playas"]).to_lower()
 		var cell := map.nearest_walkable(map.world_to_cell(rig.target), 12)
-		if AnimalControl.start(kind, cell, _args.get("animalview", "") == "third") == null:
+		if AnimalControl.start(kind, cell, _args.get("animalview", "third") != "first") == null:
 			push_error("Cannot play as " + kind)
 			get_tree().quit(1)
 			return

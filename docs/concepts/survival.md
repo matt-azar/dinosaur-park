@@ -43,3 +43,11 @@ Part of the project notes: `CLAUDE.md` is the core and its index says which file
 ## Supplies in a tiled window (Codex, 2026-12-15)
 
 On foot, the torch indicator shares the stack above the vitals so it leaves the whole stance line free. If supplies would overlap the vitals or minimap, the strip uses closer spacing and breaks between shortcuts, keeping each key beside its count. The interaction prompt sits above the rows. To check, start `--reserve --stock` at 932 × 1005, enter walk mode and switch on the torch.
+
+## Playing an animal
+
+Matt asked for the owner's health, food and water bars in the animal missions on 2026-12-15. The bars read the body in play. An animal keeps its three values on its herd row. At the start of each herd tick, Survival uses the owner's food, water, starvation and healing functions on that row. AnimalKernel 12 skips the automatic needs step on controlled rows and gives the controlled dinosaur a turn every tick. In water the pig's clock keeps running even though the stock sensor skips land decisions.
+
+Codex@dellpc kept each species' rates and maximum health. The pig takes 720 seconds to empty each bar. The Tyrannosaurus takes 960 seconds for food and 650 for water. Empty bars cost health together as they do for the owner. The pig heals below 80% hunger and thirst, the Tyrannosaurus below 70%. See [Playing an animal](game-modes.md) for controls and tests.
+
+Hunters on land and in water both check the player through `Dinosaur._hunt_owner`. The hidden camera driver is never prey. A pig ashore follows the herd's prey rules. A swimming pig can be seen from the owner's ordinary range without stance modifiers. The chase uses the same accessible banks, wading limits, swimming, waiting and damage as the owner. The seed-8 `--mission=pig --missiontest` checks a hunter from the actual starting herd entering the water and closing on the pig from beyond the old 18-meter limit.

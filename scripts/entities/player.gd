@@ -661,8 +661,8 @@ func _process(delta: float) -> void:
 	if sdt > 0.0:
 		_spared = maxf(0.0, _spared - sdt)
 		_hurt_t += sdt
-		if _hurt_t > HEAL_AFTER and health < 1.0 and Survival.may_heal(self):
-			health = minf(1.0, health + sdt / HEAL_TIME)
+		if _hurt_t > HEAL_AFTER:
+			Survival.heal(self, sdt, HEAL_TIME)
 	if not talk.is_empty():
 		var who: Variant = talk["who"]
 		if not is_instance_valid(who) or not rig.walking() or position.distance_to(talk["at"]) > TALK_REACH or busy not in ["", "inside"]:

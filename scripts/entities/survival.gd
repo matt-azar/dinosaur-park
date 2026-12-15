@@ -52,22 +52,50 @@ static func tick(pl: Player, sdt: float) -> String:
 	Needs.step_owner(pl, sdt, Needs.RESERVE)
 	if pl.busy != "camp" and pl.energy <= 0.0:
 		pl.collapse()
-	var loss := 0.0
-	if pl.hunger >= 1.0:
-		loss += sdt / STARVE_TIME
-	if pl.thirst >= 1.0:
-		loss += sdt / PARCH_TIME
-	if loss > 0.0:
-		pl.health -= loss
-		if pl.health <= 0.0:
-			return "of thirst" if pl.thirst >= 1.0 else "of hunger"
+	if _starved(pl, sdt, STARVE_TIME, PARCH_TIME):
+		return "of thirst" if pl.thirst >= 1.0 else "of hunger"
 	if Game.has(&"ailments"):
 		return Ailments.tick(pl, sdt)
 	return ""
 
 
-static func may_heal(pl: Player) -> bool:
-	return not Game.has(&"survival") or (pl.hunger < HEAL_BELOW and pl.thirst < HEAL_BELOW)
+## Once per herd tick, even in open water where stock cannot sense land.
+## The animal's row is also the HUD's source. Its native needs step stands
+## aside while the player controls it.
+static func tick_animal(body: Node3D, dt: float) -> void:
+	if body is Stock:
+		Needs.step_food(body, dt, Stock.HUNGER_DAYS * Game.DAY_LENGTH, Stock.THIRST_DAYS * Game.DAY_LENGTH)
+		if _starved(body, dt, Stock.STARVE_DAYS * Game.DAY_LENGTH, Stock.PARCH_DAYS * Game.DAY_LENGTH):
+			body._perish("died of thirst" if body.thirst >= 1.0 else "starved")
+		else:
+			heal(body, dt, Stock.HEAL_DAYS * Game.DAY_LENGTH)
+		return
+	var d := body as Dinosaur
+	var k := Animals.K
+	var meal_s := k.dget(d.row, Animals.D_MEAL) * Game.DAY_LENGTH
+	var thirst_s := 1.0 / k.dget(d.row, Animals.D_THIRST_RATE)
+	Needs.step_food(d, dt, meal_s, thirst_s)
+	if _starved(d, dt, k.dget(d.row, Animals.D_STARVE), 90.0):
+		d._needs_event(Animals.DE_END)
+	elif not d.sick:
+		heal(d, dt, 240.0, 0.7)
+
+
+static func _starved(body: Node3D, dt: float, starve: float, parch: float) -> bool:
+	var loss := 0.0
+	if body.hunger >= 1.0:
+		loss += dt / starve
+	if body.thirst >= 1.0:
+		loss += dt / parch
+	if loss > 0.0:
+		body.health -= loss
+		return body.health <= 0.0
+	return false
+
+
+static func heal(body: Node3D, dt: float, duration: float, below := HEAL_BELOW) -> void:
+	if body.health < 1.0 and (not Game.has(&"survival") or (body.hunger < below and body.thirst < below)):
+		body.health = minf(1.0, body.health + dt / duration)
 
 
 ## What E would do here: eat, drink, or a word on the sea. {} if nothing.

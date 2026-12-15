@@ -10,6 +10,7 @@ var goat: Stock
 var bank := ParkMap.NO_CELL
 var croc: Dinosaur
 var quarry: Player
+var afloat: Array
 
 
 func check(ok: bool, what: String) -> void:
@@ -33,9 +34,11 @@ func _process(_delta: float) -> void:
 	var d := control.body as Dinosaur
 	match Sim.tick:
 		2:
-			check(pl.rig.mode == "first" and not pl.exposed(), "no second prey")
+			check(pl.rig.mode == "third" and not pl.exposed(), "no second prey")
 			pl.rig.toggle_walk()
-			check(pl.rig.mode == "first", "locked to animal")
+			check(pl.rig.mode == "third", "locked to animal")
+			pl.rig.toggle_view()
+			check(pl.rig.mode == "first", "first person")
 			pl.rig.toggle_view()
 			check(pl.rig.mode == "third", "third person")
 			var c := map.nearest_walkable(Vector2i(128, 45), 12)
@@ -47,6 +50,9 @@ func _process(_delta: float) -> void:
 				d._heading = 0.0
 				check(Animals.dino_of(d.row) == d, "dinosaur row")
 			start = control.body.position
+			control.body.health = 0.8
+			control.body.hunger = 0.5
+			control.body.thirst = 0.3
 			pl.rig.face_direction(Vector3.BACK, 0.25)
 			edge = map.edge_between(c + Vector2i(0, 5), c + Vector2i(0, 6))
 			var line: Array[Vector3i] = []
@@ -55,6 +61,12 @@ func _process(_delta: float) -> void:
 			map.add_fences(line)
 			map.ensure_regions()
 		18:
+			var bars := SurvivalHud.vital_values(pl)
+			var elapsed := 16.0 * Sim.TICK
+			var hunger_s := Stock.HUNGER_DAYS * Game.DAY_LENGTH if a != null else Animals.K.dget(d.row, Animals.D_MEAL) * Game.DAY_LENGTH
+			check(SurvivalHud.shown() and bars.size() == 3 and bars[0] > 0.8 and bars[2] < 0.7, "shared vitals heal and drain")
+			check(is_equal_approx(bars[1], 0.5 - elapsed / hunger_s), "food drains once per tick")
+			control.body.health = 1.0
 			check(control.body.position.distance_to(start) < 0.1, "no autonomous movement")
 			key("forward", true)
 		80:
@@ -80,6 +92,7 @@ func _process(_delta: float) -> void:
 		114:
 			if a != null:
 				key("forward", false)
+				afloat = SurvivalHud.vital_values(pl)
 				check(a.in_water() and a.position.y >= Game.WATER_LEVEL - 0.41, "pig afloat")
 			else:
 				key("bite", false)
@@ -88,6 +101,8 @@ func _process(_delta: float) -> void:
 			check(control.alive(), "still alive")
 			if a != null:
 				check(a.in_water() and Animals.stock_of(a.row) == a, "survives repeated stock decisions in water")
+				var bars := SurvivalHud.vital_values(pl)
+				check(bars[1] < afloat[1] and bars[2] < afloat[2], "food and water drain while swimming")
 				croc = BuildTool.spawn_dino("deinosuchus", bank)
 				croc.position = map.cell_center(a.cell() + Vector2i(4, 0))
 				croc.water_habitat.bank = bank

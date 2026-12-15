@@ -2561,28 +2561,44 @@ var _circle_a := 0.0
 
 func _hunt_owner() -> bool:
 	var pl: Player = Game.player
-	if pl == null or not pl.exposed() or growth < 0.4:
+	if pl == null or growth < 0.4:
 		return false
-	if water_habitat.snub > 0.0 and pl.in_water():
+	# The hidden camera driver is never prey. On land the herd judges
+	# livestock as usual. In water the played swimmer has no land region.
+	var target: Node3D = pl
+	if pl.animal != null:
+		if not pl.animal.alive() or not pl.animal.body is Stock or not pl.animal.body.in_water():
+			return false
+		target = pl.animal.body
+	elif not pl.exposed():
+		return false
+	if water_habitat.snub > 0.0 and target.in_water():
 		return false   # it waited for him at the bank and gave up (WaterHabitat.BANK_SNUB)
 	var reach := OWNER_HUNGRY if hunger > 0.3 or night_pack() else OWNER_NOTICE
 	if state == State.DOZE:
 		reach *= 0.5
 	if Game.dark() and Wildlife.nocturnal(species):
 		reach /= Player.NIGHT_SEEN   # it sees in the dark
-	if _flat_dist(pl.position) > reach * Player.STEALTH_MOST or not pl.noticed_by(eye_point(), reach) or not _valid_prey(pl):
+	var dist := _flat_dist(target.position)
+	if target is Stock:
+		if dist > reach:
+			return false
+	elif dist > reach * Player.STEALTH_MOST or not pl.noticed_by(eye_point(), reach):
 		return false
-	_start_owner_hunt(pl)
+	if not _valid_prey(target):
+		return false
+	_start_owner_hunt(target)
 	return true
 
 
-func _start_owner_hunt(pl: Player) -> void:
+func _start_owner_hunt(pl: Node3D) -> void:
 	_target = pl
 	state = State.HUNT
 	stalking = false
 	_hunt_t = 0.0
 	_repath = 0.0
-	pl.hunted_by(self)
+	if pl is Player:
+		pl.hunted_by(self)
 	# In a reserve one that sees him from a way off stops and roars before it
 	# comes (2026-12-11, ours): he hears it, and has a moment to shoot or run.
 	_menace_t = 0.0
@@ -2590,7 +2606,7 @@ func _start_owner_hunt(pl: Player) -> void:
 		_menace_t = OWNER_MENACE
 		model.roar()
 		Audio.contact_call(self)
-	if night_pack():
+	if pl is Player and night_pack():
 		_rally(pl)
 
 
@@ -2599,23 +2615,30 @@ const OWNER_MENACE := 1.5         # game-seconds it stands roaring
 var _menace_t := 0.0
 
 
+## These bodies can leave the land graph while a hunter follows.
+static func player_prey(t: Object) -> bool:
+	return t is Player or (t is Stock and t.controlled)
+
+
 func _valid_prey(t) -> bool:
 	if t == null or not is_instance_valid(t) or t.dead:
 		return false
-	if t is Player:
-		var pl := t as Player
-		if not pl.exposed() or _flat_dist(pl.position) > Player.outran():
+	if player_prey(t):
+		if _flat_dist(t.position) > Player.outran():
 			return false
-		if Game.reserve and Campfire.guards(pl.position, hunger) and not night_pack():
-			return false   # a burning fire keeps the hunters off him (a raptor pack by night circles it)
-		if Game.staff != null and Game.staff.guard_near(pl.position, Guard.SHIELD):
-			return false
+		if t is Player:
+			if not t.exposed():
+				return false
+			if Game.reserve and Campfire.guards(t.position, hunger) and not night_pack():
+				return false   # a burning fire keeps him safe except from a pack at night
+			if Game.staff != null and Game.staff.guard_near(t.position, Guard.SHIELD):
+				return false
 		# From the water it is after him on its own region's land (its bank
 		# says which), and him in the water if that water reaches its region.
 		var mine := exhibit_region()
-		if pl.in_water():
-			return WaterHabitat.owner_touches(pl, mine)
-		var r := Game.map.region_of(Game.map.world_to_cell(pl.position))
+		if t.in_water():
+			return WaterHabitat.owner_touches(t, mine)
+		var r := Game.map.region_of(Game.map.world_to_cell(t.position))
 		return r >= 0 and r == mine
 	if t is Visitor and (t.hidden or t.emergency != ""):
 		return false
@@ -3892,7 +3915,7 @@ func _act(dt: float) -> void:
 				_target = null
 				return
 			_look = _target.position
-			if _menace_t > 0.0 and _target is Player:
+			if _menace_t > 0.0 and player_prey(_target):
 				_menace_t -= dt
 				_route.clear()
 				_face(_target.position)
@@ -3930,9 +3953,9 @@ func _act(dt: float) -> void:
 				_repath -= dt
 				if _repath <= 0.0 or _route.is_empty():
 					_repath = 0.7
-					if _target is Player and (_target as Player).in_water():
+					if player_prey(_target) and _target.in_water():
 						# He is in the water: to the bank nearest him, and in after him.
-						if not water_habitat.to_owner_water(self, _target as Player):
+						if not water_habitat.to_owner_water(self, _target):
 							state = State.IDLE
 							_target = null
 					elif not _route_to(map.world_to_cell(_target.position)):

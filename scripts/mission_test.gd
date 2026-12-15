@@ -9,8 +9,9 @@ extends Node
 ## its collar giving a rough fix, a real dart puts it to sleep, a sleeping
 ## stray is fair game for hunters, the rangers' wait ends in a win and takes
 ## it home, and after Try again a stray shot dead fails it.
-## --mission=cull|rex|pig --missiontest: check the herd and player, lose,
-## restart and win via the last carnivore, the owner's defeat or one full day.
+## --mission=cull|rex|pig --missiontest: check the herd and player, a mission
+## Deinosuchus chasing the swimming pig, death, restart and victory by the
+## last carnivore, the owner’s defeat or one full day.
 
 var _f := 0
 
@@ -88,6 +89,7 @@ func _process(_delta: float) -> void:
 var _probe_tick := -1
 var _last_tick := -1
 var _owner_start := Vector3.ZERO
+var _croc: Dinosaur
 
 
 ## Wait for a running clock on both attempts. Test deaths on the actual herd
@@ -102,8 +104,9 @@ func _reserve(ms: Missions, pl: Player, stage: int) -> void:
 	if _probe_tick < 0:
 		if ms.elapsed < 0.5:
 			return
-		if ms.status != "running" or pl.rig.mode != "first" or ms.clock_line().is_empty():
-			_fail("%s did not start afresh in first person" % ms.id)
+		var view := "third" if ms.def.has("animal") else "first"
+		if ms.status != "running" or pl.rig.mode != view or ms.clock_line().is_empty():
+			_fail("%s did not start afresh in %s person" % [ms.id, view])
 			return
 		if ms.id != "rex":
 			var counts := {}
@@ -149,15 +152,37 @@ func _reserve(ms: Missions, pl: Player, stage: int) -> void:
 					if pig == null or pig.kind != "pig" or not pig.controlled:
 						_fail("no controlled pig")
 						return
-					# Death takes priority even on the last tick of the day.
-					ms.elapsed = Game.DAY_LENGTH - Sim.TICK * (1 if stage == 0 else 2)
 					if stage == 0:
-						pig.take_damage(1.0e9, Game.dinosaurs[0])
+						# On seed 8, swim in the large lake just beyond ambush
+						# reach. Leave every hunter where it started, hunger intact.
+						pig.place(Game.map.cell_center(Vector2i(83, 84)))
+						for d in Predation.near(pig.position, Dinosaur.OWNER_NOTICE):
+							var gap := d._flat_dist(pig.position)
+							if d.species == "deinosuchus" and gap > WaterHabitat.AMBUSH_REACH and gap <= Dinosaur.OWNER_NOTICE:
+								_croc = d
+								break
+						if not Game.map.is_fresh(pig.cell()) or _croc == null or not _croc._valid_prey(pig):
+							_fail("no mission Deinosuchus can hunt the swimming pig from the bank")
+					else:
+						ms.elapsed = Game.DAY_LENGTH - Sim.TICK * 2
 		return
 	var since := Sim.tick - _probe_tick
 	if since < 1:
 		return
 	if stage == 0:
+		if _croc != null:
+			var pig := ms.control.body as Stock
+			if since > 125 or not pig.in_water() or pig.dead:
+				_fail("mission Deinosuchus never closed on the swimming pig")
+				return
+			if _croc._target != pig or _croc.water_habitat.mode != "chase" or not _croc._in_water() or _croc._flat_dist(pig.position) > 8.0:
+				return
+			print("MISSION swimming pig pursued in ", since, " ticks")
+			# Death takes priority even on the last tick of the day.
+			ms.elapsed = Game.DAY_LENGTH - Sim.TICK
+			pig.take_damage(1.0e9, _croc)
+			_croc = null
+			return
 		if ms.status != "failed" or Missions.best(ms.id) > 0.0:
 			_fail("%s death did not fail without a record" % ms.id)
 			return

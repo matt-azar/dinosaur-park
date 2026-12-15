@@ -246,6 +246,7 @@ pub const DINO_W: usize = @sizeOf(Dino) / @sizeOf(f64);
 /// A dinosaur's `dflags`.
 pub const DF = struct {
     pub const DF_SICK = 1;
+    pub const DF_CONTROLLED = 2;
 };
 /// How it walks its way (`go`).
 pub const GO = struct {
@@ -288,6 +289,7 @@ pub const SF = struct {
     pub const SF_BOLTER = 512;
     pub const SF_GONE = 1024; // let go this tick: counts for nothing
     pub const SF_MALE = 2048;
+    pub const SF_CONTROLLED = 4096;
 };
 
 /// What a goat or a pig is doing (`Stock.state`, by name in the script).
@@ -1130,6 +1132,9 @@ pub const Animals = struct {
             a.growth = @min(1.0, a.growth + days / kd.mature);
             rf |= RF.RF_GROWING;
         }
+        // Survival steps the player's needs every tick, even off the bank.
+        // The player chooses where to go, so no AI senses are needed either.
+        if (a.has(SF.SF_CONTROLLED)) return;
         // Food and water. The young are suckled: they want neither while
         // their mother lives.
         var suckled = false;
@@ -2069,8 +2074,11 @@ pub const Animals = struct {
         // it burns less.
         const burn: f64 = if (self.env.reserve and (asleep or st == DS.DS_DOZE) and self.env.dark) t.Dinosaur_NIGHT_BURN else 1.0;
         const day = @max(1.0, t.Game_DAY_LENGTH);
-        d.hunger = @min(1.0, d.hunger + burn * dt / (@max(0.01, d.meal) * day));
-        d.thirst = @min(1.0, d.thirst + d.thirst_rate * dt * slow);
+        const controlled = bits(d.dflags) & DF.DF_CONTROLLED != 0;
+        if (!controlled) {
+            d.hunger = @min(1.0, d.hunger + burn * dt / (@max(0.01, d.meal) * day));
+            d.thirst = @min(1.0, d.thirst + d.thirst_rate * dt * slow);
+        }
         const day_dt = dt / day;
         d.age += day_dt;
         d.beaten = @max(0.0, d.beaten - day_dt);
@@ -2091,13 +2099,16 @@ pub const Animals = struct {
                 what = DE.DE_GREW;
             }
         }
-        if (self.env.reserve and d.hunger >= 1.0 and d.thirst < 1.0) {
-            d.health -= dt / @max(1.0, d.starve); // a wild animal lasts longer on an empty stomach
-        } else if (d.hunger >= 1.0 or d.thirst >= 1.0) {
-            d.health -= dt / 90.0;
+        // The player shares the owner's starvation and recovery rules.
+        // Illness and aging still belong to the herd.
+        if (d.hunger >= 1.0 or d.thirst >= 1.0) {
+            if (!controlled) {
+                const starve = self.env.reserve and d.thirst < 1.0;
+                d.health -= dt / (if (starve) @max(1.0, d.starve) else 90.0);
+            }
         } else if (bits(d.dflags) & DF.DF_SICK != 0) {
             d.health -= dt / 420.0;
-        } else if (d.hunger < 0.7 and d.thirst < 0.7) {
+        } else if (!controlled and d.hunger < 0.7 and d.thirst < 0.7) {
             d.health = @min(1.0, d.health + dt / 240.0);
         }
         if (d.health <= 0.0 or d.age > d.life) what = DE.DE_END;
@@ -2125,6 +2136,7 @@ pub const Animals = struct {
     /// him on foot live only in GDScript (OWNER_NOTICE 22, OWNER_WARY and
     /// OWNER_HUNGRY 45).
     fn reserveBusy(self: *const Animals, d: *const Dino) bool {
+        if (bits(d.dflags) & DF.DF_CONTROLLED != 0) return true;
         const near: f64 = 40.0;
         // State.EAT, SWIM, RETURN_BANK and AMBUSH. Not added to `DS`:
         // Animals.check requires every DS_ name to exist in the script.
@@ -3104,7 +3116,10 @@ pub const Animals = struct {
             const butting = a.state == ST.ST_BUTT;
             // Head down to graze when still, and to butt a rival on the run.
             const lowered = a.has(SF.SF_HEAD_DOWN) and !dead and (a.speed < 0.05 or butting);
-            a.head = moveToward(a.head, if (lowered) 1.0 else 0.0, step * @as(f64, if (butting) 5.0 else 2.2));
+            // AnimalControl poses the snout on the tick, including the upward
+            // toss. Leave its signed angle intact between frames.
+            const controlled = a.has(SF.SF_CONTROLLED) and !dead;
+            if (!controlled) a.head = moveToward(a.head, if (lowered) 1.0 else 0.0, step * @as(f64, if (butting) 5.0 else 2.2));
             // Lying down (resting, wallowing) folds the legs under it over a second or two.
             const lying = !dead and (a.state == ST.ST_REST or a.state == ST.ST_WALLOW or a.state == ST.ST_SHADE) and a.speed < 0.05;
             a.lie = moveToward(a.lie, if (lying) 1.0 else 0.0, step * 1.2);
@@ -3112,7 +3127,7 @@ pub const Animals = struct {
             if (ph < 0.0) ph += 1.0;
             o[16] = @floatCast(ph);
             o[17] = @floatCast(stride);
-            o[18] = @floatCast(a.head * a.head * (3.0 - 2.0 * a.head));
+            o[18] = @floatCast(if (controlled) a.head else a.head * a.head * (3.0 - 2.0 * a.head));
             // w: whole part the mud on it in fifteenths, fraction how far it is lying down.
             o[19] = @floatCast(@floor(clamp(a.mud, 0.0, 1.0) * 15.0) + @min(a.lie, 0.99));
         }

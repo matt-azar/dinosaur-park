@@ -420,6 +420,9 @@ func _moment() -> void:
 ## dinosaurs as they stand and the animals other code moved or freed, and
 ## builds the index of who is where.
 func begin_tick(dt: float) -> void:
+	var control := Game.player.animal if Game.player != null else null
+	if control != null and control.alive():
+		Survival.tick_animal(control.body, dt)
 	_begun = true
 	clock += dt
 	grass_clock += dt * Season.rate()

@@ -68,6 +68,8 @@ func _draw() -> void:
 	if pl == null:
 		return
 	if pl.animal != null:
+		if pl.animal.alive():
+			_vitals(pl)
 		_clock()
 		return
 	_vitals(pl)
@@ -86,11 +88,39 @@ func _text(at: Vector2, s: String, size: int, col: Color, align := HORIZONTAL_AL
 
 # --- Bottom left: vitals ------------------------------------------------------
 
+static func vital_values(pl: Player) -> Array:
+	var body: Node3D = pl.animal.body if pl.animal != null else pl
+	var values := [body.health, 1.0 - body.hunger, 1.0 - body.thirst]
+	if body == pl:
+		values.append(pl.energy)
+	return values
+
+
 func _vitals(pl: Player) -> void:
-	var vals := [pl.health, 1.0 - pl.hunger, 1.0 - pl.thirst, pl.energy]
-	var h := ROW * 4.0 + 34.0
+	var vals := vital_values(pl)
+	var h := ROW * vals.size() + 34.0
 	var box := Rect2(Vector2(12, size.y - BOTTOM - h), Vector2(64 + BAR + 46, h))
 	draw_rect(box, BACK)
+	if pl.animal != null:
+		_text(box.position + Vector2(10, 20), pl.animal.body.data["name"], 14, INK)
+	else:
+		_owner_status(pl, box)
+	for i in vals.size():
+		var y := box.position.y + 32.0 + ROW * i
+		var v: float = clampf(vals[i], 0.0, 1.0)
+		var col: Color = VITALS[i][1]
+		var low := v < 0.25
+		if low:
+			col = col.lerp(Color.WHITE, 0.35 * (0.5 + 0.5 * sin(_t * 7.0)))
+		_text(Vector2(box.position.x + 10, y + 13), VITALS[i][0], 14, INK if not low else Color(1.0, 0.7, 0.6))
+		var bar := Rect2(box.position.x + 64, y + 4, BAR, 10)
+		draw_rect(bar, Color(0, 0, 0, 0.55))
+		draw_rect(Rect2(bar.position, Vector2(BAR * v, bar.size.y)), col)
+		draw_rect(Rect2(bar.position, Vector2(BAR * v, 3)), Color(1, 1, 1, 0.18))
+		_text(Vector2(bar.end.x + 8, y + 13), "%d" % roundi(v * 100.0), 13, DIM)
+
+
+func _owner_status(pl: Player, box: Rect2) -> void:
 	# What he is doing and how far off an animal would make him out.
 	var stance := pl.stance_name()
 	var seen := pl.seen_from()
@@ -107,19 +137,6 @@ func _vitals(pl: Player) -> void:
 		var r := Rect2(box.position.x, box.position.y - 26.0 * (i + 1), w, 22.0)
 		draw_rect(r, BACK)
 		_text(r.position + Vector2(10, 16), String(row[0]), 14, row[1])
-	for i in 4:
-		var y := box.position.y + 32.0 + ROW * i
-		var v: float = clampf(vals[i], 0.0, 1.0)
-		var col: Color = VITALS[i][1]
-		var low := v < 0.25
-		if low:
-			col = col.lerp(Color.WHITE, 0.35 * (0.5 + 0.5 * sin(_t * 7.0)))
-		_text(Vector2(box.position.x + 10, y + 13), VITALS[i][0], 14, INK if not low else Color(1.0, 0.7, 0.6))
-		var bar := Rect2(box.position.x + 64, y + 4, BAR, 10)
-		draw_rect(bar, Color(0, 0, 0, 0.55))
-		draw_rect(Rect2(bar.position, Vector2(BAR * v, bar.size.y)), col)
-		draw_rect(Rect2(bar.position, Vector2(BAR * v, 3)), Color(1, 1, 1, 0.18))
-		_text(Vector2(bar.end.x + 8, y + 13), "%d" % roundi(v * 100.0), 13, DIM)
 
 
 # --- Bottom middle: hotbar ----------------------------------------------------
