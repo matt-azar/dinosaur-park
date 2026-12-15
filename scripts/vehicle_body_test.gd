@@ -1,7 +1,8 @@
 extends RefCounted
 ## --vehiclebodytest[=TICKS] (with --demo, --showcase or --load=SLOT): every
 ## vehicle's body against the fences in a park left to run (Matt, 2026-12-14,
-## the collision pass). Each tick, after the vehicles have stepped, every one
+## the collision pass), with a count of people on foot it ran down
+## (`_people`, reported, not yet a failure). Each tick, after the vehicles have stepped, every one
 ## on the ground is weighed against the fences as the rectangle it is drawn
 ## as (`Drive.length` by `Drive.width`), and as the body it drives with
 ## (`Drive.body_shape`, its flanks counted up to `Drive.SIDE_MOST`): how often
@@ -117,6 +118,7 @@ func sim_tick(dt: float) -> void:
 			s[key] = int(s.get(key, 0)) + 1
 			if not _squeezing.has(d):
 				s["deep_side"] = maxf(float(s["deep_side"]), deep_side)
+		_people(d, kind, s)
 		# Headway: somewhere to go, and no meter made toward it for a long while.
 		var route = d.owner.get("_route")
 		var going := route is Array and not (route as Array).is_empty()
@@ -132,6 +134,63 @@ func sim_tick(dt: float) -> void:
 				_stuck.append("%s at %s after %.0f s (status %s)" % [kind, map.world_to_cell(p), _t, d.owner.get("status")])
 	if _ticks >= _limit:
 		_report()
+
+
+## People inside a moving vehicle (Matt, 2026-12-15: "Vehicles are still
+## able to drive through people"): guests where they are drawn
+## (`Visitor.shown_at`), staff on foot and the owner on foot, counted when
+## one stands `PERSON_DEEP` meters or more inside its drawn rectangle while it
+## rolls faster than `PERSON_SPEED`. Someone at its flank, someone it edges
+## past at a walk (a guest drawn aside as it creeps by, `Drive.part_guests`)
+## and someone up on a footbridge over its road are not counted; one it runs
+## down is.
+const PERSON_DEEP := 0.3
+const PERSON_SPEED := 1.5
+
+func _people(d: Drive, kind: String, s: Dictionary) -> void:
+	if absf(d.speed) <= PERSON_SPEED:
+		return
+	var map := Game.map
+	var p := d.owner.position
+	var fwd := Vector2(sin(d.heading), cos(d.heading))
+	var right := Vector2(-fwd.y, fwd.x)
+	var hl := d.length * 0.5 - PERSON_DEEP
+	var hw := d.width * 0.5 - PERSON_DEEP
+	var where := [0.0, 0.0]
+	var inside := func(at: Vector3) -> bool:
+		var rel := Vector2(at.x - p.x, at.z - p.z)
+		if absf(rel.dot(fwd)) < hl and absf(rel.dot(right)) < hw:
+			where[0] = rel.dot(fwd)
+			where[1] = rel.dot(right)
+			return true
+		return false
+	var who := ""
+	var c0 := map.world_to_cell(p)
+	var r := ceili((d.length * 0.5 + 3.0) / Game.CELL)
+	for dz in range(-r, r + 1):
+		for dx in range(-r, r + 1):
+			var c := c0 + Vector2i(dx, dz)
+			if not map.in_bounds(c):
+				continue
+			if map.bridge[map.idx_v(c)] & ParkMap.BRIDGE_OVER != 0:
+				continue   # up on the footbridge over the road
+			for g in ParkSim.people_at(map.idx_v(c)):
+				var v: Visitor = g
+				if not v.hidden and not v.bus_walk and v._drawn and inside.call(v.shown_at()):
+					who = "guest %s" % v.name
+	for w: Node3D in Drive.people_on_foot():
+		if Drive.overhead(w.position):
+			continue
+		if inside.call(w.position):
+			who = "staff %s" % (w as StaffWalker).status
+	var pl: Player = Game.player
+	if pl != null and pl.exposed() and pl.driving == null and not Drive.overhead(pl.position) and inside.call(pl.position):
+		who = "the owner"
+	if who == "":
+		return
+	s["people"] = int(s.get("people", 0)) + 1
+	if _log:
+		print("VBODY person: %s tick %d at %s speed %.1f steer %.2f %s at %.1f ahead %.1f right (status %s)" % [kind, _ticks, c0, d.speed, d.steer, who, where[0], where[1], d.owner.get("status")])
 
 
 ## --vbodylog: one line per overlap, from its first tick to its last.
@@ -157,8 +216,10 @@ func _report() -> void:
 	for kind: String in _by:
 		var s: Dictionary = _by[kind]
 		var w: Array = _worst.get(kind, [0.0, Vector2i.ZERO, 0])
-		print("VBODY %-12s %6d ticks (%d moving, %.0f m on its way): drawn body over a fence %d ticks, deepest %.2f m (cell %s, tick %d); flanks to %.2f m over %d ticks, deepest %.2f m, and %d ticks squeezing past" % [
-			kind, s["ticks"], s["moving"], s["meters"], s["over"], s["deep"], w[1], w[2], 0.75, s["over_side"], s["deep_side"], int(s.get("sq_ticks", 0))])
+		print("VBODY %-12s %6d ticks (%d moving, %.0f m on its way): drawn body over a fence %d ticks, deepest %.2f m (cell %s, tick %d); flanks to %.2f m over %d ticks, deepest %.2f m, and %d ticks squeezing past; someone on foot inside it while it rolled %d ticks" % [
+			kind, s["ticks"], s["moving"], s["meters"], s["over"], s["deep"], w[1], w[2], 0.75, s["over_side"], s["deep_side"], int(s.get("sq_ticks", 0)), int(s.get("people", 0))])
+		# People inside are reported, not yet a failure (see the handoff
+		# vehicle-people-buildings.md, Left).
 		if int(s["over_side"]) > 0:
 			ok = false
 	for line in _stuck:
@@ -322,7 +383,7 @@ func draw_map(at: Vector2i, r: int) -> void:
 				w = "g" if map.gate_between(c, left) else "|"
 			var ch := "."
 			if map.building_at(c) != null:
-				ch = "B"
+				ch = map.building_at(c).type.substr(0, 1).to_upper()
 			elif map.is_road(c):
 				ch = "R"
 			elif map.path[map.idx_v(c)] != 0:

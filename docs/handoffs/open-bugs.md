@@ -18,7 +18,7 @@ On `dev` after the feeder commit, the showcase `--ticks=300` line did not move w
 
 ## Done
 
-Not on `dev` as code. Stepping and feeders are. The vehicle diff and the untested yield and camera diff are the two patches named in `docs/handoffs/vehicle-people-buildings.md`. Item-26 is the carry-on.
+People, staff and repair parking are in the people commit of item-26. Routing weights, walls, guests yielding and the jeep camera are still ahead. Details in `docs/handoffs/vehicle-people-buildings.md`.
 
 ## Measured
 

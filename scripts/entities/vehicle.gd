@@ -929,6 +929,32 @@ func _shut_in() -> bool:
 	return true
 
 
+## Where a crew parks to work on building `b`, best first (Matt, 2026-12-15:
+## vehicles drove through buildings): on the road or path it faces where
+## there is one, else any ground beside it, and of those where its body has
+## the most room (fewest built cells round it), then the nearest. Not the
+## gap behind a row of stalls a truck cannot turn into.
+func _work_cells(b: Building) -> Array[Vector2i]:
+	var map := Game.map
+	var cells: Array[Vector2i] = []
+	for kind: String in ["road", "staff", "dino"]:
+		cells = map.access_cells(b, kind).duplicate()
+		if not cells.is_empty():
+			break
+	var here := cell()
+	var score := {}
+	for c in cells:
+		var built := 0
+		for dz in range(-1, 2):
+			for dx in range(-1, 2):
+				var o := c + Vector2i(dx, dz)
+				if map.in_bounds(o) and map.building_at(o) != null:
+					built += 1
+		score[c] = built * 10000 + (c - here).length_squared()
+	cells.sort_custom(func(a: Vector2i, c: Vector2i) -> bool: return int(score[a]) < int(score[c]))
+	return cells
+
+
 func _process_ranger(dt: float) -> void:
 	var map := Game.map
 	if _docking and not job.is_empty():
@@ -996,11 +1022,16 @@ func _process_ranger(dt: float) -> void:
 			status = "Fixing the %s" % b.display_name()
 			if phase == "go":
 				if _route.is_empty() and _flat_dist(b.center()) > maxf(b.size.x, b.size.y) * Game.CELL:
-					var near := map.access_cells(b, "dino")
+					var near := _work_cells(b)
 					if near.is_empty() or not _go_to(near[0]):
-						# Nowhere to park beside it: work from where the jeep can get closest.
-						position = Vector3(b.center().x, position.y, b.center().z)
-						_halt()
+						# No way to drive there, or it is there already: work from
+						# beside it, where the crew can get closest. Never put down
+						# inside it (Matt, 2026-12-15: vehicles in buildings).
+						var at := near[0] if not near.is_empty() else map.nearest_walkable(map.world_to_cell(b.center()), 12)
+						if at != ParkMap.NO_CELL and cell() != at:
+							var c := map.cell_center(at)
+							position = Vector3(c.x, position.y, c.z)
+							_halt()
 				if _drive(dt, SPEED):
 					phase = "work"
 					_timer = 6.0
@@ -1374,7 +1405,8 @@ func _call_at(stop: Building) -> void:
 	_clear_doors()
 	phase = "dwell"
 	var at := Game.map.cell_center(Game.staff.stop_road_cell(stop))
-	if pilot == null and Vector2(at.x - position.x, at.z - position.z).length() > 14.0:
+	var dist := Vector2(at.x - position.x, at.z - position.z).length()
+	if pilot == null and dist > 14.0:
 		# No way there (the road is cut, or the stop is on land of its own):
 		# nobody gets on or off from afar. It goes on to the next stop.
 		_timer = 2.0

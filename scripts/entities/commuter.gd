@@ -403,6 +403,12 @@ func board(bus: Vehicle, way: Array[Vector3]) -> void:
 	status = _purpose() + ": getting on the bus"
 
 
+## Not on foot while the bus has him (getting on, aboard, getting off): a
+## vehicle does not wait for him (`StaffWalker.on_foot`).
+func on_foot() -> bool:
+	return visible and ride != Ride.BOARDING and ride != Ride.ABOARD and ride != Ride.ALIGHT
+
+
 ## Aboard at once (the owner at the wheel, or he took too long to the door).
 func board_now(bus: Vehicle) -> void:
 	_on = bus

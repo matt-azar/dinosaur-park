@@ -16,8 +16,16 @@ extends RefCounted
 ##
 ## What is in the way (`_scan`, a few times a second): other vehicles ahead
 ## in its corridor (it follows at their speed, or waits and then goes round a
-## parked one), guests on foot and dinosaurs (it stops, then edges past if
-## they do not move).
+## parked one), people on foot and dinosaurs (it stops, then edges past if
+## they do not move). People (Matt, 2026-12-15: "Vehicles are still able to
+## drive through people and buildings") are guests, staff on foot and the
+## owner, anywhere across its width and `PERSON_SIDE` more (`_people_ahead`),
+## behind it too while it backs up. After 4 s it edges past whoever is still
+## there, at 1.2 m/s (`_creep`), and keeps doing so while people are the thing
+## in front: a crowd replaces the person before a fresh wait can finish.
+## Guests are drawn stepping out (`part_guests`). Staff are asked to step
+## aside after 1 s (`StaffWalker.make_way`). A bus treats someone waiting to
+## board it, already at that stop, as the stop (`_pulled_up`).
 ##
 ## If the arc would take it into water or a building, or it makes no headway,
 ## it falls back to following the route line exactly for a few seconds
@@ -159,6 +167,10 @@ var _gap_drive: Drive:
 	set(v):
 		_gap_ref = weakref(v) if v != null else null
 var _oncoming := false
+## The person `_gap` is to (a Visitor, StaffWalker or the Player), held
+## weakly, and whether it is a guest (whom it may edge past).
+var _gap_person: WeakRef = null
+var _gap_guest := false
 var _pass := 0.0
 var _creep := 0.0
 var _rail := 0.0
@@ -289,8 +301,9 @@ func idle(dt: float) -> void:
 
 ## The owner at the wheel (Player.busy "drive"): `throttle` 1 forward, -1 brake
 ## and then reverse; `turn` 1 left, -1 right. Same car as `drive` (it rolls only
-## where it points and stops at water and buildings), but no lanes and no
-## looking out, except that it will not run a guest down.
+## where it points and stops at water and buildings), but no
+## lanes and no looking out, except that it will not run anyone down: a guest,
+## staff or anyone else on foot ahead, or behind as it backs up.
 func manual(throttle: float, turn: float, dt: float, top: float) -> void:
 	var map := Game.map
 	held = 0.0
@@ -306,12 +319,20 @@ func manual(throttle: float, turn: float, dt: float, top: float) -> void:
 		speed = move_toward(speed, 0.0, 2.5 * dt)
 	if speed > 0.0:
 		speed = minf(speed, maxf(fast, speed - brake * dt))
-		# Somebody on foot just ahead: it stops (back up to go round).
-		var d := length * 0.5 + 0.8 + speed * 0.5
-		var ahead := map.world_to_cell(Vector3(owner.position.x + sin(heading) * d, 0.0, owner.position.z + cos(heading) * d))
-		if ahead != here and map.in_bounds(ahead) and not ParkSim.people_at(map.idx_v(ahead)).is_empty():
-			speed = move_toward(speed, 0.0, brake * 2.5 * dt)
-			waiting_for = PERSON
+	if absf(speed) > 0.01:
+		# Somebody on foot in its way, ahead or (backing) behind, anywhere
+		# across its width: it stops short of him (back up or go round). A
+		# guest, a member of staff or anyone else on foot.
+		_gap = INF
+		_gap_person = null
+		_gap_guest = false
+		var way := signf(speed)
+		_people_ahead(owner.position, Vector2(sin(heading), cos(heading)) * way, length * 0.5 + 1.2 + absf(speed) * 0.6)
+		if _gap < INF:
+			var safe := sqrt(2.0 * brake * 2.5 * maxf(0.0, _gap - 0.4))
+			if absf(speed) > safe:
+				speed = way * safe
+				waiting_for = PERSON
 	reversing = speed < -0.1
 	if fences and gates:
 		_owner_gates()
@@ -563,12 +584,76 @@ func _plan_way(entry: Vector3, face: float, tail: Array[Vector3]) -> bool:
 ## found in the way (`top` when the way is clear). The same following gap as
 ## the ordinary drive.
 func _way_speed(top: float) -> float:
+	return minf(top, _gap_cap())
+
+
+## How fast it may go and still stop short of what `_scan` found in the way
+## (INF when nothing is, or it is going round a vehicle).
+func _gap_cap() -> float:
 	if _gap >= INF or (_gap_drive != null and _pass > 0.0):
-		return top
+		return INF
 	var safe := _gap_speed + sqrt(2.0 * brake * 0.6 * maxf(0.0, _gap - 1.2))
 	if _gap_drive == null and _creep > 0.0:
-		safe = maxf(safe, 1.2)
-	return minf(top, maxf(0.0, safe))
+		safe = maxf(safe, 1.2)   # someone on foot it has waited for: edge past
+	return maxf(0.0, safe)
+
+
+## Stood `held` seconds for someone on foot in its way (`blocker`). After 4 s
+## it edges past at 1.2 m/s (`_creep`), guest or staff: a crowd replaces the
+## person before a fresh 4 s can finish, and shifting a lane (`_pass`) still
+## left him inside the corridor, so the bus never moved. Staff are asked to
+## step aside after a second (`StaffWalker.make_way`) and the creep keeps
+## going while anyone on foot is still the thing in front. `_pass` is for a
+## parked vehicle.
+func _wait_person() -> void:
+	var who := blocker()
+	if _boarding(who):
+		# He is waiting for this bus. Going round him (`_pass`) steers away
+		# from the stop. The doors open once the bus is close (`_pulled_up`).
+		_pass = 0.0
+		return
+	if who is StaffWalker and held > 1.0:
+		(who as StaffWalker).make_way(self)
+	if held > 4.0 or _creep > 0.0:
+		_creep = maxf(_creep, 2.0)
+		if held > 4.0:
+			held = 0.0
+
+
+## True when `who` is waiting to get on this bus at the stop it is driving to
+## (a commuter, a guest or the owner). Anyone else in the way is not.
+func _boarding(who: Object) -> bool:
+	if who == null:
+		return false
+	var bus := owner as Vehicle
+	if bus == null or bus.kind != "bus" or not is_instance_valid(bus._stop):
+		return false
+	var stop: Building = bus._stop
+	var line := -1
+	if Game.staff != null:
+		var ln: BusLines.Line = Game.staff.bus.line_of(bus)
+		if ln != null:
+			line = ln.id
+	if who is Commuter:
+		return (who as Commuter).waiting_at(stop, line)
+	if who is Visitor:
+		return (who as Visitor).waiting_for_bus(stop, line)
+	var pl := Game.player
+	return pl != null and who == pl and pl.busy == "bus_wait" and pl.wait_stop == stop
+
+
+## The bus has stopped short of a passenger who is already at the stop it is
+## driving to, close enough that the doors can open (`Vehicle._call_at` still
+## takes people on within 14 m of the road cell).
+func _pulled_up(route: Array[Vector3], remain: float) -> bool:
+	if remain > 14.0 or route.is_empty():
+		return false
+	var who := blocker()
+	if not _boarding(who):
+		return false
+	var end := route[route.size() - 1]
+	var at: Vector3 = who.position
+	return Vector2(at.x - end.x, at.z - end.z).length() <= 6.0
 
 
 ## One step along the way: 1 once at its end, -1 if its body is stopped by a
@@ -585,13 +670,13 @@ func _way_step(dt: float, top: float) -> int:
 			_pass = 5.0
 			held = 0.0
 			cap = top
-		elif _gap_drive == null and held > 4.0:
-			_creep = 4.0
-			held = 0.0
-			cap = maxf(cap, 1.2)
 		else:
-			speed = move_toward(speed, 0.0, brake * dt)
-			return 0
+			if _gap_drive == null:
+				_wait_person()
+			cap = _way_speed(top)
+			if cap < 0.3:
+				speed = move_toward(speed, 0.0, brake * dt)
+				return 0
 	else:
 		held = maxf(0.0, held - dt * 2.0)
 	if _way_back > 0.0:
@@ -875,7 +960,7 @@ func _step(route: Array[Vector3], dt: float, top: float) -> bool:
 		return false
 	if _rail > 0.0:
 		_rail -= dt
-		var done := _on_rails(route, dt, minf(minf(vmax, 5.0), _gate_cap(pos)))
+		var done := _on_rails(route, dt, minf(minf(minf(vmax, 5.0), _gate_cap(pos)), _gap_cap()))
 		if _rail_blocked and _near_enough(route):
 			return true
 		if _rail_blocked and _fenced_t > 1.0:
@@ -991,18 +1076,27 @@ func _step(route: Array[Vector3], dt: float, top: float) -> bool:
 		if gate_cap < 0.5 and absf(speed) < 0.4:
 			waiting_for = GATE
 	var blocked := false
-	if _gap < INF and not (_gap_drive != null and _pass > 0.0):
-		var safe := _gap_speed + sqrt(2.0 * brake * 0.6 * maxf(0.0, _gap - 1.2))
-		if _gap_drive == null and _creep > 0.0:
-			safe = maxf(safe, 1.2)   # they are not moving: edge past
-		if safe < want:
-			want = safe
-			blocked = safe < 0.5
+	var gap_cap := _gap_cap()
+	if gap_cap < want:
+		want = gap_cap
+		blocked = gap_cap < 0.5
 	if blocked and absf(speed) < 0.4:
 		held += dt
 		if _gap_drive != null and held > 1.0 and remain < 9.0 and absf(_gap_drive.speed) < 0.3:
 			# Someone is parked where we were going: this is near enough.
 			route.clear()
+			return true
+		if _gap_drive == null and held > 2.0 and remain < length * 0.5 + 2.0:
+			# People stand where we were going (waiting at a bus stop, by a
+			# building): this is near enough too.
+			route.clear()
+			return true
+		if _gap_drive == null and _pulled_up(route, remain):
+			# Someone waiting to board this bus is standing by the stop, and
+			# the gap to him leaves the bus short of where the doors open.
+			# Going round him drives away from the stop. This is the stop.
+			route.clear()
+			speed = 0.0
 			return true
 		waiting_for = VEHICLE if _gap_drive != null else PERSON
 		if _gap_drive != null:
@@ -1013,13 +1107,27 @@ func _step(route: Array[Vector3], dt: float, top: float) -> bool:
 			if held > (1.5 if first else 6.0):
 				_pass = 5.0
 				held = 0.0
-		elif held > 4.0:
-			_creep = 4.0
-			held = 0.0
+		else:
+			_wait_person()
+	elif _gap_drive == null and blocker() != null and _gap < 3.0 and absf(speed) < 0.8:
+		# The gap opens and shuts as people walk through. That used to decay
+		# `held` and the 4 s never arrived, so a bus stood in a crowd.
+		held += dt
+		waiting_for = PERSON
+		_wait_person()
+	elif _creep > 0.0 and _gap_drive == null and blocker() != null and _gap < 3.0:
+		_wait_person()
 	else:
 		held = maxf(0.0, held - dt * 2.0)
 	if reversing:
-		want = -2.5
+		# Backing up: no faster than it can stop short of someone behind. Held
+		# there a while, it stops backing and tries forward.
+		want = -minf(2.5, gap_cap)
+		if gap_cap < 0.3 and held > 2.0:
+			_reverse = 0.0
+			_backing = false
+			_back_wait = 3.0
+			held = 0.0
 	elif fences:
 		# A fence its arc runs into within its stopping distance: it brakes
 		# to stop short of it (and the steering takes it round if it can).
@@ -1053,7 +1161,10 @@ func _step(route: Array[Vector3], dt: float, top: float) -> bool:
 			# at the nearest angle that keeps its whole width clear, else its
 			# body (`body_shape`, the flanks counted only so far), or it stops
 			# there.
-			var s := _steer_clear(pos, h0, dt, steer, true)
+			# Its whole width is kept clear only by a small turn of the wheels:
+			# a swerve the other way (out of a bus stop beside a building, onto
+			# the footpath) is worse than brushing it with a flank.
+			var s := _steer_clear(pos, h0, dt, steer, true, FULL_TURN)
 			if s == INF:
 				s = steer if f >= 1.0 else _steer_clear(pos, h0, dt, steer)
 			if s == INF:
@@ -1307,6 +1418,9 @@ func _on_rails(route: Array[Vector3], dt: float, top: float) -> bool:
 ## line). Its flank may brush a fence by the rest of its width; its nose,
 ## tail and the corners there never go over one.
 const SIDE_MOST := 0.75
+## The most the wheels turn from where they are to keep its whole width off
+## a fence or a building (`_step`), radians.
+const FULL_TURN := 0.3
 ## Meters added before and behind it: the bumpers stop short of the rails.
 const BUMPER := 0.2
 
@@ -1347,15 +1461,15 @@ func over_fence(at_wheel := false) -> bool:
 	return fences and Game.map.body_fence(owner.position.x, owner.position.z, heading, body_shape(), _body_mode(at_wheel)) > 0.0
 
 
-## The wheels' angle, nearest `want`, at which this step's arc from `pos`
-## facing `h0` keeps its body (with `full` its whole width) off the fences
-## and out of walls; INF if none.
-func _steer_clear(pos: Vector3, h0: float, dt: float, want: float, full := false) -> float:
+## The wheels' angle, nearest `want` and at most `most` radians from it, at
+## which this step's arc from `pos` facing `h0` keeps its body (with `full`
+## its whole width) off the fences and buildings; INF if none.
+func _steer_clear(pos: Vector3, h0: float, dt: float, want: float, full := false, most := INF) -> float:
 	var map := Game.map
 	var c0 := map.world_to_cell(pos)
 	var tries: Array[float] = []
 	var k := 0.0
-	while k <= 2.0 * lock + 0.001:
+	while k <= minf(2.0 * lock, most) + 0.001:
 		for s: float in [want + k, want - k]:
 			if absf(s) <= lock + 0.001 and not tries.has(s):
 				tries.append(s)
@@ -1732,11 +1846,15 @@ func _scan(route: Array[Vector3]) -> void:
 	_gap = INF
 	_gap_speed = 0.0
 	_gap_drive = null
+	_gap_person = null
+	_gap_guest = false
 	_oncoming = false
 	# A way leg backs up with the nose still pointing forward, so look the way
-	# it is moving. Backing up to turn round (not on a way) is unchanged.
+	# it is moving. Backing up to turn round (not on a way) looks behind only
+	# for people.
 	var along_way := _way_back > 0.0 or (reversing and _way_going())
 	if reversing and not along_way:
+		_people_ahead(pos, -fwd, length * 0.5 + 3.0)
 		return
 	if along_way:
 		fwd = -fwd
@@ -1770,36 +1888,12 @@ func _scan(route: Array[Vector3]) -> void:
 			_gap = gap
 			_gap_speed = maxf(0.0, o.speed * facing)
 			_gap_drive = o
-	# People on foot: the path cells our nose is about to cross.
-	var d := length * 0.5
-	var seen := -1
-	while d < reach:
-		var q := Vector3(pos.x + fwd.x * d, 0.0, pos.z + fwd.y * d)
-		var c := map.world_to_cell(q)
-		d += 1.5
-		if not map.in_bounds(c):
-			break
-		var ci := map.idx_v(c)
-		if ci == seen:
-			continue
-		seen = ci
-		if map.bridge[ci] & ParkMap.BRIDGE_OVER != 0:
-			continue   # they are up on the footbridge over the road
-		for who in ParkSim.people_at(ci):
-			if not is_instance_valid(who):
-				continue
-			var v: Visitor = who
-			if v.hidden:
-				continue
-			var rel := Vector2(v.position.x - pos.x, v.position.z - pos.z)
-			var ahead := rel.dot(fwd)
-			if ahead <= 0.0 or absf(rel.dot(right)) > half + 0.4:
-				continue
-			var gap := ahead - length * 0.5
-			if gap < _gap:
-				_gap = gap
-				_gap_speed = 0.0
-				_gap_drive = null
+	# People on foot, anywhere across its width, along the way it will go:
+	# round the bend ahead, in its lane, not straight on over the kerb.
+	var line := PackedVector2Array()
+	if not along_way and not _way_going() and _rail <= 0.0 and not route.is_empty():
+		line = _line_ahead(route, pos, minf(reach, _remaining(route, pos) + length * 0.5))
+	_people_ahead(pos, fwd, reach, line)
 	if not heeds_animals:
 		return
 	for dn in Game.dinosaurs:
@@ -1819,13 +1913,266 @@ func _scan(route: Array[Vector3]) -> void:
 			_gap_drive = null
 
 
+## Meters each side of its width in which someone on foot counts as in its
+## way: a guest is drawn across the path from where he is simulated
+## (`Crowd`), and staff and the owner have bodies of their own.
+const PERSON_SIDE := 0.4
+## Half a person's depth, meters: the gap is to the near side of him.
+const PERSON_HALF := 0.3
+## Meters behind its nose that someone beside it no longer counts as in its
+## way: going on does not reach him (someone waiting at a bus stop beside a
+## bus that is leaving), and holding still would not get him out of it.
+const PERSON_NOSE := 0.5
+
+
+## The nearest person on foot ahead of its middle, within `reach` meters and
+## across its width and `PERSON_SIDE` more: guests where the simulation has
+## them, staff on foot and the owner. Along `line` (its middle and points on
+## its route ahead, `_line_ahead`) when there is one, else straight on along
+## `fwd`. Sets `_gap` (from its bumper), `_gap_person` and `_gap_guest` if he
+## is nearer than what `_gap` holds. Every cell the strip touches is looked
+## in, not only those under its middle (Matt, 2026-12-15: a guest beside the
+## middle line was never seen, and staff and the owner not at all).
+func _people_ahead(pos: Vector3, fwd: Vector2, reach: float, line := PackedVector2Array()) -> void:
+	var map := Game.map
+	if line.size() < 2:
+		line = PackedVector2Array([Vector2(pos.x, pos.z), Vector2(pos.x + fwd.x * reach, pos.z + fwd.y * reach)])
+	var wide := width * 0.5 + PERSON_SIDE
+	var front := length * 0.5 + PERSON_HALF
+	var seen := PackedInt32Array()
+	for k in line.size() - 1:
+		var a := line[k]
+		var ab := line[k + 1] - a
+		var l := ab.length()
+		if l < 0.01:
+			continue
+		var dir := ab / l
+		var side := Vector2(-dir.y, dir.x)
+		var d := 0.0
+		while d <= l + 1.49:
+			var at := a + dir * minf(d, l)
+			for o: float in [-wide, 0.0, wide]:
+				var c := map.world_to_cell(Vector3(at.x + side.x * o, 0.0, at.y + side.y * o))
+				if not map.in_bounds(c):
+					continue
+				var ci := map.idx_v(c)
+				if seen.has(ci):
+					continue
+				seen.append(ci)
+				if map.bridge[ci] & ParkMap.BRIDGE_OVER != 0:
+					continue   # they are up on the footbridge over the road
+				for who in ParkSim.people_at(ci):
+					var v: Visitor = who
+					if v.hidden or v.bus_walk:
+						continue
+					_person_on(v, v.position, line, wide, front, true)
+			d += 1.5
+	for w: Node3D in people_on_foot():
+		if not overhead(w.position):
+			_person_on(w, w.position, line, wide, front, false)
+	var pl: Player = Game.player
+	if pl != null and pl.exposed() and pl.driving == null and not overhead(pl.position):
+		_person_on(pl, pl.position, line, wide, front, false)
+
+
+## Whether someone at `at` is up on a footbridge over a road (vehicles pass
+## under him).
+static func overhead(at: Vector3) -> bool:
+	var map := Game.map
+	var c := map.world_to_cell(at)
+	return map.in_bounds(c) and map.bridge[map.idx_v(c)] & ParkMap.BRIDGE_OVER != 0
+
+
+## `who` at `at` against the strip `wide` meters each side of `line`: how
+## far along it he is, if he is ahead of its start, and the gap to him.
+func _person_on(who: Object, at: Vector3, line: PackedVector2Array, wide: float, front: float, guest: bool) -> void:
+	var p := Vector2(at.x, at.z)
+	var lo := line[0]
+	var hi := line[line.size() - 1]
+	var span := 0.0
+	for k in line.size() - 1:
+		span += line[k].distance_to(line[k + 1])
+	# Nowhere near the strip: most people.
+	if p.distance_to(lo) > span + wide and p.distance_to(hi) > span + wide:
+		return
+	var best := INF
+	var along := 0.0
+	var behind := false
+	var run := 0.0
+	for k in line.size() - 1:
+		var a := line[k]
+		var ab := line[k + 1] - a
+		var l2 := ab.length_squared()
+		var t := 0.0 if l2 < 1e-6 else (p - a).dot(ab) / l2
+		var raw := t
+		t = clampf(t, 0.0, 1.0)
+		var d2 := p.distance_squared_to(a + ab * t)
+		if d2 < best:
+			best = d2
+			along = run + sqrt(l2) * t
+			behind = k == 0 and raw <= 0.0
+		run += sqrt(l2)
+	if behind or best > wide * wide or along < front - PERSON_HALF - PERSON_NOSE:
+		return
+	var gap := along - front
+	if gap < _gap:
+		_gap = gap
+		_gap_speed = 0.0
+		_gap_drive = null
+		_gap_person = weakref(who)
+		_gap_guest = guest
+
+
+## Its middle, then points `LINE_STEP` meters apart along its route ahead,
+## moved over into its lane, out to `reach` meters: the way its body will go
+## (`_people_ahead`).
+const LINE_STEP := 1.5
+
+func _line_ahead(route: Array[Vector3], pos: Vector3, reach: float) -> PackedVector2Array:
+	var out := PackedVector2Array([Vector2(pos.x, pos.z)])
+	var d := LINE_STEP
+	while true:
+		var a := _ahead(route, pos, minf(d, reach))
+		var q: Vector3 = a[0]
+		var dir: Vector3 = a[1]
+		out.append(Vector2(q.x - dir.z * lane, q.z + dir.x * lane))
+		if d >= reach:
+			break
+		d += LINE_STEP
+	return out
+
+
+## Staff on foot to look out for (`Staff.walkers()` and the cleaners), those
+## out of doors: one list a tick for every vehicle.
+static var _walkers: Array[Node3D] = []
+static var _walkers_tick := -1
+
+static func people_on_foot() -> Array[Node3D]:
+	if _walkers_tick == Sim.tick:
+		return _walkers
+	_walkers_tick = Sim.tick
+	_walkers.clear()
+	if Game.staff == null:
+		return _walkers
+	var every: Array = Game.staff.walkers()
+	every.append_array(Game.staff.cleaners)
+	for x: Variant in every:
+		var w := Game.live(x) as StaffWalker
+		if w != null and w.on_foot():
+			_walkers.append(w)
+	return _walkers
+
+
+## Moving vehicles as boxes, one list a tick, for people on foot to keep out
+## of (`in_the_way`): [middle, forward, meters ahead, meters behind, half
+## width] each.
+static var _boxes: Array = []
+static var _boxes_tick := -1
+## Meters round a moving vehicle that someone on foot keeps clear of, and
+## seconds of its speed more ahead of it.
+const KEEP_CLEAR := 0.4
+const KEEP_AHEAD := 0.6
+
+## Whether `at` is in the way of a moving vehicle: inside its body, a little
+## round it or just ahead of it. Staff on foot wait at the curb rather than
+## step there (`StaffWalker._walk`; Matt, 2026-12-15: "Vehicles are still
+## able to drive through people": they walked into its flank, where a
+## vehicle does not look). Vehicles standing still, a vehicle held up by
+## him included, are not in the way.
+static func in_the_way(at: Vector3) -> bool:
+	if _boxes_tick != Sim.tick:
+		_boxes_tick = Sim.tick
+		_boxes.clear()
+		for d in all:
+			if is_instance_valid(d.owner) and d.owner.visible and absf(d.speed) > 0.3:
+				var p := d.owner.position
+				_boxes.append([Vector2(p.x, p.z), Vector2(sin(d.heading), cos(d.heading)),
+					d.length * 0.5 + KEEP_CLEAR + maxf(0.0, d.speed) * KEEP_AHEAD,
+					d.length * 0.5 + KEEP_CLEAR + maxf(0.0, -d.speed) * KEEP_AHEAD,
+					d.width * 0.5 + KEEP_CLEAR])
+	for b: Array in _boxes:
+		var rel := Vector2(at.x, at.z) - (b[0] as Vector2)
+		var fwd: Vector2 = b[1]
+		var u := rel.dot(fwd)
+		if u < float(b[2]) and u > -float(b[3]) and absf(rel.dot(Vector2(-fwd.y, fwd.x))) < float(b[4]):
+			return true
+	return false
+
+
+## The person it is held up by just now (`_gap_person`), or null.
+func blocker() -> Object:
+	if _gap_person == null:
+		return null
+	return _gap_person.get_ref()
+
+
+## Meters guests are drawn clear of a vehicle's body (`part_guests`), beyond
+## its flanks and bumpers.
+const PART_SIDE := 0.35
+const PART_END := 0.5
+## Seconds of its speed further ahead that guests are drawn aside.
+const PART_AHEAD := 0.5
+
+
+## Guests whose drawn place would be in a vehicle's body step out of it to
+## the nearer side, in the drawing only, as guests ease apart from each other
+## (`push_to`; the guest kernel's `index` sets it a tick and this adds to it
+## after). The simulation keeps them where they were: a vehicle stops for
+## them (`_people_ahead`) and only edges past (`_creep`) once they have
+## stood in its way a while, and they are drawn out of its way as it comes.
+## Not one walking to a bus door (`bus_walk`), nor one at an exact place in a
+## queue (the guest kernel ignores the push there).
+static func part_guests() -> void:
+	var map := Game.map
+	if map == null:
+		return
+	for d in all:
+		if not is_instance_valid(d.owner) or not d.owner.visible:
+			continue
+		var p := d.owner.position
+		var fwd := Vector2(sin(d.heading), cos(d.heading))
+		var right := Vector2(-fwd.y, fwd.x)
+		var hl := d.length * 0.5 + BUMPER + PART_END
+		# Further ahead the faster it goes: a guest is drawn aside before it
+		# reaches him, not as it does (the drawing eases over a third of a second).
+		var ahead := hl + maxf(0.0, d.speed) * PART_AHEAD
+		var behind := hl + maxf(0.0, -d.speed) * PART_AHEAD
+		var hw := d.width * 0.5 + PART_SIDE
+		var r := maxf(ahead, behind) + 1.0
+		var c0 := map.world_to_cell(Vector3(p.x - r, 0.0, p.z - r))
+		var c1 := map.world_to_cell(Vector3(p.x + r, 0.0, p.z + r))
+		for cz in range(maxi(c0.y, 0), mini(c1.y, map.n - 1) + 1):
+			for cx in range(maxi(c0.x, 0), mini(c1.x, map.n - 1) + 1):
+				var ci := cz * map.n + cx
+				if map.bridge[ci] & ParkMap.BRIDGE_OVER != 0:
+					continue
+				for who in ParkSim.people_at(ci):
+					var v: Visitor = who
+					if v.hidden or v.bus_walk:
+						continue
+					var place := v._place
+					var push := v.push_to
+					var rel := Vector2(v.position.x + place.x + push.x - p.x, v.position.z + place.y + push.y - p.z)
+					var u := rel.dot(fwd)
+					var side := rel.dot(right)
+					if u >= ahead or u <= -behind or absf(side) >= hw:
+						continue
+					var way := signf(side)
+					if way == 0.0:
+						way = 1.0 if v.get_instance_id() & 1 == 0 else -1.0
+					v.push_to = push + right * (way * hw - side)
+
+
 ## Where something at `at` steps to get off moving vehicle `v`'s line: to the
 ## side it is on, clear of the vehicle's width and `girth` more. Goats, pigs
 ## and dinosaurs alike (Matt, 2026-12-13: dinosaurs stepped straight away
-## from a vehicle, which could send one ahead of it down the road).
+## from a vehicle, which could send one ahead of it down the road), and staff
+## on foot (`StaffWalker.make_way`, with less `room` and `extra`: a person
+## steps just clear of it).
+## `far`: to the other side instead, for when the near one has no room.
 ## Vector3.INF when it need not move: the vehicle is past it, or it is
 ## already off the line.
-static func aside(v: Node3D, at: Vector3, girth := 0.0) -> Vector3:
+static func aside(v: Node3D, at: Vector3, girth := 0.0, room := 4.0, extra := 2.0, far := false) -> Vector3:
 	var off := Vector3(at.x - v.position.x, 0, at.z - v.position.z)
 	var fwd := v.global_transform.basis.z.normalized()
 	fwd.y = 0.0
@@ -1835,7 +2182,10 @@ static func aside(v: Node3D, at: Vector3, girth := 0.0) -> Vector3:
 	if fwd.dot(off) < -2.0:
 		return Vector3.INF          # it is past
 	var d: Drive = v.get("drive")
-	var clear := (d.width * 0.5 + 4.0 if d != null else 5.0) + girth
-	if absf(side.dot(off)) > clear:
+	var clear := (d.width * 0.5 if d != null else 1.0) + room + girth
+	var s := absf(side.dot(off))
+	if s > clear:
 		return Vector3.INF          # already off its line
-	return at + side * (clear - absf(side.dot(off)) + 2.0)
+	if far:
+		return at - side * (clear + s + extra)
+	return at + side * (clear - s + extra)

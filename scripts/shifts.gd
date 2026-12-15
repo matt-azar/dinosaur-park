@@ -72,7 +72,8 @@ func sim_tick(dt: float) -> void:
 		return
 	for c: Commuter in commuters.duplicate():   # (one who gets home leaves the list)
 		if is_instance_valid(c) and not c.is_queued_for_deletion():
-			c.sim_tick(dt)
+			if not c.stepping_aside(dt):   # standing aside for a vehicle (StaffWalker.make_way)
+				c.sim_tick(dt)
 			c.ticked()
 	_tick -= dt
 	if _tick > 0.0:

@@ -132,6 +132,8 @@ func sim_tick(dt: float) -> void:
 	GuestDraw.update_eyes()
 	t0 = Sim.clock()
 	k.index(map.n, Game.CELL, PERSONAL_SPACE, PUSH_MAX)
+	# Drawn out of the vehicles' bodies too (drawing only, as the push apart).
+	Drive.part_guests()
 	Sim.charge("jobs.guest index", t0)
 	Crowd.tick(dt)
 	_shows_t -= dt

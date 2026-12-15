@@ -138,23 +138,30 @@ func sim_tick(dt: float) -> void:
 		_assign("maintenance", _maintenance_jobs())
 		_update_report(0.5)
 	bus.tick(dt)
+	# One standing aside for a vehicle (`StaffWalker.make_way`) waits.
 	for c in cleaners:
-		c.sim_tick(dt)
+		if not c.stepping_aside(dt):
+			c.sim_tick(dt)
 		c.ticked()
 	for g in gardeners:
-		g.sim_tick(dt)
+		if not g.stepping_aside(dt):
+			g.sim_tick(dt)
 		g.ticked()
 	for s in surveyors:
-		s.sim_tick(dt)
+		if not s.stepping_aside(dt):
+			s.sim_tick(dt)
 		s.ticked()
 	for g in guards:
-		g.sim_tick(dt)
+		if not g.stepping_aside(dt):
+			g.sim_tick(dt)
 		g.ticked()
 	for m in managers:
-		m.sim_tick(dt)
+		if not m.stepping_aside(dt):
+			m.sim_tick(dt)
 		m.ticked()
 	for p in paleontologists:
-		p.sim_tick(dt)
+		if not p.stepping_aside(dt):
+			p.sim_tick(dt)
 		p.ticked()
 	shifts.sim_tick(dt)
 

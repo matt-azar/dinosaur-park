@@ -131,6 +131,69 @@ func home_cell() -> Vector2i:
 	return c
 
 
+## Stepping out of a vehicle's way (`make_way`): where to, and for how much
+## longer he stands aside. Not saved: a vehicle that still waits asks again.
+var _aside_to := Vector3.INF
+var _aside_t := 0.0
+## How far a person steps clear of a vehicle's flank (`Drive.aside`), meters.
+const ASIDE_ROOM := 0.6
+const ASIDE_EXTRA := 0.3
+## Seconds he stands aside at most.
+const ASIDE_FOR := 5.0
+
+
+## Out of doors on his own feet, where a vehicle must not drive through him
+## (`Drive.people_on_foot`). A commuter on a bus, or getting on or off one, is
+## the bus's.
+func on_foot() -> bool:
+	return visible
+
+
+## A vehicle held up by him (`Drive._wait_person`) asks him to step out of its
+## way (Matt, 2026-12-15: vehicles drove through people). He steps to the
+## side he is on, just clear of its width (`Drive.aside`, as goats, pigs and
+## dinosaurs do), or to the other side if he cannot stand there or a fence or
+## building is between, and stays until it is by or ASIDE_FOR seconds pass.
+## Then he goes on with what he was doing (`stepping_aside` holds the rest of
+## his tick).
+func make_way(d: Drive) -> void:
+	if _aside_t > 0.0 or not is_instance_valid(d.owner):
+		return
+	var map := Game.map
+	var c0 := cell()
+	for far: bool in [false, true]:
+		var to := Drive.aside(d.owner, position, 0.0, ASIDE_ROOM, ASIDE_EXTRA, far)
+		if to == Vector3.INF:
+			return
+		var c1 := map.world_to_cell(to)
+		var mid := c0 + (c1 - c0).sign()
+		# Onto a path (bollards too) or the road it crosses, never the grass,
+		# including when he is already off the path (Matt, 2026-12-13: staff
+		# keep to the paths). Stepping further onto the grass used to count
+		# as fine once he had left them.
+		var keeps := map.is_staff_cell(c1) or map.is_road(c1)
+		if c1 == c0 or (keeps and absi(c1.x - c0.x) <= 2 and absi(c1.y - c0.y) <= 2 and map.is_walkable(c1) and map.can_step(c0, mid) and (mid == c1 or map.can_step(mid, c1))):
+			_aside_to = to
+			_aside_t = ASIDE_FOR
+			return
+
+
+## Called first in his tick: true while he is stepping or standing aside for
+## a vehicle (the rest of the tick waits).
+func stepping_aside(dt: float) -> bool:
+	if _aside_t <= 0.0:
+		return false
+	_aside_t -= dt
+	var to := Vector3(_aside_to.x - position.x, 0.0, _aside_to.z - position.z)
+	var dist := to.length()
+	if dist > 0.02:
+		var step := minf(dist, SPEED * 1.3 * dt)
+		position += to / dist * step
+		position.y = Game.map.ground_y(position.x, position.z)
+		rotation.y = atan2(to.x, to.z)
+	return _aside_t > 0.0
+
+
 ## Walks along the route. Returns true once there is nowhere left to go.
 func _walk(dt: float, speed := SPEED) -> bool:
 	var map := Game.map
@@ -144,6 +207,11 @@ func _walk(dt: float, speed := SPEED) -> bool:
 	var to := Vector3(tgt.x - position.x, 0, tgt.z - position.z)
 	var dist := to.length()
 	var step := speed * dt
+	# A moving vehicle there: he waits for it to pass, as anyone at a curb
+	# does (`Drive.in_the_way`), unless it is on him already.
+	var next := tgt if dist <= step else position + to / maxf(dist, 0.001) * step
+	if Drive.in_the_way(next) and not Drive.in_the_way(position):
+		return false
 	if dist <= step:
 		position.x = tgt.x
 		position.z = tgt.z
