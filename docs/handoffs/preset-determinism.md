@@ -1,13 +1,13 @@
 # Preset determinism
 
-Status: open
+Status: done
 
 A graphics preset must not change the simulation. Codex (codex-30) found `--reserve --stock --ticks=600` at fixed 60 Hz printing different `TICKS` lines on Low and Medium even with `--deterministic`.
 
 ## Done
 
 - `9eae977` Claim: preset must not change the simulation.
-- The tick no longer reads the current render distance. `Dinosaur.Herd.sim_tick` passes `Settings.sim_view_distance()` (850 m, the farthest the game draws) into `dino_due`. Drawing still uses `Settings.view_distance()`. `presetpark` and `presetreserve` in `tools/test/run_all.sh` run the same ticks at Low and Ultra.
+- `1ae1403` The tick no longer reads the current render distance. `Dinosaur.Herd.sim_tick` passes `Settings.sim_view_distance()` (850 m, the farthest the game draws) into `dino_due`. Drawing still uses `Settings.view_distance()`. `presetpark` and `presetreserve` in `tools/test/run_all.sh` run the same ticks at Low and Ultra.
 
 ## Measured
 
@@ -45,7 +45,7 @@ Within each pair the two presets ran together, so the frame means are not a quie
 - The `TICKS` runs above, Low, Medium and Ultra.
 - `flock ~/.cache/dinopark-agents/suite.lock tools/test/run_all.sh -j 4 -q`: 17 of 17 passed in 1 min 34 s. Logs: `~/.cache/dinopark-agents/tmp/grok/dinopark-tests/run.m8Rox3`.
 - `flock ~/.cache/dinopark-agents/suite.lock tools/test/run_all.sh -j 4 -k 'presetpark|presetreserve'`: 2 of 2 passed in 22 s (`presetpark` 18 s, `presetreserve` 22 s). Logs: `run.Uxb24Z` in that same directory.
-- The locked full suite is next.
+- `flock ~/.cache/dinopark-agents/suite.lock tools/test/run_all.sh -j 4`: 122 of 122 passed in 9 min 18 s. Logs: `run.b9HYKn` in that same directory.
 
 ## Left
 
