@@ -1,10 +1,10 @@
 # Flocks at close range (codex-32)
-Status: open
+Status: done
 
 ## Done
 
 - 17c021a claimed the birds, shader and notes. d849486 added the local comparison driver to the claim.
-- Rebuilt the circling birds and their wing motion. Kept the same four flocks, scale, flight paths, visibility switch and shadow settings.
+- 28a3adc rebuilt the circling birds and their wing motion. Kept the same four flocks, scale, flight paths, visibility switch and shadow settings.
 
 ## Measured
 
@@ -28,6 +28,7 @@ Godot 4.7 on dellpc, GTX 1660 Ti, GPU lock, isolated Codex XDG folders, fixed 60
 
 - Before editing, `tools/test/run_all.sh -q -j 4` passed 17/17 on retry after an interrupted run.
 - Clean `godot --headless --path . --import`, quick tier 17/17 and `tools/test/run_all.sh -j 4 -k 'scenerytest|walktest|flytest'` 3/3.
+- At 28a3adc, `flock ~/.cache/dinopark-agents/suite.lock tools/test/run_all.sh -j 4` passed 120/120 in 8 min 50 s.
 
 ## Left
 
