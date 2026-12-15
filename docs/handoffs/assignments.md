@@ -72,7 +72,7 @@ Matt, 21:51 UTC: Codex has shown it knows its way around this codebase, so it ge
 ## Codex
 
 Task: codex-19
-Status: ready
+Status: claimed
 
 **Placed rocks at walking distance.** Give all five rock shapes the broad planes and layered stone of Living Paleoart. Keep sizes, placement, chunk merging and gameplay. Claim `scripts/world/rocks.gd`, `scripts/util/tex.gd` for the rock surface if needed, `docs/art-direction.md` and `docs/handoffs/paleoart-rocks.md`. Compare Low and Medium close-ups and strategy views, framecost, rendercount and TICKS. Run import, quick tier, relevant terrain and map tests and the locked full suite at four jobs.
 
