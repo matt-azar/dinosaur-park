@@ -17,6 +17,8 @@ A living to-do list, ranked by what a frame would gain (Matt, 2026-12-15 08:26 U
 5. **Tick spikes from thoughts and arrivals landing together.** Frames with `park_sim` tick 12.6, 9.0 and 7.6 ms, and `Visitor._stepped` about 1 ms a call (arrival work). These hurt the 1% low more than any mean above. Spread the work over ticks (a budget per tick) or port it with item 2. grok-21 and grok-29 (Low's tail frames) did not take them. Backlog: item-20 (Matt, 2026-12-15 20:37 UTC: yes).
 6. **Small, port when passing by.** Litter and untidy ground, about 0.09 ms together (`park_map.gd`, `grounds.gd`; `map.zig` is claimed by the vehicle work; Backlog: item-23). `Visitor._passing`. Not worth it alone: crowd queues and rails (`Crowd._line`, `Crowd._rail`, about 0.003 ms), livestock decisions (0.01-0.03 ms on the showcase).
 
+7. **Route search (small in play: routes were about 0.04% of a tick on the showcase).** Exact integer keys and a faster heap select: Backlog pool-8. Per-cell move masks: item-30, only if the real park gains. Parked from Matt's lab (`docs/perf/route-keys/pell-lab/`, 2026-12-15): pruning moves that turn back toward the parent is exact but gained nothing there (1,170 against 1,156 ms). A monotone integer queue on f is possible, because the road estimate is consistent (proof in the lab's README, `consistency.py` checks every road layout on 3 x 3 cells, 552,960 edge checks passed 21:20 UTC), but it has not been timed.
+
 ## Engine side (not ports, but less of the engine's time)
 
 - **Render CPU, 1.82 ms.** Draw calls and RIDs: see `docs/perf/rendering.md` (merging, far levels, culling).

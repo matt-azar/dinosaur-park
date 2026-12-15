@@ -1,0 +1,4 @@
+set -eu
+sed 's/gd.allocator/std.heap.c_allocator/g' "$1.zig" >route.zig
+zig build-exe bench.zig -lc -O ReleaseFast -target x86_64-linux -femit-bin="$1"
+./"$1"

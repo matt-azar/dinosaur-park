@@ -1,4 +1,4 @@
-> In the repository since 2026-12-15 for Backlog item pool-8 (`docs/handoffs/assignments.md`): this README, `Proof.md`, `pell.patch` and `bounds.py` (the proof's bound checks, `python3 bounds.py`). The benchmark scripts, the other two patches and the result logs are in Matt's project files (`route-benchmark/`), not in git.
+> In the repository since 2026-12-15 for Backlog item pool-8 (`docs/handoffs/assignments.md`): this README, `Proof.md`, `pell.patch` and `bounds.py` (the proof's bound checks, `python3 bounds.py`). The benchmark scripts, the other two patches and the result logs are in Matt's project files (`route-benchmark/`), not in git. Matt's follow-up A* experiments on top of Pell (a faster heap select, per-cell move masks, pruning) are in `pell-lab/`.
 
 # Dinosaur Park route cost experiment
 

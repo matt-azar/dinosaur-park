@@ -201,6 +201,7 @@ Handoff file: `docs/handoffs/route-keys.md`. Matt, 2026-12-15 18:34 UTC, asked f
 - Fix the comments the patch left describing the float version (`Entry`, `Node`, the costs; `value()` stays only if something still uses it). The public `route_cost` diagnostic stays a double.
 - At `Q` and `P` put a comment with the proof's bounds and its conditions: the map cap `CELLS_MOST` (2²⁰), weights 1 to 1,000 (the clamp in `map_kernel.zig`), the octile estimate and the 16× tie field. Say there that a change to any of these means rechecking `docs/perf/route-keys/Proof.md`. Make the `comptime` check use the code's own names for the cap and the weight limit, not literals.
 - `TICKS` identical byte for byte, and the route fingerprints too: route length, expansions and ordered cells for a few hundred pairs on the showcase, for dinosaur, vehicle and bus, before and after (the README says how; the benchmark hook is not in git, so write a small one in a test script loaded with `main._test_script`, or extend `--nativetest`). `--nativetest`, the quick tier and the whole suite.
+- Then, in a commit of its own, `docs/perf/route-keys/pell-lab/heap.patch` (Matt, 2026-12-15 21:14 UTC: queue it if promising). The 4-way heap picks its smallest child with two pairwise compares and one final one instead of a loop. Ties still go to the leftmost child, so the order is the same. On top of Pell it cut search time 28% on the lab's 192-cell stress map (`pell-lab/README.md`, `results.txt`). It applies to `dev`'s `route.zig` (checked 21:20 UTC, offset 4 lines). The same `TICKS` and route fingerprint checks as above, before and after.
 - A Done line in `docs/perf/zig-todo.md`, and a line in `docs/perf/map.md` on the key. Coordinator review from the diffs (native).
 
 ### item-20 · tick spikes when thoughts and arrivals land together
@@ -266,6 +267,12 @@ Matt, 2026-12-15 20:37 UTC: yes. Handoff file: `docs/handoffs/zig-litter.md`. It
 State: waiting on item-26 (`drive.gd`)
 
 Handoff file: `docs/handoffs/movement-duplicates.md`. The duplicates listed in `docs/concepts/movement.md` item 9 (`Drive.settle` against `Animals.freeBody`, `SIDE_MOST` twice, and the rest of that list): one implementation each, without losing behavior (`docs/principles.md` principle 7). `TICKS` identical where it is a pure merge, otherwise before and after lines. Coordinator review from the diffs.
+
+### item-30 · route search: cache each cell's legal moves, only if the real park gains
+State: waiting on pool-8 (Pell and the heap first)
+Suits: Grok Build
+
+Matt's lab (`docs/perf/route-keys/pell-lab/`, 2026-12-15 21:14 UTC): reading one precomputed byte per cell for the legal moves of dinosaur, vehicle and bus, instead of working them out at each expansion, cut search time a further 11% on top of the heap (39% with both) on a 192-cell stress map. Routing is only about 0.04% of a real tick, and the masks must be kept right through every map edit (gates, track, roads, bridges, walkability, fences: the 3 x 3 neighborhood of a changed cell, both ends of an edge, a rebuild on bulk changes; `pell-lab/README.md` lists them), so measure first: route time on the showcase with edits during play (`--nativetest`, a live run, the stress mix), threads on and off. Land only if the real park shows a clear gain worth that upkeep, with `TICKS` and route fingerprints identical and a test that edits the map and checks every mask against a fresh one. Otherwise write the figures in `docs/perf/zig-todo.md` and close it. Files: `native/src/route.zig`, `map.zig`, `map_kernel.zig` and the map's writers. Coordinator review from the diffs (native).
 
 ### item-15 · playtest by a second agent
 State: open
