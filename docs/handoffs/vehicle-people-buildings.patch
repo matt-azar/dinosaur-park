@@ -1,7 +1,7 @@
-diff --git a/native/src/map.zig b/native/src/map.zig
+diff --git i/native/src/map.zig w/native/src/map.zig
 index f4d84c6..baa0a5c 100644
---- a/native/src/map.zig
-+++ b/native/src/map.zig
+--- i/native/src/map.zig
++++ w/native/src/map.zig
 @@ -62,9 +62,31 @@ pub const FENCE_HIGH: u8 = 2;
  /// a fence to it. Every fence, gates too (an animal, the bus); every fence
  /// but a gate (the other vehicles, which wait for a gate to open); every
@@ -160,10 +160,10 @@ index f4d84c6..baa0a5c 100644
          var reach: f64 = 0.0;
          for (shapes) |s| reach = @max(reach, s.reach());
          var fences: Fences = .{};
-diff --git a/native/src/map_kernel.zig b/native/src/map_kernel.zig
+diff --git i/native/src/map_kernel.zig w/native/src/map_kernel.zig
 index f467cbc..776f660 100644
---- a/native/src/map_kernel.zig
-+++ b/native/src/map_kernel.zig
+--- i/native/src/map_kernel.zig
++++ w/native/src/map_kernel.zig
 @@ -66,7 +66,7 @@ const GraphSink = struct {
  };
  
@@ -216,10 +216,10 @@ index f467cbc..776f660 100644
          gd.registerMethod(MapKernel, n, "body_bend", bodyBend);
          gd.registerMethod(MapKernel, n, "body_fits", bodyFits);
          gd.registerMethod(MapKernel, n, "set_gates", setGates);
-diff --git a/native/src/route.zig b/native/src/route.zig
+diff --git i/native/src/route.zig w/native/src/route.zig
 index e522cca..a394926 100644
---- a/native/src/route.zig
-+++ b/native/src/route.zig
+--- i/native/src/route.zig
++++ w/native/src/route.zig
 @@ -11,7 +11,13 @@
  //!     the square root of 2;
  //!   - a vehicle steps onto any neighbor that is drivable, diagonally only
@@ -309,25 +309,10 @@ index e522cca..a394926 100644
      }
      return value(straight, diagonal);
  }
-diff --git a/scripts/dino_routine_test.gd b/scripts/dino_routine_test.gd
-index 2e28cd5..fe92c48 100644
---- a/scripts/dino_routine_test.gd
-+++ b/scripts/dino_routine_test.gd
-@@ -190,6 +190,10 @@ func _check_pack_hunt() -> void:
- 
- 
- func _check_swimming() -> void:
-+	# Its own seed: where it fishes, and so whether it is back in time, must
-+	# not hang on what the park drew before (2026-12-15: vehicles that route
-+	# round buildings changed the draws before it, and it never set out).
-+	Animals.seed_all(17)
- 	var cx := Game.map_cells / 2
- 	var spino := BuildTool.spawn_dino("spinosaurus", Vector2i(cx + 14, 30))
- 	spino.hunger = 0.75
-diff --git a/scripts/entities/commuter.gd b/scripts/entities/commuter.gd
+diff --git i/scripts/entities/commuter.gd w/scripts/entities/commuter.gd
 index 87952e5..ff3ecd8 100644
---- a/scripts/entities/commuter.gd
-+++ b/scripts/entities/commuter.gd
+--- i/scripts/entities/commuter.gd
++++ w/scripts/entities/commuter.gd
 @@ -403,6 +403,12 @@ func board(bus: Vehicle, way: Array[Vector3]) -> void:
  	status = _purpose() + ": getting on the bus"
  
@@ -341,10 +326,10 @@ index 87952e5..ff3ecd8 100644
  ## Aboard at once (the owner at the wheel, or he took too long to the door).
  func board_now(bus: Vehicle) -> void:
  	_on = bus
-diff --git a/scripts/entities/drive.gd b/scripts/entities/drive.gd
+diff --git i/scripts/entities/drive.gd w/scripts/entities/drive.gd
 index 3b45d45..9214e72 100644
---- a/scripts/entities/drive.gd
-+++ b/scripts/entities/drive.gd
+--- i/scripts/entities/drive.gd
++++ w/scripts/entities/drive.gd
 @@ -16,12 +16,19 @@ extends RefCounted
  ##
  ## What is in the way (`_scan`, a few times a second): other vehicles ahead
@@ -961,11 +946,11 @@ index 3b45d45..9214e72 100644
 +	if far:
 +		return at - side * (clear + s + extra)
 +	return at + side * (clear - s + extra)
-diff --git a/scripts/entities/staff_walker.gd b/scripts/entities/staff_walker.gd
-index 0970b6e..2433234 100644
---- a/scripts/entities/staff_walker.gd
-+++ b/scripts/entities/staff_walker.gd
-@@ -131,6 +131,67 @@ func home_cell() -> Vector2i:
+diff --git i/scripts/entities/staff_walker.gd w/scripts/entities/staff_walker.gd
+index 0970b6e..3c7b341 100644
+--- i/scripts/entities/staff_walker.gd
++++ w/scripts/entities/staff_walker.gd
+@@ -131,6 +131,69 @@ func home_cell() -> Vector2i:
  	return c
  
  
@@ -1005,9 +990,11 @@ index 0970b6e..2433234 100644
 +			return
 +		var c1 := map.world_to_cell(to)
 +		var mid := c0 + (c1 - c0).sign()
-+		# Onto a path (bollards too) or the road it crosses, never the grass
-+		# (Matt, 2026-12-13: staff keep to the paths).
-+		var keeps := map.is_staff_cell(c1) or map.is_road(c1) or not (map.is_staff_cell(c0) or map.is_road(c0))
++		# Onto a path (bollards too) or the road it crosses, never the grass,
++		# including when he is already off the path (Matt, 2026-12-13: staff
++		# keep to the paths). Stepping further onto the grass used to count
++		# as fine once he had left them.
++		var keeps := map.is_staff_cell(c1) or map.is_road(c1)
 +		if c1 == c0 or (keeps and absi(c1.x - c0.x) <= 2 and absi(c1.y - c0.y) <= 2 and map.is_walkable(c1) and map.can_step(c0, mid) and (mid == c1 or map.can_step(mid, c1))):
 +			_aside_to = to
 +			_aside_t = ASIDE_FOR
@@ -1033,7 +1020,7 @@ index 0970b6e..2433234 100644
  ## Walks along the route. Returns true once there is nowhere left to go.
  func _walk(dt: float, speed := SPEED) -> bool:
  	var map := Game.map
-@@ -144,6 +205,11 @@ func _walk(dt: float, speed := SPEED) -> bool:
+@@ -144,6 +207,11 @@ func _walk(dt: float, speed := SPEED) -> bool:
  	var to := Vector3(tgt.x - position.x, 0, tgt.z - position.z)
  	var dist := to.length()
  	var step := speed * dt
@@ -1045,10 +1032,10 @@ index 0970b6e..2433234 100644
  	if dist <= step:
  		position.x = tgt.x
  		position.z = tgt.z
-diff --git a/scripts/entities/vehicle.gd b/scripts/entities/vehicle.gd
-index 4e4f97b..a19ee22 100644
---- a/scripts/entities/vehicle.gd
-+++ b/scripts/entities/vehicle.gd
+diff --git i/scripts/entities/vehicle.gd w/scripts/entities/vehicle.gd
+index 4e4f97b..392703c 100644
+--- i/scripts/entities/vehicle.gd
++++ w/scripts/entities/vehicle.gd
 @@ -929,6 +929,32 @@ func _shut_in() -> bool:
  	return true
  
@@ -1103,10 +1090,20 @@ index 4e4f97b..a19ee22 100644
  				if _drive(dt, SPEED):
  					phase = "work"
  					_timer = 6.0
-diff --git a/scripts/map_ref.gd b/scripts/map_ref.gd
+@@ -1374,7 +1405,8 @@ func _call_at(stop: Building) -> void:
+ 	_clear_doors()
+ 	phase = "dwell"
+ 	var at := Game.map.cell_center(Game.staff.stop_road_cell(stop))
+-	if pilot == null and Vector2(at.x - position.x, at.z - position.z).length() > 14.0:
++	var dist := Vector2(at.x - position.x, at.z - position.z).length()
++	if pilot == null and dist > 14.0:
+ 		# No way there (the road is cut, or the stop is on land of its own):
+ 		# nobody gets on or off from afar. It goes on to the next stop.
+ 		_timer = 2.0
+diff --git i/scripts/map_ref.gd w/scripts/map_ref.gd
 index 28f60bc..66fa85e 100644
---- a/scripts/map_ref.gd
-+++ b/scripts/map_ref.gd
+--- i/scripts/map_ref.gd
++++ w/scripts/map_ref.gd
 @@ -631,11 +631,9 @@ func rebuild(dino: AStar2D, visitor: AStar2D, staff: AStar2D, grid: AStarGrid2D)
  				staff.connect_points(i, i + n)
  				if vis[i] == 1 and vis[i + n] == 1:
@@ -1121,10 +1118,10 @@ index 28f60bc..66fa85e 100644
  	return water
  
  
-diff --git a/scripts/native_test.gd b/scripts/native_test.gd
+diff --git i/scripts/native_test.gd w/scripts/native_test.gd
 index a1b9762..89f01a1 100644
---- a/scripts/native_test.gd
-+++ b/scripts/native_test.gd
+--- i/scripts/native_test.gd
++++ w/scripts/native_test.gd
 @@ -714,7 +714,7 @@ func _routes(dinos: int, cars: int) -> void:
  ## A vehicle's routes (`vehicle_path`, route.zig's `.vehicle`: through gates)
  ## or a bus's (`bus`: `.bus`, no fence at all) against the engine's AStar2D on
@@ -1159,10 +1156,10 @@ index a1b9762..89f01a1 100644
  		if ids[i - 1] % n != ids[i] % n and ids[i - 1] / n != ids[i] / n:
  			diagonal += w
  		else:
-diff --git a/scripts/park_sim.gd b/scripts/park_sim.gd
+diff --git i/scripts/park_sim.gd w/scripts/park_sim.gd
 index fc38e16..a6149cc 100644
---- a/scripts/park_sim.gd
-+++ b/scripts/park_sim.gd
+--- i/scripts/park_sim.gd
++++ w/scripts/park_sim.gd
 @@ -132,6 +132,8 @@ func sim_tick(dt: float) -> void:
  	GuestDraw.update_eyes()
  	t0 = Sim.clock()
@@ -1172,10 +1169,10 @@ index fc38e16..a6149cc 100644
  	Sim.charge("jobs.guest index", t0)
  	Crowd.tick(dt)
  	_shows_t -= dt
-diff --git a/scripts/shifts.gd b/scripts/shifts.gd
+diff --git i/scripts/shifts.gd w/scripts/shifts.gd
 index dc78242..18ad846 100644
---- a/scripts/shifts.gd
-+++ b/scripts/shifts.gd
+--- i/scripts/shifts.gd
++++ w/scripts/shifts.gd
 @@ -72,7 +72,8 @@ func sim_tick(dt: float) -> void:
  		return
  	for c: Commuter in commuters.duplicate():   # (one who gets home leaves the list)
@@ -1186,10 +1183,10 @@ index dc78242..18ad846 100644
  			c.ticked()
  	_tick -= dt
  	if _tick > 0.0:
-diff --git a/scripts/staff.gd b/scripts/staff.gd
+diff --git i/scripts/staff.gd w/scripts/staff.gd
 index 830f655..36b5575 100644
---- a/scripts/staff.gd
-+++ b/scripts/staff.gd
+--- i/scripts/staff.gd
++++ w/scripts/staff.gd
 @@ -138,23 +138,30 @@ func sim_tick(dt: float) -> void:
  		_assign("maintenance", _maintenance_jobs())
  		_update_report(0.5)
@@ -1227,10 +1224,10 @@ index 830f655..36b5575 100644
  		p.ticked()
  	shifts.sim_tick(dt)
  
-diff --git a/scripts/vehicle_body_test.gd b/scripts/vehicle_body_test.gd
+diff --git i/scripts/vehicle_body_test.gd w/scripts/vehicle_body_test.gd
 index 949efc9..60b8bef 100644
---- a/scripts/vehicle_body_test.gd
-+++ b/scripts/vehicle_body_test.gd
+--- i/scripts/vehicle_body_test.gd
++++ w/scripts/vehicle_body_test.gd
 @@ -1,7 +1,9 @@
  extends RefCounted
  ## --vehiclebodytest[=TICKS] (with --demo, --showcase or --load=SLOT): every
@@ -1346,10 +1343,10 @@ index 949efc9..60b8bef 100644
  			elif map.is_road(c):
  				ch = "R"
  			elif map.path[map.idx_v(c)] != 0:
-diff --git a/scripts/world/park_map.gd b/scripts/world/park_map.gd
+diff --git i/scripts/world/park_map.gd w/scripts/world/park_map.gd
 index 34f7723..a1f4f3f 100644
---- a/scripts/world/park_map.gd
-+++ b/scripts/world/park_map.gd
+--- i/scripts/world/park_map.gd
++++ w/scripts/world/park_map.gd
 @@ -25,6 +25,9 @@ const FENCE_HIGH := 1
  const BODY_ALL := 0
  const BODY_GATES := 1
@@ -1419,10 +1416,10 @@ index 34f7723..a1f4f3f 100644
  func is_drivable(c: Vector2i) -> bool:
  	return _k.drivable(c.x, c.y) != 0
  
-diff --git a/scripts/world/terrain.gd b/scripts/world/terrain.gd
+diff --git i/scripts/world/terrain.gd w/scripts/world/terrain.gd
 index df19931..9ff86d2 100644
---- a/scripts/world/terrain.gd
-+++ b/scripts/world/terrain.gd
+--- i/scripts/world/terrain.gd
++++ w/scripts/world/terrain.gd
 @@ -10,7 +10,7 @@ signal heights_changed(cell_rect: Rect2i)
  const CHUNK := 32
  ## The version of the native `MapKernel` these scripts were written for

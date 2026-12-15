@@ -18,11 +18,11 @@ On `dev` after the feeder commit, the showcase `--ticks=300` line did not move w
 
 ## Done
 
-Not on `dev` yet. The patch is applied in the worktree, with the staff-bus debug prints removed. `docs/handoffs/vehicle-people-buildings.md` is still the Claude thread's note.
+Not on `dev` as code. Stepping and feeders are. The vehicle diff and the untested yield and camera diff are the two patches named in `docs/handoffs/vehicle-people-buildings.md`. Item-26 is the carry-on.
 
 ## Measured
 
-Nothing new on `dev`. The patch's earlier showcase count (people run down 1,061 ticks before, 264 after) is in that handoff.
+`busfencetest` on the vehicle patch, walls off: everything in the finished runs passed except `through_shut` 40, a stopped body on a fence, not a center line through a shut gate. People run down stays the patch's earlier showcase figure (1,061 ticks before, 264 after). Yield and the jeep camera were not run.
 
 ## Feeders and names
 
@@ -47,6 +47,6 @@ Feeder push: import, quick tier 18 of 18 including `articletest`, `scenerytest`.
 
 ## Left
 
-- Vehicles: people and buildings, guests yielding, the jeep camera, and deleting `docs/handoffs/vehicle-people-buildings.patch` once that behavior is on `dev`.
+- Vehicles, guests yielding and the jeep camera are item-26. Delete both patches in the push that lands them.
 - Juniper remains in `docs/handoffs/assignments.md` and `docs/handoffs/living-paleoart.md` on purpose.
 - The reserve kill comparison is 8 days, not 40.

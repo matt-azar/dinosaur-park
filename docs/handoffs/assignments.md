@@ -107,17 +107,17 @@ Hints for `Suits:` and for the items you add, not assignments. The coordinator r
 Ranked, top first (coordinator, 2026-12-15 19:00 UTC). Ids `item-N` and the older `pool-N` are all one list.
 
 ### item-26 · finish the vehicle work: people, buildings, guests yielding, the jeep camera
-State: waiting on grok-30's run (stopped at its 3 h limit, 21:09 UTC); then the coordinator saves its uncommitted work and opens this item
+State: open
 Needs: dellpc
 Suits: Grok Build
 
 Matt, 2026-12-15 05:24 UTC: "Vehicles are still able to drive through people and buildings". 07:07 UTC: "guests often jam up roads by continuously walking through crosswalks (even if they aren't taking or getting off the bus) and blocking the buses. Consider making guests actively get out of the way for vehicles." This is grok-22's text (in the grok-30 section below) carried on from where grok-30 stopped. Handoff file: `docs/handoffs/open-bugs.md`, "Vehicles". The other two pieces of grok-30 are on `dev`.
 
-The work so far lives only on `dellpc`; the coordinator fills in where it is saved when this item opens.
-- The vehicle subagent's worktree (`~/.grok/worktrees/projects-dinosaur-park-grok/…3c81460e554f`, at `1ccc4bf`): 15 files, +774 −131. This covers `map.zig`, `map_kernel.zig`, `route.zig`, `commuter.gd`, `drive.gd`, `vehicle.gd`, `staff_walker.gd`, `staff.gd`, `shifts.gd`, `park_sim.gd` and the tests.
-- grok-30's own clone: guests yielding and the driven jeep's camera, in `guests.zig`, `guest_kernel.zig`, `camera_rig.gd` and `park_sim.gd`, +226 −11. `park_sim.gd` is changed in both places.
+The work is on `dev` as two patches (`git apply --check` passed at `2802a1a4`):
+- `docs/handoffs/vehicle-people-buildings.patch`. People, staff, routing weights, walls code with `Drive.WALLS` false, repair parking. `staffbustest`, `buslinetest`, `bustest` and `outposttest` passed on the worktree with walls off. `busfencetest` finished with only `through_shut` 40 (a stopped body on a fence). See that handoff for what not to try next.
+- `docs/handoffs/guest-yield-camera.patch`. Untested. Guests wait at a curb (`YIELD_NEAR` 18 m, `YIELD_LIMIT` 3.5 s, then hurry at `YIELD_HURRY` 1.45; standing vehicles under `YIELD_ROLL` 1 m/s do not count) and the driven jeep's camera is pushed out of a building. `park_sim.gd` is in both patches: apply the vehicle one first, then merge the yield call by hand.
 
-Bring both onto the latest `dev` in one tree, then land the pieces in the order grok-22 gives, each pushed as soon as its tests pass: people and staff first, then the routing weights, then walls on, then guests yielding, then the camera. Delete `docs/handoffs/vehicle-people-buildings.patch` in the push that lands the last of it. Coordinator review from the diffs (simulation and native contract). This item blocks pool-5, pool-6, pool-7, pool-8, item-20, item-22, item-23 and part of item-21, so push each piece and release each file as soon as you are done with it.
+Bring both onto the latest `dev` in one tree, then land the pieces in the order grok-22 gives, each pushed as soon as its tests pass: people and staff first, then the routing weights, then walls on, then guests yielding, then the camera. Delete both patches in the push that lands the last of it. Coordinator review from the diffs (simulation and native contract). This item blocks pool-5, pool-6, pool-7, pool-8, item-20, item-22, item-23 and part of item-21, so push each piece and release each file as soon as you are done with it.
 
 ### item-9 · a status pane for every agent at once
 State: done 2026-12-15 (last work commit 601982f6)
@@ -307,7 +307,7 @@ One run started before the Backlog (2026-12-15 19:00 UTC). Its section stays unt
 ## Grok Build
 
 Task: grok-30
-Status: claimed
+Status: done 2026-12-15 (last work commit 5f3d5683; vehicles carried to item-26)
 
 **grok-30, Matt's open bugs and rules.** Goal: do the three items that are ready, each as written in the queue below, in parallel. They are grok-28 (a reserve's animals stepped the same whatever the camera does, and cheap on Low), grok-22 (vehicles driving through people and buildings), and grok-16 (the stand's name, herbivores eating less grass when the feeders hold enough, and a or an). Run the independent items through subagents (rule 12), and decide yourself how to split them. One handoff with a section per item. Skip an item that waits on another agent's work and take it up in a later batch.
 

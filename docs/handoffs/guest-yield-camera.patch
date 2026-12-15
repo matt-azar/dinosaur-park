@@ -1,0 +1,434 @@
+diff --git i/native/src/guest_kernel.zig w/native/src/guest_kernel.zig
+index 6886aba0..336b0606 100644
+--- i/native/src/guest_kernel.zig
++++ w/native/src/guest_kernel.zig
+@@ -86,6 +86,11 @@ pub const GuestKernel = struct {
+     child: []u8,
+     /// `frames` as of the last time `placeWalker` placed this guest, else 0.
+     lane_gen: []usize,
++    /// How long each guest has waited at a curb for a vehicle (`set_traffic`).
++    yield_slot: []g.YieldSlot,
++    /// Vehicles this tick, copied out of the script's array (`set_traffic`).
++    cars: []g.Car,
++    cars_n: usize,
+     gait: g.Gait,
+     frame: g.Frame,
+     buffers: [MAX_VARIANTS]gd.PackedFloat32Array,
+@@ -110,6 +115,9 @@ pub const GuestKernel = struct {
+         self.who = &.{};
+         self.child = &.{};
+         self.lane_gen = &.{};
++        self.yield_slot = &.{};
++        self.cars = &.{};
++        self.cars_n = 0;
+         self.gait = .{};
+         self.frame = .{};
+         for (&self.buffers) |*b| b.* = gd.PackedFloat32Array.init();
+@@ -127,6 +135,8 @@ pub const GuestKernel = struct {
+         drop(i64, &self.who);
+         drop(u8, &self.child);
+         drop(usize, &self.lane_gen);
++        drop(g.YieldSlot, &self.yield_slot);
++        drop(g.Car, &self.cars);
+         for (&self.points) |*p| drop(f32, p);
+         self.table.deinit();
+         for (&self.buffers) |*b| b.deinit();
+@@ -148,6 +158,7 @@ pub const GuestKernel = struct {
+             self.who = grown(i64, self.who, slots, 0);
+             self.child = grown(u8, self.child, slots, 0);
+             self.lane_gen = grown(usize, self.lane_gen, slots, 0);
++            self.yield_slot = grown(g.YieldSlot, self.yield_slot, slots, .{});
+         }
+     }
+ 
+@@ -202,6 +213,7 @@ pub const GuestKernel = struct {
+         self.who[i] = 0;
+         self.child[i] = 0;
+         self.lane_gen[i] = 0;
++        self.yield_slot[i] = .{};
+         self.routes[i].n = 0;
+         self.routes[i].at = 0;
+         return @intCast(i);
+@@ -211,6 +223,7 @@ pub const GuestKernel = struct {
+         const i: usize = @intCast(id);
+         drop(f32, &self.routes[i].pts);
+         self.routes[i] = .{};
++        self.yield_slot[i] = .{};
+         self.table.remove(i);
+     }
+     /// Rows in use.
+@@ -523,7 +536,7 @@ pub const GuestKernel = struct {
+                     r[g.PY] = r[g.SY];
+                     r[g.PZ] = r[g.SZ];
+                     if (g.int(r[g.FLAGS]) & g.FROZEN != 0 or k.kindOf(r) != .solo) continue;
+-                    k.codes[i] = g.stepSolo(r, c.map, &k.routes[i], &c.t);
++                    k.codes[i] = g.stepSolo(r, c.map, &k.routes[i], &c.t, &k.yield_slot[i]);
+                     g.turnHead(r, &c.t);
+                 }
+             }
+@@ -547,7 +560,9 @@ pub const GuestKernel = struct {
+                 }
+             }
+         };
+-        var ctx = Ctx{ .k = self, .map = &world.get().map, .t = g.Tick.of(dt, version) };
++        var tick = g.Tick.of(dt, version);
++        tick.cars = self.cars[0..self.cars_n];
++        var ctx = Ctx{ .k = self, .map = &world.get().map, .t = tick };
+         const slots = self.table.slots;
+         jobs.each(&ctx, slots, Ctx.solo);
+         jobs.each(&ctx, slots, Ctx.by);
+@@ -558,13 +573,14 @@ pub const GuestKernel = struct {
+     pub fn stepOne(self: *GuestKernel, id: i64, dt: f64, version: f64) i64 {
+         const r = self.rowOf(id) orelse return 0;
+         const map: *const Map = &world.get().map;
+-        const t = g.Tick.of(dt, version);
++        var t = g.Tick.of(dt, version);
++        t.cars = self.cars[0..self.cars_n];
+         r[g.PX] = r[g.SX];
+         r[g.PY] = r[g.SY];
+         r[g.PZ] = r[g.SZ];
+         switch (self.kindOf(r)) {
+             .solo => {
+-                const code = g.stepSolo(r, map, &self.routes[@intCast(id)], &t);
++                const code = g.stepSolo(r, map, &self.routes[@intCast(id)], &t, &self.yield_slot[@intCast(id)]);
+                 g.turnHead(r, &t);
+                 return code;
+             },
+@@ -580,14 +596,54 @@ pub const GuestKernel = struct {
+     /// `Visitor._move`: along the route.
+     pub fn walkOne(self: *GuestKernel, id: i64, dt: f64, version: f64) i64 {
+         const r = self.rowOf(id) orelse return 0;
+-        const t = g.Tick.of(dt, version);
++        var t = g.Tick.of(dt, version);
++        t.cars = self.cars[0..self.cars_n];
+         r[g.PX] = r[g.SX];
+         r[g.PY] = r[g.SY];
+         r[g.PZ] = r[g.SZ];
+-        const code = g.move(r, &world.get().map, &self.routes[@intCast(id)], &t);
++        const code = g.move(r, &world.get().map, &self.routes[@intCast(id)], &t, &self.yield_slot[@intCast(id)]);
+         g.turnHead(r, &t);
+         return code;
+     }
++    /// Vehicles guests yield to this tick: five numbers each (x, z, velocity
++    /// x, velocity z, half the width). Empty, or never called, and nobody yields.
++    pub fn setTraffic(self: *GuestKernel, rec: *const gd.PackedFloat64Array) void {
++        const src = rec.items();
++        const n = src.len / 5;
++        if (self.cars.len < n) self.cars = grown(g.Car, self.cars, @max(n, 8), .{});
++        self.cars_n = n;
++        for (0..n) |i| {
++            const o = i * 5;
++            self.cars[i] = .{
++                .x = src[o],
++                .z = src[o + 1],
++                .vx = src[o + 2],
++                .vz = src[o + 3],
++                .half = src[o + 4],
++            };
++        }
++    }
++    /// Seconds guests have waited at curbs, steps taken at a hurry across a
++    /// road, and how many are waiting right now. Guests who have left are not
++    /// in it: their record goes with them.
++    pub fn yieldReport(self: *GuestKernel) gd.PackedFloat64Array {
++        var waited: f64 = 0;
++        var hurry: f64 = 0;
++        var holding: f64 = 0;
++        const n = @min(self.yield_slot.len, self.table.slots);
++        for (self.yield_slot[0..n]) |s| {
++            waited += s.waited;
++            hurry += @floatFromInt(s.hurry);
++            if (s.hold > 0.0) holding += 1;
++        }
++        var out = gd.PackedFloat64Array.init();
++        out.resize(3);
++        const items = out.itemsMut();
++        items[0] = waited;
++        items[1] = hurry;
++        items[2] = holding;
++        return out;
++    }
+     /// `Visitor._follow`: beside the leader the row names. 1 if there is one.
+     pub fn followOne(self: *GuestKernel, id: i64, dt: f64) i64 {
+         const r = self.rowOf(id) orelse return 0;
+@@ -956,6 +1012,8 @@ pub const GuestKernel = struct {
+         gd.registerMethod(GuestKernel, n, "needs", needs);
+         gd.registerMethod(GuestKernel, n, "needs_one", needsOne);
+         gd.registerMethod(GuestKernel, n, "step", step);
++        gd.registerMethod(GuestKernel, n, "set_traffic", setTraffic);
++        gd.registerMethod(GuestKernel, n, "yield_report", yieldReport);
+         gd.registerMethod(GuestKernel, n, "step_one", stepOne);
+         gd.registerMethod(GuestKernel, n, "walk_one", walkOne);
+         gd.registerMethod(GuestKernel, n, "follow_one", followOne);
+diff --git i/native/src/guests.zig w/native/src/guests.zig
+index a3b1ebe7..b2abebc5 100644
+--- i/native/src/guests.zig
++++ w/native/src/guests.zig
+@@ -202,6 +202,15 @@ pub const MOVING: u16 = 16; // (`follow`) walking to keep up, not standing in pl
+ pub const LAG = 7.0; // Visitor.LAG
+ pub const RUN_SPEED = 3.8; // Visitor.RUN_SPEED
+ pub const RAIN_HURRY = 1.25; // Visitor.RAIN_HURRY
++/// A guest about to step onto a road waits at the curb while a vehicle is
++/// this close and coming (meters), then crosses anyway so a busy road cannot
++/// hold him. One already on the road hurries across. Chosen under Choices made
++/// in docs/handoffs/vehicle-people-buildings.md.
++pub const YIELD_NEAR = 18.0;
++pub const YIELD_LIMIT = 3.5;
++pub const YIELD_HURRY = 1.45;
++/// Slower than this (m/s) a vehicle is standing, and nobody waits for it.
++pub const YIELD_ROLL = 1.0;
+ pub const WATCH_REACH = 70.0; // Visitor.WATCH_REACH
+ pub const HEAD_TURN = 0.75; // Visitor.HEAD_TURN
+ pub const PLACE_EVERY = 0.4; // Crowd.EVERY
+@@ -244,12 +253,32 @@ pub const Route = struct {
+     }
+ };
+ 
++/// One vehicle guests yield to, for this tick: where it is, how fast it is
++/// moving (meters a second, not a facing), and half its width.
++pub const Car = struct {
++    x: f64 = 0,
++    z: f64 = 0,
++    vx: f64 = 0,
++    vz: f64 = 0,
++    half: f64 = 0,
++};
++
++/// Seconds a guest has already waited at a curb, and the totals a measure reads.
++pub const YieldSlot = struct {
++    hold: f64 = 0,
++    waited: f64 = 0,
++    hurry: u32 = 0,
++};
++
+ /// What a tick's steps share: the step and the eases that depend on it alone.
++/// `cars` is empty unless the script handed vehicles over (`set_traffic`):
++/// then, and only then, a guest yields. Empty leaves every step as it was.
+ pub const Tick = struct {
+     dt: f64,
+     version: f64, // ParkMap.graph_version
+     w9: f64,
+     w5: f64,
++    cars: []const Car = &.{},
+ 
+     pub fn of(dt: f64, version: f64) Tick {
+         return .{ .dt = dt, .version = version, .w9 = 1.0 - @exp(-dt * 9.0), .w5 = 1.0 - @exp(-dt * 5.0) };
+@@ -350,16 +379,91 @@ pub fn needs(st: []f64, dt: f64, every: f64) u16 {
+     return code;
+ }
+ 
++/// Whether the straight walk from here to the next route point enters a road
++/// cell. Samples along the segment, so a point on the far curb still counts.
++fn entersRoad(map: *const Map, x: f64, z: f64, tx: f64, tz: f64) bool {
++    const dx = tx - x;
++    const dz = tz - z;
++    const dist = @sqrt(dx * dx + dz * dz);
++    const n: i32 = @max(1, @as(i32, @intFromFloat(@floor(dist / 0.8))));
++    var i: i32 = 1;
++    while (i <= n) : (i += 1) {
++        const u = @as(f64, @floatFromInt(i)) / @as(f64, @floatFromInt(n));
++        const c = map.cellOf(x + dx * u, z + dz * u);
++        if (map.isRoad(c.x, c.z) and !map.isOver(c.x, c.z)) return true;
++    }
++    return false;
++}
++
++/// A vehicle in `t.cars` is close, moving, and coming toward (x, z) through
++/// the guest's body. Standing vehicles do not count: a bus at its stop must
++/// not pin the people boarding it.
++fn carComing(t: *const Tick, x: f64, z: f64, reach: f64) bool {
++    for (t.cars) |car| {
++        const dx = x - car.x;
++        const dz = z - car.z;
++        const sp2 = car.vx * car.vx + car.vz * car.vz;
++        if (sp2 < YIELD_ROLL * YIELD_ROLL) continue;
++        if (car.vx * dx + car.vz * dz <= 0.0) continue;
++        const dist2 = dx * dx + dz * dz;
++        if (dist2 > reach * reach) continue;
++        const miss = @abs(car.vx * dz - car.vz * dx) / @sqrt(sp2);
++        if (miss <= car.half + 1.0) return true;
++    }
++    return false;
++}
++
++/// Speed scale for this step, 0 to stay at the curb. `slot` records the wait.
++/// No vehicles, someone fleeing, or a guest up on a bridge: 1, and `slot` is
++/// left as it was, so a tick with no traffic matches one from before this.
++fn yieldScale(st: []f64, map: *const Map, route: *const Route, t: *const Tick, slot: *YieldSlot) f64 {
++    if (int(st[STATE]) == S_FLEE) {
++        slot.hold = 0;
++        return 1;
++    }
++    const here = map.cellOf(st[SX], st[SZ]);
++    if (map.isOver(here.x, here.z)) {
++        slot.hold = 0;
++        return 1;
++    }
++    const on = map.isRoad(here.x, here.z);
++    if (route.at >= route.n) return 1;
++    const tx: f64 = route.pts[route.at * 2];
++    const tz: f64 = route.pts[route.at * 2 + 1];
++    if (!on) {
++        if (!entersRoad(map, st[SX], st[SZ], tx, tz) or !carComing(t, st[SX], st[SZ], YIELD_NEAR)) {
++            slot.hold = 0;
++            return 1;
++        }
++        slot.hold += t.dt;
++        slot.waited += t.dt;
++        if (slot.hold < YIELD_LIMIT) return 0;
++        slot.hurry += 1;
++        return YIELD_HURRY;
++    }
++    slot.hold = 0;
++    if (!carComing(t, st[SX], st[SZ], YIELD_NEAR)) return 1;
++    slot.hurry += 1;
++    return YIELD_HURRY;
++}
++
+ /// `Visitor._move`: along the route, what is left of a step past a point
+ /// going on toward the next. Answers REROUTE if the paths have changed since
+ /// the route was planned and ARRIVED once there is no route left to walk.
+-pub fn move(st: []f64, map: *const Map, route: *Route, t: *const Tick) u16 {
++/// With vehicles in the tick, a guest about to cross waits at the curb and
++/// one already on the road hurries. `slot` is that guest's yield record.
++pub fn move(st: []f64, map: *const Map, route: *Route, t: *const Tick, slot: *YieldSlot) u16 {
+     if (route.at < route.n and st[ROUTE_VER] != t.version) return REROUTE;
+     if (route.at >= route.n) return ARRIVED;
+     const flags = int(st[FLAGS]);
+     const state = int(st[STATE]);
+     var step = (if (state == S_FLEE) RUN_SPEED else st[SPEED] * @as(f64, if (st[ENERGY] < 0.2) 0.75 else 1.0) * @as(f64, if (flags & DOWN != 0) 0.5 else 1.0)) * t.dt;
+     if (flags & HURRY != 0) step *= RAIN_HURRY;
++    if (t.cars.len != 0) {
++        const scale = yieldScale(st, map, route, t, slot);
++        if (scale == 0) return 0;
++        step *= scale;
++    }
+     while (route.at < route.n) {
+         const tx: f64 = route.pts[route.at * 2];
+         const tz: f64 = route.pts[route.at * 2 + 1];
+@@ -386,7 +490,7 @@ pub fn move(st: []f64, map: *const Map, route: *Route, t: *const Tick) u16 {
+ 
+ /// The rest of `Visitor._simulate` for one who decides for themselves, and
+ /// for a patient (`_process_down`): the wait, the route, or nothing.
+-pub fn stepSolo(st: []f64, map: *const Map, route: *Route, t: *const Tick) u16 {
++pub fn stepSolo(st: []f64, map: *const Map, route: *Route, t: *const Tick, slot: *YieldSlot) u16 {
+     const flags = int(st[FLAGS]);
+     const state = int(st[STATE]);
+     if (flags & DOWN != 0) {
+@@ -394,7 +498,7 @@ pub fn stepSolo(st: []f64, map: *const Map, route: *Route, t: *const Tick) u16 {
+             S_WALK => {
+                 // Helped along to the clinic.
+                 st[ROTX] = 0.0;
+-                return move(st, map, route, t);
++                return move(st, map, route, t, slot);
+             },
+             S_USE => {
+                 st[WAIT] -= t.dt;
+@@ -410,7 +514,7 @@ pub fn stepSolo(st: []f64, map: *const Map, route: *Route, t: *const Tick) u16 {
+             return if (st[WAIT] <= 0.0) WAITED else 0;
+         },
+         S_RIDE => return 0,
+-        else => return move(st, map, route, t),
++        else => return move(st, map, route, t, slot),
+     }
+ }
+ 
+diff --git i/scripts/camera_rig.gd w/scripts/camera_rig.gd
+index c1b996ae..b9c07e00 100644
+--- i/scripts/camera_rig.gd
++++ w/scripts/camera_rig.gd
+@@ -523,6 +523,9 @@ func _walk_process() -> void:
+ 		_far_outside = -1.0
+ 	if inside or shut:
+ 		camera.position = player.eye()
++		if at_wheel:
++			# The jeep can stop with the driver's eye inside a building's wall.
++			camera.position = _clear_of_building(camera.position, camera.position - _back(_walk_pitch) * 4.0 + Vector3.UP * 6.0)
+ 		# Down a stair he looks down it, up one up it.
+ 		_slope = lerpf(_slope, player.way_pitch() * 0.75 if shut else 0.0, minf(1.0, get_process_delta_time() * 5.0))
+ 		camera.rotation = Vector3(-_walk_pitch + 0.15 + _slope if shut else _walk_pitch, yaw, 0)
+@@ -578,6 +581,9 @@ func _walk_process() -> void:
+ 	if flying or at_wheel:
+ 		# Kept out by the minimum distance, it must not end up under the ground.
+ 		camera.position.y = maxf(camera.position.y, maxf(Game.terrain.height_at(camera.position.x, camera.position.z), Game.WATER_LEVEL) + 1.0)
++	if at_wheel:
++		# That minimum can sit the view inside the building the jeep stopped against.
++		camera.position = _clear_of_building(camera.position, head)
+ 	camera.look_at(head, Vector3.UP)
+ 
+ 
+@@ -613,6 +619,32 @@ func _view_blocked(head: Vector3, back: Vector3, reach: float, flying: bool, alo
+ 	return -1.0
+ 
+ 
++## `pos` when it is not inside a building the owner has not entered, otherwise
++## the first point from `pos` toward `out` that is clear, or above the roof.
++func _clear_of_building(pos: Vector3, out: Vector3) -> Vector3:
++	if player != null and player.inside != null:
++		return pos
++	if not _in_building(pos):
++		return pos
++	for i in 12:
++		var q := pos.lerp(out, float(i + 1) / 12.0)
++		if not _in_building(q):
++			return q
++	var ground := Game.map.ground_y(out.x, out.z)
++	return Vector3(out.x, ground + 7.4, out.z)
++
++
++func _in_building(q: Vector3) -> bool:
++	var map := Game.map
++	if map == null:
++		return false
++	var c := map.world_to_cell(q)
++	if not map.in_bounds(c):
++		return false
++	var b := map.building_at(c)
++	return b != null and q.y < map.ground_y(q.x, q.z) + 7.0
++
++
+ func _process(delta: float) -> void:
+ 	if walking():
+ 		_walk_process()
+diff --git i/scripts/park_sim.gd w/scripts/park_sim.gd
+index fc38e160..4eeddfbd 100644
+--- i/scripts/park_sim.gd
++++ w/scripts/park_sim.gd
+@@ -82,6 +82,25 @@ var _thinkers: Array = []
+ var _thought := 0
+ 
+ 
++## Vehicles guests yield to, five numbers each: where, velocity, half the width.
++## Backing up points the velocity backward, so a guest behind a reversing
++## vehicle waits too. A vehicle that is standing still is left out by the kernel.
++func _traffic() -> PackedFloat64Array:
++	var out := PackedFloat64Array()
++	if Game.staff == null:
++		return out
++	for v in Game.staff.vehicles:
++		if not is_instance_valid(v) or v.drive == null:
++			continue
++		var d: Drive = v.drive
++		out.append(v.position.x)
++		out.append(v.position.z)
++		out.append(sin(d.heading) * d.speed)
++		out.append(cos(d.heading) * d.speed)
++		out.append(d.width * 0.5)
++	return out
++
++
+ func _ready() -> void:
+ 	# What is static is dropped: a park before this one left it.
+ 	shows.clear()
+@@ -120,8 +139,10 @@ func sim_tick(dt: float) -> void:
+ 			v._drop_litter()
+ 		if due[i + 1] & GuestDraw.THINKS != 0:
+ 			_thinkers.append(v)
+-	# Waits, routes, followers.
++	# Waits, routes, followers. Guests about to cross a road wait for a vehicle
++	# that is close and coming; one already on it hurries across (guests.zig).
+ 	t0 = Sim.clock()
++	k.set_traffic(_traffic())
+ 	var done := k.step(dt, map.graph_version)
+ 	Sim.charge("jobs.guest step", t0)
+ 	for i in range(0, done.size(), 2):
