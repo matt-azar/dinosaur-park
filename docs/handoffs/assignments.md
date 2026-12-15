@@ -180,6 +180,18 @@ Handoff file: `docs/handoffs/route-keys.md`. Matt, 2026-12-15 18:34 UTC, asked f
 - `TICKS` identical byte for byte, and the route fingerprints too: route length, expansions and ordered cells for a few hundred pairs on the showcase, for dinosaur, vehicle and bus, before and after (the README says how; the benchmark hook is not in git, so write a small one in a test script loaded with `main._test_script`, or extend `--nativetest`). `--nativetest`, the quick tier and the whole suite.
 - A Done line in `docs/perf/zig-todo.md`, and a line in `docs/perf/map.md` on the key. Coordinator review from the diffs (native).
 
+### item-20 · tick spikes when thoughts and arrivals land together
+State: waiting on grok-30's claim (`park_sim.gd`)
+Suits: Grok Build
+
+Matt, 2026-12-15 20:37 UTC: yes (the best of the remaining ports for the 1% low). Handoff file: `docs/handoffs/tick-spikes.md`. Item 5 of `docs/perf/zig-todo.md`. On the showcase, some frames have a `park_sim` tick of 7.6 to 12.6 ms, and `Visitor._stepped` costs about 1 ms a call for arrival work. Find what lands on the same tick: thinking rounds, arrivals, bus loads, end-of-day work. Then spread it over ticks with a per-tick budget, or move it into the guest kernel where pool-5 or pool-6 would move it anyway. The guest kernel is one file, so coordinate through `ACTIVE.md`.
+
+Measure:
+- Headless, before and after: the worst tick and the 99th percentile over a run long enough to cover a morning rush and an end of day (`--showcase --crowd=350 --framecost`).
+- On `dellpc`: the benchmark's 1% low, under the GPU lock. A cloud worker leaves this figure under Left.
+
+If spreading the work changes when a guest decides, `TICKS` change: put the before and after lines in the handoff, with the guest tests (`crowdtest`, `partytest`, `buslinetest`, `seattest`). Coordinator review from the diffs.
+
 ### item-14 · dinosaur posing in Zig
 State: waiting on grok-30's claim (`dinosaur.gd`, `animals.zig`)
 Suits: Grok Build
@@ -196,12 +208,55 @@ Brief and handoff: `docs/handoffs/zig-thinking.md` (written for Grok Build; it i
 State: waiting on grok-30's claim (`park_sim.gd`) and on pool-5 (both change the guest kernel)
 Suits: Grok Build
 
-Handoff file: `docs/handoffs/zig-park-sim.md`. Item 3 of `docs/perf/zig-todo.md` (the per-guest loops in `park_sim.gd` that answer the kernels' "ask" bits: the kernel does the work and stops returning the bit), and item 5's tick spikes unless grok-29 (`low-tail.md`) took them. Same rules as pool-5. Coordinator review from the diffs.
+Handoff file: `docs/handoffs/zig-park-sim.md`. Item 3 of `docs/perf/zig-todo.md` (the per-guest loops in `park_sim.gd` that answer the kernels' "ask" bits: the kernel does the work and stops returning the bit; Matt, 2026-12-15 20:37 UTC: yes again). The tick spikes are item-20. Same rules as pool-5. Coordinator review from the diffs.
+
+### item-21 · static scenery and terrain drawn straight by the renderer
+State: open (`park_visuals.gd` now; `terrain.gd` waits on grok-30's claim)
+Needs: gpu
+
+Matt, 2026-12-15 20:37 UTC: yes. Handoff file: `docs/handoffs/direct-instances.md`. pool-1's scene tree ranking in `docs/perf/zig-todo.md` ("Where to try reducing nodes") found that ParkVisuals holds 366 mesh nodes and the terrain 36. Draw those static chunks as `RenderingServer` instances instead of `MeshInstance3D` and `MultiMeshInstance3D` nodes. Keep:
+- chunk culling, visibility ranges and shadow flags
+- the chunk rebuilds (`tree_dirty`, `fence_dirty`)
+- picking, if anything picks through these nodes
+- RID cleanup when a park is closed, loaded or replaced
+
+Count nodes and draw calls before and after (`tools/profile/engine_overhead.gd`, `--rendercount`). Take the same pictures before and after, at several distances on Low and Medium, and they must match. Then run `./play --benchmark=1` under the GPU lock. Tests: import, quick tier, `loadtest`, `loadclose`, the save tests, the whole suite.
+
+### item-22 · vehicles run their per-frame callback only while driven
+State: waiting on grok-30's claim (`vehicle.gd`)
+
+Matt, 2026-12-15 20:37 UTC: yes. A one-commit fix: no handoff needed, the commit message says what it did. pool-1 found nine vehicles running `Vehicle._process`, which returns at once when nobody is driving. Turn processing on only while the owner drives or rides, and off when he leaves. Check:
+- getting in and out
+- loading a save made while driving
+- pausing while driving
+- the helicopter, the bus doors and seating
+
+`--framecost` before and after. `TICKS` identical. Run the driving, seating and bus tests (`-k 'drive|seat|bus'`) and the quick tier.
+
+### item-23 · litter and untidy ground in Zig
+State: waiting on grok-30's claim (`park_map.gd`, `map.zig`)
+Suits: Grok Build
+
+Matt, 2026-12-15 20:37 UTC: yes. Handoff file: `docs/handoffs/zig-litter.md`. Item 6 of `docs/perf/zig-todo.md`. Port `litter_near` and `untidy_at`, about 0.09 ms a frame together and mostly called by guest thinking, and the litter bookkeeping in `park_map.gd` and `grounds.gd`, into the native map. pool-5 reads them, so agree the order through `ACTIVE.md`. A pure port: `TICKS` identical, and `--framecost` before and after. Coordinator review from the diffs.
 
 ### pool-7 · movement duplicates
 State: waiting on grok-30's claim (`drive.gd`, `animals.zig`)
 
 Handoff file: `docs/handoffs/movement-duplicates.md`. The duplicates listed in `docs/concepts/movement.md` item 9 (`Drive.settle` against `Animals.freeBody`, `SIDE_MOST` twice, and the rest of that list): one implementation each, without losing behavior (`docs/principles.md` principle 7). `TICKS` identical where it is a pure merge, otherwise before and after lines. Coordinator review from the diffs.
+
+### item-24 · guests make way for vehicles
+State: waiting on grok-30's vehicle piece (vehicles stopping for people) and on pool-5 (`visitor.gd`, the guest kernel)
+Suits: Grok Build
+
+Matt, 2026-12-15 07:07 UTC: "guests often jam up roads by continuously walking through crosswalks (even if they aren't taking or getting off the bus) and blocking the buses. Consider making guests actively get out of the way for vehicles." This was part of grok-22 and was moved here at 20:45 UTC, so that grok-30 could release `visitor.gd` and `guests.zig` for pool-5. Handoff file: `docs/handoffs/guests-yield.md`.
+
+How guests behave:
+- A guest about to cross waits at the curb while a vehicle is close and coming.
+- A guest already on the road steps aside or hurries across. Bus riders do too.
+- A vehicle still stops for anyone it would hit.
+- A wait has a limit, so walking guests never freeze at a busy road.
+
+Measure bus delays and guest crossing waits on the showcase before and after. Record `TICKS` before and after. Coordinator review from the diffs.
 
 ### item-15 · playtest by a second agent
 State: open
@@ -239,18 +294,7 @@ Continue Matt's even-quality pass from item-17 with the remaining animals in ent
 
 ## In flight under the old format
 
-Two runs started before the Backlog (2026-12-15 19:00 UTC). Their sections stay until they end, so their last push still applies. Then the coordinator removes them.
-
-## Codex
-
-Task: codex-45
-Status: done 2026-12-15 (last work commit 3c47bf4)
-
-**Walk placement with one Tab and one left click.** Take Matt's first named ask under the Codex mandate. In parallel, reproduce through real window input on dellpc under the GPU lock, trace the marker and click handling, and extend `--walktest` to drive the player input path. Fix the cause and verify before and after. Claim `scripts/build_tool.gd`, the walk test in `scripts/main.gd`, `docs/concepts/owner.md` and `docs/handoffs/walk-placement.md`. Check claims before adding UI or camera files. Run import, quick, walktest, keytest and the locked full suite.
-
-_Coordinator, 2026-12-15 19:00 UTC: the board is now the one Backlog above. When codex-45 ends, set its `Status:` line here to `done` as usual and write no next task in this section: the watcher starts your next Backlog item (item-12 and item-13 suit you). The ask codex-45 refers to:_
-
-**A walk-mode bug Matt hit (2026-12-15 17:53 UTC: "When you go from park overview mode to walk mode, you should only click tab once. When the icon to select the place on the map where you want to be placed shows up, it should be activated with a left click.").** As written in `docs/concepts/owner.md` ("Where the walk starts"), Tab in the strategy view picks the "walk" tool and a left or right click on the ground places the owner (`BuildTool._place_walk`, `CameraRig.walk_from`); Tab again places him in the middle of the view. In Matt's game the left click does not place him, so he ends up pressing Tab twice. Reproduce it the way a player does (on `dellpc`, through `./play`, real mouse input through the window, not only `--walktest`'s direct calls; check that the strategy view's "left click always inspects", the HUD or the minimap does not take the click, and that the marker shows), fix it at the source so one Tab and one left click start the walk, and extend `--walktest` so it drives the click through the same input path a player's click takes and fails on today's `dev`. One small task, then the tooling. Still open at 18:50 UTC: codex-40 to codex-44 went to the tooling first, so take it next.
+One run started before the Backlog (2026-12-15 19:00 UTC). Its section stays until it ends, so its last push still applies. Then the coordinator removes it.
 
 ## Grok Build
 
