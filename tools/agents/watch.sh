@@ -54,7 +54,8 @@
 #
 #   tools/agents/watch.sh --install   copy the watcher, make missing clones, write
 #                                     the settings file and start it as a systemd
-#                                     user service (dinopark-agents); then --check
+#                                     user service (dinopark-agents), until the PC
+#                                     is turned off: not started at boot; then --check
 #   tools/agents/watch.sh --check     the settings, each agent, its clone and the
 #                                     item it would take now
 #   tools/agents/watch.sh --once      one look, start what can start, then exit
@@ -635,7 +636,9 @@ KillMode=process
 WantedBy=default.target
 UNITFILE
 		systemctl --user daemon-reload
-		systemctl --user enable --now "$UNIT" && systemctl --user restart "$UNIT"
+		# Started now, never at boot (Matt, 2026-12-15): agents must not begin
+		# work because a PC was turned on. `systemctl --user enable` is his call.
+		systemctl --user restart "$UNIT"
 		echo "Service $UNIT started (systemctl --user status $UNIT, journalctl --user -u $UNIT)"
 	else
 		echo "No systemd user session here. Run it in tmux instead:"
