@@ -227,12 +227,15 @@ pub const Dino = extern struct {
     fence_seen: f64, // 1 + the fence edges within its reach at its last step; 0 not yet looked (Dinosaur._drawn_bend)
     // Working its body round a fence (`walkStep`): meters it still steps
     // back, the way round it turns when the short way is barred (-1, 1, 0
-    // none), game-seconds it has had a way and come no nearer its next
-    // waypoint, and the nearest it has come to that waypoint. Not saved.
+    // none), game-seconds it has had a way and not moved off this spot,
+    // the nearest it has come to the waypoint, and where this hold started.
+    // Not saved. A new waypoint at the same spot does not clear them.
     back: f64,
     spin: f64,
     held: f64,
     best: f64,
+    ox: f64,
+    oz: f64,
 
     pub inline fn has(self: *const Dino, bit: u32) bool {
         return bits(self.flags) & bit != 0;
@@ -2268,12 +2271,20 @@ pub const Animals = struct {
         freshWay(d);
     }
     /// A new waypoint ahead: no backing off or turning the long way left
-    /// over from the last, and its headway counted from here.
+    /// over from the last. Headway is counted from where the body stands.
+    /// A new waypoint planned from the same spot (the errand given up and
+    /// taken again) is the same hold: clearing it here let a dinosaur
+    /// stand at a fence for minutes while every route lasted only a few
+    /// seconds.
     fn freshWay(d: *Dino) void {
         d.back = 0.0;
         d.spin = 0.0;
-        d.held = 0.0;
-        d.best = 0.0;
+        if (d.held <= 0.0 or hyp(d.x - d.ox, d.z - d.oz) >= 2.0) {
+            d.held = 0.0;
+            d.best = 0.0;
+            d.ox = d.x;
+            d.oz = d.z;
+        } else d.best = 0.0;
     }
     /// Turns it by `by` radians, as far as its body clears the fences on the
     /// way round (its nose and tail sweep wide: every pose between is weighed).
@@ -2408,20 +2419,47 @@ pub const Animals = struct {
                 // Big animals come round slowly, and a running one swings wider.
                 const agility = clamp(3.4 - d.girth * 0.55, 1.5, 3.2) * (if (run) @as(f64, 0.8) else 1.0);
                 const most = agility * dt;
-                // Headway: the nearest it has come to this waypoint. If it
-                // comes no nearer for HOLD_MOST, backing and turning the
-                // long way included, the body cannot follow the way from
-                // here. The script does not plan that goal again while the
-                // animal still stands here. A rampage is not exempt: the
-                // route has to clear so the attack starts.
-                if (d.best == 0.0 or dist < d.best - 0.5) {
-                    d.best = dist;
-                    d.held = 0.0;
-                } else d.held += dt;
+                // Headway. Away from fences: the nearest it has come to this
+                // waypoint. Beside a fence the clock is the body, not the
+                // waypoint. A creep that gains half a meter and then loses
+                // it, or a new route to a point a little nearer, used to
+                // restart the 15 s every time, and the animal never left
+                // the spot. Two meters of travel starts it again. A rampage
+                // is not exempt: the route has to clear so the attack starts.
+                // A hunt, a flee, a fight or a rampage keeps the waypoint
+                // clock. The body clock gave a chase up while the quarry
+                // was still getting nearer, and the goat at the feeder
+                // got away. Those errands are at the fence on purpose or
+                // on a moving target.
+                const chase = st == DS.DS_HUNT or st == DS.DS_FLEE or st == DS.DS_FIGHT or st == 8;
+                if (fences.n == 0 or chase) {
+                    if (d.best == 0.0 or dist < d.best - 0.5) {
+                        d.best = dist;
+                        d.held = 0.0;
+                    } else d.held += dt;
+                } else {
+                    if (d.held <= 0.0) {
+                        d.ox = d.x;
+                        d.oz = d.z;
+                    }
+                    if (hyp(d.x - d.ox, d.z - d.oz) >= 2.0) {
+                        d.ox = d.x;
+                        d.oz = d.z;
+                        d.held = 0.0;
+                        d.best = dist;
+                    } else {
+                        d.held += dt;
+                        if (d.best == 0.0 or dist < d.best) d.best = dist;
+                    }
+                }
                 if (d.held > HOLD_MOST) {
                     d.speed = 0.0;
                     d.route_n = 0.0;
                     d.wn = 0.0;
+                    // This window is over. The next route gets its own 15 s.
+                    // Leaving `held` set would give the way up again on the
+                    // next tick and never take a step.
+                    d.held = 0.0;
                     freshWay(d);
                     what |= DE.DE_BLOCKED;
                     d.y = g.m.roadY(d.x, d.z);
@@ -2465,7 +2503,11 @@ pub const Animals = struct {
                         const went = stepBack(d, g, body, &fences, dt, back_turn);
                         if (went > 0.0) {
                             d.back -= went;
-                            if (d.back <= 1.0e-6 or @abs(wrapPi(std.math.atan2(d.w0x - d.x, d.w0z - d.z) - d.heading)) < 0.6) d.back = -1.0;
+                            // Facing the waypoint ends the backup only before
+                            // the animal is stuck. Once it has stood, one
+                            // short step that happens to face the way is not
+                            // a way out.
+                            if (d.back <= 1.0e-6 or (d.held < STUCK_SLIDE and @abs(wrapPi(std.math.atan2(d.w0x - d.x, d.w0z - d.z) - d.heading)) < 0.6)) d.back = -1.0;
                             moved = true;
                         } else {
                             const pace = @max(BACK_LEAST, d.walk * BACK_PACE) * dt;
@@ -2626,15 +2668,38 @@ pub const Animals = struct {
                 d.z = nz;
             }
         }
-        // The stride could not move it and its nose or tail bars the turn:
-        // one step back, then the next tick tries the stride again. Backing
-        // never replaces the stride, or a long hunter stands until the way
-        // is given up.
-        if (st != 8 and d.back > 0.0 and d.route_n > 0.0 and d.wn > 0.0 and d.x == x_was and d.z == z_was and d.heading == h_was) {
-            const went = stepBack(d, g, body, &fences, dt, back_turn);
-            d.back -= went;
-            if (went > 0.0) d.speed = @max(BACK_LEAST, d.walk * BACK_PACE);
-            if (went == 0.0 or d.back <= 1.0e-6 or @abs(wrapPi(std.math.atan2(d.w0x - d.x, d.w0z - d.z) - d.heading)) < 0.6) d.back = -1.0;
+        // The stride did not get it off this spot. Step back, and once it
+        // has been within half a meter of where the hold started for
+        // STUCK_SLIDE, keep trying every tick (a sidestep, then a slide
+        // along the fence) until the body leaves or the way is given up.
+        // A centimeter of creep used to count as moving, so the step never
+        // ran. One barred step used to retire backing for the rest of the
+        // waypoint. A rampage stays on the fence. A stride that already
+        // moved the body is left alone.
+        const tick_moved = hyp(d.x - x_was, d.z - z_was);
+        const from_mark = hyp(d.x - d.ox, d.z - d.oz);
+        // Only when the way is behind. Shoving an animal that still faces
+        // its waypoint walked the Spinosaurus off the bank it was about
+        // to swim from, and a hunter off its goat. A ranger jeep stuck
+        // behind a dinosaur is the script's to step aside for.
+        var face_now: f64 = 1.0;
+        if (d.route_n > 0.0 and d.wn > 0.0) {
+            const along = hyp(d.w0x - d.x, d.w0z - d.z);
+            if (along > 0.05) face_now = (@sin(d.heading) * (d.w0x - d.x) + @cos(d.heading) * (d.w0z - d.z)) / along;
+        }
+        const chase_now = st == DS.DS_HUNT or st == DS.DS_FLEE or st == DS.DS_FIGHT or st == 8;
+        const pinned = !chase_now and face_now < FACING and d.held >= STUCK_SLIDE and from_mark < 0.5 and tick_moved < 0.15;
+        if (st != 8 and fences.n > 0 and d.route_n > 0.0 and d.wn > 0.0 and (pinned or (d.back > 0.0 and tick_moved == 0.0 and !chase_now))) {
+            if (d.back <= 0.0) d.back = backMost(d);
+            const pace = @max(BACK_LEAST, d.walk * BACK_PACE) * dt;
+            var went = stepBack(d, g, body, &fences, dt, back_turn);
+            if (went <= 0.0) went = crab(d, g, body, &fences, @max(pace, 0.5), true);
+            if (went <= 0.0) went = slideAlong(d, g, body, &fences, @max(pace, 0.5));
+            if (went > 0.0) {
+                d.back -= went;
+                d.speed = @max(BACK_LEAST, d.walk * BACK_PACE);
+                if (d.back <= 1.0e-6) d.back = -1.0;
+            }
         }
         // Wedged: it wanted to go but its body let it neither turn nor step
         // (a long animal in a corner, nose against one fence and tail against
@@ -2655,8 +2720,12 @@ pub const Animals = struct {
     /// barred (never into the water). A step that would enter the water or
     /// cross a fence is not taken; the way stays, so a bank on that edge is
     /// not refused for one clipped stride. It gives the way up when it has
-    /// come no nearer its next waypoint for `HOLD_MOST` game-seconds, or at
-    /// once when the next waypoint lies across a fence.
+    /// come no nearer its next waypoint for `HOLD_MOST` game-seconds (away
+    /// from fences), or has not moved 2 m in that time while a fence is
+    /// near. A new waypoint from the same spot does not start that clock
+    /// over. From `STUCK_SLIDE` it keeps stepping back or sideways until it
+    /// has moved or the way is given up. The way is also given up at once
+    /// when the next waypoint lies across a fence.
     const FACING: f64 = 0.26;
     const BACK_PACE: f64 = 0.35;
     const BACK_LEAST: f64 = 0.6;
@@ -2775,9 +2844,9 @@ pub const Animals = struct {
         return 0.0;
     }
     /// A short slide (the body could not clear the whole try) is only for an
-    /// animal that has already failed to close on its waypoint, and not for
-    /// a hunt, a flee or a fight: taking one at once pulled an Allosaurus off
-    /// its goat. A full step is taken at once, in every state.
+    /// animal that has already failed to come nearer, and not for a hunt, a
+    /// flee or a fight: taking one pulled an Allosaurus off its goat. A full
+    /// step is taken at once, in every state.
     fn shortSlide(d: *const Dino) bool {
         if (d.held < STUCK_SLIDE) return false;
         const st: i32 = @intFromFloat(d.state);

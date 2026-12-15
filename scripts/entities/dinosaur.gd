@@ -1887,6 +1887,9 @@ func _decide() -> void:
 			return
 		if Game.has(&"wary") and _wary_of_owner():
 			return
+	# Off a fence or a ranger's lane: choosing water again would walk straight back.
+	if _vehicle_shy > 0.0 or _for_ranger:
+		return
 	if state in [State.HUNT, State.TO_FOOD] and thirst > 0.85 and thirst > hunger and _go_drink():
 		return
 	# The owner on foot nearby comes before anything but a chase already on.
@@ -3261,6 +3264,10 @@ const WILD_WARY := 2.0
 const PROWL_SEEN := 0.6
 const WILD_FLEE := 1.5
 var _wary_t := 0.0
+## Game-seconds left to keep a step off a stopped ranger's lane.
+var _vehicle_shy := 0.0
+## Standing clear of the fence while a ranger drives up to treat this animal.
+var _for_ranger := false
 
 
 ## The grown carnivores awake on dry land within about 30 m of it (the index).
@@ -3274,6 +3281,139 @@ func _around() -> Array:
 		if o != null and o != self:
 			out.append(o)
 	return out
+
+
+## How long a herbivore keeps the step off a stopped ranger, so a new errand
+## does not walk it straight back into the lane.
+const VEHICLE_HELD := 20.0
+
+
+## A herbivore out of the lane of a ranger that has stopped short of it.
+## Carnivores, and anything in the water, keep their way. A ranger still
+## driving up to treat, catch or dart this animal is left to arrive: the
+## jam is the drive out afterwards, once the job is done and the jeep is
+## held. The side the animal is already on is often the fence.
+func _yield_stopped_vehicle() -> bool:
+	if is_carnivore() or Game.staff == null:
+		return false
+	if _vehicle_shy > 0.0 and not _route.is_empty():
+		return false
+	if state in [State.HUNT, State.FLEE, State.FIGHT, State.RAMPAGE, State.EAT, State.DRINK, State.SLEEP, State.DEAD]:
+		return false
+	if state in WATER_AND_TO:
+		return false
+	if _stand_for_treatment():
+		return true
+	for v in Game.staff.vehicles:
+		if not is_instance_valid(v) or v.kind != "ranger" or v._parked or absf(v._speed) > 0.5:
+			continue
+		if v._route.is_empty() and not v.has_job():
+			continue
+		if v.has_job() and v.phase == "go" and is_same(v.job.get("target"), self):
+			continue
+		if not _blocks_ranger(v):
+			continue
+		if _clear_lane(v):
+			_vehicle_shy = VEHICLE_HELD
+			return true
+	return false
+
+
+## A ranger on the way to treat this animal meets it in the open. The jeep
+## drives up to wherever the animal is standing and ignores it while it
+## closes in, so one waiting on the fence leaves the jeep with its nose on
+## that fence and no way to turn out. Step off the fence once, then wait.
+func _stand_for_treatment() -> bool:
+	var coming := false
+	for v in Game.staff.vehicles:
+		if not is_instance_valid(v) or v.kind != "ranger" or not v.has_job():
+			continue
+		if String(v.job.get("type", "")) not in ["treat", "spay"]:
+			continue
+		if is_same(v.job.get("target"), self):
+			coming = true
+			break
+	if not coming:
+		_for_ranger = false
+		return false
+	if _for_ranger:
+		return true
+	var edge := Game.map.fence_edge_near(position, 8.0)
+	if edge != ParkMap.NO_EDGE:
+		var mid := Game.map.edge_midpoint(edge)
+		if not step_off(position - mid) and not _step_near(position - mid):
+			return false
+	else:
+		_route.clear()
+		routine.errand = ""
+		_look = Vector3.INF
+		state = State.WANDER
+	_for_ranger = true
+	return true
+
+
+## A two-cell step, for when a longer one would leave the pen.
+func _step_near(dir: Vector3) -> bool:
+	if dir.length() < 0.1:
+		return false
+	var map := Game.map
+	var my := cell()
+	var r := map.region_of(my)
+	var away := dir.normalized()
+	for turn: float in [0.0, 0.8, -0.8]:
+		var way := away.rotated(Vector3.UP, turn)
+		var c := my + Vector2i(roundi(way.x * 2.0), roundi(way.z * 2.0))
+		if map.region_of(c) == r and r >= 0 and _route_to(c):
+			routine.errand = ""
+			_look = Vector3.INF
+			state = State.WANDER
+			return true
+	return false
+
+
+## True when this animal is inside the cone `Drive._scan` stops a vehicle for.
+func _blocks_ranger(v: Node3D) -> bool:
+	var d: Drive = v.drive
+	var fwd := Vector2(sin(d.heading), cos(d.heading))
+	if d._way_back > 0.0 or (d.reversing and d._way_going()):
+		fwd = -fwd
+	var rel := Vector2(position.x - v.position.x, position.z - v.position.z)
+	var ahead := rel.dot(fwd)
+	var reach := 4.0 + d.speed * d.speed / maxf(d.brake, 0.1) + d.length
+	if ahead <= 0.2 or ahead > reach + 6.0:
+		return false
+	var span := size() * maxf(0.8, float(data.get("bulk", 1.0)))
+	return absf(rel.dot(Vector2(-fwd.y, fwd.x))) <= d.width * 0.5 + span
+
+
+## Step to the side, the other side, or behind the ranger. True if a route was set.
+func _clear_lane(v: Node3D) -> bool:
+	var d: Drive = v.drive
+	var fwd := Vector3(sin(d.heading), 0.0, cos(d.heading))
+	if d._way_back > 0.0 or (d.reversing and d._way_going()):
+		fwd = -fwd
+	var side := Vector3(fwd.z, 0.0, -fwd.x)
+	var off := position - v.position
+	off.y = 0.0
+	if side.dot(off) < 0.0:
+		side = -side
+	if step_off(side) or step_off(-side) or step_off(-fwd):
+		return true
+	# Against the fence, 4 cells can leave the pen. Two cells still gets the
+	# middle out of the lane when a longer step has nowhere to stand.
+	var map := Game.map
+	var my := cell()
+	var r := map.region_of(my)
+	for dir: Vector3 in [side, -side, -fwd]:
+		for turn: float in [0.0, 0.8, -0.8]:
+			var way := dir.rotated(Vector3.UP, turn)
+			var c := my + Vector2i(roundi(way.x * 2.0), roundi(way.z * 2.0))
+			if map.region_of(c) == r and r >= 0 and _route_to(c):
+				routine.errand = ""
+				_look = Vector3.INF
+				state = State.WANDER
+				return true
+	return false
 
 
 func _keep_clear() -> bool:
@@ -3593,6 +3733,13 @@ func _act(dt: float) -> void:
 			return
 	else:
 		_still_t = 0.0
+	if _vehicle_shy > 0.0:
+		_vehicle_shy = maxf(0.0, _vehicle_shy - dt)
+	# A ranger held in this animal's lane cannot edge past while the errand
+	# keeps walking at it. A moving vehicle is already handled from idle, and
+	# a shove in the walker walked the day's animals off the spots the checks expect.
+	if _yield_stopped_vehicle():
+		return
 	var map := Game.map
 	match state:
 		State.TO_FOOD:
