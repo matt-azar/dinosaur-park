@@ -62,6 +62,8 @@ A run the watcher started has nobody watching it and nobody to answer a question
     - Keep working while they run: your own piece, a review of a finished one, the handoff. Do not sit in a blocking wait on a subagent. grok-30's main session waited idle for 45 minutes in its first hour.
     - Stop a subagent before you take over its work, and carry the work on in one tree. grok-30 edited its vehicle subagent's work by hand while that subagent was still running, and the work ended up split across two trees.
     - Push what a subagent finishes as soon as it passes its tests, then go on. Do not hold finished pieces for a batch push.
+    - In a cloud container (Matt, 2026-12-15 21:18 UTC) there are no shared locks: `suite.lock` and `gpu.lock` are files on `dellpc`, and a container is a machine of its own. Keep to about one Godot run at once per 2 of the container's cores (`nproc`), counting every subagent's.
+    - In a cloud container subagents split the work by code, tests and docs only. Nothing there uses the GPU.
     - Subagents never push. The parent reviews their work, runs the tests, commits it (one commit a piece, signed with the parent's name) and pushes, and names each piece in its handoff. The 3 h run limit is the parent's.
 
 ## Local and cloud
