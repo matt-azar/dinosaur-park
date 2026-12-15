@@ -45,8 +45,8 @@ The inspector prints measurements above the bars so the moving end never crosses
 
 Recheck with `--demo --menutest` and `--demo --scrolltest --hovertest`. For pictures use `--demo` with `--window=menu`, `--window=menu --menutab=4`, `--window=dinos`, `--managerdemo --window=manager` or `--select=dino`.
 
-### HUD icons (Codex, 2026-12-14, pending review)
+### HUD icons (Codex, 2026-12-14, codex-9; the look awaits Matt)
 
-`IconButton.PATHS` holds one SVG path per symbol. Use the window kind as the key for a dock entry. The adviser key `paleo` shares the Paleontology bone. The first use rasterizes a white mask at 36 px for an 18 px slot. Godot's Button handles layout and applies the `PlateIcon` theme colors on hover, press and disable. Keep icon-only buttons centered and dock icons left of the full label. The count still tops out at 9.
+`IconButton.PATHS` holds one SVG path per symbol. Use the window kind as the key for a dock entry. The adviser key `paleo` shares the Paleontology bone. The first use rasterizes a white mask at 36 px for an 18 px slot. Godot's Button handles layout and applies the `PlateIcon` theme colors on hover, press and disable. Keep icon-only buttons centered and dock icons left of the full label. The count still tops out at 9. Measured on dellpc (codex-9): HUD time unchanged (0.47 to 0.46 ms on the showcase with 1,000 guests), draws per shot within the counter's noise, the dock keeps its 134 x 430 footprint at every UI scale.
 
 Check `--demo --window=research` at each interface size, especially the gap between the badge and Paleontology, the Achievements label, and the pressed speed and map toggles. Use `--demo --keytest`, `--demo --menutest`, `--demo --speed=4 --maptest` and `--demo --scrolltest --hovertest` for controls.
