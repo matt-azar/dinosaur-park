@@ -68,8 +68,8 @@ TREE = ("Single isolated 3D game asset reference render of {subject}. Seen strai
  "the whole tree from the base of the trunk to the very top in frame with margin, centered, perfectly upright, on a plain flat light-gray studio "
  "background, no ground, no grass, no rocks, no other plants, no people, no animals, no lettering. "
  "Healthy, dense opaque masses of foliage in deep teal, jade and leaf green with sparse ochre tips. " + LOOK)
-TALL_TREES = {'giant_a', 'giant_b', 'giant_c'}
-TREES = TALL_TREES | {'conifer_a', 'conifer_b', 'cycad_a', 'cycad_b', 'broadleaf_a', 'broadleaf_b'}
+TALL_TREES = {'conifer_c', 'giant_a', 'giant_b', 'giant_c'}
+TREES = TALL_TREES | {'conifer_a', 'conifer_b', 'cycad_a', 'cycad_b', 'broadleaf_a', 'broadleaf_b', 'broadleaf_c'}
 # Hand-held props (the rifle, Matt, 2026-12-11): seen straight from the side, lying level, so
 # the fitter can lay the barrel along +Z.
 PROP = ("Single isolated 3D game asset reference render of {subject}. Seen straight from the right side, perfectly level and horizontal, "
