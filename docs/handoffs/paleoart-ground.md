@@ -1,10 +1,10 @@
 # Calmer ground detail (codex-12)
-Status: open
+Status: done
 
 ## Done
 - `5cf5259` claimed the ground work. `c65674d` added the baked Path PNG because the menu loads it directly.
 - `f9187ca` paving stage. Repainted limestone, removed the extra rock sample and jointed edge, updated the guide and rebaked the glyph.
-- Grass stage. Repainted three groups of blades, shortened and narrowed lawn cards and matched their root color and lighting to the lawn.
+- `6506140` grass stage. Repainted three groups of blades, shortened and narrowed lawn cards and matched their root color and lighting to the lawn.
 
 ## Measured
 - Budget set before editing. Zero added draws, triangles or tick work. Keep the 256 px layers, current chunk density and two cards per tuft.
@@ -21,6 +21,7 @@ Status: open
 - Baseline quick tier 17/17. Godot import clean. Repeated the icon import successfully after a concurrent native rebuild briefly removed the library. Bake with `--demo --bakeicons --only=g_path`.
 - Paving checked with the release library after an interrupted run. `FAST=1 NO_BUILD=1 tools/test/run_all.sh -q -j 4` passed 17/17 and `-j 4 -k 'terraintest|icontest|maptest'` passed 3/3.
 - Final import clean. Grass passed the same 17 quick and 3 focused tests. The full `TICKS` line matched byte for byte with `--ticks=600` in place of `--framecost=1200` above.
+- `tools/test/run_all.sh -j 4` passed 117/117 in 8 min 36 s on the default builds.
 
 ## Left
-- Complete the full suite.
+- No ground work outstanding. The render counter's existing drift and shutdown resource warning remain outside this task. Regular trees are queued as codex-13.
