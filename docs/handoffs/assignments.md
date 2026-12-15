@@ -124,6 +124,17 @@ Living Paleoart sky and light comparisons, `docs/handoffs/paleoart-sky.md`.
 
 ## Grok Build
 
+Task: grok-9
+Status: ready
+
+**Task: the engine experiment's baseline, step 1 only (Matt, 2026-12-15 02:41 UTC: yes to the "First session" of `docs/engine-experiment.md`).** Handoff file: `docs/handoffs/engine-baseline.md`. Area for your `ACTIVE.md` line: "Engine experiment baseline". Written while grok-8 ran: finish grok-8 first; this starts when its claim is gone.
+
+Matt wants evidence before anything else: how much of a frame do terrain and trees take, in first person (the benchmark's **walk** shot) and in the strategy view (**overview**), on `dellpc`'s NVIDIA card? Do items 1 to 4 of "First session · capture the evidence" in `docs/engine-experiment.md` and nothing past them: **no terrain fixture, no Zig port, no SDL viewer, no new graphics dependency.**
+- Pin one clean `dev` commit for every run and record it, with the showcase file's hash, GPU, driver, build options, window and render sizes. Use the doc's commands (own XDG folders under `~/.cache/dinopark-agents/engine-experiment`, every GPU run inside `flock ~/.cache/dinopark-agents/gpu.lock`, through `./play` so `pick_gpu` puts it on the NVIDIA card; the report must name it). Codex also runs GPU work today: the lock keeps you apart, and do not run a test suite beside a run whose figures matter.
+- Benchmark: `--benchmark=1` (Medium) at least three times, and Low once (`--benchmark=0`) for reference. Render counts: `--rendercount --preset=1 --nohud --rctime --rckinds=terrain,trees,nothing` (check the flags' meaning in `scripts/render_count.gd` first), repeated until the spread is known.
+- Report as a section "Baseline (grok-9)" at the end of `docs/engine-experiment.md`: per shot, frame time (mean, p95), GPU and drawing CPU where the benchmark splits them, and the terrain and trees removal deltas with their spread, so it says plainly what share of walk and overview frame time terrain plus trees take, and whether that is clear of the noise. Then one line: per the doc's item 4, is the forest test worth running, or not. Keep raw CSVs, reports and pictures in that cache folder and name the paths.
+- Claim `docs/engine-experiment.md` and the handoff. No code changes are expected; if a flag is broken, fix it in `scripts/render_count.gd` or `scripts/benchmark.gd` (claim them) as a separate commit with the quick tier. No full suite needed unless you change code.
+
 Task: grok-8
 Status: claimed
 
