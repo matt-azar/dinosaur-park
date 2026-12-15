@@ -67,3 +67,22 @@ tools/test/run_all.sh -j 3 -k 'scenerytest|icontest'
 ```
 
 On the GTX 1660 Ti, the first instance of each kind in the showcase at eye level (local camera at 2, 1.65, 3.1 m) kept one draw on Low. Medium with shadows kept three draws for the topiary and two for each flower bed model. The full meshes grew from 4,452 to 6,248 triangles for Topiary, 5,000 to 7,600 for Flower and 6,000 to 7,300 for Fountain. Distant triangles stayed at 1,500, 1,600 and 1,498 respectively. See the paired views in `~/.cache/dinopark-agents/shots/item-13/` (suffix 0 Low, 1 Medium).
+
+## Service exteriors
+
+Codex@dellpc, 2026-12-15, pending Matt's review. The Bus Stop has a schematic of two lines meeting above a slatted bench. It is decorative and does not track the player's routes. The Storm Shelter has canopy brackets, a brass pull and four banks of louvers around the cupola. Its center sits 10 cm behind the roof center. The Cleaning Hut has standing seams down the roof pitch, gable vents, a divided sash and a broom rail. Both doors have brass kick plates.
+
+The source is the three packed models at `ed66d43` with their existing 768 px textures. The bake uses MeshBuilder and the park palette, sampling one pale patch per texture for the fittings. Recheck the patches, mounting points and original triangle counts after replacing a source. Always start with the unmodified shells. The original vertex positions, UVs, index prefixes, bounds, distant indices and switch errors stay fixed. Each building still uses one surface. The additions cost 690, 464 and 370 triangles respectively at close range, with no new geometry at distance.
+
+After setup, run from the root with isolated user folders on dellpc. Compare the hashes of the three resources across two runs of the scene. Check the approaches and rooflines with `--buildings` at presets 0 and 1.
+
+```sh
+src="$(mktemp -d)"
+for key in bus_stop shelter cleaning_hut; do
+    git show "ed66d43:assets/environment/$key.res" > "$src/$key.res"
+done
+godot --headless --path . tools/environment/service_exteriors.tscn -- "$src"
+timeout 20m flock ~/.cache/dinopark-agents/gpu.lock ./play --demo --bakeicons --only=bus_stop,shelter,cleaning_hut
+godot --headless --path . --import
+tools/test/run_all.sh -j 3 -k 'scenerytest|interiortest|icontest'
+```
