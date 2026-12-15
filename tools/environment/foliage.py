@@ -47,6 +47,8 @@ def crown_strokes(source, tile):
 def tree_layers(source, size):
     name = source.stem
     ordinary = name in CROWNS
+    sequoia = name == "giant_c"
+    painted = ordinary or sequoia
     doc, verts, normals, uv, index, images = read_mesh(source)
     material = doc["materials"][doc["meshes"][0]["primitives"][0].get("material", 0)]
     texture = material["pbrMetallicRoughness"]["baseColorTexture"]["index"]
@@ -86,12 +88,17 @@ def tree_layers(source, size):
     # Giants' leaves came out much darker than the ordinary trees' (Matt, 2026-12-10:
     # lighten them slightly so they do not clash): lift the green samples only, and take a little of the color out.
     lift = LEAF_LIFT.get(name, 1.0)
-    if ordinary:
+    if painted:
         # The painted references skew blue beside the giants. Bring green
         # samples toward moss and leaf while retaining the painted values,
         # warm bark, cones and blossoms. Browsing also keys off green.
         r, g, b = colors.T
         leaf = (g > r) & (g > b)
+        if sequoia:
+            # The mesh flattened the sprays below a tall broken leader.
+            # Lift the outer needles back around the tip as in the reference.
+            points[:, 1] = np.interp(points[:, 1], [0, 0.5, 0.91, 1], [0, 0.5, 0.95, 1])
+            leaf = (g > r) & (g * 1.2 > b)
         value = np.clip(g[leaf] * 0.78, 34, 220)
         moss = value[:, None] * [0.76, 1.0, 0.49]
         colors[leaf] = 0.18 * colors[leaf] + 0.82 * moss
@@ -104,7 +111,7 @@ def tree_layers(source, size):
         colors[:, :3] = c.astype(colors.dtype)
     # A giant tree is three times the height: a bigger picture per layer.
     tile = 160 if ordinary else 320
-    if ordinary:
+    if painted:
         strokes = crown_strokes(source, tile)
     atlas = np.zeros((tile * 3, tile * 4, 4), dtype=np.uint8)
     rows, indices, distant = [], [], []
@@ -112,18 +119,19 @@ def tree_layers(source, size):
         for layer in range(4):
             # The lowest horizontal slice sees the bare trunk end-on.
             # Projecting it over a whole cell can stretch it into a spike.
-            if ordinary and depth == 1 and layer == 0:
+            # On the sequoia the entire lower half is bare trunk.
+            if painted and depth == 1 and layer < (2 if sequoia else 1):
                 continue
             selection = np.where(np.minimum((points[:, depth] * 4).astype(int), 3) == layer)[0]
             # Keep the outside surface of the crown on both sides of the tree.
             order = selection[np.argsort(points[selection, depth])]
-            if ordinary and layer < 2:
+            if painted and layer < 2:
                 order = order[::-1]
             x = np.rint(2 + points[order, horizontal] * (tile - 5)).astype(int)
             y = np.rint(2 + (1 - points[order, vertical]) * (tile - 5)).astype(int)
             patch = atlas[direction * tile : (direction + 1) * tile, layer * tile : (layer + 1) * tile]
             patch[y, x, :3], patch[y, x, 3] = colors[order], 255
-            if ordinary:
+            if painted:
                 # Offset the strokes between layers. Break up the hard cut
                 # lines where the slice meets the edge of a crown.
                 brush = np.roll(strokes, (layer * 29, direction * 43), axis=(0, 1))
@@ -137,10 +145,18 @@ def tree_layers(source, size):
             patch[:, :, :3] = patch[near[0], near[1], :3]
             # Bend each layer toward its sampled surface. The trunk and narrow
             # branches then occupy their actual depth even in oblique views.
-            grid = 6
+            # Broad, flat sequoia boughs need less depth detail from above.
+            grid = 4 if sequoia and depth == 1 else 6
             z_image = np.zeros((tile, tile))
             z_image[y, x] = points[order, depth]
             z_image = z_image[near[0], near[1]]
+            if sequoia and depth == 1:
+                # A horizontal slice intersects several tiers of boughs.
+                # Soften the jumps between tiers to avoid sharp folds.
+                median = np.median(points[selection, depth])
+                # Keep gaps where the boughs sit far from this sheet.
+                patch[np.abs(z_image - median) > 0.085, 3] = 0
+                z_image = median + 0.36 * (z_image - median)
             start = len(rows)
             for j in range(grid + 1):
                 for i in range(grid + 1):
@@ -179,7 +195,8 @@ def tree_layers(source, size):
                             i * tile // grid : (i + step) * tile // grid,
                             3,
                         ]
-                        if np.any(block):
+                        # A few stray needle samples do not need a whole quad.
+                        if np.count_nonzero(block) >= (12 if sequoia else 1):
                             a = start + j * (grid + 1) + i
                             b = a + step
                             c = b + step * (grid + 1)

@@ -1,6 +1,6 @@
 class_name ParkVisuals
 extends Node3D
-## Draws the map's fences and trees (three kinds, as MultiMeshes) in square
+## Draws the map's fences and trees in square
 ## chunks of ParkMap.VIS_CHUNK cells, so distant ones are culled and a change
 ## only rebuilds the chunks the map marked dirty. Rebuilt at most once a frame.
 
@@ -48,11 +48,10 @@ var buildings: BuildingDraw
 var people: PersonBatch
 
 
-## The tree models, two silhouettes a kind: the last pair are the giants
+## Two silhouettes per ordinary kind, then the three giants
 ## (ParkMap.TREE_GIANT). The distant atlas has their views in this order
 ## (tools/landscape/forest.py KEYS, `shaders/tree.gdshader`).
-const TREE_KEYS: Array[String] = ["conifer_a", "conifer_b", "cycad_a", "cycad_b", "broadleaf_a", "broadleaf_b", "giant_a", "giant_b"]
-const GIANT_KIND := 3
+const TREE_KEYS: Array[String] = ["conifer_a", "conifer_b", "cycad_a", "cycad_b", "broadleaf_a", "broadleaf_b", "giant_a", "giant_c", "giant_b"]
 
 
 func setup(m: ParkMap, t: Terrain) -> void:
@@ -76,7 +75,9 @@ func setup(m: ParkMap, t: Terrain) -> void:
 		# while the park loads, not in its first frames (36 ms on the showcase).
 		_make_tree_parts()
 	_far_mesh = QuadMesh.new()
-	_far_mesh.material = Looks.tree_far()
+	var far_material := Looks.tree_far()
+	far_material.set_shader_parameter("tree_count", float(TREE_KEYS.size()))
+	_far_mesh.material = far_material
 	# Fences and trees stand on the ground: both follow a terrain edit.
 	terrain.heights_changed.connect(func(r: Rect2i) -> void:
 		for cz in range(maxi(0, r.position.y - 1) / CHUNK, r.end.y / CHUNK + 1):
@@ -929,6 +930,7 @@ static func rock_base(t: Terrain, c: Vector2i) -> Vector3:
 
 
 func _rebuild_trees() -> void:
+	var giant_count := TREE_KEYS.size() - MERGED_KINDS
 	var todo: Array = _all_chunks() if map.tree_dirty_all else map.tree_dirty.keys()
 	map.tree_dirty_all = false
 	map.tree_dirty.clear()
@@ -961,14 +963,16 @@ func _rebuild_trees() -> void:
 				var at := tree_spot(cx, cz)
 				var x := at.x
 				var z := at.y
+				var pick := Terrain._hash01(cx + 83, cz + 47)
+				var model_index := kind * 2 + int(pick >= 0.5)
 				var grow := 0.8 + r * 0.6
 				if planted == ParkMap.TREE_GIANT:
-					kind = GIANT_KIND
+					# Put sequoias in the middle third so the other cells
+					# keep their old silhouettes. The hash can equal 1.
+					model_index = MERGED_KINDS + mini(int(pick * giant_count), giant_count - 1)
 					grow = 0.92 + r * 0.2
 				var basis := Basis(Vector3.UP, r * TAU * 3.0).scaled(Vector3.ONE * grow)
 				var xf := Transform3D(basis, Vector3(x, terrain.height_at(x, z) - 0.1, z) - origin)
-				var variant := int(Terrain._hash01(cx + 83, cz + 47) >= 0.5)
-				var model_index := kind * 2 + variant
 				lists[model_index].append(xf)
 				spins[model_index].append(Vector2(r * TAU * 3.0, grow))
 				var frame := xf * _tree_frames[model_index]

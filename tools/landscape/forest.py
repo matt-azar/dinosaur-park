@@ -1,4 +1,4 @@
-"""Bake orthographic albedo and object-space normal views of the eight installed trees."""
+"""Bake orthographic albedo and object-space normal views of the installed trees."""
 
 import argparse
 import json
@@ -7,7 +7,7 @@ import numpy as np
 from PIL import Image
 from scipy.ndimage import distance_transform_edt
 
-KEYS = ("conifer_a", "conifer_b", "cycad_a", "cycad_b", "broadleaf_a", "broadleaf_b", "giant_a", "giant_b")
+KEYS = ("conifer_a", "conifer_b", "cycad_a", "cycad_b", "broadleaf_a", "broadleaf_b", "giant_a", "giant_c", "giant_b")
 TILE, VIEWS = 128, 8
 PITCHES = (0, 37.5, 75)
 ART = Path("assets/environment")

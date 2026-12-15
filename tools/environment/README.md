@@ -6,7 +6,7 @@ The original coordinate system is converted to +Z forward. Dimensions in `prepar
 
 The vehicle cabins and observation decks combine trimmed exteriors with shared runtime geometry in `RideModels`. The fitting step clips both mesh resolutions at the same sills and rooflines. The dome has a separate transparent glazing surface. The balloon envelope is aligned to the burner collar. Run `godot --headless tools/environment/check_interiors.tscn` after importing to check the actual sightlines and the moving passenger camera.
 
-All eight trees use intersecting cutout layers bent to the sampled depth of the original textured mesh. The park merges ordinary trees by chunk and draws giants in MultiMeshes. Both drop to a simpler mesh before switching to one camera-facing quad per tree. All eight installed tree meshes (the six trees and, since 2026-12-10, the two giant trees) supply the distant tree atlas. Each has eight azimuths and three elevations with color, coverage and object-space normals.
+All nine trees use intersecting cutout layers bent to the sampled depth of the original textured mesh. The park merges ordinary trees by chunk and draws giants in MultiMeshes. Both drop to a simpler mesh before switching to one camera-facing quad per tree. All nine installed tree meshes (six ordinary trees and three giants) supply the distant tree atlas. Each has eight azimuths and three elevations with color, coverage and object-space normals.
 
 To rebuild, use Python with NumPy, SciPy, Pillow and the meshoptimizer shared library (tested at commit `a225a57`), then run Godot from the project root. Set `MESHOPT_LIBRARY` to the shared library path if it is outside the system search path. The original environment source archive contains the dense GLBs with 1K source maps, plus the 34 original reference images in `models/refs`. A standalone post mesh is included in `derived/high_post.glb`. The rebuild uses its reference photograph.
 
@@ -25,7 +25,7 @@ godot --headless --script tools/environment/pack.gd -- "$src"/*.json
 
 The buildings and landscape source archive contains seven building GLBs and their reference images under `models/`. The game generates grass tufts, wildflowers and stones in `Tex.foliage()` and `Clutter`.
 
-Run the following from the project root after extracting the buildings and landscape sources. The tree bake reads the eight tree assets already in the repository (`tools/landscape/export_trees.gd`).
+Run the following from the project root after extracting the buildings and landscape sources. The tree bake reads the nine tree assets already in the repository (`tools/landscape/export_trees.gd`).
 
 ```sh
 src=/absolute/path/to/source/models
@@ -112,11 +112,11 @@ done
 python3 tools/environment/model.py --stage "$stage" --only atlas conifer_a
 ```
 
-The last command exports all eight installed trees and bakes the shared forest atlases once. Keep the original crown bounds in `foliage.py` so chunk culling and the distant quads agree with earlier parks. Check with `tools/test/run_all.sh -j 4 -k treetest`.
+The last command exports all nine installed trees and bakes the shared forest atlases once. Keep the original crown bounds in `foliage.py` so chunk culling and the distant quads agree with earlier parks. Check with `tools/test/run_all.sh -j 4 -k treetest`.
 
 ## Giant trees and decorations (2026-12-10)
 
-Two giant trees (`giant_a`, an araucaria, `giant_b`, a redwood) have their own wording in `generate.py` (`TREE`: seen from the side, the whole height, a 9:16 picture). `prepare.py` sends any name ending `_a` or `_b` to `foliage.py`, which gives a tree over 12 m a 320 px tile a layer and trunk normals that face sideways (an upward normal lit the bare trunk sky blue). After packing, bake the distant atlas again: it now holds eight trees (`tools/landscape/forest.py` `KEYS`, `shaders/tree.gdshader`).
+Three giant trees (`giant_a`, an araucaria, `giant_b`, a redwood, and `giant_c`, a giant sequoia added 2026-12-15) have their own wording in `generate.py` (`TREE`: seen from the side, the whole height, a 9:16 picture). `prepare.py` sends each member of `generate.TREES` to `foliage.py`, which gives a tree over 12 m a 320 px tile a layer and trunk normals that face sideways (an upward normal lit the bare trunk sky blue). After packing, bake the distant atlas again: keep the nine trees in `ParkVisuals.TREE_KEYS` order in both `export_trees.gd` and `forest.py` (the giants go A, C, B). Bake the shared sequoia picture with `./play --demo --bakeicons --only=tree_giant`.
 
 Seven decorations (`garden`, `flower_garden`, `topiary`, `statue`, `gazebo`, `fossil_display`, `egg_sculpture`) use the buildings' `STYLE`. They are in `prepare.py`'s `DETAIL`, so `rebake.py` lays them out again: petals, leaves and twigs are thousands of small parts and the usual route left the statue at 31,000 triangles. Do not run `clean.py` on them (it takes plants for growth). The first topiary came with two roofed wall pieces the style wording invited, and its subject now says "only plants, mulch and the stone curb, no walls, no roofs".
 
@@ -126,14 +126,15 @@ The Fountain Garden (`garden`) was made again on 2026-12-10 (Matt): the first ha
 
 The Helipad and the Picnic Area (`helipad`, `picnic_area`, Matt, 2026-12-10) were the last code-built open-air buildings and were made the same way, in `DETAIL` too. Both came out facing +Z. The helipad's painted ring and H did not survive either route to game size (a flat top's picture is cut into scraps), so `Building._m_helipad` lays a concrete surface with the markings over the model's own top.
 
-The Grand Garden's parts are `grand_fountain` and `garden_bed` (twelve beds in one building, so the bed is kept to 900 triangles and a 512 px picture). The giants' leaves are lightened when baked (`foliage.py` `LEAF_LIFT`), so bake the distant atlas again after changing it.
+The Grand Garden's parts are `grand_fountain` and `garden_bed` (twelve beds in one building, so the bed is kept to 900 triangles and a 512 px picture). In `foliage.py` the araucaria and redwood use `LEAF_LIFT`. The sequoia uses the painted trees’ moss colors and reference brushwork. Rebuild the distant atlas after changing either treatment.
 
 ```sh
-python tools/environment/generate.py "$stage" ref giant_a giant_b
-python tools/environment/generate.py "$stage" mesh giant_a giant_b
-python tools/environment/prepare.py "$stage" giant_a && python tools/environment/prepare.py "$stage" giant_b
+python tools/environment/generate.py "$stage" ref giant_a giant_b giant_c
+# Inspect the three references before ordering the meshes.
+python tools/environment/generate.py "$stage" mesh giant_a giant_b giant_c
+for name in giant_a giant_b giant_c; do python tools/environment/prepare.py "$stage" "$name" || exit 1; done
 godot --headless --import
-godot --headless --script tools/environment/pack.gd -- "$stage/giant_a.json" "$stage/giant_b.json"
+godot --headless --script tools/environment/pack.gd -- "$stage/giant_a.json" "$stage/giant_b.json" "$stage/giant_c.json"
 godot --headless --script tools/landscape/export_trees.gd -- "$treestage"
 python tools/landscape/forest.py "$treestage"
 godot --headless --import

@@ -256,7 +256,7 @@ static func _subject(id: String) -> Node3D:
 			root.add_child(_mesh_node(ParkArt.mesh("conifer_a")))
 			return root
 		"tree_giant":
-			root.add_child(_mesh_node(ParkArt.mesh("giant_a")))
+			root.add_child(_mesh_node(ParkArt.mesh("giant_c")))
 			return root
 		"rock":
 			var mb := MeshBuilder.new()
