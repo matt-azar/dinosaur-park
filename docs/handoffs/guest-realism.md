@@ -8,7 +8,8 @@ Codex@dellpc · item-11 · 2026-12-15
 - b181d02 claimed the study. a7c7075 added the visitor and audit files. The original assignment item-21 was marked waiting in 8f55d08 because item-26 holds terrain.gd.
 - 4662851 added the test-only roster, individual visit traces and pictures. See [guest notes](../concepts/guests.md) for the replay flags.
 - b3e959b names the place where a guest rests. The inspector claimed a guest was sitting even at a gazebo with no assigned seats.
-- Direct trips to specific buildings now take the primary service as the plan. Booking or returning to the hotel replaces a previous plan, which could otherwise suppress a detour for a real need. The audit covers returning to a room with an old restroom plan.
+- cb7d963 direct trips to specific buildings now take the primary service as the plan. Booking or returning to the hotel replaces a previous plan, which could otherwise suppress a detour for a real need. The audit covers returning to a room with an old restroom plan.
+- [Ranked report](../guest-realism.md), 18 photos and 62 selected log records. Every photo has a matching guest and tick in the sample.
 
 ## Measured
 
@@ -36,4 +37,4 @@ Python Random(21) sampled by kind without repeating a party. I added a solo thri
 
 ## Left
 
-Finish the suite and publish the evidence in the repository. Matt decides on booking affordability and timing, safari queue interruptions and destination changes.
+Finish the suite. Matt decides on booking affordability and timing, safari queue interruptions and destination changes.
