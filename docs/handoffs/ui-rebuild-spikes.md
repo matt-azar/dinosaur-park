@@ -1,5 +1,5 @@
 # UI rebuild spikes
-Status: open
+Status: done
 
 Codex@mjapc · pool-4 · 2026-12-15
 
@@ -9,7 +9,7 @@ Codex@mjapc · pool-4 · 2026-12-15
 - `cd181952` Build the Guests tooltip on pointer entry and refresh it while hovered. Added a real pointer check to the hover test.
 - `0f222e40` Manager refresh keeps matching cards in survey order, updates title and reason in place and renews button callbacks when their bindings change. Added refresh and click checks to the hover test.
 - `b66099fe` extended the claim for the exhibit scans behind the report spike.
-- Reuse sight points and narrow each row to animals in reach, preserving the sight order and mark calculation.
+- `7390be84` Reuse sight points and narrow each row to animals in reach, preserving the sight order and mark calculation.
 
 ## Measured
 

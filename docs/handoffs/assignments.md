@@ -169,7 +169,7 @@ State: done 2026-12-15 (last work commit 160abcd3)
 `tools/agents/handoffs.sh --done` lists them (13 on 2026-12-15 18:40 UTC). Fold each whose commits change only art, models, UI, text, docs or tools: its lasting rules, decisions and figures go into the `docs/` note of its area (Codex's Living Paleoart work also gets an item in `docs/handoffs/living-paleoart.md`'s list, as items 18 to 35 were done), and the handoff is deleted in the same push (`docs/handoffs/README.md`). Leave for the coordinator any whose commits change `native/`, the tick, saves or simulated behavior (now `dino-fence-stuck.md` and `low-tail.md`), and list the ones you left in your last commit message. No handoff of your own: the commit messages say what went where.
 
 ### pool-4 · UI rebuild spikes
-State: claimed 2026-12-15 · Codex@mjapc
+State: done 2026-12-15 (last work commit 7390be84) · Codex@mjapc
 
 Handoff file: `docs/handoffs/ui-rebuild-spikes.md`. `docs/perf/zig-todo.md`, "UI": the Manager window's refresh spikes, and a HUD spike near frame 300 with no window open (18.8 ms instrumented, 6.8 ms headless), are windows rebuilt from scratch. Update them in place, as codex-8 did for the Dinosaurs window. Files: `scripts/ui/hud.gd` and the window code it calls (check `ACTIVE.md`). Measure the spike headless before and after (`--framecost`, `tools/profile/instrument.py`). Tests: quick tier, `hovertest`, `scrolltest`, `menutest`, the whole suite at the end. Tick `zig-todo.md`'s UI section off.
 
