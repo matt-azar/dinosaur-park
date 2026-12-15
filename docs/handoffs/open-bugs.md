@@ -18,7 +18,7 @@ On `dev` after the feeder commit, the showcase `--ticks=300` line did not move w
 
 ## Done
 
-People, staff, repair parking and the routing weights are on `dev` (`fea5cdd0`, `50364462`). Walls were not pushed: the line-1 bus cannot turn off the shared stop into a 6 m opening without entering the food building or the fence. That departure is item-32. Guests yielding and the jeep camera were not started. They are item-33. Details in `docs/handoffs/vehicle-people-buildings.md`.
+People, staff, repair parking and the routing weights are on `dev` (`fea5cdd0`, `50364462`). Walls were not pushed: the line-1 bus cannot turn off the shared stop into a 6 m opening without entering the food building or the fence. That departure is item-36. Guests yielding and the jeep camera were not started. They are item-37. Details in `docs/handoffs/vehicle-people-buildings.md`.
 
 ## Measured
 
@@ -47,6 +47,6 @@ Feeder push: import, quick tier 18 of 18 including `articletest`, `scenerytest`.
 
 ## Left
 
-- The shared-stop departure is item-32. Guests yielding and the jeep camera are item-33. Delete each patch in the push that replaces it.
+- The shared-stop departure is item-36. Guests yielding and the jeep camera are item-37. Delete each patch in the push that replaces it.
 - Juniper remains in `docs/handoffs/assignments.md` and `docs/handoffs/living-paleoart.md` on purpose.
 - The reserve kill comparison is 8 days, not 40.
