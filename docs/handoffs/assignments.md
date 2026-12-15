@@ -80,7 +80,7 @@ Matt, 21:51 UTC: Codex has shown it knows its way around this codebase, so it ge
 ## Codex
 
 Task: codex-25
-Status: ready
+Status: claimed
 
 **Sequoia, item 3 of Matt’s overnight list.** Add a third giant tree through the existing fal pipeline, with the same bake, menu picture, placement and Brachiosaurus browse rules as the other giants. Claim the sequoia assets, tree atlas and icon, tree tools, `scripts/world/park_visuals.gd`, `scripts/ui/build_icons.gd`, tree tests, `docs/concepts/buildings.md`, `docs/art-direction.md`, `docs/handoffs/living-paleoart.md` for the running spend and `docs/handoffs/paleoart-sequoia.md`. Check Low and Medium contact sheets, framecost, rendercount and TICKS. Run import, quick tier, treetest, icontest and the locked full suite at four jobs. Ordinary tree variety follows separately.
 
