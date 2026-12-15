@@ -72,7 +72,7 @@ Matt, 21:51 UTC: Codex has shown it knows its way around this codebase, so it ge
 ## Codex
 
 Task: codex-18
-Status: ready
+Status: claimed
 
 **Dust and splashes at eye level.** The quality audit in `docs/art-direction.md` graded both D for visible translucent diamonds. Give them natural shapes, motion and fading in Living Paleoart while preserving batching, triggers, settings and gameplay. Claim `scripts/world/effects.gd`, any dedicated effect shader needed, `docs/art-direction.md` and `docs/handoffs/paleoart-effects.md`. Compare Low and Medium close-up contact sheets across each effect’s lifetime, framecost, rendercount and TICKS. Run import, quick tier, relevant headless tests and the locked full suite at four jobs.
 
