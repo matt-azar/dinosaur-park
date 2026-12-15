@@ -72,7 +72,7 @@ Matt, 21:51 UTC: Codex has shown it knows its way around this codebase, so it ge
 ## Codex
 
 Task: codex-17
-Status: ready
+Status: claimed
 
 **Reduce the hitch on entering a room.** Separate first asset loads from construction and first rendering, then reduce the slow frames without losing the new detail or changing gameplay. See codex-16’s figures in `docs/handoffs/paleoart-interiors.md`. Claim `scripts/world/interior.gd`, `scripts/ui/loading_screen.gd` for staged furniture loading if needed, `docs/concepts/interiors-story.md` and `docs/handoffs/interior-entry.md`. Compare cold and repeat entry on Low and Medium, loading time, contact sheets, framecost, rendercount and TICKS. Run import, quick tier, interiortest, officetest, loadtest, loadclose and the locked full suite at four jobs.
 
