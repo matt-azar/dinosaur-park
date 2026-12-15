@@ -337,7 +337,7 @@ func _check(c: Array) -> Array:
 					note = "secure"
 					ok = true
 					break
-			return ["A %s secure, with water (%s)" % [name, note], ok]
+			return ["%s %s secure, with water (%s)" % [Article.choose(name), name, note], ok]
 		"debt":
 			return ["The park went more than $%s into debt." % Hud.thousands(int(c[1])), Game.money < -int(c[1])]
 		"deaths":

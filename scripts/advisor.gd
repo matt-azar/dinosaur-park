@@ -337,11 +337,6 @@ func _add(out: Array[Dictionary], id: String, kind: String, prio: int, score: fl
 	out.append({"id": id, "kind": kind, "prio": prio, "score": score, "title": title, "text": text, "action": action, "show": show})
 
 
-## "a Triceratops", "an Edmontosaurus".
-static func an(name: String) -> String:
-	return ("an " if name.left(1).to_lower() in ["a", "e", "i", "o", "u"] else "a ") + name
-
-
 ## "1 park hour", "3 park hours".
 static func hours(n: int) -> String:
 	return "%d park hour%s" % [n, "" if n == 1 else "s"]

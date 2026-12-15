@@ -386,8 +386,9 @@ func _hatch(out: Array[Dictionary]) -> void:
 		return
 	var info: Dictionary = Game.SPECIES[pick]
 	var new_sp: bool = not on_show.has(pick)
+	var sp_name := String(info["name"])
 	var why := "A new species: guests are thrilled most by animals they haven't seen." if new_sp \
-		else "A %s wants company: it is happier with at least %d of its kind." % [info["name"], (info["social"] as Vector2i).x]
+		else "%s %s wants company: it is happier with at least %d of its kind." % [Article.choose(sp_name), sp_name, (info["social"] as Vector2i).x]
 	var fence := ""
 	if int(info.get("security", 0)) > 0:
 		fence = " It needs high-security fences%s." % ("" if Game.research.is_unlocked("high_fence") else " (Security, park development)")
@@ -413,7 +414,7 @@ func _hatch(out: Array[Dictionary]) -> void:
 			_add(out, "build:hatchery", "build", 1, pick_s, "Build a Hatchery",
 				"%s can be hatched. %s" % [info["name"], why], {}, _show(ParkMap.NO_CELL, _tool("hatchery")))
 	elif r.hatch_problem(pick) == "":
-		_add(out, "hatch:" + pick, "hatch", 2 if new_sp else 1, pick_s, "Hatch %s" % Advisor.an(String(info["name"])),
+		_add(out, "hatch:" + pick, "hatch", 2 if new_sp else 1, pick_s, "Hatch %s %s" % [Article.choose(sp_name, false), sp_name],
 			"%s An egg costs %s and hatches in about %s. Have an enclosure ready for it.%s" % [why, _money_text(int(info["cost"])),
 				Advisor.hours(maxi(1, roundi(Game.INCUBATION / Game.DAY_LENGTH * 16.0))), fence],
 			{"do": "hatch", "species": pick, "label": "Hatch (%s)" % _money_text(int(info["cost"]))}, _show(ParkMap.NO_CELL, [], "dinos"))

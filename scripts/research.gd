@@ -129,7 +129,8 @@ func advance(dt: float) -> void:
 		if float(egg["left"]) <= 0.0:
 			eggs.remove_at(i)
 			hatchlings.append(String(egg["species"]))
-			Game.post("A %s has hatched and is ready to release (Dinosaurs panel)." % Game.SPECIES[egg["species"]]["name"], "good")
+			var hatched := String(Game.SPECIES[egg["species"]]["name"])
+			Game.post("%s %s has hatched and is ready to release (Dinosaurs panel)." % [Article.choose(hatched), hatched], "good")
 	# The second project waits if the R&D Workshop has gone.
 	if not project2.is_empty() and project_slots() >= 2:
 		project2["left"] = float(project2["left"]) - dt
@@ -495,7 +496,8 @@ func hatch(sp: String) -> bool:
 	if not Game.spend(int(Game.SPECIES[sp]["cost"]), "Dinosaurs"):
 		return false
 	eggs.append({"species": sp, "left": Game.INCUBATION, "total": Game.INCUBATION})
-	Game.post("A%s egg is incubating." % Advisor.an(String(Game.SPECIES[sp]["name"])).substr(1), "info", true)
+	var born := String(Game.SPECIES[sp]["name"])
+	Game.post("%s %s egg is incubating." % [Article.choose(born), born], "info", true)
 	return true
 
 
@@ -547,7 +549,8 @@ func sell(d: Dinosaur) -> bool:
 func sell_hatchling(sp: String) -> bool:
 	if not Game.has(&"money") or not take_ready(sp):
 		return false
-	_paid(sp, 1, "A%s hatchling" % Advisor.an(String(Game.SPECIES[sp]["name"])).substr(1))
+	var born := String(Game.SPECIES[sp]["name"])
+	_paid(sp, 1, "%s %s hatchling" % [Article.choose(born), born])
 	return true
 
 
@@ -558,8 +561,8 @@ func sell_nest(nest: Nest) -> bool:
 		return false
 	var n := nest.eggs()
 	Game.wildlife.remove_nest(nest.data)
-	var what := Advisor.an(nest.title())
-	_paid(nest.species(), n, "%s with %d egg%s" % [what.left(1).to_upper() + what.substr(1), n, "" if n == 1 else "s"])
+	var titled := nest.title()
+	_paid(nest.species(), n, "%s %s with %d egg%s" % [Article.choose(titled), titled, n, "" if n == 1 else "s"])
 	return true
 
 

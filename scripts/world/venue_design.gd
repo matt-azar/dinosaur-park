@@ -5,7 +5,7 @@ extends RefCounted
 
 const DEFAULT := "juniper"
 const THEMES := {
-	"juniper": {"name": "Juniper Grill", "menu": "CHARCOAL GRILL", "special": "Smoked brisket", "accent": Color("#873e32"), "light": Color("#e3b976"), "icon": Tex.SIGN_CLAW},
+	"juniper": {"name": "Brassclaw Grill", "menu": "CHARCOAL GRILL", "special": "Smoked brisket", "accent": Color("#873e32"), "light": Color("#e3b976"), "icon": Tex.SIGN_CLAW},
 	"tidewater": {"name": "Tidewater Café", "menu": "COASTAL KITCHEN", "special": "Fish sandwiches", "accent": Color("#317579"), "light": Color("#f2dcb3"), "icon": Tex.SIGN_SUN},
 	"orchard": {"name": "Orchard Kitchen", "menu": "FARM KITCHEN", "special": "Orchard pies", "accent": Color("#526d42"), "light": Color("#e9bf72"), "icon": Tex.SIGN_LEAF},
 }

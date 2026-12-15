@@ -240,7 +240,7 @@ func _watch() -> void:
 		_loose_seen[d.number] = true
 		var dangerous := d.is_carnivore() or int(d.data.get("security", 0)) == 1
 		var nm := String(d.data["name"])
-		headline("loose_carnivore" if dangerous else "loose", ("An " if "aeiou".contains(nm.left(1).to_lower()) else "A ") + nm)
+		headline("loose_carnivore" if dangerous else "loose", "%s %s" % [Article.choose(nm), nm])
 	if Game.titan != null:
 		var mode := int(Game.titan.mode)
 		if _giant_mode >= 0 and _giant_mode == Titan.Mode.AWAY and mode == Titan.Mode.RAGE:

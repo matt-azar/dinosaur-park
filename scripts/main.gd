@@ -114,6 +114,7 @@ extends Node3D
 ##   --noplatform        with --scratch: leave out the viewing platform (rating test)
 ##   --buildings         every building type in two rows on open ground, a path in front (prints each one's cell), for model screenshots
 ##   --buildingtris      print every building type's model triangle count, then quit
+##   --articletest       a or an by a species or building name's first sound; prints ARTICLETEST PASS
 ##   --vehicletris       print every vehicle kind's model triangle count, then quit
 ##   --vehicles          one parked model of each vehicle kind on a road beside a path (prints the cell); --turn=RADIANS turns them
 ##   --disperse[=N]      print how far guests spread from the entrance (each day, and an average after N frames)
@@ -2270,6 +2271,12 @@ func _ready() -> void:
 		set_physics_process(false)
 		set_process_unhandled_input(false)
 		get_tree().change_scene_to_file.call_deferred(Title.SCENE)
+		return
+	if _args.has("articletest"):
+		_test_script("article_test").new(self)
+		set_process(false)
+		set_physics_process(false)
+		set_process_unhandled_input(false)
 		return
 	if _args.has("buildingtris"):
 		_building_tris()

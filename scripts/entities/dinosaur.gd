@@ -2229,12 +2229,52 @@ func _go_feeder(r: int) -> bool:
 	return false
 
 
-## What herbivores eat, in a park and a reserve alike (Matt, 2026-12-13: one
-## way for both, so overgrazing shows in parks too). Browsers feed from trees,
-## grazers from grass, some from both (Wildlife.ECO "browse"); a pure browser
-## grazes only when it is starving. Only where the land in reach is eaten down
-## does it go to a Herbivore Feeder (`_go_feeder`, parks).
+## Kilograms of plants a day one Herbivore Feeder counts as. They store none.
+const FEEDER_KG := 400.0
+## Of the eating decisions that still take the land when feeders cover the herd.
+const LAND_SHARE := 0.15
+
+
+## 0..1, the exhibit's herbivore feeders against what its herbivores eat in a
+## day. No feeders, or no herbivores, is 0: `_land_eat` then draws no extra
+## number, so a reserve with none keeps its old run.
+func _feeder_coverage(r: int) -> float:
+	var n := 0
+	var map := Game.map
+	for b in Game.buildings:
+		if b.data.get("kind", "") != "feeder" or b.data.get("diet", "") != "herbivore":
+			continue
+		# No player switch on a herbivore feeder (that button is the Livestock
+		# Feeder's), so every one that opens into the region counts.
+		for c in map.access_cells(b, "dino"):
+			if map.region_of(c) == r:
+				n += 1
+				break
+	if n == 0:
+		return 0.0
+	var need := 0.0
+	for d in Game.dinosaurs:
+		if d.dead or d.carnivore or d.loose or d.carried or d.exhibit_region() != r:
+			continue
+		need += d.food_per_day()
+	if need <= 0.0:
+		return 0.0
+	return clampf(float(n) * FEEDER_KG / need, 0.0, 1.0)
+
+
+## What herbivores eat, in a park and a reserve alike (Matt, 2026-12-15: enough
+## Herbivore Feeders, and they eat much less of the land; one way for both).
+## Coverage 0 is the land path below and draws no extra number. Otherwise the
+## chance of trying a feeder first is coverage times (1 - LAND_SHARE); a miss,
+## or a feeder that cannot be reached, falls through to the land, and the land
+## path still tries the feeder once at the end so the roll cannot starve it.
+## Browsers feed from trees, grazers from grass, some from both (Wildlife.ECO
+## "browse"); a pure browser grazes only when it is starving.
 func _land_eat(r: int) -> bool:
+	var coverage := _feeder_coverage(r)
+	if coverage > 0.0:
+		if Animals.rng.randf() < coverage * (1.0 - LAND_SHARE) and _go_feeder(r):
+			return true
 	var share := Wildlife.browse_share(species)
 	if share > 0.0 and Animals.rng.randf() < share and _go_browse(r):
 		return true
@@ -2487,7 +2527,8 @@ func _rally(pl: Player) -> void:
 		m._menace_t = 0.0
 		n += 1
 	if n > 0:
-		pl.say("You", "A %s pack is hunting you!" % String(Game.SPECIES[species]["name"]))
+		var pack := String(Game.SPECIES[species]["name"])
+		pl.say("You", "%s %s pack is hunting you!" % [Article.choose(pack), pack])
 
 
 ## One step of the ring round the fire that guards him: true while it circles.

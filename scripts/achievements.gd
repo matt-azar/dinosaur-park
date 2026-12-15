@@ -63,7 +63,7 @@ func _ready() -> void:
 			continue
 		for key: String in Game.SPECIES:
 			var name := String(Game.SPECIES[key]["name"])
-			roster.append({"id": "species_" + key, "title": name, "text": "Hatch %s %s." % ["an" if name[0] in "AEIOU" else "a", name], "species": key})
+			roster.append({"id": "species_" + key, "title": name, "text": "Hatch %s %s." % [Article.choose(name, false), name], "species": key})
 	_live = Runs.keeps()
 	if _live:
 		_load(PATH)

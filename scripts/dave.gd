@@ -681,7 +681,7 @@ func _a_fences(q: Dictionary) -> Dictionary:
 		text += " Too weak for what they hold: %s. Those animals break ordinary fence." % _join(weak)
 	elif String(q["species"]) != "":
 		var sp := String(q["species"])
-		text += " A %s %s." % [_species_name(sp), "needs high-security fence" if int(Game.SPECIES[sp].get("security", 0)) > 0 else "is held by ordinary fence"]
+		text += " %s %s %s." % [Article.choose(_species_name(sp)), _species_name(sp), "needs high-security fence" if int(Game.SPECIES[sp].get("security", 0)) > 0 else "is held by ordinary fence"]
 	var advice := _advice(["weakfence:", "repair"])
 	return _say(text + _advice_text(advice), {"cell": where} if where != ParkMap.NO_CELL else {}, advice)
 
@@ -1169,7 +1169,7 @@ func _a_how_fences(q: Dictionary) -> Dictionary:
 	var text := ""
 	var sp := String(q["species"])
 	if sp != "":
-		text = "A %s %s. " % [_species_name(sp), "breaks ordinary fence: it needs high-security fence all the way around" if int(Game.SPECIES[sp].get("security", 0)) > 0 else "is held by ordinary fence, as long as it's kept comfortable"]
+		text = "%s %s %s. " % [Article.choose(_species_name(sp)), _species_name(sp), "breaks ordinary fence: it needs high-security fence all the way around" if int(Game.SPECIES[sp].get("security", 0)) > 0 else "is held by ordinary fence, as long as it's kept comfortable"]
 	text += "An exhibit is ground closed off by fence, with no guest path inside. Ordinary fence is %s a section. High-security fence is %s, %d times as strong, and the only kind that holds %s. " % [
 		_m(int(kinds[0]["cost"])), _m(int(kinds[1]["cost"])), roundi(float(kinds[1]["hp"]) / float(kinds[0]["hp"])), _join(strong)]
 	text += "Unhappy animals and storms damage fences. Mechanics from a Maintenance Workshop mend them. Fences may stand in water. Click a fence to inspect or upgrade the whole run."
@@ -1213,8 +1213,8 @@ func _a_how_sell(q: Dictionary) -> Dictionary:
 	var sp := String(q["species"])
 	if sp != "":
 		var have := _alive(sp).size()
-		return _say("A buyer pays a tenth of the egg's price for %s: %s. %s We have %s." % [
-			Advisor.an(_species_name(sp)), _m(Game.sale_price(sp)), how, "none" if have == 0 else _n(have, _species_name(sp), _species_name(sp))], {"window": "dinos"})
+		return _say("A buyer pays a tenth of the egg's price for %s %s: %s. %s We have %s." % [
+			Article.choose(_species_name(sp), false), _species_name(sp), _m(Game.sale_price(sp)), how, "none" if have == 0 else _n(have, _species_name(sp), _species_name(sp))], {"window": "dinos"})
 	var low := ""
 	var high := ""
 	for s: String in Game.SPECIES:
@@ -1222,8 +1222,10 @@ func _a_how_sell(q: Dictionary) -> Dictionary:
 			low = s
 		if high == "" or Game.sale_price(s) > Game.sale_price(high):
 			high = s
-	return _say("A buyer pays a tenth of what its egg cost, from %s for %s to %s for %s. %s" % [
-		_m(Game.sale_price(low)), Advisor.an(String(Game.SPECIES[low]["name"])), _m(Game.sale_price(high)), Advisor.an(String(Game.SPECIES[high]["name"])), how], {"window": "dinos"})
+	var low_name := String(Game.SPECIES[low]["name"])
+	var high_name := String(Game.SPECIES[high]["name"])
+	return _say("A buyer pays a tenth of what its egg cost, from %s for %s %s to %s for %s %s. %s" % [
+		_m(Game.sale_price(low)), Article.choose(low_name, false), low_name, _m(Game.sale_price(high)), Article.choose(high_name, false), high_name, how], {"window": "dinos"})
 
 
 func _a_how_staff(q: Dictionary) -> Dictionary:

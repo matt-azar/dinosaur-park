@@ -271,11 +271,12 @@ fi
 # checksum at two frame rates, the native library against its references, a
 # park's books over two days, and each mode starting and playing a little
 # (demo, new park, reserve, mission, exercise, title, building interiors).
-QUICK="simtest tickrates nativetest savetest stagedsave migratetest ticktest refuse
+QUICK="articletest simtest tickrates nativetest savetest stagedsave migratetest ticktest refuse
 	reservetest missiontest starttest titletest exercisetest interiortest
 	guesttest movetest4 menutest"
 
 TESTS='
+articletest  | --articletest                         | ARTICLETEST PASS
 simtest      | --demo --speed=4 --simtest=15000        | LEDGER PASS
 scratch      | --scratch --speed=4 --simtest=15000 --nodraw | LEDGER PASS
 savetest     | --demo --savetest=3000

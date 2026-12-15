@@ -1153,14 +1153,16 @@ func _tick_nests(days: float) -> void:
 		if not Game.map.is_walkable(c):
 			c = Game.map.nearest_walkable(c, 12)
 			if c == ParkMap.NO_CELL:
-				Game.post("A %s nest was lost to the water." % String(Game.SPECIES[sp]["name"]), "info", true)
+				var lost_name := String(Game.SPECIES[sp]["name"])
+				Game.post("%s %s nest was lost to the water." % [Article.choose(lost_name), lost_name], "info", true)
 				continue
 		if not Game.reserve and not Game.map.is_exhibit(Game.map.region_of(c)):
 			# Its exhibit was opened up or built over: the rangers take the
 			# eggs to the hatchery, and the young wait there to be released.
 			for k in int(nest["eggs"]):
 				Game.research.hatchlings.append(sp)
-			Game.post("Rangers took %s nest outside any exhibit to the hatchery." % Advisor.an(String(Game.SPECIES[sp]["name"])), "info")
+			var taken := String(Game.SPECIES[sp]["name"])
+			Game.post("Rangers took %s %s nest outside any exhibit to the hatchery." % [Article.choose(taken, false), taken], "info")
 			continue
 		for k in int(nest["eggs"]):
 			var d := BuildTool.spawn_dino(sp, c, hatch_genome(sp), 0.0)
