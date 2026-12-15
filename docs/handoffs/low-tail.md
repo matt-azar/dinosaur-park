@@ -8,7 +8,7 @@ grok-21, carried on as grok-29 after the 15:38 UTC stop. The 1% low on Low is st
 
 - `e7c0d5a` Claim: Low's slow frames on the showcase. `scripts/livestock.gd`, `scripts/entities/dinosaur.gd` (herd draw and first-seen warm-up only), `scripts/util/shader_warm.gd`, `scripts/benchmark.gd`, `docs/concepts/livestock.md`, `docs/concepts/performance.md`, `docs/perf/rendering.md`, this file.
 - `e451150` Claim again for grok-29, after the watcher stopped the previous run. The diagnostic `SPIKES` / `SLOWFRAME` edit in `scripts/sim.gd` was in the stash and is not kept.
-- `e52f554` capped Low's mesh trees at 90 m. Taken back in the next commit: the cards cost what the meshes saved, and the exhibit's whole-frame GPU stayed about 19.5 ms.
+- `e52f554` capped Low's mesh trees at 90 m. `0f58062` takes that back: the cards cost what the meshes saved, and the exhibit's whole-frame GPU stayed about 19.5 ms.
 - `8653ac1` Warm the livestock and fish shaders before the first animal is on screen. One goat, one pig, one vulture and one fish are drawn as a speck under the loading screen and again when the benchmark applies a preset (`Livestock.present_for_compile`, `ShaderWarm.present_fish`). The fish cull box only covers the water, so the speck grows it for that frame or the high camera culls it and the shader never compiles. `scripts/sim.gd` is unchanged. Docs: `docs/concepts/livestock.md`, `docs/perf/rendering.md` step 12.
 
 ## Measured
@@ -114,6 +114,20 @@ The mean and the GPU match the cold run from before the specks (52.1 fps, GPU 18
 
 The camera-facing cards take back what a shorter mesh distance saves. Skipping the vertex wind and the browse fetch, and a depth prepass, leave the frame at about 19.5 ms. Render scale 0.5 is the change that moves it, by about 4 ms, so about a fifth of this chip's frame is fill. Buildings merged stay at 2.6 ms at both scales (2.62, then 2.57): that kind is vertices. Water, terrain and guests fall as the pixels do. The steady tail needs about 1.8 ms off a 35 ms frame. None of the source cuts delivered that on the whole frame. Low's render scale stays 0.75. Half scale barely helped on `mjapc` (2026-12-12, vertices and draws), which is the machine the 30 fps target is for, and a blurrier Low is not a fix at the source.
 
+**Intel UHD 630, warm shader cache, after `8653ac1`, `2026-12-15T12-49-01`.** Same window `(932, 1005)`, same folders, the tree distance back at 130 m. Low, 351 guests, 3702 frames. First person: slowest frame 32 ms. No frame over 45 ms.
+
+| Shot | fps | 1% low | mean ms | max ms | GPU ms |
+| --- | --- | --- | --- | --- | --- |
+| all | 51.4 | 26.6 | 19.45 | 44.1 | 18.62 |
+| overview | 48.4 | 25.5 | 20.68 | 40.3 | 19.67 |
+| exhibit | 45.8 | 26.0 | 21.84 | 41.6 | 21.04 |
+| sweep | 47.4 | 24.6 | 21.10 | 44.1 | 20.11 |
+| low | 53.6 | 28.4 | 18.65 | 40.0 | 17.74 |
+| horizon | 54.4 | 32.1 | 18.38 | 31.7 | 17.82 |
+| walk | 58.9 | 33.2 | 16.97 | 34.8 | 16.20 |
+
+The 73 ms and 188 ms engine frames of the warm run before the specks are not here, and neither is the cold run's 511 ms frame. The 1% low is the steady tail: the slowest 37 frames average 37.6 ms, and dropping the slowest five still leaves 27.2 fps. 63 frames are at or over 33.3 ms. The counted max, 44.1 ms, is the sweep. The `COST spike` lines are the screenshot saves (`ui.late` 24 to 34 ms) except one 39.5 ms frame whose largest script part is `[livestock (inner) draw]` 5.4, the herd pose, not a compile. Mean GPU 18.62 ms, the same as before.
+
 What the warm-up before `8653ac1` could not see, and so could still compile on the sweep: the overview aim is 150 m out at pitch 0.95, about 122 m up. Fish are drawn only within 80 m and only when the camera is under 96 m (`Fishery.SHOW_REACH`), so the overview never draws `shaders/fish.gdshader`. Goats and pigs draw within 150 m on `shaders/livestock.gdshader`, and the MultiMesh stays at `instance_count` 0 until one is in range, so that shader compiles on the first animal. The sweep aim is 60 m at pitch 0.62, about 35 m up, which clears both gates. `8653ac1` draws one of each under the loading screen and again when the benchmark applies a preset. The 5 ms `[livestock (inner) draw]` on that frame is the herd pose (`Dinosaur.Herd`, registered from `livestock.gd`), which runs whenever dinosaurs are in view.
 
 ## Choices made
@@ -136,8 +150,8 @@ XDG_DATA_HOME=$BASE/data XDG_CONFIG_HOME=$BASE/config XDG_CACHE_HOME=$BASE/cache
 
 ## Left
 
-- The sweep stall did not show up in a counted frame on either GPU here. The shader specks in `8653ac1` are in. The cold benchmark after them has no 113 ms sweep stall. Its 1% low of 20.8 is one 511 ms engine frame in the low shot, ordinary draws and triangles, no shader-miss line. Without that frame the steady tail is 28.5 fps, the same as before the specks. A warm run on this chip is still to come. The GTX 1660 Ti was already far above 30 fps aside from one 1120 ms engine frame while the suite was on the CPU; the draw is unchanged from that run once the tree cap is gone.
-- The steady tail on this UHD 630 is the GPU, and the cuts above did not move the whole frame. One engine frame of 70 to 500 ms, in a different shot each run, still wrecks the 1% low when it lands. Nothing in the script timers accounts for it. Buildings merged, about 2.6 ms and flat when the pixels drop, are the vertex kind a later cut could aim at; there is no coarser mesh in the claim to switch to.
+- The sweep stall did not show up in a counted frame on either GPU here. The shader specks are in (`8653ac1`). After them, the cold run's 1% low of 20.8 is one 511 ms engine frame and the warm run (`2026-12-15T12-49-01`) has no frame over 45 ms and a 1% low of 26.6, which is the steady tail (slowest 37 frames average 37.6 ms). The GTX 1660 Ti figures above are from before the specks. The draw they measured is the draw after `0f58062` (the tree cap is gone), and the specks run in the warm-up, so that card was not run again.
+- The steady tail on this UHD 630 stays under 30 fps. The cuts in the exhibit table did not move the whole frame. An engine frame of 70 to 500 ms still shows up in some runs and wrecks the 1% low when it does; nothing in the script timers accounts for it. Buildings merged, about 2.6 ms and flat when the pixels drop, are the vertex kind a later cut could aim at. There is no coarser building mesh in this claim.
 - `dino_model.gd`, `dino_feet.gd`, `wheel_set.gd`, `owner_body.gd` and `bone_ik.gd` are the animation overhaul's. A fix that has to live in one of those stays here.
 - Matt's rerun, after this is done, on `mjapc`, own folders, twice (cold, then warm). Hyprland there may also ignore fullscreen; compare the report's `Window` line:
 
