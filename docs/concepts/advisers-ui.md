@@ -59,7 +59,7 @@ The compass turns with the camera. Its longer madder point shows north against a
 
 Measured on dellpc (codex-10): COST ui 0.54 to 0.43 ms on the showcase with 1,000 guests and the guests overlay, a full repaint pass of the 192-cell map 45.6 to 32.5 ms (spread over frames), three more canvas draws a shot. Check `--demo --measuretest` for the compass, `--demo --speed=4 --maptest` for overlays and `--showcase --map=staff,large` for overlapping reach circles.
 
-### Adviser portraits (Codex, 2026-12-14, codex-11, pending review)
+### Adviser portraits (Codex, 2026-12-14, codex-11; the look awaits Matt)
 
 `Portrait.PICTURES` maps the two `Advisor.icon()` keys to original painted plates under `assets/portraits/`. Each 256 px PNG includes its rounded ochre edge. Keep the `.png.import` settings for mipmaps so one texture per adviser works from the 22 px notification to the 112 px welcome. Each face draws one square from the upper left and leaves the pointer to its parent. The game no longer builds a viewport or reads pixels back for each new size.
 
