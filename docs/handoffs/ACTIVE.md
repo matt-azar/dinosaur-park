@@ -11,5 +11,6 @@ Line format: `- YYYY-MM-DD · agent · area · files · handoff`
 
 ## Claimed
 
+- 2026-12-15 · Codex · Model generation failures · `tools/environment/{generate.py,model.py,test_generate.py,README.md}`, `docs/tooling-review.md` · `docs/handoffs/model-generation.md`
 - 2026-12-15 · Grok Build · Low's slow frames on the showcase · `scripts/livestock.gd`, `scripts/util/shader_warm.gd`, `scripts/benchmark.gd`, `docs/concepts/livestock.md`, `docs/concepts/performance.md`, `docs/perf/rendering.md` · `docs/handoffs/low-tail.md`
 - 2026-12-14 · animation overhaul (outside agent, reviewed by Claude; code on `dev`) · dinosaur foot placement, gaits, neck and tail lag, vehicle wheels: waiting on Matt's live check in walk mode and benchmarks on `dellpc` and `mjapc`, no agent working on it now. Ask Matt before changing how these look · `scripts/entities/dino_model.gd`, `dino_feet.gd`, `wheel_set.gd`, `owner_body.gd`, `scripts/util/bone_ik.gd` · `docs/handoffs/animation-overhaul.md`
