@@ -6,7 +6,8 @@ Status: open
 - `bebed65` claimed the render count exit, livestock timing and suite checks.
 - `2a7a2a2` Render count now frees its off-tree Benchmark in `_exit_tree`, including when the window closes early.
 - The timing subagent traced `stock_move` to `jobs.each` and reviewed how to count all its work on one thread. Read-only, no separate measurements.
-- Dinotest now measures both livestock loops on the calling thread. The test logs CPU and elapsed time and restores the previous thread count after each loop.
+- `3a7c3c1` Dinotest now measures both livestock loops on the calling thread. The test logs CPU and elapsed time and restores the previous thread count after each loop.
+- The suite rejects Godot exit diagnostics for leaked ObjectDB instances or resources still in use, even after a PASS line.
 
 ## Measured
 
@@ -24,6 +25,7 @@ After, same 1,000 animals, 764 walking after release. Means in microseconds per 
 | --- | ---: | ---: | ---: | ---: |
 | Alone | 10,527 | 10,594 | 654 | 656 |
 | Three tests on CPU 0 | 11,663 | 35,524 | 724 | 1,924 |
+| Locked suite, -j 4 | 13,283 | 13,395 | 825 | 833 |
 
 ## Choices made
 
@@ -36,6 +38,8 @@ Baseline quick 17/17. Baseline dinotest alone and `FAST=1 tools/test/run_all.sh 
 
 Timing import, standalone dinotest and quick (17/17) passed. Forced contention with `FAST=1 taskset -c 0 tools/test/run_all.sh -j 3 -k '^(dinotest|nativetest|nativeshow) '` passed 3/3.
 
+Exit guard checked with `bash -n tools/test/run_all.sh` and by replaying the two GPU logs’ completion and exit lines through `run_one`. Before failed on the ObjectDB warning, after passed. Quick with the guard passed 17/17. `flock ~/.cache/dinopark-agents/suite.lock tools/test/run_all.sh -j 4` passed 122/122 in 10 min 7 s with no leaks.
+
 ## Left
 
-Check the full suite for other exit leaks. The artificial one-spot release has one very expensive step (1.19 seconds elapsed even alone). This is a mean cost guard, not a hitch limit. Livestock simulation changes are outside this task.
+The artificial one-spot release has one very expensive step (1.19 seconds elapsed even alone). This is a mean cost guard, not a hitch limit. Livestock simulation changes are outside this task.

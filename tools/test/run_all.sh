@@ -18,7 +18,7 @@
 #               directory, except dinotest, which times the release library.
 #
 # A test passes when its output has a line matching its PASS pattern and none
-# with FAIL, and it ends by itself within the time limit. Logs are kept in
+# with FAIL, script errors or exit leaks, and it ends within the limit. Logs are kept in
 # $TMPDIR/dinopark-tests/run.XXXXXX/<name>.log. Exit status: the number of failures.
 #
 # Tests start longest first, by tools/test/durations.txt (a test it does not
@@ -459,12 +459,14 @@ run_one() {
 	status=$?
 	rm -rf "$home"
 	local verdict=PASS why=""
+	local leaks='ObjectDB instances? .*leaked at exit|resources? still in use at exit'
 	if [ $status -eq 124 ]; then verdict=FAIL; why="did not end in ${LIMIT}s"
 	elif [ $status -ne 0 ]; then verdict=FAIL; why="exit status $status"
 		if grep -q "FAIL" "$log"; then why="$why: $(grep -m1 "FAIL" "$log" | cut -c1-90)"; fi
 	elif ! grep -q "$pass" "$log"; then verdict=FAIL; why="no \"$pass\""
 	elif grep -q "FAIL" "$log"; then verdict=FAIL; why=$(grep -m1 "FAIL" "$log" | cut -c1-90)
 	elif grep -q "SCRIPT ERROR" "$log"; then verdict=FAIL; why=$(grep -m1 -A1 "SCRIPT ERROR" "$log" | tr '\n' ' ' | cut -c1-90)
+	elif grep -Eq "$leaks" "$log"; then verdict=FAIL; why=$(grep -Em1 "$leaks" "$log")
 	fi
 	printf '%-4s %-13s %4ds  %s\n' "$verdict" "$name" $(($(date +%s) - start)) "$why"
 }
