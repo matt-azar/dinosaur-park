@@ -149,6 +149,7 @@ Before writing a mechanic, look for one that already does the job and extend it 
 
 | Tool | What it does |
 |---|---|
+| `tools/agents/status.sh` | Shared claims, each agent’s latest commit in 24 hours, backlog counts, the next four open items and live watcher runs |
 | `tools/setup.sh` | Godot, Zig, native library, import. `--meshopt` (meshoptimizer for model tools, then `source ~/.config/dinopark/env`), `--speech` (Kokoro voice model), `--all`, `--no-import`, `--no-native` |
 | `tools/test/` | `run_all.sh`, `durations.txt`, `reserve_runs.py`, `fixtures/` |
 | `tools/environment/` | fal model pipeline: `model.py NAME` (reference image, then mesh, fit, `clean.py`, import, pack into `assets/environment/NAME.res`; stops after the reference until run again), `generate.py`, `prompts.json` (the art direction), `README.md` |
@@ -160,6 +161,10 @@ Before writing a mechanic, look for one that already does the job and extend it 
 | `tools/web/build.sh` | browser export and zip in `export/`. `docs/web-build.md` |
 | `tools/profile/`, `tools/tsan/` | function timing in a project copy, thread sanitizer |
 | `tools/store/` | store shots and the itch.io cover (`--shots=...`, `cover.py`) |
+
+Keep one `dinopark-agents` workspace per host in herdr. Leave the watcher’s local run tabs in place and open a separate pane beside them. From the clone on `dellpc`, run `tools/agents/status.sh --host mjapc`. Omit `--host` for local runs only or repeat it for more machines. Each remote host needs working noninteractive SSH and a known host key. A failed connection gets one line and the other hosts still appear.
+
+The pane refreshes every five seconds. Use `--every 15` to slow it down, `--once` for one snapshot, `--repo PATH` to read another clone and Ctrl-C to stop. It fetches `origin/dev` without checking out files. Claims include cloud work. Their ages come from the last commit that changed each line. The runs section reads each host’s `~/.local/state/dinopark-agents/` (override with `DINOPARK_AGENTS_STATE` on that host). Only live watcher processes appear, with elapsed time, tab if present and the last log line.
 
 Python tools run through `uv run --with ...`.
 

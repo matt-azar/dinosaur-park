@@ -23,6 +23,11 @@
 # (default: the host's name, `gpu` except on mjapc, whose GPU runs are Matt's
 # call, and `fal` when FAL_KEY is set).
 #
+# Keep a dinopark-agents workspace per host. In a separate pane beside the
+# run tabs, tools/agents/status.sh --host mjapc shows shared claims, recent
+# commits, backlog and live runs here and on mjapc. Repeat --host as needed.
+# It refreshes every 5 seconds (--every N). Use --once for a single snapshot.
+#
 # herdr (Matt, 2026-12-14): when a herdr server is running, each run opens in a
 # tab of its own ("codex@dellpc item-9") in the herdr workspace `dinopark-agents`,
 # so Matt sees the agents at work, and herdr marks a tab working or done. The run
