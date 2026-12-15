@@ -631,11 +631,9 @@ func rebuild(dino: AStar2D, visitor: AStar2D, staff: AStar2D, grid: AStarGrid2D)
 				staff.connect_points(i, i + n)
 				if vis[i] == 1 and vis[i + n] == 1:
 					visitor.connect_points(i, i + n)
-	# Vehicles: open country is costly to drive, roads cheap.
-	grid.fill_weight_scale_region(Rect2i(0, 0, n, n), ParkMap.OFFROAD_WEIGHT)
+	# Vehicles: open country is costly to drive, more so next to a building, roads cheap.
 	for i in nn:
-		if map.road[i] == 1:
-			grid.set_point_weight_scale(Vector2i(i % n, i / n), 1.0)
+		grid.set_point_weight_scale(Vector2i(i % n, i / n), map.wheel_weight(i))
 	return water
 
 

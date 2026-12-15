@@ -11,7 +11,13 @@
 //!     the square root of 2;
 //!   - a vehicle steps onto any neighbor that is drivable, diagonally only
 //!     when both cells beside the step are too, and a step onto a cell costs
-//!     its length times the cell's weight: 1 on a road, `off_road` elsewhere.
+//!     its length times the cell's weight: 1 on a road, `off_road` elsewhere,
+//!     `BESIDE_BUILT` times that off the road next to a building and
+//!     `BETWEEN_BUILT` times it in a gap one cell wide between buildings
+//!     (Matt, 2026-12-15: vehicles drove through buildings; a way a cell
+//!     clear of them leaves room for the body where there is room, and no
+//!     vehicle fits a two-meter gap: the Grand Garden's footpaths are such
+//!     gaps).
 //!     It crosses a fence only through a gate, straight on (Matt,
 //!     2026-12-13: "No vehicles driving through fences anymore"): a straight
 //!     step needs the edge between the two cells clear or a gate
@@ -216,6 +222,38 @@ pub const Scratch = struct {
 
 inline fn value(straight: u64, diagonal: u64) f64 {
     return @as(f64, @floatFromInt(straight)) + @as(f64, @floatFromInt(diagonal)) * SQRT2;
+}
+
+/// How many times dearer a cell off the road is to drive onto when a building
+/// stands on an orthogonal neighbor, and when buildings stand on both sides
+/// of it, east and west or north and south (`weight`). A diagonal touch is
+/// not enough: that was sending buses the long way round a corner.
+pub const BESIDE_BUILT: u32 = 2;
+/// Same factor as `BESIDE_BUILT`. Eight made one gap cell cost as much as 96
+/// road cells, and a bus then crept and reversed along a long road, so a
+/// commuter gave up and a guest was still out when the storm broke a fence.
+pub const BETWEEN_BUILT: u32 = 2;
+
+inline fn builtAt(m: *const Map, x: usize, z: usize) bool {
+    const n: usize = @intCast(m.n);
+    return x < n and z < n and (m.flags[z * n + x] & map_zig.BUILT) != 0;
+}
+
+/// What a step onto cell `j` weighs for a vehicle: 1 on a road, `heavy`
+/// off it, `heavy * BESIDE_BUILT` off it beside a building and
+/// `heavy * BETWEEN_BUILT` between two. ParkMap.wheel_weight is the same.
+inline fn weight(m: *const Map, j: usize, heavy: u32) u32 {
+    if ((m.flags[j] & map_zig.ROAD) != 0) return 1;
+    const n: usize = @intCast(m.n);
+    const x = j % n;
+    const z = j / n;
+    const w = x > 0 and builtAt(m, x - 1, z);
+    const e = builtAt(m, x + 1, z);
+    const nn = z > 0 and builtAt(m, x, z - 1);
+    const s = builtAt(m, x, z + 1);
+    if ((w and e) or (nn and s)) return heavy * BETWEEN_BUILT;
+    if (w or e or nn or s) return heavy * BESIDE_BUILT;
+    return heavy;
 }
 
 inline fn drivable(m: *const Map, i: usize) bool {
@@ -424,9 +462,9 @@ pub fn find(m: *const Map, s: *Scratch, comptime kind: Kind, from: i64, to: i64,
         inline for (0..8) |d| {
             if ((steps & (@as(u8, 1) << d)) != 0) step: {
                 const j: usize = @intCast(@as(i64, @intCast(i)) + offset[d]);
-                const weight: u32 = if (wheels and (m.flags[j] & map_zig.ROAD) == 0) heavy else 1;
-                const ns = here_s + (if (d < 4) weight else 0);
-                const nd = here_d + (if (d < 4) 0 else weight);
+                const w: u32 = if (wheels) weight(m, j, heavy) else 1;
+                const ns = here_s + (if (d < 4) w else 0);
+                const nd = here_d + (if (d < 4) 0 else w);
                 const node = &nodes[j];
                 if (node.mark == round) {
                     // A dinosaur's estimate never drops by more than the step
@@ -478,8 +516,8 @@ pub fn find(m: *const Map, s: *Scratch, comptime kind: Kind, from: i64, to: i64,
 }
 
 /// What a route costs by the rules above, for a test: the sum of its steps
-/// (a step onto a cell costs its length times the cell's weight for a
-/// vehicle or a bus). -1 if two cells in a row are not neighbors.
+/// (a step onto a cell costs its length times the cell's weight, `weight`,
+/// for a vehicle or a bus). -1 if two cells in a row are not neighbors.
 pub fn cost(m: *const Map, comptime kind: Kind, route: []const i64, off_road: u32) f64 {
     const n: i64 = m.n;
     var straight: u64 = 0;
@@ -492,8 +530,8 @@ pub fn cost(m: *const Map, comptime kind: Kind, route: []const i64, off_road: u3
         const dx = @abs(@mod(b, n) - @mod(a, n));
         const dz = @abs(@divFloor(b, n) - @divFloor(a, n));
         if (dx > 1 or dz > 1 or dx + dz == 0) return -1.0;
-        const weight: u64 = if (kind != .dinosaur and (m.flags[@intCast(b)] & map_zig.ROAD) == 0) @max(1, off_road) else 1;
-        if (dx + dz == 2) diagonal += weight else straight += weight;
+        const w: u64 = if (kind != .dinosaur) weight(m, @intCast(b), @max(1, off_road)) else 1;
+        if (dx + dz == 2) diagonal += w else straight += w;
     }
     return value(straight, diagonal);
 }

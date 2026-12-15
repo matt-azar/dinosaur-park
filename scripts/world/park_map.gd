@@ -108,6 +108,13 @@ var visitor_graph := AStar2D.new()   # guests: paths, but not cells with bollard
 var staff_graph := AStar2D.new()
 ## Driving across open country costs this many times a road cell when vehicles plan routes.
 const OFFROAD_WEIGHT := 12.0
+## And this many times more next to a building, and in a gap one cell wide
+## between two (route.zig `BESIDE_BUILT` and `BETWEEN_BUILT`. Matt, 2026-12-15:
+## vehicles drove through buildings): a way a cell clear of them, where there
+## is room, leaves room for the body, and no vehicle fits a two-meter gap
+## (the Grand Garden's footpaths are such gaps).
+const BESIDE_BUILT := 2.0
+const BETWEEN_BUILT := 2.0
 const BRIDGE_FOOT := 1
 const BRIDGE_ROAD := 2
 ## A tour track bridge: two cells wide, like the track.
@@ -1950,6 +1957,26 @@ func _refresh_dino_graph(cells: Array[Vector2i]) -> void:
 
 
 ## Jeeps, trucks and buses can be here: open land, or a road bridge.
+## What a vehicle's route weighs a step onto cell index `i` (`vehicle_path`):
+## 1 on a road, OFFROAD_WEIGHT off it, BESIDE_BUILT times that next to a
+## building, BETWEEN_BUILT times it with buildings on both sides. For the
+## tests' reference graphs.
+func wheel_weight(i: int) -> float:
+	if road[i] == 1:
+		return 1.0
+	var c := Vector2i(i % n, i / n)
+	var built := func(dx: int, dz: int) -> bool:
+		var o := c + Vector2i(dx, dz)
+		return in_bounds(o) and bld[o.y * n + o.x] != null
+	if (built.call(-1, 0) and built.call(1, 0)) or (built.call(0, -1) and built.call(0, 1)):
+		return OFFROAD_WEIGHT * BETWEEN_BUILT
+	# Orthogonal neighbors only, as route.zig `weight`. A diagonal touch is
+	# not "beside": counting it sent a bus the long way round a corner.
+	if built.call(-1, 0) or built.call(1, 0) or built.call(0, -1) or built.call(0, 1):
+		return OFFROAD_WEIGHT * BESIDE_BUILT
+	return OFFROAD_WEIGHT
+
+
 func is_drivable(c: Vector2i) -> bool:
 	return _k.drivable(c.x, c.y) != 0
 

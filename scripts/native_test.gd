@@ -714,7 +714,7 @@ func _routes(dinos: int, cars: int) -> void:
 ## A vehicle's routes (`vehicle_path`, route.zig's `.vehicle`: through gates)
 ## or a bus's (`bus`: `.bus`, no fence at all) against the engine's AStar2D on
 ## a graph the GDScript makes of the steps `MapRef.can_drive(a, b, bus)`
-## allows, each cell weighing 1 on a road and OFFROAD_WEIGHT elsewhere: a
+## allows, each cell weighing `ParkMap.wheel_weight`: a
 ## route exactly when the engine finds one, every step open, none dearer.
 ## For a bus, then how many go round or find no way where a staff vehicle's
 ## route goes through a gate.
@@ -727,7 +727,7 @@ func _fenced_routes(pairs: int, bus: bool) -> void:
 		for x in n:
 			var c := Vector2i(x, z)
 			if _ref.is_drivable(c):
-				g.add_point(z * n + x, Vector2(x, z), 1.0 if _map.road[z * n + x] == 1 else ParkMap.OFFROAD_WEIGHT)
+				g.add_point(z * n + x, Vector2(x, z), _map.wheel_weight(z * n + x))
 	for z in n:
 		for x in n:
 			var c := Vector2i(x, z)
@@ -802,13 +802,13 @@ func _fenced_routes(pairs: int, bus: bool) -> void:
 
 
 ## What a route of cells costs: a straight step 1, a diagonal the square root
-## of 2, and for a vehicle times OFFROAD_WEIGHT onto a cell that is not road.
+## of 2, and for a vehicle times the cell's `ParkMap.wheel_weight`.
 func _route_cost(ids: PackedInt64Array, vehicle: bool) -> float:
 	var n := _map.n
 	var straight := 0
 	var diagonal := 0
 	for i in range(1, ids.size()):
-		var w := int(ParkMap.OFFROAD_WEIGHT) if vehicle and _map.road[ids[i]] == 0 else 1
+		var w := int(_map.wheel_weight(ids[i])) if vehicle else 1
 		if ids[i - 1] % n != ids[i] % n and ids[i - 1] / n != ids[i] / n:
 			diagonal += w
 		else:

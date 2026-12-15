@@ -18,7 +18,7 @@ On `dev` after the feeder commit, the showcase `--ticks=300` line did not move w
 
 ## Done
 
-People, staff and repair parking are in the people commit of item-26. Routing weights, walls, guests yielding and the jeep camera are still ahead. Details in `docs/handoffs/vehicle-people-buildings.md`.
+People, staff, repair parking and the routing weights are in the people and routing commits of item-26. Walls, guests yielding and the jeep camera are still ahead. Details in `docs/handoffs/vehicle-people-buildings.md`.
 
 ## Measured
 
