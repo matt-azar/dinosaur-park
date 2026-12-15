@@ -142,7 +142,7 @@ State: done 2026-12-15 (last work commit ade85ee4)
 Brief and handoff: `docs/handoffs/engine-overhead.md` (written for Grok Build; it is yours now). Switch the idle physics server off and rank the scene tree's node kinds, as the brief says. Measure headless (the physics time monitors and the `COST` lines, `TICKS` identical); the on-screen figure on `dellpc` goes under Left.
 
 ### pool-2 · the tick checksum sees what saves keep
-State: open
+State: claimed 2026-12-15 · Codex@mjapc
 
 Handoff file: `docs/handoffs/checksum-gaps.md`. `docs/concepts/saves.md`, "What a load drops": grok-6 made saves keep a goat's or pig's carcass and its meat, the loose dinosaurs the papers have reported, a dinosaur's fight cooldown, hunt rest, dart and water mode, and which advice was read, but `_checksum()` in `main.gd` does not see them yet; the next bullet lists more simulated state it misses (weather, reputation, campaigns, prices, eggs, expeditions, fish stock, litter, ...). Add what is simulated state, never per-frame state (the camera, the walking owner's needs and position), or `tickrates` breaks. Edit `main.gd`'s `_checksum` (shared) and the docs; if a value can only be read through a change in a file another line claims, list it under Left. `TICKS` changes by design: show it is still the same between two runs and between frame rates (`tickrates`, `presetpark`, `presetreserve`, the save tests), and update the lines in `saves.md`. Coordinator review from the diffs.
 
