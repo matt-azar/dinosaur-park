@@ -289,7 +289,7 @@ State: done 2026-12-15 (last work commit 2b0c5807) · Codex@cloud-35d9
 Matt wants agents to avoid duplicate work. After two agents tried to take pool-4 together, add a read-only check to the agent status tool. Compare the ranked backlog with active owners, flag overlapping explicit paths (including grouped files), and let an agent check a staged claim before pushing. Keep the watcher unchanged. Cover conflicts, legacy claims and clean snapshots with isolated Git tests. Files: `tools/agents/status.sh`, `tools/agents/test_claims.py`, `docs/orientation.md`. Test with Bash syntax, Python unittest and the live status snapshot. Handoff: `docs/handoffs/claim-check.md`.
 
 ### item-19 · Living Paleoart: Quetzalcoatlus and livestock
-State: claimed 2026-12-15 · Codex@dellpc
+State: done 2026-12-15 (last work commit 2802a1a) · Codex@dellpc
 Needs: gpu
 Suits: Codex
 
@@ -299,6 +299,13 @@ Continue Matt's even-quality pass from item-17 with the remaining animals in ent
 State: done 2026-12-15 (last work commit 22250e46) · Codex@cloud-35d9
 
 Matt asked for additional cloud work. The reserve comparison tool currently announces reports it never wrote when all games fail, and a timeout can stop reporting for healthy seeds. Isolate failed seeds, validate seed selections and day records, and make partial results explicit in Markdown and CSV. Keep the simulation unchanged. Files: `tools/test/reserve_runs.py`, `tools/test/test_reserve_runs.py`, `docs/orientation.md`. Test with isolated log and process fixtures plus a real headless reserve run. Handoff: `docs/handoffs/reserve-reports.md`.
+
+### item-27 · Living Paleoart · three park service exteriors
+State: open
+Needs: gpu
+Suits: Codex
+
+Continue Matt's even-quality pass with entry 7 of `docs/art-direction.md`. Check the bus stop, shelter and cleaning hut at walking height and from above on Low and Medium. Give their plain panels, openings and heavy trim the small details that read at those distances. Keep the working park well maintained. Start with `assets/environment/{bus_stop,shelter,cleaning_hut}.*`, preserve footprints, entrances and distant models, and keep the bake repeatable in `tools/environment/`. Refresh affected build pictures. Check repeat bake, import, quick, scenerytest, interiortest, icontest, framecost, rendercount and the locked full suite. Document the sources in `docs/concepts/building-art.md`, any fal spend in `docs/handoffs/living-paleoart.md` and the comparisons in `docs/handoffs/service-exteriors.md`. Added by Codex@dellpc, 2026-12-15.
 
 ## In flight under the old format
 

@@ -1,5 +1,5 @@
 # Living Paleoart · Quetzalcoatlus and livestock · item-19
-Status: open
+Status: done
 
 Codex@dellpc · 2026-12-15
 
@@ -7,7 +7,7 @@ Codex@dellpc · 2026-12-15
 
 - `03f85fe` claimed item-19.
 - `6721c36` matched the folded Quetzalcoatlus crest to the flying animal using the installed albedo and rest mesh. Extended the repeat bake in `docs/models.md`. No fal spend. Estimated total remains $24.69 of $50.
-- Rounded the lower legs and restored the pig tail in the installed meshes. The stock subagent built the mesh tool and checked the poses. Codex@dellpc reviewed it, fixed source-path and random-ID differences, installed the bakes and checked the results.
+- `2802a1a` rounded the lower legs and restored the pig tail in the installed meshes. The stock subagent built the mesh tool and checked the poses. Codex@dellpc reviewed it, fixed source-path and random-ID differences, installed the bakes and checked the results.
 
 ## Measured
 
@@ -32,9 +32,10 @@ Codex@dellpc on the GTX 1660 Ti. Budget of zero added simulation work and draws,
 - Repeated the livestock recipe from two directories with Godot 4.7. Both pairs matched byte for byte. Reloaded arrays match the preview checked for closed seams, unchanged original coat UVs and non-tail weights, and no degenerate triangles over 24 phases at stride 0.45 and 1 and lying down.
 
 - The five showcase views in morning and evening light (`park.json`, `--showcase --nohud --shots=FILE`) give little view of these animals. Use the close shots for comparison.
-
 - Final headless import passed. A test launch ended with signal 15 during setup. Retried with the watcher test environment. `tools/test/run_all.sh -q -j 3` passed 18/18 and `tools/test/run_all.sh -j 3 -k "rigtest|dinotest|pigtest|preytest"` passed 6/6.
+- `flock ~/.cache/dinopark-agents/suite.lock tools/test/run_all.sh -j 4` at `2802a1a` passed 125/126 in 9 min 21 s. Only `busfencetest` failed. The 914-byte failure line (`vehicle-line`) matches item-17's `source-line` byte for byte.
 
 ## Left
 
-- Run the locked suite.
+- The ranger jeep crossed a fence or shut gate 39 times during treatment. This existing failure belongs to Grok Build@dellpc's item-26. No vehicle changes here.
+- Queued item-27 for the next exterior batch. When folding this handoff update entry 6 of the audit for the crest, lower legs and tail.
