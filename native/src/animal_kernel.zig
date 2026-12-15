@@ -282,8 +282,9 @@ pub const AnimalKernel = struct {
         return the().needsOne(r, dt);
     }
     /// animals.zig `dinoDue`: (row, game time) pairs of the dinosaurs whose
-    /// script steps them this tick. The camera (`eye`, `fwd`, `far`, `cam`
-    /// 0 for none) decides who is out of view.
+    /// script steps them this tick. The camera is not read. A park steps
+    /// every living dinosaur; a reserve steps one every third tick unless
+    /// it is busy.
     pub fn dinoDue(self: *AnimalKernel, dt: f64, tick: i64, eye: *const gd.Vector3, fwd: *const gd.Vector3, far: f64, cam: i64) gd.PackedFloat32Array {
         const a = the();
         a.dinoDue(dt, @bitCast(tick), .{ eye.x, eye.y, eye.z }, .{ fwd.x, fwd.y, fwd.z }, far, cam != 0);

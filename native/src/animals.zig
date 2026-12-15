@@ -197,7 +197,7 @@ pub const Dino = extern struct {
     go: f64, // `GO`
     skip: f64, // the row of the dinosaur it is making for, or -1
     lease: f64, // ticks of walking left before its script must say again
-    stag: f64, // 1: it lives in steps of three ticks (out of view in a reserve)
+    stag: f64, // 1: a reserve animal on the third-tick schedule (not busy)
     owed: f64, // game time since its script last stepped it
     shown: f64, // its growth when its model was last sized
     lod: f64, // how closely it is watched (Dinosaur._watch_level), as of the last frame
@@ -2118,14 +2118,45 @@ pub const Animals = struct {
         return if (d2 > t.Dinosaur_POSE_FULL * t.Dinosaur_POSE_FULL) 2.0 else 1.0;
     }
 
+    /// A reserve animal whose script must run this tick, not on the
+    /// third-tick walk. A hunt, a flee, a fight or a swim is decided in the
+    /// script, so a skipped tick is a skipped decision, not a continued walk.
+    /// Near the owner is a flat 40 m: the distances a dinosaur uses to notice
+    /// him on foot live only in GDScript (OWNER_NOTICE 22, OWNER_WARY and
+    /// OWNER_HUNGRY 45).
+    fn reserveBusy(self: *const Animals, d: *const Dino) bool {
+        const near: f64 = 40.0;
+        // State.EAT, SWIM, RETURN_BANK and AMBUSH. Not added to `DS`:
+        // Animals.check requires every DS_ name to exist in the script.
+        const at_kill: i32 = 3;
+        const swim: i32 = 19;
+        const shore: i32 = 21;
+        const ambush: i32 = 24;
+        const st: i32 = @intFromFloat(d.state);
+        if (st == DS.DS_HUNT or st == ambush) return true;
+        // A carnivore eating is at a kill. A herbivore's meal is not a hunt.
+        if (st == at_kill and d.has(sp.CARNIVORE)) return true;
+        if (st == DS.DS_FLEE or st == DS.DS_FIGHT) return true;
+        if (st == swim or st == shore) return true;
+        if (!self.env.player_on) return false;
+        return hyp(d.x - self.env.player_x, d.z - self.env.player_z) <= near;
+    }
+
     /// The dinosaurs whose script steps them this tick, with the game time
-    /// each has waited: all of them every tick, but one out of view in a
-    /// reserve every third tick and a carcass once a second. (row, time) pairs in `d_due`.
-    /// Out of view is judged here, from where each stands as the tick
-    /// begins and the camera as the frame began (`cam` false: no camera,
-    /// everyone in view), never from the last frame's drawing, so that the
-    /// same ticks step the same animals at any frame rate.
+    /// each has waited. (row, time) pairs in `d_due`.
+    /// The camera is not read (`eye`, `fwd`, `far`, `cam` stay so the call
+    /// does not change): where it looks, and which graphics preset is on,
+    /// must not change the run. A park steps every living dinosaur every
+    /// tick. A reserve steps every living one every third tick, staggered
+    /// by its number, unless it is busy (`reserveBusy`). Those keep `stag`
+    /// so the walk lease stays three ticks. A carcass steps once a second
+    /// either way. The first ticks follow the same rule: nothing waits for
+    /// a camera to be placed.
     pub fn dinoDue(self: *Animals, dt: f64, tick: u64, eye: [3]f64, fwd: [3]f64, far: f64, cam: bool) void {
+        _ = eye;
+        _ = fwd;
+        _ = far;
+        _ = cam;
         self.d_due.clear();
         var i: usize = 0;
         while (i < self.dinos.slots) : (i += 1) {
@@ -2138,7 +2169,7 @@ pub const Animals = struct {
             d.stag = 0.0;
             if (f & sp.DEAD != 0) {
                 if (turn % 15 != 0) continue;
-            } else if (self.env.reserve and cam and self.watched(d.x, d.y, d.z, eye, fwd, far) >= 3.0) {
+            } else if (self.env.reserve and !self.reserveBusy(d)) {
                 d.stag = 1.0;
                 if (turn % 3 != 0) continue;
             }

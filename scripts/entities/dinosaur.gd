@@ -1074,14 +1074,11 @@ class Herd extends RefCounted:
 			if d != null:
 				d._needs_event(ev[i + 1])
 			i += 2
-		# Who is out of view is judged from the camera as it stands and where
-		# each animal stands as the tick begins, never from the last frame's
-		# drawing, so the same ticks step the same animals at any frame rate.
-		# The horizon is the farthest render distance, not this preset's, so
-		# Low and Ultra step the same animals.
-		# Not in the first VIEW_FROM ticks of a run: the camera is put in place
-		# by the rig's first frame, which comes after one tick or several
-		# depending on the frame rate.
+		# The library does not read the camera (the arguments stay so the call
+		# does not change). A park steps every living dinosaur every tick. A
+		# reserve steps every living one every third tick, staggered by its
+		# number, and every tick while it is busy. Where the camera looks, and
+		# which preset is on, does not change the run.
 		var cam := _camera() if Sim.tick >= Dinosaur.VIEW_FROM else null
 		var eye := cam.global_position if cam != null else Vector3.ZERO
 		var fwd := -cam.global_transform.basis.z if cam != null else Vector3.FORWARD
@@ -1457,13 +1454,11 @@ func _pose(dt: float, adt: float) -> void:
 ## skeleton is the dearest thing an animal does (about 35 microseconds), and
 ## a reserve holds hundreds: 0 and 1 are posed every frame (footsteps are
 ## heard near the camera), 2 every third frame, 3 twice a second so it is
-## not found frozen when the view turns. In a reserve an animal beyond
-## `Settings.sim_view_distance()` or behind the camera also lives in steps of
-## three ticks: that level is worked out at the tick from the camera
-## (`Animals.watched`, `dino_due`), not from this drawn level and not from the
-## preset's render distance, so a run is the same at any frame rate and any
-## graphics preset. Its decisions and movement are made for
-## long steps anyway (game speed 4).
+## not found frozen when the view turns. Who is stepped is separate from this
+## drawn level. In a reserve the script is due every third tick, or every tick
+## while the animal is busy, and `dino_due` does not read the camera, so a run
+## is the same wherever the player looks and on any graphics preset. Its
+## decisions and movement are made for long steps anyway (game speed 4).
 const POSE_NEAR := 70.0
 const POSE_FULL := 160.0
 var _lod := 0
