@@ -55,7 +55,7 @@ Check `--demo --window=research` at each interface size, especially the gap betw
 
 ### Compass and minimap (Codex, 2026-12-14, codex-10; the look awaits Matt)
 
-The compass turns with the camera. Its longer madder point shows north against a paper disk, including during a press. The map stays north up. The camera fan has a cream line over ink so it stays visible across buildings, paths and water.
+The compass turns with the camera. Its longer madder point shows north against a paper disk, including during a press. The map stays north up. The camera fan has a cream line over ink so it stays visible across buildings, paths and water. Matt (2026-12-15): "Make the field of view on the minimap pop out slightly more": the fan's ink edge is 4.5 px under a 2 px cream line, its fill is cream at 28%, a faint far edge closes it and the camera's dot is inked.
 
 `Minimap._paint_rows` uses the world palette for elevation, depth and cell features. Keep the terrain subdued so red and yellow dinosaurs, the mission marks and the five overlays read at 208 px. Overlay hues follow `LEGEND`. The map refreshes six rows a frame for two passes after changes, then one row a frame. Viewing still surveys up to 150 path cells per frame while shown.
 

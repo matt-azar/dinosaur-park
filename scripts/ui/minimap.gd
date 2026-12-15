@@ -390,11 +390,16 @@ func _draw() -> void:
 		var side := Vector2(-fwd.y, fwd.x)
 		var reach := clampf(rig.distance / (_n * Game.CELL * view.size.x) * size.x * 0.9, 8.0, size.x * 0.5)
 		var pts := PackedVector2Array([p, p + fwd * reach + side * reach * 0.6, p + fwd * reach - side * reach * 0.6])
-		draw_colored_polygon(pts, Color(Palette.PLATE_PAPER, 0.16))
+		# Matt, 2026-12-15: the wedge should pop out a little more. A
+		# brighter fill, a wider ink edge under a wider light line, a faint far
+		# edge so it reads as a shape, and an inked dot at the camera.
+		draw_colored_polygon(pts, Color(Palette.CLOUD_LIT, 0.28))
+		draw_line(pts[1], pts[2], Color(Palette.CLOUD_LIT, 0.45), 1.0, true)
 		var edges := PackedVector2Array([pts[1], pts[0], pts[2]])
-		draw_polyline(edges, Color(Palette.INK, 0.8), 3.0)
-		draw_polyline(edges, Palette.CLOUD_LIT, 1.5, true)
-		draw_circle(p, 2.5, Palette.CLOUD_LIT)
+		draw_polyline(edges, Color(Palette.INK, 0.9), 4.5, true)
+		draw_polyline(edges, Palette.CLOUD_LIT, 2.0, true)
+		draw_circle(p, 4.0, Color(Palette.INK, 0.9))
+		draw_circle(p, 2.75, Palette.CLOUD_LIT)
 	draw_rect(Rect2(Vector2.ZERO, size), Palette.OCHRE_LIGHT, false, 1.0)
 
 
