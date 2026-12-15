@@ -21,6 +21,23 @@ godot --headless --import
 godot --headless --script tools/environment/pack.gd -- "$src"/*.json
 ```
 
+## Reserve truck
+
+Codex, 2026-12-15. After packing the original old truck, run the fitting
+scene below. It reads the wheel centers from `WheelSet.FIT` and adds concentric
+steel rims and four framed panes to the close mesh. Keep the 1,024 px albedo
+with the shell. The fittings sample a pale spot in it at (1019, 114).
+
+To rebuild from the last untrimmed shell in git, run from the project root
+after import. To use a fresh pack of the same model instead, copy its
+`old_truck.res` to `.godot/truck34.res` in place of the first command.
+
+```sh
+git show 8b4c0d4:assets/environment/old_truck.res > .godot/truck34.res
+godot --headless --path . tools/environment/old_truck.tscn -- res://.godot/truck34.res
+./play --reserve --stock --ruins=garage,drive
+```
+
 ## Path furnishings
 
 Codex, 2026-12-15. The lamp, bin and bollard use profiles and painted strips in
