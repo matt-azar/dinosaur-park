@@ -141,7 +141,7 @@ Matt wants evidence before anything else: how much of a frame do terrain and tre
 - Claim `docs/engine-experiment.md` and the handoff. No code changes are expected; if a flag is broken, fix it in `scripts/render_count.gd` or `scripts/benchmark.gd` (claim them) as a separate commit with the quick tier. No full suite needed unless you change code.
 
 Task: grok-8
-Status: waiting (run ended 2026-12-14 20:08 ET before the full suite; closed out in grok-9)
+Status: done 2026-12-14 (last work commit 222896b)
 
 **Task: a checked native library for the tests, so asserts fire.** Handoff file: `docs/handoffs/checked-native.md`. Area for your `ACTIVE.md` line: "Checked native build".
 

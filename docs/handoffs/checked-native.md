@@ -1,6 +1,6 @@
 # Checked native build
 
-Status: open
+Status: done
 
 The test suite loads a ReleaseSafe library, so a broken invariant in the native core fails the test. `bin/` stays the ReleaseFast library that `./play` and the exports load.
 
@@ -8,7 +8,8 @@ The test suite loads a ReleaseSafe library, so a broken invariant in the native 
 
 - `92a291d` Claim.
 - `3ddb4c5`: `native/build.sh --safe DIR` writes ReleaseSafe only into `DIR` and refuses `bin/`. `tools/test/run_all.sh` builds that library into the run's own project view and runs Godot with `--path` there. `FAST=1` keeps the old path (ReleaseFast in `bin/`, `NO_BUILD=1` skips rebuilding it). CI's nightly suite uses the runner's default, and the `native-libs` artifact stays ReleaseFast. Asserts in `world.zig`, `rows.zig`, `jobs.zig` and the tick in `main.zig`, through `native/src/check.zig`. Notes in `docs/native.md` and `docs/testing-flags.md`.
-- This commit: `dinotest` loads the ReleaseFast library in `bin/`. A default run refreshes `bin/` as ReleaseFast first (`NO_BUILD=1` skips that refresh and still builds the checked copy). CI passes `NO_BUILD=1` because `native/build.sh all` has just filled `bin/` for the artifact; a linux-only rebuild there would rewrite `bin/dinopark.gdextension` between the build and the upload.
+- `222896b`: `dinotest` loads the ReleaseFast library in `bin/`. A default run refreshes `bin/` as ReleaseFast first (`NO_BUILD=1` skips that refresh and still builds the checked copy). CI passes `NO_BUILD=1` because `native/build.sh all` has just filled `bin/` for the artifact; a linux-only rebuild there would rewrite `bin/dinopark.gdextension` between the build and the upload.
+- This commit: the full suite on the checked build, which the cut-off run never finished. 117 of 117 passed. No code change.
 
 ## Measured
 
@@ -66,7 +67,9 @@ FAST=1 tools/test/run_all.sh -q -j 4
 
 Full suite on the checked build before the `dinotest` exception (`run.mVfiMd`, `-j 4`): 116 of 117 passed in 12 min 14 s. The one failure was `dinotest`, exit status 1, not an assert abort: `STOCKCOST` reported 20389 us a frame against the 20 ms budget. `threadguests` (`--rowsum`) passed, twice the same line: `TICKS 2000 rows guests=1454 edb154af animals=3d615b4f68765e77 dinos=30 stock=25 money=1342711`. Slowest: threadguests 176s, threadreserve 155s, vehiclebody 129s, nativetest 116s, hittest 107s.
 
-`dinotest` alone on the checked view (`run.DPhlGS`): pass in 42 s, 15926 us a frame. Alone on ReleaseFast (`run.b4ELIz`, `NO_BUILD=1`, the 507656-byte library): pass in 37 s, 11453 us a frame. The full suite after `dinotest` loads `bin/` is still to run.
+`dinotest` alone on the checked view (`run.DPhlGS`): pass in 42 s, 15926 us a frame. Alone on ReleaseFast (`run.b4ELIz`, `NO_BUILD=1`, the 507656-byte library): pass in 37 s, 11453 us a frame.
+
+Full suite after `dinotest` loads `bin/` (`run.FoOPFm`, `-j 4`, same `TMPDIR`, under `flock ~/.cache/dinopark-agents/suite.lock` and the GPU lock). Game at `83a658f`. Rebuild of `bin/` first: `libdinopark.linux.x86_64.so` 507656 bytes. 117 of 117 passed in 9 min 17 s. `dinotest` passed in 35 s inside that run. Slowest: threadguests 143s, threadreserve 125s, nativetest 105s, hittest 103s, vehiclebody 89s. Logs: `/home/mja/.cache/dinopark-agents/tmp/grok/dinopark-tests/run.FoOPFm`.
 
 ## Left
 
