@@ -80,7 +80,7 @@ Matt, 21:51 UTC: Codex has shown it knows its way around this codebase, so it ge
 ## Codex
 
 Task: codex-26
-Status: ready
+Status: claimed
 
 **Ordinary tree variety, item 3 of Matt’s overnight list.** Add distinct species or clear variants through codex-15’s fal pipeline. Preserve placement, browsing and merged chunks. Claim the new tree assets and forest atlas, tree tools in `tools/environment/` and `tools/landscape/`, `scripts/world/park_visuals.gd`, tree shaders and tests, `docs/art-direction.md`, `docs/handoffs/living-paleoart.md` for spend and `docs/handoffs/paleoart-tree-variety.md`. Compare Low and Medium contact sheets, framecost, rendercount and TICKS. Run import, quick tier, treetest, scenerytest, icontest and the locked full suite at four jobs.
 
