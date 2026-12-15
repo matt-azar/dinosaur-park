@@ -138,7 +138,7 @@ Files: `scripts/entities/drive.gd`, `native/src/map.zig`, `native/src/map_kernel
 Tests: import, quick tier, then `-k 'movetest|drivetest|bustest|busfencetest|buslinetest|staffbustest|garagetest|walktest|medtest|vehiclebody'`. `buslinetest` has to pass with the driving shape clear of buildings. Showcase `--ticks=600` before and after. Full suite at the end. `TICKS` will move when walls go on. Coordinator review from the diffs.
 
 ### item-37 · guests yield for vehicles, and the jeep camera stays out of buildings
-State: open
+State: claimed 2026-12-15 · Codex@mjapc
 Suits: Grok Build
 
 The rest of item-26. Matt, 2026-12-15 07:07 UTC: guests jam roads on crosswalks and block buses, and they should get out of the way. The untested patch is `docs/handoffs/guest-yield-camera.patch`. Handoff: `docs/handoffs/vehicle-people-buildings.md`.
