@@ -68,7 +68,11 @@ GROK_CLONE=${GROK_CLONE:-$HOME/Projects/dinosaur-park-grok}
 CODEX_BIN=${CODEX_BIN:-codex}
 GROK_BIN=${GROK_BIN:-grok}
 CODEX_FLAGS=${CODEX_FLAGS:---dangerously-bypass-approvals-and-sandbox}
-GROK_FLAGS=${GROK_FLAGS:---always-approve}
+# grok -p ends when its prompt's turn does, after waiting at most 600 s for its
+# own background work (a test suite it started); grok-8 was cut off there on
+# 2026-12-14 with its full suite unrun. Give it up to two hours, inside the
+# run's own time limit.
+GROK_FLAGS=${GROK_FLAGS:---always-approve --background-wait-timeout 7200}
 HERDR=${DINOPARK_AGENTS_HERDR:-auto}
 HERDR_BIN=${HERDR_BIN:-herdr}
 HERDR_WS=dinopark-agents
@@ -381,7 +385,7 @@ GROK_CLONE=$(printf '%q' "$GROK_CLONE")
 # CODEX_BIN=codex
 # GROK_BIN=grok
 # CODEX_FLAGS="--dangerously-bypass-approvals-and-sandbox"
-# GROK_FLAGS="--always-approve"
+# GROK_FLAGS="--always-approve --background-wait-timeout 7200"
 # DINOPARK_AGENTS_EVERY=180
 # DINOPARK_AGENTS_MAX_RUN=3h
 # DINOPARK_AGENTS_ONLY="codex grok"

@@ -56,7 +56,7 @@ Where you run decides what you may do.
   ```
 
   The report is then in `$U/data/godot/app_userdata/Dinosaur Park/benchmarks/`. Headless tests need nothing of this: `run_all.sh` gives each test its own folders.
-- **Tests on `dellpc`** (2026-12-14): both agents may be testing at once, and `/tmp` there is a RAM disk with a per-user quota. The watcher sets `TMPDIR=$HOME/.cache/dinopark-agents/tmp/<agent>` (on disk) and empties it before that agent's next run; for tests you start by hand there, make and export an on-disk `TMPDIR` of your own. Keep the full suite at `-j 4` or fewer. A run of Grok Build was killed during an 8-job suite while Codex ran one too.
+- **Tests on `dellpc`** (2026-12-14): both agents may be testing at once, and `/tmp` there is a RAM disk with a per-user quota. The watcher sets `TMPDIR=$HOME/.cache/dinopark-agents/tmp/<agent>` (on disk) and empties it before that agent's next run; for tests you start by hand there, make and export an on-disk `TMPDIR` of your own. Keep the full suite at `-j 4` or fewer. A run of Grok Build was killed during an 8-job suite while Codex ran one too. One full suite at a time on `dellpc`: start it as `flock ~/.cache/dinopark-agents/suite.lock tools/test/run_all.sh -j 4` in the foreground, so it simply waits its turn. Do not watch the other clone's suite and wait in the background: grok-8's run ended that way (its tool stopped background work after 600 s) with its suite never run.
 - **In a cloud container** (software rendering, no GPU): code, headless tests and docs. Frame times there are not measurements. For a performance change compare `--framecost`'s per-system `COST` lines before and after, and leave frame rates to a local run.
 
 ## Codex's standing mandate (Matt, 2026-12-14)
@@ -129,7 +129,7 @@ Living Paleoart sky and light comparisons, `docs/handoffs/paleoart-sky.md`.
 Task: grok-9
 Status: ready
 
-**Task: the engine experiment's baseline, step 1 only (Matt, 2026-12-15 02:41 UTC: yes to the "First session" of `docs/engine-experiment.md`).** Handoff file: `docs/handoffs/engine-baseline.md`. Area for your `ACTIVE.md` line: "Engine experiment baseline". Written while grok-8 ran: finish grok-8 first; this starts when its claim is gone.
+**Task: the engine experiment's baseline, step 1 only (Matt, 2026-12-15 02:41 UTC: yes to the "First session" of `docs/engine-experiment.md`).** Handoff file: `docs/handoffs/engine-baseline.md`. Area for your `ACTIVE.md` line: "Engine experiment baseline". **First, close grok-8.** Its run ended at 20:08 ET (exit 1: it waited in the background for Codex's suite and its tool stopped after 600 s), with `3ddb4c5` and `222896b` pushed and the full suite and close-out not done; the coordinator removed its stale claim. Pull, rebuild, run the full suite once with the default (checked) library under the suite lock (Local and cloud), fix what fails in grok-8's files, then set `docs/handoffs/checked-native.md` to `Status: done` and grok-8's status line to `done` in one push. Then the baseline below, under a new claim.
 
 Matt wants evidence before anything else: how much of a frame do terrain and trees take, in first person (the benchmark's **walk** shot) and in the strategy view (**overview**), on `dellpc`'s NVIDIA card? Do items 1 to 4 of "First session · capture the evidence" in `docs/engine-experiment.md` and nothing past them: **no terrain fixture, no Zig port, no SDL viewer, no new graphics dependency.**
 - Pin one clean `dev` commit for every run and record it, with the showcase file's hash, GPU, driver, build options, window and render sizes. Use the doc's commands (own XDG folders under `~/.cache/dinopark-agents/engine-experiment`, every GPU run inside `flock ~/.cache/dinopark-agents/gpu.lock`, through `./play` so `pick_gpu` puts it on the NVIDIA card; the report must name it). Codex also runs GPU work today: the lock keeps you apart, and do not run a test suite beside a run whose figures matter.
@@ -138,7 +138,7 @@ Matt wants evidence before anything else: how much of a frame do terrain and tre
 - Claim `docs/engine-experiment.md` and the handoff. No code changes are expected; if a flag is broken, fix it in `scripts/render_count.gd` or `scripts/benchmark.gd` (claim them) as a separate commit with the quick tier. No full suite needed unless you change code.
 
 Task: grok-8
-Status: claimed
+Status: waiting (run ended 2026-12-14 20:08 ET before the full suite; closed out in grok-9)
 
 **Task: a checked native library for the tests, so asserts fire.** Handoff file: `docs/handoffs/checked-native.md`. Area for your `ACTIVE.md` line: "Checked native build".
 
