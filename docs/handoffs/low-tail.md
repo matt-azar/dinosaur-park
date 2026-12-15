@@ -40,7 +40,19 @@ No 113–173 ms sweep stall. One counted frame over 30 ms (overview, 33.5). The 
 
 The 1% low is one frame: low shot, 1120.5 ms, `COST spike` 1104.6 ms of which engine 1100.4 and animals draw 2.0. Sweep max is 26.2 ms. A second engine hitch is 73.6 ms in the overview (engine 63.9). The warm cache makes a first compile unlikely; the suite was still on the CPU. One more real script spike: 37.5 ms, `[park_sim tick]` 19.9. Screenshot `ui.late` spikes are the jpg save, and the benchmark skips the next counted frame.
 
-**Intel UHD 630:** not measured yet. The run waits on the suite lock, then uses `DINOPARK_GPU=integrated` and `~/.cache/dinopark-agents/grok-21/intel/`. Run 1 is `--verbose` with a temporary `SLOWFRAME` print. Run 2 is the figure to publish.
+**Intel UHD 630, cold shader cache, `2026-12-15T08-30-49`.** Same window `(932, 1005)`. `DINOPARK_GPU=integrated`, folders `~/.cache/dinopark-agents/grok-21/intel/`. The suite had finished. `--verbose` plus the temporary `SLOWFRAME` print. Low, 351 guests, 3750 frames. First person before the pass: slowest frame 32 ms.
+
+| Shot | fps | 1% low | mean ms | max ms | GPU ms |
+| --- | --- | --- | --- | --- | --- |
+| all | 52.1 | 28.5 | 19.20 | 39.9 | 18.48 |
+| overview | 49.5 | 28.4 | 20.21 | 36.3 | 19.54 |
+| exhibit | 46.1 | 26.6 | 21.69 | 39.9 | 20.98 |
+| sweep | 49.1 | 28.7 | 20.38 | 36.5 | 19.71 |
+| low | 53.9 | 31.4 | 18.54 | 33.9 | 17.77 |
+| horizon | 55.5 | 30.1 | 18.02 | 36.2 | 17.39 |
+| walk | 58.4 | 32.1 | 17.13 | 37.3 | 16.27 |
+
+No counted frame over 40 ms, and no 113–173 ms sweep stall. Draw CPU is 2.61 ms. The frame-by-system sum is engine 13.22 ms out of 19.24. The slowest counted frames (39 of them at 33 ms or more, mean 35.0) are spread through every shot, 23 of them in the exhibit, and each one stands alone: the next frame is often 8–12 ms with the same triangle count. Script parts on those frames stay about 1–3 ms (`animals draw`, `guests settle`). Godot 4.7 printed no `Shader cache miss` line under `--verbose`. The long frames before measurement are the load and the Low preset's first picture: 10.0 s, 3.1 s, 1.3 s, then 3.6 s on the frame after `BENCHMARK pass 1 of 1: Low` (the shadows-off variants of whatever that view draws), all inside the warm-up. Run 2, warm cache, is still going; its early frames already include 1.6 s and 0.7 s hitches before the shots, so part of that cost is not a cold shader cache.
 
 What the warm-up cannot see, and so can still compile on the sweep: the overview aim is 150 m out at pitch 0.95, about 122 m up. Fish are drawn only within 80 m and only when the camera is under 96 m (`Fishery.SHOW_REACH`), so the overview never draws `shaders/fish.gdshader`. Goats and pigs draw within 150 m on `shaders/livestock.gdshader`, and the MultiMesh stays at `instance_count` 0 until one is in range, so that shader compiles on the first animal. The sweep aim is 60 m at pitch 0.62, about 35 m up, which clears both gates. The 5 ms `[livestock (inner) draw]` on that frame is the herd pose (`Dinosaur.Herd`, registered from `livestock.gd`), which runs whenever dinosaurs are in view.
 
@@ -62,9 +74,9 @@ XDG_DATA_HOME=$BASE/data XDG_CONFIG_HOME=$BASE/config XDG_CACHE_HOME=$BASE/cache
 
 ## Left
 
-- Intel cold (verbose) and warm Low runs, then name the shader or mesh from `SLOWFRAME` and `Shader cache miss`.
-- Move that first draw under the loading screen and under the benchmark's preset change, the same way `Flight.present_for_compile` does for the glide. A preset applied after load (the benchmark's Low) is a different variant from the one `ShaderWarm` compiled at the default preset.
-- Rank the 35–40 ms tail from the Intel report and fix the largest cause. A tick change needs `TICKS` before and after.
+- Intel warm-cache run (in progress). Publish that figure beside the cold one.
+- The sweep stall did not show up in a counted frame on either GPU here. The first Low picture still costs 3.6 s cold (1.6 s warm) inside the warm-up, and a goat or pig can still be first drawn mid-sweep: the overview camera sits about 150 m from the park's middle, which is `Livestock.SHOW_REACH`. Warm one of each livestock mesh, and the fish, under the loading screen and again when a preset is applied, the same way as the glide.
+- The counted tail is the GPU (18.5 ms of a 19.2 ms frame on the UHD 630). After the warm run, time kinds with `--rendercount --rctime --preset=0` on that chip and cut the largest one. A tick change needs `TICKS` before and after.
 - `dino_model.gd`, `dino_feet.gd`, `wheel_set.gd`, `owner_body.gd`, `bone_ik.gd` are the animation overhaul's. `ride_models.gd` and `docs/art-direction.md` are Codex's Viewing Tower. A fix that has to live in one of those stays here.
 - Matt's rerun, after this is done, on `mjapc`, own folders, twice (cold, then warm). Hyprland there may also ignore fullscreen; compare the report's `Window` line:
 
