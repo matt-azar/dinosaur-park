@@ -48,10 +48,19 @@ var buildings: BuildingDraw
 var people: PersonBatch
 
 
-## Two silhouettes per ordinary kind, then the three giants
-## (ParkMap.TREE_GIANT). The distant atlas has their views in this order
-## (tools/landscape/forest.py KEYS, `shaders/tree.gdshader`).
-const TREE_KEYS: Array[String] = ["conifer_a", "conifer_b", "cycad_a", "cycad_b", "broadleaf_a", "broadleaf_b", "giant_a", "giant_c", "giant_b"]
+## The distant atlas follows this order (tools/landscape/forest.py).
+## Keep the third silhouette in the middle of each pair so the outer
+## thirds of the cell hash keep their old trees.
+const TREE_KEYS: Array[String] = [
+	"conifer_a", "conifer_c", "conifer_b",
+	"cycad_a", "cycad_b",
+	"broadleaf_a", "broadleaf_c", "broadleaf_b",
+	"giant_a", "giant_c", "giant_b",
+]
+## Only ordinary trees merge. TreeKernel packs the layer in three bits.
+const MERGED_KINDS := 8
+## First model of each family, then the end of the last family.
+const TREE_START: Array[int] = [0, 3, 5, MERGED_KINDS, 11]
 
 
 func setup(m: ParkMap, t: Terrain) -> void:
@@ -930,7 +939,6 @@ static func rock_base(t: Terrain, c: Vector2i) -> Vector3:
 
 
 func _rebuild_trees() -> void:
-	var giant_count := TREE_KEYS.size() - MERGED_KINDS
 	var todo: Array = _all_chunks() if map.tree_dirty_all else map.tree_dirty.keys()
 	map.tree_dirty_all = false
 	map.tree_dirty.clear()
@@ -964,13 +972,14 @@ func _rebuild_trees() -> void:
 				var x := at.x
 				var z := at.y
 				var pick := Terrain._hash01(cx + 83, cz + 47)
-				var model_index := kind * 2 + int(pick >= 0.5)
 				var grow := 0.8 + r * 0.6
 				if planted == ParkMap.TREE_GIANT:
-					# Put sequoias in the middle third so the other cells
-					# keep their old silhouettes. The hash can equal 1.
-					model_index = MERGED_KINDS + mini(int(pick * giant_count), giant_count - 1)
+					kind = 3
 					grow = 0.92 + r * 0.2
+				var first := TREE_START[kind]
+				var end := TREE_START[kind + 1]
+				# The hash can equal 1. Keep that cell in the same family.
+				var model_index := mini(first + int(pick * (end - first)), end - 1)
 				var basis := Basis(Vector3.UP, r * TAU * 3.0).scaled(Vector3.ONE * grow)
 				var xf := Transform3D(basis, Vector3(x, terrain.height_at(x, z) - 0.1, z) - origin)
 				lists[model_index].append(xf)
@@ -1050,7 +1059,7 @@ func _rebuild_trees() -> void:
 # A near chunk's trees were a MultiMesh a model: up to six draw calls a chunk
 # for the ordinary trees (62 to 126 on the showcase at Medium), and as many
 # again in the depth and shadow passes. Now a chunk's ordinary trees are one
-# mesh, with their six textures as the layers of one array
+# mesh, with their textures as the layers of one array
 # (`foliage_merged.gdshader`): one draw call a chunk, and the same picture.
 # Giant trees keep their MultiMeshes (few, tall, their own large textures).
 #
@@ -1076,8 +1085,6 @@ func _rebuild_trees() -> void:
 
 enum { FROM_MULTIMESH, FROM_SIMPLE, FROM_WHOLE }
 
-## The ordinary trees, the first six models: these are merged.
-const MERGED_KINDS := 6
 ## Pixels a side of a tree's texture in the merged meshes (ours).
 const TREE_LAYER_PX := 512
 ## The merged surfaces' custom channel: CUSTOM0, four floats (the root, and
@@ -1097,8 +1104,8 @@ const TREE_SLACK := 4.0
 const TREE_EDGE := 1.4
 
 
-## The ordinary trees' models for TreeKernel: twelve slots, each ordinary
-## tree whole (with its simple level's index list, in the same vertex
+## The ordinary trees' models for TreeKernel: two slots per ordinary
+## tree, first whole (with its simple level's index list, in the same vertex
 ## numbers) and then each at its simple level alone; the levels of detail of
 ## the whole meshes; each texture's layer; the material; the surface format.
 func _make_tree_parts() -> void:

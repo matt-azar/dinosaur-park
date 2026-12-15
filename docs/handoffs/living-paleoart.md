@@ -21,7 +21,7 @@ Status: open (the style guide is done; the build-out runs as Codex and Grok Buil
 - codex-15 (ordinary trees, 2026-12-14 local) adds an estimated $3.19, including the rejected bare fig. Seven references at $0.08 and seven meshes at the codex-5 rate of $0.375 bring the estimated running total to $22.49 of $50. The fal estimator has no quote for this mesh endpoint.
 - codex-16 (walk-in rooms, 2026-12-14 local) reused the fal furniture set. No new charges. Estimated running total remains $22.49 of $50.
 - codex-25 (giant sequoia, 2026-12-15) adds one $0.08 reference and one estimated $0.375 mesh at the codex-5 rate. Estimated running total about $22.95 of $50.
-- codex-26 (ordinary trees, 2026-12-15) adds two $0.08 references and budgets two $0.375 meshes at the codex-5 rate. Estimated running total about $23.86 of $50.
+- codex-26 (ordinary trees, 2026-12-15) adds three $0.08 references and up to four $0.375 meshes (one interrupted request) at the codex-5 rate. Estimated running total about $24.69 of $50.
 
 ## Tests
 - Docs only, no tests.

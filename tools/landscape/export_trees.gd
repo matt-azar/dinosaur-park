@@ -3,7 +3,7 @@ extends SceneTree
 
 func _initialize() -> void:
 	var output := OS.get_cmdline_user_args()[0]
-	for key in ["conifer_a", "conifer_b", "cycad_a", "cycad_b", "broadleaf_a", "broadleaf_b", "giant_a", "giant_c", "giant_b"]:
+	for key in ["conifer_a", "conifer_c", "conifer_b", "cycad_a", "cycad_b", "broadleaf_a", "broadleaf_c", "broadleaf_b", "giant_a", "giant_c", "giant_b"]:
 		var mesh := load("res://assets/environment/%s.res" % key) as ArrayMesh
 		var arrays := mesh.surface_get_arrays(0)
 		var vertices := []

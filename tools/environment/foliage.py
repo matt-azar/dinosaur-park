@@ -49,6 +49,7 @@ def crown_strokes(source, tile):
 def tree_layers(source, size):
     name = source.stem
     ordinary = name in CROWNS
+    cypress = name == "conifer_c"
     sequoia = name == "giant_c"
     painted = ordinary or sequoia
     doc, verts, normals, uv, index, images = read_mesh(source)
@@ -86,6 +87,19 @@ def tree_layers(source, size):
             points[:, axis] = np.interp(points[:, axis], [0, root, 1], [0, center[axis], 1])
     else:
         center = np.array([0.5, 0, 0.5])
+    if name == "broadleaf_c":
+        # The willow mesh cuts the hanging sprays off level with the fork.
+        # Drop the outer tips toward the ground, keeping the trunk and
+        # the top of the dome where they were.
+        radius = np.hypot(points[:, 0] - center[0], points[:, 2] - center[2])
+        drape = np.clip((radius - 0.18) / 0.26, 0, 1)
+        points[:, 1] -= drape * np.interp(points[:, 1], [0, 0.36, 0.55, 1], [0, 0.24, 0.17, 0])
+    if cypress:
+        # The mesh flares into a flat collar just above the trunk. Taper
+        # that ring into the lowest sprays of the narrow crown.
+        scale = np.interp(points[:, 1], [0.07, 0.085, 0.11, 0.12], [1, 0.54, 0.7, 1])
+        for axis in (0, 2):
+            points[:, axis] = 0.5 + scale * (points[:, axis] - 0.5)
     colors = np.vstack(colors)
     # Giants' leaves came out much darker than the ordinary trees' (Matt, 2026-12-10:
     # lighten them slightly so they do not clash): lift the green samples only, and take a little of the color out.
@@ -100,6 +114,8 @@ def tree_layers(source, size):
             # The mesh flattened the sprays below a tall broken leader.
             # Lift the outer needles back around the tip as in the reference.
             points[:, 1] = np.interp(points[:, 1], [0, 0.5, 0.91, 1], [0, 0.5, 0.95, 1])
+        if sequoia or cypress:
+            # These needles skew blue enough to escape the browsing mask.
             leaf = (g > r) & (g * 1.2 > b)
         value = np.clip(g[leaf] * 0.78, 34, 220)
         moss = value[:, None] * [0.76, 1.0, 0.49]
@@ -147,8 +163,8 @@ def tree_layers(source, size):
             patch[:, :, :3] = patch[near[0], near[1], :3]
             # Bend each layer toward its sampled surface. The trunk and narrow
             # branches then occupy their actual depth even in oblique views.
-            # Broad, flat sequoia boughs need less depth detail from above.
-            grid = 4 if sequoia and depth == 1 else 6
+            # The cypress and sequoia need less depth detail from above.
+            grid = 4 if (sequoia or cypress) and depth == 1 else 6
             z_image = np.zeros((tile, tile))
             z_image[y, x] = points[order, depth]
             z_image = z_image[near[0], near[1]]
@@ -170,7 +186,7 @@ def tree_layers(source, size):
                     ]
                     unit = np.zeros(3)
                     unit[[horizontal, vertical, depth]] = a, b, np.median(block)
-                    if ordinary and depth != 1 and layer in (1, 2) and b <= 1 / grid:
+                    if ordinary and depth != 1 and layer in (1, 2) and b <= (0 if cypress else 1 / grid):
                         # Keep the stem together below low spreading branches.
                         unit[depth] = center[depth] + (unit[depth] - center[depth]) * 0.25
                     pos = (unit - center) * size

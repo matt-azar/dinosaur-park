@@ -13,7 +13,7 @@ extends RefCounted
 ##    merged chunk's MultiMeshes are hidden. A change of trees puts the
 ##    chunk back on its MultiMeshes until its mesh is made again with the
 ##    new tree.
-## 3. Each giant silhouette occurs in the demo and has three rows in both
+## 3. Each silhouette occurs in the demo and has three rows in both
 ##    distant atlases. Giants stay separate from the ordinary merged mesh.
 ## Headless works: the engine's headless renderer keeps a mesh's surfaces.
 ## Must print TREETEST PASS.
@@ -27,7 +27,7 @@ func run(main: Node) -> void:
 		visuals._rebuild_trees()
 	if visuals._tree_kernel == null:
 		visuals._make_tree_parts()
-	_giants(visuals)
+	_variants(visuals)
 	var best := Vector2i(-1, -1)
 	var most := 0
 	for c: Vector2i in visuals._tree_rows:
@@ -53,19 +53,23 @@ func _check(ok: bool, what: String) -> void:
 		fails.append(what)
 
 
-func _giants(visuals: ParkVisuals) -> void:
+func _variants(visuals: ParkVisuals) -> void:
 	var count := ParkVisuals.TREE_KEYS.size()
+	_check(ParkVisuals.TREE_START[-1] == count, "the family ranges cover the atlas")
 	_check(Looks.tree_far().get_shader_parameter("tree_count") == count, "distant shader uses every tree")
 	for param in [&"views_tex", &"normals_tex"]:
 		var atlas: Texture2D = Looks.tree_far().get_shader_parameter(param)
 		_check(atlas.get_size() == Vector2(8, 3 * count) * 128, "%s has 24 views per model" % param)
-	for k in range(ParkVisuals.MERGED_KINDS, count):
+	_check(visuals._tree_stack.count() == ParkVisuals.MERGED_KINDS, "one texture per ordinary tree")
+	_check(visuals._tree_stack.count() <= 8, "layers fit TreeKernel’s three bits")
+	for k in count:
 		var total := 0
 		for c: Vector2i in visuals._tree_rows:
 			total += (visuals._tree_rows[c][0][k] as Array).size()
 		var key := ParkVisuals.TREE_KEYS[k]
 		_check(total > 0, "the demo draws %s" % key)
-		_check(visuals._tree_meshes[k].get_aabb().size.y >= ParkMap.GIANT_CROWN, "%s reaches crown height" % key)
+		if k >= ParkVisuals.MERGED_KINDS:
+			_check(visuals._tree_meshes[k].get_aabb().size.y >= ParkMap.GIANT_CROWN, "%s reaches crown height" % key)
 		print("TREETEST %s: %d trees" % [key, total])
 
 

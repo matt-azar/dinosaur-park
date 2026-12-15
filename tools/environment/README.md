@@ -6,7 +6,7 @@ The original coordinate system is converted to +Z forward. Dimensions in `prepar
 
 The vehicle cabins and observation decks combine trimmed exteriors with shared runtime geometry in `RideModels`. The fitting step clips both mesh resolutions at the same sills and rooflines. The dome has a separate transparent glazing surface. The balloon envelope is aligned to the burner collar. Run `godot --headless tools/environment/check_interiors.tscn` after importing to check the actual sightlines and the moving passenger camera.
 
-All nine trees use intersecting cutout layers bent to the sampled depth of the original textured mesh. The park merges ordinary trees by chunk and draws giants in MultiMeshes. Both drop to a simpler mesh before switching to one camera-facing quad per tree. All nine installed tree meshes (six ordinary trees and three giants) supply the distant tree atlas. Each has eight azimuths and three elevations with color, coverage and object-space normals.
+All eleven trees use intersecting cutout layers bent to the sampled depth of the original textured mesh. The park merges ordinary trees by chunk and draws giants in MultiMeshes. Both drop to a simpler mesh before switching to one camera-facing quad per tree. All eleven installed tree meshes (eight ordinary trees and three giants) supply the distant tree atlas. Each has eight azimuths and three elevations with color, coverage and object-space normals.
 
 To rebuild, use Python with NumPy, SciPy, Pillow and the meshoptimizer shared library (tested at commit `a225a57`), then run Godot from the project root. Set `MESHOPT_LIBRARY` to the shared library path if it is outside the system search path. The original environment source archive contains the dense GLBs with 1K source maps, plus the 34 original reference images in `models/refs`. A standalone post mesh is included in `derived/high_post.glb`. The rebuild uses its reference photograph.
 
@@ -25,7 +25,7 @@ godot --headless --script tools/environment/pack.gd -- "$src"/*.json
 
 The buildings and landscape source archive contains seven building GLBs and their reference images under `models/`. The game generates grass tufts, wildflowers and stones in `Tex.foliage()` and `Clutter`.
 
-Run the following from the project root after extracting the buildings and landscape sources. The tree bake reads the nine tree assets already in the repository (`tools/landscape/export_trees.gd`).
+Run the following from the project root after extracting the buildings and landscape sources. The tree bake reads the eleven tree assets already in the repository (`tools/landscape/export_trees.gd`).
 
 ```sh
 src=/absolute/path/to/source/models
@@ -96,11 +96,11 @@ godot --headless --script tools/environment/pack.gd -- "$stage/goat.json" "$stag
 
 ## Ordinary trees (Codex, 2026-12-14)
 
-The ordinary trees use the giants’ textured GLB route. Give the wider trees square references. Inspect each reference before ordering its mesh. For a rebake, keep each dense `NAME.glb` and its `refs/NAME.jpg` together in the stage and start at the fit step. The baker samples both sides of the crown and restores local brushwork from the reference, with the broad lighting gradients removed. Keep the stage separate from the exported views so the two sets of JSON files stay intact.
+The ordinary trees use the giants’ textured GLB route. Give the wider trees square references and the Italian cypress a 9:16 reference. The cypress and weeping willow fill the last two of the eight texture layers supported by TreeKernel. Inspect each reference before ordering its mesh. For a rebake, keep each dense `NAME.glb` and its `refs/NAME.jpg` together in the stage and start at the fit step. The baker samples both sides of the crown and restores local brushwork from the reference, with the broad lighting gradients removed. Keep the stage separate from the exported views so the two sets of JSON files stay intact.
 
 ```sh
 stage=/absolute/path/to/stage
-set -- conifer_a conifer_b cycad_a cycad_b broadleaf_a broadleaf_b
+set -- conifer_a conifer_c conifer_b cycad_a cycad_b broadleaf_a broadleaf_c broadleaf_b
 python3 tools/environment/model.py --stage "$stage" --only ref "$@"
 # Inspect "$stage"/refs/*.jpg before continuing.
 python3 tools/environment/model.py --stage "$stage" --only mesh "$@"
@@ -112,11 +112,11 @@ done
 python3 tools/environment/model.py --stage "$stage" --only atlas conifer_a
 ```
 
-The last command exports all nine installed trees and bakes the shared forest atlases once. Keep the original crown bounds in `foliage.py` so chunk culling and the distant quads agree with earlier parks. Check with `tools/test/run_all.sh -j 4 -k treetest`.
+The last command exports all eleven installed trees and bakes the shared forest atlases once. Keep the original crown bounds in `foliage.py` so chunk culling and the distant quads agree with earlier parks. Check with `tools/test/run_all.sh -j 4 -k treetest`.
 
 ## Giant trees and decorations (2026-12-10)
 
-Three giant trees (`giant_a`, an araucaria, `giant_b`, a redwood, and `giant_c`, a giant sequoia added 2026-12-15) have their own wording in `generate.py` (`TREE`: seen from the side, the whole height, a 9:16 picture). `prepare.py` sends each member of `generate.TREES` to `foliage.py`, which gives a tree over 12 m a 320 px tile a layer and trunk normals that face sideways (an upward normal lit the bare trunk sky blue). After packing, bake the distant atlas again: keep the nine trees in `ParkVisuals.TREE_KEYS` order in both `export_trees.gd` and `forest.py` (the giants go A, C, B). Bake the shared sequoia picture with `./play --demo --bakeicons --only=tree_giant`.
+Three giant trees (`giant_a`, an araucaria, `giant_b`, a redwood, and `giant_c`, a giant sequoia added 2026-12-15) have their own wording in `generate.py` (`TREE`: seen from the side, the whole height, a 9:16 picture). `prepare.py` sends each member of `generate.TREES` to `foliage.py`, which gives a tree over 12 m a 320 px tile a layer and trunk normals that face sideways (an upward normal lit the bare trunk sky blue). After packing, bake the distant atlas again: keep the eleven trees in `ParkVisuals.TREE_KEYS` order in both `export_trees.gd` and `forest.py` (the giants go A, C, B). Bake the shared sequoia picture with `./play --demo --bakeicons --only=tree_giant`.
 
 Seven decorations (`garden`, `flower_garden`, `topiary`, `statue`, `gazebo`, `fossil_display`, `egg_sculpture`) use the buildings' `STYLE`. They are in `prepare.py`'s `DETAIL`, so `rebake.py` lays them out again: petals, leaves and twigs are thousands of small parts and the usual route left the statue at 31,000 triangles. Do not run `clean.py` on them (it takes plants for growth). The first topiary came with two roofed wall pieces the style wording invited, and its subject now says "only plants, mulch and the stone curb, no walls, no roofs".
 
