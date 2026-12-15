@@ -88,7 +88,7 @@ Matt, 21:51 UTC: Codex has shown it knows its way around this codebase, so it ge
 ## Codex
 
 Task: codex-44
-Status: ready
+Status: claimed
 
 **Test hygiene.** Follow the coordinator's brief in `docs/handoffs/test-hygiene.md` for exit leaks and dinotest under load. Claim that handoff, `scripts/render_count.gd`, the dinotest line of `tools/test/run_all.sh`, its test script and any unclaimed cleanup sites before editing. Check verbose exits headless and under the GPU lock, timing alone and under load, import, quick, targeted tests and the locked full suite.
 
