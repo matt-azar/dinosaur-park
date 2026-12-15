@@ -1,7 +1,7 @@
 """Bind the approved single-mesh GLBs to the park's runtime animation skeleton.
 
 Run with Python 3, numpy, scipy and Pillow. Input is the directory containing
-the twelve named source GLBs. Output is the game's assets/models directory.
+the selected source GLBs (all twelve by default). Output is the game's assets/models directory.
 
     python tools/rigging/rig.py SOURCE_DIR assets/models [names...]
 
@@ -694,10 +694,15 @@ def write_model(model, path, output, rigged=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rerig", action="store_true", help="bind the models in OUTPUT again")
-    parser.add_argument("paths", type=Path, nargs="+", help="SOURCE_DIR OUTPUT [names], or with --rerig OUTPUT [names]")
+    parser.add_argument("paths", nargs="+", help="SOURCE_DIR OUTPUT [names], or with --rerig OUTPUT [names]")
     args = parser.parse_args()
-    paths = args.paths[:1] * 2 + args.paths[1:] if args.rerig else args.paths
-    sources, output, only = paths[0], paths[1], [str(p) for p in paths[2:]]
+    if not args.rerig and len(args.paths) < 2:
+        parser.error("expected SOURCE_DIR OUTPUT [names...]")
+    paths = args.paths[:1] + args.paths if args.rerig else args.paths
+    sources, output, only = Path(paths[0]), Path(paths[1]), paths[2:]
+    unknown = sorted(set(only) - FILES.keys())
+    if unknown:
+        parser.error(f"unknown model keys: {', '.join(unknown)} (choose from {', '.join(FILES)})")
     output.mkdir(exist_ok=True, parents=True)
     for key, filename in FILES.items():
         if only and key not in only:

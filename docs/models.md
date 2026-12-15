@@ -13,6 +13,39 @@ Part of the project notes: `CLAUDE.md` is the core and its index says which file
 - `DinoModel` samples the imported walk and run limb tracks (rotations, and the legs' stretch as positions) on the simulation clock and layers body, neck, jaw and tail motion for feeding, looking, calling, sleep and death. Leg tags distinguish bipedal and quadrupedal gaits. The creature shader uses albedo, tangent-space normals and packed occlusion/roughness/metallic maps.
 - `--models[=idle|walk|run|graze|roar|sleep]` lines the species up on open ground, 11 m apart, and prints `MODELS at cell (x, z)` to aim `--cam` at (`--only=SPECIES[,SPECIES]` for some, `--turn=RADIANS` to face them another way; `--turn=1.1` with a camera yaw of 0 gives a three-quarter side view); `--cam=x,z,yaw,pitch,dist[,height]` aims above the ground.
 
+## Fit and bind one dinosaur
+
+Codex, 2026-12-15. The wrapper matches the source stem in `fit.SPECS` to
+one runtime key in `rig.FILES` before starting work. Keep both tables as
+literal dictionaries so the wrapper can read them without NumPy installed.
+
+| Generation and fit name | Fitted file under `STAGE/rig-sources/` | Bind and rerig key |
+|---|---|---|
+| deinosuchus | Deinosuchus.glb | crocodilian |
+| ankylosaurus | Ankylosaurus.glb | ankylosaur |
+| thescelosaurus | Thescelosaurus.glb | thescelosaur |
+| quetzalcoatlus | Quetzalcoatlus.glb | pterosaur |
+
+From the project root with meshoptimizer configured and a dense
+`ankylosaurus.glb` in the stage, run the first command. Check the landmarks
+against the silhouette before running the printed bind command. The second
+command below writes only the selected model and its three maps.
+
+```sh
+uv run python tools/environment/model.py --stage "$stage" --only fit ankylosaurus
+uv run --with numpy --with scipy --with pillow python tools/rigging/rig.py "$stage/rig-sources" assets/models ankylosaur
+godot --headless --path . --import
+tools/test/run_all.sh -j 3 -k rigtest
+```
+
+Omitting the keys binds all twelve. A bad name anywhere in the list stops
+the fitter or binder before any writes. Run the offline regression with
+`uv run --offline --with numpy --with scipy --with pillow python tools/rigging/test_selection.py`.
+It binds a single fitted fixture and rerigs a separate copy of the installed
+Ankylosaurus. The comparison covers every walk and run keyframe and every
+vertex weight by joint. See [the review](tooling-review.md#2-make-a-single-dinosaur-fit-lead-to-a-single-usable-rig)
+for tolerances.
+
 ## People (crowd meshes)
 
 - Saved type IDs select 12 guest meshes and five staff uniforms (the guards' is the ranger's mesh with another picture, a `"tex"` entry in `Person.TYPES`). Each type shares one textured crowd mesh and one draw call. The budget is 1,600 triangles and 1,100 vertices per type. Run `--peopletest` to check the roster and the seated mesh path.

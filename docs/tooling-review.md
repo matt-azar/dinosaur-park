@@ -28,7 +28,15 @@ Observed `broadleaf_c FAILED FileNotFoundError`, then `Done` and exit 0. The ord
 
 ## 2. Make a single dinosaur fit lead to a single usable rig
 
-The [fitter](../tools/rigging/fit.py) writes `rig-sources/Ankylosaurus.glb`. The wrapper looks for `ankylosaurus.json` to decide whether to skip fitting. It then prints a command that binds **every** model. In a stage with only that animal, [rig.py](../tools/rigging/rig.py) starts by opening `Edmontosaurus.glb`. Passing `ankylosaurus` as a filter would silently select zero entries. The key in `FILES` is `ankylosaur`.
+**Fixed in codex-41, 2026-12-15.** The [single-species workflow](models.md#fit-and-bind-one-dinosaur)
+now checks the fitted GLB and prints a filtered command. The offline test
+requires exact indices, UVs, joint hierarchy, sample times and PNGs. Absolute
+component tolerances are 1e-6 for geometry, rest translations, inverse binds
+and sampled clip tracks, and 1e-5 for weights by joint. The original binder
+already differed from the installed weights by up to 7.34e-6. Rerunning
+both versions on identical copies produced identical files.
+
+Original finding follows. The [fitter](../tools/rigging/fit.py) writes `rig-sources/Ankylosaurus.glb`. The wrapper looks for `ankylosaurus.json` to decide whether to skip fitting. It then prints a command that binds **every** model. In a stage with only that animal, [rig.py](../tools/rigging/rig.py) starts by opening `Edmontosaurus.glb`. Passing `ankylosaurus` as a filter would silently select zero entries. The key in `FILES` is `ankylosaur`.
 
 Checked the printed plan with the same stage as above.
 

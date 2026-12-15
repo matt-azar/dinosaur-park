@@ -9,6 +9,7 @@ its length in meters and writes SOURCE_DIR/<Species>.glb, the file rig.py
 binds. Needs numpy, scipy, Pillow and meshoptimizer (MESHOPT_LIBRARY, see
 tools/environment/README.md). It prints where the feet stand, as rig.FEET wants them.
 """
+import argparse
 import json
 import struct
 import sys
@@ -92,5 +93,13 @@ def fit(stage, out, name):
 
 
 if __name__ == "__main__":
-    for n in sys.argv[3:] or list(SPECS):
-        fit(Path(sys.argv[1]), Path(sys.argv[2]), n)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("stage", type=Path)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("names", nargs="*")
+    args = parser.parse_args()
+    unknown = sorted(set(args.names) - SPECS.keys())
+    if unknown:
+        parser.error(f"unknown source names: {', '.join(unknown)} (choose from {', '.join(SPECS)})")
+    for name in args.names or SPECS:
+        fit(args.stage, args.output, name)

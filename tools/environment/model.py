@@ -40,9 +40,11 @@ Humans (the owner) and the dinosaurs' rigging have more steps than this; for the
 stops after the fit and prints what comes next.
 """
 import argparse
+import ast
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -144,6 +146,33 @@ class Run:
         return not done
 
 
+def rig_table(script, table):
+    """Read literal rig metadata even when only the child Python has NumPy."""
+    path = ROOT / "tools/rigging" / script
+    for node in ast.parse(path.read_text()).body:
+        if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == table for t in node.targets):
+            return ast.literal_eval(node.value)
+    sys.exit(f"model.py: missing {table} in {path}")
+
+
+def dinosaur_rigs(names):
+    selected = generate.DINOS.intersection(names)
+    if not selected:
+        return {}
+    specs = rig_table("fit.py", "SPECS")
+    files = rig_table("rig.py", "FILES")
+    rigs = {}
+    for name in sorted(selected):
+        if name not in specs:
+            sys.exit(f"model.py: {name}: no entry in SPECS of tools/rigging/fit.py")
+        stem = specs[name][0]
+        keys = [key for key, source in files.items() if source == stem]
+        if len(keys) != 1:
+            sys.exit(f"model.py: {name}: expected one key for {stem} in rig.FILES, found {keys}")
+        rigs[name] = (stem, keys[0])
+    return rigs
+
+
 def check(names, stage):
     prompts = json.loads((HERE / "prompts.json").read_text())
     problems = []
@@ -153,8 +182,6 @@ def check(names, stage):
             problems.append(f"{n}: no subject in tools/environment/prompts.json")
         if k in ("building", "tree") and n not in spec_names(HERE / "prepare.py"):
             problems.append(f"{n}: no size in SPECS of tools/environment/prepare.py (width, height or 0, depth, triangles)")
-        if k == "dino" and n not in spec_names(ROOT / "tools/rigging/fit.py"):
-            problems.append(f"{n}: no entry in SPECS of tools/rigging/fit.py")
         if k == "livestock" and n not in spec_names(HERE / "livestock.py"):
             problems.append(f"{n}: no entry in SPECS of tools/environment/livestock.py")
         if k == "furniture" and n not in spec_names(HERE / "office_props.py", "SIZE"):
@@ -162,12 +189,15 @@ def check(names, stage):
     return problems
 
 
-def build(run, name, stage):
+def build(run, name, stage, rig=None):
     a = run.a
     k = kind_of(name)
     glb = stage / f"{name}.glb"
     ref = stage / "refs" / f"{name}.jpg"
     fitted = stage / f"{name}.json"
+    if k == "dino":
+        stem, key = rig
+        fitted = stage / "rig-sources" / f"{stem}.glb"
     print(f"\n== {name} ({k}), stage {stage}")
     gen = run.py + [HERE / "generate.py", stage]
 
@@ -190,7 +220,7 @@ def build(run, name, stage):
         except (OSError, ValueError) as error:
             sys.exit(f"model.py: {name}: {error}")
 
-    if run.want("fit", fitted.exists() and "fit" not in a.redo):
+    if run.want("fit", fitted.is_file()):
         if k == "building" or k == "tree":
             cmd = [HERE / "prepare.py", stage, name] + (["--turns", str(a.turns)] if a.turns is not None else [])
         elif k == "livestock":
@@ -204,7 +234,7 @@ def build(run, name, stage):
         elif k == "furniture":
             cmd = [HERE / "office_props.py", stage, name]
         elif k == "dino":
-            cmd = [ROOT / "tools/rigging/fit.py", stage, stage / "rig-sources", name]
+            cmd = [ROOT / "tools/rigging/fit.py", stage, fitted.parent, name]
         else:
             cmd = None
         if cmd is None:
@@ -213,9 +243,17 @@ def build(run, name, stage):
             run.sh(run.py + cmd, "the fit")
 
     if k == "dino":
-        print(f"- next: the rig. Put landmarks for it in tools/rigging/rig.py (FEET, FILES), then\n"
-              f"  {' '.join(map(str, run.py))} tools/rigging/rig.py {stage / 'rig-sources'} assets/models\n"
-              f"  and godot --headless --path . tools/rigging/check.tscn (docs/models.md).")
+        if not a.only or "fit" in a.only:
+            if not a.dry_run:
+                try:
+                    generate.validate(fitted)
+                except (OSError, ValueError) as error:
+                    sys.exit(f"model.py: {name}: {error}. Run with --redo fit.")
+            bind = run.py + ["tools/rigging/rig.py", fitted.parent, "assets/models", key]
+            print(f"- Check the landmarks for {key} in rig.py, then run from the project root:\n"
+                  f"  {shlex.join(map(str, bind))}\n"
+                  "  godot --headless --path . --import\n"
+                  "  godot --headless --path . tools/rigging/check.tscn (docs/models.md).")
     elif k != "human":
         clean = k == "building" and name not in detail_names() and name not in NO_CLEAN and not a.no_clean
         if clean and run.want("clean", name in _cleaned()):
@@ -287,10 +325,12 @@ def main():
     problems = check(a.names, a.stage)
     if problems:
         sys.exit("model.py: fill these in first:\n  " + "\n  ".join(problems))
+    rigs = dinosaur_rigs(a.names)
+    a.stage = a.stage.resolve()
     a.stage.mkdir(parents=True, exist_ok=True)
     run = Run(a)
     for n in a.names:
-        if not build(run, n, a.stage):
+        if not build(run, n, a.stage, rigs.get(n)):
             return 0
     print("\nDone. Look at it in the game (README: the --buildings, --goats, --zoo... pictures) before committing.")
     return 0

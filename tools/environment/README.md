@@ -89,6 +89,15 @@ python3 tools/environment/model.py kiosk            # the reference: look at it
 python3 tools/environment/model.py kiosk            # mesh, fit, clean, import, pack, save
 ```
 
+### Fitting a single dinosaur
+
+Codex, 2026-12-15. With `ankylosaurus.glb` in the stage, run
+`uv run python tools/environment/model.py --stage "$stage" --only fit ankylosaurus`.
+The wrapper resumes from `rig-sources/Ankylosaurus.glb` and prints the bind
+command for `ankylosaur` alone. Use `--only fit --redo fit` after replacing
+the source or if the fitted file fails validation. Check the landmarks
+before binding. See [the four names and keys](../../docs/models.md#fit-and-bind-one-dinosaur).
+
 ### Recovering from failed generation
 
 Codex, 2026-12-15. `generate.py` finishes the batch, reports every failed name
