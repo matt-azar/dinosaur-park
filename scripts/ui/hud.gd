@@ -2382,7 +2382,7 @@ func _fill_dino(body: VBoxContainer, d: Dinosaur) -> void:
 	var stage := "Adult" if d.growth >= 1.0 else "Juvenile, %d%% grown" % int(d.growth * 100.0)
 	Readout.stats(body, [
 		_age_stat(d, stage),
-		["Sex", ("Male" if d.male else "Female") + (", " + d.spay_word() if d.sterile else "")],
+		["Sex", "Male" if d.male else "Female"],
 		["Weight", Dinosaur.weight_text(d.weight_kg()), UiKit.TEXT, "%s Genome %d%% complete." % [d.traits_text(), int(d.genome * 100.0)]],
 		["Eats", "%d kg" % roundi(d.food_per_day()), UiKit.TEXT, eats],
 	])
