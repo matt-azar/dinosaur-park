@@ -72,7 +72,7 @@ Matt, 21:51 UTC: Codex has shown it knows its way around this codebase, so it ge
 ## Codex
 
 Task: codex-21
-Status: ready
+Status: claimed
 
 **Water at walking distance.** Keep the jade depth gradient, soften bright ripples and improve fish visibility in shaded shallows without changing simulation or gameplay. Claim `shaders/water.gdshader`, `scripts/util/tex.gd`, `docs/art-direction.md` and `docs/handoffs/paleoart-water.md`. Compare Low and Medium contact sheets at the shore and from strategy view in sun and shade, framecost, rendercount and TICKS. Run import, quick tier, terrain and map tests and the locked full suite at four jobs.
 
