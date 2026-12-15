@@ -88,29 +88,26 @@ Living Paleoart sky and light comparisons, `docs/handoffs/paleoart-sky.md`.
 
 ## Grok Build
 
-Task: grok-7
-Status: done 2026-12-14 (last work commit 8200c28)
+Task: grok-8
+Status: ready
 
-**Task: the vehicle bugs left by the collision pass.** Handoff file: `docs/handoffs/vehicle-detours.md`. Area for your `ACTIVE.md` line: "Vehicle detours".
+**Task: a checked native library for the tests, so asserts fire.** Handoff file: `docs/handoffs/checked-native.md`. Area for your `ACTIVE.md` line: "Checked native build".
 
-Why: the collision pass's review (2026-12-14) left a ranked list in `docs/concepts/movement.md` under the vehicles' collision bullet, "Left (2026-12-14 review), in order". Read that bullet and the whole vehicles part of `movement.md` first, then `scripts/entities/drive.gd`.
+Why: `docs/principles.md` asks for asserts, but `native/build.sh` builds only `-O ReleaseFast`, where Zig's `std.debug.assert` is not checked (a false one is undefined behavior). Only the thread-sanitizer build (`tools/tsan/`) is checked. So no test can catch a broken invariant in the native code. Read `docs/native.md`, `docs/principles.md`, `native/build.sh`, `tools/test/run_all.sh`, `.github/workflows/tests.yml` first.
 
-Do, one commit and push each (quick tier before each push):
+Do:
 
-1. Item 1 (medium): the way round is never cleared. `Drive.halt()` and the new-route branch of `_advance` keep `_way`, `_way_back`, `_way_steer` and `_rail_blocked`, so after a teleport a vehicle first finishes an old detour. Clear them wherever the route is replaced or the vehicle is placed.
-2. Item 2 (medium-low): way legs ignore traffic (`_way_step` has no `_gap` limit; `_dock_step` skips the gap check while backing).
-3. Item 3 (low-medium): the owner at the wheel sweeps the flanks only to 0.75 m in `_roll`; use the full shape when he drives.
-4. Item 4 (low): `settle` through a shut gate, `BODY_GATES` ignoring shut gates beyond the nose, `straight()` not swept. Fix what is clearly a bug; for the one marked "unsure", find out and say.
-5. Item 5: the probe the bullet describes (a cap on squeezes), then measure its table again before and after your fixes, same seeds and ticks, and write both tables in your handoff.
-6. One line in `scripts/livestock.gd` from the grok-6 review: in `to_dict`'s carcass loop, test `is_instance_valid(a)` before reading `a.dead`.
+1. A checked build (`ReleaseSafe`, or `Debug` if you find a reason) that the test runner can use, without ever replacing the shipped library by accident: `./play`, exports and the desktop and web builds keep `ReleaseFast`. Your call how (a flag to `build.sh` that writes the same file only inside the test run's own copy, a second library name picked by an environment variable the runner sets, ...): say why in the handoff. The game must still refuse to start without a library (`refuse` test).
+2. `run_all.sh` runs on the checked build by default (a flag or `FAST=1` for the release one), unless you measure that it makes the suite much slower or breaks timing tests: then pick which tiers use it (for example CI's nightly full suite and `-q` checked, timing tests on release) and say why. Measure: suite time and the slowest tests, checked against release, at `-j 4`, on-disk `TMPDIR`.
+3. CI's nightly run uses the checked build for its suite (`.github/workflows/tests.yml`).
+4. Add asserts to the native code where an invariant is cheap to state and its failure would otherwise corrupt rows silently (row indices in range, a column's length, a job's slice bounds): a handful in the core (`native/src/` world, rows, jobs), not a sweep. List more candidates under **Left**. A failing assert must fail its test with a readable message in the log.
+5. Docs: `docs/native.md` (the two builds, which runs where) and a line in `docs/testing-flags.md`.
 
-Not in this task: items 6 to 8 (Matt's hands-on check, a placement warning nobody asked for, braking for dinosaur rectangles) and item 9 (the duplicates: list under **Left** which you would merge and how, for a later task).
+Rules: the release build's behavior must not change (`TICKS` lines identical before and after on the release build). The checked build gives the same `TICKS` too, or explain any difference. Never `tools/desktop/build.sh --push`.
 
-Rules: vehicles step on the tick, so this changes the simulation. Keep the RNG streams (no new draws), keep `tickrates` passing (the same `TICKS` at two frame rates), and say in the handoff which `TICKS` lines changed and why. Update the Left list in `movement.md` (mark each item fixed with its commit; keep the rest).
+Your files, and only these: `native/build.sh`, `native/src/` (asserts only), `tools/test/run_all.sh`, `.github/workflows/tests.yml`, `docs/native.md`, `docs/testing-flags.md`, your handoff.
 
-Your files, and only these: `scripts/entities/drive.gd`, `scripts/entities/vehicle.gd` and `scripts/entities/medic.gd` only where a fix needs them, the collision or vehicle test script that already covers this (extend it rather than add a test), the carcass line in `scripts/livestock.gd`, `docs/concepts/movement.md` (the Left list), your handoff. If a fix needs another file, write it under **Left**.
-
-Tests: the import, the quick tier (on-disk `TMPDIR`, `-j 4`), the vehicle, gate, bus and collision tests (`-k`), and the full suite once (`-j 4`) before your last push. The coordinator reviews the diff when you finish.
+Tests: `native/build.sh` both ways, the import, the quick tier on each build, `nativetest`, `rowsum` and `refuse`, and the full suite once on the checked build (`-j 4`). The coordinator reviews the diff when you finish.
 
 ## Queued tasks
 
