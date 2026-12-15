@@ -202,30 +202,103 @@ func _update_fountains(dt: float) -> void:
 
 # --- Birds -------------------------------------------------------------------
 
-## The bird everything that flies here is drawn with: a slim body and two
-## wings whose tips (alpha 0) the shader flaps.
-static func bird_mesh(body := Color(0.35, 0.32, 0.3, 1.0), wing := Color(0.45, 0.42, 0.4, 0.0)) -> ArrayMesh:
+## Island gull, facing +Z. One surface for the whole flock. Livestock also
+## supplies its own darker colors if the vulture asset is missing.
+static func bird_mesh(body := Palette.CREAM_PLASTER, wing := Palette.SLATE) -> ArrayMesh:
 	var mb := MeshBuilder.new()
-	mb.tri(Vector3(0, 0, 0.5), Vector3(0.12, 0, 0), Vector3(0, 0, -0.45), body, Vector3.UP)
-	mb.tri(Vector3(0, 0, 0.5), Vector3(-0.12, 0, 0), Vector3(0, 0, -0.45), body, Vector3.UP)
-	var m := mb.commit()
-	# Wings are separate so their outer vertices can carry the flap marker.
-	var verts := PackedVector3Array()
-	var cols := PackedColorArray()
-	var nrms := PackedVector3Array()
-	for sx: float in [-1.0, 1.0]:
-		verts.append_array([Vector3(0, 0, 0.18), Vector3(0, 0, -0.12), Vector3(sx * 0.95, 0.05, -0.05)])
-		cols.append_array([Color(wing, 1.0), Color(wing, 1.0), wing])
-		nrms.append_array([Vector3.UP, Vector3.UP, Vector3.UP])
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = verts
-	arrays[Mesh.ARRAY_NORMAL] = nrms
-	arrays[Mesh.ARRAY_COLOR] = cols
-	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	m.surface_set_material(0, Looks.birds())
-	m.surface_set_material(1, Looks.birds())
-	return m
+	body.a = 1.0
+	wing.a = 1.0
+	# Cross sections from rump to bill: forward, height, half width, half depth.
+	var sections: Array[Vector4] = [
+		Vector4(-0.30, 0.01, 0.032, 0.026), Vector4(-0.12, 0, 0.083, 0.067),
+		Vector4(0.08, 0, 0.098, 0.091), Vector4(0.19, 0.012, 0.074, 0.078),
+		Vector4(0.245, 0.049, 0.053, 0.053), Vector4(0.31, 0.065, 0.062, 0.065),
+		Vector4(0.365, 0.061, 0.044, 0.045), Vector4(0.38, 0.05, 0.026, 0.022),
+		Vector4(0.46, 0.044, 0.012, 0.013), Vector4(0.48, 0.032, 0, 0),
+	]
+	var points := PackedVector3Array()
+	var normals := PackedVector3Array()
+	for i in sections.size():
+		var s := sections[i]
+		var slope := sections[mini(i + 1, sections.size() - 1)] - sections[maxi(i - 1, 0)]
+		for j in 8:
+			var x := sin(j * TAU / 8)
+			var y := cos(j * TAU / 8)
+			points.append(Vector3(x * s.z, s.y + y * s.w, s.x))
+			var dz := -(x * x * slope.z + y * (slope.y + y * slope.w)) / slope.x
+			normals.append(Vector3(x, y, dz).normalized())
+	for i in sections.size() - 1:
+		for j in 8:
+			var a := i * 8 + j
+			var b := i * 8 + (j + 1) % 8
+			var color := body
+			if i >= 7:
+				color = Palette.OCHRE_LIGHT if j < 2 or j > 5 else Palette.HIDE_OCHRE
+			elif i < 3 and (j == 0 or j == 7):
+				color = wing.lerp(body, 0.28)
+			elif i < 4 and (j == 1 or j == 6):
+				color = body.lerp(wing, 0.22)
+			mb.smooth_tri(points[a], points[b], points[a + 8], normals[a], normals[b], normals[a + 8], color)
+			if i < sections.size() - 2:
+				mb.smooth_tri(points[b], points[b + 8], points[a + 8], normals[b], normals[b + 8], normals[a + 8], color)
+	for j in 8:
+		mb.tri(points[j], points[(j + 1) % 8], Vector3(0, 0.01, -0.30), body, Vector3.FORWARD)
+	for side: float in [-1.0, 1.0]:
+		var eye := Vector3(side * 0.059, 0.074, 0.319)
+		var up := Vector3(-side * 0.004, 0.011, 0)
+		var along := Vector3(-side * 0.004, 0, 0.012)
+		for j in 6:
+			var angle := TAU * j / 6.0
+			var a := eye + up * cos(angle) + along * sin(angle)
+			var b := eye + up * cos(angle + TAU / 6) + along * sin(angle + TAU / 6)
+			mb.tri(eye, a, b, Palette.INK, Vector3.RIGHT * side)
+		# Spread tail with a shallow notch down the middle.
+		for i in 3:
+			var a := Vector3(side * i * 0.044, 0.005, -0.44 - i * 0.018)
+			var b := Vector3(side * (i + 1) * 0.044, 0.005, a.z - 0.018)
+			var root := Vector3(0, 0.016, -0.19)
+			mb.tri(root, a, b, body.lerp(wing, 0.12 * i), Vector3.UP)
+		_bird_wing(mb, side, body, wing)
+	var mesh := mb.commit()
+	mesh.surface_set_material(0, Looks.birds())
+	return mesh
+
+
+## A raised leading edge, a pale bar across the coverts and swept, split
+## primaries. Zero alpha marks the moving vertices for the bird shader.
+static func _bird_wing(mb: MeshBuilder, side: float, body: Color, wing: Color) -> void:
+	# Span, height, leading edge and trailing edge in meters before scaling.
+	var sections: Array[Vector4] = [
+		Vector4(0.045, 0.034, 0.135, -0.14), Vector4(0.27, 0.055, 0.10, -0.19),
+		Vector4(0.49, 0.082, 0.17, -0.115), Vector4(0.66, 0.06, 0.105, -0.135),
+		Vector4(0.81, 0.032, -0.01, -0.18), Vector4(0.95, 0.012, -0.18, -0.21),
+	]
+	var dark := wing.lerp(Palette.INK, 0.59)
+	var rows := PackedVector3Array()
+	for s in sections:
+		var front := Vector3(side * s.x, s.y, s.z)
+		# Thin the section toward the tip as the chord narrows.
+		var chord := s.z - s.w
+		var back := Vector3(side * s.x, s.y - chord * 0.16, s.w)
+		rows.append(front)
+		rows.append(front.lerp(back, 0.39) + Vector3.UP * (chord * 0.11))
+		rows.append(front.lerp(back, 0.55) + Vector3.UP * (chord * 0.08))
+		rows.append(back)
+	for i in sections.size() - 1:
+		var a := i * 4
+		var mantle := wing.lerp(body, 0.32) if i < 3 else wing
+		var bar := wing.lerp(body, 0.56) if i < 3 else dark
+		var flight := wing if i < 2 else dark.lerp(wing, 0.35 if i == 2 else 0.0)
+		mb.quad(rows[a], rows[a + 4], rows[a + 5], rows[a + 1], Color(mantle, 0), Vector3.UP)
+		mb.quad(rows[a + 1], rows[a + 5], rows[a + 6], rows[a + 2], Color(bar, 0), Vector3.UP)
+		mb.quad(rows[a + 2], rows[a + 6], rows[a + 7], rows[a + 3], Color(flight, 0), Vector3.UP)
+		for j in 3:
+			var start := rows[a + 3].lerp(rows[a + 7], j / 3.0)
+			var end := rows[a + 3].lerp(rows[a + 7], (j + 1) / 3.0)
+			var sweep := Vector3(side * 0.052, -0.009, -0.055) if i >= 2 else Vector3(side * 0.008, -0.006, -0.019)
+			var tip := start.lerp(end, 0.55) + sweep * (0.45 if i == 4 else 1.0)
+			var feather := flight.lerp(body, 0.11 * (j % 2))
+			mb.quad(start, end, tip, tip + (start - end) * 0.66, Color(feather, 0), Vector3.UP)
 
 
 func _make_birds() -> void:
