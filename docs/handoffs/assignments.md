@@ -78,8 +78,13 @@ Matt, 21:51 UTC: Codex has shown it knows its way around this codebase, so it ge
 
 ## Codex
 
+Task: codex-23
+Status: ready
+
+**Interface touches from Matt’s overnight list, item 1.** Fill the leftmost triangle on the 2x and 4x fast-forward icons and give the title screen’s start menu forest green buttons. Record the chosen green. Claim `scripts/ui/icon_button.gd`, `scripts/ui/title.gd`, `scripts/ui/ui_kit.gd` if needed, `docs/art-direction.md` and `docs/handoffs/paleoart-interface-touches.md`. Compare contact sheets at the supported UI scales, framecost, rendercount and TICKS. Run import, quick tier, titletest, menutest, hovertest and the locked full suite at four jobs.
+
 Task: codex-22
-Status: claimed
+Status: done 2026-12-15 (last work commit 616ee9f)
 
 **Exhibit fences and sliding gates at walking distance.** Give both fence kits clearer metal fittings, intact slats and restrained ochre hazard bands in Living Paleoart. Preserve damage cues, gate motion, collision, batching and gameplay. Claim `scripts/world/park_visuals.gd`, `scripts/world/fence_part.gd`, `scripts/world/gates.gd`, `scripts/util/tex.gd`, `docs/art-direction.md` and `docs/handoffs/paleoart-fences.md`. Compare Low and Medium bank and path close-ups and strategy views, framecost, rendercount and TICKS. Run import, quick tier, fencetest, fenceinspect, busfencetest and the locked full suite at four jobs.
 
