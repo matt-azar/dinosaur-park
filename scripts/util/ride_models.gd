@@ -310,39 +310,101 @@ static func hut_inside() -> ArrayMesh:
 	return _hut_inside
 
 
-## Retain the imported roof and frame. Build the occupied landing between
-## them: a platform's, at the head of its own stairs, or a tower's deck with
-## the stairs that climb to it inside the frame (Way.TOWER_*).
+## Both decks keep the imported roof. Build the frame around the walkable
+## surfaces so the visible steps match the owner's feet.
 static func deck(tower: bool) -> ArrayMesh:
 	if tower:
 		return _tower()
 	var mb := MeshBuilder.new()
-	mb.add_art("viewing_platform", Transform3D.IDENTITY)
+	var floor_y := Deck.PLATFORM_FLOOR
+	_add_art_cut(mb, "viewing_platform", func(p: Vector3, _a: Vector3, _b: Vector3, _c: Vector3) -> bool:
+		return p.y < floor_y)
 	var hw := 0.92
-	var hd := 0.57
-	var zc := -0.37
-	var floor_y := 1.86
+	var back := -0.94
+	var front := 0.20
 	var eaves := 3.79
-	var boards := Color(0.57, 0.49, 0.37)
-	var posts := Color(0.38, 0.34, 0.26)
-	mb.mat = Tex.S_WOOD
-	_box(mb, Vector3(0, floor_y - 0.105, zc), Vector3(hw * 2.0 + 0.09, 0.21, hd * 2.0 + 0.09), boards)
-	var corners: Array[Vector3] = [Vector3(-hw, floor_y, zc - hd), Vector3(hw, floor_y, zc - hd),
-		Vector3(hw, floor_y, zc + hd), Vector3(-hw, floor_y, zc + hd)]
+	var posts := Palette.STAINED_TIMBER
+	var rail := posts.lerp(Palette.BRASS, 0.38)
+	var corners: Array[Vector3] = [Vector3(-hw, floor_y, back), Vector3(hw, floor_y, back),
+		Vector3(hw, floor_y, front), Vector3(-hw, floor_y, front)]
 	for i in 4:
 		var a := corners[i]
 		var b := corners[(i + 1) % 4]
-		mb.add_bar(a, Vector3(a.x, eaves, a.z), 0.115, 0.115, posts)
-		mb.add_bar(Vector3(a.x, eaves, a.z), Vector3(b.x, eaves, b.z), 0.12, 0.13, posts)
+		var foot := Vector3(a.x, 0, a.z)
+		# Set the feet just inside the plot, clear of neighboring fences.
+		var base := Vector3(signf(a.x) * 0.89, 0, maxf(a.z, -0.89))
+		mb.mat = Tex.S_CONCRETE
+		_box(mb, base, Vector3(0.22, 0.34, 0.22), Palette.ROCK_LIT)
+		mb.mat = Tex.S_PLAIN
+		_box(mb, foot.lerp(base, 0.4) + Vector3.UP * 0.22, Vector3(0.16, 0.14, 0.16), Palette.ENAMEL)
+		_tower_bar(mb, foot + Vector3.UP * 0.16, Vector3(a.x, eaves, a.z), 0.115, 0.115, posts)
+		_tower_bar(mb, Vector3(a.x, eaves, a.z), Vector3(b.x, eaves, b.z), 0.12, 0.13, posts)
+		var beam := Vector3.DOWN * 0.15
+		var out := Vector3.UP.cross(b - a).normalized()
+		mb.mat = Tex.S_PLAIN
+		_box(mb, a + beam, Vector3(0.15, 0.19, 0.12), Palette.ENAMEL)
+		_tower_bolt(mb, a + beam + Vector3.BACK * 0.06, Vector3.BACK)
 		if i == 2:
-			var landing := (a + b) * 0.5
-			_deck_rail(mb, a, landing + Vector3.RIGHT * 0.37, posts)
-			_deck_rail(mb, landing - Vector3.RIGHT * 0.37, b, posts)
-		else:
-			_deck_rail(mb, a, b, posts)
+			continue  # The front beam and rail stop at the stair posts.
+		_tower_bar(mb, a + beam, b + beam, 0.11, 0.17, posts)
+		var offset := out * 0.03
+		var low := Vector3.DOWN * (floor_y - 0.32)
+		_tower_bar(mb, a + low + offset, b + beam + offset, 0.055, 0.105, Palette.UMBER)
+		_tower_bar(mb, b + low - offset, a + beam - offset, 0.055, 0.105, posts)
+		if i != 0:
+			_tower_bolt(mb, (a + low + b + beam) * 0.5 + out * 0.058, out)
+		_platform_rail(mb, a, b, rail)
+	_platform_landing(mb, hw, back, front, rail)
 	var model := mb.commit()
 	model.surface_set_material(0, Looks.interior())
 	return model
+
+
+static func _platform_landing(mb: MeshBuilder, hw: float, back: float, front: float, rail: Color) -> void:
+	var boards := Palette.PACKED_EARTH.lerp(Palette.SAND, 0.32)
+	var posts := Palette.STAINED_TIMBER
+	var floor_y := Deck.PLATFORM_FLOOR
+	# Walkway's eight treads end 10 cm in front of Deck.door.
+	var top_z := front - Deck.BODY - 0.02 + 0.10
+	var plank_depth := (top_z - back + 0.045) / 7.0
+	for i in 7:
+		var p := Vector3(0, floor_y - 0.033, top_z - (i + 0.5) * plank_depth)
+		var half_span := Vector3.RIGHT * (hw + 0.045)
+		_tower_bar(mb, p - half_span, p + half_span, plank_depth - 0.004, 0.066, boards.darkened(0.035 * (i % 3)), true)
+	var foot_z := 0.98
+	var going := (foot_z - top_z) / 8.0
+	var rise := (floor_y - 0.05) / 8.0
+	for i in 8:
+		var p := Vector3(0, floor_y - i * rise - 0.033, top_z + (i + 0.5) * going)
+		var half_span := Vector3.RIGHT * 0.38
+		_tower_bar(mb, p - half_span, p + half_span, going, 0.066, boards.darkened(0.035 * (i % 3)), true)
+	for side: float in [-1.0, 1.0]:
+		var p := Vector3(0, floor_y - 0.033, (front + 0.045 + top_z) * 0.5)
+		_tower_bar(mb, p + Vector3.RIGHT * side * 0.385, p + Vector3.RIGHT * side * (hw + 0.045),
+				front + 0.041 - top_z, 0.066, boards, true)
+		var bottom := Vector3(side * 0.4, 0.0, foot_z - going * 0.75)
+		var top := Vector3(side * 0.4, floor_y, top_z)
+		_tower_bar(mb, bottom, top, 0.085, 0.23, posts, true)
+		var end := Vector3(side * 0.4, floor_y, front)
+		var corner := Vector3(side * hw, floor_y, front)
+		var beam := Vector3.DOWN * 0.15
+		_tower_bar(mb, end + beam, corner + beam, 0.11, 0.17, posts, true)
+		_platform_rail(mb, end, corner, rail)
+		var grip := Vector3.UP * 0.97
+		_tower_bar(mb, bottom + grip, end + grip, 0.075, 0.065, rail, true)
+		var base := top.lerp(bottom, (front - top_z) / (bottom.z - top_z))
+		_tower_bar(mb, base, end + grip, 0.085, 0.085, posts, true)
+		_tower_bar(mb, bottom, bottom + grip, 0.085, 0.085, posts, true)
+		for joint: Vector3 in [bottom, end]:
+			mb.mat = Tex.S_PLAIN
+			_box(mb, joint + Vector3.UP * 0.89, Vector3(0.103, 0.055, 0.103), Palette.BRASS)
+
+
+static func _platform_rail(mb: MeshBuilder, a: Vector3, b: Vector3, rail: Color) -> void:
+	var grip := Vector3.UP * 0.97
+	var middle := Vector3.UP * 0.45
+	_tower_bar(mb, a + grip, b + grip, 0.09, 0.07, rail)
+	_tower_bar(mb, a + middle, b + middle, 0.05, 0.055, Palette.ENAMEL)
 
 
 static func _tower() -> ArrayMesh:
