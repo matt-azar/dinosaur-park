@@ -151,7 +151,10 @@ static func assign(kind: String, places: Dictionary, riders: Array[Visitor], kee
 		var want := mini(group.size(), free.size())
 		var got: Array[int] = []
 		if want > 0:
-			got = _block(seats, free, taken, want, int(lead.get_instance_id() % 9973))
+			# The park guest number, not the engine's instance id. An id shifts
+			# when the worker pool allocates while guests are created (a loaded
+			# run), and the same party then takes a different block.
+			got = _block(seats, free, taken, want, lead._n % 9973)
 		var near := Vector3.ZERO
 		for k in got.size():
 			places[group[k].get_instance_id()] = got[k]
@@ -281,7 +284,7 @@ static func draw(holder: Node3D, kind: String, places: Dictionary, riders: Array
 			custom = Person.custom(0.0, 0.0, m.look, 0, Person.POSE_SIT)
 		elif at - seats.size() < stand.size():
 			# Standing in the aisle, turned a little one way or the other.
-			var turn := (float(id % 7) - 3.0) * 0.22
+			var turn := (float(m._n % 7) - 3.0) * 0.22
 			xf = Transform3D(Basis(Vector3.UP, turn) * basis, stand[at - seats.size()])
 			custom = Person.custom(0.0, 0.0, m.look)
 		else:
@@ -388,7 +391,7 @@ static func mesh(kind: String, places: Dictionary, riders: Array[Visitor], crew:
 			Person.bake(mb, Transform3D(basis, seats[at] + Vector3(0, sit.y * size.y, sit.z)), m.variant, m.look, true)
 		else:
 			# Standing in the aisle, turned a little one way or the other.
-			var turn := (float(m.get_instance_id() % 7) - 3.0) * 0.22
+			var turn := (float(m._n % 7) - 3.0) * 0.22
 			Person.bake(mb, Transform3D(Basis(Vector3.UP, turn) * basis, stand[at - seats.size()]), m.variant, m.look, false)
 		any = true
 	for x: Variant in staff:
