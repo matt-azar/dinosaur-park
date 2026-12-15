@@ -938,47 +938,108 @@ static func _m_helipad(mb: MeshBuilder) -> void:
 	_box(mb, Vector3(0, PAD_TOP + 0.008, 0), Vector3(1.2, 0.016, 0.32), white, GND)
 
 
-## Balloon Ride (8 x 8 m): a round launch pad ringed by a rope fence and
-## sandbags, a ticket kiosk, the inflator fan, a windsock and a bench. The
-## balloon itself is a Balloon node that stands on the pad between flights.
-static func _m_balloon_field(mb: MeshBuilder, w: float, d: float, col: Color) -> void:
+## The moving basket belongs to Balloon. Keep the approach clear between
+## the kiosk and bench, with all the field equipment outside the launch ring.
+static func _m_balloon_field(mb: MeshBuilder, w: float, d: float) -> void:
 	var hw := w * 0.5
 	var hd := d * 0.5
-	# The pad.
 	mb.mat = Tex.S_CONCRETE
-	mb.add_cylinder(_at(Vector3(0, 0.06, -0.3)), 2.9, 2.8, 0.14, 16, Color(0.78, 0.74, 0.66))
-	mb.mat = Tex.S_CANVAS
-	mb.add_ring(Vector3(0, 0.21, -0.3), 2.2, 2.45, 16, col)
-	mb.add_ring(Vector3(0, 0.21, -0.3), 0.5, 0.75, 10, col)
-	# Rope fence round the pad, open to the front.
-	mb.mat = Tex.S_WOOD
-	var posts: Array[Vector3] = []
-	for k in 9:
-		var a := PI * 0.5 + PI * 0.28 + k * (PI * 2.0 - PI * 0.56) / 8.0
-		posts.append(Vector3(cos(a) * 3.45, 0.06, -0.3 + sin(a) * 3.45))
-	for i in posts.size():
-		_box(mb, posts[i] + Vector3(0, 0.45, 0), Vector3(0.12, 0.9, 0.12), WOOD_DARK, GND)
-		if i > 0:
-			mb.add_beam(posts[i - 1] + Vector3(0, 0.75, 0), posts[i] + Vector3(0, 0.75, 0), 0.04, 0.04, CREAM.darkened(0.15))
-	# Sandbags round the pad.
-	mb.mat = Tex.S_CANVAS
-	for k in 7:
-		var a := k * TAU / 7.0 + 0.3
-		var p := Vector3(cos(a) * 2.6, 0.32, -0.3 + sin(a) * 2.6)
-		mb.add_box(Transform3D(Basis(Vector3.UP, a), p), Vector3(0.5, 0.24, 0.32), SAND.darkened(0.12))
-	# Ticket kiosk, front left.
-	mb.add_art("balloon_kiosk", _at(Vector3(-hw + 1.1, 0.04, hd - 1.0)))
-	# Inflator fan, back right: a drum on a frame.
+	mb.add_cylinder(_at(Vector3(0, 0, -0.3)), 2.9, 2.8, 0.2, 20, Palette.ROCK_LIT)
+	mb.mat = Tex.S_PLAIN
+	var center := Vector3(0, 0.205, -0.3)
+	mb.add_ring(center, 2.14, 2.32, 20, Palette.MADDER_RED)
+	mb.add_ring(center, 2.32, 2.39, 20, Palette.ROAD_PAINT)
+	# The basket floor starts 4 cm above the pad. A rubber mat takes the landing.
+	mb.add_cylinder(_at(Vector3(0, 0.19, -0.3)), 1.88, 1.84, 0.05, 20, Palette.SLATE)
+	mb.add_ring(Vector3(0, 0.243, -0.3), 1.72, 1.78, 20, Palette.KHAKI)
+	# A low timber apron bridges the curved lip of the pad to the path.
+	for i in 7:
+		var z := 2.32 + i * 0.25
+		var y := 0.21 if i < 5 else 0.13
+		var stain := Palette.UMBER.lerp(Palette.PACKED_EARTH, 0.35 if i % 3 else 0.6)
+		RideModels._tower_bar(mb, Vector3(-0.98, y - 0.04, z), Vector3(0.98, y - 0.04, z), 0.242, 0.08, stain, true)
+		mb.mat = Tex.S_METAL
+		for x: float in [-0.86, 0.86]:
+			var head := Vector3(x, y + 0.004, z)
+			var u := Vector3.RIGHT * 0.024
+			var v := Vector3.BACK * 0.024
+			mb.quad(head - u, head + v, head + u, head - v, Palette.BRASS, Vector3.UP)
 	mb.mat = Tex.S_METAL
-	_box(mb, Vector3(hw - 1.0, 0.25, -hd + 0.9), Vector3(0.9, 0.4, 0.7), STEEL, GND)
-	mb.add_cylinder(Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(hw - 1.0, 0.85, -hd + 0.9)), 0.5, 0.5, 0.5, 10, Color(0.85, 0.65, 0.18))
-	# Windsock on a pole, back left.
-	_box(mb, Vector3(-hw + 0.6, 2.0, -hd + 0.6), Vector3(0.1, 4.0, 0.1), STEEL, GND)
-	mb.mat = Tex.S_STRIPE
-	mb.add_cylinder(Transform3D(Basis(Vector3.FORWARD, -PI * 0.5 + 0.35), Vector3(-hw + 0.6 + 0.62, 3.65, -hd + 0.6)), 0.24, 0.1, 1.25, 8, Color(0.95, 0.5, 0.15), false)
-	# A bench and a lamp by the path, front right.
+	for side: float in [-1.0, 1.0]:
+		_box(mb, Vector3(side * 0.86, 0.07, 2.94), Vector3(0.12, 0.14, 1.0), Palette.ENAMEL, GND)
+		_box(mb, Vector3(side * 0.86, 0.03, 3.69), Vector3(0.12, 0.06, 0.52), Palette.ENAMEL, GND)
+	for edge: Vector3 in [Vector3(0, 0.214, 3.41), Vector3(0, 0.134, 3.91)]:
+		_box(mb, edge, Vector3(1.96, 0.012, 0.06), Palette.BRASS, GND)
+	# Hemp rope hangs between brass collars. Keep even the caps below the basket rim.
+	var last := Vector3.ZERO
+	for i in 9:
+		var angle := PI * (0.78 + i * 0.18)
+		var foot := Vector3(cos(angle) * 3.45, 0, -0.3 + sin(angle) * 3.45)
+		var tie := foot + Vector3.UP * 0.81
+		RideModels._tower_bar(mb, foot, foot + Vector3.UP * 0.94, 0.12, 0.12, Palette.STAINED_TIMBER)
+		mb.mat = Tex.S_METAL
+		_box(mb, foot + Vector3.UP * 0.09, Vector3(0.16, 0.18, 0.16), Palette.ENAMEL, GND)
+		_box(mb, tie, Vector3(0.14, 0.09, 0.14), Palette.BRASS, GND)
+		_box(mb, foot + Vector3.UP * 0.95, Vector3(0.15, 0.05, 0.15), Palette.ENAMEL, GND)
+		if i > 0:
+			mb.mat = Tex.S_PLAIN
+			var start := last
+			for j in range(1, 4):
+				var t := j / 3.0
+				var end := last.lerp(tie, t) + Vector3.DOWN * (0.58 * t * (1.0 - t))
+				mb.add_bar(start, end, 0.04, 0.04, Palette.SAND)
+				start = end
+		last = tie
+	# Canvas ballast with gathered ends, laid tangentially along the rim.
+	mb.mat = Tex.S_PLAIN
+	for i in 4:
+		var angle := PI * (0.78 + i * 0.48)
+		var p := Vector3(cos(angle) * 2.58, 0.31, -0.3 + sin(angle) * 2.58)
+		var bag := _yaw(p, PI * 0.5 - angle)
+		mb.add_sphere(bag, Vector3(0.33, 0.125, 0.17), 8, 4, Palette.KHAKI if i % 2 else Palette.SAND)
+		var neck := bag * Transform3D(Basis(Vector3.FORWARD, 1.1), Vector3(0.28, 0.04, 0))
+		mb.add_cylinder(neck, 0.04, 0.085, 0.11, 6, Palette.KHAKI)
+	_field_fan(mb, Vector3(hw - 0.8, 0, -hd + 0.7))
+	_field_windsock(mb, Vector3(-hw + 0.6, 0, -hd + 0.6))
+	mb.add_art("balloon_kiosk", _at(Vector3(-hw + 1.1, 0.04, hd - 1.0)))
 	_bench(mb, Vector3(hw - 1.2, 0.06, hd - 0.6), PI)
 	_lamp(mb, Vector3(hw - 0.4, 0.06, hd - 0.4), 2.6)
+
+
+## A parked inflator with a recessed rotor behind the guard.
+static func _field_fan(mb: MeshBuilder, p: Vector3) -> void:
+	var frame := _yaw(p, -0.72)
+	mb.mat = Tex.S_METAL
+	for side: float in [-1.0, 1.0]:
+		var x := side * 0.38
+		mb.add_box(frame.translated_local(Vector3(x, 0.05, 0)), Vector3(0.09, 0.1, 0.74), Palette.ENAMEL, GND)
+		mb.add_box(frame.translated_local(Vector3(x, 0.36, 0)), Vector3(0.06, 0.6, 0.07), Palette.ENAMEL)
+	var hub := frame.translated_local(Vector3.UP * 0.68)
+	var drum := hub.rotated_local(Vector3.RIGHT, PI * 0.5)
+	mb.add_cylinder(drum.translated_local(Vector3.DOWN * 0.23), 0.45, 0.45, 0.46, 16, Palette.OCHRE_LIGHT, false)
+	mb.add_cylinder(drum.translated_local(Vector3.DOWN * 0.22), 0.449, 0.449, 0.38, 16, Palette.CHARCOAL)
+	mb.add_cylinder(drum.translated_local(Vector3.UP * 0.23), 0.45, 0.41, 0.02, 16, Palette.BRASS, false)
+	for i in 6:
+		var blade := hub.rotated_local(Vector3.BACK, i * TAU / 6)
+		mb.add_box(blade.translated_local(Vector3(0, 0.24, 0.17)), Vector3(0.115, 0.31, 0.03), Palette.LIMESTONE, MeshBuilder.NO_BACK)
+		mb.add_bar(hub * Vector3(0, 0, 0.23), blade * Vector3(0.22, 0.38, 0.24), 0.021, 0.021, Palette.ENAMEL)
+	mb.add_cylinder(drum.translated_local(Vector3.UP * 0.16), 0.11, 0.09, 0.10, 8, Palette.BRASS)
+
+
+static func _field_windsock(mb: MeshBuilder, p: Vector3) -> void:
+	mb.mat = Tex.S_METAL
+	mb.add_cylinder(_at(p), 0.09, 0.07, 0.35, 8, Palette.ENAMEL)
+	mb.add_cylinder(_at(p), 0.045, 0.032, 4.0, 8, Palette.SLATE, false)
+	var pivot := p + Vector3.UP * 3.95
+	mb.add_cylinder(_at(pivot), 0.06, 0.06, 0.09, 8, Palette.BRASS)
+	var mouth := Transform3D(Basis(Vector3.FORWARD, PI * 0.5 + 0.32), pivot + Vector3(0.34, -0.1, 0))
+	for side: float in [-1.0, 1.0]:
+		mb.add_bar(pivot, mouth * Vector3(side * 0.24, 0, 0), 0.018, 0.018, Palette.KHAKI)
+	mb.mat = Tex.S_PLAIN
+	for i in 5:
+		var radius := 0.24 - i * 0.03
+		mb.add_cylinder(mouth.translated_local(Vector3.UP * (i * 0.25)), radius, radius - 0.03,
+				0.25, 8, Palette.MADDER_RED if i % 2 == 0 else Palette.CREAM_PLASTER, false)
 
 
 const LODGE_TALL := 1.25
@@ -1072,7 +1133,7 @@ func _make_mesh() -> ArrayMesh:
 			mb.add_art("resort", Transform3D.IDENTITY)
 			_resort_pool(mb)
 		"balloon_field":
-			_m_balloon_field(mb, w, d, col)
+			_m_balloon_field(mb, w, d)
 		_:
 			mb.mat = Tex.S_PLASTER
 			_box(mb, Vector3(0, 1.0, 0), Vector3(w * 0.8, 2.0, d * 0.8), col, GND)
