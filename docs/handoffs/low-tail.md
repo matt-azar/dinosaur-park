@@ -52,7 +52,20 @@ The 1% low is one frame: low shot, 1120.5 ms, `COST spike` 1104.6 ms of which en
 | horizon | 55.5 | 30.1 | 18.02 | 36.2 | 17.39 |
 | walk | 58.4 | 32.1 | 17.13 | 37.3 | 16.27 |
 
-No counted frame over 40 ms, and no 113–173 ms sweep stall. Draw CPU is 2.61 ms. The frame-by-system sum is engine 13.22 ms out of 19.24. The slowest counted frames (39 of them at 33 ms or more, mean 35.0) are spread through every shot, 23 of them in the exhibit, and each one stands alone: the next frame is often 8–12 ms with the same triangle count. Script parts on those frames stay about 1–3 ms (`animals draw`, `guests settle`). Godot 4.7 printed no `Shader cache miss` line under `--verbose`. The long frames before measurement are the load and the Low preset's first picture: 10.0 s, 3.1 s, 1.3 s, then 3.6 s on the frame after `BENCHMARK pass 1 of 1: Low` (the shadows-off variants of whatever that view draws), all inside the warm-up. Run 2, warm cache, is still going; its early frames already include 1.6 s and 0.7 s hitches before the shots, so part of that cost is not a cold shader cache.
+No counted frame over 40 ms, and no 113–173 ms sweep stall. Draw CPU is 2.61 ms. The frame-by-system sum is engine 13.22 ms out of 19.24. The slowest counted frames (39 of them at 33 ms or more, mean 35.0) are spread through every shot, 23 of them in the exhibit, and each one stands alone: the next frame is often 8–12 ms with the same triangle count. Script parts on those frames stay about 1–3 ms (`animals draw`, `guests settle`). Godot 4.7 printed no `Shader cache miss` line under `--verbose`. The long frames before measurement are the load and the Low preset's first picture: 10.0 s, 3.1 s, 1.3 s, then 3.6 s on the frame after `BENCHMARK pass 1 of 1: Low` (the shadows-off variants of whatever that view draws), all inside the warm-up. **Intel UHD 630, warm cache, `2026-12-15T08-32-35`.** Same window. First person: slowest frame 35 ms. 3688 frames.
+
+| Shot | fps | 1% low | mean ms | max ms | GPU ms |
+| --- | --- | --- | --- | --- | --- |
+| all | 51.2 | 24.5 | 19.52 | 188.4 | 18.72 |
+| first five | 50.3 | 27.0 | 19.89 | 73.3 | 19.17 |
+| overview | 49.5 | 28.3 | 20.21 | 41.2 | 19.46 |
+| exhibit | 45.9 | 26.5 | 21.80 | 39.1 | 20.97 |
+| sweep | 48.3 | 23.0 | 20.72 | 73.3 | 19.99 |
+| low | 52.8 | 30.7 | 18.94 | 36.4 | 18.22 |
+| horizon | 55.0 | 32.4 | 18.19 | 31.4 | 17.60 |
+| walk | 55.9 | 17.1 | 17.88 | 188.4 | 16.71 |
+
+The 1% low is two engine frames the cold run did not have: sweep index 521, 73.3 ms (`COST spike` 68.6 ms, engine 59.0, animals draw 1.6), and walk index 600, 188.4 ms (engine 169.4). Both are late in the shot. Draw CPU stays 2.8 ms and the mean GPU is 18.7 ms, the same as the cold run. A kind timing (`--rendercount --rctime --preset=0` on this chip) is running to rank the steady 18 ms.
 
 What the warm-up cannot see, and so can still compile on the sweep: the overview aim is 150 m out at pitch 0.95, about 122 m up. Fish are drawn only within 80 m and only when the camera is under 96 m (`Fishery.SHOW_REACH`), so the overview never draws `shaders/fish.gdshader`. Goats and pigs draw within 150 m on `shaders/livestock.gdshader`, and the MultiMesh stays at `instance_count` 0 until one is in range, so that shader compiles on the first animal. The sweep aim is 60 m at pitch 0.62, about 35 m up, which clears both gates. The 5 ms `[livestock (inner) draw]` on that frame is the herd pose (`Dinosaur.Herd`, registered from `livestock.gd`), which runs whenever dinosaurs are in view.
 
