@@ -8,13 +8,14 @@ The Park Manager window has a question box. Type a question and press Enter or c
 | --- | --- |
 | Where's the nearest restroom? | Straight-line distance from the current view or your position on foot. |
 | How is dinosaur #12? | That animal's condition, comfort and actual daily food. Show me looks up its number again when you click. You can also ask by a name you've given it. |
+| Which dinosaurs are hungry? | An exact count and names using the same flags as the Dinosaurs window. Try sick, thirsty, injured or loose, or ask about one species. |
 | How much food is needed for 5 trikes? | A typical adult's daily requirement, the amount for the group, grazing and feeder capacity. An existing animal's size and growth can change what it eats. |
 | Compare trikes and raptors | Diet, egg price, appeal, food and the current count for each species. |
 | Can I hatch a triceratops? | DNA, the embryology study, Hatchery capacity and cash. Ask where to dig for it, or ask about a study like Field Camp. |
 | What's stopping my stegosaurus from laying eggs? | The actual breeding check for a female in the park. Ask about nests separately from Hatchery eggs. |
-| How much does a viewing dome cost? | The price and upkeep of the dome with its entrance. Ask “Do we have one?” or “How do I unlock it?” next. |
+| How much does a viewing dome cost? | The price and upkeep of the dome with its entrance. Ask “Can we afford it?”, “Do we have one?” or “How do I unlock it?” next. |
 | How much did we make yesterday? | Operating profit and cash movement. A one-time purchase affects the bank balance but sits outside operating profit. |
-| How much would a campaign for families cost for 7 days? | Audience, price, duration and current status. Also try billboards, reputation, headlines, launches and mascots. |
+| How much would a campaign for families cost for 7 days? | Audience, price, duration and current status. Campaigns bill on start and each morning while active. A partial day can add a payment. Also try billboards, reputation, headlines, launches and mascots. |
 | Is an Employee Lodge worth it? | Occupancy, rent, mainland commuters and the payback from replacing their transport. Ask about hotel rooms or shifts too. |
 | Is the museum within patrol range? | Coverage at the actual buildings. Dave can also explain staff gates, prices, theft and guest disturbances. |
 | Why can't guests see the dinosaurs? | Viewing ranges and sight lines. The Viewing map shows paths where trees or hills hide the animals. |
@@ -26,7 +27,7 @@ Dave can follow a change of subject (“And the raptors?”) or a short referenc
 ## What happens in the game
 
 - `Hud._ask_row` stays outside the Manager body, which refreshes every second. Enter submits and keeps typing active. Esc or a click outside gives the camera its keys back and keeps the draft. Scrolling leaves the draft and focus alone. Only the newest exchange has buttons. The Manager shortcut respects the advisers rule.
-- `Manager.ask(text, here)` passes the saved conversation and current position to `Dave.answer`. The optional position is used for nearby searches. No camera or scene nodes are saved. A Show me target can be a cell, tool, window or minimap mode. An animal's number lets `Dave.destination` follow it, with the Dinosaurs window as a fallback if it has left.
+- `Manager.ask(text, here)` passes the saved conversation and current position to `Dave.answer`. Nearby searches use the camera's target, which follows the player or vehicle while walking or driving. No camera or scene nodes are saved. A Show me target can combine a cell, tool, window and minimap mode. An animal's number lets `Dave.destination` follow it while keeping the relevant advice tool, with the Dinosaurs window as a fallback if it has left.
 - `DaveBrain.classify` loads the model on the first question. It splits lower-case letters and digits, drops apostrophes and corrects unknown words of 4–24 letters. Swapped neighbors in a name get priority, then the commonest word one edit away. The longest name of up to four words wins. The six kinds are species, building or tool, staff, project, dig site and paleontology study.
 - Each species name becomes “dinosaur” for the classifier. Some uncommon terms share an existing vector through `VOCABULARY` while keeping their spelling for the answer. The mean of the known vectors is scaled to length one and joined to a flag for each name kind. A 256-unit hidden layer and softmax rank 59 intents. No language model or online service is involved.
 - `Dave._request` resolves direct name requests and short follow-ups. A bare name repeats only a compatible question, using `Manager.asked`. A low-confidence guess (below 0.45), no known words or the intent `other` normally gets a clarification. A precise lookup such as a dinosaur number still works. The two closest topics can help the player rephrase.
@@ -48,7 +49,7 @@ With uv, the training command is `uv run --with numpy --with scikit-learn python
 - `tools/dave/questions.py` has patterns, name slots, spelling variants and development questions. This build used 52,356 distinct training questions and 626 name forms. Training drops ambiguous labels and excludes exact normalized matches to every evaluation set. Preserve `TESTS` for comparisons. Put new regression questions in `NEW_TESTS`. Only those two sets are used for development. Keep `FRESH` and `holdout.py` out of tuning and keep the latter out of vocabulary selection.
 - Add a topic with patterns and tests, a matching answer in `scripts/dave.gd` and an entry in `Dave.TOPIC`. Update `SUBJECTS` if a follow-up can name something. Add aliases for new game labels. Run the builder and `--asktest`. Build checks name resolution and reports missing word vectors before spelling correction.
 - `assets/dave/words.bin` contains about 30,000 vectors of 128 signed bytes each. To add vectors, `embed.py TEACHER.gguf` runs each word through the embedding model and reduces the vectors with PCA. It also needs wordfreq and llama-cpp-python. See `assets/dave/CREDITS.md` for the original mxbai-embed-large-v1 model. This update reuses the shipped table.
-- `head.bin` stores names, vocabulary, weights, threshold and Python predictions. `tools/dave/brain.py` and `scripts/dave_brain.gd` must agree. The game checks predictions and confidence on all 445 questions, then tests live answers, destinations, saved context and the real question box. Both binaries use FileAccess, so export presets must include `assets/dave/*.bin`.
+- `head.bin` stores names, vocabulary, weights, threshold and Python predictions. `tools/dave/brain.py` and `scripts/dave_brain.gd` must agree. The game checks predictions, confidence, answer formatting and destinations on all 445 questions. Other checks cover live figures, saved context and the real question box. Both binaries use FileAccess, so export presets must include `assets/dave/*.bin`.
 
 ## Measured intent accuracy
 

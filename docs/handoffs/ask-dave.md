@@ -10,7 +10,8 @@ Status: open
 - `68a9ae4b` fixed scrolling and Manager availability, emphasized the newest exchange, kept Show me on answers without an advice destination, and exercised the real question box (UI subagent).
 - `daedac38` recorded the keyboard and history checks.
 - `c8fceef8` corrected construction tools and costs, connected gate checks, attendance and project slots. Added exact animal lookups, saved follow-ups, direct name requests and a moving Show me target.
-- Trained the 59-topic head, integrated the new answers, updated live queries, added comparisons, nearby searches and conversational follow-ups, and expanded the tests and guide. The questions, answers, guidance, classifier and validation subagents contributed patterns, audits, development probes, and drafts for the park, modes, animal and finance answers.
+- `d2ab89d3` trained the 59-topic head, integrated the new answers, updated live queries, added comparisons, nearby searches and conversational follow-ups, and expanded the tests and guide. The questions, answers, guidance, classifier and validation subagents contributed patterns, audits, development probes, and drafts for the park, modes, animal and finance answers.
+- Two independent reviews led to fixes for compound destinations, walking and driving, paid marketing actions, story closures, overlapping guest complaints, the rating sample and buses without drivers. Added animal condition filters, live building descriptions and shorter quotes.
 
 ## Measured
 
@@ -41,6 +42,7 @@ On HOLDOUT's existing topics Dave went from 49/56 to 53/56. He went from 0/28 to
 - Destination and attendance stage passed import, 18/18 quick checks and 5/5 targeted checks (asktest, starttest, managertest, scrolltest, savedroptest). The first starttest exposed the starter gate's automatic path. Dave now uses the game's connectivity check and the retry passed.
 - The training set contains 52,356 unique normalized questions, no evaluation matches and no contradictory training labels. All 626 forms resolve. A separate build with Python 3.12.14, NumPy 2.3.5 and scikit-learn 1.8.0 reproduced the head byte for byte. It converged in 194 iterations with no missing word vectors.
 - The candidate passed 5/5 targeted tests. All 445 Python predictions agreed with Godot. The first expanded run caught errors on canteens, spaying costs and yesterday's wages. The retry passed all 121 Ask Dave checks. The integrated build passed import, 18/18 quick tests and 6/6 targeted tests (asktest, managertest, starttest, savedroptest, scrolltest and menutest).
+- After review, Godot checked answer formatting and destinations for all 445 questions. The additional tests include moving animals, partial campaign days, US customary units and a closure during the story. All 157 Ask Dave checks, six targeted tests and 18 quick tests passed.
 
 ## Ranked audit at intake
 

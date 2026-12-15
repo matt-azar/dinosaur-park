@@ -5189,8 +5189,8 @@ func _ask_dave() -> void:
 	var text := _ask_edit.text.strip_edges()
 	if text == "" or Game.manager == null or not Game.manager.active():
 		return
-	var here := rig.camera.global_position if rig.walking() else rig.target
-	Game.manager.ask(text, here)
+	# The camera orbits the player, vehicle or point being inspected.
+	Game.manager.ask(text, rig.target)
 	_ask_edit.clear()
 	_fill_window()
 	_window_scroll.scroll_vertical = 0
@@ -5223,17 +5223,23 @@ func _fill_answers(body: VBoxContainer, m: Manager) -> void:
 			buttons.add_theme_constant_override("separation", 6)
 			var it := m.find(String(a["advice"]))
 			var show: Dictionary = a["show"]
-			var own_target := show.has("animal") or it.is_empty() or (it["show"] as Dictionary).is_empty()
+			var advice_show: Dictionary = it.get("show", {})
 			if not it.is_empty():
 				for b: Array in m.buttons(it):
-					if String(b[0]) == "Dismiss" or (own_target and String(b[0]) == "Show me"):
+					if String(b[0]) in ["Dismiss", "Show me"]:
 						continue
 					var cb: Callable = b[1]
 					_button(buttons, String(b[0]), func() -> void:
 						cb.call()
 						_fill_window(), String(b[2]))
-			if own_target and not show.is_empty():
-				_button(buttons, "Show me", func() -> void: m.show_requested.emit(Dave.destination(show)), "Look at what this is about.")
+			if not show.is_empty() or not advice_show.is_empty():
+				_button(buttons, "Show me", func() -> void:
+					var target := Dave.destination(show, advice_show)
+					if target.has("tool") and rig.walking():
+						rig.toggle_walk()
+						if rig.walking():
+							return
+					m.show_requested.emit(target), "Look at what this is about.")
 			if buttons.get_child_count() > 0:
 				body.add_child(buttons)
 			else:

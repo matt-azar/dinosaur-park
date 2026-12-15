@@ -106,25 +106,28 @@ func _ask_test() -> void:
 	for t: Dictionary in br.tests:
 		var c := br.classify(String(t["q"]))
 		if String(c["intent"]) != String(t["intent"]) or absf(float(c["conf"]) - float(t["conf"])) > 0.02:
-			differ.append("\"%s\": %s %.2f, Python %s %.2f" % [t["q"], c["intent"], float(c["conf"]), t["intent"], float(t["conf"])])
+			differ.append("%s %.2f, Python %s %.2f" % [c["intent"], float(c["conf"]), t["intent"], float(t["conf"])])
 	var per := float(Time.get_ticks_usec() - t0) / maxf(1.0, br.tests.size()) / 1000.0
 	_check("reads the test questions as the Python reference does", differ.is_empty() and not br.tests.is_empty(),
 		"%d questions, %.2f ms each%s" % [br.tests.size(), per, ("; " + "; ".join(differ.slice(0, 3))) if not differ.is_empty() else ""])
-	# One answer for every kind of question (to read through), none empty or
-	# with a format left unfilled.
+	# Exercise the actual answers and destinations, each with a fresh
+	# conversation. Print just one example per topic from the development set.
 	var bad: Array[String] = []
+	var broken: Array[String] = []
 	var seen := {}
 	for t: Dictionary in br.tests:
 		var intent := String(t["intent"])
-		if seen.has(intent):
-			continue
-		seen[intent] = true
-		var a := m.ask(String(t["q"]))
-		_print_answer(a)
+		var a := m.dave.answer(String(t["q"]))
+		if not seen.has(intent):
+			seen[intent] = true
+			_print_answer(a)
 		var text := String(a["text"])
 		if text.length() < 8 or text.contains("%s") or text.contains("%d") or text.contains("<null>"):
 			bad.append(intent)
+		if not _valid_destination(Dave.destination(a["show"])):
+			broken.append(intent)
 	_check("every kind of question is answered", bad.is_empty() and seen.size() >= br.intents.size() - 1, "%d kinds%s" % [seen.size(), ("; bad: " + ", ".join(bad)) if not bad.is_empty() else ""])
+	_check("all answers point to valid destinations", broken.is_empty(), "%d checked %s" % [br.tests.size(), ", ".join(broken)])
 	# Figures come from the park.
 	var a := m.ask("How much money do we have?")
 	_check("money is the park's", String(a["intent"]) == "money" and String(a["text"]).contains(Hud.thousands(absi(Game.money))), String(a["text"]))
@@ -172,12 +175,32 @@ func _ask_test() -> void:
 	_check("says so when it cannot read the question", not bool(a["sure"]), String(a["text"]))
 	_check("keeps only the last answers", m.asked.size() == Manager.ASKED_KEPT)
 	_ask_targets(m)
+	_ask_health(m)
 	_ask_catalog(m)
 	_ask_context(m)
 	_ask_park(m)
 	_ask_live(m)
+	_ask_details(m)
 	_ask_window(m)
 	_finish_ask()
+
+
+func _valid_destination(show: Dictionary) -> bool:
+	if show.has("window") and not Hud.WINDOW_TITLES.has(show["window"]):
+		return false
+	if show.has("map") and show["map"] not in Minimap.MODES:
+		return false
+	if show.has("cell") and not Game.map.in_bounds(show["cell"]):
+		return false
+	if not show.has("tool"):
+		return true
+	var tool: Array = show["tool"]
+	if tool.size() != 2:
+		return false
+	if tool[0] != "building":
+		return true
+	var key := String(tool[1])
+	return Game.BUILDINGS.has(key) and not Game.BUILDINGS[key].get("hidden", false) and Game.research.is_unlocked(key)
 
 
 ## Ask about the same things from different angles, including after a change
@@ -208,6 +231,15 @@ func _ask_targets(m: Manager) -> void:
 	Game.closed = true
 	a = m.ask("How many guests are in the park?")
 	_check("a closed park has no arrivals", "closed" in a["text"] and "arrivals per day" not in a["text"] and str(Game.visitors.size()) in a["text"], a["text"])
+	if Game.plot != null and Game.plot.active():
+		var stage := Game.plot.stage
+		var flags := Game.plot.flags
+		Game.plot.stage = 4
+		Game.plot.flags = {"rachel": true}
+		a = _expect(m, "How do I reopen the park?", "building_info", Plot.SHUT_TEXT)
+		_check("a story closure can't be overridden", a["advice"] == "" and a["show"].get("window") == "journal")
+		Game.plot.stage = stage
+		Game.plot.flags = flags
 	Game.closed = false
 	var first: Dinosaur = Game.dinosaurs[0]
 	var other: Dinosaur = Game.dinosaurs[1]
@@ -219,7 +251,15 @@ func _ask_targets(m: Manager) -> void:
 	var old := first.position
 	first.position = old + Vector3(Game.CELL, 0, 0)
 	_check("Show me keeps up with a moving dinosaur", Dave.destination(a["show"]).get("cell") == first.cell() and first.cell() != a["show"].get("cell"))
+	var feeder := {"cell": a["show"]["cell"], "tool": ["building", "herbivore_feeder"], "map": "needs"}
+	var target := Dave.destination(a["show"], feeder)
+	_check("following an animal keeps its advice tool and map", target.get("cell") == first.cell() and target.get("tool") == feeder["tool"] and target.get("map") == feeder["map"] and feeder["cell"] != first.cell())
+	_check("a saved recommendation keeps all its destinations", Dave.destination(feeder) == feeder)
 	first.position = old
+	a = m.ask("Where is she?")
+	_check("a location follow-up keeps the exact animal", a["show"].get("animal") == first.number)
+	a = m.ask("How many do we have?")
+	_check("a group count after a name returns to the species", a["intent"] == "dinos" and Dave._species_name(first.species) in a["text"], a["text"])
 	_expect(m, "How much food does Little Fern need?", "how_care", "%.1f kg" % first.food_per_day())
 	_expect(m, "Can I sell her?", "how_sell", Dave._m(Game.sale_price(first.species)))
 	a = _expect(m, "What does #%d eat?" % first.number, "how_care", "%.1f kg" % first.food_per_day())
@@ -233,6 +273,8 @@ func _ask_targets(m: Manager) -> void:
 	_check("a number identifies the right animal", a["show"].get("animal") == other.number and other.default_name() in a["text"], a["text"])
 	a = m.ask("Show me #99999999")
 	_check("unknown numbers never select another animal", a["show"] == {"window": "dinos"} and "99999999" in a["text"], a["text"])
+	a = m.ask("Show me bus line #%d" % first.number)
+	_check("a route number isn't an animal", a["intent"] == "buses" and not a["show"].has("animal"), a["text"])
 	first.rename(original)
 	other.rename(second)
 	var items := m.items
@@ -242,6 +284,34 @@ func _ask_targets(m: Manager) -> void:
 	a = m.ask("How is dinosaur #%d?" % first.number)
 	_check("links only advice for that exact number", a["advice"] == "water:%d" % first.number and "wrong animal" not in a["text"], a["text"])
 	m.items = items
+
+
+func _ask_health(m: Manager) -> void:
+	var animals := m.dave._alive()
+	var saved: Array = []
+	for d in animals:
+		saved.append([d.sick, d.loose, d.hunger])
+		d.sick = false
+		d.loose = false
+		d.hunger = 0.0
+	var first := animals[0]
+	var other := animals[1]
+	first.hunger = 1.0
+	other.sick = true
+	var a := _expect(m, "How many dinosaurs are sick?", "dino_health", "1 of our %d" % animals.size())
+	_check("a sick animal first, even with an earlier hungry one", a["show"].get("animal") == other.number and first.display_name not in a["text"])
+	a = _expect(m, "Which dinosaurs are hungry?", "dino_health", first.display_name)
+	_check("a hunger question points to a hungry animal", a["show"].get("animal") == first.number)
+	first.loose = true
+	var sp := "triceratops" if first.species != "triceratops" else "deinonychus"
+	a = _expect(m, "Are any %s loose?" % Dave._species_name(sp), "loose", "No " + Dave._species_name(sp))
+	_check("no unrelated escape or action", not a["show"].has("animal") and a["advice"] == "")
+	a = _expect(m, "Are any %s loose?" % Dave._species_name(first.species), "loose", first.display_name)
+	_check("locates the loose animal", a["show"].get("animal") == first.number)
+	for i in animals.size():
+		animals[i].sick = saved[i][0]
+		animals[i].loose = saved[i][1]
+		animals[i].hunger = saved[i][2]
 
 
 ## Exercise the player's phrases as well as the raw classifier. A plausible
@@ -418,6 +488,68 @@ func _ask_live(m: Manager) -> void:
 	a = m.ask("What are our running costs today?")
 	_check("questions cannot consume a rebate or change the books", Game.livestock.shot_today == 1 and a["text"] == m.ask("What are our running costs today?")["text"] and Game.finance_today == today and Game.money == money)
 	Game.livestock.shot_today = before
+
+
+## Reuse real park services but isolate changes from the rest of the test.
+func _ask_details(m: Manager) -> void:
+	var dist := Settings.dist_unit
+	var height := Settings.height_unit
+	Settings.dist_unit = 2
+	Settings.height_unit = 1
+	var tower: Dictionary = Game.BUILDINGS["viewing_tower"]
+	var ride: Dictionary = Game.BUILDINGS["balloon_field"]
+	_expect(m, "What does the Viewing Tower do?", "building_info", Units.dist(float(tower["view"]["range"])))
+	_expect(m, "What does the Balloon Ride do?", "building_info", Units.height(float(ride["balloon"]["altitude"])))
+	_expect(m, "What does a First Aid Clinic do?", "building_info", Units.dist(Medical.CLINIC_REACH))
+	_expect(m, "What does a Cleaning Hut do?", "building_info", str(Staff.GUESTS_PER_CLEANER))
+	Settings.dist_unit = dist
+	Settings.height_unit = height
+	var money := Game.money
+	Game.money = int(tower["cost"]) - 100
+	var a := _expect(m, "Can we afford a viewing tower?", "building_info", "$100 short")
+	_check("a simple price quote skips the catalog description", "excitement" not in a["text"] and "cells" not in a["text"])
+	Game.money += 600
+	_expect(m, "Can we afford a viewing tower?", "building_info", "leave $500")
+	Game.money = money
+	_expect(m, "Who's on the payroll?", "staff", Dave._m(Game.staff.payroll()))
+	var saved := Game.feedback
+	var rating := Game.rating
+	Game.feedback = []
+	for i in 80:
+		Game.record_feedback(0.6, {"Dinosaurs": Game.DINO_HAPPINESS * 0.5}, ["overgrown", "neglected_garden"])
+	var rated := 0
+	for n in Game.star_counts():
+		rated += n
+	_expect(m, "What's our rating?", "rating", "last %d guests" % rated)
+	a = _expect(m, "Is the grass overgrown?", "scenery", "100%")
+	_check("guests who mention grass and gardens are not added twice", "200%" not in a["text"] and "neglected gardens" in a["text"])
+	Game.feedback = saved
+	Game.rating = rating
+	var last := Game.events._last_storm_day
+	Game.events._last_storm_day = Game.day
+	_expect(m, "What's the weather?", "weather", "before day %d" % (Game.day + Events.STORM_GAP_DAYS + 1))
+	Game.events._last_storm_day = last
+	var items := m.items
+	m.items = []
+	var market := {"window": "marketing"}
+	m._add(m.items, "market:mascot", "market", 1, 1.0, "Mascot", "Test", {"do": "mascot", "species": "triceratops"}, market)
+	m._add(m.items, "market:launch:triceratops", "market", 1, 1.0, "Announce the Triceratops", "Test", {"do": "launch", "key": "triceratops"}, market)
+	m._add(m.items, "market:families", "market", 1, 1.0, "Families", "Test", m._campaign_action("families"), market)
+	for prompt: String in ["How do I pick a mascot?", "Can I announce a new species?", "How does marketing work?", "How much is a campaign for families for 3 days?"]:
+		a = m.ask(prompt)
+		_check("no unrelated purchase for " + prompt, a["intent"] == "marketing" and a["advice"] == "" and a["show"] == market, a["text"])
+	var cost := int(Marketing.AUDIENCES["families"]["cost"])
+	a = _expect(m, "How much is a campaign for families for 7 days?", "marketing", Dave._m(cost * 7))
+	_check("matching campaign keeps its action and budgets for morning billing", a["advice"] == "market:families" and (Game.day_time == 0.0 or Dave._m(cost * 8) in a["text"]))
+	m.items = items
+	if Game.count_buildings("bus_depot") == 0:
+		main._place_near("bus_depot", Game.map.entrance_cell + Vector2i(10, 10), 50)
+	var unfilled := Game.staff.unfilled
+	Game.staff.unfilled = unfilled.duplicate()
+	Game.staff.unfilled["bus_depot"] = Game.staff.capacity("bus_depot")
+	a = _expect(m, "Why are no buses running?", "buses", "Hire a driver")
+	_check("a vacant driver post leads to Staff", a["show"].get("window") == "staff")
+	Game.staff.unfilled = unfilled
 
 
 func _ask_key(code: Key) -> void:
