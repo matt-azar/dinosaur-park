@@ -29,6 +29,14 @@ Matt (2026-12-13): "a lot of the buttons in the game's UI start to flicker and g
 - `--demo --scrolltest --hovertest` (the suite's `scrolltest` line) checks all three: a still pointer on a window button through its rebuilds, on a button with a tooltip (no rebuild, the tooltip stays), on an inspector button through its rebuilds.
 - Rebuilding a big window costs about 6 ms (the Paleontology window, 155 controls, 2026-12-13): patching the old rows in place instead was weighed and left alone, because the click handlers built with the new rows hold the new rows' controls.
 
+## Dinosaurs window refresh (Codex, 2026-12-14, pending review)
+
+The one-second refresh still reads the whole roster. `Hud._fill_dinos` asks for each exhibit name once per refresh and keeps the tables until their sections change. `_update_animal_row` writes the name, condition stripe, tooltip, activity and four bars into the same `UiKit.TableRow`. A bar needs both its value and its fill color updated (`UiKit.update_mini_bar`).
+
+Each exhibit and the hatchery have their own `RosterTable`. When adding an action, include its target and everything that changes its appearance or availability in the table's bindings. A change rebuilds that table with new callbacks. Nest callbacks need the exact nest dictionary, even when two nests have equal fields. The incubation meters refresh separately. Switching windows discards the roster. Scroll, hover, tooltip and click timing use the usual window rules above.
+
+On the showcase with the inspector open, the five slowest frames went from 86–92 ms to 20–25 ms in a headless comparison. Recheck with `godot --headless --path . --fixed-fps 60 -- --showcase --crowd=1000 --preset=1 --window=dinos --select=dino --framecost=1500`. Use `--demo --speed=4 --breedtest` for roster actions and `--demo --scrolltest --hovertest` for panel behavior.
+
 ## Museum plates (Codex, 2026-12-14, pending Matt's review)
 
 `Hud.make_theme` supplies the Esc menu, dock windows, inspector and shared dialogs. Use the default label for body text, the `PlateTitle` label variation for an italic name or title, and the `PlateAction` button variation for a primary action. Standard buttons are outlined and toggles fill when selected. Use `UiKit` text colors as font overrides on paper. Modulating a whole control multiplies the ink and its background together and can hide the selection. Text drawn directly over the park keeps a light face and dark outline.

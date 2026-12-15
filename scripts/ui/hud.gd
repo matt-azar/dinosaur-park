@@ -1729,13 +1729,15 @@ func _fit_window() -> void:
 func _fill_window() -> void:
 	var scroll := _window_scroll.scroll_vertical
 	_hold_height(_window_body)
-	_clear(_window_body)
 	_window_title.text = WINDOW_TITLES.get(_window_kind, "")
 	_ask_row.visible = _window_kind == "manager" and Game.manager != null
 	_fit_window()
 	if not _ask_row.visible:
 		_ask_edit.release_focus()
-	_office_back(_window_body)
+	if _window_kind != "dinos":
+		_roster = null
+		_clear(_window_body)
+		_office_back(_window_body)
 	match _window_kind:
 		"park":
 			_fill_park(_window_body)
@@ -2353,9 +2355,13 @@ func _fill_dino(body: VBoxContainer, d: Dinosaur) -> void:
 	_dino_sell_button(row2, d)
 
 
+func _sale_key(d: Dinosaur) -> String:
+	return "dino:%d" % d.get_instance_id()
+
+
 ## Sell a park's dinosaur (the inspector's and the Dinosaurs window's list).
 func _dino_sell_button(row: HBoxContainer, d: Dinosaur, compact := false) -> void:
-	_sell_button(row, "dino:%d" % d.get_instance_id(), Game.sale_price(d.species), Game.research.sell_problem(d),
+	_sell_button(row, _sale_key(d), Game.sale_price(d.species), Game.research.sell_problem(d),
 		"Sell %s for a tenth of %s egg's price. %s leaves the park for good." % ["him" if d.male else "her", "his" if d.male else "her", "He" if d.male else "She"],
 		func() -> void:
 			if build_tool.move_target == d:
@@ -2364,12 +2370,16 @@ func _dino_sell_button(row: HBoxContainer, d: Dinosaur, compact := false) -> voi
 			Game.research.sell(d), compact)
 
 
+func _sale_pending(key: String) -> bool:
+	return _sell_armed == key and _sell_armed_until > Time.get_ticks_msec()
+
+
 ## A Sell button that takes a second click within a few seconds, so one slip
 ## doesn't sell an animal (the inspector's, the hatchery's and the list's).
 ## `key` names what it sells, so only that button waits for the second
 ## click. `compact` (in a table): "Sell" and "Sure?", the price in the tip.
 func _sell_button(row: HBoxContainer, key: String, price: int, problem: String, tip: String, sell: Callable, compact := false) -> void:
-	var sure := _sell_armed == key and _sell_armed_until > Time.get_ticks_msec()
+	var sure := _sale_pending(key)
 	var text := "Sell  $%s" % thousands(price)
 	if compact:
 		text = "Sure?" if sure else "Sell"
@@ -2377,7 +2387,7 @@ func _sell_button(row: HBoxContainer, key: String, price: int, problem: String, 
 	elif sure:
 		text = "Click again to sell"
 	var b := _button(row, text, func() -> void:
-		if _sell_armed == key and _sell_armed_until > Time.get_ticks_msec():
+		if _sale_pending(key):
 			_sell_armed = ""
 			sell.call()
 		else:
@@ -2429,10 +2439,14 @@ func _nest_move_button(row: HBoxContainer, nest: Nest, compact := false) -> void
 		"Move the nest to a spot you right-click, for $%d: another exhibit or a holding pen. Its parents stay behind." % Game.MOVE_COST)
 
 
+func _nest_sale_key(nest: Nest) -> String:
+	return "nest:%d:%d:%d" % [int(nest.data["mother"]), roundi(float(nest.data["x"]) * 10.0), roundi(float(nest.data["z"]) * 10.0)]
+
+
 ## Sell a nest (the inspector's and the Dinosaurs window's list).
 func _nest_sell_button(row: HBoxContainer, nest: Nest, compact := false) -> void:
 	var n := nest.eggs()
-	var key := "nest:%d:%d:%d" % [int(nest.data["mother"]), roundi(float(nest.data["x"]) * 10.0), roundi(float(nest.data["z"]) * 10.0)]
+	var key := _nest_sale_key(nest)
 	_sell_button(row, key, Game.sale_price(nest.species()) * n, "",
 		"Sell the %d egg%s for a tenth of an egg's price each." % [n, "" if n == 1 else "s"],
 		func() -> void: Game.research.sell_nest(nest), compact)
@@ -3475,19 +3489,53 @@ func _next_of(sp: String) -> void:
 		Game.follow_requested.emit(pick)
 
 
+# The controls in one table share a lifetime. Only reuse them when the
+# buttons still act on the same targets, with the same prices and permissions.
+class RosterTable extends VBoxContainer:
+	var heading: Label
+	var bindings: Array = []
+	var animals: Array[UiKit.TableRow] = []
+	var nests: Array = []
+
+	func rebuild(next: Array, clutches: Array = []) -> bool:
+		# Equal dictionaries can belong to different nests. Buttons
+		# capture the dictionary itself, so compare identity too.
+		var same := get_child_count() > 0 and bindings == next and nests.size() == clutches.size()
+		if same:
+			for i in nests.size():
+				if not is_same(nests[i], clutches[i]):
+					same = false
+					break
+		if same:
+			return false
+		UiKit.clear(self)
+		animals.clear()
+		bindings = next
+		nests = clutches
+		return true
+
+
+class Roster:
+	var order: Array = []
+	var tables: Dictionary[String, RosterTable] = {}
+	var hatchery: RosterTable
+	var egg_heading: Label
+	var incubating: VBoxContainer
+	var office := false
+
+
+var _roster: Roster
+
+
 func _fill_dinos(body: VBoxContainer) -> void:
-	if not Game.reserve:
-		_fill_hatching(body)
 	var nests: Array = Game.wildlife.nests if not Game.reserve else []
-	if Game.dinosaurs.is_empty() and nests.is_empty():
-		UiKit.section(body, "On the island" if Game.reserve else "In the park")
-		_text(body, "No dinosaurs yet.", DIM)
-		return
 	# A park's list sells and spays from each row, and moves and sells nests
 	# (Matt, 2026-12-13).
 	var acts := Game.has(&"money")
 	# A roster (2026-12-12): one row per animal with its needs as bars, grouped
 	# by exhibit, trouble marked at the row's edge. A click follows the animal.
+	# exhibit_name scans the herd. Ask just once per region per refresh.
+	var names := {}
 	var groups := {}
 	var order: Array = []
 	var eggs := {}   # exhibit name -> eggs in its nests (a park's)
@@ -3495,7 +3543,12 @@ func _fill_dinos(body: VBoxContainer) -> void:
 		var key := "Loose" if (d.loose and not d.dead) else ("Dead" if d.dead else "")
 		if key == "":
 			var r := d.exhibit_region()
-			key = Game.map.exhibit_name(r) if r >= 0 and not Game.reserve else ("On the island" if Game.reserve else "Elsewhere")
+			if r >= 0 and not Game.reserve:
+				if not names.has(r):
+					names[r] = Game.map.exhibit_name(r)
+				key = names[r]
+			else:
+				key = "On the island" if Game.reserve else "Elsewhere"
 		if not groups.has(key):
 			groups[key] = []
 			order.append(key)
@@ -3503,7 +3556,11 @@ func _fill_dinos(body: VBoxContainer) -> void:
 	var laid := {}   # group -> its nests, listed under its animals
 	for nest: Dictionary in nests:
 		var r := Game.wildlife.nest_region(nest)
-		var key := Game.map.exhibit_name(r) if r >= 0 and Game.map.is_exhibit(r) else "Elsewhere"
+		var key := "Elsewhere"
+		if r >= 0 and Game.map.is_exhibit(r):
+			if not names.has(r):
+				names[r] = Game.map.exhibit_name(r)
+			key = names[r]
 		eggs[key] = int(eggs.get(key, 0)) + int(nest["eggs"])
 		if not groups.has(key):
 			groups[key] = []
@@ -3515,68 +3572,63 @@ func _fill_dinos(body: VBoxContainer) -> void:
 		var px := 0 if x == "Loose" else (2 if x == "Dead" else 1)
 		var py := 0 if y == "Loose" else (2 if y == "Dead" else 1)
 		return px < py if px != py else x < y)
+	# A change of sections needs new headings and tables. Within a section
+	# update the live readings, even while its buttons stay in place.
+	var office := _from_office and Game.player != null and Game.player.at_desk
+	var fresh := _roster == null or _roster.order != order or _roster.office != office
+	if fresh:
+		_clear(body)
+		_office_back(body)
+		_roster = Roster.new()
+		_roster.order = order
+		_roster.office = office
+		if not Game.reserve:
+			UiKit.section(body, "Hatchery")
+			_roster.hatchery = RosterTable.new()
+			body.add_child(_roster.hatchery)
+			_roster.egg_heading = UiKit.section(body, "Incubating")
+			_roster.incubating = VBoxContainer.new()
+			body.add_child(_roster.incubating)
+	if not Game.reserve:
+		_fill_hatching(_roster.hatchery)
+		_fill_incubating(_roster.incubating)
+	if order.is_empty() and fresh:
+		UiKit.section(body, "On the island" if Game.reserve else "In the park")
+		_text(body, "No dinosaurs yet.", DIM)
 	var cols := [["Animal", 0], ["Health", 50, "c"], ["Food", 50, "c"], ["Water", 50, "c"], ["Mood", 50, "c"], ["Doing", 150]]
 	if acts:
 		cols = [["Animal", 0], ["Health", 50, "c"], ["Food", 50, "c"], ["Water", 50, "c"], ["Mood", 50, "c"], ["Doing", 116], ["", 72], ["", 52]]
 	for key: String in order:
 		var list: Array = groups[key]
+		var box: RosterTable
+		if fresh:
+			box = RosterTable.new()
+			box.heading = UiKit.section(body, "", BAD if key == "Loose" else UiKit.HEAD)
+			body.add_child(box)
+			_roster.tables[key] = box
+		else:
+			box = _roster.tables[key]
 		var egg_n := int(eggs.get(key, 0))
-		UiKit.section(body, "%s  (%d%s)" % [key, list.size(), "" if egg_n == 0 else ", %d egg%s" % [egg_n, "" if egg_n == 1 else "s"]], BAD if key == "Loose" else UiKit.HEAD)
-		var t := UiKit.table(body, cols)
+		box.heading.text = ("%s  (%d%s)" % [key, list.size(), "" if egg_n == 0 else ", %d egg%s" % [egg_n, "" if egg_n == 1 else "s"]]).to_upper()
+		_fill_exhibit_table(box, cols, list, laid.get(key, []), acts)
+
+
+func _fill_exhibit_table(box: RosterTable, cols: Array, list: Array, nests: Array, acts: bool) -> void:
+	var bindings: Array = []
+	for d: Dinosaur in list:
+		bindings.append([d.get_instance_id(), d.dead, d.sterile, d.spay_wanted, d.carried, d.loose, _sale_pending(_sale_key(d))])
+	for nest: Dictionary in nests:
+		var nn := Nest.new(nest)
+		var key := _nest_sale_key(nn)
+		bindings.append([nn.species(), nn.eggs(), _nest_time(nest), key, _sale_pending(key)])
+	if box.rebuild(bindings, nests):
+		var t := UiKit.table(box, cols)
 		for d: Dinosaur in list:
-			var problems := d.problems()
-			var tip: Array[String] = []
-			var name_color := UiKit.TEXT
-			var stripe := Color(0, 0, 0, 0)
-			if d.dead or d.loose:
-				stripe = BAD
-				name_color = BAD
-			elif not problems.is_empty():
-				stripe = WARN
-				name_color = WARN
-			if d.newborn() and not d.dead:
-				tip.append("Newly hatched: a crowd-puller.")
-			elif d.growth < 1.0 and not d.dead:
-				tip.append("Juvenile.")
-			for p in problems:
-				tip.append(p)
-			if d.sterile:
-				tip.append(d.spay_word().capitalize() + ".")
-			elif d.spay_wanted:
-				tip.append("A ranger is coming to %s %s." % ["neuter" if d.male else "spay", "him" if d.male else "her"])
-			tip.append("Click to select and follow.")
-			var label := d.display_name
-			if d.growth < 1.0 and not d.dead:
-				label += "  (young)"
-			var pick := func() -> void:
-				Game.select(d)
-				Game.follow_requested.emit(d)
-			var cells: Array = [[label, name_color]]
-			if d.dead:
-				cells.append_array(["", "", "", ""])
-			else:
-				cells.append_array([UiKit.mini_bar(d.health, 44), UiKit.mini_bar(1.0 - d.hunger, 44), UiKit.mini_bar(1.0 - d.thirst, 44), UiKit.mini_bar(d.comfort, 44)])
-			cells.append([d.state_name(), DIM])
-			if acts:
-				var spay: Variant = ""
-				var sell: Variant = ""
-				if not d.dead:
-					if d.sterile:
-						spay = [d.spay_word().capitalize(), DIM]
-					elif d.spay_wanted:
-						spay = ["Neutering" if d.male else "Spaying", DIM]
-					else:
-						spay = HBoxContainer.new()
-						_spay_button(spay, d, true)
-					sell = HBoxContainer.new()
-					_dino_sell_button(sell, d, true)
-				cells.append_array([spay, sell])
-			UiKit.row(t, cells, pick, "\n".join(tip), stripe)
-		for nest: Dictionary in laid.get(key, []):
+			box.animals.append(_animal_row(t, d, acts))
+		for nest: Dictionary in nests:
 			var nn := Nest.new(nest)
-			var left := float(nest["left"])
 			var cells: Array = [["%s, %d egg%s" % [nn.title(), nn.eggs(), "" if nn.eggs() == 1 else "s"], UiKit.TEXT], "", "", "", "",
-				["Hatches today" if left < 1.0 else "%d day%s to hatch" % [roundi(left), "" if roundi(left) == 1 else "s"], DIM]]
+				[_nest_time(nest), DIM]]
 			if acts:
 				var move := HBoxContainer.new()
 				var sell := HBoxContainer.new()
@@ -3586,26 +3638,117 @@ func _fill_dinos(body: VBoxContainer) -> void:
 			UiKit.row(t, cells, func() -> void:
 				Game.select(nn)
 				rig.focus(nn.position()), "Click to select it and look at it.")
+	for i in list.size():
+		_update_animal_row(box.animals[i], list[i])
+
+
+func _nest_time(nest: Dictionary) -> String:
+	var left := float(nest["left"])
+	return "Hatches today" if left < 1.0 else "%d day%s to hatch" % [roundi(left), "" if roundi(left) == 1 else "s"]
+
+
+func _animal_row(t: VBoxContainer, d: Dinosaur, acts: bool) -> UiKit.TableRow:
+	var pick := func() -> void:
+		Game.select(d)
+		Game.follow_requested.emit(d)
+	var cells: Array = [""]
+	if d.dead:
+		cells.append_array(["", "", "", ""])
+	else:
+		for i in 4:
+			cells.append(UiKit.mini_bar(0.0, 44))
+	cells.append(["", DIM])
+	if acts:
+		var spay: Variant = ""
+		var sell: Variant = ""
+		if not d.dead:
+			if d.sterile:
+				spay = [d.spay_word().capitalize(), DIM]
+			elif d.spay_wanted:
+				spay = ["Neutering" if d.male else "Spaying", DIM]
+			else:
+				spay = HBoxContainer.new()
+				_spay_button(spay, d, true)
+			sell = HBoxContainer.new()
+			_dino_sell_button(sell, d, true)
+		cells.append_array([spay, sell])
+	return UiKit.row(t, cells, pick)
+
+
+func _update_animal_row(row: UiKit.TableRow, d: Dinosaur) -> void:
+	var problems := d.problems()
+	var tip: Array[String] = []
+	var name_color := UiKit.TEXT
+	var stripe := Color(0, 0, 0, 0)
+	if d.dead or d.loose:
+		stripe = BAD
+		name_color = BAD
+	elif not problems.is_empty():
+		stripe = WARN
+		name_color = WARN
+	if d.newborn() and not d.dead:
+		tip.append("Newly hatched: a crowd-puller.")
+	elif d.growth < 1.0 and not d.dead:
+		tip.append("Juvenile.")
+	for p in problems:
+		tip.append(p)
+	if d.sterile:
+		tip.append(d.spay_word().capitalize() + ".")
+	elif d.spay_wanted:
+		tip.append("A ranger is coming to %s %s." % ["neuter" if d.male else "spay", "him" if d.male else "her"])
+	tip.append("Click to select and follow.")
+	var label := d.display_name
+	if d.growth < 1.0 and not d.dead:
+		label += "  (young)"
+	row.tooltip_text = "\n".join(tip)
+	row.mark.color = stripe
+	var animal := row.cells[0] as Label
+	animal.text = label
+	if animal.get_theme_color("font_color") != name_color:
+		animal.add_theme_color_override("font_color", name_color)
+	(row.cells[5] as Label).text = d.state_name()
+	if not d.dead:
+		UiKit.update_mini_bar(row.cells[1], d.health)
+		UiKit.update_mini_bar(row.cells[2], 1.0 - d.hunger)
+		UiKit.update_mini_bar(row.cells[3], 1.0 - d.thirst)
+		UiKit.update_mini_bar(row.cells[4], d.comfort)
+
+
+func _fill_incubating(body: VBoxContainer) -> void:
+	var eggs := Game.research.eggs
+	if eggs.is_empty() and not _roster.egg_heading.visible:
+		return
+	_roster.egg_heading.visible = not eggs.is_empty()
+	_clear(body)
+	for egg in eggs:
+		_bar(body, "%s egg" % Game.SPECIES[egg["species"]]["name"], 1.0 - float(egg["left"]) / float(egg["total"]), 200, _park_hours(float(egg["left"])))
+	_text(body, "")
 
 
 ## Eggs, at the head of the Dinosaurs window: a row for each species that has
-## its genome (or a hatchling waiting), then the eggs in the hatcheries.
-func _fill_hatching(body: VBoxContainer) -> void:
+## its genome (or a hatchling waiting).
+func _fill_hatching(body: RosterTable) -> void:
 	var r := Game.research
-	UiKit.section(body, "Hatchery")
 	var have := {}
 	for d in Game.dinosaurs:
 		if not d.dead:
 			have[d.species] = int(have.get(d.species, 0)) + 1
-	var t: VBoxContainer = null
+	var rows: Array = []
 	for sp: String in Game.SPECIES:
 		var waiting_n := r.ready_count(sp)
 		if not r.can_hatch(sp) and waiting_n == 0:
 			continue
+		rows.append([sp, waiting_n, int(have.get(sp, 0)), r.hatch_problem(sp), _sale_pending("hatch:" + sp)])
+	if not body.rebuild(rows):
+		return
+	var t: VBoxContainer = null
+	for row: Array in rows:
+		var sp: String = row[0]
+		var waiting_n: int = row[1]
 		if t == null:
 			t = UiKit.table(body, [["Species", 0], ["Diet", 92], ["Here", 40, "c"], ["", 132], ["", 104], ["", 124]])
 		var info: Dictionary = Game.SPECIES[sp]
-		var problem := r.hatch_problem(sp)
+		var problem: String = row[3]
 		var hatch := func() -> void:
 			r.hatch(sp)
 			_fill_window()
@@ -3637,15 +3780,10 @@ func _fill_hatching(body: VBoxContainer) -> void:
 			sell_cell = sb
 		var diet := String(info["diet"])
 		var chip := UiKit.chip(diet, BAD if diet == "carnivore" else GOOD)
-		UiKit.row(t, [[String(info["name"]), DIM if problem != "" else UiKit.TEXT], chip, [str(int(have.get(sp, 0))), DIM], hb, release_cell, sell_cell],
+		UiKit.row(t, [[String(info["name"]), DIM if problem != "" else UiKit.TEXT], chip, [str(row[2]), DIM], hb, release_cell, sell_cell],
 			Callable(), (problem + "\n" if problem != "" else "") + String(info["desc"]))
 	if t == null:
 		_text(body, "No species can be hatched yet. Paleontology shows how far each genome has come.", DIM)
-	if not r.eggs.is_empty():
-		UiKit.section(body, "Incubating")
-		for egg in r.eggs:
-			_bar(body, "%s egg" % Game.SPECIES[egg["species"]]["name"], 1.0 - float(egg["left"]) / float(egg["total"]), 200, _park_hours(float(egg["left"])))
-	_text(body, "")
 
 
 ## The Engineering window: the projects that unlock more buildings and tools.

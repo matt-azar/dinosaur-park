@@ -119,15 +119,21 @@ static func _size_cell(c: Control, col: Array) -> void:
 		c.custom_minimum_size.x = 60
 
 
+## Keep direct references for tables that update cells between rebuilds.
+class TableRow extends PanelContainer:
+	var mark: ColorRect
+	var cells: Array[Control] = []
+
+
 ## One row of a table. `stripe` colors a thin mark at its left edge (an animal
 ## in trouble, an urgent message). With `on_click` the row lights up under the
 ## pointer and acts on a left click.
-static func row(t: VBoxContainer, cells: Array, on_click := Callable(), tip := "", stripe := Color(0, 0, 0, 0)) -> PanelContainer:
+static func row(t: VBoxContainer, cells: Array, on_click := Callable(), tip := "", stripe := Color(0, 0, 0, 0)) -> TableRow:
 	var cols: Array = t.get_meta("cols")
 	var n: int = t.get_meta("rows")
 	t.set_meta("rows", n + 1)
 	var base := ROW_ODD if n % 2 == 0 else ROW_EVEN
-	var p := PanelContainer.new()
+	var p := TableRow.new()
 	var st := _style(base, 4, 0)
 	st.content_margin_left = 3
 	st.content_margin_right = 6
@@ -144,6 +150,7 @@ static func row(t: VBoxContainer, cells: Array, on_click := Callable(), tip := "
 	mark.custom_minimum_size = Vector2(3, 0)
 	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	h.add_child(mark)
+	p.mark = mark
 	for i in cells.size():
 		var col: Array = cols[i] if i < cols.size() else ["", 0]
 		var c: Variant = cells[i]
@@ -158,6 +165,7 @@ static func row(t: VBoxContainer, cells: Array, on_click := Callable(), tip := "
 			ctl = _cell_label(str(c), TEXT, col)
 		_quiet(ctl)
 		h.add_child(ctl)
+		p.cells.append(ctl)
 	if on_click.is_valid():
 		p.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		p.mouse_entered.connect(func() -> void: st.bg_color = ROW_HOVER)
@@ -183,7 +191,6 @@ static func mini_bar(value: float, width := 56, color := Color(0, 0, 0, 0), heig
 	var bar := ProgressBar.new()
 	bar.min_value = 0.0
 	bar.max_value = 1.0
-	bar.value = clampf(value, 0.0, 1.0)
 	bar.show_percentage = false
 	bar.custom_minimum_size = Vector2(width, height)
 	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -191,11 +198,17 @@ static func mini_bar(value: float, width := 56, color := Color(0, 0, 0, 0), heig
 	bg.bg_color = TRACK
 	bg.set_corner_radius_all(3)
 	var fill := StyleBoxFlat.new()
-	fill.bg_color = color if color.a > 0.0 else need_color(value)
 	fill.set_corner_radius_all(3)
 	bar.add_theme_stylebox_override("background", bg)
 	bar.add_theme_stylebox_override("fill", fill)
+	update_mini_bar(bar, value, color)
 	return bar
+
+
+static func update_mini_bar(bar: ProgressBar, value: float, color := Color(0, 0, 0, 0)) -> void:
+	bar.value = clampf(value, 0.0, 1.0)
+	var fill := bar.get_theme_stylebox("fill") as StyleBoxFlat
+	fill.bg_color = color if color.a > 0.0 else need_color(value)
 
 
 ## A labeled bar on its own line: name, bar, optional figure.
