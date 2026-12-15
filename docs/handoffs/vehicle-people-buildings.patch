@@ -1,0 +1,1434 @@
+diff --git a/native/src/map.zig b/native/src/map.zig
+index f4d84c6..baa0a5c 100644
+--- a/native/src/map.zig
++++ b/native/src/map.zig
+@@ -62,9 +62,31 @@ pub const FENCE_HIGH: u8 = 2;
+ /// a fence to it. Every fence, gates too (an animal, the bus); every fence
+ /// but a gate (the other vehicles, which wait for a gate to open); every
+ /// fence but a gate standing open now (the owner at the wheel).
+-pub const BODY_ALL: u32 = 0;
+-pub const BODY_GATES: u32 = 1;
+-pub const BODY_OPEN: u32 = 2;
++pub const BODY_ALL: u64 = 0;
++pub const BODY_GATES: u64 = 1;
++pub const BODY_OPEN: u64 = 2;
++/// The fence part of a mode (the two bits above).
++pub const BODY_FENCES: u64 = 3;
++/// Added to a mode: the outline of every building counts as a wall too, an
++/// edge between a cell with a building (`BUILT`) and one without (Matt,
++/// 2026-12-15: "Vehicles are still able to drive through people and
++/// buildings"). Every vehicle's body. A box of cells may be left open
++/// (`bodyWalls`): its own garage while it docks.
++pub const BODY_WALLS: u64 = 4;
++/// Half a wall's thickness, meters: the line of the footprint's edge.
++pub const WALL_HALF: f64 = 0.02;
++
++/// A mode with walls, the cells x0 <= x < x1, z0 <= z < z1 open (none when
++/// x1 <= x0): bits 8 to 55 of the mode, twelve bits a number.
++pub fn bodyWalls(fences: u64, x0: i64, z0: i64, x1: i64, z1: i64) u64 {
++    const m: u64 = 0xfff;
++    const c = struct {
++        fn of(v: i64) u64 {
++            return @as(u64, @intCast(std.math.clamp(v, 0, 4095)));
++        }
++    };
++    return (fences & BODY_FENCES) | BODY_WALLS | (c.of(x0) & m) << 8 | (c.of(z0) & m) << 20 | (c.of(x1) & m) << 32 | (c.of(z1) & m) << 44;
++}
+ /// Half a fence's thickness to each side of its line, meters: an ordinary
+ /// fence's posts are 0.26 m across, a high-security fence's 0.4
+ /// (ParkVisuals.FENCE_PART_SIZE).
+@@ -210,7 +232,8 @@ inline fn rectDist2(pu: f64, pv: f64, lo_u: f64, hi_u: f64, lo_v: f64, hi_v: f64
+ }
+ 
+ /// The fence sections near a body (`Map.gatherFences`): each as
+-/// x | z << 12 | dir << 24 | high << 25.
++/// x | z << 12 | dir << 24 | high << 25 | wall << 26 (a building's outline,
++/// `BODY_WALLS`).
+ pub const Fences = struct {
+     edges: [BODY_SEGS]u32 = undefined,
+     n: usize = 0,
+@@ -1020,18 +1043,31 @@ pub const Map = struct {
+     }
+ 
+     /// Whether the fence on an edge holds a body (`mode`, `BODY_...`).
+-    inline fn holds(self: *const Map, dir: u32, x: i64, z: i64, mode: u32) bool {
+-        if (mode == BODY_ALL) return true;
++    inline fn holds(self: *const Map, dir: u32, x: i64, z: i64, mode: u64) bool {
++        const fm = mode & BODY_FENCES;
++        if (fm == BODY_ALL) return true;
+         const gate = if (dir == 0) self.gateBetween(x, z - 1, x, z) else self.gateBetween(x - 1, z, x, z);
+         if (!gate) return true;
+-        if (mode == BODY_GATES) return false;
++        if (fm == BODY_GATES) return false;
+         const at: usize = @intCast(if (dir == 0) z * self.n + x else z * (self.n + 1) + x);
+         return (if (dir == 0) self.open_h[at] else self.open_v[at]) == 0;
+     }
+ 
++    /// Whether cell (x, z) has a building that holds a body with walls
++    /// (`mode` has `BODY_WALLS`): not off the map, not in the open box.
++    inline fn walled(self: *const Map, x: i64, z: i64, mode: u64) bool {
++        if (!self.inBounds(x, z) or (self.flags[self.index(x, z)] & BUILT) == 0) return false;
++        const ox0: i64 = @intCast((mode >> 8) & 0xfff);
++        const oz0: i64 = @intCast((mode >> 20) & 0xfff);
++        const ox1: i64 = @intCast((mode >> 32) & 0xfff);
++        const oz1: i64 = @intCast((mode >> 44) & 0xfff);
++        return !(x >= ox0 and x < ox1 and z >= oz0 and z < oz1);
++    }
++
+     /// Every fence section that could touch a body of `reach` (meters from
+     /// its middle) anywhere between (x0, z0) and (x1, z1): the broad phase.
+-    pub fn gatherFences(self: *const Map, x0: f64, z0: f64, x1: f64, z1: f64, reach: f64, mode: u32, out: *Fences) void {
++    /// With `BODY_WALLS` the outlines of the buildings there too.
++    pub fn gatherFences(self: *const Map, x0: f64, z0: f64, x1: f64, z1: f64, reach: f64, mode: u64, out: *Fences) void {
+         out.n = 0;
+         out.full = false;
+         if (self.n <= 0) return;
+@@ -1080,6 +1116,31 @@ pub const Map = struct {
+                 out.n += 1;
+             }
+         }
++        if (mode & BODY_WALLS == 0) return;
++        // Each side of a building's cell that has no building beyond it.
++        var z = cz0;
++        while (z <= cz1) : (z += 1) {
++            var x = cx0;
++            while (x <= cx1) : (x += 1) {
++                if (!self.walled(x, z, mode)) continue;
++                const sides = [4][3]i64{
++                    .{ x, z, 0 }, // north: fence_h line z
++                    .{ x, z + 1, 0 }, // south
++                    .{ x, z, 1 }, // west: fence_v line x
++                    .{ x + 1, z, 1 }, // east
++                };
++                const beyond = [4][2]i64{ .{ x, z - 1 }, .{ x, z + 1 }, .{ x - 1, z }, .{ x + 1, z } };
++                for (sides, beyond) |e, b| {
++                    if (self.walled(b[0], b[1], mode)) continue;
++                    if (out.n == BODY_SEGS) {
++                        out.full = true;
++                        return;
++                    }
++                    out.edges[out.n] = @intCast(e[0] | e[1] << 12 | e[2] << 24 | 1 << 26);
++                    out.n += 1;
++                }
++            }
++        }
+     }
+ 
+     /// The narrow phase: how far the deepest of `fences` reaches into a body
+@@ -1113,7 +1174,7 @@ pub const Map = struct {
+                 .av = (ax - x) * fz - (az - z) * fx,
+                 .bu = (bx - x) * fx + (bz - z) * fz,
+                 .bv = (bx - x) * fz - (bz - z) * fx,
+-                .th = if ((e >> 25) & 1 != 0) FENCE_HALF_HIGH else FENCE_HALF_BASIC,
++                .th = if ((e >> 26) & 1 != 0) WALL_HALF else if ((e >> 25) & 1 != 0) FENCE_HALF_HIGH else FENCE_HALF_BASIC,
+             };
+             n += 1;
+         }
+@@ -1152,7 +1213,7 @@ pub const Map = struct {
+     /// the fences, as `bodyStep` keeps it) as far toward `want` (where the
+     /// drawing would put it) as stays clear all the way, in steps of a
+     /// fifth of BEND_STEP.
+-    pub fn bodyBend(self: *const Map, x: f64, z: f64, heading: f64, shapes: []const Shape, which: usize, want: f64, mode: u32) f64 {
++    pub fn bodyBend(self: *const Map, x: f64, z: f64, heading: f64, shapes: []const Shape, which: usize, want: f64, mode: u64) f64 {
+         if (which >= shapes.len) return want;
+         const s = shapes[which];
+         var fences: Fences = .{};
+@@ -1180,7 +1241,7 @@ pub const Map = struct {
+     /// fences, its rigid shapes as they are and each neck and tail at some
+     /// angle within its `most`, in BEND_STEPs (where an animal can come out
+     /// of the water: WaterHabitat._lands).
+-    pub fn bodyFits(self: *const Map, x: f64, z: f64, heading: f64, shapes: []const Shape, mode: u32) bool {
++    pub fn bodyFits(self: *const Map, x: f64, z: f64, heading: f64, shapes: []const Shape, mode: u64) bool {
+         var reach: f64 = 0.0;
+         for (shapes) |s| reach = @max(reach, s.reach());
+         var fences: Fences = .{};
+@@ -1208,7 +1269,7 @@ pub const Map = struct {
+ 
+     /// How far the fences reach into a body standing at (x, z) facing
+     /// `heading` (radians, 0 along +z), meters: 0 when it is clear of them.
+-    pub fn bodyFence(self: *const Map, x: f64, z: f64, heading: f64, shapes: []const Shape, mode: u32) f64 {
++    pub fn bodyFence(self: *const Map, x: f64, z: f64, heading: f64, shapes: []const Shape, mode: u64) f64 {
+         var reach: f64 = 0.0;
+         for (shapes) |s| reach = @max(reach, s.reach());
+         var fences: Fences = .{};
+@@ -1225,7 +1286,7 @@ pub const Map = struct {
+     /// enough that no point of the body moves `BODY_STEP` between two
+     /// (swept, not only the ends: a turning nose or a bus's corner cannot
+     /// pass a fence between them). 1: the whole way is clear.
+-    pub fn bodySweep(self: *const Map, x0: f64, z0: f64, h0: f64, x1: f64, z1: f64, h1: f64, shapes: []const Shape, mode: u32) f64 {
++    pub fn bodySweep(self: *const Map, x0: f64, z0: f64, h0: f64, x1: f64, z1: f64, h1: f64, shapes: []const Shape, mode: u64) f64 {
+         var reach: f64 = 0.0;
+         for (shapes) |s| reach = @max(reach, s.reach());
+         var fences: Fences = .{};
+diff --git a/native/src/map_kernel.zig b/native/src/map_kernel.zig
+index f467cbc..776f660 100644
+--- a/native/src/map_kernel.zig
++++ b/native/src/map_kernel.zig
+@@ -66,7 +66,7 @@ const GraphSink = struct {
+ };
+ 
+ pub const MapKernel = struct {
+-    pub const VERSION: i64 = 11;
++    pub const VERSION: i64 = 12;
+ 
+     own: Map,
+     shared: bool,
+@@ -309,24 +309,30 @@ pub const MapKernel = struct {
+     /// a shape (`map.zig` `Shape`: front, back, half, round, pivot, angle, most);
+     /// `mode` what counts as a fence (`BODY_...`).
+     pub fn bodyFence(self: *MapKernel, x: f64, z: f64, heading: f64, shapes: *const gd.PackedFloat64Array, mode: i64) f64 {
+-        return self.map().bodyFence(x, z, heading, asShapes(shapes), @intCast(mode));
++        return self.map().bodyFence(x, z, heading, asShapes(shapes), @bitCast(mode));
++    }
++    /// ParkMap.body_walls: a body mode (`BODY_...`) with the buildings'
++    /// outlines as walls, the cells x0 <= x < x1, z0 <= z < z1 left open
++    /// (map.zig `bodyWalls`).
++    pub fn bodyWalls(_: *MapKernel, fences: i64, x0: i64, z0: i64, x1: i64, z1: i64) i64 {
++        return @bitCast(map_zig.bodyWalls(@bitCast(fences), x0, z0, x1, z1));
+     }
+     /// ParkMap.body_sweep: the share of a straight move, turning evenly, that
+     /// a body can make before a fence reaches further into it than where it
+     /// set out (map.zig `bodySweep`). 1: the whole way is clear.
+     pub fn bodySweep(self: *MapKernel, x0: f64, z0: f64, h0: f64, x1: f64, z1: f64, h1: f64, shapes: *const gd.PackedFloat64Array, mode: i64) f64 {
+-        return self.map().bodySweep(x0, z0, h0, x1, z1, h1, asShapes(shapes), @intCast(mode));
++        return self.map().bodySweep(x0, z0, h0, x1, z1, h1, asShapes(shapes), @bitCast(mode));
+     }
+     /// ParkMap.body_bend: the angle shape `which` (a neck, a tail) is drawn
+     /// at, from its angle as far toward `want` as is clear (map.zig `bodyBend`).
+     pub fn bodyBend(self: *MapKernel, x: f64, z: f64, heading: f64, shapes: *const gd.PackedFloat64Array, which: i64, want: f64, mode: i64) f64 {
+         if (which < 0) return want;
+-        return self.map().bodyBend(x, z, heading, asShapes(shapes), @intCast(which), want, @intCast(mode));
++        return self.map().bodyBend(x, z, heading, asShapes(shapes), @intCast(which), want, @bitCast(mode));
+     }
+     /// ParkMap.body_fits: whether a body could stand there clear of the
+     /// fences, its neck and tail bent as need be (map.zig `bodyFits`).
+     pub fn bodyFits(self: *MapKernel, x: f64, z: f64, heading: f64, shapes: *const gd.PackedFloat64Array, mode: i64) i64 {
+-        return @intFromBool(self.map().bodyFits(x, z, heading, asShapes(shapes), @intCast(mode)));
++        return @intFromBool(self.map().bodyFits(x, z, heading, asShapes(shapes), @bitCast(mode)));
+     }
+     fn asShapes(shapes: *const gd.PackedFloat64Array) []const map_zig.Shape {
+         const v = shapes.items();
+@@ -680,6 +686,7 @@ pub const MapKernel = struct {
+         gd.registerMethod(MapKernel, n, "set_gate_open", setGateOpen);
+         gd.registerMethod(MapKernel, n, "body_fence", bodyFence);
+         gd.registerMethod(MapKernel, n, "body_sweep", bodySweep);
++        gd.registerMethod(MapKernel, n, "body_walls", bodyWalls);
+         gd.registerMethod(MapKernel, n, "body_bend", bodyBend);
+         gd.registerMethod(MapKernel, n, "body_fits", bodyFits);
+         gd.registerMethod(MapKernel, n, "set_gates", setGates);
+diff --git a/native/src/route.zig b/native/src/route.zig
+index e522cca..a394926 100644
+--- a/native/src/route.zig
++++ b/native/src/route.zig
+@@ -11,7 +11,13 @@
+ //!     the square root of 2;
+ //!   - a vehicle steps onto any neighbor that is drivable, diagonally only
+ //!     when both cells beside the step are too, and a step onto a cell costs
+-//!     its length times the cell's weight: 1 on a road, `off_road` elsewhere.
++//!     its length times the cell's weight: 1 on a road, `off_road` elsewhere,
++//!     `BESIDE_BUILT` times that off the road next to a building and
++//!     `BETWEEN_BUILT` times it in a gap one cell wide between buildings
++//!     (Matt, 2026-12-15: vehicles drove through buildings; a way a cell
++//!     clear of them leaves room for the body where there is room, and no
++//!     vehicle fits a two-meter gap: the Grand Garden's footpaths are such
++//!     gaps).
+ //!     It crosses a fence only through a gate, straight on (Matt,
+ //!     2026-12-13: "No vehicles driving through fences anymore"): a straight
+ //!     step needs the edge between the two cells clear or a gate
+@@ -218,6 +224,38 @@ inline fn value(straight: u64, diagonal: u64) f64 {
+     return @as(f64, @floatFromInt(straight)) + @as(f64, @floatFromInt(diagonal)) * SQRT2;
+ }
+ 
++/// How many times dearer a cell off the road is to drive onto when one of its
++/// eight neighbors has a building on it, and when buildings stand on both
++/// sides of it, east and west or north and south (`weight`).
++pub const BESIDE_BUILT: u32 = 2;
++pub const BETWEEN_BUILT: u32 = 8;
++
++inline fn builtAt(m: *const Map, x: usize, z: usize) bool {
++    const n: usize = @intCast(m.n);
++    return x < n and z < n and (m.flags[z * n + x] & map_zig.BUILT) != 0;
++}
++
++/// What a step onto cell `j` weighs for a vehicle: 1 on a road, `heavy`
++/// off it, `heavy * BESIDE_BUILT` off it beside a building and
++/// `heavy * BETWEEN_BUILT` between two. ParkMap.wheel_weight is the same.
++inline fn weight(m: *const Map, j: usize, heavy: u32) u32 {
++    if ((m.flags[j] & map_zig.ROAD) != 0) return 1;
++    const n: usize = @intCast(m.n);
++    const x = j % n;
++    const z = j / n;
++    const w = x > 0 and builtAt(m, x - 1, z);
++    const e = builtAt(m, x + 1, z);
++    const nn = z > 0 and builtAt(m, x, z - 1);
++    const s = builtAt(m, x, z + 1);
++    if ((w and e) or (nn and s)) return heavy * BETWEEN_BUILT;
++    if (w or e or nn or s) return heavy * BESIDE_BUILT;
++    if (x > 0 and z > 0 and builtAt(m, x - 1, z - 1)) return heavy * BESIDE_BUILT;
++    if (z > 0 and builtAt(m, x + 1, z - 1)) return heavy * BESIDE_BUILT;
++    if (x > 0 and builtAt(m, x - 1, z + 1)) return heavy * BESIDE_BUILT;
++    if (builtAt(m, x + 1, z + 1)) return heavy * BESIDE_BUILT;
++    return heavy;
++}
++
+ inline fn drivable(m: *const Map, i: usize) bool {
+     return (m.flags[i] & map_zig.WALK) != 0 or (m.bridge[i] & 3) >= map_zig.BRIDGE_ROAD;
+ }
+@@ -424,9 +462,9 @@ pub fn find(m: *const Map, s: *Scratch, comptime kind: Kind, from: i64, to: i64,
+         inline for (0..8) |d| {
+             if ((steps & (@as(u8, 1) << d)) != 0) step: {
+                 const j: usize = @intCast(@as(i64, @intCast(i)) + offset[d]);
+-                const weight: u32 = if (wheels and (m.flags[j] & map_zig.ROAD) == 0) heavy else 1;
+-                const ns = here_s + (if (d < 4) weight else 0);
+-                const nd = here_d + (if (d < 4) 0 else weight);
++                const w: u32 = if (wheels) weight(m, j, heavy) else 1;
++                const ns = here_s + (if (d < 4) w else 0);
++                const nd = here_d + (if (d < 4) 0 else w);
+                 const node = &nodes[j];
+                 if (node.mark == round) {
+                     // A dinosaur's estimate never drops by more than the step
+@@ -478,8 +516,8 @@ pub fn find(m: *const Map, s: *Scratch, comptime kind: Kind, from: i64, to: i64,
+ }
+ 
+ /// What a route costs by the rules above, for a test: the sum of its steps
+-/// (a step onto a cell costs its length times the cell's weight for a
+-/// vehicle or a bus). -1 if two cells in a row are not neighbors.
++/// (a step onto a cell costs its length times the cell's weight, `weight`,
++/// for a vehicle or a bus). -1 if two cells in a row are not neighbors.
+ pub fn cost(m: *const Map, comptime kind: Kind, route: []const i64, off_road: u32) f64 {
+     const n: i64 = m.n;
+     var straight: u64 = 0;
+@@ -492,8 +530,8 @@ pub fn cost(m: *const Map, comptime kind: Kind, route: []const i64, off_road: u3
+         const dx = @abs(@mod(b, n) - @mod(a, n));
+         const dz = @abs(@divFloor(b, n) - @divFloor(a, n));
+         if (dx > 1 or dz > 1 or dx + dz == 0) return -1.0;
+-        const weight: u64 = if (kind != .dinosaur and (m.flags[@intCast(b)] & map_zig.ROAD) == 0) @max(1, off_road) else 1;
+-        if (dx + dz == 2) diagonal += weight else straight += weight;
++        const w: u64 = if (kind != .dinosaur) weight(m, @intCast(b), @max(1, off_road)) else 1;
++        if (dx + dz == 2) diagonal += w else straight += w;
+     }
+     return value(straight, diagonal);
+ }
+diff --git a/scripts/dino_routine_test.gd b/scripts/dino_routine_test.gd
+index 2e28cd5..fe92c48 100644
+--- a/scripts/dino_routine_test.gd
++++ b/scripts/dino_routine_test.gd
+@@ -190,6 +190,10 @@ func _check_pack_hunt() -> void:
+ 
+ 
+ func _check_swimming() -> void:
++	# Its own seed: where it fishes, and so whether it is back in time, must
++	# not hang on what the park drew before (2026-12-15: vehicles that route
++	# round buildings changed the draws before it, and it never set out).
++	Animals.seed_all(17)
+ 	var cx := Game.map_cells / 2
+ 	var spino := BuildTool.spawn_dino("spinosaurus", Vector2i(cx + 14, 30))
+ 	spino.hunger = 0.75
+diff --git a/scripts/entities/commuter.gd b/scripts/entities/commuter.gd
+index 87952e5..ff3ecd8 100644
+--- a/scripts/entities/commuter.gd
++++ b/scripts/entities/commuter.gd
+@@ -403,6 +403,12 @@ func board(bus: Vehicle, way: Array[Vector3]) -> void:
+ 	status = _purpose() + ": getting on the bus"
+ 
+ 
++## Not on foot while the bus has him (getting on, aboard, getting off): a
++## vehicle does not wait for him (`StaffWalker.on_foot`).
++func on_foot() -> bool:
++	return visible and ride != Ride.BOARDING and ride != Ride.ABOARD and ride != Ride.ALIGHT
++
++
+ ## Aboard at once (the owner at the wheel, or he took too long to the door).
+ func board_now(bus: Vehicle) -> void:
+ 	_on = bus
+diff --git a/scripts/entities/drive.gd b/scripts/entities/drive.gd
+index 3b45d45..9214e72 100644
+--- a/scripts/entities/drive.gd
++++ b/scripts/entities/drive.gd
+@@ -16,12 +16,19 @@ extends RefCounted
+ ##
+ ## What is in the way (`_scan`, a few times a second): other vehicles ahead
+ ## in its corridor (it follows at their speed, or waits and then goes round a
+-## parked one), guests on foot and dinosaurs (it stops, then edges past if
+-## they do not move).
++## parked one), people on foot and dinosaurs (it stops, then edges past if
++## they do not move). People (Matt, 2026-12-15: "Vehicles are still able to
++## drive through people and buildings") are guests, staff on foot and the
++## owner, anywhere across its width and `PERSON_SIDE` more (`_people_ahead`),
++## behind it too while it backs up. It edges past only guests, who are drawn
++## stepping out of its body (`part_guests`); staff and the owner it waits for
++## and then goes round, and staff step aside for it (`StaffWalker.make_way`).
+ ##
+ ## If the arc would take it into water or a building, or it makes no headway,
+ ## it falls back to following the route line exactly for a few seconds
+-## (`_rail`), so a vehicle always arrives.
++## (`_rail`), so a vehicle always arrives. Buildings hold its body as fences do
++## (`_body_mode`: `ParkMap.BODY_WALLS`, its own garage open as it docks), so
++## everything below that keeps it off a fence keeps it off a building too.
+ ##
+ ## Fences (Matt, 2026-12-13: "Bus can drive through fences", then "No
+ ## vehicles driving through fences anymore"): no vehicle crosses a fence but
+@@ -159,8 +166,16 @@ var _gap_drive: Drive:
+ 	set(v):
+ 		_gap_ref = weakref(v) if v != null else null
+ var _oncoming := false
++## The person `_gap` is to (a Visitor, StaffWalker or the Player), held
++## weakly, and whether it is a guest (whom it may edge past).
++var _gap_person: WeakRef = null
++var _gap_guest := false
+ var _pass := 0.0
+ var _creep := 0.0
++## The body mode last made (`_body_mode`), for which fences and which berth.
++var _mode := -1
++var _mode_fences := -1
++var _mode_berth := 0
+ var _rail := 0.0
+ var _replan_t := 0.0
+ var _reverse := 0.0
+@@ -289,8 +304,9 @@ func idle(dt: float) -> void:
+ 
+ ## The owner at the wheel (Player.busy "drive"): `throttle` 1 forward, -1 brake
+ ## and then reverse; `turn` 1 left, -1 right. Same car as `drive` (it rolls only
+-## where it points and stops at water and buildings), but no lanes and no
+-## looking out, except that it will not run a guest down.
++## where it points, and its body stops at water, buildings and fences), but no
++## lanes and no looking out, except that it will not run anyone down: a guest,
++## staff or anyone else on foot ahead, or behind as it backs up.
+ func manual(throttle: float, turn: float, dt: float, top: float) -> void:
+ 	var map := Game.map
+ 	held = 0.0
+@@ -306,12 +322,20 @@ func manual(throttle: float, turn: float, dt: float, top: float) -> void:
+ 		speed = move_toward(speed, 0.0, 2.5 * dt)
+ 	if speed > 0.0:
+ 		speed = minf(speed, maxf(fast, speed - brake * dt))
+-		# Somebody on foot just ahead: it stops (back up to go round).
+-		var d := length * 0.5 + 0.8 + speed * 0.5
+-		var ahead := map.world_to_cell(Vector3(owner.position.x + sin(heading) * d, 0.0, owner.position.z + cos(heading) * d))
+-		if ahead != here and map.in_bounds(ahead) and not ParkSim.people_at(map.idx_v(ahead)).is_empty():
+-			speed = move_toward(speed, 0.0, brake * 2.5 * dt)
+-			waiting_for = PERSON
++	if absf(speed) > 0.01:
++		# Somebody on foot in its way, ahead or (backing) behind, anywhere
++		# across its width: it stops short of him (back up or go round). A
++		# guest, a member of staff or anyone else on foot.
++		_gap = INF
++		_gap_person = null
++		_gap_guest = false
++		var way := signf(speed)
++		_people_ahead(owner.position, Vector2(sin(heading), cos(heading)) * way, length * 0.5 + 1.2 + absf(speed) * 0.6)
++		if _gap < INF:
++			var safe := sqrt(2.0 * brake * 2.5 * maxf(0.0, _gap - 0.4))
++			if absf(speed) > safe:
++				speed = way * safe
++				waiting_for = PERSON
+ 	reversing = speed < -0.1
+ 	if fences and gates:
+ 		_owner_gates()
+@@ -563,12 +587,37 @@ func _plan_way(entry: Vector3, face: float, tail: Array[Vector3]) -> bool:
+ ## found in the way (`top` when the way is clear). The same following gap as
+ ## the ordinary drive.
+ func _way_speed(top: float) -> float:
++	return minf(top, _gap_cap())
++
++
++## How fast it may go and still stop short of what `_scan` found in the way
++## (INF when nothing is, or it is going round a vehicle).
++func _gap_cap() -> float:
+ 	if _gap >= INF or (_gap_drive != null and _pass > 0.0):
+-		return top
++		return INF
+ 	var safe := _gap_speed + sqrt(2.0 * brake * 0.6 * maxf(0.0, _gap - 1.2))
+-	if _gap_drive == null and _creep > 0.0:
+-		safe = maxf(safe, 1.2)
+-	return minf(top, maxf(0.0, safe))
++	if _gap_drive == null and _gap_guest and _creep > 0.0:
++		safe = maxf(safe, 1.2)   # a guest who has stood in the way a while: edge past
++	return maxf(0.0, safe)
++
++
++## Stood `held` seconds for someone on foot in its way (`blocker`). A guest
++## it edges past after 4 s (`_creep`: he is drawn out of its way,
++## `part_guests`). Staff it asks to step aside after a second
++## (`StaffWalker.make_way`), and staff and the owner it goes round after 4 s
++## (`_pass`, still braking for them), never through.
++func _wait_person() -> void:
++	var who := blocker()
++	if _gap_guest or who == null:
++		if held > 4.0:
++			_creep = 4.0
++			held = 0.0
++		return
++	if held > 1.0 and who is StaffWalker:
++		(who as StaffWalker).make_way(self)
++	if held > 4.0:
++		_pass = 5.0
++		held = 0.0
+ 
+ 
+ ## One step along the way: 1 once at its end, -1 if its body is stopped by a
+@@ -585,13 +634,13 @@ func _way_step(dt: float, top: float) -> int:
+ 			_pass = 5.0
+ 			held = 0.0
+ 			cap = top
+-		elif _gap_drive == null and held > 4.0:
+-			_creep = 4.0
+-			held = 0.0
+-			cap = maxf(cap, 1.2)
+ 		else:
+-			speed = move_toward(speed, 0.0, brake * dt)
+-			return 0
++			if _gap_drive == null:
++				_wait_person()
++			cap = _way_speed(top)
++			if cap < 0.3:
++				speed = move_toward(speed, 0.0, brake * dt)
++				return 0
+ 	else:
+ 		held = maxf(0.0, held - dt * 2.0)
+ 	if _way_back > 0.0:
+@@ -875,7 +924,7 @@ func _step(route: Array[Vector3], dt: float, top: float) -> bool:
+ 		return false
+ 	if _rail > 0.0:
+ 		_rail -= dt
+-		var done := _on_rails(route, dt, minf(minf(vmax, 5.0), _gate_cap(pos)))
++		var done := _on_rails(route, dt, minf(minf(minf(vmax, 5.0), _gate_cap(pos)), _gap_cap()))
+ 		if _rail_blocked and _near_enough(route):
+ 			return true
+ 		if _rail_blocked and _fenced_t > 1.0:
+@@ -991,19 +1040,21 @@ func _step(route: Array[Vector3], dt: float, top: float) -> bool:
+ 		if gate_cap < 0.5 and absf(speed) < 0.4:
+ 			waiting_for = GATE
+ 	var blocked := false
+-	if _gap < INF and not (_gap_drive != null and _pass > 0.0):
+-		var safe := _gap_speed + sqrt(2.0 * brake * 0.6 * maxf(0.0, _gap - 1.2))
+-		if _gap_drive == null and _creep > 0.0:
+-			safe = maxf(safe, 1.2)   # they are not moving: edge past
+-		if safe < want:
+-			want = safe
+-			blocked = safe < 0.5
++	var gap_cap := _gap_cap()
++	if gap_cap < want:
++		want = gap_cap
++		blocked = gap_cap < 0.5
+ 	if blocked and absf(speed) < 0.4:
+ 		held += dt
+ 		if _gap_drive != null and held > 1.0 and remain < 9.0 and absf(_gap_drive.speed) < 0.3:
+ 			# Someone is parked where we were going: this is near enough.
+ 			route.clear()
+ 			return true
++		if _gap_drive == null and held > 2.0 and remain < length * 0.5 + 2.0:
++			# People stand where we were going (waiting at a bus stop, by a
++			# building): this is near enough too.
++			route.clear()
++			return true
+ 		waiting_for = VEHICLE if _gap_drive != null else PERSON
+ 		if _gap_drive != null:
+ 			# A parked or working vehicle: go round it. Two that wait for each
+@@ -1013,13 +1064,19 @@ func _step(route: Array[Vector3], dt: float, top: float) -> bool:
+ 			if held > (1.5 if first else 6.0):
+ 				_pass = 5.0
+ 				held = 0.0
+-		elif held > 4.0:
+-			_creep = 4.0
+-			held = 0.0
++		else:
++			_wait_person()
+ 	else:
+ 		held = maxf(0.0, held - dt * 2.0)
+ 	if reversing:
+-		want = -2.5
++		# Backing up: no faster than it can stop short of someone behind. Held
++		# there a while, it stops backing and tries forward.
++		want = -minf(2.5, gap_cap)
++		if gap_cap < 0.3 and held > 2.0:
++			_reverse = 0.0
++			_backing = false
++			_back_wait = 3.0
++			held = 0.0
+ 	elif fences:
+ 		# A fence its arc runs into within its stopping distance: it brakes
+ 		# to stop short of it (and the steering takes it round if it can).
+@@ -1053,7 +1110,10 @@ func _step(route: Array[Vector3], dt: float, top: float) -> bool:
+ 			# at the nearest angle that keeps its whole width clear, else its
+ 			# body (`body_shape`, the flanks counted only so far), or it stops
+ 			# there.
+-			var s := _steer_clear(pos, h0, dt, steer, true)
++			# Its whole width is kept clear only by a small turn of the wheels:
++			# a swerve the other way (out of a bus stop beside a building, onto
++			# the footpath) is worse than brushing it with a flank.
++			var s := _steer_clear(pos, h0, dt, steer, true, FULL_TURN)
+ 			if s == INF:
+ 				s = steer if f >= 1.0 else _steer_clear(pos, h0, dt, steer)
+ 			if s == INF:
+@@ -1307,6 +1367,9 @@ func _on_rails(route: Array[Vector3], dt: float, top: float) -> bool:
+ ## line). Its flank may brush a fence by the rest of its width; its nose,
+ ## tail and the corners there never go over one.
+ const SIDE_MOST := 0.75
++## The most the wheels turn from where they are to keep its whole width off
++## a fence or a building (`_step`), radians.
++const FULL_TURN := 0.3
+ ## Meters added before and behind it: the bumpers stop short of the rails.
+ const BUMPER := 0.2
+ 
+@@ -1326,10 +1389,23 @@ func body_shape() -> PackedFloat64Array:
+ ## gate holds the whole body, not only the nose (`_gate_cap` used to be the
+ ## only check, and `BODY_GATES` ignored the gate, so a flank or a corner
+ ## went through it). The owner and a crew are the same here.
++## Buildings count as walls to every vehicle (`ParkMap.body_walls`), but for
++## its own garage while it has a bay there (`berth`).
++## Off until vehicles can leave a bay hemmed in by buildings (2026-12-15: a
++## bus could not leave its depot in `--bustest`, a truck its outpost bay):
++## see docs/handoffs/vehicle-people-buildings.md, Left. With it off routes
++## still keep clear of buildings (route.zig `weight`).
++const WALLS := false
++
+ func _body_mode(_at_wheel := false) -> int:
+-	if not gates:
+-		return ParkMap.BODY_ALL
+-	return ParkMap.BODY_OPEN
++	var fm := ParkMap.BODY_OPEN if gates else ParkMap.BODY_ALL
++	var b: Building = berth if is_instance_valid(berth) else null
++	var bid := b.get_instance_id() if b != null else 0
++	if _mode < 0 or _mode_fences != fm or _mode_berth != bid:
++		_mode = Game.map.body_walls(fm, b) if WALLS else fm
++		_mode_fences = fm
++		_mode_berth = bid
++	return _mode
+ 
+ 
+ ## The share of a move from (x0, z0) facing h0 to (x1, z1) facing h1 its
+@@ -1347,15 +1423,15 @@ func over_fence(at_wheel := false) -> bool:
+ 	return fences and Game.map.body_fence(owner.position.x, owner.position.z, heading, body_shape(), _body_mode(at_wheel)) > 0.0
+ 
+ 
+-## The wheels' angle, nearest `want`, at which this step's arc from `pos`
+-## facing `h0` keeps its body (with `full` its whole width) off the fences
+-## and out of walls; INF if none.
+-func _steer_clear(pos: Vector3, h0: float, dt: float, want: float, full := false) -> float:
++## The wheels' angle, nearest `want` and at most `most` radians from it, at
++## which this step's arc from `pos` facing `h0` keeps its body (with `full`
++## its whole width) off the fences and buildings; INF if none.
++func _steer_clear(pos: Vector3, h0: float, dt: float, want: float, full := false, most := INF) -> float:
+ 	var map := Game.map
+ 	var c0 := map.world_to_cell(pos)
+ 	var tries: Array[float] = []
+ 	var k := 0.0
+-	while k <= 2.0 * lock + 0.001:
++	while k <= minf(2.0 * lock, most) + 0.001:
+ 		for s: float in [want + k, want - k]:
+ 			if absf(s) <= lock + 0.001 and not tries.has(s):
+ 				tries.append(s)
+@@ -1732,11 +1808,15 @@ func _scan(route: Array[Vector3]) -> void:
+ 	_gap = INF
+ 	_gap_speed = 0.0
+ 	_gap_drive = null
++	_gap_person = null
++	_gap_guest = false
+ 	_oncoming = false
+ 	# A way leg backs up with the nose still pointing forward, so look the way
+-	# it is moving. Backing up to turn round (not on a way) is unchanged.
++	# it is moving. Backing up to turn round (not on a way) looks behind only
++	# for people.
+ 	var along_way := _way_back > 0.0 or (reversing and _way_going())
+ 	if reversing and not along_way:
++		_people_ahead(pos, -fwd, length * 0.5 + 3.0)
+ 		return
+ 	if along_way:
+ 		fwd = -fwd
+@@ -1770,36 +1850,12 @@ func _scan(route: Array[Vector3]) -> void:
+ 			_gap = gap
+ 			_gap_speed = maxf(0.0, o.speed * facing)
+ 			_gap_drive = o
+-	# People on foot: the path cells our nose is about to cross.
+-	var d := length * 0.5
+-	var seen := -1
+-	while d < reach:
+-		var q := Vector3(pos.x + fwd.x * d, 0.0, pos.z + fwd.y * d)
+-		var c := map.world_to_cell(q)
+-		d += 1.5
+-		if not map.in_bounds(c):
+-			break
+-		var ci := map.idx_v(c)
+-		if ci == seen:
+-			continue
+-		seen = ci
+-		if map.bridge[ci] & ParkMap.BRIDGE_OVER != 0:
+-			continue   # they are up on the footbridge over the road
+-		for who in ParkSim.people_at(ci):
+-			if not is_instance_valid(who):
+-				continue
+-			var v: Visitor = who
+-			if v.hidden:
+-				continue
+-			var rel := Vector2(v.position.x - pos.x, v.position.z - pos.z)
+-			var ahead := rel.dot(fwd)
+-			if ahead <= 0.0 or absf(rel.dot(right)) > half + 0.4:
+-				continue
+-			var gap := ahead - length * 0.5
+-			if gap < _gap:
+-				_gap = gap
+-				_gap_speed = 0.0
+-				_gap_drive = null
++	# People on foot, anywhere across its width, along the way it will go:
++	# round the bend ahead, in its lane, not straight on over the kerb.
++	var line := PackedVector2Array()
++	if not along_way and not _way_going() and _rail <= 0.0 and not route.is_empty():
++		line = _line_ahead(route, pos, minf(reach, _remaining(route, pos) + length * 0.5))
++	_people_ahead(pos, fwd, reach, line)
+ 	if not heeds_animals:
+ 		return
+ 	for dn in Game.dinosaurs:
+@@ -1819,13 +1875,266 @@ func _scan(route: Array[Vector3]) -> void:
+ 			_gap_drive = null
+ 
+ 
++## Meters each side of its width in which someone on foot counts as in its
++## way: a guest is drawn across the path from where he is simulated
++## (`Crowd`), and staff and the owner have bodies of their own.
++const PERSON_SIDE := 0.4
++## Half a person's depth, meters: the gap is to the near side of him.
++const PERSON_HALF := 0.3
++## Meters behind its nose that someone beside it no longer counts as in its
++## way: going on does not reach him (someone waiting at a bus stop beside a
++## bus that is leaving), and holding still would not get him out of it.
++const PERSON_NOSE := 0.5
++
++
++## The nearest person on foot ahead of its middle, within `reach` meters and
++## across its width and `PERSON_SIDE` more: guests where the simulation has
++## them, staff on foot and the owner. Along `line` (its middle and points on
++## its route ahead, `_line_ahead`) when there is one, else straight on along
++## `fwd`. Sets `_gap` (from its bumper), `_gap_person` and `_gap_guest` if he
++## is nearer than what `_gap` holds. Every cell the strip touches is looked
++## in, not only those under its middle (Matt, 2026-12-15: a guest beside the
++## middle line was never seen, and staff and the owner not at all).
++func _people_ahead(pos: Vector3, fwd: Vector2, reach: float, line := PackedVector2Array()) -> void:
++	var map := Game.map
++	if line.size() < 2:
++		line = PackedVector2Array([Vector2(pos.x, pos.z), Vector2(pos.x + fwd.x * reach, pos.z + fwd.y * reach)])
++	var wide := width * 0.5 + PERSON_SIDE
++	var front := length * 0.5 + PERSON_HALF
++	var seen := PackedInt32Array()
++	for k in line.size() - 1:
++		var a := line[k]
++		var ab := line[k + 1] - a
++		var l := ab.length()
++		if l < 0.01:
++			continue
++		var dir := ab / l
++		var side := Vector2(-dir.y, dir.x)
++		var d := 0.0
++		while d <= l + 1.49:
++			var at := a + dir * minf(d, l)
++			for o: float in [-wide, 0.0, wide]:
++				var c := map.world_to_cell(Vector3(at.x + side.x * o, 0.0, at.y + side.y * o))
++				if not map.in_bounds(c):
++					continue
++				var ci := map.idx_v(c)
++				if seen.has(ci):
++					continue
++				seen.append(ci)
++				if map.bridge[ci] & ParkMap.BRIDGE_OVER != 0:
++					continue   # they are up on the footbridge over the road
++				for who in ParkSim.people_at(ci):
++					var v: Visitor = who
++					if v.hidden or v.bus_walk:
++						continue
++					_person_on(v, v.position, line, wide, front, true)
++			d += 1.5
++	for w: Node3D in people_on_foot():
++		if not overhead(w.position):
++			_person_on(w, w.position, line, wide, front, false)
++	var pl: Player = Game.player
++	if pl != null and pl.exposed() and pl.driving == null and not overhead(pl.position):
++		_person_on(pl, pl.position, line, wide, front, false)
++
++
++## Whether someone at `at` is up on a footbridge over a road (vehicles pass
++## under him).
++static func overhead(at: Vector3) -> bool:
++	var map := Game.map
++	var c := map.world_to_cell(at)
++	return map.in_bounds(c) and map.bridge[map.idx_v(c)] & ParkMap.BRIDGE_OVER != 0
++
++
++## `who` at `at` against the strip `wide` meters each side of `line`: how
++## far along it he is, if he is ahead of its start, and the gap to him.
++func _person_on(who: Object, at: Vector3, line: PackedVector2Array, wide: float, front: float, guest: bool) -> void:
++	var p := Vector2(at.x, at.z)
++	var lo := line[0]
++	var hi := line[line.size() - 1]
++	var span := 0.0
++	for k in line.size() - 1:
++		span += line[k].distance_to(line[k + 1])
++	# Nowhere near the strip: most people.
++	if p.distance_to(lo) > span + wide and p.distance_to(hi) > span + wide:
++		return
++	var best := INF
++	var along := 0.0
++	var behind := false
++	var run := 0.0
++	for k in line.size() - 1:
++		var a := line[k]
++		var ab := line[k + 1] - a
++		var l2 := ab.length_squared()
++		var t := 0.0 if l2 < 1e-6 else (p - a).dot(ab) / l2
++		var raw := t
++		t = clampf(t, 0.0, 1.0)
++		var d2 := p.distance_squared_to(a + ab * t)
++		if d2 < best:
++			best = d2
++			along = run + sqrt(l2) * t
++			behind = k == 0 and raw <= 0.0
++		run += sqrt(l2)
++	if behind or best > wide * wide or along < front - PERSON_HALF - PERSON_NOSE:
++		return
++	var gap := along - front
++	if gap < _gap:
++		_gap = gap
++		_gap_speed = 0.0
++		_gap_drive = null
++		_gap_person = weakref(who)
++		_gap_guest = guest
++
++
++## Its middle, then points `LINE_STEP` meters apart along its route ahead,
++## moved over into its lane, out to `reach` meters: the way its body will go
++## (`_people_ahead`).
++const LINE_STEP := 1.5
++
++func _line_ahead(route: Array[Vector3], pos: Vector3, reach: float) -> PackedVector2Array:
++	var out := PackedVector2Array([Vector2(pos.x, pos.z)])
++	var d := LINE_STEP
++	while true:
++		var a := _ahead(route, pos, minf(d, reach))
++		var q: Vector3 = a[0]
++		var dir: Vector3 = a[1]
++		out.append(Vector2(q.x - dir.z * lane, q.z + dir.x * lane))
++		if d >= reach:
++			break
++		d += LINE_STEP
++	return out
++
++
++## Staff on foot to look out for (`Staff.walkers()` and the cleaners), those
++## out of doors: one list a tick for every vehicle.
++static var _walkers: Array[Node3D] = []
++static var _walkers_tick := -1
++
++static func people_on_foot() -> Array[Node3D]:
++	if _walkers_tick == Sim.tick:
++		return _walkers
++	_walkers_tick = Sim.tick
++	_walkers.clear()
++	if Game.staff == null:
++		return _walkers
++	var every: Array = Game.staff.walkers()
++	every.append_array(Game.staff.cleaners)
++	for x: Variant in every:
++		var w := Game.live(x) as StaffWalker
++		if w != null and w.on_foot():
++			_walkers.append(w)
++	return _walkers
++
++
++## Moving vehicles as boxes, one list a tick, for people on foot to keep out
++## of (`in_the_way`): [middle, forward, meters ahead, meters behind, half
++## width] each.
++static var _boxes: Array = []
++static var _boxes_tick := -1
++## Meters round a moving vehicle that someone on foot keeps clear of, and
++## seconds of its speed more ahead of it.
++const KEEP_CLEAR := 0.4
++const KEEP_AHEAD := 0.6
++
++## Whether `at` is in the way of a moving vehicle: inside its body, a little
++## round it or just ahead of it. Staff on foot wait at the curb rather than
++## step there (`StaffWalker._walk`; Matt, 2026-12-15: "Vehicles are still
++## able to drive through people": they walked into its flank, where a
++## vehicle does not look). Vehicles standing still, a vehicle held up by
++## him included, are not in the way.
++static func in_the_way(at: Vector3) -> bool:
++	if _boxes_tick != Sim.tick:
++		_boxes_tick = Sim.tick
++		_boxes.clear()
++		for d in all:
++			if is_instance_valid(d.owner) and d.owner.visible and absf(d.speed) > 0.3:
++				var p := d.owner.position
++				_boxes.append([Vector2(p.x, p.z), Vector2(sin(d.heading), cos(d.heading)),
++					d.length * 0.5 + KEEP_CLEAR + maxf(0.0, d.speed) * KEEP_AHEAD,
++					d.length * 0.5 + KEEP_CLEAR + maxf(0.0, -d.speed) * KEEP_AHEAD,
++					d.width * 0.5 + KEEP_CLEAR])
++	for b: Array in _boxes:
++		var rel := Vector2(at.x, at.z) - (b[0] as Vector2)
++		var fwd: Vector2 = b[1]
++		var u := rel.dot(fwd)
++		if u < float(b[2]) and u > -float(b[3]) and absf(rel.dot(Vector2(-fwd.y, fwd.x))) < float(b[4]):
++			return true
++	return false
++
++
++## The person it is held up by just now (`_gap_person`), or null.
++func blocker() -> Object:
++	if _gap_person == null:
++		return null
++	return _gap_person.get_ref()
++
++
++## Meters guests are drawn clear of a vehicle's body (`part_guests`), beyond
++## its flanks and bumpers.
++const PART_SIDE := 0.35
++const PART_END := 0.5
++## Seconds of its speed further ahead that guests are drawn aside.
++const PART_AHEAD := 0.5
++
++
++## Guests whose drawn place would be in a vehicle's body step out of it to
++## the nearer side, in the drawing only, as guests ease apart from each other
++## (`push_to`; the guest kernel's `index` sets it a tick and this adds to it
++## after). The simulation keeps them where they were: a vehicle stops for
++## them (`_people_ahead`) and only edges past (`_creep`) once they have
++## stood in its way a while, and they are drawn out of its way as it comes.
++## Not one walking to a bus door (`bus_walk`), nor one at an exact place in a
++## queue (the guest kernel ignores the push there).
++static func part_guests() -> void:
++	var map := Game.map
++	if map == null:
++		return
++	for d in all:
++		if not is_instance_valid(d.owner) or not d.owner.visible:
++			continue
++		var p := d.owner.position
++		var fwd := Vector2(sin(d.heading), cos(d.heading))
++		var right := Vector2(-fwd.y, fwd.x)
++		var hl := d.length * 0.5 + BUMPER + PART_END
++		# Further ahead the faster it goes: a guest is drawn aside before it
++		# reaches him, not as it does (the drawing eases over a third of a second).
++		var ahead := hl + maxf(0.0, d.speed) * PART_AHEAD
++		var behind := hl + maxf(0.0, -d.speed) * PART_AHEAD
++		var hw := d.width * 0.5 + PART_SIDE
++		var r := maxf(ahead, behind) + 1.0
++		var c0 := map.world_to_cell(Vector3(p.x - r, 0.0, p.z - r))
++		var c1 := map.world_to_cell(Vector3(p.x + r, 0.0, p.z + r))
++		for cz in range(maxi(c0.y, 0), mini(c1.y, map.n - 1) + 1):
++			for cx in range(maxi(c0.x, 0), mini(c1.x, map.n - 1) + 1):
++				var ci := cz * map.n + cx
++				if map.bridge[ci] & ParkMap.BRIDGE_OVER != 0:
++					continue
++				for who in ParkSim.people_at(ci):
++					var v: Visitor = who
++					if v.hidden or v.bus_walk:
++						continue
++					var place := v._place
++					var push := v.push_to
++					var rel := Vector2(v.position.x + place.x + push.x - p.x, v.position.z + place.y + push.y - p.z)
++					var u := rel.dot(fwd)
++					var side := rel.dot(right)
++					if u >= ahead or u <= -behind or absf(side) >= hw:
++						continue
++					var way := signf(side)
++					if way == 0.0:
++						way = 1.0 if v.get_instance_id() & 1 == 0 else -1.0
++					v.push_to = push + right * (way * hw - side)
++
++
+ ## Where something at `at` steps to get off moving vehicle `v`'s line: to the
+ ## side it is on, clear of the vehicle's width and `girth` more. Goats, pigs
+ ## and dinosaurs alike (Matt, 2026-12-13: dinosaurs stepped straight away
+-## from a vehicle, which could send one ahead of it down the road).
++## from a vehicle, which could send one ahead of it down the road), and staff
++## on foot (`StaffWalker.make_way`, with less `room` and `extra`: a person
++## steps just clear of it).
++## `far`: to the other side instead, for when the near one has no room.
+ ## Vector3.INF when it need not move: the vehicle is past it, or it is
+ ## already off the line.
+-static func aside(v: Node3D, at: Vector3, girth := 0.0) -> Vector3:
++static func aside(v: Node3D, at: Vector3, girth := 0.0, room := 4.0, extra := 2.0, far := false) -> Vector3:
+ 	var off := Vector3(at.x - v.position.x, 0, at.z - v.position.z)
+ 	var fwd := v.global_transform.basis.z.normalized()
+ 	fwd.y = 0.0
+@@ -1835,7 +2144,10 @@ static func aside(v: Node3D, at: Vector3, girth := 0.0) -> Vector3:
+ 	if fwd.dot(off) < -2.0:
+ 		return Vector3.INF          # it is past
+ 	var d: Drive = v.get("drive")
+-	var clear := (d.width * 0.5 + 4.0 if d != null else 5.0) + girth
+-	if absf(side.dot(off)) > clear:
++	var clear := (d.width * 0.5 if d != null else 1.0) + room + girth
++	var s := absf(side.dot(off))
++	if s > clear:
+ 		return Vector3.INF          # already off its line
+-	return at + side * (clear - absf(side.dot(off)) + 2.0)
++	if far:
++		return at - side * (clear + s + extra)
++	return at + side * (clear - s + extra)
+diff --git a/scripts/entities/staff_walker.gd b/scripts/entities/staff_walker.gd
+index 0970b6e..2433234 100644
+--- a/scripts/entities/staff_walker.gd
++++ b/scripts/entities/staff_walker.gd
+@@ -131,6 +131,67 @@ func home_cell() -> Vector2i:
+ 	return c
+ 
+ 
++## Stepping out of a vehicle's way (`make_way`): where to, and for how much
++## longer he stands aside. Not saved: a vehicle that still waits asks again.
++var _aside_to := Vector3.INF
++var _aside_t := 0.0
++## How far a person steps clear of a vehicle's flank (`Drive.aside`), meters.
++const ASIDE_ROOM := 0.6
++const ASIDE_EXTRA := 0.3
++## Seconds he stands aside at most.
++const ASIDE_FOR := 5.0
++
++
++## Out of doors on his own feet, where a vehicle must not drive through him
++## (`Drive.people_on_foot`). A commuter on a bus, or getting on or off one, is
++## the bus's.
++func on_foot() -> bool:
++	return visible
++
++
++## A vehicle held up by him (`Drive._wait_person`) asks him to step out of its
++## way (Matt, 2026-12-15: vehicles drove through people). He steps to the
++## side he is on, just clear of its width (`Drive.aside`, as goats, pigs and
++## dinosaurs do), or to the other side if he cannot stand there or a fence or
++## building is between, and stays until it is by or ASIDE_FOR seconds pass.
++## Then he goes on with what he was doing (`stepping_aside` holds the rest of
++## his tick).
++func make_way(d: Drive) -> void:
++	if _aside_t > 0.0 or not is_instance_valid(d.owner):
++		return
++	var map := Game.map
++	var c0 := cell()
++	for far: bool in [false, true]:
++		var to := Drive.aside(d.owner, position, 0.0, ASIDE_ROOM, ASIDE_EXTRA, far)
++		if to == Vector3.INF:
++			return
++		var c1 := map.world_to_cell(to)
++		var mid := c0 + (c1 - c0).sign()
++		# Onto a path (bollards too) or the road it crosses, never the grass
++		# (Matt, 2026-12-13: staff keep to the paths).
++		var keeps := map.is_staff_cell(c1) or map.is_road(c1) or not (map.is_staff_cell(c0) or map.is_road(c0))
++		if c1 == c0 or (keeps and absi(c1.x - c0.x) <= 2 and absi(c1.y - c0.y) <= 2 and map.is_walkable(c1) and map.can_step(c0, mid) and (mid == c1 or map.can_step(mid, c1))):
++			_aside_to = to
++			_aside_t = ASIDE_FOR
++			return
++
++
++## Called first in his tick: true while he is stepping or standing aside for
++## a vehicle (the rest of the tick waits).
++func stepping_aside(dt: float) -> bool:
++	if _aside_t <= 0.0:
++		return false
++	_aside_t -= dt
++	var to := Vector3(_aside_to.x - position.x, 0.0, _aside_to.z - position.z)
++	var dist := to.length()
++	if dist > 0.02:
++		var step := minf(dist, SPEED * 1.3 * dt)
++		position += to / dist * step
++		position.y = Game.map.ground_y(position.x, position.z)
++		rotation.y = atan2(to.x, to.z)
++	return _aside_t > 0.0
++
++
+ ## Walks along the route. Returns true once there is nowhere left to go.
+ func _walk(dt: float, speed := SPEED) -> bool:
+ 	var map := Game.map
+@@ -144,6 +205,11 @@ func _walk(dt: float, speed := SPEED) -> bool:
+ 	var to := Vector3(tgt.x - position.x, 0, tgt.z - position.z)
+ 	var dist := to.length()
+ 	var step := speed * dt
++	# A moving vehicle there: he waits for it to pass, as anyone at a curb
++	# does (`Drive.in_the_way`), unless it is on him already.
++	var next := tgt if dist <= step else position + to / maxf(dist, 0.001) * step
++	if Drive.in_the_way(next) and not Drive.in_the_way(position):
++		return false
+ 	if dist <= step:
+ 		position.x = tgt.x
+ 		position.z = tgt.z
+diff --git a/scripts/entities/vehicle.gd b/scripts/entities/vehicle.gd
+index 4e4f97b..a19ee22 100644
+--- a/scripts/entities/vehicle.gd
++++ b/scripts/entities/vehicle.gd
+@@ -929,6 +929,32 @@ func _shut_in() -> bool:
+ 	return true
+ 
+ 
++## Where a crew parks to work on building `b`, best first (Matt, 2026-12-15:
++## vehicles drove through buildings): on the road or path it faces where
++## there is one, else any ground beside it, and of those where its body has
++## the most room (fewest built cells round it), then the nearest. Not the
++## gap behind a row of stalls a truck cannot turn into.
++func _work_cells(b: Building) -> Array[Vector2i]:
++	var map := Game.map
++	var cells: Array[Vector2i] = []
++	for kind: String in ["road", "staff", "dino"]:
++		cells = map.access_cells(b, kind).duplicate()
++		if not cells.is_empty():
++			break
++	var here := cell()
++	var score := {}
++	for c in cells:
++		var built := 0
++		for dz in range(-1, 2):
++			for dx in range(-1, 2):
++				var o := c + Vector2i(dx, dz)
++				if map.in_bounds(o) and map.building_at(o) != null:
++					built += 1
++		score[c] = built * 10000 + (c - here).length_squared()
++	cells.sort_custom(func(a: Vector2i, c: Vector2i) -> bool: return int(score[a]) < int(score[c]))
++	return cells
++
++
+ func _process_ranger(dt: float) -> void:
+ 	var map := Game.map
+ 	if _docking and not job.is_empty():
+@@ -996,11 +1022,16 @@ func _process_ranger(dt: float) -> void:
+ 			status = "Fixing the %s" % b.display_name()
+ 			if phase == "go":
+ 				if _route.is_empty() and _flat_dist(b.center()) > maxf(b.size.x, b.size.y) * Game.CELL:
+-					var near := map.access_cells(b, "dino")
++					var near := _work_cells(b)
+ 					if near.is_empty() or not _go_to(near[0]):
+-						# Nowhere to park beside it: work from where the jeep can get closest.
+-						position = Vector3(b.center().x, position.y, b.center().z)
+-						_halt()
++						# No way to drive there, or it is there already: work from
++						# beside it, where the crew can get closest. Never put down
++						# inside it (Matt, 2026-12-15: vehicles in buildings).
++						var at := near[0] if not near.is_empty() else map.nearest_walkable(map.world_to_cell(b.center()), 12)
++						if at != ParkMap.NO_CELL and cell() != at:
++							var c := map.cell_center(at)
++							position = Vector3(c.x, position.y, c.z)
++							_halt()
+ 				if _drive(dt, SPEED):
+ 					phase = "work"
+ 					_timer = 6.0
+diff --git a/scripts/map_ref.gd b/scripts/map_ref.gd
+index 28f60bc..66fa85e 100644
+--- a/scripts/map_ref.gd
++++ b/scripts/map_ref.gd
+@@ -631,11 +631,9 @@ func rebuild(dino: AStar2D, visitor: AStar2D, staff: AStar2D, grid: AStarGrid2D)
+ 				staff.connect_points(i, i + n)
+ 				if vis[i] == 1 and vis[i + n] == 1:
+ 					visitor.connect_points(i, i + n)
+-	# Vehicles: open country is costly to drive, roads cheap.
+-	grid.fill_weight_scale_region(Rect2i(0, 0, n, n), ParkMap.OFFROAD_WEIGHT)
++	# Vehicles: open country is costly to drive, more so next to a building, roads cheap.
+ 	for i in nn:
+-		if map.road[i] == 1:
+-			grid.set_point_weight_scale(Vector2i(i % n, i / n), 1.0)
++		grid.set_point_weight_scale(Vector2i(i % n, i / n), map.wheel_weight(i))
+ 	return water
+ 
+ 
+diff --git a/scripts/native_test.gd b/scripts/native_test.gd
+index a1b9762..89f01a1 100644
+--- a/scripts/native_test.gd
++++ b/scripts/native_test.gd
+@@ -714,7 +714,7 @@ func _routes(dinos: int, cars: int) -> void:
+ ## A vehicle's routes (`vehicle_path`, route.zig's `.vehicle`: through gates)
+ ## or a bus's (`bus`: `.bus`, no fence at all) against the engine's AStar2D on
+ ## a graph the GDScript makes of the steps `MapRef.can_drive(a, b, bus)`
+-## allows, each cell weighing 1 on a road and OFFROAD_WEIGHT elsewhere: a
++## allows, each cell weighing `ParkMap.wheel_weight`: a
+ ## route exactly when the engine finds one, every step open, none dearer.
+ ## For a bus, then how many go round or find no way where a staff vehicle's
+ ## route goes through a gate.
+@@ -727,7 +727,7 @@ func _fenced_routes(pairs: int, bus: bool) -> void:
+ 		for x in n:
+ 			var c := Vector2i(x, z)
+ 			if _ref.is_drivable(c):
+-				g.add_point(z * n + x, Vector2(x, z), 1.0 if _map.road[z * n + x] == 1 else ParkMap.OFFROAD_WEIGHT)
++				g.add_point(z * n + x, Vector2(x, z), _map.wheel_weight(z * n + x))
+ 	for z in n:
+ 		for x in n:
+ 			var c := Vector2i(x, z)
+@@ -802,13 +802,13 @@ func _fenced_routes(pairs: int, bus: bool) -> void:
+ 
+ 
+ ## What a route of cells costs: a straight step 1, a diagonal the square root
+-## of 2, and for a vehicle times OFFROAD_WEIGHT onto a cell that is not road.
++## of 2, and for a vehicle times the cell's `ParkMap.wheel_weight`.
+ func _route_cost(ids: PackedInt64Array, vehicle: bool) -> float:
+ 	var n := _map.n
+ 	var straight := 0
+ 	var diagonal := 0
+ 	for i in range(1, ids.size()):
+-		var w := int(ParkMap.OFFROAD_WEIGHT) if vehicle and _map.road[ids[i]] == 0 else 1
++		var w := int(_map.wheel_weight(ids[i])) if vehicle else 1
+ 		if ids[i - 1] % n != ids[i] % n and ids[i - 1] / n != ids[i] / n:
+ 			diagonal += w
+ 		else:
+diff --git a/scripts/park_sim.gd b/scripts/park_sim.gd
+index fc38e16..a6149cc 100644
+--- a/scripts/park_sim.gd
++++ b/scripts/park_sim.gd
+@@ -132,6 +132,8 @@ func sim_tick(dt: float) -> void:
+ 	GuestDraw.update_eyes()
+ 	t0 = Sim.clock()
+ 	k.index(map.n, Game.CELL, PERSONAL_SPACE, PUSH_MAX)
++	# Drawn out of the vehicles' bodies too (drawing only, as the push apart).
++	Drive.part_guests()
+ 	Sim.charge("jobs.guest index", t0)
+ 	Crowd.tick(dt)
+ 	_shows_t -= dt
+diff --git a/scripts/shifts.gd b/scripts/shifts.gd
+index dc78242..18ad846 100644
+--- a/scripts/shifts.gd
++++ b/scripts/shifts.gd
+@@ -72,7 +72,8 @@ func sim_tick(dt: float) -> void:
+ 		return
+ 	for c: Commuter in commuters.duplicate():   # (one who gets home leaves the list)
+ 		if is_instance_valid(c) and not c.is_queued_for_deletion():
+-			c.sim_tick(dt)
++			if not c.stepping_aside(dt):   # standing aside for a vehicle (StaffWalker.make_way)
++				c.sim_tick(dt)
+ 			c.ticked()
+ 	_tick -= dt
+ 	if _tick > 0.0:
+diff --git a/scripts/staff.gd b/scripts/staff.gd
+index 830f655..36b5575 100644
+--- a/scripts/staff.gd
++++ b/scripts/staff.gd
+@@ -138,23 +138,30 @@ func sim_tick(dt: float) -> void:
+ 		_assign("maintenance", _maintenance_jobs())
+ 		_update_report(0.5)
+ 	bus.tick(dt)
++	# One standing aside for a vehicle (`StaffWalker.make_way`) waits.
+ 	for c in cleaners:
+-		c.sim_tick(dt)
++		if not c.stepping_aside(dt):
++			c.sim_tick(dt)
+ 		c.ticked()
+ 	for g in gardeners:
+-		g.sim_tick(dt)
++		if not g.stepping_aside(dt):
++			g.sim_tick(dt)
+ 		g.ticked()
+ 	for s in surveyors:
+-		s.sim_tick(dt)
++		if not s.stepping_aside(dt):
++			s.sim_tick(dt)
+ 		s.ticked()
+ 	for g in guards:
+-		g.sim_tick(dt)
++		if not g.stepping_aside(dt):
++			g.sim_tick(dt)
+ 		g.ticked()
+ 	for m in managers:
+-		m.sim_tick(dt)
++		if not m.stepping_aside(dt):
++			m.sim_tick(dt)
+ 		m.ticked()
+ 	for p in paleontologists:
+-		p.sim_tick(dt)
++		if not p.stepping_aside(dt):
++			p.sim_tick(dt)
+ 		p.ticked()
+ 	shifts.sim_tick(dt)
+ 
+diff --git a/scripts/vehicle_body_test.gd b/scripts/vehicle_body_test.gd
+index 949efc9..60b8bef 100644
+--- a/scripts/vehicle_body_test.gd
++++ b/scripts/vehicle_body_test.gd
+@@ -1,7 +1,9 @@
+ extends RefCounted
+ ## --vehiclebodytest[=TICKS] (with --demo, --showcase or --load=SLOT): every
+ ## vehicle's body against the fences in a park left to run (Matt, 2026-12-14,
+-## the collision pass). Each tick, after the vehicles have stepped, every one
++## the collision pass), and since 2026-12-15 against buildings' walls (Matt:
++## "Vehicles are still able to drive through people and buildings"), with a
++## count of people on foot it ran down (`_people`, reported, not yet failed). Each tick, after the vehicles have stepped, every one
+ ## on the ground is weighed against the fences as the rectangle it is drawn
+ ## as (`Drive.length` by `Drive.width`), and as the body it drives with
+ ## (`Drive.body_shape`, its flanks counted up to `Drive.SIDE_MOST`): how often
+@@ -76,7 +78,8 @@ func sim_tick(dt: float) -> void:
+ 		var s: Dictionary = _by[kind]
+ 		s["ticks"] = int(s["ticks"]) + 1
+ 		var p := d.owner.position
+-		var mode := ParkMap.BODY_GATES if d.gates else ParkMap.BODY_ALL
++		# Fences, and buildings' walls (not the bay of its own garage) as Drive weighs them.
++		var mode := map.body_walls(ParkMap.BODY_GATES if d.gates else ParkMap.BODY_ALL, d.berth if is_instance_valid(d.berth) else null)
+ 		var full := PackedFloat64Array([d.length * 0.5, d.length * 0.5, d.width * 0.5, 0.0, 0.0, 0.0, 0.0])
+ 		var deep := map.body_fence(p.x, p.z, d.heading, full, mode)
+ 		var side := PackedFloat64Array([d.length * 0.5, d.length * 0.5, minf(d.width * 0.5, 0.75), 0.0, 0.0, 0.0, 0.0])
+@@ -117,6 +120,7 @@ func sim_tick(dt: float) -> void:
+ 			s[key] = int(s.get(key, 0)) + 1
+ 			if not _squeezing.has(d):
+ 				s["deep_side"] = maxf(float(s["deep_side"]), deep_side)
++		_people(d, kind, s)
+ 		# Headway: somewhere to go, and no meter made toward it for a long while.
+ 		var route = d.owner.get("_route")
+ 		var going := route is Array and not (route as Array).is_empty()
+@@ -134,6 +138,63 @@ func sim_tick(dt: float) -> void:
+ 		_report()
+ 
+ 
++## People inside a moving vehicle (Matt, 2026-12-15: "Vehicles are still
++## able to drive through people"): guests where they are drawn
++## (`Visitor.shown_at`), staff on foot and the owner on foot, counted when
++## one stands `PERSON_DEEP` meters or more inside its drawn rectangle while it
++## rolls faster than `PERSON_SPEED`. Someone at its flank, someone it edges
++## past at a walk (a guest drawn aside as it creeps by, `Drive.part_guests`)
++## and someone up on a footbridge over its road are not counted; one it runs
++## down is.
++const PERSON_DEEP := 0.3
++const PERSON_SPEED := 1.5
++
++func _people(d: Drive, kind: String, s: Dictionary) -> void:
++	if absf(d.speed) <= PERSON_SPEED:
++		return
++	var map := Game.map
++	var p := d.owner.position
++	var fwd := Vector2(sin(d.heading), cos(d.heading))
++	var right := Vector2(-fwd.y, fwd.x)
++	var hl := d.length * 0.5 - PERSON_DEEP
++	var hw := d.width * 0.5 - PERSON_DEEP
++	var where := [0.0, 0.0]
++	var inside := func(at: Vector3) -> bool:
++		var rel := Vector2(at.x - p.x, at.z - p.z)
++		if absf(rel.dot(fwd)) < hl and absf(rel.dot(right)) < hw:
++			where[0] = rel.dot(fwd)
++			where[1] = rel.dot(right)
++			return true
++		return false
++	var who := ""
++	var c0 := map.world_to_cell(p)
++	var r := ceili((d.length * 0.5 + 3.0) / Game.CELL)
++	for dz in range(-r, r + 1):
++		for dx in range(-r, r + 1):
++			var c := c0 + Vector2i(dx, dz)
++			if not map.in_bounds(c):
++				continue
++			if map.bridge[map.idx_v(c)] & ParkMap.BRIDGE_OVER != 0:
++				continue   # up on the footbridge over the road
++			for g in ParkSim.people_at(map.idx_v(c)):
++				var v: Visitor = g
++				if not v.hidden and not v.bus_walk and v._drawn and inside.call(v.shown_at()):
++					who = "guest %s" % v.name
++	for w: Node3D in Drive.people_on_foot():
++		if Drive.overhead(w.position):
++			continue
++		if inside.call(w.position):
++			who = "staff %s" % (w as StaffWalker).status
++	var pl: Player = Game.player
++	if pl != null and pl.exposed() and pl.driving == null and not Drive.overhead(pl.position) and inside.call(pl.position):
++		who = "the owner"
++	if who == "":
++		return
++	s["people"] = int(s.get("people", 0)) + 1
++	if _log:
++		print("VBODY person: %s tick %d at %s speed %.1f steer %.2f %s at %.1f ahead %.1f right (status %s)" % [kind, _ticks, c0, d.speed, d.steer, who, where[0], where[1], d.owner.get("status")])
++
++
+ ## --vbodylog: one line per overlap, from its first tick to its last.
+ func _episode(d: Drive, kind: String, deep: float, p: Vector3) -> void:
+ 	var map := Game.map
+@@ -157,8 +218,10 @@ func _report() -> void:
+ 	for kind: String in _by:
+ 		var s: Dictionary = _by[kind]
+ 		var w: Array = _worst.get(kind, [0.0, Vector2i.ZERO, 0])
+-		print("VBODY %-12s %6d ticks (%d moving, %.0f m on its way): drawn body over a fence %d ticks, deepest %.2f m (cell %s, tick %d); flanks to %.2f m over %d ticks, deepest %.2f m, and %d ticks squeezing past" % [
+-			kind, s["ticks"], s["moving"], s["meters"], s["over"], s["deep"], w[1], w[2], 0.75, s["over_side"], s["deep_side"], int(s.get("sq_ticks", 0))])
++		print("VBODY %-12s %6d ticks (%d moving, %.0f m on its way): drawn body over a fence or building %d ticks, deepest %.2f m (cell %s, tick %d); flanks to %.2f m over %d ticks, deepest %.2f m, and %d ticks squeezing past; someone on foot inside it while it rolled %d ticks" % [
++			kind, s["ticks"], s["moving"], s["meters"], s["over"], s["deep"], w[1], w[2], 0.75, s["over_side"], s["deep_side"], int(s.get("sq_ticks", 0)), int(s.get("people", 0))])
++		# People inside are reported, not yet a failure (see the handoff
++		# vehicle-people-buildings.md, Left).
+ 		if int(s["over_side"]) > 0:
+ 			ok = false
+ 	for line in _stuck:
+@@ -322,7 +385,7 @@ func draw_map(at: Vector2i, r: int) -> void:
+ 				w = "g" if map.gate_between(c, left) else "|"
+ 			var ch := "."
+ 			if map.building_at(c) != null:
+-				ch = "B"
++				ch = map.building_at(c).type.substr(0, 1).to_upper()
+ 			elif map.is_road(c):
+ 				ch = "R"
+ 			elif map.path[map.idx_v(c)] != 0:
+diff --git a/scripts/world/park_map.gd b/scripts/world/park_map.gd
+index 34f7723..a1f4f3f 100644
+--- a/scripts/world/park_map.gd
++++ b/scripts/world/park_map.gd
+@@ -25,6 +25,9 @@ const FENCE_HIGH := 1
+ const BODY_ALL := 0
+ const BODY_GATES := 1
+ const BODY_OPEN := 2
++## Added to one of those: the buildings' outlines count as walls too (every
++## vehicle's body; `body_walls` leaves a box of cells open).
++const BODY_WALLS := 4
+ const FENCE_TYPES: Array[Dictionary] = [
+ 	{"name": "Fence", "hp": 400.0, "cost": 60},
+ 	{"name": "High-security fence", "hp": 2400.0, "cost": 180},
+@@ -108,6 +111,13 @@ var visitor_graph := AStar2D.new()   # guests: paths, but not cells with bollard
+ var staff_graph := AStar2D.new()
+ ## Driving across open country costs this many times a road cell when vehicles plan routes.
+ const OFFROAD_WEIGHT := 12.0
++## And this many times more next to a building, and in a gap one cell wide
++## between two (route.zig `BESIDE_BUILT`, `BETWEEN_BUILT`; Matt, 2026-12-15:
++## vehicles drove through buildings): a way a cell clear of them, where there
++## is room, leaves room for the body, and no vehicle fits a two-meter gap
++## (the Grand Garden's footpaths are such gaps).
++const BESIDE_BUILT := 2.0
++const BETWEEN_BUILT := 8.0
+ const BRIDGE_FOOT := 1
+ const BRIDGE_ROAD := 2
+ ## A tour track bridge: two cells wide, like the track.
+@@ -1874,6 +1884,17 @@ func body_fence(x: float, z: float, heading: float, shapes: PackedFloat64Array,
+ 	return _k.body_fence(x, z, heading, shapes, mode)
+ 
+ 
++## A body mode with the buildings' outlines as walls (Matt, 2026-12-15:
++## "Vehicles are still able to drive through people and buildings"): `fences`
++## (BODY_ALL, BODY_GATES or BODY_OPEN) and every edge between a cell with a
++## building and one without, except round the cells of `open` (a vehicle's
++## own garage as it docks). map.zig `bodyWalls`.
++func body_walls(fences: int, open: Building = null) -> int:
++	if open == null:
++		return _k.body_walls(fences, 0, 0, 0, 0)
++	return _k.body_walls(fences, open.origin.x, open.origin.y, open.origin.x + open.size.x, open.origin.y + open.size.y)
++
++
+ ## The share (0 to 1) of a straight move from (x0, z0) facing h0 to (x1, z1)
+ ## facing h1, turning evenly, that a body makes before a fence reaches
+ ## further into it than where it set out. Every pose between is weighed
+@@ -1950,6 +1971,26 @@ func _refresh_dino_graph(cells: Array[Vector2i]) -> void:
+ 
+ 
+ ## Jeeps, trucks and buses can be here: open land, or a road bridge.
++## What a vehicle's route weighs a step onto cell index `i` (`vehicle_path`):
++## 1 on a road, OFFROAD_WEIGHT off it, BESIDE_BUILT times that next to a
++## building, BETWEEN_BUILT times it with buildings on both sides. For the
++## tests' reference graphs.
++func wheel_weight(i: int) -> float:
++	if road[i] == 1:
++		return 1.0
++	var c := Vector2i(i % n, i / n)
++	var built := func(dx: int, dz: int) -> bool:
++		var o := c + Vector2i(dx, dz)
++		return in_bounds(o) and bld[o.y * n + o.x] != null
++	if (built.call(-1, 0) and built.call(1, 0)) or (built.call(0, -1) and built.call(0, 1)):
++		return OFFROAD_WEIGHT * BETWEEN_BUILT
++	for dz in range(-1, 2):
++		for dx in range(-1, 2):
++			if built.call(dx, dz):
++				return OFFROAD_WEIGHT * BESIDE_BUILT
++	return OFFROAD_WEIGHT
++
++
+ func is_drivable(c: Vector2i) -> bool:
+ 	return _k.drivable(c.x, c.y) != 0
+ 
+diff --git a/scripts/world/terrain.gd b/scripts/world/terrain.gd
+index df19931..9ff86d2 100644
+--- a/scripts/world/terrain.gd
++++ b/scripts/world/terrain.gd
+@@ -10,7 +10,7 @@ signal heights_changed(cell_rect: Rect2i)
+ const CHUNK := 32
+ ## The version of the native `MapKernel` these scripts were written for
+ ## (`VERSION` in native/src/map_kernel.zig): whoever makes one names this.
+-const KERNEL := 11
++const KERNEL := 12
+ const MIN_H := -6.0
+ const MAX_H := 72.0
+ ## What cell_surface can answer: bare land, a guest path, tour track, the
