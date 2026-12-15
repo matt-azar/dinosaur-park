@@ -1,10 +1,10 @@
 # Model generation failures · codex-40
-Status: open
+Status: done
 
 ## Done
 
 - `df120d0` claimed generation and wrapper failure handling.
-- Fixed batch exit status, staged and checked downloads, protected the reference pair during replacement and checked resumed inputs. Added offline tests and recovery instructions.
+- `37798e5` fixed batch exit status, staged and checked downloads, protected the reference pair during replacement and checked resumed inputs. Added offline tests and recovery instructions.
 
 ## Measured
 
@@ -20,8 +20,9 @@ Codex kept the existing wrapper’s fail-fast behavior. The generator finishes i
 
 - `uv run --offline python tools/environment/test_generate.py -v` passed all four tests with local files and injected failures.
 - `tools/test/run_all.sh -q -j 3` passed 17/17 before and after (103 s and 102 s).
+- `flock ~/.cache/dinopark-agents/suite.lock tools/test/run_all.sh -j 4` passed 122/122 in 9 min 20 s on `37798e5` (run.eVXziE).
 
 ## Left
 
-- Locked full suite pending.
+- Queued the single-species fit and bind work as codex-41.
 - Hash-based invalidation and archive comparisons remain separate in review item 4. No live service tests.

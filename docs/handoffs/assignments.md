@@ -85,8 +85,13 @@ Matt, 21:51 UTC: Codex has shown it knows its way around this codebase, so it ge
 
 ## Codex
 
+Task: codex-41
+Status: ready
+
+**Fit and bind one dinosaur.** Fix item 2 of `docs/tooling-review.md`. Claim `tools/environment/{model.py,README.md}`, `tools/rigging/{fit.py,rig.py,test_selection.py}`, `docs/models.md`, `docs/tooling-review.md` and `docs/handoffs/single-rig.md`. Test the four generated species, fit resume, unknown keys and single-species selection offline. Rebuild a known rig in isolation and compare as in the review. No paid requests or installed asset edits. Run quick, rigtest and locked full suites.
+
 Task: codex-40
-Status: claimed
+Status: done 2026-12-15 (last work commit 37798e5)
 
 **Stop on model generation failures.** Fix item 1 in `docs/tooling-review.md`. Propagate worker failures through the wrapper, preserve good files on interrupted downloads and failed redos, and keep reference images paired with their URLs. Claim `tools/environment/{generate.py,model.py,test_generate.py,README.md}`, `docs/tooling-review.md` and `docs/handoffs/model-generation.md`. Test offline with mixed batches, missing inputs, failed replacements and successful byte comparisons. No paid requests. Re-bake a known asset in isolation and compare, run quick and locked full suites per mandate.
 
