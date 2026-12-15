@@ -136,7 +136,7 @@ Living Paleoart sky and light comparisons, `docs/handoffs/paleoart-sky.md`.
 ## Grok Build
 
 Task: grok-10
-Status: claimed
+Status: done 2026-12-14 (last work commit ff1ee9e)
 
 **Task: two determinism leaks (found by codex-3, `docs/handoffs/living-paleoart.md` Left item 5).** Handoff file: `docs/handoffs/determinism-leaks.md`. Area for your `ACTIVE.md` line: "Determinism: seats and thread runs".
 - **`threadguests` is intermittent in a full suite.** In one full run the guest hashes differed between one and eight threads (`20ab3fcf` vs `e68528da`, money 1344557 vs 1345464) and both matched when the test ran alone. Reproduce it under load (the full suite at `-j 4`, or `-k threadguests` repeated while other tests run; count how often), find the cause (a row kernel loop that breaks the rules in `docs/perf/threads.md`, a GDScript path whose order depends on timing or load, a shared RNG, or the seat choice below) and fix it at the source. Do not loosen the test.

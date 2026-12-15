@@ -1,6 +1,6 @@
 # Determinism: seats and thread runs
 
-Status: open
+Status: done
 
 Two leaks from codex-3 (`docs/handoffs/living-paleoart.md` Left item 5): `threadguests` disagreed under a full suite, and `Seating.assign` salted its empty-vehicle tie with the lead guest's instance id.
 
@@ -49,7 +49,7 @@ After the fix, under load (the other three tests of the same run, plus four `yes
 - Import: `godot --headless --path . --import`, no script errors.
 - Quick tier: `tools/test/run_all.sh -q -j 4`, 17 of 17 passed (1 min 45 s). `interiortest` and `savetest` are in that tier.
 - `-k 'threadguests|rowsum|savetest'` four times on the checked library, beside four `yes` processes. Each run also started `stagedsave` (its flags contain `savetest`) and `threadreserve` (its flags contain `rowsum`). 4 of 4 passed every time: `threadguests`, `threadreserve`, `savetest`, `stagedsave`. One more `threadguests` on ReleaseFast (`NO_BUILD=1 FAST=1`) passed. 0 disagreements.
-- Still to run: the full suite once, `flock ~/.cache/dinopark-agents/suite.lock tools/test/run_all.sh -j 4`.
+- Full suite: `flock ~/.cache/dinopark-agents/suite.lock tools/test/run_all.sh -j 4`, 117 of 117 passed in 10 min 14 s. `threadguests`, `threadreserve`, `savetest`, `seattest` and `interiortest` are in that run.
 
 ## Left
 
