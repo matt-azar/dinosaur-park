@@ -1,10 +1,10 @@
 # Giant sequoia (codex-25)
-Status: open
+Status: done
 
 ## Done
 - 1ad9a05 claimed the tree, its tools, atlas, menu picture, tests and docs.
 - e2e600d added the giant_c prompt and fit dimensions. The fitter reads the same tree set as the reference generator.
-- Packed the sequoia, added the third giant to the near chunks and distant atlas, and expanded treetest to check both atlas sizes, shader count and giant populations.
+- ac96cdf packed the sequoia and baked the shared menu icon, added the third giant to the near chunks and distant atlas, and expanded treetest to check both atlas sizes, shader count and giant populations.
 
 ## Measured
 - Before on dellpc GTX 1660 Ti, Medium showcase with 1,000 guests averaged 8.14 ms, median 7.30, max 23.6, world 0.29. Demo at 600 ticks had habits=2449229189 and money=252300.
@@ -21,12 +21,9 @@ Status: open
 
 ## Tests
 - Baseline `tools/test/run_all.sh -q -j 4` passed 17/17.
-
 - Repeating the fit produced identical PNG and mesh JSON hashes. Checked all 24 new atlas views for coverage. Removing those three rows leaves the original color atlas pixel for pixel. The 600-tick lines matched byte for byte.
 - Clean `godot --headless --path . --import`. Rebuilt the icon with `--demo --bakeicons --only=tree_giant`. Passed `tools/test/run_all.sh -j 4 -k 'treetest|icontest|scenerytest'` (3/3), including giant spacing and Brachiosaurus browsing. Demo counts were 21 araucarias, 13 sequoias and 12 redwoods.
-
-- Final quick tier passed 17/17 at four jobs.
+- Final quick tier passed 17/17 at four jobs. On ac96cdf, `flock ~/.cache/dinopark-agents/suite.lock tools/test/run_all.sh -j 4` passed 117/117 in 8 min 41 s.
 
 ## Left
-- Run the locked full suite.
 - Both versions of rendercount reported three leaked objects and one resource still in use at exit.
