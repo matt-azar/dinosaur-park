@@ -99,6 +99,8 @@ Colors are sRGB. Large surfaces (ground, walls, roofs, foliage, hides, clothes) 
 
 ### Foliage
 
+- Codex, 2026-12-15 (codex-30, pending review). Keep bark solid when walking under a crown. Clear green leaves within 2.25 m of the lens and bring them back to full coverage by 3.25 m on every preset. Check both walk views on the stocked reserve near (257, 68) and (257, 109) meters.
+
 - Codex, 2026-12-15 (codex-26, pending review). Break up the ordinary canopy with the slender dark spires of Italian cypress and the hanging olive sprays of weeping willow. Keep openings between the curtains of leaves so the low fork is visible on foot.
 
 - Codex, 2026-12-15 (codex-25, pending review). Matt asked for a third giant. Give the sequoia a fluted cinnamon trunk with high, crooked limbs under a blunt crown. Keep gaps between the jade sprays so its silhouette stands apart from the pointed redwood and the umbrella of the araucaria.

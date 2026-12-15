@@ -44,6 +44,21 @@ float leaves_left(vec2 xz) {
 	return tree_state(xz).x;
 }
 
+// Fade only nearby leaves through the existing alpha cutout. A fixed screen
+// pattern gives overlapping sprays the same holes, even inside a dense crown.
+// View space follows the current pass, so the sun still sees the whole tree.
+float tree_alpha(vec4 leaf, bool green, vec3 view_pos, vec2 pixel) {
+	float d2 = dot(view_pos, view_pos);
+	if (green && d2 < 3.25 * 3.25) {
+		float coverage = smoothstep(2.25 * 2.25, 3.25 * 3.25, d2);
+		float threshold = fract(52.9829189 * fract(dot(pixel, vec2(0.06711056, 0.00583715))));
+		if (coverage <= threshold) {
+			return 0.0;
+		}
+	}
+	return leaf.a;
+}
+
 // A strained tree's leaves (`leaf`: a green texel) dull and yellow; a dead
 // one has no green left (`keep` set to 0) and the rest, bark and the olive
 // and gray leaves the green test misses, dries to a weathered brown gray.

@@ -47,12 +47,12 @@ void vertex() {
 
 void fragment() {
 	vec4 leaf = texture(albedo_tex, vec3(UV, layer));
-	ALPHA = leaf.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.42;
 	vec3 c = leaf.rgb;
 	// A stripped tree loses its leaves from below first, in clumps, and
 	// what is left is duller. The bark (not green) stays.
 	bool green = c.g > max(c.r, c.b) + 0.01;
+	ALPHA = tree_alpha(leaf, green, VERTEX, FRAGCOORD.xy);
 	if (stripped > 0.01 && green) {
 		float clump = texture(noise_tex, wpos.xz * 0.9 + vec2(wpos.y * 0.7, 0.0)).r;
 		if (clump < stripped * 1.35 - up * 0.65) {
