@@ -6,6 +6,11 @@ config_version=5
 config/name="Dinosaur Park"
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
+boot_splash/bg_color=Color(0.035, 0.05, 0.045, 1)
+boot_splash/show_image=true
+boot_splash/image="res://assets/boot.png"
+boot_splash/stretch_mode=1
+boot_splash/use_filter=true
 
 [audio]
 
@@ -38,6 +43,9 @@ window/vsync/vsync_mode=1
 3d/physics_engine="Dummy"
 
 [rendering]
+
+; Match the title while the first scene changes.
+environment/defaults/default_clear_color=Color(0.035, 0.05, 0.045, 1)
 
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"

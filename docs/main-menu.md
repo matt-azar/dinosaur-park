@@ -12,6 +12,12 @@ Part of the project notes: `CLAUDE.md` is the core and its index says which file
 - The Controls tab (`Menu.CONTROLS`, `_fill_controls`; Matt, 2026-12-12: the old paragraphs were unreadable, then "let the player change hotkeys") is data: a page per way of playing (Park view, Walking, Driving, Helicopter, Nature reserve, Missions), picked by buttons at its top, each a two-column table of key and short action in groups. A row naming a `Keys` action has its key as a button: click it and press a key (`Menu.rebinding`, `_input`, Esc cancels). A key changed shows green, one sharing a key with another action in the same context red with the other named in its tooltip, and "Reset all keys" puts the defaults back. Bindings are in `user://keys.cfg` (only the changed ones). `--title --titlepanel=controls --controlspage=N` for pictures.
 - `--title --titletest` (headless or on screen) must print `TITLETEST PASS`: the menu's entries, a new park from it, and back to the menu. `--title --screenshot=PATH [--frames=N] [--only=SPECIES] [--titlepanel=new|load|exercises|settings]` saves a picture of it.
 
+## Boot screen
+
+Matt asked for Dinosaur Park at startup on 2026-12-15. Codex@dellpc used a single museum plate (`assets/boot.png`) before either the menu or a staged park load. Godot 4.7 draws it during startup with filtered Keep scaling (`application/boot_splash/stretch_mode=1`). There is no timer. Keep the splash and default clear colors in `project.godot` equal to `Title.BG` and `Loading.BG` so the uncovered margins and the frame during the scene change stay dark green.
+
+Godot exports the raw boot PNG automatically. The tracked `.import` skips ordinary texture import so each pack carries it once. Web also writes it as `index.png`. The Web preset shows it while the engine script downloads and colors the progress bar gold. Leave the bottom fifth clear for the bar. Check `titletest` and `titleweb`, then start a [Linux export](desktop-build.md) with no game flags and with `-- --demo`, and open the [web export](web-build.md) over HTTP to see the download screen.
+
 ## Loading
 
 - `main._ready` builds the park in stages and reports each one: `if Loading.stage("island"): await Loading.frame()` (keys, labels and the bar's shares in `Loading.STAGES`; long loops call `Loading.part(fraction)` the same way). `stage` returns true only in a *staged* load, which draws a frame between stages so the loading screen shows and moves; everywhere else `_ready` runs in one go as it always did, so anything awaited in it must do nothing when `Loading.staged` is false.

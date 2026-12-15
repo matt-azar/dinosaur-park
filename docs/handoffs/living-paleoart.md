@@ -26,6 +26,7 @@ Status: open (the style guide is done; the build-out runs as Codex and Grok Buil
 - item-16 (Codex@dellpc, 2026-12-15) used installed dinosaur albedos. No fal charges. Estimated total stays about $24.69 of $50.
 - item-17 (Codex@dellpc, 2026-12-15) baked four more installed hides locally. No fal charges. Estimated total stays about $24.69 of $50.
 - item-19 (Codex@dellpc, 2026-12-15) reused the installed Quetzalcoatlus, goat and pig. No fal charges. Estimated total stays about $24.69 of $50.
+- item-35 (Codex@dellpc, 2026-12-15) used one fal painting for the [boot screen](../main-menu.md#boot-screen), about $0.05. Estimated running total about $24.74 of $50.
 
 ## Tests
 - Docs only, no tests.

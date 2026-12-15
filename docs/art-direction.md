@@ -129,6 +129,7 @@ Colors are sRGB. Large surfaces (ground, walls, roofs, foliage, hides, clothes) 
 
 The interface looks like the plates of a natural-history book: warm paper, ink and one display serif.
 
+- **Boot screen** (Matt, 2026-12-15, design by Codex@dellpc). Frame the Triceratops pair and the park tower in plate paper with a fine ochre rule. Set DINOSAUR PARK below the painting in the title screen’s spaced gold capitals, on one line as on the loading screen. Keep the dark stage visible around the plate at every window shape. See [Boot screen](main-menu.md#boot-screen).
 - **Panels:** plate paper `#f3e7cb`, a thin ochre rule (`#c68a2e`) with a hairline inside it (`#d8c49a`), ink text `#2b231d`. A panel over the 3D view may be slightly see-through, never dark glass.
 - **Type:** a display serif for names and titles (italic, deep teal), a humanist sans for everything else, figures with tabular numerals. Both open-licensed (SIL OFL), checked in under `assets/fonts/` with their licenses. The mock-up used Fraunces and Source Sans 3.
 - **Bars and states:** good is deep teal to jade, warning is umber to ochre, danger is madder red.
