@@ -46,6 +46,41 @@ Ankylosaurus. The comparison covers every walk and run keyframe and every
 vertex weight by joint. See [the review](tooling-review.md#2-make-a-single-dinosaur-fit-lead-to-a-single-usable-rig)
 for tolerances.
 
+## Hunting pose sheets
+
+Codex, 2026-12-15. Run the rig scene with a display after import. On
+`dellpc` use the agent's own folders and the GPU lock.
+
+```bash
+source tools/desktop/pick_gpu.sh
+U="$HOME/.cache/dinopark/agent-user/codex"
+out="$HOME/.cache/dinopark-agents/shots/codex-42"
+XDG_DATA_HOME="$U/data" XDG_CONFIG_HOME="$U/config" XDG_CACHE_HOME="$U/cache" \
+  timeout 20m flock ~/.cache/dinopark-agents/gpu.lock godot --path . tools/rigging/check.tscn -- --poses="$out"
+```
+
+Expect `POSES PASS` and one PNG per hunter. Run the ordinary headless
+`rigtest` separately for gait and foot checks. Each column shows a full
+side view and side and front details at the same frame. The details follow
+the head at fixed magnification. Views follow the model axes, so the
+sideways head of Deinonychus appears in profile in the bottom row.
+
+`check_hunt` seeds each picture run with 42 and advances the real animation
+at 60 Hz. The sheet replays bone transforms from the end of stalk and
+rush, the widest opening and tightest grip of the first snap, the strongest
+sideways pull and the deepest feeding dip. Frame numbers start at one.
+Jaw shows rotation from the local rest pose in degrees, negative for a
+grip past rest. Lip shows the mean distance from rest in millimeters for
+the two yellow points. The tool uses the existing skinning helper, maps
+each point back through the current skull to the rest skull, then applies
+adult scale. Other bone weights can move the lip even at zero jaw angle.
+Inspect the gap between the jaws separately.
+
+After a mesh change check the marks against the lower lip or beak. Both
+projections show both points even when one is hidden. Update `LIPS` in
+`tools/rigging/pose_sheet.gd` if needed. Each rest landmark must find a
+distinct vertex within 0.1 model units. See [the measurements](tooling-review.md#3-show-what-moves-on-the-skin-during-a-pose).
+
 ## People (crowd meshes)
 
 - Saved type IDs select 12 guest meshes and five staff uniforms (the guards' is the ranger's mesh with another picture, a `"tex"` entry in `Person.TYPES`). Each type shares one textured crowd mesh and one draw call. The budget is 1,600 triangles and 1,100 vertices per type. Run `--peopletest` to check the roster and the seated mesh path.

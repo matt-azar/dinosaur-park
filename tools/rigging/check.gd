@@ -6,14 +6,29 @@ extends Node3D
 ## with its trunk to one side of its feet, which leaves about 1%.
 const GAIT_TOLERANCE := 0.015
 
+const PoseSheet = preload("res://tools/rigging/pose_sheet.gd")
+
 var failures := 0
+var output := ""
 
 func _ready() -> void:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--poses="):
+			output = arg.trim_prefix("--poses=")
+			if output.is_empty() or DisplayServer.get_name() == "headless" or DirAccess.make_dir_recursive_absolute(output) != OK:
+				push_error("--poses needs a display and a writable output directory")
+				get_tree().quit(1)
+				return
+	var hunters := 0
 	for species: String in Game.SPECIES:
-		check_species(species)
+		if output.is_empty():
+			check_species(species)
 		if Game.SPECIES[species].diet == "carnivore":
-			check_hunt(species)
-	print("RIGTEST %s (%d species, %d failures)" % ["PASS" if failures == 0 else "FAIL", Game.SPECIES.size(), failures])
+			hunters += 1
+			await check_hunt(species)
+	var test := "RIGTEST" if output.is_empty() else "POSES"
+	var count := Game.SPECIES.size() if output.is_empty() else hunters
+	print("%s %s (%d species, %d failures)" % [test, "PASS" if failures == 0 else "FAIL", count, failures])
 	get_tree().quit(0 if failures == 0 else 1)
 
 
@@ -317,6 +332,11 @@ func check_switch(species: String, animal: DinoModel, sk: Skeleton3D) -> void:
 ## Drive the real pose inputs without advancing the simulation. A watch
 ## sweep must yield to the stalk even with the prey straight ahead.
 func check_hunt(species: String) -> void:
+	var sheet: PoseSheet
+	if not output.is_empty():
+		seed(42)
+		sheet = PoseSheet.new()
+		add_child(sheet)
 	var d := Dinosaur.new()
 	add_child(d)
 	d.data = Game.SPECIES[species]
@@ -334,10 +354,14 @@ func check_hunt(species: String) -> void:
 	const DT := 1.0 / 60.0
 	for i in 60:
 		a.animate(DT, 0.5, false, 0.0, false, DinoModel.Attention.WATCH)
+	if sheet:
+		sheet.sample(a, "Stalk", 60)
 	var low := a._head_pitch > 0.02 and absf(a._head_yaw) < 0.01 and a._curl > 0.02
 	d.stalking = false
 	for i in 45:
 		a.animate(DT, 2.4, false, 0.0, false)
+	if sheet:
+		sheet.sample(a, "Rush", 105)
 	var rush := a._jaw_open > 0.02 and a._head_pitch < 0.0
 	d._route.clear()
 	var gape := 0.0
@@ -345,6 +369,12 @@ func check_hunt(species: String) -> void:
 	var jaw := a._skel.get_bone_pose_rotation(a._jaw)
 	for i in 90:
 		a.animate(DT, 0.0, false, 0.0, false)
+		# The first snap, before the neck recovers for another bite.
+		if sheet and a._hunt_s < 0.60 * a._style.x:
+			if a._hunt_s < 0.35 * a._style.x:
+				sheet.sample(a, "Open", 106 + i, a._jaw_open)
+			else:
+				sheet.sample(a, "Close", 106 + i, -a._jaw_open)
 		gape = maxf(gape, jaw.angle_to(a._skel.get_bone_pose_rotation(a._jaw)))
 		if gape > 0.03 and a._jaw_open < 0.01:
 			shut = true
@@ -359,8 +389,12 @@ func check_hunt(species: String) -> void:
 	for i in 240:
 		a.animate(DT, 0.0, true, 0.0, false)
 		if a._hunt == DinoModel.Hunt.KILL:
+			if sheet:
+				sheet.sample(a, "Pull", 197 + i, absf(a._head_yaw))
 			pull = maxf(pull, absf(a._head_yaw))
 		elif a._hunt == DinoModel.Hunt.FEED:
+			if sheet:
+				sheet.sample(a, "Feed", 197 + i, a._head_pitch)
 			deep = maxf(deep, a._head_pitch)
 			high = minf(high, a._head_pitch)
 	d.state = Dinosaur.State.DRINK
@@ -369,5 +403,9 @@ func check_hunt(species: String) -> void:
 	if not low or not rush or not shut or pull < 0.04 or deep - high < 0.15 or a._hunt != DinoModel.Hunt.NONE:
 		failures += 1
 		push_error("%s missed a hunting pose" % species)
+	if sheet:
+		if not await sheet.save(a, d.data, output.path_join(species + ".png")):
+			failures += 1
+		sheet.free()
 	d.free()
 	prey.free()

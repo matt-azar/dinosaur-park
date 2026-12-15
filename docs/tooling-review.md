@@ -58,11 +58,30 @@ I compared that output to the installed model with `rig.read_mesh`. All three PN
 
 ## 3. Show what moves on the skin during a pose
 
-[check.tscn](../tools/rigging/check.tscn) already measures gait symmetry, planted feet on grades, braking and transitions. Keep those checks. [check_hunt](../tools/rigging/check.gd) drives a real Dinosaur through the sequence and measures jaw rotation and head motion. A rotating bone can pass while the mouth stays closed. [Codex-27](handoffs/living-paleoart.md) reported that four of six hunter models lacked a separate lower jaw. The lineup in [main.gd](../scripts/main.gd) offers walk, run, graze, sleep, roar and idle. An unknown mode falls through to idle.
+**Pose sheets completed in codex-42, 2026-12-15.** The [rig scene](../tools/rigging/check.tscn)
+can now record the six hunting poses during the same sequence it tests.
+See [the capture command and measurement method](models.md#hunting-pose-sheets).
+Two runs on the GTX 1660 Ti produced identical PNGs and logs.
 
-Add a pose sheet to the rig scene using the same sequence as the test. Capture side and front views at fixed samples for stalk, rush, greatest opening, closure, pull and feed. Drive [DinoModel.animate](../scripts/entities/dino_model.gd) so the sheet includes smoothing and the actual layered motion. Pair each image with jaw angle and displacement of marked lower-lip vertices relative to the skull. Show a closed mesh as a modeling limitation. Do not tune the animation to make the angle larger just to pass.
+Codex measured the first snap at 60 Hz. Each pair lists opening then
+closure. Lip is the mean displacement of two marked vertices from rest
+in skull coordinates. Its magnitude depends on the chosen vertices and
+their skin weights. It cannot establish that the jaws separated.
 
-For binding, overlay `rig.skeleton` and the four weights from `bind` on the rest mesh. The fitter divides the lowest 4% on each side into front and hind samples even for a biped. Check for empty groups and label the estimates by anatomy before suggesting `FEET` landmarks. Compare a biped and a quadruped. Run `tools/test/run_all.sh -j 4 -k rigtest` after import. The visual check still needs an artist to judge silhouette and contact.
+| Hunter | Frames | Jaw (degrees) | Lip (mm) | Visible result |
+|---|---|---|---|---|
+| Deinonychus | 113 / 126 | 8.0 / 0.0 | 9.2 / 15.5 | The narrow slit changes little. The lip moves even at zero hinge angle. |
+| Deinosuchus | 119 / 142 | 6.8 / 0.0 | 37.1 / 0.2 | The tooth line stays shut. |
+| Allosaurus | 117 / 135 | 8.9 / 0.0 | 173.9 / 0.2 | The snout deforms substantially with no visible gap. |
+| Quetzalcoatlus | 115 / 129 | 4.9 / 0.0 | 1.3 / 0.1 | The beak stays shut. |
+| Spinosaurus | 115 / 132 | 15.4 / −10.2 | 61.0 / 40.3 | The opening narrows but the teeth remain apart. |
+| Tyrannosaurus | 118 / 138 | 22.8 / −10.3 | 125.2 / 56.4 | The opening narrows but the teeth remain apart. |
+
+Only the last two show a clear change in gape. Review the other four
+meshes and bindings before increasing any hinge angle. The sheets show
+free motion, so an artist still needs to judge contact with prey in play.
+
+**Remaining binding work.** For binding, overlay `rig.skeleton` and the four weights from `bind` on the rest mesh. The fitter divides the lowest 4% on each side into front and hind samples even for a biped. Check for empty groups and label the estimates by anatomy before suggesting `FEET` landmarks. Compare a biped and a quadruped. Run `tools/test/run_all.sh -j 4 -k rigtest` after import. The visual check still needs an artist to judge silhouette and contact.
 
 ## 4. Make resume decisions follow the inputs
 
