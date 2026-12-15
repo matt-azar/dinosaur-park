@@ -107,7 +107,7 @@ Hints for `Suits:` and for the items you add, not assignments. The coordinator r
 Ranked, top first (coordinator, 2026-12-15 19:00 UTC). Ids `item-N` and the older `pool-N` are all one list.
 
 ### item-26 · finish the vehicle work: people, buildings, guests yielding, the jeep camera
-State: open
+State: claimed 2026-12-15 · Grok Build@dellpc
 Needs: dellpc
 Suits: Grok Build
 
