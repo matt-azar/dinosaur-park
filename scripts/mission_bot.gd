@@ -26,6 +26,7 @@ var _last_print := -1
 var _after := 0
 var _paused := 0
 var _from := Vector3.ZERO
+var _paused_at := 0.0
 var _shoot := false
 var _foe: Dinosaur = null
 var _foe_was := Vector3.ZERO
@@ -289,16 +290,20 @@ func _process(_delta: float) -> void:
 		_held = true
 		_run(true)   # running is the default on foot (Shift crouches)
 		if _pause:
-			_key(KEY_SPACE, true)
-			_key(KEY_SPACE, false)
+			# Space jumps on foot. Use the same Pause button as the player.
+			var hud := get_parent().get("hud") as Hud
+			hud._speed_buttons[0].pressed.emit()
 	if _pause:
 		# Paused he must stand still (he walked on a stopped clock until 2026-12-12).
 		_paused += 1
 		if _paused == 2:
 			_from = pl.position
+			_paused_at = ms.elapsed
 		elif _paused == 180:
-			print("BOT PAUSE %s: moved %.2f m in three seconds paused, clock %.2f" % ["ok" if pl.position.distance_to(_from) < 0.01 else "FAULT", pl.position.distance_to(_from), ms.elapsed])
-			get_tree().quit()
+			var moved := pl.position.distance_to(_from)
+			var stopped := Game.speed == 0.0 and ms.elapsed == _paused_at and moved < 0.01
+			print("BOT PAUSE %s: moved %.2f m in three seconds paused, clock %.2f" % ["ok" if stopped else "FAULT", moved, ms.elapsed])
+			get_tree().quit(0 if stopped else 1)
 		return
 	_low = minf(_low, pl.health)
 	if _shoot and _defend(pl):
