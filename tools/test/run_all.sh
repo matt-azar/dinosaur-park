@@ -237,7 +237,8 @@ refresh_class_cache() {
 # symlink. .godot is the tree's own, shared the way a run on "." already shares it.
 make_view() {
 	local view=$1 entry base
-	mkdir -p "$view/bin"
+	# Include the shared class cache even on the first run in a fresh clone.
+	mkdir -p "$view/bin" .godot || return 1
 	shopt -s nullglob
 	for entry in "$PWD"/* "$PWD"/.[!.]* "$PWD"/..?*; do
 		base=$(basename "$entry")
@@ -260,7 +261,7 @@ if [ -z "${NO_BUILD:-}" ]; then
 fi
 if [ -z "${FAST:-}" ]; then
 	VIEW=$OUT/view
-	make_view "$VIEW"
+	make_view "$VIEW" || exit 1
 	(set +m; capture "$OUT/native-safe.log" native/build.sh --safe "$VIEW/bin") &
 	wait "$!" || { cat "$OUT/native-safe.log"; echo "The checked native library did not build."; exit 1; }
 	PROJECT=$VIEW
