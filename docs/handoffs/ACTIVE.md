@@ -10,6 +10,5 @@ Who is working on what, so two agents never edit the same files at once. Every a
 Line format: `- YYYY-MM-DD · agent · area · files · handoff`
 
 ## Claimed
-- 2026-12-15 · Codex · codex-29 GPU playtest · local override.cfg and .godot/codex29* drivers, `scripts/ui/hud.gd`, `scripts/hover_test.gd`, `docs/concepts/advisers-ui.md` for clipped build hints, `scripts/ui/survival_hud.gd` and `docs/concepts/survival.md` for survival labels · docs/playtest/2026-12-15-codex.md
 
 - 2026-12-14 · animation overhaul (outside agent, reviewed by Claude; code on `dev`) · dinosaur foot placement, gaits, neck and tail lag, vehicle wheels: waiting on Matt's live check in walk mode and benchmarks on `dellpc` and `mjapc`, no agent working on it now. Ask Matt before changing how these look · `scripts/entities/dino_model.gd`, `dino_feet.gd`, `wheel_set.gd`, `owner_body.gd`, `scripts/util/bone_ik.gd` · `docs/handoffs/animation-overhaul.md`
