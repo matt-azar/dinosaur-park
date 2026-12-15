@@ -86,7 +86,7 @@ Matt, 21:51 UTC: Codex has shown it knows its way around this codebase, so it ge
 ## Codex
 
 Task: codex-43
-Status: ready
+Status: claimed
 
 **Binding review.** Finish the binding part of item 3 in `docs/tooling-review.md`. Show the rest skeleton and skin weights from the existing binder, check foot landmark estimates by anatomy and handle empty groups. Compare a biped and a quadruped offline. Keep runtime code, installed assets and binding outputs unchanged. Claim `tools/rigging/{fit.py,rig.py,inspect_bind.py,test_selection.py}`, `docs/models.md`, `docs/tooling-review.md` and `docs/handoffs/binding-review.md`. Check pictures, offline selection and rerig comparisons, import, quick, rigtest and locked full suites.
 
