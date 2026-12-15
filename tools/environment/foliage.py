@@ -26,7 +26,7 @@ CROWNS = {
     "cycad_b": (1.8340, 1.9028, 1.1776, 1.4608),
     "broadleaf_a": (3.2156, 3.2156, 2.6894, 2.6894),
     "broadleaf_b": (1.9427, 1.9427, 2.2441, 2.2441),
-    "broadleaf_c": (3.0, 3.0, 2.8, 2.8),
+    "broadleaf_c": (2.4, 2.4, 2.3, 2.3),
 }
 
 
@@ -93,7 +93,7 @@ def tree_layers(source, size):
         # the top of the dome where they were.
         radius = np.hypot(points[:, 0] - center[0], points[:, 2] - center[2])
         drape = np.clip((radius - 0.18) / 0.26, 0, 1)
-        points[:, 1] -= drape * np.interp(points[:, 1], [0, 0.36, 0.55, 1], [0, 0.24, 0.17, 0])
+        points[:, 1] -= drape * np.interp(points[:, 1], [0, 0.36, 0.55, 1], [0, 0.14, 0.10, 0])
     if cypress:
         # The mesh flares into a flat collar just above the trunk. Taper
         # that ring into the lowest sprays of the narrow crown.
@@ -131,6 +131,9 @@ def tree_layers(source, size):
     tile = 160 if ordinary else 320
     if painted:
         strokes = crown_strokes(source, tile)
+        if name == "broadleaf_c":
+            # Let the long strokes show through the merged texture mipmaps.
+            strokes = strokes * 2.4
     atlas = np.zeros((tile * 3, tile * 4, 4), dtype=np.uint8)
     rows, indices, distant = [], [], []
     for direction, (horizontal, vertical, depth) in enumerate([(0, 1, 2), (2, 1, 0), (0, 2, 1)]):
