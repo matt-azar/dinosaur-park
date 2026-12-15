@@ -21,7 +21,7 @@ const ROW := 21.0
 const BAR := 130.0
 const COMPASS_W := 420.0
 const COMPASS_SPAN := deg_to_rad(120.0)   # what the strip shows, side to side
-const HOTBAR_TOP := BOTTOM + 54.0 + 26.0  # the prompt sits above this
+const HOTBAR_TOP := BOTTOM + 54.0 + 26.0
 
 const INK := Color(0.96, 0.95, 0.9)
 const DIM := Color(0.78, 0.8, 0.76, 0.85)
@@ -37,6 +37,7 @@ const VITALS := [
 var _font: Font
 var _t := 0.0
 var hud: Hud   # for the status bar's width, which the compass keeps clear of
+var hotbar_top := HOTBAR_TOP   # the prompt sits above all supply rows
 
 
 func _ready() -> void:
@@ -96,16 +97,16 @@ func _vitals(pl: Player) -> void:
 	var line := stance if pl.busy == "camp" or pl.on_lookout() else "%s, visible from %s" % [stance, Units.dist(seen)]
 	var warn := Color(0.55, 0.9, 0.5).lerp(Color(1.0, 0.5, 0.35), clampf((seen - 10.0) / 40.0, 0.0, 1.0))
 	_text(box.position + Vector2(10, 20), line, 14, warn if pl.busy == "" else DIM)
-	# What ails him, stacked above the box (Ailments).
-	var ails := Ailments.status(pl)
-	for i in ails.size():
-		var row: Array = ails[ails.size() - 1 - i]
+	# Leave the stance line free for long distances and crouching.
+	var status := Ailments.status(pl)
+	if pl.torch_on:
+		status.append(["Torch", GOLD])
+	for i in status.size():
+		var row: Array = status[status.size() - 1 - i]
 		var w := _font.get_string_size(String(row[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 20.0
 		var r := Rect2(box.position.x, box.position.y - 26.0 * (i + 1), w, 22.0)
 		draw_rect(r, BACK)
 		_text(r.position + Vector2(10, 16), String(row[0]), 14, row[1])
-	if pl.torch_on:
-		_text(box.position + Vector2(box.size.x - 10, 20), "Torch", 13, GOLD, HORIZONTAL_ALIGNMENT_RIGHT, 0.0)
 	for i in 4:
 		var y := box.position.y + 32.0 + ROW * i
 		var v: float = clampf(vals[i], 0.0, 1.0)
@@ -173,23 +174,36 @@ func _hotbar(pl: Player) -> void:
 		"%s drink: %d / %d" % [Keys.short("sip"), int(p.get("water", 0)), Survival.CANTEEN],
 		"Wood %d / %d" % [int(p["wood"]), Camp.WOOD_MOST], "%s bandage: %d" % [Keys.short("bandage"), int(p.get("bandage", 0))],
 		"%s inventory" % Keys.short("inventory"), "%s use" % Keys.short("use")])
-	# Centered, but clear of the vitals box and the minimap in a narrow window
-	# (the desktop tiling the game beside another, 2026-12-12): closer spacing
-	# first, then as far right of the vitals as it fits.
+	# Keep each key with its count. In a tiled window even the closer
+	# spacing can overflow onto the vitals or the map.
 	var left := 12.0 + 64.0 + BAR + 46.0 + 16.0
 	var right := size.x - 250.0
-	var row := ""
-	var tw := 0.0
-	var rx := 0.0
-	for gap: String in ["      ", "   "]:
-		row = gap.join(parts)
-		tw = _font.get_string_size(row, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
-		rx = (size.x - tw) * 0.5
-		if rx >= left and rx + tw <= right:
-			break
-		if tw <= right - left:
-			rx = clampf(rx, left, right - tw)
-			break
+	hotbar_top = HOTBAR_TOP
+	var row := "      ".join(parts)
+	var tw := _font.get_string_size(row, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+	if tw <= right - left:
+		_supply_row(row, tw, y0, left, right)
+		return
+	# Fill from the bottom so the last shortcuts stay by the slots.
+	row = ""
+	tw = 0.0
+	for i in range(parts.size() - 1, -1, -1):
+		var next := parts[i] if row.is_empty() else parts[i] + "   " + row
+		var w := _font.get_string_size(next, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+		if w > right - left and not row.is_empty():
+			_supply_row(row, tw, y0, left, right)
+			y0 -= ROW
+			hotbar_top += ROW
+			row = parts[i]
+			tw = _font.get_string_size(row, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+		else:
+			row = next
+			tw = w
+	_supply_row(row, tw, y0, left, right)
+
+
+func _supply_row(row: String, tw: float, y0: float, left: float, right: float) -> void:
+	var rx := clampf((size.x - tw) * 0.5, left, maxf(left, right - tw))
 	draw_rect(Rect2(rx - 8, y0 - 24, tw + 16, 20), BACK)
 	_text(Vector2(rx, y0 - 9), row, 13, DIM)
 
