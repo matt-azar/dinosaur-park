@@ -72,7 +72,7 @@ Matt, 21:51 UTC: Codex has shown it knows its way around this codebase, so it ge
 ## Codex
 
 Task: codex-13
-Status: ready
+Status: claimed
 
 **Regular trees as good as the giants.** Matt, 2026-12-15 01:21 UTC, finds the six ordinary trees jagged and flat. Compare conifers, cycads and broadleaves with both giants in the five art-direction cameras and a wider overview, Low and Medium, strategy and first person. Check the source references, tile resolution, layer count and bending, alpha edges, normals and leaf lighting. Improve all six without degrading the giants. Regenerate through `tools/environment/model.py` if needed (fal limits $25 per task, $50 total with $19.30 spent). Bake matching distant views again. Keep merged near chunks, LOD, draw calls and the Low near-tree GPU budget (1–5 ms in `docs/perf/rendering.md`, mostly cutout overdraw).
 
