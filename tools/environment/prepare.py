@@ -18,6 +18,7 @@ from cutaways import refine
 from simplify import simplify
 from high_post import build_post
 from foliage import build_tree
+from generate import TREES
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "rigging"))
 from rig import read_mesh
@@ -94,6 +95,7 @@ SPECS = {
     # Giant trees (2026-12-10): the height sets the size, crowns begin about 9 m up.
     "giant_a": (8.0, 16.0, 8.0, 420),
     "giant_b": (6.5, 19.0, 6.5, 420),
+    "giant_c": (8.5, 18.0, 8.5, 420),
     # Decorations (2026-12-10). Not for clean.py: it would take the plants for growth.
     "garden": (3.8, 0, 3.8, 1500),
     "flower_garden": (5.8, 0, 5.8, 1600),
@@ -214,7 +216,7 @@ def build(stage, name):
     if name == "high_post" and not source.exists():
         build_post(stage, PROPS.index(name), budget)
         return
-    if name.endswith(("_a", "_b")):
+    if name in TREES:
         build_tree(source, OUT, np.array([width, height, depth]))
         return
     pos, norm, uv, indices, lod, image = reduce_mesh(source, budget, DETAIL.get(name))
@@ -263,7 +265,7 @@ def build(stage, name):
         "vertices": rows.round(6).tolist(),
         "indices": indices.reshape(-1, 3)[:, ::-1].ravel().tolist(),
         "texture": "furniture" if prop else name,
-        "tree": name.endswith(("_a", "_b")),
+        "tree": False,
     }
     doc["lod"] = lod[:, ::-1].ravel().tolist()
     # Buildings merged into one mesh by the game keep their distant indices.

@@ -99,6 +99,8 @@ Colors are sRGB. Large surfaces (ground, walls, roofs, foliage, hides, clothes) 
 
 ### Foliage
 
+- Codex, 2026-12-15 (codex-25, pending review). Matt asked for a third giant. Give the sequoia a fluted cinnamon trunk with high, crooked limbs under a blunt crown. Keep gaps between the jade sprays so its silhouette stands apart from the pointed redwood and the umbrella of the araucaria.
+
 - **Massed shapes:** clumps with a lit side and a shade side, like brush-painted masses, not hundreds of separate leaf cards. Lit leaves in leaf green with ochre on the tips, shade in jade and deep teal. No lime.
 - Codex, 2026-12-14 (codex-15, pending review). Follow the giants’ layered fal crowns. Keep the wide, high umbrella of stone pine distinct from the whorled spire of Norfolk Island pine. Pair the arching fronds of Japanese sago with the forked Eastern Cape giant cycad. The Indian laurel fig has a low fork and a spreading crown, the southern magnolia an upright oval with cream flowers.
 - **Distance simplifies:** far trees are fewer, larger shapes, lighter and cooler with the haze.
