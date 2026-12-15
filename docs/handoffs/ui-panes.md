@@ -14,7 +14,7 @@ Share of a 1600 x 900 picture of the showcase that differs from the `--nohud` pi
 0.92 paper, 8 px corner radius, icons with no labels, the window's top at 64 px, F1.
 
 ## Tests
-`tools/test/run_all.sh -k 'scrolltest|keytest|menutest|managertest|maptest|icontest|achievetest|paleo|measuretest'`, the quick tier and the full suite.
+`tools/test/run_all.sh -k 'scrolltest|keytest|menutest|managertest|maptest|icontest|achievetest|paleo|measuretest'`, the quick tier, and the full suite (117 of 117, 6 min 14 s on 4 cores).
 
 ## Left
 - `docs/art-direction.md` ("The interface: museum plates", Panels) should say rounded 8 px corners and 92% paper; that file was claimed by Codex (codex-13) at the time, so it was not touched.
