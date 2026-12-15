@@ -234,7 +234,7 @@ Living Paleoart sky and light comparisons, `docs/handoffs/paleoart-sky.md`.
 ## Grok Build
 
 Task: grok-21
-Status: ready
+Status: claimed
 
 **grok-21, the rest of Low's slow frames on the showcase (coordinator, 2026-12-15 06:50 UTC, from Matt's `mjapc` rerun on dev 44257db, `./play --benchmark=0`).** Handoff file: `docs/handoffs/low-tail.md`. grok-11's fix held there: the livestock-tick hitch and the exhibit-shot stall are gone. But the 1% low is still 24-26 fps, under the 30 the rules require. (1) A second first-time stall of 113-173 ms, almost always in the sweep shot, on a frame that also shows a `[livestock (inner) draw]` of about 5 ms: find what is drawn or built for the first time there (a shader variant, a mesh or texture first seen, a livestock kind's first drawing) and move it under the loading screen as grok-11 did for the glide. (2) Even without that stall, the slowest 1% of frames on Low are 35-40 ms: rank what makes them (`--framecost`, the benchmark's CSV, `[... draw]` and `[... tick]` lines) and fix the biggest at the source. Reproduce on `dellpc`'s Intel UHD 630 as well as the NVIDIA card, since the Intel chip is closer to `mjapc` (say which each figure is from), under the GPU lock. The rerun on `mjapc` stays Matt's: give him the command in the handoff. Simulation stays as it is unless a cause is in the tick (then `TICKS` before and after, coordinator review).
 
