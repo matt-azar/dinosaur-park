@@ -58,3 +58,9 @@ The compass turns with the camera. Its longer madder point shows north against a
 `Minimap._paint_rows` uses the world palette for elevation, depth and cell features. Keep the terrain subdued so red and yellow dinosaurs, the mission marks and the five overlays read at 208 px. Overlay hues follow `LEGEND`. The map refreshes six rows a frame for two passes after changes, then one row a frame. Viewing still surveys up to 150 path cells per frame while shown.
 
 Measured on dellpc (codex-10): COST ui 0.54 to 0.43 ms on the showcase with 1,000 guests and the guests overlay, a full repaint pass of the 192-cell map 45.6 to 32.5 ms (spread over frames), three more canvas draws a shot. Check `--demo --measuretest` for the compass, `--demo --speed=4 --maptest` for overlays and `--showcase --map=staff,large` for overlapping reach circles.
+
+### Adviser portraits (Codex, 2026-12-14, codex-11, pending review)
+
+`Portrait.PICTURES` maps the two `Advisor.icon()` keys to original painted plates under `assets/portraits/`. Each 256 px PNG includes its rounded ochre edge. Keep the `.png.import` settings for mipmaps so one texture per adviser works from the 22 px notification to the 112 px welcome. Each face draws one square from the upper left and leaves the pointer to its parent. The game no longer builds a viewport or reads pixels back for each new size.
+
+Compare the 40 px advice cards with windows closed, then `--demo --window=manager` (72 px) and `--demo --window=research` (40 px, 56 px on Advice). Check at all four interface sizes. Run `tools/test/run_all.sh -k 'managertest|paleo|menutest|scrolltest' -j 4` for adviser and panel behavior including hover.
