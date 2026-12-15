@@ -13,8 +13,8 @@ enum { G_GRASS, G_DIRT, G_SAND, G_ROCK, G_PAVING }
 ## white paint (awning stripes, sign pictures), darker is dark paint. S_SIGN
 ## and S_SIGN2 are atlases of sign pictures (MeshBuilder.add_sign).
 enum { S_PLAIN, S_WOOD, S_BRICK, S_SHINGLE, S_METAL, S_STONE, S_STRIPE, S_GLASS,
-	S_PLASTER, S_TILE, S_CONCRETE, S_THATCH, S_LEAF, S_CANVAS, S_SIGN, S_SIGN2 }
-const SURFACE_LAYERS := 16
+	S_PLASTER, S_TILE, S_CONCRETE, S_THATCH, S_LEAF, S_CANVAS, S_SIGN, S_SIGN2, S_STRATA }
+const SURFACE_LAYERS := S_STRATA + 1
 ## Sign pictures (cells of the S_SIGN / S_SIGN2 atlases, 4 x 4 each): white
 ## (or dark) paint on the board's own color. Pass one to MeshBuilder.add_sign.
 enum { SIGN_TEXT, SIGN_TITLE, SIGN_FOOD, SIGN_DRINK, SIGN_GIFT, SIGN_WC, SIGN_BONE, SIGN_EGG,
@@ -214,7 +214,7 @@ static func _hash(x: int, y: int) -> int:
 ## Grayscale detail for buildings, vehicles and fences: mid-gray (128) leaves
 ## the vertex color as it is; darker and lighter shade it (with surface
 ## detail on, the shader also bumps the surface by it: dark is recessed). One
-## tile is 2 m. The last two layers are the sign atlases (see _paint_signs).
+## tile is 2 m. Signs and placed stone use explicit UVs for their paint.
 static func surface() -> Texture2DArray:
 	if _cache.has("surface"):
 		return _cache["surface"]
@@ -326,12 +326,43 @@ static func surface() -> Texture2DArray:
 			elif band == 15 or band == 31:
 				v = 182
 			layers[S_CANVAS][i] = clampi(v, 0, 255)
+	_strata(layers[S_STRATA])
 	_paint_signs(layers[S_SIGN], layers[S_SIGN2])
 	var images: Array[Image] = []
 	for a in layers:
 		images.append(Image.create_from_data(s, s, false, Image.FORMAT_L8, a))
 	_cache["surface"] = _array(images)
 	return _cache["surface"]
+
+
+## Tapered strokes across the beds, then broken seams with a pale mineral lip.
+## Wrap both ends so the same tile can meet itself around the stone.
+static func _strata(pixels: PackedByteArray) -> void:
+	var s := SURFACE_SIZE
+	pixels.fill(126)
+	for i in 176:
+		var seam := i >= 160
+		var x := _hash(i, 11) % s
+		var y := _hash(i, 29) % s
+		var length := 10 + _hash(i, 5) % 50
+		var width := 2 if seam else 2 + _hash(i, 7) % 10
+		if i >= 96 and not seam:
+			length = 3 + length / 4
+			width = 1 + width / 4
+		var slope := (_hash(i, 17) - 128) * 0.001
+		if seam and i % 4 == 0:
+			slope += 1.2
+			length /= 2
+		var value := 108 if _hash(i, 23) < 128 else 133
+		if seam:
+			value = 86
+		for j in length:
+			var t := float(j) / length
+			var edge := y + roundi(slope * j + 2.0 * absf(t - 0.4))
+			var depth := ceili(width * minf(1.0, minf(t * 4.0, (1.0 - t) * 2.0)))
+			for k in depth:
+				var index := posmod(edge + k, s) * s + (x + j) % s
+				pixels[index] = 140 if seam and k == 1 else value
 
 
 # --- Signs -------------------------------------------------------------------
