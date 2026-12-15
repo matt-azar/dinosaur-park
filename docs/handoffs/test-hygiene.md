@@ -1,5 +1,5 @@
 # Test hygiene (codex-44)
-Status: open
+Status: done
 
 ## Done
 
@@ -7,7 +7,7 @@ Status: open
 - `2a7a2a2` Render count now frees its off-tree Benchmark in `_exit_tree`, including when the window closes early.
 - The timing subagent traced `stock_move` to `jobs.each` and reviewed how to count all its work on one thread. Read-only, no separate measurements.
 - `3a7c3c1` Dinotest now measures both livestock loops on the calling thread. The test logs CPU and elapsed time and restores the previous thread count after each loop.
-- The suite rejects Godot exit diagnostics for leaked ObjectDB instances or resources still in use, even after a PASS line.
+- `b68cbcd` The suite rejects Godot exit diagnostics for leaked ObjectDB instances or resources still in use, even after a PASS line.
 
 ## Measured
 
@@ -42,4 +42,4 @@ Exit guard checked with `bash -n tools/test/run_all.sh` and by replaying the two
 
 ## Left
 
-The artificial one-spot release has one very expensive step (1.19 seconds elapsed even alone). This is a mean cost guard, not a hitch limit. Livestock simulation changes are outside this task.
+The artificial one-spot release has one very expensive step (1.19 seconds elapsed even alone). The budget guards the mean and leaves individual hitches visible in the log. Livestock simulation changes are outside this task.

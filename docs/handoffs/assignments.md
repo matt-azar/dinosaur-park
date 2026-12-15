@@ -149,8 +149,13 @@ Matt: Codex has shown it knows its way around this codebase, so it gets signific
 
 ## Codex
 
+Task: codex-45
+Status: ready
+
+**Walk placement with one Tab and one left click.** Take Matt's first named ask under the Codex mandate. In parallel, reproduce through real window input on dellpc under the GPU lock, trace the marker and click handling, and extend `--walktest` to drive the player input path. Fix the cause and verify before and after. Claim `scripts/build_tool.gd`, the walk test in `scripts/main.gd`, `docs/concepts/owner.md` and `docs/handoffs/walk-placement.md`. Check claims before adding UI or camera files. Run import, quick, walktest, keytest and the locked full suite.
+
 Task: codex-44
-Status: claimed
+Status: done 2026-12-15 (last work commit b68cbcd)
 
 **Test hygiene.** Follow the coordinator's brief in `docs/handoffs/test-hygiene.md` for exit leaks and dinotest under load. Claim that handoff, `scripts/render_count.gd`, the dinotest line of `tools/test/run_all.sh`, its test script and any unclaimed cleanup sites before editing. Check verbose exits headless and under the GPU lock, timing alone and under load, import, quick, targeted tests and the locked full suite.
 
