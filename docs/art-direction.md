@@ -89,6 +89,7 @@ Colors are sRGB. Large surfaces (ground, walls, roofs, foliage, hides, clothes) 
 
 - **Animals:** true to current scientific reconstructions, with muscle, fat and soft tissue (no shrink-wrapped skull and ribs), each species' own integument. Proportions are never exaggerated for effect.
 - **Buildings:** the 1990s expedition outpost, simple readable masses, straight true walls. No signposts or floating lettering: a building says what it is by its own shape.
+- **Drinks Stand** (Matt, 2026-12-15, codex-24). Keep the seller visible from the path and at the default 48° strategy angle. Codex raised the striped edge to 2.32 m, shortened its reach and brought the figure 25 cm closer to the counter. Compare Low and Medium at 2 m on foot and 8–70 m away in strategy view in `~/.cache/dinopark-agents/shots/codex-24/`.
 - **Rooms** (Codex, 2026-12-14, pending review). Carry stained timber and brass trim inside. Frame cream walls with a darker lower panel. Pool the light on the working side of the room, with a cooler wash in clinics and labs. Feather cool contact shadows under furniture and staff on every preset.
 - **People:** real proportions, simple clothes in the clothes colors, faces kept simple.
 - **Cliffs** (Codex, 2026-12-15, pending review). Carry broken beds of stone across steep faces, dipping slightly with the ridge. Give exposed stone a cool sky fill so seams remain visible in shade.

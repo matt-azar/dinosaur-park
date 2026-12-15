@@ -52,7 +52,7 @@ const ROOMS := {
 ## server stands in the building's model.
 const COUNTERS := {
 	"food_stand": {"key": "food", "at": Vector3(0.0, 0.18, -0.1), "yaw": 0.0},
-	"drinks_stand": {"key": "drinks", "at": Vector3(0.0, -0.26, 0.0), "yaw": 0.0},
+	"drinks_stand": {"key": "drinks", "at": Vector3(0.0, -0.26, 0.25), "yaw": 0.0},
 }
 ## Room key -> who works there (`type`: a Person type, -1 = an adult in plain
 ## clothes with the room's shirt), the room's size (width, height, depth in
