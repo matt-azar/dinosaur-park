@@ -6,16 +6,31 @@ Status: open
 
 - Codex@cloud-2df1 claimed item-29 in `2e44ae2d`.
 - `81890872` added the holdout subagent's independent questions, shared scoring for shipped and newly built models, and corrected the history note in `docs/dave.md`. The answers and UI subagents audited the game code. Ranked findings follow below.
+- `f38bf3d6` recorded the ranked audit and the baseline.
 - `68a9ae4b` fixed scrolling and Manager availability, emphasized the newest exchange, kept Show me on answers without an advice destination, and exercised the real question box (UI subagent).
-- Corrected construction tools and costs, connected gate checks, attendance and project slots. Added exact animal lookups, saved follow-ups, direct name requests and a moving Show me target.
+- `daedac38` recorded the keyboard and history checks.
+- `c8fceef8` corrected construction tools and costs, connected gate checks, attendance and project slots. Added exact animal lookups, saved follow-ups, direct name requests and a moving Show me target.
+- Trained the 59-topic head, integrated the new answers, updated live queries, added comparisons, nearby searches and conversational follow-ups, and expanded the tests and guide. The questions, answers, guidance, classifier and validation subagents contributed patterns, audits, development probes, and drafts for the park, modes, animal and finance answers.
 
 ## Measured
 
-The shipped head scored 194/198 on TESTS, 66/72 on FRESH and 49/84 on HOLDOUT. One correct FRESH prediction fell below the confidence threshold. HOLDOUT includes 56 questions on existing intents (49 correct) and 28 on seven topics without dedicated intents (zero possible matches). The metric measures topic choice before the game's follow-up and ownership rules.
+The same top-intent scorer ran on the original and new heads. The game subsequently resolves exact requests and follow-ups. None of the updated head's correct predictions fell below the 0.45 threshold. One correct FRESH prediction did before.
+
+| Questions | Before | After |
+| --- | ---: | ---: |
+| TESTS | 194/198 (98.0%) | 197/198 (99.5%) |
+| NEW_TESTS | 13/91 (14.3%) | 91/91 (100%) |
+| FRESH | 66/72 (91.7%) | 69/72 (95.8%) |
+| HOLDOUT | 49/84 (58.3%) | 80/84 (95.2%) |
+
+On HOLDOUT's existing topics Dave went from 49/56 to 53/56. He went from 0/28 to 27/28 on seven new topics. The new head has 626 name forms including 18 paleontology studies. It grew from 222,412 to 252,997 bytes. The word table is unchanged. The in-game parity check took 2.47 ms per question in the candidate run, with another test running at the same time.
 
 ## Choices made
 
-Freeze the questions before changing the classifier. Report individual misses only for TESTS. Keep the new set out of training and vocabulary selection. Use the same sets and labels for the before and after comparison. The baseline build ran in a temporary directory and left both shipped binaries unchanged.
+- Freeze the new independent set before tackling the classifier. Keep TESTS and FRESH unchanged. Report individual misses only for the two development sets. The 180 and 200 extra questions contributed by the subagents guided development and are excluded from the accuracy table.
+- Exclude normalized evaluation questions from training. Drop conflicting labels. Check all names at build time. Recognize rare terms like “spay” before spelling correction and share existing vectors for them. Use the word table as shipped and keep the same network size apart from one additional input for named studies.
+- Keep the current Manager actions and three saved exchanges. Work only on demand. Short references use saved questions. Follow individual animals by number on click and use straight-line distance from the camera for nearby searches. Reread the park's books without consuming the daily kitchen rebate. Reuse the Manager's lodge payback calculation.
+- Other modes are informational. No new buttons, player actions, model services, changes to the tick or changes to park files.
 
 ## Tests
 
@@ -24,6 +39,8 @@ Freeze the questions before changing the classifier. Report individual misses on
 - The first Godot import failed to load two fonts. Repeating `tools/setup.sh` succeeded and `NO_BUILD=1 tools/test/run_all.sh -k asktest` passed on the shipped head.
 - UI stage passed Godot import, 18/18 quick checks and 5/5 targeted checks (asktest, managertest, scrolltest with hovertest, savedroptest, menutest). The 30 Ask Dave checks include Enter, Esc, scrolling, blank input, refresh, click, history order and the destination.
 - Destination and attendance stage passed import, 18/18 quick checks and 5/5 targeted checks (asktest, starttest, managertest, scrolltest, savedroptest). The first starttest exposed the starter gate's automatic path. Dave now uses the game's connectivity check and the retry passed.
+- The training set contains 52,356 unique normalized questions, no evaluation matches and no contradictory training labels. All 626 forms resolve. A separate build with Python 3.12.14, NumPy 2.3.5 and scikit-learn 1.8.0 reproduced the head byte for byte. It converged in 194 iterations with no missing word vectors.
+- The candidate passed 5/5 targeted tests. All 445 Python predictions agreed with Godot. The first expanded run caught errors on canteens, spaying costs and yesterday's wages. The retry passed all 121 Ask Dave checks. The integrated build passed import, 18/18 quick tests and 6/6 targeted tests (asktest, managertest, starttest, savedroptest, scrolltest and menutest).
 
 ## Ranked audit at intake
 
@@ -34,4 +51,4 @@ Freeze the questions before changing the classifier. Report individual misses on
 
 ## Left
 
-Finish the remaining live answers, new topics, classifier and full verification in the audit above.
+Finish the game-wide test run and check the last live-answer and navigation edge cases.

@@ -16,8 +16,8 @@ extends RefCounted
 ## Reading a question (this must stay the same as tools/dave/brain.py;
 ## `--asktest` compares the two on the stored test questions):
 ##   words     lower case, split on anything but letters and digits;
-##   spelling  an unknown word of four letters or more becomes the commonest
-##             known word one edit away, if there is one;
+##   spelling  try swapped letters in names first, then a common word
+##             one edit away. Limit spelling searches to 4-24 letters.
 ##   names     the longest run of up to MAX_NAME words that is a known name is
 ##             noted as [kind, key]; a species name is replaced by "dinosaur";
 ##   vector    the average of the known words' vectors scaled to length 1,
@@ -49,6 +49,7 @@ var _rank := {}             # word -> row
 var _vecs := PackedByteArray()
 var _forms := {}            # kind -> {form -> key}
 var _name_words := {}
+var _vocabulary := {}       # extra terms that share an existing vector
 var _species_word := "dinosaur"
 var _w1 := PackedFloat32Array()   # hidden x inputs
 var _b1 := PackedFloat32Array()
@@ -109,6 +110,7 @@ func _load() -> String:
 	threshold = float(head["threshold"])
 	tests = head["tests"]
 	_forms = head["forms"]
+	_vocabulary = head.get("vocabulary", {})
 	_name_words = {}
 	for kind: String in kinds:
 		for form: String in _forms[kind]:
@@ -154,7 +156,7 @@ static func _is_number(w: String) -> bool:
 
 
 func _known(w: String) -> bool:
-	return _rank.has(w) or _name_words.has(w)
+	return _rank.has(w) or _name_words.has(w) or _vocabulary.has(w)
 
 
 func _candidate_rank(c: String) -> int:
@@ -167,7 +169,7 @@ func _candidate_rank(c: String) -> int:
 ## neighbors, a changed or an added letter), or `w` itself.
 func correct(w: String) -> String:
 	var n := w.length()
-	if n < 4 or _is_number(w) or _known(w):
+	if n < 4 or n > 24 or _is_number(w) or _known(w):
 		return w
 	var best := ""
 	var best_rank := 1 << 30
@@ -175,7 +177,13 @@ func correct(w: String) -> String:
 	for i in n:
 		cands.append(w.substr(0, i) + w.substr(i + 1))
 	for i in n - 1:
-		cands.append(w.substr(0, i) + w[i + 1] + w[i] + w.substr(i + 2))
+		var swap := w.substr(0, i) + w[i + 1] + w[i] + w.substr(i + 2)
+		if _name_words.has(swap) and _candidate_rank(swap) < best_rank:
+			best = swap
+			best_rank = _candidate_rank(swap)
+		cands.append(swap)
+	if best != "":
+		return best
 	for c in LETTERS:
 		for i in n:
 			cands.append(w.substr(0, i) + c + w.substr(i + 1))
@@ -249,9 +257,10 @@ func classify(text: String) -> Dictionary:
 	x.fill(0.0)
 	var known := 0
 	for w: String in r["words"]:
-		if not _rank.has(w) or _is_number(w):
+		var token: String = _vocabulary.get(w, w)
+		if not _rank.has(token) or _is_number(w):
 			continue
-		var row := int(_rank[w]) * dim
+		var row := int(_rank[token]) * dim
 		for k in dim:
 			var byte := _vecs[row + k]
 			x[k] += float(byte - 256 if byte > 127 else byte) * _scale

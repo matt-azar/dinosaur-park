@@ -3,12 +3,13 @@
 this gives for the test questions and `--asktest` compares in the game).
 
     words      lower case, split on anything but letters and digits
-    spelling   a word of four letters or more that is unknown is replaced by
-               the commonest known word one edit away, if there is one
+    spelling   for unknown words of 4-24 letters, prefer transposed names,
+               then the commonest known word one edit away
     names      the longest run of words that is a name in questions.ALIASES
                (up to four words) is noted as (kind, key); a species name is
                replaced by "dinosaur"
-    vector     the average of the remaining known words' vectors, scaled to
+    vector     reuse a known vector for extra terms in VOCABULARY, then
+               the average of the remaining known words' vectors, scaled to
                length 1, then one 0/1 flag per kind of name found
     intent     a network with one hidden layer (build.py) scores each intent;
                softmax; the best is the intent
@@ -19,7 +20,7 @@ import numpy as np
 
 from text import words as split_words
 
-KINDS = ["species", "building", "staff", "tech", "site"]
+KINDS = ["species", "building", "staff", "tech", "site", "study"]
 SPECIES_WORD = "dinosaur"
 MAX_NAME = 4
 LETTERS = "abcdefghijklmnopqrstuvwxyz"
@@ -40,25 +41,33 @@ class Words:
 
 
 class Brain:
-    def __init__(self, words: Words, forms: dict[str, dict[str, str]]):
+    def __init__(self, words: Words, forms: dict[str, dict[str, str]], vocabulary: dict[str, str]):
         self.words = words
         self.forms = forms
+        self.kinds = list(forms)
+        self.vocabulary = vocabulary
         self.name_words: set[str] = set()
-        for kind in KINDS:
+        for kind in self.kinds:
             for f in forms[kind]:
                 self.name_words.update(f.split(" "))
 
     def known(self, w: str) -> bool:
-        return w in self.words.rank or w in self.name_words
+        return w in self.words.rank or w in self.name_words or w in self.vocabulary
 
     def correct(self, w: str) -> str:
-        if len(w) < 4 or w.isdigit() or self.known(w):
+        if not 4 <= len(w) <= 24 or w.isdigit() or self.known(w):
             return w
+        # A transposition in a game name is more likely than an unrelated
+        # common word. For example, "arnger" means "ranger", not "anger".
+        swaps = [w[:i] + w[i + 1] + w[i] + w[i + 2:] for i in range(len(w) - 1)]
+        named = [c for c in swaps if c in self.name_words]
+        if named:
+            return min(named, key=lambda c: self.words.rank.get(c, 1 << 29))
         best = ""
         best_rank = 1 << 30
         n = len(w)
         cands = [w[:i] + w[i + 1:] for i in range(n)]
-        cands += [w[:i] + w[i + 1] + w[i] + w[i + 2:] for i in range(n - 1)]
+        cands += swaps
         for c in LETTERS:
             cands += [w[:i] + c + w[i + 1:] for i in range(n)]
             cands += [w[:i] + c + w[i:] for i in range(n + 1)]
@@ -80,7 +89,7 @@ class Brain:
             hit = None
             for n in range(min(MAX_NAME, len(ws) - i), 0, -1):
                 f = " ".join(ws[i:i + n])
-                for kind in KINDS:
+                for kind in self.kinds:
                     if f in self.forms[kind]:
                         hit = (kind, self.forms[kind][f], n)
                         break
@@ -103,14 +112,14 @@ class Brain:
         v = np.zeros(self.words.dim, dtype=np.float32)
         n = 0
         for w in ws:
-            r = self.words.rank.get(w)
+            r = self.words.rank.get(self.vocabulary.get(w, w))
             if r is not None and not w.isdigit():
                 v += self.words.vecs[r].astype(np.float32) * self.words.scale
                 n += 1
         length = float(np.sqrt((v * v).sum()))
         if n > 0 and length > 0.0:
             v /= length
-        flags = np.zeros(len(KINDS), dtype=np.float32)
+        flags = np.zeros(len(self.kinds), dtype=np.float32)
         for kind, _ in names:
-            flags[KINDS.index(kind)] = 1.0
+            flags[self.kinds.index(kind)] = 1.0
         return np.concatenate([v, flags])

@@ -2,15 +2,15 @@
 
     python tools/dave/build.py [--report]
 
-Needs numpy and scikit-learn; takes about a minute. Run it after changing
-tools/dave/questions.py. A word no question has used before also needs
-embed.py (build.py says so). Prints how many of the held-out TESTS, FRESH and HOLDOUT
-questions the model gets right; --report lists misses on TESTS only.
+Needs numpy and scikit-learn. Takes a few minutes. Run it after changing
+tools/dave/questions.py. For new vocabulary use an existing vector via
+VOCABULARY or train one with embed.py. Scores the same sets as ask.py --score.
+The optional report lists individual misses only on TESTS and NEW_TESTS.
 
 The classifier is a network with one hidden layer of HIDDEN units:
 hidden = max(0, W1 . x + b1), scores = W2 . hidden + b2.
 
-head.bin: "DAVEH2\n", uint32 length + JSON (intents, kinds, names, sizes, the
+head.bin: "DAVEH2\n", uint32 length + JSON (intents, kinds, names, vocabulary, sizes, the
 "unsure" threshold, test questions with the answer this model gives), then
 float32: W1 (hidden x inputs, row by row), b1, W2 (intents x hidden), b2.
 """
@@ -27,6 +27,7 @@ sys.path.insert(0, HERE)
 import questions  # noqa: E402
 from brain import KINDS, SPECIES_WORD, Brain, Words  # noqa: E402
 from evaluation import evaluate  # noqa: E402
+from text import words as split_words  # noqa: E402
 
 # Below this probability Dave says he is not sure what was asked.
 THRESHOLD = 0.45
@@ -41,6 +42,7 @@ def softmax(z: np.ndarray) -> np.ndarray:
 
 def main() -> None:
     from sklearn.neural_network import MLPClassifier
+    from threadpoolctl import threadpool_limits
     words = Words(os.path.join(ROOT, "assets", "dave", "words.bin"))
     forms = {k: questions.forms(k) for k in KINDS}
     for i, a in enumerate(KINDS):
@@ -48,17 +50,30 @@ def main() -> None:
             both = set(forms[a]) & set(forms[b])
             if both:
                 print(f"note: {sorted(both)} are names of both a {a} and a {b}; {a} wins")
-    brain = Brain(words, forms)
+    vocabulary = {k: v for k, v in questions.VOCABULARY.items() if k not in words.rank}
+    missing_vecs = set(vocabulary.values()) - words.rank.keys()
+    if missing_vecs:
+        raise ValueError(f"Unknown vectors in VOCABULARY: {sorted(missing_vecs)}")
+    brain = Brain(words, forms, vocabulary)
+    for kind, names in forms.items():
+        for form, key in names.items():
+            if brain.read(form)[1] != [(kind, key)]:
+                raise ValueError(f"{form!r} does not resolve to {kind} {key}")
     data = questions.training()
-    missing = sorted({w for q, _ in data + questions.TESTS + questions.FRESH for w in brain.read(q)[0]
-                      if w not in words.rank and not w.isdigit()})
+    # Check before spell correction so a new verb cannot silently turn into
+    # a different word ("spay" used to become "say").
+    missing = sorted({w for q, _ in data for w in split_words(q)
+                      if w not in words.rank and w not in vocabulary and not w.isdigit()
+                      and w not in forms["species"]})
     if missing:
-        print(f"{len(missing)} words are not in words.bin (run embed.py to add them): {' '.join(missing[:30])}")
+        print(f"Missing word vectors ({len(missing)}). Use VOCABULARY or embed.py: {' '.join(missing[:30])}")
     intents = list(questions.INTENTS)
     x = np.stack([brain.features(q) for q, _ in data])
     y = np.array([intents.index(i) for _, i in data])
-    model = MLPClassifier(hidden_layer_sizes=(HIDDEN,), alpha=1e-2, max_iter=200, random_state=0)
-    model.fit(x, y)
+    model = MLPClassifier(hidden_layer_sizes=(HIDDEN,), alpha=1e-2, max_iter=400, tol=0.0003, random_state=7)
+    # These small matrix products are faster with one BLAS thread.
+    with threadpool_limits(limits=1, user_api="blas"):
+        model.fit(x, y)
     w1 = model.coefs_[0].T.astype(np.float32).copy()
     b1 = model.intercepts_[0].astype(np.float32)
     w2 = model.coefs_[1].T.astype(np.float32).copy()
@@ -72,12 +87,12 @@ def main() -> None:
         k = int(p.argmax())
         return intents[k], float(p[k])
 
-    print(f"{len(data)} training questions, {len(intents)} intents, {x.shape[1]} inputs; "
+    print(f"{model.n_iter_} iterations, {len(data)} training questions, {len(intents)} intents, {x.shape[1]} inputs; "
           f"training accuracy {float((scores(x).argmax(axis=1) == y).mean()):.1%}")
     tests = evaluate(classify, THRESHOLD, "--report" in sys.argv)
     head = {
         "intents": intents, "kinds": KINDS, "species_word": SPECIES_WORD, "threshold": THRESHOLD,
-        "forms": forms, "inputs": int(x.shape[1]), "hidden": HIDDEN, "tests": tests,
+        "forms": forms, "vocabulary": vocabulary, "inputs": int(x.shape[1]), "hidden": HIDDEN, "tests": tests,
     }
     blob = json.dumps(head, separators=(",", ":")).encode("utf-8")
     out = os.path.join(ROOT, "assets", "dave", "head.bin")

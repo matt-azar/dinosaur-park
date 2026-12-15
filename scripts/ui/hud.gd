@@ -5189,7 +5189,8 @@ func _ask_dave() -> void:
 	var text := _ask_edit.text.strip_edges()
 	if text == "" or Game.manager == null or not Game.manager.active():
 		return
-	Game.manager.ask(text)
+	var here := rig.camera.global_position if rig.walking() else rig.target
+	Game.manager.ask(text, here)
 	_ask_edit.clear()
 	_fill_window()
 	_window_scroll.scroll_vertical = 0

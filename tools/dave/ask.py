@@ -32,7 +32,8 @@ def main() -> None:
     b1 = w[h * i:h * i + h]
     w2 = w[h * i + h:h * i + h + c * h].reshape(c, h)
     b2 = w[h * i + h + c * h:]
-    brain = Brain(Words(os.path.join(ROOT, "assets", "dave", "words.bin")), head["forms"])
+    words = Words(os.path.join(ROOT, "assets", "dave", "words.bin"))
+    brain = Brain(words, {k: head["forms"][k] for k in head["kinds"]}, head.get("vocabulary", {}))
 
     def predict(q: str) -> np.ndarray:
         z = np.maximum(0.0, w1 @ brain.features(q) + b1) @ w2.T + b2

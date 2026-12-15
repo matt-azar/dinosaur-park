@@ -1,29 +1,66 @@
-# Asking the manager (Dave's question box)
+# Asking the manager
 
-Part of the project notes: `CLAUDE.md` is the core and its index says which file covers what. Moved here from CLAUDE.md's "Asking the manager" section on 2026-12-12, unchanged.
+The Park Manager window has a question box. Type a question and press Enter or click Ask. The answer uses the park at the time of the question. Dave can point out a problem and offer the same actions as his current advice. Asking on its own never spends money, hires anyone or changes the park.
 
-- The Manager window has a question box ("Ask Dave"; `Hud._ask_row`, kept outside the window body because that is rebuilt every second). `Manager.ask(text)` returns `Dave.answer(text)` and keeps the last `ASKED_KEPT` in `asked` (saved with the park); the newest is shown with "Show me" and, if it points at a piece of current advice, that advice's one-click button. While the box has focus the camera keys are off (`CameraRig._process`); Enter asks and keeps the box ready for another question. Esc or an outside click releases the keys and keeps an unfinished question. Scrolling leaves it alone. The Manager shortcut stays inactive without advisers. The newest question and answer stand out, and the answer keeps its own Show me when linked advice has no destination.
-- No language model: a small trained classifier picks the kind of question (an intent), names in the question are looked up in a table, and the answer is assembled in `scripts/dave.gd` from the game's own figures, so Dave cannot get a number wrong. Never have him state a figure that is not read from the game or its constants at that moment.
-- `DaveBrain.classify`: words (lower case, letters and digits) > spelling (an unknown word of four letters or more becomes the commonest known word one edit away) > names (species, buildings and build tools, staff, projects, dig sites and their nicknames, longest match of up to four words; a species name is replaced by "dinosaur") > the average of the words' vectors (128 signed bytes each, `assets/dave/words.bin`, about 30,000 words, 4 MB) scaled to length 1, plus a flag per kind of name > one hidden layer of 256 (`assets/dave/head.bin`) > softmax. Below `threshold` (or the intent "other") Dave says he is not sure and offers the two likeliest topics. Loaded the first time something is asked; `--asktest` prints the time a question takes.
-- `Dave` has an `_a_<intent>(q)` for each topic. It returns `_say(text, show, advice)`. The question carries the names found (`species`, `building`, `staff`, `tech`, `site`), `numbers` and `words`. `_request` handles direct questions about a name, like "Do we have a lab?" and "How much does a lab cost?". A short follow-up ("and the raptors?") repeats the last compatible question in the saved conversation. An unrelated question breaks the link. Wording varies by a hash of the question, never the global RNG. Text about one guest uses "he".
-- Ask "Where is Little Fern?" or "How is dinosaur #12?" to look up an animal by exact name or number. If several animals share a name, Dave asks for the number. Show me resolves the number again on click so the camera follows the right animal after it moves. Building directions use the actual construction tool, including the combined viewing dome and tunnel. Dave checks park closure and the guest path to the entrance before discussing attendance.
-- `tools/dave/`: `questions.py` is the data (per intent a dozen or more patterns with alternatives and name slots, expanded to about 20,000 training questions; `ALIASES`, the names; `TESTS` and `FRESH`, hand-written held-out questions); `build.py` trains the classifier and writes `head.bin` with what the Python reference (`brain.py`) makes of every test question; `embed.py TEACHER.gguf` distills the word vectors (each word alone through a sentence-embedding model, PCA to 128, bytes: the shipped table used mxbai-embed-large-v1, see `assets/dave/CREDITS.md`) and is needed only when a question uses a word not yet in the table (build.py says which); `ask.py "question"` shows how a question is read without the game. `uv run --with numpy --with scikit-learn python tools/dave/build.py --report` (about a minute; embed.py also needs `wordfreq` and `llama-cpp-python`).
-- Measured when built: 98% of `TESTS` (193, tuned against) and 93% of `FRESH` (72, written afterward and not tuned against) read correctly. Do not tune against `FRESH`; if you do, write a new set. 2026-12-13, retrained with the intent `how_sell` (selling dinosaurs, five new `TESTS`): 98% of 198 and 93% of `FRESH` (it was 96% just before: a retrain moves a few borderline questions either way). Same day, "helicopter project", "helicopter research" and "helicopter development" as names of the Helicopter development (was Air Rescue): 98% of 198 and 92% of `FRESH` (66 of 72, as dev measured just before it).
-- A new kind of question: patterns and tests in `questions.py`, an `_a_<intent>` in `dave.gd`, an entry in `Dave.TOPIC`, run build.py, then `--asktest`. A new building, species, staff kind, project or dig site needs its names in `ALIASES` (and embed.py if a name is a new word).
-- `dave_brain.gd` and `tools/dave/brain.py` must read text identically; `--asktest` compares them on the stored questions. The model files are read with `FileAccess` (not imported resources): an export preset must include `assets/dave/*.bin`.
+## Questions to try
 
-## Checking the shipped classifier
+| Ask Dave | What he checks |
+| --- | --- |
+| Where's the nearest restroom? | Straight-line distance from the current view or your position on foot. |
+| How is dinosaur #12? | That animal's condition, comfort and actual daily food. Show me looks up its number again when you click. You can also ask by a name you've given it. |
+| How much food is needed for 5 trikes? | A typical adult's daily requirement, the amount for the group, grazing and feeder capacity. An existing animal's size and growth can change what it eats. |
+| Compare trikes and raptors | Diet, egg price, appeal, food and the current count for each species. |
+| Can I hatch a triceratops? | DNA, the embryology study, Hatchery capacity and cash. Ask where to dig for it, or ask about a study like Field Camp. |
+| What's stopping my stegosaurus from laying eggs? | The actual breeding check for a female in the park. Ask about nests separately from Hatchery eggs. |
+| How much does a viewing dome cost? | The price and upkeep of the dome with its entrance. Ask “Do we have one?” or “How do I unlock it?” next. |
+| How much did we make yesterday? | Operating profit and cash movement. A one-time purchase affects the bank balance but sits outside operating profit. |
+| How much would a campaign for families cost for 7 days? | Audience, price, duration and current status. Also try billboards, reputation, headlines, launches and mascots. |
+| Is an Employee Lodge worth it? | Occupancy, rent, mainland commuters and the payback from replacing their transport. Ask about hotel rooms or shifts too. |
+| Is the museum within patrol range? | Coverage at the actual buildings. Dave can also explain staff gates, prices, theft and guest disturbances. |
+| Why can't guests see the dinosaurs? | Viewing ranges and sight lines. The Viewing map shows paths where trees or hills hide the animals. |
+| Can I go inside the Fossil Lab? | Whether it has an interior and the controls to enter and leave. |
+| How do I start a mission? | Where to find it and how timing and records work. Dave can explain reserves, seasons and survival from the park too. |
 
-Run `python3 tools/dave/ask.py --score` with NumPy to score the current
-`head.bin` without changing it. The command uses the names and threshold
-stored in that file. Both this command and training report the top intent
-and count correct predictions below the confidence threshold separately.
-These scores measure intent recognition. Check the answer and its actions
-in the game with `--asktest` and `--ask="..."`.
+Dave can follow a change of subject (“And the raptors?”) or a short reference (“What do they eat?”). A new, unrelated question ends that context. The park saves the last three exchanges, including the answers as given. Ask again for fresh figures. If animals have the same name, use their numbers.
 
-Keep the 84 questions in `tools/dave/holdout.py` independent of vocabulary
-selection, training and tuning. They cover all 49 original intents and
-seven additional topics. The mix tests breadth across topics. It does
-not estimate the frequency of questions players ask. `build.py --report`
-shows individual mistakes only for `TESTS`. After retraining, the game
-checks Python predictions for all three sets with `--asktest`.
+## What happens in the game
+
+- `Hud._ask_row` stays outside the Manager body, which refreshes every second. Enter submits and keeps typing active. Esc or a click outside gives the camera its keys back and keeps the draft. Scrolling leaves the draft and focus alone. Only the newest exchange has buttons. The Manager shortcut respects the advisers rule.
+- `Manager.ask(text, here)` passes the saved conversation and current position to `Dave.answer`. The optional position is used for nearby searches. No camera or scene nodes are saved. A Show me target can be a cell, tool, window or minimap mode. An animal's number lets `Dave.destination` follow it, with the Dinosaurs window as a fallback if it has left.
+- `DaveBrain.classify` loads the model on the first question. It splits lower-case letters and digits, drops apostrophes and corrects unknown words of 4–24 letters. Swapped neighbors in a name get priority, then the commonest word one edit away. The longest name of up to four words wins. The six kinds are species, building or tool, staff, project, dig site and paleontology study.
+- Each species name becomes “dinosaur” for the classifier. Some uncommon terms share an existing vector through `VOCABULARY` while keeping their spelling for the answer. The mean of the known vectors is scaled to length one and joined to a flag for each name kind. A 256-unit hidden layer and softmax rank 59 intents. No language model or online service is involved.
+- `Dave._request` resolves direct name requests and short follow-ups. A bare name repeats only a compatible question, using `Manager.asked`. A low-confidence guess (below 0.45), no known words or the intent `other` normally gets a clarification. A precise lookup such as a dinosaur number still works. The two closest topics can help the player rephrase.
+- Each `_a_<intent>(q)` returns `_say(text, show, advice)`. The question contains the named keys, words and numbers. Read figures from game state, use the same checks and constants as the rest of the game, and keep answers short. Use `Units.dist` and `Keys.short` for player preferences. Wording varies by a hash of the question, never the simulation's random numbers.
+
+## Training and checking
+
+Run these from the project root with NumPy and scikit-learn. The first two commands use the shipped files without retraining.
+
+```sh
+python3 tools/dave/ask.py "how many raptors do we have"
+python3 tools/dave/ask.py --score
+python3 tools/dave/build.py --report
+tools/test/run_all.sh -j 2 -k asktest
+```
+
+With uv, the training command is `uv run --with numpy --with scikit-learn python tools/dave/build.py --report`. For an actual answer use `./play --demo --ask="How much did we make yesterday?"`.
+
+- `tools/dave/questions.py` has patterns, name slots, spelling variants and development questions. This build used 52,356 distinct training questions and 626 name forms. Training drops ambiguous labels and excludes exact normalized matches to every evaluation set. Preserve `TESTS` for comparisons. Put new regression questions in `NEW_TESTS`. Only those two sets are used for development. Keep `FRESH` and `holdout.py` out of tuning and keep the latter out of vocabulary selection.
+- Add a topic with patterns and tests, a matching answer in `scripts/dave.gd` and an entry in `Dave.TOPIC`. Update `SUBJECTS` if a follow-up can name something. Add aliases for new game labels. Run the builder and `--asktest`. Build checks name resolution and reports missing word vectors before spelling correction.
+- `assets/dave/words.bin` contains about 30,000 vectors of 128 signed bytes each. To add vectors, `embed.py TEACHER.gguf` runs each word through the embedding model and reduces the vectors with PCA. It also needs wordfreq and llama-cpp-python. See `assets/dave/CREDITS.md` for the original mxbai-embed-large-v1 model. This update reuses the shipped table.
+- `head.bin` stores names, vocabulary, weights, threshold and Python predictions. `tools/dave/brain.py` and `scripts/dave_brain.gd` must agree. The game checks predictions and confidence on all 445 questions, then tests live answers, destinations, saved context and the real question box. Both binaries use FileAccess, so export presets must include `assets/dave/*.bin`.
+
+## Measured intent accuracy
+
+On December 15, 2026, before and after the item-29 update, the same scorer measured the top intent before the game's direct lookups and follow-ups. One correct FRESH prediction on the old model fell below the confidence threshold. None of the new model's correct predictions did.
+
+| Set | Previous head | Updated head |
+| --- | ---: | ---: |
+| TESTS, original development questions | 194/198 (98.0%) | 197/198 (99.5%) |
+| NEW_TESTS, new development questions | 13/91 (14.3%) | 91/91 (100%) |
+| FRESH, earlier independent set | 66/72 (91.7%) | 69/72 (95.8%) |
+| HOLDOUT, new independent set | 49/84 (58.3%) | 80/84 (95.2%) |
+
+HOLDOUT covers all 49 original intents and seven new topics. On its 56 questions about existing topics, the score rose from 49 to 53. On its 28 questions about new topics, it rose from zero to 27. The set measures breadth. It does not represent how often players ask each question or prove that every resulting answer is correct.
+
+Earlier builds had 193 TESTS questions before the five selling questions were added on December 13. Those builds scored about 98% on TESTS and 93% on FRESH. The directly measured December 15 comparison above uses the head with the Helicopter development names already included.

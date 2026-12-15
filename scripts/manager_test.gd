@@ -172,6 +172,10 @@ func _ask_test() -> void:
 	_check("says so when it cannot read the question", not bool(a["sure"]), String(a["text"]))
 	_check("keeps only the last answers", m.asked.size() == Manager.ASKED_KEPT)
 	_ask_targets(m)
+	_ask_catalog(m)
+	_ask_context(m)
+	_ask_park(m)
+	_ask_live(m)
 	_ask_window(m)
 	_finish_ask()
 
@@ -216,6 +220,12 @@ func _ask_targets(m: Manager) -> void:
 	first.position = old + Vector3(Game.CELL, 0, 0)
 	_check("Show me keeps up with a moving dinosaur", Dave.destination(a["show"]).get("cell") == first.cell() and first.cell() != a["show"].get("cell"))
 	first.position = old
+	_expect(m, "How much food does Little Fern need?", "how_care", "%.1f kg" % first.food_per_day())
+	_expect(m, "Can I sell her?", "how_sell", Dave._m(Game.sale_price(first.species)))
+	a = _expect(m, "What does #%d eat?" % first.number, "how_care", "%.1f kg" % first.food_per_day())
+	_check("the animal still has a live target", a["show"].get("animal") == first.number)
+	_check("a vanished animal leads to Dinosaurs", Dave.destination({"animal": 99999999}) == {"window": "dinos"})
+	_check("an older entrance action stays valid", Dave.destination({"tool": ["building", "entrance"]}) == {"tool": ["entrance", "entrance"]})
 	other.rename("Little Fern")
 	a = m.ask("Where is Little Fern?")
 	_check("duplicate names need a number", a["show"] == {"window": "dinos"} and "#%d" % other.number in a["text"], a["text"])
@@ -232,6 +242,182 @@ func _ask_targets(m: Manager) -> void:
 	a = m.ask("How is dinosaur #%d?" % first.number)
 	_check("links only advice for that exact number", a["advice"] == "water:%d" % first.number and "wrong animal" not in a["text"], a["text"])
 	m.items = items
+
+
+## Exercise the player's phrases as well as the raw classifier. A plausible
+## topic with the wrong price, destination or animal is still a wrong answer.
+func _expect(m: Manager, prompt: String, topic: String, fact: String) -> Dictionary:
+	var a := m.ask(prompt)
+	_check(prompt, a["intent"] == topic and bool(a["sure"]) and fact.to_lower() in String(a["text"]).to_lower(),
+		"%s, %s" % [a["intent"], a["text"]])
+	return a
+
+
+func _ask_catalog(m: Manager) -> void:
+	var br := m.dave.brain
+	var wrong: Array[String] = []
+	for pair: Array in [["building", Game.BUILDINGS], ["species", Game.SPECIES], ["site", Game.DIG_SITES], ["study", Game.PALEO]]:
+		for key: String in pair[1]:
+			var info: Dictionary = pair[1][key]
+			if info.get("hidden", false):
+				continue
+			var name := String(info["name"])
+			if not br.read(name)["names"].has([pair[0], key]):
+				wrong.append(name)
+	_check("the game's labels match the classifier's names", wrong.is_empty(), ", ".join(wrong))
+	wrong.clear()
+	for key: String in Game.BUILDINGS:
+		var info: Dictionary = Game.BUILDINGS[key]
+		if info.get("hidden", false) or key == "entrance":
+			continue
+		var name := String(info["name"])
+		var a := m.ask("How much does a %s cost?" % name)
+		var view: Dictionary = a["show"]
+		var tool: Array = view.get("tool", [])
+		var expected := BuildTool.dome_cost() if key in ["viewing_dome", "dome_entrance"] else int(info["cost"])
+		if a["intent"] != "building_info" or Dave._m(expected) not in a["text"] or (not tool.is_empty() and tool[0] == "building" and (Game.BUILDINGS[tool[1]].get("hidden", false) or not Game.research.is_unlocked(tool[1]))):
+			wrong.append("%s cost" % name)
+		a = m.ask("Do we have a %s?" % name)
+		if a["intent"] != "buildings" or (a["show"].has("cell") != (Game.count_buildings_of_type(key) > 0)):
+			wrong.append("%s ownership" % name)
+		a = m.ask("How do we unlock the %s?" % name)
+		if a["intent"] != "unlock" or name not in a["text"]:
+			wrong.append("%s unlock" % name)
+	_check("construction, ownership and development across the build bar", wrong.is_empty(), ", ".join(wrong))
+	wrong.clear()
+	for key: String in Game.PALEO:
+		var study: Dictionary = Game.PALEO[key]
+		var a := m.ask("How do I start %s?" % study["name"])
+		if a["intent"] != "research" or study["name"] not in a["text"] or a["show"].get("window") != "research":
+			wrong.append(study["name"])
+	_check("all paleontology studies lead to Paula", wrong.is_empty(), ", ".join(wrong))
+	wrong.clear()
+	for key: String in Game.SPECIES:
+		var info: Dictionary = Game.SPECIES[key]
+		var a := m.ask("What does a %s eat?" % info["name"])
+		if a["intent"] != "how_care" or ("%d kg" % int(info["food"])) not in a["text"]:
+			wrong.append(info["name"])
+	_check("each species' daily diet", wrong.is_empty(), ", ".join(wrong))
+	_check("a swapped name takes priority over a common word", br.correct("arnger") == "ranger")
+	_check("a new word remains distinct from its vector", br.correct("spay") == "spay")
+	var long_word := "z".repeat(200)
+	_check("skip spelling search on a long paste", br.correct(long_word) == long_word and not m.ask(long_word)["sure"])
+
+
+func _ask_context(m: Manager) -> void:
+	m.asked.clear()
+	m.ask("Do we have a viewing tower?")
+	var saved := m.to_dict()
+	m.asked.clear()
+	m.from_dict(saved)
+	_expect(m, "What does it cost?", "building_info", Dave._m(int(Game.BUILDINGS["viewing_tower"]["cost"])))
+	_expect(m, "How do I unlock it?", "unlock", "Viewing Tower")
+	_expect(m, "And the fossil lab?", "unlock", "Fossil Lab")
+	m.ask("What is a spinosaurus?")
+	_expect(m, "What does it eat?", "how_care", "fish")
+	_expect(m, "And the trikes?", "how_care", "Herbivore Feeder")
+	_expect(m, "How many do we have?", "dinos", "Triceratops")
+	m.ask("How much cash do we have?")
+	_check("don't carry a species across a change of subject", "Triceratops" not in m.ask("What does it eat?")["text"])
+	var a := _expect(m, "Compare trikes and raptors", "species_info", "Deinonychus")
+	_check("compare live costs for both species", Dave._m(int(Game.SPECIES["triceratops"]["cost"])) in a["text"] and Dave._m(int(Game.SPECIES["deinonychus"]["cost"])) in a["text"])
+	a = _expect(m, "Viewing tower vs viewing dome", "building_info", "Viewing Tower")
+	_check("comparison includes the tunnel", Dave._m(BuildTool.dome_cost()) in a["text"])
+	var b: Building = Game.buildings[0]
+	for candidate in Game.buildings:
+		if candidate.type == "maintenance":
+			b = candidate
+			break
+	a = m.ask("Where's the nearest maintenance workshop?", b.center())
+	_check("the nearest building uses the supplied position", a["show"].get("cell") == b.origin and "nearest" in a["text"], a["text"])
+	_expect(m, "How much does it cost to move the maintenance workshop?", "how_controls", Dave._m(BuildTool.move_cost(b)))
+	_expect(m, "How much food is needed for 5 trikes?", "how_care", "%d kg" % (int(Game.SPECIES["triceratops"]["food"]) * 5))
+	_expect(m, "How much space is needed for 3 raptors?", "how_care", "%d cells" % (int(Game.SPECIES["deinonychus"]["space"]) * 3))
+	_expect(m, "How many buses do we have?", "buses", "bus")
+	_expect(m, "How many feeders do we have?", "buildings", "Livestock Feeder")
+	_expect(m, "Can I sell a trike that's still growing?", "how_sell", Dave._m(Game.sale_price("triceratops")))
+	_expect(m, "How do I get out of the Fossil Lab?", "interiors", Keys.short("use"))
+	_expect(m, "Can the workshop run two projects at once?", "research", Dave._n(Game.research.project_slots(), "project"))
+	_expect(m, "How do I unlock buses?", "unlock", "Bus Depot")
+	_expect(m, "How do I turn off a livestock feeder?", "how_care", "Switch off")
+	_expect(m, "Can I move a nest without moving the mother?", "breeding", Dave._m(Game.MOVE_COST))
+	_expect(m, "How much does it cost to spay a triceratops?", "breeding", Dave._m(Game.spay_cost("triceratops")))
+
+
+func _ask_park(m: Manager) -> void:
+	var marketing := Game.marketing
+	var cost := int(Marketing.AUDIENCES["families"]["cost"])
+	_expect(m, "How much is a campaign for families for 7 days?", "marketing", Dave._m(cost * 7))
+	var campaigns := marketing.campaigns
+	marketing.campaigns = {"families": {"start": Marketing.now() - 1.0, "end": Marketing.now() + 2.0}}
+	_expect(m, "Are our family ads still running?", "marketing", "2 days left")
+	marketing.campaigns = campaigns
+	_expect(m, "Can a billboard attract more people?", "marketing", Dave._m(int(Game.BUILDINGS["billboard"]["cost"])))
+	_expect(m, "What if our exhibit isn't ready on launch day?", "marketing", "%d reputation" % roundi(Marketing.LAUNCH_PRESS))
+	_expect(m, "How do I pick a mascot?", "marketing", Dave._m(Marketing.MASCOT_COST))
+	_expect(m, "What is our reputation?", "marketing", str(roundi(marketing.reputation)))
+	_expect(m, "How much rent do staff pay?", "lodges", Dave._m(Staff.LODGE_RENT))
+	_expect(m, "How much does it cost to bring staff from the mainland?", "lodges", Dave._m(Game.staff.commute_cost()))
+	_expect(m, "How do shifts work?", "lodges", Game.staff.shifts.text())
+	_expect(m, "What is the cart at the Security Post used for?", "security", Dave._m(Security.SCENE_COST))
+	_expect(m, "What does a theft cost us?", "security", Dave._m(int(Security.THEFT["souvenir_shop"][0])))
+	_expect(m, "How do I place a gate in a fence?", "gates", Dave._m(Gates.COST))
+	_expect(m, "Can I take a gate out and leave the fence standing?", "gates", "fence stays")
+	_expect(m, "How do I close the park to guests?", "building_info", "Park & Tickets")
+	var a := _expect(m, "How do I put up bollards?", "how_controls", Dave._m(Bollards.COST))
+	_check("shows the correct path tool", a["show"].get("tool") == ["bollard", ""])
+	a = _expect(m, "How much are giant trees?", "how_controls", Dave._m(Game.COST_GIANT_TREE))
+	_check("shows the correct tree tool", a["show"].get("tool") == ["tree", "giant"])
+	a = _expect(m, "Can hills block the view?", "how_excite", Units.dist(Visitor.VIEW_RANGE))
+	_check("guest views have the correct map", a["show"].get("map") == "viewing")
+	a = _expect(m, "How far apart should I put restrooms?", "how_needs", Units.dist(Manager.NEAR_M))
+	_check("guest needs have the correct map", a["show"].get("map") == "needs")
+	_expect(m, "How do I export my park?", "how_save", "Import")
+	_expect(m, "Can I enter the fossil lab?", "interiors", Keys.short("use"))
+	_expect(m, "What is a nature reserve?", "reserve", "Nature reserve")
+	_expect(m, "How do I refill my canteen?", "survival", Keys.short("sip"))
+	_expect(m, "How do I build a campfire?", "survival", Camp.cost_text("fire"))
+	_expect(m, "How do I start a mission?", "missions", "Missions")
+	_expect(m, "Can I save during a mission?", "missions", "can't save")
+	_expect(m, "What season are we in?", "seasons", Season.summary())
+
+
+func _ask_live(m: Manager) -> void:
+	var r := Game.research
+	var studied := r.studied
+	var sp := "triceratops"
+	var id := Game.embryo_for(sp)
+	var old_genome := float(r.genome[sp])
+	var study := r.study
+	r.study = {}
+	r.studied = {}
+	r.genome[sp] = 0.0
+	_expect(m, "Can I hatch a triceratops?", "genome", "%d more fossil" % r.fossils_to_hatch(sp))
+	r.genome[sp] = 1.0
+	_expect(m, "Can I hatch a triceratops?", "genome", Game.PALEO[id]["name"])
+	r.studied[id] = true
+	var money := Game.money
+	Game.money = 0
+	_expect(m, "Can I hatch a triceratops?", "genome", r.hatch_problem(sp))
+	Game.money = money
+	r.studied = studied
+	r.study = study
+	r.genome[sp] = old_genome
+	var ledger := Game.finance_yesterday
+	var profit := Game.last_profit
+	Game.finance_yesterday = {"Tickets": 8000, "Staff rent": 40, "Salaries": -400, "Staff transport": -60, "Construction": -9000}
+	Game.last_profit = 7580
+	var a := _expect(m, "How much money did we make yesterday?", "money", Dave._m(Game.last_profit))
+	_check("cash movement and profit are distinct", Dave._m(-1420) in a["text"], a["text"])
+	_expect(m, "What did we pay in wages yesterday?", "costs", Dave._m(400))
+	Game.finance_yesterday = ledger
+	Game.last_profit = profit
+	var today := Game.finance_today.duplicate()
+	var before := Game.livestock.shot_today
+	Game.livestock.shot_today = 1
+	a = m.ask("What are our running costs today?")
+	_check("questions cannot consume a rebate or change the books", Game.livestock.shot_today == 1 and a["text"] == m.ask("What are our running costs today?")["text"] and Game.finance_today == today and Game.money == money)
+	Game.livestock.shot_today = before
 
 
 func _ask_key(code: Key) -> void:

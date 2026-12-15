@@ -61,8 +61,8 @@ func _tick(dt: float) -> void:
 
 
 ## Answers a typed question (see Dave) and keeps it for the Manager window.
-func ask(text: String) -> Dictionary:
-	var a := dave.answer(text, asked)
+func ask(text: String, here := Vector3.INF) -> Dictionary:
+	var a := dave.answer(text, asked, here)
 	asked.append(a)
 	while asked.size() > ASKED_KEPT:
 		asked.pop_front()
@@ -935,6 +935,14 @@ func _fee(out: Array[Dictionary], said: Dictionary) -> void:
 				{"do": "fee", "value": best, "label": "Set to $%d" % best}, _show(ParkMap.NO_CELL, [], "park"))
 
 
+## Days for one more lodge to pay for itself in transport saved and rent
+## from today's commuters, less upkeep. Zero if that won't cover its cost.
+static func lodge_payback(away: int) -> int:
+	var info: Dictionary = Game.BUILDINGS["staff_lodge"]
+	var saved := mini(away, int(info["beds"])) * (Staff.COMMUTE_COST + Staff.LODGE_RENT) - int(info["upkeep"])
+	return ceili(float(info["cost"]) / saved) if saved > 0 else 0
+
+
 ## Staff numbers against what the park needs.
 func _staffing(out: Array[Dictionary], said: Dictionary, lost: Dictionary) -> void:
 	var st := Game.staff
@@ -1049,9 +1057,7 @@ func _staffing(out: Array[Dictionary], said: Dictionary, lost: Dictionary) -> vo
 			why.append("%d employee%s with no bed on the island come%s over from the mainland, at $%d a day each ($%s a day)." % [
 				away, "" if away == 1 else "s", "s" if away == 1 else "", Staff.COMMUTE_COST, Hud.thousands(st.commute_cost())])
 		why.append("An Employee Lodge costs $%s, houses %d and each of them pays $%d a day in rent." % [Hud.thousands(int(info["cost"])), int(info["beds"]), Staff.LODGE_RENT])
-		# What one lodge saves a day on transport, with its rent, less its upkeep.
-		var saved := mini(away, int(info["beds"])) * (Staff.COMMUTE_COST + Staff.LODGE_RENT) - int(info["upkeep"])
-		var payback := ceili(float(info["cost"]) / saved) if saved > 0 else 0
+		var payback := lodge_payback(away)
 		if payback > 0:
 			why.append("It pays for itself in about %d day%s." % [payback, "" if payback == 1 else "s"])
 		var urgent := (held > 0 and full) or (payback > 0 and payback <= LODGE_PAYBACK)
