@@ -48,6 +48,8 @@
 #   DINOPARK_AGENTS_ONLY           "codex", "grok" or both (default both)
 #   DINOPARK_AGENTS_HERDR          auto (herdr when its server answers) or off
 #   HERDR_BIN                      the herdr program (herdr)
+# Each run loads this file too, so a line such as `export FAL_KEY=...` reaches
+# the agent whether it runs in herdr or in the background. Keep it `chmod 600`.
 #
 # Unattended means no questions and no approvals: `codex exec
 # --dangerously-bypass-approvals-and-sandbox` and `grok -p ... --always-approve`
@@ -197,6 +199,13 @@ start_run() {
 	{
 		echo "#!/usr/bin/env bash"
 		echo "# $(name_of "$agent"), task $id: written by tools/agents/watch.sh"
+		# The settings file's exports (FAL_KEY and the like) reach the agent
+		# because the run loads the file itself: a run in a herdr tab has the
+		# herdr server's environment, not the watcher's (until 2026-12-15 those
+		# runs had no FAL_KEY and fal answered 401). First, so the run's own
+		# variables below win.
+		printf 'CONF=%q\n' "$CONF"
+		echo '[ -f "$CONF" ] && . "$CONF"'
 		printf 'export BIN=%q CLONE=%q OUT=%q PROMPT=%q\n' "$bin" "$clone" "$out" "$pf"
 		printf 'export TMPDIR=%q\n' "$HOME/.cache/dinopark-agents/tmp/$agent"
 		printf 'CMD=%q MAX=%q PIDFILE=%q\n' "$cmd" "$MAX_RUN" "$STATE/$agent.pid"
@@ -319,6 +328,8 @@ check() {
 	echo "Settings: ${CONF} ($( [ -f "$CONF" ] && echo found || echo "not written: defaults" ))"
 	echo "State and logs: $STATE"
 	echo "Looks every ${EVERY}s, a run at most $MAX_RUN"
+	if [ -n "${FAL_KEY:-}" ]; then echo "FAL_KEY: set (each run loads the settings file)"
+	else echo "FAL_KEY: not set (fal tasks need export FAL_KEY=... in $CONF)"; fi
 	if [ "$HERDR" = off ]; then echo "herdr: off (DINOPARK_AGENTS_HERDR=off), runs go in the background"
 	elif ! command -v "$HERDR_BIN" >/dev/null 2>&1; then echo "herdr: '$HERDR_BIN' not on PATH, runs go in the background"
 	elif ! command -v python3 >/dev/null 2>&1; then echo "herdr: found, but no python3 to read its answers, runs go in the background"
@@ -391,7 +402,10 @@ GROK_CLONE=$(printf '%q' "$GROK_CLONE")
 # DINOPARK_AGENTS_ONLY="codex grok"
 # DINOPARK_AGENTS_HERDR=auto
 # HERDR_BIN=herdr
+# Exported lines reach every run, e.g. the fal key for model tasks:
+# export FAL_KEY=<key from https://fal.ai/dashboard/keys>
 EOF
+		chmod 600 "$CONF"
 		echo "Settings written: $CONF"
 	else
 		echo "Settings kept: $CONF"
