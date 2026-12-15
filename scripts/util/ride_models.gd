@@ -357,8 +357,9 @@ static func _tower() -> ArrayMesh:
 	var hw := 2.33
 	var hd := 2.34
 	var eaves := 10.93
-	var boards := Color(0.57, 0.49, 0.37)
-	var posts := Color(0.34, 0.31, 0.25)
+	var boards := Palette.PACKED_EARTH.lerp(Palette.SAND, 0.32)
+	var posts := Palette.STAINED_TIMBER
+	var rail := posts.lerp(Palette.BRASS, 0.38)
 	_tower_frame(mb, hw, hd, floor_y, posts)
 	var run := Way.TOWER_RUN
 	var edge := Way.TOWER_EDGE
@@ -370,8 +371,8 @@ static func _tower() -> ArrayMesh:
 	for i in 4:
 		var a := corners[i]
 		var b := corners[(i + 1) % 4]
-		mb.add_bar(a, Vector3(a.x, eaves, a.z), 0.115, 0.115, posts)
-		mb.add_bar(Vector3(a.x, eaves, a.z), Vector3(b.x, eaves, b.z), 0.12, 0.13, posts)
+		_tower_bar(mb, a, Vector3(a.x, eaves, a.z), 0.115, 0.115, posts)
+		_tower_bar(mb, Vector3(a.x, eaves, a.z), Vector3(b.x, eaves, b.z), 0.12, 0.13, posts)
 		_deck_rail(mb, a, b, posts)
 	_deck_rail(mb, Vector3(-run, floor_y, 0), Vector3(hw, floor_y, 0), posts)
 	_deck_rail(mb, Vector3(-run, floor_y, 1.0), Vector3(hw, floor_y, 1.0), posts)
@@ -385,15 +386,29 @@ static func _tower() -> ArrayMesh:
 		var sx := 1.0 if east else -1.0
 		var low := f * rise
 		for k in Way.TOWER_STEPS:
-			_box(mb, Vector3(sx * (-run + (k + 0.5) * going), low + (k + 1) * step - 0.025, z), Vector3(going + 0.03, 0.05, 0.94), boards)
+			var center := Vector3(sx * (-run + (k + 0.5) * going), low + (k + 1) * step - 0.035, z)
+			var half_span := Vector3.BACK * 0.47
+			var plank := boards.darkened(0.035 * (k % 3))
+			_tower_bar(mb, center - half_span, center + half_span, going + 0.03, 0.07, plank, true)
 		for side: float in [-0.5, 0.5]:
 			var a := Vector3(-sx * run, low, z + side)
 			var b := Vector3(sx * run, low + rise, z + side)
-			mb.add_bar(a + Vector3.DOWN * 0.08, b + Vector3.DOWN * 0.08, 0.06, 0.2, posts)
-			mb.add_bar(a + Vector3.UP * 1.0, b + Vector3.UP * 1.0, 0.06, 0.06, posts)
+			_tower_bar(mb, a + Vector3.DOWN * 0.08, b + Vector3.DOWN * 0.08, 0.095, 0.22, posts)
+			_tower_bar(mb, a + Vector3.UP * 1.0, b + Vector3.UP * 1.0, 0.075, 0.06, rail, true)
 			for t: float in [0.0, 0.5, 1.0]:
 				var p := a.lerp(b, t)
-				mb.add_bar(p, p + Vector3.UP * 1.0, 0.06, 0.06, posts)
+				# The two flights share a newel at the turn.
+				if side == -z and t == 0.0 and f > 0:
+					continue
+				# The landing rails already supply the outer posts and
+				# both posts at the stairwell opening on the deck.
+				var outer := side == z
+				var at_deck := f == Way.TOWER_FLIGHTS - 1 and t == 1.0
+				if t == 0.5 or (t == 0.0 and f == 0) or (not outer and not at_deck):
+					_tower_bar(mb, p, p + Vector3.UP, 0.06, 0.06, posts)
+				mb.mat = Tex.S_PLAIN
+				_box(mb, p + Vector3.UP * 0.92, Vector3(0.082, 0.055, 0.082), Palette.BRASS)
+		mb.mat = Tex.S_WOOD
 		if f < Way.TOWER_FLIGHTS - 1:
 			# The landing at the top of this flight, on beams across the frame.
 			var h := low + rise
@@ -402,7 +417,7 @@ static func _tower() -> ArrayMesh:
 			_box(mb, Vector3((x0 + x1) * 0.5, h - 0.04, 0), Vector3(absf(x1 - x0), 0.08, 2.0), boards)
 			for x: float in [x0 + sx * 0.12, x1 - sx * 0.12]:
 				var reach := hd + TOWER_SPLAY * (1.0 - (h - 0.15) / floor_y)
-				mb.add_bar(Vector3(x, h - 0.15, -reach), Vector3(x, h - 0.15, reach), 0.1, 0.14, posts)
+				_tower_bar(mb, Vector3(x, h - 0.15, -reach), Vector3(x, h - 0.15, reach), 0.1, 0.14, posts)
 			_deck_rail(mb, Vector3(x1, h, -1.0), Vector3(x1, h, 1.0), posts)
 			_deck_rail(mb, Vector3(x0, h, -1.0), Vector3(x1, h, -1.0), posts)
 			_deck_rail(mb, Vector3(x0, h, 1.0), Vector3(x1, h, 1.0), posts)
@@ -426,13 +441,14 @@ static func _tower_frame(mb: MeshBuilder, hw: float, hd: float, floor_y: float, 
 		var sx := -1.0 if i == 0 or i == 3 else 1.0
 		var sz := -1.0 if i < 2 else 1.0
 		return Vector3(sx * (hw + out), y, sz * (hd + out))
-	mb.mat = Tex.S_CONCRETE
 	for i in 4:
 		var foot: Vector3 = corner.call(i, 0.0)
-		_box(mb, Vector3(foot.x, -0.07, foot.z), Vector3(0.46, 0.66, 0.46), Color(0.47, 0.46, 0.43))
-	mb.mat = Tex.S_WOOD
-	for i in 4:
-		mb.add_bar(corner.call(i, 0.26), corner.call(i, floor_y - 0.02), 0.19, 0.19, col)
+		mb.mat = Tex.S_CONCRETE
+		_box(mb, foot + Vector3.DOWN * 0.07, Vector3(0.46, 0.66, 0.46), Palette.ROCK_LIT)
+		mb.mat = Tex.S_PLAIN
+		_box(mb, foot + Vector3.UP * 0.28, Vector3(0.36, 0.05, 0.36), Palette.SLATE)
+		_box(mb, corner.call(i, 0.4), Vector3(0.26, 0.21, 0.26), Palette.ENAMEL)
+		_tower_bar(mb, corner.call(i, 0.26), corner.call(i, floor_y - 0.02), 0.19, 0.19, col)
 	var rise := floor_y / Way.TOWER_FLIGHTS
 	var levels: Array[float] = []
 	for k in range(1, Way.TOWER_FLIGHTS):
@@ -449,15 +465,53 @@ static func _tower_frame(mb: MeshBuilder, hw: float, hd: float, floor_y: float, 
 		if out.dot(a0) < 0.0:
 			out = -out
 		for y in levels:
-			mb.add_bar(at.call(i, y), at.call(j, y), 0.12, 0.17, col)
+			var joint: Vector3 = at.call(i, y)
+			mb.mat = Tex.S_PLAIN
+			_box(mb, joint, Vector3(0.25, 0.34, 0.25), Palette.ENAMEL)
+			for face: Vector3 in [out, -along]:
+				_tower_bolt(mb, joint + face * 0.125, face)
+			_tower_bar(mb, at.call(i, y), at.call(j, y), 0.12, 0.17, col)
 		for k in levels.size() - 1:
 			var y0 := levels[k]
 			var y1 := levels[k + 1]
-			mb.add_bar(at.call(i, y0) + out * 0.045, at.call(j, y1) + out * 0.045, 0.07, 0.12, col)
-			mb.add_bar(at.call(j, y0) - out * 0.045, at.call(i, y1) - out * 0.045, 0.07, 0.12, col)
+			var a: Vector3 = at.call(i, y0) + out * 0.045
+			var b: Vector3 = at.call(j, y1) + out * 0.045
+			_tower_bar(mb, a, b, 0.08, 0.155, Palette.UMBER)
+			_tower_bolt(mb, (a + b) * 0.5 + out * 0.04, out)
+			_tower_bar(mb, at.call(j, y0) - out * 0.045, at.call(i, y1) - out * 0.045, 0.08, 0.155, col)
 		var y_knee := levels[0] - knee
-		mb.add_bar(at.call(i, y_knee), at.call(i, levels[0]) + along * knee, 0.07, 0.12, col)
-		mb.add_bar(at.call(j, y_knee), at.call(j, levels[0]) - along * knee, 0.07, 0.12, col)
+		_tower_bar(mb, at.call(i, y_knee), at.call(i, levels[0]) + along * knee, 0.08, 0.155, col)
+		_tower_bar(mb, at.call(j, y_knee), at.call(j, levels[0]) - along * knee, 0.08, 0.155, col)
+
+
+## Keep the timber square to the frame even on the splayed legs. Map one
+## joinery tile down each long face, including the narrow fronts of treads.
+static func _tower_bar(mb: MeshBuilder, a: Vector3, b: Vector3, width: float, height: float, col: Color, capped := false) -> void:
+	var axis := (b - a).normalized()
+	var side := axis.cross(Vector3.UP).normalized()
+	if absf(axis.y) > 0.99:
+		side = Vector3.RIGHT.slide(axis).normalized()
+	var up := side.cross(axis)
+	var center := (a + b) * 0.5
+	var start := mb.verts.size()
+	var basis := Basis(axis, up, side)
+	mb.mat = Tex.S_WOOD
+	mb.add_box(Transform3D(basis, center), Vector3(a.distance_to(b), height, width), col,
+			0 if capped else MeshBuilder.NO_LEFT | MeshBuilder.NO_RIGHT)
+	for i in range(start, mb.verts.size()):
+		var normal := mb.normals[i]
+		if absf(normal.dot(axis)) > 0.5:
+			continue
+		var p := mb.verts[i] - center
+		var u := signf(p.dot(axis))
+		var v := signf(p.dot(normal.cross(axis)))
+		mb.uvs[i] = Vector2(Tex.S_JOINERY + u * 0.48, 0.5 + v * 0.48)
+
+
+static func _tower_bolt(mb: MeshBuilder, p: Vector3, face: Vector3) -> void:
+	mb.mat = Tex.S_PLAIN
+	var basis := Basis(Vector3.UP, face, Vector3.UP.cross(face))
+	mb.add_box(Transform3D(basis, p + face * 0.008), Vector3(0.069, 0.025, 0.069), Palette.BRASS, MeshBuilder.NO_BOTTOM)
 
 
 static func _deck_rail(mb: MeshBuilder, a: Vector3, b: Vector3, col: Color, thick := 0.07) -> void:
