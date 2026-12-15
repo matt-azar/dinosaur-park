@@ -1,10 +1,10 @@
 # Fast-forward icons and title menu (codex-23)
-Status: open
+Status: done
 
 ## Done
 - 32faadb claimed the HUD icons, title screen and art notes.
-- 550ad9b recorded the baseline and budget. Inspected the masks and button theme. Both speed symbols use open strokes throughout. Continue and Showcase park have their own description labels in dark ink.
-- Closed and filled each fast-forward triangle in the existing SVG masks. Gave the title entries a local PlateAction theme and lightened their descriptions. Updated the art guide.
+- 550ad9b recorded the baseline and budget. Inspected the masks and button theme. Both speed symbols use open strokes throughout. Continue and Showcase park have their own description labels in dark ink in the original theme.
+- 763f449 closed and filled each fast-forward triangle in the existing SVG masks. Gave the title entries a local PlateAction theme and lightened their descriptions. Updated the art guide.
 
 ## Measured
 
@@ -24,9 +24,9 @@ With the Codex XDG folders in assignments, set `D=~/.cache/dinopark-agents/shots
 ## Tests
 - Baseline `tools/test/run_all.sh -q -j 4` passed 17/17.
 - Clean `godot --headless --path . --import`. The full TICKS lines from `godot --headless --path . --fixed-fps 60 -- --demo --ticks=600` matched byte for byte (habits=2449229189, money=252300).
-
 - Revised quick tier passed 17/17. `tools/test/run_all.sh -j 4 -k 'titletest|titleweb|menutest|scrolltest'` passed 4/4, including `--hovertest`.
+
+- Rebuilt with `tools/setup.sh` after rebasing over 3b167aa. On 763f449, `flock ~/.cache/dinopark-agents/suite.lock tools/test/run_all.sh -j 4` passed 117/117 in 8 min 40 s.
 
 ## Left
 - Rendercount reported one resource still in use at exit on both revisions.
-- Full suite pending.

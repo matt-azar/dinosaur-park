@@ -79,8 +79,13 @@ Matt, 21:51 UTC: Codex has shown it knows its way around this codebase, so it ge
 
 ## Codex
 
+Task: codex-24
+Status: ready
+
+**Drink stand visibility from Matt’s overnight list, item 2.** Keep the employee visible under the overhang from first person and the strategy camera at usual distances. Preserve placement, service and gameplay. Claim `assets/environment/drinks_stand.res`, `assets/icons/build/drinks_stand.png`, `scripts/world/interior.gd` if needed, `docs/art-direction.md` and `docs/handoffs/paleoart-drink-stand.md`. Compare Low and Medium contact sheets, framecost, rendercount and TICKS. Run import, quick tier, interiortest, icontest and the locked full suite at four jobs.
+
 Task: codex-23
-Status: claimed
+Status: done 2026-12-15 (last work commit 763f449)
 
 **Interface touches from Matt’s overnight list, item 1.** Fill the leftmost triangle on the 2x and 4x fast-forward icons and give the title screen’s start menu forest green buttons. Record the chosen green. Claim `scripts/ui/icon_button.gd`, `scripts/ui/title.gd`, `scripts/ui/ui_kit.gd` if needed, `docs/art-direction.md` and `docs/handoffs/paleoart-interface-touches.md`. Compare contact sheets at the supported UI scales, framecost, rendercount and TICKS. Run import, quick tier, titletest, menutest, hovertest and the locked full suite at four jobs.
 
