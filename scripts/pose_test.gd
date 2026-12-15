@@ -6,6 +6,7 @@ const DT := 1.0 / 60.0
 
 
 func _ready() -> void:
+	assert(not Game.no_draw)
 	var timings := "--posecost" in OS.get_cmdline_user_args()
 	for species: String in Game.SPECIES:
 		if timings:
@@ -47,6 +48,7 @@ func _check(species: String) -> bool:
 		a.set_size(d.size())
 	DinoModel._rng.seed = 42
 	var worst := 0.0
+	var differences := 0
 	# Exercise all clips, including a partial blend and the change of
 	# cadence when foot contact switches on and fades back out.
 	const SPEED := [0.0, 1.0, 1.4, 2.2, 0.0, 0.0, 0.6]
@@ -99,6 +101,8 @@ func _check(species: String) -> bool:
 		for b in actual._skel.get_bone_count():
 			var left := actual._skel.get_bone_pose(b)
 			var right := expected._skel.get_bone_pose(b)
+			if left != right:
+				differences += 1
 			var error := maxf(left.origin.distance_to(right.origin), left.basis.x.distance_to(right.basis.x))
 			error = maxf(error, maxf(left.basis.y.distance_to(right.basis.y), left.basis.z.distance_to(right.basis.z)))
 			if not left.is_finite() or not right.is_finite() or error > 0.00001:
@@ -106,7 +110,7 @@ func _check(species: String) -> bool:
 						species, frame, actual._skel.get_bone_name(b), error, left, right])
 				return false
 			worst = maxf(worst, error)
-	print("POSE %s %d frames, worst local transform error %.9f" % [species, FRAMES * SPEED.size(), worst])
+	print("POSE %s %d frames, %d differing transforms, worst error %.9f" % [species, FRAMES * SPEED.size(), differences, worst])
 	d.free()
 	prey.free()
 	return true

@@ -2,6 +2,13 @@ extends DinoModel
 ## GDScript reference only for --posetest. Live models use the native kernel.
 
 
+var _lean := 0.0
+var _bank := 0.0
+var _neck_yaw := 0.0
+var _tilt := 0.0
+var _pace := 0.0
+
+
 ## Pitch, gape, yaw and extra bend at the root of the neck. Counter
 ## that bend at the skull so a low stalk keeps the eyes level.
 func _hunt_pose(yaw: float, pitch: float) -> Vector4:

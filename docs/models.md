@@ -188,3 +188,38 @@ each cut. The pig's tuft used to move with both hind legs, pulling away
 from a stalk that tapered to a line. A tapered three-sided stalk now
 reaches the tuft and both move with the rump. Check the tail at full
 stride, from behind and above, and with the legs tucked under.
+
+## Native dinosaur poses
+
+Codex@mjapc, item-14, 2026-12-15. Matt asked for dinosaur posing in
+Zig on 2026-12-15. Each DinoModel owns a PoseKernel version 1. All
+instances of a model share one immutable table of clip lengths, bone
+indices, tracks and rest transforms. The script supplies the current
+glance, hunt stage and animation inputs. The kernel takes two calls
+per live skeleton so the park can constrain its neck and tail between
+them.
+
+1. `advance` in `native/src/pose_kernel.zig` exchanges two reusable
+   rows. `pose.zig` advances the clocks and computes gait, bob, sway,
+   breathing, calls, gaze, hunting, lag and joint angles. Script
+   floats stay double precision. Vector operations round to single
+   precision at the same points as the reference.
+2. `DinoModel.animate` asks `bend_of` about the unconstrained neck
+   and tail angles and eases both bends. `apply` in `pose_rig.zig`
+   samples the imported walk and run tracks, blends the limbs and
+   writes the skeleton through Godot on the main thread. The kernel
+   retains no pointers to scene objects between calls.
+3. Near the camera, `DinoFeet` still plants the feet on the terrain
+   after the base pose. The falling pose, fishing prop and the
+   drawing-only glance generator stay in GDScript.
+
+Keep `PoseInput` and `Result` in `dino_model.gd` in the same order
+as `Input`, `State` and the four additional result fields in Zig.
+Change the kernel version on both sides when that contract changes.
+The old GDScript solver lives in `scripts/pose_ref.gd` for
+`--demo --posetest` only. The test drives two real skeletons through
+1,680 poses per species at normal and accelerated speed. It counts
+exact differences and fails on non-finite transforms or an origin or
+basis column difference longer than 0.00001. Add `--posecost` to
+time 1,500 walking poses per species without terrain or fence calls.
+Run `rigtest` and `containtest` as well after a change.

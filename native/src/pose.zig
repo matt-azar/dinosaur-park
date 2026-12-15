@@ -1,0 +1,337 @@
+//! Drawing only. Advance a live DinoModel's clocks and work out one pose.
+//! The script supplies the glance and hunt stage and limits neck_at/tail_at
+//! against the fences. pose_rig.zig writes the result to the skeleton.
+const std = @import("std");
+const pi: f64 = std.math.pi;
+const tau = 2.0 * pi;
+
+// Keep the order of DinoModel's packed rows. GDScript scalars are doubles.
+// Vector2 lag and Vector4 hunt targets round at the same steps as in Godot.
+pub const State = extern struct {
+    time: f64 = 0,
+    phase: f64 = 0,
+    stride: f64 = 0,
+    crouch: f64 = 0,
+    lean: f64 = 0,
+    flinch: f64 = 0,
+    bank: f64 = 0,
+    roar: f64 = 0,
+    contact: f64 = 0,
+    curl: f64 = 0,
+    head_pitch: f64 = 0,
+    jaw_open: f64 = 0,
+    head_yaw: f64 = 0,
+    neck_yaw: f64 = 0,
+    tilt: f64 = 0,
+    pace: f64 = 0,
+    neck_lag_x: f64 = 0,
+    neck_lag_y: f64 = 0,
+    tail_lag_x: f64 = 0,
+    tail_lag_y: f64 = 0,
+};
+
+pub const Input = extern struct {
+    dt: f64,
+    speed_factor: f64,
+    grazing: f64,
+    look_yaw: f64,
+    sleeping: f64,
+    attention: f64,
+    look_pitch: f64,
+    floor_valid: f64,
+    turn_rate: f64,
+    limp: f64,
+    size: f64,
+    walk_cadence: f64,
+    flinch_k: f64,
+    flinch_side: f64,
+    glance_x: f64,
+    glance_y: f64,
+    hunt: f64,
+    hunt_s: f64,
+    biped: f64,
+    hip: f64,
+    gait_x: f64,
+    gait_z: f64,
+    graze_pitch: f64,
+    style_x: f64,
+    style_y: f64,
+    style_z: f64,
+    style_w: f64,
+    grip: f64,
+    neck_w_y: f64,
+    neck_w_z: f64,
+};
+
+pub const Pose = struct {
+    cycle: f64,
+    running: f64,
+    striding: f64,
+    crouch: f64,
+    body_pitch: f64,
+    time: f64,
+    breathe: f64,
+    sway: f64,
+    body_y: f64,
+    jaw_open: f64,
+    neck_at: f64,
+    tail_at: f64,
+    swim: bool,
+    body: [3]f64,
+    neck1: [3]f64,
+    neck2: [3]f64,
+    head: [3]f64,
+    tail: [4][3]f64,
+    arm_stride: f64,
+    arm_idle: f64,
+    awake: f64,
+
+    pub fn arm(self: *const Pose, index: usize, side: f64) f64 {
+        const k: f64 = @floatFromInt(index);
+        return (self.arm_stride * side + @sin(self.arm_idle + k) * 0.03) * self.awake + 0.25 * self.crouch;
+    }
+};
+
+// DinoModel.Attention and DinoModel.Hunt, in script order.
+const Attention = enum(u8) { neutral, watch, investigate, browse, swim };
+const Hunt = enum(u8) { none, stalk, rush, bite, kill, feed };
+
+fn clamp(x: f64, lo: f64, hi: f64) f64 {
+    return @max(lo, @min(hi, x));
+}
+
+fn smoothstep(lo: f64, hi: f64, x: f64) f64 {
+    const t = clamp((x - lo) / (hi - lo), 0, 1);
+    return t * t * (3 - 2 * t);
+}
+
+fn lerp(a: f64, b: f64, t: f64) f64 {
+    return a + (b - a) * t;
+}
+
+fn lag(from: f64, to: f64, weight: f64) f64 {
+    const a: f32 = @floatCast(from);
+    const b: f32 = @floatCast(to);
+    const t: f32 = @floatCast(weight);
+    return a + (b - a) * t;
+}
+
+const Aim = struct {
+    pitch: f64 = 0,
+    jaw: f64 = 0,
+    yaw: f64,
+    curl: f64 = 0,
+
+    // The hunt pose crosses a Vector4 boundary before blending with calls.
+    fn huntPose(pitch: f64, jaw: f64, yaw: f64, curl: f64) Aim {
+        return .{
+            .pitch = @as(f32, @floatCast(pitch)),
+            .jaw = @as(f32, @floatCast(jaw)),
+            .yaw = @as(f32, @floatCast(yaw)),
+            .curl = @as(f32, @floatCast(curl)),
+        };
+    }
+};
+
+fn hunter(i: Input, stage: Hunt, yaw: f64) Aim {
+    const dip = i.graze_pitch * 1.22;
+    const t = i.hunt_s / i.style_x;
+    const aim = clamp(i.look_pitch, -0.15, dip * 0.55);
+    switch (stage) {
+        .none => unreachable,
+        .stalk => return Aim.huntPose(0.28 * dip, 0, yaw, i.style_w),
+        .rush => return Aim.huntPose(aim - 0.12, i.style_y * 0.32, yaw, i.style_w * 0.45),
+        .bite => {
+            const phase = @mod(t, 1.0);
+            const open = smoothstep(0, 0.17, phase) * (1 - smoothstep(0.23, 0.36, phase));
+            const strike = smoothstep(0.13, 0.34, phase) * (1 - smoothstep(0.48, 0.85, phase));
+            const pull = smoothstep(0.34, 0.56, phase) * (1 - smoothstep(0.58, 0.95, phase));
+            return Aim.huntPose(aim - 0.24 * open + (dip * 0.86 - aim) * strike, i.style_y * open + i.grip * strike, yaw + i.style_z * pull, i.style_w * (strike - open) * 0.45);
+        },
+        .kill => {
+            const wrench = @sin(t * tau) * (1 - smoothstep(0.55, 1, t));
+            return Aim.huntPose(dip * (0.84 - 0.5 * @sin(t * pi)), i.grip, i.style_z * 1.6 * wrench, 0);
+        },
+        .feed => {
+            // Take hold low, pull up to one side, swallow and reach down again.
+            const phase = @mod(t * 0.5, 1.0);
+            const grip = smoothstep(0, 0.12, phase) * (1 - smoothstep(0.15, 0.25, phase));
+            const lift = smoothstep(0.26, 0.51, phase) * (1 - smoothstep(0.68, 1, phase));
+            const chew = @sin(pi * smoothstep(0.53, 0.72, phase));
+            return Aim.huntPose(dip * (1 - lift * 0.72) - 0.12 * lift, i.style_y * (0.44 * grip + 0.22 * chew) + i.grip * lift, i.style_z * lift * @cos(@floor(t * 0.5) * pi), i.style_w * (1 - lift) * 0.85);
+        },
+    }
+}
+
+fn aimHead(s: *State, i: Input, attention: Attention, body_pitch: f64, roll: f64, roaring: f64, jolt: f64) void {
+    const stage: Hunt = @fromBackingInt(@intCast(@as(u8, @intFromFloat(i.hunt))));
+    const hunting = stage != .none;
+    var want = Aim{ .yaw = clamp(i.look_yaw, -0.9, 0.9) };
+    if (hunting) {
+        want = hunter(i, stage, want.yaw);
+    } else if (i.sleeping != 0) {
+        want.pitch = i.graze_pitch * 0.8;
+        want.yaw = 0;
+    } else if (attention == .investigate) {
+        want.pitch = i.graze_pitch * (0.7 + 0.14 * @sin(s.time * 2));
+        want.yaw = 0.45 * @sin(s.time * 1.6);
+    } else if (attention == .watch) {
+        want.pitch = -0.22;
+        if (@abs(i.look_yaw) < 0.01) want.yaw = 0.72 * @sin(s.time * 0.8);
+    } else if (attention == .browse) {
+        want.pitch = -0.1 + @sin(s.time * 2.5) * 0.09;
+        want.jaw = (0.5 + 0.5 * @sin(s.time * 6)) * 0.18;
+    } else if (i.grazing != 0) {
+        want.pitch = i.graze_pitch + @sin(s.time * 5) * 0.06;
+        want.jaw = (0.5 + 0.5 * @sin(s.time * 9)) * 0.14;
+        want.yaw = @sin(s.time * 0.6) * 0.15;
+    } else {
+        // Counter the body's pitch to keep the head steady while walking.
+        want.pitch = @sin(s.phase * 2) * 0.02 * clamp(i.speed_factor, 0, 1.5) + @sin(s.time * 0.7) * 0.03 - body_pitch * 0.8;
+        want.jaw = @max(0, @sin(s.time * 0.37) - 0.93) * 0.8;
+        if (@abs(i.look_yaw) < 0.01) {
+            if (i.speed_factor <= 0.05) {
+                want.yaw = i.glance_x;
+                want.pitch += i.glance_y;
+            } else {
+                want.yaw = clamp(i.turn_rate * 0.45, -0.5, 0.5);
+            }
+        }
+    }
+    if (!hunting and i.sleeping == 0 and i.grazing == 0 and attention != .investigate and attention != .browse) {
+        want.pitch += i.look_pitch;
+    }
+    if (s.contact > 0) {
+        s.contact = @max(0, s.contact - i.dt);
+        if (i.sleeping == 0) {
+            const call_open = @sin(pi * s.contact);
+            want.pitch -= 0.16 * call_open;
+            want.jaw += 0.32 * call_open;
+        }
+    }
+    want.pitch = lerp(want.pitch, -0.45, roaring) - 0.5 * jolt;
+    want.jaw = lerp(want.jaw + 0.4 * jolt, 0.62 + @sin(s.time * 30) * 0.03, roaring);
+    want.yaw = want.yaw * (1 - roaring) + @sin(s.time * 7) * 0.06 * roaring;
+    const pitch_rate: f64 = if (hunting) 14 else 3;
+    const jaw_rate: f64 = if (hunting) 24 else 10;
+    const yaw_rate: f64 = if (hunting) 14 else 4;
+    s.curl = lerp(s.curl, want.curl, @min(1, i.dt * 12));
+    s.head_pitch = lerp(s.head_pitch, want.pitch, @min(1, i.dt * (pitch_rate + roaring * 6 + jolt * 20)));
+    s.jaw_open = lerp(s.jaw_open, want.jaw, @min(1, i.dt * jaw_rate));
+    s.head_yaw = lerp(s.head_yaw, want.yaw, @min(1, i.dt * yaw_rate));
+    s.neck_yaw = lerp(s.neck_yaw, s.head_yaw, @min(1, i.dt * 1.6));
+    s.tilt = lerp(s.tilt, -s.head_yaw * 0.25 - roll * 0.8, @min(1, i.dt * 3));
+}
+
+pub fn animate(s: *State, i: Input) Pose {
+    const attention: Attention = @fromBackingInt(@intCast(@as(u8, @intFromFloat(i.attention))));
+    const dt = i.dt;
+    const speed = i.speed_factor;
+    const moving = speed > 0.05;
+    const sf = clamp(speed, 0, 2.2);
+    const run = smoothstep(1, 1.8, sf);
+    const biped = i.biped != 0;
+    s.time += dt;
+    if (moving) {
+        // Never cap stride distance. Without foot planting, use the clip's stride.
+        const stride = if (i.floor_valid != 0) i.gait_x else 1;
+        s.phase += tau * dt * i.walk_cadence * speed / (stride * lerp(1, 2.4, run));
+    }
+    s.crouch = lerp(s.crouch, i.sleeping, @min(1, dt * 2));
+    const awake = 1 - s.crouch;
+    const lean: f64 = if (biped) 0.07 else 0.03;
+    s.lean = lerp(s.lean, clamp(speed - 1, 0, 1) * lean, @min(1, dt * 3));
+    var pitch = s.lean + @cos(s.phase * 2) * 0.012 * sf;
+    var jolt: f64 = 0;
+    if (s.flinch > 0) {
+        s.flinch = @max(0, s.flinch - dt * 2);
+        const t = 1 - s.flinch;
+        jolt = smoothstep(0, 0.08, t) * (1 - smoothstep(0.08, 1, t)) * i.flinch_k;
+        pitch -= 0.16 * jolt;
+    }
+    // Big animals take longer to settle. The last step eases out at half speed.
+    const step = dt * clamp(9 / @max(i.hip * i.size, 0.5), 1.6, 5);
+    s.stride = if (moving) @min(1, s.stride + step) else @max(0, s.stride - step * 0.5);
+
+    const swing = @sin(s.phase);
+    const pace = clamp(speed, 0, 1.5);
+    const bob_speed = clamp(speed, 0, 2);
+    const hitch = if (moving) @max(0, swing) * i.limp * pace else 0;
+    var bob = (@abs(swing) - 0.6) * 0.07 * bob_speed * (i.hip / 2.6);
+    bob -= 0.06 * hitch * (i.hip / 2.6);
+    const idle = (1 - clamp(speed * 3, 0, 1)) * awake;
+    const shift = @sin(s.time * 0.37) * 0.6 + @sin(s.time * 0.23 + 1) * 0.4;
+    const sway = swing * i.gait_z * i.hip * pace + shift * 0.025 * idle * (i.hip / 2.6);
+    const breath = @sin(s.time * lerp(1.5, 0.9, s.crouch) * @sqrt(2.6 / @max(i.hip, 1.5)));
+    var roll = swing * 0.04 * pace + shift * 0.015 * idle;
+    roll += 0.09 * hitch - 0.14 * jolt * i.flinch_side;
+    s.bank = lerp(s.bank, clamp(-i.turn_rate * 0.1 * bob_speed, -0.16, 0.16), @min(1, dt * 4));
+    roll += s.bank;
+    const hip_turn: f64 = if (biped) 0.05 else 0.025;
+    const hips_yaw = @cos(s.phase) * hip_turn * pace;
+    var roaring: f64 = 0;
+    if (s.roar > 0) {
+        s.roar -= dt;
+        const t = 1.8 - s.roar;
+        roaring = smoothstep(0, 0.35, t) * (1 - smoothstep(1.3, 1.8, t));
+    }
+    aimHead(s, i, attention, pitch, roll, roaring, jolt);
+
+    // A turn reaches the shoulders before the tail. The extra pitch dies
+    // away as soon as the pace settles, even at a sustained run.
+    const follow = 1 - @exp(-5 * dt);
+    const lead = 1 - @exp(-11 * dt);
+    s.pace = lerp(s.pace, sf, follow);
+    const impulse = i.sleeping == 0 and attention != .swim;
+    s.neck_lag_x = lag(s.neck_lag_x, if (impulse) clamp(s.pace - sf, -1, 1) * 0.055 else 0, lead);
+    s.neck_lag_y = lag(s.neck_lag_y, if (impulse) clamp(-i.turn_rate * 0.08, -0.12, 0.12) else 0, lead);
+    s.tail_lag_x = lag(s.tail_lag_x, s.neck_lag_x, follow);
+    s.tail_lag_y = lag(s.tail_lag_y, s.neck_lag_y, follow);
+    const y1 = s.neck_yaw * 0.4 - hips_yaw * 0.6 + s.neck_lag_y;
+    const y2 = s.neck_yaw * 0.35 - hips_yaw * 0.4;
+    const y3 = s.head_yaw - s.neck_yaw * 0.75 - s.neck_lag_y;
+
+    // A wave from hips to tip, countering the sway and lifting with speed.
+    const wag = (0.07 + 0.06 * bob_speed) * awake;
+    const tail_turn: f64 = if (biped) 0.05 else 0.035;
+    var tail_at = hips_yaw;
+    var tail: [4][3]f64 = undefined;
+    for (&tail, 0..) |*bone, index| {
+        const k: f64 = @floatFromInt(index);
+        const delay = k * 0.7;
+        var yaw = @sin(s.time * 1.3 - delay) * wag * (0.6 + 0.25 * k) * (1 - 0.6 * clamp(speed, 0, 1));
+        yaw += -@cos(s.phase - delay * 0.6) * tail_turn * pace * (0.7 + 0.3 * k);
+        if (attention == .swim) yaw += @sin(s.time * 2.7 - delay) * (0.12 + k * 0.035);
+        const lift: f64 = if (index == 0) 0.6 else 0.15;
+        var bend = 0.09 * s.crouch - 0.05 * roaring - s.lean * lift;
+        bend += @sin(s.phase * 2 - delay) * 0.015 * sf + breath * 0.006 * idle;
+        yaw += s.tail_lag_y * 0.65;
+        bend += s.tail_lag_x * 0.4;
+        bone.* = .{ bend, yaw, 0 };
+        tail_at += yaw * (tail.len - k) / tail.len;
+    }
+
+    return .{
+        .cycle = @mod(s.phase / tau, 1.0),
+        .running = run,
+        .striding = smoothstep(0, 1, s.stride),
+        .crouch = s.crouch,
+        .body_pitch = pitch,
+        .time = s.time,
+        .breathe = 1 + breath * lerp(0.009, 0.014, s.crouch),
+        .sway = sway,
+        .body_y = -i.hip * 0.45 * s.crouch + bob + breath * 0.01,
+        .jaw_open = s.jaw_open,
+        .neck_at = hips_yaw + y1 + y2 * i.neck_w_y + y3 * i.neck_w_z,
+        .tail_at = tail_at,
+        .swim = attention == .swim,
+        .body = .{ pitch, hips_yaw, roll },
+        .neck1 = .{ s.head_pitch * 0.45 + s.curl + s.neck_lag_x, y1, 0 },
+        .neck2 = .{ s.head_pitch * 0.35, y2, 0 },
+        .head = .{ s.head_pitch * 0.2 - s.curl - s.neck_lag_x, y3, s.tilt },
+        .tail = tail,
+        .arm_stride = -swing * 0.12 * pace,
+        .arm_idle = s.time * 0.9,
+        .awake = awake,
+    };
+}
