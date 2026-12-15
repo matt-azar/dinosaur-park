@@ -19,9 +19,41 @@ A living to-do list, ranked by what a frame would gain (Matt, 2026-12-15 08:26 U
 
 ## Engine side (not ports, but less of the engine's time)
 
-- **The idle physics server, about 0.35 ms a frame on screen.** Nothing uses physics: no bodies, areas, ray casts or space queries in `scripts/` (checked 2026-12-15: none), 0 active objects. Switch the server off (`PhysicsServer3D.set_active(false)` at startup, or the project setting) after checking the test scenes and tools too, then measure on screen.
-- **The scene tree, about 0.6 ms left over (about 2,014 nodes, 94 processing).** Fewer nodes: draw more through `RenderingServer` instances, MultiMesh or row drawing (as guests are), and fewer nodes with `_process` (each is already a COST line). Rank the node kinds by count first.
 - **Render CPU, 1.82 ms.** Draw calls and RIDs: see `docs/perf/rendering.md` (merging, far levels, culling).
+
+### Scene tree on the Medium showcase
+
+Codex@cloud-35d9, 2026-12-15, Godot 4.7.2, headless. The older estimate of 0.6 ms was the unexplained part of the frame on `dellpc`. A node count alone cannot attribute that time to the tree.
+
+```sh
+godot --headless --path . --fixed-fps 60 -s tools/profile/engine_overhead.gd -- --showcase --preset=1 --crowd=350 --framecost=1500
+```
+
+Repeat with `--nomeasure` to exclude the timing markers. The tool walks the tree once at frame 290, before the cost reset at 300. It includes the root and internal children. It groups nodes by script file if present, otherwise by engine class. Processing counts nodes with both `is_processing()` and `can_process()`. They exclude internal engine updates and the systems called directly by Sim.
+
+| Rank by count without markers | Kind | Nodes |
+|---|---|---:|
+| 1= | MeshInstance3D, MultiMeshInstance3D | 367 each |
+| 3 | Visitor | 351 |
+| 4 | Building | 161 |
+| 5 | PanelContainer | 77 |
+| 6= | TextureRect, PersonBody | 68 each |
+| 8 | Label | 66 |
+| 9 | HBoxContainer | 54 |
+| 10 | Timer | 53 |
+| 11 | VBoxContainer | 52 |
+
+With cost measurement the tree had 2,375 nodes and 91 processing. The plain run had 2,317 and 33. The entire difference was 58 `Sim.Mark` callbacks used to time groups. The 33 remaining callbacks ranked as follows.
+
+1. Nine vehicles. `Vehicle._process` returns immediately without a pilot. Try enabling it only while driven and check entering, exiting, loading and driving while paused.
+2. Twenty-four tied at one each. The scripts were achievements, bollards, build_tool, camera_rig, clutter, compass_button, effects, forage_marks, game, hud, litter_renderer, main, measure_view, minimap, owner_body, park_visuals, person_batch, player, sim, survival_hud, terrain, titan_bar, tunnel and visitor_renderer. Use the system times to prioritize these.
+
+**Where to try reducing nodes.** The tool also groups all 815 mesh instances, including scripted subclasses, by the nearest scripted ancestor. These overlap the table above.
+
+- ParkVisuals accounts for 366. Try direct RenderingServer instances for static chunks first. Preserve chunk culling, shadow flags and RID cleanup on park changes. The tree and fence batches already share draws.
+- Buildings account for 214. Keep the existing far blocks. Check whether repeated near details can share a MultiMesh per material and chunk without losing individual hide and damage states.
+- The next largest groups are terrain (36), vehicles (31) and dinosaur models (30). Static terrain is a better candidate for direct instances than articulated meshes.
+- Visitors already draw from rows. Removing the 351 wrapper nodes would affect lifetime and selection, with no per-visitor `_process` savings. Check [guest ownership](guests.md) before trying this.
 
 ## UI (a rebuild problem, not a port)
 

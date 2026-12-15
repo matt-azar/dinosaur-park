@@ -1,12 +1,43 @@
-# Engine overhead: idle physics and the node count
+# Idle physics and scene tree counts
 
-Status: open (not started: a Backlog item in `docs/handoffs/assignments.md`, written by the coordinator 2026-12-15)
+Status: open
 
-## Task
+## Done
 
-From `docs/perf/zig-todo.md`, "Engine side" (Matt, 2026-12-15: make more of the engine our own, and cut what the engine spends). Read that file, `docs/perf/rendering.md` and `docs/principles.md` first.
+- Codex@cloud-35d9 (pool-1, 2026-12-15). Claimed in `b36818e2` and `2debb47a` before the agent naming update. Checked scripts, tools and all six tracked scenes for physics calls, bodies, areas, casts and queries. The game steps movement itself. Sim still sets the engine's fixed tick frequency.
+- Selected Godot's Dummy backends in both dimensions. Added a standalone [engine probe](../../tools/profile/engine_overhead.gd) and [node rankings and follow-ups](../perf/zig-todo.md#scene-tree-on-the-medium-showcase). The game never loads the probe.
 
-1. **The idle physics server, about 0.35 ms a frame on screen** (grok-12's probe on `dellpc`: 0 active objects, 0 collision pairs). No script uses physics (checked 2026-12-15: no bodies, areas, ray casts or space queries in `scripts/`). Check the test scenes, `tools/` and the `.tscn` files too, then switch the 3D physics server off at startup (`PhysicsServer3D.set_active(false)` early in `main.gd`, or the project setting; `project.godot` is yours to claim, `main.gd` is shared) and the 2D one if it is also idle. Measure the frame's physics time before and after (`Performance.TIME_PHYSICS_PROCESS` and the `PHYSICS_3D_*` monitors; headless runs still step the server) and check nothing changes: `TICKS` identical, the quick tier and the full suite.
-2. **The scene tree, about 0.6 ms left over with about 2,014 nodes, 94 processing.** Rank the node kinds by count and by `_process` on the Medium showcase (`--showcase --preset=1 --crowd=350`), and write the ranking into `zig-todo.md` with what could be drawn through `RenderingServer`, MultiMesh or rows instead. Change nothing in another agent's claimed files: list those as items.
-- Claim `project.godot` (physics settings only) and `docs/perf/zig-todo.md`; `main.gd` is shared. The on-screen figure (`./play --benchmark=1` on `dellpc` under the GPU lock) goes under Left for a local agent. Push each passing step.
-- Done: this file rewritten to the usual headings with `Status: done`, `zig-todo.md` updated, your claim line out of `ACTIVE.md`.
+## Measured
+
+On the cloud CPU with Godot 4.7.2, three runs each from `2debb47a` with the probe, first with defaults and then with Dummy. Use fresh XDG data, cache and config folders per run. The command in the ranking prints one physics reading per wall second from frame 300. Each triplet is active objects, collision pairs and islands. All six counts stayed zero.
+
+| Reading | Default | Dummy |
+|---|---:|---:|
+| TIME_PHYSICS_PROCESS, median of sampled monitor values | 179.5 µs (16 samples) | 128 µs (15 samples) |
+| Range | 93–945 µs | 32–287 µs |
+| COST engine, three run means in ms | 0.35, 0.32, 0.33 | 0.31, 0.31, 0.30 |
+| COST guests, median of run means | 1.12 ms | 1.09 ms |
+| COST animals, median of run means | 1.20 ms | 1.14 ms |
+
+The physics monitor covers the engine's physics phase, including work outside the solvers. The small engine difference is within run variation. The other systems varied too. No on-screen speedup established.
+
+The showcase had 2,317 nodes including internal children and 33 processing with `--nomeasure`. The extra 58 nodes with `--framecost` were all Sim timing markers. The six instrumented runs each had 2,375 nodes.
+
+## Choices made
+
+- Use the project settings so the title, game and tools start without allocating a real solver. Restore the relevant backend before introducing Godot physics queries or bodies. The imported skeletons have simulator nodes but no active physical bones.
+- Rank meshes by nearest scripted ancestor. Keep the profiling tree walk outside the cost window and leave all node ownership unchanged.
+
+## Tests
+
+- Clean `godot --headless --path . --import` and `tools/test/run_all.sh -q -j 4` (17/17).
+- `godot --headless --path . --fixed-fps 60 -- --showcase --preset=1 --crowd=350 --ticks=600` produced byte-identical lines before and after. The shared line follows.
+
+```
+TICKS 600 browsed=15 dead=0 died=0 habits=3890859106 staff=4,2,1,2,10,10,2,6,1,1 grass=2181.79 gardens=19 manager=Dave/0 money=1040485 day=13 buildings=161 dinos=30 fences=650 paths=1529 tracks=270 trees=618780 pos=10601.1 needs=410.34 genome=11.80 feedback=100 objectives=12 unlocked=13 project=- studied=18 study=- paleo=Paula high_fences=474 broken=0 roads=1533 stock=27
+```
+
+## Left
+
+- Run the full headless suite on the integrated revision.
+- On `dellpc`, compare default and Dummy settings with `./play --benchmark=1` under the GPU lock, using isolated, warm user folders and the same window size. Check the earlier 0.35 ms estimate there.
