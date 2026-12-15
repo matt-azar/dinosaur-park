@@ -51,10 +51,10 @@ Recheck with `--demo --menutest` and `--demo --scrolltest --hovertest`. For pict
 
 Check `--demo --window=research` at each interface size, especially the gap between the badge and Paleontology, the Achievements label, and the pressed speed and map toggles. Use `--demo --keytest`, `--demo --menutest`, `--demo --speed=4 --maptest` and `--demo --scrolltest --hovertest` for controls.
 
-### Compass and minimap (Codex, 2026-12-14, codex-10, pending review)
+### Compass and minimap (Codex, 2026-12-14, codex-10; the look awaits Matt)
 
 The compass turns with the camera. Its longer madder point shows north against a paper disk, including during a press. The map stays north up. The camera fan has a cream line over ink so it stays visible across buildings, paths and water.
 
 `Minimap._paint_rows` uses the world palette for elevation, depth and cell features. Keep the terrain subdued so red and yellow dinosaurs, the mission marks and the five overlays read at 208 px. Overlay hues follow `LEGEND`. The map refreshes six rows a frame for two passes after changes, then one row a frame. Viewing still surveys up to 150 path cells per frame while shown.
 
-Check `--demo --measuretest` for the compass, `--demo --speed=4 --maptest` for overlays and `--showcase --map=staff,large` for overlapping reach circles.
+Measured on dellpc (codex-10): COST ui 0.54 to 0.43 ms on the showcase with 1,000 guests and the guests overlay, a full repaint pass of the 192-cell map 45.6 to 32.5 ms (spread over frames), three more canvas draws a shot. Check `--demo --measuretest` for the compass, `--demo --speed=4 --maptest` for overlays and `--showcase --map=staff,large` for overlapping reach circles.
