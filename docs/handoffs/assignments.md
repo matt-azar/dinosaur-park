@@ -80,7 +80,7 @@ Matt, 21:51 UTC: Codex has shown it knows its way around this codebase, so it ge
 ## Codex
 
 Task: codex-33
-Status: ready
+Status: claimed
 
 **Guests at conversation distance.** Follow the people audit in `docs/art-direction.md`. Improve the eyes and facial features of the twelve guest types while preserving crowd batching, clothing colors and animation. Claim the relevant `tools/people/` sources and `assets/people/` outputs, the person shader if needed, the art note and `docs/handoffs/paleoart-guest-faces.md`. Compare Low and Medium contact sheets up close and in crowds, framecost, rendercount and TICKS. Run import, quick, guesttest, crowdtest, walktest and the locked full suite at four jobs.
 
