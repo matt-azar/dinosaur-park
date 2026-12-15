@@ -2,7 +2,7 @@
 
 How work moves between sessions and agents (Matt, 2026-12-14). The rule is in `CLAUDE.md`, "Handoff file": it binds every agent in every interface (Claude threads, the Claude CLI, Codex, Grok Build).
 
-Two files here are not handoffs and stay: `ACTIVE.md` (who is working on what, claimed before starting) and `assignments.md` (Codex's and Grok Build's tasks).
+Two files here are not handoffs and stay: `ACTIVE.md` (who is working on what, claimed before starting) and `assignments.md` (the Backlog every agent works from).
 
 ## Writing one
 

@@ -27,7 +27,7 @@ The desktop game is the product. A browser build exists as a reduced edition and
 4. `tools/test/run_all.sh -q` (17 tests, about a minute on 4 cores) must pass before you change anything.
 5. After a pull that changed `native/src`, run `native/build.sh`. After a pull that added scripts, run `godot --headless --path . --import`: without it a new `class_name` gives parse errors and a run can hang.
 
-Where you run decides what you may do: an agent on Matt's computer works in a clone of its own, never in his checkout, and runs benchmarks only with user folders of its own; a cloud container does code, headless tests and docs, and its frame times are not measurements. The details and commands: `docs/handoffs/assignments.md`, "Local and cloud".
+Where you run decides what you may do: an agent on Matt's computers works in a clone of its own, never in his checkout, and runs benchmarks only with user folders of its own; a cloud container does code, headless tests and docs, and its frame times are not measurements. The details and commands: `docs/handoffs/assignments.md`, "Local and cloud".
 
 ## 3. A frame and a tick
 

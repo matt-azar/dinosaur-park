@@ -1,6 +1,6 @@
 # Guest thinking in Zig
 
-Status: open (not started: a Cloud pool item in `docs/handoffs/assignments.md`, written by the coordinator 2026-12-15)
+Status: open (not started: a Backlog item in `docs/handoffs/assignments.md`, written by the coordinator 2026-12-15)
 
 ## Task
 
