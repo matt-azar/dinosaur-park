@@ -111,6 +111,16 @@ State: open, waits on grok-30's claim (`drive.gd`, `animals.zig`)
 
 Handoff file: `docs/handoffs/movement-duplicates.md`. The duplicates listed in `docs/concepts/movement.md` item 9 (`Drive.settle` against `Animals.freeBody`, `SIDE_MOST` twice, and the rest of that list): one implementation each, without losing behavior (`docs/principles.md` principle 7). `TICKS` identical where it is a pure merge, otherwise before and after lines. Coordinator review from the diffs.
 
+### pool-8 · exact integer route keys
+State: open, waits on any claim on `native/src/route.zig` (now Grok Build's grok-30, the vehicle routing weights)
+
+Handoff file: `docs/handoffs/route-keys.md`. Matt, 2026-12-15 18:34 UTC, asked for this to be landed ("it would be quick and easy to implement right?"). `docs/perf/route-keys/` holds Codex's experiment, written against `4ab3e652`. `pell.patch` changes the A* search in `route.zig`: it used to add the straight and diagonal weights and compare them as doubles through `value()`, and now uses one `u64` key, K = Q·straight + P·diagonal, with P² − 2Q² = −1. That key orders costs exactly. `Proof.md` proves this for maps up to 2²⁰ cells and weights 1 to 1,000. `bounds.py` checks the bounds, and `README.md` has the figures: 12.6% less search time on a stress mix, the same paths and expansions in all 18 runs, identical checksums in 9 live runs, and no whole-game gain (routes were 1.2 ms of 3.1 s of ticks). Why land it: integer ordering cannot differ between machines the way floating point can, which matters for replays or multiplayer, and the search gets a little faster. `route.zig` had not changed since `4ab3e652` on 2026-12-15 18:45 UTC, and the patch applied cleanly then.
+- Rebase the patch onto `dev`. If grok-30, or anything after it, added a weight or a cost term, redo the proof's bounds for it.
+- Fix the comments the patch left describing the float version (`Entry`, `Node`, the costs; `value()` stays only if something still uses it). The public `route_cost` diagnostic stays a double.
+- At `Q` and `P` put a comment with the proof's bounds and its conditions: the map cap `CELLS_MOST` (2²⁰), weights 1 to 1,000 (the clamp in `map_kernel.zig`), the octile estimate and the 16× tie field. Say there that a change to any of these means rechecking `docs/perf/route-keys/Proof.md`. Make the `comptime` check use the code's own names for the cap and the weight limit, not literals.
+- `TICKS` identical byte for byte, and the route fingerprints too: route length, expansions and ordered cells for a few hundred pairs on the showcase, for dinosaur, vehicle and bus, before and after (the README says how; the benchmark hook is not in git, so write a small one in a test script loaded with `main._test_script`, or extend `--nativetest`). `--nativetest`, the quick tier and the whole suite.
+- A Done line in `docs/perf/zig-todo.md`, and a line in `docs/perf/map.md` on the key. Coordinator review from the diffs (native).
+
 ## Codex's standing mandate (Matt, 2026-12-14)
 
 Matt, 21:51 UTC: Codex has shown it knows its way around this codebase, so it gets significant operational freedom to accomplish his intent, not narrow task lists.
