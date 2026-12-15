@@ -75,7 +75,7 @@ Matt also runs cloud workers (Codex in a cloud container since 2026-12-15 18:25 
 The items (the coordinator adds more):
 
 ### pool-1 · the engine's idle overhead
-State: open
+State: claimed 2026-12-15 · Codex (cloud)
 
 Brief and handoff: `docs/handoffs/engine-overhead.md` (written for Grok Build; it is yours now). Switch the idle physics server off and rank the scene tree's node kinds, as the brief says. Measure headless (the physics time monitors and the `COST` lines, `TICKS` identical); the on-screen figure on `dellpc` goes under Left.
 
