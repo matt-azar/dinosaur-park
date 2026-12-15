@@ -1,10 +1,10 @@
 # Guests at conversation distance (codex-33)
-Status: open
+Status: done
 
 ## Done
 
 - d6b17dd claimed the guest face bake, assets, shared surface shader, comparison driver and notes.
-- Baked lids, irises, brows, nose and mouth into the twelve guest masks. Updated the shared moving and seated shader and documented the rebuild in `tools/people/README.md`. Meshes, albedos, clothing colors, palette indices, poses and animation are unchanged.
+- d5f2d02 baked lids, irises, brows, nose and mouth into the twelve guest masks. Updated the shared moving and seated shader and documented the rebuild in `tools/people/README.md`. Meshes, albedos, clothing colors, palette indices, poses and animation are unchanged.
 
 ## Measured
 
@@ -28,6 +28,7 @@ The driver, logs, source masks and comparison sheets are in `~/.cache/dinopark-a
 - Baseline `tools/test/run_all.sh -q -j 4` passed 17/17.
 - `godot --headless --path . --import` clean.
 - Quick tier passed 17/17 after the bake. `tools/test/run_all.sh -j 4 -k 'peopletest|guesttest|crowdtest|walktest'` passed 4/4.
+- At d5f2d02, `flock ~/.cache/dinopark-agents/suite.lock tools/test/run_all.sh -j 4` passed 120/120 in 8 min 49 s.
 
 ## Left
 
