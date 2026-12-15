@@ -63,11 +63,13 @@ Godot finds the extension through `.godot/extension_list.cfg`, written when the 
 
 ## Kernels
 
+What can still move into Zig, or out of the engine, ranked with costs and claims: `docs/perf/zig-todo.md`. Tick an item off there in the push that ports it, and add what you measure.
+
 | Class | Version | Files in `native/src/` | What it is | Notes (the methods, the tests, the figures) |
 |---|---|---|---|---|
 | `DinoparkNative` (the core) | 5 | `main.zig`, `world.zig`, `jobs.zig`, `rng.zig`, `rows.zig` | The tick, the seed, the threads, the generator, the one `World` | This file and `docs/perf-overhaul-plan.md`, "Contracts" (A) |
 | `MapKernel` | 11 | `map.zig`, `map_kernel.zig`, `height_field.zig`, `erosion.zig`, `route.zig`, `ground.zig` | Heights, cells, fences, body collisions, regions, sight lines, path graphs, routes, erosion and terrain meshes | `docs/perf/map.md` (F) |
-| `GuestKernel` | 4 | `guests.zig`, `guest_kernel.zig` | A guest's numbers as a row, and the loops over every guest: needs, walking a route, followers, pushing apart, drawing. Guests step on the tick through it since 2026-12-13 | `docs/perf/guests.md` (C) |
+| `GuestKernel` | 5 | `guests.zig`, `guest_kernel.zig` | A guest's numbers as a row, and the loops over every guest: needs, walking a route, followers, pushing apart, drawing. Guests step on the tick through it since 2026-12-13 | `docs/perf/guests.md` (C) |
 | `AnimalKernel` | 9 | `animals.zig`, `spatial.zig`, `animal_kernel.zig` | Livestock and dinosaur rows, needs and movement, pasture and the shared spatial index | `docs/perf/animals.md` (D) |
 | `DrawKernel` | 1 | `draw_kernel.zig` | Offsets mesh indices for merged models and widens packed indices | `scripts/world/building_draw.gd`, `scripts/util/mesh_lod.gd` |
 | `TreeKernel` | 2 | `tree_kernel.zig` | Packs a chunk of trees into one mesh surface | `scripts/world/park_visuals.gd`, `--treetest` |
