@@ -467,9 +467,12 @@ func _walk_process() -> void:
 		target = control.shown_at()
 		player.position = target
 		var eye := target + Vector3.UP * control._height
-		if control.body is Dinosaur and is_instance_valid(control.body):
+		if is_instance_valid(control.body) and control.body is Dinosaur:
 			control.body.visible = mode != "first"
 		if mode == "first":
+			# Stock shares one mesh batch. Look just past the snout.
+			if is_instance_valid(control.body) and control.body is Stock:
+				eye -= _back(0.0) * (control._length * 0.65)
 			camera.position = eye
 			camera.rotation = Vector3(_walk_pitch, yaw, 0)
 		else:

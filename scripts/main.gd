@@ -2727,7 +2727,7 @@ func _ready() -> void:
 		Game.post("Welcome! Fence an enclosure, then hatch your first dinosaurs in the Dinosaurs window.", "good")
 	if _args.has("playas") and _mission_id == "":
 		var kind := String(_args["playas"]).to_lower()
-		var cell := map.nearest_walkable(LANDING, 12)
+		var cell := map.nearest_walkable(map.world_to_cell(rig.target), 12)
 		if AnimalControl.start(kind, cell, _args.get("animalview", "") == "third") == null:
 			push_error("Cannot play as " + kind)
 			get_tree().quit(1)

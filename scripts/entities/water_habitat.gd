@@ -896,7 +896,7 @@ static var _o_bank_set := {}
 
 ## Whether the water he stands or swims in reaches a bank of region `r`
 ## (with no fence between, as far as a hunter could still be after him).
-static func owner_touches(pl: Player, r: int) -> bool:
+static func owner_touches(pl: Node3D, r: int) -> bool:
 	if r < 0:
 		return false
 	_owner_flood(pl)
@@ -909,7 +909,7 @@ static func owner_banks(pl: Player, r: int) -> Array:
 	return _o_banks.get(r, [])
 
 
-static func _owner_flood(pl: Player) -> void:
+static func _owner_flood(pl: Node3D) -> void:
 	var map := Game.map
 	var start := map.world_to_cell(pl.position)
 	if _o_map == map.get_instance_id() and _o_version == map.graph_version:
@@ -995,17 +995,17 @@ func begin_chase(d: Dinosaur) -> void:
 	_plan_t = 0.0
 	_direct = false
 	_short = false
-	mode = "chase" if d._in_water() or (Game.player != null and Game.player.in_water()) else ""
+	mode = "chase" if d._in_water() or (d._target != null and d._target.in_water()) else ""
 
 
 ## Whether its chase in the water goes on this tick: it is after him, and it
 ## is in the water, or he is and it stands on a bank of his water.
 func chasing(d: Dinosaur) -> bool:
-	if d.state != Dinosaur.State.HUNT or not (d._target is Player):
+	if d.state != Dinosaur.State.HUNT or not (d._target is Player or d._target is Stock):
 		return false
 	if d._in_water():
 		return true
-	var pl := d._target as Player
+	var pl := d._target as Node3D
 	if not pl.in_water():
 		return false
 	_owner_flood(pl)
@@ -1087,7 +1087,7 @@ func _line_ok(d: Dinosaur, p: Vector3, standing: bool) -> bool:
 ## The way through the water: straight at him if nothing is in the way, else
 ## a search from where it is over the cells it may be in (water it can be in
 ## and its own region's banks) for the one nearest him.
-func _plan_chase(d: Dinosaur, pl: Player) -> void:
+func _plan_chase(d: Dinosaur, pl: Node3D) -> void:
 	var map := Game.map
 	path.clear()
 	if swims and not Game.reserve:
@@ -1156,8 +1156,17 @@ func _chase_speed(d: Dinosaur) -> float:
 ## One tick of the chase in the water (`Dinosaur._live` while `chasing`).
 func step_chase(d: Dinosaur, dt: float) -> void:
 	var map := Game.map
-	var pl := d._target as Player
-	if not d._valid_prey(pl):
+	var pl := d._target as Node3D
+	# Water has no land region. A pig in it is reachable through the same
+	# unfenced water as a person. On land it must be on the hunter's bank.
+	var valid := false
+	if pl is Stock:
+		var a := pl as Stock
+		valid = not a.dead and d._flat_dist(a.position) <= Player.outran() and (
+			owner_touches(a, map.region_of(bank)) if a.in_water() else map.region_of(a.cell()) == map.region_of(bank))
+	else:
+		valid = d._valid_prey(pl)
+	if not valid:
 		_give_up(d, false)
 		return
 	if d.chase_spent(dt):   # as on land
@@ -1240,6 +1249,16 @@ func _look_for_owner(d: Dinosaur, dt: float) -> bool:
 	if _owner_t > 0.0:
 		return false
 	_owner_t = OWNER_LOOK
+	# A pig can now be in open water too. Use the same bank, route,
+	# chase clock and contact damage as for a person swimming here.
+	if swims and snub <= 0.0 and d._hunt_rest <= 0.0 and Game.player != null and Game.player.animal != null:
+		var control := Game.player.animal
+		var pig := control.body as Stock if control.alive() else null
+		if pig != null and pig.in_water() and d._flat_dist(pig.position) < AMBUSH_REACH and owner_touches(pig, d.exhibit_region()):
+			d._start_hunt(pig)
+			d.stalking = false
+			begin_chase(d)
+			return true
 	var lying := d.state == Dinosaur.State.SWIM and path.is_empty() and mode == "swim"
 	if not d._hunt_owner():
 		return false

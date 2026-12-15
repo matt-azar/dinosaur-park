@@ -1026,8 +1026,7 @@ static func boost_left(o: Object) -> float:
 	return float(Game.player.boosts.get(o, 0.0)) if Game.player != null else 0.0
 
 
-## Steps `dist` meters along `input` (x = right, y = forward, relative to the
-## view). Moves along x and z separately so walls can be slid along.
+## Walk controls relative to the view (x right, y forward).
 func move_direction(input: Vector2) -> Vector3:
 	var yaw := rig.yaw
 	var fwd := Vector3(-sin(yaw), 0, -cos(yaw))
@@ -1035,6 +1034,7 @@ func move_direction(input: Vector2) -> Vector3:
 	return (right * input.x + fwd * input.y).normalized()
 
 
+## Move one axis at a time so the player slides along walls.
 func slide_step(p: Vector3, step: Vector3) -> Vector3:
 	var nx := Vector3(p.x + step.x, p.y, p.z)
 	if can_move(p, nx):

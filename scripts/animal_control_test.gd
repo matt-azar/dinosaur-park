@@ -7,6 +7,9 @@ var failed := false
 var start := Vector3.ZERO
 var edge := ParkMap.NO_EDGE
 var goat: Stock
+var bank := ParkMap.NO_CELL
+var croc: Dinosaur
+var quarry: Player
 
 
 func check(ok: bool, what: String) -> void:
@@ -63,6 +66,7 @@ func _process(_delta: float) -> void:
 				for z in range(1, map.n - 1):
 					var c := Vector2i(128, z)
 					if map.is_walkable(c) and map.is_water(c + Vector2i.UP):
+						bank = c
 						a.place(map.cell_center(c))
 						pl.rig.face_direction(Vector3.FORWARD, 0.0)
 						key("forward", true)
@@ -84,5 +88,29 @@ func _process(_delta: float) -> void:
 			check(control.alive(), "still alive")
 			if a != null:
 				check(a.in_water() and Animals.stock_of(a.row) == a, "survives repeated stock decisions in water")
+				croc = BuildTool.spawn_dino("deinosuchus", bank)
+				croc.position = map.cell_center(a.cell() + Vector2i(4, 0))
+				croc.water_habitat.bank = bank
+				croc.water_habitat.mode = "swim"
+				croc.state = Dinosaur.State.SWIM
+				croc.hunger = 0.6
+				check(croc._in_water(), "hunter starts in water")
+			else:
+				# A mission supplies a separate exposed owner. His health,
+				# not the camera driver's, must take the normal bite.
+				quarry = Player.new()
+				quarry.process_mode = Node.PROCESS_MODE_DISABLED
+				quarry.rig = pl.rig
+				add_child(quarry)
+				quarry.position = d.position + Vector3.BACK * 2.0
+				control.prey = quarry
+				key("bite", true)
+		148:
+			if quarry != null:
+				key("bite", false)
+				check(quarry.health < 1.0 and quarry.health > 0.0 and pl.health == 1.0, "mission owner bitten")
+		210:
+			if a != null:
+				check(a.dead or a.health < 1.0, "swimmer reached pig")
 			print("PLAYASTEST ", "FAIL" if failed else "PASS")
 			get_tree().quit(1 if failed else 0)
