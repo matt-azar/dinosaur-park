@@ -231,7 +231,7 @@ State: done 2026-12-15 (last work commit 2b0c5807) · Codex@cloud-35d9
 Matt wants agents to avoid duplicate work. After two agents tried to take pool-4 together, add a read-only check to the agent status tool. Compare the ranked backlog with active owners, flag overlapping explicit paths (including grouped files), and let an agent check a staged claim before pushing. Keep the watcher unchanged. Cover conflicts, legacy claims and clean snapshots with isolated Git tests. Files: `tools/agents/status.sh`, `tools/agents/test_claims.py`, `docs/orientation.md`. Test with Bash syntax, Python unittest and the live status snapshot. Handoff: `docs/handoffs/claim-check.md`.
 
 ### item-19 · Living Paleoart: Quetzalcoatlus and livestock
-State: open
+State: claimed 2026-12-15 · Codex@dellpc
 Needs: gpu
 Suits: Codex
 
