@@ -25,7 +25,12 @@ const LEGEND := {
 	"takings": "Income yesterday and today: the bigger the disk, the more. A red ring took nothing.",
 	"staff": "Reach of First Aid Clinics (white: their paramedic) Landscaping Sheds (green) and Security Posts (blue).",
 }
-const NEED_COLORS := {"food": Color(1.0, 0.6, 0.15), "drink": Color(0.35, 0.7, 1.0), "restroom": Color(0.8, 0.45, 1.0), "seat": Color(1, 1, 1)}
+# Brighter tints for small marks over the dimmed terrain. Keep the legend hues.
+const RED := Color("#ef604b")
+const YELLOW := Color("#f9d95a")
+const GREEN := Color("#54ef82")
+const BLUE := Color("#68baff")
+const NEED_COLORS := {"food": Color("#ffa34c"), "drink": BLUE, "restroom": Color("#d08aff"), "seat": Palette.CLOUD_LIT}
 const NEED_SERVES := {"hunger": "food", "meal": "food", "thirst": "drink", "bladder": "restroom", "rest": "seat"}
 const VIEW_CELLS_PER_FRAME := 150
 
@@ -198,60 +203,33 @@ func _paint_rows(z0: int, z1: int) -> void:
 			var i := z * n + x
 			var v := z * n1 + x
 			var h := (hs[v] + hs[v + 1] + hs[v + n1] + hs[v + n1 + 1]) * 0.25
-			var r := 0.0
-			var g := 0.0
-			var b := 0.0
+			var color: Color
 			if map.bld[i] != null:
-				r = 0.93
-				g = 0.9
-				b = 0.82
+				color = Palette.PLATE_PAPER
 			elif map.bridge[i] != 0:
-				r = 0.62
-				g = 0.5
-				b = 0.36
+				color = Palette.PACKED_EARTH
 			elif map.road[i] == 1:
-				r = 0.3
-				g = 0.3
-				b = 0.32
+				color = Palette.SLATE
 			elif map.path[i] == 1:
-				r = 0.8
-				g = 0.72
-				b = 0.55
+				color = Palette.LIMESTONE
 			elif map.track[i] == 1:
-				r = 0.5
-				g = 0.36
-				b = 0.24
+				color = Palette.STAINED_TIMBER
 			elif map.water[i] == 1:
-				var d := clampf(-h / 4.0, 0.0, 1.0)
-				r = 0.2 - 0.12 * d
-				g = 0.5 - 0.2 * d
-				b = 0.62 - 0.12 * d
+				color = Palette.SHALLOWS.lerp(Palette.DEEP, clampf(-h / 4.0, 0.0, 1.0))
+			elif map.fence_h[i] > 0.0 or map.fence_v[v] > 0.0:
+				color = Palette.INK
 			else:
-				# Lit from the north-west: slopes facing it are lighter.
+				# Lit from the northwest. Leave room for highlights on the sand.
 				var shade := clampf(1.0 + (hs[v + n1 + 1] - hs[v]) * 0.22, 0.6, 1.4)
-				var t := clampf(h / 14.0, 0.0, 1.0)
 				if h < 0.5:
-					r = 0.8
-					g = 0.75
-					b = 0.55
+					color = Palette.SAND * minf(shade, 1.15)
 				elif map.tree[i] != 0:
-					r = 0.13
-					g = 0.3
-					b = 0.14
+					color = Palette.MOSS * shade
 				else:
-					r = 0.3 + 0.32 * t
-					g = 0.5 + 0.06 * t
-					b = 0.22 + 0.24 * t
-				r *= shade
-				g *= shade
-				b *= shade
-				if map.fence_h[i] > 0.0 or map.fence_v[v] > 0.0:
-					r = 0.12
-					g = 0.12
-					b = 0.14
-			_data[o] = int(minf(r, 1.0) * 255.0)
-			_data[o + 1] = int(minf(g, 1.0) * 255.0)
-			_data[o + 2] = int(minf(b, 1.0) * 255.0)
+					color = Palette.LEAF.lerp(Palette.ROCK_LIT, clampf(h / 14.0, 0.0, 1.0)) * shade
+			_data[o] = color.r8
+			_data[o + 1] = color.g8
+			_data[o + 2] = color.b8
 			o -= 3
 
 
@@ -259,11 +237,11 @@ func _paint_rows(z0: int, z1: int) -> void:
 static func staff_reach(b: Building) -> Array:
 	match String(b.data.get("kind", "")):
 		"clinic":
-			return [Medical.CLINIC_REACH, Color(1, 1, 1)]
+			return [Medical.CLINIC_REACH, Palette.CLOUD_LIT]
 		"landscaping":
-			return [Gardener.WORK_RADIUS * Game.CELL, Color(0.45, 0.95, 0.4)]
+			return [Gardener.WORK_RADIUS * Game.CELL, GREEN]
 		"security":
-			return [Guard.WORK_RADIUS * Game.CELL, Color(0.4, 0.6, 1.0)]
+			return [Guard.WORK_RADIUS * Game.CELL, BLUE]
 	return []
 
 
@@ -325,7 +303,7 @@ func _draw_overlay() -> void:
 						continue
 					var t := clampf(c / 30.0, 0.0, 1.0)
 					var corner := _to_local_point(Vector3((bx + 1) * ParkSim.CROWD_BLOCK * cell, 0.0, (bz + 1) * ParkSim.CROWD_BLOCK * cell))
-					draw_rect(Rect2(corner, Vector2(block, block)), Color(1.0, 0.95 - 0.8 * t, 0.15, 0.3 + 0.45 * t))
+					draw_rect(Rect2(corner, Vector2(block, block)), Color(YELLOW.lerp(RED, t), 0.3 + 0.45 * t))
 					drawn += 1
 		"needs":
 			for b in Game.buildings:
@@ -335,7 +313,7 @@ func _draw_overlay() -> void:
 					if NEED_SERVES.has(s):
 						var at := _to_local_point(b.center())
 						var r := maxf(2.0, px * 1.5)
-						draw_rect(Rect2(at - Vector2(r, r), Vector2(r, r) * 2.0), Color(0, 0, 0, 0.8))
+						draw_rect(Rect2(at - Vector2(r, r), Vector2(r, r) * 2.0), Color(Palette.INK, 0.8))
 						draw_rect(Rect2(at - Vector2(r - 1.0, r - 1.0), Vector2(r - 1.0, r - 1.0) * 2.0), NEED_COLORS[NEED_SERVES[s]])
 						break
 			var now := (Game.day + Game.day_time) * Game.DAY_LENGTH
@@ -352,7 +330,7 @@ func _draw_overlay() -> void:
 			for i: int in _views:
 				var t := clampf(float(_views[i]), 0.0, 1.0)
 				var at := _to_local_point(Vector3((i % _n + 1) * cell, 0.0, (i / _n + 1) * cell))
-				draw_rect(Rect2(at, Vector2(r, r)), Color(1.0 - t, 0.25 + 0.75 * t, 0.2, 0.95))
+				draw_rect(Rect2(at, Vector2(r, r)), Color(RED.lerp(GREEN, t), 0.95))
 				drawn += 1
 		"takings":
 			var most := 1.0
@@ -364,11 +342,11 @@ func _draw_overlay() -> void:
 				var at := _to_local_point(b.center())
 				var got := float(b.income_today + b.income_yesterday)
 				if got <= 0.0:
-					draw_arc(at, maxf(3.0, px * 2.0), 0.0, TAU, 12, Color(1.0, 0.3, 0.25), 1.5, true)
+					draw_arc(at, maxf(3.0, px * 2.0), 0.0, TAU, 12, RED, 1.5, true)
 				else:
 					var r := lerpf(3.0, size.x * 0.045, sqrt(got / most))
-					draw_circle(at, r + 1.0, Color(0, 0, 0, 0.6))
-					draw_circle(at, r, Color(0.35, 0.9, 0.45, 0.85))
+					draw_circle(at, r + 1.0, Color(Palette.INK, 0.6))
+					draw_circle(at, r, Color(GREEN, 0.85))
 				drawn += 1
 		"staff":
 			for b in Game.buildings:
@@ -395,14 +373,14 @@ func _draw() -> void:
 	draw_texture_rect_region(_tex, Rect2(Vector2.ZERO, size), Rect2(view.position * _n, view.size * _n))
 	if mode != "":
 		# Dim the ground a little so the overlay reads.
-		draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.28))
+		draw_rect(Rect2(Vector2.ZERO, size), Color(Palette.INK, 0.37))
 		_draw_overlay()
 	for d in Game.dinosaurs:
 		if d.dead:
 			continue
 		var p := _to_local_point(d.position)
-		var col := Color(1.0, 0.35, 0.25) if d.data["diet"] == "carnivore" else Color(1.0, 0.9, 0.3)
-		draw_rect(Rect2(p - Vector2(1.5, 1.5), Vector2(3, 3)), Color(0, 0, 0, 0.7))
+		var col := RED if d.data["diet"] == "carnivore" else YELLOW
+		draw_rect(Rect2(p - Vector2(1.5, 1.5), Vector2(3, 3)), Color(Palette.INK, 0.7))
 		draw_rect(Rect2(p - Vector2(1, 1), Vector2(2, 2)), col)
 	_draw_goals()
 	if rig != null:
@@ -412,10 +390,12 @@ func _draw() -> void:
 		var side := Vector2(-fwd.y, fwd.x)
 		var reach := clampf(rig.distance / (_n * Game.CELL * view.size.x) * size.x * 0.9, 8.0, size.x * 0.5)
 		var pts := PackedVector2Array([p, p + fwd * reach + side * reach * 0.6, p + fwd * reach - side * reach * 0.6])
-		draw_colored_polygon(pts, Color(1, 1, 1, 0.16))
-		draw_polyline(PackedVector2Array([pts[1], pts[0], pts[2]]), Color(1, 1, 1, 0.85), 1.0, true)
-		draw_circle(p, 2.5, Color.WHITE)
-	draw_rect(Rect2(Vector2.ZERO, size), Color(1, 1, 1, 0.15), false, 1.0)
+		draw_colored_polygon(pts, Color(Palette.PLATE_PAPER, 0.16))
+		var edges := PackedVector2Array([pts[1], pts[0], pts[2]])
+		draw_polyline(edges, Color(Palette.INK, 0.8), 3.0)
+		draw_polyline(edges, Palette.CLOUD_LIT, 1.5, true)
+		draw_circle(p, 2.5, Palette.CLOUD_LIT)
+	draw_rect(Rect2(Vector2.ZERO, size), Palette.OCHRE_LIGHT, false, 1.0)
 
 
 ## What the run sends him to that asks to be on the map (`GoalMark.goals`,
@@ -438,38 +418,37 @@ func _draw_flag(p: Vector2) -> void:
 	var inside := Rect2(Vector2.ZERO, size).grow(-4.0).has_point(p)
 	p = p.clamp(Vector2(4, 19), size - Vector2(15, 3))
 	var a := 1.0 if inside else 0.6
-	var red := Color(0.95, 0.18, 0.12, a)
-	var ink := Color(0, 0, 0, 0.8 * a)
+	var red := Color(RED, a)
+	var ink := Color(Palette.INK, 0.8 * a)
 	draw_line(p + Vector2(0, 2), p + Vector2(0, -17), ink, 4.0)
 	draw_colored_polygon(PackedVector2Array([p + Vector2(0, -18), p + Vector2(14, -12.5), p + Vector2(0, -7)]), ink)
-	draw_line(p, p + Vector2(0, -16), Color(1, 1, 1, a), 2.0)
+	draw_line(p, p + Vector2(0, -16), Color(Palette.CLOUD_LIT, a), 2.0)
 	draw_colored_polygon(PackedVector2Array([p + Vector2(1, -16.5), p + Vector2(12, -12.5), p + Vector2(1, -8.5)]), red)
-	draw_circle(p, 2.5, Color(1, 1, 1, a))
+	draw_circle(p, 2.5, Color(Palette.CLOUD_LIT, a))
 
 
 ## A place in the mark's own color (the radio relay, the landed rescue
 ## helicopter), kept on the map's edge when the map is zoomed away from it.
 func _draw_spot(m: GoalMark) -> void:
 	var q := _to_local_point(m.map_pos).clamp(Vector2(5, 5), size - Vector2(5, 5))
-	draw_circle(q, 5.5, Color(0, 0, 0, 0.8))
+	draw_circle(q, 5.5, Color(Palette.INK, 0.8))
 	draw_circle(q, 4.0, Color(m.color, 1.0))
 
 
 func _draw_collar(m: GoalMark) -> void:
-	var green := Color(0.45, 1.0, 0.55)
-	var ink := Color(0, 0, 0, 0.75)
+	var ink := Color(Palette.INK, 0.75)
 	if m.map == "area":
 		var p := _to_local_point(m.map_pos)
 		var r := m.radius / (_n * Game.CELL * view.size.x) * size.x
 		if not Rect2(Vector2.ZERO, size).grow(r).has_point(p):
 			return
-		draw_circle(p, r, Color(green, 0.14))
+		draw_circle(p, r, Color(GREEN, 0.14))
 		draw_arc(p, r, 0.0, TAU, 40, ink, 3.0, true)
-		draw_arc(p, r, 0.0, TAU, 40, green, 1.5, true)
+		draw_arc(p, r, 0.0, TAU, 40, GREEN, 1.5, true)
 		return
 	var q := _to_local_point(m.map_pos).clamp(Vector2(6, 6), size - Vector2(6, 6))
 	draw_arc(q, 6.0, 0.0, TAU, 20, ink, 3.5, true)
-	draw_arc(q, 6.0, 0.0, TAU, 20, green, 2.0, true)
+	draw_arc(q, 6.0, 0.0, TAU, 20, GREEN, 2.0, true)
 
 
 func _gui_input(event: InputEvent) -> void:

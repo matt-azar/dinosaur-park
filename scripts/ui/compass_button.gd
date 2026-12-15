@@ -42,10 +42,13 @@ func _process(_delta: float) -> void:
 func _draw() -> void:
 	var c := size * 0.5
 	var r := minf(size.x, size.y) * 0.5 - 4.0
-	draw_arc(c, r, 0.0, TAU, 32, Color(1, 1, 1, 0.55), 1.2, true)
+	# Keep the face light even while the button is pressed.
+	draw_circle(c, r, Palette.PLATE_PAPER)
+	draw_arc(c, r, 0.0, TAU, 32, Palette.DEEP_TEAL, 1.6, true)
 	# North on the screen lies the heading counterclockwise of straight up.
 	var n := Vector2(-sin(_last), -cos(_last))
-	var side := Vector2(-n.y, n.x) * (r * 0.3)
+	var side := Vector2(-n.y, n.x) * (r * 0.34)
 	var tip := n * (r - 1.5)
-	draw_colored_polygon(PackedVector2Array([c + tip, c + side, c - side]), Color(0.92, 0.26, 0.2))
-	draw_colored_polygon(PackedVector2Array([c - tip, c - side, c + side]), Color(0.86, 0.88, 0.9))
+	draw_colored_polygon(PackedVector2Array([c + tip, c + side, c - side]), Palette.MADDER_RED)
+	draw_colored_polygon(PackedVector2Array([c - tip * 0.72, c - side, c + side]), Palette.INK)
+	draw_circle(c, 1.3, Palette.PLATE_PAPER)

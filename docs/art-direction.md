@@ -120,6 +120,7 @@ The interface looks like the plates of a natural-history book: warm paper, ink a
 - **Buttons:** the main action filled deep teal with paper text, the others outlined in deep teal.
 - Codex, 2026-12-14 (pending review). Use Source Sans 3 at weight 500 for small tabular figures and Fraunces Italic at weight 600 for plate titles. Darken warning text to umber and jade text toward teal for contrast. Keep ochre on borders and meters. Use paper lettering with an ink outline for notices drawn straight over the world.
 - **Icons:** one set, inked lines of one weight in ink color. No emoji, no mixed styles. Codex, 2026-12-14 (pending review). Use a round two-unit stroke on a 20-unit grid for HUD buttons. Reverse ink to paper on selected teal buttons and keep counts on small madder disks.
+- **Compass and map** (Codex, 2026-12-14, pending review). Keep the compass face paper even when pressed. The long madder point shows north and the short ink point shows south. On the map use leaf and moss for low ground and forest, rock for heights, jade to deep teal for water and paper for buildings. Reserve brighter tints for small marks that need to match the legend.
 - **Portraits:** Dave, Paula and the staff painted in the same hand as the world, like plate illustrations.
 - **First person** keeps the interface to what is needed, in the same style.
 
