@@ -50,6 +50,8 @@
 # herdr drops its reports once the agent's own integration has named its
 # session.) An unattended run never asks anything, so it is never blocked.
 #
+# tools/agents/setup.sh does all of it on both machines, herdr's part included.
+#
 #   tools/agents/watch.sh --install   copy the watcher, make missing clones, write
 #                                     the settings file and start it as a systemd
 #                                     user service (dinopark-agents); then --check
@@ -511,7 +513,9 @@ check() {
 			if [ "$(kind_of "$agent")" = codex ]; then help=$("$bin" exec --help 2>&1); else help=$("$bin" --help 2>&1); fi
 			for flag in $( [ "$(kind_of "$agent")" = codex ] && echo "$CODEX_FLAGS -C -o" || echo "-p --cwd $GROK_FLAGS"); do
 				case $flag in -*) ;; *) continue ;; esac
-				if printf '%s' "$help" | grep -q -- "${flag%%=*}"; then echo "  flag $flag: known"; else echo "  flag $flag: NOT in its --help"; bad=1; fi
+				if printf '%s' "$help" | grep -q -- "${flag%%=*}"; then echo "  flag $flag: known"
+				elif [ "$(kind_of "$agent")" = grok ] && "$bin" $GROK_FLAGS --help >/dev/null 2>&1 < /dev/null; then echo "  flag $flag: accepted (not in its --help)"
+				else echo "  flag $flag: NOT in its --help"; bad=1; fi
 			done
 		else
 			echo "  program: '$bin' NOT on PATH ($PATH)"; bad=1
