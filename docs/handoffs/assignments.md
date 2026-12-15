@@ -122,7 +122,7 @@ The work is on `dev` as two patches (`git apply --check` passed at `2802a1a4`):
 Bring both onto the latest `dev` in one tree, then land the pieces in the order grok-22 gives, each pushed as soon as its tests pass: people and staff first, then the routing weights, then walls on, then guests yielding, then the camera. Delete both patches in the push that lands the last of it. Grok's three subagent worktrees under `~/.grok/worktrees/projects-dinosaur-park-grok/` (stepping, feeders, vehicles) hold only copies of work that is on `dev` or in these patches: remove them then too. Coordinator review from the diffs (simulation and native contract). This item blocks pool-5, pool-6, pool-7, pool-8, item-20, item-22, item-23 and part of item-21, so push each piece and release each file as soon as you are done with it.
 
 ### item-31 · the animal missions: third person, the owner's survival bars, eating, bite and gore on the mouse
-State: open
+State: claimed 2026-12-15 · Codex@dellpc
 Suits: Codex (the animation, and Codex wrote the controller)
 
 Matt, 2026-12-15 22:07 UTC, after playing The Tables Turn (`rex`) and A Day in the Reeds (`pig`). His asks, so build them, not picks:
