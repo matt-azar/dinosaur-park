@@ -495,6 +495,8 @@ func _seek_bed(night := false) -> bool:
 	var r := map.region_of(here)
 	if r < 0:
 		return false
+	if bed != ParkMap.NO_CELL and animal._refuses(bed):
+		bed = ParkMap.NO_CELL
 	if bed == ParkMap.NO_CELL or map.region_of(bed) != r:
 		# Sample nearby sites once, favoring cover without crossing an exhibit.
 		bed = here
@@ -508,7 +510,7 @@ func _seek_bed(night := false) -> bool:
 			if k.distance_squared_to(here) < 24 * 24:
 				tries.append(k + Vector2i(Animals.rng.randi_range(-2, 2), Animals.rng.randi_range(-2, 2)))
 		for c in tries:
-			if map.region_of(c) != r or kin.has(c):
+			if map.region_of(c) != r or kin.has(c) or animal._refuses(c):
 				continue
 			var score := map.tree_fraction(c, 2) + Animals.rng.randf() * 0.12 + _beside(c, kin)
 			if animal.swims() and _by_water(c):
@@ -682,7 +684,7 @@ func _roam() -> void:
 		return
 	# Patrols circle back to a familiar landmark between excursions.
 	if animal.is_carnivore() and patrol_post != ParkMap.NO_CELL:
-		if r < 0 or map.region_of(patrol_post) != r:
+		if r < 0 or map.region_of(patrol_post) != r or animal._refuses(patrol_post):
 			patrol_post = ParkMap.NO_CELL
 		elif here.distance_squared_to(patrol_post) > 36:
 			goal = patrol_post
@@ -691,17 +693,21 @@ func _roam() -> void:
 		var best := INF
 		for i in shore:
 			var c := map.cell_of(i)
+			if animal._refuses(c):
+				continue
 			var distance := here.distance_to(c)
 			if distance >= 3.0 and distance < best:
 				best = distance
 				goal = c
-	if goal == ParkMap.NO_CELL and r >= 0:
+	var routed := goal != ParkMap.NO_CELL and animal._route_to(goal)
+	if not routed and r >= 0:
 		for i in 10:
 			var c := here + Vector2i(Animals.rng.randi_range(-reach, reach), Animals.rng.randi_range(-reach, reach))
-			if c != here and map.region_of(c) == r:
+			if c != here and map.region_of(c) == r and animal._route_to(c):
 				goal = c
+				routed = true
 				break
-	if goal != ParkMap.NO_CELL and animal._route_to(goal):
+	if routed:
 		if animal.is_carnivore() and patrol_post == ParkMap.NO_CELL:
 			patrol_post = goal
 		animal.state = Dinosaur.State.PATROL if animal.is_carnivore() else Dinosaur.State.WANDER

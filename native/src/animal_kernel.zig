@@ -63,7 +63,7 @@ inline fn inf3() gd.Vector3 {
 }
 
 pub const AnimalKernel = struct {
-    pub const VERSION: i64 = 9;
+    pub const VERSION: i64 = 10;
 
     recs: gd.PackedFloat64Array,
     plans: gd.PackedInt32Array,
@@ -727,8 +727,18 @@ pub const AnimalKernel = struct {
     /// animals.zig `bank` for a dinosaur standing at (x, z) in region `r`:
     /// the shore cell it drinks at, or -1. `near`: a companion's bank (a cell
     /// index), or -1; `busy`: the banks other dinosaurs drink at or make for.
-    pub fn dinoFindWater(_: *AnimalKernel, x: f64, z: f64, r: i64, near: i64, busy: *const gd.PackedInt64Array) i64 {
-        return the().bank(.{ .x = x, .z = z, .region = @intCast(r), .near = near, .busy = busy.items() });
+    /// `bad_x`, `bad_z`: a bank it gave up on (none within two cells of it), or
+    /// a point far off the map when it has not. The same rule as `stockFindWater`.
+    pub fn dinoFindWater(_: *AnimalKernel, x: f64, z: f64, r: i64, near: i64, busy: *const gd.PackedInt64Array, bad_x: i64, bad_z: i64) i64 {
+        return the().bank(.{
+            .x = x,
+            .z = z,
+            .region = @intCast(r),
+            .near = near,
+            .busy = busy.items(),
+            .bad_x = @intCast(bad_x),
+            .bad_z = @intCast(bad_z),
+        });
     }
     /// animals.zig `vigorOf`: how much of its speed and strength dinosaur `row` still has.
     pub fn dinoVigor(_: *AnimalKernel, row: i64) f64 {

@@ -1,6 +1,6 @@
 # Dinosaurs stuck on fences
 
-Status: open (handed to Grok Build as grok-15, coordinator's call on Matt's word, 2026-12-15 06:42 UTC)
+Status: open (grok-26, finishing grok-15; body tests pass, the long probe is next)
 
 Matt, 2026-12-15 06:19 UTC: "Dinosaurs are still getting stuck on fences. The root cause needs to be addressed." At 06:41 he asked for the work to go to the other agents. The Claude thread "Stop dinosaurs getting stuck on fences" found the cause and wrote the probe; its first fix was measured worse and is not on `dev`. This file is where grok-15 starts.
 
@@ -55,8 +55,13 @@ Most holds on `dev` are on the way to drink. The first fix ended the tight give-
 4. **A test that fails on today's `dev`.** The probe on the showcase fails today; it is slow for the suite. A scenario test is better: build the two traced layouts (a 3-cell strip between a fence and water with a long animal facing the water and its goal along the strip; a nose against a fence by its corner with the way round the corner), plus random long animals beside fences, and require each to get where it is going or give the way up cleanly within a time limit, never over a fence. `--containtest` has the pen-building helpers (`_pen`, `_place_clear`, `_body_past`). Put it in `TESTS`, and the probe too if it can be made short.
 5. **Reserve balance.** Any change to how animals walk moves hunts. Compare kills over several seeds before and after ("Reserve runs part ways" in `docs/concepts/reserve.md`), and say so in the handoff.
 
+## grok-26 (this run)
+
+The grok-15 stash applied cleanly onto dev `2da2b31` (main.gd and run_all.sh had moved for the play-as-an-animal test; no conflict). One walker, not the first patch: it still creeps at 0.15 while it turns on open ground. It steps back only when the way is behind it and the next half meter is not a step the body can take, then the long way, and a sidestep when backing is barred. A stride into water or through a fence is not taken and does not by itself refuse the goal. The way is given up after 15 s with no 0.5 m of headway, or at once when the next waypoint lies across a fence. `Dinosaur._route_to` then refuses that goal for 60 s while the animal is still within 10 m of where it gave up. A rampage does not step back and does not refuse the cell: the route clears when the body meets the fence so the attack starts. A bank it could not drink at is passed to `dino_find_water` (animal kernel 10, the same bad-bank fields goats already use). Food a mouth cannot reach stays on the 120 s miss list.
+
 ## Tests
 
 - Before pushing the probe: import clean, `tools/test/run_all.sh -q` 17 of 17 (cloud, 2026-12-15).
+- grok-26, dellpc, checked library, `TMPDIR` on disk, suite lock: `--fencestucktest` and the body set `containtest|dinotest|animaltest|swimprey|behaviortest|herdtest|preytest|straytest|fencetest|foraytest|camptest|reservetest|savetest|nativetest|parktest` (the pattern also ran `busfencetest`, `nativeshow`, `swimpreyres`, `stagedsave`), 20 of 20. Logs: `~/.cache/dinopark-agents/tmp/grok/dinopark-tests/run.GIDzMd`. Quick tier 17 of 17 (`run.9HkOxZ`).
 - Reproduce: `godot --headless --path . --fixed-fps 60 -- --showcase --speed=4 --dinostucktest=20000` (and `--demo`, and `--load=<Matt's save>`), each with its own `XDG_DATA_HOME`. Trace one animal: add `--dstucktrace=59`. Map round a spot: `--showcase --speed=4 --vehiclebodytest=30 --vbodymap=67,82,10`.
 - After a walker change: the probe on the three parks, `--containtest`, and the body tests listed under "Dinosaur bodies" in `docs/concepts/movement.md` (`tools/test/run_all.sh -k 'containtest|dinotest|animaltest|swimprey|behaviortest|herdtest|preytest|straytest|fencetest|foraytest|camptest|reservetest|savetest|nativetest'`), then the full suite.

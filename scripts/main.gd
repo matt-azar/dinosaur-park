@@ -79,6 +79,7 @@ extends Node3D
 ##   --shoptest          with --demo: shops that sell a range of items (ShopItems): item prices, old saves, who buys what, the books, saving
 ##   --securitytest      with --demo: the Security Post's guards patrol, shield guests from a loose carnivore, calm frights, give first aid
 ##   --containtest       with --demo: nothing runs through a fence in a slow frame, fence in water is not "incomplete"
+##   --fencestucktest    with --demo: a long body nose-to-fence gets round the turn; a strip between a fence and water is left or given up once
 ##   --regioncheck[=X0,Z0,X1,Z1]  with --load: exhibits, where each animal is, fence sections with no ground beside them, a text map
 ##   --fenceinspect      with --demo: split a pen in two, inspect, upgrade one exhibit then the other
 ##   --walktest          with --demo: walk mode: walking, collisions, a drink, a talk, a tour, views, picking where it starts
@@ -2875,6 +2876,8 @@ func _ready() -> void:
 		add_child(_test_script("behavior_test").new())
 	if _args.has("containtest"):
 		add_child(_test_script("contain_test").new())
+	if _args.has("fencestucktest"):
+		add_child(_test_script("fence_stuck_test").new())
 	if _args.has("securitytest"):
 		add_child(_test_script("security_test").new(self))
 	if _args.has("marketingtest"):

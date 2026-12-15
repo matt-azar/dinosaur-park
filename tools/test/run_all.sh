@@ -284,6 +284,7 @@ speechtest   | --demo --speechtest
 fencetest    | --demo --speed=4 --fencetest
 fenceinspect | --demo --fenceinspect
 containtest  | --demo --containtest
+fencestuck   | --demo --fencestucktest               | FENCESTUCKTEST PASS
 securitytest | --demo --securitytest
 marketingtest | --demo --marketingtest
 shoptest     | --demo --shoptest

@@ -1222,6 +1222,17 @@ func _moved(what: int) -> void:
 		_w0 = _w1
 		pops -= 1
 	if what & Animals.DE_BLOCKED:
+		# A real give-up (no headway for 15 s, or the waypoint lies across a
+		# fence). The same goal is not planned again at once from here. A
+		# bank it could not drink at is the one the finder skips. A rampage
+		# is at that fence on purpose: the route still clears, so the attack
+		# starts, and the cell is not refused, or the next rampage cannot
+		# set out. A hunt plans again too, and if that bank was the only
+		# shore it can reach the chase ends; the walker has to get there.
+		if state != State.RAMPAGE and not _route.is_empty() and Game.map != null and Game.map.in_bounds(_goal_cell):
+			_pass(_goal_cell)
+			if state == State.TO_WATER:
+				_bad_water = _goal_cell
 		_route.clear()
 		blocked_n += 1
 
@@ -2196,7 +2207,7 @@ func _go_feeder(r: int) -> bool:
 		if b.data.get("kind", "") != "feeder" or b.data.get("diet", "") != data["diet"]:
 			continue
 		for c in map.access_cells(b, "dino"):
-			if map.region_of(c) != r or _was_missed(c):
+			if map.region_of(c) != r or _was_missed(c) or not _cell_fits(c):
 				continue
 			var dist := position.distance_squared_to(map.cell_center(c))
 			if dist < best_d:
@@ -2284,26 +2295,41 @@ func _go_browse(r: int) -> bool:
 		tree_c = _nearest_giant(r, 24)
 	if tree_c == ParkMap.NO_CELL:
 		return false
-	# Stand beside the foliage, with the head facing the branches.
-	var stand := tree_c
-	var best := INF
+	# Stand beside the foliage, on a cell its body can occupy. The nearest
+	# such cell first; one it cannot stand on is not a goal. With none, the
+	# tree itself (the old fallback) and then the tree is passed over.
+	var stands: Array[Vector2i] = []
 	for dir in ParkMap.DIRS8:
 		var c := tree_c + dir
-		if not Game.map.can_step(c, tree_c):
+		if Game.map.can_step(c, tree_c):
+			stands.append(c)
+	if stands.is_empty():
+		stands.append(tree_c)
+	var left: Array[Vector2i] = []
+	left.assign(stands)
+	var fitted := false
+	while not left.is_empty():
+		var stand := left[0]
+		var best := _stand_score(stand)
+		for c in left:
+			var score := _stand_score(c)
+			if score < best:
+				best = score
+				stand = c
+		left.erase(stand)
+		if not _cell_fits(stand):
 			continue
-		var score := position.distance_squared_to(Game.map.cell_center(c))
-		if Game.map.tree[Game.map.idx_v(c)] != 0:
-			score += 100.0
-		if score < best:
-			best = score
-			stand = c
-	if not _route_to(stand):
-		return false
-	_browse_tree = tree_c
-	_target = null
-	_food_kind = "browse"
-	state = State.TO_FOOD
-	return true
+		fitted = true
+		if not _route_to(stand):
+			continue
+		_browse_tree = tree_c
+		_target = null
+		_food_kind = "browse"
+		state = State.TO_FOOD
+		return true
+	if not fitted:
+		_miss(tree_c)
+	return false
 
 
 ## Cells of swimming water enclosed in exhibit `r` (swimmers only).
@@ -2349,11 +2375,31 @@ func _go_drink(near := ParkMap.NO_CELL) -> bool:
 	for d in Game.dinosaurs:
 		if d != self and not d.carried and d.state in [State.TO_WATER, State.DRINK] and map.in_bounds(d._goal_cell):
 			busy.append(map.idx_v(d._goal_cell))
-	var best := _k.dino_find_water(position.x, position.z, r, map.idx_v(near) if map.in_bounds(near) else -1, busy)
-	if best >= 0 and _route_to(map.cell_of(best)):
-		_target = null
-		state = State.TO_WATER
-		return true
+	var near_i := map.idx_v(near) if map.in_bounds(near) else -1
+	# One bad bank is not enough when several along a fence will not do: try
+	# a few, each time skipping the neighborhood of the last refusal, and do
+	# not take a bank its body cannot face the water from.
+	var bad := _bad_water
+	var tried := {}
+	for _attempt in 6:
+		var best := _k.dino_find_water(position.x, position.z, r, near_i, busy, bad.x, bad.y)
+		if best < 0:
+			break
+		var c := map.cell_of(best)
+		if tried.has(c):
+			break
+		tried[c] = true
+		if not _bank_fits(c):
+			_pass(c)
+			bad = c
+			continue
+		if _route_to(c):
+			_target = null
+			state = State.TO_WATER
+			return true
+		bad = c
+	if bad != _bad_water:
+		_bad_water = bad
 	return false
 
 
@@ -3423,6 +3469,103 @@ func _was_missed(c: Vector2i) -> bool:
 	return not _missed.is_empty() and float(_missed.get(c, -1.0)) > Sim.now()
 
 
+## A goal the body could not follow from where the animal was standing
+## (Matt, 2026-12-15: a way given up and planned again from the same spot).
+## The cell, the game time it may be tried again, and where the animal stood
+## when it gave up. While it is still within PASS_NEAR of that spot the goal
+## is refused, by every errand, in `_route_to`. Food a mouth cannot use stays
+## on `_miss` (bad everywhere for MISS_TIME): a route is only bad from here.
+## Not saved.
+const PASS_TIME := 60.0
+const PASS_NEAR := 10.0
+const PASS_MOST := 8
+var _passed := {}   # Vector2i -> [until, from x, from z]
+## The last bank it could not drink at. `dino_find_water` skips the shore
+## within two cells of it, as a goat's `_bad_water` does. Not saved.
+var _bad_water := Vector2i(-1000, -1000)
+
+
+func _pass(c: Vector2i) -> void:
+	var now := Sim.now()
+	for k: Vector2i in _passed.keys():
+		if float(_passed[k][0]) <= now:
+			_passed.erase(k)
+	_passed.erase(c)
+	if _passed.size() >= PASS_MOST:
+		_passed.erase(_passed.keys()[0])
+	_passed[c] = [now + PASS_TIME, position.x, position.z]
+
+
+func _passed_here(c: Vector2i) -> bool:
+	if _passed.is_empty() or not _passed.has(c):
+		return false
+	var e: Array = _passed[c]
+	if float(e[0]) <= Sim.now():
+		return false
+	var dx := position.x - float(e[1])
+	var dz := position.z - float(e[2])
+	return dx * dx + dz * dz <= PASS_NEAR * PASS_NEAR
+
+
+## A goal `_route_to` will not take: food it cannot use, a way it gave up
+## from here, or (for a caller that asks) a cell its body cannot stand on.
+func _refuses(c: Vector2i) -> bool:
+	return _was_missed(c) or _passed_here(c)
+
+
+## Whether its body can stand on `c` facing some way, neck and tail bent as
+## the fences need (ParkMap.body_fits). A cell with no such pose is not a
+## place to feed from.
+func _cell_fits(c: Vector2i) -> bool:
+	if row < 0 or Game.map == null or not Game.map.in_bounds(c):
+		return false
+	var at := Game.map.cell_center(c)
+	var shapes := _straight_shapes()
+	for i in 8:
+		if Game.map.body_fits(at.x, at.z, float(i) * TAU / 8.0, shapes):
+			return true
+	return false
+
+
+## A bank it can drink at: some pose facing the water beside it, a little
+## either way, with the body clear. No open water beside it, any standing
+## pose will do.
+func _bank_fits(c: Vector2i) -> bool:
+	var map := Game.map
+	if not map.in_bounds(c):
+		return false
+	var at := map.cell_center(c)
+	var shapes := _straight_shapes()
+	var water := false
+	for dir in ParkMap.DIRS4:
+		var w := c + dir
+		if not map.is_water(w) or map.is_bridge(w) or map.fence_between(c, w) > 0.0:
+			continue
+		water = true
+		var h := atan2(float(dir.x), float(dir.y))
+		for turn in [0.0, 0.4, -0.4, 0.8, -0.8]:
+			if map.body_fits(at.x, at.z, h + turn, shapes):
+				return true
+	return _cell_fits(c) if not water else false
+
+
+func _straight_shapes() -> PackedFloat64Array:
+	var shapes := body_shapes().duplicate()
+	if shapes.size() > 19:
+		shapes[12] = 0.0
+		shapes[19] = 0.0
+	return shapes
+
+
+## How good a cell is to stand on while browsing `tree_c`: nearer, and not
+## on another tree.
+func _stand_score(c: Vector2i) -> float:
+	var score := position.distance_squared_to(Game.map.cell_center(c))
+	if Game.map.in_bounds(c) and Game.map.tree[Game.map.idx_v(c)] != 0:
+		score += 100.0
+	return score
+
+
 ## Whether it has stood still on its errand for STILL_GIVE_UP (counting
 ## while it stands, from nothing again once it moves or gives up).
 func _stood_still(dt: float) -> bool:
@@ -3999,7 +4142,9 @@ func die(reason: String) -> void:
 
 func _route_to(c: Vector2i) -> bool:
 	var map := Game.map
-	if not map.in_bounds(c):
+	# Every errand comes through here. A cell it gave up, or food it cannot
+	# use, is not planned again at once.
+	if not map.in_bounds(c) or _refuses(c):
 		return false
 	var from := map.nearest_walkable(cell(), 3)
 	if from == ParkMap.NO_CELL:
