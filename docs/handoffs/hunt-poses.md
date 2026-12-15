@@ -1,10 +1,10 @@
 # Hunting pose sheets · codex-42
-Status: open
+Status: done
 
 ## Done
 
 - `46a55ed` claimed the rig scene, new sheet script and notes.
-- Hunting pose sheet stage adds `--poses=DIR` to the rig scene, replays samples from `check_hunt`, measures marked vertices and documents the results. No changes to the game, installed assets or tuning.
+- `1822650` adds `--poses=DIR` to the rig scene, replays samples from `check_hunt`, measures marked vertices and documents the results. No changes to the game, installed assets or tuning.
 
 ## Measured
 
@@ -20,7 +20,8 @@ Status: open
 
 - Baseline quick tier passed 17/17. Import passed. Ran the [GPU capture](../models.md#hunting-pose-sheets) twice at final settings and checked the pictures and repeatability.
 - After import, `tools/test/run_all.sh -j 4 -q` passed 17/17 and `tools/test/run_all.sh -j 4 -k rigtest` passed 1/1.
+- `flock ~/.cache/dinopark-agents/suite.lock tools/test/run_all.sh -j 4` passed 122/122 in 9 min 3 s (run.qtSxyW).
 
 ## Left
 
-- Full suite pending. Separate binding review and mesh work remain outside this assignment. Recheck markers after mesh changes.
+- The remaining binding tools in review item 3 are queued separately as codex-43. Mesh changes remain outside this assignment. Recheck markers after mesh changes.

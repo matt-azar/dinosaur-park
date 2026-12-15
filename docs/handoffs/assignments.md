@@ -85,8 +85,13 @@ Matt, 21:51 UTC: Codex has shown it knows its way around this codebase, so it ge
 
 ## Codex
 
+Task: codex-43
+Status: ready
+
+**Binding review.** Finish the binding part of item 3 in `docs/tooling-review.md`. Show the rest skeleton and skin weights from the existing binder, check foot landmark estimates by anatomy and handle empty groups. Compare a biped and a quadruped offline. Keep runtime code, installed assets and binding outputs unchanged. Claim `tools/rigging/{fit.py,rig.py,inspect_bind.py,test_selection.py}`, `docs/models.md`, `docs/tooling-review.md` and `docs/handoffs/binding-review.md`. Check pictures, offline selection and rerig comparisons, import, quick, rigtest and locked full suites.
+
 Task: codex-42
-Status: claimed
+Status: done 2026-12-15 (last work commit 1822650)
 
 **Hunting pose sheet.** Do the pose sheet part of item 3 in `docs/tooling-review.md`. Reuse the rig test's hunting sequence and actual animation, show fixed side and front samples for the six hunters and compare jaw angle with lower-lip motion relative to the skull. Report mesh limitations. Leave game code, installed assets and tuning unchanged. Claim `tools/rigging/{check.gd,pose_sheet.gd,pose_sheet.gd.uid}`, `docs/models.md`, `docs/tooling-review.md` and `docs/handoffs/hunt-poses.md`. Check pictures under the GPU lock, import, run quick, rigtest and locked full suites.
 
