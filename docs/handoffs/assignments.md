@@ -71,16 +71,17 @@ Matt, 21:51 UTC: Codex has shown it knows its way around this codebase, so it ge
 
 ## Codex
 
-Task: codex-15
-Status: claimed
-
-**Regular trees from fal, like the giants (Matt, 2026-12-15 02:54 UTC, card: "Remake with fal like giants").** codex-13's procedural pass gave the six ordinary trees real trunks and branches, but in the coordinator's cloud shots (same five cameras, 2026-12-15) they still read as flat fan sprays, bluer than the giants and more alike than before (broadleaves look like conifers). The giants look good because they start from fal references and meshes. So: new references and meshes for the six (two conifers, two cycads, two broadleaves of distinct, true species) through `tools/environment/model.py` and the giants' route in `generate.py`/`prepare.py`/`foliage.py`, then the same near and distant bakes, so they sit beside the giants as one family. Keep codex-13's budget (same calls, near-tree time on Low within 5 ms) and `--treetest`. About $3-4 of fal; log it in `docs/handoffs/living-paleoart.md` (total $19.30 before).
-
-Claim the tree pipeline in `tools/environment/`, the six ordinary trees and forest atlases in `assets/environment/`, `docs/art-direction.md`, `docs/handoffs/living-paleoart.md` and `docs/handoffs/paleoart-fal-trees.md`. Compare Low and Medium contact sheets, `--rendercount`, `--framecost` and matching `TICKS`. Run import, quick tier, treetest and the full suite under the suite lock with `-j 4`.
-
-Queued after codex-15:
+Task: codex-16
+Status: ready
 
 **Building interiors (same ask).** The 21 distinct walk-in layouts of `scripts/world/interior.gd` (and the staff in them, `scripts/entities/employee.gd`) are built from boxes; the owner's office (fal furniture) is the closest to the bar. Bring every room up to it: real furniture and fittings in the Living Paleoart outpost style, painted surfaces, contact shading, light that suits a room, keeping each room's layout, doors, staff spots and the `--buildings --interiortest` checks. Rooms are built only when the owner walks in, so frame cost inside matters (60 fps on `dellpc` in first person). fal stops apply; reuse one set of fal furniture across rooms where it fits.
+
+Claim the room and employee files above, interior props in `tools/environment/` and `assets/environment/`, `docs/concepts/interiors-story.md`, `docs/art-direction.md`, `docs/handoffs/living-paleoart.md` and `docs/handoffs/paleoart-interiors.md`. Compare Low and Medium contact sheets and first-person costs, rendercount, framecost and matching TICKS. Run import, quick tier, interiortest and the full suite under the suite lock with four jobs. Estimated fal total before this task is $22.49.
+
+Task: codex-15
+Status: done 2026-12-14 (last work commit 927c942)
+
+**Regular trees from fal, like the giants.** See `docs/handoffs/paleoart-fal-trees.md`.
 
 Task: codex-14
 Status: done 2026-12-14 (last work commit fd5b49f)

@@ -1,11 +1,11 @@
 # Ordinary trees from fal (codex-15)
-Status: open
+Status: done
 
 ## Done
 
 - `d87ab6c` claimed the tree pipeline, six trees, forest atlases and notes.
 - `3530b9b` added six species briefs for Nano Banana 2 and sent the reviewed references to Hunyuan 3D 3.1 Pro. Replaced the procedural spray generator with the giants’ depth layers. The shared bake samples each GLB at 1.68 million surface points. The ordinary trees use 160 px tiles and drop the horizontal slice through the base to avoid a stretched trunk. Both levels use the same vertices.
-- Refined the crown edges after checking the first bake in the park. Use the outside surface on both sides and recover brushwork from each reference. Remove broad gradients before applying it to green pixels. Lower the center of the lighting normals for the ordinary crowns.
+- `927c942` refined the crown edges after checking the first bake in the park. Use the outside surface on both sides and recover brushwork from each reference. Remove broad gradients before applying it to green pixels. Lower the center of the lighting normals for the ordinary crowns.
 
 ## Measured
 
@@ -27,13 +27,11 @@ Status: open
 ## Tests
 
 - Baseline `tools/test/run_all.sh -q -j 4` passed 17/17.
-
 - Verified finite vertices, unit normals, UV and index bounds and nonzero triangle areas at both levels. Bounds match the installed meshes within 0.001 mm. Repeating the fit through model.py gave identical JSON and PNG files. The exported giants and both decoded giant atlas rows matched exactly.
 - `godot --headless --path . --import` passed. The checked quick run ended with SIGTERM during its native build. On the rebuilt release library, `FAST=1 NO_BUILD=1 tools/test/run_all.sh -q -j 4` passed 17/17 and the same command with `-k treetest` in place of `-q` passed 1/1.
-
 - Final import, geometry checks, unchanged giant checks, release quick tier (17/17) and treetest (1/1) passed again. Compared 932 × 1005 shots at fixed 60 using `--showcase --nohud --shots=...` with camera JSON in the capture folders. See `compare-0.jpg` (Low), `compare-1.jpg` (Medium), their `-gold` versions, the `fp` and `top` sheets, and `distant.png`. Each pair reads left to right. The new canopy masses stand out in the overhead exhibit shot. The fig and magnolia have distinct silhouettes. The forked cycad and the fuller stone pine are especially clear in the low views.
+- `flock ~/.cache/dinopark-agents/suite.lock tools/test/run_all.sh -j 4` passed 117/117 on the checked library in 8 min 36 s at `927c942`. Logs in `$TMPDIR/dinopark-tests/run.Gj8wzx/`.
 
 ## Left
 
-- Run the full checked suite.
 - Some layer edges are visible looking up into the pine or down onto crowns. A walkway partly obscures the magnolia in the detail shots. The first cycad is in deep shade on Medium. See the alternate angles in `after/0/` and `after/1/` too.
