@@ -1,5 +1,5 @@
 # Second playtest on dellpc · December 15, 2026
-Status: open
+Status: done
 
 Codex@dellpc · item-15 · Godot 4.7, GTX 1660 Ti, Medium. Started at b3e48ca. Played all five missions to a loss at least once each. No wins in this pass. See the [first report](2026-12-15-codex.md) for the comparison. Pictures and run logs are in `~/.cache/dinopark-agents/shots/codex-second/`. Lists start with what I think a player would notice first.
 
@@ -45,6 +45,7 @@ Both have sound. I cropped the partial map from the bottom of the Godot movies, 
 - 9f71bbb claimed item-15 for Codex@dellpc.
 - 8749092 covered all three new missions.
 - fef0562 replayed the starter, checked the earlier UI issues and reproduced the jeep problem.
+- 7f8d677 recorded the reserve, sleep, flight, reload, mission retries and two clips. Verified all 59 picture, log and clip references on dellpc.
 
 ## Measured
 
