@@ -1,5 +1,5 @@
 # Item-12 · Model tooling
-Status: open
+Status: done
 
 Codex@mjapc · 2026-12-15
 
@@ -10,7 +10,7 @@ Codex@mjapc · 2026-12-15
 - `4f2457aa` Fit resumption checks paid inputs, source, options and both outputs. It also follows the actual flight mesh filename.
 - `da98dd7e` The pack subagent added geometry checks, fitter budgets, leaf coverage and clearance proofs.
 - `a5591e1f` Batched tree atlas export and bake after all packs.
-- The people subagent checked all face inputs before painting, added marked portraits and corrected the experimental Blender header.
+- `83fc4c33` The people subagent checked all face inputs before painting, added marked portraits and corrected the experimental Blender header.
 
 ## Measured
 - The first checked run put 295 MiB in its private view. The clone received no class cache. After copying back that import and reimporting, the new view used the clone's cache.
@@ -35,5 +35,8 @@ Codex@mjapc · 2026-12-15
 - `tools/test/run_all.sh -q -j 2` passed 17/17. `tools/test/run_all.sh -j 1 -k 'treetest|peopletest|rigtest|bollardtest'` passed 4/4.
 - `tools/people/test_faces.sh` passed including alias, painted input, swapped mesh and last-mask rejection.
 
+- `tools/test/run_all.sh -j 3` passed 122/122 in 18 min 11 s on `83fc4c33`. No shipped assets changed in item-12.
+
 ## Left
-- Run the whole suite.
+- No remaining offline work for item-12. On the next authorized graphics pass, check the hiker's brow and girl's lip from conversation distance while walking and seated. The headless portraits show texel stretch but cannot show filtering in motion.
+- Dense tree sources were unavailable here. Use the new clearance sheets on the next tree fit and check path clearance in play. No paid generation or screen runs on mjapc.
