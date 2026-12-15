@@ -113,9 +113,11 @@ float32 and the exported skin by joint.
 
 ## 4. Make resume decisions follow the inputs
 
-A new reference can leave an old mesh in place, and a new mesh can leave old fit JSON. `--redo fit` can replace a JPEG while [clean.py](../tools/environment/clean.py) still remembers its name in `cleaned.json`. Even `--redo clean` omits the cleaner’s `--force`. The archive check in `model.save` treats equal sizes as equal contents.
+A new reference can leave an old mesh in place, and a new mesh can leave old fit JSON. `--redo fit` can replace a JPEG while [clean.py](../tools/environment/clean.py) still remembers its name in `cleaned.json`. Even `--redo clean` omits the cleaner’s `--force`.
 
-Record input and output hashes and fit options in the stage. Invalidate dependent results when their inputs change. Stop for explicit selection before a paid regeneration. Clean only a fresh uncleaned image, once. Compare equal-length files with different contents in tests. Keep a queue receipt for interrupted jobs and bound the polling time. Today `generate.call` retries submissions as well as reads, and `run` polls indefinitely. An ambiguous submission needs reconciliation before paying again.
+Record input and output hashes and fit options in the stage. Invalidate dependent results when their inputs change. Stop for explicit selection before a paid regeneration. Clean only a fresh uncleaned image, once. Keep a queue receipt for interrupted jobs and bound the polling time. Today `generate.call` retries submissions as well as reads, and `run` polls indefinitely. An ambiguous submission needs reconciliation before paying again.
+
+The archive step in `model.save` now compares equal-size files byte for byte (Codex cloud, 2026-12-15). It reports a conflict for a changed mesh, reference image or URL. With `--replace` it keeps the old file as `NAME_prev` with the same extension. Repeating the save with identical inputs preserves that backup. Run `uv run --offline python tools/environment/test_model.py` to check this in temporary folders.
 
 ## 5. Check the fitted asset before packing and batch shared work
 

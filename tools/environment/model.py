@@ -279,6 +279,19 @@ def _cleaned():
     return set(json.loads(p.read_text())) if p.exists() else set()
 
 
+def same_contents(src, dst):
+    if src.stat().st_size != dst.stat().st_size:
+        return False
+    # Dense source meshes can be large. Stop at the first different block.
+    with src.open("rb") as source, dst.open("rb") as archived:
+        while True:
+            block = source.read(1024 * 1024)
+            if block != archived.read(1024 * 1024):
+                return False
+            if not block:
+                return True
+
+
 def save(run, name, kind, glb, ref):
     if not PROJECT.is_dir():
         print("- save: no project files folder here; keep the sources yourself:", glb, ref)
@@ -289,7 +302,7 @@ def save(run, name, kind, glb, ref):
     for src, dst in pairs:
         if not src.exists():
             continue
-        if dst.exists() and dst.stat().st_size == src.stat().st_size:
+        if dst.exists() and same_contents(src, dst):
             print(f"- save: {dst} is already there")
             continue
         if dst.exists():
