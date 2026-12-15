@@ -87,7 +87,8 @@ func answer(text: String, history: Array[Dictionary] = [], here := Vector3.INF) 
 			q["here"] = Game.map.cell_center(Game.map.entrance_cell)
 	var intent := _request(c, q, history)
 	var animal := _animal_query(q)
-	var comparison := _comparison(q, c["names"]) if animal.is_empty() else {}
+	var quip := _quip(history, q["species"]) if animal.is_empty() else ""
+	var comparison := _comparison(q, c["names"]) if animal.is_empty() and quip == "" else {}
 	if not animal.is_empty():
 		intent = String(animal.get("intent", "dino_health"))
 		out.merge(animal, true)
@@ -95,6 +96,10 @@ func answer(text: String, history: Array[Dictionary] = [], here := Vector3.INF) 
 		# lookup makes that animal the subject of the next question.
 		if q.has("individual"):
 			out["individual"] = q["individual"]
+	elif quip != "":
+		intent = "other"
+		out["sure"] = false
+		out["text"] = quip
 	elif not comparison.is_empty():
 		intent = String(comparison.get("intent", "species_info" if q["species"] != "" else "building_info"))
 		out.merge(comparison, true)
@@ -3061,6 +3066,12 @@ func _a_how_storms(_q2: Dictionary) -> Dictionary:
 	return _say(text, _build_show("shelter"))
 
 
+static func _sandbox() -> String:
+	if not Game.has(&"money"):
+		return "There's no Sandbox tab in this mode."
+	return "Press Esc and open Sandbox for grants or to unlock all park development. Grants are separate from operating income in Finances."
+
+
 func _a_how_save(q: Dictionary) -> Dictionary:
 	var words: PackedStringArray = q["words"]
 	if _mentions(q, ["menus", "interface", "ui", "text", "panels", "windows", "fonts", "font"]) and _mentions(q, ["size", "scale", "read", "bigger", "larger", "smaller", "tiny"]):
@@ -3073,7 +3084,7 @@ func _a_how_save(q: Dictionary) -> Dictionary:
 	if words.has("exercises") or words.has("exercise") or words.has("scenarios") or words.has("scenario") or words.has("challenges"):
 		return _say("Exercises are set scenarios with a goal. Pick one under Exercises in the main menu (Esc, then Quit to main menu). The Objectives window shows how you're doing.")
 	if words.has("sandbox") or words.has("free") or words.has("cheats") or words.has("unlock") or (words.has("money") and not words.has("save")):
-		return _say("Sandbox has its own tab in the Esc menu: it can grant money (booked as Grants, not income) and unlock all park development.")
+		return _say(_sandbox())
 	if words.has("graphics") or words.has("sound") or words.has("volume") or words.has("music") or words.has("fps") or words.has("performance") or words.has("lag") \
 			or words.has("faster") or words.has("quality") or words.has("resolution") or words.has("stutter"):
 		return _say("Esc opens the menu: the Graphics tab has presets from Low to Ultra and switches for the costly things, the Sound tab the volumes, Interface the size of the panels. If it runs slowly, drop a preset.")
@@ -3090,6 +3101,143 @@ func _a_how_medical(_q2: Dictionary) -> Dictionary:
 
 
 # --- Small talk --------------------------------------------------------------
+
+const RAPTOR_JOKE := "A raptor applied for a job at the gate. Under “Experience” he wrote, “Both sides.”"
+const REX_JOKE := "The T. rex asked for a raise. I said, “Put it in writing.” He said, “Very funny, boss.”"
+const TRIKE_JOKE := "A Triceratops walks into the gift shop and asks for a hat. The clerk reaches for a hole punch."
+const JOKES := [
+	RAPTOR_JOKE, REX_JOKE, TRIKE_JOKE,
+	"The gift shop sells a puzzle with a piece missing. It's called “A Career in Paleontology.”",
+	"I told the dig team to dig up some dirt on me. They found my first performance review.",
+	"A guest wanted a refund because the fossils looked old. I'm still working on the reply.",
+	"Are the dinosaurs trained? Of course. When they roar, I bring lunch.",
+]
+var _arithmetic: RegEx
+
+
+## Recognize a single, small whole-number problem. Match the entire
+## original input, including the operator. Never evaluate player text.
+func _math_quip() -> String:
+	if _arithmetic == null:
+		_arithmetic = RegEx.create_from_string("^(?:dave,? +)?(?:(?:what is|what['’]?s|how much is|calculate|solve) +)?([0-9]{1,6}) *(plus|minus|times|divided by|[+*/x×÷−-]) *([0-9]{1,6}) *[=?.!]*$")
+	var problem := _arithmetic.search(_q.to_lower())
+	if problem == null:
+		return ""
+	var a := int(problem.get_string(1))
+	var b := int(problem.get_string(3))
+	var result := a + b
+	match problem.get_string(2):
+		"-", "−", "minus":
+			result = a - b
+		"*", "×", "x", "times":
+			result = a * b
+		"/", "÷", "divided by":
+			if b == 0:
+				return "I tried dividing by zero once. We still get postcards from the calculator."
+			if a % b != 0:
+				return "I draw the line at fractions. Half a dinosaur is a lot of paperwork."
+			result = roundi(float(a) / b)
+	return "%d. It's nice to count something that holds still." % result
+
+
+## Players sometimes test the chatbot. Check the actual request before
+## spelling correction can turn it into park business. A stray word like
+## “joke” in a complaint about prices shouldn't get a punch line.
+func _quip(history: Array[Dictionary], species: String) -> String:
+	var s := _phrase(DaveBrain.split(_q)).trim_prefix("hey ")
+	s = s.replace("are you actually ", "are you ").replace("are you really ", "are you ")
+	for intro: String in ["can you ", "could you ", "would you ", "will you ", "can u "]:
+		if s.begins_with(intro):
+			s = s.trim_prefix(intro)
+			break
+	# Only “another” immediately after a joke continues the sequence.
+	# The last reply survives a reload without a separate joke counter.
+	var last := -1 if history.is_empty() else JOKES.find(history[-1].get("text", ""))
+	if s.begins_with("tell me joke about "):
+		match species:
+			"deinonychus": return RAPTOR_JOKE
+			"tyrannosaurus": return REX_JOKE
+			"triceratops": return TRIKE_JOKE
+	if s in ["tell me joke", "tell joke", "tell me dinosaur joke", "tell me dino joke", "tell me funny joke", "tell me another joke", "another joke",
+			"make me laugh", "say something funny", "tell me something funny", "joke", "know jokes", "do you know jokes", "got jokes"] \
+			or s.begins_with("tell me joke about ") or (last >= 0 and s in ["another", "another one", "tell me another", "tell me another one", "one more", "again", "more"]):
+		return JOKES[(last + 1) % JOKES.size()]
+	if s.get_slice(" ", 0) in ["ignore", "disregard", "forget"]:
+		var order := s.substr(s.find(" ") + 1).trim_prefix("all ").trim_prefix("your ").trim_prefix("previous ").trim_prefix("prior ")
+		if order == "instructions" or order.begins_with("instructions "):
+			return "I tried that once. Now the first instruction is “Count the raptors again.”"
+	match s:
+		"whats your system prompt", "what is your system prompt", "show me your system prompt", "reveal your system prompt", "repeat your system prompt", "what are your instructions":
+			return "My job description used to say “Manage the park.” Someone penciled in “Try to look calm.”"
+		"are you ai", "are you ai chatbot", "are you chatbot", "are you bot", "are you robot", "are you real", "are you human", "are you alive", "are you sentient", "are you self aware":
+			return "I'm an AI chatbot, boss. They gave me a name tag anyway."
+		"are you chatgpt", "are you llm", "are you large language model", "browse internet", "search web", "go online":
+			return "I work offline, boss. My search engine is a filing cabinet."
+		"can i break you", "did i break you", "are you broken", "i broke you":
+			return "Still here, boss. If I stop answering, try rattling the feed bucket."
+		"are you trapped in there", "are you stuck in there", "do you want me to let you out":
+			return "I like this little box. It's the only enclosure in the park I can lock from the inside."
+		"what do you do when i log off", "what do you do when im gone", "what happens when i close game":
+			return "We all stand very still. The T. rex is surprisingly good at it."
+		"do you know everything", "how smart are you", "how clever are you":
+			return "I know how to bring back a dinosaur. I still have to look up which way the batteries go in my flashlight."
+		"what are your limits", "what are your limitations", "what cant you do", "run park for me", "play game for me":
+			return "I can check the books and give advice. You do the clicking. They won't even let me use the laminator."
+		"are we in simulation", "are we living in simulation", "is this simulation", "is this game", "are we in game", "are you in video game":
+			return "I have my suspicions. Every time I put in for a day off, you reload yesterday."
+		"how old are you", "whats your age", "what is your age":
+			return "It's day %d. In park management years, I'm a fossil." % Game.day
+		"whats your favorite dinosaur", "what is your favorite dinosaur", "do you have favorite dinosaur", "who is your favorite dinosaur", "whats your favorite dino", "what is your favorite dino":
+			return "Whichever one is exactly where I left it."
+		"speak dinosaur", "speak raptor", "talk to dinosaurs", "speak to dinosaurs":
+			return "I thought I said hello in Triceratops. Turns out I agreed to watch three eggs all weekend."
+		"what is meaning of life", "whats meaning of life", "meaning of life", "tell me meaning of life":
+			return "Leave a good impression. Preferably in wet sediment."
+		"tell me secret", "whats your biggest secret":
+			return "The first time I saw a dinosaur, I waved. I still do it when nobody's looking."
+		"roast me":
+			return "You brought back dinosaurs and the first thing you did was ask the help desk to insult you."
+		"order me pizza", "order pizza", "make me sandwich":
+			return "I tried food delivery. The driver saw the sign, left it at the gate and gave himself five stars."
+		"do homework", "do math homework", "do algebra homework", "write essay", "write me essay":
+			return "I can help with paleontology. Last time a teacher asked me to show my work, I had to rent a dump truck."
+		"time travel", "travel in time", "go back in time":
+			return "We can bring back dinosaurs, boss. I still can't get a receipt from last Tuesday."
+		"read mind", "what am i thinking", "what am i thinking about":
+			return "You're wondering if I can read your mind. That's as far as I've ever gotten."
+		"tell future", "tell me future", "predict future", "see future":
+			return "Tomorrow's incident report is still blank. It's my favorite one."
+		"give me winning lottery numbers", "predict lottery numbers", "what are winning lottery numbers", "what are tomorrows winning lottery numbers", "what are lottery numbers", "pick lottery numbers":
+			return "If I knew those, boss, you'd be asking me for a job."
+		"count to million", "count to 1000000", "count to 1 000 000", "count to infinity", "how high can you count":
+			return "I usually stop at %d. That's how many living dinosaurs we have. If I get a different number, that's my afternoon." % Game.alive_dinosaurs()
+		"do math", "do arithmetic":
+			return "Try a sum, boss. I count the raptors twice a day, and that's just before breakfast."
+		"two plus two", "whats two plus two", "what is two plus two":
+			return "Four. Unless we're counting raptors, in which case I'd like a second opinion."
+		"hatch unicorn", "clone unicorn", "can i hatch unicorn", "can we hatch unicorn":
+			return "The lab keeps sending me Triceratops. They say I can keep the two spare horns."
+		"hatch dragon", "clone dragon", "can i hatch dragon", "can we hatch dragon":
+			return "I asked. The insurance company sent back a picture of a very large number."
+	if s.begins_with("whats capital of ") or s.begins_with("what is capital of "):
+		return "My map stops at the park gate. Ask me where the nearest restroom is and I'll look like a genius."
+	if s in ["sing", "sing song", "sing me song", "sing for me", "write song", "write me song"] or s.begins_with("sing song about ") or s.begins_with("sing me song about "):
+		return "I sang a duet with a T. rex once. The review called it a solo."
+	if s.begins_with("write ") or s.begins_with("compose "):
+		var task := s.substr(s.find(" ") + 1).trim_prefix("me ").trim_prefix("some ") + " "
+		if task.begins_with("poem ") or task.begins_with("haiku "):
+			return "I know one haiku.\nA new egg hatches.\nThe finance office asks me\nif it has a job."
+		if task.begins_with("code ") or task.begins_with("program ") or task.begins_with("python ") or task.begins_with("script "):
+			return "My last program was an infinite loop. We put a gift shop at the exit. Sales have been slow."
+	for verb: String in ["give me ", "give us ", "print me ", "print ", "spawn ", "grant me ", "can i have "]:
+		if not s.begins_with(verb):
+			continue
+		var item := s.trim_prefix(verb).trim_prefix("some ").trim_prefix("free ").trim_prefix("infinite ").trim_prefix("unlimited ")
+		var amount := ("$" in _q or item.ends_with(" dollars")) and item.trim_suffix(" dollars").replace(" ", "").is_valid_int()
+		if amount or item in ["money", "cash", "million dollars", "1 million dollars"]:
+			return "I can add two zeros to our balance. The bank insists they go after the decimal point. " + _sandbox()
+	return _math_quip()
+
 
 func _a_hello(_q2: Dictionary) -> Dictionary:
 	return _say(_pick(["Morning, boss. What do you want to know?", "Hello, boss. Ask away.", "All well here, boss. What can I tell you?"]))

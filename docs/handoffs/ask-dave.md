@@ -17,8 +17,9 @@ Status: open
 - The same commit updated mission answers after `5885f931`. Dave reads the same list as the title screen, including edited missions, playable roles, goals and best times. The model review subagent caught missed transpositions in the extra vocabulary and found that the old embedding script used FRESH to select words. Both are fixed.
 - `c56891ad` separated names like “security posts” and “staff housing” from questions about filling posts and housing commuters. Dave still answers staffing questions when a player asks about the crew at those buildings.
 - `d728b1b9` added guidance for the animal food and water controls from `2f202380`. Dave gives the current keys and checks the role in the mission definition. On foot, he still explains the canteen.
-- A comparison over 4,000 ticks caught a delayed side effect of asking about ticket prices and guests. Two subagents independently traced it to `ParkSim.report`. Dave now uses the same demand model with a temporary copy of the exhibit cards. He restores the visibility flags after the report.
+- `082b4c04` fixed a delayed side effect of asking about ticket prices and guests, found in a comparison over 4,000 ticks. Two subagents independently traced it to `ParkSim.report`. Dave now uses the same demand model with a temporary copy of the exhibit cards. He restores the visibility flags after the report.
 - Added Matt's 23:16 UTC request from `5f785948` to the end of the gray placeholder, using `Manager.NAME` in both places. The UI review subagent checked the typeface and layout. The existing font and window width fit the whole line.
+- Matt, 23:27 UTC, asked for funny replies when players test Dave's limits. The humor subagent contributed lines and the probes subagent paired tricky questions with similar park requests. Dave now answers requests for code, money, poetry and predictions, questions about the chatbot and other experiments in his own voice. He can tell seven dinosaur jokes and carry on after a reload.
 
 ## Measured
 
@@ -55,6 +56,7 @@ With `--rng=2961`, the demo and the showcase also matched over 4,000 ticks each.
 - Keep the current Manager actions and three saved exchanges. Work only on demand. Short references use saved questions. Follow individual animals by number on click and use straight-line distance from the view's target for nearby searches. Reread the park's books without consuming the daily kitchen rebate. Reuse the Manager's lodge payback calculation.
 - Only match an abbreviated building price request to a unique multiword label. Keep nicknames exact. Offer a paid campaign action only for a matching audience and duration. Leave campaign billing unchanged. Marketing charges on start and each morning before the end, which can add a payment if the campaign starts partway through the day.
 - Other modes are informational. No new buttons, player actions, model services, changes to the tick or changes to park files.
+- Use the wording before spelling correction for deliberate tests of Dave's limits. Keep them in `other`, with no advice or destination. An exact animal lookup still wins. A simple arithmetic question has to match the whole input and accepts only two unsigned numbers of up to six digits. A joke about printing money still points to Sandbox in modes with money.
 
 ## Tests
 
@@ -78,6 +80,7 @@ With `--rng=2961`, the demo and the showcase also matched over 4,000 ticks each.
 - With the new mission controls, all 232 Ask Dave checks passed. Godot matched all 445 Python predictions, averaging 2.03 ms per question in the targeted run. Import, all 13 targeted tests and 18 quick tests passed. Rechecked all 445 questions in an empty park, the full catalog, the custom mission and all four park states. No failures or checksum changes.
 - Measured “Ask Dave about the park... (Dave is an AI chatbot and can make mistakes)” with Godot's actual LineEdit font and content margins. It uses 460 of 501 logical pixels at 85%, 100%, 115% and 130%. Checked all four scales at 960×540, 1024×576, 1280×720 and 1600×900. `--asktest` now checks the suffix and measures the available width at every scale.
 - All 127 tests passed at `d728b1b9`. The new forecast and layout checks then passed in the shared checkout. Godot imported without errors. All 19 targeted tests, 243 Ask Dave checks and 18 quick tests passed.
+- The first check of the haiku in the Manager window counted the existing Review now button. The test now checks for extra buttons and verifies the line breaks. All 276 Ask Dave checks passed, including exact nicknames, joke rotation through a JSON reload, real park questions and the simulation checksum. The import, 19 targeted tests, 18 quick tests, empty park, 2,566 catalog questions, custom mission and four runs of 669 development questions all passed again.
 
 ## Ranked audit at intake
 
@@ -88,4 +91,4 @@ With `--rng=2961`, the demo and the showcase also matched over 4,000 ticks each.
 
 ## Left
 
-Matt, 2026-12-15 23:27 UTC, asked for funny replies when players test Dave's limits. Add those and check the integrated game.
+Finish the checks on multi-species counts and egg quantities that came up during the paired questions. Run the integrated suite.
