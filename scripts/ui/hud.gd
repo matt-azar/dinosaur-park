@@ -559,7 +559,7 @@ func set_walking(on: bool) -> void:
 		_scope.visible = false
 		_shot_note.visible = false
 	_walk_box.visible = on
-	if started:
+	if started and Game.player.animal == null:
 		if Game.reserve:
 			Game.post("On foot with a rifle. Carnivores hunt you, in the water too, and herds run if they see or smell you: the compass shows where your scent drifts. You need food, water and sleep. %s opens your inventory. Esc, then Controls, lists every key." % Keys.short("inventory"))
 			return
@@ -642,6 +642,12 @@ func _update_walk() -> void:
 	if not _walk_box.visible or Game.player == null:
 		return
 	var pl := Game.player
+	if pl.animal != null:
+		_walk_prompt.text = pl.animal.prompt()
+		_walk_prompt.get_parent().visible = true
+		_walk_reply.get_parent().visible = false
+		_walk_needs.get_parent().visible = false
+		return
 	# Bitten: a red flash, and a faint red edge while badly hurt.
 	var red := maxf(pl.hurt_flash * 0.45, (0.5 - pl.health) * 0.3)
 	_hurt.visible = red > 0.01

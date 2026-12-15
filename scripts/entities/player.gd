@@ -174,6 +174,7 @@ var talk_rev := 0
 const TALK_REACH := 3.2    # walking this far from where it began ends it
 var reply_t := 0.0
 
+var animal: AnimalControl
 var rig: CameraRig = null
 var _model: MultiMeshInstance3D
 var _seated: MeshInstance3D
@@ -638,6 +639,8 @@ func eye() -> Vector3:
 
 
 func _process(delta: float) -> void:
+	if animal != null:
+		return
 	position.y -= leap   # he stands on the ground for everything below
 	var sdt := Game.sim_dt(delta)
 	if sdt > 0.0 and Survival.active(self):
@@ -796,10 +799,10 @@ func keys_taken() -> bool:
 	return (rig != null and rig.menu != null and rig.menu.is_open()) or get_viewport().gui_get_focus_owner() is LineEdit
 
 
-func _walk(delta: float) -> void:
+func move_keys() -> Vector2:
 	var input := Vector2.ZERO
 	if keys_taken():
-		return
+		return input
 	if Keys.held("forward"):
 		input.y += 1.0
 	if Keys.held("back"):
@@ -808,6 +811,11 @@ func _walk(delta: float) -> void:
 		input.x += 1.0
 	if Keys.held("left"):
 		input.x -= 1.0
+	return input
+
+
+func _walk(delta: float) -> void:
+	var input := move_keys()
 	if input == Vector2.ZERO:
 		return
 	# On foot in a reserve nothing moves while the game is paused, and neither does he.
@@ -853,9 +861,7 @@ func _rough_going() -> bool:
 
 ## The share of his speed the slope ahead leaves, moving along `input` (as in `move`).
 func slope_pace(input: Vector2) -> float:
-	var yaw := rig.yaw
-	var fwd := Vector3(-sin(yaw), 0, -cos(yaw))
-	var dir := (fwd.cross(Vector3.UP) * input.x + fwd * input.y).normalized()
+	var dir := move_direction(input)
 	var here := Game.map.ground_y(position.x, position.z)
 	var there := Game.map.ground_y(position.x + dir.x * SLOPE_PROBE, position.z + dir.z * SLOPE_PROBE)
 	return slope_share((there - here) / SLOPE_PROBE)
@@ -1022,19 +1028,26 @@ static func boost_left(o: Object) -> float:
 
 ## Steps `dist` meters along `input` (x = right, y = forward, relative to the
 ## view). Moves along x and z separately so walls can be slid along.
-func move(input: Vector2, dist: float) -> void:
+func move_direction(input: Vector2) -> Vector3:
 	var yaw := rig.yaw
 	var fwd := Vector3(-sin(yaw), 0, -cos(yaw))
 	var right := fwd.cross(Vector3.UP)
-	var dir := (right * input.x + fwd * input.y).normalized()
-	var step := dir * dist
-	var p := position
+	return (right * input.x + fwd * input.y).normalized()
+
+
+func slide_step(p: Vector3, step: Vector3) -> Vector3:
 	var nx := Vector3(p.x + step.x, p.y, p.z)
 	if can_move(p, nx):
 		p = nx
 	var nz := Vector3(p.x, p.y, p.z + step.z)
 	if can_move(p, nz):
 		p = nz
+	return p
+
+
+func move(input: Vector2, dist: float) -> void:
+	var dir := move_direction(input)
+	var p := slide_step(position, dir * dist)
 	if p != position and _rough_going():
 		# Trunks and rocks are solid there: he slides round them (onto ground he may stand on).
 		var q := clear_of_scenery(position, p)
@@ -1082,6 +1095,12 @@ func can_move(a: Vector3, b: Vector3) -> bool:
 	var map := Game.map
 	var ca := map.world_to_cell(a)
 	var cb := map.world_to_cell(b)
+	if animal != null:
+		if not map.in_bounds(cb) or map.fenced(ca, cb):
+			return false
+		if map.is_water(cb) and not map.is_bridge(cb):
+			return (animal.body as Stock).kind == "pig"
+		return map.is_walkable(cb) and not (map.is_bridge(cb) and map.is_water(ca) and not map.is_bridge(ca))
 	if walkway != null:
 		if walkway.find(b, a.y) >= 0:
 			return true

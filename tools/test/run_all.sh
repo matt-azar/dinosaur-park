@@ -314,6 +314,8 @@ cleantest    | --demo --speed=4 --cleantest
 medtest      | --demo --medtest
 flytest      | --demo --flytest
 drivetest    | --demo --drivetest
+playastest   | --playas=tyrannosaurus --deterministic --playastest
+pigtest      | --playas=pig --deterministic --playastest | PLAYASTEST PASS
 preytest     | --demo --preytest
 swimpreytest | --demo --swimpreytest
 jobtest      | --demo --jobtest

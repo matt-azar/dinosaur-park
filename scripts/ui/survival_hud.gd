@@ -50,7 +50,7 @@ func _ready() -> void:
 static func shown() -> bool:
 	var pl := Game.player
 	return Game.has(&"survival") and pl != null and pl.rifle != null and pl.rig != null and pl.rig.walking() \
-			and (pl.busy in ["", "camp"] or pl.on_lookout())
+			and (pl.busy in ["", "camp", "animal"] or pl.on_lookout())
 
 
 func _process(delta: float) -> void:
@@ -65,6 +65,9 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	var pl := Game.player
 	if pl == null:
+		return
+	if pl.animal != null:
+		_clock()
 		return
 	_vitals(pl)
 	_hotbar(pl)

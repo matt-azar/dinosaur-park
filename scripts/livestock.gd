@@ -488,8 +488,13 @@ func _step(dt: float) -> void:
 		i -= 1
 	# They all walk and run. The few that met a fence need a way round from
 	# the path finder, or gave their goal up.
+	var control := Game.player.animal if Game.player != null else null
+	var played := control.body as Stock if control != null and control.alive() else null
+	var stride := control.steer_stock(played, dt) if played != null else 0.0
 	t0 = Sim.clock()
 	var plans := k.stock_move(dt)
+	if played != null:
+		played.speed = stride
 	Sim.charge("jobs.stock move", t0)
 	for j in range(0, plans.size(), 2):
 		var a := Animals.stock_of(plans[j])

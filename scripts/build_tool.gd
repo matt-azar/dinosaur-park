@@ -1760,8 +1760,7 @@ func _place_dino() -> void:
 
 
 ## Creates a dinosaur without charging for it. number < 0 picks the next free number.
-static func spawn_dino(species: String, c: Vector2i, genome := 1.0, growth := 1.0, number := -1) -> Dinosaur:
-	var d := Dinosaur.new()
+static func spawn_dino(species: String, c: Vector2i, genome := 1.0, growth := 1.0, number := -1, d := Dinosaur.new()) -> Dinosaur:
 	d.setup(species, Game.map.cell_center(c), number if number >= 0 else Game.next_dino_number(), genome, growth)
 	Game.entities.add_child(d)
 	Game.dinosaurs.append(d)

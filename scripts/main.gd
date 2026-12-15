@@ -65,6 +65,8 @@ extends Node3D
 ##   --lodge             with --demo: an Employee Lodge by the landing, to look at (prints its cell)
 ##   --audittest         with --demo: the faults of the 2026-12-10 audit stay fixed (fares, fences, saves, regions, the lab's order)
 ##   --tickettest       with --demo: child and senior discounts, what a party pays at the gate, the shares saved
+##   --playas=KIND      play a dinosaur or livestock kind, --animalview=third for pictures
+##   --playastest       with --playas=pig or tyrannosaurus and --deterministic: exercise animal controls
 ##   --keytest          with --demo: key bindings (Keys): rebinding, saving, clashes, prompts, the menu
 ##   --icontest         with --demo: the build menu's pictures and hover cards
 ##   --menutest         with --demo: the Esc menu's tabs in a park, a reserve and on the title
@@ -2298,7 +2300,7 @@ func _ready() -> void:
 		process_mode = Node.PROCESS_MODE_DISABLED
 	Game.reset()
 	# A nature reserve (the title's choice, or --reserve); a save says so itself.
-	Game.reserve = not _loaded and (Game.pending_reserve or _args.has("reserve"))
+	Game.reserve = not _loaded and (Game.pending_reserve or _args.has("reserve") or _args.has("playas"))
 	Game.pending_reserve = false
 	if Game.reserve:
 		Game.pending_exercise = ""
@@ -2723,7 +2725,14 @@ func _ready() -> void:
 			print("  after:  ", now)
 	elif map.in_bounds(map.entrance_cell) and Game.exercise == null:
 		Game.post("Welcome! Fence an enclosure, then hatch your first dinosaurs in the Dinosaurs window.", "good")
-	if _mission_id != "":
+	if _args.has("playas") and _mission_id == "":
+		var kind := String(_args["playas"]).to_lower()
+		var cell := map.nearest_walkable(LANDING, 12)
+		if AnimalControl.start(kind, cell, _args.get("animalview", "") == "third") == null:
+			push_error("Cannot play as " + kind)
+			get_tree().quit(1)
+			return
+	elif _mission_id != "":
 		pass   # the mission has its own briefing
 	elif Game.reserve and not _loaded:
 		Game.post("Welcome to the reserve. Release animals from the Herbivores and Carnivores tabs.", "good")
@@ -2876,6 +2885,8 @@ func _ready() -> void:
 		add_child(_test_script("ticket_test").new(self))
 	if _args.has("menutest"):
 		add_child(_test_script("menu_test").new(self))
+	if _args.has("playastest"):
+		add_child(_test_script("animal_control_test").new())
 	if _args.has("keytest"):
 		add_child(_test_script("key_test").new(self))
 	if _args.has("icontest"):

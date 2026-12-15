@@ -105,6 +105,7 @@ const TRAFFIC := 14.0         # meters from a moving vehicle that has them step 
 
 const WATER_PATIENCE := 90.0  # game-seconds it makes for one bank before it looks for another
 
+var controlled := false
 var row := -1                 # its row in the native library (`Animals.stock`), -1 once let go
 var _k: AnimalKernel = Animals.K
 var kind := "goat":
@@ -391,6 +392,10 @@ func cell() -> Vector2i:
 	return Game.map.world_to_cell(position)
 
 
+func in_water() -> bool:
+	return Game.map.is_water(cell()) and not Game.map.is_bridge(cell())
+
+
 func adult() -> bool:
 	return growth >= 1.0 and age >= float(data["mature"])
 
@@ -563,6 +568,8 @@ func _decide(dt: float) -> void:
 func _choose(recs: PackedFloat64Array, o: int, stock: Livestock) -> void:
 	var rf := int(recs[o + Animals.R_FLAGS])
 	if rf & Animals.RF_OFF_MAP != 0:
+		if controlled and in_water():
+			return
 		remove()
 		return
 	var k := _k
@@ -575,6 +582,8 @@ func _choose(recs: PackedFloat64Array, o: int, stock: Livestock) -> void:
 		meat = full_meat()
 	if rf & Animals.RF_DIED != 0:
 		_perish("died of thirst" if rf & Animals.RF_DIED_THIRST != 0 else "starved")
+		return
+	if controlled:
 		return
 	var days := dt / Game.DAY_LENGTH
 	var st := int(recs[o + Animals.R_STATE])

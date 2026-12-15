@@ -69,6 +69,7 @@ const ACTIONS := {
 	"tool_bulldoze": ["Bulldoze", ["park"], [KEY_X, KEY_DELETE]],
 	"tool_measure": ["Measure", ["park"], [KEY_B]],
 	# On foot
+	"bite": ["Bite (hold)", ["wild"], [KEY_G]],
 	"jump": ["Jump", ["walk", "wild"], [KEY_SPACE]],
 	"run": ["Walk or run", ["walk", "wild"], [KEY_CTRL, KEY_CAPSLOCK]],
 	"use": ["Use, talk, enter, get out", ["walk", "wild", "drive", "fly"], [KEY_F]],

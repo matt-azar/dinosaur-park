@@ -128,6 +128,8 @@ func walking() -> bool:
 ## Tab: into walk mode, in the view last used there (`Settings.walk_view`), and back out.
 func toggle_walk() -> void:
 	if walking():
+		if player.animal != null:
+			return
 		if Game.in_mission() and Game.mission.locks_walk():
 			Game.post("No park view in a mission. Reach the flag.")
 			return
@@ -201,7 +203,7 @@ func _set_mode(to: String) -> void:
 		target = Vector3(player.position.x, target.y, player.position.z)
 		player.cancel_busy()
 	else:
-		if mode == "orbit":
+		if mode == "orbit" and player.animal == null:
 			_orbit_target = target
 			var home := player.respawn_spot()
 			if home != Vector3.INF:
@@ -345,6 +347,9 @@ func _walk_input(event: InputEvent) -> void:
 		_want_yaw = yaw
 		var lo := -1.35 if _at_eye() else -0.5
 		_walk_pitch = clampf(_walk_pitch + mm.relative.y * s * (-1.0 if _at_eye() else 1.0), lo, 1.3)
+	elif player.animal != null:
+		if event is InputEventKey and event.pressed and not event.echo and Keys.hit(event.keycode, "run"):
+			player.toggle_run()
 	elif event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
 		var mb := event as InputEventMouseButton
 		match mb.button_index:
@@ -457,6 +462,23 @@ func _walk_process() -> void:
 		if not want and cursor_free():
 			# The pointer appears in the middle of the view, ready to move.
 			get_viewport().warp_mouse(get_viewport().get_visible_rect().size * 0.5)
+	if player.animal != null:
+		var control := player.animal
+		target = control.shown_at()
+		player.position = target
+		var eye := target + Vector3.UP * control._height
+		if control.body is Dinosaur and is_instance_valid(control.body):
+			control.body.visible = mode != "first"
+		if mode == "first":
+			camera.position = eye
+			camera.rotation = Vector3(_walk_pitch, yaw, 0)
+		else:
+			var back := _back(_walk_pitch)
+			var reach := maxf(3.5, control._length * 1.35)
+			var hit := _view_blocked(eye, back, reach, false, false)
+			camera.position = eye + back * (reach if hit < 0.0 else maxf(0.8, hit - 0.3))
+			camera.look_at(eye, Vector3.UP)
+		return
 	target = player.position
 	var mount: Node3D = player.riding if is_instance_valid(player.riding) else player.balloon
 	var flying := player.busy == "fly" and is_instance_valid(player.heli)
