@@ -1,12 +1,12 @@
 # Living Paleoart · planted gardens · item-13
-Status: open
+Status: done
 
 Codex@dellpc · 2026-12-15
 
 ## Done
 
 - `1f77d83` claimed the garden decorations.
-- Added a shared offline bake for the three small gardens, refreshed their packed meshes and photographed their build buttons. See [building art](../concepts/building-art.md) for the rebuild from git.
+- `0a0d983` added a shared offline bake for the three small gardens, refreshed their packed meshes and photographed their build buttons. See [building art](../concepts/building-art.md) for the rebuild from git.
 
 ## Measured
 
@@ -37,6 +37,7 @@ Sheets and logs on dellpc in `~/.cache/dinopark-agents/shots/item-13/`. Each of 
 - Local `check13.tscn` checked all three against the original models. The original positions, UVs and indices match exactly, as do the distant indices and errors. Added vertices have finite positions, normalized normals and fit within the plot. No new degenerate triangles.
 - Before and after, `godot --headless --path . --fixed-fps 60 -- --showcase --ticks=600` gave identical TICKS lines, including gardens=19.
 - After import, `tools/test/run_all.sh -q -j 3` passed 17/17. `tools/test/run_all.sh -j 3 -k "scenerytest|icontest|interiortest"` passed 3/3.
+- `flock ~/.cache/dinopark-agents/suite.lock tools/test/run_all.sh -j 4` passed 122/122 in 9 min 3 s.
 
 ## Left
 

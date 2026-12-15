@@ -164,7 +164,7 @@ Suits: Codex
 What is done is in `docs/tooling-review.md` (codex-39 to codex-44); take the next items it ranks.
 
 ### item-13 · Living Paleoart: the next batch from the audit list
-State: claimed 2026-12-15 · Codex@dellpc
+State: done 2026-12-15 (last work commit 0a0d983) · Codex@dellpc
 Needs: gpu
 Suits: Codex
 
@@ -210,6 +210,13 @@ Suits: Grok Build
 
 **Playtest.** Play the real game on `dellpc` and report what works and what doesn't (Matt, 2026-12-15 07:12 UTC: "If either agent finishes their work for tonight, tell them to start actually playing the game on dellpc. Play through the new missions, build parks from scratch, try out survival mode, try out all the features, etc. and see what works and doesn't work and what looks good/bad. Tell them to record some interesting/entertaining clips."). On the GPU through `./play` with your own XDG folders (never Matt's saves or settings), under the GPU lock in sessions of 20 minutes at most, releasing it between sessions so the other agent can run. Play as a player would, through input you drive (the mission bot, walk mode, the build tools, scripted keys and mouse, test flags only to reach a situation faster): every mission including the new ones, a park built from scratch (`--scratch` or the title's new park) through its first days, a nature reserve, survival mode, walk mode, driving and flying, the advisers and windows, saving and loading. Report in `docs/playtest/2026-12-15-<agent>.md`: what works, what is broken (with steps to repeat it), and what looks good or bad, each list ranked by how much a player would notice, with pictures named in it. Record some interesting or entertaining clips (Godot's `--write-movie` with `--fixed-fps 60`, or a screen recorder; converted to short MP4s, under about 20 MB each) into `~/Videos/dinopark-playtest/<agent>/` on `dellpc`, not into git, and list each with what it shows. Fix only clear bugs in your own area afterwards, one small commit each; everything else is a list for Matt. Handoff file: the report itself, with the usual headings at its end.
 Codex's report is `docs/playtest/2026-12-15-codex.md`: play what it did not, and check whether its problems are fixed.
+
+### item-16 · Living Paleoart: three dinosaur hides
+State: open
+Needs: gpu
+Suits: Codex
+
+Continue Matt’s even-quality pass from item-13 with entry 6 of the audit in `docs/art-direction.md`. Compare the seven B-grade dinosaurs with plain flanks at walking and strategy distances. Take the three weakest and group the fine markings into broader patterns that follow the muscles, keeping each species recognizable. Work on the installed albedos in `assets/models/` with a repeatable bake in `tools/rigging/` and notes in `docs/models.md`. Keep the mesh, rig and hit shapes. Check seams in motion, Low and Medium contact sheets, `--framecost`, `--rendercount`, import, quick, rigtest, icontest and the locked full suite. Handoff in `docs/handoffs/dinosaur-hides.md`. Keep the fal total in `docs/handoffs/living-paleoart.md` and add another audit batch if work remains.
 
 ## In flight under the old format
 
