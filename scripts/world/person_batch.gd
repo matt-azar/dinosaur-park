@@ -211,7 +211,11 @@ func leave(body: PersonBody) -> void:
 	_blobs.multimesh.visible_instance_count = _blob_who.size()
 	_blobs.visible = not _blob_who.is_empty()
 	body.blob = -1
-	body.set_notify_transform(false)
+	# Its transform notification stays on: the engine moves a visual
+	# instance's own picture only on that notification. Turned off here (until
+	# 2026-12-15), a body that left as the camera looked away stayed drawn
+	# where it was, frozen mid-step, while its walker walked on: a figure that
+	# nothing answered a click on (Matt's "frozen park ranger").
 	body.multimesh.set_instance_custom_data(0, body.custom)
 	body.layers = 1
 

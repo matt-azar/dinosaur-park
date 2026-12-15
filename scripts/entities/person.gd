@@ -322,6 +322,16 @@ static func self_test() -> Array[String]:
 		batched = batched and body.slot < 0 and body.layers == 1 and batch.count() == before
 		walker.visible = true
 		batched = batched and body.slot >= 0 and batch.count() == before + 1
+		# Out of the camera's view it leaves and draws itself, and must go on
+		# following the walker: the engine moves a body's own picture only on
+		# its transform notification (one left off kept a staff member drawn
+		# frozen where he had been, 2026-12-15).
+		batch.leave(body)
+		if body.slot >= 0 or body.layers != 1 or not body.is_transform_notification_enabled():
+			out.append("PEOPLE a staff body drawing itself again no longer follows its walker")
+			ok = false
+		batch.join(body)
+		batched = batched and body.slot >= 0 and body.layers == 0 and batch.count() == before + 1
 		var lone := single(TYPE_RANGER, Vector4i(1, 1, 1, 1)) as PersonBody
 		batch.add_child(lone)
 		batched = batched and lone.slot < 0 and lone.layers == 1
