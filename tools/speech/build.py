@@ -14,7 +14,7 @@ With no names every clip whose text, voice or settings changed since the
 last build is made (manifest.json remembers a hash per clip) and clips no
 longer in lines.json are deleted. Naming ids (`greet`, `m1/greet`, `dave/`)
 rebuilds just those; --force rebuilds even unchanged ones. --check only
-measures the clips on disk. --download fetches the model files into
+reads the selected clips and checks the manifest and runtime index. --download fetches the model files into
 tools/speech/cache/ (kept out of git) and stops.
 
 Prints per clip: length, peak, RMS, speaking rate (characters a second),
@@ -23,6 +23,7 @@ measurement looks wrong. assets/speech/index.json (what the game reads) is
 rewritten every time.
 """
 
+import argparse
 import hashlib
 import json
 import os
@@ -30,6 +31,9 @@ import subprocess
 import sys
 import time
 import urllib.request
+from pathlib import Path
+
+import catalog
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "sound"))
@@ -43,7 +47,6 @@ import lib  # noqa: E402  (tools/sound/lib.py: sample rate, leveling, limiter)
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 OUT = os.path.join(ROOT, "assets", "speech")
 CACHE = os.path.join(HERE, "cache")
-LINES = os.path.join(HERE, "lines.json")
 MANIFEST = os.path.join(HERE, "manifest.json")
 QUALITY = 0.7      # Vorbis compression level (0 best .. 1 smallest): speech needs less than the effects
 RMS_DB = -20.0     # loudness of every clip (the UI sounds are about -20 too)
@@ -81,54 +84,6 @@ def download():
     print("model files ready in", CACHE)
 
 
-CAST = os.path.join(ROOT, "assets", "staff")
-
-
-def cast_nodes(c):
-    """[(node id, text)] of a staff character's dialog tree, numbered as
-    scripts/staff_story.gd numbers it: hello, a, a1, b ... z, again, told,
-    g1 ..., m1 ...."""
-    out = [("hello", c["hello"])]
-
-    def branch(nid, node):
-        out.append((nid, node["say"]))
-        for i, kid in enumerate(node.get("then", [])):
-            branch(nid + str(i + 1), kid)
-
-    for i, topic in enumerate(c.get("topics", [])):
-        branch(chr(97 + i), topic)
-    if "last" in c:
-        out.append(("z", c["last"]["say"]))
-    # What they say to an owner they have met before, and the lines that
-    # only come up as the island's story moves on (scripts/plot.gd).
-    for key in ("again", "told"):
-        if key in c:
-            out.append((key, c[key]))
-    for i, node in enumerate(c.get("greet", [])):
-        out.append(("g%d" % (i + 1), node["say"]))
-    for i, node in enumerate(c.get("more", [])):
-        out.append(("m%d" % (i + 1), node["say"]))
-    return out
-
-
-def add_cast(data):
-    """The staff characters of assets/staff/*.json: each gets a voice and a
-    group of its own (`c_<id>`) and one line per node (`st_<id>_<node>`)."""
-    for name in sorted(os.listdir(CAST)):
-        if not name.endswith(".json"):
-            continue
-        with open(os.path.join(CAST, name)) as f:
-            for c in json.load(f):
-                voice = "c_" + c["id"]
-                model = c["voice"]
-                data["voices"][voice] = {"model": model, "lang": "en-gb" if model.startswith("b") else "en-us",
-                                         "speed": float(c.get("speed", 1.0)), "mix": c.get("mix", ""),
-                                         "who": "%s (%s)" % (c["name"], c["role"])}
-                data["groups"][voice] = [voice]
-                for nid, text in cast_nodes(c):
-                    data["lines"].append({"id": "st_%s_%s" % (c["id"], nid), "group": voice, "text": text})
-
-
 def style(tts, v):
     """The model's voice for `v`: a named one, or two blended ("mix": "name:share")."""
     if not v.get("mix"):
@@ -136,15 +91,6 @@ def style(tts, v):
     other, share = v["mix"].split(":")
     w = float(share)
     return (tts.get_voice_style(v["model"]) * (1.0 - w) + tts.get_voice_style(other) * w).astype(np.float32)
-
-
-def clips(data):
-    """[(voice, id, text)] for every line in every voice of its group."""
-    out = []
-    for line in data["lines"]:
-        for voice in data["groups"][line["group"]]:
-            out.append((voice, line["id"], line.get("say", line["text"])))
-    return out
 
 
 def clip_hash(data, voice, text):
@@ -199,7 +145,12 @@ def child_take(voice, cid):
 
 def measure(path, text):
     """Stats of a clip on disk and what looks wrong with it ("" if nothing)."""
-    y, sr = sf.read(path)
+    with sf.SoundFile(path) as audio:
+        if (audio.format, audio.subtype, audio.channels, audio.samplerate) != ("OGG", "VORBIS", 1, lib.SR):
+            raise ValueError("expected mono 22.05 kHz Ogg Vorbis")
+        y, sr = audio.read(), audio.samplerate
+    if not len(y) or not np.isfinite(y).all():
+        raise ValueError("empty or invalid samples")
     secs = len(y) / sr
     peak = float(np.max(np.abs(y)))
     lv = level_db(y, int(sr * 0.01))
@@ -213,8 +164,6 @@ def measure(path, text):
     rate = letters / max(0.05, secs - pause)
     clip = int(np.sum(np.abs(y) >= 0.999))
     notes = []
-    if sr != lib.SR or y.ndim != 1:
-        notes.append("format")
     if rate < 8.0:
         notes.append("slow")
     if rate > 21.0:
@@ -231,67 +180,119 @@ def measure(path, text):
             "clip": clip, "size": os.path.getsize(path), "note": ", ".join(notes)}
 
 
-def write_index(data):
+def game_index(data, ids=None):
     """What the game reads: voices, and each line's text and the voices that
     have a clip of it."""
     lines = {}
     for line in data["lines"]:
+        if ids is not None and line["id"] not in ids:
+            continue
         have = [v for v in data["groups"][line["group"]] if os.path.exists(os.path.join(OUT, v, line["id"] + ".ogg"))]
         lines[line["id"]] = {"text": line["text"], "group": line["group"], "voices": have}
-    index = {"voices": sorted(data["voices"]), "groups": data["groups"], "lines": lines}
-    with open(os.path.join(OUT, "index.json"), "w") as f:
-        json.dump(index, f, indent=1, sort_keys=True)
+    return {"voices": sorted(data["voices"]), "groups": data["groups"], "lines": lines}
+
+
+def unused_clips(keys):
+    for path in sorted(Path(OUT).glob("*/*.ogg")):
+        if f"{path.parent.name}/{path.stem}" not in keys:
+            yield path
+
+
+def write_manifest(manifest):
+    with open(MANIFEST, "w") as f:
+        json.dump(manifest, f, indent=1, sort_keys=True)
         f.write("\n")
 
 
+def check_metadata(data, selected, manifest, full):
+    errors = []
+    keys = set()
+    for voice, cid, text in selected:
+        key = f"{voice}/{cid}"
+        keys.add(key)
+        if manifest.get(key) != clip_hash(data, voice, text):
+            errors.append(f"{key}: missing or stale recipe")
+    if full:
+        errors.extend(f"{key}: unused recipe" for key in sorted(manifest.keys() - keys))
+        errors.extend(f"{path.relative_to(OUT)}: unused clip" for path in unused_clips(keys))
+    try:
+        with open(os.path.join(OUT, "index.json")) as f:
+            index = json.load(f)
+    except (OSError, ValueError) as exc:
+        return errors + [f"index.json: {exc}"]
+    expected = game_index(data, None if full else {cid for _, cid, _ in selected})
+    if not isinstance(index, dict) or not all(isinstance(index.get(k), type(v)) for k, v in expected.items()):
+        return errors + ["index.json: invalid structure"]
+    if full:
+        if index["voices"] != expected["voices"] or index["groups"] != expected["groups"]:
+            errors.append("index.json: voices or groups differ")
+        ids = index["lines"].keys() | expected["lines"].keys()
+    else:
+        ids = expected["lines"]
+        for voice, cid, _ in selected:
+            group = expected["lines"][cid]["group"]
+            if voice not in index["voices"] or index["groups"].get(group) != expected["groups"][group]:
+                errors.append(f"index.json: {voice}/{cid} has a missing voice or stale group")
+    for cid in sorted(ids):
+        if cid not in expected["lines"] or index["lines"].get(cid) != expected["lines"][cid]:
+            errors.append(f"index.json: stale or missing line {cid}")
+    return errors
+
+
 def main():
-    args = sys.argv[1:]
-    flags = {a for a in args if a.startswith("--")}
-    names = [a for a in args if not a.startswith("--")]
-    if "--download" in flags:
+    parser = argparse.ArgumentParser()
+    modes = parser.add_mutually_exclusive_group()
+    for mode in ("check", "download", "list", "force"):
+        modes.add_argument("--" + mode, action="store_true")
+    parser.add_argument("names", nargs="*")
+    args = parser.parse_intermixed_args()
+    if args.download:
+        if args.names:
+            parser.error("--download takes no clip names")
         download()
         return
-    with open(LINES) as f:
-        data = json.load(f)
-    add_cast(data)
+    data = catalog.load()
+    selected = catalog.select(data, args.names)
+    if args.list:
+        for voice, cid, text in selected:
+            print(f"{voice}/{cid}: {text}")
+        print(f"{len(selected)} clips")
+        return
     manifest = {}
     if os.path.exists(MANIFEST):
-        with open(MANIFEST) as f:
-            manifest = json.load(f)
-    everything = clips(data)
-    if "--list" in flags:
-        for voice, cid, text in everything:
-            print("%s/%s: %s" % (voice, cid, text))
-        print("%d clips" % len(everything))
+        try:
+            with open(MANIFEST) as f:
+                manifest = json.load(f)
+        except (OSError, ValueError) as exc:
+            sys.exit(f"manifest.json: {exc}")
+        if not isinstance(manifest, dict):
+            sys.exit("manifest.json: expected a mapping of clips to recipes")
+    if args.check:
+        errors = check_metadata(data, selected, manifest, not args.names)
+        report(selected, 0, errors)
         return
-
-    def wanted(voice, cid):
-        if not names:
-            return True
-        return any(n in (cid, "%s/%s" % (voice, cid), voice + "/") for n in names)
 
     os.makedirs(OUT, exist_ok=True)
     todo = []
-    for voice, cid, text in everything:
+    for voice, cid, text in selected:
         key = "%s/%s" % (voice, cid)
         path = os.path.join(OUT, voice, cid + ".ogg")
         fresh = os.path.exists(path) and manifest.get(key) == clip_hash(data, voice, text)
-        if "--check" not in flags and wanted(voice, cid) and (not fresh or ("--force" in flags)):
+        if not fresh or args.force:
             todo.append((voice, cid, text))
-    if not names and "--check" not in flags:
+    if not args.names:
         # Clips whose line or voice is gone.
-        keep = {"%s/%s" % (v, c) for v, c, _ in everything}
-        for voice in sorted(os.listdir(OUT)):
-            folder = os.path.join(OUT, voice)
-            if not os.path.isdir(folder):
-                continue
-            for name in sorted(os.listdir(folder)):
-                if name.endswith(".ogg") and "%s/%s" % (voice, name[:-4]) not in keep:
-                    print("removing", voice + "/" + name)
-                    os.remove(os.path.join(folder, name))
-                    if os.path.exists(os.path.join(folder, name + ".import")):
-                        os.remove(os.path.join(folder, name + ".import"))
-                    manifest.pop("%s/%s" % (voice, name[:-4]), None)
+        keep = {"%s/%s" % (v, c) for v, c, _ in selected}
+        for path in unused_clips(keep):
+            print("removing", path.relative_to(OUT))
+            path.unlink()
+            path.with_suffix(".ogg.import").unlink(missing_ok=True)
+        # The audio may already be gone, and there may be no new takes.
+        obsolete = manifest.keys() - keep
+        if obsolete:
+            for key in obsolete:
+                del manifest[key]
+            write_manifest(manifest)
 
     # A selected child clip also needs its matching adult take on a clean build.
     for voice, cid, text in todo.copy():
@@ -323,33 +324,43 @@ def main():
                 break
             y = y * 0.9     # the encoder overshot the limiter's ceiling: a little quieter
         manifest["%s/%s" % (voice, cid)] = clip_hash(data, voice, text)
-        with open(MANIFEST, "w") as f:
-            json.dump(manifest, f, indent=1, sort_keys=True)
-            f.write("\n")
+        write_manifest(manifest)
         print("made %d/%d %s/%s" % (i + 1, len(todo), voice, cid), flush=True)
-    write_index(data)
+    with open(os.path.join(OUT, "index.json"), "w") as f:
+        json.dump(game_index(data), f, indent=1, sort_keys=True)
+        f.write("\n")
+    report(selected, len(todo), [])
 
+
+def report(selected, built, errors):
     print("%-24s %5s %6s %6s %5s %5s %4s %6s  %s" % ("clip", "secs", "peak", "rms", "ch/s", "pause", "clip", "bytes", "note"))
     total = count = 0
     length = 0.0
     suspect = []
     missing = []
-    for voice, cid, text in everything:
+    for voice, cid, text in selected:
         path = os.path.join(OUT, voice, cid + ".ogg")
         if not os.path.exists(path):
             missing.append("%s/%s" % (voice, cid))
             continue
-        m = measure(path, text)
+        try:
+            m = measure(path, text)
+        except (OSError, RuntimeError, ValueError) as exc:
+            errors.append(f"{voice}/{cid}: {exc}")
+            continue
         total += m["size"]
         length += m["secs"]
         count += 1
         if m["note"]:
             suspect.append("%s/%s (%s)" % (voice, cid, m["note"]))
-        if wanted(voice, cid) or m["note"]:
-            print("%-24s %5.2f %6.1f %6.1f %5.1f %5.2f %4d %6d  %s" % (voice + "/" + cid, m["secs"], m["peak"], m["rms"], m["rate"], m["pause"], m["clip"], m["size"], m["note"]))
-    print("total %d bytes (%.0f KB) in %d clips, %.0f s of speech; built %d" % (total, total / 1024, count, length, len(todo)))
+        print("%-24s %5.2f %6.1f %6.1f %5.1f %5.2f %4d %6d  %s" % (voice + "/" + cid, m["secs"], m["peak"], m["rms"], m["rate"], m["pause"], m["clip"], m["size"], m["note"]))
+    print("total %d bytes (%.0f KB) in %d clips, %.0f s of speech; built %d" % (total, total / 1024, count, length, built))
     print("missing: %s" % (", ".join(missing) if missing else "none"))
     print("suspect: %s" % (", ".join(suspect) if suspect else "none"))
+    for error in errors:
+        print(error, file=sys.stderr)
+    if errors or missing:
+        sys.exit(f"{len(errors) + len(missing)} speech problems")
 
 
 if __name__ == "__main__":

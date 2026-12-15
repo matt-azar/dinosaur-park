@@ -30,8 +30,8 @@ network.
     ... python tools/speech/build.py dave/dave_fence
     ... python tools/speech/build.py old_m/
 
-`--force` rebuilds even unchanged clips, `--list` prints every clip and its
-text, `--check` only measures what is on disk. Then run
+`--force` rebuilds even unchanged clips. A full build also removes unused
+clips and their manifest entries. After rebuilding, run
 `godot --headless --path . --import` and
 `godot --headless --path . --fixed-fps 60 -- --demo --speechtest`.
 
@@ -46,6 +46,26 @@ before, 100 ms after), leveled to -20 dBFS RMS with the soft limiter of
 gives each clip's length, peak, RMS, speaking rate, longest inner pause,
 clipped samples and size, and marks clips whose numbers look wrong (too
 fast or slow for the text, a long pause, clipping, wrong level).
+
+## Checking the shipped dialog
+
+    uv run --with numpy --with scipy --with soundfile python tools/speech/build.py --check
+    uv run --with numpy --with scipy --with soundfile python tools/speech/build.py --check c_beatrix/st_beatrix_z
+    uv run --with numpy --with scipy --with soundfile python tools/speech/test_speech.py
+
+`--check` reads the clips, recipe hashes and game index without writing any
+of them. No voice model is needed. Missing files, invalid audio formats,
+unreadable samples, stale recipes and mismatched index entries fail the
+check. A full check also reports unused clips and recipes. The recipes
+describe how clips were built. They cannot detect a different valid recording
+substituted for the original. Level, speed, clipping and pause warnings
+remain listening suggestions.
+
+Use `--list` to see the selected lines. Listing, checking, building and
+`verify.py` accept the same line IDs, `voice/id` pairs and `voice/` prefixes,
+including staff stories. Unknown selectors fail even alongside valid ones.
+The transcription tool compares against displayed words. Only synthesis
+uses the optional pronunciation spelling. Run `--check` before transcription.
 
 ## Model, versions, licenses
 
