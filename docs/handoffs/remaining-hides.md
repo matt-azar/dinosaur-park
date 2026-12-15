@@ -1,12 +1,12 @@
 # Living Paleoart · remaining dinosaur hides · item-17
-Status: open
+Status: done
 
 Codex@dellpc · 2026-12-15
 
 ## Done
 
 - `f0759b5` claimed item-17.
-- Extended `tools/rigging/hides.py` and installed four albedos. The seven-species recipe in `docs/models.md` starts from `96e0d7a`, before either paint pass. No fal use. Estimated total stays at $24.69 of $50.
+- `dc6f267` extended `tools/rigging/hides.py` and installed four albedos. The seven-species recipe in `docs/models.md` starts from `96e0d7a`, before either paint pass. No fal use. Estimated total stays at $24.69 of $50.
 
 ## Measured
 
@@ -27,7 +27,9 @@ Codex@dellpc on the GTX 1660 Ti. Budget of zero new runtime work. Only four 1536
 - `walk`, `high`, `close`, `step` and `late` sheets end in 0 for Low and 1 for Medium. Before on the left and after on the right, in the order Deinonychus, Thescelosaurus, Spinosaurus and Tyrannosaurus. Compare `audit0.jpg` and `audit1.jpg` for all seven in camera order. No new breaks visible in close views eight frames apart. The dark lines across the Spinosaurus leg were there before (see `leg.jpg`). The feather grouping is subtle from overhead. The five park cameras in morning and evening light show little of the animals.
 - Repeated the documented bake into a new directory. All seven installed PNGs matched with `cmp`. Clean `godot --headless --path . --import`.
 - `tools/test/run_all.sh -q -j 3` passed 18/18 before and after. `tools/test/run_all.sh -j 3 -k "rigtest|icontest"` passed 2/2.
+- At `dc6f267`, `flock ~/.cache/dinopark-agents/suite.lock tools/test/run_all.sh -j 4` passed 125 of 126 in 9 min 8 s. Reimported the four original albedos and ran `tools/test/run_all.sh -j 1 -k busfencetest`. The failure matched byte for byte (`source-line` and `paint-line`). Restored and reimported the painted textures and verified a clean asset diff.
 
 ## Left
 
-- Run the locked full suite and queue the next animal batch.
+- The existing ranger jeep issue in `bus_fence_test.gd` belongs to Grok Build@dellpc’s vehicle claim. Both runs reported 39 fence or closed-gate crossings during treatment. The gate opened fully and the animal was cured in 40 seconds.
+- Queued item-19 for the Quetzalcoatlus crest, goat and pig legs and pig tail.

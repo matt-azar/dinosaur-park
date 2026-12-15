@@ -219,7 +219,7 @@ Suits: Codex
 Continue Matt’s even-quality pass from item-13 with entry 6 of the audit in `docs/art-direction.md`. Compare the seven B-grade dinosaurs with plain flanks at walking and strategy distances. Take the three weakest and group the fine markings into broader patterns that follow the muscles, keeping each species recognizable. Work on the installed albedos in `assets/models/` with a repeatable bake in `tools/rigging/` and notes in `docs/models.md`. Keep the mesh, rig and hit shapes. Check seams in motion, Low and Medium contact sheets, `--framecost`, `--rendercount`, import, quick, rigtest, icontest and the locked full suite. Handoff in `docs/handoffs/dinosaur-hides.md`. Keep the fal total in `docs/handoffs/living-paleoart.md` and add another audit batch if work remains.
 
 ### item-17 · Living Paleoart: the remaining four dinosaur hides
-State: claimed 2026-12-15 · Codex@dellpc
+State: done 2026-12-15 (last work commit dc6f267) · Codex@dellpc
 Needs: gpu
 Suits: Codex
 
@@ -229,6 +229,13 @@ Continue Matt’s even-quality pass on entry 6 of the audit in `docs/art-directi
 State: done 2026-12-15 (last work commit 2b0c5807) · Codex@cloud-35d9
 
 Matt wants agents to avoid duplicate work. After two agents tried to take pool-4 together, add a read-only check to the agent status tool. Compare the ranked backlog with active owners, flag overlapping explicit paths (including grouped files), and let an agent check a staged claim before pushing. Keep the watcher unchanged. Cover conflicts, legacy claims and clean snapshots with isolated Git tests. Files: `tools/agents/status.sh`, `tools/agents/test_claims.py`, `docs/orientation.md`. Test with Bash syntax, Python unittest and the live status snapshot. Handoff: `docs/handoffs/claim-check.md`.
+
+### item-19 · Living Paleoart: Quetzalcoatlus and livestock
+State: open
+Needs: gpu
+Suits: Codex
+
+Continue Matt's even-quality pass from item-17 with the remaining animals in entry 6 of `docs/art-direction.md`. Match the Quetzalcoatlus crest across the folded and flying poses. Give goat and pig legs more natural contours in motion and keep the pig's tail visible. Preserve coat markings, gait, hit shapes and simulation. Start with the installed pterosaur in `assets/models/` and `assets/environment/{pterosaur_flight,goat,pig}.*`. Keep the bake repeatable in `tools/environment/` or `tools/rigging/`, document sources in `docs/models.md` and check `docs/concepts/livestock.md`. Compare Low and Medium at eye height and from above in motion. Check repeat bake, `--framecost`, `--rendercount`, import, quick, rigtest, dinotest, pigtest, preytest and the locked full suite. Handoff in `docs/handoffs/animal-details.md`. Record fal spend in `docs/handoffs/living-paleoart.md` and queue the next audit batch if needed.
 
 ## In flight under the old format
 
