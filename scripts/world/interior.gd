@@ -98,6 +98,7 @@ var uses: Array[Dictionary] = []
 var _blocks: Array[Rect2] = []
 var _mb: MeshBuilder
 var _shade: MeshBuilder
+var _furnishings: Dictionary[String, Array] = {}
 var places: Array[Dictionary] = []
 var _guests: InteriorGuests
 ## Where hotel guests take the lift to their rooms (INF: no lift here).
@@ -305,6 +306,7 @@ func _build() -> void:
 	_shade = MeshBuilder.new()
 	_shell(info)
 	call("_room_" + key)
+	_place_furnishings()
 	var mi := MeshInstance3D.new()
 	mi.mesh = _mb.commit()
 	if not _mb.verts.is_empty():
@@ -420,7 +422,7 @@ func _block(p: Vector3, size: Vector2, yaw := 0.0) -> void:
 
 
 ## One translucent surface for the whole room. Feather the footprint out
-## past the feet, just above the thickest carpet. No shadow map on Low.
+## past the feet, just above the thickest carpet on every preset.
 func _contact(p: Vector3, size: Vector2) -> void:
 	var center := Vector3(p.x, 0.026, p.z)
 	var ink := Color(Palette.DEEP_TEAL.lerp(Palette.VIOLET_SHADE, 0.4).darkened(0.55), 0.52)
@@ -433,6 +435,7 @@ func _contact(p: Vector3, size: Vector2) -> void:
 		_shade.tri(center, center + inner * a, center + inner * b, ink)
 		var first := _shade.colors.size()
 		_shade.quad(center + inner * a, center + inner * b, center + outer * b, center + outer * a, ink)
+		# The two triangles are ABC and ACD. Fade C and D.
 		for j in [2, 4, 5]:
 			_shade.colors[first + j] = Color(ink, 0.0)
 
@@ -460,10 +463,24 @@ func _window(p: Vector3, into: Vector3, w := 1.4, h := 1.0) -> void:
 func _counter(p: Vector3, yaw: float, length: float, body: Color, top := Color(0.8, 0.78, 0.72), depth := 0.65) -> void:
 	var xf := Building._yaw(p, yaw)
 	_mb.mat = Tex.S_WOOD
-	_lbox(xf, Vector3(0, 0.5, 0), Vector3(length, 1.0, depth), body, MeshBuilder.NO_BOTTOM | MeshBuilder.NO_TOP)
-	_mb.mat = Tex.S_PLAIN
+	_lbox(xf, Vector3(0, 0.5, 0), Vector3(length, 1.0, depth), body.lerp(Palette.STAINED_TIMBER, 0.28), MeshBuilder.NO_BOTTOM | MeshBuilder.NO_TOP)
+	# Recessed panels with brass inlay, a deeper toe kick and a bullnose.
+	var bays := maxi(2, roundi(length / 0.84))
+	var w := length / bays
+	var front := depth * 0.5
+	var paint := body.lerp(Palette.DEEP_TEAL, 0.35)
+	for i in bays:
+		var x := (i + 0.5) * w - length * 0.5
+		_mb.mat = Tex.S_WOOD
+		_lbox(xf, Vector3(x, 0.55, front + 0.009), Vector3(w - 0.045, 0.73, 0.018), WOOD_DARK, MeshBuilder.NO_BACK)
+		_mb.mat = Tex.S_PLAIN
+		_lbox(xf, Vector3(x, 0.55, front + 0.021), Vector3(w - 0.095, 0.68, 0.01), Palette.BRASS, MeshBuilder.NO_BACK)
+		_lbox(xf, Vector3(x, 0.55, front + 0.03), Vector3(w - 0.125, 0.65, 0.018), paint, MeshBuilder.NO_BACK)
+	_mb.mat = Tex.S_METAL
+	_lbox(xf, Vector3(0, 0.976, front + 0.025), Vector3(length + 0.04, 0.036, 0.07), Palette.BRASS, MeshBuilder.NO_BACK)
+	_mb.mat = Tex.S_STONE
 	_lbox(xf, Vector3(0, 1.03, 0.03), Vector3(length + 0.1, 0.06, depth + 0.12), top)
-	_lbox(xf, Vector3(0, 0.08, depth * 0.5 + 0.005), Vector3(length, 0.16, 0.02), body.darkened(0.4), MeshBuilder.NO_BACK)
+	_lbox(xf, Vector3(0, 0.08, depth * 0.5 + 0.005), Vector3(length, 0.16, 0.02), WOOD_DARK, MeshBuilder.NO_BACK)
 	_block(p, Vector2(length, depth), yaw)
 
 
@@ -474,44 +491,37 @@ func _till(p: Vector3, yaw: float) -> void:
 	_lbox(xf, Vector3(0, 0.1, 0), Vector3(0.36, 0.2, 0.34), Color(0.3, 0.32, 0.34), MeshBuilder.NO_BOTTOM)
 	_lbox(xf, Vector3(0, 0.27, -0.1), Vector3(0.3, 0.16, 0.1), Color(0.22, 0.24, 0.26))
 	_mb.mat = Tex.S_PLAIN
-	_lbox(xf, Vector3(0, 0.28, -0.045), Vector3(0.22, 0.08, 0.01), Color(0.5, 0.95, 0.6))
+	_lbox(xf, Vector3(0, 0.28, -0.045), Vector3(0.22, 0.08, 0.01), Palette.SHALLOWS)
+	_lbox(xf, Vector3(0, 0.1, 0.172), Vector3(0.32, 0.14, 0.012), Palette.CHARCOAL)
+	_lbox(xf, Vector3(0, 0.14, 0.18), Vector3(0.15, 0.012, 0.012), Palette.BRASS)
+	for i in 15:
+		_lbox(xf, Vector3((i % 5 - 2) * 0.042, 0.209, 0.012 + (i / 5) * 0.043), Vector3(0.034, 0.018, 0.032), Palette.CREAM_PLASTER if i % 5 != 4 else Palette.JADE)
+	_lbox(xf, Vector3(-0.14, 0.224, 0.02), Vector3(0.053, 0.052, 0.006), PAPER)
 
 
 ## An office desk (1.5 x 0.75 m) with whoever sits at it on the local -Z side.
-func _desk(p: Vector3, yaw: float, col := WOOD, things := 1) -> void:
+func _desk(p: Vector3, yaw: float, computer: bool) -> void:
 	var xf := Building._yaw(p, yaw)
-	_mb.mat = Tex.S_WOOD
-	_lbox(xf, Vector3(0, 0.74, 0), Vector3(1.5, 0.06, 0.75), col)
-	_lbox(xf, Vector3(-0.55, 0.36, 0), Vector3(0.36, 0.71, 0.68), col.darkened(0.12), MeshBuilder.NO_BOTTOM | MeshBuilder.NO_TOP)
-	_lbox(xf, Vector3(0.7, 0.36, 0), Vector3(0.05, 0.71, 0.68), col.darkened(0.12), MeshBuilder.NO_BOTTOM | MeshBuilder.NO_TOP)
-	_lbox(xf, Vector3(0.1, 0.45, 0.34), Vector3(1.15, 0.5, 0.03), col.darkened(0.12))
-	_mb.mat = Tex.S_PLAIN
-	if things >= 1:
-		_lbox(xf, Vector3(0.25, 0.775, 0.0), Vector3(0.3, 0.012, 0.4), PAPER, MeshBuilder.NO_BOTTOM)
-		_lbox(xf, Vector3(-0.1, 0.78, 0.12), Vector3(0.24, 0.02, 0.32), Color(0.3, 0.42, 0.6), MeshBuilder.NO_BOTTOM)
-		# A telephone.
-		_lbox(xf, Vector3(-0.52, 0.8, 0.1), Vector3(0.2, 0.07, 0.22), Color(0.14, 0.14, 0.15), MeshBuilder.NO_BOTTOM)
-		_lbox(xf, Vector3(-0.52, 0.86, 0.1), Vector3(0.06, 0.05, 0.26), Color(0.1, 0.1, 0.11))
-	if things >= 2:
-		_monitor(xf * Building._at(Vector3(0.45, 0.77, 0.08)))
+	_art("owner_desk", p, yaw, Vector3(1.5, 0.77, 0.75))
+	_art("banker_lamp", xf * Vector3(-0.51, 0.77, 0.1), yaw + PI)
+	if computer:
+		_art("office_computer", xf * Vector3(0.3, 0.77, 0), yaw + PI, Vector3(0.51, 0.42, 0.54))
+	else:
+		_journal(xf * Vector3(-0.08, 0.77, -0.14))
 	_block(p, Vector2(1.5, 0.75), yaw)
 
 
-## A computer terminal, its screen toward local -Z.
-func _monitor(xf: Transform3D) -> void:
-	_mb.mat = Tex.S_PLAIN
-	_lbox(xf, Vector3(0, 0.03, 0), Vector3(0.3, 0.06, 0.26), Color(0.78, 0.76, 0.68), MeshBuilder.NO_BOTTOM)
-	_lbox(xf, Vector3(0, 0.25, 0.02), Vector3(0.4, 0.34, 0.32), Color(0.8, 0.78, 0.7))
-	_lbox(xf, Vector3(0, 0.26, -0.145), Vector3(0.3, 0.24, 0.01), Color(0.2, 0.75, 0.5))
-	_lbox(xf, Vector3(0, 0.015, -0.3), Vector3(0.38, 0.03, 0.14), Color(0.72, 0.7, 0.62), MeshBuilder.NO_BOTTOM)
-
-
-func _chair(p: Vector3, yaw: float, col := WOOD) -> void:
-	Building._chair(_mb, p, yaw, col)
+func _chair(p: Vector3, yaw: float) -> void:
+	_art("visitor_chair", p, yaw, Vector3(0.52, 0.96, 0.54))
+	_contact(p, Vector2(0.43, 0.43))
 
 
 ## Shelves against a wall, open toward local +Z, stocked with `goods`.
 func _shelf(p: Vector3, yaw: float, w: float, h: float, goods: Array, col := WOOD, depth := 0.4) -> void:
+	if key == "lodge" or (key == "lobby" and p.x < -5.0):
+		_art("office_bookcase", p, yaw, Vector3(w, h, depth))
+		_block(p, Vector2(w, depth), yaw)
+		return
 	var xf := Building._yaw(p, yaw)
 	_mb.mat = Tex.S_WOOD
 	_lbox(xf, Vector3(0, h * 0.5, -depth * 0.5 + 0.02), Vector3(w, h, 0.04), col.darkened(0.15), MeshBuilder.NO_BACK | MeshBuilder.NO_BOTTOM)
@@ -523,6 +533,7 @@ func _shelf(p: Vector3, yaw: float, w: float, h: float, goods: Array, col := WOO
 		var y := 0.08 + r * (h - 0.1) / rows
 		_mb.mat = Tex.S_WOOD
 		_lbox(xf, Vector3(0, y, 0), Vector3(w - 0.08, 0.035, depth), col)
+		_lbox(xf, Vector3(0, y, depth * 0.5), Vector3(w, 0.025, 0.018), Palette.BRASS if col != STEEL else Palette.SEA_TRIM, MeshBuilder.NO_BACK)
 		if r == rows or goods.is_empty():
 			continue
 		_mb.mat = Tex.S_PLAIN
@@ -534,20 +545,49 @@ func _shelf(p: Vector3, yaw: float, w: float, h: float, goods: Array, col := WOO
 			var gw := 0.16 + 0.02 * (k % 3)
 			var gh := minf((h - 0.1) / rows - 0.08, 0.16 + 0.05 * ((k + r) % 4))
 			var g: Color = goods[(seed_n + i + r * 2) % goods.size()]
-			_lbox(xf, Vector3((i + 0.5) / n * (w - 0.2) - (w - 0.2) * 0.5, y + 0.02 + gh * 0.5, 0.02), Vector3(gw, gh, depth * 0.6), g, MeshBuilder.NO_BOTTOM)
+			g = g.lerp(Palette.GRAVEL, 0.28)
+			var at := Vector3((i + 0.5) / n * (w - 0.2) - (w - 0.2) * 0.5, y + 0.018, 0.02)
+			var item := xf * Building._at(at)
+			if key in ["restaurant", "lobby", "store"] or (key in ["shop", "guard"] and k % 2 == 0):
+				_bottle(item, gh * 1.18, g)
+			else:
+				_mb.mat = Tex.S_PLAIN
+				_lbox(item, Vector3.UP * gh * 0.5, Vector3(gw, gh, depth * 0.6), g, MeshBuilder.NO_BOTTOM)
+				_lbox(item, Vector3(0, gh * 0.75, depth * 0.3), Vector3(gw * 0.74, 0.046, 0.005), PAPER, MeshBuilder.NO_BACK)
+				_lbox(item, Vector3(0, gh * 0.22, depth * 0.3), Vector3(gw, 0.023, 0.005), g.darkened(0.42), MeshBuilder.NO_BACK)
 	_block(p, Vector2(w, depth), yaw)
+
+
+## Glazed stoneware with a paper band and a rolled lip.
+func _bottle(xf: Transform3D, h: float, c: Color) -> void:
+	_mb.mat = Tex.S_PLAIN
+	var r := minf(0.078, h * 0.27)
+	_mb.add_cylinder(xf, r, r, h * 0.61, 8, c, false)
+	_mb.add_cylinder(xf * Building._at(Vector3.UP * h * 0.16), r + 0.002, r + 0.002, h * 0.31, 8, Palette.CREAM_PLASTER, false)
+	_mb.add_cylinder(xf * Building._at(Vector3.UP * h * 0.61), r, r * 0.45, h * 0.15, 8, c.lightened(0.08), false)
+	_mb.add_cylinder(xf * Building._at(Vector3.UP * h * 0.76), r * 0.45, r * 0.45, h * 0.18, 8, c, false)
+	_mb.add_cylinder(xf * Building._at(Vector3.UP * h * 0.94), r * 0.55, r * 0.55, h * 0.06, 8, Palette.BRASS)
 
 
 ## A cupboard, locker or filing cabinet with `doors` fronts, facing local +Z.
 func _cabinet(p: Vector3, yaw: float, w: float, h: float, col: Color, doors := 2, depth := 0.5) -> void:
+	if key == "office":
+		_art("filing_cabinet", p, yaw, Vector3(w, h, depth))
+		_block(p, Vector2(w, depth), yaw)
+		return
 	var xf := Building._yaw(p, yaw)
 	_mb.mat = Tex.S_METAL
 	_lbox(xf, Vector3(0, h * 0.5, 0), Vector3(w, h, depth), col, MeshBuilder.NO_BOTTOM)
 	_mb.mat = Tex.S_PLAIN
 	for i in doors:
 		var x := (i + 0.5) / doors * w - w * 0.5
-		_lbox(xf, Vector3(x, h * 0.5, depth * 0.5 + 0.006), Vector3(w / doors - 0.05, h - 0.1, 0.012), col.lightened(0.1), MeshBuilder.NO_BACK)
-		_lbox(xf, Vector3(x + w / doors * 0.3, h * 0.55, depth * 0.5 + 0.02), Vector3(0.03, 0.12, 0.02), Color(0.2, 0.2, 0.22), MeshBuilder.NO_BACK)
+		var z := depth * 0.5 + 0.015
+		for row in 4:
+			_lbox(xf, Vector3(x, h - 0.15 - row * 0.036, z), Vector3(w / doors * 0.52, 0.014, 0.01), Palette.SLATE, MeshBuilder.NO_BACK)
+		_lbox(xf, Vector3(x, h - 0.36, z), Vector3(0.2, 0.086, 0.016), Palette.BRASS, MeshBuilder.NO_BACK)
+		_lbox(xf, Vector3(x, h - 0.36, z + 0.01), Vector3(0.16, 0.055, 0.01), PAPER, MeshBuilder.NO_BACK)
+		_lbox(xf, Vector3(x, h * 0.5, depth * 0.5 + 0.006), Vector3(w / doors - 0.05, h - 0.1, 0.012), col.lerp(Palette.SAGE_ROOF, 0.22), MeshBuilder.NO_BACK)
+		_lbox(xf, Vector3(x + w / doors * 0.3, h * 0.55, depth * 0.5 + 0.02), Vector3(0.03, 0.16, 0.04), Palette.BRASS, MeshBuilder.NO_BACK)
 	_block(p, Vector2(w, depth), yaw)
 
 
@@ -570,9 +610,9 @@ func _place(service: String, at: Vector3, yaw: float, pose := "stand", approach 
 	places.append({"service": service, "at": at, "yaw": yaw, "pose": pose, "approach": at if approach == Vector3.INF else approach})
 
 
-func _dining(p: Vector3, seats: int, cloth := PAPER, chairs := WOOD_DARK) -> void:
+func _dining(p: Vector3, seats: int, cloth := PAPER) -> void:
 	Building._table(_mb, p)
-	_mb.mat = Tex.S_CANVAS
+	_mb.mat = Tex.S_PLAIN
 	_mb.add_cylinder(Building._at(p + Vector3(0, 0.62, 0)), 0.5, 0.46, 0.165, 12, cloth, false)
 	_mb.add_cylinder(Building._at(p + Vector3(0, 0.775, 0)), 0.46, 0.46, 0.012, 12, cloth)
 	# A small lamp in the middle.
@@ -583,10 +623,13 @@ func _dining(p: Vector3, seats: int, cloth := PAPER, chairs := WOOD_DARK) -> voi
 		var a := i * TAU / seats + 0.4
 		var out := Vector3(sin(a), 0, cos(a))
 		var at := p + out * 0.72
-		_chair(at, a + PI, chairs)
+		_chair(at, a + PI)
 		_place("meal", at, a + PI, "sit", p + out * 1.28)
 		_mb.mat = Tex.S_PLAIN
-		_mb.add_cylinder(Building._at(p + out * 0.27 + Vector3.UP * 0.787), 0.105, 0.11, 0.02, 10, WHITE)
+		_mb.add_cylinder(Building._at(p + out * 0.27 + Vector3.UP * 0.787), 0.105, 0.11, 0.02, 16, WHITE)
+		_mb.add_ring(p + out * 0.27 + Vector3.UP * 0.808, 0.088, 0.097, 16, Palette.SEA_TRIM)
+		var side := out.cross(Vector3.UP)
+		_mb.add_bar(p + out * 0.19 + side * 0.136 + Vector3.UP * 0.791, p + out * 0.37 + side * 0.136 + Vector3.UP * 0.791, 0.014, 0.009, STEEL)
 	_block(p, Vector2(1.9, 1.9))
 
 
@@ -599,23 +642,18 @@ func _caption(words: String, p: Vector3, width: float, yaw := 0.0, lettering := 
 
 ## A potted plant.
 func _plant(p: Vector3, h := 1.2) -> void:
-	_mb.mat = Tex.S_PLAIN
-	_mb.add_cylinder(Building._at(p), 0.18, 0.24, 0.4, 7, Color(0.62, 0.36, 0.26))
-	_mb.mat = Tex.S_LEAF
-	_mb.add_sphere(Building._at(p + Vector3(0, 0.4 + h * 0.35, 0)), Vector3(0.36, h * 0.4, 0.36), 7, 4, Color(0.26, 0.48, 0.22))
-	_mb.add_sphere(Building._at(p + Vector3(0.1, 0.4 + h * 0.62, 0.05)), Vector3(0.24, h * 0.26, 0.24), 6, 3, Color(0.32, 0.56, 0.26))
+	_art("potted_palm", p, p.x + p.z, Vector3(0.96, h, 0.96))
 	_block(p, Vector2(0.4, 0.4))
 
 
-## A picture or notice on a wall: `icon` < 0 gives a plain framed sheet.
+## Pictures hang from their center. The imported frames stand on their base.
 func _picture(p: Vector3, into: Vector3, w: float, h: float, col: Color, icon := -1) -> void:
 	var xf := Building._wall(p + into * 0.02, into)
 	if icon >= 0:
 		Building._sign(_mb, xf, w, h, col, icon, WOOD_DARK)
 		return
-	_mb.mat = Tex.S_PLAIN
-	_lbox(xf, Vector3(0, 0, 0.012), Vector3(w + 0.08, h + 0.08, 0.025), WOOD_DARK, MeshBuilder.NO_BACK)
-	_lbox(xf, Vector3(0, 0, 0.03), Vector3(w, h, 0.01), col, MeshBuilder.NO_BACK)
+	var map := key in ["guard", "hall", "ranger", "lab"]
+	_art("island_map" if map else "framed_painting", p + into * 0.06 - Vector3.UP * h * 0.5, atan2(into.x, into.z), Vector3(w, h, 0.08))
 
 
 ## A notice board with pinned sheets.
@@ -626,8 +664,14 @@ func _board(p: Vector3, into: Vector3, w: float, h: float, base := Color(0.62, 0
 	_lbox(xf, Vector3(0, 0, 0.03), Vector3(w, h, 0.01), base, MeshBuilder.NO_BACK)
 	var n := maxi(2, floori(w / 0.42))
 	for i in n:
-		var c: Color = [PAPER, Color(0.95, 0.9, 0.55), Color(0.7, 0.85, 0.95), PAPER, Color(0.95, 0.75, 0.7)][i % 5]
-		_lbox(xf, Vector3((i + 0.5) / n * w - w * 0.5, 0.08 * ((i % 3) - 1), 0.04), Vector3(0.26, 0.34 if i % 2 == 0 else 0.24, 0.006), c, MeshBuilder.NO_BACK)
+		var c: Color = [PAPER, Palette.SAND, Palette.SKY_MID, PAPER, Palette.CREAM_PLASTER][i % 5]
+		var t := xf * Building._at(Vector3((i + 0.5) / n * w - w * 0.5, 0.08 * ((i % 3) - 1), 0.04))
+		t.basis = t.basis.rotated(Vector3.BACK, sin(i * 3.8) * 0.09)
+		_lbox(t, Vector3.ZERO, Vector3(0.26, 0.34 if i % 2 == 0 else 0.24, 0.006), c, MeshBuilder.NO_BACK)
+		_mb.add_sphere(t * Building._at(Vector3(0, 0.1, 0.01)), Vector3.ONE * 0.014, 6, 3, Palette.MADDER)
+		for j in 5:
+			var width := 0.09 + ((i + j * 3) % 5) * 0.023
+			_lbox(t, Vector3(width * 0.5 - 0.092, 0.058 - j * 0.031, 0.005), Vector3(width, 0.015 if j == 0 else 0.006, 0.003), Palette.SLATE, MeshBuilder.NO_BACK)
 
 
 func _rug(p: Vector3, size: Vector2, col: Color) -> void:
@@ -642,24 +686,29 @@ func _rug(p: Vector3, size: Vector2, col: Color) -> void:
 
 
 ## A sofa with the seat toward local +Z.
-func _sofa(p: Vector3, yaw: float, w: float, col: Color) -> void:
-	var xf := Building._yaw(p, yaw)
-	_mb.mat = Tex.S_PLAIN
-	_lbox(xf, Vector3(0, 0.22, 0), Vector3(w, 0.44, 0.8), col, MeshBuilder.NO_BOTTOM)
-	_lbox(xf, Vector3(0, 0.6, -0.3), Vector3(w, 0.5, 0.2), col.darkened(0.08))
-	for s: float in [-1.0, 1.0]:
-		_lbox(xf, Vector3(s * (w * 0.5 - 0.1), 0.5, 0.05), Vector3(0.2, 0.26, 0.7), col.darkened(0.12))
+func _sofa(p: Vector3, yaw: float, w: float) -> void:
+	_art("chesterfield_sofa", p, yaw, Vector3(w, 0.88, 0.8))
 	_block(p, Vector2(w, 0.8), yaw)
 
 
 func _crate(p: Vector3, s: float, yaw := 0.0) -> void:
-	Building._crate(_mb, p, s, yaw)
+	_art("supply_crate", p, yaw, Vector3(s, s, s))
 	_block(p, Vector2(s, s))
 
 
 func _drum(p: Vector3, col: Color) -> void:
 	Building._drum(_mb, p, col)
 	_block(p, Vector2(0.56, 0.56))
+
+
+## Key hooks share the same silhouette in dispatch and security.
+func _key_hook(xf: Transform3D, p: Vector3, tag: Color) -> void:
+	_mb.mat = Tex.S_METAL
+	var hook := xf * Building._at(p)
+	_lbox(hook, Vector3(0, 0.08, 0.02), Vector3(0.016, 0.018, 0.056), Palette.BRASS)
+	_lbox(hook, Vector3(0, 0.053, 0.036), Vector3(0.062, 0.07, 0.016), tag)
+	_lbox(hook, Vector3(0, -0.035, 0.036), Vector3(0.016, 0.11, 0.014), STEEL)
+	_lbox(hook, Vector3(0.012, -0.073, 0.036), Vector3(0.033, 0.023, 0.014), STEEL)
 
 
 ## Hand tools hung on a wall board.
@@ -671,9 +720,19 @@ func _tool_board(p: Vector3, into: Vector3, w: float) -> void:
 	var n := floori(w / 0.3)
 	for i in n:
 		var x := (i + 0.5) / n * w - w * 0.5
-		var long := 0.3 + 0.12 * ((i * 3) % 4)
+		var long := 0.29 + 0.095 * ((i * 3) % 4)
+		var handle: Color = [Palette.MADDER, Palette.SEA_TRIM, Palette.OCHRE_LIGHT][i % 3]
+		_lbox(xf, Vector3(x, 0.26 - long, 0.063), Vector3(0.064, 0.17, 0.046), handle)
+		_lbox(xf, Vector3(x, 0.29, 0.042), Vector3(0.12, 0.02, 0.046), Palette.BRASS)
 		_lbox(xf, Vector3(x, 0.2 - long * 0.5, 0.05), Vector3(0.05, long, 0.03), STEEL)
-		_lbox(xf, Vector3(x, 0.25, 0.05), Vector3(0.14 if i % 2 == 0 else 0.07, 0.1, 0.04), [Color(0.7, 0.2, 0.15), Color(0.2, 0.3, 0.6), Color(0.85, 0.65, 0.15)][i % 3])
+		if i % 3 == 0:
+			_lbox(xf, Vector3(x, 0.21, 0.06), Vector3(0.19, 0.07, 0.062), STEEL)
+			_lbox(xf, Vector3(x + 0.094, 0.21, 0.06), Vector3(0.026, 0.092, 0.08), Palette.SLATE)
+		elif i % 3 == 1:
+			for sign_x: float in [-1.0, 1.0]:
+				_mb.add_beam(xf * Vector3(x, 0.19, 0.055), xf * Vector3(x + sign_x * 0.066, 0.278, 0.055), 0.038, 0.034, STEEL)
+		else:
+			_lbox(xf, Vector3(x, 0.245, 0.055), Vector3(0.018, 0.112, 0.018), STEEL)
 
 
 ## A long-handled tool leaning in a corner.
@@ -725,9 +784,17 @@ func _room_hall() -> void:
 	_mb.mat = Tex.S_METAL
 	for z: float in [-hd + 2.5, -hd + 3.9]:
 		for x: float in [-1.2, 1.2]:
-			_mb.add_cylinder(Building._at(Vector3(x, 0, z)), 0.035, 0.035, 0.95, 6, Color(0.8, 0.7, 0.35))
+			var post := Vector3(x, 0, z)
+			_mb.add_cylinder(Building._at(post), 0.14, 0.09, 0.055, 12, Palette.BRASS)
+			_mb.add_cylinder(Building._at(post), 0.035, 0.028, 0.95, 10, Palette.BRASS)
+			_mb.add_sphere(Building._at(post + Vector3.UP * 0.95), Vector3.ONE * 0.061, 10, 5, Palette.BRASS)
+			_contact(post, Vector2(0.18, 0.18))
 	for x: float in [-1.2, 1.2]:
-		_mb.add_bar(Vector3(x, 0.85, -hd + 2.5), Vector3(x, 0.85, -hd + 3.9), 0.035, 0.035, Color(0.6, 0.12, 0.14))
+		var start := Vector3(x, 0.85, -hd + 2.5)
+		for i in range(1, 9):
+			var end := Vector3(x, 0.85 - 0.2 * sin(i * PI / 8), -hd + 2.5 + 1.4 * i / 8)
+			_mb.add_bar(start, end, 0.035, 0.035, Palette.MADDER)
+			start = end
 
 
 ## Restrooms: stalls down one side, basins and a mirror down the other.
@@ -739,6 +806,9 @@ func _room_restroom() -> void:
 		var z := -hd + 0.75 + i * 1.15
 		_box(Vector3(-hw + 0.8, 1.05, z + 0.57), Vector3(1.6, 1.9, 0.04), Color(0.55, 0.7, 0.75))
 		var door := Building._wall(Vector3(-hw + 1.6, 0.12, z), Vector3.RIGHT)
+		for y: float in [0.22, 1.54]:
+			_lbox(door, Vector3(-0.44, y, 0.024), Vector3(0.08, 0.13, 0.03), STEEL)
+		_lbox(door, Vector3(0.47, 0.94, 0), Vector3(0.08, 2.12, 0.09), Palette.SEA_TRIM)
 		_lbox(door, Vector3(0, 0.9, 0), Vector3(0.9, 1.8, 0.04), Color(0.45, 0.62, 0.7))
 		_lbox(door, Vector3(0.3, 0.9, 0.03), Vector3(0.05, 0.1, 0.03), STEEL)
 		_block(Vector3(-hw + 0.8, 0, z), Vector2(1.7, 1.15))
@@ -749,10 +819,16 @@ func _room_restroom() -> void:
 	_block(Vector3(hw - 0.3, 0, -0.6), Vector2(0.55, 3.0))
 	for i in 3:
 		var z := -1.6 + i * 1.0
-		_box(Vector3(hw - 0.3, 0.86, z), Vector3(0.36, 0.03, 0.44), Color(0.97, 0.97, 0.97))
-		_mb.mat = Tex.S_METAL
-		_box(Vector3(hw - 0.1, 0.95, z), Vector3(0.05, 0.16, 0.05), STEEL)
+		var sink := Vector3(hw - 0.32, 0.85, z)
 		_mb.mat = Tex.S_PLAIN
+		_mb.add_cylinder(Building._at(sink), 0.135, 0.2, 0.073, 16, Palette.FOAM)
+		_mb.add_ring(sink + Vector3.UP * 0.074, 0.166, 0.2, 16, WHITE)
+		_mb.add_cylinder(Building._at(sink + Vector3.UP * 0.073), 0.164, 0.164, 0.001, 16, Palette.SKY_MID)
+		_mb.add_cylinder(Building._at(sink + Vector3.UP * 0.074), 0.025, 0.025, 0.002, 10, STEEL)
+		_mb.mat = Tex.S_METAL
+		var faucet := sink + Vector3.RIGHT * 0.23
+		_mb.add_cylinder(Building._at(faucet), 0.029, 0.02, 0.22, 10, STEEL)
+		_mb.add_beam(faucet + Vector3.UP * 0.2, faucet + Vector3(-0.15, 0.19, 0), 0.035, 0.04, STEEL)
 	_mb.mat = Tex.S_GLASS
 	_mb.add_panel(Building._wall(Vector3(hw - 0.03, 1.6, -0.6), Vector3.LEFT), 2.8, 0.9, Color(0.7, 0.8, 0.85))
 	_mb.mat = Tex.S_PLAIN
@@ -761,9 +837,9 @@ func _room_restroom() -> void:
 	# Nobody works in here (Matt, 2026-12-10: restrooms need no attendant). The
 	# cleaners' bucket, mop and wet-floor sign stay.
 	_mb.mat = Tex.S_PLAIN
-	_mb.add_cylinder(Building._at(Vector3(0.9, 0, -hd + 0.5)), 0.16, 0.2, 0.32, 8, Color(0.85, 0.7, 0.15))
+	_mb.add_cylinder(Building._at(Vector3(0.9, 0, -hd + 0.5)), 0.16, 0.2, 0.32, 8, Palette.OCHRE_LIGHT)
 	_handle(Vector3(1.3, 0, -hd + 0.25), Vector3(0, 0, -0.1), Color(0.85, 0.85, 0.8), Vector3(0.34, 0.1, 0.14))
-	_box(Vector3(1.2, 0.3, 0.2), Vector3(0.3, 0.6, 0.04), Color(0.95, 0.8, 0.1))
+	_box(Vector3(1.2, 0.3, 0.2), Vector3(0.3, 0.6, 0.04), Palette.OCHRE_LIGHT)
 	_window(Vector3(1.6, 2.1, hd), Vector3.FORWARD, 1.0, 0.6)
 
 
@@ -776,14 +852,21 @@ func _room_clinic() -> void:
 		_place("first_aid", Vector3(x, 0, -hd + 1.15), 0, "sleep", Vector3(x, 0, -hd + 2.55))
 		_bed(Vector3(x, 0, -hd + 1.15), 0.0)
 		# A curtain on a rail.
-		_mb.mat = Tex.S_CANVAS
-		_box(Vector3(x + 1.02, 1.15, -hd + 0.9), Vector3(0.04, 1.9, 1.7), Color(0.62, 0.82, 0.76))
+		_mb.mat = Tex.S_PLAIN
+		for fold in 16:
+			var a := Vector3(x + 1.02, 1.15, -hd + 0.1 + fold * 0.106)
+			var tilt := 0.48 if fold % 2 else -0.48
+			var curtain := Building._yaw(a, tilt)
+			var linen := Palette.SHALLOWS.lerp(Palette.FOAM, 0.44 if fold % 2 else 0.28)
+			_mb.add_box(curtain, Vector3(0.008, 1.9, 0.12), linen)
+			_lbox(curtain, Vector3(0, -0.87, 0), Vector3(0.01, 0.032, 0.12), Palette.SEA_TRIM)
 		_mb.mat = Tex.S_METAL
 		_mb.add_bar(Vector3(x + 1.02, 2.12, -hd), Vector3(x + 1.02, 2.12, -hd + 2.3), 0.03, 0.03, STEEL)
 	_cabinet(Vector3(hw - 0.28, 0, -hd + 1.0), -PI * 0.5, 1.2, 1.9, Color(0.9, 0.92, 0.92), 2, 0.45)
 	_mb.mat = Tex.S_PLAIN
-	_lbox(Building._wall(Vector3(hw - 0.52, 1.45, -hd + 1.0), Vector3.LEFT), Vector3(0, 0, 0.01), Vector3(0.3, 0.3, 0.01), Color(0.85, 0.15, 0.15), MeshBuilder.NO_BACK)
-	_desk(Vector3(hw - 1.2, 0, 1.0), PI, Color(0.85, 0.85, 0.82), 2)
+	_lbox(Building._wall(Vector3(hw - 0.52, 1.45, -hd + 1.0), Vector3.LEFT), Vector3(0, 0, 0.01), Vector3(0.29, 0.09, 0.01), Palette.MADDER_RED, MeshBuilder.NO_BACK)
+	_lbox(Building._wall(Vector3(hw - 0.52, 1.45, -hd + 1.0), Vector3.LEFT), Vector3(0, 0, 0.012), Vector3(0.09, 0.29, 0.01), Palette.MADDER_RED, MeshBuilder.NO_BACK)
+	_desk(Vector3(hw - 1.2, 0, 1.0), PI, true)
 	_chair(Vector3(hw - 1.2, 0, 1.75), PI)
 	_add_staff(Vector3(hw - 2.4, 0, 0.2), -0.6)
 	_picture(Vector3(-hw, 1.8, 0.8), Vector3.RIGHT, 0.9, 1.2, PAPER)
@@ -807,9 +890,31 @@ func _bed(p: Vector3, yaw: float, blanket := Color(0.55, 0.75, 0.8)) -> void:
 		_lbox(xf, Vector3(sx * 0.42, 0.13, 0.9), Vector3(0.06, 0.26, 0.06), STEEL, MeshBuilder.NO_BOTTOM)
 	_mb.mat = Tex.S_CANVAS
 	_lbox(xf, Vector3(0, 0.44, 0), Vector3(0.9, 0.16, 1.95), WHITE)
-	_lbox(xf, Vector3(0, 0.56, -0.7), Vector3(0.6, 0.1, 0.36), WHITE.darkened(0.05))
+	_mb.mat = Tex.S_PLAIN
+	_mb.add_sphere(xf * Building._at(Vector3(0, 0.56, -0.7)), Vector3(0.34, 0.082, 0.19), 12, 6, Palette.FOAM)
+	_lbox(xf, Vector3(0, 0.55, -0.19), Vector3(0.93, 0.06, 0.14), Palette.FOAM)
 	_lbox(xf, Vector3(0, 0.53, 0.35), Vector3(0.92, 0.04, 1.2), blanket)
 	_block(p, Vector2(0.95, 2.0), yaw)
+
+
+## The souvenir plush takes its shape from the nursery's little longnecks.
+func _hatchling(p: Vector3, c: Color, yaw: float) -> void:
+	var xf := Building._yaw(p, yaw)
+	var belly := c.lerp(Palette.BELLY_CREAM, 0.65)
+	_mb.mat = Tex.S_PLAIN
+	_mb.add_sphere(xf * Building._at(Vector3(0, 0.143, 0)), Vector3(0.137, 0.118, 0.17), 9, 6, c)
+	_mb.add_sphere(xf * Building._at(Vector3(0, 0.125, 0.06)), Vector3(0.12, 0.093, 0.13), 8, 4, belly)
+	_mb.add_sphere(xf * Building._at(Vector3(0, 0.234, 0.118)), Vector3(0.068, 0.15, 0.072), 8, 5, c)
+	_mb.add_sphere(xf * Building._at(Vector3(0, 0.35, 0.16)), Vector3(0.081, 0.069, 0.105), 9, 5, c)
+	_mb.add_sphere(xf * Building._at(Vector3(0, 0.334, 0.224)), Vector3(0.066, 0.04, 0.062), 8, 4, belly)
+	var tail := xf * Transform3D(Basis(Vector3.RIGHT, -1.81), Vector3(0, 0.15, -0.1))
+	_mb.add_cylinder(tail, 0.088, 0.01, 0.235, 8, c)
+	for side: float in [-1.0, 1.0]:
+		var eye := Vector3(side * 0.057, 0.366, 0.209)
+		_mb.add_sphere(xf * Building._at(eye), Vector3.ONE * 0.018, 7, 4, Palette.INK)
+		_mb.add_sphere(xf * Building._at(eye + Vector3(0, 0.008, 0.014)), Vector3.ONE * 0.005, 5, 3, PAPER)
+		for z: float in [-0.084, 0.094]:
+			_mb.add_cylinder(xf * Building._at(Vector3(side * 0.079, 0, z)), 0.047, 0.053, 0.12, 8, c.darkened(0.09))
 
 
 ## Souvenir Shop: stocked shelves round the walls, a table of plush
@@ -829,10 +934,8 @@ func _room_shop() -> void:
 	_mb.mat = Tex.S_PLAIN
 	for i in 7:
 		var c: Color = goods[i % goods.size()]
-		var at := Vector3(-1.0 + (i % 4) * 0.47 + (0.2 if i > 3 else 0.0), 0.98 if i < 4 else 1.0, -0.15 + (0.45 if i > 3 else 0.0))
-		_mb.add_sphere(Building._at(at), Vector3(0.17, 0.14, 0.2), 6, 4, c)
-		_mb.add_sphere(Building._at(at + Vector3(0, 0.14, 0.16)), Vector3(0.08, 0.08, 0.1), 5, 3, c.lightened(0.1))
-		_mb.add_beam(at + Vector3(0, 0, -0.15), at + Vector3(0, -0.06, -0.38), 0.07, 0.07, c.darkened(0.1))
+		var at := Vector3(-1.0 + (i % 4) * 0.47 + (0.2 if i > 3 else 0.0), 0.84, -0.1 + (0.4 if i > 3 else 0.0))
+		_hatchling(at, c.lerp(Palette.KHAKI, 0.32), 0.24 * sin(i * 3.7))
 	# Hats on a stand, posters, and the counter.
 	_mb.mat = Tex.S_METAL
 	_mb.add_cylinder(Building._at(Vector3(hw - 0.7, 0, -1.6)), 0.03, 0.03, 1.7, 5, STEEL)
@@ -1004,8 +1107,7 @@ func _case(p: Vector3, what: int) -> void:
 	_mb.mat = Tex.S_PLAIN
 	match what % 3:
 		0:   # a skull
-			_mb.add_sphere(Building._at(p + Vector3(0, 1.08, -0.1)), Vector3(0.2, 0.17, 0.26), 6, 4, BONE)
-			_box(p + Vector3(0, 1.0, 0.22), Vector3(0.22, 0.14, 0.4), BONE)
+			_art("fossil_skull", p + Vector3.UP * 0.9, PI * 0.5 if p.x < 0 else -PI * 0.5, Vector3(0.74, 0.48, 0.5))
 		1:   # eggs in a nest
 			_mb.mat = Tex.S_THATCH
 			_mb.add_cylinder(Building._at(p + Vector3(0, 0.9, 0)), 0.32, 0.36, 0.1, 8, Color(0.6, 0.5, 0.3))
@@ -1103,13 +1205,8 @@ func _chandelier(p: Vector3, r := 0.9) -> void:
 
 
 ## An armchair, its seat toward local +Z.
-func _armchair(p: Vector3, yaw: float, col: Color) -> void:
-	var xf := Building._yaw(p, yaw)
-	_mb.mat = Tex.S_CANVAS
-	_lbox(xf, Vector3(0, 0.23, 0.02), Vector3(0.74, 0.46, 0.74), col, MeshBuilder.NO_BOTTOM)
-	_lbox(xf, Vector3(0, 0.66, -0.3), Vector3(0.74, 0.62, 0.18), col.darkened(0.08))
-	for s: float in [-1.0, 1.0]:
-		_lbox(xf, Vector3(s * 0.38, 0.42, 0.02), Vector3(0.16, 0.5, 0.76), col.darkened(0.14), MeshBuilder.NO_BOTTOM)
+func _armchair(p: Vector3, yaw: float) -> void:
+	_art("visitor_chair", p, yaw, Vector3(0.82, 1.03, 0.78))
 	_block(p, Vector2(0.9, 0.8), yaw)
 
 
@@ -1156,7 +1253,6 @@ func _room_lobby() -> void:
 	var hd := half.y
 	var wall_x := 3.6              # the wall between the lobby and the restaurant
 	var arch := Vector2(0.3, 3.5)  # the archway through it, along z
-	var blue := Color(0.24, 0.36, 0.42)
 	# --- The lobby -----------------------------------------------------------
 	var mid := (-hw + wall_x) * 0.5
 	_rug(Vector3(0, 0, 1.6), Vector2(2.2, 9.6), Color(0.5, 0.17, 0.17))
@@ -1167,7 +1263,7 @@ func _room_lobby() -> void:
 		_box(desk + Vector3(-1.9 + i * 0.76, 0.5, 0.385), Vector3(0.6, 0.7, 0.02), Color(0.4, 0.28, 0.2), MeshBuilder.NO_BACK)
 	_mb.mat = Tex.S_METAL
 	_mb.add_cylinder(Building._at(desk + Vector3(1.2, 1.06, 0.1)), 0.07, 0.02, 0.07, 8, VenueDesign.BRASS)
-	_monitor(Building._yaw(desk + Vector3(-1.4, 1.06, -0.1), PI))
+	_art("office_computer", desk + Vector3(-1.4, 1.06, 0), 0, Vector3(0.5, 0.4, 0.54))
 	_pendant(desk + Vector3(-1.2, 2.5, 0.1), VenueDesign.ENAMEL.lightened(0.15), 0.26)
 	_pendant(desk + Vector3(1.2, 2.5, 0.1), VenueDesign.ENAMEL.lightened(0.15), 0.26)
 	# The key rack and the hotel's name behind the desk.
@@ -1212,10 +1308,10 @@ func _room_lobby() -> void:
 	_fireplace(hearth, Vector3.RIGHT)
 	_picture(Vector3(-hw + 0.34, 2.75, 0.6), Vector3.RIGHT, 1.3, 0.9, Color(0.4, 0.52, 0.42))
 	_rug(Vector3(-8.3, 0, 0.6), Vector2(5.0, 5.4), Color(0.2, 0.34, 0.36))
-	_sofa(Vector3(-8.4, 0, -1.75), 0.0, 2.4, blue)
-	_sofa(Vector3(-8.4, 0, 2.95), PI, 2.4, blue)
-	_armchair(Vector3(-5.9, 0, -0.1), -PI * 0.5, Color(0.56, 0.3, 0.22))
-	_armchair(Vector3(-5.9, 0, 1.3), -PI * 0.5, Color(0.56, 0.3, 0.22))
+	_sofa(Vector3(-8.4, 0, -1.75), 0.0, 2.4)
+	_sofa(Vector3(-8.4, 0, 2.95), PI, 2.4)
+	_armchair(Vector3(-5.9, 0, -0.1), -PI * 0.5)
+	_armchair(Vector3(-5.9, 0, 1.3), -PI * 0.5)
 	_mb.mat = Tex.S_WOOD
 	_box(Vector3(-8.4, 0.38, 0.6), Vector3(1.5, 0.07, 0.8), WOOD_DARK)
 	for sx: float in [-1.0, 1.0]:
@@ -1233,8 +1329,8 @@ func _room_lobby() -> void:
 		_place("rest", Vector3(-5.86, 0, z), -PI * 0.5, "sit", Vector3(-6.75, 0, z))
 	# A side table with a lamp, bookshelves and a writing desk on the back wall.
 	_shelf(Vector3(-9.6, 0, -hd + 0.25), 0.0, 3.2, 2.3, [Color(0.5, 0.2, 0.18), Color(0.22, 0.34, 0.3), Color(0.7, 0.6, 0.4), Color(0.24, 0.28, 0.42)], WOOD_DARK, 0.36)
-	_desk(Vector3(-6.6, 0, -hd + 0.6), PI, WOOD_DARK, 1)
-	_chair(Vector3(-6.6, 0, -hd + 1.3), PI, WOOD_DARK)
+	_desk(Vector3(-6.6, 0, -hd + 0.6), PI, false)
+	_chair(Vector3(-6.6, 0, -hd + 1.3), PI)
 	# Posts carry the ceiling beams; a chandelier hangs over the way in.
 	for x: float in [-4.0, 3.0]:
 		for z: float in [-2.4, 3.4]:
@@ -1284,7 +1380,7 @@ func _room_lobby() -> void:
 	var cloth := Color(0.9, 0.87, 0.8)
 	for x: float in [6.3, 9.7]:
 		for z: float in [-2.6, 0.9, 4.4]:
-			_dining(Vector3(x, 0, z), 4, cloth, VenueDesign.ENAMEL)
+			_dining(Vector3(x, 0, z), 4, cloth)
 			_pendant(Vector3(x, 2.35, z))
 	# The bar and the pass to the kitchen across the back.
 	var bar := Vector3(east, 0, -hd + 1.7)
@@ -1330,6 +1426,7 @@ func _room_lab() -> void:
 	_mb.mat = Tex.S_PLAIN
 	for i in 4:
 		_mb.add_beam(Vector3(-1.8 + i * 0.2, 1.01, -1.1), Vector3(-1.75 + i * 0.2, 1.01, -0.7), 0.05, 0.04, BONE)
+	_art("fossil_skull", Vector3(-1.5, 1.03, -0.9), -0.15, Vector3(0.68, 0.39, 0.46))
 	_microscope(Vector3(-0.3, 0.915, -1.0))
 	_box(Vector3(0.4, 0.93, -0.8), Vector3(0.4, 0.03, 0.3), Color(0.9, 0.9, 0.85))
 	# Trays of fossils waiting: as many as the lab really has (up to eight).
@@ -1342,7 +1439,7 @@ func _room_lab() -> void:
 		_box(at + Vector3(0, 0.04, 0), Vector3(0.36, 0.06, 0.8), Color(0.55, 0.45, 0.32), MeshBuilder.NO_BOTTOM)
 		_mb.add_beam(at + Vector3(0, 0.1, -0.25), at + Vector3(0.05, 0.1, 0.2), 0.07, 0.05, BONE)
 	_bench(Vector3(1.6, 0, -hd + 0.45), 0.0, 3.4, Color(0.82, 0.84, 0.86), 0.75, Tex.S_PLAIN)
-	_monitor(Building._yaw(Vector3(0.6, 0.915, -hd + 0.5), PI))
+	_art("office_computer", Vector3(0.6, 0.915, -hd + 0.5), 0)
 	_microscope(Vector3(1.6, 0.915, -hd + 0.45))
 	_mb.mat = Tex.S_GLASS
 	for i in 4:
@@ -1360,7 +1457,12 @@ func _microscope(p: Vector3) -> void:
 	_mb.mat = Tex.S_METAL
 	_box(p + Vector3(0, 0.02, 0), Vector3(0.18, 0.04, 0.24), Color(0.2, 0.2, 0.22), MeshBuilder.NO_BOTTOM)
 	_mb.add_beam(p + Vector3(0, 0.04, -0.08), p + Vector3(0, 0.34, -0.02), 0.05, 0.05, Color(0.85, 0.85, 0.82))
-	_mb.add_beam(p + Vector3(0, 0.36, -0.06), p + Vector3(0, 0.16, 0.06), 0.06, 0.06, Color(0.2, 0.2, 0.22))
+	_box(p + Vector3(0, 0.12, 0.02), Vector3(0.15, 0.014, 0.14), Palette.SLATE)
+	var tube := Transform3D(Basis(Vector3.RIGHT, -0.48), p + Vector3(0, 0.17, 0.046))
+	_mb.add_cylinder(tube, 0.023, 0.042, 0.22, 10, Palette.DEEP_TEAL)
+	_mb.add_cylinder(tube * Building._at(Vector3.UP * 0.22), 0.028, 0.028, 0.054, 10, Palette.CHARCOAL)
+	_mb.add_cylinder(tube * Building._at(Vector3.UP * 0.045), 0.034, 0.036, 0.017, 10, Palette.BRASS)
+	_mb.add_cylinder(Transform3D(Basis(Vector3.BACK, PI / 2), p + Vector3(0.053, 0.24, -0.044)), 0.033, 0.033, 0.106, 12, STEEL)
 
 
 ## Hatchery: a row of incubators with the eggs really being hatched, heat
@@ -1372,7 +1474,7 @@ func _room_hatchery() -> void:
 	var eggs := res.eggs.size() if res != null else 1
 	for i in 4:
 		_incubator(Vector3(-hw + 1.1 + i * 1.6, 0, -hd + 0.7), i < eggs)
-	_desk(Vector3(hw - 1.1, 0, 1.3), PI, WOOD, 2)
+	_desk(Vector3(hw - 1.1, 0, 1.3), PI, true)
 	_chair(Vector3(hw - 1.1, 0, 2.0), PI)
 	_board(Vector3(hw, 1.8, -0.6), Vector3.LEFT, 1.6, 1.0, Color(0.95, 0.95, 0.93))
 	# The brooder: a low pen with straw and a lamp, for the newly hatched.
@@ -1387,10 +1489,8 @@ func _room_hatchery() -> void:
 	var young := mini(3, res.hatchlings.size()) if res != null else 0
 	_mb.mat = Tex.S_PLAIN
 	for i in young:
-		var at := pen + Vector3(-0.5 + i * 0.5, 0.2, -0.2 + (i % 2) * 0.4)
-		_mb.add_sphere(Building._at(at), Vector3(0.14, 0.12, 0.22), 6, 4, Color(0.42, 0.55, 0.3))
-		_mb.add_sphere(Building._at(at + Vector3(0, 0.12, 0.2)), Vector3(0.07, 0.07, 0.1), 5, 3, Color(0.46, 0.6, 0.34))
-		_mb.add_beam(at + Vector3(0, 0, -0.18), at + Vector3(0, -0.04, -0.42), 0.06, 0.05, Color(0.38, 0.5, 0.28))
+		var at := pen + Vector3(-0.5 + i * 0.5, 0.08, -0.2 + (i % 2) * 0.4)
+		_hatchling(at, Palette.OLIVE, 0.32 * (i - 1))
 	_mb.mat = Tex.S_METAL
 	_mb.add_beam(pen + Vector3(0, height, 0), pen + Vector3(0, 1.5, 0), 0.03, 0.03, STEEL)
 	_mb.add_cylinder(Building._at(pen + Vector3(0, 1.32, 0)), 0.26, 0.08, 0.2, 8, Color(0.75, 0.2, 0.15))
@@ -1405,11 +1505,19 @@ func _room_hatchery() -> void:
 ## An incubator: a cabinet with a warm glass box on top, and an egg if `full`.
 func _incubator(p: Vector3, full: bool) -> void:
 	_mb.mat = Tex.S_METAL
-	_box(p + Vector3(0, 0.45, 0), Vector3(1.2, 0.9, 0.8), Color(0.8, 0.8, 0.76), MeshBuilder.NO_BOTTOM)
+	_box(p + Vector3(0, 0.45, 0), Vector3(1.2, 0.9, 0.8), Palette.SAGE_ROOF, MeshBuilder.NO_BOTTOM)
+	_box(p + Vector3(0, 0.64, 0.399), Vector3(1.14, 0.31, 0.009), Palette.DEEP_TEAL, MeshBuilder.NO_BACK)
+	_box(p + Vector3(0, 0.86, 0), Vector3(1.23, 0.07, 0.83), Palette.BRASS)
+	_box(p + Vector3(0, 0.26, 0.401), Vector3(1.09, 0.36, 0.026), Palette.LIMESTONE, MeshBuilder.NO_BACK)
+	_box(p + Vector3(0, 0.35, 0.43), Vector3(0.32, 0.024, 0.05), STEEL)
+	for j in 4:
+		_box(p + Vector3(0, 0.14 + j * 0.038, 0.416), Vector3(0.76, 0.014, 0.006), Palette.SLATE, MeshBuilder.NO_BACK)
 	_mb.mat = Tex.S_PLAIN
 	_box(p + Vector3(-0.3, 0.62, 0.405), Vector3(0.3, 0.14, 0.01), Color(0.25, 0.8, 0.45) if full else Color(0.25, 0.3, 0.28))
 	for i in 3:
-		_box(p + Vector3(0.1 + i * 0.16, 0.62, 0.405), Vector3(0.08, 0.08, 0.02), [Color(0.8, 0.2, 0.15), Color(0.9, 0.75, 0.2), Color(0.2, 0.3, 0.2)][i])
+		var dial := Transform3D(Basis(Vector3.RIGHT, PI / 2), p + Vector3(0.1 + i * 0.16, 0.62, 0.405))
+		_mb.add_cylinder(dial, 0.056, 0.048, 0.032, 12, STEEL)
+		_mb.add_cylinder(dial * Building._at(Vector3.UP * 0.032), 0.04, 0.04, 0.007, 12, [Palette.MADDER, Palette.OCHRE_LIGHT, Palette.JADE][i])
 	_mb.mat = Tex.S_THATCH
 	_box(p + Vector3(0, 0.93, 0), Vector3(1.0, 0.06, 0.62), Color(0.76, 0.66, 0.4))
 	if full:
@@ -1438,7 +1546,21 @@ func _room_rd() -> void:
 	_mb.add_cylinder(Building._at(Vector3(2.6, 0.915, -0.3)), 0.2, 0.2, 0.1, 10, Color(0.7, 0.45, 0.2))
 	_box(Vector3(3.2, 0.96, -0.2), Vector3(0.3, 0.1, 0.2), Color(0.7, 0.2, 0.15))
 	for i in 3:
-		_picture(Vector3(-2.6 + i * 1.5, 2.0, -hd), Vector3.BACK, 1.2, 0.85, Color(0.2, 0.36, 0.6))
+		var plan := Building._at(Vector3(-2.6 + i * 1.5, 2.0, -hd + 0.04))
+		_mb.mat = Tex.S_WOOD
+		_lbox(plan, Vector3.ZERO, Vector3(1.24, 0.9, 0.045), WOOD_DARK, MeshBuilder.NO_BACK)
+		_mb.mat = Tex.S_PLAIN
+		_lbox(plan, Vector3(0, 0, 0.025), Vector3(1.16, 0.82, 0.012), Palette.SEA_TRIM, MeshBuilder.NO_BACK)
+		# Elevations of three truss spans in white ink.
+		for j in 4 + i:
+			var a := Vector3(-0.48 + j * 0.96 / (4 + i), -0.15, 0.035)
+			var b := a + Vector3.RIGHT * 0.96 / (4 + i)
+			var peak := (a + b) * 0.5 + Vector3.UP * (0.22 + i * 0.06)
+			_mb.add_bar(plan * a, plan * peak, 0.012, 0.006, PAPER)
+			_mb.add_bar(plan * b, plan * peak, 0.012, 0.006, PAPER)
+		for y: float in [-0.15, 0.07 + i * 0.06]:
+			_lbox(plan, Vector3(0, y, 0.036), Vector3(1, 0.014, 0.004), PAPER, MeshBuilder.NO_BACK)
+		_lbox(plan, Vector3(0.32, -0.31, 0.036), Vector3(0.39, 0.09, 0.005), Palette.SKY_MID, MeshBuilder.NO_BACK)
 	_tool_board(Vector3(hw, 1.6, -0.4), Vector3.LEFT, 2.4)
 	_cabinet(Vector3(hw - 0.3, 0, 1.9), -PI * 0.5, 1.2, 1.1, Color(0.7, 0.2, 0.16), 3, 0.55)
 	_shelf(Vector3(-hw + 0.22, 0, 0.6), PI * 0.5, 2.2, 2.0, [Color(0.3, 0.36, 0.5), Color(0.6, 0.6, 0.58), Color(0.74, 0.48, 0.16)], STEEL)
@@ -1466,17 +1588,18 @@ func _drawing_board(p: Vector3) -> void:
 func _room_ranger() -> void:
 	var hw := half.x
 	var hd := half.y
-	# The map table: the park in miniature colors.
+	# Lay the framed island survey flat, face up.
+	var table := Vector3(-0.4, 0, -0.4)
 	_mb.mat = Tex.S_WOOD
-	_box(Vector3(-0.4, 0.42, -0.4), Vector3(2.0, 0.84, 1.3), WOOD_DARK, MeshBuilder.NO_BOTTOM)
-	_block(Vector3(-0.4, 0, -0.4), Vector2(2.0, 1.3))
-	_mb.mat = Tex.S_PLAIN
-	_box(Vector3(-0.4, 0.85, -0.4), Vector3(1.8, 0.02, 1.1), Color(0.5, 0.66, 0.42))
-	_box(Vector3(-0.8, 0.865, -0.2), Vector3(0.5, 0.01, 0.4), Color(0.4, 0.6, 0.8))
-	_box(Vector3(0.0, 0.865, -0.6), Vector3(0.6, 0.01, 0.06), Color(0.8, 0.76, 0.6))
+	_box(table + Vector3.UP * 0.42, Vector3(2.0, 0.84, 1.3), WOOD_DARK, MeshBuilder.NO_BOTTOM)
+	_block(table, Vector2(2.0, 1.3))
+	_art("island_map", table + Vector3(0, 0.864, 0.55), 0, Vector3(1.86, 1.1, 0.05), -PI * 0.5)
+	_mb.mat = Tex.S_METAL
 	for i in 4:
-		_box(Vector3(-1.0 + i * 0.4, 0.9, -0.7 + (i % 2) * 0.5), Vector3(0.05, 0.08, 0.05), Color(0.8, 0.2, 0.15) if i % 2 == 0 else Color(0.9, 0.8, 0.2))
-	_desk(Vector3(hw - 1.1, 0, -hd + 0.6), 0.0, WOOD, 1)
+		var pin := Vector3(-1.0 + i * 0.4, 0.885, -0.7 + (i % 2) * 0.5)
+		_mb.add_cylinder(Building._at(pin), 0.007, 0.007, 0.065, 6, Palette.BRASS)
+		_mb.add_sphere(Building._at(pin + Vector3.UP * 0.065), Vector3.ONE * 0.026, 8, 4, Palette.MADDER if i % 2 else Palette.JADE)
+	_desk(Vector3(hw - 1.1, 0, -hd + 0.6), 0.0, false)
 	# The radio set.
 	_mb.mat = Tex.S_METAL
 	_box(Vector3(hw - 0.8, 0.95, -hd + 0.45), Vector3(0.6, 0.36, 0.3), Color(0.24, 0.28, 0.24))
@@ -1517,7 +1640,7 @@ func _room_store() -> void:
 	_mb.add_sphere(Building._at(Vector3(-hw + 0.5, 0.25, 1.9)), Vector3(0.34, 0.3, 0.3), 6, 4, Color(0.16, 0.16, 0.18))
 	_mb.add_sphere(Building._at(Vector3(-hw + 1.0, 0.22, 2.1)), Vector3(0.3, 0.26, 0.28), 6, 4, Color(0.16, 0.16, 0.18))
 	_block(Vector3(-hw + 0.7, 0, 2.0), Vector2(1.1, 0.7))
-	_desk(Vector3(hw - 0.95, 0, 1.75), -PI * 0.5, WOOD, 1)
+	_desk(Vector3(hw - 0.95, 0, 1.75), -PI * 0.5, false)
 	_board(Vector3(hw, 1.8, 1.2), Vector3.LEFT, 1.2, 0.8)
 	_add_staff(Vector3(-0.5, 0, -1.2), 0.0)
 	_window(Vector3(-1.6, 2.0, hd), Vector3.FORWARD, 1.0, 0.7)
@@ -1527,7 +1650,7 @@ func _room_store() -> void:
 func _room_depot() -> void:
 	var hw := half.x
 	var hd := half.y
-	_desk(Vector3(-1.5, 0, -hd + 1.3), 0.0, WOOD, 2)
+	_desk(Vector3(-1.5, 0, -hd + 1.3), 0.0, true)
 	_chair(Vector3(-1.5, 0, -hd + 0.6), 0.0)
 	# The route board: a line with a dot per stop the bus really serves.
 	var st: Staff = Game.staff
@@ -1545,7 +1668,7 @@ func _room_depot() -> void:
 	_lbox(keys, Vector3(0, 0, 0.02), Vector3(0.9, 0.6, 0.03), WOOD_DARK, MeshBuilder.NO_BACK)
 	_mb.mat = Tex.S_PLAIN
 	for i in 5:
-		_lbox(keys, Vector3(-0.3 + i * 0.15, 0.05, 0.045), Vector3(0.04, 0.16, 0.01), Color(0.85, 0.72, 0.3), MeshBuilder.NO_BACK)
+		_key_hook(keys, Vector3(-0.3 + i * 0.15, 0.05, 0.045), Palette.BRASS)
 	# Spare wheels, fuel cans, a bench for the drivers.
 	_mb.mat = Tex.S_PLAIN
 	for i in 3:
@@ -1606,16 +1729,17 @@ func _room_shed() -> void:
 	_mb.mat = Tex.S_PLAIN
 	for i in 4:
 		var at := Vector3(-1.8 + i * 0.5, 0.915, -hd + 0.45)
-		_mb.add_cylinder(Building._at(at), 0.09, 0.12, 0.16, 7, Color(0.7, 0.4, 0.28))
-		_mb.mat = Tex.S_LEAF
-		_mb.add_sphere(Building._at(at + Vector3(0, 0.26, 0)), Vector3(0.13, 0.14, 0.13), 6, 3, Color(0.3, 0.55, 0.24) if i % 2 == 0 else Color(0.85, 0.4, 0.5))
-		_mb.mat = Tex.S_PLAIN
+		_art("potted_palm", at, i * 2.1, Vector3(0.46, 0.5 + 0.08 * (i % 3), 0.46))
+	_art("framed_painting", Vector3(-0.9, 1.54, -hd + 0.06), 0)
 	_tool_board(Vector3(-hw, 1.6, -0.4), Vector3.RIGHT, 2.0)
 	# The mower.
 	var mower := Vector3(hw - 0.9, 0, -0.9)
 	_mb.mat = Tex.S_METAL
 	_box(mower + Vector3(0, 0.25, 0), Vector3(0.7, 0.26, 0.9), Color(0.75, 0.16, 0.12))
-	_box(mower + Vector3(0, 0.46, -0.1), Vector3(0.36, 0.2, 0.36), Color(0.2, 0.2, 0.22))
+	_mb.add_cylinder(Building._at(mower + Vector3(0, 0.38, -0.1)), 0.22, 0.19, 0.18, 14, Palette.CHARCOAL)
+	for i in 4:
+		_mb.add_cylinder(Building._at(mower + Vector3(0, 0.406 + i * 0.034, -0.1)), 0.223, 0.223, 0.012, 14, STEEL)
+	_mb.add_cylinder(Building._at(mower + Vector3(0, 0.56, -0.1)), 0.17, 0.14, 0.04, 14, Palette.MADDER)
 	_mb.add_beam(mower + Vector3(-0.3, 0.3, 0.4), mower + Vector3(-0.3, 1.0, 1.0), 0.04, 0.04, STEEL)
 	_mb.add_beam(mower + Vector3(0.3, 0.3, 0.4), mower + Vector3(0.3, 1.0, 1.0), 0.04, 0.04, STEEL)
 	_mb.add_bar(mower + Vector3(-0.3, 1.0, 1.0), mower + Vector3(0.3, 1.0, 1.0), 0.04, 0.04, Color(0.12, 0.12, 0.13))
@@ -1645,7 +1769,7 @@ func _room_office() -> void:
 	_mb.mat = Tex.S_PLAIN
 	_box(Vector3(-1.6, 1.12, -0.15), Vector3(0.3, 0.18, 0.24), Color(0.25, 0.5, 0.72))
 	_box(Vector3(-0.3, 1.07, -0.15), Vector3(0.24, 0.02, 0.32), PAPER)
-	_desk(Vector3(-1.9, 0, -hd + 0.8), 0.0, WOOD, 2)
+	_desk(Vector3(-1.9, 0, -hd + 0.8), 0.0, true)
 	_chair(Vector3(-1.9, 0, -hd + 0.25), 0.0)
 	_cabinet(Vector3(0.4, 0, -hd + 0.3), 0.0, 1.0, 1.4, Color(0.6, 0.62, 0.64), 2, 0.55)
 	_cabinet(Vector3(1.5, 0, -hd + 0.3), 0.0, 1.0, 1.4, Color(0.6, 0.62, 0.64), 2, 0.55)
@@ -1654,7 +1778,7 @@ func _room_office() -> void:
 	_board(Vector3(-hw, 1.8, -0.8), Vector3.RIGHT, 2.2, 1.1)
 	_picture(Vector3(-0.8, 2.1, -hd), Vector3.BACK, 0.8, 0.8, Color(0.25, 0.5, 0.72), Tex.SIGN_INFO)
 	_add_staff(Vector3(-0.8, 0, -1.0), 0.0)
-	_sofa(Vector3(hw - 0.55, 0, 1.7), -PI * 0.5, 1.8, Color(0.3, 0.46, 0.6))
+	_sofa(Vector3(hw - 0.55, 0, 1.7), -PI * 0.5, 1.8)
 	_plant(Vector3(-hw + 0.5, 0, hd - 0.5), 1.3)
 	_window(Vector3(-2.0, 1.9, hd), Vector3.FORWARD, 1.5, 1.0)
 	_window(Vector3(2.0, 1.9, hd), Vector3.FORWARD, 1.5, 1.0)
@@ -1683,12 +1807,11 @@ func _room_lodge() -> void:
 			_lbox(post, at + Vector3(0, -0.1, 0.01), Vector3(0.2, 0.1, 0.02), PAPER, MeshBuilder.NO_BACK)
 	_add_staff(Vector3(-2.2, 0, -2.2), 0.0)
 	# The sitting corner.
-	var blue := Color(0.3, 0.42, 0.52)
 	_rug(Vector3(2.0, 0, 1.2), Vector2(3.0, 2.4), Color(0.6, 0.3, 0.24))
-	_sofa(Vector3(hw - 0.55, 0, 1.2), -PI * 0.5, 2.2, blue)
-	_sofa(Vector3(1.9, 0, hd - 0.6), PI, 2.0, blue)
+	_sofa(Vector3(hw - 0.55, 0, 1.2), -PI * 0.5, 2.2)
+	_sofa(Vector3(1.9, 0, hd - 0.6), PI, 2.0)
 	_mb.mat = Tex.S_WOOD
-	_box(Vector3(1.9, 0.22, 1.2), Vector3(1.0, 0.44, 0.6), WOOD, MeshBuilder.NO_BOTTOM)
+	_art("coffee_table", Vector3(1.9, 0, 1.2), 0, Vector3(1, 0.44, 0.6))
 	_block(Vector3(1.9, 0, 1.2), Vector2(1.0, 0.6))
 	uses.append({"at": Vector3(2.6, 0, 1.2), "prompt": "sit down for a while", "do": "rest", "reach": 1.4})
 	# The table where the staff eat, and a shelf of books and board games.
@@ -1729,7 +1852,7 @@ func _room_guard() -> void:
 	_lbox(keys, Vector3(0, 0, 0.02), Vector3(1.6, 0.9, 0.04), WOOD_DARK, MeshBuilder.NO_BACK)
 	_mb.mat = Tex.S_PLAIN
 	for i in 12:
-		_lbox(keys, Vector3(-0.62 + (i % 6) * 0.25, 0.2 - (i / 6) * 0.4, 0.05), Vector3(0.05, 0.16, 0.02), Color(0.85, 0.72, 0.3) if i % 3 != 0 else Color(0.7, 0.7, 0.72), MeshBuilder.NO_BACK)
+		_key_hook(keys, Vector3(-0.62 + (i % 6) * 0.25, 0.2 - (i / 6) * 0.4, 0.05), Palette.BRASS if i % 3 else Palette.SEA_TRIM)
 	# Lockers, and the rack of flares and air horns.
 	_cabinet(Vector3(-hw + 0.28, 0, -1.2), PI * 0.5, 1.8, 1.9, Color(0.2, 0.28, 0.46), 3, 0.5)
 	var rack := Building._wall(Vector3(hw - 0.02, 1.5, -1.3), Vector3.LEFT)
@@ -1940,17 +2063,46 @@ func _office_wall(x: float, door_z: float, w: float) -> void:
 
 ## A fal model (tools/environment/office_props.py) standing at `p`, turned by `yaw`. Returns its size
 ## (width, height, depth before the turn), or zero if the file is missing.
-func _art(model: String, p: Vector3, yaw: float) -> Vector3:
+func _art(model: String, p: Vector3, yaw: float, fit := Vector3.ZERO, tilt := 0.0) -> Vector3:
 	if not ResourceLoader.exists("res://assets/environment/%s.res" % model):
 		return Vector3.ZERO
-	var m := ParkArt.mesh(model)
-	var mi := MeshInstance3D.new()
-	mi.mesh = m
-	mi.position = p
-	mi.rotation.y = yaw
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mi)
-	return m.get_aabb().size
+	var size := ParkArt.mesh(model).get_aabb().size
+	var xf := Building._yaw(p, yaw)
+	xf.basis *= Basis(Vector3.RIGHT, tilt)
+	if fit != Vector3.ZERO:
+		xf.basis = xf.basis.scaled_local(fit / size)
+	if not _furnishings.has(model):
+		_furnishings[model] = []
+	_furnishings[model].append(xf)
+	return size
+
+
+## A full dining room draws its chairs once. Keep the shared indexed meshes
+## intact so entering a room never copies a mesh for every chair.
+func _place_furnishings() -> void:
+	for model: String in _furnishings:
+		var placements: Array = _furnishings[model]
+		# Give sparse props individual bounds. The office's two sides are
+		# rarely visible together, and a batch would draw both every time.
+		if placements.size() < 4:
+			for xf: Transform3D in placements:
+				var piece := MeshInstance3D.new()
+				piece.mesh = ParkArt.mesh(model)
+				piece.transform = xf
+				piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				add_child(piece)
+			continue
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = ParkArt.mesh(model)
+		mm.instance_count = placements.size()
+		for i in placements.size():
+			mm.set_instance_transform(i, placements[i])
+		var group := MultiMeshInstance3D.new()
+		group.multimesh = mm
+		group.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(group)
+	_furnishings.clear()
 
 
 ## The owner's journal: a leather book lying open, as many entries thick as he has written.
