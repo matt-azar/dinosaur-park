@@ -218,7 +218,7 @@ Two runs started before the Backlog (2026-12-15 19:00 UTC). Their sections stay 
 ## Codex
 
 Task: codex-45
-Status: claimed
+Status: done 2026-12-15 (last work commit 3c47bf4)
 
 **Walk placement with one Tab and one left click.** Take Matt's first named ask under the Codex mandate. In parallel, reproduce through real window input on dellpc under the GPU lock, trace the marker and click handling, and extend `--walktest` to drive the player input path. Fix the cause and verify before and after. Claim `scripts/build_tool.gd`, the walk test in `scripts/main.gd`, `docs/concepts/owner.md` and `docs/handoffs/walk-placement.md`. Check claims before adding UI or camera files. Run import, quick, walktest, keytest and the locked full suite.
 
