@@ -14,10 +14,10 @@ static func populate(spawn: Vector2i, counts: Dictionary, rng: RandomNumberGener
 	var shore := map.drink_shore(region)
 	var taken: Array[Vector2i] = []
 	for species: String in counts:
-		var swimmer := bool(Game.SPECIES[species].get("aquatic", false))
+		var prefers_shore := bool(Game.SPECIES[species].get("shore", false))
 		for i in int(counts[species]):
 			var cell := ParkMap.NO_CELL
-			if swimmer:
+			if prefers_shore:
 				cell = _spot(shore, spawn, taken, rng)
 			if cell == ParkMap.NO_CELL:
 				cell = _spot(land, spawn, taken, rng)

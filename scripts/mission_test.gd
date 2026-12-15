@@ -11,7 +11,7 @@ extends Node
 ## it home, and after Try again a stray shot dead fails it.
 ## --mission=cull|rex|pig --missiontest: check the herd and player, a mission
 ## Deinosuchus chasing the swimming pig, death, restart and victory by the
-## last carnivore, the owner’s defeat or one full day.
+## last carnivore (including a hatchling), the owner’s defeat or one full day.
 
 var _f := 0
 
@@ -90,6 +90,7 @@ var _probe_tick := -1
 var _last_tick := -1
 var _owner_start := Vector3.ZERO
 var _croc: Dinosaur
+var _hatchling: Dinosaur
 
 
 ## Wait for a running clock on both attempts. Test deaths on the actual herd
@@ -122,11 +123,13 @@ func _reserve(ms: Missions, pl: Player, stage: int) -> void:
 				if ms.marks().size() != 1 or ms.remaining() != Game.dinosaurs.size() or not ms.clock_line().contains(str(ms.remaining())):
 					_fail("wrong initial count on the clock")
 					return
+				if not Missions.brief_text(ms.def).begins_with("%d carnivores" % ms.remaining()) or pl.rifle.spare != ms.def["spare_rounds"]:
+					_fail("wrong starting brief or kit")
+					return
 				if stage == 0:
 					Survival.die(pl, "of a test")
 				else:
-					for i in range(1, Game.dinosaurs.size()):
-						Game.dinosaurs[i].die("test")
+					_patrol(ms, pl)
 			"rex", "pig":
 				var control := ms.control
 				if control == null or pl.animal != control or not control.alive() or pl.exposed():
@@ -207,7 +210,11 @@ func _reserve(ms: Missions, pl: Player, stage: int) -> void:
 		if ms.status != "running" or ms.remaining() != 1 or not ms.clock_line().contains("1"):
 			_fail("mission ended early or last carnivore missing from clock")
 			return
-		Game.dinosaurs[0].die("test")
+		var marks := ms.marks()
+		if marks.size() != 1 or marks[0].pos != _hatchling.position or not _hatchling.newborn():
+			_fail("missing hatchling on the compass")
+			return
+		_hatchling.die("test")
 		return
 	if since == 1 and ms.id == "pig":
 		if ms.status != "running":
@@ -219,6 +226,84 @@ func _reserve(ms: Missions, pl: Player, stage: int) -> void:
 	print("MISSION ", ms.id, " won in ", Missions.time_text(ms.elapsed))
 	print("MISSIONTEST PASS")
 	get_tree().quit()
+
+
+## Follow the nearest mark through the whole herd. Hold the scene still and
+## advance the kit between shots so the normal magazine and reload rules apply.
+func _patrol(ms: Missions, pl: Player) -> void:
+	var map := Game.map
+	var shore := map.drink_shore(map.region_of(ms.spawn))
+	for species: String in Game.SPECIES:
+		if Game.SPECIES[species]["diet"] == "carnivore" and not ms.def["herd"].has(species):
+			_fail("missing carnivore " + species)
+			return
+	for d in Game.dinosaurs:
+		if d.fishes() and not shore.has(map.idx_v(d.home_cell)):
+			_fail("%s started away from fresh water at %s" % [d.species, d.home_cell])
+			return
+		if d.species == "deinosuchus":
+			d.place_at(d._water_beside(d.home_cell))
+			d.position.y = d._surface_height()
+			if not d._in_water():
+				_fail("expected a swimming Deinosuchus")
+				return
+	pl.set_held("rifle")
+	var rifle := pl.rifle
+	rifle.test_steady = true
+	for left in range(Game.dinosaurs.size(), 0, -1):
+		var marks := ms.marks()
+		if ms.remaining() != left or marks.size() != 1:
+			_fail("wrong count or mark with %d left" % left)
+			return
+		var target: Dinosaur
+		for d in Game.dinosaurs:
+			if not d.dead and d.position == marks[0].map_pos:
+				target = d
+				break
+		if target == null:
+			_fail("map did not mark a living animal")
+			return
+		if not _patrol_aim(rifle, target):
+			_fail("no clear line from land to " + target.species)
+			return
+		while not target.dead and rifle.rounds > 0:
+			if not rifle.fire():
+				_fail("could not fire at %s after %d shots" % [target.species, rifle.shots])
+				return
+			rifle._process(Rifle.BOLT_TIME + 0.1)
+			if rifle.rounds == 0:
+				rifle._process(Rifle.RELOAD_TIME + 0.1)
+		if not target.dead or ms.remaining() != left - 1:
+			_fail("could not clear " + target.species)
+			return
+	print("MISSION patrol shots ", rifle.shots, " left ", rifle.rounds + rifle.spare)
+	# A nest hatches before the next mission tick. The new animal must still count.
+	var p := map.cell_center(ms.spawn)
+	Game.wildlife.nests.append({"left": 0.0, "eggs": 1, "species": "quetzalcoatlus",
+		"x": p.x, "z": p.z, "mother": -1, "band": 0})
+	Game.wildlife._tick_nests(0.0)
+	_hatchling = Game.dinosaurs.back()
+
+
+## Try standing positions on the bank or other open land near the mark.
+func _patrol_aim(rifle: Rifle, target: Dinosaur) -> bool:
+	var map := Game.map
+	var shapes := target.model.hit_shapes()
+	for dir in ParkMap.DIRS8:
+		var cell := target.cell() + dir * 5
+		if not map.is_walkable(cell):
+			continue
+		var eye := map.cell_center(cell) + Vector3.UP * Player.EYE
+		for shape: Array in shapes:
+			if shape[2] != Rifle.CHEST:
+				continue
+			var line: Vector3 = shape[0] - eye
+			var hit := Strike.ray(eye, line.normalized(), line.length(), Strike.GROUND | Strike.DINOS)
+			if hit.what == target and hit.zone == Rifle.CHEST:
+				rifle.test_from = eye
+				rifle.test_dir = line.normalized()
+				return true
+	return false
 
 
 func _bite(down: bool) -> void:

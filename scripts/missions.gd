@@ -20,6 +20,7 @@ extends Node
 ##                     collared animal, dart it and keep it alive until the
 ##                     rangers come)
 ##   "herd"           species counts for a mission on a generated island
+##   "spare_rounds"   rounds beside the full magazine in the owner’s kit
 ##   "animal"         the controlled species for "rex" and "pig"
 ##   "cells", "seed"   the island (fixed, so times compare)
 ##   "stock"           true: the usual starter animals ("Stock the island")
@@ -70,9 +71,9 @@ const LIST := {
 	"cull": {
 		"title": "Last Patrol",
 		"goal": "Clear the island of carnivores and stay alive.",
-		"brief": "Seven carnivores roam this island. The clock shows how many remain. The compass and map mark the nearest one.",
-		"kind": "cull", "cells": 128, "seed": 24,
-		"herd": {"deinonychus": 4, "allosaurus": 2, "tyrannosaurus": 1},
+		"brief": "{carnivores} carnivores roam this island. The clock shows how many remain. The compass and map mark the nearest one.",
+		"kind": "cull", "cells": 128, "seed": 8, "spare_rounds": 55,
+		"herd": {"deinosuchus": 2, "spinosaurus": 1, "quetzalcoatlus": 2, "deinonychus": 4, "allosaurus": 2, "tyrannosaurus": 1},
 	},
 	"rex": {
 		"title": "The Tables Turn",
@@ -478,10 +479,12 @@ func _enter() -> void:
 	var hud: Hud = get_parent().get("hud") as Hud
 	if hud != null:
 		hud.show_minimap(true)   # the flag (or the collar's circle) is on it
+	if def.has("spare_rounds") and pl.rifle != null:
+		pl.rifle.spare = int(def["spare_rounds"])
 	if stray != null and pl.rifle != null:
 		pl.rifle.darts = int(def.get("darts", 0))
 		pl.rifle.darts_max = pl.rifle.darts
-	_dialog(String(def["title"]), "%s\n\nGoal: %s\n\nBest time: %s" % [brief_text(def), def["goal"], time_text(best(id)) if best(id) > 0.0 else "none yet"],
+	_dialog(String(def["title"]), "%s\n\nGoal: %s\n\nBest time: %s" % [brief_text(def, self), def["goal"], time_text(best(id)) if best(id) > 0.0 else "none yet"],
 		[["Begin", _begin]], true)
 	if _headless():
 		_begin()
@@ -581,8 +584,20 @@ static func _path() -> String:
 
 
 ## The briefing with the player's own keys ("darts (key 4)" names the darts' key).
-static func brief_text(d: Dictionary) -> String:
-	return str(d.get("brief", "")).replace("(key 4)", "(key %s)" % Keys.short("slot_4"))
+static func brief_text(d: Dictionary, mission: Missions = null) -> String:
+	var brief := str(d.get("brief", ""))
+	if brief.contains("{carnivores}"):
+		# The menu has only the definition. On the island, count hand-placed animals too.
+		var carnivores := 0
+		if mission != null:
+			carnivores = mission.remaining()
+		else:
+			var herd: Dictionary = d.get("herd", {})
+			for species: String in herd:
+				if Game.SPECIES[species]["diet"] == "carnivore":
+					carnivores += int(herd[species])
+		brief = brief.replace("{carnivores}", str(carnivores))
+	return brief.replace("(key 4)", "(key %s)" % Keys.short("slot_4"))
 
 
 ## The player's best time for a mission in game-seconds, 0 if none (`Runs.read`).

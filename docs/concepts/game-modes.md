@@ -23,7 +23,7 @@ The preview uses the initial strategy view's center, the same clearing as the wa
 
 ## Three reserve missions
 
-Matt requested these on 2026-12-15. Codex@cloud-35d9 chose the names, numbers and starting island (128 cells, seed 24). Last Patrol keeps it. Codex@dellpc moved the two animal missions to seed 8 on 2026-12-15 so both animals can drink. Seed 24 had no freshwater bank on the starting land. The pig begins at (62, 24) and the Tyrannosaurus at (64, 32), both clear of the trees at the landing. Three Thescelosaurus give the Tyrannosaurus prey to hunt and eat without changing the goal. Last Patrol starts in first person. The two animal missions start in third person. Each uses the ordinary mission clock, restart and records, and appears on the title screen under Missions. None has a finish flag.
+Matt requested these on 2026-12-15. Codex@cloud-35d9 chose the names, numbers and starting island (128 cells, seed 24). Codex@dellpc moved all three missions to seed 8 on 2026-12-15 so the played animals can drink and Last Patrol has freshwater habitat. Seed 24 had no freshwater bank on the starting land. The pig begins at (62, 24) and the Tyrannosaurus at (64, 32), both clear of the trees at the landing. Three Thescelosaurus give the Tyrannosaurus prey to hunt and eat without changing the goal. Last Patrol starts in first person. The two animal missions start in third person. Each uses the ordinary mission clock, restart and records, and appears on the title screen under Missions. None has a finish flag.
 
 | Mission | Play as | Objective and HUD |
 |---|---|---|
@@ -31,6 +31,12 @@ Matt requested these on 2026-12-15. Codex@cloud-35d9 chose the names, numbers an
 | The Tables Turn (`rex`) | Tyrannosaurus | Catch the owner. A ring on the minimap and a distance under the clock follow him. Losing the dinosaur fails the mission. |
 | A Day in the Reeds (`pig`) | Feral pig | Stay alive for `Game.DAY_LENGTH` (480 game seconds). The second line shows time left. Death on the last tick takes priority. Every completed run lasts 8 minutes. |
 
-`MissionHerd` uses the mission seed to place adult animals on the same land as the start, at least 48 meters from it and 8 meters apart. Swimmers prefer freshwater banks. Animals placed by the developer tools take precedence. Last Patrol starts with four Deinonychus, two Allosaurus and one Tyrannosaurus. The pig shares the island with 13 Deinonychus, seven Allosaurus, five Deinosuchus, four Spinosaurus and three Tyrannosaurus. They start at the reserve's ordinary threshold for taking nearby prey. Swimming uses the same controls and water encounters as the preview. The clock and needs advance in open water.
+`MissionHerd` uses the mission seed to place adult animals on the same land as the start, at least 48 meters from it and 8 meters apart. Species with the `shore` flag prefer freshwater banks, including Quetzalcoatlus. Animals placed by the developer tools take precedence.
+
+Matt requested more carnivores and rounds for Last Patrol on 2026-12-15. Codex@dellpc chose 12 animals across all six carnivore species. Two Deinosuchus, one Spinosaurus and two Quetzalcoatlus get first pick of the banks. Four Deinonychus, two Allosaurus and one Tyrannosaurus start on land. The menu fills `{carnivores}` from the herd definition and the opening brief uses the live count. The owner gets five rounds loaded and 55 in reserve through the mission's optional `spare_rounds` setting. Other missions keep their usual kit.
+
+`--mission=cull --missiontest` checks freshwater placement, follows the map marks through the starting herd and verifies that a newly hatched Quetzalcoatlus keeps the mission open. With the animals held still, the test used 42, 55 and 40 rounds on run seeds 12345, 17 and 73.
+
+The pig shares the island with 13 Deinonychus, seven Allosaurus, five Deinosuchus, four Spinosaurus and three Tyrannosaurus. They start at the reserve's ordinary threshold for taking nearby prey. Swimming uses the same controls and water encounters as the preview. The clock and needs advance in open water.
 
 `MissionOwner` is a separate Player. He starts crouched near trees, flees across dry ground and uses the usual player kit. His view is independent of the player's camera. The ordinary bite reaches him through `AnimalControl.prey`. His defeat ends the hunt without respawning him or failing the player. New missions reuse the existing game controls and kit defaults.
