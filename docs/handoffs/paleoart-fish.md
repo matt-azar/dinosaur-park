@@ -4,7 +4,7 @@ Status: open
 ## Done
 
 - `e0018c8` claimed the audit and fish drawing.
-- `0547df2` ranked the gaps in “Where the look stands” in `docs/art-direction.md`.
+- `4fbf85c` ranked the gaps in “Where the look stands” in `docs/art-direction.md`.
 
 ## Measured
 
