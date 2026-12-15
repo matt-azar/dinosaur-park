@@ -71,8 +71,13 @@ Matt, 21:51 UTC: Codex has shown it knows its way around this codebase, so it ge
 
 ## Codex
 
+Task: codex-21
+Status: ready
+
+**Water at walking distance.** Keep the jade depth gradient, soften bright ripples and improve fish visibility in shaded shallows without changing simulation or gameplay. Claim `shaders/water.gdshader`, `scripts/util/tex.gd`, `docs/art-direction.md` and `docs/handoffs/paleoart-water.md`. Compare Low and Medium contact sheets at the shore and from strategy view in sun and shade, framecost, rendercount and TICKS. Run import, quick tier, terrain and map tests and the locked full suite at four jobs.
+
 Task: codex-20
-Status: claimed
+Status: done 2026-12-15 (last work commit a83eed6)
 
 **Mountain rock and cliff faces.** Carry the layered stone of Living Paleoart onto steep ground and soften near-black facets. Keep terrain heights, generation, picking and gameplay unchanged. Claim `shaders/terrain.gdshader`, `scripts/util/tex.gd`, `docs/art-direction.md` and `docs/handoffs/paleoart-mountains.md`. Compare Low and Medium from walking distance and the strategy camera, framecost, rendercount and TICKS. Run import, quick tier, terrain and map tests and the locked full suite at four jobs.
 

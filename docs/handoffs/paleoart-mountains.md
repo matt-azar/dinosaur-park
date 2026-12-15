@@ -1,11 +1,11 @@
 # Mountain rock and cliff faces (codex-20)
-Status: open
+Status: done
 
 ## Done
 
 - 5e55b42 claimed the mountain surfaces.
 - ac8cae4 captured the original terrain. Layer 3 projects straight down, stretching the dark crack pattern up steep faces. Curbs and small ground stones also use that paint.
-- Added cliff paint and slope-based projection to the existing terrain material. Updated the art audit.
+- a83eed6 added cliff paint and slope-based projection to the existing terrain material. Updated the art audit.
 
 ## Measured
 
@@ -40,9 +40,9 @@ One uncapped `--showcase --crowd=1000 --framecost=1000` per revision and preset,
 
 - Clean `godot --headless --path . --import` and both presets rendered without shader errors.
 - `godot --headless --path . --fixed-fps 60 -- --demo --ticks=600` gave byte-identical TICKS lines before and after (habits=2449229189, money=252300).
+- `flock ~/.cache/dinopark-agents/suite.lock tools/test/run_all.sh -j 4` passed 117/117 in 9 min 14 s on a83eed6.
 
 ## Left
 
 - The original angular skyline remains, and the nearest faces soften at grazing angles. A finer terrain mesh would be separate work.
 - Rendercount reports one resource still in use at exit on both revisions. The normal capture and framecost runs are clean.
-- Full suite pending.
