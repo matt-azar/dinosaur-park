@@ -15,7 +15,7 @@ dest_files=["res://.godot/imported/backpacker_skin.png-082f996659338795bd0130b0b
 
 [params]
 
-compress/mode=1
+compress/mode=0
 compress/high_quality=false
 compress/lossy_quality=0.9
 compress/uastc_level=0

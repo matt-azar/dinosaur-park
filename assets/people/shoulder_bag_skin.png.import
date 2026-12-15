@@ -15,7 +15,7 @@ dest_files=["res://.godot/imported/shoulder_bag_skin.png-c136a19ed6ba58e56e71c1a
 
 [params]
 
-compress/mode=1
+compress/mode=0
 compress/high_quality=false
 compress/lossy_quality=0.9
 compress/uastc_level=0

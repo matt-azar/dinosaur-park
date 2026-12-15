@@ -15,9 +15,11 @@ void fragment() {
 	float light = dot(c, vec3(0.2126, 0.7152, 0.0722));
 	c = mix(c, shirt * (0.40 + light), masks.r * 0.72);
 	c = mix(c, pants * (0.40 + light), masks.g * 0.63);
-	vec2 complexion = texture(skin_mask, UV).rg;
+	vec4 complexion = texture(skin_mask, UV);
 	c = mix(c, hair * (0.35 + light), hair_mask * 0.60);
-	c = mix(c, skin * (complexion.g * 1.55), complexion.r);
+	// Inverse alpha is ivory beside the iris. Staff masks are opaque.
+	vec3 face = skin * (complexion.g * 1.55) + vec3(0.89, 0.84, 0.75) * (1.0 - complexion.a);
+	c = mix(c, face, complexion.r);
 	ALBEDO = (OUTPUT_IS_SRGB ? c : srgb_to_lin(c)) * cloud_factor(wpos.xz);
 	EMISSION = ALBEDO * hemi(normalize(wnrm));
 	ROUGHNESS = 0.82;

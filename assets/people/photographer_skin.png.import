@@ -15,7 +15,7 @@ dest_files=["res://.godot/imported/photographer_skin.png-1a61e3cca13f78306f45543
 
 [params]
 
-compress/mode=1
+compress/mode=0
 compress/high_quality=false
 compress/lossy_quality=0.9
 compress/uastc_level=0

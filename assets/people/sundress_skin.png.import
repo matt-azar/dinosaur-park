@@ -15,7 +15,7 @@ dest_files=["res://.godot/imported/sundress_skin.png-ab4e2010e4c2f75a6af294bca2d
 
 [params]
 
-compress/mode=1
+compress/mode=0
 compress/high_quality=false
 compress/lossy_quality=0.9
 compress/uastc_level=0

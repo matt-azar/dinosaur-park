@@ -15,7 +15,7 @@ dest_files=["res://.godot/imported/birder_skin.png-5c4dd45c2cc3de8d924bbc9962209
 
 [params]
 
-compress/mode=1
+compress/mode=0
 compress/high_quality=false
 compress/lossy_quality=0.9
 compress/uastc_level=0

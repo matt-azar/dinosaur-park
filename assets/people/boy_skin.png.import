@@ -15,7 +15,7 @@ dest_files=["res://.godot/imported/boy_skin.png-09d086306ae5053824b49735697ce7b3
 
 [params]
 
-compress/mode=1
+compress/mode=0
 compress/high_quality=false
 compress/lossy_quality=0.9
 compress/uastc_level=0
