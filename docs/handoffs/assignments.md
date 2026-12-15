@@ -292,6 +292,11 @@ Suits: Codex
 
 Continue Matt's even-quality pass from item-17 with the remaining animals in entry 6 of `docs/art-direction.md`. Match the Quetzalcoatlus crest across the folded and flying poses. Give goat and pig legs more natural contours in motion and keep the pig's tail visible. Preserve coat markings, gait, hit shapes and simulation. Start with the installed pterosaur in `assets/models/` and `assets/environment/{pterosaur_flight,goat,pig}.*`. Keep the bake repeatable in `tools/environment/` or `tools/rigging/`, document sources in `docs/models.md` and check `docs/concepts/livestock.md`. Compare Low and Medium at eye height and from above in motion. Check repeat bake, `--framecost`, `--rendercount`, import, quick, rigtest, dinotest, pigtest, preytest and the locked full suite. Handoff in `docs/handoffs/animal-details.md`. Record fal spend in `docs/handoffs/living-paleoart.md` and queue the next audit batch if needed.
 
+### item-25 · reliable reserve balance reports after interrupted runs
+State: claimed 2026-12-15 · Codex@cloud-35d9
+
+Matt asked for additional cloud work. The reserve comparison tool currently announces reports it never wrote when all games fail, and a timeout can stop reporting for healthy seeds. Isolate failed seeds, validate seed selections and day records, and make partial results explicit in Markdown and CSV. Keep the simulation unchanged. Files: `tools/test/reserve_runs.py`, `tools/test/test_reserve_runs.py`, `docs/orientation.md`. Test with isolated log and process fixtures plus a real headless reserve run. Handoff: `docs/handoffs/reserve-reports.md`.
+
 ## In flight under the old format
 
 One run started before the Backlog (2026-12-15 19:00 UTC). Its section stays until it ends, so its last push still applies. Then the coordinator removes it.
