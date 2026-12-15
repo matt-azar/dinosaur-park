@@ -11,7 +11,8 @@ Status: open
 - `daedac38` recorded the keyboard and history checks.
 - `c8fceef8` corrected construction tools and costs, connected gate checks, attendance and project slots. Added exact animal lookups, saved follow-ups, direct name requests and a moving Show me target.
 - `d2ab89d3` trained the 59-topic head, integrated the new answers, updated live queries, added comparisons, nearby searches and conversational follow-ups, and expanded the tests and guide. The questions, answers, guidance, classifier and validation subagents contributed patterns, audits, development probes, and drafts for the park, modes, animal and finance answers.
-- Two independent reviews led to fixes for compound destinations, walking and driving, paid marketing actions, story closures, overlapping guest complaints, the rating sample and buses without drivers. Added animal condition filters, live building descriptions and shorter quotes.
+- `0f779079` addressed two independent reviews. Fixed compound destinations, walking and driving, paid marketing actions, story closures, overlapping guest complaints, the rating sample and buses without drivers. Added animal condition filters, live building descriptions and shorter quotes.
+- Added checks on a particular animal's pen, diet and lifespan, shared pen planning, shorthand construction prices and clearer answers on attendance and urgent problems. Protected the simulation with a checksum around every question set.
 
 ## Measured
 
@@ -30,7 +31,8 @@ On HOLDOUT's existing topics Dave went from 49/56 to 53/56. He went from 0/28 to
 
 - Freeze the new independent set before tackling the classifier. Keep TESTS and FRESH unchanged. Report individual misses only for the two development sets. The 180 and 200 extra questions contributed by the subagents guided development and are excluded from the accuracy table.
 - Exclude normalized evaluation questions from training. Drop conflicting labels. Check all names at build time. Recognize rare terms like “spay” before spelling correction and share existing vectors for them. Use the word table as shipped and keep the same network size apart from one additional input for named studies.
-- Keep the current Manager actions and three saved exchanges. Work only on demand. Short references use saved questions. Follow individual animals by number on click and use straight-line distance from the camera for nearby searches. Reread the park's books without consuming the daily kitchen rebate. Reuse the Manager's lodge payback calculation.
+- Keep the current Manager actions and three saved exchanges. Work only on demand. Short references use saved questions. Follow individual animals by number on click and use straight-line distance from the view's target for nearby searches. Reread the park's books without consuming the daily kitchen rebate. Reuse the Manager's lodge payback calculation.
+- Only match an abbreviated building price request to a unique multiword label. Keep nicknames exact. Offer a paid campaign action only for a matching audience and duration. Leave campaign billing unchanged. Marketing charges on start and each morning before the end, which can add a payment if the campaign starts partway through the day.
 - Other modes are informational. No new buttons, player actions, model services, changes to the tick or changes to park files.
 
 ## Tests
@@ -43,6 +45,8 @@ On HOLDOUT's existing topics Dave went from 49/56 to 53/56. He went from 0/28 to
 - The training set contains 52,356 unique normalized questions, no evaluation matches and no contradictory training labels. All 626 forms resolve. A separate build with Python 3.12.14, NumPy 2.3.5 and scikit-learn 1.8.0 reproduced the head byte for byte. It converged in 194 iterations with no missing word vectors.
 - The candidate passed 5/5 targeted tests. All 445 Python predictions agreed with Godot. The first expanded run caught errors on canteens, spaying costs and yesterday's wages. The retry passed all 121 Ask Dave checks. The integrated build passed import, 18/18 quick tests and 6/6 targeted tests (asktest, managertest, starttest, savedroptest, scrolltest and menutest).
 - After review, Godot checked answer formatting and destinations for all 445 questions. The additional tests include moving animals, partial campaign days, US customary units and a closure during the story. All 157 Ask Dave checks, six targeted tests and 18 quick tests passed.
+- Checking `main._checksum()` before and after answering the 445 questions exposed a garden care timer starting on a scenery query. The corrected version leaves the checksum unchanged. Separate development probes of the final in-game routing matched the expected topics on 289/289 development examples and on the two extra sets of 180 and 200. These questions guided development.
+- The pen and care update passed import, 6/6 targeted tests with 187 Ask Dave checks, and 18/18 quick tests. A separate headless check ran all 445 questions in an empty park before the first step of `--starttest`. No empty answers, invalid cells or checksum changes. Starttest then passed.
 
 ## Ranked audit at intake
 
