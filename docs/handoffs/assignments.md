@@ -219,7 +219,7 @@ Measure:
 If spreading the work changes when a guest decides, `TICKS` change: put the before and after lines in the handoff, with the guest tests (`crowdtest`, `partytest`, `buslinetest`, `seattest`). Coordinator review from the diffs.
 
 ### item-14 · dinosaur posing in Zig
-State: claimed 2026-12-15 · Codex@mjapc
+State: done 2026-12-15 (last work commit 8f31af78) · Codex@mjapc
 Suits: Grok Build
 
 **Zig: dinosaur posing (Matt, 2026-12-15 06:48 UTC: "Continue porting hotspots to zig (and anything else that can be practically ported -- I still want to incrementally make more and more of the engine our own)"; 08:26 UTC: yes to posing, then guest thinking, then the park sim glue).** Handoff file: `docs/handoffs/zig-posing.md`. Item 1 of `docs/perf/zig-todo.md`: read it, its rules and its claims first, and tick the item off there when it lands. Both things it waited on are on `dev` now (Codex's hunting animations, [hunting pose sheets](../models.md#hunting-pose-sheets), and grok-26's fence fix), so port the final code. Item 4's visibility fields in `dinosaur.gd` belong to pool-5: if that claim is in `ACTIVE.md`, keep out of those fields. Coordinator review from the diffs.
