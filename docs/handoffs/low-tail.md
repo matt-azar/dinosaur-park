@@ -2,11 +2,13 @@
 
 Status: open
 
-grok-21. The 1% low on Low is still under 30 fps on `mjapc` after grok-11. Two parts: a first-time stall of 113–173 ms, almost always in the sweep, on a frame that also poses the herd for about 5 ms; and, apart from that stall, a slowest 1% of frames at 35–40 ms.
+grok-21, carried on as grok-29 after the 15:38 UTC stop. The 1% low on Low is still under 30 fps on `mjapc` after grok-11. Two parts: a first-time stall of 113–173 ms, almost always in the sweep, on a frame that also poses the herd for about 5 ms; and, apart from that stall, a slowest 1% of frames at 35–40 ms.
 
 ## Done
 
 - `e7c0d5a` Claim: Low's slow frames on the showcase. `scripts/livestock.gd`, `scripts/entities/dinosaur.gd` (herd draw and first-seen warm-up only), `scripts/util/shader_warm.gd`, `scripts/benchmark.gd`, `docs/concepts/livestock.md`, `docs/concepts/performance.md`, `docs/perf/rendering.md`, this file.
+- `e451150` Claim again for grok-29, after the watcher stopped the previous run. The diagnostic `SPIKES` / `SLOWFRAME` edit in `scripts/sim.gd` was in the stash and is not kept.
+- Shader warm-up, not yet pushed: one goat, one pig, one vulture and one fish are drawn as a speck under the loading screen and again when the benchmark applies a preset (`Livestock.present_for_compile`, `ShaderWarm.present_fish`). The fish cull box only covers the water, so the speck grows it for that frame or the high camera culls it and the shader never compiles. `scripts/sim.gd` is unchanged.
 
 ## Measured
 
@@ -72,12 +74,13 @@ What the warm-up cannot see, and so can still compile on the sweep: the overview
 ## Choices made
 
 - The Intel run waits until Codex's suite releases `suite.lock`, then takes `gpu.lock`. A suite beside a GPU run dirties the CPU times, which is what the NVIDIA pair above already suffered.
-- For the verbose Intel run only, `scripts/sim.gd` locally has `SPIKES` at 40 and prints `SLOWFRAME` on a frame of 50 ms or more, so the shader-miss lines sit just above the hitch. That edit is not a commit. It goes back to `SPIKES` 5 and no print before any product change.
-- No other `.gd` edit until both Intel runs have exited. The running Godot loads the tree it starts with.
+- The `SPIKES` 40 / `SLOWFRAME` print that the first run used to line shader misses up with a hitch stays out of the tree. It was only a probe.
+- The livestock and fish specks are applied from `_process` after `Sim` (the engine runs lower priorities first, and `Sim` is -1000), so they replace what `draw_frame` just wrote and are what that frame renders. A fish speck also grows the water-only cull box for that frame. Both are put back on the next frame, and only if a later draw has not already replaced them.
+- No dinosaur posing change. The 5 ms `[livestock (inner) draw]` on the stall frame is `Dinosaur.Herd` posing animals already in view, and that file is free of this claim.
 
 ## Tests
 
-No product change yet, so no import and no suite for this task. NVIDIA commands (suite was not idle):
+Import: `godot --headless --path . --import` (no script errors). Quick tier: `TMPDIR=$HOME/.cache/dinopark-agents/tmp/grok tools/test/run_all.sh -q -j 2` — 17 of 17 passed in 2 min 52 s. Logs: `/home/mja/.cache/dinopark-agents/tmp/grok/dinopark-tests/run.oICxbp`. The full suite waits until the tail fix is in. NVIDIA commands from the first run (suite was not idle):
 
 ```sh
 BASE=~/.cache/dinopark-agents/grok-21/nvidia
@@ -87,10 +90,9 @@ XDG_DATA_HOME=$BASE/data XDG_CONFIG_HOME=$BASE/config XDG_CACHE_HOME=$BASE/cache
 
 ## Left
 
-- Intel warm-cache run (in progress). Publish that figure beside the cold one.
-- The sweep stall did not show up in a counted frame on either GPU here. The first Low picture still costs 3.6 s cold (1.6 s warm) inside the warm-up, and a goat or pig can still be first drawn mid-sweep: the overview camera sits about 150 m from the park's middle, which is `Livestock.SHOW_REACH`. Warm one of each livestock mesh, and the fish, under the loading screen and again when a preset is applied, the same way as the glide.
-- The counted tail is the GPU (18.5 ms of a 19.2 ms frame on the UHD 630). After the warm run, time kinds with `--rendercount --rctime --preset=0` on that chip and cut the largest one. A tick change needs `TICKS` before and after.
-- `dino_model.gd`, `dino_feet.gd`, `wheel_set.gd`, `owner_body.gd`, `bone_ik.gd` are the animation overhaul's. `ride_models.gd` and `docs/art-direction.md` are Codex's Viewing Tower. A fix that has to live in one of those stays here.
+- The sweep stall did not show up in a counted frame on either GPU here. The shader specks above are the fix for a goat, pig or fish compiling mid-sweep. Still to measure: a cold and a warm Low benchmark on the UHD 630 and on the GTX 1660 Ti, same window, after this lands.
+- The counted tail on the UHD 630 is the GPU (18.5 ms of a 19.2 ms frame) plus isolated engine frames. Cold: 34 frames at or over 33.3 ms, and 27 of the 39 frames at or over 33 ms are followed by one of 14 ms or less (a long frame, then a short one). The exhibit shot holds 19 of those. Warm adds one 73 ms sweep frame and one 188 ms walk frame, both engine time, and they pull the 1% low from 28.5 to 24.5. `--rendercount --rctime --preset=0` on that chip printed no `RCOUNT` line in two hours (`~/.cache/dinopark-agents/grok-21/intel-rc.log`, frames still advancing): it waits until `ParkVisuals._merge_next` is empty, and that queue never emptied. Time the exhibit shot with a bound (`--rcshot=exhibit --rctime=20 --rcwarm=3`) before trusting a full kind pass, then cut the largest kind.
+- `dino_model.gd`, `dino_feet.gd`, `wheel_set.gd`, `owner_body.gd` and `bone_ik.gd` are the animation overhaul's. A fix that has to live in one of those stays here.
 - Matt's rerun, after this is done, on `mjapc`, own folders, twice (cold, then warm). Hyprland there may also ignore fullscreen; compare the report's `Window` line:
 
 ```sh

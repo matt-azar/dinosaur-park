@@ -102,9 +102,11 @@ func _process(_delta: float) -> void:
 		_last_us = 0
 		return   # the loading screen is still up (main does not process before the park is built)
 	if _glide:
-		# Last frame drew the glide speck so this preset's shader is compiled.
+		# Last frame drew the compile specks (glide, livestock, fish).
 		_glide = false
 		Flight.stow_after_compile()
+		Livestock.stow_after_compile()
+		ShaderWarm.stow_fish()
 	var now := Time.get_ticks_usec()
 	var ms := (now - _last_us) / 1000.0 if _last_us > 0 else 0.0
 	_last_us = now
@@ -173,8 +175,11 @@ func _next_pass() -> void:
 	if presets[_pass] >= 0:
 		Settings.apply_preset(presets[_pass])
 		# Low turns shadows off, which is a shader variant of its own. Compile
-		# the glide now, during the warm-up, not on the first takeoff.
+		# the glide, the livestock and the fish now, during the warm-up, not
+		# the first time one of them is actually on screen.
 		Flight.present_for_compile(main)
+		Livestock.present_for_compile(main)
+		ShaderWarm.present_fish(main)
 		_glide = true
 	if DisplayServer.get_name() != "headless":
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)

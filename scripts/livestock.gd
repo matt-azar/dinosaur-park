@@ -1057,6 +1057,70 @@ func draw_frame(delta: float, alpha: float) -> void:
 	vm.visible_instance_count = n
 
 
+## One of each mesh in front of the camera for the frame about to be drawn, so
+## the livestock shader compiles under the loading screen (and again when a
+## benchmark changes preset) instead of the first time a goat or a pig is
+## within `SHOW_REACH`. The overview camera sits right at that distance, so
+## the first animal used to be drawn mid-sweep. Called from `_process` of a
+## node that runs after `Sim` (priority -1000; the engine runs lower
+## priorities first), so it lands after `draw_frame` has filled the buffers
+## and is what that frame renders. A speck already on screen is left alone.
+## Headless runs have no meshes.
+static var _specks: Array = []
+
+static func present_for_compile(main: Node) -> void:
+	if DisplayServer.get_name() == "headless" or Game.livestock == null:
+		return
+	var cam := main.get_viewport().get_camera_3d()
+	if cam == null and main.get("rig") != null and main.rig != null:
+		cam = main.rig.camera
+	if cam == null:
+		return
+	stow_after_compile()
+	var at := cam.global_position - cam.global_transform.basis.z * 12.0
+	var xf := Transform3D(Basis.from_scale(Vector3.ONE * 0.001), at)
+	var stock := Game.livestock
+	for kind: String in stock._sets:
+		_speck((stock._sets[kind] as MultiMeshInstance3D).multimesh, xf)
+	if stock._vultures != null:
+		_speck(stock._vultures.multimesh, xf)
+
+
+static func _speck(mm: MultiMesh, xf: Transform3D) -> void:
+	if mm == null or mm.mesh == null:
+		return
+	# -1 draws every instance. Nothing drawn yet stays a speck for this frame.
+	var shown := mm.visible_instance_count
+	if shown < 0:
+		shown = mm.instance_count
+	if shown > 0:
+		return
+	var count := mm.instance_count
+	_specks.append([mm, count, mm.visible_instance_count])
+	if count < 1:
+		mm.instance_count = 1
+	mm.set_instance_transform(0, xf)
+	if mm.use_colors:
+		mm.set_instance_color(0, Color.WHITE)
+	if mm.use_custom_data:
+		mm.set_instance_custom_data(0, Color(0, 0, 0, 0))
+	mm.visible_instance_count = 1
+
+
+## Puts back whatever `present_for_compile` changed, unless a later draw has
+## already replaced the speck with real animals.
+static func stow_after_compile() -> void:
+	for row: Array in _specks:
+		var mm: MultiMesh = row[0]
+		if mm == null:
+			continue
+		var count := maxi(int(row[1]), 1)
+		if mm.instance_count == count and mm.visible_instance_count == 1:
+			mm.instance_count = int(row[1])
+			mm.visible_instance_count = int(row[2])
+	_specks.clear()
+
+
 ## Writes the birds of one carcass at `at0` from instance `n` on and returns
 ## the next free instance. `since`: seconds since the first was seen, `out`:
 ## how far from `perch`, the place on or by it where they stand, each one is.
