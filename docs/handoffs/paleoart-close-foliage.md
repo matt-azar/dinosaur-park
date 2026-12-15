@@ -1,10 +1,10 @@
 # Close foliage in walk mode (codex-30)
-Status: open
+Status: done
 
 ## Done
 
 - 415cdc4 claimed the near-tree shaders and art note.
-- Shared the leaf cutout between merged trees and individual meshes, including giants and chunks waiting to merge. Left the distant tree atlas, simulation, camera and movement alone.
+- 75c6893 shared the leaf cutout between merged trees and individual meshes, including giants and chunks waiting to merge. Left the distant tree atlas, simulation, camera and movement alone.
 
 ## Measured
 
@@ -27,6 +27,7 @@ Budget of zero new draws, triangles, texture samples or CPU work per tree. Godot
 ## Tests
 
 - Baseline quick tier passed 17/17. After changes, clean `godot --headless --path . --import`, `tools/test/run_all.sh -q -j 4` passed 17/17 and `tools/test/run_all.sh -j 4 -k 'treetest|walktest|scenerytest'` passed 3/3.
+- At 75c6893, `flock ~/.cache/dinopark-agents/suite.lock tools/test/run_all.sh -j 4` passed 119/119 in 8 min 44 s.
 
 ## Left
 

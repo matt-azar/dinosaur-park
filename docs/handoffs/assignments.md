@@ -79,8 +79,13 @@ Matt, 21:51 UTC: Codex has shown it knows its way around this codebase, so it ge
 
 ## Codex
 
+Task: codex-31
+Status: ready
+
+**Path furnishings.** Follow the outdoor furnishings audit in `docs/art-direction.md`. Improve the lamp, bin and bollard at walking distance while retaining their batching and placement. Claim the relevant models and their tools, `scripts/entities/building.gd` for the lamp and bin, `scripts/world/bollards.gd`, the art note and `docs/handoffs/paleoart-path-furnishings.md`. Compare Low and Medium contact sheets, framecost, rendercount and TICKS. Run import, quick, bollardtest, scenerytest, walktest and the locked full suite at four jobs.
+
 Task: codex-30
-Status: claimed
+Status: done 2026-12-15 (last work commit 75c6893)
 
 **Close foliage in walk mode.** Follow up the obstructed reserve views in `docs/playtest/2026-12-15-codex.md`. Make leaves near the camera less likely to fill the view in first and third person while preserving distant cover and solid trunks. Rendering only, leave movement and simulation alone. Claim the relevant foliage shaders, `scripts/world/park_visuals.gd` if needed, `docs/art-direction.md` and `docs/handoffs/paleoart-close-foliage.md`. Compare Low and Medium contact sheets, framecost, rendercount and TICKS. Run import, quick, treetest, walktest, scenerytest and the locked full suite at four jobs.
 
