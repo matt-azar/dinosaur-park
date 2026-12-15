@@ -80,6 +80,8 @@ Claim `docs/art-direction.md`, `scripts/fishery.gd` (drawing only) and `docs/han
 
 Queued after codex-14, in order:
 
+**Regular trees from fal, like the giants (Matt, 2026-12-15 02:54 UTC, card: "Remake with fal like giants").** codex-13's procedural pass gave the six ordinary trees real trunks and branches, but in the coordinator's cloud shots (same five cameras, 2026-12-15) they still read as flat fan sprays, bluer than the giants and more alike than before (broadleaves look like conifers). The giants look good because they start from fal references and meshes. So: new references and meshes for the six (two conifers, two cycads, two broadleaves of distinct, true species) through `tools/environment/model.py` and the giants' route in `generate.py`/`prepare.py`/`foliage.py`, then the same near and distant bakes, so they sit beside the giants as one family. Keep codex-13's budget (same calls, near-tree time on Low within 5 ms) and `--treetest`. About $3-4 of fal; log it in `docs/handoffs/living-paleoart.md` (total $19.30 before).
+
 **Building interiors (same ask).** The 17 walk-in rooms of `scripts/world/interior.gd` (and the staff in them, `scripts/entities/employee.gd`) are built from boxes; the owner's office (fal furniture) is the closest to the bar. Bring every room up to it: real furniture and fittings in the Living Paleoart outpost style, painted surfaces, contact shading, light that suits a room, keeping each room's layout, doors, staff spots and the `--buildings --interiortest` checks. Rooms are built only when the owner walks in, so frame cost inside matters (60 fps on `dellpc` in first person). fal stops apply; reuse one set of fal furniture across rooms where it fits.
 
 Task: codex-13
