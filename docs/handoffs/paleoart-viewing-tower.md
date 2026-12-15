@@ -1,10 +1,10 @@
 # Viewing Tower at walking distance (codex-35)
-Status: open
+Status: done
 
 ## Done
 
 - 4aac482 claimed the shared tower builder and notes.
-- The tower mesh now has stained, square timbers, framed joints and individual stair planks. The deck cutout, roof, stair pitches, tread tops, walkways and guest routes are unchanged.
+- 6ca8535 gave the tower mesh stained, square timbers, framed joints and individual stair planks. The deck cutout, roof, stair pitches, tread tops, walkways and guest routes are unchanged.
 
 ## Measured
 
@@ -24,6 +24,7 @@ Codex on dellpc, Godot 4.7, GTX 1660 Ti, isolated XDG folders and GPU lock. Budg
 
 - Baseline quick passed 17/17. Final `godot --headless --path . --import` clean.
 - After the mesh change, `tools/test/run_all.sh -q -j 4` passed 17/17 and `tools/test/run_all.sh -j 4 -k "viewtest|walktest|interiortest"` passed 3/3.
+- At 6ca8535, `flock ~/.cache/dinopark-agents/suite.lock tools/test/run_all.sh -j 4` passed 122/122 in 9 min 43 s.
 
 ## Left
 

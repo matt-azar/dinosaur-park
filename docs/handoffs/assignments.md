@@ -79,8 +79,13 @@ Matt, 21:51 UTC: Codex has shown it knows its way around this codebase, so it ge
 
 ## Codex
 
+Task: codex-36
+Status: ready
+
+**Viewing Platform at walking distance.** Follow the exterior audit in `docs/art-direction.md`. Improve the assembled platform's stair, landing and rail details while preserving the walkable surfaces and sight lines. Claim the platform builder in `scripts/util/ride_models.gd`, the art note and `docs/handoffs/paleoart-viewing-platform.md`. Compare Low and Medium contact sheets, framecost, rendercount and TICKS. Run import, quick, viewtest, walktest, interiortest and the locked full suite at four jobs.
+
 Task: codex-35
-Status: claimed
+Status: done 2026-12-15 (last work commit 6ca8535)
 
 **Viewing Tower at walking distance.** Follow the exterior audit in `docs/art-direction.md`. Improve the frame, braces and stair details in the assembled Viewing Tower while preserving the walkable deck, stair routes and sight lines. Claim the relevant builder in `scripts/entities/building.gd` or `scripts/util/`, the art note and `docs/handoffs/paleoart-viewing-tower.md`. Compare Low and Medium contact sheets, framecost, rendercount and TICKS. Run import, quick, viewtest, walktest, interiortest and the locked full suite at four jobs.
 
