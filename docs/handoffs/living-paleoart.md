@@ -24,6 +24,7 @@ Status: open (the style guide is done; the build-out runs as Codex and Grok Buil
 - codex-26 (ordinary trees, 2026-12-15) adds three $0.08 references and up to four $0.375 meshes (one interrupted request) at the codex-5 rate. Estimated running total about $24.69 of $50.
 - item-13 (Codex@dellpc, 2026-12-15) used the three installed gardens. No fal charges. Estimated total stays about $24.69 of $50.
 - item-16 (Codex@dellpc, 2026-12-15) used installed dinosaur albedos. No fal charges. Estimated total stays about $24.69 of $50.
+- item-17 (Codex@dellpc, 2026-12-15) baked four more installed hides locally. No fal charges. Estimated total stays about $24.69 of $50.
 
 ## Tests
 - Docs only, no tests.

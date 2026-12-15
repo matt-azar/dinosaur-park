@@ -49,13 +49,21 @@ def allosaurus(z, y):
     return bars[:, None] * [-62, -58, -41] + cores[:, None] * [29, 11, 3]
 
 
+def patches(u, v, marks):
+    pigment = np.zeros_like(u)
+    for center, height, radius, half_height, lean in marks:
+        dy = v - height
+        d = ((u - center - lean * dy) / radius) ** 2 + (dy / half_height) ** 2
+        pigment = np.maximum(pigment, rise(1 - d, -.22, .31))
+    return pigment
+
+
 def brachiosaurus(z, y):
     # Stagger broad umber islands across the haunch, ribs and shoulder.
     # Shorter strokes pick up the rhythm up the neck and down the tail.
     u = z + .044 * np.sin(9 * y + z) + .026 * np.sin(14 * z - 7 * y)
     v = y + .042 * np.sin(7 * z - y) + .018 * np.sin(18 * y + 11 * z)
-    patches = np.zeros_like(z)
-    for center, height, radius, half_height, lean in [
+    islands = patches(u, v, [
         (-3.8, 2.3, .29, .24, .25), (-2.82, 2.6, .47, .41, .2),
         (-1.5, 3.14, .61, .47, .35), (-.78, 3.56, .24, .23, .15),
         (-.15, 3.3, .59, .69, .3), (-.56, 2.35, .39, .46, -.36),
@@ -65,14 +73,80 @@ def brachiosaurus(z, y):
         (3.86, 5.33, .59, .76, .48), (4.29, 4.54, .25, .27, .3),
         (4.97, 6.12, .53, .74, .36), (5.98, 7.22, .45, .65, .38),
         (6.86, 8.24, .35, .52, .34), (7.58, 9.17, .26, .38, .22),
-    ]:
-        dy = v - height
-        d = ((u - center - lean * dy) / radius) ** 2 + (dy / half_height) ** 2
-        patches = np.maximum(patches, rise(1 - d, -.22, .31))
-    return patches[:, None] * [-57, -72, -83]
+    ])
+    return islands[:, None] * [-57, -72, -83]
 
 
-PAINT = {"hadrosaur": edmontosaurus, "theropod": allosaurus, "sauropod": brachiosaurus}
+def deinonychus(z, y):
+    # Swept groups of coverts above the banded forearms, in pre-scale meters.
+    back = np.interp(z, [-2.7, -1, .5, 1.7], [2.76, 2.64, 2.76, 2.81])
+    depth = back - y
+    u = z + .78 * depth + .025 * np.sin(23 * z + 15 * depth)
+    fans = patches(u, depth, [
+        (-1.76, .04, .19, .28, 0), (-1.09, .07, .23, .32, 0),
+        (-.35, .12, .31, .48, 0), (.52, .25, .37, .67, 0),
+        (1.4, .21, .32, .58, 0), (2.02, .11, .19, .38, 0),
+    ])
+    tips = rise(depth, .09, .37)
+    return fans[:, None] * ([-72, -66, -49] + tips[:, None] * [56, 24, 8])
+
+
+def thescelosaurus(z, y):
+    # Olive scallops with pale seeds along the crown of the striped hip.
+    ridge = np.interp(z, [-1.4, -.7, .2, .7, 1.1], [1.42, 1.6, 1.78, 1.74, 1.66])
+    depth = ridge - y
+    wave = np.cos(16 * z + 3 * depth + .45 * np.sin(6 * z))
+    fade = rise(z, -1.36, -.7) * rise(-z, -1.1, -.76)
+    edge = .24 + .07 * wave + .06 * np.cos(4 * z)
+    cape = rise(edge - depth, -.055, .065)
+    seeds = patches(z, depth, [
+        (-.85, .13, .06, .035, .7), (-.44, .17, .09, .054, -.55),
+        (-.05, .21, .085, .068, -.45), (.33, .15, .12, .056, .5),
+        (.75, .11, .08, .045, .55),
+    ])
+    return fade[:, None] * (cape[:, None] * [-74, -57, -34]
+                            + seeds[:, None] * [101, 77, 44])
+
+
+def spinosaurus(z, y):
+    # Carry the tail's lateral line below the sail, widening over the hip.
+    knots = [-6.8, -5, -3, -1.5, -.3, .9, 2.6, 3.7]
+    path = np.interp(z, knots, [1.04, 1.61, 1.87, 2.18, 2.47, 2.26, 2.39, 2.85])
+    width = np.interp(z, knots, [.12, .24, .29, .36, .57, .45, .31, .19])
+    h = (y - path) / width + .045 * np.sin(8 * z)
+    fade = rise(z, -6.8, -5.1) * rise(-z, -3.7, -2.8)
+    band = rise(1 - abs(h), -.14, .36)
+    # Let the pale belly cut into the band in long, irregular channels.
+    breaks = patches(z, h + .08 * np.sin(6 * z), [
+        (-5.4, -.68, .4, .56, .19), (-4.46, -.46, .31, .32, .22),
+        (-3.4, -.67, .57, .57, .47), (-2.04, -.56, .44, .44, .42),
+        (-1.44, -.72, .16, .26, .21), (-.46, -.6, .52, .73, .29),
+        (.81, -.76, .32, .44, -.26), (1.81, -.5, .56, .48, -.42),
+        (2.8, -.65, .29, .37, -.28),
+    ])
+    return fade[:, None] * (band[:, None] * [-74, -63, -46]
+                            + (band * breaks)[:, None] * [86, 65, 41])
+
+
+def tyrannosaurus(z, y):
+    # Merge the blue-gray mottles into broken saddles short of the shoulder.
+    u = z + .065 * np.sin(7 * y - z) + .038 * np.sin(11 * z + 8 * y)
+    v = y + .08 * np.sin(6 * z + y) + .035 * np.cos(12 * y - 7 * z)
+    saddles = patches(u, v, [
+        (-4, 3.31, .22, .36, .21), (-3.19, 3.62, .36, .56, .43),
+        (-2.14, 3.93, .47, .75, .34), (-1.6, 3.3, .19, .23, .3),
+        (-.85, 4.42, .72, .82, .16), (-.65, 3.7, .4, .66, -.35),
+        (-.04, 3.31, .22, .32, -.32), (.69, 4.49, .58, .92, -.37),
+        (1.38, 3.68, .28, .39, -.45), (1.98, 4.57, .42, .55, -.44),
+    ])
+    return saddles[:, None] * [-57, -49, -30]
+
+
+PAINT = {
+    "hadrosaur": edmontosaurus, "theropod": allosaurus, "sauropod": brachiosaurus,
+    "raptor": deinonychus, "thescelosaur": thescelosaurus,
+    "spinosaur": spinosaurus, "tyrannosaur": tyrannosaurus,
+}
 
 
 def bake(key, source, output):

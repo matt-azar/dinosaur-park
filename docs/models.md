@@ -130,17 +130,17 @@ These are color changes only. The creature shader, rig, mesh, normal
 and ORM maps and hit shapes stay the same.
 
 Rebuild from the unpainted installed textures and their matching meshes
-at the claim commit. Start from those sources each time so the pigment
+at the item-16 claim commit. Start from those sources each time so the pigment
 never accumulates. From the repository root in Bash, run
 
 ```bash
 work=$(mktemp -d "$PWD/.godot/hides.XXXXXX") || exit 1
-git archive 96e0d7a assets/models/{hadrosaur,theropod,sauropod}{.glb,_albedo.png} | tar -x -C "$work"
+git archive 96e0d7a assets/models/{hadrosaur,theropod,sauropod,raptor,thescelosaur,spinosaur,tyrannosaur}{.glb,_albedo.png} | tar -x -C "$work"
 uv run --with numpy --with scipy --with pillow python tools/rigging/hides.py "$work/assets/models" "$work/result"
 for file in "$work"/result/*.png; do cmp "$file" "assets/models/${file##*/}" || exit 1; done
 ```
 
-For a new design, copy the three result PNGs into `assets/models/` in
+For a new design, copy the changed result PNGs into `assets/models/` in
 place of the comparison and reimport. The bake uses `rig.raster` to find
 each texel's position on the rest mesh. The patterns use Z toward the
 nose and Y above the ground in meters, so the same stroke continues on
@@ -148,3 +148,13 @@ both sides of a UV cut. Check the landmarks again if the mesh changes.
 Compare `--demo --models=walk --turn=1.42` at eye height and from above
 on Low and Medium. Look for breaks over a moving thigh and at the base
 of the neck. Run `tools/test/run_all.sh -k 'rigtest|icontest'`.
+
+Codex@dellpc, 2026-12-15, item-17. The same archive supplies all seven
+unpainted textures. For Deinonychus (`raptor`) group the feathers above
+the banded arms in swept fans. Measure on the original mesh before the
+game scales it. For Thescelosaurus (`thescelosaur`) carry a scalloped olive
+mantle above the striped thigh and tail. For Spinosaurus (`spinosaur`)
+follow the tail into a broken band under the sail. For Tyrannosaurus
+(`tyrannosaur`) use the already smoothed hide and group the slate mottles
+over the hip, leaving the shoulder visible. See [model credits](../assets/models/CREDITS.md)
+for the original sources and licenses.
