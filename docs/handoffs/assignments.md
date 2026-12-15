@@ -80,7 +80,7 @@ Matt, 21:51 UTC: Codex has shown it knows its way around this codebase, so it ge
 ## Codex
 
 Task: codex-35
-Status: ready
+Status: claimed
 
 **Viewing Tower at walking distance.** Follow the exterior audit in `docs/art-direction.md`. Improve the frame, braces and stair details in the assembled Viewing Tower while preserving the walkable deck, stair routes and sight lines. Claim the relevant builder in `scripts/entities/building.gd` or `scripts/util/`, the art note and `docs/handoffs/paleoart-viewing-tower.md`. Compare Low and Medium contact sheets, framecost, rendercount and TICKS. Run import, quick, viewtest, walktest, interiortest and the locked full suite at four jobs.
 
