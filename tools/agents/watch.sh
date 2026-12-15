@@ -36,6 +36,15 @@
 # `dinopark-agents` workspace in herdr over ssh, side by side; cloud agents run
 # elsewhere and show only in their claims and commits.
 #
+# herdr's sidebar lists each run as an agent, working while it runs (2026-12-15).
+# Two things in the run's script do it. HERDR_AGENT names the kind: the program
+# runs under `timeout`, in a process group of its own, so herdr sees only bash
+# and tee in front. And the tab's title carries a spinner: an unattended run
+# prints a plain log, not the screen herdr reads a state from, and without the
+# title it counts as idle throughout. (`herdr pane report-agent` does not do:
+# herdr drops its reports once the agent's own integration has named its
+# session.) An unattended run never asks anything, so it is never blocked.
+#
 #   tools/agents/watch.sh --install   copy the watcher, make missing clones, write
 #                                     the settings file and start it as a systemd
 #                                     user service (dinopark-agents); then --check
@@ -309,6 +318,8 @@ start_run() {
 		echo '[ -f "$CONF" ] && . "$CONF"'
 		printf 'export BIN=%q CLONE=%q OUT=%q PROMPT=%q\n' "$bin" "$clone" "$out" "$pf"
 		printf 'export DINOPARK_AGENT_NAME=%q\n' "$(name_of "$agent")"
+		printf 'export HERDR_AGENT=%q\n' "$(kind_of "$agent")"
+		printf 'TITLE=%q\n' "$(name_of "$agent") $id"
 		printf 'export TMPDIR=%q\n' "$HOME/.cache/dinopark-agents/tmp/$agent"
 		printf 'CMD=%q MAX=%q PIDFILE=%q\n' "$cmd" "$MAX_RUN" "$STATE/$agent.pid"
 		cat <<'RUN'
@@ -323,6 +334,10 @@ exec 9>"$PIDFILE.lock" || exit 1
 flock -n 9 || exit 0
 echo $$ > "$PIDFILE"
 cd "$CLONE" || exit 1
+# The tab's title, from which herdr reads the run's state (a spinner: working).
+# To the terminal itself, so it stays out of the log; a background run has none.
+title() { [ -n "${HERDR_PANE_ID:-}" ] && { printf '\033]0;%s\007' "$1" > /dev/tty; } 2>/dev/null; }
+title "⠋ $TITLE"
 {
 	echo "[watch] $(date "+%F %T") starting in $CLONE: $BIN (limit $MAX)"
 	[ ! -L "$TMPDIR" ] && mkdir -p -m 700 "$TMPDIR" &&
@@ -331,6 +346,7 @@ cd "$CLONE" || exit 1
 	code=$?
 	echo "[watch] $(date "+%F %T") ended, exit $code"
 } 2>&1 | tee -a "$OUT"
+title "$TITLE ended"
 RUN
 	} > "$run"
 	rm -f "${STATE:?}/${agent:?}.pid"
