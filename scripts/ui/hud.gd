@@ -885,6 +885,19 @@ static func make_theme() -> Theme:
 		theme.set_color("font_pressed_color", kind, Palette.PLATE_PAPER)
 		theme.set_color("font_hover_pressed_color", kind, Palette.PLATE_PAPER)
 		theme.set_color("font_disabled_color", kind, DIM)
+	# Leave room for an icon and the full dock label beside an open window.
+	theme.set_type_variation("PlateIcon", "Button")
+	theme.set_constant("h_separation", "PlateIcon", 4)
+	for state: String in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+		var box := theme.get_stylebox(state, "Button").duplicate() as StyleBoxFlat
+		box.content_margin_left = 3
+		box.content_margin_right = 3
+		theme.set_stylebox(state, "PlateIcon", box)
+	theme.set_color("icon_normal_color", "PlateIcon", Palette.INK)
+	theme.set_color("icon_hover_color", "PlateIcon", Palette.INK)
+	theme.set_color("icon_pressed_color", "PlateIcon", Palette.PLATE_PAPER)
+	theme.set_color("icon_hover_pressed_color", "PlateIcon", Palette.PLATE_PAPER)
+	theme.set_color("icon_disabled_color", "PlateIcon", DIM)
 	theme.set_constant("modulate_arrow", "OptionButton", 1)
 	theme.set_color("font_color", "PopupMenu", UiKit.TEXT)
 	theme.set_color("font_hover_color", "PopupMenu", Palette.PLATE_PAPER)
@@ -991,7 +1004,8 @@ func _build_dock(root: Control) -> void:
 			entries.insert(1, ["journal", "Journal", "The notes you have found in the old outpost. A badge counts new ones."])
 	for e: Array in entries:
 		var kind: String = e[0]
-		var b := IconButton.new("", e[2])
+		var b := IconButton.new(kind, e[2])
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.text = e[1]
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.custom_minimum_size = Vector2(118, 30)

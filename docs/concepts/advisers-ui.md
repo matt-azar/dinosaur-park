@@ -44,3 +44,9 @@ On the showcase with the inspector open, the five slowest frames went from 86–
 The inspector prints measurements above the bars so the moving end never crosses text. `UiKit.need_color` changes the fill at 25% and 60% for display only. The dock stays below the status strip and `Hud._fit_window` reserves space for Dave's question above the scroll area on short screens. At large scales, notices wrap beside open panels, the inspector scrolls above the standard minimap, and the build row shifts left to keep the last button clear of the camera tools. The Esc menu keeps its own fixed size as before.
 
 Recheck with `--demo --menutest` and `--demo --scrolltest --hovertest`. For pictures use `--demo` with `--window=menu`, `--window=menu --menutab=4`, `--window=dinos`, `--managerdemo --window=manager` or `--select=dino`.
+
+### HUD icons (Codex, 2026-12-14, pending review)
+
+`IconButton.PATHS` holds one SVG path per symbol. Use the window kind as the key for a dock entry. The adviser key `paleo` shares the Paleontology bone. The first use rasterizes a white mask at 36 px for an 18 px slot. Godot's Button handles layout and applies the `PlateIcon` theme colors on hover, press and disable. Keep icon-only buttons centered and dock icons left of the full label. The count still tops out at 9.
+
+Check `--demo --window=research` at each interface size, especially the gap between the badge and Paleontology, the Achievements label, and the pressed speed and map toggles. Use `--demo --keytest`, `--demo --menutest`, `--demo --speed=4 --maptest` and `--demo --scrolltest --hovertest` for controls.
