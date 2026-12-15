@@ -7,8 +7,13 @@ extends Control
 ## Pointing at it reads out that day's figures.
 ##
 ##   var g := Graph.new()
-##   g.setup(Game.history, [["guests", "Most guests at once", Hud.ACCENT, "%d"],
-##       ["rating", "Rating", Hud.GOOD, "%.1f"]])
+##   g.setup(Game.history, [["guests", "Most guests at once", UiKit.LINE_A, "%d"],
+##       ["rating", "Rating", UiKit.LINE_B, "%.1f"]])
+##
+## Two lines take UiKit.LINE_A and LINE_B, never two greens or teals: the
+## Finances chart's profit and money lines could not be told apart (Matt,
+## 2026-12-15). The top of each scale is written in ink beside a swatch of its
+## line, on a patch of paper so no line runs through the figure.
 ##
 ## A line: [key in the rows, name, color, format, least top of the scale].
 ## A value below zero in a line whose key is "rating" is a day with no guests:
@@ -23,6 +28,7 @@ const GRID := Color(Palette.INK, 0.14)
 const AXIS := Color(Palette.INK, 0.52)
 const TEXT := UiKit.TEXT
 const MARK := Palette.OCHRE_LIGHT
+const LABEL_BACK := Color(Palette.PLATE_PAPER, 0.85)
 
 var rows: Array = []
 var lines: Array = []
@@ -121,6 +127,7 @@ func _draw() -> void:
 		if int(rows[k].get("fee", 0)) != int(rows[k - 1].get("fee", 0)):
 			var mx := _x(k, r)
 			draw_line(Vector2(mx, r.end.y), Vector2(mx, r.end.y - 7.0), MARK, 2.0)
+	var tops: Array = []
 	var common := Vector2(0.0, 1.0)
 	if shared:
 		for line: Array in lines:
@@ -145,13 +152,21 @@ func _draw() -> void:
 			elif run.size() > 1:
 				draw_polyline(run, col, 2.0, true)
 			run = PackedVector2Array()
-		# The top of each line's scale: the first at the left, the second at the right.
-		var top := _fmt(line, range.y)
-		var tw := font.get_string_size(top, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		if not shared or n == 0:
-			draw_string(font, Vector2(r.position.x + 3.0 if n == 0 else r.end.x - tw - 3.0, r.position.y + 12.0), top, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, TEXT if shared else col)
+			tops.append([_fmt(line, range.y), col])
 		if _hover >= 0 and _hover < rows.size() and _has(line, _hover):
 			draw_circle(Vector2(_x(_hover, r), y_of.call(float(rows[_hover].get(line[0], 0.0)))), 3.5, col)
+	# The top of each line's scale, over the lines: the first at the left, the second at the right.
+	for n in tops.size():
+		var top: String = tops[n][0]
+		var tw := font.get_string_size(top, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var key := 0.0 if shared else 12.0
+		var w := tw + key + 6.0
+		var at := Vector2(r.position.x + 2.0 if n == 0 else r.end.x - w - 2.0, r.position.y + 1.0)
+		draw_rect(Rect2(at, Vector2(w, 15.0)), LABEL_BACK)
+		if not shared:
+			draw_rect(Rect2(at + Vector2(3.0, 4.0), Vector2(8.0, 8.0)), tops[n][1])
+		draw_string(font, at + Vector2(3.0 + key, 12.0), top, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, TEXT)
 	# Below: the first and last day, or the day pointed at with its figures.
 	var by := size.y - 4.0
 	if _hover >= 0 and _hover < rows.size():

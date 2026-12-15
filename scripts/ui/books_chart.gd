@@ -56,8 +56,8 @@ func _get_tooltip(at: Vector2) -> String:
 		return ""
 	var row: Array = days[k]
 	var d := _day_of(k)
-	return "Day %d: income $%s, cost $%s, profit $%s\n%d sold, %d turned away by the price%s" % [d,
-		Hud.thousands(int(row[0])), Hud.thousands(int(row[3])), Hud.thousands(int(row[0]) - int(row[3])), int(row[1]), int(row[2]),
+	return "Day %d: income %s, cost %s, profit %s\n%d sold, %d turned away by the price%s" % [d,
+		Hud.dollars(int(row[0])), Hud.dollars(int(row[3])), Hud.dollars(int(row[0]) - int(row[3])), int(row[1]), int(row[2]),
 		"\nThe price was changed this day." if d == changed else ""]
 
 

@@ -151,7 +151,7 @@ func _history() -> void:
 	var rows: Array = (kept as Dictionary).get("history", [])
 	_check("history is saved", rows.size() == Game.history.size() and int(rows[0]["day"]) == int(Game.history[0]["day"]))
 	var g := Graph.new()
-	g.setup(Game.history, [["guests", "Most guests at once", Hud.ACCENT, "%d", 20.0], ["profit", "Operating profit", Hud.GOOD, "$", 1000.0]])
+	g.setup(Game.history, [["guests", "Most guests at once", UiKit.LINE_A, "%d", 20.0], ["profit", "Operating profit", UiKit.LINE_B, "$", 1000.0]])
 	var words := g.reading(0)
 	_check("the graph reads a day out (%s)" % words, words.begins_with("Day %d:" % int(Game.history[0]["day"])) and words.contains("$"))
 	g.free()

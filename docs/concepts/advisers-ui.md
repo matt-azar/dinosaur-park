@@ -43,6 +43,8 @@ On the showcase with the inspector open, the five slowest frames went from 86–
 
 The inspector prints measurements above the bars so the moving end never crosses text. `UiKit.need_color` changes the fill at 25% and 60% for display only. The dock stays below the status strip and `Hud._fit_window` reserves space for Dave's question above the scroll area on short screens. At large scales, notices wrap beside open panels, the inspector scrolls above the standard minimap, and the build row shifts left to keep the last button clear of the corner buttons. The Esc menu keeps its own fixed size as before.
 
+Charts (`Graph`, 2026-12-15, Matt: the Finances chart's profit and money lines were "almost identical"): two lines take `UiKit.LINE_A` (teal `#1f6e69`) and `LINE_B` (ochre `#a8681c`), never two greens or teals; both hold 3:1 on the paper and stay apart for the common color blindnesses (checked with a palette validator: normal-vision difference 19, the worst color-blind one 11, in OKLab x100). The top of each scale is written in ink beside a swatch of its line, on a patch of paper. The Finances bars' categories (`Hud.FINANCE_COLORS`) were reassigned the same day so neighbors in a bar differ (Resort and Staff rent, Upkeep and Marketing had been near twins). Money in the windows reads "-$8,000", never "$-8,000" (`Hud.dollars`).
+
 Recheck with `--demo --menutest` and `--demo --scrolltest --hovertest`. For pictures use `--demo` with `--window=menu`, `--window=menu --menutab=4`, `--window=dinos`, `--managerdemo --window=manager` or `--select=dino`.
 
 ### HUD icons (Codex, 2026-12-14, codex-9; the look awaits Matt)

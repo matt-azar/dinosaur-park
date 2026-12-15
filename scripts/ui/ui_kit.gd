@@ -20,6 +20,12 @@ const GOOD := Color("#205644")
 const BAD := Color("#913523")
 const WARN := Palette.UMBER
 const ACCENT := Palette.DEEP_TEAL
+## The lines of a chart, first and second (Matt, 2026-12-15: the Finances
+## chart's profit and money lines were two near-identical teals). A teal and an
+## ochre, darker than the palette's so a 2 px line holds 3:1 on the paper and
+## the two stay apart for color-blind players as well.
+const LINE_A := Color("#1f6e69")
+const LINE_B := Color("#a8681c")
 const ROW_ODD := Color(Palette.INK, 0.05)
 const ROW_EVEN := Color.TRANSPARENT
 const ROW_HOVER := Color(Palette.OCHRE_LIGHT, 0.18)

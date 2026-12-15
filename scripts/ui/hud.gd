@@ -1885,7 +1885,7 @@ func _fill_park(body: VBoxContainer) -> void:
 	_text(body, "")
 	_text(body, "Guests and rating, day by day", ACCENT)
 	var graph := Graph.new()
-	graph.setup(Game.history, [["guests", "Most guests at once", ACCENT, "%d", 20.0], ["rating", "Rating", GOOD, "%.1f", 5.0]])
+	graph.setup(Game.history, [["guests", "Most guests at once", UiKit.LINE_A, "%d", 20.0], ["rating", "Rating", UiKit.LINE_B, "%.1f", 5.0]])
 	body.add_child(graph)
 	_text(body, "The left scale is guests, the right is stars. A tick along the bottom marks a day the ticket price changed. Point at a day for its figures.", DIM)
 	_taste_mix(body)
@@ -2203,7 +2203,7 @@ const OFFICE_WINDOWS := ["park", "manager", "finances", "staff", "marketing", "f
 
 
 func _fill_office(body: VBoxContainer) -> void:
-	_text(body, "Day %d. Cash $%s, yesterday's operating profit $%s." % [Game.day, thousands(Game.money), thousands(Game.last_profit)])
+	_text(body, "Day %d. Cash %s, yesterday's operating profit %s." % [Game.day, dollars(Game.money), dollars(Game.last_profit)])
 	if Advisor.park_open():
 		_text(body, "%d guests in the park%s. Rating %s." % [Game.visitors.size(), ", closed to new arrivals" if Game.closed else "", "%.1f" % Game.rating if Game.has_rating() else "not known yet"])
 	var earned := Achievements.earned.size()
@@ -3158,12 +3158,15 @@ func _fill_feedback(body: VBoxContainer) -> void:
 		"" if staff >= 2 else " A second employee adds every comment and complaint."])
 
 
-## Colors of the finance categories in the Finances window's bars.
+## Colors of the finance categories in the Finances window's bars. Neighbors
+## in a bar (the order of `Game.INCOME_CATEGORIES` and `RUNNING_CATEGORIES`)
+## differ in hue or lightness, and no two share a color family (2026-12-15:
+## Resort and Staff rent, Upkeep and Marketing were near twins).
 const FINANCE_COLORS := {
 	"Tickets": Palette.JADE, "Resort": Palette.SEA_TRIM, "Food & drink": Palette.OCHRE_LIGHT,
-	"Souvenirs": Palette.HEATHER, "Tours": Palette.SHALLOWS, "Museum": Palette.LEAF, "Staff rent": Palette.SLATE_BLUE,
-	"Upkeep": Palette.MADDER_RED, "Salaries": Palette.AMBER, "Staff work": Palette.ROSE, "Staff transport": Palette.VIOLET_SHADE,
-	"Compensation": Palette.STAINED_TIMBER, "Marketing": Palette.MADDER}
+	"Souvenirs": Palette.HEATHER, "Tours": Palette.SHALLOWS, "Museum": Palette.PACKED_EARTH, "Staff rent": Palette.KHAKI,
+	"Upkeep": Palette.MADDER_RED, "Salaries": Palette.AMBER, "Staff work": Palette.VIOLET_SHADE, "Staff transport": Palette.ROSE,
+	"Compensation": Palette.STAINED_TIMBER, "Marketing": Palette.SLATE_BLUE}
 
 
 func _fill_finances(body: VBoxContainer) -> void:
@@ -3240,7 +3243,7 @@ func _fill_finances(body: VBoxContainer) -> void:
 	UiKit.row(tbl, ["", ["Total", ACCENT], _money_text(t.x - t.y), _money_text(y.x - y.y)])
 	UiKit.section(body, "Profit and money, day by day")
 	var graph := Graph.new()
-	graph.setup(Game.history, [["profit", "Operating profit", GOOD, "$", 1000.0], ["money", "Money at the day's end", ACCENT, "$", 1000.0]])
+	graph.setup(Game.history, [["profit", "Operating profit", UiKit.LINE_A, "$", 1000.0], ["money", "Money at the day's end", UiKit.LINE_B, "$", 1000.0]])
 	body.add_child(graph)
 	UiKit.note(body, "The left scale is the day's operating profit, the right is money in hand. Point at a day for its figures.")
 	_fill_building_table(body)
@@ -3313,7 +3316,7 @@ func _building_books(body: VBoxContainer, b: Building) -> void:
 
 
 func _money_cell(grid: GridContainer, v: int) -> void:
-	var l := _label(grid, ("+$" if v > 0 else "$") + thousands(v) if v != 0 else "-")
+	var l := _label(grid, ("+" if v > 0 else "") + dollars(v) if v != 0 else "-")
 	l.add_theme_color_override("font_color", GOOD if v > 0 else (BAD if v < 0 else DIM))
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	l.custom_minimum_size = Vector2(100, 0)
@@ -3433,7 +3436,7 @@ func _fill_reserve(body: VBoxContainer) -> void:
 ## carnivores by default, any animals the player picks): a button per line,
 ## colored as its line, toggles it. All lines share one scale.
 func _eco_series() -> Array:
-	var out: Array = [["herbivores", "Herbivores", GOOD], ["carnivores", "Carnivores", BAD]]
+	var out: Array = [["herbivores", "Herbivores", UiKit.LINE_A], ["carnivores", "Carnivores", BAD]]
 	var hues := 0
 	for sp: String in Game.SPECIES:
 		out.append([sp, String(Game.SPECIES[sp]["name"]), Color.from_hsv(fmod(0.08 + hues * 0.618, 1.0), 0.55, 0.50)])
@@ -3441,8 +3444,8 @@ func _eco_series() -> Array:
 	for kind in Livestock.KINDS:
 		out.append([kind, String(Stock.KINDS[kind]["plural"]).capitalize(), Color.from_hsv(fmod(0.08 + hues * 0.618, 1.0), 0.35, 0.45)])
 		hues += 1
-	out.append(["born", "Born in the day", ACCENT])
-	out.append(["died", "Died in the day", DIM])
+	out.append(["born", "Born in the day", UiKit.LINE_B])
+	out.append(["died", "Died in the day", Palette.FLOWER_HEATHER])
 	return out
 
 
@@ -5261,6 +5264,11 @@ func _button(parent: Node, text: String, cb: Callable, tip := "") -> Button:
 	b.pressed.connect(cb)
 	parent.add_child(b)
 	return b
+
+
+## An amount of money with its sign before the dollar: "-$8,000", "$950".
+static func dollars(v: int) -> String:
+	return ("-$" if v < 0 else "$") + thousands(absi(v))
 
 
 static func thousands(v: int) -> String:
