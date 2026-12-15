@@ -79,8 +79,13 @@ Matt, 21:51 UTC: Codex has shown it knows its way around this codebase, so it ge
 
 ## Codex
 
+Task: codex-28
+Status: ready
+
+**Play as an animal, item 5 of Matt’s overnight list.** Follow that item in full for the two missions, Tyrannosaurus and pig first. Claim the animal controller and test, player, camera, keys and menu, animal steering hooks in Dinosaur and Stock as available, mode and control notes and `docs/handoffs/play-as-animal.md`. Check Grok Build’s claims before editing. Compare Low and Medium pictures, framecost, rendercount and TICKS with no animal played. Run import, quick tier, controller, key, prey, swimming and mission tests and the locked full suite at four jobs. Coordinator review from the diffs.
+
 Task: codex-27
-Status: claimed
+Status: done 2026-12-15 (last work commit ec2bd6b)
 
 **Hunting animations, item 4 of Matt’s overnight list.** Improve stalking, the rush, strike or bite, kill and feeding for each hunter. Claim `scripts/entities/dino_model.gd` for hunting poses under Matt’s go-ahead above, animation tests, `docs/art-direction.md` and `docs/handoffs/paleoart-hunting.md`. Preserve the gait table and foot placement where possible. Leave simulation and Grok Build’s files alone. Compare Low and Medium contact sheets, framecost, rendercount and TICKS. Run import, quick tier, behaviortest, preytest, swimpreytest, rigtest and the locked full suite at four jobs.
 
