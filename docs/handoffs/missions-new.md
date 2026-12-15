@@ -1,10 +1,10 @@
 # Three reserve missions
 
-Status: open
+Status: done
 
 ## Done
 
-Codex@cloud-35d9, item-10, 2026-12-15. Claims `349b504a` and `a60f617b`. Integrated three new entries into Missions, the existing title menu, the mission HUD and the headless suite. The herd subagent wrote the shared stocking helper, the owner subagent wrote the opponent and the tests subagent wrote the three loss and restart fixtures. I reviewed and integrated their work and extended the checks for movement, the camera and a real bite.
+Codex@cloud-35d9, item-10, 2026-12-15. Claims `349b504a` and `a60f617b`. Commit `d59939e9` fixes the pause probe. Commit `b9ae25bf` integrates all three subagents’ changes and adds three new entries into Missions, the existing title menu, the mission HUD and the headless suite. The herd subagent wrote the shared stocking helper, the owner subagent wrote the opponent and the tests subagent wrote the three loss and restart fixtures. I reviewed and integrated their work and extended the checks for movement, the camera and a real bite.
 
 ### Last Patrol
 
@@ -40,8 +40,8 @@ TICKS 120 reserve males=41 herds=23/894 nests=0 eggs=0 days=0 browsed=0 dead=0 d
 - `tools/test/run_all.sh -j 4 -q` passed 18/18.
 - `tools/test/run_all.sh -j 4 -k 'mission|straytest|playas'` passed 7/7 including the two existing missions and both animal control previews. The fixtures test loss, restart, records, the last carnivore, owner flight and bite, and death on the final pig tick.
 - `godot --headless --path . --fixed-fps 60 -- --mission=cull --missionbot --botscout --botpause` printed `BOT PAUSE ok`. The route bot normally heads for a fixed flag or a stray, so it does not play these new objectives end to end.
+- At `b9ae25bf`, `tools/test/run_all.sh -j 4` passed 125/126 in 11 min 17 s. All mission tests passed. The sole failure was `busfencetest`. Running `tools/test/run_all.sh -j 1 -k busfencetest` on the pre-mission snapshot (`7fc2f5c7`) produced an identical result line, including 39 crossings of a fence or shut gate during the ranger visit. Vehicle routing remains under the grok-30 claim.
 
 ## Left
 
-- Full verification on the final changes.
 - Local playtesting for difficulty and the first-person views. The cloud checks exercise the outcomes with fixtures, including moving the clock near the end of the pig's day.

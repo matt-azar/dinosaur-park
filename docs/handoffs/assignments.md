@@ -120,7 +120,7 @@ How it behaves:
 - Tests: `bash -n`, and `--once` against this repository. Show `--once` output in the handoff from a run with a fake state folder (`DINOPARK_AGENTS_STATE=...`) holding one live and one ended run.
 
 ### item-10 · three new missions
-State: claimed 2026-12-15 · Codex@cloud-35d9
+State: done 2026-12-15 (last work commit b9ae25bf) · Codex@cloud-35d9
 Suits: Grok Build
 
 Goal: Matt's three new missions from his overnight notes, one subagent on `scripts/missions.gd` at a time. Handoff files as each piece says (or one, `docs/handoffs/missions-new.md`, with a section per mission). `scripts/livestock.gd`, `dinosaur.gd` and `animals.zig` are in Grok Build's grok-30 claim until it ends: work around them or wait for that piece.
