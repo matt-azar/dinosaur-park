@@ -80,6 +80,13 @@ class SelectionTest(unittest.TestCase):
                 installed = Path("assets/models") / f"{key}.glb"
                 shutil.copyfile(installed, self.stage / f"{name}.glb")
                 shutil.copyfile(installed, self.sources / f"{stem}.glb")
+                # An old fitted GLB on its own cannot prove which source produced it.
+                self.assertIn("fit.py", self.plan(name, "--dry-run"))
+                digest = model.digest(installed)
+                model.generate.write_json(self.stage / ".model" / f"{name}.fit.json", {
+                    "inputs": dict(mesh=digest, crown=None, turns=None, flip=False),
+                    "output": digest, "texture": None, "cleaned": False,
+                })
                 plan = self.plan(name)
                 self.assertIn("fit: already done", plan)
                 self.assertNotIn("fit.py", plan)

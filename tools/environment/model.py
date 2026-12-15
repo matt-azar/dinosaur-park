@@ -4,7 +4,7 @@
     python3 tools/environment/model.py NAME [NAME...] [options]
 
 Runs the steps of tools/environment/README.md in order for each name, skipping a
-step whose output is already there, so the same command picks up where it left off:
+step whose recorded inputs and outputs still match, so the same command picks up where it left off:
 
     ref     the reference picture (generate.py ref: about $0.08, $0.16 at 4K)
     mesh    the mesh from it (generate.py mesh: about $0.38)
@@ -13,7 +13,7 @@ step whose output is already there, so the same command picks up where it left o
     clean   clean.py on a building's picture (not for DETAIL models, which go through rebake.py)
     import  godot --headless --import
     pack    pack.gd STAGE/NAME.json, which writes assets/environment/NAME.res
-    atlas   giant trees only: the distant tree atlas again (export_trees.gd, forest.py)
+    atlas   once for all trees: the distant tree atlas again (export_trees.gd, forest.py)
     save    the source GLB and the reference to the project files
             (/mnt/project-files/art-sources/, art-refs/; office furniture in office/)
 
@@ -31,6 +31,11 @@ mesh; run the same command again to go on. Options:
     --replace       let save overwrite sources already in the project files (the old ones
                     are kept beside them as NAME_prev.glb)
     --dry-run       print the commands, run nothing
+
+Keep STAGE/.queue and STAGE/.model with the sources. An interrupted request
+resumes on the same command. Check fal job history for an unanswered submission.
+Use --only fit on archived GLBs. Repeat fit options when resuming. Include fit
+when redoing clean, so the cleaner always starts from an unpainted original.
 
 Before the first run, the subject must be in prompts.json (and for prepare.py a
 size in its SPECS, for the other fitters in theirs); the command says which is missing.
@@ -189,38 +194,111 @@ def check(names, stage):
     return problems
 
 
+def read_record(path):
+    return json.loads(path.read_text()) if path.exists() else {}
+
+
+def digest(path):
+    return generate.digest(path) if path.is_file() else None
+
+
+def paid_step(run, stage, name, step, ref, glb):
+    """Resume a queued request, but never replace stale paid work implicitly."""
+    a = run.a
+    if a.only and step not in a.only:
+        return False
+    record = read_record(stage / ".model" / f"{name}.{step}.json")
+    pending = generate.pending(stage, step, name)
+    link = ref.with_suffix(".url")
+    exists = (ref.exists() or link.exists()) if step == "ref" else glb.exists()
+    downstream = glb.exists() if step == "ref" else (stage / ".model" / f"{name}.fit.json").exists()
+    if not pending and step not in a.redo and (record or exists or downstream):
+        if step == "ref":
+            request = generate.ref_request(name, json.loads((HERE / "prompts.json").read_text()))
+            current = dict(request=generate.request_hash(*request), output=digest(ref), url=digest(link))
+        else:
+            url = link.read_text().strip() if link.is_file() else ""
+            current = dict(request=generate.request_hash(*generate.mesh_request(name, url)),
+                           output=digest(glb), image=digest(ref))
+        if current != record:
+            sys.exit(f"model.py: {name}: stale or untracked {step} (check {ref} and {link}). "
+                     f"Inspect the inputs before paying with --only {step} --redo {step}, "
+                     "or use --only fit for archived sources.")
+        print(f"- {step}: already done")
+        return False
+    run.sh(run.py + [HERE / "generate.py", stage, step, name], "the " + step)
+    return True
+
+
+def fit_inputs(stage, name, glb, ref, args):
+    mesh = digest(glb)
+    image = digest(ref)
+    record = read_record(stage / ".model" / f"{name}.mesh.json")
+    # Archived meshes can be fitted alone. A generated mesh must stay
+    # paired with its own reference when one is present.
+    if image and mesh and record.get("output") == mesh:
+        link = ref.with_suffix(".url")
+        changed = image != record["image"]
+        if link.is_file():
+            request = generate.mesh_request(name, link.read_text().strip())
+            changed |= record["request"] != generate.request_hash(*request)
+        if changed:
+            sys.exit(f"model.py: {name}: reference changed, inspect before --only mesh --redo mesh")
+    return dict(mesh=mesh, crown=image if name in generate.TREES else None,
+                turns=args.turns, flip=args.flip)
+
+
+def fit_current(record, inputs, fitted, texture):
+    return (record.get("inputs") == inputs and fitted.is_file()
+            and record.get("output") == digest(fitted)
+            and (texture is None or (texture.is_file() and record.get("texture") == digest(texture))))
+
+
 def build(run, name, stage, rig=None):
     a = run.a
     k = kind_of(name)
     glb = stage / f"{name}.glb"
     ref = stage / "refs" / f"{name}.jpg"
-    fitted = stage / f"{name}.json"
+    # vulture.py names the glider after the runtime key.
+    asset = "pterosaur_flight" if name == "quetzalcoatlus_flight" else name
+    fitted = stage / f"{asset}.json"
     if k == "dino":
         stem, key = rig
         fitted = stage / "rig-sources" / f"{stem}.glb"
     print(f"\n== {name} ({k}), stage {stage}")
-    gen = run.py + [HERE / "generate.py", stage]
-
-    has_ref = ref.exists() or ref.with_suffix(".url").exists()
-    if has_ref and not a.dry_run and "ref" not in a.redo and (not a.only or "ref" in a.only):
-        try:
-            generate.reference_url(ref)
-        except (OSError, ValueError) as error:
-            sys.exit(f"model.py: {name}: {error}. Restore the pair or use --redo ref.")
-    if run.want("ref", has_ref):
-        run.sh(gen + ["ref", name], "the reference")
-        if not a.yes and not a.only:
-            print(f"\nLook at {ref} before paying for the mesh, then run the same command again.")
-            return False
-    if run.want("mesh", glb.exists()):
-        run.sh(gen + ["mesh", name], "the mesh")
+    new_ref = paid_step(run, stage, name, "ref", ref, glb)
+    if new_ref and not a.yes and not a.only:
+        print(f"\nLook at {ref} before paying for the mesh, then run the same command again.")
+        return False
+    if not new_ref and generate.pending(stage, "ref", name) and (not a.only or "mesh" in a.only):
+        sys.exit(f"model.py: {name}: resume --only ref first")
+    new_mesh = paid_step(run, stage, name, "mesh", ref, glb)
     if not a.dry_run and (not a.only or "mesh" in a.only or "fit" in a.only):
-        try:
-            generate.validate(glb)
-        except (OSError, ValueError) as error:
-            sys.exit(f"model.py: {name}: {error}")
+        generate.validate(glb)
 
-    if run.want("fit", fitted.is_file()):
+    selected = set(a.only or STEPS)
+    clean = k == "building" and name not in detail_names() and name not in NO_CLEAN and not a.no_clean
+    needs_fit = "fit" in selected or (k not in ("human", "dino") and
+                ("pack" in selected or (clean and "clean" in selected)))
+    if needs_fit and k != "human":
+        if generate.pending(stage, "ref", name) and not new_ref:
+            sys.exit(f"model.py: {name}: resume --only ref first")
+        if generate.pending(stage, "mesh", name) and not new_mesh:
+            sys.exit(f"model.py: {name}: resume --only mesh first")
+        receipt = stage / ".model" / f"{name}.fit.json"
+        record = read_record(receipt)
+        inputs = fit_inputs(stage, name, glb, ref, a) if not (a.dry_run and new_mesh) else {}
+        texture = None if k == "dino" else ROOT / "assets/environment" / (asset + (".png" if k == "tree" else ".jpg"))
+        current = fit_current(record, inputs, fitted, texture) and not (a.dry_run and new_mesh)
+        # Recreate the original before repeating or undoing a destructive clean.
+        if record.get("cleaned") and (a.no_clean or (clean and "clean" in a.redo)):
+            current = False
+        if not current and "fit" not in selected and not a.dry_run:
+            sys.exit(f"model.py: {name}: stale or missing fit, include fit in --only")
+    else:
+        current = False
+
+    if run.want("fit", current):
         if k == "building" or k == "tree":
             cmd = [HERE / "prepare.py", stage, name] + (["--turns", str(a.turns)] if a.turns is not None else [])
         elif k == "livestock":
@@ -240,7 +318,14 @@ def build(run, name, stage, rig=None):
         if cmd is None:
             print(f"- fit: {name} is a person: tools/people/owner.py binds it (see docs/concepts/survival.md, The animated owner).")
         else:
+            if not a.dry_run:
+                # An interrupted fitter may have replaced only one output.
+                generate.write_json(receipt, {})
             run.sh(run.py + cmd, "the fit")
+            if not a.dry_run:
+                record = dict(inputs=inputs, output=generate.digest(fitted), cleaned=False,
+                              texture=generate.digest(texture) if texture else None)
+                generate.write_json(receipt, record)
 
     if k == "dino":
         if not a.only or "fit" in a.only:
@@ -255,9 +340,11 @@ def build(run, name, stage, rig=None):
                   "  godot --headless --path . --import\n"
                   "  godot --headless --path . tools/rigging/check.tscn (docs/models.md).")
     elif k != "human":
-        clean = k == "building" and name not in detail_names() and name not in NO_CLEAN and not a.no_clean
-        if clean and run.want("clean", name in _cleaned()):
-            run.sh(run.py + [HERE / "clean.py", name], "clean.py")
+        if clean and "clean" in selected and run.want("clean", current and record.get("cleaned")):
+            run.sh(run.py + [HERE / "clean.py", name, "--force"], "clean.py")
+            if not a.dry_run:
+                record.update(cleaned=True, texture=generate.digest(texture))
+                generate.write_json(receipt, record)
         if run.want("import", False):
             run.sh(["godot", "--headless", "--path", ROOT, "--import"], "the import")
         if run.want("pack", False):
@@ -272,11 +359,6 @@ def build(run, name, stage, rig=None):
     if run.want("save", False):
         save(run, name, k, glb, ref)
     return True
-
-
-def _cleaned():
-    p = ROOT / "assets/environment/cleaned.json"
-    return set(json.loads(p.read_text())) if p.exists() else set()
 
 
 def same_contents(src, dst):
@@ -340,11 +422,15 @@ def main():
         sys.exit("model.py: fill these in first:\n  " + "\n  ".join(problems))
     rigs = dinosaur_rigs(a.names)
     a.stage = a.stage.resolve()
-    a.stage.mkdir(parents=True, exist_ok=True)
+    if not a.dry_run:
+        a.stage.mkdir(parents=True, exist_ok=True)
     run = Run(a)
-    for n in a.names:
-        if not build(run, n, a.stage, rigs.get(n)):
-            return 0
+    for n in dict.fromkeys(a.names):
+        try:
+            if not build(run, n, a.stage, rigs.get(n)):
+                return 0
+        except (OSError, ValueError) as error:
+            sys.exit(f"model.py: {n}: {error}")
     print("\nDone. Look at it in the game (README: the --buildings, --goats, --zoo... pictures) before committing.")
     return 0
 

@@ -134,6 +134,25 @@ A successful download publishes hashes under `STAGE/.model/` before
 clearing the queue marker. Test with
 `uv run --offline python tools/environment/test_generate.py`.
 
+**Resume checks, Codex@mjapc, 2026-12-15.** `model.py` checks request,
+JPEG, URL and GLB hashes before reusing paid outputs. Stale or untracked
+paid work stops for inspection even with `--yes`. After inspection,
+`--only ref --redo ref` or `--only mesh --redo mesh` explicitly authorizes
+the corresponding new charge. Keep a reference and its URL together.
+
+For an archived GLB use `--only fit` (painted trees also need their
+reference). The first run without a fit record refits. Later runs compare
+the source, tree reference, turns, flip, fitted JSON or rig GLB, and
+texture. Keep passing the same fit options. Use `--redo fit` after
+changing fitter code. The flight mesh for `quetzalcoatlus_flight` packs
+as `pterosaur_flight`.
+
+For a new building fit the wrapper cleans the original once even if
+`cleaned.json` already names it. Use `--only fit,clean --redo clean` to
+repeat from a fresh texture. A missing or changed fit stops a clean-only
+or pack-only invocation. Check offline with
+`uv run --offline python tools/environment/test_resume.py`.
+
 Original finding follows. A new reference can leave an old mesh in place, and a new mesh can leave old fit JSON. `--redo fit` can replace a JPEG while [clean.py](../tools/environment/clean.py) still remembers its name in `cleaned.json`. Even `--redo clean` omits the cleaner’s `--force`.
 
 Record input and output hashes and fit options in the stage. Invalidate dependent results when their inputs change. Stop for explicit selection before a paid regeneration. Clean only a fresh uncleaned image, once. Keep a queue receipt for interrupted jobs and bound the polling time. Today `generate.call` retries submissions as well as reads, and `run` polls indefinitely. An ambiguous submission needs reconciliation before paying again.
