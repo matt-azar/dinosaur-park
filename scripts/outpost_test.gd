@@ -7,7 +7,7 @@ extends Node
 ## the helicopter, it comes down by the relay and boarding it ends the run; the
 ## lot is saved and read back. The old garage: its bay is open ground, the
 ## truck's three parts are found in it, fitted, and the truck drives out and
-## stops for a tree; it is saved where it was left, and a rescue puts it back.
+## stops for a tree; a save at the wheel loads it parked, and a rescue puts it back.
 ## Prints OUTPOSTTEST PASS.
 
 var failures: Array[String] = []
@@ -201,6 +201,7 @@ func _drive_out(delta: float) -> void:
 	truck.test_input = Vector2(0, 0)
 	_stage = -1
 	_check(truck.position.distance_to(_from) > 4.0, "it drives out of the bay (%.1f m)" % truck.position.distance_to(_from))
+	var saved := Outpost.to_dict()
 	_pl.interact()
 	_check(_pl.busy == "", "F gets him out")
 	truck.test_input = Vector2.INF
@@ -212,22 +213,21 @@ func _drive_out(delta: float) -> void:
 	map.tree[map.idx_v(ahead)] = 1
 	_check(truck.drive._solid(ahead), "a tree in its way stops it")
 	map.tree[map.idx_v(ahead)] = was
-	var d := Outpost.to_dict()
-	var json: Variant = JSON.parse_string(JSON.stringify(d))
-	var at := truck.position
-	Outpost.from_dict(json)
-	_check(Outpost.truck_fixed and Vector2(Outpost.truck_pos.x, Outpost.truck_pos.z).distance_to(Vector2(at.x, at.z)) < 0.1, "the truck is saved where he left it")
-	Outpost.truck = truck
-	_after_garage()
+	_after_garage(saved)
 
 
-func _after_garage() -> void:
+func _after_garage(d: Dictionary = Outpost.to_dict()) -> void:
 	var sites := Outpost.sites
 	var t: Dictionary
-	# Saved and read back.
-	var d := Outpost.to_dict()
+	var truck := Outpost.truck
 	var json: Variant = JSON.parse_string(JSON.stringify(d))
 	Outpost.from_dict(json)
+	if truck != null:
+		Outpost.truck = truck   # _show_truck retires the previous truck
+		Outpost._show_truck()
+		var loaded := Outpost.truck
+		_check(Outpost.truck_fixed and loaded.position.distance_to(truck.position) < 0.1, "the truck loads where he drove it")
+		_check(loaded.pilot == null and not loaded.is_processing(), "the loaded truck is parked")
 	Outpost.restore(_pl)
 	_check(Outpost.placed and Outpost.sites.size() == sites.size() and Outpost.have.size() == Outpost.PARTS.size() and Outpost.read.size() == (d["read"] as Array).size(),
 		"saved and read back")

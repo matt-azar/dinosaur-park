@@ -251,25 +251,30 @@ func _enter_tree() -> void:
 		all.append(self)
 
 
+func _ready() -> void:
+	# The fleet moves and draws crew vehicles, even when the owner rides along.
+	set_process(pilot != null)
+
+
 func _exit_tree() -> void:
 	all.erase(self)
 
 
 ## The system: every vehicle's tick, then every vehicle drawn (Sim slot
-## "vehicles", registered by Staff when the park is built). One stopped with
-## `set_process(false)` (tests, pictures) stands as it is.
+## "vehicles", registered by Staff when the park is built). The seating
+## previews disable the node to hold it still.
 class Fleet extends RefCounted:
 	func sim_tick(dt: float) -> void:
 		var i := 0
 		while i < Vehicle.all.size():
 			var v := Vehicle.all[i]
 			i += 1
-			if v.is_processing() and not v.is_queued_for_deletion() and v.drive != null:
+			if v.can_process() and not v.is_queued_for_deletion() and v.drive != null:
 				v.sim_tick(dt)
 
 	func draw_frame(delta: float, alpha: float) -> void:
 		for v in Vehicle.all:
-			if v.is_processing() and v.drive != null:
+			if v.can_process() and v.drive != null:
 				v.draw_frame(delta, alpha)
 
 
@@ -469,6 +474,7 @@ func crew_word() -> String:
 func take_over(pl: Player) -> String:
 	var doing := busy_with()
 	pilot = pl
+	set_process(true)
 	_parked = false
 	_berthed = false   # he drives it out of the garage himself (its bay is still its own: Drive.berth)
 	_docking = false
@@ -492,6 +498,7 @@ func take_over(pl: Player) -> String:
 ## on with what it was doing.
 func hand_back() -> void:
 	pilot = null
+	set_process(false)
 	_ease.reset()
 	_calm = false
 	_show_aboard()

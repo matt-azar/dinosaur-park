@@ -687,7 +687,7 @@ func _fly_test() -> void:
 
 
 # --- Driving (--drivetest, with --demo) -----------------------------------------------
-# The owner takes the wheel of an idle ranger jeep (F), drives, steers, stops and
+# The owner takes the wheel of an idle ranger jeep (E), backs out while paused, drives, steers, stops and
 # gets out, and the jeep goes home by itself; then takes a paramedic's buggy
 # off a call (the paramedic says so), drives it away, hands it back, and the
 # guest is still treated; leaving walk mode at the wheel hands back too.
@@ -755,7 +755,8 @@ func _drive_test() -> void:
 			s["idle"] = jeep.busy_with() == ""
 			pl.take_wheel()
 			s["aboard"] = pl.busy == "drive" and jeep.pilot == pl and pl.reply.contains("all yours")
-			# He backs it out of the garage first.
+			s["resume_speed"] = Game.speed
+			Game.set_speed(0.0)
 			s["in"] = map.building_at(jeep.cell()) == jeep.home
 			s["h_in"] = jeep.drive.heading
 			jeep.test_input = Vector2(-1, 0)
@@ -765,9 +766,10 @@ func _drive_test() -> void:
 			if not clear and since < 600:
 				return
 			jeep.test_input = Vector2.ZERO
-			s["backed"] = clear and absf(angle_difference(float(s["h_in"]), jeep.drive.heading)) < 0.05
+			s["backed"] = Game.speed == 0.0 and clear and absf(angle_difference(float(s["h_in"]), jeep.drive.heading)) < 0.05
 			if not jeep.can_get_out() and since < 900:
 				return
+			Game.set_speed(s["resume_speed"])
 			# Facing open ground: no vehicle drives through a fence (2026-12-13).
 			jeep.drive.heading = _open_heading(jeep)
 			s["from"] = jeep.position
@@ -834,7 +836,7 @@ func _drive_test() -> void:
 				return
 			var ok: bool = s["prompt"] and s["idle"] and s["aboard"] and s["in"] and s["backed"] and float(s["speed"]) > 5.0 and float(s["drove"]) > 12.0 and float(s["turned"]) > 0.3 \
 				and s["with"] and s["dry"] and s["out"] and s["home"] and s["called"] and s["warned"] and s["took"] and s["left"] and seen and med.lost == 0
-			print("DRIVETEST %s (prompt %s, idle %s, at the wheel %s, in its garage %s, backed out straight %s; %.1f m/s, drove %.0f m, turned %.2f rad, player and camera with it %s, on dry ground %s; out %s, jeep went home into its bay %s; paramedic on a call %s, warned %s, taken %s, handed back on leaving walk mode %s, guest still seen to %s after %.0f s, lost %d)" % [
+			print("DRIVETEST %s (prompt %s, idle %s, at the wheel %s, in its garage %s, backed out straight while paused %s; %.1f m/s, drove %.0f m, turned %.2f rad, player and camera with it %s, on dry ground %s; out %s, jeep went home into its bay %s; paramedic on a call %s, warned %s, taken %s, handed back on leaving walk mode %s, guest still seen to %s after %.0f s, lost %d)" % [
 				"PASS" if ok else "FAIL", s["prompt"], s["idle"], s["aboard"], s["in"], s["backed"], s["speed"], s["drove"], s["turned"], s["with"], s["dry"], s["out"], s["home"],
 				s["called"], s["warned"], s["took"], s["left"], seen, since / 60.0, med.lost])
 			get_tree().quit()
@@ -1430,13 +1432,19 @@ func _seat_test() -> void:
 		if v == null:
 			continue
 		var seat: Vector3 = v._body.global_transform * Seating.eye(v.kind, Seating.plan(v.kind)["driver"])
+		if v.is_processing():
+			fails.append("%s: processing before takeover" % v.kind)
 		owner.take_controls(v)
+		if not v.is_processing():
+			fails.append("%s: no frame callback at the wheel" % v.kind)
 		v._show_aboard()
 		if v.pilot != owner or v._driver.visible or v._crew == null or not v._crew.visible:
 			fails.append("%s: the driver did not move over for the owner" % v.kind)
 		if v.driver_eye().distance_to(seat) > 0.05:
 			fails.append("%s: the owner is not in the driver's seat" % v.kind)
 		owner.leave_controls()
+		if v.is_processing():
+			fails.append("%s: still processing after handback" % v.kind)
 		v._show_aboard()
 		if not v._driver.visible or v._crew.visible:
 			fails.append("%s: the driver did not take the wheel back" % v.kind)
@@ -1488,7 +1496,7 @@ func _seat_look() -> void:
 		Game.player.take_controls(v)
 		v.test_input = Vector2.ZERO
 	else:
-		v.set_process(false)
+		v.process_mode = Node.PROCESS_MODE_DISABLED
 	print("SEATS %s at %s cell %s heading %.2f, %d aboard" % [kind, v.position, Game.map.world_to_cell(v.position), v.rotation.y, v.aboard()])
 
 
@@ -1547,7 +1555,7 @@ func _door_look(bus: Vehicle, n: int) -> void:
 	_waiting(stop, maxi(2, n / 2), bus.global_transform * Vector3(-4.6, 0, 0.5))
 	bus._stop = stop
 	bus.hold_door = String(_args["seats"]).split(",").has("open")
-	bus.set_process(false)
+	bus.process_mode = Node.PROCESS_MODE_DISABLED
 	bus._call_at(stop)
 	_door_bus = bus
 	print("SEATS bus at its stop, cell %s (stop at %s, path cell %s), heading %.2f: %d walking" % [road, stop.origin, Game.staff.stop_walk_cell(stop), bus.rotation.y, bus._doors.size()])
