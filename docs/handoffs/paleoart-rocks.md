@@ -1,12 +1,12 @@
 # Placed rocks at walking distance (codex-19)
-Status: open
+Status: done
 
 ## Done
 
 - fb4f0df claimed placed rocks.
 - 6dab0ef captured the five original shapes. Low shows smooth gradients over angular silhouettes. Medium stretches the masonry speckles over the slab edge.
 
-- Rebuilt all five profiles and painted a tiled stone layer. Updated the art audit.
+- b5c9bcb rebuilt all five profiles and painted a tiled stone layer. Updated the art audit.
 
 ## Measured
 
@@ -37,13 +37,12 @@ ParkVisuals stayed at 0.03 ms in all four runs. Rock draws for overview, exhibit
 
 - Before changes, `tools/test/run_all.sh -q -j 4` passed 17/17.
 - After changes, `tools/test/run_all.sh -q -j 4` passed 17/17 and `tools/test/run_all.sh -j 4 -k "terraintest|maptest|brushtest|scenerytest|icontest"` passed 5/5.
-
 - Clean `godot --headless --path . --import`. The full `TICKS 600` lines from `godot --headless --path . --fixed-fps 60 -- --demo --ticks=600` match byte for byte (habits=2449229189, money=252300).
 - `godot --headless --path . "$S/verify.tscn"` passed 800 checks of preview geometry, tint, normals, layer selection, triangle counts and builder material across all shapes and sizes. The picture harness checked triangle area and winding.
+- `flock ~/.cache/dinopark-agents/suite.lock tools/test/run_all.sh -j 4` passed 117/117 in 8 min 42 s on b5c9bcb.
 
 ## Left
 
-- Run the locked full suite.
 - The field grid places a tree through an outcrop in both versions. Placement is unchanged. Deep tree shadows obscure fine detail.
 - Rendercount reports one resource still in use at exit before and after. No errors in the capture runs.
 - The map note still names S_STONE for placed rocks. Update it to S_STRATA when folding this handoff. The baked build icon also predates this change. Both are outside the assigned files.
