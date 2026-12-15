@@ -164,7 +164,7 @@ Suits: Codex
 What is done is in `docs/tooling-review.md` (codex-39 to codex-44); take the next items it ranks.
 
 ### item-13 · Living Paleoart: the next batch from the audit list
-State: open
+State: claimed 2026-12-15 · Codex@dellpc
 Needs: gpu
 Suits: Codex
 
