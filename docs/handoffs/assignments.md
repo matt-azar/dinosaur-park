@@ -80,7 +80,7 @@ Matt, 21:51 UTC: Codex has shown it knows its way around this codebase, so it ge
 ## Codex
 
 Task: codex-29
-Status: ready
+Status: claimed
 
 **Playtest, item 6 of Matt’s overnight list.** Follow item 6 in full on dellpc, including isolated XDG folders, locked sessions, pictures, clips and ranked findings. Claim `docs/playtest/2026-12-15-codex.md` as the report and handoff and any playtest drivers before editing. Check which missions have landed and list any still pending. For any clear bug fixes in your area, claim files first, run import, quick and relevant tests, then the locked full suite at four jobs.
 
