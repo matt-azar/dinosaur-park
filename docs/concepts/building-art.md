@@ -9,3 +9,40 @@ Part of the project notes: `CLAUDE.md` is the core and its index says which file
 - Buildings share a cached mesh per type. Generated landmarks, shops and feeders use ParkArt. Other buildings use the builder functions and shared furniture atlas. Front is +Z, centered inside the unrotated footprint. See `tools/environment/README.md` for fleet, foliage, fence and building asset preparation. Use `--buildingtris` and `--vehicletris` to check actual indexed triangle counts.
 - Hidden building types (`"hidden": true`) load but are not offered (`entrance_small`). The old 4 x 3 hotel is gone (Matt, 2026-12-09): version 1 saves no longer load.
 - Guest paths and plazas (Matt requested calmer paving on 2026-12-15 UTC, Codex chose limestone pending review). `Tex._paving` paints 24 flags per 4 m square with broken sand joints. The terrain shader carries the same pavement across junctions and adds a continuous gravel-colored edge on exposed sides. The Path tool uses `BuildGlyph` and the baked `g_path.png`. Check with `--demo --bakeicons --only=g_path`, import, then `--demo --icontest`.
+
+## Close views of the reserve truck and park attractions
+
+Codex measured these changes on 2026-12-15 with Godot 4.7 and the GTX 1660 Ti on `dellpc`. For each revision, remove the assembled object with RenderCount and measure the difference in a settled view. Draw counts stayed fixed. Medium includes shadows. Use the isolated views for costs because subtracting whole groups in the showcase sometimes gave negative counts.
+
+| Object and local capture scene | Scene flags | Low draws | Low triangles, old → new | Medium draws | Medium triangles, old → new |
+|---|---|---:|---:|---:|---:|
+| Old truck, `truck34` | `--stock --reserve --ruins=garage,drive` | 2 | 10,574 → 12,054 | 3 | 20,140 → 23,100 |
+| Viewing Tower, `tower35` | `--demo --decks` | 2 | 3,232 → 4,156 | 4 | 6,464 → 8,312 |
+| Viewing Platform, `platform36` | `--demo --decks` | 2 | 1,298 → 1,200 | 4 | 2,596 → 2,400 |
+| Balloon field, `field37` | `--demo --balloons --cam=139,10,0,0.7,10` | 3 | 6,702 → 8,002 | 9 | 20,106 → 24,006 |
+| Grand Garden, `garden38` | `--demo --grand --cam=139,10,0,0.7,10` | 4 | 26,876 → 28,476 | 12 | 80,628 → 85,428 |
+
+- The [truck bake](../../tools/environment/README.md) reads axle positions from `WheelSet.FIT`. Only concentric steel sections belong on the stationary shell. The rolling cap and shoulder stay exposed. The painted glass is opaque. The close shell grew from 9,566 to 11,046 triangles and 241,783 to 261,506 bytes. Wheels still cost 1,008 triangles in one draw and the distant shell still has 2,600 triangles.
+- The tower and reserve lookout share the same frame. Thicken the stair planks downward to preserve the tread tops. On the platform, leave the front beam open at the stairs. Check all 32 tread corners against the eight Walkway steps with `surface_get_arrays` because `get_faces` rounds coordinates. The full platform fell from 4,545 to 2,687 triangles on two surfaces. The table uses the reduced roof visible from the approach.
+- Keep the camera rig over the 8 m balloon field when measuring. Following a balloon can switch out the near mesh. The gate stays open to the basket, the mat fills the 4 cm gap and the fan and windsock stay still. The docked balloon casts a dark shadow on Medium.
+- The garden keeps its 24 path cells, seating and 17.9 m square bounds. A low rosette faces taller aloe spikes at each entrance. Leaves reach 1.4 m from the center of a 3.9 m bed. Backlighting darkens them and the small flowers merge at strategy distance.
+
+### Repeating the comparisons
+
+The scenes are local to `dellpc`. Copy the named `.gd` and `.tscn` pair from `~/.cache/dinopark-agents/shots/codex-N/` into the clone's ignored `.godot/` folder, where N is the number in the scene name. Set `OUT` to an existing image folder. With isolated user folders and the GPU and suite locks, run the following at presets 0 and 1. Use 220 frames for the first three scenes and 250 for the last two.
+
+```sh
+./play --disable-vsync --fixed-fps 60 res://.godot/SCENE.tscn -- FLAGS --nohud --frames=FRAMES --speed=0 --preset=PRESET
+```
+
+For the corresponding simulation checks, use the scene flags without the camera and run `godot --headless --path . --fixed-fps 60 -- FLAGS --ticks=600`. Each pair produced identical `TICKS` lines. Local `./play --disable-vsync -- FLAGS --framecost=1000` runs used no camera override except `--cam=163,42,0.3,0.68,21` for the garden. One pair per preset cannot establish a speed change.
+
+| Median frame time in ms | Low, old → new | Medium, old → new |
+|---|---:|---:|
+| Old truck | 5.42 → 4.99 | 6.01 → 5.84 |
+| Viewing Tower | 4.12 → 4.05 | 4.71 → 4.64 |
+| Viewing Platform | 4.25 → 4.08 | 4.65 → 4.61 |
+| Balloon field | 3.30 → 3.33 | 4.25 → 4.19 |
+| Grand Garden | 3.21 → 2.99 | 3.48 → 3.72 |
+
+Run `tools/test/run_all.sh -j 4 -k 'outposttest|drivetest|walktest|viewtest|interiortest|balloontest|scenerytest'` for the related gameplay checks.

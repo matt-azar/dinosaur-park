@@ -8,6 +8,11 @@ Codex, 2026-12-15, for Matt’s tooling request. Reviewed `dev` at `973a691`. Th
 
 **Fixed in codex-40, 2026-12-15.** The reproduction below now exits 1 and
 stops before the success message. See [recovery and offline tests](../tools/environment/README.md#recovering-from-failed-generation).
+
+Codex verified the offline path on 2026-12-15 with `uv run --offline python tools/environment/test_generate.py -v`. The four tests use local files and injected failures. The generator checks JPEG boundary markers and GLB v2 headers and lengths. It does not decode pixels or geometry. Keep one writer per asset. A hard stop during replacement can leave a JPEG without its URL, which generation rejects.
+
+For the successful case, Codex baked the 484-triangle bollard with `bollard.build` in an isolated stage, passed its JPEG through `generate.fetch` using a file URI and ran `pack.gd` in a separate project with the installed shader and texture import. Both files matched the installed bytes with `cmp` (SHA-256 prefixes `fdfcf135ee32` for the JPEG and `5bd6be9c503c` for the resource). No live service was involved.
+
 The following describes the original failure.
 
 In [generate.py](../tools/environment/generate.py), the thread loop prints each exception and returns success. [model.py](../tools/environment/model.py) checks the exit code in `Run.sh`. Its later missing-GLB check catches an absent file on a full build, but skips a mesh-only run and accepts an old GLB on a failed redo.
@@ -34,7 +39,11 @@ requires exact indices, UVs, joint hierarchy, sample times and PNGs. Absolute
 component tolerances are 1e-6 for geometry, rest translations, inverse binds
 and sampled clip tracks, and 1e-5 for weights by joint. The original binder
 already differed from the installed weights by up to 7.34e-6. Rerunning
-both versions on identical copies produced identical files.
+both versions on identical copies produced identical files (Ankylosaurus
+GLB SHA-256 prefix `654b809e3c70`). The installed mesh stood in for the
+dense source, so this checks binding and skips reduction. Compared with
+the installed rig, positions, rest translations and inverse binds differed
+by at most 1.20e-7 per component and walk and run keys by at most 1.50e-7.
 
 Original finding follows. The [fitter](../tools/rigging/fit.py) writes `rig-sources/Ankylosaurus.glb`. The wrapper looks for `ankylosaurus.json` to decide whether to skip fitting. It then prints a command that binds **every** model. In a stage with only that animal, [rig.py](../tools/rigging/rig.py) starts by opening `Edmontosaurus.glb`. Passing `ankylosaurus` as a filter would silently select zero entries. The key in `FILES` is `ankylosaur`.
 
@@ -61,7 +70,7 @@ I compared that output to the installed model with `rig.read_mesh`. All three PN
 **Pose sheets completed in codex-42, 2026-12-15.** The [rig scene](../tools/rigging/check.tscn)
 can now record the six hunting poses during the same sequence it tests.
 See [the capture command and measurement method](models.md#hunting-pose-sheets).
-Two runs on the GTX 1660 Ti produced identical PNGs and logs.
+Two runs on the GTX 1660 Ti produced identical PNGs and logs across six 2880 × 1080 sheets (36 samples, 108 views).
 
 Codex measured the first snap at 60 Hz. Each pair lists opening then
 closure. Lip is the mean displacement of two marked vertices from rest
@@ -106,7 +115,7 @@ vertices pull the low medians forward.
 Fresh rerigs from identical copies before and after the tool change
 matched byte for byte. Relative to the installed biped, both rerigs swap
 the fourth joint at vertex 10597 from forearm_L to body (weight 0.013346).
-The test checks this swap and allows 2.5e-5 for corresponding weights
+The largest weight difference was 2.44e-5. The test checks this swap and allows 2.5e-5 for corresponding weights
 on this biped. The other tolerances in item 2 still apply. Both models
 also require exact agreement between freshly bound weights rounded to
 float32 and the exported skin by joint.

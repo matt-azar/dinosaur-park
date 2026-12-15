@@ -49,7 +49,7 @@ Recheck with `--demo --menutest` and `--demo --scrolltest --hovertest`. For pict
 
 ### HUD icons (Codex, 2026-12-14, codex-9; the look awaits Matt)
 
-`IconButton.PATHS` holds one SVG path per symbol. Use the window kind as the key for a dock entry. The adviser key `paleo` shares the Paleontology bone. The first use rasterizes a white mask at 36 px for an 18 px slot. Godot's Button handles layout and applies the `PlateIcon` theme colors on hover, press and disable. Keep icon-only buttons centered. The count still tops out at 9. Measured on dellpc (codex-9): HUD time unchanged (0.47 to 0.46 ms on the showcase with 1,000 guests), draws per shot within the counter's noise. Since 2026-12-15 the dock is icons only (see Less intrusive panes).
+`IconButton.PATHS` holds one SVG path per symbol. Use the window kind as the key for a dock entry. The adviser key `paleo` shares the Paleontology bone. The first use rasterizes a white mask at 36 px for an 18 px slot. Godot's Button handles layout and applies the `PlateIcon` theme colors on hover, press and disable. Keep icon-only buttons centered. The count still tops out at 9. Measured on dellpc (codex-9): HUD time unchanged (0.47 to 0.46 ms on the showcase with 1,000 guests), draws per shot within the counter's noise. Since 2026-12-15 the dock starts with icons only and can show labels (see Less intrusive panes).
 
 Check `--demo --window=research` at each interface size, especially the gap between the badge and Paleontology, the Achievements label, and the pressed speed and map toggles. Use `--demo --keytest`, `--demo --menutest`, `--demo --speed=4 --maptest` and `--demo --scrolltest --hovertest` for controls.
 
@@ -78,6 +78,8 @@ Matt (2026-12-15): "The UI panes in general feel too intrusive", then "rounded c
 - **Hide the interface:** `hide_ui` (F1 by default, in the Controls tab) hides everything under the Hud's root, `Hud.toggle_interface`; a note says which key brings it back and fades after about three seconds.
 - `--demo --scrolltest --hovertest` also checks the map header shows on pointing and hides after, that the Goals window is exactly as tall as its rows and that the dock's arrow shows and hides the names, the dock's width going to over 120 px and back under 60, with the window following (the suite's `scrolltest` line; `--scrolltest` alone still quits at frame 400, with `--hovertest` at 420).
 - My choices, not confirmed by Matt: 0.92 paper, the 8 px radius, the dock starting as icons only, the window's top edge at 64 px, F1.
+- Still open for Matt’s review (2026-12-15). The build flyout has two rows of 60 px pictures and a hint line. Together with the dock and map it covers about a third of the screen. Windows remain 560 px wide. If Matt approves the panel treatment, record the 8 px corners and 92% paper opacity in the [art guide](../art-direction.md).
+- Check the panes with `tools/test/run_all.sh -k 'scrolltest|keytest|menutest|managertest|maptest|icontest|achievetest|paleo|measuretest'`.
 
 
 ## Build instructions in tiled windows (Codex, 2026-12-15)
