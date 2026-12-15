@@ -42,9 +42,21 @@ Omitting the keys binds all twelve. A bad name anywhere in the list stops
 the fitter or binder before any writes. Run the offline regression with
 `uv run --offline --with numpy --with scipy --with pillow python tools/rigging/test_selection.py`.
 It binds a single fitted fixture and rerigs a separate copy of the installed
-Ankylosaurus. The comparison covers every walk and run keyframe and every
+Ankylosaurus and Thescelosaurus. The comparison covers every walk and run keyframe and every
 vertex weight by joint. See [the review](tooling-review.md#2-make-a-single-dinosaur-fit-lead-to-a-single-usable-rig)
 for tolerances.
+
+## Reviewing the rest binding
+
+Codex, 2026-12-15. The fitter prints one row per foot in binder order.
+R and L refer to the animal. A quadruped has hind then front pairs.
+Each vertex in the bottom 4% of the height goes to the nearest authored
+`FEET` point in normalized X,Z. This also works when both feet lie on
+one side of the bounding box. The median and sample count describe
+the low mesh, including toes. A raised foot may have no samples, which
+prints a warning and leaves the fitted GLB usable. Treat the estimates
+as a guide for checking the silhouette. The grouping depends on the
+landmarks and cannot independently establish their correctness.
 
 ## Hunting pose sheets
 

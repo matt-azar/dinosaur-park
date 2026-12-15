@@ -18,7 +18,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "environment"))
-from rig import read_mesh
+from rig import FEET, FILES, foot_tags, read_mesh
 from simplify import simplify
 
 # name -> (rig.FILES name, length nose to tail in meters[, the way the source faces])
@@ -30,6 +30,28 @@ SPECS = {
     "quetzalcoatlus": ("Quetzalcoatlus", 5.2),
 }
 TRIANGLES = 40000
+
+
+def foot_samples(model, v):
+    """Group the lowest 4% by nearest authored foot in normalized X,Z.
+    Both feet can lie on one side of the bounding box (Deinonychus).
+    """
+    span = np.ptp(v, axis=0)
+    if np.any(span <= 0) or not np.isfinite(span).all():
+        raise ValueError(f"{model}: invalid mesh bounds for foot estimates")
+    unit = (v - v.min(0)) / span
+    low = unit[unit[:, 1] < 0.04][:, [0, 2]]
+    nearest = np.linalg.norm(low[:, None] - FEET[model], axis=2).argmin(axis=1)
+    for i, (tag, landmark) in enumerate(zip(foot_tags(model), FEET[model], strict=True)):
+        samples = low[nearest == i]
+        estimate = np.median(samples, axis=0) if len(samples) else None
+        yield tag, landmark, len(samples), estimate
+
+
+def report_feet(model, samples):
+    for tag, (x, z), count, estimate in samples:
+        result = "WARNING no low vertices" if estimate is None else "(%.3f, %.3f)" % tuple(estimate)
+        print(f"  {model} foot_{tag} FEET ({x:.3f}, {z:.3f})  low median {result}  n={count}")
 
 
 def fit(stage, out, name):
@@ -47,13 +69,9 @@ def fit(stage, out, name):
     v[:, 1] -= v[:, 1].min()
     v[:, 0] -= (v[:, 0].min() + v[:, 0].max()) / 2
     assert len(v) < 65536, len(v)
-    lo, span = v.min(0), np.ptp(v, axis=0)
-    low = (v[v[:, 1] < 0.04 * span[1]] - lo) / span
-    for side in ("-X", "+X"):
-        part = low[(low[:, 0] < 0.5) == (side == "-X")]
-        cut = (part[:, 2].min() + part[:, 2].max()) / 2
-        for label, legs in (("hind", part[part[:, 2] < cut]), ("front", part[part[:, 2] >= cut])):
-            print("  %s %s foot (%.2f, %.2f)" % (side, label, np.median(legs[:, 0]), np.median(legs[:, 2])))
+    span = np.ptp(v, axis=0)
+    key, = [k for k, source in FILES.items() if source == species]
+    report_feet(key, foot_samples(key, v))
     binary = bytearray()
     views, accessors = [], []
 

@@ -113,12 +113,34 @@ class SelectionTest(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in self.output.iterdir()),
                          sorted([installed.name] + [f"ankylosaur_{s}.png" for s in ("albedo", "normal", "orm")]))
 
+    def test_feet(self):
+        for key, tags in (("thescelosaur", ["R", "L"]),
+                          ("ankylosaur", ["hind_R", "hind_L", "front_R", "front_L"])):
+            v = rig.read_mesh(Path("assets/models") / f"{key}.glb")[1]
+            rows = list(fit.foot_samples(key, v))
+            self.assertEqual([row[0] for row in rows], tags)
+            self.assertEqual(sum(row[2] for row in rows), np.sum(v[:, 1] < v[:, 1].min() + .04 * np.ptp(v[:, 1])))
+            for _, _, count, estimate in rows:
+                self.assertGreater(count, 0)
+                self.assertTrue(np.isfinite(estimate).all())
+
+        # Only the right hind foot reaches the ground.
+        v = np.array([[0, 1, 0], [1, 1, 1], [.2, 0, .51], [.22, .03, .53]])
+        rows = list(fit.foot_samples("ankylosaur", v))
+        np.testing.assert_allclose(rows[0][3], [.21, .52])
+        self.assertEqual([row[2:] for row in rows[1:]], [(0, None)] * 3)
+
     def test_rerig_copy(self):
-        installed = Path("assets/models/ankylosaur.glb")
+        for key in ("ankylosaur", "thescelosaur"):
+            with self.subTest(key=key):
+                self.compare_rerig(key)
+
+    def compare_rerig(self, key):
+        installed = Path("assets/models") / f"{key}.glb"
         original, v, normals, uv, indices, _ = rig.read_mesh(installed)
         for name in [installed.name] + [image["uri"] for image in original["images"]]:
             shutil.copyfile(installed.parent / name, self.stage / name)
-        command(rig.__file__, "--rerig", self.stage, "ankylosaur")
+        command(rig.__file__, "--rerig", self.stage, key)
         rebuilt = self.stage / installed.name
         doc, v2, normals2, uv2, indices2, _ = rig.read_mesh(rebuilt)
         self.assertEqual(original["images"], doc["images"])
@@ -135,18 +157,33 @@ class SelectionTest(unittest.TestCase):
         self.assertEqual(original["nodes"], doc["nodes"])
         self.assertEqual(clips.keys(), clips2.keys())
         self.assertEqual({key[0] for key in clips}, {"walk", "run"})
-        for key, (times, _) in clips.items():
-            np.testing.assert_array_equal(times, clips2[key][0])
-        # Weight falloff amplifies rounding of float32 positions. The original
-        # binder also differs from the installed weights by up to 7.34e-6.
+        for track, (times, _) in clips.items():
+            np.testing.assert_array_equal(times, clips2[track][0])
+        # On the biped even the original rerig changes which fourth joint
+        # survives rounding. Compare the packed result to this exact bind.
+        grounded = v.copy()
+        grounded[:, 1] -= grounded[:, 1].min()
+        *_, ids, values = rig.bind_rest(key, grounded, indices)
+        expected = np.zeros_like(weights)
+        np.put_along_axis(expected, ids, values.astype(np.float32), axis=1)
+        np.testing.assert_array_equal(expected, weights2)
+        print(key, "installed weight delta", np.max(np.abs(weights - weights2)))
+        if key == "ankylosaur":
+            np.testing.assert_allclose(weights, weights2, atol=1e-5, rtol=0, equal_nan=False)
+        else:
+            # The baseline swaps forearm_L for body at vertex 10597 only.
+            changed = np.flatnonzero(((weights > 0) != (weights2 > 0)).any(axis=1))
+            np.testing.assert_array_equal(changed, [10597])
+            self.assertGreater(weights[10597, 18], 0)
+            self.assertGreater(weights2[10597, 0], 0)
+            weights[10597, [0, 18]] = weights[10597, [18, 0]]
+            np.testing.assert_allclose(weights, weights2, atol=2.5e-5, rtol=0, equal_nan=False)
         for label, a, b in (("positions", v, v2), ("normals", normals, normals2),
                             ("rest", rest, rest2), ("inverse binds", binds, binds2),
-                            ("weights", weights, weights2),
                             ("clips", np.concatenate([clips[k][1].ravel() for k in clips]),
                              np.concatenate([clips2[k][1].ravel() for k in clips]))):
             print(label, "max delta", np.max(np.abs(np.subtract(a, b))))
-            tolerance = 1e-5 if label == "weights" else 1e-6
-            np.testing.assert_allclose(a, b, atol=tolerance, rtol=0, equal_nan=False)
+            np.testing.assert_allclose(a, b, atol=1e-6, rtol=0, equal_nan=False)
 
 
 if __name__ == "__main__":

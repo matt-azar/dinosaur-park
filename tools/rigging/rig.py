@@ -226,6 +226,10 @@ FEET = {
 }
 
 
+def foot_tags(model):
+    return ("R", "L") if len(FEET[model]) == 2 else ("hind_R", "hind_L", "front_R", "front_L")
+
+
 def skeleton(model, v):
     lo = v.min(0)
     span = np.ptp(v, axis=0)
@@ -274,10 +278,9 @@ def skeleton(model, v):
     jaw_tip[1] -= span[1] * 0.05
     bone("jaw", "head", hinge, jaw_tip)
     legs = []
-    for i, (x, z) in enumerate(FEET[model]):
+    for i, (tag, (x, z)) in enumerate(zip(foot_tags(model), FEET[model], strict=True)):
         front = i >= 2
         side = ["R", "L"][i % 2]
-        tag = (("front_" if front else "hind_") if len(FEET[model]) == 4 else "") + side
         anchor = chest if front else hip
         start = anchor.copy()
         # Hips and shoulders the same distance either side of the spine.
@@ -533,6 +536,17 @@ def calm_hide(v, normals, uv, indices, keep, textures, smooth, blend, mute, fine
     return v, normals, out
 
 
+def bind_rest(model, v, indices):
+    """Center grounded vertices in place. Joints and segments stay in source coordinates."""
+    joints, segments, legs = skeleton(model, v)
+    # Put the gameplay pivot at the hips rather than halfway along a long tail.
+    center = joints["body"][1].copy()
+    center[1] = 0
+    v -= center
+    ids, weights = bind(v + center, indices, segments)
+    return joints, segments, legs, center, ids, weights
+
+
 def write_model(model, path, output, rigged=False):
     doc, v, normals, uv, indices, images = read_mesh(path)
     if rigged:
@@ -573,12 +587,7 @@ def write_model(model, path, output, rigged=False):
     if calmed or not rigged:
         for suffix, img in textures.items():
             img.save(output / f"{model}_{suffix}.png")
-    joints, segments, legs = skeleton(model, v)
-    # Put the gameplay pivot at the hips rather than halfway along a long tail.
-    center = joints["body"][1].copy()
-    center[1] = 0
-    v -= center
-    ids, weights = bind(v + center, indices, segments)
+    joints, segments, legs, center, ids, weights = bind_rest(model, v, indices)
     names = list(joints)
     binary = bytearray()
     views, accessors = [], []
