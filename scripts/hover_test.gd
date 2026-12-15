@@ -81,11 +81,12 @@ func _look() -> void:
 			hud._dock_toggle.pressed.emit()   # the dock widens to show the names
 		412:
 			var b: Button = hud._dock["park"]
-			_result("dock names", Settings.dock_labels and b.text == "Park" and hud._window.position.x >= hud._dock_panel.get_rect().end.x)
+			_result("dock names (%d px)" % hud._dock_panel.size.x, Settings.dock_labels and b.text == "Park" and hud._dock_panel.size.x > 120.0 \
+				and hud._window.position.x >= hud._dock_panel.get_rect().end.x)
 			hud._dock_toggle.pressed.emit()
 		414:
-			_result("dock icons", not Settings.dock_labels and (hud._dock["park"] as Button).text == "" \
-				and hud._window.position.x < hud._dock_panel.position.x + 80.0)
+			_result("dock icons (%d px)" % hud._dock_panel.size.x, not Settings.dock_labels and (hud._dock["park"] as Button).text == "" \
+				and hud._dock_panel.size.x < 60.0 and hud._window.position.x < hud._dock_panel.position.x + 70.0)
 			print("HOVERTEST %s (%s)" % ["PASS" if _ok else "FAIL", ", ".join(_results)])
 	if _panel != null and _frame - _aimed >= 2:
 		_check()

@@ -800,9 +800,11 @@ func _apply_scale() -> void:
 	_root.position = Vector2.ZERO
 	_root.size = Vector2(get_viewport().get_visible_rect().size) / s
 	_dock_labels()
-	# Leave the status strip clear even at Larger on a short screen.
+	# Leave the status strip clear even at Larger on a short screen. Sized
+	# afresh: a panel grows to fit by itself but never shrinks back.
 	var dock_h := _dock_panel.get_combined_minimum_size().y
-	_dock_panel.position.y = maxf(64.0, (_root.size.y - dock_h) * 0.5 - DOCK_RAISE)
+	_dock_panel.position = Vector2(10.0, maxf(64.0, (_root.size.y - dock_h) * 0.5 - DOCK_RAISE))
+	_dock_panel.reset_size()
 	_fit_messages()
 	# Shift the build row only as far as the corner tools require.
 	var width := _root.size.x
@@ -997,14 +999,23 @@ var _dock_toggle: IconButton   # at the dock's foot: names shown or icons only
 func _build_dock(root: Control) -> void:
 	var p := PanelContainer.new()
 	_dock_panel = p
-	p.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
-	p.offset_left = 10
-	# A little above the middle: the bottom left corner is the advisers'.
-	p.grow_vertical = Control.GROW_DIRECTION_BOTH
+	# Placed and sized by _apply_scale: a little above the middle of the left
+	# edge (the bottom left corner is the advisers'), as wide as its buttons.
+	p.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	root.add_child(p)
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 2)
 	p.add_child(col)
+	# At the top, a plain arrow rather than a button like the windows' (Matt,
+	# 2026-12-15): widens the strip to show the names, and back.
+	_dock_toggle = IconButton.new("expand")
+	_dock_toggle.flat = true
+	_dock_toggle.add_theme_color_override("icon_normal_color", DIM)
+	_dock_toggle.add_theme_color_override("icon_hover_color", ACCENT)
+	_dock_toggle.add_theme_color_override("icon_pressed_color", ACCENT)
+	_dock_toggle.add_theme_color_override("icon_hover_pressed_color", ACCENT)
+	_dock_toggle.pressed.connect(func() -> void: Settings.set_value("dock_labels", not Settings.dock_labels))
+	col.add_child(_dock_toggle)
 	var entries := [
 		["park", "Park", "Ticket price, guest numbers and what brings guests in."],
 		["manager", "Manager", "Dave, your park manager and chief adviser: his advice, and a box to ask him anything (%s). A badge counts new important advice." % Keys.short("advice")],
@@ -1038,17 +1049,10 @@ func _build_dock(root: Control) -> void:
 		b.pressed.connect(func() -> void: _toggle_window(kind))
 		col.add_child(b)
 		_dock[kind] = b
-	var gap := Control.new()
-	gap.custom_minimum_size = Vector2(0, 4)
-	col.add_child(gap)
-	_dock_toggle = IconButton.new("expand")
-	_dock_toggle.pressed.connect(func() -> void: Settings.set_value("dock_labels", not Settings.dock_labels))
-	col.add_child(_dock_toggle)
 	_dock_labels()
 
 
-## The dock's right edge, right away after its names were shown or hidden
-## (its own size follows a frame later).
+## The dock's right edge.
 func _dock_right() -> float:
 	return _dock_panel.position.x + _dock_panel.get_combined_minimum_size().x
 
@@ -1064,7 +1068,8 @@ func _dock_labels() -> void:
 		b.custom_minimum_size = Vector2(DOCK_WIDE if names else DOCK_BUTTON, DOCK_BUTTON)
 	_dock_toggle.set_symbol("collapse" if names else "expand")
 	_dock_toggle.tooltip_text = "Icons only" if names else "Show the names"
-	_dock_toggle.custom_minimum_size = Vector2(DOCK_WIDE if names else DOCK_BUTTON, 24)
+	_dock_toggle.custom_minimum_size = Vector2(DOCK_BUTTON, 22)
+	_dock_toggle.size_flags_horizontal = Control.SIZE_SHRINK_END if names else Control.SIZE_SHRINK_CENTER
 
 
 # --- Speed (top right) -------------------------------------------------------
