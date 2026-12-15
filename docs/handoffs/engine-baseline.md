@@ -9,7 +9,7 @@ Items 1 to 4 of "First session" in `docs/engine-experiment.md`. No terrain fixtu
 - `4cc643f` Closed grok-8. Full suite on the checked library, 117 of 117, at game `83a658f`. Later commits do not touch grok-8's files. `docs/handoffs/checked-native.md` is `done`.
 - `2050463` Claimed this area.
 - `0df15e2` Pinned the tree. The game files match `2050463`. This file was the only addition.
-- This commit: the "Baseline (grok-9)" section in `docs/engine-experiment.md`, and this handoff.
+- `72917a0`: the "Baseline (grok-9)" section in `docs/engine-experiment.md`, and this handoff.
 
 ## Measured
 
