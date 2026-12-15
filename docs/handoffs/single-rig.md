@@ -1,10 +1,10 @@
 # Single dinosaur fit and bind · codex-41
-Status: open
+Status: done
 
 ## Done
 
 - `ff83e9d` claimed the tools and notes.
-- Fit and bind selection now checks generated names and runtime keys before writing, resumes from the fitted GLB, and prints a shell-quoted bind command for the selected species. Added offline regression tests and updated the recipe and review.
+- `2c6f037` Fit and bind selection now checks generated names and runtime keys before writing, resumes from the fitted GLB, and prints a shell-quoted bind command for the selected species. Added offline regression tests and updated the recipe and review.
 
 ## Measured
 
@@ -22,7 +22,9 @@ Status: open
 - `uv run --offline --with numpy --with scipy --with pillow python tools/rigging/test_selection.py -v` passed 4/4, covering all four generated species, fit resume and redo, unknown names alone and in mixed lists, isolated bind and rerig.
 - `uv run --offline python tools/environment/test_generate.py -v` passed 4/4.
 - `tools/test/run_all.sh -q -j 3` passed 17/17 before and after (100 s and 106 s). `tools/test/run_all.sh -j 3 -k rigtest` passed in 21 s.
+- `flock ~/.cache/dinopark-agents/suite.lock tools/test/run_all.sh -j 4` passed 122/122 in 9 min 3 s on `2c6f037` (run.B7UDSm).
 
 ## Left
 
-- Locked full suite pending. No paid requests, installed asset edits or gameplay changes.
+- Queued the hunting pose sheet from item 3 as codex-42. Binding overlays and foot estimates remain a separate part of that item.
+- No paid requests, installed asset edits or gameplay changes. Input hash invalidation remains in item 4.

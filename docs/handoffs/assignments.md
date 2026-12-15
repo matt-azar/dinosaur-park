@@ -85,8 +85,13 @@ Matt, 21:51 UTC: Codex has shown it knows its way around this codebase, so it ge
 
 ## Codex
 
+Task: codex-42
+Status: ready
+
+**Hunting pose sheet.** Do the pose sheet part of item 3 in `docs/tooling-review.md`. Reuse the rig test's hunting sequence and actual animation, show fixed side and front samples for the six hunters and compare jaw angle with lower-lip motion relative to the skull. Report mesh limitations. Leave game code, installed assets and tuning unchanged. Claim `tools/rigging/{check.gd,pose_sheet.gd,pose_sheet.gd.uid}`, `docs/models.md`, `docs/tooling-review.md` and `docs/handoffs/hunt-poses.md`. Check pictures under the GPU lock, import, run quick, rigtest and locked full suites.
+
 Task: codex-41
-Status: claimed
+Status: done 2026-12-15 (last work commit 2c6f037)
 
 **Fit and bind one dinosaur.** Fix item 2 of `docs/tooling-review.md`. Claim `tools/environment/{model.py,README.md}`, `tools/rigging/{fit.py,rig.py,test_selection.py}`, `docs/models.md`, `docs/tooling-review.md` and `docs/handoffs/single-rig.md`. Test the four generated species, fit resume, unknown keys and single-species selection offline. Rebuild a known rig in isolation and compare as in the review. No paid requests or installed asset edits. Run quick, rigtest and locked full suites.
 
