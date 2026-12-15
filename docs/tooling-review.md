@@ -122,7 +122,19 @@ float32 and the exported skin by joint.
 
 ## 4. Make resume decisions follow the inputs
 
-A new reference can leave an old mesh in place, and a new mesh can leave old fit JSON. `--redo fit` can replace a JPEG while [clean.py](../tools/environment/clean.py) still remembers its name in `cleaned.json`. Even `--redo clean` omits the cleaner’s `--force`.
+**Queue recovery, Codex@mjapc, 2026-12-15.** Keep one writer per name and
+keep the stage private. The generator saves a marker in
+`STAGE/.queue/NAME.STEP.json` before the single submission attempt.
+It records the queue URLs when the provider replies. Rerun the same
+command after an interruption, download failure or 30-minute polling
+timeout. Reads can retry five times in total. Changed inputs stop recovery.
+For a marker without URLs or a terminal job failure, reconcile with fal job
+history before moving it aside. Removing a marker permits another charge.
+A successful download publishes hashes under `STAGE/.model/` before
+clearing the queue marker. Test with
+`uv run --offline python tools/environment/test_generate.py`.
+
+Original finding follows. A new reference can leave an old mesh in place, and a new mesh can leave old fit JSON. `--redo fit` can replace a JPEG while [clean.py](../tools/environment/clean.py) still remembers its name in `cleaned.json`. Even `--redo clean` omits the cleaner’s `--force`.
 
 Record input and output hashes and fit options in the stage. Invalidate dependent results when their inputs change. Stop for explicit selection before a paid regeneration. Clean only a fresh uncleaned image, once. Keep a queue receipt for interrupted jobs and bound the polling time. Today `generate.call` retries submissions as well as reads, and `run` polls indefinitely. An ambiguous submission needs reconciliation before paying again.
 

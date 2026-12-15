@@ -7,7 +7,13 @@ Subjects are in prompts.json beside this file; LOOK is shared by all references.
 Look at STAGE/refs/NAME.jpg before paying for the mesh. The requests carry no
 key: the session's network adds the Authorization header ("Key ...") for
 queue.fal.run, or set FAL_KEY.
+
+Resume interrupted jobs with the same command. Keep the stage private and
+use one writer per name. An unanswered submission leaves a .queue marker.
+Check the provider's job history before moving the marker aside. Removing
+a marker permits a new charge. Never store credentials in the stage.
 """
+import hashlib
 import tempfile
 import json, os, sys, time, urllib.request, concurrent.futures as cf, pathlib
 # The stage folder (the first argument). Set in __main__ so model.py can import the wording and sets.
@@ -127,28 +133,95 @@ if os.environ.get('FAL_KEY'):
     HEADERS['Authorization'] = 'Key ' + os.environ['FAL_KEY']
 
 
-def call(url, body=None):
+POLL_SECONDS = 30 * 60
+
+
+def digest(path):
+    with path.open('rb') as f:
+        return hashlib.file_digest(f, 'sha256').hexdigest()
+
+
+def request_hash(model, body):
+    return hashlib.sha256(json.dumps([model, body], sort_keys=True).encode()).hexdigest()
+
+
+def write_json(path, value):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=path.parent) as folder:
+        temp = pathlib.Path(folder) / path.name
+        temp.write_text(json.dumps(value, sort_keys=True) + '\n')
+        temp.replace(path)
+
+
+def remaining(deadline):
+    seconds = deadline - time.monotonic()
+    if seconds <= 0:
+        raise TimeoutError('queue timeout, rerun the same command to resume')
+    return seconds
+
+
+def call(url, body=None, deadline=None):
+    # Never send the key to a different host specified in a saved receipt.
+    if not url.startswith('https://queue.fal.run/'):
+        raise ValueError('unexpected queue URL')
     req = urllib.request.Request(url, data=json.dumps(body).encode() if body is not None else None,
         headers=HEADERS, method='POST' if body is not None else 'GET')
     for attempt in range(5):
+        timeout = min(120, remaining(deadline)) if deadline is not None else 120
         try:
-            with urllib.request.urlopen(req, timeout=120) as r:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
                 return json.loads(r.read())
         except Exception as e:
-            err = e
             if hasattr(e, 'read'):
                 print('HTTP', e.code, e.read()[:300], file=sys.stderr)
-                if e.code in (400, 401, 403, 422): raise
-            time.sleep(3 + attempt * 4)
-    raise err
-def run(model, body, label):
-    q = call('https://queue.fal.run/' + model, body)
+                if e.code in (400, 401, 403, 422):
+                    raise
+            # A failed POST might already have incurred a charge.
+            if body is not None or attempt == 4:
+                raise
+            delay = 3 + attempt * 4
+            time.sleep(min(delay, remaining(deadline)) if deadline is not None else delay)
+
+
+def receipt(stage, step, name):
+    return stage / '.queue' / f'{name}.{step}.json'
+
+
+def pending(stage, step, name):
+    return receipt(stage, step, name).exists()
+
+
+def run(model, body, name, step, image=None):
+    path = receipt(SRC, step, name)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    inputs = {'request': request_hash(model, body), 'image': image}
+    if path.exists():
+        try:
+            record = json.loads(path.read_text())
+            if record['inputs'] != inputs:
+                raise RuntimeError(f'{path}: inputs changed, reconcile the previous job first')
+            queue = record['queue']
+        except (ValueError, KeyError, TypeError) as error:
+            raise RuntimeError(f'{path}: check fal job history before retrying this submission') from error
+    else:
+        # A crash anywhere between POST and saving the queue URLs must leave
+        # evidence of the attempted submission. Never overwrite another writer.
+        with path.open('x') as f:
+            json.dump({'inputs': inputs}, f)
+        try:
+            queue = call('https://queue.fal.run/' + model, body)
+            write_json(path, {'inputs': inputs, 'queue': queue})
+        except Exception as error:
+            raise RuntimeError(f'{path}: check fal job history before retrying ({error})') from error
+
+    deadline = time.monotonic() + POLL_SECONDS
     while True:
-        time.sleep(4)
-        st = call(q['status_url'])
-        if st['status'] == 'COMPLETED': break
-        if st['status'] not in ('IN_QUEUE', 'IN_PROGRESS'): raise RuntimeError(f'{label}: {st}')
-    return call(q['response_url'])
+        time.sleep(min(4, remaining(deadline)))
+        status = call(queue['status_url'], deadline=deadline)
+        if status['status'] == 'COMPLETED':
+            return call(queue['response_url'], deadline=deadline)
+        if status['status'] not in ('IN_QUEUE', 'IN_PROGRESS'):
+            raise RuntimeError(f'{path}: {status}')
 
 
 def validate(path):
@@ -209,17 +282,53 @@ def fetch(url, path):
             raise
 
 
+def ref_request(name, prompts):
+    return ('fal-ai/nano-banana-2', {'prompt': (GATE if name in GATES else RUIN if name in RUINS else OLD if name in OLDS else HUMAN if name in HUMANS else PROP if name in PROPS else TREE if name in TREES else BIPED if name in BIPEDS else DINO if name in DINOS else BIRD if name in BIRDS else ANIMAL if name in ANIMALS else FURNITURE if name in FURNISHINGS else STYLE).format(subject=prompts[name]), 'aspect_ratio': '9:16' if name in TALL_TREES or name == 'gate_slide_high' else '16:9' if name in PROPS else '1:1',
+        'num_images': 1, 'output_format': 'jpeg', 'resolution': '4K' if name in DETAIL else '1K'})
+
+
+def mesh_request(name, url):
+    body = {'input_image_url': url, 'generate_type': 'Normal'}
+    if name in DINOS or name in HUMANS:
+        body['enable_pbr'] = True
+    return 'fal-ai/hunyuan-3d/v3.1/pro/image-to-3d', body
+
+
+def publish(step, name, request, url, path, image=None):
+    fetch(url, path)
+    result = {'request': request_hash(*request), 'output': digest(path)}
+    if step == 'ref':
+        result['url'] = digest(path.with_suffix('.url'))
+    else:
+        result['image'] = image
+    write_json(SRC / '.model' / f'{name}.{step}.json', result)
+    receipt(SRC, step, name).unlink(missing_ok=True)
+
+
 def ref(name, prompts):
-    out = run('fal-ai/nano-banana-2', {'prompt': (GATE if name in GATES else RUIN if name in RUINS else OLD if name in OLDS else HUMAN if name in HUMANS else PROP if name in PROPS else TREE if name in TREES else BIPED if name in BIPEDS else DINO if name in DINOS else BIRD if name in BIRDS else ANIMAL if name in ANIMALS else FURNITURE if name in FURNISHINGS else STYLE).format(subject=prompts[name]), 'aspect_ratio': '9:16' if name in TALL_TREES or name == 'gate_slide_high' else '16:9' if name in PROPS else '1:1',
-        'num_images': 1, 'output_format': 'jpeg', 'resolution': '4K' if name in DETAIL else '1K'}, name)
+    if pending(SRC, 'mesh', name):
+        raise RuntimeError(f'{name}: resolve the pending mesh before replacing its reference')
+    request = ref_request(name, prompts)
+    out = run(*request, name, 'ref')
     url = out['images'][0]['url']
-    fetch(url, SRC / 'refs' / (name + '.jpg'))
+    publish('ref', name, request, url, SRC / 'refs' / (name + '.jpg'))
     return name + ' ref ok'
+
+
 def mesh(name, prompts):
-    url = reference_url(SRC / 'refs' / (name + '.jpg'))
-    out = run('fal-ai/hunyuan-3d/v3.1/pro/image-to-3d', dict({'input_image_url': url, 'generate_type': 'Normal'}, **({'enable_pbr': True} if name in DINOS or name in HUMANS else {})), name)
+    if pending(SRC, 'ref', name):
+        raise RuntimeError(f'{name}: resolve the pending reference first')
+    ref = SRC / 'refs' / (name + '.jpg')
+    request = mesh_request(name, reference_url(ref))
+    image = digest(ref)
+    record = SRC / '.model' / f'{name}.ref.json'
+    if record.exists():
+        saved = json.loads(record.read_text())
+        if saved['output'] != image or saved['url'] != digest(ref.with_suffix('.url')):
+            raise ValueError(f'{name}: reference files changed, restore the original JPEG and URL pair')
+    out = run(*request, name, 'mesh', image)
     glb = (out.get('model_glb') or {}).get('url') or out['model_urls']['glb']['url']
-    fetch(glb, SRC / (name + '.glb'))
+    publish('mesh', name, request, glb, SRC / (name + '.glb'), image)
     return name + ' mesh ok'
 
 

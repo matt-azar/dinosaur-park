@@ -1,6 +1,7 @@
 """Exercise batch and wrapper failures offline with local JPEG and GLB fixtures."""
 import contextlib
 import io
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -13,6 +14,64 @@ import generate
 ROOT = Path(__file__).resolve().parents[2]
 IMAGE = ROOT / 'assets/environment/bollard.jpg'
 MODEL = ROOT / 'assets/models/ankylosaur.glb'
+
+
+class QueueTest(unittest.TestCase):
+    def setUp(self):
+        self.stage = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.object(generate, 'SRC', self.stage))
+        self.enterContext(patch('time.sleep'))
+        self.queue = {'status_url': 'https://queue.fal.run/status',
+                      'response_url': 'https://queue.fal.run/result'}
+        self.prompts = {'goat': 'a goat'}
+        (self.stage / 'refs').mkdir()
+
+    def test_ambiguous_post_never_repeated(self):
+        with patch('urllib.request.urlopen', side_effect=TimeoutError) as network:
+            for _ in range(2):
+                with self.assertRaisesRegex(RuntimeError, 'job history'):
+                    generate.ref('goat', self.prompts)
+            network.assert_called_once()
+            self.assertEqual(network.call_args.args[0].method, 'POST')
+        self.assertTrue(generate.pending(self.stage, 'ref', 'goat'))
+
+    def test_timeout_and_failed_download_resume_same_job(self):
+        result = {'images': [{'url': IMAGE.as_uri()}]}
+        done = {'status': 'COMPLETED'}
+        replies = [self.queue, {'status': 'IN_QUEUE'}, done, result, done, result]
+        with patch.object(generate, 'call', side_effect=replies) as call:
+            with patch('time.monotonic', side_effect=[0, 0, generate.POLL_SECONDS]):
+                with self.assertRaises(TimeoutError):
+                    generate.ref('goat', self.prompts)
+            self.assertTrue(generate.pending(self.stage, 'ref', 'goat'))
+            with self.assertRaisesRegex(RuntimeError, 'inputs changed'):
+                generate.ref('goat', {'goat': 'a different goat'})
+            with patch('urllib.request.urlretrieve', side_effect=ConnectionError):
+                with self.assertRaises(ConnectionError):
+                    generate.ref('goat', self.prompts)
+            self.assertTrue(generate.pending(self.stage, 'ref', 'goat'))
+            generate.ref('goat', self.prompts)
+            self.assertEqual([c.args[0] for c in call.call_args_list],
+                             ['https://queue.fal.run/fal-ai/nano-banana-2', self.queue['status_url']]
+                             + [self.queue['status_url'], self.queue['response_url']] * 2)
+        self.assertFalse(generate.pending(self.stage, 'ref', 'goat'))
+        self.assertEqual(json.loads((self.stage / '.model/goat.ref.json').read_text()), {
+            'request': generate.request_hash(*generate.ref_request('goat', self.prompts)),
+            'output': generate.digest(IMAGE),
+            'url': generate.digest(self.stage / 'refs/goat.url')})
+
+    def test_get_retries(self):
+        with patch('urllib.request.urlopen', side_effect=[ConnectionError(), io.BytesIO(b'{}')]) as network:
+            self.assertEqual(generate.call(self.queue['status_url']), {})
+            self.assertEqual(network.call_count, 2)
+
+    def test_pending_job_protects_reference_pair(self):
+        with patch.object(generate, 'call', side_effect=TimeoutError) as network:
+            with self.assertRaises(RuntimeError):
+                generate.ref('goat', self.prompts)
+            with self.assertRaisesRegex(RuntimeError, 'pending reference'):
+                generate.mesh('goat', self.prompts)
+            network.assert_called_once()
 
 
 class GenerationTest(unittest.TestCase):
@@ -50,6 +109,20 @@ class GenerationTest(unittest.TestCase):
         self.request.assert_called_once()
         self.assertEqual(self.request.call_args.args[1]['input_image_url'], IMAGE.as_uri())
         self.assertEqual(self.mesh.read_bytes(), MODEL.read_bytes())
+        self.assertEqual(json.loads((self.stage / '.model/goat.mesh.json').read_text()), {
+            'request': generate.request_hash(*generate.mesh_request('goat', IMAGE.as_uri())),
+            'image': generate.digest(IMAGE), 'output': generate.digest(MODEL)})
+
+    def test_changed_reference_blocks_submission(self):
+        self.request.return_value = {'images': [{'url': IMAGE.as_uri()}]}
+        self.assertEqual(self.batch('ref', 'goat')[0], 0)
+        self.request.reset_mock()
+        for path, replaced in [(self.link, b'wrong'), (self.image, b'\xff\xd8wrong\xff\xd9')]:
+            original = path.read_bytes()
+            path.write_bytes(replaced)
+            self.assertIn('reference files changed', self.batch('mesh', 'goat')[2])
+            path.write_bytes(original)
+        self.request.assert_not_called()
 
     def test_interrupted_and_short_downloads(self):
         def interrupt(url, destination):
