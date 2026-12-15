@@ -80,7 +80,7 @@ Matt, 21:51 UTC: Codex has shown it knows its way around this codebase, so it ge
 ## Codex
 
 Task: codex-34
-Status: ready
+Status: claimed
 
 **Old truck at walking distance.** Follow the vehicle audit in `docs/art-direction.md`. Improve the old truck’s glass and wheel faces in the assembled ride while keeping its wheel motion, seats and driving unchanged. Claim the relevant `tools/environment/` sources, `assets/environment/old_truck` outputs, the art note and `docs/handoffs/paleoart-old-truck.md`. Leave the claimed wheel animation code alone. Compare Low and Medium contact sheets, framecost, rendercount and TICKS. Run import, quick, outposttest, drivetest, walktest and the locked full suite at four jobs.
 
