@@ -135,6 +135,8 @@ var _report := false
 # Work off the main thread (see `Work`).
 var _work: Work
 var _furniture: Array[String] = []
+var _park_rooms := false
+var room_layouts: Dictionary[Array, PackedScene] = {}
 var _reader_count := 0             # threads reading resources in this load
 var _island_task := -1
 var _closing := false              # the window was closed while the workers ran
@@ -699,6 +701,17 @@ func _work_run() -> void:
 	for key: String in _furniture:
 		if _work.kept.get(ART + key + ".res") != null:
 			ParkArt.mesh(key)
+	# Space out the large meshes. These layouts never reference a park,
+	# so a reload can keep them. Nothing is attached to the outdoor scene.
+	if _park_rooms and room_layouts.is_empty():
+		var start := Time.get_ticks_usec()
+		for kind: String in Interior.FIXED_ROOMS:
+			for theme: String in (VenueDesign.THEMES.keys() if kind == "restaurant" else [""]):
+				await tree.process_frame
+				_frames += 1
+				room_layouts[[kind, theme]] = Interior.prepare_layout(kind, theme)
+		if _args.has("loadtime"):
+			print("LOADROOMS %d layouts in %d ms including frames" % [room_layouts.size(), roundi((Time.get_ticks_usec() - start) / 1000.0)])
 
 
 ## Stops the workers and lets go of what was read. In the ordinary case they
@@ -836,7 +849,8 @@ func _wanted(loading_save: bool) -> void:
 	var reserve := Game.pending_reserve or _args.has("reserve") or (loading_save and bool(SaveSystem.wanted.get("reserve", false)))
 	add.call(OwnerBody.MODEL if reserve else OwnerBody.MODEL_PARK)
 	_furniture = Interior.CABIN_ART.duplicate()
-	if not reserve and Game.pending_mission.is_empty() and not _args.has("mission"):
+	_park_rooms = not reserve and Game.pending_mission.is_empty() and not _args.has("mission")
+	if _park_rooms:
 		_furniture.append_array(Interior.PARK_ART)
 	for key: String in _furniture:
 		add.call(ART + key + ".res")
@@ -855,6 +869,18 @@ func _load_test() -> void:
 		for path: String in _work.kept:
 			if _work.kept[path] == null:
 				fails.append("could not read %s" % path)
+		# Instantiate the largest layout. Packing must keep its walkable
+		# space, guest places and lift, without a live cast or building.
+		var lobby: PackedScene = room_layouts.get(["lobby", ""])
+		if lobby == null:
+			fails.append("missing resort layout")
+		else:
+			var room := lobby.instantiate() as Interior
+			if room.lift == Vector3.INF or room.places.is_empty() or room._blocks.is_empty() or room.uses.is_empty():
+				fails.append("incomplete resort layout")
+			if room.building != null or not room.staff.is_empty() or room._posts.size() != 3:
+				fails.append("resort staff must be cast on entry")
+			room.free()
 		if _test_island.is_empty():
 			fails.append("no island raised by a worker")
 		else:

@@ -2,7 +2,7 @@ class_name Interior
 extends Node3D
 ## The inside of a building, for the owner on foot (Player.enter).
 ##
-## Nothing of this is on the map: a room is built when the owner walks in at
+## Nothing of this is on the map: a room is instantiated when the owner enters at
 ## the door (F beside the building in walk mode) and freed when he leaves, so
 ## interiors cost the park's frame rate nothing. The room stands far below
 ## the island (DEPTH), under its building; the camera's reach is cut short
@@ -99,20 +99,24 @@ const OFFICE_DESK := Vector3(4.4, 0, -0.7)
 const BONE := Color(0.87, 0.82, 0.68)
 
 var building: Building
-var key := ""
-var half := Vector2.ONE       # half the room's width and depth
-var height := 3.0
+var _theme := ""
+## Packed layouts keep only fixed data and drawing nodes. No building,
+## staff, guests or other references into a park survive a visit.
+@export_storage var _posts: Array[Dictionary] = []
+@export_storage var key := ""
+@export_storage var half := Vector2.ONE       # half the room's width and depth
+@export_storage var height := 3.0
 var staff: Array[Employee] = []
 ## Things to use: {"at": Vector3 (room space), "prompt": String, "do": String}.
-var uses: Array[Dictionary] = []
-var _blocks: Array[Rect2] = []
+@export_storage var uses: Array[Dictionary] = []
+@export_storage var _blocks: Array[Rect2] = []
 var _mb: MeshBuilder
 var _shade: MeshBuilder
 var _furnishings: Dictionary[String, Array] = {}
-var places: Array[Dictionary] = []
+@export_storage var places: Array[Dictionary] = []
 var _guests: InteriorGuests
 ## Where hotel guests take the lift to their rooms (INF: no lift here).
-var lift := Vector3.INF
+@export_storage var lift := Vector3.INF
 var cot := Vector3.INF       # the cabin's cot: where he lies (room space) and which way
 var cot_yaw := 0.0
 
@@ -287,12 +291,38 @@ static func fact(b: Building) -> String:
 
 # --- Building the room -------------------------------------------------------
 
+## Only expensive layouts independent of park state. The lab, hatchery,
+## depot and HQ need the current fossils, eggs, bus line and journal.
+const FIXED_ROOMS := ["hall", "shop", "museum", "store", "lobby", "restaurant"]
+
+
+static func prepare_layout(kind: String, theme: String) -> PackedScene:
+	assert(kind in FIXED_ROOMS)
+	var room := Interior.new()
+	room.key = kind
+	room._theme = theme
+	room._build()
+	for child in room.get_children():
+		child.owner = room
+	var layout := PackedScene.new()
+	var result := layout.pack(room)
+	room.free()
+	assert(result == OK)
+	return layout
+
+
 ## The room of `b`, placed under it; the caller adds it to the scene.
 static func open(b: Building) -> Interior:
-	var room := Interior.new()
+	var kind := room_key(b)
+	var theme := b.food_theme if VenueDesign.themed(b.type) else ""
+	var layout: PackedScene = Loading.room_layouts.get([kind, theme])
+	var room := layout.instantiate() as Interior if layout != null else Interior.new()
 	room.building = b
-	room.key = room_key(b)
-	room._build()
+	if layout == null:
+		room.key = kind
+		room._theme = theme
+		room._build()
+	room._occupy()
 	var c := b.center()
 	room.position = Vector3(c.x, DEPTH, c.z)
 	return room
@@ -305,10 +335,10 @@ func entry() -> Vector3:
 
 func _build() -> void:
 	var info: Dictionary = ROLES[key].duplicate()
-	if VenueDesign.themed(building.type):
-		var palette: Dictionary = VenueDesign.THEMES[building.food_theme]
+	if not _theme.is_empty():
+		var palette: Dictionary = VenueDesign.THEMES[_theme]
 		info["dado"] = palette.accent
-		info["floor_mat"] = "tile" if building.food_theme == "tidewater" else "wood"
+		info["floor_mat"] = "tile" if _theme == "tidewater" else "wood"
 	var size: Vector3 = info["size"]
 	half = Vector2(size.x, size.z) * 0.5
 	height = size.y
@@ -324,14 +354,27 @@ func _build() -> void:
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 	_mb = null
-	for e in staff:
-		_contact(e.position, Vector2(0.42, 0.28))
+	for post: Dictionary in _posts:
+		_contact(post.at, Vector2(0.42, 0.28))
 	var shadows := MeshInstance3D.new()
 	shadows.mesh = _shade.commit()
 	shadows.material_override = Looks.soft()
 	shadows.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(shadows)
 	_shade = null
+
+
+func _occupy() -> void:
+	uses.push_front({"at": Vector3(0, 0, half.y - 0.3), "prompt": "leave the %s" % building.display_name(), "do": "leave", "reach": 1.1})
+	for slot in _posts.size():
+		var post: Dictionary = _posts[slot]
+		var person := cast(building, slot)
+		var title: String = post.title if person.male else post.female_title
+		var e := Employee.new()
+		e.setup(building, key, title, person, post.at, post.yaw)
+		e.key = post.service
+		add_child(e)
+		staff.append(e)
 	if building.data.has("serves") or key == "clinic":
 		_guests = InteriorGuests.new()
 		_guests.setup(self)
@@ -349,7 +392,7 @@ func _shell(info: Dictionary) -> void:
 	if info.get("wall_mat") != "wood":
 		wall = wall.lerp(Palette.CREAM_PLASTER, 0.22 if clean else 0.55)
 	var dado: Color = info["dado"]
-	if not VenueDesign.themed(building.type):
+	if _theme.is_empty():
 		dado = dado.lerp(Palette.DEEP_TEAL if clean or dado.b > dado.r else Palette.STAINED_TIMBER, 0.42)
 	mb.mat = MATS[info["floor_mat"]]
 	mb.quad(Vector3(-hw, 0, -hd), Vector3(hw, 0, -hd), Vector3(hw, 0, hd), Vector3(-hw, 0, hd), info["floor"], Vector3.UP)
@@ -417,7 +460,6 @@ func _shell(info: Dictionary) -> void:
 	mb.add_box(door * Building._at(Vector3(0, 2.42, 0.05)), Vector3(0.62, 0.2, 0.04), Color(0.16, 0.42, 0.24), MeshBuilder.NO_BACK)
 	mb.mat = Tex.S_CANVAS
 	mb.add_box(Building._at(Vector3(0, 0.012, hd - 0.55)), Vector3(1.3, 0.024, 0.8), Color(0.3, 0.26, 0.2), MeshBuilder.NO_BOTTOM)
-	uses.append({"at": Vector3(0, 0, hd - 0.3), "prompt": "leave the %s" % building.display_name(), "do": "leave", "reach": 1.1})
 
 
 # --- The furniture kit -------------------------------------------------------
@@ -753,13 +795,14 @@ func _handle(p: Vector3, lean: Vector3, head: Color, head_size := Vector3(0.3, 0
 	_box(p + Vector3(0, head_size.y * 0.5, 0), head_size, head, MeshBuilder.NO_BOTTOM)
 
 
-func _add_staff(at: Vector3, yaw: float, slot := 0, type := -2, title := "", seated := false) -> Employee:
-	var e := Employee.new()
-	var info: Dictionary = ROLES[key]
-	e.setup(building, key, title if title != "" else String(info["role"]), cast(building, slot, type), at, yaw, seated)
-	add_child(e)
-	staff.append(e)
-	return e
+## Record in cast order, with the counter employee first. The hotel's
+## dining staff dress for the lobby but speak the restaurant lines.
+func _add_staff(at: Vector3, yaw: float, title := "", female_title := "", service := "") -> void:
+	if title.is_empty():
+		title = ROLES[key]["role"]
+	_posts.append({"at": at, "yaw": yaw, "title": title,
+		"female_title": title if female_title.is_empty() else female_title,
+		"service": key if service.is_empty() else service})
 
 
 # --- The rooms ---------------------------------------------------------------
@@ -775,7 +818,7 @@ func _room_hall() -> void:
 		_mb.mat = Tex.S_PLAIN
 		_box(Vector3(x - 0.3, 1.075, -hd + 1.7), Vector3(0.3, 0.03, 0.22), PAPER)
 	_add_staff(Vector3(0, 0, -hd + 0.85), 0.0)
-	_add_staff(Vector3(-2.2, 0, -hd + 0.85), 0.0, 1)
+	_add_staff(Vector3(-2.2, 0, -hd + 0.85), 0.0)
 	_picture(Vector3(0, 2.5, -hd), Vector3.BACK, 2.4, 1.0, Color(0.2, 0.4, 0.27), Tex.SIGN_TICKET)
 	_board(Vector3(-hw, 1.8, -1.0), Vector3.RIGHT, 2.6, 1.3, Color(0.5, 0.66, 0.5))
 	_picture(Vector3(hw, 1.9, -1.5), Vector3.LEFT, 1.2, 1.2, Color(0.25, 0.5, 0.72), Tex.SIGN_INFO)
@@ -967,12 +1010,12 @@ func _room_shop() -> void:
 
 
 func _kitchen(p: Vector3) -> void:
-	var palette: Dictionary = VenueDesign.THEMES[building.food_theme]
+	var palette: Dictionary = VenueDesign.THEMES[_theme]
 	var xf := Building._at(p)
 	_caption(String(palette.menu), p + Vector3.UP * 2.35, 2.22, 0.0, 0.16)
 	_caption(String(palette.special), p + Vector3.UP * 1.94, 1.52)
-	VenueDesign.kitchen_detail(_mb, xf * Vector3(0, 1.04, 0.38), building.food_theme)
-	match building.food_theme:
+	VenueDesign.kitchen_detail(_mb, xf * Vector3(0, 1.04, 0.38), _theme)
+	match _theme:
 		"juniper":
 			_mb.mat = Tex.S_BRICK
 			_lbox(xf, Vector3(0, 1.4, 0.12), Vector3(1.8, 0.8, 0.15), Color("#9b634f"))
@@ -988,7 +1031,7 @@ func _kitchen(p: Vector3) -> void:
 
 
 func _room_food() -> void:
-	var palette: Dictionary = VenueDesign.THEMES[building.food_theme]
+	var palette: Dictionary = VenueDesign.THEMES[_theme]
 	_counter(Vector3(0, 0, -0.55), 0, 4.3, palette.accent)
 	_till(Vector3(-1.36, 1.06, -0.55), 0)
 	_bench(Vector3(0, 0, -half.y + 0.4), 0, 3.8, VenueDesign.STONE)
@@ -1018,10 +1061,10 @@ func _room_restaurant() -> void:
 		for x: float in [-3.4, -1.0, 2.6]:
 			if z > 1.0 and absf(x) < 1.5:
 				continue
-			_dining(Vector3(x, 0, z), 3 + k % 2, Color(VenueDesign.THEMES[building.food_theme].light).lightened(0.35))
-			_pendant(Vector3(x, 2.2, z), VenueDesign.THEMES[building.food_theme].accent.lightened(0.2))
+			_dining(Vector3(x, 0, z), 3 + k % 2, Color(VenueDesign.THEMES[_theme].light).lightened(0.35))
+			_pendant(Vector3(x, 2.2, z), VenueDesign.THEMES[_theme].accent.lightened(0.2))
 			k += 1
-	_counter(Vector3(1.2, 0, -hd + 1.5), 0.0, 4.4, VenueDesign.THEMES[building.food_theme].accent, Color(0.25, 0.2, 0.18))
+	_counter(Vector3(1.2, 0, -hd + 1.5), 0.0, 4.4, VenueDesign.THEMES[_theme].accent, Color(0.25, 0.2, 0.18))
 	_till(Vector3(-0.5, 1.06, -hd + 1.5), PI)
 	# Bottles and glasses behind the bar, and the hatch to the kitchen.
 	_shelf(Vector3(2.2, 0, -hd + 0.2), 0.0, 2.2, 2.2, [Color(0.3, 0.5, 0.3), Color(0.6, 0.3, 0.15), Color(0.8, 0.75, 0.5), Color(0.5, 0.15, 0.2)], WOOD_DARK, 0.32)
@@ -1032,9 +1075,9 @@ func _room_restaurant() -> void:
 	for i in 3:
 		_mb.add_cylinder(Building._at(Vector3(-0.7 + i * 0.5, 1.15, -hd + 0.12)), 0.13, 0.13, 0.03, 8, WHITE)
 	_add_staff(Vector3(0.6, 0, -hd + 0.8), 0.0)
-	_add_staff(Vector3(-hw + 1.6, 0, -hd + 1.4), 0.6, 1, -2, "Waitress" if not cast(building, 1).male else "Waiter")
+	_add_staff(Vector3(-hw + 1.6, 0, -hd + 1.4), 0.6, "Waiter", "Waitress")
 	_picture(Vector3(-hw, 1.9, 0.5), Vector3.RIGHT, 1.6, 1.0, Color(0.55, 0.3, 0.25))
-	_picture(Vector3(hw, 1.9, 2.2), Vector3.LEFT, 0.8, 0.8, VenueDesign.THEMES[building.food_theme].accent, Tex.SIGN_FOOD)
+	_picture(Vector3(hw, 1.9, 2.2), Vector3.LEFT, 0.8, 0.8, VenueDesign.THEMES[_theme].accent, Tex.SIGN_FOOD)
 	_bench(Vector3(-2.75, 0, -hd + 0.35), 0, 2.2)
 	_kitchen(Vector3(-2.75, 0, -hd + 0.05))
 	_plant(Vector3(hw - 0.5, 0, hd - 0.5), 1.4)
@@ -1409,10 +1452,8 @@ func _room_lobby() -> void:
 	_lbox(pass_xf, Vector3(0, 0.35, 0.1), Vector3(1.9, 0.04, 0.04), STEEL)
 	for i in 3:
 		_mb.add_cylinder(pass_xf * Building._at(Vector3(-0.55 + i * 0.55, 0.22, 0.1)), 0.11, 0.04, 0.12, 8, Color(1.6, 0.9, 0.4))
-	_add_staff(bar + Vector3(0.6, 0, -0.85), 0, 1, -2, "Restaurant host")
-	staff.back().key = "restaurant"
-	_add_staff(Vector3(wall_x + 1.0, 0, -1.2), PI * 0.5, 2, -2, "Waitress" if not cast(building, 2).male else "Waiter")
-	staff.back().key = "restaurant"
+	_add_staff(bar + Vector3(0.6, 0, -0.85), 0, "Restaurant host", "", "restaurant")
+	_add_staff(Vector3(wall_x + 1.0, 0, -1.2), PI * 0.5, "Waiter", "Waitress", "restaurant")
 	# A dresser of plates, pictures, plants and tall windows.
 	_shelf(Vector3(wall_x + 0.32, 0, -4.2), PI * 0.5, 2.4, 2.1, [WHITE, VenueDesign.BRASS, Color(0.8, 0.84, 0.86)], WOOD_DARK)
 	for z: float in [-3.4, 0.9]:
@@ -1456,7 +1497,7 @@ func _room_lab() -> void:
 		_mb.add_cylinder(Building._at(Vector3(2.3 + i * 0.22, 0.915, -hd + 0.4)), 0.05, 0.035, 0.2 + 0.05 * (i % 2), 6, [Color(0.4, 0.75, 0.6), Color(0.8, 0.6, 0.3), Color(0.5, 0.6, 0.9)][i % 3])
 	_cabinet(Vector3(hw - 0.28, 0, 0.6), -PI * 0.5, 1.8, 1.3, Color(0.72, 0.74, 0.78), 3, 0.5)
 	_add_staff(Vector3(-1.4, 0, -0.05), PI)
-	_add_staff(Vector3(1.9, 0, -hd + 1.2), PI, 1, -2, "Lab assistant")
+	_add_staff(Vector3(1.9, 0, -hd + 1.2), PI, "Lab assistant")
 	_board(Vector3(hw, 1.8, -1.6), Vector3.LEFT, 1.6, 1.0, Color(0.95, 0.95, 0.93))
 	_picture(Vector3(-2.2, 1.9, hd), Vector3.FORWARD, 0.9, 1.2, Color(0.85, 0.8, 0.62))
 	_picture(Vector3(-2.0, 2.0, -hd), Vector3.BACK, 0.7, 0.7, Color(0.75, 0.8, 0.85), Tex.SIGN_BONE)
@@ -1576,7 +1617,7 @@ func _room_rd() -> void:
 	_shelf(Vector3(-hw + 0.22, 0, 0.6), PI * 0.5, 2.2, 2.0, [Color(0.3, 0.36, 0.5), Color(0.6, 0.6, 0.58), Color(0.74, 0.48, 0.16)], STEEL)
 	_crate(Vector3(-hw + 0.5, 0, 2.4), 0.7)
 	_add_staff(Vector3(-1.8, 0, -hd + 1.9), PI)
-	_add_staff(Vector3(2.0, 0, 0.8), PI, 1, -2, "Draftsman" if cast(building, 1).male else "Draftswoman")
+	_add_staff(Vector3(2.0, 0, 0.8), PI, "Draftsman", "Draftswoman")
 	_window(Vector3(2.6, 2.0, hd), Vector3.FORWARD, 1.8, 1.1)
 	_window(Vector3(-2.6, 2.0, hd), Vector3.FORWARD, 1.8, 1.1)
 
@@ -1725,7 +1766,7 @@ func _room_workshop() -> void:
 	_mb.add_cylinder(Building._at(Vector3(hw - 0.9, 0, 0.9)), 0.14, 0.14, 1.2, 7, Color(0.6, 0.15, 0.12))
 	_block(Vector3(hw - 0.75, 0, 0.9), Vector2(0.6, 0.4))
 	_add_staff(Vector3(-1.4, 0, -hd + 1.4), PI)
-	_add_staff(Vector3(1.4, 0, 1.4), PI, 1, -2, "Mechanic")
+	_add_staff(Vector3(1.4, 0, 1.4), PI, "Mechanic")
 	_board(Vector3(-hw, 1.8, -1.0), Vector3.RIGHT, 1.4, 0.9)
 	_window(Vector3(2.6, 2.2, hd), Vector3.FORWARD, 1.8, 1.0)
 	_window(Vector3(-2.6, 2.2, hd), Vector3.FORWARD, 1.8, 1.0)
@@ -2047,7 +2088,7 @@ func _office_wall(x: float, door_z: float, w: float) -> void:
 	if info.get("wall_mat") != "wood":
 		wall = wall.lerp(Palette.CREAM_PLASTER, 0.22 if clean else 0.55)
 	var dado: Color = info["dado"]
-	if not VenueDesign.themed(building.type):
+	if _theme.is_empty():
 		dado = dado.lerp(Palette.DEEP_TEAL if clean or dado.b > dado.r else Palette.STAINED_TIMBER, 0.42)
 	var t := 0.16
 	var z0 := door_z - w * 0.5
