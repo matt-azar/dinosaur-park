@@ -86,7 +86,7 @@ Matt, 21:51 UTC: Codex has shown it knows its way around this codebase, so it ge
 ## Codex
 
 Task: codex-41
-Status: ready
+Status: claimed
 
 **Fit and bind one dinosaur.** Fix item 2 of `docs/tooling-review.md`. Claim `tools/environment/{model.py,README.md}`, `tools/rigging/{fit.py,rig.py,test_selection.py}`, `docs/models.md`, `docs/tooling-review.md` and `docs/handoffs/single-rig.md`. Test the four generated species, fit resume, unknown keys and single-species selection offline. Rebuild a known rig in isolation and compare as in the review. No paid requests or installed asset edits. Run quick, rigtest and locked full suites.
 
