@@ -81,7 +81,7 @@ Matt, 21:51 UTC: Codex has shown it knows its way around this codebase, so it ge
 ## Codex
 
 Task: codex-38
-Status: ready
+Status: claimed
 
 **Grand Garden at walking distance.** Follow the exterior audit in `docs/art-direction.md`. Vary the repeated planting beds while preserving the path loop, fountain, benches and guest access. Claim the Grand Garden builder in `scripts/entities/building.gd`, the art note and `docs/handoffs/paleoart-grand-garden.md`. Compare Low and Medium contact sheets, framecost, rendercount and TICKS. Run import, quick, scenerytest, walktest and the locked full suite at four jobs.
 
