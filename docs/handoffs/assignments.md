@@ -226,9 +226,9 @@ Suits: Codex
 Continue Matt’s even-quality pass on entry 6 of the audit in `docs/art-direction.md`. Compare Deinonychus, Thescelosaurus, Spinosaurus and Tyrannosaurus against the three in item-16. Preserve the feather bands, tail stripes, sail and shoulder mottling. Group fine flank markings where they disappear at strategy distance. Extend `tools/rigging/hides.py` for the installed albedos in `assets/models/` and document the sources in `docs/models.md`. Keep meshes, rigs and hit shapes unchanged. Check seams in motion, Low and Medium before and after sheets, `--framecost`, `--rendercount`, repeat bake, import, quick, rigtest, icontest and the locked full suite. Handoff in `docs/handoffs/remaining-hides.md`. Record fal spend in `docs/handoffs/living-paleoart.md` and queue the next audit batch if needed.
 
 ### item-18 · catch conflicting claims before work starts
-State: claimed 2026-12-15 · Codex@cloud-35d9
+State: done 2026-12-15 (last work commit 2b0c5807) · Codex@cloud-35d9
 
-Matt wants agents to avoid duplicate work. After two agents tried to take pool-4 together, add a read-only check to the agent status tool. Compare the ranked backlog with active owners, flag overlapping explicit paths (including grouped files), and let an agent check a staged claim before pushing. Keep the watcher unchanged. Cover conflicts, legacy claims and clean snapshots with isolated Git tests. Files: `tools/agents/status.sh`, `tools/agents/claims.py`, `tools/agents/test_claims.py`, `docs/orientation.md`. Test with Bash syntax, Python unittest and the live status snapshot. Handoff: `docs/handoffs/claim-check.md`.
+Matt wants agents to avoid duplicate work. After two agents tried to take pool-4 together, add a read-only check to the agent status tool. Compare the ranked backlog with active owners, flag overlapping explicit paths (including grouped files), and let an agent check a staged claim before pushing. Keep the watcher unchanged. Cover conflicts, legacy claims and clean snapshots with isolated Git tests. Files: `tools/agents/status.sh`, `tools/agents/test_claims.py`, `docs/orientation.md`. Test with Bash syntax, Python unittest and the live status snapshot. Handoff: `docs/handoffs/claim-check.md`.
 
 ## In flight under the old format
 
