@@ -1,11 +1,12 @@
 # Service exteriors · item-27
-Status: open
+Status: done
 
 Codex@dellpc · 2026-12-15
 
 ## Done
 
-- Claimed in `ed66d43`. Baked a slatted bench, transfer diagram, post shoes and rear braces into the Bus Stop. Fitted the Storm Shelter with louvers, canopy brackets and door hardware. Added roof seams, vents, a sash and a broom rail to the Cleaning Hut. Refreshed all three build pictures. See [building art](../concepts/building-art.md#service-exteriors) for the source and rebuild.
+- `ed66d43` claimed item-27.
+- `e840af4` baked a slatted bench, transfer diagram, post shoes and rear braces into the Bus Stop. Fitted the Storm Shelter with louvers, canopy brackets and door hardware. Added roof seams, vents, a sash and a broom rail to the Cleaning Hut. Refreshed all three build pictures. See [building art](../concepts/building-art.md#service-exteriors) for the source and rebuild.
 
 ## Measured
 
@@ -32,9 +33,10 @@ One `./play --disable-vsync -- --showcase --cam=90,49,0.3,0.68,16 --framecost=10
 - Clean headless imports and `BAKEICONS 3 made`.
 - `tools/test/run_all.sh -j 3 -k 'scenerytest|interiortest|icontest'` passed 3/3. One capture launch coincided with the test runner rebuilding the native library and failed to load it. Reimported and reran both presets successfully.
 - To rerun the close views, copy the local `service27.gd` and `service27.tscn` pair from the shots directory into `.godot/`, set `OUT` to an existing folder, and run `./play --disable-vsync --fixed-fps 60 res://.godot/service27.tscn -- --buildings --nohud --frames=510 --speed=0 --preset=N` with the same isolation.
-
 - Quick tier passed 18/18 before and after. The full `TICKS 600` lines matched for `--showcase --ticks=600` at 60 fixed fps. See `art.jpg` for five Medium views at opening and golden hour.
+
+- At `e840af4`, `flock ~/.cache/dinopark-agents/suite.lock tools/test/run_all.sh -j 4` passed 125/126 in 9 min 36 s. Only `busfencetest` failed. Its 914-byte failure line matches the original item-17 baseline byte for byte (compare `item-27/vehicle-line` and `item-17/source-line` under the shots directory).
 
 ## Left
 
-- Run the locked full suite.
+- The existing ranger jeep check reported 39 crossings of a fence or closed gate during treatment. Vehicle work belongs to item-26. No exterior work remains.
