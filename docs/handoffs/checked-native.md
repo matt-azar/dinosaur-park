@@ -7,7 +7,8 @@ The test suite loads a ReleaseSafe library, so a broken invariant in the native 
 ## Done
 
 - `92a291d` Claim.
-- This commit: `native/build.sh --safe DIR` writes ReleaseSafe only into `DIR` and refuses `bin/`. `tools/test/run_all.sh` builds that library into the run's own project view and runs Godot with `--path` there. `FAST=1` keeps the old path (ReleaseFast in `bin/`, `NO_BUILD=1` skips rebuilding it). CI's nightly suite uses the runner's default, and the `native-libs` artifact stays ReleaseFast. Asserts in `world.zig`, `rows.zig`, `jobs.zig` and the tick in `main.zig`, through `native/src/check.zig`. Notes in `docs/native.md` and `docs/testing-flags.md`.
+- `3ddb4c5`: `native/build.sh --safe DIR` writes ReleaseSafe only into `DIR` and refuses `bin/`. `tools/test/run_all.sh` builds that library into the run's own project view and runs Godot with `--path` there. `FAST=1` keeps the old path (ReleaseFast in `bin/`, `NO_BUILD=1` skips rebuilding it). CI's nightly suite uses the runner's default, and the `native-libs` artifact stays ReleaseFast. Asserts in `world.zig`, `rows.zig`, `jobs.zig` and the tick in `main.zig`, through `native/src/check.zig`. Notes in `docs/native.md` and `docs/testing-flags.md`.
+- This commit: `dinotest` loads the ReleaseFast library in `bin/`. A default run refreshes `bin/` as ReleaseFast first (`NO_BUILD=1` skips that refresh and still builds the checked copy). CI passes `NO_BUILD=1` because `native/build.sh all` has just filled `bin/` for the artifact; a linux-only rebuild there would rewrite `bin/dinopark.gdextension` between the build and the upload.
 
 ## Measured
 
@@ -46,7 +47,8 @@ A temporary `check.holds(false, ...)` in `beginTick` (not committed) made `tickt
 
 - ReleaseSafe, not Debug. Safety checks stay on and the optimizer stays on. Debug would drop the optimizer. The suite's long test is already the script side of `nativetest`.
 - The checked library is a second copy, not a second name in `bin/`. Godot loads whatever `res://bin/dinopark.gdextension` points at for the project path. The runner makes a directory of symlinks to this tree, with a real `project.godot` and its own `bin/`, and passes that to `--path`. `./play`, `tools/setup.sh`, `tools/desktop/build.sh` and `tools/web/build.sh` never pass `--safe`, so they keep ReleaseFast. Replacing `bin/` for the duration of a run would race another agent, and a killed run could leave the shipped library checked.
-- The quick tier was the same length on both builds and `tickrates` passed, so every tier stays on the checked build. `FAST=1` is there when a release run is what you want.
+- The quick tier was the same length on both builds and `tickrates` passed, so the suite stays on the checked build. `FAST=1` is there when a release run is what you want.
+- `dinotest` is the one test that does not. Its crowd step has to stay under 20 ms (`scripts/dino_routine_test.gd`, not edited). On this machine, alone, that step was 15.9 ms on ReleaseSafe and 11.5 ms on ReleaseFast. With four tests at once the checked run was 20.4 ms and failed. ReleaseFast at 11.5 ms still has room for that load. So `dinotest` always loads `bin/`, and the other tests, including the nightly suite apart from that one, stay on ReleaseSafe. `dinotest` therefore does not exercise the new asserts.
 - `check.holds` is a panic with the invariant's words when `std.debug.runtime_safety` is on, and nothing otherwise. Call sites that ask the engine for an array are inside `if (comptime std.debug.runtime_safety)` so ReleaseFast does not make those calls for the check. The release library's size did not change.
 
 ## Tests
@@ -60,10 +62,15 @@ tools/test/run_all.sh -q -j 4
 FAST=1 tools/test/run_all.sh -q -j 4
 ```
 
-`TMPDIR` was `/home/mja/.cache/dinopark-agents/tmp/grok`. Import printed no `SCRIPT ERROR` or `Parse Error`. Both quick tiers: 17 of 17. `refuse` and `nativetest` are in that tier. The full suite, including `threadguests` (`--rowsum`), is still to run on the checked build.
+`TMPDIR` was `/home/mja/.cache/dinopark-agents/tmp/grok`. Import printed no `SCRIPT ERROR` or `Parse Error`. Both quick tiers: 17 of 17. `refuse` and `nativetest` are in that tier.
+
+Full suite on the checked build before the `dinotest` exception (`run.mVfiMd`, `-j 4`): 116 of 117 passed in 12 min 14 s. The one failure was `dinotest`, exit status 1, not an assert abort: `STOCKCOST` reported 20389 us a frame against the 20 ms budget. `threadguests` (`--rowsum`) passed, twice the same line: `TICKS 2000 rows guests=1454 edb154af animals=3d615b4f68765e77 dinos=30 stock=25 money=1342711`. Slowest: threadguests 176s, threadreserve 155s, vehiclebody 129s, nativetest 116s, hittest 107s.
+
+`dinotest` alone on the checked view (`run.DPhlGS`): pass in 42 s, 15926 us a frame. Alone on ReleaseFast (`run.b4ELIz`, `NO_BUILD=1`, the 507656-byte library): pass in 37 s, 11453 us a frame. The full suite after `dinotest` loads `bin/` is still to run.
 
 ## Left
 
+- `dinotest` loads ReleaseFast, so a broken assert in the livestock step it times is not caught by that test. The other tests still load the checked build.
 - `docs/orientation.md` section 5 still says `native/build.sh` only writes ReleaseFast into `bin/`. This task does not edit that file.
 - The unwinder does not print the Zig file of a failed assert. The words in the panic are the invariant. A later change could put `@src()` at each call if a file and line in the log is worth the noise.
 - More cheap asserts, not done here: a map cell inside the height field (`map.zig`), a guest or animal column index (`guests.zig`, `animals.zig`), a spatial-index bucket (`spatial.zig`), a route's step slice (`route.zig`), a packed-array handle before `items()` (`gdext.zig`).

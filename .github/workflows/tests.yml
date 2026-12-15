@@ -7,8 +7,9 @@
 # (native/, Zig) is built ReleaseFast for every platform and kept as the
 # `native-libs` artifact (what ./play and the exports ship). The suite itself
 # loads a ReleaseSafe build that tools/test/run_all.sh writes into the run's
-# own directory, so asserts in the library are checked. FAST=1 would run the
-# suite on the ReleaseFast library instead.
+# own directory, so asserts in the library are checked. dinotest loads the
+# ReleaseFast library in bin/ (its frame-cost budget misses on ReleaseSafe
+# while other tests run). FAST=1 would run every test on ReleaseFast.
 name: tests
 
 on:
@@ -51,9 +52,10 @@ jobs:
         run: |
           export PATH=$HOME/.local/bin:$PATH
           export TMPDIR=$RUNNER_TEMP
-          # Default is ReleaseSafe in the run directory. bin/ stays ReleaseFast
-          # for the artifact below. FAST=1 would test that release library.
-          tools/test/run_all.sh -j "$(nproc)" godot 2>&1 | tee "$RUNNER_TEMP/summary.txt"
+          # Default is ReleaseSafe in the run directory. NO_BUILD=1 leaves bin/
+          # as the ReleaseFast libraries just built for the artifact below.
+          # dinotest loads that copy; the other tests load the checked build.
+          NO_BUILD=1 tools/test/run_all.sh -j "$(nproc)" godot 2>&1 | tee "$RUNNER_TEMP/summary.txt"
           status=${PIPESTATUS[0]}
           # Each failure as an annotation on the commit's check, readable without the logs
           # (gh api repos/OWNER/REPO/check-runs/ID/annotations), and the total as a notice.

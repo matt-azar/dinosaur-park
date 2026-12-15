@@ -13,8 +13,9 @@
 #               quick tier)
 #   -u          write the times of this run into tools/test/durations.txt
 #   godot       the Godot 4.7 binary (default: godot)
-#   FAST=1      use the ReleaseFast library in bin/ (what ./play loads).
-#               The default is a ReleaseSafe library in this run's directory.
+#   FAST=1      use the ReleaseFast library in bin/ for every test (what
+#               ./play loads). The default is ReleaseSafe in this run's
+#               directory, except dinotest, which times the release library.
 #
 # A test passes when its output has a line matching its PASS pattern and none
 # with FAIL, and it ends by itself within the time limit. Logs are kept in
@@ -42,9 +43,11 @@
 # The native library is built first (native/build.sh, a few seconds): the game
 # does not start without it, or with one built from other sources. By default
 # the build is ReleaseSafe, written only into this run's own directory, and
-# the tests load that copy. bin/ is left as the ReleaseFast library that
-# ./play, the exports and the desktop and web builds load. FAST=1 runs on
-# that ReleaseFast library instead (NO_BUILD=1 then skips rebuilding it).
+# the tests load that copy. bin/ is refreshed as the ReleaseFast library that
+# ./play, the exports and the desktop and web builds load (NO_BUILD=1 skips
+# that refresh). FAST=1 runs the whole suite on that ReleaseFast library.
+# dinotest times a native loop against a wall-clock budget that ReleaseSafe
+# misses when other tests run beside it, so that one test always loads bin/.
 # The class cache is then refreshed when it is missing or any .gd file is
 # newer than it (godot --import). NO_BUILD does not skip that: a new
 # class_name needs no new library, and a stale cache makes every test print a
@@ -249,16 +252,17 @@ make_view() {
 
 PROJECT=.
 set -m
-if [ -n "${FAST:-}" ]; then
-	if [ -z "${NO_BUILD:-}" ]; then
-		(set +m; capture "$OUT/native-build.log" native/build.sh) &
-		wait "$!" || { cat "$OUT/native-build.log"; echo "The native library did not build."; exit 1; }
-	fi
-else
+# ReleaseFast into bin/ first, unless asked not to. A checked run still does
+# this: dinotest loads it, and it must stay the shipped library, never ReleaseSafe.
+if [ -z "${NO_BUILD:-}" ]; then
+	(set +m; capture "$OUT/native-build.log" native/build.sh) &
+	wait "$!" || { cat "$OUT/native-build.log"; echo "The native library did not build."; exit 1; }
+fi
+if [ -z "${FAST:-}" ]; then
 	VIEW=$OUT/view
 	make_view "$VIEW"
-	(set +m; capture "$OUT/native-build.log" native/build.sh --safe "$VIEW/bin") &
-	wait "$!" || { cat "$OUT/native-build.log"; echo "The checked native library did not build."; exit 1; }
+	(set +m; capture "$OUT/native-safe.log" native/build.sh --safe "$VIEW/bin") &
+	wait "$!" || { cat "$OUT/native-safe.log"; echo "The checked native library did not build."; exit 1; }
 	PROJECT=$VIEW
 fi
 
@@ -402,7 +406,11 @@ run_one() {
 	local home="$RUN_HOME/$name"
 	mkdir "$home" || return 1
 	export XDG_DATA_HOME="$home/data" XDG_CONFIG_HOME="$home/config" XDG_CACHE_HOME="$home/cache"
-	local engine=("$GODOT" --headless --path "$PROJECT")
+	# dinotest's crowd step has to stay under 20 ms. ReleaseSafe's checks put it
+	# over that when the suite runs several tests at once, so it loads bin/.
+	local path=$PROJECT
+	if [ "$name" = dinotest ] && [ -z "${FAST:-}" ]; then path=.; fi
+	local engine=("$GODOT" --headless --path "$path")
 	local timed=(timeout --foreground --kill-after=3)
 	if [[ $flags == SHELL* ]]; then
 		capture "$log" "${timed[@]}" "$LIMIT" ${flags#SHELL }
