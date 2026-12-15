@@ -41,7 +41,7 @@ const OPEN_ENOUGH := 0.92
 ## The owner on foot opens a gate within this many meters.
 const OPEN_FOOT := 2.3
 
-## The fal leaves (tools/environment/office_props.py): a steel one for an
+## Based on the fal leaves (tools/environment/office_props.py): a steel one for an
 ## ordinary fence and a heavy barred one for a high-security fence. Height
 ## each is drawn at, and how far in front of the fence line it runs.
 const LEAF := {
@@ -277,8 +277,45 @@ func _multimesh(kind: String) -> MultiMesh:
 	return mm
 
 
-## A leaf's model, or a plain slab where the file is missing.
+## Rebuild the original braced and barred leaves as continuous sections.
+## Everything fits inside LAYER so neighboring leaves can stack when open.
+static func _sliding_mesh(high: bool) -> ArrayMesh:
+	var mb := MeshBuilder.new()
+	var height: float = LEAF["high" if high else "basic"]["height"]
+	var half := (Game.CELL - LEAF_GAP) * 0.5
+	var steel := Palette.SLATE.lerp(Palette.SKY_MID, 0.42)
+	var frame := Palette.ENAMEL.lerp(Palette.SLATE, 0.4)
+	var end := half - 0.075
+	for x: float in [-end, end]:
+		ParkVisuals.fence_bar(mb, Vector3(x, 0, 0), Vector3(x, height, 0), 0.13, 0.14, frame)
+	if high:
+		for i in range(-4, 5):
+			var x := i * 0.18
+			ParkVisuals.fence_bar(mb, Vector3(x, 0.1, 0), Vector3(x, height - 0.1, 0), 0.06, 0.062, steel)
+	else:
+		for side: float in [-1.0, 1.0]:
+			ParkVisuals.fence_bar(mb, Vector3(-end, 0.16, side * 0.046), Vector3(end, height - 0.24, side * 0.046), 0.032, 0.105, frame)
+	for i in 5:
+		var y := lerpf(0.11, height - 0.11, i * 0.25)
+		var band := i == 4 or (high and i == 0)
+		var a := Vector3(-end, y, 0)
+		var b := Vector3(end, y, 0)
+		if band:
+			ParkVisuals.hazard_band(mb, a, b, 0.0, 0.1, 0.19)
+		else:
+			ParkVisuals.fence_bar(mb, a, b, 0.095 if high else 0.056, 0.16, frame if high else steel)
+		for x: float in [-end, end]:
+			mb.add_box(Transform3D(Basis(), Vector3(x, y, 0)), Vector3(0.15, 0.21, 0.134), steel)
+			ParkVisuals.fence_bolts(mb, x, y, 0.134)
+	var mesh := mb.commit()
+	mesh.surface_set_material(0, Looks.architecture())
+	return mesh
+
+
+## The reserve keeps its swinging timber leaf.
 static func leaf_mesh(model: String) -> Mesh:
+	if model != CAMP_MODEL:
+		return _sliding_mesh(model == LEAF["high"]["model"])
 	if ResourceLoader.exists("res://assets/environment/%s.res" % model):
 		return ParkArt.mesh(model)
 	var box := BoxMesh.new()

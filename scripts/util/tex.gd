@@ -13,8 +13,8 @@ enum { G_GRASS, G_DIRT, G_SAND, G_ROCK, G_PAVING, G_TARMAC, G_CLIFF }
 ## white paint (awning stripes, sign pictures), darker is dark paint. S_SIGN
 ## and S_SIGN2 are atlases of sign pictures (MeshBuilder.add_sign).
 enum { S_PLAIN, S_WOOD, S_BRICK, S_SHINGLE, S_METAL, S_STONE, S_STRIPE, S_GLASS,
-	S_PLASTER, S_TILE, S_CONCRETE, S_THATCH, S_LEAF, S_CANVAS, S_SIGN, S_SIGN2, S_STRATA }
-const SURFACE_LAYERS := S_STRATA + 1
+	S_PLASTER, S_TILE, S_CONCRETE, S_THATCH, S_LEAF, S_CANVAS, S_SIGN, S_SIGN2, S_STRATA, S_JOINERY }
+const SURFACE_LAYERS := S_JOINERY + 1
 ## Sign pictures (cells of the S_SIGN / S_SIGN2 atlases, 4 x 4 each): white
 ## (or dark) paint on the board's own color. Pass one to MeshBuilder.add_sign.
 enum { SIGN_TEXT, SIGN_TITLE, SIGN_FOOD, SIGN_DRINK, SIGN_GIFT, SIGN_WC, SIGN_BONE, SIGN_EGG,
@@ -327,6 +327,27 @@ static func surface() -> Texture2DArray:
 			elif band == 15 or band == 31:
 				v = 182
 			layers[S_CANVAS][i] = clampi(v, 0, 255)
+	# Each fence member gets the full tile along its grain. A light rim
+	# borders the face, with a deeper tone at the socket on either end.
+	var joinery := layers[S_JOINERY]
+	joinery.fill(124)
+	for i in 96:
+		var x := _hash(i, 12) % s
+		var y := _hash(i, 43) % s
+		var length := 12 + _hash(i, 21) % 64
+		var width := 2 + _hash(i, 6) % 9
+		for dx in length:
+			var row := y + dx * (i % 5 - 2) / 12
+			for dy in range(width * (length - dx) / length):
+				joinery[posmod(row + dy, s) * s + (x + dx) % s] = 109 if i % 2 else 132
+	for y in s:
+		var rim := mini(y, s - 1 - y)
+		for x in s:
+			var edge := mini(x, s - 1 - x)
+			var k := y * s + x
+			if rim < 8:
+				joinery[k] = 145 if rim >= 4 else 96
+			joinery[k] -= maxi(0, 10 - edge) * 4
 	_strata(layers[S_STRATA], s)
 	_paint_signs(layers[S_SIGN], layers[S_SIGN2])
 	var images: Array[Image] = []

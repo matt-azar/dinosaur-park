@@ -190,17 +190,16 @@ func _pier(mb: MeshBuilder, v: Vector2i, p: Vector3, width: float) -> void:
 	mb.add_box(Transform3D(Basis(), Vector3(p.x, p.y - 0.12, p.z)), Vector3(w + 0.03, 0.34, w + 0.03), _WEED, MeshBuilder.NO_BOTTOM | MeshBuilder.NO_TOP)
 
 
-## A post standing at fence corner `v` (top `height` above `p`), on a
+## A post standing at fence corner `v`, on a
 ## concrete foot on land or a pier in water, with a cap.
-func _post(mb: MeshBuilder, v: Vector2i, p: Vector3, width: float, height: float, timber: bool) -> void:
+func _post(mb: MeshBuilder, v: Vector2i, p: Vector3, width: float, timber: bool) -> void:
 	_pier(mb, v, p, width)
 	if p.y <= Game.WATER_LEVEL + 0.01 and terrain.vh(v.x, v.y) < p.y - 0.05:
 		p.y += 0.15
 	else:
 		mb.mat = Tex.S_CONCRETE
 		mb.add_box(Transform3D(Basis(), p + Vector3(0, 0.04, 0)), Vector3(width + 0.16, 0.28, width + 0.16), _CONCRETE, MeshBuilder.NO_BOTTOM)
-	var size := Vector3(width, height, width)
-	mb.add_art("fence_post" if timber else "high_post", Transform3D(Basis.from_scale(size), p))
+	_piece(mb, BASIC_POST if timber else HIGH_POST, Transform3D(Basis(), p))
 
 
 func _rebuild_fences() -> void:
@@ -254,12 +253,11 @@ func _build_fence_chunk(c: Vector2i, stumps: Array) -> void:
 		add_child(far_mi)
 		_fence_far[c] = far_mi
 	_fence_ranges(c)
-	# One pass: the plain parts into the chunk's own mesh, the imported posts
+	# One pass: the plain parts into the chunk's own mesh, the posts
 	# and panels at their distant level into the far mesh, and each of them
 	# noted for drawing piece by piece while the camera is near.
 	var mb := MeshBuilder.new()
 	mb.far = true
-	mb.log_art = true
 	_fill_fence_chunk(mb, edges, bridges, stumps)
 	mb.commit(mi.mesh as ArrayMesh, MeshBuilder.PLAIN)
 	mb.commit((_fence_far[c] as MeshInstance3D).mesh as ArrayMesh, MeshBuilder.ART)
@@ -269,25 +267,22 @@ func _build_fence_chunk(c: Vector2i, stumps: Array) -> void:
 	_levels_dirty = true
 
 
-## A chunk's imported posts and panels (`_fence_far`: at their distant level,
-## a tenth of the triangles, merged into one mesh) are drawn that way from
+## A chunk's posts and panels (`_fence_far`: at their distant level,
+## merged into one mesh) are drawn that way from
 ## anywhere but close by. Close by they are the pieces of four MultiMeshes a
 ## level (`_fence_pieces`), told apart in blocks of `BLOCK` cells: a block
 ## within `_fence_full_r` of the camera is drawn at full detail, the rest of a
 ## chunk that has such a block at the distant level, and the chunk's merged
-## mesh is hidden meanwhile. So the 2,900 triangles of a full section are spent
+## mesh is hidden meanwhile. So the bolts and collar lips are drawn
 ## only where they show (2026-12-12; before, the whole 64 m chunk was merged at
 ## full detail and drawn so within about 55 m, and again for its shadow).
 ## Measured on the showcase, Medium: see docs/perf/rendering.md.
 const BLOCK := 8
 ## Full detail nearer than this, by the Model detail setting.
 const FENCE_FULL_R: Array[float] = [12.0, 24.0, 34.0, 50.0]
-const FENCE_PARTS: Array[String] = ["fence_post", "fence_panel", "high_post", "high_panel"]
-## The size each part is always drawn at (`_post`, `_panel`: a panel's length
-## is the cell's on level ground), baked into the pieces' meshes so that an
-## instance's transform is a turn and a place, and normals stay true.
-const FENCE_PART_SIZE: Array[Vector3] = [Vector3(0.26, 3.2, 0.26), Vector3(Game.CELL, 2.05, 0.14), Vector3(0.4, 5.9, 0.4), Vector3(Game.CELL, 4.4, 0.2)]
+enum { BASIC_POST, BASIC_PANEL, HIGH_POST, HIGH_PANEL }
 const LEVEL_SLACK := 3.0
+var _distant_parts: Array[Array] = []
 var _fence_far := {}     # Vector2i -> MeshInstance3D: the chunk's posts and panels at their distant level
 var _fence_art := {}     # Vector2i -> {block * 4 + part: PackedFloat32Array}: the same as MultiMesh rows
 var _fence_near := {}    # Vector2i -> PackedByteArray: a near chunk's blocks, 1 where at full detail
@@ -305,11 +300,15 @@ func _fence_ranges(c: Vector2i) -> void:
 func _make_fence_pieces() -> void:
 	var big := map.n * Game.CELL
 	for level in 2:
-		for part in FENCE_PARTS.size():
+		for part in 4:
 			var mm := MultiMesh.new()
 			mm.transform_format = MultiMesh.TRANSFORM_3D
 			mm.use_colors = true
 			mm.mesh = _piece_mesh(part, level == 1)
+			if level == 0:
+				var arrays := mm.mesh.surface_get_arrays(0)
+				arrays[Mesh.ARRAY_INDEX] = PackedInt32Array(range(mm.mesh.surface_get_array_len(0)))
+				_distant_parts.append(arrays)
 			var mmi := MultiMeshInstance3D.new()
 			mmi.multimesh = mm
 			mmi.custom_aabb = AABB(Vector3(-40, -30, -40), Vector3(big + 80, 160, big + 80))
@@ -318,24 +317,77 @@ func _make_fence_pieces() -> void:
 			_fence_pieces.append(mmi)
 
 
-## A fence part at the size it is drawn, whole (`full`) or at its distant level.
+## Map the four long faces of each rail
+## so the grain follows even the diagonal gate braces on Low.
+static func fence_bar(mb: MeshBuilder, a: Vector3, b: Vector3, depth: float, width: float, color: Color) -> void:
+	var along := b - a
+	var across := Vector3.BACK.cross(along).normalized() * width
+	var start := mb.verts.size()
+	mb.mat = Tex.S_PLAIN
+	mb.add_box(Transform3D(Basis(along, across, Vector3.BACK * depth), (a + b) * 0.5), Vector3.ONE, color)
+	for i in range(start, mb.verts.size()):
+		if absf(mb.normals[i].dot(along.normalized())) > 0.5:
+			continue
+		var p := mb.verts[i] - a
+		var u := p.dot(along) / along.length_squared()
+		var v := p.dot(across) / across.length_squared() if absf(mb.normals[i].z) > 0.5 else p.z / depth
+		mb.uvs[i] = Vector2(Tex.S_JOINERY + (u - 0.5) * 0.96, 0.5 + v * 0.96)
+
+
+## Bolt heads on both sides of a plate, built once into the shared mesh.
+static func fence_bolts(mb: MeshBuilder, x: float, y: float, depth: float, post := false) -> void:
+	mb.mat = Tex.S_PLAIN
+	for i in (4 if post else 2):
+		var turn := Basis(Vector3.UP, i * PI * 0.5 if post else i * PI)
+		var xf := Transform3D(turn * Basis(Vector3.RIGHT, PI * 0.5), Vector3(x, y, 0) + turn.z * (depth * 0.5 - 0.001))
+		mb.add_cylinder(xf, 0.048, 0.045, 0.006, 6, Palette.CHARCOAL)
+		mb.add_cylinder(xf, 0.035, 0.027, 0.018, 6, Palette.LIMESTONE)
+
+
+## Match the two kits' silhouettes at both levels. Only the near copies
+## need bolt heads and the raised lips on the collars.
 func _piece_mesh(part: int, full: bool) -> ArrayMesh:
-	var model := ParkArt.mesh(FENCE_PARTS[part])
-	var arrays := model.surface_get_arrays(0)
-	if not full and model.has_meta("batch_lod"):
-		arrays = MeshLod.compact(arrays, model.get_meta("batch_lod"))
-	var size := FENCE_PART_SIZE[part]
-	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
-	for i in points.size():
-		points[i] = points[i] * size
-		normals[i] = (normals[i] / size).normalized()
-	arrays[Mesh.ARRAY_VERTEX] = points
-	arrays[Mesh.ARRAY_NORMAL] = normals
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	mesh.surface_set_material(0, model.surface_get_material(0))
+	var mb := MeshBuilder.new()
+	var high := part == HIGH_POST or part == HIGH_PANEL
+	var timber := Palette.STAINED_TIMBER.lerp(Palette.SAND, 0.25)
+	var rail := Palette.SLATE.lerp(Palette.SKY_MID, 0.35) if high else timber
+	const COUNT := 5
+	var height := 4.4 if high else 2.05
+	var thick := 0.16 if high else 0.19
+	var post := part == HIGH_POST or part == BASIC_POST
+	var width := 0.4 if high else 0.26
+	var collar := width + 0.02
+	if post:
+		var top := 5.9 if high else 3.2
+		fence_bar(mb, Vector3.ZERO, Vector3.UP * (top - 0.05), width, width, Palette.ENAMEL if high else timber.darkened(0.18))
+		mb.add_box(Transform3D(Basis(), Vector3.UP * (top - 0.055)), Vector3(collar, 0.11, collar), Palette.SLATE)
+		mb.add_box(Transform3D(Basis(), Vector3.UP * 0.32), Vector3(collar, 0.34, collar), Palette.SLATE)
+	elif high:
+		for sign_x: float in [-1.0, 1.0]:
+			var p := Vector3(0.86 * sign_x, 0.08, 0.055 * sign_x)
+			fence_bar(mb, p, Vector3(-p.x, height - 0.08, p.z), 0.085, 0.12, rail)
+	for i in COUNT:
+		var y := lerpf(thick * 0.5, height - thick * 0.5, float(i) / (COUNT - 1))
+		if post:
+			y += 0.58 if high else 0.6
+			var xf := Transform3D(Basis(), Vector3.UP * y)
+			mb.add_box(xf, Vector3(collar, thick + 0.04, collar), _STEEL)
+			if full:
+				mb.add_box(xf, Vector3(collar + 0.01, thick - 0.02, collar + 0.01), Palette.SLATE)
+				fence_bolts(mb, 0.0, y, collar + 0.01, true)
+		else:
+			var end := Game.CELL * 0.5 - width * 0.25
+			fence_bar(mb, Vector3(-end, y, 0), Vector3(end, y, 0), 0.2 if high else 0.14, thick, rail.lightened(0.03 * (i % 3)))
+	var mesh := mb.commit()
+	mesh.surface_set_material(0, Looks.architecture())
 	return mesh
+
+
+## Feed the exact same distant geometry to the chunk and its MultiMesh.
+func _piece(mb: MeshBuilder, part: int, xf: Transform3D, tint := Color.WHITE) -> void:
+	mb.art_log.append([part, xf, tint])
+	var arrays := _distant_parts[part]
+	mb.add_textured(Looks.architecture(), arrays, xf, arrays[Mesh.ARRAY_INDEX], 0.0, tint)
 
 
 ## The pieces of chunk `c` as rows of a MultiMesh buffer (a 3 x 4 transform and
@@ -344,18 +396,15 @@ func _fence_runs(c: Vector2i, pieces: Array) -> Dictionary:
 	var runs := {}
 	var per := CHUNK / BLOCK
 	for piece: Array in pieces:
-		var part := FENCE_PARTS.find(String(piece[0]))
-		if part < 0:
-			continue
+		var part: int = piece[0]
 		var xf: Transform3D = piece[1]
 		var tint: Color = piece[2]
-		var size := FENCE_PART_SIZE[part]
 		var bx := clampi(floori(xf.origin.x / Game.CELL) - c.x * CHUNK, 0, CHUNK - 1) / BLOCK
 		var bz := clampi(floori(xf.origin.z / Game.CELL) - c.y * CHUNK, 0, CHUNK - 1) / BLOCK
 		var key := (bz * per + bx) * 4 + part
-		var x := xf.basis.x / size.x
-		var y := xf.basis.y / size.y
-		var z := xf.basis.z / size.z
+		var x := xf.basis.x
+		var y := xf.basis.y
+		var z := xf.basis.z
 		var rows: PackedFloat32Array = runs.get(key, PackedFloat32Array())
 		rows.append_array([
 			x.x, y.x, z.x, xf.origin.x, x.y, y.y, z.y, xf.origin.y, x.z, y.z, z.z, xf.origin.z,
@@ -473,26 +522,25 @@ func _fill_fence_chunk(mb: MeshBuilder, edges: Array[Vector3i], bridges: Array[V
 
 
 ## An ordinary section: stained timber posts on concrete feet (piers in
-## water), three galvanized rails and two wires between them. A rail
+## water), five slats between them. A rail
 ## reddens as the section is damaged.
 func _basic_fence(mb: MeshBuilder, e: Vector3i, a: Vector3, b: Vector3, hp: float, gate: bool, posts: Dictionary) -> void:
 	var v := map.edge_vertices(e)
 	for i in 2:
 		if not posts.has(v[i]):
 			posts[v[i]] = true
-			_post(mb, v[i], a if i == 0 else b, 0.26, 3.2, true)
+			_post(mb, v[i], a if i == 0 else b, 0.26, true)
 	if gate:
 		# His own gate in a reserve swings between plain posts (Gates draws the leaf).
 		if not (Game.reserve and map.hand_gates.has(e)):
 			_gate(mb, e, a, b, 3.2, 0.26, false)
 		return
 	var hurt := 1.0 - hp if hp < 0.99 else 0.0
-	_panel(mb, "fence_panel", a, b, 0.6, 2.05, 0.14, hurt)
+	_panel(mb, BASIC_PANEL, a, b, 0.6, hurt)
 
 
 ## A high-security section: a concrete plinth, tall steel posts, five heavy
-## rails, a black-and-yellow hazard band and two wires over the top. About
-## twice the triangles of an ordinary one.
+## rails, an ochre hazard band and two wires over the top.
 func _high_fence(mb: MeshBuilder, e: Vector3i, a: Vector3, b: Vector3, hp: float, gate: bool, posts: Dictionary) -> void:
 	var v := map.edge_vertices(e)
 	var hurt := 1.0 - hp if hp < 0.99 else 0.0
@@ -502,12 +550,12 @@ func _high_fence(mb: MeshBuilder, e: Vector3i, a: Vector3, b: Vector3, hp: float
 	for i in 2:
 		if not posts.has(v[i]):
 			posts[v[i]] = true
-			_post(mb, v[i], a if i == 0 else b, 0.4, 5.9, false)
+			_post(mb, v[i], a if i == 0 else b, 0.4, false)
 	if gate:
 		_gate(mb, e, a, b, 5.9, 0.4, true)
 		return
-	_panel(mb, "high_panel", a, b, 0.58, 4.4, 0.2, hurt)
-	_hazard_band(mb, a, b, 5.3, 0.16, 0.26)
+	_panel(mb, HIGH_PANEL, a, b, 0.58, hurt)
+	hazard_band(mb, a, b, 5.3, 0.16, 0.19)
 	mb.mat = Tex.S_PLAIN
 	for h: float in [5.62, 5.86]:
 		var up := Vector3(0, h, 0)
@@ -515,15 +563,15 @@ func _high_fence(mb: MeshBuilder, e: Vector3i, a: Vector3, b: Vector3, hp: float
 
 
 ## The local X axis spans the entire edge, including its rise on sloping ground.
-func _panel(mb: MeshBuilder, key: String, a: Vector3, b: Vector3, bottom: float, height: float, depth: float, damage: float) -> void:
+func _panel(mb: MeshBuilder, part: int, a: Vector3, b: Vector3, bottom: float, damage: float) -> void:
 	var span := b - a
-	var basis := Basis(span, Vector3.UP * height, span.cross(Vector3.UP).normalized() * depth)
+	var basis := Basis(span / Game.CELL, Vector3.UP, span.cross(Vector3.UP).normalized())
 	var xf := Transform3D(basis, (a + b) * 0.5 + Vector3.UP * bottom)
-	mb.add_art(key, xf, Color.WHITE.lerp(_HURT, damage))
+	_piece(mb, part, xf, Color.WHITE.lerp(_HURT, damage))
 
 
 ## An ochre bar from a to b at height `h` with ink chevrons painted on both faces.
-func _hazard_band(mb: MeshBuilder, a: Vector3, b: Vector3, h: float, w: float, tall: float) -> void:
+static func hazard_band(mb: MeshBuilder, a: Vector3, b: Vector3, h: float, w: float, tall: float) -> void:
 	var up := Vector3(0, h, 0)
 	mb.mat = Tex.S_PLAIN
 	mb.add_bar(a + up, b + up, w, tall, _GATE)
@@ -547,8 +595,12 @@ func _gate(mb: MeshBuilder, e: Vector3i, a: Vector3, b: Vector3, height: float, 
 	for i in 2:
 		if ends[i]:
 			var p: Vector3 = a if i == 0 else b
-			mb.add_box(Transform3D(Basis(), p + Vector3(0, top * 0.5, 0)), Vector3(post_w + 0.08, top, post_w + 0.08), _GATE.darkened(0.4), MeshBuilder.NO_BOTTOM)
-	_hazard_band(mb, a, b, top - 0.3, post_w * 0.7, 0.42)
+			var width := post_w + 0.08
+			mb.add_box(Transform3D(Basis(), p + Vector3.UP * (top * 0.5)), Vector3(width, top, width), Palette.SEA_TRIM, MeshBuilder.NO_BOTTOM)
+			for y: float in [0.32, top - 0.3]:
+				mb.add_box(Transform3D(Basis(), p + Vector3.UP * y), Vector3(width + 0.04, 0.38, width + 0.04), _STEEL)
+			mb.add_box(Transform3D(Basis(), p + Vector3.UP * 1.55), Vector3(width + 0.02, 0.12, width + 0.02), _GATE)
+	hazard_band(mb, a, b, top - 0.3, post_w * 0.7, 0.29)
 	# The rail the leaves run on, along the front of the fence and on under
 	# the sections they slide behind.
 	var dir := (b - a).normalized()
