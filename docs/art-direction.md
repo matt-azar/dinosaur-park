@@ -35,7 +35,7 @@ Colors are sRGB. Large surfaces (ground, walls, roofs, foliage, hides, clothes) 
 | Core | ink | `#2b231d` | interface text and icons, hazard stripes |
 | Ground | moss | `#3e5d3a` | grass in shade, under trees |
 | Ground | dry grass | `#a99a5b` | dry season, worn grass, tips |
-| Ground | packed earth | `#8f6e4e` | footpaths, bare ground, trampled exhibits |
+| Ground | packed earth | `#8f6e4e` | unpaved trails, bare ground, trampled exhibits |
 | Ground | gravel | `#8c8577` | roads, shoulders, track bed |
 | Ground | sand | `#d8c49a` | beaches, shallows' floor |
 | Ground | rock lit / rock shade | `#a39a88` / `#625d6e` | cliffs and mountains: warm on top, violet in shade |
@@ -83,6 +83,7 @@ Colors are sRGB. Large surfaces (ground, walls, roofs, foliage, hides, clothes) 
 - **Bump maps** stay, with soft rounded relief, not sharp noise. Detail textures (the Surface detail setting) add finer strokes, not grain.
 - **Procedural textures** (`util/tex.gd`) are painted the same way: directed strokes and a few flat values, not value noise.
 - **Condition:** park buildings are well kept and in daily use (Matt, 2026-12-09). Wear, rust and overgrowth only on the reserve's ruins and the old truck.
+- Codex, 2026-12-14 (pending review). Carry warm limestone from guest paths through plazas and main streets. Use broad strokes across large flags, faint sand joints and a continuous darker rim only at open edges.
 
 ### Shapes
 

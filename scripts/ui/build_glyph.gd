@@ -13,7 +13,6 @@ const SOIL_DARK := Color(0.4, 0.28, 0.18)
 const WATER := Color(0.3, 0.56, 0.75)
 const WATER_LIGHT := Color(0.6, 0.8, 0.92)
 const ARROW := Color(0.98, 0.86, 0.42)
-const PAVING := Color(0.84, 0.78, 0.66)
 const TARMAC := Color(0.27, 0.28, 0.3)
 const LINE := Color(0.96, 0.82, 0.3)
 const GRAVEL := Color(0.66, 0.6, 0.5)
@@ -123,12 +122,12 @@ func _draw() -> void:
 					draw_colored_polygon(PackedVector2Array([Vector2(x - 3.5, 84), Vector2(x + 3.5, 84), Vector2(x + lean, 84 - h)]), col)
 			draw_line(Vector2(8, 83), Vector2(120, 83), GRASS_DARK, 3.0)
 		"g_path":
-			_band(PAVING, Color(0.62, 0.56, 0.46), 30.0)
-			for i in 7:
-				var t := float(i) / 6.0
+			_band(Palette.LIMESTONE, Palette.GRAVEL, 30.0)
+			for i in 3:
+				var t := (i + 0.5) / 3.0
 				var c := _curve(t)
 				var n := _normal(t)
-				draw_line(c - n * 14.0, c + n * 14.0, Color(0.6, 0.53, 0.42), 2.0, true)
+				draw_line(c - n * 14.0, c + n * 14.0, Palette.ROCK_LIT, 1.5, true)
 		"g_road":
 			_band(TARMAC, Color(0.9, 0.9, 0.88), 38.0)
 			for i in 6:

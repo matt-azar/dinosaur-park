@@ -1,7 +1,7 @@
 // Terrain: grass, dirt, sand and rock blended by per-vertex weights (UV =
 // dirt, sand; UV2.x = rock), noise breaking up the blend edges and hiding
 // the tiling. Paths, roads, zebra crossings and tour track are laid per cell
-// (UV2.y = Terrain._way_code): paving with edging stones, tarmac with curbs,
+// (UV2.y = Terrain._way_code): paving with a stone rim, tarmac with curbs,
 // edge lines and a center line, gravel with wheel ruts. A grass cell beside
 // a road carries a verge code (way 6) so the shoulder meets the curb. The
 // shore is wet and cloud shadows drift over.
@@ -350,17 +350,10 @@ void fragment() {
 			float fringe = 1.0 - smoothstep(0.0, 0.07, ed.x + jag * 0.06);
 			c = mix(c, grass * 0.9, fringe * 0.75);
 		} else {
-			// Paving, edged with a row of gray setts where it meets the ground.
-			vec3 stone = textureGrad(ground_tex, vec3(wuv * 2.0, 3.0), wdx * 2.0, wdy * 2.0).rgb;
+			// Keep the rim continuous around bends and clear of joined edges.
 			c = textureGrad(ground_tex, vec3(wuv, 4.0), wdx, wdy).rgb;
-			c *= (0.92 + 0.16 * macro) * (0.78 + 0.5 * stone.g);
-			float along = ed.y > 0.5 ? q.y : q.x;
 			float edge = 1.0 - smoothstep(0.08 - aa, 0.08 + aa, ed.x);
-			vec3 sc = gravel * (0.7 + 0.6 * stone.g);
-			float sj = 0.5 - abs(fract(along * 8.0) - 0.5);
-			sc *= 1.0 - 0.5 * (1.0 - smoothstep(0.05, 0.05 + aa * 10.0, sj));
-			sc *= 1.0 - 0.35 * (1.0 - smoothstep(0.0, aa * 1.5, abs(ed.x - 0.08)));
-			c = mix(c, sc, edge);
+			c = mix(c, gravel, edge * 0.78);
 		}
 	}
 	c = tex_to_lin(c) * (1.0 + tint * 2.0) * (0.9 + 0.2 * macro);

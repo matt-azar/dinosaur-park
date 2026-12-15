@@ -175,31 +175,31 @@ static func ground() -> Texture2DArray:
 	return _cache["ground"]
 
 
-## Paving: blocks 0.5 m by 0.25 m (a tile is 4 m) in stretcher bond, each
-## its own shade of buff, gray or (now and then) brick red, with beveled
-## edges and sandy joints. Flat color: the terrain shader adds the grain.
-## Painted with fill_rect, which is far quicker than a loop over the pixels.
+## Four meters of limestone. Vary course widths and interrupt the fine seams
+## with broad strokes of the same stone, so they disappear at strategy scale.
 static func _paving(s: int) -> Image:
 	var img := Image.create_empty(s, s, false, Image.FORMAT_RGB8)
-	img.fill(Palette.GRAVEL.darkened(0.3))
-	for row in s / 16:
-		var y0 := row * 16
-		var off := 16 if row & 1 == 1 else 0
-		for col in s / 32:
+	var stone := Palette.LIMESTONE.lerp(Palette.ROCK_LIT, 0.24)
+	img.fill(stone.darkened(0.11))
+	var y := 0
+	for row in 6:
+		var depth := s / 4 if row % 3 == 1 else s / 8
+		var width := s / 4
+		var offset := _hash(row, 7) % width
+		for col in 4:
 			var h := _hash(col, row + 40)
-			var pc := Palette.LIMESTONE
-			if h > 238:
-				pc = Palette.PACKED_EARTH.lerp(Palette.LIMESTONE, 0.4)
-			elif h > 150:
-				pc = Palette.ROCK_LIT
-			pc = pc * (0.86 + (h & 31) * 0.0045)
-			# The block that starts half a block in wraps round the tile.
-			for x0: int in [col * 32 - off, col * 32 - off + s]:
-				img.fill_rect(Rect2i(x0 + 2, y0 + 2, 30, 14), pc)
-				img.fill_rect(Rect2i(x0 + 2, y0 + 2, 30, 1), pc.lightened(0.08))
-				img.fill_rect(Rect2i(x0 + 2, y0 + 2, 1, 14), pc.lightened(0.08))
-				img.fill_rect(Rect2i(x0 + 2, y0 + 15, 30, 1), pc.darkened(0.1))
-				img.fill_rect(Rect2i(x0 + 31, y0 + 2, 1, 14), pc.darkened(0.1))
+			var face := stone * (0.98 + h * 0.00016)
+			# Wrap the slab that straddles the left edge.
+			for x: int in [col * width - offset, col * width - offset + s]:
+				img.fill_rect(Rect2i(x + 1, y + 1, width - 1, depth - 1), face)
+				for i in 5:
+					var k := _hash(h, i)
+					var u := x + k % 24
+					var v := y + _hash(i, h) % (depth - 5)
+					var paint := face * (1.035 if k & 1 else 0.97)
+					img.fill_rect(Rect2i(u, v, 22 + k % 16, 3), paint)
+					img.fill_rect(Rect2i(u + 9, v + 3, 28, 2), paint)
+		y += depth
 	return img
 
 
