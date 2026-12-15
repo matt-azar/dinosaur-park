@@ -2196,7 +2196,7 @@ func _go_feeder(r: int) -> bool:
 		if b.data.get("kind", "") != "feeder" or b.data.get("diet", "") != data["diet"]:
 			continue
 		for c in map.access_cells(b, "dino"):
-			if map.region_of(c) != r:
+			if map.region_of(c) != r or _was_missed(c):
 				continue
 			var dist := position.distance_squared_to(map.cell_center(c))
 			if dist < best_d:
@@ -2558,6 +2558,8 @@ func _nearest_tree(r: int, radius: int, giants := false) -> Vector2i:
 				continue
 			if (kind == ParkMap.TREE_GIANT and not tall) or (giants and kind != ParkMap.TREE_GIANT):
 				continue
+			if _was_missed(c):
+				continue   # its body could not get to it lately
 			var left: float = Game.wildlife.browse(c)
 			if left < least:
 				continue   # stripped (or dead): its leaves grow back in a few days
@@ -3386,17 +3388,61 @@ func thunder() -> void:
 
 # --- Actions -----------------------------------------------------------------
 
-## An animal on its way to food, water or a prowl that has stood still for
-## STILL_GIVE_UP game-seconds (its goal raised, filled in or cut off under it)
-## drops the errand and thinks again (Matt, 2026-12-11: more adaptable animals).
+## An animal on its way to food, water, a swim or wade (`WaterHabitat`) or a
+## prowl that has stood still for STILL_GIVE_UP game-seconds (its goal raised,
+## filled in or cut off under it) drops the errand and thinks again (Matt,
+## 2026-12-11: more adaptable animals; the swim or wade since 2026-12-15, when
+## a Brachiosaurus stood by a fence "going for a wade" until it died of thirst).
 const STILL_GIVE_UP := 8.0
 var _still_t := 0.0
 
+## Food its body could not get to (Matt, 2026-12-15: a
+## Brachiosaurus starved beside a giant tree by the fence, walking at it
+## again and again while the feeders stood full): the cells it gave up on,
+## each with the game time (`Sim.now`) it may try again. Its next choice
+## passes them over for MISS_TIME, so it goes to another tree or the
+## feeder. At most MISS_MOST, the oldest
+## forgotten first. Not saved: after a load it may walk at one once more.
+const MISS_TIME := 120.0
+const MISS_MOST := 4
+var _missed := {}   # Vector2i -> float
+
+
+func _miss(c: Vector2i) -> void:
+	var now := Sim.now()
+	for k: Vector2i in _missed.keys():
+		if float(_missed[k]) <= now:
+			_missed.erase(k)
+	_missed.erase(c)
+	if _missed.size() >= MISS_MOST:
+		_missed.erase(_missed.keys()[0])
+	_missed[c] = now + MISS_TIME
+
+
+func _was_missed(c: Vector2i) -> bool:
+	return not _missed.is_empty() and float(_missed.get(c, -1.0)) > Sim.now()
+
+
+## Whether it has stood still on its errand for STILL_GIVE_UP (counting
+## while it stands, from nothing again once it moves or gives up).
+func _stood_still(dt: float) -> bool:
+	if _speed >= 0.05:
+		_still_t = 0.0
+		return false
+	_still_t += dt
+	if _still_t <= STILL_GIVE_UP:
+		return false
+	_still_t = 0.0
+	return true
+
+
+
+
 func _act(dt: float) -> void:
-	if state in [State.TO_FOOD, State.TO_WATER, State.PATROL] and _speed < 0.05:
-		_still_t += dt
-		if _still_t > STILL_GIVE_UP:
-			_still_t = 0.0
+	if state in [State.TO_FOOD, State.TO_WATER, State.PATROL]:
+		if _stood_still(dt):
+			if state == State.TO_FOOD:
+				_miss(_browse_tree if _food_kind == "browse" else _goal_cell)
 			_route.clear()
 			_target = null
 			_prowl_t = 0.0
@@ -3420,10 +3466,16 @@ func _act(dt: float) -> void:
 					_egg_t = 0.0
 					_face(_nest_point())
 					return
-				if cell() != _goal_cell and _food_kind not in ["carcass", "goat"]:
-					state = State.IDLE
-					return
-				if _food_kind == "browse" and not _can_browse():
+				# There, or stopped short by a fence with its mouth there: a long
+				# neck feeds over ground its body has no room to stand on.
+				if _food_kind == "browse":
+					if not _can_browse():
+						_miss(_browse_tree)
+						state = State.IDLE
+						return
+				elif _food_kind not in ["carcass", "goat"] and cell() != _goal_cell and not _mouth_at(map.cell_center(_goal_cell)):
+					if _food_kind == "feeder":
+						_miss(_goal_cell)
 					state = State.IDLE
 					return
 				if _food_kind == "fish":
@@ -3675,7 +3727,29 @@ func _can_browse() -> bool:
 	if not map.in_bounds(_browse_tree) or map.tree[map.idx_v(_browse_tree)] == 0:
 		return false
 	var here := cell()
-	return here == _browse_tree or (here.distance_squared_to(_browse_tree) <= 2 and map.can_step(here, _browse_tree))
+	if here == _browse_tree or (here.distance_squared_to(_browse_tree) <= 2 and map.can_step(here, _browse_tree)):
+		return true
+	# A long neck reaches the crown from where its body has room to stand (a
+	# fence beside the tree stops its middle short of the cells round it), as
+	# it reaches the water (`_drinking_edge`).
+	return _mouth_at(map.cell_center(_browse_tree), CROWN)
+
+
+## How far a tree's leaves spread from its trunk, meters: a mouth this near
+## the trunk's cell is in them.
+const CROWN := 3.0
+## How far past the tip of its nose (`body()`) a mouth counts as at what it
+## makes for: the library's own reach, at which a fence that stops its body
+## leaves a waypoint done (animals.zig `walkStep`).
+const HEAD_REACH := 2.0
+
+
+## Whether its mouth is at `p` (`more` meters further for something that
+## spreads, a tree's crown): its nose within HEAD_REACH of it, with no fence
+## between. It reaches over water and rocks it could not walk.
+func _mouth_at(p: Vector3, more := 0.0) -> bool:
+	var reach: float = _k.dget(row, Animals.D_HEAD_FRONT) + HEAD_REACH + more
+	return _flat_dist(p) <= reach and clear_ground_to(p, true)
 
 
 ## Face the water at the actual shoreline, including after terrain or fence edits.
@@ -4077,12 +4151,13 @@ func _may_step(c0: Vector2i, c1: Vector2i) -> bool:
 
 ## Short-range contacts need clear ground even in one connected region, for
 ## example when two animals stand on opposite sides of a fence spur.
-func clear_ground_to(p: Vector3) -> bool:
+## `reach`: only a fence stops it (a neck over water, rocks and buildings).
+func clear_ground_to(p: Vector3, reach := false) -> bool:
 	var steps := ceili(_flat_dist(p) / (Game.CELL * 0.45))
 	var last := cell()
 	for i in range(1, steps + 1):
 		var next := Game.map.world_to_cell(position.lerp(p, float(i) / steps))
-		if last != next and not Game.map.can_step(last, next):
+		if last != next and (Game.map.fenced(last, next) if reach else not Game.map.can_step(last, next)):
 			return false
 		last = next
 	return true

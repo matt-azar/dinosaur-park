@@ -377,6 +377,8 @@ func step(d: Dinosaur, dt: float) -> void:
 	if d.state == Dinosaur.State.TO_SWIM:
 		if not d._route.is_empty():
 			d._move(dt)
+			if d._stood_still(dt):
+				finish(d)   # stopped short of the water (a fence its body cannot pass)
 			return
 		if not _at_bank(d) or trip_version != map.graph_version:
 			finish(d)
@@ -751,6 +753,8 @@ func _step_wade(d: Dinosaur, dt: float) -> void:
 	if d.state == Dinosaur.State.TO_SWIM:
 		if not d._route.is_empty():
 			d._move(dt)
+			if d._stood_still(dt):
+				finish(d)   # stopped short of the water (a fence its body cannot pass)
 			return
 		if not _at_bank(d) or trip_version != map.graph_version:
 			finish(d)

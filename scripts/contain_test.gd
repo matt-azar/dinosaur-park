@@ -413,6 +413,7 @@ func _long_bodies() -> void:
 				break
 	Game.no_draw = true
 	_check(worst_sim == Vector3.ZERO and worst <= 0.15, "walking up to the fence and turning there: body %.2f m past it, skin as drawn %.2f m" % [maxf(worst_sim.x, maxf(worst_sim.y, worst_sim.z)), worst])
+	_feeds_by_fence(d, pen)
 	d.queue_free()
 
 
@@ -456,3 +457,51 @@ static func _place_clear(d: Dinosaur, cells: Array[Vector2i], rng: RandomNumberG
 		d._heading = rng.randf_range(-PI, PI)
 		if Game.map.body_fence(d.position.x, d.position.z, d._heading, d.body_shapes()) <= 0.0:
 			return
+
+
+## Matt's park, 2026-12-15: Brachiosaurus starved and died of thirst by
+## their fence. A giant tree on the cell inside the fence: its body cannot
+## stand beside it, and its neck reaches the crown from where it has room. A
+## tree its turn toward would swing its nose through the fence: it comes
+## round the other way instead of walking on into the fence. A tree it gave up on is passed
+## over for the next.
+func _feeds_by_fence(d: Dinosaur, pen: Rect2i) -> void:
+	var map := Game.map
+	var r := map.region_of(pen.get_center())
+	# Beside the west fence, the Brachiosaurus three cells off along it.
+	var tree := Vector2i(pen.position.x, pen.get_center().y)
+	_feed_at(d, tree, tree + Vector2i(3, 2), PI, "a giant tree on the cell inside the fence")
+	d._miss(tree)
+	_check(d._nearest_tree(r, 24, true) != tree, "a tree it gave up on is passed over for a while")
+	d._missed.clear()
+
+
+## Sets it down at `at` (`dz` meters along z from the cell's middle) facing
+## about `heading` (turned away from the fence as little as frees its body), hungry, with a giant tree at `tree`, and walks
+## it a minute: it must be eating from that tree and less hungry.
+func _feed_at(d: Dinosaur, tree: Vector2i, at: Vector2i, heading: float, what: String, dz := 0.0) -> void:
+	var map := Game.map
+	map.add_tree(tree, false, ParkMap.TREE_GIANT)
+	d.place_at(at)
+	d.position.z += dz
+	d._heading = heading
+	while d._heading < heading + 1.5 and map.body_fence(d.position.x, d.position.z, d._heading, d.body_shapes()) > 0.0:
+		d._heading += 0.05
+	d.rotation.y = d._heading
+	_check(map.is_giant(tree) and map.body_fence(d.position.x, d.position.z, d._heading, d.body_shapes()) <= 0.0, "%s: a Brachiosaurus clear of the fence, %.2f rad" % [what, d._heading])
+	d.hunger = 0.7
+	d.state = Dinosaur.State.IDLE
+	var went := d._go_eat() and d._browse_tree == tree
+	var secs := 0.0
+	while went and secs < 60.0 and d.state == Dinosaur.State.TO_FOOD:
+		d._move(0.1)
+		d._act(0.1)
+		secs += 0.1
+	var fed := d.state == Dinosaur.State.EAT and d._food_kind == "browse" and d._browse_tree == tree
+	for k in 50:
+		if d.state != Dinosaur.State.EAT:
+			break
+		d._act(0.1)
+	var t := map.cell_center(tree)
+	_check(went and fed and d.hunger < 0.6, "%s: hungry, it browses it from %.1f m (%.1f s, hunger %.2f)" % [what, Vector2(d.position.x, d.position.z).distance_to(Vector2(t.x, t.z)), secs, d.hunger])
+	map.remove_tree(tree)
