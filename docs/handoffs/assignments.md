@@ -79,8 +79,13 @@ Matt, 21:51 UTC: Codex has shown it knows its way around this codebase, so it ge
 
 ## Codex
 
+Task: codex-37
+Status: ready
+
+**Balloon field at walking distance.** Follow the exterior audit in `docs/art-direction.md`. Improve the boarding area and field fittings while keeping the kiosk, passenger positions, balloon motion and sight lines intact. Claim the balloon field builder in `scripts/entities/building.gd`, the art note and `docs/handoffs/paleoart-balloon-field.md`. Compare Low and Medium contact sheets, framecost, rendercount and TICKS. Run import, quick, viewtest, walktest, interiortest and the locked full suite at four jobs.
+
 Task: codex-36
-Status: claimed
+Status: done 2026-12-15 (last work commit c52591c)
 
 **Viewing Platform at walking distance.** Follow the exterior audit in `docs/art-direction.md`. Improve the assembled platform's stair, landing and rail details while preserving the walkable surfaces and sight lines. Claim the platform builder in `scripts/util/ride_models.gd`, the art note and `docs/handoffs/paleoart-viewing-platform.md`. Compare Low and Medium contact sheets, framecost, rendercount and TICKS. Run import, quick, viewtest, walktest, interiortest and the locked full suite at four jobs.
 

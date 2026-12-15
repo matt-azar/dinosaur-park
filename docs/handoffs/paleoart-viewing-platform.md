@@ -1,10 +1,11 @@
 # Viewing Platform at walking distance (codex-36)
-Status: open
+Status: done
 
 ## Done
 
 - 1146b9d claimed the platform builder and notes.
 - c60d333 rebuilt the stair, landing, supports and rails beneath the imported roof in RideModels. Kept the deck, walkway, guest spots and view camera unchanged.
+- c52591c recorded the Low and Medium comparisons and updated the exterior audit.
 
 ## Measured
 
@@ -24,9 +25,9 @@ Status: open
 
 - Baseline and changed `tools/test/run_all.sh -q -j 4` passed 17/17. Clean `godot --headless --path . --import`. Changed `tools/test/run_all.sh -j 4 -k 'viewtest|walktest|interiortest'` passed 3/3.
 - Checked all 32 tread corners in the raw vertex array against Walkway's 8 steps from (y 0.05, z 0.98) to (y 1.86, z 0.01). Reran separately after a probe overlapped the runner's native rebuild. Godot's get_faces rounds vertices, so use surface_get_arrays for coordinates.
+- At c60d333, `flock ~/.cache/dinopark-agents/suite.lock tools/test/run_all.sh -j 4` passed 122/122 in 8 min 55 s.
 
 ## Left
 
-- Locked full suite running.
 - Some showcase counts drifted during removal, especially walk. Use the isolated approach for the platform. RenderCount reported a resource still in use at exit before and after, after writing all six views.
 - The canopy retains its old paint. The small brass fittings disappear at strategy distances.
