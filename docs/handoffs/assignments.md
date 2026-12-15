@@ -72,7 +72,7 @@ Matt, 21:51 UTC: Codex has shown it knows its way around this codebase, so it ge
 ## Codex
 
 Task: codex-15
-Status: ready
+Status: claimed
 
 **Regular trees from fal, like the giants (Matt, 2026-12-15 02:54 UTC, card: "Remake with fal like giants").** codex-13's procedural pass gave the six ordinary trees real trunks and branches, but in the coordinator's cloud shots (same five cameras, 2026-12-15) they still read as flat fan sprays, bluer than the giants and more alike than before (broadleaves look like conifers). The giants look good because they start from fal references and meshes. So: new references and meshes for the six (two conifers, two cycads, two broadleaves of distinct, true species) through `tools/environment/model.py` and the giants' route in `generate.py`/`prepare.py`/`foliage.py`, then the same near and distant bakes, so they sit beside the giants as one family. Keep codex-13's budget (same calls, near-tree time on Low within 5 ms) and `--treetest`. About $3-4 of fal; log it in `docs/handoffs/living-paleoart.md` (total $19.30 before).
 
