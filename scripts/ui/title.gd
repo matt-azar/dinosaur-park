@@ -17,6 +17,8 @@ extends Node3D
 const SCENE := "res://scenes/title.tscn"
 const BG := Color(0.035, 0.05, 0.045)       # the loading screen's background
 const ACCENT := Color(0.98, 0.78, 0.36)
+const FOREST := Color("#285638")
+const FOREST_HOVER := Color("#356947")
 const DIM := Color(0.62, 0.67, 0.64)
 ## Flags that do not ask for a particular park, so the menu still comes first.
 const NEUTRAL_FLAGS: Array[String] = ["mute", "title", "titletest", "titlepanel", "asweb"]
@@ -221,6 +223,13 @@ func _build_ui() -> void:
 	add_child(_ui)
 	_root = Control.new()
 	_root.theme = Hud.make_theme()
+	# PlateAction shares its pressed box with ordinary buttons. Keep that
+	# deep teal and tint only the two resting and hover boxes on this title.
+	for state: String in ["normal", "hover"]:
+		var box := _root.theme.get_stylebox(state, "PlateAction").duplicate() as StyleBoxFlat
+		box.bg_color = FOREST if state == "normal" else FOREST_HOVER
+		box.border_color = FOREST_HOVER if state == "normal" else Palette.OCHRE_LIGHT
+		_root.theme.set_stylebox(state, "PlateAction", box)
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ui.add_child(_root)
 	get_viewport().size_changed.connect(_fit)
@@ -333,6 +342,7 @@ func _fit() -> void:
 func _entry(text: String, cb: Callable) -> Button:
 	var b := Button.new()
 	b.text = text
+	b.theme_type_variation = "PlateAction"
 	b.focus_mode = Control.FOCUS_NONE
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.custom_minimum_size = Vector2(320, 46)
@@ -350,7 +360,7 @@ func _describe(b: Button, text: String) -> void:
 	about.name = "About"
 	about.text = text
 	about.add_theme_font_size_override("font_size", ABOUT_SIZE)
-	about.add_theme_color_override("font_color", UiKit.DIM)
+	about.add_theme_color_override("font_color", Palette.CREAM_PLASTER)
 	about.add_theme_constant_override("line_spacing", -2)
 	about.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	about.vertical_alignment = VERTICAL_ALIGNMENT_CENTER

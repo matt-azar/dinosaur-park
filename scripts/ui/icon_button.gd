@@ -22,8 +22,8 @@ const PATHS := {
 	"reserve": "M3 16Q7 10 14 7 M5 13Q2 4 17 3Q18 17 9 15",
 	"pause": "M7 4V16 M13 4V16",
 	"play": "M6 3L16 10L6 17Z",
-	"fast": "M4 4L10 10L4 16 M11 4L17 10L11 16",
-	"faster": "M2 5L7 10L2 15 M8 5L13 10L8 15 M14 5L19 10L14 15",
+	"fast": "M2 3L9 10L2 17Z M11 3L18 10L11 17Z",
+	"faster": "M1 4L6 10L1 16Z M8 4L13 10L8 16Z M15 4L20 10L15 16Z",
 	"menu": "M3 5H17 M3 10H17 M3 15H17",
 	"close": "M4 4L16 16 M4 16L16 4",
 	"expand": "M5 4L11 10L5 16 M10 4L16 10L10 16",
@@ -40,7 +40,8 @@ var badge := 0
 ## Rasterize once at twice the logical size for the larger UI scales.
 static func _symbol(kind: String) -> Texture2D:
 	if not _icons.has(kind):
-		var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><path d="%s" fill="none" stroke="white" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>' % PATHS[kind]
+		var paint := 'fill="white"' if kind in ["fast", "faster"] else 'fill="none" stroke="white" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"'
+		var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><path d="%s" %s/></svg>' % [PATHS[kind], paint]
 		var image := Image.new()
 		var error := image.load_svg_from_string(svg, 2.0 * SIDE / 20.0)
 		assert(error == OK)
