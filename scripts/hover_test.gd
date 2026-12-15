@@ -12,6 +12,7 @@ extends Node
 ## Then the map's header shows only while the pointer is on the map, and the
 ## window is as tall as what it holds, and the dock's foot button shows and hides
 ## the names (Matt, 2026-12-15: less intrusive panes).
+## The Paths instructions must wrap inside a narrow tiled window.
 ## The first and last wait for no tooltip (`UiKit.tip_hold` 0), to see the
 ## rebuilds. The look is taken at the start of each frame, after the last one
 ## was drawn, so it sees what the player saw. Prints `HOVERTEST PASS` or `FAIL`.
@@ -87,6 +88,13 @@ func _look() -> void:
 		414:
 			_result("dock icons (%d px)" % hud._dock_panel.size.x, not Settings.dock_labels and (hud._dock["park"] as Button).text == "" \
 				and hud._dock_panel.size.x < 60.0 and hud._window.position.x < hud._dock_panel.position.x + 70.0)
+			get_window().size = Vector2i(932, 1005)
+			hud.build_tool.fake_pointer = Vector2(466, 502)
+			hud.build_tool.set_tool("path")
+		419:
+			var hint := _rect(hud._hint_panel)
+			_result("path hint %s" % hint, hud._hint_panel.is_visible_in_tree() and hud._hint.get_line_count() > 1 \
+				and get_viewport().get_visible_rect().encloses(hint))
 			print("HOVERTEST %s (%s)" % ["PASS" if _ok else "FAIL", ", ".join(_results)])
 	if _panel != null and _frame - _aimed >= 2:
 		_check()

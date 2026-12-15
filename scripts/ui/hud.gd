@@ -820,6 +820,7 @@ func _apply_scale() -> void:
 	var anchor := center / maxf(width, 1.0)
 	_bottom_col.set_anchor(SIDE_LEFT, anchor, true)
 	_bottom_col.set_anchor(SIDE_RIGHT, anchor, true)
+	_fit_hint()
 	if _window.visible:
 		_fit_window()
 	if _info.visible:
@@ -1222,6 +1223,7 @@ func _build_bottom(root: Control) -> void:
 	col.add_child(_hint_panel)
 	_hint = _label(_hint_panel)
 	_hint.add_theme_font_size_override("font_size", 14)
+	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_food_style = OptionButton.new()
 	_food_style.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	for key: String in VenueDesign.THEMES:
@@ -1461,6 +1463,17 @@ static func card_facts(e: Array) -> Dictionary:
 		if tech != "":
 			needs.append(["Locked: develop %s first (Engineering)" % Game.TECH[tech]["name"], UiKit.BAD])
 	return {"chips": chips, "text": text, "needs": needs}
+
+
+## The build bar shifts left to clear the corner tools. Wrap long instructions
+## at the nearer edge, keeping short ones only as wide as their text.
+func _fit_hint() -> void:
+	var center := _bottom_col.anchor_left * _root.size.x
+	var padding := _hint_panel.get_theme_stylebox("panel").get_minimum_size().x
+	var room := 2.0 * (minf(center, _root.size.x - center) - 10.0) - padding
+	var font := _hint.get_theme_font("font")
+	var width := font.get_string_size(_hint.text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, _hint.get_theme_font_size("font_size")).x
+	_hint.custom_minimum_size.x = minf(ceilf(width), maxf(1.0, floorf(room)))
 
 
 ## Sizes the item flyout: one row if it fits between the corner panels (the
@@ -4479,7 +4492,9 @@ func _process(delta: float) -> void:
 		_speed_buttons[i].set_pressed_no_signal(is_equal_approx(Game.speed, SPEEDS[i]))
 	# The hint only shows while building; inspecting needs no instructions on screen.
 	var building := build_tool.tool != "select"
-	_hint.text = Game.tool_hint
+	if building and _hint.text != Game.tool_hint:
+		_hint.text = Game.tool_hint
+		_fit_hint()
 	_hint_panel.visible = building and Game.tool_hint != ""
 	if not building and _flyout.visible and _shown_category != 0:
 		_flyout.visible = false

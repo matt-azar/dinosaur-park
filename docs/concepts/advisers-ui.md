@@ -79,3 +79,7 @@ Matt (2026-12-15): "The UI panes in general feel too intrusive", then "rounded c
 - `--demo --scrolltest --hovertest` also checks the map header shows on pointing and hides after, that the Goals window is exactly as tall as its rows and that the dock's arrow shows and hides the names, the dock's width going to over 120 px and back under 60, with the window following (the suite's `scrolltest` line; `--scrolltest` alone still quits at frame 400, with `--hovertest` at 420).
 - My choices, not confirmed by Matt: 0.92 paper, the 8 px radius, the dock starting as icons only, the window's top edge at 64 px, F1.
 
+
+## Build instructions in tiled windows (Codex, 2026-12-15)
+
+The build bar shifts left to leave space for the corner tools. Its instruction panel wraps at the nearer window edge with a 10 px margin in interface units. Short hints keep their natural width. Hud measures only when the text or layout changes. The last check of `--demo --scrolltest --hovertest` selects Paths at 932 × 1005 and checks that the panel fits and the instructions wrap.
