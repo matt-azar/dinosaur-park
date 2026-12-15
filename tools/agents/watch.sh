@@ -546,7 +546,9 @@ set_conf() {
 	line="$key=$(printf '%q' "$value")"
 	if grep -q "^$key=" "$CONF" 2>/dev/null; then
 		local tmp; tmp=$(mktemp)
-		awk -v k="$key" -v line="$line" 'index($0, k "=") == 1 { print line; next } { print }' "$CONF" > "$tmp" && cat "$tmp" > "$CONF"
+		# Through the environment: `awk -v` would eat the backslash in
+		# `codex\ grok`, and loading that line would then run `grok`.
+		K="$key" LINE="$line" awk 'index($0, ENVIRON["K"] "=") == 1 { print ENVIRON["LINE"]; next } { print }' "$CONF" > "$tmp" && cat "$tmp" > "$CONF"
 		rm -f "${tmp:?}"
 	else
 		printf '%s\n' "$line" >> "$CONF"
