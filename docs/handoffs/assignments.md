@@ -71,8 +71,13 @@ Matt, 21:51 UTC: Codex has shown it knows its way around this codebase, so it ge
 
 ## Codex
 
+Task: codex-10
+Status: ready
+
+**Living Paleoart compass and minimap.** Make the turning compass readable on plate paper and bring the minimap into the same palette. Keep north red, preserve map meaning, overlay distinctions, controls, zoom and update cadence. Claim `scripts/ui/compass_button.gd`, `scripts/ui/minimap.gd`, `docs/art-direction.md`, `docs/concepts/advisers-ui.md` and `docs/handoffs/paleoart-map.md`. Compare offscreen contact sheets at different headings, scales and overlays, `--framecost` and `--rendercount`. Run import, quick tier, map, menu and key tests and the full suite with `-j 4`.
+
 Task: codex-9
-Status: claimed
+Status: done 2026-12-14 (last work commit a8fc6a7)
 
 **Living Paleoart interface icons.** Give the HUD dock, time, camera, map and window controls a consistent set of legible ink icons following the museum plate style. Preserve the actions, labels, shortcuts and badges. Claim `scripts/ui/icon_button.gd`, `scripts/ui/hud.gd`, `scripts/ui/ui_kit.gd`, `docs/art-direction.md`, `docs/concepts/advisers-ui.md` and `docs/handoffs/paleoart-icons.md`. Compare offscreen contact sheets across UI scales and button states, `--framecost` and `--rendercount`. Run import, quick tier, menu, hover, scroll and key tests and the full suite with `-j 4`. Leave painted portraits for later.
 
