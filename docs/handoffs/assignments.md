@@ -58,6 +58,10 @@ A run the watcher started has nobody watching it and nobody to answer a question
     - Use them for anything that splits: reading and searching, measuring, test runs, independent pieces of an item.
     - A subagent edits only files in its parent's claim, and no two subagents edit the same file at once.
     - Subagents share the parent's locks and limits ("Local and cloud"). On one machine, keep to about three headless Godot processes of yours at once, each test run with its own `TMPDIR`.
+    - Run them side by side. Use only the locks these rules name (`suite.lock` for a whole suite, `gpu.lock` for a GPU or game run), never a lock of your own around every Godot run. grok-30 (2026-12-15) put all its Godot runs behind one `godot.lock` of its own, and its three subagents spent half to three quarters of their time queued behind each other.
+    - Keep working while they run: your own piece, a review of a finished one, the handoff. Do not sit in a blocking wait on a subagent. grok-30's main session waited idle for 45 minutes in its first hour.
+    - Stop a subagent before you take over its work, and carry the work on in one tree. grok-30 edited its vehicle subagent's work by hand while that subagent was still running, and the work ended up split across two trees.
+    - Push what a subagent finishes as soon as it passes its tests, then go on. Do not hold finished pieces for a batch push.
     - Subagents never push. The parent reviews their work, runs the tests, commits it (one commit a piece, signed with the parent's name) and pushes, and names each piece in its handoff. The 3 h run limit is the parent's.
 
 ## Local and cloud
@@ -101,6 +105,19 @@ Hints for `Suits:` and for the items you add, not assignments. The coordinator r
 ## Backlog
 
 Ranked, top first (coordinator, 2026-12-15 19:00 UTC). Ids `item-N` and the older `pool-N` are all one list.
+
+### item-26 · finish the vehicle work: people, buildings, guests yielding, the jeep camera
+State: waiting on grok-30's run (stopped at its 3 h limit, 21:09 UTC); then the coordinator saves its uncommitted work and opens this item
+Needs: dellpc
+Suits: Grok Build
+
+Matt, 2026-12-15 05:24 UTC: "Vehicles are still able to drive through people and buildings". 07:07 UTC: "guests often jam up roads by continuously walking through crosswalks (even if they aren't taking or getting off the bus) and blocking the buses. Consider making guests actively get out of the way for vehicles." This is grok-22's text (in the grok-30 section below) carried on from where grok-30 stopped. Handoff file: `docs/handoffs/open-bugs.md`, "Vehicles". The other two pieces of grok-30 are on `dev`.
+
+The work so far lives only on `dellpc`; the coordinator fills in where it is saved when this item opens.
+- The vehicle subagent's worktree (`~/.grok/worktrees/projects-dinosaur-park-grok/…3c81460e554f`, at `1ccc4bf`): 15 files, +774 −131. This covers `map.zig`, `map_kernel.zig`, `route.zig`, `commuter.gd`, `drive.gd`, `vehicle.gd`, `staff_walker.gd`, `staff.gd`, `shifts.gd`, `park_sim.gd` and the tests.
+- grok-30's own clone: guests yielding and the driven jeep's camera, in `guests.zig`, `guest_kernel.zig`, `camera_rig.gd` and `park_sim.gd`, +226 −11. `park_sim.gd` is changed in both places.
+
+Bring both onto the latest `dev` in one tree, then land the pieces in the order grok-22 gives, each pushed as soon as its tests pass: people and staff first, then the routing weights, then walls on, then guests yielding, then the camera. Delete `docs/handoffs/vehicle-people-buildings.patch` in the push that lands the last of it. Coordinator review from the diffs (simulation and native contract). This item blocks pool-5, pool-6, pool-7, pool-8, item-20, item-22, item-23 and part of item-21, so push each piece and release each file as soon as you are done with it.
 
 ### item-9 · a status pane for every agent at once
 State: done 2026-12-15 (last work commit 601982f6)
@@ -171,7 +188,7 @@ Suits: Codex
 The next 3 to 5 weakest visible things on the audit list in `docs/art-direction.md`, as earlier batches did (codex-18 to codex-38), with a handoff per batch and the fal total kept in `docs/handoffs/living-paleoart.md`. When you end it, add the next batch from the list as a new item, if any is left.
 
 ### pool-8 · exact integer route keys
-State: waiting on any claim on `native/src/route.zig` (now Grok Build's grok-30, the vehicle routing weights)
+State: waiting on item-26 (the vehicle work holds `native/src/route.zig`)
 
 Handoff file: `docs/handoffs/route-keys.md`. Matt, 2026-12-15 18:34 UTC, asked for this to be landed ("it would be quick and easy to implement right?"). `docs/perf/route-keys/` holds Codex's experiment, written against `4ab3e652`. `pell.patch` changes the A* search in `route.zig`: it used to add the straight and diagonal weights and compare them as doubles through `value()`, and now uses one `u64` key, K = Q·straight + P·diagonal, with P² − 2Q² = −1. That key orders costs exactly. `Proof.md` proves this for maps up to 2²⁰ cells and weights 1 to 1,000. `bounds.py` checks the bounds, and `README.md` has the figures: 12.6% less search time on a stress mix, the same paths and expansions in all 18 runs, identical checksums in 9 live runs, and no whole-game gain (routes were 1.2 ms of 3.1 s of ticks). Why land it: integer ordering cannot differ between machines the way floating point can, which matters for replays or multiplayer, and the search gets a little faster. `route.zig` had not changed since `4ab3e652` on 2026-12-15 18:45 UTC, and the patch applied cleanly then.
 - Rebase the patch onto `dev`. If grok-30, or anything after it, added a weight or a cost term, redo the proof's bounds for it.
@@ -181,7 +198,7 @@ Handoff file: `docs/handoffs/route-keys.md`. Matt, 2026-12-15 18:34 UTC, asked f
 - A Done line in `docs/perf/zig-todo.md`, and a line in `docs/perf/map.md` on the key. Coordinator review from the diffs (native).
 
 ### item-20 · tick spikes when thoughts and arrivals land together
-State: waiting on grok-30's claim (`park_sim.gd`)
+State: waiting on item-26 (`park_sim.gd`)
 Suits: Grok Build
 
 Matt, 2026-12-15 20:37 UTC: yes (the best of the remaining ports for the 1% low). Handoff file: `docs/handoffs/tick-spikes.md`. Item 5 of `docs/perf/zig-todo.md`. On the showcase, some frames have a `park_sim` tick of 7.6 to 12.6 ms, and `Visitor._stepped` costs about 1 ms a call for arrival work. Find what lands on the same tick: thinking rounds, arrivals, bus loads, end-of-day work. Then spread it over ticks with a per-tick budget, or move it into the guest kernel where pool-5 or pool-6 would move it anyway. The guest kernel is one file, so coordinate through `ACTIVE.md`.
@@ -193,25 +210,25 @@ Measure:
 If spreading the work changes when a guest decides, `TICKS` change: put the before and after lines in the handoff, with the guest tests (`crowdtest`, `partytest`, `buslinetest`, `seattest`). Coordinator review from the diffs.
 
 ### item-14 · dinosaur posing in Zig
-State: waiting on grok-30's claim (`dinosaur.gd`, `animals.zig`)
+State: open (grok-30's claim released `dinosaur.gd` and `animals.zig` at 20:50 UTC)
 Suits: Grok Build
 
 **Zig: dinosaur posing (Matt, 2026-12-15 06:48 UTC: "Continue porting hotspots to zig (and anything else that can be practically ported -- I still want to incrementally make more and more of the engine our own)"; 08:26 UTC: yes to posing, then guest thinking, then the park sim glue).** Handoff file: `docs/handoffs/zig-posing.md`. Item 1 of `docs/perf/zig-todo.md`: read it, its rules and its claims first, and tick the item off there when it lands. Both things it waited on are on `dev` now (Codex's hunting animations, [hunting pose sheets](../models.md#hunting-pose-sheets), and grok-26's fence fix), so port the final code. Item 4's visibility fields in `dinosaur.gd` belong to pool-5: if that claim is in `ACTIVE.md`, keep out of those fields. Coordinator review from the diffs.
 
 ### pool-5 · guest thinking in Zig
-State: waiting on Grok Build's grok-30 claim (it holds `visitor.gd`, `dinosaur.gd`, `guests.zig` and `animals.zig`)
+State: waiting on item-26, the vehicle work (it holds `visitor.gd`, `guests.zig` and `guest_kernel.zig` for guests yielding)
 Suits: Grok Build
 
 Brief and handoff: `docs/handoffs/zig-thinking.md` (written for Grok Build; it is yours). Items 2 and 4 of `docs/perf/zig-todo.md`. A pure port: `TICKS` identical. Coordinator review from the diffs.
 
 ### pool-6 · the park sim glue in Zig
-State: waiting on grok-30's claim (`park_sim.gd`) and on pool-5 (both change the guest kernel)
+State: waiting on item-26 (`park_sim.gd`) and on pool-5 (both change the guest kernel)
 Suits: Grok Build
 
 Handoff file: `docs/handoffs/zig-park-sim.md`. Item 3 of `docs/perf/zig-todo.md` (the per-guest loops in `park_sim.gd` that answer the kernels' "ask" bits: the kernel does the work and stops returning the bit; Matt, 2026-12-15 20:37 UTC: yes again). The tick spikes are item-20. Same rules as pool-5. Coordinator review from the diffs.
 
 ### item-21 · static scenery and terrain drawn straight by the renderer
-State: open (`park_visuals.gd` now; `terrain.gd` waits on grok-30's claim)
+State: open (`park_visuals.gd` now; `terrain.gd` waits on item-26)
 Needs: gpu
 
 Matt, 2026-12-15 20:37 UTC: yes. Handoff file: `docs/handoffs/direct-instances.md`. pool-1's scene tree ranking in `docs/perf/zig-todo.md` ("Where to try reducing nodes") found that ParkVisuals holds 366 mesh nodes and the terrain 36. Draw those static chunks as `RenderingServer` instances instead of `MeshInstance3D` and `MultiMeshInstance3D` nodes. Keep:
@@ -223,7 +240,7 @@ Matt, 2026-12-15 20:37 UTC: yes. Handoff file: `docs/handoffs/direct-instances.m
 Count nodes and draw calls before and after (`tools/profile/engine_overhead.gd`, `--rendercount`). Take the same pictures before and after, at several distances on Low and Medium, and they must match. Then run `./play --benchmark=1` under the GPU lock. Tests: import, quick tier, `loadtest`, `loadclose`, the save tests, the whole suite.
 
 ### item-22 · vehicles run their per-frame callback only while driven
-State: waiting on grok-30's claim (`vehicle.gd`)
+State: waiting on item-26 (`vehicle.gd`)
 
 Matt, 2026-12-15 20:37 UTC: yes. A one-commit fix: no handoff needed, the commit message says what it did. pool-1 found nine vehicles running `Vehicle._process`, which returns at once when nobody is driving. Turn processing on only while the owner drives or rides, and off when he leaves. Check:
 - getting in and out
@@ -234,29 +251,15 @@ Matt, 2026-12-15 20:37 UTC: yes. A one-commit fix: no handoff needed, the commit
 `--framecost` before and after. `TICKS` identical. Run the driving, seating and bus tests (`-k 'drive|seat|bus'`) and the quick tier.
 
 ### item-23 · litter and untidy ground in Zig
-State: waiting on grok-30's claim (`park_map.gd`, `map.zig`)
+State: waiting on item-26 (`park_map.gd`, `map.zig`)
 Suits: Grok Build
 
 Matt, 2026-12-15 20:37 UTC: yes. Handoff file: `docs/handoffs/zig-litter.md`. Item 6 of `docs/perf/zig-todo.md`. Port `litter_near` and `untidy_at`, about 0.09 ms a frame together and mostly called by guest thinking, and the litter bookkeeping in `park_map.gd` and `grounds.gd`, into the native map. pool-5 reads them, so agree the order through `ACTIVE.md`. A pure port: `TICKS` identical, and `--framecost` before and after. Coordinator review from the diffs.
 
 ### pool-7 · movement duplicates
-State: waiting on grok-30's claim (`drive.gd`, `animals.zig`)
+State: waiting on item-26 (`drive.gd`)
 
 Handoff file: `docs/handoffs/movement-duplicates.md`. The duplicates listed in `docs/concepts/movement.md` item 9 (`Drive.settle` against `Animals.freeBody`, `SIDE_MOST` twice, and the rest of that list): one implementation each, without losing behavior (`docs/principles.md` principle 7). `TICKS` identical where it is a pure merge, otherwise before and after lines. Coordinator review from the diffs.
-
-### item-24 · guests make way for vehicles
-State: waiting on grok-30's vehicle piece (vehicles stopping for people) and on pool-5 (`visitor.gd`, the guest kernel)
-Suits: Grok Build
-
-Matt, 2026-12-15 07:07 UTC: "guests often jam up roads by continuously walking through crosswalks (even if they aren't taking or getting off the bus) and blocking the buses. Consider making guests actively get out of the way for vehicles." This was part of grok-22 and was moved here at 20:45 UTC, so that grok-30 could release `visitor.gd` and `guests.zig` for pool-5. Handoff file: `docs/handoffs/guests-yield.md`.
-
-How guests behave:
-- A guest about to cross waits at the curb while a vehicle is close and coming.
-- A guest already on the road steps aside or hurries across. Bus riders do too.
-- A vehicle still stops for anyone it would hit.
-- A wait has a limit, so walking guests never freeze at a busy road.
-
-Measure bus delays and guest crossing waits on the showcase before and after. Record `TICKS` before and after. Coordinator review from the diffs.
 
 ### item-15 · playtest by a second agent
 State: open
