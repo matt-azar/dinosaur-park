@@ -7,7 +7,7 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image
-from scipy.ndimage import distance_transform_edt
+from scipy.ndimage import distance_transform_edt, gaussian_filter
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "rigging"))
 from rig import read_mesh
@@ -26,6 +26,22 @@ CROWNS = {
     "broadleaf_a": (3.2156, 3.2156, 2.6894, 2.6894),
     "broadleaf_b": (1.9427, 1.9427, 2.2441, 2.2441),
 }
+
+
+def crown_strokes(source, tile):
+    # The mesh generator smooths the brushwork into solid lobes. Recover the
+    # painted leaf values from the reference, excluding bark and background.
+    picture = Image.open(source.parent / "refs" / (source.stem + ".jpg")).convert("RGB")
+    r, g, b = np.asarray(picture, dtype=float).transpose(2, 0, 1)
+    leaves = (g > r + 5) & (g > b + 2)
+    y, x = np.where(leaves)
+    crop = np.s_[y.min() : y.max() + 1, x.min() : x.max() + 1]
+    mask = leaves[crop]
+    near = distance_transform_edt(~mask, return_distances=False, return_indices=True)
+    paint = g[crop][near[0], near[1]]
+    # Remove broad lighting gradients so the sun can move across the crown.
+    paint -= gaussian_filter(paint, 20)
+    return np.asarray(Image.fromarray(paint.astype(np.float32)).resize((tile, tile), Image.Resampling.LANCZOS))
 
 
 def tree_layers(source, size):
@@ -88,21 +104,35 @@ def tree_layers(source, size):
         colors[:, :3] = c.astype(colors.dtype)
     # A giant tree is three times the height: a bigger picture per layer.
     tile = 160 if ordinary else 320
+    if ordinary:
+        strokes = crown_strokes(source, tile)
     atlas = np.zeros((tile * 3, tile * 4, 4), dtype=np.uint8)
     rows, indices, distant = [], [], []
     for direction, (horizontal, vertical, depth) in enumerate([(0, 1, 2), (2, 1, 0), (0, 2, 1)]):
         for layer in range(4):
-            selection = np.where(np.minimum((points[:, depth] * 4).astype(int), 3) == layer)[0]
             # The lowest horizontal slice sees the bare trunk end-on.
             # Projecting it over a whole cell can stretch it into a spike.
             if ordinary and depth == 1 and layer == 0:
                 continue
-            # Nearer samples overwrite farther ones within this depth slice.
+            selection = np.where(np.minimum((points[:, depth] * 4).astype(int), 3) == layer)[0]
+            # Keep the outside surface of the crown on both sides of the tree.
             order = selection[np.argsort(points[selection, depth])]
+            if ordinary and layer < 2:
+                order = order[::-1]
             x = np.rint(2 + points[order, horizontal] * (tile - 5)).astype(int)
             y = np.rint(2 + (1 - points[order, vertical]) * (tile - 5)).astype(int)
             patch = atlas[direction * tile : (direction + 1) * tile, layer * tile : (layer + 1) * tile]
             patch[y, x, :3], patch[y, x, 3] = colors[order], 255
+            if ordinary:
+                # Offset the strokes between layers. Break up the hard cut
+                # lines where the slice meets the edge of a crown.
+                brush = np.roll(strokes, (layer * 29, direction * 43), axis=(0, 1))
+                red, green, blue, alpha = patch.transpose(2, 0, 1)
+                foliage = (green > red) & (green > blue) & (alpha > 0)
+                edge = distance_transform_edt(foliage)
+                alpha[foliage & (brush < -11 * edge)] = 0
+                gain = np.clip(1 + brush[foliage] / 86, 0.62, 1.42)
+                patch[foliage, :3] = np.minimum(patch[foliage, :3] * gain[:, None], 235)
             near = distance_transform_edt(patch[:, :, 3] == 0, return_distances=False, return_indices=True)
             patch[:, :, :3] = patch[near[0], near[1], :3]
             # Bend each layer toward its sampled surface. The trunk and narrow
@@ -128,7 +158,7 @@ def tree_layers(source, size):
                     pos = (unit - center) * size
                     # Keep the trunk lit from the side. A low crown needs
                     # outward normals well below the giants' high branches.
-                    normal = (unit - center - [0, 0.65 if ordinary else 0.78, 0]) * size
+                    normal = (unit - center - [0, 0.58 if ordinary else 0.78, 0]) * size
                     if (ordinary and unit[1] < 0.42) or (not ordinary and b < 0.55):
                         normal[1] = 0
                     if ordinary and np.linalg.norm(normal) < 0.001:

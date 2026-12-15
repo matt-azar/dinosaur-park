@@ -96,7 +96,7 @@ godot --headless --script tools/environment/pack.gd -- "$stage/goat.json" "$stag
 
 ## Ordinary trees (Codex, 2026-12-14)
 
-The ordinary trees use the giants’ textured GLB route. Give the wider trees square references. Inspect each reference before ordering its mesh. For a rebake from existing GLBs, start at the fit step. Keep the stage separate from the exported views so the two sets of JSON files stay intact.
+The ordinary trees use the giants’ textured GLB route. Give the wider trees square references. Inspect each reference before ordering its mesh. For a rebake, keep each dense `NAME.glb` and its `refs/NAME.jpg` together in the stage and start at the fit step. The baker samples both sides of the crown and restores local brushwork from the reference, with the broad lighting gradients removed. Keep the stage separate from the exported views so the two sets of JSON files stay intact.
 
 ```sh
 stage=/absolute/path/to/stage
