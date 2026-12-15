@@ -12,7 +12,9 @@ Status: open
 - `c8fceef8` corrected construction tools and costs, connected gate checks, attendance and project slots. Added exact animal lookups, saved follow-ups, direct name requests and a moving Show me target.
 - `d2ab89d3` trained the 59-topic head, integrated the new answers, updated live queries, added comparisons, nearby searches and conversational follow-ups, and expanded the tests and guide. The questions, answers, guidance, classifier and validation subagents contributed patterns, audits, development probes, and drafts for the park, modes, animal and finance answers.
 - `0f779079` addressed two independent reviews. Fixed compound destinations, walking and driving, paid marketing actions, story closures, overlapping guest complaints, the rating sample and buses without drivers. Added animal condition filters, live building descriptions and shorter quotes.
-- Added checks on a particular animal's pen, diet and lifespan, shared pen planning, shorthand construction prices and clearer answers on attendance and urgent problems. Protected the simulation with a checksum around every question set.
+- `133083e3` added checks on a particular animal's pen, diet and lifespan, shared pen planning, shorthand construction prices and clearer answers on attendance and urgent problems. Protected the simulation with a checksum around every question set.
+- An independent review found that “Blue Raptor” could redirect the next question to a different species, and a move or breeding question with an animal number could get a generic health report. Follow-ups now keep the number from an individual lookup through a rename and a save. Questions about moving an animal, breeding, nests and spaying use its own status.
+- Updated mission answers after `5885f931`. Dave reads the same list as the title screen, including edited missions, playable roles, goals and best times. The model review caught missed transpositions in the extra vocabulary and found that the old embedding script used FRESH to select words. Both are fixed.
 
 ## Measured
 
@@ -29,7 +31,7 @@ On HOLDOUT's existing topics Dave went from 49/56 to 53/56. He went from 0/28 to
 
 ## Choices made
 
-- Freeze the new independent set before tackling the classifier. Keep TESTS and FRESH unchanged. Report individual misses only for the two development sets. The 180 and 200 extra questions contributed by the subagents guided development and are excluded from the accuracy table.
+- Freeze the new independent set before tackling the classifier. Keep TESTS and FRESH unchanged. Report individual misses only for the two development sets. The 180 and 200 extra questions contributed by the subagents guided development and are excluded from the accuracy table. FRESH is a historical comparison. Both heads use the original word table.
 - Exclude normalized evaluation questions from training. Drop conflicting labels. Check all names at build time. Recognize rare terms like “spay” before spelling correction and share existing vectors for them. Use the word table as shipped and keep the same network size apart from one additional input for named studies.
 - Keep the current Manager actions and three saved exchanges. Work only on demand. Short references use saved questions. Follow individual animals by number on click and use straight-line distance from the view's target for nearby searches. Reread the park's books without consuming the daily kitchen rebate. Reuse the Manager's lodge payback calculation.
 - Only match an abbreviated building price request to a unique multiword label. Keep nicknames exact. Offer a paid campaign action only for a matching audience and duration. Leave campaign billing unchanged. Marketing charges on start and each morning before the end, which can add a payment if the campaign starts partway through the day.
@@ -47,6 +49,11 @@ On HOLDOUT's existing topics Dave went from 49/56 to 53/56. He went from 0/28 to
 - After review, Godot checked answer formatting and destinations for all 445 questions. The additional tests include moving animals, partial campaign days, US customary units and a closure during the story. All 157 Ask Dave checks, six targeted tests and 18 quick tests passed.
 - Checking `main._checksum()` before and after answering the 445 questions exposed a garden care timer starting on a scenery query. The corrected version leaves the checksum unchanged. Separate development probes of the final in-game routing matched the expected topics on 289/289 development examples and on the two extra sets of 180 and 200. These questions guided development.
 - The pen and care update passed import, 6/6 targeted tests with 187 Ask Dave checks, and 18/18 quick tests. A separate headless check ran all 445 questions in an empty park before the first step of `--starttest`. No empty answers, invalid cells or checksum changes. Starttest then passed.
+- All 127 tests passed on `133083e3`. A separate copy with the individual animal changes passed 208 Ask Dave checks, including reloading a conversation through JSON, renaming the animal and finding a nest by the father's number.
+- Repeated 669 development questions in four park states, including locked research, a closed park in debt with no staff, and a fully researched park with sick animals. The topics matched in all four runs. No blank answers, out-of-bounds cells, locked tools or checksum changes.
+- Tried each unambiguous swap of adjacent letters that produced an unknown word of 4–24 letters. All 2,529 in game names still resolve, and the extra vocabulary went from 128/385 to 385/385. Known words stayed intact. The rebuilt head matched `d2ab89d3` byte for byte.
+- Rebuilt the native library with `tools/setup.sh` after merging the animal missions update. In a temporary profile, added a sixth mission with a goat and set three best times. All ten questions about roles, goals, controls and records passed. The mission and records files stayed byte-identical. The four park checks passed again.
+- The merged build passed import, all 13 targeted tests including the missions and animal controls, 220 Ask Dave checks, and all 18 quick tests. All 445 questions also passed in a new, empty park.
 
 ## Ranked audit at intake
 
@@ -57,4 +64,4 @@ On HOLDOUT's existing topics Dave went from 49/56 to 53/56. He went from 0/28 to
 
 ## Left
 
-Finish the game-wide test run and check the last live-answer and navigation edge cases.
+Finish the catalog check on alternate building names, then run the full suite on the merged game.

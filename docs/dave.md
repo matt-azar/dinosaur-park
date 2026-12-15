@@ -10,6 +10,7 @@ The Park Manager window has a question box. Type a question and press Enter or c
 | How is dinosaur #12? | That animal's condition, comfort and actual daily food. Show me looks up its number again when you click. You can also ask by a name you've given it. |
 | Which dinosaurs are hungry? | An exact count and names using the same flags as the Dinosaurs window. Try sick, thirsty, injured or loose, or ask about one species. |
 | How is #12's pen? | Room for all its occupants, the animal's own group size, water, tree cover and weak fencing. Follow up with “What does she eat?” for feeder coverage or “How old is she?” for her lifespan. |
+| Can #12 breed? | Maturity, any breeding restriction and the current nest. Ask “Where is #12's nest?” to see the eggs or “How do I move her?” for the cost and requirements. |
 | How much food is needed for 5 trikes? | A typical adult's daily requirement, the amount for the group, grazing and feeder capacity. An existing animal's size and growth can change what it eats. |
 | Compare trikes and raptors | Diet, egg price, appeal, food and the current count for each species. |
 | Can trikes and stegosaurs share a pen? | Whether to keep them apart, the group size for each species and room for two minimum-size herbivore groups. |
@@ -24,14 +25,17 @@ The Park Manager window has a question box. Type a question and press Enter or c
 | Why can't guests see the dinosaurs? | Viewing ranges and sight lines. The Viewing map shows paths where trees or hills hide the animals. |
 | Can I go inside the Fossil Lab? | Whether it has an interior and the controls to enter and leave. |
 | How do I start a mission? | Where to find it and how timing and records work. Dave can explain reserves, seasons and survival from the park too. |
+| Can I play as a dinosaur? | Which missions put you in control of an animal and how to switch views. Ask “What are my best mission times?” to check your records. |
 
-Dave can follow a change of subject (“And the raptors?”) or a short reference (“What do they eat?”). A new, unrelated question ends that context. The park saves the last three exchanges, including the answers as given. Ask again for fresh figures. If animals have the same name, use their numbers.
+Dave can follow a change of subject (“And the raptors?”) or a short reference (“What do they eat?”). A new, unrelated question ends that context. The park saves the last three exchanges, including the answers as given. Ask again for fresh figures.
+
+Ask about a particular animal by name or number and Dave remembers its number, even if you rename it or reload the park. If animals share a name, use their numbers. If a name matches a building or a species, be specific. “Where is the Fossil Lab?” finds the building. “Where is the dinosaur named Fossil Lab?” finds the dinosaur.
 
 ## What happens in the game
 
 - `Hud._ask_row` stays outside the Manager body, which refreshes every second. Enter submits and keeps typing active. Esc or a click outside gives the camera its keys back and keeps the draft. Scrolling leaves the draft and focus alone. Only the newest exchange has buttons. The Manager shortcut respects the advisers rule.
 - `Manager.ask(text, here)` passes the saved conversation and current position to `Dave.answer`. Nearby searches use the camera's target, which follows the player or vehicle while walking or driving. No camera or scene nodes are saved. A Show me target can combine a cell, tool, window and minimap mode. An animal's number lets `Dave.destination` follow it while keeping the relevant advice tool, with the Dinosaurs window as a fallback if it has left.
-- `DaveBrain.classify` loads the model on the first question. It splits lower-case letters and digits, drops apostrophes and corrects unknown words of 4–24 letters. Swapped neighbors in a name get priority, then the commonest word one edit away. The longest name of up to four words wins. The six kinds are species, building or tool, staff, project, dig site and paleontology study.
+- `DaveBrain.classify` loads the model on the first question. It splits lower-case letters and digits, drops apostrophes and corrects unknown words of 4–24 letters. It checks for swapped neighbors in names and game terms first, then the commonest word one edit away. The longest name of up to four words wins. The six kinds are species, building or tool, staff, project, dig site and paleontology study.
 - Each species name becomes “dinosaur” for the classifier. Some uncommon terms share an existing vector through `VOCABULARY` while keeping their spelling for the answer. The mean of the known vectors is scaled to length one and joined to a flag for each name kind. A 256-unit hidden layer and softmax rank 59 intents. No language model or online service is involved.
 - `Dave._request` resolves direct name requests and short follow-ups. A bare name repeats only a compatible question, using `Manager.asked`. A low-confidence guess (below 0.45), no known words or the intent `other` normally gets a clarification. A precise lookup such as a dinosaur number still works. The two closest topics can help the player rephrase. A construction quote can use an abbreviated multiword building name when its consonants identify one catalog entry. Nicknames require an exact match.
 - Each `_a_<intent>(q)` returns `_say(text, show, advice)`. The question contains the named keys, words and numbers. Read figures from game state, use the same checks and constants as the rest of the game, and keep answers short. Use `Units.dist` and `Keys.short` for player preferences. Wording varies by a hash of the question, never the simulation's random numbers.
@@ -62,8 +66,10 @@ On December 15, 2026, before and after the item-29 update, the same scorer measu
 | --- | ---: | ---: |
 | TESTS, original development questions | 194/198 (98.0%) | 197/198 (99.5%) |
 | NEW_TESTS, new development questions | 13/91 (14.3%) | 91/91 (100%) |
-| FRESH, earlier independent set | 66/72 (91.7%) | 69/72 (95.8%) |
+| FRESH, earlier evaluation set | 66/72 (91.7%) | 69/72 (95.8%) |
 | HOLDOUT, new independent set | 49/84 (58.3%) | 80/84 (95.2%) |
+
+The previous embedding script included words from FRESH in the vocabulary. Future builds exclude both FRESH and HOLDOUT from vocabulary selection. Both scores above use the same original word table.
 
 HOLDOUT covers all 49 original intents and seven new topics. On its 56 questions about existing topics, the score rose from 49 to 53. On its 28 questions about new topics, it rose from zero to 27. The set measures breadth. It does not represent how often players ask each question or prove that every resulting answer is correct.
 

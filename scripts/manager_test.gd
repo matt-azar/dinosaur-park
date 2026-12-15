@@ -100,6 +100,7 @@ func _ask_test() -> void:
 		if intent != "other" and not m.dave.has_method("_a_" + intent):
 			missing.append(intent)
 	_check("every intent has an answer", missing.is_empty(), ", ".join(missing))
+	_check("swapped letters still identify game terms", br.correct("sapy") == "spay" and br.correct("nueter") == "neuter" and br.correct("say") == "say")
 	# The game reads questions exactly as tools/dave/brain.py does.
 	var differ: Array[String] = []
 	var t0 := Time.get_ticks_usec()
@@ -179,6 +180,7 @@ func _ask_test() -> void:
 	_check("says so when it cannot read the question", not bool(a["sure"]), String(a["text"]))
 	_check("keeps only the last answers", m.asked.size() == Manager.ASKED_KEPT)
 	_ask_targets(m)
+	_ask_individual(m)
 	_ask_health(m)
 	_ask_habitats(m)
 	_ask_catalog(m)
@@ -291,6 +293,62 @@ func _ask_targets(m: Manager) -> void:
 	a = m.ask("How is dinosaur #%d?" % first.number)
 	_check("links only advice for that exact number", a["advice"] == "water:%d" % first.number and "wrong animal" not in a["text"], a["text"])
 	m.items = items
+
+
+## Words in a nickname must not redirect a later question or be treated
+## as instructions. Keep the same animal across a save and a rename.
+func _ask_individual(m: Manager) -> void:
+	var d := Game.dinosaurs[0]
+	var old := d.custom_name
+	var alias := "Blue Raptor" if d.species != "deinonychus" else "Blue Trike"
+	d.rename(alias)
+	var a := _expect(m, "How is %s?" % alias, "dino_health", d.default_name())
+	_check("an exact nickname takes priority over a species inside it", a["show"].get("animal") == d.number)
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(m.to_dict()))
+	m.asked.clear()
+	m.from_dict(saved)
+	d.rename("Old Blue")
+	a = _expect(m, "Can I sell her?", "how_sell", Dave._m(Game.sale_price(d.species)))
+	_check("a saved reference follows the right animal after a rename", a["show"].get("animal") == d.number and d.display_name in a["text"])
+	_expect(m, "Can I sell Old Blue?", "how_sell", Dave._m(Game.sale_price(d.species)))
+	_expect(m, "How old is Old Blue?", "dino_health", Hud.age_text(d.age))
+	_expect(m, "How is Old Blue's pen?", "how_care", "cells")
+	a = _expect(m, "How do I move #%d?" % d.number, "how_controls", Dave._m(Game.MOVE_COST))
+	_check("moving instructions point at the actual dinosaur", a["show"].get("animal") == d.number)
+	var sterile := d.sterile
+	var ordered := d.spay_wanted
+	var male := d.male
+	d.sterile = false
+	d.spay_wanted = false
+	d.male = false
+	a = _expect(m, "Can I spay #%d?" % d.number, "breeding", Dave._m(Game.spay_cost(d.species)))
+	_check("a price inquiry never orders treatment", not d.spay_wanted and a["advice"] == "" and a["show"].get("animal") == d.number)
+	_expect(m, "Can I sapy #%d?" % d.number, "breeding", Dave._m(Game.spay_cost(d.species)))
+	d.spay_wanted = true
+	_expect(m, "Can I spay her?", "breeding", "already")
+	d.spay_wanted = false
+	d.sterile = true
+	_expect(m, "Will dinosaur #%d breed?" % d.number, "breeding", "spayed")
+	d.sterile = false
+	d.male = true
+	_expect(m, "Can Old Blue breed?", "breeding", "male")
+	var nests := Game.wildlife.nests
+	var at := d.cell() + Vector2i(1, 1)
+	var pos := Game.map.cell_center(at)
+	Game.wildlife.nests = [{"mother": -1, "sire": d.number, "left": 2.0, "eggs": 3, "species": d.species, "x": pos.x, "z": pos.z}]
+	a = _expect(m, "Where is #%d's nest?" % d.number, "breeding", "3 eggs")
+	_check("a nest lookup points to the eggs", Dave.destination(a["show"]).get("cell") == at)
+	a = _expect(m, "Where is he?", "dino_health", d.display_name)
+	_check("the follow-up still knows the parent", a["show"].get("animal") == d.number)
+	Game.wildlife.nests = nests
+	d.male = male
+	d.spay_wanted = ordered
+	d.sterile = sterile
+	d.rename("Fossil Lab")
+	_expect(m, "Where is the Fossil Lab?", "buildings", "Fossil Lab")
+	a = _expect(m, "Where is the dinosaur named Fossil Lab?", "dino_health", d.default_name())
+	_check("a qualified name wins over a label", a["show"].get("animal") == d.number)
+	d.rename(old)
 
 
 func _ask_health(m: Manager) -> void:
@@ -492,6 +550,19 @@ func _ask_park(m: Manager) -> void:
 	_expect(m, "How do I build a campfire?", "survival", Camp.cost_text("fire"))
 	_expect(m, "How do I start a mission?", "missions", "Missions")
 	_expect(m, "Can I save during a mission?", "missions", "can't save")
+	_expect(m, "Do missions use my park?", "missions", "leaves your park alone")
+	_expect(m, "How many missions are there?", "missions", "%d to choose" % DevEdits.ids("mission").size())
+	var rex := DevEdits.def_of("mission", "rex")
+	var pig := DevEdits.def_of("mission", "pig")
+	a = _expect(m, "Can I play as a dinosaur?", "missions", rex["title"])
+	_check("a dinosaur role excludes the pig", pig["title"] not in a["text"] and a["show"].is_empty() and a["advice"] == "")
+	_expect(m, "Can I play as a triceratops?", "missions", "no mission")
+	_expect(m, "How do I play as a pig?", "missions", pig["goal"])
+	_expect(m, "How do I switch views in The Tables Turn?", "missions", "%s to switch" % Keys.short("view"))
+	_expect(m, "Which missions let me play as an animal?", "missions", "health, food and water")
+	_expect(m, "Do missions save my time?", "missions", "fastest finish")
+	var best := Missions.best("rex")
+	_expect(m, "What's my best time in the T. rex mission?", "missions", Missions.time_text(best) if best > 0.0 else "haven't set a time")
 	_expect(m, "What season are we in?", "seasons", Season.summary())
 
 

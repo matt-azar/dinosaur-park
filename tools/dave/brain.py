@@ -3,8 +3,8 @@
 this gives for the test questions and `--asktest` compares in the game).
 
     words      lower case, split on anything but letters and digits
-    spelling   for unknown words of 4-24 letters, prefer transposed names,
-               then the commonest known word one edit away
+    spelling   for unknown words of 4-24 letters, prefer transposed names
+               and game terms, then the commonest known word one edit away
     names      the longest run of words that is a name in questions.ALIASES
                (up to four words) is noted as (kind, key); a species name is
                replaced by "dinosaur"
@@ -24,6 +24,7 @@ KINDS = ["species", "building", "staff", "tech", "site", "study"]
 SPECIES_WORD = "dinosaur"
 MAX_NAME = 4
 LETTERS = "abcdefghijklmnopqrstuvwxyz"
+NAME_RANK = 1 << 29
 
 
 class Words:
@@ -54,15 +55,22 @@ class Brain:
     def known(self, w: str) -> bool:
         return w in self.words.rank or w in self.name_words or w in self.vocabulary
 
+    def _candidate_rank(self, w: str) -> int:
+        if w in self.words.rank:
+            return self.words.rank[w]
+        if w in self.name_words:
+            return NAME_RANK
+        return NAME_RANK + 1 if w in self.vocabulary else -1
+
     def correct(self, w: str) -> str:
         if not 4 <= len(w) <= 24 or w.isdigit() or self.known(w):
             return w
-        # A transposition in a game name is more likely than an unrelated
-        # common word. For example, "arnger" means "ranger", not "anger".
+        # Prefer game names and terms with two neighboring letters swapped.
+        # For example, "arnger" means "ranger" and "sapy" means "spay".
         swaps = [w[:i] + w[i + 1] + w[i] + w[i + 2:] for i in range(len(w) - 1)]
-        named = [c for c in swaps if c in self.name_words]
+        named = [c for c in swaps if c in self.name_words or c in self.vocabulary]
         if named:
-            return min(named, key=lambda c: self.words.rank.get(c, 1 << 29))
+            return min(named, key=self._candidate_rank)
         best = ""
         best_rank = 1 << 30
         n = len(w)
@@ -72,8 +80,7 @@ class Brain:
             cands += [w[:i] + c + w[i + 1:] for i in range(n)]
             cands += [w[:i] + c + w[i:] for i in range(n + 1)]
         for c in cands:
-            # A name's word that is not in the table ranks after every word.
-            r = self.words.rank.get(c, (1 << 29) if c in self.name_words else -1)
+            r = self._candidate_rank(c)
             if r >= 0 and r < best_rank:
                 best_rank = r
                 best = c

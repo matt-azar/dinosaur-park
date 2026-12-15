@@ -66,7 +66,8 @@ var brain := DaveBrain.new()
 var _q := ""    # the question being answered (for varying the wording)
 
 
-## {"q", "text", "show", "advice", "intent", "conf", "sure"}.
+## {"q", "text", "show", "advice", "intent", "conf", "sure"} and, for a
+## question about one specific animal, "individual" (its number).
 func answer(text: String, history: Array[Dictionary] = [], here := Vector3.INF) -> Dictionary:
 	_q = text.strip_edges()
 	var c := brain.classify(_q)
@@ -90,6 +91,10 @@ func answer(text: String, history: Array[Dictionary] = [], here := Vector3.INF) 
 	if not animal.is_empty():
 		intent = String(animal.get("intent", "dino_health"))
 		out.merge(animal, true)
+		# A species overview may point at one example too. Only a direct
+		# lookup makes that animal the subject of the next question.
+		if q.has("individual"):
+			out["individual"] = q["individual"]
 	elif not comparison.is_empty():
 		intent = String(comparison.get("intent", "species_info" if q["species"] != "" else "building_info"))
 		out.merge(comparison, true)
@@ -162,6 +167,13 @@ func _request(c: Dictionary, q: Dictionary, history: Array[Dictionary]) -> Strin
 		return "how_staff"
 	if q["study"] != "":
 		return "research"
+	if _mentions(q, ["mission", "missions"]) or _animal_role(q):
+		return "missions"
+	if _mentions(q, ["view", "views", "camera", "person", "play", "goal", "record", "time"]):
+		var query := _q.to_lower()
+		for mission: Dictionary in Missions.LIST.values():
+			if query.contains(String(mission["title"]).to_lower()):
+				return "missions"
 	if _mentions(q, ["spay", "spayed", "spaying", "neuter", "neutered", "neutering", "sterilize"]):
 		return "breeding"
 	if _mentions(q, ["canteen"]) and _mentions(q, ["drink", "fill", "refill", "water", "sip", "thirsty"]):
@@ -312,18 +324,20 @@ func _follow_up(phrase: String, q: Dictionary, history: Array[Dictionary]) -> St
 			continue
 		var old := brain.read(String(history[i].get("q", "")))
 		var names: Array = old["names"]
-		var shown: Dictionary = history[i].get("show", {})
-		if last in ["dino_health", "how_sell", "how_care"] and shown.has("animal") and (names.is_empty() or not old["numbers"].is_empty()):
+		if history[i].has("individual"):
 			var next := String(choices.get("species", ""))
-			var num := int(shown["animal"])
-			if next == "dinos" and phrase in ["how many", "how many do we have", "do we have them", "where are they"]:
-				var d := Game.manager._dino(num)
-				if d != null:
-					q["species"] = d.species
-					return next
-			elif next in ["how_care", "how_sell", "dino_health", "dinos"]:
+			var num := int(history[i]["individual"])
+			if next == "":
+				break
+			var group := phrase in ["how many", "how many do we have", "do we have them", "where are they", "can they breed", "how do i breed them", "how do they breed"]
+			if not group and next in ["how_care", "how_sell", "dino_health", "dinos", "breeding", "how_controls"]:
 				q["animal"] = num
 				return next
+			var d := Game.manager._dino(num)
+			if d == null:
+				break
+			q["species"] = d.species
+			return next
 		if names.is_empty() and not _references(_phrase(old["rest"])).is_empty():
 			continue
 		if names.size() != 1:
@@ -360,8 +374,10 @@ static func _references(phrase: String) -> Dictionary:
 			return {"species": "digs"}
 		"can i hatch one", "can we hatch it", "can i hatch it", "how do i hatch one", "how much dna", "how much dna do we have":
 			return {"species": "genome"}
-		"can they breed", "how do i breed them", "how do they breed", "can it breed":
+		"can they breed", "how do i breed them", "how do they breed", "can it breed", "can she breed", "can he breed", "can i spay her", "can i neuter him", "is she spayed", "is he neutered", "does she have a nest", "when will she lay eggs":
 			return {"species": "breeding"}
+		"how do i move her", "how do i move him", "how do i move it", "can i move him", "can i move her", "can i move it":
+			return {"species": "how_controls", "building": "how_controls"}
 		"can i sell him", "can i sell her", "can i sell it", "can i sell one", "how much can i sell it for", "how do i sell one", "how do i sell them":
 			return {"species": "how_sell"}
 	return {}
@@ -1088,14 +1104,18 @@ func _animal_query(q: Dictionary) -> Dictionary:
 		if d == null or (sp != "" and sp != d.species):
 			return _say("I can't find a living %s with number %d. Check the Dinosaurs window." % [_species_name(sp) if sp != "" else "dinosaur", num], {"window": "dinos"})
 		return _animal_answer(q, d)
-	if q["study"] != "" or q["site"] != "" or q["tech"] != "":
+	var normalized := _q.to_lower().replace("’", "'").replace("'s pen", " pen").replace("'s nest", " nest")
+	var raw := " ".join(DaveBrain.split(normalized))
+	if (q["study"] != "" or q["site"] != "" or q["tech"] != "") and not raw.contains("named "):
 		return {}
-	var raw := " ".join(DaveBrain.split(_q))
 	var subject := raw
-	for intro: String in ["where is ", "wheres ", "show me ", "find ", "how is ", "hows ", "check on ", "tell me about ", "whats wrong with ", "can i sell ", "how much can i sell ", "what does ", "how much food does ", "how much space does ", "does ", "is "]:
+	for intro: String in ["where is ", "wheres ", "show me ", "find ", "how is ", "hows ", "check on ", "tell me about ", "whats wrong with ",
+			"can i sell ", "how much can i sell ", "what does ", "how much food does ", "how much space does ", "how old is ", "how long will ", "how long does ",
+			"can i spay ", "can i neuter ", "how do i move ", "can i move ", "why wont ", "does ", "is ", "can ", "will "]:
 		if subject.begins_with(intro):
 			subject = subject.trim_prefix(intro).trim_prefix("the dinosaur named ")
-			for ending: String in [" doing", " eat", " need", " sick", " hungry", " thirsty", " lonely", " have enough room", " have enough space", " have water", " ok", " for", " worth"]:
+			for ending: String in [" doing", " eat", " need", " sick", " hungry", " thirsty", " lonely", " have enough room", " have enough space", " have water", " ok", " for", " worth",
+					" live", " breed", " lay eggs", " spayed", " neutered", " have a nest", " nest", " pen"]:
 				if subject.ends_with(ending):
 					subject = subject.trim_suffix(ending)
 					break
@@ -1104,8 +1124,9 @@ func _animal_query(q: Dictionary) -> Dictionary:
 		return {}
 	# An unqualified game label takes precedence over a nickname. A
 	# qualified name like "Little Rex" still works with a species in it.
-	if not subject.contains(" ") and (sp != "" or q["building"] != "" or q["staff"] != "") and not raw.contains("named "):
-		return {}
+	if (sp != "" or q["building"] != "" or q["staff"] != "") and not raw.contains("named "):
+		if not subject.contains(" ") or brain.read(subject)["rest"].is_empty():
+			return {}
 	if subject == raw and (sp != "" or q["building"] != "" or q["staff"] != "" or raw.split(" ").size() > 3):
 		return {}
 	var matches: Array[Dinosaur] = []
@@ -1113,6 +1134,8 @@ func _animal_query(q: Dictionary) -> Dictionary:
 		if not d.dead and d.custom_name != "" and " ".join(DaveBrain.split(d.custom_name)) == subject:
 			matches.append(d)
 	if matches.size() == 1:
+		# "Old Blue" is a name, even when the player is asking about diet.
+		q["words"] = brain.read((" " + raw + " ").replace(" " + subject + " ", " "))["words"]
 		return _animal_answer(q, matches[0])
 	if matches.size() > 1:
 		return _say("More than one dinosaur has that name. Ask by number, like “Show me #%d” or “Show me #%d”." % [matches[0].number, matches[1].number], {"window": "dinos"})
@@ -1121,6 +1144,24 @@ func _animal_query(q: Dictionary) -> Dictionary:
 
 ## An explicit animal takes precedence over a species average.
 func _animal_answer(q: Dictionary, d: Dinosaur) -> Dictionary:
+	q["individual"] = d.number
+	if _mentions(q, ["move", "moving", "relocate", "transfer"]) and not _mentions(q, ["nest", "eggs"]):
+		var text := "Moving %s costs %s. " % [d.display_name, _m(Game.MOVE_COST)]
+		if d.carried:
+			text += "It's already being carried."
+		elif Game.medical == null or not Game.medical.has_helicopter():
+			text += BuildTool.NO_HELICOPTER
+		elif d.state != Dinosaur.State.SLEEP:
+			text += "The animal must be asleep before Move appears in its panel."
+		else:
+			text += "Select it, choose Move and right-click its new spot."
+		var answer := _say(text, _animal_show(d))
+		answer["intent"] = "how_controls"
+		return answer
+	if _spay_question(q) or _mentions(q, ["breed", "breeding", "mate", "nest", "lay", "eggs", "fertile", "fertility"]):
+		var answer := _family(d, q)
+		answer["intent"] = "breeding"
+		return answer
 	if _mentions(q, ["age", "old", "lifespan", "longevity"]) or (_mentions(q, ["long"]) and _mentions(q, ["live", "lives"])):
 		var age := "%s is %s old. Its natural lifespan is about %s." % [d.display_name, Hud.age_text(d.age), _n(roundi(d.lifespan()), "day")]
 		if d.genome < 1.0:
@@ -2253,30 +2294,84 @@ func _a_survival(q: Dictionary) -> Dictionary:
 		Keys.short("walk_mode"), use, pack])
 
 
-func _a_missions(q: Dictionary) -> Dictionary:
-	if _mentions(q, ["save", "saves", "saving", "load", "resume", "retry", "restart", "pause", "again", "replay"]):
-		return _say("Pausing stops the mission clock. You can't save mid-mission. Choose Restart mission under Esc, or Try again after the result.")
-	var id := ""
+static func _animal_role(q: Dictionary) -> bool:
+	return _mentions(q, ["play", "playing", "played"]) and _mentions(q, ["as"]) and (
+		q["species"] != "" or _mentions(q, ["dinosaur", "dino", "animal", "pig", "goat"]))
+
+
+static func _mission_alias(q: Dictionary) -> String:
 	if _mentions(q, ["summit", "flag", "mountain", "mountaintop"]):
-		id = "summit"
-	elif _mentions(q, ["stray", "jessica", "collar"]) or String(q["species"]) == "quetzalcoatlus":
-		id = "stray"
-	elif _mentions(q, ["patrol", "cull"]):
-		id = "cull"
-	elif _mentions(q, ["pig", "reeds"]):
-		id = "pig"
-	elif _mentions(q, ["tables"]) or String(q["species"]) == "tyrannosaurus":
-		id = "rex"
+		return "summit"
+	if _mentions(q, ["stray", "jessica", "collar"]) or (q["species"] == "quetzalcoatlus" and not _animal_role(q)):
+		return "stray"
+	if _mentions(q, ["patrol", "cull"]):
+		return "cull"
+	if _mentions(q, ["reeds"]):
+		return "pig"
+	if _mentions(q, ["tables"]):
+		return "rex"
+	return ""
+
+
+## Use the same list, edited goals and personal times as the title screen.
+## A question about playing as an animal only lists playable roles.
+func _a_missions(q: Dictionary) -> Dictionary:
+	var times := _mentions(q, ["best", "times", "record", "records", "fastest"]) or (_mentions(q, ["save", "saves"]) and _mentions(q, ["time", "score"]))
+	if not times and _mentions(q, ["save", "saves", "saving", "load", "resume", "retry", "restart", "pause", "again", "replay"]):
+		return _say("Pausing stops the mission clock. You can't save mid-mission. Choose Restart mission under Esc, or Try again after the result.")
+	if _mentions(q, ["park", "island"]) and _mentions(q, ["same", "use", "affect", "change", "part", "own"]):
+		return _say("Each mission has its own island. Playing one leaves your park alone.")
+	var kind := String(q["species"])
+	for stock: String in Stock.KINDS:
+		if _mentions(q, [stock]):
+			kind = stock
+	var roles := _animal_role(q) or _mentions(q, ["animal", "animals", "dinosaur", "dinosaurs"])
+	var dinos_only := kind == "" and _mentions(q, ["dinosaur", "dinosaurs", "dino"])
+	var titles: Array[String] = []
+	var records: Array[String] = []
+	var animals: Array[String] = []
+	var query := _q.to_lower()
+	var id := ""
+	for key in DevEdits.ids("mission"):
+		var info := DevEdits.def_of("mission", key)
+		var title := String(info["title"])
+		titles.append(title)
+		var animal := String(info.get("animal", ""))
+		if query.contains(title.to_lower()) or (kind != "" and kind == animal and id == ""):
+			id = key
+		if roles:
+			if Game.SPECIES.has(animal):
+				animals.append("%s (%s)" % [title, _species_name(animal)])
+			elif not dinos_only and Stock.KINDS.has(animal):
+				animals.append("%s (%s)" % [title, Stock.KINDS[animal]["name"]])
+			else:
+				continue
+		if times:
+			var best := Missions.best(key)
+			if best > 0.0:
+				records.append("%s in %s" % [title, Missions.time_text(best)])
+	if id == "":
+		id = _mission_alias(q)
+	var controls := "You start in third person. Press %s to switch views and %s to walk or run. The bars show the animal's health, food and water." % [Keys.short("view"), Keys.short("run")]
 	if id != "":
 		var mission := DevEdits.def_of("mission", id)
+		var text := "%s is under Missions on the title screen. %s " % [mission["title"], mission["goal"]]
+		if mission.has("animal") and not times and (_animal_role(q) or _mentions(q, ["camera", "view", "views", "person", "controls", "bars", "move", "run"])):
+			return _say(text + controls)
 		var best := Missions.best(id)
-		return _say("%s is under Missions on the title screen. %s %s" % [mission["title"], mission["goal"],
-			"Your best time is %s." % Missions.time_text(best) if best > 0.0 else "You haven't set a time yet."])
-	if _mentions(q, ["list", "which", "many", "available", "animal", "animals"]):
-		var titles: Array[String] = []
-		for id_key: String in Missions.LIST:
-			titles.append(String(DevEdits.def_of("mission", id_key)["title"]))
-		return _say("Open Missions on the title screen. The game comes with %s. Pick one to see its goal and your best time." % _join(titles))
+		return _say(text + ("Your best time is %s." % Missions.time_text(best) if best > 0.0 else "You haven't set a time yet."))
+	if times:
+		var text := "You haven't set a time for these missions yet."
+		if not records.is_empty():
+			text = "Your best %s %s." % ["time is" if records.size() == 1 else "times are", _join(records.slice(0, 5))]
+		return _say(text + " The Missions list on the title screen keeps your fastest finish for each goal.")
+	if roles:
+		if animals.is_empty():
+			return _say("There are no missions for that animal. Check Missions on the title screen for other roles.")
+		var missing := "That animal has no mission of its own. " if kind != "" else ""
+		return _say("%sOpen Missions on the title screen and choose %s. %s" % [missing, " or ".join(animals.slice(0, 5)), controls])
+	if _mentions(q, ["list", "which", "many", "available", "all"]):
+		return _say("Open Missions on the title screen. There are %d to choose from, including %s." % [titles.size(), _join(titles.slice(0, 5))])
 	return _say("Choose Missions on the title screen. Pick a goal and press Start. The clock starts when you click Begin. The Missions list shows your best time for each goal.")
 
 
@@ -2322,20 +2417,66 @@ func _a_interiors(q: Dictionary) -> Dictionary:
 		_n(rooms, "building"), Keys.short("walk_mode"), use])
 
 
+static func _spay_question(q: Dictionary) -> bool:
+	return _mentions(q, ["spay", "spayed", "spaying", "neuter", "neutered", "neutering", "sterile", "sterilize", "sterilization"])
+
+
+static func _ranger_needed() -> String:
+	if Game.staff.ranger_count() > 0:
+		return ""
+	return "Hire a ranger under Staff first. " if Game.staff.capacity("ranger") > 0 else "Build a Ranger Station first. "
+
+
+static func _move_nest() -> String:
+	return "In Dinosaurs, choose Move beside the nest and right-click its new spot. It costs %s. No helicopter is needed, and the parents stay behind." % _m(Game.MOVE_COST)
+
+
+## Both species questions and individual lookups use the inspector's
+## breeding check. It applies to females, and a nest may have either parent.
+static func _breeding_status(d: Dinosaur) -> String:
+	if d.sterile:
+		return "%s is %s and can't breed." % [d.display_name, d.spay_word()]
+	if d.spay_wanted:
+		return "A ranger has already been asked to %s %s." % ["neuter" if d.male else "spay", d.display_name]
+	if d.male:
+		if d.growth < 1.0:
+			return "%s isn't grown yet." % d.display_name
+		return "%s is male. Look at a female of the same species in his exhibit to check what's holding up a clutch." % d.display_name
+	var reason := Game.wildlife.breeding_block(d)
+	if reason != "":
+		return "%s can't breed right now. %s." % [d.display_name, reason]
+	var left := Breeding.days_left(d, float(Wildlife.eco(d.species)["breed"]))
+	return "%s could lay in %s." % [d.display_name, _time(left * Game.DAY_LENGTH)]
+
+
+func _family(d: Dinosaur, q: Dictionary) -> Dictionary:
+	if _spay_question(q):
+		if d.sterile or d.spay_wanted:
+			return _say(_breeding_status(d), _animal_show(d))
+		return _say("%sIn Dinosaurs, choose %s beside %s. It costs %s and is permanent." % [
+			_ranger_needed(), "Neuter" if d.male else "Spay", d.display_name, _m(Game.spay_cost(d.species))], _animal_show(d))
+	var w := Game.wildlife
+	var nest := w.nest_of_sire(d.number) if d.male else w.nest_of(d.number)
+	if nest.is_empty():
+		return _say(("No nest right now. " if _mentions(q, ["nest"]) else "") + _breeding_status(d), _animal_show(d))
+	var text := "%s has a nest with %s due to hatch in %s." % [
+		d.display_name, _n(int(nest["eggs"]), "egg"), _time(float(nest["left"]) * Game.DAY_LENGTH)]
+	if _mentions(q, ["move", "moving", "relocate", "transfer"]):
+		text += " " + _move_nest()
+	return _say(text, {"cell": Nest.new(nest).cell()} if _mentions(q, ["nest", "eggs"]) else _animal_show(d))
+
+
 func _a_breeding(q: Dictionary) -> Dictionary:
 	var sp := String(q["species"])
 	var show := {"window": "dinos"}
 	if _mentions(q, ["goat", "goats", "pig", "pigs", "livestock"]):
 		return _say("Goats and pigs need a grown male and female in the same herd, grass to eat and water to drink. Inspect a female to see when she's due or what's holding her up.")
-	if _mentions(q, ["spay", "spayed", "spaying", "neuter", "neutered", "neutering", "sterile", "sterilize", "sterilization", "prevent"]) \
+	if _spay_question(q) or _mentions(q, ["prevent"]) \
 			or ("stop" in q["words"] and "why" not in q["words"]) or (_mentions(q, ["keep"]) and _mentions(q, ["from"])):
 		var price := " For %s it costs %s." % [_species_name(sp), _m(Game.spay_cost(sp))] if sp != "" else ""
-		var need := ""
-		if Game.staff.ranger_count() == 0:
-			need = "Hire a ranger under Staff first. " if Game.staff.capacity("ranger") > 0 else "Build a Ranger Station first. "
-		return _say(need + "In Dinosaurs, choose Spay for a female or Neuter for a male. A ranger does the work. The order is permanent." + price, show)
+		return _say(_ranger_needed() + "In Dinosaurs, choose Spay for a female or Neuter for a male. A ranger does the work. The order is permanent." + price, show)
 	if _mentions(q, ["move", "moving", "relocate", "transfer"]):
-		return _say("In Dinosaurs, choose Move beside the nest and right-click its new spot. It costs %s. No helicopter is needed, and the parents stay behind." % _m(Game.MOVE_COST), show)
+		return _say(_move_nest(), show)
 	if _mentions(q, ["inherit", "inherited", "inheritance", "traits", "genes", "genetics", "parents", "father", "mother", "lifespan"]):
 		return _say("Hatchlings from nests inherit build, pace and lifespan traits from both parents. Inspect a hatchling to see its family. Better genome research helps only animals hatched afterward.", show)
 	var w := Game.wildlife
@@ -2368,14 +2509,7 @@ func _a_breeding(q: Dictionary) -> Dictionary:
 			female = d
 	if female == null:
 		return _say("We have no female %s. Keep a fertile adult pair in the same exhibit. " % _species_name(sp) + timing, show)
-	var reason := w.breeding_block(female)
-	var status := ""
-	if reason != "":
-		status = "%s can't breed right now. %s." % [female.display_name, reason]
-	else:
-		var left := Breeding.days_left(female, float(eco["breed"]))
-		status = "%s could lay in %s." % [female.display_name, _time(left * Game.DAY_LENGTH)]
-	return _say(status + " " + timing, _animal_show(female))
+	return _say(_breeding_status(female) + " " + timing, _animal_show(female))
 
 
 func _a_seasons(q: Dictionary) -> Dictionary:
@@ -2726,7 +2860,7 @@ func _a_how_controls(q: Dictionary) -> Dictionary:
 	if _mentions(q, ["menu", "settings", "options", "windows"]):
 		return _say("Esc opens the menu (game, graphics, interface, sound, controls, sandbox, achievements). Its Controls tab lists every key, and you can change them there. The windows are on the dock down the left. %s is mine, %s the minimap." % [Keys.short("advice"), Keys.short("map")])
 	if _mentions(q, ["move", "relocate", "reposition"]):
-		if _mentions(q, ["dinosaur", "dinosaurs", "animal", "animals", "dino"]):
+		if q["species"] != "" or _mentions(q, ["dinosaur", "dinosaurs", "animal", "animals", "dino"]):
 			return _say("A dinosaur must be asleep to move. Choose Move in its panel for %s. You need a helicopter from a Helipad." % _m(Game.MOVE_COST), _build_show("helipad"))
 		return _say("Select the building and choose Move. Budget about %d%% of its price, at least %s. Use Park Entrance to move a Welcome Center for %s." % [_pct(Game.BUILDING_MOVE_SHARE), _m(Game.BUILDING_MOVE_LEAST), _m(Game.ENTRANCE_MOVE_COST)])
 	var keys: Array[String] = []

@@ -9,14 +9,14 @@ extends RefCounted
 ##   assets/dave/words.bin  a vector of DIM signed bytes for each of about
 ##       30,000 words, distilled from a sentence-embedding model (embed.py);
 ##   assets/dave/head.bin   the intents, the names (species, buildings, staff,
-##       projects, dig sites and their nicknames), a classifier with one
+##       projects, studies, dig sites and their nicknames), a classifier with one
 ##       hidden layer over the averaged word vectors, and test questions with
 ##       the answers the Python reference gives (build.py).
 ##
 ## Reading a question (this must stay the same as tools/dave/brain.py;
 ## `--asktest` compares the two on the stored test questions):
 ##   words     lower case, split on anything but letters and digits;
-##   spelling  try swapped letters in names first, then a common word
+##   spelling  try swapped letters in names and game terms, then a common word
 ##             one edit away. Limit spelling searches to 4-24 letters.
 ##   names     the longest run of up to MAX_NAME words that is a known name is
 ##             noted as [kind, key]; a species name is replaced by "dinosaur";
@@ -24,7 +24,7 @@ extends RefCounted
 ##             then a 0/1 flag per kind of name found;
 ##   intent    hidden = max(0, W1 . vector + b1), scores = W2 . hidden + b2,
 ##             softmax, best.
-## Cheap: a table lookup per word and some 46,000 multiplications a question.
+## Cheap: a table lookup per word and about 49,000 multiplications a question.
 ## The files are loaded the first time something is asked; `--asktest` prints
 ## the time a question takes.
 
@@ -162,7 +162,9 @@ func _known(w: String) -> bool:
 func _candidate_rank(c: String) -> int:
 	if _rank.has(c):
 		return int(_rank[c])
-	return NAME_RANK if _name_words.has(c) else -1
+	if _name_words.has(c):
+		return NAME_RANK
+	return NAME_RANK + 1 if _vocabulary.has(c) else -1
 
 
 ## The commonest known word one edit from `w` (a deletion, a swap of two
@@ -178,7 +180,7 @@ func correct(w: String) -> String:
 		cands.append(w.substr(0, i) + w.substr(i + 1))
 	for i in n - 1:
 		var swap := w.substr(0, i) + w[i + 1] + w[i] + w.substr(i + 2)
-		if _name_words.has(swap) and _candidate_rank(swap) < best_rank:
+		if (_name_words.has(swap) or _vocabulary.has(swap)) and _candidate_rank(swap) < best_rank:
 			best = swap
 			best_rank = _candidate_rank(swap)
 		cands.append(swap)

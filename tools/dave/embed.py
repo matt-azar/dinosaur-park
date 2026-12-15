@@ -1,7 +1,7 @@
 """Distills the word vectors Dave understands questions with.
 
-Each of the commonest English words (and every word in the game's names and
-in tools/dave/questions.py) is passed alone through a sentence-embedding
+Each of the commonest English words (and every word in the game's names,
+training and development questions) is passed alone through a sentence-embedding
 model; the vectors are reduced with PCA and stored as signed bytes. In the
 game a question's vector is the average of its words' vectors: a table lookup,
 no neural network at run time (the "static embeddings" of Model2Vec).
@@ -44,7 +44,8 @@ def game_words() -> list[str]:
 def question_words() -> list[str]:
     import questions
     out: list[str] = []
-    for q, _ in questions.training() + questions.TESTS + questions.FRESH:
+    # Keep both independent sets out of vocabulary selection.
+    for q, _ in questions.training() + questions.TESTS + questions.NEW_TESTS:
         out += split_words(q)
     for kind in questions.ALIASES:
         for form in questions.forms(kind):
