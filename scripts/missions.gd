@@ -1,7 +1,7 @@
 class_name Missions
 extends Node
-## Missions (Matt, 2026-12-12: "a new game mode, missions"): short trials on
-## foot in a nature reserve, each on a fixed island so best times can be
+## Missions (Matt, 2026-12-12: "a new game mode, missions"): short trials
+## as the owner or an animal in a nature reserve, each on a fixed island so best times can be
 ## compared. Chosen on the title (Missions tab): Game.pending_mission is set
 ## and the scene reloaded; main._take_mission makes the island from "cells"
 ## and "seed" as a reserve, main._build_mission stocks it and adds this node
@@ -19,6 +19,8 @@ extends Node
 ##                     ground furthest from the start), "stray" (find a
 ##                     collared animal, dart it and keep it alive until the
 ##                     rangers come)
+##   "herd"           species counts for "cull" and "pig" on a generated island
+##   "animal"         the controlled species for "rex" and "pig"
 ##   "cells", "seed"   the island (fixed, so times compare)
 ##   "stock"           true: the usual starter animals ("Stock the island")
 ##   "summit_least"    "summit": the lowest the flag may stand, in meters
@@ -65,6 +67,26 @@ const LIST := {
 		"darts": 4,
 		"rangers": 120.0,
 	},
+	"cull": {
+		"title": "Last Patrol",
+		"goal": "Clear the island of carnivores and stay alive.",
+		"brief": "Seven carnivores roam this island. The clock shows how many remain. The compass and map mark the nearest one.",
+		"kind": "cull", "cells": 128, "seed": 24,
+		"herd": {"deinonychus": 4, "allosaurus": 2, "tyrannosaurus": 1},
+	},
+	"rex": {
+		"title": "The Tables Turn",
+		"goal": "Catch the owner before he brings you down.",
+		"brief": "You are a Tyrannosaurus. The owner has a rifle and knows where to hide. Look for his ring on the map.",
+		"kind": "rex", "cells": 128, "seed": 24, "animal": "tyrannosaurus",
+	},
+	"pig": {
+		"title": "A Day in the Reeds",
+		"goal": "Survive one full day as a feral pig.",
+		"brief": "Thirty-two carnivores share your island. You can swim, but so can Spinosaurus and Deinosuchus.",
+		"kind": "pig", "cells": 128, "seed": 24, "animal": "pig", "hunger": Wildlife.OPPORTUNE,
+		"herd": {"deinosuchus": 5, "spinosaurus": 4, "deinonychus": 13, "allosaurus": 7, "tyrannosaurus": 3},
+	},
 }
 
 ## "stray": the collar's signal. Further than CLOSE meters it gives the
@@ -97,6 +119,8 @@ var goal_pos := Vector3.ZERO    # the foot of the flag
 var record := false             # this run set a new best
 var best_time := 0.0            # the best before this run (and this one once it beats it)
 var flag: MissionFlag = null
+var control: AnimalControl
+var _owner: MissionOwner
 ## "stray": the animal, what he is doing ("find": track and dart it, "wait":
 ## it is down and the rangers are coming), the rangers' time left and the
 ## collar's last fix (where the map's circle is and how wide).
@@ -136,6 +160,10 @@ func setup(mission_id: String, start_cell: Vector2i, edit := false, placed := fa
 	spawn = Game.map.nearest_walkable(_cell_of(def.get("start_cell"), start_cell), 12)
 	best_time = best(id)
 	_rng.seed = Sim.seed_of("mission", [mission_id])
+	if def.has("animal") or def.has("herd"):
+		if not edit and not placed and def.has("herd"):
+			MissionHerd.populate(spawn, def["herd"], _rng, float(def.get("hunger", 0.0)))
+		return
 	if String(def["kind"]) == "stray" and not edit:
 		_setup_stray(placed)
 		return
@@ -282,8 +310,11 @@ func _process(_delta: float) -> void:
 		pl.rig._set_mode("first" if Settings.walk_view == "first" else "third")
 
 
-## The simulation's tick (2026-12-13, it was every frame): the mission's
-## clock, the stray's collar and rangers, and whether he has reached the flag.
+func remaining() -> int:
+	return MissionHerd.remaining()
+
+
+## Step each objective on the same tick as its clock.
 ## The clock counts whole ticks, a fifteenth of a second, which is finer than
 ## the tenths a time is shown and kept in.
 func sim_tick(dt: float) -> void:
@@ -291,10 +322,23 @@ func sim_tick(dt: float) -> void:
 	if pl == null or pl.rig == null or not _entered or status != "running":
 		return
 	elapsed += dt
-	if stray != null:
+	if control != null:
+		if not control.alive():
+			failed("You died")
+		elif _owner != null:
+			if _owner.dead:
+				_win()
+			else:
+				_owner.evade(control.body as Dinosaur, dt)
+		elif elapsed >= Game.DAY_LENGTH - Sim.TICK * 0.5:   # round to the nearest whole tick
+			elapsed = Game.DAY_LENGTH
+			_win()
+	elif def["kind"] == "cull":
+		if remaining() == 0:
+			_win()
+	elif stray != null:
 		_stray_step(dt)
-		return
-	if pl.rig.walking() and Vector2(pl.position.x - goal_pos.x, pl.position.z - goal_pos.z).length() <= float(def.get("reach", 4.0)):
+	elif pl.rig.walking() and Vector2(pl.position.x - goal_pos.x, pl.position.z - goal_pos.z).length() <= float(def.get("reach", 4.0)):
 		_win()
 
 
@@ -357,6 +401,20 @@ func marks() -> Array[GoalMark]:
 			else:
 				m.on_map("ring", pos)
 		out.append(m)
+	elif _owner != null:
+		out.append(GoalMark.at(_owner.position, "Owner").on_map("ring", _owner.position))
+	elif def.get("kind") == "cull" and Game.player != null:
+		var nearest: Dinosaur
+		var best_d := INF
+		for d in Dinosaur.hunters():
+			if d.dead:
+				continue
+			var dist := Game.player.position.distance_squared_to(d.position)
+			if dist < best_d:
+				best_d = dist
+				nearest = d
+		if nearest != null:
+			out.append(GoalMark.at(nearest.position, "Nearest").on_map("ring", nearest.position))
 	elif goal != ParkMap.NO_CELL:
 		out.append(GoalMark.at(goal_pos, "Flag", Color(1.0, 0.35, 0.28)).on_map("flag", goal_pos))
 	return out
@@ -372,6 +430,17 @@ func collar_text() -> String:
 
 ## The line under the clock.
 func clock_line() -> String:
+	match def.get("kind"):
+		"cull":
+			return "%d left" % remaining()
+		"pig":
+			return "%s left" % time_text(maxf(0.0, Game.DAY_LENGTH - elapsed))
+		"rex":
+			if status == "won":
+				return "Caught"
+			if _owner == null or not control.alive():
+				return ""
+			return "Owner %s" % Units.dist(control.body.position.distance_to(_owner.position))
 	if stray != null:
 		if status == "won":
 			return "%s is home" % def["name"]
@@ -388,6 +457,20 @@ func _enter() -> void:
 	rig.follow = null
 	rig.target = Game.map.cell_center(spawn)
 	var to := (stray.position if stray != null else goal_pos) - rig.target
+	if goal == ParkMap.NO_CELL and stray == null:
+		to = Game.map.cell_center(Vector2i.ONE * (Game.map.n / 2)) - rig.target
+	if def.has("animal"):
+		rig.yaw = atan2(to.x, to.z) + PI
+		control = AnimalControl.start(def["animal"], spawn)
+		if control == null:
+			failed("No room at the starting point")
+			return
+		if def["kind"] == "rex":
+			_owner = MissionOwner.create(spawn, control)
+			if _owner == null:
+				failed("No room for the owner on this island")
+				return
+			to = _owner.position - control.body.position
 	rig.yaw = atan2(to.x, to.z) + PI
 	rig._set_mode("first")   # a mission starts in his own view (Matt, 2026-12-12); V still switches
 	pl.heading = atan2(to.x, to.z)
@@ -405,7 +488,7 @@ func _enter() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--missionlook"):
 			_begin()
-			if arg.ends_with("=flag") and stray == null:
+			if arg.ends_with("=flag") and goal != ParkMap.NO_CELL:
 				var back := (Game.map.cell_center(spawn) - goal_pos)
 				back.y = 0.0
 				pl.position = goal_pos + back.normalized() * 7.0

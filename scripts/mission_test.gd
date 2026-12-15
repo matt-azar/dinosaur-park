@@ -9,6 +9,8 @@ extends Node
 ## its collar giving a rough fix, a real dart puts it to sleep, a sleeping
 ## stray is fair game for hunters, the rangers' wait ends in a win and takes
 ## it home, and after Try again a stray shot dead fails it.
+## --mission=cull|rex|pig --missiontest: check the herd and player, lose,
+## restart and win via the last carnivore, the owner's defeat or one full day.
 
 var _f := 0
 
@@ -31,6 +33,9 @@ func _process(_delta: float) -> void:
 	var ms := Game.mission
 	var pl := Game.player
 	var stage := int(Game.test_state["mission_stage"])
+	if ms != null and ms.id in ["cull", "rex", "pig"]:
+		_reserve(ms, pl, stage)
+		return
 	if ms != null and ms.stray != null:
 		_stray(ms, pl, stage)
 		return
@@ -78,6 +83,125 @@ func _process(_delta: float) -> void:
 		print("MISSION won in %s, best %s" % [Missions.time_text(ms.elapsed), Missions.time_text(kept)])
 		print("MISSIONTEST PASS")
 		get_tree().quit()
+
+
+var _probe_tick := -1
+var _last_tick := -1
+var _owner_start := Vector3.ZERO
+
+
+## Wait for a running clock on both attempts. Test deaths on the actual herd
+## rows, then let the ordinary mission tick decide the result.
+func _reserve(ms: Missions, pl: Player, stage: int) -> void:
+	if _f > 600:
+		_fail("%s timed out at %s" % [ms.id, ms.status])
+		return
+	if Sim.tick == _last_tick:
+		return
+	_last_tick = Sim.tick
+	if _probe_tick < 0:
+		if ms.elapsed < 0.5:
+			return
+		if ms.status != "running" or pl.rig.mode != "first" or ms.clock_line().is_empty():
+			_fail("%s did not start afresh in first person" % ms.id)
+			return
+		if ms.id != "rex":
+			var counts := {}
+			for d in Game.dinosaurs:
+				if d.is_carnivore() and not d.dead:
+					counts[d.species] = int(counts.get(d.species, 0)) + 1
+			if counts != ms.def["herd"] or counts.size() < 2:
+				_fail("%s unexpected live herd %s" % [ms.id, counts])
+				return
+		_probe_tick = Sim.tick
+		match ms.id:
+			"cull":
+				if ms.marks().size() != 1 or ms.remaining() != Game.dinosaurs.size() or not ms.clock_line().contains(str(ms.remaining())):
+					_fail("wrong initial count on the clock")
+					return
+				if stage == 0:
+					Survival.die(pl, "of a test")
+				else:
+					for i in range(1, Game.dinosaurs.size()):
+						Game.dinosaurs[i].die("test")
+			"rex", "pig":
+				var control := ms.control
+				if control == null or pl.animal != control or not control.alive() or pl.exposed():
+					_fail("%s did not take over a living animal" % ms.id)
+					return
+				if ms.id == "rex":
+					var rex := control.body as Dinosaur
+					var owner := control.prey as Player
+					if rex == null or rex.species != "tyrannosaurus" or owner == null or owner == pl or not owner.exposed():
+						_fail("missing Tyrannosaurus or separate owner")
+						return
+					if stage == 0:
+						rex.die("test")
+					else:
+						if ms.marks().size() != 1 or not pl.rig.camera.current or owner.stance != Player.Stance.CROUCH:
+							_fail("owner not hiding or wrong mission camera")
+							return
+						# Move the owner into the starting clearing to exercise his flight.
+						owner.position = Game.map.cell_center(ms.spawn + Vector2i(0, 2))
+						_owner_start = owner.position
+				else:
+					var pig := control.body as Stock
+					if pig == null or pig.kind != "pig" or not pig.controlled:
+						_fail("no controlled pig")
+						return
+					# Death takes priority even on the last tick of the day.
+					ms.elapsed = Game.DAY_LENGTH - Sim.TICK * (1 if stage == 0 else 2)
+					if stage == 0:
+						pig.take_damage(1.0e9, Game.dinosaurs[0])
+		return
+	var since := Sim.tick - _probe_tick
+	if since < 1:
+		return
+	if stage == 0:
+		if ms.status != "failed" or Missions.best(ms.id) > 0.0:
+			_fail("%s death did not fail without a record" % ms.id)
+			return
+		Game.test_state["mission_stage"] = 1
+		ms.restart()
+		return
+	if ms.id == "rex":
+		if since == 8:
+			var owner := ms.control.prey as Player
+			if owner.position.distance_squared_to(_owner_start) < 0.1 or owner.stance != Player.Stance.STAND:
+				_fail("owner did not flee")
+				return
+			# A last bite through the actual controls must end the hunt.
+			owner.health = 0.001
+			owner.position = ms.control.body.position + Vector3.BACK * 2.0
+			pl.rig.face_direction(Vector3.BACK, 0.0)
+			_bite(true)
+		if since <= 8 or (since < 24 and ms.status == "running"):
+			return
+		_bite(false)
+	if since == 1 and ms.id == "cull":
+		if ms.status != "running" or ms.remaining() != 1 or not ms.clock_line().contains("1"):
+			_fail("mission ended early or last carnivore missing from clock")
+			return
+		Game.dinosaurs[0].die("test")
+		return
+	if since == 1 and ms.id == "pig":
+		if ms.status != "running":
+			_fail("pig won before the day ended")
+		return
+	if ms.status != "won" or not is_equal_approx(ms.elapsed, Missions.best(ms.id)):
+		_fail("%s missing win or time (%s, %.3f)" % [ms.id, ms.status, ms.elapsed])
+		return
+	print("MISSION ", ms.id, " won in ", Missions.time_text(ms.elapsed))
+	print("MISSIONTEST PASS")
+	get_tree().quit()
+
+
+func _bite(down: bool) -> void:
+	var ev := InputEventKey.new()
+	ev.keycode = Keys.keys("bite")[0]
+	ev.physical_keycode = ev.keycode
+	ev.pressed = down
+	Input.parse_input_event(ev)
 
 
 func _first(ms: Missions, pl: Player) -> void:

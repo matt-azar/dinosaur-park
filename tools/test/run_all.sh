@@ -344,6 +344,9 @@ reservetest  | --reserve --speed=4 --reservetest
 rifletest    | --reserve --speed=4 --rifletest
 missiontest  | --mission=summit --speed=4 --missiontest
 straytest    | --mission=stray --speed=4 --missiontest | MISSIONTEST PASS
+cullmission  | --mission=cull --speed=4 --missiontest | MISSIONTEST PASS
+rexmission   | --mission=rex --speed=4 --missiontest | MISSIONTEST PASS
+pigmission   | --mission=pig --speed=4 --missiontest | MISSIONTEST PASS
 devedittest  | --devedittest
 hittest      | --demo --hittest
 camptest     | --reserve --speed=4 --camptest

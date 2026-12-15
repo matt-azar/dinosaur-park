@@ -4285,6 +4285,9 @@ func _build_mission() -> void:
 	# place of the usual stocking (Matt, 2026-12-12).
 	var placed := _restore_animals(_island) > 0
 	ms.setup(_mission_id, LANDING, _dev_mode == "edit", placed)
+	if ms.goal == ParkMap.NO_CELL and ms.stray == null:
+		print("MISSION %s start %s" % [_mission_id, str(ms.spawn)])
+		return
 	if ms.stray != null:
 		print("MISSION %s start %s stray %s at %s, %.0f m away" % [_mission_id, str(ms.spawn), ms.stray.display_name, str(ms.stray.cell()), Vector2(ms.spawn).distance_to(Vector2(ms.stray.cell())) * Game.CELL])
 		return
