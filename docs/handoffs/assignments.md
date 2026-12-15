@@ -71,8 +71,13 @@ Matt, 21:51 UTC: Codex has shown it knows its way around this codebase, so it ge
 
 ## Codex
 
+Task: codex-11
+Status: ready
+
+**Living Paleoart adviser portraits.** Paint original museum plate portraits for Dave and Paula, keeping their recognizable features and the existing portrait sizes, placement and click behavior. Claim `scripts/ui/portrait.gd`, `assets/portraits/`, `docs/art-direction.md`, `docs/concepts/advisers-ui.md` and `docs/handoffs/paleoart-portraits.md`. Compare offscreen contact sheets of advice cards and adviser windows at each UI scale, `--framecost` and `--rendercount`. Run import, quick tier, manager, paleo, menu and hover tests and the full suite with `-j 4`.
+
 Task: codex-10
-Status: claimed
+Status: done 2026-12-14 (last work commit c70638f)
 
 **Living Paleoart compass and minimap.** Make the turning compass readable on plate paper and bring the minimap into the same palette. Keep north red, preserve map meaning, overlay distinctions, controls, zoom and update cadence. Claim `scripts/ui/compass_button.gd`, `scripts/ui/minimap.gd`, `docs/art-direction.md`, `docs/concepts/advisers-ui.md` and `docs/handoffs/paleoart-map.md`. Compare offscreen contact sheets at different headings, scales and overlays, `--framecost` and `--rendercount`. Run import, quick tier, map, menu and key tests and the full suite with `-j 4`.
 

@@ -1,10 +1,10 @@
 # Living Paleoart compass and minimap (codex-10)
-Status: open
+Status: done
 
 ## Done
 - `712f3dd` claimed the compass and minimap.
 - `44a4cc5` recorded the baseline with eight headings, four UI sizes, both map sizes and five overlays.
-- Restyled the compass and map, kept the original cell priority, legends, controls and refresh cadence, and documented the palette and checks.
+- `c70638f` restyled the compass and map, kept the original cell priority, legends, controls and refresh cadence, and documented the palette and checks.
 
 ## Measured
 - Budget on every preset, before editing scripts. Keep the existing texture and row limits. Allow 0.1 ms extra per frame for the map, up to four extra canvas draws and 300 triangles for the dial and camera together. No new world geometry or tick work.
@@ -32,7 +32,7 @@ Status: open
 - Baseline `tools/test/run_all.sh -q -j 4` passed 17/17. The initial offscreen probe captured an empty crowd. A direct reference to ParkSim in the external script compiled before the autoloads and crashed Godot. Loading it after startup and waiting for guests gave 33 crowd blocks and four sample need marks.
 - `godot --headless --path . --import` clean. `tools/test/run_all.sh -k 'maptest|measuretest|menutest|keytest' -j 4` passed 5/5 including hotkeytest.
 - Local `controls.gd` passed pointer-centered zoom in and out, click and drag positioning and a held compass press (`after/pressed.png`).
-- Final `tools/test/run_all.sh -q -j 4` passed 17/17. Full suite running.
+- Final `tools/test/run_all.sh -q -j 4` passed 17/17. Full suite `tools/test/run_all.sh -j 4` passed 117/117 in 8 min 40 s at `c70638f`, before the runner change in `222896b`.
 
 ## Left
 - Both render counts finished with the existing three ObjectDB leaks and one resource still in use on exit. No real GPU benchmark or mjapc run.
