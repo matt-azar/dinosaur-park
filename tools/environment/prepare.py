@@ -14,6 +14,7 @@ import numpy as np
 from PIL import Image
 from scipy.spatial import ConvexHull
 
+import bollard
 from cutaways import refine
 from simplify import simplify
 from high_post import build_post
@@ -213,6 +214,9 @@ def reduce_mesh(source, budget, detail=None):
 
 
 def build(stage, name):
+    if name in ("lamp", "bin"):
+        bollard.build(stage, name)
+        return
     width, height, depth, budget = SPECS[name]
     source = stage / (name + ".glb")
     if name == "high_post" and not source.exists():
@@ -281,6 +285,9 @@ def build(stage, name):
 def atlas(stage):
     sheet = Image.new("RGB", (1056, 1056))
     for i, name in enumerate(PROPS):
+        if name in ("lamp", "bin"):
+            sheet.paste(bollard.paint(name), (bollard.OFFSET[name], 0))
+            continue
         tile = np.array(Image.open(stage / (name + ".jpg")))
         padded = np.pad(tile, ((4, 4), (4, 4), (0, 0)), mode="edge")
         sheet.paste(Image.fromarray(padded), (i % 4 * 264, i // 4 * 264))

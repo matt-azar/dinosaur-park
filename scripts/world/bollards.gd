@@ -10,7 +10,7 @@ extends Node3D
 
 ## Price of one cell's bollards.
 const COST := 150
-## The fal model (tools/environment/bollard.py); a plain post if it is missing.
+## The painted post and footing from tools/environment/bollard.py.
 const MODEL := "res://assets/environment/bollard.res"
 ## Posts a cell, and how far apart along the line (a cell is 2 m).
 const SPACING := 1.0
@@ -34,21 +34,7 @@ func _ready() -> void:
 
 
 static func post_mesh() -> Mesh:
-	if ResourceLoader.exists(MODEL):
-		var mesh := load(MODEL) as ArrayMesh
-		# The sage green came out pale and read as white in the sun.
-		(mesh.surface_get_material(0) as ShaderMaterial).set_shader_parameter("shade", 0.78)
-		return mesh
-	var m := CylinderMesh.new()
-	m.top_radius = 0.1
-	m.bottom_radius = 0.11
-	m.height = 0.95
-	m.radial_segments = 10
-	m.rings = 1
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.85, 0.72, 0.2)
-	m.material = mat
-	return m
+	return load(MODEL) as ArrayMesh
 
 
 func _process(delta: float) -> void:

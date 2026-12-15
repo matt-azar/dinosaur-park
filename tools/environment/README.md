@@ -21,6 +21,24 @@ godot --headless --import
 godot --headless --script tools/environment/pack.gd -- "$src"/*.json
 ```
 
+## Path furnishings
+
+Codex, 2026-12-15. The lamp, bin and bollard use profiles and painted strips in
+`bollard.py`. The lamp and bin still occupy their furniture atlas slots. To
+rebuild just these three, use libjpeg-turbo's `jpegtran -drop` (called by
+the script) to replace whole blocks without recompressing the other props.
+
+```sh
+stage=$(mktemp -d)
+uv run --with pillow python tools/environment/bollard.py "$stage"
+godot --headless --import
+godot --headless --script tools/environment/pack.gd -- "$stage"/{lamp,bin,bollard}.json
+./play --demo --bakeicons --only=bollard
+```
+
+The full rebuild above also uses these profiles for lamp and bin. The
+bollard has its own texture and only needs the separate command.
+
 ## Entrance buildings, resort and landscape
 
 The buildings and landscape source archive contains seven building GLBs and their reference images under `models/`. The game generates grass tufts, wildflowers and stones in `Tex.foliage()` and `Clutter`.

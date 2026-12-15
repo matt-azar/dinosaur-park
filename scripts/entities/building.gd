@@ -766,9 +766,9 @@ static func _bench(mb: MeshBuilder, p: Vector3, yaw: float, col := WOOD) -> void
 	mb.add_art("bench", _yaw(p, yaw) * Transform3D(Basis.from_scale(Vector3(1.5, 0.94, 0.52)), Vector3.ZERO), Color.WHITE.lerp(col, 0.22))
 
 
-## A litter bin with a lid.
-static func _bin(mb: MeshBuilder, p: Vector3, col := PARK_GREEN) -> void:
-	mb.add_art("bin", _at(p) * Transform3D(Basis.from_scale(Vector3(0.56, 0.94, 0.56)), Vector3.ZERO), Color.WHITE.lerp(col, 0.22))
+## The slats and enamel hoops carry their own colors in the furniture atlas.
+static func _bin(mb: MeshBuilder, p: Vector3) -> void:
+	mb.add_art("bin", _at(p) * Transform3D(Basis.from_scale(Vector3(0.56, 0.94, 0.56)), Vector3.ZERO))
 
 
 ## A park lamp: a post with a lantern.
