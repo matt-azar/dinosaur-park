@@ -1193,7 +1193,7 @@ func target() -> Dictionary:
 	for v in Game.visitors:
 		if v.hidden or v.dead or v.on_deck != null:
 			continue
-		var to := v.position - position
+		var to := v.shown_at() - position
 		var d := Vector2(to.x, to.z).length()
 		if d < best_d and (d < 1.0 or Vector3(to.x, 0, to.z).normalized().dot(fwd) > 0.3):
 			best = v

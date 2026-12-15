@@ -275,6 +275,27 @@ var _face: float:
 var _drawn: bool:
 	get: return GuestDraw.kernel.flag(_gid, GuestDraw.DRAWN) != 0
 	set(value): GuestDraw.kernel.set_flag(_gid, GuestDraw.DRAWN, 1 if value else 0)
+
+
+## Where the player sees him: `draw_pos` once a frame has drawn him, else
+## where the simulation has him. The drawn guest keeps the crowd's place in
+## the path and stands clear of others, up to 3 m from `position`, and one on
+## a deck is drawn up on it while `position` stays on the path below. So what
+## the player points at goes by this, never by `position`: a click
+## (`BuildTool.pick_at`), the selection ring, the camera that follows him and
+## the owner talking to him (Matt, 2026-12-15: clicks on guests missed).
+func shown_at() -> Vector3:
+	return draw_pos if _drawn else position
+
+
+## Which way his body runs from the feet as drawn: up, or along the ground
+## while he lies collapsed (`lie`, as `GuestDraw`'s instance lays him down).
+func shown_axis() -> Vector3:
+	var l := lie
+	if l == 0.0:
+		return Vector3.UP
+	var yaw := draw_yaw if _drawn else facing
+	return Vector3(sin(yaw) * sin(l), cos(l), cos(yaw) * sin(l))
 ## Smoothed speed of draw_pos, meters a second.
 var _pace: float:
 	get: return GuestDraw.get_f(_gid, GuestDraw.PACE)

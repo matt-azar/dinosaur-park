@@ -74,6 +74,7 @@ func _process(_delta: float) -> void:
 	_check(differ == "", "the script's fields are the library's%s" % ("" if differ == "" else " (" + differ + ")"))
 	_slots()
 	_park()
+	_picks()
 	_needs()
 	_steps()
 	_cells()
@@ -1348,3 +1349,129 @@ func _park() -> void:
 	_check(w._drawn and w.draw_pos.distance_to(from) < w._place.length() + 0.3, "and is drawn where it stands (%.1f m from the route's line, its lane %.1f m)" % [w.draw_pos.distance_to(from), w._place.length()])
 	Game.entities.remove_child(w)
 	w.free()
+
+
+## Clicks land on the guest the player sees (Matt, 2026-12-15: they missed).
+## A guest is drawn where the crowd places him in the path and clear of
+## others, up to 3 m from where the simulation has him. A sight line through
+## each drawn guest's chest near the view must pick a guest (often one in
+## front of him in a crowd), from the camera and from over his shoulder,
+## 18 m up, and from there him whenever nobody stands within a meter, and
+## one held 2.5 m from his simulated place (which the test of before missed),
+## and the helicopter's gun aimed at him hits him. The selection ring and a camera
+## that follows him go by where he is drawn. The test of before (a point
+## over the simulated place) is counted beside it.
+func _picks() -> void:
+	var cam := get_viewport().get_camera_3d()
+	var tool: BuildTool = main.build_tool
+	if cam == null or tool == null:
+		_check(false, "a camera and the build tool to pick with")
+		return
+	var seen: Array[Visitor] = []
+	var apart := 0.0
+	var far: Visitor = null
+	for v in Game.visitors:
+		if v.hidden or v.dead or not v._drawn or v.shown_at().distance_to(cam.global_position) > 100.0:
+			continue
+		seen.append(v)
+		var gap := Vector2(v.shown_at().x - v.position.x, v.shown_at().z - v.position.z).length()
+		apart += gap
+		if far == null or gap > far.shown_at().distance_to(far.position):
+			far = v
+	if seen.size() < 10:
+		_check(false, "guests drawn near the camera to click on (%d)" % seen.size())
+		return
+	print("GUEST picks: %d guests within 100 m of the camera, drawn %.2f m from their simulated place on average, %.2f at most" % [seen.size(), apart / seen.size(), far.shown_at().distance_to(far.position)])
+	# Those with nobody within a meter, whom no one can stand in front of.
+	var alone := {}
+	for v in seen:
+		var by := false
+		for w in seen:
+			if w != v and Vector2(w.shown_at().x - v.shown_at().x, w.shown_at().z - v.shown_at().z).length() < 1.0:
+				by = true
+				break
+		if not by:
+			alone[v] = true
+	for over in [false, true]:
+		var lone := 0
+		var own := 0
+		var other := 0
+		var missed := 0
+		var old_hits := 0
+		var off := 0        # drawn a meter or more from the simulated place
+		var off_own := 0
+		var off_old := 0
+		for v in seen:
+			var at := v.shown_at() + Vector3(0, 0.9 * v.scale_factor, 0)
+			var eye := at + Vector3(0, 18, -8) if over else cam.global_position
+			var dir := (at - eye).normalized()
+			var got := tool.pick_at(eye, dir)
+			own += int(got == v)
+			lone += int(got == v and alone.has(v))
+			missed += int(got == null)
+			other += int(got != null and got != v)
+			# Before 2026-12-15: within 0.8 m of a point 1 m over the simulated place.
+			var p := v.position + Vector3(0, 1.0, 0)
+			var t := (p - eye).dot(dir)
+			var old := t > 0.0 and (eye + dir * t).distance_to(p) < 0.8
+			old_hits += int(old)
+			if Vector2(v.shown_at().x - v.position.x, v.shown_at().z - v.position.z).length() >= 1.0:
+				off += 1
+				off_own += int(got == v)
+				off_old += int(old)
+		var from := "from over each guest" if over else "from the camera, %.0f m up" % (cam.global_position.y - Game.map.ground_y(cam.global_position.x, cam.global_position.z))
+		print("GUEST picks %s: %d picked, %d someone in front, %d missed (the old test caught %d); of the %d with nobody within a meter, %d picked; of the %d drawn a meter or more away, %d picked (the old test %d)" % [from, own, other, missed, old_hits, alone.size(), lone, off, off_own, off_old])
+		if over:
+			_check(missed == 0 and lone == alone.size() and alone.size() >= 5, "a click from over a guest's shoulder picks a guest, and him when nobody is beside him (%d of %d, %d missed)" % [lone, alone.size(), missed])
+		else:
+			# (From far and low one further off may stand across the line.)
+			_check(missed == 0, "a click from the camera on any guest drawn near it picks a guest (%d missed)" % missed)
+	# One alone, drawn 2.5 m from where he is simulated (held there): the
+	# test of before missed him, and the ring stood on the empty path.
+	var held: Visitor = null
+	var spot := Vector3.ZERO
+	for v: Visitor in alone:
+		var to := v.position + Vector3(2.5, 0, 0)
+		var clear := true
+		for w in seen:
+			clear = clear and (w == v or Vector2(w.shown_at().x - to.x, w.shown_at().z - to.z).length() > 1.5)
+		if clear:
+			held = v
+			spot = to
+			break
+	if held == null:
+		_check(false, "a lone guest with room beside him to draw him away from his simulated place")
+		return
+	held.frozen = true
+	held.draw_pos = spot
+	var aim := spot + Vector3(0, 0.9 * held.scale_factor, 0)
+	var eye_over := aim + Vector3(0, 18, -8)
+	var dir_over := (aim - eye_over).normalized()
+	var t0 := Time.get_ticks_usec()
+	var got := tool.pick_at(eye_over, dir_over)
+	var usec := Time.get_ticks_usec() - t0
+	var p_old := held.position + Vector3(0, 1.0, 0)
+	var t_old := (p_old - eye_over).dot(dir_over)
+	_check(got == held and (eye_over + dir_over * t_old).distance_to(p_old) > 0.8, "a guest drawn 2.5 m from his simulated place is picked where he is drawn, where the test of before missed him (%d us a click, %d guests)" % [usec, Game.visitors.size()])
+	# The helicopter's gun aimed at him hits him (`Strike`, the shared test
+	# of what a shot meets; Matt, 2026-12-15: it missed guests it was aimed at).
+	var shot := Strike.ray(eye_over, dir_over, 40.0, Strike.BALLS | Strike.PEOPLE)
+	_check(shot.what == held, "the helicopter's gun aimed at a guest as drawn hits him (hit: %s)" % ("nothing" if shot.what == null else String(shot.what.get("display_name"))))
+	# Collapsed on the ground: picked along his body, by the shoulders too
+	# (over a meter from his feet, beyond the reach of a standing body).
+	held.lie = -1.45
+	var shoulders := spot + held.shown_axis() * (0.8 * BuildTool.PERSON_HEIGHT * held.scale_factor) + Vector3(0, 0.1, 0)
+	var eye_sh := shoulders + Vector3(0, 18, -8)
+	var lying := tool.pick_at(eye_sh, (shoulders - eye_sh).normalized())
+	held.lie = 0.0
+	_check(lying == held and absf(held.shown_axis().y - 1.0) < 1e-6, "a guest who lies collapsed is picked along his body")
+	far = held
+	var was: Object = Game.selected
+	Game.select(far)
+	main._update_ring()
+	var ring: Vector3 = main.ring.position
+	Game.select(was)
+	main._update_ring()
+	_check(Vector2(ring.x - far.shown_at().x, ring.z - far.shown_at().z).length() < 0.01, "the selection ring stands under the guest as drawn (%.2f m from where he is simulated)" % far.shown_at().distance_to(far.position))
+	_check(Game.shown_at(far) == far.shown_at() and Game.shown_at(cam) == cam.position, "the camera follows a guest where he is drawn, and a node at its place")
+	held.frozen = false

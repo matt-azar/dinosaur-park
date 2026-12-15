@@ -1853,64 +1853,7 @@ func _select_at(follow: bool) -> void:
 	var mouse := get_viewport().get_mouse_position()
 	var from := camera.project_ray_origin(mouse)
 	var dir := camera.project_ray_normal(mouse)
-	var best: Object = null
-	var best_t := INF
-	for d in Game.dinosaurs:
-		if d.carried:
-			continue
-		var s := d.size() * maxf(1.0, float(d.data["bulk"]))
-		var p := d.position + Vector3(0, 2.2 * s, 0)
-		var t := (p - from).dot(dir)
-		if t > 0.0 and t < best_t and (from + dir * t).distance_to(p) < maxf(1.2, 2.6 * s):
-			best_t = t
-			best = d
-	for v in Game.staff.vehicles:
-		var p := v.position + Vector3(0, 1.0, 0)
-		var t := (p - from).dot(dir)
-		if t > 0.0 and t < best_t and (from + dir * t).distance_to(p) < 2.0:
-			best_t = t
-			best = v
-	for c in Game.staff.cleaners:
-		var p := c.position + Vector3(0, 1.0, 0)
-		var t := (p - from).dot(dir)
-		if t > 0.0 and t < best_t and (from + dir * t).distance_to(p) < 0.9:
-			best_t = t
-			best = c
-	for w in Game.staff.walkers():
-		if not w.is_visible_in_tree():
-			continue   # (indoors, or riding the bus)
-		var p := w.position + Vector3(0, 1.0, 0)
-		var t := (p - from).dot(dir)
-		if t > 0.0 and t < best_t and (from + dir * t).distance_to(p) < 0.9:
-			best_t = t
-			best = w
-	if Game.wildlife != null:
-		# A nest of eggs (Matt, 2026-12-13: to move or sell it).
-		var nest := Game.wildlife.pick_nest(from, dir, best_t)
-		if nest != null:
-			best_t = (nest.position() - from).dot(dir)
-			best = nest
-	if Game.livestock != null:
-		var stock := Game.livestock.pick(from, dir, best_t, 0.35)
-		if stock != null:
-			best_t = (stock.position - from).dot(dir)
-			best = stock
-	if Game.medical != null:
-		for u in Game.medical.units():
-			var p := u.position + Vector3(0, 1.5, 0)
-			var t := (p - from).dot(dir)
-			if t > 0.0 and t < best_t and (from + dir * t).distance_to(p) < (4.0 if u is Helicopter else 2.0):
-				best_t = t
-				best = u
-	if best == null:
-		for v in Game.visitors:
-			if v.hidden:
-				continue
-			var p := v.position + Vector3(0, 1.0, 0)
-			var t := (p - from).dot(dir)
-			if t > 0.0 and t < best_t and (from + dir * t).distance_to(p) < 0.8:
-				best_t = t
-				best = v
+	var best: Object = pick_at(from, dir)
 	if best == null:
 		best = Game.map.building_at(_hover_cell)
 		# A fence in front of the building (or the ground) the mouse is over.
@@ -1921,6 +1864,114 @@ func _select_at(follow: bool) -> void:
 	Game.select(best)
 	if follow and best != null and not best is Building and not best is Nest:
 		Game.follow_requested.emit(best)
+
+
+## A person on foot is picked where the sight line passes through the body:
+## within PERSON_BODY of the line from the feet to the top of the head, the
+## nearest such person. Only where it passes through nobody (and nothing else)
+## is the one it passes closest to picked, within PERSON_REACH. One generous
+## margin for all let a neighbor in front take a click on the guest behind.
+const PERSON_BODY := 0.22
+const PERSON_REACH := 0.8
+## An adult's height (m): a guest is drawn `scale_factor` of it.
+const PERSON_HEIGHT := 1.75
+
+## Where the sight line (`from`, `dir`: unit length) passes a person whose
+## feet are at `at` and whose body runs `body` from there (up, or along the
+## ground for one lying down): how far along the line (x) and how far from the
+## line through the body (y), both INF beyond PERSON_REACH or behind the eye.
+static func person_hit(from: Vector3, dir: Vector3, at: Vector3, body: Vector3) -> Vector2:
+	var mid := at + body * 0.5
+	var t := (mid - from).dot(dir)
+	var half := body.length() * 0.5
+	if t <= 0.0 or (from + dir * t).distance_squared_to(mid) > pow(half + PERSON_REACH, 2.0):
+		return Vector2(INF, INF)   # (nowhere near: skips the exact test for nearly everyone)
+	var pts := Geometry3D.get_closest_points_between_segments(from, from + dir * (t + half + PERSON_REACH), at + body * 0.06, at + body)
+	var d := pts[0].distance_to(pts[1])
+	if d > PERSON_REACH:
+		return Vector2(INF, INF)
+	return Vector2((pts[0] - from).dot(dir), d)
+
+
+## What a sight line picks: the nearest thing it passes through, and the
+## person it passes closest to (`near`), for when it passes through nothing.
+class Pick:
+	var from: Vector3
+	var dir: Vector3
+	var best: Object = null
+	var t := INF
+	var near: Object = null
+	var near_d := INF
+
+	func _init(f: Vector3, d: Vector3) -> void:
+		from = f
+		dir = d
+
+	## Something hit `at` along the line.
+	func hit(who: Object, at: float) -> void:
+		if at < t:
+			take(who, at)
+
+	## Something a test of its own found nearer than `t`.
+	func take(who: Object, at: float) -> void:
+		t = at
+		best = who
+
+	func person(who: Object, at: Vector3, body: Vector3) -> void:
+		var h := BuildTool.person_hit(from, dir, at, body)
+		if h.y <= BuildTool.PERSON_BODY:
+			hit(who, h.x)
+		elif h.y < near_d:
+			near_d = h.y
+			near = who
+
+
+## What a click along the sight line (`from`, `dir`) picks, nearest first: an
+## animal, a vehicle, a person on staff, a nest, an aid unit, then a guest
+## (only where nothing else is), and failing all of them the person the line
+## passes closest to. Null: none (the building or fence there is the
+## caller's). Everyone is picked where they are drawn.
+func pick_at(from: Vector3, dir: Vector3) -> Object:
+	var pick := Pick.new(from, dir)
+	for d in Game.dinosaurs:
+		if d.carried:
+			continue
+		var s := d.size() * maxf(1.0, float(d.data["bulk"]))
+		var p := d.position + Vector3(0, 2.2 * s, 0)
+		var t := (p - from).dot(dir)
+		if t > 0.0 and (from + dir * t).distance_to(p) < maxf(1.2, 2.6 * s):
+			pick.hit(d, t)
+	for v in Game.staff.vehicles:
+		var p := v.position + Vector3(0, 1.0, 0)
+		var t := (p - from).dot(dir)
+		if t > 0.0 and (from + dir * t).distance_to(p) < 2.0:
+			pick.hit(v, t)
+	for c in Game.staff.cleaners:
+		pick.person(c, c.position, Vector3(0, PERSON_HEIGHT, 0))
+	for w in Game.staff.walkers():
+		if not w.is_visible_in_tree():
+			continue   # (indoors, or riding the bus)
+		pick.person(w, w.position, Vector3(0, PERSON_HEIGHT, 0))
+	if Game.wildlife != null:
+		# A nest of eggs (Matt, 2026-12-13: to move or sell it).
+		var nest := Game.wildlife.pick_nest(from, dir, pick.t)
+		if nest != null:
+			pick.take(nest, (nest.position() - from).dot(dir))
+	if Game.livestock != null:
+		var stock := Game.livestock.pick(from, dir, pick.t, 0.35)
+		if stock != null:
+			pick.take(stock, (stock.position - from).dot(dir))
+	if Game.medical != null:
+		for u in Game.medical.units():
+			var p := u.position + Vector3(0, 1.5, 0)
+			var t := (p - from).dot(dir)
+			if t > 0.0 and (from + dir * t).distance_to(p) < (4.0 if u is Helicopter else 2.0):
+				pick.hit(u, t)
+	if pick.best == null:
+		for v in Game.visitors:
+			if not v.hidden:
+				pick.person(v, v.shown_at(), v.shown_axis() * (PERSON_HEIGHT * v.scale_factor))
+	return pick.best if pick.best != null else pick.near
 
 
 # --- Preview -----------------------------------------------------------------

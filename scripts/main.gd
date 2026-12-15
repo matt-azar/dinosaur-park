@@ -2473,7 +2473,7 @@ func _ready() -> void:
 	hud.menu_requested.connect(menu.toggle)
 	Game.follow_requested.connect(func(obj: Object) -> void:
 		if obj is Node3D or obj is Visitor:   # (a guest is a Node with a place, not a Node3D)
-			rig.focus(obj.position)
+			rig.focus(Game.shown_at(obj))
 			rig.follow = obj)
 	if _args.has("window"):
 		if _args["window"] == "menu":
@@ -3898,7 +3898,7 @@ func _update_ring() -> void:
 	if obj == null or not is_instance_valid(obj) or not (obj is Node3D or obj is Visitor):
 		ring.visible = false
 		return
-	var pos: Vector3 = obj.position
+	var pos := Game.shown_at(obj)
 	var radius := 1.0
 	if obj is Dinosaur:
 		var d := obj as Dinosaur

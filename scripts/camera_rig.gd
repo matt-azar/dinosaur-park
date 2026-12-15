@@ -211,7 +211,7 @@ func _set_mode(to: String) -> void:
 				follow = null
 				player.position = _start_at
 			else:
-				var beside: Vector3 = follow.position if follow != null and is_instance_valid(follow) else target
+				var beside: Vector3 = Game.shown_at(follow) if follow != null and is_instance_valid(follow) else target
 				player.place_near(beside)
 			player.heading = yaw + PI
 			_walk_pitch = 0.25
@@ -620,7 +620,7 @@ func _process(delta: float) -> void:
 			tilt_by(-1.2 * delta)
 	if follow != null:
 		if is_instance_valid(follow) and follow.is_inside_tree():
-			var at: Vector3 = follow.position
+			var at := Game.shown_at(follow)
 			target.x = lerpf(target.x, at.x, minf(1.0, delta * 6.0))
 			target.z = lerpf(target.z, at.z, minf(1.0, delta * 6.0))
 		else:

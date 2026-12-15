@@ -1331,6 +1331,13 @@ static func live(v: Variant) -> Object:
 	return v if is_instance_valid(v) else null
 
 
+## Where the player sees `obj`, a node with a place or a guest: a guest by
+## where he is drawn (`Visitor.shown_at`), a node by its `position`, which
+## is where it is drawn whenever the player can point at it (`Eased`).
+static func shown_at(obj: Object) -> Vector3:
+	return (obj as Visitor).shown_at() if obj is Visitor else (obj as Node3D).position
+
+
 ## The game time of this frame while the tick is locked to the frame (Sim:
 ## --ticks, --deterministic), otherwise below 0.
 var locked_dt := -1.0

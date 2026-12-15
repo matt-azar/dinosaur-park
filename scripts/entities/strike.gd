@@ -87,8 +87,10 @@ static func ray(from: Vector3, dir: Vector3, reach: float, kinds: int, spread :=
 			_ball(h, from, dir, d.position + Vector3.UP * tall * 0.45, maxf(d.girth(), tall * 0.35) + spread * 0.5, d)
 		if kinds & PEOPLE:
 			for v in Game.visitors:
+				# Where he is drawn, not simulated: up to 3 m apart (Matt,
+				# 2026-12-15: the gun missed guests it was plainly aimed at).
 				if not v.dead and not v.hidden:
-					_ball(h, from, dir, v.position + Vector3.UP * 0.9, 0.5 + spread * 0.5, v)
+					_ball(h, from, dir, v.shown_at() + v.shown_axis() * (0.9 * v.scale_factor), 0.5 + spread * 0.5, v)
 			if Game.staff != null:
 				for w in Game.staff.targets():
 					_ball(h, from, dir, w.position + Vector3.UP * 0.9, 0.5 + spread * 0.5, w)
