@@ -8,7 +8,7 @@ grok-21, carried on as grok-29 after the 15:38 UTC stop. The 1% low on Low is st
 
 - `e7c0d5a` Claim: Low's slow frames on the showcase. `scripts/livestock.gd`, `scripts/entities/dinosaur.gd` (herd draw and first-seen warm-up only), `scripts/util/shader_warm.gd`, `scripts/benchmark.gd`, `docs/concepts/livestock.md`, `docs/concepts/performance.md`, `docs/perf/rendering.md`, this file.
 - `e451150` Claim again for grok-29, after the watcher stopped the previous run. The diagnostic `SPIKES` / `SLOWFRAME` edit in `scripts/sim.gd` was in the stash and is not kept.
-- Shader warm-up, not yet pushed: one goat, one pig, one vulture and one fish are drawn as a speck under the loading screen and again when the benchmark applies a preset (`Livestock.present_for_compile`, `ShaderWarm.present_fish`). The fish cull box only covers the water, so the speck grows it for that frame or the high camera culls it and the shader never compiles. `scripts/sim.gd` is unchanged.
+- `8653ac1` Warm the livestock and fish shaders before the first animal is on screen. One goat, one pig, one vulture and one fish are drawn as a speck under the loading screen and again when the benchmark applies a preset (`Livestock.present_for_compile`, `ShaderWarm.present_fish`). The fish cull box only covers the water, so the speck grows it for that frame or the high camera culls it and the shader never compiles. `scripts/sim.gd` is unchanged. Docs: `docs/concepts/livestock.md`, `docs/perf/rendering.md` step 12.
 
 ## Measured
 
@@ -67,9 +67,26 @@ No counted frame over 40 ms, and no 113–173 ms sweep stall. Draw CPU is 2.61 m
 | horizon | 55.0 | 32.4 | 18.19 | 31.4 | 17.60 |
 | walk | 55.9 | 17.1 | 17.88 | 188.4 | 16.71 |
 
-The 1% low is two engine frames the cold run did not have: sweep index 521, 73.3 ms (`COST spike` 68.6 ms, engine 59.0, animals draw 1.6), and walk index 600, 188.4 ms (engine 169.4). Both are late in the shot. Draw CPU stays 2.8 ms and the mean GPU is 18.7 ms, the same as the cold run. A kind timing (`--rendercount --rctime --preset=0` on this chip) is running to rank the steady 18 ms.
+The 1% low is two engine frames the cold run did not have: sweep index 521, 73.3 ms (`COST spike` 68.6 ms, engine 59.0, animals draw 1.6), and walk index 600, 188.4 ms (engine 169.4). Both are late in the shot. Draw CPU stays 2.8 ms and the mean GPU is 18.7 ms, the same as the cold run.
 
-What the warm-up cannot see, and so can still compile on the sweep: the overview aim is 150 m out at pitch 0.95, about 122 m up. Fish are drawn only within 80 m and only when the camera is under 96 m (`Fishery.SHOW_REACH`), so the overview never draws `shaders/fish.gdshader`. Goats and pigs draw within 150 m on `shaders/livestock.gdshader`, and the MultiMesh stays at `instance_count` 0 until one is in range, so that shader compiles on the first animal. The sweep aim is 60 m at pitch 0.62, about 35 m up, which clears both gates. The 5 ms `[livestock (inner) draw]` on that frame is the herd pose (`Dinosaur.Herd`, registered from `livestock.gd`), which runs whenever dinosaurs are in view.
+**Intel UHD 630, exhibit kind times, after `8653ac1`, warm shader cache, `2026-12-15T11:58:01-05:00`.** `DINOPARK_GPU=integrated`, the same `grok-21/intel` folders, `./play --resolution 1600x900 -- --rendercount --preset=0 --nohud --rcshot=exhibit --rctime=20 --rcwarm=3`. The log does not print a Window line; the benchmark runs above at this resolution were `(932, 1005)`. OpenGL Mesa Intel UHD Graphics 630. Exit 0. CSV `~/.cache/dinopark-agents/grok-29/exhibit-intel.csv`. Whole shot: gpu 20.38 ms, draw CPU 1.54, frame 19.82; the repeat at the end was gpu 19.39, frame 20.86. 117 draws, 763k triangles, 351 guests. A negative GPU reading is timestamp noise.
+
+| Kind | GPU ms | spread | draws | triangles |
+| --- | --- | --- | --- | --- |
+| trees merged | 3.19 | 0.55 | 5 | 168k |
+| buildings merged | 2.62 | 2.41 | 8 | 247k |
+| guests | 2.15 | 1.64 | 13 | 91k |
+| fences far | 1.46 | 1.05 | 8 | 63k |
+| water | 1.00 | 0.51 | 1 | ~0 |
+| terrain | 0.93 | 1.04 | 14 | 29k |
+| staff on foot | 0.93 | 0.81 | 5 | 8k |
+| dinosaurs | 0.65 | 0.37 | 16 | 45k |
+| livestock | 0.55 | 0.96 | 2 | 6k |
+| gates | 0.48 | 0.89 | 2 | 15k |
+
+Trees merged is the largest figure the spread does not swallow. Buildings merged is too noisy to chase first. Tree chunks 34, merged simple 26 (drawn 21), whole 4 (drawn 4), 393,196 vertices, whole within 29 m, longest merge 1.9 ms. The upload is not the 169 ms engine frame. Far trees and trees near read as noise (about 0). The earlier unbounded `--rctime` of every kind never printed `RCOUNT` because it waits while `ParkVisuals._merge_next` is non-empty; this bounded exhibit shot did finish.
+
+What the warm-up before `8653ac1` could not see, and so could still compile on the sweep: the overview aim is 150 m out at pitch 0.95, about 122 m up. Fish are drawn only within 80 m and only when the camera is under 96 m (`Fishery.SHOW_REACH`), so the overview never draws `shaders/fish.gdshader`. Goats and pigs draw within 150 m on `shaders/livestock.gdshader`, and the MultiMesh stays at `instance_count` 0 until one is in range, so that shader compiles on the first animal. The sweep aim is 60 m at pitch 0.62, about 35 m up, which clears both gates. `8653ac1` draws one of each under the loading screen and again when the benchmark applies a preset. The 5 ms `[livestock (inner) draw]` on that frame is the herd pose (`Dinosaur.Herd`, registered from `livestock.gd`), which runs whenever dinosaurs are in view.
 
 ## Choices made
 
@@ -90,8 +107,8 @@ XDG_DATA_HOME=$BASE/data XDG_CONFIG_HOME=$BASE/config XDG_CACHE_HOME=$BASE/cache
 
 ## Left
 
-- The sweep stall did not show up in a counted frame on either GPU here. The shader specks above are the fix for a goat, pig or fish compiling mid-sweep. Still to measure: a cold and a warm Low benchmark on the UHD 630 and on the GTX 1660 Ti, same window, after this lands.
-- The counted tail on the UHD 630 is the GPU (18.5 ms of a 19.2 ms frame) plus isolated engine frames. Cold: 34 frames at or over 33.3 ms, and 27 of the 39 frames at or over 33 ms are followed by one of 14 ms or less (a long frame, then a short one). The exhibit shot holds 19 of those. Warm adds one 73 ms sweep frame and one 188 ms walk frame, both engine time, and they pull the 1% low from 28.5 to 24.5. `--rendercount --rctime --preset=0` on that chip printed no `RCOUNT` line in two hours (`~/.cache/dinopark-agents/grok-21/intel-rc.log`, frames still advancing): it waits until `ParkVisuals._merge_next` is empty, and that queue never emptied. Time the exhibit shot with a bound (`--rcshot=exhibit --rctime=20 --rcwarm=3`) before trusting a full kind pass, then cut the largest kind.
+- The sweep stall did not show up in a counted frame on either GPU here. The shader specks in `8653ac1` are the fix for a goat, pig, vulture or fish compiling mid-sweep. Still to measure: a cold and a warm Low benchmark on the UHD 630 and on the GTX 1660 Ti, same window, after that commit.
+- The counted tail on the UHD 630 is the GPU (18.5 ms of a 19.2 ms frame) plus isolated engine frames. Cold: 34 frames at or over 33.3 ms, and 27 of the 39 frames at or over 33 ms are followed by one of 14 ms or less (a long frame, then a short one). The exhibit shot holds 19 of those. Warm adds one 73 ms sweep frame and one 188 ms walk frame, both engine time, and they pull the 1% low from 28.5 to 24.5. The bounded exhibit timing above ranks the steady cost: trees merged at 3.19 ms is the largest clean kind. A cut belongs there if the benchmark after `8653ac1` still sits under 30 fps on the 1% low. Do not drop Low's render scale for this: the 2026-12-12 `mjapc` note says half scale barely helped because that machine was vertex-bound.
 - `dino_model.gd`, `dino_feet.gd`, `wheel_set.gd`, `owner_body.gd` and `bone_ik.gd` are the animation overhaul's. A fix that has to live in one of those stays here.
 - Matt's rerun, after this is done, on `mjapc`, own folders, twice (cold, then warm). Hyprland there may also ignore fullscreen; compare the report's `Window` line:
 
