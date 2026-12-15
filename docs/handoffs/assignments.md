@@ -80,7 +80,7 @@ Matt, 21:51 UTC: Codex has shown it knows its way around this codebase, so it ge
 ## Codex
 
 Task: codex-32
-Status: ready
+Status: claimed
 
 **Flocks at close range.** Follow the outdoor effects audit in `docs/art-direction.md`. Improve the circling birds’ silhouettes, plumage and wing motion while keeping their batching and flight paths. Claim `scripts/world/effects.gd`, the bird shader if needed, the art note and `docs/handoffs/paleoart-flocks.md`. Compare Low and Medium contact sheets with Effects on, framecost, rendercount and TICKS. Run import, quick, scenerytest, walktest, flytest and the locked full suite at four jobs.
 
