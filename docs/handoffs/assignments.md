@@ -71,8 +71,13 @@ Matt, 21:51 UTC: Codex has shown it knows its way around this codebase, so it ge
 
 ## Codex
 
+Task: codex-19
+Status: ready
+
+**Placed rocks at walking distance.** Give all five rock shapes the broad planes and layered stone of Living Paleoart. Keep sizes, placement, chunk merging and gameplay. Claim `scripts/world/rocks.gd`, `scripts/util/tex.gd` for the rock surface if needed, `docs/art-direction.md` and `docs/handoffs/paleoart-rocks.md`. Compare Low and Medium close-ups and strategy views, framecost, rendercount and TICKS. Run import, quick tier, relevant terrain and map tests and the locked full suite at four jobs.
+
 Task: codex-18
-Status: claimed
+Status: done 2026-12-15 (last work commit aa19275)
 
 **Dust and splashes at eye level.** The quality audit in `docs/art-direction.md` graded both D for visible translucent diamonds. Give them natural shapes, motion and fading in Living Paleoart while preserving batching, triggers, settings and gameplay. Claim `scripts/world/effects.gd`, any dedicated effect shader needed, `docs/art-direction.md` and `docs/handoffs/paleoart-effects.md`. Compare Low and Medium close-up contact sheets across each effect’s lifetime, framecost, rendercount and TICKS. Run import, quick tier, relevant headless tests and the locked full suite at four jobs.
 

@@ -1,11 +1,11 @@
 # Dust and splashes at eye level (codex-18)
-Status: open
+Status: done
 
 ## Done
 
 - 6a48ccc claimed dust and splashes.
 - 4ddbd00 recorded the baseline. Dust and spray show flat diamonds. Water draws over airborne splash particles at the test shore.
-- Replaced the octahedra with camera-facing strokes, integrated dust drag and drop gravity over each frame and reused the upload buffer. Updated the art audit.
+- aa19275 replaced the octahedra with camera-facing strokes, integrated dust drag and drop gravity over each frame and reused the upload buffer. Updated the art audit.
 
 ## Measured
 
@@ -36,8 +36,8 @@ Each sheet runs left to right, original above new. Dust at frames 2, 12, 28, 46,
 - After changes, `tools/test/run_all.sh -q -j 4` passed 17/17 and `tools/test/run_all.sh -j 4 -k 'flytest|swimprey|behaviortest|titantest|animaltest'` passed 6/6.
 - `godot --headless --path . --import` clean. Both preset captures checked expiration, capacity and disabling. No shader errors.
 - `godot --headless --path . --fixed-fps 60 -- --demo --ticks=600` printed identical TICKS lines before and after (habits=2449229189, money=252300).
+- `flock ~/.cache/dinopark-agents/suite.lock tools/test/run_all.sh -j 4` on aa19275 passed 117/117 in 8 min 40 s.
 
 ## Left
 
-- Run the locked full suite.
 - Both original and new rendercount runs report one resource still in use at exit. Outside this task. No such error in the close-up runs.
