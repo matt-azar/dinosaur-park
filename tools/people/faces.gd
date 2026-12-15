@@ -106,21 +106,124 @@ func bake(mask: Image, mesh: ArrayMesh, face: Array) -> void:
 					mask.set_pixelv(target, painted[pixel])
 
 
+# Orthographic front proof, one pixel per millimeter. Project the actual
+# baked texture back onto the mesh to expose stretching along UV seams.
+func portrait(mask: Image, mesh: ArrayMesh, face: Array, albedo: Image) -> Image:
+	var image := Image.create(256, 256, false, Image.FORMAT_RGB8)
+	image.fill(Color("283336"))
+	var center := Vector2i(128, 116)
+	var depth := PackedFloat32Array()
+	depth.resize(256 * 256)
+	depth.fill(-INF)
+	var arrays := mesh.surface_get_arrays(0)
+	var pos: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var projected := PackedVector2Array()
+	for p in pos:
+		projected.append(Vector2(center) + Vector2(p.x * 1000, face[0] - p.y * 1000))
+	for i in range(0, indices.size(), 3):
+		var a := indices[i]
+		var b := indices[i + 1]
+		var c := indices[i + 2]
+		var bounds := Rect2(projected[a], Vector2.ZERO).expand(projected[b]).expand(projected[c])
+		bounds = bounds.intersection(Rect2(0, 0, 256, 256))
+		if not bounds.has_area():
+			continue
+		var plane := Transform2D(projected[b] - projected[a], projected[c] - projected[a], projected[a])
+		if is_zero_approx(plane.determinant()):
+			continue
+		var inverse := plane.affine_inverse()
+		for y in range(floori(bounds.position.y), ceili(bounds.end.y)):
+			for x in range(floori(bounds.position.x), ceili(bounds.end.x)):
+				var w := inverse * Vector2(x + 0.5, y + 0.5)
+				if w.x < 0 or w.y < 0 or w.x + w.y > 1:
+					continue
+				var z := pos[a].z + w.x * (pos[b].z - pos[a].z) + w.y * (pos[c].z - pos[a].z)
+				if z <= depth[y * 256 + x]:
+					continue
+				depth[y * 256 + x] = z
+				var tex := uv[a] + w.x * (uv[b] - uv[a]) + w.y * (uv[c] - uv[a])
+				var pixel := Vector2i(tex * Vector2(mask.get_size())).clamp(Vector2i.ZERO, mask.get_size() - Vector2i.ONE)
+				var skin := mask.get_pixelv(pixel)
+				var tint := Color("dca37c") * (skin.g * 1.55) + Color(0.89, 0.84, 0.75) * (1.0 - skin.a)
+				image.set_pixel(x, y, albedo.get_pixelv(pixel).lerp(tint, skin.r))
+	for side: int in [-1, 1]:
+		var eye := center + Vector2i(side * face[2], 0)
+		for offset in range(4, 10):
+			for along in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+				image.set_pixelv(eye + along * offset, Color.CYAN)
+	return image
+
+
+const PEOPLE := "res://assets/people/"
+
+
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
-	if args.size() != 1:
-		push_error("Pass the directory of original guest masks.")
+	if args.size() < 1 or args.size() > 2:
+		push_error("Pass the directory of original guest masks and an optional proof directory.")
+		quit(1)
+		return
+	var source := args[0]
+	var directory := DirAccess.open(source)
+	var proof := args.size() == 2
+	var output := args[1] if proof else PEOPLE
+	if directory == null or directory.is_equivalent(source, ProjectSettings.globalize_path(PEOPLE)) or (proof and DirAccess.dir_exists_absolute(output)):
+		push_error("Use original masks outside assets/people and a new directory for proofs.")
+		quit(1)
+		return
+	var hashes: Dictionary[String, String] = {}
+	for line in FileAccess.get_file_as_string("res://tools/people/faces.sha256").split("\n", false):
+		var fields := line.split("  ")
+		if fields.size() != 2 or fields[0].length() != 64:
+			push_error("Expected SHA-256 and filename in faces.sha256.")
+			quit(1)
+			return
+		hashes[fields[1]] = fields[0]
+
+	# Check the entire roster before touching even the first destination.
+	var masks: Dictionary[String, Image] = {}
+	var meshes: Dictionary[String, ArrayMesh] = {}
+	var colors: Dictionary[String, Image] = {}
+	for name: String in FACES:
+		var path := source.path_join(name + "_skin.png")
+		var model := PEOPLE + name + ".res"
+		if directory.is_equivalent(path, ProjectSettings.globalize_path(PEOPLE + name + "_skin.png")):
+			push_error("Keep original masks separate from installed masks and proofs.")
+			quit(1)
+			return
+		for file: String in [path, model]:
+			if not hashes.has(file.get_file()) or FileAccess.get_sha256(file) != hashes[file.get_file()]:
+				push_error("Missing or changed face input: " + file + " (see tools/people/README.md).")
+				quit(1)
+				return
+		masks[name] = Image.load_from_file(path)
+		meshes[name] = load(model)
+		if masks[name] == null or meshes[name] == null:
+			quit(1)
+			return
+		masks[name].convert(Image.FORMAT_RGBA8)
+		if proof:
+			colors[name] = Image.load_from_file(ProjectSettings.globalize_path(PEOPLE + name + ".jpg"))
+			if colors[name] == null or colors[name].get_size() != masks[name].get_size():
+				push_error("Missing or mismatched albedo for " + name)
+				quit(1)
+				return
+	if DirAccess.make_dir_recursive_absolute(output) != OK:
+		push_error("Cannot create " + output)
 		quit(1)
 		return
 	for name: String in FACES:
-		var path := "res://assets/people/" + name
-		var mask := Image.load_from_file(args[0].path_join(name + "_skin.png"))
-		if mask == null:
+		var mask := masks[name]
+		bake(mask, meshes[name], FACES[name])
+		if mask.save_png(output.path_join(name + "_skin.png")) != OK:
 			quit(1)
 			return
-		mask.convert(Image.FORMAT_RGBA8)
-		bake(mask, load(path + ".res"), FACES[name])
-		if mask.save_png(path + "_skin.png") != OK:
-			quit(1)
-			return
+		if proof:
+			var front := portrait(mask, meshes[name], FACES[name], colors[name])
+			if front.save_png(output.path_join(name + "_front.png")) != OK:
+				quit(1)
+				return
+	print("Baked %d guest faces in %s" % [FACES.size(), output])
 	quit()

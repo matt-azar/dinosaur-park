@@ -1,5 +1,5 @@
-"""Builds the creature models: assets/models/<name>.glb plus
-<name>_albedo.png (rgb color, alpha = surface kind) and <name>_normal.png.
+"""Builds experimental creature GLBs and textures in export/procedural-models/.
+For production rigs use tools/rigging/rig.py and docs/models.md.
 
 Needs Blender's Python module (pip install bpy==5.3.0, Python 3.13):
 

@@ -198,7 +198,19 @@ Compare all eleven installed trees in atlas order and run `tools/test/run_all.sh
 
 ## 6. Make face painting repeatable and separate Blender experiments
 
-The [people recipe](../tools/people/README.md) goes from Blender reduction through [pack.py](../tools/people/pack.py) to Godot. The reducer and packer already enforce crowd budgets. [faces.gd](../tools/people/faces.gd) expects original masks and writes painted masks into the project. Repainting from those outputs compounds the strokes. The recipe recovers inputs from `d6b17dd`. Codex-33 reported stretching at the hiker’s brow and the girl’s lip.
+**Completed offline, Codex@mjapc, 2026-12-15.** Follow the
+[proof recipe](../tools/people/README.md#guest-face-bake) to rebuild in
+a new directory. All twelve original masks and meshes must match
+`faces.sha256` before any output. Cyan markers show the authored eye
+positions on front projections. Two proofs produced identical masks and
+portraits, and both the proofs and an isolated installation reproduced
+all twelve shipped masks byte for byte. Run `tools/people/test_faces.sh`
+after import. The projections show the brow and lip stretching. Inspect
+the filtered result on seated and walking guests on a graphics machine
+before changing any artwork. The Blender header now identifies the
+experimental path and points to the production binder.
+
+Original finding follows. The [people recipe](../tools/people/README.md) goes from Blender reduction through [pack.py](../tools/people/pack.py) to Godot. The reducer and packer already enforce crowd budgets. [faces.gd](../tools/people/faces.gd) expects original masks and writes painted masks into the project. Repainting from those outputs compounds the strokes. The recipe recovers inputs from `d6b17dd`. Codex-33 reported stretching at the hiker’s brow and the girl’s lip.
 
 Check all twelve source masks and mesh identities before writing any output, reject the destination as a source and show marked eye positions on a front portrait. Rebuild twice from clean inputs, compare PNGs and run `tools/test/run_all.sh -j 4 -k peopletest`. Check seated and walking faces at conversation distance.
 

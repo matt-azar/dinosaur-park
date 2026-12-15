@@ -20,12 +20,38 @@ After packing the guests, run `faces.gd` on a directory of all twelve original
 blends the edges of the strokes with the original skin shading. For the current
 meshes the unpainted masks are available from the commit before the face bake.
 
+Codex@mjapc, 2026-12-15. After import, make a proof in a new directory.
+With a second argument the baker leaves the installed masks alone and
+writes twelve masks and twelve front portraits to that directory.
+
 ```sh
-mkdir -p .godot/face-source
-git archive d6b17dd assets/people | tar -x -C .godot/face-source --wildcards 'assets/people/*_skin.png'
-godot --headless --path . --script tools/people/faces.gd -- "$PWD/.godot/face-source/assets/people"
+stage=$(mktemp -d "$PWD/.godot/faces.XXXXXX") || exit 1
+git archive d6b17dd assets/people | tar -x -C "$stage" --wildcards 'assets/people/*_skin.png'
+src="$stage/assets/people"
+godot --headless --path . --script tools/people/faces.gd -- "$src" "$stage/proof"
+```
+
+Inspect `*_front.png` for seams through the brows, eyes and mouth. Cyan
+crosshairs mark the authored pupils. The projection shows the frontmost
+surface at one pixel per millimeter, with a fixed complexion, raw albedo
+and nearest texel sampling to expose stretched pixels. In play the
+shader applies lighting, texture filtering and the guest's palette.
+
+To install the masks, omit the proof directory.
+
+```sh
+godot --headless --path . --script tools/people/faces.gd -- "$src"
 godot --headless --path . --import
 ```
+
+The baker checks the SHA-256 of every original mask and installed mesh
+against `tools/people/faces.sha256` before writing. For a deliberate change,
+remeasure the landmarks, replace just that pair of lines using `sha256sum`
+from the respective directories (bare filenames), and record where to
+recover the new original. Keep the current originals outside the installed
+directory, even right after packing. Run `tools/people/test_faces.sh`
+with full git history after import. It compares two proof runs and a
+temporary installation to the shipped masks and checks rejected inputs.
 
 `FACES` registers each pair of eyes in the unposed mesh facing +Z. Measure
 again if the mesh changes. The baker interpolates rest positions at UV texel
