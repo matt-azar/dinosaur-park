@@ -80,7 +80,7 @@ Matt, 21:51 UTC: Codex has shown it knows its way around this codebase, so it ge
 ## Codex
 
 Task: codex-37
-Status: ready
+Status: claimed
 
 **Balloon field at walking distance.** Follow the exterior audit in `docs/art-direction.md`. Improve the boarding area and field fittings while keeping the kiosk, passenger positions, balloon motion and sight lines intact. Claim the balloon field builder in `scripts/entities/building.gd`, the art note and `docs/handoffs/paleoart-balloon-field.md`. Compare Low and Medium contact sheets, framecost, rendercount and TICKS. Run import, quick, viewtest, walktest, interiortest and the locked full suite at four jobs.
 
