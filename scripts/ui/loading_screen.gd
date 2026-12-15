@@ -134,6 +134,7 @@ var _first_t := 0
 var _report := false
 # Work off the main thread (see `Work`).
 var _work: Work
+var _furniture: Array[String] = []
 var _reader_count := 0             # threads reading resources in this load
 var _island_task := -1
 var _closing := false              # the window was closed while the workers ran
@@ -692,6 +693,12 @@ func _work_run() -> void:
 	if _closing:
 		tree.quit()
 		await tree.process_frame   # which does not come: the game is closing
+	# Rooms have no nodes when the screen fades and Work releases its
+	# references. Let ParkArt keep these meshes, only after all readers
+	# and the texture painter it depends on have finished.
+	for key: String in _furniture:
+		if _work.kept.get(ART + key + ".res") != null:
+			ParkArt.mesh(key)
 
 
 ## Stops the workers and lets go of what was read. In the ordinary case they
@@ -826,7 +833,13 @@ func _wanted(loading_save: bool) -> void:
 		for sp: String in SaveSystem.wanted.get("species", {}):
 			if Game.SPECIES.has(sp):
 				add.call(MODELS + String(Game.SPECIES[sp]["model"]) + ".glb")
-	add.call(OwnerBody.MODEL if Game.pending_reserve or _args.has("reserve") or bool(SaveSystem.wanted.get("reserve", false)) and loading_save else OwnerBody.MODEL_PARK)
+	var reserve := Game.pending_reserve or _args.has("reserve") or (loading_save and bool(SaveSystem.wanted.get("reserve", false)))
+	add.call(OwnerBody.MODEL if reserve else OwnerBody.MODEL_PARK)
+	_furniture = Interior.CABIN_ART.duplicate()
+	if not reserve and Game.pending_mission.is_empty() and not _args.has("mission"):
+		_furniture.append_array(Interior.PARK_ART)
+	for key: String in _furniture:
+		add.call(ART + key + ".res")
 
 
 ## --staged --loadtest on a plain new park: the workers ran, read every file

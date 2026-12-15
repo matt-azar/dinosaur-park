@@ -26,6 +26,16 @@ const DEPTH := -90.0
 const WALL := 0.3          # how near a wall or a piece of furniture one can stand
 const REACH := 2.6         # how far F reaches indoors
 
+## Read once behind the loading screen, including pieces for buildings
+## the owner can add later. Reserves only need the cabin.
+const CABIN_ART: Array[String] = ["camp_cot", "camp_locker"]
+const PARK_ART: Array[String] = [
+	"banker_lamp", "chesterfield_sofa", "coffee_table", "filing_cabinet", "floor_globe",
+	"fossil_skull", "framed_painting", "island_map", "office_bookcase", "office_computer",
+	"owner_chair", "owner_desk", "potted_palm", "reception_desk", "supply_crate",
+	"trophy_cabinet", "visitor_chair",
+]
+
 ## Building type -> room key.
 const ROOMS := {
 	"entrance": "hall", "entrance_small": "hall",

@@ -4,6 +4,8 @@ Status: open
 ## Done
 
 - 8964459 claimed room entry and staged loading.
+- f5d9f27 measured the separate costs.
+- Staged model reads now include cabin and park furniture. ParkArt retains the meshes after the workers join.
 
 ## Measured
 
@@ -19,8 +21,9 @@ In a separate run (`PRIME=1 bash "$D/run" prime`, D is the cache above), loading
 ## Tests
 
 - Before changes, `tools/test/run_all.sh -q -j 4` passed 17/17.
+- Furniture stage imported cleanly and passed the quick tier 17/17 and `tools/test/run_all.sh -j 4 -k "interiortest|officetest|loadtest|loadclose"` 4/4. Recorded the 28 building variants with the staged headless capture scene `layout.tscn`.
 
 ## Left
 
-1. Stage model reads and address the cost of constructing the heaviest rooms.
+1. Address the cost of constructing the heaviest rooms.
 2. Compare pictures, timing and checksums, then complete testing.
