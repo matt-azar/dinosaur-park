@@ -3118,7 +3118,7 @@ func _arrive() -> void:
 								activity = "Sheltering in the hotel lobby"
 							"rest":
 								_wait = 10.0
-								activity = "Sitting down for a rest"
+								activity = "Resting at the %s" % b.display_name()
 							"museum":
 								_wait = 15.0
 								activity = "Touring the Fossil Museum"

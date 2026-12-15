@@ -6,7 +6,8 @@ Codex@dellpc · item-11 · 2026-12-15
 ## Done
 
 - b181d02 claimed the study. a7c7075 added the stale room plan and audit check to the claim.
-- Added a test-only roster, individual visit traces and camera captures. See [guest notes](../concepts/guests.md) for the replay flags.
+- 4662851 added a test-only roster, individual visit traces and camera captures. See [guest notes](../concepts/guests.md) for the replay flags.
+- Updated the rest activity to name the place, since Grace stood through a gazebo stop.
 
 ## Measured
 
