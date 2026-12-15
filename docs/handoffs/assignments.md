@@ -301,7 +301,7 @@ State: done 2026-12-15 (last work commit 22250e46) · Codex@cloud-35d9
 Matt asked for additional cloud work. The reserve comparison tool currently announces reports it never wrote when all games fail, and a timeout can stop reporting for healthy seeds. Isolate failed seeds, validate seed selections and day records, and make partial results explicit in Markdown and CSV. Keep the simulation unchanged. Files: `tools/test/reserve_runs.py`, `tools/test/test_reserve_runs.py`, `docs/orientation.md`. Test with isolated log and process fixtures plus a real headless reserve run. Handoff: `docs/handoffs/reserve-reports.md`.
 
 ### item-27 · Living Paleoart · three park service exteriors
-State: open
+State: claimed 2026-12-15 · Codex@dellpc
 Needs: gpu
 Suits: Codex
 
