@@ -9,7 +9,8 @@ extends Node
 ##    next thought.
 ##  - `step`: waits, routes (given as points and as path cells), patients,
 ##    leaders who stay by one who is down, followers, and rows that name
-##    someone who has gone.
+##    someone who has gone. At a road, check the wait and crossing speed
+##    directly with traffic coming, going, standing still and cleared.
 ##  - `index` and `blocks`: who stands in which cell, eased apart, and the
 ##    crowd's count.
 ##  - `draw`: where each is drawn between two ticks: hidden, beyond reach,
@@ -77,6 +78,7 @@ func _process(_delta: float) -> void:
 	_picks()
 	_needs()
 	_steps()
+	_crossing()
 	_cells()
 	_draws()
 	var st := _rows()
@@ -602,6 +604,62 @@ func _steps() -> void:
 			one_differ += 1
 	var d1 := _differ(_st, _k)
 	_check(one_differ == 0 and d1[0] < 1e-9, "one guest's step_one, walk_one and follow_one give the same (%d differ, worst %s, field %d)" % [one_differ, String.num_scientific(d1[0]), d1[1]])
+
+
+## Walk south across the demo's service road. Find the curb from the map so
+## the test still crosses the first lane when the road's width changes.
+func _crossing() -> void:
+	var map: ParkMap = Game.map
+	var lane := Vector3.ZERO
+	for i in map.road.size():
+		if map.road[i] == 0:
+			continue
+		var c := map.cell_of(i)
+		if not map.is_road(c + Vector2i.UP) and map.is_road(c + Vector2i.LEFT * 5) and not map.is_over(c):
+			lane = map.cell_center(c)
+			break
+	if lane == Vector3.ZERO:
+		_check(false, "a road with room for an approaching vehicle")
+		return
+	var curb := lane + Vector3.FORWARD * (Game.CELL * 0.5 + 0.05)
+	var k := Native.make("GuestKernel", GuestDraw.KERNEL) as GuestKernel
+	var id: int = k.add()
+	k.set_flag(id, GuestDraw.IN_PARK, 1)
+	k.set_f(id, GuestDraw.STATE, Visitor.S.WALK)
+	k.set_f(id, GuestDraw.ROUTE_VER, map.graph_version)
+	k.set_route(id, PackedVector3Array([lane]))
+	var stride: float = k.get_f(id, GuestDraw.SPEED) * Sim.TICK
+	for speed: float in [0.0, 0.99, -4.0]:
+		k.place(id, curb)
+		k.set_traffic(PackedFloat64Array([lane.x - 10.0, lane.z, speed, 0.0, 1.0]))
+		k.step(Sim.TICK, map.graph_version)
+		_check(is_equal_approx(k.get_f(id, GuestDraw.SZ) - curb.z, stride), "crosses normally with the vehicle moving at %.2f m/s" % speed)
+	k.place(id, curb)
+	k.set_traffic(PackedFloat64Array([lane.x - 18.1, lane.z, 4.0, 0.0, 1.0]))
+	k.step(Sim.TICK, map.graph_version)
+	_check(is_equal_approx(k.get_f(id, GuestDraw.SZ) - curb.z, stride), "traffic beyond 18 m does not hold the guest")
+	# Stand a full cell back. Only the next route point is in the lane.
+	k.place(id, lane + Vector3.FORWARD * Game.CELL)
+	k.set_traffic(PackedFloat64Array([lane.x - 10.0, lane.z, 1.0, 0.0, 0.9]))
+	k.step_one(id, Sim.TICK, map.graph_version)
+	_check(k.get_f(id, GuestDraw.SZ) == lane.z - Game.CELL, "yields before reaching the vehicle's path")
+	k.set_traffic(PackedFloat64Array())
+	k.step_one(id, Sim.TICK, map.graph_version)
+	_check(k.get_f(id, GuestDraw.CURB_WAIT) == 0.0, "the wait ends when traffic clears")
+	k.place(id, curb)
+	k.set_traffic(PackedFloat64Array([lane.x + 8.0, lane.z, 4.0, 0.0, 1.0,
+			lane.x - 10.0, lane.z, 4.0, 0.0, 1.0]))
+	for tick in floori(3.5 / Sim.TICK):
+		k.step(Sim.TICK, map.graph_version)
+	_check(k.get_f(id, GuestDraw.SZ) == curb.z, "waits at the curb for approaching traffic")
+	k.step(Sim.TICK, map.graph_version)
+	_check(is_equal_approx(k.get_f(id, GuestDraw.SZ) - curb.z, stride * 1.45), "hurries onto the road at the 3.5 s limit")
+	k.walk_one(id, Sim.TICK, map.graph_version)
+	_check(is_equal_approx(k.get_f(id, GuestDraw.SZ) - curb.z, 2.0 * stride * 1.45), "keeps hurrying while in the lane")
+	k.set_traffic(PackedFloat64Array())
+	k.place(id, curb)
+	k.step(Sim.TICK, map.graph_version)
+	_check(is_equal_approx(k.get_f(id, GuestDraw.SZ) - curb.z, stride), "an empty traffic list restores the normal step")
 
 
 # --- index, blocks ---------------------------------------------------------------

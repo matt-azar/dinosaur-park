@@ -27,7 +27,7 @@ The whole suite passed (91 of 91) with the base class changed and only these lin
 
 | Piece | File | What it is |
 |---|---|---|
-| The row | `scripts/entities/guest_draw.gd` (`GuestDraw`), `native/src/guests.zig` (`F`) | The names of a guest's 57 numbers, the flag bits, what each loop answers. The two lists are compared in `--guesttest` (`Native.fields_differ`) |
+| The row | `scripts/entities/guest_draw.gd` (`GuestDraw`), `native/src/guests.zig` (`F`) | The names of a guest's 58 numbers, the flag bits, what each loop answers. The two lists are compared in `--guesttest` (`Native.fields_differ`) |
 | The loops | `native/src/guests.zig` (the sums), `native/src/guest_kernel.zig` (`GuestKernel`: the rows, the routes, the cells, the loops over all, one-guest entries) | `needs`, `step`, `index`, `blocks`, `draw`, `render` |
 | The park's kernel | `GuestDraw.kernel` | Made when the script loads, typed as the native class, so a call is the library's function and not a lookup by name |
 | The tick and the frame | `scripts/park_sim.gd` (`sim_tick`, `draw_frame`) | Calls the loops and hands each answer to the guest it names |
@@ -48,8 +48,8 @@ Three kinds of field, by who writes them:
 1. Any thoughts the last tick left that no frame got to.
 2. `Party.sync_all()`.
 3. `kernel.needs(dt, every)`: time in the park, hunger, thirst, bladder, energy, the wrapper carried, the time to the next thought, for everyone. It answers who drops a wrapper (`Visitor._drop_litter`) and who is due a thought (queued).
-4. `kernel.step(dt, graph_version)`: waits count down, routes are walked (what is left of a step past a point goes on toward the next), patients are helped along or wait, a leader keeps by one of the party who is down, followers keep their place beside the leader. Three passes, so followers go to where their leader now is. It answers `ARRIVED` (`Visitor._arrive`), `WAITED` (`_wait_over`: `_finish_wait`, or giving up a queue or a bus), `REROUTE` (the paths changed under the route), `TREATED` and `LOST` (patients).
-5. `Party.sync_all()`, `GuestDraw.update_eyes()` (where the animals being watched are), `kernel.index` (guests on foot by map cell, eased apart where they overlap), `Crowd.tick`, the shows, the crowd's count, arrivals at the gates.
+4. `kernel.set_traffic(_traffic())` hands over x, z, signed velocity components and half width for each visible vehicle in `Drive.all`. GuestKernel 6 indexes moving vehicles once per tick in a separate `SpatialIndex`. The jobs share it read-only. A guest on a route checks the curb and up to one cell ahead before stepping onto a road (item-37, Codex@mjapc, 2026-12-15). `kernel.step(dt, graph_version)`: waits count down, routes are walked (what is left of a step past a point goes on toward the next), patients are helped along or wait, a leader keeps by one of the party who is down, followers keep their place beside the leader. Three passes, so followers go to where their leader now is. It answers `ARRIVED` (`Visitor._arrive`), `WAITED` (`_wait_over`: `_finish_wait`, or giving up a queue or a bus), `REROUTE` (the paths changed under the route), `TREATED` and `LOST` (patients).
+5. `Party.sync_all()`, `GuestDraw.update_eyes()` (where the animals being watched are), `kernel.index` (guests on foot by map cell, eased apart where they overlap), `Drive.part_guests()`, `Crowd.tick`, the shows, the crowd's count, arrivals at the gates.
 
 `ParkSim.draw_frame(delta, alpha)`, once a frame:
 
@@ -93,6 +93,7 @@ A guest up on a viewing deck, on a seat, at play, or walking back to the party a
 | `ROUTE_N`, `ROUTE_VER` | Points left on the route (the points are the kernel's own, 32-bit x and z), and the `graph_version` it was planned on |
 | `PX`, `PY`, `PZ` | Where they were a tick ago: drawn between the two |
 | `PLACEX`, `PLACEZ`, `FACE`, `PTX`, `PTZ`, `PLACE_T`, `EYED` | The crowd's place for them, the push from others, the time to the next `Crowd.place`, the animal watched (a slot of `GuestDraw`'s list) |
+| `CURB_WAIT` | Seconds yielding to traffic on this approach. A new route starts a fresh wait. |
 
 A route is planned by the script (`Visitor._walk_route`: `AStar2D.get_id_path`) and handed over as path cells (`set_route_cells`), so no array of points is built in GDScript.
 

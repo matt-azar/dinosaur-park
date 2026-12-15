@@ -17,7 +17,7 @@ class_name GuestDraw
 
 ## Numbers a guest, and where each is in the row (guests.zig's `F` has the
 ## same names in the same order: `Native.fields_differ` in --guesttest).
-const ROW := 57
+const ROW := 58
 # What is drawn.
 const DX := 0        # draw_pos (DX, DY, DZ)
 const DY := 1
@@ -80,6 +80,7 @@ const PTX := 53      # push_to
 const PTZ := 54
 const PLACE_T := 55  # _place_t
 const EYED := 56     # the animal they have the best view of (`eye_slot`), -1 none
+const CURB_WAIT := 57 # seconds yielding on this approach
 
 ## FLAGS (bits).
 const USED := 1
@@ -126,7 +127,7 @@ const INSTANCE := 20
 const BLOB := 12
 
 ## The version of `GuestKernel` these scripts were written for.
-const KERNEL := 5
+const KERNEL := 6
 
 ## The lists of places the kernel keeps for guests' thoughts (`Visitor.look_about`,
 ## `kernel.set_points`, `kernel.near`).

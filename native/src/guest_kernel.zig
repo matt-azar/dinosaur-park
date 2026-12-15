@@ -54,7 +54,7 @@ inline fn clampCell(v: f64, side: usize) usize {
 }
 
 pub const GuestKernel = struct {
-    pub const VERSION: i64 = 5;
+    pub const VERSION: i64 = 6;
     /// Lists of places the script asks about (`set_points`, `near`).
     pub const SETS = 4;
 
@@ -62,6 +62,7 @@ pub const GuestKernel = struct {
     /// The table's numbers and which rows are taken (taken again after every `add`).
     d: []f64,
     live: []const u8,
+    traffic: g.Traffic,
     // A slot each:
     routes: []g.Route,
     codes: []u16, // what the loop under way answers for the guest
@@ -95,6 +96,7 @@ pub const GuestKernel = struct {
         self.table.init(g.ROW);
         self.d = &.{};
         self.live = &.{};
+        self.traffic = .{};
         self.routes = &.{};
         self.codes = &.{};
         self.sums = &.{};
@@ -118,6 +120,7 @@ pub const GuestKernel = struct {
     pub fn deinit(self: *GuestKernel) void {
         for (self.routes) |*r| drop(f32, &r.pts);
         drop(g.Route, &self.routes);
+        self.traffic.deinit();
         drop(u16, &self.codes);
         drop(f64, &self.sums);
         drop(i32, &self.next);
@@ -276,6 +279,7 @@ pub const GuestKernel = struct {
             drop(f32, &way.pts);
             way.pts = alloc.alloc(f32, @max(32, points * 2)) catch @trap();
         }
+        self.rowAt(i)[g.CURB_WAIT] = 0;
         way.n = @intCast(points);
         way.at = 0;
         return way;
@@ -314,6 +318,7 @@ pub const GuestKernel = struct {
         const way = &self.routes[@intCast(id)];
         way.n = 0;
         way.at = 0;
+        r[g.CURB_WAIT] = 0;
         r[g.ROUTE_N] = 0.0;
     }
     /// What is left of guest `id`'s route (y is 0).
@@ -504,6 +509,12 @@ pub const GuestKernel = struct {
         return .solo;
     }
 
+    /// Five numbers per vehicle, x, z, vx, vz and half width in meters.
+    pub fn setTraffic(self: *GuestKernel, records: *const gd.PackedFloat64Array) void {
+        const map = &world.get().map;
+        self.traffic.set(records.items(), @as(f64, @floatFromInt(map.n)) * map.cellSize());
+    }
+
     /// Every guest's step: `dt` game-seconds of waiting, of walking the route,
     /// of keeping beside the leader or by one who is down. `version`:
     /// ParkMap.graph_version (a route planned on another is asked for again).
@@ -547,7 +558,7 @@ pub const GuestKernel = struct {
                 }
             }
         };
-        var ctx = Ctx{ .k = self, .map = &world.get().map, .t = g.Tick.of(dt, version) };
+        var ctx = Ctx{ .k = self, .map = &world.get().map, .t = g.Tick.of(dt, version, &self.traffic) };
         const slots = self.table.slots;
         jobs.each(&ctx, slots, Ctx.solo);
         jobs.each(&ctx, slots, Ctx.by);
@@ -558,7 +569,7 @@ pub const GuestKernel = struct {
     pub fn stepOne(self: *GuestKernel, id: i64, dt: f64, version: f64) i64 {
         const r = self.rowOf(id) orelse return 0;
         const map: *const Map = &world.get().map;
-        const t = g.Tick.of(dt, version);
+        const t = g.Tick.of(dt, version, &self.traffic);
         r[g.PX] = r[g.SX];
         r[g.PY] = r[g.SY];
         r[g.PZ] = r[g.SZ];
@@ -580,7 +591,7 @@ pub const GuestKernel = struct {
     /// `Visitor._move`: along the route.
     pub fn walkOne(self: *GuestKernel, id: i64, dt: f64, version: f64) i64 {
         const r = self.rowOf(id) orelse return 0;
-        const t = g.Tick.of(dt, version);
+        const t = g.Tick.of(dt, version, &self.traffic);
         r[g.PX] = r[g.SX];
         r[g.PY] = r[g.SY];
         r[g.PZ] = r[g.SZ];
@@ -595,7 +606,7 @@ pub const GuestKernel = struct {
         r[g.PY] = r[g.SY];
         r[g.PZ] = r[g.SZ];
         const lead = self.other(r[g.LEADER]) orelse return 0;
-        const t = g.Tick.of(dt, 0.0);
+        const t = g.Tick.of(dt, 0.0, &self.traffic);
         g.followRow(r, lead, &world.get().map, &t);
         return 1;
     }
@@ -606,7 +617,7 @@ pub const GuestKernel = struct {
         r[g.PY] = r[g.SY];
         r[g.PZ] = r[g.SZ];
         const down = self.other(r[g.STANDBY]) orelse return 0;
-        const t = g.Tick.of(dt, 0.0);
+        const t = g.Tick.of(dt, 0.0, &self.traffic);
         g.standBy(r, down, &world.get().map, &t);
         g.turnHead(r, &t);
         return 1;
@@ -955,6 +966,7 @@ pub const GuestKernel = struct {
         gd.registerMethod(GuestKernel, n, "frame_count", frameCount);
         gd.registerMethod(GuestKernel, n, "needs", needs);
         gd.registerMethod(GuestKernel, n, "needs_one", needsOne);
+        gd.registerMethod(GuestKernel, n, "set_traffic", setTraffic);
         gd.registerMethod(GuestKernel, n, "step", step);
         gd.registerMethod(GuestKernel, n, "step_one", stepOne);
         gd.registerMethod(GuestKernel, n, "walk_one", walkOne);

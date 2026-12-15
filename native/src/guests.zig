@@ -18,6 +18,7 @@
 //! in 64-bit numbers. `exp`, `sin` and `atan2` are Zig's own, not the engine's
 //! C library's, so results agree to about 1e-12, not to the bit.
 const std = @import("std");
+const spatial = @import("spatial.zig");
 const Map = @import("map.zig").Map;
 
 /// A guest's numbers, in row order.
@@ -84,6 +85,7 @@ pub const F = enum(usize) {
     PTZ,
     PLACE_T, // _place_t
     EYED, // which animal they have the best view of (a slot of the kernel's list), -1 none
+    CURB_WAIT, // seconds yielding on this approach
 };
 
 /// Numbers a guest.
@@ -145,6 +147,7 @@ pub const PTX = @intFromEnum(F.PTX);
 pub const PTZ = @intFromEnum(F.PTZ);
 pub const PLACE_T = @intFromEnum(F.PLACE_T);
 pub const EYED = @intFromEnum(F.EYED);
+pub const CURB_WAIT = @intFromEnum(F.CURB_WAIT);
 
 // FLAGS (bits).
 pub const USED: i64 = 1;
@@ -244,15 +247,69 @@ pub const Route = struct {
     }
 };
 
+const YIELD_NEAR = 18.0; // meters
+const YIELD_ROLL = 1.0; // m/s
+const YIELD_LIMIT = 3.5; // seconds
+const YIELD_HURRY = 1.45;
+
+/// Built once before the guest jobs. Only moving vehicles enter the grid.
+/// Direction follows signed velocity, including when backing up.
+pub const Traffic = struct {
+    const Vehicle = struct { dir_x: f64, dir_z: f64, half: f64 };
+    grid: spatial.SpatialIndex = .{},
+    vehicles: spatial.List(Vehicle) = .{},
+
+    pub fn deinit(self: *Traffic) void {
+        self.grid.deinit();
+        self.vehicles.deinit();
+    }
+
+    pub fn set(self: *Traffic, data: []const f64, extent: f64) void {
+        std.debug.assert(data.len % 5 == 0);
+        self.grid.begin();
+        self.vehicles.clear();
+        for (0..data.len / 5) |i| {
+            const v = data[i * 5 ..][0..5];
+            const speed2 = v[2] * v[2] + v[3] * v[3];
+            if (speed2 < YIELD_ROLL * YIELD_ROLL) continue;
+            const speed = @sqrt(speed2);
+            const row = self.vehicles.len;
+            self.vehicles.push(.{ .dir_x = v[2] / speed, .dir_z = v[3] / speed, .half = v[4] });
+            if (self.vehicles.len > row) self.grid.add(v[0], v[1], 0, row, 0);
+        }
+        if (self.vehicles.len == 0) {
+            self.grid.count = 0;
+            return;
+        }
+        self.grid.resize(extent);
+        self.grid.build();
+    }
+
+    /// Allow a meter beside the body for the guest and room to pass.
+    fn approaching(self: *const Traffic, x: f64, z: f64) bool {
+        var near = self.grid.near(x, z, YIELD_NEAR);
+        while (near.next()) |e| {
+            if (near.dist2(e) > YIELD_NEAR * YIELD_NEAR) continue;
+            const v = self.vehicles.items[e.row()];
+            const dx = x - e.x;
+            const dz = z - e.z;
+            if (v.dir_x * dx + v.dir_z * dz <= 0) continue;
+            if (@abs(v.dir_x * dz - v.dir_z * dx) <= v.half + 1.0) return true;
+        }
+        return false;
+    }
+};
+
 /// What a tick's steps share: the step and the eases that depend on it alone.
 pub const Tick = struct {
     dt: f64,
     version: f64, // ParkMap.graph_version
     w9: f64,
     w5: f64,
+    traffic: *const Traffic,
 
-    pub fn of(dt: f64, version: f64) Tick {
-        return .{ .dt = dt, .version = version, .w9 = 1.0 - @exp(-dt * 9.0), .w5 = 1.0 - @exp(-dt * 5.0) };
+    pub fn of(dt: f64, version: f64, traffic: *const Traffic) Tick {
+        return .{ .dt = dt, .version = version, .traffic = traffic, .w9 = 1.0 - @exp(-dt * 9.0), .w5 = 1.0 - @exp(-dt * 5.0) };
     }
 };
 
@@ -350,6 +407,32 @@ pub fn needs(st: []f64, dt: f64, every: f64) u16 {
     return code;
 }
 
+/// Look one cell along the current leg, even if it ends beyond the road.
+/// Test the lane the guest will enter, since the curb can be outside the
+/// vehicle's width. A guest already in the road must never stop there.
+fn crossingSpeed(st: []f64, map: *const Map, route: *const Route, t: *const Tick) f64 {
+    const x = st[SX];
+    const z = st[SZ];
+    const here = map.cellOf(x, z);
+    if (map.isOver(here.x, here.z)) return 1;
+    if (map.isRoad(here.x, here.z)) {
+        st[CURB_WAIT] = 0;
+        return if (t.traffic.approaching(x, z)) YIELD_HURRY else 1;
+    }
+
+    const dx = route.pts[route.at * 2] - x;
+    const dz = route.pts[route.at * 2 + 1] - z;
+    const cell = map.cellSize();
+    const d2 = dx * dx + dz * dz;
+    const u = if (d2 > cell * cell) cell / @sqrt(d2) else 1.0;
+    const tx = x + dx * u;
+    const tz = z + dz * u;
+    const next = map.cellOf(tx, tz);
+    if (!map.isRoad(next.x, next.z) or map.isOver(next.x, next.z)) return 1;
+    if (!t.traffic.approaching(tx, tz) and !t.traffic.approaching(x, z)) return 1;
+    return if (st[CURB_WAIT] + t.dt < YIELD_LIMIT) 0 else YIELD_HURRY;
+}
+
 /// `Visitor._move`: along the route, what is left of a step past a point
 /// going on toward the next. Answers REROUTE if the paths have changed since
 /// the route was planned and ARRIVED once there is no route left to walk.
@@ -360,6 +443,13 @@ pub fn move(st: []f64, map: *const Map, route: *Route, t: *const Tick) u16 {
     const state = int(st[STATE]);
     var step = (if (state == S_FLEE) RUN_SPEED else st[SPEED] * @as(f64, if (st[ENERGY] < 0.2) 0.75 else 1.0) * @as(f64, if (flags & DOWN != 0) 0.5 else 1.0)) * t.dt;
     if (flags & HURRY != 0) step *= RAIN_HURRY;
+    const scale = if (t.traffic.grid.count == 0 or state == S_FLEE) 1.0 else crossingSpeed(st, map, route, t);
+    if (scale == 0) {
+        st[CURB_WAIT] += t.dt;
+        return 0;
+    }
+    if (scale == 1) st[CURB_WAIT] = 0;
+    step *= scale;
     while (route.at < route.n) {
         const tx: f64 = route.pts[route.at * 2];
         const tz: f64 = route.pts[route.at * 2 + 1];

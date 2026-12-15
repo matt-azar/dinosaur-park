@@ -82,6 +82,28 @@ var _thinkers: Array = []
 var _thought := 0
 
 
+## Reuse the same five numbers per vehicle. Signed speed covers reversing,
+## and Drive.all includes the clinic buggies as well as the staff fleet.
+var _vehicles := PackedFloat64Array()
+
+
+func _traffic() -> PackedFloat64Array:
+	var at := 0
+	_vehicles.resize(Drive.all.size() * 5)
+	for d in Drive.all:
+		if not is_instance_valid(d.owner) or not d.owner.visible:
+			continue
+		var p := d.owner.position
+		_vehicles[at] = p.x
+		_vehicles[at + 1] = p.z
+		_vehicles[at + 2] = sin(d.heading) * d.speed
+		_vehicles[at + 3] = cos(d.heading) * d.speed
+		_vehicles[at + 4] = d.width * 0.5
+		at += 5
+	_vehicles.resize(at)
+	return _vehicles
+
+
 func _ready() -> void:
 	# What is static is dropped: a park before this one left it.
 	shows.clear()
@@ -122,6 +144,7 @@ func sim_tick(dt: float) -> void:
 			_thinkers.append(v)
 	# Waits, routes, followers.
 	t0 = Sim.clock()
+	k.set_traffic(_traffic())
 	var done := k.step(dt, map.graph_version)
 	Sim.charge("jobs.guest step", t0)
 	for i in range(0, done.size(), 2):
