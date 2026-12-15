@@ -87,8 +87,13 @@ Matt, 21:51 UTC: Codex has shown it knows its way around this codebase, so it ge
 
 ## Codex
 
+Task: codex-44
+Status: ready
+
+**Test hygiene.** Follow the coordinator's brief in `docs/handoffs/test-hygiene.md` for exit leaks and dinotest under load. Claim that handoff, `scripts/render_count.gd`, the dinotest line of `tools/test/run_all.sh`, its test script and any unclaimed cleanup sites before editing. Check verbose exits headless and under the GPU lock, timing alone and under load, import, quick, targeted tests and the locked full suite.
+
 Task: codex-43
-Status: claimed
+Status: done 2026-12-15 (last work commit a71c31f)
 
 **Binding review.** Finish the binding part of item 3 in `docs/tooling-review.md`. Show the rest skeleton and skin weights from the existing binder, check foot landmark estimates by anatomy and handle empty groups. Compare a biped and a quadruped offline. Keep runtime code, installed assets and binding outputs unchanged. Claim `tools/rigging/{fit.py,rig.py,inspect_bind.py,test_selection.py}`, `docs/models.md`, `docs/tooling-review.md` and `docs/handoffs/binding-review.md`. Check pictures, offline selection and rerig comparisons, import, quick, rigtest and locked full suites.
 
