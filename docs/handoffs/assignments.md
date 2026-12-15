@@ -249,7 +249,7 @@ Matt, 2026-12-15 20:37 UTC: yes. Handoff file: `docs/handoffs/direct-instances.m
 Count nodes and draw calls before and after (`tools/profile/engine_overhead.gd`, `--rendercount`). Take the same pictures before and after, at several distances on Low and Medium, and they must match. Then run `./play --benchmark=1` under the GPU lock. Tests: import, quick tier, `loadtest`, `loadclose`, the save tests, the whole suite.
 
 ### item-22 · vehicles run their per-frame callback only while driven
-State: open
+State: claimed 2026-12-15 · Codex@mjapc
 
 Matt, 2026-12-15 20:37 UTC: yes. A one-commit fix: no handoff needed, the commit message says what it did. pool-1 found nine vehicles running `Vehicle._process`, which returns at once when nobody is driving. Turn processing on only while the owner drives or rides, and off when he leaves. Check:
 - getting in and out
