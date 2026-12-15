@@ -1,10 +1,10 @@
 # Balloon field at walking distance (codex-37)
-Status: open
+Status: done
 
 ## Done
 
 - 6b85d4a claimed the balloon field builder and art note.
-- Rebuilt the field mesh, compared both presets and updated the exterior audit.
+- 40a08d2 rebuilt the field mesh, compared both presets and updated the exterior audit.
 
 ## Measured
 
@@ -25,9 +25,8 @@ Status: open
 
 - Baseline `tools/test/run_all.sh -q -j 4` passed 17/17.
 - Changed build passed `godot --headless --path . --import` without script errors, `tools/test/run_all.sh -q -j 4` (17/17) and `tools/test/run_all.sh -j 4 -k 'viewtest|walktest|interiortest|balloontest'` (4/4).
+- At 40a08d2, `flock ~/.cache/dinopark-agents/suite.lock tools/test/run_all.sh -j 4` passed 122/122 in 8 min 59 s.
 
 ## Left
-
-- Run the locked full suite.
 - RenderCount logged three leaked objects and a resource still in use on exit after all six views on both builds. Some removal counts drifted, including Medium horizon (14 to 15 merged draws). Use the isolated approach for the field.
 - The shadow of the docked envelope still darkens the wood on Medium. Small brass heads fade at strategy distance.

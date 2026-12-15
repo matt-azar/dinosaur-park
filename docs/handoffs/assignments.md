@@ -80,8 +80,13 @@ Matt, 21:51 UTC: Codex has shown it knows its way around this codebase, so it ge
 
 ## Codex
 
+Task: codex-38
+Status: ready
+
+**Grand Garden at walking distance.** Follow the exterior audit in `docs/art-direction.md`. Vary the repeated planting beds while preserving the path loop, fountain, benches and guest access. Claim the Grand Garden builder in `scripts/entities/building.gd`, the art note and `docs/handoffs/paleoart-grand-garden.md`. Compare Low and Medium contact sheets, framecost, rendercount and TICKS. Run import, quick, scenerytest, walktest and the locked full suite at four jobs.
+
 Task: codex-37
-Status: claimed
+Status: done 2026-12-15 (last work commit 40a08d2)
 
 **Balloon field at walking distance.** Follow the exterior audit in `docs/art-direction.md`. Improve the boarding area and field fittings while keeping the kiosk, passenger positions, balloon motion and sight lines intact. Claim the balloon field builder in `scripts/entities/building.gd`, the art note and `docs/handoffs/paleoart-balloon-field.md`. Compare Low and Medium contact sheets, framecost, rendercount and TICKS. Run import, quick, viewtest, walktest, interiortest and the locked full suite at four jobs.
 
