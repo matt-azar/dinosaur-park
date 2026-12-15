@@ -1,10 +1,10 @@
 # Reserve balance reports
 
-Status: open
+Status: done
 
 ## Done
 
-Codex@cloud-35d9 added and claimed item-25 in `13c730b2`. Commit `d00ae754` isolates failed processes, checks day records, writes reports for partial batches and documents the [balance tool](../orientation.md). Commit `22250e46` adds the five CLI tests from the reservetests subagent and five more covering comparison lengths, missing data, launch errors and saved failures. The game and simulation are unchanged.
+Codex@cloud-35d9 added and claimed item-25 in `13c730b2`. Commit `d00ae754` isolates failed processes, checks day records, writes reports for partial batches and documents the [balance tool](../orientation.md). Commit `22250e46` adds the five CLI tests from the reservetests subagent and five more covering comparison lengths, missing data, launch errors and saved failures. Commit `745899bf` records the real seed checks. The game and simulation are unchanged.
 
 ## Measured
 
@@ -21,7 +21,8 @@ Daily statistics use each valid RESERVE row once, including rows from interrupte
 - `python3 -B tools/test/test_reserve_runs.py` passed 10/10.
 - `python3 tools/test/reserve_runs.py --days 1 --seeds 1,2 -j 2 --out DIR` ran two real headless games. Used `--summarize DIR` on both logs and on seed 1 alone.
 - `python3 tools/test/reserve_runs.py --days 1 --seeds 1 --limit 1 --out DIR` verified the timeout with Godot.
+- `tools/test/run_all.sh -j 4` passed 125/126 in 11 min 42 s. The sole failure, `busfencetest`, printed the identical result line as the earlier baseline at `7fc2f5c7` (39 crossings during the ranger visit).
 
 ## Left
 
-- Finish the full game suite.
+No remaining report work. The separate vehicle issue is documented in the [mission handoff](missions-new.md).
