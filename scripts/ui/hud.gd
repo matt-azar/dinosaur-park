@@ -3,9 +3,10 @@ extends CanvasLayer
 ## The on-screen interface, built in code and kept out of the way:
 ##   top-left   park status (money, date and weather, guests, rating), each
 ##              opening its own panel, plus the next objective;
-##   left       a short dock of management panels (Park, Dinosaurs, Paleontology, Engineering,
-##              Finances, Feedback, Goals) with red badges when something
-##              needs attention;
+##   left       a strip of icons for the management windows (Park, Manager,
+##              Dinosaurs, Paleontology, ...) with red badges when something
+##              needs attention; a window opens beside it, only as tall as
+##              what it holds;
 ##   top-right  game speed;
 ##   bottom     one row of build categories; a category's items open in a
 ##              flyout above it only while you are building;
@@ -818,15 +819,35 @@ func _apply_scale() -> void:
 		_fit_flyout()
 
 
-## Two fine rules on the sheet itself, independent of the viewport scale.
+## How much of the world shows through a panel (Matt, 2026-12-15: the panes
+## felt too intrusive). The style guide allows slightly see-through paper,
+## never dark glass. Tooltips and drop-down lists stay solid.
+const PANE_ALPHA := 0.92
+
+
+## Two fine rules on the sheet itself, independent of the viewport scale, with
+## rounded corners (Matt, 2026-12-15).
 class Plate extends StyleBox:
-	func _init() -> void:
+	const RADIUS := 8
+	var _rule := StyleBoxFlat.new()    # the ochre rule, no fill
+	var _sheet := StyleBoxFlat.new()   # the sand hairline and the paper inside it
+
+	func _init(see_through := 1.0) -> void:
 		set_content_margin_all(8)
+		for box: StyleBoxFlat in [_rule, _sheet]:
+			box.set_border_width_all(1)
+			box.corner_detail = 6
+			box.anti_aliasing = true
+		_rule.draw_center = false
+		_rule.border_color = Palette.OCHRE_LIGHT
+		_rule.set_corner_radius_all(RADIUS)
+		_sheet.border_color = Palette.SAND
+		_sheet.bg_color = Color(Palette.PLATE_PAPER, see_through)
+		_sheet.set_corner_radius_all(RADIUS - 1)
 
 	func _draw(canvas: RID, rect: Rect2) -> void:
-		RenderingServer.canvas_item_add_rect(canvas, rect, Palette.OCHRE_LIGHT)
-		RenderingServer.canvas_item_add_rect(canvas, rect.grow(-1), Palette.SAND)
-		RenderingServer.canvas_item_add_rect(canvas, rect.grow(-2), Palette.PLATE_PAPER)
+		_rule.draw(canvas, rect)
+		_sheet.draw(canvas, rect.grow(-1))
 
 
 static func _box(bg: Color, edge: Color, x: int, y: int) -> StyleBoxFlat:
@@ -858,8 +879,9 @@ static func make_theme() -> Theme:
 	theme.set_font("font", "PlateTitle", title)
 	theme.set_color("font_color", "PlateTitle", ACCENT)
 	theme.set_color("font_color", "Label", UiKit.TEXT)
+	theme.set_stylebox("panel", "PanelContainer", Plate.new(PANE_ALPHA))
 	var plate := Plate.new()
-	for kind: String in ["PanelContainer", "TooltipPanel", "PopupMenu"]:
+	for kind: String in ["TooltipPanel", "PopupMenu"]:
 		theme.set_stylebox("panel", kind, plate)
 	theme.set_color("font_color", "TooltipLabel", UiKit.TEXT)
 	theme.set_font_size("font_size", "TooltipLabel", 14)
@@ -967,6 +989,8 @@ func _build_status(root: Control) -> void:
 
 # --- Management dock (left) -------------------------------------------------
 
+const DOCK_BUTTON := 32.0   # each icon of the dock, pixels square
+
 func _build_dock(root: Control) -> void:
 	var p := PanelContainer.new()
 	_dock_panel = p
@@ -1000,13 +1024,12 @@ func _build_dock(root: Control) -> void:
 		]
 		if Game.has(&"outpost"):
 			entries.insert(1, ["journal", "Journal", "The notes you have found in the old outpost. A badge counts new ones."])
+	# A narrow strip of icons (Matt, 2026-12-15: the panes felt too intrusive):
+	# the name heads each tooltip, and the open window's title says which it is.
 	for e: Array in entries:
 		var kind: String = e[0]
-		var b := IconButton.new(kind, e[2])
-		b.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.text = e[1]
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.custom_minimum_size = Vector2(118, 30)
+		var b := IconButton.new(kind, "%s\n%s" % [e[1], e[2]])
+		b.custom_minimum_size = Vector2(DOCK_BUTTON, DOCK_BUTTON)
 		b.toggle_mode = true
 		b.pressed.connect(func() -> void: _toggle_window(kind))
 		col.add_child(b)
@@ -1487,6 +1510,8 @@ func _build_corner_tools(root: Control) -> void:
 	_map_panel.add_child(map_col)
 	var map_row := HBoxContainer.new()
 	map_col.add_child(map_row)
+	_map_head = map_row
+	map_row.visible = false   # shown while the pointer is on the map (_update_map_head)
 	_map_mode = OptionButton.new()
 	_map_mode.tooltip_text = "What the map shows: the ground, or what is going on in the park."
 	_map_mode.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1535,6 +1560,20 @@ func _build_corner_tools(root: Control) -> void:
 var _map_mode: OptionButton
 var _map_size: Button
 var _map_legend: Label
+var _map_head: HBoxContainer   # the overlay list and Larger, above the map
+
+
+## The map's header (which overlay, Larger) shows only while the pointer is on
+## the map, while its list is open or while an overlay is shown (Matt,
+## 2026-12-15: the panes felt too intrusive).
+func _update_map_head() -> void:
+	if not _map_panel.is_visible_in_tree():
+		return
+	var on := minimap.mode != "" or _map_mode.get_popup().visible \
+		or _map_panel.get_global_rect().grow(6.0).has_point(_map_panel.get_global_mouse_position())
+	if _map_head.visible != on:
+		_map_head.visible = on
+		_fit_flyout()
 
 
 ## Sets what the map shows (Minimap.MODES) and opens the map if it is shut.
@@ -1650,9 +1689,8 @@ func _fit_info() -> void:
 
 func _build_window(root: Control) -> void:
 	_window = PanelContainer.new()
-	_window.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
-	_window.offset_left = 152
-	_window.grow_vertical = Control.GROW_DIRECTION_BOTH
+	# Placed and sized by _fit_window: beside the dock, from under the status strip.
+	_window.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	root.add_child(_window)
 	var col := VBoxContainer.new()
 	_window.add_child(col)
@@ -1712,12 +1750,23 @@ func _toggle_window(kind: String) -> void:
 		(_dock[k] as Button).set_pressed_no_signal(k == _window_kind)
 
 
+const WINDOW_TOP := 64.0   # the window's top edge, level with the inspector's
+
+
+## The window opens beside the dock with its top edge fixed under the status
+## strip, and is only as tall as what it holds, up to the usual height (Matt,
+## 2026-12-15: the panes felt too intrusive). Fitted again once a rebuild's
+## held height is let go (_fill_window).
 func _fit_window() -> void:
 	# Keep the title and Dave's question outside the scrolling area.
 	var big := _window_kind == "reserve" and reserve_tab == 1
 	var height := clampf(_root.size.y - 340.0, 440.0, 560.0) if big else 440.0
-	var room := _root.size.y - (212.0 if _ask_row.visible else 178.0)
-	_window_scroll.custom_minimum_size = Vector2(720 if big else 560, minf(height, maxf(120.0, room)))
+	var room := _root.size.y - WINDOW_TOP - (150.0 if _ask_row.visible else 116.0)
+	var want := _window_body.get_combined_minimum_size().y
+	var most := minf(height, maxf(120.0, room))
+	_window_scroll.custom_minimum_size = Vector2(720 if big else 560, clampf(want, minf(60.0, most), most))
+	_window.position = Vector2(_dock_panel.get_rect().end.x + 8.0, WINDOW_TOP)
+	_window.reset_size()
 
 
 func _fill_window() -> void:
@@ -1726,6 +1775,8 @@ func _fill_window() -> void:
 	_window_title.text = WINDOW_TITLES.get(_window_kind, "")
 	_ask_row.visible = _window_kind == "manager" and Game.manager != null
 	_fit_window()
+	if not get_tree().process_frame.is_connected(_fit_window):
+		get_tree().process_frame.connect(_fit_window, CONNECT_ONE_SHOT)
 	if not _ask_row.visible:
 		_ask_edit.release_focus()
 	if _window_kind != "dinos":
@@ -4358,6 +4409,7 @@ func _process(delta: float) -> void:
 	_update_toast(delta)
 	_advice.visible = not _window.visible and not _walk_box.visible
 	_place_advice()
+	_update_map_head()
 	if _wild != null:
 		_wild.text = "Dinosaurs %d" % Game.alive_dinosaurs()
 	_money.text = "$%s" % thousands(Game.money)
@@ -4411,6 +4463,31 @@ func _process(delta: float) -> void:
 		_guests.tooltip_text = guests_tooltip() + "\n\nClick for ticket price and details."
 		if _window.visible and not UiKit.reading_tip(_window_body, 1.0):
 			_fill_window()
+
+
+var _hidden_hint: Label   # "F1 shows the interface", for a moment after it is hidden
+
+
+## The hide-interface key: everything on screen goes, for looking at the park,
+## and comes back on the next press. A note says how for a few seconds.
+func toggle_interface() -> void:
+	_root.visible = not _root.visible
+	if _hidden_hint == null:
+		_hidden_hint = Label.new()
+		_hidden_hint.add_theme_font_size_override("font_size", 14)
+		_hidden_hint.add_theme_color_override("font_color", Palette.PLATE_PAPER)
+		_hidden_hint.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+		_hidden_hint.add_theme_constant_override("outline_size", 4)
+		_hidden_hint.position = Vector2(14, 12)
+		_hidden_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(_hidden_hint)
+	_hidden_hint.text = "%s shows the interface" % Keys.short("hide_ui")
+	_hidden_hint.visible = not _root.visible
+	_hidden_hint.modulate.a = 1.0
+	if _hidden_hint.visible:
+		var fade := create_tween()
+		fade.tween_interval(2.5)
+		fade.tween_property(_hidden_hint, "modulate:a", 0.0, 1.0)
 
 
 ## "  ($3,000)", or nothing for an objective without a reward.
@@ -4673,7 +4750,7 @@ func _bar(parent: Node, name: String, value: float, name_width := 96, suffix := 
 
 
 func _fit_messages() -> void:
-	var left := 152.0 if _dock_panel.position.y < 150.0 else 14.0
+	var left := _dock_panel.get_rect().end.x + 8.0 if _dock_panel.position.y < 150.0 else 14.0
 	if _window.visible and _window.position.y < 150.0:
 		left = _window.get_rect().end.x + 8.0
 	var right := _info.position.x if _info.visible else _root.size.x
@@ -4891,6 +4968,14 @@ func _on_action_message(msg: Dictionary) -> void:
 	p.set_meta("more", more)
 	p.modulate.a = ADVICE_QUIET
 	_advice.add_child(p)
+	if p.has_meta("title"):
+		# Closed, the card is only as wide as its whole title (_size_advice).
+		# A label that trims its text asks for no width, so measure the words.
+		var t: Label = p.get_meta("title")
+		var words := t.get_theme_font("font").get_string_size(t.text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, t.get_theme_font_size("font_size")).x
+		p.custom_minimum_size.x = 0.0
+		p.set_meta("fit", ceilf(p.get_combined_minimum_size().x + words) + 4.0)
+		_size_advice(p)
 	# At most three: the oldest of the least pressing goes first.
 	while _advice.get_child_count() > 3:
 		var old: Node = null
@@ -4921,6 +5006,7 @@ func _open_advice() -> void:
 		if more.visible == open:
 			continue
 		more.visible = open
+		_size_advice(card)
 		if card.has_meta("title"):
 			# Opened, a long title is shown whole.
 			var t: Label = card.get_meta("title")
@@ -4949,9 +5035,9 @@ func _place_advice() -> void:
 			w = minf(w, room)
 	for c in _advice.get_children():
 		var card := c as Control
-		if card != null and card.has_meta("body") and card.custom_minimum_size.x != w:
-			card.custom_minimum_size.x = w
-			(card.get_meta("body") as Control).custom_minimum_size.x = w - 72.0
+		if card != null and card.has_meta("body"):
+			card.set_meta("full", w)
+			_size_advice(card)
 	# Never over the dock: with no room between it and the floor, the oldest
 	# cards wait hidden until there is (newest at the bottom).
 	var roof := 0.0
@@ -4981,6 +5067,20 @@ func _place_advice() -> void:
 			cards += 1
 	_advice_hint.visible = cards > 0 and _advice.visible and rig != null and rig.walking() and not rig.cursor_free()
 	_advice_hint.position = Vector2(ADVICE_LEFT + 4.0, floor_y - h - 22.0)
+
+
+## An advice card's width: closed, as wide as its title (up to the room there
+## is); opened, the full width for the reason and the buttons (Matt,
+## 2026-12-15: the panes felt too intrusive).
+func _size_advice(card: Control) -> void:
+	var full: float = card.get_meta("full", ADVICE_WIDTH)
+	var open := (card.get_meta("more") as Control).visible
+	var w := full if open else minf(full, float(card.get_meta("fit", full)))
+	if card.custom_minimum_size.x != w:
+		card.custom_minimum_size.x = w
+	var body := card.get_meta("body") as Control
+	if body.custom_minimum_size.x != full - 72.0:
+		body.custom_minimum_size.x = full - 72.0
 
 
 ## Removes messages with buttons whose advice has been dealt with.

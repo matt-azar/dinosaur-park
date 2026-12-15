@@ -207,7 +207,10 @@ func _scroll_test() -> void:
 	elif _frame == 400:
 		var ok := _scroll_bottom > 0 and _scroll_worst <= 2
 		print("SCROLLTEST %s (moved up to %d px)" % ["PASS" if ok else "FAIL", _scroll_worst])
-		get_tree().quit()
+		if not _args.has("hovertest"):
+			get_tree().quit()
+	elif _frame == 420:
+		get_tree().quit()   # --hovertest's last checks end at 407
 
 
 ## --measuretest: the Measure tool's key, its two points, the figures it gives,
@@ -3523,6 +3526,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			hud.toggle_manager()
 		elif Keys.hit(code, "stats"):
 			Settings.set_value("show_stats", not Settings.show_stats)
+		elif Keys.hit(code, "hide_ui"):
+			hud.toggle_interface()
 		elif Keys.hit(code, "quick_save"):
 			SaveSystem.save(SaveSystem.QUICK)
 		elif Keys.hit(code, "quick_load"):

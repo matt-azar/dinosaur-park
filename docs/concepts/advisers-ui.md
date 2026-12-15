@@ -47,7 +47,7 @@ Recheck with `--demo --menutest` and `--demo --scrolltest --hovertest`. For pict
 
 ### HUD icons (Codex, 2026-12-14, codex-9; the look awaits Matt)
 
-`IconButton.PATHS` holds one SVG path per symbol. Use the window kind as the key for a dock entry. The adviser key `paleo` shares the Paleontology bone. The first use rasterizes a white mask at 36 px for an 18 px slot. Godot's Button handles layout and applies the `PlateIcon` theme colors on hover, press and disable. Keep icon-only buttons centered and dock icons left of the full label. The count still tops out at 9. Measured on dellpc (codex-9): HUD time unchanged (0.47 to 0.46 ms on the showcase with 1,000 guests), draws per shot within the counter's noise, the dock keeps its 134 x 430 footprint at every UI scale.
+`IconButton.PATHS` holds one SVG path per symbol. Use the window kind as the key for a dock entry. The adviser key `paleo` shares the Paleontology bone. The first use rasterizes a white mask at 36 px for an 18 px slot. Godot's Button handles layout and applies the `PlateIcon` theme colors on hover, press and disable. Keep icon-only buttons centered. The count still tops out at 9. Measured on dellpc (codex-9): HUD time unchanged (0.47 to 0.46 ms on the showcase with 1,000 guests), draws per shot within the counter's noise. Since 2026-12-15 the dock is icons only (see Less intrusive panes).
 
 Check `--demo --window=research` at each interface size, especially the gap between the badge and Paleontology, the Achievements label, and the pressed speed and map toggles. Use `--demo --keytest`, `--demo --menutest`, `--demo --speed=4 --maptest` and `--demo --scrolltest --hovertest` for controls.
 
@@ -64,3 +64,16 @@ Measured on dellpc (codex-10): COST ui 0.54 to 0.43 ms on the showcase with 1,00
 `Portrait.PICTURES` maps the two `Advisor.icon()` keys to original painted plates under `assets/portraits/`. Each 256 px PNG includes its rounded ochre edge. Keep the `.png.import` settings for mipmaps so one texture per adviser works from the 22 px notification to the 112 px welcome. Each face draws one square from the upper left and leaves the pointer to its parent. The game no longer builds a viewport or reads pixels back for each new size.
 
 Compare the 40 px advice cards with windows closed, then `--demo --window=manager` (72 px) and `--demo --window=research` (40 px, 56 px on Advice). Check at all four interface sizes. Run `tools/test/run_all.sh -k 'managertest|paleo|menutest|scrolltest' -j 4` for adviser and panel behavior including hover.
+
+## Less intrusive panes (2026-12-15)
+
+Matt (2026-12-15): "The UI panes in general feel too intrusive", then "rounded corners for the panes would be nice". Measured at 1600 x 900 on the showcase (pixels that differ from the same picture taken with `--nohud`): at rest 17.9% of the screen before, 14.7% after; the Goals window open 33.2% to 28.2%; the Paleontology window with a dinosaur's inspector 38.2% to 33.0%. The see-through paper still counts as covered in those figures. Pictures in the project files, `ui-panes/`.
+- **Dock:** a strip of icons, `Hud.DOCK_BUTTON` (32 px) square, about 50 px wide instead of 134. Each tooltip starts with the window's name on its own line, then what it holds. The open window's title says which one it is.
+- **Windows** open beside the dock with their top edge fixed at `Hud.WINDOW_TOP` (64 px, level with the inspector) instead of centered at the left, and are only as tall as what they hold, up to the usual 440 px (`_fit_window`, fitted again on the next frame once a rebuild's held height is let go, the same order as `_fit_info`). A short window no longer shows a big empty plate, and its title does not move when its rows change.
+- **Panels** (every `PanelContainer` under `Hud.make_theme`: the HUD, windows, inspector, advice cards, the Esc menu, the title) are paper at `Hud.PANE_ALPHA` (0.92) with rounded corners (`Plate.RADIUS`, 8 px): the ochre rule and the sand hairline are drawn as two `StyleBoxFlat` frames, so the world shows faintly through the paper and not through the rules. Tooltips and drop-down lists stay solid.
+- **Advice cards** are as wide as their whole title when closed (`_size_advice`, the title's width measured with its font: a label that trims its text asks for no width), up to the room there is; opened they take the full width for the reason and the buttons, as before.
+- **The map's header** (the overlay list and Larger) shows only while the pointer is on the map, while its list is open or while an overlay is shown (`_update_map_head`).
+- **Hide the interface:** `hide_ui` (F1 by default, in the Controls tab) hides everything under the Hud's root, `Hud.toggle_interface`; a note says which key brings it back and fades after about three seconds.
+- `--demo --scrolltest --hovertest` also checks the map header shows on pointing and hides after, and that the Goals window is exactly as tall as its rows (the suite's `scrolltest` line; `--scrolltest` alone still quits at frame 400, with `--hovertest` at 420).
+- My choices, not confirmed by Matt: 0.92 paper, the 8 px radius, icons only with no labels, the window's top edge at 64 px, F1.
+

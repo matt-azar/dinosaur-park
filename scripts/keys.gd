@@ -50,6 +50,7 @@ const ACTIONS := {
 	"quick_save": ["Quick save", ["park", "walk", "wild", "drive", "fly"], [KEY_F5]],
 	"quick_load": ["Quick load", ["park", "walk", "wild", "drive", "fly"], [KEY_F9]],
 	"stats": ["Stats", ["park", "walk", "wild", "drive", "fly"], [KEY_F3]],
+	"hide_ui": ["Hide or show the interface", ["park", "walk", "wild", "drive", "fly"], [KEY_F1]],
 	"walk_mode": ["Walk mode on or off", ["park", "walk", "wild", "drive", "fly"], [KEY_TAB]],
 	"view": ["First or third person", ["walk", "wild", "drive", "fly"], [KEY_V]],
 	# Build tools (BuildTool.TOOL_KEYS)

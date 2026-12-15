@@ -666,7 +666,7 @@ const CONTROLS := [
 			["Shift + wheel", "Tilt"],
 		]],
 		["Camera", ["forward", "back", "left", "right", "turn_left", "turn_right", "tilt_down", "tilt_up", "zoom_in", "zoom_out", "top_down", "reset_view"]],
-		["Game", ["pause", "speed_1", "speed_2", "speed_3", ["Esc", "Back, close, menu"], "walk_mode", "map", "advice", "quick_save", "quick_load", "stats"]],
+		["Game", ["pause", "speed_1", "speed_2", "speed_3", ["Esc", "Back, close, menu"], "walk_mode", "map", "advice", "quick_save", "quick_load", "stats", "hide_ui"]],
 		["Build tools", ["rotate", "tool_select", "tool_path", "tool_road", "tool_fence", "tool_high", "tool_track", "tool_tree", "tool_rock",
 			"tool_raise", "tool_lower", "tool_flatten", "tool_pond", "tool_bulldoze", "tool_measure"]],
 	]],
