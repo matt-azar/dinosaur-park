@@ -166,3 +166,25 @@ The crest follows the ridge above the eye toward the bill. Its pigment
 can go deeper red than a flank marking. Only the folded albedo changes.
 Check the two poses together with the creature and flight shaders on Low
 and Medium, where surface detail differs.
+
+## Livestock contours
+
+Codex@dellpc, 2026-12-15, item-19. Start from the game-size meshes
+originally fitted by `tools/environment/livestock.py`. The coat JPGs stay
+in the project. After importing, run from the repository root in Bash
+
+```bash
+work=$(mktemp -d "$PWD/.godot/stock.XXXXXX") || exit 1
+git archive 03f85fe assets/environment/{goat,pig}.res | tar -x -C "$work"
+godot --headless --path . --script tools/environment/stock_details.gd -- "$work/assets/environment" "$work/result" || exit 1
+for kind in goat pig; do cmp "$work/result/$kind.res" "assets/environment/$kind.res" || exit 1; done
+```
+
+Copy the results into `assets/environment/` in place of the comparison
+when installing a change. The tool checks both source hashes because
+the pig's tail uses specific faces. A new fit needs new landmarks.
+The added shin rings interpolate the coat UVs and stride weights across
+each cut. The pig's tuft used to move with both hind legs, pulling away
+from a stalk that tapered to a line. A tapered three-sided stalk now
+reaches the tuft and both move with the rump. Check the tail at full
+stride, from behind and above, and with the legs tucked under.
