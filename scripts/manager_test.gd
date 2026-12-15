@@ -171,8 +171,67 @@ func _ask_test() -> void:
 	a = m.ask("xyzzy plugh")
 	_check("says so when it cannot read the question", not bool(a["sure"]), String(a["text"]))
 	_check("keeps only the last answers", m.asked.size() == Manager.ASKED_KEPT)
+	_ask_targets(m)
 	_ask_window(m)
 	_finish_ask()
+
+
+## Ask about the same things from different angles, including after a change
+## in the park. Every check uses the same entry point as the question box.
+func _ask_targets(m: Manager) -> void:
+	m.ask("How much money do we have?")
+	var a := m.ask("What is a triceratops?")
+	_check("a new subject replaces an unrelated one", a["intent"] == "species_info" and "Triceratops" in a["text"], a["text"])
+	m.ask("How many triceratops do we have?")
+	a = m.ask("How are the raptors?")
+	_check("an explicit question replaces a count", a["intent"] == "dino_health", a["text"])
+	a = m.ask("Show me a maintenance workshop")
+	_check("finds an existing building", a["intent"] == "buildings" and a["show"].has("cell"), a["text"])
+	a = m.ask("How much does a Fossil Museum cost?")
+	_check("construction cost is distinct from admission", a["intent"] == "building_info" and Dave._m(int(Game.BUILDINGS["fossil_museum"]["cost"])) in a["text"], a["text"])
+	a = m.ask("How do I unlock the Park Headquarters?")
+	_check("a unique office can't be placed twice", a["show"].has("cell") and not a["show"].has("tool"), a["text"])
+	a = m.ask("What is an egg sculpture?")
+	_check("no hidden build tool", not a["show"].has("tool"), a["text"])
+	a = m.ask("What is a dome entrance?")
+	_check("a locked tunnel leads to Engineering", a["show"] == {"window": "engineering"}, a["text"])
+	Game.research.unlocked["immersion"] = true
+	for name: String in ["viewing dome", "dome entrance"]:
+		a = m.ask("How much does a %s cost?" % name)
+		_check("one price and tool for the " + name, Dave._m(BuildTool.dome_cost()) in a["text"] and a["show"].get("tool") == ["building", "viewing_dome"], a["text"])
+	a = m.ask("How much does a second park entrance cost?")
+	_check("a second entrance uses its own tool", a["show"].get("tool") == ["entrance", "2"] and Dave._m(Game.SECOND_ENTRANCE_COST) in a["text"], a["text"])
+	Game.closed = true
+	a = m.ask("How many guests are in the park?")
+	_check("a closed park has no arrivals", "closed" in a["text"] and "arrivals per day" not in a["text"] and str(Game.visitors.size()) in a["text"], a["text"])
+	Game.closed = false
+	var first: Dinosaur = Game.dinosaurs[0]
+	var other: Dinosaur = Game.dinosaurs[1]
+	var original := first.custom_name
+	var second := other.custom_name
+	first.rename("Little Fern")
+	a = m.ask("How is Little Fern doing?")
+	_check("looks up a renamed dinosaur", a["show"].get("animal") == first.number and first.default_name() in a["text"], a["text"])
+	var old := first.position
+	first.position = old + Vector3(Game.CELL, 0, 0)
+	_check("Show me keeps up with a moving dinosaur", Dave.destination(a["show"]).get("cell") == first.cell() and first.cell() != a["show"].get("cell"))
+	first.position = old
+	other.rename("Little Fern")
+	a = m.ask("Where is Little Fern?")
+	_check("duplicate names need a number", a["show"] == {"window": "dinos"} and "#%d" % other.number in a["text"], a["text"])
+	a = m.ask("Show me #%d" % other.number)
+	_check("a number identifies the right animal", a["show"].get("animal") == other.number and other.default_name() in a["text"], a["text"])
+	a = m.ask("Show me #99999999")
+	_check("unknown numbers never select another animal", a["show"] == {"window": "dinos"} and "99999999" in a["text"], a["text"])
+	first.rename(original)
+	other.rename(second)
+	var items := m.items
+	m.items = []
+	m._add(m.items, "sick:%d0" % first.number, "dino", 1, 1.0, "Wrong animal", "Test")
+	m._add(m.items, "water:%d" % first.number, "dino", 1, 1.0, "Right animal", "Test")
+	a = m.ask("How is dinosaur #%d?" % first.number)
+	_check("links only advice for that exact number", a["advice"] == "water:%d" % first.number and "wrong animal" not in a["text"], a["text"])
+	m.items = items
 
 
 func _ask_key(code: Key) -> void:
@@ -287,6 +346,7 @@ func _start_test() -> void:
 		return ""
 	_check("both advisers at work in an empty park", m.active() and p.active() and m.person_name == Manager.NAME and p.person_name == Paleontologist.NAME and Game.buildings.is_empty())
 	_check("not open: the entrance is refused for want of an office", not Advisor.park_open() and tool._entrance_problem(gate_at).contains("Park Headquarters"), tool._entrance_problem(gate_at))
+	_check("the first gate waits for the office", "Headquarters" in Game.manager.ask("How do I open the park?")["text"])
 	_check("step 1: the headquarters", step.call() == "start:hq", step.call())
 	var money := Game.money
 	tool.arg = "park_hq"
@@ -309,7 +369,9 @@ func _start_test() -> void:
 	loose.position = map.cell_center(Vector2i(cx - 10, 20))
 	_check("step 6: the entrance", BuildTool.exhibit_dinosaurs() == 1 and BuildTool.opening_problem() == "" and step.call() == "start:entrance", step.call())
 	_check("the entrance may be built, free", tool._entrance_problem(gate_at) == "" and tool._entrance_cost() == 0, tool._entrance_problem(gate_at))
+	_check("the free Welcome Center uses the entrance tool", Game.manager.ask("How do I open the park?")["show"].get("tool") == ["entrance", "entrance"])
 	BuildTool.place_entrance(gate_at)
+	_check("a disconnected entrance needs a path", Game.manager.ask("How do I open the park?")["show"].get("tool") == ["path", ""])
 	Game.events._check_objectives()
 	_check("open: the first objective is done, and a path is next", Advisor.park_open() and Game.events.objective_done("open") and step.call() == "start:path", step.call())
 	for line in _log:

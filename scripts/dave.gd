@@ -46,23 +46,26 @@ const TOPIC := {
 	"how_medical": "first aid",
 }
 
-## Words that may go with a bare name in a follow-up ("and the raptors?").
-const FILLER: Array[String] = ["and", "the", "what", "about", "how", "a", "an", "or", "then", "our", "my", "for", "any", "ones", "too", "now", "s", "is", "are", "whats"]
+## Only repeat questions which actually use the new subject. A bare name
+## after an unrelated question gets a useful answer of its own.
+const SUBJECTS := {
+	"species": ["dinos", "dino_health", "species_info", "how_care", "genome", "how_fences", "how_sell", "breeding", "digs"],
+	"building": ["buildings", "building_info", "unlock", "prices", "broken", "interiors"],
+	"staff": ["staff", "how_staff"], "tech": ["research"], "site": ["digs"],
+}
+const DEFAULTS := {"species": "species_info", "building": "building_info", "staff": "staff", "tech": "research", "site": "digs"}
+const ELLIPSIS := ["", "and", "or", "what about", "how about", "and what about", "and how about"]
+const HAVE_CUES := ["do we have", "do i have", "does the park have", "have we got", "have i got", "weve got", "we have", "is there", "are there",
+	"how many", "do we own", "do i own", "have we built", "have i built", "did we build", "did i build", "got any", "already", "show me", "where is", "wheres", "where are", "find", "locate"]
+const HOW_TO_CUES := ["unlock", "unlocked", "locked", "research", "researched", "available", "how do", "how can", "why", "can we", "can i", "could we", "could i",
+	"should we", "should i", "need", "cost", "costs"]
 
 var brain := DaveBrain.new()
-var last_intent := ""
 var _q := ""    # the question being answered (for varying the wording)
 
 
 ## {"q", "text", "show", "advice", "intent", "conf", "sure"}.
-## Wordings that ask what the park has, and wordings that ask how to get it.
-const HAVE_CUES := ["do we have", "do i have", "does the park have", "have we got", "have i got", "weve got", "we have", "is there", "are there",
-	"how many", "do we own", "do i own", "have we built", "have i built", "did we build", "did i build", "got any", "in the park", "already"]
-const HOW_TO_CUES := ["unlock", "unlocked", "locked", "research", "researched", "available", "how do", "how can", "why", "can we", "can i", "could we", "could i",
-	"should we", "should i", "need", "cost", "costs"]
-
-
-func answer(text: String) -> Dictionary:
+func answer(text: String, history: Array[Dictionary] = []) -> Dictionary:
 	_q = text.strip_edges()
 	var c := brain.classify(_q)
 	var out := {"q": _q, "text": "", "show": {}, "advice": "", "intent": String(c["intent"]), "conf": float(c["conf"]), "sure": true}
@@ -74,35 +77,64 @@ func answer(text: String) -> Dictionary:
 	for nm: Array in c["names"]:
 		if String(q[nm[0]]) == "":
 			q[nm[0]] = String(nm[1])
-	var intent := String(c["intent"])
-	var follow_up := not (c["names"] as Array).is_empty() and last_intent != "" and has_method("_a_" + last_intent)
-	for w in (c["rest"] as PackedStringArray):
-		if not FILLER.has(w):
-			follow_up = false
-	if follow_up:
-		intent = last_intent   # "and the raptors?"
-	elif String(q["building"]) != "" and (intent in ["unlock", "other"] or float(c["conf"]) < brain.threshold) and _asks_if_we_have(c["words"]):
-		# "Do we have any maintenance workshops?" is about the park as it
-		# stands, whatever the classifier made of the building's name.
-		intent = "buildings"
-	elif float(c["conf"]) < brain.threshold or intent == "other":
+	var intent := _request(c, q, history)
+	var animal := _animal_query(q)
+	if not animal.is_empty():
+		intent = "dino_health"
+		out.merge(animal, true)
+	elif intent == "other":
 		out["sure"] = false
-		out["intent"] = "other"
 		out["text"] = _unsure(c)
-		return out
-	var res: Dictionary = call("_a_" + intent, q) if has_method("_a_" + intent) else _say("I know what you mean, but I've nothing to tell you about that yet.")
-	out.merge(res, true)
+	else:
+		out.merge(call("_a_" + intent, q), true)
 	out["intent"] = intent
-	if not intent in ["hello", "thanks", "who", "help"]:
-		last_intent = intent
 	return out
 
 
-## True if the question asks whether (or how many of) something is in the
-## park ("do we have", "is there", "how many", "have we built"...), and not
-## how to get it ("how do I unlock", "why can't I build", "can we build").
-func _asks_if_we_have(words: Variant) -> bool:
-	var s := " " + " ".join(PackedStringArray(words)) + " "
+## Name lookups are exact. In particular "Do we have a lab?" asks for
+## inventory, while "How do I unlock a lab?" asks for development.
+func _request(c: Dictionary, q: Dictionary, history: Array[Dictionary]) -> String:
+	var intent := String(c["intent"]) if float(c["conf"]) >= brain.threshold and int(c["known"]) > 0 else "other"
+	var names: Array = c["names"]
+	var rest: PackedStringArray = c["rest"]
+	var left := PackedStringArray()
+	for w in rest:
+		if w not in ["the", "a", "an", "our", "my", "please", "dave", "any"]:
+			left.append(w)
+	var phrase := " ".join(left)
+	if names.size() == 1:
+		var kind := String(names[0][0])
+		if phrase in ELLIPSIS:
+			for i in range(history.size() - 1, -1, -1):
+				var last := String(history[i].get("intent", ""))
+				if last in SUBJECTS[kind]:
+					return last
+				if last not in ["hello", "thanks"]:
+					break
+			return DEFAULTS[kind]
+		if phrase in ["what is", "whats", "tell me about", "explain"]:
+			return DEFAULTS[kind]
+		if phrase in ["where is", "wheres", "where are", "show me", "find", "locate", "do we have", "do i have", "how many", "how many do we have", "how many do i have", "have we got", "have i got", "is there", "are there"]:
+			return {"species": "dinos", "building": "buildings"}.get(kind, DEFAULTS[kind])
+		if kind == "species" and phrase in ["how is", "hows", "how are", "how are doing", "how is doing"]:
+			return "dino_health"
+		if kind == "building":
+			if _mentions(q, ["afford", "build", "place", "construction"]) and _mentions(q, ["cost", "costs", "much", "afford", "price", "expensive"]):
+				return "building_info"
+			if phrase in ["how much does cost", "how much is", "whats cost of", "what does cost", "how much for"]:
+				return "building_info"
+			if intent in ["unlock", "other"] and _asks_if_we_have(c["words"]):
+				return "buildings"
+	if String(q["building"]) == "entrance" and _mentions(q, ["second", "another", "extra", "2nd"]) and intent != "buildings":
+		return "building_info"
+	if _mentions(q, ["park"]) and _mentions(q, ["open", "close", "closed", "reopen", "evacuate"]) and String(q["building"]) in ["", "entrance"] and not _mentions(q, ["menu", "window", "tab", "guests", "visitors", "people"]):
+		q["building"] = "entrance"
+		return "building_info"
+	return intent
+
+
+func _asks_if_we_have(words: PackedStringArray) -> bool:
+	var s := " " + " ".join(words) + " "
 	for cue: String in HOW_TO_CUES:
 		if s.contains(" " + cue + " "):
 			return false
@@ -203,6 +235,14 @@ func _advice_text(id: String) -> String:
 	return "" if it.is_empty() else " My advice: %s." % String(it["title"]).to_lower()
 
 
+static func _mentions(q: Dictionary, cues: Array) -> bool:
+	var words: PackedStringArray = q["words"]
+	for cue: String in cues:
+		if words.has(cue):
+			return true
+	return false
+
+
 static func _name_of(key: String) -> String:
 	if Game.BUILDINGS.has(key):
 		return String(Game.BUILDINGS[key]["name"])
@@ -221,8 +261,12 @@ static func _tool_text(key: String) -> String:
 		"track":
 			return "The track the safari jeeps follow. It is two cells wide, may pass through a fence by a gate, and bridges water it is dragged across. %s a cell." % _m(Game.COST_TRACK)
 		"high_fence":
-			return "Six times as strong as ordinary fence, %s a section." % _m(int(ParkMap.FENCE_TYPES[1]["cost"]))
+			return "%d times as strong as ordinary fence, %s a section." % [_fence_strength(), _m(int(ParkMap.FENCE_TYPES[ParkMap.FENCE_HIGH]["cost"]))]
 	return ""
+
+
+static func _fence_strength() -> int:
+	return roundi(float(ParkMap.FENCE_TYPES[ParkMap.FENCE_HIGH]["hp"]) / float(ParkMap.FENCE_TYPES[ParkMap.FENCE_BASIC]["hp"]))
 
 
 static func _species_name(sp: String) -> String:
@@ -240,9 +284,78 @@ func _alive(sp := "") -> Array[Dinosaur]:
 func _of_type(type: String) -> Array[Building]:
 	var out: Array[Building] = []
 	for b in Game.buildings:
-		if b.type == type:
+		if BuildTool.GROWS.get(b.type, b.type) == type:
 			out.append(b)
 	return out
+
+
+## Match the tools offered by the build bar. An entrance is a special
+## placement, and the dome and its tunnel are built and paid for together.
+static func _build_show(key: String) -> Dictionary:
+	if not Game.research.is_unlocked(key):
+		return {"window": "engineering"}
+	match key:
+		"entrance":
+			return {"tool": ["entrance", "entrance"]}
+		"dome_entrance":
+			return {"tool": ["building", "viewing_dome"]}
+		"high_fence":
+			return {"tool": ["fence", "high"]}
+		"bridge_foot":
+			return {"tool": ["path", ""]}
+		"bridge_road", "road":
+			return {"tool": ["road", ""]}
+		"track":
+			return {"tool": ["track", ""]}
+	var info: Dictionary = Game.BUILDINGS[key]
+	if info.get("unique", false) or info.get("hidden", false):
+		for b in Game.buildings:
+			if b.type == key:
+				return {"cell": b.origin}
+		if info.get("hidden", false):
+			return {}
+	return {"tool": ["building", key]}
+
+
+static func _build_cost(key: String) -> int:
+	return BuildTool.dome_cost() if key in ["viewing_dome", "dome_entrance"] else int(Game.BUILDINGS[key]["cost"])
+
+
+## Placing the entrance lays a path tile at the gate. That tile alone
+## admits guests but leaves them nowhere to go.
+static func _gate_connected() -> bool:
+	var map := Game.map
+	return ParkSim.entrance_open() and not map.visitor_graph.get_point_connections(map.idx_v(map.entrance_cell)).is_empty()
+
+
+## All questions about opening the park use the placement tool's actual
+## prerequisites. Closing an existing park is a separate switch.
+func _entrance(q: Dictionary) -> Dictionary:
+	var main := BuildTool.entrance_building()
+	if main == null:
+		var why := BuildTool.opening_problem()
+		if not why.is_empty():
+			return _say(why, _build_show("park_hq") if Game.count_buildings("hq") == 0 else {"window": "dinos"})
+		return _say("We're ready to open. Place the free Welcome Center with Park Entrance under Operations, then run a guest path from its gate.", _build_show("entrance"))
+	var second := BuildTool.entrance_building(1)
+	if _mentions(q, ["second", "another", "extra", "additional", "2nd"]):
+		if second == null:
+			return _say("A second Welcome Center costs %s plus %s a day. Put its gate at least %s from the first and connect the gates with guest paths." % [
+				_m(Game.SECOND_ENTRANCE_COST), _m(Game.SECOND_ENTRANCE_UPKEEP), Units.dist(Game.ENTRANCE_GAP * Game.CELL)], {"tool": ["entrance", "2"]})
+		var connected := Game.map.open_gates().has(Game.map.entrance2_cell)
+		return _say("We already have a second Welcome Center. " + ("Its gate connects to the main gate." if connected else "Connect it to the main gate with a guest path."), {"cell": second.origin})
+	if Game.closed:
+		return _say("The park is closed. Reopen it in Park & Tickets when it's safe. Day guests head home while hotel guests stay.", {"window": "park"}, _advice(["open:park"]))
+	if not _gate_connected():
+		return _say("The Welcome Center is built, but guests can't get past the gate. Run a guest path from there to the exhibits.", {"cell": Game.map.entrance_cell, "tool": ["path", ""]})
+	if _mentions(q, ["close", "closing", "shut", "evacuate"]):
+		return _say("Close the park in Park & Tickets. New arrivals stop and day guests head home. Hotel guests stay. Sending guests home early can hurt the rating.", {"window": "park"}, _advice(["close:park"]))
+	var text := "The park is open. %s." % _n(Game.map.open_gates().size(), "gate admits guests", "gates admit guests")
+	if second != null and Game.map.open_gates().size() == 1:
+		text += " Connect the second Welcome Center to the main gate with a guest path."
+	elif second == null:
+		text += " A second Welcome Center costs %s plus %s a day." % [_m(Game.SECOND_ENTRANCE_COST), _m(Game.SECOND_ENTRANCE_UPKEEP)]
+	return _say(text, {"cell": main.origin})
 
 
 ## Operating income and running costs of a day's finance table, as
@@ -289,6 +402,8 @@ func _project_line(id: String) -> String:
 			return "%s is done: it gave us %s." % [info["name"], gives]
 		"running":
 			var run := r.running_project(id)
+			if r.project2 == run and r.project_slots() < 2:
+				return "%s is on hold. Rebuild the R&D Workshop or wait for the other project to finish." % info["name"]
 			var left := float(run["left"])
 			return "%s is under way, %d%% done, about %s to go. It gives us %s." % [info["name"], _pct(1.0 - left / maxf(1.0, float(run["total"]))), _time(left), gives]
 		"ready":
@@ -526,23 +641,27 @@ func _a_praise(_q2: Dictionary) -> Dictionary:
 	return _say("What the last %s liked: %s." % [_n(Game.feedback.size(), "guest"), _join(rows)], {"window": "feedback"})
 
 
-func _a_guests(_q2: Dictionary) -> Dictionary:
+func _a_guests(q: Dictionary) -> Dictionary:
+	var head := "%s in the park now." % _n(Game.visitors.size(), "guest is", "guests are")
+	if Game.closed or not _gate_connected():
+		var answer := _entrance(q)
+		answer["text"] = head + " " + String(answer["text"])
+		return answer
 	var r := ParkSim.report()
-	var now := Game.visitors.size()
-	if not ParkSim.entrance_open():
-		return _say("Nobody can get in: the park has no entrance yet. Place the Park Entrance first.")
-	var text := "%s in the park now. We can draw up to %d at once, and about %d arrive a day. %s have come through the gate since we opened." % [
-		_n(now, "guest is", "guests are"), int(r["cap"]), roundi(float(r["rate"]) * Game.DAY_LENGTH), Hud.thousands(Game.visitors_total)]
+	var text := "%s %s have visited since opening. We can draw up to %d day guests at once, with demand for about %d arrivals per day." % [
+		head, Hud.thousands(Game.visitors_total), int(r["cap"]), roundi(float(r["rate"]) * Game.DAY_LENGTH)]
 	if int(r["species"]) == 0:
-		text += " With no dinosaurs on show there's little to come for: guests come for dinosaurs."
+		text += " There's no dinosaur on display. Check that guests can see into an exhibit."
 	else:
-		text += " That follows the animals: %d on show of %s, and more, bigger and more varied ones bring more people." % [Game.alive_dinosaurs(), _n(int(r["species"]), "species", "species")]
-	if float(r["rating_f"]) < 0.9:
-		text += " Our rating is holding arrivals back (x%.2f)." % float(r["rating_f"])
+		text += " %s on display." % _n(int(r["species"]), "species is", "species are")
+	if Game.has_rating() and float(r["rating_f"]) < 0.9:
+		text += " Our rating cuts arrivals by %d%%." % _pct(1.0 - float(r["rating_f"]))
 	if float(r["price_f"]) < 0.9:
-		text += " So is the ticket price (x%.2f)." % float(r["price_f"])
+		text += " Ticket prices cut arrivals by %d%%." % _pct(1.0 - float(r["price_f"]))
 	if float(r["storm_f"]) < 1.0:
-		text += " The storm is keeping people at home just now."
+		text += " The storm is keeping people home."
+	if Game.map.in_bounds(Game.map.entrance2_cell) and int(r["gates"]) == 1:
+		text += " Connect the second gate to the main one with a guest path."
 	return _say(text, {"window": "park"})
 
 
@@ -559,7 +678,7 @@ func _a_dinos(q: Dictionary) -> Dictionary:
 			if d.growth < 1.0:
 				young += 1
 		return _say("We have %s%s." % [_n(mine.size(), _species_name(sp), _species_name(sp)), (", %d still growing" % young) if young > 0 else ""],
-			{"cell": mine[0].cell()})
+			_animal_show(mine[0]))
 	var counts := {}
 	for d in _alive():
 		counts[d.species] = int(counts.get(d.species, 0)) + 1
@@ -578,12 +697,72 @@ func _a_dinos(q: Dictionary) -> Dictionary:
 	return _say(text, {"window": "dinos"})
 
 
+## A number is unique even when two park animals have the same nickname.
+## Compare the whole name before spelling correction, never a fuzzy match.
+func _animal_query(q: Dictionary) -> Dictionary:
+	var numbers: Array = q["numbers"]
+	var sp := String(q["species"])
+	var numbered := _q.contains("#") or (_mentions(q, ["dinosaur", "dino", "animal"]) and _mentions(q, ["number", "show", "find", "where", "health", "is"]))
+	if numbers.size() == 1 and numbered:
+		var num := int(numbers[0])
+		var d := Game.manager._dino(num)
+		if d == null or (sp != "" and sp != d.species):
+			return _say("I can't find a living %s with number %d. Check the Dinosaurs window." % [_species_name(sp) if sp != "" else "dinosaur", num], {"window": "dinos"})
+		return _individual(d)
+	if sp != "" or String(q["building"]) != "" or String(q["staff"]) != "":
+		return {}
+	var raw := " ".join(DaveBrain.split(_q))
+	var subject := raw
+	for intro: String in ["where is ", "wheres ", "show me ", "find ", "how is ", "hows ", "check on ", "tell me about ", "whats wrong with "]:
+		if subject.begins_with(intro):
+			subject = subject.trim_prefix(intro).trim_suffix(" doing")
+			break
+	if subject.is_empty() or subject.length() > Dinosaur.NAME_MAX or (subject.contains(" ") and subject == raw):
+		return {}
+	var matches: Array[Dinosaur] = []
+	for d in Game.dinosaurs:
+		if not d.dead and d.custom_name != "" and " ".join(DaveBrain.split(d.custom_name)) == subject:
+			matches.append(d)
+	if matches.size() == 1:
+		return _individual(matches[0])
+	if matches.size() > 1:
+		return _say("More than one dinosaur has that name. Ask by number, like “Show me #%d” or “Show me #%d”." % [matches[0].number, matches[1].number], {"window": "dinos"})
+	return {}
+
+
+## Store a number, never a node. Resolve it when the player clicks Show me
+## so an animal that has walked away is still the one the camera finds.
+static func _animal_show(d: Dinosaur) -> Dictionary:
+	return {"cell": d.cell(), "animal": d.number}
+
+
+static func destination(show: Dictionary) -> Dictionary:
+	if show.has("animal"):
+		var d := Game.manager._dino(int(show["animal"]))
+		return {"cell": d.cell()} if d != null else {"window": "dinos"}
+	return show
+
+
+func _animal_advice(d: Dinosaur) -> String:
+	for kind: String in ["loose", "sick", "water", "food"]:
+		var id := "%s:%d" % [kind, d.number]
+		if Game.manager.has_item(id):
+			return id
+	return ""
+
+
+func _individual(d: Dinosaur) -> Dictionary:
+	var advice := _animal_advice(d)
+	return _say(_dino_line(d) + _advice_text(advice), _animal_show(d), advice)
+
+
 ## One animal's state in a sentence.
 func _dino_line(d: Dinosaur) -> String:
 	var notes := d.comfort_notes()
-	return "%s: health %d%%, hunger %d%%, thirst %d%%, comfort %d%%%s, aged %s%s%s." % [d.display_name, _pct(d.health), _pct(d.hunger), _pct(d.thirst), _pct(d.comfort),
+	var who := d.display_name if d.custom_name == "" else "%s (%s)" % [d.display_name, d.default_name()]
+	return "%s: health %d%%, hunger %d%%, thirst %d%%, comfort %d%%%s, aged %s%s%s. Needs %.1f kg of food a day." % [who, _pct(d.health), _pct(d.hunger), _pct(d.thirst), _pct(d.comfort),
 		(" (%s)" % ", ".join(notes).to_lower()) if d.comfort < 0.5 and not notes.is_empty() else "", Hud.age_text(d.age),
-		", sick" if d.sick else "", ", LOOSE" if d.loose else ""]
+		", sick" if d.sick else "", ", LOOSE" if d.loose else "", d.food_per_day()]
 
 
 func _a_dino_health(q: Dictionary) -> Dictionary:
@@ -598,12 +777,8 @@ func _a_dino_health(q: Dictionary) -> Dictionary:
 		if not dead.is_empty():
 			return _say("We have none alive. Lying dead in the park: %s." % _join(dead), {"window": "dinos"})
 		return _say("We have no %s to worry about." % what, {"window": "dinos"})
-	for num: int in q["numbers"]:
-		for d in mine:
-			if d.number == num:
-				return _say(_dino_line(d), {"cell": d.cell()})
 	if mine.size() == 1:
-		return _say(_dino_line(mine[0]), {"cell": mine[0].cell()})
+		return _individual(mine[0])
 	var rows: Array[String] = []
 	var first: Dinosaur = null
 	for d in mine:
@@ -622,8 +797,8 @@ func _a_dino_health(q: Dictionary) -> Dictionary:
 		text = "Of our %d %s, these need looking at: %s." % [mine.size(), what, _join(rows)]
 	if not dead.is_empty():
 		text += " Dead: %s." % _join(dead)
-	var advice := _advice(["sick:", "water:", "food:", "comfort:", "loose:"])
-	return _say(text + _advice_text(advice), {"cell": first.cell()} if first != null else {"window": "dinos"}, advice)
+	var advice := _animal_advice(first) if first != null else ""
+	return _say(text + _advice_text(advice), _animal_show(first) if first != null else {"window": "dinos"}, advice)
 
 
 func _a_loose(_q2: Dictionary) -> Dictionary:
@@ -646,8 +821,8 @@ func _a_loose(_q2: Dictionary) -> Dictionary:
 		text += " We've no rangers, but the helicopter darts loose animals from the air."
 	else:
 		text += " We have no rangers to catch them: build a Ranger Station."
-	var advice := _advice(["loose:"])
-	return _say(text + _advice_text(advice), {"cell": loose[0].cell()}, advice)
+	var advice := _animal_advice(loose[0])
+	return _say(text + _advice_text(advice), _animal_show(loose[0]), advice)
 
 
 func _a_fences(q: Dictionary) -> Dictionary:
@@ -802,7 +977,9 @@ func _a_research(q: Dictionary) -> Dictionary:
 	var show := {"window": "engineering"}
 	if String(q["tech"]) != "":
 		var id := String(q["tech"])
-		return _say("%s %s" % [String(Game.TECH[id]["desc"]), _project_line(id)], show)
+		return _say(_project_line(id), show)
+	if String(q["building"]) != "":
+		return _a_unlock(q)
 	var done := 0
 	var ready: Array[String] = []
 	for id: String in Game.TECH:
@@ -818,12 +995,12 @@ func _a_research(q: Dictionary) -> Dictionary:
 			text += " " + _project_line(String(r.project2["id"]))
 	else:
 		text = "Nothing is being developed at the moment."
-	text += " %d of %d projects are done." % [done, Game.TECH.size()]
+	text += " %d of %d projects are done. We can run %s at once." % [done, Game.TECH.size(), _n(r.project_slots(), "project")]
 	if r.project_slot_free():
 		if not ready.is_empty():
 			text += " We could start: %s." % _join(ready)
-		elif done < Game.TECH.size():
-			text += " We can't afford the next one yet."
+		elif done + r.projects().size() < Game.TECH.size():
+			text += " Check the costs and prerequisites in Engineering."
 	var advice := _advice(["research:"])
 	return _say(text + _advice_text(advice), show, advice)
 
@@ -840,18 +1017,21 @@ func _a_unlock(q: Dictionary) -> Dictionary:
 				locked += 1
 		if locked == 0:
 			return _say("Everything is unlocked: it's all in the build bar.")
-		return _say("Buildings are unlocked by park development projects in the Engineering window, one at a time, each for a fee. %d of %d are still to do. Tell me which building you're after and I'll say which project it needs." % [locked, Game.TECH.size()], show)
+		return _say("Start projects in Engineering. We can run %s at once, with %d of %d still to finish. Name a building and I'll tell you what it needs." % [_n(Game.research.project_slots(), "project"), locked, Game.TECH.size()], show)
+	if key == "entrance":
+		return _entrance(q)
 	var what := _name_of(key)
 	var id := Game.tech_for(key)
-	if id == "" or Game.research.unlocked.has(id):
-		var tool: Array = ["building", key] if Game.BUILDINGS.has(key) else []
-		var mine := _of_type(key) if Game.BUILDINGS.has(key) else ([] as Array[Building])
+	if Game.research.is_unlocked(key):
+		if key == "egg_sculpture":
+			return _a_buildings(q)
+		var mine := _of_type(key)
+		var how := "needs no research" if id == "" else "is unlocked through %s" % Game.TECH[id]["name"]
 		if not mine.is_empty():
-			# Already built: say so, and where, before how to build another.
-			return _say("We already have %s. %s %s, so you can build more from the build bar." % [_n(mine.size(), what, what.trim_suffix("s") + "s"), what,
-				"needs no research" if id == "" else "is unlocked (%s is done)" % Game.TECH[id]["name"]], {"cell": mine[0].origin})
-		return _say("%s %s: you can build it now from the build bar%s." % [what, "needs no research" if id == "" else "is unlocked (%s is done)" % Game.TECH[id]["name"],
-			"" if id != "" or key != "entrance" else " (it opens the park, once we have the Headquarters and a dinosaur in an exhibit)"], {"tool": tool} if not tool.is_empty() else {})
+			var limit := " Only one is allowed per park." if Game.BUILDINGS[key].get("unique", false) else ""
+			return _say("We already have %s. It %s.%s" % [_n(mine.size(), what, what.trim_suffix("s") + "s"), how, limit], {"cell": mine[0].origin})
+		var note := " Use the Viewing Dome tool for both parts." if key in ["dome_entrance", "viewing_dome"] else ""
+		return _say("%s %s.%s" % [what, how, note], _build_show(key))
 	return _say("%s comes with the %s project. %s" % [what, Game.TECH[id]["name"], _project_line(id)], show, _advice(["research:" + id]))
 
 
@@ -1014,12 +1194,20 @@ func _a_urgent(_q2: Dictionary) -> Dictionary:
 func _a_buildings(q: Dictionary) -> Dictionary:
 	var type := String(q["building"])
 	if type != "" and Game.BUILDINGS.has(type):
+		if type == "entrance" and _mentions(q, ["second", "another", "2nd"]):
+			return _entrance(q)
 		var mine := _of_type(type)
 		if mine.is_empty():
-			var id := Game.tech_for(type)
-			var locked := id != "" and not Game.research.unlocked.has(id)
-			return _say("We have no %s.%s" % [_name_of(type), (" It needs the %s project first." % Game.TECH[id]["name"]) if locked else " It costs %s to build." % _m(int(Game.BUILDINGS[type]["cost"]))],
-				{"window": "engineering"} if locked else {"tool": ["building", type]})
+			if type == "entrance":
+				return _entrance(q)
+			var note := "It costs %s to build." % _m(_build_cost(type))
+			if type == "egg_sculpture":
+				note = "Only older parks can still have one."
+			elif not Game.research.is_unlocked(type):
+				note = "It needs the %s project first." % Game.TECH[Game.tech_for(type)]["name"]
+			elif type in ["viewing_dome", "dome_entrance"]:
+				note = "The dome and its entrance cost %s together." % _m(BuildTool.dome_cost())
+			return _say("We have no %s. %s" % [_name_of(type), note], _build_show(type))
 		var down := 0
 		for b in mine:
 			if b.broken:
@@ -1027,10 +1215,11 @@ func _a_buildings(q: Dictionary) -> Dictionary:
 		return _say("We have %s%s. \"Show me\" takes you to %s." % [_n(mine.size(), _name_of(type), _name_of(type).trim_suffix("s") + "s"),
 			(", %d broken down" % down) if down > 0 else "", "it" if mine.size() == 1 else "the first"], {"cell": mine[0].origin})
 	if type != "":
-		return _say("%s is something you lay with a tool, so I don't keep a count of it." % _name_of(type))
+		return _a_building_info(q)
 	var counts := {}
 	for b in Game.buildings:
-		counts[b.type] = int(counts.get(b.type, 0)) + 1
+		var key: String = BuildTool.GROWS.get(b.type, b.type)
+		counts[key] = int(counts.get(key, 0)) + 1
 	var types: Array = counts.keys()
 	types.sort_custom(func(a: String, b: String) -> bool: return int(counts[a]) > int(counts[b]))
 	var rows: Array[String] = []
@@ -1171,7 +1360,7 @@ func _a_how_fences(q: Dictionary) -> Dictionary:
 	if sp != "":
 		text = "%s %s %s. " % [Article.choose(_species_name(sp)), _species_name(sp), "breaks ordinary fence: it needs high-security fence all the way around" if int(Game.SPECIES[sp].get("security", 0)) > 0 else "is held by ordinary fence, as long as it's kept comfortable"]
 	text += "An exhibit is ground closed off by fence, with no guest path inside. Ordinary fence is %s a section. High-security fence is %s, %d times as strong, and the only kind that holds %s. " % [
-		_m(int(kinds[0]["cost"])), _m(int(kinds[1]["cost"])), roundi(float(kinds[1]["hp"]) / float(kinds[0]["hp"])), _join(strong)]
+		_m(int(kinds[0]["cost"])), _m(int(kinds[1]["cost"])), _fence_strength(), _join(strong)]
 	text += "Unhappy animals and storms damage fences. Mechanics from a Maintenance Workshop mend them. Fences may stand in water. Click a fence to inspect or upgrade the whole run."
 	var id := Game.tech_for("high_fence")
 	if id != "" and not Game.research.unlocked.has(id):
@@ -1306,22 +1495,32 @@ func _a_species_info(q: Dictionary) -> Dictionary:
 func _a_building_info(q: Dictionary) -> Dictionary:
 	var key := String(q["building"])
 	if key == "":
-		var names: Array[String] = []
-		for k: String in Game.BUILDINGS:
-			if not Game.BUILDINGS[k].get("hidden", false):
-				names.append(String(Game.BUILDINGS[k]["name"]))
-		return _say("There are %d kinds of building: %s. Name one and I'll tell you about it." % [names.size(), _join(names)])
+		return _say("Name a building and I'll tell you what it does, what it costs and whether we have it. Try “How much is a Viewing Dome?” or “Where is our Fossil Lab?”")
+	if key == "entrance":
+		return _entrance(q)
+	if key == "egg_sculpture":
+		return _a_buildings(q)
 	if TOOLS.has(key):
 		var id := Game.tech_for(key)
-		return _say("%s. %s%s" % [TOOLS[key], _tool_text(key), (" Needs the %s project." % Game.TECH[id]["name"]) if id != "" and not Game.research.unlocked.has(id) else ""])
+		return _say("%s. %s%s" % [TOOLS[key], _tool_text(key), (" Needs the %s project." % Game.TECH[id]["name"]) if not Game.research.is_unlocked(key) else ""], _build_show(key))
 	var info: Dictionary = Game.BUILDINGS[key]
 	var size: Vector2i = info["size"]
-	var text := "%s. %s It costs %s to build%s and stands on %d by %d cells." % [info["name"], info["desc"], _m(int(info["cost"])),
-		(", %s a day in upkeep" % _m(int(info["upkeep"]))) if int(info.get("upkeep", 0)) > 0 else "", size.x, size.y]
+	var cost := _build_cost(key)
+	var upkeep := int(info["upkeep"])
+	var text := "%s costs %s to build." % [info["name"], _m(cost)]
+	if key in ["viewing_dome", "dome_entrance"]:
+		text = "The Viewing Dome and its entrance cost %s together. Place the entrance facing a path, then the dome inside the fence within %d tiles." % [_m(cost), BuildTool.DOME_REACH]
+		upkeep = int(Game.BUILDINGS["viewing_dome"]["upkeep"]) + int(Game.BUILDINGS["dome_entrance"]["upkeep"])
+	else:
+		text += " %s It takes %d by %d cells." % [info["desc"], size.x, size.y]
+	if upkeep > 0:
+		text += " Upkeep is %s a day." % _m(upkeep)
+	if cost > Game.money and cost > 0:
+		text += " We're %s short." % _m(cost - Game.money)
 	var kind := String(info.get("kind", ""))
-	if kind == "entrance":
-		text += " A second entrance costs %s to build and %s a day to run." % [_m(Game.SECOND_ENTRANCE_COST), _m(Game.SECOND_ENTRANCE_UPKEEP)]
-	if Staff.crew_size(kind) > 0:
+	if kind in Staff.ONE_PER_PARK:
+		text += " Only the first pays %s a day for the %s." % [_m(Staff.wage(kind)), Staff.role_name(kind).to_lower()]
+	elif Staff.crew_size(kind) > 0:
 		text += " Its crew is %s at %s a day each." % [_n(Staff.crew_size(kind), "person", "people"), _m(Staff.wage(kind))]
 	elif int(info.get("salaries", 0)) > 0:
 		text += " Wages are %s a day." % _m(int(info["salaries"]))
@@ -1333,9 +1532,11 @@ func _a_building_info(q: Dictionary) -> Dictionary:
 	var id := Game.tech_for(key)
 	if id != "" and not Game.research.unlocked.has(id):
 		text += " It needs the %s project first." % Game.TECH[id]["name"]
-	text += " We have %s." % ("none" if Game.count_buildings_of_type(key) == 0 else str(Game.count_buildings_of_type(key)))
-	var locked := id != "" and not Game.research.unlocked.has(id)
-	return _say(text, {"window": "engineering"} if locked else {"tool": ["building", key]})
+	var count := _of_type(key).size()
+	text += " We have %s." % ("none" if count == 0 else str(count))
+	if info.get("unique", false):
+		text += " Only one is allowed per park."
+	return _say(text, _build_show(key))
 
 
 func _a_how_storms(_q2: Dictionary) -> Dictionary:

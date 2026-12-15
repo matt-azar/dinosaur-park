@@ -62,7 +62,7 @@ func _tick(dt: float) -> void:
 
 ## Answers a typed question (see Dave) and keeps it for the Manager window.
 func ask(text: String) -> Dictionary:
-	var a := dave.answer(text)
+	var a := dave.answer(text, asked)
 	asked.append(a)
 	while asked.size() > ASKED_KEPT:
 		asked.pop_front()

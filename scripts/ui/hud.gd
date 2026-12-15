@@ -5221,17 +5221,18 @@ func _fill_answers(body: VBoxContainer, m: Manager) -> void:
 			var buttons := HBoxContainer.new()
 			buttons.add_theme_constant_override("separation", 6)
 			var it := m.find(String(a["advice"]))
+			var show: Dictionary = a["show"]
+			var own_target := show.has("animal") or it.is_empty() or (it["show"] as Dictionary).is_empty()
 			if not it.is_empty():
 				for b: Array in m.buttons(it):
-					if String(b[0]) == "Dismiss":
+					if String(b[0]) == "Dismiss" or (own_target and String(b[0]) == "Show me"):
 						continue
 					var cb: Callable = b[1]
 					_button(buttons, String(b[0]), func() -> void:
 						cb.call()
 						_fill_window(), String(b[2]))
-			if (it.is_empty() or (it["show"] as Dictionary).is_empty()) and not (a["show"] as Dictionary).is_empty():
-				var show: Dictionary = a["show"]
-				_button(buttons, "Show me", func() -> void: m.show_requested.emit(show), "Look at what this is about.")
+			if own_target and not show.is_empty():
+				_button(buttons, "Show me", func() -> void: m.show_requested.emit(Dave.destination(show)), "Look at what this is about.")
 			if buttons.get_child_count() > 0:
 				body.add_child(buttons)
 			else:
