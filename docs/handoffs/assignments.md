@@ -184,7 +184,7 @@ Status: ready
 - Also read `docs/handoffs/brach-fence-feeding.md` Left 1-3 (coordinator, 2026-12-15 06:52 UTC). It covers a `walkStep` back-off patch (`docs/handoffs/brach-fence-backoff.patch`) with a `contain_test` case that fails on `dev` and passes with it. The patch broke `dinotest`, `swimpreytest` and `parktest`. It also covers the water-bank memory for dinosaurs (`dinoFindWater`'s bad bank). Fold that handoff when done.
 
 Task: grok-12
-Status: claimed
+Status: done 2026-12-15 (last work commit 3b167aa)
 
 **Read first, added while grok-12 runs (coordinator, 2026-12-15 06:35 UTC, changed 06:50 UTC):** `walkStep`, `slideAlong` and `shuffle` in `native/src/animals.zig` stay carved out of your claim: do not edit them. Their fix (dinosaurs stuck on fences) is now your next task, grok-15 above, which starts when this one is done and goes before queued grok-13 and grok-14, so take your `TICKS` baseline from `dev` as it is. If a port you plan needs those three functions, port around them and list it under Left.
 

@@ -1,6 +1,6 @@
 # Hottest GDScript into Zig (grok-12)
 
-Status: open
+Status: done
 
 Profile of one Medium showcase frame on dellpc, then the ports that follow it. Game code at `63305f8` (the claim; the scripts match `38dc4cd`). Godot `4.7.stable.official.5b4e0cb0f`. GPU is the GTX 1660 Ti through `pick_gpu`. Showcase `--preset=1 --crowd=350` (30 dinosaurs, 25–28 livestock, 351 guests). Logs: `~/.cache/dinopark-agents/grok-12/`.
 
@@ -8,7 +8,7 @@ Profile of one Medium showcase frame on dellpc, then the ports that follow it. G
 
 - Claimed the guest and animal kernel files (`63305f8`).
 - Ranked the frame (`979cb18`). Headless `--framecost` is the script ranking. An uncapped windowed probe splits the engine bucket. `tools/profile/instrument.py` ranks functions. Both instrument runs wrapped a copy under `~/.cache/dinopark-agents/grok-12/prof`, never the repository.
-- Walking lanes (`Crowd._lane`) now run in `guests.placeWalker`, in row order after the threaded draw. `GuestKernel` is version 5. `ASK_PLACE` is still returned, so `guesttest`'s draw comparison is unchanged; `Crowd.place` returns at once when `lane_fresh` says this frame already placed that walker. Queues and rails stay in GDScript. Drawing only.
+- Walking lanes (`Crowd._lane`) now run in `guests.placeWalker`, in row order after the threaded draw (`3b167aa`). `GuestKernel` is version 5. `ASK_PLACE` is still returned, so `guesttest`'s draw comparison is unchanged; `Crowd.place` returns at once when `lane_fresh` says this frame already placed that walker. Queues and rails stay in GDScript. Drawing only.
 
 ## Measured
 
@@ -133,7 +133,7 @@ Headless `--framecost=900` (599 measured frames). Mean 3.88 ms before, 3.89 ms a
 
 `./play --benchmark=1` three times, window (932, 1005), GTX 1660 Ti, vsync off. All-shot mean ms: before 7.61, 7.71, 7.69; after 7.66, 7.68, 7.73. Walk mean ms: before 8.18, 8.54, 8.53; after 8.31, 8.65, 8.61. Guests draw ms: before 0.23, 0.28, 0.28; after 0.20, 0.24, 0.26. `jobs.guest draw` 0.08 ms in every run. Inside the noise of the frame.
 
-`guesttest` and `crowdtest` passed on the port before that pair. The quick tier passed 17 of 17 after it. The locked full suite follows.
+`guesttest` and `crowdtest` passed on the port before that pair. The quick tier passed 17 of 17 after it. The locked full suite passed 117 of 117 (`run.rKczxU`), including `threadguests` and `crowdtest`.
 
 The headless cost still shows a hud spike with no Manager window open (frame 300, `ui.hud` 6.8 ms on the before run). `hud.gd` was not edited.
 
