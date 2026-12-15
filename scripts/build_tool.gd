@@ -1765,6 +1765,8 @@ static func spawn_dino(species: String, c: Vector2i, genome := 1.0, growth := 1.
 	d.setup(species, Game.map.cell_center(c), number if number >= 0 else Game.next_dino_number(), genome, growth)
 	Game.entities.add_child(d)
 	Game.dinosaurs.append(d)
+	if d.flight != null:
+		d.flight.prepare(d)   # the glide mesh, during load rather than the first takeoff
 	var r := Game.map.region_of(c)
 	d.loose = r >= 0 and Game.map.is_region_public(r)
 	if not d.loose and r >= 0:

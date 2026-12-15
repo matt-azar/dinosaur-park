@@ -10,7 +10,9 @@ extends RefCounted
 ## `shaders/pterosaur.gdshader`). Not saved: a park loaded mid-flight has it
 ## standing where it took off. The figures are ours.
 
-const MESH := "res://assets/environment/pterosaur_flight.res"
+## Loaded with the script, not on the first takeoff (that load ran inside the
+## herd tick: about 20 ms here, and the livestock tick on the old laptop).
+const GLIDE: Mesh = preload("res://assets/environment/pterosaur_flight.res")
 ## Routes longer than this take off (meters, straight line). In a nature
 ## reserve it flies from a shorter distance than in a park's exhibit.
 const FLY_FROM := 50.0
@@ -74,6 +76,12 @@ var _span := 1.0                # seconds aloft in all
 var _top := 0.0
 var _mesh: MeshInstance3D
 var _mat: ShaderMaterial
+## Put in front of the camera for one frame at load so its shader compiles
+## under the loading screen, then put back (`present_for_compile`).
+var _kept := Transform3D.IDENTITY
+var _kept_range := 0.0
+var _kept_ok := false
+static var _warming: Flight = null
 ## Coming down out of the sky (Matt, 2026-12-12: one shot in flight dropped to
 ## the ground at once): `come_down` hands the flight from the glide to a fall.
 ## A dead or sleeping flyer drops limp under gravity and tumbles; a live one
@@ -330,24 +338,78 @@ func land(d: Dinosaur) -> void:
 	d._landed()
 
 
+## The glide mesh, made when the animal is placed (`BuildTool.spawn_dino`),
+## hidden until it takes off. Headless runs draw nothing and skip it.
+func prepare(d: Dinosaur) -> void:
+	if _mesh != null:
+		return
+	_make_mesh(d)
+
+
+func _make_mesh(d: Dinosaur) -> void:
+	if DisplayServer.get_name() == "headless" or GLIDE == null:
+		return
+	_mesh = MeshInstance3D.new()
+	_mesh.mesh = GLIDE
+	var m := GLIDE.surface_get_material(0)
+	if m is ShaderMaterial:
+		_mat = (m as ShaderMaterial).duplicate()
+		_mat.set_shader_parameter("phase", float(d.number % 7))
+		_mesh.material_override = _mat
+	var s := d.size() / float(d.data["scale"])
+	_mesh.scale = Vector3.ONE * s
+	_mesh.visible = false
+	d.add_child(_mesh)
+
+
+## One glide in front of the camera for the frame about to be drawn, so the
+## Compatibility renderer compiles its shader under the loading screen instead
+## of the first time a flyer is on screen. No mesh on a headless run.
+static func present_for_compile(main: Node) -> void:
+	if DisplayServer.get_name() == "headless" or _warming != null:
+		return
+	var cam := main.get_viewport().get_camera_3d()
+	if cam == null and main.get("rig") != null and main.rig != null:
+		cam = main.rig.camera
+	if cam == null:
+		return
+	for d in Game.dinosaurs:
+		if d.flight != null and d.flight._mesh != null:
+			_warming = d.flight
+			break
+	if _warming == null:
+		return
+	var mesh := _warming._mesh
+	_warming._kept = mesh.transform
+	_warming._kept_range = mesh.visibility_range_end
+	_warming._kept_ok = true
+	mesh.visibility_range_end = 0.0
+	mesh.visible = true
+	# A speck in view: enough for the renderer to compile the shader, too
+	# small to see, including the frame a benchmark switches preset.
+	mesh.global_position = cam.global_position - cam.global_transform.basis.z * 12.0
+	mesh.scale = Vector3.ONE * 0.001
+
+
+## Back where `prepare` left it, hidden, before the player can see it.
+static func stow_after_compile() -> void:
+	if _warming == null:
+		return
+	var mesh := _warming._mesh
+	if mesh != null and _warming._kept_ok:
+		mesh.transform = _warming._kept
+		mesh.visibility_range_end = _warming._kept_range
+		mesh.visible = false
+	_warming._kept_ok = false
+	_warming = null
+
+
 func _show(d: Dinosaur, flying: bool) -> void:
 	if d.model != null:
 		d.model.visible = not flying
 	if DisplayServer.get_name() == "headless":
 		return
-	if flying and _mesh == null:
-		var mesh: Mesh = load(MESH) if ResourceLoader.exists(MESH) else null
-		if mesh == null:
-			return
-		_mesh = MeshInstance3D.new()
-		_mesh.mesh = mesh
-		var m := mesh.surface_get_material(0)
-		if m is ShaderMaterial:
-			_mat = (m as ShaderMaterial).duplicate()
-			_mat.set_shader_parameter("phase", float(d.number % 7))
-			_mesh.material_override = _mat
-		var s := d.size() / float(d.data["scale"])
-		_mesh.scale = Vector3.ONE * s
-		d.add_child(_mesh)
+	if _mesh == null:
+		_make_mesh(d)
 	if _mesh != null:
 		_mesh.visible = flying

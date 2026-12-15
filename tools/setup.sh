@@ -70,11 +70,22 @@ say() { printf '\033[1msetup:\033[0m %s\n' "$*"; }
 t0=$(date +%s)
 
 # --- Godot -------------------------------------------------------------------
-want_godot() {
-	command -v godot >/dev/null 2>&1 && godot --version 2>/dev/null | grep -q "^4\.7\.stable"
+# 4.7, any patch: official "4.7.stable..." and Arch's "4.7.2.stable...".
+# Not 4.6, 4.8, or 4.70.
+godot_ok() {
+	local v
+	v=$("$1" --version 2>/dev/null | head -1) || return 1
+	printf '%s\n' "$v" | grep -qE '^4\.7(\.[0-9]+)?\.stable'
 }
-if want_godot; then
-	say "Godot $(godot --version | head -1) is on PATH"
+# Setup's own install wins when it is already a good 4.7. A distro godot
+# earlier on PATH (Arch's 4.7.2 at /usr/bin) used to fail the old check, and
+# after install it was still the one found, because ~/.local/bin was already
+# on PATH further along, so setup stopped with "godot did not install".
+if [ -x "$HOME/.local/bin/godot" ] && godot_ok "$HOME/.local/bin/godot"; then
+	export PATH=$HOME/.local/bin:$PATH
+fi
+if command -v godot >/dev/null 2>&1 && godot_ok "$(command -v godot)"; then
+	say "Godot $(godot --version | head -1) ($(command -v godot))"
 else
 	if [ ! -s "$CACHE/$GODOT_ZIP" ]; then
 		say "downloading $GODOT_ZIP"
@@ -88,8 +99,8 @@ else
 	unzip -oq "$CACHE/$GODOT_ZIP" -d "$dest"
 	chmod +x "$dest"/Godot_v*
 	ln -sf "$dest/${GODOT_ZIP%.zip}" "$HOME/.local/bin/godot"
-	case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) export PATH=$HOME/.local/bin:$PATH ;; esac
-	want_godot || { echo "setup: godot did not install" >&2; exit 1; }
+	export PATH=$HOME/.local/bin:$PATH
+	godot_ok "$(command -v godot)" || { echo "setup: godot did not install" >&2; exit 1; }
 	say "installed $(godot --version | head -1) at ~/.local/bin/godot"
 fi
 # `dinopark` keeps pointing at the first checkout that set it up (Matt's own), so a
