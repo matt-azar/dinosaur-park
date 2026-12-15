@@ -71,18 +71,21 @@ Matt, 21:51 UTC: Codex has shown it knows its way around this codebase, so it ge
 
 ## Codex
 
-Task: codex-13
-Status: claimed
+Task: codex-14
+Status: ready
 
-**Regular trees as good as the giants.** Matt, 2026-12-15 01:21 UTC, finds the six ordinary trees jagged and flat. Compare conifers, cycads and broadleaves with both giants in the five art-direction cameras and a wider overview, Low and Medium, strategy and first person. Check the source references, tile resolution, layer count and bending, alpha edges, normals and leaf lighting. Improve all six without degrading the giants. Regenerate through `tools/environment/model.py` if needed (fal limits $25 per task, $50 total with $19.30 spent). Bake matching distant views again. Keep merged near chunks, LOD, draw calls and the Low near-tree GPU budget (1–5 ms in `docs/perf/rendering.md`, mostly cutout overdraw).
+**Quality audit, then fish** (Matt, 2026-12-15 01:26 UTC). Make close-up contact sheets covering every building exterior and room, each species, livestock, fish, vultures, people, vehicles, props, decorations, terrain, water, foliage, effects and the interface. Grade each against Living Paleoart and the strongest current assets. Rank the gaps under “Where the look stands” in `docs/art-direction.md` to guide later work. Then improve the anatomy and painted color of `Fishery._fish_mesh` so the fish hold up from the bank in first person and during a leap. Keep the MultiMesh, draw count and behavior.
 
-Claim the six ordinary tree meshes and textures and forest atlases under `assets/environment/`, `tools/environment/foliage.py`, `tools/environment/model.py`, `tools/environment/generate.py`, `tools/landscape/export_trees.gd`, `tools/landscape/forest.py`, `shaders/tree.gdshader`, `docs/art-direction.md`, `docs/perf/rendering.md` and `docs/handoffs/paleoart-trees.md`. Follow the standing mandate for any additional claims. Compare contact sheets and real GPU benchmarks on dellpc before and after with the GPU lock. Check Low near-tree time, `--rendercount`, `--framecost`, matching `TICKS`, import, quick tier, `--treetest` and full suite with `-j 4`.
+Claim `docs/art-direction.md`, `scripts/fishery.gd` (drawing only) and `docs/handoffs/paleoart-fish.md`, plus any additional files under the standing mandate. Compare Low and Medium pictures before and after, `--rendercount`, `--framecost` and matching `TICKS`. Run import, quick tier, fishery checks and full suite with `-j 4`.
 
-Queued for Codex after the trees (no Task line yet): write these as your next tasks in this order, in your own words.
-
-**Quality audit, then fish (Matt, 2026-12-15 01:26 UTC, quoted under Intent).** First a contact sheet of every kind of thing the player can see up close (each building outside and in, each species, livestock, fish, vultures, people, vehicles, props, decorations, terrain, water, foliage, effects, the interface), each with a quality grade against the style guide and the best of today's assets, written as a ranked list in `docs/art-direction.md` (where the look stands) so later work goes down it. Then the fish: `Fishery._fish_mesh` (`scripts/fishery.gd`) is a code-built shape; give the fish real anatomy and painted color that hold up in first person at the bank and in the rare leap, in the same MultiMesh and draw count.
+Queued after codex-14, in order:
 
 **Building interiors (same ask).** The 17 walk-in rooms of `scripts/world/interior.gd` (and the staff in them, `scripts/entities/employee.gd`) are built from boxes; the owner's office (fal furniture) is the closest to the bar. Bring every room up to it: real furniture and fittings in the Living Paleoart outpost style, painted surfaces, contact shading, light that suits a room, keeping each room's layout, doors, staff spots and the `--buildings --interiortest` checks. Rooms are built only when the owner walks in, so frame cost inside matters (60 fps on `dellpc` in first person). fal stops apply; reuse one set of fal furniture across rooms where it fits.
+
+Task: codex-13
+Status: done 2026-12-14 (last work commit 9db88c2)
+
+**Regular trees as good as the giants.** See `docs/handoffs/paleoart-trees.md`.
 
 Task: codex-12
 Status: done 2026-12-14 (last work commit 6506140)

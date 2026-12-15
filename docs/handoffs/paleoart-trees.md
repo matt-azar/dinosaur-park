@@ -1,10 +1,11 @@
 # Ordinary trees (codex-13)
-Status: open
+Status: done
 
 ## Done
 
 - `6151ed5` claimed ordinary trees. `afc8a7e` added the bake instructions to the claim.
 - `c215bd2` built six meshes with solid trunks, curved sprays and separate simple index lists in `tools/environment/foliage.py`. The giant meshes, all runtime code and shader settings stay as they were.
+- `9db88c2` tuned leaf color, normals and branch shapes, restored the original culling bounds and rebaked the near and distant assets.
 
 ## Measured
 
@@ -31,7 +32,8 @@ Status: open
 - First bake passed import, 17/17 quick tests and `tools/test/run_all.sh -j 4 -k treetest`. All six LOD errors matched the originals. The exported giant meshes matched byte for byte. Decoded giant rows matched in both atlases.
 - First sheets (`first-fp-0.jpg`, `first-fp-1.jpg`, and the corresponding `top` sheets) showed too much skylight across the lower sprays compared with both giants. The second bake turns those normals out, darkens the conifers, varies the cycad scars, and fills gaps at branch forks.
 - After tuning, import, 17/17 quick and `treetest` passed. Two picture starts during a native rebuild missed the shared library. Repeated import and the affected captures successfully. After fitting the bounds, clean import and `FAST=1 NO_BUILD=1 tools/test/run_all.sh -q -j 4` passed 17/17, then `-k treetest -j 4` passed on the same release library. Verified the original giant geometry, color and normal rows again.
+- Final `tools/test/run_all.sh -j 4` passed 117/117 in 8 min 33 s. Logs in `$TMPDIR/dinopark-tests/run.4sRp9B`.
 
 ## Left
 
-- Full suite pending.
+- No ordinary tree work outstanding. The Low timing on mjapc is Matt’s check. The existing render counter drift and exit leak are outside this task.
