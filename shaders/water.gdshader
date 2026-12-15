@@ -46,7 +46,7 @@ void fragment() {
 	vec2 r = texture(ripple_tex, p * 0.07 + vec2(t * 0.021, t * 0.013)).xy
 			+ texture(ripple_tex, p * 0.19 + vec2(-t * 0.026, t * 0.031)).xy - 1.0;
 	// Calmer in the shallows.
-	r *= 0.45 + 0.55 * d;
+	r *= 0.30 + 0.45 * d;
 	vec3 nw = normalize(vec3(r.x, 1.0, r.y));
 	NORMAL = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz);
 	vec3 view_w = (INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz;
@@ -59,7 +59,7 @@ void fragment() {
 		float cl = smoothstep(1.0 - cloud_cover - 0.12, 1.0 - cloud_cover + 0.18, texture(noise_tex, cuv).r);
 		sky = mix(sky, cloud_col, cl * 0.8);
 	}
-	float mirror = clamp(0.05 + fres * 0.6, 0.0, 1.0);
+	float mirror = clamp(0.05 + fres * 0.5, 0.0, 1.0);
 	col = mix(col, sky, mirror);
 	float foam = 0.0;
 	if (detail > 0.5) {
@@ -70,7 +70,8 @@ void fragment() {
 	}
 	ALBEDO = mix(col, foam_col, foam) * cloud_factor(p);
 	EMISSION = ALBEDO * hemi(vec3(0.0, 1.0, 0.0)) * 0.6;
-	ALPHA = clamp(mix(0.5, 0.95, d) + mirror * 0.3 + foam * 0.4, 0.0, 1.0);
-	ROUGHNESS = mix(0.08, 0.5, foam);
-	SPECULAR = 0.7;
+	// Let fish show near the bank while keeping the same base opacity at 3 m.
+	ALPHA = clamp(mix(0.43, 0.95, d * d) + mirror * 0.3 + foam * 0.4, 0.0, 1.0);
+	ROUGHNESS = mix(0.34, 0.5, foam);
+	SPECULAR = 0.2;
 }
