@@ -109,7 +109,7 @@ Hints for `Suits:` and for the items you add, not assignments. The coordinator r
 Ranked, top first (coordinator, 2026-12-15 19:00 UTC). Ids `item-N` and the older `pool-N` are all one list.
 
 ### item-26 · finish the vehicle work: people, buildings, guests yielding, the jeep camera
-State: claimed 2026-12-15 · Grok Build@dellpc
+State: blocked 2026-12-15 · the line-1 bus cannot leave the shared stop without driving through a building or the fence (6 m gap, 8.4 m bus). Walls were not pushed. Yield and the jeep camera were not started. Grok Build@dellpc
 Needs: dellpc
 Suits: Grok Build
 
@@ -119,14 +119,44 @@ The work is on `dev` as two patches (`git apply --check` passed at `2802a1a4`):
 - `docs/handoffs/vehicle-people-buildings.patch`. People, staff, routing weights, walls code with `Drive.WALLS` false, repair parking. `staffbustest`, `buslinetest`, `bustest` and `outposttest` passed on the worktree with walls off. `busfencetest` finished with only `through_shut` 40 (a stopped body on a fence). See that handoff for what not to try next.
 - `docs/handoffs/guest-yield-camera.patch`. Untested. Guests wait at a curb (`YIELD_NEAR` 18 m, `YIELD_LIMIT` 3.5 s, then hurry at `YIELD_HURRY` 1.45; standing vehicles under `YIELD_ROLL` 1 m/s do not count) and the driven jeep's camera is pushed out of a building. `park_sim.gd` is in both patches: apply the vehicle one first, then merge the yield call by hand.
 
-Bring both onto the latest `dev` in one tree, then land the pieces in the order grok-22 gives, each pushed as soon as its tests pass: people and staff first, then the routing weights, then walls on, then guests yielding, then the camera. Delete both patches in the push that lands the last of it. Grok's three subagent worktrees under `~/.grok/worktrees/projects-dinosaur-park-grok/` (stepping, feeders, vehicles) hold only copies of work that is on `dev` or in these patches: remove them then too. Coordinator review from the diffs (simulation and native contract). This item blocks pool-5, pool-6, pool-7, pool-8, item-20, item-22, item-23 and part of item-21, so push each piece and release each file as soon as you are done with it.
+People, staff and repair parking are on `dev` (`fea5cdd0`). Routing weights are on `dev` (`50364462`). Walls, guests yielding and the camera did not land. Carry them on as item-32 and item-33. Do not apply the vehicle patch over files those commits already changed. Coordinator review from the diffs (simulation and native contract).
+
+### item-32 · walls on, and a bus path out of the shared stop that the body can drive
+State: open
+Suits: Grok Build
+
+The rest of item-26's walls piece. Handoff: `docs/handoffs/vehicle-people-buildings.md`, "Walls, not pushed" and Choices made. Matt, 2026-12-15 05:24 UTC: vehicles still drive through buildings. On `dev`, walls are still off, so `--buslinetest` passes by driving the corner.
+
+The line-1 bus leaves the shared stop near world (260, 33) heading west. Food is x [258, 262), z [28, 32). The stop building is x [258, 262), z [34, 36). A fence runs along z = 36 from x = 230 to x = 252. The clear opening is 6 m (x 252 to 258). The bus is 8.4 m with bumpers and its driving half-width is 0.75 m. The body test fails a driving-shape overlap above 0.01 m. There is no clear arc from that westbound pose through the opening. Squeezing tunnels the building (side depth about 1.1 m) and the bus then sticks. Do not tune steer, crawl, stop, or reverse again, and do not turn bus squeeze on. Do not raise `BESIDE_BUILT` or `BETWEEN_BUILT`.
+
+Change the path so the bus is already heading along a gap it fits, or the turn is on ground wide enough for this body. The path column at cell x = 128 is 2 m wide. A bus already heading south and centered on it can roll through. Today's route steps (128, 16), (127, 17), (127, 18). `route.zig` is the wrong layer for a weight tweak, and pool-8 also edits it: leave `route.zig` alone unless the path is actually built there, and do not take pool-8 in the same run.
+
+Walls, once the path is drivable: on for every vehicle, no `WALLS` flag, own garage is the open box (`berth`). `settle` ignores walls (mask `BODY_FENCES`) or `--outposttest` puts the truck off its bay. Buses keep `_give` at 0, and so does any vehicle whose unsqueezed body is in a building. A bus does not take the line-fence rail or the stall rail. Arrival within 14 m is buses only. Reverse arc checks are length at least 7 only. No hard stop on a shut gate. MapKernel bumps when the walls land (the unpushed try used 12). `docs/orientation.md` stays as it is. Say the version under Left.
+
+Files: `scripts/entities/drive.gd`, `native/src/map.zig`, `native/src/map_kernel.zig`, `scripts/world/park_map.gd`, `scripts/world/terrain.gd`, `scripts/vehicle_body_test.gd`, `docs/concepts/movement.md`, `docs/native.md`, `docs/perf/map.md`, and the bus-route builder if that is where this path is chosen. Not `scripts/entities/vehicle.gd` (item-22), not `visitor.gd` (item-11). Delete `docs/handoffs/vehicle-people-buildings.patch` in the push that lands this, if nothing left in it is still ahead.
+
+Tests: import, quick tier, then `-k 'movetest|drivetest|bustest|busfencetest|buslinetest|staffbustest|garagetest|walktest|medtest|vehiclebody'`. `buslinetest` has to pass with the driving shape clear of buildings. Showcase `--ticks=600` before and after. Full suite at the end. `TICKS` will move when walls go on. Coordinator review from the diffs.
+
+### item-33 · guests yield for vehicles, and the jeep camera stays out of buildings
+State: open
+Suits: Grok Build
+
+The rest of item-26. Matt, 2026-12-15 07:07 UTC: guests jam roads on crosswalks and block buses, and they should get out of the way. The untested patch is `docs/handoffs/guest-yield-camera.patch`. Handoff: `docs/handoffs/vehicle-people-buildings.md`.
+
+`park_sim.gd` already calls `Drive.part_guests()` after `k.index`. Merge by hand: `_traffic()` and `k.set_traffic(_traffic())` immediately before `k.step`. Do not `git apply` the vehicle patch over files item-26 already changed. Guests yield at the curb (`YIELD_NEAR` 18 m, `YIELD_LIMIT` 3.5 s, then `YIELD_HURRY` 1.45). Standing vehicles under `YIELD_ROLL` 1 m/s do not count. An empty traffic list must leave the old step unchanged. Bump GuestKernel from 5 to 6 and `GuestDraw.KERNEL` in `scripts/entities/guest_draw.gd`. Add `guest_draw.gd` to the claim and push that line before editing it. `set_traffic` is five numbers each: x, z, vx, vz, half width. Velocity is `sin(heading) * speed`, `cos(heading) * speed`.
+
+The camera (`scripts/camera_rig.gd`): when `at_wheel`, if the eye is inside a building the owner has not entered, lerp out over 12 steps or sit above the roof (ground + 7.4). A cell is inside when it has a building and the eye is below ground + 7.
+
+Files: `scripts/park_sim.gd`, `native/src/guests.zig`, `native/src/guest_kernel.zig`, `scripts/entities/guest_draw.gd`, `scripts/camera_rig.gd`, the handoff, and delete `docs/handoffs/guest-yield-camera.patch` in the push that lands this. Not `visitor.gd` (item-11). Not `drive.gd` (item-32, unless that claim has already ended).
+
+Tests: import, quick tier, `guesttest` and the bus tests (`-k 'buslinetest|staffbustest|bustest'`), and a driven-jeep check if the patch names one. Showcase `--ticks=600` before and after (the kernel bump moves `TICKS`). Full suite at the end. Coordinator review from the diffs.
 
 ### item-31 · the animal missions: third person, the owner's survival bars, eating, bite and gore on the mouse
 State: done 2026-12-15 (last work commit 2f20238) · Codex@dellpc
 Suits: Codex (the animation, and Codex wrote the controller)
 
 Matt, 2026-12-15 22:07 UTC, after playing The Tables Turn (`rex`) and A Day in the Reeds (`pig`). His asks, so build them, not picks:
-- "both the t-rex mission and pig mission should start the player in 3rd person POV". This replaces the rule that every mission starts in first person, for missions played as an animal (V still switches). Change the rule wherever it is written: `docs/concepts/game-modes.md` (developer tools bullet, "Playing an animal", "Three reserve missions"), `docs/orientation.md` (the modes table and Matt's rules), and the code (`Missions._enter`, `AnimalControl.start`). The third-person view exists already (`--animalview=third`). `scripts/camera_rig.gd` is in item-26's claim; this should not need it, so write to `Left` if it does.
+- "both the t-rex mission and pig mission should start the player in 3rd person POV". This replaces the rule that every mission starts in first person, for missions played as an animal (V still switches). Change the rule wherever it is written: `docs/concepts/game-modes.md` (developer tools bullet, "Playing an animal", "Three reserve missions"), `docs/orientation.md` (the modes table and Matt's rules), and the code (`Missions._enter`, `AnimalControl.start`). The third-person view exists already (`--animalview=third`). `scripts/camera_rig.gd` is free unless item-33 has claimed it. This should not need it, so write to `Left` if it does.
 - "the health, thirst, and hunger bars should be the same as for the player. Why not have them share mechanics?" One implementation (`docs/principles.md` principle 7): the played animal's health, thirst and hunger run through the owner's survival code (`scripts/entities/survival.gd`) and show in the same HUD bars (`scripts/ui/survival_hud.gd`). What differs by body (rates, maximums, what hurts) is parameters, and the animal's row stays consistent for the herd's code. No second needs model and no second set of bars. Check the swimming pig, whose row needs are skipped in open water (`native/src/animals.zig`, the stock sensor), so its needs move as they do ashore.
 - "in the pig mission, deinosuchus didn't seem to pursue me in water". `--playastest` claims a Deinosuchus reaches the swimming pig (`WaterHabitat` chase, 18 m ambush reach), so reproduce it in the mission itself first (its carnivore counts, distances, the reserve's threshold for taking prey, whether the played pig is a target the water hunters look for). Then fix it through the code that already chases a swimming owner (`docs/concepts/survival.md`, the owner in the water), so a played animal is hunted in water like the owner, with no second chase.
 - "the player should be able to eat as the pig / t-rex". Through the shared eating code: the pig forages and roots as pigs do (grazing, fruit, what `Stock` already eats), the Tyrannosaurus eats from a carcass it has killed or found (the carcass code dinosaurs use). Eating fills the shared hunger bar.
@@ -259,7 +289,7 @@ Handoff file: `docs/handoffs/route-keys.md`. Matt, 2026-12-15 18:34 UTC, asked f
 - A Done line in `docs/perf/zig-todo.md`, and a line in `docs/perf/map.md` on the key. Coordinator review from the diffs (native).
 
 ### item-20 · tick spikes when thoughts and arrivals land together
-State: waiting on item-26 (`park_sim.gd`)
+State: waiting on item-33 (`park_sim.gd`)
 Suits: Grok Build
 
 Matt, 2026-12-15 20:37 UTC: yes (the best of the remaining ports for the 1% low). Handoff file: `docs/handoffs/tick-spikes.md`. Item 5 of `docs/perf/zig-todo.md`. On the showcase, some frames have a `park_sim` tick of 7.6 to 12.6 ms, and `Visitor._stepped` costs about 1 ms a call for arrival work. Find what lands on the same tick: thinking rounds, arrivals, bus loads, end-of-day work. Then spread it over ticks with a per-tick budget, or move it into the guest kernel where pool-5 or pool-6 would move it anyway. The guest kernel is one file, so coordinate through `ACTIVE.md`.
@@ -277,19 +307,19 @@ Suits: Grok Build
 **Zig: dinosaur posing (Matt, 2026-12-15 06:48 UTC: "Continue porting hotspots to zig (and anything else that can be practically ported -- I still want to incrementally make more and more of the engine our own)"; 08:26 UTC: yes to posing, then guest thinking, then the park sim glue).** Handoff file: `docs/handoffs/zig-posing.md`. Item 1 of `docs/perf/zig-todo.md`: read it, its rules and its claims first, and tick the item off there when it lands. Both things it waited on are on `dev` now (Codex's hunting animations, [hunting pose sheets](../models.md#hunting-pose-sheets), and grok-26's fence fix), so port the final code. Item 4's visibility fields in `dinosaur.gd` belong to pool-5: if that claim is in `ACTIVE.md`, keep out of those fields. Coordinator review from the diffs.
 
 ### pool-5 · guest thinking in Zig
-State: waiting on item-26, the vehicle work (it holds `visitor.gd`, `guests.zig` and `guest_kernel.zig` for guests yielding)
+State: waiting on item-11 (`visitor.gd`) and item-33 (`guests.zig`, `guest_kernel.zig`, `guest_draw.gd`)
 Suits: Grok Build
 
 Brief and handoff: `docs/handoffs/zig-thinking.md` (written for Grok Build; it is yours). Items 2 and 4 of `docs/perf/zig-todo.md`. A pure port: `TICKS` identical. Coordinator review from the diffs.
 
 ### pool-6 · the park sim glue in Zig
-State: waiting on item-26 (`park_sim.gd`) and on pool-5 (both change the guest kernel)
+State: waiting on pool-5 and on item-33 (`park_sim.gd`)
 Suits: Grok Build
 
 Handoff file: `docs/handoffs/zig-park-sim.md`. Item 3 of `docs/perf/zig-todo.md` (the per-guest loops in `park_sim.gd` that answer the kernels' "ask" bits: the kernel does the work and stops returning the bit; Matt, 2026-12-15 20:37 UTC: yes again). The tick spikes are item-20. Same rules as pool-5. Coordinator review from the diffs.
 
 ### item-21 · static scenery and terrain drawn straight by the renderer
-State: waiting on item-26 (`terrain.gd` still claimed, `park_visuals.gd` available) · Codex@dellpc
+State: waiting on item-32 (`terrain.gd`) · Codex@dellpc
 Needs: gpu
 
 Matt, 2026-12-15 20:37 UTC: yes. Handoff file: `docs/handoffs/direct-instances.md`. pool-1's scene tree ranking in `docs/perf/zig-todo.md` ("Where to try reducing nodes") found that ParkVisuals holds 366 mesh nodes and the terrain 36. Draw those static chunks as `RenderingServer` instances instead of `MeshInstance3D` and `MultiMeshInstance3D` nodes. Keep:
@@ -312,13 +342,13 @@ Matt, 2026-12-15 20:37 UTC: yes. A one-commit fix: no handoff needed, the commit
 `--framecost` before and after. `TICKS` identical. Run the driving, seating and bus tests (`-k 'drive|seat|bus'`) and the quick tier.
 
 ### item-23 · litter and untidy ground in Zig
-State: waiting on item-26 (`park_map.gd`, `map.zig`)
+State: waiting on item-32 (`park_map.gd`, `map.zig`)
 Suits: Grok Build
 
 Matt, 2026-12-15 20:37 UTC: yes. Handoff file: `docs/handoffs/zig-litter.md`. Item 6 of `docs/perf/zig-todo.md`. Port `litter_near` and `untidy_at`, about 0.09 ms a frame together and mostly called by guest thinking, and the litter bookkeeping in `park_map.gd` and `grounds.gd`, into the native map. pool-5 reads them, so agree the order through `ACTIVE.md`. A pure port: `TICKS` identical, and `--framecost` before and after. Coordinator review from the diffs.
 
 ### pool-7 · movement duplicates
-State: waiting on item-26 (`drive.gd`)
+State: waiting on item-32 (`drive.gd`)
 
 Handoff file: `docs/handoffs/movement-duplicates.md`. The duplicates listed in `docs/concepts/movement.md` item 9 (`Drive.settle` against `Animals.freeBody`, `SIDE_MOST` twice, and the rest of that list): one implementation each, without losing behavior (`docs/principles.md` principle 7). `TICKS` identical where it is a pure merge, otherwise before and after lines. Coordinator review from the diffs.
 
