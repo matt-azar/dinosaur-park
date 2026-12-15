@@ -79,8 +79,13 @@ Matt, 21:51 UTC: Codex has shown it knows its way around this codebase, so it ge
 
 ## Codex
 
+Task: codex-29
+Status: ready
+
+**Playtest, item 6 of Matt’s overnight list.** Follow item 6 in full on dellpc, including isolated XDG folders, locked sessions, pictures, clips and ranked findings. Claim `docs/playtest/2026-12-15-codex.md` as the report and handoff and any playtest drivers before editing. Check which missions have landed and list any still pending. For any clear bug fixes in your area, claim files first, run import, quick and relevant tests, then the locked full suite at four jobs.
+
 Task: codex-28
-Status: claimed
+Status: done 2026-12-15 (last work commit bd5d8c6)
 
 **Play as an animal, item 5 of Matt’s overnight list.** Follow that item in full for the two missions, Tyrannosaurus and pig first. Claim the animal controller and test, player, camera, keys and menu, animal steering hooks in Dinosaur and Stock as available, mode and control notes and `docs/handoffs/play-as-animal.md`. Check Grok Build’s claims before editing. Compare Low and Medium pictures, framecost, rendercount and TICKS with no animal played. Run import, quick tier, controller, key, prey, swimming and mission tests and the locked full suite at four jobs. Coordinator review from the diffs.
 
