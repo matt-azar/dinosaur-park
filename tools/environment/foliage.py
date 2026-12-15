@@ -37,7 +37,8 @@ def paint_tree(kind, rng):
         # Overlapping shields where old fronds have fallen away.
         for row in range(-1, 26):
             for x in range(5 * (row % 2), BARK, 10):
-                y = row * 21 + rng.uniform(-2, 2)
+                x += rng.uniform(-1.3, 1.3)
+                y = row * 21 + rng.uniform(-4, 4)
                 stroke([(x - 5, y), (x, y - 9), (x + 5, y), (x, y + 13)], bark[0])
                 stroke([(x - 4, y), (x, y - 8), (x + 4, y), (x, y + 7)], bark[rng.integers(2, 4)])
                 stroke([(x - 4, y), (x, y - 7), (x + 3, y - 1), (x, y - 3)], bark[4])
@@ -52,7 +53,10 @@ def paint_tree(kind, rng):
             )
 
     # Root to tip, with a fold along each midrib. Work in atlas pixels.
-    greens = ["#244e44", "#335f47", "#426f47", "#5a8146", "#799748", "#9aab58"]
+    greens = ["#1d3933", "#274636", "#365536", "#486736", "#63823f", "#90a554"]
+
+    if kind == "conifer":
+        greens = ["#1b332f", "#213e35", "#294b3a", "#3c5a3b", "#566e3e", "#81934e"]
 
     def blade(x, y, dx, dy, width, tone):
         side = width / np.hypot(dx, dy)
@@ -71,7 +75,8 @@ def paint_tree(kind, rng):
 
     for layer in range(2):
         y = 128 + layer * 256
-        stroke([(138, y - 6), (495, y - 1), (495, y + 1), (138, y + 6)], bark[2])
+        base = 6 if kind == "cycad" else 13
+        stroke([(136, y - base), (495, y - 1), (495, y + 1), (136, y + base)], bark[2])
         stroke([(138, y - 4), (489, y), (138, y)], bark[4])
         if kind == "cycad":
             for t in np.linspace(0.965, 0.06, 32):
@@ -83,7 +88,7 @@ def paint_tree(kind, rng):
                         27 + 35 * t,
                         sign * length * rng.uniform(0.88, 1),
                         5.5,
-                        int(1.0 + t * 2.0 + rng.uniform(0, 1)),
+                        int(0.5 + t * 2.0 + rng.uniform(0, 1) + 0.7 * layer),
                     )
             continue
         broad = kind == "broadleaf"
@@ -99,7 +104,7 @@ def paint_tree(kind, rng):
                     for side in (-1, 1):
                         angle = sign * (0.86 + side * rng.uniform(0.5, 1.1))
                         length = rng.uniform(19, 38) if broad else rng.uniform(18, 32)
-                        tone = int(0.25 + 1.4 * t + 1.6 * u + rng.uniform(0, 1) + 0.4 * layer)
+                        tone = int(1.4 * t + 1.5 * u + rng.uniform(0, 1) + 0.9 * layer)
                         blade(
                             x + dx * u,
                             y + sign * span * u,
@@ -117,6 +122,18 @@ def paint_tree(kind, rng):
 
 def radial(angle):
     return np.array([np.cos(angle), 0.0, np.sin(angle)])
+
+
+# Original crown extents in meters from the trunk (-X, +X, -Z, +Z).
+# ParkVisuals derives both the far quad and chunk culling bounds from these.
+CROWNS = {
+    "conifer_a": (2.4061, 2.4061, 2.1690, 2.1690),
+    "conifer_b": (2.2043, 2.2043, 2.2214, 2.2214),
+    "cycad_a": (1.7758, 1.6242, 1.7000, 1.7000),
+    "cycad_b": (1.8340, 1.9028, 1.1776, 1.4608),
+    "broadleaf_a": (3.2156, 3.2156, 2.6894, 2.6894),
+    "broadleaf_b": (1.9427, 1.9427, 2.2441, 2.2441),
+}
 
 
 def ordinary_tree(name, height):
@@ -169,7 +186,11 @@ def ordinary_tree(name, height):
             center = root + out * reach * t + UP * (rise * t + arch * arc)
             for s in (-1, 0, 1):
                 p = center + side * s * width + UP * (roll * width * s - fold * abs(s) * arc)
-                n = UP + out * (1.45 * t - 0.38) + side * (s * 0.85 - roll)
+                # Lower sprays face outward, the upper ones catch more skylight.
+                lift = (root[1] / height - 0.65) * 1.25 + 0.51
+                if kind == "cycad":
+                    lift = 0.59 + 0.46 * rise
+                n = UP * (lift + 0.45 * arc) + out * (1.6 * t - 0.16) + side * (s - roll)
                 vertex(p, n, 137 + 369 * t, 128 + layer * 256 + s * 124)
         grid(start, 2, steps, 1, 1, indices)
         if keep:
@@ -182,10 +203,9 @@ def ordinary_tree(name, height):
                 for a, b in ((start, start + 2), (start + 2, end + 2), (end + 2, end), (end, start)):
                     distant.extend([a, b, peak])
 
-    assert kind in ("cycad", "conifer", "broadleaf") and variant in ("a", "b")
     if kind == "cycad":
         fork = height * (0.37 if second else 0.56)
-        wood([UP * y for y in (0, 0.16, fork * 0.48, fork * 0.86, fork)], [0.36, 0.31, 0.34, 0.29, 0.23])
+        wood([UP * y for y in (0, 0.16, fork * 0.48, fork * 0.86, fork)], [0.39, 0.30, 0.32, 0.26, 0.23])
         for sign in (-1, 1) if second else (0,):
             crown = UP * height * 0.61 + radial(0.1) * sign * 0.52
             wood([UP * fork * 0.8, (UP * fork + crown) * 0.5, crown], [0.23, 0.22, 0.18], 4)
@@ -204,26 +224,30 @@ def ordinary_tree(name, height):
                         k % 2,
                     )
     elif kind == "conifer":
-        wood([UP * height * t for t in (0, 0.04, 0.31, 0.61, 0.95)], [0.29, 0.205, 0.17, 0.135, 0.04])
+        wood([UP * height * t for t in (0, 0.04, 0.31, 0.61, 0.95)], [0.37, 0.235, 0.185, 0.135, 0.04])
         # A spreading umbrella and a taller, tiered spire.
         count = 24 if second else 21
         for i in range(count):
             t = i / (count - 1)
-            y = (0.30 + 0.65 * t**0.80) if second else (0.62 + 0.315 * t**0.68)
+            y = (0.30 + 0.65 * t**0.94) if second else (0.62 + 0.315 * t**0.86)
             reach = (2.15 if second else 2.25) * (1 - 0.70 * t ** (1.2 if second else 3))
             spray(
                 UP * height * y,
                 i * 2.4,
                 reach * rng.uniform(0.86, 1.04),
-                0.08 + t * 0.35 + rng.uniform(-0.15, 0.15),
-                -0.17 + t * 0.43,
-                0.63 * reach,
-                0.29 * reach,
+                0.20 + t * 0.20 + rng.uniform(-0.15, 0.15),
+                0.04 + t * 0.24,
+                0.68 * reach,
+                0.36 * reach,
                 i % 2,
                 i % 6 != 2,
             )
+        # Short, rising shoots close gaps between tiers at eye level.
+        for i in range(5):
+            y = (0.41 if second else 0.65) + i * (0.12 if second else 0.06)
+            spray(UP * height * y, 1.3 + i * 2.4, 1.23 - i * 0.15, 0.77, -0.16, 0.68, 0.22, 0, False)
     else:
-        trunk = 0.21 if second else 0.32
+        trunk = 0.245 if second else 0.36
         lean = radial(0.2) * (0.32 if second else -0.16)
         wood(
             [UP * height * t + lean * s for t, s in [(0, 0), (0.06, 0), (0.28, 1), (0.48, 0.4), (0.8, 1)]],
@@ -235,23 +259,38 @@ def ordinary_tree(name, height):
             out = radial(angle)
             base = UP * height * (0.36 + t * 0.32) + lean * (0.75 - 0.30 * np.sin(np.pi * t))
             reach = (1.0 if second else 1.44) * (1 - 0.76 * t**2)
-            fork = UP * height * (0.57 + t * 0.27) + out * reach + lean
-            wood([base, (base + fork) * 0.5 + out * 0.24 - UP * 0.25, fork], [0.15, 0.109, 0.045], 3)
+            fork = UP * height * (0.555 + t * 0.285) + out * reach + lean
+            elbow = (base + fork) * 0.5 + out * 0.24 - UP * 0.25
+            wood([base, elbow, fork], [0.175, 0.115, 0.047], 3)
             for sign in (-1, 1):
                 spray(
                     fork,
                     angle + sign * (0.86 if i < 4 else 1.98),
                     (1.32 if second else 1.64) * rng.uniform(0.84, 1.13),
                     rng.uniform(-0.04, 0.5),
-                    0.69,
+                    0.52 + 0.18 * np.sin(3.6 * i + sign),
                     1.13 if second else 1.43,
-                    0.40,
+                    0.43 + 0.09 * sign,
                     i % 2,
                     i % 3 != 0 or sign > 0,
                 )
+            if i < 2:
+                # A secondary shoot at the elbow breaks up the bare fork.
+                spray(elbow, angle + 0.82, 1.21, 0.63, 0.28, 0.73, 0.31, 0, False)
             # A smaller fan back across the fork fills the crown from above.
-            spray(fork, angle + np.pi, 1.22 if second else 1.63, 0.4, 0.38, 1.04, 0.33, 1 - i % 2, i == 4)
-    return paint_tree(kind, rng), rows, indices, distant
+            spray(fork, angle + np.pi, 1.22 if second else 1.63, 0.22, 0.45, 1.06, 0.47, 1 - i % 2, i == 4)
+
+    # Fit each side separately to leave the root at the planting point.
+    # Keep the painted lighting normals continuous across the trunk.
+    left, right, back, front = CROWNS[name]
+    vertices = np.array(rows)
+    for axis, negative, positive in ((0, left, right), (2, back, front)):
+        offsets = vertices[:, axis]
+        offsets *= np.where(offsets < 0, -negative / offsets.min(), positive / offsets.max())
+    y = vertices[:, 1]
+    y -= y.min()
+    y *= height / y.max()
+    return paint_tree(kind, rng), vertices.tolist(), indices, distant
 
 
 def giant_tree(source, size):

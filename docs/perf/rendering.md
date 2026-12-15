@@ -200,12 +200,14 @@ The six ordinary textures now match the 512 px square merged layers. A trunk and
 
 | Model | Full triangles before → after | Simple triangles before → after |
 |---|---:|---:|
-| Conifer A | 504 → 406 | 90 → 84 |
-| Conifer B | 542 → 454 | 96 → 96 |
+| Conifer A | 504 → 486 | 90 → 84 |
+| Conifer B | 542 → 534 | 96 → 96 |
 | Cycad A | 652 → 640 | 148 → 116 |
 | Cycad B | 926 → 874 | 204 → 160 |
-| Broadleaf A | 482 → 436 | 96 → 96 |
-| Broadleaf B | 458 → 436 | 82 → 96 |
+| Broadleaf A | 482 → 468 | 96 → 96 |
+| Broadleaf B | 458 → 468 | 82 → 96 |
+
+On dellpc (GTX 1660 Ti, 932 × 1005), `./play --rendercount --rctime --rckinds=trees,nothing --preset=0 --nohud` measured the ordinary trees in `trees merged` at 0.022, 0.113, 0.077, 0.033, 0.035, 0.045 ms before and 0.010, 0.049, 0.030, 0.012, 0.009, 0.023 ms after (overview, exhibit, sweep, low, horizon, walk). Separate `trees near` MultiMeshes measured within 0.005 ms of zero. Every tree group's draw calls matched on Low and Medium. Keep the original tree bounds when rebaking because `ParkVisuals` uses the near mesh box for both the distant quad and chunk culling. These timings measure the dedicated GPU only. The 1–5 ms range on mjapc remains a separate hardware check.
 
 ## Step 9: mipmaps on every model texture (2026-12-13)
 
