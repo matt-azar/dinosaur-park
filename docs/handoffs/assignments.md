@@ -103,7 +103,7 @@ Hints for `Suits:` and for the items you add, not assignments. The coordinator r
 Ranked, top first (coordinator, 2026-12-15 19:00 UTC). Ids `item-N` and the older `pool-N` are all one list.
 
 ### item-9 · a status pane for every agent at once
-State: open
+State: claimed 2026-12-15 · Codex@cloud-35d9
 
 Matt, 2026-12-15 18:50 UTC, said yes to the coordinator's proposal. He wants a terminal view of every agent at once, kept in its own herdr pane beside the run tabs, which show only the local runs. Handoff file: `docs/handoffs/agent-status.md`.
 
