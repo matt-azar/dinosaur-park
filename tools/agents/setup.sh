@@ -12,8 +12,8 @@
 #   - a herdr server, if none answers
 #   - the other machines in herdr's sidebar, and a tab "agent status" in the
 #     workspace dinopark-agents: status.sh, with the other machines' runs
-# Matt's command for all of it is `agents` (agents.sh), which this installs and
-# `agents start` runs. Then run `herdr` on either machine. Running this again updates everything; it
+# Matt's command for all of it is `dinopark-agents` (agents.sh), which this installs and
+# `dinopark-agents start` runs. Then run `herdr` on either machine. Running this again updates everything; it
 # changes no checkout's working tree, and a machine it cannot reach is named at
 # the end. The other machines' part needs ssh without a question: Tailscale may
 # ask for a check in the browser first (`ssh mjapc` once, by hand).
@@ -40,7 +40,9 @@ host_setup() {
 		git -C "$repo" show "origin/dev:tools/agents/$f" > "$tmp/$f" || { fail "no tools/agents/$f on dev"; rm -rf "${tmp:?}"; return 1; }
 	done
 	install -m 755 "$tmp/status.sh" "$tmp/agents.sh" "$home/"
-	mkdir -p "$HOME/.local/bin" && ln -sfn "$home/agents.sh" "$HOME/.local/bin/agents"
+	mkdir -p "$HOME/.local/bin" && ln -sfn "$home/agents.sh" "$HOME/.local/bin/dinopark-agents"
+	# Its name for an hour on 2026-12-15.
+	[ "$(readlink "$HOME/.local/bin/agents")" = "$home/agents.sh" ] && rm "$HOME/.local/bin/agents"
 
 	# herdr before the watcher, so a run the watcher starts at once has its tab.
 	local herdr=0

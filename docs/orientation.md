@@ -150,7 +150,7 @@ Before writing a mechanic, look for one that already does the job and extend it 
 
 | Tool | What it does |
 |---|---|
-| `agents` (`tools/agents/agents.sh`) | Matt's command for the agents on both PCs: what they are doing, `start`, `stop`, `stop now`, `watch` |
+| `dinopark-agents` (`tools/agents/agents.sh`) | Matt's command for the agents on both PCs: what they are doing, `start`, `stop`, `stop now`, `watch` |
 | `tools/agents/setup.sh` | One command that sets up the watcher, herdr and the status pane on `mjapc` and `dellpc`, from either; run it again to update them |
 | `tools/agents/status.sh` | Shared claims, each agent’s latest commit in 24 hours, backlog counts, the next four open items and live watcher runs |
 | `tools/setup.sh` | Godot, Zig, native library, import. `--meshopt` (meshoptimizer for model tools, then `source ~/.config/dinopark/env`), `--speech` (Kokoro voice model), `--all`, `--no-import`, `--no-native` |
