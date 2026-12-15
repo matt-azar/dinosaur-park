@@ -120,3 +120,31 @@ distinct vertex within 0.1 model units. See [the measurements](tooling-review.md
 - Saved type IDs select 12 guest meshes and five staff uniforms (the guards' is the ranger's mesh with another picture, a `"tex"` entry in `Person.TYPES`). Each type shares one textured crowd mesh and one draw call. The budget is 1,600 triangles and 1,100 vertices per type. Run `--peopletest` to check the roster and the seated mesh path.
 - The rigs and albedo atlases live in `assets/people`. `person.gdshader` reads joint influences from each mesh and gait phase and saved look from the MultiMesh instance. The shader blends hips, knees, shoulders, elbows and neck, while the texture supplies faces and clothing details. Leave instance colors enabled and white.
 - `Person.bake` poses these meshes for vehicle occupants and building guests, using the same albedo, skin mask and palette. The crowd renderer and the player use full textures.
+
+## Painted flanks
+
+Codex@dellpc, 2026-12-15, item-16. Edmontosaurus has an ochre and cream
+band over the hip, Allosaurus has swept bars with russet centers, and
+Brachiosaurus has staggered umber patches that narrow up the neck.
+These are color changes only. The creature shader, rig, mesh, normal
+and ORM maps and hit shapes stay the same.
+
+Rebuild from the unpainted installed textures and their matching meshes
+at the claim commit. Start from those sources each time so the pigment
+never accumulates. From the repository root in Bash, run
+
+```bash
+work=$(mktemp -d "$PWD/.godot/hides.XXXXXX") || exit 1
+git archive 96e0d7a assets/models/{hadrosaur,theropod,sauropod}{.glb,_albedo.png} | tar -x -C "$work"
+uv run --with numpy --with scipy --with pillow python tools/rigging/hides.py "$work/assets/models" "$work/result"
+for file in "$work"/result/*.png; do cmp "$file" "assets/models/${file##*/}" || exit 1; done
+```
+
+For a new design, copy the three result PNGs into `assets/models/` in
+place of the comparison and reimport. The bake uses `rig.raster` to find
+each texel's position on the rest mesh. The patterns use Z toward the
+nose and Y above the ground in meters, so the same stroke continues on
+both sides of a UV cut. Check the landmarks again if the mesh changes.
+Compare `--demo --models=walk --turn=1.42` at eye height and from above
+on Low and Medium. Look for breaks over a moving thigh and at the base
+of the neck. Run `tools/test/run_all.sh -k 'rigtest|icontest'`.
