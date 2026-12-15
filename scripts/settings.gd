@@ -132,9 +132,20 @@ func lod_pixels() -> float:
 	return [3.0, 1.5, 1.0, 0.75][clampi(models, 0, 3)]
 
 
+## Render distance by the Render distance setting, in meters (Short through Very far).
+const VIEW_M: Array[float] = [240.0, 380.0, 560.0, 850.0]
+
+
 ## How far the world is drawn, in meters.
 func view_distance() -> float:
-	return [240.0, 380.0, 560.0, 850.0][clampi(view, 0, 3)]
+	return VIEW_M[clampi(view, 0, VIEW_M.size() - 1)]
+
+
+## How far a reserve dinosaur is still stepped every tick. The farthest the
+## game can draw, never the current preset: a graphics setting must not change
+## who lives in steps of three (`Dinosaur.Herd.sim_tick`).
+func sim_view_distance() -> float:
+	return VIEW_M[VIEW_M.size() - 1]
 
 
 ## How far ground clutter reaches, in meters (0 = none).

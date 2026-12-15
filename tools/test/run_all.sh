@@ -388,6 +388,8 @@ tickrest     | SAME 30 144 --resttest --speed=4 --ticks=6000 --unlocked
 tickguests   | SAME 30 144 --guestticks --speed=1 --ticks=2400 --unlocked --spread
 threadguests | SAME 60:--threads=1 60:--threads=8 --showcase --crowd=1500 --ticks=2000 --rowsum
 threadreserve | SAME 60:--threads=1 60:--threads=8 --reserve --stock --stockx=4 --livestock=65 --speed=4 --ticks=2000 --rowsum
+presetpark   | SAME 60:--preset=0 60:--preset=3 --demo --ticks=600 --deterministic
+presetreserve | SAME 60:--preset=0 60:--preset=3 --reserve --stock --ticks=600 --deterministic
 guesttest    | --demo --crowd=150 --guesttest
 migratetest  | --migratetest
 loadtest     | --cells=128 --staged --loadtest

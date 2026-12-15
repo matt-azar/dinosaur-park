@@ -10,10 +10,12 @@ nativetest 32
 tickreserve 30
 tickrates 27
 dinotest 26
+presetreserve 22
 bustest 21
 parktest 21
 titantest 20
 scratch 19
+presetpark 18
 swimpreyres 17
 grasstest 16
 movetest1 16
