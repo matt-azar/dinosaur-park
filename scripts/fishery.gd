@@ -32,6 +32,18 @@ const SHOW_REACH := 80.0      # meters from the camera fish are drawn within
 const FISH_PER_CELL := 0.22   # fish drawn per deep cell of a full patch
 const MOST := 600             # fish drawn at once
 
+## One meter, nose to +Z. Cross sections from the snout through the gill
+## cover and shoulder to the narrow tail stock. Each row gives the center
+## and radii in meters (z, y, width radius, height radius).
+const FISH_SECTIONS := [
+	Vector4(0.455, -0.009, 0.042, 0.039),
+	Vector4(0.345, 0.004, 0.081, 0.093),
+	Vector4(0.235, 0.009, 0.100, 0.123),
+	Vector4(0.065, 0.012, 0.106, 0.132),
+	Vector4(-0.135, 0.009, 0.076, 0.098),
+	Vector4(-0.310, 0.001, 0.031, 0.043),
+]
+
 var clock := 0.0              # game-seconds the fish have known (saved)
 var _stock := {}              # patch -> Vector2(kg then, clock then), only patches fished
 var _cap := {}                # patch -> kilograms at most (cached for `_cap_version`)
@@ -312,47 +324,119 @@ func _deep_cells(p: Vector2i) -> Array:
 	return out
 
 
-## A fish about a meter long, nose to +Z: a body of two cones back to back,
-## a tail fin and a back fin, dark above and pale below (vertex colors).
 static func _fish_mesh() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var back := Color(0.16, 0.2, 0.2)
-	var belly := Color(0.72, 0.74, 0.68)
-	var ring: Array[Vector3] = []
-	var cols: Array[Color] = []
-	for i in 6:
-		var a := TAU * i / 6.0
-		ring.append(Vector3(cos(a) * 0.11, sin(a) * 0.13, 0.05))
-		cols.append(back.lerp(belly, 0.5 - 0.5 * sin(a)))
-	var nose := Vector3(0, 0, 0.5)
-	var tail := Vector3(0, 0, -0.38)
-	for i in 6:
-		var j := (i + 1) % 6
-		_tri(st, nose, ring[j], ring[i], back.lerp(belly, 0.5), cols[j], cols[i])
-		_tri(st, tail, ring[i], ring[j], back.lerp(belly, 0.5), cols[i], cols[j])
-	# Tail fin and back fin, both sides.
-	var fin := back.lerp(belly, 0.2)
-	for side in [1.0, -1.0]:
-		_tri_n(st, tail, tail + Vector3(0, 0.2, -0.16), tail + Vector3(0, -0.2, -0.16), fin, Vector3(side, 0, 0))
-		_tri_n(st, Vector3(0, 0.12, 0.15), Vector3(0, 0.24, -0.08), Vector3(0, 0.1, -0.15), fin, Vector3(side, 0, 0))
+	var back := Palette.DEEP_TEAL.lerp(Palette.SLATE, 0.25)
+	for side: float in [1.0, -1.0]:
+		st.set_smooth_group(0)
+		_fish_body(st, side, back)
+		# Keep the two faces of a thin fin from averaging to a zero normal.
+		st.set_smooth_group(-1)
+		_fish_fins(st, side, back)
+		_fish_head(st, side)
 	st.generate_normals()
+	st.index()
 	return st.commit()
 
 
-static func _tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, ca: Color, cb: Color, cc: Color) -> void:
+static func _fish_body(st: SurfaceTool, side: float, back: Color) -> void:
+	var silver := Palette.SKY_MID.lerp(Palette.BELLY_CREAM, 0.42)
+	var last: Array[Vector3] = []
+	var colors: Array[Color] = []
+	for i in FISH_SECTIONS.size():
+		var s: Vector4 = FISH_SECTIONS[i]
+		var w := side * s.z
+		var ring: Array[Vector3] = [
+			Vector3(0, s.y + s.w, s.x),
+			Vector3(w * 0.74, s.y + s.w * 0.64, s.x),
+			Vector3(w, s.y, s.x),
+			Vector3(w * 0.77, s.y - s.w * 0.68, s.x),
+			Vector3(0, s.y - s.w, s.x),
+		]
+		# Break the jade shoulder into bars above a warm lateral stripe.
+		var shoulder := Palette.SHALLOWS if i % 2 else Palette.JADE
+		var stripe := Palette.HIDE_OCHRE if i >= 2 else silver
+		var paint: Array[Color] = [back, shoulder, stripe, Palette.BELLY_CREAM, Palette.CREAM_PLASTER]
+		for j in 4:
+			# A clean silver edge immediately below the stripe.
+			var upper := silver if j == 2 else paint[j]
+			if i == 0:
+				var lip := Palette.INK if j == 2 else silver
+				_face(st, side, Vector3(0, -0.012, 0.5), ring[j], ring[j + 1], lip, upper, paint[j + 1])
+			else:
+				var bar := j == 1 and i >= 3
+				var start := silver if j == 2 else colors[j]
+				var end := back if bar else upper
+				_face(st, side, last[j], ring[j], last[j + 1], start, end, colors[j + 1])
+				_face(st, side, last[j + 1], ring[j], ring[j + 1], colors[j + 1], upper, paint[j + 1])
+		last = ring
+		colors = paint
+	for j in 4:
+		_face(st, side, last[j], Vector3(0, 0, -0.37), last[j + 1], colors[j], back, colors[j + 1])
+
+
+static func _fish_fins(st: SurfaceTool, side: float, back: Color) -> void:
+	var copper := Palette.HIDE_OCHRE
+	var fin := Palette.UMBER.lerp(Palette.MADDER, 0.4)
+	# Overlap the roots so the shader's tail beat cannot open a gap.
+	var root := Vector3(0, 0, -0.29)
+	var notch := Vector3(0, 0, -0.445)
+	for lobe: float in [1.0, -1.0]:
+		var tip := Vector3(0, lobe * 0.155, -0.54)
+		var edge := Vector3(0, lobe * 0.112, -0.525)
+		_face(st, side, root, Vector3(0, lobe * 0.048, -0.363), tip, back, copper, back)
+		_face(st, side, root, tip, edge, fin, back, fin)
+		_face(st, side, root, edge, notch, copper, fin, copper)
+	var crown := Vector3(0, 0.223, -0.045)
+	var base := Vector3(0, 0.099, -0.035)
+	_face(st, side, base, Vector3(0, 0.135, 0.105), crown, Palette.JADE, back, back)
+	_face(st, side, base, crown, Vector3(0, 0.165, -0.112), Palette.SHALLOWS, back, Palette.JADE)
+	_face(st, side, base, Vector3(0, 0.165, -0.112), Vector3(0, 0.068, -0.16), back, Palette.JADE, back)
+	_face(st, side, Vector3(0, -0.065, -0.16), Vector3(0, -0.126, -0.269), Vector3(0, -0.04, -0.264), copper, fin, fin)
+	# Paired fins sweep out and back. Draw both faces of each.
+	for face: float in [1.0, -1.0]:
+		var joint := Vector3(side * 0.09, -0.031, 0.228)
+		var point := Vector3(side * 0.163, -0.101, 0.046)
+		_face(st, face, joint, point, Vector3(side * 0.137, -0.042, 0.126), fin, fin, copper)
+		_face(st, face, joint, Vector3(side * 0.076, -0.08, 0.193), point, copper, fin, fin)
+		_face(st, face, Vector3(side * 0.043, -0.09, -0.01), Vector3(side * 0.084, -0.153, -0.119), Vector3(side * 0.043, -0.085, -0.09), copper, fin, copper)
+
+
+static func _fish_head(st: SurfaceTool, side: float) -> void:
+	# A dark seam behind the gill cover, tapering toward the throat.
+	var cheek := Vector3(side * 0.105, 0.009, 0.232)
+	var rim := Vector3(side * 0.105, 0.009, 0.249)
+	var seam := Palette.DEEP_TEAL
+	_face(st, side, cheek, rim, Vector3(side * 0.076, 0.083, 0.276), seam, seam, Palette.JADE)
+	_face(st, -side, cheek, rim, Vector3(side * 0.079, -0.071, 0.266), seam, seam, Palette.UMBER)
+	var lip := Vector3(side * 0.045, -0.006, 0.455)
+	var jaw := Vector3(side * 0.045, -0.016, 0.455)
+	_face(st, -side, lip, Vector3(0, -0.012, 0.502), jaw, Palette.INK, Palette.INK, seam)
+	_face(st, -side, jaw, Vector3(side * 0.073, -0.019, 0.374), lip, seam, Palette.INK, Palette.INK)
+
+	# Tilt the iris to follow the narrowing snout.
+	var center := Vector3(side * 0.069, 0.029, 0.366)
+	var across := Vector3(-side * 0.34, 0, 1).normalized()
+	var up := Vector3(-side * 0.34, 1, 0).normalized()
+	for i in 8:
+		var a := TAU * i / 8.0
+		var b := TAU * (i + 1) / 8.0
+		var u := across * cos(a) + up * sin(a)
+		var v := across * cos(b) + up * sin(b)
+		var p := center + u * 0.012
+		var q := center + v * 0.012
+		var gold := Palette.OCHRE_LIGHT
+		_face(st, side, center, p, q, Palette.INK, Palette.INK, Palette.INK)
+		_face(st, side, p, center + u * 0.023, q, gold, Palette.BRASS, gold)
+		_face(st, side, q, center + u * 0.023, center + v * 0.023, gold, Palette.BRASS, Palette.BRASS)
+
+
+## Godot winds front faces clockwise. Mirror the colors with the vertices.
+static func _face(st: SurfaceTool, side: float, a: Vector3, b: Vector3, c: Vector3, ca: Color, cb: Color, cc: Color) -> void:
 	st.set_color(ca)
 	st.add_vertex(a)
-	st.set_color(cb)
-	st.add_vertex(b)
-	st.set_color(cc)
-	st.add_vertex(c)
-
-
-static func _tri_n(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, col: Color, facing: Vector3) -> void:
-	# Fins are drawn from both sides: wind each copy toward its own side.
-	if (b - a).cross(c - a).dot(facing) < 0.0:
-		var t := b
-		b = c
-		c = t
-	_tri(st, a, b, c, col, col, col)
+	st.set_color(cb if side > 0 else cc)
+	st.add_vertex(b if side > 0 else c)
+	st.set_color(cc if side > 0 else cb)
+	st.add_vertex(c if side > 0 else b)
