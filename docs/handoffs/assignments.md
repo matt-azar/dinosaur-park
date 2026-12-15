@@ -81,7 +81,7 @@ Matt, 21:51 UTC: Codex has shown it knows its way around this codebase, so it ge
 ## Codex
 
 Task: codex-39
-Status: ready
+Status: claimed
 
 **Model tooling review.** Follow Matt’s tooling request in the standing mandate. Rank the problems in model creation, rigging, animation and verification with examples from the tools and recent work. Claim `docs/tooling-review.md` and `docs/handoffs/model-tooling-review.md`. Check the commands and file references against dev. Docs only, no game tests required. Queue the highest-priority fix next.
 
