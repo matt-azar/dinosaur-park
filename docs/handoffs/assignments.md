@@ -287,7 +287,7 @@ Living Paleoart sky and light comparisons, `docs/handoffs/paleoart-sky.md`.
 ## Grok Build
 
 Task: grok-30
-Status: ready
+Status: claimed
 
 **grok-30, Matt's open bugs and rules.** Goal: do the three items that are ready, each as written in the queue below, in parallel. They are grok-28 (a reserve's animals stepped the same whatever the camera does, and cheap on Low), grok-22 (vehicles driving through people and buildings), and grok-16 (the stand's name, herbivores eating less grass when the feeders hold enough, and a or an). Run the independent items through subagents (rule 9), and decide yourself how to split them. One handoff with a section per item. Skip an item that waits on another agent's work and take it up in a later batch.
 
