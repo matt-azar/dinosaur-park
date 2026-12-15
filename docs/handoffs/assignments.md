@@ -80,7 +80,7 @@ Matt, 21:51 UTC: Codex has shown it knows its way around this codebase, so it ge
 ## Codex
 
 Task: codex-30
-Status: ready
+Status: claimed
 
 **Close foliage in walk mode.** Follow up the obstructed reserve views in `docs/playtest/2026-12-15-codex.md`. Make leaves near the camera less likely to fill the view in first and third person while preserving distant cover and solid trunks. Rendering only, leave movement and simulation alone. Claim the relevant foliage shaders, `scripts/world/park_visuals.gd` if needed, `docs/art-direction.md` and `docs/handoffs/paleoart-close-foliage.md`. Compare Low and Medium contact sheets, framecost, rendercount and TICKS. Run import, quick, treetest, walktest, scenerytest and the locked full suite at four jobs.
 
