@@ -89,7 +89,9 @@ func _path(q: Vector3) -> Curve3D:
 	return path
 
 
-## A number in 0..1 that is this visitor's own (never the game's RNG).
+## A number in 0..1 that is this visitor's own. `id` is the park guest number
+## (`Visitor._n`), never an instance id (those shift when other objects are
+## allocated) and never the game's RNG.
 static func _own(id: int, salt: int) -> float:
 	return float(absi(hash(Vector2i(id, salt))) % 1000) / 999.0
 
@@ -138,7 +140,7 @@ func _allocate(v: Visitor, use: String, seated_already: bool) -> void:
 	model.scale = v.body_scale
 	add_child(model)
 	var span: Array = DWELL.get(use, [10.0, 15.0])
-	var dwell := lerpf(float(span[0]), float(span[1]), _own(id, 1))
+	var dwell := lerpf(float(span[0]), float(span[1]), _own(v._n, 1))
 	var item := {"walker": model, "posed": null, "pose": pose, "slot": slot, "use": use,
 		"at": at, "yaw": facing, "path": path, "length": path.get_baked_length(),
 		"stage": "in", "dist": 0.0, "stay": dwell,
@@ -147,7 +149,7 @@ func _allocate(v: Visitor, use: String, seated_already: bool) -> void:
 		# Already here when the owner walked in: part of the way through.
 		item.stage = "stay"
 		item.dist = item.length
-		item.stay = dwell * _own(id, 2)
+		item.stay = dwell * _own(v._n, 2)
 	_bodies[id] = item
 	_draw_guest(item)
 

@@ -2440,7 +2440,9 @@ func _circle(pl: Player, dt: float) -> bool:
 	if fire == null or hunger >= Campfire.STARVING:
 		return false
 	_hunt_t = 0.0   # a siege is no chase: it does not tire of it
-	_circle_a += CIRCLE_TURN * dt * (1.0 if get_instance_id() % 2 == 0 else -1.0)
+	# The park number, not the instance id: which way it circles has to be the
+	# same whenever this animal is loaded.
+	_circle_a += CIRCLE_TURN * dt * (1.0 if number % 2 == 0 else -1.0)
 	_repath -= dt
 	if _repath <= 0.0 or _route.is_empty():
 		_repath = 1.2
@@ -2448,7 +2450,7 @@ func _circle(pl: Player, dt: float) -> bool:
 		# cell, or a step further round (it stood still before 2026-12-13).
 		var routed := false
 		for i in CIRCLE_TRIES:
-			var a := _circle_a + float(get_instance_id() % 628) * 0.01
+			var a := _circle_a + float(number % 628) * 0.01
 			var at := Game.map.nearest_walkable(Game.map.world_to_cell(fire.global_position + Vector3(sin(a), 0, cos(a)) * CIRCLE), 1)
 			if at != ParkMap.NO_CELL and _route_to(at):
 				routed = true
