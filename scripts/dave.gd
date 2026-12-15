@@ -172,7 +172,7 @@ func _request(c: Dictionary, q: Dictionary, history: Array[Dictionary]) -> Strin
 		return "research"
 	if _mentions(q, ["mission", "missions"]) or _animal_role(q):
 		return "missions"
-	if _mentions(q, ["view", "views", "camera", "person", "play", "goal", "record", "time"]):
+	if _mentions(q, ["view", "views", "camera", "person", "play", "goal", "record", "time", "eat", "drink", "food", "water"]):
 		var query := _q.to_lower()
 		for mission: Dictionary in Missions.LIST.values():
 			if query.contains(String(mission["title"]).to_lower()):
@@ -2298,8 +2298,37 @@ func _a_survival(q: Dictionary) -> Dictionary:
 
 
 static func _animal_role(q: Dictionary) -> bool:
-	return _mentions(q, ["play", "playing", "played"]) and _mentions(q, ["as"]) and (
-		q["species"] != "" or _mentions(q, ["dinosaur", "dino", "animal", "pig", "goat"]))
+	# The classifier replaces a species name with "dinosaur". Require the
+	# role after "as" so "as much food as a trike" stays a care question.
+	var words: PackedStringArray = q["words"]
+	var i := words.find("as")
+	if i < 0:
+		return false
+	i += 1
+	while i < words.size() and words[i] in ["the", "a", "an", "feral"]:
+		i += 1
+	if i >= words.size() or words[i] not in ["dinosaur", "dino", "animal", "pig", "goat"]:
+		return false
+	return _mentions(q, ["play", "playing", "played"]) or (_mentions(q, ["i", "my"]) and
+		_mentions(q, ["eat", "drink", "food", "water", "hungry", "thirsty", "forage", "view", "camera", "run"]))
+
+
+## A played animal uses its own food and water controls, without the
+## owner's inventory. The pig can root, forage or scavenge on land.
+static func _animal_meal(q: Dictionary, animal: String) -> String:
+	var tips: Array[String] = []
+	if _mentions(q, ["thirst", "thirsty", "drink", "drinking", "water"]):
+		tips.append("Stand still by a freshwater lake or pond. Press %s or %s to drink. Seawater won't work." % [Keys.short("use"), Keys.short("sip")])
+	if _mentions(q, ["food", "hungry", "hunger", "eat", "eating", "forage", "fruit", "meat"]):
+		if animal == "":
+			tips.append("Stand still and press %s to eat. A carnivore needs a carcass. A pig can also root in the grass or eat fruit." % Keys.short("eat"))
+		elif animal == "pig":
+			tips.append("Go ashore and stand still. Face a fruit tree, stand by a carcass or find grass to root in. Press %s to eat." % Keys.short("eat"))
+		elif Stock.KINDS.has(animal):
+			tips.append("Stand still on grass and press %s to graze." % Keys.short("eat"))
+		elif Game.SPECIES.has(animal) and Game.SPECIES[animal]["diet"] == "carnivore":
+			tips.append("Stand still beside a carcass and press %s to eat. Hold it for another mouthful." % Keys.short("eat"))
+	return " ".join(tips)
 
 
 static func _mission_alias(q: Dictionary) -> String:
@@ -2359,8 +2388,12 @@ func _a_missions(q: Dictionary) -> Dictionary:
 	if id != "":
 		var mission := DevEdits.def_of("mission", id)
 		var text := "%s is under Missions on the title screen. %s " % [mission["title"], mission["goal"]]
-		if mission.has("animal") and not times and (_animal_role(q) or _mentions(q, ["camera", "view", "views", "person", "controls", "bars", "move", "run"])):
-			return _say(text + controls)
+		if mission.has("animal") and not times:
+			var meal := _animal_meal(q, mission["animal"])
+			if meal != "":
+				return _say("In %s, you control the animal. %s" % [mission["title"], meal])
+			if _animal_role(q) or _mentions(q, ["camera", "view", "views", "person", "controls", "bars", "move", "run"]):
+				return _say(text + controls)
 		var best := Missions.best(id)
 		return _say(text + ("Your best time is %s." % Missions.time_text(best) if best > 0.0 else "You haven't set a time yet."))
 	if times:
@@ -2371,6 +2404,10 @@ func _a_missions(q: Dictionary) -> Dictionary:
 	if roles:
 		if animals.is_empty():
 			return _say("There are no missions for that animal. Check Missions on the title screen for other roles.")
+		if kind == "":
+			var meal := _animal_meal(q, "")
+			if meal != "":
+				return _say(meal)
 		var missing := "That animal has no mission of its own. " if kind != "" else ""
 		return _say("%sOpen Missions on the title screen and choose %s. %s" % [missing, " or ".join(animals.slice(0, 5)), controls])
 	if _mentions(q, ["list", "which", "many", "available", "all"]):

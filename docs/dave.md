@@ -26,6 +26,7 @@ The Park Manager window has a question box. Type a question and press Enter or c
 | Can I go inside the Fossil Lab? | Whether it has an interior and the controls to enter and leave. |
 | How do I start a mission? | Where to find it and how timing and records work. Dave can explain reserves, seasons and survival from the park too. |
 | Can I play as a dinosaur? | Which missions put you in control of an animal and how to switch views. Ask “What are my best mission times?” to check your records. |
+| How do I drink as a pig? | Where to find fresh water and which keys work while playing as an animal. Ask “How do I eat in The Tables Turn?” for the Tyrannosaurus. |
 
 Dave can follow a change of subject (“And the raptors?”) or a short reference (“What do they eat?”). A new, unrelated question ends that context. The park saves the last three exchanges, including the answers as given. Ask again for fresh figures.
 
