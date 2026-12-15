@@ -69,6 +69,25 @@ const GAITS := {
 }
 static var _shared := {}  # model -> {"scene", "detail"}; "model:variant" -> material
 
+## Drawing only. The hunter clears its route and resets its chase clock
+## while dealing continuous damage. Give that interval discrete bites.
+enum Hunt { NONE, STALK, RUSH, BITE, KILL, FEED }
+# Only the two open-mouth meshes can take a wide hinge motion.
+# Seconds per bite, gape, sideways pull and neck curl in radians.
+const HUNT_STYLE := {
+	"raptor": Vector4(0.59, 0.15, 0.18, 0.22),
+	"theropod": Vector4(0.84, 0.16, 0.15, 0.19),
+	"tyrannosaur": Vector4(1.12, 0.44, 0.12, 0.17),
+	"spinosaur": Vector4(0.92, 0.31, 0.15, 0.14),
+	"crocodilian": Vector4(1.03, 0.12, 0.28, 0.035),
+	"pterosaur": Vector4(0.69, 0.09, 0.07, 0.26),
+}
+var _grip := 0.0
+var _style := Vector4.ZERO
+var _hunt := Hunt.NONE
+var _hunt_s := 0.0
+var _curl := 0.0
+
 var _skel: Skeleton3D
 var _rest_rot: Array[Quaternion] = []   # each bone's rest rotation (local)
 var _grest: Array[Quaternion] = []      # each bone's rest rotation (model space)
@@ -150,6 +169,8 @@ var _neck_w := Vector3(1.0, 0.75, 0.5)
 
 func build(_species: String, data: Dictionary, variant: int) -> void:
 	var model := String(data["model"])
+	_style = HUNT_STYLE.get(model, Vector4.ZERO)
+	_grip = -0.18 if model == "tyrannosaur" or model == "spinosaur" else 0.0
 	_graze_pitch = GRAZE_PITCH.get(model, 0.6)
 	_time = randf() * 10.0
 	_phase = randf() * TAU
@@ -356,6 +377,58 @@ func _neck_weights(model: String) -> Vector3:
 	return Vector3(1.0, clampf((nose - n2.dot(fwd)) / whole, 0.0, 1.0), clampf((nose - hd.dot(fwd)) / whole, 0.0, 1.0))
 
 
+func _hunt_stage(d: Dinosaur, swimming: bool) -> Hunt:
+	if d.state == Dinosaur.State.AMBUSH:
+		return Hunt.RUSH
+	if d.state == Dinosaur.State.HUNT:
+		if d.stalking:
+			return Hunt.STALK
+		# Finish closing even if the prey slips out on the next tick.
+		if _hunt == Hunt.BITE and _hunt_s < _style.x * 0.45:
+			return Hunt.BITE
+		if d._hunt_t == 0.0 and d._menace_t <= 0.0 and (swimming or d._route.is_empty()) \
+				and is_instance_valid(d._target) and d._flat_dist(d._target.position) < d.rush_reach():
+			return Hunt.BITE
+		return Hunt.RUSH
+	if d.state == Dinosaur.State.TO_FOOD or d.state == Dinosaur.State.EAT:
+		if d._food_kind == "carcass" or d._food_kind == "goat":
+			if _hunt == Hunt.BITE or _hunt == Hunt.RUSH or (_hunt == Hunt.KILL and _hunt_s < _style.x):
+				return Hunt.KILL
+			if d.state == Dinosaur.State.EAT:
+				return Hunt.FEED
+	return Hunt.NONE
+
+
+## Pitch, gape, yaw and extra bend at the root of the neck. Counter
+## that bend at the skull so a low stalk keeps the eyes level.
+func _hunt_pose(yaw: float, pitch: float) -> Vector4:
+	var dip := _graze_pitch * 1.22
+	var t := _hunt_s / _style.x
+	var aim := clampf(pitch, -0.15, dip * 0.55)
+	match _hunt:
+		Hunt.STALK:
+			return Vector4(0.28 * dip, 0.0, yaw, _style.w)
+		Hunt.RUSH:
+			return Vector4(aim - 0.12, _style.y * 0.32, yaw, _style.w * 0.45)
+		Hunt.BITE:
+			var phase := fposmod(t, 1.0)
+			var open := smoothstep(0.0, 0.17, phase) * (1.0 - smoothstep(0.23, 0.36, phase))
+			var strike := smoothstep(0.13, 0.34, phase) * (1.0 - smoothstep(0.48, 0.85, phase))
+			var pull := smoothstep(0.34, 0.56, phase) * (1.0 - smoothstep(0.58, 0.95, phase))
+			return Vector4(aim - 0.24 * open + (dip * 0.86 - aim) * strike, _style.y * open + _grip * strike,
+					yaw + _style.z * pull, _style.w * (strike - open) * 0.45)
+		Hunt.KILL:
+			var wrench := sin(t * TAU) * (1.0 - smoothstep(0.55, 1.0, t))
+			return Vector4(dip * (0.84 - 0.5 * sin(t * PI)), _grip, _style.z * 1.6 * wrench, 0.0)
+	# Take hold low, pull up to one side, swallow and reach down again.
+	var phase := fposmod(t * 0.5, 1.0)
+	var grip := smoothstep(0.0, 0.12, phase) * (1.0 - smoothstep(0.15, 0.25, phase))
+	var lift := smoothstep(0.26, 0.51, phase) * (1.0 - smoothstep(0.68, 1.0, phase))
+	var chew := sin(PI * smoothstep(0.53, 0.72, phase))
+	return Vector4(dip * (1.0 - lift * 0.72) - 0.12 * lift, _style.y * (0.44 * grip + 0.22 * chew) + _grip * lift,
+			_style.z * lift * cos(floorf(t * 0.5) * PI), _style.w * (1.0 - lift) * 0.85)
+
+
 ## speed_factor: speed relative to walking. look_yaw: where the head should
 ## turn, relative to the body, in radians. sleeping: lie down.
 func animate(dt: float, speed_factor: float, grazing: bool, look_yaw: float, sleeping: bool, attention := Attention.NEUTRAL, look_pitch := 0.0, floor_y := Callable()) -> void:
@@ -463,7 +536,21 @@ func animate(dt: float, speed_factor: float, grazing: bool, look_yaw: float, sle
 	var want_pitch := 0.0
 	var want_jaw := 0.0
 	var want_yaw := clampf(look_yaw, -0.9, 0.9)
-	if sleeping:
+	var curl := 0.0
+	if _style.x > 0.0:
+		var hunter := get_parent() as Dinosaur
+		var stage := _hunt_stage(hunter, attention == Attention.SWIM) if hunter != null else Hunt.NONE
+		if stage != _hunt:
+			_hunt = stage
+			_hunt_s = 0.0
+		_hunt_s += dt
+	if _hunt != Hunt.NONE:
+		var pose := _hunt_pose(want_yaw, look_pitch)
+		want_pitch = pose.x
+		want_jaw = pose.y
+		want_yaw = pose.z
+		curl = pose.w
+	elif sleeping:
 		want_pitch = _graze_pitch * 0.8
 		want_yaw = 0.0
 	elif attention == Attention.INVESTIGATE:
@@ -491,7 +578,7 @@ func animate(dt: float, speed_factor: float, grazing: bool, look_yaw: float, sle
 		elif absf(look_yaw) < 0.01:
 			# Walking: it looks where it is turning to before the body gets there.
 			want_yaw = clampf(turn_rate * 0.45, -0.5, 0.5)
-	if not sleeping and not grazing and attention != Attention.INVESTIGATE and attention != Attention.BROWSE:
+	if _hunt == Hunt.NONE and not sleeping and not grazing and attention != Attention.INVESTIGATE and attention != Attention.BROWSE:
 		# Looking at something above or below it (positive: down).
 		want_pitch += look_pitch
 	if _contact > 0.0:
@@ -505,9 +592,11 @@ func animate(dt: float, speed_factor: float, grazing: bool, look_yaw: float, sle
 	want_jaw += 0.4 * jolt
 	want_jaw = lerpf(want_jaw, 0.62 + sin(_time * 30.0) * 0.03, roaring)
 	want_yaw = want_yaw * (1.0 - roaring) + sin(_time * 7.0) * 0.06 * roaring
-	_head_pitch = lerpf(_head_pitch, want_pitch, minf(1.0, dt * (3.0 + roaring * 6.0 + jolt * 20.0)))
-	_jaw_open = lerpf(_jaw_open, want_jaw, minf(1.0, dt * 10.0))
-	_head_yaw = lerpf(_head_yaw, want_yaw, minf(1.0, dt * 4.0))
+	var hunting := _hunt != Hunt.NONE
+	_curl = lerpf(_curl, curl, minf(1.0, dt * 12.0))
+	_head_pitch = lerpf(_head_pitch, want_pitch, minf(1.0, dt * ((14.0 if hunting else 3.0) + roaring * 6.0 + jolt * 20.0)))
+	_jaw_open = lerpf(_jaw_open, want_jaw, minf(1.0, dt * (24.0 if hunting else 10.0)))
+	_head_yaw = lerpf(_head_yaw, want_yaw, minf(1.0, dt * (14.0 if hunting else 4.0)))
 	_neck_yaw = lerpf(_neck_yaw, _head_yaw, minf(1.0, dt * 1.6))
 	_tilt = lerpf(_tilt, -_head_yaw * 0.25 - roll * 0.8, minf(1.0, dt * 3.0))
 	# A turn reaches the shoulders first and the tail later. Once the pace
@@ -551,9 +640,9 @@ func animate(dt: float, speed_factor: float, grazing: bool, look_yaw: float, sle
 		var neck_at := hips_yaw + y1 + y2 * _neck_w.y + y3 * _neck_w.z
 		want = Vector2(float(bend_of.call(1, neck_at)) - neck_at, float(bend_of.call(2, tail_at)) - tail_at)
 	_fence = _fence.move_toward(want, dt * FENCE_TURN)
-	_turn(_neck1, Quaternion.from_euler(Vector3(_head_pitch * 0.45 + _neck_lag.x, y1 + _fence.x, 0)))
+	_turn(_neck1, Quaternion.from_euler(Vector3(_head_pitch * 0.45 + _curl + _neck_lag.x, y1 + _fence.x, 0)))
 	_turn(_neck2, Quaternion.from_euler(Vector3(_head_pitch * 0.35, y2, 0)))
-	_turn(_head, Quaternion.from_euler(Vector3(_head_pitch * 0.2 - _neck_lag.x, y3, _tilt)))
+	_turn(_head, Quaternion.from_euler(Vector3(_head_pitch * 0.2 - _curl - _neck_lag.x, y3, _tilt)))
 	_turn(_jaw, Quaternion(Vector3.RIGHT, _jaw_open))
 	for i in _tail.size():
 		_turn(_tail[i], Quaternion.from_euler(Vector3(tail_pitch[i], tail_yaw[i] + (_fence.y if i == 0 else 0.0), 0)))

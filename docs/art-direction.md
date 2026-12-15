@@ -118,6 +118,7 @@ Colors are sRGB. Large surfaces (ground, walls, roofs, foliage, hides, clothes) 
 
 ### Animals and people in the world
 
+- **Hunting** (Matt’s request, 2026-12-15, codex-27, timing by Codex pending review). Keep the gaze steady and the neck low on approach. Lift into the rush, draw back, strike down and pull sideways. At a kill, give the head one stronger twist before taking and lifting mouthfuls on alternating sides. `DinoModel.HUNT_STYLE` sets the rhythm and range per hunter. Let the narrow beak stab quickly and the broad crocodilian head swing farther. Only Tyrannosaurus and Spinosaurus have open mouths in the mesh. Keep the other four jaw movements small to avoid stretching the face. Check the `HUNT` lines from `godot --headless --path . tools/rigging/check.tscn`.
 - **Dinosaurs:** painted hides with plausible natural patterns (countershading, broken stripes, mottling) in the hide colors. Small display colors (crests, throats, wattles) may use the accent colors. A clear pattern of light and dark so each species reads from the strategy camera.
 - **Guests:** a mix of the clothes colors per person, so a crowd reads as a soft mottle, not as confetti.
 - **Staff:** khaki with deep teal, one uniform look for the whole outpost, each kind told apart by a small accent.

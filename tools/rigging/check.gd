@@ -11,6 +11,8 @@ var failures := 0
 func _ready() -> void:
 	for species: String in Game.SPECIES:
 		check_species(species)
+		if Game.SPECIES[species].diet == "carnivore":
+			check_hunt(species)
 	print("RIGTEST %s (%d species, %d failures)" % ["PASS" if failures == 0 else "FAIL", Game.SPECIES.size(), failures])
 	get_tree().quit(0 if failures == 0 else 1)
 
@@ -310,3 +312,62 @@ func check_switch(species: String, animal: DinoModel, sk: Skeleton3D) -> void:
 		push_error("%s jumped when foot placement ended" % species)
 	print("SWITCH %-15s hips %.1f%%, feet %.1f%% (walking %.1f%%) of hip height per frame" % [species, hips * 100.0, switched * 100.0, walking * 100.0])
 	animal.position = Vector3.ZERO
+
+
+## Drive the real pose inputs without advancing the simulation. A watch
+## sweep must yield to the stalk even with the prey straight ahead.
+func check_hunt(species: String) -> void:
+	var d := Dinosaur.new()
+	add_child(d)
+	d.data = Game.SPECIES[species]
+	d.growth = 1.0
+	var prey := Dinosaur.new()
+	add_child(prey)
+	d._target = prey
+	var a := DinoModel.new()
+	d.add_child(a)
+	a.build(species, d.data, 0)
+	a.set_size(d.size())
+	d.state = Dinosaur.State.HUNT
+	d.stalking = true
+	d._route.append(Vector3.BACK * 20.0)
+	const DT := 1.0 / 60.0
+	for i in 60:
+		a.animate(DT, 0.5, false, 0.0, false, DinoModel.Attention.WATCH)
+	var low := a._head_pitch > 0.02 and absf(a._head_yaw) < 0.01 and a._curl > 0.02
+	d.stalking = false
+	for i in 45:
+		a.animate(DT, 2.4, false, 0.0, false)
+	var rush := a._jaw_open > 0.02 and a._head_pitch < 0.0
+	d._route.clear()
+	var gape := 0.0
+	var shut := false
+	var jaw := a._skel.get_bone_pose_rotation(a._jaw)
+	for i in 90:
+		a.animate(DT, 0.0, false, 0.0, false)
+		gape = maxf(gape, jaw.angle_to(a._skel.get_bone_pose_rotation(a._jaw)))
+		if gape > 0.03 and a._jaw_open < 0.01:
+			shut = true
+	prey.dead = true
+	d.state = Dinosaur.State.TO_FOOD
+	d._food_kind = "carcass"
+	a.animate(DT, 0.0, false, 0.0, false)
+	d.state = Dinosaur.State.EAT
+	var pull := 0.0
+	var high := INF
+	var deep := -INF
+	for i in 240:
+		a.animate(DT, 0.0, true, 0.0, false)
+		if a._hunt == DinoModel.Hunt.KILL:
+			pull = maxf(pull, absf(a._head_yaw))
+		elif a._hunt == DinoModel.Hunt.FEED:
+			deep = maxf(deep, a._head_pitch)
+			high = minf(high, a._head_pitch)
+	d.state = Dinosaur.State.DRINK
+	a.animate(DT, 0.0, true, 0.0, false)
+	print("HUNT %s low=%s rush=%s gape=%.3f shut=%s pull=%.3f lift=%.3f" % [species, low, rush, gape, shut, pull, deep - high])
+	if not low or not rush or not shut or pull < 0.04 or deep - high < 0.15 or a._hunt != DinoModel.Hunt.NONE:
+		failures += 1
+		push_error("%s missed a hunting pose" % species)
+	d.free()
+	prey.free()
