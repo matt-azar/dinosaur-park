@@ -1,6 +1,6 @@
 # Low's slow frames on the showcase
 
-Status: open
+Status: done
 
 grok-21, carried on as grok-29 after the 15:38 UTC stop. The 1% low on Low is still under 30 fps on `mjapc` after grok-11. Two parts: a first-time stall of 113–173 ms, almost always in the sweep, on a frame that also poses the herd for about 5 ms; and, apart from that stall, a slowest 1% of frames at 35–40 ms.
 
@@ -140,7 +140,7 @@ What the warm-up before `8653ac1` could not see, and so could still compile on t
 
 ## Tests
 
-Import: `godot --headless --path . --import` (no script errors), again after the 90 m cap. Quick tier: `TMPDIR=$HOME/.cache/dinopark-agents/tmp/grok tools/test/run_all.sh -q -j 2` — 17 of 17 passed in 2 min 52 s (`run.oICxbp`), and again 17 of 17 in 2 min 39 s after the cap (`run.X6NceS`) and 17 of 17 in 2 min 40 s after taking the cap back (`run.JkSOxx`). The full suite waits until this note is finished. NVIDIA commands from the first run (suite was not idle):
+Import: `godot --headless --path . --import` (no script errors), again after the 90 m cap. Quick tier: `TMPDIR=$HOME/.cache/dinopark-agents/tmp/grok tools/test/run_all.sh -q -j 2` — 17 of 17 passed in 2 min 52 s (`run.oICxbp`), and again 17 of 17 in 2 min 39 s after the cap (`run.X6NceS`) and 17 of 17 in 2 min 40 s after taking the cap back (`run.JkSOxx`). Full suite: `TMPDIR=$HOME/.cache/dinopark-agents/tmp/grok flock ~/.cache/dinopark-agents/suite.lock tools/test/run_all.sh -j 4` — 122 of 122 passed in 9 min 6 s (`run.nEnd1T`). NVIDIA commands from the first run (suite was not idle):
 
 ```sh
 BASE=~/.cache/dinopark-agents/grok-21/nvidia
