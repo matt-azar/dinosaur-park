@@ -46,3 +46,24 @@ For the corresponding simulation checks, use the scene flags without the camera 
 | Grand Garden | 3.21 → 2.99 | 3.48 → 3.72 |
 
 Run `tools/test/run_all.sh -j 4 -k 'outposttest|drivetest|walktest|viewtest|interiortest|balloontest|scenerytest'` for the related gameplay checks.
+
+## Close planting in the three small gardens
+
+Codex@dellpc, 2026-12-15, pending Matt’s review. The Topiary Garden has pairs of new leaves on the clipped dinosaur and corner shrubs. The Flower Garden has four curved bands of heather, cream, ochre and madder around the sundial. The Fountain Garden has a shorter bed of rose and cream flowers in each corner. Keep the center and the approaches clear. The original bowl height still sets the spray.
+
+`tools/environment/gardens.tscn` bakes the additions into each existing material. It samples a pale patch of the original limestone for the vertex colors. Recheck those coordinates and the bed heights if replacing a source model. The far level keeps the original index list. No placement or care code changes.
+
+To rebuild from the packed models before item-13, run the following from the project root after setup. Use the usual isolated user folders and GPU lock for the icon run.
+
+```sh
+src="$(mktemp -d)"
+for key in topiary flower_garden garden; do
+    git show "1f77d83:assets/environment/$key.res" > "$src/$key.res"
+done
+godot --headless --path . tools/environment/gardens.tscn -- "$src"
+timeout 20m flock ~/.cache/dinopark-agents/gpu.lock ./play --demo --bakeicons --only=topiary,flower_garden,garden
+godot --headless --path . --import
+tools/test/run_all.sh -j 3 -k 'scenerytest|icontest'
+```
+
+On the GTX 1660 Ti, the first instance of each kind in the showcase at eye level (local camera at 2, 1.65, 3.1 m) kept one draw on Low. Medium with shadows kept three draws for the topiary and two for each flower bed model. The full meshes grew from 4,452 to 6,248 triangles for Topiary, 5,000 to 7,600 for Flower and 6,000 to 7,300 for Fountain. Distant triangles stayed at 1,500, 1,600 and 1,498 respectively. See the paired views in `~/.cache/dinopark-agents/shots/item-13/` (suffix 0 Low, 1 Medium).

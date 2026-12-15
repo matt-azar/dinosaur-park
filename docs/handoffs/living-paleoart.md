@@ -22,6 +22,7 @@ Status: open (the style guide is done; the build-out runs as Codex and Grok Buil
 - codex-16 (walk-in rooms, 2026-12-14 local) reused the fal furniture set. No new charges. Estimated running total remains $22.49 of $50.
 - codex-25 (giant sequoia, 2026-12-15) adds one $0.08 reference and one estimated $0.375 mesh at the codex-5 rate. Estimated running total about $22.95 of $50.
 - codex-26 (ordinary trees, 2026-12-15) adds three $0.08 references and up to four $0.375 meshes (one interrupted request) at the codex-5 rate. Estimated running total about $24.69 of $50.
+- item-13 (Codex@dellpc, 2026-12-15) used the three installed gardens. No fal charges. Estimated total stays about $24.69 of $50.
 
 ## Tests
 - Docs only, no tests.
