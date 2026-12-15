@@ -130,7 +130,7 @@ Living Paleoart sky and light comparisons, `docs/handoffs/paleoart-sky.md`.
 ## Grok Build
 
 Task: grok-9
-Status: ready
+Status: claimed
 
 **Task: the engine experiment's baseline, step 1 only (Matt, 2026-12-15 02:41 UTC: yes to the "First session" of `docs/engine-experiment.md`).** Handoff file: `docs/handoffs/engine-baseline.md`. Area for your `ACTIVE.md` line: "Engine experiment baseline". **First, close grok-8.** Its run ended at 20:08 ET (exit 1: it waited in the background for Codex's suite and its tool stopped after 600 s), with `3ddb4c5` and `222896b` pushed and the full suite and close-out not done; the coordinator removed its stale claim. Pull, rebuild, run the full suite once with the default (checked) library under the suite lock (Local and cloud), fix what fails in grok-8's files, then set `docs/handoffs/checked-native.md` to `Status: done` and grok-8's status line to `done` in one push. Then the baseline below, under a new claim.
 
