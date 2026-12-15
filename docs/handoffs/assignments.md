@@ -79,7 +79,7 @@ Matt, 21:51 UTC: Codex has shown it knows its way around this codebase, so it ge
 ## Codex
 
 Task: codex-23
-Status: ready
+Status: claimed
 
 **Interface touches from Matt’s overnight list, item 1.** Fill the leftmost triangle on the 2x and 4x fast-forward icons and give the title screen’s start menu forest green buttons. Record the chosen green. Claim `scripts/ui/icon_button.gd`, `scripts/ui/title.gd`, `scripts/ui/ui_kit.gd` if needed, `docs/art-direction.md` and `docs/handoffs/paleoart-interface-touches.md`. Compare contact sheets at the supported UI scales, framecost, rendercount and TICKS. Run import, quick tier, titletest, menutest, hovertest and the locked full suite at four jobs.
 
