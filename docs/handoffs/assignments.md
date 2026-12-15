@@ -265,7 +265,7 @@ Living Paleoart sky and light comparisons, `docs/handoffs/paleoart-sky.md`.
 ## Grok Build
 
 Task: grok-29
-Status: ready
+Status: claimed
 
 **grok-29, finish grok-21 (Low's slow frames on the showcase) from where its run stopped.** grok-21's run ended at 15:38 UTC (2026-12-15, exit 1) after 2 h 20 min, when Grok's two-hour wait for a background timing run on the Intel UHD 630 ran out (that run had hung; see the GPU rule in "Local and cloud": foreground, `timeout`, one at a time). Its measurements are pushed (`666c1ff`, `c0d6095`, `6912d99`, in `docs/handoffs/low-tail.md`). Its untested code is in your clone's stash ("grok-21-wip"; a copy in `~/.cache/dinopark-agents/grok-21-wip/tracked.patch`): the livestock and fish shaders compiled under the loading screen and again when the benchmark applies a preset, the way grok-11 did the glide (`scripts/benchmark.gd`, `scripts/livestock.gd`, `scripts/sim.gd`, `scripts/util/shader_warm.gd`, +136 -6). Re-add your claim line, pull the latest `dev`, `git stash pop`, test it, and carry on with grok-21's text below. What the run found on the UHD 630: the 113 ms sweep stall was not in the measured frames; the steady cost on Low is the GPU at about 18.7 ms a frame; cold 52.1 fps with a 1% low of 28.5, warm 51.2 fps with 24.5, pulled down by one 73 ms sweep frame and one 188 ms walk frame, both engine time. Push each step before the next long run.
 
