@@ -94,7 +94,7 @@ Living Paleoart sky and light comparisons, `docs/handoffs/paleoart-sky.md`.
 ## Grok Build
 
 Task: grok-8
-Status: ready
+Status: claimed
 
 **Task: a checked native library for the tests, so asserts fire.** Handoff file: `docs/handoffs/checked-native.md`. Area for your `ACTIVE.md` line: "Checked native build".
 
