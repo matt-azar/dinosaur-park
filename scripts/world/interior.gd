@@ -7,7 +7,7 @@ extends Node3D
 ## interiors cost the park's frame rate nothing. The room stands far below
 ## the island (DEPTH), under its building; the camera's reach is cut short
 ## while inside (CameraRig), so nothing of the park is drawn, and
-## main._update_sky lights it evenly (Game.indoors).
+## main._update_sky supplies the ambient light (Game.indoors).
 ##
 ## Rooms come from a shared set (ROOMS: type -> room key): the same furniture
 ## kit in another arrangement and color, one mesh in the interior material
@@ -97,6 +97,7 @@ var staff: Array[Employee] = []
 var uses: Array[Dictionary] = []
 var _blocks: Array[Rect2] = []
 var _mb: MeshBuilder
+var _shade: MeshBuilder
 var places: Array[Dictionary] = []
 var _guests: InteriorGuests
 ## Where hotel guests take the lift to their rooms (INF: no lift here).
@@ -301,6 +302,7 @@ func _build() -> void:
 	half = Vector2(size.x, size.z) * 0.5
 	height = size.y
 	_mb = MeshBuilder.new()
+	_shade = MeshBuilder.new()
 	_shell(info)
 	call("_room_" + key)
 	var mi := MeshInstance3D.new()
@@ -310,6 +312,14 @@ func _build() -> void:
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 	_mb = null
+	for e in staff:
+		_contact(e.position, Vector2(0.42, 0.28))
+	var shadows := MeshInstance3D.new()
+	shadows.mesh = _shade.commit()
+	shadows.material_override = Looks.soft()
+	shadows.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(shadows)
+	_shade = null
 	if building.data.has("serves") or key == "clinic":
 		_guests = InteriorGuests.new()
 		_guests.setup(self)
@@ -323,7 +333,12 @@ func _shell(info: Dictionary) -> void:
 	var hd := half.y
 	var h := height
 	var wall: Color = info["wall"]
+	var clean := key in ["clinic", "restroom", "lab", "hatchery"]
+	if info.get("wall_mat") != "wood":
+		wall = wall.lerp(Palette.CREAM_PLASTER, 0.22 if clean else 0.55)
 	var dado: Color = info["dado"]
+	if not VenueDesign.themed(building.type):
+		dado = dado.lerp(Palette.DEEP_TEAL if clean or dado.b > dado.r else Palette.STAINED_TIMBER, 0.42)
 	mb.mat = MATS[info["floor_mat"]]
 	mb.quad(Vector3(-hw, 0, -hd), Vector3(hw, 0, -hd), Vector3(hw, 0, hd), Vector3(-hw, 0, hd), info["floor"], Vector3.UP)
 	var wall_mat: int = MATS[info.get("wall_mat", "plaster")]
@@ -333,30 +348,55 @@ func _shell(info: Dictionary) -> void:
 		var b := corners[(i + 1) % 4]
 		var inward := -((a + b) * 0.5).normalized()
 		var up := Vector3.UP
-		mb.mat = Tex.S_WOOD if wall_mat == Tex.S_WOOD else Tex.S_PLAIN
+		mb.mat = Tex.S_TILE if clean else Tex.S_WOOD
 		mb.quad(a, b, b + up * 0.95, a + up * 0.95, dado, inward)
 		mb.mat = wall_mat
 		mb.quad(a + up * 0.95, b + up * 0.95, b + up * h, a + up * h, wall, inward)
-		# A rail between the two, and a skirting board.
+		# Stiles, a brass picture rail and the shadow line under the cornice.
+		mb.mat = Tex.S_WOOD
 		mb.mat = Tex.S_PLAIN
 		var mid := (a + b) * 0.5 + inward * 0.02
 		var along := (b - a).length()
 		var xf := Building._wall(mid, inward)
+		var bays := ceili(along / 1.25)
+		for j in bays:
+			var x := along * (float(j) / bays - 0.5)
+			_lbox(xf, Vector3(x, 0.52, -0.006), Vector3(0.052, 0.83, 0.026), dado.darkened(0.16), MeshBuilder.NO_BACK)
+		_lbox(xf, Vector3(0, 1.014, 0), Vector3(along, 0.018, 0.046), Palette.BRASS, MeshBuilder.NO_BACK)
+		_lbox(xf, Vector3(0, h - 0.12, 0), Vector3(along, 0.15, 0.075), WOOD_DARK, MeshBuilder.NO_BACK)
+		_lbox(xf, Vector3(0, h - 0.07, 0.04), Vector3(along, 0.085, 0.09), WOOD, MeshBuilder.NO_BACK)
 		mb.add_box(xf * Building._at(Vector3(0, 0.97, 0)), Vector3(along, 0.07, 0.04), dado.darkened(0.25), MeshBuilder.NO_BACK)
 		mb.add_box(xf * Building._at(Vector3(0, 0.06, 0)), Vector3(along, 0.12, 0.03), dado.darkened(0.35), MeshBuilder.NO_BACK | MeshBuilder.NO_BOTTOM)
 	mb.mat = Tex.S_PLASTER
 	mb.quad(Vector3(-hw, h, -hd), Vector3(hw, h, -hd), Vector3(hw, h, hd), Vector3(-hw, h, hd), Color(0.93, 0.92, 0.88), Vector3.DOWN)
-	# Ceiling lights: bright panels in a shallow frame.
-	mb.mat = Tex.S_PLAIN
-	var nx := maxi(1, roundi(hw / 2.2))
-	var nz := maxi(1, roundi(hd / 2.2))
-	if info.get("lights", "panel") != "panel":
-		nx = 0
-	for ix in nx:
-		for iz in nz:
-			var p := Vector3((ix + 0.5) / nx * 2.0 * hw - hw, h - 0.05, (iz + 0.5) / nz * 2.0 * hd - hd)
-			mb.add_box(Building._at(p), Vector3(1.3, 0.1, 0.5), Color(0.5, 0.5, 0.5), MeshBuilder.NO_TOP)
-			mb.add_box(Building._at(p - Vector3(0, 0.055, 0)), Vector3(1.2, 0.02, 0.4), Color(1.6, 1.58, 1.45), MeshBuilder.NO_TOP)
+	# Keep the hanging fixtures in the dining rooms and cabin.
+	var nx := maxi(1, roundi(hw / 1.9))
+	var nz := maxi(1, roundi(hd / 1.9))
+	if info.get("lights", "panel") == "panel":
+		mb.mat = Tex.S_WOOD
+		for ix in range(1, nx):
+			_box(Vector3(hw * (2.0 * ix / nx - 1.0), h - 0.065, 0), Vector3(0.13, 0.13, hd * 2), WOOD, MeshBuilder.NO_TOP)
+		for ix in nx:
+			for iz in nz:
+				var p := Vector3((ix + 0.5) / nx * 2.0 * hw - hw, h, (iz + 0.5) / nz * 2.0 * hd - hd)
+				if clean or h < 3.0:
+					mb.mat = Tex.S_METAL
+					mb.add_cylinder(Building._at(p - Vector3.UP * 0.08), 0.3, 0.34, 0.08, 16, Palette.ENAMEL)
+					mb.add_cylinder(Building._at(p - Vector3.UP * 0.1), 0.29, 0.3, 0.02, 16, Palette.BRASS)
+					mb.mat = Tex.S_PLAIN
+					mb.add_sphere(Building._at(p - Vector3.UP * 0.09), Vector3(0.26, 0.105, 0.26), 16, 6, Palette.CLOUD_LIT)
+				else:
+					_pendant(p - Vector3.UP * minf(h - 2.4, 1.2), Palette.ENAMEL)
+	# One pool per wing, offset toward the visitor so faces catch the key.
+	var wings := 2 if key in ["hq", "lobby"] else 1
+	for i in wings:
+		var lamp := OmniLight3D.new()
+		lamp.position = Vector3(hw * (0.5 if i else -0.5) if wings == 2 else -hw * 0.19, minf(h - 0.45, 3.4), hd * 0.31)
+		lamp.light_color = Palette.FOAM if clean else Palette.PLATE_PAPER
+		lamp.light_energy = 0.85 if key != "cabin" else 0.52
+		lamp.omni_range = hd + 2.1
+		lamp.omni_attenuation = 0.65
+		add_child(lamp)
 	# The way out: a half-glazed door in the front wall, with daylight in its pane.
 	var door := Building._wall(Vector3(0, 0, hd), Vector3.FORWARD)
 	Building._door_at(mb, door, 1.1, 2.15, dado.darkened(0.2), TRIM, false)
@@ -374,7 +414,27 @@ func _shell(info: Dictionary) -> void:
 
 func _block(p: Vector3, size: Vector2, yaw := 0.0) -> void:
 	var s := Vector2(size.y, size.x) if absf(sin(yaw)) > 0.5 else size
+	if p.y < 0.1:
+		_contact(p, s)
 	_blocks.append(Rect2(Vector2(p.x, p.z) - s * 0.5, s).grow(WALL - 0.08))
+
+
+## One translucent surface for the whole room. Feather the footprint out
+## past the feet, just above the thickest carpet. No shadow map on Low.
+func _contact(p: Vector3, size: Vector2) -> void:
+	var center := Vector3(p.x, 0.026, p.z)
+	var ink := Color(Palette.DEEP_TEAL.lerp(Palette.VIOLET_SHADE, 0.4).darkened(0.55), 0.52)
+	var inner := Vector3(size.x, 0, size.y) * 0.42
+	var outer := inner + Vector3(0.24, 0, 0.24)
+	const CORNERS := [Vector3(-1, 0, -1), Vector3(1, 0, -1), Vector3(1, 0, 1), Vector3(-1, 0, 1)]
+	for i in 4:
+		var a: Vector3 = CORNERS[i]
+		var b: Vector3 = CORNERS[(i + 1) % 4]
+		_shade.tri(center, center + inner * a, center + inner * b, ink)
+		var first := _shade.colors.size()
+		_shade.quad(center + inner * a, center + inner * b, center + outer * b, center + outer * a, ink)
+		for j in [2, 4, 5]:
+			_shade.colors[first + j] = Color(ink, 0.0)
 
 
 func _box(p: Vector3, size: Vector3, col: Color, skip := 0) -> void:
@@ -571,12 +631,17 @@ func _board(p: Vector3, into: Vector3, w: float, h: float, base := Color(0.62, 0
 
 
 func _rug(p: Vector3, size: Vector2, col: Color) -> void:
-	_mb.mat = Tex.S_CANVAS
-	_box(p + Vector3(0, 0.01, 0), Vector3(size.x, 0.02, size.y), col, MeshBuilder.NO_BOTTOM)
-	_box(p + Vector3(0, 0.014, 0), Vector3(size.x - 0.3, 0.02, size.y - 0.3), col.lightened(0.15), MeshBuilder.NO_BOTTOM)
+	_mb.mat = Tex.S_PLAIN
+	_box(p + Vector3(0, 0.008, 0), Vector3(size.x, 0.016, size.y), col.darkened(0.35), MeshBuilder.NO_BOTTOM)
+	_box(p + Vector3(0, 0.012, 0), Vector3(size.x - 0.24, 0.016, size.y - 0.24), Palette.BRASS, MeshBuilder.NO_BOTTOM)
+	_box(p + Vector3(0, 0.016, 0), Vector3(size.x - 0.32, 0.016, size.y - 0.32), col, MeshBuilder.NO_BOTTOM)
+	for side: float in [-1.0, 1.0]:
+		for i in 7:
+			var at := p + Vector3((i - 3) * (size.x - 0.55) / 7.0, 0.024, side * (size.y * 0.5 - 0.28))
+			_mb.add_box(Building._yaw(at, PI / 4), Vector3(0.095, 0.002, 0.095), Palette.KHAKI, MeshBuilder.NO_BOTTOM)
 
 
-## A sofa `w` wide, its seat toward local +Z.
+## A sofa with the seat toward local +Z.
 func _sofa(p: Vector3, yaw: float, w: float, col: Color) -> void:
 	var xf := Building._yaw(p, yaw)
 	_mb.mat = Tex.S_PLAIN
@@ -1015,9 +1080,11 @@ func _partition(a: Vector3, b: Vector3, col: Color, y0 := 0.0, h := -1.0, thick 
 func _pendant(p: Vector3, shade := Color(0.86, 0.66, 0.3), r := 0.3) -> void:
 	_mb.mat = Tex.S_METAL
 	_box(Vector3(p.x, (p.y + height) * 0.5 + 0.1, p.z), Vector3(0.03, height - p.y - 0.2, 0.03), Color(0.2, 0.18, 0.16))
-	_mb.add_cylinder(Building._at(p), r, r * 0.35, 0.24, 12, shade)
+	_mb.add_cylinder(Building._at(p), r, r * 0.35, 0.24, 16, shade)
+	_mb.add_cylinder(Building._at(p + Vector3.UP * 0.24), r * 0.24, r * 0.2, 0.07, 12, Palette.BRASS)
+	_mb.add_cylinder(Building._at(p), r * 1.02, r * 1.02, 0.025, 16, Palette.BRASS, false)
 	_mb.mat = Tex.S_PLAIN
-	_mb.add_cylinder(Building._at(p + Vector3(0, -0.012, 0)), r * 0.8, r * 0.8, 0.012, 10, Color(1.7, 1.5, 1.05))
+	_mb.add_cylinder(Building._at(p + Vector3(0, -0.012, 0)), r * 0.9, r * 0.9, 0.012, 16, Palette.CLOUD_LIT)
 
 
 ## A ring of lamps on chains: the middle of a tall room.
@@ -1773,7 +1840,7 @@ func _room_hq() -> void:
 	_art("island_map", Vector3(dave.x, 1.5, -hd + 0.06), 0.0)
 	for x: float in [-0.65, 0.65]:
 		_art("visitor_chair", dave + Vector3(x, 0, 1.25), PI)
-	_carpet(dave + Vector3(0, 0, 0.7), Vector2(3.4, 2.6))
+	_rug(dave + Vector3(0, 0, 0.7), Vector2(3.4, 2.6), Palette.MADDER.darkened(0.3))
 	uses.append({"at": dave + Vector3(0, 0, 1.0), "prompt": "look over %s's list" % Manager.NAME, "do": "window:manager", "reach": 1.2})
 	var desk := Vector3(-1.8, 0, 1.4)
 	var desk_size := _art("reception_desk", desk, 0.0)
@@ -1796,7 +1863,7 @@ func _room_hq() -> void:
 	_window(Vector3(-hw + 2.4, 2.0, hd), Vector3.FORWARD, 1.6, 1.2)
 	# --- The owner's office ---
 	var ox := (px + hw) * 0.5
-	_carpet(Vector3(ox + 0.35, 0, -0.7), Vector2(3.6, 3.2))
+	_rug(Vector3(ox + 0.35, 0, -0.7), Vector2(3.6, 3.2), Palette.MADDER.darkened(0.3))
 	var top := _art("owner_desk", OFFICE_DESK, -PI * 0.5).y
 	_block(OFFICE_DESK, Vector2(2.0, 1.0), PI * 0.5)
 	var seat := OFFICE_DESK + Vector3(1.0, 0, 0)
@@ -1843,7 +1910,12 @@ func _room_hq() -> void:
 func _office_wall(x: float, door_z: float, w: float) -> void:
 	var info: Dictionary = ROLES[key]
 	var wall: Color = info["wall"]
+	var clean := key in ["clinic", "restroom", "lab", "hatchery"]
+	if info.get("wall_mat") != "wood":
+		wall = wall.lerp(Palette.CREAM_PLASTER, 0.22 if clean else 0.55)
 	var dado: Color = info["dado"]
+	if not VenueDesign.themed(building.type):
+		dado = dado.lerp(Palette.DEEP_TEAL if clean or dado.b > dado.r else Palette.STAINED_TIMBER, 0.42)
 	var t := 0.16
 	var z0 := door_z - w * 0.5
 	var z1 := door_z + w * 0.5
@@ -1864,14 +1936,6 @@ func _office_wall(x: float, door_z: float, w: float) -> void:
 		_box(Vector3(x, 1.15, z), Vector3(t + 0.06, 2.3, 0.08), WOOD_DARK)
 	_box(Vector3(x, 2.33, door_z), Vector3(t + 0.06, 0.08, w + 0.08), WOOD_DARK)
 	_caption("Owner", Vector3(x - t * 0.5 - 0.04, 2.6, door_z), 0.9, -PI * 0.5, 0.1)
-
-
-## A carpet: a deep red field inside a dark border and a thin gold line.
-func _carpet(p: Vector3, size: Vector2) -> void:
-	_mb.mat = Tex.S_PLAIN
-	_box(p + Vector3(0, 0.008, 0), Vector3(size.x, 0.016, size.y), Color(0.16, 0.12, 0.1), MeshBuilder.NO_BOTTOM)
-	_box(p + Vector3(0, 0.012, 0), Vector3(size.x - 0.24, 0.016, size.y - 0.24), Color(0.62, 0.48, 0.24), MeshBuilder.NO_BOTTOM)
-	_box(p + Vector3(0, 0.016, 0), Vector3(size.x - 0.32, 0.016, size.y - 0.32), Color(0.4, 0.12, 0.1), MeshBuilder.NO_BOTTOM)
 
 
 ## A fal model (tools/environment/office_props.py) standing at `p`, turned by `yaw`. Returns its size

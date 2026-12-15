@@ -89,6 +89,7 @@ Colors are sRGB. Large surfaces (ground, walls, roofs, foliage, hides, clothes) 
 
 - **Animals:** true to current scientific reconstructions, with muscle, fat and soft tissue (no shrink-wrapped skull and ribs), each species' own integument. Proportions are never exaggerated for effect.
 - **Buildings:** the 1990s expedition outpost, simple readable masses, straight true walls. No signposts or floating lettering: a building says what it is by its own shape.
+- **Rooms** (Codex, 2026-12-14, pending review). Carry stained timber and brass trim inside. Frame cream walls with a darker lower panel. Pool the light on the working side of the room, with a cooler wash in clinics and labs. Feather cool contact shadows under furniture and staff on every preset.
 - **People:** real proportions, simple clothes in the clothes colors, faces kept simple.
 - **Silhouettes over triangles:** low-poly models with smooth shading are fine. What matters is a clear silhouette from the strategy camera and in first person.
 
