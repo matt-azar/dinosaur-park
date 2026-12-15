@@ -988,6 +988,7 @@ func _build_status(root: Control) -> void:
 	_clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_clock.mouse_filter = Control.MOUSE_FILTER_STOP
 	_guests = _button(row, "", func() -> void: _toggle_window("park"), "")
+	_guests.mouse_entered.connect(_refresh_guests_tip)
 	_rating = _button(row, "", func() -> void: _toggle_window("feedback"), "Park rating. Click to see why guests rate the park the way they do.")
 	if Game.reserve:
 		# No money, guests or rating in a reserve: the animals are the count.
@@ -4520,7 +4521,8 @@ func _process(delta: float) -> void:
 		# A mission's clock sits under the status bar: the messages go below it.
 		var clock := Game.in_mission() and Game.mission.status != "editing"
 		_messages.position.y = 108.0 if clock else 92.0
-		_guests.tooltip_text = guests_tooltip() + "\n\nClick for ticket price and details."
+		if _guests.is_hovered():
+			_refresh_guests_tip()
 		if _window.visible and not UiKit.reading_tip(_window_body, 1.0):
 			_fill_window()
 
@@ -4595,6 +4597,11 @@ func _watch_fps(delta: float) -> void:
 	if avg < 40.0:
 		_fps_advised = true
 		Game.post("The game is running at about %d fps. A lower graphics preset (Menu > Graphics) will make it smoother." % roundi(avg), "warn")
+
+
+## Building the report can measure every exhibit. Only do that for a reader.
+func _refresh_guests_tip() -> void:
+	_guests.tooltip_text = guests_tooltip() + "\n\nClick for ticket price and details."
 
 
 ## Explains how many guests can come and how fast, for the Guests counter.

@@ -70,10 +70,13 @@ func _look() -> void:
 		397:
 			# The map's header (overlay list, Larger) shows only while pointed at.
 			var shown := hud._map_head.visible
-			_move(Vector2(800, 450))
+			_result("idle guest report", hud._guests.tooltip_text.is_empty())
+			_move(_rect(hud._guests).get_center())
 			_result("map header", shown)
 		402:
 			_result("map header hides", not hud._map_head.visible)
+			_result("guest report on hover", hud._guests.tooltip_text.begins_with("Guests in the park:"))
+			_move(Vector2(800, 450))
 			hud.open_window("goals")   # shorter than the usual height (after --scrolltest's last look)
 		407:
 			# The window is only as tall as what it holds, up to the usual height.

@@ -85,3 +85,7 @@ Matt (2026-12-15): "The UI panes in general feel too intrusive", then "rounded c
 ## Build instructions in tiled windows (Codex, 2026-12-15)
 
 The build bar shifts left to leave space for the corner tools. Its instruction panel wraps at the nearer window edge with a 10 px margin in interface units. Short hints keep their natural width. Hud measures only when the text or layout changes. The last check of `--demo --scrolltest --hovertest` selects Paths at 932 × 1005 and checks that the panel fits and the instructions wrap.
+
+## Guests counter (Codex@mjapc, 2026-12-15)
+
+The count updates every frame. Entering the button builds its tooltip immediately, then the one-second timer refreshes it while hovered. An idle HUD no longer asks `ParkSim.report()` to measure exhibits. Park & Tickets and the command-line report still request current figures directly. The suite's `scrolltest` checks the counter before and after pointing at it.
