@@ -46,8 +46,8 @@
 # the tests load that copy. bin/ is refreshed as the ReleaseFast library that
 # ./play, the exports and the desktop and web builds load (NO_BUILD=1 skips
 # that refresh). FAST=1 runs the whole suite on that ReleaseFast library.
-# dinotest times a native loop against a wall-clock budget that ReleaseSafe
-# misses when other tests run beside it, so that one test always loads bin/.
+# dinotest measures livestock step costs against the budgets for the shipped build,
+# so that one test always loads bin/.
 # The class cache is then refreshed when it is missing or any .gd file is
 # newer than it (godot --import). NO_BUILD does not skip that: a new
 # class_name needs no new library, and a stale cache makes every test print a
@@ -411,8 +411,7 @@ run_one() {
 	local home="$RUN_HOME/$name"
 	mkdir "$home" || return 1
 	export XDG_DATA_HOME="$home/data" XDG_CONFIG_HOME="$home/config" XDG_CACHE_HOME="$home/cache"
-	# dinotest's crowd step has to stay under 20 ms. ReleaseSafe's checks put it
-	# over that when the suite runs several tests at once, so it loads bin/.
+	# Keep dinotest on the same release library with or without FAST=1.
 	local path=$PROJECT
 	if [ "$name" = dinotest ] && [ -z "${FAST:-}" ]; then path=.; fi
 	local engine=("$GODOT" --headless --path "$path")

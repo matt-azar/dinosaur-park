@@ -740,10 +740,7 @@ func _check_herds(feeder: Building) -> void:
 	stock._acc = 2.0
 	stock._step(0.0)
 	_check(stock.count() == Livestock.CEILING and stock.next_release(feeder) < 0.0 and stock.birth(stock.animals[0]) == 0, "at %d the feeders stop and nothing is born" % Livestock.CEILING)
-	var t0 := Time.get_ticks_usec()
-	for i in 120:
-		stock._step(1.0 / 60.0)
-	var per := (Time.get_ticks_usec() - t0) / 120.0
+	var per := _stock_cost(120, "crowded")
 	var walking := 0
 	for a in stock.animals:
 		if a.speed > 0.05:
@@ -759,15 +756,8 @@ func _check_herds(feeder: Building) -> void:
 			walking2 += 1
 	print("STOCKCOST let out on one spot %.0f us a frame (%d walking), two minutes on %.0f us (%d walking)" % [per, walking, settled, walking2])
 	print("STOCKTEST herd %.0f m, pigs %.0f m, led %.0f m, %d kids, %d animals step in %.0f us a frame" % [spread, pig_spread, moved, kids.size(), stock.count(), per])
-	# As played: the camera over them, the far ones in turns.
 	stock.coarse = true
-	var worst := 0.0
-	var t2 := Time.get_ticks_usec()
-	for i in 240:
-		var f0 := Time.get_ticks_usec()
-		stock._step(1.0 / 60.0)
-		worst = maxf(worst, float(Time.get_ticks_usec() - f0))
-	var played := (Time.get_ticks_usec() - t2) / 240.0
+	var played := _stock_cost(240, "as played")
 	var g0 := Time.get_ticks_usec()
 	stock._rebuild_grid()
 	var g1 := Time.get_ticks_usec()
@@ -778,8 +768,8 @@ func _check_herds(feeder: Building) -> void:
 	for a in stock.animals:
 		if a.near_camera:
 			shown += 1
-	print("STOCKCOST as played: %d animals, %d in view, %.0f us a frame, worst frame %.0f us" % [stock.count(), shown, played, worst])
-	_check(per < 20000.0 and played < 8000.0, "a thousand animals in one crowd cost under 8 ms a frame as played (%.0f us; every one every frame %.0f us)" % [played, per])
+	print("STOCKCOST as played: %d animals, %d in view, %.0f us a frame" % [stock.count(), shown, played])
+	_check(per < 20000.0 and played < 8000.0, "a thousand animals cost under 8 ms as played (%.0f us) and 20 ms when crowded (%.0f us)" % [played, per])
 	var biggest := 0
 	var sizes := {}
 	for a in stock.animals:
@@ -1254,6 +1244,38 @@ func _check_wild(feeder: Building, ground: Vector2i) -> void:
 	print("STOCKTEST wild: rebate $%d of $%d, caught in %.0f s" % [off, kitchens, took])
 	for a in stock.animals.duplicate():
 		a.remove()
+
+
+# Linux reports the calling thread's CPU time in nanoseconds before the
+# first space. Like /proc/self/cmdline, this file reports a length of zero.
+func _thread_cpu_ns() -> int:
+	var f := FileAccess.open("/proc/thread-self/schedstat", FileAccess.READ)
+	if f == null:
+		return 0
+	return f.get_buffer(128).get_string_from_ascii().get_slice(" ", 0).to_int()
+
+
+func _stock_cost(steps: int, label: String) -> float:
+	# Run the movement jobs on this thread too, so its CPU time includes
+	# every row but excludes time other tests took the processor.
+	var threads := Sim.threads
+	Sim.set_threads(1)
+	var stock := Game.livestock
+	var worst := 0
+	var start_ns := _thread_cpu_ns()
+	var start_us := Time.get_ticks_usec()
+	for i in steps:
+		var frame := Time.get_ticks_usec()
+		stock._step(1.0 / 60.0)
+		worst = maxi(worst, Time.get_ticks_usec() - frame)
+	var wall := float(Time.get_ticks_usec() - start_us) / steps
+	var end_ns := _thread_cpu_ns()
+	Sim.set_threads(threads)
+	var cpu := start_ns > 0 and end_ns > start_ns
+	var cost := (end_ns - start_ns) / (1000.0 * steps) if cpu else wall
+	print("STOCKCOST %s budget: %.0f us %s per step, wall mean %.0f us, worst %d us" % [
+		label, cost, "CPU" if cpu else "wall", wall, worst])
+	return cost
 
 
 func _run_stock(seconds: float) -> void:

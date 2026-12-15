@@ -4,8 +4,9 @@ Status: open
 ## Done
 
 - `bebed65` claimed the render count exit, livestock timing and suite checks.
-- Render count now frees its off-tree Benchmark in `_exit_tree`, including when the window closes early.
+- `2a7a2a2` Render count now frees its off-tree Benchmark in `_exit_tree`, including when the window closes early.
 - The timing subagent traced `stock_move` to `jobs.each` and reviewed how to count all its work on one thread. Read-only, no separate measurements.
+- Dinotest now measures both livestock loops on the calling thread. The test logs CPU and elapsed time and restores the previous thread count after each loop.
 
 ## Measured
 
@@ -17,14 +18,24 @@ On dellpc, `./play --verbose -- --rendercount --rcquick --preset=1 --nohud` unde
 
 ReleaseFast before the timing change, means in microseconds per step (crowded, as played). Alone 10,307 and 551. With nativetest and nativeshow at -j 3, 11,038 and 611. The reported 23.7 ms failure did not recur in these runs.
 
+After, same 1,000 animals, 764 walking after release. Means in microseconds per step.
+
+| Run | Crowded CPU | Crowded elapsed | As played CPU | As played elapsed |
+| --- | ---: | ---: | ---: | ---: |
+| Alone | 10,527 | 10,594 | 654 | 656 |
+| Three tests on CPU 0 | 11,663 | 35,524 | 724 | 1,924 |
+
 ## Choices made
 
 - Keep the camera helper outside the tree so its own benchmark never starts. Its owner handles cleanup, with no changes to game shutdown.
+- Keep every step and the strict means below 20,000 and 8,000 us. Repeating a loop in place would give later samples a dispersed herd. Use Linux thread CPU time and run movement jobs on that thread only while measuring so no worker cost escapes the clock. Use elapsed time if the counter is missing or stalls. Keep the shipped ReleaseFast library and existing TESTS line.
 
 ## Tests
 
 Baseline quick 17/17. Baseline dinotest alone and `FAST=1 tools/test/run_all.sh -j 3 -k '^(dinotest|nativetest|nativeshow) '` passed. Render count import, both verbose exits and quick (17/17) passed.
 
+Timing import, standalone dinotest and quick (17/17) passed. Forced contention with `FAST=1 taskset -c 0 tools/test/run_all.sh -j 3 -k '^(dinotest|nativetest|nativeshow) '` passed 3/3.
+
 ## Left
 
-Check the livestock step budgets under contention and check the full suite for other exit leaks.
+Check the full suite for other exit leaks. The artificial one-spot release has one very expensive step (1.19 seconds elapsed even alone). This is a mean cost guard, not a hitch limit. Livestock simulation changes are outside this task.
