@@ -80,7 +80,7 @@ Matt, 21:51 UTC: Codex has shown it knows its way around this codebase, so it ge
 ## Codex
 
 Task: codex-31
-Status: ready
+Status: claimed
 
 **Path furnishings.** Follow the outdoor furnishings audit in `docs/art-direction.md`. Improve the lamp, bin and bollard at walking distance while retaining their batching and placement. Claim the relevant models and their tools, `scripts/entities/building.gd` for the lamp and bin, `scripts/world/bollards.gd`, the art note and `docs/handoffs/paleoart-path-furnishings.md`. Compare Low and Medium contact sheets, framecost, rendercount and TICKS. Run import, quick, bollardtest, scenerytest, walktest and the locked full suite at four jobs.
 
