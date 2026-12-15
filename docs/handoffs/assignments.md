@@ -86,7 +86,7 @@ Matt, 21:51 UTC: Codex has shown it knows its way around this codebase, so it ge
 ## Codex
 
 Task: codex-42
-Status: ready
+Status: claimed
 
 **Hunting pose sheet.** Do the pose sheet part of item 3 in `docs/tooling-review.md`. Reuse the rig test's hunting sequence and actual animation, show fixed side and front samples for the six hunters and compare jaw angle with lower-lip motion relative to the skull. Report mesh limitations. Leave game code, installed assets and tuning unchanged. Claim `tools/rigging/{check.gd,pose_sheet.gd,pose_sheet.gd.uid}`, `docs/models.md`, `docs/tooling-review.md` and `docs/handoffs/hunt-poses.md`. Check pictures under the GPU lock, import, run quick, rigtest and locked full suites.
 
