@@ -6,7 +6,7 @@ The original coordinate system is converted to +Z forward. Dimensions in `prepar
 
 The vehicle cabins and observation decks combine trimmed exteriors with shared runtime geometry in `RideModels`. The fitting step clips both mesh resolutions at the same sills and rooflines. The dome has a separate transparent glazing surface. The balloon envelope is aligned to the burner collar. Run `godot --headless tools/environment/check_interiors.tscn` after importing to check the actual sightlines and the moving passenger camera.
 
-The ordinary trees use solid trunks and folded, painted boughs. Giants use intersecting cutout layers bent to the sampled depth of the original textured mesh. The park merges ordinary trees by chunk and draws giants in MultiMeshes. Both drop to a simpler mesh before switching to one camera-facing quad per tree. All eight installed tree meshes (the six trees and, since 2026-12-10, the two giant trees) supply the distant tree atlas. Each has eight azimuths and three elevations with color, coverage and object-space normals.
+All eight trees use intersecting cutout layers bent to the sampled depth of the original textured mesh. The park merges ordinary trees by chunk and draws giants in MultiMeshes. Both drop to a simpler mesh before switching to one camera-facing quad per tree. All eight installed tree meshes (the six trees and, since 2026-12-10, the two giant trees) supply the distant tree atlas. Each has eight azimuths and three elevations with color, coverage and object-space normals.
 
 To rebuild, use Python with NumPy, SciPy, Pillow and the meshoptimizer shared library (tested at commit `a225a57`), then run Godot from the project root. Set `MESHOPT_LIBRARY` to the shared library path if it is outside the system search path. The original environment source archive contains the dense GLBs with 1K source maps, plus the 34 original reference images in `models/refs`. A standalone post mesh is included in `derived/high_post.glb`. The rebuild uses its reference photograph.
 
@@ -44,7 +44,7 @@ godot --headless --import
 
 ## One command (2026-12-12)
 
-`tools/environment/model.py` runs the whole route below for one or more names: the reference, the mesh, the fitter for the model's kind (`prepare.py` for buildings, decorations and giant trees, `livestock.py`, `vulture.py`, `rifle.py`, `camp_props.py`, `office_props.py`, `tools/rigging/fit.py` for dinosaurs), `clean.py` for buildings that should have it, the import, `pack.gd`, the distant tree atlas for giant trees, and the sources copied to the project files (`art-sources/`, `art-refs/`, office furniture under `office/`; an existing different file is kept unless `--replace`). The kind comes from `generate.py`'s sets. Each step is skipped when its output is there, so running the same command again carries on; by default it stops after the reference so it can be looked at before the mesh is paid for (`--yes` goes straight through). Before the first run, put the subject in `prompts.json` and the size in the fitter's table (`SPECS` in `prepare.py`); it says what is missing. `--only`, `--redo`, `--turns`, `--flip`, `--no-clean`, `--dry-run`: see its header. It needs `tools/setup.sh --meshopt` once. The stage is `/mnt/project-files/fal-stage/` in a cloud thread. People and the dinosaurs' rigging have more steps; it stops after the fit and prints them.
+`tools/environment/model.py` runs the whole route below for one or more names: the reference, the mesh, the fitter for the model's kind (`prepare.py` for buildings, decorations and trees, `livestock.py`, `vulture.py`, `rifle.py`, `camp_props.py`, `office_props.py`, `tools/rigging/fit.py` for dinosaurs), `clean.py` for buildings that should have it, the import, `pack.gd`, the distant tree atlas for trees, and the sources copied to the project files (`art-sources/`, `art-refs/`, office furniture under `office/`; an existing different file is kept unless `--replace`). The kind comes from `generate.py`'s sets. Each step is skipped when its output is there, so running the same command again carries on; by default it stops after the reference so it can be looked at before the mesh is paid for (`--yes` goes straight through). Before the first run, put the subject in `prompts.json` and the size in the fitter's table (`SPECS` in `prepare.py`); it says what is missing. `--only`, `--redo`, `--turns`, `--flip`, `--no-clean`, `--dry-run`: see its header. It needs `tools/setup.sh --meshopt` once. The stage is `/mnt/project-files/fal-stage/` in a cloud thread. People and the dinosaurs' rigging have more steps; it stops after the fit and prints them.
 
 Fence gate leaves (2026-12-13, `gate_slide` and `gate_slide_high`, `GATES` in `generate.py`, which asks for the leaf alone, front on, with no posts, fence or rail): they go through `office_props.py` like furniture (1.9 m wide, about 1,200 and 1,500 triangles) and `Gates` stretches each to a fence section's width and the fence's height. The high one needs the 9:16 reference to come out tall. Sources under `office/` in the project files.
 
@@ -96,20 +96,23 @@ godot --headless --script tools/environment/pack.gd -- "$stage/goat.json" "$stag
 
 ## Ordinary trees (Codex, 2026-12-14)
 
-Rebuild all six from the project root with NumPy, SciPy and Pillow. `prepare.py` supplies the heights, `foliage.py` draws the bark and sprays and builds both levels from the same vertices. No source GLBs or paid calls are needed. Export to a separate directory so the forest baker cannot overwrite the fitted mesh JSON files.
+The ordinary trees use the giants’ textured GLB route. Give the wider trees square references. Inspect each reference before ordering its mesh. For a rebake from existing GLBs, start at the fit step. Keep the stage separate from the exported views so the two sets of JSON files stay intact.
 
 ```sh
-stage=$(mktemp -d)
-mkdir "$stage/views"
-for name in conifer_a conifer_b cycad_a cycad_b broadleaf_a broadleaf_b; do
-    python tools/environment/prepare.py "$stage" "$name" || exit 1
+stage=/absolute/path/to/stage
+set -- conifer_a conifer_b cycad_a cycad_b broadleaf_a broadleaf_b
+python3 tools/environment/model.py --stage "$stage" --only ref "$@"
+# Inspect "$stage"/refs/*.jpg before continuing.
+python3 tools/environment/model.py --stage "$stage" --only mesh "$@"
+python3 tools/environment/model.py --stage "$stage" --only fit --redo fit "$@"
+godot --headless --path . --import
+for name in "$@"; do
+    godot --headless --script tools/environment/pack.gd -- "$stage/$name.json" || exit 1
 done
-godot --headless --import
-godot --headless --script tools/environment/pack.gd -- "$stage"/*.json
-godot --headless --script tools/landscape/export_trees.gd -- "$stage/views"
-python tools/landscape/forest.py "$stage/views"
-godot --headless --import
+python3 tools/environment/model.py --stage "$stage" --only atlas conifer_a
 ```
+
+The last command exports all eight installed trees and bakes the shared forest atlases once. Keep the original crown bounds in `foliage.py` so chunk culling and the distant quads agree with earlier parks. Check with `tools/test/run_all.sh -j 4 -k treetest`.
 
 ## Giant trees and decorations (2026-12-10)
 

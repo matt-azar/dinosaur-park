@@ -18,6 +18,7 @@ Status: open (the style guide is done; the build-out runs as Codex and Grok Buil
 ## fal spend
 - This thread: $0. Matt added $50 on 2026-12-14 for the art identity. Each fal task logs its own spend in its handoff; the coordinator tells Matt when the total passes $25.
 - codex-5 (buildings, 2026-12-14): $19.30 (49 references at $0.08, 41 meshes at $0.375). Running total for the art identity: $19.30 of $50.
+- codex-15 (ordinary trees, 2026-12-14 local) adds an estimated $3.19, including the rejected bare fig. Seven references at $0.08 and seven meshes at the codex-5 rate of $0.375 bring the estimated running total to $22.49 of $50. The fal estimator has no quote for this mesh endpoint.
 
 ## Tests
 - Docs only, no tests.
