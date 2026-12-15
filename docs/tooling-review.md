@@ -1,0 +1,79 @@
+# Model tooling review
+
+Codex, 2026-12-15, for Matt’s tooling request. Reviewed `dev` at `973a691`. The order below weighs silent failures and lost work first, then how often a problem slows an artist down. These are recommendations. The measurements come from offline checks in this clone or the named earlier work.
+
+**Fix the generation result first.** A failed mesh can look like a successful build to both the caller and the next person resuming it. This affects every generated model. The first fix needs no new service, paid job or change to the game.
+
+## 1. Make failures stop the build and preserve the last good files
+
+In [generate.py](../tools/environment/generate.py), the thread loop prints each exception and returns success. [model.py](../tools/environment/model.py) checks the exit code in `Run.sh`. Its later missing-GLB check catches an absent file on a full build, but skips a mesh-only run and accepts an old GLB on a failed redo.
+
+Reproduced from the project root with a fresh empty directory. The absent reference URL stops the worker before it can submit a job. Use only a new empty stage for this check.
+
+```sh
+stage=$(mktemp -d "$PWD/.godot/review.XXXXXX") || exit 1
+uv run --offline python tools/environment/model.py --stage "$stage" --only mesh broadleaf_c
+echo "$?"
+```
+
+Observed `broadleaf_c FAILED FileNotFoundError`, then `Done` and exit 0. The ordinary-tree recipe in [the environment README](../tools/environment/README.md) uses this exact step. In codex-26 the first willow lost its hanging leaves and the artist kept the rejected pair and tried again. That was a visual rejection. It illustrates why the identity of each attempt matters.
+
+- Collect failures across the batch, name every failed asset and exit nonzero. Keep successful siblings. Stop the wrapper before any later step for a failed name.
+- `fetch` downloads straight to the final path. A short transfer can leave a partial file that passes the wrapper’s existence check. Download beside the destination, validate the result, then replace it. Treat the reference JPEG and its URL as a pair. On failure preserve the old pair or leave the stage explicitly incomplete.
+- Test offline with missing inputs, mixed results, interrupted downloads and failed redos over good files. Check exit status, diagnostics, unchanged prior bytes and absence of downstream calls. A successful fixture should deliver the original bytes unchanged.
+
+## 2. Make a single dinosaur fit lead to a single usable rig
+
+The [fitter](../tools/rigging/fit.py) writes `rig-sources/Ankylosaurus.glb`. The wrapper looks for `ankylosaurus.json` to decide whether to skip fitting. It then prints a command that binds **every** model. In a stage with only that animal, [rig.py](../tools/rigging/rig.py) starts by opening `Edmontosaurus.glb`. Passing `ankylosaurus` as a filter would silently select zero entries. The key in `FILES` is `ankylosaur`.
+
+Checked the printed plan with the same stage as above.
+
+```sh
+uv run --offline python tools/environment/model.py --stage "$stage" --dry-run --only fit ankylosaurus
+```
+
+Resolve the source stem to the existing runtime key once, check the actual fitted path, print the filtered bind command and reject unknown keys before writing. Test all four generated species against `fit.SPECS` and `rig.FILES`. Keep the eight original sources optional for a single-species bind.
+
+For a repeatable local comparison without dense sources, run on copies. The output directory doubles as the input for `--rerig`.
+
+```bash
+out=$(mktemp -d "$PWD/.godot/rig.XXXXXX") || exit 1
+cp assets/models/ankylosaur{.glb,_albedo.png,_normal.png,_orm.png} "$out/"
+uv run --offline --with numpy --with scipy --with pillow python tools/rigging/rig.py --rerig "$out" ankylosaur
+```
+
+I compared that output to the installed model with `rig.read_mesh`. All three PNGs matched byte for byte. All 120,000 indices and 26,060 UV pairs matched exactly. Maximum absolute component differences were 1.19e-7 m for positions and 1.43e-8 for normals. The GLB bytes differed. A regression check should also compare the joint hierarchy, inverse binds, weights by joint and sampled clips with explicit tolerances. The geometry comparison alone says nothing about those.
+
+## 3. Show what moves on the skin during a pose
+
+[check.tscn](../tools/rigging/check.tscn) already measures gait symmetry, planted feet on grades, braking and transitions. Keep those checks. [check_hunt](../tools/rigging/check.gd) drives a real Dinosaur through the sequence and measures jaw rotation and head motion. A rotating bone can pass while the mouth stays closed. [Codex-27](handoffs/living-paleoart.md) reported that four of six hunter models lacked a separate lower jaw. The lineup in [main.gd](../scripts/main.gd) offers walk, run, graze, sleep, roar and idle. An unknown mode falls through to idle.
+
+Add a pose sheet to the rig scene using the same sequence as the test. Capture side and front views at fixed samples for stalk, rush, greatest opening, closure, pull and feed. Drive [DinoModel.animate](../scripts/entities/dino_model.gd) so the sheet includes smoothing and the actual layered motion. Pair each image with jaw angle and displacement of marked lower-lip vertices relative to the skull. Show a closed mesh as a modeling limitation. Do not tune the animation to make the angle larger just to pass.
+
+For binding, overlay `rig.skeleton` and the four weights from `bind` on the rest mesh. The fitter divides the lowest 4% on each side into front and hind samples even for a biped. Check for empty groups and label the estimates by anatomy before suggesting `FEET` landmarks. Compare a biped and a quadruped. Run `tools/test/run_all.sh -j 4 -k rigtest` after import. The visual check still needs an artist to judge silhouette and contact.
+
+## 4. Make resume decisions follow the inputs
+
+A new reference can leave an old mesh in place, and a new mesh can leave old fit JSON. `--redo fit` can replace a JPEG while [clean.py](../tools/environment/clean.py) still remembers its name in `cleaned.json`. Even `--redo clean` omits the cleaner’s `--force`. The archive check in `model.save` treats equal sizes as equal contents.
+
+Record input and output hashes and fit options in the stage. Invalidate dependent results when their inputs change. Stop for explicit selection before a paid regeneration. Clean only a fresh uncleaned image, once. Compare equal-length files with different contents in tests. Keep a queue receipt for interrupted jobs and bound the polling time. Today `generate.call` retries submissions as well as reads, and `run` polls indefinitely. An ambiguous submission needs reconciliation before paying again.
+
+## 5. Check the fitted asset before packing and batch shared work
+
+[prepare.py](../tools/environment/prepare.py) and [office_props.py](../tools/environment/office_props.py) both use [rebake.py](../tools/environment/rebake.py) for detailed meshes. The latter prints triangles, chart count and texture density in source units. The fitters then scale the geometry. [pack.gd](../tools/environment/pack.gd) checks the texture and save result but has no per-model budget check. Report final dimensions in meters, triangles at each distance, texture size and invalid indices before saving. Flag budget misses separately from invalid geometry. The helipad markings lost in reduction and rebuilt in code ([building art](concepts/building-art.md)) are a good reason to keep a visual comparison too.
+
+[foliage.py](../tools/environment/foliage.py) also needs the reference JPEG for painted crown strokes. Check leaf coverage before taking the crop bounds and show the crown against the path clearance. Codex-26 narrowed the willow and lifted its lowest sprays. Keep the existing tree baker and rebuild the shared atlas once after all selected trees pack. This dry run printed two `forest.py` calls for two trees. The README already works around that by selecting one name for the atlas.
+
+```sh
+uv run --offline python tools/environment/model.py --stage "$stage" --dry-run --only atlas conifer_c broadleaf_c
+```
+
+Compare all eleven installed trees in atlas order and run `tools/test/run_all.sh -j 4 -k treetest`. Count atlas passes separately from elapsed time. No timing estimate was made here.
+
+## 6. Make face painting repeatable and separate Blender experiments
+
+The [people recipe](../tools/people/README.md) goes from Blender reduction through [pack.py](../tools/people/pack.py) to Godot. The reducer and packer already enforce crowd budgets. [faces.gd](../tools/people/faces.gd) expects original masks and writes painted masks into the project. Repainting from those outputs compounds the strokes. The recipe recovers inputs from `d6b17dd`. Codex-33 reported stretching at the hiker’s brow and the girl’s lip.
+
+Check all twelve source masks and mesh identities before writing any output, reject the destination as a source and show marked eye positions on a front portrait. Rebuild twice from clean inputs, compare PNGs and run `tools/test/run_all.sh -j 4 -k peopletest`. Check seated and walking faces at conversation distance.
+
+[tools/blender/build.py](../tools/blender/build.py) describes production paths in its header but writes to `export/procedural-models`. Its [species definitions](../tools/blender/dinos.py) and [sculpting helpers](../tools/blender/lib.py) serve experiments. Correct the header and direct production work to [the model notes](models.md). Keep one production rig builder.
