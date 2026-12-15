@@ -152,6 +152,9 @@ func _request(c: Dictionary, q: Dictionary, history: Array[Dictionary]) -> Strin
 	var intent := String(c["intent"]) if float(c["conf"]) >= brain.threshold and int(c["known"]) > 0 else "other"
 	var names: Array = c["names"]
 	var phrase := _phrase(c["rest"])
+	# "Posts" in "security posts" and "housing" in "staff housing"
+	# belong to a building name. Look outside it for the question.
+	var outside_name := {"words": c["rest"]}
 	if names.is_empty():
 		var follow := _follow_up(phrase, q, history)
 		if follow != "":
@@ -204,7 +207,7 @@ func _request(c: Dictionary, q: Dictionary, history: Array[Dictionary]) -> Strin
 			return "buses"
 	if q["site"] != "" and _mentions(q, ["dig", "fossils", "unlock", "access", "cost", "survey", "send", "open"]):
 		return "digs"
-	if q.has("here") and _mentions(q, ["where", "wheres", "closest", "nearest", "locate", "find", "show"]) and not _mentions({"words": c["rest"]}, ["dig", "build", "place", "broken", "hurt", "sick", "wrong", "problem", "water", "food"]):
+	if q.has("here") and _mentions(q, ["where", "wheres", "closest", "nearest", "locate", "find", "show"]) and not _mentions(outside_name, ["dig", "build", "place", "broken", "hurt", "sick", "wrong", "problem", "water", "food"]):
 		if q["building"] != "":
 			return "buildings"
 		if q["species"] != "":
@@ -212,7 +215,7 @@ func _request(c: Dictionary, q: Dictionary, history: Array[Dictionary]) -> Strin
 	if q["building"] != "":
 		if _mentions(q, ["budget", "affordable"]) or phrase in ["what will set me back", "what would set me back", "what would set us back", "what will set us back"]:
 			return "building_info"
-		if _mentions(q, ["crew", "posts", "staffed", "understaffed"]) and Game.BUILDINGS.has(q["building"]):
+		if _mentions(outside_name, ["crew", "posts", "staffed", "understaffed"]) and Game.BUILDINGS.has(q["building"]):
 			return "staff"
 		if _mentions(q, ["move", "relocate", "reposition", "moving"]) and Game.BUILDINGS.has(q["building"]) and not _mentions(q, ["dinosaur", "nest", "animals", "dinosaurs"]):
 			return "how_controls"
@@ -261,7 +264,7 @@ func _request(c: Dictionary, q: Dictionary, history: Array[Dictionary]) -> Strin
 	if q["building"] in ["helipad", "tour_station"] and _mentions(q, ["project", "research", "technology", "development", "unlocks"]):
 		q["tech"] = "air_rescue" if q["building"] == "helipad" else "safari"
 		return "research"
-	if q["building"] == "staff_lodge" and _mentions(q, ["housing", "rent", "beds", "payback", "commute", "worth", "point", "benefit"]):
+	if q["building"] == "staff_lodge" and _mentions(outside_name, ["housing", "rent", "beds", "payback", "commute", "worth", "point", "benefit"]):
 		return "lodges"
 	if q["building"] in ["herbivore_feeder", "carnivore_feeder"] and _mentions(q, ["off", "pause", "paused", "shutdown", "restart", "turn", "supply", "release"]):
 		return "how_care"
@@ -297,7 +300,7 @@ func _request(c: Dictionary, q: Dictionary, history: Array[Dictionary]) -> Strin
 				return "unlock"
 			if _mentions(q, ["afford", "build", "place", "construction"]) and _mentions(q, ["cost", "costs", "much", "afford", "price", "expensive"]):
 				return "building_info"
-			if phrase in ["how much does cost", "how much is", "whats cost of", "what does cost", "how much for"]:
+			if phrase in ["how much does cost", "how much do cost", "how much is", "whats cost of", "what does cost", "what do cost", "how much for"]:
 				return "building_info"
 			if intent in ["unlock", "other"] and _asks_if_we_have(c["words"]):
 				return "buildings"

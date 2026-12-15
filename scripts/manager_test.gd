@@ -455,6 +455,13 @@ func _ask_catalog(m: Manager) -> void:
 		if a["intent"] != "unlock" or name not in a["text"]:
 			wrong.append("%s unlock" % name)
 	_check("construction, ownership and development across the build bar", wrong.is_empty(), ", ".join(wrong))
+	# A building alias can include words that also describe a staffing need.
+	_expect(m, "How many security posts do we have?", "buildings", Game.BUILDINGS["security_post"]["name"])
+	_expect(m, "How much do ranger posts cost?", "building_info", Dave._m(int(Game.BUILDINGS["ranger_station"]["cost"])))
+	_expect(m, "Can I go inside the first aid posts?", "interiors", Game.BUILDINGS["first_aid"]["name"])
+	_expect(m, "Are our security posts staffed?", "staff", Dave._m(Staff.wage("security")))
+	_expect(m, "How do I unlock staff housing?", "unlock", Game.BUILDINGS["staff_lodge"]["name"])
+	_expect(m, "Do I need more staff housing?", "lodges", "lodge beds")
 	wrong.clear()
 	for key: String in Game.PALEO:
 		var study: Dictionary = Game.PALEO[key]

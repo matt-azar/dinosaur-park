@@ -13,8 +13,9 @@ Status: open
 - `d2ab89d3` trained the 59-topic head, integrated the new answers, updated live queries, added comparisons, nearby searches and conversational follow-ups, and expanded the tests and guide. The questions, answers, guidance, classifier and validation subagents contributed patterns, audits, development probes, and drafts for the park, modes, animal and finance answers.
 - `0f779079` addressed two independent reviews. Fixed compound destinations, walking and driving, paid marketing actions, story closures, overlapping guest complaints, the rating sample and buses without drivers. Added animal condition filters, live building descriptions and shorter quotes.
 - `133083e3` added checks on a particular animal's pen, diet and lifespan, shared pen planning, shorthand construction prices and clearer answers on attendance and urgent problems. Protected the simulation with a checksum around every question set.
-- An independent review found that “Blue Raptor” could redirect the next question to a different species, and a move or breeding question with an animal number could get a generic health report. Follow-ups now keep the number from an individual lookup through a rename and a save. Questions about moving an animal, breeding, nests and spaying use its own status.
-- Updated mission answers after `5885f931`. Dave reads the same list as the title screen, including edited missions, playable roles, goals and best times. The model review caught missed transpositions in the extra vocabulary and found that the old embedding script used FRESH to select words. Both are fixed.
+- `dfbbc8f7` fixed two bugs the regression subagent found. “Blue Raptor” could redirect the next question to a different species, and a move or breeding question with an animal number could get a generic health report. Follow-ups now keep the number from an individual lookup through a rename and a save. Questions about moving an animal, breeding, nests and spaying use its own status.
+- The same commit updated mission answers after `5885f931`. Dave reads the same list as the title screen, including edited missions, playable roles, goals and best times. The model review subagent caught missed transpositions in the extra vocabulary and found that the old embedding script used FRESH to select words. Both are fixed.
+- Separated names like “security posts” and “staff housing” from questions about filling posts and housing commuters. Dave still answers staffing questions when a player asks about the crew at those buildings.
 
 ## Measured
 
@@ -54,6 +55,8 @@ On HOLDOUT's existing topics Dave went from 49/56 to 53/56. He went from 0/28 to
 - Tried each unambiguous swap of adjacent letters that produced an unknown word of 4–24 letters. All 2,529 in game names still resolve, and the extra vocabulary went from 128/385 to 385/385. Known words stayed intact. The rebuilt head matched `d2ab89d3` byte for byte.
 - Rebuilt the native library with `tools/setup.sh` after merging the animal missions update. In a temporary profile, added a sixth mission with a goat and set three best times. All ten questions about roles, goals, controls and records passed. The mission and records files stayed byte-identical. The four park checks passed again.
 - The merged build passed import, all 13 targeted tests including the missions and animal controls, 220 Ask Dave checks, and all 18 quick tests. All 445 questions also passed in a new, empty park.
+- A separate catalog check read all 626 labels and tried 2,566 questions using them. It caught 22 routing errors involving six building aliases. After the fix every topic and checked fact matched. The simulation checksum stayed unchanged.
+- The catalog fix passed import, all 13 targeted tests with 226 Ask Dave checks, all 18 quick tests, the empty park, the catalog and the four park states on the merged game.
 
 ## Ranked audit at intake
 
@@ -64,4 +67,4 @@ On HOLDOUT's existing topics Dave went from 49/56 to 53/56. He went from 0/28 to
 
 ## Left
 
-Finish the catalog check on alternate building names, then run the full suite on the merged game.
+Cover the latest animal mission controls from `2f202380` and finish the game-wide test run.
