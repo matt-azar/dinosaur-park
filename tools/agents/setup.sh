@@ -12,7 +12,8 @@
 #   - a herdr server, if none answers
 #   - the other machines in herdr's sidebar, and a tab "agent status" in the
 #     workspace dinopark-agents: status.sh, with the other machines' runs
-# Then run `herdr` on either machine. Running this again updates everything; it
+# Matt's command for all of it is `agents` (agents.sh), which this installs and
+# `agents start` runs. Then run `herdr` on either machine. Running this again updates everything; it
 # changes no checkout's working tree, and a machine it cannot reach is named at
 # the end. The other machines' part needs ssh without a question: Tailscale may
 # ask for a check in the browser first (`ssh mjapc` once, by hand).
@@ -35,10 +36,11 @@ host_setup() {
 	git -C "$repo" fetch -q origin dev || { fail "could not fetch dev in $repo"; return 1; }
 	local tmp; tmp=$(mktemp -d)
 	mkdir -p "$home"
-	for f in watch.sh status.sh; do
+	for f in watch.sh status.sh agents.sh; do
 		git -C "$repo" show "origin/dev:tools/agents/$f" > "$tmp/$f" || { fail "no tools/agents/$f on dev"; rm -rf "${tmp:?}"; return 1; }
 	done
-	install -m 755 "$tmp/status.sh" "$home/status.sh"
+	install -m 755 "$tmp/status.sh" "$tmp/agents.sh" "$home/"
+	mkdir -p "$HOME/.local/bin" && ln -sfn "$home/agents.sh" "$HOME/.local/bin/agents"
 
 	# herdr before the watcher, so a run the watcher starts at once has its tab.
 	local herdr=0
@@ -74,7 +76,7 @@ host_setup() {
 
 	for other in "$@"; do
 		if ! timeout 10 ssh -n -oBatchMode=yes -oConnectTimeout=5 -oStrictHostKeyChecking=yes "$other" true >/dev/null 2>&1; then
-			fail "no ssh from $me to $other without a question: run 'ssh $other' once on $me, then this again"
+			say "note: $me cannot show $other's agents until you run 'ssh $other' once on $me"
 			continue
 		fi
 		reach="$reach $other"
