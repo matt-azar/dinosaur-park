@@ -1,12 +1,11 @@
 # Ordinary tree variety (codex-26)
-Status: open
+Status: done
 
 ## Done
 - 47199ba claimed the tree assets, baking tools, drawing code, tests and notes.
 - fde36c8 added the reference prompts and fit dimensions for Italian cypress and weeping willow.
 - c642d37 integrated both trees with the existing chunk meshes, MultiMeshes and distant views. Extended treetest to check the layer limit and every demo population.
-
-- Narrowed the willow to clear more of the path, lifted its lowest sprays and strengthened the vertical brushwork. Rebuilt the near mesh and the shared atlases.
+- 1a0f5f2 narrowed the willow to clear more of the path, lifted its lowest sprays and strengthened the vertical brushwork. Rebuilt the near mesh and the shared atlases.
 
 ## Measured
 - Budget on Medium is zero added simulation work, under 0.1 ms extra world work per frame, unchanged merged and distant draw counts in settled chunks and at most 5% more triangles overall. While a chunk is waiting to merge, allow two extra MultiMeshes per pass.
@@ -28,10 +27,9 @@ Status: open
 - Integrated quick tier passed 17/17. The demo draws 638 cypresses and 492 willows. The three giant counts remain 21, 13 and 12.
 - Inspected both fal references before ordering meshes. The willow shows open forks through olive curtains and the cypress has ascending sprays in a narrow column. Sources live in `~/.cache/dinopark/fal-stage/codex-26/` on dellpc.
 - Clean `godot --headless --path . --import`, `tools/test/run_all.sh -j 4 -k "treetest|scenerytest|icontest"` passed 3/3. The two `--demo --ticks=600` lines matched byte for byte. Each new tree has coverage in all 24 distant views. Removing the two sets of rows leaves the old color atlas pixel for pixel.
-
 - Final bake repeated the import, targeted tests (3/3), quick tier (17/17), atlas comparison and 600-tick comparison successfully.
+- On 1a0f5f2, `flock ~/.cache/dinopark-agents/suite.lock tools/test/run_all.sh -j 4` passed 117/117 in 8 min 45 s.
 
 ## Left
-- Run the full suite under the lock.
 - Up close, some flat edges of the layered leaves still show in both crowns.
 - Both rendercount runs reported three leaked objects and one resource still in use at exit.

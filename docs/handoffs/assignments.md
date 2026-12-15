@@ -79,8 +79,13 @@ Matt, 21:51 UTC: Codex has shown it knows its way around this codebase, so it ge
 
 ## Codex
 
+Task: codex-27
+Status: ready
+
+**Hunting animations, item 4 of Matt’s overnight list.** Improve stalking, the rush, strike or bite, kill and feeding for each hunter. Claim `scripts/entities/dino_model.gd` for hunting poses under Matt’s go-ahead above, animation tests, `docs/art-direction.md` and `docs/handoffs/paleoart-hunting.md`. Preserve the gait table and foot placement where possible. Leave simulation and Grok Build’s files alone. Compare Low and Medium contact sheets, framecost, rendercount and TICKS. Run import, quick tier, behaviortest, preytest, swimpreytest, rigtest and the locked full suite at four jobs.
+
 Task: codex-26
-Status: claimed
+Status: done 2026-12-15 (last work commit 1a0f5f2)
 
 **Ordinary tree variety, item 3 of Matt’s overnight list.** Add distinct species or clear variants through codex-15’s fal pipeline. Preserve placement, browsing and merged chunks. Claim the new tree assets and forest atlas, tree tools in `tools/environment/` and `tools/landscape/`, `scripts/world/park_visuals.gd`, tree shaders and tests, `docs/art-direction.md`, `docs/handoffs/living-paleoart.md` for spend and `docs/handoffs/paleoart-tree-variety.md`. Compare Low and Medium contact sheets, framecost, rendercount and TICKS. Run import, quick tier, treetest, scenerytest, icontest and the locked full suite at four jobs.
 
