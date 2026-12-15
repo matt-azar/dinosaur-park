@@ -129,6 +129,7 @@ func _key_of(stops: Dictionary, fleet: Dictionary) -> String:
 func _rebuild(stops: Dictionary, fleet: Dictionary) -> void:
 	lines.clear()
 	_by_bus.clear()
+	_walks.clear()
 	_cells.clear()
 	_dirty = true
 	for s: Building in stops:
@@ -394,6 +395,7 @@ func stop_gone(s: Building) -> void:
 			lines.remove_at(i)
 	_key = ""   # rebuilt at the next staffing round
 	_dirty = true
+	_walks.clear()
 	_trips.clear()
 	_best.clear()
 
@@ -548,9 +550,33 @@ func plan(start: Vector2i, goal: Vector2i, walk_n: int, graph: AStar2D, speed: f
 	return best
 
 
+# Many parties walk from the same gate or to the same attraction. Only
+# the approach on foot is shared. Each party still checks the live queues and waits.
+const WALK_CACHE_LIMIT := 4096
+var _walks: Dictionary[Vector4i, Array] = {}
+var _walk_version := -1
+
+
 ## The NEAR_STOPS stops nearest `at` as the crow flies that are at most
 ## `stop_walk` cells along `graph` from it (to it, if not `out`): [[stop, cells], ...].
 func _stops_near(at: Vector2i, graph: AStar2D, stop_walk: int, out: bool) -> Array:
+	var map := Game.map
+	if _walk_version != map.graph_version:
+		_walks.clear()
+		_walk_version = map.graph_version
+	# Staff can pass bollards. Other graphs have no version we can track.
+	if graph != map.visitor_graph and graph != map.staff_graph:
+		return _find_stops(at, graph, stop_walk, out)
+	var kind := int(out) + 2 * int(graph == map.staff_graph)
+	var key := Vector4i(at.x, at.y, stop_walk, kind)
+	if not _walks.has(key):
+		if _walks.size() >= WALK_CACHE_LIMIT:
+			_walks.clear()
+		_walks[key] = _find_stops(at, graph, stop_walk, out)
+	return _walks[key]
+
+
+func _find_stops(at: Vector2i, graph: AStar2D, stop_walk: int, out: bool) -> Array:
 	var by: Array = []
 	for s: Building in _trips:
 		by.append([Vector2(_cell(s)).distance_squared_to(Vector2(at)), s])
@@ -560,6 +586,11 @@ func _stops_near(at: Vector2i, graph: AStar2D, stop_walk: int, out: bool) -> Arr
 	for k in mini(NEAR_STOPS, by.size()):
 		var s: Building = by[k][1]
 		var c := _cell(s)
+		# Both park foot graphs have only cardinal links. A nonzero
+		# walk counts both ends, so even a straight walk may be too long.
+		if (graph == map.visitor_graph or graph == map.staff_graph) and at != c \
+				and absi(c.x - at.x) + absi(c.y - at.y) >= stop_walk:
+			continue
 		var ia := map.idx_v(at if out else c)
 		var ib := map.idx_v(c if out else at)
 		if not graph.has_point(ia) or not graph.has_point(ib):
@@ -585,6 +616,7 @@ func _ensure() -> void:
 func _reckon() -> void:
 	_dirty = false
 	_since = 0.0
+	_walks.clear()
 	_trips.clear()
 	_best.clear()
 	# Nodes: (line, index of the stop on it).

@@ -80,6 +80,15 @@ func _process(_delta: float) -> void:
 		var end: Vector2i = cells[-1]
 		var reach := map._visitor_reachable()
 		_check(reach.has(map.idx_v(end)), "before the bollards guests can reach the spur's end")
+		# A single stop on the spur, with the walk just at the limit.
+		var bus := BusLines.new()
+		var stop := Building.new()
+		stop.origin = end
+		bus._trips[stop] = {}
+		var walk := [[stop, SPUR + 1]]
+		_check(bus._stops_near(p, map.visitor_graph, SPUR + 1, true) == walk, "the stop is within walking distance")
+		_check(bus._stops_near(p, map.visitor_graph, SPUR, true).is_empty(), "the walk counts both ends")
+		_check(bus._stops_near(end, map.visitor_graph, 0, false) == [[stop, 0]], "no walk at the stop itself")
 		var b: Vector2i = cells[1]
 		s["b"] = b
 		_check(not map.can_place_bollard(p + Vector2i(d.y, d.x) * 3) and not map.can_place_bollard(map.entrance_cell), "no bollards off the path or on the gate")
@@ -91,6 +100,8 @@ func _process(_delta: float) -> void:
 		_check(not map.visitor_graph.has_point(map.idx_v(b)) and map.staff_graph.has_point(map.idx_v(b)), "the graphs follow")
 		reach = map._visitor_reachable()
 		_check(not reach.has(map.idx_v(end)) and reach.has(map.idx_v(p)), "guests can no longer reach the spur's end")
+		_check(bus._stops_near(p, map.visitor_graph, SPUR + 1, true).is_empty(), "a bollard invalidates the cached walk")
+		_check(bus._stops_near(p, map.staff_graph, SPUR + 1, true) == walk, "staff and guests have separate stop searches")
 		var staff_way := map.staff_graph.get_id_path(map.idx_v(p), map.idx_v(end))
 		_check(staff_way.size() == SPUR + 1, "staff still have the way through (%d cells)" % staff_way.size())
 		var guest := Visitor.new()
@@ -113,6 +124,8 @@ func _process(_delta: float) -> void:
 		var dict := map.to_dict()
 		map.remove_bollard(b)
 		_check(not map.has_bollard(b) and map.is_visitor_cell(b), "a bollard comes down")
+		_check(bus._stops_near(p, map.visitor_graph, SPUR + 1, true) == walk, "removing the bollard restores the walk")
+		stop.free()
 		map.load_dict(dict)
 		map.rebuild_all()
 		_check(map.has_bollard(b) and not map.visitor_graph.has_point(map.idx_v(b)) and map.staff_graph.has_point(map.idx_v(b)), "bollards are saved and the graphs rebuilt with them")
