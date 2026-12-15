@@ -12,6 +12,7 @@ static var _rng := RandomNumberGenerator.new()
 ## with another: two draw calls in all. Turned off by the "Effects" setting.
 
 const MAX_PARTICLES := 500
+const GRAVITY := 9.8
 
 var _mm: MultiMesh
 var _pos := PackedVector3Array()
@@ -20,7 +21,7 @@ var _life := PackedFloat32Array()     # seconds left
 var _span := PackedFloat32Array()     # total lifetime
 var _size := PackedFloat32Array()
 var _grow := PackedFloat32Array()     # size gained per second
-var _grav := PackedFloat32Array()
+var _buffer := PackedFloat32Array()
 var _col := PackedColorArray()
 var _count := 0
 var _fountain_t := 0.0
@@ -33,7 +34,19 @@ func _ready() -> void:
 	_mm = MultiMesh.new()
 	_mm.transform_format = MultiMesh.TRANSFORM_3D
 	_mm.use_colors = true
-	_mm.mesh = _puff_mesh()
+	_mm.use_custom_data = true
+	var quad := QuadMesh.new()
+	quad.size = Vector2(2, 2)
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://shaders/particles.gdshader")
+	mat.set_shader_parameter("noise_tex", Tex.clouds())
+	mat.set_shader_parameter("earth", Palette.PACKED_EARTH)
+	mat.set_shader_parameter("shallows", Palette.SHALLOWS)
+	# Water and the particle batch cover the whole island. Their centers
+	# cannot tell the renderer which is in front at the splash site.
+	mat.render_priority = 1
+	quad.material = mat
+	_mm.mesh = quad
 	var mmi := MultiMeshInstance3D.new()
 	mmi.multimesh = _mm
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -47,7 +60,6 @@ func _ready() -> void:
 	_span.resize(MAX_PARTICLES)
 	_size.resize(MAX_PARTICLES)
 	_grow.resize(MAX_PARTICLES)
-	_grav.resize(MAX_PARTICLES)
 	_col.resize(MAX_PARTICLES)
 	_make_birds()
 
@@ -65,7 +77,7 @@ func dust(p: Vector3, scale_k: float) -> void:
 	for k in 2:
 		var dir := Vector3(_rng.randf_range(-1, 1), 0.4, _rng.randf_range(-1, 1)).normalized()
 		_spawn(p + dir * 0.3 * scale_k, dir * _rng.randf_range(0.6, 1.4) * scale_k + Vector3(0, 0.4, 0),
-				_rng.randf_range(0.9, 1.5), 0.35 * scale_k, 0.9 * scale_k, -0.4, Color(0.62, 0.54, 0.42, 0.45))
+				_rng.randf_range(0.9, 1.5), 0.35 * scale_k, 0.9 * scale_k, Color(Palette.SAND, 0.66))
 
 
 ## Droplets thrown up where an animal drinks or something lands in water.
@@ -75,21 +87,24 @@ func splash(p: Vector3, scale_k: float) -> void:
 	for k in 4:
 		var dir := Vector3(_rng.randf_range(-1, 1), 0.0, _rng.randf_range(-1, 1)).normalized()
 		_spawn(p, dir * _rng.randf_range(0.5, 1.4) * scale_k + Vector3(0, _rng.randf_range(1.8, 3.2) * sqrt(scale_k), 0),
-				_rng.randf_range(0.5, 0.8), 0.1 * scale_k, 0.0, 9.0, Color(0.8, 0.9, 1.0, 0.75))
+				_rng.randf_range(0.5, 0.8), 0.1 * scale_k, 0.0, Color(Palette.FOAM, 0.88))
 
 
-func _spawn(p: Vector3, v: Vector3, life: float, size: float, grow: float, grav: float, col: Color) -> void:
+func _spawn(p: Vector3, v: Vector3, life: float, size: float, grow: float, col: Color) -> void:
 	if _count >= MAX_PARTICLES:
 		return
 	var i := _count
 	_count += 1
 	_pos[i] = p
 	_vel[i] = v
+	# Spray falls back to the bowl. A splash disappears on reentry, even
+	# for a small animal whose arc is shorter than the usual fade.
+	if grow == 0.0:
+		life = minf(life, 2.0 * v.y / GRAVITY)
 	_life[i] = life
 	_span[i] = life
 	_size[i] = size
 	_grow[i] = grow
-	_grav[i] = grav
 	_col[i] = col
 
 
@@ -105,6 +120,10 @@ func _process(delta: float) -> void:
 	var dt := delta if Game.speed > 0.0 else 0.0
 	_update_fountains(dt)
 	_update_birds(dt)
+	# Integrate drag and gravity over the frame so the arc and its fade
+	# agree even on a slow frame.
+	var drag := exp(-2.0 * dt)
+	var fall := Vector3.DOWN * GRAVITY * dt
 	var i := 0
 	while i < _count:
 		_life[i] -= dt
@@ -116,38 +135,45 @@ func _process(delta: float) -> void:
 			_span[i] = _span[_count]
 			_size[i] = _size[_count]
 			_grow[i] = _grow[_count]
-			_grav[i] = _grav[_count]
 			_col[i] = _col[_count]
 			continue
-		_vel[i] = _vel[i] * (1.0 - 1.5 * dt * (1.0 if _grav[i] <= 0.0 else 0.1)) + Vector3(0, -_grav[i] * dt, 0)
-		_pos[i] += _vel[i] * dt
-		_size[i] += _grow[i] * dt
+		if _grow[i] > 0.0:
+			# Dust loses speed as it spreads, then hangs in the air.
+			_pos[i] += _vel[i] * (0.5 * (1.0 - drag))
+			_vel[i] *= drag
+			_size[i] += _grow[i] * dt
+		else:
+			_pos[i] += (_vel[i] + 0.5 * fall) * dt
+			_vel[i] += fall
 		i += 1
 	if _mm.instance_count != _count:
 		_mm.instance_count = _count
+		_buffer.resize(_count * 20)
 	if _count == 0:
 		return
-	# Buffer: 12 floats of transform + 4 of color per instance.
-	var buf := PackedFloat32Array()
-	buf.resize(_count * 16)
+	# Buffer: 12 floats of transform + 4 of color + velocity and signed remaining fraction.
 	var o := 0
 	for k in _count:
 		var s := _size[k]
 		var p := _pos[k]
 		var c := _col[k]
-		var fade := clampf(_life[k] / _span[k] * 1.6, 0.0, 1.0)
-		buf[o] = s
-		buf[o + 3] = p.x
-		buf[o + 5] = s
-		buf[o + 7] = p.y
-		buf[o + 10] = s
-		buf[o + 11] = p.z
-		buf[o + 12] = c.r
-		buf[o + 13] = c.g
-		buf[o + 14] = c.b
-		buf[o + 15] = c.a * fade
-		o += 16
-	_mm.buffer = buf
+		var v := _vel[k]
+		_buffer[o] = s
+		_buffer[o + 3] = p.x
+		_buffer[o + 5] = s
+		_buffer[o + 7] = p.y
+		_buffer[o + 10] = s
+		_buffer[o + 11] = p.z
+		_buffer[o + 12] = c.r
+		_buffer[o + 13] = c.g
+		_buffer[o + 14] = c.b
+		_buffer[o + 15] = c.a
+		_buffer[o + 16] = v.x
+		_buffer[o + 17] = v.y
+		_buffer[o + 18] = v.z
+		_buffer[o + 19] = _life[k] / _span[k] * (-1.0 if _grow[k] > 0.0 else 1.0)
+		o += 20
+	_mm.buffer = _buffer
 
 
 ## The top bowl of the Fountain Garden's fountain, in the model's own space.
@@ -171,7 +197,7 @@ func _update_fountains(dt: float) -> void:
 		for k in (4 if grand else 2):
 			var a := _rng.randf() * TAU
 			var out := 1.5 if grand else 1.0
-			_spawn(top, Vector3(cos(a) * 0.7 * out, _rng.randf_range(1.6, 2.1) * out, sin(a) * 0.6 * out), 0.6, 0.07 * out, 0.0, 9.0, Color(0.85, 0.93, 1.0, 0.7))
+			_spawn(top, Vector3(cos(a) * 0.7 * out, _rng.randf_range(1.6, 2.1) * out, sin(a) * 0.6 * out), 0.6, 0.07 * out, 0.0, Color(Palette.FOAM, 0.8))
 
 
 # --- Birds -------------------------------------------------------------------
@@ -245,18 +271,3 @@ func _update_birds(dt: float) -> void:
 			var basis := Basis.looking_at(-fwd, Vector3.UP).scaled(Vector3.ONE * 0.75)
 			mm.set_instance_transform(k, Transform3D(basis, c + off))
 			k += 1
-
-
-## A small octahedron, white so the per-particle color shows through.
-func _puff_mesh() -> ArrayMesh:
-	var mb := MeshBuilder.new()
-	var w := Color(1, 1, 1, 1)
-	var pts: Array[Vector3] = [Vector3(1, 0, 0), Vector3(0, 0, 1), Vector3(-1, 0, 0), Vector3(0, 0, -1)]
-	for k in 4:
-		var a := pts[k]
-		var b := pts[(k + 1) % 4]
-		mb.tri(a, b, Vector3.UP, w, (a + b + Vector3.UP))
-		mb.tri(a, b, Vector3.DOWN, w, (a + b + Vector3.DOWN))
-	var m := mb.commit()
-	m.surface_set_material(0, Looks.soft())
-	return m
