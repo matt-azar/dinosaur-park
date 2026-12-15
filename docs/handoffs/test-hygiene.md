@@ -1,13 +1,30 @@
-# Test hygiene: leaks at exit and dinotest under load
+# Test hygiene (codex-44)
+Status: open
 
-Status: open (not started: a brief for Codex (with the tooling batch), written by the coordinator 2026-12-15; Matt stopped the cloud threads at 18:03 UTC to save Claude's tokens)
+## Done
 
-## Task
+- `bebed65` claimed the render count exit, livestock timing and suite checks.
+- Render count now frees its off-tree Benchmark in `_exit_tree`, including when the window closes early.
+- The timing subagent traced `stock_move` to `jobs.each` and reviewed how to count all its work on one thread. Read-only, no separate measurements.
 
-Two things every agent's handoff has reported since 2026-12-14, so nobody trusts the signal any more:
+## Measured
 
-1. **Objects leaked at exit.** Every `--rendercount` run (`scripts/render_count.gd`) ends with "three leaked ObjectDB instances" and "one resource still in use"; other runs may too. Find what they are (`--verbose` at exit lists them; run headless and on `dellpc`'s GPU), free them at their source (cleanup on quit in `scripts/main.gd` is shared, `render_count.gd` is yours; game files claimed by others are listed under Left instead), and if it fits, make the suite fail on new leaks at exit.
-2. **`dinotest` fails under load.** In locked full suites at `-j 4` on `dellpc` it failed once at 23.7 ms against its 20,000 us wall-clock budget for all animals and passed alone (codex-16's handoff, `git show 1648e6f:docs/handoffs/paleoart-interiors.md`). See `tools/test/run_all.sh` (the `dinotest` line and the comments at lines about 18, 49, 256 and 414: it times the shipped ReleaseFast library). Make it measure what it means to (CPU time of the loop rather than wall time, several runs and the best or the median, or a budget scaled by a calibration loop) without loosening what it guards; say which and why.
-- Claim `scripts/render_count.gd`, the `dinotest` line of `tools/test/run_all.sh` and its test script. `run_all.sh`'s `TESTS` table is shared: change only the `dinotest` line and add, never reorder.
-- Tests: the quick tier after each step, the full suite before the last push. Push each passing step.
-- Done: this file rewritten to the usual headings with `Status: done`, your claim line out of `ACTIVE.md`.
+### Render count
+
+On dellpc, `./play --verbose -- --rendercount --rcquick --preset=1 --nohud` under the GPU lock on the GTX 1660 Ti completed six shots both times (351 guests, 30 dinosaurs, 161 buildings). Before, Godot listed a Node, GDScript and GDScriptNativeClass, with `res://scripts/benchmark.gd` still in use. After, no leaks or resource errors. With `godot --headless --verbose --path . -- --rendercount` both runs exited cleanly with the expected renderer requirement, before allocating the helper.
+
+### Livestock
+
+ReleaseFast before the timing change, means in microseconds per step (crowded, as played). Alone 10,307 and 551. With nativetest and nativeshow at -j 3, 11,038 and 611. The reported 23.7 ms failure did not recur in these runs.
+
+## Choices made
+
+- Keep the camera helper outside the tree so its own benchmark never starts. Its owner handles cleanup, with no changes to game shutdown.
+
+## Tests
+
+Baseline quick 17/17. Baseline dinotest alone and `FAST=1 tools/test/run_all.sh -j 3 -k '^(dinotest|nativetest|nativeshow) '` passed. Render count import, both verbose exits and quick (17/17) passed.
+
+## Left
+
+Check the livestock step budgets under contention and check the full suite for other exit leaks.

@@ -104,6 +104,13 @@ func _ready() -> void:
 	process_priority = 1000   # after everything else in the frame
 
 
+func _exit_tree() -> void:
+	# We borrow the camera path without adding the benchmark to the tree,
+	# where it would start running its own passes.
+	if _bench != null:
+		_bench.free()
+
+
 func _process(_delta: float) -> void:
 	if Loading.busy or DisplayServer.get_name() == "headless":
 		if DisplayServer.get_name() == "headless":
