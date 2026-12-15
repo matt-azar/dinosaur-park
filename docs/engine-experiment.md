@@ -65,3 +65,70 @@ Use the same GPU, driver, power mode, resolution, render scale, antialiasing and
 Before proposing migration, demonstrate a playable slice with live simulation, a build action, inspection, save and reload. Verify identical `TICKS` and guest `--rowsum` results against the pinned game, including at 4x speed. Budget UI, input, audio, asset conversion, platform builds and maintenance separately. Only a running game can establish the real targets of 16.7 ms on Medium on `dellpc` and 33.3 ms on Low on `mjapc`.
 
 Close each stage with the commit, commands, artifact paths, paired results, known omissions, time spent and a recommendation in the handoff. Follow [the test rules](../CLAUDE.md) for any game changes. This plan schedules no migration or changes to the current agent assignments.
+
+## Baseline (grok-9)
+
+Captured 2026-12-14 on `dellpc`, commit `0df15e2`. The game, assets and tools are that commit. `3530b9b` replaced the six ordinary trees after these runs, so the numbers are the forest at `0df15e2`, not that bake. Showcase `assets/parks/showcase.json` sha256 `a777a24dd2384ea31c716dfc09a63b5166ce6d6ede2756c8af51179bdf7a2986` (192 cells, 30 dinosaurs, guests topped up to 350, the reports say 351). Godot `4.7.stable.official.5b4e0cb0f`, Compatibility renderer. GPU from every report: NVIDIA GeForce GTX 1660 Ti, NVIDIA, OpenGL 3.3.0 NVIDIA 620.85.02. `./play` selected it with PRIME render offload. CPU: Intel Core i7-9750H, 12 threads. Screen 1920×1080. Vsync off, no frame cap.
+
+Hyprland opened every window at 932×1005, including a run that passed `--resolution 1600x900`. Saved pictures are 932×1005, so that is the presented size. Medium's render scale is 1.0, so the 3D buffer is 932×1005. Low's render scale is 0.75, so its 3D buffer is about 699×754 and the saved picture is the upscaled window. Medium settings: shadows 1, msaa 0, render scale 1.0, view 1, clutter 1, water 1, effects 1, glow 0, detail 1, models 1. Low: shadows 0, msaa 0, render scale 0.75, view 0, clutter 0, water 0, effects 0, glow 0, detail 0, models 0.
+
+Raw files: `~/.cache/dinopark-agents/engine-experiment/`. Benchmark reports, CSVs and pictures are in `data/godot/app_userdata/Dinosaur Park/benchmarks/`. Run logs are in `logs/`. Render counts: `count.csv`, `count-time.csv`, `count-2.csv`, `count-2-time.csv`, `count-1600.csv`, `count-1600-time.csv`, pictures in `shots/`, `shots-2/` and `shots-1600/`. The `1600` names are the run that asked for 1600×900. The window stayed 932×1005, so they are another sample at the same size.
+
+### Playing frame
+
+Four Medium runs with no test suite beside them. Two more Medium runs overlapped another agent's suite and are not in this table (walk mean 10.91 ms and 7.94 ms). One Low run, for reference.
+
+Walk, Medium. Mean 8.25 to 8.78 ms. p95 11.82 to 12.63 ms. Drawing CPU 2.02 to 2.92 ms. GPU 2.34 to 2.50 ms.
+
+Overview, Medium. Mean 7.13 to 8.14 ms. p95 10.89 to 12.75 ms. Drawing CPU 2.03 to 2.43 ms. GPU 2.31 to 2.32 ms.
+
+One quiet Medium pass (`2026-12-14T22-29-39`), all six shots, mean / p95 / drawing CPU / GPU, milliseconds:
+
+| Shot | Mean | p95 | Draw CPU | GPU |
+| --- | --- | --- | --- | --- |
+| overview | 7.13 | 10.89 | 2.03 | 2.31 |
+| exhibit | 7.58 | 11.63 | 2.21 | 2.53 |
+| sweep | 7.51 | 11.18 | 2.16 | 2.35 |
+| low | 7.60 | 11.49 | 2.48 | 2.52 |
+| horizon | 7.21 | 11.22 | 2.31 | 2.71 |
+| walk | 8.28 | 11.93 | 2.02 | 2.38 |
+
+Low, one run (`2026-12-14T22-21-06`): overview mean 6.24, p95 9.79, drawing CPU 1.72, GPU 1.68. Walk mean 7.19, p95 10.51, drawing CPU 1.62, GPU 1.86.
+
+On that Medium pass the whole path splits as engine 3.33 ms, animals 1.24, guests 0.96, UI 0.93, drawing 0.29. `park_visuals` inside drawing is 0.05 ms. That split is the whole path, not one shot.
+
+The frame is already under 16.7 ms. The GPU is a quarter of it.
+
+### What terrain and trees cost
+
+`--rendercount --rctime` freezes the simulation, so its frame time (about 4 ms) is not the playing frame. The GPU column is what taking that kind out saved, median of three rounds, shadows of that kind included. Three runs at this window. `(nothing)` is the timer noise: GPU spread about 0.02 ms, and the median itself is about 0.
+
+Walk, GPU milliseconds, three medians:
+
+| Kind | GPU | Across the three runs |
+| --- | --- | --- |
+| terrain | 0.03 | 0.025, 0.029, 0.030. Each run's own spread is about 0.02. |
+| trees near | 0.00 | Inside the noise. |
+| trees merged | 0.07 | 0.069, 0.073, 0.076. Own spread about 0.01. |
+| trees far | 0.01 | Inside the noise. |
+
+Overview:
+
+| Kind | GPU | Across the three runs |
+| --- | --- | --- |
+| terrain | 0.06 | 0.055, 0.059, 0.062. |
+| trees near | 0.00 | The sign changes. Not a measured cost. |
+| trees merged | 0.05 | 0.048, 0.053, 0.068. |
+| trees far | 0.04 | 0.039, 0.039, 0.049. |
+
+Added up, terrain plus the three tree kinds are about 0.11 ms in walk and 0.15 ms in overview. The pieces that do not repeat are about zero, so the sum is the pieces that do. The doc's warning stands: the differences can overlap, so the sum is not a partition. It would have to be wrong by several times before it mattered below.
+
+Triangles, from the same runs, do not match the time. Walk draws about 1.45 million triangles: terrain 86k, trees near 46k, trees merged 334k, trees far 45k. Trees are 29% of the triangles and about 0.08 ms of GPU. Overview trees are 18% of 1.08 million triangles and about 0.09 ms. The walk picture is full of trees. They are cheap.
+
+Share of the playing frame: about 1% of walk (0.11 ms of 8.3 to 8.8 ms) and about 2% of overview (0.15 ms of 7.1 to 8.1 ms). Share of the GPU time: about 5% of walk and about 7% of overview. Merged trees are clear of the removal test's own noise. Terrain repeats at 0.03 and 0.06 ms, just above that noise. Near trees, and far trees in walk, are not.
+
+### Is the forest test worth running?
+
+No. The bar in this doc is a walk p95 cut of both 20% and 1 ms, larger than the noise. Walk p95 here is 11.8 to 12.6 ms, so 20% is about 2.4 ms. Terrain and trees together are about 0.1 ms. That is smaller than the run-to-run spread of the walk mean (0.5 ms) and far under 1 ms. A faster forest, at the same picture, cannot clear the bar on this card at this window.
+
+A larger window was not measured. Hyprland ignored `--resolution 1600x900`. This window has about two thirds the pixels of 1600×900 and about half of 1920×1080. The draw counts did not change when the resolution flag was ignored, so a bigger window adds shading, not geometry. Scaling the 0.11 ms by pixels still leaves it under 0.3 ms. The height-field check in the next section of this doc is a separate question and was not run.
