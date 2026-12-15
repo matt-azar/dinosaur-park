@@ -6,8 +6,9 @@ Profile of one Medium showcase frame on dellpc, then the ports that follow it. G
 
 ## Done
 
-- Claimed the guest and animal kernel files (`63305f8`). No game code yet.
-- Ranked the frame. Headless `--framecost` is the script ranking. An uncapped windowed probe splits the engine bucket. `tools/profile/instrument.py` ranks functions. Both instrument runs wrapped a copy under `~/.cache/dinopark-agents/grok-12/prof`, never the repository.
+- Claimed the guest and animal kernel files (`63305f8`).
+- Ranked the frame (`979cb18`). Headless `--framecost` is the script ranking. An uncapped windowed probe splits the engine bucket. `tools/profile/instrument.py` ranks functions. Both instrument runs wrapped a copy under `~/.cache/dinopark-agents/grok-12/prof`, never the repository.
+- Walking lanes (`Crowd._lane`) now run in `guests.placeWalker`, in row order after the threaded draw. `GuestKernel` is version 5. `ASK_PLACE` is still returned, so `guesttest`'s draw comparison is unchanged; `Crowd.place` returns at once when `lane_fresh` says this frame already placed that walker. Queues and rails stay in GDScript. Drawing only.
 
 ## Measured
 
@@ -101,19 +102,40 @@ From this task's files, almost none.
 4. `park_sim` tick and draw glue. Claimed. Left.
 5. Livestock decisions. Showcase livestock tick is 0.01–0.03 ms. Not worth a port.
 
+### Lane, same base (`e45649c`)
+
+Stash the port, rebuild GuestKernel 4, measure, restore, rebuild GuestKernel 5, measure again. `TICKS` identical (the line is under Tests). Headless guests draw 0.19 ms to 0.12 ms; mean frame 3.88 ms to 3.89 ms. Three windowed benchmarks at (932, 1005) stay on 7.6–7.7 ms for the whole pass and 8.2–8.7 ms for the walk. The lane was real glue and it was small. The frame is still posing, thoughts, and the engine.
+
 ## Choices made
 
 - Stay out of `dinosaur.gd`, `dino_model.gd`, `park_sim.gd`, `hud.gd`, `map.zig`, `map_kernel.zig`, `shaders/water.gdshader`, `scripts/util/tex.gd`. The animal-posing port and any edit to the thought methods on `Dinosaur` wait on those claims.
+- The lane is the hottest glue that can move without those files. `Visitor._think` is hotter, and its animal scan calls `Dinosaur.watched`, `wow`, `showing`, `sight_point` and `spectacle`. Porting that loop would be a second copy of those methods or an edit of the claimed file. It stays.
+- `placeWalker` keeps `ASK_PLACE` set. Clearing the bit would skip the script call entirely, and it would also make `guesttest` (not in the claim) reject the draw lists. The script call remains and returns immediately for a walker the kernel just placed.
+- The lane hash is Godot's `hash()` of an int (Thomas Wang's 64-to-32 mix), checked against the engine for the salts the lane uses. `sin` is Zig's, as the rest of the guest draw is: the crowd test's margins are tenths of a meter, not bits.
+- A follower reads the leader's row. That runs after `jobs.each`, on the calling thread, in row order, so it is not a race and it matches the old `Crowd.place` order.
+- `docs/native.md` and `docs/orientation.md` still say `GuestKernel` 4. Those files are not this task's. Left.
 - Profile the showcase at 350 guests so the guest count matches grok-9. The camera is the showcase's own, not the benchmark walk.
 - Engine split lives in a disposable probe (`grok-12/probe`), not a repository change. Vsync and render measurement are forced from frame 200 because `loading_screen.gd` restores vsync when the load ends.
 - Headless `--framecost` ranks scripts. The uncapped GPU probe ranks the engine. PROF ranks functions and is inflated by the wrappers.
 - Do not turn physics off in `project.godot` from this task.
 - Do not edit `hud.gd`. The Manager spike stays on the list.
-- Next port, one kind: the walking-lane offset (`Crowd._lane`) into the guest draw kernel, so `ASK_PLACE` is not returned for a walker the kernel already placed. Drawing only. `Crowd.place` stays for queues and rails until those are ported the same way. `Visitor._think` stays until a slice can match the claimed `Dinosaur` methods byte for byte.
+- `walkStep`, `slideAlong` and `shuffle` were not edited. The byte-for-byte pair is dev `e45649c` with the port stashed (GuestKernel 4, `native/build.sh linux`) and with it (GuestKernel 5, rebuilt). The `TICKS` lines match. Commits after that pair through `1fd53d1` are handoff text only, so they do not move the checksum. An earlier snapshot of `979cb18` printed the same `TICKS` line. Its window benches are not this pair: the fence art landed between them, and that snapshot's whole-frame means were about 10.9 ms against 7.7 ms here.
 
 ## Tests
 
-Not run. This push is the profile only.
+Same base, dev `e45649c`, showcase `--preset=1 --crowd=350`. The port was stashed and the ReleaseFast library rebuilt for the before runs, then restored and rebuilt for the after runs. GPU lock and suite lock held for the whole pair. Logs: `~/.cache/dinopark-agents/grok-12/cmp/`.
+
+`TICKS` before and after, identical:
+
+`TICKS 400 browsed=14 dead=0 died=0 habits=2184516603 staff=4,2,1,2,10,10,2,6,1,1 grass=2184.57 gardens=19 manager=Dave/0 money=1039483 day=13 buildings=161 dinos=30 fences=650 paths=1529 tracks=270 trees=618780 pos=10577.8 needs=408.67 genome=11.80 feedback=100 objectives=12 unlocked=13 project=- studied=18 study=- paleo=Paula high_fences=474 broken=0 roads=1533 stock=28`
+
+Headless `--framecost=900` (599 measured frames). Mean 3.88 ms before, 3.89 ms after (median 3.00 both, engine 0.27 both). Guests draw 0.19 ms before, 0.12 ms after. `jobs.guest draw` stayed 0.06 ms: the lane left GDScript and the Zig pass did not show up as a longer job. The whole frame did not move.
+
+`./play --benchmark=1` three times, window (932, 1005), GTX 1660 Ti, vsync off. All-shot mean ms: before 7.61, 7.71, 7.69; after 7.66, 7.68, 7.73. Walk mean ms: before 8.18, 8.54, 8.53; after 8.31, 8.65, 8.61. Guests draw ms: before 0.23, 0.28, 0.28; after 0.20, 0.24, 0.26. `jobs.guest draw` 0.08 ms in every run. Inside the noise of the frame.
+
+`guesttest` and `crowdtest` passed on the port before that pair. The quick tier passed 17 of 17 after it. The locked full suite follows.
+
+The headless cost still shows a hud spike with no Manager window open (frame 300, `ui.hud` 6.8 ms on the before run). `hud.gd` was not edited.
 
 ## Left
 
@@ -122,5 +144,6 @@ Not run. This push is the profile only.
 - `park_sim.gd` owns the per-id loops around the kernels. A port has to make those loops not fire (stop returning the ask bit), not edit that file.
 - `map.zig` is claimed. Litter and untidy ground stay in GDScript (`park_map.gd`, `grounds.gd`), about 0.09 ms together.
 - Idle physics server ~0.35 ms. `project.godot` is outside this task.
-- Three `./play --benchmark=1` runs and a `TICKS` line are still to come, before the first code change and again after.
+- `docs/native.md` and `docs/orientation.md` still say GuestKernel 4. This task does not edit them. The scripts' `GuestDraw.KERNEL` and the Zig `VERSION` are 5.
 - Livestock showcase cost is noise.
+- Animal queues and rails (`Crowd._line`, `Crowd._rail`) are still GDScript. Together they were about 0.003 ms in the profile.

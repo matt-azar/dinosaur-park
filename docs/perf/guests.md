@@ -54,7 +54,7 @@ Three kinds of field, by who writes them:
 `ParkSim.draw_frame(delta, alpha)`, once a frame:
 
 1. A share of the queued thoughts (see below), then `Party.sync_all()`.
-2. `kernel.draw(dt, alpha, eye, ...)`: where every guest is drawn, `alpha` of the way from where the tick before last had them to where the last has them, a moment behind and rounding the corners as before, the legs by the ground covered, the head turned to an animal. It answers `CHOOSE_POSE` (just stopped: `Visitor._pose_chosen`), `ASK_PLACE` (`Crowd.place`, only within 150 m of the camera) and `BY_SCRIPT` (below).
+2. `kernel.draw(dt, alpha, eye, ...)`: where every guest is drawn, `alpha` of the way from where the tick before last had them to where the last has them, a moment behind and rounding the corners as before, the legs by the ground covered, the head turned to an animal. A walker or someone leaving is placed in the lane here (`place_walker`, the old `Crowd._lane`), in row order after the threaded draw, and `lane_fresh` tells `Crowd.place` not to do it again. It still answers `ASK_PLACE` for those, and for a queue or a watcher (`Crowd.place` does the line and the rail). Also `CHOOSE_POSE` (just stopped: `Visitor._pose_chosen`) and `BY_SCRIPT` (below).
 3. `VisitorRenderer._process` then takes the MultiMesh buffers from `kernel.render`, as before.
 
 Guests beyond the renderer's reach (60% of the view distance, plus 20 m) are not eased: they are kept at their simulated place, standing. The old "far guests step every fourth frame" rule is gone, and with it the frame counter that staggered them: every guest steps every tick.

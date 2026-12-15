@@ -54,7 +54,7 @@ inline fn clampCell(v: f64, side: usize) usize {
 }
 
 pub const GuestKernel = struct {
-    pub const VERSION: i64 = 4;
+    pub const VERSION: i64 = 5;
     /// Lists of places the script asks about (`set_points`, `near`).
     pub const SETS = 4;
 
@@ -80,6 +80,12 @@ pub const GuestKernel = struct {
     points_n: [SETS]usize,
     /// Frames drawn (`draw`).
     frames: usize,
+    /// Park number (`Visitor._n`) and whether the guest is a child: the
+    /// walking lane hashes the number and lets a child run ahead.
+    who: []i64,
+    child: []u8,
+    /// `frames` as of the last time `placeWalker` placed this guest, else 0.
+    lane_gen: []usize,
     gait: g.Gait,
     frame: g.Frame,
     buffers: [MAX_VARIANTS]gd.PackedFloat32Array,
@@ -101,6 +107,9 @@ pub const GuestKernel = struct {
         for (&self.points) |*p| p.* = &.{};
         self.points_n = @splat(0);
         self.frames = 0;
+        self.who = &.{};
+        self.child = &.{};
+        self.lane_gen = &.{};
         self.gait = .{};
         self.frame = .{};
         for (&self.buffers) |*b| b.* = gd.PackedFloat32Array.init();
@@ -115,6 +124,9 @@ pub const GuestKernel = struct {
         drop(i32, &self.heads);
         drop(u32, &self.keys);
         drop(f32, &self.eyes);
+        drop(i64, &self.who);
+        drop(u8, &self.child);
+        drop(usize, &self.lane_gen);
         for (&self.points) |*p| drop(f32, p);
         self.table.deinit();
         for (&self.buffers) |*b| b.deinit();
@@ -133,6 +145,9 @@ pub const GuestKernel = struct {
             self.sums = grown(f64, self.sums, slots * 3, 0.0);
             self.next = grown(i32, self.next, slots, -1);
             self.keys = grown(u32, self.keys, slots, 0);
+            self.who = grown(i64, self.who, slots, 0);
+            self.child = grown(u8, self.child, slots, 0);
+            self.lane_gen = grown(usize, self.lane_gen, slots, 0);
         }
     }
 
@@ -184,6 +199,9 @@ pub const GuestKernel = struct {
         r[g.EYED] = -1.0;
         r[g.ROUTE_VER] = -1.0;
         r[g.FACE] = std.math.nan(f64);
+        self.who[i] = 0;
+        self.child[i] = 0;
+        self.lane_gen[i] = 0;
         self.routes[i].n = 0;
         self.routes[i].at = 0;
         return @intCast(i);
@@ -785,7 +803,43 @@ pub const GuestKernel = struct {
         self.frames +%= 1;
         var ctx = Ctx{ .k = self, .map = &world.get().map, .f = self.frameOf(dt, alpha, eye, far2), .reach2 = reach2, .slots = slots };
         jobs.each(&ctx, slots, Ctx.body);
+        // Walking lanes, in row order, after the job so a follower reads the
+        // leader's place and nobody writes a row another chunk is writing.
+        // ASK_PLACE stays set: the script's Crowd.place sees lane_fresh and
+        // does not do the lane again. Queues and rails are still the script's.
+        const map = &world.get().map;
+        for (0..slots) |i| {
+            if (self.codes[i] & g.ASK_PLACE == 0) continue;
+            const num: i64 = if (i < self.who.len) self.who[i] else 0;
+            const kid = i < self.child.len and self.child[i] != 0;
+            if (g.placeWalker(self.d, slots, i, num, kid, map)) self.lane_gen[i] = self.frames;
+        }
         return self.answers();
+    }
+    /// The guest's park number and whether they are a child (Crowd's lane).
+    pub fn setCrowd(self: *GuestKernel, id: i64, number: i64, is_child: i64) void {
+        if (self.rowOf(id) == null) return;
+        const i: usize = @intCast(id);
+        self.who[i] = number;
+        self.child[i] = if (is_child != 0) 1 else 0;
+    }
+    /// 1 when `draw` already placed this walking guest during the current frame.
+    pub fn laneFresh(self: *GuestKernel, id: i64) i64 {
+        if (id < 0 or self.frames == 0) return 0;
+        const i: usize = @intCast(id);
+        if (i >= self.lane_gen.len or i >= self.live.len or self.live[i] == 0) return 0;
+        return if (self.lane_gen[i] == self.frames) 1 else 0;
+    }
+    /// Place one walking or leaving guest. 1 when the lane (or its early
+    /// clear) was applied, 0 when the script still has a queue or a rail to do.
+    pub fn placeWalker(self: *GuestKernel, id: i64) i64 {
+        if (self.rowOf(id) == null) return 0;
+        const i: usize = @intCast(id);
+        const num: i64 = if (i < self.who.len) self.who[i] else 0;
+        const kid = i < self.child.len and self.child[i] != 0;
+        if (!g.placeWalker(self.d, self.table.slots, i, num, kid, &world.get().map)) return 0;
+        self.lane_gen[i] = self.frames;
+        return 1;
     }
     /// How many frames `draw` has drawn (the phase of the far guests' turns).
     pub fn frameCount(self: *GuestKernel) i64 {
@@ -911,6 +965,9 @@ pub const GuestKernel = struct {
         gd.registerMethod(GuestKernel, n, "cell_ids", cellIds);
         gd.registerMethod(GuestKernel, n, "blocks", blocks);
         gd.registerMethod(GuestKernel, n, "draw", draw);
+        gd.registerMethod(GuestKernel, n, "set_crowd", setCrowd);
+        gd.registerMethod(GuestKernel, n, "lane_fresh", laneFresh);
+        gd.registerMethod(GuestKernel, n, "place_walker", placeWalker);
         gd.registerMethod(GuestKernel, n, "draw_one", drawOne);
         gd.registerMethod(GuestKernel, n, "present", present);
         gd.registerMethod(GuestKernel, n, "follow", follow);

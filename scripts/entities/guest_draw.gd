@@ -126,7 +126,7 @@ const INSTANCE := 20
 const BLOB := 12
 
 ## The version of `GuestKernel` these scripts were written for.
-const KERNEL := 4
+const KERNEL := 5
 
 ## The lists of places the kernel keeps for guests' thoughts (`Visitor.look_about`,
 ## `kernel.set_points`, `kernel.near`).

@@ -514,6 +514,8 @@ func setup(start: Vector2i, number: int, age := "", surname := "", from := "", s
 	var was := NpcProfile.source
 	NpcProfile.source = rng
 	age_group = age if age != "" else NpcProfile.roll_age()
+	# The walking lane is hashed from this number (Crowd, in the guest kernel).
+	GuestDraw.kernel.set_crowd(_gid, _n, 1 if age_group == "Child" else 0)
 	profile = NpcProfile.guest(age_group, sex, group)
 	display_name = "%s %s" % [first_name, surname if surname != "" else NpcProfile.surname(profile.background)]
 	NpcProfile.source = was

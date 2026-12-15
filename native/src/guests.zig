@@ -206,6 +206,11 @@ pub const WATCH_REACH = 70.0; // Visitor.WATCH_REACH
 pub const HEAD_TURN = 0.75; // Visitor.HEAD_TURN
 pub const PLACE_EVERY = 0.4; // Crowd.EVERY
 const TAU = 6.283185307179586;
+/// Crowd._lane. Half a cell, and how far a party or a lone guest stays from the edge.
+const LANE_HALF = 1.0;
+const LANE_ROOM_PARTY = 0.8;
+const LANE_ROOM_ALONE = 0.4;
+const LANE_AHEAD = 1.6;
 const PI = 3.141592653589793;
 
 /// Gait's constants (scripts/entities/gait.gd), handed over by the script.
@@ -715,6 +720,105 @@ pub fn draw(st: []f64, id: usize, gait: *const Gait, map: *const Map, f: *const 
     if (answer & WALKED != 0) st[FLAGS] = @floatFromInt(int(st[FLAGS]) & ~POSED);
     if (answer & STAND != 0) code |= stand(st, f, eyes, center);
     return code;
+}
+
+/// Godot's `hash()` of an int: Thomas Wang's 64-to-32 mix (`hash_one_uint64`).
+fn godotHash(x: i64) u32 {
+    var v: u64 = @bitCast(x);
+    v = (~v) +% (v << 18);
+    v = v ^ (v >> 31);
+    v = v *% 21;
+    v = v ^ (v >> 11);
+    v = v +% (v << 6);
+    v = v ^ (v >> 22);
+    return @truncate(v);
+}
+
+/// Crowd._frac: a fraction of the guest's park number, never the global RNG.
+fn crowdFrac(n: i64, salt: i64) f64 {
+    return @as(f64, @floatFromInt(godotHash(n *% 7919 +% salt) % 1000)) / 1000.0;
+}
+
+fn signf(x: f64) f64 {
+    if (x > 0.0) return 1.0;
+    if (x < 0.0) return -1.0;
+    return 0.0;
+}
+
+/// Crowd._plain: a path cell that is not a bridge and not a bollard.
+fn plainPath(map: *const Map, x: f64, z: f64) bool {
+    const c = map.cellOf(x, z);
+    if (!map.inBounds(c.x, c.z)) return false;
+    return map.isPath(c.x, c.z) and !map.isBridge(c.x, c.z) and !map.hasBollard(c.x, c.z);
+}
+
+/// Where a walking or leaving guest is drawn within the path (Crowd._lane).
+/// `rows` is every guest, `id` this one. `number` is the park number the
+/// lane is hashed from, `child` is a guest whose age group is Child.
+/// Returns false when the leader is queueing, waiting or watching: the
+/// script still places those. Drawing only: nothing here is simulated.
+pub fn placeWalker(rows: []f64, slots: usize, id: usize, number: i64, child: bool, map: *const Map) bool {
+    if (id >= slots or rows.len < (id + 1) * ROW) return false;
+    const st = rows[id * ROW ..][0..ROW];
+    var lead_i: usize = id;
+    const named = idOf(st[LEADER]);
+    if (named >= 0) {
+        const li: usize = @intCast(named);
+        if (li < slots and li != id and rows.len >= (li + 1) * ROW) {
+            const lf = int(rows[li * ROW + FLAGS]);
+            if (lf & IN_PARK != 0 and lf & DEAD == 0) lead_i = li;
+        }
+    }
+    const lead = rows[lead_i * ROW ..][0..ROW];
+    const lead_state = int(lead[STATE]);
+    if (lead_state != S_WALK and lead_state != S_LEAVE) return false;
+    const flags = int(st[FLAGS]);
+    const lead_flags = int(lead[FLAGS]);
+    const lead_yaw = lead[SYAW];
+    const lead_time = lead[TIME];
+    const lead_x = lead[SX];
+    const lead_z = lead[SZ];
+    const lead_px = lead[PLACEX];
+    const lead_pz = lead[PLACEZ];
+    st[FLAGS] = @floatFromInt(flags & ~FIRM);
+    st[FACE] = std.math.nan(f64);
+    st[PLACEX] = 0.0;
+    st[PLACEZ] = 0.0;
+    if (flags & DOWN != 0 or lead_flags & DOWN != 0 or st[ROTX] != 0.0 or int(st[STATE]) != lead_state) return true;
+    const fx = @sin(lead_yaw);
+    const fz = @cos(lead_yaw);
+    if (lead_i != id) {
+        st[PLACEX] = lead_px;
+        st[PLACEZ] = lead_pz;
+        if (child and lead_state == S_WALK and crowdFrac(number, 3) < 0.6) {
+            const a = LANE_AHEAD * (1.0 + @sin(lead_time * 0.21 + crowdFrac(number, 4) * TAU));
+            const tx = st[PLACEX] + fx * a;
+            const tz = st[PLACEZ] + fz * a;
+            if (plainPath(map, st[SX] + tx, st[SZ] + tz)) {
+                st[PLACEX] = tx;
+                st[PLACEZ] = tz;
+            }
+        }
+        return true;
+    }
+    if (!plainPath(map, lead_x, lead_z)) return true;
+    const ax = @abs(fx);
+    const az = @abs(fz);
+    const rx: f64 = if (ax > az) 0.0 else -signf(fz);
+    const rz: f64 = if (ax > az) signf(fx) else 0.0;
+    const cell = map.cellSize();
+    var right: i32 = 0;
+    while (right < 3 and plainPath(map, lead_x + rx * cell * @as(f64, @floatFromInt(right + 1)), lead_z + rz * cell * @as(f64, @floatFromInt(right + 1)))) right += 1;
+    var left: i32 = 0;
+    while (left < 3 and plainPath(map, lead_x - rx * cell * @as(f64, @floatFromInt(left + 1)), lead_z - rz * cell * @as(f64, @floatFromInt(left + 1)))) left += 1;
+    const mid = @as(f64, @floatFromInt(right - left)) * LANE_HALF;
+    const w = @as(f64, @floatFromInt(right + left + 1)) * LANE_HALF;
+    const room: f64 = if (flags & GROUP != 0) LANE_ROOM_PARTY else LANE_ROOM_ALONE;
+    const t = @min(mid + w * (0.15 + 0.6 * crowdFrac(number, 1)), mid + w - room);
+    const along = @max(t, mid - w + room);
+    st[PLACEX] = rx * along;
+    st[PLACEZ] = rz * along;
+    return true;
 }
 
 /// Floats an instance in a MultiMesh buffer (VisitorRenderer.STRIDE) and a blob.

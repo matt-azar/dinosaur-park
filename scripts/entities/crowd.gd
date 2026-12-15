@@ -1,27 +1,24 @@
 class_name Crowd
 ## How a crowd is drawn (Matt, 2026-12-10: "authentic" crowds). The simulation
 ## keeps every guest on the middle line of the path cells of its route, and a
-## whole waiting line on one cell. `Crowd.place` says where within reach of
-## that each guest is drawn instead (`Visitor._place`, an offset from its
-## simulated position that `Visitor._present` eases to): walkers keep to the
-## right of however wide the path is, each party on a line of its own;
-## watchers step up to the path's edge nearest the animal and spread along
-## it, some in a second row; a queue for the tour, the balloon or the bus
-## stands in line in the order it will board and shuffles up. Drawing only:
+## whole waiting line on one cell. Where within reach of that each guest is
+## drawn (`Visitor._place`, an offset from its simulated position that
+## `Visitor._present` eases to): walkers keep to the right of however wide the
+## path is, each party on a line of its own, and that lane is the guest
+## kernel's (`place_walker`); watchers step up to the path's edge nearest the
+## animal and spread along it, some in a second row; a queue for the tour, the
+## balloon or the bus stands in line in the order it will board and shuffles
+## up. Drawing only:
 ## nothing here feeds back into the simulation, and nothing uses the global
 ## RNG. The one thing that does reach the simulation is the panic that
 ## spreads (`alarm`, `spooked`, from `Visitor._think`).
 
 ## Seconds between one look at a guest's place and the next.
 const EVERY := 0.4
-const HALF := 1.0            # half a cell, meters
-const ROOM_PARTY := 0.8      # a party keeps this far from the path's edge
-const ROOM_ALONE := 0.4
 const RAIL_REACH := 5.0      # furthest a watcher steps toward the animal
 const RAIL_BACK := 0.2       # how far back from the edge the front row stands
 const ROW := 0.6             # and the second row behind it
 const LINE_GAP := 0.7        # between one in a line and the next
-const AHEAD := 1.6           # a child runs up to twice this ahead of the party
 
 ## Panic spreads from guest to guest: someone who runs from a dinosaur sets
 ## off those within `PANIC_REACH` who had not seen it, and they the next,
@@ -86,13 +83,20 @@ static func _frac(v: Visitor, salt: int) -> float:
 
 ## Works out where `v` should be drawn: sets `_place`, `_firm` (ignore the
 ## push apart: it has an exact place) and `_face` (NAN: as simulated).
+## Walking and leaving are placed in the guest kernel (`place_walker`), which
+## `draw` has usually just done (`lane_fresh`). Queues and watchers stay here.
 static func place(v: Visitor) -> void:
-	v._firm = false
-	v._face = NAN
-	v._place = Vector2.ZERO
+	if GuestDraw.kernel.lane_fresh(v._gid) != 0:
+		return
 	var lead: Visitor = v
 	if v.party != null and is_instance_valid(v.party.leader):
 		lead = v.party.leader
+	if lead.state == Visitor.S.WALK or lead.state == Visitor.S.LEAVE:
+		GuestDraw.kernel.place_walker(v._gid)
+		return
+	v._firm = false
+	v._face = NAN
+	v._place = Vector2.ZERO
 	if v.emergency != "" or lead.emergency != "" or v.rotation.x != 0.0 or v.state != lead.state:
 		return
 	match lead.state:
@@ -100,40 +104,6 @@ static func place(v: Visitor) -> void:
 			_line(v, lead)
 		Visitor.S.PAUSE:
 			_rail(v, lead)
-		Visitor.S.WALK, Visitor.S.LEAVE:
-			_lane(v, lead)
-
-
-## Walking: to the right of the path's middle, further the wider it is.
-static func _lane(v: Visitor, lead: Visitor) -> void:
-	# The way the route runs, not the way they are drawn turning: stepping
-	# across to the lane must not change which side the lane is on.
-	var yaw := lead.rotation.y
-	var f := Vector2(sin(yaw), cos(yaw))
-	if v != lead:
-		v._place = lead._place
-		if v.age_group == "Child" and lead.state == Visitor.S.WALK and _frac(v, 3) < 0.6:
-			# Runs on ahead and drops back again.
-			var a := AHEAD * (1.0 + sin(lead.time_in_park * 0.21 + _frac(v, 4) * TAU))
-			var to := v._place + f * a
-			if _plain(v.position.x + to.x, v.position.z + to.y):
-				v._place = to
-		return
-	var p := lead.position
-	if not _plain(p.x, p.z):
-		return
-	var right := Vector2(0.0, signf(f.x)) if absf(f.x) > absf(f.y) else Vector2(-signf(f.y), 0.0)
-	var r := 0
-	var l := 0
-	while r < 3 and _plain(p.x + right.x * Game.CELL * (r + 1), p.z + right.y * Game.CELL * (r + 1)):
-		r += 1
-	while l < 3 and _plain(p.x - right.x * Game.CELL * (l + 1), p.z - right.y * Game.CELL * (l + 1)):
-		l += 1
-	var mid := float(r - l) * HALF
-	var w := float(r + l + 1) * HALF
-	var room := ROOM_PARTY if (v.party != null and v.party.size() > 1) else ROOM_ALONE
-	var t := minf(mid + w * (0.15 + 0.6 * _frac(v, 1)), mid + w - room)
-	v._place = right * maxf(t, mid - w + room)
 
 
 ## Watching: up to the edge of the path nearest the animal, spread along it.
