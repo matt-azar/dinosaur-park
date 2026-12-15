@@ -7,7 +7,7 @@ extends RefCounted
 ## (and one draw call) can cover many surfaces.
 
 ## Layers of ground().
-enum { G_GRASS, G_DIRT, G_SAND, G_ROCK, G_PAVING }
+enum { G_GRASS, G_DIRT, G_SAND, G_ROCK, G_PAVING, G_TARMAC, G_CLIFF }
 ## Layers of surface(): what MeshBuilder.mat selects. From S_CANVAS on, the
 ## layers are paint rather than shading: 128 is the vertex color, lighter is
 ## white paint (awning stripes, sign pictures), darker is dark paint. S_SIGN
@@ -84,7 +84,7 @@ static func _texture(img: Image, mipmaps := true) -> ImageTexture:
 
 # --- Ground ------------------------------------------------------------------
 
-## Grass, forest-floor dirt, sand, rock, path paving and road tarmac; each tiles.
+## Grass, forest-floor dirt, sand, rock, path paving, road tarmac and cliffs.
 static func ground() -> Texture2DArray:
 	if _cache.has("ground"):
 		return _cache["ground"]
@@ -170,6 +170,7 @@ static func ground() -> Texture2DArray:
 		images.append(Image.create_from_data(s, s, false, Image.FORMAT_RGB8, a))
 	images.append(_paving(s))
 	images.append(Image.create_from_data(s, s, false, Image.FORMAT_RGB8, tarmac))
+	images.append(_cliff(s, fbm, slab_v, crack))
 	_cache["rock_rgb"] = rock
 	_cache["ground"] = _array(images)
 	return _cache["ground"]
@@ -326,7 +327,7 @@ static func surface() -> Texture2DArray:
 			elif band == 15 or band == 31:
 				v = 182
 			layers[S_CANVAS][i] = clampi(v, 0, 255)
-	_strata(layers[S_STRATA])
+	_strata(layers[S_STRATA], s)
 	_paint_signs(layers[S_SIGN], layers[S_SIGN2])
 	var images: Array[Image] = []
 	for a in layers:
@@ -335,18 +336,39 @@ static func surface() -> Texture2DArray:
 	return _cache["surface"]
 
 
+## The same brush as placed rocks, with broad shifts in the stone color.
+static func _cliff(s: int, wash: PackedByteArray, slabs: PackedByteArray,
+		cracks: PackedByteArray) -> Image:
+	var paint := PackedByteArray()
+	paint.resize(s * s)
+	_strata(paint, s)
+	var ramp := _ramp([Palette.ROCK_SHADE, Palette.ROCK_LIT, Palette.LIMESTONE])
+	var rgb := PackedByteArray()
+	rgb.resize(s * s * 3)
+	for i in paint.size():
+		# Break up the long beds with angular blocks and occasional fractures.
+		var tone := 114 + (paint[i] - 126) * 2 + ((wash[i] - 128) >> 1)
+		tone += (slabs[i] - 128) >> 2
+		tone -= maxi(0, 16 - cracks[i]) * 3
+		var k := clampi(tone, 0, 255) * 3
+		rgb[i * 3] = ramp[k]
+		rgb[i * 3 + 1] = ramp[k + 1]
+		rgb[i * 3 + 2] = ramp[k + 2]
+	return Image.create_from_data(s, s, false, Image.FORMAT_RGB8, rgb)
+
+
 ## Tapered strokes across the beds, then broken seams with a pale mineral lip.
 ## Wrap both ends so the same tile can meet itself around the stone.
-static func _strata(pixels: PackedByteArray) -> void:
-	var s := SURFACE_SIZE
+static func _strata(pixels: PackedByteArray, s: int) -> void:
+	var tiles := s * s / (SURFACE_SIZE * SURFACE_SIZE)
 	pixels.fill(126)
-	for i in 176:
-		var seam := i >= 160
+	for i in 176 * tiles:
+		var seam := i >= 160 * tiles
 		var x := _hash(i, 11) % s
 		var y := _hash(i, 29) % s
 		var length := 10 + _hash(i, 5) % 50
 		var width := 2 if seam else 2 + _hash(i, 7) % 10
-		if i >= 96 and not seam:
+		if i >= 96 * tiles and not seam:
 			length = 3 + length / 4
 			width = 1 + width / 4
 		var slope := (_hash(i, 17) - 128) * 0.001
@@ -566,7 +588,7 @@ static func _fill(a: PackedByteArray, n: int, c: Color) -> void:
 		a[o + 2] = b
 
 
-## Grass, flowers and the same rock grain used by the terrain.
+## Grass, flowers and the same rock grain used by road curbs.
 static func foliage() -> Texture2DArray:
 	if _cache.has("foliage"):
 		return _cache["foliage"]

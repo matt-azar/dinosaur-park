@@ -77,11 +77,18 @@ vec3 run(vec2 f, float joined) {
 	return vec3(0.0);
 }
 
+// Tilt the beds gently in world space so they meet across faces and chunks.
+vec3 bed_coords(vec3 p) {
+	return vec3(p.x, p.y + 0.12 * p.x - 0.07 * p.z, p.z) * 0.1;
+}
+
 void fragment() {
 	vec2 p = wpos.xz;
 	vec2 uv = p * 0.19;
-	vec2 dx = dFdx(uv);
-	vec2 dy = dFdy(uv);
+	vec3 world_dx = dFdx(wpos);
+	vec3 world_dy = dFdy(wpos);
+	vec2 dx = world_dx.xz * 0.19;
+	vec2 dy = world_dy.xz * 0.19;
 	float macro = 0.5;
 	float patch = 0.5;
 	if (detail > 0.5) {
@@ -121,7 +128,18 @@ void fragment() {
 		c = mix(c, textureGrad(ground_tex, vec3(uv, 2.0), dx, dy).rgb, w_sand);
 	}
 	if (w_rock > 0.003) {
-		c = mix(c, textureGrad(ground_tex, vec3(uv * 0.6, 3.0), dx * 0.6, dy * 0.6).rgb, w_rock);
+		// Project along each axis. Favor the face nearest the surface normal
+		// so the seams stay sharp even where a cliff rounds into a summit.
+		vec3 w = wnrm * wnrm;
+		w *= w;
+		w /= dot(w, vec3(1.0));
+		vec3 b = bed_coords(wpos);
+		vec3 bx = bed_coords(world_dx);
+		vec3 by = bed_coords(world_dy);
+		vec3 stone = textureGrad(ground_tex, vec3(b.zy, 6.0), bx.zy, by.zy).rgb * w.x;
+		stone += textureGrad(ground_tex, vec3(b.xz, 6.0), bx.xz, by.xz).rgb * w.y;
+		stone += textureGrad(ground_tex, vec3(b.xy, 6.0), bx.xy, by.xy).rgb * w.z;
+		c = mix(c, stone, w_rock);
 	}
 	float rough = 0.95;
 	vec3 lit = wnrm;
@@ -364,7 +382,8 @@ void fragment() {
 	c = mix(c, c * vec3(0.45, 0.75, 0.8), deep);
 	lit = normalize(lit);
 	ALBEDO = c * cloud_factor(p);
-	EMISSION = ALBEDO * hemi(lit);
+	// Exposed stone catches cool skylight even on steep, shaded faces.
+	EMISSION = ALBEDO * (hemi(lit) + amb_sky * (0.42 * w_rock));
 	// Terrain chunks sit at the origin, so object space is world space.
 	NORMAL = normalize((VIEW_MATRIX * vec4(lit, 0.0)).xyz);
 	ROUGHNESS = mix(rough, 0.45, wet);
