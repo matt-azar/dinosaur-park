@@ -1,6 +1,6 @@
 # Asking the manager
 
-The Park Manager window has a question box. Type a question and press Enter or click Ask. The answer uses the park at the time of the question. Dave can point out a problem and offer the same actions as his current advice. Asking on its own never spends money, hires anyone or changes the park.
+The Park Manager window has a question box. Type a question and press Enter or click Ask. The gray hint ends with “(Dave is an AI chatbot and can make mistakes)”. The answer uses the park at the time of the question. Dave can point out a problem and offer the same actions as his current advice. Asking on its own never spends money, hires anyone or changes the park.
 
 ## Questions to try
 
@@ -40,6 +40,7 @@ Ask about a particular animal by name or number and Dave remembers its number, e
 - Each species name becomes “dinosaur” for the classifier. Some uncommon terms share an existing vector through `VOCABULARY` while keeping their spelling for the answer. The mean of the known vectors is scaled to length one and joined to a flag for each name kind. A 256-unit hidden layer and softmax rank 59 intents. No language model or online service is involved.
 - `Dave._request` resolves direct name requests and short follow-ups. A bare name repeats only a compatible question, using `Manager.asked`. A low-confidence guess (below 0.45), no known words or the intent `other` normally gets a clarification. A precise lookup such as a dinosaur number still works. The two closest topics can help the player rephrase. A construction quote can use an abbreviated multiword building name when its consonants identify one catalog entry. Nicknames require an exact match.
 - Each `_a_<intent>(q)` returns `_say(text, show, advice)`. The question contains the named keys, words and numbers. Read figures from game state, use the same checks and constants as the rest of the game, and keep answers short. Use `Units.dist` and `Keys.short` for player preferences. Wording varies by a hash of the question, never the simulation's random numbers.
+- Use `Dave._attendance_report` for demand and ticket estimates. `ParkSim.report` can refresh exhibit scores, which affects future arrivals. Dave makes the forecast with a private copy of those scores and restores the animals' visibility flags. A scenery question also skips gardens whose maintenance timer hasn't started yet.
 
 ## Training and checking
 

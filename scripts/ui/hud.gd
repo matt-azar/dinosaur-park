@@ -1765,7 +1765,7 @@ func _build_window(root: Control) -> void:
 	_ask_row.visible = false
 	col.add_child(_ask_row)
 	_ask_edit = LineEdit.new()
-	_ask_edit.placeholder_text = "Ask %s about the park..." % Manager.NAME
+	_ask_edit.placeholder_text = "Ask %s about the park... (%s is an AI chatbot and can make mistakes)" % [Manager.NAME, Manager.NAME]
 	_ask_edit.tooltip_text = "Enter to ask. Esc to stop typing and keep your question."
 	_ask_edit.max_length = 200
 	_ask_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL

@@ -179,6 +179,7 @@ func _ask_test() -> void:
 	a = m.ask("xyzzy plugh")
 	_check("says so when it cannot read the question", not bool(a["sure"]), String(a["text"]))
 	_check("keeps only the last answers", m.asked.size() == Manager.ASKED_KEPT)
+	_ask_demand(m)
 	_ask_targets(m)
 	_ask_individual(m)
 	_ask_health(m)
@@ -188,7 +189,7 @@ func _ask_test() -> void:
 	_ask_park(m)
 	_ask_live(m)
 	_ask_details(m)
-	_ask_window(m)
+	await _ask_window(m)
 	_finish_ask()
 
 
@@ -349,6 +350,36 @@ func _ask_individual(m: Manager) -> void:
 	a = _expect(m, "Where is the dinosaur named Fossil Lab?", "dino_health", d.default_name())
 	_check("a qualified name wins over a label", a["show"].get("animal") == d.number)
 	d.rename(old)
+
+
+## Recomputing demand can advance the next exhibit measurement and change
+## arrivals several ticks later, even if the immediate checksum is the same.
+func _ask_demand(m: Manager) -> void:
+	var original := Exhibit._cards
+	var hidden: Array[bool] = []
+	for d in Game.dinosaurs:
+		hidden.append(d.pen_hidden)
+		d.pen_hidden = true
+	var cards := {}
+	Exhibit._cards = cards
+	_expect(m, "What's the ticket price?", "fee", "demand")
+	_check("a price question leaves unmeasured exhibits alone", is_same(Exhibit._cards, cards) and cards.is_empty()
+		and Game.dinosaurs.all(func(d: Dinosaur) -> bool: return d.pen_hidden))
+	# Give the attendance question real, expired cards and stale flags.
+	var report := ParkSim.report()
+	var stale := Exhibit._cards.duplicate()
+	for card: Exhibit in stale.values():
+		card._at -= Exhibit.KEEP + 3.0
+	for d in Game.dinosaurs:
+		d.pen_hidden = true
+	var a := _expect(m, "How many guests are in the park?", "guests", "up to %d day guests" % int(report["cap"]))
+	_check("the forecast still sees the animals", int(report["species"]) > 0 and "%d species" % int(report["species"]) in a["text"])
+	_check("asking never refreshes the live exhibit scores", not stale.is_empty() and is_same(Exhibit._cards, cards)
+		and Exhibit._cards == stale)
+	_check("asking never changes which dinosaurs guests can see", Game.dinosaurs.all(func(d: Dinosaur) -> bool: return d.pen_hidden))
+	Exhibit._cards = original
+	for i in hidden.size():
+		Game.dinosaurs[i].pen_hidden = hidden[i]
 
 
 func _ask_health(m: Manager) -> void:
@@ -698,6 +729,21 @@ func _ask_window(m: Manager) -> void:
 	_check("the manager takes questions", edit.is_visible_in_tree())
 	if not edit.is_visible_in_tree():
 		return
+	var notice := "(%s is an AI chatbot and can make mistakes)" % Manager.NAME
+	_check("the placeholder ends with the chatbot notice", edit.placeholder_text.ends_with(notice))
+	# Measure the actual text area after the container has placed the Ask
+	# button. Change only the in-memory scale, leaving preferences on disk.
+	var scale_before := Settings.ui_scale
+	for factor in Settings.UI_SCALES:
+		Settings.ui_scale = factor
+		hud._apply_scale()
+		await get_tree().process_frame
+		var font := edit.get_theme_font("font")
+		var width := font.get_string_size(edit.placeholder_text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, edit.get_theme_font_size("font_size")).x
+		var room := edit.size.x - edit.get_theme_stylebox("normal").get_minimum_size().x
+		_check("the whole placeholder fits at %d%%" % roundi(factor * 100.0), width <= room and width > 0.0, "%.0f of %.0f" % [width, room])
+	Settings.ui_scale = scale_before
+	hud._apply_scale()
 	edit.grab_focus()
 	edit.edit()
 	edit.text = "   "

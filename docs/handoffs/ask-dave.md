@@ -16,7 +16,9 @@ Status: open
 - `dfbbc8f7` fixed two bugs the regression subagent found. “Blue Raptor” could redirect the next question to a different species, and a move or breeding question with an animal number could get a generic health report. Follow-ups now keep the number from an individual lookup through a rename and a save. Questions about moving an animal, breeding, nests and spaying use its own status.
 - The same commit updated mission answers after `5885f931`. Dave reads the same list as the title screen, including edited missions, playable roles, goals and best times. The model review subagent caught missed transpositions in the extra vocabulary and found that the old embedding script used FRESH to select words. Both are fixed.
 - `c56891ad` separated names like “security posts” and “staff housing” from questions about filling posts and housing commuters. Dave still answers staffing questions when a player asks about the crew at those buildings.
-- Added guidance for the animal food and water controls from `2f202380`. Dave gives the current keys and checks the role in the mission definition. On foot, he still explains the canteen.
+- `d728b1b9` added guidance for the animal food and water controls from `2f202380`. Dave gives the current keys and checks the role in the mission definition. On foot, he still explains the canteen.
+- A comparison over 4,000 ticks caught a delayed side effect of asking about ticket prices and guests. Two subagents independently traced it to `ParkSim.report`. Dave now uses the same demand model with a temporary copy of the exhibit cards. He restores the visibility flags after the report.
+- Added Matt's 23:16 UTC request from `5f785948` to the end of the gray placeholder, using `Manager.NAME` in both places. The UI review subagent checked the typeface and layout. The existing font and window width fit the whole line.
 
 ## Measured
 
@@ -30,6 +32,21 @@ The same top-intent scorer ran on the original and new heads. The game subsequen
 | HOLDOUT | 49/84 (58.3%) | 80/84 (95.2%) |
 
 On HOLDOUT's existing topics Dave went from 49/56 to 53/56. He went from 0/28 to 27/28 on seven new topics. The new head has 626 name forms including 18 paleontology studies. It grew from 222,412 to 252,997 bytes. The word table is unchanged. The in-game parity check took 2.47 ms per question in the candidate run, with another test running at the same time.
+
+### Simulation comparison
+
+For a controlled comparison, both copies used the game at `d728b1b9`. The first had only the five relevant game scripts and `head.bin` restored from `e840af49` (before item-29). In the second, a headless harness called `Manager.ask` once every eight frames starting on frame 20, covering all 445 questions. It restored only the three saved exchanges before the final checksum, which includes conversation history.
+
+Before the fix, asking could refresh an expired exhibit score ahead of schedule. The first difference was in cash at frame 2,250. By tick 4,000 the park had $253,950 instead of $254,042 and different animal behavior. The three regression checks for the cache and visibility flags failed on that version. With the fix, all three passed, and the following runs matched exactly. The new game without questions also matched.
+
+Original Dave idle, then updated Dave answering 445 questions, both with `--fixed-fps 30 -- --demo --speed=4 --ticks=4000`.
+
+```text
+TICKS 4000 browsed=0 dead=0 died=0 habits=3376446283 staff=2,2,1,0,2,2,2,0,0,1 grass=2458.87 gardens=1 manager=Dave/0 park=3769671008 weather=4293649671 marketing=1373981708 story=2274098946 security=2559760317 venues=1012112321 lab=3187002484 fish=343216278 litter=682983607 pack=806550401 livestock=1360829624 animals=483354009 advice=163384231 money=254042 day=1 buildings=23 dinos=5 fences=144 paths=59 tracks=74 trees=4217 pos=1475.6 needs=15.22 genome=1.00 feedback=0 objectives=2 unlocked=13 project=- studied=18 study=- paleo=Paula high_fences=12 broken=0 roads=125 stock=3
+TICKS 4000 browsed=0 dead=0 died=0 habits=3376446283 staff=2,2,1,0,2,2,2,0,0,1 grass=2458.87 gardens=1 manager=Dave/0 park=3769671008 weather=4293649671 marketing=1373981708 story=2274098946 security=2559760317 venues=1012112321 lab=3187002484 fish=343216278 litter=682983607 pack=806550401 livestock=1360829624 animals=483354009 advice=163384231 money=254042 day=1 buildings=23 dinos=5 fences=144 paths=59 tracks=74 trees=4217 pos=1475.6 needs=15.22 genome=1.00 feedback=0 objectives=2 unlocked=13 project=- studied=18 study=- paleo=Paula high_fences=12 broken=0 roads=125 stock=3
+```
+
+With `--rng=2961`, the demo and the showcase also matched over 4,000 ticks each. For each park, the comparison used 669 development questions and 108 more questions about individual dinosaurs, guests and prices. Dave answered one every five frames. All 777 answers were nonempty in each run.
 
 ## Choices made
 
@@ -59,6 +76,8 @@ On HOLDOUT's existing topics Dave went from 49/56 to 53/56. He went from 0/28 to
 - A separate catalog check read all 626 labels and tried 2,566 questions using them. It caught 22 routing errors involving six building aliases. After the fix every topic and checked fact matched. The simulation checksum stayed unchanged.
 - The catalog fix passed import, all 13 targeted tests with 226 Ask Dave checks, all 18 quick tests, the empty park, the catalog and the four park states on the merged game.
 - With the new mission controls, all 232 Ask Dave checks passed. Godot matched all 445 Python predictions, averaging 2.03 ms per question in the targeted run. Import, all 13 targeted tests and 18 quick tests passed. Rechecked all 445 questions in an empty park, the full catalog, the custom mission and all four park states. No failures or checksum changes.
+- Measured “Ask Dave about the park... (Dave is an AI chatbot and can make mistakes)” with Godot's actual LineEdit font and content margins. It uses 460 of 501 logical pixels at 85%, 100%, 115% and 130%. Checked all four scales at 960×540, 1024×576, 1280×720 and 1600×900. `--asktest` now checks the suffix and measures the available width at every scale.
+- All 127 tests passed at `d728b1b9`. The new forecast and layout checks then passed in the shared checkout. Godot imported without errors. All 19 targeted tests, 243 Ask Dave checks and 18 quick tests passed.
 
 ## Ranked audit at intake
 
@@ -69,4 +88,4 @@ On HOLDOUT's existing topics Dave went from 49/56 to 53/56. He went from 0/28 to
 
 ## Left
 
-Finish the game-wide test run on the integrated game.
+Matt, 2026-12-15 23:27 UTC, asked for funny replies when players test Dave's limits. Add those and check the integrated game.

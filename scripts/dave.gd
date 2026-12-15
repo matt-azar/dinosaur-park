@@ -842,12 +842,29 @@ func _a_costs(q: Dictionary) -> Dictionary:
 	return _say(text + _advice_text(advice), {"window": "finances"}, advice)
 
 
+## Keep the park's measurement schedule. ParkSim.report can refresh an
+## exhibit, affecting future arrivals. Exhibit.of replaces expired cards
+## and sets pen_hidden, so use a shallow copy and restore the flags after
+## the synchronous report.
+static func _attendance_report() -> Dictionary:
+	var cards := Exhibit._cards
+	var hidden: Array[bool] = []
+	for d in Game.dinosaurs:
+		hidden.append(d.pen_hidden)
+	Exhibit._cards = cards.duplicate()
+	var report := ParkSim.report()
+	Exhibit._cards = cards
+	for i in hidden.size():
+		Game.dinosaurs[i].pen_hidden = hidden[i]
+	return report
+
+
 func _a_fee(q: Dictionary) -> Dictionary:
 	var text := "Admission is %s for adults, %s for children and %s for seniors." % [
 		_m(Game.ticket_for("Adult")), _m(Game.ticket_for("Child")), _m(Game.ticket_for("Senior"))]
 	if _mentions(q, ["discount", "discounts", "child", "children", "kids", "senior", "seniors", "change", "set"]):
 		text += " Adjust the full price and each discount in Park & Tickets."
-	var factor := float(ParkSim.report()["price_f"])
+	var factor := float(_attendance_report()["price_f"])
 	text += " Guests weigh the average ticket of about %s. At these prices demand is %d%% of normal." % [_m(roundi(Game.mean_ticket())), _pct(factor)]
 	if Game.feedback.size() >= Manager.MIN_FEEDBACK:
 		var said := _said()
@@ -995,7 +1012,7 @@ func _a_guests(q: Dictionary) -> Dictionary:
 		return answer
 	if _mentions(q, ["closed", "closing", "shut"]) and _mentions(q, ["park"]):
 		return _say("While the park is closed no new guests come in. Day guests leave and hotel guests stay. We're open now. " + head, {"window": "park"})
-	var r := ParkSim.report()
+	var r := _attendance_report()
 	var text := "%s %s have visited since opening. We can draw up to %d day guests at once, with demand for about %d arrivals per day." % [
 		head, Hud.thousands(Game.visitors_total), int(r["cap"]), roundi(float(r["rate"]) * Game.DAY_LENGTH)]
 	if int(r["species"]) == 0:
