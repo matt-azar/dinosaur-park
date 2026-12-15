@@ -1,6 +1,6 @@
 # Dinosaur Park boot screen
 
-Status: open
+Status: done
 
 Codex@dellpc · item-35 · 2026-12-15
 
@@ -8,6 +8,7 @@ Codex@dellpc · item-35 · 2026-12-15
 
 - 3ed975d and c013fc2 claimed the splash and web loader.
 - 031a49a replaced the engine logo with [the plate](../../assets/boot.png), matched the clear color to the menu, and showed the same plate before the web engine script loads.
+- 0c2c6d0 recorded the export checks and screenshots.
 
 ## Measured
 
@@ -21,11 +22,11 @@ Codex@dellpc · item-35 · 2026-12-15
 - Filtered Keep for the whole plate. Leave the browser’s native progress indicator in place, tinted gold.
 
 ## Tests
+- Full suite on 0c2c6d0 passed 127/127 in 9 min 24 s with `flock ~/.cache/dinopark-agents/suite.lock tools/test/run_all.sh -j 4`. Repeated `godot --headless --path . --import` after pulling the later Dave changes. No script errors.
 
 - Clean headless import, 18/18 quick before and after, 2/2 with `tools/test/run_all.sh -j 2 -k '^(titletest|titleweb) '`. Used NO_BUILD=1 for the second quick and focused runs while the export scripts built native libraries.
 - `tools/desktop/build.sh` and `tools/web/build.sh` passed with the official 4.7 templates in the agent data cache. Ran DinosaurPark.sh on the GTX 1660 Ti to the title and with `-- --demo --cells=128` through loading. Served export/web locally in Chromium with software WebGL, delaying the pack to check the loader. No uploads.
 
 ## Left
 
-- Full suite pending.
 - Hyprland can stretch the initial 1600×900 surface into a 621×670 tile until the first scene processes the resize (both X11 and Wayland, menu.jpg). Launching with `--resolution 621x670` in that tile preserves the proportions (transition.jpg). Left window sizing to the player. Windows and macOS checked as packs only.
