@@ -85,8 +85,13 @@ Matt, 21:51 UTC: Codex has shown it knows its way around this codebase, so it ge
 
 ## Codex
 
+Task: codex-40
+Status: ready
+
+**Stop on model generation failures.** Fix item 1 in `docs/tooling-review.md`. Propagate worker failures through the wrapper, preserve good files on interrupted downloads and failed redos, and keep reference images paired with their URLs. Claim `tools/environment/{generate.py,model.py,test_generate.py,README.md}`, `docs/tooling-review.md` and `docs/handoffs/model-generation.md`. Test offline with mixed batches, missing inputs, failed replacements and successful byte comparisons. No paid requests. Re-bake a known asset in isolation and compare, run quick and locked full suites per mandate.
+
 Task: codex-39
-Status: claimed
+Status: done 2026-12-15 (last work commit 662cace)
 
 **Model tooling review.** Follow Matt’s tooling request in the standing mandate. Rank the problems in model creation, rigging, animation and verification with examples from the tools and recent work. Claim `docs/tooling-review.md` and `docs/handoffs/model-tooling-review.md`. Check the commands and file references against dev. Docs only, no game tests required. Queue the highest-priority fix next.
 

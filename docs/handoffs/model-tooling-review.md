@@ -1,10 +1,10 @@
 # Model tooling review · codex-39
-Status: open
+Status: done
 
 ## Done
 
 - `531611b` claimed the review.
-- Reviewed the generation, fit, rig, pose, packing and verification paths on `973a691`. [Model tooling review](../tooling-review.md) ranks six fixes and gives reproduction steps and acceptance checks.
+- `662cace` reviewed the generation, fit, rig, pose, packing and verification paths on `973a691`. [Model tooling review](../tooling-review.md) ranks six fixes and gives reproduction steps and acceptance checks.
 
 ## Measured
 
@@ -21,5 +21,5 @@ Ran the offline reproduction, both dry runs and the copied-model rerig in the re
 
 ## Left
 
-1. Queue the offline generation failure and file preservation fix as codex-40.
+1. Queued the offline generation failure and file preservation fix as codex-40.
 2. Follow the remaining ranked recommendations in later assignments. No live service, GPU or game behavior verification in this review.
