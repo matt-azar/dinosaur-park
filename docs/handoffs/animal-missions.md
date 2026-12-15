@@ -1,5 +1,5 @@
 # Animal missions
-Status: open
+Status: done
 
 Codex@dellpc · item-31 · 2026-12-15
 
@@ -8,7 +8,7 @@ Codex@dellpc · item-31 · 2026-12-15
 - 4326a50 and ad9dbb7 claimed the work and the kernel version.
 - 5885f93 starts animal missions in third person, shares the owner's survival bars and pursues a swimming pig. The controlled row owns the three values. AnimalKernel 12 leaves needs on that row to Survival and steps the played dinosaur every tick. The shared chase replaces the special pig check for swimmers.
 
-- Added the click through Keys and Player.use_held, shared bite and tusk contact, rooting, scavenging, fruit, feeding and drinking. Reused the hunt model through a played subclass so a miss gets the same bite. The stock shader drives the shoulders and snout on the rise. First person follows the head motion through the existing camera target.
+- 2f20238 added the click through Keys and Player.use_held, shared bite and tusk contact, rooting, scavenging, fruit, feeding and drinking. Reused the hunt model through a played subclass so a miss gets the same bite. The stock shader drives the shoulders and snout on the rise. First person follows the head motion through the existing camera target.
 
 ## Measured
 
@@ -42,4 +42,4 @@ TICKS 1500 reserve males=35 herds=16/612 nests=0 eggs=0 days=0 browsed=0 dead=0 
 
 ## Left
 
-- Close the claim and release item-32.
+- No outstanding implementation work. Checks used scripted input and captured frames. A human playthrough could assess the feel of the two attacks.

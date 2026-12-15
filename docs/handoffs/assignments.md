@@ -122,7 +122,7 @@ The work is on `dev` as two patches (`git apply --check` passed at `2802a1a4`):
 Bring both onto the latest `dev` in one tree, then land the pieces in the order grok-22 gives, each pushed as soon as its tests pass: people and staff first, then the routing weights, then walls on, then guests yielding, then the camera. Delete both patches in the push that lands the last of it. Grok's three subagent worktrees under `~/.grok/worktrees/projects-dinosaur-park-grok/` (stepping, feeders, vehicles) hold only copies of work that is on `dev` or in these patches: remove them then too. Coordinator review from the diffs (simulation and native contract). This item blocks pool-5, pool-6, pool-7, pool-8, item-20, item-22, item-23 and part of item-21, so push each piece and release each file as soon as you are done with it.
 
 ### item-31 · the animal missions: third person, the owner's survival bars, eating, bite and gore on the mouse
-State: claimed 2026-12-15 · Codex@dellpc
+State: done 2026-12-15 (last work commit 2f20238) · Codex@dellpc
 Suits: Codex (the animation, and Codex wrote the controller)
 
 Matt, 2026-12-15 22:07 UTC, after playing The Tables Turn (`rex`) and A Day in the Reeds (`pig`). His asks, so build them, not picks:
@@ -136,7 +136,7 @@ Matt, 2026-12-15 22:07 UTC, after playing The Tables Turn (`rex`) and A Day in t
 Files: `scripts/missions.gd`, `scripts/mission_owner.gd`, `scripts/entities/{animal_control.gd,survival.gd,player.gd,water_habitat.gd}`, `scripts/ui/survival_hud.gd`, `scripts/entities/dino_model.gd` and the pig's model code, `scripts/keys.gd` and `scripts/ui/menu.gd` only if an action is added, `native/src/animals.zig` only for the swimming needs, `scripts/animal_control_test.gd`, the docs above. `dinosaur.gd` and `livestock.gd` are free now. Your choices go under Choices made (figures per body, the eating rules). Tests: import, quick tier, `--playastest` for both animals (add checks: third person at the start, the shared bars moving, eating, a left-click bite and gore landing, a Deinosuchus chasing the swimming pig in the `pig` mission's own setup), `missiontest`, `keytest`, `menutest`, then the full suite. `TICKS` before and after if a change reaches the simulation (the hunt in water does): coordinator review from the diffs. Handoff: `docs/handoffs/animal-missions.md`.
 
 ### item-32 · Last Patrol: more carnivores, all the hunters, more rifle rounds
-State: waiting on item-31 (`missions.gd`, `mission_test.gd`, `player.gd` and `docs/concepts/game-modes.md` still claimed) · Codex@mjapc
+State: open
 
 Matt, 2026-12-15 22:14 UTC: "More carnivores and rifle rounds on Last Patrol. Why aren't there any deinosuchus, spinosaurus, or quetzalcoatlus?" They were left out only by the mission's author: all three are `"diet": "carnivore"` in `Game.SPECIES`. A quick item:
 - Add Deinosuchus, Spinosaurus and Quetzalcoatlus to the `cull` entry's `"herd"` in `scripts/missions.gd` and raise the total (it is 7 now: four Deinonychus, two Allosaurus, one Tyrannosaurus). Check `MissionHerd` places swimmers by fresh water and the flyer sensibly, that `MissionHerd.remaining()` counts all of them (and anything they breed), and that each can be found and killed with the rifle (a Deinosuchus in the water, a Quetzalcoatlus in flight or at rest), so the mission can always be won.
