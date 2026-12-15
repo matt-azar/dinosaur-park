@@ -14,6 +14,7 @@ from unittest.mock import patch
 import numpy as np
 
 import fit
+import inspect_bind
 import rig
 import model  # fit adds tools/environment to the search path
 
@@ -106,12 +107,29 @@ class SelectionTest(unittest.TestCase):
         with patch.object(fit, "read_mesh", return_value=(doc, *geometry, images)), \
                 patch.object(fit, "simplify", return_value=geometry[-1]):
             fit.fit(self.stage, self.sources, "ankylosaurus")
+        sheet = inspect_bind.sheet("ankylosaur", self.sources / "Ankylosaurus.glb")
+        self.assertEqual(sheet.size, (1500, 780))
         bind = self.bind_command(self.plan("ankylosaurus", "--dry-run"))
         self.assertEqual(bind, [sys.executable, "tools/rigging/rig.py", str(self.sources), "assets/models", "ankylosaur"])
         bind[-2] = self.output
         command(*bind[1:])
         self.assertEqual(sorted(p.name for p in self.output.iterdir()),
                          sorted([installed.name] + [f"ankylosaur_{s}.png" for s in ("albedo", "normal", "orm")]))
+
+    def test_rest_sheet(self):
+        source = Path("assets/models/thescelosaur.glb")
+        png = self.stage / "foot.png"
+        args = (inspect_bind.__file__, "thescelosaur", source, png)
+        self.assertIn("Unknown joint", command(*args, "--joint", "foot_front_R", success=False))
+        self.assertFalse(png.exists())
+        output = command(*args, "--joint", "foot_R")
+        self.assertEqual(output.count("low median"), 2)
+        original = png.read_bytes()
+        self.assertTrue(original.startswith(b"\x89PNG"))
+        self.assertIn("File exists", command(*args, success=False))
+        self.assertEqual(png.read_bytes(), original)
+        with self.assertRaisesRegex(ValueError, "does not match"):
+            inspect_bind.sheet("ankylosaur", source)
 
     def test_feet(self):
         for key, tags in (("thescelosaur", ["R", "L"]),

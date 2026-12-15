@@ -81,7 +81,35 @@ Only the last two show a clear change in gape. Review the other four
 meshes and bindings before increasing any hinge angle. The sheets show
 free motion, so an artist still needs to judge contact with prey in play.
 
-**Remaining binding work.** For binding, overlay `rig.skeleton` and the four weights from `bind` on the rest mesh. The fitter divides the lowest 4% on each side into front and hind samples even for a biped. Check for empty groups and label the estimates by anatomy before suggesting `FEET` landmarks. Compare a biped and a quadruped. Run `tools/test/run_all.sh -j 4 -k rigtest` after import. The visual check still needs an artist to judge silhouette and contact.
+**Binding review completed in codex-43, 2026-12-15.** The
+[offline inspector](models.md#reviewing-the-rest-binding) draws the
+rest segments and the binder's four influences per vertex. The fitter
+used to split each side into front and hind groups even on bipeds and
+could reduce an empty group. Both tools now report the same low samples
+in foot order and warn when a group is empty.
+
+Codex checked the installed meshes offline. Coordinates below are
+fractions of width and length from minimum X and Z.
+
+| Model | Low vertex counts in binder order | Median X,Z |
+|---|---|---|
+| Thescelosaurus | 1063, 1069 | (0.177, 0.621), (0.838, 0.620) |
+| Ankylosaurus | 425, 378, 403, 494 | (0.218, 0.525), (0.782, 0.521), (0.230, 0.786), (0.770, 0.786) |
+
+The biped's ankles sit toward the inside edges of the feet (authored X
+0.30 and 0.70). Its forearm segments also fall behind the visible arms in
+profile. The quadruped's medians agree within 0.003 of the authored X
+values. The right front foot heat map stays concentrated on that foot.
+Check the biped in motion before deciding to change any joints. Toe
+vertices pull the low medians forward.
+
+Fresh rerigs from identical copies before and after the tool change
+matched byte for byte. Relative to the installed biped, both rerigs swap
+the fourth joint at vertex 10597 from forearm_L to body (weight 0.013346).
+The test checks this swap and allows 2.5e-5 for corresponding weights
+on this biped. The other tolerances in item 2 still apply. Both models
+also require exact agreement between freshly bound weights rounded to
+float32 and the exported skin by joint.
 
 ## 4. Make resume decisions follow the inputs
 

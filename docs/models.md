@@ -41,10 +41,11 @@ tools/test/run_all.sh -j 3 -k rigtest
 Omitting the keys binds all twelve. A bad name anywhere in the list stops
 the fitter or binder before any writes. Run the offline regression with
 `uv run --offline --with numpy --with scipy --with pillow python tools/rigging/test_selection.py`.
-It binds a single fitted fixture and rerigs a separate copy of the installed
-Ankylosaurus and Thescelosaurus. The comparison covers every walk and run keyframe and every
-vertex weight by joint. See [the review](tooling-review.md#2-make-a-single-dinosaur-fit-lead-to-a-single-usable-rig)
-for tolerances.
+It binds a single fitted fixture and rerigs copies of the installed
+Ankylosaurus and Thescelosaurus. The comparison covers every walk and run
+keyframe and every vertex weight by joint. See the review for
+[Ankylosaurus tolerances](tooling-review.md#2-make-a-single-dinosaur-fit-lead-to-a-single-usable-rig)
+and the [biped comparison](tooling-review.md#3-show-what-moves-on-the-skin-during-a-pose).
 
 ## Reviewing the rest binding
 
@@ -57,6 +58,27 @@ the low mesh, including toes. A raised foot may have no samples, which
 prints a warning and leaves the fitted GLB usable. Treat the estimates
 as a guide for checking the silhouette. The grouping depends on the
 landmarks and cannot independently establish their correctness.
+
+Run the inspector on a fitted or installed GLB. Use the runtime key
+and a new PNG path for each picture. To check a single bone, add
+`--joint` with a name from the legend.
+
+```sh
+out=$(mktemp -d "$PWD/.godot/binding.XXXXXX") || exit 1
+for key in thescelosaur ankylosaur; do
+    uv run --offline --with numpy --with scipy --with pillow python tools/rigging/inspect_bind.py "$key" "assets/models/$key.glb" "$out/$key.png"
+done
+uv run --offline --with numpy --with scipy --with pillow python tools/rigging/inspect_bind.py thescelosaur assets/models/thescelosaur.glb "$out/foot.png" --joint foot_R
+```
+
+The picture shows a fresh bind of the supplied rest mesh. For Tyrannosaurus
+use the installed mesh after hide smoothing. The inspector draws every
+segment through the skin, even on the far side. Gold dots show low sample
+medians projected onto the ground. Each vertex blends four bone colors
+by weight. A single joint uses a blue to gold scale from zero to one.
+Triangles show the mean of their three vertex colors and are sorted by
+average depth, so small details can overlap. Each view fits independently.
+Use the rig scene for animation and foot contact.
 
 ## Hunting pose sheets
 
