@@ -129,6 +129,17 @@ Living Paleoart sky and light comparisons, `docs/handoffs/paleoart-sky.md`.
 
 ## Grok Build
 
+Task: grok-10
+Status: ready
+
+**Task: two determinism leaks (found by codex-3, `docs/handoffs/living-paleoart.md` Left item 5).** Handoff file: `docs/handoffs/determinism-leaks.md`. Area for your `ACTIVE.md` line: "Determinism: seats and thread runs".
+- **`threadguests` is intermittent in a full suite.** In one full run the guest hashes differed between one and eight threads (`20ab3fcf` vs `e68528da`, money 1344557 vs 1345464) and both matched when the test ran alone. Reproduce it under load (the full suite at `-j 4`, or `-k threadguests` repeated while other tests run; count how often), find the cause (a row kernel loop that breaks the rules in `docs/perf/threads.md`, a GDScript path whose order depends on timing or load, a shared RNG, or the seat choice below) and fix it at the source. Do not loosen the test.
+- **`scripts/entities/seating.gd:154` picks among free seats with `lead.get_instance_id() % 9973`.** Instance ids depend on what was allocated before (loading, other tests), so the same save can seat riders differently (codex-3 saw riders' drawing fields differ between runs). Key it on something saved and stable (the guest's row or park id) instead. Then grep the simulated code for other `get_instance_id()` that steer simulated choices (there are about 100 uses in `scripts/`; most are only dictionary keys, which is fine when nothing iterates them in a way that changes results) and list or fix the ones that do.
+- Simulated behavior: expect the `TICKS` checksums to change if seats change; say so with before and after lines in the handoff, and that saves still load (`savetest`, old saves). This gets a coordinator review from the diff, so keep commits small and say what each one changes.
+- Tests: quick tier after each step, `-k 'threadguests|rowsum|savetest'` repeated, and the full suite once at the end under the suite lock (Local and cloud). Claim the files you touch; `scripts/entities/seating.gd` and the row kernels' GDScript callers are free right now (Codex is on trees and then interiors: stay out of `scripts/world/interior.gd`).
+
+Then: queued for grok-11 (the coordinator will write it): the duplicates in `docs/concepts/movement.md` item 9 (`Drive.settle` vs `Animals.freeBody`, `SIDE_MOST` twice, and the rest of that list).
+
 Task: grok-9
 Status: done 2026-12-14 (last work commit 72917a0)
 
