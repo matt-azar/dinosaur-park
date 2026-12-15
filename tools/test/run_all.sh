@@ -13,6 +13,8 @@
 #               quick tier)
 #   -u          write the times of this run into tools/test/durations.txt
 #   godot       the Godot 4.7 binary (default: godot)
+#   FAST=1      use the ReleaseFast library in bin/ (what ./play loads).
+#               The default is a ReleaseSafe library in this run's directory.
 #
 # A test passes when its output has a line matching its PASS pattern and none
 # with FAIL, and it ends by itself within the time limit. Logs are kept in
@@ -38,9 +40,13 @@
 #   SHELL path          runs a script of the repository (no game is started)
 #
 # The native library is built first (native/build.sh, a few seconds): the game
-# does not start without it, or with one built from other sources. NO_BUILD=1
-# skips that. The class cache is then refreshed when it is missing or any .gd
-# file is newer than it (godot --import). NO_BUILD does not skip that: a new
+# does not start without it, or with one built from other sources. By default
+# the build is ReleaseSafe, written only into this run's own directory, and
+# the tests load that copy. bin/ is left as the ReleaseFast library that
+# ./play, the exports and the desktop and web builds load. FAST=1 runs on
+# that ReleaseFast library instead (NO_BUILD=1 then skips rebuilding it).
+# The class cache is then refreshed when it is missing or any .gd file is
+# newer than it (godot --import). NO_BUILD does not skip that: a new
 # class_name needs no new library, and a stale cache makes every test print a
 # parse error every frame. A failed import stops the run before the tests.
 set -u
@@ -202,7 +208,7 @@ refresh_class_cache() {
 		# kill a stuck import. 180 s is well past a warm import (measured
 		# under 15s when nothing changed).
 		(set +m; capture "$OUT/import.log" timeout --foreground --kill-after=3 180 \
-			"$GODOT" --headless --path . --import) &
+			"$GODOT" --headless --path "$PROJECT" --import) &
 		# setup.sh rejects the same two strings. The failure this guards is a
 		# parse error printed every frame once the tests start.
 		if ! wait "$!" || grep -q "SCRIPT ERROR\|Parse Error" "$OUT/import.log"; then
@@ -222,10 +228,38 @@ refresh_class_cache() {
 	return "$status"
 }
 
+# Everything but bin/ is this tree, so Godot --path "$view" loads the checked
+# library in the view's bin/ and no other run's library. project.godot is a
+# real copy: the project root stays the view even if the engine resolves a
+# symlink. .godot is the tree's own, shared the way a run on "." already shares it.
+make_view() {
+	local view=$1 entry base
+	mkdir -p "$view/bin"
+	shopt -s nullglob
+	for entry in "$PWD"/* "$PWD"/.[!.]* "$PWD"/..?*; do
+		base=$(basename "$entry")
+		case $base in
+			bin|project.godot) continue ;;
+		esac
+		ln -s "$entry" "$view/$base"
+	done
+	shopt -u nullglob
+	cp -a "$PWD/project.godot" "$view/project.godot"
+}
+
+PROJECT=.
 set -m
-if [ -z "${NO_BUILD:-}" ]; then
-	(set +m; capture "$OUT/native-build.log" native/build.sh) &
-	wait "$!" || { cat "$OUT/native-build.log"; echo "The native library did not build."; exit 1; }
+if [ -n "${FAST:-}" ]; then
+	if [ -z "${NO_BUILD:-}" ]; then
+		(set +m; capture "$OUT/native-build.log" native/build.sh) &
+		wait "$!" || { cat "$OUT/native-build.log"; echo "The native library did not build."; exit 1; }
+	fi
+else
+	VIEW=$OUT/view
+	make_view "$VIEW"
+	(set +m; capture "$OUT/native-build.log" native/build.sh --safe "$VIEW/bin") &
+	wait "$!" || { cat "$OUT/native-build.log"; echo "The checked native library did not build."; exit 1; }
+	PROJECT=$VIEW
 fi
 
 # The quick tier: a save and load (plain, staged, an old save), the tick's
@@ -368,7 +402,7 @@ run_one() {
 	local home="$RUN_HOME/$name"
 	mkdir "$home" || return 1
 	export XDG_DATA_HOME="$home/data" XDG_CONFIG_HOME="$home/config" XDG_CACHE_HOME="$home/cache"
-	local engine=("$GODOT" --headless --path .)
+	local engine=("$GODOT" --headless --path "$PROJECT")
 	local timed=(timeout --foreground --kill-after=3)
 	if [[ $flags == SHELL* ]]; then
 		capture "$log" "${timed[@]}" "$LIMIT" ${flags#SHELL }
@@ -423,7 +457,7 @@ run_one() {
 	printf '%-4s %-13s %4ds  %s\n' "$verdict" "$name" $(($(date +%s) - start)) "$why"
 }
 export -f run_one capture
-export GODOT LIMIT OUT RUN_HOME
+export GODOT LIMIT OUT RUN_HOME PROJECT
 
 LINES=$(echo "$TESTS" | grep -v '^\s*$' | grep -E -- "$ONLY")
 if [ "$QUICK_ONLY" = 1 ]; then

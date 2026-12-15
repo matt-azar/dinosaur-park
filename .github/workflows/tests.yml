@@ -4,8 +4,11 @@
 # default branch, so the nightly run starts once this file is on master; it always
 # tests dev. Each failing test is an error annotation on the check, the total a notice.
 # Logs of every test are kept as an artifact for a week. The native library
-# (native/, Zig) is built for every platform and kept as the `native-libs` artifact;
-# the Linux one is what the tests load (--nativetest compares it with the GDScript).
+# (native/, Zig) is built ReleaseFast for every platform and kept as the
+# `native-libs` artifact (what ./play and the exports ship). The suite itself
+# loads a ReleaseSafe build that tools/test/run_all.sh writes into the run's
+# own directory, so asserts in the library are checked. FAST=1 would run the
+# suite on the ReleaseFast library instead.
 name: tests
 
 on:
@@ -44,10 +47,12 @@ jobs:
           export PATH=$HOME/.local/bin:$PATH
           native/build.sh all
 
-      - name: Run the test suite
+      - name: Run the test suite on the checked library
         run: |
           export PATH=$HOME/.local/bin:$PATH
           export TMPDIR=$RUNNER_TEMP
+          # Default is ReleaseSafe in the run directory. bin/ stays ReleaseFast
+          # for the artifact below. FAST=1 would test that release library.
           tools/test/run_all.sh -j "$(nproc)" godot 2>&1 | tee "$RUNNER_TEMP/summary.txt"
           status=${PIPESTATUS[0]}
           # Each failure as an annotation on the commit's check, readable without the logs

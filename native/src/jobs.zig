@@ -42,6 +42,7 @@
 //! order on the thread that asks.
 const std = @import("std");
 const builtin = @import("builtin");
+const check = @import("check.zig");
 const gd = @import("gdext.zig");
 const List = @import("spatial.zig").List;
 
@@ -95,6 +96,7 @@ pub fn inOrder(ctx: anytype, n: usize, comptime body: fn (@TypeOf(ctx), usize, u
     var from: usize = 0;
     while (from < n) : (chunk += 1) {
         const to = @min(n, from + CHUNK);
+        check.holds(from < to and to <= n, "a job chunk stays inside its rows");
         body(ctx, chunk, from, to);
         from = to;
     }
@@ -154,7 +156,9 @@ const Slot = struct {
             const n = rows.load(.acquire);
             if (state.cmpxchgWeak(s, s + 1, .seq_cst, .monotonic) != null) continue;
             const from: usize = @intCast(next * CHUNK);
-            f(c, @intCast(next), from, @min(n, from + CHUNK));
+            const to = @min(n, from + CHUNK);
+            check.holds(from < to and to <= n, "a job chunk stays inside its rows");
+            f(c, @intCast(next), from, to);
             _ = done.fetchAdd(1, .acq_rel);
             ran += 1;
         }
@@ -191,6 +195,7 @@ pub fn Lists(comptime T: type) type {
         }
         /// The list of chunk `c` (from inside the job: only chunk `c`'s body).
         pub inline fn of(self: *Self, c: usize) *List(T) {
+            check.holds(c < self.parts.len, "a job list is indexed by its own chunk");
             return &self.parts[c].l;
         }
         /// `into` emptied and given every chunk's list, in chunk order.

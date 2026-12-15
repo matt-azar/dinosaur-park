@@ -8,6 +8,7 @@
 //! its class (`names(F)`), which a test compares with the GDScript constants
 //! of the same names (`Native.fields_differ`).
 const std = @import("std");
+const check = @import("check.zig");
 const gd = @import("gdext.zig");
 
 pub const Table = struct {
@@ -54,12 +55,20 @@ pub const Table = struct {
         self.live.itemsMut()[i] = 1;
         self.used += 1;
         self.free_from = i + 1;
+        // Growth is where a short column would hide a bad row. The reads stay
+        // out of ReleaseFast: items() talks to the engine.
+        if (comptime std.debug.runtime_safety) {
+            check.holds(self.live.items().len == self.slots, "live flags cover every row slot");
+            check.holds(self.data.items().len == self.slots * self.width, "row columns are slots times width");
+            check.holds(self.used <= self.slots, "used rows do not exceed slots");
+        }
         return i;
     }
     pub fn remove(self: *Table, id: usize) void {
         if (id >= self.slots) return;
         const held = self.live.itemsMut();
         if (held[id] == 0) return;
+        check.holds(self.used > 0, "removing a live row finds it counted");
         held[id] = 0;
         self.used -= 1;
         if (id < self.free_from) self.free_from = id;
@@ -72,12 +81,19 @@ pub const Table = struct {
         if (id < 0) return null;
         const i: usize = @intCast(id);
         if (!self.isLive(i)) return null;
-        return self.data.itemsMut()[i * self.width .. (i + 1) * self.width];
+        const data = self.data.itemsMut();
+        const start = i * self.width;
+        check.holds(start + self.width <= data.len, "a row's fields sit inside the table");
+        return data[start .. start + self.width];
     }
     /// All the numbers, to loop over: row `i` is at `i * width`, and is an
     /// entity's only where `taken()[i]` is not 0.
     pub inline fn all(self: *Table) []f64 {
-        return self.data.itemsMut();
+        const data = self.data.itemsMut();
+        if (comptime std.debug.runtime_safety) {
+            check.holds(data.len == self.slots * self.width, "row columns are slots times width");
+        }
+        return data;
     }
     pub inline fn taken(self: *const Table) []const u8 {
         return self.live.items();

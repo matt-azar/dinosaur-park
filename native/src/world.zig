@@ -9,6 +9,7 @@
 //! One instance, the running park's (`get()`). A part is a struct in its
 //! owner's file with `init(self)` and `deinit(self)`, and one line here in
 //! `World`, `init` and `deinit`, added by its owner.
+const check = @import("check.zig");
 const jobs = @import("jobs.zig");
 const rng = @import("rng.zig");
 pub const Map = @import("map.zig").Map;
@@ -57,6 +58,9 @@ pub fn reset() void {
     jobs.quiet();
     shutdown();
     jobs.threads = @max(1, jobs.threads);
+    // A new park must not keep the previous world's rows.
+    check.holds(!up, "reset let the world go");
+    check.holds(jobs.threads >= 1, "a job has at least one thread");
 }
 
 /// The library is being unloaded: nothing of the engine's may be held after this.

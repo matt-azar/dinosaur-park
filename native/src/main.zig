@@ -2,6 +2,7 @@
 //! A new class: a file with a `register()` and a line in `register` below, in
 //! alphabetical order, added by the class's owner. Built by native/build.sh;
 //! see docs/native.md.
+const check = @import("check.zig");
 const gd = @import("gdext.zig");
 const world = @import("world.zig");
 const jobs = @import("jobs.zig");
@@ -25,6 +26,8 @@ const Core = struct {
     }
     /// The tick about to run (Sim, before the systems step).
     pub fn beginTick(_: *Core, number: i64) void {
+        // A negative tick would wrap the world's counter and the generators.
+        check.holds(number >= 0, "a tick number is never negative");
         world.get().tick = @bitCast(number);
     }
     pub fn tick(_: *Core) i64 {
