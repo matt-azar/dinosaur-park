@@ -12,7 +12,7 @@ signal changed
 
 const PATH := "user://settings.cfg"
 const GRAPHICS: Array[String] = ["shadows", "msaa", "render_scale", "view", "clutter", "water", "effects", "glow", "detail", "models"]
-const KEYS: Array[String] = ["preset", "shadows", "msaa", "render_scale", "view", "clutter", "water", "effects", "glow", "detail", "models", "ui_scale", "show_stats", "show_minimap", "map_size", "autosave", "walk_view", "dist_unit", "height_unit", "night_light"]
+const KEYS: Array[String] = ["preset", "shadows", "msaa", "render_scale", "view", "clutter", "water", "effects", "glow", "detail", "models", "ui_scale", "show_stats", "show_minimap", "dock_labels", "map_size", "autosave", "walk_view", "dist_unit", "height_unit", "night_light"]
 ## Sound options, saved in their own section ("audio").
 const AUDIO_KEYS: Array[String] = ["vol_master", "vol_effects", "vol_ambience", "vol_ui", "vol_music", "mute", "music",
 	"vol_speech", "manager_voice", "guest_remarks"]
@@ -40,6 +40,7 @@ var models := 1           # model detail: 0 low .. 3 very high (how near a thing
 var ui_scale := 1.0
 var show_stats := false
 var show_minimap := true
+var dock_labels := false  # the management dock shows each window's name beside its icon (Matt, 2026-12-15)
 var map_size := 2         # index into Game.MAP_SIZES for the next new park
 var autosave := true      # the park is saved by itself at the end of each day (SaveSystem.autosave)
 var dist_unit := 0        # distances are shown in 0 meters, 1 yards, 2 feet (Units)

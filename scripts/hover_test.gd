@@ -10,7 +10,8 @@ extends Node
 ##   inspector  a button in a dinosaur's inspector stays hovered through its
 ##              rebuilds (three a second)
 ## Then the map's header shows only while the pointer is on the map, and the
-## window is as tall as what it holds (Matt, 2026-12-15: less intrusive panes).
+## window is as tall as what it holds, and the dock's foot button shows and hides
+## the names (Matt, 2026-12-15: less intrusive panes).
 ## The first and last wait for no tooltip (`UiKit.tip_hold` 0), to see the
 ## rebuilds. The look is taken at the start of each frame, after the last one
 ## was drawn, so it sees what the player saw. Prints `HOVERTEST PASS` or `FAIL`.
@@ -77,6 +78,14 @@ func _look() -> void:
 			# The window is only as tall as what it holds, up to the usual height.
 			var want := minf(hud._window_body.get_combined_minimum_size().y, 440.0)
 			_result("window fits (%d of %d)" % [hud._window_scroll.size.y, want], absf(hud._window_scroll.size.y - want) <= 2.0)
+			hud._dock_toggle.pressed.emit()   # the dock widens to show the names
+		412:
+			var b: Button = hud._dock["park"]
+			_result("dock names", Settings.dock_labels and b.text == "Park" and hud._window.position.x >= hud._dock_panel.get_rect().end.x)
+			hud._dock_toggle.pressed.emit()
+		414:
+			_result("dock icons", not Settings.dock_labels and (hud._dock["park"] as Button).text == "" \
+				and hud._window.position.x < hud._dock_panel.position.x + 80.0)
 			print("HOVERTEST %s (%s)" % ["PASS" if _ok else "FAIL", ", ".join(_results)])
 	if _panel != null and _frame - _aimed >= 2:
 		_check()

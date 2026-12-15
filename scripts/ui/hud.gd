@@ -799,6 +799,7 @@ func _apply_scale() -> void:
 	scale = Vector2(s, s)
 	_root.position = Vector2.ZERO
 	_root.size = Vector2(get_viewport().get_visible_rect().size) / s
+	_dock_labels()
 	# Leave the status strip clear even at Larger on a short screen.
 	var dock_h := _dock_panel.get_combined_minimum_size().y
 	_dock_panel.position.y = maxf(64.0, (_root.size.y - dock_h) * 0.5 - DOCK_RAISE)
@@ -990,6 +991,8 @@ func _build_status(root: Control) -> void:
 # --- Management dock (left) -------------------------------------------------
 
 const DOCK_BUTTON := 32.0   # each icon of the dock, pixels square
+const DOCK_WIDE := 124.0    # a dock button with its name beside the icon
+var _dock_toggle: IconButton   # at the dock's foot: names shown or icons only
 
 func _build_dock(root: Control) -> void:
 	var p := PanelContainer.new()
@@ -1024,16 +1027,44 @@ func _build_dock(root: Control) -> void:
 		]
 		if Game.has(&"outpost"):
 			entries.insert(1, ["journal", "Journal", "The notes you have found in the old outpost. A badge counts new ones."])
-	# A narrow strip of icons (Matt, 2026-12-15: the panes felt too intrusive):
-	# the name heads each tooltip, and the open window's title says which it is.
+	# A narrow strip of icons (Matt, 2026-12-15: the panes felt too intrusive),
+	# which the button at its foot widens to show the names as well (same day,
+	# Settings.dock_labels). The name heads each tooltip either way.
 	for e: Array in entries:
 		var kind: String = e[0]
 		var b := IconButton.new(kind, "%s\n%s" % [e[1], e[2]])
-		b.custom_minimum_size = Vector2(DOCK_BUTTON, DOCK_BUTTON)
 		b.toggle_mode = true
+		b.set_meta("name", e[1])
 		b.pressed.connect(func() -> void: _toggle_window(kind))
 		col.add_child(b)
 		_dock[kind] = b
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(0, 4)
+	col.add_child(gap)
+	_dock_toggle = IconButton.new("expand")
+	_dock_toggle.pressed.connect(func() -> void: Settings.set_value("dock_labels", not Settings.dock_labels))
+	col.add_child(_dock_toggle)
+	_dock_labels()
+
+
+## The dock's right edge, right away after its names were shown or hidden
+## (its own size follows a frame later).
+func _dock_right() -> float:
+	return _dock_panel.position.x + _dock_panel.get_combined_minimum_size().x
+
+
+## The dock as icons only, or with each window's name beside its icon.
+func _dock_labels() -> void:
+	var names := Settings.dock_labels
+	for kind: String in _dock:
+		var b: IconButton = _dock[kind]
+		b.text = String(b.get_meta("name")) if names else ""
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT if names else HORIZONTAL_ALIGNMENT_CENTER
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.custom_minimum_size = Vector2(DOCK_WIDE if names else DOCK_BUTTON, DOCK_BUTTON)
+	_dock_toggle.set_symbol("collapse" if names else "expand")
+	_dock_toggle.tooltip_text = "Icons only" if names else "Show the names"
+	_dock_toggle.custom_minimum_size = Vector2(DOCK_WIDE if names else DOCK_BUTTON, 24)
 
 
 # --- Speed (top right) -------------------------------------------------------
@@ -1765,7 +1796,7 @@ func _fit_window() -> void:
 	var want := _window_body.get_combined_minimum_size().y
 	var most := minf(height, maxf(120.0, room))
 	_window_scroll.custom_minimum_size = Vector2(720 if big else 560, clampf(want, minf(60.0, most), most))
-	_window.position = Vector2(_dock_panel.get_rect().end.x + 8.0, WINDOW_TOP)
+	_window.position = Vector2(_dock_right() + 8.0, WINDOW_TOP)
 	_window.reset_size()
 
 
@@ -4750,7 +4781,7 @@ func _bar(parent: Node, name: String, value: float, name_width := 96, suffix := 
 
 
 func _fit_messages() -> void:
-	var left := _dock_panel.get_rect().end.x + 8.0 if _dock_panel.position.y < 150.0 else 14.0
+	var left := _dock_right() + 8.0 if _dock_panel.position.y < 150.0 else 14.0
 	if _window.visible and _window.position.y < 150.0:
 		left = _window.get_rect().end.x + 8.0
 	var right := _info.position.x if _info.visible else _root.size.x

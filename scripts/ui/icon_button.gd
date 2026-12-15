@@ -26,6 +26,8 @@ const PATHS := {
 	"faster": "M2 5L7 10L2 15 M8 5L13 10L8 15 M14 5L19 10L14 15",
 	"menu": "M3 5H17 M3 10H17 M3 15H17",
 	"close": "M4 4L16 16 M4 16L16 4",
+	"expand": "M5 4L11 10L5 16 M10 4L16 10L10 16",
+	"collapse": "M15 4L9 10L15 16 M10 4L4 10L10 16",
 	"map": "M2 5L7 3L13 5L18 3V15L13 17L7 15L2 17Z M7 3V15 M13 5V17",
 	"ruler": "M2 13L13 2L18 7L7 18Z M5 10L7 12 M8 7L9 8 M11 4L13 6",
 	"walk": "M10 4A1.5 1.5 0 1 0 13 4A1.5 1.5 0 1 0 10 4 M4 11L6 8L10 7L14 10H17 M10 7L9 12L13 14L14 18 M9 12L7 16L4 18",
@@ -57,6 +59,11 @@ func _init(kind := "", tip := "") -> void:
 	tooltip_text = tip
 	focus_mode = Control.FOCUS_NONE
 	custom_minimum_size = Vector2(34, 30)
+
+
+## Shows another symbol from PATHS.
+func set_symbol(kind: String) -> void:
+	icon = _symbol(kind)
 
 
 func set_badge(n: int) -> void:

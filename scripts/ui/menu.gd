@@ -584,6 +584,7 @@ func _build_interface_tab(col: VBoxContainer) -> void:
 	_option(col, "Distances", Units.DIST_NAMES, Settings.dist_unit, func(i: int) -> void: Settings.set_value("dist_unit", i))
 	_option(col, "Elevations", Units.HEIGHT_NAMES, Settings.height_unit, func(i: int) -> void: Settings.set_value("height_unit", i))
 	_option(col, "Frame rate and draw calls (%s)" % Keys.short("stats"), ["Hidden", "Shown"], 1 if Settings.show_stats else 0, func(i: int) -> void: Settings.set_value("show_stats", i == 1))
+	_option(col, "Management dock", ["Icons", "Icons and names"], 1 if Settings.dock_labels else 0, func(i: int) -> void: Settings.set_value("dock_labels", i == 1))
 
 
 func _build_audio_tab(col: VBoxContainer) -> void:

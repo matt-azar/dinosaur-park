@@ -210,7 +210,7 @@ func _scroll_test() -> void:
 		if not _args.has("hovertest"):
 			get_tree().quit()
 	elif _frame == 420:
-		get_tree().quit()   # --hovertest's last checks end at 407
+		get_tree().quit()   # --hovertest's last checks end at 414
 
 
 ## --measuretest: the Measure tool's key, its two points, the figures it gives,
