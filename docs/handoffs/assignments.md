@@ -72,7 +72,7 @@ Matt, 21:51 UTC: Codex has shown it knows its way around this codebase, so it ge
 ## Codex
 
 Task: codex-16
-Status: ready
+Status: claimed
 
 **Building interiors (same ask).** The 21 distinct walk-in layouts of `scripts/world/interior.gd` (and the staff in them, `scripts/entities/employee.gd`) are built from boxes; the owner's office (fal furniture) is the closest to the bar. Bring every room up to it: real furniture and fittings in the Living Paleoart outpost style, painted surfaces, contact shading, light that suits a room, keeping each room's layout, doors, staff spots and the `--buildings --interiortest` checks. Rooms are built only when the owner walks in, so frame cost inside matters (60 fps on `dellpc` in first person). fal stops apply; reuse one set of fal furniture across rooms where it fits.
 
