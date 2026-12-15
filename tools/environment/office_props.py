@@ -87,6 +87,7 @@ def build(stage, name):
         "indices": tri.reshape(-1, 3)[:, ::-1].ravel().tolist(),
         "texture": name,
         "tree": False,
+        "budget": {"near": budget, "pixels": pixels},
     }
     (stage / (name + ".json")).write_text(json.dumps(out, separators=(",", ":")))
     ext = np.ptp(pos, 0)

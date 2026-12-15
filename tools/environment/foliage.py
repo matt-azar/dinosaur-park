@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 from scipy.ndimage import distance_transform_edt, gaussian_filter
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "rigging"))
@@ -36,6 +36,12 @@ def crown_strokes(source, tile):
     picture = Image.open(source.parent / "refs" / (source.stem + ".jpg")).convert("RGB")
     r, g, b = np.asarray(picture, dtype=float).transpose(2, 0, 1)
     leaves = (g > r + 5) & (g > b + 2)
+    coverage = leaves.mean()
+    if not coverage:
+        raise ValueError(f"{source.stem}: no green leaves in reference {picture.size}")
+    print(f"{source.stem}: {coverage:.2%} leaf coverage in reference")
+    if coverage < 0.01:
+        print(f"WARNING {source.stem}: check sparse leaf mask before packing", file=sys.stderr)
     y, x = np.where(leaves)
     crop = np.s_[y.min() : y.max() + 1, x.min() : x.max() + 1]
     mask = leaves[crop]
@@ -46,12 +52,50 @@ def crown_strokes(source, tile):
     return np.asarray(Image.fromarray(paint.astype(np.float32)).resize((tile, tile), Image.Resampling.LANCZOS))
 
 
+def clearance(source, atlas, size, center):
+    """Show the two vertical stacks face on, with a path in each neighboring cell."""
+    tile = atlas.width // 4
+    # Game.CELL is 2 m. For a centered tree each adjacent path spans 1 to 3 m.
+    # ParkVisuals.tree_spot can offset the trunk by 0.5 m. Show that margin too.
+    scale = 440 / max(size[1], size[0] * 1.1, size[2] * 1.1, 6.5)
+    sheet = Image.new("RGB", (960, 510), "#f8f3e7")
+    draw = ImageDraw.Draw(sheet)
+    for direction, axis in enumerate((0, 2)):
+        x = 240 + 480 * direction
+        draw.text((x, 12), f"{source.stem}    {'XZ'[direction]} span {size[axis]:.2f} m",
+                  fill="#25383a", anchor="mt")
+        face = Image.new("RGBA", (tile, tile))
+        y = direction * tile
+        for i in range(4):
+            face.alpha_composite(atlas.crop((i * tile, y, (i + 1) * tile, y + tile)))
+        face = face.crop((2, 2, tile - 2, tile - 2)).resize(
+            (round(scale * size[axis]), round(scale * size[1])))
+        sheet.paste(face, (x - round(center[axis] * face.width), 470 - face.height), face)
+        eye = 470 - round(1.65 * scale)  # Player.EYE
+        for side in (-1, 1):
+            edge = x + side * round(scale)
+            outer = x + side * round(3 * scale)
+            draw.line([(edge, 470), (outer, 470)], fill="#56534d", width=5)
+            draw.line([(edge, 470), (edge, eye), (outer, eye)], fill="#a23720", width=2)
+            margin = x + side * round(scale * 0.5)
+            draw.line([(margin, 470), (margin, eye)], fill="#bd8333", width=2)
+    draw.text((480, 492), "Path 1-3 m from trunk    Red: 1.65 m eye height    Gold: closest cell edge with trunk offset",
+              fill="#25383a", anchor="mm")
+    sheet.save(source.with_suffix(".clearance.png"))
+
+
 def tree_layers(source, size):
     name = source.stem
     ordinary = name in CROWNS
     cypress = name == "conifer_c"
     sequoia = name == "giant_c"
     painted = ordinary or sequoia
+    tile = 160 if ordinary else 320
+    if painted:
+        strokes = crown_strokes(source, tile)
+        if name == "broadleaf_c":
+            # Let the long strokes show through the merged texture mipmaps.
+            strokes = strokes * 2.4
     doc, verts, normals, uv, index, images = read_mesh(source)
     material = doc["materials"][doc["meshes"][0]["primitives"][0].get("material", 0)]
     texture = material["pbrMetallicRoughness"]["baseColorTexture"]["index"]
@@ -127,13 +171,6 @@ def tree_layers(source, size):
         c[leaf] = np.clip((c[leaf] * 0.85 + gray * 0.15) * lift + np.array([6.0, 4.0, 0.0]), 0, 255)
         colors = colors.copy()
         colors[:, :3] = c.astype(colors.dtype)
-    # A giant tree is three times the height: a bigger picture per layer.
-    tile = 160 if ordinary else 320
-    if painted:
-        strokes = crown_strokes(source, tile)
-        if name == "broadleaf_c":
-            # Let the long strokes show through the merged texture mipmaps.
-            strokes = strokes * 2.4
     atlas = np.zeros((tile * 3, tile * 4, 4), dtype=np.uint8)
     rows, indices, distant = [], [], []
     for direction, (horizontal, vertical, depth) in enumerate([(0, 1, 2), (2, 1, 0), (0, 2, 1)]):
@@ -223,10 +260,12 @@ def tree_layers(source, size):
                             c = b + step * (grid + 1)
                             d = a + step * (grid + 1)
                             target.extend([a, b, c, a, c, d])
-    return Image.fromarray(atlas), rows, indices, distant
+    image = Image.fromarray(atlas)
+    clearance(source, image, size, center)
+    return image, rows, indices, distant
 
 
-def build_tree(source, output, size):
+def build_tree(source, output, size, budget):
     name = source.stem
     atlas, rows, indices, distant = tree_layers(source, size)
     atlas.save(output / (name + ".png"), optimize=True)
@@ -239,6 +278,7 @@ def build_tree(source, output, size):
                 "error": float(size[1]) * 0.009,
                 "texture": name,
                 "tree": True,
+                "budget": {"near": 3 * budget, "far": budget, "pixels": atlas.width},
             }
         )
     )

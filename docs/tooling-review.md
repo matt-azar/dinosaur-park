@@ -161,7 +161,32 @@ The archive step in `model.save` now compares equal-size files byte for byte (Co
 
 ## 5. Check the fitted asset before packing and batch shared work
 
-[prepare.py](../tools/environment/prepare.py) and [office_props.py](../tools/environment/office_props.py) both use [rebake.py](../tools/environment/rebake.py) for detailed meshes. The latter prints triangles, chart count and texture density in source units. The fitters then scale the geometry. [pack.gd](../tools/environment/pack.gd) checks the texture and save result but has no per-model budget check. Report final dimensions in meters, triangles at each distance, texture size and invalid indices before saving. Flag budget misses separately from invalid geometry. The helipad markings lost in reduction and rebuilt in code ([building art](concepts/building-art.md)) are a good reason to keep a visual comparison too.
+**Pack and atlas checks, Codex@mjapc, 2026-12-15.** Each fitted JSON
+now gets a `PACK` report before save. It gives X/Y/Z extents, near and
+effective far triangles, and imported texture size. Furniture atlas
+models use normalized units. Invalid arrays, indices, LOD error, fit
+metadata or missing resources stop the pack before replacement.
+`BUDGET` warns separately when the optional caps from prepare, office
+props or foliage are exceeded. Keep inspecting the silhouette and
+small markings after reduction.
+
+Painted trees report the fraction of green pixels in the reference.
+Zero stops fitting and less than 1% warns. Inspect
+`STAGE/NAME.clearance.png` for low branches crossing the neighboring
+path at eye height. It overlays the two vertical stacks at nominal size
+and marks the half-meter trunk offset margin. Scale, yaw and terrain
+still need a check in play.
+
+A batch now exports and bakes the shared atlas once after all selected
+packs succeed. The two-tree dry run below went from two bakes to one.
+Re-exporting all eleven installed meshes and baking their 264 views in
+a temporary directory reproduced both files byte for byte (SHA-256
+prefixes `da781ee34b9a` for views and `b15c5f7b5677` for normals).
+The isolated 484-triangle bollard bake also reproduced the installed
+JPEG and mesh. Run
+`uv run --offline --with numpy --with scipy --with pillow python tools/environment/test_pack.py`.
+
+Original finding follows. [prepare.py](../tools/environment/prepare.py) and [office_props.py](../tools/environment/office_props.py) both use [rebake.py](../tools/environment/rebake.py) for detailed meshes. The latter prints triangles, chart count and texture density in source units. The fitters then scale the geometry. [pack.gd](../tools/environment/pack.gd) checks the texture and save result but has no per-model budget check. Report final dimensions in meters, triangles at each distance, texture size and invalid indices before saving. Flag budget misses separately from invalid geometry. The helipad markings lost in reduction and rebuilt in code ([building art](concepts/building-art.md)) are a good reason to keep a visual comparison too.
 
 [foliage.py](../tools/environment/foliage.py) also needs the reference JPEG for painted crown strokes. Check leaf coverage before taking the crop bounds and show the crown against the path clearance. Codex-26 narrowed the willow and lifted its lowest sprays. Keep the existing tree baker and rebuild the shared atlas once after all selected trees pack. This dry run printed two `forest.py` calls for two trees. The README already works around that by selecting one name for the atlas.
 

@@ -223,7 +223,7 @@ def build(stage, name):
         build_post(stage, PROPS.index(name), budget)
         return
     if name in TREES:
-        build_tree(source, OUT, np.array([width, height, depth]))
+        build_tree(source, OUT, np.array([width, height, depth]), budget)
         return
     pos, norm, uv, indices, lod, image = reduce_mesh(source, budget, DETAIL.get(name))
     prop = name in PROPS
@@ -272,6 +272,8 @@ def build(stage, name):
         "indices": indices.reshape(-1, 3)[:, ::-1].ravel().tolist(),
         "texture": "furniture" if prop else name,
         "tree": False,
+        "budget": {"near": DETAIL[name][0] if name in DETAIL else 3 * budget,
+                   "far": budget, "pixels": 1056 if prop else pixels},
     }
     doc["lod"] = lod[:, ::-1].ravel().tolist()
     # Buildings merged into one mesh by the game keep their distant indices.
