@@ -71,8 +71,13 @@ Matt, 21:51 UTC: Codex has shown it knows its way around this codebase, so it ge
 
 ## Codex
 
+Task: codex-17
+Status: ready
+
+**Reduce the hitch on entering a room.** Separate first asset loads from construction and first rendering, then reduce the slow frames without losing the new detail or changing gameplay. See codex-16’s figures in `docs/handoffs/paleoart-interiors.md`. Claim `scripts/world/interior.gd`, `scripts/ui/loading_screen.gd` for staged furniture loading if needed, `docs/concepts/interiors-story.md` and `docs/handoffs/interior-entry.md`. Compare cold and repeat entry on Low and Medium, loading time, contact sheets, framecost, rendercount and TICKS. Run import, quick tier, interiortest, officetest, loadtest, loadclose and the locked full suite at four jobs.
+
 Task: codex-16
-Status: claimed
+Status: done 2026-12-14 (last work commit 9f764a7)
 
 **Building interiors (same ask).** The 21 distinct walk-in layouts of `scripts/world/interior.gd` (and the staff in them, `scripts/entities/employee.gd`) are built from boxes; the owner's office (fal furniture) is the closest to the bar. Bring every room up to it: real furniture and fittings in the Living Paleoart outpost style, painted surfaces, contact shading, light that suits a room, keeping each room's layout, doors, staff spots and the `--buildings --interiortest` checks. Rooms are built only when the owner walks in, so frame cost inside matters (60 fps on `dellpc` in first person). fal stops apply; reuse one set of fal furniture across rooms where it fits.
 

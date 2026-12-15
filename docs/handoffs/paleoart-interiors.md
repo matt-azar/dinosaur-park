@@ -1,11 +1,12 @@
 # Walk-in interiors (codex-16)
-Status: open
+Status: done
 
 ## Done
 
 - 929311f claimed the rooms and staff.
 - 6376443 adds a local key light, molding, ceiling fixtures, carpet borders and one soft contact mesh per room.
 - 9f764a7 fits the existing fal pieces, batches four or more of a kind, panels the counters and renews the furnishings and displays. Added trade colors, working poses and attention to the player for indoor staff.
+- 1648e6f records the matched captures, frame costs and full suite.
 
 ## Measured
 
@@ -32,6 +33,7 @@ Status: open
 - Furniture and staff import clean, quick tier 17/17. `FAST=1 tools/test/run_all.sh -j 4 -k "officetest|venuetest|storytest|interiortest"` passed 4/4 including all room entries.
 - After the change both 600-tick lines matched their baselines byte for byte (habits 2449229189, grass 1408.61, money 252300, pos 1477.8). Full lines in `before-headless` and `after-headless`.
 - `flock ~/.cache/dinopark-agents/suite.lock tools/test/run_all.sh -j 4` at 9f764a7 passed 116/117 in 13 min 3 s (`full.log`). Only dinotest failed, at 23,747 us for all animals every frame against 20,000 us. As played it measured 1,151 us against 8,000 us. Its isolated rerun under the lock with `FAST=1 tools/test/run_all.sh -j 1 -k dinotest` passed (`dino-rerun`). Both use the shipped library for that test. No change to the test or simulation.
+- Rebased over Grok Build’s seat and indoor dwell changes. Repeated the import and the four focused tests at 1648e6f, clean and 4/4.
 
 ## Left
 
