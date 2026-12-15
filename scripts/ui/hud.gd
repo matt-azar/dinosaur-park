@@ -38,7 +38,6 @@ var _card: PanelContainer           # the hover card over the flyout (BuildIcons
 var _card_for: Button
 var _cat_buttons: Array[Button] = []
 var _item_buttons: Array = []      # [Button, key, label, tooltip] for the open flyout
-var _camera_panel: PanelContainer
 var _dock_panel: PanelContainer
 var _bottom_col: VBoxContainer
 var _categories_panel: Control
@@ -551,7 +550,6 @@ func set_walking(on: bool) -> void:
 	var started := on and not _walk_box.visible
 	_dock_panel.visible = not on
 	_bottom_col.visible = not on
-	_camera_panel.visible = not on
 	_crosshair.visible = on and rig.mode == "first"
 	if not on:
 		_reticle.visible = false
@@ -1481,20 +1479,6 @@ func _build_corner_tools(root: Control) -> void:
 	holder.alignment = BoxContainer.ALIGNMENT_END
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(holder)
-	_camera_panel = PanelContainer.new()
-	holder.add_child(_camera_panel)
-	var grid := GridContainer.new()
-	grid.columns = 2
-	_camera_panel.add_child(grid)
-	_button(grid, "Turn left", func() -> void: rig.rotate_by(PI / 4.0), Keys.short("turn_left"))
-	_button(grid, "Turn right", func() -> void: rig.rotate_by(-PI / 4.0), Keys.short("turn_right"))
-	_button(grid, "Tilt up", func() -> void: rig.tilt_by(deg_to_rad(12.0)), "%s: look down more steeply" % Keys.short("tilt_down"))
-	_button(grid, "Tilt down", func() -> void: rig.tilt_by(deg_to_rad(-12.0)), "%s: look out toward the horizon" % Keys.short("tilt_up"))
-	_button(grid, "Zoom in", func() -> void: rig.zoom_by(0.75), "Mouse wheel")
-	_button(grid, "Zoom out", func() -> void: rig.zoom_by(1.33), "Mouse wheel")
-	_button(grid, "Top view", func() -> void: rig.toggle_top_down(), Keys.short("top_down"))
-	_button(grid, "Reset", func() -> void: rig.reset_view(), Keys.short("reset_view"))
-	_camera_panel.visible = false
 	_map_panel = PanelContainer.new()
 	_map_panel.size_flags_horizontal = Control.SIZE_SHRINK_END
 	holder.add_child(_map_panel)
@@ -1543,10 +1527,6 @@ func _build_corner_tools(root: Control) -> void:
 		if on != Settings.show_minimap:
 			Settings.set_value("show_minimap", on))
 	row.add_child(_map_button)
-	var cam_b := IconButton.new("camera", "Camera controls")
-	cam_b.toggle_mode = true
-	cam_b.toggled.connect(func(on: bool) -> void: _camera_panel.visible = on)
-	row.add_child(cam_b)
 	var walk_b := IconButton.new("walk", "Walk the park yourself (%s). Then click the ground where you want to start, or press %s again to start in the middle of the view. %s switches between third and first person." % [Keys.short("walk_mode"), Keys.short("walk_mode"), Keys.short("view")])
 	walk_b.pressed.connect(func() -> void: rig.walk_key())
 	row.add_child(walk_b)
