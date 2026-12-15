@@ -34,6 +34,7 @@ here=$(cd -- "$(dirname -- "$0")/../.." && pwd)
 exec python3 - "$here" "$(declare -f read_runs)" "$@" <<'PY'
 import argparse
 from collections import Counter
+from pathlib import PurePosixPath
 import os
 import re
 import shutil
@@ -47,6 +48,8 @@ parser = argparse.ArgumentParser(prog="status.sh", description="Dinosaur Park ag
 parser.add_argument("--repo", default=repo, metavar="PATH")
 parser.add_argument("--host", action="append", default=[], metavar="NAME", help="also read runs over SSH (repeatable)")
 parser.add_argument("--once", action="store_true", help="print one snapshot and exit")
+parser.add_argument("--check-claims", action="store_true",
+                    help="check staged claims and exit without fetching or contacting hosts")
 parser.add_argument("--every", type=int, default=5, metavar="N", help="refresh interval in seconds (default 5)")
 args = parser.parse_args(sys.argv[3:])
 if args.every < 1:
@@ -75,6 +78,97 @@ def git(*cmd):
                                             GIT_SSH_COMMAND="ssh -oBatchMode=yes -oStrictHostKeyChecking=yes -oUpdateHostKeys=no"))
 
 
+ACTIVE = "docs/handoffs/ACTIVE.md"
+BACKLOG = "docs/handoffs/assignments.md"
+
+
+def paths(fields):
+    # One brace group per path, e.g. scripts/{staff,shifts}.gd. Never
+    # evaluate Markdown as shell input or look up files in the checkout.
+    for path in re.findall(r"`([^`]+)`", fields):
+        group = re.fullmatch(r"([^{}]*)\{([^{}]+)\}([^{}]*)", path)
+        if group:
+            for part in group[2].split(","):
+                yield group[1] + part.strip() + group[3]
+        else:
+            yield path
+
+
+def snapshot(rev):
+    # An empty revision reads :path from the index. The pane pins both
+    # documents to one remote commit even when the watcher fetches.
+    active = git("show", f"{rev}:{ACTIVE}")
+    doc = git("show", f"{rev}:{BACKLOG}")
+    items, owners, warnings = ranked_items(doc)
+    claims = active_claims(active, items, owners, warnings)
+    return claims, items, warnings
+
+
+def ranked_items(doc):
+    backlog = doc.split("## Backlog\n", 1)[1].split("\n## ", 1)[0]
+    items, owners, warnings = {}, {}, []
+    for section in re.split(r"^### ", backlog, flags=re.M)[1:]:
+        item, _, area = section.splitlines()[0].partition(" · ")
+        state = re.search(r"^State: (.+)", section, re.M)
+        needs = re.search(r"^Needs: (.+)", section, re.M)
+        if item in items:
+            warnings.append(f"{item} appears twice in the backlog")
+        if not state:
+            warnings.append(f"{item} has no State")
+            continue
+        items[item] = (state[1].split()[0], area, needs[1] if needs else "anywhere")
+        if items[item][0] == "claimed":
+            owner = state[1].partition(" · ")[2].strip()
+            if not owner:
+                warnings.append(f"{item} has no owner in the backlog")
+            owners[item] = owner
+
+    return items, owners, warnings
+
+
+def active_claims(active, items, owners, warnings):
+    claims, files, taken = [], {}, {}
+    active_lines = active.splitlines()
+    first = active_lines.index("## Claimed") + 1
+    for i, line in enumerate(active_lines[first:], first):
+        if line.startswith("## "):
+            break
+        if not re.match(r"^- \d{4}-\d\d-\d\d · ", line):
+            continue
+        parts = line.split(" · ", 3)
+        if len(parts) < 4:
+            warnings.append(f"Malformed claim on ACTIVE.md line {i + 1}")
+            continue
+        _, name, area, fields = parts
+        claims.append((i, name, area))
+        # Legacy work can hold files without a ranked backlog ID.
+        match = re.match(r"(?:item|pool)-\d+\b", area)
+        if match:
+            item = match[0]
+            if item in taken:
+                warnings.append(f"{item} claimed twice by {taken[item]} and {name}")
+            taken[item] = name
+            if item not in owners:
+                state = items[item][0] if item in items else "missing"
+                warnings.append(f"{item} is {state} in backlog but claimed by {name}")
+            elif owners[item] != name:
+                warnings.append(f"{item} lists {owners[item]} in backlog and {name} in ACTIVE.md")
+        for path in paths(fields):
+            files.setdefault(PurePosixPath(path), set()).add(name)
+    # Check parents after collecting all paths so a folder claim can
+    # come before or after an individual file, even for new files.
+    for path, names in files.items():
+        overlapping = names.copy()
+        for parent in path.parents:
+            overlapping.update(files.get(parent, ()))
+        if len(overlapping) > 1:
+            warnings.append(f"{path} claimed by {', '.join(sorted(overlapping))}")
+    for item, name in owners.items():
+        if item not in taken:
+            warnings.append(f"{item} claimed by {name} but missing from ACTIVE.md")
+    return claims
+
+
 def shared(lines):
     # Explicit destination also works in a single-branch clone of master.
     try:
@@ -84,15 +178,11 @@ def shared(lines):
         lines.append("Fetch failed. Using cached origin/dev if available.")
     rev = git("rev-parse", "--verify", "origin/dev").strip()
     now = int(time.time())
-    active = "docs/handoffs/ACTIVE.md"
-    # Blame the same snapshot as the log and backlog, even if the watcher fetches.
-    claims = git("show", f"{rev}:{active}").splitlines()
-    times = re.findall(r"^committer-time (\d+)$", git("blame", "--line-porcelain", rev, "--", active), re.M)
+    claims, items, warnings = snapshot(rev)
+    times = re.findall(r"^committer-time (\d+)$", git("blame", "--line-porcelain", rev, "--", ACTIVE), re.M)
     lines.append("CLAIMS   origin/dev " + rev[:8])
-    for i, line in enumerate(claims):
-        if not re.match(r"^- \d{4}-\d\d-\d\d · ", line):
-            continue
-        _, name, area, *_ = line.split(" · ")
+    lines.extend("  WARNING  " + w for w in warnings)
+    for i, name, area in claims:
         age = duration(now - int(times[i]))
         lines.append(f"  {age:>6}  {name}  {area}")
 
@@ -108,20 +198,12 @@ def shared(lines):
                 lines.append(f"  {duration(now - int(stamp)):>6}  {name}  {sha}  {subject}")
                 seen.add(name)
 
-    doc = git("show", f"{rev}:docs/handoffs/assignments.md")
-    backlog = doc.split("## Backlog\n", 1)[1].split("\n## ", 1)[0]
     counts = Counter()
     upcoming = []
-    for section in re.split(r"^### ", backlog, flags=re.M)[1:]:
-        title = section.splitlines()[0]
-        state = re.search(r"^State: (\w+)", section, re.M)
-        if not state:
-            continue
-        counts[state[1]] += 1
-        if state[1] == "open" and len(upcoming) < 4:
-            needs = re.search(r"^Needs: (.+)", section, re.M)
-            item, _, area = title.partition(" · ")
-            upcoming.append(f"  {item}  [{needs[1] if needs else 'anywhere'}]  {area}")
+    for item, (state, area, needs) in items.items():
+        counts[state] += 1
+        if state == "open" and len(upcoming) < 4:
+            upcoming.append(f"  {item}  [{needs}]  {area}")
     lines.append("BACKLOG  " + "  ".join(f"{n} {s}" for s, n in sorted(counts.items())))
     lines.extend(upcoming)
 
@@ -161,6 +243,18 @@ def clip(line, width):
             break
         out.append(ch)
     return "".join(out)
+
+
+if args.check_claims:
+    try:
+        _, _, warnings = snapshot("")
+    except (OSError, subprocess.SubprocessError, IndexError, ValueError):
+        parser.error("cannot read staged claims. Check --repo and both handoff files.")
+    for warning in warnings:
+        print(clip(warning, len(warning) * 2))
+    if not warnings:
+        print("Staged claims agree with the backlog.")
+    sys.exit(int(bool(warnings)))
 
 
 def display():

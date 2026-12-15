@@ -167,6 +167,10 @@ Before writing a mechanic, look for one that already does the job and extend it 
 
 The pane refreshes every five seconds. Use `--every 15` to slow it down, `--once` for one snapshot, `--repo PATH` to read another clone and Ctrl-C to stop. It fetches `origin/dev` without checking out files. Claims include cloud work. Their ages come from the last commit that changed each line. The runs section reads each host’s `~/.local/state/dinopark-agents/` (override with `DINOPARK_AGENTS_STATE` on that host). Only live watcher processes appear, with elapsed time, tab if present and the last log line.
 
+The status pane warns when a ranked item has conflicting owners, a claim is missing from either list, or agents claim overlapping paths. Use the item ID first in the area field and put repository paths in backticks. The check recognizes folders and a single brace group such as `scripts/{staff,shifts}.gd`. Older claims without item IDs still reserve their paths. Review warnings for shared files by hand.
+
+To check a proposed claim locally, stage both handoff files and run `tools/agents/status.sh --check-claims`. It reads the Git index without fetching or contacting other hosts. Exit 0 means the lists agree, 1 reports conflicts and 2 means the check could not read the lists. Another agent can still push first. Rebase onto the latest `dev`, resolve any competing claims and confirm your push succeeded before editing code.
+
 Python tools run through `uv run --with ...`.
 
 **fal models.** In a Claude cloud container the network proxy adds the fal key. Anywhere else export your own `FAL_KEY`. Spend on models Matt asked for, ask him before any other. Only the reduced, game-size model is committed: the dense source GLB and the reference image are kept outside git (`/mnt/project-files/art-sources/` and `art-refs/` for Claude threads; elsewhere keep them outside the repository and say where in your handoff). Art direction: `docs/concepts/building-art.md`, `tools/environment/README.md`.
