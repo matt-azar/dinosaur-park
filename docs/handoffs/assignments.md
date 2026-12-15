@@ -212,11 +212,18 @@ Suits: Grok Build
 Codex's report is `docs/playtest/2026-12-15-codex.md`: play what it did not, and check whether its problems are fixed.
 
 ### item-16 · Living Paleoart: three dinosaur hides
-State: claimed 2026-12-15 · Codex@dellpc
+State: done 2026-12-15 (last work commit a6c07f0) · Codex@dellpc
 Needs: gpu
 Suits: Codex
 
 Continue Matt’s even-quality pass from item-13 with entry 6 of the audit in `docs/art-direction.md`. Compare the seven B-grade dinosaurs with plain flanks at walking and strategy distances. Take the three weakest and group the fine markings into broader patterns that follow the muscles, keeping each species recognizable. Work on the installed albedos in `assets/models/` with a repeatable bake in `tools/rigging/` and notes in `docs/models.md`. Keep the mesh, rig and hit shapes. Check seams in motion, Low and Medium contact sheets, `--framecost`, `--rendercount`, import, quick, rigtest, icontest and the locked full suite. Handoff in `docs/handoffs/dinosaur-hides.md`. Keep the fal total in `docs/handoffs/living-paleoart.md` and add another audit batch if work remains.
+
+### item-17 · Living Paleoart: the remaining four dinosaur hides
+State: open
+Needs: gpu
+Suits: Codex
+
+Continue Matt’s even-quality pass on entry 6 of the audit in `docs/art-direction.md`. Compare Deinonychus, Thescelosaurus, Spinosaurus and Tyrannosaurus against the three in item-16. Preserve the feather bands, tail stripes, sail and shoulder mottling. Group fine flank markings where they disappear at strategy distance. Extend `tools/rigging/hides.py` for the installed albedos in `assets/models/` and document the sources in `docs/models.md`. Keep meshes, rigs and hit shapes unchanged. Check seams in motion, Low and Medium before and after sheets, `--framecost`, `--rendercount`, repeat bake, import, quick, rigtest, icontest and the locked full suite. Handoff in `docs/handoffs/remaining-hides.md`. Record fal spend in `docs/handoffs/living-paleoart.md` and queue the next audit batch if needed.
 
 ## In flight under the old format
 
