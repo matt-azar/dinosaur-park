@@ -3,7 +3,7 @@ shader_type spatial;
 // UV2.x says how far down a leg a vertex is (signed: the two diagonal pairs),
 // UV2.y how much of the head and neck it is. INSTANCE_CUSTOM: x stride phase
 // (one whole cycle per 1.0), y stride (0 standing .. 1 running), z head down
-// (0..1), w: whole part the mud on it in fifteenths, fraction how far it is
+// (negative for a tusk toss), w: whole part the mud on it in fifteenths, fraction how far it is
 // lying down (legs folded under, body on the ground).
 #include "res://shaders/common.gdshaderinc"
 
@@ -30,6 +30,12 @@ void vertex() {
 		VERTEX.y = shoulder.x - p.x * s + p.y * c;
 		NORMAL = vec3(NORMAL.x, -NORMAL.z * s + NORMAL.y * c, NORMAL.z * c + NORMAL.y * s);
 	}
+	// The snout lifts as the pig drives through its shoulders. Keep the
+	// hooves planted and let the forequarters lead the hindquarters.
+	float toss = max(0.0, -INSTANCE_CUSTOM.z);
+	float brace = 1.0 - abs(UV2.x);
+	VERTEX.z += toss * brace * (0.21 + UV2.y * 0.18);
+	VERTEX.y += toss * brace * (0.04 + 0.06 * VERTEX.z);
 	// Legs swing about the belly line, each diagonal pair together.
 	float leg = abs(UV2.x);
 	if (leg > 0.0) {

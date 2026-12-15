@@ -733,9 +733,8 @@ func _choose(recs: PackedFloat64Array, o: int, stock: Livestock) -> void:
 			if position.distance_to(lies) < 2.0 + body:
 				k.stock_stop(row)
 				k.sput(row, Animals.SF_HEAD_DOWN, 1)
-				var kg := Carcass.take(_carrion, minf(food, days / MEAL_DAYS) * SCAVENGE_KG)
-				food = maxf(0.0, food - kg / SCAVENGE_KG)
-				k.sset(row, Animals.S_HUNGER, food)
+				scavenge(_carrion, days)
+				food = hunger
 				if food <= 0.05:
 					_carrion = null
 					k.sset(row, Animals.S_STATE, Animals.ST_GRAZE)
@@ -1046,6 +1045,19 @@ func _defending(dt: float) -> bool:
 	return false
 
 
+func scavenge(carcass: Node3D, days: float) -> void:
+	var kg := Carcass.take(carcass, minf(hunger, days / MEAL_DAYS) * SCAVENGE_KG)
+	hunger = maxf(0.0, hunger - kg / SCAVENGE_KG)
+
+
+func can_gore(foe: Dinosaur) -> bool:
+	return not foe.dead and _flat(position, foe.position) < 1.0 + foe.girth() + 0.5 * size()
+
+
+func gore(foe: Dinosaur, dt: float) -> void:
+	foe.take_damage(GORE * dt, self, Dinosaur.Blow.DEFENDER)
+
+
 ## What happens on touching another: a pig's tusks in the hunter it stands up
 ## to, two males' heads meeting. Every tick while it stands up to a hunter or
 ## is in a bout (`Livestock.busy`): false once it is in neither.
@@ -1054,8 +1066,8 @@ func _contact(dt: float) -> bool:
 		return false
 	var st := int(_k.sget(row, Animals.S_STATE))
 	if st == Animals.ST_DEFEND:
-		if is_instance_valid(_foe) and not _foe.dead and _flat(position, _foe.position) < 1.0 + _foe.girth() + 0.5 * size():
-			_foe.take_damage(GORE * dt, self, Dinosaur.Blow.DEFENDER)
+		if is_instance_valid(_foe) and can_gore(_foe):
+			gore(_foe, dt)
 		return true
 	if st != Animals.ST_BUTT or not is_instance_valid(_rival):
 		return false

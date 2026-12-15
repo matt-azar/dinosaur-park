@@ -23,7 +23,7 @@ extends RefCounted
 
 const PATH := "user://keys.cfg"
 
-## id: [label, contexts, default keycodes]. The order is the Controls tab's.
+## id: [label, contexts, default keycodes, optional fixed mouse button]. The order is the Controls tab's.
 const ACTIONS := {
 	# Moving, everywhere
 	"forward": ["Forward", ["park", "walk", "wild", "drive", "fly"], [KEY_W, KEY_UP]],
@@ -69,7 +69,7 @@ const ACTIONS := {
 	"tool_bulldoze": ["Bulldoze", ["park"], [KEY_X, KEY_DELETE]],
 	"tool_measure": ["Measure", ["park"], [KEY_B]],
 	# On foot
-	"bite": ["Bite (hold)", ["wild"], [KEY_G]],
+	"bite": ["Bite or gore (also left click)", ["wild"], [KEY_G], MOUSE_BUTTON_LEFT],
 	"jump": ["Jump", ["walk", "wild"], [KEY_SPACE]],
 	"run": ["Walk or run", ["walk", "wild"], [KEY_CTRL, KEY_CAPSLOCK]],
 	"use": ["Use, talk, enter, get out", ["walk", "wild", "drive", "fly"], [KEY_F]],
@@ -156,6 +156,14 @@ static func keys(id: String) -> Array:
 ## A key pressed: is it one of this action's keys?
 static func hit(code: int, id: String) -> bool:
 	return code != KEY_NONE and keys(id).has(code)
+
+
+## A single press, including a click too short to span a simulation tick.
+static func pressed(event: InputEvent, id: String) -> bool:
+	if event is InputEventKey:
+		return event.pressed and not event.echo and hit(event.keycode, id)
+	var action: Array = ACTIONS[id]
+	return event is InputEventMouseButton and event.pressed and action.size() > 3 and event.button_index == action[3]
 
 
 ## Any of the action's keys held down.

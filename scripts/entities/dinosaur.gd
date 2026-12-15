@@ -300,6 +300,10 @@ var _chorus_day := -1              # the day it last called at dusk
 var _answer_t := -1.0              # game-seconds until it answers another's call
 
 
+func _make_model() -> DinoModel:
+	return DinoModel.new()
+
+
 func setup(sp: String, pos: Vector3, num: int, genome_value := 1.0, growth_value := 1.0) -> void:
 	species = sp
 	data = Game.SPECIES[sp]
@@ -322,7 +326,7 @@ func setup(sp: String, pos: Vector3, num: int, genome_value := 1.0, growth_value
 	hatched = growth_value < 1.0
 	if hatched and not Game.reserve:
 		buzz = first_buzz(sp)
-	model = DinoModel.new()
+	model = _make_model()
 	add_child(model)
 	model.build(sp, data, variant)
 	model.bend_of = _drawn_bend
@@ -3929,26 +3933,8 @@ func _act(dt: float) -> void:
 				_target = null
 				_route.clear()
 				return
-			var reach := 3.4 * size() + 1.2
-			if _target is Dinosaur:
-				reach += (_target as Dinosaur).bulk() * 1.5
-			if _flat_dist(_target.position) < reach and clear_ground_to(_target.position):
-				_route.clear()
-				_face(_target.position)
-				stalking = false
-				_hunt_t = 0.0   # it has caught up: the fight goes on to the end
-				_target.take_damage(float(data["attack"]) * lerpf(0.4, 1.0, growth) * dt, self)
-				if _target.dead:
-					if _target is Dinosaur:
-						_food_kind = "carcass"
-						state = State.TO_FOOD
-					elif _target is Stock:
-						_food_kind = "goat"
-						state = State.TO_FOOD
-					else:
-						hunger = maxf(0.0, hunger - 0.35)
-						state = State.IDLE
-						_target = null
+			if can_bite(_target):
+				bite(dt)
 			else:
 				_repath -= dt
 				if _repath <= 0.0 or _route.is_empty():
@@ -3989,6 +3975,33 @@ func _act(dt: float) -> void:
 					state = State.IDLE
 		_:
 			routine.act(dt)
+
+
+func can_bite(target: Node) -> bool:
+	var reach := 3.4 * size() + 1.2
+	if target is Dinosaur:
+		reach += target.bulk() * 1.5
+	return _flat_dist(target.position) < reach and clear_ground_to(target.position)
+
+
+## The hunt applies a continuous bite. A player's strike lands its share at jaw closure.
+func bite(dt: float) -> void:
+	_route.clear()
+	_face(_target.position)
+	stalking = false
+	_hunt_t = 0.0   # it has caught up: the fight goes on to the end
+	_target.take_damage(float(data["attack"]) * lerpf(0.4, 1.0, growth) * dt, self)
+	if _target.dead:
+		if _target is Dinosaur:
+			_food_kind = "carcass"
+			state = State.TO_FOOD
+		elif _target is Stock:
+			_food_kind = "goat"
+			state = State.TO_FOOD
+		else:
+			hunger = maxf(0.0, hunger - 0.35)
+			state = State.IDLE
+			_target = null
 
 
 ## Eats from the pasture at `c` (Livestock.pasture, the grass the goats and

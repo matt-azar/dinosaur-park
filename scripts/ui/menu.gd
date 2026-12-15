@@ -690,7 +690,7 @@ const CONTROLS := [
 		["Items", ["inventory", ["Right mouse", "Build what you picked"], "use", "eat", "sip", "bandage", "torch", "notes"]],
 	]],
 	["Missions", [
-		["Animal", ["bite", "run", "view"]],
+		["Animal", ["bite", "eat", "use", "run", "view"]],
 		["Extra", ["slot_4", ["Esc", "Restart mission"], ["Tab", "Off: you stay on foot"]]],
 	]],
 ]

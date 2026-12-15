@@ -1,7 +1,8 @@
 extends Node
 ## --deterministic --playas=pig|tyrannosaurus --playastest
 ## Real input across the herd tick. Check steering, a fence, the same row as
-## the herd sees, water entry and a hunter's ordinary bite.
+## the herd sees, hunger, drinking, single clicks, cooldown and water entry.
+## The seeded bank pursuit is in --mission=pig --missiontest.
 
 var failed := false
 var start := Vector3.ZERO
@@ -11,6 +12,11 @@ var bank := ParkMap.NO_CELL
 var croc: Dinosaur
 var quarry: Player
 var afloat: Array
+var dummy: Dinosaur
+var after_hit := 0.0
+var food := 0.0
+var pasture := 0.0
+var fruit := ParkMap.NO_CELL
 
 
 func check(ok: bool, what: String) -> void:
@@ -24,6 +30,20 @@ func key(action: String, down: bool) -> void:
 	event.physical_keycode = event.keycode
 	event.pressed = down
 	Input.parse_input_event(event)
+
+
+func click() -> void:
+	for down: bool in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.pressed = down
+		event.position = get_viewport().get_visible_rect().size * 0.5
+		Input.parse_input_event(event)
+
+
+func tap(action: String) -> void:
+	key(action, true)
+	key(action, false)
 
 
 func _process(_delta: float) -> void:
@@ -74,6 +94,66 @@ func _process(_delta: float) -> void:
 			var advance := control.body.position.z - start.z
 			check(advance > 3.0 and control.body.position.z < map.edge_midpoint(edge).z, "forward to fence %.2f" % advance)
 		88:
+			var c := map.world_to_cell(start)
+			if a != null:
+				a.place(start)
+				dummy = BuildTool.spawn_dino("thescelosaurus", c + Vector2i.DOWN)
+				dummy.position = start + Vector3.BACK * 1.2
+				dummy.dart(20.0)
+			else:
+				d.place_at(c)
+				goat = Game.livestock.release_grown("goat", c + Vector2i.DOWN)
+				goat.place(map.cell_center(c + Vector2i.DOWN))
+			click()
+		91:
+			check(control._attack_s >= 0.0 and (dummy.health == 1.0 if a != null else not goat.dead), "wind-up before contact")
+			if a != null:
+				check(a.head > 0.2, "snout lowered")
+		96:
+			check(pl.rifle.mark.t > 0.0, "click registered a hit")
+			if a != null:
+				after_hit = dummy.health
+				check(after_hit < 1.0 and a.head < 0.0, "tusks connected on the upward toss")
+			else:
+				check(goat.dead and pl.rifle.mark.kill, "bite killed livestock")
+			click()
+		107:
+			check(control._attack_s < 0.0, "second click during recovery ignored")
+			if a != null:
+				check(dummy.health >= after_hit, "one gore only")
+				pasture = Game.livestock.pasture(a.cell())
+			food = control.body.hunger
+			tap("eat")
+		125:
+			check(control.body.hunger < food, "meal filled the shared food bar")
+			if a != null:
+				check(a.head > 0.5 and Game.livestock.pasture(a.cell()) < pasture, "rooting took pasture")
+			else:
+				check(d.state == Dinosaur.State.EAT and goat.meat < goat.full_meat(), "feeding took meat")
+		140:
+			if a != null:
+				fruit = a.cell() + Vector2i.DOWN
+				Wildlife.all_bear = true
+				map.add_tree(fruit)
+				food = a.hunger
+				tap("eat")
+		143:
+			if a != null:
+				check(a.hunger < food and Game.wildlife.forage_left(fruit) < 1.0, "foraging takes a handful")
+				Wildlife.all_bear = false
+			var banks := map.drink_shore(map.region_of(map.world_to_cell(start)))
+			check(not banks.is_empty(), "freshwater bank")
+			if not banks.is_empty():
+				var c := Vector2i(banks[0] % map.n, banks[0] / map.n)
+				if a != null:
+					a.place(map.cell_center(c))
+				else:
+					d.place_at(c)
+				tap("use")
+		152:
+			check(a.state == "drink" and a.head > 0.5 if a != null else d.state == Dinosaur.State.DRINK, "drinking pose")
+		165:
+			check(control.body.thirst < 0.01, "fresh water filled the shared water bar")
 			if a != null:
 				for z in range(1, map.n - 1):
 					var c := Vector2i(128, z)
@@ -84,24 +164,20 @@ func _process(_delta: float) -> void:
 						key("forward", true)
 						break
 			else:
-				var c := map.world_to_cell(start)
-				d.place_at(c)
-				goat = Game.livestock.release_grown("goat", c + Vector2i.DOWN)
-				goat.place(map.cell_center(c + Vector2i.DOWN))
-				key("bite", true)
-		114:
+				d.place_at(map.world_to_cell(start))
+		190:
 			if a != null:
+				a.thirst = 0.5
+				tap("use")
 				key("forward", false)
 				afloat = SurvivalHud.vital_values(pl)
 				check(a.in_water() and a.position.y >= Game.WATER_LEVEL - 0.41, "pig afloat")
-			else:
-				key("bite", false)
-				check(goat.dead, "bite killed livestock")
-		144:
+		220:
 			check(control.alive(), "still alive")
 			if a != null:
 				check(a.in_water() and Animals.stock_of(a.row) == a, "survives repeated stock decisions in water")
 				var bars := SurvivalHud.vital_values(pl)
+				check(Survival.water_near(a.position) == 2 and a.thirst > 0.5, "seawater does not restore water")
 				check(bars[1] < afloat[1] and bars[2] < afloat[2], "food and water drain while swimming")
 				croc = BuildTool.spawn_dino("deinosuchus", bank)
 				croc.position = map.cell_center(a.cell() + Vector2i(4, 0))
@@ -119,12 +195,12 @@ func _process(_delta: float) -> void:
 				add_child(quarry)
 				quarry.position = d.position + Vector3.BACK * 2.0
 				control.prey = quarry
-				key("bite", true)
-		148:
+				pl.rig.toggle_view()
+				click()
+		230:
 			if quarry != null:
-				key("bite", false)
 				check(quarry.health < 1.0 and quarry.health > 0.0 and pl.health == 1.0, "mission owner bitten")
-		210:
+		286:
 			if a != null:
 				check(a.dead or a.health < 1.0, "swimmer reached pig")
 			print("PLAYASTEST ", "FAIL" if failed else "PASS")

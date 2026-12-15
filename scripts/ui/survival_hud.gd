@@ -70,6 +70,7 @@ func _draw() -> void:
 	if pl.animal != null:
 		if pl.animal.alive():
 			_vitals(pl)
+			_marker(pl)
 		_clock()
 		return
 	_vitals(pl)

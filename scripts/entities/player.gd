@@ -312,9 +312,29 @@ func cycle_build(step: int) -> void:
 	build_pick = Camp.BUILDS[posmod(i + step, Camp.BUILDS.size())]
 
 
+## Animal commands follow the same input restrictions as the owner's kit.
+## Queue the press here. The herd tick resolves contact and consumes food.
+func _input(event: InputEvent) -> void:
+	if animal == null or not animal.alive() or Game.speed <= 0.0 or keys_taken() or rig.cursor_free():
+		return
+	if Keys.pressed(event, "bite"):
+		use_held()
+	elif Keys.pressed(event, "eat"):
+		animal.meal_requested = true
+	elif Keys.pressed(event, "use") or Keys.pressed(event, "sip"):
+		animal.drink_requested = true
+	else:
+		return
+	get_viewport().set_input_as_handled()
+
+
 ## A mouse button on foot in a reserve, by what is in his hands: the left one
 ## fires or chops, the right one builds (Matt, 2026-12-12: as in Minecraft).
 func use_held(right := false) -> void:
+	if animal != null:
+		if not right:
+			animal.attack_requested = true
+		return
 	if (busy != "" and not (held == "rifle" and on_lookout())) or swimming or not talk.is_empty():
 		return
 	match held:
@@ -1147,6 +1167,8 @@ func can_move(a: Vector3, b: Vector3) -> bool:
 ## Which way he is looking, for what F (use) reaches: in his own view the camera's
 ## way (he can turn his head without a step), otherwise the way he last walked.
 func facing() -> float:
+	if animal != null:
+		return rig.yaw + PI
 	if rig != null and rig.mode == "first":
 		var cam := get_viewport().get_camera_3d()
 		if cam != null:

@@ -19,7 +19,7 @@ extends Node
 ##                     ground furthest from the start), "stray" (find a
 ##                     collared animal, dart it and keep it alive until the
 ##                     rangers come)
-##   "herd"           species counts for "cull" and "pig" on a generated island
+##   "herd"           species counts for a mission on a generated island
 ##   "animal"         the controlled species for "rex" and "pig"
 ##   "cells", "seed"   the island (fixed, so times compare)
 ##   "stock"           true: the usual starter animals ("Stock the island")
@@ -78,13 +78,13 @@ const LIST := {
 		"title": "The Tables Turn",
 		"goal": "Catch the owner before he brings you down.",
 		"brief": "You are a Tyrannosaurus. The owner has a rifle and knows where to hide. Look for his ring on the map.",
-		"kind": "rex", "cells": 128, "seed": 8, "animal": "tyrannosaurus",
+		"kind": "rex", "cells": 128, "seed": 8, "start_cell": [64, 32], "animal": "tyrannosaurus", "herd": {"thescelosaurus": 3},
 	},
 	"pig": {
 		"title": "A Day in the Reeds",
 		"goal": "Survive one full day as a feral pig.",
 		"brief": "Thirty-two carnivores share your island. You can swim, but so can Spinosaurus and Deinosuchus.",
-		"kind": "pig", "cells": 128, "seed": 8, "animal": "pig", "hunger": Wildlife.OPPORTUNE,
+		"kind": "pig", "cells": 128, "seed": 8, "start_cell": [62, 24], "animal": "pig", "hunger": Wildlife.OPPORTUNE,
 		"herd": {"deinosuchus": 5, "spinosaurus": 4, "deinonychus": 13, "allosaurus": 7, "tyrannosaurus": 3},
 	},
 }

@@ -127,14 +127,11 @@ static func at_fire(pl: Player, f: Campfire) -> void:
 
 # --- Chopping ---------------------------------------------------------------------
 
-## The tree or fence section in front of him, within the axe's reach:
-## {"tree": cell} or {"fence": edge}, or {}.
-static func chop_target(pl: Player) -> Dictionary:
+## Shared reach and facing for chopping and foraging. Use the simulated
+## body position when an animal's camera interpolates between ticks.
+static func tree_ahead(at: Vector3, fwd: Vector3) -> Vector2i:
 	var map := Game.map
-	var f := pl.facing()
-	var fwd := Vector3(sin(f), 0, cos(f))
-	var e := faced_edge(pl)
-	var here := map.world_to_cell(pl.position)
+	var here := map.world_to_cell(at)
 	var best := ParkMap.NO_CELL
 	var best_d := Axe.REACH + Game.CELL * 0.5
 	for dz in range(-2, 3):
@@ -142,12 +139,23 @@ static func chop_target(pl: Player) -> Dictionary:
 			var c := here + Vector2i(dx, dz)
 			if not map.in_bounds(c) or map.tree[map.idx_v(c)] == 0:
 				continue
-			var to := map.cell_center(c) - pl.position
+			var to := map.cell_center(c) - at
 			to.y = 0.0
 			var d := to.length()
 			if d < best_d and (d < 1.0 or to.normalized().dot(fwd) > 0.5):
 				best_d = d
 				best = c
+	return best
+
+
+## The tree or fence section in front of him, within the axe's reach:
+## {"tree": cell} or {"fence": edge}, or {}.
+static func chop_target(pl: Player) -> Dictionary:
+	var map := Game.map
+	var f := pl.facing()
+	var fwd := Vector3(sin(f), 0, cos(f))
+	var e := faced_edge(pl)
+	var best := tree_ahead(pl.position, fwd)
 	if best != ParkMap.NO_CELL:
 		return {"tree": best}
 	if map.edge_hp(e) > 0.0:

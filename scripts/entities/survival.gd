@@ -179,10 +179,15 @@ static func use(pl: Player, t: Dictionary) -> void:
 			Camp.take_pack(pl)
 		"drink":
 			pl.gesture("pick_up")
-			pl.thirst = 0.0
+			drink(pl)
 			var had := int(pl.pack.get("water", 0))
 			pl.pack["water"] = CANTEEN
 			pl.say("You", "Drank%s." % (" and filled the canteen" if had < CANTEEN else ""))
+
+
+## Caller checks water_near at the body, never at the camera.
+static func drink(body: Node3D) -> void:
+	body.thirst = 0.0
 
 
 ## The bearing tree within reach in front of him with something left on it, or
@@ -190,17 +195,18 @@ static func use(pl: Player, t: Dictionary) -> void:
 static func forage_tree(pl: Player) -> Vector2i:
 	if Game.wildlife == null or pl.held == "axe":
 		return ParkMap.NO_CELL
-	var t := Camp.chop_target(pl)
-	if not t.has("tree"):
+	var f := pl.facing()
+	var at := pl.animal.body.position if pl.animal != null else pl.position
+	var c := Camp.tree_ahead(at, Vector3(sin(f), 0, cos(f)))
+	if c == ParkMap.NO_CELL:
 		return ParkMap.NO_CELL
-	var c: Vector2i = t["tree"]
 	if Game.wildlife.forage_left(c) < FORAGE_LEAST - 0.001:
 		return ParkMap.NO_CELL
 	return c
 
 
 ## A handful off the tree at `c`: less in the dry season.
-static func forage(pl: Player, c: Vector2i) -> void:
+static func forage(pl: Node3D, c: Vector2i) -> void:
 	if c == ParkMap.NO_CELL or Game.wildlife == null:
 		return
 	var got := Game.wildlife.take_forage(c, FORAGE_TAKE)
@@ -208,7 +214,8 @@ static func forage(pl: Player, c: Vector2i) -> void:
 		return
 	var meal := FORAGE_MEAL * (got / FORAGE_TAKE) * (1.0 if Game.wildlife.wet_season() else FORAGE_DRY)
 	pl.hunger = maxf(0.0, pl.hunger - meal)
-	pl.say("You", "Fruit and nuts." if Game.wildlife.wet_season() else "A few dry nuts.")
+	if pl is Player:
+		pl.say("You", "Fruit and nuts." if Game.wildlife.wet_season() else "A few dry nuts.")
 
 
 ## The nearest carcass with meat on it within REACH: a goat, a pig or a dinosaur.
@@ -218,19 +225,27 @@ static func carcass_near(p: Vector3) -> Node3D:
 
 ## 1: fresh water within reach, 2: only the sea, 0: none.
 static func water_near(p: Vector3) -> int:
+	var cell := water_cell(p)
+	if cell == ParkMap.NO_CELL:
+		return 0
+	return 2 if Game.map.is_sea(cell) else 1
+
+
+## Prefer fresh water. Keep the cell so a drinking animal can face it.
+static func water_cell(p: Vector3) -> Vector2i:
 	var map := Game.map
 	var c := map.world_to_cell(p)
-	var sea := false
+	var sea := ParkMap.NO_CELL
 	for dz in range(-WATER_REACH, WATER_REACH + 1):
 		for dx in range(-WATER_REACH, WATER_REACH + 1):
 			var o := c + Vector2i(dx, dz)
 			if not map.in_bounds(o) or not map.is_water(o) or map.is_bridge(o):
 				continue
 			if map.is_sea(o):
-				sea = true
+				sea = o
 			else:
-				return 1
-	return 2 if sea else 0
+				return o
+	return sea
 
 
 static func _name(c: Node3D) -> String:

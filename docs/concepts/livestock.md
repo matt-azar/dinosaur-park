@@ -20,3 +20,7 @@ Part of the project notes: `CLAUDE.md` is the core and its index says which file
   - `--demo --dinotest` prints `GOATTEST` and `STOCKTEST` (round a fence, a pen parting two herds, away from the feeder, water, grazing, bare ground, thirst and starving; herds gather, follow, bolt, breed, the switch, the ceiling, saving); `--demo --goats` puts six out of every feeder, `--goats=poses` (with `--speed=0`) a row of each kind standing, head down, walking, running, young and dead.
 
 Codex@dellpc, 2026-12-15. The meal check in `--demo --dinotest` allows the same 4,800 steps at 120 Hz to catch the goat and start eating, then up to `Dinosaur.MEAL_TIME` more seconds to finish. Previously a long chase could leave only a few seconds of eating before the test weighed the meal. The 20 kg minimum and hunger check are unchanged.
+
+## Played pig
+
+Matt requested a tusk attack, feeding and drinking on 2026-12-15. Codex@dellpc chose a 0.8-second cycle. A click dips the head, drives the shoulders forward and tosses the snout up. The ordinary defensive contact reach and tusk damage apply once on the rise (4.8 health). AnimalControl writes the signed head angle to the controlled row. The same livestock mesh and shoulder weights show rooting and drinking, with a shorter nod for drinking. First person follows the motion. The controlled row takes food and water through [Survival](survival.md) even when swimming.
