@@ -87,7 +87,7 @@ Queued for Codex after the trees (no Task line yet): write these as your next ta
 **Building interiors (same ask).** The 17 walk-in rooms of `scripts/world/interior.gd` (and the staff in them, `scripts/entities/employee.gd`) are built from boxes; the owner's office (fal furniture) is the closest to the bar. Bring every room up to it: real furniture and fittings in the Living Paleoart outpost style, painted surfaces, contact shading, light that suits a room, keeping each room's layout, doors, staff spots and the `--buildings --interiortest` checks. Rooms are built only when the owner walks in, so frame cost inside matters (60 fps on `dellpc` in first person). fal stops apply; reuse one set of fal furniture across rooms where it fits.
 
 Task: codex-11
-Status: claimed
+Status: done 2026-12-14 (last work commit d35796a)
 
 **Living Paleoart adviser portraits.** Paint original museum plate portraits for Dave and Paula, keeping their recognizable features and the existing portrait sizes, placement and click behavior. Claim `scripts/ui/portrait.gd`, `assets/portraits/`, `docs/art-direction.md`, `docs/concepts/advisers-ui.md` and `docs/handoffs/paleoart-portraits.md`. Compare offscreen contact sheets of advice cards and adviser windows at each UI scale, `--framecost` and `--rendercount`. Run import, quick tier, manager, paleo, menu and hover tests and the full suite with `-j 4`.
 
