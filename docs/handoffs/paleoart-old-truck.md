@@ -1,10 +1,10 @@
 # Old truck at walking distance (codex-34)
-Status: open
+Status: done
 
 ## Done
 
 - 8b4c0d4 claimed the old truck asset, fitting tool, comparisons and notes. 5e8b24e added the tool scene so it can read the wheel fit with Godot’s autoloads available.
-- Fitted four panes, windshield wipers and pressed steel rims to the assembled reserve truck. Rebuild from the original packed shell as described in `tools/environment/README.md`. No game script, animation, seat or driving changes.
+- 36a20f8 fitted four panes, windshield wipers and pressed steel rims to the assembled reserve truck. Rebuild from the original packed shell as described in `tools/environment/README.md`. No game script, animation, seat or driving changes.
 
 ## Measured
 
@@ -26,6 +26,7 @@ Evidence on dellpc in `~/.cache/dinopark-agents/shots/codex-34/`, Godot 4.7, GTX
 
 - Baseline `tools/test/run_all.sh -q -j 4` passed 17/17. Final `godot --headless --path . --import` clean.
 - After the bake, quick passed 17/17 and `tools/test/run_all.sh -j 4 -k 'outposttest|drivetest|walktest'` passed 3/3.
+- After rebasing onto 1b1dd6d, ran `tools/setup.sh` for the native changes. At 36a20f8, `flock ~/.cache/dinopark-agents/suite.lock tools/test/run_all.sh -j 4` passed 120/120 in 9 minutes.
 
 ## Left
 
