@@ -121,7 +121,7 @@ distinct vertex within 0.1 model units. See [the measurements](tooling-review.md
 - The rigs and albedo atlases live in `assets/people`. `person.gdshader` reads joint influences from each mesh and gait phase and saved look from the MultiMesh instance. The shader blends hips, knees, shoulders, elbows and neck, while the texture supplies faces and clothing details. Leave instance colors enabled and white.
 - `Person.bake` poses these meshes for vehicle occupants and building guests, using the same albedo, skin mask and palette. The crowd renderer and the player use full textures.
 
-## Painted flanks
+## Painted flanks and crest
 
 Codex@dellpc, 2026-12-15, item-16. Edmontosaurus has an ochre and cream
 band over the hip, Allosaurus has swept bars with russet centers, and
@@ -135,7 +135,7 @@ never accumulates. From the repository root in Bash, run
 
 ```bash
 work=$(mktemp -d "$PWD/.godot/hides.XXXXXX") || exit 1
-git archive 96e0d7a assets/models/{hadrosaur,theropod,sauropod,raptor,thescelosaur,spinosaur,tyrannosaur}{.glb,_albedo.png} | tar -x -C "$work"
+git archive 96e0d7a assets/models/{hadrosaur,theropod,sauropod,raptor,thescelosaur,spinosaur,tyrannosaur,pterosaur}{.glb,_albedo.png} | tar -x -C "$work"
 uv run --with numpy --with scipy --with pillow python tools/rigging/hides.py "$work/assets/models" "$work/result"
 for file in "$work"/result/*.png; do cmp "$file" "assets/models/${file##*/}" || exit 1; done
 ```
@@ -158,3 +158,11 @@ follow the tail into a broken band under the sail. For Tyrannosaurus
 (`tyrannosaur`) use the already smoothed hide and group the slate mottles
 over the hip, leaving the shoulder visible. See [model credits](../assets/models/CREDITS.md)
 for the original sources and licenses.
+
+Codex@dellpc, 2026-12-15, item-19. The same archive includes the folded
+Quetzalcoatlus (`pterosaur`). Use the madder crest on the installed
+`assets/environment/pterosaur_flight.res` and its JPG as the color reference.
+The crest follows the ridge above the eye toward the bill. Its pigment
+can go deeper red than a flank marking. Only the folded albedo changes.
+Check the two poses together with the creature and flight shaders on Low
+and Medium, where surface detail differs.

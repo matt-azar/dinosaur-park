@@ -25,6 +25,7 @@ Status: open (the style guide is done; the build-out runs as Codex and Grok Buil
 - item-13 (Codex@dellpc, 2026-12-15) used the three installed gardens. No fal charges. Estimated total stays about $24.69 of $50.
 - item-16 (Codex@dellpc, 2026-12-15) used installed dinosaur albedos. No fal charges. Estimated total stays about $24.69 of $50.
 - item-17 (Codex@dellpc, 2026-12-15) baked four more installed hides locally. No fal charges. Estimated total stays about $24.69 of $50.
+- item-19 (Codex@dellpc, 2026-12-15) reused the installed Quetzalcoatlus, goat and pig. No fal charges. Estimated total stays about $24.69 of $50.
 
 ## Tests
 - Docs only, no tests.

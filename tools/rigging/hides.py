@@ -1,4 +1,4 @@
-"""Bake flank markings from the original installed albedos. See docs/models.md."""
+"""Bake markings from the original installed albedos. See docs/models.md."""
 import argparse
 from pathlib import Path
 
@@ -142,7 +142,17 @@ def tyrannosaurus(z, y):
     return saddles[:, None] * [-57, -49, -30]
 
 
+def quetzalcoatlus(z, y):
+    # Match the flight mesh's madder crown. Follow the brow down toward the
+    # bill, fading before the eye and the pale stripe above it.
+    brow = np.interp(z, [2.03, 2.27, 2.52, 2.73, 2.94, 3.04],
+                        [4.49, 4.48, 4.43, 4.36, 4.23, 4.2])
+    crest = rise(z, 2.04, 2.13) * rise(-z, -3.04, -2.91) * rise(y - brow, 0, .055)
+    return crest[:, None]
+
+
 PAINT = {
+    "pterosaur": quetzalcoatlus,
     "hadrosaur": edmontosaurus, "theropod": allosaurus, "sauropod": brachiosaurus,
     "raptor": deinonychus, "thescelosaur": thescelosaurus,
     "spinosaur": spinosaurus, "tyrannosaur": tyrannosaurus,
@@ -154,6 +164,11 @@ def bake(key, source, output):
     filename = f"{key}_albedo.png"
     image = Image.open(source / filename)
     assert image.mode == "RGB" and image.size == (1536, 1536)
+    if key == "pterosaur":
+        # A tiny cheek triangle (24551) spans most of the crest in UV space.
+        # Rasterize the crown last so the ridge owns those overlapping texels.
+        faces = indices.reshape(-1, 3)
+        indices = faces[np.argsort(vertices[faces, 1].mean(axis=1), kind="stable")]
     owner, weights = rig.raster(uv, indices, image.width)
     covered = owner >= 0
     corners = indices.reshape(-1, 3)[owner[covered]]
@@ -165,14 +180,18 @@ def bake(key, source, output):
     delta[covered] = PAINT[key](*zy.T)
     # Extend just the pigment into the gutters for bilinear and mip filtering.
     nearest = distance_transform_edt(~covered, return_distances=False, return_indices=True)
-    # Leave the deepest creases alone. Keep the original scale relief in
-    # the pigment and limit new saturation to the hide palette.
     original = np.asarray(image)
     pigment = delta[tuple(nearest)]
-    strength = rise(original.max(axis=2).astype(np.float32), 31, 78)
-    painted = original + pigment * strength[..., None]
-    floor = np.minimum(original, np.ceil(.4 * painted.max(axis=2, keepdims=True)))
-    pixels = np.maximum(painted, floor)
+    if key == "pterosaur":
+        # Glaze the dark sides and the pale base with the same madder.
+        # Adding red to both leaves a bright line above the eye.
+        pixels = original + .82 * pigment * (np.array([130, 38, 48]) - original)
+    else:
+        # Keep the original scale relief and limit saturation to the hide palette.
+        strength = rise(original.max(axis=2).astype(np.float32), 31, 78)
+        painted = original + pigment * strength[..., None]
+        floor = np.minimum(original, np.ceil(.4 * painted.max(axis=2, keepdims=True)))
+        pixels = np.maximum(painted, floor)
     Image.fromarray(np.uint8(np.clip(pixels + .5, 0, 255))).save(output / filename)
 
 
