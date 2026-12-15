@@ -229,7 +229,7 @@ Living Paleoart sky and light comparisons, `docs/handoffs/paleoart-sky.md`.
 ## Grok Build
 
 Task: grok-27
-Status: ready
+Status: claimed
 
 **grok-27, the simulation depends on the graphics preset (found by Codex, codex-30, 2026-12-15).** Handoff file: `docs/handoffs/preset-determinism.md`. `--reserve --stock --ticks=600` at fixed 60 Hz gives different `TICKS` on Low and Medium even with `--deterministic` (habits 2107766005 against 2752150877, on dev before `75c6893`; Codex's logs `before/locked0.log` and `locked1.log` in `~/.cache/dinopark-agents/shots/codex-30/`). A preset must never change the simulation. Find what a setting feeds into the tick (suspects: Model detail switching foot placement or LOD that writes animal state, clutter or view distance changing what is spawned or culled, a drawing RNG shared with simulation) and fix it at the source; add a suite test that runs the same ticks at Low and Ultra and must print the same line (`SAME` in `run_all.sh`), on a park and a reserve. Coordinator review from the diffs.
 
