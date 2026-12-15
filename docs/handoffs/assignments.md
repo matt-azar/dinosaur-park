@@ -137,7 +137,7 @@ Suits: Grok Build
 Fixes in `visitor.gd` wait until grok-30's claim on it ends; the following and the report do not.
 
 ### pool-1 · the engine's idle overhead
-State: claimed 2026-12-15 · Codex@cloud-35d9
+State: done 2026-12-15 (last work commit ade85ee4)
 
 Brief and handoff: `docs/handoffs/engine-overhead.md` (written for Grok Build; it is yours now). Switch the idle physics server off and rank the scene tree's node kinds, as the brief says. Measure headless (the physics time monitors and the `COST` lines, `TICKS` identical); the on-screen figure on `dellpc` goes under Left.
 

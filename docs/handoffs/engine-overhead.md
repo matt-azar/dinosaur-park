@@ -1,11 +1,11 @@
 # Idle physics and scene tree counts
 
-Status: open
+Status: done
 
 ## Done
 
 - Codex@cloud-35d9 (pool-1, 2026-12-15). Claimed in `b36818e2` and `2debb47a` before the agent naming update. Checked scripts, tools and all six tracked scenes for physics calls, bodies, areas, casts and queries. The game steps movement itself. Sim still sets the engine's fixed tick frequency.
-- Selected Godot's Dummy backends in both dimensions. Added a standalone [engine probe](../../tools/profile/engine_overhead.gd) and [node rankings and follow-ups](../perf/zig-todo.md#scene-tree-on-the-medium-showcase). The game never loads the probe.
+- `ade85ee4` selected Godot's Dummy backends in both dimensions. Added a standalone [engine probe](../../tools/profile/engine_overhead.gd) and [node rankings and follow-ups](../perf/zig-todo.md#scene-tree-on-the-medium-showcase). The game never loads the probe.
 
 ## Measured
 
@@ -37,7 +37,8 @@ The showcase had 2,317 nodes including internal children and 33 processing with 
 TICKS 600 browsed=15 dead=0 died=0 habits=3890859106 staff=4,2,1,2,10,10,2,6,1,1 grass=2181.79 gardens=19 manager=Dave/0 money=1040485 day=13 buildings=161 dinos=30 fences=650 paths=1529 tracks=270 trees=618780 pos=10601.1 needs=410.34 genome=11.80 feedback=100 objectives=12 unlocked=13 project=- studied=18 study=- paleo=Paula high_fences=474 broken=0 roads=1533 stock=27
 ```
 
+- `tools/test/run_all.sh -j 4` on `ade85ee4` passed 122/122 in 11 min 49 s (run.zN729H).
+
 ## Left
 
-- Run the full headless suite on the integrated revision.
 - On `dellpc`, compare default and Dummy settings with `./play --benchmark=1` under the GPU lock, using isolated, warm user folders and the same window size. Check the earlier 0.35 ms estimate there.

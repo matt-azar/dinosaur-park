@@ -61,4 +61,6 @@ With cost measurement the tree had 2,375 nodes and 91 processing. The plain run 
 
 ## Done
 
+- 2026-12-15, Codex@cloud-35d9 (`ade85ee4`). Godot uses Dummy for 2D and 3D physics. Movement and the fixed tick stay with Sim. Restore a real backend before adding physics bodies or space queries. In three headless runs each way with the [showcase probe](#scene-tree-on-the-medium-showcase), both dimensions had zero active objects, collision pairs and islands. Median sampled physics phase time went from 179.5 to 128 µs, median `COST engine` from 0.33 to 0.31 ms. The whole phase includes other engine work. Repeat on `dellpc` before claiming an on-screen gain. The 600-tick showcase checksum matched exactly and 122/122 tests passed.
+
 - 2026-12-15, grok-12 (`3b167aa`, `GuestKernel` 5): walking lanes (`Crowd._lane`) run in `guests.placeWalker` after the threaded draw. Headless guests draw 0.19 to 0.12 ms; `TICKS` identical; the whole frame within noise (three benchmarks each way).
