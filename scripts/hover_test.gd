@@ -12,7 +12,8 @@ extends Node
 ## Then the map's header shows only while the pointer is on the map, and the
 ## window is as tall as what it holds, and the dock's foot button shows and hides
 ## the names (Matt, 2026-12-15: less intrusive panes).
-## The Paths instructions must wrap inside a narrow tiled window.
+## The Paths instructions must wrap inside a narrow tiled window. Manager
+## refreshes must keep controls and point at the latest advice.
 ## The first and last wait for no tooltip (`UiKit.tip_hold` 0), to see the
 ## rebuilds. The look is taken at the start of each frame, after the last one
 ## was drawn, so it sees what the player saw. Prints `HOVERTEST PASS` or `FAIL`.
@@ -98,9 +99,56 @@ func _look() -> void:
 			var hint := _rect(hud._hint_panel)
 			_result("path hint %s" % hint, hud._hint_panel.is_visible_in_tree() and hud._hint.get_line_count() > 1 \
 				and get_viewport().get_visible_rect().encloses(hint))
+			_manager_refresh()
 			print("HOVERTEST %s (%s)" % ["PASS" if _ok else "FAIL", ", ".join(_results)])
 	if _panel != null and _frame - _aimed >= 2:
 		_check()
+
+
+## Use a fixed review at the end of the run so that the test can change
+## the destination without changing either the problem or the button label.
+func _manager_refresh() -> void:
+	var m := Game.manager
+	m.items.clear()
+	m._add(m.items, "test", "build", 1, 1.0, "First", "Reason", {}, {"window": "goals"})
+	m._add(m.items, "other", "build", 1, 0.5, "Second", "Another reason")
+	hud.open_window("manager")
+	var body := hud._window_body
+	var first := hud._manager_page.cards[0]
+	hud._fill_window()
+	_result("unchanged advice retained", hud._manager_page.cards[0] == first)
+	m.items[0]["text"] = "New reason"
+	m.items.reverse()
+	hud._fill_window()
+	_result("advice moved in place", hud._manager_page.cards[1] == first and first.reason.text == "New reason" \
+		and first.panel.get_index() > hud._manager_page.cards[0].panel.get_index())
+	m.asked.append({"q": "Where?", "text": "Here.", "advice": "test", "show": {}})
+	hud._fill_window()
+	m.items[1]["show"] = {"window": "staff"}
+	hud._fill_window()
+	var shows := _buttons(body).filter(func(b: Button) -> bool: return b.text == "Show me")
+	_result("answer and card actions", shows.size() == 2)
+	if shows.size() == 2:
+		for b: Button in shows:
+			if hud._manager_page.header.is_ancestor_of(b):
+				b.pressed.emit()
+				break
+		_result("updated answer target", hud._window_kind == "staff")
+		hud.open_window("manager")
+		m.items[1]["show"] = {"window": "goals"}
+		hud._fill_window()
+		for b in _buttons(hud._manager_page.cards[1].panel):
+			if b.text == "Show me":
+				b.pressed.emit()
+				break
+		_result("updated card target", hud._window_kind == "goals")
+	hud.open_window("manager")
+	for b in _buttons(hud._manager_page.cards[1].panel):
+		if b.text == "Dismiss":
+			b.pressed.emit()
+			break
+	_result("dismiss updates answer", not m.has_item("test") and hud._manager_page.cards.size() == 1 \
+		and not _buttons(body).any(func(b: Button) -> bool: return b.text == "Show me"))
 
 
 ## Puts the pointer on the middle of the button nearest the middle of `panel`'s

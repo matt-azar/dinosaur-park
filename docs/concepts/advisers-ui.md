@@ -89,3 +89,9 @@ The build bar shifts left to leave space for the corner tools. Its instruction p
 ## Guests counter (Codex@mjapc, 2026-12-15)
 
 The count updates every frame. Entering the button builds its tooltip immediately, then the one-second timer refreshes it while hovered. An idle HUD no longer asks `ParkSim.report()` to measure exhibits. Park & Tickets and the command-line report still request current figures directly. The suite's `scrolltest` checks the counter before and after pointing at it.
+
+## Manager window refresh (Codex@mjapc, 2026-12-15)
+
+The Manager window still checks the current advice once a second. `Hud._fill_manager` keeps the header and answers until the office link, names, questions or newest answer’s actions change. Each survey can move up to seven existing cards. Titles and reasons change in place. The card bindings include the advice id, priority, action label and Show me destination. Apply and Dismiss use the id, while Show me captures the destination. Include any new captured values in `_advice_bindings` for both the cards and the newest answer. The question field stays outside the scroll area.
+
+Paula and Dave share `_advice_card`. Switching to another window releases the Manager page. `--demo --scrolltest --hovertest` checks reuse, order, revised reasons, changes to both Show me destinations and dismissing advice linked to an answer.

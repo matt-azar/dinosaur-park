@@ -1837,6 +1837,9 @@ func _fill_window() -> void:
 		_ask_edit.release_focus()
 	if _window_kind != "dinos":
 		_roster = null
+	if _window_kind != "manager":
+		_manager_page = null
+	if _window_kind != "dinos" and _window_kind != "manager":
 		_clear(_window_body)
 		_office_back(_window_body)
 	match _window_kind:
@@ -4217,7 +4220,8 @@ func _fill_paleontologist(body: VBoxContainer) -> void:
 	if p.items.is_empty():
 		_text(body, "Nothing to suggest at the moment.", GOOD)
 		return
-	_fill_advice(body, p)
+	for it in p.items:
+		_advice_card(body, p, it)
 
 
 ## What a study opens, in a few words.
@@ -5232,10 +5236,77 @@ func _fill_answers(body: VBoxContainer, m: Manager) -> void:
 		_text(body, "")
 
 
-## The Manager window: every piece of current advice with its buttons.
+class AdviceCard:
+	var panel: Control
+	var title: Label
+	var reason: Label
+	var bindings: Array
+
+
+class ManagerPage:
+	var header := VBoxContainer.new()
+	var header_bindings: Array = []
+	var empty: Label
+	var cards: Array[AdviceCard] = []
+
+
+var _manager_page: ManagerPage
+
+
+## Apply and Dismiss use the id, but Show me captures the actual destination.
+static func _advice_bindings(it: Dictionary) -> Array:
+	if it.is_empty():
+		return []
+	return [it["id"], it["prio"], (it["action"] as Dictionary).get("label", ""), it["show"]]
+
+
 func _fill_manager(body: VBoxContainer) -> void:
 	var m := Game.manager
 	m.mark_seen()
+	if _manager_page == null:
+		_clear(body)
+		_manager_page = ManagerPage.new()
+		body.add_child(_manager_page.header)
+		_manager_page.empty = _text(body, "Nothing needs your attention at the moment.", GOOD)
+	var page := _manager_page
+	var office := _from_office and Game.player != null and Game.player.at_desk
+	var linked := {} if m.asked.is_empty() else m.find(String(m.asked.back()["advice"]))
+	var header := [office, m.ensure_name(), Game.paleo.ensure_name(), m.asked, _advice_bindings(linked)]
+	if page.header_bindings != header:
+		page.header_bindings = header.duplicate(true)
+		_clear(page.header)
+		_office_back(page.header)
+		_manager_header(page.header, m)
+		_fill_answers(page.header, m)
+	page.empty.visible = m.items.is_empty()
+	# A survey can reorder up to Advisor.MAX_ITEMS cards. Reuse each at most
+	# once, even if two findings have the same id.
+	var previous := page.cards
+	page.cards = []
+	for it in m.items:
+		var bindings := _advice_bindings(it)
+		var index := previous.find_custom(func(c: AdviceCard) -> bool: return c.bindings == bindings)
+		var row: AdviceCard
+		if index < 0:
+			row = _advice_card(body, m, it)
+			row.bindings = bindings.duplicate(true)
+		else:
+			row = previous.pop_at(index)
+			row.title.text = it["title"]
+			row.reason.text = it["text"]
+		var slot := page.empty.get_index() + 1 + page.cards.size()
+		if row.panel.get_index() != slot:
+			UiKit.keep_hover(body)
+			body.move_child(row.panel, slot)
+		page.cards.append(row)
+	if not previous.is_empty():
+		UiKit.keep_hover(body)
+		for row in previous:
+			body.remove_child(row.panel)
+			row.panel.queue_free()
+
+
+func _manager_header(body: VBoxContainer, m: Manager) -> void:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 10)
 	body.add_child(head)
@@ -5246,39 +5317,38 @@ func _fill_manager(body: VBoxContainer) -> void:
 		m.review()
 		_fill_window(), "Ask the manager to go over the park again now.").size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_text(body, "")
-	_fill_answers(body, m)
-	if m.items.is_empty():
-		_text(body, "Nothing needs your attention at the moment.", GOOD)
-		return
-	_fill_advice(body, m)
 
 
-## An adviser's current advice, each with its buttons.
-func _fill_advice(body: VBoxContainer, m: Advisor) -> void:
+## Both advisers use the same card and button callbacks.
+func _advice_card(body: VBoxContainer, m: Advisor, it: Dictionary) -> AdviceCard:
 	# Cards (2026-12-12): the edge and the tag say how pressing it is.
 	var labels := ["Suggestion", "Worth doing", "Important", "Urgent"]
 	var colors := [DIM, Palette.VIOLET_SHADE, WARN, BAD]
-	for it: Dictionary in m.items:
-		var prio := clampi(int(it["prio"]), 0, 3)
-		var card := UiKit.stripe_card(body, colors[prio])
-		var top := HBoxContainer.new()
-		top.add_theme_constant_override("separation", 8)
-		card.add_child(top)
-		var title := _label(top, String(it["title"]))
-		title.add_theme_color_override("font_color", colors[prio] if prio >= 2 else ACCENT)
-		title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		top.add_child(UiKit.chip(String(labels[prio]), colors[prio]))
-		var why := _text(card, String(it["text"]), UiKit.TEXT)
-		why.add_theme_font_size_override("font_size", 14)
-		var buttons := HBoxContainer.new()
-		buttons.add_theme_constant_override("separation", 6)
-		card.add_child(buttons)
-		for a: Array in m.buttons(it):
-			var cb: Callable = a[1]
-			_button(buttons, String(a[0]), func() -> void:
-				cb.call()
-				_fill_window(), String(a[2]))
+	var prio := clampi(int(it["prio"]), 0, 3)
+	var card := UiKit.stripe_card(body, colors[prio])
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 8)
+	card.add_child(top)
+	var title := _label(top, String(it["title"]))
+	title.add_theme_color_override("font_color", colors[prio] if prio >= 2 else ACCENT)
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(UiKit.chip(String(labels[prio]), colors[prio]))
+	var why := _text(card, String(it["text"]), UiKit.TEXT)
+	why.add_theme_font_size_override("font_size", 14)
+	var buttons := HBoxContainer.new()
+	buttons.add_theme_constant_override("separation", 6)
+	card.add_child(buttons)
+	for a: Array in m.buttons(it):
+		var cb: Callable = a[1]
+		_button(buttons, String(a[0]), func() -> void:
+			cb.call()
+			_fill_window(), String(a[2]))
+	var row := AdviceCard.new()
+	row.panel = card.get_parent() as Control
+	row.title = title
+	row.reason = why
+	return row
 
 
 func _label(parent: Node, text := "") -> Label:
