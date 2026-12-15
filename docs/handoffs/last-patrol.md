@@ -1,12 +1,12 @@
 # Last Patrol · item-32
-Status: open
+Status: done
 
 Codex@dellpc · 2026-12-15
 
 ## Done
 
 - `af920d6` claimed item-32.
-- Last Patrol now has all six carnivore species. The menu counts the configured herd and the opening brief counts live animals, including custom placements. The mission sets the owner's existing spare count on entry and restart. Shore species get first pick of the banks. The test follows live marks and counts through a nest hatching and a win.
+- `9250c92` Last Patrol now has all six carnivore species. The menu counts the configured herd and the opening brief counts live animals, including custom placements. The mission sets the owner's existing spare count on entry and restart. Shore species get first pick of the banks. The test follows live marks and counts through a nest hatching and a win.
 
 ## Measured
 
@@ -29,8 +29,9 @@ TICKS 150 reserve males=6 herds=9/62 nests=0 eggs=0 days=0 browsed=0 dead=0 died
 
 - Baseline quick tier passed 18/18. Godot headless import and three seeded mission tests passed.
 - After the change, `tools/test/run_all.sh -q -j 3` passed 18/18 and `tools/test/run_all.sh -j 3 -k 'mission|straytest'` passed 5/5.
+- `flock ~/.cache/dinopark-agents/suite.lock tools/test/run_all.sh -j 4` passed 127/127 in 9 min 22 s at `9250c92`.
 - Checked the opening brief on the GTX 1660 Ti with `./play --mission=cull --frames=80 --screenshot=PATH`. The brief and clock both showed 12 and the kit showed 5 / 55.
 
 ## Left
 
-- Finish regression checks and release the claim.
+None.
