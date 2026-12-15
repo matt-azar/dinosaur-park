@@ -1,10 +1,10 @@
 # Grand Garden at walking distance (codex-38)
-Status: open
+Status: done
 
 ## Done
 
 - 1ccfa27 claimed the Grand Garden builder and art note.
-- Varied the eight entrance beds and updated the exterior audit. Only the cached drawing mesh changed.
+- 244d7f3 varied the eight entrance beds and updated the exterior audit. Only the cached drawing mesh changed.
 
 ## Measured
 
@@ -26,6 +26,7 @@ Status: open
 - Baseline `tools/test/run_all.sh -q -j 4` passed 17/17.
 - `godot --headless --path . --import` passed without script errors.
 - Changed build passed `tools/test/run_all.sh -q -j 4` (17/17) and `tools/test/run_all.sh -j 4 -k "scenerytest|walktest"` (2/2).
+- At 244d7f3, `flock ~/.cache/dinopark-agents/suite.lock tools/test/run_all.sh -j 4` passed 122/122 in 9 min 2 s.
 
 ## Left
 

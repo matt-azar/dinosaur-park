@@ -80,8 +80,13 @@ Matt, 21:51 UTC: Codex has shown it knows its way around this codebase, so it ge
 
 ## Codex
 
+Task: codex-39
+Status: ready
+
+**Model tooling review.** Follow Matt’s tooling request in the standing mandate. Rank the problems in model creation, rigging, animation and verification with examples from the tools and recent work. Claim `docs/tooling-review.md` and `docs/handoffs/model-tooling-review.md`. Check the commands and file references against dev. Docs only, no game tests required. Queue the highest-priority fix next.
+
 Task: codex-38
-Status: claimed
+Status: done 2026-12-15 (last work commit 244d7f3)
 
 **Grand Garden at walking distance.** Follow the exterior audit in `docs/art-direction.md`. Vary the repeated planting beds while preserving the path loop, fountain, benches and guest access. Claim the Grand Garden builder in `scripts/entities/building.gd`, the art note and `docs/handoffs/paleoart-grand-garden.md`. Compare Low and Medium contact sheets, framecost, rendercount and TICKS. Run import, quick, scenerytest, walktest and the locked full suite at four jobs.
 
