@@ -11,7 +11,6 @@ Line format: `- YYYY-MM-DD · agent · area · files · handoff`
 
 ## Claimed
 
-- 2026-12-15 · Grok Build · Showcase hitches · `tools/setup.sh`, `scripts/entities/flight.gd`, `scripts/build_tool.gd`, `scripts/util/shader_warm.gd`, `scripts/benchmark.gd`, `docs/handoffs/showcase-hitches.md` · `docs/handoffs/showcase-hitches.md`
 - 2026-12-14 · animation overhaul (outside agent, reviewed by Claude; code on `dev`) · dinosaur foot placement, gaits, neck and tail lag, vehicle wheels: waiting on Matt's live check in walk mode and benchmarks on `dellpc` and `mjapc`, no agent working on it now. Ask Matt before changing how these look · `scripts/entities/dino_model.gd`, `dino_feet.gd`, `wheel_set.gd`, `owner_body.gd`, `scripts/util/bone_ik.gd` · `docs/handoffs/animation-overhaul.md`
 - 2026-12-15 · Claude · herbivores reaching food and water a fence keeps their body from (Brachiosaurus starving beside a tree by a fence) · `scripts/entities/dinosaur.gd` (feeding and drinking errands only) · no handoff (one thread)
 - 2026-12-15 · Claude · vehicles stopping for people (guests, staff, the owner on foot) and keeping their bodies off buildings · `scripts/entities/drive.gd`, `scripts/vehicle_body_test.gd`, the body checks in `native/src/map.zig` / `map_kernel.zig`, vehicles' people push in `scripts/park_sim.gd`, stepping aside in `scripts/entities/staff_walker.gd` · `docs/handoffs/vehicle-people-buildings.md`
