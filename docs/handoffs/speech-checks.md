@@ -1,6 +1,6 @@
 # Read-only spoken dialog checks
 
-Status: open
+Status: done
 
 ## Done
 
@@ -9,6 +9,7 @@ Codex@cloud-35d9 claimed item-28 in `a7611847` and extended the claim for manife
 - `392bd619` shares the dialog catalog between the builder and transcriber, rejects unknown selectors, separates validation from generation, and documents [speech checks](../../tools/speech/README.md#checking-the-shipped-dialog).
 - `12c5e849` removes nine unused Rosalind recipes. Neither the staff data nor the game index nor the recorded clips contain that character.
 - `7a16f710` adds six tests from the speechtests subagent and six more covering staff lines, unused entries, formats, selection and absent folders.
+- `559bf103` records the audit and test results.
 
 ## Measured
 
@@ -22,8 +23,8 @@ Treat missing, unreadable or wrongly formatted audio and mismatched metadata as 
 
 - `uv run --with numpy --with scipy --with soundfile python -B tools/speech/test_speech.py` passed 12/12. Temporary Vorbis files and a stand-in for Whisper keep the tests offline.
 - The same environment ran `tools/speech/build.py --check` on the full library and on `c_beatrix/st_beatrix_z` alone. Both `build.py --check notarealclip` and `verify.py notarealclip` failed with the unknown selector before loading a model.
+- `tools/test/run_all.sh -j 4` passed 125/126 in 17 min 3 s, including `speechtest` and `audittest`. The only failure was `busfencetest`. Its result line matched the earlier pre-mission baseline at `7fc2f5c7` exactly.
 
 ## Left
 
-- Finish the game suite.
 - No transcription model or listening review was used. The ten advisory flags remain in the check output.
