@@ -95,24 +95,11 @@ func setup(m: ParkMap, t: Terrain) -> void:
 				map.fence_dirty[Vector2i(cx, cz)] = true)
 
 
-## Mesh trees on Low (Model detail 0) become the camera-facing cards at this
-## distance, in meters. Those cards cost about nothing on the UHD 630, and the
-## merged simple trees are that chip's largest steady cost. Higher presets
-## keep the 130 m floor.
-const LOW_MESH_TREE_M := 90.0
-
-
 ## Trees and fences further than this from the camera are not drawn.
 func set_tree_distance(d: float) -> void:
 	_tree_distance = d
 	# Full trees near the camera, simple ones from there to the render distance.
-	# On Low the 130 m floor would keep the simple meshes out past where the
-	# cards already stand in, which is the exhibit's largest GPU cost on the
-	# UHD 630. The strategy camera sits about 70 m from its subject, so the
-	# trees around that subject stay meshes.
 	_lod_distance = clampf(d * 0.45, 130.0, 400.0)
-	if Settings.models == 0:
-		_lod_distance = minf(_lod_distance, LOW_MESH_TREE_M)
 	for mmi: MultiMeshInstance3D in _tree_chunks.values():
 		mmi.visibility_range_end = _lod_distance
 	for pair: Array in _tree_merged.values():
