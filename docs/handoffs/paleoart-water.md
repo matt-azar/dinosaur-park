@@ -1,11 +1,11 @@
 # Water at walking distance (codex-21)
-Status: open
+Status: done
 
 ## Done
 
 - ea04788 claimed the water material and art notes.
 - bc671f0 captured the original pond and showcase. In 1.2 m of water the original surface already masks 68% of the bottom before reflections and foam. Pinpoints of sun stand out even over nearby fish.
-- Softened the reflected sky, normal slopes and sun glints in `water.gdshader`. Updated the style guide and water audit.
+- 38dc4cd softened the reflected sky, normal slopes and sun glints in `water.gdshader`. Updated the style guide and water audit.
 
 ## Measured
 
@@ -28,6 +28,7 @@ Run `flock ~/.cache/dinopark-agents/suite.lock bash "$S/check" before` and repea
 
 ## Choices made
 
+- Queued the two fence kits and sliding gates next because the art audit rated them C and the player sees them along every exhibit.
 - Budget zero added draws, triangles, texture reads or simulation work. Reuse the scrolling normal map and tune how it catches light. No fal spend.
 - Keep the square-root color ramp. Square normalized depth for base opacity, now about 51% at 1.2 m and still 95% at 3 m. The first trial at 44% let too much sand through. A second with extra sky fill lost some deep teal. Keep the original fill. Roughness 0.34 and specular 0.2 spread and dim the highlights. The original texture works without a change to `tex.gd`.
 - Compare the fish with the same water three frames later with fish hidden. The ripples keep moving, so these are approximate contrast measurements.
@@ -37,6 +38,7 @@ Run `flock ~/.cache/dinopark-agents/suite.lock bash "$S/check" before` and repea
 - Original `tools/test/run_all.sh -q -j 4` passed 17/17.
 - Revised `tools/test/run_all.sh -q -j 4` passed 17/17. `tools/test/run_all.sh -j 4 -k "terraintest|maptest|brushtest|fishtest"` matched and passed the three terrain, map and brush tests. Both presets rendered without shader errors.
 - `godot --headless --path . --import` passed. `godot --headless --path . --fixed-fps 60 -- --demo --ticks=600` gave byte-identical TICKS lines (habits=2449229189, money=252300).
+- `flock ~/.cache/dinopark-agents/suite.lock tools/test/run_all.sh -j 4` passed 117/117 in 8 min 50 s on 38dc4cd.
 
 ## Left
 
