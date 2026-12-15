@@ -400,6 +400,7 @@ migratetest  | --migratetest
 loadtest     | --cells=128 --staged --loadtest
 loadclose    | --demo --staged --loadclose
 stagedsave   | --demo --savetest=600 --staged          | SAVETEST PASS
+posetest     | --demo --posetest
 rigtest      | SCENE tools/rigging/check.tscn
 playgputest  | SHELL tools/test/play_gpu_test.sh
 '

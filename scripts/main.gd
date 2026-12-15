@@ -72,6 +72,7 @@ extends Node3D
 ##   --menutest         with --demo: the Esc menu's tabs in a park, a reserve and on the title
 ##   --nativetest       the native library (native/, docs/native.md) gives the GDScript's answers, and its core and world hold
 ##   --ticktest         the tick's contract on made-up systems (scripts/sim.gd): order, pace, draws, timers
+##   --posetest         compare animated dinosaur skeletons with the GDScript reference (--posecost for timings)
 ##   --guesttest        how guests are drawn (GuestDraw): the native kernel against the GDScript, and both against the old renderer's sums
 ##   --terraintest      the island generator: same seed same island, limits, sea at the edge, a gentle landing, mountains away from it
 ##   --tastetest         with --demo: what guests come for (Taste): the mix, carnivores and herbivores, kills in sight, exhibits chosen, verdicts, stars by taste
@@ -2922,6 +2923,8 @@ func _ready() -> void:
 		add_child(_test_script("native_test").new())
 	if _args.has("ticktest"):
 		add_child(_test_script("sim_test").new(self))
+	if _args.has("posetest"):
+		add_child(_test_script("pose_test").new())
 	if _args.has("guesttest"):
 		add_child(_test_script("guest_test").new(self))
 	if _args.has("audittest"):
