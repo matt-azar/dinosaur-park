@@ -1,5 +1,5 @@
 # Room entry performance (codex-17)
-Status: open
+Status: done
 
 ## Done
 
@@ -7,6 +7,7 @@ Status: open
 - f5d9f27 measured the separate costs.
 - 47a9478 staged model reads now include cabin and park furniture. ParkArt retains the meshes after the workers join.
 - 086b86d prepared eight fixed layouts as PackedScenes while the screen is up. Cast and populate them on entry. Added a resort layout check to loadtest.
+- cc5a447 recorded timings, contact sheets and suite results.
 
 ## Measured
 
@@ -40,7 +41,6 @@ Use `python3 "$D/stats.py" fixed0 fixed1 after0 after1`. These are the matched 9
 - Furniture stage imported cleanly and passed the quick tier 17/17 and `tools/test/run_all.sh -j 4 -k "interiortest|officetest|loadtest|loadclose"` 4/4. Recorded the 28 building variants with the staged headless capture scene `layout.tscn`.
 - Layout stage imported cleanly, quick 17/17 and focused 4/4. Also ran `--buildings --staged --interiortest` (28 rooms passed). Local `bash "$D/verify"` matched all 28 hashes for geometry and light placement, cast and roles, collision rectangles, uses, seats and lift/cot positions against 47a9478. Staged `--demo --interior=resort,first --ticks=600` matched the original unstaged TICKS line.
 - Unstaged TICKS also identical after the change (habits 2449229189, money 252300, grass 1408.61, pos 1477.8). Full lines in before-ticks, after-ticks and after-staged.
-
 - At 086b86d the first locked suite lost its temporary directory during the run (full.log). Reran from scratch with TMPDIR="$D/suite-tmp" and `flock ~/.cache/dinopark-agents/suite.lock tools/test/run_all.sh -j 4`. All 117 passed in 8 min 41 s (full-retry.log).
 
 ## Left
