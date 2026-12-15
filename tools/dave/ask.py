@@ -2,6 +2,8 @@
 
     python tools/dave/ask.py "how many raptors do we have" "is the park safe"
 
+    python tools/dave/ask.py --score  # evaluate the shipped model without retraining
+
 Prints the intent the trained model picks, its probability, the runner-up,
 the words it averaged and the names it found. (What Dave then says is worked
 out in the game: `--ask="..."`.) Needs numpy.
@@ -31,10 +33,24 @@ def main() -> None:
     w2 = w[h * i + h:h * i + h + c * h].reshape(c, h)
     b2 = w[h * i + h + c * h:]
     brain = Brain(Words(os.path.join(ROOT, "assets", "dave", "words.bin")), head["forms"])
-    for q in sys.argv[1:]:
+
+    def predict(q: str) -> np.ndarray:
         z = np.maximum(0.0, w1 @ brain.features(q) + b1) @ w2.T + b2
         p = np.exp(z - z.max())
-        p /= p.sum()
+        return p / p.sum()
+
+    if sys.argv[1:] == ["--score"]:
+        from evaluation import evaluate
+
+        def classify(q: str) -> tuple[str, float]:
+            p = predict(q)
+            k = int(p.argmax())
+            return head["intents"][k], float(p[k])
+
+        evaluate(classify, head["threshold"])
+        return
+    for q in sys.argv[1:]:
+        p = predict(q)
         order = np.argsort(-p)
         ws, names = brain.read(q)
         unsure = "  (unsure: Dave asks again)" if p[order[0]] < head["threshold"] else ""

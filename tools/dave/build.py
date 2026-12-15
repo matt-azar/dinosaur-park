@@ -4,8 +4,8 @@
 
 Needs numpy and scikit-learn; takes about a minute. Run it after changing
 tools/dave/questions.py. A word no question has used before also needs
-embed.py (build.py says so). Prints how many of the held-out TESTS and FRESH
-questions the model gets right; --report lists the ones it gets wrong.
+embed.py (build.py says so). Prints how many of the held-out TESTS, FRESH and HOLDOUT
+questions the model gets right; --report lists misses on TESTS only.
 
 The classifier is a network with one hidden layer of HIDDEN units:
 hidden = max(0, W1 . x + b1), scores = W2 . hidden + b2.
@@ -26,7 +26,7 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 import questions  # noqa: E402
 from brain import KINDS, SPECIES_WORD, Brain, Words  # noqa: E402
-from text import words as split_words  # noqa: E402
+from evaluation import evaluate  # noqa: E402
 
 # Below this probability Dave says he is not sure what was asked.
 THRESHOLD = 0.45
@@ -72,25 +72,9 @@ def main() -> None:
         k = int(p.argmax())
         return intents[k], float(p[k])
 
-    tests = []
-    wrong: list[str] = []
     print(f"{len(data)} training questions, {len(intents)} intents, {x.shape[1]} inputs; "
           f"training accuracy {float((scores(x).argmax(axis=1) == y).mean()):.1%}")
-    for name, cases in (("TESTS (tuned against)", questions.TESTS), ("FRESH (not tuned against)", questions.FRESH)):
-        right = 0
-        unsure = 0
-        for q, want in cases:
-            got, conf = classify(q)
-            tests.append({"q": q, "intent": got, "conf": round(conf, 4)})
-            if got == want:
-                right += 1
-                if conf < THRESHOLD and want != "other":
-                    unsure += 1
-            else:
-                wrong.append(f"  {q!r}: {got} ({conf:.2f}), not {want}")
-        print(f"{name}: {right} of {len(cases)} right ({right / len(cases):.0%}); {unsure} of those so unsure that Dave asks again")
-    if "--report" in sys.argv:
-        print("\n".join(wrong))
+    tests = evaluate(classify, THRESHOLD, "--report" in sys.argv)
     head = {
         "intents": intents, "kinds": KINDS, "species_word": SPECIES_WORD, "threshold": THRESHOLD,
         "forms": forms, "inputs": int(x.shape[1]), "hidden": HIDDEN, "tests": tests,
