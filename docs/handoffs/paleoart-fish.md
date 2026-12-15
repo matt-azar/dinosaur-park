@@ -1,12 +1,13 @@
 # Quality audit and fish (codex-14)
-Status: open
+Status: done
 
 ## Done
 
 - `e0018c8` claimed the audit and fish drawing.
 - `4fbf85c` ranked the gaps in “Where the look stands” in `docs/art-direction.md`.
-- `fd245cd` recorded coverage and budget. `76b778a` corrected the audit hash after rebase.
-- `49bc8e0` replaced the two cones and detached triangle with six body sections, a forked tail, paired and median fins, mouth, gill covers and eyes. Only mesh construction changed in `scripts/fishery.gd`. No shader, instance, clock, catch, save or behavior changes.
+- `fd245cd` recorded coverage and budget. `64b239e` corrected the audit hash after rebase.
+- `fd5b49f` replaced the two cones and detached triangle with six body sections, a forked tail, paired and median fins, mouth, gill covers and eyes. Only mesh construction changed in `scripts/fishery.gd`. No shader, instance, clock, catch, save or behavior changes.
+- `0d4b97a` recorded the hardware checks and test results.
 
 ## Measured
 
@@ -27,10 +28,10 @@ Status: open
 
 - Baseline `tools/test/run_all.sh -q -j 4` passed 17/17. Captured Low and Medium counters, frame costs, ticks, showcase views and fish.
 - Both presets matched the full `TICKS` line before and after (`godot --headless --path . --fixed-fps 60 -- --demo --preset=N --flylook --ticks=600`). A local mesh check verified one surface, finite positions, normalized normals, swatch ranges, nonzero areas and face orientation. Import `godot --headless --path . --import` clean, including after the UI rebase. `godot --headless --path . --fixed-fps 60 -- --demo --fishtest` passed including flight and stray checks. The patch dropped from 1.00 to 0.04 and recovered to 0.25 in six days.
-
 - Final `tools/test/run_all.sh -q -j 4` produced 17 PASS lines and no failures in `run.ZyCfKc/results`. The wrapping shell exited on TERM. The worker group continued to completion. Stopped a redundant retry during build.
+- Full `tools/test/run_all.sh -j 4` passed 117/117 in 8 min 39 s (`run.gSY3X7`), including dinotest. Started before the new suite lock instruction arrived. The subsequent pull brought in the separate dock update.
 
 ## Left
 
-- Full suite running. The interiors assignment comes next. Use the actual 21 layouts and 24 room entries in `Interior.ROOMS` in place of the earlier estimate of 17.
+- Matt moved the fal trees ahead of rooms during this run. For the later interiors assignment, check all themes. Use the actual 21 layouts and 24 room entries in `Interior.ROOMS` in place of the earlier estimate of 17.
 - No run on mjapc. The render counter drift and exit leaks predate this mesh. Deep shade still suppresses color underwater by design.
