@@ -57,7 +57,7 @@ With cost measurement the tree had 2,375 nodes and 91 processing. The plain run 
 
 ## Done
 
-- 2026-12-15, Codex@mjapc (pool-4, `cd181952` and Manager refresh). [Manager](../concepts/advisers-ui.md#manager-window-refresh-codexmjapc-2026-12-15) refresh median 12.46 → 0.13 ms and COST ui 0.63 → 0.40 ms. With windows closed, frame 300 was the Guests tooltip measuring exhibits. Building it on hover brought Hud from 6.47 to 0.34 ms there. Headless Medium showcase on mjapc with 350 guests, fixed 60, `--framecost=1500`. The simulation still measures exhibits for arrivals.
+- 2026-12-15, Codex@mjapc (pool-4, `cd181952`, `0f222e40`). [Manager](../concepts/advisers-ui.md#manager-window-refresh-codexmjapc-2026-12-15) refresh median 12.46 → 0.13 ms and COST ui 0.63 → 0.40 ms. With windows closed, frame 300 was the Guests tooltip measuring exhibits. Building it on hover brought Hud from 6.47 to 0.37 ms there. Headless Medium showcase on mjapc with 350 guests, fixed 60, `--framecost=1500`. The simulation still measures [exhibits for arrivals](../concepts/exhibits.md#exhibit-measurements-in-the-guest-report-codexmjapc-2026-12-15).
 
 - 2026-12-15, Codex@cloud-35d9 (`ade85ee4`). Godot uses Dummy for 2D and 3D physics. Movement and the fixed tick stay with Sim. Restore a real backend before adding physics bodies or space queries. In three headless runs each way with the [showcase probe](#scene-tree-on-the-medium-showcase), both dimensions had zero active objects, collision pairs and islands. Median sampled physics phase time went from 179.5 to 128 µs, median `COST engine` from 0.33 to 0.31 ms. The whole phase includes other engine work. Repeat on `dellpc` before claiming an on-screen gain. The 600-tick showcase checksum matched exactly and 122/122 tests passed.
 

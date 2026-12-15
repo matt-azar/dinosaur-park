@@ -185,15 +185,12 @@ func _measure(before: Exhibit) -> void:
 	var raw := 0.0
 	var seen := 0.0
 	var shown := 0.0
-	var center := Vector3.ZERO
 	for d in animals:
 		comfort += d.comfort
 		raw += d.watch_raw
 		seen += d.watch_clear
 		shown += d.watch_show
-		center += d.position
 	welfare = comfort / animals.size()
-	center /= animals.size()
 
 	# Places to watch from: path cells within reach of an animal that can see it.
 	var cell := Game.CELL
@@ -201,9 +198,17 @@ func _measure(before: Exhibit) -> void:
 	var n := map.n
 	# Round every animal, not round their middle: a mixed exhibit's herds can
 	# stand far apart, and a box round the middle missed the paths by both.
+	# The target has the animal's x and z. Read it once per animal, then
+	# keep only the targets within reach of each row, in the original order.
+	var targets := PackedVector3Array()
+	var nearby := PackedVector3Array()
+	targets.resize(animals.size())
+	nearby.resize(animals.size())
 	var lo := Vector2i(n, n)
 	var hi := Vector2i(-1, -1)
-	for d in animals:
+	for i in animals.size():
+		var d := animals[i]
+		targets[i] = d.sight_point()
 		var c := d.cell()
 		lo = Vector2i(mini(lo.x, c.x), mini(lo.y, c.y))
 		hi = Vector2i(maxi(hi.x, c.x), maxi(hi.y, c.y))
@@ -223,24 +228,38 @@ func _measure(before: Exhibit) -> void:
 		if tb.type == "tour_station":
 			tours = true
 			break
+	var path := map.path
+	var road := map.road
+	var track := map.track_mid
 	for z in range(lo.y, hi.y + 1):
+		var at_z := (z + 0.5) * cell
+		var count := 0
+		for target in targets:
+			if absf(target.z - at_z) <= reach:
+				nearby[count] = target
+				count += 1
+		if count == 0:
+			continue
 		for x in range(lo.x, hi.x + 1):
 			var i := z * n + x
 			var ride := 0.0
-			if map.path[i] == 0:
-				if buses and map.road[i] != 0:
+			if path[i] == 0:
+				if buses and road[i] != 0:
 					ride = ROAD_FRONT
-				elif tours and map.track_mid[i] != 0:
+				elif tours and track[i] != 0:
 					ride = TRACK_FRONT
 				else:
 					continue
-			var p := Vector3((x + 0.5) * cell, 0.0, (z + 0.5) * cell)
-			p.y = map.ground_y(p.x, p.z)
+			var at_x := (x + 0.5) * cell
 			var best := -1.0
-			for d in animals:
-				if absf(d.position.x - p.x) > reach or absf(d.position.z - p.z) > reach:
+			var eye := Vector3.ZERO
+			for j in count:
+				var target := nearby[j]
+				if absf(target.x - at_x) > reach:
 					continue
-				best = maxf(best, map.sight(p + Visitor.EYE, d.sight_point()))
+				if best < 0.0:
+					eye = Vector3(at_x, map.ground_y(at_x, at_z), at_z) + Visitor.EYE
+				best = maxf(best, map.sight(eye, target))
 				if best >= 0.99:
 					break
 			if best < 0.0:
