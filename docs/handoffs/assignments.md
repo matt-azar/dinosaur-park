@@ -72,7 +72,7 @@ Matt, 21:51 UTC: Codex has shown it knows its way around this codebase, so it ge
 ## Codex
 
 Task: codex-11
-Status: ready
+Status: claimed
 
 **Living Paleoart adviser portraits.** Paint original museum plate portraits for Dave and Paula, keeping their recognizable features and the existing portrait sizes, placement and click behavior. Claim `scripts/ui/portrait.gd`, `assets/portraits/`, `docs/art-direction.md`, `docs/concepts/advisers-ui.md` and `docs/handoffs/paleoart-portraits.md`. Compare offscreen contact sheets of advice cards and adviser windows at each UI scale, `--framecost` and `--rendercount`. Run import, quick tier, manager, paleo, menu and hover tests and the full suite with `-j 4`.
 
