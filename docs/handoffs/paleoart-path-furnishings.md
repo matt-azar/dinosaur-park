@@ -1,10 +1,10 @@
 # Path furnishings (codex-31)
-Status: open
+Status: done
 
 ## Done
 
 - 7939ab8 claimed the path models, bake tools, art notes and comparison driver.
-- Rebuilt the three meshes and their textures, refreshed the bollard icon and updated the bake tools and art notes.
+- 673ece3 rebuilt the three meshes and their textures, refreshed the bollard icon and updated the bake tools and art notes.
 
 ## Measured
 
@@ -32,8 +32,8 @@ Measurements on 7939ab8 before pulling the separate fence movement change. Fixed
 - Before editing, `tools/test/run_all.sh -q -j 4` passed 17/17.
 - After pulling 8e09483, `tools/setup.sh` rebuilt the native library. Clean `godot --headless --path . --import`, quick tier 17/17 and `tools/test/run_all.sh -j 4 -k 'bollardtest|scenerytest|walktest|icontest'` 4/4.
 - Checked winding, normal lengths and UV ranges on the generated profiles, including distant triangles. A second bake matched all three JSON files and both textures byte for byte. Compared the decoded furniture atlas with 7939ab8, all pixels outside the two slots identical.
+- At 673ece3, `flock ~/.cache/dinopark-agents/suite.lock tools/test/run_all.sh -j 4` passed 120/120 in 8 min 57 s.
 
 ## Left
 
 - Rendercount reported one resource still in use on exit before and after on each preset. It wrote all six views in each CSV.
-- Full suite pending.

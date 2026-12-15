@@ -79,8 +79,13 @@ Matt, 21:51 UTC: Codex has shown it knows its way around this codebase, so it ge
 
 ## Codex
 
+Task: codex-32
+Status: ready
+
+**Flocks at close range.** Follow the outdoor effects audit in `docs/art-direction.md`. Improve the circling birds’ silhouettes, plumage and wing motion while keeping their batching and flight paths. Claim `scripts/world/effects.gd`, the bird shader if needed, the art note and `docs/handoffs/paleoart-flocks.md`. Compare Low and Medium contact sheets with Effects on, framecost, rendercount and TICKS. Run import, quick, scenerytest, walktest, flytest and the locked full suite at four jobs.
+
 Task: codex-31
-Status: claimed
+Status: done 2026-12-15 (last work commit 673ece3)
 
 **Path furnishings.** Follow the outdoor furnishings audit in `docs/art-direction.md`. Improve the lamp, bin and bollard at walking distance while retaining their batching and placement. Claim the relevant models and their tools, `scripts/entities/building.gd` for the lamp and bin, `scripts/world/bollards.gd`, the art note and `docs/handoffs/paleoart-path-furnishings.md`. Compare Low and Medium contact sheets, framecost, rendercount and TICKS. Run import, quick, bollardtest, scenerytest, walktest and the locked full suite at four jobs.
 
