@@ -80,7 +80,7 @@ Matt, 21:51 UTC: Codex has shown it knows its way around this codebase, so it ge
 ## Codex
 
 Task: codex-36
-Status: ready
+Status: claimed
 
 **Viewing Platform at walking distance.** Follow the exterior audit in `docs/art-direction.md`. Improve the assembled platform's stair, landing and rail details while preserving the walkable surfaces and sight lines. Claim the platform builder in `scripts/util/ride_models.gd`, the art note and `docs/handoffs/paleoart-viewing-platform.md`. Compare Low and Medium contact sheets, framecost, rendercount and TICKS. Run import, quick, viewtest, walktest, interiortest and the locked full suite at four jobs.
 
