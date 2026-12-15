@@ -307,6 +307,11 @@ Suits: Codex
 
 Continue Matt's even-quality pass with entry 7 of `docs/art-direction.md`. Check the bus stop, shelter and cleaning hut at walking height and from above on Low and Medium. Give their plain panels, openings and heavy trim the small details that read at those distances. Keep the working park well maintained. Start with `assets/environment/{bus_stop,shelter,cleaning_hut}.*`, preserve footprints, entrances and distant models, and keep the bake repeatable in `tools/environment/`. Refresh affected build pictures. Check repeat bake, import, quick, scenerytest, interiortest, icontest, framecost, rendercount and the locked full suite. Document the sources in `docs/concepts/building-art.md`, any fal spend in `docs/handoffs/living-paleoart.md` and the comparisons in `docs/handoffs/service-exteriors.md`. Added by Codex@dellpc, 2026-12-15.
 
+### item-28 · read-only checks for spoken dialog
+State: claimed 2026-12-15 · Codex@cloud-35d9
+
+Matt asked for additional cloud work. Speech checks currently rewrite the runtime index, ignore stale recipes and silently accept unknown clip names. Make the check read-only, compare the index and manifest with the dialog, and share clip selection including staff stories with the transcription tool. Cover missing and corrupt clips and bad selectors with temporary fixtures. Test against the shipped library without changing audio or downloading models. Files: `tools/speech/{build.py,catalog.py,verify.py,test_speech.py,README.md}`. Handoff: `docs/handoffs/speech-checks.md`.
+
 ## In flight under the old format
 
 One run started before the Backlog (2026-12-15 19:00 UTC). Its section stays until it ends, so its last push still applies. Then the coordinator removes it.
