@@ -72,7 +72,7 @@ Matt, 21:51 UTC: Codex has shown it knows its way around this codebase, so it ge
 ## Codex
 
 Task: codex-20
-Status: ready
+Status: claimed
 
 **Mountain rock and cliff faces.** Carry the layered stone of Living Paleoart onto steep ground and soften near-black facets. Keep terrain heights, generation, picking and gameplay unchanged. Claim `shaders/terrain.gdshader`, `scripts/util/tex.gd`, `docs/art-direction.md` and `docs/handoffs/paleoart-mountains.md`. Compare Low and Medium from walking distance and the strategy camera, framecost, rendercount and TICKS. Run import, quick tier, terrain and map tests and the locked full suite at four jobs.
 
