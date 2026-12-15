@@ -20,7 +20,8 @@ extends Node
 ##     (tools/dave/build.py); every kind of question gets an answer, printed
 ##     as ASK lines to read through; figures in the answers match the park; a
 ##     misspelled name, a follow-up ("and the raptors?") and an off-topic
-##     question behave. Prints ASKTEST and the time a question takes.
+##     question behave. Exercise the Manager window's question box and answer
+##     buttons. Prints ASKTEST and the time a question takes.
 ##   --ask=QUESTION (with --demo or --load=SLOT): prints the manager's answer
 ##     (ASK lines) after --askframe=N frames (60).
 
@@ -170,7 +171,69 @@ func _ask_test() -> void:
 	a = m.ask("xyzzy plugh")
 	_check("says so when it cannot read the question", not bool(a["sure"]), String(a["text"]))
 	_check("keeps only the last answers", m.asked.size() == Manager.ASKED_KEPT)
+	_ask_window(m)
 	_finish_ask()
+
+
+func _ask_key(code: Key) -> void:
+	var key := InputEventKey.new()
+	key.keycode = code
+	key.pressed = true
+	get_viewport().push_input(key)
+
+
+## Exercise the real LineEdit and the buttons rather than calling Manager.ask.
+func _ask_window(m: Manager) -> void:
+	var hud: Hud = main.hud
+	m.asked.clear()
+	hud.open_window("manager")
+	var edit := hud._ask_edit
+	_check("the manager takes questions", edit.is_visible_in_tree())
+	if not edit.is_visible_in_tree():
+		return
+	edit.grab_focus()
+	edit.edit()
+	edit.text = "   "
+	_ask_key(KEY_ENTER)
+	_check("blank input is ignored", m.asked.is_empty())
+	var question := "How much money do we have?"
+	edit.text = question
+	hud._fill_window()
+	var mouse := InputEventMouseButton.new()
+	mouse.pressed = true
+	mouse.position = edit.get_global_rect().end + Vector2(4, 4)
+	mouse.button_index = MOUSE_BUTTON_WHEEL_DOWN
+	hud._input(mouse)
+	_check("refresh and scrolling keep the draft and focus", edit.has_focus() and edit.text == question)
+	_ask_key(KEY_ENTER)
+	_check("Enter asks once and keeps typing active", m.asked.size() == 1 and m.asked[0]["q"] == question \
+		and edit.text.is_empty() and edit.has_focus() and edit.is_editing())
+	var next := "What's the ticket price?"
+	edit.text = next
+	_ask_key(KEY_ESCAPE)
+	_check("Esc keeps the draft and window but releases the keys", not edit.has_focus() and edit.text == next \
+		and hud._window_kind == "manager")
+	edit.grab_focus()
+	mouse.button_index = MOUSE_BUTTON_LEFT
+	hud._input(mouse)
+	_check("an outside click releases focus", not edit.has_focus())
+	for b: Button in hud._ask_row.find_children("*", "Button", false, false):
+		if b.text == "Ask":
+			b.pressed.emit()
+	_check("Ask submits the draft once", m.asked.size() == 2 and m.asked[1]["q"] == next and edit.text.is_empty())
+	var header := hud._manager_page.header
+	var questions: Array[String] = []
+	for label: Label in header.find_children("*", "Label", false, false):
+		if label.text.begins_with("You: "):
+			questions.append(label.text.trim_prefix("You: "))
+	_check("newest answer first", questions == [next, question])
+	var shows: Array[Button] = []
+	for b: Button in header.find_children("*", "Button", true, false):
+		if b.text == "Show me":
+			shows.append(b)
+	if shows.size() == 1:
+		shows[0].pressed.emit()
+	_check("only the newest answer links to its window", shows.size() == 1 and hud._window_kind == "park")
 
 
 func _finish_ask() -> void:

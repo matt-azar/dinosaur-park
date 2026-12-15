@@ -1765,7 +1765,8 @@ func _build_window(root: Control) -> void:
 	_ask_row.visible = false
 	col.add_child(_ask_row)
 	_ask_edit = LineEdit.new()
-	_ask_edit.placeholder_text = "Ask %s about the park, or how something works..." % Manager.NAME
+	_ask_edit.placeholder_text = "Ask %s about the park..." % Manager.NAME
+	_ask_edit.tooltip_text = "Enter to ask. Esc to stop typing and keep your question."
 	_ask_edit.max_length = 200
 	_ask_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_ask_edit.keep_editing_on_text_submit = true
@@ -1792,6 +1793,9 @@ func open_window(kind: String) -> void:
 
 
 func _toggle_window(kind: String) -> void:
+	# The advice shortcut is available even in modes without a Manager dock button.
+	if kind == "manager" and _window_kind != kind and (Game.manager == null or not Game.manager.active()):
+		return
 	Audio.ui("ui_close" if _window_kind == kind else "ui_open")
 	_ask_edit.release_focus()
 	if _window_kind == kind:
@@ -1829,7 +1833,7 @@ func _fill_window() -> void:
 	var scroll := _window_scroll.scroll_vertical
 	_hold_height(_window_body)
 	_window_title.text = WINDOW_TITLES.get(_window_kind, "")
-	_ask_row.visible = _window_kind == "manager" and Game.manager != null
+	_ask_row.visible = _window_kind == "manager" and Game.manager != null and Game.manager.active()
 	_fit_window()
 	if not get_tree().process_frame.is_connected(_fit_window):
 		get_tree().process_frame.connect(_fit_window, CONNECT_ONE_SHOT)
@@ -5191,9 +5195,11 @@ func _ask_dave() -> void:
 	_window_scroll.scroll_vertical = 0
 
 
-## A click outside the question box ends typing, so the keys work again.
+## A click outside the question box ends typing. Scrolling through the answers
+## while composing a question should leave the caret where it was.
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and _ask_edit != null and _ask_edit.has_focus() \
+			and event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE] \
 			and not _ask_edit.get_global_rect().has_point((event as InputEventMouseButton).position):
 		_ask_edit.release_focus()
 	if event is InputEventMouseButton and event.pressed and _name_edit != null and _name_edit.visible \
@@ -5207,10 +5213,10 @@ func _fill_answers(body: VBoxContainer, m: Manager) -> void:
 	for k in range(m.asked.size() - 1, -1, -1):
 		var a: Dictionary = m.asked[k]
 		var newest := k == m.asked.size() - 1
-		var asked := _text(body, "You: %s" % String(a["q"]), DIM)
-		asked.add_theme_font_size_override("font_size", 13)
+		var asked := _text(body, "You: %s" % String(a["q"]), Palette.OCHRE_LIGHT if newest else DIM)
+		asked.add_theme_font_size_override("font_size", 14 if newest else 13)
 		var said := _text(body, "%s: %s" % [m.person_name, String(a["text"])], UiKit.TEXT if newest else DIM)
-		said.add_theme_font_size_override("font_size", 14)
+		said.add_theme_font_size_override("font_size", 15 if newest else 14)
 		if newest:
 			var buttons := HBoxContainer.new()
 			buttons.add_theme_constant_override("separation", 6)
@@ -5223,7 +5229,7 @@ func _fill_answers(body: VBoxContainer, m: Manager) -> void:
 					_button(buttons, String(b[0]), func() -> void:
 						cb.call()
 						_fill_window(), String(b[2]))
-			elif not (a["show"] as Dictionary).is_empty():
+			if (it.is_empty() or (it["show"] as Dictionary).is_empty()) and not (a["show"] as Dictionary).is_empty():
 				var show: Dictionary = a["show"]
 				_button(buttons, "Show me", func() -> void: m.show_requested.emit(show), "Look at what this is about.")
 			if buttons.get_child_count() > 0:
