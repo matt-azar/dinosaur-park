@@ -72,7 +72,7 @@ Matt, 21:51 UTC: Codex has shown it knows its way around this codebase, so it ge
 ## Codex
 
 Task: codex-10
-Status: ready
+Status: claimed
 
 **Living Paleoart compass and minimap.** Make the turning compass readable on plate paper and bring the minimap into the same palette. Keep north red, preserve map meaning, overlay distinctions, controls, zoom and update cadence. Claim `scripts/ui/compass_button.gd`, `scripts/ui/minimap.gd`, `docs/art-direction.md`, `docs/concepts/advisers-ui.md` and `docs/handoffs/paleoart-map.md`. Compare offscreen contact sheets at different headings, scales and overlays, `--framecost` and `--rendercount`. Run import, quick tier, map, menu and key tests and the full suite with `-j 4`.
 
