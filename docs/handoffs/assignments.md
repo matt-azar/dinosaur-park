@@ -146,7 +146,7 @@ Matt, 2026-12-15 22:14 UTC: "More carnivores and rifle rounds on Last Patrol. Wh
 Files: `scripts/missions.gd`, `scripts/mission_herd.gd`, the kit code only for the parameter, `scripts/mission_test.gd`, the doc. Tests: import, quick tier, `missiontest`. Handoff: a clear commit message is enough if it stays one or two commits.
 
 ### item-35 · a Dinosaur Park boot screen instead of Godot's
-State: open
+State: claimed 2026-12-15 · Codex@dellpc
 Suits: Codex
 
 Matt, 2026-12-15 23:24 UTC: "replace the Godot engine screen at startup with a customized Dinosaur Park screen". `project.godot` sets no boot splash, so the engine's logo shows. Paint a Dinosaur Park boot screen in the Living Paleoart style (`docs/art-direction.md`: palette, plate paper, the title's lettering as the title screen has it; fal within the caps if it helps) and set the `application/boot_splash/*` settings (image, background color, show image, how it scales and filters; check the names against Godot 4.7). It must hand over cleanly to the loading screen and the title (`docs/main-menu.md`: same background color, no flash of another color between them), look right at common window sizes and aspect ratios, and ship in every export: desktop (`docs/desktop-build.md`; test a built Linux export, never `build.sh --push`) and web (`docs/web-build.md`; the page's own loading screen shows the same image, so check it there and keep the zip within itch's limits). Files: `project.godot`, the image under `assets/`, and the docs (`docs/main-menu.md`, `docs/art-direction.md` where the look is listed). Tests: import, quick tier, `titletest`, `titleweb`. Shots of the boot screen and the hand-over in the handoff: `docs/handoffs/boot-screen.md`. Added by the coordinator.
