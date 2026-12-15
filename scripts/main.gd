@@ -122,6 +122,7 @@ extends Node3D
 ##   --garagetest        with --demo: trucks and jeeps start in their garages, back out straight, drive back in through the doors; old workshops and stations grow in place
 ##   --busfencetest      with --demo: no vehicle over a fence, rangers through gates only, a bus never through one; --gates[=open] a gate to look at
 ##   --vehiclebodytest[=TICKS]  with --showcase --speed=4: every vehicle's body against the fences each tick, none stuck; prints VBODYTEST PASS
+##   --dinostucktest[=TICKS]  with --showcase, --demo or --load=SLOT and --speed=4: dinosaurs held at a fence with somewhere to go; prints DSTUCKTEST PASS when none is held 60 s; --dstucktrace=NUMBER traces one animal
 ##   --drive[=first]     with --demo: the owner at the wheel of a ranger jeep (to look at)
 ##   --jobtest           with --demo: the owner does each vehicle's job himself (F): mend, treat, dart, load, sling, fly and drive guests to care
 ##   --venuetest         with --demo: restaurant parties, hotel rooms and dining, museum tickets and saved food themes
@@ -2743,6 +2744,9 @@ func _ready() -> void:
 	# Vehicles' bodies against the fences in a park left to run (scripts/vehicle_body_test.gd).
 	if _args.has("vehiclebodytest"):
 		_test_script("vehicle_body_test").run(self, _args)
+	# Dinosaurs held at a fence with somewhere to go (scripts/dino_stuck_test.gd).
+	if _args.has("dinostucktest"):
+		_test_script("dino_stuck_test").run(self, _args)
 	# Garages for workshop trucks and ranger jeeps (scripts/garage_test.gd).
 	if _args.has("garagetest"):
 		add_child(_test_script("garage_test").new(self, _args))

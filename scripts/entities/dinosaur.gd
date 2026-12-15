@@ -119,6 +119,8 @@ var model: DinoModel
 var _fx_t := 0.0
 var _route: Array[Vector3] = []
 var _route_version := -1
+## Ways it gave up because its body could not walk them (tests read it).
+var blocked_n := 0
 var _goal_cell := ParkMap.NO_CELL
 var _target = null:                 # Dinosaur, Visitor or Building, depending on state
 	set(v):
@@ -1221,6 +1223,7 @@ func _moved(what: int) -> void:
 		pops -= 1
 	if what & Animals.DE_BLOCKED:
 		_route.clear()
+		blocked_n += 1
 
 
 func _live(dt: float) -> void:
