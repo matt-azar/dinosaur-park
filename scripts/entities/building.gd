@@ -1250,5 +1250,62 @@ func _m_grand_garden(mb: MeshBuilder) -> void:
 			if inner_x and inner_z:
 				continue
 			var at := Vector3((ox + 1.0 - half) * Game.CELL, 0, (oz + 1.0 - half) * Game.CELL)
-			mb.add_art("garden_bed", Transform3D(Basis(Vector3.UP, (k % 4) * PI * 0.5), at))
+			# Keep a clipped spire at each corner. Each entrance gets a low
+			# jade rosette on one side and flowering aloe on the other.
+			var bed := Basis(Vector3.UP, (k % 4) * PI * 0.5)
+			var tint := Color.WHITE
+			if inner_x or inner_z:
+				var flowering := (at.x * at.z > 0.0) == inner_x
+				var height := 0.86 if flowering else 0.69
+				bed = bed.scaled(Vector3(1, height, 1))
+				tint = Color.WHITE.lerp(Palette.FLOWER_OCHRE if flowering else Palette.FLOWER_ROSE, 0.53)
+				_garden_rosette(mb, at, k, flowering)
+			mb.add_art("garden_bed", Transform3D(bed, at), tint)
 			k += 1
+
+
+static func _garden_rosette(mb: MeshBuilder, at: Vector3, index: int, flowering: bool) -> void:
+	var keep := mb.mat
+	mb.mat = Tex.S_PLAIN
+	var root := at + Vector3.UP * 0.2
+	# The outer leaves arch over the flowers. Spiral inward to narrower,
+	# upright blades that wrap the bed model's central cone.
+	const BLADES := 16
+	const GOLDEN_ANGLE := 2.4
+	var turn := index * GOLDEN_ANGLE
+	for i in BLADES:
+		var angle := turn + i * GOLDEN_ANGLE
+		var out := Vector3(cos(angle), 0, sin(angle))
+		var side := Vector3(-out.z, 0, out.x)
+		var t := float(i) / (BLADES - 1)
+		var reach := (1.15 if flowering else 1.4) * (1.0 - 0.83 * t)
+		var rise := (1.15 if flowering else 0.94) * (0.38 + 0.62 * t)
+		var tip := root + out * reach + Vector3.UP * rise
+		var mid := root + out * (0.45 * reach) + Vector3.UP * (0.55 * rise + 0.21)
+		var fold := mid - Vector3.UP * 0.055 + out * 0.055
+		var half := side * (0.18 - 0.08 * t)
+		var green := Palette.JADE.lerp(Palette.LEAF, t if flowering else t * 0.5).lightened(0.22)
+		for face: float in [-1.0, 1.0]:
+			var normal := (Vector3.UP * reach - out * rise) * face
+			mb.tri(root, mid - half, fold, green.darkened(0.16), normal)
+			mb.tri(root, mid + half, fold, green, normal)
+			mb.tri(tip, mid - half, fold, green, normal)
+			mb.tri(tip, mid + half, fold, green.lightened(0.13), normal)
+	if flowering:
+		for i in 3:
+			var angle := turn + i * TAU / 3.0
+			var stem := root + Vector3(cos(angle), 0, sin(angle)) * (0.14 + i * 0.11)
+			var h := 1.22 - i * 0.115
+			mb.add_cylinder(_at(stem), 0.022, 0.014, h, 4, Palette.LEAF, false)
+			var bloom := stem + Vector3.UP * h
+			# Drooping florets spiral up the spike, gold below the closed buds.
+			mb.add_cylinder(_at(bloom), 0.046, 0, 0.3, 4, Palette.FLOWER_MADDER, false)
+			for j in 6:
+				var color := Palette.FLOWER_OCHRE.lerp(Palette.FLOWER_MADDER, j * 0.15)
+				var base := _yaw(bloom + Vector3.UP * (0.06 + j * 0.032), angle + j * GOLDEN_ANGLE)
+				var floret := base.rotated_local(Vector3.RIGHT, 2.55 - j * 0.16)
+				var length := 0.13 - j * 0.01
+				var lip := floret.translated_local(Vector3.UP * length)
+				mb.add_cylinder(lip.rotated_local(Vector3.RIGHT, PI), 0.04, 0, length, 3, color, false)
+				mb.add_cylinder(lip, 0.04, 0, 0.025, 3, color.lightened(0.14), false)
+	mb.mat = keep
