@@ -145,6 +145,20 @@ Matt, 2026-12-15 22:14 UTC: "More carnivores and rifle rounds on Last Patrol. Wh
 - Balance by a few headless runs (`--missionbot` if it plays `cull`, or seeded runs): the counts and rounds are your choices, under Choices made. Update the "Three reserve missions" section of `docs/concepts/game-modes.md`.
 Files: `scripts/missions.gd`, `scripts/mission_herd.gd`, the kit code only for the parameter, `scripts/mission_test.gd`, the doc. Tests: import, quick tier, `missiontest`. Handoff: a clear commit message is enough if it stays one or two commits.
 
+### item-33 · roads four cells wide, two full cells a lane
+State: waiting on item-26 (it holds `drive.gd`, `park_map.gd`, `route.zig`, `map.zig`)
+Suits: Grok Build (it holds the vehicle code now)
+
+Matt, 2026-12-15 23:20 UTC, said yes to roads made of 4 x 4 pieces instead of 3 x 3 (`ParkMap.ROAD_WIDTH`). With an even width the center line lies on a cell boundary and each lane is two whole cells; with three, one lane straddles the middle cell, part of why vehicles crowd each other. His rule for old saves: "Don't sacrifice anything when making old saves widen automatically. I'd rather it be a hassle to fix in old saves and work perfectly in new parks." So the new design is built as if 3-wide roads never existed, and old saves are converted only in the loader: widen each 3-wide road by a cell where the ground is clear (on the side that keeps lanes and the center line right), and leave the rest as narrower road the player can fix (it still drives, `Drive._lane_for` handles any width, and bulldozes a cell at a time as narrow roads do now). No special cases for old roads outside the loader. Handoff: `docs/handoffs/four-cell-roads.md`. How roads work now: `docs/concepts/movement.md` (two-lane roads, curved roads, bridges) and `docs/concepts/map.md`.
+- Pieces: the Road tool, placement and removal (`BuildTool._road_cells`, `ParkMap.can_place_road_piece`, `lay_road`, `remove_road`, `is_road_core`, the bulldoze slice that cuts a road clean across), with a fixed rule for which side of the dragged line the even piece falls.
+- Lanes and paint: `Drive._lane_for` (each lane centered in its two cells), `laneMarks` in `native/src/ground.zig` (the center line on the shared edge).
+- Curves and junctions: `BEND_IN` / `BEND_OUT`, `isBend` and `bendCode` (`ground.zig`), `bend_center`, the fillets, and the spacing rule between turns, refit so a four-cell road keeps its width round a bend.
+- Bridges and overpasses: `bridge_offsets` (road four), `square_bridges`, `widen_bridges`, the footbridge over a road (`OVER_STAIRS`, `OVER_CLEAR`, stair cells, decks).
+- Everything that meets a road: bus stops and depots, garages and their drives, fence gates on roads, buildings facing a road, the entrance road, `--demo`, exercises and missions that lay roads as lines and widen them (`widen_roads`).
+- Routing weights for vehicles and buses (`route.zig`, `Drive`), and the road price (per cell now: keeping a road's cost per meter about the same or not is your call, under Choices made).
+- Old saves: a save version and the loader conversion above; `docs/concepts/saves.md`. The showcase park and mission islands in `assets/parks/` are converted by the same loader when they load. Do not rewrite those files (Matt edits the showcase himself): list anything left narrow in them for him under Left, with where.
+Tests: import, quick tier (old saves load), `movetest` (the bend case), `bustest`, `buslinetest`, `staffbustest`, `busfencetest`, `vehiclebodytest`, `bridgetest`, `nativetest`, `terraintest`, then the full suite. Pictures before and after of a straight, a bend, a junction, a bridge, an overpass, a bus stop and a gate, from above and at walking height (`xvfb-run` shots are enough). `TICKS` will shift because roads change under the vehicles: before and after lines with why. Native contract changes bump the kernel's version. Coordinator review from the diffs (saves, simulation, native).
+
 ### item-29 · Ask Dave: a full update and improvement pass
 State: claimed 2026-12-15 · Codex@cloud-2df1
 Suits: anyone
