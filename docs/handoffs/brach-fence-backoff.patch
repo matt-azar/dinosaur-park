@@ -1,0 +1,65 @@
+--- a/native/src/animals.zig
++++ b/native/src/animals.zig
+@@ -420,6 +420,8 @@
+     Dinosaur_BRAKE: f64 = 1.6,
+     Dinosaur_STRIDE: f64 = 0.9,
+     Dinosaur_STEER: f64 = 0.45,
++    Dinosaur_HEAD_REACH: f64 = 2,
++    Dinosaur_BACK_PACE: f64 = 0.3,
+     Dinosaur_POSE_NEAR: f64 = 70,
+     Dinosaur_POSE_FULL: f64 = 160,
+ };
+@@ -2259,6 +2261,14 @@
+         if (by == 0.0) return;
+         _ = bodyTo(g, d, body, fences, d.x, d.z, d.heading + by);
+     }
++    /// Steps it `s` meters straight back, as far as its body lets it
++    /// (`bodyTo`). False if there was no room behind it.
++    fn backOff(d: *Dino, g: Ground, body: []map_zig.Shape, fences: *const map_zig.Fences, s: f64) bool {
++        const bx = d.x - @sin(d.heading) * s;
++        const bz = d.z - @cos(d.heading) * s;
++        if (!g.m.mayStep(g.cellOf(d.x), g.cellOf(d.z), g.cellOf(bx), g.cellOf(bz))) return false;
++        return bodyTo(g, d, body, fences, bx, bz, d.heading) > 0.1;
++    }
+     /// Its body met a fence going straight: it turns along the fence, a
+     /// little or more, the side that leads nearer its waypoint, if the
+     /// turn and a short stride that way are both clear and still take it
+@@ -2363,8 +2373,20 @@
+                 const diff = wrapPi(std.math.atan2(ax, az) - d.heading);
+                 // Big animals come round slowly, and a running one swings wider.
+                 const agility = clamp(3.4 - d.girth * 0.55, 1.5, 3.2) * (if (run) @as(f64, 0.8) else 1.0);
+-                turnBy(d, g, body, &fences, clamp(diff, -agility * dt, agility * dt));
+-                want *= @max(0.15, (@sin(d.heading) * tx + @cos(d.heading) * tz) / dist);
++                const turn = clamp(diff, -agility * dt, agility * dt);
++                const h0 = d.heading;
++                turnBy(d, g, body, &fences, turn);
++                const facing = (@sin(d.heading) * tx + @cos(d.heading) * tz) / dist;
++                // Its body would not let it turn toward a waypoint behind it
++                // (a long animal with its nose to a fence): it backs off the
++                // fence to make room to turn, instead of pressing on into it
++                // (Matt, 2026-12-15: a Brachiosaurus walked into the fence
++                // again and again, never turning, until it died of thirst).
++                // With no room behind it either, it goes on as before.
++                if (facing < 0.0 and @abs(wrapPi(d.heading - h0)) < @abs(turn) * 0.1 and backOff(d, g, body, &fences, d.walk * t.Dinosaur_BACK_PACE * dt)) {
++                    want = 0.0;
++                    d.speed = 0.0;
++                } else want *= @max(0.15, facing);
+             }
+         } else if (hyp(d.shy_x, d.shy_z) > 0.3 and (st == DS.DS_IDLE or st == DS.DS_WATCH or st == DS.DS_GREET)) {
+             // Standing on top of another: turn away and take a few steps clear.
+@@ -2418,7 +2440,14 @@
+                             }
+                             const ax = d.w0x - d.x;
+                             const az = d.w0z - d.z;
+-                            if (hyp(ax, az) <= d.head_front + 2.0) {
++                            // Its way is behind it: it backs off the fence
++                            // a little, keeping its way, and so gets room to
++                            // turn (as above).
++                            if (@sin(d.heading) * ax + @cos(d.heading) * az < 0.0 and backOff(d, g, body, &fences, d.walk * t.Dinosaur_BACK_PACE * dt)) {
++                                d.speed = 0.0;
++                                break;
++                            }
++                            if (hyp(ax, az) <= d.head_front + t.Dinosaur_HEAD_REACH) {
+                                 popWaypoint(d);
+                                 what += 1;
+                                 d.speed = 0.0;
