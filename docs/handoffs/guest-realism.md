@@ -1,5 +1,5 @@
 # Following showcase visitors
-Status: open
+Status: done
 
 Codex@dellpc · item-11 · 2026-12-15
 
@@ -11,7 +11,7 @@ Codex@dellpc · item-11 · 2026-12-15
 - cb7d963 direct trips to specific buildings now take the primary service as the plan. Booking or returning to the hotel replaces a previous plan, which could otherwise suppress a detour for a real need. The audit covers returning to a room with an old restroom plan.
 - 01dee29 [ranked report](../guest-realism.md), 18 photos and 62 selected log records. Every photo has a matching guest and tick in the sample.
 
-- Fixed the meal check in `dino_routine_test.gd` separately. The 4,800-step deadline still covers the chase and first bite. Once eating starts the test allows the meal its own time. No change to feeding, movement, the 20 kg minimum or the hunger tolerance.
+- e6f1c95 fixed the meal check in `dino_routine_test.gd` separately. The 4,800-step deadline still covers the chase and first bite. Once eating starts the test allows the meal its own time. No change to feeding, movement, the 20 kg minimum or the hunger tolerance.
 
 ## Measured
 
@@ -39,6 +39,8 @@ Python Random(21) sampled by kind without repeating a party. I added a solo thri
 
 - The first locked suite passed 126/127 (run.tjikZr). At fixed 60, 4662851 ran the goat 27.9 m and measured 39 kg. With the new guest behavior the same test ran it 35.8 m and stopped after 9 kg, partway through the meal. With the test fix and the same 35.8 m chase, 41 kg and hunger 0.02 passed (`FAST=1 tools/test/run_all.sh -j 1 -k '^dinotest '`, run.5D5fO6). Headless import clean. Quick tier passed 18/18 again (run.K0haN9).
 
+- Final locked suite at e6f1c95 passed 127/127 in 10 min 20 s (run.EVyCgb, `flock ~/.cache/dinopark-agents/suite.lock tools/test/run_all.sh -j 4`). After pulling the later native changes at decf2e8, `tools/setup.sh` succeeded and all eight focused tests passed again (the seven above plus dinotest, run.ggEgDW).
+
 ## Left
 
-Finish the suite. Matt decides on booking affordability and timing, safari queue interruptions and destination changes.
+Matt decides on booking affordability and timing, safari queue interruptions and destination changes.

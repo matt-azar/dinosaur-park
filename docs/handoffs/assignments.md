@@ -168,7 +168,7 @@ Goal: Matt's three new missions from his overnight notes, one subagent on `scrip
 - **grok-19, mission: the pig that has to last a day (Matt: "A mission where you're a pig and you have to survive for a day on an island overpopulated with carnivores. Pigs can swim.").** Handoff file: `docs/handoffs/mission-pig.md`. The player is a feral pig on a small reserve island with far more carnivores than usual; survive one game day (the clock on the HUD); the carnivores hunt it with the hunting code they use for pigs now; swimming as Codex's controller gives it (Deinosuchus and Spinosaurus in the water stay as dangerous as they are). Lose on death. Tests as in grok-17. Codex's controller is done (codex-28, `docs/concepts/game-modes.md` "Playing an animal"; for grok-18 too, which sets `control.prey` to the computer-run owner). Codex left one thing for this mission: the native stock sensor skips aging and needs on cells that are not walkable, open water included, so a swimming pig neither ages nor gets hungry or thirsty until it is ashore; check that early return in `native/src/animals.zig` if the day needs it.
 
 ### item-11 · follow guests through their visit
-State: claimed 2026-12-15 · Codex@dellpc
+State: done 2026-12-15 (last work commit e6f1c95) · Codex@dellpc
 Needs: gpu
 Suits: Grok Build
 
