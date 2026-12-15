@@ -1,5 +1,5 @@
 # pool-2 · Tick checksum coverage
-Status: open
+Status: done
 
 Codex@mjapc · 2026-12-15
 
@@ -7,6 +7,7 @@ Codex@mjapc · 2026-12-15
 
 - `e281e2c7` claimed pool-2.
 - `e19df1bb` added 13 named groups to the ordinary checksum, extended `--savedroptest` and recorded the coverage in [Saves](../concepts/saves.md). The specialized guest, staff and thread comparisons still use their own sums.
+- `2385fac2` recorded the repeated tick comparisons, save checks and parent-revision control.
 
 ## Measured
 
