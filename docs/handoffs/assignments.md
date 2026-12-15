@@ -71,6 +71,11 @@ Matt, 21:51 UTC: Codex has shown it knows its way around this codebase, so it ge
 
 ## Codex
 
+Task: codex-12
+Status: ready
+
+**Calmer path paving (Matt, 2026-12-15 01:18 UTC: "I want the path tiles to look less busy").** Written by the coordinator while codex-11 ran: this is your next task, so when codex-11 ends, set it done and leave this one as the first Task line (don't chain another above it). Guest paths and plazas read as a field of small, high-contrast blocks: `Tex._paving` (`scripts/util/tex.gd`) lays 0.5 x 0.25 m blocks in stretcher bond, each its own shade of limestone, rock or brick red, with dark joints and bevel highlights, and the paving branch of `shaders/terrain.gdshader` multiplies that by the rock grain (`0.78 + 0.5 * stone.g`) and adds a row of jointed setts at the edges. Make paths quieter in the Living Paleoart way: fewer, larger or softer units, joints close to the stones' value, much less block-to-block variation (drop or nearly drop the red), painted rather than gridded, while paths stay clearly distinct from grass, roads and exhibits and still show where they turn and meet. Weigh the style guide's line that footpaths are packed earth against paving for plazas and main streets, and choose; say which in the handoff. Judge it from the strategy view (Matt's usual view) and in first person: the five `tools/store/art_direction.json` cameras plus an overview, before and after, at Low and Medium. If the build menu's Path picture (`BuildGlyph` `g_path`) no longer matches, update it. Claim `scripts/util/tex.gd`, `shaders/terrain.gdshader`, `scripts/ui/build_glyph.gd`, `docs/art-direction.md`, `docs/concepts/building-art.md`, handoff `docs/handoffs/paleoart-paths.md`. Drawing only: `TICKS` unchanged, no new draws, `--rendercount` and `--framecost` before and after. Run import, quick tier, `-k 'terraintest|icontest|maptest'` and the full suite with `-j 4`. No fal needed.
+
 Task: codex-11
 Status: claimed
 
