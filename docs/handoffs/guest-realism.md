@@ -5,22 +5,35 @@ Codex@dellpc · item-11 · 2026-12-15
 
 ## Done
 
-- b181d02 claimed the study. a7c7075 added the stale room plan and audit check to the claim.
-- 4662851 added a test-only roster, individual visit traces and camera captures. See [guest notes](../concepts/guests.md) for the replay flags.
-- Updated the rest activity to name the place, since Grace stood through a gazebo stop.
+- b181d02 claimed the study. a7c7075 added the visitor and audit files. The original assignment item-21 was marked waiting in 8f55d08 because item-26 holds terrain.gd.
+- 4662851 added the test-only roster, individual visit traces and pictures. See [guest notes](../concepts/guests.md) for the replay flags.
+- b3e959b names the place where a guest rests. The inspector claimed a guest was sitting even at a gazebo with no assigned seats.
+- Direct trips to specific buildings now take the primary service as the plan. Booking or returning to the hotel replaces a previous plan, which could otherwise suppress a detour for a real need. The audit covers returning to a room with an old restroom plan.
 
 ## Measured
 
-Seed 12345. The first 100 arrivals were numbered 2886 through 2985. Three party leaders had booked by tick 3780.
+On a7c7075 with the logger, game seed 12345, the first 100 arrivals were 2886 through 2985. The six subjects left between ticks 6680 and 19796. The two GPU traces agreed on all 1952 sample ticks and all common fields except drawn positions. The first camera jumped after crowd culling. I used the second run's pictures, taken with the camera moved before culling. Both printed GUESTTRACE PASS. The second wrapper returned 143 after the last guest exited and the pass line printed, without a script error. The first exited 0.
+
+After rebasing onto the vehicle changes, I ran the same headless command at 4662851, with the rest text only and with the room fix. In that order:
+
+```
+godot --headless --path . -- --showcase --rng=12345 --deterministic --ticks=6600 --rowsum --guesttrace=2901,2974,2956,2950,2928,2891
+TICKS 6600 rows guests=329 c2f10e7 animals=22274f9bd99c8c4d dinos=30 stock=24 money=1050707
+TICKS 6600 rows guests=329 c2f10e7 animals=22274f9bd99c8c4d dinos=30 stock=24 money=1050707
+TICKS 6600 rows guests=320 d50249d5 animals=22274f9bd99c8c4d dinos=30 stock=24 money=1046550
+```
+
+Only the plan fix changes simulation. It affects need stops, spending and subsequent guest choices. At tick 3065 party 2899 routed to the same room with 87 points remaining and $2124 in both runs. Its plan changed from show to room. At tick 6309 Julie also had room instead of thirst. Animal rows agree.
 
 ## Choices made
 
-I used Python Random(21) to sample by kind without repeating a party. I added a solo thrill-seeker who booked a room. The camera uses the drawn position and runs before crowd culling so a camera jump includes the new crowd.
+Python Random(21) sampled by kind without repeating a party. I added a solo thrill-seeker who booked a room. I kept the actual service overrides when resuming trips. I changed no pricing, patience, probabilities or thresholds.
 
 ## Tests
 
-Baseline quick tier passed 18/18. Roster completed headless. On the original logic all six left by tick 19796 (GUESTTRACE PASS). Headless import, quick tier 18/18 and targeted taste, crowd, party, seat and bus line tests 5/5 passed.
+- Headless import, quick tier 18/18 and targeted taste, crowd, party, seat and bus line tests 5/5 passed for the logger. On-screen runs used the GTX 1660 Ti, isolated user folders, the GPU lock and a 20-minute limit.
+- The new audit failed on the old plan. With the fix, `FAST=1 tools/test/run_all.sh -j 2 -k 'audittest|tastetest|crowdtest|partytest|seattest|buslinetest|relocatetest'` passed 7/7. The import had no script errors. The final FAST=1 quick tier passed 18/18 with three jobs.
 
 ## Left
 
-Check the stale plan fix, write the ranked report and run the full suite.
+Finish the suite and publish the evidence in the repository. Matt decides on booking affordability and timing, safari queue interruptions and destination changes.

@@ -160,6 +160,11 @@ func _guests(map: ParkMap) -> void:
 		g.cash = 500
 		g._seek_needs()
 		_check(g._use == "rest", "one with money rests there too and is not billed a meal")
+		g.staying = true
+		g.room = resort
+		g.plan = "bladder"
+		_check(g._seek_needs() and g._goal_building == resort and g._use == "" and g.plan == "room",
+			"returning to a booked room replaces the previous restroom plan")
 		for b in Game.buildings:
 			b.broken = bool(b.get_meta("was_broken"))
 	else:

@@ -2739,6 +2739,9 @@ func _go_to(b: Building) -> bool:
 		return false
 	_goal_building = b
 	_use = ""
+	# A direct trip to a room must replace the previous need. Callers
+	# resuming a specific service restore their saved plan afterward.
+	plan = String(b.data.get("serves", b.data.get("kind", "")))
 	return true
 
 
