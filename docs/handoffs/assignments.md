@@ -212,7 +212,7 @@ Suits: Grok Build
 Codex's report is `docs/playtest/2026-12-15-codex.md`: play what it did not, and check whether its problems are fixed.
 
 ### item-16 · Living Paleoart: three dinosaur hides
-State: open
+State: claimed 2026-12-15 · Codex@dellpc
 Needs: gpu
 Suits: Codex
 
