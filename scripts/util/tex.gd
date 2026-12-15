@@ -543,19 +543,21 @@ static func foliage() -> Texture2DArray:
 	var s := GROUND_SIZE
 	var tuft := PackedByteArray()
 	var flowers := PackedByteArray()
-	_fill(tuft, s * s, Palette.MOSS)
+	_fill(tuft, s * s, Palette.LEAF)
 	_fill(flowers, s * s, Palette.MOSS)
-	# Grass tuft: a fan of blades from the bottom edge.
+	# Three loose sweeps. Keep leaf green in transparent texels too so
+	# filtering the silhouette at a distance picks up the lawn color.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 77
 	for b in 22:
-		var base_x := rng.randf_range(0.3, 0.7)
-		var lean := rng.randf_range(-0.34, 0.34) + (base_x - 0.5) * 0.7
-		var height := rng.randf_range(0.5, 0.97)
-		var width := rng.randf_range(0.022, 0.04)
-		var dark := Palette.MOSS.lerp(Palette.LEAF, rng.randf() * 0.3)
-		var light := Palette.LEAF.lerp(Palette.OCHRE_LIGHT, rng.randf() * 0.25)
-		_blade(tuft, s, Rect2(0, 0, 1, 1), base_x, lean, height, width, dark, light)
+		var group := b % 3 - 1
+		var base_x := 0.5 + group * 0.19 + rng.randf_range(-0.09, 0.09)
+		var lean := group * 0.09 + rng.randf_range(-0.08, 0.12)
+		var height := rng.randf_range(0.38, 0.76) + (0.16 if group == 0 else 0.0)
+		var width := rng.randf_range(0.025, 0.047)
+		var root := Palette.LEAF.lerp(Palette.MOSS, rng.randf() * 0.16)
+		var tip := Palette.LEAF.lerp(Palette.DRY_GRASS, rng.randf_range(0.3, 1.0)).lightened(0.1)
+		_blade(tuft, s, Rect2(0, 0, 1, 1), base_x, lean, height, width, root, tip)
 	# Flowers: four kinds, one per quarter of the image.
 	var petals: Array[Color] = [Palette.FLOWER_OCHRE, Palette.FLOWER_CREAM, Palette.FLOWER_ROSE, Palette.FLOWER_HEATHER]
 	for q in 4:

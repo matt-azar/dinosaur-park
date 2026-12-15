@@ -364,7 +364,7 @@ func _row(c: Vector2i, z: int) -> void:
 			elif r3 < 0.13 and tree[i] == 0 and grass > 0.7:
 				_cards(p, yaw, 0.55, 0.55, Tex.F_FLOWERS, Rect2(float(int(r2 * 4.0) % 2) * 0.5, float(int(r2 * 4.0) / 2) * 0.5, 0.5, 0.5), 1.0)
 			else:
-				_cards(p, yaw, 0.75 + r1 * 0.5, (0.5 + r2 * 0.45) * grass, Tex.F_TUFT, Rect2(0, 0, 1, 1), 0.82 + r1 * 0.12 + (1.0 - grass) * 0.06)
+				_cards(p, yaw, 0.55 + r1 * 0.32, (0.32 + r2 * 0.31) * grass, Tex.F_TUFT, Rect2(0, 0, 1, 1), 0.96 + r1 * 0.04)
 
 
 func _finish(c: Vector2i) -> void:

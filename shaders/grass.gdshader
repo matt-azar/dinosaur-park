@@ -32,13 +32,14 @@ void fragment() {
 	vec4 t = texture(foliage_tex, vec3(UV, floor(UV2.x + 0.5)));
 	ALPHA = t.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.4;
-	// The mesh's normals are meant as given, whichever side of a card is seen.
-	if (!FRONT_FACING) {
-		NORMAL = -NORMAL;
-	}
-	// Only the tuft layer dries. Keep petals and stones in their own colors.
-	vec3 c = grass_color(t.rgb, fract(wpos.x * 0.013 + wpos.z * 0.017), 0.0);
-	ALBEDO = tex_to_lin(mix(c, t.rgb, step(0.5, UV2.x))) * COLOR.rgb * cloud_factor(wpos.xz);
+	// Both sides of a tuft follow the lawn. Keep the original stone normals.
+	float tuft = 1.0 - step(0.5, UV2.x);
+	vec3 up = VIEW_MATRIX[1].xyz;
+	NORMAL = mix(FRONT_FACING ? NORMAL : -NORMAL, up, tuft);
+	// Let the base merge into the lawn, keeping the painted folds at the tips.
+	vec3 blade = mix(t.rgb, grass_leaf, smoothstep(0.45, 1.0, UV.y));
+	vec3 c = grass_color(blade, fract(wpos.x * 0.013 + wpos.z * 0.017), 0.0);
+	ALBEDO = tex_to_lin(mix(t.rgb, c, tuft)) * COLOR.rgb * cloud_factor(wpos.xz);
 	EMISSION = ALBEDO * hemi(vec3(0.0, 1.0, 0.0));
 	ROUGHNESS = 0.95;
 	SPECULAR = 0.1;

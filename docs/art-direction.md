@@ -96,7 +96,7 @@ Colors are sRGB. Large surfaces (ground, walls, roofs, foliage, hides, clothes) 
 
 - **Massed shapes:** clumps with a lit side and a shade side, like brush-painted masses, not hundreds of separate leaf cards. Lit leaves in leaf green with ochre on the tips, shade in jade and deep teal. No lime.
 - **Distance simplifies:** far trees are fewer, larger shapes, lighter and cooler with the haze.
-- **Grass:** leaf green when lit, moss in shade, ochre dry tips. Fewer, broader cards rather than many thin ones.
+- **Grass:** leaf green when lit, moss in shade, ochre dry tips. Fewer, broader cards rather than many thin ones. Codex, 2026-12-14 (pending review). Group short blades into loose sweeps. Carry the leaf color through the roots and light both faces from above like the surrounding ground.
 - **Flowers** are dabs of accent color from the flower row, never pure primaries in large beds.
 
 ### Sky, haze and water
