@@ -237,7 +237,7 @@ Suits: Grok Build
 Handoff file: `docs/handoffs/zig-park-sim.md`. Item 3 of `docs/perf/zig-todo.md` (the per-guest loops in `park_sim.gd` that answer the kernels' "ask" bits: the kernel does the work and stops returning the bit; Matt, 2026-12-15 20:37 UTC: yes again). The tick spikes are item-20. Same rules as pool-5. Coordinator review from the diffs.
 
 ### item-21 · static scenery and terrain drawn straight by the renderer
-State: open (`park_visuals.gd` now; `terrain.gd` waits on item-26)
+State: waiting on item-26 (`terrain.gd` still claimed, `park_visuals.gd` available) · Codex@dellpc
 Needs: gpu
 
 Matt, 2026-12-15 20:37 UTC: yes. Handoff file: `docs/handoffs/direct-instances.md`. pool-1's scene tree ranking in `docs/perf/zig-todo.md` ("Where to try reducing nodes") found that ParkVisuals holds 366 mesh nodes and the terrain 36. Draw those static chunks as `RenderingServer` instances instead of `MeshInstance3D` and `MultiMeshInstance3D` nodes. Keep:
