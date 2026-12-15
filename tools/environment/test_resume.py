@@ -83,6 +83,15 @@ class ResumeTest(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "include fit"):
             self.build("clean", "--redo", "clean")
 
+    def test_shared_atlas_after_last_pack(self):
+        stage = self.stage / "new"
+        args = ["model", "--stage", str(stage), "--dry-run", "--only", "pack,atlas",
+                "conifer_c", "broadleaf_c", "conifer_c", "goat"]
+        with patch("sys.argv", args):
+            model.main()
+        self.assertEqual(self.commands, ["pack.gd"] * 3 + ["export_trees.gd", "forest.py", "the import"])
+        self.assertFalse(stage.exists())
+
     def test_changed_inputs_and_outputs(self):
         self.assertEqual(self.build("fit"), ["the fit"])
         self.assertEqual(self.build("fit", "--turns", "1"), ["the fit"])

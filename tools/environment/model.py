@@ -349,12 +349,6 @@ def build(run, name, stage, rig=None):
             run.sh(["godot", "--headless", "--path", ROOT, "--import"], "the import")
         if run.want("pack", False):
             run.sh(["godot", "--headless", "--path", ROOT, "--script", "tools/environment/pack.gd", "--", fitted], "pack.gd")
-        if k == "tree" and run.want("atlas", False):
-            trees = stage / "trees"
-            trees.mkdir(parents=True, exist_ok=True)
-            run.sh(["godot", "--headless", "--path", ROOT, "--script", "tools/landscape/export_trees.gd", "--", trees], "export_trees.gd")
-            run.sh(run.py + [ROOT / "tools/landscape/forest.py", trees], "forest.py")
-            run.sh(["godot", "--headless", "--path", ROOT, "--import"], "the import")
 
     if run.want("save", False):
         save(run, name, k, glb, ref)
@@ -431,6 +425,15 @@ def main():
                 return 0
         except (OSError, ValueError) as error:
             sys.exit(f"model.py: {n}: {error}")
+    # The baker reads every installed tree. Export only once, after the
+    # entire batch packs successfully, even if the last model isn't a tree.
+    if generate.TREES.intersection(a.names) and run.want("atlas", False):
+        trees = a.stage / "trees"
+        if not a.dry_run:
+            trees.mkdir(parents=True, exist_ok=True)
+        run.sh(["godot", "--headless", "--path", ROOT, "--script", "tools/landscape/export_trees.gd", "--", trees], "export_trees.gd")
+        run.sh(run.py + [ROOT / "tools/landscape/forest.py", trees], "forest.py")
+        run.sh(["godot", "--headless", "--path", ROOT, "--import"], "the import")
     print("\nDone. Look at it in the game (README: the --buildings, --goats, --zoo... pictures) before committing.")
     return 0
 
