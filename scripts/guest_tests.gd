@@ -687,7 +687,8 @@ func _fly_test() -> void:
 
 
 # --- Driving (--drivetest, with --demo) -----------------------------------------------
-# The owner takes the wheel of an idle ranger jeep (E), backs out while paused, drives, steers, stops and
+# The owner takes the wheel of an idle ranger jeep (E), checks both views in the
+# garage, backs out while paused, drives, steers, stops and
 # gets out, and the jeep goes home by itself; then takes a paramedic's buggy
 # off a call (the paramedic says so), drives it away, hands it back, and the
 # guest is still treated; leaving walk mode at the wheel hands back too.
@@ -758,6 +759,17 @@ func _drive_test() -> void:
 			s["resume_speed"] = Game.speed
 			Game.set_speed(0.0)
 			s["in"] = map.building_at(jeep.cell()) == jeep.home
+			# The driver's seat is in the station. Turn sideways so the
+			# third-person camera would be inside the garage too.
+			rig._set_mode("first")
+			var eye := rig.camera.position
+			s["first"] = map.building_at(map.world_to_cell(pl.eye())) == jeep.home and (
+				map.building_at(map.world_to_cell(eye)) == null or eye.y >= map.ground_y(eye.x, eye.z) + 7.0)
+			rig.turn_by(PI * 0.5)
+			rig._set_mode("third")
+			eye = rig.camera.position
+			s["third"] = is_equal_approx(eye.y, map.ground_y(eye.x, eye.z) + 7.4)
+			rig.turn_by(-PI * 0.5)
 			s["h_in"] = jeep.drive.heading
 			jeep.test_input = Vector2(-1, 0)
 			_next_drive(10)
@@ -835,7 +847,8 @@ func _drive_test() -> void:
 			if not seen and since < 6000:
 				return
 			var ok: bool = s["prompt"] and s["idle"] and s["aboard"] and s["in"] and s["backed"] and float(s["speed"]) > 5.0 and float(s["drove"]) > 12.0 and float(s["turned"]) > 0.3 \
-				and s["with"] and s["dry"] and s["out"] and s["home"] and s["called"] and s["warned"] and s["took"] and s["left"] and seen and med.lost == 0
+				and s["first"] and s["third"] and s["with"] and s["dry"] and s["out"] and s["home"] and s["called"] and s["warned"] and s["took"] and s["left"] and seen and med.lost == 0
+			print("DRIVETEST camera clear of garage: first %s, third %s" % [s["first"], s["third"]])
 			print("DRIVETEST %s (prompt %s, idle %s, at the wheel %s, in its garage %s, backed out straight while paused %s; %.1f m/s, drove %.0f m, turned %.2f rad, player and camera with it %s, on dry ground %s; out %s, jeep went home into its bay %s; paramedic on a call %s, warned %s, taken %s, handed back on leaving walk mode %s, guest still seen to %s after %.0f s, lost %d)" % [
 				"PASS" if ok else "FAIL", s["prompt"], s["idle"], s["aboard"], s["in"], s["backed"], s["speed"], s["drove"], s["turned"], s["with"], s["dry"], s["out"], s["home"],
 				s["called"], s["warned"], s["took"], s["left"], seen, since / 60.0, med.lost])

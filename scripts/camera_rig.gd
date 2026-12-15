@@ -20,6 +20,7 @@ const MIN_PITCH := deg_to_rad(8.0)
 const MAX_PITCH := deg_to_rad(89.5)   # just short of straight down, so look_at stays stable
 const DEFAULT_PITCH := deg_to_rad(48.0)
 const DEFAULT_DISTANCE := 70.0
+const BUILDING_HEIGHT := 7.0
 
 var camera := Camera3D.new()
 var target := Vector3.ZERO
@@ -523,6 +524,9 @@ func _walk_process() -> void:
 		_far_outside = -1.0
 	if inside or shut:
 		camera.position = player.eye()
+		if at_wheel and room == null:
+			var ahead := camera.position - _back(_walk_pitch) * 4.0 + Vector3.UP * 6.0
+			camera.position = _clear_of_building(camera.position, ahead)
 		# Down a stair he looks down it, up one up it.
 		_slope = lerpf(_slope, player.way_pitch() * 0.75 if shut else 0.0, minf(1.0, get_process_delta_time() * 5.0))
 		camera.rotation = Vector3(-_walk_pitch + 0.15 + _slope if shut else _walk_pitch, yaw, 0)
@@ -578,7 +582,23 @@ func _walk_process() -> void:
 	if flying or at_wheel:
 		# Kept out by the minimum distance, it must not end up under the ground.
 		camera.position.y = maxf(camera.position.y, maxf(Game.terrain.height_at(camera.position.x, camera.position.z), Game.WATER_LEVEL) + 1.0)
+	if at_wheel:
+		# The minimum follow distance can leave the camera inside a wall.
+		# Stop short of the target so look_at always has a direction.
+		camera.position = _clear_of_building(camera.position, head + back * camera.near)
 	camera.look_at(head, Vector3.UP)
+
+
+## Move a blocked driver's view to the first clear point, or lift it over
+## the roof at its original position so it still looks toward the vehicle.
+func _clear_of_building(pos: Vector3, toward: Vector3) -> Vector3:
+	var map := Game.map
+	for i in 13:
+		var q := pos.lerp(toward, i / 12.0)
+		if map.building_at(map.world_to_cell(q)) == null or q.y >= map.ground_y(q.x, q.z) + BUILDING_HEIGHT:
+			return q
+	pos.y = map.ground_y(pos.x, pos.z) + BUILDING_HEIGHT + 0.4
+	return pos
 
 
 func _back(tilt: float) -> Vector3:
@@ -601,7 +621,7 @@ func _view_blocked(head: Vector3, back: Vector3, reach: float, flying: bool, alo
 		if not solid and c != here and map.in_bounds(c) and not aloft:
 			var ground := map.ground_y(q.x, q.z)
 			var b := map.building_at(c)
-			solid = b != null and q.y < ground + 7.0 and not (flying and b.data.get("kind", "") == "helipad") and not (player.deck != null and b == player.deck.building) and not (player.walkway != null and b == player.walkway.building)
+			solid = b != null and q.y < ground + BUILDING_HEIGHT and not (flying and b.data.get("kind", "") == "helipad") and not (player.deck != null and b == player.deck.building) and not (player.walkway != null and b == player.walkway.building)
 			if not solid and q.y < ground + 9.0:
 				solid = map.tree[map.idx_v(c)] != 0
 				if flying and not solid:
