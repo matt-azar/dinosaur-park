@@ -338,14 +338,30 @@ cd "$CLONE" || exit 1
 # To the terminal itself, so it stays out of the log; a background run has none.
 title() { [ -n "${HERDR_PANE_ID:-}" ] && { printf '\033]0;%s\007' "$1" > /dev/tty; } 2>/dev/null; }
 title "⠋ $TITLE"
-{
-	echo "[watch] $(date "+%F %T") starting in $CLONE: $BIN (limit $MAX)"
-	[ ! -L "$TMPDIR" ] && mkdir -p -m 700 "$TMPDIR" &&
-		find "$TMPDIR" -mindepth 1 -delete || exit 1
-	timeout --kill-after=120 "$MAX" bash -c "$CMD" 9>&- < /dev/null
-	code=$?
-	echo "[watch] $(date "+%F %T") ended, exit $code"
-} 2>&1 | tee -a "$OUT"
+# Everything from here goes to the log too. tee ignores Ctrl-C (-i), so the
+# run's last lines are still written.
+exec > >(tee -ia "$OUT") 2>&1
+tee_pid=$!
+echo "[watch] $(date "+%F %T") starting in $CLONE: $BIN (limit $MAX)"
+[ ! -L "$TMPDIR" ] && mkdir -p -m 700 "$TMPDIR" &&
+	find "$TMPDIR" -mindepth 1 -delete || exit 1
+# `timeout` keeps the agent in a process group of its own, which Ctrl-C in the
+# tab does not reach, so pass Ctrl-C and `kill` on: timeout ends the whole group
+# (and kills what is left after 120 s). The agent runs in the background because
+# bash holds a trap back until a foreground command ends, and under `set -m`
+# because it would otherwise start with Ctrl-C ignored.
+agent_pid=
+trap 'echo "[watch] stopping the agent"; [ -n "$agent_pid" ] && kill -TERM "$agent_pid" 2>/dev/null' INT TERM
+set -m
+timeout --kill-after=120 "$MAX" bash -c "$CMD" 9>&- < /dev/null &
+agent_pid=$!
+set +m
+wait "$agent_pid"; code=$?
+# A signal ends `wait` early: wait again until the agent is really gone.
+while kill -0 "$agent_pid" 2>/dev/null; do wait "$agent_pid"; code=$?; done
+echo "[watch] $(date "+%F %T") ended, exit $code"
+exec > /dev/null 2>&1
+wait "$tee_pid"
 title "$TITLE ended"
 RUN
 	} > "$run"
