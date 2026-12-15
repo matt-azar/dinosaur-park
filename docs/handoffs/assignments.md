@@ -72,7 +72,7 @@ Matt, 21:51 UTC: Codex has shown it knows its way around this codebase, so it ge
 ## Codex
 
 Task: codex-14
-Status: ready
+Status: claimed
 
 **Quality audit, then fish** (Matt, 2026-12-15 01:26 UTC). Make close-up contact sheets covering every building exterior and room, each species, livestock, fish, vultures, people, vehicles, props, decorations, terrain, water, foliage, effects and the interface. Grade each against Living Paleoart and the strongest current assets. Rank the gaps under “Where the look stands” in `docs/art-direction.md` to guide later work. Then improve the anatomy and painted color of `Fishery._fish_mesh` so the fish hold up from the bank in first person and during a leap. Keep the MultiMesh, draw count and behavior.
 
