@@ -244,7 +244,7 @@ Matt, 2026-12-15 23:20 UTC, said yes to roads made of 4 x 4 pieces instead of 3 
 Tests: import, quick tier (old saves load), `movetest` (the bend case), `bustest`, `buslinetest`, `staffbustest`, `busfencetest`, `vehiclebodytest`, `bridgetest`, `nativetest`, `terraintest`, then the full suite. Pictures before and after of a straight, a bend, a junction, a bridge, an overpass, a bus stop and a gate, from above and at walking height (`xvfb-run` shots are enough). `TICKS` will shift because roads change under the vehicles: before and after lines with why. Native contract changes bump the kernel's version. Coordinator review from the diffs (saves, simulation, native).
 
 ### item-34 · the showcase park tidied for four-cell roads
-State: open
+State: claimed 2026-12-15 · Codex@dellpc
 Needs: gpu
 Suits: Codex
 
