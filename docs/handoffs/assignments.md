@@ -176,7 +176,7 @@ Matt, 2026-12-16 01:03 UTC: "Some items in the queue appear to have been claimed
 Keep both working on `dellpc` and `mjapc`. Test with fixture repositories (`tools/agents/` has tests: extend them). Say in the handoff whether Matt must rerun the watcher's install line. Handoff: `docs/handoffs/stale-claims.md`.
 
 ### item-46 · fold the done handoffs and clear done items off the Backlog
-State: open
+State: claimed 2026-12-15 · Codex@dellpc
 
 About 25 handoffs say `Status: done` and about 25 Backlog items are `done`, unfolded (`tools/agents/handoffs.sh --done` lists them). For each: fold its lasting rules, decisions (who asked, when) and figures into the `docs/` note of its area (`docs/handoffs/README.md` says how; `docs/perf/zig-todo.md` Done lines for ports), delete the handoff and its leftover patches, and remove the done item from the Backlog, in one push a few at a time. Keep anything still waiting on Matt (Choices made he has not confirmed, Left items for him) in the doc as open calls. Handoffs whose work changed the simulation, saves, the tick or the native library's contracts are folded too, and each gets a line in `docs/handoffs/review-queue.md` (item, handoff title, commit range, what to look at) for the coordinator's review from the diffs. Docs only: no code changes. Leave `animation-overhaul.md` (waiting on Matt's check) and `living-paleoart.md` (the art lead's running log) open. Handoff: a clear commit message per push is enough.
 
