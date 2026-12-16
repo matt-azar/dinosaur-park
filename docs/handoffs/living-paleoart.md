@@ -109,3 +109,44 @@ Codex@dellpc · 2026-12-15
 ### Left
 
 - Very close above the tip, a few edges of the intersecting layers still show. The walking and overhead views are in the contact sheet.
+
+## Item-51 · Dinosaurs back away from fences
+
+Status: open
+
+Codex@mjapc, 2026-12-15
+
+### Done
+
+- `7e0dd9bd` claimed item-51.
+- `d4a96322` made PoseKernel 2 play the signed walk phase, lean back, transfer weight, lift the head and let feet release across either end of stance. Updated the reference and model notes.
+- `9b72536e` reads the sign from the last tick in the draw path of `dinosaur.gd`. This is the separate edit beside item-40. It leaves movement and navigation alone.
+- `6b526d26` added direction and reference comparisons, the rig subagent's contact and swing checks, and [four frames of each rig](backing.webp). Read left to right. Tyrannosaurus, Stegosaurus and Deinonychus face left and back to the right.
+- `5ed334eb` updated the PoseKernel version in the native table separately from the animal row work.
+
+### Measured
+
+- The old pose failed all 36 reverse checks. The new one passed all 36. Maximum horizontal ankle drift was 4.4 mm (Brachiosaurus), maximum vertical error 3.7 mm (Stegosaurus). Native and reference poses agreed exactly across 2,160 frames on each of 12 rigs.
+- Headless ReleaseFast, `--fixed-fps 60 -- --demo --speed=4 --framecost=900`, 5 dinosaurs. Animal drawing went from 0.28 to 0.47 ms while animal ticks went from 0.36 to 0.55 ms and total frame time from 3.67 to 5.49 ms on the shared machine.
+- Repeated on the checked builds in before, after, after, before order. Animal draw times were 0.32, 0.51, 0.40, 0.36 ms and animal tick times were 0.46, 0.72, 0.55, 0.52 ms. Drawing stayed between 69% and 73% of tick time. The shared load obscures small differences.
+- Software OpenGL at 600 by 300 with `--rendercount --rcshot=exhibit --rcquick --preset=0` on the claim's showcase measured 271 draws and 862k triangles before, 265 and 861k after. Visible object counts differed (674 and 643). The gait adds no surfaces or geometry.
+- `--demo --speed=4 --ticks=4000`, 30 and 144 fps, before and after respectively.
+
+```
+TICKS 4000 browsed=0 dead=0 died=0 habits=2199483826 staff=2,2,1,0,2,2,2,0,0,1 grass=2458.87 gardens=1 manager=Dave/0 park=3769671008 weather=4293649671 marketing=1373981708 story=2274098946 security=2559760317 venues=1012112321 lab=3187002484 fish=343216278 litter=682983607 pack=806550401 livestock=1360829624 animals=1499286172 advice=163384231 money=254042 day=1 buildings=23 dinos=5 fences=144 paths=59 tracks=74 trees=4215 pos=1466.7 needs=15.22 genome=1.00 feedback=0 objectives=2 unlocked=13 project=- studied=18 study=- paleo=Paula high_fences=12 broken=0 roads=131 stock=3
+TICKS 4000 browsed=0 dead=0 died=0 habits=2199483826 staff=2,2,1,0,2,2,2,0,0,1 grass=2458.87 gardens=1 manager=Dave/0 park=3769671008 weather=4293649671 marketing=1373981708 story=2274098946 security=2559760317 venues=1012112321 lab=3187002484 fish=343216278 litter=682983607 pack=806550401 livestock=1360829624 animals=1499286172 advice=163384231 money=254042 day=1 buildings=23 dinos=5 fences=144 paths=59 tracks=74 trees=4215 pos=1466.7 needs=15.22 genome=1.00 feedback=0 objectives=2 unlocked=13 project=- studied=18 study=- paleo=Paula high_fences=12 broken=0 roads=131 stock=3
+```
+
+### Choices made
+
+- Use the row's actual speed, including the minimum on slow walkers. Count steps within 60 degrees of straight back as backing so a lateral escape keeps its normal gait. Leave the phase continuous, use the existing species stride and sway, and blend the posture over several frames. Only the walking phase reverses. Breathing and attention continue in real sequence.
+- Captured the real posed rigs on a striped floor with a fixed camera 1.65 m above it. Frames are one fifth of a cycle apart at the species' backing pace. The comparison sheets and measurements are in `~/.cache/dinopark-agents/shots/item-51/` on mjapc. Used llvmpipe under Xvfb for the pictures. No hardware benchmark or fal spend.
+
+### Tests
+
+- `native/build.sh`, `godot --headless --path . --import`, `tools/test/run_all.sh -j 3 -k 'rigtest|animaltest|posetest|containtest'` passed (4/4).
+- On the claim base, `tools/test/run_all.sh -q -j 3` passed 18/18 before and after. `flock ~/.cache/dinopark-agents/suite.lock tools/test/run_all.sh -j 3` passed 126/127 in 49 min 32 s (run.F3LF43). Only the crowded livestock part of dinotest failed, at 69.683 ms against 20 ms. Alone in this clone it took 21.658 ms. A serial ReleaseFast comparison using `godot --headless --path . --fixed-fps 60 -- --demo --dinotest` on archived scripts and matching libraries also missed the budget on both builds. The original took 30.089 ms crowded and 1.785 ms as played. The new one took 28.007 and 1.520 ms. No livestock changes.
+
+### Left
+
+- Verify the rebased build with the animation tests. The timed livestock loop is separate from the dinosaur pose.
