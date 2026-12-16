@@ -201,7 +201,7 @@ State: claimed 2026-12-15 · Codex@mjapc
 Matt, 2026-12-16 01:01 UTC: "If a dinosaur is sick and there's a ranger to treat it, it doesn't have to pop up on the screen." Now `Manager` posts a "Treat <name>" advice card while no ranger is on the way yet (`scripts/manager.gd`, the sick branch near line 485; it skips only once `Staff.ranger_for` has one), and the illness itself may post or speak (`Events._roll_illness`, `dave_sick` in `scripts/speech.gd`). New rule: when a ranger can reach the animal (rangers employed and `ranger_reaches`), the illness is a quiet note in the Notifications window only, with no card, no pop-up and no spoken line, and a ranger takes the job on his own. Check that rangers do pick up sick animals unasked; if they only go when told, make a free ranger go, in a commit of its own. The card stays when nobody can treat it (no rangers, none can reach it, a gate in the way), and for a death. Files: `scripts/manager.gd`, `scripts/events.gd`, `scripts/staff.gd` only for the pickup, `scripts/manager_test.gd`. Tests: import, quick tier, `managertest`. `TICKS` before and after only if the ranger pickup changes. A clear commit message is enough.
 
 ### item-42 · the sequoia's crown higher and fuller
-State: open
+State: claimed 2026-12-15 · Codex@dellpc
 Needs: fal (only if a new reference or mesh is needed)
 Suits: Codex
 
