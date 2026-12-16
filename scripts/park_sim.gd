@@ -449,7 +449,10 @@ static func report() -> Dictionary:
 	var variety := 1.0 + VARIETY_BONUS * maxi(0, species - 1)
 	var attraction := base * variety
 	var rating_f := lerpf(0.4, 1.4, Game.rating / 5.0) if Game.has_rating() else 0.8
-	# Families count the children's cheaper tickets: the crowd weighs the mean ticket.
+	# The ticket throttles the crowd (Matt, 2026-12-16: raise it to bring fewer
+	# guests). Families count the cheaper tickets, so the crowd weighs the mean.
+	# About 0.96 at the default mix, about 0.32 at twice the ticket and 0.10 at
+	# three times. It does not touch the rating (Game.ticket_value).
 	var price_f := clampf(1.6 - Game.mean_ticket() / (Game.FEE_ANCHOR * 1.3), 0.1, 1.3)
 	# A storm keeps people at home (a severe one most of them); a shower doesn't.
 	var storm_f := 1.0

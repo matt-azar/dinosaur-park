@@ -30,8 +30,10 @@ const OLD_DAY_LENGTH := 240.0
 # --- Balance -----------------------------------------------------------------
 const START_MONEY := 250000
 const START_FEE := 300
-## The ticket price guests consider fair for an average visit. Guest value
-## judgments and how many guests turn up are both scaled from this.
+## The ticket price guests consider fair for an average visit. How many guests
+## turn up is scaled from this. What a visit felt worth is too (`felt_worth`).
+## The price a guest already chose to pay is not itself a mark on the rating
+## (`ticket_value`). Matt, 2026-12-16.
 const FEE_ANCHOR := float(START_FEE)
 ## Children and seniors pay these shares of the ticket by default (Matt,
 ## 2026-12-11: discounts for both; the shares are ours). The player sets them
@@ -829,6 +831,26 @@ const BASE_HAPPINESS := 0.4
 const DINO_HAPPINESS := 0.45
 const AMENITY_HAPPINESS := 0.2
 const VALUE_HAPPINESS := 0.1
+## What a visit felt worth, as a share of the fair ticket: a dull day, the
+## extra for a thrilling one, and a safari ride. The old value term used
+## these same shares.
+const WORTH_DULL := 0.4
+const WORTH_SPAN := 1.4
+const WORTH_TOUR := 0.24
+## Dollars of gap (felt worth against the fair ticket, or a price past the
+## poor-value line) that move the value score by 1.
+const VALUE_SCALE := 2.4
+## A price this many times what the visit felt worth is poor value. Below
+## that, the guest paid what he chose and the rating does not fall for it.
+const VALUE_OVER := 1.5
+## Most a poor-value ticket can cost. A quarter of the old −0.25 floor,
+## about a third of a star. Matt, 2026-12-16.
+const VALUE_POOR := 0.0625
+## Each kind of purchase he found too dear, and the most those can cost
+## together. A quarter of the old 0.04 and 0.12. He still does not buy past
+## what he will pay.
+const VALUE_GRIPE := 0.01
+const VALUE_GRIPE_CAP := 0.03
 const NEEDS_PENALTY := 0.6        # per point of unmet hunger / thirst / bladder / rest
 const DEAD_DINO_PENALTY := 0.04
 const SICK_DINO_PENALTY := 0.015
@@ -999,6 +1021,34 @@ func mean_ticket() -> float:
 	for age: String in ["Child", "Adult", "Senior"]:
 		t += ticket_for(age) * Party.age_share(age)
 	return t
+
+
+## What the visit felt worth, in dollars. A dull day is WORTH_DULL of the fair
+## ticket and a thrilling one adds WORTH_SPAN, plus WORTH_TOUR for a safari.
+func felt_worth(excitement: float, rode_tour: bool) -> float:
+	var e := clampf(excitement, 0.0, 1.0)
+	return FEE_ANCHOR * (WORTH_DULL + WORTH_SPAN * e + (WORTH_TOUR if rode_tour else 0.0))
+
+
+## The Value part of happiness from the ticket this guest already paid.
+## A good visit is worth up to VALUE_HAPPINESS against a fair ticket, and
+## raising the price does not take that away. A child's or senior's discount
+## does not add a further bump. Only a price well above what the visit gave
+## him (VALUE_OVER times that worth) takes anything off, and at most
+## VALUE_POOR. Matt, 2026-12-16: the ticket sets how many come.
+func ticket_value(excitement: float, rode_tour: bool, ticket: float) -> float:
+	var worth := felt_worth(excitement, rode_tour)
+	var bargain := clampf((worth - FEE_ANCHOR) / (FEE_ANCHOR * VALUE_SCALE), 0.0, VALUE_HAPPINESS)
+	if ticket <= worth * VALUE_OVER:
+		return bargain
+	var over := (ticket - worth * VALUE_OVER) / (FEE_ANCHOR * VALUE_SCALE)
+	return bargain - clampf(over, 0.0, VALUE_POOR)
+
+
+## The Value part from shops, rides and rooms he found too dear. `kinds` is
+## how many different complaints he has.
+func purchase_value(kinds: int) -> float:
+	return -minf(VALUE_GRIPE_CAP, VALUE_GRIPE * float(maxi(0, kinds)))
 
 
 ## Player-set prices by building type (shops, tours, museum, resort). Every
@@ -1820,11 +1870,11 @@ func rating_advice() -> Array:
 				pricey.append(String(THOUGHTS[key][0]).to_lower())
 		var text := "Value: "
 		if int(pct.call("expensive")) >= 10:
-			text += "%d%% thought the $%d ticket too expensive for what they saw. Lower it, or give them more to see. " % [pct.call("expensive"), entrance_fee]
+			text += "%d%% thought the $%d ticket was poor value for the visit. A higher ticket brings fewer guests. It only nicks the rating when the price is well above what they got. " % [pct.call("expensive"), entrance_fee]
 		elif pricey.is_empty():
-			text += "guests judge the $%d ticket against how exciting the visit was. More excitement or a lower price makes it feel a bargain. " % entrance_fee
+			text += "the $%d ticket sets how many guests come. Guests who paid do not mark the park down for the price itself. " % entrance_fee
 		if not pricey.is_empty():
-			text += "Complaints: %s. Prices are set in the Park panel." % ", ".join(pricey)
+			text += "Complaints: %s. A price well over fair puts guests off buying and nicks the rating a little. Prices are set in the Park panel." % ", ".join(pricey)
 		out.append([lost, text.strip_edges()])
 	if int(pct.call("kill_upset")) >= 3:
 		out.append([KILL_STARS * float(said.get("kill_upset", 0.0)), "Dinosaurs: %d%% of guests watched a dinosaur being killed and enjoyed the animals less after. Those were nature lovers and families. Thrill-seekers loved it. Keep prey out of carnivore exhibits that guests can see into, and put spare animals where the paths do not look in." % pct.call("kill_upset")])

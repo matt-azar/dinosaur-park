@@ -8,6 +8,10 @@ extends Node
 ##    and cannot go below nothing or above the full ticket.
 ##  - A bigger discount lowers the mean ticket the crowd at home weighs, so
 ##    more guests come (ParkSim.report's price factor).
+##  - Twice and three times the ticket cut that factor sharply.
+##  - A guest who paid is not marked down for the price itself. A price well
+##    above what the visit felt worth nicks the score, and only a little.
+##    Overpriced purchases do the same.
 ##  - A party at the gate pays the sum of its members' tickets, as "Tickets".
 ##  - The shares are saved.
 
@@ -74,5 +78,37 @@ func _process(_delta: float) -> void:
 	Game.set_concession("Senior", 1.0)
 	Game.from_dict(saved)
 	_check(is_equal_approx(Game.concession("Child"), 0.25) and is_equal_approx(Game.concession("Senior"), 0.5), "the shares are saved")
+	# The ticket throttles arrivals. It does not sink the rating.
+	Game.entrance_fee = 300
+	Game.set_concession("Child", Game.CHILD_TICKET)
+	Game.set_concession("Senior", Game.SENIOR_TICKET)
+	var p1 := float(ParkSim.report()["price_f"])
+	Game.entrance_fee = 600
+	var p2 := float(ParkSim.report()["price_f"])
+	Game.entrance_fee = 900
+	var p3 := float(ParkSim.report()["price_f"])
+	_check(p1 > 0.7 and p2 < p1 * 0.5 and p3 < p2 and p3 <= 0.15,
+		"twice and three times the ticket bring fewer guests (x%.3f, x%.3f, x%.3f)" % [p1, p2, p3])
+	var fair := Game.ticket_value(1.0, false, 300.0)
+	var twice := Game.ticket_value(1.0, false, 600.0)
+	var thrice := Game.ticket_value(1.0, false, 900.0)
+	var dull := Game.ticket_value(0.0, false, 900.0)
+	_check(fair > 0.05 and twice >= fair - 0.001,
+		"a thrilled guest who paid the fair ticket or twice that is not marked down (%.3f, %.3f)" % [fair, twice])
+	_check(thrice < fair and thrice > fair - 0.1,
+		"three times the ticket nicks a thrilled guest by less than half a star (%.3f from %.3f)" % [thrice, fair])
+	_check(dull < 0.0 and dull >= -Game.VALUE_POOR - 0.0001,
+		"a dull visit at three times the ticket costs at most %.3f (got %.3f)" % [Game.VALUE_POOR, dull])
+	var worth := Game.felt_worth(0.5, false)
+	var paid_near := Game.ticket_value(0.5, false, worth * 1.2)
+	var at_worth := Game.ticket_value(0.5, false, worth)
+	_check(paid_near >= at_worth - 0.001, "a price above the felt worth, but not well above, is not a penalty")
+	var child := Game.ticket_value(1.0, false, 450.0)
+	_check(child >= twice - 0.001,
+		"a child's half of a tripled ticket is no worse a mark than an adult at double (%.3f)" % child)
+	var gripe := Game.purchase_value(5)
+	_check(is_equal_approx(gripe, -Game.VALUE_GRIPE_CAP) and gripe > -0.05,
+		"overpriced purchases nick the rating by at most %.3f" % Game.VALUE_GRIPE_CAP)
+	Game.entrance_fee = 300
 	print("TICKETTEST %s" % ("PASS" if failures.is_empty() else "FAIL"))
 	get_tree().quit(0 if failures.is_empty() else 1)

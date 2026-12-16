@@ -985,6 +985,7 @@ func _a_fee(q: Dictionary) -> Dictionary:
 		text += " Adjust the full price and each discount in Park & Tickets."
 	var factor := float(_attendance_report()["price_f"])
 	text += " Guests weigh the average ticket of about %s. At these prices demand is %d%% of normal." % [_m(roundi(Game.mean_ticket())), _pct(factor)]
+	text += " Raising the ticket brings fewer guests. It marks the rating down only when the visit was not worth the price."
 	if Game.feedback.size() >= Manager.MIN_FEEDBACK:
 		var said := _said()
 		text += " Of recent guests, %d%% found admission expensive and %d%% called it good value." % [_pct(float(said.get("expensive", 0.0))), _pct(float(said.get("value", 0.0)))]
@@ -1019,6 +1020,7 @@ func _a_prices(q: Dictionary) -> Dictionary:
 			text += " We haven't built one yet."
 		else:
 			text += " %s put off by prices today." % _n(refused, "guest was", "guests were")
+		text += " A price well over fair puts guests off buying and nicks the rating a little."
 		var advice := _advice(["price:" + type])
 		return _say(text + _advice_text(advice), {"window": "park"}, advice)
 	var built := {}
@@ -1047,6 +1049,7 @@ func _a_prices(q: Dictionary) -> Dictionary:
 	var text := "Of our current prices, %d are above fair, %d below and %d right at it." % [over, under, fair_count]
 	if not examples.is_empty():
 		text += " " + _join(examples) + "."
+	text += " A price well over fair puts guests off buying and nicks the rating a little."
 	var advice := _advice(["price:"])
 	return _say(text + _advice_text(advice), {"window": "park"}, advice)
 
@@ -2828,10 +2831,12 @@ func _a_seasons(q: Dictionary) -> Dictionary:
 
 
 func _a_how_rating(_q2: Dictionary) -> Dictionary:
-	return _say(("Each guest leaves a score out of five. Everyone starts at %.1f stars. Seeing dinosaurs adds up to %.1f, amenities they enjoyed up to %.1f, and value for money up to %.1f. "
+	var text := ("Each guest leaves a score out of five. Everyone starts at %.1f stars. Seeing dinosaurs adds up to %.1f, amenities they enjoyed up to %.1f, and value for money up to %.1f. "
 		+ "Then things take stars away: unmet needs (food, drink, rest, a restroom), frights from loose, sick or dead dinosaurs, storms, crowds, litter and overgrown grass. "
 		+ "The park's rating is the average of the last guests to leave. The Guest Feedback window shows each part.") % [
-		Game.BASE_HAPPINESS * 5.0, Game.DINO_HAPPINESS * 5.0, Game.AMENITY_HAPPINESS * 5.0, Game.VALUE_HAPPINESS * 5.0], {"window": "feedback"})
+		Game.BASE_HAPPINESS * 5.0, Game.DINO_HAPPINESS * 5.0, Game.AMENITY_HAPPINESS * 5.0, Game.VALUE_HAPPINESS * 5.0]
+	text += " A higher ticket brings fewer guests. It takes stars off only when the price was well above what the visit gave him, and then only a little. A shop, ride or hotel room well over its fair price puts him off buying and nicks the score the same way."
+	return _say(text, {"window": "feedback"})
 
 
 func _a_how_excite(q: Dictionary) -> Dictionary:

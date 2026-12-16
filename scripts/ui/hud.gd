@@ -1910,10 +1910,10 @@ func _fill_park(body: VBoxContainer) -> void:
 	fee.add_theme_font_size_override("font_size", 18)
 	_button(row, "+", func() -> void:
 		Game.entrance_fee = mini(FEE_MAX, Game.entrance_fee + FEE_STEP)
-		_fill_window(), "Raise the ticket price. Guests judge it against how much they enjoyed the park.")
+		_fill_window(), "Raise the ticket price. Fewer guests come. The rating dips only when the visit was not worth the price.")
 	_concession_row(body, "Child", "Children pay")
 	_concession_row(body, "Senior", "Seniors pay")
-	_text(body, "Guests think about $%d is fair. Higher prices bring fewer guests and worse value ratings. Guests deciding whether to come count the cheaper tickets, so a discount brings more families and seniors." % int(Game.FEE_ANCHOR), DIM)
+	_text(body, "Guests think about $%d is fair for an average visit. A higher ticket brings fewer guests. It nicks the rating only when the price is well above what the visit gave them. Guests deciding whether to come count the cheaper tickets, so a discount brings more families and seniors." % int(Game.FEE_ANCHOR), DIM)
 	_text(body, "")
 	_text(body, "Guests and rating, day by day", ACCENT)
 	var graph := Graph.new()
@@ -2003,7 +2003,7 @@ func _shop_items(body: VBoxContainer, b: Building) -> void:
 				_update_info(),
 			"Lower the price%s." % where, "Raise the price%s." % where, 44)
 		UiKit.row(t, [item_name, stepper, ["$%d" % fair, DIM], str(b.sold_today(id))], Callable(),
-			"%s: guests think $%d is fair. Tourists and happy guests pay more, and above about 130%% of fair most won't buy it. Sold here today: %d, all time: %d." % [
+			"%s: guests think $%d is fair. Tourists and happy guests pay more, and above about 130%% of fair most won't buy it. That nicks the rating a little. Sold here today: %d, all time: %d." % [
 				item_name, fair, b.sold_today(id), int((b.sold.get(id, [0, 0]) as Array)[0])])
 	Readout.line(body, "Guests look around. Many buy something, some more than one thing, and some buy nothing. Excited guests buy more often.",
 		"Each guest likes some items more than others: children the plush toys, seniors the postcards and field guides. Below fair price an item tempts more, above it less, and a guest short of money buys less. Prices apply to every %s." % b.data["name"], DIM, 12)
@@ -2953,7 +2953,7 @@ func _fill_building(body: VBoxContainer, b: Building) -> void:
 			"Lower the price at every %s." % b.data["name"], "Raise the price at every %s." % b.data["name"]))
 		var same := Game.count_buildings_of_type(b.type)
 		var fair := _label(row, "fair $%d" % b.fair_price())
-		fair.tooltip_text = "Guests think about $%d is fair. Tourists and happy guests pay more. Above about 130%% of fair most refuse.%s" % [b.fair_price(),
+		fair.tooltip_text = "Guests think about $%d is fair. Tourists and happy guests pay more. Above about 130%% of fair most refuse, and that nicks the rating a little.%s" % [b.fair_price(),
 			" The price applies to all %d of your %s buildings." % [same, b.data["name"]] if same > 1 else ""]
 		fair.mouse_filter = Control.MOUSE_FILTER_STOP
 		fair.add_theme_color_override("font_color", DIM)
@@ -3012,7 +3012,7 @@ func _fill_building(body: VBoxContainer, b: Building) -> void:
 				_text(body, "Line %d: %d stops, %s" % [line.number, line.stops.size(), BusLines.every(line)], DIM)
 		"resort":
 			Readout.bars(body, [["Rooms booked", float(b.occupants.size()) / maxf(1.0, float(b.rooms())),
-				"How guests decide: near the end of their day, happy guests may book (tourists far more than locals, fewer as the price rises). They stay 1 night, +1-2 if they loved the park, +1-2 for things they haven't seen yet, +1 for tourists, -1 per third over the fair price. Locals stay 1 night. Nobody stays more than 5 nights or longer than they can afford. Click a guest to see his reasons.",
+				"How guests decide: near the end of their day, happy guests may book (tourists far more than locals, fewer as the price rises). They stay 1 night, +1-2 if they loved the park, +1-2 for things they haven't seen yet, +1 for tourists, -1 per third over the fair price. Locals stay 1 night. Nobody stays more than 5 nights or longer than they can afford. The price changes how many book. Paying it does not sink the rating. A price well over fair puts a guest off and nicks the rating a little. Click a guest to see his reasons.",
 				"%d / %d" % [b.occupants.size(), b.rooms()]]], 1)
 			if b.staff_rooms > 0:
 				_text(body, "Employees hold %d room%s free of charge. Build an Employee Lodge to get %s back." % [b.staff_rooms, "" if b.staff_rooms == 1 else "s", "it" if b.staff_rooms == 1 else "them"], WARN)

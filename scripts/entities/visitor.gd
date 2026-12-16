@@ -1505,21 +1505,28 @@ func _update_happiness() -> void:
 	# (His taste: what amenities and scenery are worth to him, Taste.)
 	var room := Game.AMENITY_HAPPINESS + (Taste.FAMILY_AMENITY_ROOM if taste == "family" else 0.0)
 	var amenities := minf(room, amenity * Taste.amenity(taste) + Game.scenery_gain(_scenery.size()) * Taste.scenery(taste)) + play - needs * Game.NEEDS_PENALTY + (Game.OWNER_HAPPINESS if met_owner else 0.0)
-	var value := 0.0
+	# Shops, rides and the hotel: a price he would not pay, or one well over
+	# fair, nicks the score a little. It does not sink it.
+	var value := Game.purchase_value(_gripes.size())
 	if time_in_park > 45.0:
-		# What the visit felt worth: from 40% of the anchor price for a dull day
-		# to 180% for a thrilling one, plus a bit for a safari ride.
-		var worth := Game.FEE_ANCHOR * (0.4 + 1.4 * e + (0.24 if rode_tour else 0.0))
+		# The ticket he already paid. A good visit keeps its value against a
+		# fair ticket when the price rises. Only a price well above what the
+		# visit gave him takes a little more off.
 		var ticket: float = float(spent["Ticket"]) if spent.has("Ticket") else float(Game.ticket_for(age_group))
-		value = clampf((worth - ticket) / (Game.FEE_ANCHOR * 2.4), -0.25, Game.VALUE_HAPPINESS)
-		if value <= -0.08:
+		var worth := Game.felt_worth(e, rode_tour)
+		value += Game.ticket_value(e, rode_tour, ticket)
+		# "Great value" means he paid less than the visit felt worth. The
+		# score above does not rise just because his ticket was discounted.
+		var gap := (worth - ticket) / (Game.FEE_ANCHOR * Game.VALUE_SCALE)
+		if ticket > worth * Game.VALUE_OVER:
 			th["expensive"] = true
 			th.erase("value")
-		elif value >= 0.08 and e > 0.5:
+		elif gap >= 0.08 and e > 0.5:
 			th["value"] = true
 			th.erase("expensive")
-	# Each kind of overpriced purchase takes a little off.
-	value -= minf(0.12, 0.04 * _gripes.size())
+		else:
+			th.erase("expensive")
+			th.erase("value")
 	if th.has("sent_home"):
 		value -= Game.CLOSED_PENALTY
 	if th.has("launch_flop"):
@@ -2055,7 +2062,8 @@ func _souvenir_odds() -> float:
 
 
 ## Whether they'll buy at `b`. Turning it down for its price (or paying well
-## over the odds) leaves a gripe that lowers their sense of value.
+## over the odds) leaves a gripe. The mark on the rating is mild
+## (Game.purchase_value). The price still decides the sale.
 func _accepts_price(b: Building) -> bool:
 	# A shop with a range of items: they go in and look (ShopItems).
 	if not b.is_priced() or b.data.get("serves", "") == "room" or b.data.has("items"):
@@ -3210,6 +3218,9 @@ func _consider_resort() -> void:
 		return
 	var plan := resort_plan(best)
 	if rng.randf() >= float(plan["chance"]):
+		# The room price already cut the chance of booking. Refusing one well
+		# over fair is a mild mark, the same as a shop. Paying the rate he
+		# chose does not mark the park down.
 		if float(plan["price_ratio"]) > 1.3 and happiness > 0.6:
 			best.refusals += 1
 			_gripes["pricey_room"] = true
