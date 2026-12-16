@@ -55,23 +55,31 @@ var _legs := 0
 var _scan := 0.0
 var _lunge := 0.0
 var _rest := 0.0
-## Surveys shared by every swimmer: (map's graph version, region) -> the
+var _survey_map := 0
+var _survey_reserve := false
+## Every island starts its own graph version counter. Share the current
+## map's surveys by graph version, region and reserve flag. Each holds the
 ## water's `parent` map. A reserve's water is the whole island's lakes, the
 ## same for every swimmer, and a survey of it took about 45 ms (a hitch each
 ## time another swimmer went for its first swim, 2026-12-13). Read only: a
 ## swimmer's `parent` is one of these and is never changed in place.
 static var _surveys := {}
 static var _survey_keys := {}
+static var _surveys_map := 0
 static var _surveys_version := -1
 
 
 func survey(r: int) -> void:
 	var map := Game.map
-	if version == map.graph_version and region == r:
+	var map_id := map.get_instance_id()
+	if _survey_map == map_id and version == map.graph_version and region == r and _survey_reserve == Game.reserve:
 		return
+	_survey_map = map_id
+	_survey_reserve = Game.reserve
 	version = map.graph_version
 	region = r
-	if _surveys_version != version:
+	if _surveys_map != map_id or _surveys_version != version:
+		_surveys_map = map_id
 		_surveys_version = version
 		_surveys.clear()
 		_survey_keys.clear()
@@ -466,7 +474,6 @@ func leave_islet(d: Dinosaur) -> bool:
 	mode = "swim"
 	bank = path[path.size() - 1]
 	trip_version = Game.map.graph_version
-	version = Game.map.graph_version
 	d._route.clear()
 	d.state = Dinosaur.State.RETURN_BANK
 	d._timer = 0.0

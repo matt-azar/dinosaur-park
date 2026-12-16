@@ -14,8 +14,8 @@ extends Node
 ##    for step, and then into a fence it must not pass.
 ## 4. The index: `count_near` and `dinos_near` against a plain loop over every
 ##    animal, at many points and reaches, with and without filters.
-## 5. Water: compare the original survey, then fence its first bank edge
-##    and check that both the parent map and the cached keys are rebuilt.
+## 5. Water: compare the original survey, simulate an island change at
+##    the same graph version and fence a bank. Check parents and keys.
 
 const SurveyRef := preload("res://scripts/water_survey_ref.gd")
 
@@ -58,6 +58,15 @@ func _water() -> void:
 	map.ensure_regions()
 	var ref := SurveyRef.new()
 	_check(ref.compare(map.region_largest, 5), "water survey parents, order or cache differ")
+	# Simulate another island's cached survey with the same version and region.
+	var old_parents := ref.candidate.parent
+	var old_keys := ref.candidate.pool_cells()
+	WaterHabitat._surveys_map = 0
+	ref.candidate._survey_map = 0
+	ref.candidate.survey(map.region_largest)
+	_check(not is_same(old_parents, ref.candidate.parent), "reused another island's water survey")
+	_check(not is_same(old_keys, ref.candidate.pool_cells()), "reused another island's pool cells")
+	_check(ref.matches_survey(), "water survey differs after changing islands")
 	for cell: Vector2i in ref.parent:
 		var bank: Vector2i = ref.parent[cell]
 		var edge := map.edge_between(cell, bank)
