@@ -27,6 +27,7 @@ pub const Action = union(enum) {
     price: @import("prices.zig").Set,
     borrow: u32,
     repay: u32,
+    contract: u32,
 
     pub fn validate(self: Action) !void {
         switch (self) {
@@ -43,7 +44,7 @@ pub const Action = union(enum) {
             .hatch => |r| if (r.species.len == 0 or r.species.len > 128) return error.UnknownSpecies,
             .price => |change| try change.validate(),
             .borrow, .repay => |amount| if (amount == 0) return error.InvalidLoanAmount,
-            .line, .bulldoze, .grass, .staff, .dispatch, .marker, .open => {},
+            .line, .bulldoze, .grass, .staff, .dispatch, .contract, .marker, .open => {},
         }
     }
 };
@@ -151,6 +152,10 @@ fn apply(s: *Simulation, record: Queue.Record) !void {
             event.kind = .staff_changed;
             event.detail = @tagName(req.role);
             event.value = req.count;
+        },
+        .contract => |id| {
+            event.kind = .contracted;
+            event.value = try @import("operations.zig").contract(s, id, record.id);
         },
         .dispatch => |req| {
             event.value = try @import("operations.zig").request(s, req);

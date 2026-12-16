@@ -26,17 +26,14 @@ pub fn team(task: records.Task) ?Role {
     };
 }
 
-fn charge(s: *Simulation, amount: u32, compensation: bool) !bool {
-    if (amount == 0) return true;
+fn charge(s: *Simulation, amount: u32, compensation: bool) !void {
+    if (amount == 0) return;
     const bill = &s.economy.?;
     const line = economy.Line{ .category = if (compensation) .compensation else .staff_work, .amount = amount };
-    bill.check(line) catch |err| switch (err) {
-        error.InsufficientFunds => return false,
-        else => return err,
-    };
+    // Jobs.fix and Jobs.treat use Game.charge, even in the red.
+    try bill.lifetime.check(line);
     bill.record(line, &s.events, s.time.tick, 0);
     if (compensation) s.ops.stats.compensation += amount else s.ops.stats.work_cost += amount;
-    return true;
 }
 
 fn separation(x: f64, z: f64, other_x: f64, other_z: f64) f64 {
@@ -104,6 +101,11 @@ fn send(s: *Simulation, o: *Order) !void {
         d.until = s.time.tick + 5 * HZ;
         return;
     }
+    assign(s, o, a, tile);
+}
+
+fn assign(s: *Simulation, o: *Order, a: *Actor, tile: i32) void {
+    const d = &a.duty;
     d.job = o.work;
     d.job.cell = tile;
     d.phase = .outbound;
@@ -165,12 +167,14 @@ fn concludeAs(s: *Simulation, id: u32, success: bool, guard: ?records.Handle) !v
                 .care => rates.treat_cost,
                 else => 0,
             };
-            if (!try charge(s, amount, false)) return;
+            try charge(s, amount, false);
             switch (o.work.task) {
                 .medical => stats.treated += 1,
                 .security => stats.resolved += 1,
                 .inspect => stats.inspections += 1,
                 .repair => {
+                    const lot = &s.buildings.rows.items[s.buildings.index(o.work.lot).?];
+                    lot.fix();
                     s.ops.billed.fixes += 1;
                     stats.repaired += 1;
                 },
@@ -185,7 +189,7 @@ fn concludeAs(s: *Simulation, id: u32, success: bool, guard: ?records.Handle) !v
                 else => unreachable,
             }
         } else {
-            if (o.urgent()) _ = try charge(s, 1000, true);
+            if (o.urgent()) try charge(s, 1000, true);
             stats.expired += 1;
         }
         release(s, o, success);
@@ -339,11 +343,55 @@ fn issue(s: *Simulation, req: operations.Dispatch) !void {
     s.events.emit(.{ .kind = .urgent, .tick = s.time.tick, .subject = req.subject, .value = id, .detail = @tagName(req.task) });
 }
 
+// Building.can_break and Events._roll_breakdowns. Roll by permanent
+// lot ID so finishing a new building never rerolls its neighbors.
+fn breakdowns(s: *Simulation) !void {
+    const data = s.catalog.?.data();
+    for (s.buildings.rows.items) |*e| {
+        if (e.ready > s.time.tick or e.broken or !e.canBreak(data) or s.ops.repairing(e.id)) continue;
+        var draw = park.world.get().random(e.id, 0x627265616b);
+        if (draw.float() >= e.breakdownRate() * 10 / data.settings.day_length) continue;
+        e.broken = true;
+        s.events.emit(.{ .kind = .breakdown, .tick = s.time.tick, .value = e.id, .detail = e.definition(data).id });
+    }
+}
+
+// As in Staff._assign, a job outside the garage's reach remains open.
+// Never reserve a building or hold up the rest of the queue for it.
+fn maintenance(s: *Simulation) !void {
+    const office = &s.ops;
+    if (office.checked_graph != s.input.graph_version) {
+        office.unreachable_routes.clearRetainingCapacity();
+        office.checked_graph = s.input.graph_version;
+    }
+    for (office.actors.items) |*a| {
+        const d = &a.duty;
+        if (d.post.role != .maintenance or d.phase != .idle or d.base < 0 or d.until > s.time.tick or shifts.reliefDue(s, a)) continue;
+        if (office.orders.items.len >= records.max_orders or office.stats.next_order == std.math.maxInt(u32)) break;
+        for (s.buildings.rows.items) |e| {
+            if (!e.broken or office.repairing(e.id)) continue;
+            const tile = @import("building_site.zig").access(&park.world.get().map, e.definition(s.catalog.?.data()), e.site);
+            if (tile < 0) continue;
+            const key = [2]i32{ d.base, tile };
+            if (office.unreachable_routes.contains(key)) continue;
+            if (!try path(s, a, tile)) {
+                if (office.unreachable_routes.count() < 4096) try office.unreachable_routes.put(s.allocator, key, {});
+                continue;
+            }
+            const id = try operations.request(s, .{ .task = .repair, .lot = e.id });
+            assign(s, office.request(id).?, a, tile);
+            break;
+        }
+    }
+}
+
 fn monitor(s: *Simulation) !void {
     const now = s.time.tick;
     const data = s.catalog.?.data();
     const day = data.settings.day_length;
     const w = park.world.get();
+    if (now % (10 * HZ) == 0) try breakdowns(s);
+    try maintenance(s);
     if (s.buildings.open and s.visits.count() >= 40) {
         var incident = w.random(0, 0x7363656e65);
         for (s.buildings.rows.items) |lot| {

@@ -247,6 +247,7 @@ pub fn inspect(s: *const Simulation, out: *std.Io.Writer) !void {
             if (b.serves) |service| @tagName(service) else "none",
         });
         for (b.also) |service| try out.print(",{s}", .{@tagName(service)});
+        if (e.canBreak(data)) try out.print(" wear={d} broken={}", .{ e.wear, e.broken or s.ops.repairing(e.id) });
         if (e.egg) |egg| try out.print(" egg={s} hatch={d} target={d},{d}", .{ data.species[egg.species].id, egg.due, egg.x, egg.z });
         try out.writeByte('\n');
     }

@@ -20,6 +20,30 @@ pub const Entry = struct {
     ready: u64,
     pair: u32 = 0,
     egg: ?Egg = null,
+    broken: bool = false,
+    // Events._roll_breakdowns reaches its maximum at 100 customers since
+    // the last repair. Wear belongs to the lot even when no crew is hired.
+    wear: u8 = 0,
+
+    pub fn canBreak(e: Entry, data: *const Data) bool {
+        return switch (e.definition(data).kind) {
+            .shop, .tour, .attraction, .resort => true,
+            else => false,
+        };
+    }
+
+    pub fn breakdownRate(e: Entry) f64 {
+        return 0.24 + 0.006 * @as(f64, @floatFromInt(e.wear));
+    }
+
+    pub fn fix(e: *Entry) void {
+        e.broken = false;
+        e.wear = 0;
+    }
+
+    pub fn served(e: *Entry, customers: u8) void {
+        e.wear = @min(100, e.wear +| customers);
+    }
 
     pub fn definition(e: Entry, data: *const Data) *const Building {
         return &data.buildings[e.kind];
@@ -142,6 +166,15 @@ pub const Table = struct {
                 try w.writeInt(u64, egg.due, .little);
             }
         }
+        // Sparse and ordered so old parks and unused lots keep their bytes.
+        var first = true;
+        for (self.rows.items) |e| {
+            if (e.wear == 0 and !e.broken) continue;
+            if (first) try w.writeAll("WEAR");
+            first = false;
+            try w.writeInt(u32, e.id, .little);
+            try w.writeByte(e.wear | (if (e.broken) @as(u8, 128) else 0));
+        }
     }
 
     pub fn restore(a: Allocator, data: *const Data, bytes: []const u8, now: u64, n: usize) !Table {
@@ -188,8 +221,21 @@ pub const Table = struct {
             result.rows.appendAssumeCapacity(e);
             last = e.id;
         }
-        if (in.bufferedLen() != 0 or (result.open and result.count(data, .entrance, now) == 0))
-            return error.InvalidBuildingTable;
+        if (in.bufferedLen() != 0) {
+            if (!std.mem.eql(u8, try in.take(4), "WEAR") or in.bufferedLen() == 0) return error.InvalidBuildingTable;
+            last = 0;
+            while (in.bufferedLen() != 0) {
+                const id = try in.takeInt(u32, .little);
+                const status = try in.takeByte();
+                const e = &result.rows.items[result.index(id) orelse return error.InvalidBuilding];
+                if (id <= last or status == 0 or status & 127 > 100 or e.ready > now or !e.canBreak(data))
+                    return error.InvalidBuilding;
+                e.wear = status & 127;
+                e.broken = status & 128 != 0;
+                last = id;
+            }
+        }
+        if (result.open and result.count(data, .entrance, now) == 0) return error.InvalidBuildingTable;
         result.reschedule(now);
         return result;
     }

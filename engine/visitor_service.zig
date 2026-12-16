@@ -204,6 +204,8 @@ pub fn serve(s: *Simulation, p: *Party, index: usize) !void {
         v.stats.stays += 1;
         load.rooms += p.rooms();
     }
+    if (e.canBreak(data) and p.goal.service != .shelter and (p.goal.service != .room or sale.nights != 0))
+        s.buildings.rows.items[i].served(@popCount(sale.served));
     p.served = sale.served;
     counter.uses += 1;
     v.stats.services += 1;

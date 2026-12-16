@@ -41,7 +41,7 @@ pub fn prepare(s: *Simulation) !void {
         load.* = .{};
         const b = e.definition(data);
         if (b.serves == null and b.also.len == 0 and b.kind != .viewing and b.kind != .shelter) continue;
-        if (s.ops.broken(e.id)) continue;
+        if (e.broken or s.ops.repairing(e.id)) continue;
         if (b.kind == .tour and s.ops.station(e.id) == null) continue;
         if (b.kind == .dome_entrance and (s.buildings.get(e.pair) orelse continue).ready > s.time.tick) continue;
         load.door = @import("construction.zig").door(e, data, s.time.tick);

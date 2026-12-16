@@ -89,7 +89,7 @@ fn resumeWalk(s: *Simulation, ride: Trip) !void {
         if (target.lot != 0) {
             target.cell = -1;
             if (s.buildings.get(target.lot)) |e| {
-                if (e.ready <= s.time.tick and !s.ops.broken(e.id))
+                if (e.ready <= s.time.tick and !e.broken and !s.ops.repairing(e.id))
                     target.cell = @import("building_site.zig").access(m, e.definition(s.catalog.?.data()), e.site);
             }
         } else if (ride.leaving and std.mem.findScalar(i32, &m.gate, target.cell) == null) target.cell = -1;

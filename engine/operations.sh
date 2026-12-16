@@ -66,7 +66,7 @@ JSON
 "$exe" verify "$tmp/cut-end" | grep -F 'checkpoint round trip'
 "$exe" visitors "$tmp/cut-end" >"$tmp/back"
 "$exe" finance "$tmp/cut-end" >"$tmp/refunds"
-python3 - "$tmp" "$ride" <<'PY'
+python3 - "$tmp" "$ride" "$here/data/game.json" <<'PY'
 import json
 from pathlib import Path
 import sys
@@ -100,7 +100,9 @@ for key in ("changes", "commuters", "patrols", "swept", "tended", "surveys", "gu
     assert int(totals[key]) > 0, key
 assert int(totals["boardings"]) > int(totals["bus_staff"])
 assert totals["blocked"] == "0"
-assert int(totals["work_cost"]) == -int(next(rows("accounts", "LIFETIME"))["staff_work"]) == 300
+rates = json.loads(Path(sys.argv[3]).read_text())["settings"]
+charges = int(totals["repaired"]) * rates["fix_cost"] + int(totals["care"]) * rates["treat_cost"]
+assert int(totals["work_cost"]) == -int(next(rows("accounts", "LIFETIME"))["staff_work"]) == charges
 orders = {e["value"]: e["detail"] for e in run if e["kind"] == "requested"}
 assert set(orders.values()) == {"repair", "inspect", "care", "medical", "security"}
 for order, task in orders.items():

@@ -39,6 +39,30 @@ pub fn checkRemoval(s: *const Simulation, h: Handle) !void {
     }
 }
 
+/// Jobs.contract. Zero selects every broken lot. Check every reservation
+/// and the entire bill before reopening even one door.
+pub fn contract(s: *Simulation, id: u32, command: u64) !u32 {
+    if (s.catalog == null) return error.GeneratedParkRequired;
+    var count: u32 = 0;
+    for (s.buildings.rows.items) |e| {
+        if (!e.broken or (id != 0 and e.id != id)) continue;
+        if (s.ops.repairing(e.id)) return error.AlreadyDispatched;
+        count += 1;
+    }
+    if (count == 0) return error.NoBrokenBuildings;
+    const bill = &s.economy.?;
+    const line = @import("economy.zig").Line{ .category = .staff_work, .amount = @as(u64, count) * s.catalog.?.data().settings.contractor_cost };
+    try bill.check(line);
+    if (s.ops.contracted > @as(u64, std.math.maxInt(u64)) - count) return error.AccountLimit;
+    for (s.buildings.rows.items) |*e| {
+        if (e.broken and (id == 0 or e.id == id)) e.fix();
+    }
+    bill.record(line, &s.events, s.time.tick, command);
+    s.ops.stats.work_cost += line.amount;
+    s.ops.contracted += count;
+    return count;
+}
+
 pub fn request(s: *Simulation, req: Dispatch) !u32 {
     const office = &s.ops;
     if (s.catalog == null) return error.GeneratedParkRequired;
@@ -58,8 +82,10 @@ pub fn request(s: *Simulation, req: Dispatch) !u32 {
                 limit = 45 * HZ;
             }
             if (req.task == .repair) {
-                if (s.visits.activeAt(e.id) or s.ops.held(e.id)) return error.BuildingInUse;
-                if (b.kind == .tour or b.kind == .clinic or (b.serves == null and b.kind != .viewing)) return error.InvalidDispatch;
+                if (!e.canBreak(s.catalog.?.data())) return error.InvalidDispatch;
+                // With a real breakdown the crew can work while existing
+                // riders finish the tour or hotel guests keep their rooms.
+                if (!e.broken and (s.visits.activeAt(e.id) or s.ops.held(e.id))) return error.BuildingInUse;
             }
             tile = @import("building_site.zig").access(&park.world.get().map, b, e.site);
             if (tile < 0) return error.InaccessibleBuilding;

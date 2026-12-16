@@ -60,14 +60,14 @@ test "operations staff reductions affect one post, wage and bed and preserve oth
     try ops.validate(s);
 }
 
-test "operations maintenance reserves the building and cannot complete a repair on credit" {
+test "operations maintenance reserves the building and charges finished work even in the red" {
     var f = try Park.init();
     defer f.deinit();
     const s = &f.s;
     try t.expectError(error.InvalidDispatch, s.submit(.{ .dispatch = .{ .task = .security, .lot = 6 } }));
     try t.expectError(error.InvalidDispatch, s.submit(.{ .dispatch = .{ .task = .repair, .lot = 1 } }));
     try s.submit(.{ .dispatch = .{ .task = .repair, .lot = 6 } });
-    try t.expect(s.ops.broken(6));
+    try t.expect(s.ops.repairing(6));
     try t.expectError(error.BuildingInUse, s.submit(.{ .demolish = 6 }));
     try s.step();
     try t.expect(s.ops.orders.items[0].worker != null);
@@ -76,14 +76,13 @@ test "operations maintenance reserves the building and cannot complete a repair 
     try t.expect(s.ops.orders.items[0].helped);
     const till = s.economy.?.cash;
     s.economy.?.cash = 99;
-    s.ops.orders.items[0].deadline = s.time.tick + 200;
-    for (0..200) |_| try s.step();
-    try t.expectEqual(99, s.economy.?.cash);
-    s.economy.?.cash = till;
-    try t.expectEqual(0, s.ops.stats.repaired);
-    try t.expectEqual(0, s.ops.stats.work_cost);
-    try t.expectEqual(1, s.ops.stats.expired);
-    try t.expect(!s.ops.broken(6));
+    while (s.ops.orders.items.len != 0 and s.time.tick < 1900) try s.step();
+    try t.expectEqual(-1, s.economy.?.cash);
+    s.economy.?.cash += till - 99;
+    try t.expectEqual(1, s.ops.stats.repaired);
+    try t.expectEqual(100, s.ops.stats.work_cost);
+    try t.expectEqual(0, s.ops.stats.expired);
+    try t.expect(!s.ops.repairing(6));
     try ops.validate(s);
 }
 
@@ -174,4 +173,38 @@ test "operations demolishing an empty depot preserves the other bus and its ride
     var back = try @import("operation_records.zig").Office.restore(t.allocator, cap.operations, &s.population.?.registry, &s.buildings, s.time.tick, s.input.graph_version);
     defer back.deinit(t.allocator);
     try t.expectEqual(seats, back.find(live).?.duty.seats);
+}
+
+test "wear and closure survive a restart and contractors charge for the complete job" {
+    var f = try Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    const data = s.catalog.?.data();
+    const food = &s.buildings.rows.items[s.buildings.index(6).?];
+    try t.expect(food.canBreak(data));
+    try t.expect(!s.buildings.get(1).?.canBreak(data));
+    try t.expectEqual(0.24, food.breakdownRate());
+    food.served(98);
+    food.served(4);
+    try t.expectEqual(100, food.wear);
+    try t.expectApproxEqAbs(0.84, food.breakdownRate(), 1e-10);
+    food.broken = true;
+    s.buildings.rows.items[s.buildings.index(7).?].broken = true;
+    const saved = try s.checkpoint(t.allocator);
+    defer t.allocator.free(saved);
+    s.deinit();
+    s.* = try sim.Simulation.init(try Capture.parse(saved), t.allocator);
+    try t.expectEqual(100, s.buildings.get(6).?.wear);
+    const cash = s.economy.?.cash;
+    s.economy.?.cash = 1199;
+    try t.expectError(error.InsufficientFunds, s.submit(.{ .contract = 0 }));
+    try t.expect(s.buildings.get(6).?.broken and s.buildings.get(7).?.broken);
+    try t.expectEqual(1199, s.economy.?.cash);
+    s.economy.?.cash = cash;
+    try s.submit(.{ .contract = 0 });
+    try t.expectEqual(cash - 1200, s.economy.?.cash);
+    try t.expect(!s.buildings.get(6).?.broken and !s.buildings.get(7).?.broken);
+    try t.expectEqual(0, s.buildings.get(6).?.wear);
+    try t.expectError(error.NoBrokenBuildings, s.submit(.{ .contract = 6 }));
+    try ops.validate(s);
 }
