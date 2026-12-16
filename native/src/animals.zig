@@ -239,6 +239,25 @@ pub const Dino = extern struct {
 };
 pub const DINO_W: usize = @sizeOf(Dino) / @sizeOf(f64);
 
+/// A newly allocated dinosaur has the same nonzero defaults in either host.
+pub fn defaultDino() Dino {
+    var d = std.mem.zeroes(Dino);
+    d.target = -1.0;
+    d.skip = -1.0;
+    d.growth = 1.0;
+    d.shown = 1.0;
+    d.health = 1.0;
+    d.life = 1.0e9;
+    d.meal = 1.0;
+    d.grow = 1.0;
+    d.starve = 90.0;
+    d.walk = 1.0;
+    d.run = 1.0;
+    d.girth = 1.0;
+    d.struck_t = 100.0;
+    return d;
+}
+
 /// By dinosaur row, like footwork. These are the exhibit's running
 /// observations, separate from the physical row (and its movement checksum).
 /// Only the main thread writes them, in the order guests finish thinking.
@@ -911,20 +930,7 @@ pub const Animals = struct {
         self.watches.items[i] = .{};
         self.footwork.items[i] = .{};
         self.dino_region.items[i] = -1;
-        const d = self.dinoRow(i);
-        d.target = -1.0;
-        d.skip = -1.0;
-        d.growth = 1.0;
-        d.shown = 1.0;
-        d.health = 1.0;
-        d.life = 1.0e9;
-        d.meal = 1.0;
-        d.grow = 1.0;
-        d.starve = 90.0;
-        d.walk = 1.0;
-        d.run = 1.0;
-        d.girth = 1.0;
-        d.struck_t = 100.0;
+        self.dinoRow(i).* = defaultDino();
         return @intCast(i);
     }
     pub fn dinoRemove(self: *Animals, id: i64, owner: u64) void {
