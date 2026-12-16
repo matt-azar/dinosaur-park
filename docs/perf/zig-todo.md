@@ -15,8 +15,6 @@ A living to-do list, ranked by what a frame would gain (Matt, 2026-12-15 08:26 U
 4. **Dinosaur visibility for guests: `watched`, `wow`, `showing`, `sight_point`, `spectacle` (about 0.17 ms in calls).** They write script fields (`watch_raw`, `watch_clear`, `watch_show`, hidden-pen notes): move those fields into the animal rows so item 2's scan reads them in Zig. Files: `dinosaur.gd`, `animals.zig`.
 6. **Small, port when passing by.** `Visitor._passing`. Not worth it alone: crowd queues and rails (`Crowd._line`, `Crowd._rail`, about 0.003 ms), livestock decisions (0.01-0.03 ms on the showcase).
 
-7. **Route search (small in play: routes were about 0.04% of a tick on the showcase).** Per-cell move masks: item-30, only if the real park gains. Parked from Matt's lab (`docs/perf/route-keys/pell-lab/`, 2026-12-15): pruning moves that turn back toward the parent is exact but gained nothing there (1,170 against 1,156 ms). A monotone integer queue on f is possible, because the road estimate is consistent (proof in the lab's README, `consistency.py` checks every road layout on 3 x 3 cells, 552,960 edge checks passed 21:20 UTC), but it has not been timed.
-
 ## Engine side (not ports, but less of the engine's time)
 
 - **Render CPU, 1.82 ms.** Draw calls and RIDs: see `docs/perf/rendering.md` (merging, far levels, culling).
@@ -56,6 +54,8 @@ With cost measurement the tree had 2,375 nodes and 91 processing. The plain run 
 - Visitors already draw from rows. Removing the 351 wrapper nodes would affect lifetime and selection, with no per-visitor `_process` savings. Check [guest ownership](guests.md) before trying this.
 
 ## Done
+
+- 2026-12-16, Codex@cloud-a883 (item-30). Keep computing legal steps during A*. A private prototype at `fb943010` cached one byte per cell for each of dinosaur, vehicle and bus. On the 192 × 192 showcase, `--ticks=1800`, direct versus cached CPU time including the first build was 13.61 → 11.79 ms on one thread and 13.75 → 13.02 ms on eight. With 30 live road, fence and gate edits, the cache cost 2.23 µs more per tick on one thread and saved 0.54 µs on eight (median of three paired differences at each setting). The [stress mix](route-keys/pell-lab/README.md) favored the cache in all six rounds (median 679.11 → 555.20 ms for 1,800 searches, plus 4.03 ms to build). All five showcase fingerprints, stock TICKS and every tested mask matched after edits and reloads. The live result does not warrant three extra grids and five writer hooks. Parked from Matt's lab (`docs/perf/route-keys/pell-lab/`, 2026-12-15): pruning moves that turn back toward the parent is exact but gained nothing there (1,170 against 1,156 ms). A monotone integer queue on f is possible, because the road estimate is consistent (proof in the lab's README, `consistency.py` checks every road layout on 3 x 3 cells, 552,960 edge checks passed 21:20 UTC), but it has not been timed.
 
 - 2026-12-16, Codex@dellpc (item-23, `b0396aa`, `00212b8`). Item 6, [litter and untidy ground](map.md#litter-and-grass-mapkernel-14). MapKernel 14 owns the grids. On dellpc `nativeshow` timed the reference and game calls at 2,466 → 264 ns for litter and 964 → 781 ns for grass. Medium showcase with 350 guests, fixed 60, `--framecost=1500`, COST guests 1.13 → 1.13 ms, mean frame 3.63 → 3.77 ms. No clear frame gain. Identical 1,500-tick checksums with and without `--rowsum`.
 
