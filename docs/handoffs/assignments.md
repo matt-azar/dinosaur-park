@@ -307,7 +307,7 @@ Suits: Grok Build
 **Zig: dinosaur posing (Matt, 2026-12-15 06:48 UTC: "Continue porting hotspots to zig (and anything else that can be practically ported -- I still want to incrementally make more and more of the engine our own)"; 08:26 UTC: yes to posing, then guest thinking, then the park sim glue).** Handoff file: `docs/handoffs/zig-posing.md`. Item 1 of `docs/perf/zig-todo.md`: read it, its rules and its claims first, and tick the item off there when it lands. Both things it waited on are on `dev` now (Codex's hunting animations, [hunting pose sheets](../models.md#hunting-pose-sheets), and grok-26's fence fix), so port the final code. Item 4's visibility fields in `dinosaur.gd` belong to pool-5: if that claim is in `ACTIVE.md`, keep out of those fields. Coordinator review from the diffs.
 
 ### pool-5 · guest thinking in Zig
-State: open
+State: waiting on item-20 (visitor.gd and the guest kernel)
 Suits: Grok Build
 
 Brief and handoff: `docs/handoffs/zig-thinking.md` (written for Grok Build; it is yours). Items 2 and 4 of `docs/perf/zig-todo.md`. A pure port: `TICKS` identical. Coordinator review from the diffs.
