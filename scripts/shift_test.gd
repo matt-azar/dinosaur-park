@@ -36,6 +36,8 @@ func _process(_delta: float) -> void:
 	var st := Game.staff
 	var sh := st.shifts
 	if _frame == 20:
+		# Exercise a spontaneous outing as well as the scripted food stop.
+		sh._rng.seed = 5003
 		Game.research.unlock_all()
 		var lodge: Building = main._place_near("staff_lodge", Game.map.entrance_cell + Vector2i(-10, 20), 40)
 		_check(lodge != null, "a lodge by the landing")
