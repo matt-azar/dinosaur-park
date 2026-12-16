@@ -249,10 +249,12 @@ func gate_between(a: Vector2i, b: Vector2i) -> bool:
 	return (map.road[ia] == 1 and map.road[ib] == 1) or (map.track[ia] == 1 and map.track[ib] == 1)
 
 
-## Dinosaur._may_step.
+## ParkMap.may_step.
 func may_step(a: Vector2i, b: Vector2i) -> bool:
 	if a == b:
 		return true
+	if not map.in_bounds(b):
+		return false
 	if is_walkable(a):
 		return can_step(a, b)
 	return not fenced(a, b)

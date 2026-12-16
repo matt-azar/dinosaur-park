@@ -3574,7 +3574,7 @@ func react_to_owner(at: Vector3) -> bool:
 ## Shifts it a short way without a route (sparring), if the ground allows.
 func nudge(by: Vector3) -> void:
 	var np := position + by
-	if _may_step(cell(), Game.map.world_to_cell(np)):
+	if Game.map.may_step(cell(), Game.map.world_to_cell(np)):
 		body_move(by.x, by.z, _heading)
 
 
@@ -4487,17 +4487,6 @@ const BRAKE := 1.6
 const STRIDE := 0.9
 ## The furthest it goes between looks at where it is heading (meters).
 const STEER := 0.45
-
-
-## One stride from cell `c0` into `c1`. An animal standing where it cannot
-## (a building put up over it) may walk off, but never through a fence.
-func _may_step(c0: Vector2i, c1: Vector2i) -> bool:
-	if c1 == c0:
-		return true
-	var map := Game.map
-	if map.is_walkable(c0):
-		return map.can_step(c0, c1)
-	return not map.fenced(c0, c1)
 
 
 ## Short-range contacts need clear ground even in one connected region, for

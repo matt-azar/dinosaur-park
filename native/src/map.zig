@@ -1002,11 +1002,11 @@ pub const Map = struct {
         if (dx + dz == 1) return self.fenceBetween(ax, az, bx, bz) != FENCE_NONE;
         return self.fenceBetween(ax, az, bx, az) != FENCE_NONE or self.fenceBetween(bx, az, bx, bz) != FENCE_NONE or self.fenceBetween(ax, az, ax, bz) != FENCE_NONE or self.fenceBetween(ax, bz, bx, bz) != FENCE_NONE;
     }
-    /// Dinosaur._may_step: one stride from cell a into cell b. An animal
-    /// standing where it cannot (a building put up over it) may walk off, but
-    /// never through a fence.
+    /// ParkMap.may_step: an animal on ground that has become unwalkable
+    /// may leave it. A recovery step must stay on the map and clear fences.
     pub fn mayStep(self: *const Map, ax: i64, az: i64, bx: i64, bz: i64) bool {
         if (ax == bx and az == bz) return true;
+        if (!self.inBounds(bx, bz)) return false;
         if (self.isWalkable(ax, az)) return self.canStep(ax, az, bx, bz);
         return !self.fenced(ax, az, bx, bz);
     }

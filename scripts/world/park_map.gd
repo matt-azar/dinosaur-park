@@ -1935,6 +1935,12 @@ func can_step(a: Vector2i, b: Vector2i) -> bool:
 	return _k.can_step(a.x, a.y, b.x, b.y) != 0
 
 
+## As can_step, also allowing an animal to leave ground that has become
+## unwalkable. Even there a stride must stay on the map and clear fences.
+func may_step(a: Vector2i, b: Vector2i) -> bool:
+	return _k.may_step(a.x, a.y, b.x, b.y) != 0
+
+
 ## Whether a fence stands between two cells, whatever the ground is: for
 ## neighbors the section between them (any of the four round the shared
 ## corner for a diagonal), and always for cells further apart, which no

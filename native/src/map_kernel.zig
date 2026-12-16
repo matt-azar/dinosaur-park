@@ -339,7 +339,7 @@ pub const MapKernel = struct {
     pub fn vehicleZone(self: *MapKernel, i: i64) i64 {
         return route.zoneOf(self.map(), i);
     }
-    /// Dinosaur._may_step.
+    /// ParkMap.may_step.
     pub fn mayStep(self: *MapKernel, ax: i64, az: i64, bx: i64, bz: i64) i64 {
         return @intFromBool(self.map().mayStep(ax, az, bx, bz));
     }

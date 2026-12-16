@@ -29,6 +29,9 @@ func _check(ok: bool, what: String) -> void:
 func _run() -> void:
 	Game.speed = 0.0
 	Animals.rng.seed = 15
+	var map := Game.map
+	_check(not map.is_walkable(Vector2i.ZERO) and map.may_step(Vector2i.ZERO, Vector2i.RIGHT)
+			and not map.may_step(Vector2i.ZERO, Vector2i.LEFT), "even a step off invalid ground stays on the map")
 	var pen := _pen(12)
 	_check(pen.size.x > 0, "open ground for a pen")
 	if pen.size.x == 0:

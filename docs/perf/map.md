@@ -84,7 +84,7 @@ All are methods of `Map` (`native/src/map.zig`). "Reads" = takes `*const Map`.
 | `canStep(ax, az, bx, bz) bool` | `ParkMap.can_step` | one step of a dinosaur between neighbors (a diagonal needs both side routes open). False for cells further apart |
 | `canStepOrtho(ax, az, bx, bz)` | `ParkMap.can_step_ortho` | |
 | `fenced(ax, az, bx, bz) bool` | `ParkMap.fenced` | a fence between neighbors whatever the ground. True for cells further apart |
-| `mayStep(ax, az, bx, bz) bool` | `Dinosaur._may_step` | a stride: an animal standing where it cannot may walk off, but never through a fence |
+| `mayStep(ax, az, bx, bz) bool` | `ParkMap.may_step` | Walking and nudges may take an animal off invalid ground. Each step must stay on the map and clear fences. |
 | `fenceBetween(ax, az, bx, bz) u8` | `ParkMap.fence_between` | the fence on the shared edge as a state: `FENCE_NONE 0`, `FENCE_BASIC 1`, `FENCE_HIGH 2`. Only for neighbors |
 | fields `fence_h`, `fence_v: []u8` | `fence_h`, `fence_v` with `fence_kind_*` | the same states, indexed as the script's (`z * n + x`, `z * (n + 1) + x`) |
 | `gateBetween(ax, az, bx, bz) bool` | `ParkMap.gate_between` | the edge between neighbors is a gate if a fence stands there: built as one (fields `gate_h`, `gate_v`, written whole by `setGates`) or road on both sides or tour track on both sides (2026-12-13, see Gates in `docs/concepts/map.md`) |
