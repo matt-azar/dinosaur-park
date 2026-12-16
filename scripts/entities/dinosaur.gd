@@ -1357,6 +1357,20 @@ const WATER_STATES := [State.SWIM, State.FISH, State.RETURN_BANK, State.WADE, St
 const WATER_AND_TO := [State.TO_SWIM, State.SWIM, State.FISH, State.RETURN_BANK, State.WADE, State.AMBUSH]
 
 
+## Backing and sidling have the same row speed. Read the actual tick
+## displacement, even on the last step when the walker clears its backoff.
+## The model faces +Z. Ignore sideways slips and small corrections in turns.
+func _pose_speed() -> float:
+	var speed := _speed
+	if speed > 0.0:
+		var dx: float = _k.dget(row, Animals.D_X) - _k.dget(row, Animals.D_PX)
+		var dz: float = _k.dget(row, Animals.D_Z) - _k.dget(row, Animals.D_PZ)
+		var yaw: float = _k.dget(row, Animals.D_PHEADING)
+		if dx * sin(yaw) + dz * cos(yaw) < -0.5 * sqrt(dx * dx + dz * dz):
+			return -speed
+	return speed
+
+
 ## The skeleton's pose and what it kicks up. `adt` is the time to pose it by
 ## (0: leave it as it is).
 func _pose(dt: float, adt: float) -> void:
@@ -1385,7 +1399,7 @@ func _pose(dt: float, adt: float) -> void:
 			model.fishing_pose(_fish_flash - 0.1 if _fish_flash > 0.1 else -1.0)
 		return
 	# A hatchling covers less ground per stride, even below half adult size.
-	var speed_f := _speed * float(data["scale"]) / (float(data["walk_speed"]) * size())
+	var speed_f := (_pose_speed() if adt > 0.0 else _speed) * float(data["scale"]) / (float(data["walk_speed"]) * size())
 	if state in WATER_AND_TO or (water_habitat.mode == "chase" and _in_water()):
 		var wet := _in_water()
 		if water_habitat.mode == "swim" or state == State.FISH or (water_habitat.mode == "chase" and water_habitat.afloat):
@@ -1442,7 +1456,7 @@ func _pose(dt: float, adt: float) -> void:
 	if _fx_t <= 0.0 and Game.fx != null:
 		_fx_t = 0.18
 		var k := size() * maxf(0.7, float(data["bulk"]))
-		if speed_f > 1.3:
+		if absf(speed_f) > 1.3:
 			pass   # no dust from running (Matt, 2026-12-12: it did not look good)
 		elif state == State.DRINK and randf() < 0.35:
 			var fwd := Vector3(sin(yaw), 0, cos(yaw))
