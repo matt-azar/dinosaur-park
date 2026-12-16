@@ -135,7 +135,7 @@ vec3 paintedGround(vec3 base, vec2 p, float material, vec3 cover, float distance
     float sand = smoothstep(0.15,0.85,w.y+0.24*wash);
     base *= 1.0 + (sand-w.y)*(1.0-w.z)*vec3(0.36,0.19,0.32);
     base *= 1.0 + (stone-w.z)*vec3(0.14,0.04,0.24);
-    vec3 fieldTint = vec3(0.18,0.12,0.045)*broad + vec3(0.14,0.105,0.055)*stroke;
+    vec3 fieldTint = vec3(0.18,0.12,0.045)*broad + vec3(0.11,0.081,0.043)*stroke;
     fieldTint *= 1.0-0.38*w.x;
     float detail = (1.0-smoothstep(0.010,0.050,pixel)) *
                    (1.0-smoothstep(28.0,66.0,distanceM));

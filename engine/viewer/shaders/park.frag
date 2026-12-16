@@ -1,5 +1,7 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
+layout(location = 7) flat in vec4 solar;
+layout(location = 8) flat in float warmth;
 #include "sky.glsl"
 #ifdef RECEIVE_SHADOWS
 #define SHADOW_TEXTURE 0
@@ -44,8 +46,8 @@ float cloudBank(vec2 p) {
 
 vec3 daylightSky(vec3 ray, vec3 horizon) {
     vec3 sky = skyGradient(ray, horizon);
-    float s = max(0.0, dot(ray, normalize(vec3(-0.46,0.82,0.34))));
-    vec3 sun = vec3(1.0,0.941,0.847);
+    float s = max(0.0, dot(ray, solar.xyz));
+    vec3 sun = solar.w * mix(vec3(1.0,0.941,0.847),vec3(1,0.66,0.34),warmth);
     sky += sun * (0.18*pow(s,6.0) + 0.35*pow(s,60.0) + smoothstep(0.9993,0.9998,s));
     if (ray.y <= 0.0) return sky;
     vec2 p = ray.xz * (2.6 / (ray.y + 0.16));
@@ -54,6 +56,7 @@ vec3 daylightSky(vec3 ray, vec3 horizon) {
     float coverage = smoothstep(0.51,0.65,cloudBank(p)) * smoothstep(0.0,0.18,ray.y);
     float shade = 0.85 * smoothstep(0.50,0.76,cloudBank(0.90*p));
     vec3 cloud = mix(vec3(246,234,210), vec3(157,154,179), shade)/255.0;
+    cloud *= mix(vec3(0.52,0.58,0.75),mix(vec3(1),vec3(1.08,0.9,0.75),warmth),solar.w);
     return mix(sky, cloud + sun * (0.28*pow(s,8.0)*(1.0-shade)), coverage);
 }
 
@@ -65,7 +68,16 @@ void main() {
     }
 #endif
     if (start < 0.0) {
-        pixel = vec4(daylightSky(normalize(to_eye), haze.rgb), 1.0);
+        vec3 ray = normalize(to_eye);
+        if (cover.x > 0.0 && -ray.y * haze.w > cover.x) {
+            // Ray-plane intersection for the part outside the island. The
+            // bed has already written depth everywhere inside the map.
+            vec3 delta = ray * (cover.x / -ray.y);
+            vec3 sea = lake(worldXZ + delta.xz, 7.0, -delta, haze.rgb, material.y, material.z).rgb;
+            pixel = vec4(applyHaze(sea, -delta, haze, cover.y), 1.0);
+            return;
+        }
+        pixel = vec4(daylightSky(ray, haze.rgb), 1.0);
         return;
     }
     // Do this per fragment so even large faces recede smoothly.
@@ -79,7 +91,7 @@ void main() {
         surface = paintedGround(paint,worldXZ,material.x,cover,length(to_eye),material.z);
     }
 #ifdef RECEIVE_SHADOWS
-    float lit = daylight(to_eye, 0.78);
+    float lit = mix(1.0,daylight(to_eye, solar.y),solar.w);
     surface *= mix(vec3(0.57,0.69,0.81), vec3(1.0), lit);
 #endif
     pixel = vec4(applyHaze(surface, to_eye, haze, start)*opacity, opacity);

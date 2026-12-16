@@ -4,6 +4,8 @@
 #define SHADOW_TEXTURE 3
 #define SHADOW_UNIFORM 1
 #include "sun.glsl"
+layout(location = 9) flat in vec4 solar;
+layout(location = 10) flat in float warmth;
 #include "sky.glsl"
 
 layout(location = 0) in vec3 toEye;
@@ -63,12 +65,13 @@ void main() {
     if (material.normalAmount > 0.0) {
         n = relief(n, mix(vec3(0,0,1), detail.rgb * 2.0 - 1.0, material.normalAmount));
     }
-    vec3 sun = normalize(vec3(-0.46, 0.82, 0.34));
+    vec3 sun = solar.xyz;
     float facing = max(dot(n, sun), 0.0);
-    float lit = daylight(toEye, max(0.0, dot(normalize(worldNormal),sun)));
+    float lit = solar.w * daylight(toEye, max(0.0, dot(normalize(worldNormal),sun)));
     float occlusion = mix(0.48, 1.0, orm.r);
     vec3 bounce = mix(vec3(0.35,0.32,0.40), vec3(0.52,0.65,0.82), 0.5 + 0.5*n.y);
-    vec3 key = vec3(0.91,0.75,0.48) * facing;
+    bounce *= mix(vec3(0.45,0.59,0.76),vec3(1),solar.w);
+    vec3 key = mix(vec3(0.91,0.75,0.48),vec3(1.1,0.58,0.25),warmth) * facing;
     if (kind == 3u) key += vec3(0.16,0.19,0.05) * max(-dot(n,sun),0.0);
     float roughness = max(0.2, orm.g);
     float spec = pow(max(dot(n,normalize(v+sun)),0.0), mix(160.0, 8.0, roughness * roughness));

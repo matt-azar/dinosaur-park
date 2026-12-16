@@ -5,6 +5,7 @@ layout(set = 1, binding = 0, std140) uniform Camera {
     vec4 eye_start;
     vec4 sky_end;
     vec4 details;
+    vec4 sunlight;
 } camera;
 
 layout(location = 0) in vec3 position;
@@ -20,7 +21,12 @@ layout(location = 4) out vec2 worldXZ;
 layout(location = 5) flat out vec3 material;
 layout(location = 6) out vec3 cover;
 
+layout(location = 7) flat out vec4 solar;
+layout(location = 8) flat out float warmth;
+
 void main() {
+    solar = camera.sunlight;
+    warmth = camera.details.w;
     worldXZ = position.xz;
     material = vec3(-1.0, camera.details.xy);
     cover = vec3(0);
@@ -41,6 +47,10 @@ void main() {
         vec3 x = rows[0].xyz, y = rows[1].xyz;
         to_eye = rows[3].xyz + x * (position.x / dot(x,x)) + y * (position.y / dot(y,y));
         gl_Position = vec4(position.xy, 1.0, 1.0);
+        // Continue the open ocean beyond the finite grid on the far plane.
+        // The sky marker carries the sea level in its red channel.
+        worldXZ = camera.eye_start.xz;
+        cover = vec3(camera.eye_start.y - color.r, camera.eye_start.w, 0.0);
         paint = vec3(0.0);
         haze = camera.sky_end;
         start = -1.0;
@@ -61,9 +71,10 @@ void main() {
         material.x = -3.0;
     } else if (!hud && dot(normal, normal) > 0.0) {
         vec3 n = normalize(normal);
-        vec3 sun = normalize(vec3(-0.46, 0.82, 0.34));
+        vec3 sun = solar.xyz;
         vec3 bounce = mix(vec3(0.43, 0.42, 0.50), vec3(0.58, 0.70, 0.84), 0.5 + 0.5 * n.y);
-        vec3 light = bounce + vec3(0.80, 0.63, 0.35) * max(dot(n, sun), 0.0);
+        vec3 light = bounce * mix(vec3(0.45,0.59,0.76),vec3(1),solar.w)
+                   + mix(vec3(0.80,0.63,0.35),vec3(1.04,0.54,0.21),warmth) * solar.w * max(dot(n, sun), 0.0);
         // Vertex colors and the default SDR target both use sRGB values.
         paint *= sqrt(light);
     }

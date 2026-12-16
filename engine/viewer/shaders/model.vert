@@ -15,6 +15,8 @@ layout(std140, set = 1, binding = 0) uniform Camera {
     mat4 mvp;
     vec4 eye_start;
     vec4 sky_end;
+    vec4 details;
+    vec4 sunlight;
 } camera;
 layout(std140, set = 1, binding = 1) uniform Draw {
     uint start;
@@ -64,7 +66,12 @@ void poseLivestock(inout vec3 p, inout vec3 n, vec4 motion, vec3 frame) {
     p.y += abs(sin(a)) * stride * stride * 0.04 + hip * (0.85 * leg - 0.82) * lie;
 }
 
+layout(location = 9) flat out vec4 solar;
+layout(location = 10) flat out float warmth;
+
 void main() {
+    solar = camera.sunlight;
+    warmth = camera.details.w;
     Placed item = items[drawInfo.start + gl_InstanceIndex];
     kind = item.info.x;
     vec3 p = position;

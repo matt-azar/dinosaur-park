@@ -140,7 +140,7 @@ const Scene = struct {
             try land.vertices.append(land.allocator, .{
                 .pos = .{ xy[0], xy[1], 1 },
                 .normal = @splat(0),
-                .color = .{ 0, 0, 0, -2 },
+                .color = .{ @floatCast(m.water_level), 0, 0, -2 },
             });
         }
         const water_start: u32 = @intCast(land.vertices.items.len);
@@ -237,6 +237,13 @@ const Scene = struct {
         const sim_time = self.world.time;
         const seconds = (@as(f64, @floatFromInt(sim_time.tick % (4096 * 15))) + sim_time.alpha()) / 15;
         camera.details = .{ @floatCast(seconds), @floatFromInt(quality), @floatCast(park.world.get().map.cellSize()), 0 };
+        // Reference captures have no park clock or trading day. Preserve the
+        // original daylight for those and use the ledger day on built islands.
+        if (self.world.catalog) |*cat| {
+            const day = @import("economy.zig").dayTicks(cat.data());
+            const phase = (@as(f64, @floatFromInt(sim_time.tick % day)) + sim_time.alpha()) / @as(f64, @floatFromInt(day));
+            @import("viewer/sun.zig").illuminate(&camera, @floatCast(phase));
+        }
         const range = [_]f32{ 0.70, 1, 1.24, 1.55 };
         camera.fog_end = camera.fog_start + (camera.fog_end - camera.fog_start) * range[quality];
         if (self.models) |models| {
@@ -1554,7 +1561,7 @@ pub fn main(init: std.process.Init) u8 {
     run(init) catch |err| {
         std.debug.print("park-view: {s}\n", .{@errorName(err)});
         if (err == error.InvalidArguments)
-            std.debug.print("park-view [--benchmark | --ui-test | --shot | --check | --edit-test | --build-test | --finance-test | --visitors-test | --staff-test | --window-test] FILE|--continue [--save-on-exit] [--threads N] [--save NEW_FILE] [--models PACK|none]\n  --shot requires --output NEW.png [--camera X,Y,Z,DIST,YAW,PITCH] [--ticks N] [--size WxH] [--frames N]\n", .{});
+            std.debug.print("park-view [--benchmark | --ui-test | --shot | --check | --edit-test | --build-test | --finance-test | --visitors-test | --staff-test | --window-test] FILE|--continue [--save-on-exit] [--threads N] [--save NEW_FILE] [--models PACK|none] [--quality low|medium|high|ultra]\n  --shot requires --output NEW.png [--camera X,Y,Z,DIST,YAW,PITCH] [--ticks N] [--size WxH] [--frames N]\n", .{});
         if (err == error.VideoFailed or err == error.WindowFailed) std.debug.print("{s}\n", .{sdl.SDL_GetError()});
         return 1;
     };

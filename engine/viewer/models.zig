@@ -244,7 +244,7 @@ pub const Library = struct {
     pub fn begin(self: *Library, cam: gpu.Camera, focus: Vec, distance: f32, seconds: f64) !void {
         const quality = cam.details[1];
         const span: f32 = if (quality < 1) 0.56 else if (quality < 2) 1 else if (quality < 3) 1.12 else 1.28;
-        self.batch.light = @import("sun.zig").Light.init(cam.eye, focus, distance * span);
+        self.batch.light = @import("sun.zig").Light.directed(cam.eye, focus, distance * span, cam.sunlight[0..3].*);
         self.seconds = seconds;
         self.view = bounds.View.from(cam);
         self.residents = @splat(0);

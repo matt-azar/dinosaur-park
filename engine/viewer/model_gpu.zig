@@ -398,7 +398,7 @@ pub const Batch = struct {
 
     pub fn receive(self: *Batch, cmd: *Commands, pass: *sdl.SDL_GPURenderPass, texture_slot: u32, slot: u32) void {
         sdl.SDL_BindGPUFragmentSamplers(pass, texture_slot, &self.shadow, 1);
-        sdl.SDL_PushGPUFragmentUniformData(cmd, slot, &self.light, @sizeOf(sun.Light));
+        sdl.SDL_PushGPUFragmentUniformData(cmd, slot, &self.light, @offsetOf(sun.Light, "inv_radius"));
     }
 
     pub fn draw(self: *Batch, cmd: *Commands, pass: *sdl.SDL_GPURenderPass, camera: Camera) void {

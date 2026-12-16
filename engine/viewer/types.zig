@@ -13,6 +13,8 @@ pub const Camera = extern struct {
     fog_start: f32,
     sky: [3]f32,
     fog_end: f32,
-    // Simulation seconds, graphics preset, meters per terrain cell, reserved.
+    // Simulation seconds, graphics preset, meters per terrain cell, golden hour.
     details: [4]f32 = .{ 0, 1, 2, 0 },
+    // Unit direction to the light and strength of direct sunlight.
+    sunlight: [4]f32 = .{ -0.46, 0.82, 0.34, 1 },
 };

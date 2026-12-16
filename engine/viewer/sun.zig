@@ -8,32 +8,63 @@ pub const resolution = 2048;
 const sun = geo.unit(.{ -0.46, 0.82, 0.34 });
 const right = geo.unit(geo.cross(.{ 0, 1, 0 }, sun));
 
+fn ramp(a: f32, b: f32, value: f32) f32 {
+    const t = std.math.clamp((value - a) / (b - a), 0, 1);
+    return t * t * (3 - 2 * t);
+}
+
+/// Match the daylight arc of the park clock. Both ends are fully in
+/// twilight so resetting the solar azimuth cannot flip a visible shadow.
+pub fn illuminate(camera: *@import("types.zig").Camera, phase: f32) void {
+    const edge = @min(phase, 1 - phase);
+    const daylight = ramp(0.005, 0.022, edge);
+    const warm = 1 - ramp(0, 0.22, edge);
+    const arc = ramp(@sin(0.022 * std.math.pi), 1, @sin(phase * std.math.pi));
+    const altitude = std.math.degreesToRadians(7 + daylight * (11 + 37 * arc));
+    const yaw = std.math.degreesToRadians(-35 + phase * 180);
+    camera.sunlight = .{ -@sin(yaw) * @cos(altitude), @sin(altitude), @cos(yaw) * @cos(altitude), daylight };
+    camera.details[3] = warm;
+    const sunset = Vec{ 0.98, 0.74, 0.50 };
+    const twilight = Vec{ 0.46, 0.50, 0.62 };
+    for (&camera.sky, sunset, twilight) |*v, gold, blue| {
+        v.* = std.math.lerp(blue, std.math.lerp(v.*, gold, warm), daylight);
+    }
+}
+
 pub const Light = extern struct {
     projection: data.Mat4,
     eye: Vec,
     bias: f32,
+    // CPU-only clipping information follows the fragment uniform.
+    inv_radius: f32,
+    inv_span: f32,
 
     /// The first two matrix rows have unit length divided by radius.
     /// The third maps the full depth span into 0..1. Test the caster
     /// sphere against each axis before spending vertex work on it.
     pub fn covers(self: *const Light, sphere: @import("bounds.zig").Sphere) bool {
         const p = @import("bounds.zig").point(self.projection, sphere.center);
-        const z = sphere.radius * @abs(self.projection[6] / sun[1]);
-        const xy = sphere.radius * @abs(self.projection[0] / right[0]);
+        const z = sphere.radius * self.inv_span;
+        const xy = sphere.radius * self.inv_radius;
         return @max(@abs(p[0]), @abs(p[1])) <= 1 + xy and p[2] >= -z and p[2] <= 1 + z;
     }
 
     pub fn init(eye: Vec, focus: Vec, distance: f32) Light {
+        return directed(eye, focus, distance, sun);
+    }
+
+    pub fn directed(eye: Vec, focus: Vec, distance: f32, direction: Vec) Light {
+        const east = geo.unit(geo.cross(.{ 0, 1, 0 }, direction));
         const radius = @max(12, 1.15 * distance + 6);
         const span = 2 * radius + 96;
-        const up = geo.cross(sun, right);
+        const up = geo.cross(direction, east);
         const texel = 2 * radius / resolution;
-        const x = @round(geo.dot(right, focus) / texel) * texel;
+        const x = @round(geo.dot(east, focus) / texel) * texel;
         const y = @round(geo.dot(up, focus) / texel) * texel;
         var m: data.Mat4 = undefined;
-        for (0..3) |i| m[4 * i ..][0..4].* = .{ right[i] / radius, up[i] / radius, -sun[i] / span, 0 };
-        m[12..16].* = .{ -x / radius, -y / radius, 0.5 + geo.dot(sun, focus) / span, 1 };
-        return .{ .projection = m, .eye = eye, .bias = texel / span };
+        for (0..3) |i| m[4 * i ..][0..4].* = .{ east[i] / radius, up[i] / radius, -direction[i] / span, 0 };
+        m[12..16].* = .{ -x / radius, -y / radius, 0.5 + geo.dot(direction, focus) / span, 1 };
+        return .{ .projection = m, .eye = eye, .bias = texel / span, .inv_radius = 1 / radius, .inv_span = 1 / span };
     }
 };
 
@@ -57,4 +88,20 @@ test "casters touching the edge of the shadow map survive clipping" {
     try std.testing.expect(light.covers(.{ .center = outside, .radius = 1.2 }));
     try std.testing.expect(!light.covers(.{ .center = outside, .radius = 0.5 }));
     try std.testing.expect(!light.covers(.{ .center = geo.add(p, geo.mul(sun, 100)), .radius = 1 }));
+}
+
+test "clock changes solar direction only in full twilight" {
+    const t = std.testing;
+    const orbit = @import("camera.zig").Orbit{ .target = @splat(0), .extent = 256, .distance = 32 };
+    var rise = orbit.camera(1);
+    var set = rise;
+    var noon = rise;
+    illuminate(&rise, 0);
+    illuminate(&set, 1);
+    illuminate(&noon, 0.5);
+    try t.expectEqual(rise.sky, set.sky);
+    try t.expectEqual(0, rise.sunlight[3]);
+    try t.expectEqual(0, set.sunlight[3]);
+    try t.expectApproxEqAbs(@as(f32, 0.81915), noon.sunlight[1], 1e-4);
+    try t.expectEqual(1, noon.sunlight[3]);
 }
