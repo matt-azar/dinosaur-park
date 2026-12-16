@@ -11,3 +11,4 @@ Line format: `- YYYY-MM-DD · name · item and area · files · handoff`
 
 ## Claimed
 - 2026-12-16 · Codex@cloud-6d6f · item-69 Zig simulation commands and events · `engine/{command*,event*,simulation,main,save*,format,view*,edit*,population,clock,island*}.zig`, `engine/viewer/`, `engine/{commands,check,edit,island}.sh`, `engine/README.md`, `docs/zig-engine.md` · `docs/handoffs/engine-commands.md`
+- 2026-12-16 · Codex@cloud-6d6f · item-70 Zig building and construction system · `engine/{construction*,building*,hatch*,dino*,stock*,animal*,main,catalog,simulation,format,command*,event*,save*,view*,edit*,island*,population*,world*,entities*,guest_routes}.zig`, `engine/{viewer,data}/`, `engine/{construction,commands,view,check,resources}.sh`, `engine/examples/`, `engine/README.md`, `docs/zig-engine.md` · `docs/handoffs/engine-construction.md`
