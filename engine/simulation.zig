@@ -170,6 +170,8 @@ pub const Simulation = struct {
             self.dinosaur_stats.add(stats);
             try p.sync(&self.visitors);
             command.activity(self, routes, stats);
+            if (stats.deaths != 0 or tick % (15 * clock.HZ) == 0) @import("construction.zig").refreshStock(self);
+            try @import("construction.zig").tick(self);
         } else {
             // The original DPARK001 fixtures have only guest movement inputs.
             self.visitors.step(clock.TICK);

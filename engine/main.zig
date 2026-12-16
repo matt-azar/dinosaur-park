@@ -20,6 +20,7 @@ const usage =
     \\park commands FILE SCRIPT.json TICKS [--save NEW_FILE]
     \\park events FILE TICKS [--save NEW_FILE]
     \\park edit FILE EDITS.json --save NEW_FILE
+    \\park buildings FILE
     \\park cell FILE X Z
     \\park new SEED [SIZE] [--catalog FILE.json|PACK] --save NEW_FILE
     \\park catalog default|FILE.json|PACK [settings|TABLE ID]
@@ -35,7 +36,7 @@ const usage =
     \\Options after arguments: --threads N, --stats
     \\
 ;
-const Command = enum { commands, events, edit, cell, verify, ground, route, run, pace, inspect, remove };
+const Command = enum { commands, events, edit, buildings, cell, verify, ground, route, run, pace, inspect, remove };
 const Args = []const [:0]const u8;
 const Options = struct {
     args: Args,
@@ -58,7 +59,7 @@ fn options(cmd: Command, args: Args) !Options {
     var pos: usize = 0;
     while (pos < args.len and !std.mem.startsWith(u8, args[pos], "--")) pos += 1;
     const valid = switch (cmd) {
-        .verify => pos == 0,
+        .verify, .buildings => pos == 0,
         .ground, .cell, .commands => pos == 2,
         .route => pos == 3 or pos == 4,
         .run, .edit, .events => pos == 1,
@@ -273,13 +274,14 @@ fn run(init: std.process.Init, out: *Writer) !void {
             for (path) |id| try out.print(" {d}", .{id});
             try out.writeByte('\n');
         },
-        .verify, .run, .pace, .inspect, .remove, .edit, .commands, .events => {
+        .verify, .run, .pace, .inspect, .remove, .edit, .commands, .events, .buildings => {
             if (cmd == .verify and input.kind != .save) {
                 try verify(input, out, init.gpa);
             } else {
                 var s = try Simulation.init(input, init.gpa);
                 defer s.deinit();
                 switch (cmd) {
+                    .buildings => return @import("construction.zig").inspect(&s, out),
                     .commands, .events => {
                         if (s.population == null) return error.CaptureRequired;
                         const count = try int(u32, rest[rest.len - 1]);

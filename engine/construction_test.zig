@@ -1,0 +1,147 @@
+const std = @import("std");
+const t = std.testing;
+const park = @import("park");
+const catalog = @import("catalog.zig");
+const command = @import("command.zig");
+const lots = @import("construction.zig");
+const sim = @import("simulation.zig");
+const capture = @import("format.zig").Capture;
+
+const Fixture = struct {
+    bytes: []u8,
+    s: sim.Simulation,
+
+    fn init() !Fixture {
+        errdefer park.world.shutdown();
+        var data = try catalog.Catalog.defaults(t.allocator);
+        defer data.deinit();
+        const island = try @import("island.zig").create(t.allocator, &data, 12345, 128);
+        errdefer t.allocator.free(island.bytes);
+        return .{ .bytes = island.bytes, .s = try sim.Simulation.init(try capture.parse(island.bytes), t.allocator) };
+    }
+
+    fn deinit(self: *Fixture) void {
+        self.s.deinit();
+        park.world.shutdown();
+        t.allocator.free(self.bytes);
+    }
+};
+
+fn reach(s: *sim.Simulation, to: u64) !void {
+    try s.flush();
+    while (s.time.tick < to) try s.step();
+}
+
+fn open(s: *sim.Simulation) !void {
+    try command.load(s, @embedFile("examples/open.json"));
+    try reach(s, 615);
+}
+
+test "same-tick finishing, first admission gate, access loss and opening controls" {
+    var f = try Fixture.init();
+    defer f.deinit();
+    const s = &f.s;
+    const data = s.catalog.?.data();
+    const map = &park.world.get().map;
+    try t.expectError(error.HeadquartersRequired, s.submit(.{ .build = .{ .type = "entrance", .x = 62, .z = 6 } }));
+    try t.expectError(error.EntranceRequired, s.submit(.{ .open = true }));
+    try command.load(s, @embedFile("examples/open.json"));
+    try reach(s, 29);
+    try t.expectError(error.HatcheryRequired, s.submit(.{ .hatch = .{ .species = "edmontosaurus", .x = 62, .z = 37 } }));
+    try reach(s, 45);
+    try t.expectError(error.ExhibitDinosaurRequired, s.submit(.{ .build = .{ .type = "entrance", .x = 62, .z = 6 } }));
+    try t.expectError(error.HatcheryBusy, s.submit(.{ .demolish = 2 }));
+    try t.expectError(error.HatcheryBusy, s.submit(.{ .relocate = .{ .id = 2, .x = 54, .z = 17 } }));
+    try t.expectEqual(495, s.buildings.get(2).?.egg.?.due);
+    try reach(s, 495);
+    try t.expectEqual(1, s.population.?.registry.count(.dinosaur));
+    try t.expectEqual(12, s.buildings.rows.items.len);
+    try t.expectEqual(615, s.buildings.get(12).?.ready);
+    try t.expectEqual(945, s.buildings.get(2).?.egg.?.due);
+    try t.expectError(error.InvalidEntranceFront, s.submit(.{ .edit = &.{.{ .tool = .remove_path, .x = 64, .z = 12 }} }));
+    try reach(s, 614);
+    try t.expect(!s.buildings.open);
+    try t.expectEqual(-1, map.gate[0]);
+    try t.expectEqual(-1, lots.door(s.buildings.get(6).?, data, s.time.tick));
+    try reach(s, 615);
+    try t.expect(s.buildings.open);
+    try t.expectEqual(1600, map.gate[0]);
+    try t.expect(lots.door(s.buildings.get(6).?, data, s.time.tick) >= 0);
+    try s.submit(.{ .open = false });
+    try t.expect(!s.buildings.open);
+    try s.submit(.{ .open = true });
+    try s.submit(.{ .edit = &.{.{ .tool = .remove_path, .x = 64, .z = 17 }} });
+    try t.expectEqual(-1, lots.door(s.buildings.get(6).?, data, s.time.tick));
+    try s.submit(.{ .edit = &.{.{ .tool = .path, .x = 64, .z = 17 }} });
+    try t.expect(lots.door(s.buildings.get(6).?, data, s.time.tick) >= 0);
+    try t.expectError(error.HeadquartersRequired, s.submit(.{ .demolish = 1 }));
+}
+
+test "failed moves preserve lots, feeder approaches, garden paths and gate reachability" {
+    var f = try Fixture.init();
+    defer f.deinit();
+    const s = &f.s;
+    try open(s);
+    const data = s.catalog.?.data();
+    const before = s.input.graph_version;
+    const original = s.buildings.get(6).?;
+    try t.expectError(error.BuildingSiteBlocked, s.submit(.{ .relocate = .{ .id = 6, .x = 54, .z = 26 } }));
+    try t.expectError(error.BuildingNeedsPath, s.submit(.{ .relocate = .{ .id = 6, .x = 50, .z = 26, .rotation = 2 } }));
+    try t.expectError(error.DuplicateBuilding, s.submit(.{ .build = .{ .type = "park_hq", .x = 48, .z = 6 } }));
+    try t.expectError(error.HiddenBuilding, s.submit(.{ .build = .{ .type = "ruin_tank", .x = 48, .z = 6 } }));
+    try t.expectEqual(before, s.input.graph_version);
+    try t.expectEqualDeep(original, s.buildings.get(6).?);
+    try s.submit(.{ .relocate = .{ .id = 6, .x = 62, .z = 17, .rotation = 1 } });
+    try t.expectEqual(6, s.buildings.at(data, 62, 17).?);
+    try t.expectEqual(null, s.buildings.at(data, 58, 26));
+    try t.expectEqual(1, s.buildings.get(6).?.site.rotation);
+    try t.expectEqual(4, s.population.?.herd.feeders.len);
+    try s.submit(.{ .relocate = .{ .id = 3, .x = 55, .z = 37 } });
+    try t.expectEqual(4, s.population.?.herd.feeders.len);
+    try s.submit(.{ .demolish = 3 });
+    try t.expectEqual(0, s.population.?.herd.feeders.len);
+    try t.expectError(error.NoSuchBuilding, s.submit(.{ .demolish = 3 }));
+    try s.submit(.{ .build = .{ .type = "grand_garden", .x = 72, .z = 8 } });
+    try t.expectError(error.BuildingFootprintMismatch, s.submit(.{ .edit = &.{.{ .tool = .remove_path, .x = 76, .z = 8 }} }));
+    try s.submit(.{ .demolish = 13 });
+    try t.expect(!park.world.get().map.isPath(76, 8));
+    try t.expectEqual(14, s.buildings.next_id);
+}
+
+test "linked dome construction and demolition are atomic" {
+    var f = try Fixture.init();
+    defer f.deinit();
+    const s = &f.s;
+    try open(s);
+    try t.expectError(error.InvalidDomePair, s.submit(.{ .build = .{ .type = "viewing_dome", .x = 50, .z = 33 } }));
+    try t.expectError(error.DomeTooFar, s.submit(.{ .build = .{ .type = "viewing_dome", .x = 75, .z = 48, .door = .{ .x = 49, .z = 26 } } }));
+    try t.expectEqual(13, s.buildings.next_id);
+    try s.submit(.{ .build = .{ .type = "viewing_dome", .x = 51, .z = 36, .door = .{ .x = 51, .z = 26 } } });
+    try t.expectEqual(14, s.buildings.get(13).?.pair);
+    try t.expectEqual(13, s.buildings.get(14).?.pair);
+    try t.expect(park.world.get().map.isBuilt(51, 36));
+    try t.expect(park.world.get().map.isBuilt(51, 26));
+    try s.submit(.{ .demolish = 14 });
+    try t.expectEqual(12, s.buildings.rows.items.len);
+    try t.expect(!park.world.get().map.isBuilt(51, 36));
+    try t.expect(!park.world.get().map.isBuilt(51, 26));
+}
+
+test "a breached exhibit cannot receive a hatchling from an old egg" {
+    var f = try Fixture.init();
+    defer f.deinit();
+    const s = &f.s;
+    try command.load(s, @embedFile("examples/open.json"));
+    try reach(s, 494);
+    try s.submit(.{ .edit = &.{.{ .tool = .remove_fence, .x = 51, .z = 30 }} });
+    try reach(s, 495);
+    try t.expectEqual(0, s.population.?.registry.count(.dinosaur));
+    try t.expectEqual(null, s.buildings.get(2).?.egg);
+    try t.expectEqual(0, s.buildings.count(s.catalog.?.data(), .entrance, 9999));
+    var failed = false;
+    while (s.events.pop()) |e| if (e.kind == .hatch_failed) {
+        try t.expectEqualStrings("ExhibitRequired", e.detail);
+        failed = true;
+    };
+    try t.expect(failed);
+}

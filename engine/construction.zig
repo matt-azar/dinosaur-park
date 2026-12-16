@@ -1,0 +1,243 @@
+//! Buildings are changed only at a tick boundary. Stage the records and
+//! foundation together. Activation and incubation finish on a fixed tick.
+const std = @import("std");
+const park = @import("park");
+const catalog = @import("catalog.zig");
+const records = @import("building_records.zig");
+const site = @import("building_site.zig");
+const hatch = @import("hatch.zig");
+const feed = @import("building_feed.zig");
+const Simulation = @import("simulation.zig").Simulation;
+const Draft = @import("edit.zig").Draft;
+const Table = records.Table;
+const Data = catalog.Data;
+const Site = records.Site;
+
+pub const Build = struct {
+    type: []const u8,
+    x: u16,
+    z: u16,
+    rotation: u8 = 0,
+    door: ?Site = null, // the other end of a viewing dome tunnel
+};
+pub const Move = struct { id: u32, x: u16, z: u16, rotation: u8 = 0 };
+
+pub fn definitions(s: *const Simulation) !*const Data {
+    return if (s.catalog) |*c| c.data() else error.GeneratedParkRequired;
+}
+
+fn canOpen(s: *Simulation, data: *const Data) !void {
+    if (s.buildings.count(data, .hq, s.time.tick) == 0) return error.HeadquartersRequired;
+    const k = s.population.?.herd.kernel;
+    const map = &park.world.get().map;
+    for (k.d_live, 0..) |live, id| {
+        if (live == 0) continue;
+        const d = k.dinoRow(id);
+        if (d.has(park.spatial.DEAD | park.spatial.CARRIED)) continue;
+        const c = map.cellOf(d.x, d.z);
+        const region = if (map.isWater(c.x, c.z)) blk: {
+            const bank = s.population.?.herd.plans[id].home;
+            break :blk if (bank >= 0) map.region[@intCast(bank)] else -1;
+        } else map.regionAt(c.x, c.z);
+        if (map.isExhibit(region)) return;
+    }
+    return error.ExhibitDinosaurRequired;
+}
+
+fn commit(s: *Simulation, draft: *Draft, next: *Table) !void {
+    try draft.publishWith(s, next);
+    std.mem.swap(Table, next, &s.buildings);
+    s.buildings.reschedule(s.time.tick);
+}
+
+pub fn build(s: *Simulation, req: Build) !u32 {
+    const data = try definitions(s);
+    const index = try records.typeIndex(data, req.type);
+    const b = &data.buildings[index];
+    if (b.kind == .dome_entrance or (b.kind == .dome) != (req.door != null)) return error.InvalidDomePair;
+    if (b.kind == .entrance) {
+        const count = s.buildings.count(data, .entrance, records.never);
+        if (count >= 2) return error.EntranceLimit;
+        if (count == 0) try canOpen(s, data);
+    }
+    var next = try s.buildings.copy(s.allocator);
+    defer next.deinit(s.allocator);
+    const loc = Site{ .x = req.x, .z = req.z, .rotation = req.rotation };
+    const id = try next.add(s.allocator, data, index, loc, s.time.tick);
+    var draft = try Draft.init(s);
+    defer draft.deinit();
+    if (b.kind == .dome) {
+        const map = &park.world.get().map;
+        if (!map.isExhibit(map.regionAt(loc.x, loc.z))) return error.ExhibitRequired;
+        const kind = try records.typeIndex(data, "dome_entrance");
+        if (data.buildings[kind].kind != .dome_entrance) return error.InvalidDomePair;
+        const doorway = try next.add(s.allocator, data, kind, req.door.?, s.time.tick);
+        try site.place(&draft.grid, &data.buildings[kind], req.door.?);
+        next.rows.items[next.index(id).?].pair = doorway;
+        next.rows.items[next.index(doorway).?].pair = id;
+    }
+    try site.place(&draft.grid, b, loc);
+    try commit(s, &draft, &next);
+    return id;
+}
+
+pub fn relocate(s: *Simulation, req: Move) !void {
+    const data = try definitions(s);
+    const i = s.buildings.index(req.id) orelse return error.NoSuchBuilding;
+    const e = s.buildings.rows.items[i];
+    const b = e.definition(data);
+    const loc = Site{ .x = req.x, .z = req.z, .rotation = req.rotation };
+    if (std.meta.eql(e.site, loc)) return error.NoChange;
+    if (e.egg != null) return error.HatcheryBusy;
+    if (b.kind == .dome and !e.contains(data, loc.x, loc.z)) {
+        const map = &park.world.get().map;
+        if (!map.isExhibit(map.regionAt(loc.x, loc.z))) return error.ExhibitRequired;
+    }
+    var draft = try Draft.init(s);
+    defer draft.deinit();
+    site.erase(&draft.grid, b, e.site);
+    if (b.kind == .entrance) {
+        const n: usize = draft.grid.h.n;
+        const old: usize = @intCast(site.front(n, b, e.site));
+        var moved = e;
+        moved.site = loc;
+        if (moved.contains(data, @intCast(old % n), @intCast(old / n))) draft.grid.path[old] = 0;
+    }
+    try site.place(&draft.grid, b, loc);
+    var next = try s.buildings.copy(s.allocator);
+    defer next.deinit(s.allocator);
+    next.rows.items[i].site = loc;
+    try commit(s, &draft, &next);
+}
+
+pub fn demolish(s: *Simulation, id: u32) !void {
+    const data = try definitions(s);
+    const i = s.buildings.index(id) orelse return error.NoSuchBuilding;
+    const e = s.buildings.rows.items[i];
+    const b = e.definition(data);
+    if (e.egg != null) return error.HatcheryBusy;
+    var draft = try Draft.init(s);
+    defer draft.deinit();
+    var next = try s.buildings.copy(s.allocator);
+    defer next.deinit(s.allocator);
+    site.erase(&draft.grid, b, e.site);
+    _ = next.rows.orderedRemove(i);
+    if (e.pair != 0) {
+        const pair = next.rows.orderedRemove(next.index(e.pair) orelse return error.InvalidDomePair);
+        site.erase(&draft.grid, pair.definition(data), pair.site);
+    }
+    if (b.kind == .entrance and next.count(data, .entrance, s.time.tick) == 0) {
+        if (s.population.?.registry.count(.guest) != 0) return error.GuestsNeedExit;
+        next.open = false;
+    }
+    if (b.kind == .hq and next.count(data, .entrance, records.never) != 0) return error.HeadquartersRequired;
+    try commit(s, &draft, &next);
+}
+
+pub fn setOpen(s: *Simulation, yes: bool) !void {
+    const data = try definitions(s);
+    if (s.buildings.open == yes) return error.NoChange;
+    if (yes) {
+        if (s.buildings.count(data, .entrance, s.time.tick) == 0) return error.EntranceRequired;
+        try canOpen(s, data);
+    }
+    s.buildings.open = yes;
+}
+
+pub fn incubate(s: *Simulation, req: hatch.Request) !u32 {
+    const data = try definitions(s);
+    const species = try hatch.speciesIndex(data, req.species);
+    var found = false;
+    for (s.buildings.rows.items) |*e| {
+        if (e.ready > s.time.tick or e.definition(data).kind != .hatchery) continue;
+        found = true;
+        if (e.egg != null) continue;
+        try hatch.check(&s.population.?, data, req);
+        const due = s.time.tick + records.incubation(data);
+        if (due > std.math.maxInt(i64)) return error.TickOverflow;
+        e.egg = .{ .species = @intCast(species), .x = req.x, .z = req.z, .due = due };
+        s.buildings.next_due = @min(s.buildings.next_due, due);
+        return e.id;
+    }
+    return if (found) error.HatcheryBusy else error.HatcheryRequired;
+}
+
+pub fn refreshStock(s: *Simulation) void {
+    const data = definitions(s) catch return;
+    feed.refreshStock(&park.world.get().map, &s.population.?.herd, data, s.buildings.rows.items, s.time.tick);
+}
+
+/// Batch simultaneous completions into one map update. The host sees
+/// building and hatch events before commands scheduled for this same tick.
+pub fn tick(s: *Simulation) !void {
+    const now = s.time.tick;
+    if (s.buildings.next_due > now) return;
+    const data = try definitions(s);
+    const first_gate = s.buildings.count(data, .entrance, now - 1) == 0;
+    for (s.buildings.rows.items) |e| {
+        if (e.ready != now) continue;
+        var draft = try Draft.init(s);
+        defer draft.deinit();
+        try draft.publish(s);
+        break;
+    }
+    for (s.buildings.rows.items) |*e| {
+        if (e.ready == now) s.events.emit(.{ .tick = now, .kind = .completed, .value = e.id, .detail = e.definition(data).id });
+        const egg = e.egg orelse continue;
+        if (egg.due > now) continue;
+        const species = data.species[egg.species].id;
+        const h = hatch.spawn(&s.population.?, data, .{ .species = species, .x = egg.x, .z = egg.z }) catch |err| {
+            if (err == error.OutOfMemory) return err;
+            s.events.emit(.{ .tick = now, .kind = .hatch_failed, .value = e.id, .detail = @errorName(err) });
+            e.egg = null;
+            continue;
+        };
+        e.egg = null;
+        refreshStock(s);
+        s.events.emit(.{ .tick = now, .kind = .hatched, .value = e.id, .detail = species, .subject = h });
+    }
+    s.buildings.reschedule(now);
+    if (first_gate and s.buildings.count(data, .entrance, now) != 0) {
+        canOpen(s, data) catch |err| {
+            s.events.emit(.{ .tick = now, .kind = .park_closed, .detail = @errorName(err) });
+            return;
+        };
+        s.buildings.open = true;
+        s.events.emit(.{ .tick = now, .kind = .park_opened });
+    }
+}
+
+/// Current, reachable path for service. A player can restore it by
+/// reconnecting a path, without replacing the venue or losing its ID.
+pub fn door(e: records.Entry, data: *const Data, now: u64) i32 {
+    if (now < e.ready) return -1;
+    const m = &park.world.get().map;
+    const id = site.access(m, e.definition(data), e.site);
+    if (id < 0 or m.reach[@intCast(id)] == 0) return -1;
+    return id;
+}
+
+pub fn inspect(s: *const Simulation, out: *std.Io.Writer) !void {
+    const data = try definitions(s);
+    const m = &park.world.get().map;
+    const table = &s.buildings;
+    const now = s.time.tick;
+    try out.print("BUILDINGS tick={d} count={d} open={} next_id={d} gates={d},{d} feeder_sides={d} release_gates={d}\n", .{
+        now, table.rows.items.len, table.open, table.next_id, m.gate[0], m.gate[1], s.population.?.herd.feeders.len, s.population.?.herd.stock.feeders.len,
+    });
+    for (table.rows.items) |e| {
+        const b = e.definition(data);
+        const w, const d = e.size(data);
+        try out.print("LOT id={d} type={s} x={d} z={d} rotation={d} width={d} depth={d} ready={d} complete={} access={d} connected={} pair={d} service={s}", .{
+            e.id,                                                  b.id, e.site.x, e.site.z, e.site.rotation, w, d, e.ready, e.ready <= now, site.access(m, b, e.site), door(e, data, now) >= 0, e.pair,
+            if (b.serves) |service| @tagName(service) else "none",
+        });
+        for (b.also) |service| try out.print(",{s}", .{@tagName(service)});
+        if (e.egg) |egg| try out.print(" egg={s} hatch={d} target={d},{d}", .{ data.species[egg.species].id, egg.due, egg.x, egg.z });
+        try out.writeByte('\n');
+    }
+}
+
+test {
+    _ = @import("construction_test.zig");
+}

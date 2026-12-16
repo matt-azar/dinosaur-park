@@ -5,12 +5,18 @@ const std = @import("std");
 const edit = @import("edit.zig");
 const entities = @import("entities.zig");
 const events = @import("events.zig");
+const construction = @import("construction.zig");
 const Simulation = @import("simulation.zig").Simulation;
 
 pub const Action = union(enum) {
     edit: []const edit.Action,
     remove: entities.Handle,
     marker: i64,
+    build: construction.Build,
+    relocate: construction.Move,
+    demolish: u32,
+    hatch: @import("hatch.zig").Request,
+    open: bool,
 
     pub fn validate(self: Action) !void {
         switch (self) {
@@ -19,7 +25,13 @@ pub const Action = union(enum) {
                 for (batch) |action| if (!std.math.isFinite(action.amount)) return error.InvalidTerrainAmount;
             },
             .remove => |handle| if (handle.generation == 0) return error.InvalidHandle,
-            .marker => {},
+            .build => |r| {
+                if (r.type.len == 0 or r.type.len > 128 or r.rotation > 3 or (r.door != null and r.door.?.rotation > 3)) return error.InvalidBuildingSite;
+            },
+            .relocate => |r| if (r.rotation > 3 or r.id == 0) return error.InvalidBuildingSite,
+            .demolish => |id| if (id == 0) return error.NoSuchBuilding,
+            .hatch => |r| if (r.species.len == 0 or r.species.len > 128) return error.UnknownSpecies,
+            .marker, .open => {},
         }
     }
 };
@@ -61,7 +73,33 @@ fn apply(s: *Simulation, record: Queue.Record) !void {
             event.subject = handle;
             const p = if (s.population) |*p| p else return error.CaptureRequired;
             if (!try p.remove(&s.visitors, handle)) return error.StaleHandle;
+            if (handle.kind == .dinosaur) construction.refreshStock(s);
             event.kind = .removed;
+        },
+        .build => |r| {
+            const id = try construction.build(s, r);
+            event.kind = .building_started;
+            event.value = id;
+            event.detail = s.buildings.get(id).?.definition(s.catalog.?.data()).id;
+        },
+        .relocate => |r| {
+            try construction.relocate(s, r);
+            event.kind = .relocated;
+            event.value = r.id;
+        },
+        .demolish => |id| {
+            try construction.demolish(s, id);
+            event.kind = .demolished;
+            event.value = id;
+        },
+        .hatch => |r| {
+            event.kind = .incubating;
+            event.value = try construction.incubate(s, r);
+            event.detail = s.catalog.?.data().speciesById(r.species).?.id;
+        },
+        .open => |yes| {
+            try construction.setOpen(s, yes);
+            event.kind = if (yes) .park_opened else .park_closed;
         },
         .marker => |value| {
             event.kind = .marker;

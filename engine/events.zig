@@ -9,6 +9,15 @@ pub const Kind = enum {
     rejected,
     marker,
     landscape,
+    building_started,
+    completed,
+    relocated,
+    demolished,
+    incubating,
+    hatched,
+    hatch_failed,
+    park_opened,
+    park_closed,
     removed,
     guest_routes,
     meal,
@@ -29,7 +38,7 @@ pub const Event = struct {
     id: u64 = 0,
     subject: ?Handle = null,
     value: i64 = 0,
-    /// Borrowed static text such as @errorName(err) or @tagName(tool).
+    /// Static text or an ID owned by the current catalog.
     detail: []const u8 = "",
 };
 

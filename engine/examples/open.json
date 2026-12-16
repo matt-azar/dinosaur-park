@@ -1,0 +1,27 @@
+[
+  {"tick":0,"action":{"edit":[
+    {"tool":"level","x":44,"z":5,"width":40,"depth":49,"amount":2},
+    {"tool":"clear","x":49,"z":30,"width":30,"depth":22},
+    {"tool":"level","x":68,"z":42,"width":6,"depth":4,"amount":-1},
+    {"tool":"path","x":64,"z":12,"depth":16},
+    {"tool":"path","x":49,"z":28,"width":30},
+    {"tool":"fence","x":49,"z":30,"axis":"x","length":30},
+    {"tool":"fence","x":49,"z":52,"axis":"x","length":30},
+    {"tool":"fence","x":49,"z":30,"axis":"z","length":22},
+    {"tool":"fence","x":79,"z":30,"axis":"z","length":22}
+  ]}},
+  {"tick":0,"action":{"build":{"type":"park_hq","x":54,"z":9}}},
+  {"tick":0,"action":{"build":{"type":"hatchery","x":57,"z":14}}},
+  {"tick":0,"action":{"build":{"type":"herbivore_feeder","x":58,"z":36}}},
+  {"tick":0,"action":{"build":{"type":"viewing_platform","x":60,"z":29,"rotation":2}}},
+  {"tick":0,"action":{"build":{"type":"viewing_platform","x":68,"z":29,"rotation":2}}},
+  {"tick":45,"action":{"hatch":{"species":"edmontosaurus","x":62,"z":37}}},
+  {"tick":50,"action":{"build":{"type":"food_stand","x":58,"z":26}}},
+  {"tick":50,"action":{"build":{"type":"drinks_stand","x":61,"z":27}}},
+  {"tick":50,"action":{"build":{"type":"restroom","x":68,"z":26}}},
+  {"tick":50,"action":{"build":{"type":"picnic_area","x":71,"z":26}}},
+  {"tick":50,"action":{"build":{"type":"souvenir_shop","x":54,"z":26}}},
+  {"tick":50,"action":{"build":{"type":"playground","x":74,"z":25}}},
+  {"tick":495,"action":{"build":{"type":"entrance","x":62,"z":6}}},
+  {"tick":495,"action":{"hatch":{"species":"thescelosaurus","x":71,"z":35}}}
+]
