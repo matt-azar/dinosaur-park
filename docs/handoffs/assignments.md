@@ -125,7 +125,7 @@ Ranked, top first (coordinator, 2026-12-15 19:00 UTC). Ids `item-N` and the olde
 ### item-68 · Zig dynamic world editing
 State: claimed 2026-12-16 · Codex@cloud-6d6f
 
-Matt requested step 4 of the standalone engine work on December 16. Edit terrain, paths, roads, boundaries and scenery while the standalone world is loaded. Validate operations, invalidate derived data and stale routes, and persist the changes. Test navigation, invalid inputs, graphics and save round trips. Run standalone and game regression checks. Start in `engine/{edit*,world*,main,format,simulation,save*,guests,guest_routes,dinos,stock,island*,population*,behavior*,routes,entities,view*}.zig`, `engine/{viewer,generation}/`, `engine/edit.sh`, `engine/README.md`, `docs/zig-engine.md`. Handoff in `docs/handoffs/engine-edit.md`.
+Matt requested step 4 of the standalone engine work on December 16. Edit terrain, paths, roads, boundaries and scenery while the standalone world is loaded. Validate operations, invalidate derived data and stale routes, and persist the changes. Test navigation, invalid inputs, graphics and save round trips. Run standalone and game regression checks. Start in `engine/{edit*,world*,main,format,simulation,save*,guests,guest_routes,dinos,stock,island*,population*,behavior*,routes,entities,view*}.zig`, `engine/{viewer,generation}/`, `engine/edit.sh`, `engine/README.md`, `docs/zig-engine.md`, `engine/view.sh`. Handoff in `docs/handoffs/engine-edit.md`.
 
 ### item-67 · Zig island generation
 State: claimed 2026-12-16 · Codex@cloud-6d6f
