@@ -63,7 +63,7 @@ inline fn inf3() gd.Vector3 {
 }
 
 pub const AnimalKernel = struct {
-    pub const VERSION: i64 = 12;
+    pub const VERSION: i64 = 13;
 
     recs: gd.PackedFloat64Array,
     plans: gd.PackedInt32Array,
@@ -719,6 +719,11 @@ pub const AnimalKernel = struct {
         if (a.stockAt(row)) |s| a.stockNear(@intCast(row), s, r, @intCast(@max(1, most)), &self.scratch);
         return self.rowsOut();
     }
+    /// Enclosed swimming water, in order, as (cell, cell toward shore).
+    pub fn waterSurvey(self: *AnimalKernel, region: i64, wild: i64) gd.PackedInt32Array {
+        @import("water_survey.zig").survey(Ground.now().m, region, wild != 0, &self.scratch);
+        return self.rowsOut();
+    }
     /// animals.zig `findWater`: the index of the shore cell it will drink at, or -1.
     pub fn stockFindWater(_: *AnimalKernel, row: i64, bad_x: i64, bad_z: i64) i64 {
         const a = the();
@@ -985,6 +990,7 @@ pub const AnimalKernel = struct {
         gd.registerMethod(AnimalKernel, n, "stock_ok", stockOk);
         gd.registerMethod(AnimalKernel, n, "stock_kin", stockKin);
         gd.registerMethod(AnimalKernel, n, "stock_near", stockNear);
+        gd.registerMethod(AnimalKernel, n, "water_survey", waterSurvey);
         gd.registerMethod(AnimalKernel, n, "stock_find_water", stockFindWater);
         gd.registerMethod(AnimalKernel, n, "dino_find_water", dinoFindWater);
         gd.registerMethod(AnimalKernel, n, "drink_edge", drinkEdge);
