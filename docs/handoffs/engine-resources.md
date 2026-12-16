@@ -4,7 +4,7 @@ Status: open
 
 ## Done
 
-Codex@cloud-6d6f claimed item-65 in `8a9eda15`. Added a verified DPASSET1 resource store and tests for stable, typed access.
+Codex@cloud-6d6f claimed item-65 in `8a9eda15`. `b36bd572` implements the verified DPASSET1 resource store. Subagent pack_builder implemented the deterministic pack writer and filesystem tests.
 
 ## Measured
 
@@ -16,7 +16,7 @@ One immutable owned pack keeps asset views valid until shutdown. Validate at ope
 
 ## Tests
 
-All five Zig loader tests passed, including every truncation of a small pack and allocator failure injection. The game baseline passed 18/18.
+All 11 Zig loader and builder tests passed, including symlink refusal, byte order, exact payloads, every truncation of a small pack and allocation failure injection. The game baseline passed 18/18.
 
 ## Left
 
