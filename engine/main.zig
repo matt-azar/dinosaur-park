@@ -84,13 +84,7 @@ fn advance(s: *Simulation, cmd: Command, args: Args) !void {
     if (fps == 0 or fps > 1000) return error.InvalidArguments;
     const frames = @as(u64, fps) * try int(u32, args[1]);
     try s.time.setSpeed(try int(u8, args[2]));
-    var previous: u64 = 0;
-    for (0..frames) |i| {
-        // Differences of cumulative timestamps avoid rounding every frame up.
-        const now: u64 = @intCast((@as(u128, i + 1) * std.time.ns_per_s + fps - 1) / fps);
-        try s.frame(now - previous);
-        previous = now;
-    }
+    for (0..frames) |i| try s.frame(sim.frameDuration(i, fps));
 }
 
 fn report(s: *Simulation, out: *Writer, alloc: std.mem.Allocator) !void {
@@ -223,6 +217,7 @@ pub fn main(init: std.process.Init) u8 {
 
 test {
     _ = format;
+    _ = sim;
     _ = @import("world.zig");
     _ = routes;
     _ = guests;

@@ -152,7 +152,7 @@ const Scene = struct {
             const elapsed = now - previous;
             previous = now;
             if (!try self.events(@min(0.1, @as(f32, @floatFromInt(elapsed)) * 1e-9))) break;
-            try self.world.frame(if (mode == .window_test) 33_333_334 else elapsed);
+            try self.world.frame(if (mode == .window_test) sim.frameDuration(frames, 30) else elapsed);
             var w: c_int = 0;
             var h: c_int = 0;
             if (!sdl.SDL_GetWindowSizeInPixels(window, &w, &h)) return error.NoWindowSize;
@@ -207,8 +207,9 @@ const Scene = struct {
         _ = try self.key(sdl.SDLK_H);
         _ = try self.key(sdl.SDLK_1);
         const tick = self.world.time.tick;
-        for (0..60) |_| try self.world.frame(16_666_667);
-        if (self.world.time.tick != tick + 15) return error.ClockMismatch;
+        const phase = self.world.time.phase;
+        for (0..60) |i| try self.world.frame(sim.frameDuration(i, 60));
+        if (self.world.time.tick != tick + 15 or self.world.time.phase != phase) return error.ClockMismatch;
         try self.draw(true);
         try self.renderer.readback(a);
         const motion = changed(a, b);

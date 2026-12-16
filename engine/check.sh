@@ -1,11 +1,16 @@
 #!/usr/bin/env bash
-# Integration tests on one or more freshly captured parks. No Godot or GPU.
+# Integration tests on fresh captures. The optional viewer uses software Vulkan.
 set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+viewer=
+if [[ ${1:-} == --viewer ]]; then
+    viewer=${PARK_VIEW_EXE:-$here/view.sh}
+    shift
+fi
 if [[ $# == 0 ]]; then
-    echo "Usage: engine/check.sh demo.park [showcase.park …]" >&2
+    echo "Usage: engine/check.sh [--viewer] demo.park [showcase.park …]" >&2
     exit 2
 fi
-here=$(cd "$(dirname "$0")" && pwd)
 if [[ -n ${PARK_EXE:-} ]]; then
     exe=$PARK_EXE
 else
@@ -46,7 +51,7 @@ for input in "$@"; do
     cmp "$work/all" "$work/copy"
 
     # Printing a simulation digest omits the current speed and pause flag.
-    "$exe" run "$input" 300 >"$work/exact"
+    "$exe" run "$input" 300 --save "$work/exact-save" >"$work/exact"
     for hz in 30 60 144; do
         for speed in 1 2 4; do
             "$exe" pace "$input" "$hz" "$((20/speed))" "$speed" >"$work/timed"
@@ -59,6 +64,18 @@ for input in "$@"; do
     "$exe" inspect "$work/frozen" | grep 'paused=true'
     "$exe" pace "$work/frozen" 60 20 1 >"$work/resumed"
     cmp "$work/exact" "$work/resumed"
+
+    if [[ -n $viewer ]]; then
+        # Unpause in the viewer. Check both the simulation and the exact
+        # fractional clock carried between the two processes.
+        "$viewer" --check "$work/frozen" --threads 4 --save "$work/drawn"
+        "$exe" run "$input" 15 --save "$work/stepped" >/dev/null
+        cmp "$work/drawn" "$work/stepped"
+        "$exe" run "$work/drawn" 285 --save "$work/continued" >/dev/null
+        cmp "$work/exact-save" "$work/continued"
+        "$viewer" --window-test "$work/drawn" --save "$work/window"
+        "$exe" verify "$work/window"
+    fi
 
     # Corruption, invalid arguments, stale lifetimes and existing output files.
     head -c 128 "$work/all" >"$work/short"

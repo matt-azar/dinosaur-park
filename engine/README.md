@@ -78,8 +78,11 @@ Use trusted captures. SHA-256 detects accidental damage and does not authenticat
 
 ```bash
 engine/check.sh "$out/demo.park" "$out/showcase.park"
+engine/check.sh --viewer "$out/demo.park" "$out/showcase.park"
 engine/view.sh --check "$out/showcase.park"
 engine/view.sh --window-test "$out/demo.park"
 ```
 
-The first command compares complete 12,500-tick saves before and after a restart with different thread counts. It also exercises pacing, pause, corruption, stale entity IDs and file protection. Set `PARK_EXE` to test a prebuilt CLI. The two viewer commands use offscreen SDL and software Vulkan. They check rendered pixels and a hidden, resized swapchain without writing images.
+The first command compares complete 12,500-tick saves before and after a restart with different thread counts. It also exercises pacing, pause, corruption, stale entity IDs and file protection. Set `PARK_EXE` to test a prebuilt CLI.
+
+Add `--viewer` to check that opening a paused save in the viewer, advancing one second and continuing in the CLI produces exactly the same file as stepping in the CLI alone. This also runs both viewer checks shown individually above. They use offscreen SDL and software Vulkan to check rendered pixels and a hidden, resized window without writing images. Set `PARK_VIEW_EXE` to use a prebuilt viewer in an environment already configured for offscreen rendering.

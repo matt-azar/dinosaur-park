@@ -14,6 +14,28 @@ const save = @import("save.zig");
 const Allocator = std.mem.Allocator;
 const Sha256 = std.crypto.hash.sha2.Sha256;
 
+/// Synthetic frames for the CLI and offscreen viewer. Subtract successive
+/// timestamps rounded up to whole nanoseconds. Each second totals exactly
+/// one billion nanoseconds, even at rates such as 60 or 144 Hz.
+pub fn frameDuration(index: u64, fps: u32) u64 {
+    std.debug.assert(fps != 0);
+    const start = (index % fps) * std.time.ns_per_s + fps - 1;
+    return (start + std.time.ns_per_s) / fps - start / fps;
+}
+
+test "a second of synthetic frames preserves a saved phase next to a tick boundary" {
+    const phase = 999_999_995;
+    for ([_]u32{ 24, 30, 59, 60, 144, 1000 }) |fps| {
+        for ([_]u8{ 1, 2, 4 }) |speed| {
+            var time = clock.Clock{ .phase = phase, .speed = speed };
+            var due: u32 = 0;
+            for (0..fps) |index| due += try time.frame(frameDuration(index, fps));
+            try std.testing.expectEqual(@as(u32, clock.HZ * speed), due);
+            try std.testing.expectEqual(phase, time.phase);
+        }
+    }
+}
+
 /// Each host calls park.world.shutdown() after its last simulation and search.
 pub fn loadMap(input: format.Capture, alloc: Allocator) !void {
     const w = park.world.get();
