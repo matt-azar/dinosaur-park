@@ -85,7 +85,9 @@ On this tree, before rebasing onto the later `dev` (AnimalKernel 13 and GuestKer
 
 Logs are under `/home/mja/.cache/dinopark-agents/tmp/grok/dinopark-tests/`. Two earlier failures are obsolete: `staffbustest` before the fence inset, and `bustest` / `busfencetest` while rails followed the lane.
 
-The full suite runs after the rebase, on the library rebuilt for that `dev`, and is recorded in the commit that ends the item.
+After rebasing onto `5a256c1c` and rebuilding ReleaseFast (`AnimalKernel` 13, `GuestKernel` 6, `MapKernel` 12), the same two commands passed again: quick tier 18 of 18 in 1 min 45 s (`run.4JkQ5X`), and the named tests 12 of 12 in 2 min 22 s (`run.K0jMr9`). `nativeshow` matched the mesh.
+
+The full suite runs on that tree and is recorded in the commit that ends the item.
 
 ## Left
 
@@ -93,7 +95,7 @@ The full suite runs after the rebase, on the library rebuilt for that `dev`, and
 2. The demo service road beside the herbivore pen stays three cells wide where the fence between z=17 and z=18 blocks the fourth cell. The pen is (110, 18)–(126, 38) with the park center at 128. The spur near (109, 28) may have gained a cell on the pen side. Bulldoze still takes a narrow road a cell at a time, and `_lane_for` still drives it.
 3. `scripts/ui/hud.gd` still says "A two-lane road, three tiles wide." The Road tool hint in `build_tool.gd` already says four tiles. The Ask Dave claim had that file when this item started, so the sentence was left.
 4. `scripts/exhibit.gd` line 223 still says a road is three cells wide. The count itself is every road cell once buses run, and `track_mid` once a tour exists. The file was unclaimed. It was left so this item stayed inside its claim.
-5. `docs/concepts/movement.md` still describes three-cell roads and three-cell bridges. Item-40 claims that file (`dinosaur-navigation.md`). `docs/perf/map.md` in this item already says MapKernel 12. Check `docs/native.md` and `docs/orientation.md` after the rebase: they said MapKernel 11 while item-37 held them.
+5. `docs/concepts/movement.md` still describes three-cell roads and three-cell bridges. Item-40 claims that file (`dinosaur-navigation.md`). `docs/native.md`, `docs/orientation.md` and `docs/perf/map.md` say MapKernel 12.
 6. MapKernel is 12 after this item. Item-36's walls note says the unpushed try used 12, so the next bump is 13. Item-36 also lists `map.zig` and `movement.md`, and item-40 claims both. pool-8 lists `route.zig`, which item-40 also claims. This item did not edit `route.zig`.
 7. `--seats=doors` in `scripts/guest_tests.gd` looks for a north-south road core with no road two cells to either side. A four-cell road has no such cell, so the probe falls back to `LANDING + (0, 13)`. Item-37 claims `guest_tests.gd`.
 8. The browser build still has the old save version. Rebuild it with `tools/web/build.sh` when the desktop release goes out. This item did not run that script.
