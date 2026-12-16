@@ -29,9 +29,11 @@ The baseline quick tier passed 18/18. All 15 watcher tests passed, including sim
 
 On a clean cache the first import through `tools/setup.sh` and the menu check passed. Before the font change that import produced 44 script errors. The updated tree passed `tools/test/run_all.sh -q` (18/18) and animal, swim, scroll, Ask Dave, exhibit and sight tests (7/7). Native checks matched all 1,500 routes including expansion counts. The quick tier with the six-crossing migration and the corrected fence timer passed 18/18 in 3 min 58 s.
 
+The updated order at `17b0836f` passed 128/128 in 25 min 18 s with stable inputs (key `dcf782680e26f664`). The final log gap was one second. All 128 times in `tools/test/durations.txt` matched the report.
+
 ## Left
 
-Finish integration tests and consolidation. Update the two physical hosts after the repository work.
+Record the additional release and standalone replay results and fold the handoffs. The installed copies of the tools need a separate refresh.
 
 ## Note from the coordinator (2026-12-16 05:48 UTC)
 
