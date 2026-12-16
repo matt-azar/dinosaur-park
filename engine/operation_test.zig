@@ -564,3 +564,38 @@ test "a fatality while fleeing compensates once, promotes the surviving partner 
     try t.expectEqual(1, s.visits.stats.departures);
     try ops.validate(s);
 }
+
+test "an off-duty visit earns the posted price once across a save during the stay" {
+    var f = try Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    const entry = s.buildings.get(6).?;
+    const key = entry.definition(s.catalog.?.data()).id;
+    try s.submit(.{ .price = .{ .key = key, .value = 47 } });
+    const till = s.economy.?.cash;
+    const prior = s.visits.stats.spent;
+    const paid = s.ops.services.outing_sales;
+    const a = s.ops.at(18, 0).?;
+    const roster = @import("staff_roster.zig");
+    const door = roster.door(s, entry.id);
+    const h = try s.population.?.registry.create(.staff, .{ .role = .commuter, .number = roster.number(a.duty.post, a.duty.shift ^ 1) });
+    const walk = @import("staff_walk.zig");
+    walk.place(s.population.?.registry.get(h).?, walk.center(&park.world.get().map, door));
+    a.duty.change = .{ .person = h, .coming = false, .started = s.time.tick, .target = door };
+    a.outing = .{ .venue = entry.id, .goal = door };
+    s.ops.stats.commuters += 1;
+    s.ops.services.outings += 1;
+    try s.step();
+    const staying = s.ops.at(18, 0).?.outing;
+    try t.expect(staying.until > s.time.tick);
+    try t.expectEqual(till + 47, s.economy.?.cash);
+    try t.expectEqual(prior + 47, s.visits.stats.spent);
+    try t.expectEqual(paid + 47, s.ops.services.outing_sales);
+    const saved = try s.checkpoint(t.allocator);
+    defer t.allocator.free(saved);
+    try resumePark(s, saved);
+    while (s.time.tick < staying.until) try s.step();
+    try t.expect(!s.ops.at(18, 0).?.outing.active());
+    try t.expectEqual(paid + 47, s.ops.services.outing_sales);
+    try ops.validate(s);
+}

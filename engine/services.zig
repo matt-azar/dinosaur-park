@@ -46,6 +46,8 @@ const Patrol = struct {
 
 pub const State = struct {
     totals: Totals = .{},
+    outings: u64 = 0,
+    outing_sales: u64 = 0,
     grounds: @import("staff_grounds.zig").Cache = .{},
     results: std.ArrayList(Result) = .empty,
     surveying: u32 = 0,
@@ -63,7 +65,7 @@ pub const State = struct {
     }
 
     pub fn changed(self: *const State) bool {
-        return self.results.items.len != 0 or !std.meta.eql(self.totals, Totals{});
+        return self.outings != 0 or self.results.items.len != 0 or !std.meta.eql(self.totals, Totals{});
     }
 
     pub fn write(self: *const State, w: *std.Io.Writer) !void {
@@ -72,6 +74,11 @@ pub const State = struct {
         try codec.put(w, self.totals);
         try w.writeInt(u32, @intCast(self.results.items.len), .little);
         for (self.results.items) |row| try codec.put(w, row);
+        if (self.outings != 0) {
+            try w.writeAll("OFF1");
+            try codec.put(w, self.outings);
+            try codec.put(w, self.outing_sales);
+        }
     }
 
     pub fn read(self: *State, a: Allocator, r: *std.Io.Reader, table: *const buildings.Table, tick: u64) !void {
@@ -90,6 +97,12 @@ pub const State = struct {
             kept += row.kept;
             self.results.appendAssumeCapacity(row);
             previous = row.lot;
+        }
+        if (r.bufferedLen() >= 4 and std.mem.eql(u8, try r.peek(4), "OFF1")) {
+            r.toss(4);
+            self.outings = try codec.take(u64, r);
+            self.outing_sales = try codec.take(u64, r);
+            if (self.outings == 0) return error.InvalidWorkTotals;
         }
         if (!self.changed() or kept > self.totals.prevented) return error.InvalidWorkTotals;
     }
@@ -119,6 +132,7 @@ pub const State = struct {
 pub fn validate(s: *const Simulation) !void {
     const state = &s.ops.services;
     const totals = &state.totals;
+    if (state.outings > s.ops.stats.commuters or state.outing_sales > s.visits.stats.spent) return error.InvalidWorkTotals;
     const min = @as(u128, totals.thefts) * 1000;
     if (totals.losses < min or totals.losses > min * 5 or (totals.losses - min) % 4000 != 0 or
         totals.losses != s.economy.?.lifetime.get(.theft)) return error.InvalidWorkTotals;

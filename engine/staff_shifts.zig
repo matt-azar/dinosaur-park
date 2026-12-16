@@ -8,6 +8,7 @@ const posts = @import("staff_posts.zig");
 const roster = @import("staff_roster.zig");
 const walk = @import("staff_walk.zig");
 const bus = @import("bus_service.zig");
+const outings = @import("staff_outings.zig");
 const Simulation = @import("simulation.zig").Simulation;
 const Entity = @import("entities.zig").Entity;
 const Actor = records.Actor;
@@ -68,6 +69,10 @@ fn departing(s: *Simulation, d: *const Duty, day: u64) bool {
 fn start(s: *Simulation, a: *Actor, h: records.Handle, coming: bool) void {
     const d = &a.duty;
     const now = s.time.tick;
+    if (a.outing.active()) {
+        s.population.?.registry.get(h).?.visible = true;
+        a.outing = .{};
+    }
     a.commute.finish();
     d.change = .{ .person = h, .coming = coming, .started = now, .target = if (coming) workplace(s, d) else home(s, d) };
     s.ops.stats.commuters +|= 1;
@@ -93,7 +98,7 @@ fn travel(s: *Simulation, a: *Actor, runner: *Entity) !bool {
     const changed = c.version != s.input.graph_version;
     const first = c.next_attempt == 0;
     if (changed or now >= c.next_attempt) {
-        const target = if (c.coming) workplace(s, d) else home(s, d);
+        const target = if (c.coming) workplace(s, d) else if (a.outing.active()) a.outing.goal else home(s, d);
         const moved = c.target != target;
         c.target = target;
         c.version = s.input.graph_version;
@@ -113,7 +118,7 @@ fn travel(s: *Simulation, a: *Actor, runner: *Entity) !bool {
             const length = graph.distance(target);
             // Ask once per departure. On alighting the bus supplies the
             // last walk. A timeout cannot immediately put us back in line.
-            if (first and (length == null or length.? > 45) and try bus.takeStaff(s, a, target)) return true;
+            if (first and (length == null or length.? > 60) and try bus.takeStaff(s, a, target)) return true;
             if (length != null) {
                 _ = try a.commute.plan(s.allocator, graph, from, target);
             } else if (d.post.role == .gardener) {
@@ -157,6 +162,7 @@ fn retire(s: *Simulation, a: *Actor) void {
     const removed = s.population.?.registry.remove(h);
     std.debug.assert(removed);
     a.duty.change = null;
+    a.outing = .{};
     a.commute.finish();
 }
 
@@ -186,6 +192,7 @@ fn handover(s: *Simulation, a: *Actor, late: bool, day: u64) !void {
     if (late) s.ops.stats.late +|= 1;
     s.events.emit(.{ .kind = .handover, .tick = now, .subject = d.person, .value = d.post.lot, .detail = if (late) "late" else @tagName(d.post.role) });
     start(s, a, going, false);
+    outings.afterWork(s, a);
 }
 
 pub fn tick(s: *Simulation, a: *Actor) !void {
@@ -207,7 +214,22 @@ pub fn tick(s: *Simulation, a: *Actor) !void {
         start(s, a, c.person, true);
         c = &d.change.?;
     }
+    if (a.outing.active()) {
+        if (!outings.current(s, a) or (a.outing.until != 0 and now >= a.outing.until)) {
+            start(s, a, c.person, false);
+            c = &d.change.?;
+        } else if (a.outing.until != 0) return;
+    }
     if (try travel(s, a, runner)) return;
+    if (a.outing.active()) {
+        if (arrived(a, runner)) {
+            try outings.arrive(s, a, runner);
+        } else if (a.commute.done()) {
+            // No reachable route to a changed or isolated destination.
+            start(s, a, c.person, false);
+        }
+        return;
+    }
     if (!c.coming) {
         const stranded = a.commute.done() and now - c.started >= posts.patience_ticks;
         if (arrived(a, runner) or stranded or !runner.visible) retire(s, a);
@@ -266,6 +288,7 @@ const Fixture = struct {
         const active = &s.ops.actors.items[s.ops.actors.items.len - 1];
         while (s.time.tick < to) {
             s.time.tick += 1;
+            park.world.get().tick = s.time.tick;
             try tick(s, active);
         }
     }
@@ -304,7 +327,8 @@ test "an incoming worker resumes mid-leg and the old worker returns on a separat
     try t.expectEqual(.commuter, reg.get(first.duty.change.?.person).?.role);
     try t.expectEqual(number, reg.get(first.duty.change.?.person).?.number);
     try t.expect(!first.duty.change.?.coming);
-    try f.run(2140);
+    // The worker can stop for a short outing before returning home.
+    try f.run(2800);
     try t.expect(first.duty.change == null);
     try t.expectEqual(1, reg.count(.staff));
     try t.expectEqual(1, s.ops.stats.changes);
@@ -321,7 +345,8 @@ test "an incoming worker resumes mid-leg and the old worker returns on a separat
     s.ops.deinit(s.allocator);
     s.ops = try records.Office.restore(s.allocator, office.written(), reg, &s.buildings, s.time.tick, s.input.graph_version);
     try roster.synchronize(s);
-    try f.run(2140);
+    // The worker can stop for a short outing before returning home.
+    try f.run(2800);
     var replay = std.Io.Writer.Allocating.init(t.allocator);
     defer replay.deinit();
     try s.ops.writeState(&replay.writer);

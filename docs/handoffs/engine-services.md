@@ -13,6 +13,8 @@ Added timed emergency causes, saved witnesses and assisted walks, treatment on s
 
 A helipad now supplies a rescue helicopter. The crew compares critical response times with the buggy, gives medical calls priority over unladen wildlife flights, transports the party to a clinic or the mainland and can recover a sleeping animal. Both kinds of flight survive a checkpoint. A medical emergency cancels a walk to a bus or a place in the queue without touching occupied buses. An immediate or untreated visitor fatality promotes any surviving partner and charges the catalog compensation once.
 
+A commuter can now leave a lodge or hotel on a break, or visit a nearby venue on the way home. The stay timer and destination survive reload and a worker going back on shift can turn around. A purchase is included in venue sales, income, wear and total spending. The operations report separately lists outing receipts and active destinations.
+
 ## Measured
 
 In the operations park, security prevented losses at both the souvenir shop and fossil museum. Removing the crew made those two losses cost $6,000 in total. The same park exposed a buggy stuck at a narrow path bend. The new dry-land route restored pickup.
@@ -31,6 +33,8 @@ Ground emergency and gate checks passed, including treatment after losing clinic
 
 A later flight and visitor pass completed 78 handovers, two tours, 286 boardings and the five requested jobs in the same interrupted replay. Cutting a road alone interrupted a real trip, released the family and restored service once rebuilt. A test fixture now resets and reloads the whole native map before resuming, preventing later grass cuts from leaking into earlier checkpoints.
 
+The shift and outing pass ran 41 focused entries and the same 18,561-tick replay. It recorded 79 handovers, 19 outings, $132 of staff purchases and 296 boardings. A stay spanning a checkpoint charged its changed $47 price exactly once.
+
 ## Left
 
-Off-duty outings and garage movement. Repeat the focused interrupted-journey replay after those changes.
+Garage movement and notes on the driver and passenger hooks for owner controls. Repeat the focused interrupted-journey replay after those changes.

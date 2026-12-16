@@ -117,7 +117,10 @@ for call in run:
     if call["kind"] == "urgent" and call["detail"] == "security":
         assert any(e["kind"] == "work_done" and e["detail"] == "security" and
                    e["value"] == call["value"] for e in run)
-assert int(next(rows("work", "SERVICES"))["mowed"]) > 0
+services = next(rows("work", "SERVICES"))
+assert int(services["mowed"]) > 0
+assert int(services["outings"]) == sum(e["kind"] == "staff_outing" and e["detail"] in {"visit", "stroll"} for e in run) > 0
+assert 0 < int(services["outing_sales"]) <= int(next(rows("visits", "TOTAL"))["spent"])
 rates = json.loads(Path(sys.argv[3]).read_text())["settings"]
 charges = int(totals["repaired"]) * rates["fix_cost"] + int(totals["care"]) * rates["treat_cost"]
 assert int(totals["work_cost"]) == -int(next(rows("accounts", "LIFETIME"))["staff_work"]) == charges

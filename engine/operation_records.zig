@@ -112,6 +112,7 @@ pub const Duty = struct {
 pub const Actor = struct {
     duty: Duty,
     flight: @import("dispatch_air.zig").Flight = .{},
+    outing: @import("staff_outings.zig").Outing = .{},
     path: Path = .{},
     commute: Path = .{},
 
@@ -352,6 +353,7 @@ pub const Office = struct {
         try self.services.write(w);
         try self.cases.write(w);
         try self.writeDetail(w, "AIR1", "flight");
+        try self.writeDetail(w, "FREE", "outing");
     }
 
     pub fn restore(a: Allocator, bytes: []const u8, registry: *entities.Registry, table: *const buildings.Table, tick: u64, version: u64) !Office {
@@ -475,6 +477,7 @@ pub const Office = struct {
             try self.cases.read(a, &r, version);
         }
         try self.readDetail(&r, "AIR1", "flight");
+        try self.readDetail(&r, "FREE", "outing");
         if (r.bufferedLen() != 0) return error.InvalidOperationsLength;
         return self;
     }

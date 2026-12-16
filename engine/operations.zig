@@ -175,6 +175,7 @@ pub fn before(s: *Simulation) !void {
     try s.visits.graph.ensure(s.allocator, &park.world.get().map, s.input.graph_version);
     try @import("bus_service.zig").tick(s);
     try @import("dispatch.zig").update(s);
+    try @import("staff_outings.zig").fromLodge(s);
     for (s.ops.actors.items) |*actor| {
         const shifts = @import("staff_shifts.zig");
         if (actor.duty.post.rotates()) try shifts.tick(s, actor);
@@ -210,7 +211,7 @@ pub fn inspect(s: *const Simulation, out: *std.Io.Writer) !void {
     try out.writeAll("SERVICES");
     inline for (@typeInfo(services.Totals).@"struct".field_names) |field|
         try out.print(" " ++ field ++ "={d}", .{@field(office.services.totals, field)});
-    try out.writeByte('\n');
+    try out.print(" outings={d} outing_sales={d}\n", .{ office.services.outings, office.services.outing_sales });
     for (office.services.results.items) |row|
         try out.print("SITE lot={d} tended={d} kept={d}\n", .{ row.lot, row.tended, row.kept });
     try out.print("MAINTENANCE mended={d} patched={d} contracted={d}\n", .{ office.mended, office.billed.patches, office.contracted });
@@ -221,6 +222,9 @@ pub fn inspect(s: *const Simulation, out: *std.Io.Writer) !void {
     }
     for (office.actors.items) |*a| {
         const d = &a.duty;
+        if (a.outing.active()) try out.print("OUTING lot={d} position={d} venue={d} cell={d} until={d}\n", .{
+            d.post.lot, d.post.slot, a.outing.venue, a.outing.goal, a.outing.until,
+        });
         if (d.post.role == .helicopter) try out.print("FLIGHT lot={d} stage={s} destination={s} cell={d} clinic={d}\n", .{
             d.post.lot, @tagName(a.flight.stage), @tagName(a.flight.landing), a.flight.goal, a.flight.clinic,
         });
