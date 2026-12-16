@@ -142,7 +142,7 @@ Done when:
 Handoff in `docs/handoffs/engine-models.md`.
 
 ### item-73 · Zig staff and vehicle simulation
-State: claimed 2026-12-16 · Codex@cloud-6d6f
+State: done 2026-12-16 (last work commit 1751126c) · Codex@cloud-6d6f
 
 Matt requested step 9 of the standalone engine work on December 16. Run staff and vehicle controllers in standalone parks. Cover work allocation and shifts, service and treatment, routing, dispatch, transport, passengers and tours. Exercise lifecycle, costs, disruptions and deterministic resume. Run standalone and game regression checks. Start in `engine/{staff*,vehicle*,operation*,traffic*,dispatch*,transport*,tour*,bus*,visitor*,guest*,economy*,finance*,building*,construction*,edit*,dino*,stock*,routes*,main,catalog,simulation,format,command*,event*,save*,population*,entities*,island*,view*}.zig`, `engine/{viewer,examples,data}/`, `engine/{operations,staff,vehicles,visitors,economy,construction,commands,check,view}.sh`, `engine/README.md`, `docs/zig-engine.md`. Handoff in `docs/handoffs/engine-operations.md`.
 
