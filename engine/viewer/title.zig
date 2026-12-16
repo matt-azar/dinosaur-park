@@ -45,6 +45,15 @@ pub const State = struct {
         defer store.alloc.free(rows);
         for (rows) |entry| if (!entry.damaged) {
             self.latest = entry;
+            // Recovery points have generic labels. Prefer their manual park name.
+            if (entry.current != 0 and entry.kind != .manual) {
+                for (rows) |parent| {
+                    if (parent.id != entry.current or parent.park != entry.park or parent.damaged) continue;
+                    self.latest.?.label = parent.label;
+                    self.latest.?.used = parent.used;
+                    break;
+                }
+            }
             break;
         };
     }
@@ -119,12 +128,14 @@ pub const State = struct {
 
         const center = c.width * 0.69;
         if (live) {
-            const base = @min(c.height - 78, c.height * 0.822);
+            const base = @min(c.height - 82, c.height * 0.5 + c.width * 0.292);
             const name = self.exhibit.label();
-            try c.title(center - font.measure(name, 23, .serif) / 2, base, name, 23, bone);
-            try c.centered(center - 155, base + 38, 310, "Drag to turn", 12, mint);
-            try arrow(c, center - 165, base - 5, false);
-            try arrow(c, center + 121, base - 5, true);
+            const size_name = @min(22, 232 / font.measure(name, 1, .serif));
+            try c.box(center - 191, base - 10, 382, 48, 23, ink);
+            try c.title(center - font.measure(name, size_name, .serif) / 2, base + 2, name, size_name, bone);
+            try c.centered(center - 155, base + 46, 310, "Drag to turn", 12, mint);
+            try arrow(c, center - 185, base - 5, false);
+            try arrow(c, center + 141, base - 5, true);
         } else {
             const side = @min(c.width * 0.37, c.height * 0.64);
             try c.picture(center - side / 2, (c.height - side) / 2, side, "dino_triceratops");
@@ -178,7 +189,7 @@ fn canvas(scene: anytype) hud.Canvas {
     const w: f32 = @floatFromInt(scene.width);
     const h: f32 = @floatFromInt(scene.height);
     ui.used = 0;
-    ui.scale = @min(ui.settings.scale * @min(1.24, w / 1100, h / 680), w / 900, h / 580);
+    ui.scale = @min(ui.settings.scale * @min(1.24, w / 940, h / 680), w / 900, h / 580);
     return .{ .ui = ui, .mesh = &scene.mesh, .width = w / ui.scale, .height = h / ui.scale };
 }
 

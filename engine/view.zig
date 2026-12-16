@@ -208,6 +208,14 @@ const Scene = struct {
         for (0..3320) |i| {
             if (i % 500 == 0) try title.loading(self, 0.3 + @as(f32, @floatFromInt(i)) * 0.00012, "Opening the gate and welcoming guests");
             try self.world.step();
+            // Start the visit when guests arrive. Leave the original
+            // construction notifications out of the player's journal.
+            while (self.world.events.pop()) |event| {
+                if (event.kind == .rejected or event.kind == .hatch_failed) {
+                    std.log.err("Staffed park at tick {d}: {s}", .{ event.tick, event.detail });
+                    return error.StarterFailed;
+                }
+            }
         }
     }
 
@@ -239,6 +247,12 @@ const Scene = struct {
         self.overlay = true;
         self.lobby.page = .home;
         if (skipped) self.ui.message("Skipped a damaged save. Loaded an earlier park.");
+        if (request == .fresh and !request.fresh.staffed) {
+            self.editor.landing(m, &self.orbit);
+            self.orbit.distance = 54;
+            self.ui.message("At the landing. Choose Build to start your park.");
+            self.ui.remaining = 6;
+        }
     }
 
     fn leave(self: *Scene) !void {
@@ -273,6 +287,7 @@ const Scene = struct {
         // reallocating copy while uploading a dense forest.
         try land.reserve(3 * n * n + self.world.scenery.rows.len * 85);
         const rails = if (self.models) |models| try models.rebuild(&land, self.world) else true;
+        if (self.ui.at_title) try title.loading(self, 0.92, "Drawing the shoreline");
         var lakes = Mesh.init(self.mesh.allocator);
         defer lakes.deinit();
         const c = try terrain.addLayers(&land, &lakes, m, rails);
@@ -1530,8 +1545,8 @@ const Scene = struct {
         self.orbit = Orbit.home(self.world, self.orbit.extent);
         try self.draw(true);
         const summary = self.session.summary();
-        const workers = self.world.ops.actors.items.len;
-        if (summary.guests == 0 or summary.animals == 0 or workers == 0) return error.StarterFailed;
+        const workers = self.world.population.?.registry.count(.staff);
+        if (!self.world.buildings.open or summary.guests == 0 or summary.animals == 0 or workers == 0) return error.StarterFailed;
         try self.pressButton(.{ .key = 'f' });
         try self.draw(true);
         if (self.finances == null) return error.FinanceFailed;
@@ -1550,7 +1565,13 @@ const Scene = struct {
         const before = try self.world.digest(init.gpa);
         const id = self.ui.browser.current;
         if (id == 0) return error.SaveFailed;
+        try self.pressButton(.menu);
+        try self.draw(true);
+        try self.pressButton(.to_title);
+        if (!self.returning) return error.UnexpectedQuit;
+        try files.save(self, .exit, null, "");
         try self.leave();
+        if (l.latest == null or l.latest.?.kind != .exit) return error.SaveFailed;
         try l.draw(self, 0);
         try self.screen(shot, "continue");
         try self.pressButton(.{ .title = .resume_park });
@@ -1563,9 +1584,8 @@ const Scene = struct {
         try l.draw(self, 0);
         try self.pressButton(.{ .file = .open });
         try l.draw(self, 0);
-        try self.pressButton(.{ .file = .{ .load = 0 } });
-        try l.draw(self, 0);
-        try self.pressButton(.{ .file = .{ .load = 0 } });
+        if (self.ui.browser.rows.len != 2 or self.ui.browser.rows[1].id != id) return error.SaveFailed;
+        try self.pressButton(.{ .file = .{ .load = 1 } });
         try self.enter(init, opts);
         const chosen = try self.world.digest(init.gpa);
         if (!std.mem.eql(u8, &before, &chosen)) return error.LoadFailed;
@@ -1578,7 +1598,7 @@ const Scene = struct {
             self.ui.mouse = .{ hit.rect.x + hit.rect.w / 2, hit.rect.y + hit.rect.h / 2 };
             self.ui.pressed = action;
             defer self.ui.pressed = null;
-            if (!try self.click(sdl.SDL_BUTTON_LEFT)) return error.UnexpectedQuit;
+            if (!try self.click(sdl.SDL_BUTTON_LEFT) and action != .to_title) return error.UnexpectedQuit;
             return;
         }
         std.debug.print("Missing control {s}\n", .{@tagName(action)});
@@ -1852,7 +1872,7 @@ fn run(init: std.process.Init) !void {
     if (scene.ui.at_title) {
         try scene.backToMenu();
         if (opts.mode == .title_test) return scene.titleTest(init, opts);
-        const turns = scene.randomSeed() % 6;
+        const turns = scene.randomSeed() % @import("viewer/models.zig").Exhibit.count;
         for (0..turns) |_| scene.lobby.exhibit.cycle(true);
     }
     while (true) {
@@ -1893,8 +1913,10 @@ fn run(init: std.process.Init) !void {
             .visitors_test => try scene.visitorsTest(init.gpa),
             .staff_test => try scene.staffTest(init.gpa),
         }
-        if (opts.save) |path| try scene.world.saveTo(init.gpa, init.io, path);
-        if (!scene.returning) break;
+        if (!scene.returning) {
+            if (opts.save) |path| try scene.world.saveTo(init.gpa, init.io, path);
+            break;
+        }
         try scene.leave();
     }
 }

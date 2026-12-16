@@ -135,7 +135,7 @@ pub fn act(scene: anytype, action: Action) !void {
         .delete, .load, .overwrite, .export_save => |i| {
             if (i >= b.rows.len) return error.UnknownSlot;
             const row = b.rows[i];
-            if (action != .export_save and (armed == null or !std.meta.eql(action, armed.?))) {
+            if (action != .export_save and !(scene.ui.at_title and action == .load) and (armed == null or !std.meta.eql(action, armed.?))) {
                 b.armed = action;
                 return;
             }

@@ -423,6 +423,7 @@ pub const Exhibit = struct {
         .{ .name = "Ankylosaurus", .key = dinosaur_dir ++ "ankylosaur" },
     };
 
+    pub const count = species.len;
     index: usize = 0,
     yaw: f32 = -1.26,
     spin: f32 = 0,
@@ -472,7 +473,7 @@ pub const Exhibit = struct {
         cam.sunlight = .{ -0.48, 0.64, 0.60, 1 };
         // The stage only needs shadows within a few meters of the animal.
         try lib.begin(cam, focus, 5, seconds);
-        const rig = asset.rig.?;
+        const rig = asset.rig orelse return null;
         var palette: [data.max_bones]Mat = undefined;
         const skin = palette[0..rig.bones.len];
         const dt = std.math.clamp(seconds - (self.last orelse seconds), 0, 0.1);
