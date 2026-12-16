@@ -4,6 +4,8 @@ The standalone Zig engine (`engine/`, [docs/zig-engine.md](zig-engine.md)) is th
 
 **Baseline, clarified by Matt on December 16, 2026.** Start with the shipping game. Reuse the behavior, assets and layout already there. Check the existing implementation and compare the same workflow before changing it. A replacement needs a clear advantage. Record that advantage and the player-visible difference here in the same push, for Matt's review.
 
+**Compatibility, clarified by Matt on December 16, 2026.** Use the shipping game as the baseline for gameplay, prices, layout and quality. Backward compatibility with it must never constrain the standalone architecture, data formats, mechanics, performance or release schedule. Legacy save conversion is optional.
+
 ## Guardrails
 - The engine will become its own open-source project, Geonomos (Matt, 2026-12-16 21:25 UTC: https://github.com/matt-azar/Geonomos). Keep the general engine core (world and time, rendering, jobs, saves, assets, the UI framework, and the low-level kernels it needs) apart from Dinosaur Park's game rules and content, and the core never depends on game code: the game builds on the core, never the reverse. Third-party code and assets in `engine/` (and anything the core uses) carry licenses compatible with open source, recorded where the engine lists its credits. Nothing moves to the new repository until Matt says so (rule 5).
 - Use the shipping game to settle defaults, including prices. Check the source and the player-facing starting state. Example scenarios and experiments can override a default, so verify them before using them for a new park.

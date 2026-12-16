@@ -287,12 +287,12 @@ State: waiting on item-87, item-82, item-81, item-94
 Port achievement predicates, unlock notices and profile storage from scripts to the menu. Check first unlock, duplicate suppression and isolation of scenarios and sandbox saves. Record in engine-achievements.md. See [the feature inventory](../engine-parity.md).
 
 ### item-96 · engine: import existing player parks
-State: waiting on item-86, item-88, item-89, item-90, item-91, item-92, item-93, item-94, item-83, item-81
+State: waiting on a separate decision to pursue optional legacy conversion (no release dependency, see [roadmap](../standalone-roadmap.md))
 
 Implement a bounded reader for the supported versions in scripts/save_system.gd. Use copies of old saves and the showcase. Check migration, refused inputs, progress and reloading the new save without Godot. Record in engine-import.md. See [the feature inventory](../engine-parity.md).
 
 ### item-97 · engine: performance qualification
-State: waiting on item-77, item-79, item-95, item-96, item-99
+State: waiting on item-77, item-79, item-95, item-99
 Needs: gpu
 
 Repeat item 85 with the finished presets and first-person path. Include 1,000 guests and 1,500 animals at 4×, load time, memory, slow frames and matched camera images. Meet the performance row. Matt runs or authorizes mjapc. Record in engine-performance.md. See [the feature inventory](../engine-parity.md).

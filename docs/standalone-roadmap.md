@@ -2,7 +2,9 @@
 
 Development roadmap · December 16, 2026 · Starting point [98cbf0f](https://github.com/matt-azar/dinosaur-park/commit/98cbf0f2426b2883242d60f10bd6d3948847869d)
 
-**The destination** is the same Dinosaur Park, built, played, maintained and released entirely without Godot. Someone with a supported save can keep playing. A developer on a clean machine can change a rule, rebuild the art, run the game and produce every supported package without installing Godot, reading GDScript or borrowing a previously exported pack.
+**The destination** is the same Dinosaur Park, built, played, maintained and released entirely without Godot. A developer on a clean machine can change a rule, rebuild the art, run the game and produce every supported package without installing Godot, reading GDScript or borrowing a previously exported pack.
+
+**Design principle.** Use the shipping game as the baseline for gameplay, prices, layout and quality. Backward compatibility with it must never constrain the standalone architecture, data formats, mechanics, performance or release schedule.
 
 **The next delivery** is one normal park that earns its first ticket revenue, funds research, releases a second species and survives a restart. Build it through the existing Zig commands first. In parallel, remove the remaining content build dependencies. Keep the interface pass for later.
 
@@ -13,7 +15,7 @@ Development roadmap · December 16, 2026 · Starting point [98cbf0f](https://git
 | Simulation | Seeded islands, a 15 Hz clock, workers, commands, events, terrain editing, construction and native saves | Several shipping rules, interactions and game modes still live only in the old game. |
 | Playable preview | The SDL3 viewer has a title, island selection, building, guests, staff, finances, saving and Continue. | New park in the viewer is unlocked. The staffed example uses grants. Neither proves normal progression. |
 | Research | Two teams, surveys, labs, studies, genes, development and hatching run from commands. The Ashfall example matched 18 shipping observations and survived five reloads. | The example ends with a released animal and no guests. It needs to connect to a paying park, later sites and player controls. |
-| Content and release | Both Zig programs run without Godot using prepared inputs. | Model generation, rule extraction, some fixtures, release scripts and notices still refer to the old project. Legacy player saves need a real importer. |
+| Content and release | Both Zig programs run without Godot using prepared inputs. | Model generation, rule extraction, some fixtures, release scripts and notices still refer to the old project. |
 | Geonomos | The isolated RNG candidate passed in both Zig programs. At tick 21966 both viewers wrote the same save as the headless control. | Production still uses the local modules. Other candidate systems have narrower evidence. No switch is authorized. |
 
 The [feature inventory](engine-parity.md) owns the detailed coverage list. The [backlog](handoffs/assignments.md) owns assignments. This roadmap groups them by what a player or developer can do. An item marked done can supply a foundation while its player-facing feature remains partial.
@@ -26,13 +28,13 @@ The [feature inventory](engine-parity.md) owns the detailed coverage list. The [
 | 2 · A living park | Visitors, employees, animals and infrastructure respond to each other over a full year. | Extend the park from 1 |
 | 3 · Play entirely from the viewer | A player can repeat the normal park and manage setbacks without a terminal. | Commands and state from 1–2 |
 | 4 · Explore and play every mode | Walk the park, play the reserve, story, survival, exercises and missions. | Wildlife and access rules from 2, player controls from 3 |
-| 5 · Bring existing players forward | Existing parks and progression survive a safe import. | Saved state for every relevant system |
+| 5 · Reliable standalone saves | Native progress survives a restart and an interrupted write. | Saved state for every relevant system |
 | 6 · Qualify the standalone release | Independent packages meet the hardware and platform targets. | 3–5 and the independent toolchain |
 | 7 · Retire Godot | The supported game and its entire development process work from a clean checkout. | Accepted replacement, protected saves and a rollback path |
 
-Run content independence, migration discovery and platform experiments alongside milestone 1. Start animal behavior, audio and transport independently where possible. The milestones describe acceptance order. Schedule by demonstrated results until the first connected park and clean art rebuild give us useful estimates.
+Run content independence, native save recovery and platform experiments alongside milestone 1. Start animal behavior, audio and transport independently where possible. The milestones describe acceptance order. Schedule by demonstrated results until the first connected park and clean art rebuild give us useful estimates.
 
-**First risks to check.** Inventory old save fields before finalizing the next save format. Run a browser build with one small island before committing to a graphics path for every platform. Rebuild representative art before expanding the asset pipeline. If a target fails, isolate the missing capability while desktop gameplay continues. Keep the shipping edition available until its replacement qualifies.
+**First risks to check.** Check native saves during active research and service work. Run a browser build with one small island before committing to a graphics path for every platform. Rebuild representative art before expanding the asset pipeline. If a target fails, isolate the missing capability while desktop gameplay continues. Keep the shipping edition available until its replacement qualifies.
 
 ## 1 · Connect research to a paying park
 
@@ -75,15 +77,17 @@ Run content independence, migration discovery and platform experiments alongside
 
 **Pass when** every shipping mode can be entered and completed or continued under its own rules. Profile awards survive restart, unlock once and respect sandbox and scenario boundaries. Use the [scenario list](engine-parity.md#animals-owner-and-modes) as the checklist.
 
-## 5 · Protect existing players
+## 5 · Make standalone saves reliable
 
-**Item 96.** Start the field inventory now. Read the [shipping save reader](../scripts/save_system.gd) and identify which state is durable, reconstructed or deliberately transient. Use nonpersonal fixtures and copies. Complete the importer as the corresponding systems land.
+**Items 86 and 84.** Design the save format around the Zig game. Keep its profiles and save locations separate from the shipping game's files. Apply these checks as each system lands.
 
-1. Recognize supported JSON versions 2 through 10, old headers, legacy day lengths, ticket and entrance changes, road and bridge width migrations and files without transient guests. Check bounds and refuse corrupt, newer or unsupported data with a useful reason.
-2. Convert into a new native slot. Preserve the original, report unmapped progress before writing and prevent silent loss. Check park identity, balances, animals, buildings, research queues, mode, staff, story and profile records where present.
-3. Load, play, save and reload the converted park in Zig alone. Convert the showcase to an active park with real decisions and routes. Keep older standalone saves covered too.
+1. Save active work, world state and player progress in each mode that supports saves. Reload and compare the result with uninterrupted play.
+2. Interrupt a write, try a damaged file and recover the last usable slot. Reject unsupported formats clearly without altering the input or replacing a working save.
+3. Build a playable showcase directly in Zig. Use it to check that the world continues to operate after reload.
 
-**Pass when** the supported fixtures and showcase survive the round trip, every durable field is accounted for and a failed import changes neither the original nor the existing slots. Never assume an old executable can read a new save.
+**Pass when** standalone players can save, quit, resume and recover their progress reliably. A fresh start for players coming from the shipping game is acceptable.
+
+**Optional legacy import · item 96.** Consider a separate one-way converter only if it is useful and inexpensive. It can write a new slot from a copy and report any limitations. Skip it if it would influence engine design, add ongoing maintenance or delay delivery.
 
 ## 6 · Qualify a release candidate
 
@@ -94,18 +98,18 @@ Run content independence, migration discovery and platform experiments alongside
 | Performance | Aim for 60 fps on Medium on dellpc and at least 30 fps on Low on mjapc with Matt's authorization. Measure first person and overview, frame times, 1% lows, spikes over 33 ms, memory and load time. Include 4× speed with 1,000 guests in a park and 1,500 animals in a reserve. Report simulation throughput separately. |
 | Desktop | Linux, Windows and macOS builds install, launch, play, save, reload and exit on clean systems. Include required libraries, platform shaders, fonts, notices, music and voices. Check input, display changes, case-sensitive paths and writable profile locations. |
 | Browser | Prove a small playable build early with rendering, input, sound, local persistence and save transfer. Maintain the [existing edition](web-build.md) with 128- and 192-cell islands, desktop-only messaging for larger parks and text in place of voice clips. Check browser storage, memory and the documented upload limits again before release. |
-| Upgrade and recovery | Launch with existing profiles, migrate copies, exchange compatible saves across platforms, interrupt a write and restore the last usable slot. Rehearse reinstalling the previous build without rewriting newer saves. |
+| Upgrade and recovery | Launch with standalone profiles, exchange native saves across platforms, interrupt a write and restore the last usable slot. Rehearse reinstalling the previous build without rewriting newer saves. |
 
 **Pass when** each target has a reproducible package, a recorded result and no unresolved blocker involving progress loss, missing features, performance or distribution rights. A Linux preview alone leaves this milestone open.
 
 ## 7 · Switch releases and retire Godot
 
 1. Freeze a known-good shipping revision, packages, save examples and the last reference results. Preserve rollback outside the active build. Review every remaining difference against the inventory. Any feature cut or reduced platform support needs Matt's decision.
-2. With release approval, promote the standalone candidate, verify launch, migration and continued play on each channel, then check reported regressions. Stop rollout for save loss, repeatable crashes or missing critical gameplay. Restore the previous package where necessary and keep new progress separately for recovery.
-3. After acceptance and explicit cleanup approval, remove the obsolete Godot project, extension bindings, GDScript sources, imports, exporters and tooling from the active tree. Preserve the Zig code still used by the game, content sources, notices, migration reader and historical fixtures. Update setup, launchers, build instructions and CI.
+2. With release approval, promote the standalone candidate, verify launch, native saves and continued play on each channel, then check reported regressions. Stop rollout for save loss, repeatable crashes or missing critical gameplay. Restore the previous package where necessary and keep new progress separately for recovery.
+3. After acceptance and explicit cleanup approval, remove the obsolete Godot project, extension bindings, GDScript sources, imports, exporters and tooling from the active tree. Preserve the Zig code still used by the game, content sources, notices and useful reference fixtures. Update setup, launchers, build instructions and CI.
 4. Repeat the clean checkout exercise below. Confirm the packaged game has no hidden dependency on editor caches, export templates, Godot binaries or resources that only Godot can regenerate.
 
-**Done when** a new developer and a returning player can both complete their workflows without Godot. Historical references can stay in documentation and version control.
+**Done when** a new developer and a standalone player can both complete their workflows without Godot. Historical references can stay in documentation and version control.
 
 ## Parallel work starting now
 
@@ -117,7 +121,7 @@ This work spans several backlog items. Give the content pipeline its own deliver
 |---|---|---|
 | [Rule exporter](../engine/data/export.py) reads game, wildlife, staffing, research and other GDScript tables. | Give the game one neutral, versioned source for the catalog and rules. Initially compare every exported value to the shipping tables. Preserve IDs, order, numeric precision and embedded save definitions. | Change one price in a disposable catalog, rebuild and see it in a new park. Old saves retain their catalog. |
 | [Model build](../engine/models.sh) invokes the [old scene exporter](../tools/engine-experiment/model_catalog.gd). [Viewer startup](../engine/view.sh) can fall back to stand-ins. | Inventory direct GLBs, images, procedural meshes, people, fences and materials. Reuse source art, convert missing sources once to editable neutral assets or port their generators. Include rigs, audio, dialogue, fonts, shaders and license provenance. | Delete only the disposable build cache. Rebuild a person, a building and a fence, then the full pack, and compare identical camera views. Fail the release build on missing content. |
-| [Engine checks](../tools/test/engine.sh) capture parks through the old runtime. [CI](../.github/workflows/tests.yml) installs it. | Add a standalone job with native seed scenarios, saved migration fixtures and viewer smoke checks. Preserve useful baseline observations and isolate legacy checks while the old build ships. | Build and check the headless simulator without graphics, then the full viewer in a separate job. Neither job installs Godot. |
+| [Engine checks](../tools/test/engine.sh) capture parks through the old runtime. [CI](../.github/workflows/tests.yml) installs it. | Add a standalone job with native seed scenarios, native save fixtures and viewer smoke checks. Preserve useful baseline observations and isolate legacy checks while the old build ships. | Build and check the headless simulator without graphics, then the full viewer in a separate job. Neither job installs Godot. |
 | [Desktop](desktop-build.md) and [web](web-build.md) exports, license generation and promotional captures use the old tools. | Create standalone packaging, credit generation and screenshot commands. Exercise the graphics backends and browser storage early, with separate platform budgets. | Install a Linux bundle outside the repository. Open the same small park on a second target and bring a save back. |
 
 **Clean checkout exercise.** Use an empty build cache, the documented Zig and platform SDKs, and only declared source inputs. Exclude the Godot installation, project, scripts, imported resources and previous generated packs. Regenerate data, art and notices, build both Zig executables, run the normal park, package it and launch it with real assets from outside the checkout. Repeat on each release target. Run this once before switching and again after cleanup.
@@ -135,4 +139,4 @@ This work spans several backlog items. Give the content pipeline its own deliver
 
 At each delivery, update the [feature inventory](engine-parity.md) and link the example save, result or playthrough in its handoff. Track three facts separately for each feature — the rule runs in Zig, the player can use it, and the released package can reproduce it. Keep focused checks small. Reuse the same connected park for each milestone and reserve the larger replay and hardware runs for changes that affect them.
 
-Use the shipping price, layout, asset and behavior as the starting point. Record the before-and-after result for deliberate improvements. Investigate any unexplained difference before updating reference results. Revisit scope only for a genuine choice about feature tradeoffs, save compatibility, platform support, shared dependencies or release.
+Use the shipping price, layout, asset and behavior as the starting point. Record the before-and-after result for deliberate improvements. Investigate any unexplained difference before updating reference results. Revisit scope only for a genuine choice about feature tradeoffs, native save integrity, platform support, shared dependencies or release.

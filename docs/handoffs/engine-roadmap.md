@@ -7,11 +7,15 @@ Status: done
 
 ## Choices made
 
-Connect a normal paying park to research before the deferred interface pass. Start independent asset and rule generation, save discovery and platform experiments early. Keep the Geonomos work separate, with [its own evidence](geonomos.md). The roadmap sets proposed acceptance conditions without changing production dependencies, altering gameplay or authorizing release or cleanup.
+Connect a normal paying park to research before the deferred interface pass. Start independent asset and rule generation, native save recovery and platform experiments early. Keep the Geonomos work separate, with [its own evidence](geonomos.md). The roadmap sets proposed acceptance conditions without changing production dependencies, altering gameplay or authorizing release or cleanup.
 
 ## Checks
 
 Checked milestone coverage against the backlog, document links and the shipping data, importer and build paths. Documentation only. No change to the game binaries.
+
+## Compatibility clarification · item 102
+
+2026-12-16 · Codex@dellpc. Matt clarified that shipping compatibility must never constrain development. Milestone 5 now covers native save reliability. Item 96 is optional and no longer blocks performance qualification or packaging. This supersedes the original migration requirement.
 
 ## Left
 

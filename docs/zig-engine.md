@@ -12,7 +12,9 @@ The engine will become its own open-source project, Geonomos (Matt, 2026-12-16 2
 
 ## Choosing which behavior to keep
 
-Use the [overlap review](handoffs/zig-overlap.md) as an inventory. It describes a snapshot during item 73. Check the current implementation and the game's design before acting on a finding. Keep the low-level kernels shared in `native/src`. Preserve the game's features, including its richer animal routines, guest feedback, staff duties, game modes and the ability to load existing player saves. Several still need work in the standalone host.
+Use the [overlap review](handoffs/zig-overlap.md) as an inventory. It describes a snapshot during item 73. Check the current implementation and the game's design before acting on a finding. Keep the low-level kernels shared in `native/src`. Preserve the game's features, including its richer animal routines, guest feedback, staff duties, game modes and reliable native saves. Several still need work in the standalone host.
+
+Use the shipping game as the baseline for gameplay, prices, layout and quality. Backward compatibility with it must never constrain the standalone architecture, data formats, mechanics, performance or release schedule.
 
 Matt agreed on December 16, 2026 that the engine can improve on a rule. Keep reproducible random choices, stable routing ties, reachable destinations, connected bus routes and drivable tour circuits as the richer behavior comes over. Record deliberate differences and their reasons in [engine changes](engine-changes.md).
 
