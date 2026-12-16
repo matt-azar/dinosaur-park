@@ -30,10 +30,11 @@ pub const Category = enum {
     interest,
     borrowed,
     repaid,
+    grants,
 
     pub fn direction(c: Category) i64 {
         return switch (c) {
-            .tickets, .food, .souvenirs, .tours, .museum, .resort, .staff_rent, .refunds, .sales, .borrowed => 1,
+            .tickets, .food, .souvenirs, .tours, .museum, .resort, .staff_rent, .refunds, .sales, .borrowed, .grants => 1,
             else => -1,
         };
     }
@@ -104,12 +105,28 @@ pub const Totals = struct {
         }
     }
 
+    // Old FIN1 totals start with ticket income, bounded by max_amount.
+    // The high byte of this tag is nonzero, so no valid amount can alias it.
+    // Only extend the days that actually contain a Menu.grant payment.
+    const grant_tag = "GRANTS01";
+    const legacy_len = @backingInt(Category.grants);
+
     pub fn write(self: *const Totals, w: *Writer) !void {
-        for (self.values) |v| try w.writeInt(u64, v, .little);
+        if (self.get(.grants) != 0) {
+            try w.writeAll(grant_tag);
+            try w.writeInt(u64, self.get(.grants), .little);
+        }
+        for (self.values[0..legacy_len]) |v| try w.writeInt(u64, v, .little);
     }
     pub fn read(r: *Reader) !Totals {
         var result: Totals = .{};
-        for (&result.values) |*v| {
+        if (std.mem.eql(u8, try r.peek(grant_tag.len), grant_tag)) {
+            r.toss(grant_tag.len);
+            const amount = try r.takeInt(u64, .little);
+            if (amount == 0 or amount > max_amount) return error.AccountLimit;
+            result.values[@backingInt(Category.grants)] = amount;
+        }
+        for (result.values[0..legacy_len]) |*v| {
             v.* = try r.takeInt(u64, .little);
             if (v.* > max_amount) return error.AccountLimit;
         }

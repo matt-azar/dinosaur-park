@@ -166,6 +166,7 @@ fn categoryName(category: book.Category) Text {
         .interest => "Interest",
         .borrowed => "Borrowed",
         .repaid => "Repaid",
+        .grants => "Grants",
     };
 }
 
@@ -186,17 +187,18 @@ fn ledger(c: hud.Canvas, x: f32, y: f32, period: Action, accounts: ?*const econo
     const groups = [_]Group{
         .{ .name = "Income", .fields = &.{ .tickets, .food, .souvenirs, .tours, .museum, .resort, .staff_rent } },
         .{ .name = "Running costs", .fields = &.{ .upkeep, .salaries, .staff_work, .staff_transport, .compensation, .marketing } },
-        .{ .name = "Other activity", .fields = &.{ .construction, .incubation, .refunds, .sales, .interest, .borrowed, .repaid } },
+        .{ .name = "Other activity", .fields = &.{ .construction, .incubation, .refunds, .sales, .interest, .borrowed, .repaid, .grants } },
     };
     for (groups, 0..) |g, i| {
         const left = x + @as(f32, @floatFromInt(i)) * 270;
         try c.box(left, y + 111, 260, 255, 7, sheet);
         try c.title(left + 13, y + 126, g.name, 15, teal);
         var total: i64 = 0;
+        const spacing: f32 = if (g.fields.len > 7) 21 else 24;
         for (g.fields, 0..) |field, j| {
             const line = book.Line{ .category = field, .amount = totals.get(field) };
             total += line.delta();
-            try row(c, left + 13, y + 158 + @as(f32, @floatFromInt(j)) * 24, 234, categoryName(field), line.delta());
+            try row(c, left + 13, y + 158 + @as(f32, @floatFromInt(j)) * spacing, 234, categoryName(field), line.delta());
         }
         try c.rect(left + 13, y + 327, 234, 1, sand);
         try row(c, left + 13, y + 339, 234, "Total", total);

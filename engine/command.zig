@@ -28,6 +28,7 @@ pub const Action = union(enum) {
     borrow: u32,
     repay: u32,
     contract: u32,
+    grant: u32,
 
     pub fn validate(self: Action) !void {
         switch (self) {
@@ -43,6 +44,10 @@ pub const Action = union(enum) {
             .demolish => |id| if (id == 0) return error.NoSuchBuilding,
             .hatch => |r| if (r.species.len == 0 or r.species.len > 128) return error.UnknownSpecies,
             .price => |change| try change.validate(),
+            .grant => |amount| switch (amount) {
+                10_000, 100_000, 1_000_000 => {},
+                else => return error.InvalidGrant,
+            },
             .borrow, .repay => |amount| if (amount == 0) return error.InvalidLoanAmount,
             .line, .bulldoze, .grass, .staff, .dispatch, .contract, .marker, .open => {},
         }
@@ -77,7 +82,7 @@ pub fn execute(s: *Simulation, record: Queue.Record) anyerror!void {
 /// costs depend on the final draft and are checked inside edit.purchase.
 fn quote(s: *const Simulation, action: Action) !?economy.Line {
     const e = if (s.economy) |*e| e else return switch (action) {
-        .price, .borrow, .repay, .sell => error.GeneratedParkRequired,
+        .price, .borrow, .repay, .grant, .sell => error.GeneratedParkRequired,
         else => null,
     };
     const data = s.catalog.?.data();
@@ -88,6 +93,7 @@ fn quote(s: *const Simulation, action: Action) !?economy.Line {
         .demolish => |id| .{ .category = .refunds, .amount = economy.refund(data, table, id) },
         .hatch => |req| .{ .category = .incubation, .amount = (data.speciesById(req.species) orelse return error.UnknownSpecies).cost },
         .sell => |h| .{ .category = .sales, .amount = try economy.sale(s, h) },
+        .grant => |amount| .{ .category = .grants, .amount = amount },
         .borrow => |amount| .{ .category = .borrowed, .amount = amount },
         .repay => |amount| .{ .category = .repaid, .amount = amount },
         else => return null,
@@ -182,6 +188,10 @@ fn apply(s: *Simulation, record: Queue.Record) !void {
                 event.detail = if (std.mem.eql(u8, change.key, "entrance")) "entrance" else "service";
                 event.value = @intFromFloat(change.value);
             }
+        },
+        .grant => |amount| {
+            event.kind = .granted;
+            event.value = amount;
         },
         .borrow, .repay => |amount| {
             event.kind = if (action == .borrow) .borrowed else .repaid;

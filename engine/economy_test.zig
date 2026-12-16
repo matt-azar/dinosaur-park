@@ -169,3 +169,28 @@ test "a pending purchase is charged at execution, never on save or restore" {
     try s.step();
     try t.expectEqual(250000, s.economy.?.cash);
 }
+
+test "sandbox grants increase cash without changing operating income or adding interest" {
+    var c = try catalog.Catalog.defaults(t.allocator);
+    defer c.deinit();
+    const data = c.data();
+    const island = try start(&c);
+    defer t.allocator.free(island);
+    defer park.world.shutdown();
+    var s = try sim.Simulation.init(try capture.parse(island), t.allocator);
+    defer s.deinit();
+    const ledger = &s.economy.?;
+    for ([_]u32{ 10_000, 100_000, 1_000_000 }) |amount| try s.submit(.{ .grant = amount });
+    try t.expectError(error.InvalidGrant, s.submit(.{ .grant = 25 }));
+    try t.expectEqual(1_360_000, ledger.cash);
+    try t.expectEqual(0, ledger.debt);
+    try t.expectEqual(0, ledger.today.profit());
+    try ledger.close(.{}, 0, &s.events, 7200);
+    var out = std.Io.Writer.Allocating.init(t.allocator);
+    defer out.deinit();
+    try ledger.writeState(&out.writer);
+    const restored = try Economy.restore(data, 7200, out.written());
+    try t.expectEqual(1_110_000, restored.history.rows()[0].totals.get(.grants));
+    try t.expectEqual(0, restored.lifetime.get(.interest));
+    try t.expectEqual(ledger.cash, restored.cash);
+}

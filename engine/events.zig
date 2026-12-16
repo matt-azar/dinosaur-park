@@ -72,6 +72,7 @@ pub const Kind = enum {
     fence_broken,
     breakdown,
     contracted,
+    granted,
 };
 
 pub const Event = struct {
