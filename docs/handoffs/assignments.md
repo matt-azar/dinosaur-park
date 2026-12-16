@@ -187,7 +187,7 @@ Needs: gpu (for the frame-rate checks; the work itself runs in the cloud)
 Goal: the engine draws the park at the Living Paleoart standard (`docs/art-direction.md`) at least as well as the Godot game: painted terrain and surfaces, sky and sun, ambient and haze, shadows, water, foliage and grass, people and animals, buildings and their interiors, levels of detail and culling for the whole map, the graphics presets. It holds the targets in `CLAUDE.md` (60 fps on `dellpc` at Medium, 30 on Low on `mjapc`; `mjapc` runs are Matt's, rule 5). fal spend follows rule 5.
 
 ### item-87 · engine: a playable park from launch to Continue
-State: open
+State: claimed 2026-12-16 · Codex@dellpc
 
 Connect title, loading and seed previews to the HUD, settings and slot service. Follow the first playable park acceptance path in the inventory from a clean profile, without a shell. Show before and after reload in engine-title.md. See [the feature inventory](../engine-parity.md).
 
