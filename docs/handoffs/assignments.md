@@ -339,7 +339,7 @@ Suits: Codex
 The next 3 to 5 weakest visible things on the audit list in `docs/art-direction.md`, as earlier batches did (codex-18 to codex-38), with a handoff per batch and the fal total kept in `docs/handoffs/living-paleoart.md`. When you end it, add the next batch from the list as a new item, if any is left.
 
 ### pool-8 · exact integer route keys
-State: waiting on item-40 (`route.zig`; item-33 did not edit it)
+State: open
 
 Handoff file: `docs/handoffs/route-keys.md`. Matt, 2026-12-15 18:34 UTC, asked for this to be landed ("it would be quick and easy to implement right?"). `docs/perf/route-keys/` holds Codex's experiment, written against `4ab3e652`. `pell.patch` changes the A* search in `route.zig`: it used to add the straight and diagonal weights and compare them as doubles through `value()`, and now uses one `u64` key, K = Q·straight + P·diagonal, with P² − 2Q² = −1. That key orders costs exactly. `Proof.md` proves this for maps up to 2²⁰ cells and weights 1 to 1,000. `bounds.py` checks the bounds, and `README.md` has the figures: 12.6% less search time on a stress mix, the same paths and expansions in all 18 runs, identical checksums in 9 live runs, and no whole-game gain (routes were 1.2 ms of 3.1 s of ticks). Why land it: integer ordering cannot differ between machines the way floating point can, which matters for replays or multiplayer, and the search gets a little faster. `route.zig` had not changed since `4ab3e652` on 2026-12-15 18:45 UTC, and the patch applied cleanly then.
 - Rebase the patch onto `dev`. If grok-30, or anything after it, added a weight or a cost term, redo the proof's bounds for it.

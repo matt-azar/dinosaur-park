@@ -11,6 +11,6 @@ Line format: `- YYYY-MM-DD · name · item and area · files · handoff`
 
 ## Claimed
 
-- 2026-12-15 · Codex@mjapc-2 · item-40 dinosaur navigation and fence containment · `native/src/{animals,animal_kernel,body_route,map,route}.zig`, `scripts/entities/{animals,dinosaur}.gd`, `scripts/{fence_stuck_test,dino_stuck_test,contain_test}.gd`, `docs/concepts/movement.md`, `docs/perf/animals.md`, `docs/native.md` (AnimalKernel), `docs/handoffs/{brach-fence-backoff.patch,brach-fence-turn-test.gd.txt,dino-fence-stuck-walker.patch}` · `docs/handoffs/dinosaur-navigation.md`
+- 2026-12-15 · Codex@mjapc-2 · item-40 dinosaur navigation and fence containment · `native/src/{animals,animal_kernel,body_route,map}.zig`, `scripts/entities/{animals,dinosaur}.gd`, `scripts/{fence_stuck_test,dino_stuck_test}.gd`, `docs/concepts/movement.md`, `docs/perf/animals.md`, `docs/native.md` (AnimalKernel), `docs/handoffs/{brach-fence-backoff.patch,brach-fence-turn-test.gd.txt,dino-fence-stuck-walker.patch}` · `docs/handoffs/dinosaur-navigation.md`
 - 2026-12-15 · Codex@mjapc · item-41 quiet illness notices · `scripts/{manager,events,manager_test,main,bus_fence_test}.gd`, `docs/concepts/{advisers-ui,park}.md` · `docs/handoffs/illness-notices.md`
 - 2026-12-15 · Codex@dellpc · item-45 stale claims and retries · `tools/agents/{status.sh,watch.sh,test_claims.py,test_watch.py}`, `docs/orientation.md` · `docs/handoffs/stale-claims.md`
