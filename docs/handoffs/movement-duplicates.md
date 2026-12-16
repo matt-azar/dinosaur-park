@@ -1,0 +1,32 @@
+# pool-7 · Movement duplicates
+Status: open
+
+Codex@mjapc · 2026-12-16 UTC
+
+## Done
+
+- `0fec08ec` claimed pool-7.
+- `60bf12fe` shared the fence-only reach test for strikes from water and the flank limit for vehicles, dinosaurs and the vehicle probe.
+
+## Measured
+
+`tickrates` runs the demo at speed 4 for 4,000 ticks at 30 and 144 fps. Both rates agreed in each run. Before (9a6d9225), then after the line walk and flank limit changes, with no simulation difference expected.
+
+```
+TICKS 4000 browsed=0 dead=0 died=0 habits=2199483826 staff=2,2,1,0,2,2,2,0,0,1 grass=2458.87 gardens=1 manager=Dave/0 park=3769671008 weather=4293649671 marketing=1373981708 story=2274098946 security=2559760317 venues=1012112321 lab=3187002484 fish=343216278 litter=682983607 pack=806550401 livestock=1360829624 animals=1499286172 advice=163384231 money=254042 day=1 buildings=23 dinos=5 fences=144 paths=59 tracks=74 trees=4215 pos=1466.7 needs=15.22 genome=1.00 feedback=0 objectives=2 unlocked=13 project=- studied=18 study=- paleo=Paula high_fences=12 broken=0 roads=131 stock=3
+TICKS 4000 browsed=0 dead=0 died=0 habits=2199483826 staff=2,2,1,0,2,2,2,0,0,1 grass=2458.87 gardens=1 manager=Dave/0 park=3769671008 weather=4293649671 marketing=1373981708 story=2274098946 security=2559760317 venues=1012112321 lab=3187002484 fish=343216278 litter=682983607 pack=806550401 livestock=1360829624 animals=1499286172 advice=163384231 money=254042 day=1 buildings=23 dinos=5 fences=144 paths=59 tracks=74 trees=4215 pos=1466.7 needs=15.22 genome=1.00 feedback=0 objectives=2 unlocked=13 project=- studied=18 study=- paleo=Paula high_fences=12 broken=0 roads=131 stock=3
+```
+
+## Choices made
+
+- Reused the existing reach argument on `Dinosaur.clear_ground_to`. The bank region check remains in the ambush code.
+- Kept the probe's independent rectangle measurement, including its original bumper treatment.
+
+## Tests
+
+- Before changes, `tools/setup.sh` and `tools/test/run_all.sh -q -j 3` passed (18/18).
+- First stage import passed with Godot 4.7. With `FAST=1 NO_BUILD=1` on the unchanged library, `tools/test/run_all.sh -q -j 3` passed (18/18) and `-k 'swimprey|busfencetest|containtest'` passed (4/4).
+
+## Left
+
+- Share the clear-pose search and export the native body rectangles. Check the result with the full suite.
