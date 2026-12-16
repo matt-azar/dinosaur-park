@@ -368,7 +368,7 @@ Suits: Grok Build
 **Zig: dinosaur posing (Matt, 2026-12-15 06:48 UTC: "Continue porting hotspots to zig (and anything else that can be practically ported -- I still want to incrementally make more and more of the engine our own)"; 08:26 UTC: yes to posing, then guest thinking, then the park sim glue).** Handoff file: `docs/handoffs/zig-posing.md`. Item 1 of `docs/perf/zig-todo.md`: read it, its rules and its claims first, and tick the item off there when it lands. Both things it waited on are on `dev` now (Codex's hunting animations, [hunting pose sheets](../models.md#hunting-pose-sheets), and grok-26's fence fix), so port the final code. Item 4's visibility fields in `dinosaur.gd` belong to pool-5: if that claim is in `ACTIVE.md`, keep out of those fields. Coordinator review from the diffs.
 
 ### pool-5 · guest thinking in Zig
-State: waiting on item-40 (`animals.zig`, `dinosaur.gd`) and item-39 (`animal_kernel.zig`, `animals.gd`)
+State: waiting on item-40 (`animals.zig`, `dinosaur.gd`)
 Suits: Grok Build
 
 Brief and handoff: `docs/handoffs/zig-thinking.md` (written for Grok Build; it is yours). Items 2 and 4 of `docs/perf/zig-todo.md`. A pure port: `TICKS` identical. Coordinator review from the diffs.
@@ -471,6 +471,6 @@ State: done 2026-12-15 (last work commit 7a16f710) · Codex@cloud-35d9
 Matt asked for additional cloud work. Speech checks currently rewrite the runtime index, ignore stale recipes and silently accept unknown clip names. Make the check read-only, compare the index and manifest with the dialog, and share clip selection including staff stories with the transcription tool. Cover missing and corrupt clips and bad selectors with temporary fixtures. Test against the shipped library without changing audio or downloading models. Files: `tools/speech/{build.py,catalog.py,verify.py,test_speech.py,manifest.json,README.md}`. Handoff: `docs/handoffs/speech-checks.md`.
 
 ### item-39 · port the swimming water survey to Zig
-State: claimed 2026-12-15 · Codex@cloud-35d9
+State: done 2026-12-15 (last work commit 81b1cc10) · Codex@cloud-35d9
 
 Matt requested another Zig port. Move the WaterHabitat.survey flood and enclosed island checks (docs/perf/animals.md) into AnimalKernel. Keep the shared cache and first-parent order. Compare the GDScript reference on park and reserve, measure cold surveys, check TICKS and rows, import, quick, animal and swim tests and full suite. Handoff: `docs/handoffs/zig-pools.md`.
