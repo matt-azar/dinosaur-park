@@ -120,7 +120,12 @@ Hints for `Suits:` and for the items you add, not assignments. The coordinator r
 
 ## Backlog
 
-Ranked, top first (coordinator, 2026-12-15 19:00 UTC). Ids `item-N` and the older `pool-N` are all one list. Through December 16 the highest issued IDs were `item-65` and `pool-8`. Completed work is indexed in the [area docs](README.md).
+Ranked, top first (coordinator, 2026-12-15 19:00 UTC). Ids `item-N` and the older `pool-N` are all one list. Through December 16 the highest issued IDs were `item-66` and `pool-8`. Completed work is indexed in the [area docs](README.md).
+
+### item-66 · Zig game data and configuration
+State: claimed 2026-12-16 · Codex@cloud-6d6f
+
+Matt requested step 2 of the standalone engine work on December 16. Load real game data for species, buildings, research, objectives, mode rules and park settings in Zig. Keep a reproducible connection to the game definitions, validate references, and exercise standalone lookups and the resource pack. Run standalone and game regression checks. Start in `engine/data/`, `engine/{catalog,catalog_test,main,build,pack}.zig`, `engine/{catalog,resources}.sh`, `engine/README.md`, `docs/zig-engine.md`. Handoff in `docs/handoffs/engine-catalog.md`.
 
 ### item-65 · Zig asset and resource management
 State: claimed 2026-12-16 · Codex@cloud-6d6f

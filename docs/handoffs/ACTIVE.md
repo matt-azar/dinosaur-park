@@ -11,3 +11,4 @@ Line format: `- YYYY-MM-DD · name · item and area · files · handoff`
 
 ## Claimed
 - 2026-12-16 · Codex@cloud-6d6f · item-65 Zig asset and resource management · `engine/{resources,resource_test,pack,main,build}.zig`, `engine/{run,resources}.sh`, `engine/README.md`, `docs/zig-engine.md` · `docs/handoffs/engine-resources.md`
+- 2026-12-16 · Codex@cloud-6d6f · item-66 Zig game data and configuration · `engine/data/`, `engine/{catalog,catalog_test,main,build,pack}.zig`, `engine/{catalog,resources}.sh`, `engine/README.md`, `docs/zig-engine.md` · `docs/handoffs/engine-catalog.md`
