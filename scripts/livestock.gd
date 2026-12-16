@@ -819,17 +819,35 @@ func _band() -> void:
 		if not groups.has(key):
 			groups[key] = []
 		(groups[key] as Array).append(a)
+	# A feeder can release a whole crowd on one spot. Track which rows
+	# belong to a herd with room before fetching a Stock node or measuring
+	# distance. Only newcomers need this table. Neighbors still come in the
+	# index's order, so the first at the nearest distance still wins.
+	var available := PackedByteArray()
 	for a in animals:
 		if a.dead or a.band != 0 or a.is_queued_for_deletion():
 			continue
+		if available.is_empty():
+			available.resize(Animals.stock.size())
+			available.fill(0)
+			for herd: Array in groups.values():
+				if herd.size() < int((herd[0] as Stock).data["split"]):
+					for member: Stock in herd:
+						available[member.row] = 1
 		var split := int(a.data["split"])
 		var best: Stock = null
 		var best_d := INF
-		for o: Stock in near(a, Stock.SENSE):
-			var dist := o.position.distance_squared_to(a.position)
-			if o.band != 0 and dist < best_d and (groups.get(_band_key(o), []) as Array).size() < split:
+		var at := a.position
+		for row in _k.stock_near(a.row, Stock.SENSE, CEILING):
+			if not available[row]:
+				continue
+			var o := Animals.stock_of(row)
+			var dist := o.position.distance_squared_to(at)
+			if dist < best_d:
 				best_d = dist
 				best = o
+				if dist == 0.0:
+					break
 		if best != null:
 			a.band = best.band
 			a._anchor = best._anchor
@@ -839,7 +857,13 @@ func _band() -> void:
 		var key := _band_key(a)
 		if not groups.has(key):
 			groups[key] = []
-		(groups[key] as Array).append(a)
+		var joined: Array = groups[key]
+		joined.append(a)
+		if joined.size() < split:
+			available[a.row] = 1
+		else:
+			for member: Stock in joined:
+				available[member.row] = 0
 	for key: Vector3i in groups.keys():
 		var g: Array = groups[key]
 		if g.is_empty():
