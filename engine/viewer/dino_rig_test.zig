@@ -129,6 +129,45 @@ fn hillside(rig: *const Rig, sp: Species, grade: f32, palette: []data.Mat4) !voi
     try t.expectEqual(0, state.planted);
 }
 
+// The raptor looks across the bank in its rest pose. Check the skinned
+// snout itself, since the head joint can stay clear while the jaw clips.
+fn bank(rig: *const Rig, model: *const data.Model, palette: []data.Mat4) !void {
+    var map: park.map.Map = undefined;
+    map.init();
+    defer map.deinit();
+    map.field = .{ .n = 1, .cell = 64, .heights = &.{ -41.6, 22.4, -22.4, 41.6 } };
+    var row = park.animals.defaultDino();
+    row.number = 37;
+    row.walk = 2.6;
+    row.speed = row.walk;
+    row.z = 1;
+    const input: dino.Input = .{
+        .position = .{ 32, 0, 32 },
+        .dino = &row,
+        .map = &map,
+        .near = true,
+        .size = 0.46,
+        .scale = 0.42,
+    };
+    var state: dino.State = .{};
+    rig.sample(&state, input, palette);
+    var lowest = std.math.inf(f64);
+    for (model.vertices) |v| {
+        var pos: data.Vec = @splat(0);
+        var influence: f32 = 0;
+        for (v.joints, v.weights) |id, weight| {
+            if (weight == 0) continue;
+            if (id == rig.tracks.bones[3] or id == rig.tracks.bones[4]) influence += weight;
+            const at = @import("bounds.zig").point(palette[id], v.position);
+            pos = geo.add(pos, geo.mul(at, weight));
+        }
+        if (influence < 0.5) continue;
+        const at = geo.add(input.position, geo.mul(pos, @floatCast(input.size)));
+        lowest = @min(lowest, at[1] - map.roadY(at[0], at[2]));
+    }
+    try t.expect(std.math.isFinite(lowest) and lowest >= 0);
+}
+
 fn actions(rig: *const Rig, sp: Species, palette: []data.Mat4) !void {
     var state: dino.State = .{};
     var input: dino.Input = .{ .dt = 1.0 / 60.0, .size = sp.scale, .scale = sp.scale, .walk = sp.walk_speed };
@@ -197,6 +236,7 @@ test "dinosaur rigs keep their footing on level ground and 10 and 35 percent gra
         var scratch: [data.max_bones]data.Mat4 = undefined;
         const palette = scratch[0..model.bones.len];
         try actions(&rig, sp, palette);
+        if (std.mem.eql(u8, sp.model, "raptor")) try bank(&rig, &model, palette);
 
         const walk = sp.walk_speed;
         for ([_]f64{ -1, 1 }) |sign| {

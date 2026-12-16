@@ -6,6 +6,7 @@ const pose = park.pose;
 const shared = park.pose_apply;
 const Dino = park.animals.Dino;
 const Behavior = @import("../behavior.zig").State;
+const bounds = @import("bounds.zig");
 const data = @import("model_data.zig");
 const geo = @import("mesh.zig");
 const math = @import("dino_math.zig");
@@ -165,6 +166,7 @@ pub const Rig = struct {
     legs: []const Leg,
     hip: f64,
     neck: Vec,
+    muzzle: Vec, // in head coordinates
     tail_tip: Vec, // in the last tail bone's coordinates
     walk_stride: f64,
     walk: *const data.Clip,
@@ -281,12 +283,25 @@ pub const Rig = struct {
         // beyond its last joint, so sample the end of the mesh itself.
         const end: usize = @intCast(tracks.bones[8]);
         var tip = global[end].position;
-        for (model.vertices) |v| if (v.position[2] < tip[2]) {
-            tip = v.position;
-        };
+        // A snout can turn far to one side in the source mesh. Look
+        // forward and down from the skull for the lower edge of the jaw.
+        const head: usize = @intCast(tracks.bones[3]);
+        var nose = global[head].position;
+        const axis = geo.unit(.{ nose[0], 0, nose[2] });
+        const forward_down: Vec = .{ axis[0], -1, axis[2] };
+        for (model.vertices) |v| {
+            if (v.position[2] < tip[2]) tip = v.position;
+            if (geo.dot(v.position, forward_down) <= geo.dot(nose, forward_down)) continue;
+            var influence: f32 = 0;
+            for (v.joints, v.weights) |id, weight| if (id == head or id == tracks.bones[4]) {
+                influence += weight;
+            };
+            if (influence >= 0.5) nose = v.position;
+        }
         return .{
             .profile = profile,
-            .tail_tip = @import("bounds.zig").point(bones[end].inverse_bind, tip),
+            .muzzle = bounds.point(bones[head].inverse_bind, nose),
+            .tail_tip = bounds.point(bones[end].inverse_bind, tip),
             .bones = bones,
             .local = local,
             .legs = legs,
@@ -464,11 +479,11 @@ pub const Rig = struct {
         state.slope = geo.add(state.slope, geo.mul(geo.sub(slope, state.slope), @floatCast(1 - @exp(-10 * dt))));
     }
 
-    /// Keep a long tail from following the chest into the ground.
-    fn liftTail(self: *const Rig, in: Input, joints: []Joint, amount: f32) void {
-        const tail = self.tracks.bones[5..];
-        const base = joints[@intCast(tail[0])].position;
-        const tip = joints[@intCast(tail[3])].point(self.tail_tip);
+    /// A ridge under the snout or tail can be higher than the slope under
+    /// the feet. Lift that chain at its base, keeping its animated bends.
+    fn clearGround(self: *const Rig, in: Input, joints: []Joint, amount: f32, chain: []const i64, end: i64, probe: Vec) void {
+        const base = joints[@intCast(chain[0])].position;
+        const tip = joints[@intCast(end)].point(probe);
         const size: f32 = @floatCast(in.size);
         const at = geo.local(in.position, @floatCast(in.heading), geo.mul(tip, size));
         const clearance: f32 = @floatCast(0.06 * self.hip);
@@ -477,7 +492,7 @@ pub const Rig = struct {
         const delta = geo.sub(tip, base);
         const lift = @min(math.length(delta) * 0.35, rise) * amount;
         const counter = math.fromTo(delta, geo.add(delta, .{ 0, lift, 0 }));
-        for (tail) |id| joints[@intCast(id)].turn(base, counter);
+        for (chain) |id| joints[@intCast(id)].turn(base, counter);
     }
 
     /// DinoFeet.plant after the base pose. A contact belongs to one cycle
@@ -514,7 +529,12 @@ pub const Rig = struct {
             j.position[1] -= drop;
         }
 
-        if (amount > 0) self.liftTail(in, joints, amount * @as(f32, @floatCast(fade)));
+        if (amount > 0) {
+            const weight = amount * @as(f32, @floatCast(fade));
+            const b = &self.tracks.bones;
+            self.clearGround(in, joints, weight, b[5..], b[8], self.tail_tip);
+            self.clearGround(in, joints, weight, b[1..5], b[3], self.muzzle);
+        }
 
         const duty = 0.63 - 0.19 * p.running;
         for (self.legs, state.contacts[0..self.legs.len], 0..) |leg, *c, k| {
