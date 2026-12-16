@@ -206,12 +206,7 @@ pub const Simulation = struct {
         const id = self.buildings.at(data, @intCast(@mod(cell, n)), @intCast(@divTrunc(cell, n))) orelse return null;
         const entry = self.buildings.get(id).?;
         if (entry.ready > self.time.tick or entry.broken) return null;
-        return switch (entry.definition(data).kind) {
-            .viewing => 1.86,
-            .tower, .lookout => 8.56,
-            .dome => 0.16,
-            else => null,
-        };
+        return @import("decks.zig").level(entry.definition(data).kind);
     }
 
     pub fn isReserve(self: *const Simulation) bool {

@@ -518,7 +518,12 @@ pub fn guestPosition(row: []const f64, alpha: f64) ?Vec {
 
 fn visitor(mesh: *Mesh, frame: Frame, row: []const f64, id: usize, reduced: bool) !void {
     const base = guestPosition(row, frame.alpha) orelse return;
-    const p = Pose{ .mesh = mesh, .base = base, .yaw = f(row[g.SYAW]), .scale = std.math.clamp(f(row[g.SCALE]), 0.5, 1.35) };
+    const speed = std.math.hypot(row[g.SX] - row[g.PX], row[g.SZ] - row[g.PZ]) * 15;
+    try visitorAt(mesh, frame, row, id, reduced, base, f(row[g.SYAW]), speed);
+}
+
+fn visitorAt(mesh: *Mesh, frame: Frame, row: []const f64, id: usize, reduced: bool, base: Vec, yaw: f32, speed: f64) !void {
+    const p = Pose{ .mesh = mesh, .base = base, .yaw = yaw, .scale = std.math.clamp(f(row[g.SCALE]), 0.5, 1.35) };
     const za = g.int(row[g.ZA]);
     const wa = g.int(row[g.WA]);
     const variant = g.int(row[g.VARIANT]);
@@ -541,7 +546,6 @@ fn visitor(mesh: *Mesh, frame: Frame, row: []const f64, id: usize, reduced: bool
         try p.limb(.{ 0, 0.13, -0.22 }, .{ 0, 0.1, -1.07 }, 0.15, 0.085, 5, clothes.pants);
         return;
     }
-    const speed = std.math.hypot(row[g.SX] - row[g.PX], row[g.SZ] - row[g.PZ]) * 15;
     try person(p, clothes, unit(f(speed / 1.4)), frame.phase(5.85 / p.scale, @floatFromInt(id)), reduced);
 }
 
@@ -642,6 +646,60 @@ fn dutyYaw(e: *const Entity, duty: *const Duty) f32 {
     return if (duty.motor.oriented) f(duty.motor.yaw) else heading(e);
 }
 
+fn rides(mesh: *Mesh, sim: *const @import("../simulation.zig").Simulation, models: anytype, frame: Frame, reduced: bool) !void {
+    const air = @import("../attractions.zig");
+    const decks = @import("../decks.zig");
+    const data = sim.catalog.?.data();
+    for (sim.buildings.rows.items) |e| {
+        if (e.definition(data).balloon == null) continue;
+        const pos = air.balloonPosition(sim, e.id) orelse continue;
+        const base = Vec{ f(pos[0]), f(pos[1]), f(pos[2]) };
+        const p = Pose{ .mesh = mesh, .base = base, .yaw = 0 };
+        if (models == null or !try models.?.balloon(base)) {
+            try p.oval(.{ 0, 8.2, 0 }, .{ 7.8, 9.1, 7.8 }, 16, 9, 0xd56d35);
+            try p.box(.{ 0, 0.48, 0 }, .{ 1.96, 0.96, 1.65 }, 0x935b31);
+            for (sides) |x| for (sides) |z| {
+                try p.limb(.{ x * 0.93, 0.84, z * 0.73 }, .{ x * 1.45, 5, z * 1.35 }, 0.025, 0.025, 4, ink);
+            };
+        }
+        if (e.flight) |flight| {
+            if (sim.time.tick >= flight.start and (sim.time.tick - flight.start) % 60 < 15)
+                try p.oval(.{ 0, 2.89, 0 }, .{ 0.22, 0.92, 0.22 }, 6, 3, 0xffca44);
+        }
+    }
+    const spots = [_]Vec{ .{ 0.72, 0.16, 0.42 }, .{ -0.65, 0.16, -0.26 }, .{ 0.64, 0.16, -0.29 } };
+    var occupied: [@import("../building_records.zig").limit]u16 = @splat(0);
+    for (sim.visits.parties.items) |*p| {
+        if ((p.phase != .serving and p.phase != .riding) or p.goal.service != .view or p.goal.lot == 0) continue;
+        const i = sim.buildings.index(p.goal.lot) orelse continue;
+        const ride = air.balloonPosition(sim, p.goal.lot);
+        for (p.members[0..p.size], 0..) |m, member| {
+            const seat = occupied[i];
+            occupied[i] += 1;
+            const id = m.handle.index;
+            if (!sim.population.?.registry.contains(m.handle)) continue;
+            const row = sim.visitors.kernel.d[id * g.ROW ..][0..g.ROW];
+            if (g.int(row[g.FLAGS]) & (g.HIDDEN | g.DEAD) != g.HIDDEN) continue;
+            var base: Vec = undefined;
+            var yaw: f32 = undefined;
+            var speed: f64 = 0;
+            if (ride) |basket| {
+                if (seat >= spots.len) break;
+                const at = spots[seat];
+                base = geo.add(.{ f(basket[0]), f(basket[1]), f(basket[2]) }, at);
+                yaw = std.math.atan2(at[0], at[2]);
+            } else {
+                const at = decks.pose(sim, p, seat, member) orelse break;
+                base = .{ f(at.pos[0]), f(at.pos[1]), f(at.pos[2]) };
+                yaw = f(at.yaw);
+                speed = at.speed;
+            }
+            if (models != null and try models.?.guestAt(sim, id, base, yaw, f(speed))) continue;
+            try visitorAt(mesh, frame, row, id, reduced, base, yaw, speed);
+        }
+    }
+}
+
 pub fn add(mesh: *Mesh, sim: anytype) !void {
     return addWithModels(mesh, sim, null);
 }
@@ -663,6 +721,7 @@ pub fn addWithModels(mesh: *Mesh, sim: anytype, models: anytype) !void {
         try visitor(mesh, frame, row, i, reduced);
     }
     const population = if (sim.population) |*p| p else return;
+    if (sim.catalog != null) try rides(mesh, sim, models, frame, reduced);
     const herd = &population.herd;
     const animals = herd.kernel;
     for (animals.d_live, 0..) |live, i| {

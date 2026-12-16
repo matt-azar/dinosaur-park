@@ -149,3 +149,42 @@ test "a breached exhibit cannot receive a hatchling from an old egg" {
     };
     try t.expect(failed);
 }
+
+test "shared balloon returns from a midflight save to the same paid field" {
+    const air = @import("attractions.zig");
+    var f = try Fixture.init();
+    var active = true;
+    defer if (active) f.deinit();
+    const s = &f.s;
+    try open(s);
+    try s.submit(.{ .edit = &.{.{ .tool = .path, .x = 65, .z = 18, .width = 13 }} });
+    try s.submit(.{ .build = .{ .type = "balloon_field", .x = 72, .z = 19, .rotation = 2 } });
+    try reach(s, 780);
+    try t.expect(air.canBoard(s, 13));
+    const pad = air.balloonPosition(s, 13).?;
+    const end = air.board(s, 13);
+    try t.expectEqual(end, air.board(s, 13));
+    try reach(s, 1110);
+    try t.expect(!air.canBoard(s, 13));
+    try t.expectError(error.BuildingInUse, s.submit(.{ .demolish = 13 }));
+    const at = air.balloonPosition(s, 13).?;
+    try t.expect(at[1] > pad[1] + 10);
+    const save = try s.checkpoint(t.allocator);
+    defer t.allocator.free(save);
+    try reach(s, end);
+    try t.expect(air.canBoard(s, 13));
+    try t.expectEqual(pad, air.balloonPosition(s, 13).?);
+    const after = try s.checkpoint(t.allocator);
+    defer t.allocator.free(after);
+    f.deinit();
+    active = false;
+    defer park.world.shutdown();
+    try sim.loadMap(try capture.parse(save), t.allocator);
+    var restored = try sim.Simulation.init(try capture.parse(save), t.allocator);
+    defer restored.deinit();
+    try t.expectEqual(at, air.balloonPosition(&restored, 13).?);
+    try reach(&restored, end);
+    const resumed = try restored.checkpoint(t.allocator);
+    defer t.allocator.free(resumed);
+    try t.expectEqualSlices(u8, after, resumed);
+}

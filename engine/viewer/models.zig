@@ -230,7 +230,7 @@ pub const Library = struct {
             .world = bounds.world(p.position, p.yaw, p.scale),
             .kind = if (foliage != null) .tree else .rigid,
         }, foliage);
-        if (live and std.mem.eql(u8, key, "buildings/helipad")) return true;
+        if (live and (std.mem.eql(u8, key, "buildings/helipad") or std.mem.eql(u8, key, "buildings/balloon_field"))) return true;
         if (places.docked(row, key)) |dock| {
             if (try self.get(dock.name)) |craft| {
                 const dp = dock.placement;
@@ -331,6 +331,20 @@ pub const Library = struct {
             }, sphere, false);
         }
         return true;
+    }
+
+    pub fn balloon(self: *Library, base: Vec) !bool {
+        const asset = (try self.get("environment/balloon")) orelse return false;
+        const transform = bounds.world(base, 0, .{ 1, 1, 1 });
+        const sphere = bounds.Sphere.transformed(asset.extent, transform);
+        if (self.view.sees(sphere)) try self.batch.place(asset.group, .{ .world = transform }, sphere, false);
+        self.residents[4] += 1;
+        return true;
+    }
+
+    pub fn guestAt(self: *Library, sim: *const Simulation, i: usize, base: Vec, yaw: f32, speed: f32) !bool {
+        const h = sim.population.?.registry.handle(.guest, i) orelse return false;
+        return self.person(h, people.guest(sim, i), base, yaw, speed);
     }
 
     pub fn guest(self: *Library, sim: *const Simulation, i: usize, base: Vec, row: []const f64) !bool {

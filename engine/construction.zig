@@ -95,7 +95,7 @@ pub fn relocate(s: *Simulation, req: Move) !void {
     if (std.meta.eql(e.site, loc)) return error.NoChange;
     if (e.eggs[0] != null) return error.HatcheryBusy;
     if (s.ops.held(e.id)) return error.BuildingInUse;
-    if (s.visits.activeAt(e.id) or (e.pair != 0 and s.visits.activeAt(e.pair))) return error.BuildingInUse;
+    if (e.flight != null or s.visits.activeAt(e.id) or (e.pair != 0 and s.visits.activeAt(e.pair))) return error.BuildingInUse;
     if (b.kind == .dome and !e.contains(data, loc.x, loc.z)) {
         const map = &park.world.get().map;
         if (!map.isExhibit(map.regionAt(loc.x, loc.z))) return error.ExhibitRequired;
@@ -126,7 +126,7 @@ pub fn demolish(s: *Simulation, id: u32) !void {
     if (b.kind == .entrance) return error.MoveEntranceInstead;
     if (e.eggs[0] != null) return error.HatcheryBusy;
     if (s.ops.held(e.id)) return error.BuildingInUse;
-    if (s.visits.activeAt(e.id) or (e.pair != 0 and s.visits.activeAt(e.pair))) return error.BuildingInUse;
+    if (e.flight != null or s.visits.activeAt(e.id) or (e.pair != 0 and s.visits.activeAt(e.pair))) return error.BuildingInUse;
     var draft = try Draft.init(s);
     defer draft.deinit();
     var next = try s.buildings.copy(s.allocator);
@@ -232,6 +232,7 @@ pub fn tick(s: *Simulation) !void {
         break;
     }
     for (s.buildings.rows.items) |*e| {
+        @import("attractions.zig").tick(s, e);
         if (e.ready == now) s.events.emit(.{ .tick = now, .kind = .completed, .value = e.id, .detail = e.definition(data).id });
         while (e.eggs[0]) |egg| {
             if (egg.due > now) break;

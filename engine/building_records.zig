@@ -28,6 +28,7 @@ pub const Entry = struct {
     // Events._roll_breakdowns reaches its maximum at 100 customers since
     // the last repair. Wear belongs to the lot even when no crew is hired.
     wear: u8 = 0,
+    flight: ?@import("attractions.zig").Flight = null,
 
     pub fn canBreak(e: Entry, data: *const Data) bool {
         return switch (e.definition(data).kind) {
@@ -131,6 +132,7 @@ pub const Table = struct {
     pub fn reschedule(self: *Table, now: u64) void {
         self.next_due = never;
         for (self.rows.items) |e| {
+            if (e.flight) |f| self.next_due = @min(self.next_due, if (f.start > now) f.start else f.end);
             if (e.ready > now) self.next_due = @min(self.next_due, e.ready);
             if (e.eggs[0]) |egg| self.next_due = @min(self.next_due, egg.due);
         }
@@ -187,6 +189,16 @@ pub const Table = struct {
                 try w.writeByte(@intCast(i));
                 try w.writeInt(u64, n, .little);
             }
+        }
+        var journeys: u16 = 0;
+        for (self.rows.items) |e| journeys += @intFromBool(e.flight != null);
+        if (journeys != 0) {
+            try w.writeAll("AIR1");
+            try w.writeInt(u16, journeys, .little);
+            for (self.rows.items) |e| if (e.flight) |f| {
+                try w.writeInt(u32, e.id, .little);
+                try @import("visitor_codec.zig").put(w, f);
+            };
         }
         // Sparse and ordered so old parks and unused lots keep their bytes.
         var first = true;
@@ -255,6 +267,22 @@ pub const Table = struct {
                 if (species < first or species >= data.species.len or waiting == 0) return error.InvalidEgg;
                 result.waiting[species] = waiting;
                 first = @as(usize, species) + 1;
+            }
+        }
+        if (in.bufferedLen() >= 4 and std.mem.eql(u8, try in.peek(4), "AIR1")) {
+            in.toss(4);
+            const count_flying = try in.takeInt(u16, .little);
+            if (count_flying == 0 or count_flying > len) return error.InvalidFlight;
+            last = 0;
+            for (0..count_flying) |_| {
+                const id = try in.takeInt(u32, .little);
+                const e = &result.rows.items[result.index(id) orelse return error.InvalidFlight];
+                const balloon = e.definition(data).balloon orelse return error.InvalidFlight;
+                const f = try @import("visitor_codec.zig").take(@import("attractions.zig").Flight, &in);
+                if (id <= last or e.ready > now or f.start < e.ready + 8 * HZ) return error.InvalidFlight;
+                try f.validate(now, balloon.altitude);
+                e.flight = f;
+                last = id;
             }
         }
         if (in.bufferedLen() != 0) {

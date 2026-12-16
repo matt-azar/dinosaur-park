@@ -110,6 +110,8 @@ pub const Kind = enum {
     stock_born,
     stock_died,
     challenge,
+    takeoff,
+    landed,
 };
 
 pub const Event = struct {
