@@ -18,3 +18,4 @@ Line format: `- YYYY-MM-DD · name · item and area · files · handoff`
 - 2026-12-16 · Codex@dellpc · item-93 live advice and manager questions · engine/{adviser*,advisor*,questions*,dave*,paula*,viewer/advice*,viewer/counsel*}.zig · docs/handoffs/engine-advice.md
 - 2026-12-16 · Codex@dellpc · item-79 sound and music · engine/{audio*,music*,sound*,speech*,viewer/audio*,viewer/music*,viewer/sound*}.zig, engine/viewer/sdl.h, engine/sound · docs/handoffs/engine-sound.md
 - 2026-12-16 · Codex@dellpc · item-80 owner, movement and rooms · engine/{owner*,room*,walk*,player*,interaction*,viewer/owner*,viewer/room*,viewer/walk*}.zig · docs/handoffs/engine-owner.md
+- 2026-12-16 · Codex@dellpc · item-77 motion, light, passengers, weather and effects · engine/viewer/{shaders,*.zig}, engine/view.zig · docs/handoffs/engine-rendering.md
