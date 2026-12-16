@@ -209,13 +209,6 @@ Suits: Codex
 
 grok-26 (`docs/handoffs/dino-fence-stuck.md`, Left 5) made dinosaurs step back from a fence at a slow pace, but the model plays a slow forward walk while it moves backward, because `dino_model.gd` sat in the animation overhaul's claim, which had no agent. That claim is gone. Give every species a backing gait (feet stepping back, weight and head as an animal reversing would), blended in and out at the backing pace the rows set (`DinoModel`, `GAITS`), on the Living Paleoart quality bar, and keep it cheap (`framecost`). Drawing only: `TICKS` identical. Shots or a short clip of three species backing at walking height. Tests: import, quick tier, the rig and animation tests (`rigtest`, `animaltest`). Handoff: a section in `docs/handoffs/living-paleoart.md`.
 
-### item-42 · the sequoia's crown higher and fuller
-State: done 2026-12-15 (last work commit 8413b53) · Codex@dellpc
-Needs: fal (only if a new reference or mesh is needed)
-Suits: Codex
-
-Matt, 2026-12-16 01:01 UTC: "The crown of the sequoia sits too low on its trunk. The crown should also be thicker. The way it looks now seems more like what it should look like when slightly overgrazed." The sequoia is codex-25's third giant (`tools/environment/foliage.py`, `prompts.json`, `docs/art-direction.md`, `docs/handoffs/living-paleoart.md` item 27). Raise the crown to sit high on a long clear trunk, as a mature giant sequoia's does, and make it dense and full. Keep the browsed and dying looks clearly thinner than the healthy one (`docs/concepts/reserve.md`, trees browsed to death), and keep its near, far and baked views matching. Within the art caps (about $24.74 of $50 spent per `living-paleoart.md`; log any spend there). Before and after shots from above and at walking height, `--rendercount` and `framecost` within noise. Tests: repeat bake, import, quick tier, `scenerytest`. Handoff: a section in `docs/handoffs/living-paleoart.md` is enough.
-
 ### item-43 · more variety in the ordinary trees
 State: open
 Needs: gpu (shots and frame cost on `dellpc`), fal (within the caps)
@@ -238,13 +231,6 @@ Brief and handoff: `docs/handoffs/engine-overhead.md` (written for Grok Build; i
 State: done 2026-12-15 (last work commit 7390be84) · Codex@mjapc
 
 Handoff file: `docs/handoffs/ui-rebuild-spikes.md`. `docs/perf/zig-todo.md`, "UI": the Manager window's refresh spikes, and a HUD spike near frame 300 with no window open (18.8 ms instrumented, 6.8 ms headless), are windows rebuilt from scratch. Update them in place, as codex-8 did for the Dinosaurs window. Files: `scripts/ui/hud.gd` and the window code it calls (check `ACTIVE.md`). Measure the spike headless before and after (`--framecost`, `tools/profile/instrument.py`). Tests: quick tier, `hovertest`, `scrolltest`, `menutest`, the whole suite at the end. Tick `zig-todo.md`'s UI section off.
-
-### item-13 · Living Paleoart: the next batch from the audit list
-State: done 2026-12-15 (last work commit 0a0d983) · Codex@dellpc
-Needs: gpu
-Suits: Codex
-
-The next 3 to 5 weakest visible things on the audit list in `docs/art-direction.md`, as earlier batches did (codex-18 to codex-38), with a handoff per batch and the fal total kept in `docs/handoffs/living-paleoart.md`. When you end it, add the next batch from the list as a new item, if any is left.
 
 ### pool-8 · exact integer route keys
 State: open
@@ -326,34 +312,6 @@ State: waiting on pool-8 (Pell and the heap first)
 Suits: Grok Build
 
 Matt's lab (`docs/perf/route-keys/pell-lab/`, 2026-12-15 21:14 UTC): reading one precomputed byte per cell for the legal moves of dinosaur, vehicle and bus, instead of working them out at each expansion, cut search time a further 11% on top of the heap (39% with both) on a 192-cell stress map. Routing is only about 0.04% of a real tick, and the masks must be kept right through every map edit (gates, track, roads, bridges, walkability, fences: the 3 x 3 neighborhood of a changed cell, both ends of an edge, a rebuild on bulk changes; `pell-lab/README.md` lists them), so measure first: route time on the showcase with edits during play (`--nativetest`, a live run, the stress mix), threads on and off. Land only if the real park shows a clear gain worth that upkeep, with `TICKS` and route fingerprints identical and a test that edits the map and checks every mask against a fresh one. Otherwise write the figures in `docs/perf/zig-todo.md` and close it. Files: `native/src/route.zig`, `map.zig`, `map_kernel.zig` and the map's writers. Coordinator review from the diffs (native).
-
-### item-16 · Living Paleoart: three dinosaur hides
-State: done 2026-12-15 (last work commit a6c07f0) · Codex@dellpc
-Needs: gpu
-Suits: Codex
-
-Continue Matt’s even-quality pass from item-13 with entry 6 of the audit in `docs/art-direction.md`. Compare the seven B-grade dinosaurs with plain flanks at walking and strategy distances. Take the three weakest and group the fine markings into broader patterns that follow the muscles, keeping each species recognizable. Work on the installed albedos in `assets/models/` with a repeatable bake in `tools/rigging/` and notes in `docs/models.md`. Keep the mesh, rig and hit shapes. Check seams in motion, Low and Medium contact sheets, `--framecost`, `--rendercount`, import, quick, rigtest, icontest and the locked full suite. Handoff in `docs/handoffs/dinosaur-hides.md`. Keep the fal total in `docs/handoffs/living-paleoart.md` and add another audit batch if work remains.
-
-### item-17 · Living Paleoart: the remaining four dinosaur hides
-State: done 2026-12-15 (last work commit dc6f267) · Codex@dellpc
-Needs: gpu
-Suits: Codex
-
-Continue Matt’s even-quality pass on entry 6 of the audit in `docs/art-direction.md`. Compare Deinonychus, Thescelosaurus, Spinosaurus and Tyrannosaurus against the three in item-16. Preserve the feather bands, tail stripes, sail and shoulder mottling. Group fine flank markings where they disappear at strategy distance. Extend `tools/rigging/hides.py` for the installed albedos in `assets/models/` and document the sources in `docs/models.md`. Keep meshes, rigs and hit shapes unchanged. Check seams in motion, Low and Medium before and after sheets, `--framecost`, `--rendercount`, repeat bake, import, quick, rigtest, icontest and the locked full suite. Handoff in `docs/handoffs/remaining-hides.md`. Record fal spend in `docs/handoffs/living-paleoart.md` and queue the next audit batch if needed.
-
-### item-19 · Living Paleoart: Quetzalcoatlus and livestock
-State: done 2026-12-15 (last work commit 2802a1a) · Codex@dellpc
-Needs: gpu
-Suits: Codex
-
-Continue Matt's even-quality pass from item-17 with the remaining animals in entry 6 of `docs/art-direction.md`. Match the Quetzalcoatlus crest across the folded and flying poses. Give goat and pig legs more natural contours in motion and keep the pig's tail visible. Preserve coat markings, gait, hit shapes and simulation. Start with the installed pterosaur in `assets/models/` and `assets/environment/{pterosaur_flight,goat,pig}.*`. Keep the bake repeatable in `tools/environment/` or `tools/rigging/`, document sources in `docs/models.md` and check `docs/concepts/livestock.md`. Compare Low and Medium at eye height and from above in motion. Check repeat bake, `--framecost`, `--rendercount`, import, quick, rigtest, dinotest, pigtest, preytest and the locked full suite. Handoff in `docs/handoffs/animal-details.md`. Record fal spend in `docs/handoffs/living-paleoart.md` and queue the next audit batch if needed.
-
-### item-27 · Living Paleoart · three park service exteriors
-State: done 2026-12-15 (last work commit e840af4) · Codex@dellpc
-Needs: gpu
-Suits: Codex
-
-Continue Matt's even-quality pass with entry 7 of `docs/art-direction.md`. Check the bus stop, shelter and cleaning hut at walking height and from above on Low and Medium. Give their plain panels, openings and heavy trim the small details that read at those distances. Keep the working park well maintained. Start with `assets/environment/{bus_stop,shelter,cleaning_hut}.*`, preserve footprints, entrances and distant models, and keep the bake repeatable in `tools/environment/`. Refresh affected build pictures. Check repeat bake, import, quick, scenerytest, interiortest, icontest, framecost, rendercount and the locked full suite. Document the sources in `docs/concepts/building-art.md`, any fal spend in `docs/handoffs/living-paleoart.md` and the comparisons in `docs/handoffs/service-exteriors.md`. Added by Codex@dellpc, 2026-12-15.
 
 ### item-39 · port the swimming water survey to Zig
 State: done 2026-12-15 (last work commit 81b1cc10) · Codex@cloud-35d9

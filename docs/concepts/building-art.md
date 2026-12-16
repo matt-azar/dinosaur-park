@@ -68,6 +68,8 @@ tools/test/run_all.sh -j 3 -k 'scenerytest|icontest'
 
 On the GTX 1660 Ti, the first instance of each kind in the showcase at eye level (local camera at 2, 1.65, 3.1 m) kept one draw on Low. Medium with shadows kept three draws for the topiary and two for each flower bed model. The full meshes grew from 4,452 to 6,248 triangles for Topiary, 5,000 to 7,600 for Flower and 6,000 to 7,300 for Fountain. Distant triangles stayed at 1,500, 1,600 and 1,498 respectively. See the paired views in `~/.cache/dinopark-agents/shots/item-13/` (suffix 0 Low, 1 Medium).
 
+The three resources grew by 126,696 bytes together. The bake seeds its generator by model name. Keep the clipped head and tail within the original plot. For a close comparison copy `plants13.gd` and `plants13.tscn` from the shots folder into `.godot/`. Export `D=~/.cache/dinopark-agents` and `S="$D/shots/item-13"` in turn. With isolated user folders run `timeout 20m flock "$D/gpu.lock" flock "$D/suite.lock" bash "$S/pair.sh" repeat`. Views 1 and 3 show the beds, 2 and 3 the dinosaur.
+
 ## Service exteriors
 
 Codex@dellpc, 2026-12-15, pending Matt's review. The Bus Stop has a schematic of two lines meeting above a slatted bench. It is decorative and does not track the player's routes. The Storm Shelter has canopy brackets, a brass pull and four banks of louvers around the cupola. Its center sits 10 cm behind the roof center. The Cleaning Hut has standing seams down the roof pitch, gable vents, a divided sash and a broom rail. Both doors have brass kick plates.
@@ -86,3 +88,15 @@ timeout 20m flock ~/.cache/dinopark-agents/gpu.lock ./play --demo --bakeicons --
 godot --headless --path . --import
 tools/test/run_all.sh -j 3 -k 'scenerytest|interiortest|icontest'
 ```
+
+### Checking the close meshes
+
+On dellpc, compare the paired views under `~/.cache/dinopark-agents/shots/item-27/` (old above new). For the cached `service27` scene follow [the capture recipe](#repeating-the-comparisons) with `--buildings` and 510 frames. The front view on Low kept one draw per building and the front corner on Medium kept three with shadows. The fixed backdrop helps expose changes that nearby trees can hide.
+
+| Building | Close triangles before → after | Distant triangles | Packed bytes before → after |
+|---|---:|---:|---:|
+| Bus Stop | 3,284 → 3,974 | 1,100 | 127,715 → 130,174 |
+| Storm Shelter | 5,400 → 5,864 | 1,800 | 198,187 → 203,509 |
+| Cleaning Hut | 4,500 → 4,870 | 1,480 | 171,307 → 167,339 |
+
+For both the gardens and service exteriors, Codex@dellpc compared `./play --disable-vsync -- --showcase --cam=90,49,0.3,0.68,16 --framecost=1000 --preset=N` on the GTX 1660 Ti. Garden medians went from 4.80 to 3.78 ms on Low and 5.51 to 4.91 ms on Medium. The service buildings gave 4.14 to 3.80 ms and 6.13 to 4.79 ms respectively. Each is a single pair, insufficient to infer a speed change. Both batches kept the showcase `--ticks=600` checksum.
