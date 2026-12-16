@@ -119,6 +119,11 @@ Hints for `Suits:` and for the items you add, not assignments. The coordinator r
 
 Ranked, top first (coordinator, 2026-12-15 19:00 UTC). Ids `item-N` and the older `pool-N` are all one list.
 
+### item-53 · implement the parallel workflow audit
+State: claimed 2026-12-16 · Codex@cloud-a883
+
+Matt, December 16, 2026. Clean setup, cross-host dispatch, consistent recovery guidance, shared verification and failure evidence, scheduling, nightly coverage and performance checks. Handoff in `docs/handoffs/parallel-work.md`.
+
 ### item-40 · keep dinosaurs moving and fed beside fences
 State: claimed 2026-12-16 · Codex@cloud-a883
 

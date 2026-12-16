@@ -11,3 +11,4 @@ Line format: `- YYYY-MM-DD · name · item and area · files · handoff`
 
 ## Claimed
 - 2026-12-16 · Codex@cloud-a883 · item-40 verification · `docs/handoffs/brach-fence-backoff.patch`, `docs/handoffs/brach-fence-turn-test.gd.txt`, `docs/handoffs/dino-fence-stuck-walker.patch` · `docs/handoffs/dinosaur-navigation.md`
+- 2026-12-16 · Codex@cloud-a883 · item-53 parallel workflow audit · `tools/setup.sh`, `tools/agents`, `tools/test`, `.github/workflows/tests.yml`, `docs/orientation.md`, `CLAUDE.md`, `scripts/ui/hud.gd`, `docs/testing-flags.md`, `docs/handoffs/review-queue.md` · `docs/handoffs/parallel-work.md`
