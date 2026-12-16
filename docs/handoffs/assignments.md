@@ -222,16 +222,6 @@ Suits: Grok Build
 
 Matt, 2026-12-16 01:01 UTC: "The Safari Tour tracks need work. They look ugly when they're not placed in a straight line." Tour track is two cells wide (`docs/concepts/movement.md`, tour track): its ruts follow the cells (the way code's `other` bits), so turns and diagonals show steps and corners. Make track turn and run on the diagonal in smooth curves, drawn and driven, through the same bend code roads use (`bendCode`, `isBend`, `bend_center` in `native/src/ground.zig` and `ParkMap`, as item-33 leaves it), with the track's own width and radius as parameters, not a second curve system (`docs/principles.md` principle 7). The tour jeeps follow the curve (`track_point`, `tour_route`). Cover track bridges, crossings with roads and paths, and junctions or loops the player can build. Old parks' track gets the curves on load with nothing stored, as roads do. Shots before and after of a turn, an S-bend, a diagonal run and a loop, from above and from a jeep. Tests: import, quick tier, `movetest`, `bridgetest`, the tour tests (`docs/testing-flags.md`), the full suite. `TICKS` before and after (jeeps drive a new line): coordinator review from the diffs. Handoff: `docs/handoffs/track-curves.md`.
 
-### pool-1 · the engine's idle overhead
-State: done 2026-12-15 (last work commit ade85ee4)
-
-Brief and handoff: `docs/handoffs/engine-overhead.md` (written for Grok Build; it is yours now). Switch the idle physics server off and rank the scene tree's node kinds, as the brief says. Measure headless (the physics time monitors and the `COST` lines, `TICKS` identical); the on-screen figure on `dellpc` goes under Left.
-
-### pool-4 · UI rebuild spikes
-State: done 2026-12-15 (last work commit 7390be84) · Codex@mjapc
-
-Handoff file: `docs/handoffs/ui-rebuild-spikes.md`. `docs/perf/zig-todo.md`, "UI": the Manager window's refresh spikes, and a HUD spike near frame 300 with no window open (18.8 ms instrumented, 6.8 ms headless), are windows rebuilt from scratch. Update them in place, as codex-8 did for the Dinosaurs window. Files: `scripts/ui/hud.gd` and the window code it calls (check `ACTIVE.md`). Measure the spike headless before and after (`--framecost`, `tools/profile/instrument.py`). Tests: quick tier, `hovertest`, `scrolltest`, `menutest`, the whole suite at the end. Tick `zig-todo.md`'s UI section off.
-
 ### pool-8 · exact integer route keys
 State: open
 
@@ -242,18 +232,6 @@ Handoff file: `docs/handoffs/route-keys.md`. Matt, 2026-12-15 18:34 UTC, asked f
 - `TICKS` identical byte for byte, and the route fingerprints too: route length, expansions and ordered cells for a few hundred pairs on the showcase, for dinosaur, vehicle and bus, before and after (the README says how; the benchmark hook is not in git, so write a small one in a test script loaded with `main._test_script`, or extend `--nativetest`). `--nativetest`, the quick tier and the whole suite.
 - Then, in a commit of its own, `docs/perf/route-keys/pell-lab/heap.patch` (Matt, 2026-12-15 21:14 UTC: queue it if promising). The 4-way heap picks its smallest child with two pairwise compares and one final one instead of a loop. Ties still go to the leftmost child, so the order is the same. On top of Pell it cut search time 28% on the lab's 192-cell stress map (`pell-lab/README.md`, `results.txt`). It applies to `dev`'s `route.zig` (checked 21:20 UTC, offset 4 lines). The same `TICKS` and route fingerprint checks as above, before and after.
 - A Done line in `docs/perf/zig-todo.md`, and a line in `docs/perf/map.md` on the key. Coordinator review from the diffs (native).
-
-### item-20 · tick spikes when thoughts and arrivals land together
-State: done 2026-12-15 (last work commit 9260f7f) · Codex@dellpc
-Suits: Grok Build
-
-Matt, 2026-12-15 20:37 UTC: yes (the best of the remaining ports for the 1% low). Handoff file: `docs/handoffs/tick-spikes.md`. Item 5 of `docs/perf/zig-todo.md`. On the showcase, some frames have a `park_sim` tick of 7.6 to 12.6 ms, and `Visitor._stepped` costs about 1 ms a call for arrival work. Find what lands on the same tick: thinking rounds, arrivals, bus loads, end-of-day work. Then spread it over ticks with a per-tick budget, or move it into the guest kernel where pool-5 or pool-6 would move it anyway. The guest kernel is one file, so coordinate through `ACTIVE.md`.
-
-Measure:
-- Headless, before and after: the worst tick and the 99th percentile over a run long enough to cover a morning rush and an end of day (`--showcase --crowd=350 --framecost`).
-- On `dellpc`: the benchmark's 1% low, under the GPU lock. A cloud worker leaves this figure under Left.
-
-If spreading the work changes when a guest decides, `TICKS` change: put the before and after lines in the handoff, with the guest tests (`crowdtest`, `partytest`, `buslinetest`, `seattest`). Coordinator review from the diffs.
 
 ### item-14 · dinosaur posing in Zig
 State: done 2026-12-15 (last work commit 8f31af78) · Codex@mjapc
@@ -284,17 +262,6 @@ Matt, 2026-12-15 20:37 UTC: yes. Handoff file: `docs/handoffs/direct-instances.m
 - RID cleanup when a park is closed, loaded or replaced
 
 Count nodes and draw calls before and after (`tools/profile/engine_overhead.gd`, `--rendercount`). Take the same pictures before and after, at several distances on Low and Medium, and they must match. Then run `./play --benchmark=1` under the GPU lock. Tests: import, quick tier, `loadtest`, `loadclose`, the save tests, the whole suite.
-
-### item-22 · vehicles run their per-frame callback only while driven
-State: done 2026-12-15 (last work commit 972e3822) · Codex@mjapc
-
-Matt, 2026-12-15 20:37 UTC: yes. A one-commit fix: no handoff needed, the commit message says what it did. pool-1 found nine vehicles running `Vehicle._process`, which returns at once when nobody is driving. Turn processing on only while the owner drives or rides, and off when he leaves. Check:
-- getting in and out
-- loading a save made while driving
-- pausing while driving
-- the helicopter, the bus doors and seating
-
-`--framecost` before and after. `TICKS` identical. Run the driving, seating and bus tests (`-k 'drive|seat|bus'`) and the quick tier.
 
 ### item-23 · litter and untidy ground in Zig
 State: open (2026-12-16, rule 13: item-40's claim on its files is no reason to wait; make small separate changes there, or wait on item-40's work only where you need it)

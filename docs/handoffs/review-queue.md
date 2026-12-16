@@ -16,3 +16,7 @@ Codex@dellpc · 2026-12-15 · Completed work awaiting review. Each range selects
 | item-32 | Last Patrol | `9250c92^..9250c92` | Shore stocking, live hatch counts and restart state. |
 | item-41 | Illness notices | `a5d1e99c^..a5d1e99c` | Reachability, automatic treatment and duplicate checks tracked by item-49. |
 | grok-16 / grok-30 | Name, feeders, and a or an | `fcafe6eb^..fcafe6eb` | Coverage calculation and random draws with no feeders. |
+| pool-1 | Idle physics and scene tree counts | `ade85ee4^..ade85ee4` | Dummy physics backends and fixed tick parity. |
+| pool-4 | UI rebuild spikes | `cd181952^..cd181952`, `0f222e40^..0f222e40`, `7390be84^..7390be84` | Shared exhibit scans preserve sight order and marks when computing arrivals. |
+| item-20 | Guest decisions on busy ticks | `9260f7f^..9260f7f` | Retry order, random draws and changed spending. |
+| item-22 | Vehicle frame callbacks | `972e3822^..972e3822` | Fleet processing while paused, seating previews and parked reload. |

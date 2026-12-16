@@ -67,6 +67,18 @@ Codex@dellpc, item-20, 2026-12-15. A seeded crowd initially has only half a seco
 - After `step`, `_finish_steps` lets at least three parties or one per hundred guests (rounded up), whichever is greater, finish their opening pause per tick. An excess leader stays paused with an expired timer. The next step checks the live row again. Service, queue timeouts, actual arrivals and treatment still run immediately.
 - These budgets use simulation counts only. They change the order of seeded decisions. The settling contract below applies to every thought admitted that tick. `--guesttest` checks elapsed time, retry order and immediate events during a burst.
 
+Matt approved spreading busy ticks on 2026-12-15 at 20:37 UTC. The limits above are Codex's choices, pending confirmation. At fixed 60 on dellpc, ReleaseFast, `--showcase --crowd=350 --speed=4 --framecost=10000 --ticks=9600 --rowsum` covered two day changes. Temporary timers around ParkSim and settling, before drawing, gave these results for `24f211f` and `9260f7f` (one run each, p99 at sorted index floor(0.99 × count)).
+
+| Work in ms | p99 before → after | Worst before → after |
+|---|---:|---:|
+| Whole tick including settling | 12.62 → 11.92 | 30.86 → 30.03 |
+| Same after 300 ticks | 12.59 → 11.78 | 20.09 → 18.89 |
+| ParkSim plus settling | 6.60 → 5.47 | 12.02 → 10.37 |
+| ParkSim alone | 4.45 → 4.29 | 9.03 → 9.38 |
+| Settling alone | 5.12 → 3.43 | 7.65 → 6.06 |
+
+Peak thoughts fell from 52 to 28. Neither boarding nor day changes caused the worst spikes. Gate work took 6.71 ms of the new worst ParkSim tick. Time individual exhibit card refreshes before changing that schedule. Deferrals reorder random draws and purchases, so the seeded run ended with 369 guests instead of 348 and $1,146,832 instead of $1,146,214. Check the same build with `tickguests` and `threadguests` for frame rate and thread parity. In one pair of Medium runs (`./play --benchmark=1`, GTX 1660 Ti, 932 × 1005, 351 guests), mean fps went from 131.4 to 135.7 and 1% low from 59.0 to 60.8 (walk 58.3 to 60.3). Machine load could account for small differences.
+
 ### Thoughts settle between two ticks
 
 `Visitor._think` is the costly part of a guest (see the measurements) and it is due for a seventh of all guests each tick at normal speed. Run inside the tick, that is one long frame in four at 60 fps. So the tick only queues the guests who are due, and `ParkSim.sim_settle(share)` thinks them (2026-12-13: `Sim`'s settling, contract 1 of the plan, which workstream A added for this). In play `Sim` spreads the queue over the frames until the next tick. In any run that counts ticks, and under `--deterministic` and `--nospread`, the whole queue is thought in the tick's own frame. `--spread` turns the spreading on in a `--ticks` run. It shows as "guests settle" in the `COST` lines.
