@@ -157,13 +157,13 @@ Suits: Codex
 Goal: a complete, ordered plan to make the engine the whole game. Write `docs/engine-parity.md`: every feature of the Godot game (walk the `docs/concepts/` files, `docs/main-menu.md`, `docs/sound.md`, `docs/dave.md`, the modes, settings and presets, keys, saves) with where the engine stands (done, partial, missing) and the item that brings it. This list is the guardrail that nothing is dropped. Then order items 77 to 84 below as Codex judges best (rewrite, split or merge them, set their `State:` lines, open the first ones), and add items for what the list finds that they miss: Dave's questions and advice, the story and staff dialog, achievements, the title and loading screens, settings and key rebinding, players' Godot saves loading in the engine, and the performance targets in `CLAUDE.md`. Done when the parity list covers every concept doc and each missing feature has an item.
 
 ### item-85 · engine: live renderer baseline
-State: claimed 2026-12-16 · Codex@dellpc
+State: done 2026-12-16 (last work commit ddd4bf6) · Codex@dellpc
 Needs: gpu
 
 Add a reproducible benchmark in engine/view.zig, use real elapsed time, full models, active simulation and the HUD. Report resolution, driver, memory, average fps, slow frames and pictures from a fixed showcase route on dellpc. Check the same build on a real display. Record in engine-benchmark.md. See [the feature inventory](../engine-parity.md).
 
 ### item-98 · engine: daylight sky and distant haze
-State: waiting on item-85
+State: open
 Needs: gpu
 
 Replace the flat sky in engine/viewer with the painted daylight palette and match distant haze. Inspect before and after from showcase cameras and rerun the live benchmark. Record in engine-sky.md. See [the feature inventory](../engine-parity.md).
