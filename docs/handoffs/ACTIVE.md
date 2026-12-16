@@ -10,4 +10,3 @@ Who is working on what, so two agents never edit the same files at once. Every a
 Line format: `- YYYY-MM-DD · name · item and area · files · handoff`
 
 ## Claimed
-- 2026-12-16 · Codex@dellpc · item-88 shipping hatchery capacity and waiting hatchlings · engine/{construction*,building_records,command,economy,events,hatch}.zig, engine/{construction.sh,data,README.md,viewer/advice.zig} (read earliest egg only), docs/{engine-parity,engine-changes}.md, docs/handoffs/engine-review.md · docs/handoffs/engine-management.md
