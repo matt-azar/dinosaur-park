@@ -8,6 +8,7 @@ const Feedback = @import("edit.zig").Feedback;
 const Preview = @import("build_tools.zig").Preview;
 const finance = @import("finance.zig");
 const visits = @import("visits.zig");
+const staff = @import("staff.zig");
 
 pub const Info = struct {
     guests: usize,
@@ -25,6 +26,7 @@ pub const Info = struct {
     cash: ?i64 = null,
     finances: ?finance.Report = null,
     visitors: ?visits.Report = null,
+    roster: ?staff.Report = null,
 };
 
 const paper = 0xf3e7cb;
@@ -474,7 +476,11 @@ fn visitorCards(c: Canvas, report: visits.Report, paused: bool) !void {
         try c.label(right - font.width(home), y + 40, home, ink);
 
         try c.box(x + 12, y + 64, 294, 56, 6, if (g.phase == .stranded) madder else teal);
-        const phase = caption(&buf, @tagName(g.phase), 138);
+        const phase = caption(&buf, switch (g.phase) {
+            .transit => "BUS TRANSIT",
+            .assisted => "MEDICAL",
+            else => @tagName(g.phase),
+        }, 138);
         try c.label(left + 5, y + 73, phase, paper);
         const clock: []const u8 = switch (g.phase) {
             .queuing => "WAIT",
@@ -508,6 +514,101 @@ fn visitorCards(c: Canvas, report: visits.Report, paused: bool) !void {
     });
 }
 
+fn workerDetails(c: Canvas, x: f32, y: f32, worker: staff.Worker) !void {
+    const left = x + 18;
+    const right = left + 282;
+    var buf: [48]u8 = undefined;
+    const number = try std.fmt.bufPrint(&buf, "#{d}", .{worker.number});
+    try c.label(right - font.width(number), y + 15, number, ink);
+    const room = 272 - font.width(number);
+    try c.label(left, y + 15, caption(&buf, @tagName(worker.role), room), teal);
+    try c.box(x + 12, y + 39, 294, 29, 6, if (worker.blocked) madder else teal);
+    const mode = if (worker.blocked) "BLOCKED" else @tagName(worker.phase);
+    try c.label(left + 5, y + 46, caption(&buf, mode, 133), paper);
+    const task = switch (worker.phase) {
+        .outbound, .working, .returning => caption(&buf, @tagName(worker.task), 128),
+        .boarding, .driving, .calling, .touring => try std.fmt.bufPrint(&buf, "{d} RIDERS", .{worker.seats}),
+        .idle => if (worker.position == null) "NO ACCESS" else if (worker.parked) "AT BASE" else "ON CALL",
+    };
+    try c.label(right - 5 - font.width(task), y + 46, task, paper);
+    try total(c, left, y + 78, "POST", worker.lot);
+    if (worker.shift) |shift| {
+        const change = try std.fmt.bufPrint(&buf, "{d}S", .{worker.seconds});
+        try c.label(left, y + 102, if (shift == 0) "EARLY SHIFT" else "LATE SHIFT", ink);
+        const status: []const u8 = if (worker.handover) "HANDOVER" else if (font.width(change) <= 136) change else "ON DUTY";
+        try c.label(right - font.width(status), y + 102, status, teal);
+    } else {
+        try c.label(left, y + 102, "FIXED SHIFT", ink);
+    }
+    if (worker.role == .bus or worker.role == .tour) {
+        try total(c, left, y + 126, "TRIPS", worker.trips);
+    } else {
+        try total(c, left, y + 126, "JOBS DONE", worker.finished);
+    }
+}
+
+fn staffCards(c: Canvas, report: staff.Report, paused: bool) !void {
+    const y: f32 = margin + bar_height + 10;
+    const left = margin + 18;
+    var buf: [64]u8 = undefined;
+    try c.plate(margin, y, 318, 300);
+    try c.label(left, y + 15, "STAFF", teal);
+    const status: []const u8 = if (report.fixed()) "FIXED" else "PER DAY";
+    try c.label(left + 282 - font.width(status), y + 15, status, ink);
+    try c.box(margin + 12, y + 39, 294, 29, 6, teal);
+    var money: [28]u8 = undefined;
+    const cost = if (report.role != null) dollars(&money, report.wage, 86) else "SALARY";
+    try c.label(left + 5, y + 46, caption(&buf, if (report.role) |role| @tagName(role) else "MEDICAL", 260 - font.width(cost)), paper);
+    try c.label(left + 277 - font.width(cost), y + 46, cost, paper);
+    try total(c, left, y + 78, "EMPLOYED", report.filled);
+    try total(c, left, y + 102, "VACANCIES", report.capacity -| report.filled);
+    const feedback: []const u8 = switch (report.feedback) {
+        .rejected => |why| reason(buf[0..21], why),
+        .applied => "ROSTER UPDATED",
+        .ready => if (report.capacity == 0) "NO COMPLETED POSTS" else if (report.fixed()) "FIXED STAFFING" else "+ HIRE   - DISMISS",
+    };
+    try c.label(left, y + 126, feedback, if (report.feedback == .rejected) madder else teal);
+    try c.rect(left, y + 151, 282, 1, ochre);
+    try c.label(left, y + 163, "STAFF HOUSING", teal);
+    const bill = &report.bill;
+    const beds = try std.fmt.bufPrint(&buf, "{d} OF {d}", .{ bill.lodged, bill.beds });
+    try c.label(left, y + 188, "BEDS", ink);
+    try c.label(left + 282 - font.width(beds), y + 188, beds, teal);
+    try total(c, left, y + 210, "IN HOTELS", bill.hotel);
+    try total(c, left, y + 232, "COMMUTERS", bill.commuters);
+    try figure(c, left, y + 254, 282, "TRAVEL PER DAY", @intCast(bill.transport));
+    try figure(c, left, y + 276, 282, "WAGES PER DAY", @intCast(bill.crew_wages));
+
+    const x = c.width - margin - 318;
+    const right = x + 18;
+    try c.plate(x, y, 318, 300);
+    if (report.worker) |worker| {
+        try workerDetails(c, x, y, worker);
+    } else {
+        try c.label(right, y + 15, "NO STAFF ON DUTY", teal);
+        if (report.capacity == 0) {
+            try c.label(right, y + 49, "COMPLETE A BUILDING", ink);
+            try c.label(right, y + 73, "FOR THIS DEPARTMENT", ink);
+        } else {
+            try c.label(right, y + 49, "+ TO FILL A VACANCY", ink);
+        }
+    }
+    try c.rect(right, y + 151, 282, 1, ochre);
+    try c.label(right, y + 163, "PARK OPERATIONS", teal);
+    try total(c, right, y + 188, "OPEN ORDERS", report.orders);
+    try total(c, right, y + 210, "BUS LINES", report.lines);
+    try total(c, right, y + 232, "ABOARD NOW", report.aboard);
+    try total(c, right, y + 254, "BUS BOARDINGS", report.boardings);
+    try total(c, right, y + 276, "SAFARIS", report.tours);
+    return shortcuts(c, [_]Hint{
+        .{ .key = "TAB", .action = "ROLE" },
+        .{ .key = "N", .action = "NEXT", .visible = report.filled > 1 },
+        .{ .key = "BKSP", .action = "PREV" },
+        .{ .key = "SPACE", .action = if (paused) "PLAY" else "PAUSE" },
+        .{ .key = "J", .action = "DONE" },
+    });
+}
+
 fn hints(c: Canvas, info: Info) !void {
     if (info.editing) |brush| {
         if (info.building) |p| return buildPlate(c, info, p, brush.feedback);
@@ -527,6 +628,7 @@ fn hints(c: Canvas, info: Info) !void {
         .{ .key = "C", .action = "BUILD", .visible = info.can_build },
         .{ .key = "F", .action = "FINANCES", .visible = info.cash != null },
         .{ .key = "G", .action = "GUESTS", .visible = info.can_build },
+        .{ .key = "J", .action = "STAFF", .visible = info.can_build },
         .{ .key = "SPACE", .action = if (info.paused) "PLAY" else "PAUSE" },
         .{ .key = ".", .action = "STEP", .visible = info.paused },
         .{ .key = "TAB", .action = if (info.following == null) "FOLLOW" else "NEXT" },
@@ -573,7 +675,7 @@ pub fn add(mesh: *geo.Mesh, width: u32, height: u32, info: Info) !void {
     const h: f32 = @floatFromInt(height);
     var scale = if (info.editing != null and (width < 230 or height < 120)) @as(f32, 0.375) else if (width < 720 or height < 400) 0.5 else @max(1, @round(@min(w / 640, h / 360)) / 2);
     if (info.finances != null) scale = @min(scale, w / 640, h / 360);
-    if (info.visitors != null) scale = @min(scale, w / 800, h / 450);
+    if (info.visitors != null or info.roster != null) scale = @min(scale, w / 800, h / 450);
     const c: Canvas = .{ .mesh = mesh, .width = w / scale, .height = h / scale };
     var a: [28]u8 = undefined;
     var g: [28]u8 = undefined;
@@ -597,6 +699,7 @@ pub fn add(mesh: *geo.Mesh, width: u32, height: u32, info: Info) !void {
     try playback(c, info, if (show_tick) tick else "", clock_w);
     if (info.finances) |report| return accounts(c, report);
     if (info.visitors) |report| return visitorCards(c, report, info.paused);
+    if (info.roster) |report| return staffCards(c, report, info.paused);
     if (info.following) |id| {
         if (c.height >= 286) try follow(c, info, id);
     }
@@ -781,7 +884,7 @@ test "guest inspector cards and totals stay visible at small sizes with zero or 
         .visitors = .{ .stats = .{ .admissions = std.math.maxInt(u32), .queued = std.math.maxInt(u64), .purchases = std.math.maxInt(u64) }, .open = false },
     };
     const sizes = [_][2]u32{ .{ 160, 90 }, .{ 230, 120 }, .{ 320, 240 }, .{ 800, 450 }, .{ 1280, 720 }, .{ 3840, 2160 } };
-    for (0..3) |i| {
+    for (0..5) |i| {
         info.visitors.?.open = i != 0;
         if (i == 2) info.visitors.?.guest = .{
             .party = std.math.maxInt(u32),
@@ -807,7 +910,76 @@ test "guest inspector cards and totals stay visible at small sizes with zero or 
             .visible = true,
             .position = .{ 1, 2, 3 },
         };
+        if (i == 3) info.visitors.?.guest.?.phase = .transit;
+        if (i == 4) info.visitors.?.guest.?.phase = .assisted;
         for (sizes) |size| {
+            mesh.clear();
+            try add(&mesh, size[0], size[1], info);
+            try t.expect(mesh.vertices.items.len > 0);
+            for (mesh.vertices.items) |v| try t.expect(@abs(v.pos[0]) <= 1 and @abs(v.pos[1]) <= 1);
+        }
+    }
+}
+
+test "staff panel fits narrow windows with no jobs, a full bus and fixed staffing" {
+    const t = std.testing;
+    var mesh = geo.Mesh.init(t.allocator);
+    defer mesh.deinit();
+    var info = Info{
+        .guests = 23,
+        .dinos = 3,
+        .tick = 370,
+        .speed = 1,
+        .paused = true,
+        .following = null,
+        .cash = -1_000,
+        .roster = .{
+            .role = .guest_services,
+            .wage = 100,
+            .capacity = 0,
+            .filled = 0,
+            .bill = .{ .beds = 32, .lodged = 32, .commuters = 9, .transport = 1350, .crew_wages = 4930 },
+            .orders = 1024,
+            .lines = 12,
+            .aboard = 200,
+            .boardings = std.math.maxInt(u64),
+            .tours = 100,
+            .feedback = .ready,
+        },
+    };
+    for (0..3) |page| {
+        const report = &info.roster.?;
+        if (page == 1) {
+            report.role = .bus_depot;
+            report.capacity = 10;
+            report.filled = 9;
+            report.feedback = .{ .rejected = "CannotDismissOccupiedVehicle" };
+            report.worker = .{
+                .role = .bus,
+                .number = 9,
+                .lot = 200,
+                .phase = .driving,
+                .task = .patrol,
+                .shift = 0,
+                .seconds = 18,
+                .handover = true,
+                .blocked = false,
+                .seats = 24,
+                .trips = 500,
+                .finished = 0,
+                .vehicle = true,
+                .position = .{ 1, 2, 3 },
+            };
+        }
+        if (page == 2) {
+            report.role = null;
+            report.feedback = .ready;
+            report.worker.?.role = .medic;
+            report.worker.?.shift = null;
+            report.worker.?.phase = .outbound;
+            report.worker.?.task = .medical;
+        }
+        for ([_][2]u32{ .{ 160, 90 }, .{ 230, 120 }, .{ 800, 450 }, .{ 3840, 2160 } }) |size| {
             mesh.clear();
             try add(&mesh, size[0], size[1], info);
             try t.expect(mesh.vertices.items.len > 0);

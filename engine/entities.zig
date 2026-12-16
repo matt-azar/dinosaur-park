@@ -8,7 +8,7 @@ const Writer = std.Io.Writer;
 
 pub const Kind = enum(u8) { guest, dinosaur, staff, vehicle };
 const kinds = std.enums.values(Kind);
-const limits = [_]u32{ 32768, 8192, 32768, 4096 };
+const limits = [_]u32{ 32768, 8192, 32768, 8192 };
 
 // Keep this order in park_entities.gd. Crew vehicles represent their posts,
 // walkers and off-duty commuters have their own staff rows.

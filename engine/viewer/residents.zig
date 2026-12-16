@@ -8,6 +8,9 @@ const Vec = geo.Vec;
 const tint = geo.tint;
 const sp = park.spatial;
 const g = park.guests;
+const Entity = @import("../entities.zig").Entity;
+const Duty = @import("../operation_records.zig").Duty;
+const tick = @import("../clock.zig").TICK;
 const pi = std.math.pi;
 const sides = [_]f32{ -1, 1 };
 const cream = 0xe9dcc0;
@@ -511,7 +514,7 @@ fn visitor(mesh: *Mesh, frame: Frame, row: []const f64, id: usize, reduced: bool
     try person(p, clothes, unit(f(speed / 1.4)), frame.phase(5.85 / p.scale, @floatFromInt(id)), reduced);
 }
 
-fn vehicle(p: Pose, e: anytype) !void {
+fn vehicle(p: Pose, e: *const Entity, seats: u16) !void {
     const bus = e.role == .bus;
     const safari = e.role == .tour;
     const buggy = e.role == .medic or e.role == .security;
@@ -551,6 +554,17 @@ fn vehicle(p: Pose, e: anytype) !void {
             try p.box(.{ 0, hood + 0.21, z + 0.13 }, .{ width * 0.75, 0.42, 0.14 }, 0x714e37);
         }
     }
+    // A side silhouette through each occupied bus window. Tours have
+    // open sides and show the seated riders between the roof supports.
+    if (seats > 0 and (bus or safari)) {
+        for (0..@min(seats, 2 * panes)) |i| {
+            const z = center + len * cabin * ((@as(f32, @floatFromInt(i / 2)) + 0.5) / @as(f32, @floatFromInt(panes)) - 0.5);
+            const x = sides[i % 2] * width * @as(f32, if (bus) 0.438 else 0.225);
+            const depth: f32 = if (bus) 0.045 else 0.38;
+            try p.box(.{ x, hood + 0.20, z }, .{ depth, 0.40, 0.29 }, shirts[(i * 5) % shirts.len]);
+            try p.oval(.{ x, hood + 0.56, z + 0.03 }, .{ depth, 0.30, 0.25 }, 5, 3, skins[i % skins.len]);
+        }
+    }
     if (buggy) {
         try p.box(.{ 0, roof + 0.10, center }, .{ 0.57, 0.12, 0.19 }, if (e.role == .medic) 0xa8432f else ochre);
     } else if (!bus and !safari) {
@@ -584,6 +598,19 @@ fn heading(e: anytype) f32 {
     return if (axis > 0) pi * 0.5 else 0;
 }
 
+/// Generated workers and drivers report metres per second for the previous
+/// simulation step. Reconstruct that step instead of extrapolating into the
+/// next one. A captured registry has no previous staff pose.
+pub fn dutyPosition(e: *const Entity, alpha: f64) Vec {
+    const frame = Frame{ .alpha = alpha, .seconds = 0 };
+    return frame.place(e.x, e.y, e.z, e.x - e.vx * tick, e.y, e.z - e.vz * tick);
+}
+
+fn dutyYaw(e: *const Entity, duty: *const Duty) f32 {
+    // A vehicle's nose follows its steering, even while braking or waiting.
+    return if (duty.motor.oriented) f(duty.motor.yaw) else heading(e);
+}
+
 pub fn add(mesh: *Mesh, sim: anytype) !void {
     const alpha = sim.time.alpha();
     const frame = Frame{ .alpha = alpha, .seconds = (@as(f64, @floatFromInt(sim.time.tick)) + alpha) / 15 };
@@ -606,7 +633,11 @@ pub fn add(mesh: *Mesh, sim: anytype) !void {
         const e = r.get(r.handle(.staff, i) orelse continue).?;
         if (!e.visible or e.vehicle != null) continue;
         const id: f64 = @floatFromInt(i);
-        const p = Pose{ .mesh = mesh, .base = .{ f(e.x), f(e.y), f(e.z) }, .yaw = if (e.vx == 0 and e.vz == 0) f(id * 2.4) else f(std.math.atan2(e.vx, e.vz)) };
+        const p = Pose{
+            .mesh = mesh,
+            .base = if (sim.catalog == null) .{ f(e.x), f(e.y), f(e.z) } else dutyPosition(e, alpha),
+            .yaw = if (e.vx == 0 and e.vz == 0) f(id * 2.4) else f(std.math.atan2(e.vx, e.vz)),
+        };
         try person(p, .{
             .shirt = switch (e.role) {
                 .guard, .cleaner => 0x7293a6,
@@ -620,9 +651,18 @@ pub fn add(mesh: *Mesh, sim: anytype) !void {
             .hat = e.role != .manager and e.role != .paleontologist,
         }, unit(f(std.math.hypot(e.vx, e.vz) / 1.6)), frame.phase(5.6, id), reduced);
     }
+    if (sim.catalog != null) {
+        for (sim.ops.actors.items) |*actor| {
+            const d = &actor.duty;
+            if (d.person.kind != .vehicle) continue;
+            const e = r.get(d.person) orelse continue;
+            if (e.visible) try vehicle(.{ .mesh = mesh, .base = dutyPosition(e, alpha), .yaw = dutyYaw(e, d) }, e, d.seats);
+        }
+        return;
+    }
     for (0..r.slots(.vehicle)) |i| {
         const e = r.get(r.handle(.vehicle, i) orelse continue).?;
-        if (e.visible) try vehicle(.{ .mesh = mesh, .base = .{ f(e.x), f(e.y), f(e.z) }, .yaw = heading(e) }, e);
+        if (e.visible) try vehicle(.{ .mesh = mesh, .base = .{ f(e.x), f(e.y), f(e.z) }, .yaw = heading(e) }, e, 0);
     }
 }
 
@@ -700,4 +740,33 @@ test "guest position includes interpolated movement and crowd spacing and hides 
     try t.expectEqual(Vec{ 2.25, 0.5, 0.875 }, guestPosition(&row, 0.5).?);
     row[g.FLAGS] = g.IN_PARK | g.HIDDEN;
     try t.expectEqual(null, guestPosition(&row, 0.5));
+}
+
+test "staff poses use the last tick and steering, and loaded vehicles show passengers" {
+    const t = std.testing;
+    var e = Entity{ .role = .bus, .x = 8, .y = 1, .z = 5, .vx = 7.5, .vz = -3.75, .half_width = 1.4 };
+    try t.expectEqual(Vec{ 7.5, 1, 5.25 }, dutyPosition(&e, 0));
+    try t.expectEqual(Vec{ 7.75, 1, 5.125 }, dutyPosition(&e, 0.5));
+    try t.expectEqual(Vec{ 8, 1, 5 }, dutyPosition(&e, 1));
+    var d = Duty{
+        .post = .{ .lot = 1, .slot = 0, .role = .bus, .job = .bus_depot },
+        .person = .{ .kind = .vehicle, .index = 1, .generation = 1 },
+        .next_shift = 1000,
+        .motor = .{ .oriented = true, .yaw = 0.9 },
+    };
+    try t.expectEqual(@as(f32, 0.9), dutyYaw(&e, &d));
+    d.motor.oriented = false;
+    try t.expectEqual(f(std.math.atan2(e.vx, e.vz)), dutyYaw(&e, &d));
+    var mesh = Mesh.init(t.allocator);
+    defer mesh.deinit();
+    const pose = Pose{ .mesh = &mesh, .base = dutyPosition(&e, 0.5), .yaw = 0.9 };
+    for ([_]@FieldType(Entity, "role"){ .bus, .tour }) |role| {
+        e.role = role;
+        mesh.clear();
+        try vehicle(pose, &e, 0);
+        const empty = mesh.vertices.items.len;
+        mesh.clear();
+        try vehicle(pose, &e, 24);
+        try t.expect(mesh.vertices.items.len > empty);
+    }
 }

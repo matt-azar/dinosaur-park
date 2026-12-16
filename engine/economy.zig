@@ -171,7 +171,7 @@ pub fn projected(s: *const Simulation) payroll.Bill {
     for (k.d_live, 0..) |active, i| {
         if (active != 0 and !k.dinoRow(i).has(park.spatial.DEAD)) live += 1;
     }
-    return payroll.estimate(s.catalog.?.data(), s.buildings.rows.items, s.time.tick, live, s.visits.rooms());
+    return payroll.estimateWith(s.catalog.?.data(), s.buildings.rows.items, s.time.tick, live, s.visits.rooms(), s.ops.vacancies);
 }
 
 pub fn advance(s: *Simulation) !void {

@@ -1,0 +1,134 @@
+//! Depot service, from pulling out through each dwell and the return for
+//! relief. The route builder verifies road connectivity and uses both lanes.
+const park = @import("park");
+const Simulation = @import("simulation.zig").Simulation;
+const records = @import("operation_records.zig");
+const map = @import("bus_map.zig");
+const service = @import("bus_service.zig");
+const travel = @import("vehicle_travel.zig");
+const walk = @import("staff_walk.zig");
+const HZ = @import("clock.zig").HZ;
+const Actor = records.Actor;
+
+fn leg(s: *Simulation, a: *Actor, id: u32) !bool {
+    const d = &a.duty;
+    const e = s.population.?.registry.get(d.person).?;
+    const to = if (id == 0) d.base else (s.network.stop(id) orelse return false).road;
+    const start = walk.cell(&park.world.get().map, e);
+    const path = try s.network.route(s.allocator, start, to);
+    defer s.allocator.free(path);
+    if (path.len == 0) return false;
+    a.stop();
+    try a.path.set(s.allocator, path[1..]);
+    d.next_stop = id;
+    d.phase = if (id == 0) .returning else .driving;
+    d.version = s.input.graph_version;
+    e.visible = true;
+    return true;
+}
+
+fn garage(s: *Simulation, a: *Actor) void {
+    const d = &a.duty;
+    a.stop();
+    d.phase = .idle;
+    d.version = s.input.graph_version;
+    d.next_stop = 0;
+    d.stop = 0;
+    d.until = s.time.tick + HZ;
+    @import("staff_roster.zig").parkAt(s, d, s.population.?.registry.get(d.person).?);
+}
+
+fn cancel(s: *Simulation, a: *Actor) !void {
+    const d = &a.duty;
+    const last = s.network.stop(d.stop);
+    try service.unload(s, d, last, true);
+    s.ops.stats.reroutes += 1;
+    garage(s, a);
+    d.until += 5 * HZ;
+}
+
+fn intact(s: *Simulation, a: *const Actor) bool {
+    const m = &park.world.get().map;
+    const d = &a.duty;
+    const goal = if (d.next_stop == 0) d.base else (s.network.stop(d.next_stop) orelse return false).road;
+    const path = a.path.cells.items;
+    if (path.len == 0 or path[path.len - 1] != goal) return false;
+    var last: i32 = -1;
+    for (path[d.motor.index -| 1..]) |cell| {
+        const cx = @mod(cell, m.n);
+        const cz = @divTrunc(cell, m.n);
+        if (!m.isRoad(cx, cz)) return false;
+        if (last >= 0 and m.vehicleFenced(@mod(last, m.n), @divTrunc(last, m.n), cx, cz, false)) return false;
+        last = cell;
+    }
+    return true;
+}
+
+pub fn tick(s: *Simulation, a: *Actor, relief: bool) !void {
+    const d = &a.duty;
+    const e = s.population.?.registry.get(d.person).?;
+    const line = s.network.line(d.post.lot) orelse {
+        if (d.phase != .idle) try cancel(s, a);
+        return;
+    };
+    if (d.phase == .idle) {
+        if (relief or d.until > s.time.tick or d.base < 0 or line.stops.len < 2) return;
+        // Choose opposite starts. Stagger the two drivers pulling out of
+        // the same garage so one does not begin inside the other's body.
+        if (d.post.slot > 0) {
+            if (s.ops.at(d.post.lot, 0)) |other| {
+                const bus = s.population.?.registry.get(other.duty.person).?;
+                if (bus.visible and @abs(e.x - bus.x) + @abs(e.z - bus.z) < 10) return;
+            }
+        }
+        const index = (@as(usize, d.post.slot) * line.stops.len / 2) % line.stops.len;
+        if (!try leg(s, a, line.stops[index])) try cancel(s, a);
+        return;
+    }
+    if (d.version != s.input.graph_version) {
+        if (d.phase == .calling) {
+            if (line.index(d.stop) == null) return cancel(s, a);
+        } else if ((d.next_stop != 0 and line.index(d.next_stop) == null) or (!intact(s, a) and !try leg(s, a, d.next_stop))) return cancel(s, a);
+        d.version = s.input.graph_version;
+    }
+    if (d.phase == .calling) {
+        if (!relief) service.embark(s, d, line.id);
+        if (d.until > s.time.tick) return;
+        const next = if (relief and d.seats == 0) 0 else line.next(d.stop) orelse return cancel(s, a);
+        // On a two-stop shuttle the inbound and outbound lanes share a
+        // short curb approach. Let the other pull-out finish its first
+        // call before sending this vehicle down the same approach.
+        if (!relief and line.stops.len == 2 and line.buses == 2 and s.time.tick < d.until + 30 * HZ) {
+            for (s.ops.actors.items) |*other| {
+                const peer = &other.duty;
+                if (peer.post.role != .bus or peer.person.eql(d.person)) continue;
+                const service_line = s.network.line(peer.post.lot) orelse continue;
+                if (service_line.id != line.id) continue;
+                if (peer.phase == .driving and peer.next_stop == next and peer.stop == 0) return;
+                if (peer.phase == .calling and peer.stop == next and peer.until > s.time.tick) return;
+            }
+        }
+        if (!try leg(s, a, next)) try cancel(s, a);
+        return;
+    }
+    switch (travel.drive(s, a)) {
+        .moving, .waiting => service.followBus(s, d.person),
+        .blocked => return cancel(s, a),
+        .arrived => {
+            if (d.next_stop == 0) return garage(s, a);
+            const reached = s.network.stop(d.next_stop) orelse return cancel(s, a);
+            d.stop = d.next_stop;
+            d.next_stop = 0;
+            d.trips +|= 1;
+            s.ops.stats.stops += 1;
+            a.stop();
+            d.phase = .calling;
+            d.until = s.time.tick + 4 * HZ;
+            walk.halt(e);
+            s.events.emit(.{ .kind = .bus_arrival, .tick = s.time.tick, .subject = d.person, .value = d.stop });
+            try service.unload(s, d, reached, false);
+            service.followBus(s, d.person);
+            if (!relief) service.embark(s, d, line.id);
+        },
+    }
+}

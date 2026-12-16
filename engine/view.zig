@@ -6,6 +6,7 @@ const Editor = @import("viewer/edit.zig").Editor;
 const Tools = @import("viewer/build_tools.zig").Tools;
 const finance = @import("viewer/finance.zig");
 const visits = @import("viewer/visits.zig");
+const staff = @import("viewer/staff.zig");
 const format = @import("format.zig");
 const gpu = @import("viewer/gpu.zig");
 const terrain = @import("viewer/terrain.zig");
@@ -16,7 +17,7 @@ const Mesh = @import("viewer/mesh.zig").Mesh;
 const Orbit = @import("viewer/camera.zig").Orbit;
 const sdl = gpu.sdl;
 const Allocator = std.mem.Allocator;
-const Mode = enum { interactive, check, edit_test, build_test, finance_test, visitors_test, window_test };
+const Mode = enum { interactive, check, edit_test, build_test, finance_test, visitors_test, staff_test, window_test };
 
 const Options = struct {
     file: []const u8,
@@ -38,6 +39,8 @@ const Options = struct {
             opts.mode = .finance_test;
         } else if (std.mem.eql(u8, args[i], "--visitors-test")) {
             opts.mode = .visitors_test;
+        } else if (std.mem.eql(u8, args[i], "--staff-test")) {
+            opts.mode = .staff_test;
         } else if (std.mem.eql(u8, args[i], "--window-test")) opts.mode = .window_test;
         if (opts.mode != .interactive) i += 1;
         if (i >= args.len or std.mem.startsWith(u8, args[i], "--")) return error.InvalidArguments;
@@ -66,6 +69,7 @@ const Scene = struct {
     tools: ?Tools = null,
     finances: ?finance.Panel = null,
     inspector: ?visits.Inspector = null,
+    roster: ?staff.Panel = null,
     graph_version: ?u64 = null,
     width: u32,
     height: u32,
@@ -109,8 +113,21 @@ const Scene = struct {
                 return info;
             }
         }
+        if (self.roster) |*panel| {
+            info.roster = panel.report(w);
+            return info;
+        }
         if (self.inspector) |*panel| {
             info.visitors = panel.report(w);
+            if (info.visitors.?.guest) |*guest| {
+                if (guest.phase == .assisted) guest.destination = "MEDIC REQUESTED";
+                // Aboard a bus or safari, the vehicle owns the interpolated
+                // pose. The hidden guest row stores only the latest tick.
+                const person = p.registry.get(panel.handle.?) orelse return info;
+                const h = person.vehicle orelse return info;
+                const carrier = p.registry.get(h) orelse return info;
+                guest.position = residents.dutyPosition(carrier, w.time.alpha());
+            }
             return info;
         }
         if (self.editor.active) {
@@ -133,6 +150,8 @@ const Scene = struct {
             } else continue;
             if (self.finances) |*panel| {
                 panel.feedback = .{ .rejected = event.detail };
+            } else if (self.roster) |*panel| {
+                panel.feedback = .{ .rejected = event.detail };
             } else if (self.editor.active) self.editor.feedback = .{ .rejected = event.detail };
         }
         stream.clear();
@@ -145,6 +164,9 @@ const Scene = struct {
         self.orbit.track(self.world);
         if (actors) try residents.add(&self.mesh, self.world);
         const info = self.hudInfo();
+        if (info.roster) |report| {
+            if (report.worker) |worker| self.roster.?.track(&self.orbit, worker);
+        }
         if (info.visitors) |report| {
             if (report.guest) |guest| {
                 self.inspector.?.track(&self.orbit, guest);
@@ -253,9 +275,37 @@ const Scene = struct {
         return true;
     }
 
+    fn staffKey(self: *Scene, code: u32) bool {
+        const w = self.world;
+        if (w.catalog == null or self.inspector != null) return false;
+        if (self.roster) |*panel| {
+            switch (code) {
+                sdl.SDLK_J, sdl.SDLK_ESCAPE => {
+                    self.orbit = panel.return_to;
+                    self.roster = null;
+                },
+                sdl.SDLK_TAB, sdl.SDLK_BACKSPACE => panel.cycle(code == sdl.SDLK_BACKSPACE),
+                sdl.SDLK_N => panel.nextWorker(w.ops.actors.items),
+                sdl.SDLK_PLUS, sdl.SDLK_EQUALS, sdl.SDLK_KP_PLUS, sdl.SDLK_MINUS, sdl.SDLK_KP_MINUS => {
+                    const hire = code != sdl.SDLK_MINUS and code != sdl.SDLK_KP_MINUS;
+                    panel.adjust(w, hire) catch |err| {
+                        panel.feedback = .{ .rejected = @errorName(err) };
+                    };
+                },
+                sdl.SDLK_SPACE, sdl.SDLK_1, sdl.SDLK_2, sdl.SDLK_4, sdl.SDLK_PERIOD => return false,
+                else => {},
+            }
+            return true;
+        }
+        if (code != sdl.SDLK_J) return false;
+        self.roster = staff.Panel.init(&self.orbit, w.ops.actors.items);
+        self.overlay = true;
+        return true;
+    }
+
     fn key(self: *Scene, code: u32) !bool {
         const w = self.world;
-        if (self.financeKey(code) or self.guestKey(code)) return true;
+        if (self.financeKey(code) or self.staffKey(code) or self.guestKey(code)) return true;
         switch (code) {
             sdl.SDLK_ESCAPE => if (self.tools) |*tools| {
                 if (tools.door != null or tools.selected != null) {
@@ -308,7 +358,7 @@ const Scene = struct {
     }
 
     fn move(self: *Scene, dx: f32, dz: f32) void {
-        if (self.inspector != null or (dx == 0 and dz == 0)) return;
+        if (self.inspector != null or self.roster != null or (dx == 0 and dz == 0)) return;
         self.orbit.pan(dx, dz);
         if (self.editor.active) return self.editor.aim(&park.world.get().map, &self.orbit);
         const target = &self.orbit.target;
@@ -340,7 +390,7 @@ const Scene = struct {
         const dz = signed(keys[sdl.SDL_SCANCODE_S] or keys[sdl.SDL_SCANCODE_DOWN], keys[sdl.SDL_SCANCODE_W] or keys[sdl.SDL_SCANCODE_UP]);
         self.move(dx * seconds * 0.68, dz * seconds * 0.68);
         self.orbit.turn(signed(keys[sdl.SDL_SCANCODE_E], keys[sdl.SDL_SCANCODE_Q]) * seconds * 1.45, 0);
-        self.orbit.zoom(signed(keys[sdl.SDL_SCANCODE_EQUALS], keys[sdl.SDL_SCANCODE_MINUS]) * seconds * 1.85);
+        if (self.roster == null) self.orbit.zoom(signed(keys[sdl.SDL_SCANCODE_EQUALS], keys[sdl.SDL_SCANCODE_MINUS]) * seconds * 1.85);
         return true;
     }
 
@@ -583,6 +633,55 @@ const Scene = struct {
         });
     }
 
+    /// Exercise the live roster and its camera without hiring, dismissing or
+    /// advancing any staff. This also accepts a new park with no posts.
+    fn staffTest(self: *Scene, alloc: Allocator) !void {
+        const w = self.world;
+        if (w.catalog == null) return error.IslandRequired;
+        const before = try w.digest(alloc);
+        const len = @as(usize, self.width) * self.height * 4;
+        const a = try alloc.alloc(u8, len);
+        defer alloc.free(a);
+        const b = try alloc.alloc(u8, len);
+        defer alloc.free(b);
+        _ = try self.key(sdl.SDLK_C);
+        const orbit = self.orbit;
+        const cursor = self.hudInfo().building.?.site;
+        _ = try self.key(sdl.SDLK_J);
+        self.overlay = false;
+        try self.draw(true);
+        try self.renderer.readback(a);
+        self.overlay = true;
+        try self.draw(true);
+        try self.renderer.readback(b);
+        const pixels = changed(a, b);
+        const initial = self.hudInfo().roster orelse return error.MissingStaffPanel;
+        const n = w.ops.actors.items.len;
+        if ((initial.worker == null) != (n == 0) or pixels < 1000) return error.BadStaffPanel;
+        _ = try self.key(sdl.SDLK_N);
+        if (initial.filled > 1 and self.hudInfo().roster.?.worker.?.number != 2) return error.NoNextWorker;
+        _ = try self.key(sdl.SDLK_TAB);
+        if (self.hudInfo().roster.?.role == initial.role) return error.NoNextRole;
+        try self.draw(true);
+        try self.renderer.readback(a);
+        const role_pixels = changed(a, b);
+        if (role_pixels < 100) return error.NoRoleChange;
+        _ = try self.key(sdl.SDLK_BACKSPACE);
+        if (self.hudInfo().roster.?.role != initial.role) return error.NoPreviousRole;
+        _ = try self.key(sdl.SDLK_F);
+        if (self.hudInfo().finances == null or self.hudInfo().roster != null) return error.OverlappingPanels;
+        _ = try self.key(sdl.SDLK_ESCAPE);
+        if (self.hudInfo().roster == null) return error.StaffPanelLost;
+        _ = try self.key(sdl.SDLK_J);
+        if (!std.meta.eql(orbit, self.orbit) or !std.meta.eql(cursor, self.hudInfo().building.?.site))
+            return error.StaffCameraNotRestored;
+        const after = try w.digest(alloc);
+        if (!std.mem.eql(u8, &before, &after)) return error.DrawingChangedSimulation;
+        std.debug.print("PASS staff actors={d} commuters={d} aboard={d} panel_pixels={d} role_pixels={d}\n", .{
+            n, initial.bill.commuters, initial.aboard, pixels, role_pixels,
+        });
+    }
+
     /// Read the actual color target. Hold the camera and time still to
     /// distinguish the residents' pixels from changes to the HUD or viewpoint.
     fn check(self: *Scene, alloc: Allocator) !void {
@@ -687,6 +786,7 @@ fn run(init: std.process.Init) !void {
         .build_test => try scene.buildTest(init.gpa),
         .finance_test => try scene.financeTest(init.gpa),
         .visitors_test => try scene.visitorsTest(init.gpa),
+        .staff_test => try scene.staffTest(init.gpa),
     }
     if (opts.save) |path| try world.saveTo(init.gpa, init.io, path);
 }
@@ -695,7 +795,7 @@ pub fn main(init: std.process.Init) u8 {
     run(init) catch |err| {
         std.debug.print("park-view: {s}\n", .{@errorName(err)});
         if (err == error.InvalidArguments)
-            std.debug.print("park-view [--check | --edit-test | --build-test | --finance-test | --visitors-test | --window-test] FILE [--threads N] [--save NEW_FILE]\n", .{});
+            std.debug.print("park-view [--check | --edit-test | --build-test | --finance-test | --visitors-test | --staff-test | --window-test] FILE [--threads N] [--save NEW_FILE]\n", .{});
         if (err == error.VideoFailed or err == error.WindowFailed) std.debug.print("{s}\n", .{sdl.SDL_GetError()});
         return 1;
     };

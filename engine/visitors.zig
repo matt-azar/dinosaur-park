@@ -17,7 +17,12 @@ test {
     _ = @import("visitor_test.zig");
 }
 
-fn walk(s: *Simulation, p: *Party, plan: records.Plan, leaving: bool) bool {
+fn walk(s: *Simulation, p: *Party, plan: records.Plan, leaving: bool) !bool {
+    if (try @import("bus_service.zig").takeGuest(s, p, plan, leaving)) return true;
+    return walkDirect(s, p, plan, leaving);
+}
+
+pub fn walkDirect(s: *Simulation, p: *Party, plan: records.Plan, leaving: bool) bool {
     p.phase = if (leaving) .leaving else .walking;
     p.goal = plan;
     p.revision = s.input.graph_version;
@@ -37,7 +42,7 @@ fn leave(s: *Simulation, p: *Party) !bool {
     p.interrupted = null;
     if (!s.buildings.open and p.through -| now > (p.through - p.joined) / 10 * 3) p.sent_home = true;
     if (decisions.gate(s, p)) |plan| {
-        if (walk(s, p, plan, true)) return true;
+        if (try walk(s, p, plan, true)) return true;
     }
     if (waiting and now >= deadline) {
         try people.depart(s, p, true);
@@ -55,12 +60,13 @@ fn leave(s: *Simulation, p: *Party) !bool {
 
 fn tickParty(s: *Simulation, p: *Party, i: usize, code: u16) !bool {
     const now = s.time.tick;
+    if (p.phase == .transit or p.phase == .assisted) return false;
     const changed = p.revision != s.input.graph_version;
     const watching = (now + p.id) % HZ == 0;
     if (watching) {
         switch (p.phase) {
             .walking, .queuing => service.watch(s, p, people.cell(s, p), 0, 0.35),
-            .serving, .riding => if (p.goal.service == .view or p.goal.service == .tour) service.watch(s, p, p.goal.cell, p.goal.lot, 1),
+            .serving, .riding => if (p.goal.service == .view or p.goal.service == .tour) service.watch(s, p, if (p.goal.service == .tour) people.cell(s, p) else p.goal.cell, p.goal.lot, 1),
             else => {},
         }
         people.rate(s, p);

@@ -34,7 +34,7 @@ pub const Person = struct {
     }
 };
 
-pub const Phase = enum { choosing, walking, queuing, serving, riding, leaving, stranded };
+pub const Phase = enum { choosing, walking, queuing, serving, riding, leaving, stranded, transit, assisted };
 pub const Plan = struct {
     cell: i32 = -1,
     lot: u32 = 0, // zero for free walks, looking from a path or returning to a gate
@@ -215,6 +215,16 @@ pub const Visits = struct {
     }
     pub fn modified(self: *const Visits) bool {
         return self.stats.sequence != 0 or self.stats.credit != 0 or self.venues.items.len != 0;
+    }
+    pub fn party(self: *const Visits, id: u32) ?*Party {
+        var lo: usize = 0;
+        var hi = self.parties.items.len;
+        while (lo < hi) {
+            const i = (lo + hi) / 2;
+            if (self.parties.items[i].id == id) return &self.parties.items[i];
+            if (self.parties.items[i].id < id) lo = i + 1 else hi = i;
+        }
+        return null;
     }
     pub fn count(self: *const Visits) u32 {
         return self.stats.admissions - self.stats.departures;

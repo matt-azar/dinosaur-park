@@ -18,6 +18,7 @@ pub const Action = union(enum) {
     relocate: construction.Move,
     demolish: u32,
     hatch: @import("hatch.zig").Request,
+    staff: @import("operations.zig").Staffing,
     open: bool,
     price: @import("prices.zig").Set,
     borrow: u32,
@@ -38,7 +39,7 @@ pub const Action = union(enum) {
             .hatch => |r| if (r.species.len == 0 or r.species.len > 128) return error.UnknownSpecies,
             .price => |change| try change.validate(),
             .borrow, .repay => |amount| if (amount == 0) return error.InvalidLoanAmount,
-            .marker, .open => {},
+            .staff, .marker, .open => {},
         }
     }
 };
@@ -104,6 +105,7 @@ fn apply(s: *Simulation, record: Queue.Record) !void {
         .remove, .sell => |handle| {
             event.subject = handle;
             const p = if (s.population) |*p| p else return error.CaptureRequired;
+            try @import("operations.zig").checkRemoval(s, handle);
             if (!try p.remove(&s.visitors, handle)) return error.StaleHandle;
             @import("visitor_people.zig").detached(s, handle);
             if (handle.kind == .dinosaur) construction.refreshStock(s);
@@ -130,6 +132,12 @@ fn apply(s: *Simulation, record: Queue.Record) !void {
             event.kind = .incubating;
             event.value = try construction.incubate(s, r);
             event.detail = s.catalog.?.data().speciesById(r.species).?.id;
+        },
+        .staff => |req| {
+            try @import("operations.zig").employ(s, req);
+            event.kind = .staff_changed;
+            event.detail = @tagName(req.role);
+            event.value = req.count;
         },
         .open => |yes| {
             try construction.setOpen(s, yes);

@@ -93,6 +93,7 @@ pub fn relocate(s: *Simulation, req: Move) !void {
     const loc = Site{ .x = req.x, .z = req.z, .rotation = req.rotation };
     if (std.meta.eql(e.site, loc)) return error.NoChange;
     if (e.egg != null) return error.HatcheryBusy;
+    if (s.ops.held(e.id)) return error.BuildingInUse;
     if (s.visits.activeAt(e.id) or (e.pair != 0 and s.visits.activeAt(e.pair))) return error.BuildingInUse;
     if (b.kind == .dome and !e.contains(data, loc.x, loc.z)) {
         const map = &park.world.get().map;
@@ -121,6 +122,7 @@ pub fn demolish(s: *Simulation, id: u32) !void {
     const e = s.buildings.rows.items[i];
     const b = e.definition(data);
     if (e.egg != null) return error.HatcheryBusy;
+    if (s.ops.held(e.id)) return error.BuildingInUse;
     if (s.visits.activeAt(e.id) or (e.pair != 0 and s.visits.activeAt(e.pair))) return error.BuildingInUse;
     var draft = try Draft.init(s);
     defer draft.deinit();

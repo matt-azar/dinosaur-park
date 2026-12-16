@@ -13,7 +13,7 @@ const Row = [g.ROW]f64;
 const ticks = 60;
 const max_slots = 32768;
 const max_points = 4 * 1024 * 1024;
-const max_vehicles = 4096;
+const max_vehicles = 2 * @import("building_records.zig").limit;
 
 // Little endian. See tools/engine-experiment/park_guests.gd. A saved batch
 // has zero ticks and no expected answers. Both forms own just the remaining

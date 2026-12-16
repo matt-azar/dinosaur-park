@@ -41,9 +41,17 @@ pub fn prepare(s: *Simulation) !void {
         load.* = .{};
         const b = e.definition(data);
         if (b.serves == null and b.kind != .viewing) continue;
-        if (b.kind == .tour and @import("building_site.zig").trackAccess(m, b, e.site) < 0) continue;
+        if (s.ops.broken(e.id)) continue;
+        if (b.kind == .tour and s.ops.station(e.id) == null) continue;
         if (b.kind == .dome_entrance and (s.buildings.get(e.pair) orelse continue).ready > s.time.tick) continue;
         load.door = @import("construction.zig").door(e, data, s.time.tick);
+        if (load.door < 0 and e.ready <= s.time.tick) {
+            const door = @import("building_site.zig").access(m, b, e.site);
+            if (s.network.access(door)) load.door = door;
+        }
+    }
+    if (s.ops.reserved_rooms.len == v.loads.items.len) {
+        for (v.loads.items, s.ops.reserved_rooms) |*load, reserved| load.rooms = reserved;
     }
     // Equal-time joins are resolved in party ID order, independent of the
     // native slots reused since the last guest departure.
@@ -65,13 +73,21 @@ pub fn prepare(s: *Simulation) !void {
     }
 }
 
-pub fn refresh(s: *const Simulation, plan: Plan) ?Plan {
+fn distanceTo(s: *Simulation, at: i32) ?u32 {
+    const graph = &s.visits.graph;
+    if (graph.distance(at)) |steps| return steps;
+    if (s.network.lines.len == 0 or !s.network.reachable(graph, graph.origin, at)) return null;
+    const trip = s.network.plan(graph, at, 1.4) orelse return null;
+    return @intFromFloat(@min(1e8, trip.cost * 1.4 / park.world.get().map.cellSize()));
+}
+
+pub fn refresh(s: *Simulation, plan: Plan) ?Plan {
     var r = plan;
     if (plan.lot != 0) {
         const i = s.buildings.index(plan.lot) orelse return null;
         r.cell = s.visits.loads.items[i].door;
     }
-    return if (r.cell >= 0 and s.visits.graph.distance(r.cell) != null) r else null;
+    return if (r.cell >= 0 and distanceTo(s, r.cell) != null) r else null;
 }
 
 pub fn gate(s: *Simulation, p: *const Party) ?Plan {
@@ -80,7 +96,7 @@ pub fn gate(s: *Simulation, p: *const Party) ?Plan {
     var best: ?Plan = null;
     var steps: u32 = std.math.maxInt(u32);
     for (park.world.get().map.gate) |door| {
-        const n = graph.distance(door) orelse continue;
+        const n = distanceTo(s, door) orelse continue;
         if (n < steps or (n == steps and door == p.entrance)) {
             steps = n;
             best = .{ .cell = door };
@@ -198,7 +214,6 @@ fn impulse(p: *const Party, n: Needs, service: Service) f64 {
 fn venue(s: *Simulation, p: *Party, passing: bool) ?Plan {
     const now = s.time.tick;
     const n = Needs.collect(s, p);
-    const graph = &s.visits.graph;
     const data = s.catalog.?.data();
     const prices = &s.economy.?.prices;
     var rng = park.world.get().random(p.id, 0x63686f696365 + @as(u64, p.choice));
@@ -207,7 +222,7 @@ fn venue(s: *Simulation, p: *Party, passing: bool) ?Plan {
     var impromptu = false;
     for (s.buildings.rows.items, s.visits.loads.items, 0..) |e, load, i| {
         if (load.door < 0 or (e.id == p.last_lot and p.avoid_until > now) or (passing and e.id == p.goal.lot)) continue;
-        const distance: f64 = @floatFromInt(graph.distance(load.door) orelse continue);
+        const distance: f64 = @floatFromInt(distanceTo(s, load.door) orelse continue);
         const b = e.definition(data);
         const main: Service = b.serves orelse if (b.kind == .viewing) .view else continue;
         for (0..b.also.len + 1) |k| {
@@ -276,7 +291,7 @@ pub fn choose(s: *Simulation, p: *Party) ?Plan {
     var high: f64 = 0;
     for (0..@min(cells.len, 16)) |_| {
         const at = cells[rng.below(cells.len)];
-        if (at == start or v.graph.distance(at) == null) continue;
+        if (at == start or distanceTo(s, at) == null) continue;
         var value = rng.float();
         if (sight(s, p, at, 0)) |seen| {
             if (!p.hasSeen(seen.species)) value += 5;

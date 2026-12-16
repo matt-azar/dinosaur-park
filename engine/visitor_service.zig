@@ -119,7 +119,7 @@ fn quote(s: *Simulation, p: *Party, e: Entry) sales.Sale {
 
 fn capacity(b: *const catalog.Building) u32 {
     return switch (b.kind) {
-        .tour => 12,
+        .tour => 6,
         .resort, .attraction => 24,
         .viewing, .tower, .dome_entrance, .play => 15,
         else => @max(5, 2 * @as(u32, b.size[0]) * b.size[1]),
@@ -141,6 +141,7 @@ fn visitDuration(b: *const catalog.Building, service: catalog.Service) f64 {
 fn ready(s: *Simulation, p: *Party, load: *records.Load, e: Entry) bool {
     const b = e.definition(s.catalog.?.data());
     if (p.goal.service == .room and p.lodging == 0 and load.rooms >= b.rooms) return false;
+    if (b.kind == .tour) return @import("vehicle_travel.zig").canBoard(s, e.id, p.size);
     if (b.balloon) |balloon| return load.parties < balloon.parties;
     return load.busy + p.size <= capacity(b);
 }
@@ -209,6 +210,7 @@ pub fn serve(s: *Simulation, p: *Party, index: usize) !void {
         else => false,
     };
     people.mode(s, p, if (ride) g.S_RIDE else g.S_USE, duration, indoors);
+    if (p.goal.service == .tour) @import("vehicle_travel.zig").board(s, p);
     s.events.emit(.{ .kind = .service, .tick = now, .subject = p.leader(), .value = e.id, .detail = @tagName(p.goal.service) });
 }
 

@@ -13,6 +13,8 @@ const Catalog = @import("catalog.zig").Catalog;
 const Buildings = @import("building_records.zig").Table;
 const books = @import("economy.zig");
 const Visits = @import("visitor_records.zig").Visits;
+const Office = @import("operation_records.zig").Office;
+const operations = @import("operations.zig");
 const Population = @import("population.zig").Population;
 const behavior = @import("behavior.zig");
 const Scenery = @import("viewer/scenery.zig").Scenery;
@@ -76,6 +78,8 @@ pub const Simulation = struct {
     buildings: Buildings = .{},
     economy: ?books.Economy = null,
     visits: Visits = .{},
+    ops: Office = .{},
+    network: @import("bus_map.zig").Network = .{},
     dinosaur_stats: behavior.Stats = .{},
     guest_routes: u64 = 0,
 
@@ -94,6 +98,8 @@ pub const Simulation = struct {
         errdefer if (population) |*p| p.deinit();
         var buildings = Buildings{};
         var economy: ?books.Economy = null;
+        var ops = Office{};
+        errdefer ops.deinit(alloc);
         var visits = Visits{};
         errdefer visits.deinit(alloc);
         errdefer buildings.deinit(alloc);
@@ -107,10 +113,11 @@ pub const Simulation = struct {
                 buildings = try Buildings.restore(alloc, data.data(), input.buildings, input.tick, @intCast(map.n));
             economy = try books.Economy.restore(data.data(), input.tick, input.finance);
             visits = try Visits.restore(alloc, input.visits, &population.?.registry, &visitors, &buildings, &economy.?, data.data(), input.tick, input.graph_version);
+            ops = try Office.restore(alloc, input.operations, &population.?.registry, &buildings, input.tick, input.graph_version);
             try @import("building_world.zig").validate(alloc, input.map, map, scenery.rows, &buildings, data.data(), input.tick);
             try @import("building_feed.zig").Update.validate(map, &population.?.herd, data.data(), buildings.rows.items, input.tick);
         }
-        return .{
+        var instance: Simulation = .{
             .allocator = alloc,
             .input = input,
             .commands = if (input.commands.len == 0) .{} else try command.Queue.restore(alloc, input.commands, input.tick),
@@ -121,12 +128,18 @@ pub const Simulation = struct {
             .buildings = buildings,
             .economy = economy,
             .visits = visits,
+            .ops = ops,
             .population = population,
         };
+        errdefer instance.commands.deinit(alloc);
+        if (input.operations.len != 0) try operations.validate(&instance);
+        return instance;
     }
 
     pub fn deinit(self: *Simulation) void {
         self.commands.deinit(self.allocator);
+        self.network.deinit(self.allocator);
+        self.ops.deinit(self.allocator);
         self.visits.deinit(self.allocator);
         self.buildings.deinit(self.allocator);
         if (self.population) |*p| p.deinit();
@@ -149,6 +162,9 @@ pub const Simulation = struct {
         const record = self.commands.front().?;
         defer self.commands.discard(self.allocator);
         const outcome = command.execute(self, record);
+        if (outcome) |_| {
+            if (self.catalog != null) try operations.synchronize(self);
+        } else |_| {}
         if (self.output) |out| try self.events.write(out);
         try outcome;
     }
@@ -169,9 +185,11 @@ pub const Simulation = struct {
     pub fn step(self: *Simulation) !void {
         try self.flush();
         if (self.time.tick == std.math.maxInt(i64)) return error.TickOverflow;
+        if (self.catalog != null) try operations.synchronize(self);
         const tick = try self.time.step();
         park.world.get().tick = tick;
         if (self.population) |*p| {
+            if (self.catalog != null) try operations.before(self);
             // The game ticks visitors first, before any of the animal decisions.
             try p.traffic(&self.visitors);
             if (self.catalog != null) {
@@ -192,6 +210,7 @@ pub const Simulation = struct {
 
             if (stats.deaths != 0 or tick % (15 * clock.HZ) == 0) @import("construction.zig").refreshStock(self);
             try @import("construction.zig").tick(self);
+            if (self.catalog != null) try operations.after(self);
             try books.advance(self);
             command.activity(self, routes, stats);
         } else {
@@ -236,6 +255,12 @@ pub const Simulation = struct {
             try self.visits.writeState(&guests_out.writer);
             input.visits = guests_out.written();
         }
+        var staff_out = std.Io.Writer.Allocating.init(alloc);
+        defer staff_out.deinit();
+        if (self.ops.changed() or input.operations.len != 0) {
+            try self.ops.writeState(&staff_out.writer);
+            input.operations = staff_out.written();
+        }
         return save.encode(alloc, input, self.time, &p.registry, &self.visitors, &p.herd);
     }
 
@@ -273,6 +298,7 @@ pub const Simulation = struct {
         hash.update(snapshot.buildings);
         hash.update(snapshot.finance);
         hash.update(snapshot.visits);
+        hash.update(snapshot.operations);
         hash.final(&output);
         return output;
     }
