@@ -13,6 +13,7 @@ const world = @import("world.zig");
 const map_zig = @import("map.zig");
 const erosion = @import("erosion.zig");
 const route = @import("route.zig");
+const DriveWay = @import("body_route.zig").DriveWay;
 const ground = @import("ground.zig");
 const Map = map_zig.Map;
 
@@ -66,7 +67,7 @@ const GraphSink = struct {
 };
 
 pub const MapKernel = struct {
-    pub const VERSION: i64 = 15;
+    pub const VERSION: i64 = 16;
 
     own: Map,
     shared: bool,
@@ -374,6 +375,12 @@ pub const MapKernel = struct {
     pub fn bodyFence(self: *MapKernel, x: f64, z: f64, heading: f64, shapes: *const gd.PackedFloat64Array, mode: i64) f64 {
         return self.map().bodyFence(x, z, heading, asShapes(shapes), @intCast(mode));
     }
+    /// ParkMap.body_walls: a body mode (`BODY_...`) with the buildings'
+    /// outlines as walls, the cells x0 <= x < x1, z0 <= z < z1 left open
+    /// (map.zig `bodyWalls`).
+    pub fn bodyWalls(_: *MapKernel, fences: i64, x0: i64, z0: i64, x1: i64, z1: i64) i64 {
+        return @intCast(map_zig.bodyWalls(@intCast(fences), x0, z0, x1, z1));
+    }
     /// ParkMap.body_sweep: the share of a straight move, turning evenly, that
     /// a body can make before a fence reaches further into it than where it
     /// set out (map.zig `bodySweep`). 1: the whole way is clear.
@@ -390,6 +397,17 @@ pub const MapKernel = struct {
     /// fences, its neck and tail bent as need be (map.zig `bodyFits`).
     pub fn bodyFits(self: *MapKernel, x: f64, z: f64, heading: f64, shapes: *const gd.PackedFloat64Array, mode: i64) i64 {
         return @intFromBool(self.map().bodyFits(x, z, heading, asShapes(shapes), @intCast(mode)));
+    }
+    /// A short driven way through a corner, packed as x, heading, z.
+    pub fn driveWay(self: *MapKernel, x: f64, z: f64, heading: f64, tx: f64, tz: f64, face: f64, shapes: *const gd.PackedFloat64Array, mode: i64, radius: f64, stop: f64) gd.PackedVector3Array {
+        var plan = DriveWay{};
+        plan.find(self.map(), .{ .x = x, .z = z, .heading = heading }, .{ .x = tx, .z = tz, .heading = face }, asShapes(shapes), @intCast(mode), radius, stop);
+        var out = gd.PackedVector3Array.init();
+        out.resize(plan.n);
+        if (plan.n > 0) {
+            for (out.itemsMut(), plan.steps[0..plan.n]) |*p, q| p.* = .{ .x = @floatCast(q.x), .y = @floatCast(q.heading), .z = @floatCast(q.z) };
+        }
+        return out;
     }
     /// Drive supplies the origin and twelve samples per half-meter ring.
     pub fn nearestPose(self: *MapKernel, points: *const gd.PackedVector2Array, headings: *const gd.PackedFloat64Array, shapes: *const gd.PackedFloat64Array, mode: i64) gd.PackedFloat64Array {
@@ -757,6 +775,8 @@ pub const MapKernel = struct {
         gd.registerMethod(MapKernel, n, "body_fence", bodyFence);
         gd.registerMethod(MapKernel, n, "nearest_pose", nearestPose);
         gd.registerMethod(MapKernel, n, "body_sweep", bodySweep);
+        gd.registerMethod(MapKernel, n, "body_walls", bodyWalls);
+        gd.registerMethod(MapKernel, n, "drive_way", driveWay);
         gd.registerMethod(MapKernel, n, "body_bend", bodyBend);
         gd.registerMethod(MapKernel, n, "body_fits", bodyFits);
         gd.registerMethod(MapKernel, n, "set_gates", setGates);

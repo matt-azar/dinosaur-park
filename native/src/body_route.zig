@@ -1,4 +1,4 @@
-//! The short part of a dinosaur's route where it cannot just steer at a
+//! Short maneuvers for a dinosaur or a vehicle that cannot just steer at a
 //! point. A cell may be reachable on foot but impossible nose first. Look
 //! for a swept way into it, including a turn before the step if necessary.
 //! Keep that choice until the step is done. In particular, steering must
@@ -445,5 +445,138 @@ const Search = struct {
         } else return false;
         plan.to = end;
         return true;
+    }
+};
+
+/// A wheeled body cannot sidestep like a walker. Around a tight bend, look
+/// for a short way back onto the cell route by rolling forward or backing
+/// with the wheels straight or turned. Use the same poses, broad phase and
+/// swept clearance as the walker. Every returned chord has a heading at
+/// each end, including the ones driven in reverse.
+pub const DriveWay = struct {
+    pub const limit = 32;
+    steps: [limit]map.Map.Pose = undefined,
+    n: usize = 0,
+
+    // Bound the time and storage even for a sealed corner. Each visit
+    // considers three wheel angles in each direction.
+    const visits = 384;
+    const Node = struct {
+        pose: Pose,
+        parent: u16,
+        depth: u8,
+        reverse: bool,
+        cost: f64,
+        rank: f64,
+    };
+    const Pool = struct {
+        nodes: [1 + 6 * visits]Node = undefined,
+        count: u16 = 0,
+        open: [1 + 6 * visits]u16 = undefined,
+        n: u16 = 0,
+        // Only closed poses are stored, to keep a cheaper approach open.
+        seen: [1024]u64 = @splat(0),
+
+        fn add(self: *Pool, node: Node) void {
+            const id = self.count;
+            self.nodes[id] = node;
+            self.count += 1;
+            var i = self.n;
+            self.n += 1;
+            while (i > 0) {
+                const j = (i - 1) / 2;
+                if (self.nodes[self.open[j]].rank <= node.rank) break;
+                self.open[i] = self.open[j];
+                i = j;
+            }
+            self.open[i] = id;
+        }
+
+        fn take(self: *Pool) u16 {
+            const id = self.open[0];
+            self.n -= 1;
+            const last = self.open[self.n];
+            var i: u16 = 0;
+            while (i * 2 + 1 < self.n) {
+                var j = i * 2 + 1;
+                if (j + 1 < self.n and self.nodes[self.open[j + 1]].rank < self.nodes[self.open[j]].rank) j += 1;
+                if (self.nodes[self.open[j]].rank >= self.nodes[last].rank) break;
+                self.open[i] = self.open[j];
+                i = j;
+            }
+            self.open[i] = last;
+            return id;
+        }
+
+        // Merge nearby poses, keeping distinct headings in the same cell.
+        fn close(self: *Pool, p: Pose) bool {
+            const x: u64 = @intFromFloat(@max(0, @round(p.p.x * 3.0)));
+            const z: u64 = @intFromFloat(@max(0, @round(p.p.z * 3.0)));
+            const angle: u64 = @intFromFloat(@round((p.h + 2 * pi) * (12.0 / pi)));
+            const key = 1 + (x | z << 20 | (angle % 24) << 40);
+            var i: usize = @intCast((key *% 0x9e3779b97f4a7c15) >> 54);
+            while (self.seen[i] != 0) : (i = (i + 1) % self.seen.len) {
+                if (self.seen[i] == key) return false;
+            }
+            self.seen[i] = key;
+            return true;
+        }
+    };
+
+    /// With room to stop at the end, any heading within `stop` meters
+    /// will do. Rejoining the cell route requires a compatible heading.
+    pub fn find(self: *DriveWay, m: *map.Map, start: map.Map.Pose, goal: map.Map.Pose, body: []const Shape, mode: u64, radius: f64, stop: f64) void {
+        self.n = 0;
+        if (body.len != 1 or radius < 1 or m.n <= 0) return;
+        const g = Ground{ .m = m };
+        const dest = Point{ .x = goal.x, .z = goal.z };
+        const origin = Pose{ .p = .{ .x = start.x, .z = start.z }, .h = map.wrapPi(start.heading) };
+        const step = @min(radius * (pi / 8.0), m.cellSize() * 0.9);
+        const turn = step / radius;
+        var pool = Pool{};
+        pool.add(.{ .pose = origin, .parent = 0, .depth = 0, .reverse = false, .cost = 0, .rank = 0 });
+        var expanded: usize = 0;
+        while (pool.n > 0 and expanded < visits) {
+            var id = pool.take();
+            const node = pool.nodes[id];
+            const a = node.pose;
+            if (!pool.close(a)) continue;
+            expanded += 1;
+            const meters = a.p.distance(dest);
+            if (node.depth > 0 and (if (stop > 0) meters <= stop else meters <= 2 and @cos(a.h - goal.heading) > 0.55)) {
+                self.n = node.depth;
+                var i = self.n;
+                while (i > 0) {
+                    i -= 1;
+                    const s = pool.nodes[id];
+                    self.steps[i] = .{ .x = s.pose.p.x, .z = s.pose.p.z, .heading = s.pose.h };
+                    id = s.parent;
+                }
+                return;
+            }
+            if (node.depth == limit) continue;
+            var obstacles = map.Fences{};
+            m.gatherFences(a.p.x, a.p.z, a.p.x, a.p.z, body[0].reach() + step, mode, &obstacles);
+            const c = m.cellOf(a.p.x, a.p.z);
+            for ([_]bool{ false, true }) |reverse| {
+                const distance = if (reverse) -step else step;
+                for ([_]f64{ 0, turn, -turn }) |delta| {
+                    const mid = a.h + delta * 0.5;
+                    const b = Pose{
+                        .p = .{ .x = a.p.x + distance * @sin(mid), .z = a.p.z + distance * @cos(mid) },
+                        .h = map.wrapPi(a.h + delta),
+                    };
+                    const next = m.cellOf(b.p.x, b.p.z);
+                    if (!m.isDrivable(next.x, next.z)) continue;
+                    if ((c.x != next.x or c.z != next.z) and m.vehicleFenced(c.x, c.z, next.x, next.z, (mode & map.BODY_FENCES) != map.BODY_ALL)) continue;
+                    if (!a.sweep(b, g, &obstacles, body)) continue;
+                    const left = b.p.distance(dest);
+                    const switch_cost: f64 = if (node.depth > 0 and reverse != node.reverse) 2 else 0;
+                    const cost = node.cost + step + switch_cost + (if (reverse) @as(f64, 0.5) else 0) + @abs(delta);
+                    const angle = if (stop > 0) 0 else 2 * (1 - @cos(b.h - goal.heading));
+                    pool.add(.{ .pose = b, .parent = id, .depth = node.depth + 1, .reverse = reverse, .cost = cost, .rank = cost + 1.7 * left + angle });
+                }
+            }
+        }
     }
 };

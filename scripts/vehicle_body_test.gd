@@ -1,6 +1,6 @@
 extends RefCounted
 ## --vehiclebodytest[=TICKS] (with --demo, --showcase or --load=SLOT): every
-## vehicle's body against the fences in a park left to run (Matt, 2026-12-14,
+## vehicle's body against fences and buildings in a park left to run (Matt, 2026-12-14,
 ## the collision pass), with a count of people on foot it ran down
 ## (`_people`, reported, not yet a failure). Each tick, after the vehicles have stepped, every one
 ## on the ground is weighed against the fences as the rectangle it is drawn
@@ -11,7 +11,8 @@ extends RefCounted
 ## no driven body went over a fence except while squeezing past one it could
 ## not get round (`Drive._give`, and until it is clear again after it: counted
 ## apart), none was stuck, and the squeezes stayed under the cap, then quits.
-## A few squeezes are allowed (a park can be too tight for a bus) but not an
+## No wall overlap above 0.01 m is allowed, even when squeezing. Buses
+## never squeeze. Other vehicles may squeeze past a few fences but not an
 ## unbounded number; with --vbodystrict any one fails it. Before the run it
 ## also checks that a teleport and a new route drop a detour, and that a way
 ## leg stops for traffic (the collision review's items 1 and 2).
@@ -31,6 +32,7 @@ var _stuck: Array[String] = []
 var _t := 0.0
 var _log := false
 var _strict := false
+var _wall := 0.0
 var _routes := {}          # routes already printed by --vbodytrace
 var _squeezing := {}       # Drive -> true while squeezing past a fence and until clear after
 var _trace := []           # --vbodytrace=KIND,FROM,TO: that kind's state every few ticks
@@ -59,12 +61,14 @@ func sim_tick(dt: float) -> void:
 	if not _proved and not Drive.all.is_empty():
 		_proved = true
 		var proved := _prove()
+		if proved == "":
+			proved = _prove_people()
 		if proved != "":
 			print("VBODY prove FAIL: %s" % proved)
 			print("VBODYTEST FAIL")
 			main.get_tree().quit(1)
 			return
-		print("VBODY prove: a teleport and a new route drop the detour, and a way leg stops for traffic")
+		print("VBODY prove: detour reset, traffic, guest cells, wall sweep and open berth")
 	_ticks += 1
 	_t += dt
 	var map := Game.map
@@ -82,6 +86,12 @@ func sim_tick(dt: float) -> void:
 		var deep := map.body_fence(p.x, p.z, d.heading, full, mode)
 		var side := PackedFloat64Array([d.length * 0.5, d.length * 0.5, minf(d.width * 0.5, Dinosaur.SIDE_MOST), 0.0, 0.0, 0.0, 0.0])
 		var deep_side := map.body_fence(p.x, p.z, d.heading, side, mode)
+		# Building clearance is independent of any squeeze at a fence.
+		var wall := d.wall_depth(p)
+		if wall > _wall:
+			_wall = wall
+			if wall > 0.01:
+				print("VBODY wall %s at %s h %.3f tick %d: %.4f m (%s)" % [kind, p, d.heading, _ticks, wall, d.owner.get("status")])
 		if absf(d.speed) > 0.1:
 			s["moving"] = int(s["moving"]) + 1
 		if deep > 0.01:
@@ -134,6 +144,24 @@ func sim_tick(dt: float) -> void:
 				_stuck.append("%s at %s after %.0f s (status %s)" % [kind, map.world_to_cell(p), _t, d.owner.get("status")])
 	if _ticks >= _limit:
 		_report()
+
+
+## A bus heading 30 degrees from the x axis missed the cell of a guest
+## five meters straight ahead. Include both flanks and travel both ways.
+func _prove_people() -> String:
+	var start := Vector2(20.0, 21.0)
+	var wide := 2.8 * 0.5 + Drive.PERSON_SIDE
+	for turn in 12:
+		var dir := Vector2.from_angle(turn * TAU / 12.0)
+		var side := Vector2(-dir.y, dir.x)
+		var cells := Drive._people_cells(PackedVector2Array([start, start + dir * 14.0]), wide)
+		for step in range(16, 57):
+			for offset: float in [-1.75, 0.0, 1.75]:
+				var p := start + dir * (step * 0.25) + side * offset
+				var c := Game.map.world_to_cell(Vector3(p.x, 0.0, p.y))
+				if not cells.has(Game.map.idx_v(c)):
+					return "guest at %s missing from a bus's path through %s" % [p, c]
+	return ""
 
 
 ## People inside a moving vehicle (Matt, 2026-12-15: "Vehicles are still
@@ -212,14 +240,15 @@ func _episode(d: Drive, kind: String, deep: float, p: Vector3) -> void:
 
 func _report() -> void:
 	Sim.unregister(self)
-	var ok := _stuck.is_empty()
+	print("VBODY deepest wall overlap %.5f m" % _wall)
+	var ok := _stuck.is_empty() and _wall <= 0.01
 	for kind: String in _by:
 		var s: Dictionary = _by[kind]
 		var w: Array = _worst.get(kind, [0.0, Vector2i.ZERO, 0])
 		print("VBODY %-12s %6d ticks (%d moving, %.0f m on its way): drawn body over a fence %d ticks, deepest %.2f m (cell %s, tick %d); flanks to %.2f m over %d ticks, deepest %.2f m, and %d ticks squeezing past; someone on foot inside it while it rolled %d ticks" % [
 			kind, s["ticks"], s["moving"], s["meters"], s["over"], s["deep"], w[1], w[2], 0.75, s["over_side"], s["deep_side"], int(s.get("sq_ticks", 0)), int(s.get("people", 0))])
-		# People inside are reported, not yet a failure (see the handoff
-		# vehicle-people-buildings.md, Left).
+		# People inside are reported, not yet a failure. See Vehicle overlap checks
+		# in docs/testing-flags.md.
 		if int(s["over_side"]) > 0:
 			ok = false
 	for line in _stuck:
@@ -251,7 +280,33 @@ func _prove() -> String:
 	why = _prove_new_route(d)
 	if why != "":
 		return why
-	return _prove_way_gap(d)
+	why = _prove_way_gap(d)
+	if why != "":
+		return why
+	return _prove_walls()
+
+
+## Check a known contact as well as clear poses. Move a small box all the
+## way through the front edge of a built cell with both endpoints clear.
+## Opening just that building as a berth lets the same move through.
+func _prove_walls() -> String:
+	var map := Game.map
+	var box := PackedFloat64Array([0.4, 0.4, 0.4, 0.0, 0.0, 0.0, 0.0])
+	for b: Building in Game.buildings:
+		var cell := b.origin
+		if cell.y < 1 or map.building_at(cell) != b or map.building_at(cell + Vector2i.UP) != null:
+			continue
+		var p := map.cell_center(cell)
+		var mode := map.body_walls(ParkMap.BODY_FENCES)
+		var open := map.body_walls(ParkMap.BODY_FENCES, b)
+		if map.body_fence(p.x, p.z - Game.CELL * 0.5, 0.0, box, mode) < 0.39:
+			return "building edge did not hold a stationary body"
+		if map.body_sweep(p.x, p.z - Game.CELL, 0.0, p.x, p.z, 0.0, box, mode) >= 1.0:
+			return "sweep missed a building edge between two clear endpoints"
+		if map.body_sweep(p.x, p.z - Game.CELL, 0.0, p.x, p.z, 0.0, box, open) < 1.0:
+			return "berth kept its own walls"
+		break
+	return ""
 
 
 func _snap(d: Drive) -> Dictionary:
@@ -263,6 +318,7 @@ func _snap(d: Drive) -> Dictionary:
 		"give": d._give, "fence_cap": d._fence_cap, "fence_shift": d._fence_shift,
 		"shift_want": d._shift_want, "gate_ahead": d._gate_ahead, "gate_behind": d._gate_behind,
 		"gate_mid": d._gate_mid, "fenced_t": d._fenced_t, "backing": d._backing,
+		"turn": d._turn.duplicate(), "turn_next": d._turn_next, "turn_skip": d._turn_skip, "next_turn": d._next_turn,
 		"way": d._way.duplicate(), "way_back": d._way_back, "way_steer": d._way_steer,
 		"rail_blocked": d._rail_blocked, "gap": d._gap, "gap_speed": d._gap_speed,
 		"pass": d._pass, "creep": d._creep, "waiting": d.waiting_for, "traveled": d.traveled,
@@ -298,6 +354,10 @@ func _restore(d: Drive, s: Dictionary) -> void:
 	d._backing = s["backing"]
 	d._way.clear()
 	d._way.assign(s["way"])
+	d._turn = s["turn"]
+	d._turn_next = s["turn_next"]
+	d._turn_skip = s["turn_skip"]
+	d._next_turn = s["next_turn"]
 	d._way_back = s["way_back"]
 	d._way_steer = s["way_steer"]
 	d._rail_blocked = s["rail_blocked"]
@@ -318,8 +378,9 @@ func _prove_halt(d: Drive) -> String:
 	d._way_back = 2.5
 	d._way_steer = 0.4
 	d._rail_blocked = true
+	d._turn.append(Vector3(7.0, 0.0, 7.0))
 	d.halt()
-	var clear := d._way.is_empty() and d._way_back == 0.0 and d._way_steer == 0.0 and not d._rail_blocked
+	var clear := d._turn.is_empty() and d._way.is_empty() and d._way_back == 0.0 and d._way_steer == 0.0 and not d._rail_blocked
 	_restore(d, s)
 	return "" if clear else "halt() left the detour in place"
 
@@ -335,7 +396,7 @@ func _prove_new_route(d: Drive) -> String:
 	d._scan_in = 1.0   # do not scan or call a gate while proving
 	var route: Array[Vector3] = [d.owner.position]
 	d._advance(route, 0.0, 1.0)
-	var clear := d._way.is_empty() and d._way_back == 0.0 and d._way_steer == 0.0 and not d._rail_blocked
+	var clear := d._turn.is_empty() and d._way.is_empty() and d._way_back == 0.0 and d._way_steer == 0.0 and not d._rail_blocked
 	_restore(d, s)
 	return "" if clear else "a new route left the detour in place"
 

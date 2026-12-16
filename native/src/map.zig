@@ -62,9 +62,30 @@ pub const FENCE_HIGH: u8 = 2;
 /// a fence to it. Every fence, gates too (an animal, the bus); every fence
 /// but a gate (the other vehicles, which wait for a gate to open); every
 /// fence but a gate standing open now (the owner at the wheel).
-pub const BODY_ALL: u32 = 0;
-pub const BODY_GATES: u32 = 1;
-pub const BODY_OPEN: u32 = 2;
+pub const BODY_ALL: u64 = 0;
+pub const BODY_GATES: u64 = 1;
+pub const BODY_OPEN: u64 = 2;
+/// The fence part of a mode (the two bits above).
+pub const BODY_FENCES: u64 = 3;
+/// Added to a mode: the outline of every building counts as a wall too, an
+/// edge between a cell with a building (`BUILT`) and one without (Matt,
+/// 2026-12-15: "Vehicles are still able to drive through people and
+/// buildings"). Every vehicle's body. A box of cells may be left open
+/// (`bodyWalls`): its own garage while it docks.
+pub const BODY_WALLS: u64 = 4;
+/// Half a wall's thickness, meters: the line of the footprint's edge.
+pub const WALL_HALF: f64 = 0.02;
+
+/// A mode with walls, the cells x0 <= x < x1, z0 <= z < z1 open (none when
+/// x1 <= x0): bits 8 to 55 of the mode, twelve bits a number.
+pub fn bodyWalls(fences: u64, x0: i64, z0: i64, x1: i64, z1: i64) u64 {
+    const c = struct {
+        fn of(v: i64) u64 {
+            return @intCast(std.math.clamp(v, 0, 4095));
+        }
+    };
+    return (fences & BODY_FENCES) | BODY_WALLS | c.of(x0) << 8 | c.of(z0) << 20 | c.of(x1) << 32 | c.of(z1) << 44;
+}
 /// Half a fence's thickness to each side of its line, meters: an ordinary
 /// fence's posts are 0.26 m across, a high-security fence's 0.4
 /// (ParkVisuals.FENCE_PART_SIZE).
@@ -214,7 +235,8 @@ inline fn rectDist2(pu: f64, pv: f64, lo_u: f64, hi_u: f64, lo_v: f64, hi_v: f64
 }
 
 /// The fence sections near a body (`Map.gatherFences`): each as
-/// x | z << 12 | dir << 24 | high << 25.
+/// x | z << 12 | dir << 24 | high << 25 | wall << 26 (a building's outline,
+/// `BODY_WALLS`).
 pub const Fences = struct {
     edges: [BODY_SEGS]u32 = undefined,
     n: usize = 0,
@@ -1028,18 +1050,32 @@ pub const Map = struct {
     }
 
     /// Whether the fence on an edge holds a body (`mode`, `BODY_...`).
-    inline fn holds(self: *const Map, dir: u32, x: i64, z: i64, mode: u32) bool {
-        if (mode == BODY_ALL) return true;
+    inline fn holds(self: *const Map, dir: u32, x: i64, z: i64, mode: u64) bool {
+        const fm = mode & BODY_FENCES;
+        if (fm == BODY_ALL) return true;
+        if (fm == BODY_FENCES) return false; // both bits set checks only the building outlines
         const gate = if (dir == 0) self.gateBetween(x, z - 1, x, z) else self.gateBetween(x - 1, z, x, z);
         if (!gate) return true;
-        if (mode == BODY_GATES) return false;
+        if (fm == BODY_GATES) return false;
         const at: usize = @intCast(if (dir == 0) z * self.n + x else z * (self.n + 1) + x);
         return (if (dir == 0) self.open_h[at] else self.open_v[at]) == 0;
     }
 
+    /// Whether cell (x, z) has a building that holds a body with walls
+    /// (`mode` has `BODY_WALLS`): not off the map, not in the open box.
+    inline fn walled(self: *const Map, x: i64, z: i64, mode: u64) bool {
+        if (!self.inBounds(x, z) or (self.flags[self.index(x, z)] & BUILT) == 0) return false;
+        const ox0: i64 = @intCast((mode >> 8) & 0xfff);
+        const oz0: i64 = @intCast((mode >> 20) & 0xfff);
+        const ox1: i64 = @intCast((mode >> 32) & 0xfff);
+        const oz1: i64 = @intCast((mode >> 44) & 0xfff);
+        return !(x >= ox0 and x < ox1 and z >= oz0 and z < oz1);
+    }
+
     /// Every fence section that could touch a body of `reach` (meters from
     /// its middle) anywhere between (x0, z0) and (x1, z1): the broad phase.
-    pub fn gatherFences(self: *const Map, x0: f64, z0: f64, x1: f64, z1: f64, reach: f64, mode: u32, out: *Fences) void {
+    /// With `BODY_WALLS` the outlines of the buildings there too.
+    pub fn gatherFences(self: *const Map, x0: f64, z0: f64, x1: f64, z1: f64, reach: f64, mode: u64, out: *Fences) void {
         out.n = 0;
         out.full = false;
         if (self.n <= 0) return;
@@ -1088,6 +1124,31 @@ pub const Map = struct {
                 out.n += 1;
             }
         }
+        if (mode & BODY_WALLS == 0) return;
+        // Each side of a building's cell that has no building beyond it.
+        var z = cz0;
+        while (z <= cz1) : (z += 1) {
+            var x = cx0;
+            while (x <= cx1) : (x += 1) {
+                if (!self.walled(x, z, mode)) continue;
+                const sides = [4][3]i64{
+                    .{ x, z, 0 }, // north: fence_h line z
+                    .{ x, z + 1, 0 }, // south
+                    .{ x, z, 1 }, // west: fence_v line x
+                    .{ x + 1, z, 1 }, // east
+                };
+                const beyond = [4][2]i64{ .{ x, z - 1 }, .{ x, z + 1 }, .{ x - 1, z }, .{ x + 1, z } };
+                for (sides, beyond) |e, b| {
+                    if (self.walled(b[0], b[1], mode)) continue;
+                    if (out.n == BODY_SEGS) {
+                        out.full = true;
+                        return;
+                    }
+                    out.edges[out.n] = @intCast(e[0] | e[1] << 12 | e[2] << 24 | 1 << 26);
+                    out.n += 1;
+                }
+            }
+        }
     }
 
     /// The narrow phase: how far the deepest of `fences` reaches into a body
@@ -1121,7 +1182,7 @@ pub const Map = struct {
                 .av = (ax - x) * fz - (az - z) * fx,
                 .bu = (bx - x) * fx + (bz - z) * fz,
                 .bv = (bx - x) * fz - (bz - z) * fx,
-                .th = if ((e >> 25) & 1 != 0) FENCE_HALF_HIGH else FENCE_HALF_BASIC,
+                .th = if ((e >> 26) & 1 != 0) WALL_HALF else if ((e >> 25) & 1 != 0) FENCE_HALF_HIGH else FENCE_HALF_BASIC,
             };
             n += 1;
         }
@@ -1160,7 +1221,7 @@ pub const Map = struct {
     /// the fences, as `bodyStep` keeps it) as far toward `want` (where the
     /// drawing would put it) as stays clear all the way, in steps of a
     /// fifth of BEND_STEP.
-    pub fn bodyBend(self: *const Map, x: f64, z: f64, heading: f64, shapes: []const Shape, which: usize, want: f64, mode: u32) f64 {
+    pub fn bodyBend(self: *const Map, x: f64, z: f64, heading: f64, shapes: []const Shape, which: usize, want: f64, mode: u64) f64 {
         if (which >= shapes.len) return want;
         const s = shapes[which];
         var fences: Fences = .{};
@@ -1188,7 +1249,7 @@ pub const Map = struct {
     /// fences, its rigid shapes as they are and each neck and tail at some
     /// angle within its `most`, in BEND_STEPs (where an animal can come out
     /// of the water: WaterHabitat._lands).
-    pub fn bodyFits(self: *const Map, x: f64, z: f64, heading: f64, shapes: []const Shape, mode: u32) bool {
+    pub fn bodyFits(self: *const Map, x: f64, z: f64, heading: f64, shapes: []const Shape, mode: u64) bool {
         var reach: f64 = 0.0;
         for (shapes) |s| reach = @max(reach, s.reach());
         var fences: Fences = .{};
@@ -1226,7 +1287,7 @@ pub const Map = struct {
 
     /// How far the fences reach into a body standing at (x, z) facing
     /// `heading` (radians, 0 along +z), meters: 0 when it is clear of them.
-    pub fn bodyFence(self: *const Map, x: f64, z: f64, heading: f64, shapes: []const Shape, mode: u32) f64 {
+    pub fn bodyFence(self: *const Map, x: f64, z: f64, heading: f64, shapes: []const Shape, mode: u64) f64 {
         var reach: f64 = 0.0;
         for (shapes) |s| reach = @max(reach, s.reach());
         var fences: Fences = .{};
@@ -1243,7 +1304,7 @@ pub const Map = struct {
 
     /// The first clear pose on the nearest half-meter ring. A walker favors
     /// backing up, then turning. A driver favors its heading, then position.
-    pub fn nearestPose(self: *Map, start: Pose, shapes: []const Shape, mode: u32, distance: f64, headings: []const f64, ground: Placement) ?Pose {
+    pub fn nearestPose(self: *Map, start: Pose, shapes: []const Shape, mode: u64, distance: f64, headings: []const f64, ground: Placement) ?Pose {
         var reach: f64 = 0.0;
         for (shapes) |s| reach = @max(reach, s.reach());
         var fences: Fences = .{};
@@ -1303,7 +1364,7 @@ pub const Map = struct {
     /// enough that no point of the body moves `BODY_STEP` between two
     /// (swept, not only the ends: a turning nose or a bus's corner cannot
     /// pass a fence between them). 1: the whole way is clear.
-    pub fn bodySweep(self: *const Map, x0: f64, z0: f64, h0: f64, x1: f64, z1: f64, h1: f64, shapes: []const Shape, mode: u32) f64 {
+    pub fn bodySweep(self: *const Map, x0: f64, z0: f64, h0: f64, x1: f64, z1: f64, h1: f64, shapes: []const Shape, mode: u64) f64 {
         var reach: f64 = 0.0;
         for (shapes) |s| reach = @max(reach, s.reach());
         var fences: Fences = .{};

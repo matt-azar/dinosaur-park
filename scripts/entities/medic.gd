@@ -74,6 +74,8 @@ func setup(clinic: Building) -> void:
 	drive.accel = 6.0
 	drive.offroad_factor = OFFROAD_FACTOR
 	position = Game.map.cell_center(_park_cell())
+	drive.park_clear()
+	_heading = drive.heading
 	_ease.reset()
 
 
@@ -302,6 +304,7 @@ func _work(dt: float) -> void:
 					# Nowhere to drive to: the paramedic runs the rest of the way.
 					position = Vector3(v.position.x, position.y, v.position.z) + Vector3(2.0, 0, 0)
 					drive.halt()
+					drive.park_clear()
 			_drive(dt, SPEED)
 		"treat":
 			status = "Treating %s" % v.display_name

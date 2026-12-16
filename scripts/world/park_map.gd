@@ -25,6 +25,10 @@ const FENCE_HIGH := 1
 const BODY_ALL := 0
 const BODY_GATES := 1
 const BODY_OPEN := 2
+const BODY_FENCES := 3   # mask, also both bits set for no fences (walls only)
+## Added to one of those: the buildings' outlines count as walls too (every
+## vehicle's body; `body_walls` leaves a box of cells open).
+const BODY_WALLS := 4
 const FENCE_TYPES: Array[Dictionary] = [
 	{"name": "Fence", "hp": 400.0, "cost": 60},
 	{"name": "High-security fence", "hp": 2400.0, "cost": 180},
@@ -1957,6 +1961,23 @@ func body_fence(x: float, z: float, heading: float, shapes: PackedFloat64Array, 
 ## or an empty array if none clears the fences.
 func nearest_pose(points: PackedVector2Array, headings: PackedFloat64Array, shapes: PackedFloat64Array, mode: int) -> PackedFloat64Array:
 	return _k.nearest_pose(points, headings, shapes, mode)
+
+
+## A body mode with the buildings' outlines as walls (Matt, 2026-12-15:
+## "Vehicles are still able to drive through people and buildings"): `fences`
+## (BODY_ALL, BODY_GATES or BODY_OPEN) and every edge between a cell with a
+## building and one without, except round the cells of `open` (a vehicle's
+## own garage as it docks). map.zig `bodyWalls`.
+func body_walls(fences: int, open: Building = null) -> int:
+	if open == null:
+		return _k.body_walls(fences, 0, 0, 0, 0)
+	return _k.body_walls(fences, open.origin.x, open.origin.y, open.origin.x + open.size.x, open.origin.y + open.size.y)
+
+
+## A vehicle approaching a tight bend or pulling away from a stop.
+## Each point holds x, heading and z. See body_route.zig DriveWay.
+func drive_way(at: Vector3, heading: float, to: Vector3, face: float, shape: PackedFloat64Array, mode: int, radius: float, stop: float) -> PackedVector3Array:
+	return _k.drive_way(at.x, at.z, heading, to.x, to.z, face, shape, mode, radius, stop)
 
 
 ## The share (0 to 1) of a straight move from (x0, z0) facing h0 to (x1, z1)

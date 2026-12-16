@@ -28,16 +28,15 @@ extends RefCounted
 ## aside after 1 s (`StaffWalker.make_way`). A bus treats someone waiting to
 ## board it, already at that stop, as the stop (`_pulled_up`).
 ##
-## If the arc would take it into water or a building, or it makes no headway,
-## it falls back to following the route line exactly for a few seconds
-## (`_rail`), so a vehicle always arrives.
+## A bus pulls away and approaches a stop on a short swept way
+## (`_plan_turn`), with space for its tail before it starts the turn. Other
+## vehicles can return to the line (`_rail`) or plan a turn if held up.
 ##
 ## Fences (Matt, 2026-12-13: "Bus can drive through fences", then "No
 ## vehicles driving through fences anymore"): no vehicle crosses a fence but
 ## through a gate, and a bus not even there (`gates` false). Routes keep to
-## that (`ParkMap.vehicle_route`), an arc that would take its middle over a
-## fence falls back to the route line as for a wall, and a route that runs
-## into a fence put up since is planned again or, with no way round, ends
+## that (`ParkMap.vehicle_route`). A route that runs into a fence put up
+## since is planned again or, with no way round, ends
 ## there. A gate is called open as the route comes within `Gates.CALL_AHEAD`
 ## of it and kept open while the body is in it (`_call_gates`); a vehicle
 ## stops short of one that is not open yet and waits (`_gate_cap`). With the
@@ -49,7 +48,7 @@ extends RefCounted
 ## before contact"): a rectangle from bumper to bumper (`body_shape`, the
 ## library's `Shape` as for a dinosaur, its flanks counted up to `Dinosaur.SIDE_MOST`
 ## so it still fits a lane of single cells). Every move, driven, along the
-## route line or at the owner's hands, is swept against the fences
+## route line or at the owner's hands, is swept against fences and buildings
 ## (`ParkMap.body_sweep`, no point of the body moving 0.4 m between two poses
 ## weighed), so neither its nose, its tail nor a corner swinging round a bend
 ## goes over one. Driving, it
@@ -66,9 +65,8 @@ extends RefCounted
 ## nearer (a way too tight for it, as some park layouts are) does it squeeze
 ## past: its body counts smaller and smaller against the fences (`_give`,
 ## `GIVE_RATE` meters a second off each side, its middle still never over a
-## fence) until it fits, and grows back once it is on its way. So it always
-## arrives, over a fence only as far as it had to; `squeezed` counts those
-## for the tests.
+## fence) until it fits, and grows back once it is on its way. This allowance
+## never applies to a bus or to any vehicle at a wall. `squeezed` counts it.
 
 ## Every vehicle on the ground, to look out for each other.
 static var all: Array[Drive] = []
@@ -139,6 +137,9 @@ var _gate_n := Vector2.ZERO
 ## Which way its target lay, radians off its heading, at its last step.
 var _err := 0.0
 var _shape := PackedFloat64Array()
+var _walls_shape := PackedFloat64Array()
+var _bus := false
+var _repair := false
 var _full := PackedFloat64Array()
 ## Times any vehicle squeezed past a fence it could not get round (tests).
 static var squeezed := 0
@@ -192,6 +193,8 @@ var _gate_was := Vector3.INF
 
 func _init(node: Node3D) -> void:
 	owner = node
+	_bus = node is Vehicle and (node as Vehicle).kind == "bus"
+	_repair = node is Vehicle and (node as Vehicle).kind == "maintenance"
 	_slot = all.size() % 6
 	_scan_in = _slot / 60.0
 	all.append(self)
@@ -255,12 +258,22 @@ const SETTLE_REACH := 4.0
 ## With `face` (radians) it is turned toward that way rather than as little
 ## as will do: the way its route sets out.
 func settle(face := NAN) -> void:
+	# A parked outpost truck belongs in the bay, inside the footprint.
+	_place(face, _body_mode() & ParkMap.BODY_FENCES)
+
+
+## At a service building with no free garage, pick a clear pose before
+## setting out. The road cell can fit a bus only lengthwise.
+func park_clear() -> void:
+	_place(NAN, _body_mode())
+
+
+func _place(face: float, mode: int) -> void:
 	if not fences or not is_instance_valid(owner):
 		return
 	var map := Game.map
 	var p := owner.position
 	var shape := body_shape()
-	var mode := _body_mode()
 	if map.body_fence(p.x, p.z, heading, shape, mode) <= 0.01:
 		return
 	var aim := heading if is_nan(face) else face
@@ -520,16 +533,27 @@ const WAY_CHECKS := 24
 var _way_back := 0.0
 var _way_steer := 0.0
 var _way: Array[Vector3] = []
+## Short way planned for a wheeled body. x and z are ground coordinates,
+## y the heading on reaching them. Only drop the first `_turn_skip` cells
+## after the last move succeeds. `_next_turn` is distance remaining before
+## a new approach is worth trying, so a stationary bus does not replan.
+var _turn := PackedVector3Array()
+var _turn_next := 0
+var _turn_skip := 0
+var _next_turn := INF
 
 
 func _way_going() -> bool:
-	return _way_back > 0.0 or not _way.is_empty()
+	return _way_back > 0.0 or not _way.is_empty() or not _turn.is_empty()
 
 
 ## Drops a detour (`_plan_way`) and the "line was blocked" flag. A new route,
 ## a teleport or a placement starts from where the vehicle is now: the old
 ## way would be driven first, backing up with no check for walls or water.
 func _clear_way() -> void:
+	_turn.clear()
+	_turn_skip = 0
+	_turn_next = 0
 	_way.clear()
 	_way_back = 0.0
 	_way_steer = 0.0
@@ -680,6 +704,8 @@ func _way_step(dt: float, top: float) -> int:
 				return 0
 	else:
 		held = maxf(0.0, held - dt * 2.0)
+	if not _turn.is_empty():
+		return _turn_step(dt, cap)
 	if _way_back > 0.0:
 		reversing = true
 		waiting_for = NONE
@@ -718,6 +744,81 @@ func _way_step(dt: float, top: float) -> int:
 		_way.clear()
 		return -1
 	return 0
+
+
+## Choose a drivable line before committing the nose to a narrow turn.
+## Rejoin the route two lengths ahead. Close to the stop, make room for
+## the last bend while there is still a choice of how to approach it.
+## A half-meter of progress can make the difference in a single-cell lane.
+const APPROACH_LENGTHS := 3.5
+
+
+func _plan_turn(route: Array[Vector3]) -> bool:
+	var pos := owner.position
+	var prev := pos
+	var reach := length * 2.0
+	var remain := _remaining(route, pos)
+	if remain < length * APPROACH_LENGTHS:
+		_next_turn = remain - 0.5
+		if remain < length * 0.5:
+			return false
+		reach = INF
+	for i in route.size():
+		var target := route[i]
+		var along := Vector2(target.x - prev.x, target.z - prev.z)
+		reach -= along.length()
+		prev = target
+		var stop := i + 1 == route.size()
+		if not stop and reach > 0.0:
+			continue
+		var face := atan2(along.x, along.y)
+		var room := length + 2.0 * BUMPER if _bus else length * 0.5 + 2.0
+		_turn = Game.map.drive_way(pos, heading, target, face, wall_shape(), _body_mode(), wheelbase / tan(lock), room if stop else 0.0)
+		if _turn.is_empty():
+			return false
+		var end := _turn[-1]
+		if _line_fenced(Vector2(end.x, end.z), Vector2(target.x, target.z)):
+			_turn.clear()
+			return false
+		_turn_skip = i + 1
+		_turn_next = 0
+		_reverse = 0.0
+		_backing = false
+		_rail = 0.0
+		return true
+	return false
+
+
+## The planned chords, one at a time. Moving obstacles or an edited map
+## can still stop the vehicle. The actual move is swept again.
+func _turn_step(dt: float, cap: float) -> int:
+	var pos := owner.position
+	var to := _turn[_turn_next]
+	var delta := Vector2(to.x - pos.x, to.z - pos.z)
+	var d := delta.length()
+	var sign_dir := -1.0 if delta.dot(Vector2(sin(heading), cos(heading))) < 0.0 else 1.0
+	var want := sign_dir * (minf(2.5, cap) if sign_dir < 0.0 else cap)
+	if sign_dir * speed < 0.0:
+		speed = move_toward(speed, 0.0, brake * dt)
+		return 0
+	reversing = sign_dir < 0.0
+	speed = move_toward(speed, want, (accel if absf(want) > absf(speed) else brake) * dt)
+	var go := minf(absf(speed) * dt, d)
+	var part := go / d if d > 0.0001 else 1.0
+	var turn := wrapf(to.y - heading, -PI, PI)
+	var at := Vector3(lerpf(pos.x, to.x, part), pos.y, lerpf(pos.z, to.z, part))
+	var h := wrapf(heading + part * turn, -PI, PI)
+	if _sweep(pos.x, pos.z, heading, at.x, at.z, h) < 1.0 or _solid(Game.map.world_to_cell(at)):
+		speed = 0.0
+		return -1
+	owner.position = at
+	steer = clampf(atan2(turn * wheelbase * sign_dir, d), -lock, lock)
+	yaw_rate = part * turn / maxf(0.001, dt)
+	heading = h
+	traveled += go * sign_dir
+	if part == 1.0:
+		_turn_next += 1
+	return 1 if _turn_next == _turn.size() else 0
 
 
 ## Where it ends up rolling `d` meters (backward below 0) with the wheels at
@@ -885,6 +986,9 @@ func _advance(route: Array[Vector3], dt: float, top: float) -> bool:
 		_stall = 0.0
 		_lost = 0.0
 		_lost_best = INF
+		_next_turn = INF
+		if _bus and not gates:
+			_plan_turn(route)
 	_last = route[n - 1]
 	# A look round ten times a game-second, not all vehicles in the same frame.
 	_scan_in -= dt
@@ -912,6 +1016,32 @@ func _advance(route: Array[Vector3], dt: float, top: float) -> bool:
 func _step(route: Array[Vector3], dt: float, top: float) -> bool:
 	var map := Game.map
 	var pos := owner.position
+	if _repair and _rail <= 0.0:
+		_replan_t -= dt
+	if not _turn.is_empty():
+		# The old route still contains the approach cells already driven.
+		# Use distance to the actual stop when a waiting rider blocks it.
+		if _bus and _turn_skip == route.size() and absf(speed) < 0.4 and _gap_cap() < 0.5 and _gap_drive == null:
+			var stop := Vector2(route[-1].x, route[-1].z)
+			var here := Vector2(pos.x, pos.z)
+			if _pulled_up(route, here.distance_to(stop)) and not _line_fenced(here, stop):
+				_clear_way()
+				route.clear()
+				speed = 0.0
+				return true
+		var r := _way_step(dt, minf(minf(top, 4.0), _gate_cap(pos)))
+		if r != 0:
+			if r > 0:
+				for i in mini(_turn_skip, route.size()):
+					route.pop_front()
+			_clear_way()
+			_from = owner.position
+			_best = INF
+			_stall = 0.0
+			if route.is_empty():
+				speed = 0.0
+				return true
+		return false
 	# Points we have reached, or gone by on our way round a corner.
 	while not route.is_empty():
 		var p := route[0]
@@ -935,9 +1065,32 @@ func _step(route: Array[Vector3], dt: float, top: float) -> bool:
 	if route.is_empty():
 		return true
 	var c0 := map.world_to_cell(pos)
+	if _repair and _lost > 4.0 and not _way_going() and _gate_mid == Vector2.INF and _replan_t <= 0.0:
+		# A detour can take a truck past several cells, leaving the
+		# old approach behind a row of buildings. Begin at its actual
+		# cell even when the way to the obsolete waypoint is still open.
+		_replan_t = 3.0
+		var fresh := map.vehicle_route(c0, map.world_to_cell(route[-1]))
+		if fresh.size() > 1:
+			fresh.pop_front()
+		if not fresh.is_empty() and fresh != route:
+			route.assign(fresh)
+			_from = pos
+			_next_turn = INF
+			_best = INF
+			_lost_best = INF
+		# If the route is still right but the truck is wedged crosswise,
+		# return to the line under the same traffic and sweep checks.
+		_rail = 2.5
 	var on_road := map.is_road(c0)
 	var vmax := top if on_road or offroad_factor >= 1.0 else top * offroad_factor
 	var remain := _remaining(route, pos)
+	# A repair truck also approaches a fixed building, often through
+	# the same single-cell opening as a bus.
+	var approach := (_bus and not gates) or (_repair and berth == null and _gate_ahead == NO_EDGE)
+	if approach and remain < _next_turn and remain < length * APPROACH_LENGTHS:
+		if not _way_going() and _plan_turn(route):
+			return false
 	if remain < _best - 0.3:
 		_best = remain
 		_stall = 0.0
@@ -946,7 +1099,10 @@ func _step(route: Array[Vector3], dt: float, top: float) -> bool:
 		if _stall > 4.0:
 			_stall = 0.0
 			_best = remain
-			_rail = 3.0
+			if not _way_going() and _can_turn() and _plan_turn(route):
+				return false
+			if not _bus:
+				_rail = 3.0
 	if remain < _lost_best - 1.0:
 		_lost_best = remain
 		_lost = 0.0
@@ -1016,12 +1172,21 @@ func _step(route: Array[Vector3], dt: float, top: float) -> bool:
 			tz = curve.y + out.y * radius
 	if fences:
 		if _probe and _line_fenced(Vector2(pos.x, pos.z), Vector2(route[0].x, route[0].z)):
-			# The route goes on across a fence from here (it came round a
-			# corner on the wrong side of one): along the line, which plans
-			# the way again from here.
-			_rail = 2.5
-			_replan_t = 0.0
-			return false
+			if not _bus and not _repair:
+				_rail = 2.5
+				_replan_t = 0.0
+				return false
+			# A new fence, or the wrong side of a bend. Replan from here
+			# before driving toward a point on the far side of the fence.
+			speed = 0.0
+			var fresh := map.vehicle_route(c0, map.world_to_cell(route[-1]), not gates)
+			if fresh.size() > 1:
+				fresh.pop_front()
+			route.assign(fresh)
+			_from = pos
+			_best = INF
+			_next_turn = INF
+			return route.is_empty()
 		# Its whole width off a fence beside the lane, where there is room.
 		if _probe:
 			_shift_want = _clearance(tx, tz, atan2(dir.x, dir.y), Vector2(-dir.y, dir.x))
@@ -1146,10 +1311,14 @@ func _step(route: Array[Vector3], dt: float, top: float) -> bool:
 	var nz := pos.z + cos(heading) * speed * dt
 	var c1 := map.world_to_cell(Vector3(nx, 0.0, nz))
 	if c1 != c0 and ((_solid(c1) and not _solid(c0)) or (fences and map.vehicle_fenced(c0, c1, gates))):
-		# The arc would put us in a lake or through a wall or a fence: keep to the line.
+		# The arc would put us in a lake or through a wall or a fence.
 		heading = h0
-		_rail = 2.5
-		speed = minf(speed, 2.0)
+		if _bus:
+			speed = 0.0
+			_back_off(pos)
+		else:
+			_rail = 2.5
+			speed = minf(speed, 2.0)
 		return false
 	if fences and absf(speed) > 0.001:
 		var f := _sweep(pos.x, pos.z, h0, nx, nz, heading)
@@ -1215,17 +1384,24 @@ func _fenced(route: Array[Vector3], pos: Vector3, h0: float, nx: float, nz: floa
 ## Held up by a fence this close to the end of its route (the last bend too
 ## tight for its body, into a station beside a fence): it has arrived.
 func _near_enough(route: Array[Vector3]) -> bool:
-	if reversing or route.is_empty() or _remaining(route, owner.position) > length * 0.5 + 2.0:
+	if reversing or route.is_empty() or _remaining(route, owner.position) > (14.0 if _bus else length * 0.5 + 2.0):
 		return false
 	route.clear()
 	speed = 0.0
 	return true
 
 
+## A driver already lined up with a gate must hold that line until clear.
+func _can_turn() -> bool:
+	return not gates if _bus else _repair and _gate_mid == Vector2.INF and _lost > 0.0
+
+
 ## Held up by a fence (`_fenced`, or the route line in `_on_rails`): plans a
 ## way round in a few goes (`_plan_way`) square through the narrow gate it is
 ## making for, else onto its route a little further on. False if none fits.
 func _plan_round(route: Array[Vector3], pos: Vector3) -> bool:
+	if (_bus or _lost > 4.0) and _can_turn() and _plan_turn(route):
+		return true
 	if _gate_mid != Vector2.INF:
 		var at := Vector2(pos.x, pos.z) - _gate_mid
 		var sd := at.dot(_gate_n)
@@ -1277,6 +1453,8 @@ func _roll(dt: float) -> void:
 	var nz := pos.z + cos(heading) * speed * dt
 	var c1 := map.world_to_cell(Vector3(nx, 0.0, nz))
 	if c1 != map.world_to_cell(pos) and _solid(c1):
+		heading = wrapf(heading - yaw_rate * dt, -PI, PI)
+		yaw_rate = 0.0
 		speed = 0.0
 		return
 	if fences:
@@ -1424,6 +1602,8 @@ const BUMPER := 0.2
 ## Its body against the fences (map.zig `Shape`): a rectangle from bumper to
 ## bumper, Dinosaur.SIDE_MOST to each side.
 func body_shape() -> PackedFloat64Array:
+	if _give == 0.0:
+		return wall_shape()
 	var half := maxf(length * 0.5 + BUMPER - _give, 0.3)
 	var side := maxf(minf(width * 0.5, Dinosaur.SIDE_MOST) - _give, 0.2)
 	if _shape.is_empty() or _shape[0] != half or _shape[2] != side:
@@ -1437,9 +1617,24 @@ func body_shape() -> PackedFloat64Array:
 ## only check, and `BODY_GATES` ignored the gate, so a flank or a corner
 ## went through it). The owner and a crew are the same here.
 func _body_mode(_at_wheel := false) -> int:
-	if not gates:
-		return ParkMap.BODY_ALL
-	return ParkMap.BODY_OPEN
+	var mode := ParkMap.BODY_OPEN if gates else ParkMap.BODY_ALL
+	# The garage's own door is open while this driver has a berth there.
+	if is_instance_valid(berth):
+		return Game.map.body_walls(mode, berth)
+	return mode | ParkMap.BODY_WALLS
+
+
+## The flank allowance for tight fences never changes the wall clearance.
+func wall_shape() -> PackedFloat64Array:
+	var half := length * 0.5 + BUMPER
+	var side := minf(width * 0.5, Dinosaur.SIDE_MOST)
+	if _walls_shape.is_empty() or _walls_shape[0] != half or _walls_shape[2] != side:
+		_walls_shape = PackedFloat64Array([half, half, side, 0.0, 0.0, 0.0, 0.0])
+	return _walls_shape
+
+
+func wall_depth(at: Vector3) -> float:
+	return Game.map.body_fence(at.x, at.z, heading, wall_shape(), _body_mode() | ParkMap.BODY_FENCES)
 
 
 ## The share of a move from (x0, z0) facing h0 to (x1, z1) facing h1 its
@@ -1449,7 +1644,12 @@ func _body_mode(_at_wheel := false) -> int:
 func _sweep(x0: float, z0: float, h0: float, x1: float, z1: float, h1: float, at_wheel := false, full := false) -> float:
 	if not fences:
 		return 1.0
-	return Game.map.body_sweep(x0, z0, h0, x1, z1, h1, _full_shape() if full else body_shape(), _body_mode(at_wheel))
+	var mode := _body_mode(at_wheel)
+	var shape := _full_shape() if full else body_shape()
+	if _give <= 0.0:
+		return Game.map.body_sweep(x0, z0, h0, x1, z1, h1, shape, mode)
+	var rail := Game.map.body_sweep(x0, z0, h0, x1, z1, h1, shape, mode & ParkMap.BODY_FENCES)
+	return minf(rail, Game.map.body_sweep(x0, z0, h0, x1, z1, h1, wall_shape(), mode | ParkMap.BODY_FENCES))
 
 
 ## Whether any of its body is over a fence where it stands now (the tests).
@@ -1493,7 +1693,10 @@ const GIVE_RATE := 0.3
 ## Held up by fences `GIVE_AFTER` seconds: its body counts a little smaller.
 func _squeeze_on(dt: float) -> void:
 	_free_t = 0.0
-	if _lost <= GIVE_AFTER and _give <= 0.0:
+	if _bus or (_lost <= GIVE_AFTER and _give <= 0.0):
+		return
+	if wall_depth(owner.position) > 0.0:
+		_give = 0.0
 		return
 	if _give <= 0.0:
 		squeezed += 1
@@ -1966,6 +2169,34 @@ const PERSON_HALF := 0.3
 const PERSON_NOSE := 0.5
 
 
+## The guest grid cells that could contain a person within `wide` of the
+## route. A diagonal can slip between point samples even on its centerline.
+## Bound each short segment including the ends. Split a long straight run
+## to keep the number of cells proportional to its length. `_person_on`
+## checks the exact distance and which end is ahead.
+static func _people_cells(line: PackedVector2Array, wide: float) -> PackedInt32Array:
+	var n := Game.map.n
+	var seen := PackedInt32Array()
+	for k in line.size() - 1:
+		var a := line[k]
+		var b := line[k + 1]
+		var parts := maxi(1, ceili(a.distance_to(b) / (3.0 * Game.CELL)))
+		var start := a
+		for j in range(1, parts + 1):
+			var end := b if j == parts else a.lerp(b, float(j) / parts)
+			var x0 := maxi(0, floori((minf(start.x, end.x) - wide) / Game.CELL))
+			var x1 := mini(n - 1, floori((maxf(start.x, end.x) + wide) / Game.CELL))
+			var z0 := maxi(0, floori((minf(start.y, end.y) - wide) / Game.CELL))
+			var z1 := mini(n - 1, floori((maxf(start.y, end.y) + wide) / Game.CELL))
+			for z in range(z0, z1 + 1):
+				for x in range(x0, x1 + 1):
+					var ci := z * n + x
+					if not seen.has(ci):
+						seen.append(ci)
+			start = end
+	return seen
+
+
 ## The nearest person on foot ahead of its middle, within `reach` meters and
 ## across its width and `PERSON_SIDE` more: guests where the simulation has
 ## them, staff on foot and the owner. Along `line` (its middle and points on
@@ -1980,34 +2211,14 @@ func _people_ahead(pos: Vector3, fwd: Vector2, reach: float, line := PackedVecto
 		line = PackedVector2Array([Vector2(pos.x, pos.z), Vector2(pos.x + fwd.x * reach, pos.z + fwd.y * reach)])
 	var wide := width * 0.5 + PERSON_SIDE
 	var front := length * 0.5 + PERSON_HALF
-	var seen := PackedInt32Array()
-	for k in line.size() - 1:
-		var a := line[k]
-		var ab := line[k + 1] - a
-		var l := ab.length()
-		if l < 0.01:
-			continue
-		var dir := ab / l
-		var side := Vector2(-dir.y, dir.x)
-		var d := 0.0
-		while d <= l + 1.49:
-			var at := a + dir * minf(d, l)
-			for o: float in [-wide, 0.0, wide]:
-				var c := map.world_to_cell(Vector3(at.x + side.x * o, 0.0, at.y + side.y * o))
-				if not map.in_bounds(c):
-					continue
-				var ci := map.idx_v(c)
-				if seen.has(ci):
-					continue
-				seen.append(ci)
-				if map.bridge[ci] & ParkMap.BRIDGE_OVER != 0:
-					continue   # they are up on the footbridge over the road
-				for who in ParkSim.people_at(ci):
-					var v: Visitor = who
-					if v.hidden or v.bus_walk:
-						continue
-					_person_on(v, v.position, line, wide, front, true)
-			d += 1.5
+	for ci in _people_cells(line, wide):
+		if map.bridge[ci] & ParkMap.BRIDGE_OVER != 0:
+			continue   # they are up on the footbridge over the road
+		for who in ParkSim.people_at(ci):
+			var v: Visitor = who
+			if v.hidden or v.bus_walk:
+				continue
+			_person_on(v, v.position, line, wide, front, true)
 	for w: Node3D in people_on_foot():
 		if not overhead(w.position):
 			_person_on(w, w.position, line, wide, front, false)

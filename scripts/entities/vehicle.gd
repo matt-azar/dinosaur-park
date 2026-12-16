@@ -169,6 +169,8 @@ func setup(k: String, station: Building) -> void:
 		_put_in_bay(bay)   # a new crew, or a park loaded: it starts in the garage
 	else:
 		position = Game.map.cell_center(_park_cell())
+		drive.park_clear()
+		_heading = drive.heading
 
 
 ## Puts it standing at p facing heading h (the old truck, when it is placed or loaded).
@@ -718,9 +720,9 @@ func _leave_bay(dt: float) -> void:
 	if not Garage.usable(home, _bay, drive.length):
 		var p := Game.map.cell_center(_park_cell())
 		position = Vector3(p.x, Game.map.ground_y(p.x, p.z), p.z)
+		_unberth()
 		_halt()
 		_ease.reset()
-		_unberth()
 		_route.clear()
 		return
 	var out := drive.straight(Garage.apron(home, _bay, drive.length), dt, 3.0)
@@ -824,6 +826,9 @@ func _track() -> float:
 ## Drops the speed after a teleport, so the body does not keep a lean it no longer earned.
 func _halt() -> void:
 	drive.halt()
+	if kind != "old_truck" and not _berthed:
+		drive.park_clear()
+	_heading = drive.heading
 	_speed = 0.0
 	_speed_prev = 0.0
 	_yaw_rate = 0.0

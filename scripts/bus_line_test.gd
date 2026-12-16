@@ -28,6 +28,7 @@ var _goal := ParkMap.NO_CELL
 var _t := 0.0
 var _lines_ridden := {}
 var _shared: Building
+var _wall := 0.0
 
 
 func _init(m: Node) -> void:
@@ -285,6 +286,15 @@ func _calm(g: Visitor) -> void:
 
 
 func _watch() -> void:
+	for bus: Vehicle in Game.staff.vehicles:
+		if bus.kind != "bus":
+			continue
+		var p := bus._ease.to if bus._ease.stamp >= 0 else bus.position
+		var wall := bus.drive.wall_depth(p)
+		if wall > _wall:
+			_wall = wall
+			if wall > 0.01:
+				print("BUSLINE wall %s at %s h %.3f tick %d: %.4f m" % [bus.line_name(), p, bus.drive.heading, Sim.tick, wall])
 	_t += Game.sim_dt(get_process_delta_time())
 	var g := _g
 	if not is_instance_valid(g) or g.dead:
@@ -297,6 +307,7 @@ func _watch() -> void:
 	var arrived := g.state == Visitor.S.WALK and g._bus.is_empty() and g._goal_cell == _goal \
 			and Game.map.world_to_cell(g.position).distance_to(_goal) <= 2.0
 	if arrived or _t > TRIP_LIMIT:
+		_check(_wall <= 0.01, "all buses kept their driving bodies clear of buildings (%.4f m)" % _wall)
 		_check(_lines_ridden.size() == 2, "he rode both lines (%d)" % _lines_ridden.size())
 		_check(arrived, "he finished the trip on foot (%.0f s)" % _t)
 		_finish()
