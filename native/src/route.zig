@@ -31,13 +31,11 @@
 //! far every cell is from the nearest road (`Scratch.far`): a way that uses
 //! a road at all must first drive to one and at the end drive from one, off
 //! the road, and that is counted before the search has to find it out. It
-//! cuts the cells a vehicle's search looks at several times over. Costs are
-//! kept as two whole
-//! numbers, the weight of the straight steps and of the diagonal ones, so
-//! two routes of the same cost compare equal exactly and ties are broken by
-//! rule, not by rounding: nearest the goal first, then nearest the straight
+//! cuts the cells a vehicle's search looks at several times over. The Pell key
+//! orders costs exactly. Equal costs use the same tie rules everywhere:
+//! nearest the goal first, then nearest the straight
 //! line from start to goal (routes over open ground run straight), then the
-//! lower cell. The same on every thread and every machine.
+//! lower cell.
 const std = @import("std");
 const gd = @import("gdext.zig");
 const map_zig = @import("map.zig");
@@ -66,20 +64,38 @@ const CLOSED: u8 = 0x80;
 /// "No road anywhere": further than any cell is from another (and room to add 1).
 const FAR_NONE: u16 = 30000;
 
-/// A cell waiting on the heap, as one number so the heap compares once:
-/// cost so far plus the least still to go (a double's bits order as the
-/// double does, from 0 up), then the least still to go, then how far the
-/// cell is off the straight line from start to goal, then the cell.
+/// High half: exact priority key. Low half: remaining distance in
+/// sixteenths, distance off the line, then cell number.
 const Entry = u128;
 const CELL_BITS = 20;
 /// The most cells a map may have for a search (1,024 a side).
 pub const CELLS_MOST: usize = 1 << CELL_BITS;
 
-inline fn entry(f: f64, least: f64, off_line: u64, cell: usize) Entry {
-    const near: u64 = @min(@as(u64, @intFromFloat(least * 16.0)), 0xFFFFFF);
+// Encode a + b√2 as aQ + bP. Since P² − 2Q² = 1, the order is exact
+// for diagonal coefficient differences below Q. At most CELLS_MOST
+// steps weigh up to twice OFF_ROAD_MAX (1,000), plus an octile estimate
+// of at most 1,023 steps at OFF_ROAD_MAX. The tie uses 16 times that
+// estimate. Recheck docs/perf/route-keys/Proof.md if any rule changes.
+const P: u64 = 4_478_554_083;
+const Q: u64 = 3_166_815_962;
+const NEAR_SCALE = 16;
+comptime {
+    const step_max = @as(u128, OFF_ROAD_MAX) * @max(BESIDE_BUILT, BETWEEN_BUILT, 1);
+    const estimate_max = ((1 << (CELL_BITS / 2)) - 1) * @as(u128, OFF_ROAD_MAX);
+    const priority_max = CELLS_MOST * step_max + estimate_max;
+    const bound = @max(priority_max, NEAR_SCALE * estimate_max);
+    if (CELL_BITS != 20) @compileError("recheck route heap packing and octile bound");
+    if (@as(u128, P) * P != 2 * @as(u128, Q) * Q + 1 or bound >= Q)
+        @compileError("Pell key no longer guarantees exact route ordering");
+    if (bound * P > std.math.maxInt(u64) or step_max > std.math.maxInt(u32))
+        @compileError("route cost may overflow");
+}
+
+inline fn entry(f: u64, least: u64, off_line: u64, cell: usize) Entry {
+    const near: u64 = @min((least * NEAR_SCALE) / Q, 0xFFFFFF);
     const off: u64 = @min(off_line, 0xFFFFF);
     const tie: u64 = (near << 40) | (off << CELL_BITS) | @as(u64, cell);
-    return (@as(u128, @as(u64, @bitCast(f))) << 64) | tie;
+    return (@as(u128, f) << 64) | tie;
 }
 inline fn cellOf(e: Entry) usize {
     return @intCast(e & (CELLS_MOST - 1));
@@ -88,8 +104,7 @@ inline fn cellOf(e: Entry) usize {
 /// What a search knows of a cell, side by side so that a cell and its
 /// neighbors in the row are one fetch.
 const Node = extern struct {
-    straight: u32, // cost so far: the straight steps' weight
-    diagonal: u32, // and the diagonal steps'
+    key: u64, // exact order of the cost so far, straight * Q + diagonal * P
     mark: u32, // == `round`: this search has reached the cell
     via: u8, // the step it was reached by, and CLOSED
     unused: u8,
@@ -391,7 +406,7 @@ fn floodZones(m: *Map) void {
 /// `kind`, into `out` cell by cell with both ends, or nothing if there is no
 /// way (or a cell is off the map). `from == to` is a route of one cell.
 /// `off_road` is the weight of a cell that is not road, for a vehicle or a
-/// bus (1 or more; a road weighs 1); a dinosaur's steps all weigh 1.
+/// bus (clamped to 1..OFF_ROAD_MAX; a road weighs 1); a dinosaur's steps all weigh 1.
 ///
 /// For a dinosaur, when the regions are flooded (`Map.settle()`, which the
 /// caller does before a job), two cells in different regions are answered at
@@ -418,7 +433,7 @@ pub fn find(m: *const Map, s: *Scratch, comptime kind: Kind, from: i64, to: i64,
         .vehicle, .bus => if (!drivable(m, goal)) return,
     }
     const wheels = kind != .dinosaur;
-    const heavy: u32 = if (wheels) @max(1, off_road) else 1;
+    const heavy: u32 = if (wheels) std.math.clamp(off_road, 1, OFF_ROAD_MAX) else 1;
     const sx: i64 = @intCast(start % n);
     const sz: i64 = @intCast(start / n);
     const gx: i64 = @intCast(goal % n);
@@ -437,10 +452,9 @@ pub fn find(m: *const Map, s: *Scratch, comptime kind: Kind, from: i64, to: i64,
     const nodes = s.nodes;
     const round = s.round;
     nodes[start].mark = round;
-    nodes[start].straight = 0;
-    nodes[start].diagonal = 0;
+    nodes[start].key = 0;
     nodes[start].via = 0;
-    s.push(entry(0.0, 0.0, 0, start));
+    s.push(entry(0, 0, 0, start));
     var found = false;
     while (s.heap.len > 0) {
         const i = cellOf(s.pop());
@@ -459,26 +473,21 @@ pub fn find(m: *const Map, s: *Scratch, comptime kind: Kind, from: i64, to: i64,
             .bus => busSteps(m, x, z),
         };
         if (steps == 0) continue;
-        const here_s = nodes[i].straight;
-        const here_d = nodes[i].diagonal;
+        const here = nodes[i].key;
         inline for (0..8) |d| {
             if ((steps & (@as(u8, 1) << d)) != 0) step: {
                 const j: usize = @intCast(@as(i64, @intCast(i)) + offset[d]);
                 const w: u32 = if (wheels) weight(m, j, heavy) else 1;
-                const ns = here_s + (if (d < 4) w else 0);
-                const nd = here_d + (if (d < 4) 0 else w);
+                const candidate = here + w * (if (d < 4) Q else P);
                 const node = &nodes[j];
                 if (node.mark == round) {
-                    // A dinosaur's estimate never drops by more than the step
-                    // costs, so a cell taken off the heap is done with. A
-                    // vehicle's can (rarely): a better way to a done cell opens it again.
+                    // Octile distance is consistent. Keep the vehicle search
+                    // able to reopen a cell if its road estimate ever changes.
                     if (kind == .dinosaur and (node.via & CLOSED) != 0) break :step;
-                    if (ns == node.straight and nd == node.diagonal) break :step;
-                    if (!(value(ns, nd) < value(node.straight, node.diagonal))) break :step;
+                    if (candidate >= node.key) break :step;
                 }
                 node.mark = round;
-                node.straight = ns;
-                node.diagonal = nd;
+                node.key = candidate;
                 node.via = d;
                 // The least still to go: diagonal steps while both axes are off, then straight ones.
                 const jx: i64 = @as(i64, @intCast(x)) + STEP_X[d];
@@ -487,21 +496,17 @@ pub fn find(m: *const Map, s: *Scratch, comptime kind: Kind, from: i64, to: i64,
                 const az: u64 = @abs(jz - gz);
                 const lo = @min(ax, az);
                 const hi = @max(ax, az);
-                // The weight still to go, at least: of straight steps and of diagonal ones.
-                var least_s = hi - lo;
-                var least_d = lo;
+                // Octile lower bound in the same units as the accumulated key.
+                var least = (hi - lo) * Q + lo * P;
                 if (wheels and heavy > 1) {
                     // Off the road all the way (every step heavy), or off it
                     // to a road and off it again at the goal: the lesser.
                     const here_far: u64 = node.far;
                     const off_steps = (if (here_far > 0) here_far - 1 else 0) + goal_far;
-                    if (value(hi - lo, lo) <= @as(f64, @floatFromInt(off_steps))) {
-                        least_s *= heavy;
-                        least_d *= heavy;
-                    } else least_s += (heavy - 1) * off_steps;
+                    least += (heavy - 1) * @min(least, off_steps * Q);
                 }
                 const off_line: u64 = @abs((jx - gx) * (sz - gz) - (sx - gx) * (jz - gz));
-                s.push(entry(value(ns + least_s, nd + least_d), value(least_s, least_d), off_line, j));
+                s.push(entry(candidate + least, least, off_line, j));
             }
         }
     }
