@@ -83,7 +83,7 @@ pub const Target = struct {
     }
 
     pub fn rush(self: Target, d: *an.Dino, p: *const dinos.Plan) void {
-        if (d.has(sp.STALKING) and (self.fleeing or p.timer >= 45 or self.distance(d) < 10 + reach(d, p)))
+        if (d.has(sp.STALKING) and (self.fleeing or self.distance(d) < 10 + reach(d, p)))
             d.flags = @floatFromInt(@as(u32, @intFromFloat(d.flags)) & ~sp.STALKING);
     }
 
@@ -156,7 +156,7 @@ pub fn nearest(batch: *Batch, d: *const an.Dino, p: *const dinos.Plan, region: i
         const stock = entry.kind() != sp.DINO;
         if (!stock and !batch.kernel.dinoRow(entry.row()).has(sp.DEAD)) continue;
         const t = lookup(batch, entry.row(), stock, region) orelse continue;
-        if (t.living() and p.attack <= 0) continue;
+        if (t.living() and (p.attack <= 0 or d.hunt_rest > 0)) continue;
         if (std.mem.findScalar(i32, &p.refused, t.cell) != null) continue;
         const dist = t.distance(d);
         if (dist > search_reach) continue;

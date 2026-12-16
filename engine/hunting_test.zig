@@ -232,7 +232,7 @@ test "starvation reduces available stock meat, and both kinds of carcass spoil" 
     try equal(0, (try run(&batch, 60)).meals);
 }
 
-test "severe thirst breaks off a chase and clears the target before walking to water" {
+test "severe thirst breaks off a chase even when hunger has reached its maximum" {
     defer park.world.shutdown();
     var batch = try paddock();
     defer batch.deinit();
@@ -241,12 +241,40 @@ test "severe thirst breaks off a chase and clears the target before walking to w
     try equal(1, (try run(&batch, 1)).hunts);
     const d = batch.kernel.dinoRow(id);
     try expect(d.has(sp.AFTER_STOCK) and d.target == 0);
+    d.hunger = 1;
     d.thirst = 0.9;
     batch.plans[id].think = 0;
     _ = try run(&batch, 1);
     try expect(!d.has(sp.AFTER_STOCK | sp.STALKING) and d.target == -1 and d.go == 0);
     try equal(1, (try run(&batch, 40)).drinks);
     try expect(d.thirst < 0.3);
+}
+
+test "a spent chase leaves time to recover but a carcass can still feed the hunter" {
+    defer park.world.shutdown();
+    var batch = try paddock();
+    defer batch.deinit();
+    const id = try hunter(&batch, 1, 4);
+    const stock = try batch.stock.add(goat(13, 4), .{});
+    try equal(1, (try run(&batch, 1)).hunts);
+    const d = batch.kernel.dinoRow(id);
+    const p = &batch.plans[id];
+    try expect(d.has(sp.STALKING));
+    p.timer = 31.9;
+    batch.kernel.stockRow(stock).state = an.ST.ST_FLEE;
+    _ = try run(&batch, 1);
+    try expect(!d.has(sp.STALKING) and p.timer > 31.9 and d.target == 0);
+    _ = try run(&batch, 1);
+    try expect(d.hunt_rest == 45 and d.target == -1 and p.route.empty());
+    try equal(0, (try run(&batch, 50)).hunts);
+    try expect(d.hunt_rest > 0 and d.hunt_rest < 45);
+
+    var carrion = goat(1, 4);
+    carrion.put(an.SF.SF_DEAD, true);
+    _ = try batch.stock.add(carrion, .{ .meat_kg = 15 });
+    p.think = 0;
+    try equal(1, (try run(&batch, 60)).meat_meals);
+    try expect(d.hunt_rest > 0);
 }
 
 test "a second hunter stops alarming the herd as soon as its quarry falls" {

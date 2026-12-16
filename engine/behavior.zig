@@ -201,7 +201,9 @@ const Routine = struct {
         switch (state(d)) {
             .eat, .drink, .to_water => return,
             .to_food, .hunt => {
-                if (d.thirst > 0.85 and d.thirst > d.hunger) _ = try self.goDrink();
+                // Hunger saturates at one. Waiting for thirst to overtake it
+                // would prevent a starving animal from ever stopping for water.
+                if (d.thirst > 0.85) _ = try self.goDrink();
                 return;
             },
             else => {},
@@ -394,6 +396,12 @@ const Routine = struct {
                     p.timer = 0;
                 }
                 return;
+            }
+            // Use Wildlife.CHASE and HUNT_REST in standalone parks too. A
+            // stalk and the ensuing rush share one timer across new routes.
+            if (p.timer > 32) {
+                d.hunt_rest = 45;
+                return pause(p, d, .idle, 0);
             }
         } else if (prey.canTouch(d, p)) {
             p.route.clear();
