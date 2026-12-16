@@ -408,3 +408,8 @@ Continue Matt's even-quality pass with entry 7 of `docs/art-direction.md`. Check
 State: done 2026-12-15 (last work commit 7a16f710) · Codex@cloud-35d9
 
 Matt asked for additional cloud work. Speech checks currently rewrite the runtime index, ignore stale recipes and silently accept unknown clip names. Make the check read-only, compare the index and manifest with the dialog, and share clip selection including staff stories with the transcription tool. Cover missing and corrupt clips and bad selectors with temporary fixtures. Test against the shipped library without changing audio or downloading models. Files: `tools/speech/{build.py,catalog.py,verify.py,test_speech.py,manifest.json,README.md}`. Handoff: `docs/handoffs/speech-checks.md`.
+
+### item-39 · port the swimming water survey to Zig
+State: claimed 2026-12-15 · Codex@cloud-35d9
+
+Matt requested another Zig port. Move the WaterHabitat.survey flood and enclosed island checks (docs/perf/animals.md) into AnimalKernel. Keep the shared cache and first-parent order. Compare the GDScript reference on park and reserve, measure cold surveys, check TICKS and rows, import, quick, animal and swim tests and full suite. Handoff: `docs/handoffs/zig-pools.md`.
