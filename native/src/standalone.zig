@@ -1,4 +1,4 @@
-//! The simulation modules available to standalone programs. Native builds
+//! The shared modules available to standalone programs. Native builds
 //! enter through main.zig and supply Godot's allocator and packed arrays.
 pub const storage = @import("storage.zig");
 pub const map = @import("map.zig");
@@ -11,6 +11,8 @@ pub const animals = @import("animals.zig");
 pub const spatial = @import("spatial.zig");
 pub const body_route = @import("body_route.zig");
 pub const ground = @import("ground.zig");
+pub const pose = @import("pose.zig");
+pub const pose_apply = @import("pose_apply.zig");
 pub const rng = @import("rng.zig");
 
 test "a park and a guest batch can be created and released twice without a host" {

@@ -4,7 +4,7 @@ Status: open
 
 ## Done
 
-Codex@cloud-6d6f claimed item-74 in `a7d36693`. Recorded the pre-model checksums. Added the viewer's common representation for indexed mesh surfaces, skin weights, bind transforms and animation clips. The shared layout landed in `c2c27445`. Added a bounded PNG reader with CRC validation and texture resampling.
+Codex@cloud-6d6f claimed item-74 in `a7d36693`. Recorded the pre-model checksums. Added the viewer's common representation for indexed mesh surfaces, skin weights, bind transforms and animation clips. The shared layout landed in `c2c27445`. Added a bounded PNG reader with CRC validation and texture resampling. The PNG reader landed in `34afa489`. Both hosts can now call `native/src/pose_apply.zig` to blend tracks and write the skeleton.
 
 ## Measured
 
@@ -16,7 +16,7 @@ Keep glTF data in the viewer. Use the original dinosaur GLBs directly and export
 
 ## Tests
 
-Before the change, all examples, both capture checks and the 120-entry source pack verification passed. The CLI root passed 324 tests in ReleaseSafe. The PNG tests passed in Debug and ReleaseSafe. Independent decoding of the 66 game PNGs matched Pillow across 101,695,488 pixels. The reader also passed 317 generated cases and 8,400 corrupt input trials.
+Before the change, all examples, both capture checks and the 120-entry source pack verification passed. The CLI root passed 324 tests in ReleaseSafe. The PNG tests passed in Debug and ReleaseSafe. Independent decoding of the 66 game PNGs matched Pillow across 101,695,488 pixels. The reader also passed 317 generated cases and 8,400 corrupt input trials. After sharing the pose code, the game passed all 18 quick tests, including NATIVETEST PASS, and eight focused checks for animals, rigs, people and threading. Verification IDs were `35507119c9d88619` and `ba2a7359e40c8658`.
 
 ## Left
 
