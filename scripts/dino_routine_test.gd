@@ -190,6 +190,8 @@ func _check_pack_hunt() -> void:
 
 
 func _check_swimming() -> void:
+	# The preceding demo day consumes a variable number of random draws.
+	Animals.seed_all(5001)
 	var cx := Game.map_cells / 2
 	var spino := BuildTool.spawn_dino("spinosaurus", Vector2i(cx + 14, 30))
 	spino.hunger = 0.75
@@ -230,6 +232,8 @@ func _check_swimming() -> void:
 ## A Deinosuchus hungry for meat lies in its pool and surges at what comes to
 ## the bank: out on its own exhibit's land, with a strike as it lands.
 func _check_ambush() -> void:
+	# Keep the ambush independent of the livestock and swimming checks.
+	Animals.seed_all(5002)
 	var map := Game.map
 	var cx := Game.map_cells / 2
 	for g in Game.livestock.animals.duplicate():
