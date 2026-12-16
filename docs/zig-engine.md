@@ -1,32 +1,76 @@
-# Standalone simulation
+# Dinosaur Park in standalone Zig
 
-[Build the headless executable](../engine/README.md) to run production Zig code on the demo or showcase outside the game. The shipping game still runs in Godot. This extends the [terrain and guest walk experiment](engine-experiment.md).
+[Build, capture, run and view a park](../engine/README.md). The headless executable can load a real demo or showcase, advance time, choose routes for guests and animals, query the ground and save the resulting world. The optional SDL3 viewer uses that same state. Godot still runs the shipping game.
 
-## Who owns the data?
+## From the game to a standalone park
 
-The extension supplies the allocator, packed arrays and live node queries through its root module. The standalone build enters through [standalone.zig](../native/src/standalone.zig) and uses [owned.zig](../native/src/owned.zig). One process runs one park at a time. Release every search and batch before shutting down or replacing the world. Arrays returned from a search belong to that search and expire on the next query.
+The [capture tool](../tools/engine-experiment/capture_park.gd) settles the main scene at frame 240 and restores simulation poses. It writes a portable park including its map, residents and field checks. The original Godot save alone omits live state needed for this experiment. Only making a fresh capture needs Godot. The CLI, viewer and checkpoint loader run independently after that.
 
-The [capture tool](../tools/engine-experiment/capture_park.gd) settles the main scene at frame 240, restores simulation poses and exports inputs. `DPARK001` begins with the eight-byte magic and three little-endian u64 values for seed, tick and graph version. Each section has a four-byte tag and u32 payload length. The file ends with a SHA-256 of all preceding bytes. The reader checks the envelope and a 128 MiB limit before decoding the sections.
+`DPARK002` starts with an eight-byte identifier and three little-endian u64 values for seed, tick and graph version. Each section has a four-byte tag and u32 payload length. A SHA-256 digest covers all previous bytes. Readers check the envelope, order, sizes and a 128 MiB file limit. The digest detects damage. Use files from trusted sources.
 
-| Section | What comes from the game | What runs independently |
+| Section | Captured inputs | Standalone work |
 | --- | --- | --- |
-| MAP1 | Height grid, water, roads, paths, bridges, barriers, gates and probes | Populate the native map and rebuild its derived data |
-| RTE1 | Endpoints, travel modes, weights and expected paths | Call the shared A* and check cells, cost and number expanded |
-| GST1 | Live guest slots, routes, traffic, tuning and reference events | Run needs, movement, group following, separation and crowd indexing |
+| MAP1 | Height grid, water, roads, paths, bridges, barriers, gates and probes | Load the native map, rebuild derived data and check heights and reach |
+| RTE1 | Endpoints, travel modes, weights and expected answers | Run A* and check path cells, cost and number expanded |
+| SCN1 | Tree, rock and building placements, shapes, dimensions and color | Build geometry in the optional viewer |
+| ENT1 | Typed handles, staff, vehicles, passengers and group links | Check membership, reuse empty rows and project traffic |
+| GST1 | Guest rows, remaining routes, traffic, tuning and reference events | Run needs, movement, following, separation and crowd indexing |
+| DIN1 | Dinosaur rows, plans, feeder access, tuning, livestock, pasture and reference events | Update the herd, move animals and choose new behavior |
 
-Guest verification holds traffic fixed and leaves the script reactions out of the loop. The 60-tick reference checks event order each tick and row fields plus remaining route lengths at ticks 1, 15, 30, 45 and 60. Repeating a long run tests determinism. It does not demonstrate that every later guest decision matches the game.
+The first `DPARK001` captures have only MAP1, RTE1 and GST1. The CLI can still replay them. DIN1 can also read the first dinosaur captures made without its LIV1 livestock data.
 
-## Time
+## What is shared?
 
-The [clock](../engine/clock.zig) counts 15 ticks per game second. It accumulates elapsed nanoseconds multiplied by speed and tick rate. Each billion accumulated units starts a tick. Pause preserves the pending fraction. Exact steps can advance a paused park. Frames cap at eight ticks like the game and keep the remainder after dropping excess whole ticks. The caller advances the world clock once before each simulation step.
+The extension supplies its allocator, packed arrays and live node queries through the root module. The independent build enters through [standalone.zig](../native/src/standalone.zig) and uses [owned.zig](../native/src/owned.zig). Both use the same map, spatial index, motion kernels, terrain mesher and search. A search's result expires on the next query. Keep one search object per worker and dispose of it before replacing the map.
 
-## Checks on December 16, 2026
+One process runs one world at a time. The host keeps the input buffer alive for immutable map and scenery sections, releases the guests and animals and shuts down the native world after use. The viewer reads poses and rebuilds moving meshes without making decisions for the simulation.
 
-Two independent exports of each park were byte-identical. A Linux x86-64 build in a directory without the extension bindings verified both parks with an empty environment. A file trace of the demo verification opened only the capture.
+### Reference replay and autonomous steps
 
-| Park at tick 239 | Map probes | Routes | Guest rows | Vehicles | Moved on tick 1 | Waypoints consumed | Need events | Step events |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Demo | 71 | 216 | 351 | 5 | 250 | 262 | 1,300 | 835 |
-| Showcase | 75 | 216 | 351 | 12 | 311 | 348 | 1,300 | 672 |
+`verify` exercises 60 ticks of guest and animal kernels. Guest verification holds vehicle traffic fixed. Dinosaur verification replays movement commands on detached rows. The checker compares event order and samples positions, fields, turns and remaining routes at ticks 1, 15, 30, 45 and 60. These checks guard shared code when changing a host or the scheduler. They do not require new Zig decisions to imitate every game decision.
 
-All 203,580 guest field comparisons matched. Per park, the route probes included 201 paths with movement, nine unreachable queries and six stationary queries. Directly stepping 300 ticks matched 30, 60 and 144 FPS at 1×, 2× and 4×. Two separate 3,000-step runs per park reproduced the same guest state.
+`run`, `pace` and the viewer use [Simulation.step](../engine/simulation.zig).
+
+1. Advance the 15 Hz clock. Rebuild traffic from visible vehicle records. Run guest needs, movement and indexing. Eligible walkers and leaders choose new walks over connected visitor paths. They prefer less crowded cells 8–16 steps away. Fences, bollards, crossings and bridge direction constrain movement.
+2. Advance animal needs, hunger, thirst, age and growth. Schedule decisions and use seed, identity, tick and purpose for repeatable choices. Execute body-aware routes, remember blocked destinations, find water, sleep, eat, hunt or scavenge. The animal code also handles live feeder supply, livestock flight, grazing and carcass decay.
+3. Synchronize the registry with the new guest and dinosaur positions. Event and route counters describe this invocation. They do not affect future decisions.
+
+[Clock.frame](../engine/clock.zig) accumulates elapsed nanoseconds multiplied by speed and tick rate. Each billion units starts a tick. Pause preserves the pending fraction. Stall recovery runs at most eight ticks per frame, discards excess whole ticks and retains the fraction.
+
+[Jobs](../native/src/jobs.zig) partitions work into fixed groups of 256 rows. The standalone pool reuses Zig threads across ticks. The caller and each active helper take an initial chunk. They share the remaining chunks and merge results in row order. The caller waits for all completions before changing state or reusing buffers. Nested work runs in order. Godot retains its WorkerThreadPool backend.
+
+## Checkpoints and lifetimes
+
+[Standalone saves](../engine/save.zig) use `DPSAVE01`. They store the map, a CLK1 section with fractional tick, speed and pause state, scenery, entity pools and current guest and animal state. They omit the reference answer streams. Live routes, active body turns, feeder timers and pasture changes survive a restart. After writing and synchronizing a temporary file, the CLI publishes it without replacing any existing name. A save can move to a new machine without the original capture. Normal player saves do not use this format.
+
+The [registry](../engine/entities.zig) uses kind, slot and generation. Guest and dinosaur slots are native row numbers. Removing a resident clears links to the expired handle. Reuse takes the lowest available slot with a new generation. An exhausted generation retires its slot. The loader checks that typed links, guest motion, herd positions, visible traffic and occupied rows agree. A stale handle cannot remove a new occupant. [Population](../engine/population.zig) handles admission, hatching, removing residents and unloading a vehicle.
+
+## Boundaries
+
+- Guest facility choices, ticketing, purchases and bus scheduling still live in the game. Staff and vehicle positions and links load and persist. Their script controllers do not run in this prototype.
+- Autonomous animals implement common land behavior. Prey searches are local to 240 meters. Pigs flee. Fishing, sustained flight, breeding and attacks on living dinosaurs or visitors are outside this slice. The initial export starts fresh private turns and livestock waypoints and uses the game's pasture reporting threshold. A Zig checkpoint retains the detailed state from then on.
+- The map and scenery stay fixed. The viewer uses procedural geometry, materials and lighting. It reads the real placements and dimensions, approximates parked vehicle headings and does not need the game models. Software Vulkan tests exercise the graphics path. A real display and hardware performance have not been tested in the cloud.
+
+## December 16 checks
+
+The demo and showcase were exported at tick 239 with seed 12345. Repeating each export before and after the native changes produced identical files. The static Linux CLI built without the extension bindings. With an empty environment it opened only the input file during a traced multi-threaded run.
+
+| Park | Map size | Ground probes | Routes | Guests | Dinosaurs | Livestock | Staff | Vehicles | Scenery |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Demo | 256 × 256 | 71 | 216 | 351 | 5 | 1 | 7 | 5 | 4,192 |
+| Showcase | 192 × 192 | 75 | 216 | 351 | 30 | 28 | 56 | 12 | 2,878 |
+
+All 203,580 guest field checks matched. Each park covered 201 moving paths, nine unreachable queries and six stationary queries. The dinosaur replays matched all 2,100 scheduled decision entries, 47 movement events and sampled row fields. Directly stepping 300 ticks matched 30, 60 and 144 FPS at speeds 1, 2 and 4.
+
+On each park, 12,500 ticks with one thread produced the same final bytes as 2,937 steps on eight threads, a restart and 9,563 steps on four threads.
+
+| Park | Guest walks started | Dinosaur routes | Meals | Meat meals | Drinks | Rests | Deaths |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Demo | 4,288 | 324 | 18 | 1 | 27 | 40 | 0 |
+| Showcase | 5,320 | 2,006 | 97 | 29 | 166 | 288 | 0 |
+
+The packaged CLI also reproduced both 72,000-tick runs after a restart at 58,143 steps. During those ten simulated days, four showcase dinosaurs reached the ends of their recorded lifespans. No dinosaur died of hunger or thirst. A separate 2,000-guest showcase matched the reference replay and wrote identical checkpoints after 1,500 steps at 1, 2, 4, 8 and 16 threads and after a restart at 733 steps.
+
+The SDL3 software checks drew both scenes at 800 × 450, compared static terrain, moving residents, camera views and screen overlays, and exercised a hidden window resized to 736 × 464.
+
+The [earlier experiment](engine-experiment.md) remains useful for isolating one terrain query or guest step.

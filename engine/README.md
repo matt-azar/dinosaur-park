@@ -1,29 +1,61 @@
 # Dinosaur Park in standalone Zig
 
-The headless executable reads a captured park and runs the shared simulation kernels. It builds with Zig 0.17.1. It does not link to Godot. See [what runs in Zig](../docs/zig-engine.md).
+A headless park simulator and an optional SDL3 GPU viewer share one world, one 15 Hz clock and one save format. Both build with Zig 0.17.1. The shipping game and its save files stay in Godot. See [what runs in Zig](../docs/zig-engine.md).
 
-## Build and run
+## Run a park
 
-Run these commands from the project root. The launcher puts the compiler cache and executable in `$PARK_BUILD_DIR` or `${XDG_CACHE_HOME:-$HOME/.cache}/dinopark/engine`. The executable is `bin/park` under that directory. The launcher preserves the caller's working directory.
+Use Bash from the project root. The commands below assume you have a capture in the working directory. To create one, see [Capture fresh inputs](#capture-fresh-inputs). Choose new output names every time.
 
 ```bash
 engine/run.sh test
-engine/run.sh --help
-engine/run.sh verify demo.park
+engine/run.sh verify showcase.park --threads 8
+engine/run.sh run showcase.park 3000 --threads 8 --stats --save evening.save
+engine/run.sh verify evening.save
+engine/run.sh run evening.save 1500 --save later.save
+engine/run.sh inspect later.save dinosaur 0
+```
+
+The launcher keeps build output in `$PARK_BUILD_DIR` or `${XDG_CACHE_HOME:-$HOME/.cache}/dinopark/engine`. The CLI is `bin/park` in that directory. Copy just this executable and a capture or save to a compatible machine. No compiler, project assets, SDL or Godot are needed to run it.
+
+- `verify` on a capture checks map probes, 216 fresh route searches and 60 ticks of guest and dinosaur reference data. On a save, it checks that loading and writing the whole state again reproduces every byte.
+- `run` advances exactly the requested number of ticks, even from pause. `pace FILE FPS SECONDS SPEED` supplies synthetic frames and sets a speed of 0 (pause), 1, 2 or 4. For example, `engine/run.sh pace demo.park 60 5 4` advances 300 ticks.
+- `--threads N` selects 1 through 64 threads including the caller. The default is 1. `--stats` reports activity during the current invocation and work sent to helpers. The printed state digest is independent of speed and frame timing. The actual save retains both.
+- `--save NEW_FILE` publishes a finished file without overwriting an existing one. Every save contains its map and scenery. It can replace the input in any of the read commands.
+- `inspect FILE [KIND SLOT]` shows a summary or a specific guest, dinosaur, staff member or vehicle. `remove FILE KIND SLOT GENERATION --save NEW_FILE` requires a current handle. Removing a tour returns passengers to the entrance. Removing a bus needs a safe stop. Medical passengers or dinosaur cargo block carrier removal.
+
+## Query the ground or find a path
+
+```bash
 engine/run.sh ground demo.park 111.3 112.7
 engine/run.sh route demo.park dinosaur 376 381
 engine/run.sh route demo.park bus 376 381 12
-engine/run.sh run demo.park 3000
-engine/run.sh pace demo.park 60 5 4
 ```
 
-- `verify` checks map probes, fresh A* queries, guest events and row checkpoints. A failed check exits nonzero.
-- `ground` takes meters. `route` takes cell IDs in row order (`z * n + x`). Dinosaurs use weight 1. For vehicles and buses the off-road weight is an integer from 1 through 1,000. An empty path means no route.
-- `run` steps an exact number of ticks from the captured tick. `pace` feeds synthetic frames at a given FPS, whole seconds and speed (0 for pause, 1, 2 or 4). At 60 FPS, 5 seconds at 4× advances 300 ticks. Compare the printed tick, phase and state digest between runs.
+Ground coordinates are meters. Route endpoints are cell IDs in row order (`z * n + x`). Dinosaurs use weight 1. Vehicle and bus off-road weights range from 1 to 1,000. An empty path means no route.
+
+## View the simulation
+
+```bash
+engine/view.sh showcase.park --threads 4
+engine/view.sh evening.save --save sunset.save
+```
+
+The viewer needs a Vulkan driver. The launcher uses the installed SDL3 development package, `pkg-config` and `glslc` when available. On x86-64 Linux it can fetch verified Debian 13 packages with `curl` and extract them with `dpkg-deb` into the build cache. The optional software checks also require the Vulkan loader, LLVM 19 and the usual desktop runtime libraries. The launcher makes no system changes. A requested save is written on normal exit.
+
+| Control | Action |
+| --- | --- |
+| WASD, arrows or left drag | Pan |
+| Right drag, Q or E | Orbit |
+| Wheel or – and + | Zoom |
+| Tab | Follow the next visible dinosaur and show its needs |
+| M, Home | Map overview, return to the occupied park |
+| Space, 1 / 2 / 4 | Pause or resume, select speed |
+| Period | Pause and step one tick |
+| H, Escape | Toggle the display panels, quit |
 
 ## Capture fresh inputs
 
-Only this step requires the game. Use a checkout prepared with `tools/setup.sh`, the current native extension and a clean import. These Bash commands use a new directory for each park and refuse an existing output. Keep files outside the checkout.
+Only this step requires the game. Use a checkout prepared with `tools/setup.sh`, the current native extension and a clean Godot import. Each invocation runs in a disposable profile. This is important because the last section of the exporter reuses the live animal kernel to record a detached reference. Keep captures outside the checkout.
 
 ```bash
 set -eu
@@ -40,4 +72,14 @@ for park in demo showcase; do
 done
 ```
 
-Copy the executable and a `.park` file to a compatible machine to run the commands without the game, the source tree or the compiler. Use trusted captures. SHA-256 detects accidental damage and does not authenticate the sender.
+Use trusted captures. SHA-256 detects accidental damage and does not authenticate the sender. First-generation `DPARK001` files still support terrain, routes and guest replay. Capture again for animals, independent saves and rendering.
+
+## Regression checks
+
+```bash
+engine/check.sh "$out/demo.park" "$out/showcase.park"
+engine/view.sh --check "$out/showcase.park"
+engine/view.sh --window-test "$out/demo.park"
+```
+
+The first command compares complete 12,500-tick saves before and after a restart with different thread counts. It also exercises pacing, pause, corruption, stale entity IDs and file protection. Set `PARK_EXE` to test a prebuilt CLI. The two viewer commands use offscreen SDL and software Vulkan. They check rendered pixels and a hidden, resized swapchain without writing images.
