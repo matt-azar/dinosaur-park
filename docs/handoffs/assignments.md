@@ -162,7 +162,7 @@ Matt, 2026-12-16 01:10 UTC, said yes to this: Godot needs no splash screen, but 
 Player text follows `CLAUDE.md` (direct and short, American spelling) except the license texts themselves, which are verbatim. Files: `scripts/ui/` (the title menu and the new page), the data file, `tools/desktop/build.sh` and the web build script for the file, `README.md`, `docs/main-menu.md`. Tests: import, quick tier, `titletest`, `titleweb`, `menutest` (add the Credits page to it). Handoff: `docs/handoffs/licenses.md`.
 
 ### item-49 · one way to make an animal sick
-State: open
+State: claimed 2026-12-15 · Codex@dellpc
 
 Rule 13's first case to put right. item-41 (`docs/concepts/park.md`) made `Events.start_illness` repeat `Dinosaur.make_sick`'s checks and set `d.sick` itself, because `dinosaur.gd` was claimed. Merge them into one path that every caller uses (`make_sick` with a parameter for a quiet notice, or the reverse), with item-41's behavior kept: reachable illnesses stay a quiet note while a ranger takes the job. `TICKS` identical if it is a pure merge (`docs/principles.md` principle 7). Tests: import, quick tier, `managertest`, the illness and ranger tests. A clear commit message is enough.
 
