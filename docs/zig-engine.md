@@ -37,7 +37,7 @@ One process runs one world at a time. The host keeps the input buffer alive for 
 
 `run`, `pace` and the viewer use [Simulation.step](../engine/simulation.zig).
 
-1. Advance the 15 Hz clock. Rebuild traffic from visible vehicle records. Run guest needs, movement and indexing. Eligible walkers and leaders choose new walks over connected visitor paths. They prefer less crowded cells 8–16 steps away. Fences, bollards, crossings and bridge direction constrain movement.
+1. Advance the 15 Hz clock. Rebuild traffic from visible vehicle records. Run guest needs, movement and indexing. In a generated park, leaders choose destinations for the whole party. Imported walkers prefer less crowded cells 8–16 steps away. Fences, bollards, crossings and bridge direction constrain movement.
 2. Advance animal needs, hunger, thirst, age and growth. Schedule decisions and use seed, identity, tick and purpose for repeatable choices. Execute body-aware routes, remember blocked destinations, find water, sleep, eat, hunt or scavenge. The animal code also handles live feeder supply, livestock flight, grazing and carcass decay.
 3. Synchronize the registry with the new guest and dinosaur positions. After every hunter has finished eating, release depleted carcasses, clear references and invalidate their handles. Event and route counters describe this invocation. They do not affect future decisions.
 
@@ -55,7 +55,7 @@ The [registry](../engine/entities.zig) uses kind, slot and generation. Guest and
 
 ## Boundaries
 
-- Guest facility choices, ticketing, purchases and bus scheduling still live in the game. Staff and vehicle positions and links load and persist. Their script controllers do not run in this prototype.
+- Generated parks have guest decisions, room bookings and payments. Captures lack the building and visit data to recover a full itinerary. Staff and vehicle positions and links persist in captures. Safari and balloon visits currently use timers.
 - Autonomous animals implement common land behavior. Prey searches are local to 240 meters. Pigs flee. Fishing, sustained flight, breeding and attacks on living dinosaurs or visitors are outside this slice. The initial export starts fresh private turns and livestock waypoints and uses the game's pasture reporting threshold. A Zig checkpoint retains the detailed state from then on.
 - The viewer uses procedural geometry, materials and lighting. It reads the real placements and dimensions, approximates parked vehicle headings and does not need the game models. Software Vulkan tests exercise the graphics path. A real display and hardware performance have not been tested in the cloud.
 
@@ -130,3 +130,13 @@ The [economy](../engine/economy.zig) starts with catalog cash and ticket shares.
 At day close, completed facilities and living animals incur upkeep. [Payroll](../engine/economy_payroll.zig) includes the permanent posts, per-person wages and fixed salaries. Lodges earn rent, spare hotel rooms can house two staff each and other staff commute. The optional credit line and 1% daily interest are additions to the standalone simulator. [Accounting](../engine/finance.zig) excludes financing, capital purchases, egg costs, refunds and sale proceeds from operating profit.
 
 The optional FIN1 section follows the catalog and any building records. It holds cash, principal, day counters, peak guests, current and lifetime category totals, the last 60 daily statements and modified prices. The loader recomputes cash and principal, reconciles history backwards and checks dates against the world clock. A generated island saved before FIN1 starts its books on the day it loads, with the catalog grant. No past transactions are inferred from its layout. Captured parks have no standalone accounts.
+
+## Guest decisions
+
+[Visits](../engine/visitors.zig) run inside the simulation tick. Every game second, [park demand](../engine/visitor_arrivals.zig) adds admission credit based on exhibited animals, species variety, gate count, prices and guest ratings. The next family keeps its place while it waits for enough credit and space. A single ledger posting covers all its tickets. Guests who book a room free space for additional day visitors.
+
+One [graph search](../engine/visitor_path.zig) gives a leader the distance to each open door. [Destination scoring](../engine/visitor_decisions.zig) accounts for line length, party needs, tastes and new sightings. Urgent food, drink and restroom needs can interrupt a walk. An interrupted plan remembers its original service and building ID. The leader looks up the current door on resuming, even after a move. Walking past a stand can trigger an earlier stop. Every member keeps a separate rating, age, taste and purchase history.
+
+A [venue](../engine/visitor_service.zig) serves parties in order of arrival and then by party ID. It checks capacity, [quotes](../engine/visitor_sales.zig) prices against the shared purse and records payment before starting a service. Each member can browse different merchandise. Service completion applies relief to the people who were served. A family books one room and pays for all nights at once. Spare rooms are available to staff. The [viewing calculation](../engine/visitor_viewing.zig) checks range, terrain, tree cover, exhibit boundaries, water and height. A glance rewards one animal, with diminishing returns for repeated sightings.
+
+The VIS1 section follows FIN1. It stores admission credit, arrival order, IDs with generations, membership, goals, interrupts, queue and service times, room bookings, purses, opinions, species memory, venue totals and litter. The loader checks ownership and spending against live records and accounts. Path searches and occupancy counts are derived again. [The integration check](../engine/visitors.sh) compares complete event streams and checkpoints across a one-to-eight-thread restart, reconciles income against individual venues, then closes the gates and verifies every guest leaves.

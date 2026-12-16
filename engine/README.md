@@ -66,6 +66,24 @@ The starting balance is $250,000 in the default catalog. The first entrance and 
 
 The `finance` report shows projected end-of-day charges, current activity, lifetime totals and up to 60 days of history. It separates operating profit from the change in cash. Expenses at closing can push the park into debt. New paid projects require available cash. A normal day lasts 7,200 ticks. Actions scheduled at tick 7,200 affect day two.
 
+## Follow visitors
+
+The [larger example](examples/attractions.json) builds a park on the same fresh island as the first example. It includes a $90,000 resort loan, nine dinosaurs, two ponds, shops, a museum, raised viewing areas and a safari circuit. Allow time for word of mouth and arrivals. The first entrance opens before the first family is due.
+
+```bash
+engine/run.sh commands island.save engine/examples/attractions.json 7405 --save busy.save > visits.jsonl
+engine/run.sh visitors busy.save
+engine/run.sh finance busy.save
+engine/view.sh busy.save --save evening.save
+engine/visitors.sh --viewer
+```
+
+Press **G** to follow a guest. **Tab** and **Backspace** cycle through parties. **N** changes the selected person in a party. **G** or **Escape** restores the previous camera. The panel shows their current plan, admission, spending, needs, opinion and remaining shared budget. An amber ring marks them when visible.
+
+`visitors` reports attendance, demand, room bookings, revenue by venue, active parties and each person's review. Admissions and departures count people. Queue, purchase, sighting and service counts refer to party decisions. A new sighting counts a species once per party. Price changes affect future purchases. The inspector, admission desk and ledger use the same prices.
+
+Closing the gates stops arrivals immediately. Day guests finish any service in progress and walk out. Families with rooms stay until their paid visit ends. Move or demolish a busy venue after it empties. A cut path prompts a new route. A party with no exit waits 15 game seconds for repairs, then leaves with an `escorted` event.
+
 ## Run a park
 
 Use Bash from the project root. The commands below assume you have a capture in the working directory. To create one, see [Capture fresh inputs](#capture-fresh-inputs). Choose new output names every time.

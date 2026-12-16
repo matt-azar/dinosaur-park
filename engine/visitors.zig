@@ -13,6 +13,10 @@ const service = @import("visitor_service.zig");
 const g = park.guests;
 const Party = records.Party;
 
+test {
+    _ = @import("visitor_test.zig");
+}
+
 fn walk(s: *Simulation, p: *Party, plan: records.Plan, leaving: bool) bool {
     p.phase = if (leaving) .leaving else .walking;
     p.goal = plan;

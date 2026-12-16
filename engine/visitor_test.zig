@@ -1,0 +1,277 @@
+const std = @import("std");
+const t = std.testing;
+const park = @import("park");
+const g = park.guests;
+const catalog = @import("catalog.zig");
+const sim = @import("simulation.zig");
+const command = @import("command.zig");
+const capture = @import("format.zig").Capture;
+const people = @import("visitor_people.zig");
+const records = @import("visitor_records.zig");
+const decisions = @import("visitor_decisions.zig");
+const service = @import("visitor_service.zig");
+const HZ = @import("clock.zig").HZ;
+
+const Fixture = struct {
+    bytes: []u8,
+    s: sim.Simulation,
+
+    fn init() !Fixture {
+        errdefer park.world.shutdown();
+        var data = try catalog.Catalog.defaults(t.allocator);
+        defer data.deinit();
+        const island = try @import("island.zig").create(t.allocator, &data, 12345, 128);
+        errdefer t.allocator.free(island.bytes);
+        var s = try sim.Simulation.init(try capture.parse(island.bytes), t.allocator);
+        errdefer s.deinit();
+        try command.load(&s, @embedFile("examples/open.json"));
+        while (s.time.tick < 959) try s.step();
+        try t.expect(s.buildings.open);
+        try t.expectEqual(0, s.visits.count());
+        s.visits.stats.credit = 100;
+        try s.step();
+        try t.expect(s.visits.parties.items.len >= 2);
+        try t.expect(s.visits.parties.items[0].size >= 2);
+        return .{ .bytes = island.bytes, .s = s };
+    }
+
+    fn deinit(self: *Fixture) void {
+        self.s.deinit();
+        park.world.shutdown();
+        t.allocator.free(self.bytes);
+    }
+
+    fn check(self: *Fixture) !void {
+        const s = &self.s;
+        const bytes = try s.checkpoint(t.allocator);
+        defer t.allocator.free(bytes);
+        const input = try capture.parse(bytes);
+        var restored = try self.recover(input.visits);
+        defer restored.deinit(t.allocator);
+        var second = std.Io.Writer.Allocating.init(t.allocator);
+        defer second.deinit();
+        try restored.writeState(&second.writer);
+        try t.expectEqualSlices(u8, input.visits, second.written());
+    }
+
+    fn recover(self: *Fixture, bytes: []const u8) !records.Visits {
+        const s = &self.s;
+        return records.Visits.restore(t.allocator, bytes, &s.population.?.registry, &s.visitors, &s.buildings, &s.economy.?, s.catalog.?.data(), s.time.tick, s.input.graph_version);
+    }
+
+    fn invalid(self: *Fixture, expected: anyerror) !void {
+        const s = &self.s;
+        const bytes = try s.checkpoint(t.allocator);
+        defer t.allocator.free(bytes);
+        try t.expectError(expected, self.recover((try capture.parse(bytes)).visits));
+    }
+
+    fn firstOnly(self: *Fixture) !void {
+        const s = &self.s;
+        while (s.visits.parties.items.len > 1) try s.submit(.{ .remove = s.visits.parties.items[1].leader() });
+        s.visits.stats.credit = 0;
+    }
+};
+
+fn moveTo(s: *sim.Simulation, p: *records.Party, at: i32) !void {
+    const m = &park.world.get().map;
+    const pos = m.cellCenter(@mod(at, m.n), @divTrunc(at, m.n));
+    for (p.people()) |mbr| {
+        const r = mbr.row(&s.visitors);
+        r[g.SX] = pos.x;
+        r[g.SY] = pos.y;
+        r[g.SZ] = pos.z;
+    }
+    try s.population.?.sync(&s.visitors);
+}
+
+test "paid meals persist, occupied lots cannot move, relief is applied once" {
+    var f = try Fixture.init();
+    defer f.deinit();
+    try f.firstOnly();
+    const s = &f.s;
+    const p = &s.visits.parties.items[0];
+    const cost = s.economy.?.prices.price(s.catalog.?.data(), s.buildings.get(6).?.kind);
+    const before = s.economy.?.cash;
+    const cash = p.purse;
+    for (p.people()) |m| m.row(&s.visitors)[g.HUNGER] = 0.85;
+    try decisions.prepare(s);
+    const goal = decisions.choose(s, p).?;
+    try t.expectEqual(6, goal.lot);
+    try t.expectEqual(.hunger, goal.service);
+    try moveTo(s, p, goal.cell);
+    p.goal = goal;
+    try service.arrived(s, p);
+    try s.step();
+    try t.expectEqual(.serving, p.phase);
+    const total = cost * p.size;
+    try t.expectEqual(total, s.visits.stats.spent);
+    try t.expectEqual(cash - total, p.purse);
+    try t.expectEqual(before + total, s.economy.?.cash);
+    try t.expectError(error.BuildingInUse, s.submit(.{ .demolish = 6 }));
+    try t.expectError(error.BuildingInUse, s.submit(.{ .relocate = .{ .id = 6, .x = 62, .z = 17, .rotation = 1 } }));
+    try f.check();
+    const when = p.due;
+    while (s.time.tick < when) try s.step();
+    for (p.people()) |m| {
+        try t.expectEqual(0, m.row(&s.visitors)[g.HUNGER]);
+        try t.expect(m.mood.used(.hunger) and m.row(&s.visitors)[g.LITTER] > 0);
+    }
+    try t.expectEqual(1, s.visits.stats.purchases);
+    try s.submit(.{ .demolish = 6 });
+    try t.expectEqual(0, s.visits.venues.items.len);
+    try f.check();
+}
+
+test "queue order, price refusal and patience leave a party's remaining money untouched" {
+    var f = try Fixture.init();
+    defer f.deinit();
+    const s = &f.s;
+    try s.submit(.{ .price = .{ .key = "food_stand", .value = 48 } });
+    try decisions.prepare(s);
+    const at = s.visits.loads.items[s.buildings.index(6).?].door;
+    for (s.visits.parties.items[0..2]) |*p| {
+        try moveTo(s, p, at);
+        p.goal = .{ .lot = 6, .cell = at, .service = .hunger };
+        try service.arrived(s, p);
+    }
+    const a = &s.visits.parties.items[0];
+    const b = &s.visits.parties.items[1];
+    const cash = s.economy.?.cash;
+    b.queued -= 1;
+    try s.step();
+    try t.expectEqual(.queuing, a.phase);
+    try t.expectEqual(.choosing, b.phase);
+    try t.expectEqual(1, s.visits.stats.refusals);
+    try t.expectEqual(b.budget, b.purse);
+    try t.expect(b.members[0].mood.refused != 0);
+    a.due = s.time.tick + 1;
+    try s.step();
+    try t.expectEqual(1, s.visits.stats.timed_out);
+    try t.expectEqual(cash, s.economy.?.cash);
+    try t.expectEqual(0, s.visits.stats.spent);
+    try f.check();
+}
+
+test "removing the leader promotes a real follower, preserves the purse and rejects stale handles" {
+    var f = try Fixture.init();
+    defer f.deinit();
+    const s = &f.s;
+    const p = &s.visits.parties.items[0];
+    const h = p.leader();
+    const next = p.members[1].handle;
+    const cash = p.purse;
+    const count = s.visits.count();
+    for (0..20) |_| try s.step();
+    try s.submit(.{ .remove = h });
+    try t.expectError(error.StaleHandle, s.submit(.{ .remove = h }));
+    try t.expect(p.leader().eql(next));
+    try t.expectEqual(-1, p.members[0].row(&s.visitors)[g.LEADER]);
+    try t.expect(s.population.?.registry.get(next).?.leader == null);
+    try t.expectEqual(cash, p.purse);
+    try t.expectEqual(count - 1, s.visits.count());
+    try f.check();
+    try s.step();
+    try t.expect(p.revision == s.input.graph_version);
+    try f.check();
+}
+
+test "a severed exit waits for a repair, then walks out or records an escort" {
+    for ([_]bool{ true, false }) |restore_path| {
+        var f = try Fixture.init();
+        defer f.deinit();
+        try f.firstOnly();
+        const s = &f.s;
+        const p = &s.visits.parties.items[0];
+        const admitted = s.visits.stats.admissions;
+        const n = p.size;
+        try moveTo(s, p, 28 * 128 + 64);
+        try s.submit(.{ .open = false });
+        try s.step();
+        try t.expectEqual(.leaving, p.phase);
+        try s.submit(.{ .edit = &.{.{ .tool = .remove_path, .x = 64, .z = 17 }} });
+        try s.step();
+        try t.expectEqual(.stranded, p.phase);
+        try f.check();
+        for (0..5 * HZ) |_| try s.step();
+        try t.expectEqual(.stranded, p.phase);
+        if (restore_path) {
+            try s.submit(.{ .edit = &.{.{ .tool = .path, .x = 64, .z = 17 }} });
+            try s.step();
+            try t.expectEqual(.leaving, p.phase);
+        }
+        for (0..90 * HZ) |_| try s.step();
+        try t.expectEqual(0, s.visits.count());
+        try t.expectEqual(0, s.population.?.registry.count(.guest));
+        try t.expectEqual(admitted, s.visits.stats.departures);
+        try t.expectEqual(if (restore_path) @as(u8, 0) else n, s.visits.stats.escorted);
+        try f.check();
+    }
+}
+
+test "an urgent family detour resumes the original service at its new door" {
+    var f = try Fixture.init();
+    defer f.deinit();
+    try f.firstOnly();
+    const s = &f.s;
+    const p = &s.visits.parties.items[0];
+    try decisions.prepare(s);
+    const at = s.visits.loads.items[s.buildings.index(6).?].door;
+    p.goal = .{ .lot = 6, .cell = at, .service = .hunger };
+    p.members[1].row(&s.visitors)[g.BLADDER] = 0.97;
+    const stop = decisions.detour(s, p).?;
+    try t.expectEqual(.bladder, stop.service);
+    p.interrupted = p.goal;
+    p.goal = stop;
+    try s.submit(.{ .relocate = .{ .id = 6, .x = 62, .z = 17, .rotation = 1 } });
+    try moveTo(s, p, stop.cell);
+    try decisions.prepare(s);
+    try service.arrived(s, p);
+    try s.step();
+    try t.expectEqual(.serving, p.phase);
+    try f.check();
+    const end = p.due;
+    while (s.time.tick <= end) try s.step();
+    try t.expectEqual(.walking, p.phase);
+    try t.expectEqual(6, p.goal.lot);
+    try t.expect(p.goal.cell != at);
+    try t.expectEqual(.hunger, p.goal.service);
+    try t.expectEqual(1, s.visits.stats.resumed);
+    try t.expect(p.members[1].row(&s.visitors)[g.BLADDER] < 0.1);
+    try f.check();
+}
+
+test "guest checkpoints reject forged receipts, links, purses, rooms and duplicate people" {
+    var f = try Fixture.init();
+    defer f.deinit();
+    const s = &f.s;
+    const p = &s.visits.parties.items[0];
+    const original = p.*;
+    try f.check();
+    try t.expectError(error.MissingGuestDecisions, f.recover(&.{}));
+    s.visits.stats.tickets += 1;
+    try f.invalid(error.InconsistentVisitTotals);
+    s.visits.stats.tickets -= 1;
+    p.purse = p.budget + 1;
+    try f.invalid(error.InvalidVisit);
+    p.* = original;
+    p.members[1].handle = p.leader();
+    try f.invalid(error.InvalidPartyMember);
+    p.* = original;
+    p.members[0].handle.generation += 1;
+    try f.invalid(error.InvalidPartyMember);
+    p.* = original;
+    p.lodging = 4;
+    try f.invalid(error.InvalidLodging);
+    p.* = original;
+    p.goal = .{ .lot = 8, .cell = 100, .service = .museum };
+    try f.invalid(error.InvalidVisitPlan);
+    p.* = original;
+    p.members[0].spent = 1;
+    try f.invalid(error.InvalidPartyBudget);
+    p.* = original;
+    const bytes = try s.checkpoint(t.allocator);
+    defer t.allocator.free(bytes);
+    const body = (try capture.parse(bytes)).visits;
+    try t.expectError(error.EndOfStream, f.recover(body[0 .. body.len - 1]));
+}

@@ -9,6 +9,7 @@ const entities = @import("entities.zig");
 const Graph = @import("visitor_path.zig").Graph;
 const Mood = @import("visitor_mood.zig").Mood;
 const Service = @import("catalog.zig").Service;
+const Data = @import("catalog.zig").Data;
 const Economy = @import("economy.zig").Economy;
 const Table = @import("building_records.zig").Table;
 const GuestBatch = @import("guests.zig").GuestBatch;
@@ -39,9 +40,15 @@ pub const Plan = struct {
     lot: u32 = 0, // zero for free walks, looking from a path or returning to a gate
     service: Service = .view,
 
-    fn check(self: Plan, n: usize, table: *const Table) !void {
+    fn check(self: Plan, n: usize, table: *const Table, data: *const Data) !void {
         if (self.cell < -1 or self.cell >= n * n or
             (self.lot != 0 and (self.lot >= table.next_id or self.cell < 0))) return error.InvalidVisitPlan;
+        if (self.lot == 0) {
+            if (self.service != .view) return error.InvalidVisitPlan;
+        } else if (table.get(self.lot)) |e| {
+            const b = e.definition(data);
+            if (!b.supports(self.service) and !(b.kind == .viewing and self.service == .view)) return error.InvalidVisitPlan;
+        }
     }
 };
 
@@ -100,15 +107,21 @@ pub const Party = struct {
         return p.phase == .leaving or p.phase == .stranded;
     }
 
-    fn validate(p: *const Party, reg: *entities.Registry, batch: *const GuestBatch, table: *const Table, now: u64, revision: u64, used: []bool) !void {
+    fn validate(p: *const Party, reg: *entities.Registry, batch: *const GuestBatch, table: *const Table, data: *const Data, now: u64, revision: u64, used: []bool) !void {
         const n: usize = @intCast(park.world.get().map.n);
         if (p.size == 0 or p.size > max_party or p.entrance < 0 or p.entrance >= n * n or
             p.joined > now or p.through <= p.joined or p.through > std.math.maxInt(i64) or p.queued > now or
             p.revision > revision or p.purse > p.budget or p.served >> @intCast(p.size) != 0 or
             p.last_lot >= table.next_id or p.due > std.math.maxInt(i64) or
             (p.lodging != 0 and table.get(p.lodging) == null)) return error.InvalidVisit;
-        try p.goal.check(n, table);
-        if (p.interrupted) |plan| try plan.check(n, table);
+        try p.goal.check(n, table, data);
+        if (p.interrupted) |plan| try plan.check(n, table, data);
+        if (p.lodging != 0) {
+            const lodging = table.get(p.lodging) orelse return error.InvalidLodging;
+            if (lodging.ready > now or lodging.definition(data).kind != .resort) return error.InvalidLodging;
+        }
+        if (p.phase == .riding and p.goal.service != .tour and p.goal.service != .view) return error.InvalidVisitPlan;
+        if (p.phase == .serving and p.goal.cell < 0) return error.InvalidVisitPlan;
         if ((p.phase == .walking or p.phase == .leaving or p.phase == .queuing or p.phase == .riding) and p.goal.cell < 0) return error.InvalidVisitPlan;
         if ((p.phase == .queuing or p.phase == .riding) and p.goal.lot == 0) return error.InvalidVisitPlan;
         if ((p.phase == .riding or p.phase == .serving) and p.goal.lot != 0 and table.get(p.goal.lot) == null) return error.InvalidVisitPlan;
@@ -254,17 +267,17 @@ pub const Visits = struct {
         for (self.litter.items) |item| try codec.put(w, item);
     }
 
-    pub fn restore(a: Allocator, bytes: []const u8, reg: *entities.Registry, batch: *const GuestBatch, table: *const Table, ledger: *const Economy, now: u64, revision: u64) !Visits {
+    pub fn restore(a: Allocator, bytes: []const u8, reg: *entities.Registry, batch: *const GuestBatch, table: *const Table, ledger: *const Economy, data: *const Data, now: u64, revision: u64) !Visits {
         var result = Visits{};
         errdefer result.deinit(a);
         const active = reg.count(.guest);
         if (bytes.len == 0) {
-            if (active != 0) return error.MissingGuestDecisions;
+            if (active != 0 or ledger.lifetime.income() != ledger.lifetime.get(.staff_rent)) return error.MissingGuestDecisions;
             return result;
         }
         var r = std.Io.Reader.fixed(bytes);
         const s = try codec.take(Summary, &r);
-        if (s.admissions < s.departures or s.admissions - s.departures != active or active > max_guests or s.peak < active or s.peak > max_guests or
+        if (s.admissions < s.departures or s.admissions - s.departures != active or active > max_guests or s.peak < active or s.peak > max_guests or s.peak > s.admissions or s.escorted > s.departures or
             s.parties > s.sequence or s.parties > s.admissions or !(s.credit >= 0 and s.credit <= 10000) or
             !(s.recent_rating >= 0 and s.recent_rating <= 1) or s.recent_count > 100 or !(s.departed_rating >= 0 and s.departed_rating <= @as(f64, @floatFromInt(s.departures))) or
             s.tickets != ledger.lifetime.get(.tickets) or s.spent +| s.tickets != ledger.lifetime.income() - @as(i64, @intCast(ledger.lifetime.get(.staff_rent)))) return error.InconsistentVisitTotals;
@@ -275,12 +288,18 @@ pub const Visits = struct {
         defer a.free(used);
         @memset(used, false);
         try result.parties.ensureTotalCapacity(a, party_count);
+        var occupied: [@import("building_records.zig").limit]u16 = @splat(0);
         var total: usize = 0;
         var prev: u32 = 0;
         for (0..party_count) |_| {
             const p = try codec.take(Party, &r);
             if (p.id <= prev or p.id > s.sequence) return error.InvalidPartyOrder;
-            try p.validate(reg, batch, table, now, revision, used);
+            try p.validate(reg, batch, table, data, now, revision, used);
+            if (p.lodging != 0) {
+                const i = table.index(p.lodging).?;
+                occupied[i] += p.rooms();
+                if (occupied[i] > table.rows.items[i].definition(data).rooms) return error.InvalidLodging;
+            }
             result.parties.appendAssumeCapacity(p);
             prev = p.id;
             total += p.size;

@@ -106,7 +106,7 @@ pub const Simulation = struct {
             if (input.buildings.len != 0)
                 buildings = try Buildings.restore(alloc, data.data(), input.buildings, input.tick, @intCast(map.n));
             economy = try books.Economy.restore(data.data(), input.tick, input.finance);
-            visits = try Visits.restore(alloc, input.visits, &population.?.registry, &visitors, &buildings, &economy.?, input.tick, input.graph_version);
+            visits = try Visits.restore(alloc, input.visits, &population.?.registry, &visitors, &buildings, &economy.?, data.data(), input.tick, input.graph_version);
             try @import("building_world.zig").validate(alloc, input.map, map, scenery.rows, &buildings, data.data(), input.tick);
             try @import("building_feed.zig").Update.validate(map, &population.?.herd, data.data(), buildings.rows.items, input.tick);
         }
