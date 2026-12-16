@@ -173,6 +173,12 @@ The dock opens illustrated palettes for terrain, construction and hatching. Hove
 
 **Menu** pauses play. Interface sets the scale, minimap, labels and automatic saving. Controls lists the bindings and lets you change or reset them. Small windows cap the scale so panels fit. Preferences live under `$XDG_DATA_HOME/dinosaur-park-zig` (by default `~/.local/share/dinosaur-park-zig`). Set `PARK_PROFILE` to use a separate folder.
 
+### Graphics
+
+Choose Low, Medium, High or Ultra under **Menu → Graphics**. Medium is the default. The settings adjust distant dinosaur detail, shadow coverage, haze distance, ground strokes and ripples. The frame rate counter is optional. Use `--quality low`, `--quality medium`, `--quality high` or `--quality ultra` to choose a preset for a picture or benchmark.
+
+On generated islands the trading day changes the sunlight from cool twilight through gold into daylight and back. The sun, water and cloud movement pause with the park. Captures keep the original daylight for comparisons.
+
 ### Save and return
 
 Open **Menu → Game**. **Save** updates the active manual slot or creates one on first use. **Save as** lets you type a name or replace another manual save for this park. Duplicate names get numbers. **Load** lists your parks newest first. Loading, replacing and deleting a row require a second click. A quick save, automatic end-of-day save and optional save on exit each have a separate slot per park. Loading any of them remembers which manual slot belongs to the park.

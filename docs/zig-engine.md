@@ -113,9 +113,15 @@ The [pack writer](../engine/pack.zig) walks an explicit selection under a truste
 
 `DPASSET1` starts with the eight-byte magic and a little-endian u32 count. Each entry holds a u16 name length, a u8 kind, a reserved zero byte, a u32 payload size, the relative name and the payload. Names use ASCII letters, digits, underscores, hyphens, periods and forward slashes. Reject hidden components, traversal, names differing only in case, duplicates and incorrect byte order. The suffix determines the expected kind. The reader checks the SHA-256 trailer over everything preceding it and rejects trailing bytes. Limits are 65,535 entries, 512 bytes per name, 128 MiB per file and 512 MiB total. Asset decoders still need to validate their own inputs.
 
-## Daylight sky
+## Daylight and surfaces
 
-One triangle at the far plane draws the sky after terrain and before the transparent model pass. Reconstructing the view direction from the camera rows keeps the cloud layer aligned with the landscape. The terrain and model shaders fade to the same gradient at the viewing angle, keeping distant treetops cool above the warm horizon. The sun follows the shadow direction. Time of day, weather and cloud drift are still pending. See [the matched views and timings](handoffs/engine-sky.md).
+One triangle at the far plane draws the sky after terrain and before the transparent model pass. Reconstructing the view direction from the camera rows keeps the cloud layer aligned with the landscape. The terrain and model shaders fade to the same gradient at the viewing angle, keeping distant treetops cool above the warm horizon. The sun follows the shadow direction. See [the first sky comparison](handoffs/engine-sky.md).
+
+Generated parks now derive sunlight from the same fractional day as the ledger. Sun elevation peaks at 55 degrees. The sun crosses 180 degrees in azimuth, fading all the way to twilight before the day wraps. Direct light, shadows, reflections, the sky and distant haze agree. Reference captures lack a trading day and keep their original daylight. Water and clouds move with the simulation clock, including when the park pauses. Weather and deep reserve nights are pending.
+
+Terrain uses the [shared ground mesher](../native/src/ground.zig) for material weights, connections and lane markings. The vertex alpha carries a packed integer for opaque ground. The [surface shader](../engine/viewer/shaders/ground.glsl) paints in meters and fades subpixel details. The last range in the static geometry buffer carries [water](../engine/viewer/shaders/water.glsl) with signed depth at each terrain corner. Drawing this range after solid models lets the bed and shallow animals show through. The water uses a sky reflection, with no reflected model pass. A ray-plane intersection fills in the distant sea beyond the last terrain cell without extending the simulation map.
+
+The viewer keeps one set of dinosaur bones, poses and vertices. Eligible single-material skins have an additional index range for distant views. Screen coverage switches detail, with hysteresis to keep a small camera adjustment from toggling it every frame. Shadow casters are clipped against the sun's footprint separately. [Graphics choices and measurements](handoffs/engine-rendering.md).
 
 ## Models and animation
 
