@@ -42,7 +42,18 @@ The [independent check](../tools/engine-experiment/test_replay.py) computed exac
 
 For a straight port, exact replay catches accidental changes. For a proposed improvement, name the property being improved, measure it against an independent target, count regressions and record the cost. Keep the compatibility run available as a control. A change in the simulation still needs the project's [tick and row checks](perf/zig-todo.md).
 
-**Next experiment.** Replay one single-threaded batch of guest movement. Start with [GuestKernel.walkOne](../native/src/guest_kernel.zig) and [guests.move](../native/src/guests.zig). Record input rows, route points and cursors, tick length, graph version, ground and bridge data, then compare the return codes, cursors and output rows. Start with empty traffic. Pass owned slices and an allocator where the map and routes get their storage. Keep the movement math shared. The [15 Hz tick](../scripts/sim.gd), extension-owned arrays and [Godot workers](perf/threads.md) remain in the game. There is no evidence yet for replacing the scheduler or predicting frame time from this test.
+### One guest walking step
+
+The terrain result earned a [second portability check](../tools/engine-experiment/README.md#optional-guest-walk). At game revision `47456ded`, the capture copied the guests and their remaining routes from the demo and the showcase at frame 240. It asked [GuestKernel.walkOne](../native/src/guest_kernel.zig) for one step per copy, with no traffic. The standalone executable embeds those inputs and expected outputs. It passes owned slices to [guests.move and turnHead](../native/src/guests.zig) on a single thread.
+
+| Park | Rows | Route points | Guests who moved | Guests past a waypoint | Fields with different bits |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Demo, 256 cells | 351 | 1,681 | 105 | 10 | 0 |
+| Showcase, 192 cells | 351 | 4,516 | 134 | 7 | 0 |
+
+Both replays agreed on all return codes and route cursors. Nine showcase walkers ended their step on a bridge. Each row has 58 fields. The check tolerates the same small math-library differences as [the guest test](../scripts/guest_test.gd), including matching NaN sentinels. A trace of the standalone executable showed no file opens.
+
+**What remains.** The walk test populates only the fields [Map.groundY](../native/src/map.zig) reads. It still compiles code that imports Godot binding declarations. Map initialization and cleanup require the extension, so this borrowed map is safe only for that read path. Before extending the test, give the game and replay a shared read-only view of heights, water level, road bits, bridges and decks. Then replay the full movement batch with traffic, leaders and followers. The [15 Hz tick](../scripts/sim.gd) and the [worker pool](perf/threads.md) remain in Godot. These functional checks give no frame-time estimate.
 
 ## 2. Draw the same forest twice
 

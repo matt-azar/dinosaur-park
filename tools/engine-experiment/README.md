@@ -47,3 +47,30 @@ python3 tools/engine-experiment/test_replay.py "$out/run/terrain-replay" \
 All numbers are little endian. The 32-byte header holds eight ASCII bytes `DPTERR01`, cell count per side (u32), seed (u32), cell size in meters (f64), query count (u32) and edge brush flag (u32, 0 or 1). Then come `(n + 1)²` corner heights (f32, x varies fastest) and one triple of f64 values per query (world x, world z, expected height in meters). There is no trailing data.
 
 The reader checks the exact byte length, 1–4,096 cells per side, 1–16,777,216 queries and a positive finite cell size and extent before allocating the grid. It streams the queries. The limits bound the tool's inputs independently of game map sizes. See the [measurements and next experiment](../../docs/engine-experiment.md#1-run-one-park-calculation-outside-godot).
+
+## Optional guest walk
+
+Capture both parks at frame 240. Each live guest's row and remaining route go into a private `GuestKernel` with empty traffic. The expected result comes from one `walk_one` call at 1/15 second on the copy. This isolates walking on terrain and bridge decks. The live guests keep their original state.
+
+```bash
+set -eu
+walk=$(mktemp -d)
+echo "$walk"
+for park in demo showcase; do
+  XDG_DATA_HOME="$walk/data" XDG_CONFIG_HOME="$walk/config" XDG_CACHE_HOME="$walk/cache" \
+    godot --headless --path . --fixed-fps 60 -s tools/engine-experiment/capture_walk.gd \
+    -- "--$park" --deterministic --crowd=350 --speed=4 "--walk-out=$walk/$park.bin"
+done
+ln -s "$PWD/native/src" "$walk/native"
+cp tools/engine-experiment/walk.zig "$walk/"
+(
+  cd "$walk"
+  zig test -O ReleaseSafe walk.zig
+  zig build-exe -O ReleaseSafe -fstrip -target x86_64-linux walk.zig -femit-bin=walk-replay
+)
+env -i "$walk/walk-replay"
+```
+
+Build only from trusted captures made with the same game revision. The link lets Zig import the game's sources inside the temporary build directory. Both snapshots become part of the executable. To change them, rebuild. The test deliberately shortens a snapshot, changes a route cursor and changes a position.
+
+Return codes and remaining route lengths must match exactly. The executable counts fields with different bit patterns and applies the numeric tolerance from `--guesttest`. The smoke test borrows only the map data needed by `groundY`. It never constructs a Godot packed array or starts a worker. It does not simulate traffic, group decisions or the rest of a tick.
