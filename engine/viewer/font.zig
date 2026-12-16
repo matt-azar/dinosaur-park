@@ -57,14 +57,18 @@ pub fn measure(text: []const u8, size: f32, face: Face) f32 {
     return run.pen * run.scale;
 }
 
-fn quad(mesh: *geo.Mesh, w: f32, h: f32, screen: [4]f32, tex: [4]f32, rgb: u32) !void {
+// Reserve space below the baked icon rows for one live park map.
+pub const map_y = atlas.height + 8;
+pub const max_cells = 1024;
+pub const texture_height = map_y + max_cells;
+pub fn quad(mesh: *geo.Mesh, w: f32, h: f32, screen: [4]f32, tex: [4]f32, rgb: u32) !void {
     var rgba = geo.color(rgb);
     rgba[3] = -1;
     const verts = try mesh.vertices.addManyAsArray(mesh.allocator, 6);
     for (verts, [_]f32{ 0, 1, 1, 0, 1, 0 }, [_]f32{ 0, 0, 1, 0, 1, 1 }) |*v, dx, dy| {
         v.* = .{
             .pos = .{ 2 * (screen[0] + dx * screen[2]) / w - 1, 1 - 2 * (screen[1] + dy * screen[3]) / h, 0 },
-            .normal = .{ (tex[0] + dx * tex[2]) / atlas.width, (tex[1] + dy * tex[3]) / atlas.height, 1 },
+            .normal = .{ (tex[0] + dx * tex[2]) / atlas.width, (tex[1] + dy * tex[3]) / texture_height, 1 },
             .color = rgba,
         };
     }
@@ -83,13 +87,17 @@ pub fn draw(mesh: *geo.Mesh, w: f32, h: f32, x: f32, y: f32, text: []const u8, r
 }
 
 pub fn picture(mesh: *geo.Mesh, w: f32, h: f32, x: f32, y: f32, side: f32, id: []const u8) !void {
+    return symbol(mesh, w, h, x, y, side, id, 0xffffff);
+}
+
+pub fn symbol(mesh: *geo.Mesh, w: f32, h: f32, x: f32, y: f32, side: f32, id: []const u8, rgb: u32) !void {
     const pitch = atlas.side + 2 * atlas.gap;
     const columns = atlas.width / pitch;
     for (atlas.icons, 0..) |name, i| {
         if (std.mem.eql(u8, name, id)) {
             const u: f32 = @floatFromInt(atlas.gap + i % columns * pitch);
             const v: f32 = @floatFromInt(atlas.row + i / columns * pitch);
-            return quad(mesh, w, h, .{ x, y, side, side }, .{ u, v, atlas.side, atlas.side }, 0xffffff);
+            return quad(mesh, w, h, .{ x, y, side, side }, .{ u, v, atlas.side, atlas.side }, rgb);
         }
     }
 }

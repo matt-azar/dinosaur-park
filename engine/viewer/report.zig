@@ -26,17 +26,15 @@ const Calendar = struct {
     }
 };
 
-pub fn badge(c: hud.Canvas, w: *Simulation) !void {
+pub fn clock(c: hud.Canvas, w: *Simulation, x: f32, y: f32, width: f32) !void {
     const now = Calendar.read(w);
     const sky = now.sky;
-    var buf: [100]u8 = undefined;
-    const hot = c.area(16, 80, 346, 32, .report);
-    const warn = sky.warning != null or sky.kind == .severe;
-    try c.box(16, 80, 346, 32, 7, if (warn) rust else if (hot) 0x327569 else teal);
-    try c.centered(20, 89, 338, try print(&buf, "{d:0>2}:{d:0>2}    {s} season {d}/12    {s}{s}    Park report", .{
-        now.minutes / 60,                      now.minutes % 60,                         sky.season(), sky.day,
+    var buf: [120]u8 = undefined;
+    try c.centered(x, y + 6, width, try print(&buf, "Day {d}, {s} season  {d:0>2}:{d:0>2}  {s}{s}", .{
+        w.economy.?.day,                       if (sky.wet) @as(Text, "wet") else "dry",
+        now.minutes / 60,                      now.minutes % 60,
         (sky.warning orelse sky.kind).label(), if (sky.warning != null) " soon" else "",
-    }), 13, paper);
+    }), 12, if (sky.warning != null or sky.kind == .severe) rust else ink);
 }
 
 fn row(c: hud.Canvas, x: f32, y: f32, title: Text, value: Text, good: bool) !void {
@@ -80,5 +78,78 @@ pub fn draw(c: hud.Canvas, w: *Simulation) !void {
     try c.button(x, y + 313, 150, 38, "Finances", .{ .key = 'f' }, false);
     try c.button(x + 166, y + 313, 150, 38, "Guests", .{ .key = 'g' }, false);
     try c.button(x + 332, y + 313, 150, 38, "Advice", .advice, false);
-    try c.button(x + 498, y + 313, 154, 38, "Journal", .journal, false);
+    try c.button(x + 498, y + 313, 154, 38, if (w.buildings.open) "Close park" else "Open park", .gate, false);
+}
+
+pub fn feedback(c: hud.Canvas, w: *Simulation) !void {
+    const x = (c.width - 480) / 2;
+    const y = (c.height - 386) / 2;
+    var buf: [96]u8 = undefined;
+    try c.plate(x, y, 480, 386);
+    try c.title(x + 23, y + 20, "Guest feedback", 20, teal);
+    try c.button(x + 382, y + 16, 78, 32, "Close", .close, false);
+    const total = w.visits.count();
+    const rating = w.visits.rating();
+    try c.text(x + 25, y + 73, if (rating) |r| try print(&buf, "{s}    {d:.2} / 5", .{ if (total == 0) @as(Text, "Recent guests") else "Current guests", r * 5 }) else "Waiting for the first rating", 15, teal);
+    var histogram: [6]u32 = @splat(0);
+    for (w.visits.parties.items) |p| {
+        for (p.members[0..p.size]) |m| histogram[@intFromFloat(@round(5 * m.rating))] += 1;
+    }
+    for (0..6) |i| {
+        const count = histogram[5 - i];
+        const top = y + 118 + @as(f32, @floatFromInt(i)) * 32;
+        try c.text(x + 25, top, try print(&buf, "{d} / 5", .{5 - i}), 12, ink);
+        try c.box(x + 89, top, 289, 14, 5, sand);
+        if (count > 0) try c.rect(x + 89, top, 289 * @as(f32, @floatFromInt(count)) / @as(f32, @floatFromInt(total)), 14, if (i >= 4) rust else teal);
+        try c.centered(x + 382, top, 72, try print(&buf, "{d}", .{count}), 12, ink);
+    }
+    try c.text(x + 25, y + 339, try print(&buf, "{d} guests in the park", .{total}), 13, ink);
+    try c.button(x + 285, y + 327, 173, 37, "Meet guests", .{ .key = 'g' }, true);
+}
+
+pub fn dinosaurs(c: hud.Canvas, w: *Simulation) !void {
+    const pop = &w.population.?;
+    const reg = &pop.registry;
+    const x = @floor((c.width - 566) / 2);
+    const y = @floor((c.height - 408) / 2);
+    try c.plate(x, y, 566, 408);
+    try c.title(x + 23, y + 20, "Dinosaurs", 20, teal);
+    try c.button(x + 291, y + 15, 156, 33, "Hatch an egg", .hatch, true);
+    try c.button(x + 457, y + 15, 88, 33, "Close", .close, false);
+    try c.text(x + 23, y + 69, "Animal", 12, ink);
+    for ([_]Text{ "Health", "Food", "Water" }, 0..) |s, i| try c.centered(x + 241 + @as(f32, @floatFromInt(i)) * 73, y + 69, 69, s, 11, teal);
+    var n: usize = 0;
+    var buf: [120]u8 = undefined;
+    for (0..reg.slots(.dinosaur)) |i| {
+        const h = reg.handle(.dinosaur, i) orelse continue;
+        const entity = reg.get(h) orelse continue;
+        if (!entity.visible or entity.vehicle != null) continue;
+        n += 1;
+        if (n <= c.ui.scroll or n > c.ui.scroll + 7) continue;
+        const d = pop.herd.kernel.dinoRow(i);
+        const model = @import("../hatch.zig").modelOf(pop.herd.plans[i].growth);
+        var name: Text = "Dinosaur";
+        for (w.catalog.?.data().species) |sp| {
+            if (std.mem.eql(u8, sp.model, model orelse "")) {
+                name = sp.name;
+                break;
+            }
+        }
+        const yy = y + 91 + @as(f32, @floatFromInt(n - c.ui.scroll - 1)) * 37;
+        if (n % 2 == 1) try c.box(x + 17, yy, 532, 34, 4, 0xfff7e1);
+        try c.centered(x + 19, yy + 10, 213, try print(&buf, "{s}  #{d:.0}", .{ name, d.number }), 12, ink);
+        for ([_]f64{ d.health, 1 - d.hunger, 1 - d.thirst }, 0..) |fraction, j| {
+            const xx = x + 245 + @as(f32, @floatFromInt(j)) * 73;
+            try c.box(xx, yy + 11, 60, 12, 4, sand);
+            const fill: f32 = @floatCast(std.math.clamp(fraction, 0, 1));
+            if (fill > 0) try c.box(xx, yy + 11, 60 * fill, 12, @min(4, 30 * fill), if (fill < 0.25) rust else teal);
+        }
+        try c.button(x + 468, yy + 2, 76, 29, "Follow", .{ .animal = i }, false);
+    }
+    if (n == 0) try c.centered(x, y + 176, 566, "Build a hatchery and fence an exhibit to get started.", 13, teal);
+    c.ui.animal_count = n;
+    c.ui.scroll = @min(c.ui.scroll, n -| 7);
+    if (c.ui.scroll > 0) try c.button(x + 20, y + 360, 100, 30, "Previous", .{ .scroll = -7 }, false);
+    if (c.ui.scroll + 7 < n) try c.button(x + 445, y + 360, 100, 30, "Next", .{ .scroll = 7 }, false);
+    try c.centered(x + 125, y + 370, 316, try print(&buf, "{d} visible animals", .{n}), 12, ink);
 }

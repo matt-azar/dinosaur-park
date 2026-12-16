@@ -1,5 +1,4 @@
-//! A page of six field-guide illustrations. Hover changes only the
-//! identification card. Applying always uses the selected tool.
+//! Follow Hud._make_categories. One flyout can mix terrain and buildings.
 const std = @import("std");
 const print = std.fmt.bufPrint;
 const font = @import("font.zig");
@@ -18,7 +17,6 @@ const sand = 0xd8c49a;
 const ink = 0x2b231d;
 const ochre = 0xc68a2e;
 const madder = 0xa8432f;
-const page_size = 6;
 
 const Brush = struct { name: Text, icon: Text, hint: Text, remove: bool = false };
 
@@ -34,7 +32,7 @@ fn terrain(i: usize) Brush {
         .bridge_road => .{ .name = "Road bridge", .icon = "g_road", .hint = "Span water between dry banks, 4 wide." },
         .bridge_track => .{ .name = "Tour bridge", .icon = "g_track", .hint = "Span water between dry banks, 2 wide." },
         .remove_bridge => .{ .name = "Lift bridge", .icon = "g_pond", .hint = "Pick one deck tile to lift the span.", .remove = true },
-        .bollard => .{ .name = "Bollard", .icon = "bollard", .hint = "Restrict a path to staff." },
+        .bollard => .{ .name = "Employees Only", .icon = "bollard", .hint = "Restrict a path to staff." },
         .remove_bollard => .{ .name = "Lift bollard", .icon = "bollard", .hint = "Let guests use this path again.", .remove = true },
         .tree => .{ .name = "Tree", .icon = "tree", .hint = "Plant a tree on open ground." },
         .giant_tree => .{ .name = "Giant tree", .icon = "tree_giant", .hint = "Leave room for the canopy." },
@@ -42,7 +40,7 @@ fn terrain(i: usize) Brush {
         .clear => .{ .name = "Clear", .icon = "g_bulldoze", .hint = "Clear trees and rocks.", .remove = true },
         .raise => .{ .name = "Raise", .icon = "g_raise", .hint = "Lift the ground under the marker." },
         .lower => .{ .name = "Lower", .icon = "g_lower", .hint = "Dig down to reach water." },
-        .level => .{ .name = "Level", .icon = "g_flatten", .hint = "Match the first cell’s ground height." },
+        .level => .{ .name = "Flatten", .icon = "g_flatten", .hint = "Match the first cell’s ground height." },
         .smooth => .{ .name = "Smooth", .icon = "g_flatten", .hint = "Soften sharp slopes." },
         .fence => .{ .name = "Fence", .icon = "fence", .hint = "Enclose an exhibit edge by edge." },
         .high_fence => .{ .name = "High fence", .icon = "fence_high", .hint = "Use a taller barrier for security." },
@@ -80,7 +78,7 @@ fn fit(buf: *[136]u8, name: Text, room: f32, size: f32, face: font.Face) Text {
     return print(buf, "{s}…", .{name[0..end]}) catch unreachable;
 }
 
-fn tile(c: anytype, x: f32, y: f32, i: usize, it: Item, active: bool) !bool {
+fn tile(c: anytype, x: f32, y: f32, i: Choice, it: Item, cost: u64, active: bool) !bool {
     const hot = c.area(x, y, 84, 94, .{ .select = i });
     const line: u32 = if (hot) ochre else if (active) teal else sand;
     try c.box(x, y, 84, 94, 7, line);
@@ -92,21 +90,23 @@ fn tile(c: anytype, x: f32, y: f32, i: usize, it: Item, active: bool) !bool {
             break;
         }
     }
-    try c.picture(x + 10, y + 4, 64, if (known) it.icon else "g_select");
+    try c.picture(x + 16, y + 2, 52, if (known) it.icon else "g_select");
     if (it.remove) {
         try c.box(x + 59, y + 6, 18, 18, 9, madder);
         try c.rect(x + 63, y + 14, 10, 2, paper);
     }
-    if (active) try c.box(x + 2, y + 68, 80, 24, 4, teal);
+    if (active) try c.box(x + 2, y + 55, 80, 37, 4, teal);
     var buf: [136]u8 = undefined;
-    try c.centered(x + 2, y + 74, 80, fit(&buf, it.name, 74, 9, .sans), 11, if (active) paper else ink);
+    const label = if (std.mem.eql(u8, it.icon, "park_hq")) "Park HQ" else it.name;
+    try c.centered(x + 2, y + 59, 80, fit(&buf, label, 74, 7, .sans), 10, if (active) paper else ink);
+    var money: [28]u8 = undefined;
+    try c.centered(x + 2, y + 75, 80, if (cost == 0) "Free" else @import("hud.zig").dollars(&money, @intCast(cost), 74), 10, if (active) paper else teal);
     return hot;
 }
 
-fn landRate(data: ?*const Data, i: usize, sel: edit.Selection, buf: []u8) !Text {
-    const s = if (data) |d| d.settings else return "Unpriced landscape edit";
-    const b = brushes[i];
-    const rate: u64 = switch (b.tool) {
+fn landCost(data: *const Data, i: usize, sel: edit.Selection) u64 {
+    const s = data.settings;
+    return switch (brushes[i].tool) {
         .path => s.cost_path,
         .road => s.cost_road,
         .track => s.cost_track,
@@ -114,15 +114,27 @@ fn landRate(data: ?*const Data, i: usize, sel: edit.Selection, buf: []u8) !Text 
         .bridge_road => s.cost_road_bridge,
         .bridge_track => s.cost_track_bridge,
         .bollard => 150,
-        .gate => return "$400   •   High fence $1200",
+        .gate => 400,
         .tree => s.cost_tree,
         .giant_tree => s.cost_giant_tree,
         .fence => s.cost_fence,
-        .high_fence => return print(buf, "${d} new   •   ${d} to upgrade", .{ 3 * @as(u64, s.cost_fence), 2 * @as(u64, s.cost_fence) }),
+        .high_fence => 3 * @as(u64, s.cost_fence),
         .rock => 20 * (@as(u64, sel.settings.size) + 1),
-        .raise, .smooth, .lower, .level => return print(buf, "${d} per changed corner", .{s.cost_terrain}),
+        .raise, .smooth, .lower, .level => s.cost_terrain,
         else => 0,
     };
+}
+
+fn landRate(data: ?*const Data, i: usize, sel: edit.Selection, buf: []u8) !Text {
+    const d = data orelse return "Unpriced landscape edit";
+    const rate = landCost(d, i, sel);
+    const b = brushes[i];
+    switch (b.tool) {
+        .gate => return "$400   •   High fence $1200",
+        .high_fence => return print(buf, "${d} new   •   ${d} to upgrade", .{ rate, 2 * @as(u64, d.settings.cost_fence) }),
+        .raise, .smooth, .lower, .level => return print(buf, "${d} per changed corner", .{rate}),
+        else => {},
+    }
     if (rate == 0) return "No charge";
     if (b.bridge()) return print(buf, "${d} per deck cell", .{rate});
     if (b.edge) return print(buf, "${d} per section", .{rate});
@@ -147,15 +159,15 @@ fn card(c: anytype, x: f32, y: f32, world: anytype, tools: ?*const Tools, info: 
             detail = try print(&hint, "{s}   •   Group of {d}–{d}", .{ if (s.diet == .herbivore) @as(Text, "Herbivore") else "Carnivore", s.social[0], s.social[1] });
         } else {
             const b = &d.buildings[t.choices[i]];
-            const preview = info.building.?;
-            if (!hover and (t.selected != null or preview.mode == .door)) {
-                name = preview.name;
-                price = try print(&row, "{s} ${d}", .{ switch (preview.mode) {
+            const preview = info.building;
+            if (!hover and preview != null and (t.selected != null or preview.?.mode == .door)) {
+                name = preview.?.name;
+                price = try print(&row, "{s} ${d}", .{ switch (preview.?.mode) {
                     .door => @as(Text, "Combined cost"),
                     .move => @as(Text, "Move cost"),
                     else => @as(Text, "Refund"),
-                }, preview.cost });
-                detail = try print(&hint, "{d} × {d} cells", .{ preview.size[0], preview.size[1] });
+                }, preview.?.cost });
+                detail = try print(&hint, "{d} × {d} cells", .{ preview.?.size[0], preview.?.size[1] });
             } else {
                 const cost = economy.buildCost(d, &world.buildings, t.choices[i]);
                 var upkeep: u64 = b.upkeep;
@@ -258,60 +270,170 @@ fn controls(c: anytype, x: f32, y: f32, sel: edit.Selection) !void {
     if (b.tool == .level) try c.centered(x + width + 9, y + 10, width, try print(&buf, "Level {d:.2} m", .{a.amount}), 12, teal);
 }
 
-pub fn draw(c: anytype, info: anytype, world: anytype, tools: ?*const Tools) !void {
-    const sel = info.editing.?;
-    const data = if (world.catalog) |*cat| cat.data() else null;
-    const hatch = if (tools) |t| t.mode == .hatch else false;
-    const n = if (tools) |t| if (hatch) data.?.species.len else t.count else brushes.len;
-    var selected: usize = 0;
-    if (tools) |t| {
-        selected = if (hatch) t.species else t.index;
-    } else {
-        for (brushes, 0..) |b, j| {
-            if (b.tool == sel.brush.tool) selected = j;
+pub const Group = enum { inspect, terrain, paths, roads, amenities, attractions, operations, staff, bulldoze, hatch };
+pub const Choice = struct {
+    kind: enum { land, building, egg },
+    index: usize,
+
+    pub fn group(self: Choice, data: ?*const Data, tools: ?*const Tools) Group {
+        return switch (self.kind) {
+            .egg => .hatch,
+            .land => switch (brushes[self.index].tool) {
+                .path, .bridge_foot, .bollard, .fence, .high_fence, .gate, .open_gate, .close_gate => .paths,
+                .road, .bridge_road => .roads,
+                .track, .bridge_track => .attractions,
+                .remove_road, .remove_path, .remove_track, .clear, .remove_fence, .remove_bollard, .remove_bridge, .ungate => .bulldoze,
+                else => .terrain,
+            },
+            .building => switch (data.?.buildings[tools.?.choices[self.index]].kind) {
+                .shop, .rest, .play, .decor, .shelter, .resort => .amenities,
+                .viewing, .tower, .dome, .attraction, .tour, .lookout => .attractions,
+                .bus_stop, .bus_depot => .roads,
+                .ranger, .cleaning, .maintenance, .landscaping, .guest_services, .security, .clinic, .helipad, .lodge => .staff,
+                else => .operations,
+            },
+        };
+    }
+};
+
+pub fn current(sel: ?edit.Selection, tools: ?*const Tools) ?Choice {
+    const selection = sel orelse return null;
+    if (tools) |t| return if (t.mode == .hatch) .{ .kind = .egg, .index = t.species } else .{ .kind = .building, .index = t.index };
+    for (brushes, 0..) |b, i| if (b.tool == selection.brush.tool) return .{ .kind = .land, .index = i };
+    unreachable;
+}
+
+pub const List = struct {
+    items: [brushes.len + 512]Choice = undefined,
+    len: usize = 0,
+
+    fn append(self: *List, item_choice: Choice) void {
+        self.items[self.len] = item_choice;
+        self.len += 1;
+    }
+
+    pub fn collect(self: *List, data: ?*const Data, tools: ?*const Tools, group: Group) void {
+        self.len = 0;
+        if (group == .hatch) {
+            for (0..data.?.species.len) |i| self.append(.{ .kind = .egg, .index = i });
+            return;
+        }
+        // Follow the ordering of the shipping flyouts, keeping explicit
+        // crossing and removal variants alongside their corresponding tool.
+        const order = [_]@TypeOf(brushes[0].tool){
+            .raise,       .lower,       .level,        .tree,           .giant_tree,   .rock,          .smooth,
+            .path,        .bollard,     .fence,        .high_fence,     .gate,         .bridge_foot,   .open_gate,
+            .close_gate,  .road,        .bridge_road,  .track,          .bridge_track, .clear,         .remove_fence,
+            .remove_path, .remove_road, .remove_track, .remove_bollard, .ungate,       .remove_bridge,
+        };
+        if (group != .attractions) self.land(&order, group);
+        if (tools) |t| {
+            for (0..t.count) |i| {
+                const choice = Choice{ .kind = .building, .index = i };
+                if (choice.group(data, t) == group) self.append(choice);
+            }
+        }
+        if (group == .attractions) self.land(&order, group);
+    }
+
+    fn land(self: *List, order: []const @TypeOf(brushes[0].tool), group: Group) void {
+        for (order) |tool| {
+            for (brushes, 0..) |b, i| {
+                if (b.tool != tool) continue;
+                const choice = Choice{ .kind = .land, .index = i };
+                if (choice.group(null, null) == group) self.append(choice);
+                break;
+            }
         }
     }
-    const x = @round((c.width - 868) / 2);
-    const y = c.height - 216;
-    try c.plate(x, y, 868, 200);
-    try c.button(x + 16, y + 12, 112, 32, "Landscape", .terrain, tools == null);
-    if (data != null) {
-        if (tools == null or tools.?.count != 0) try c.button(x + 135, y + 12, 102, 32, "Buildings", .build, tools != null and !hatch);
-        try c.button(x + 244, y + 12, 102, 32, "Hatchery", .hatch, hatch);
-    }
-    try c.button(x + 353, y + 12, 85, 32, "Landing", .landing, false);
-    if (tools) |t| {
-        if (!hatch and t.mode != .demolish) try c.button(x + 482, y + 12, 84, 32, "Rotate", .rotate, false);
-    } else try controls(c, x + 446, y + 12, sel);
-    if (tools != null and !hatch and world.buildings.at(data.?, sel.x, sel.z) != null) {
-        try c.button(x + 573, y + 12, 76, 32, "Move", .move, false);
-        try c.button(x + 656, y + 12, 94, 32, "Remove", .remove, false);
-    }
-    try c.button(x + 777, y + 12, 75, 32, "Exit", .close, false);
+};
 
-    const first = selected / page_size * page_size;
-    var hover: ?usize = null;
-    for (first..@min(first + page_size, n)) |i| {
-        var id: [72]u8 = undefined;
-        const it = try item(data, tools, i, &id);
-        const left = x + 16 + @as(f32, @floatFromInt(i - first)) * 90;
-        if (try tile(c, left, y + 53, i, it, i == selected and (tools == null or tools.?.selected == null))) hover = i;
+fn tabs(c: anytype, active: Group, can_build: bool) !void {
+    const names = [_]Text{ "Inspect", "Terrain", "Paths", "Roads", "Amenities", "Attractions", "Operations", "Staff", "Bulldoze" };
+    const widths = [_]f32{ 66, 65, 55, 55, 85, 91, 91, 50, 75 };
+    const scale = @min(1, (c.width - 364) / 666);
+    const w = 666 * scale;
+    const x = @floor((c.width - w) * 0.5);
+    const y = c.height - 57;
+    try c.plate(x, y, w, 47);
+    var left = x + 9 * scale;
+    for (names, widths, 0..) |name, width, i| {
+        const category: Group = @fromBackingInt(@intCast(i));
+        if (!can_build and (category == .amenities or category == .operations or category == .staff)) {
+            try c.centered(left, y + 18, width * scale, name, 11, 0x978c77);
+        } else try c.button(left, y + 8, width * scale, 31, name, .{ .category = category }, active == category);
+        left += (width + 3) * scale;
     }
-    if (n == 0) return;
-    try card(c, x + 560, y + 53, world, tools, info, hover orelse selected, hover != null);
-    var buf: [128]u8 = undefined;
-    try c.button(x + 16, y + 155, 38, 32, "<<", .{ .select = if (first == 0) (n - 1) / page_size * page_size else first - page_size }, false);
-    try c.button(x + 59, y + 155, 32, 32, "<", .previous, false);
-    try c.centered(x + 93, y + 165, 78, try print(&buf, "{d} / {d}", .{ selected + 1, n }), 11, teal);
-    try c.button(x + 173, y + 155, 32, 32, ">", .next, false);
-    try c.button(x + 210, y + 155, 38, 32, ">>", .{ .select = if (first + page_size >= n) 0 else first + page_size }, false);
-    try c.centered(x + 254, y + 164, 448, try message(info, &buf), 12, if (sel.feedback == .rejected) madder else jade);
-    const action: Text = if (info.building) |p| switch (p.mode) {
+}
+
+pub fn draw(c: anytype, info: anytype, world: anytype, tools: ?*const Tools) !void {
+    const data = if (world.catalog) |*cat| cat.data() else null;
+    const choice = current(info.editing, tools) orelse return tabs(c, .inspect, info.can_build);
+    const sel = info.editing.?;
+    const group = choice.group(data, tools);
+    try tabs(c, group, info.can_build);
+    const choices = if (data != null and tools == null and (group == .roads or group == .attractions)) Tools.init(data.?) else null;
+    const catalog = if (tools) |t| t else if (choices) |*t| t else null;
+    var list = List{};
+    list.collect(data, catalog, group);
+    if (list.len == 0) return;
+    var selected: usize = 0;
+    for (list.items[0..list.len], 0..) |entry, i| {
+        if (std.meta.eql(entry, choice)) selected = i;
+    }
+    const room = c.width - (if (c.ui.settings.labels) @as(f32, 346) else 260);
+    const count: usize = @min(10, @as(usize, @intFromFloat((room - 18) / 90)));
+    const first = selected / count * count;
+    const last = @min(first + count, list.len);
+    const width = @max(556, 16 + 90 * @as(f32, @floatFromInt(last - first)));
+    const x = @floor(@min((c.width - width) * 0.5, c.width - width - 177));
+    const y = c.height - 219;
+    try c.plate(x, y, width, 158);
+    const start = x + (width - 90 * @as(f32, @floatFromInt(last - first))) * 0.5;
+    var hovered: ?Choice = null;
+    for (list.items[first..last], 0..) |entry, i| {
+        var id: [72]u8 = undefined;
+        var it = try item(data, if (entry.kind == .land) null else catalog, entry.index, &id);
+        if (entry.kind == .building and data.?.buildings[catalog.?.choices[entry.index]].kind == .entrance) {
+            it.name = if (world.buildings.count(data.?, .entrance, records.never) == 0) "Park entrance" else "Second entrance";
+        }
+        const left = start + 3 + @as(f32, @floatFromInt(i)) * 90;
+        const cost = if (data) |d| switch (entry.kind) {
+            .land => landCost(d, entry.index, sel),
+            .building => economy.buildCost(d, &world.buildings, catalog.?.choices[entry.index]),
+            .egg => d.species[entry.index].cost,
+        } else 0;
+        if (try tile(c, left, y + 10, entry, it, cost, first + i == selected)) hovered = entry;
+    }
+    if (hovered) |entry| try card(c, x + (width - 292) / 2, y - 101, world, if (entry.kind == .land) null else catalog, info, entry.index, true);
+    if (hovered == null and info.building != null and (info.building.?.mode == .demolish or info.building.?.mode == .move or info.building.?.mode == .door))
+        try card(c, x + (width - 292) / 2, y - 137, world, tools, info, choice.index, false);
+    const row = y + 114;
+    if (list.len > count) {
+        try c.button(x + 12, row, 32, 32, "<", .{ .select = list.items[if (first == 0) (list.len - 1) / count * count else first - count] }, false);
+        try c.button(x + 49, row, 32, 32, ">", .{ .select = list.items[if (last == list.len) 0 else last] }, false);
+    }
+    const left = x + 12 + (if (list.len > count) @as(f32, 80) else 0);
+    if (tools) |t| {
+        if (t.mode != .hatch and t.mode != .demolish) try c.button(left, row, 80, 32, "Rotate", .rotate, false);
+        if (t.mode != .hatch and world.buildings.at(data.?, sel.x, sel.z) != null) {
+            try c.button(left + 88, row, 71, 32, "Move", .move, false);
+            try c.button(left + 166, row, 73, 32, "Remove", .remove, false);
+        }
+        try c.button(left + 245, row, 69, 32, "Landing", .landing, false);
+    } else try controls(c, left, row, sel);
+    const text: Text = if (info.building) |p| switch (p.mode) {
         .build => "Build",
         .door => "Set entrance",
         .hatch => "Incubate",
         .move => "Move here",
         .demolish => "Demolish",
     } else "Apply";
-    try c.button(x + 710, y + 155, 142, 32, action, .apply, true);
+    try c.button(x + width - 133, row, 82, 32, text, .apply, true);
+    try c.button(x + width - 45, row, 32, 32, "X", .close, false);
+    if (hovered == null) {
+        var buf: [128]u8 = undefined;
+        try c.box(x + (width - 422) / 2, y - 34, 422, 31, 6, if (sel.feedback == .rejected) madder else teal);
+        try c.centered(x + (width - 412) / 2, y - 25, 412, try message(info, &buf), 12, paper);
+    }
 }

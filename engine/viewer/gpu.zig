@@ -177,7 +177,7 @@ fn uploadAtlas(device: *Device) !Binding {
         .format = color_format,
         .usage = sdl.SDL_GPU_TEXTUREUSAGE_SAMPLER,
         .width = pixels.width,
-        .height = pixels.height,
+        .height = @import("font.zig").texture_height,
         .layer_count_or_depth = 1,
         .num_levels = 3,
     }) orelse return failure("HUD texture allocation failed");
@@ -191,22 +191,26 @@ fn uploadAtlas(device: *Device) !Binding {
         .max_lod = 2,
     }) orelse return failure("HUD sampler allocation failed");
     errdefer sdl.SDL_ReleaseGPUSampler(device, sampler);
+    try uploadPixels(device, image, pixels.width, pixels.height, 0, pixels.pixels);
+    return .{ .texture = image, .sampler = sampler };
+}
+
+fn uploadPixels(device: *Device, image: *Texture, width: u32, height: u32, y: u32, bytes: []const u8) !void {
     const transfer = sdl.SDL_CreateGPUTransferBuffer(device, &.{
         .usage = sdl.SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD,
-        .size = @intCast(pixels.pixels.len),
+        .size = @intCast(bytes.len),
     }) orelse return failure("HUD staging allocation failed");
     defer sdl.SDL_ReleaseGPUTransferBuffer(device, transfer);
-    try buffer.stage(device, transfer, pixels.pixels);
+    try buffer.stage(device, transfer, bytes);
     const cmd = try begin(device);
     const copy = sdl.SDL_BeginGPUCopyPass(cmd) orelse {
         _ = sdl.SDL_CancelGPUCommandBuffer(cmd);
         return failure("HUD texture copy pass failed");
     };
-    sdl.SDL_UploadToGPUTexture(copy, &.{ .transfer_buffer = transfer }, &.{ .texture = image, .w = pixels.width, .h = pixels.height, .d = 1 }, false);
+    sdl.SDL_UploadToGPUTexture(copy, &.{ .transfer_buffer = transfer }, &.{ .texture = image, .y = y, .w = width, .h = height, .d = 1 }, false);
     sdl.SDL_EndGPUCopyPass(copy);
     sdl.SDL_GenerateMipmapsForGPUTexture(cmd, image);
     try submit(cmd);
-    return .{ .texture = image, .sampler = sampler };
 }
 
 fn releaseAtlas(device: *Device, atlas: Binding) void {
@@ -344,6 +348,16 @@ pub const Renderer = struct {
     }
 
     /// Keep the old scenery until its replacement has been submitted.
+    pub fn uploadMap(self: *Renderer, m: *const @import("park").map.Map) !void {
+        const font = @import("font.zig");
+        if (m.n <= 0 or m.n > font.max_cells) return error.InvalidMapSize;
+        const n: u32 = @intCast(m.n);
+        const pixels = try std.heap.page_allocator.alloc(u8, n * n * 4);
+        defer std.heap.page_allocator.free(pixels);
+        @import("minimap.zig").paint(m, pixels);
+        try uploadPixels(self.device, self.hud.texture.?, n, n, font.map_y, pixels);
+    }
+
     pub fn uploadStatic(self: *Renderer, vertices: []const Vertex, cover_start: u32, water_start: u32) !void {
         const patches = try Patch.scan(vertices, cover_start, water_start);
         errdefer std.heap.page_allocator.free(patches);

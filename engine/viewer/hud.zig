@@ -1,5 +1,6 @@
 //! Museum plates for the standalone viewer. Append after all world geometry.
 //! The vertex shader treats alpha -1 as unlit clip space at the near plane.
+const park_hud = @import("park_hud.zig");
 const std = @import("std");
 const geo = @import("mesh.zig");
 const font = @import("font.zig");
@@ -51,7 +52,7 @@ const Text = []const u8;
 const print = std.fmt.bufPrint;
 
 pub const Page = enum { game, graphics, settings, controls };
-pub const Panel = enum { none, journal, advice, inspection, report };
+pub const Panel = enum { none, journal, notices, advice, paleo, inspection, report, dinosaurs, feedback };
 pub const TitleAction = enum { new, starter, showcase, resume_park, settings, credits, next, previous };
 pub const Action = union(enum) {
     title: TitleAction,
@@ -80,7 +81,9 @@ pub const Action = union(enum) {
     autosave,
     quicksave,
     home,
-    map,
+    map_size,
+    north,
+    ruler,
     jump,
     inspect,
     terrain,
@@ -104,7 +107,13 @@ pub const Action = union(enum) {
     landing,
     key: u32,
     speed: u8,
-    select: usize,
+    select: @import("palette.zig").Choice,
+    category: @import("palette.zig").Group,
+    animal: usize,
+    dinosaurs,
+    paleo,
+    feedback,
+    notices,
     scale: f32,
     page: Page,
     rebind: usize,
@@ -140,6 +149,12 @@ pub const Ui = struct {
     scroll: usize = 0,
     inspected: ?u32 = null,
     has_cursor: bool = false,
+    large_map: bool = false,
+    measuring: bool = false,
+    animal_count: usize = 0,
+    hover_point: ?geo.Vec = null,
+    from: ?geo.Vec = null,
+    to: ?geo.Vec = null,
     hits: [96]Hit = undefined,
     used: usize = 0,
     map: minimap.Map = .{},
@@ -163,7 +178,7 @@ pub const Ui = struct {
         }
         self.journal[self.entries % self.journal.len] = event;
         self.entries += 1;
-        if (self.panel != .journal) self.unread = @min(99, self.unread + 1);
+        if (self.panel != .journal and self.panel != .notices) self.unread = @min(99, self.unread + 1);
     }
     pub fn hit(self: *const Ui, x: f32, y: f32) ?Hit {
         var i = self.used;
@@ -175,7 +190,7 @@ pub const Ui = struct {
         return null;
     }
     pub fn scrollBy(self: *Ui, delta: i32) void {
-        const rows = if (self.menu == .controls) prefs.actions.len else @min(self.entries, self.journal.len);
+        const rows = if (self.menu == .controls) prefs.actions.len else if (self.panel == .dinosaurs) self.animal_count else @min(self.entries, self.journal.len);
         const visible: usize = if (self.menu == .controls) 8 else 7;
         self.scroll = @intCast(std.math.clamp(@as(i64, @intCast(self.scroll)) + delta, 0, @as(i64, @intCast(rows -| visible))));
     }
@@ -190,13 +205,20 @@ pub const Canvas = struct {
     mesh: *geo.Mesh,
     width: f32,
     height: f32,
+    inset: f32 = 0,
+
+    fn besideDock(c: Canvas) Canvas {
+        var window = c;
+        window.inset = if (c.ui.settings.labels) 152 else 50;
+        return window;
+    }
 
     pub fn tri(c: Canvas, a: Point, b: Point, d: Point, rgb: u32) !void {
         var rgba = geo.color(rgb);
         rgba[3] = -1;
         const verts = try c.mesh.vertices.addManyAsArray(c.mesh.allocator, 3);
         for (verts, [3]Point{ a, b, d }) |*v, pt| v.* = .{
-            .pos = .{ 2 * pt[0] / c.width - 1, 1 - 2 * pt[1] / c.height, 0 },
+            .pos = .{ 2 * (pt[0] + c.inset) / c.width - 1, 1 - 2 * pt[1] / c.height, 0 },
             .normal = .{ 0, 0, 0 },
             .color = rgba,
         };
@@ -238,11 +260,11 @@ pub const Canvas = struct {
     }
 
     pub fn label(c: Canvas, x: f32, y: f32, s: []const u8, rgb: u32) !void {
-        try font.draw(c.mesh, c.width, c.height, x, y, s, rgb, 14, .sans);
+        try font.draw(c.mesh, c.width, c.height, x + c.inset, y, s, rgb, 14, .sans);
     }
 
     pub fn area(c: Canvas, x: f32, y: f32, w: f32, h: f32, action: Action) bool {
-        const r = Rect{ .x = x, .y = y, .w = w, .h = h };
+        const r = Rect{ .x = x + c.inset, .y = y, .w = w, .h = h };
         const u = c.ui;
         u.hits[u.used] = .{ .rect = r, .action = action };
         u.used += 1;
@@ -250,13 +272,13 @@ pub const Canvas = struct {
     }
 
     pub fn text(c: Canvas, x: f32, y: f32, s: Text, size: f32, rgb: u32) !void {
-        try font.draw(c.mesh, c.width, c.height, x, y, s, rgb, size, .sans);
+        try font.draw(c.mesh, c.width, c.height, x + c.inset, y, s, rgb, size, .sans);
     }
     pub fn title(c: Canvas, x: f32, y: f32, s: Text, size: f32, rgb: u32) !void {
-        try font.draw(c.mesh, c.width, c.height, x, y, s, rgb, size, .serif);
+        try font.draw(c.mesh, c.width, c.height, x + c.inset, y, s, rgb, size, .serif);
     }
     pub fn picture(c: Canvas, x: f32, y: f32, side: f32, id: Text) !void {
-        try font.picture(c.mesh, c.width, c.height, x, y, side, id);
+        try font.picture(c.mesh, c.width, c.height, x + c.inset, y, side, id);
     }
     pub fn centered(c: Canvas, x: f32, y: f32, w: f32, s: Text, size: f32, rgb: u32) !void {
         const pixels = font.measure(s, size, .sans);
@@ -842,125 +864,6 @@ fn controls(c: Canvas, items: []const Control) !void {
     for (items, 0..) |item, i| try c.button(x + 10 + f(i) * 116, y + 10, 112, 36, item[0], item[1], i + 1 == items.len);
 }
 
-fn topBar(c: Canvas, info: Info, world: ?*Simulation) !void {
-    var buf: [80]u8 = undefined;
-    const day_ticks = if (world) |w| if (w.catalog) |*cat| @import("../economy.zig").dayTicks(cat.data()) else 7200 else 7200;
-    const day = info.tick / @max(1, day_ticks) + 1;
-    const x = margin;
-    try c.plate(x, margin, 460, 58);
-    try c.button(x + 9, margin + 9, 75, 40, "Menu", .menu, true);
-    if (info.can_build) _ = c.area(x + 90, margin, 94, 58, .report);
-    const day_text = try print(&buf, "Day {d}", .{day});
-    try c.centered(x + 90, margin + 13, 94, day_text, 14, teal);
-    try c.box(x + 101, margin + 38, 72, 5, 2, sand);
-    try c.rect(x + 101, margin + 38, 72 * f(info.tick % @max(1, day_ticks)) / f(@max(1, day_ticks)), 5, ochre);
-    const values = [_]u64{ info.dinos, info.guests };
-    for (values, 0..) |number, i| {
-        const xx = x + 191 + f(i) * 78;
-        try c.rect(xx, margin + 12, 1, 34, sand);
-        try c.centered(xx, margin + 11, 78, try print(&buf, "{d}", .{number}), 14, teal);
-        try c.centered(xx, margin + 33, 78, if (i == 0) "Animals" else "Guests", 10, ink);
-        if (i == 0 or info.can_build) _ = c.area(xx, margin, 78, 58, if (i == 0) .animals else .{ .key = 'g' });
-    }
-    try c.rect(x + 347, margin + 12, 1, 34, sand);
-    if (info.cash) |cash| {
-        var money: [28]u8 = undefined;
-        try c.centered(x + 348, margin + 11, 104, dollars(&money, cash, 104), 14, if (cash < 0) madder else teal);
-        try c.centered(x + 348, margin + 33, 104, "Cash", 10, ink);
-        _ = c.area(x + 348, margin, 104, 58, .{ .key = 'f' });
-    } else try c.centered(x + 348, margin + 22, 104, "Field study", 12, teal);
-
-    const right = c.width - margin - 239;
-    try c.plate(right, margin, 239, 58);
-    for ([_]u8{ 0, 1, 2, 4 }, 0..) |speed, i| {
-        const xx = right + 9 + f(i) * 55;
-        const active = if (speed == 0) info.paused else !info.paused and info.speed == speed;
-        const hot = c.area(xx, margin + 9, 53, 40, .{ .speed = speed });
-        const fg: u32 = if (active or hot) paper else teal;
-        try c.box(xx, margin + 9, 53, 40, 6, if (hot) jade else if (active) teal else 0xe9daba);
-        if (speed == 0) {
-            try c.rect(xx + 20, margin + 21, 5, 16, fg);
-            try c.rect(xx + 29, margin + 21, 5, 16, fg);
-        } else {
-            for (0..i) |j| {
-                const left = xx + 27 + 9 * f(j) - 4.5 * f(i);
-                try c.tri(.{ left, margin + 21 }, .{ left + 9, margin + 29 }, .{ left, margin + 37 }, fg);
-            }
-        }
-        if (hot) {
-            const tip = if (speed == 0) if (info.paused) @as(Text, "Resume") else "Pause" else try print(&buf, "{d}x speed", .{speed});
-            try c.box(xx - 20, margin + 60, 92, 27, 6, teal);
-            try c.centered(xx - 20, margin + 67, 92, tip, 11, paper);
-        }
-    }
-    if (world) |w| if (info.can_build) {
-        const xx = right - 142;
-        try c.plate(xx, margin, 130, 58);
-        try c.button(xx + 9, margin + 9, 112, 40, if (w.buildings.open) "Park open" else "Park closed", .gate, w.buildings.open);
-    };
-}
-
-fn dock(c: Canvas, info: Info) !void {
-    const Item = struct { name: Text, id: Text, action: Action, needs_park: bool = false };
-    const items = [_]Item{
-        .{ .name = "Inspect", .id = "g_select", .action = .inspect },
-        .{ .name = "Terrain", .id = "tree", .action = .terrain },
-        .{ .name = "Build", .id = "park_hq", .action = .build, .needs_park = true },
-        .{ .name = "Hatch", .id = "hatchery", .action = .hatch, .needs_park = true },
-        .{ .name = "Animals", .id = "dino_triceratops", .action = .animals },
-        .{ .name = "Guests", .id = "tour_station", .action = .{ .key = 'g' }, .needs_park = true },
-        .{ .name = "Staff", .id = "ranger_station", .action = .{ .key = 'j' }, .needs_park = true },
-        .{ .name = "Finances", .id = "souvenir_shop", .action = .{ .key = 'f' }, .needs_park = true },
-        .{ .name = "Advice", .id = "dave", .action = .advice, .needs_park = true },
-        .{ .name = "Journal", .id = "fossil_display", .action = .journal },
-    };
-    const labels = c.ui.settings.labels;
-    const h: f32 = if (labels) 86 else 66;
-    const y = c.height - margin - h;
-    const room = c.width - (if (c.ui.settings.minimap) @as(f32, 213) else 32);
-    const slot = @min(83, @floor((room - 16) / 10));
-    const w = slot * (if (info.can_build) @as(f32, 10) else 4) + 16;
-    const x = margin + @floor((room - w) / 2);
-    try c.plate(x, y, w, h);
-    var xx = x + 8;
-    for (items) |item| {
-        if (item.needs_park and !info.can_build) continue;
-        const hot = c.area(xx, y + 7, slot, h - 14, item.action);
-        const active = switch (item.action) {
-            .journal => c.ui.panel == .journal,
-            .advice => c.ui.panel == .advice,
-            .animals => info.following != null,
-            .inspect => c.ui.panel == .inspection,
-            else => false,
-        };
-        if (active or hot) try c.box(xx + 1, y + 8, slot - 2, h - 16, 7, if (active) teal else 0xe1c894);
-        try c.picture(xx + (slot - 46) * 0.5, y + 10, 46, item.id);
-        if (labels) try c.centered(xx, y + 59, slot, item.name, 11, if (active) paper else ink);
-        if (hot and !labels) {
-            try c.box(xx - 4, y - 32, slot + 8, 29, 6, teal);
-            try c.centered(xx - 4, y - 24, slot + 8, item.name, 12, paper);
-        }
-        if (item.action == .journal and c.ui.unread != 0) {
-            var b: [3]u8 = undefined;
-            try c.box(xx + slot - 23, y + 7, 21, 21, 10, madder);
-            try c.centered(xx + slot - 23, y + 12, 21, try print(&b, "{d}", .{c.ui.unread}), 10, paper);
-        }
-        xx += slot;
-    }
-}
-
-fn navigation(c: Canvas, w: *Simulation, orbit: Orbit) !void {
-    const x = c.width - 184;
-    const y = c.height - 231;
-    try c.plate(x, y, 168, 215);
-    try c.ui.map.draw(c, x + 10, y + 10, 148, orbit, w);
-    _ = c.area(x + 10, y + 10, 148, 148, .jump);
-    try c.box(x + 131, y + 14, 22, 22, 11, teal);
-    try c.centered(x + 131, y + 19, 22, "N", 11, paper);
-    try c.button(x + 10, y + 166, 72, 38, "Map", .map, false);
-    try c.button(x + 86, y + 166, 72, 38, "Home", .home, false);
-}
-
 fn inspection(c: Canvas, w: *Simulation) !void {
     const id = c.ui.inspected orelse return;
     const b = w.buildings.get(id) orelse {
@@ -1021,7 +924,7 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
         _ = c.area(0, 0, c.width, c.height, .block);
         try @import("menu.zig").draw(c);
     } else {
-        try topBar(c, info, world);
+        try park_hud.status(c, info, world);
         if (ui.settings.stats and ui.fps != 0) {
             const x = c.width - 121;
             var buf: [32]u8 = undefined;
@@ -1034,21 +937,25 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
             try visitorCards(c, v, info.paused);
         } else if (info.roster) |r| {
             try staffCards(c, r, info.paused);
-        } else if (info.editing) |sel| {
-            if (!ui.has_cursor) _ = try reticle(c, sel.feedback);
-            if (world) |w| try @import("palette.zig").draw(c, info, w, tools);
         } else {
-            try dock(c, info);
+            try park_hud.dock(c, info);
             if (world) |w| {
-                if (ui.settings.minimap) try navigation(c, w, orbit);
+                try park_hud.navigation(c, w, orbit, info.editing != null);
+                if (info.editing) |sel| {
+                    if (!ui.has_cursor) _ = try reticle(c, sel.feedback);
+                }
+                try @import("palette.zig").draw(c, info, w, tools);
+                if (ui.measuring) try park_hud.measure(c);
                 switch (ui.panel) {
-                    .none => if (info.can_build and info.following == null and ui.remaining <= 0) try @import("report.zig").badge(c, w),
+                    .none => {},
+                    .dinosaurs => try @import("report.zig").dinosaurs(c, w),
+                    .feedback => try @import("report.zig").feedback(c, w),
                     .report => try @import("report.zig").draw(c, w),
-                    .inspection => try inspection(c, w),
-                    .journal, .advice => try @import("advice.zig").draw(c, w),
+                    .inspection => try inspection(c.besideDock(), w),
+                    .journal, .notices, .advice, .paleo => try @import("advice.zig").draw(c.besideDock(), w),
                 }
             }
-            if (info.following) |id| if (ui.panel == .none) try animalCard(c, info, id, world, orbit);
+            if (info.following) |id| if (ui.panel == .none) try animalCard(c.besideDock(), info, id, world, orbit);
         }
     }
     if (ui.remaining > 0) {

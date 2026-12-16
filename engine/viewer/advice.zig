@@ -202,9 +202,14 @@ fn journal(c: anytype, world: anytype) !void {
 }
 
 pub fn draw(c: anytype, world: anytype) !void {
-    const news = c.ui.panel == .journal;
+    const news = c.ui.panel == .journal or c.ui.panel == .notices;
     try c.plate(16, 90, 354, 384);
-    try c.title(34, 109, if (news) "Park journal" else "Ask the team", 19, teal);
+    try c.title(34, 109, switch (c.ui.panel) {
+        .journal => "Park journal",
+        .notices => "Notifications",
+        .paleo => "Paleontology",
+        else => "Manager",
+    }, 19, teal);
     try c.button(288, 103, 65, 29, "Close", .close, false);
     try c.rect(34, 140, 317, 1, sand);
     if (news) return journal(c, world);
@@ -215,7 +220,11 @@ pub fn draw(c: anytype, world: anytype) !void {
     }
     const survey = if (world.catalog) |*cat| Survey.read(world, cat.data()) else Survey{};
     var buf: [200]u8 = undefined;
-    try card(c, 184, "dave", "Dave • Manager", try dave(world, survey, topic, &buf));
+    const paleo = c.ui.panel == .paleo;
+    for ([_]f32{ 184, 331 }, [_]bool{ paleo, !paleo }) |y, show_paula| {
+        if (show_paula) {
+            try card(c, y, "paula", "Paula • Paleontologist", try paula(world, survey, topic, &buf));
+        } else try card(c, y, "dave", "Dave • Manager", try dave(world, survey, topic, &buf));
+    }
     try c.rect(34, 325, 317, 1, sand);
-    try card(c, 331, "paula", "Paula • Paleontologist", try paula(world, survey, topic, &buf));
 }

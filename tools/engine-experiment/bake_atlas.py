@@ -1,10 +1,14 @@
-"""Bake the standalone HUD. Run with uv run --with pillow==13.0.0 tools/engine-experiment/bake_atlas.py.
+"""Bake the standalone HUD with rsvg-convert from librsvg on PATH.
+Run with uv run --with pillow==13.0.0 tools/engine-experiment/bake_atlas.py.
 
 Source Sans 3 and Fraunces are covered by the OFL files in assets/fonts.
 Use premultiplied RGBA so filtered edges stay clean over dark and light panels.
 """
 
+from io import BytesIO
 from pathlib import Path
+import re
+import subprocess
 from PIL import Image, ImageFont, features
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -17,6 +21,10 @@ FONTS = [
 EXTRA = "‘’“”–—…•−€"
 CHARS = "".join(chr(i) for i in range(32, 127)) + "".join(chr(i) for i in range(160, 256)) + EXTRA
 ICONS = sorted((ASSETS / "icons/build").glob("*.png")) + sorted((ASSETS / "portraits").glob("*.png"))
+# The shipping game's IconButton owns the names, geometry and paint.
+paths = (ROOT / "scripts/ui/icon_button.gd").read_text()
+symbols = re.findall(r'^\s*"([a-z_]+)": "(M[^"]+)"', paths, re.MULTILINE)
+assert symbols and all(name for name, _ in symbols)
 WIDTH, GAP, SIDE = 2048, 6, 128
 assert features.check("raqm"), "Use a Pillow build with libraqm"
 assert len({path.stem for path in ICONS}) == len(ICONS)
@@ -49,12 +57,25 @@ for file, axes in FONTS:
 pitch = SIDE + 2 * GAP
 columns = WIDTH // pitch
 row = bottom + 2 * GAP
-for i, path in enumerate(ICONS):
-    img = Image.open(path).convert("RGBa").resize((SIDE, SIDE), Image.Resampling.LANCZOS)
+def images():
+    for path in ICONS:
+        yield path.stem, Image.open(path)
+    for name, path in symbols:
+        paint = ('fill="white"' if name in {"fast", "faster"} else
+                 'fill="none" stroke="white" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"')
+        svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path d="{path}" {paint}/></svg>'
+        raw = subprocess.check_output(["rsvg-convert", "-w", str(SIDE), "-h", str(SIDE)], input=svg.encode())
+        yield "ui_" + name, Image.open(BytesIO(raw))
+
+
+names = []
+for i, (name, source) in enumerate(images()):
+    names.append(name)
+    img = source.convert("RGBa").resize((SIDE, SIDE), Image.Resampling.LANCZOS)
     # Store the premultiplied channels unchanged in the PNG.
     rgba = Image.frombytes("RGBA", img.size, img.tobytes())
     canvas.paste(rgba, (GAP + i % columns * pitch, row + i // columns * pitch))
-height = (row + (len(ICONS) - 1) // columns * pitch + SIDE + GAP + 3) & ~3
+height = (row + (len(names) - 1) // columns * pitch + SIDE + GAP + 3) & ~3
 assert height <= canvas.height
 canvas.crop((0, 0, WIDTH, height)).save(OUT / "atlas.rgba", format="PNG")
 (OUT / "atlas.kern").write_bytes(kern)
@@ -65,8 +86,8 @@ with (OUT / "atlas.zig").open("w") as zig:
     print(f"pub const caps = [_]f32{{ {caps[0]}, {caps[1]} }};", file=zig)
     print("pub const extra = [_]u21{ " + ", ".join(repr(c) for c in EXTRA) + " };", file=zig)
     print("pub const icons = [_][]const u8{", file=zig)
-    for path in ICONS:
-        print(f'    "{path.stem}",', file=zig)
+    for name in names:
+        print(f'    "{name}",', file=zig)
     print("};\n// x, y, width, height, left, top, advance in 1/64 px", file=zig)
     print("pub const glyphs = [_][7]f32{", file=zig)
     for metric in metrics:
