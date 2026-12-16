@@ -77,34 +77,37 @@ fn game(c: anytype, x: f32, y: f32) !void {
     try c.button(x + 384, y + 463, 180, 36, "Quit game", .quit, false);
 }
 
-fn graphicsRow(c: anytype, x: f32, y: f32, title: []const u8, comptime field: []const u8, labels: [4][]const u8) !void {
-    const active = @field(c.ui.settings, field);
-    try c.text(x, y + 10, title, 12, ink);
+fn graphicsRow(c: anytype, x: f32, y: f32, title: []const u8, comptime field: []const u8, active: u8, labels: []const []const u8) !void {
+    try c.text(x, y + 8, title, 12, ink);
+    const stride = 408 / @as(f32, @floatFromInt(labels.len));
     for (labels, 0..) |label, i| {
-        const left = x + 164 + 102 * @as(f32, @floatFromInt(i));
+        const left = x + 164 + stride * @as(f32, @floatFromInt(i));
         const action = @unionInit(@import("hud.zig").Action, field, @as(u8, @intCast(i)));
-        try c.button(left, y, 94, 32, label, action, active == i);
+        try c.button(left, y, stride - 8, 28, label, action, active == i);
     }
 }
 
 fn graphics(c: anytype, x: f32, y: f32) !void {
     const p = &c.ui.settings;
-    try c.title(x, y + 130, "Graphics quality", 17, teal);
-    if (p.custom) try c.text(x + 464, y + 133, "Custom", 13, umber);
+    try c.title(x, y + 135, if (p.custom) "Custom" else "Quality", 16, teal);
     for (prefs.presets, 0..) |name, i| {
-        const left = x + 144 * @as(f32, @floatFromInt(i));
-        try c.button(left, y + 163, 132, 36, name, .{ .quality = @intCast(i) }, !p.custom and p.quality == i);
+        const left = x + 164 + 102 * @as(f32, @floatFromInt(i));
+        try c.button(left, y + 126, 94, 34, name, .{ .quality = @intCast(i) }, !p.custom and p.quality == i);
     }
-    try c.rect(x, y + 211, inner, 1, sand);
-    try graphicsRow(c, x, y + 223, "Shadows", "shadow", .{ "Off", "Medium", "High", "Ultra" });
-    try graphicsRow(c, x, y + 264, "Ground cover", "clutter", .{ "Off", "Low", "High", "Very high" });
-    try graphicsRow(c, x, y + 305, "View distance", "view_range", .{ "Short", "Medium", "Far", "Very far" });
-    try graphicsRow(c, x, y + 346, "Grass and water", "surface", prefs.presets);
-    try c.rect(x, y + 390, inner, 1, sand);
-    try graphicsRow(c, x, y + 402, "Night light", "night", .{ "Dark", "Moonlit", "Bright", "Very bright" });
-    try c.text(x, y + 457, "Show frame rate", 12, ink);
-    try c.button(x + 164, y + 447, 94, 32, if (p.stats) "On" else "Off", .stats, p.stats);
-    try c.centered(x + 278, y + 458, inner - 278, "Presets keep your night light setting.", 10, teal);
+    try c.rect(x, y + 169, inner, 1, sand);
+    try graphicsRow(c, x, y + 178, "Render scale", "render_scale", p.render_scale, &.{ "50%", "75%", "100%", "125%" });
+    try graphicsRow(c, x, y + 213, "Antialiasing", "msaa", p.msaa, &.{ "Off", "2x", "4x" });
+    try graphicsRow(c, x, y + 248, "Model detail", "model_detail", p.quality, &prefs.presets);
+    try graphicsRow(c, x, y + 283, "Shadows", "shadow", p.shadow, &.{ "Off", "Medium", "High", "Ultra" });
+    try graphicsRow(c, x, y + 318, "Ground cover", "clutter", p.clutter, &.{ "Off", "Low", "High", "Very high" });
+    try graphicsRow(c, x, y + 353, "View distance", "view_range", p.view_range, &.{ "Short", "Medium", "Far", "Very far" });
+    try graphicsRow(c, x, y + 388, "Grass and water", "surface", p.surface, &prefs.presets);
+    try graphicsRow(c, x, y + 423, "Night light", "night", p.night, &.{ "Dark", "Moonlit", "Bright", "Very bright" });
+    try c.rect(x, y + 460, inner, 1, sand);
+    try c.text(x, y + 479, "Glow", 12, ink);
+    try c.button(x + 164, y + 470, 94, 30, if (p.glow) "On" else "Off", .glow, p.glow);
+    try c.text(x + 306, y + 479, "Show frame rate", 12, ink);
+    try c.button(x + 470, y + 470, 94, 30, if (p.stats) "On" else "Off", .stats, p.stats);
 }
 
 fn settings(c: anytype, x: f32, y: f32) !void {

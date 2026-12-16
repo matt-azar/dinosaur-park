@@ -118,6 +118,9 @@ const File = struct {
     island_size: u32 = 128,
     quality: u8 = 1,
     custom: bool = false,
+    render_scale: u8 = 2,
+    msaa: u8 = 0,
+    glow: bool = false,
     shadow: u8 = 1,
     clutter: u8 = 1,
     view_range: u8 = 1,
@@ -135,6 +138,9 @@ pub const Preferences = struct {
     island_size: u32 = 128,
     quality: u8 = 1,
     custom: bool = false,
+    render_scale: u8 = 2,
+    msaa: u8 = 0,
+    glow: bool = false,
     shadow: u8 = 1,
     clutter: u8 = 1,
     view_range: u8 = 1,
@@ -175,6 +181,9 @@ pub const Preferences = struct {
         std.debug.assert(index < presets.len);
         self.quality = index;
         self.custom = false;
+        self.render_scale = if (index == 0) 1 else 2;
+        self.msaa = index -| 1;
+        self.glow = index >= 2;
         self.shadow = index;
         self.clutter = index;
         self.view_range = index;
@@ -184,6 +193,7 @@ pub const Preferences = struct {
     fn validate(self: *const Preferences) !void {
         if (@max(self.quality, self.shadow, self.clutter, self.view_range, self.surface, self.night) >= presets.len)
             return error.InvalidQuality;
+        if (self.render_scale > 3 or self.msaa > 2) return error.InvalidQuality;
         switch (self.island_size) {
             128, 192, 256, 384 => {},
             else => return error.InvalidIslandSize,
@@ -214,6 +224,9 @@ pub const Preferences = struct {
             .island_size = file.island_size,
             .quality = file.quality,
             .custom = file.custom,
+            .render_scale = file.render_scale,
+            .msaa = file.msaa,
+            .glow = file.glow,
             .shadow = file.shadow,
             .clutter = file.clutter,
             .view_range = file.view_range,
@@ -264,6 +277,9 @@ pub const Preferences = struct {
             .island_size = self.island_size,
             .quality = self.quality,
             .custom = self.custom,
+            .render_scale = self.render_scale,
+            .msaa = self.msaa,
+            .glow = self.glow,
             .shadow = self.shadow,
             .clutter = self.clutter,
             .view_range = self.view_range,
@@ -348,6 +364,8 @@ test "older presets populate detail controls and custom graphics survive restart
     var p = try Preferences.load(t.io, tmp.dir);
     try t.expectEqualDeep(Preferences{
         .quality = 2,
+        .glow = true,
+        .msaa = 1,
         .shadow = 2,
         .clutter = 2,
         .view_range = 2,
@@ -355,12 +373,23 @@ test "older presets populate detail controls and custom graphics survive restart
         .stats = true,
     }, p);
     p.custom = true;
+    p.quality = 0;
+    p.render_scale = 3;
+    p.msaa = 2;
     p.shadow = 0;
     p.clutter = 1;
     p.view_range = 3;
     p.night = 3;
     try p.save(t.io, tmp.dir);
     try t.expectEqualDeep(p, try Preferences.load(t.io, tmp.dir));
+    p.msaa = 3;
+    try t.expectError(error.InvalidQuality, p.save(t.io, tmp.dir));
+    p.preset(0);
+    try t.expect(p.render_scale == 1 and p.msaa == 0 and !p.glow);
+    p.render_scale = 4;
+    try t.expectError(error.InvalidQuality, p.save(t.io, tmp.dir));
+    p.preset(3);
+    try t.expect(p.render_scale == 2 and p.msaa == 2 and p.glow);
     p.surface = 4;
     try t.expectError(error.InvalidQuality, p.save(t.io, tmp.dir));
     p.preset(1);

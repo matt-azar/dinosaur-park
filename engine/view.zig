@@ -430,9 +430,10 @@ const Scene = struct {
             } else try sel.draw(&self.mesh, map);
         }
         self.ui.has_cursor = self.cursor != null;
+        const hud_start: u32 = @intCast(self.mesh.vertices.items.len);
         if (!self.overlay) self.ui.used = 0;
         if (self.overlay) try hud.render(&self.ui, &self.mesh, self.width, self.height, info, self.world, self.orbit, if (self.tools) |*t| t else null);
-        try self.renderer.draw(self.mesh.vertices.items, camera);
+        try self.renderer.draw(self.mesh.vertices.items, camera, hud_start, settings);
     }
 
     fn toggleEditor(self: *Scene, construction: bool) void {
@@ -725,7 +726,17 @@ const Scene = struct {
                 settings.preset(quality);
                 self.persist();
             },
-            inline .view_range, .clutter, .shadow, .surface, .night => |value, tag| {
+            .model_detail => |value| {
+                settings.custom = true;
+                settings.quality = value;
+                self.persist();
+            },
+            .glow => {
+                settings.custom = true;
+                settings.glow = !settings.glow;
+                self.persist();
+            },
+            inline .view_range, .clutter, .shadow, .surface, .night, .render_scale, .msaa => |value, tag| {
                 @field(settings, @tagName(tag)) = value;
                 if (tag != .night) settings.custom = true;
                 self.persist();
@@ -1465,6 +1476,7 @@ const Scene = struct {
         try self.renderer.readback(pixels);
         const loaded = sdl.SDL_GetTicksNS();
         if (self.models) |models| models.counts();
+        self.renderer.describe();
 
         // Time a complete draw through a GPU fence. The initial frame includes
         // shader compilation and lazy uploads. Keep both out of the mean.
@@ -1623,20 +1635,21 @@ const Scene = struct {
         self.ui.browser.park = 1;
         const Step = struct { action: hud.Action, name: []const u8 = "" };
         const steps = [_]Step{
-            .{ .action = .block, .name = "park" },                     .{ .action = .jump },                                 .{ .action = .build, .name = "build" },
-            .{ .action = .{ .select = 1 } },                           .{ .action = .hatch, .name = "hatch" },               .{ .action = .terrain, .name = "land" },
-            .{ .action = .close },                                     .{ .action = .advice, .name = "advice" },             .{ .action = .{ .topic = 1 } },
-            .{ .action = .journal },                                   .{ .action = .{ .key = 'g' }, .name = "visitors" },   .{ .action = .close },
-            .{ .action = .{ .key = 'j' }, .name = "staff" },           .{ .action = .close },                                .{ .action = .{ .key = 'f' }, .name = "finance" },
-            .{ .action = .close },                                     .{ .action = .menu, .name = "pause" },                .{ .action = .{ .page = .controls }, .name = "keys" },
-            .{ .action = .{ .rebind = 0 } },                           .{ .action = .reset },                                .{ .action = .{ .page = .settings } },
-            .{ .action = .{ .page = .graphics }, .name = "graphics" }, .{ .action = .{ .quality = 0 } },                     .{ .action = .stats },
-            .{ .action = .{ .shadow = 2 } },                           .{ .action = .{ .clutter = 2 } },                     .{ .action = .{ .surface = 0 } },
-            .{ .action = .{ .view_range = 1 } },                       .{ .action = .{ .night = 2 }, .name = "custom" },     .{ .action = .{ .quality = 3 } },
-            .{ .action = .{ .quality = 1 } },                          .{ .action = .{ .page = .settings } },                .{ .action = .{ .scale = 1.15 }, .name = "settings" },
-            .{ .action = .{ .page = .game } },                         .{ .action = .{ .file = .save_as }, .name = "save" }, .{ .action = .{ .file = .create } },
-            .{ .action = .quicksave },                                 .{ .action = .{ .file = .open }, .name = "load" },    .{ .action = .{ .file = .{ .export_save = 1 } } },
-            .{ .action = .{ .file = .back } },                         .{ .action = .close },
+            .{ .action = .block, .name = "park" },                     .{ .action = .jump },                               .{ .action = .build, .name = "build" },
+            .{ .action = .{ .select = 1 } },                           .{ .action = .hatch, .name = "hatch" },             .{ .action = .terrain, .name = "land" },
+            .{ .action = .close },                                     .{ .action = .advice, .name = "advice" },           .{ .action = .{ .topic = 1 } },
+            .{ .action = .journal },                                   .{ .action = .{ .key = 'g' }, .name = "visitors" }, .{ .action = .close },
+            .{ .action = .{ .key = 'j' }, .name = "staff" },           .{ .action = .close },                              .{ .action = .{ .key = 'f' }, .name = "finance" },
+            .{ .action = .close },                                     .{ .action = .menu, .name = "pause" },              .{ .action = .{ .page = .controls }, .name = "keys" },
+            .{ .action = .{ .rebind = 0 } },                           .{ .action = .reset },                              .{ .action = .{ .page = .settings } },
+            .{ .action = .{ .page = .graphics }, .name = "graphics" }, .{ .action = .{ .quality = 0 } },                   .{ .action = .stats },
+            .{ .action = .{ .render_scale = 3 } },                     .{ .action = .{ .msaa = 1 } },                      .{ .action = .glow },
+            .{ .action = .{ .model_detail = 1 } },                     .{ .action = .{ .shadow = 2 } },                    .{ .action = .{ .clutter = 2 } },
+            .{ .action = .{ .surface = 0 } },                          .{ .action = .{ .view_range = 1 } },                .{ .action = .{ .night = 2 }, .name = "custom" },
+            .{ .action = .{ .quality = 3 } },                          .{ .action = .{ .quality = 1 } },                   .{ .action = .{ .page = .settings } },
+            .{ .action = .{ .scale = 1.15 }, .name = "settings" },     .{ .action = .{ .page = .game } },                  .{ .action = .{ .file = .save_as }, .name = "save" },
+            .{ .action = .{ .file = .create } },                       .{ .action = .quicksave },                          .{ .action = .{ .file = .open }, .name = "load" },
+            .{ .action = .{ .file = .{ .export_save = 1 } } },         .{ .action = .{ .file = .back } },                  .{ .action = .close },
         };
         for (steps) |step| {
             if (step.action != .block) try self.pressButton(step.action);

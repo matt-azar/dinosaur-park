@@ -80,7 +80,9 @@ void main() {
             // Ray-plane intersection for the part outside the island. The
             // bed has already written depth everywhere inside the map.
             vec3 delta = ray * (cover.x / -ray.y);
-            vec3 sea = lake(worldXZ + delta.xz, 7.0, -delta, haze.rgb, material.y, material.z).rgb;
+            // Match the generator's four-meter ocean rim. Both sides use
+            // the same world-space shoals, independent of the map bounds.
+            vec3 sea = lake(worldXZ + delta.xz, 4.0, -delta, haze.rgb, material.y, material.z).rgb;
             pixel = vec4(applyHaze(sea, -delta, haze, cover.y), 1.0);
             return;
         }

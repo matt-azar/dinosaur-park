@@ -198,7 +198,7 @@ fn submit(scene: anytype, cam: ?gpu.Camera) !void {
     const prior = scene.renderer.models;
     defer scene.renderer.models = prior;
     if (cam == null) scene.renderer.models = null;
-    try scene.renderer.draw(scene.mesh.vertices.items, cam orelse backdrop.camera(1));
+    try scene.renderer.draw(scene.mesh.vertices.items, cam orelse backdrop.camera(1), 0, &scene.ui.settings);
 }
 
 pub fn loading(scene: anytype, progress: f32, message: Text) !void {

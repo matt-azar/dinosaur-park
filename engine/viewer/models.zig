@@ -27,15 +27,27 @@ const dinosaur_dir = "assets/models/";
 const Asset = struct {
     extent: data.Bounds,
     group: *draw.Group,
+    distant_tree: ?*draw.Group = null,
     rig: ?*const dino.Rig = null,
     person: people.Rig = .{},
 };
 
 const Fixed = struct {
-    group: *draw.Group,
+    asset: *const Asset,
+    distant: bool = false,
     instance: draw.Instance,
     sphere: bounds.Sphere,
     foliage: ?bounds.Foliage,
+
+    fn group(self: *Fixed, view: *const bounds.View) *draw.Group {
+        if (self.foliage) |tree| {
+            if (self.asset.distant_tree) |far| {
+                self.distant = tree.distant(view, self.sphere.center, self.distant);
+                if (self.distant) return far;
+            }
+        }
+        return self.asset.group;
+    }
 };
 
 const Person = struct {
@@ -174,6 +186,11 @@ pub const Library = struct {
             .rig = rig,
             .person = if (is_person) people.Rig.init(&model) else .{},
         };
+        if (std.mem.startsWith(u8, key, "environment/")) {
+            if (try @import("distant_trees.zig").reduce(upload.allocator(), model)) |far| {
+                asset.distant_tree = try self.batch.model(&far, maps);
+            }
+        }
         return asset;
     }
 
@@ -192,7 +209,7 @@ pub const Library = struct {
 
     fn permanent(self: *Library, asset: *Asset, instance: draw.Instance, foliage: ?bounds.Foliage) !void {
         try self.fixed.append(self.a, .{
-            .group = asset.group,
+            .asset = asset,
             .instance = instance,
             .sphere = bounds.Sphere.transformed(asset.extent, instance.world),
             .foliage = foliage,
@@ -269,13 +286,13 @@ pub const Library = struct {
                 const half = @min(48, (r + 2) / @max(0.12, direction[1]));
                 const center = geo.sub(obj.sphere.center, geo.mul(direction, half));
                 if (self.view.sees(.{ .center = center, .radius = r + half }))
-                    try obj.group.offscreen.append(self.a, obj.instance);
+                    try obj.group(&self.view).offscreen.append(self.a, obj.instance);
                 continue;
             }
             var instance = obj.instance;
             if (obj.foliage) |fo| instance.look[3] = fo.fade(cam.eye, focus, distance);
             if (quality < 1 and self.view.coverage(obj.sphere) < 0.002) continue;
-            try self.batch.place(obj.group, instance, obj.sphere, false);
+            try self.batch.place(obj.group(&self.view), instance, obj.sphere, false);
         }
         self.actor_start = self.batch.triangles;
     }

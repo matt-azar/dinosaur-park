@@ -43,7 +43,7 @@ comptime {
 }
 
 const Pass = enum { solid, glass, shadow };
-fn pipeline(device: *Device, color: Format, depth: Format, pass: Pass) !*Pipeline {
+fn pipeline(device: *Device, color: Format, depth: Format, pass: Pass, samples: sdl.SDL_GPUSampleCount) !*Pipeline {
     const glass = pass == .glass;
     const depth_only = pass == .shadow;
     const fragment: []const u8 = if (depth_only) &sdl.shadow_fragment else &sdl.model_fragment;
@@ -96,6 +96,7 @@ fn pipeline(device: *Device, color: Format, depth: Format, pass: Pass) !*Pipelin
             .num_vertex_attributes = attrs.len,
         },
         .primitive_type = sdl.SDL_GPU_PRIMITIVETYPE_TRIANGLELIST,
+        .multisample_state = .{ .sample_count = samples },
         .rasterizer_state = .{ .enable_depth_clip = true, .cull_mode = sdl.SDL_GPU_CULLMODE_NONE },
         .depth_stencil_state = .{
             .enable_depth_test = true,
@@ -158,6 +159,7 @@ pub const Batch = struct {
     solid: *Pipeline,
     glass: *Pipeline,
     caster: *Pipeline,
+    samples: sdl.SDL_GPUSampleCount = sdl.SDL_GPU_SAMPLECOUNT_1,
     shadow: sdl.SDL_GPUTextureSamplerBinding,
     shadow_format: Format,
     shadow_size: u32 = 0,
@@ -177,16 +179,16 @@ pub const Batch = struct {
     calls: u32 = 0,
 
     pub fn init(a: Allocator, device: *Device, color: Format, depth: Format) !Batch {
-        const solid = try pipeline(device, color, depth, .solid);
+        const solid = try pipeline(device, color, depth, .solid, sdl.SDL_GPU_SAMPLECOUNT_1);
         errdefer sdl.SDL_ReleaseGPUGraphicsPipeline(device, solid);
-        const glass = try pipeline(device, color, depth, .glass);
+        const glass = try pipeline(device, color, depth, .glass, sdl.SDL_GPU_SAMPLECOUNT_1);
         errdefer sdl.SDL_ReleaseGPUGraphicsPipeline(device, glass);
         const usage = sdl.SDL_GPU_TEXTUREUSAGE_SAMPLER | sdl.SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET;
         const format: Format = if (sdl.SDL_GPUTextureSupportsFormat(device, sdl.SDL_GPU_TEXTUREFORMAT_D32_FLOAT, sdl.SDL_GPU_TEXTURETYPE_2D, usage))
             sdl.SDL_GPU_TEXTUREFORMAT_D32_FLOAT
         else
             sdl.SDL_GPU_TEXTUREFORMAT_D16_UNORM;
-        const caster = try pipeline(device, color, format, .shadow);
+        const caster = try pipeline(device, color, format, .shadow, sdl.SDL_GPU_SAMPLECOUNT_1);
         errdefer sdl.SDL_ReleaseGPUGraphicsPipeline(device, caster);
         var sampling = sdl.SDL_GPUSamplerCreateInfo{
             .min_filter = sdl.SDL_GPU_FILTER_LINEAR,
@@ -242,6 +244,20 @@ pub const Batch = struct {
         sdl.SDL_ReleaseGPUSampler(self.device, self.clamped);
         sdl.SDL_ReleaseGPUGraphicsPipeline(self.device, self.solid);
         sdl.SDL_ReleaseGPUGraphicsPipeline(self.device, self.glass);
+    }
+
+    /// Color and depth in the park pass must agree. The sun has its own
+    /// single-sample depth target, independent of the view.
+    pub fn setSamples(self: *Batch, color: Format, depth: Format, samples: sdl.SDL_GPUSampleCount) !void {
+        if (self.samples == samples) return;
+        const solid = try pipeline(self.device, color, depth, .solid, samples);
+        errdefer sdl.SDL_ReleaseGPUGraphicsPipeline(self.device, solid);
+        const glass = try pipeline(self.device, color, depth, .glass, samples);
+        sdl.SDL_ReleaseGPUGraphicsPipeline(self.device, self.solid);
+        sdl.SDL_ReleaseGPUGraphicsPipeline(self.device, self.glass);
+        self.solid = solid;
+        self.glass = glass;
+        self.samples = samples;
     }
 
     /// A successful upload transfers texture ownership to the batch. The

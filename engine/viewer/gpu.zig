@@ -1,4 +1,4 @@
-//! Persistent park geometry, instanced models, streamed overlays and HUD. The screen and the readback test share the same render pass.
+//! Persistent park geometry, instanced models, streamed overlays and HUD. The screen and the readback test share the same frame path.
 const std = @import("std");
 pub const sdl = @import("sdl");
 pub const Camera = @import("types.zig").Camera;
@@ -20,7 +20,7 @@ const buffer = @import("gpu_buffer.zig");
 const failure = buffer.failure;
 const Batch = @import("model_gpu.zig").Batch;
 
-fn makePipeline(device: *Device, color: Format, depth: Format, shadows: bool) !*Pipeline {
+fn makePipeline(device: *Device, color: Format, depth: ?Format, shadows: bool, samples: sdl.SDL_GPUSampleCount) !*Pipeline {
     const fragment: []const u8 = if (shadows) &sdl.ground_fragment else &sdl.park_fragment;
     const vs = sdl.SDL_CreateGPUShader(device, &.{
         .code = &sdl.park_vertex,
@@ -58,9 +58,10 @@ fn makePipeline(device: *Device, color: Format, depth: Format, shadows: bool) !*
         },
         .primitive_type = sdl.SDL_GPU_PRIMITIVETYPE_TRIANGLELIST,
         .rasterizer_state = .{ .enable_depth_clip = true, .cull_mode = sdl.SDL_GPU_CULLMODE_NONE },
+        .multisample_state = .{ .sample_count = samples },
         .depth_stencil_state = .{
-            .enable_depth_test = true,
-            .enable_depth_write = true,
+            .enable_depth_test = depth != null,
+            .enable_depth_write = depth != null,
             .compare_op = sdl.SDL_GPU_COMPAREOP_LESS_OR_EQUAL,
         },
         .target_info = .{
@@ -74,23 +75,84 @@ fn makePipeline(device: *Device, color: Format, depth: Format, shadows: bool) !*
                 .alpha_blend_op = sdl.SDL_GPU_BLENDOP_ADD,
             } },
             .num_color_targets = 1,
-            .has_depth_stencil_target = true,
-            .depth_stencil_format = depth,
+            .has_depth_stencil_target = depth != null,
+            .depth_stencil_format = depth orelse sdl.SDL_GPU_TEXTUREFORMAT_INVALID,
         },
     }) orelse return failure("Pipeline creation failed");
 }
 
-fn target(device: *Device, width: u32, height: u32, format: Format) !*Texture {
-    if (width == 0 or height == 0 or @as(u64, width) * height > std.math.maxInt(u32) / 4)
-        return error.InvalidDimensions;
+const Samples = sdl.SDL_GPUSampleCount;
+const single = sdl.SDL_GPU_SAMPLECOUNT_1;
+const Preference = @import("preferences.zig").Preferences;
+const Post = @import("post.zig").Post;
+
+fn target(device: *Device, width: u32, height: u32, format: Format, usage: sdl.SDL_GPUTextureUsageFlags, samples: Samples) !*Texture {
+    if (width == 0 or height == 0 or @as(u64, width) * height > std.math.maxInt(u32) / 4) return error.InvalidDimensions;
     return sdl.SDL_CreateGPUTexture(device, &.{
         .format = format,
-        .usage = if (format == color_format) sdl.SDL_GPU_TEXTUREUSAGE_COLOR_TARGET else depth_usage,
+        .usage = usage,
         .width = width,
         .height = height,
         .layer_count_or_depth = 1,
         .num_levels = 1,
+        .sample_count = samples,
     }) orelse return failure("Render target allocation failed");
+}
+
+const Viewport = struct {
+    width: u32,
+    height: u32,
+    samples: Samples,
+    fxaa: bool,
+    composite: bool,
+
+    fn select(renderer: *const Renderer, pref: *const Preference) Viewport {
+        const scale: u32 = @as(u32, pref.render_scale) + 2;
+        const samples = renderer.sample_modes[pref.msaa];
+        return .{
+            .width = @max(1, (renderer.width * scale + 2) / 4),
+            .height = @max(1, (renderer.height * scale + 2) / 4),
+            .samples = samples,
+            .fxaa = pref.msaa != 0 and samples == single,
+            .composite = scale != 4 or pref.glow or pref.msaa != 0,
+        };
+    }
+};
+
+/// The default Medium path still renders directly into the swapchain.
+/// Effects and scaled views use a sampled texture before the native-size HUD.
+const Targets = struct {
+    view: Viewport,
+    depth: *Texture,
+    color: ?*Texture = null,
+    multi: ?*Texture = null,
+
+    fn init(renderer: *const Renderer, view: Viewport) !Targets {
+        const device = renderer.device;
+        const w = view.width;
+        const h = view.height;
+        const z = try target(device, w, h, renderer.depth_format, depth_usage, view.samples);
+        var result = Targets{ .view = view, .depth = z };
+        errdefer result.deinit(device);
+        const usage = sdl.SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
+        if (view.composite) result.color = try target(device, w, h, renderer.color_format, usage | sdl.SDL_GPU_TEXTUREUSAGE_SAMPLER, single);
+        if (view.samples != single) result.multi = try target(device, w, h, renderer.color_format, usage, view.samples);
+        return result;
+    }
+
+    fn deinit(self: Targets, device: *Device) void {
+        sdl.SDL_ReleaseGPUTexture(device, self.depth);
+        if (self.color) |image| sdl.SDL_ReleaseGPUTexture(device, image);
+        if (self.multi) |image| sdl.SDL_ReleaseGPUTexture(device, image);
+    }
+};
+
+fn selectSamples(device: *Device, color: Format, depth: Format) [3]Samples {
+    var choices: [3]Samples = @splat(single);
+    for ([_]Samples{ sdl.SDL_GPU_SAMPLECOUNT_2, sdl.SDL_GPU_SAMPLECOUNT_4 }, 1..) |n, i| {
+        choices[i] = if (sdl.SDL_GPUTextureSupportsSampleCount(device, color, n) and sdl.SDL_GPUTextureSupportsSampleCount(device, depth, n)) n else choices[i - 1];
+    }
+    return choices;
 }
 
 fn begin(device: *Device) !*Commands {
@@ -222,7 +284,10 @@ pub const Renderer = struct {
     color_format: Format,
     models: ?*Batch = null,
     offscreen: ?*Texture,
-    depth: *Texture,
+    targets: ?Targets = null,
+    sample_modes: [3]Samples,
+    post: ?Post = null,
+    overlay: ?*Pipeline = null,
     depth_format: Format,
     width: u32,
     height: u32,
@@ -244,12 +309,10 @@ pub const Renderer = struct {
             sdl.SDL_GPU_TEXTUREFORMAT_D32_FLOAT
         else
             sdl.SDL_GPU_TEXTUREFORMAT_D16_UNORM;
-        const pipeline = try makePipeline(device, color, depth, false);
+        const pipeline = try makePipeline(device, color, depth, false, single);
         errdefer sdl.SDL_ReleaseGPUGraphicsPipeline(device, pipeline);
         const hud = try uploadAtlas(device);
         errdefer releaseAtlas(device, hud);
-        const z = try target(device, width, height, depth);
-        errdefer sdl.SDL_ReleaseGPUTexture(device, z);
         return .{
             .device = device,
             .window = window,
@@ -258,9 +321,9 @@ pub const Renderer = struct {
             .color_format = color,
             .width = width,
             .height = height,
-            .depth = z,
+            .sample_modes = selectSamples(device, color, depth),
             .depth_format = depth,
-            .offscreen = if (window == null) try target(device, width, height, color) else null,
+            .offscreen = if (window == null) try target(device, width, height, color, sdl.SDL_GPU_TEXTUREUSAGE_COLOR_TARGET, single) else null,
         };
     }
 
@@ -271,7 +334,9 @@ pub const Renderer = struct {
         self.park.deinit(self.device);
         self.moving.deinit(self.device);
         if (self.offscreen) |image| sdl.SDL_ReleaseGPUTexture(self.device, image);
-        sdl.SDL_ReleaseGPUTexture(self.device, self.depth);
+        if (self.targets) |t| t.deinit(self.device);
+        if (self.post) |*post| post.deinit();
+        if (self.overlay) |overlay| sdl.SDL_ReleaseGPUGraphicsPipeline(self.device, overlay);
         if (self.ground) |ground| sdl.SDL_ReleaseGPUGraphicsPipeline(self.device, ground);
         sdl.SDL_ReleaseGPUGraphicsPipeline(self.device, self.pipeline);
         if (self.window) |window| sdl.SDL_ReleaseWindowFromGPUDevice(self.device, window);
@@ -300,9 +365,38 @@ pub const Renderer = struct {
         self.patches = patches;
     }
 
-    pub fn draw(self: *Renderer, moving: []const Vertex, camera: Camera) !void {
+    fn configure(self: *Renderer, settings: *const Preference) !Targets {
+        const view = Viewport.select(self, settings);
+        if (self.targets) |t| if (std.meta.eql(t.view, view)) return t;
+        const next = try Targets.init(self, view);
+        errdefer next.deinit(self.device);
+        if (view.composite) {
+            if (self.post == null) self.post = try Post.init(self.device, self.color_format);
+            if (self.overlay == null) self.overlay = try makePipeline(self.device, self.color_format, null, false, single);
+        }
+        const old = if (self.targets) |t| t.view.samples else single;
+        if (old != view.samples) {
+            const replacement = try makePipeline(self.device, self.color_format, self.depth_format, false, view.samples);
+            sdl.SDL_ReleaseGPUGraphicsPipeline(self.device, self.pipeline);
+            self.pipeline = replacement;
+            if (self.ground) |ground| sdl.SDL_ReleaseGPUGraphicsPipeline(self.device, ground);
+            self.ground = null;
+        }
+        if (self.targets) |t| t.deinit(self.device);
+        self.targets = next;
+        return next;
+    }
+
+    pub fn describe(self: *const Renderer) void {
+        const view = (self.targets orelse return).view;
+        std.debug.print("VIEW scene={d}x{d} output={d}x{d} samples={d} fxaa={} composite={}\n", .{
+            view.width, view.height, self.width, self.height, @as(u32, 1) << @intCast(view.samples), view.fxaa, view.composite,
+        });
+    }
+
+    pub fn draw(self: *Renderer, moving: []const Vertex, camera: Camera, hud_start: u32, settings: *const Preference) !void {
         const cmd = try begin(self.device);
-        self.record(cmd, moving, camera) catch |err| {
+        self.record(cmd, moving, camera, hud_start, settings) catch |err| {
             // SDL forbids canceling after a swapchain image has been acquired.
             _ = sdl.SDL_SubmitGPUCommandBuffer(cmd);
             return err;
@@ -311,35 +405,35 @@ pub const Renderer = struct {
         self.rendered = true;
     }
 
-    fn record(self: *Renderer, cmd: *Commands, moving: []const Vertex, camera: Camera) !void {
+    fn record(self: *Renderer, cmd: *Commands, moving: []const Vertex, camera: Camera, hud_start: u32, settings: *const Preference) !void {
         var color = self.offscreen;
         if (self.window) |window| {
             var w: u32 = 0;
             var h: u32 = 0;
             if (!sdl.SDL_WaitAndAcquireGPUSwapchainTexture(cmd, window, &color, &w, &h)) return failure("Acquiring swapchain failed");
             if (color == null) return; // Minimized.
-            if (w != self.width or h != self.height) {
-                const z = try target(self.device, w, h, self.depth_format);
-                sdl.SDL_ReleaseGPUTexture(self.device, self.depth);
-                self.depth = z;
-                self.width = w;
-                self.height = h;
-            }
+            self.width = w;
+            self.height = h;
         }
+        const frame = try self.configure(settings);
         try self.moving.upload(self.device, cmd, moving);
         if (self.models) |batch| {
-            if (self.ground == null) self.ground = try makePipeline(self.device, self.color_format, self.depth_format, true);
+            if (self.ground == null) self.ground = try makePipeline(self.device, self.color_format, self.depth_format, true, frame.view.samples);
+            try batch.setSamples(self.color_format, self.depth_format, frame.view.samples);
             try batch.upload(cmd);
             try batch.cast(cmd, camera);
         }
         const sky = camera.sky;
         const pass = sdl.SDL_BeginGPURenderPass(cmd, &.{
-            .texture = color,
+            .texture = frame.multi orelse frame.color orelse color,
             .clear_color = .{ .r = sky[0], .g = sky[1], .b = sky[2], .a = 1 },
             .load_op = sdl.SDL_GPU_LOADOP_CLEAR,
-            .store_op = sdl.SDL_GPU_STOREOP_STORE,
+            .store_op = if (frame.multi != null) sdl.SDL_GPU_STOREOP_RESOLVE else sdl.SDL_GPU_STOREOP_STORE,
+            .resolve_texture = frame.color,
+            .cycle = frame.view.composite,
+            .cycle_resolve_texture = frame.multi != null,
         }, 1, &.{
-            .texture = self.depth,
+            .texture = frame.depth,
             .clear_depth = 1,
             .load_op = sdl.SDL_GPU_LOADOP_CLEAR,
             .store_op = sdl.SDL_GPU_STOREOP_DONT_CARE,
@@ -380,8 +474,26 @@ pub const Renderer = struct {
             sdl.SDL_BindGPUFragmentSamplers(pass, 0, &self.hud, 1);
             sdl.SDL_PushGPUVertexUniformData(cmd, 0, &camera, @sizeOf(Camera));
         } else self.park.drawRange(pass, self.water_start, self.park.count - self.water_start);
-        self.moving.draw(pass);
-        sdl.SDL_EndGPURenderPass(pass);
+        if (frame.color) |image| {
+            self.moving.drawRange(pass, 0, hud_start);
+            sdl.SDL_EndGPURenderPass(pass);
+            const final = sdl.SDL_BeginGPURenderPass(cmd, &.{
+                .texture = color,
+                .load_op = sdl.SDL_GPU_LOADOP_DONT_CARE,
+                .store_op = sdl.SDL_GPU_STOREOP_STORE,
+            }, 1, null) orelse return failure("Compositing failed");
+            self.post.?.draw(cmd, final, image, settings.glow, frame.view.fxaa);
+            if (hud_start != self.moving.count) {
+                sdl.SDL_BindGPUGraphicsPipeline(final, self.overlay.?);
+                sdl.SDL_BindGPUFragmentSamplers(final, 0, &self.hud, 1);
+                sdl.SDL_PushGPUVertexUniformData(cmd, 0, &camera, @sizeOf(Camera));
+                self.moving.drawRange(final, hud_start, self.moving.count - hud_start);
+            }
+            sdl.SDL_EndGPURenderPass(final);
+        } else {
+            self.moving.draw(pass);
+            sdl.SDL_EndGPURenderPass(pass);
+        }
     }
 
     /// Synchronous, only for offscreen checks. Rows start at the upper left.

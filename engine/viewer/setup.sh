@@ -82,6 +82,7 @@ fi
 for ext in vert frag; do
     glslc -O -Werror "shaders/park.$ext" -o "$work/$ext.spv"
     glslc -O -Werror "shaders/model.$ext" -o "$work/model.$ext.spv"
+    glslc -O -Werror "shaders/post.$ext" -o "$work/post.$ext.spv"
 done
 glslc -O -Werror -DRECEIVE_SHADOWS shaders/park.frag -o "$work/ground.frag.spv"
 glslc -O -Werror shaders/shadow.frag -o "$work/shadow.frag.spv"
@@ -91,6 +92,8 @@ pub const park_vertex align(4) = @embedFile("vert.spv").*;
 pub const park_fragment align(4) = @embedFile("frag.spv").*;
 pub const model_vertex align(4) = @embedFile("model.vert.spv").*;
 pub const model_fragment align(4) = @embedFile("model.frag.spv").*;
+pub const post_vertex align(4) = @embedFile("post.vert.spv").*;
+pub const post_fragment align(4) = @embedFile("post.frag.spv").*;
 pub const ground_fragment align(4) = @embedFile("ground.frag.spv").*;
 pub const shadow_fragment align(4) = @embedFile("shadow.frag.spv").*;
 ZIG

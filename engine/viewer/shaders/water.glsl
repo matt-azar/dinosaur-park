@@ -32,7 +32,12 @@ vec4 lake(vec2 p, float bed, vec3 toEye, vec3 horizon, float seconds, float qual
     vec3 reflection = reflect(-v,n);
     float fresnel = pow(1.0 - clamp(dot(n,v),0.0,1.0), 3.0);
     vec3 color = mix(shallows, jade, smoothstep(0.1,2.6,depth));
-    color = mix(color, deep, smoothstep(1.6,6.0,depth));
+    float seaBed = depth;
+    if (depth > 2.6) {
+        float shoal = cloudNoise(p*0.012 + vec2(7.0, -1.7));
+        seaBed += smoothstep(2.6, 4.0, depth) * (2.35 - 3.3 * shoal);
+    }
+    color = mix(color, deep, smoothstep(1.6,6.0,seaBed));
     color *= 1.0 + 0.14*(wash-0.5) + fade*(0.035*a + 0.022*b);
     vec3 sky = skyGradient(reflection, horizon);
     color = mix(color, sky, 0.10 + 0.46*fresnel);
@@ -40,7 +45,7 @@ vec4 lake(vec2 p, float bed, vec3 toEye, vec3 horizon, float seconds, float qual
     float shine = solar.w * pow(max(0.0,dot(reflection,sun)),38.0);
     color = mix(color, cream, 0.22*shine + 0.26*stroke);
     color *= mix(vec3(0.48,0.61,0.81),vec3(1.0),solar.w);
-    float opacity = 0.46 + 0.34*smoothstep(0.0,0.65,depth) + 0.19*smoothstep(0.65,3.0,depth);
+    float opacity = 0.46 + 0.34*smoothstep(0.0,0.65,depth) + 0.20*smoothstep(0.65,3.0,depth);
     opacity = mix(opacity,1.0,0.74*fresnel);
 
     // Broken strokes run parallel to the shore, with a second, fainter

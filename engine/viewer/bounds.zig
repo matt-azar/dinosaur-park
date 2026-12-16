@@ -124,16 +124,27 @@ pub const Foliage = struct {
     base: Vec,
     height: f32,
     radius: f32,
+    stagger: f32 = 1,
 
     pub fn from(row: @import("scenery.zig").Row) ?Foliage {
         return switch (row.kind) {
             .conifer, .broadleaf, .cycad, .giant => .{
                 .base = .{ row.x, row.y, row.z },
                 .height = row.height,
+                .stagger = 0.9 + 0.2 / 255.0 * @as(f32, @floatFromInt(std.hash.int(@as(u32, @bitCast(row.yaw))) & 255)),
                 .radius = @max(row.width, row.depth) * 0.5,
             },
             else => null,
         };
+    }
+
+    /// Use the unrotated span so detail is independent of tree orientation.
+    /// Spread changes over a band and keep the current mesh for small reversals.
+    pub fn distant(self: Foliage, view: *const View, center: Vec, was_far: bool) bool {
+        const limit: f32 = if (view.quality < 1) 0.16 else if (view.quality < 2) 0.11 else if (view.quality < 3) 0.075 else 0.05;
+        const size = view.coverage(.{ .center = center, .radius = @max(self.height * 0.5, self.radius) });
+        const hysteresis: f32 = if (was_far) 1.08 else 0.92;
+        return size < limit * self.stagger * hysteresis;
     }
 
     pub fn fade(self: Foliage, eye: Vec, target: Vec, distance: f32) f32 {
@@ -227,4 +238,14 @@ test "distant skin drops collapsed triangles while retaining joint and UV bounda
     verts[4].uv[0] = 0.5;
     const mesh = data.Model{ .vertices = &verts, .indices = &.{ 0, 1, 2, 1, 2, 3, 0, 2, 4 }, .min = @splat(0), .max = @splat(1), .surfaces = &.{} };
     try t.expectEqualSlices(u32, &.{ 0, 2, 3, 0, 2, 4 }, try reducedIndices(arena.allocator(), &mesh));
+}
+
+test "distant foliage holds its detail through small camera reversals" {
+    const orbit = @import("camera.zig").Orbit{ .target = @splat(0), .extent = 600, .distance = 80, .yaw = 0, .pitch = 0 };
+    const view = View.from(orbit.camera(1));
+    const tree: Foliage = .{ .base = @splat(0), .height = 8, .radius = 3 };
+    try std.testing.expect(!tree.distant(&view, @splat(0), false));
+    try std.testing.expect(tree.distant(&view, @splat(0), true));
+    try std.testing.expect(tree.distant(&view, .{ 0, 0, -30 }, false));
+    try std.testing.expect(!tree.distant(&view, .{ 0, 0, 30 }, true));
 }
