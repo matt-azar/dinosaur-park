@@ -245,19 +245,6 @@ Suits: Codex
 
 Matt, 2026-12-16 01:01 UTC: "The crown of the sequoia sits too low on its trunk. The crown should also be thicker. The way it looks now seems more like what it should look like when slightly overgrazed." The sequoia is codex-25's third giant (`tools/environment/foliage.py`, `prompts.json`, `docs/art-direction.md`, `docs/handoffs/living-paleoart.md` item 27). Raise the crown to sit high on a long clear trunk, as a mature giant sequoia's does, and make it dense and full. Keep the browsed and dying looks clearly thinner than the healthy one (`docs/concepts/reserve.md`, trees browsed to death), and keep its near, far and baked views matching. Within the art caps (about $24.74 of $50 spent per `living-paleoart.md`; log any spend there). Before and after shots from above and at walking height, `--rendercount` and `framecost` within noise. Tests: repeat bake, import, quick tier, `scenerytest`. Handoff: a section in `docs/handoffs/living-paleoart.md` is enough.
 
-### item-35 · a Dinosaur Park boot screen instead of Godot's
-State: done 2026-12-15 (last work commit 031a49a) · Codex@dellpc
-Suits: Codex
-
-Matt, 2026-12-15 23:24 UTC: "replace the Godot engine screen at startup with a customized Dinosaur Park screen". `project.godot` sets no boot splash, so the engine's logo shows. Paint a Dinosaur Park boot screen in the Living Paleoart style (`docs/art-direction.md`: palette, plate paper, the title's lettering as the title screen has it; fal within the caps if it helps) and set the `application/boot_splash/*` settings (image, background color, show image, how it scales and filters; check the names against Godot 4.7). It must hand over cleanly to the loading screen and the title (`docs/main-menu.md`: same background color, no flash of another color between them), look right at common window sizes and aspect ratios, and ship in every export: desktop (`docs/desktop-build.md`; test a built Linux export, never `build.sh --push`) and web (`docs/web-build.md`; the page's own loading screen shows the same image, so check it there and keep the zip within itch's limits). Files: `project.godot`, the image under `assets/`, and the docs (`docs/main-menu.md`, `docs/art-direction.md` where the look is listed). Tests: import, quick tier, `titletest`, `titleweb`. Shots of the boot screen and the hand-over in the handoff: `docs/handoffs/boot-screen.md`. Added by the coordinator.
-
-### item-34 · the showcase park tidied for four-cell roads
-State: done 2026-12-15 (last work commit 5dfdd92) · Codex@dellpc
-Needs: gpu
-Suits: Codex
-
-Matt, 2026-12-15 23:22 UTC: "After the roads are widened, have an agent fix anything in the Showcase park that needs to be adjusted to look good with the new roads." This is his approval to edit `assets/parks/showcase.json` for this. Start from item-33's Left (what its loader left narrow or odd in the showcase). Make every road four wide where the park allows, and fix what the wider roads crowd or cut: bends and junctions, bridges and overpasses, bus stops, gates, buildings facing roads, paths and crossings, trees and scenery at the verges. Keep the layout and character he built (no new attractions, no moved exhibits beyond what the roads force), and keep it free of storyline progress (his standing rule, `docs/main-menu.md`). Work the way `docs/main-menu.md` describes for the showcase, in game or by a script, and save it as an ordinary save. Before and after shots of the whole park from above and of each changed spot at walking height, on `dellpc` under `gpu.lock`. Put them in `~/Videos/dinopark-playtest/<your name>/showcase-roads/` there, and list them in the handoff. Tests: quick tier plus `run_all.sh -k "^(titletest|titleweb|slotweb|nativeshow|threadguests|menutest) "`, and `--asweb --showcase --speed=4 --simtest=8000` must print `LEDGER PASS` and no deaths. Do not rebuild the browser zip. Handoff: `docs/handoffs/showcase-roads.md`. Added by the coordinator.
-
 ### item-43 · more variety in the ordinary trees
 State: open
 Needs: gpu (shots and frame cost on `dellpc`), fal (within the caps)
@@ -270,13 +257,6 @@ State: open
 Suits: Grok Build
 
 Matt, 2026-12-16 01:01 UTC: "The Safari Tour tracks need work. They look ugly when they're not placed in a straight line." Tour track is two cells wide (`docs/concepts/movement.md`, tour track): its ruts follow the cells (the way code's `other` bits), so turns and diagonals show steps and corners. Make track turn and run on the diagonal in smooth curves, drawn and driven, through the same bend code roads use (`bendCode`, `isBend`, `bend_center` in `native/src/ground.zig` and `ParkMap`, as item-33 leaves it), with the track's own width and radius as parameters, not a second curve system (`docs/principles.md` principle 7). The tour jeeps follow the curve (`track_point`, `tour_route`). Cover track bridges, crossings with roads and paths, and junctions or loops the player can build. Old parks' track gets the curves on load with nothing stored, as roads do. Shots before and after of a turn, an S-bend, a diagonal run and a loop, from above and from a jeep. Tests: import, quick tier, `movetest`, `bridgetest`, the tour tests (`docs/testing-flags.md`), the full suite. `TICKS` before and after (jeeps drive a new line): coordinator review from the diffs. Handoff: `docs/handoffs/track-curves.md`.
-
-### item-29 · Ask Dave: a full update and improvement pass
-State: done 2026-12-15 (last work commit 034ca2f7) · Codex@cloud-2df1
-Suits: anyone
-
-Matt, 2026-12-15 21:12 UTC: "a comprehensive update/improvement pass on the ask Dave feature" (how it works: `docs/dave.md`). Audit first, ranked in the handoff: answers that are stale or wrong against today's game (much was added since the classifier was trained: reserve, survival, missions, marketing, lodges and shifts, security, gates, feeders and food in kg, interiors, renamed buildings), questions a player would ask that he misreads or answers poorly (write a new held-out set, since `FRESH` has been seen), the question box itself (focus, Esc, "Show me", how an answer reads), and the text style in `CLAUDE.md` (American spelling, no semicolons, "carnivore", direct and short, "he" for one guest). Then fix and improve: intents, patterns and names in `tools/dave/questions.py`, the `_a_<intent>` answers in `scripts/dave.gd` reading every figure from the game at that moment, retrain with `build.py`, `--asktest`. Report accuracy before and after on `TESTS`, `FRESH` and the new set. A change to how it plays (what Dave may do for the player, new buttons, a language model) goes under Left as Matt's pick, not built. Files: `scripts/{dave.gd,dave_brain.gd,manager.gd,manager_test.gd}`, the ask row in `scripts/ui/hud.gd`, `tools/dave/`, `assets/dave/head.bin` (`words.bin` only if new words need `embed.py`), `docs/dave.md`. Handoff: `docs/handoffs/ask-dave.md`. Added by the coordinator.
-- Added 2026-12-15 23:17 UTC, for the agent holding this item: Matt, 23:16 UTC, asked for this at the end of the grayed-out explanatory text in the Ask Dave box, word for word: `(Dave is an AI chatbot and can make mistakes)`. The grayed text is the box's placeholder (`Hud._ask_row`, `_ask_edit.placeholder_text`, now "Ask Dave about the park..."). Add his words at its end exactly, with the name from `Manager.NAME`, and make sure the whole line still fits the box at every UI scale.
 
 ### item-10 · three new missions
 State: done 2026-12-15 (last work commit b9ae25bf) · Codex@cloud-35d9
@@ -296,13 +276,6 @@ Brief and handoff: `docs/handoffs/engine-overhead.md` (written for Grok Build; i
 State: done 2026-12-15 (last work commit 7390be84) · Codex@mjapc
 
 Handoff file: `docs/handoffs/ui-rebuild-spikes.md`. `docs/perf/zig-todo.md`, "UI": the Manager window's refresh spikes, and a HUD spike near frame 300 with no window open (18.8 ms instrumented, 6.8 ms headless), are windows rebuilt from scratch. Update them in place, as codex-8 did for the Dinosaurs window. Files: `scripts/ui/hud.gd` and the window code it calls (check `ACTIVE.md`). Measure the spike headless before and after (`--framecost`, `tools/profile/instrument.py`). Tests: quick tier, `hovertest`, `scrolltest`, `menutest`, the whole suite at the end. Tick `zig-todo.md`'s UI section off.
-
-### item-12 · the rest of the model tooling review
-State: done 2026-12-15 (last work commit 83fc4c33) · Codex@mjapc
-Suits: Codex
-
-**The tooling (Matt, 2026-12-15 16:08 UTC: "have codex look through our tooling for things that could be improved, especially related to tooling used for creating, rigging, and animating models. Give it the freedom to make entirely new tools if the current ones are inadequate").** Review the tools in `tools/` with weight on the model pipeline: `tools/environment/` (fal `generate.py` and `model.py`, `prepare.py`, `fit.py`, `rebake.py`, `foliage.py`, `clean.py`, `office_props.py`), `tools/rigging/` (`rig.py`, `check.tscn`), `tools/people/`, `tools/blender/`, and how animation is authored in code (`DinoModel`, `docs/models.md`). From what you hit tonight and what you find (steps done by hand, fragile scripts, missing checks, slow loops, tools that could not do what an asset needed), write a ranked review in `docs/tooling-review.md`, then fix or rebuild the worst first: you may make entirely new tools where the current ones are inadequate (say why, keep the old one only while something still needs it, one implementation in the end). Keep the outputs the game loads the same unless a change is the point, and prove it (re-bake a known asset and compare). Python through `uv run --with ...`; nothing that needs Matt's screen or `mjapc`; fal stops as above. Several `codex-N` tasks as you see fit, then back to the audit list. Put `docs/handoffs/test-hygiene.md` (the objects every `--rendercount` run leaks at exit, and `dinotest` failing under load) in the tooling batch: it is tooling you use every task.
-What is done is in `docs/tooling-review.md` (codex-39 to codex-44); take the next items it ranks.
 
 ### item-13 · Living Paleoart: the next batch from the audit list
 State: done 2026-12-15 (last work commit 0a0d983) · Codex@dellpc
@@ -419,11 +392,6 @@ Needs: gpu
 Suits: Codex
 
 Continue Matt's even-quality pass with entry 7 of `docs/art-direction.md`. Check the bus stop, shelter and cleaning hut at walking height and from above on Low and Medium. Give their plain panels, openings and heavy trim the small details that read at those distances. Keep the working park well maintained. Start with `assets/environment/{bus_stop,shelter,cleaning_hut}.*`, preserve footprints, entrances and distant models, and keep the bake repeatable in `tools/environment/`. Refresh affected build pictures. Check repeat bake, import, quick, scenerytest, interiortest, icontest, framecost, rendercount and the locked full suite. Document the sources in `docs/concepts/building-art.md`, any fal spend in `docs/handoffs/living-paleoart.md` and the comparisons in `docs/handoffs/service-exteriors.md`. Added by Codex@dellpc, 2026-12-15.
-
-### item-28 · read-only checks for spoken dialog
-State: done 2026-12-15 (last work commit 7a16f710) · Codex@cloud-35d9
-
-Matt asked for additional cloud work. Speech checks currently rewrite the runtime index, ignore stale recipes and silently accept unknown clip names. Make the check read-only, compare the index and manifest with the dialog, and share clip selection including staff stories with the transcription tool. Cover missing and corrupt clips and bad selectors with temporary fixtures. Test against the shipped library without changing audio or downloading models. Files: `tools/speech/{build.py,catalog.py,verify.py,test_speech.py,manifest.json,README.md}`. Handoff: `docs/handoffs/speech-checks.md`.
 
 ### item-39 · port the swimming water survey to Zig
 State: done 2026-12-15 (last work commit 81b1cc10) · Codex@cloud-35d9

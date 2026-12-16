@@ -153,6 +153,8 @@ repeat from a fresh texture. A missing or changed fit stops a clean-only
 or pack-only invocation. Check offline with
 `uv run --offline python tools/environment/test_resume.py`.
 
+In the item-12 offline test, two attempts after a submission interruption made one POST. Nine malformed pack inputs left the old resource intact. The next tree fit still needs a clearance sheet checked against the path in play. Dense sources were unavailable for the offline run.
+
 Original finding follows. A new reference can leave an old mesh in place, and a new mesh can leave old fit JSON. `--redo fit` can replace a JPEG while [clean.py](../tools/environment/clean.py) still remembers its name in `cleaned.json`. Even `--redo clean` omits the cleaner’s `--force`.
 
 Record input and output hashes and fit options in the stage. Invalidate dependent results when their inputs change. Stop for explicit selection before a paid regeneration. Clean only a fresh uncleaned image, once. Keep a queue receipt for interrupted jobs and bound the polling time. Today `generate.call` retries submissions as well as reads, and `run` polls indefinitely. An ambiguous submission needs reconciliation before paying again.
@@ -215,3 +217,9 @@ Original finding follows. The [people recipe](../tools/people/README.md) goes fr
 Check all twelve source masks and mesh identities before writing any output, reject the destination as a source and show marked eye positions on a front portrait. Rebuild twice from clean inputs, compare PNGs and run `tools/test/run_all.sh -j 4 -k peopletest`. Check seated and walking faces at conversation distance.
 
 [tools/blender/build.py](../tools/blender/build.py) describes production paths in its header but writes to `export/procedural-models`. Its [species definitions](../tools/blender/dinos.py) and [sculpting helpers](../tools/blender/lib.py) serve experiments. Correct the header and direct production work to [the model notes](models.md). Keep one production rig builder.
+
+## 7. Trust the result of a test run
+
+Codex on dellpc (codex-44, 2026-12-15) made RenderCount free its off-tree Benchmark on exit. Check all six views with `./play --verbose -- --rendercount --rcquick --preset=1 --nohud` under the GPU lock. The suite rejects ObjectDB leaks and resources still in use even after PASS. Codex@mjapc (item-12) also made the first test view share the clone's `.godot` cache. A private import had stranded 295 MiB and left the clone without its class cache.
+
+`dinotest` measures both ReleaseFast livestock loops on the calling thread, then restores the thread count. It checks mean thread CPU time below 20 ms crowded and 8 ms in normal play, using elapsed time if the counter is unavailable or stalls. With `FAST=1 taskset -c 0 tools/test/run_all.sh -j 3 -k '^(dinotest|nativetest|nativeshow) '`, 1,000 animals took 11.663 and 0.724 ms CPU per step against 35.524 and 1.924 ms elapsed. Alone the CPU means were 10.527 and 0.654 ms. Check individual hitches separately. Releasing all animals at one spot still produced a 1.19 s step even alone.

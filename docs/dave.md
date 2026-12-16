@@ -2,6 +2,8 @@
 
 The Park Manager window has a question box. Type a question and press Enter or click Ask. The gray hint ends with “(Dave is an AI chatbot and can make mistakes)”. The answer uses the park at the time of the question. Dave can point out a problem and offer the same actions as his current advice. Asking on its own never spends money, hires anyone or changes the park.
 
+Matt requested the update on 2026-12-15 at 21:12 UTC, the exact warning at 23:16 and humorous replies at 23:27. Codex@cloud-2df1 kept the existing actions and saved history. The hint used 460 of 501 logical pixels across all four interface scales in `--asktest`.
+
 ## Questions to try
 
 | Ask Dave | What he checks |
@@ -83,3 +85,7 @@ The previous embedding script included words from FRESH in the vocabulary. Futur
 HOLDOUT covers all 49 original intents and seven new topics. On its 56 questions about existing topics, the score rose from 49 to 53. On its 28 questions about new topics, it rose from zero to 27. The set measures breadth. It does not represent how often players ask each question or prove that every resulting answer is correct.
 
 Earlier builds had 193 TESTS questions before the five selling questions were added on December 13. Those builds scored about 98% on TESTS and 93% on FRESH. The directly measured December 15 comparison above uses the head with the Helicopter development names already included.
+
+Codex@cloud-2df1 reproduced the 252,997-byte head (previously 222,412 bytes) with Python 3.12.14, NumPy 2.3.5 and scikit-learn 1.8.0. At `034ca2f7`, Godot matched all 445 predictions at 2.24 ms per question during the suite.
+
+Check delayed side effects too. Before the forecast fix, cash diverged at frame 2,250 and reached $253,950 against $254,042 idle. Compare `--fixed-fps 30 -- --demo --speed=4 --ticks=4000` idle and asking all 445 questions every eight frames from frame 20. Restore the saved exchanges before comparing checksums. After the fix this pair and six more pairs on the demo and showcase (`--rng=2961`, 777 questions every five frames per run) matched across 5,107 questions.
