@@ -818,7 +818,8 @@ func _view_test() -> void:
 			g.thirst = 0.0
 			g.bladder = 0.0
 			g.energy = 1.0
-			if g.state == Visitor.S.USE and not s["gain"].has(g.activity):
+			# One guest can visit a shop while the other is still on the deck.
+			if g.state == Visitor.S.USE and (g._goal_building == s["tower"] or g._goal_building == s["door"]) and not s["gain"].has(g.activity):
 				s["gain"][g.activity] = [g.excitement, -1.0]
 			# Up there they are seen, standing on the deck itself.
 			if g.state == Visitor.S.USE and g.on_deck != null and not g.hidden:
