@@ -48,6 +48,7 @@ A run the watcher started has nobody watching it and nobody to answer a question
    - fal spend past $25 in one item, or past $50 in all for the art identity. The running total is in `docs/handoffs/living-paleoart.md`.
    - Benchmarks and other runs on `mjapc`, unless he says otherwise.
    - A change to how the game looks or plays that none of Matt's asks covers. His asks are quoted in the docs and in this file. The Living Paleoart style guide and its audit list cover the look, and making something work as its doc says needs no ask.
+   - In the standalone engine this bullet does not apply (Matt, 2026-12-16 17:17 UTC): changes there are the agent's call, listed in `docs/engine-changes.md` for Matt's veto. Dropping a feature the Godot game has still waits for him.
 
    Everything else: decide, do it, and write the call under **Choices made**.
 6. **One branch, `dev`.** No other branches, no pull requests. Rebase onto the latest `dev` right before each push, and push each working stage, not one big push at the end.
@@ -113,6 +114,7 @@ Hints for `Suits:` and for the items you add, not assignments. The coordinator r
   - The intent: the game looks as good as it can while it holds 60 fps on `dellpc` (Medium, mainly in first person) and 30 fps on Low on `mjapc`, with one cohesive identity, Living Paleoart (`docs/art-direction.md`).
   - Matt, 2026-12-15 01:26 UTC: "I generally want a lot of attention to small details. There's a lot of variation in the quality of certain objects. For example fish and most building interiors look like they were drawn by children." So the bar is even quality: nothing the player can see may sit far below the best of it (the giant trees and the new buildings are his examples of good). After his named asks, the weakest visible things come first (the audit list).
   - Keep the budget in the style guide's "What every preset keeps" (measure with `--framecost` and `--rendercount`), and a contact sheet of before and after pictures for each visible change in `~/.cache/dinopark-agents/shots/<item id>/`.
+  - The engine (Matt, 2026-12-16 17:15 UTC: "I want the engine to eventually replace godot completely"; 17:17 UTC: "I want codex to have the freedom to make the game better at its discretion rather than constraining it to fit the current game"). The standalone Zig engine is the game's future and Codex leads it. Where Codex judges the engine's design better than the Godot game's, the engine's wins, and Codex may redesign mechanics it thinks are weak. Guardrails: no feature the current game has is dropped without Matt's say; every deliberate change from how the Godot game looks or plays goes in `docs/engine-changes.md` in the push that makes it, so Matt can veto it; shared low-level Zig (map, routes, rows, spatial index, RNG, jobs) stays one copy in `native/src`. The picks in `docs/handoffs/zig-overlap.md` are Codex's to make, logged the same way. Codex orders the engine's items (item-76) and writes new ones as it goes.
 - **Grok Build**: the simulation, saves, performance and the native library, bugs, tests and the tools around them. Matt, 2026-12-15 06:48 UTC: "Continue porting hotspots to zig (and anything else that can be practically ported -- I still want to incrementally make more and more of the engine our own)".
   - The intent: the game behaves as its docs say, runs the same on every machine and at every preset, and holds the frame-rate targets in `CLAUDE.md`. The 1% low counts as much as the mean.
   - Keep `TICKS` before and after for any change to the simulation (identical for a pure port or speed-up). Keep figures before and after for performance: headless `--framecost`, and on `dellpc` the benchmark under the GPU lock. Keep a test that fails before a fix and passes after.
@@ -120,9 +122,9 @@ Hints for `Suits:` and for the items you add, not assignments. The coordinator r
 
 ## Backlog
 
-Ranked, top first (coordinator, 2026-12-15 19:00 UTC). Ids `item-N` and the older `pool-N` are all one list. Through December 16 the highest issued IDs were `item-74` and `pool-8`. Completed work is indexed in the [area docs](README.md).
+Ranked, top first (coordinator, 2026-12-15 19:00 UTC). Ids `item-N` and the older `pool-N` are all one list. Through December 16 the highest issued IDs were `item-84` and `pool-8`. Completed work is indexed in the [area docs](README.md).
 
-**One Zig simulation, not two** (Matt, 2026-12-16 16:39 UTC): the standalone engine (`engine/`) is no longer grown as a second copy of the simulation. Add no new engine-only simulation items after Codex's own ten-step plan (item-73, staff and vehicles, and item-74, models and skeletal animation, its last step; Matt, 16:44 UTC: let Codex finish its list). Its simulation code will move into the game's native library (`native/src`), so one Zig implementation serves the game and the standalone host, and the game then takes over Zig pieces one at a time behind tests (economy and guest decisions first; Godot keeps drawing, the interface and sound). Those merge and swap items are written once the map of where the two Zig copies overlap (`docs/handoffs/zig-overlap.md`) has been reviewed with Matt. Until then, new Zig simulation work goes into `native/src`.
+**The engine replaces Godot** (Matt, 2026-12-16 17:15 and 17:17 UTC, superseding the 16:39 UTC "one Zig simulation" hold): the standalone Zig engine (`engine/`) will eventually replace Godot completely, and Codex has discretion to make the game better rather than match the current one. The guardrails are in Codex's mandate above and in `docs/engine-changes.md`. The engine's items follow item-73 and item-74 (both continue as Codex writes them); Codex sequences them in item-76. The shipped Godot game keeps working on `dev` until then, and moving it onto engine code is optional, wherever it helps.
 
 ### item-74 · real 3D models and skeletal animation in the standalone engine
 State: claimed 2026-12-16 · Codex@cloud-6d6f
@@ -139,6 +141,69 @@ Done when:
 - `docs/zig-engine.md` and `engine/README.md` say how models are found, loaded and animated.
 
 Handoff in `docs/handoffs/engine-models.md`.
+
+### item-75 · the engine's tests in run_all.sh and CI
+State: open
+Suits: anyone
+
+Goal: every test of the standalone engine runs with the game's suite, so a change to `native/src` or `engine/` that breaks the engine fails the suite and the nightly CI. Today the engine's Zig tests (`engine/run.sh test`, about 277) and `engine/check.sh` on fresh demo and showcase captures run only by hand. Add them to `tools/test/run_all.sh` (a table line or a step, whatever fits its design: they need Zig, which `tools/setup.sh` installs, and a capture, which needs Godot) and to `.github/workflows/tests.yml` if `run_all.sh` alone does not cover it. Keep the quick tier quick: the engine's unit tests may join it if they take seconds, `check.sh` goes in the full suite. Headless only: no SDL3 window, the viewer check stays optional.
+
+Done when `run_all.sh` lists the engine tests and fails when one fails (try it once with a deliberately broken assertion, not pushed), CI runs them (`gh api repos/matt-azar/dinosaur-park/commits/<sha>/check-runs` after a manual run, or note that the next nightly run will), and `CLAUDE.md` Testing and `docs/zig-engine.md` name the new lines. Handoff not needed if it is one commit.
+
+### item-76 · what the engine needs to replace Godot, in order
+State: open
+Suits: Codex
+
+Goal: a complete, ordered plan to make the engine the whole game. Write `docs/engine-parity.md`: every feature of the Godot game (walk the `docs/concepts/` files, `docs/main-menu.md`, `docs/sound.md`, `docs/dave.md`, the modes, settings and presets, keys, saves) with where the engine stands (done, partial, missing) and the item that brings it. This list is the guardrail that nothing is dropped. Then order items 77 to 84 below as Codex judges best (rewrite, split or merge them, set their `State:` lines, open the first ones), and add items for what the list finds that they miss: Dave's questions and advice, the story and staff dialog, achievements, the title and loading screens, settings and key rebinding, players' Godot saves loading in the engine, and the performance targets in `CLAUDE.md`. Done when the parity list covers every concept doc and each missing feature has an item.
+
+### item-77 · engine: rendering and lighting
+State: waiting on item-76 (Codex orders it)
+Suits: Codex
+Needs: gpu (for the frame-rate checks; the work itself runs in the cloud)
+
+Goal: the engine draws the park at the Living Paleoart standard (`docs/art-direction.md`) at least as well as the Godot game: painted terrain and surfaces, sky and sun, ambient and haze, shadows, water, foliage and grass, people and animals, buildings and their interiors, levels of detail and culling for the whole map, the graphics presets. It holds the targets in `CLAUDE.md` (60 fps on `dellpc` at Medium, 30 on Low on `mjapc`; `mjapc` runs are Matt's, rule 5). fal spend follows rule 5.
+
+### item-78 · engine: the interface
+State: waiting on item-76 (Codex orders it)
+Suits: Codex
+
+Goal: the whole interface of the game in the engine: the HUD, the dock and its windows, the build menu with pictures and hover cards, tools and previews, the inspector, the minimap, adviser cards, the Esc menu and its tabs, text and fonts, UI scale, the journal and conversations. Living Paleoart's interface theme applies.
+
+### item-79 · engine: sound
+State: waiting on item-76 (Codex orders it)
+Suits: Codex
+
+Goal: everything `docs/sound.md` covers plays in the engine: synthesized sounds, ambience, music, speech clips with their voice limits, positional sound and culling, and the sound settings.
+
+### item-80 · engine: walk mode and the owner
+State: waiting on item-76 (Codex orders it)
+Suits: Codex
+
+Goal: the owner in the engine as `docs/concepts/owner.md` describes: walk mode in first and third person, talking to people, swimming, viewing decks and stairs, driving, the helicopter (flying and its gun), the measure tool, and the animated owner model.
+
+### item-81 · engine: survival
+State: waiting on item-76 (Codex orders it)
+Suits: Codex
+
+Goal: survival as `docs/concepts/survival.md` describes, in the engine: the owner as prey, the rifle and stealth, hunger and thirst, injuries, living off the land (axe, fires, huts, the cabin, snares, fruit, meat), inventory slots, the survival HUD, nights and cold.
+
+### item-82 · engine: missions and exercises
+State: waiting on item-76 (Codex orders it)
+Suits: Codex
+
+Goal: every mission and exercise in `docs/concepts/game-modes.md` plays in the engine, the animal missions (playing as the rex and the pig) included.
+
+### item-83 · engine: the nature reserve
+State: waiting on item-76 (Codex orders it)
+Suits: Codex
+
+Goal: the nature reserve of `docs/concepts/reserve.md` runs in the engine: herds and packs, grazing and browse, hunting, rivals, breeding and nests, traits, records, fish and flight, scavengers, at the reserve's scale (1,500 animals).
+
+### item-84 · engine: desktop and web builds
+State: waiting on item-76 (Codex orders it)
+Suits: Codex
+
+Goal: the engine builds as a game players can download: Linux, Windows and macOS (`docs/desktop-build.md`'s channels and limits) and a browser build (`docs/web-build.md`: the itch.io size limits, and the web never constrains the desktop game). Uploads and `--push` wait for Matt (rule 5).
 
 ### item-73 · Zig staff and vehicle simulation
 State: done 2026-12-16 (last work commit 1751126c) · Codex@cloud-6d6f
