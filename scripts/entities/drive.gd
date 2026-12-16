@@ -1461,7 +1461,7 @@ func _near_enough(route: Array[Vector3]) -> bool:
 
 ## A driver already lined up with a gate must hold that line until clear.
 func _can_turn() -> bool:
-	return not gates if _bus else _repair and _gate_mid == Vector2.INF and _lost > 0.0
+	return not gates if _bus else (_repair or owner is Medic) and _gate_mid == Vector2.INF and _lost > 0.0
 
 
 ## Held up by a fence (`_fenced`, or the route line in `_on_rails`): plans a
