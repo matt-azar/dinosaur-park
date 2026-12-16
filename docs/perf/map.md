@@ -1,5 +1,7 @@
 # The native map (workstream F)
 
+The [standalone executable](../zig-engine.md) can now rebuild the map and run new dinosaur, vehicle and bus searches from a park capture. The search scratch and returned path belong to one search object per map and worker. Dispose of that object before replacing the map.
+
 The park's map as the native library holds it: the ground, what lies on each cell, the fences and the regions. It is part of the one native `World` (`native/src/world.zig`), so a kernel asks it in Zig and never through the script.
 
 | File | What |

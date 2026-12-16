@@ -1,5 +1,7 @@
 # Should Dinosaur Park have its own engine?
 
+**Update, December 16, 2026.** The [standalone executable](zig-engine.md) now loads a settled park, rebuilds the native map, runs new A* searches and advances guest batches at 15 Hz. [Build and capture instructions](../engine/README.md) cover the current tool. The smaller programs below remain useful to isolate a single calculation.
+
 Matt asked for a starting plan on 2026-12-14. The time limits and decision thresholds below are suggestions. [Terrain queries now run in standalone Zig](#1-run-one-park-calculation-outside-godot). The [GPU measurements](#is-the-forest-test-worth-running) found too little time in the forest to justify building a viewer for it.
 
 **Start with one island, two camera paths and one simulation calculation.** Can we run existing park code without Godot? Can we draw the same forest materially faster at the same quality? Decide each question separately. A successful test earns one more experiment. Godot remains the shipping engine throughout.

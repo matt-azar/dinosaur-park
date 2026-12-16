@@ -1,5 +1,7 @@
 # Standalone terrain replay
 
+For the full park capture, shared map, routes and guest simulation, see [the standalone executable](../../engine/README.md). The tools below exercise individual calculations.
+
 Build from the project root with Zig 0.17.1. Only [replay.zig](replay.zig), [edges.zig](edges.zig) and the game's [height_field.zig](../../native/src/height_field.zig) enter the executable. These commands use Bash on Linux x86-64 and keep outputs outside the project.
 
 ```bash

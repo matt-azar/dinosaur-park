@@ -1,5 +1,7 @@
 # Guests as rows (workstream C)
 
+[Standalone replay](../zig-engine.md) uses this same guest kernel with owned storage. It preserves row IDs, party links, route progress and the captured traffic. The checks cover the needs, step and index passes. Visitor decisions still belong to the game.
+
 Part of the performance pass of 2026-12-12 (`docs/perf-overhaul-plan.md`, workstream C). A guest's numbers live in a row of the native library, and the loops over every guest run there, on the simulation tick. Decisions stay in GDScript and run only for the guests a loop names.
 
 ## Rules for every thread
