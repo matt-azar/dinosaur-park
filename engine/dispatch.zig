@@ -20,7 +20,7 @@ pub fn team(task: records.Task) ?Role {
     return switch (task) {
         .medical => .medic,
         .security => .security,
-        .repair, .inspect => .maintenance,
+        .repair, .inspect, .mend => .maintenance,
         .care => .ranger,
         else => null,
     };
@@ -47,6 +47,7 @@ fn patient(s: *Simulation, o: *const Order) ?*@import("visitor_records.zig").Par
 }
 
 fn target(s: *Simulation, o: *const Order) ?i32 {
+    if (o.work.task == .mend and !@import("operation_fence.zig").needed(s, o.work.lot)) return null;
     if (o.work.subject) |h| {
         const e = s.population.?.registry.get(h) orelse return null;
         if (h.kind == .dinosaur and s.population.?.herd.kernel.dinoRow(h.index).has(park.spatial.DEAD | park.spatial.GONE | park.spatial.CARRIED)) return null;
@@ -164,12 +165,18 @@ fn concludeAs(s: *Simulation, id: u32, success: bool, guard: ?records.Handle) !v
             const rates = &s.catalog.?.data().settings;
             const amount: u32 = switch (o.work.task) {
                 .repair => rates.fix_cost,
+                .mend => rates.repair_cost,
                 .care => rates.treat_cost,
                 else => 0,
             };
+            if (o.work.task == .mend) {
+                try s.economy.?.lifetime.check(.{ .category = .staff_work, .amount = amount });
+                if (!try @import("operation_fence.zig").mend(s, o.work.lot)) return concludeAs(s, id, false, null);
+            }
             try charge(s, amount, false);
             switch (o.work.task) {
                 .medical => stats.treated += 1,
+                .mend => s.ops.mended += 1,
                 .security => stats.resolved += 1,
                 .inspect => stats.inspections += 1,
                 .repair => {
@@ -269,8 +276,8 @@ fn arrive(s: *Simulation, a: *Actor) !void {
     }
     d.phase = .working;
     const duration: u32 = switch (o.work.task) {
-        .repair => 12,
-        .care => 10,
+        .repair => 6,
+        .care, .mend => 4,
         .security => 8,
         .inspect => 5,
         else => unreachable,
@@ -356,31 +363,49 @@ fn breakdowns(s: *Simulation) !void {
     }
 }
 
-// As in Staff._assign, a job outside the garage's reach remains open.
-// Never reserve a building or hold up the rest of the queue for it.
+// Staff._maintenance_jobs. An existing work order claims an edge until
+// completion or cancellation. A manual repair while en route costs only once.
+fn nextFence(s: *Simulation, ids: []const u32) ?operations.Dispatch {
+    outer: for (ids) |id| {
+        for (s.ops.orders.items) |o| {
+            if (o.work.task == .mend and o.work.lot == id) continue :outer;
+        }
+        return .{ .task = .mend, .lot = id };
+    }
+    return null;
+}
+
+fn nextRepair(s: *Simulation) !?operations.Dispatch {
+    const office = &s.ops;
+    try office.fences.refresh(s);
+    if (nextFence(s, office.fences.gaps.items)) |urgent| return urgent;
+    for (s.buildings.rows.items) |e| {
+        if (!e.broken or office.repairing(e.id)) continue;
+        if (@import("building_site.zig").workAccess(&park.world.get().map, e.definition(s.catalog.?.data()), e.site) >= 0)
+            return .{ .task = .repair, .lot = e.id };
+    }
+    return nextFence(s, office.fences.damaged.items);
+}
+
 fn maintenance(s: *Simulation) !void {
     const office = &s.ops;
-    if (office.checked_graph != s.input.graph_version) {
-        office.unreachable_routes.clearRetainingCapacity();
-        office.checked_graph = s.input.graph_version;
-    }
     for (office.actors.items) |*a| {
         const d = &a.duty;
         if (d.post.role != .maintenance or d.phase != .idle or d.base < 0 or d.until > s.time.tick or shifts.reliefDue(s, a)) continue;
         if (office.orders.items.len >= records.max_orders or office.stats.next_order == std.math.maxInt(u32)) break;
-        for (s.buildings.rows.items) |e| {
-            if (!e.broken or office.repairing(e.id)) continue;
-            const tile = @import("building_site.zig").access(&park.world.get().map, e.definition(s.catalog.?.data()), e.site);
-            if (tile < 0) continue;
-            const key = [2]i32{ d.base, tile };
-            if (office.unreachable_routes.contains(key)) continue;
-            if (!try path(s, a, tile)) {
-                if (office.unreachable_routes.count() < 4096) try office.unreachable_routes.put(s.allocator, key, {});
-                continue;
-            }
-            const id = try operations.request(s, .{ .task = .repair, .lot = e.id });
-            assign(s, office.request(id).?, a, tile);
-            break;
+        const req = try nextRepair(s) orelse break;
+        const id = try operations.request(s, req);
+        const o = office.request(id).?;
+        const tile = o.work.cell;
+        const driving = try path(s, a, tile);
+        assign(s, o, a, tile);
+        if (!driving) {
+            // Vehicle._process_ranger sends the crew by boat for isolated
+            // fences. They work beside inaccessible venues. Leave the truck
+            // parked rather than relocating it through walls.
+            d.phase = .working;
+            d.until = s.time.tick + @as(u64, if (req.task == .mend) 8 else 6) * HZ;
+            o.helped = true;
         }
     }
 }

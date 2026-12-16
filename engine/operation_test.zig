@@ -208,3 +208,32 @@ test "wear and closure survive a restart and contractors charge for the complete
     try t.expectError(error.NoBrokenBuildings, s.submit(.{ .contract = 6 }));
     try ops.validate(s);
 }
+
+test "a workshop closes a breach before a shop repair, across a save, and bills each job once" {
+    var f = try Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    const fence = @import("operation_fence.zig");
+    var rng = park.rng.at(33, 1, s.time.tick, 0x616765);
+    try @import("edit.zig").strike(s, &rng, 3000);
+    s.buildings.rows.items[s.buildings.index(6).?].broken = true;
+    try s.ops.fences.refresh(s);
+    try t.expectEqual(1, s.ops.fences.gaps.items.len);
+    const edge = s.ops.fences.gaps.items[0];
+    while (s.ops.orders.items.len < 2 and s.time.tick < 1200) try s.step();
+    try t.expectEqual(2, s.ops.orders.items.len);
+    try t.expectEqual(.mend, s.ops.orders.items[0].work.task);
+    try t.expectEqual(.repair, s.ops.orders.items[1].work.task);
+    try t.expectError(error.AlreadyDispatched, s.submit(.{ .contract = 6 }));
+    const saved = try s.checkpoint(t.allocator);
+    defer t.allocator.free(saved);
+    s.deinit();
+    s.* = try sim.Simulation.init(try Capture.parse(saved), t.allocator);
+    try t.expect(fence.needed(s, edge));
+    while ((s.ops.mended == 0 or s.ops.stats.repaired == 0) and s.time.tick < 2900) try s.step();
+    try t.expect(!fence.needed(s, edge));
+    try t.expect(!s.buildings.get(6).?.broken);
+    try t.expectEqual(1, s.ops.mended);
+    try t.expectEqual(130, s.ops.stats.work_cost);
+    try ops.validate(s);
+}

@@ -18,7 +18,7 @@ trap 'rm -rf -- "$tmp"' EXIT
 "$exe" commands "$tmp/island" "$here/examples/operations.json" 1100 --save "$tmp/start" >"$tmp/build"
 plan=$here/examples/dispatch.json
 "$exe" commands "$tmp/start" "$plan" 17461 --threads 1 --save "$tmp/end" >"$tmp/full"
-"$exe" commands "$tmp/start" "$plan" 350 --threads 1 --save "$tmp/1450" >"$tmp/both"
+"$exe" commands "$tmp/start" "$plan" 250 --threads 1 --save "$tmp/1350" >"$tmp/both"
 # Maintenance, care, ambulance, bus, safari and shift changes.
 # Guest choices change with the catalog. Interrupt a real departure.
 ride=$(python3 - "$tmp/full" <<'PY'
@@ -28,7 +28,7 @@ with open(sys.argv[1]) as log:
                if e["kind"] == "tour_started" and 2890 <= e["tick"] < 7300))
 PY
 )
-last=1450
+last=1350
 for tick in 1590 2310 2890 "$ride" 7301 18561; do
     "$exe" verify "$tmp/$last" | grep -F 'checkpoint round trip'
     "$exe" operations "$tmp/$last" >"$tmp/$last.work"
@@ -107,7 +107,7 @@ orders = {e["value"]: e["detail"] for e in run if e["kind"] == "requested"}
 assert set(orders.values()) == {"repair", "inspect", "care", "medical", "security"}
 for order, task in orders.items():
     assert sum(e["kind"] == "work_done" and e["value"] == order and e["detail"] == task for e in run) == 1
-assert {o["task"] for o in rows("1450.work", "ORDER")} == {"repair", "inspect"}
+assert {o["task"] for o in rows("1350.work", "ORDER")} == {"repair", "inspect"}
 assert next(rows("1590.work", "ORDER"))["task"] == "care"
 assert seats("2310.work", "medic") == 2
 aboard = seats("2890.work", "bus")

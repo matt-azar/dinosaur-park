@@ -271,9 +271,10 @@ fn damageFence(s: *Simulation, edge: fence.Edge, damage: f32) !void {
     } else {
         var draft = try Draft.init(s);
         defer draft.deinit();
-        edge.hp(&draft.grid).* = 0;
+        edge.hp(&draft.grid).* = @import("operation_fence.zig").destroyed;
         try draft.install(s, &s.buildings, true);
     }
+    s.ops.fences.graph = null;
     s.events.emit(.{
         .tick = s.time.tick,
         .kind = if (hp > damage) .fence_damaged else .fence_broken,

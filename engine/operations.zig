@@ -72,6 +72,11 @@ pub fn request(s: *Simulation, req: Dispatch) !u32 {
     var party: u32 = 0;
     var limit: u64 = @import("economy.zig").dayTicks(s.catalog.?.data());
     switch (req.task) {
+        .mend => {
+            const fences = @import("operation_fence.zig");
+            if (req.subject != null or !fences.needed(s, req.lot)) return error.InvalidDispatch;
+            tile = fences.cell(req.lot, @intCast(park.world.get().map.n)).?;
+        },
         .repair, .inspect, .security => {
             if (req.subject != null) return error.InvalidDispatch;
             const e = s.buildings.get(req.lot) orelse return error.NoSuchBuilding;
@@ -87,7 +92,11 @@ pub fn request(s: *Simulation, req: Dispatch) !u32 {
                 // riders finish the tour or hotel guests keep their rooms.
                 if (!e.broken and (s.visits.activeAt(e.id) or s.ops.held(e.id))) return error.BuildingInUse;
             }
-            tile = @import("building_site.zig").access(&park.world.get().map, b, e.site);
+            const site = @import("building_site.zig");
+            tile = if (req.task == .repair and e.broken)
+                site.workAccess(&park.world.get().map, b, e.site)
+            else
+                site.access(&park.world.get().map, b, e.site);
             if (tile < 0) return error.InaccessibleBuilding;
         },
         .medical, .care => {
@@ -171,6 +180,7 @@ pub fn inspect(s: *const Simulation, out: *std.Io.Writer) !void {
         }
     }
     try out.writeByte('\n');
+    try out.print("MAINTENANCE mended={d} patched={d} contracted={d}\n", .{ office.mended, office.billed.patches, office.contracted });
     for (std.enums.values(payroll.Role)) |role| {
         try out.print("STAFF role={s} staffed={d} capacity={d} wage={d} permanent={}\n", .{
             @tagName(role), bill.filled.get(role), bill.capacity.get(role), role.wage(s.catalog.?.data()), role.permanent(),

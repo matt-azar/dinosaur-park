@@ -88,6 +88,9 @@ fn order(s: *Simulation, o: *const records.Order) !void {
         const p = s.visits.party(o.party) orelse return error.InvalidDispatch;
         if (o.work.lot != 0 or p.idAt(h) == null or p.phase != .assisted) return error.InvalidDispatch;
         try party(s, p, carrier);
+    } else if (o.work.task == .mend) {
+        const cell = @import("operation_fence.zig").cell(o.work.lot, @intCast(@import("park").world.get().map.n)) orelse return error.InvalidDispatch;
+        if (o.work.subject != null or o.party != 0 or o.work.cell != cell) return error.InvalidDispatch;
     } else if (o.work.task == .care) {
         const h = o.work.subject orelse return error.InvalidDispatch;
         if (h.kind != .dinosaur or !s.population.?.registry.contains(h) or o.party != 0 or o.work.lot != 0) return error.InvalidDispatch;
@@ -104,8 +107,8 @@ fn account(s: *Simulation) !void {
     if (billed.fixes > stats.repaired or billed.treatments > stats.care) return error.InvalidWorkTotals;
     const work = @as(u128, stats.repaired - billed.fixes) * 100 + @as(u128, stats.care - billed.treatments) * 75 +
         @as(u128, billed.fixes) * rates.fix_cost + @as(u128, billed.treatments) * rates.treat_cost +
-        @as(u128, billed.patches) * rates.repair_cost + @as(u128, s.ops.contracted) * rates.contractor_cost;
-    const done = @as(u128, stats.treated) + stats.inspections + stats.repaired + stats.care + stats.resolved;
+        (@as(u128, billed.patches) + s.ops.mended) * rates.repair_cost + @as(u128, s.ops.contracted) * rates.contractor_cost;
+    const done = @as(u128, stats.treated) + s.ops.mended + stats.inspections + stats.repaired + stats.care + stats.resolved;
     if (stats.treated > stats.cases or stats.resolved > stats.incidents or stats.late > stats.changes or
         stats.bus_staff > stats.boardings or stats.safari_guests > 6 * @as(u128, stats.tours) or
         done + stats.canceled + stats.expired + s.ops.orders.items.len + 1 != stats.next_order or

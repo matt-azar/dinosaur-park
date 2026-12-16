@@ -19,7 +19,7 @@ pub const Edge = struct {
         return @intCast(e.x | e.z << 12 | @as(usize, @intFromBool(e.axis == .z)) << 24);
     }
 
-    fn decode(key: i64) Edge {
+    pub fn decode(key: i64) Edge {
         return .{ .axis = if (key >> 24 == 0) .x else .z, .x = @intCast(key & 0xfff), .z = @intCast((key >> 12) & 0xfff) };
     }
 
@@ -35,12 +35,12 @@ pub const Edge = struct {
         return &(if (e.axis == .x) g.hp_h else g.hp_v)[e.index(g.h.n)];
     }
 
-    fn kind(e: Edge, g: *const Grid) *u8 {
+    pub fn kind(e: Edge, g: *const Grid) *u8 {
         return &(if (e.axis == .x) g.kind_h else g.kind_v)[e.index(g.h.n)];
     }
 
     // Omit the outside neighbor on the four map borders.
-    fn cells(e: Edge, n: usize) [2]?usize {
+    pub fn cells(e: Edge, n: usize) [2]?usize {
         const line = if (e.axis == .x) e.z else e.x;
         const i = e.z * n + e.x;
         const stride = if (e.axis == .x) n else 1;
@@ -200,7 +200,7 @@ pub fn apply(grid: *Grid, tool: Tool, axis: Axis, x: usize, z: usize, length: us
                 if (standing) continue;
                 try e.check(grid, contains(grid.hand, e.id()));
             },
-            .remove_fence => if (!standing) return error.NoFence,
+            .remove_fence => if (e.hp(grid).* == 0) return error.NoFence,
             .gate => {
                 if (!standing) return error.NoFence;
                 if (e.gate(grid)) return error.GateAlreadyExists;

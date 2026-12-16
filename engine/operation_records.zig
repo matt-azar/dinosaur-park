@@ -28,6 +28,7 @@ pub const Task = enum {
     care,
     medical,
     security,
+    mend,
 };
 pub const Phase = enum {
     idle,
@@ -42,7 +43,7 @@ pub const Phase = enum {
 
 pub const Assignment = struct {
     task: Task = .patrol,
-    lot: u32 = 0,
+    lot: u32 = 0, // A packed fence edge ID for mend, a building ID otherwise.
     cell: i32 = -1,
     subject: ?Handle = null,
     order: u32 = 0,
@@ -181,14 +182,13 @@ pub const Office = struct {
     reserved_rooms: []u16 = &.{},
     guest_rooms: usize = 0,
     stations: std.ArrayList(Station) = .empty,
-    // Static truck routes depend on the two cells and the current map.
-    unreachable_routes: std.AutoHashMapUnmanaged([2]i32, void) = .empty,
-    checked_graph: ?u64 = null,
+    fences: @import("operation_fence.zig").Cache = .{},
     stats: Totals = .{},
     // Earlier saves used flat repair and ranger rates. Count only work
     // invoiced at catalog rates so the historical ledger stays exact.
     billed: Charges = .{},
     contracted: u64 = 0,
+    mended: u64 = 0,
 
     vacancies: payroll.Counts = .initFill(0),
     actors: std.ArrayList(Actor) = .empty,
@@ -212,7 +212,7 @@ pub const Office = struct {
         a.free(self.reserved_rooms);
         self.clearStations(a);
         self.stations.deinit(a);
-        self.unreachable_routes.deinit(a);
+        self.fences.deinit(a);
         self.orders.deinit(a);
         self.rides.deinit(a);
         self.tickets.deinit(a);
@@ -227,7 +227,7 @@ pub const Office = struct {
         return null;
     }
     pub fn changed(self: *const Office) bool {
-        return self.stats.hired != 0 or self.stats.next_order != 1 or self.billed.any() or self.contracted != 0;
+        return self.stats.hired != 0 or self.stats.next_order != 1 or self.billed.any() or self.contracted != 0 or self.mended != 0;
     }
     pub fn at(self: *const Office, lot: u32, slot: u8) ?*Actor {
         const key = (@as(u64, lot) << 8) | slot;
@@ -250,7 +250,7 @@ pub const Office = struct {
             const d = &worker.duty;
             if (d.post.lot == lot and d.occupied()) return true;
         }
-        for (self.orders.items) |work| if (work.work.lot == lot) return true;
+        for (self.orders.items) |work| if (work.work.task != .mend and work.work.lot == lot) return true;
         return false;
     }
     pub fn repairing(self: *const Office, lot: u32) bool {
@@ -284,6 +284,10 @@ pub const Office = struct {
         if (self.billed.any()) {
             try w.writeAll("BILL");
             try codec.put(w, self.billed);
+        }
+        if (self.mended != 0) {
+            try w.writeAll("MEND");
+            try w.writeInt(u64, self.mended, .little);
         }
         if (self.contracted != 0) {
             try w.writeAll("FIRM");
@@ -352,7 +356,7 @@ pub const Office = struct {
         for (0..n) |_| {
             const o = try codec.take(Order, &r);
             if (o.id <= last or o.id >= stats.next_order or o.opened > tick or o.deadline < o.opened or o.work.order != o.id or
-                !location(m, o.work.cell) or o.work.lot >= table.next_id) return error.InvalidDispatch;
+                !location(m, o.work.cell) or (o.work.task != .mend and o.work.lot >= table.next_id)) return error.InvalidDispatch;
             if (o.worker) |h| {
                 const actor = self.find(h) orelse return error.InvalidDispatch;
                 if (actor.duty.job.order != o.id) return error.InvalidDispatch;
@@ -386,6 +390,11 @@ pub const Office = struct {
             r.toss(4);
             self.billed = try codec.take(Charges, &r);
             if (!self.billed.any()) return error.InvalidWorkTotals;
+        }
+        if (r.bufferedLen() >= 4 and std.mem.eql(u8, try r.peek(4), "MEND")) {
+            r.toss(4);
+            self.mended = try r.takeInt(u64, .little);
+            if (self.mended == 0) return error.InvalidWorkTotals;
         }
         if (r.bufferedLen() >= 4 and std.mem.eql(u8, try r.peek(4), "FIRM")) {
             r.toss(4);
