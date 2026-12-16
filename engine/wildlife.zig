@@ -14,6 +14,22 @@ const an = park.animals;
 const sp = park.spatial;
 const DS = an.DS;
 
+const control = @import("animal_control.zig");
+pub const controllable = control.controllable;
+pub const steer = control.steer;
+pub const strike = control.strike;
+pub const feed = control.feed;
+pub const drink = control.drink;
+pub const releaseControl = control.releaseControl;
+pub const stockAt = control.stockAt;
+pub const stockControllable = control.stockControllable;
+pub const steerStock = control.steerStock;
+pub const strikeStock = control.strikeStock;
+pub const feedStock = control.feedStock;
+pub const drinkStock = control.drinkStock;
+pub const releaseStock = control.releaseStock;
+pub const forageLeft = @import("wild_plants.zig").forageLeft;
+pub const takeForage = @import("wild_plants.zig").takeForage;
 pub const Stocking = @import("wild_seed.zig").Stocking;
 pub const stockIsland = @import("wild_seed.zig").stockIsland;
 pub const fillIsland = @import("wild_seed.zig").fillIsland;
@@ -120,6 +136,8 @@ fn halt(s: *Simulation, h: Handle) void {
     hunting.forget(d);
     plan.route.clear();
     plan.feeder = -1;
+    plan.wild.food = .none;
+    plan.wild.food_cell = -1;
     plan.goal = -1;
     plan.think = 0;
     b.kernel.footwork.items[h.index] = .{};
@@ -412,6 +430,8 @@ fn illness(s: *Simulation) void {
 
 pub fn advance(s: *Simulation) !void {
     if (s.catalog == null or s.population == null) return;
+    @import("wild_plants.zig").tend(s);
+    try @import("stock_birth.zig").advance(s);
     try @import("breeding.zig").advance(s);
     illness(s);
     if (!ecosystem(s)) {
@@ -562,4 +582,70 @@ test "wildlife clutch inherits traits and survives a checkpoint before hatching"
         try t.expect(w.from_nest and w.mother == 1 and w.sire == 2 and w.band != 0 and w.birth_tick == 2 * clock.HZ);
         try t.expect(w.gene(p.herd.plans[i].growth.build).valid());
     }
+}
+
+test "wildlife stock courtship survives saving and young follow a living mother" {
+    const start = try testIsland();
+    defer t.allocator.free(start);
+    const ready = blk: {
+        defer park.world.shutdown();
+        var s = try testOpen(start);
+        defer s.deinit();
+        const b = &s.population.?.herd;
+        _ = try @import("stock_birth.zig").grown(b, sp.GOAT, 64, 7);
+        _ = try @import("stock_birth.zig").grown(b, sp.GOAT, 64, 9);
+        for (0..clock.HZ) |_| try s.step();
+        const k = b.kernel;
+        try t.expect(k.stockRow(0).band > 0 and k.stockRow(0).band == k.stockRow(1).band);
+        b.stock.social[0].breed_days = 2.99999;
+        break :blk try s.checkpoint(t.allocator);
+    };
+    defer t.allocator.free(ready);
+    defer park.world.shutdown();
+    var s = try testOpen(ready);
+    defer s.deinit();
+    const b = &s.population.?.herd;
+    for (0..2 * clock.HZ) |_| try s.step();
+    try t.expect(b.kernel.stock.used >= 3 and b.kernel.stock.used <= 5);
+    const young = b.kernel.stockRow(2);
+    try t.expect(b.stock.social[2].born and young.mother == 0 and young.growth < 1);
+    try t.expect(young.hunger == 0 and young.thirst == 0);
+    try t.expect(catchJob(&s, 0) == null and catchCell(&s, 1, 0) == null and !deliver(&s, 1, 0));
+}
+
+test "wildlife control walks a dinosaur and a pig through the ordinary kernel and returns both to AI" {
+    const start = try testIsland();
+    defer t.allocator.free(start);
+    defer park.world.shutdown();
+    var s = try testOpen(start);
+    defer s.deinit();
+    const p = &s.population.?;
+    const h = try hatch.founder(p, s.catalog.?.data(), .{ .species = "edmontosaurus", .x = 64, .z = 7 }, false);
+    const pig = try @import("stock_birth.zig").grown(&p.herd, sp.PIG, 64, 11);
+    try t.expect(controllable(&s, h) and stockControllable(&s, pig));
+    const a = stockAt(&s, pig).?;
+    const d = p.herd.kernel.dinoRow(h.index);
+    d.hunger = 0.6;
+    a.hunger = 0.6;
+    const z = d.z;
+    const pig_z = a.z;
+    try t.expect(!try strike(&s, h, 0, 1));
+    try t.expect(try strikeStock(&s, pig, 0, 1));
+    for (0..2 * clock.HZ) |_| {
+        try steer(&s, h, 0, 1, false);
+        try steerStock(&s, pig, 0, 1, true);
+        try s.step();
+    }
+    try t.expect(d.z > z and a.z > pig_z);
+    try steer(&s, h, 0, 0, false);
+    try steerStock(&s, pig, 0, 0, false);
+    try t.expect(!try drink(&s, h) and !try drinkStock(&s, pig));
+    try t.expect(try feed(&s, h));
+    try t.expect(try feedStock(&s, pig));
+    for (0..2 * clock.HZ) |_| try s.step();
+    try t.expect(d.hunger < 0.6 and a.hunger < 0.6);
+    releaseStock(&s, pig);
+    releaseControl(&s, h);
+    try t.expect(!a.has(an.SF.SF_CONTROLLED) and d.dflags == 0);
+    try t.expectEqual(0, try takeForage(&s, -1, 1));
 }

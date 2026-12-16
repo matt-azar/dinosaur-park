@@ -164,6 +164,16 @@ fn survey(s: *Simulation) !Island {
             pen.count += 1;
             pen.predators += @intFromBool(d.has(sp.CARNIVORE));
             pen.space += def.space;
+            if (!d.has(sp.CARNIVORE)) pen.herbivore_kg += plan.food_kg * (0.25 + 0.75 * d.growth);
+        }
+    }
+    if (!k.env.reserve) {
+        var previous: i32 = -1;
+        for (b.feeders) |f| {
+            const r = m.region[@intCast(f.access)];
+            const pen = e.pens.getPtr(r) orelse continue;
+            if (f.inside != previous) pen.feeders += 1;
+            previous = f.inside;
         }
     }
     for (e.nests.items) |n| {
@@ -371,6 +381,7 @@ pub fn advance(s: *Simulation) !void {
         w.center_z = band.z / float(band.size);
         w.leader = @intFromFloat(k.dinoRow(band.lead.?).number);
         const pen = if (k.env.reserve) null else e.pens.getPtr(regionOf(b, i));
+        if (pen) |room| w.feeder_coverage = @min(1.0, float(room.feeders) * 400 / @max(1.0, room.herbivore_kg));
         w.comfort = comfort(b, i, pen);
         w.breeding = try lay(s, i, band, pen, &counts, days);
     }

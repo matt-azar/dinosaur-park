@@ -14,6 +14,22 @@ pub const Extra = extern struct {
     dead_s: f64 = 0,
 };
 
+pub const Social = struct {
+    manual: @import("ecology.zig").Manual = .{},
+    breed_days: f64 = 0,
+    born: bool = false,
+    dead: bool = false,
+    wins: u32 = 0,
+    rest: f64 = 0,
+    tussle_cool: f64 = 0,
+    wallow_cool: f64 = 0,
+    defender: i32 = -1,
+    pub fn check(self: Social) !void {
+        if (!self.manual.valid() or !(self.breed_days >= 0 and self.breed_days <= 3.001 and self.rest >= 0 and self.rest < 1e6 and
+            self.tussle_cool >= 0 and self.tussle_cool < 1e6 and self.wallow_cool >= 0 and self.wallow_cool < 1e6 and
+            self.defender >= -1 and self.defender < max_slots)) return error.InvalidStockField;
+    }
+};
 pub const Kind = extern struct {
     meat_kg: f64 = 1,
     hp: f64 = 1,
@@ -134,6 +150,9 @@ pub const Stock = struct {
     kernel: *an.Animals,
     slots: usize = 0,
     extra: []Extra = &.{},
+    social: []Social = &.{},
+    bands: std.AutoHashMapUnmanaged(u32, u16) = .empty,
+    next_band: u32 = 1,
     feeders: []Feeder = &.{},
     kinds: [sp.KINDS]Kind = @splat(.{}),
     counter: u32 = 0,
@@ -141,6 +160,8 @@ pub const Stock = struct {
 
     pub fn deinit(self: *Stock) void {
         allocator.free(self.extra);
+        allocator.free(self.social);
+        self.bands.deinit(allocator);
         allocator.free(self.feeders);
         self.kernel.kinds = @splat(.{});
         self.kernel.pasture.clock = 0;
@@ -161,7 +182,10 @@ pub const Stock = struct {
         const old = self.extra.len;
         if (count <= old) return;
         if (count > max_slots) return error.StockLimit;
-        self.extra = try allocator.realloc(self.extra, std.math.ceilPowerOfTwoAssert(usize, @max(count, 16)));
+        const capacity = std.math.ceilPowerOfTwoAssert(usize, @max(count, 16));
+        self.social = try allocator.realloc(self.social, capacity);
+        @memset(self.social[old..], .{});
+        self.extra = try allocator.realloc(self.extra, capacity);
         @memset(self.extra[old..], .{});
     }
 
@@ -176,6 +200,7 @@ pub const Stock = struct {
         self.slots = @max(self.slots, id + 1);
         k.stockRow(id).* = row;
         self.extra[id] = extra;
+        self.social[id] = .{};
         return id;
     }
 
@@ -186,6 +211,7 @@ pub const Stock = struct {
         if (id >= self.slots or k.s_live[id] == 0) return error.InvalidStockId;
         k.stock.remove(id);
         self.extra[id] = .{};
+        self.social[id] = .{};
         k.routes.items[id].pts.deinit();
         k.routes.items[id] = .{};
         const target: f64 = @floatFromInt(id);

@@ -6,6 +6,7 @@ const rules = @import("data/rules.zig");
 const park = @import("park");
 const dinos = @import("dinos.zig");
 const hunting = @import("hunting.zig");
+const plants = @import("wild_plants.zig");
 const animal = park.animals;
 const Animals = animal.Animals;
 const Ground = animal.Ground;
@@ -66,6 +67,7 @@ pub fn step(batch: *dinos.DinoBatch, tick: u64, dt: f64) !Stats {
     var turn: Turn = .{ .batch = batch };
     const kernel = batch.kernel;
     turn.stats.releases = try hunting.supply(batch, tick, dt);
+    @import("animal_control.zig").needs(batch, dt);
     batch.begin(tick, dt);
     const needs = kernel.d_events.slice();
     var i: usize = 0;
@@ -85,8 +87,12 @@ pub fn step(batch: *dinos.DinoBatch, tick: u64, dt: f64) !Stats {
             d.lease = 0;
             continue;
         }
-        if (d.has(sp.CARRIED) or @as(u32, @intFromFloat(d.dflags)) & animal.DF.DF_CONTROLLED != 0) {
+        if (d.has(sp.CARRIED)) {
             d.lease = 0;
+            continue;
+        }
+        if (@as(u32, @intFromFloat(d.dflags)) & animal.DF.DF_CONTROLLED != 0) {
+            if (kernel.env.reserve) try @import("animal_control.zig").dinoTick(batch, id, dt) else d.lease = 0;
             continue;
         }
         var routine: Routine = .{
@@ -114,6 +120,10 @@ pub fn step(batch: *dinos.DinoBatch, tick: u64, dt: f64) !Stats {
         pause(p, d, .idle, 0);
     }
     try hunting.move(batch, tick, dt);
+    turn.stats.kills += batch.ecology.kills;
+    turn.stats.deaths += batch.ecology.deaths;
+    batch.ecology.kills = 0;
+    batch.ecology.deaths = 0;
     return turn.stats;
 }
 
@@ -123,6 +133,8 @@ fn state(d: *const animal.Dino) State {
 
 fn pause(p: *dinos.Plan, d: *animal.Dino, next: State, seconds: f64) void {
     hunting.forget(d);
+    p.wild.food = .none;
+    p.wild.food_cell = -1;
     d.state = @floatFromInt(@backingInt(next));
     p.route.clear();
     p.timer = seconds;
@@ -215,7 +227,7 @@ const Routine = struct {
         if (d.hunger > 0.5) {
             if (d.has(sp.CARNIVORE)) {
                 if (try self.goHunt()) return;
-            } else if (try self.goFeeder()) return;
+            } else if (try self.goPlants()) return;
         }
         if (dry and !first and try self.goDrink()) return;
         if (state(d) != .idle) return;
@@ -257,6 +269,8 @@ const Routine = struct {
             });
         }
         p.goal = goal;
+        p.wild.food = .none;
+        p.wild.food_cell = -1;
         p.feeder = -1;
         p.timer = 0;
         if (next != .hunt) hunting.forget(self.d);
@@ -316,6 +330,44 @@ const Routine = struct {
         const iz = @divTrunc(feeder.inside, n);
         return self.g.regionAt(x, z) == self.region and self.g.m.isBuilt(ix, iz) and
             self.g.m.fenceBetween(x, z, ix, iz) == park.map.FENCE_NONE;
+    }
+
+    fn goTree(self: *Routine) !bool {
+        const candidate = plants.browse(self.turn.batch, self.d, self.plan, self.region, if (self.d.hunger > 0.7) 24 else 10) orelse return false;
+        if (!try self.routeTo(candidate.goal, .to_food)) return false;
+        self.plan.wild.food = .tree;
+        self.plan.wild.food_cell = candidate.plant;
+        return true;
+    }
+
+    fn goPlants(self: *Routine) !bool {
+        const b = self.turn.batch;
+        if (b.ecology.species.len == 0) return self.goFeeder();
+        const d = self.d;
+        const p = self.plan;
+        const coverage = p.wild.feeder_coverage;
+        const share = p.wild.kind.profile().browse;
+        if (coverage > 0 and self.rng.float() < 0.85 * coverage and try self.goFeeder()) return true;
+        const prefer = share > 0 and self.rng.float() < share;
+        if (prefer and try self.goTree()) return true;
+        if (share >= 1 and d.hunger < 0.85) return self.goFeeder();
+        if (plants.pasture(b, d, p, self.region, &self.rng)) |goal| {
+            const here = self.g.m.cellOf(d.x, d.z);
+            if (goal == self.g.m.index(here.x, here.z)) {
+                pause(p, d, .eat, 8);
+                p.goal = goal;
+                p.wild.food = .grass;
+                p.wild.food_cell = goal;
+                return true;
+            }
+            if (try self.routeTo(goal, .to_food)) {
+                p.wild.food = .grass;
+                p.wild.food_cell = goal;
+                return true;
+            }
+        }
+        if (!prefer and share > 0 and try self.goTree()) return true;
+        return self.goFeeder();
     }
 
     fn goFeeder(self: *Routine) !bool {
@@ -437,6 +489,25 @@ const Routine = struct {
         const action = state(d);
         if (d.has(sp.CARNIVORE) and (action == .hunt or action == .to_food or action == .eat))
             return self.hunt(dt, thinking);
+        if ((action == .eat or action == .to_food) and (p.wild.food == .grass or p.wild.food == .tree)) {
+            if (!p.route.empty()) {
+                p.timer = if (d.speed > 0.05) 0 else p.timer + dt;
+                if (p.timer > 8) {
+                    refuse(p, d);
+                    pause(p, d, .idle, 0);
+                }
+                return;
+            }
+            if (action == .to_food) {
+                if (p.wild.food == .tree) self.face(p.wild.food_cell);
+                d.state = DS.DS_EAT;
+                p.timer = 8;
+            }
+            if (p.timer == 8) self.turn.stats.meals += 1;
+            p.timer -= dt;
+            if (!try plants.eat(self.turn.batch, d, p, dt) or p.timer <= 0) pause(p, d, .idle, 0);
+            return;
+        }
         // One side can close without changing the feeder's region. Check
         // even while eating, including a meal already underway at capture.
         if (action == .to_food or action == .eat) {

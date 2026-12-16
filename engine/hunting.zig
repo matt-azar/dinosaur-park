@@ -1,6 +1,6 @@
 //! The land part of Dinosaur._hunter_eat, and the goats and pigs of a park.
 //! Both species use the native herd senses, pasture, steering and stride.
-//! Only captured animals and open livestock feeders supply prey.
+//! Wild herds, exhibit livestock and scavengers share the same carrion.
 const std = @import("std");
 const park = @import("park");
 const dinos = @import("dinos.zig");
@@ -169,7 +169,7 @@ pub fn nearest(batch: *Batch, d: *const an.Dino, p: *const dinos.Plan, region: i
     return best;
 }
 
-fn perish(batch: *Batch, id: usize, a: *an.Stock, starved: bool) void {
+pub fn perish(batch: *Batch, id: usize, a: *an.Stock, starved: bool) void {
     const species = batch.stock.kinds[@intFromFloat(a.kind)];
     const full = species.meat_kg * (0.2 + 0.8 * a.growth);
     const extra = &batch.stock.extra[id];

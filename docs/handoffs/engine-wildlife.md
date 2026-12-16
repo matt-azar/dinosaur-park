@@ -9,9 +9,17 @@ Status: open
 * `wildlife.zig` has the park commands for naming, sterilization, airlifts and nest moves and sales. It also exposes status checks and callbacks for `operations.zig`, the storm-sensitive illness roll from `scripts/events.gd`, reserve releases and the reserve night clock.
 * Ranger sterilization uses the configured 5% of an egg rounded to $50 with the treatment minimum. Moves use the configured $500 and enter the staff ledger. Stock and dinosaur releases share the reserve ceiling of 1,500 living animals and eggs.
 
+* Reserve stocking matches Wildlife.stock_island's 15 groups of dinosaurs and four groups of goats and pigs. `stockIsland` takes optional goat/pig counts per herd and a list of mission cells to avoid. `fillIsland` can fill to a requested head count up to the ceiling.
+* A one-second census forms bands, checks social and habitat comfort, and decides breeding from food, health, age, available area, kin, pack leadership and prey availability. Families keep both parents' permanent numbers across growth and row reuse. Opened exhibits send due clutches to the hatchery. Livestock have their own litters, limited by pressure on pasture.
+* Herbivores use feeders according to coverage and share the land with goats and pigs. Pasture and leaves regrow on the season clock. Browsing stress can kill a tree and a returning sapling needs grass. The owner's forageable fruit is a separate resource. Tree condition is currently ecological only.
+* Animal control shares the physical animal rows and ordinary movement. Controls include taking and releasing control, steering, drinking from fresh water, feeding and species-specific contact actions. Stock use their permanent numbers, dinosaurs use handles.
+* Roving wild livestock can supply exhibits through ranger dispatch. A rescued dinosaur travels with its carrier and the home exhibit must be repaired before it can return.
+
 ## Measured
 
 The focused wildlife office check confirmed the $300 Edmontosaurus charge and checked a UTF-8 name, a rejected control character, ranger eligibility and reserve restrictions on a generated island.
+
+A 128-cell island supported the shipping start of 94 dinosaurs and 36 goats and pigs. The same test filled the island to 1,500 and verified that another release failed. In an early paid-opening replay at seed 12345, both deaths in the first 86,400 ticks followed untreated illness after exactly 6,301 ticks. With rangers and exhibit gates, those two patients received care before the deadline.
 
 ## Choices made
 
@@ -23,6 +31,8 @@ The focused wildlife office check confirmed the $300 Edmontosaurus charge and ch
 
 Focused `zig test -fno-llvm` filters for `hatch.test`, `dino_test.test` and `wildlife office` passed. The first two used a clean copy of the checkout while adjacent modules were changing.
 
+Focused `wildlife` filters exercise a checkpoint between laying and hatching, stock breeding across a checkpoint, and switching control in and out of a dinosaur and pig. Stock persistence and hunting checks also passed.
+
 ## Left
 
-Complete island seeding, breeding and carrying capacity, habitat comfort, herd behavior, wildlife interactions, aquatic and flying routines, and verify a save across a live reserve.
+Complete herd behavior, wildlife interactions, aquatic and flying routines and measure a live reserve across a day.
