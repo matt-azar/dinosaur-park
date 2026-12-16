@@ -9,7 +9,7 @@ extends RefCounted
 ## spot beside a fence for `STUCK_S` game-seconds is stuck there until it
 ## moves on. Prints `DSTUCK` lines (each episode, the totals by species) and
 ## `DSTUCKTEST PASS` when no episode lasted `FAIL_S` or more, then quits.
-## --dstucktrace=NUMBER prints that animal's walk every 10 ticks.
+## --dstucktrace=NUMBER prints that animal's walk, clearance and needs every 10 ticks.
 
 const STUCK_S := 15.0
 const FAIL_S := 60.0
@@ -67,9 +67,10 @@ func sim_tick(dt: float) -> void:
 			var w := "-"
 			if not d._route.is_empty():
 				w = "%s n%d" % [map.world_to_cell(d._route[0]), d._route.size()]
-			print("DSTUCK trace %d t %.1f %s at %.2f,%.2f cell %s h %.2f v %.2f near %s state %s goal %s next %s blocked %d bends %.2f/%.2f" % [
+			print("DSTUCK trace %d t %.1f %s at %.2f,%.2f cell %s h %.2f v %.2f near %s state %s goal %s next %s blocked %d bends %.2f/%.2f depth %.5f hunger %.4f thirst %.4f health %.4f" % [
 				_ticks, _t, d.display_name, p.x, p.z, map.world_to_cell(p), d._heading, d._speed, near,
-				d.state_name(), d._goal_cell, w, d.blocked_n, d._k.dget(d.row, Animals.D_NECK_BEND), d._k.dget(d.row, Animals.D_TAIL_BEND)])
+				d.state_name(), d._goal_cell, w, d.blocked_n, d._k.dget(d.row, Animals.D_NECK_BEND), d._k.dget(d.row, Animals.D_TAIL_BEND),
+				map.body_fence(p.x, p.z, d._heading, d.body_shapes()), d.hunger, d.thirst, d.health])
 		var was: Array = _seen.get(d, [p, 0.0, 0.0, d.blocked_n, {}])
 		if p.distance_to(was[0]) > HEADWAY:
 			_close(d)

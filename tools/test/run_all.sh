@@ -287,6 +287,7 @@ fencetest    | --demo --speed=4 --fencetest
 fenceinspect | --demo --fenceinspect
 containtest  | --demo --containtest
 fencestuck   | --demo --fencestucktest               | FENCESTUCKTEST PASS
+dinostuck    | --showcase --speed=4 --nodraw --dinostucktest=7500 | DSTUCKTEST PASS
 securitytest | --demo --securitytest
 marketingtest | --demo --marketingtest
 shoptest     | --demo --shoptest
