@@ -16,7 +16,7 @@ extends Node
 ##    edit the build tool, the terrain tools, a storm and a load can make, and
 ##    every question the game asks it through `ParkMap` and `Terrain` (what
 ##    lies on a cell, steps and fences, the ground with bridge decks, trees,
-##    sight lines, rays, regions, the cells beside a building) is answered as
+##    litter, grass, sight lines, rays, regions, the cells beside a building) is answered as
 ##    the GDScript those questions were written in answers it (`MapRef`,
 ##    scripts/map_ref.gd), to the bit. On a new island and, with --showcase,
 ##    on the showcase park.
@@ -1056,6 +1056,64 @@ func _track_curves(o: Vector2i) -> void:
 	_check(left == 0, "curve checks left the pad bare (%d cells still covered)" % left)
 
 
+## Compare independent packed grids, including a sweep reaching in from off the map.
+func _upkeep(c: Vector2i) -> void:
+	var m := _map
+	var saved := m.litter
+	var scraps := PackedFloat32Array()
+	scraps.resize(m.n * m.n)
+	scraps[0] = 0.15
+	scraps[1] = 0.33
+	scraps[m.idx_v(c + Vector2i.RIGHT)] = 0.6
+	scraps[m.idx_v(c + Vector2i.LEFT)] = 0.19
+	scraps[m.idx_v(c + Vector2i.UP)] = 0.09
+	scraps[m.idx_v(c + Vector2i.DOWN)] = 0.43
+	m.set_litter(scraps.duplicate())
+	var before := m.litter
+	var rev := m.litter_version
+	m.add_litter(c + Vector2i.UP, 0.7)
+	m.add_litter(Vector2i.LEFT, 1.0)
+	m.add_litter(c, 2.75)
+	m.add_litter(c, 0.4)
+	scraps[m.idx_v(c)] = 3.0
+	_check(m.litter == scraps and before[m.idx_v(c)] == 0.0 and m.litter_version == rev + 2,
+		"only paths take litter, capped at 3, leaving snapshots alone")
+	_check(m.litter_stats() == _ref.litter_stats(scraps), "path litter mean and dirty share")
+	var targets := PackedInt64Array()
+	for id in m.staff_graph.get_point_ids():
+		if scraps[id] >= Cleaner.SWEEP_FROM:
+			targets.append(id)
+	_check(m.littered(Cleaner.SWEEP_FROM) == targets, "cleaner targets keep staff graph order")
+	for at: Vector2i in [c, Vector2i.LEFT, Vector2i.ZERO, Vector2i(m.n, m.n)]:
+		_check(m.litter_near(at) == _ref.litter_near(at, scraps), "litter near %s" % at)
+		rev = m.litter_version
+		var got := m.sweep(at, 0.217)
+		var want := _ref.sweep(at, 0.217, scraps)
+		_check(got == want and m.litter == scraps and m.litter_version == rev + int(want > 0.0),
+			"sweep amount, remaining scraps and revision at %s" % at)
+	m.set_litter(saved)
+
+	var g := Game.staff.grounds
+	var original := g.cut_at
+	var cuts := original.duplicate()
+	var lengths: Array[float] = [0.2, 0.55, 0.71, 0.9, 1.2]
+	for i in cuts.size():
+		cuts[i] = Grounds.clock() - lengths[i % lengths.size()] * Grounds.GROW_DAYS
+	g.set_cuts(cuts.duplicate())
+	var wrong := 0
+	for z in range(-1, m.n + 1):
+		for x in range(-1, m.n + 1):
+			var at := Vector2i(x, z)
+			if g.untidy_at(at) != _ref.untidy_at(at, g.n, cuts):
+				wrong += 1
+	_check(wrong == 0, "untidy grass on and off the map (%d differ)" % wrong)
+	var snapshot := g.cut_at
+	g.cut(2)
+	_check(snapshot[2] == cuts[2] and g.untidy_at(Vector2i(2 * Grounds.BLOCK, 0)) == 0.0,
+		"mowing clears untidy grass and preserves the previous cuts")
+	g.set_cuts(original)
+
+
 ## Every way the build tool, the terrain tools, a storm and a load change the
 ## map, on the block of open ground at `o`. After each the library's copy and
 ## its answers there are compared with the script's.
@@ -1078,6 +1136,7 @@ func _edits(o: Vector2i) -> void:
 	if not m.in_bounds(m.entrance_cell):
 		m.set_entrance(o + Vector2i(2, 2))
 	m.add_bollard(o + Vector2i(12, 2))
+	_upkeep(o + Vector2i(20, 2))
 	_same("paths, a gate and a bollard:", site)
 	# An exhibit of basic fence, a divider of high fence, then every change to a fence.
 	var x0 := o.x + 4
@@ -1173,7 +1232,11 @@ func _edits(o: Vector2i) -> void:
 	m.remove_bridge(o + Vector2i(25, 2))
 	m.remove_road(o + Vector2i(33, 17))
 	m.remove_track(o + Vector2i(8, 23))
-	m.remove_path(o + Vector2i(20, 2))
+	var tile := o + Vector2i(20, 2)
+	m.add_litter(tile, 0.2)
+	var rev := m.litter_version
+	m.remove_path(tile)
+	_check(m.litter[m.idx_v(tile)] == 0.0 and m.litter_version == rev + 1, "removing a path clears its litter")
 	m.remove_road(o + Vector2i(10, 17))   # under a footbridge: the bridge comes down with it
 	_same("a bridge, road, track and path taken up:", site)
 	# Buses join two path networks: where guests can get to follows.
@@ -1226,8 +1289,14 @@ func _edits(o: Vector2i) -> void:
 	_t.heights[corner] = h_was
 	_check(found.begins_with("the fence on edge") and found_h.begins_with("the height of corner") and m.drift() == "", "and so are a fence and a height (%s, %s)" % [found, found_h])
 	# Saved and loaded.
-	m.load_dict(m.to_dict())
+	var spot := o + Vector2i(4, 2)
+	m.add_litter(spot, 0.31)
+	var litter := m.litter
+	var pack := m.to_dict()
+	m.sweep(spot, 1.0)
+	m.load_dict(pack)
 	m.rebuild_all()
+	_check(m.litter == litter, "litter survives a save, load and rebuild")
 	_same("saved and loaded:", site)
 	if not m.in_bounds(gate_was):
 		m.set_entrance(ParkMap.NO_CELL)
@@ -1275,6 +1344,35 @@ func _speed(_rect: Rect2i) -> void:
 	for c in cells:
 		_k.cell_center(c.x, c.y)
 	out.append("cell_center %.0f / %.0f / %.0f" % [was, now, _ns(t0, count)])
+	var litter := _map.litter
+	t0 = Time.get_ticks_usec()
+	for c in cells:
+		_ref.litter_near(c, litter)
+	was = _ns(t0, count)
+	t0 = Time.get_ticks_usec()
+	for c in cells:
+		_map.litter_near(c)
+	now = _ns(t0, count)
+	t0 = Time.get_ticks_usec()
+	for c in cells:
+		_k.litter_near(c.x, c.y)
+	out.append("litter_near %.0f / %.0f / %.0f" % [was, now, _ns(t0, count)])
+	var grounds := Game.staff.grounds
+	var cuts := grounds.cut_at
+	var blocks := grounds.n
+	var clock := Grounds.clock()
+	t0 = Time.get_ticks_usec()
+	for c in cells:
+		_ref.untidy_at(c, blocks, cuts)
+	was = _ns(t0, count)
+	t0 = Time.get_ticks_usec()
+	for c in cells:
+		grounds.untidy_at(c)
+	now = _ns(t0, count)
+	t0 = Time.get_ticks_usec()
+	for c in cells:
+		_k.untidy_at(c.x, c.y, clock)
+	out.append("untidy_at %.0f / %.0f / %.0f" % [was, now, _ns(t0, count)])
 	t0 = Time.get_ticks_usec()
 	for c in cells:
 		_ref.is_walkable(c)

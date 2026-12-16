@@ -28,6 +28,49 @@ func _init(m: ParkMap) -> void:
 	t = m.terrain
 
 
+# --- Upkeep (the test supplies its own grids) ----------------------------------------
+
+func litter_near(c: Vector2i, litter: PackedFloat32Array) -> float:
+	if not map.in_bounds(c):
+		return 0.0
+	var total := litter[map.idx_v(c)]
+	for d in ParkMap.DIRS4:
+		var o := c + d
+		if map.in_bounds(o):
+			total += litter[map.idx_v(o)] * 0.5
+	return total / 3.0
+
+
+func sweep(c: Vector2i, amount: float, litter: PackedFloat32Array) -> float:
+	var got := 0.0
+	for d: Vector2i in [Vector2i.ZERO, Vector2i.RIGHT, Vector2i.LEFT, Vector2i.DOWN, Vector2i.UP]:
+		if map.in_bounds(c + d):
+			var i := map.idx_v(c + d)
+			var take := minf(litter[i], amount if d == Vector2i.ZERO else amount * 0.5)
+			litter[i] -= take
+			got += take
+	return got
+
+
+func litter_stats(litter: PackedFloat32Array) -> Vector2:
+	var total := 0.0
+	var tiles := 0
+	var dirty := 0
+	for i in map.path.size():
+		if map.path[i] == 1:
+			tiles += 1
+			total += litter[i]
+			if litter[i] > 0.6:
+				dirty += 1
+	return Vector2(total / tiles, float(dirty) / tiles) if tiles > 0 else Vector2.ZERO
+
+
+func untidy_at(c: Vector2i, n: int, cuts: PackedFloat32Array) -> float:
+	var b := clampi(c.y / Grounds.BLOCK, 0, n - 1) * n + clampi(c.x / Grounds.BLOCK, 0, n - 1)
+	var length := clampf((Grounds.clock() - cuts[b]) / Grounds.GROW_DAYS, 0.0, 1.0)
+	return clampf((length - Grounds.UNTIDY_FROM) / (Grounds.UNTIDY_FULL - Grounds.UNTIDY_FROM), 0.0, 1.0)
+
+
 # --- The ground ---------------------------------------------------------------------
 
 func ground_y(x: float, z: float) -> float:
