@@ -385,7 +385,13 @@ static func group_most(d: Dinosaur) -> int:
 	return maxi(1, social.y)
 
 
-static func report() -> Dictionary:
+## The Guests tooltip and Dave need the same figures without refreshing
+## the exhibit scores or changing which dinosaurs the next tick can see.
+static func forecast() -> Dictionary:
+	return report(Exhibit.Preview.new())
+
+
+static func report(preview: Exhibit.Preview = null) -> Dictionary:
 	var dinos: Array = []   # [name, wow, note]
 	var base := 0.0
 	# What each animal would draw alone, and its share past its species'
@@ -395,7 +401,7 @@ static func report() -> Dictionary:
 	for d in Game.dinosaurs:
 		if d.dead or d.loose:
 			continue
-		var card := Exhibit.of_dino(d)
+		var card := Exhibit.of_dino(d, preview)
 		var w0 := d.wow() * (1.0 if card == null else card.draw())
 		alone[d] = w0
 		if w0 > 0.0:
@@ -415,6 +421,7 @@ static func report() -> Dictionary:
 			return ax > ay if ax != ay else x.number < y.number)
 		for i in range(most, list.size()):
 			rank_k[list[i]] = pow(EXTRA_DRAW, i - most + 1)
+	var on_show := {}
 	for d in Game.dinosaurs:
 		if d.dead:
 			continue
@@ -424,7 +431,11 @@ static func report() -> Dictionary:
 			note = "loose: counts for nothing"
 		else:
 			# How good its exhibit is to visit scales what it draws (Exhibit).
-			var card := Exhibit.of_dino(d)
+			var card := Exhibit.of_dino(d, preview)
+			# As in Game.species_on_show(true), after every card has been read.
+			var hidden := d.pen_hidden if preview == null else bool(preview.hidden.get(d, d.pen_hidden))
+			if not hidden:
+				on_show[d.species] = true
 			var k := float(rank_k.get(d, 1.0))
 			w = float(alone.get(d, 0.0)) * k
 			var bits: Array[String] = []
@@ -445,7 +456,7 @@ static func report() -> Dictionary:
 			note = ", ".join(bits)
 		base += w
 		dinos.append([d.display_name, w, note])
-	var species := Game.species_on_show(true).size()
+	var species := on_show.size()
 	var variety := 1.0 + VARIETY_BONUS * maxi(0, species - 1)
 	var attraction := base * variety
 	var rating_f := lerpf(0.4, 1.4, Game.rating / 5.0) if Game.has_rating() else 0.8

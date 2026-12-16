@@ -85,11 +85,21 @@ static func forget(d: Dinosaur) -> void:
 			_cards.erase(r)
 
 
+## A reader outside the tick may need fresh scores. Keep them local even
+## when several animals share the exhibit. Never publish visibility flags
+## for a measurement made by hovering or opening an inspector.
+class Preview:
+	var cards := {}
+	var hidden := {}
+
+
 ## The card for exhibit region `r` (null if it is not an exhibit or is empty).
-static func of(r: int) -> Exhibit:
+static func of(r: int, preview: Preview = null) -> Exhibit:
 	var map := Game.map
 	if map == null or not map.is_exhibit(r):
 		return null
+	if preview != null and preview.cards.has(r):
+		return preview.cards[r]
 	var now := (Game.day + Game.day_time) * Game.DAY_LENGTH
 	var e: Exhibit = _cards.get(r)
 	if e != null and absf(now - e._at) < KEEP + (r % 5) * 0.4:
@@ -98,17 +108,24 @@ static func of(r: int) -> Exhibit:
 	fresh.region = r
 	fresh._at = now
 	fresh._measure(e)
+	if preview != null:
+		preview.cards[r] = null if fresh.animals.is_empty() else fresh
+		for d in fresh.animals:
+			preview.hidden[d] = not fresh.on_display
+		return preview.cards[r]
 	if fresh.animals.is_empty():
 		_cards.erase(r)
 		return null
+	for d in fresh.animals:
+		d.pen_hidden = not fresh.on_display
 	_cards[r] = fresh
 	return fresh
 
 
-static func of_dino(d: Dinosaur) -> Exhibit:
+static func of_dino(d: Dinosaur, preview: Preview = null) -> Exhibit:
 	if d.dead or d.loose or d.carried:
 		return null
-	return of(d.exhibit_region())
+	return of(d.exhibit_region(), preview)
 
 
 ## What `d` draws against its plain `wow()`: its exhibit's mark, or 1 outside one.
@@ -283,8 +300,6 @@ func _measure(before: Exhibit) -> void:
 					break
 	access = clampf((front + ride_front + viewing * FRONT_PER_BUILDING) / FRONT_FULL, 0.0, 1.0)
 	on_display = glimpses > 0 or viewing > 0 or _seen_from_afar(lo, hi, buses, tours)
-	for d in animals:
-		d.pen_hidden = not on_display
 
 	watched = raw >= WATCHED_ENOUGH
 	if watched:

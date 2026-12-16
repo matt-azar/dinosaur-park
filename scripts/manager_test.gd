@@ -441,6 +441,17 @@ func _ask_demand(m: Manager) -> void:
 	_check("asking never refreshes the live exhibit scores", not stale.is_empty() and is_same(Exhibit._cards, cards)
 		and Exhibit._cards == stale)
 	_check("asking never changes which dinosaurs guests can see", Game.dinosaurs.all(func(d: Dinosaur) -> bool: return d.pen_hidden))
+	var hud: Hud = main.hud
+	var tip := hud.guests_tooltip()
+	_check("the Guests tooltip forecasts the same species without publishing the scores",
+		"%d species" % int(report["species"]) in tip and is_same(Exhibit._cards, cards) and cards == stale)
+	if not stale.is_empty():
+		var card: Exhibit = stale.values()[0]
+		var preview := Exhibit.Preview.new()
+		var current := Exhibit.of_dino(card.animals[0], preview)
+		_check("the inspectors share a fresh card without changing attendance",
+			current != null and current != card and current == Exhibit.of(card.region, preview)
+			and cards == stale and Game.dinosaurs.all(func(d: Dinosaur) -> bool: return d.pen_hidden))
 	Exhibit._cards = original
 	for i in hidden.size():
 		Game.dinosaurs[i].pen_hidden = hidden[i]

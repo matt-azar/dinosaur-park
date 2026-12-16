@@ -2437,7 +2437,7 @@ func _fill_dino(body: VBoxContainer, d: Dinosaur) -> void:
 		Readout.line(body, "Needs high-security fences", "Ordinary fence will not hold it.", WARN if d.in_weak_pen() else DIM, 13)
 	for note in d.comfort_notes():
 		_text(body, "- " + note, WARN)
-	var e := Exhibit.of_dino(d)
+	var e := Exhibit.of_dino(d, Exhibit.Preview.new())
 	if e != null and not e.on_display:
 		Readout.line(body, "In a holding pen", Exhibit.HOLDING, DIM)
 	elif e != null:
@@ -2834,7 +2834,7 @@ func _fence_exhibit(body: VBoxContainer, r: int) -> void:
 	if int(s["damaged"]) > 0:
 		parts.append("%d damaged" % s["damaged"])
 	_text(body, "  Fence: " + ", ".join(parts) + ".", WARN if int(s["damaged"]) > 0 else DIM)
-	_exhibit_card(body, Exhibit.of(r), false)
+	_exhibit_card(body, Exhibit.of(r, Exhibit.Preview.new()), false)
 	var big := false
 	for d in map.region_dinosaurs(r):
 		big = big or d.needs_high_fence()
@@ -4615,7 +4615,7 @@ func _refresh_guests_tip() -> void:
 
 ## Explains how many guests can come and how fast, for the Guests counter.
 func guests_tooltip() -> String:
-	var r := ParkSim.report()
+	var r := ParkSim.forecast()
 	var lines: Array[String] = []
 	var day_guests := Game.day_visitors()
 	lines.append("Guests in the park: %d (%d on a day ticket, %d staying at a resort)" % [Game.visitors.size(), day_guests, Game.visitors.size() - day_guests])
