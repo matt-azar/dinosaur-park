@@ -127,6 +127,10 @@ Terrain uses the [shared ground mesher](../native/src/ground.zig) for material w
 
 The viewer keeps one set of dinosaur bones, poses and vertices. Eligible single-material skins have an additional index range for distant views. Screen coverage switches detail, with hysteresis to keep a small camera adjustment from toggling it every frame. Shadow casters are clipped against the sun's footprint separately. Shadow quality chooses between off, 2048, 3072 and 4096 pixels across. The viewer plants deterministic meadow clumps in small spatial groups, culls them by camera and distance, and bends their tips on the simulation clock. Plant placement uses the existing park.rng.at API and does not advance simulation randomness. [Graphics choices and measurements](handoffs/engine-rendering.md).
 
+## View resolution
+
+The default Medium path draws directly to the native target. For scaling, glow or antialiasing the 3D pass uses matching color and depth samples, resolves if needed and composites to the window before drawing the interface. Shadow resolution stays independent. Rebuild targets on size and sample changes. Each tree can use a smaller grid cut from the same atlas. Projected size with hysteresis controls the transition. See [large island measurements](handoffs/engine-graphics.md).
+
 ## Models and animation
 
 A portable model pack uses the same `DPASSET1` container as the source resources. [Build it once](../engine/README.md#use-the-games-models) with `engine/models.sh`. The [exporter](../tools/engine-experiment/export_models.gd) converts the Godot-only meshes to GLB and writes a building lookup. It retains the people's weighted part identifiers, the clothing masks and the game's color data. The pack also carries the original dinosaur GLBs and their albedo, normal and occlusion/roughness/metallic maps. A standalone viewer reads the chosen pack from `--models` or `PARK_MODELS`. The source launcher also checks the build cache and can run the export. The headless simulator never loads a renderer or art pack.

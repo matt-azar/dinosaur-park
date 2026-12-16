@@ -185,7 +185,7 @@ The dock opens illustrated palettes for terrain, construction and hatching. Hove
 
 ### Graphics
 
-Choose Low, Medium, High or Ultra under **Menu → Graphics**. Medium is the default. The settings adjust distant dinosaur detail, shadow coverage, haze distance, ground strokes and ripples. Adjust shadows, ground cover, viewing distance or surface detail separately for a Custom preset. Night brightness and the frame rate counter stay independent. Low disables dynamic shadows and ground cover. Use `--quality low`, `--quality medium`, `--quality high` or `--quality ultra` to choose a preset for a picture or benchmark.
+Choose Low, Medium, High or Ultra under **Menu → Graphics**. Medium is the default. The settings adjust distant dinosaur detail, shadow coverage, haze distance, ground strokes and ripples. Adjust render scale (50% to 125%), antialiasing, model detail, shadows, ground cover, viewing distance, surface detail or glow separately for a Custom preset. The interface stays at the window resolution. High requests 2× MSAA and Ultra requests 4×. If a device lacks that level, the viewer tries a lower sample count or filters edges in the shader. Night brightness and the frame rate counter stay independent. Low renders at 75% scale and disables dynamic shadows and ground cover. Use `--quality low`, `--quality medium`, `--quality high` or `--quality ultra` to choose a preset for a picture or benchmark.
 
 On generated islands the trading day changes the sunlight from cool twilight through gold into daylight and back. The sun, water and cloud movement pause with the park. Captures keep the original daylight for comparisons.
 
