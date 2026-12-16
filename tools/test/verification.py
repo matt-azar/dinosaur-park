@@ -1,0 +1,97 @@
+"""Record the exact headless run next to its logs. Never skip a test on a cache hit."""
+from collections import Counter
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import platform
+import subprocess
+import sys
+import time
+
+# Include local edits and new files. Exclude the handoffs, Git metadata, editor
+# caches and timing estimates, which can change without changing the simulation.
+INPUTS = ("assets", "scenes", "scripts", "shaders", "native/src", "native/build.sh",
+          "project.godot", "override.cfg", "play", "tools/test", "tools/rigging", "tools/desktop/pick_gpu.sh")
+LIBRARIES = ("*.so", "*.dylib", "*.dll", "*.gdextension")
+
+
+def fingerprint(project):
+    h = sha256()
+
+    def add(name, path):
+        h.update(os.fsencode(name) + b"\0")
+        h.update(sha256(path.read_bytes()).digest())
+
+    for root in INPUTS:
+        p = Path(root)
+        files = sorted(p.rglob("*")) if p.is_dir() else [p]
+        for path in files:
+            if ("__pycache__" in path.parts or "cache" in path.parts or
+                    path == Path("tools/test/durations.txt") or path.suffix == ".md"):
+                continue
+            if path.is_file():
+                add(path, path)
+    for variant, folder in (("release", Path("bin")), ("tested", project / "bin")):
+        for pattern in LIBRARIES:
+            for binary in sorted(folder.glob(pattern)):
+                add(f"{variant}/{binary.name}", binary)
+    return h.hexdigest()
+
+
+def command(*args):
+    try:
+        return subprocess.check_output(args, stderr=subprocess.DEVNULL, text=True,
+                                       timeout=10).strip()
+    except (OSError, subprocess.SubprocessError):
+        return "unknown"
+
+
+def digest(value):
+    return sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
+
+
+def start(path, project, godot, jobs, wait):
+    tests = sorted(sys.stdin.read().splitlines())
+    inputs = dict(source=fingerprint(project), system=platform.system(),
+                  arch=platform.machine(), godot=command(godot, "--version"),
+                  zig=command(os.getenv("ZIG") or "zig", "version"),
+                  build="ReleaseFast" if project == Path(".") else "ReleaseSafe + ReleaseFast dinotest",
+                  default_seed=12345, timeout=os.getenv("LIMIT", "900"))
+    record = dict(inputs=inputs, tests=tests, jobs=int(jobs), started=int(time.time()),
+                  revision=command("git", "rev-parse", "HEAD"), lock_wait_s=int(wait),
+                  key=digest([inputs, tests]), baseline=digest(inputs)[:16])
+    path.write_text(json.dumps(record, indent=2) + "\n")
+
+
+def finish(path, project, wall):
+    record = json.loads(path.read_text())
+    results = (path.parent / "results").read_text(errors="replace").splitlines()
+    names = [test.split()[0] for test in record["tests"]]
+    if Counter(names) != Counter(row.split()[1] for row in results):
+        raise SystemExit("Incomplete or duplicate results. Check the runner logs.")
+    failures = [row.split()[1] for row in results if not row.startswith("PASS ")]
+    stable = record["inputs"]["source"] == fingerprint(project)
+    record.update(stable=stable, seconds=int(wall), failed=failures, results=results)
+    path.write_text(json.dumps(record, indent=2) + "\n")
+    baseline = record["baseline"]
+    if not stable:
+        print("WARNING: project changed during the run. Do not reuse this result.")
+    print(f"Verification {record['key'][:16]} (baseline {baseline})")
+    for name in failures:
+        print(f"Check ACTIVE.md for failure {baseline}/{name} before investigating.")
+    # Watcher scratch folders are cleared on the next launch. Keep only
+    # counts and fingerprints in its state, never test log contents.
+    state = Path(os.environ.get("DINOPARK_AGENTS_STATE") or Path.home() / ".local/state/dinopark-agents")
+    try:
+        state.mkdir(parents=True, exist_ok=True)
+        with (state / "suites.tsv").open("a") as out:
+            print(record["started"], record["key"], len(names), len(failures),
+                  record["seconds"], record["lock_wait_s"], int(stable), sep="\t", file=out)
+    except OSError as exc:
+        print(f"Could not append local suite statistics: {exc}", file=sys.stderr)
+
+
+if __name__ == "__main__":
+    action, out, view, *args = sys.argv[1:]
+    {"start": start, "finish": finish}[action](Path(out) / "verification.json", Path(view), *args)

@@ -31,6 +31,11 @@ jobs:
           ref: dev
           fetch-depth: 1
 
+      - name: Check agent coordination and test reporting
+        run: |
+          python3 -m unittest discover -s tools/agents
+          python3 -m unittest discover -s tools/test
+
       - name: Cache Godot and Zig
         uses: actions/cache@v4
         with:
@@ -55,11 +60,17 @@ jobs:
           # Default is ReleaseSafe in the run directory. NO_BUILD=1 leaves bin/
           # as the ReleaseFast libraries just built for the artifact below.
           # dinotest loads that copy; the other tests load the checked build.
+          # Re-running a failed workflow keeps the same seed.
+          export ROTATING_SEED=$((GITHUB_RUN_NUMBER % 997 + 1))
+          echo "Extra simulation seed $ROTATING_SEED"
+          set -o pipefail
+          set +e
           NO_BUILD=1 tools/test/run_all.sh -j "$(nproc)" godot 2>&1 | tee "$RUNNER_TEMP/summary.txt"
-          status=${PIPESTATUS[0]}
+          status=$?
+          set -e
           # Each failure as an annotation on the commit's check, readable without the logs
           # (gh api repos/OWNER/REPO/check-runs/ID/annotations), and the total as a notice.
-          grep '^FAIL' "$RUNNER_TEMP/summary.txt" | while read -r _ name secs why; do
+          { grep '^FAIL' "$RUNNER_TEMP/summary.txt" || true; } | while read -r _ name secs why; do
             echo "::error title=$name failed::$secs $why"
           done
           echo "::notice title=Test suite::$(tail -1 "$RUNNER_TEMP/summary.txt")"

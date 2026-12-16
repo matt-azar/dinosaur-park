@@ -27,6 +27,16 @@ read_runs() {
         fi
         printf '%s\t%s\t%s\t%s\t%s\n' "${base##*/}" "$item" "$(( $(date +%s) - 10#$start ))" "$tab" "${last:-waiting for output}"
     done 2>/dev/null
+    # Send only event names and suite counters, never log contents or prompts.
+    if [[ ${1:-} == metrics ]]; then
+        local since=$(( $(date +%s) - 7 * 86400 ))
+        if [[ -r $state/dispatch.tsv ]]; then
+            awk -F '\t' -v t="$since" '$1 >= t && NF == 5 {print "@event\t" $4}' "$state/dispatch.tsv"
+        fi
+        if [[ -r $state/suites.tsv ]]; then
+            awk -F '\t' -v t="$since" '$1 >= t && NF == 7 {print "@suite\t" $0}' "$state/suites.tsv"
+        fi
+    fi
     return 0
 }
 
@@ -48,6 +58,7 @@ parser = argparse.ArgumentParser(prog="status.sh", description="Dinosaur Park ag
 parser.add_argument("--repo", default=repo, metavar="PATH")
 parser.add_argument("--host", action="append", default=[], metavar="NAME", help="also read runs over SSH (repeatable)")
 parser.add_argument("--once", action="store_true", help="print one snapshot and exit")
+parser.add_argument("--metrics", action="store_true", help="show seven days of launch and suite statistics")
 parser.add_argument("--check-claims", action="store_true",
                     help="check staged claims and exit without fetching or contacting hosts")
 parser.add_argument("--every", type=int, default=5, metavar="N", help="refresh interval in seconds (default 5)")
@@ -135,6 +146,7 @@ def ranked_items(doc, handoffs):
 
 def active_claims(active, items, owners, warnings, handoffs):
     claims, files, taken = [], {}, {}
+    investigations = {}
     active_lines = active.splitlines()
     first = active_lines.index("## Claimed") + 1
     for i, line in enumerate(active_lines[first:], first):
@@ -148,6 +160,12 @@ def active_claims(active, items, owners, warnings, handoffs):
             continue
         _, name, area, fields = parts
         claims.append((i, name, area))
+        if area.startswith("failure "):
+            if not re.fullmatch(r"failure [a-f0-9]{16}/[a-zA-Z0-9_-]+", area):
+                warnings.append(f"Malformed failure claim on ACTIVE.md line {i + 1}")
+            elif area in investigations:
+                warnings.append(f"{area} already assigned to {investigations[area]}")
+            investigations[area] = name
         # Legacy work can hold files without a ranked backlog ID.
         match = re.match(r"(?:item|pool)-\d+\b", area)
         if match:
@@ -252,23 +270,29 @@ def shared(lines, live):
     lines.extend(upcoming)
 
 
-def runs(lines, host, live):
+def runs(lines, host, live, events, suites):
     cmd = ["bash", "-s"]
     if host:
         cmd = ["ssh", "-T", "-oBatchMode=yes", "-oConnectTimeout=4", "-oStrictHostKeyChecking=yes",
                "-oUpdateHostKeys=no", "-oClearAllForwardings=yes", "--", host, *cmd]
     label = host or os.getenv("DINOPARK_AGENTS_HOST") or os.uname().nodename
     try:
-        output = subprocess.check_output(cmd, input=reader + "\nread_runs\n", timeout=6,
+        output = subprocess.check_output(cmd, input=reader + ("\nread_runs metrics\n" if args.metrics else "\nread_runs\n"), timeout=6,
                                          stderr=subprocess.PIPE, encoding="utf-8", errors="replace")
     except (OSError, subprocess.SubprocessError):
         lines.append(f"  {label}  " + ("SSH unavailable" if host else "cannot read runs"))
         return
     machine = label.split("@")[-1].split(".")[0]
     agents = live.setdefault(machine, set())
-    if not output:
-        lines.append(f"  {label}  no live runs")
     for row in output.split("\n"):
+        if row.startswith("@event\t"):
+            events[row.split("\t")[1]] += 1
+            continue
+        if row.startswith("@suite\t"):
+            parts = row.split("\t")
+            if len(parts) == 8 and all(x.isdecimal() for x in parts[3:]):
+                suites.append((parts[2], *map(int, parts[3:])))
+            continue
         fields = row.split("\t", 4)
         if len(fields) == 5 and fields[2].lstrip("-").isdigit():
             agent, item, elapsed, tab, last = fields
@@ -278,6 +302,8 @@ def runs(lines, host, live):
             where = f"  tab {tab}" if tab else ""
             lines.append(f"  {agent}@{label}  {item}  {duration(elapsed)}{where}")
             lines.append("    " + last)
+    if not agents:
+        lines.append(f"  {label}  no live runs")
 
 
 def clip(line, width):
@@ -311,8 +337,18 @@ def display():
     failed = False
     run_lines = []
     live = {}
+    events, suites = Counter(), []
     for host in [None, *args.host]:
-        runs(run_lines, host, live)
+        runs(run_lines, host, live, events, suites)
+    if args.metrics:
+        run_lines.append("LAST 7 DAYS   reporting hosts only")
+        run_lines.append("  " + "  ".join(f"{k} {events[k]}" for k in
+                          ("reserved", "launched", "race", "released", "recovery", "error")))
+        keys = Counter(row[0] for row in suites if row[-1])
+        repeats = sum(keys.values()) - len(keys)
+        run_lines.append(f"  {len(suites)} runs, {repeats} repeated inputs, "
+                         f"{sum(s[2] for s in suites)} failed tests, "
+                         f"{duration(sum(s[4] for s in suites))} waiting for suite.lock")
     try:
         shared(lines, live)
     except (OSError, subprocess.SubprocessError, IndexError, ValueError):

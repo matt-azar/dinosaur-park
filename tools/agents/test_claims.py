@@ -90,6 +90,29 @@ class ClaimChecks(unittest.TestCase):
         self.assertIn("pool-4 claimed", output)
         self.assertIn("pool-40 is missing", output)
 
+    def test_baseline_failure_cannot_have_two_investigators(self):
+        note = "- 2026-12-16 · Codex@mjapc · failure aabbeeff00112233/buslinetest · baseline · notes\n"
+        self.stage(ACTIVE + note)
+        self.check(0)
+        self.stage(ACTIVE + note + note.replace("mjapc", "dellpc"))
+        self.assertIn("already assigned", self.check(1))
+        self.stage(ACTIVE + note.replace("aabb", ""))
+        self.assertIn("Malformed failure", self.check(1))
+
+    def test_metrics_ignore_old_and_moving_inputs(self):
+        self.commit()
+        state = self.repo / "state"
+        state.mkdir()
+        now = int(time.time())
+        event = f"{now}\tagent\titem-2\tlaunched\ttoken\n"
+        (state / "dispatch.tsv").write_text(event + event.replace(str(now), "1"))
+        run = f"{now}\tkey\t8\t1\t20\t4\t1\n"
+        (state / "suites.tsv").write_text(run * 2 + run[:-2] + "0\n")
+        output = self.check(0, "--once", "--metrics")
+        self.assertIn("launched 1", output)
+        self.assertIn("3 runs, 1 repeated inputs, 3 failed tests, 12s waiting", output)
+        self.assertNotIn("LAST 7 DAYS", self.check(0, "--once"))
+
     def test_duplicate_backlog_id(self):
         self.stage(backlog=BACKLOG.replace("## In flight", "### pool-4 · Another task\nState: open\n## In flight"))
         self.assertIn("pool-4 appears twice", self.check(1))

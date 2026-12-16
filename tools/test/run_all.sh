@@ -406,6 +406,14 @@ rigtest      | SCENE tools/rigging/check.tscn
 playgputest  | SHELL tools/test/play_gpu_test.sh
 '
 
+# The nightly sample changes only the simulation seed, keeping the island
+# fixed. Reproduce locally with ROTATING_SEED=N tools/test/run_all.sh -k seedcheck.
+if [[ -n ${ROTATING_SEED:-} ]]; then
+	[[ $ROTATING_SEED =~ ^[1-9][0-9]{0,8}$ ]] || { echo "Invalid ROTATING_SEED" >&2; exit 64; }
+	TESTS+="seedcheck | SAME 30 144 --demo --speed=4 --ticks=1200 --rng=$ROTATING_SEED --rowsum
+"
+fi
+
 run_one() {
 	local name flags pass log start status
 	IFS='|' read -r name flags pass <<<"$1"
@@ -496,6 +504,7 @@ LINES=$(echo "$LINES" | awk 'FILENAME == ARGV[1] { if (!/^#/ && NF == 2) secs[$1
 	{ split($0, f, "|"); name = f[1]; gsub(/[ \t]/, "", name); printf "%d\t%s\n", (name in secs) ? secs[name] : 100000, $0 }' \
 	"${DURATIONS_IN:-$DURATIONS}" - | sort -t$'\t' -k1,1nr -s | cut -f2-)
 
+python3 tools/test/verification.py start "$OUT" "$PROJECT" "$GODOT" "$JOBS" "${DINOPARK_SUITE_WAIT:-0}" <<<"$LINES" || exit 1
 START=$SECONDS
 (
 	set +m
@@ -505,6 +514,7 @@ START=$SECONDS
 wait "$!" || { echo "Test runner failed. Logs: $OUT" >&2; exit 1; }
 RESULT=$(<"$OUT/results")
 WALL=$((SECONDS - START))
+python3 tools/test/verification.py finish "$OUT" "$PROJECT" "$WALL" || exit 1
 FAILED=$(echo "$RESULT" | grep -c '^FAIL')
 TOTAL=$(echo "$RESULT" | grep -c .)
 echo "Slowest: $(echo "$RESULT" | awk '{ sub(/s$/, "", $3); print $3, $2 }' | sort -nr | head -5 | awk '{ printf "%s%s %ds", (NR > 1 ? ", " : ""), $2, $1 }')"
