@@ -73,6 +73,9 @@ done
 shift $((OPTIND - 1))
 GODOT=${1:-godot}
 LIMIT=${LIMIT:-900}
+# Preserve compiled Zig artifacts across disposable test profiles.
+export PARK_BUILD_DIR="$(realpath -m -- "${PARK_BUILD_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/dinopark/engine}")"
+export ZIG_GLOBAL_CACHE_DIR="${ZIG_GLOBAL_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/zig}"
 DURATIONS=tools/test/durations.txt
 TMPDIR=$(realpath -m -- "${TMPDIR:-/tmp}") || exit 1
 export TMPDIR
@@ -288,6 +291,7 @@ QUICK="articletest simtest tickrates nativetest savetest stagedsave migratetest 
 	guesttest movetest4 menutest"
 
 TESTS='
+engine       | SHELL bash tools/test/engine.sh
 articletest  | --articletest                         | ARTICLETEST PASS
 simtest      | --demo --speed=4 --simtest=15000        | LEDGER PASS
 scratch      | --scratch --speed=4 --simtest=15000 --nodraw | LEDGER PASS

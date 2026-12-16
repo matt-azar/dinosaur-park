@@ -73,6 +73,10 @@ The [registry](../engine/entities.zig) uses kind, slot and generation. Guest and
 - Autonomous animals implement common land behavior. Prey searches are local to 240 meters. Pigs flee. Fishing, sustained flight, breeding and attacks on living dinosaurs or visitors are outside this slice. The initial export starts fresh private turns and livestock waypoints and uses the game's pasture reporting threshold. A Zig checkpoint retains the detailed state from then on.
 - The viewer uses the park's models when a model pack is available. Ground and water use the map mesh. Captures lack flight paths and many individual gestures. Aircraft stay at their docks and parked vehicle headings are approximate. Software Vulkan tests exercise the graphics path. A real display and hardware performance have not been tested in the cloud.
 
+## Running the engine regression tests
+
+Run `tools/test/run_all.sh -k "^engine "` from the repository root. The full suite and its nightly CI job run this same entry. It builds the checked CLI once, captures both parks in isolated profiles with the selected Godot binary, checks replay, thread counts, pacing and restarts with `engine/check.sh`, then verifies reproducible art exports and rigs with `engine/models.sh --check`. No window or GPU is required. Use `engine/run.sh test` for fast local iteration with a warm compiler cache.
+
 ## December 16 checks
 
 The demo and showcase were exported at tick 239 with seed 12345. Repeating each export before and after the native changes produced identical files. The static Linux CLI built without the extension bindings. With an empty environment it opened only the input file during a traced multi-threaded run.

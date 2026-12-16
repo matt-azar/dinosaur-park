@@ -12,7 +12,7 @@ import tempfile
 
 # Include local edits and new files. Exclude the handoffs, Git metadata, editor
 # caches and timing estimates, which can change without changing the simulation.
-INPUTS = ("assets", "scenes", "scripts", "shaders", "native/src", "native/build.sh",
+INPUTS = ("engine", "tools/engine-experiment", "assets", "scenes", "scripts", "shaders", "native/src", "native/build.sh",
           "project.godot", "override.cfg", "play", "tools/test", "tools/rigging", "tools/desktop/pick_gpu.sh")
 LIBRARIES = ("*.so", "*.dylib", "*.dll", "*.gdextension")
 
