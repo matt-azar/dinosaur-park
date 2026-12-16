@@ -84,17 +84,37 @@ for t in "${targets[@]}"; do
 done
 
 mkdir -p "$DEST"
+# Godot can start while another agent is building. Stage on the destination
+# filesystem so each rename is atomic, including on a separate test volume.
+stage=$(mktemp -d "$DEST/.build.XXXXXX")
+trap 'rm -rf -- "$stage"' EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+# Resolve a relative compiler before changing directories for Windows.
+if [ -x "$ZIG" ]; then
+	compiler=("$ZIG")
+else
+	read -ra compiler <<< "$ZIG"
+fi
+case "${compiler[0]}" in
+	/*) ;;
+	*/*) compiler[0]=$PWD/${compiler[0]} ;;
+esac
 lib() { # zig target, output file, extra flags
-	local target=$1 out=$2; shift 2
-	rm -f "$DEST/$out"   # a failed build must not leave the last one looking new
-	# LLD warns that -shared on wasm is "not yet stable"; it is what Emscripten itself uses.
-	$ZIG build-lib -dynamic -fPIC "${OPT[@]}" -target "$target" "$@" \
-		native/src/main.zig -femit-bin="$DEST/$out" 2>&1 \
-		| grep -v -e 'not yet stable' -e 'unexpected LLD stderr' -e '^$' || true
-	[ -s "$DEST/$out" ] || { echo "native/build.sh: $out was not built" >&2; exit 1; }
-	rm -f "$DEST/${out%.*}.pdb" "$DEST/${out%.*}.lib" "$DEST/main.lib" "$DEST/main.pdb" "$DEST/$out.o" \
-		main.lib main.pdb
-	printf 'native: %-36s %7d bytes\n' "$DEST/$out" "$(stat -c %s "$DEST/$out" 2>/dev/null || stat -f %z "$DEST/$out")"
+	local target=$1 out=$2 work=$PWD source_file=native/src/main.zig; shift 2
+	[ ! -e "$stage/$out" ] || return 0
+	# The Windows linker also writes main.lib and main.pdb in its cwd.
+	if [ "$target" = x86_64-windows-gnu ]; then
+		work=$stage
+		source_file=$PWD/$source_file
+	fi
+	# Suppress the expected wasm linker warning. A silent successful build
+	# must return zero, and pipefail must preserve Zig's status on an error.
+	(cd "$work" && "${compiler[@]}" build-lib -dynamic -fPIC "${OPT[@]}" -target "$target" "$@" \
+		"$source_file" -femit-bin="$stage/$out") 2>&1 \
+		| sed -e '/not yet stable/d' -e '/unexpected LLD stderr/d' -e '/^$/d'
+	[ -s "$stage/$out" ] || { echo "native/build.sh: $out was not built" >&2; exit 1; }
 }
 for t in "${want[@]}"; do
 	case $t in
@@ -110,8 +130,16 @@ for t in "${want[@]}"; do
 	esac
 done
 
-# The extension file lists only what is built. The game needs the library of
-# the machine it runs on: without it, it stops at startup (scripts/util/native.gd).
+# Lock this directory only while publishing. Two concurrent builds of
+# different targets must both appear in the last extension file.
+exec 9<"$DEST"
+if command -v flock >/dev/null; then
+	flock 9
+else
+	# macOS ships without the flock command.
+	python3 -c 'import fcntl; fcntl.flock(9, fcntl.LOCK_EX)'
+fi
+publish=()
 {
 	echo '; Written by native/build.sh. Not in git: the library is built, see docs/native.md.'
 	echo '[configuration]'
@@ -123,7 +151,18 @@ done
 	for pair in linux.x86_64:libdinopark.linux.x86_64.so linux.arm64:libdinopark.linux.arm64.so \
 		windows.x86_64:dinopark.windows.x86_64.dll macos.x86_64:libdinopark.macos.x86_64.dylib \
 		macos.arm64:libdinopark.macos.arm64.dylib web.wasm32:libdinopark.web.wasm32.wasm; do
-		[ -s "$DEST/${pair#*:}" ] && echo "${pair%%:*} = \"res://bin/${pair#*:}\""
+		out=${pair#*:}
+		if [ -s "$stage/$out" ]; then
+			publish+=("$out")
+		elif [ ! -s "$DEST/$out" ]; then
+			continue
+		fi
+		echo "${pair%%:*} = \"res://bin/$out\""
 	done
-} > "$DEST/dinopark.gdextension"
+} > "$stage/dinopark.gdextension"
+for out in "${publish[@]}"; do
+	mv -f "$stage/$out" "$DEST/$out"
+	printf 'native: %-36s %7d bytes\n' "$DEST/$out" "$(stat -c %s "$DEST/$out" 2>/dev/null || stat -f %z "$DEST/$out")"
+done
+mv -f "$stage/dinopark.gdextension" "$DEST/dinopark.gdextension"
 echo "native: $DEST/dinopark.gdextension"

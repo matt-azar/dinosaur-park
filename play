@@ -29,17 +29,23 @@ fi
 # without it, or with one older than the scripts expect. So when it is missing
 # or a source file is newer than it (after a pull), it is built first (a few
 # seconds; before the import below, which is what makes Godot find a new one).
-built="$here/bin/dinopark.gdextension"
-if [ ! -f "$built" ] || [ -n "$(find "$here/native/src" "$here/native/build.sh" -type f -newer "$built" -print -quit)" ]; then
-	case "$(uname -s)-$(uname -m)" in
-		Linux-x86_64) target=linux ;;
-		Linux-aarch64) target=linux-arm ;;
-		Darwin-*) target=macos ;;
-		*) target= ;;
-	esac
-	if [ -n "$target" ]; then
+case "$(uname -s)-$(uname -m)" in
+	Linux-x86_64) target=linux; lib=libdinopark.linux.x86_64.so ;;
+	Linux-aarch64) target=linux-arm; lib=libdinopark.linux.arm64.so ;;
+	Darwin-arm64) target=macos; lib=libdinopark.macos.arm64.dylib ;;
+	Darwin-*) target=macos; lib=libdinopark.macos.x86_64.dylib ;;
+	*) target= ;;
+esac
+if [ -n "$target" ]; then
+	# A web build can refresh the extension without updating this binary.
+	built="$here/bin/$lib"
+	if [ ! -s "$built" ] || ! grep -Fq "res://bin/$lib" "$here/bin/dinopark.gdextension" 2>/dev/null ||
+		[ -n "$(find "$here/native/src" "$here/native/build.sh" -type f -newer "$built" -print -quit)" ]; then
 		echo "dinopark: building the native library..."
-		"$here/native/build.sh" "$target" >/dev/null || echo "dinopark: native/build.sh failed (run it by itself to see why, or tools/setup.sh to install Zig)" >&2
+		if ! "$here/native/build.sh" "$target"; then
+			echo "dinopark: native/build.sh failed. Check the build output or run tools/setup.sh to install Zig." >&2
+			exit 1
+		fi
 	fi
 fi
 stamp="$here/.godot/play_imported"
