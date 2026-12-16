@@ -19,4 +19,4 @@ One line each, newest last, in the push that makes the change:
 When Matt vetoes one, mark it `VETOED (Matt, date)` and write the item that puts it back. Nothing is deleted from this list.
 
 ## Changes
-(none yet)
+- 2026-12-16 · item-74 · dinosaur stride · The viewer keeps all 65 authored limb keys on each track. Godot reduces the keys during its 30 Hz import. Keeping the original timing reduced the largest measured horizontal foot drift from 14.4 to 5.1 mm. · `b123b618` · Run `zig test --dep park -Mroot=engine/model_test.zig -Mpark=native/src/standalone.zig --test-filter 'dinosaur rigs'` at the repository root for the 484 flat and sloped cases.
