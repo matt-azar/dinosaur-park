@@ -63,7 +63,7 @@ inline fn inf3() gd.Vector3 {
 }
 
 pub const AnimalKernel = struct {
-    pub const VERSION: i64 = 15;
+    pub const VERSION: i64 = 16;
 
     recs: gd.PackedFloat64Array,
     plans: gd.PackedInt32Array,
@@ -329,6 +329,26 @@ pub const AnimalKernel = struct {
         }
         return self.eventsOut();
     }
+    /// The same rectangles as the walker, at the exact size requested.
+    /// A growing animal's row is only resized when its model catches up.
+    pub fn dinoBodyShapes(_: *AnimalKernel, dimensions: *const gd.PackedFloat64Array, neck: f64, tail: f64) gd.PackedFloat64Array {
+        var out = gd.PackedFloat64Array.init();
+        const b = dimensions.items();
+        if (b.len != 9) return out;
+        var d = std.mem.zeroes(an.Dino);
+        const first = @offsetOf(an.Dino, "trunk_front");
+        const end = @offsetOf(an.Dino, "neck_bend");
+        comptime std.debug.assert(end - first == 9 * @sizeOf(f64));
+        @memcpy(std.mem.asBytes(&d)[first..end], std.mem.sliceAsBytes(b));
+        d.neck_bend = neck;
+        d.tail_bend = tail;
+        var shapes: [3]map_zig.Shape = undefined;
+        const body = an.Animals.bodyOf(&d, &shapes);
+        out.resize(body.len * map_zig.SHAPE_WIDTH);
+        @memcpy(std.mem.sliceAsBytes(out.itemsMut()), std.mem.sliceAsBytes(body));
+        return out;
+    }
+
     /// Dinosaur.body_move: from (x, z) by (dx, dz), turning to `heading`, as
     /// far as its body clears the fences (animals.zig `bodyTo`, its neck and
     /// tail bending as they do in its walk), for what moves it outside its
@@ -998,6 +1018,7 @@ pub const AnimalKernel = struct {
         gd.registerMethod(AnimalKernel, n, "dino_turning", dinoTurning);
         gd.registerMethod(AnimalKernel, n, "dino_move", dinoMove);
         gd.registerMethod(AnimalKernel, n, "dino_move_row", dinoMoveRow);
+        gd.registerMethod(AnimalKernel, n, "dino_body_shapes", dinoBodyShapes);
         gd.registerMethod(AnimalKernel, n, "dino_body_move", dinoBodyMove);
         gd.registerMethod(AnimalKernel, n, "dino_draw", dinoDraw);
         gd.registerMethod(AnimalKernel, n, "restore", restore);

@@ -17,6 +17,8 @@ extends Node
 ##    good ones, its neck and tail bending at a fence, the skin as drawn
 ##    stays inside its body (the drawing bends them the same way), and set
 ##    down over a corner it is freed and still gets where it is going.
+##  - A vehicle placed over the same pen prefers its original heading on
+##    the nearest ring. A growing animal exports current dimensions and bends.
 ##
 ## `report` (--load=SLOT --regioncheck[=X0,Z0,X1,Z1]) prints what a real park's
 ## fences and animals look like to the simulation.
@@ -348,6 +350,40 @@ static func _skin(d: Dinosaur, every := 4) -> PackedVector2Array:
 	return out
 
 
+func _settle_vehicle(pen: Rect2i) -> void:
+	var car := Node3D.new()
+	var drive := Drive.new(car)
+	var start := Game.map.cell_center(Vector2i(pen.position.x, pen.get_center().y))
+	start.x = pen.position.x * Game.CELL + 0.6
+	car.position = start
+	# On the first ring it can face 0 at 60 degrees around the ring,
+	# but at 90 degrees it can keep its original heading.
+	drive.heading = 0.05
+	drive.settle(0.0)
+	_check(car.position == start + Vector3(0.5, 0.0, 0.0) and drive.heading == 0.05,
+			"on the nearest ring a vehicle prefers to keep its heading")
+	drive.retire()
+	car.free()
+
+
+func _check_shapes(d: Dinosaur) -> void:
+	var growth := d.growth
+	d.growth = growth - 0.002
+	d._k.dset(d.row, Animals.D_NECK_BEND, 0.25)
+	d._k.dset(d.row, Animals.D_TAIL_BEND, -0.5)
+	var b := d.body()
+	var s := d.body_shapes()
+	_check(s.size() == 21 and s[0] == b[0] and s[7] == b[3] - b[7] and s[12] == 0.25
+			and s[15] == b[5] - b[8] and s[19] == -0.5,
+			"the rectangles use current growth between model resizes and both bends")
+	var straight := d.body_shapes(true)
+	_check(straight[12] == 0.0 and straight[19] == 0.0 and d.body_shapes() == s,
+			"checking a straight landing leaves the bent body intact")
+	d.growth = growth
+	d._k.dset(d.row, Animals.D_NECK_BEND, 0.0)
+	d._k.dset(d.row, Animals.D_TAIL_BEND, 0.0)
+
+
 func _long_bodies() -> void:
 	var map := Game.map
 	var pen := _pen(15, Rect2i())
@@ -359,7 +395,9 @@ func _long_bodies() -> void:
 	var cells: Array[Vector2i] = []
 	for i: int in map.region_cells[r]:
 		cells.append(map.cell_of(i))
+	_settle_vehicle(pen)
 	var d := BuildTool.spawn_dino("brachiosaurus", inside)
+	_check_shapes(d)
 	var b := d.body()
 	print("CONTAIN Brachiosaurus body: trunk %.1f ahead, %.1f behind, %.1f to each side; head %.1f ahead; tail %.1f behind" % [b[0], b[1], b[2], b[3], b[5]])
 	# Running and walking about the pen in slow frames and good ones.

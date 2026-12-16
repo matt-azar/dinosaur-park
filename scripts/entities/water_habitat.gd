@@ -638,9 +638,7 @@ func _lands(d: Dinosaur, from: Vector2i, landing: Vector2i) -> bool:
 		return false
 	var at := Game.map.cell_center(landing)
 	var out := atan2(float(landing.x - from.x), float(landing.y - from.y))
-	var shapes := d.body_shapes().duplicate()
-	shapes[12] = 0.0
-	shapes[19] = 0.0
+	var shapes := d.body_shapes(true)
 	for turn: float in [0.0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2]:
 		if Game.map.body_fits(at.x, at.z, out + turn, shapes):
 			return true

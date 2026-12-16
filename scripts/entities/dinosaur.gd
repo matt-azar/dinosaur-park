@@ -405,32 +405,28 @@ func body() -> PackedFloat64Array:
 const SIDE_MOST := 0.75
 
 
-## The most its neck and tail bend at their joints to keep off a fence,
-## radians either way (animals.zig `BODY_BEND`): a long animal in a narrow
-## strip of land or a corner turns with its neck and tail swung round, as a
-## real one would, where a rigid body 16 m long could not turn at all. The
-## bends are kept in its row from step to step (saved as "bend").
-const BODY_BEND := 1.0
-
-
-## The same as the library's shapes (map.zig `Shape`: front, back, half,
-## round, pivot, angle, most each; animals.zig `bodyOf`), for
-## `ParkMap.body_fence`: trunk, then neck and head (1), then tail (2), the
-## neck and tail at their bends now.
-func body_shapes() -> PackedFloat64Array:
-	if _shapes.is_empty() or _shapes_at != size():
-		var b := body()
-		_shapes = PackedFloat64Array([b[0], b[1], b[2], 0.0, 0.0, 0.0, 0.0,
-				b[3] - b[7], 0.0, b[4], 0.0, b[7], 0.0, BODY_BEND,
-				0.0, b[5] - b[8], b[6], 0.0, -b[8], 0.0, BODY_BEND])
-		_shapes_at = size()
-	_shapes[12] = _k.dget(row, Animals.D_NECK_BEND)
-	_shapes[19] = _k.dget(row, Animals.D_TAIL_BEND)
+## The walker's trunk, neck and tail (Animals.bodyOf). Cache the packed
+## rectangles across drawing and ground checks while size and bends hold.
+func body_shapes(straight := false) -> PackedFloat64Array:
+	var neck: float = 0.0 if straight else _k.dget(row, Animals.D_NECK_BEND)
+	var tail: float = 0.0 if straight else _k.dget(row, Animals.D_TAIL_BEND)
+	var scale_now := size()
+	if _shapes_at == scale_now and neck == _shape_neck and tail == _shape_tail:
+		return _shapes
+	if _shapes_at != scale_now:
+		_dimensions = body()
+		_shapes_at = scale_now
+	_shape_neck = neck
+	_shape_tail = tail
+	_shapes = _k.dino_body_shapes(_dimensions, neck, tail)
 	return _shapes
 
 
+var _dimensions := PackedFloat64Array()
 var _shapes := PackedFloat64Array()
-var _shapes_at := 0.0
+var _shapes_at := -1.0
+var _shape_neck := 0.0
+var _shape_tail := 0.0
 
 
 ## DinoModel.bend_of: the angle its neck (1) or tail (2) is drawn at where
@@ -3725,19 +3721,11 @@ func _cell_fits(c: Vector2i) -> bool:
 	if row < 0 or Game.map == null or not Game.map.in_bounds(c):
 		return false
 	var at := Game.map.cell_center(c)
-	var shapes := _straight_shapes()
+	var shapes := body_shapes(true)
 	for i in 8:
 		if Game.map.body_fits(at.x, at.z, float(i) * TAU / 8.0, shapes):
 			return true
 	return false
-
-
-func _straight_shapes() -> PackedFloat64Array:
-	var shapes := body_shapes().duplicate()
-	if shapes.size() > 19:
-		shapes[12] = 0.0
-		shapes[19] = 0.0
-	return shapes
 
 
 ## How good a cell is to stand on while browsing `tree_c`: nearer, and not

@@ -26,7 +26,7 @@ const DIR := "res://assets/models/"
 ## ahead, head to each side, tail behind, tail to each side, the neck's
 ## joint ahead, the tail's joint behind]. The trunk takes the legs and arms,
 ## the head the neck, jaw and head. Neck and tail bend at their joints (the
-## bones `neck1` and `tail1`) to keep off a fence (Dinosaur.BODY_BEND), and
+## bones `neck1` and `tail1`) to keep off a fence (animals.zig BODY_BEND), and
 ## the drawing bends them the same way (`fence_bend` in `animate`). Measured
 ## from the skinned mesh posed standing, walking, running and grazing, 3%
 ## added. `--demo --containtest` checks the poses stay inside.
