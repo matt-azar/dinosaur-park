@@ -113,6 +113,10 @@ The [pack writer](../engine/pack.zig) walks an explicit selection under a truste
 
 `DPASSET1` starts with the eight-byte magic and a little-endian u32 count. Each entry holds a u16 name length, a u8 kind, a reserved zero byte, a u32 payload size, the relative name and the payload. Names use ASCII letters, digits, underscores, hyphens, periods and forward slashes. Reject hidden components, traversal, names differing only in case, duplicates and incorrect byte order. The suffix determines the expected kind. The reader checks the SHA-256 trailer over everything preceding it and rejects trailing bytes. Limits are 65,535 entries, 512 bytes per name, 128 MiB per file and 512 MiB total. Asset decoders still need to validate their own inputs.
 
+## Daylight sky
+
+One triangle at the far plane draws the sky after terrain and before the transparent model pass. Reconstructing the view direction from the camera rows keeps the cloud layer aligned with the landscape. The terrain and model shaders fade to the same gradient at the viewing angle, keeping distant treetops cool above the warm horizon. The sun follows the shadow direction. Time of day, weather and cloud drift are still pending. See [the matched views and timings](handoffs/engine-sky.md).
+
 ## Models and animation
 
 A portable model pack uses the same `DPASSET1` container as the source resources. [Build it once](../engine/README.md#use-the-games-models) with `engine/models.sh`. The [exporter](../tools/engine-experiment/export_models.gd) converts the Godot-only meshes to GLB and writes a building lookup. It retains the people's weighted part identifiers, the clothing masks and the game's color data. The pack also carries the original dinosaur GLBs and their albedo, normal and occlusion/roughness/metallic maps. A standalone viewer reads the chosen pack from `--models` or `PARK_MODELS`. The source launcher also checks the build cache and can run the export. The headless simulator never loads a renderer or art pack.

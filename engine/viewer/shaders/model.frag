@@ -4,6 +4,7 @@
 #define SHADOW_TEXTURE 3
 #define SHADOW_UNIFORM 1
 #include "sun.glsl"
+#include "sky.glsl"
 
 layout(location = 0) in vec3 toEye;
 layout(location = 1) in vec3 worldNormal;
@@ -82,6 +83,5 @@ void main() {
     // This preserves the painted skin and fabric detail in direct sunlight.
     vec3 high = max(vec3(0.0), rgb - 0.75);
     rgb = min(rgb,vec3(0.75)) + 0.25 * (1.0 - exp(-4.0*high));
-    float fog = haze.w > fogStart ? smoothstep(fogStart, haze.w, length(toEye)) : 0.0;
-    pixel = vec4(mix(rgb, haze.rgb, fog), alpha);
+    pixel = vec4(applyHaze(rgb, toEye, haze, fogStart), alpha);
 }

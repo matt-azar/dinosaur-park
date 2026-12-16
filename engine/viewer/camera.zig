@@ -113,7 +113,7 @@ pub const Orbit = struct {
         return .{
             .mvp = mat,
             .eye = eye,
-            .sky = .{ 0.762, 0.84, 0.821 },
+            .sky = .{ 236.0 / 255.0, 220.0 / 255.0, 188.0 / 255.0 },
             .fog_start = self.distance * 0.83 + 9,
             .fog_end = self.distance * 1.72 + @max(120, self.extent * 0.4),
         };

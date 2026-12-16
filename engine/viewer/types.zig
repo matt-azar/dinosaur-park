@@ -2,7 +2,7 @@
 pub const Vertex = extern struct {
     pos: [3]f32,
     normal: [3]f32, // Zero for unlit colors.
-    color: [4]f32, // sRGB, 0..1. Alpha -1 places a HUD vertex in clip space.
+    color: [4]f32, // sRGB, 0..1. Clip space markers are -1 for HUD and -2 for sky.
 };
 
 /// Matches two vec4s after a column-major mat4 in the vertex shader.

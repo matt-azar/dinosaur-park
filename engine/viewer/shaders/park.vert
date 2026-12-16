@@ -16,6 +16,17 @@ layout(location = 2) flat out vec4 haze;
 layout(location = 3) flat out float start;
 
 void main() {
+    if (color.a == -2.0) {
+        // Camera rows are scaled right, scaled up and unit forward.
+        mat4 rows = transpose(camera.mvp);
+        vec3 x = rows[0].xyz, y = rows[1].xyz;
+        to_eye = rows[3].xyz + x * (position.x / dot(x,x)) + y * (position.y / dot(y,y));
+        gl_Position = vec4(position.xy, 1.0, 1.0);
+        paint = vec3(0.0);
+        haze = camera.sky_end;
+        start = -1.0;
+        return;
+    }
     bool hud = color.a == -1.0;
     gl_Position = hud ? vec4(position.xy, 0.0, 1.0) : camera.mvp * vec4(position, 1.0);
     paint = color.rgb;

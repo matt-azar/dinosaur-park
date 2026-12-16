@@ -103,6 +103,14 @@ const Scene = struct {
             else
                 try landmarks.add(&land, self.world.scenery.rows);
         }
+        // Draw the sky after land (far depth) but before transparent models.
+        for ([_][2]f32{ .{ -1, -1 }, .{ 3, -1 }, .{ -1, 3 } }) |xy| {
+            try land.vertices.append(land.allocator, .{
+                .pos = .{ xy[0], xy[1], 1 },
+                .normal = @splat(0),
+                .color = .{ 0, 0, 0, -2 },
+            });
+        }
         try self.renderer.uploadStatic(land.vertices.items);
         self.graph_version = self.world.input.graph_version;
         std.debug.print("PARK terrain={d} water={d} paths={d} roads={d} tracks={d} bridges={d} fences={d} gates={d} scenery={d} static_triangles={d}\n", .{
