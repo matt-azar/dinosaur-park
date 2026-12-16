@@ -472,11 +472,18 @@ fn person(p: Pose, clothes: Outfit, pace: f32, phase: f32, reduced: bool) !void 
     }
 }
 
-fn visitor(mesh: *Mesh, frame: Frame, row: []const f64, id: usize, reduced: bool) !void {
-    if (g.int(row[g.FLAGS]) & (g.IN_PARK | g.DEAD | g.HIDDEN) != g.IN_PARK) return;
+/// The inspector camera, its marker and the person use the same position.
+pub fn guestPosition(row: []const f64, alpha: f64) ?Vec {
+    if (g.int(row[g.FLAGS]) & (g.IN_PARK | g.DEAD | g.HIDDEN) != g.IN_PARK) return null;
+    const frame = Frame{ .alpha = alpha, .seconds = 0 };
     var base = frame.place(row[g.SX], row[g.SY], row[g.SZ], row[g.PX], row[g.PY], row[g.PZ]);
     base[0] += std.math.clamp(f(row[g.PTX]), -0.36, 0.36);
     base[2] += std.math.clamp(f(row[g.PTZ]), -0.36, 0.36);
+    return base;
+}
+
+fn visitor(mesh: *Mesh, frame: Frame, row: []const f64, id: usize, reduced: bool) !void {
+    const base = guestPosition(row, frame.alpha) orelse return;
     const p = Pose{ .mesh = mesh, .base = base, .yaw = f(row[g.SYAW]), .scale = std.math.clamp(f(row[g.SCALE]), 0.5, 1.35) };
     const za = g.int(row[g.ZA]);
     const wa = g.int(row[g.WA]);
@@ -679,4 +686,18 @@ test "a walking pose changes with time while the input stays fixed, hidden guest
     mesh.clear();
     try visitor(&mesh, frame, &row, 3, false);
     try t.expectEqual(0, mesh.vertices.items.len);
+}
+
+test "guest position includes interpolated movement and crowd spacing and hides absent rows" {
+    const t = std.testing;
+    var row: [g.ROW]f64 = @splat(0);
+    row[g.FLAGS] = g.IN_PARK;
+    row[g.SX] = 4;
+    row[g.SY] = 1;
+    row[g.SZ] = 2;
+    row[g.PTX] = 0.25;
+    row[g.PTZ] = -0.125;
+    try t.expectEqual(Vec{ 2.25, 0.5, 0.875 }, guestPosition(&row, 0.5).?);
+    row[g.FLAGS] = g.IN_PARK | g.HIDDEN;
+    try t.expectEqual(null, guestPosition(&row, 0.5));
 }

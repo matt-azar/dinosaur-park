@@ -21,6 +21,7 @@ const usage =
     \\park events FILE TICKS [--save NEW_FILE]
     \\park edit FILE EDITS.json --save NEW_FILE
     \\park finance FILE
+    \\park visitors FILE
     \\park prices FILE
     \\park buildings FILE
     \\park cell FILE X Z
@@ -38,7 +39,7 @@ const usage =
     \\Options after arguments: --threads N, --stats
     \\
 ;
-const Command = enum { commands, events, edit, buildings, finance, prices, cell, verify, ground, route, run, pace, inspect, remove };
+const Command = enum { commands, events, edit, buildings, finance, visitors, prices, cell, verify, ground, route, run, pace, inspect, remove };
 const Args = []const [:0]const u8;
 const Options = struct {
     args: Args,
@@ -61,7 +62,7 @@ fn options(cmd: Command, args: Args) !Options {
     var pos: usize = 0;
     while (pos < args.len and !std.mem.startsWith(u8, args[pos], "--")) pos += 1;
     const valid = switch (cmd) {
-        .verify, .buildings, .finance, .prices => pos == 0,
+        .verify, .buildings, .finance, .visitors, .prices => pos == 0,
         .ground, .cell, .commands => pos == 2,
         .route => pos == 3 or pos == 4,
         .run, .edit, .events => pos == 1,
@@ -276,7 +277,7 @@ fn run(init: std.process.Init, out: *Writer) !void {
             for (path) |id| try out.print(" {d}", .{id});
             try out.writeByte('\n');
         },
-        .verify, .run, .pace, .inspect, .remove, .edit, .commands, .events, .buildings, .finance, .prices => {
+        .verify, .run, .pace, .inspect, .remove, .edit, .commands, .events, .buildings, .finance, .visitors, .prices => {
             if (cmd == .verify and input.kind != .save) {
                 try verify(input, out, init.gpa);
             } else {
@@ -284,6 +285,7 @@ fn run(init: std.process.Init, out: *Writer) !void {
                 defer s.deinit();
                 switch (cmd) {
                     .finance => return @import("economy.zig").inspect(&s, out),
+                    .visitors => return @import("visitors.zig").inspect(&s, out),
                     .prices => {
                         if (s.economy) |*e| return e.prices.inspect(s.catalog.?.data(), out);
                         return error.GeneratedParkRequired;

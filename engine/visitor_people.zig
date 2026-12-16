@@ -1,0 +1,234 @@
+//! Admission spends the rate budget for the entire next party. A family
+//! waiting at a full entrance keeps its place. It cannot turn into a solo
+//! visitor simply because there is only one vacancy.
+const std = @import("std");
+const park = @import("park");
+const g = park.guests;
+const arrival = @import("visitor_arrivals.zig");
+const records = @import("visitor_records.zig");
+const Party = records.Party;
+const Handle = records.Handle;
+const Simulation = @import("simulation.zig").Simulation;
+const HZ = @import("clock.zig").HZ;
+
+pub fn report(s: *const Simulation) arrival.Demand {
+    var gates: u8 = 0;
+    if (s.buildings.open) {
+        for (park.world.get().map.gate) |gate| {
+            if (gate >= 0) gates += 1;
+        }
+    }
+    return arrival.demand(s.catalog.?.data(), &s.economy.?.prices, &s.population.?.herd, gates, s.visits.rating());
+}
+
+fn admit(s: *Simulation, group: *const arrival.Party, sequence: u32) !void {
+    const now = s.time.tick;
+    const w = park.world.get();
+    var rng = w.random(sequence, 0x76697369745f696e);
+    const gate = w.map.gate[if (w.map.gate[1] >= 0) rng.below(2) else 0];
+    if (gate < 0) return error.MissingEntrance;
+    const pos = w.map.cellCenter(@mod(gate, w.map.n), @divTrunc(gate, w.map.n));
+    const visitors = &s.visits;
+    const totals = &visitors.stats;
+    const entry = @import("finance.zig").Line{ .category = .tickets, .amount = group.tickets };
+    try s.economy.?.check(entry);
+    try visitors.parties.ensureUnusedCapacity(s.allocator, 1);
+    var party = Party{
+        .id = sequence,
+        .kind = group.kind,
+        .tourist = group.tourist,
+        .size = group.size,
+        .joined = now,
+        .through = now + group.duration,
+        .entrance = gate,
+        .purse = group.purse,
+        .budget = group.purse,
+        .revision = s.input.graph_version,
+        .due = now + @as(u32, @intFromFloat(@ceil(group.members[0].wait * HZ))),
+    };
+    const population = &s.population.?;
+    var allocated: usize = 0;
+    errdefer for (party.members[0..allocated]) |mem| {
+        _ = population.remove(&s.visitors, mem.handle) catch unreachable;
+    };
+    for (group.members[0..group.size], 0..) |m, i| {
+        const h = try population.admit(&s.visitors, .{
+            .number = totals.admissions + @as(u32, @intCast(i)) + 1,
+            .x = pos.x,
+            .y = pos.y,
+            .z = pos.z,
+        });
+        party.members[i] = .{ .handle = h, .age = m.age, .taste = m.taste, .ticket = m.ticket };
+        allocated += 1;
+        arrival.install(&s.visitors, h.index, party.leader().index, group, i);
+        if (i != 0) population.registry.get(h).?.leader = party.leader();
+    }
+    visitors.parties.appendAssumeCapacity(party);
+    totals.parties += 1;
+    totals.admissions += group.size;
+    totals.tickets += group.tickets;
+    totals.peak = @max(totals.peak, visitors.count());
+    s.events.emit(.{ .tick = now, .kind = .admitted, .subject = party.leader(), .value = group.size, .detail = @tagName(group.kind) });
+    s.economy.?.record(entry, &s.events, now, 0);
+}
+
+/// Measure draw in visitors per game second. New arrivals start thinking
+/// on the following tick, after the kernel has indexed their entire group.
+pub fn arrivals(s: *Simulation) !void {
+    if (!s.buildings.open or s.time.tick % HZ != 0) return;
+    const draw = report(s);
+    if (draw.cap == 0) return;
+    const stats = &s.visits.stats;
+    stats.credit = @min(10000, stats.credit + draw.rate);
+    var day_guests = s.visits.count();
+    for (s.visits.parties.items) |p| {
+        if (p.lodging != 0) day_guests -= p.size;
+    }
+    var rerolls: u8 = 0;
+    while (stats.sequence < std.math.maxInt(u32)) {
+        const seq = stats.sequence + 1;
+        const size = arrival.sizeFor(seq);
+        const cost: f64 = @floatFromInt(size);
+        if (stats.credit < cost) break;
+        if (size > draw.cap) {
+            stats.sequence = seq;
+            rerolls += 1;
+            if (rerolls >= 5) break;
+            continue;
+        }
+        if (day_guests + size > draw.cap or stats.admissions > std.math.maxInt(u32) - @as(u32, size) or
+            s.visits.count() + size > records.max_guests)
+        {
+            stats.credit = cost;
+            break;
+        }
+        const group = arrival.roll(s.catalog.?.data(), &s.economy.?.prices, seq);
+        try admit(s, &group, seq);
+        stats.sequence = seq;
+        stats.credit -= cost;
+        day_guests += size;
+    }
+}
+
+pub fn cell(s: *Simulation, p: *const Party) i32 {
+    const m = &park.world.get().map;
+    const row = p.members[0].row(&s.visitors);
+    const c = m.cellOf(row[g.SX], row[g.SZ]);
+    return if (m.inBounds(c.x, c.z)) @intCast(m.index(c.x, c.z)) else -1;
+}
+
+/// A shared phase never changes the leader slot. Keep follower movement,
+/// visibility and the registry consistent even on a save between commands.
+pub fn mode(s: *Simulation, p: *Party, state: i64, seconds: f64, hidden: bool) void {
+    const reg = &s.population.?.registry;
+    for (p.people()) |person| {
+        const row = person.row(&s.visitors);
+        const flags = g.int(row[g.FLAGS]) & ~(g.HIDDEN | g.NO_NEEDS | g.FIRM | g.STAYING | g.BUS_WALK);
+        var set = flags;
+        if (hidden) set |= g.HIDDEN;
+        if (p.exiting()) set |= g.NO_NEEDS;
+        if (p.lodging != 0) set |= g.STAYING;
+        if (state == g.S_QUEUE) set |= g.FIRM;
+        row[g.FLAGS] = @floatFromInt(set);
+        row[g.STATE] = @floatFromInt(state);
+        row[g.WAIT] = seconds;
+        reg.get(person.handle).?.visible = !hidden;
+        if (state != g.S_WALK and state != g.S_LEAVE) s.visitors.kernel.clearRoute(person.handle.index);
+    }
+}
+
+pub fn rate(s: *Simulation, p: *Party) void {
+    const elapsed: f64 = @floatFromInt(s.time.tick - p.joined);
+    const wait = if (p.phase == .queuing) s.time.tick - p.queued else 0;
+    const path_count: f64 = @floatFromInt(@max(8, s.visits.reachable.items.len));
+    const crowding = @as(f64, @floatFromInt(s.visits.count())) / path_count;
+    const litter_rate = @min(1, @as(f64, @floatFromInt(s.visits.litter.items.len)) * 2 / path_count);
+    for (p.people()) |*person| {
+        const row = person.row(&s.visitors);
+        person.rating = person.mood.rate(.{
+            .hunger = row[g.HUNGER],
+            .thirst = row[g.THIRST],
+            .bladder = row[g.BLADDER],
+            .energy = row[g.ENERGY],
+            .paid = person.ticket,
+            .fair = s.catalog.?.data().settings.fee_anchor,
+            .elapsed_s = elapsed / HZ,
+            .litter = litter_rate,
+            .crowding = crowding,
+            .wait_s = @as(f64, @floatFromInt(@max(p.longest_wait, wait))) / HZ,
+            .closed = p.sent_home,
+            .child = person.age == .child,
+        });
+    }
+}
+
+fn review(stats: *records.Summary, rating: f64) void {
+    stats.departures += 1;
+    stats.departed_rating += rating;
+    stats.recent_count = @min(100, stats.recent_count + 1);
+    stats.recent_rating += (rating - stats.recent_rating) / @as(f64, @floatFromInt(stats.recent_count));
+}
+
+pub fn depart(s: *Simulation, p: *Party, escorted: bool) !void {
+    rate(s, p);
+    const stats = &s.visits.stats;
+    for (p.people()) |member| {
+        if (!try s.population.?.remove(&s.visitors, member.handle)) return error.MissingGuest;
+        review(stats, member.rating);
+    }
+    if (escorted) stats.escorted += p.size;
+    s.events.emit(.{ .tick = s.time.tick, .kind = if (escorted) .escorted else .departed, .subject = p.leader(), .value = p.size, .detail = p.members[0].mood.primary() });
+    p.size = 0;
+}
+
+/// The generic remove command has already released the kernel slot and
+/// registry handle. Preserve the purse and promote a surviving follower.
+pub fn detached(s: *Simulation, h: Handle) void {
+    if (h.kind != .guest or s.catalog == null) return;
+    for (s.visits.parties.items, 0..) |*p, j| {
+        const i = p.idAt(h) orelse continue;
+        review(&s.visits.stats, p.members[i].rating);
+        if (p.size == 1) {
+            _ = s.visits.parties.orderedRemove(j);
+            return;
+        }
+        std.mem.copyForwards(records.Person, p.members[i .. p.size - 1], p.members[i + 1 .. p.size]);
+        p.size -= 1;
+        p.members[p.size] = .{};
+        const shift: u3 = @intCast(i);
+        const keep = (@as(u8, 1) << shift) - 1;
+        p.served = (p.served & keep) | ((p.served >> 1) & ~keep);
+        for (p.people(), 0..) |member, m| {
+            const row = member.row(&s.visitors);
+            s.population.?.registry.get(member.handle).?.leader = if (m == 0) null else p.leader();
+            row[g.LEADER] = if (m == 0) -1 else @floatFromInt(p.leader().index);
+            if (p.size == 1) row[g.FLAGS] = @floatFromInt(g.int(row[g.FLAGS]) & ~g.GROUP);
+        }
+        if (i == 0 and (p.phase == .walking or p.phase == .leaving or p.phase == .queuing)) {
+            p.revision = 0;
+        }
+        return;
+    }
+}
+
+pub fn litter(s: *Simulation, needs: []const i32) !void {
+    const m = &park.world.get().map;
+    var i: usize = 0;
+    while (i + 1 < needs.len) : (i += 2) {
+        if (needs[i] < 0 or needs[i + 1] & g.LITTERED == 0) continue;
+        const id: usize = @intCast(needs[i]);
+        if (!s.visitors.kernel.table.isLive(id)) continue;
+        const row = s.visitors.kernel.d[id * g.ROW ..][0..g.ROW];
+        const c = m.cellOf(row[g.SX], row[g.SZ]);
+        if (!m.isVisitorCell(c.x, c.z)) continue;
+        const tile: i32 = @intCast(m.index(c.x, c.z));
+        for (s.visits.litter.items) |item| {
+            if (item.cell == tile) break;
+        } else {
+            if (s.visits.litter.items.len == records.max_litter) continue;
+            try s.visits.litter.append(s.allocator, .{ .cell = tile, .tick = s.time.tick });
+            s.visits.stats.littered += 1;
+            s.events.emit(.{ .tick = s.time.tick, .kind = .litter, .value = tile });
+        }
+    }
+}

@@ -7,6 +7,7 @@ const Selection = @import("edit.zig").Selection;
 const Feedback = @import("edit.zig").Feedback;
 const Preview = @import("build_tools.zig").Preview;
 const finance = @import("finance.zig");
+const visits = @import("visits.zig");
 
 pub const Info = struct {
     guests: usize,
@@ -23,6 +24,7 @@ pub const Info = struct {
     building: ?Preview = null,
     cash: ?i64 = null,
     finances: ?finance.Report = null,
+    visitors: ?visits.Report = null,
 };
 
 const paper = 0xf3e7cb;
@@ -146,8 +148,7 @@ fn playback(c: Canvas, info: Info, tick: []const u8, w: f32) !void {
     }
 }
 
-fn meter(c: Canvas, y: f32, name: []const u8, value: f32, need: bool) !void {
-    const x = margin + 18;
+fn meter(c: Canvas, x: f32, y: f32, name: []const u8, value: f32, need: bool) !void {
     const level = @min(@max(value, 0), 1);
     const risk = if (need) level else 1 - level;
     const fill: u32 = if (risk >= 0.8) madder else if (risk >= 0.55) ochre else jade;
@@ -167,9 +168,9 @@ fn follow(c: Canvas, info: Info, animal: u32) !void {
     try c.plate(margin, y, 290, 136);
     try c.label(margin + 18, y + 16, title, teal);
     try c.rect(margin + 18, y + 40, 254, 1, ochre);
-    try meter(c, y + 52, "HEALTH", info.health, false);
-    try meter(c, y + 79, "HUNGER", info.hunger, true);
-    try meter(c, y + 106, "THIRST", info.thirst, true);
+    try meter(c, margin + 18, y + 52, "HEALTH", info.health, false);
+    try meter(c, margin + 18, y + 79, "HUNGER", info.hunger, true);
+    try meter(c, margin + 18, y + 106, "THIRST", info.thirst, true);
 }
 
 const Hint = struct {
@@ -419,6 +420,94 @@ fn buildPlate(c: Canvas, info: Info, p: Preview, feedback: Feedback) !void {
     });
 }
 
+fn total(c: Canvas, x: f32, y: f32, name: []const u8, count: u64) !void {
+    var buf: [32]u8 = undefined;
+    var number = try std.fmt.bufPrint(&buf, "{d}", .{count});
+    if (font.width(number) + font.width(name) + 8 > 282) {
+        var n = count;
+        for ("KMBT") |unit| {
+            n /= 1000;
+            number = try std.fmt.bufPrint(&buf, "{d}{c}", .{ n, unit });
+            if (font.width(number) + font.width(name) + 8 <= 282) break;
+        }
+    }
+    try c.label(x, y, name, ink);
+    try c.label(x + 282 - font.width(number), y, number, teal);
+}
+
+fn guestDetails(c: Canvas, g: visits.Guest, y: f32) !void {
+    const x = c.width - margin - 290;
+    try c.plate(x, y, 290, 274);
+    var buf: [128]u8 = undefined;
+    const left = x + 18;
+    try c.label(left, y + 16, caption(&buf, g.age, 100), teal);
+    const taste = caption(&buf, g.taste, 130);
+    try c.label(left + 254 - font.width(taste), y + 16, taste, ink);
+    try c.rect(left, y + 39, 254, 1, ochre);
+    try meter(c, left, y + 51, "MOOD", g.rating, false);
+    try c.box(x + 12, y + 73, 266, 28, 5, teal);
+    try c.label(left + 5, y + 80, caption(&buf, g.thought, 244), paper);
+    try meter(c, left, y + 112, "HUNGER", g.hunger, true);
+    try meter(c, left, y + 136, "THIRST", g.thirst, true);
+    try meter(c, left, y + 160, "BLADDER", g.bladder, true);
+    try meter(c, left, y + 184, "ENERGY", g.energy, false);
+    try c.rect(left, y + 209, 254, 1, sand);
+    try figure(c, left, y + 221, 254, "TICKET", g.ticket);
+    try figure(c, left, y + 245, 254, "SPENT", g.spent);
+}
+
+fn visitorCards(c: Canvas, report: visits.Report, paused: bool) !void {
+    const y: f32 = margin + bar_height + 10;
+    const x: f32 = if (report.guest != null) margin else @floor((c.width - 318) / 2);
+    const left = x + 18;
+    const right = left + 282;
+    const rows: f32 = if (report.guest != null) 172 else 49;
+    try c.plate(x, y, 318, rows + 128);
+    if (report.guest) |g| {
+        var buf: [128]u8 = undefined;
+        const id = try std.fmt.bufPrint(&buf, "PARTY #{d}", .{g.party});
+        try c.label(left, y + 15, id, teal);
+        const index = try std.fmt.bufPrint(&buf, "{d} OF {d}", .{ g.member + 1, g.size });
+        try c.label(right - font.width(index), y + 15, index, ink);
+        const home: []const u8 = if (g.tourist) "TOURIST" else "LOCAL";
+        try c.label(left, y + 40, caption(&buf, g.group, 175), ink);
+        try c.label(right - font.width(home), y + 40, home, ink);
+
+        try c.box(x + 12, y + 64, 294, 56, 6, if (g.phase == .stranded) madder else teal);
+        const phase = caption(&buf, @tagName(g.phase), 138);
+        try c.label(left + 5, y + 73, phase, paper);
+        const clock: []const u8 = switch (g.phase) {
+            .queuing => "WAIT",
+            .riding, .serving => "LEFT",
+            else => "VISIT",
+        };
+        const timer = try std.fmt.bufPrint(&buf, "{s} {d}S", .{ clock, g.seconds });
+        if (font.width(timer) <= 138) try c.label(right - 5 - font.width(timer), y + 73, timer, paper);
+        try c.label(left + 5, y + 97, caption(&buf, g.destination, 272), paper);
+        try figure(c, left, y + 131, 282, "PARTY CASH", g.purse);
+        try total(c, left, y + 155, "SPECIES SEEN", g.species);
+        try guestDetails(c, g, y);
+    } else {
+        try c.label(left, y + 17, if (report.open) "WAITING FOR GUESTS" else "PARK CLOSED", teal);
+    }
+    const at = y + rows;
+    try c.rect(left, at + 7, 282, 1, ochre);
+    try c.label(left, at + 16, "PARK TOTALS", teal);
+    try total(c, left, at + 39, "ADMITTED", report.stats.admissions);
+    try total(c, left, at + 60, "PURCHASES", report.stats.purchases);
+    try total(c, left, at + 81, "QUEUE JOINS", report.stats.queued);
+    try total(c, left, at + 102, "TOURS", report.stats.tours);
+
+    return shortcuts(c, [_]Hint{
+        .{ .key = "TAB", .action = "PARTY", .visible = report.guest != null },
+        .{ .key = "N", .action = "MEMBER", .visible = report.guest != null },
+        .{ .key = "SPACE", .action = if (paused) "PLAY" else "PAUSE" },
+        .{ .key = "RMB", .action = "ORBIT", .visible = report.guest != null },
+        .{ .key = "F", .action = "FINANCES" },
+        .{ .key = "G", .action = "DONE" },
+    });
+}
+
 fn hints(c: Canvas, info: Info) !void {
     if (info.editing) |brush| {
         if (info.building) |p| return buildPlate(c, info, p, brush.feedback);
@@ -437,6 +526,7 @@ fn hints(c: Canvas, info: Info) !void {
         .{ .key = "B", .action = "EDIT" },
         .{ .key = "C", .action = "BUILD", .visible = info.can_build },
         .{ .key = "F", .action = "FINANCES", .visible = info.cash != null },
+        .{ .key = "G", .action = "GUESTS", .visible = info.can_build },
         .{ .key = "SPACE", .action = if (info.paused) "PLAY" else "PAUSE" },
         .{ .key = ".", .action = "STEP", .visible = info.paused },
         .{ .key = "TAB", .action = if (info.following == null) "FOLLOW" else "NEXT" },
@@ -483,6 +573,7 @@ pub fn add(mesh: *geo.Mesh, width: u32, height: u32, info: Info) !void {
     const h: f32 = @floatFromInt(height);
     var scale = if (info.editing != null and (width < 230 or height < 120)) @as(f32, 0.375) else if (width < 720 or height < 400) 0.5 else @max(1, @round(@min(w / 640, h / 360)) / 2);
     if (info.finances != null) scale = @min(scale, w / 640, h / 360);
+    if (info.visitors != null) scale = @min(scale, w / 800, h / 450);
     const c: Canvas = .{ .mesh = mesh, .width = w / scale, .height = h / scale };
     var a: [28]u8 = undefined;
     var g: [28]u8 = undefined;
@@ -505,6 +596,7 @@ pub fn add(mesh: *geo.Mesh, width: u32, height: u32, info: Info) !void {
     }
     try playback(c, info, if (show_tick) tick else "", clock_w);
     if (info.finances) |report| return accounts(c, report);
+    if (info.visitors) |report| return visitorCards(c, report, info.paused);
     if (info.following) |id| {
         if (c.height >= 286) try follow(c, info, id);
     }
@@ -665,6 +757,56 @@ test "finance panel and cash badge handle negative and large balances on narrow 
     for ([_]Feedback{ .ready, .{ .rejected = "NotEnoughCash" } }) |status| {
         info.finances.?.feedback = status;
         if (status == .rejected) info.finances.?.quote = .{ .name = "Child ticket", .price = 150, .share = 0.5 };
+        for (sizes) |size| {
+            mesh.clear();
+            try add(&mesh, size[0], size[1], info);
+            try t.expect(mesh.vertices.items.len > 0);
+            for (mesh.vertices.items) |v| try t.expect(@abs(v.pos[0]) <= 1 and @abs(v.pos[1]) <= 1);
+        }
+    }
+}
+
+test "guest inspector cards and totals stay visible at small sizes with zero or many visitors" {
+    const t = std.testing;
+    var mesh = geo.Mesh.init(t.allocator);
+    defer mesh.deinit();
+    var info = Info{
+        .guests = 0,
+        .dinos = 3,
+        .tick = 0,
+        .speed = 2,
+        .paused = false,
+        .following = null,
+        .cash = 2_000,
+        .visitors = .{ .stats = .{ .admissions = std.math.maxInt(u32), .queued = std.math.maxInt(u64), .purchases = std.math.maxInt(u64) }, .open = false },
+    };
+    const sizes = [_][2]u32{ .{ 160, 90 }, .{ 230, 120 }, .{ 320, 240 }, .{ 800, 450 }, .{ 1280, 720 }, .{ 3840, 2160 } };
+    for (0..3) |i| {
+        info.visitors.?.open = i != 0;
+        if (i == 2) info.visitors.?.guest = .{
+            .party = std.math.maxInt(u32),
+            .member = 4,
+            .size = 5,
+            .group = "single_parent",
+            .tourist = true,
+            .age = "senior",
+            .taste = "learner",
+            .purse = std.math.maxInt(u32),
+            .ticket = 1_000_000,
+            .spent = 4_000_000,
+            .phase = .stranded,
+            .destination = "An unusually long guest destination – near the visitor center",
+            .seconds = std.math.maxInt(u64),
+            .species = 255,
+            .hunger = 0.75,
+            .thirst = 0.01,
+            .energy = 1,
+            .bladder = 0.99,
+            .rating = 0.23,
+            .thought = "no_restroom",
+            .visible = true,
+            .position = .{ 1, 2, 3 },
+        };
         for (sizes) |size| {
             mesh.clear();
             try add(&mesh, size[0], size[1], info);

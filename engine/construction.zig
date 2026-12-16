@@ -93,6 +93,7 @@ pub fn relocate(s: *Simulation, req: Move) !void {
     const loc = Site{ .x = req.x, .z = req.z, .rotation = req.rotation };
     if (std.meta.eql(e.site, loc)) return error.NoChange;
     if (e.egg != null) return error.HatcheryBusy;
+    if (s.visits.activeAt(e.id) or (e.pair != 0 and s.visits.activeAt(e.pair))) return error.BuildingInUse;
     if (b.kind == .dome and !e.contains(data, loc.x, loc.z)) {
         const map = &park.world.get().map;
         if (!map.isExhibit(map.regionAt(loc.x, loc.z))) return error.ExhibitRequired;
@@ -120,6 +121,7 @@ pub fn demolish(s: *Simulation, id: u32) !void {
     const e = s.buildings.rows.items[i];
     const b = e.definition(data);
     if (e.egg != null) return error.HatcheryBusy;
+    if (s.visits.activeAt(e.id) or (e.pair != 0 and s.visits.activeAt(e.pair))) return error.BuildingInUse;
     var draft = try Draft.init(s);
     defer draft.deinit();
     var next = try s.buildings.copy(s.allocator);
@@ -136,6 +138,8 @@ pub fn demolish(s: *Simulation, id: u32) !void {
     }
     if (b.kind == .hq and next.count(data, .entrance, records.never) != 0) return error.HeadquartersRequired;
     try commit(s, &draft, &next);
+    s.visits.eraseLot(e.id);
+    if (e.pair != 0) s.visits.eraseLot(e.pair);
 }
 
 pub fn setOpen(s: *Simulation, yes: bool) !void {

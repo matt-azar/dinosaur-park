@@ -105,6 +105,7 @@ fn apply(s: *Simulation, record: Queue.Record) !void {
             event.subject = handle;
             const p = if (s.population) |*p| p else return error.CaptureRequired;
             if (!try p.remove(&s.visitors, handle)) return error.StaleHandle;
+            @import("visitor_people.zig").detached(s, handle);
             if (handle.kind == .dinosaur) construction.refreshStock(s);
             event.kind = if (action == .sell) .sold else .removed;
             if (action == .sell) event.value = @intCast(payment.?.amount);

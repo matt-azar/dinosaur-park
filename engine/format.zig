@@ -27,6 +27,7 @@ pub const Capture = struct {
     commands: []const u8 = &.{},
     buildings: []const u8 = &.{},
     finance: []const u8 = &.{},
+    visits: []const u8 = &.{},
     time: Clock,
 
     /// Every section borrows the file buffer. Check the envelope before any
@@ -84,6 +85,7 @@ pub const Capture = struct {
             if (result.catalog.len > @import("catalog.zig").max_bytes) return error.InvalidCatalogSize;
             result.buildings = try optional(&in, "BLD1");
             result.finance = try optional(&in, "FIN1");
+            result.visits = try optional(&in, "VIS1");
         }
         if (in.bufferedLen() != 0) return error.TrailingParkData;
         return result;

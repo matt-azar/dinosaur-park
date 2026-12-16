@@ -5,6 +5,7 @@ const sim = @import("simulation.zig");
 const Editor = @import("viewer/edit.zig").Editor;
 const Tools = @import("viewer/build_tools.zig").Tools;
 const finance = @import("viewer/finance.zig");
+const visits = @import("viewer/visits.zig");
 const format = @import("format.zig");
 const gpu = @import("viewer/gpu.zig");
 const terrain = @import("viewer/terrain.zig");
@@ -15,7 +16,7 @@ const Mesh = @import("viewer/mesh.zig").Mesh;
 const Orbit = @import("viewer/camera.zig").Orbit;
 const sdl = gpu.sdl;
 const Allocator = std.mem.Allocator;
-const Mode = enum { interactive, check, edit_test, build_test, finance_test, window_test };
+const Mode = enum { interactive, check, edit_test, build_test, finance_test, visitors_test, window_test };
 
 const Options = struct {
     file: []const u8,
@@ -35,6 +36,8 @@ const Options = struct {
             opts.mode = .build_test;
         } else if (std.mem.eql(u8, args[i], "--finance-test")) {
             opts.mode = .finance_test;
+        } else if (std.mem.eql(u8, args[i], "--visitors-test")) {
+            opts.mode = .visitors_test;
         } else if (std.mem.eql(u8, args[i], "--window-test")) opts.mode = .window_test;
         if (opts.mode != .interactive) i += 1;
         if (i >= args.len or std.mem.startsWith(u8, args[i], "--")) return error.InvalidArguments;
@@ -62,6 +65,7 @@ const Scene = struct {
     editor: Editor = .{},
     tools: ?Tools = null,
     finances: ?finance.Panel = null,
+    inspector: ?visits.Inspector = null,
     graph_version: ?u64 = null,
     width: u32,
     height: u32,
@@ -105,6 +109,10 @@ const Scene = struct {
                 return info;
             }
         }
+        if (self.inspector) |*panel| {
+            info.visitors = panel.report(w);
+            return info;
+        }
         if (self.editor.active) {
             const sel = self.editor.selection(&park.world.get().map, self.orbit.target);
             info.editing = sel;
@@ -137,6 +145,12 @@ const Scene = struct {
         self.orbit.track(self.world);
         if (actors) try residents.add(&self.mesh, self.world);
         const info = self.hudInfo();
+        if (info.visitors) |report| {
+            if (report.guest) |guest| {
+                self.inspector.?.track(&self.orbit, guest);
+                if (self.overlay and actors) try guest.mark(&self.mesh);
+            }
+        }
         if (info.editing) |sel| {
             const map = &park.world.get().map;
             if (info.building) |preview| {
@@ -216,9 +230,32 @@ const Scene = struct {
         return true;
     }
 
+    fn guestKey(self: *Scene, code: u32) bool {
+        const w = self.world;
+        if (w.catalog == null) return false;
+        if (self.inspector) |*panel| {
+            const parties = w.visits.parties.items;
+            switch (code) {
+                sdl.SDLK_G, sdl.SDLK_ESCAPE => {
+                    self.orbit = panel.return_to;
+                    self.inspector = null;
+                },
+                sdl.SDLK_TAB, sdl.SDLK_BACKSPACE => panel.cycle(parties, code == sdl.SDLK_BACKSPACE),
+                sdl.SDLK_N => panel.nextGuest(parties),
+                sdl.SDLK_SPACE, sdl.SDLK_1, sdl.SDLK_2, sdl.SDLK_4, sdl.SDLK_PERIOD => return false,
+                else => {},
+            }
+            return true;
+        }
+        if (code != sdl.SDLK_G) return false;
+        self.inspector = visits.Inspector.init(&self.orbit);
+        self.overlay = true;
+        return true;
+    }
+
     fn key(self: *Scene, code: u32) !bool {
         const w = self.world;
-        if (self.financeKey(code)) return true;
+        if (self.financeKey(code) or self.guestKey(code)) return true;
         switch (code) {
             sdl.SDLK_ESCAPE => if (self.tools) |*tools| {
                 if (tools.door != null or tools.selected != null) {
@@ -271,7 +308,7 @@ const Scene = struct {
     }
 
     fn move(self: *Scene, dx: f32, dz: f32) void {
-        if (dx == 0 and dz == 0) return;
+        if (self.inspector != null or (dx == 0 and dz == 0)) return;
         self.orbit.pan(dx, dz);
         if (self.editor.active) return self.editor.aim(&park.world.get().map, &self.orbit);
         const target = &self.orbit.target;
@@ -498,6 +535,54 @@ const Scene = struct {
         });
     }
 
+    /// Inspect the live decision tables without issuing any commands.
+    /// Also exercise the empty-state card before the gates have opened.
+    fn visitorsTest(self: *Scene, alloc: Allocator) !void {
+        const w = self.world;
+        if (w.catalog == null) return error.IslandRequired;
+        const before = try w.digest(alloc);
+        const len = @as(usize, self.width) * self.height * 4;
+        const a = try alloc.alloc(u8, len);
+        defer alloc.free(a);
+        const b = try alloc.alloc(u8, len);
+        defer alloc.free(b);
+        _ = try self.key(sdl.SDLK_C);
+        const orbit = self.orbit;
+        const cursor = self.hudInfo().building.?.site;
+        _ = try self.key(sdl.SDLK_G);
+        self.overlay = false;
+        try self.draw(true);
+        try self.renderer.readback(a);
+        self.overlay = true;
+        try self.draw(true);
+        try self.renderer.readback(b);
+        const pixels = changed(a, b);
+        const initial = self.hudInfo().visitors orelse return error.MissingVisitorPanel;
+        const n = w.visits.parties.items.len;
+        if ((initial.guest == null) != (n == 0) or pixels < 1000) return error.BadGuestInspector;
+        _ = try self.key(sdl.SDLK_TAB);
+        if (n > 1 and self.hudInfo().visitors.?.guest.?.party == initial.guest.?.party) return error.NoNextParty;
+        _ = try self.key(sdl.SDLK_BACKSPACE);
+        _ = try self.key(sdl.SDLK_N);
+        try self.draw(true);
+        if (initial.guest) |first| {
+            const current = self.hudInfo().visitors.?.guest.?;
+            if (current.party != first.party or current.member != 1 % current.size) return error.NoNextMember;
+        }
+        _ = try self.key(sdl.SDLK_F);
+        if (self.hudInfo().finances == null or self.hudInfo().visitors != null) return error.OverlappingPanels;
+        _ = try self.key(sdl.SDLK_ESCAPE);
+        if (self.hudInfo().visitors == null) return error.GuestInspectorLost;
+        _ = try self.key(sdl.SDLK_ESCAPE);
+        if (!std.meta.eql(orbit, self.orbit) or !std.meta.eql(cursor, self.hudInfo().building.?.site))
+            return error.GuestCameraNotRestored;
+        const after = try w.digest(alloc);
+        if (!std.mem.eql(u8, &before, &after)) return error.DrawingChangedSimulation;
+        std.debug.print("PASS visitors parties={d} guests={d} admitted={d} panel_pixels={d}\n", .{
+            n, w.visits.count(), initial.stats.admissions, pixels,
+        });
+    }
+
     /// Read the actual color target. Hold the camera and time still to
     /// distinguish the residents' pixels from changes to the HUD or viewpoint.
     fn check(self: *Scene, alloc: Allocator) !void {
@@ -601,6 +686,7 @@ fn run(init: std.process.Init) !void {
         .edit_test => try scene.editTest(init.gpa),
         .build_test => try scene.buildTest(init.gpa),
         .finance_test => try scene.financeTest(init.gpa),
+        .visitors_test => try scene.visitorsTest(init.gpa),
     }
     if (opts.save) |path| try world.saveTo(init.gpa, init.io, path);
 }
@@ -609,7 +695,7 @@ pub fn main(init: std.process.Init) u8 {
     run(init) catch |err| {
         std.debug.print("park-view: {s}\n", .{@errorName(err)});
         if (err == error.InvalidArguments)
-            std.debug.print("park-view [--check | --edit-test | --build-test | --finance-test | --window-test] FILE [--threads N] [--save NEW_FILE]\n", .{});
+            std.debug.print("park-view [--check | --edit-test | --build-test | --finance-test | --visitors-test | --window-test] FILE [--threads N] [--save NEW_FILE]\n", .{});
         if (err == error.VideoFailed or err == error.WindowFailed) std.debug.print("{s}\n", .{sdl.SDL_GetError()});
         return 1;
     };

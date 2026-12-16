@@ -12,6 +12,7 @@ const event_stream = @import("events.zig");
 const Catalog = @import("catalog.zig").Catalog;
 const Buildings = @import("building_records.zig").Table;
 const books = @import("economy.zig");
+const Visits = @import("visitor_records.zig").Visits;
 const Population = @import("population.zig").Population;
 const behavior = @import("behavior.zig");
 const Scenery = @import("viewer/scenery.zig").Scenery;
@@ -74,6 +75,7 @@ pub const Simulation = struct {
     catalog: ?Catalog = null,
     buildings: Buildings = .{},
     economy: ?books.Economy = null,
+    visits: Visits = .{},
     dinosaur_stats: behavior.Stats = .{},
     guest_routes: u64 = 0,
 
@@ -92,6 +94,8 @@ pub const Simulation = struct {
         errdefer if (population) |*p| p.deinit();
         var buildings = Buildings{};
         var economy: ?books.Economy = null;
+        var visits = Visits{};
+        errdefer visits.deinit(alloc);
         errdefer buildings.deinit(alloc);
         if (catalog) |*data| {
             const map = &park.world.get().map;
@@ -102,6 +106,7 @@ pub const Simulation = struct {
             if (input.buildings.len != 0)
                 buildings = try Buildings.restore(alloc, data.data(), input.buildings, input.tick, @intCast(map.n));
             economy = try books.Economy.restore(data.data(), input.tick, input.finance);
+            visits = try Visits.restore(alloc, input.visits, &population.?.registry, &visitors, &buildings, &economy.?, input.tick, input.graph_version);
             try @import("building_world.zig").validate(alloc, input.map, map, scenery.rows, &buildings, data.data(), input.tick);
             try @import("building_feed.zig").Update.validate(map, &population.?.herd, data.data(), buildings.rows.items, input.tick);
         }
@@ -115,12 +120,14 @@ pub const Simulation = struct {
             .catalog = catalog,
             .buildings = buildings,
             .economy = economy,
+            .visits = visits,
             .population = population,
         };
     }
 
     pub fn deinit(self: *Simulation) void {
         self.commands.deinit(self.allocator);
+        self.visits.deinit(self.allocator);
         self.buildings.deinit(self.allocator);
         if (self.population) |*p| p.deinit();
         if (self.catalog) |*data| data.deinit();
@@ -167,9 +174,17 @@ pub const Simulation = struct {
         if (self.population) |*p| {
             // The game ticks visitors first, before any of the animal decisions.
             try p.traffic(&self.visitors);
+            if (self.catalog != null) {
+                const count = self.visits.count();
+                self.visitors.budget = @max(8, (count * 2 + 14) / 15 + 2);
+                self.visitors.starts = @max(3, (count + 99) / 100);
+            }
             var events = self.visitors.tickEvents(clock.TICK);
             defer events.deinit();
-            const routes = walks.continueWalks(&self.visitors, events.steps.items());
+            const routes = if (self.catalog != null)
+                try @import("visitors.zig").step(self, &events)
+            else
+                walks.continueWalks(&self.visitors, events.steps.items());
             const stats = try behavior.step(&p.herd, tick, clock.TICK);
             self.guest_routes += routes;
             self.dinosaur_stats.add(stats);
@@ -215,6 +230,12 @@ pub const Simulation = struct {
                 input.finance = finances.written();
             }
         }
+        var guests_out = std.Io.Writer.Allocating.init(alloc);
+        defer guests_out.deinit();
+        if (self.visits.modified() or input.visits.len != 0) {
+            try self.visits.writeState(&guests_out.writer);
+            input.visits = guests_out.written();
+        }
         return save.encode(alloc, input, self.time, &p.registry, &self.visitors, &p.herd);
     }
 
@@ -251,6 +272,7 @@ pub const Simulation = struct {
         hash.update(snapshot.catalog);
         hash.update(snapshot.buildings);
         hash.update(snapshot.finance);
+        hash.update(snapshot.visits);
         hash.final(&output);
         return output;
     }
