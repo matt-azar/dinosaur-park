@@ -730,8 +730,9 @@ func _way_step(dt: float, top: float) -> int:
 		held += dt
 		if _gap_drive != null and held > 1.5:
 			_pass = 5.0
+			_scan_in = 0.0
 			held = 0.0
-			cap = top
+			return 0   # look past the vehicle before starting to move
 		else:
 			if _gap_drive == null:
 				_wait_person()
@@ -1350,6 +1351,7 @@ func _step(route: Array[Vector3], dt: float, top: float) -> bool:
 			var first := o.held <= 0.0 or owner.get_instance_id() < o.owner.get_instance_id()
 			if held > (1.5 if first else 6.0):
 				_pass = 5.0
+				_scan_in = 0.0
 				held = 0.0
 		else:
 			_wait_person()
@@ -2157,6 +2159,19 @@ func _lane_for(b: Vector3, dir: Vector2) -> float:
 	return middle + want
 
 
+## A requested gear change can precede actual motion. Staff responding to
+## a stopped driver's request need the same direction as the traffic scan.
+func _looking_back() -> bool:
+	if _turn_next < _turn.size():
+		return _turn_direction() < 0.0
+	return _way_back > 0.0 or reversing
+
+
+func staff_aside(at: Vector3, room: float, extra: float, far: bool) -> Vector3:
+	var fwd := Vector3(sin(heading), 0, cos(heading))
+	return _aside(owner, at, -fwd if _looking_back() else fwd, 0.0, room, extra, far)
+
+
 ## Looks for what is in the way ahead: the nearest gap, how fast it is moving
 ## off, and whether anything is coming the other way.
 func _scan(route: Array[Vector3]) -> void:
@@ -2175,9 +2190,7 @@ func _scan(route: Array[Vector3]) -> void:
 	# A way leg backs up with the nose still pointing forward, so look the way
 	# it is moving. Backing up to turn round (not on a way) looks behind only
 	# for people.
-	var along_way := _way_back > 0.0 or (reversing and _way_going())
-	if not _turn.is_empty():
-		along_way = _turn_direction() < 0.0
+	var along_way := _looking_back()
 	if reversing and not _way_going():
 		_people_ahead(pos, -fwd, length * 0.5 + 3.0)
 		return
@@ -2236,6 +2249,8 @@ func _scan(route: Array[Vector3]) -> void:
 			_gap = gap
 			_gap_speed = 0.0
 			_gap_drive = null
+			_gap_person = null
+			_gap_guest = false
 
 
 ## Meters each side of its width in which someone on foot counts as in its
@@ -2348,7 +2363,9 @@ func _person_on(who: Object, at: Vector3, line: PackedVector2Array, wide: float,
 	if behind or best > wide * wide or along < front - PERSON_HALF - PERSON_NOSE:
 		return
 	var gap := along - front
-	if gap < _gap:
+	# During a pass the other vehicle no longer limits speed. It must
+	# not hide somebody farther along the lane who still needs room.
+	if gap < _gap or (_gap_drive != null and _pass > 0.0):
 		_gap = gap
 		_gap_speed = 0.0
 		_gap_drive = null
@@ -2506,9 +2523,13 @@ static func part_guests() -> void:
 ## Vector3.INF when it need not move: the vehicle is past it, or it is
 ## already off the line.
 static func aside(v: Node3D, at: Vector3, girth := 0.0, room := 4.0, extra := 2.0, far := false) -> Vector3:
-	var off := Vector3(at.x - v.position.x, 0, at.z - v.position.z)
 	var fwd := v.global_transform.basis.z.normalized()
 	fwd.y = 0.0
+	return _aside(v, at, fwd, girth, room, extra, far)
+
+
+static func _aside(v: Node3D, at: Vector3, fwd: Vector3, girth: float, room: float, extra: float, far: bool) -> Vector3:
+	var off := Vector3(at.x - v.position.x, 0, at.z - v.position.z)
 	var side := Vector3(fwd.z, 0, -fwd.x)
 	if side.dot(off) < 0.0:
 		side = -side

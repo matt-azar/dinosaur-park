@@ -167,6 +167,34 @@ func _prove_people() -> String:
 				var c := Game.map.world_to_cell(Vector3(p.x, 0.0, p.y))
 				if not cells.has(Game.map.idx_v(c)):
 					return "guest at %s missing from a bus's path through %s" % [p, c]
+	# The back bumper is more than 2 m from the middle. A worker just
+	# behind it is in the way when backing, even at rest between gears.
+	var truck := Vehicle.new()
+	truck.kind = "maintenance"
+	var d := Drive.new(truck)
+	truck.drive = d
+	d.heading = PI * 0.5
+	var behind := Vector3(-3.0, 0.0, 0.0)
+	var passed := d.staff_aside(behind, 0.6, 0.3, false) == Vector3.INF
+	d.reversing = true
+	var backing := d.staff_aside(behind, 0.6, 0.3, false)
+	d.reversing = false
+	d._turn = PackedVector3Array([Vector3(-2.0, d.heading, 0.0)])
+	var turning := d.staff_aside(behind, 0.6, 0.3, false)
+	# A parked car 20 cm away may be passed, a pedestrian 1 m away
+	# along the passing lane must still hold up the truck.
+	d._gap_drive = Drive.all[0]
+	d._gap = 0.2
+	d._pass = 5.0
+	var line := PackedVector2Array([Vector2.ZERO, Vector2(6, 0)])
+	d._person_on(truck, Vector3(3.4, 0, 0), line, 1.4, 2.4, false)
+	var must_stop := d.blocker() == truck and d._gap_cap() == 0.0
+	d.retire()
+	truck.free()
+	if not passed or not backing.is_finite() or absf(backing.z) < 1.6 or not turning.is_equal_approx(backing):
+		return "staff ignored the rear of a reversing vehicle"
+	if not must_stop:
+		return "a vehicle being passed hid a pedestrian in the lane"
 	return ""
 
 

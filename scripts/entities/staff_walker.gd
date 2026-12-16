@@ -162,7 +162,7 @@ func make_way(d: Drive) -> void:
 	var map := Game.map
 	var c0 := cell()
 	for far: bool in [false, true]:
-		var to := Drive.aside(d.owner, position, 0.0, ASIDE_ROOM, ASIDE_EXTRA, far)
+		var to := d.staff_aside(position, ASIDE_ROOM, ASIDE_EXTRA, far)
 		if to == Vector3.INF:
 			return
 		var c1 := map.world_to_cell(to)
