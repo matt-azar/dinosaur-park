@@ -21,8 +21,7 @@ pub const Dispatch = struct {
 
 pub fn validate(s: *Simulation) !void {
     try roster.validate(s);
-    if (s.ops.stats.work_cost != s.economy.?.lifetime.get(.staff_work) or
-        s.ops.stats.compensation != s.economy.?.lifetime.get(.compensation)) return error.InvalidWorkTotals;
+    try @import("operation_validation.zig").validate(s);
 }
 
 pub fn checkRemoval(s: *const Simulation, h: Handle) !void {
@@ -126,6 +125,7 @@ pub fn before(s: *Simulation) !void {
 }
 
 pub fn after(s: *Simulation) !void {
+    try @import("dispatch.zig").lostTargets(s);
     try synchronize(s);
 }
 
@@ -161,6 +161,7 @@ pub fn inspect(s: *const Simulation, out: *std.Io.Writer) !void {
 
 test {
     _ = @import("operation_records.zig");
+    _ = @import("operation_test.zig");
     _ = @import("staff_walk.zig");
     _ = @import("vehicle_motion.zig");
     _ = @import("tour_route.zig");

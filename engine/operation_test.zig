@@ -1,0 +1,152 @@
+const std = @import("std");
+const t = std.testing;
+const park = @import("park");
+const ops = @import("operations.zig");
+const economy = @import("economy.zig");
+const sim = @import("simulation.zig");
+const Scenario = @import("command.zig");
+const Catalog = @import("catalog.zig").Catalog;
+const Capture = @import("format.zig").Capture;
+
+const Park = struct {
+    input: []u8,
+    s: sim.Simulation,
+
+    fn init() !Park {
+        errdefer park.world.shutdown();
+        var data = try Catalog.defaults(t.allocator);
+        defer data.deinit();
+        const island = try @import("island.zig").create(t.allocator, &data, 12345, 128);
+        errdefer t.allocator.free(island.bytes);
+        var s = try sim.Simulation.init(try Capture.parse(island.bytes), t.allocator);
+        errdefer s.deinit();
+        try Scenario.load(&s, @embedFile("examples/operations.json"));
+        while (s.time.tick < 1100) try s.step();
+        try ops.validate(&s);
+        return .{ .input = island.bytes, .s = s };
+    }
+    fn deinit(self: *Park) void {
+        self.s.deinit();
+        t.allocator.free(self.input);
+        park.world.shutdown();
+    }
+};
+
+test "operations staff reductions affect one post, wage and bed and preserve other people" {
+    var f = try Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    const kept = s.ops.at(18, 0).?.duty.person;
+    const removed = s.ops.at(18, 1).?.duty.person;
+    const before = economy.projected(s);
+    try t.expectEqual(18, before.employees);
+    try t.expectEqual(12, before.lodged);
+    try t.expectEqual(6, before.hotel);
+    try t.expectError(error.UseStaffingControl, s.submit(.{ .remove = removed }));
+    try t.expectError(error.PermanentPosition, s.submit(.{ .staff = .{ .role = .hq, .count = 0 } }));
+    try t.expectError(error.PositionLimit, s.submit(.{ .staff = .{ .role = .cleaning, .count = 3 } }));
+    try s.submit(.{ .staff = .{ .role = .cleaning, .count = 1 } });
+    try t.expect(s.ops.at(18, 0).?.duty.person.eql(kept));
+    try t.expect(s.ops.at(18, 1) == null and !s.population.?.registry.contains(removed));
+    const after = economy.projected(s);
+    try t.expectEqual(17, after.employees);
+    try t.expectEqual(5, after.hotel);
+    try t.expectEqual(@import("economy_payroll.zig").Role.cleaning.wage(s.catalog.?.data()), before.salaries - after.salaries);
+    try ops.validate(s);
+    try s.submit(.{ .staff = .{ .role = .cleaning, .count = 2 } });
+    const new = s.ops.at(18, 1).?.duty.person;
+    try t.expect(!new.eql(removed));
+    try t.expectEqual(before.salaries, economy.projected(s).salaries);
+    try ops.validate(s);
+}
+
+test "operations maintenance reserves the building and cannot complete a repair on credit" {
+    var f = try Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    try t.expectError(error.InvalidDispatch, s.submit(.{ .dispatch = .{ .task = .security, .lot = 6 } }));
+    try t.expectError(error.InvalidDispatch, s.submit(.{ .dispatch = .{ .task = .repair, .lot = 1 } }));
+    try s.submit(.{ .dispatch = .{ .task = .repair, .lot = 6 } });
+    try t.expect(s.ops.broken(6));
+    try t.expectError(error.BuildingInUse, s.submit(.{ .demolish = 6 }));
+    try s.step();
+    try t.expect(s.ops.orders.items[0].worker != null);
+    try t.expectError(error.PositionInUse, s.submit(.{ .staff = .{ .role = .maintenance, .count = 0 } }));
+    while (s.time.tick < 1650 and !s.ops.orders.items[0].helped) try s.step();
+    try t.expect(s.ops.orders.items[0].helped);
+    const till = s.economy.?.cash;
+    s.economy.?.cash = 99;
+    s.ops.orders.items[0].deadline = s.time.tick + 200;
+    for (0..200) |_| try s.step();
+    try t.expectEqual(99, s.economy.?.cash);
+    s.economy.?.cash = till;
+    try t.expectEqual(0, s.ops.stats.repaired);
+    try t.expectEqual(0, s.ops.stats.work_cost);
+    try t.expectEqual(1, s.ops.stats.expired);
+    try t.expect(!s.ops.broken(6));
+    try ops.validate(s);
+}
+
+test "operations an unanswered incident expires once even with no employees on security" {
+    var f = try Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    try s.submit(.{ .staff = .{ .role = .security, .count = 0 } });
+    try s.submit(.{ .dispatch = .{ .task = .security, .lot = 12 } });
+    try t.expectError(error.AlreadyDispatched, s.submit(.{ .dispatch = .{ .task = .security, .lot = 12 } }));
+    const deadline = s.ops.orders.items[0].deadline;
+    while (s.time.tick < deadline - 1) try s.step();
+    try t.expectEqual(0, s.ops.stats.compensation);
+    const till = s.economy.?.cash;
+    try s.step();
+    try t.expectEqual(till - 1000, s.economy.?.cash);
+    try s.step();
+    try t.expectEqual(0, s.ops.orders.items.len);
+    try t.expectEqual(1, s.ops.stats.expired);
+    try t.expectEqual(1000, s.economy.?.lifetime.get(.compensation));
+    try ops.validate(s);
+}
+
+test "operations validate both sides of a rescue, then clear seats after losing clinic access" {
+    var f = try Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    while (s.time.tick < 2055) try s.step();
+    const leader = s.visits.parties.items[0].leader();
+    const other = s.visits.parties.items[0].members[1].handle;
+    try s.submit(.{ .dispatch = .{ .task = .medical, .subject = leader } });
+    try t.expectError(error.AssignedResident, s.submit(.{ .remove = leader }));
+    try t.expectError(error.PassengerInTransit, s.submit(.{ .remove = other }));
+    try t.expectError(error.PatientUnavailable, s.submit(.{ .dispatch = .{ .task = .medical, .subject = other } }));
+    while (s.time.tick < 2600 and s.ops.at(19, 0).?.duty.seats == 0) try s.step();
+    const medic = &s.ops.at(19, 0).?.duty;
+    try t.expectEqual(2, medic.seats);
+    try ops.validate(s);
+    try t.expectError(error.BuildingInUse, s.submit(.{ .demolish = 19 }));
+    const follower = s.population.?.registry.get(other).?;
+    follower.vehicle = null;
+    try t.expectError(error.InvalidBoarding, ops.validate(s));
+    follower.vehicle = medic.person;
+    medic.seats = 1;
+    try t.expectError(error.InvalidBoarding, ops.validate(s));
+    medic.seats = 2;
+    const work = &s.ops.orders.items[0].work;
+    work.subject = medic.person;
+    try t.expectError(error.InvalidDispatch, ops.validate(s));
+    work.subject = leader;
+    s.ops.stats.work_cost = 50;
+    try t.expectError(error.InvalidWorkTotals, ops.validate(s));
+    s.ops.stats.work_cost = 0;
+    try ops.validate(s);
+    medic.base = -1;
+    medic.version = 0;
+    try s.step();
+    try t.expectEqual(1, s.ops.stats.expired);
+    try t.expectEqual(0, s.ops.stats.treated);
+    try t.expectEqual(0, medic.seats);
+    for (s.visits.parties.items[0].people()) |member| {
+        const e = s.population.?.registry.get(member.handle).?;
+        try t.expect(e.vehicle == null and e.visible);
+    }
+    try ops.validate(s);
+}

@@ -1,0 +1,174 @@
+//! OPS1 stores work and travel separately from the people, vehicles and
+//! park ledger. Check both sides of each link before a controller can run.
+const std = @import("std");
+const records = @import("operation_records.zig");
+const Simulation = @import("simulation.zig").Simulation;
+const entities = @import("entities.zig");
+const Handle = entities.Handle;
+const visits = @import("visitor_records.zig");
+
+fn post(s: *Simulation, d: *const records.Duty) !void {
+    const worker = s.population.?.registry.get(d.person) orelse return error.MissingEmployee;
+    if (worker.vehicle != null or worker.number != @import("staff_roster.zig").number(d.post, d.shift)) return error.InvalidRoster;
+    if (d.change) |c| {
+        const relief = s.population.?.registry.get(c.person) orelse return error.MissingEmployee;
+        if (relief.number != @import("staff_roster.zig").number(d.post, d.shift ^ 1)) return error.InvalidCommute;
+    }
+    if (d.person.kind == .staff) {
+        if (d.seats != 0 or d.job.order != 0) return error.InvalidRoster;
+        switch (d.phase) {
+            .idle, .returning => if (d.job.task != .patrol) return error.InvalidStaffTask,
+            .outbound, .working => {
+                const ok = switch (d.job.task) {
+                    .patrol => d.phase == .outbound,
+                    .sweep => d.post.role == .cleaner,
+                    .survey => d.post.role == .surveyor and d.job.subject != null,
+                    .tend => d.post.role == .gardener,
+                    .assist => d.post.role == .guard,
+                    else => false,
+                };
+                if (!ok or d.job.cell < 0) return error.InvalidStaffTask;
+            },
+            else => return error.InvalidStaffTask,
+        }
+        return;
+    }
+    switch (d.post.role) {
+        .bus => {
+            if (d.job.order != 0 or d.seats > 22) return error.InvalidBoarding;
+            switch (d.phase) {
+                .idle, .returning => if (d.seats != 0) return error.InvalidBoarding,
+                .driving => if (d.next_stop == 0) return error.InvalidBoarding,
+                .calling => if (d.stop == 0) return error.InvalidBoarding,
+                else => return error.InvalidBoarding,
+            }
+        },
+        .tour => {
+            if (d.job.order != 0 or d.seats > 6) return error.InvalidBoarding;
+            switch (d.phase) {
+                .idle => if (d.seats != 0) return error.InvalidBoarding,
+                .boarding, .touring => if (d.seats == 0) return error.InvalidBoarding,
+                else => return error.InvalidBoarding,
+            }
+        },
+        else => {
+            switch (d.phase) {
+                .outbound, .working => if (d.job.order == 0 or d.seats != 0) return error.InvalidDispatch,
+                .idle => if (d.occupied()) return error.InvalidDispatch,
+                .returning => {
+                    if (d.job.order != 0 and (d.post.role != .medic or d.seats == 0)) return error.InvalidDispatch;
+                    if (d.job.order == 0 and d.seats != 0) return error.InvalidDispatch;
+                },
+                else => return error.InvalidDispatch,
+            }
+        },
+    }
+}
+
+fn party(s: *Simulation, p: *visits.Party, carrier: ?Handle) !void {
+    for (p.people()) |member| {
+        const e = s.population.?.registry.get(member.handle) orelse return error.InvalidBoarding;
+        if (!std.meta.eql(carrier, e.vehicle) or (carrier != null and e.visible)) return error.InvalidBoarding;
+    }
+}
+
+fn order(s: *Simulation, o: *const records.Order) !void {
+    const role = @import("dispatch.zig").team(o.work.task) orelse return error.InvalidDispatch;
+    if (o.work.cell < 0 or o.deadline <= o.opened or (o.helped and o.worker == null)) return error.InvalidDispatch;
+    var carrier: ?Handle = null;
+    if (o.worker) |h| {
+        const d = &(s.ops.find(h) orelse return error.InvalidDispatch).duty;
+        if (d.post.role != role or d.job.order != o.id or d.job.task != o.work.task or d.job.lot != o.work.lot or
+            !std.meta.eql(d.job.subject, o.work.subject) or d.job.cell < 0 or
+            (d.phase == .outbound) == o.helped) return error.InvalidDispatch;
+        if (d.phase == .returning) carrier = h;
+    }
+    if (o.work.task == .medical) {
+        const h = o.work.subject orelse return error.InvalidDispatch;
+        const p = s.visits.party(o.party) orelse return error.InvalidDispatch;
+        if (o.work.lot != 0 or p.idAt(h) == null or p.phase != .assisted) return error.InvalidDispatch;
+        try party(s, p, carrier);
+    } else if (o.work.task == .care) {
+        const h = o.work.subject orelse return error.InvalidDispatch;
+        if (h.kind != .dinosaur or !s.population.?.registry.contains(h) or o.party != 0 or o.work.lot != 0) return error.InvalidDispatch;
+    } else {
+        const e = s.buildings.get(o.work.lot) orelse return error.InvalidDispatch;
+        if (o.work.subject != null or e.ready > s.time.tick or o.party != 0) return error.InvalidDispatch;
+    }
+}
+
+fn account(s: *Simulation) !void {
+    const stats = &s.ops.stats;
+    const done = @as(u128, stats.treated) + stats.inspections + stats.repaired + stats.care + stats.resolved;
+    if (stats.treated > stats.cases or stats.resolved > stats.incidents or stats.late > stats.changes or
+        stats.bus_staff > stats.boardings or stats.safari_guests > 6 * @as(u128, stats.tours) or
+        done + stats.canceled + stats.expired + s.ops.orders.items.len + 1 != stats.next_order or
+        stats.work_cost != @as(u128, stats.repaired) * 100 + @as(u128, stats.care) * 75 or
+        stats.work_cost != s.economy.?.lifetime.get(.staff_work) or stats.compensation != s.economy.?.lifetime.get(.compensation)) return error.InvalidWorkTotals;
+}
+
+pub fn validate(s: *Simulation) !void {
+    try account(s);
+    const reg = &s.population.?.registry;
+    const seats = try s.allocator.alloc(u32, reg.slots(.vehicle));
+    defer s.allocator.free(seats);
+    @memset(seats, 0);
+    // Count passengers in the registry independently. Records on both
+    // sides must agree, including unoccupied vehicles and waiting groups.
+    var commuters: usize = 0;
+    var cases: usize = 0;
+    var trips: usize = 0;
+    for (s.ops.actors.items) |*a| {
+        const d = &a.duty;
+        try post(s, d);
+        if (d.change) |c| {
+            if (reg.get(c.person).?.vehicle) |h| {
+                commuters += 1;
+                seats[h.index] += 1;
+            }
+        }
+    }
+    for (s.visits.parties.items) |*p| {
+        const carrier = reg.get(p.leader()).?.vehicle;
+        if (carrier) |h| seats[h.index] += p.size;
+        switch (p.phase) {
+            .transit => trips += 1,
+            .assisted => cases += 1,
+            .riding => {
+                // Timed rides from pre-OPS1 parks and balloons have no driver.
+                if (p.goal.service == .tour and p.due == std.math.maxInt(i64)) {
+                    const driver = s.ops.at(p.goal.lot, 0) orelse return error.InvalidBoarding;
+                    if (driver.duty.post.role != .tour) return error.InvalidBoarding;
+                    try party(s, p, driver.duty.person);
+                } else try party(s, p, null);
+            },
+            else => try party(s, p, null),
+        }
+    }
+    var patients = std.AutoHashMapUnmanaged(u32, void).empty;
+    defer patients.deinit(s.allocator);
+    for (s.ops.orders.items) |*o| {
+        try order(s, o);
+        if (o.party != 0 and (try patients.getOrPut(s.allocator, o.party)).found_existing) return error.InvalidDispatch;
+    }
+    if (patients.count() != cases) return error.InvalidDispatch;
+    for (s.ops.rides.items) |ride| {
+        if (ride.board == ride.alight or ride.line == 0 or ride.board >= s.buildings.next_id or
+            ride.alight >= s.buildings.next_id or ride.final >= s.buildings.next_id) return error.InvalidBoarding;
+        if (ride.commuter) |h| {
+            const e = reg.get(h) orelse return error.InvalidBoarding;
+            if (!std.meta.eql(ride.carrier, e.vehicle) or (ride.carrier != null and e.visible)) return error.InvalidBoarding;
+            if (ride.carrier != null) commuters -= 1;
+        } else {
+            const p = s.visits.party(ride.party) orelse return error.InvalidBoarding;
+            if (p.phase != .transit or p.goal.cell < 0) return error.InvalidBoarding;
+            try party(s, p, ride.carrier);
+            trips -= 1;
+        }
+    }
+    if (commuters != 0 or trips != 0) return error.InvalidBoarding;
+    for (s.ops.actors.items) |*a| {
+        const d = &a.duty;
+        if (d.person.kind == .vehicle and seats[d.person.index] != d.seats) return error.InvalidBoarding;
+    }
+}

@@ -16,7 +16,7 @@ const people = @import("visitor_people.zig");
 const economy = @import("economy.zig");
 const HZ = @import("clock.zig").HZ;
 
-fn team(task: records.Task) ?Role {
+pub fn team(task: records.Task) ?Role {
     return switch (task) {
         .medical => .medic,
         .security => .security,
@@ -72,14 +72,7 @@ fn path(s: *Simulation, a: *Actor, to: i32) !bool {
         const tiles = graph.path(goal) orelse return false;
         try a.path.set(s.allocator, tiles);
     } else {
-        var search = @import("routes.zig").Search{};
-        defer search.deinit();
-        const tiles = try search.find(m, .vehicle, from, to, 2);
-        if (tiles.len == 0) return false;
-        // Park clear of the lot or animal. The service point remains
-        // the actual destination of the job, not the truck's bumper.
-        const space: usize = if (to == d.base) 0 else @min(2, tiles.len - 1);
-        try a.path.set(s.allocator, tiles[1 .. tiles.len - space]);
+        if (!try @import("vehicle_route.zig").plan(s, a, to)) return false;
     }
     d.motor = .{};
     d.blocked_since = 0;
@@ -375,6 +368,18 @@ fn monitor(s: *Simulation) !void {
             const h = s.population.?.registry.handle(.dinosaur, i) orelse continue;
             try issue(s, .{ .task = .care, .subject = h });
         }
+    }
+}
+
+/// A carcass or dead animal can disappear in the animal step, after
+/// dispatch has already run. Never save an order for a recycled slot.
+pub fn lostTargets(s: *Simulation) !void {
+    var i: usize = 0;
+    while (i < s.ops.orders.items.len) {
+        const o = &s.ops.orders.items[i];
+        if (o.work.task == .care and target(s, o) == null) {
+            try conclude(s, o.id, false);
+        } else i += 1;
     }
 }
 

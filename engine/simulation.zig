@@ -132,7 +132,13 @@ pub const Simulation = struct {
             .population = population,
         };
         errdefer instance.commands.deinit(alloc);
-        if (input.operations.len != 0) try operations.validate(&instance);
+        if (input.operations.len != 0) {
+            try operations.validate(&instance);
+        } else if (catalog != null) {
+            // Earlier checkpoints have no staff records. Their legacy
+            // timed rides can finish, but no live bus journey can exist.
+            try @import("operation_validation.zig").validate(&instance);
+        }
         return instance;
     }
 

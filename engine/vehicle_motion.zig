@@ -40,6 +40,11 @@ const Profile = struct {
     }
 };
 
+/// The route planner and the driver use the same bumper and flank limits.
+pub fn body(kind: Role) park.map.Shape {
+    return Profile.of(kind).shape();
+}
+
 pub fn halfWidth(kind: Role) f64 {
     return Profile.of(kind).width * 0.5;
 }
