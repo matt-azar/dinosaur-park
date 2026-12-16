@@ -10,7 +10,7 @@ const Dino = park.animals.Dino;
 const testing = std.testing;
 const expect = testing.expect;
 const equal = testing.expectEqual;
-const side = 17;
+pub const side = 17;
 const inside = 8 * side + 4;
 const east = inside + 1;
 const south = inside + side;
@@ -20,7 +20,7 @@ const entrances = [_]dinos.Feeder{
     .{ .access = south, .inside = inside },
 };
 
-fn exhibit() !*map.Map {
+pub fn exhibit() !*map.Map {
     const world = park.world.get();
     world.seed = 876;
     const m = &world.map;
@@ -36,7 +36,7 @@ fn exhibit() !*map.Map {
     return m;
 }
 
-fn at(x: i32, z: i32) Dino {
+pub fn at(x: i32, z: i32) Dino {
     var d = park.animals.defaultDino();
     d.x = @floatFromInt(2 * x + 1);
     d.z = @floatFromInt(2 * z + 1);
@@ -47,7 +47,7 @@ fn at(x: i32, z: i32) Dino {
     return d;
 }
 
-fn run(batch: *Batch, ticks: usize) !ai.Stats {
+pub fn run(batch: *Batch, ticks: usize) !ai.Stats {
     var total: ai.Stats = .{};
     const world = park.world.get();
     for (0..ticks) |_| {
