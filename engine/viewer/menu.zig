@@ -67,21 +67,34 @@ fn game(c: anytype, x: f32, y: f32) !void {
     try c.button(x + 288, y + 445, 276, 44, "Quit game", .quit, false);
 }
 
+fn graphicsRow(c: anytype, x: f32, y: f32, title: []const u8, comptime field: []const u8, labels: [4][]const u8) !void {
+    const active = @field(c.ui.settings, field);
+    try c.text(x, y + 10, title, 12, ink);
+    for (labels, 0..) |label, i| {
+        const left = x + 164 + 102 * @as(f32, @floatFromInt(i));
+        const action = @unionInit(@import("hud.zig").Action, field, @as(u8, @intCast(i)));
+        try c.button(left, y, 94, 32, label, action, active == i);
+    }
+}
+
 fn graphics(c: anytype, x: f32, y: f32) !void {
     const p = &c.ui.settings;
-    try c.title(x, y + 142, "Graphics quality", 17, teal);
+    try c.title(x, y + 130, "Graphics quality", 17, teal);
+    if (p.custom) try c.text(x + 464, y + 133, "Custom", 13, umber);
     for (prefs.presets, 0..) |name, i| {
         const left = x + 144 * @as(f32, @floatFromInt(i));
-        try c.button(left, y + 181, 132, 38, name, .{ .quality = @intCast(i) }, p.quality == i);
+        try c.button(left, y + 163, 132, 36, name, .{ .quality = @intCast(i) }, !p.custom and p.quality == i);
     }
-    try c.rect(x, y + 240, inner, 1, sand);
-    try c.picture(x, y + 254, 82, "viewing_tower");
-    try c.paragraph(x + 104, y + 262, 460, "Higher settings keep distant scenery sharp and refine shadows and water. Lower the quality if the camera stutters.", 4);
-    try c.rect(x, y + 355, inner, 1, sand);
-    try c.text(x, y + 384, "Show frame rate", 14, ink);
-    try c.button(x + 432, y + 372, 132, 38, if (p.stats) "On" else "Off", .stats, p.stats);
-    try c.rect(x, y + 420, inner, 1, sand);
-    try c.centered(x, y + 459, inner, "Medium is the default for new profiles.", 12, teal);
+    try c.rect(x, y + 211, inner, 1, sand);
+    try graphicsRow(c, x, y + 223, "Shadows", "shadow", .{ "Off", "Medium", "High", "Ultra" });
+    try graphicsRow(c, x, y + 264, "Ground cover", "clutter", .{ "Off", "Low", "High", "Very high" });
+    try graphicsRow(c, x, y + 305, "View distance", "view_range", .{ "Short", "Medium", "Far", "Very far" });
+    try graphicsRow(c, x, y + 346, "Grass and water", "surface", prefs.presets);
+    try c.rect(x, y + 390, inner, 1, sand);
+    try graphicsRow(c, x, y + 402, "Night light", "night", .{ "Dark", "Moonlit", "Bright", "Very bright" });
+    try c.text(x, y + 457, "Show frame rate", 12, ink);
+    try c.button(x + 164, y + 447, 94, 32, if (p.stats) "On" else "Off", .stats, p.stats);
+    try c.centered(x + 278, y + 458, inner - 278, "Presets keep your night light setting.", 10, teal);
 }
 
 fn settings(c: anytype, x: f32, y: f32) !void {

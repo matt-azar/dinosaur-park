@@ -116,6 +116,12 @@ const File = struct {
     autosave: bool,
     labels: bool,
     quality: u8 = 1,
+    custom: bool = false,
+    shadow: u8 = 1,
+    clutter: u8 = 1,
+    view_range: u8 = 1,
+    surface: u8 = 1,
+    night: u8 = 1,
     stats: bool = false,
     bindings: []const Binding,
 };
@@ -126,6 +132,12 @@ pub const Preferences = struct {
     autosave: bool = true,
     labels: bool = true,
     quality: u8 = 1,
+    custom: bool = false,
+    shadow: u8 = 1,
+    clutter: u8 = 1,
+    view_range: u8 = 1,
+    surface: u8 = 1,
+    night: u8 = 1,
     stats: bool = false,
     keys: [actions.len]u32 = defaults(),
 
@@ -156,8 +168,20 @@ pub const Preferences = struct {
         self.keys = defaults();
     }
 
+    /// Night brightness and the FPS display are independent of the preset.
+    pub fn preset(self: *Preferences, index: u8) void {
+        std.debug.assert(index < presets.len);
+        self.quality = index;
+        self.custom = false;
+        self.shadow = index;
+        self.clutter = index;
+        self.view_range = index;
+        self.surface = index;
+    }
+
     fn validate(self: *const Preferences) !void {
-        if (self.quality >= presets.len) return error.InvalidQuality;
+        if (@max(self.quality, self.shadow, self.clutter, self.view_range, self.surface, self.night) >= presets.len)
+            return error.InvalidQuality;
         if (!(self.scale >= 0.5 and self.scale <= 2.0)) return error.InvalidScale;
         for (self.keys, 0..) |k, i| {
             try checkKey(k);
@@ -182,6 +206,12 @@ pub const Preferences = struct {
             .autosave = file.autosave,
             .labels = file.labels,
             .quality = file.quality,
+            .custom = file.custom,
+            .shadow = file.shadow,
+            .clutter = file.clutter,
+            .view_range = file.view_range,
+            .surface = file.surface,
+            .night = file.night,
             .stats = file.stats,
         };
         var seen: [actions.len]bool = @splat(false);
@@ -202,6 +232,8 @@ pub const Preferences = struct {
             result.keys[i] = replacement;
         }
         try result.validate();
+        // Profiles saved before individual controls stored only quality.
+        if (!result.custom) result.preset(result.quality);
         return result;
     }
 
@@ -223,6 +255,12 @@ pub const Preferences = struct {
             .autosave = self.autosave,
             .labels = self.labels,
             .quality = self.quality,
+            .custom = self.custom,
+            .shadow = self.shadow,
+            .clutter = self.clutter,
+            .view_range = self.view_range,
+            .surface = self.surface,
+            .night = self.night,
             .stats = self.stats,
             .bindings = changed[0..n],
         }, .{}, &out);
@@ -269,7 +307,7 @@ test "a full remap survives a restart, bad settings cannot replace the profile" 
     });
     var p = try Preferences.load(t.io, tmp.dir);
     try t.expectEqualDeep(Preferences{ .scale = 1.15, .minimap = false, .autosave = false }, p);
-    p.quality = 3;
+    p.preset(3);
     p.stats = true;
     for (0..actions.len - 1) |i| try p.bind(i, actions[i + 1].key);
     try p.save(t.io, tmp.dir);
@@ -286,4 +324,36 @@ test "a full remap survives a restart, bad settings cannot replace the profile" 
     try t.expectEqualDeep(p, try Preferences.load(t.io, tmp.dir));
     try tmp.dir.writeFile(t.io, .{ .sub_path = filename, .data = "{" });
     try t.expectError(error.UnexpectedEndOfInput, Preferences.load(t.io, tmp.dir));
+}
+
+test "older presets populate detail controls and custom graphics survive restart" {
+    const t = std.testing;
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.writeFile(t.io, .{
+        .sub_path = filename,
+        .data =
+        \\{"version":1,"scale":1,"minimap":true,"autosave":true,"labels":true,"quality":2,"stats":true,"bindings":[]}
+        ,
+    });
+    var p = try Preferences.load(t.io, tmp.dir);
+    try t.expectEqualDeep(Preferences{
+        .quality = 2,
+        .shadow = 2,
+        .clutter = 2,
+        .view_range = 2,
+        .surface = 2,
+        .stats = true,
+    }, p);
+    p.custom = true;
+    p.shadow = 0;
+    p.clutter = 1;
+    p.view_range = 3;
+    p.night = 3;
+    try p.save(t.io, tmp.dir);
+    try t.expectEqualDeep(p, try Preferences.load(t.io, tmp.dir));
+    p.surface = 4;
+    try t.expectError(error.InvalidQuality, p.save(t.io, tmp.dir));
+    p.preset(1);
+    try t.expectEqualDeep(Preferences{ .night = 3, .stats = true }, p);
 }

@@ -13,7 +13,7 @@ const color_format: Format = sdl.SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
 const depth_usage = sdl.SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET;
 
 comptime {
-    std.debug.assert(@sizeOf(Camera) == 128 and @offsetOf(Camera, "sky") == 80);
+    std.debug.assert(@sizeOf(Camera) == 144 and @offsetOf(Camera, "sky") == 80);
 }
 
 const buffer = @import("gpu_buffer.zig");
@@ -152,6 +152,42 @@ fn releaseAtlas(device: *Device, atlas: Binding) void {
     sdl.SDL_ReleaseGPUSampler(device, atlas.sampler);
 }
 
+const bounds = @import("bounds.zig");
+const geo = @import("mesh.zig");
+
+/// Sequential groups share the static upload. Reject whole patches outside
+/// the frustum, then join adjacent visible ranges to limit draw calls.
+const Patch = struct {
+    sphere: bounds.Sphere,
+    first: u32,
+    count: u32,
+
+    fn scan(vertices: []const Vertex, first: u32, end: u32) ![]Patch {
+        const stride = 192 * 3;
+        const list = try std.heap.page_allocator.alloc(Patch, std.math.divCeil(u32, end - first, stride) catch unreachable);
+        var start = first;
+        for (list) |*patch| {
+            const finish = @min(end, start + stride);
+            var lo = vertices[start].pos;
+            var hi = lo;
+            for (vertices[start..finish]) |v| {
+                inline for (0..3) |i| {
+                    lo[i] = @min(lo[i], v.pos[i]);
+                    hi[i] = @max(hi[i], v.pos[i]);
+                }
+            }
+            const half = geo.mul(geo.sub(hi, lo), 0.5);
+            patch.* = .{
+                .first = start,
+                .count = finish - start,
+                .sphere = .{ .center = geo.add(lo, half), .radius = @sqrt(geo.dot(half, half)) + 0.2 },
+            };
+            start = finish;
+        }
+        return list;
+    }
+};
+
 const Mesh = struct {
     vertices: buffer.Buffer = .{},
     count: u32 = 0,
@@ -192,6 +228,8 @@ pub const Renderer = struct {
     height: u32,
     park: Mesh = .{},
     water_start: u32 = 0,
+    cover_start: u32 = 0,
+    patches: []const Patch = &.{},
     moving: Mesh = .{},
     rendered: bool = false,
 
@@ -229,6 +267,7 @@ pub const Renderer = struct {
     pub fn deinit(self: *Renderer) void {
         _ = sdl.SDL_WaitForGPUIdle(self.device);
         releaseAtlas(self.device, self.hud);
+        std.heap.page_allocator.free(self.patches);
         self.park.deinit(self.device);
         self.moving.deinit(self.device);
         if (self.offscreen) |image| sdl.SDL_ReleaseGPUTexture(self.device, image);
@@ -240,7 +279,9 @@ pub const Renderer = struct {
     }
 
     /// Keep the old scenery until its replacement has been submitted.
-    pub fn uploadStatic(self: *Renderer, vertices: []const Vertex, water_start: u32) !void {
+    pub fn uploadStatic(self: *Renderer, vertices: []const Vertex, cover_start: u32, water_start: u32) !void {
+        const patches = try Patch.scan(vertices, cover_start, water_start);
+        errdefer std.heap.page_allocator.free(patches);
         std.debug.assert(water_start <= vertices.len and water_start % 3 == 0);
         const cmd = try begin(self.device);
         var park: Mesh = .{};
@@ -254,6 +295,9 @@ pub const Renderer = struct {
         self.park.deinit(self.device);
         self.park = park;
         self.water_start = water_start;
+        self.cover_start = cover_start;
+        std.heap.page_allocator.free(self.patches);
+        self.patches = patches;
     }
 
     pub fn draw(self: *Renderer, moving: []const Vertex, camera: Camera) !void {
@@ -306,7 +350,23 @@ pub const Renderer = struct {
         sdl.SDL_BindGPUGraphicsPipeline(pass, self.ground orelse self.pipeline);
         if (self.models) |batch| batch.receive(cmd, pass, 0, 0) else sdl.SDL_BindGPUFragmentSamplers(pass, 0, &self.hud, 1);
         sdl.SDL_PushGPUVertexUniformData(cmd, 0, &camera, @sizeOf(Camera));
-        self.park.drawRange(pass, 0, self.water_start);
+        self.park.drawRange(pass, 0, self.cover_start);
+        if (camera.graphics[1] > 0) {
+            var view = bounds.View.from(camera);
+            view.fog_end = 24 + 24 * camera.graphics[1];
+            var first: u32 = 0;
+            var count: u32 = 0;
+            for (self.patches) |patch| {
+                if (view.sees(patch.sphere)) {
+                    if (count == 0) first = patch.first;
+                    count += patch.count;
+                } else if (count != 0) {
+                    self.park.drawRange(pass, first, count);
+                    count = 0;
+                }
+            }
+            self.park.drawRange(pass, first, count);
+        }
         if (self.models) |batch| {
             batch.draw(cmd, pass, camera);
             // Draw the lakes after the bed and the animals, but before the HUD.

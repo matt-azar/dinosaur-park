@@ -6,6 +6,7 @@ layout(set = 1, binding = 0, std140) uniform Camera {
     vec4 sky_end;
     vec4 details;
     vec4 sunlight;
+    vec4 graphics;
 } camera;
 
 layout(location = 0) in vec3 position;
@@ -28,7 +29,7 @@ void main() {
     solar = camera.sunlight;
     warmth = camera.details.w;
     worldXZ = position.xz;
-    material = vec3(-1.0, camera.details.xy);
+    material = vec3(-1.0, camera.details.x, camera.graphics.z);
     cover = vec3(0);
     if (color.a >= 2.0) {
         uint data = uint(color.a) - 2u;
@@ -57,7 +58,21 @@ void main() {
         return;
     }
     bool hud = color.a == -1.0;
-    gl_Position = hud ? vec4(position.xy, 0.0, 1.0) : camera.mvp * vec4(position, 1.0);
+    vec3 world = position;
+    if (color.a == -4.0 || color.a == -5.0) {
+        float limit = 24.0 + 24.0*camera.graphics.y;
+        float fade = smoothstep(0.68*limit,limit,distance(camera.eye_start.xyz,position));
+        // Wind and submergence use the simulation clock and fixed positions.
+        // Root vertices stay planted while the leaf tips follow the breeze.
+        if (color.a == -4.0) {
+            float phase = camera.details.x*(6.2831853/4096.0);
+            float wind = sin(dot(position.xz,vec2(0.55,0.37))+phase*1519.0)
+                       + 0.48*sin(dot(position.xz,vec2(1.46,-0.73))-phase*2371.0);
+            world.xz += wind * vec2(0.038,0.017) * (1.0-fade);
+        }
+        world.y -= 1.65*fade;
+    }
+    gl_Position = hud ? vec4(position.xy, 0.0, 1.0) : camera.mvp * vec4(world, 1.0);
     paint = color.rgb;
     if (hud && normal.z == 1.0) {
         // HUD rectangles and glyphs share one ordered stream. For an
@@ -77,8 +92,9 @@ void main() {
                    + mix(vec3(0.80,0.63,0.35),vec3(1.04,0.54,0.21),warmth) * solar.w * max(dot(n, sun), 0.0);
         // Vertex colors and the default SDR target both use sRGB values.
         paint *= sqrt(light);
+        paint *= mix(0.80 + 0.20*camera.graphics.w, 1.0, solar.w);
     }
-    to_eye = camera.eye_start.xyz - position;
+    to_eye = camera.eye_start.xyz - world;
     haze = camera.sky_end;
     start = hud ? haze.w : camera.eye_start.w;
 }

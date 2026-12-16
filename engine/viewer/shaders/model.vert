@@ -17,6 +17,7 @@ layout(std140, set = 1, binding = 0) uniform Camera {
     vec4 sky_end;
     vec4 details;
     vec4 sunlight;
+    vec4 graphics;
 } camera;
 layout(std140, set = 1, binding = 1) uniform Draw {
     uint start;
@@ -93,6 +94,7 @@ void main() {
     } else if (kind == 4u) {
         poseLivestock(p, n, item.gait, item.look.xyz);
     }
+    paint.rgb *= mix(0.80 + 0.20*camera.graphics.w, 1.0, solar.w);
     vec4 world = item.world * vec4(p, 1.0);
     gl_Position = camera.mvp * world;
     worldNormal = normalize(transpose(inverse(mat3(item.world))) * n);

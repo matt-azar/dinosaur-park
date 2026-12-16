@@ -137,6 +137,8 @@ pub const Group = struct {
     indices: Buffer = .{},
     surfaces: []Surface,
     ranges: [2]Range = @splat(.{}),
+    // Only fixed scenery can extend into view from outside the frustum.
+    offscreen: std.ArrayList(Instance) = .empty,
     coarse: u32 = 0,
     triangles: u32,
 
@@ -145,6 +147,7 @@ pub const Group = struct {
         self.indices.deinit(device);
         a.free(self.surfaces);
         for (&self.ranges) |*range| range.placements.deinit(a);
+        self.offscreen.deinit(a);
         a.destroy(self);
     }
 };
@@ -156,6 +159,9 @@ pub const Batch = struct {
     glass: *Pipeline,
     caster: *Pipeline,
     shadow: sdl.SDL_GPUTextureSamplerBinding,
+    shadow_format: Format,
+    shadow_size: u32 = 0,
+    shadow_only: usize = 0,
     light: sun.Light = undefined,
     sampler: *sdl.SDL_GPUSampler,
     clamped: *sdl.SDL_GPUSampler,
@@ -182,15 +188,6 @@ pub const Batch = struct {
             sdl.SDL_GPU_TEXTUREFORMAT_D16_UNORM;
         const caster = try pipeline(device, color, format, .shadow);
         errdefer sdl.SDL_ReleaseGPUGraphicsPipeline(device, caster);
-        const shade = sdl.SDL_CreateGPUTexture(device, &.{
-            .format = format,
-            .usage = usage,
-            .width = sun.resolution,
-            .height = sun.resolution,
-            .layer_count_or_depth = 1,
-            .num_levels = 1,
-        }) orelse return failure("Model shadow allocation failed");
-        errdefer sdl.SDL_ReleaseGPUTexture(device, shade);
         var sampling = sdl.SDL_GPUSamplerCreateInfo{
             .min_filter = sdl.SDL_GPU_FILTER_LINEAR,
             .mag_filter = sdl.SDL_GPU_FILTER_LINEAR,
@@ -218,7 +215,8 @@ pub const Batch = struct {
             .sampler = sampler,
             .clamped = clamped,
             .caster = caster,
-            .shadow = .{ .texture = shade, .sampler = compare },
+            .shadow = .{ .texture = null, .sampler = compare },
+            .shadow_format = format,
             .white = undefined,
         };
         errdefer b.textures.deinit(a);
@@ -238,7 +236,7 @@ pub const Batch = struct {
         self.visible.deinit(a);
         self.bones.deinit(a);
         sdl.SDL_ReleaseGPUSampler(self.device, self.shadow.sampler);
-        sdl.SDL_ReleaseGPUTexture(self.device, self.shadow.texture);
+        if (self.shadow.texture) |old| sdl.SDL_ReleaseGPUTexture(self.device, old);
         sdl.SDL_ReleaseGPUGraphicsPipeline(self.device, self.caster);
         sdl.SDL_ReleaseGPUSampler(self.device, self.sampler);
         sdl.SDL_ReleaseGPUSampler(self.device, self.clamped);
@@ -341,10 +339,14 @@ pub const Batch = struct {
         self.calls = 0;
         self.bones.clearRetainingCapacity();
         self.visible.clearRetainingCapacity();
-        for (self.groups.items) |g| for (&g.ranges) |*range| {
-            range.placements.clearRetainingCapacity();
-            range.casters = 0;
-        };
+        self.shadow_only = 0;
+        for (self.groups.items) |g| {
+            g.offscreen.clearRetainingCapacity();
+            for (&g.ranges) |*range| {
+                range.placements.clearRetainingCapacity();
+                range.casters = 0;
+            }
+        }
     }
 
     pub fn place(self: *Batch, g: *Group, item: Instance, sphere: bounds.Sphere, distant: bool) !void {
@@ -369,10 +371,16 @@ pub const Batch = struct {
 
     pub fn upload(self: *Batch, cmd: *Commands) !void {
         self.visible.clearRetainingCapacity();
-        for (self.groups.items) |g| for (&g.ranges) |*range| {
-            range.start = @intCast(self.visible.items.len);
-            try self.visible.appendSlice(self.allocator, range.placements.items);
-        };
+        // [outside camera | drawn and casting | drawn only] keeps a single
+        // instance stream and a single draw per surface in each pass.
+        for (self.groups.items) |g| {
+            try self.visible.appendSlice(self.allocator, g.offscreen.items);
+            self.shadow_only += g.offscreen.items.len;
+            for (&g.ranges) |*range| {
+                range.start = @intCast(self.visible.items.len);
+                try self.visible.appendSlice(self.allocator, range.placements.items);
+            }
+        }
         if (self.visible.items.len == 0) return;
         const usage = sdl.SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ;
         if (self.bones.items.len == 0) try self.bones.append(self.allocator, data.identity);
@@ -381,6 +389,20 @@ pub const Batch = struct {
     }
 
     pub fn cast(self: *Batch, cmd: *Commands, camera: Camera) !void {
+        const size = sun.mapSize(camera.graphics[0]);
+        if (size != self.shadow_size) {
+            const texture_new = sdl.SDL_CreateGPUTexture(self.device, &.{
+                .format = self.shadow_format,
+                .usage = sdl.SDL_GPU_TEXTUREUSAGE_SAMPLER | sdl.SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET,
+                .width = size,
+                .height = size,
+                .layer_count_or_depth = 1,
+                .num_levels = 1,
+            }) orelse return failure("Model shadow allocation failed");
+            if (self.shadow.texture) |old| sdl.SDL_ReleaseGPUTexture(self.device, old);
+            self.shadow.texture = texture_new;
+            self.shadow_size = size;
+        } else if (self.light.bias == 0) return;
         const pass = sdl.SDL_BeginGPURenderPass(cmd, null, 0, &.{
             .texture = self.shadow.texture,
             .clear_depth = 1,
@@ -391,6 +413,7 @@ pub const Batch = struct {
             .cycle = true,
         }) orelse return failure("Shadow pass failed");
         defer sdl.SDL_EndGPURenderPass(pass);
+        if (self.light.bias == 0) return;
         var sun_camera = camera;
         sun_camera.mvp = self.light.projection;
         self.drawPass(cmd, pass, sun_camera, .shadow);
@@ -420,13 +443,14 @@ pub const Batch = struct {
         sdl.SDL_BindGPUVertexStorageBuffers(pass, 0, &storage, storage.len);
         sdl.SDL_PushGPUVertexUniformData(cmd, 0, &camera, @sizeOf(Camera));
         for (self.groups.items) |g| for (&g.ranges, 0..) |*range, lod| {
-            const count: u32 = if (shadow) range.casters else @intCast(range.placements.items.len);
+            const extra: u32 = if (shadow and lod == 0) @intCast(g.offscreen.items.len) else 0;
+            const count: u32 = if (shadow) range.casters + extra else @intCast(range.placements.items.len);
             if (count == 0) continue;
             var bound = false;
             for (g.surfaces) |*surface| {
                 if ((surface.params.glazing > 0) != glass) continue;
                 if (!bound) {
-                    const info = Draw{ .start = range.start, .seconds = self.seconds };
+                    const info = Draw{ .start = range.start - extra, .seconds = self.seconds };
                     sdl.SDL_PushGPUVertexUniformData(cmd, 1, &info, @sizeOf(Draw));
                     sdl.SDL_BindGPUVertexBuffers(pass, 0, &.{ .buffer = g.vertices.gpu }, 1);
                     sdl.SDL_BindGPUIndexBuffer(pass, &.{ .buffer = g.indices.gpu }, sdl.SDL_GPU_INDEXELEMENTSIZE_32BIT);

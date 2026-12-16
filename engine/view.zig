@@ -143,9 +143,11 @@ const Scene = struct {
                 .color = .{ @floatCast(m.water_level), 0, 0, -2 },
             });
         }
+        const cover_start: u32 = @intCast(land.vertices.items.len);
+        try @import("viewer/meadow.zig").build(&land, m, self.world.input.seed);
         const water_start: u32 = @intCast(land.vertices.items.len);
         try land.vertices.appendSlice(land.allocator, lakes.vertices.items);
-        try self.renderer.uploadStatic(land.vertices.items, water_start);
+        try self.renderer.uploadStatic(land.vertices.items, cover_start, water_start);
         self.ui.map.refresh(m);
         self.graph_version = self.world.input.graph_version;
         std.debug.print("PARK terrain={d} water={d} paths={d} roads={d} tracks={d} bridges={d} fences={d} gates={d} scenery={d} static_triangles={d}\n", .{
@@ -233,7 +235,9 @@ const Scene = struct {
         }
         const aspect = @as(f32, @floatFromInt(self.width)) / @as(f32, @floatFromInt(self.height));
         var camera = self.orbit.camera(aspect);
-        const quality = self.ui.settings.quality;
+        const settings = &self.ui.settings;
+        const quality = settings.quality;
+        camera.graphics = .{ @floatFromInt(settings.shadow), @floatFromInt(settings.clutter), @floatFromInt(settings.surface), @floatFromInt(settings.night) };
         const sim_time = self.world.time;
         const seconds = (@as(f64, @floatFromInt(sim_time.tick % (4096 * 15))) + sim_time.alpha()) / 15;
         camera.details = .{ @floatCast(seconds), @floatFromInt(quality), @floatCast(park.world.get().map.cellSize()), 0 };
@@ -245,7 +249,7 @@ const Scene = struct {
             @import("viewer/sun.zig").illuminate(&camera, @floatCast(phase));
         }
         const range = [_]f32{ 0.70, 1, 1.24, 1.55 };
-        camera.fog_end = camera.fog_start + (camera.fog_end - camera.fog_start) * range[quality];
+        camera.fog_end = camera.fog_start + (camera.fog_end - camera.fog_start) * range[settings.view_range];
         if (self.models) |models| {
             const time = &self.world.time;
             try models.begin(camera, self.orbit.target, self.orbit.distance, (@as(f64, @floatFromInt(time.tick)) + time.alpha()) / 15);
@@ -522,7 +526,12 @@ const Scene = struct {
                 self.persist();
             },
             .quality => |quality| {
-                settings.quality = quality;
+                settings.preset(quality);
+                self.persist();
+            },
+            inline .view_range, .clutter, .shadow, .surface, .night => |value, tag| {
+                @field(settings, @tagName(tag)) = value;
+                if (tag != .night) settings.custom = true;
                 self.persist();
             },
             .stats => {
@@ -1296,18 +1305,20 @@ const Scene = struct {
         self.ui.browser.park = 1;
         const Step = struct { action: hud.Action, name: []const u8 = "" };
         const steps = [_]Step{
-            .{ .action = .block, .name = "park" },                     .{ .action = .jump },                               .{ .action = .build, .name = "build" },
-            .{ .action = .{ .select = 1 } },                           .{ .action = .hatch, .name = "hatch" },             .{ .action = .terrain, .name = "land" },
-            .{ .action = .close },                                     .{ .action = .advice, .name = "advice" },           .{ .action = .{ .topic = 1 } },
-            .{ .action = .journal },                                   .{ .action = .{ .key = 'g' }, .name = "visitors" }, .{ .action = .close },
-            .{ .action = .{ .key = 'j' }, .name = "staff" },           .{ .action = .close },                              .{ .action = .{ .key = 'f' }, .name = "finance" },
-            .{ .action = .close },                                     .{ .action = .menu, .name = "pause" },              .{ .action = .{ .page = .controls }, .name = "keys" },
-            .{ .action = .{ .rebind = 0 } },                           .{ .action = .reset },                              .{ .action = .{ .page = .settings } },
-            .{ .action = .{ .page = .graphics }, .name = "graphics" }, .{ .action = .{ .quality = 0 } },                   .{ .action = .stats },
-            .{ .action = .{ .quality = 3 } },                          .{ .action = .{ .quality = 1 } },                   .{ .action = .{ .page = .settings } },
-            .{ .action = .{ .scale = 1.15 }, .name = "settings" },     .{ .action = .{ .page = .game } },                  .{ .action = .{ .file = .save_as }, .name = "save" },
-            .{ .action = .{ .file = .create } },                       .{ .action = .quicksave },                          .{ .action = .{ .file = .open }, .name = "load" },
-            .{ .action = .{ .file = .{ .export_save = 1 } } },         .{ .action = .{ .file = .back } },                  .{ .action = .close },
+            .{ .action = .block, .name = "park" },                     .{ .action = .jump },                                 .{ .action = .build, .name = "build" },
+            .{ .action = .{ .select = 1 } },                           .{ .action = .hatch, .name = "hatch" },               .{ .action = .terrain, .name = "land" },
+            .{ .action = .close },                                     .{ .action = .advice, .name = "advice" },             .{ .action = .{ .topic = 1 } },
+            .{ .action = .journal },                                   .{ .action = .{ .key = 'g' }, .name = "visitors" },   .{ .action = .close },
+            .{ .action = .{ .key = 'j' }, .name = "staff" },           .{ .action = .close },                                .{ .action = .{ .key = 'f' }, .name = "finance" },
+            .{ .action = .close },                                     .{ .action = .menu, .name = "pause" },                .{ .action = .{ .page = .controls }, .name = "keys" },
+            .{ .action = .{ .rebind = 0 } },                           .{ .action = .reset },                                .{ .action = .{ .page = .settings } },
+            .{ .action = .{ .page = .graphics }, .name = "graphics" }, .{ .action = .{ .quality = 0 } },                     .{ .action = .stats },
+            .{ .action = .{ .shadow = 2 } },                           .{ .action = .{ .clutter = 2 } },                     .{ .action = .{ .surface = 0 } },
+            .{ .action = .{ .view_range = 1 } },                       .{ .action = .{ .night = 2 }, .name = "custom" },     .{ .action = .{ .quality = 3 } },
+            .{ .action = .{ .quality = 1 } },                          .{ .action = .{ .page = .settings } },                .{ .action = .{ .scale = 1.15 }, .name = "settings" },
+            .{ .action = .{ .page = .game } },                         .{ .action = .{ .file = .save_as }, .name = "save" }, .{ .action = .{ .file = .create } },
+            .{ .action = .quicksave },                                 .{ .action = .{ .file = .open }, .name = "load" },    .{ .action = .{ .file = .{ .export_save = 1 } } },
+            .{ .action = .{ .file = .back } },                         .{ .action = .close },
         };
         for (steps) |step| {
             if (step.action != .block) try self.pressButton(step.action);
@@ -1524,7 +1535,7 @@ fn run(init: std.process.Init) !void {
             break :blk .{};
         };
     } else if (opts.mode == .interactive) scene.ui.message("Profile unavailable. Saving disabled.");
-    if (opts.quality) |quality| scene.ui.settings.quality = quality;
+    if (opts.quality) |quality| scene.ui.settings.preset(quality);
     try scene.load();
     switch (opts.mode) {
         .interactive, .window_test => {

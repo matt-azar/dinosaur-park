@@ -243,14 +243,25 @@ pub const Library = struct {
 
     pub fn begin(self: *Library, cam: gpu.Camera, focus: Vec, distance: f32, seconds: f64) !void {
         const quality = cam.details[1];
-        const span: f32 = if (quality < 1) 0.56 else if (quality < 2) 1 else if (quality < 3) 1.12 else 1.28;
-        self.batch.light = @import("sun.zig").Light.directed(cam.eye, focus, distance * span, cam.sunlight[0..3].*);
+        const direction = cam.sunlight[0..3].*;
+        self.batch.light = @import("sun.zig").Light.directed(cam.eye, focus, distance, direction, cam.graphics[0]);
+        if (cam.sunlight[3] == 0) self.batch.light.bias = 0;
         self.seconds = seconds;
         self.view = bounds.View.from(cam);
         self.residents = @splat(0);
         self.batch.reset(@floatCast(seconds));
         for (self.fixed.items) |*obj| {
-            if (!self.view.sees(obj.sphere)) continue;
+            if (!self.view.sees(obj.sphere)) {
+                // A crown just behind the camera can still shade the path
+                // ahead. Bound the reach toward the ground by the sun angle.
+                if (!self.batch.light.covers(obj.sphere)) continue;
+                const r = obj.sphere.radius;
+                const half = @min(48, (r + 2) / @max(0.12, direction[1]));
+                const center = geo.sub(obj.sphere.center, geo.mul(direction, half));
+                if (self.view.sees(.{ .center = center, .radius = r + half }))
+                    try obj.group.offscreen.append(self.a, obj.instance);
+                continue;
+            }
             var instance = obj.instance;
             if (obj.foliage) |fo| instance.look[3] = fo.fade(cam.eye, focus, distance);
             if (quality < 1 and self.view.coverage(obj.sphere) < 0.002) continue;
@@ -260,10 +271,10 @@ pub const Library = struct {
     }
 
     pub fn counts(self: *const Library) void {
-        std.debug.print("MODELS loaded={d} textures={d} failed={d} scenery={d} fixed={d} guests={d} staff={d} dinos={d} stock={d} vehicles={d} visible={d} triangles={d} draws={d}\n", .{
-            self.batch.groups.items.len,  self.textures.count(), self.failures,     self.scenery_models, self.fixed.items.len,
-            self.residents[0],            self.residents[1],     self.residents[2], self.residents[3],   self.residents[4],
-            self.batch.visible.items.len, self.batch.triangles,  self.batch.calls,
+        std.debug.print("MODELS loaded={d} textures={d} failed={d} scenery={d} fixed={d} guests={d} staff={d} dinos={d} stock={d} vehicles={d} visible={d} triangles={d} draws={d} shadow_only={d} shadow_size={d}\n", .{
+            self.batch.groups.items.len,                           self.textures.count(), self.failures,     self.scenery_models,    self.fixed.items.len,
+            self.residents[0],                                     self.residents[1],     self.residents[2], self.residents[3],      self.residents[4],
+            self.batch.visible.items.len - self.batch.shadow_only, self.batch.triangles,  self.batch.calls,  self.batch.shadow_only, self.batch.shadow_size,
         });
     }
 

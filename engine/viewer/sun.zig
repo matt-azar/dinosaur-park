@@ -4,7 +4,13 @@ const std = @import("std");
 const geo = @import("mesh.zig");
 const data = @import("model_data.zig");
 const Vec = data.Vec;
-pub const resolution = 2048;
+const resolution = 2048;
+
+/// A one-texel depth texture keeps the sampler binding valid when the
+/// fragment shader bypasses shadows. It needs only an initial clear.
+pub fn mapSize(level: f32) u32 {
+    return if (level < 1) 1 else if (level < 2) resolution else if (level < 3) 3072 else 4096;
+}
 const sun = geo.unit(.{ -0.46, 0.82, 0.34 });
 const right = geo.unit(geo.cross(.{ 0, 1, 0 }, sun));
 
@@ -43,6 +49,7 @@ pub const Light = extern struct {
     /// The third maps the full depth span into 0..1. Test the caster
     /// sphere against each axis before spending vertex work on it.
     pub fn covers(self: *const Light, sphere: @import("bounds.zig").Sphere) bool {
+        if (self.bias == 0) return false;
         const p = @import("bounds.zig").point(self.projection, sphere.center);
         const z = sphere.radius * self.inv_span;
         const xy = sphere.radius * self.inv_radius;
@@ -50,21 +57,22 @@ pub const Light = extern struct {
     }
 
     pub fn init(eye: Vec, focus: Vec, distance: f32) Light {
-        return directed(eye, focus, distance, sun);
+        return directed(eye, focus, distance, sun, 1);
     }
 
-    pub fn directed(eye: Vec, focus: Vec, distance: f32, direction: Vec) Light {
+    pub fn directed(eye: Vec, focus: Vec, distance: f32, direction: Vec, level: f32) Light {
+        const scale: f32 = if (level < 2) 1 else if (level < 3) 1.12 else 1.28;
         const east = geo.unit(geo.cross(.{ 0, 1, 0 }, direction));
-        const radius = @max(12, 1.15 * distance + 6);
+        const radius = @max(12, 1.15 * distance * scale + 6);
         const span = 2 * radius + 96;
         const up = geo.cross(direction, east);
-        const texel = 2 * radius / resolution;
+        const texel = 2 * radius / @as(f32, @floatFromInt(mapSize(level)));
         const x = @round(geo.dot(east, focus) / texel) * texel;
         const y = @round(geo.dot(up, focus) / texel) * texel;
         var m: data.Mat4 = undefined;
         for (0..3) |i| m[4 * i ..][0..4].* = .{ east[i] / radius, up[i] / radius, -direction[i] / span, 0 };
         m[12..16].* = .{ -x / radius, -y / radius, 0.5 + geo.dot(direction, focus) / span, 1 };
-        return .{ .projection = m, .eye = eye, .bias = texel / span, .inv_radius = 1 / radius, .inv_span = 1 / span };
+        return .{ .projection = m, .eye = eye, .bias = if (level < 1) 0 else texel / span, .inv_radius = 1 / radius, .inv_span = 1 / span };
     }
 };
 
@@ -104,4 +112,21 @@ test "clock changes solar direction only in full twilight" {
     try t.expectEqual(0, set.sunlight[3]);
     try t.expectApproxEqAbs(@as(f32, 0.81915), noon.sunlight[1], 1e-4);
     try t.expectEqual(1, noon.sunlight[3]);
+}
+
+test "shadow presets expand coverage while sharpening the projected texel" {
+    const t = std.testing;
+    const p: Vec = .{ 11, 3, 80 };
+    var light = Light.directed(p, p, 30, sun, 0);
+    try t.expect(!light.covers(.{ .center = p, .radius = 2 }));
+    var texel: f32 = std.math.inf(f32);
+    var radius: f32 = 0;
+    for ([_]f32{ 1, 2, 3 }) |level| {
+        light = Light.directed(p, p, 30, sun, level);
+        try t.expect(light.covers(.{ .center = p, .radius = 2 }));
+        try t.expect(1 / light.inv_radius > radius);
+        try t.expect(light.bias / light.inv_span < texel);
+        radius = 1 / light.inv_radius;
+        texel = light.bias / light.inv_span;
+    }
 }
