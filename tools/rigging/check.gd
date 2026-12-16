@@ -166,7 +166,8 @@ func measure_drift(species: String, animal: DinoModel, sk: Skeleton3D, slope := 
 			feet.append(i)
 			offsets.append((0.5 if bone.ends_with("_R") else 0.0) + (0.25 if bone.begins_with("foot_front") else 0.0))
 	var floor_y := func(x: float, z: float) -> float: return (x * 0.06 + z * 0.08) * slope
-	var speeds: Array[float] = [0.5 * walk, walk, run]
+	# The walker backs at 35% of walk speed, with a 0.6 m/s minimum.
+	var speeds: Array[float] = [-maxf(0.6, walk * 0.35), 0.5 * walk, walk, run]
 	if slope == 0.0:
 		for n in range(1, ceili(10.0 * run / walk)):
 			if n != 5 and n != 10:
@@ -191,7 +192,8 @@ func measure_drift(species: String, animal: DinoModel, sk: Skeleton3D, slope := 
 		# conceal a wrong cadence from a viewer standing close by.
 		var clip_period := lerpf(1.0, 2.4, blend) / (animal._walk_cadence * factor)
 		var period := clip_period * animal._gait.x
-		for frame in ceili(3.0 * period / dt):
+		var stance := 2.0 * signf(speed)
+		for frame in ceili(3.0 * absf(period) / dt):
 			animal.position.z += dt * speed
 			animal.position.y = floor_y.call(0.0, animal.position.z)
 			animal.animate(dt, factor, false, 0.0, false, DinoModel.Attention.NEUTRAL, 0.0, floor_y)
@@ -199,7 +201,7 @@ func measure_drift(species: String, animal: DinoModel, sk: Skeleton3D, slope := 
 			for j in feet.size():
 				var t := cycle + offsets[j]
 				# Take one complete stance per foot after settling.
-				if t < 2.0 or t > 2.0 + duty:
+				if t < stance or t > stance + duty:
 					continue
 				var at := sk.global_transform * sk.get_bone_global_pose(feet[j]).origin
 				if start[j] == Vector3.INF:
@@ -218,12 +220,37 @@ func measure_drift(species: String, animal: DinoModel, sk: Skeleton3D, slope := 
 		animal.animate(dt, factor, false, 0.0, false)
 		timed = timed and absf((animal._phase - phase) / TAU - dt / clip_period) < 0.000001
 		var ok := timed and contacts == feet.size() and worst < 0.02 * height and vertical < 0.025 * height
+		if speed < 0.0 and slope == 0.0:
+			ok = check_reverse_swing(animal, sk, feet, offsets, factor, -clip_period) and ok
 		if not ok:
 			failures += 1
-		var label := "UPHILL" if slope > 0.0 else ("DOWNHILL" if slope < 0.0 else "DRIFT")
+		var grade := slope * signf(speed)
+		var label := "UPHILL" if grade > 0.0 else ("DOWNHILL" if grade < 0.0 else "DRIFT")
+		var gait := "run" if speed == run else ("walk" if speed == walk else "other")
 		print("%s %-15s %5.2f m/s  %7.4f m  vertical %.4f  %s  %s" % [label, species, speed, worst, vertical,
-			"run" if speed == run else ("walk" if speed == walk else "other"), "ok" if ok else "SLIP"])
+			"back" if speed < 0.0 else gait, "ok" if ok else "SLIP"])
 	animal.position = Vector3.ZERO
+
+
+## Low detail has no foot planting. In model space the foot must swing
+## backward (-Z) and travel forward under load while the body backs up.
+func check_reverse_swing(animal: DinoModel, sk: Skeleton3D, feet: Array[int], offsets: Array[float], factor: float, period: float) -> bool:
+	animal._phase = 0.0
+	var start: Array[float] = []
+	start.resize(feet.size())
+	# Sample the third cycle after contact correction has faded away.
+	for frame in range(1, 161):
+		animal.animate(period / 40.0, factor, false, 0.0, false)
+		for j in feet.size():
+			# Phase falls from 1 to 0.63 in swing, then to 0 in stance.
+			var sample := frame - 80 - roundi(offsets[j] * 40.0)
+			if sample == 2 or sample == 18:
+				start[j] = sk.get_bone_global_pose(feet[j]).origin.z
+			elif sample == 12 or sample == 34:
+				var travel := sk.get_bone_global_pose(feet[j]).origin.z - start[j]
+				if (travel if sample == 34 else -travel) < 0.1 * animal._hip:
+					return false
+	return true
 
 
 func check_lag(species: String, animal: DinoModel) -> void:
