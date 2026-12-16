@@ -186,6 +186,12 @@ The check builds two packs, compares all their bytes and tests the actual models
 
 The headless `--footing` check follows the current dinosaurs for eight seconds at 60 Hz. For each planted foot it measures the lowest skinned point against the local ground. The CSV reports absolute height errors, including a count above 10 cm, for each animal, the opening frame and the full run. It reads the original GLBs from the project or uses the pack named by `PARK_MODELS`. Neither mode needs Godot or a GPU. Compare the results with the [demo](../docs/handoffs/engine-models/footing-demo.csv) and [showcase](../docs/handoffs/engine-models/footing.csv) at tick 239. These measure contact height. The separate gait tests in `--check` measure movement while a foot is planted.
 
+### Measure live frame rates
+
+Run `engine/view.sh --benchmark showcase.park --threads 4 --models models.dp` with a fresh showcase capture and the model pack above. This opens a real Vulkan window. Leave the window visible and at the same size throughout. Esc cancels. The two close cameras are specific to the showcase layout.
+
+Each of three views warms for two seconds, then pans through 0.6 radians for five seconds at 1× simulation speed. The HUD, residents, model animation and shadows stay on. The report prints the actual pixel size, presentation mode, tick count, frames per second including the final GPU drain, frame interval percentiles and worst interval in microseconds, and count over 33 ms. Intervals are measured between submissions, not GPU-only timings. Compare like sizes and presentation modes. Vsync can cap the result if neither immediate nor mailbox presentation is available.
+
 ### Take a picture at a fixed tick
 
 ```bash

@@ -71,7 +71,7 @@ The [registry](../engine/entities.zig) uses kind, slot and generation. Guest and
 
 - Generated parks have guest decisions, room bookings and payments. Captures lack the building and visit data to recover a full itinerary. Staff and vehicle positions and links persist in captures. Generated parks run staffed safari routes. Balloon flights use a timer. Captured vehicles retain their exported state without the dispatch and route records of a generated park.
 - Autonomous animals implement common land behavior. Prey searches are local to 240 meters. Pigs flee. Fishing, sustained flight, breeding and attacks on living dinosaurs or visitors are outside this slice. The initial export starts fresh private turns and livestock waypoints and uses the game's pasture reporting threshold. A Zig checkpoint retains the detailed state from then on.
-- The viewer uses the park's models when a model pack is available. Ground and water use the map mesh. Captures lack flight paths and many individual gestures. Aircraft stay at their docks and parked vehicle headings are approximate. Software Vulkan tests exercise the graphics path. A real display and hardware performance have not been tested in the cloud.
+- The viewer uses the park's models when a model pack is available. Ground and water use the map mesh. Captures lack flight paths and many individual gestures. Aircraft stay at their docks and parked vehicle headings are approximate. Software Vulkan tests exercise the graphics path. For real hardware use the [live benchmark](../engine/README.md#measure-live-frame-rates) and compare against the [dellpc baseline](handoffs/engine-benchmark.md).
 
 ## Running the engine regression tests
 
