@@ -408,3 +408,8 @@ Continue Matt's even-quality pass with entry 7 of `docs/art-direction.md`. Check
 State: done 2026-12-15 (last work commit 7a16f710) · Codex@cloud-35d9
 
 Matt asked for additional cloud work. Speech checks currently rewrite the runtime index, ignore stale recipes and silently accept unknown clip names. Make the check read-only, compare the index and manifest with the dialog, and share clip selection including staff stories with the transcription tool. Cover missing and corrupt clips and bad selectors with temporary fixtures. Test against the shipped library without changing audio or downloading models. Files: `tools/speech/{build.py,catalog.py,verify.py,test_speech.py,manifest.json,README.md}`. Handoff: `docs/handoffs/speech-checks.md`.
+
+### item-38 · check the paid starter's day-three profit and week-one payback
+State: claimed 2026-12-15 · Codex@cloud-35d9
+
+Follow up problem 4 of the first December 15 playtest and problem 2 of the second. Both lost money in the same starter. Measure several independent game seeds through day seven, separate operations from rewards and construction, and identify the role of upkeep and staff transport. Add a repeatable report from headless `--scratch --fin` logs, test it on fixtures and real games, and document findings against the targets in CLAUDE.md. No balance changes. Files: `tools/test/{starter_economy,test_starter_economy}.py`, `docs/concepts/park.md`. Handoff: `docs/handoffs/starter-economy.md`.
