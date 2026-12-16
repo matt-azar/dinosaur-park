@@ -1,6 +1,6 @@
 # Paid starter economy
 
-Status: open
+Status: done (stopped at Matt’s request)
 
 ## Done
 
@@ -20,4 +20,4 @@ Keep the scripted starter, map and prices fixed. Read the income and cost catego
 
 ## Left
 
-- Complete day seven, verify the report against the game logs, document findings and run the suite.
+- Matt stopped this task before the week-long comparison and full suite. No balance changes.
