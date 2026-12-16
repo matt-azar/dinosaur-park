@@ -167,11 +167,24 @@ The viewer needs a Vulkan driver. The launcher uses the installed SDL3 developme
 | Left click | Select a panel, jump on the minimap, inspect a building or resident, or center the edit cursor |
 | Right click | Place a building or apply a landscape tool under the pointer |
 | H, Escape | Hide the HUD, back out of a panel or open the pause menu |
-| F5 | Quick save |
+| F5, F9 | Quick save, confirm quick load for this park |
 
 The dock opens illustrated palettes for terrain, construction and hatching. Hover for details, click a card to pick it and use the gold marker to line it up. Demolition needs confirmation. Advice offers topics for Dave and Paula and links to the relevant tools. Journal lists recent events from this visit.
 
 **Menu** pauses play. Interface sets the scale, minimap, labels and automatic saving. Controls lists the bindings and lets you change or reset them. Small windows cap the scale so panels fit. Preferences live under `$XDG_DATA_HOME/dinosaur-park-zig` (by default `~/.local/share/dinosaur-park-zig`). Set `PARK_PROFILE` to use a separate folder.
+
+### Save and return
+
+Open **Menu → Game**. **Save** updates the active manual slot or creates one on first use. **Save as** lets you type a name or replace another manual save for this park. Duplicate names get numbers. **Load** lists your parks newest first. Loading, replacing and deleting a row require a second click. A quick save, automatic end-of-day save and optional save on exit each have a separate slot per park. Loading any of them remembers which manual slot belongs to the park.
+
+```bash
+engine/view.sh island.save --save-on-exit
+engine/view.sh --continue --save-on-exit
+```
+
+Opening a standalone file starts a separate visit with a fresh park ID. `--continue` resumes the newest usable profile slot. `--save-on-exit` updates **Last visit** on normal exit. The original `--save NEW_FILE` still writes a new portable checkpoint. Only interactive play uses your profile. Automatic saving is configurable under **Interface**.
+
+Use **Load → Export** to make a portable `.save` copy under the profile's `exports/` folder. Import a trusted Zig checkpoint with **Import a save** or drop it into the Load window. This creates a new park without changing the original. The CLI accepts the exported file. Godot JSON conversion is still pending.
 
 ### Use the game's models
 
