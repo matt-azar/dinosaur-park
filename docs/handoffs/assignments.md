@@ -122,6 +122,11 @@ Hints for `Suits:` and for the items you add, not assignments. The coordinator r
 
 Ranked, top first (coordinator, 2026-12-15 19:00 UTC). Ids `item-N` and the older `pool-N` are all one list. Through December 16 the highest issued IDs were `item-55` and `pool-8`. Completed work is indexed in the [area docs](README.md).
 
+### item-62 · standalone Zig save and resume
+State: claimed 2026-12-16 · Codex@cloud-35d9
+
+Matt requested this step toward a Zig engine on December 16. Give the standalone engine a versioned, self-contained park save with its own map, clock, entity generations, guest and dinosaur state and live routes. Support safe file creation and resume without the capture or Godot. Test split vs uninterrupted runs, paused frames, malformed data and repeated saves on demo and showcase. Keep game saves separate. Run the full game suite. Start in `engine/{save,save_test,format,simulation,main,build,guests,dinos,entities,population,world}.zig`, `engine/{run,check}.sh`, `engine/README.md`, `docs/zig-engine.md`. Handoff in `docs/handoffs/zig-save.md`.
+
 ### item-61 · standalone Zig entity lifetimes
 State: claimed 2026-12-16 · Codex@cloud-35d9
 
