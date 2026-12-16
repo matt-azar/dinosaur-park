@@ -16,3 +16,4 @@ Line format: `- YYYY-MM-DD · name · item and area · files · handoff`
 - 2026-12-16 · Codex@dellpc · item-91 services and transport · engine/{staff*,vehicle*,operation*,bus*,dispatch*,tour*,services*}.zig · docs/handoffs/engine-services.md
 - 2026-12-16 · Codex@dellpc · item-92 wildlife and stock · engine/{behavior*,hunting*,stock*,wild*,herd*,dino*,population*,hatch*,ecology*,nest*,animal*,fish*,breeding*}.zig · docs/handoffs/engine-wildlife.md
 - 2026-12-16 · Codex@dellpc · item-93 live advice and manager questions · engine/{adviser*,advisor*,questions*,dave*,paula*,viewer/advice*,viewer/counsel*}.zig · docs/handoffs/engine-advice.md
+- 2026-12-16 · Codex@dellpc · item-79 sound and music · engine/{audio*,music*,sound*,speech*,viewer/audio*,viewer/music*,viewer/sound*}.zig, engine/viewer/sdl.h, engine/sound · docs/handoffs/engine-sound.md

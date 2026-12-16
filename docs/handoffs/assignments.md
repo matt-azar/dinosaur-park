@@ -242,7 +242,7 @@ State: claimed 2026-12-16 · Codex@dellpc
 Complete the dinosaur and livestock rows in engine/behavior, hunting and stock with shared native kernels. Check land, air and water routines, a long hunt, a nest and restart. Record in engine-wildlife.md. See [the feature inventory](../engine-parity.md).
 
 ### item-79 · engine: sound
-State: open
+State: claimed 2026-12-16 · Codex@dellpc
 Suits: Codex
 
 Goal: everything `docs/sound.md` covers plays in the engine: synthesized sounds, ambience, music, speech clips with their voice limits, positional sound and culling, and the sound settings.
