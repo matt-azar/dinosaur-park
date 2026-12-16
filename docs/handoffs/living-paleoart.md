@@ -80,14 +80,14 @@ Status: open (the style guide is done; the build-out runs as Codex and Grok Buil
 
 ## Item-42 · A higher, fuller sequoia crown
 
-Status: open
+Status: done
 
 Codex@dellpc · 2026-12-15
 
 ### Done
 
 - `adc5f0a` claimed item-42.
-- Raised the forks and interleaved two shorter sets of needle sprays in the source samples. The upper sheet now follows the outer foliage. Repacked the sequoia, rebaked the forest views and normals and refreshed the Giant Trees menu picture.
+- `8413b53` raised the forks and interleaved two shorter sets of needle sprays in the source samples. The upper sheet now follows the outer foliage. Repacked the sequoia, rebaked the forest views and normals and refreshed the Giant Trees menu picture.
 
 ### Measured
 
@@ -104,7 +104,7 @@ Codex@dellpc · 2026-12-15
 
 - Repeat bake passed. From the root with NumPy, SciPy and Pillow, run `python tools/environment/prepare.py "$stage" giant_c`, `godot --headless --path . --import`, `godot --headless --script tools/environment/pack.gd -- "$stage/giant_c.json"`, `godot --headless --script tools/landscape/export_trees.gd -- "$stage/trees"` (existing output folder) and `python tools/landscape/forest.py "$stage/trees"`. Import again. Both imports clean. The JSON, mesh, texture and both forest atlases repeated byte for byte.
 - The menu picture varied slightly even at fixed fps. Freeze shader time as well with `./play --fixed-fps 60 --time-scale 0 -- --demo --bakeicons --only=tree_giant`. Two captures matched byte for byte.
-- `tools/test/run_all.sh -j 3 -k 'scenerytest|treetest|icontest'` passed 3/3. `tools/test/run_all.sh -q -j 3` passed 18/18.
+- `tools/test/run_all.sh -j 3 -k 'scenerytest|treetest|icontest'` passed 3/3. `tools/test/run_all.sh -q -j 3` passed 18/18. The full suite (`flock ~/.cache/dinopark-agents/suite.lock tools/test/run_all.sh -j 4`) passed 127/127 in 9 min 38 s.
 
 ### Left
 
