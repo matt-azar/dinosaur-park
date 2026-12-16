@@ -64,4 +64,26 @@ Matt reported a starving Brachiosaurus beside food on December 15, 2026 at 05:16
 
 Check `--containtest` for browsing from 3.9 m and skipping abandoned trees. The agent chose 2 m beyond the head plus 3 m for a crown, with a fence blocking reach. Up to four food misses last 120 s without saving. A stalled swim or wade times out after 8 s. These values and the [walker choices](concepts/movement.md) remain open for Matt. The early backing experiment reached its goal in 13.7 s but broke `dinotest`, `swimpreytest` and `parktest`.
 
-For item-40 run `godot --headless --path . --fixed-fps 60 -- --showcase --speed=4 --dinostucktest=20000`, then substitute `--demo` and an isolated save copy. Grok Build's `1b1dd6d` passed 120 suite tests and the demo (54 s longest hold, 81 of 5,934 animal-seconds held). The showcase still failed the 60 s limit (331 of 32,707 animal-seconds). Spinosaurus #59 at (55,82) held 86 s, Triceratops #4 at (77,60) 80 s, Deinosuchus #65 65 s and Spinosaurus #13 62 s. Facing a waypoint can keep the animal from backing. Count 2 m of actual travel even across replans. Verify the 6 m lake strip and the corner near (115,48), then compare reserve kills across seeds. The original walker run lacked Matt's save and a paired reserve comparison. Item-51 covers the forward gait seen during reversal.
+### Swept turns and access to food and water
+
+Matt reported two Stegosaurus deaths at the fence beside a pond. On December 15–16, 2026, Codex@mjapc-2 traced them to a turn with just one row of dry ground at cell (122, 143) (item-40). See the [movement rules](concepts/movement.md) and [AnimalKernel bank tests](perf/animals.md#walking-and-drinking-at-fences-animalkernel-15). The cell search stayed unchanged. Adding a penalty near fences increased failures from 72 to 127 on 2,760 goals. The local plan instead checks the whole body and the actual first stride, including a shortened turn. Changed arrival and bank choices affect later random draws, needs and positions, so `--speed=4 --ticks=800` changed as expected. Feeding rates and saved fields stayed the same.
+
+- Run `godot --headless --path . --fixed-fps 60 -- --demo --fencestucktest` without private saves. The shoreline case failed 27 of 32 stronger walks and meals at `9260f7f8`. With the fix the saved poses reached the feeder in 34.2 and 33.9 seconds with zero penetration. The test checks the final pose, distance traveled, access after fence edits, both sides of banks and single openings across all 12 species. The shortened stride eliminated 10 overlapping endpoints out of 60,000 near-fence trials. The isolated Allosaurus stride kept 6.50 m/s at a straight waypoint, up from 3.33 m/s.
+- Run `--demo --containtest`. At both 0.5 and 0.05 seconds per frame, Brachiosaurus arrived 60/60 times and Deinonychus 300/300. The Brachiosaurus nose, tail, trunk and drawn skin stayed inside. The local Zig trials separately passed 27,312 starts.
+- Run `godot --headless --path . --fixed-fps 60 -- --showcase --speed=4 --nodraw --dinostucktest=20000`. Substitute `--demo` or `--load=SLOT` on a private copy. Add `--dstucktrace=31` to trace hunger, clearance and refused routes. A hold counts after 15 seconds within 2 m while mostly near a fence and traveling or exploring, including empty routes. The longest time includes the lead-in. Held time starts at the threshold. The test fails at 60 seconds.
+
+The following paired replays used a Linux release build at fixed 60 fps on Godot 4.7, starting from `3d5a7681`. The version 9 saves gained 461 road cells on load. The refitted showcase at `5dfdd921` was a separate comparison. The original experiment and per-species totals are in the item-40 handoff at `4d234bff`.
+
+| Park | Ticks | Holds before | Longest | Held / on foot (s) | Holds after | Longest | Held / on foot (s) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Day 24 NEW SHOWCASE | 3,000 | 5 | 91 s | 137 / 2,552 | 0 | 0 s | 0 / 2,569 |
+| Day 24 autosave | 7,000 | 3 | 259 s | 259 / 5,568 | 0 | 0 s | 0 / 5,713 |
+| Day 25 Park 2 | 7,500 | 8 | 159 s | 345 / 6,246 | 0 | 0 s | 0 / 5,531 |
+| Day 25 autosave | 7,500 | 11 | 256 s | 356 / 6,013 | 0 | 0 s | 0 / 5,700 |
+| Showcase before the road edit | 20,000 | 48 | 355 s | 885 / 31,024 | 0 | 0 s | 0 / 30,607 |
+| Showcase with the road edit | 20,000 | 54 | 236 s | 819 / 32,458 | 0 | 0 s | 0 / 31,541 |
+| Demo | 20,000 | 8 | 88 s | 159 / 5,528 | 1 | 16 s | 1 / 5,889 |
+
+Across 85,000 ticks per build, holds fell from 137 to one. All 27 holds across the four player saves disappeared. The remaining 16-second demo hold was a sick Edmontosaurus waiting for treatment, then exchanging calls. It refused no route. No new deaths occurred in any changed replay. The fix leaves earlier deaths intact. In a separate 6,000-tick copy with all three Stegosauruses alive at the start, all three ate, drank and ended at full health with zero overlap.
+
+`python3 tools/test/reserve_runs.py --days 2 --seeds 1-3 -j 1` produced identical daily CSV and summary files. Each reserve kept 19 carnivores and all species. On December 16, Codex@cloud-a883 confirmed 80 fence checks, both bus lines and a finish on foot at 533 seconds, and 18/18 quick tests on `fb943010`. Its runtime matches the 128/128 checked build at `67593108`. Isolated `--demo --dinotest` measured 0.650 ms ordinary and 10.985 ms crowded CPU per step against 8 and 20 ms limits. See [the reverse gait](models.md#backing-away-from-a-fence) for the separate animation checks.

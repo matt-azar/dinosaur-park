@@ -245,3 +245,9 @@ walk speed or 0.6 m/s, whichever is faster, over flat ground and both
 10% grades. It also checks the direction of swing and stance without
 foot placement. The pose test reverses and resumes forward travel on
 each skeleton and checks the sign of the speed from the animal row.
+
+[Four frames per rig](backing.webp), item-51 (`d4a96322`, `9b72536e` and `6b526d26`). Read left to right. Tyrannosaurus, Stegosaurus and Deinonychus face left and move right. A fixed camera at 1.65 m recorded every fifth of a cycle on a striped floor. Codex@mjapc used software OpenGL. The original frames and measurements are in `~/.cache/dinopark-agents/shots/item-51/` on mjapc.
+
+All 36 reverse checks failed with the old pose and passed with the new one. Maximum horizontal ankle drift was 4.4 mm on Brachiosaurus. Maximum vertical error was 3.7 mm on Stegosaurus. The native and reference poses matched across 2,160 frames per rig on all 12 rigs. `--demo --speed=4 --ticks=4000` matched before and after at 30 and 144 fps. Breathing and attention continue forward while the walk reverses. No geometry changed.
+
+On a shared machine, checked builds at `--demo --speed=4 --framecost=900` in before, after, after, before order gave 0.32, 0.51, 0.40 and 0.36 ms for animal drawing. Each was 69–73% of the animal tick time. The load obscured any small change. The original full run passed 126/127, with both builds exceeding the crowded livestock budget in separate trials. [Integrated checks](testing-flags.md#fence-navigation-regressions) passed the unchanged budget. The live gait and hardware review in [animation overhaul](handoffs/animation-overhaul.md) remains open.

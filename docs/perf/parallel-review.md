@@ -36,3 +36,25 @@ Reviewed 2026-12-16 at `fb943010` by Codex@cloud-a883. The 22 rows refer to 37 d
 | item-44 · Tracks | `eac0a68f` | Road codes take precedence over span-four track bends and fillets from 401 and 601. Checked diagonal ribbons and `track_point` against the circle in `_track_curves`. The integrated MapKernel is version 15. |
 
 The original queue and its acceptance questions remain available through `git show fb943010:docs/handoffs/review-queue.md`.
+
+## Additional reviews
+
+Codex@cloud-a883 reviewed seven further rows covering 21 commits in the same integrated tree. I checked the native bounds script and reproduced the heap selection, state numbering, pose layout and ticket calculations independently. The additional queue is preserved at `288a70db:docs/handoffs/review-queue.md`.
+
+| Work | Commits | Review |
+|---|---|---|
+| item-40 · Dinosaur navigation | `0f8eda1b`, `31a65f1d`, `c8828014`, `e18002ec`, `6fa36a55`, `1dbb9ba3`, `f2301ea5` | The walker checks both the proposed maneuver and each actual stride. A failed sweep cancels the plan. The same bank test serves selection, arrival and warnings. A fence edit invalidates the chosen feeder entrance. The bus test grants 900 seconds after the rider chooses the trip and still requires both lines and a final walk toward the destination. |
+| pool-7 · Shared movement | `1f64f4d5`, `9c178381`, `67593108` | The nearest half-meter ring wins first. Walkers prefer backing within the same region. Vehicles prefer heading within a ring and reject blocked positions. Checked seven-value shape packing, current growth and bends, and straight landing checks that leave the animal's bends intact. |
+| item-23 · Litter and grass | `b0396aac`, `00212b86` | Verified packed-array snapshots detach on write, path removal clears litter and cleaner candidates preserve graph order. Same-size rebuilds preserve litter. Loads restore the saved grid and convert older grass clocks before installing cuts. `_upkeep` compares the reference across map edges and edits. |
+| pool-8 · Integer route keys | `255a4cc6`, `87714a0f`, `7b89263a` | `docs/perf/route-keys/bounds.py` passed. On 2²⁰ cells with weights up to 2,000, the largest diagonal coefficient is 2,098,175,000, below Q. The priority fits unsigned 64 bits. All 340 child lists of length one through four over four priorities selected the leftmost minimum. |
+| item-47 · Admission | `a3e6816a`, `7adc7474` | Recomputed default demand factors of 0.961, 0.321 and 0.100 at $300, $600 and $900. The paid ticket costs at most 0.0625 happiness and purchase complaints cost at most 0.03. The raise-price advice overstated revenue by applying the full increase to unchanged arrivals. With equal age prices, $400 to $500 can cut uncapped ticket income by 31%. |
+| item-50 · Reserve states | `613478f4` | All 16 constants in both DS tables match `Dinosaur.State`, including EAT 3, SWIM 19, RETURN_BANK 21 and AMBUSH 24. Checked the busy-state branches and unchanged 40 m radius. |
+| item-51 · Backing gait | `d4a96322`, `9b72536e`, `6b526d26` | Matched all 21 native pose state fields and four additional outputs to the script row. Tick displacement separates reversing from sidestepping. Reverse cycles release anchors across phase zero. The rig check still described an older 35% backing speed, while the current walker targets half the current pace on a straight retreat. |
+
+A further check of item-26 found that sampling every 1.5 m along a route could miss even a centerline guest at a diagonal. On a 14 m path starting at (80, 81) in direction (0.8660254, 0.5), the old scan skipped cell (42, 41) five meters ahead. A Python sweep over 360 directions found 616 missed samples among 44,280 before bounding each segment and zero after. The vehicle regression covers 12 directions and both flanks.
+
+## Follow-up checks on dev
+
+- `b970c25c` moves font loading to theme creation. An empty-cache run of `tools/setup.sh` imported on its first pass and `menutest` found both fonts.
+- `60e28f71` uses the original bridge center and protects fenced expansions. `532ce6c8` checks five recorded digests for 1,500 routes and expansion counts.
+- `e264b300` separates cached surveys by island. `782cec29` gives previews their own exhibit scores and visibility. The seven focused animal, swimming, advice, scrolling, exhibit and sight tests passed, including 317 Ask Dave checks. The quick tier passed 18/18.

@@ -61,6 +61,12 @@ The terrain prototype and its focused tests took about 25 minutes. The walking c
 
 **What remains.** The walk test populates only the fields [Map.groundY](../native/src/map.zig) reads. It still compiles code that imports Godot binding declarations. Map initialization and cleanup require the extension, so this borrowed map is safe only for that read path. Before extending the test, give the game and replay a shared read-only view of heights, water level, road bits, bridges and decks. Then replay the full movement batch with traffic, leaders and followers. The [15 Hz tick](../scripts/sim.gd) and the [worker pool](perf/threads.md) remain in Godot. These functional checks give no frame-time estimate.
 
+### Replay controls
+
+Codex@cloud-35d9, December 16, 2026, item-52 (`97adcd4d` through `00e74146`). The two seed-7 captures measured 8,263,740 bytes each. Their SHA-256 digests are `d03408724cd5ba6404bbdae4a541ab7b93268fffdf417f3e923843d285081ce2` for the original and `9e091c4d774e9aedd22c4575a582972342f642c22c08c136049aa8826ddf3d5c` for the raised edges. At `4d990706` the terrain and demo inputs still matched. Five drawing fields on showcase guest 30 differed between captures of the two game revisions. Both replays matched their own inputs to the bit, including all 40,716 guest fields, return values and remaining route lengths.
+
+Use the [replay commands](../tools/engine-experiment/README.md) after building the library and importing the game. The 12 Python checks passed. A one-bit change to sample 199,999 identified its index and coordinates. The edge variant passed 45,765 more exact triangle probes on 27 synthetic grids. The walking test rejects a truncated recording, bad route cursor or changed position. `tools/test/run_all.sh -k 'terraintest|nativeshow|guesttest'` exercises the game side. A serial suite passed 127/127 at `aa48e533`. A later run on `eac0a68f` stopped after nine passes at Matt’s request. These tools changed neither the shipped simulation nor its save format.
+
 ## 2. Draw the same forest twice
 
 Budget two days for capture and a matched Godot replay, then five days for a Linux viewer. Stop at each limit and record missing work before extending the budget.

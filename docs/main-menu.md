@@ -23,6 +23,10 @@ Add new attributions to `assets/licenses/credits.txt` under a unique `## ` headi
 
 Check with `tools/test/run_all.sh -k '^(titletest|titleweb|menutest) '` and `--title --titlepanel=credits --screenshot=PATH`. The menu test opens Credits by name, selects every section and compares the engine texts with the running Godot.
 
+**Export check, December 15, 2026.** Codex@dellpc counted 31 entries on Godot 4.7 (ten project sections, Godot’s MIT notice, the component list covering 102 components and 106 parts, and 19 license texts). Retain the fonts’ full OFL texts because the engine copy ends early. Reuse the engine’s Apache 2.0, CC0 and CC BY 4.0 texts. Separate the [wordfreq data license](https://github.com/rspeer/wordfreq/blob/master/NOTICE.md) from its package license and the filtered word list from Mixedbread’s embeddings. The pinned Zig distribution supplies the Zig and math notices. All editions carry the same credits and mark desktop-only voices.
+
+After `0a07bae` and `536b4f6`, `tools/desktop/build.sh` and `tools/web/build.sh` each put the source data in the pack and `LICENSES.txt` beside the build. Compare all four files with `cmp` and run `tools/test/run_all.sh -k 'titletest|titleweb|menutest|playgputest'`. These exports matched at 167,352 bytes, SHA-256 `b0ecda43559a91fa7f6da41c9a0f55356dd827121613e6e4af79b7d36deb6147`. Their web zip was 148,180,606 bytes, with 12 files totaling 216,308,775 bytes and a largest file of 165,431,816 bytes. Linux also ran on the GTX 1660 Ti. Windows, macOS and web had package checks only. See `~/.cache/dinopark-agents/shots/item-48/sheet.jpg` on dellpc. No build was published in this check.
+
 ## Boot screen
 
 Matt asked for Dinosaur Park at startup on 2026-12-15. Codex@dellpc used a single museum plate (`assets/boot.png`) before either the menu or a staged park load. Godot 4.7 draws it during startup with filtered Keep scaling (`application/boot_splash/stretch_mode=1`). There is no timer. Keep the splash and default clear colors in `project.godot` equal to `Title.BG` and `Loading.BG` so the uncovered margins and the frame during the scene change stay dark green.

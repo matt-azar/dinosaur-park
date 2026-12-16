@@ -60,6 +60,8 @@ A frame: `dino_draw` works out how closely each is watched and the time to pose 
 
 The index's bits of a dinosaur follow from its row (`dinoBits`). Questions asked outside the dinosaurs' tick (`_nearest_threat`, `_warn_herd`, `_around` from a test or a shot heard) make the index anew first (`Dinosaur._fresh`). `Wildlife` steps in slot "wildlife" (`sim_tick`).
 
+**Reserve state checks.** On December 15, 2026, Codex@dellpc replaced the last four numeric comparisons in reserve stepping with `EAT`, `SWIM`, `RETURN_BANK` and `AMBUSH` (item-50, `613478f`). Keep both `DS` tables aligned with `Dinosaur.State`. `Animals.check()` verifies the extra names returned by `names(12)` since AnimalKernel 14. The schedule and saved numbers stayed the same. Using `--ticks=600 --deterministic` on the showcase and on `--reserve --stock`, both pairs of checksums matched, including animal hashes 4059697592 and 2827119012. Repeat `animaltest` and `presetreserve` after changing either table.
+
 ### Walking and drinking at fences (AnimalKernel 15)
 
 `Animals.footwork` grows with the dinosaur rows. Each worker writes only its own animal's plan. The search uses a local set of fence sections and allocates nothing on a tick. `Map.fitAmong` supplies the bends that make a standing pose possible. `Map.sweepAmong` checks the path to it. The walker checks the actual stride again against the current map. `dino_turning(row)` lets a chase keep the same route through a retreat and turn when the goal and graph have stayed the same. See "Turning beside a fence" in `docs/concepts/movement.md`.

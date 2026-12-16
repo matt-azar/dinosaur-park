@@ -134,11 +134,6 @@ Suits: Grok Build
 
 Matt, 2026-12-16 05:48 UTC: "I just want to make sure there aren't false positives. A lot of agents seemed to be getting hung up on tests today when they didn't need to." List every test that failed in an agent's run on 2026-12-14 to 2026-12-16 without a real bug behind it: from the handoffs' Tests and Left (also the folded ones in git), the runs' `verification.json`, the watcher logs on `dellpc` if you are there, and commit messages. Known cases: `dinotest`'s crowded-livestock time limit (failed in at least five suite runs, each handoff called it outside its task), the showcase stuck probe's 60 s bar, tests that failed only under load or with the suite run at `-j 4` beside another agent's suite. For each, find the cause (seed or RNG order, thread count, wall-clock or frame-time limits under load, shared temp or user folders, a stale class cache or library, a test that assumes the old 3-wide roads) and fix the test or the harness so it fails only on a real bug: fixed seeds per stage, ticks instead of seconds, limits with a stated reason. Never loosen what a test protects: if one caught a real bug, write that bug as an item. Run each fixed test 5 times alone and twice in a full suite at `-j 4` beside a second suite. Coordinate with item-53 (`tools/test`, verification), which owns the harness. Handoff: `docs/handoffs/test-false-positives.md`, a table of test, cause, fix, runs.
 
-### item-40 · keep dinosaurs moving and fed beside fences
-State: done 2026-12-16 (last work commit f2301ea5) · Codex@cloud-a883
-
-Matt reported two Stegosaurus deaths at the same fence in his latest park and asked for a root fix for every species. Reproduce the starvation from an isolated copy of the save. Make the shared walker plan moves its whole body can complete, including turns beside water and in corners. Preserve fence containment, real food and water needs, and intentional fence attacks. Keep a regression that fails before the change and measures arrival and body clearance across species. Check the saved park, showcase and demo with the stuck probe, compare tick checksums and reserve outcomes, and run the body tests, quick tier and full suite. See [earlier fence probes](../testing-flags.md#fence-navigation-regressions) for turning and unreachable banks. Keep the regression inputs `brach-fence-backoff.patch` and `brach-fence-turn-test.gd.txt`, and `dino-fence-stuck-walker.patch`: delete those three files in the push that ends this item. Handoff in `docs/handoffs/dinosaur-navigation.md`.
-
 ### item-36 · walls on, and a bus path out of the shared stop that the body can drive
 State: claimed 2026-12-16 · Codex@cloud-a883
 Suits: Grok Build
@@ -155,71 +150,12 @@ Files: `scripts/entities/drive.gd`, `native/src/map.zig`, `native/src/map_kernel
 
 Tests: import, quick tier, then `-k 'movetest|drivetest|bustest|busfencetest|buslinetest|staffbustest|garagetest|walktest|medtest|vehiclebody'`. `buslinetest` has to pass with the driving shape clear of buildings. Showcase `--ticks=600` before and after. Full suite at the end. `TICKS` will move when walls go on. Coordinator review from the diffs.
 
-### item-46 · fold the done handoffs and clear done items off the Backlog
-State: done 2026-12-15 (last work commit d282880) · Codex@dellpc
-
-About 25 handoffs say `Status: done` and about 25 Backlog items are `done`, unfolded (`tools/agents/handoffs.sh --done` lists them). For each: fold its lasting rules, decisions (who asked, when) and figures into the `docs/` note of its area (`docs/handoffs/README.md` says how; `docs/perf/zig-todo.md` Done lines for ports), delete the handoff and its leftover patches, and remove the done item from the Backlog, in one push a few at a time. Keep anything still waiting on Matt (Choices made he has not confirmed, Left items for him) in the doc as open calls. Handoffs whose work changed the simulation, saves, the tick or the native library's contracts are folded too, and each gets a line in `docs/handoffs/review-queue.md` (item, handoff title, commit range, what to look at) for the coordinator's review from the diffs. Docs only: no code changes. Leave `animation-overhaul.md` (waiting on Matt's check) and `living-paleoart.md` (the art lead's running log) open. Handoff: a clear commit message per push is enough.
-
-### item-47 · prices steer how many guests come, not the rating
-State: done 2026-12-16 (last work commit 7adc7474)
-Suits: Grok Build
-
-Matt, 2026-12-16 01:07 UTC: "I would like to see prices have less impact on guests' ratings. You should be able to raise the price to decrease the number of guests without destroying your park's rating." Today the ticket works both ways: it cuts arrivals (`park_sim.gd`, `price_f` from `Game.mean_ticket()` near line 453) and each guest's leaving score marks the park down for it (`Visitor`, the value term near line 1512: worth minus ticket, clamped from −0.25, the "expensive" thought, and up to −0.12 more for overpriced purchases, `_gripes`). The design: the ticket mainly sets how many come. A guest who chose to pay at the gate does not mark the park down for the price itself. Only poor value counts, a price well above what the visit gave him, and then mildly (a small fraction of today's −0.25). The same idea for the hotel's room price and the child and senior tickets (`docs/concepts/guests.md`, ticket discounts). Shops and rides keep steering sales by price (a guest who finds it too dear does not buy) with at most a mild mark for poor value. Check the arrival curve still falls clearly with price, so the player can use the ticket as a throttle, and that Dave's and the Feedback window's text about prices still says what happens.
-Measure on `--showcase` (several seeds, a few days each) at 1x, 2x and 3x the default ticket, before and after: guests a day, the rating, ticket income, and the share of "expensive" thoughts. Target: guests clearly fewer at 2x and 3x while the rating stays within a few tenths of a star. Check the starter economy on `--scratch` still meets its target (`CLAUDE.md`, Testing: Economy). Figures your choice, under Choices made, with Matt's words in `docs/concepts/guests.md`. Files: `scripts/entities/visitor.gd`, `scripts/park_sim.gd`, `scripts/game.gd` (the constants), `scripts/dave.gd` or `manager.gd` only for price text, the tests that pin these figures. `TICKS` shift (guest scores and arrivals change): before and after lines with why. Tests: import, quick tier, the guest and manager tests, the full suite. Coordinator review from the diffs (simulation). Handoff: `docs/handoffs/price-rating.md`.
-
-### item-48 · a Licenses page under Credits, and a LICENSES file in every build
-State: done 2026-12-15 (last work commit 536b4f6) · Codex@dellpc
-
-Matt, 2026-12-16 01:10 UTC, said yes to this: Godot needs no splash screen, but its MIT license asks that the game ship Godot's copyright and license text where a player can find it, with the notices of the libraries it bundles (FreeType, ENet and the rest). Add Credits to the title screen's menu (`docs/main-menu.md`) with a Licenses page, scrollable and in the interface's style. It holds:
-- Godot's notice and its third-party notices, generated from the engine at run time (`Engine.get_license_text()`, `get_copyright_info()`, `get_license_info()`), so they match the engine that ships.
-- Everything of others' that the game ships, each with its license and author: start from `assets/models/CREDITS.md`, `assets/people/CREDITS.md` (Quaternius, CC0), `assets/dave/CREDITS.md`, the Kokoro voices (`docs/sound.md`), fonts, the Zig library's own dependencies, and search the repository for the rest (`assets/`, `native/`, addons). Note generated art (fal) as ours. Tools that do not ship (meshoptimizer, the model and speech tools) go in a section of `README.md`, not in the game.
-- One source for both: a data file the page reads, and the same text written to a `LICENSES.txt` beside the game in the desktop exports and in the web zip (`docs/desktop-build.md`, `docs/web-build.md`: build scripts only, never `build.sh --push`; check the web zip still meets itch's limits).
-Player text follows `CLAUDE.md` (direct and short, American spelling) except the license texts themselves, which are verbatim. Files: `scripts/ui/` (the title menu and the new page), the data file, `tools/desktop/build.sh` and the web build script for the file, `README.md`, `docs/main-menu.md`. Tests: import, quick tier, `titletest`, `titleweb`, `menutest` (add the Credits page to it). Handoff: `docs/handoffs/licenses.md`.
-
-### item-49 · one way to make an animal sick
-State: done 2026-12-15 (last work commit a18a676) · Codex@dellpc
-
-Rule 13's first case to put right. item-41 (`docs/concepts/park.md`) made `Events.start_illness` repeat `Dinosaur.make_sick`'s checks and set `d.sick` itself, because `dinosaur.gd` was claimed. Merge them into one path that every caller uses (`make_sick` with a parameter for a quiet notice, or the reverse), with item-41's behavior kept: reachable illnesses stay a quiet note while a ranger takes the job. `TICKS` identical if it is a pure merge (`docs/principles.md` principle 7). Tests: import, quick tier, `managertest`, the illness and ranger tests. A clear commit message is enough.
-
-### item-50 · small leftovers from staying inside claims
-State: done 2026-12-15 (last work commit 613478f) · Codex@dellpc
-
-One-commit fixes left only because a file was claimed when they were found (rule 13): `scripts/ui/hud.gd`'s Road hint still says "A two-lane road, three tiles wide" (roads are four since item-33; `build_tool.gd` already says four); `scripts/exhibit.gd` near line 223 says a road is three cells wide; `docs/concepts/movement.md`'s road and bridge bullets still describe three-cell roads (item-40 holds that file for other bullets: a small separate change is fine); reserve stepping (`docs/perf/animals.md`, 5f3d568) compares raw animal state numbers that belong in `DS` names in `scripts/entities/animals.gd`. Check `docs/native.md` and `docs/orientation.md` say MapKernel 12. `TICKS` identical. Tests: import, quick tier.
-
-### item-52 · standalone Zig engine core experiment
-State: done 2026-12-16 (last work commit 00e74146) · Codex@cloud-35d9
-
-Matt wants to build toward an engine in Zig a piece at a time. Prove a real terrain calculation runs outside Godot using step 1 of `docs/engine-experiment.md`. Capture the seed 7 island and reference queries headlessly. Replay with the existing Zig height kernel and owned buffers in an otherwise empty directory. Keep a repeatable exact baseline, test malformed inputs and measure any intentional accuracy improvement separately. If terrain passes, try one walking step on copies of the demo and showcase guests. Keep the game, exports and setup unchanged. Put the tools and instructions in `tools/engine-experiment/` and the results in `docs/engine-experiment.md`. Check repeat capture and replay, diagnostics, import, quick tier, native terrain and guest checks and full suite. Handoff in `docs/handoffs/engine-core.md`.
-
-### item-51 · dinosaurs back up with a backing gait
-State: done 2026-12-15 (last work commit 5ed334eb) · Codex@mjapc
-Suits: Codex
-
-grok-26 ([fence probes](../testing-flags.md#fence-navigation-regressions)) made dinosaurs step back from a fence at a slow pace, but the model plays a slow forward walk while it moves backward, because `dino_model.gd` sat in the animation overhaul's claim, which had no agent. That claim is gone. Give every species a backing gait (feet stepping back, weight and head as an animal reversing would), blended in and out at the backing pace the rows set (`DinoModel`, `GAITS`), on the Living Paleoart quality bar, and keep it cheap (`framecost`). Drawing only: `TICKS` identical. Shots or a short clip of three species backing at walking height. Tests: import, quick tier, the rig and animation tests (`rigtest`, `animaltest`). Handoff: a section in `docs/handoffs/living-paleoart.md`.
-
 ### item-43 · more variety in the ordinary trees
 State: open
 Needs: gpu (shots and frame cost on `dellpc`), fal (within the caps)
 Suits: Codex
 
 Matt, 2026-12-16 01:01 UTC: "More variety in trees." What there is: conifer, cycad and broadleaf kinds with their variants, the three giants, and codex-26's Italian cypress and weeping willow (`docs/handoffs/living-paleoart.md` item 28, `tools/environment/README.md`). Add more kinds and more variation within a kind (height, crown shape, lean, color by season and place), so a forest reads as many trees, in the Living Paleoart style and true to the island's climate and period. Mix them sensibly by ground and height (wet lowland, dry slope, near the tree line), and by what the tree brush and new islands place. Keep them working everywhere trees do: the near merged chunks, the far camera-facing views (`INSTANCE_CUSTOM.x` variant and baked views), browsing and overgrazing, felling in survival, giant-tree rules. Hold the draw calls and frame cost on Low and Medium (`--rendercount`, `framecost`, a benchmark walk shot before and after on `dellpc` under `gpu.lock`). Within the art caps (about $24.74 of $50 spent; log spend in `living-paleoart.md`, stop at the cap). `scripts/world/park_visuals.gd` may be claimed (item-21): check `ACTIVE.md`. Tests: repeat bake, import, quick tier, `scenerytest`, `terraintest`, the full suite. Handoff: `docs/handoffs/tree-variety.md`.
-
-### item-44 · tour track that turns smoothly
-State: done 2026-12-16 (last work commit eac0a68f) · Grok Build@dellpc
-Suits: Grok Build
-
-Matt, 2026-12-16 01:01 UTC: "The Safari Tour tracks need work. They look ugly when they're not placed in a straight line." Tour track is two cells wide (`docs/concepts/movement.md`, tour track): its ruts follow the cells (the way code's `other` bits), so turns and diagonals show steps and corners. Make track turn and run on the diagonal in smooth curves, drawn and driven, through the same bend code roads use (`bendCode`, `isBend`, `bend_center` in `native/src/ground.zig` and `ParkMap`, as item-33 leaves it), with the track's own width and radius as parameters, not a second curve system (`docs/principles.md` principle 7). The tour jeeps follow the curve (`track_point`, `tour_route`). Cover track bridges, crossings with roads and paths, and junctions or loops the player can build. Old parks' track gets the curves on load with nothing stored, as roads do. Shots before and after of a turn, an S-bend, a diagonal run and a loop, from above and from a jeep. Tests: import, quick tier, `movetest`, `bridgetest`, the tour tests (`docs/testing-flags.md`), the full suite. `TICKS` before and after (jeeps drive a new line): coordinator review from the diffs. Handoff: `docs/handoffs/track-curves.md`.
-
-### pool-8 · exact integer route keys
-State: done 2026-12-15 (last work commit 7b89263a) · Codex@cloud-c847
-
-Handoff file: `docs/handoffs/route-keys.md`. Matt, 2026-12-15 18:34 UTC, asked for this to be landed ("it would be quick and easy to implement right?"). `docs/perf/route-keys/` holds Codex's experiment, written against `4ab3e652`. `pell.patch` changes the A* search in `route.zig`: it used to add the straight and diagonal weights and compare them as doubles through `value()`, and now uses one `u64` key, K = Q·straight + P·diagonal, with P² − 2Q² = −1. That key orders costs exactly. `Proof.md` proves this for maps up to 2²⁰ cells and weights 1 to 1,000. `bounds.py` checks the bounds, and `README.md` has the figures: 12.6% less search time on a stress mix, the same paths and expansions in all 18 runs, identical checksums in 9 live runs, and no whole-game gain (routes were 1.2 ms of 3.1 s of ticks). Why land it: integer ordering cannot differ between machines the way floating point can, which matters for replays or multiplayer, and the search gets a little faster. `route.zig` had not changed since `4ab3e652` on 2026-12-15 18:45 UTC, and the patch applied cleanly then.
-- Rebase the patch onto `dev`. If grok-30, or anything after it, added a weight or a cost term, redo the proof's bounds for it.
-- Fix the comments the patch left describing the float version (`Entry`, `Node`, the costs; `value()` stays only if something still uses it). The public `route_cost` diagnostic stays a double.
-- At `Q` and `P` put a comment with the proof's bounds and its conditions: the map cap `CELLS_MOST` (2²⁰), weights 1 to 1,000 (the clamp in `map_kernel.zig`), the octile estimate and the 16× tie field. Say there that a change to any of these means rechecking `docs/perf/route-keys/Proof.md`. Make the `comptime` check use the code's own names for the cap and the weight limit, not literals.
-- `TICKS` identical byte for byte, and the route fingerprints too: route length, expansions and ordered cells for a few hundred pairs on the showcase, for dinosaur, vehicle and bus, before and after (the README says how; the benchmark hook is not in git, so write a small one in a test script loaded with `main._test_script`, or extend `--nativetest`). `--nativetest`, the quick tier and the whole suite.
-- Then, in a commit of its own, `docs/perf/route-keys/pell-lab/heap.patch` (Matt, 2026-12-15 21:14 UTC: queue it if promising). The 4-way heap picks its smallest child with two pairwise compares and one final one instead of a loop. Ties still go to the leftmost child, so the order is the same. On top of Pell it cut search time 28% on the lab's 192-cell stress map (`pell-lab/README.md`, `results.txt`). It applies to `dev`'s `route.zig` (checked 21:20 UTC, offset 4 lines). The same `TICKS` and route fingerprint checks as above, before and after.
-- A Done line in `docs/perf/zig-todo.md`, and a line in `docs/perf/map.md` on the key. Coordinator review from the diffs (native).
 
 ### pool-5 · guest thinking in Zig
 State: claimed 2026-12-16 · Codex@cloud-a883
@@ -244,17 +180,6 @@ Matt, 2026-12-15 20:37 UTC: yes. Handoff file: `docs/handoffs/direct-instances.m
 - RID cleanup when a park is closed, loaded or replaced
 
 Count nodes and draw calls before and after (`tools/profile/engine_overhead.gd`, `--rendercount`). Take the same pictures before and after, at several distances on Low and Medium, and they must match. Then run `./play --benchmark=1` under the GPU lock. Tests: import, quick tier, `loadtest`, `loadclose`, the save tests, the whole suite.
-
-### item-23 · litter and untidy ground in Zig
-State: done 2026-12-16 (last work commit 00212b8) · Codex@dellpc
-Suits: Grok Build
-
-Matt, 2026-12-15 20:37 UTC: yes. Handoff file: `docs/handoffs/zig-litter.md`. Item 6 of `docs/perf/zig-todo.md`. Port `litter_near` and `untidy_at`, about 0.09 ms a frame together and mostly called by guest thinking, and the litter bookkeeping in `park_map.gd` and `grounds.gd`, into the native map. pool-5 reads them, so agree the order through `ACTIVE.md`. A pure port: `TICKS` identical, and `--framecost` before and after. Coordinator review from the diffs.
-
-### pool-7 · movement duplicates
-State: done 2026-12-16 (last work commit 67593108) · Codex@mjapc
-
-Handoff file: `docs/handoffs/movement-duplicates.md`. The duplicates listed in `docs/concepts/movement.md` item 9 (`Drive.settle` against `Animals.freeBody`, `SIDE_MOST` twice, and the rest of that list): one implementation each, without losing behavior (`docs/principles.md` principle 7). `TICKS` identical where it is a pure merge, otherwise before and after lines. Coordinator review from the diffs.
 
 ### item-30 · route search: cache each cell's legal moves, only if the real park gains
 State: claimed 2026-12-16 · Codex@cloud-a883

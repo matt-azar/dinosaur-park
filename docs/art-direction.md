@@ -202,13 +202,56 @@ Headless at fixed 60 fps with `--showcase --preset=1 --crowd=1000 --framecost=90
 
 The style guide above came first (2026-12-14). The work after it runs as tasks for Codex and Grok Build in `docs/handoffs/assignments.md` (Matt, 2026-12-14: they do the building, Claude coordinates and reviews), each with its own handoff, folded into this file when reviewed. The lead's handoff, with the task list and the fal spend so far, is `docs/handoffs/living-paleoart.md`.
 
-1. One palette for the world in one place (grass, water, flowers, clothes, hazard and road paint), from the table above.
-2. Done 2026-12-14 (grok-3, `461a35d`; see "Light in code"; layered ground haze still open): the grade as a 3D table (`Environment.adjustment_color_correction`: it works in the Compatibility renderer), the lower sun, a painted sky, and haze that builds along the ground with distance rather than with camera height (depth fog alone washes out the strategy view: the prototype's denser fog did).
-3. Briefs and the park buildings done 2026-12-14 (codex-5, `1ec72cf`..`1213081`: 35 models in the new look, edit route from the menu picture preferred, `tools/environment/README.md`); trees, furniture, props, people and dinosaurs still to come. New fal style briefs in `tools/environment/generate.py` (they still say "early-2000s console game" until then), then new assets in batches: buildings, trees, furniture and props, people; dinosaurs last.
-4. Contact shading: baked occlusion in models, darker ground under buildings and animals.
-5. Museum plates (codex-7, 2026-12-14) bring the typefaces and panel theme to the Esc menu, management windows and inspector. The HUD adds ink icons in codex-9 (2026-12-14). Codex-10 updated the compass and minimap. Codex-11 added painted portraits of Dave and Paula.
-6. Procedural textures (`util/tex.gd`) painted with strokes, and mountains retextured by slope and strata (codex-20, original mesh retained).
-7. The brush filter, a High and Ultra extra: a real post pass after the transparent objects (see the prototype note below), measured on `dellpc` before it ships.
+The palette, color grade, core buildings, interface theme and first environment and character passes are in the game. The current priorities are Matt’s named requests and then the lowest grades in [the visual audit](#where-the-look-stands). Check the [art lead’s open list](handoffs/living-paleoart.md#left) before scheduling a follow-up. Additional contact shading, ground haze and the High and Ultra brush filter still need measurements. Check the filter after transparent objects draw.
+
+## Living Paleoart production record
+
+Matt chose this direction on December 14, 2026. Scope, palette limits and remaining approvals are tracked in the [lead handoff](handoffs/living-paleoart.md). These are the artists’ results on the listed revisions. The numbered Codex runs below refer to `codex-N`, distinct from the later numbered backlog items. Unless noted, find the comparison pictures on dellpc in `~/.cache/dinopark-agents/shots/codex-N/`. Use `./play` for NVIDIA tests on that machine and compare the same camera, window and preset.
+
+### December 14, 2026
+
+| Run | What changed | What to compare |
+|---|---|---|
+| Codex 3 and Grok 3 | Shared [palette](#palette-in-code-codex-3-2026-12-14) and [lighting](#light-in-code-grok-3-2026-12-14), including the lower sun and 3D color table (`461a35d`). | One extra lookup in the existing adjustment pass. Codex 3 had no pictures. The later sky comparison includes the earlier world. |
+| Codex 5 | Replaced 35 buildings and 30 menu images (`1ec72cf` through `1213081`). Preserve openings, roof fixtures, signs, seating and bay clearance on remaining structures. | Building triangles fell from 439k to 377k. No view gained draws. The dome entrance’s raised steps conflicted with the existing stair cut in `RideModels.hut` at z = 0.95–1.2. |
+| Codex 6 | Narrowed the warm horizon band and painted warm cloud crowns over violet bases (`8c1eebc`). Added frozen storm shots (`b1d1ee6`). | Same draws, passes, fog and grade. The `history-before.jpg` sheet starts from `2c44396`. Also check `before-after.jpg` and its morning, evening and storm versions. |
+| Codex 7–8 | [Museum plates and roster refresh](concepts/advisers-ui.md) (`d7754b8`, `97d9e2c`, `39e3a90`, `d6e40dd`). Both complete OFL licenses now [ship with exports](main-menu.md#credits-and-licenses). | Ink on paper measured 12.6:1 and teal buttons 8:1. Median roster refresh fell from 57.4 to 2.5 ms, though first open still took about 37 ms. |
+
+### December 15, 2026
+
+| Run | What changed | What to compare |
+|---|---|---|
+| Codex 9–11 | 24 ink icons, the compass and minimap and 256 px paintings of Dave and Paula (`a8fc6a7`, `c70638f`, `425932f`, `d35796a`). | Manager HUD 0.66 → 0.54 ms. See the later [Manager refresh](concepts/advisers-ui.md#manager-window-refresh-codexmjapc-2026-12-15). |
+| Codex 12–13 | Matt asked for calmer ground and fuller trees. Limestone flags, shorter leaf cards and painted sprays (`f9187ca`, `6506140`, `c215bd2`, `9db88c2`). | Ground sheets came from Intel UHD 630. On GTX 1660 Ti merged tree triangles fell about 4%, with peak Low GPU time 0.113 → 0.049 ms. The next tree pass replaced these six species. |
+| Codex 14 | Matt’s quality audit and rebuilt fish (`fd5b49f`). | 16 → 184 triangles each. One draw for 600, isolated GPU 0.058 → 0.120 ms. |
+| Codex 15 | Stone pine, Norfolk Island pine, Japanese sago, Eastern Cape giant cycad, Indian laurel fig and southern magnolia (`3530b9b`, `927c942`), with 160 px depth-layer tiles. | Same draws, fewer merged triangles. Sources and rejected fig are under `~/.cache/dinopark/fal-stage/codex-15/`. |
+| Codex 16–17 | [Walk-in rooms](concepts/interiors-story.md) gained lighting, trim, furniture and contact meshes (`6376443`, `9f764a7`). Stage furniture and eight fixed layouts during load (`47a9478`, `086b86d`). | Check all 24 room entries in 21 layouts. Across 25 views, mean Low 1.85 → 1.84 ms and Medium 1.90 → 2.07 ms. First draw worst 97 → 14 ms Low and 96 → 19 ms Medium. Loading grew about 300 ms. |
+| Codex 18–21 | Dust and splash strokes, layered rocks, cliff projection and clearer shallow water (`aa19275`, `b5c9bcb`, `a83eed6`, `38dc4cd`). | Two triangles per particle, 500 cap and one draw. The five rocks kept their geometry budgets. Near-black cliff area dropped from 55% to 2% Low and 5.6% Medium. Check fish in deep water. |
+| Codex 22–24 | Rebuilt fence panels and gate leaves, filled speed icons, green title buttons and the higher drinks awning (`616ee9f`, `763f449`, `9d1c6d5`). | Walk-shot fence triangles fell 102k → 76k Low and 200k → 133k Medium. Buttons measured 6.9:1. The awning clears 2.32 m, up from roughly 1.5 m. |
+| Codex 25–26 | Added the giant sequoia (`e2e600d`, `ac96cdf`), then Italian cypress and weeping willow (`fde36c8`, `c642d37`, `1a0f5f2`). Narrow the willow and lift its sprays away from paths. | The giant added up to six calls per shot. Cypress and willow kept draws steady and triangles within 0.5%. Near meshes have 438 and 572 triangles respectively, then 88 and two at distance. Keep the rejected willow as a reference for missing leaves. |
+| Codex 27–30 | Six [hunter sequences](models.md#hunting-pose-sheets) (`ec2bd6b`), [playing an animal](concepts/game-modes.md#playing-an-animal) (`bd5d8c6`), [first playtest](playtest/2026-12-15-codex.md) and leaf fade for walking (`75c6893`). | Hunter draw count held and animal time shifted 1.32 → 1.34 ms. The target’s water state lets the pig swim during play. Other runs retained their tick checksum. Foliage clears near the camera, trunks stay solid. |
+| Codex 31–33 | Fittings for lamps, bins and posts, painted gulls and twelve guest faces (`673ece3`, `28a3adc`, `d5f2d02`). | Same draw counts. Inspect the hiker’s left brow, the girl’s lower lip and the sundress brim at close range. |
+| Codex 34–38 | [Reserve truck, tower, platform, balloon and Grand Garden](concepts/building-art.md#close-views-of-the-reserve-truck-and-park-attractions) (`36a20f8`, `6ca8535`, `c60d333`, `40a08d2`, `244d7f3`). | Tower +924 triangles, platform −1,858. No added draws, same 600-tick checksums. |
+| Codex 39–43 | [Tooling review](tooling-review.md) (`662cace`), failed-worker handling (`37798e5`), [single-rig workflow](models.md#fit-and-bind-one-dinosaur) (`2c6f037`), pose sheets and skin weights (`1822650`, `a5630b9`, `a71c31f`). | Failed jobs stop before stale output reaches fitting. Recheck lip markers after mesh changes. Only Spinosaurus and Tyrannosaurus showed a clear change of gape. |
+
+### December 15 local time, December 16 UTC
+
+**Higher sequoia crown, item-42.** At Matt’s request, Codex@dellpc reused the codex-25 model and painting in `8413b53`. The [foliage measurements](#foliage) cover the resulting shape and cost. Two projected views counted 38,873 → 47,655 green pixels across four slices. The footprint stayed 8.264 × 7.744 m. All non-sequoia pixels in both forest atlases matched. On dellpc, use `~/.cache/dinopark-agents/shots/item-42/after.json` with `./play --demo --giants --nohud --shots=PATH`. In `browse.jpg` the tree at (100, 67) progresses from healthy through browsed, dying and dead. Repeat with `--overgraze=X,67,20` using 107, 104 and 100 for X.
+
+To reproduce the bake from the existing `~/.cache/dinopark/fal-stage/item-42/` stage with NumPy, SciPy and Pillow, run the following from the repository root. The `trees` output directory must exist. The JSON, mesh, texture, forest atlases and frozen icon repeated byte for byte. `scenerytest`, `treetest` and `icontest` passed, as did the 127-test suite.
+
+```sh
+stage="$HOME/.cache/dinopark/fal-stage/item-42"
+python3 tools/environment/prepare.py "$stage" giant_c
+godot --headless --path . --import
+godot --headless --script tools/environment/pack.gd -- "$stage/giant_c.json"
+godot --headless --script tools/landscape/export_trees.gd -- "$stage/trees"
+python3 tools/landscape/forest.py "$stage/trees"
+godot --headless --path . --import
+./play --fixed-fps 60 --time-scale 0 -- --demo --bakeicons --only=tree_giant
+```
+
+**Reversing dinosaurs, item-51.** Codex@mjapc added a signed walking phase to PoseKernel 2. See [movement, contact tests and the comparison frames](models.md#backing-away-from-a-fence). Neither item used new fal assets.
 
 ## How the comparison pictures were made
 
