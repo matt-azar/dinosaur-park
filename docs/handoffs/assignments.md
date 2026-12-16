@@ -251,7 +251,7 @@ Suits: Codex
 Matt, 2026-12-15 23:22 UTC: "After the roads are widened, have an agent fix anything in the Showcase park that needs to be adjusted to look good with the new roads." This is his approval to edit `assets/parks/showcase.json` for this. Start from item-33's Left (what its loader left narrow or odd in the showcase). Make every road four wide where the park allows, and fix what the wider roads crowd or cut: bends and junctions, bridges and overpasses, bus stops, gates, buildings facing roads, paths and crossings, trees and scenery at the verges. Keep the layout and character he built (no new attractions, no moved exhibits beyond what the roads force), and keep it free of storyline progress (his standing rule, `docs/main-menu.md`). Work the way `docs/main-menu.md` describes for the showcase, in game or by a script, and save it as an ordinary save. Before and after shots of the whole park from above and of each changed spot at walking height, on `dellpc` under `gpu.lock`. Put them in `~/Videos/dinopark-playtest/<your name>/showcase-roads/` there, and list them in the handoff. Tests: quick tier plus `run_all.sh -k "^(titletest|titleweb|slotweb|nativeshow|threadguests|menutest) "`, and `--asweb --showcase --speed=4 --simtest=8000` must print `LEDGER PASS` and no deaths. Do not rebuild the browser zip. Handoff: `docs/handoffs/showcase-roads.md`. Added by the coordinator.
 
 ### item-43 · more variety in the ordinary trees
-State: open
+State: waiting on item-33 (`scripts/world/park_visuals.gd`)
 Needs: gpu (shots and frame cost on `dellpc`), fal (within the caps)
 Suits: Codex
 
