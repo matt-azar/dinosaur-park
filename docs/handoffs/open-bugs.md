@@ -1,6 +1,6 @@
 # Open bugs
 
-Status: open
+Status: done (stepping and feeders are on `dev`; the vehicle work moved to item-36 and item-37)
 
 Grok Build@dellpc. Three pieces: a reserve steps without reading the camera, vehicles stop for people and stay off buildings, and feeders, the stand's name, and a or an. Each piece has its own handoff.
 

@@ -1,6 +1,6 @@
 # Reserve stepping
 
-Status: open
+Status: done (landed in 5f3d568; Left is notes for review)
 
 Grok Build@dellpc.
 

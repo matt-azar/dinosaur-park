@@ -1,6 +1,6 @@
 # Dinosaurs starving and going thirsty beside a fence
 
-Status: open
+Status: done (the feeding half is on `dev`; the turning half and the banks moved to item-40)
 
 Matt, 2026-12-15 05:16 UTC, with a picture from his park (Day 15): "Brachiosaurus died of starvation in an exhibit full of trees and herbivore feeders." Thread "Fix Brachiosaurus starving beside food". The feeding half is on `dev`. The turning half is not: it broke three tests, and the walker is grok-15's task (dinosaurs stuck on fences, `docs/handoffs/dino-fence-stuck.md`), so it is left there with everything found below.
 

@@ -14,6 +14,8 @@ Every running agent signs with a name of its own: its kind, `@`, and where it ru
   - `Suits:` (optional) who does it well: `Codex` (art, animation, graphics, the model tools) or `Grok Build` (the simulation, saves, performance, Zig, bugs). A hint, not an assignment: prefer items that suit you, and take any you can do.
 - **Taking an item.** Pull `dev` and take the first item that is `open`, whose needs your machine has, and whose waits have cleared. If it names a claim that is still in `ACTIVE.md`, set it `waiting` with why, push, and take the next. Claim it in one `Claim: <id>` commit, with your `ACTIVE.md` line and the item's `State: claimed <date> · <name>`, rebased and pushed before any other change. If the rebase conflicts on that `State:` line, someone took the item first: drop your commit, pull, and take another. One item per claim. A run may do several, one after another.
 - **Ending an item.** In the push that ends it, the handoff says `Status: done`, your line is out of `ACTIVE.md`, and the item says `State: done <date> (last work commit ...)`. Set to `open` any `waiting` item whose wait you have just cleared. If you cannot finish an item, push what passes, write where you stopped in its handoff, set `State: open (carry on from <handoff>)` and take your claim out. The coordinator removes done items when it folds their handoffs.
+- **Never end with the item `claimed`.** If you stop short, push what passes and set the item `open` (released: the handoff says where you stopped and what is left), `waiting <on what>` or `blocked <why, and who must act>`, and take your line out of `ACTIVE.md`. A `State:` line carries an agent's name only while `claimed` or `done`. A handoff says `Status: done` once its item is done or the rest has moved to an item it names.
+- **Stale claims.** A claim is stale when its agent's run has ended, or when its agent has pushed nothing for 2 hours and no run of that agent is going. The status pane and the watcher flag stale claims (item-45). Anyone may release one, the coordinator first: save any uncommitted work (on Matt's machines in `~/.cache/dinopark-agents/<id>-wip/`, then stash so the clone is clean), set the item `open` with a pointer to its handoff, and take the line out of `ACTIVE.md`.
 - **Adding items.** Anyone may add items, ranked where they belong. Add whatever you find that is bigger than a one-commit fix. When no open item fits you, add the next work in your areas, drawn from:
   - Matt's asks quoted in the docs and handoffs that nobody has done
   - the open handoffs' **Left** lists
@@ -32,7 +34,7 @@ A run the watcher started has nobody watching it and nobody to answer a question
 - Never ask a question or wait for an answer. Decide, and write each call under **Choices made**.
 - What waits for Matt (rule 5) goes under **Left**. Finish the rest.
 - Work only in your own clone. Never touch Matt's checkout (`~/Projects/dinosaur-park`), another agent's clone, or anything outside the repository except the caches the setup and these rules use.
-- Push each working stage. A run is stopped after 3 hours (`DINOPARK_AGENTS_MAX_RUN`), and what is not pushed by then is lost. End with your item `done` or `blocked`, pushed. A run that ends with its item still `claimed` is not started on that item again: the coordinator reads its log.
+- Push each working stage. A run is stopped after 3 hours (`DINOPARK_AGENTS_MAX_RUN`), and what is not pushed by then is lost. End with your item `done`, `blocked`, `waiting` or released `open`, pushed ("Never end with the item `claimed`" above). A run that ends with its item still `claimed` leaves a stale claim.
 
 ## Rules for every task
 
@@ -111,10 +113,10 @@ Ranked, top first (coordinator, 2026-12-15 19:00 UTC). Ids `item-N` and the olde
 ### item-40 · keep dinosaurs moving and fed beside fences
 State: claimed 2026-12-15 · Codex@mjapc-2
 
-Matt reported two Stegosaurus deaths at the same fence in his latest park and asked for a root fix for every species. Reproduce the starvation from an isolated copy of the save. Make the shared walker plan moves its whole body can complete, including turns beside water and in corners. Preserve fence containment, real food and water needs, and intentional fence attacks. Keep a regression that fails before the change and measures arrival and body clearance across species. Check the saved park, showcase and demo with the stuck probe, compare tick checksums and reserve outcomes, and run the body tests, quick tier and full suite. See `docs/handoffs/dino-fence-stuck.md` for earlier results. Handoff in `docs/handoffs/dinosaur-navigation.md`.
+Matt reported two Stegosaurus deaths at the same fence in his latest park and asked for a root fix for every species. Reproduce the starvation from an isolated copy of the save. Make the shared walker plan moves its whole body can complete, including turns beside water and in corners. Preserve fence containment, real food and water needs, and intentional fence attacks. Keep a regression that fails before the change and measures arrival and body clearance across species. Check the saved park, showcase and demo with the stuck probe, compare tick checksums and reserve outcomes, and run the body tests, quick tier and full suite. See `docs/handoffs/dino-fence-stuck.md` for earlier results. Also `docs/handoffs/brach-fence-feeding.md` (Left 1 and 2: the long animal that cannot turn at a fence, and banks it cannot drink at) with its unlanded attempt `brach-fence-backoff.patch` and `brach-fence-turn-test.gd.txt`, and `dino-fence-stuck-walker.patch`: delete those three files in the push that ends this item. Handoff in `docs/handoffs/dinosaur-navigation.md`.
 
 ### item-26 · finish the vehicle work: people, buildings, guests yielding, the jeep camera
-State: blocked 2026-12-15 · the line-1 bus cannot leave the shared stop without driving through a building or the fence (6 m gap, 8.4 m bus). Walls were not pushed. Yield and the jeep camera were not started. Grok Build@dellpc
+State: done 2026-12-15 (split by Grok Build@dellpc into item-36 and item-37; nothing left here)
 Needs: dellpc
 Suits: Grok Build
 
@@ -155,6 +157,19 @@ The camera (`scripts/camera_rig.gd`): when `at_wheel`, if the eye is inside a bu
 Files: `scripts/park_sim.gd`, `native/src/guests.zig`, `native/src/guest_kernel.zig`, `scripts/entities/guest_draw.gd`, `scripts/camera_rig.gd`, the handoff, and delete `docs/handoffs/guest-yield-camera.patch` in the push that lands this. Not `visitor.gd` unless a live claim holds it. Not `drive.gd` while item-36 or item-33 holds it.
 
 Tests: import, quick tier, `guesttest` and the bus tests (`-k 'buslinetest|staffbustest|bustest'`), and a driven-jeep check if the patch names one. Showcase `--ticks=600` before and after (the kernel bump moves `TICKS`). Full suite at the end. Coordinator review from the diffs.
+
+### item-45 · stale claims flag themselves
+State: open
+
+Matt, 2026-12-16 01:03 UTC: "Some items in the queue appear to have been claimed and worked on but never resolved". The rules now say a run never ends with its item `claimed` and define a stale claim ("How work reaches you"). Make the tools catch the rest:
+- `tools/agents/status.sh` (the status pane) flags: an `ACTIVE.md` line whose agent has no commit on `dev` (its `Agent:` line) for 2 hours; a `claimed` item with no `ACTIVE.md` line, or whose agent has no run going (the watcher's state files, where the pane runs on that machine); a handoff with `Status: open` whose item is `done` or gone; a `State:` line that names an agent while `waiting` or `open`.
+- `tools/agents/watch.sh`: when a run ends and its item is still `claimed` under that agent's name on `dev`, start the same agent on that item once more, saying in the prompt that its last run ended without closing it, so it finishes or releases it. Flag it after that. And replace "never started twice on an item" with a count: an agent may be started again on an item that is open again after it set it `waiting`, `blocked` or `open` itself (an item reopened when its wait cleared), up to 3 times an item; the fast-fail pause stays.
+Keep both working on `dellpc` and `mjapc`. Test with fixture repositories (`tools/agents/` has tests: extend them). Say in the handoff whether Matt must rerun the watcher's install line. Handoff: `docs/handoffs/stale-claims.md`.
+
+### item-46 · fold the done handoffs and clear done items off the Backlog
+State: open
+
+About 25 handoffs say `Status: done` and about 25 Backlog items are `done`, unfolded (`tools/agents/handoffs.sh --done` lists them). For each: fold its lasting rules, decisions (who asked, when) and figures into the `docs/` note of its area (`docs/handoffs/README.md` says how; `docs/perf/zig-todo.md` Done lines for ports), delete the handoff and its leftover patches, and remove the done item from the Backlog, in one push a few at a time. Keep anything still waiting on Matt (Choices made he has not confirmed, Left items for him) in the doc as open calls. Handoffs whose work changed the simulation, saves, the tick or the native library's contracts are folded too, and each gets a line in `docs/handoffs/review-queue.md` (item, handoff title, commit range, what to look at) for the coordinator's review from the diffs. Docs only: no code changes. Leave `animation-overhaul.md` (waiting on Matt's check) and `living-paleoart.md` (the art lead's running log) open. Handoff: a clear commit message per push is enough.
 
 ### item-31 · the animal missions: third person, the owner's survival bars, eating, bite and gore on the mouse
 State: done 2026-12-15 (last work commit 2f20238) · Codex@dellpc
@@ -308,7 +323,7 @@ Suits: Codex
 The next 3 to 5 weakest visible things on the audit list in `docs/art-direction.md`, as earlier batches did (codex-18 to codex-38), with a handoff per batch and the fal total kept in `docs/handoffs/living-paleoart.md`. When you end it, add the next batch from the list as a new item, if any is left.
 
 ### pool-8 · exact integer route keys
-State: waiting on item-33 (four-cell roads edit `route.zig`) · Codex@mjapc
+State: waiting on item-33 (four-cell roads edit `route.zig`)
 
 Handoff file: `docs/handoffs/route-keys.md`. Matt, 2026-12-15 18:34 UTC, asked for this to be landed ("it would be quick and easy to implement right?"). `docs/perf/route-keys/` holds Codex's experiment, written against `4ab3e652`. `pell.patch` changes the A* search in `route.zig`: it used to add the straight and diagonal weights and compare them as doubles through `value()`, and now uses one `u64` key, K = Q·straight + P·diagonal, with P² − 2Q² = −1. That key orders costs exactly. `Proof.md` proves this for maps up to 2²⁰ cells and weights 1 to 1,000. `bounds.py` checks the bounds, and `README.md` has the figures: 12.6% less search time on a stress mix, the same paths and expansions in all 18 runs, identical checksums in 9 live runs, and no whole-game gain (routes were 1.2 ms of 3.1 s of ticks). Why land it: integer ordering cannot differ between machines the way floating point can, which matters for replays or multiplayer, and the search gets a little faster. `route.zig` had not changed since `4ab3e652` on 2026-12-15 18:45 UTC, and the patch applied cleanly then.
 - Rebase the patch onto `dev`. If grok-30, or anything after it, added a weight or a cost term, redo the proof's bounds for it.
@@ -337,7 +352,7 @@ Suits: Grok Build
 **Zig: dinosaur posing (Matt, 2026-12-15 06:48 UTC: "Continue porting hotspots to zig (and anything else that can be practically ported -- I still want to incrementally make more and more of the engine our own)"; 08:26 UTC: yes to posing, then guest thinking, then the park sim glue).** Handoff file: `docs/handoffs/zig-posing.md`. Item 1 of `docs/perf/zig-todo.md`: read it, its rules and its claims first, and tick the item off there when it lands. Both things it waited on are on `dev` now (Codex's hunting animations, [hunting pose sheets](../models.md#hunting-pose-sheets), and grok-26's fence fix), so port the final code. Item 4's visibility fields in `dinosaur.gd` belong to pool-5: if that claim is in `ACTIVE.md`, keep out of those fields. Coordinator review from the diffs.
 
 ### pool-5 · guest thinking in Zig
-State: waiting on item-40 (`animals.zig`, `dinosaur.gd`) and item-39 (`animal_kernel.zig`, `animals.gd`) · Codex@dellpc
+State: waiting on item-40 (`animals.zig`, `dinosaur.gd`) and item-39 (`animal_kernel.zig`, `animals.gd`)
 Suits: Grok Build
 
 Brief and handoff: `docs/handoffs/zig-thinking.md` (written for Grok Build; it is yours). Items 2 and 4 of `docs/perf/zig-todo.md`. A pure port: `TICKS` identical. Coordinator review from the diffs.
@@ -349,7 +364,7 @@ Suits: Grok Build
 Handoff file: `docs/handoffs/zig-park-sim.md`. Item 3 of `docs/perf/zig-todo.md` (the per-guest loops in `park_sim.gd` that answer the kernels' "ask" bits: the kernel does the work and stops returning the bit; Matt, 2026-12-15 20:37 UTC: yes again). The tick spikes are item-20. Same rules as pool-5. Coordinator review from the diffs.
 
 ### item-21 · static scenery and terrain drawn straight by the renderer
-State: waiting on item-33 (`terrain.gd`, `park_visuals.gd`) · Codex@dellpc
+State: waiting on item-33 (`terrain.gd`, `park_visuals.gd`)
 Needs: gpu
 
 Matt, 2026-12-15 20:37 UTC: yes. Handoff file: `docs/handoffs/direct-instances.md`. pool-1's scene tree ranking in `docs/perf/zig-todo.md` ("Where to try reducing nodes") found that ParkVisuals holds 366 mesh nodes and the terrain 36. Draw those static chunks as `RenderingServer` instances instead of `MeshInstance3D` and `MultiMeshInstance3D` nodes. Keep:

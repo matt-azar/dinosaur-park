@@ -1,6 +1,6 @@
 # Name, feeders, and a or an
 
-Status: open
+Status: done (landed in fcafe6e; Left is notes)
 
 Grok Build@dellpc. The food stand's displayed name, herbivores eating from feeders before the land, and one helper for a or an.
 
