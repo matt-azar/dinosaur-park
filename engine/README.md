@@ -44,6 +44,12 @@ The same actions work in scripts. Use absolute tick numbers and one action per r
 
 Construction needs an island created with `new`. Captures from Godot lack building identities and incubation records.
 
+### Weather and the calendar
+
+Wet and dry seasons last 12 days each. Pasture growth ranges from 1.6 times the average in mid-wet season to 0.4 in mid-dry season. The forecast issues a warning 25 seconds before a storm. Above half intensity guests hurry, seek shelter and report exposure. Arrival rates drop to 55% in ordinary storms and 30% in severe storms. Shelters and resort lobbies are free. Check `storm_factor` and individual `soaked` seconds with `park visitors`.
+
+Lightning can damage a fence and repeated damage can open a breach. Drag a fence over damaged sections to patch them at $30 each. A maintenance crew handles breaches first, broken buildings second and weakened sections third. The original fence type and hand gate survive a storm.
+
 ## Run the park's finances
 
 ```bash
@@ -63,6 +69,7 @@ Use `{"bulldoze":{"x":50,"z":14,"width":4,"depth":2}}` to clear an area. A singl
 | `{"price":{"key":"entrance","value":325}}` | Set the adult ticket in whole dollars. |
 | `{"price":{"key":"child","value":0.5}}` | Set the share of the adult fare for a child. The `senior` key works the same way. |
 | `{"price":{"key":"souvenir_shop/plush","value":45}}` | Change a price in every store of the same type. Use `prices` to find keys and fair prices. |
+| `{"grant":10000}` | Add a sandbox grant of $10,000, $100,000 or $1,000,000. Grants affect cash and stay separate from operating income. |
 | `{"borrow":10000}` or `{"repay":1000}` | Draw on or repay the standalone credit line. The limit is $250,000. Each day closes with 1% interest on outstanding debt, rounded up. |
 | `{"sell":{"kind":"dinosaur","index":0,"generation":1}}` | Sell a living dinosaur in an exhibit for the catalog share of its hatch cost. Use the current handle. |
 
@@ -72,7 +79,7 @@ The `finance` report shows projected end-of-day charges, current activity, lifet
 
 ## Follow visitors
 
-The [larger example](examples/attractions.json) builds a park on the same fresh island as the first example. It includes a $90,000 resort loan, nine dinosaurs, two ponds, shops, a museum, raised viewing areas and a safari circuit. Allow time for word of mouth and arrivals. The first entrance opens before the first family is due.
+The [larger example](examples/attractions.json) builds a park on the same fresh island as the first example. It includes nine dinosaurs, a $100,000 sandbox grant, a resort and a maintenance workshop, two ponds, shops, a museum, raised viewing areas and a safari circuit. Allow time for word of mouth and arrivals. The first entrance opens before the first family is due.
 
 ```bash
 engine/run.sh commands island.save engine/examples/attractions.json 7405 --save busy.save > visits.jsonl
@@ -110,10 +117,13 @@ Use an absolute tick and one of these actions in a command script. A staff count
 | --- | --- |
 | `{"staff":{"role":"cleaning","count":1}}` | Keep one cleaner on duty |
 | `{"dispatch":{"task":"repair","lot":6}}` | Close an idle venue for a $100 repair |
+| `{"contract":6}` or `{"contract":0}` | Hire a contractor for one broken building or all broken buildings. The whole order needs available cash at $600 per building and no assigned mechanics. |
 | `{"dispatch":{"task":"inspect","lot":26}}` | Send a maintenance crew to inspect a site |
-| `{"dispatch":{"task":"care","subject":{"kind":"dinosaur","index":0,"generation":1}}}` | Send a ranger to treat an animal for $75 |
+| `{"dispatch":{"task":"care","subject":{"kind":"dinosaur","index":0,"generation":1}}}` | Send a ranger to treat an animal for $200 |
 | `{"dispatch":{"task":"medical","subject":{"kind":"guest","index":0,"generation":1}}}` | Pause the party for a rescue and clinic visit |
 | `{"dispatch":{"task":"security","lot":12}}` | Call security to a restaurant or resort |
+
+Shops, attractions, resorts and safari stations can break down. The simulation checks every ten seconds. `buildings` reports `broken` and `wear` (customers served since repair, capped at 100). Guests avoid closed doors. A crew bills completed work even if the park runs short of cash. Contractors require payment up front. `operations` reports staff repairs, manual patches and contract work.
 
 `requested` records the order number. `dispatched` identifies the responding vehicle. A guard on foot can resolve an incident first. The park pays $1,000 in compensation for an unanswered emergency. If track changes interrupt a paid tour, the party gets back its original fare. Gross tour sales remain in the venue accounts and the return appears under compensation.
 
@@ -152,7 +162,7 @@ Ground coordinates are meters. Route endpoints are cell IDs in row order (`z * n
 
 Run `engine/view.sh` or `engine/view.sh --title --threads 4`. Drag the animal to turn it. Use the arrows to choose another. **New park** shows the real terrain without trees. Pick a size, click the seed to type or paste a number, or try **Previous**, **Next** and **Random**. The red dot marks the landing where the camera starts. **Start park** opens an empty island. **Staffed park** opens a playable example at tick 3,320 with guests, staff and seven dinosaurs. The first visit has no Continue button.
 
-Both parks inherit the [shipping catalog](data/game.json) prices. The [staffed park setup](examples/operations.json) leaves the prices alone. Saved parks keep the prices the player set.
+Both parks inherit the [shipping catalog](data/game.json) prices. The [staffed park setup](examples/operations.json) leaves prices alone and pays for its extra facilities with two $100,000 sandbox grants and one $10,000 grant. It starts debt-free. Saved parks keep the prices the player set.
 
 **Menu → Return to title** saves the visit. **Continue** opens the newest usable save. **Load park** can also import a portable Zig checkpoint. **Settings** and **Credits** work before entering a park. A title launch keeps a last-visit slot on normal exit.
 
@@ -335,6 +345,14 @@ The example starts on the 128-cell island above. Coordinates are zero-based. Rec
 | `path`, `road`, `track`, `bollard` | Roads are four cells wide and tracks two. Add `remove_` to the name to erase. |
 | `bridge_foot`, `bridge_road`, `bridge_track`, `remove_bridge` | Select the span between dry banks. Pedestrian overpasses also need room for stairs. Remove by touching the span. |
 | `fence`, `high_fence`, `remove_fence`, `gate`, `ungate`, `open_gate`, `close_gate` | Use corner coordinates, `axis` of `x` (default) or `z`, and `length` in sections. Manual gate placement needs two sections. |
+
+For command scripts, the following actions also support drags and area tools. They use the command queue, separate from the list passed to `park edit`.
+
+| Action | Effect |
+| --- | --- |
+| `{"line":{"tool":"path","x":64,"z":7,"to_x":64,"to_z":20,"width":2}}` | Plan a two-cell path with automatic spans and stairs where possible. Use `road` or `track` for fixed-width transport. Lines turn along X and then Z. |
+| `{"bulldoze":{"x":64,"z":7,"width":2,"depth":2}}` | Clear the brush footprint while protecting buildings. Move the entrance to change its site. |
+| `{"grass":{"x":64,"z":7,"width":8,"depth":8}}` | Restore worn pasture for $20 per distinct four-cell square until cash runs out. |
 
 ## Schedule and observe simulation actions
 
