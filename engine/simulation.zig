@@ -11,6 +11,7 @@ const command = @import("command.zig");
 const event_stream = @import("events.zig");
 const Catalog = @import("catalog.zig").Catalog;
 const Buildings = @import("building_records.zig").Table;
+const books = @import("economy.zig");
 const Population = @import("population.zig").Population;
 const behavior = @import("behavior.zig");
 const Scenery = @import("viewer/scenery.zig").Scenery;
@@ -72,6 +73,7 @@ pub const Simulation = struct {
     scenery: Scenery,
     catalog: ?Catalog = null,
     buildings: Buildings = .{},
+    economy: ?books.Economy = null,
     dinosaur_stats: behavior.Stats = .{},
     guest_routes: u64 = 0,
 
@@ -89,6 +91,7 @@ pub const Simulation = struct {
         var population = if (input.kind == .legacy) null else try Population.init(input, &visitors, alloc);
         errdefer if (population) |*p| p.deinit();
         var buildings = Buildings{};
+        var economy: ?books.Economy = null;
         errdefer buildings.deinit(alloc);
         if (catalog) |*data| {
             const map = &park.world.get().map;
@@ -98,6 +101,7 @@ pub const Simulation = struct {
                 return error.InconsistentCatalog;
             if (input.buildings.len != 0)
                 buildings = try Buildings.restore(alloc, data.data(), input.buildings, input.tick, @intCast(map.n));
+            economy = try books.Economy.restore(data.data(), input.tick, input.finance);
             try @import("building_world.zig").validate(alloc, input.map, map, scenery.rows, &buildings, data.data(), input.tick);
             try @import("building_feed.zig").Update.validate(map, &population.?.herd, data.data(), buildings.rows.items, input.tick);
         }
@@ -110,6 +114,7 @@ pub const Simulation = struct {
             .scenery = scenery,
             .catalog = catalog,
             .buildings = buildings,
+            .economy = economy,
             .population = population,
         };
     }
@@ -169,9 +174,11 @@ pub const Simulation = struct {
             self.guest_routes += routes;
             self.dinosaur_stats.add(stats);
             try p.sync(&self.visitors);
-            command.activity(self, routes, stats);
+
             if (stats.deaths != 0 or tick % (15 * clock.HZ) == 0) @import("construction.zig").refreshStock(self);
             try @import("construction.zig").tick(self);
+            try books.advance(self);
+            command.activity(self, routes, stats);
         } else {
             // The original DPARK001 fixtures have only guest movement inputs.
             self.visitors.step(clock.TICK);
@@ -199,6 +206,14 @@ pub const Simulation = struct {
         if (self.buildings.next_id != 1 or input.buildings.len != 0) {
             try self.buildings.writeState(&lots.writer);
             input.buildings = lots.written();
+        }
+        var finances = std.Io.Writer.Allocating.init(alloc);
+        defer finances.deinit();
+        if (self.economy) |*e| {
+            if (e.modified() or input.finance.len != 0) {
+                try e.writeState(&finances.writer);
+                input.finance = finances.written();
+            }
         }
         return save.encode(alloc, input, self.time, &p.registry, &self.visitors, &p.herd);
     }
@@ -235,6 +250,7 @@ pub const Simulation = struct {
         hash.update(snapshot.commands);
         hash.update(snapshot.catalog);
         hash.update(snapshot.buildings);
+        hash.update(snapshot.finance);
         hash.final(&output);
         return output;
     }

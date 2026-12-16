@@ -51,6 +51,7 @@ pub fn encode(allocator: std.mem.Allocator, input: format.Capture, time: Clock, 
         if (input.catalog.len > @import("catalog.zig").max_bytes) return error.InvalidCatalogSize;
         try putBytes(w, "CAT1", input.catalog);
         if (input.buildings.len != 0) try putBytes(w, "BLD1", input.buildings);
+        if (input.finance.len != 0) try putBytes(w, "FIN1", input.finance);
     }
     if (buffer.written().len > format.max_bytes - Sha256.digest_length) return error.InvalidSectionSize;
 

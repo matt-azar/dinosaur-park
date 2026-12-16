@@ -6,17 +6,22 @@ const edit = @import("edit.zig");
 const entities = @import("entities.zig");
 const events = @import("events.zig");
 const construction = @import("construction.zig");
+const economy = @import("economy.zig");
 const Simulation = @import("simulation.zig").Simulation;
 
 pub const Action = union(enum) {
     edit: []const edit.Action,
     remove: entities.Handle,
+    sell: entities.Handle,
     marker: i64,
     build: construction.Build,
     relocate: construction.Move,
     demolish: u32,
     hatch: @import("hatch.zig").Request,
     open: bool,
+    price: @import("prices.zig").Set,
+    borrow: u32,
+    repay: u32,
 
     pub fn validate(self: Action) !void {
         switch (self) {
@@ -24,13 +29,15 @@ pub const Action = union(enum) {
                 if (batch.len == 0 or batch.len > edit.max_actions) return error.InvalidEditCount;
                 for (batch) |action| if (!std.math.isFinite(action.amount)) return error.InvalidTerrainAmount;
             },
-            .remove => |handle| if (handle.generation == 0) return error.InvalidHandle,
+            .remove, .sell => |handle| if (handle.generation == 0) return error.InvalidHandle,
             .build => |r| {
                 if (r.type.len == 0 or r.type.len > 128 or r.rotation > 3 or (r.door != null and r.door.?.rotation > 3)) return error.InvalidBuildingSite;
             },
             .relocate => |r| if (r.rotation > 3 or r.id == 0) return error.InvalidBuildingSite,
             .demolish => |id| if (id == 0) return error.NoSuchBuilding,
             .hatch => |r| if (r.species.len == 0 or r.species.len > 128) return error.UnknownSpecies,
+            .price => |change| try change.validate(),
+            .borrow, .repay => |amount| if (amount == 0) return error.InvalidLoanAmount,
             .marker, .open => {},
         }
     }
@@ -60,21 +67,47 @@ pub fn execute(s: *Simulation, record: Queue.Record) anyerror!void {
     };
 }
 
+/// Price an action before touching a resident, building or path. Landscape
+/// costs depend on the final draft and are checked inside edit.purchase.
+fn quote(s: *const Simulation, action: Action) !?economy.Line {
+    const e = if (s.economy) |*e| e else return switch (action) {
+        .price, .borrow, .repay, .sell => error.GeneratedParkRequired,
+        else => null,
+    };
+    const data = s.catalog.?.data();
+    const table = &s.buildings;
+    const line: economy.Line = switch (action) {
+        .build => |req| .{ .category = .construction, .amount = economy.buildCost(data, table, try @import("building_records.zig").typeIndex(data, req.type)) },
+        .relocate => |req| .{ .category = .construction, .amount = economy.moveCost(data, (table.get(req.id) orelse return error.NoSuchBuilding).kind) },
+        .demolish => |id| .{ .category = .refunds, .amount = economy.refund(data, table, id) },
+        .hatch => |req| .{ .category = .incubation, .amount = (data.speciesById(req.species) orelse return error.UnknownSpecies).cost },
+        .sell => |h| .{ .category = .sales, .amount = try economy.sale(s, h) },
+        .borrow => |amount| .{ .category = .borrowed, .amount = amount },
+        .repay => |amount| .{ .category = .repaid, .amount = amount },
+        else => return null,
+    };
+    try e.check(line);
+    return line;
+}
+
 fn apply(s: *Simulation, record: Queue.Record) !void {
     const action = record.action;
+    var payment = try quote(s, action);
     var event: events.Event = .{ .tick = s.time.tick, .kind = undefined, .id = record.id };
     switch (action) {
         .edit => |batch| {
-            try edit.apply(s, batch);
+            const amount = try edit.purchase(s, batch);
+            if (amount != 0) payment = .{ .category = .construction, .amount = amount };
             event.kind = .landscape;
             event.value = @intCast(s.input.graph_version);
         },
-        .remove => |handle| {
+        .remove, .sell => |handle| {
             event.subject = handle;
             const p = if (s.population) |*p| p else return error.CaptureRequired;
             if (!try p.remove(&s.visitors, handle)) return error.StaleHandle;
             if (handle.kind == .dinosaur) construction.refreshStock(s);
-            event.kind = .removed;
+            event.kind = if (action == .sell) .sold else .removed;
+            if (action == .sell) event.value = @intCast(payment.?.amount);
         },
         .build => |r| {
             const id = try construction.build(s, r);
@@ -101,6 +134,26 @@ fn apply(s: *Simulation, record: Queue.Record) !void {
             try construction.setOpen(s, yes);
             event.kind = if (yes) .park_opened else .park_closed;
         },
+        .price => |change| {
+            const e = &s.economy.?;
+            try e.prices.apply(s.catalog.?.data(), change, e.day);
+            event.kind = .price_changed;
+            // Concessions are reported as the new whole-dollar ticket.
+            if (std.mem.eql(u8, change.key, "child")) {
+                event.detail = "child";
+                event.value = e.prices.ticket(.child);
+            } else if (std.mem.eql(u8, change.key, "senior")) {
+                event.detail = "senior";
+                event.value = e.prices.ticket(.senior);
+            } else {
+                event.detail = if (std.mem.eql(u8, change.key, "entrance")) "entrance" else "service";
+                event.value = @intFromFloat(change.value);
+            }
+        },
+        .borrow, .repay => |amount| {
+            event.kind = if (action == .borrow) .borrowed else .repaid;
+            event.value = amount;
+        },
         .marker => |value| {
             event.kind = .marker;
             event.value = value;
@@ -108,6 +161,7 @@ fn apply(s: *Simulation, record: Queue.Record) !void {
     }
     s.events.emit(.{ .tick = s.time.tick, .kind = .applied, .id = record.id, .detail = @tagName(action) });
     s.events.emit(event);
+    if (payment) |line| s.economy.?.record(line, &s.events, s.time.tick, record.id);
 }
 
 /// Counters for a single completed step, emitted in a fixed order. The

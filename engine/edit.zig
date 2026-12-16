@@ -64,11 +64,26 @@ pub const Action = struct {
 };
 
 pub fn apply(s: *Simulation, actions: []const Action) !void {
+    const cost = try purchase(s, actions);
+    if (cost != 0) s.economy.?.record(.{ .category = .construction, .amount = cost }, &s.events, s.time.tick, 0);
+}
+
+/// Validate the price of the final draft. The caller records the payment
+/// directly after successful publication, alongside the command result.
+pub fn purchase(s: *Simulation, actions: []const Action) !u64 {
     if (actions.len == 0 or actions.len > max_actions) return error.InvalidEditCount;
     var draft = try Draft.init(s);
     defer draft.deinit();
     for (actions) |action| try draft.paint(action);
+    var amount: u64 = 0;
+    if (s.economy) |*e| {
+        var original = try Grid.restore(s.allocator, s.input.map);
+        defer original.deinit();
+        amount = try @import("economy_land.zig").costWithScenery(&original, &draft.grid, draft.changed, &s.catalog.?.data().settings, s.scenery.rows);
+        try e.check(.{ .category = .construction, .amount = amount });
+    }
     try draft.publish(s);
+    return amount;
 }
 
 pub const Draft = struct {

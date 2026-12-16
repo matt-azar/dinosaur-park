@@ -26,20 +26,24 @@ pub fn definitions(s: *const Simulation) !*const Data {
     return if (s.catalog) |*c| c.data() else error.GeneratedParkRequired;
 }
 
+pub fn exhibited(s: *const Simulation, id: usize) bool {
+    const herd = &s.population.?.herd;
+    const d = herd.kernel.dinoRow(id);
+    if (d.has(park.spatial.DEAD | park.spatial.CARRIED)) return false;
+    const map = &park.world.get().map;
+    const c = map.cellOf(d.x, d.z);
+    const region = if (map.isWater(c.x, c.z)) blk: {
+        const bank = herd.plans[id].home;
+        break :blk if (bank >= 0) map.region[@intCast(bank)] else -1;
+    } else map.regionAt(c.x, c.z);
+    return map.isExhibit(region);
+}
+
 fn canOpen(s: *Simulation, data: *const Data) !void {
     if (s.buildings.count(data, .hq, s.time.tick) == 0) return error.HeadquartersRequired;
     const k = s.population.?.herd.kernel;
-    const map = &park.world.get().map;
     for (k.d_live, 0..) |live, id| {
-        if (live == 0) continue;
-        const d = k.dinoRow(id);
-        if (d.has(park.spatial.DEAD | park.spatial.CARRIED)) continue;
-        const c = map.cellOf(d.x, d.z);
-        const region = if (map.isWater(c.x, c.z)) blk: {
-            const bank = s.population.?.herd.plans[id].home;
-            break :blk if (bank >= 0) map.region[@intCast(bank)] else -1;
-        } else map.regionAt(c.x, c.z);
-        if (map.isExhibit(region)) return;
+        if (live != 0 and exhibited(s, id)) return;
     }
     return error.ExhibitDinosaurRequired;
 }
@@ -188,6 +192,11 @@ pub fn tick(s: *Simulation) !void {
         const species = data.species[egg.species].id;
         const h = hatch.spawn(&s.population.?, data, .{ .species = species, .x = egg.x, .z = egg.z }) catch |err| {
             if (err == error.OutOfMemory) return err;
+            if (s.economy) |*ledger| {
+                const line = @import("economy.zig").Line{ .category = .refunds, .amount = data.species[egg.species].cost };
+                try ledger.check(line);
+                ledger.record(line, &s.events, now, 0);
+            }
             s.events.emit(.{ .tick = now, .kind = .hatch_failed, .value = e.id, .detail = @errorName(err) });
             e.egg = null;
             continue;

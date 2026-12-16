@@ -26,6 +26,7 @@ pub const Capture = struct {
     catalog: []const u8 = &.{},
     commands: []const u8 = &.{},
     buildings: []const u8 = &.{},
+    finance: []const u8 = &.{},
     time: Clock,
 
     /// Every section borrows the file buffer. Check the envelope before any
@@ -81,10 +82,16 @@ pub const Capture = struct {
         if (island or (session and in.bufferedLen() != 0)) {
             result.catalog = try section(&in, "CAT1");
             if (result.catalog.len > @import("catalog.zig").max_bytes) return error.InvalidCatalogSize;
-            if (in.bufferedLen() != 0) result.buildings = try section(&in, "BLD1");
+            result.buildings = try optional(&in, "BLD1");
+            result.finance = try optional(&in, "FIN1");
         }
         if (in.bufferedLen() != 0) return error.TrailingParkData;
         return result;
+    }
+
+    fn optional(in: *std.Io.Reader, tag: *const [4]u8) ![]const u8 {
+        if (in.bufferedLen() < 4 or !std.mem.eql(u8, try in.peek(4), tag)) return &.{};
+        return section(in, tag);
     }
 
     fn section(in: *std.Io.Reader, tag: *const [4]u8) ![]const u8 {

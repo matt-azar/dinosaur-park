@@ -61,13 +61,14 @@ test "replay joins event streams and reproduces every saved byte across a restar
     try t.expectEqual(2, c.graph_version);
     try t.expect(c.commands.len != 0 and c.catalog.len != 0);
     var lines = std.mem.tokenizeScalar(u8, serial.written(), '\n');
-    const kinds = [_]event.Kind{ .applied, .marker, .applied, .landscape, .rejected, .applied, .marker, .applied, .marker };
-    for (kinds, [_]u64{ 5, 5, 2, 2, 3, 4, 4, 1, 1 }, [_]u64{ 0, 0, 3, 3, 3, 3, 3, 15, 15 }) |kind, id, tick| {
+    const kinds = [_]event.Kind{ .applied, .marker, .applied, .landscape, .transaction, .rejected, .applied, .marker, .applied, .marker };
+    for (kinds, [_]u64{ 5, 5, 2, 2, 2, 3, 4, 4, 1, 1 }, [_]u64{ 0, 0, 3, 3, 3, 3, 3, 3, 15, 15 }) |kind, id, tick| {
         const row = try std.json.parseFromSlice(event.Event, t.allocator, lines.next().?, .{});
         defer row.deinit();
         try t.expectEqual(tick, row.value.tick);
         try t.expectEqual(kind, row.value.kind);
         try t.expectEqual(id, row.value.id);
+        if (kind == .transaction) try t.expectEqual(-15, row.value.value);
         if (kind == .rejected) try t.expectEqualStrings("StaleHandle", row.value.detail);
     }
     try t.expect(lines.next() == null);
