@@ -4,6 +4,7 @@ test {
     _ = @import("viewer/png.zig");
     _ = @import("viewer/glb.zig");
     _ = @import("viewer/bounds.zig");
+    _ = @import("viewer/sun.zig");
     _ = @import("viewer/shot.zig");
     _ = @import("viewer/snapshot.zig");
     _ = @import("viewer/people.zig");

@@ -237,7 +237,8 @@ pub const Library = struct {
         return false;
     }
 
-    pub fn begin(self: *Library, cam: gpu.Camera, seconds: f64) !void {
+    pub fn begin(self: *Library, cam: gpu.Camera, focus: Vec, distance: f32, seconds: f64) !void {
+        self.batch.light = @import("sun.zig").Light.init(cam.eye, focus, distance);
         self.seconds = seconds;
         self.view = bounds.View.from(cam);
         self.residents = @splat(0);

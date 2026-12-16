@@ -6,6 +6,7 @@ const buffer = @import("gpu_buffer.zig");
 const Buffer = buffer.Buffer;
 const failure = buffer.failure;
 const data = @import("model_data.zig");
+const sun = @import("sun.zig");
 const Camera = @import("types.zig").Camera;
 const Allocator = std.mem.Allocator;
 const Vertex = data.Vertex;
@@ -40,7 +41,11 @@ comptime {
     std.debug.assert(@sizeOf(Params) == 32 and @sizeOf(Draw) == 16);
 }
 
-fn pipeline(device: *Device, color: Format, depth: Format, glass: bool) !*Pipeline {
+const Pass = enum { solid, glass, shadow };
+fn pipeline(device: *Device, color: Format, depth: Format, pass: Pass) !*Pipeline {
+    const glass = pass == .glass;
+    const depth_only = pass == .shadow;
+    const fragment: []const u8 = if (depth_only) &sdl.shadow_fragment else &sdl.model_fragment;
     const vs = sdl.SDL_CreateGPUShader(device, &.{
         .code = &sdl.model_vertex,
         .code_size = sdl.model_vertex.len,
@@ -52,13 +57,13 @@ fn pipeline(device: *Device, color: Format, depth: Format, glass: bool) !*Pipeli
     }) orelse return failure("Model vertex shader creation failed");
     defer sdl.SDL_ReleaseGPUShader(device, vs);
     const fs = sdl.SDL_CreateGPUShader(device, &.{
-        .code = &sdl.model_fragment,
-        .code_size = sdl.model_fragment.len,
+        .code = fragment.ptr,
+        .code_size = fragment.len,
         .entrypoint = "main",
         .format = sdl.SDL_GPU_SHADERFORMAT_SPIRV,
         .stage = sdl.SDL_GPU_SHADERSTAGE_FRAGMENT,
-        .num_samplers = 3,
-        .num_uniform_buffers = 1,
+        .num_samplers = if (depth_only) 1 else 4,
+        .num_uniform_buffers = if (depth_only) 1 else 2,
     }) orelse return failure("Model fragment shader creation failed");
     defer sdl.SDL_ReleaseGPUShader(device, fs);
 
@@ -98,7 +103,7 @@ fn pipeline(device: *Device, color: Format, depth: Format, glass: bool) !*Pipeli
         },
         .target_info = .{
             .color_target_descriptions = &.{ .format = color, .blend_state = blend },
-            .num_color_targets = 1,
+            .num_color_targets = if (depth_only) 0 else 1,
             .has_depth_stencil_target = true,
             .depth_stencil_format = depth,
         },
@@ -140,6 +145,9 @@ pub const Batch = struct {
     device: *Device,
     solid: *Pipeline,
     glass: *Pipeline,
+    caster: *Pipeline,
+    shadow: sdl.SDL_GPUTextureSamplerBinding,
+    light: sun.Light = undefined,
     sampler: *sdl.SDL_GPUSampler,
     clamped: *sdl.SDL_GPUSampler,
     white: *Texture,
@@ -154,10 +162,26 @@ pub const Batch = struct {
     calls: u32 = 0,
 
     pub fn init(a: Allocator, device: *Device, color: Format, depth: Format) !Batch {
-        const solid = try pipeline(device, color, depth, false);
+        const solid = try pipeline(device, color, depth, .solid);
         errdefer sdl.SDL_ReleaseGPUGraphicsPipeline(device, solid);
-        const glass = try pipeline(device, color, depth, true);
+        const glass = try pipeline(device, color, depth, .glass);
         errdefer sdl.SDL_ReleaseGPUGraphicsPipeline(device, glass);
+        const usage = sdl.SDL_GPU_TEXTUREUSAGE_SAMPLER | sdl.SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET;
+        const format: Format = if (sdl.SDL_GPUTextureSupportsFormat(device, sdl.SDL_GPU_TEXTUREFORMAT_D32_FLOAT, sdl.SDL_GPU_TEXTURETYPE_2D, usage))
+            sdl.SDL_GPU_TEXTUREFORMAT_D32_FLOAT
+        else
+            sdl.SDL_GPU_TEXTUREFORMAT_D16_UNORM;
+        const caster = try pipeline(device, color, format, .shadow);
+        errdefer sdl.SDL_ReleaseGPUGraphicsPipeline(device, caster);
+        const shade = sdl.SDL_CreateGPUTexture(device, &.{
+            .format = format,
+            .usage = usage,
+            .width = sun.resolution,
+            .height = sun.resolution,
+            .layer_count_or_depth = 1,
+            .num_levels = 1,
+        }) orelse return failure("Model shadow allocation failed");
+        errdefer sdl.SDL_ReleaseGPUTexture(device, shade);
         var sampling = sdl.SDL_GPUSamplerCreateInfo{
             .min_filter = sdl.SDL_GPU_FILTER_LINEAR,
             .mag_filter = sdl.SDL_GPU_FILTER_LINEAR,
@@ -173,7 +197,21 @@ pub const Batch = struct {
         sampling.address_mode_v = sdl.SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
         const clamped = sdl.SDL_CreateGPUSampler(device, &sampling) orelse return failure("Clamped sampler allocation failed");
         errdefer sdl.SDL_ReleaseGPUSampler(device, clamped);
-        var b = Batch{ .allocator = a, .device = device, .solid = solid, .glass = glass, .sampler = sampler, .clamped = clamped, .white = undefined };
+        sampling.enable_compare = true;
+        sampling.compare_op = sdl.SDL_GPU_COMPAREOP_LESS_OR_EQUAL;
+        const compare = sdl.SDL_CreateGPUSampler(device, &sampling) orelse return failure("Shadow sampler allocation failed");
+        errdefer sdl.SDL_ReleaseGPUSampler(device, compare);
+        var b = Batch{
+            .allocator = a,
+            .device = device,
+            .solid = solid,
+            .glass = glass,
+            .sampler = sampler,
+            .clamped = clamped,
+            .caster = caster,
+            .shadow = .{ .texture = shade, .sampler = compare },
+            .white = undefined,
+        };
         errdefer b.textures.deinit(a);
         b.white = try b.texture(1, 1, &.{ 255, 255, 255, 255 });
         return b;
@@ -190,6 +228,9 @@ pub const Batch = struct {
         self.instances.deinit(self.device);
         self.visible.deinit(a);
         self.bones.deinit(a);
+        sdl.SDL_ReleaseGPUSampler(self.device, self.shadow.sampler);
+        sdl.SDL_ReleaseGPUTexture(self.device, self.shadow.texture);
+        sdl.SDL_ReleaseGPUGraphicsPipeline(self.device, self.caster);
         sdl.SDL_ReleaseGPUSampler(self.device, self.sampler);
         sdl.SDL_ReleaseGPUSampler(self.device, self.clamped);
         sdl.SDL_ReleaseGPUGraphicsPipeline(self.device, self.solid);
@@ -310,31 +351,62 @@ pub const Batch = struct {
         try self.matrices.upload(self.device, cmd, usage, std.mem.sliceAsBytes(self.bones.items));
     }
 
+    pub fn cast(self: *Batch, cmd: *Commands, camera: Camera) !void {
+        const pass = sdl.SDL_BeginGPURenderPass(cmd, null, 0, &.{
+            .texture = self.shadow.texture,
+            .clear_depth = 1,
+            .load_op = sdl.SDL_GPU_LOADOP_CLEAR,
+            .store_op = sdl.SDL_GPU_STOREOP_STORE,
+            .stencil_load_op = sdl.SDL_GPU_LOADOP_DONT_CARE,
+            .stencil_store_op = sdl.SDL_GPU_STOREOP_DONT_CARE,
+            .cycle = true,
+        }) orelse return failure("Shadow pass failed");
+        defer sdl.SDL_EndGPURenderPass(pass);
+        var sun_camera = camera;
+        sun_camera.mvp = self.light.projection;
+        self.drawPass(cmd, pass, sun_camera, .shadow);
+    }
+
+    pub fn receive(self: *Batch, cmd: *Commands, pass: *sdl.SDL_GPURenderPass, texture_slot: u32, slot: u32) void {
+        sdl.SDL_BindGPUFragmentSamplers(pass, texture_slot, &self.shadow, 1);
+        sdl.SDL_PushGPUFragmentUniformData(cmd, slot, &self.light, @sizeOf(sun.Light));
+    }
+
     pub fn draw(self: *Batch, cmd: *Commands, pass: *sdl.SDL_GPURenderPass, camera: Camera) void {
+        self.drawPass(cmd, pass, camera, .solid);
+        self.drawPass(cmd, pass, camera, .glass);
+    }
+
+    fn drawPass(self: *Batch, cmd: *Commands, pass: *sdl.SDL_GPURenderPass, camera: Camera, mode: Pass) void {
         if (self.visible.items.len == 0) return;
         const storage = [_]?*sdl.SDL_GPUBuffer{ self.instances.gpu, self.matrices.gpu };
-        for ([_]bool{ false, true }) |glass| {
-            sdl.SDL_BindGPUGraphicsPipeline(pass, if (glass) self.glass else self.solid);
-            sdl.SDL_BindGPUVertexStorageBuffers(pass, 0, &storage, storage.len);
-            sdl.SDL_PushGPUVertexUniformData(cmd, 0, &camera, @sizeOf(Camera));
-            for (self.groups.items) |g| {
-                const count: u32 = @intCast(g.placements.items.len);
-                if (count == 0) continue;
-                var bound = false;
-                for (g.surfaces) |*surface| {
-                    if ((surface.params.glazing > 0) != glass) continue;
-                    if (!bound) {
-                        const info = Draw{ .start = g.start, .seconds = self.seconds };
-                        sdl.SDL_PushGPUVertexUniformData(cmd, 1, &info, @sizeOf(Draw));
-                        sdl.SDL_BindGPUVertexBuffers(pass, 0, &.{ .buffer = g.vertices.gpu }, 1);
-                        sdl.SDL_BindGPUIndexBuffer(pass, &.{ .buffer = g.indices.gpu }, sdl.SDL_GPU_INDEXELEMENTSIZE_32BIT);
-                        bound = true;
-                    }
-                    sdl.SDL_BindGPUFragmentSamplers(pass, 0, &surface.textures, surface.textures.len);
-                    sdl.SDL_PushGPUFragmentUniformData(cmd, 0, &surface.params, @sizeOf(Params));
-                    sdl.SDL_DrawGPUIndexedPrimitives(pass, surface.count, count, surface.first, 0, 0);
-                    self.calls += 1;
+        const glass = mode == .glass;
+        const shadow = mode == .shadow;
+        sdl.SDL_BindGPUGraphicsPipeline(pass, switch (mode) {
+            .solid => self.solid,
+            .glass => self.glass,
+            .shadow => self.caster,
+        });
+        if (!shadow) self.receive(cmd, pass, 3, 1);
+        sdl.SDL_BindGPUVertexStorageBuffers(pass, 0, &storage, storage.len);
+        sdl.SDL_PushGPUVertexUniformData(cmd, 0, &camera, @sizeOf(Camera));
+        for (self.groups.items) |g| {
+            const count: u32 = @intCast(g.placements.items.len);
+            if (count == 0) continue;
+            var bound = false;
+            for (g.surfaces) |*surface| {
+                if ((surface.params.glazing > 0) != glass) continue;
+                if (!bound) {
+                    const info = Draw{ .start = g.start, .seconds = self.seconds };
+                    sdl.SDL_PushGPUVertexUniformData(cmd, 1, &info, @sizeOf(Draw));
+                    sdl.SDL_BindGPUVertexBuffers(pass, 0, &.{ .buffer = g.vertices.gpu }, 1);
+                    sdl.SDL_BindGPUIndexBuffer(pass, &.{ .buffer = g.indices.gpu }, sdl.SDL_GPU_INDEXELEMENTSIZE_32BIT);
+                    bound = true;
                 }
+                sdl.SDL_BindGPUFragmentSamplers(pass, 0, &surface.textures, if (shadow) 1 else surface.textures.len);
+                sdl.SDL_PushGPUFragmentUniformData(cmd, 0, &surface.params, @sizeOf(Params));
+                sdl.SDL_DrawGPUIndexedPrimitives(pass, surface.count, count, surface.first, 0, 0);
+                self.calls += 1;
             }
         }
     }

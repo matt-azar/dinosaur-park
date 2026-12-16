@@ -189,7 +189,7 @@ const Scene = struct {
         const camera = self.orbit.camera(aspect);
         if (self.models) |models| {
             const time = &self.world.time;
-            try models.begin(camera, (@as(f64, @floatFromInt(time.tick)) + time.alpha()) / 15);
+            try models.begin(camera, self.orbit.target, self.orbit.distance, (@as(f64, @floatFromInt(time.tick)) + time.alpha()) / 15);
         }
         if (actors) try residents.addWithModels(&self.mesh, self.world, self.models);
         if (self.overlay and actors) {

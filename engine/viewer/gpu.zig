@@ -20,7 +20,8 @@ const buffer = @import("gpu_buffer.zig");
 const failure = buffer.failure;
 const Batch = @import("model_gpu.zig").Batch;
 
-fn makePipeline(device: *Device, color: Format, depth: Format) !*Pipeline {
+fn makePipeline(device: *Device, color: Format, depth: Format, shadows: bool) !*Pipeline {
+    const fragment: []const u8 = if (shadows) &sdl.ground_fragment else &sdl.park_fragment;
     const vs = sdl.SDL_CreateGPUShader(device, &.{
         .code = &sdl.park_vertex,
         .code_size = sdl.park_vertex.len,
@@ -31,8 +32,10 @@ fn makePipeline(device: *Device, color: Format, depth: Format) !*Pipeline {
     }) orelse return failure("Vertex shader creation failed");
     defer sdl.SDL_ReleaseGPUShader(device, vs);
     const fs = sdl.SDL_CreateGPUShader(device, &.{
-        .code = &sdl.park_fragment,
-        .code_size = sdl.park_fragment.len,
+        .code = fragment.ptr,
+        .code_size = fragment.len,
+        .num_samplers = @intFromBool(shadows),
+        .num_uniform_buffers = @intFromBool(shadows),
         .entrypoint = "main",
         .format = sdl.SDL_GPU_SHADERFORMAT_SPIRV,
         .stage = sdl.SDL_GPU_SHADERSTAGE_FRAGMENT,
@@ -115,6 +118,7 @@ pub const Renderer = struct {
     device: *Device,
     window: ?*sdl.SDL_Window,
     pipeline: *Pipeline,
+    ground: ?*Pipeline = null,
     color_format: Format,
     models: ?*Batch = null,
     offscreen: ?*Texture,
@@ -137,7 +141,7 @@ pub const Renderer = struct {
             sdl.SDL_GPU_TEXTUREFORMAT_D32_FLOAT
         else
             sdl.SDL_GPU_TEXTUREFORMAT_D16_UNORM;
-        const pipeline = try makePipeline(device, color, depth);
+        const pipeline = try makePipeline(device, color, depth, false);
         errdefer sdl.SDL_ReleaseGPUGraphicsPipeline(device, pipeline);
         const z = try target(device, width, height, depth);
         errdefer sdl.SDL_ReleaseGPUTexture(device, z);
@@ -160,6 +164,7 @@ pub const Renderer = struct {
         self.moving.deinit(self.device);
         if (self.offscreen) |image| sdl.SDL_ReleaseGPUTexture(self.device, image);
         sdl.SDL_ReleaseGPUTexture(self.device, self.depth);
+        if (self.ground) |ground| sdl.SDL_ReleaseGPUGraphicsPipeline(self.device, ground);
         sdl.SDL_ReleaseGPUGraphicsPipeline(self.device, self.pipeline);
         if (self.window) |window| sdl.SDL_ReleaseWindowFromGPUDevice(self.device, window);
         sdl.SDL_DestroyGPUDevice(self.device);
@@ -207,7 +212,11 @@ pub const Renderer = struct {
             }
         }
         try self.moving.upload(self.device, cmd, moving);
-        if (self.models) |batch| try batch.upload(cmd);
+        if (self.models) |batch| {
+            if (self.ground == null) self.ground = try makePipeline(self.device, self.color_format, self.depth_format, true);
+            try batch.upload(cmd);
+            try batch.cast(cmd, camera);
+        }
         const sky = camera.sky;
         const pass = sdl.SDL_BeginGPURenderPass(cmd, &.{
             .texture = color,
@@ -223,7 +232,8 @@ pub const Renderer = struct {
             .stencil_store_op = sdl.SDL_GPU_STOREOP_DONT_CARE,
             .cycle = true,
         }) orelse return failure("Render pass failed");
-        sdl.SDL_BindGPUGraphicsPipeline(pass, self.pipeline);
+        sdl.SDL_BindGPUGraphicsPipeline(pass, self.ground orelse self.pipeline);
+        if (self.models) |batch| batch.receive(cmd, pass, 0, 0);
         sdl.SDL_PushGPUVertexUniformData(cmd, 0, &camera, @sizeOf(Camera));
         self.park.draw(pass);
         if (self.models) |batch| {
