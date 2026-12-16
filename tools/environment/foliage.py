@@ -154,16 +154,36 @@ def tree_layers(source, size):
         # warm bark, cones and blossoms. Browsing also keys off green.
         r, g, b = colors.T
         leaf = (g > r) & (g > b)
-        if sequoia:
-            # The mesh flattened the sprays below a tall broken leader.
-            # Lift the outer needles back around the tip as in the reference.
-            points[:, 1] = np.interp(points[:, 1], [0, 0.5, 0.91, 1], [0, 0.5, 0.95, 1])
         if sequoia or cypress:
             # These needles skew blue enough to escape the browsing mask.
             leaf = (g > r) & (g * 1.2 > b)
         value = np.clip(g[leaf] * 0.78, 34, 220)
         moss = value[:, None] * [0.76, 1.0, 0.49]
         colors[leaf] = 0.18 * colors[leaf] + 0.82 * moss
+        if sequoia:
+            # Raise the forks with the sprays, leaving the root flare
+            # intact. New growth reaches just above the broken leader.
+            points[:, 1] = np.interp(points[:, 1], [0.0, 0.1, 0.5, 0.91, 1], [0.0, 0.1, 0.63, 0.93, 0.96])
+            # Interleave shorter sprays between the tiers in 3D, before
+            # slicing. Only duplicate needles so browsing exposes bare limbs.
+            # Exclude stray green flecks on the broken end of the leader.
+            shoots = leaf & (points[:, 1] < 0.93)
+            needles = points[shoots]
+            sprays = []
+            for turn, scale, rise in [(1, 0.94, 0.03), (-1, 0.78, 0.053)]:
+                spray = needles.copy()
+                spray[:, 0] = 0.5 + turn * scale * (needles[:, 2] - 0.5)
+                spray[:, 2] = 0.5 - turn * scale * (needles[:, 0] - 0.5)
+                # Bend the tallest shoot across the broken leader.
+                if turn == -1:
+                    spray[:, 0] += np.interp(needles[:, 1], [0.84, 0.93], [0, 0.12])
+                # Let the tips hang lower than the shoots beside the leader.
+                radius = np.hypot(spray[:, 0] - 0.5, spray[:, 2] - 0.5)
+                spray[:, 1] += rise * (1 - 1.35 * radius)
+                sprays.append(spray)
+            points = np.vstack([points, *sprays])
+            points[:, 1] /= points[:, 1].max()
+            colors = np.vstack([colors] + [colors[shoots]] * len(sprays))
     elif lift != 1.0:
         c = colors[:, :3].astype(float)
         leaf = (c[:, 1] > c[:, 0]) & (c[:, 1] > c[:, 2])
@@ -208,8 +228,9 @@ def tree_layers(source, size):
             z_image = np.zeros((tile, tile))
             z_image[y, x] = points[order, depth]
             z_image = z_image[near[0], near[1]]
-            if sequoia and depth == 1:
-                # A horizontal slice intersects several tiers of boughs.
+            if sequoia and depth == 1 and layer == 2:
+                # The upper sheet follows the crown all the way to its tip.
+                # The lower slice intersects several tiers of boughs.
                 # Soften the jumps between tiers to avoid sharp folds.
                 median = np.median(points[selection, depth])
                 # Keep gaps where the boughs sit far from this sheet.
@@ -225,7 +246,10 @@ def tree_layers(source, size):
                         max(0, cy - radius) : cy + radius + 1, max(0, cx - radius) : cx + radius + 1
                     ]
                     unit = np.zeros(3)
-                    unit[[horizontal, vertical, depth]] = a, b, np.median(block)
+                    # Follow the outer sprays on the top sheet so the
+                    # upright slices do not stick up through the canopy.
+                    surface = np.percentile(block, 85) if sequoia and depth == 1 and layer == 3 else np.median(block)
+                    unit[[horizontal, vertical, depth]] = a, b, surface
                     if ordinary and depth != 1 and layer in (1, 2) and b <= (0 if cypress else 1 / grid):
                         # Keep the stem together below low spreading branches.
                         unit[depth] = center[depth] + (unit[depth] - center[depth]) * 0.25

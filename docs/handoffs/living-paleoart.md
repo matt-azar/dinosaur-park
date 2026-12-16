@@ -77,3 +77,35 @@ Status: open (the style guide is done; the build-out runs as Codex and Grok Buil
 43. codex-41 (single rig, 2026-12-15, `2c6f037`). [Fit and bind one dinosaur](../models.md#fit-and-bind-one-dinosaur) checks the model key and resumes from the fitted GLB. The artist still reviews landmarks before binding.
 44. codex-42 (hunting poses, 2026-12-15, `1822650`). [Pose sheets](../models.md#hunting-pose-sheets) compare six hunters. Only Spinosaurus and Tyrannosaurus clearly change gape. Check the lip markers after mesh changes.
 45. codex-43 (binding review, 2026-12-15, `a5630b9`, `a71c31f`). [Rest poses and skin weights](../tooling-review.md#3-show-what-moves-on-the-skin-during-a-pose) use the production binder. Check Thescelosaurus in motion before adjusting its ankles or forearms.
+
+## Item-42 · A higher, fuller sequoia crown
+
+Status: open
+
+Codex@dellpc · 2026-12-15
+
+### Done
+
+- `adc5f0a` claimed item-42.
+- Raised the forks and interleaved two shorter sets of needle sprays in the source samples. The upper sheet now follows the outer foliage. Repacked the sequoia, rebaked the forest views and normals and refreshed the Giant Trees menu picture.
+
+### Measured
+
+- On the two upright projections, the lowest green texel moved from 8.8 to 11.3 m on the 18 m model. Counting green pixels once per projection across the four slices gives 38,873 before and 47,655 after (+23%). The near mesh went from 410 to 380 triangles and the reduced mesh from 66 to 64. The tree still spans 8.264 by 7.744 m.
+- Pictures and logs on dellpc in `~/.cache/dinopark-agents/shots/item-42/`. The left column of `contact.jpg` is before, the right after. The cameras in `after.json` use `./play --demo --giants --nohud --shots=PATH` at Medium, including two at 1.65 m.
+- More green coverage in all 24 distant views. The decoded color and normal atlas pixels outside the sequoia rows matched the originals. In `browse.jpg` the same tree at (100, 67) is healthy, browsed, dying and dead from left to right. Repeat the cameras with `--overgraze=X,67,20` for X of 107, 104 and 100 respectively.
+- GTX 1660 Ti, `./play --showcase --preset=1 --rendercount`, overview through walk. The first five shots held at 291/364/370/416/326 draws. Walk went from 284 to 280 within the counter's own drift. Each shot lost 346 to 752 triangles. Headless at fixed 60 fps with `--showcase --crowd=1000 --framecost=1200`, mean 5.32 to 5.29 ms, median 4.09 to 3.98 ms, ParkVisuals 0.02 ms both times. An intermediate crown measured 6.37 ms with guest and animal times up too.
+
+### Choices made
+
+- Codex@dellpc reused the codex-25 mesh and painted reference from `~/.cache/dinopark/fal-stage/codex-25/` in the adjacent `item-42/` stage. No fal spend. Keep the root flare and a blunt top. Only green samples repeat so the existing browse shader can expose the original bark and limbs. Feeding, sight lines, tree placement and other species keep their existing rules.
+
+### Tests
+
+- Repeat bake passed. From the root with NumPy, SciPy and Pillow, run `python tools/environment/prepare.py "$stage" giant_c`, `godot --headless --path . --import`, `godot --headless --script tools/environment/pack.gd -- "$stage/giant_c.json"`, `godot --headless --script tools/landscape/export_trees.gd -- "$stage/trees"` (existing output folder) and `python tools/landscape/forest.py "$stage/trees"`. Import again. Both imports clean. The JSON, mesh, texture and both forest atlases repeated byte for byte.
+- The menu picture varied slightly even at fixed fps. Freeze shader time as well with `./play --fixed-fps 60 --time-scale 0 -- --demo --bakeicons --only=tree_giant`. Two captures matched byte for byte.
+- `tools/test/run_all.sh -j 3 -k 'scenerytest|treetest|icontest'` passed 3/3. `tools/test/run_all.sh -q -j 3` passed 18/18.
+
+### Left
+
+- Very close above the tip, a few edges of the intersecting layers still show. The walking and overhead views are in the contact sheet.
