@@ -196,8 +196,9 @@ fn segDepth(au: f64, av: f64, bu: f64, bv: f64, s: Shape) f64 {
     return s.round - @sqrt(d2);
 }
 
-/// An angle in (-pi, pi].
-inline fn wrapPi(v: f64) f64 {
+/// Signed turn in (-pi, pi]. Use the same direction for a half turn in
+/// predicting, sweeping and taking a step.
+pub inline fn wrapPi(v: f64) f64 {
     var a = @mod(v + std.math.pi, 2.0 * std.math.pi);
     if (a <= 0.0) a += 2.0 * std.math.pi;
     return a - std.math.pi;
@@ -1185,23 +1186,33 @@ pub const Map = struct {
         for (shapes) |s| reach = @max(reach, s.reach());
         var fences: Fences = .{};
         self.gatherFences(x, z, x, z, reach, mode, &fences);
-        if (fences.n == 0 and !fences.full) return true;
+        return self.fitAmong(&fences, x, z, heading, shapes, null);
+    }
+
+    /// As bodyFits, on a gathered set. A walker planning a turn also
+    /// needs the joint angles that fit, preferably the smallest bends.
+    pub fn fitAmong(self: *const Map, fences: *const Fences, x: f64, z: f64, heading: f64, shapes: []const Shape, angles: ?[]f64) bool {
         if (fences.full) return false;
+        if (fences.n == 0 and angles == null) return true;
+        var reach: f64 = 0;
+        for (shapes) |s| reach = @max(reach, s.reach());
         var buf: [BODY_SEGS]Seg = undefined;
-        const n = self.segsNear(&fences, x, z, @sin(heading), @cos(heading), reach + FENCE_HALF_HIGH + self.field.cell, &buf);
+        const n = self.segsNear(fences, x, z, @sin(heading), @cos(heading), reach + FENCE_HALF_HIGH + self.field.cell, &buf);
         const segs = buf[0..n];
-        for (shapes) |s| {
+        for (shapes, 0..) |s, i| {
+            if (angles) |out| out[i] = s.angle;
             if (shapeDepth(segs, s, s.angle, 0.0, false) <= 0.0) continue;
             if (s.most <= 0.0) return false;
-            var ok = false;
+            var best = std.math.inf(f64);
             var a: f64 = -s.most;
             while (a <= s.most + 1.0e-9) : (a += BEND_STEP) {
-                if (shapeDepth(segs, s, a, 0.0, false) <= 0.0) {
-                    ok = true;
-                    break;
+                if (@abs(a) < @abs(best) and shapeDepth(segs, s, a, 0.0, false) <= 0.0) {
+                    best = a;
+                    if (angles == null) break;
                 }
             }
-            if (!ok) return false;
+            if (!std.math.isFinite(best)) return false;
+            if (angles) |out| out[i] = best;
         }
         return true;
     }
@@ -1236,8 +1247,10 @@ pub const Map = struct {
     /// shape turning evenly at its joint from its angle to `to` (one an
     /// entry; null: they keep their angles).
     pub fn sweepAmong(self: *const Map, fences: *const Fences, x0: f64, z0: f64, h0: f64, x1: f64, z1: f64, h1: f64, shapes: []const Shape, to: ?[]const f64) f64 {
-        if (fences.n == 0 and !fences.full) return 1.0;
-        if (shapes.len > BODY_SHAPES) return 0.0;
+        // A truncated set cannot certify a sweep. Its depth is infinite,
+        // so comparing it with the starting depth would admit every move.
+        if (fences.full or shapes.len > BODY_SHAPES) return 0.0;
+        if (fences.n == 0) return 1.0;
         var reach: f64 = 0.0;
         var swing: f64 = 0.0;
         for (shapes, 0..) |s, i| {

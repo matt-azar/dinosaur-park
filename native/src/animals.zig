@@ -20,6 +20,7 @@ const rng = @import("rng.zig");
 const sp = @import("spatial.zig");
 const world = @import("world.zig");
 const map_zig = @import("map.zig");
+const body_route = @import("body_route.zig");
 const jobs = @import("jobs.zig");
 const List = sp.List;
 
@@ -34,7 +35,7 @@ inline fn clamp(v: f64, lo: f64, hi: f64) f64 {
 inline fn lerp(a: f64, b: f64, t: f64) f64 {
     return a + (b - a) * t;
 }
-inline fn moveToward(from: f64, to: f64, by: f64) f64 {
+pub inline fn moveToward(from: f64, to: f64, by: f64) f64 {
     if (@abs(to - from) <= by) return to;
     return if (to > from) from + by else from - by;
 }
@@ -50,7 +51,7 @@ inline fn lerpAngle(from: f64, to: f64, weight: f64) f64 {
 inline fn bits(v: f64) u32 {
     return @intFromFloat(v);
 }
-inline fn hyp(x: f64, z: f64) f64 {
+pub inline fn hyp(x: f64, z: f64) f64 {
     return @sqrt(x * x + z * z);
 }
 
@@ -225,13 +226,8 @@ pub const Dino = extern struct {
     tail_bend: f64,
     free_t: f64, // seconds before it looks again for a place clear of the fences (freeBody)
     fence_seen: f64, // 1 + the fence edges within its reach at its last step; 0 not yet looked (Dinosaur._drawn_bend)
-    // Working its body round a fence (`walkStep`): meters it still steps
-    // back, the way round it turns when the short way is barred (-1, 1, 0
-    // none), game-seconds it has had a way and not moved off this spot,
-    // the nearest it has come to the waypoint, and where this hold started.
-    // Not saved. A new waypoint at the same spot does not clear them.
-    back: f64,
-    spin: f64,
+    // Game-seconds held, nearest distance to its waypoint and origin of
+    // this hold. Not saved. A new waypoint at the same spot does not clear it.
     held: f64,
     best: f64,
     ox: f64,
@@ -259,6 +255,7 @@ pub const DS = struct {
     pub const DS_EAT = 3;
     pub const DS_HUNT = 6;
     pub const DS_FLEE = 7;
+    pub const DS_RAMPAGE = 8;
     pub const DS_SLEEP = 9;
     pub const DS_DOZE = 12;
     pub const DS_WATCH = 13;
@@ -508,25 +505,37 @@ pub const Ground = struct {
     pub inline fn canStep(self: Ground, ax: i32, az: i32, bx: i32, bz: i32) bool {
         return self.m.canStep(ax, az, bx, bz);
     }
-    /// The water an animal standing on the cell drinks from: the first of its
-    /// four sides (ParkMap.DIRS4's order) with open water, not under a
-    /// bridge, no fence between, and in a nature reserve not the sea. The
-    /// water cell's index, or -1. Goats, pigs and dinosaurs alike.
-    pub fn drinkEdge(self: Ground, cx: i32, cz: i32, reserve: bool) i64 {
+    /// The first open water it can drink from, in ParkMap.DIRS4 order.
+    /// A dinosaur must fit facing that side of the cell, with a little
+    /// room to turn its head either way. Use this both when choosing a
+    /// bank and on arrival, so it faces the same edge it can drink at.
+    pub fn drinkEdge(self: Ground, cx: i32, cz: i32, reserve: bool, body: []const map_zig.Shape) i64 {
         const m = self.m;
         const dirs = [4][2]i32{ .{ 1, 0 }, .{ -1, 0 }, .{ 0, 1 }, .{ 0, -1 } };
-        for (dirs) |d| {
+        const headings = [_]f64{ PI / 2, -PI / 2, 0, PI };
+        var fences: map_zig.Fences = .{};
+        if (body.len != 0) {
+            var reach: f64 = 0;
+            for (body) |b| reach = @max(reach, b.reach());
+            m.gatherFences(self.center(cx), self.center(cz), self.center(cx), self.center(cz), reach, map_zig.BODY_ALL, &fences);
+            if (fences.full) return -1;
+        }
+        for (dirs, headings) |d, h| {
             const qx = cx + d[0];
             const qz = cz + d[1];
-            if (!m.inBounds(qx, qz)) continue;
-            if (m.isWater(qx, qz) and m.bridgeAt(qx, qz) == 0 and m.fenceBetween(cx, cz, qx, qz) == map_zig.FENCE_NONE and !(reserve and m.isSea(qx, qz)))
-                return @as(i64, qz) * @as(i64, self.n()) + qx;
+            if (!m.inBounds(qx, qz) or !m.isWater(qx, qz) or m.bridgeAt(qx, qz) != 0 or
+                m.fenceBetween(cx, cz, qx, qz) != map_zig.FENCE_NONE or (reserve and m.isSea(qx, qz))) continue;
+            const i = @as(i64, qz) * @as(i64, self.n()) + qx;
+            if (fences.n == 0) return i;
+            for ([_]f64{ 0, 0.4, -0.4, 0.8, -0.8 }) |turn| {
+                if (m.fitAmong(&fences, self.center(cx), self.center(cz), h + turn, body, null)) return i;
+            }
         }
         return -1;
     }
     /// Whether an animal can drink standing on the cell (`drinkEdge`).
     pub fn byWater(self: Ground, cx: i32, cz: i32, reserve: bool) bool {
-        return self.drinkEdge(cx, cz, reserve) >= 0;
+        return self.drinkEdge(cx, cz, reserve, &.{}) >= 0;
     }
     /// Stock._fresh_bank: fresh water (not the sea, not under a bridge) beside the cell.
     pub fn freshBank(self: Ground, cx: i32, cz: i32) bool {
@@ -687,6 +696,7 @@ pub const Animals = struct {
     dino_ids: List(u64),
     stock_sent: List([3]f32),
     dino_sent: List([3]f32),
+    footwork: List(body_route.Plan), // the swept turn and step, by dinosaur row
     routes: List(Route), // a goat's or pig's way round, by row
     /// Rows let go since the index was built: freed (and their numbers given
     /// out again) only when it is built next, so nothing met this tick is
@@ -731,6 +741,7 @@ pub const Animals = struct {
         self.stock_sent = .{};
         self.dino_sent = .{};
         self.routes = .{};
+        self.footwork = .{};
         self.stock_freed = .{};
         self.dino_freed = .{};
         self.dino_region = .{};
@@ -765,6 +776,7 @@ pub const Animals = struct {
         self.dino_sent.deinit();
         for (self.routes.slice()) |*r| r.pts.deinit();
         self.routes.deinit();
+        self.footwork.deinit();
         self.stock_freed.deinit();
         self.dino_freed.deinit();
         self.dino_region.deinit();
@@ -851,11 +863,13 @@ pub const Animals = struct {
         self.dino_ids.grow(self.dinos.slots, 0);
         self.dino_sent.grow(self.dinos.slots, .{ 0, 0, 0 });
         self.dino_region.grow(self.dinos.slots, -1);
-        if (self.dino_ids.len < self.dinos.slots or self.dino_sent.len < self.dinos.slots or self.dino_region.len < self.dinos.slots) {
+        self.footwork.grow(self.dinos.slots, .{});
+        if (self.footwork.len < self.dinos.slots or self.dino_ids.len < self.dinos.slots or self.dino_sent.len < self.dinos.slots or self.dino_region.len < self.dinos.slots) {
             self.dinos.remove(i);
             return -1;
         }
         self.dino_ids.items[i] = owner;
+        self.footwork.items[i] = .{};
         self.dino_region.items[i] = -1;
         const d = self.dinoRow(i);
         d.target = -1.0;
@@ -930,6 +944,7 @@ pub const Animals = struct {
         self.dino_sent.clear();
         for (self.routes.slice()) |*r| r.pts.deinit();
         self.routes.clear();
+        self.footwork.clear();
         self.stock_freed.clear();
         self.dino_freed.clear();
         self.dino_region.clear();
@@ -1787,8 +1802,10 @@ pub const Animals = struct {
         z: f64,
         region: i32,
         reach: f64 = std.math.inf(f64), // meters it will walk to water
-        bad_x: i32 = -1000, // the bank it last gave up on: none within two cells of it
+        bad_x: i32 = -1000, // center of the two-cell neighborhood it tries to avoid
         bad_z: i32 = -1000,
+        body: []const map_zig.Shape = &.{}, // the dinosaur's standing pose
+        refused: []const i64 = &.{}, // cells it will not route to from here
         spread: i64 = -1, // its number: 0-120 m² more for some banks than others, so a herd spreads; -1 none
         near: i64 = -1, // a companion's bank: two cells² further a cell² away from it; -1 none
         busy: []const i64 = &.{}, // banks others drink at or make for: 100 m² further
@@ -1806,16 +1823,23 @@ pub const Animals = struct {
         const shore = if (self.env.reserve) info.fresh else info.shore;
         var best: i64 = -1;
         var best_d = ask.reach * ask.reach;
+        const occupied: f64 = 100.0; // same spacing around an approach that failed as around another drinker
         for (shore) |i| {
             if (i < 0 or i >= n * n) continue;
             const cx = @rem(i, n);
             const cz = @divTrunc(i, n);
             const bx = cx - ask.bad_x;
             const bz = cz - ask.bad_z;
-            if (bx * bx + bz * bz <= 4 or !g.byWater(cx, cz, self.env.reserve)) continue;
+            const close = bx * bx + bz * bz <= 4;
+            if (close and (ask.body.len == 0 or (bx == 0 and bz == 0))) continue;
             const px = g.center(cx) - ask.x;
             const pz = g.center(cz) - ask.z;
             var dist = px * px + pz * pz;
+            // A small pond may have all its banks near a failed one.
+            // Leave room where possible without sending a thirsty
+            // dinosaur to the other end of the park.
+            if (close) dist += occupied;
+            if (dist >= best_d) continue;
             if (ask.spread >= 0) dist += @as(f64, @floatFromInt(@rem(@as(i64, i) * 7 + ask.spread * 13, 5))) * 30.0;
             if (ask.near >= 0) {
                 const nx = cx - @rem(ask.near, n);
@@ -1824,14 +1848,16 @@ pub const Animals = struct {
             }
             for (ask.busy) |b| {
                 if (b == i) {
-                    dist += 100.0;
+                    dist += occupied;
                     break;
                 }
             }
-            if (dist < best_d) {
-                best_d = dist;
-                best = i;
-            }
+            // Check only contenders. The ordinary herd preferences
+            // apply to every usable bank, even if the nearest is barred.
+            if (dist >= best_d or std.mem.findScalar(i64, ask.refused, i) != null) continue;
+            if (g.drinkEdge(cx, cz, self.env.reserve, ask.body) < 0) continue;
+            best_d = dist;
+            best = i;
         }
         return best;
     }
@@ -2286,8 +2312,8 @@ pub const Animals = struct {
             d.heading = h;
             return 1.0;
         }
-        const turn = wrapPi(h - d.heading);
-        const f = g.m.bodyStep(fences, d.x, d.z, d.heading, x, z, d.heading + turn, body);
+        const turn = map_zig.wrapPi(h - d.heading);
+        const f = g.m.bodyStep(fences, d.x, d.z, d.heading, x, z, h, body);
         d.x += (x - d.x) * f;
         d.z += (z - d.z) * f;
         d.heading += turn * f;
@@ -2311,15 +2337,8 @@ pub const Animals = struct {
         d.w0z = d.w1z;
         freshWay(d);
     }
-    /// A new waypoint ahead: no backing off or turning the long way left
-    /// over from the last. Headway is counted from where the body stands.
-    /// A new waypoint planned from the same spot (the errand given up and
-    /// taken again) is the same hold: clearing it here let a dinosaur
-    /// stand at a fence for minutes while every route lasted only a few
-    /// seconds.
+    /// Count real headway even across a change of route.
     fn freshWay(d: *Dino) void {
-        d.back = 0.0;
-        d.spin = 0.0;
         if (d.held <= 0.0 or hyp(d.x - d.ox, d.z - d.oz) >= 2.0) {
             d.held = 0.0;
             d.best = 0.0;
@@ -2334,19 +2353,16 @@ pub const Animals = struct {
         if (by == 0.0) return 1.0;
         return bodyTo(g, d, body, fences, d.x, d.z, d.heading + by);
     }
-    /// Its body met a fence going straight: it turns along the fence, a
-    /// little or more, the side that leads nearer its waypoint, if the
-    /// turn and a short stride that way are both clear and still take it
-    /// toward the waypoint. The meters it went, 0 if no way was clear.
-    fn slideAlong(d: *Dino, g: Ground, body: []map_zig.Shape, fences: *const map_zig.Fences, most: f64) f64 {
+    /// Sliding round a shore on open ground. With a fence within reach,
+    /// the body planner instead checks the whole step before it turns.
+    fn shoreStep(d: *Dino, g: Ground, body: []map_zig.Shape, fences: *const map_zig.Fences, most: f64) f64 {
         const ax = d.w0x - d.x;
         const az = d.w0z - d.z;
         const dist = hyp(ax, az);
         if (dist < 0.05 or most <= 0.0) return 0.0;
         const toward = std.math.atan2(ax, az);
         const side: f64 = if (wrapPi(toward - d.heading) >= 0.0) 1.0 else -1.0;
-        const turns = [_]f64{ 0.35, -0.35, 0.7, -0.7, 1.05, -1.05 };
-        for (turns) |k| {
+        for ([_]f64{ 0.35, -0.35, 0.7, -0.7, 1.05, -1.05 }) |k| {
             const h = d.heading + k * side;
             const fx = @sin(h);
             const fz = @cos(h);
@@ -2355,39 +2371,33 @@ pub const Animals = struct {
             const nx = d.x + fx * s;
             const nz = d.z + fz * s;
             if (!g.m.mayStep(g.cellOf(d.x), g.cellOf(d.z), g.cellOf(nx), g.cellOf(nz))) continue;
-            // The turn has to be clear. The stride may stop short where the
-            // body meets the fence, and that part is still taken.
-            var t = d.*;
-            var shapes: [3]map_zig.Shape = undefined;
-            const b = bodyOf(&t, &shapes);
-            if (bodyTo(g, &t, b, fences, t.x, t.z, h) < 1.0) continue;
-            const f = bodyTo(g, &t, b, fences, nx, nz, h);
-            const went = hyp(t.x - d.x, t.z - d.z);
-            // A full step is kept however short the tick is (a hand-stepped
-            // test moves a few millimeters). A step that stops early has to
-            // gain SLIDE_BIT, and only once the animal is already stuck.
-            if (went <= 1.0e-4 or (f < 1.0 and (went < SLIDE_BIT or !shortSlide(d)))) continue;
-            d.heading = t.heading;
-            d.x = t.x;
-            d.z = t.z;
-            d.neck_bend = t.neck_bend;
-            d.tail_bend = t.tail_bend;
-            @memcpy(body, b);
+            _ = bodyTo(g, d, body, fences, d.x, d.z, h);
+            const went = hyp(nx - d.x, nz - d.z);
+            _ = bodyTo(g, d, body, fences, nx, nz, h);
             return went;
         }
-        return 0.0;
+        return 0;
     }
+
+    fn blocked(d: *Dino, g: Ground, what: i32) i32 {
+        d.speed = 0;
+        d.route_n = 0;
+        d.wn = 0;
+        d.held = 0;
+        freshWay(d);
+        d.y = g.m.roadY(d.x, d.z);
+        return what | DE.DE_BLOCKED;
+    }
+
     fn walkStep(self: *Animals, d: *Dino, row: usize, dt: f64, g: Ground, so_far: i32) i32 {
         const t = &self.tune;
         var what = so_far;
         var want: f64 = 0.0;
-        var sidled = false;
-        var back_turn: f64 = 0.0;
-        // Its body and the fences it could meet this step (the broad phase:
-        // with none near it walks as a point does).
-        const x_was = d.x;
-        const z_was = d.z;
-        const h_was = d.heading;
+        const plan = &self.footwork.items[row];
+        const st: i32 = @intFromFloat(d.state);
+        const rampage = st == DS.DS_RAMPAGE; // deliberately meeting the fence to attack it
+        if (plan.active() and (rampage or !plan.matches(d, g))) plan.* = .{};
+        // Its body and the fences it could meet this step.
         var shapes: [3]map_zig.Shape = undefined;
         const body = bodyOf(d, &shapes);
         var fences: map_zig.Fences = .{};
@@ -2398,6 +2408,7 @@ pub const Animals = struct {
         d.free_t -= dt;
         if (body.len > 0 and fences.n > 0 and d.free_t <= 0.0 and g.m.depthAmong(&fences, d.x, d.z, @sin(d.heading), @cos(d.heading), body) > 0.0) {
             if (freeBody(d, g)) {
+                plan.* = .{};
                 _ = bodyOf(d, body[0..3]);
                 fencesNear(g, d, body, (@max(d.speed, d.run) + 2.0) * dt + 0.5, &fences);
             } else d.free_t = 5.0;
@@ -2413,38 +2424,38 @@ pub const Animals = struct {
         // Past the two waypoints it knows it waits for its script to say more.
         const known = d.route_n > 0.0 and d.wn > 0.0;
         if (!known and d.speed < 0.01 and !shy) return what; // standing still with room round it
-        const st: i32 = @intFromFloat(d.state);
+        const gain = clamp(6.5 / (0.5 + d.girth), t.Dinosaur_QUICK_LEAST, t.Dinosaur_QUICK_MOST);
+        const brake = if (gain < t.Dinosaur_QUICK_MOST) @max(gain * t.Dinosaur_BRAKE, 2.0) else gain;
         const go = bits(d.go);
         const run = go & GO.GO_RUN != 0;
+        const agility = clamp(3.4 - d.girth * 0.55, 1.5, 3.2) * (if (run) @as(f64, 0.8) else 1.0);
+        var motion = body_route.Motion{ .dt = dt, .speed = d.speed, .pace = d.walk, .agility = agility, .gain = gain, .brake = brake };
         var dist: f64 = 0.0;
         if (known) {
             const tx = d.w0x - d.x;
             const tz = d.w0z - d.z;
             dist = hyp(tx, tz);
-            if (dist < 0.8) {
+            // A scattered point can be within reach before the feet enter
+            // its cell. Beside a fence that can cut the corner into water.
+            const entered = g.cellOf(d.x) == g.cellOf(d.w0x) and g.cellOf(d.z) == g.cellOf(d.w0z);
+            const near = fences.n > 0 and body.len > 0 and !rampage;
+            // A turn between two end posts needs the full width of
+            // the opening. Walk to the planned point before turning.
+            const opening = near and !plan.active() and
+                (body_route.byOpening(g, d.x, d.z) or body_route.byOpening(g, d.w0x, d.w0z));
+            if (dist < 0.8 and !plan.active() and !opening and (fences.n == 0 or entered)) {
                 popWaypoint(d);
                 what += 1;
-            } else if (wayThrough(d, g)) {
-                // The next waypoint lies across a fence. That is not a turn
-                // to work the body round: the way is off at once. (A
-                // pathfinder's next cell is a neighbor and is clear, so this
-                // does not fire on a real route. Water is not a fence: a
-                // step into it is given up when the stride meets it.)
-                d.speed = 0.0;
-                d.route_n = 0.0;
-                d.wn = 0.0;
-                freshWay(d);
-                what |= DE.DE_BLOCKED;
-                d.y = g.m.roadY(d.x, d.z);
-                return what;
+            } else if (!plan.active() and wayThrough(d, g)) {
+                return blocked(d, g, what);
             } else {
                 want = if (run) d.run else d.walk * (if (go & GO.GO_STALK != 0) t.Dinosaur_STALK_PACE else 1.0);
                 want *= lerp(0.6, 1.0, d.growth) * (if (bits(d.dflags) & DF.DF_SICK != 0) @as(f64, 0.6) else 1.0) * self.vigorOf(d);
                 if (d.stagger > 0.0) want *= 1.0 - t.Dinosaur_STAGGER_SLOW * clamp(d.stagger / 0.4, 0.0, 1.0);
                 // Steers round animals in its way instead of walking through
                 // them, and slows while it is close to one ahead.
-                var ax = tx / dist;
-                var az = tz / dist;
+                var ax = tx / @max(1.0e-9, dist);
+                var az = tz / @max(1.0e-9, dist);
                 if (shy and !run) {
                     const ahead = -(d.shy_x * ax + d.shy_z * az); // > 0: they are in front
                     ax += d.shy_x * 1.4;
@@ -2457,22 +2468,11 @@ pub const Animals = struct {
                     want *= 1.0 - 0.5 * clamp(ahead, 0.0, 1.0);
                 }
                 const diff = wrapPi(std.math.atan2(ax, az) - d.heading);
-                // Big animals come round slowly, and a running one swings wider.
-                const agility = clamp(3.4 - d.girth * 0.55, 1.5, 3.2) * (if (run) @as(f64, 0.8) else 1.0);
+                motion.pace = want;
                 const most = agility * dt;
-                // Headway. Away from fences: the nearest it has come to this
-                // waypoint. Beside a fence the clock is the body, not the
-                // waypoint. A creep that gains half a meter and then loses
-                // it, or a new route to a point a little nearer, used to
-                // restart the 15 s every time, and the animal never left
-                // the spot. Two meters of travel starts it again. A rampage
-                // is not exempt: the route has to clear so the attack starts.
-                // A hunt, a flee, a fight or a rampage keeps the waypoint
-                // clock. The body clock gave a chase up while the quarry
-                // was still getting nearer, and the goat at the feeder
-                // got away. Those errands are at the fence on purpose or
-                // on a moving target.
-                const chase = st == DS.DS_HUNT or st == DS.DS_FLEE or st == DS.DS_FIGHT or st == 8;
+                // Headway: the distance to a moving target, otherwise
+                // actual displacement when pinned against a fence.
+                const chase = st == DS.DS_HUNT or st == DS.DS_FLEE or st == DS.DS_FIGHT or rampage;
                 if (fences.n == 0 or chase) {
                     if (d.best == 0.0 or dist < d.best - 0.5) {
                         d.best = dist;
@@ -2494,90 +2494,31 @@ pub const Animals = struct {
                     }
                 }
                 if (d.held > HOLD_MOST) {
-                    d.speed = 0.0;
-                    d.route_n = 0.0;
-                    d.wn = 0.0;
-                    // This window is over. The next route gets its own 15 s.
-                    // Leaving `held` set would give the way up again on the
-                    // next tick and never take a step.
-                    d.held = 0.0;
-                    freshWay(d);
-                    what |= DE.DE_BLOCKED;
+                    plan.* = .{};
+                    return blocked(d, g, what);
+                }
+
+                // A steering direction that fits at the middle may put
+                // either end of the body through a rail. Look ahead to the
+                // next cell. If steering around other animals has kept us
+                // here for a half turn, give the route priority as well.
+                const constrained = near and !plan.active() and (opening or d.held >= PI / agility or
+                    (!chase and g.m.depthAmong(&fences, d.w0x, d.w0z, ax, az, body) > 0));
+                if (constrained) _ = plan.find(d, g, body, motion);
+                if (plan.active()) {
+                    const pops = plan.step(d, g, body, &fences, motion);
+                    for (0..pops) |_| popWaypoint(d);
+                    d.y = g.m.roadY(d.x, d.z);
+                    return what + pops;
+                }
+                const by = clamp(diff, -most, most);
+                const turned = turnBy(d, g, body, &fences, by);
+                if (near and turned < 1.0 and !constrained and plan.find(d, g, body, motion)) {
                     d.y = g.m.roadY(d.x, d.z);
                     return what;
                 }
-                const face_was = (@sin(d.heading) * tx + @cos(d.heading) * tz) / dist;
-                if (@abs(diff) < 0.35) d.spin = 0.0; // it faces its way: done coming round the long way
-                // Toward its way the short way, or the long way once its
-                // body barred the short one. Backing does not replace this
-                // turn or the stride: a step back is only for a tick the
-                // stride could not move (below).
-                const by = if (d.spin != 0.0) d.spin * most else clamp(diff, -most, most);
-                back_turn = by;
-                const turned = turnBy(d, g, body, &fences, by);
-                // A rampage (state 8) is at the fence on purpose. Stepping
-                // back or sidling walks it off, and the attack never starts.
-                // The stride below clears the route when the body meets it.
-                if (st != 8 and fences.n > 0 and @abs(by) > 1.0e-9 and turned < 0.5) {
-                    // The way is behind and the short turn is barred. Step
-                    // back only when the step ahead is not one the body can
-                    // take (the nose is on a fence, or the next cell is
-                    // water). A one-centimeter sidestep used to count as
-                    // success and a Deinosuchus shuffled in place with its
-                    // bank behind it. When the ground ahead is clear, the
-                    // stride walks as it always did: backing up on every
-                    // blocked turn made a chase and a fishing trip late.
-                    var ahead_clear = face_was >= FACING;
-                    if (face_was < FACING) {
-                        const ahead_x = d.x + @sin(d.heading) * 0.5;
-                        const ahead_z = d.z + @cos(d.heading) * 0.5;
-                        if (g.m.mayStep(g.cellOf(d.x), g.cellOf(d.z), g.cellOf(ahead_x), g.cellOf(ahead_z))) {
-                            var acopy = d.*;
-                            var ashapes: [3]map_zig.Shape = undefined;
-                            const ab = bodyOf(&acopy, &ashapes);
-                            ahead_clear = ab.len == 0 or bodyTo(g, &acopy, ab, &fences, ahead_x, ahead_z, d.heading) >= 1.0;
-                        }
-                    }
-                    var moved = false;
-                    if (face_was < FACING and !ahead_clear) {
-                        if (d.back <= 0.0) d.back = backMost(d);
-                        const went = stepBack(d, g, body, &fences, dt, back_turn);
-                        if (went > 0.0) {
-                            d.back -= went;
-                            // Facing the waypoint ends the backup only before
-                            // the animal is stuck. Once it has stood, one
-                            // short step that happens to face the way is not
-                            // a way out.
-                            if (d.back <= 1.0e-6 or (d.held < STUCK_SLIDE and @abs(wrapPi(std.math.atan2(d.w0x - d.x, d.w0z - d.z) - d.heading)) < 0.6)) d.back = -1.0;
-                            moved = true;
-                        } else {
-                            const pace = @max(BACK_LEAST, d.walk * BACK_PACE) * dt;
-                            if (crab(d, g, body, &fences, pace, false) > 0.0) moved = true else if (slideAlong(d, g, body, &fences, pace) > 0.0) moved = true;
-                        }
-                    }
-                    if (face_was < FACING and ahead_clear) {
-                        // The stride below still has somewhere to go.
-                    } else if (moved) {
-                        sidled = true;
-                    } else if (d.spin != 0.0) {
-                        d.spin = 0.0;
-                        d.back = 0.0;
-                    } else if (d.back == 0.0) {
-                        d.back = backMost(d);
-                    } else {
-                        d.spin = if (diff >= 0.0) -1.0 else 1.0;
-                    }
-                }
-                if (!sidled) {
-                    // It keeps a little pace while it turns, as it always
-                    // did. A stride that would enter the water or cross a
-                    // fence is not taken: it slides along the shore instead,
-                    // and the way is not given up for that one step. Cutting
-                    // the pace off entirely left a long animal turning on the
-                    // spot until the headway refused a bank it could reach.
-                    const face = (@sin(d.heading) * tx + @cos(d.heading) * tz) / dist;
-                    want *= @max(0.15, face);
-                }
+                const face = (@sin(d.heading) * tx + @cos(d.heading) * tz) / @max(1.0e-9, dist);
+                want *= @max(0.15, face);
             }
         } else if (hyp(d.shy_x, d.shy_z) > 0.3 and (st == DS.DS_IDLE or st == DS.DS_WATCH or st == DS.DS_GREET)) {
             // Standing on top of another: turn away and take a few steps clear.
@@ -2585,15 +2526,7 @@ pub const Animals = struct {
             _ = turnBy(d, g, body, &fences, clamp(diff, -2.0 * dt, 2.0 * dt));
             if (@abs(diff) < 1.0) want = d.walk * 0.5;
         }
-        if (sidled) {
-            d.speed = @max(BACK_LEAST, d.walk * BACK_PACE);
-            d.y = g.m.roadY(d.x, d.z);
-            return what;
-        }
-        // Weight: a big animal gathers way slowly and takes longer to pull
-        // up, and a walking one eases down as it comes to the end of its way.
-        const gain = clamp(6.5 / (0.5 + d.girth), t.Dinosaur_QUICK_LEAST, t.Dinosaur_QUICK_MOST);
-        const brake = if (gain < t.Dinosaur_QUICK_MOST) @max(gain * t.Dinosaur_BRAKE, 2.0) else gain;
+        // Weight: gather way and pull up at the usual rates.
         if (want > 0.0 and d.route_n == 1.0 and !(st == DS.DS_HUNT or st == DS.DS_FLEE or st == DS.DS_FIGHT or st == DS.DS_DEFEND or st == DS.DS_PLAY)) {
             const room = @max(0.0, dist - 0.8);
             want = @min(want, @sqrt(2.0 * brake * room) + 0.35);
@@ -2614,171 +2547,31 @@ pub const Animals = struct {
                 left -= stride;
                 const nx = d.x + fx * stride;
                 const nz = d.z + fz * stride;
-                if (!g.m.mayStep(g.cellOf(d.x), g.cellOf(d.z), g.cellOf(nx), g.cellOf(nz))) {
-                    // Water, or a cell it may not walk. Do not take the
-                    // stride. A bank sits on that edge, so the way stays and
-                    // one clipped step does not refuse the goal. Slide along
-                    // the shore toward the waypoint when that step is clear.
-                    // Headway gives the way up if the body never comes nearer.
-                    // A waypoint across a fence is given up by wayThrough.
-                    d.speed = 0.0;
-                    if (body.len > 0 and d.route_n > 0.0 and d.wn > 0.0) {
-                        const rest = stride + left;
-                        const by = slideAlong(d, g, body, &fences, rest);
-                        if (by > 0.0) {
-                            left = rest - by;
-                            continue;
-                        }
+                const dry = g.m.mayStep(g.cellOf(d.x), g.cellOf(d.z), g.cellOf(nx), g.cellOf(nz));
+                if (dry and bodyTo(g, d, body, &fences, nx, nz, d.heading) == 1.0) continue;
+                d.speed = 0;
+                if (d.route_n <= 0 or d.wn <= 0 or body.len == 0) break;
+                if (rampage) return blocked(d, g, what);
+                if (fences.n > 0) {
+                    // No shortcut based on the length of its neck. The
+                    // feet must get round every bend in the path.
+                    motion.speed = 0;
+                    if (!plan.find(d, g, body, motion)) return blocked(d, g, what);
+                } else {
+                    const rest = stride + left;
+                    const by = shoreStep(d, g, body, &fences, rest);
+                    if (by > 0.0) {
+                        left = rest - by;
+                        continue;
                     }
-                    break;
                 }
-                if (body.len > 0) {
-                    const f = bodyTo(g, d, body, &fences, nx, nz, d.heading);
-                    if (f < 1.0) {
-                        // Up to the fence, then along it if that still takes
-                        // it on its way; at a waypoint its head has reached,
-                        // that waypoint is done. Short of it, the body stops
-                        // and the headway says when to give the way up: one
-                        // blocked stride is not a give-up.
-                        if (d.route_n > 0.0 and d.wn > 0.0) {
-                            // Rampage: clear the route while the nose is still
-                            // on the fence. The script attacks from here.
-                            // Backing or sidling would walk it out of reach,
-                            // and one blocked stride is not a give-up for any
-                            // other errand.
-                            if (st == 8) {
-                                d.speed = 0.0;
-                                d.route_n = 0.0;
-                                d.wn = 0.0;
-                                freshWay(d);
-                                what |= DE.DE_BLOCKED;
-                                d.y = g.m.roadY(d.x, d.z);
-                                return what;
-                            }
-                            const rest = stride * (1.0 - f) + left;
-                            const by = slideAlong(d, g, body, &fences, rest);
-                            if (by > 0.0) {
-                                left = rest - by;
-                                continue;
-                            }
-                            const ax = d.w0x - d.x;
-                            const az = d.w0z - d.z;
-                            const along = hyp(ax, az);
-                            if (along <= d.head_front + 2.0) {
-                                popWaypoint(d);
-                                what += 1;
-                                d.speed = 0.0;
-                                break;
-                            }
-                            // Facing a waypoint that sits across a fence: the
-                            // way goes through it. Give it up at once. A step
-                            // back is for a turn the nose or the tail bars,
-                            // not for a wall the animal is already heading at.
-                            if ((fx * ax + fz * az) / along >= FACING and wayThrough(d, g)) {
-                                d.speed = 0.0;
-                                d.route_n = 0.0;
-                                d.wn = 0.0;
-                                freshWay(d);
-                                what |= DE.DE_BLOCKED;
-                                break;
-                            }
-                            // The nose is on the fence and a slide toward this
-                            // waypoint will not clear. Step aside even while
-                            // facing it. One blocked stride is not a give-up:
-                            // the headway does that, or the route would be
-                            // planned again every tick.
-                            const side = crab(d, g, body, &fences, rest, true);
-                            if (side > 0.0) {
-                                left = rest - side;
-                                continue;
-                            }
-                            if (d.back == 0.0) d.back = backMost(d);
-                            d.speed = 0.0;
-                            break;
-                        }
-                        d.speed = 0.0;
-                        d.route_n = 0.0;
-                        d.wn = 0.0;
-                        freshWay(d);
-                        what |= DE.DE_BLOCKED;
-                        break;
-                    }
-                    continue;
-                }
-                d.x = nx;
-                d.z = nz;
+                break;
             }
         }
-        // The stride did not get it off this spot. Step back, and once it
-        // has been within half a meter of where the hold started for
-        // STUCK_SLIDE, keep trying every tick (a sidestep, then a slide
-        // along the fence) until the body leaves or the way is given up.
-        // A centimeter of creep used to count as moving, so the step never
-        // ran. One barred step used to retire backing for the rest of the
-        // waypoint. A rampage stays on the fence. A stride that already
-        // moved the body is left alone.
-        const tick_moved = hyp(d.x - x_was, d.z - z_was);
-        const from_mark = hyp(d.x - d.ox, d.z - d.oz);
-        // Only when the way is behind. Shoving an animal that still faces
-        // its waypoint walked the Spinosaurus off the bank it was about
-        // to swim from, and a hunter off its goat. A ranger jeep stuck
-        // behind a dinosaur is the script's to step aside for.
-        var face_now: f64 = 1.0;
-        if (d.route_n > 0.0 and d.wn > 0.0) {
-            const along = hyp(d.w0x - d.x, d.w0z - d.z);
-            if (along > 0.05) face_now = (@sin(d.heading) * (d.w0x - d.x) + @cos(d.heading) * (d.w0z - d.z)) / along;
-        }
-        const chase_now = st == DS.DS_HUNT or st == DS.DS_FLEE or st == DS.DS_FIGHT or st == 8;
-        const pinned = !chase_now and face_now < FACING and d.held >= STUCK_SLIDE and from_mark < 0.5 and tick_moved < 0.15;
-        if (st != 8 and fences.n > 0 and d.route_n > 0.0 and d.wn > 0.0 and (pinned or (d.back > 0.0 and tick_moved == 0.0 and !chase_now))) {
-            if (d.back <= 0.0) d.back = backMost(d);
-            const pace = @max(BACK_LEAST, d.walk * BACK_PACE) * dt;
-            var went = stepBack(d, g, body, &fences, dt, back_turn);
-            if (went <= 0.0) went = crab(d, g, body, &fences, @max(pace, 0.5), true);
-            if (went <= 0.0) went = slideAlong(d, g, body, &fences, @max(pace, 0.5));
-            if (went > 0.0) {
-                d.back -= went;
-                d.speed = @max(BACK_LEAST, d.walk * BACK_PACE);
-                if (d.back <= 1.0e-6) d.back = -1.0;
-            }
-        }
-        // Wedged: it wanted to go but its body let it neither turn nor step
-        // (a long animal in a corner, nose against one fence and tail against
-        // the other). It shuffles a little, the way that presses least.
-        if (body.len > 0 and (want > 0.0 or (d.route_n > 0.0 and d.wn > 0.0)) and d.x == x_was and d.z == z_was and d.heading == h_was)
-            shuffle(d, g, body, &fences);
         d.y = g.m.roadY(d.x, d.z);
         return what;
     }
-    /// Working its body round a fence (Matt, 2026-12-15: "Dinosaurs are still
-    /// getting stuck on fences."). The way is planned for the middle. It
-    /// still creeps at 0.15 of its pace while it turns. When the way lies
-    /// more than about 75 degrees off where it faces (`FACING` is that
-    /// cosine) and the next half meter is not a step the body can take, it
-    /// steps back at `BACK_PACE` of its walk (at least `BACK_LEAST` m/s) up
-    /// to `backMost` meters, comes round the long way when backing does not
-    /// free the short way, and sidesteps along the fence when backing is
-    /// barred (never into the water). A step that would enter the water or
-    /// cross a fence is not taken; the way stays, so a bank on that edge is
-    /// not refused for one clipped stride. It gives the way up when it has
-    /// come no nearer its next waypoint for `HOLD_MOST` game-seconds (away
-    /// from fences), or has not moved 2 m in that time while a fence is
-    /// near. A new waypoint from the same spot does not start that clock
-    /// over. From `STUCK_SLIDE` it keeps stepping back or sideways until it
-    /// has moved or the way is given up. The way is also given up at once
-    /// when the next waypoint lies across a fence.
-    const FACING: f64 = 0.26;
-    const BACK_PACE: f64 = 0.35;
-    const BACK_LEAST: f64 = 0.6;
     const HOLD_MOST: f64 = 15.0;
-    /// A sidestep or a step back that gains at least this much is taken,
-    /// even when the body cannot clear the whole try. Less than this is
-    /// rounding against a fence it is already touching, and must not count
-    /// as a move (a one-centimeter sidestep used to cancel the step back).
-    const SLIDE_BIT: f64 = 0.05;
-    /// Game-seconds without coming nearer the waypoint before a short
-    /// slide counts. A full step is taken at once.
-    const STUCK_SLIDE: f64 = 2.0;
     /// True when a fence lies on the straight cell walk from where it
     /// stands to its next waypoint. A pathfinder's next cell is a neighbor
     /// and is clear; a waypoint set through a fence is not. Water is not a
@@ -2799,99 +2592,6 @@ pub const Animals = struct {
             az += sz;
         }
         return ax != bx or az != bz;
-    }
-    /// How far it steps back off a fence at a time: a third of its reach
-    /// ahead, 1.5 to 4 m.
-    fn backMost(d: *const Dino) f64 {
-        return clamp(d.head_front / 3.0, 1.5, 4.0);
-    }
-    /// One step of backing off: straight back along its line, turned by
-    /// `turn` as it goes if its body lets it, else straight. Each tried on
-    /// a copy: only a step clear all through is taken. The meters it went,
-    /// 0 if something behind it bars the step.
-    fn stepBack(d: *Dino, g: Ground, body: []map_zig.Shape, fences: *const map_zig.Fences, dt: f64, turn: f64) f64 {
-        const s = @min(d.back, @max(BACK_LEAST, d.walk * BACK_PACE) * dt);
-        if (s <= 0.0) return 0.0;
-        const bx = d.x - @sin(d.heading) * s;
-        const bz = d.z - @cos(d.heading) * s;
-        if (!g.m.mayStep(g.cellOf(d.x), g.cellOf(d.z), g.cellOf(bx), g.cellOf(bz))) return 0.0;
-        if (body.len == 0) {
-            d.x = bx;
-            d.z = bz;
-            d.heading += turn;
-            return s;
-        }
-        for ([_]f64{ turn, 0.0 }) |by| {
-            var t = d.*;
-            var shapes: [3]map_zig.Shape = undefined;
-            const b = bodyOf(&t, &shapes);
-            // Already touching: the whole step is rarely clear, but the part
-            // that does not go deeper still moves it off the spot.
-            const f = bodyTo(g, &t, b, fences, bx, bz, t.heading + by);
-            const went = hyp(t.x - d.x, t.z - d.z);
-            if (went <= 1.0e-4 or (f < 1.0 and (went < SLIDE_BIT or !shortSlide(d)))) continue;
-            d.x = t.x;
-            d.z = t.z;
-            d.heading = t.heading;
-            d.neck_bend = t.neck_bend;
-            d.tail_bend = t.tail_bend;
-            @memcpy(body, b);
-            return went;
-        }
-        return 0.0;
-    }
-    /// A step to the side, heading unchanged, toward the waypoint, when the
-    /// way is off to the side and a turn would swing the nose or the tail
-    /// through the fence. The other side is tried second. The meters it went,
-    /// 0 if neither side is clear. While it already faces its way this is
-    /// skipped, unless `any_face` (the nose is on the fence and the straight
-    /// stride will not go).
-    fn crab(d: *Dino, g: Ground, body: []map_zig.Shape, fences: *const map_zig.Fences, most: f64, any_face: bool) f64 {
-        const ax = d.w0x - d.x;
-        const az = d.w0z - d.z;
-        const dist = hyp(ax, az);
-        if (dist < 0.05 or most <= 0.0) return 0.0;
-        const fx = @sin(d.heading);
-        const fz = @cos(d.heading);
-        if (!any_face and (fx * ax + fz * az) / dist >= FACING) return 0.0;
-        const rx = fz;
-        const rz = -fx;
-        const sign: f64 = if (rx * ax + rz * az >= 0.0) 1.0 else -1.0;
-        const s = @min(most, 0.5);
-        const sides = [_]f64{ sign, -sign };
-        for (sides) |k| {
-            const nx = d.x + rx * k * s;
-            const nz = d.z + rz * k * s;
-            if (!g.m.mayStep(g.cellOf(d.x), g.cellOf(d.z), g.cellOf(nx), g.cellOf(nz))) continue;
-            if (body.len == 0) {
-                d.x = nx;
-                d.z = nz;
-                return s;
-            }
-            var t = d.*;
-            var shapes: [3]map_zig.Shape = undefined;
-            const b = bodyOf(&t, &shapes);
-            const f = bodyTo(g, &t, b, fences, nx, nz, t.heading);
-            const went = hyp(t.x - d.x, t.z - d.z);
-            if (went <= 1.0e-4 or (f < 1.0 and (went < SLIDE_BIT or !shortSlide(d)))) continue;
-            d.x = t.x;
-            d.z = t.z;
-            d.heading = t.heading;
-            d.neck_bend = t.neck_bend;
-            d.tail_bend = t.tail_bend;
-            @memcpy(body, b);
-            return went;
-        }
-        return 0.0;
-    }
-    /// A short slide (the body could not clear the whole try) is only for an
-    /// animal that has already failed to come nearer, and not for a hunt, a
-    /// flee or a fight: taking one pulled an Allosaurus off its goat. A full
-    /// step is taken at once, in every state.
-    fn shortSlide(d: *const Dino) bool {
-        if (d.held < STUCK_SLIDE) return false;
-        const st: i32 = @intFromFloat(d.state);
-        return st != 6 and st != 7 and st != 23;
     }
     /// The nearest pose to where it stands, in its own region, with its body
     /// clear of the fences (straight back first, then any way, turned a
@@ -2938,45 +2638,6 @@ pub const Animals = struct {
         return false;
     }
     const FREE_MOST: f64 = 8.0;
-    /// A small step or turn that leaves its body pressing least on the
-    /// fences about it (`Map.contactAmong`), never deeper over one than it is
-    /// (each tried with `bodyTo`, its neck and tail bending as they need).
-    fn shuffle(d: *Dino, g: Ground, body: []map_zig.Shape, fences: *const map_zig.Fences) void {
-        const margin = 0.3;
-        var best = g.m.contactAmong(fences, d.x, d.z, @sin(d.heading), @cos(d.heading), body, margin) - 1.0e-4;
-        var pick: ?Dino = null;
-        var k: usize = 0;
-        while (k < 10) : (k += 1) {
-            var x = d.x;
-            var z = d.z;
-            var h = d.heading;
-            if (k < 8) {
-                const a = d.heading + @as(f64, @floatFromInt(k)) * (std.math.pi / 4.0);
-                x += @sin(a) * 0.2;
-                z += @cos(a) * 0.2;
-                if (!g.m.mayStep(g.cellOf(d.x), g.cellOf(d.z), g.cellOf(x), g.cellOf(z))) continue;
-            } else {
-                h += if (k == 8) @as(f64, 0.08) else -0.08;
-            }
-            var t = d.*;
-            var shapes: [3]map_zig.Shape = undefined;
-            const b = bodyOf(&t, &shapes);
-            if (bodyTo(g, &t, b, fences, x, z, h) < 1.0) continue;
-            const c = g.m.contactAmong(fences, t.x, t.z, @sin(t.heading), @cos(t.heading), b, margin);
-            if (c < best) {
-                best = c;
-                pick = t;
-            }
-        }
-        if (pick) |t| {
-            d.x = t.x;
-            d.z = t.z;
-            d.heading = t.heading;
-            d.neck_bend = t.neck_bend;
-            d.tail_bend = t.tail_bend;
-            _ = bodyOf(d, body[0..3]);
-        }
-    }
     /// Dinosaur.vigor: how much of its speed and strength it has, by its
     /// age (the last fifth of its life, in parks too since 2026-12-13), its health, an empty stomach and a lame leg.
     pub fn vigorOf(self: *const Animals, d: *const Dino) f64 {
@@ -3013,7 +2674,7 @@ pub const Animals = struct {
             self.d_shown.push(@floatFromInt(i));
             self.d_shown.push(@floatCast(lod));
             self.d_shown.push(@floatCast(adt));
-            self.d_shown.push(@floatCast(lerpAngle(d.pheading, d.heading, a)));
+            self.d_shown.push(@floatCast(d.pheading + map_zig.wrapPi(d.heading - d.pheading) * a));
             // A carried animal is where its carrier has it.
             self.d_shown.push(@floatCast(if (carried) d.x else lerp(d.px, d.x, a)));
             self.d_shown.push(@floatCast(if (carried) d.y else lerp(d.py, d.y, a)));

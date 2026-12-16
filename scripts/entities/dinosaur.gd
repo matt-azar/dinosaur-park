@@ -1225,7 +1225,7 @@ func _moved(what: int) -> void:
 		_w0 = _w1
 		pops -= 1
 	if what & Animals.DE_BLOCKED:
-		# A real give-up (no headway for 15 s, or the waypoint lies across a
+		# A blocked way (no headway for 15 s or no clear move around a
 		# fence). The same goal is not planned again at once from here. A
 		# bank it could not drink at is the one the finder skips. A rampage
 		# is at that fence on purpose: the route still clears, so the attack
@@ -1234,8 +1234,6 @@ func _moved(what: int) -> void:
 		# shore it can reach the chase ends; the walker has to get there.
 		if state != State.RAMPAGE and not _route.is_empty() and Game.map != null and Game.map.in_bounds(_goal_cell):
 			_pass(_goal_cell)
-			if state == State.TO_WATER:
-				_bad_water = _goal_cell
 		_route.clear()
 		blocked_n += 1
 
@@ -2220,7 +2218,7 @@ func _go_feeder(r: int) -> bool:
 		if b.data.get("kind", "") != "feeder" or b.data.get("diet", "") != data["diet"]:
 			continue
 		for c in map.access_cells(b, "dino"):
-			if map.region_of(c) != r or _was_missed(c) or not _cell_fits(c):
+			if map.region_of(c) != r or _refuses(c) or not _cell_fits(c):
 				continue
 			var dist := position.distance_squared_to(map.cell_center(c))
 			if dist < best_d:
@@ -2429,31 +2427,22 @@ func _go_drink(near := ParkMap.NO_CELL) -> bool:
 		if d != self and not d.carried and d.state in [State.TO_WATER, State.DRINK] and map.in_bounds(d._goal_cell):
 			busy.append(map.idx_v(d._goal_cell))
 	var near_i := map.idx_v(near) if map.in_bounds(near) else -1
-	# One bad bank is not enough when several along a fence will not do: try
-	# a few, each time skipping the neighborhood of the last refusal, and do
-	# not take a bank its body cannot face the water from.
-	var bad := _bad_water
-	var tried := {}
-	for _attempt in 6:
-		var best := _k.dino_find_water(position.x, position.z, r, near_i, busy, bad.x, bad.y)
-		if best < 0:
-			break
-		var c := map.cell_of(best)
-		if tried.has(c):
-			break
-		tried[c] = true
-		if not _bank_fits(c):
-			_pass(c)
-			bad = c
-			continue
-		if _route_to(c):
-			_target = null
-			state = State.TO_WATER
-			return true
-		bad = c
-	if bad != _bad_water:
-		_bad_water = bad
-	return false
+	# Send only refusals that would still stop _route_to. The library
+	# weighs the usable banks in one pass, including room to face the water.
+	var refused := PackedInt64Array()
+	for c: Vector2i in _passed:
+		if _passed_here(c):
+			refused.append(map.idx_v(c))
+	for c: Vector2i in _missed:
+		if _was_missed(c):
+			refused.append(map.idx_v(c))
+	var bad := _bad_water if _passed_here(_bad_water) else Vector2i(-1000, -1000)
+	var best := _k.dino_find_water(row, position.x, position.z, r, near_i, busy, bad.x, bad.y, refused)
+	if best < 0 or not _route_to(map.cell_of(best)):
+		return false
+	_target = null
+	state = State.TO_WATER
+	return true
 
 
 ## Where on the carcass they stand, from its place: on the flank that lies uppermost
@@ -3694,12 +3683,14 @@ const PASS_TIME := 60.0
 const PASS_NEAR := 10.0
 const PASS_MOST := 8
 var _passed := {}   # Vector2i -> [until, from x, from z]
-## The last bank it could not drink at. `dino_find_water` skips the shore
-## within two cells of it, as a goat's `_bad_water` does. Not saved.
+## Prefer to leave two cells around a failed bank while it is refused.
+## A tiny pond may have another usable approach closer than that.
 var _bad_water := Vector2i(-1000, -1000)
 
 
 func _pass(c: Vector2i) -> void:
+	if state == State.TO_WATER:
+		_bad_water = c
 	var now := Sim.now()
 	for k: Vector2i in _passed.keys():
 		if float(_passed[k][0]) <= now:
@@ -3741,28 +3732,6 @@ func _cell_fits(c: Vector2i) -> bool:
 	return false
 
 
-## A bank it can drink at: some pose facing the water beside it, a little
-## either way, with the body clear. No open water beside it, any standing
-## pose will do.
-func _bank_fits(c: Vector2i) -> bool:
-	var map := Game.map
-	if not map.in_bounds(c):
-		return false
-	var at := map.cell_center(c)
-	var shapes := _straight_shapes()
-	var water := false
-	for dir in ParkMap.DIRS4:
-		var w := c + dir
-		if not map.is_water(w) or map.is_bridge(w) or map.fence_between(c, w) > 0.0:
-			continue
-		water = true
-		var h := atan2(float(dir.x), float(dir.y))
-		for turn in [0.0, 0.4, -0.4, 0.8, -0.8]:
-			if map.body_fits(at.x, at.z, h + turn, shapes):
-				return true
-	return _cell_fits(c) if not water else false
-
-
 func _straight_shapes() -> PackedFloat64Array:
 	var shapes := body_shapes().duplicate()
 	if shapes.size() > 19:
@@ -3800,6 +3769,8 @@ func _act(dt: float) -> void:
 		if _stood_still(dt):
 			if state == State.TO_FOOD:
 				_miss(_browse_tree if _food_kind == "browse" else _goal_cell)
+			elif state == State.TO_WATER:
+				_pass(_goal_cell)
 			_route.clear()
 			_target = null
 			_prowl_t = 0.0
@@ -3903,6 +3874,7 @@ func _act(dt: float) -> void:
 			if _route.is_empty():
 				var water := _drinking_edge()
 				if water == ParkMap.NO_CELL:
+					_pass(_goal_cell)
 					state = State.IDLE
 					return
 				_face(map.cell_center(water))
@@ -4111,9 +4083,8 @@ func _can_browse() -> bool:
 ## How far a tree's leaves spread from its trunk, meters: a mouth this near
 ## the trunk's cell is in them.
 const CROWN := 3.0
-## How far past the tip of its nose (`body()`) a mouth counts as at what it
-## makes for: the library's own reach, at which a fence that stops its body
-## leaves a waypoint done (animals.zig `walkStep`).
+## How far past the tip of its nose a mouth can use food or water.
+## The walker still takes each waypoint with its feet.
 const HEAD_REACH := 2.0
 
 
@@ -4188,7 +4159,7 @@ func _fishing_edge() -> Vector2i:
 ## between, not the sea in a reserve), or NO_CELL.
 func _drinking_edge() -> Vector2i:
 	var here := cell()
-	var i := _k.drink_edge(here.x, here.y)
+	var i := _k.dino_drink_edge(row, here.x, here.y)
 	if i < 0:
 		# A long neck reaches the water from where its body has room to stand
 		# (a fence near the bank stops its nose short of the bank's cell).
@@ -4198,9 +4169,9 @@ func _drinking_edge() -> Vector2i:
 		for k in range(1, ceili(reach / Game.CELL) + 1):
 			var c := Game.map.world_to_cell(position + fwd * minf(k * Game.CELL, reach))
 			if c != here and Game.map.in_bounds(c) and Game.map.region_of(c) == r:
-				i = _k.drink_edge(c.x, c.y)
-				if i >= 0:
-					break
+				var edge := _k.drink_edge(c.x, c.y)
+				if edge >= 0 and _mouth_at(Game.map.cell_center(Game.map.cell_of(edge))):
+					return Game.map.cell_of(edge)
 	return Game.map.cell_of(i) if i >= 0 else ParkMap.NO_CELL
 
 
@@ -4376,6 +4347,11 @@ func _route_to(c: Vector2i) -> bool:
 	# use, is not planned again at once.
 	if not map.in_bounds(c) or _refuses(c):
 		return false
+	# A chase refreshes its path faster than a long animal can turn.
+	# If the goal and map still agree, let it finish the planned step
+	# instead of routing from the place it backed up to.
+	if c == _goal_cell and _route_version == map.graph_version and not _route.is_empty() and _k.dino_turning(row) != 0:
+		return true
 	var from := map.nearest_walkable(cell(), 3)
 	if from == ParkMap.NO_CELL:
 		return false

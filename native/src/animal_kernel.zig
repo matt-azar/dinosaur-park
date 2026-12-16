@@ -63,7 +63,7 @@ inline fn inf3() gd.Vector3 {
 }
 
 pub const AnimalKernel = struct {
-    pub const VERSION: i64 = 14;
+    pub const VERSION: i64 = 15;
 
     recs: gd.PackedFloat64Array,
     plans: gd.PackedInt32Array,
@@ -302,6 +302,14 @@ pub const AnimalKernel = struct {
     pub fn dinoStand(_: *AnimalKernel, row: i64) void {
         const r = the().dinoAt(row) orelse return;
         the().dinoGo(r, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+    }
+    /// Whether the walker is making room for a turn or taking the
+    /// checked step after it. Replanning from a temporary retreat
+    /// would put the very step it is backing away from first again.
+    pub fn dinoTurning(_: *AnimalKernel, row: i64) i64 {
+        const a = the();
+        _ = a.dinoAt(row) orelse return 0;
+        return @intFromBool(a.footwork.items[@intCast(row)].active());
     }
     /// animals.zig `dinoMove`: the places their scripts gave the nodes this
     /// tick are taken in, every dinosaur on its feet walks, and the nodes
@@ -730,13 +738,21 @@ pub const AnimalKernel = struct {
         const r = a.stockAt(row) orelse return -1;
         return a.findWater(r, @intCast(bad_x), @intCast(bad_z));
     }
-    /// animals.zig `bank` for a dinosaur standing at (x, z) in region `r`:
-    /// the shore cell it drinks at, or -1. `near`: a companion's bank (a cell
-    /// index), or -1; `busy`: the banks other dinosaurs drink at or make for.
-    /// `bad_x`, `bad_z`: a bank it gave up on (none within two cells of it), or
-    /// a point far off the map when it has not. The same rule as `stockFindWater`.
-    pub fn dinoFindWater(_: *AnimalKernel, x: f64, z: f64, r: i64, near: i64, busy: *const gd.PackedInt64Array, bad_x: i64, bad_z: i64) i64 {
+    /// Stand straight to start. Ground.drinkEdge tries the bends that
+    /// fit at the bank, independently of how it is standing now.
+    fn drinkingBody(row: i64, shapes: *[3]map_zig.Shape) ?[]const map_zig.Shape {
+        const d = the().dinoAt(row) orelse return null;
+        const body = an.Animals.bodyOf(d, shapes);
+        for (body) |*b| b.angle = 0;
+        return body;
+    }
+    /// Its best usable bank, or -1. Prefer to leave two cells around the
+    /// last failure. Always skip the cells it would refuse to walk to.
+    pub fn dinoFindWater(_: *AnimalKernel, row: i64, x: f64, z: f64, r: i64, near: i64, busy: *const gd.PackedInt64Array, bad_x: i64, bad_z: i64, refused: *const gd.PackedInt64Array) i64 {
+        var shapes: [3]map_zig.Shape = undefined;
         return the().bank(.{
+            .body = drinkingBody(row, &shapes) orelse return -1,
+            .refused = refused.items(),
             .x = x,
             .z = z,
             .region = @intCast(r),
@@ -754,7 +770,13 @@ pub const AnimalKernel = struct {
     }
     /// The water an animal standing on cell (cx, cz) drinks from: its index, or -1.
     pub fn drinkEdge(_: *AnimalKernel, cx: i64, cz: i64) i64 {
-        return Ground.now().drinkEdge(cell(cx), cell(cz), the().env.reserve);
+        return Ground.now().drinkEdge(cell(cx), cell(cz), the().env.reserve, &.{});
+    }
+    /// As drinkEdge, with room for this dinosaur to face the water.
+    pub fn dinoDrinkEdge(_: *AnimalKernel, row: i64, cx: i64, cz: i64) i64 {
+        var shapes: [3]map_zig.Shape = undefined;
+        const body = drinkingBody(row, &shapes) orelse return -1;
+        return Ground.now().drinkEdge(cell(cx), cell(cz), the().env.reserve, body);
     }
     /// The nearest bank of fresh water in its region within `reach` meters: the cell's index, or -1.
     pub fn stockBankNear(_: *AnimalKernel, row: i64, reach: f64) i64 {
@@ -959,6 +981,7 @@ pub const AnimalKernel = struct {
         gd.registerMethod(AnimalKernel, n, "dino_due", dinoDue);
         gd.registerMethod(AnimalKernel, n, "dino_go", dinoGo);
         gd.registerMethod(AnimalKernel, n, "dino_stand", dinoStand);
+        gd.registerMethod(AnimalKernel, n, "dino_turning", dinoTurning);
         gd.registerMethod(AnimalKernel, n, "dino_move", dinoMove);
         gd.registerMethod(AnimalKernel, n, "dino_move_row", dinoMoveRow);
         gd.registerMethod(AnimalKernel, n, "dino_body_move", dinoBodyMove);
@@ -993,6 +1016,7 @@ pub const AnimalKernel = struct {
         gd.registerMethod(AnimalKernel, n, "water_survey", waterSurvey);
         gd.registerMethod(AnimalKernel, n, "stock_find_water", stockFindWater);
         gd.registerMethod(AnimalKernel, n, "dino_find_water", dinoFindWater);
+        gd.registerMethod(AnimalKernel, n, "dino_drink_edge", dinoDrinkEdge);
         gd.registerMethod(AnimalKernel, n, "drink_edge", drinkEdge);
         gd.registerMethod(AnimalKernel, n, "dino_vigor", dinoVigor);
         gd.registerMethod(AnimalKernel, n, "stock_nearest", stockNearest);
