@@ -19,29 +19,47 @@ const leaf = 0x6d8f45;
 
 // Low byte of String.hash() for the ASCII building keys in scripts/game.gd.
 // This is a style hint. Some keys share a byte (billboard and fossil museum).
-fn style(comptime key: []const u8) u8 {
+pub fn variantId(key: []const u8) u8 {
     var hash: u8 = 5;
     for (key) |c| hash = hash *% 33 +% c;
     return hash;
 }
+
+fn style(comptime key: []const u8) u8 {
+    return comptime variantId(key);
+}
+
+// The SCN1 exporter assigns .pad only to known outdoor amenities.
+// Keep this distinct from every completed pad style.
+pub const construction: u8 = 0;
 
 fn angle(i: usize, n: usize) f32 {
     return 2 * std.math.pi * @as(f32, @floatFromInt(i)) / @as(f32, @floatFromInt(n));
 }
 
 pub fn add(mesh: *Mesh, rows: []const scenery.Row) !void {
+    try draw(mesh, rows, false);
+}
+
+/// Generated parks have a construction stage and operational landmarks.
+/// Keep the appearance of captured SCN1 comparison scenes stable.
+pub fn addPark(mesh: *Mesh, rows: []const scenery.Row) !void {
+    try draw(mesh, rows, true);
+}
+
+fn draw(mesh: *Mesh, rows: []const scenery.Row, park: bool) !void {
     for (rows) |row| {
         const s: Site = .{ .m = mesh, .r = row, .c = @cos(row.yaw), .s = @sin(row.yaw) };
         switch (row.kind) {
             .conifer, .broadleaf, .giant => try s.tree(),
             .cycad => try s.cycad(),
             .rock => try s.rock(),
-            .building => try s.building(),
+            .building => try s.building(park),
             .gate => try s.gate(),
             .tower, .platform => try s.lookout(),
             .dome => try s.dome(),
             .garden => try s.garden(),
-            .pad => try s.pad(),
+            .pad => if (row.variant == construction) try s.frame() else try s.pad(park),
         }
     }
 }
@@ -241,7 +259,7 @@ const Site = struct {
         try self.m.quad(self.p(a, y, z), self.p(b, y, z), self.p(b, y + h, z), self.p(a, y + h, z), color);
     }
 
-    fn building(self: Site) !void {
+    fn building(self: Site, park: bool) !void {
         const v = self.r.variant;
         if (v == style("statue") or v == style("egg_sculpture")) {
             try self.box(.{ 0, 0.08, 0 }, .{ 0.90, 0.18, 0.71 }, stone);
@@ -269,20 +287,51 @@ const Site = struct {
             return self.roof(.{ 0, 0.91, 0 }, .{ 0.98, 0.09, 0.39 }, sage);
         }
         const stand = v == style("food_stand") or v == style("drinks_stand");
-        const shop = stand or v == style("souvenir_shop") or v == style("restaurant");
-        const garage = v == style("maintenance") or v == style("ranger_station") or v == style("bus_depot");
+        // The souvenir shop and tunnel hut share a style byte. The hut
+        // occupies a deep, narrow lot with a broad, open stairwell.
+        const hut = park and v == style("dome_entrance") and self.r.depth > self.r.width;
+        const shop = stand or (v == style("souvenir_shop") and !hut) or v == style("restaurant");
+        const garage = v == style("maintenance") or v == style("ranger_station") or v == style("bus_depot") or
+            (park and (v == style("maintenance_small") or v == style("ranger_station_small")));
         const floors: usize = if (garage) 1 else if (self.r.height > 9) 3 else if (self.r.height > 5.5) 2 else 1;
         const top: f32 = if (floors > 1) 0.84 else 0.74;
         const roof_color: u32 = if (v == style("food_stand")) madder else if (garage) 0x4f6a86 else if (v % 3 == 0) 0x3d6b78 else sage;
         try self.box(.{ 0, 0.04, 0 }, .{ 0.89, 0.13, 0.84 }, stone);
         try self.box(.{ 0, top * 0.5, 0 }, .{ 0.81, top - 0.01, 0.72 }, self.r.rgb);
         try self.box(.{ 0, 0.14, 0 }, .{ 0.83, 0.08, 0.74 }, timber);
-        try self.roof(.{ 0, top, 0 }, .{ 1, 1 - top, 0.95 }, roof_color);
+        if (park and v == style("hatchery")) {
+            // Louvered air handler over the incubation room.
+            try self.box(.{ 0, top + 0.026, 0 }, .{ 0.89, 0.052, 0.83 }, timber);
+            try self.box(.{ -0.08, 0.896, -0.075 }, .{ 0.37, 0.208, 0.24 }, 0x4f6a86);
+            for ([_]f32{ 0.82, 0.86, 0.90, 0.94 }) |y|
+                try self.panel(-0.08, y, 0.05, 0.31, 0.022, teal);
+        } else if (park and v == style("park_hq")) {
+            // A glass cupola over the two-story office.
+            try self.roof(.{ 0, top, 0 }, .{ 1, 0.084, 0.95 }, sage);
+            try self.box(.{ 0, 0.929, 0 }, .{ 0.29, 0.075, 0.25 }, teal);
+            try self.roof(.{ 0, 0.966, 0 }, .{ 0.37, 0.034, 0.31 }, 0x3d6b78);
+        } else {
+            try self.roof(.{ 0, top, 0 }, .{ 1, 1 - top, 0.95 }, roof_color);
+        }
         for ([_]f32{ -1, 1 }) |sign| {
             try self.box(.{ 0.394 * sign, top * 0.5, 0.354 }, .{ 0.035, top, 0.045 }, timber);
             try self.box(.{ sign * 0.405, top * 0.60, 0 }, .{ 0.018, 0.20, 0.45 }, 0x3d6b78);
         }
-        if (garage) {
+        if (hut or (park and v == style("tour_station"))) {
+            try self.panel(0, 0.075, 0.376, 0.72, 0.625, teal);
+            for ([_]f32{ -0.36, 0.36 }) |x|
+                try self.box(.{ x, 0.35, 0.438 }, .{ 0.047, 0.7, 0.041 }, timber);
+            try self.box(.{ 0, 0.69, 0.42 }, .{ 0.9, 0.05, 0.16 }, if (hut) jade else 0xc68a2e);
+            if (hut) {
+                for (0..3) |i| {
+                    const f: f32 = @floatFromInt(i);
+                    try self.box(.{ 0, 0.012 + 0.04 * f, 0.473 - 0.035 * f }, .{ 0.63, 0.04, 0.035 }, stone);
+                }
+            } else {
+                try self.box(.{ 0, 0.17, 0.40 }, .{ 0.033, 0.3, 0.18 }, brass);
+                try self.box(.{ 0, 0.32, 0.40 }, .{ 0.049, 0.04, 0.19 }, brass);
+            }
+        } else if (garage) {
             for ([_]f32{ -0.19, 0.19 }) |x| {
                 try self.box(.{ x, 0.315, 0.374 }, .{ 0.33, 0.53, 0.042 }, teal);
                 for ([_]f32{ 0.18, 0.29, 0.40, 0.51 }) |y| try self.panel(x, y, 0.399, 0.306, 0.02, sage);
@@ -311,6 +360,16 @@ const Site = struct {
             try self.box(.{ 0, 0.10 + story * 0.36, 0.38 }, .{ 0.19, 0.72 * story, 0.04 }, teal);
             try self.box(.{ 0, 0.045, 0.45 }, .{ 0.29, 0.09, 0.105 }, stone);
             try self.box(.{ 0, 0.12 + 0.72 * story, 0.42 }, .{ 0.32, 0.035, 0.17 }, roof_color);
+            if (park and v == style("first_aid")) {
+                try self.panel(0, 0.579, 0.417, 0.105, 0.15, cream);
+                try self.panel(0, 0.631, 0.419, 0.075, 0.046, 0xa8432f);
+                try self.panel(0, 0.594, 0.421, 0.024, 0.12, 0xa8432f);
+                try self.box(.{ 0, 0.65, 0.387 }, .{ 0.109, 0.155, 0.058 }, timber);
+            } else if (park and v == style("fossil_museum")) {
+                for ([_]f32{ -0.34, -0.16, 0.16, 0.34 }) |x|
+                    try self.box(.{ x, 0.367, 0.445 }, .{ 0.044, 0.725, 0.044 }, stone);
+                try self.box(.{ 0, 0.688, 0.433 }, .{ 0.82, 0.084, 0.128 }, cream);
+            }
         }
     }
 
@@ -420,10 +479,43 @@ const Site = struct {
         }
     }
 
-    fn pad(self: Site) !void {
+    fn frame(self: Site) !void {
+        // An open timber frame on a shallow foundation. Leave a clear line
+        // of sight through the front to the materials under the rafters.
+        try self.box(.{ 0, 0.04, 0 }, .{ 0.97, 0.11, 0.97 }, stone);
+        for ([_]f32{ -0.39, 0.39 }) |x| {
+            for ([_]f32{ -0.39, 0.39 }) |z| {
+                try self.box(.{ x, 0.51, z }, .{ 0.043, 0.98, 0.043 }, timber);
+            }
+            try self.box(.{ x, 0.85, 0 }, .{ 0.044, 0.08, 0.88 }, timber);
+            try self.box(.{ 0, 0.94, x }, .{ 0.86, 0.08, 0.05 }, timber);
+        }
+        try self.box(.{ -0.16, 0.21, -0.06 }, .{ 0.37, 0.23, 0.49 }, self.r.rgb);
+        try self.box(.{ 0.23, 0.16, -0.06 }, .{ 0.19, 0.13, 0.58 }, sage);
+        try self.box(.{ 0, 0.37, 0.416 }, .{ 0.86, 0.135, 0.03 }, 0xc68a2e);
+        for (0..7) |i| {
+            const x = @as(f32, @floatFromInt(i)) * 0.12 - 0.414;
+            try self.m.quad(self.p(x, 0.3025, 0.433), self.p(x + 0.055, 0.3025, 0.433), self.p(x + 0.105, 0.4375, 0.433), self.p(x + 0.05, 0.4375, 0.433), 0x2b231d);
+        }
+    }
+
+    fn pad(self: Site, park: bool) !void {
         const v = self.r.variant;
         try self.box(.{ 0, 0.035, 0 }, .{ 1, 0.09, 1 }, stone);
-        if (v == style("playground")) {
+        if (park and v == style("dig_pit")) {
+            // A fossil spine in pale sand under an open shade canopy.
+            try self.box(.{ 0, 0.092, 0 }, .{ 0.84, 0.055, 0.84 }, 0xd8c49a);
+            for ([_]f32{ -0.43, 0.43 }) |x| {
+                for ([_]f32{ -0.42, 0.42 }) |z|
+                    try self.box(.{ x, 0.47, z }, .{ 0.033, 0.83, 0.033 }, timber);
+            }
+            try self.box(.{ 0, 0.13, 0 }, .{ 0.71, 0.065, 0.048 }, cream);
+            for ([_]f32{ -0.18, -0.09, 0, 0.09, 0.18 }) |x|
+                try self.box(.{ x, 0.125, 0 }, .{ 0.035, 0.049, 0.52 - @abs(x) }, cream);
+            try self.roof(.{ 0, 0.88, -0.31 }, .{ 0.96, 0.12, 0.37 }, 0xc68a2e);
+            for ([_]f32{ -0.43, 0.43 }) |x|
+                try self.box(.{ x, 0.86, 0.13 }, .{ 0.041, 0.052, 0.66 }, timber);
+        } else if (v == style("playground")) {
             try self.sculpture(false, sage);
         } else if (v == style("picnic_area")) {
             for ([_]f32{ -0.22, 0.22 }) |x| {
