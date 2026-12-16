@@ -212,7 +212,7 @@ State: claimed 2026-12-16 · Codex@cloud-35d9
 Matt wants to build toward an engine in Zig a piece at a time. Prove a real terrain calculation runs outside Godot using step 1 of `docs/engine-experiment.md`. Capture the seed 7 island and reference queries headlessly. Replay with the existing Zig height kernel and owned buffers in an otherwise empty directory. Keep a repeatable exact baseline, test malformed inputs and measure any intentional accuracy improvement separately. Keep the game, exports and setup unchanged. Put the tools and instructions in `tools/engine-experiment/` and the results in `docs/engine-experiment.md`. Check repeat capture and replay, diagnostics, import, quick tier, native terrain checks and full suite. Handoff in `docs/handoffs/engine-core.md`.
 
 ### item-51 · dinosaurs back up with a backing gait
-State: open
+State: claimed 2026-12-15 · Codex@mjapc
 Suits: Codex
 
 grok-26 (`docs/handoffs/dino-fence-stuck.md`, Left 5) made dinosaurs step back from a fence at a slow pace, but the model plays a slow forward walk while it moves backward, because `dino_model.gd` sat in the animation overhaul's claim, which had no agent. That claim is gone. Give every species a backing gait (feet stepping back, weight and head as an animal reversing would), blended in and out at the backing pace the rows set (`DinoModel`, `GAITS`), on the Living Paleoart quality bar, and keep it cheap (`framecost`). Drawing only: `TICKS` identical. Shots or a short clip of three species backing at walking height. Tests: import, quick tier, the rig and animation tests (`rigtest`, `animaltest`). Handoff: a section in `docs/handoffs/living-paleoart.md`.
