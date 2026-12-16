@@ -10,3 +10,4 @@ Who is working on what, so two agents never edit the same files at once. Every a
 Line format: `- YYYY-MM-DD · name · item and area · files · handoff`
 
 ## Claimed
+- 2026-12-16 · Codex@dellpc · item-100 candidate-only RNG tests in isolated standalone and Godot builds · tools/engine-experiment/rng-candidate*, docs/handoffs/geonomos.md · docs/handoffs/geonomos.md
