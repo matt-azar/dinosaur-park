@@ -6,13 +6,14 @@ Codex@cloud-c847
 
 ## Done
 
-- Shared the off-road cap across the three MapKernel entry points and the native search.
-- Added a repeatable showcase fingerprint mode to NativeTest.
-- Converted A* labels, estimates, comparisons and priorities to an integer Pell key. Updated the proof, arithmetic checks and map notes. The public cost diagnostic still returns a double.
+- `7e69dae0` shared the off-road cap across the three MapKernel entry points and the native search.
+- `f55f918c` added a repeatable showcase fingerprint mode to NativeTest.
+- `255a4cc6` and `87714a0f` converted A* labels, estimates, comparisons and priorities to an integer Pell key. Updated the proof, arithmetic checks and map notes. The public cost diagnostic still returns a double.
+- The heap now selects the smaller child in each pair and compares the winners, keeping the leftmost child on a tie. A partial group still uses a scan.
 
 ## Measured
 
-On the showcase at 60 fixed frames per second with one simulation thread, the original and Pell builds matched byte for byte. Each line hashes 300 routes in order, including length, expansion count and each cell as 64-bit integers. The last two cases exercise the 1,000 base weight cap. The TICKS line below is common to both builds.
+On the showcase at 60 fixed frames per second with one simulation thread, the original, Pell and Pell plus heap builds matched byte for byte. Each line hashes 300 routes in order, including length, expansion count and each cell as 64-bit integers. The last two cases exercise the 1,000 base weight cap. The TICKS line below is common to all three builds.
 
 ```text
 ROUTES dinosaur 300/300 2b7f661878b225cfa5f60a532a02705d044a75e68be08cba8d14abb5d9c38cb4
@@ -29,6 +30,7 @@ Single headless samples from `--framecost=661`, in ms. Scheduling noise and the 
 |---|---:|---:|---:|---:|
 | Original | 0.56 | 0.26 | 0.23 | 2.20 |
 | Pell | 0.52 | 0.25 | 0.23 | 2.05 |
+| Pell and heap | 0.62 | 0.30 | 0.27 | 2.43 |
 
 ## Choices made
 
@@ -36,7 +38,9 @@ The archived patch predates the extra cost beside buildings. The next Pell pair 
 
 ## Tests
 
-Pell passed 18 of 18 quick tests including native parity. The first import after switching branches loaded fonts before their import completed. A second import passed.
+Pell and Pell plus heap each passed 18 of 18 quick tests including native parity. The first import after switching branches loaded fonts before their import completed. A second import passed.
+
+An isolated ReleaseSafe Zig test also checked the maximum priority and saturated tie, then drained all 87,380 heaps built from sequences of one to eight entries over four values (including the unsigned high bit) in sorted order.
 
 Run each build with a fresh user data folder for each invocation. Compare the ROUTES and TICKS lines across builds.
 
@@ -52,4 +56,4 @@ tools/test/run_all.sh -q -j 3 godot
 
 ## Left
 
-Land the pairwise heap selection separately, compare against these fingerprints and run the full suite.
+Run the full suite and release item-30 for measurement.
