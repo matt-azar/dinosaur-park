@@ -3,6 +3,7 @@ const std = @import("std");
 const park = @import("park");
 const resources = @import("resources.zig");
 const pack = @import("pack.zig");
+const edit = @import("edit.zig");
 const island = @import("island.zig");
 const catalog = @import("catalog.zig");
 const format = @import("format.zig");
@@ -15,6 +16,8 @@ const Simulation = sim.Simulation;
 const Writer = std.Io.Writer;
 
 const usage =
+    \\park edit FILE EDITS.json --save NEW_FILE
+    \\park cell FILE X Z
     \\park new SEED [SIZE] [--catalog FILE.json|PACK] --save NEW_FILE
     \\park catalog default|FILE.json|PACK [settings|TABLE ID]
     \\park pack NEW_FILE ROOT NAME...
@@ -29,7 +32,7 @@ const usage =
     \\Options after arguments: --threads N, --stats
     \\
 ;
-const Command = enum { verify, ground, route, run, pace, inspect, remove };
+const Command = enum { edit, cell, verify, ground, route, run, pace, inspect, remove };
 const Args = []const [:0]const u8;
 const Options = struct {
     args: Args,
@@ -53,9 +56,9 @@ fn options(cmd: Command, args: Args) !Options {
     while (pos < args.len and !std.mem.startsWith(u8, args[pos], "--")) pos += 1;
     const valid = switch (cmd) {
         .verify => pos == 0,
-        .ground => pos == 2,
+        .ground, .cell => pos == 2,
         .route => pos == 3 or pos == 4,
-        .run => pos == 1,
+        .run, .edit => pos == 1,
         .pace, .remove => pos == 3,
         .inspect => pos == 0 or pos == 2,
     };
@@ -74,12 +77,12 @@ fn options(cmd: Command, args: Args) !Options {
             opts.threads = try int(usize, args[pos]);
             if (opts.threads == 0 or opts.threads > park.jobs.MOST) return error.InvalidThreadCount;
             threads_set = true;
-        } else if (std.mem.eql(u8, name, "--save") and opts.dest == null and (cmd == .run or cmd == .pace or cmd == .remove)) {
+        } else if (std.mem.eql(u8, name, "--save") and opts.dest == null and (cmd == .run or cmd == .pace or cmd == .remove or cmd == .edit)) {
             opts.dest = args[pos];
         } else return error.InvalidArguments;
         pos += 1;
     }
-    if (cmd == .remove and opts.dest == null) return error.InvalidArguments;
+    if ((cmd == .remove or cmd == .edit) and opts.dest == null) return error.InvalidArguments;
     return opts;
 }
 
@@ -234,6 +237,20 @@ fn run(init: std.process.Init, out: *Writer) !void {
     try park.jobs.start(init.io, opts.threads);
     const m = &park.world.get().map;
     switch (cmd) {
+        .cell => {
+            const x = try int(usize, rest[0]);
+            const z = try int(usize, rest[1]);
+            if (x >= m.n or z >= m.n) return error.OutsideMap;
+            const n: usize = @intCast(m.n);
+            const i = z * n + x;
+            const v = z * (n + 1) + x;
+            const f = m.flags[i];
+            try out.print("CELL id={d} x={d} z={d} region={d} water={d} sea={d} path={d} road={d} track={d} bridge={d} bollard={d} built={d} tree={d} fence_x={d} fence_z={d} graph={d}\n", .{
+                i,                                    x,                                    z,                                     m.region[i],         @intFromBool(f & park.map.WATER != 0),   m.sea[i],
+                @intFromBool(f & park.map.PATH != 0), @intFromBool(f & park.map.ROAD != 0), @intFromBool(f & park.map.TRACK != 0), m.bridge[i],         @intFromBool(f & park.map.BOLLARD != 0), @intFromBool(f & park.map.BUILT != 0),
+                m.tree[i],                            m.fence_h[i],                         m.fence_v[v],                          input.graph_version,
+            });
+        },
         .ground => {
             const x = try coord(rest[0]);
             const z = try coord(rest[1]);
@@ -251,13 +268,21 @@ fn run(init: std.process.Init, out: *Writer) !void {
             for (path) |id| try out.print(" {d}", .{id});
             try out.writeByte('\n');
         },
-        .verify, .run, .pace, .inspect, .remove => {
+        .verify, .run, .pace, .inspect, .remove, .edit => {
             if (cmd == .verify and input.kind != .save) {
                 try verify(input, out, init.gpa);
             } else {
                 var s = try Simulation.init(input, init.gpa);
                 defer s.deinit();
                 switch (cmd) {
+                    .edit => {
+                        const document = try std.Io.Dir.cwd().readFileAlloc(init.io, rest[0], init.gpa, .limited(edit.max_bytes));
+                        defer init.gpa.free(document);
+                        const changes = try std.json.parseFromSlice([]const edit.Action, init.gpa, document, .{});
+                        defer changes.deinit();
+                        try edit.apply(&s, changes.value);
+                        try out.print("EDIT count={d} graph={d} scenery={d}\n", .{ changes.value.len, s.input.graph_version, s.scenery.rows.len });
+                    },
                     .run, .pace => try advance(&s, cmd, rest),
                     .inspect, .remove => if (rest.len != 0) try resident(&s, cmd, rest, out),
                     .verify => {
@@ -308,6 +333,7 @@ pub fn main(init: std.process.Init) u8 {
 }
 
 test {
+    _ = edit;
     _ = island;
     _ = catalog;
     _ = pack;

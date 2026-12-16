@@ -1,0 +1,174 @@
+//! An edit is a transaction at a tick boundary. Work on the source layers,
+//! settle and validate a replacement, then publish without any fallible work.
+const std = @import("std");
+const park = @import("park");
+const Simulation = @import("simulation.zig").Simulation;
+const Grid = @import("world_grid.zig").Grid;
+const Kind = @import("entities.zig").Kind;
+const terrain = @import("edit_ground.zig");
+const decor = @import("edit_scenery.zig");
+const transport = @import("edit_transport.zig");
+const fence = @import("edit_fence.zig");
+const routes = @import("edit_routes.zig");
+const Scenery = @import("viewer/scenery.zig").Scenery;
+const Map = park.map.Map;
+const Allocator = std.mem.Allocator;
+
+pub const max_actions = 4096;
+pub const max_bytes = 1024 * 1024;
+pub const Axis = fence.Axis;
+pub const Tool = enum {
+    raise,
+    lower,
+    level,
+    smooth,
+    path,
+    road,
+    track,
+    bollard,
+    remove_bollard,
+    remove_path,
+    remove_road,
+    remove_track,
+    bridge_foot,
+    bridge_road,
+    bridge_track,
+    remove_bridge,
+    tree,
+    giant_tree,
+    rock,
+    clear,
+    fence,
+    high_fence,
+    gate,
+    open_gate,
+    close_gate,
+    ungate,
+    remove_fence,
+};
+
+pub const Action = struct {
+    tool: Tool,
+    x: u16,
+    z: u16,
+    width: u16 = 1,
+    depth: u16 = 1,
+    amount: f64 = 1,
+    axis: Axis = .x,
+    length: u16 = 1,
+    shape: u8 = 0,
+    size: u8 = 0,
+};
+
+pub fn apply(s: *Simulation, actions: []const Action) !void {
+    if (actions.len == 0 or actions.len > max_actions) return error.InvalidEditCount;
+    var draft = try Draft.init(s);
+    defer draft.deinit();
+    for (actions) |action| try draft.paint(action);
+    try draft.publish(s);
+}
+
+pub const Draft = struct {
+    grid: Grid,
+    changed: []decor.Change,
+    version: u64,
+
+    pub fn init(s: *Simulation) !Draft {
+        if (s.population == null) return error.CaptureRequired;
+        if (s.input.graph_version >= 1 << 53) return error.GraphVersionOverflow;
+        var g = try Grid.restore(s.allocator, s.input.map);
+        errdefer g.deinit();
+        const changed = try g.arena.allocator().alloc(decor.Change, g.water.len);
+        @memset(changed, .{});
+        return .{ .grid = g, .changed = changed, .version = s.input.graph_version };
+    }
+
+    pub fn deinit(self: *Draft) void {
+        self.grid.deinit();
+        self.* = undefined;
+    }
+
+    pub fn paint(self: *Draft, a: Action) !void {
+        const g = &self.grid;
+        if (a.width == 0 or a.depth == 0 or a.length == 0 or !std.math.isFinite(a.amount)) return error.InvalidEditBounds;
+        switch (a.tool) {
+            inline .raise, .lower, .level, .smooth => |tool| try terrain.apply(g, @field(terrain.Tool, @tagName(tool)), a.x, a.z, a.width, a.depth, a.amount),
+            inline .tree, .giant_tree, .rock, .clear => |tool| try decor.apply(g, self.changed, @field(decor.Tool, @tagName(tool)), a.x, a.z, a.width, a.depth, a.shape, a.size),
+            inline .fence, .high_fence, .gate, .open_gate, .close_gate, .ungate, .remove_fence => |tool| try fence.apply(g, @field(fence.Tool, @tagName(tool)), a.axis, a.x, a.z, a.length),
+            inline else => |tool| try transport.apply(g, @field(transport.Tool, @tagName(tool)), a.x, a.z, a.width, a.depth),
+        }
+    }
+
+    pub fn publish(self: *Draft, s: *Simulation) !void {
+        const a = s.allocator;
+        const old = &park.world.get().map;
+        const g = &self.grid;
+        if (s.input.graph_version != self.version or old.n != g.h.n) return error.StaleEdit;
+        try fence.pruneOpen(g);
+        decor.clearObstructions(g, self.changed, old);
+        var next: Map = undefined;
+        next.init();
+        errdefer next.deinit();
+        const section = try g.bake(a, &next);
+        errdefer a.free(section);
+        try protectResidents(s, old, &next);
+        var placements = Scenery{ .allocator = a, .rows = try decor.rebuild(a, g, self.changed, s.input.seed, s.scenery.rows, old, &next) };
+        errdefer placements.deinit();
+        const scene = try Scenery.encode(a, placements.rows);
+        errdefer a.free(scene);
+        // An imported capture can have a different sample layout. The
+        // comparison excludes just the probes, never the authoritative data.
+        const samples = g.h.probes * @sizeOf(@import("world.zig").Probe);
+        if (std.mem.eql(u8, section[0 .. section.len - samples], s.input.map[0 .. s.input.map.len - samples]) and
+            std.mem.eql(u8, s.input.scenery, scene)) return error.NoChange;
+        // Caches may key on the address of the native map and a revision.
+        // This replacement reuses the address, so all revisions must advance.
+        inline for (.{ "rev", "ground_rev", "cells_rev", "tree_rev", "fence_rev", "region_rev", "road_rev" }) |name|
+            @field(next, name) = @field(old, name) + 1;
+        old.deinit();
+        old.* = next;
+        s.scenery.deinit();
+        s.scenery = placements;
+        if (s.landscape) |prev| prev.deinit(a);
+        s.landscape = .{ .map = section, .scenery = scene };
+        s.input.map = section;
+        s.input.scenery = scene;
+        s.input.graph_version += 1;
+        routes.refresh(&s.population.?, &s.visitors, s.input.graph_version);
+    }
+};
+
+fn protectResidents(s: *Simulation, old: *const Map, next: *const Map) !void {
+    const p = &s.population.?;
+    for (std.enums.values(Kind)) |kind| {
+        for (0..p.registry.slots(kind)) |i| {
+            const e = p.registry.get(p.registry.handle(kind, i) orelse continue).?;
+            if (e.visible) try protect(old, next, e.x, e.z);
+        }
+    }
+    const k = p.herd.kernel;
+    for (k.s_live, 0..) |active, i| {
+        if (active == 0) continue;
+        const stock = k.stockRow(i);
+        try protect(old, next, stock.x, stock.z);
+    }
+}
+
+fn protect(old: *const Map, next: *const Map, x: f64, z: f64) !void {
+    const extent = old.field.cell * @as(f64, @floatFromInt(old.n));
+    if (!(x >= 0 and x < extent and z >= 0 and z < extent)) return;
+    const n: usize = @intCast(old.n);
+    const cx: usize = @intFromFloat(x / old.field.cell);
+    const cz: usize = @intFromFloat(z / old.field.cell);
+    const i = cz * n + cx;
+    const v = cz * (n + 1) + cx;
+    if (old.flags[i] != next.flags[i] or old.tree[i] != next.tree[i] or old.bridge[i] != next.bridge[i] or
+        old.deck[i] != next.deck[i] or old.groundY(x, z) != next.groundY(x, z) or
+        old.fence_h[i] != next.fence_h[i] or old.fence_h[i + n] != next.fence_h[i + n] or
+        old.fence_v[v] != next.fence_v[v] or old.fence_v[v + 1] != next.fence_v[v + 1])
+        return error.OccupiedByResident;
+}
+
+test {
+    _ = @import("edit_test.zig");
+}
