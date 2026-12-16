@@ -120,7 +120,12 @@ Hints for `Suits:` and for the items you add, not assignments. The coordinator r
 
 ## Backlog
 
-Ranked, top first (coordinator, 2026-12-15 19:00 UTC). Ids `item-N` and the older `pool-N` are all one list. Through December 16 the highest issued IDs were `item-70` and `pool-8`. Completed work is indexed in the [area docs](README.md).
+Ranked, top first (coordinator, 2026-12-15 19:00 UTC). Ids `item-N` and the older `pool-N` are all one list. Through December 16 the highest issued IDs were `item-71` and `pool-8`. Completed work is indexed in the [area docs](README.md).
+
+### item-71 · Zig park economy
+State: claimed 2026-12-16 · Codex@cloud-6d6f
+
+Matt requested step 7 of the standalone engine work on December 16. Run the park's books in Zig. Connect construction, revenue, prices, payroll, operating costs and financing to categorized transactions. Check conservation, affordability, time and save/load. Run standalone and game regression checks. Start in `engine/{economy*,finance*,price*,building*,construction*,edit*,world_grid,main,catalog,simulation,format,command*,event*,save*,island*,view*}.zig`, `engine/{viewer,data,examples}/`, `engine/{economy,construction,edit,commands,resources,check,view}.sh`, `engine/README.md`, `docs/zig-engine.md`. Handoff in `docs/handoffs/engine-economy.md`.
 
 ### item-70 · Zig building and construction system
 State: claimed 2026-12-16 · Codex@cloud-6d6f
