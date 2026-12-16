@@ -1,5 +1,5 @@
 //! Standalone checkpoints contain everything needed to resume. Static sections
-//! are copied from the loaded park. Dynamic sections come from the running world.
+//! come from the latest published landscape. Other sections use live tables.
 const std = @import("std");
 const format = @import("format.zig");
 const Clock = @import("clock.zig").Clock;

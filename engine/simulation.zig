@@ -45,7 +45,20 @@ pub fn loadMap(input: format.Capture, alloc: Allocator) !void {
     try world.load(&w.map, input.map, alloc);
 }
 
+/// Runtime replacements for the two initially borrowed landscape sections.
+pub const Landscape = struct {
+    map: []u8,
+    scenery: []u8,
+
+    pub fn deinit(self: Landscape, alloc: Allocator) void {
+        alloc.free(self.map);
+        alloc.free(self.scenery);
+    }
+};
+
 pub const Simulation = struct {
+    allocator: Allocator,
+    landscape: ?Landscape = null,
     input: format.Capture,
     time: clock.Clock,
     visitors: guests.GuestBatch,
@@ -76,6 +89,7 @@ pub const Simulation = struct {
                 return error.InconsistentCatalog;
         }
         return .{
+            .allocator = alloc,
             .input = input,
             .time = input.time,
             .visitors = visitors,
@@ -90,6 +104,7 @@ pub const Simulation = struct {
         if (self.catalog) |*data| data.deinit();
         self.scenery.deinit();
         self.visitors.deinit();
+        if (self.landscape) |data| data.deinit(self.allocator);
     }
 
     pub fn step(self: *Simulation) !void {

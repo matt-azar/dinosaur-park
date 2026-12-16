@@ -51,6 +51,30 @@ pub const Grid = struct {
         return blank(allocator, header);
     }
 
+    /// Make an editable copy of the source layers already validated by
+    /// world.load. The native flags alone cannot recover a fence's health,
+    /// a missing fence, or the manual state of a closed gate.
+    pub fn restore(allocator: Allocator, section: []const u8) !Grid {
+        var in = std.Io.Reader.fixed(section);
+        const h = try in.takeStruct(world.Header, .little);
+        try h.check(section.len);
+        var result = try blank(allocator, h);
+        errdefer result.deinit();
+        const a = result.arena.allocator();
+        try in.readSliceEndian(f32, result.heights, .little);
+        for ([_][]u8{ result.water, result.path, result.road, result.track, result.mid, result.bridge, result.tree, result.bollard, result.built }) |values|
+            @memcpy(values, try in.take(values.len));
+        for ([_][]f32{ result.deck, result.litter, result.cuts, result.hp_h, result.hp_v }) |values|
+            try in.readSliceEndian(f32, values, .little);
+        @memcpy(result.kind_h, try in.take(result.kind_h.len));
+        @memcpy(result.kind_v, try in.take(result.kind_v.len));
+        result.hand = try in.readSliceEndianAlloc(a, i64, h.hand, .little);
+        result.opened = try in.readSliceEndianAlloc(a, i64, h.opened, .little);
+        result.links = try in.readSliceEndianAlloc(a, i32, h.links, .little);
+        if (in.bufferedLen() != h.probes * @sizeOf(world.Probe)) return error.WrongMapLength;
+        return result;
+    }
+
     fn blank(allocator: Allocator, h: world.Header) !Grid {
         var arena = std.heap.ArenaAllocator.init(allocator);
         errdefer arena.deinit();
@@ -166,6 +190,14 @@ test "author all layers and rebuild navigation from a standalone map section" {
     loaded.init();
     defer loaded.deinit();
     try world.load(&loaded, bytes, t.allocator);
+    var copy = try Grid.restore(t.allocator, bytes);
+    defer copy.deinit();
+    var other: park.map.Map = undefined;
+    other.init();
+    defer other.deinit();
+    const encoded = try copy.bake(t.allocator, &other);
+    defer t.allocator.free(encoded);
+    try t.expectEqualSlices(u8, bytes, encoded);
     try t.expectEqual(16, loaded.n);
     try t.expectEqual(1, loaded.flags[0] & park.map.WATER);
     try t.expect(loaded.flags[30] & park.map.PATH != 0);
