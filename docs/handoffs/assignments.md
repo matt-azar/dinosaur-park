@@ -289,7 +289,7 @@ Handoff file: `docs/handoffs/route-keys.md`. Matt, 2026-12-15 18:34 UTC, asked f
 - A Done line in `docs/perf/zig-todo.md`, and a line in `docs/perf/map.md` on the key. Coordinator review from the diffs (native).
 
 ### item-20 · tick spikes when thoughts and arrivals land together
-State: open
+State: claimed 2026-12-15 · Codex@dellpc
 Suits: Grok Build
 
 Matt, 2026-12-15 20:37 UTC: yes (the best of the remaining ports for the 1% low). Handoff file: `docs/handoffs/tick-spikes.md`. Item 5 of `docs/perf/zig-todo.md`. On the showcase, some frames have a `park_sim` tick of 7.6 to 12.6 ms, and `Visitor._stepped` costs about 1 ms a call for arrival work. Find what lands on the same tick: thinking rounds, arrivals, bus loads, end-of-day work. Then spread it over ticks with a per-tick budget, or move it into the guest kernel where pool-5 or pool-6 would move it anyway. The guest kernel is one file, so coordinate through `ACTIVE.md`.
