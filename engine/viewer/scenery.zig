@@ -73,6 +73,19 @@ pub const Scenery = struct {
         return .{ .allocator = allocator, .rows = rows };
     }
 
+    pub fn encode(allocator: Allocator, rows: []const Row) ![]u8 {
+        if (rows.len > max_rows) return error.InvalidSceneryLength;
+        const bytes = try allocator.alloc(u8, 4 + rows.len * @sizeOf(Row));
+        errdefer allocator.free(bytes);
+        var out = std.Io.Writer.fixed(bytes);
+        try out.writeInt(u32, @intCast(rows.len), .little);
+        for (rows) |row| {
+            if (!row.valid()) return error.InvalidSceneryRow;
+            try out.writeStruct(row, .little);
+        }
+        return bytes;
+    }
+
     pub fn deinit(self: *Scenery) void {
         self.allocator.free(self.rows);
         self.* = undefined;
@@ -135,4 +148,17 @@ test "reject wrong counts, trailing data and malformed placements" {
     var empty = try Scenery.init(t.allocator, &.{ 0, 0, 0, 0 });
     defer empty.deinit();
     try t.expectEqual(0, empty.rows.len);
+}
+
+test "the scenery writer restores exact placement bytes and rejects invalid dimensions" {
+    const t = std.testing;
+    const bytes = try placement();
+    var s = try Scenery.init(t.allocator, &bytes);
+    defer s.deinit();
+    const copy = try Scenery.encode(t.allocator, s.rows);
+    defer t.allocator.free(copy);
+    try t.expectEqualSlices(u8, &bytes, copy);
+    var bad = s.rows[0];
+    bad.height = 0;
+    try t.expectError(error.InvalidSceneryRow, Scenery.encode(t.allocator, &.{bad}));
 }

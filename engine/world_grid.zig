@@ -1,0 +1,198 @@
+//! Editable source data for one MAP1. The native map derives its movement
+//! flags, heights, regions, gates and connectivity from these planes.
+const std = @import("std");
+const park = @import("park");
+const world = @import("world.zig");
+const Allocator = std.mem.Allocator;
+
+pub const Grid = struct {
+    arena: std.heap.ArenaAllocator,
+    h: world.Header,
+    heights: []f32,
+    water: []u8,
+    path: []u8,
+    road: []u8,
+    track: []u8,
+    mid: []u8,
+    bridge: []u8,
+    tree: []u8,
+    bollard: []u8,
+    built: []u8,
+    deck: []f32,
+    litter: []f32,
+    cuts: []f32,
+    hp_h: []f32,
+    hp_v: []f32,
+    kind_h: []u8,
+    kind_v: []u8,
+    hand: []const i64 = &.{},
+    opened: []const i64 = &.{},
+    links: []const i32 = &.{},
+
+    pub fn init(allocator: Allocator, n: u32, cell: f64, level: f64) !Grid {
+        if (n == 0 or n > 1024) return error.InvalidMapDimensions;
+        const header: world.Header = .{
+            .n = n,
+            .entrance = -1,
+            .entrance2 = -1,
+            .links = 0,
+            .hand = 0,
+            .opened = 0,
+            .cell = cell,
+            .level = level,
+            .probes = @min(65, n * n),
+            // scripts/world/grounds.gd
+            .block_size = 4,
+            .grow_days = 2,
+            .untidy_from = 0.55,
+            .untidy_full = 0.9,
+        };
+        try header.check(header.byteLength());
+        return blank(allocator, header);
+    }
+
+    fn blank(allocator: Allocator, h: world.Header) !Grid {
+        var arena = std.heap.ArenaAllocator.init(allocator);
+        errdefer arena.deinit();
+        const a = arena.allocator();
+        const cells = h.n * h.n;
+        const edges = h.n * (h.n + 1);
+        var grid: Grid = .{
+            .arena = undefined,
+            .h = h,
+            .heights = try plane(f32, a, (h.n + 1) * (h.n + 1)),
+            .water = try plane(u8, a, cells),
+            .path = try plane(u8, a, cells),
+            .road = try plane(u8, a, cells),
+            .track = try plane(u8, a, cells),
+            .mid = try plane(u8, a, cells),
+            .bridge = try plane(u8, a, cells),
+            .tree = try plane(u8, a, cells),
+            .bollard = try plane(u8, a, cells),
+            .built = try plane(u8, a, cells),
+            .deck = try plane(f32, a, cells),
+            .litter = try plane(f32, a, cells),
+            .cuts = try plane(f32, a, h.blocks() * h.blocks()),
+            .hp_h = try plane(f32, a, edges),
+            .hp_v = try plane(f32, a, edges),
+            .kind_h = try plane(u8, a, edges),
+            .kind_v = try plane(u8, a, edges),
+        };
+        grid.arena = arena;
+        return grid;
+    }
+
+    fn plane(comptime T: type, a: Allocator, count: usize) ![]T {
+        const data = try a.alloc(T, count);
+        @memset(data, 0);
+        return data;
+    }
+
+    pub fn deinit(self: *Grid) void {
+        self.arena.deinit();
+        self.* = undefined;
+    }
+
+    /// Use the game's four-corner water test. The terrain mesh itself
+    /// interpolates the two triangles and can cross sea level inside a cell.
+    pub fn height(self: *const Grid, index: usize) f64 {
+        const step = self.h.n + 1;
+        const i = index + index / self.h.n;
+        const hs = self.heights;
+        return (@as(f64, hs[i]) + hs[i + 1] + hs[i + step] + hs[i + step + 1]) * 0.25;
+    }
+
+    pub fn updateWater(self: *Grid) void {
+        for (self.water, 0..) |*value, index| value.* = @intFromBool(self.height(index) < self.h.level);
+    }
+
+    /// Return a portable section and its settled map. The caller supplies
+    /// an initialized empty destination and owns the returned bytes.
+    pub fn bake(self: *const Grid, allocator: Allocator, map: *park.map.Map) ![]u8 {
+        var h = self.h;
+        if (self.hand.len > self.hp_h.len * 2 or self.opened.len > self.hp_h.len * 2 or
+            self.links.len > self.path.len) return error.InvalidMapHeader;
+        h.hand = @intCast(self.hand.len);
+        h.opened = @intCast(self.opened.len);
+        h.links = @intCast(self.links.len);
+        const bytes = try allocator.alloc(u8, h.byteLength());
+        errdefer allocator.free(bytes);
+        var out = std.Io.Writer.fixed(bytes);
+        try out.writeStruct(h, .little);
+        try out.writeSliceEndian(u32, @ptrCast(self.heights), .little);
+        for ([_][]const u8{ self.water, self.path, self.road, self.track, self.mid, self.bridge, self.tree, self.bollard, self.built }) |values|
+            try out.writeAll(values);
+        for ([_][]const f32{ self.deck, self.litter, self.cuts, self.hp_h, self.hp_v }) |values|
+            try out.writeSliceEndian(u32, @ptrCast(values), .little);
+        try out.writeAll(self.kind_h);
+        try out.writeAll(self.kind_v);
+        try out.writeSliceEndian(i64, self.hand, .little);
+        try out.writeSliceEndian(i64, self.opened, .little);
+        try out.writeSliceEndian(i32, self.links, .little);
+        for (0..h.probes) |i| {
+            const at = i * (self.water.len - 1) / @max(1, h.probes - 1);
+            try out.writeStruct(world.Probe{ .at = @intCast(at), .region = 0, .ground = 0, .road = 0 }, .little);
+        }
+        if (out.buffered().len != bytes.len) return error.WrongMapLength;
+        try world.finish(map, bytes, allocator);
+        return bytes;
+    }
+};
+
+test "author all layers and rebuild navigation from a standalone map section" {
+    const t = std.testing;
+    var g = try Grid.init(t.allocator, 16, 2, 0);
+    defer g.deinit();
+    @memset(g.heights, 3.5);
+    g.heights[0] = -12;
+    g.updateWater();
+    try t.expectEqual(1, g.water[0]);
+    try t.expectEqual(0, g.water[1]);
+    g.path[30] = 1;
+    g.tree[65] = 2;
+    g.hp_h[32] = 100;
+    g.hp_v[35] = 70;
+    g.kind_v[35] = 1;
+    g.h.entrance = 30;
+    g.hand = &.{2 << 12};
+    g.opened = g.hand;
+    g.links = &.{30};
+    var m: park.map.Map = undefined;
+    m.init();
+    defer m.deinit();
+    const bytes = try g.bake(t.allocator, &m);
+    defer t.allocator.free(bytes);
+    var loaded: park.map.Map = undefined;
+    loaded.init();
+    defer loaded.deinit();
+    try world.load(&loaded, bytes, t.allocator);
+    try t.expectEqual(16, loaded.n);
+    try t.expectEqual(1, loaded.flags[0] & park.map.WATER);
+    try t.expect(loaded.flags[30] & park.map.PATH != 0);
+    try t.expectEqual(2, loaded.tree[65]);
+    try t.expectEqual(park.map.FENCE_HIGH, loaded.fence_v[35]);
+    try t.expectEqual(1, loaded.open_h[32]);
+    try t.expectEqualSlices(i32, m.region, loaded.region);
+    try t.expectEqual(3.5, loaded.heightAt(10, 10));
+    try t.expectError(error.MapNotEmpty, g.bake(t.allocator, &m));
+}
+
+fn createAndFree(allocator: Allocator) !void {
+    var grid = try Grid.init(allocator, 16, 2, 0);
+    grid.deinit();
+}
+
+test "new map dimensions, flags, and allocation failures" {
+    const t = std.testing;
+    try t.checkAllAllocationFailures(t.allocator, createAndFree, .{});
+    try t.expectError(error.InvalidMapDimensions, Grid.init(t.allocator, 1025, 2, 0));
+    try t.expectError(error.InvalidCellSize, Grid.init(t.allocator, 128, 0, 0));
+    var g = try Grid.init(t.allocator, 2, 2, 0);
+    defer g.deinit();
+    var map: park.map.Map = undefined;
+    map.init();
+    defer map.deinit();
+    g.path[1] = 255;
+    try t.expectError(error.InvalidMapFlag, g.bake(t.allocator, &map));
+    try t.expect(!map.hasCells());
+}

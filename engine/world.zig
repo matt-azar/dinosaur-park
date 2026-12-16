@@ -6,7 +6,7 @@ const Map = park.map.Map;
 const Floats = park.storage.host.PackedFloat32Array;
 const Reader = std.Io.Reader;
 
-const Header = extern struct {
+pub const Header = extern struct {
     n: u32,
     entrance: i32,
     entrance2: i32,
@@ -21,11 +21,11 @@ const Header = extern struct {
     untidy_from: f64,
     untidy_full: f64,
 
-    fn blocks(h: Header) u32 {
+    pub fn blocks(h: Header) u32 {
         return (h.n + h.block_size - 1) / h.block_size;
     }
 
-    fn check(h: Header, length: usize) !void {
+    pub fn check(h: Header, length: usize) !void {
         if (h.n == 0 or h.n > 1024 or h.block_size == 0 or h.block_size > 1024)
             return error.InvalidMapDimensions;
         const cells = h.n * h.n;
@@ -40,13 +40,19 @@ const Header = extern struct {
         if (!std.math.isFinite(h.level) or !std.math.isFinite(h.grow_days) or h.grow_days <= 0 or !std.math.isFinite(h.untidy_from) or
             !std.math.isFinite(h.untidy_full) or h.untidy_from >= h.untidy_full)
             return error.InvalidMapHeader;
-        const bytes = @sizeOf(Header) + 4 * (h.n + 1) * (h.n + 1) + 17 * cells + 4 * h.blocks() * h.blocks() +
+        if (length != h.byteLength()) return error.WrongMapLength;
+    }
+
+    /// For validated dimensions and counts.
+    pub fn byteLength(h: Header) usize {
+        const cells = h.n * h.n;
+        const edges = h.n * (h.n + 1);
+        return @sizeOf(Header) + 4 * (h.n + 1) * (h.n + 1) + 17 * cells + 4 * h.blocks() * h.blocks() +
             10 * edges + 8 * (h.hand + h.opened) + 4 * h.links + @sizeOf(Probe) * h.probes;
-        if (length != bytes) return error.WrongMapLength;
     }
 };
 
-const Probe = extern struct { at: u32, region: i32, ground: f64, road: f64 };
+pub const Probe = extern struct { at: u32, region: i32, ground: f64, road: f64 };
 
 comptime {
     std.debug.assert(@sizeOf(Header) == 72 and @sizeOf(Probe) == 24);
@@ -102,6 +108,16 @@ fn packedGrid(bytes: []const u8) !Floats {
 /// The caller owns an initialized empty map. No loaded data borrows the
 /// capture or the temporary allocator. A failed probe leaves the map empty.
 pub fn load(m: *Map, bytes: []const u8, alloc: std.mem.Allocator) !void {
+    return read(m, bytes, alloc, false);
+}
+
+/// Only for newly authored sections. Compute and record probes from a fresh
+/// native map after the same validation and rebuild used for saved worlds.
+pub fn finish(m: *Map, bytes: []u8, alloc: std.mem.Allocator) !void {
+    return read(m, bytes, alloc, true);
+}
+
+fn read(m: *Map, bytes: anytype, alloc: std.mem.Allocator, comptime author: bool) !void {
     if (m.hasCells() or m.hasHeights()) return error.MapNotEmpty;
     if (bytes.len < @sizeOf(Header)) return error.WrongMapLength;
     var in = Reader.fixed(bytes);
@@ -173,13 +189,16 @@ pub fn load(m: *Map, bytes: []const u8, alloc: std.mem.Allocator) !void {
     m.regionsStale(h.entrance, h.entrance2, try aligned(i32, a, links));
     m.settle();
 
+    var output = if (author) std.Io.Writer.fixed(bytes[bytes.len - h.probes * @sizeOf(Probe) ..]) else {};
     for (probes[0..h.probes]) |p| {
         const cx = p.at % h.n;
         const cz = p.at / h.n;
         const x = (@as(f64, @floatFromInt(cx)) + 0.25) * h.cell;
         const z = (@as(f64, @floatFromInt(cz)) + 0.75) * h.cell;
-        if (m.regionAt(cx, cz) != p.region or m.groundY(x, z) != p.ground or m.roadY(x, z) != p.road)
-            return error.MapProbeMismatch;
+        const sample = Probe{ .at = p.at, .region = @intCast(m.regionAt(cx, cz)), .ground = m.groundY(x, z), .road = m.roadY(x, z) };
+        if (author) {
+            try output.writeStruct(sample, .little);
+        } else if (!std.meta.eql(p, sample)) return error.MapProbeMismatch;
     }
 }
 
