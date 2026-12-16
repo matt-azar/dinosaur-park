@@ -33,7 +33,7 @@ const Report = struct {
     vertical: f64 = 0,
 
     fn check(self: *Report, rig: *const Rig, sp: Species, speed: f64, slope: f64, palette: []data.Mat4) !void {
-        // One plane with 6% cross grade and 8% forward grade. Translate
+        // A 6% cross grade and 8% forward grade at unit slope. Translate
         // the trial to the center so both directions stay on this plane.
         var map: park.map.Map = undefined;
         map.init();
@@ -82,6 +82,52 @@ const Report = struct {
         self.cases += 1;
     }
 };
+
+// A steep track in the showcase used to fold both forelegs under a
+// ceratopsian. Open mid-stride on a 35% grade, then cross the camera's
+// foot placement boundary. The animal should keep its footing and the
+// hips should return to the uncorrected clip without a jump.
+fn hillside(rig: *const Rig, sp: Species, grade: f32, palette: []data.Mat4) !void {
+    var map: park.map.Map = undefined;
+    map.init();
+    defer map.deinit();
+    const h = 32 * grade;
+    map.field = .{ .n = 1, .cell = 64, .heights = &.{ -h, -h, h, h } };
+    var row = park.animals.defaultDino();
+    row.number = 2;
+    row.walk = sp.walk_speed;
+    row.speed = 0.8 * row.walk;
+    row.z = 1;
+    var input: dino.Input = .{ .dino = &row, .size = sp.scale, .scale = sp.scale, .map = &map };
+    var state: dino.State = .{};
+    const height = rig.hip * sp.scale;
+    const steps: usize = @intFromFloat(@ceil(60 * 3 * height / row.speed));
+    var previous: ?f32 = null;
+    for (0..steps + 48) |frame| {
+        input.near = frame < steps;
+        input.dt = if (frame == 0) 0 else 1.0 / 60.0;
+        const z: f32 = @floatCast(row.speed * @as(f64, @floatFromInt(frame)) / 60);
+        input.position = .{ 32, grade * z, 32 + z };
+        rig.sample(&state, input, palette);
+        const hip = point(rig, palette, input, 0)[1] - input.position[1];
+        if (previous) |last| try t.expect(@abs(hip - last) < 0.025 * height);
+        previous = hip;
+        if (!input.near) continue;
+        const head = point(rig, palette, input, @intCast(rig.tracks.bones[3]));
+        try t.expect(head[1] - map.roadY(head[0], head[2]) > 0.5 * height);
+        for (rig.legs) |leg| {
+            if (@mod(state.clock.phase / tau + leg.offset, 1) > 0.63) continue;
+            const foot = point(rig, palette, input, leg.foot);
+            const knee = point(rig, palette, input, leg.shin);
+            const thigh = point(rig, palette, input, leg.thigh);
+            const angle_cos = geo.dot(geo.unit(geo.sub(thigh, knee)), geo.unit(geo.sub(foot, knee)));
+            try t.expect(angle_cos < @cos(std.math.degreesToRadians(@as(f32, 70))));
+            const gap = foot[1] - map.roadY(foot[0], foot[2]) - leg.sole * sp.scale;
+            try t.expect(@abs(gap) < 0.025 * height);
+        }
+    }
+    try t.expectEqual(0, state.planted);
+}
 
 fn actions(rig: *const Rig, sp: Species, palette: []data.Mat4) !void {
     var state: dino.State = .{};
@@ -135,10 +181,11 @@ fn actions(rig: *const Rig, sp: Species, palette: []data.Mat4) !void {
     try t.expectEqualSlices(data.Mat4, palette, paused[0..palette.len]);
 }
 
-test "dinosaur rigs keep every foot planted over level ground and both 10 percent grades" {
+test "dinosaur rigs keep their footing on level ground and 10 and 35 percent grades" {
     const roster = try std.json.parseFromSlice(Roster, t.allocator, @import("../catalog.zig").source, .{ .ignore_unknown_fields = true });
     defer roster.deinit();
     var report: Report = .{};
+    var steep: Report = .{};
     for (roster.value.species) |sp| {
         var arena = std.heap.ArenaAllocator.init(t.allocator);
         defer arena.deinit();
@@ -152,6 +199,10 @@ test "dinosaur rigs keep every foot planted over level ground and both 10 percen
         try actions(&rig, sp, palette);
 
         const walk = sp.walk_speed;
+        for ([_]f64{ -1, 1 }) |sign| {
+            try hillside(&rig, sp, @floatCast(0.35 * sign), palette);
+            try steep.check(&rig, sp, 0.8 * walk, 3.5 * sign, palette);
+        }
         for ([_]f64{ 0, 1, -1 }) |slope| {
             for ([_]f64{ -@max(0.6, walk * 0.35), -0.5 * walk, 0.5 * walk, walk, sp.run_speed }) |speed|
                 try report.check(&rig, sp, speed, slope, palette);
@@ -177,4 +228,5 @@ test "dinosaur rigs keep every foot planted over level ground and both 10 percen
     std.debug.print("DINO GAIT {d} rigs, {d} cases, max horizontal {d:.3} mm, vertical {d:.3} mm\n", .{
         roster.value.species.len, report.cases, report.horizontal * 1000, report.vertical * 1000,
     });
+    std.debug.print("DINO SLOPE {d} cross-slope cases and {d} uphill/downhill transitions\n", .{ steep.cases, 2 * roster.value.species.len });
 }

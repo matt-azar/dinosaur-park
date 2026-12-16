@@ -112,12 +112,21 @@ pub const Joint = struct {
     rotation: Quat = identity,
     scale: f32 = 1,
 
+    pub fn point(self: Joint, v: Vec) Vec {
+        return geo.add(self.position, rotate(self.rotation, geo.mul(v, self.scale)));
+    }
+
     pub fn child(parent: Joint, local: Joint) Joint {
         return .{
-            .position = geo.add(parent.position, rotate(parent.rotation, geo.mul(local.position, parent.scale))),
+            .position = parent.point(local.position),
             .rotation = unit(mul(parent.rotation, local.rotation)),
             .scale = parent.scale * local.scale,
         };
+    }
+
+    pub fn turn(self: *Joint, pivot: Vec, q: Quat) void {
+        self.position = geo.add(pivot, rotate(q, geo.sub(self.position, pivot)));
+        self.rotation = mul(q, self.rotation);
     }
 
     pub fn skin(joint: Joint, inverse_bind: data.Mat4) data.Mat4 {

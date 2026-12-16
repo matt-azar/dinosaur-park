@@ -130,6 +130,7 @@ pub const State = struct {
     glance_s: f64 = 0,
     fence: [2]f32 = @splat(0),
     planted: f64 = 0,
+    slope: Vec = @splat(0), // local grades across and ahead (X, Z), blend weight (Y)
     contacts: [4]Contact = @splat(.{}),
 };
 
@@ -164,6 +165,7 @@ pub const Rig = struct {
     legs: []const Leg,
     hip: f64,
     neck: Vec,
+    tail_tip: Vec, // in the last tail bone's coordinates
     walk_stride: f64,
     walk: *const data.Clip,
     run: *const data.Clip,
@@ -275,8 +277,16 @@ pub const Rig = struct {
         forward = geo.unit(forward);
         var neck: Vec = undefined;
         for (&neck, tracks.bones[1..4]) |*x, id| x.* = geo.dot(geo.sub(global[@intCast(id)].position, root), forward);
+        // Every park dinosaur faces +Z. The tail can extend over a meter
+        // beyond its last joint, so sample the end of the mesh itself.
+        const end: usize = @intCast(tracks.bones[8]);
+        var tip = global[end].position;
+        for (model.vertices) |v| if (v.position[2] < tip[2]) {
+            tip = v.position;
+        };
         return .{
             .profile = profile,
+            .tail_tip = @import("bounds.zig").point(bones[end].inverse_bind, tip),
             .bones = bones,
             .local = local,
             .legs = legs,
@@ -398,9 +408,10 @@ pub const Rig = struct {
         const fade = (dt + settle) / 0.4;
         state.planted += std.math.clamp(contact - state.planted, -fade, fade);
         if (state.planted > 0 and action != .dead) {
-            self.plant(state, in, &p, joints);
+            self.plant(state, in, &p, joints, dt + settle);
         } else {
             state.contacts = @splat(.{});
+            state.slope = @splat(0);
         }
         for (self.bones, joints, out[0..self.bones.len]) |bone, j, *m| m.* = j.skin(bone.inverse_bind);
     }
@@ -432,9 +443,46 @@ pub const Rig = struct {
         }
     }
 
+    /// On a steep hill the shoulders may be much higher or lower than
+    /// the pelvis. Measure along the torso at rest so stepping a front
+    /// foot across a ridge doesn't pitch the whole animal back and forth.
+    fn followSlope(self: *const Rig, state: *State, in: Input, grade: Vec, dt: f64) void {
+        const yaw: f32 = @floatCast(in.heading);
+        const pos = in.position;
+        const size: f32 = @floatCast(in.size);
+        var slope = geo.local(@splat(0), -yaw, grade);
+        if (self.legs.len > 2) {
+            const span = self.local[self.legs[2].thigh].position[2] * size;
+            const front = geo.local(pos, yaw, .{ 0, 0, span });
+            if (span > 0.01) slope[2] = (in.floor(front[0], front[2]) - in.floor(pos[0], pos[2])) / span;
+        }
+        slope = limit(slope, 0.42);
+        // Keep the authored gait on normal grades. Ease onto a steeper
+        // slope as the animal crosses a ridge or turns across the hill.
+        const follow: f32 = @floatCast(smooth(0.11, 0.22, math.length(slope)));
+        slope = geo.mul(.{ slope[0], 1, slope[2] }, follow);
+        state.slope = geo.add(state.slope, geo.mul(geo.sub(slope, state.slope), @floatCast(1 - @exp(-10 * dt))));
+    }
+
+    /// Keep a long tail from following the chest into the ground.
+    fn liftTail(self: *const Rig, in: Input, joints: []Joint, amount: f32) void {
+        const tail = self.tracks.bones[5..];
+        const base = joints[@intCast(tail[0])].position;
+        const tip = joints[@intCast(tail[3])].point(self.tail_tip);
+        const size: f32 = @floatCast(in.size);
+        const at = geo.local(in.position, @floatCast(in.heading), geo.mul(tip, size));
+        const clearance: f32 = @floatCast(0.06 * self.hip);
+        const rise = (in.floor(at[0], at[2]) - at[1]) / size + clearance;
+        if (rise <= 0) return;
+        const delta = geo.sub(tip, base);
+        const lift = @min(math.length(delta) * 0.35, rise) * amount;
+        const counter = math.fromTo(delta, geo.add(delta, .{ 0, lift, 0 }));
+        for (tail) |id| joints[@intCast(id)].turn(base, counter);
+    }
+
     /// DinoFeet.plant after the base pose. A contact belongs to one cycle
     /// in world space. A skipped swing or a reverse step can never reuse it.
-    fn plant(self: *const Rig, state: *State, in: Input, p: *const pose.Pose, joints: []Joint) void {
+    fn plant(self: *const Rig, state: *State, in: Input, p: *const pose.Pose, joints: []Joint, dt: f64) void {
         const fade = smooth(0, 1, state.planted);
         const size: f32 = @floatCast(in.size);
         const yaw: f32 = @floatCast(in.heading);
@@ -443,16 +491,35 @@ pub const Rig = struct {
         const pos = in.position;
         const dx = in.floor(pos[0] + e, pos[2]) - in.floor(pos[0] - e, pos[2]);
         const dz = in.floor(pos[0], pos[2] + e) - in.floor(pos[0], pos[2] - e);
-        const grade = limit(geo.mul(.{ dx, 0, dz }, 0.5 / e), 0.3);
+        const measured = geo.mul(.{ dx, 0, dz }, 0.5 / e);
+        const grade = limit(measured, 0.3);
         const normal = geo.local(@splat(0), -yaw, .{ -grade[0], 1, -grade[2] });
         const tilt = math.fromTo(.{ 0, 1, 0 }, normal);
-        const drop: f32 = @floatCast(@min(0.12, math.length(grade) * 0.9) * self.hip * fade);
-        for (joints) |*j| j.position[1] -= drop;
+        self.followSlope(state, in, measured, dt);
+        const amount = state.slope[1];
+        const drop: f32 = @floatCast(@min(0.12, math.length(grade) * 0.9) * self.hip * fade * (1 - amount * 0.4));
+        // Keep the clip's ankle targets in place while turning the body
+        // about the hips. Each leg then solves from its new socket.
+        var feet: [4]Joint = undefined;
+        var thigh_y: [4]f32 = undefined;
+        const origin = joints[0].position;
+        const rotation = math.slerp(math.identity, math.fromTo(.{ 0, 1, 0 }, .{ -state.slope[0], 1, -state.slope[2] }), fade);
+        for (self.legs, 0..) |leg, k| {
+            feet[k] = joints[leg.foot];
+            feet[k].position[1] -= drop;
+            thigh_y[k] = joints[leg.thigh].position[1];
+        }
+        for (joints) |*j| {
+            if (amount > 0) j.turn(origin, rotation);
+            j.position[1] -= drop;
+        }
+
+        if (amount > 0) self.liftTail(in, joints, amount * @as(f32, @floatCast(fade)));
 
         const duty = 0.63 - 0.19 * p.running;
-        for (self.legs, state.contacts[0..self.legs.len]) |leg, *c| {
+        for (self.legs, state.contacts[0..self.legs.len], 0..) |leg, *c, k| {
             const ankle = &joints[leg.foot];
-            const at = geo.local(pos, yaw, geo.mul(ankle.position, size));
+            const at = geo.local(pos, yaw, geo.mul(feet[k].position, size));
             const cycles = state.clock.phase / tau + leg.offset;
             const step = @floor(cycles);
             const phase = cycles - step;
@@ -475,7 +542,10 @@ pub const Rig = struct {
                 if (beyond >= 0.25) c.step = null;
                 goal = geo.add(goal, geo.mul(c.release, @floatCast(weight)));
             }
-            const rise = std.math.clamp(in.floor(goal[0], goal[2]) - pos[1], -0.28 * height, 0.28 * height);
+            // The reach limit is relative to this leg's share of the
+            // climb. A single limit above the pelvis buries the uphill toes.
+            const incline = if (amount > 0) (joints[leg.thigh].position[1] + drop - thigh_y[k]) * size else 0;
+            const rise = std.math.clamp(in.floor(goal[0], goal[2]) - pos[1], incline - 0.28 * height, incline + 0.28 * height);
             const sole = pos[1] + leg.sole * size;
             const lift = @max(0, at[1] + drop * size - sole) * (1 - p.striding * contact);
             goal[1] = @floatCast(sole + rise + lift);
@@ -483,7 +553,7 @@ pub const Rig = struct {
             const target = geo.local(@splat(0), -yaw, geo.mul(geo.sub(goal, pos), 1 / size));
             math.reach(&joints[leg.thigh], &joints[leg.shin], ankle, target);
             const angle = (1 + (contact - 1) * p.striding) * fade;
-            ankle.rotation = math.mul(math.slerp(math.identity, tilt, angle), ankle.rotation);
+            ankle.rotation = math.mul(math.slerp(math.identity, tilt, angle), feet[k].rotation);
         }
     }
 };
