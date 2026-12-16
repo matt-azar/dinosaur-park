@@ -163,7 +163,7 @@ Needs: gpu
 Add a reproducible benchmark in engine/view.zig, use real elapsed time, full models, active simulation and the HUD. Report resolution, driver, memory, average fps, slow frames and pictures from a fixed showcase route on dellpc. Check the same build on a real display. Record in engine-benchmark.md. See [the feature inventory](../engine-parity.md).
 
 ### item-98 · engine: daylight sky and distant haze
-State: open
+State: claimed 2026-12-16 · Codex@dellpc
 Needs: gpu
 
 Replace the flat sky in engine/viewer with the painted daylight palette and match distant haze. Inspect before and after from showcase cameras and rerun the live benchmark. Record in engine-sky.md. See [the feature inventory](../engine-parity.md).
