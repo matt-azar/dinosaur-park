@@ -385,7 +385,7 @@ titletest    | --title --titletest
 titleweb     | --title --asweb --titletest             | TITLETEST PASS
 terraintest  | --terraintest
 nativetest   | --nativetest
-nativeshow   | --showcase --nativetest                 | NATIVETEST PASS
+nativeshow   | --showcase --nativetest --checkroutes   | NATIVETEST PASS
 refuse       | REFUSE --demo --nativestale
 ticktest     | --demo --ticktest
 tickrates    | SAME 30 144 --demo --speed=4 --ticks=4000

@@ -35,7 +35,8 @@ func _check(ok: bool, what: String) -> void:
 
 ## --showcase --nativetest --routefingerprint: compare builds on the same
 ## ordered pairs before any map edits. Include a run at the API weight cap.
-func _route_fingerprints() -> bool:
+func _route_fingerprints(verify := false) -> bool:
+	var rows := PackedStringArray()
 	var park_map: ParkMap = Game.map
 	park_map.ensure_regions()
 	var land: PackedInt32Array = park_map.region_cells.get(park_map.region_largest, PackedInt32Array())
@@ -62,9 +63,14 @@ func _route_fingerprints() -> bool:
 				found += 1
 			digest.update(PackedInt64Array([path.size(), kernel.route_expanded()]).to_byte_array())
 			digest.update(path.to_byte_array())
-		print("ROUTES %s %d/300 %s" % [kind, found, digest.finish().hex_encode()])
+		var row := "ROUTES %s %d/300 %s" % [kind, found, digest.finish().hex_encode()]
+		print(row)
+		rows.append(row)
 		if found == 0:
 			return false
+	if verify:
+		var expected := FileAccess.get_file_as_string("res://tools/test/fixtures/showcase-routes.txt")
+		return "\n".join(rows) == expected.strip_edges().replace("\r\n", "\n")
 	return true
 
 
@@ -73,6 +79,8 @@ func _process(_delta: float) -> void:
 	if OS.get_cmdline_user_args().has("--routefingerprint"):
 		get_tree().quit(0 if _route_fingerprints() else 1)
 		return
+	if OS.get_cmdline_user_args().has("--checkroutes"):
+		_check(_route_fingerprints(true), "all 1,500 showcase paths and expansion counts match the fixture")
 	var core: Object = Native.core()
 	_check(core != null and int(core.call("version")) == Native.CORE, "the library is loaded and its core is version %d" % Native.CORE)
 	var k: Object = Native.make("MapKernel", Terrain.KERNEL)
