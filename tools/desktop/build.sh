@@ -30,6 +30,7 @@ native/build.sh linux windows macos
 mkdir -p export/desktop
 touch export/.gdignore   # Godot must not import what is exported
 "$GODOT" --headless --path . --import >/dev/null 2>&1
+"$GODOT" --headless --path . --script tools/licenses.gd -- export/desktop/LICENSES.txt
 for p in "${only[@]}"; do
 	case $p in
 		linux) preset=Linux; out=export/desktop/linux/DinosaurPark.x86_64 ;;
@@ -41,6 +42,12 @@ for p in "${only[@]}"; do
 	mkdir -p "$(dirname "$out")"
 	"$GODOT" --headless --path . --export-release "$preset" "$out" >"export/desktop/$p.log" 2>&1 \
 		|| { grep -E "ERROR|error" "export/desktop/$p.log" >&2; echo "The $preset export failed (export/desktop/$p.log)." >&2; exit 1; }
+	if [ "$p" = macos ]; then
+		# Keep the notice beside the signed app, outside its bundle.
+		zip -qj "$out" export/desktop/LICENSES.txt
+	else
+		cp export/desktop/LICENSES.txt "$(dirname "$out")/"
+	fi
 	if [ "$p" = linux ]; then
 		dir=$(dirname "$out")
 		install -m 755 tools/desktop/DinosaurPark.sh "$dir/"

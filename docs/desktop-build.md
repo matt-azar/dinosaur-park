@@ -11,6 +11,10 @@ Matt asked for a full desktop build on his itch.io page on 2026-12-13, with Linu
 - The script puts a `.gdignore` in `export/` so Godot never imports what was exported (the browser build's `index.png` would otherwise become a project resource).
 - Export templates: the desktop templates for the Godot `tools/setup.sh` installs (`GODOT_VERSION=4.7-stable`; that binary's `godot --version` is `4.7.stable.official...`), in `~/.local/share/godot/export_templates/4.7.stable/` (the folder is named after `godot --version` up to "stable", so a newer Godot needs its own; `tools/desktop/build.sh`): `linux_release.x86_64`, `windows_release_x86_64.exe` (and `_console.exe`), `macos.zip`, `version.txt`. On 2026-12-13 only those members were fetched from `Godot_v4.7.2-stable_export_templates.tpz` on the godotengine/godot releases page by HTTP range requests (190 MB of the file's 1.28 GB), each checked against the archive's CRC. That build was made with a Godot 4.7.2 (folder `4.7.2.stable`). The Godot `tools/setup.sh` installs is 4.7-stable: its templates come from `Godot_v4.7-stable_export_templates.tpz` and go in `4.7.stable`.
 
+## License notices
+
+For item-48 (Matt, 2026-12-16 UTC), the build runs `tools/licenses.gd` with the exporting Godot. Keep `LICENSES.txt` beside the Linux and Windows executables and beside the signed app in the macOS zip. Compare with `unzip -p export/desktop/DinosaurPark-macos.zip LICENSES.txt | cmp - export/desktop/linux/LICENSES.txt`. The presets also include `assets/licenses/credits.txt` for the [Credits tab](main-menu.md#credits-and-licenses).
+
 ## Linux launcher
 
 Since 2026-12-14 the Linux build includes a [Play action](https://itch.io/docs/itch/integrating/manifest-actions.html) in `.itch.toml`. The itch app starts `DinosaurPark.sh`. For a manual install, keep the extracted files together and run `./DinosaurPark.sh` from the game folder. The launcher passes arguments unchanged, so put game flags after `--`, for example `./DinosaurPark.sh -- --demo`.

@@ -76,12 +76,14 @@ cat > "$tmp/bin/exporter" <<'EOF'
 #!/usr/bin/env bash
 case $4 in
 	--import) exit 0 ;;
+	--script) [[ $5 == tools/licenses.gd ]] && echo "Test notices" > "$7" ;;
 	--export-release) cp "$(dirname "$0")/godot" "$6" ;;
 	*) exit 1 ;;
 esac
 EOF
 chmod +x "$tmp/bin/exporter"
 if ! "$build/tools/desktop/build.sh" --only linux "$tmp/bin/exporter" ||
+	! grep -Fxq "Test notices" "$linux/LICENSES.txt" ||
 	! grep -Fxq '[[actions]]' "$linux/.itch.toml" ||
 	! grep -Fxq 'name = "play"' "$linux/.itch.toml" ||
 	! grep -Fxq 'path = "DinosaurPark.sh"' "$linux/.itch.toml"; then

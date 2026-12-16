@@ -17,6 +17,7 @@ mkdir -p export/web
 touch export/.gdignore   # Godot must not import what is exported
 native/build.sh web
 "$GODOT" --headless --path . --import
+"$GODOT" --headless --path . --script tools/licenses.gd -- export/web/LICENSES.txt
 "$GODOT" --headless --path . --export-release Web export/web/index.html
 # Game flags in the address: index.html?args=--demo%20--speed=4
 sed -i 's|const GODOT_CONFIG = {"args":\[\]|const __a = new URLSearchParams(location.search).get("args"); const GODOT_CONFIG = {"args": __a ? ["--"].concat(__a.split(" ")) : []|' export/web/index.html
