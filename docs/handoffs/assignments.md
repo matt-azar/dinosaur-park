@@ -180,6 +180,18 @@ Matt, 2026-12-15 22:14 UTC: "More carnivores and rifle rounds on Last Patrol. Wh
 - Balance by a few headless runs (`--missionbot` if it plays `cull`, or seeded runs): the counts and rounds are your choices, under Choices made. Update the "Three reserve missions" section of `docs/concepts/game-modes.md`.
 Files: `scripts/missions.gd`, `scripts/mission_herd.gd`, the kit code only for the parameter, `scripts/mission_test.gd`, the doc. Tests: import, quick tier, `missiontest`. Handoff: a clear commit message is enough if it stays one or two commits.
 
+### item-41 · a sick dinosaur that a ranger can treat stays off the screen
+State: open
+
+Matt, 2026-12-16 01:01 UTC: "If a dinosaur is sick and there's a ranger to treat it, it doesn't have to pop up on the screen." Now `Manager` posts a "Treat <name>" advice card while no ranger is on the way yet (`scripts/manager.gd`, the sick branch near line 485; it skips only once `Staff.ranger_for` has one), and the illness itself may post or speak (`Events._roll_illness`, `dave_sick` in `scripts/speech.gd`). New rule: when a ranger can reach the animal (rangers employed and `ranger_reaches`), the illness is a quiet note in the Notifications window only, with no card, no pop-up and no spoken line, and a ranger takes the job on his own. Check that rangers do pick up sick animals unasked; if they only go when told, make a free ranger go, in a commit of its own. The card stays when nobody can treat it (no rangers, none can reach it, a gate in the way), and for a death. Files: `scripts/manager.gd`, `scripts/events.gd`, `scripts/staff.gd` only for the pickup, `scripts/manager_test.gd`. Tests: import, quick tier, `managertest`. `TICKS` before and after only if the ranger pickup changes. A clear commit message is enough.
+
+### item-42 · the sequoia's crown higher and fuller
+State: open
+Needs: fal (only if a new reference or mesh is needed)
+Suits: Codex
+
+Matt, 2026-12-16 01:01 UTC: "The crown of the sequoia sits too low on its trunk. The crown should also be thicker. The way it looks now seems more like what it should look like when slightly overgrazed." The sequoia is codex-25's third giant (`tools/environment/foliage.py`, `prompts.json`, `docs/art-direction.md`, `docs/handoffs/living-paleoart.md` item 27). Raise the crown to sit high on a long clear trunk, as a mature giant sequoia's does, and make it dense and full. Keep the browsed and dying looks clearly thinner than the healthy one (`docs/concepts/reserve.md`, trees browsed to death), and keep its near, far and baked views matching. Within the art caps (about $24.74 of $50 spent per `living-paleoart.md`; log any spend there). Before and after shots from above and at walking height, `--rendercount` and `framecost` within noise. Tests: repeat bake, import, quick tier, `scenerytest`. Handoff: a section in `docs/handoffs/living-paleoart.md` is enough.
+
 ### item-35 · a Dinosaur Park boot screen instead of Godot's
 State: done 2026-12-15 (last work commit 031a49a) · Codex@dellpc
 Suits: Codex
@@ -206,6 +218,19 @@ Needs: gpu
 Suits: Codex
 
 Matt, 2026-12-15 23:22 UTC: "After the roads are widened, have an agent fix anything in the Showcase park that needs to be adjusted to look good with the new roads." This is his approval to edit `assets/parks/showcase.json` for this. Start from item-33's Left (what its loader left narrow or odd in the showcase). Make every road four wide where the park allows, and fix what the wider roads crowd or cut: bends and junctions, bridges and overpasses, bus stops, gates, buildings facing roads, paths and crossings, trees and scenery at the verges. Keep the layout and character he built (no new attractions, no moved exhibits beyond what the roads force), and keep it free of storyline progress (his standing rule, `docs/main-menu.md`). Work the way `docs/main-menu.md` describes for the showcase, in game or by a script, and save it as an ordinary save. Before and after shots of the whole park from above and of each changed spot at walking height, on `dellpc` under `gpu.lock`. Put them in `~/Videos/dinopark-playtest/<your name>/showcase-roads/` there, and list them in the handoff. Tests: quick tier plus `run_all.sh -k "^(titletest|titleweb|slotweb|nativeshow|threadguests|menutest) "`, and `--asweb --showcase --speed=4 --simtest=8000` must print `LEDGER PASS` and no deaths. Do not rebuild the browser zip. Handoff: `docs/handoffs/showcase-roads.md`. Added by the coordinator.
+
+### item-43 · more variety in the ordinary trees
+State: open
+Needs: gpu (shots and frame cost on `dellpc`), fal (within the caps)
+Suits: Codex
+
+Matt, 2026-12-16 01:01 UTC: "More variety in trees." What there is: conifer, cycad and broadleaf kinds with their variants, the three giants, and codex-26's Italian cypress and weeping willow (`docs/handoffs/living-paleoart.md` item 28, `tools/environment/README.md`). Add more kinds and more variation within a kind (height, crown shape, lean, color by season and place), so a forest reads as many trees, in the Living Paleoart style and true to the island's climate and period. Mix them sensibly by ground and height (wet lowland, dry slope, near the tree line), and by what the tree brush and new islands place. Keep them working everywhere trees do: the near merged chunks, the far camera-facing views (`INSTANCE_CUSTOM.x` variant and baked views), browsing and overgrazing, felling in survival, giant-tree rules. Hold the draw calls and frame cost on Low and Medium (`--rendercount`, `framecost`, a benchmark walk shot before and after on `dellpc` under `gpu.lock`). Within the art caps (about $24.74 of $50 spent; log spend in `living-paleoart.md`, stop at the cap). `scripts/world/park_visuals.gd` may be claimed (item-21): check `ACTIVE.md`. Tests: repeat bake, import, quick tier, `scenerytest`, `terraintest`, the full suite. Handoff: `docs/handoffs/tree-variety.md`.
+
+### item-44 · tour track that turns smoothly
+State: waiting on item-33 (it holds `park_map.gd` and refits the road bend code)
+Suits: Grok Build
+
+Matt, 2026-12-16 01:01 UTC: "The Safari Tour tracks need work. They look ugly when they're not placed in a straight line." Tour track is two cells wide (`docs/concepts/movement.md`, tour track): its ruts follow the cells (the way code's `other` bits), so turns and diagonals show steps and corners. Make track turn and run on the diagonal in smooth curves, drawn and driven, through the same bend code roads use (`bendCode`, `isBend`, `bend_center` in `native/src/ground.zig` and `ParkMap`, as item-33 leaves it), with the track's own width and radius as parameters, not a second curve system (`docs/principles.md` principle 7). The tour jeeps follow the curve (`track_point`, `tour_route`). Cover track bridges, crossings with roads and paths, and junctions or loops the player can build. Old parks' track gets the curves on load with nothing stored, as roads do. Shots before and after of a turn, an S-bend, a diagonal run and a loop, from above and from a jeep. Tests: import, quick tier, `movetest`, `bridgetest`, the tour tests (`docs/testing-flags.md`), the full suite. `TICKS` before and after (jeeps drive a new line): coordinator review from the diffs. Handoff: `docs/handoffs/track-curves.md`.
 
 ### item-29 · Ask Dave: a full update and improvement pass
 State: done 2026-12-15 (last work commit 034ca2f7) · Codex@cloud-2df1
