@@ -105,7 +105,7 @@ pub fn onShow(s: *const Simulation, species: u16) bool {
     const herd = &s.population.?.herd;
     const data = s.catalog.?.data();
     for (herd.kernel.d_live, 0..) |live, i| {
-        if (live != 0 and arrivals.speciesIndex(data, herd.plans[i].growth) == species and construction.exhibited(s, i)) return true;
+        if (live != 0 and arrivals.speciesIndex(data, herd.plans[i].growth) == species and @import("exhibits.zig").onDisplay(s, i)) return true;
     }
     return false;
 }
@@ -373,16 +373,16 @@ fn watch(s: *Simulation) void {
     const m = &s.visits.market;
     const data = s.catalog.?.data();
     const herd = &s.population.?.herd;
-    // Poll once per game second. Only already running parks need to
-    // prime the news archive on their first look.
-    const announce = m.known or s.time.tick <= HZ;
+    // Rebuild mascot popularity from the same weighted looks as display cards.
+    m.watching = @splat(0);
     var n: usize = 0;
     m.displayed = @splat(0);
     for (herd.kernel.d_live, 0..) |live, i| {
-        if (live == 0 or !construction.exhibited(s, i)) continue;
+        if (live == 0 or !@import("exhibits.zig").onDisplay(s, i)) continue;
         const species = arrivals.speciesIndex(data, herd.plans[i].growth) orelse continue;
         _ = @import("visitor_viewing.zig").mark(&m.displayed, species);
-        if (@import("visitor_viewing.zig").mark(&m.shown, species) and announce) headline(s, .species, .{ .kind = .species, .index = species });
+        if (s.visits.exhibits.watch(i, @intFromFloat(herd.kernel.dinoRow(i).number))) |obs| m.watching[species] += obs.total[0];
+        if (@import("visitor_viewing.zig").mark(&m.shown, species)) headline(s, .species, .{ .kind = .species, .index = species });
     }
     for (m.displayed) |word| n += @popCount(word);
     var boards: usize = 0;
@@ -394,13 +394,12 @@ fn watch(s: *Simulation) void {
         const word = &m.opened[lot.kind / 64];
         if (word.* & mask != 0) continue;
         word.* |= mask;
-        if (announce) headline(s, .attraction, .{ .kind = .building, .index = lot.kind });
+        headline(s, .attraction, .{ .kind = .building, .index = lot.kind });
     }
     // Guest opinions enter as the same normalized 0..1 quantity as demand.
     const reviews = if (s.visits.stats.recent_count > 0) 6 * (5 * s.visits.stats.recent_rating - 3) else 0;
     m.target = std.math.clamp(50 + reviews + 1.5 * @as(f64, @floatFromInt(@min(10, n))) + @as(f64, @floatFromInt(@min(5, boards))), 10, 90);
     m.known = true;
-    for (m.watching[0..data.species.len]) |*v| v.* *= 0.99;
 }
 
 pub fn advance(s: *Simulation) !void {
@@ -408,6 +407,7 @@ pub fn advance(s: *Simulation) !void {
     const now = s.time.tick;
     const days = economy.dayTicks(s.catalog.?.data());
     const market = &s.visits.market;
+    @import("visitor_viewing.zig").witness(s);
     if (now % days == 0) try morning(s, days);
     if (now % HZ == 0 and (market.known or s.buildings.open or s.population.?.herd.slots > 0 or s.buildings.rows.items.len > 0)) watch(s);
     const dt = 1 / @as(f64, @floatFromInt(days));

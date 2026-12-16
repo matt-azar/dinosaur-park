@@ -21,7 +21,7 @@ pub fn vantage(s: *const Simulation, lot: u32) ?Entry {
 }
 
 pub fn sight(s: *const Simulation, p: *const Party, at: i32, lot: u32) ?viewing.Sight {
-    return viewing.observe(s.catalog.?.data(), &s.population.?.herd, at, vantage(s, lot), p.seen, p.members[0].taste);
+    return viewing.preview(s, at, vantage(s, lot), p.seen, p.members[0].taste);
 }
 
 pub fn prepare(s: *Simulation) !void {

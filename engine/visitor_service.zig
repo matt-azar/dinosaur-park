@@ -15,6 +15,8 @@ const catalog = @import("catalog.zig");
 const Party = records.Party;
 const Entry = @import("building_records.zig").Entry;
 const HZ = @import("clock.zig").HZ;
+const decks = @import("decks.zig");
+const flights = @import("attractions.zig");
 
 fn bit(i: usize) u8 {
     return @as(u8, 1) << @intCast(i);
@@ -29,20 +31,7 @@ pub fn idle(s: *Simulation, p: *Party, delay: u32) void {
 }
 
 pub fn watch(s: *Simulation, p: *Party, at: i32, lot: u32, seconds: f64) void {
-    const sight = decisions.sight(s, p, at, lot) orelse return;
-    const before = p.seen;
-    s.visits.market.watching[sight.species] += seconds * @as(f64, @floatFromInt(p.size));
-    if (viewing.mark(&p.seen, sight.species)) {
-        s.visits.stats.views += 1;
-        s.events.emit(.{ .kind = .sighting, .tick = s.time.tick, .subject = p.leader(), .value = sight.number, .detail = s.catalog.?.data().species[sight.species].id });
-    }
-    for (p.people()) |*m| {
-        var view = sight;
-        view.learner = m.taste == .learner;
-        const excitement = m.mood.excitement;
-        const score = viewing.excite(excitement, before, view, seconds);
-        m.mood.watch(score - excitement, p.observed());
-    }
+    viewing.watchParty(s, p, at, lot, seconds);
 }
 
 pub fn arrived(s: *Simulation, p: *Party) !void {
@@ -130,7 +119,8 @@ fn capacity(b: *const catalog.Building) u32 {
     return switch (b.kind) {
         .tour => 6,
         .resort, .attraction => 24,
-        .viewing, .tower, .dome_entrance, .play => 15,
+        .viewing => 6,
+        .tower, .dome_entrance, .play => 15,
         else => @max(5, 2 * @as(u32, b.size[0]) * b.size[1]),
     };
 }
@@ -151,7 +141,7 @@ fn ready(s: *Simulation, p: *Party, load: *records.Load, e: Entry) bool {
     const b = e.definition(s.catalog.?.data());
     if (p.goal.service == .room and p.lodging == 0 and load.rooms >= b.rooms) return false;
     if (b.kind == .tour) return @import("vehicle_travel.zig").canBoard(s, e.id, p.size);
-    if (b.balloon) |balloon| return load.parties < balloon.parties;
+    if (b.balloon) |balloon| return load.parties < balloon.parties and flights.canBoard(s, e.id);
     return load.busy + p.size <= capacity(b);
 }
 
@@ -215,13 +205,18 @@ pub fn serve(s: *Simulation, p: *Party, index: usize) !void {
     const ride = p.goal.service == .tour or b.balloon != null;
     if (p.goal.service == .tour) v.stats.tours += 1;
     p.phase = if (ride) .riding else .serving;
-    p.due = now + @as(u32, @intFromFloat(@ceil(HZ * duration)));
+    p.due = if (b.balloon != null)
+        flights.board(s, e.id)
+    else if (p.goal.service == .view)
+        now + decks.visitTicks(s, e.id, duration, p.size)
+    else
+        now + @as(u64, @intFromFloat(@ceil(HZ * duration)));
     const indoors = switch (b.kind) {
         .shop => p.goal.service == .meal or p.goal.service == .bladder or p.goal.service == .souvenir,
-        .resort, .clinic, .dome_entrance, .tower, .attraction, .tour => true,
+        .resort, .clinic, .viewing, .dome_entrance, .tower, .attraction, .tour => true,
         else => false,
     };
-    people.mode(s, p, if (ride) g.S_RIDE else g.S_USE, duration, indoors);
+    people.mode(s, p, if (ride) g.S_RIDE else g.S_USE, @as(f64, @floatFromInt(p.due - now)) / HZ, indoors);
     if (p.goal.service == .tour) {
         if (sale.amount != 0) {
             std.debug.assert(sale.spent[0] * p.size == sale.amount);
@@ -238,7 +233,9 @@ pub fn finish(s: *Simulation, p: *Party) void {
             if (p.served & bit(i) == 0) continue;
             const r = m.row(&s.visitors);
             const service = p.goal.service;
+            const studied = m.mood.used(.museum);
             m.mood.service(service);
+            if (service == .museum and !studied and m.taste == .learner) m.mood.excitement = @min(1.2, m.mood.excitement + 0.15);
             switch (service) {
                 .hunger, .thirst => {
                     r[if (service == .hunger) g.HUNGER else g.THIRST] = 0;

@@ -9,15 +9,18 @@ const records = @import("visitor_records.zig");
 const Allocator = std.mem.Allocator;
 const Simulation = @import("simulation.zig").Simulation;
 
-pub const Incident = enum { rowdy, robbed, mauled, unsafe, ill, death, met_owner, saw_guard, treated, no_help, sick_dino, dead_dino, saw_wild };
+pub const Incident = enum { rowdy, robbed, mauled, unsafe, ill, death, met_owner, saw_guard, treated, no_help, sick_dino, dead_dino, saw_wild, unhappy_dino };
 
 pub const Memory = struct {
     incidents: u16 = 0,
     scenery: u8 = 0,
     play: u8 = 0,
     shows: u8 = 0,
-    last_show: u64 = 0,
-    last_animal: u32 = 0,
+    moments: [8]Moment = @splat(.{}),
+    obscured: f64 = 0,
+    clear: f64 = 0,
+    fear: f64 = 0,
+
     flop: bool = false,
     wealthy: bool = false,
     saw_kill: bool = false,
@@ -26,6 +29,21 @@ pub const Memory = struct {
     dirt: f64 = 0,
     scruff: f64 = 0,
     pests: f64 = 0,
+
+    pub const Moment = struct { number: u32 = 0, tick: u64 = 0 };
+
+    pub fn recent(self: *const Memory, serial: u32, now: u64) bool {
+        for (self.moments) |moment| {
+            if (moment.tick == 0 or now - moment.tick >= 90 * @import("clock.zig").HZ) break;
+            if (moment.number == serial) return true;
+        }
+        return false;
+    }
+
+    pub fn remember(self: *Memory, serial: u32, now: u64) void {
+        std.mem.copyBackwards(Moment, self.moments[1..], self.moments[0 .. self.moments.len - 1]);
+        self.moments[0] = .{ .number = serial, .tick = now };
+    }
 
     pub fn saw(self: *const Memory, what: Incident) bool {
         return self.incidents & (@as(u16, 1) << @backingInt(what)) != 0;
@@ -36,8 +54,13 @@ pub const Memory = struct {
 
     fn validate(self: *const Memory, tick: u64) !void {
         if (self.incidents >> std.enums.values(Incident).len != 0 or self.scenery > 15 or self.play > 3 or self.shows > 15 or
-            self.last_show > tick or self.dirt < 0 or self.dirt > 1 or self.scruff < 0 or self.scruff > 1 or self.pests < 0 or self.pests > 1)
+            self.obscured < 0 or self.clear < 0 or self.fear < 0 or self.fear > 1 or self.dirt < 0 or self.dirt > 1 or self.scruff < 0 or self.scruff > 1 or self.pests < 0 or self.pests > 1)
             return error.InvalidGuestMemory;
+        var last = tick;
+        for (self.moments) |moment| {
+            if (moment.tick > last) return error.InvalidGuestMemory;
+            last = moment.tick;
+        }
     }
 
     pub fn satisfied(self: *const Memory, data: *const @import("catalog.zig").Data, p: *const records.Party, m: *const records.Person) bool {
@@ -242,6 +265,9 @@ pub const Report = struct {
         if (count == 0) return list;
         const p = s.parts;
         list.add(.dinosaurs, 5 * (0.45 - p.dinosaurs), 0.2);
+        const loss = 5 * (0.45 - p.dinosaurs);
+        if (loss > 0.2 and 20 * s.said(.hidden_dino) >= s.count) list.add(.hidden, 0.6 * loss, 0);
+        if (loss > 0.2 and 20 * s.said(.unhappy_dino) >= s.count) list.add(.unhappy, 0.4 * loss, 0);
         list.add(.amenities, 5 * (0.2 - p.amenities), 0.2);
         list.add(.value, 5 * (0.1 - p.value), 0.2);
         list.add(.safety, -5 * p.safety, 0.1);
@@ -290,6 +316,8 @@ pub const Report = struct {
 
 pub const Problem = enum {
     dinosaurs,
+    hidden,
+    unhappy,
     amenities,
     value,
     safety,
@@ -308,6 +336,8 @@ pub const Problem = enum {
 
     pub fn remedy(p: Problem) []const u8 {
         return switch (p) {
+            .hidden => "Thin trees between paths and feeding sites or build a tower.",
+            .unhappy => "Check which animals lack room, food or company.",
             .dinosaurs => "Run paths within 40 m of more species and add viewing platforms.",
             .amenities => "Space food, drinks, toilets and seats every 60 to 80 m.",
             .value => "Check admission and shop prices against what guests see.",

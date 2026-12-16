@@ -11,6 +11,8 @@ const Taste = arrivals.Taste;
 const Vector3 = park.storage.host.Vector3;
 const HZ = @import("clock.zig").HZ;
 const sp = park.spatial;
+const Simulation = @import("simulation.zig").Simulation;
+const exhibits = @import("exhibits.zig");
 
 pub const Sight = struct {
     species: u16, // catalog index
@@ -57,11 +59,11 @@ const Vantage = struct {
     seconds: f64 = 6, // mean of a three to nine second path stop
 };
 
-fn point(x: f64, y: f64, z: f64) Vector3 {
+pub fn point(x: f64, y: f64, z: f64) Vector3 {
     return .{ .x = @floatCast(x), .y = @floatCast(y), .z = @floatCast(z) };
 }
 
-fn vantage(m: *const park.map.Map, data: *const catalog.Data, cell: i32, venue: ?buildings.Entry) ?Vantage {
+fn vantage(m: *const park.map.Map, data: *const catalog.Data, cell: i32, venue: ?buildings.Entry, world: ?*const Simulation) ?Vantage {
     if (cell < 0 or cell >= m.n * m.n) return null;
     const at = m.cellCenter(@mod(cell, m.n), @divTrunc(cell, m.n));
     const walker: Vantage = .{ .origin = point(at.x, at.y, at.z) };
@@ -71,7 +73,15 @@ fn vantage(m: *const park.map.Map, data: *const catalog.Data, cell: i32, venue: 
     // A platform enhances its adjoining path. A tour's viewpoint travels
     // with the party. A dome's view terms belong to its ticket entrance.
     const v = switch (b.kind) {
-        .viewing => return .{ .origin = walker.origin, .bonus = 2, .seconds = walker.seconds + 4 },
+        .viewing => {
+            var platform = Vantage{ .origin = walker.origin, .bonus = 2, .seconds = 10 };
+            if (world) |s| {
+                const center = @import("decks.zig").Frame.init(s, e).origin;
+                const site: i32 = @intCast(m.index(e.site.x, e.site.z));
+                platform.origin = point(center[0], center[1] + (s.deckHeight(site) orelse 0), center[2]);
+            }
+            return platform;
+        },
         .tour => return .{ .origin = walker.origin, .bonus = 2 },
         .tower, .attraction => b.view orelse return null,
         .dome => (data.buildingById("dome_entrance") orelse return null).view orelse return null,
@@ -81,7 +91,7 @@ fn vantage(m: *const park.map.Map, data: *const catalog.Data, cell: i32, venue: 
     if (@as(i64, e.site.x) + w > m.n or @as(i64, e.site.z) + d > m.n) return null;
     const x = m.cellSize() * (@as(f64, @floatFromInt(e.site.x)) + 0.5 * @as(f64, @floatFromInt(w)));
     const z = m.cellSize() * (@as(f64, @floatFromInt(e.site.z)) + 0.5 * @as(f64, @floatFromInt(d)));
-    const height = if (b.balloon) |ride| ride.altitude else v.height;
+    const height = if (b.balloon) |ride| ride.altitude else if (world) |s| s.deckHeight(@intCast(m.index(e.site.x, e.site.z))) orelse v.height else v.height;
     return .{ .origin = point(x, m.heightAt(x, z) + height, z), .range = v.range, .bonus = v.bonus, .seconds = v.time };
 }
 
@@ -101,6 +111,23 @@ const heads = std.StaticStringMap(f64).initComptime(.{
     .{ "thescelosaur", 1.8566835 },
     .{ "tyrannosaur", 4.315084 },
 });
+
+pub fn headPoint(data: *const catalog.Data, herd: *const dinos.DinoBatch, slot: usize) ?Vector3 {
+    const d = herd.kernel.dinoRow(slot);
+    const p = &herd.plans[slot];
+    const index = arrivals.speciesIndex(data, p.growth) orelse return null;
+    const head = heads.get(data.species[index].model) orelse return null;
+    var target = point(d.x, d.y, d.z);
+    target.y += @floatCast(0.8 * head * p.growth.scale * p.growth.build * (0.4 + 0.6 * d.growth));
+    return target;
+}
+
+pub fn appearance(herd: *const dinos.DinoBatch, slot: usize) f64 {
+    const animal = &herd.plans[slot].wild;
+    var factor = if (animal.foray >= 0) 1.6 else showing(herd.kernel.dinoRow(slot));
+    if (animal.comfort < 0.35) factor *= 0.7;
+    return factor;
+}
 
 // Dinosaur.SHOW, including states recorded in imported DIN1 rows.
 fn showing(d: *const park.animals.Dino) f64 {
@@ -126,15 +153,18 @@ fn showing(d: *const park.animals.Dino) f64 {
 /// views from the supplied cell. A platform or tour doubles its gain.
 /// Prefer a new species, then the strongest view for this party's taste.
 pub fn observe(data: *const catalog.Data, herd: *const dinos.DinoBatch, cell: i32, venue: ?buildings.Entry, seen: [4]u64, taste: Taste) ?Sight {
+    return bestSight(null, data, herd, cell, venue, seen, taste);
+}
+
+pub fn preview(s: *const Simulation, cell: i32, venue: ?buildings.Entry, seen: [4]u64, taste: Taste) ?Sight {
+    return bestSight(s, s.catalog.?.data(), &s.population.?.herd, cell, venue, seen, taste);
+}
+
+fn bestSight(world: ?*const Simulation, data: *const catalog.Data, herd: *const dinos.DinoBatch, cell: i32, venue: ?buildings.Entry, seen: [4]u64, taste: Taste) ?Sight {
     const m = &park.world.get().map;
     if (m.regions_dirty) return null;
-    const v = vantage(m, data, cell, venue) orelse return null;
-    const diet: [2]f64 = switch (taste) {
-        .nature => .{ 0.85, 1.25 },
-        .thrill => .{ 1.35, 0.85 },
-        .family => .{ 0.95, 1.05 },
-        .learner => .{ 1, 1 },
-    };
+    const v = vantage(m, data, cell, venue, world) orelse return null;
+    const diet = dietWeights(taste);
     var eye = v.origin;
     eye.y += 1.6;
     const k = herd.kernel;
@@ -155,19 +185,18 @@ pub fn observe(data: *const catalog.Data, herd: *const dinos.DinoBatch, cell: i3
         const dist: f64 = @as(f32, @sqrt(x * x + y * y + z * z));
         if (dist >= v.range) continue;
         const p = &herd.plans[id];
-        const c = m.cellOf(d.x, d.z);
-        // A swimmer belongs to its bank. Open water itself has no region.
-        const region = if (m.isWater(c.x, c.z))
-            (if (p.home >= 0 and p.home < m.n * m.n) m.region[@intCast(p.home)] else -1)
-        else
-            m.regionAt(c.x, c.z);
-        if (!m.isExhibit(region)) continue;
+        const region = exhibits.regionOf(herd, id);
+        if (region < 0) continue;
+        if (world) |s| {
+            const card = s.visits.exhibits.card(region) orelse continue;
+            if (!card.on_display) continue;
+        }
         const species = arrivals.speciesIndex(data, p.growth) orelse continue;
         const fresh = !has(seen, species);
         if (best_new and !fresh) continue;
         const s = &data.species[species];
         const wow = arrivals.wow(s, d);
-        const show = showing(d);
+        const show = appearance(herd, id);
         // Even an unobstructed ray must reach the native seen threshold
         // and be able to improve on the current choice.
         const potential = wow * (1 - dist / v.range) * show;
@@ -211,6 +240,186 @@ pub fn observe(data: *const catalog.Data, herd: *const dinos.DinoBatch, cell: i3
     }
     if (best) |*result| result.reward = excite(0, seen, result.*, v.seconds);
     return best;
+}
+
+const records = @import("visitor_records.zig");
+const Party = records.Party;
+const Person = records.Person;
+const Memory = @import("visitor_feedback.zig").Memory;
+const g = park.guests;
+
+/// Choosing a destination uses its expected view. While actually watching,
+/// use the gondola, deck, jeep, bus or walker's current position.
+fn location(s: *Simulation, p: *const Party, at: i32, lot: u32) ?Vantage {
+    const data = s.catalog.?.data();
+    const venue = @import("visitor_decisions.zig").vantage(s, lot);
+    const row = p.members[0].row(&s.visitors);
+    if (lot != 0 and p.goal.service == .view and !@import("decks.zig").watching(s, p)) return null;
+    var v = vantage(&park.world.get().map, data, at, venue, s) orelse return null;
+    if (venue) |b| {
+        const def = b.definition(data);
+        if (def.balloon != null) {
+            const pos = @import("attractions.zig").balloonPosition(s, lot) orelse return null;
+            v.origin = point(pos[0], pos[1], pos[2]);
+            return v;
+        }
+        if (def.kind != .tour) return v;
+    }
+    v.origin = point(row[g.SX], row[g.SY], row[g.SZ]);
+    if (row[g.STATE] == g.S_RIDE) v.bonus = 2;
+    return v;
+}
+
+fn ceiling(p: *const Party, n: *const Memory) f64 {
+    const extra: f64 = @floatFromInt(@min(3, p.observed() -| 1));
+    return 1.2 * (0.55 + 0.15 * extra) * (if (n.upset) @as(f64, 0.8) else 1);
+}
+
+fn reward(p: *const Party, person: *Person, n: *const Memory, gain: f64) void {
+    person.mood.excitement = @max(person.mood.excitement, @min(ceiling(p, n), person.mood.excitement + gain));
+}
+
+fn moment(p: *const Party, person: *Person, n: *Memory, serial: u32, kind: exhibits.Show, tick: u64) void {
+    if (n.recent(serial, tick)) return;
+    n.remember(serial, tick);
+    const i = @backingInt(kind);
+    const base = [_]f64{ 0.14, 0.09, 0.08, 0.08 };
+    const interest: [4]f64 = switch (person.taste) {
+        .thrill => .{ 1.6, 1, 0.8, 0.7 },
+        .nature => .{ 0.6, 1.3, 1.5, 1.3 },
+        .family => .{ 0.6, 1.2, 1.2, 1.6 },
+        .learner => @splat(1.1),
+    };
+    const bit = @as(u8, 1) << @intCast(i);
+    const repeat: f64 = if (n.shows & bit != 0) 0.35 else 1;
+    n.shows |= bit;
+    reward(p, person, n, base[i] * interest[i] * repeat);
+}
+
+/// One native line of sight per animal for a party. All animals contribute
+/// to the exhibit card even if another species was more exciting. Apply
+/// individual taste only to the reward, never to the measured line of sight.
+pub fn watchParty(s: *Simulation, p: *Party, at: i32, lot: u32, seconds: f64) void {
+    const v = location(s, p, at, lot) orelse return;
+    const map = &park.world.get().map;
+    const herd = &s.population.?.herd;
+    const data = s.catalog.?.data();
+    const size: f64 = @floatFromInt(p.size);
+    var eye = v.origin;
+    eye.y += 1.6;
+    var view = park.guests.ExhibitView{
+        .origin = v.origin,
+        .eye = eye,
+        .range = v.range,
+        .seconds = seconds * size,
+        .carn = 1,
+        .herb = 1,
+        .ignore = 0,
+        .hidden_sight = 0.35,
+        .kill_sight = 0.5,
+        .obscured = 0,
+        .clear = 0,
+    };
+    var meat: f64 = 0;
+    var near = herd.kernel.index.near(eye.x, eye.z, v.range);
+    while (near.next()) |entry| {
+        if (entry.kind() != sp.DINO) continue;
+        const id = entry.row();
+        if (id >= herd.slots or herd.kernel.d_live[id] == 0) continue;
+        const d = herd.kernel.dinoRow(id);
+        const c = s.visits.exhibits.card(exhibits.regionOf(herd, id)) orelse continue;
+        if (!c.on_display or d.number > std.math.maxInt(u32)) continue;
+        const serial: u32 = @intFromFloat(d.number);
+        const plan = &herd.plans[id];
+        const species = arrivals.speciesIndex(data, plan.growth) orelse continue;
+        const def = &data.species[species];
+        const head = heads.get(def.model) orelse continue;
+        const height = 0.8 * head * plan.growth.scale * plan.growth.build * (0.4 + 0.6 * d.growth);
+        const show = exhibits.spectacle(herd, id);
+        var flags: u32 = if (plan.wild.comfort < 0.35) 8 else 0;
+        if (show) |what| flags |= (@as(u32, @backingInt(what)) + 1) << 4;
+        const args = [5]f64{ 0, arrivals.wow(def, d), appearance(herd, id), height, @floatFromInt(flags) };
+        var scratch = park.animals.Watch{};
+        const observation = s.visits.exhibits.watch(id, serial) orelse &scratch;
+        const before = view.gain;
+        const code = view.look(map, id, d, observation, point(d.x, d.y, d.z), &args);
+        if (d.has(sp.CARNIVORE)) meat += view.gain - before;
+        if (code == 0) continue;
+        const first = code & 4 != 0 and mark(&p.seen, species);
+        if (first) {
+            s.visits.stats.views += 1;
+            s.events.emit(.{ .kind = .sighting, .tick = s.time.tick, .subject = p.leader(), .value = serial, .detail = def.id });
+        }
+        for (p.people()) |*person| {
+            const n = s.visits.feedback.note(person.handle.index);
+            if (code & 1 != 0) n.record(.dead_dino);
+            if (code & 2 != 0) n.record(.sick_dino);
+            if (code & 8 != 0) n.record(.unhappy_dino);
+            if (first and person.taste == .learner) reward(p, person, n, 0.05);
+            if (code & 0x70 != 0) moment(p, person, n, serial, show.?, s.time.tick);
+        }
+    }
+    for (p.people()) |*person| {
+        const n = s.visits.feedback.note(person.handle.index);
+        n.obscured += view.obscured / size;
+        n.clear += view.clear / size;
+        const prefs = dietWeights(person.taste);
+        const gain = prefs[0] * meat + prefs[1] * (view.gain - meat);
+        const room = @max(0, 1 - person.mood.excitement / ceiling(p, n));
+        reward(p, person, n, 0.012 * gain * v.bonus * seconds * room);
+    }
+}
+
+/// A kill is an instant, unlike a hunt. The guests have already moved and
+/// the wildlife phase has published this tick's kill positions.
+pub fn witness(s: *Simulation) void {
+    if (s.visits.parties.items.len == 0) return;
+    const herd = &s.population.?.herd;
+    const map = &park.world.get().map;
+    for (herd.kernel.d_live, 0..) |live, id| {
+        if (live == 0) continue;
+        const w = &herd.plans[id].wild;
+        if (w.killed_tick != s.time.tick or w.killed_tick == 0 or !exhibits.onDisplay(s, id)) continue;
+        const d = herd.kernel.dinoRow(id);
+        const target = point(w.kill_x, map.heightAt(w.kill_x, w.kill_z) + 1, w.kill_z);
+        for (s.visits.parties.items) |*p| {
+            if (p.phase == .assisted or p.exiting()) continue;
+            const row = p.members[0].row(&s.visitors);
+            const post = (p.phase == .serving or p.phase == .riding) and (p.goal.service == .view or p.goal.service == .tour);
+            if (!post and row[g.STATE] != g.S_RIDE and g.int(row[g.FLAGS]) & g.HIDDEN != 0) continue;
+            const v = location(s, p, @import("visitor_people.zig").cell(s, p), if (post) p.goal.lot else 0) orelse continue;
+            const dx = target.x - v.origin.x;
+            const dy = target.y - v.origin.y;
+            const dz = target.z - v.origin.z;
+            if (dx * dx + dy * dy + dz * dz > v.range * v.range) continue;
+            var eye = v.origin;
+            eye.y += 1.6;
+            if (map.sight(eye, target) < 0.5) continue;
+            for (p.people()) |*person| {
+                const n = s.visits.feedback.note(person.handle.index);
+                switch (person.taste) {
+                    .thrill => {
+                        n.saw_kill = true;
+                        reward(p, person, n, 0.2);
+                    },
+                    .nature, .family => {
+                        n.upset = true;
+                        person.mood.excitement = @max(0, person.mood.excitement - 0.25);
+                    },
+                    .learner => moment(p, person, n, @intFromFloat(d.number), .hunt, s.time.tick),
+                }
+            }
+        }
+    }
+}
+
+fn dietWeights(taste: Taste) [2]f64 {
+    return switch (taste) {
+        .nature => .{ 0.85, 1.25 },
+        .thrill => .{ 1.35, 0.85 },
+        .family => .{ 0.95, 1.05 },
+        .learner => .{ 1, 1 },
+    };
 }
 
 const t = std.testing;

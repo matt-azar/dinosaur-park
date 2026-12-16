@@ -368,7 +368,7 @@ const Animal = struct {
 
 const extra_draw = rules.extra_draw;
 
-pub fn countExhibits(data: *const Data, herd: *const dinos.DinoBatch, result: *Demand) void {
+pub fn countExhibits(data: *const Data, herd: *const dinos.DinoBatch, cards: ?*const @import("exhibits.zig").State, result: *Demand) void {
     if (herd.slots == 0) return;
     const map = &park.world.get().map;
     map.settle();
@@ -380,14 +380,9 @@ pub fn countExhibits(data: *const Data, herd: *const dinos.DinoBatch, result: *D
         if (d.has(park.spatial.DEAD)) continue;
         const plan = &herd.plans[id];
         const species = speciesIndex(data, plan.growth) orelse continue;
-        const c = map.cellOf(d.x, d.z);
-        // Swimmers belong to the bank of their exhibit.
-        const region = if (map.isWater(c.x, c.z))
-            (if (plan.home >= 0) map.region[@intCast(plan.home)] else -1)
-        else
-            map.regionAt(c.x, c.z);
-        const visible = !d.has(park.spatial.CARRIED) and map.isExhibit(region);
-        rows[n] = .{ .id = @intCast(id), .species = species, .region = if (visible) region else -1, .value = 0 };
+        const region = @import("exhibits.zig").regionOf(herd, id);
+        const quality = if (cards) |table| (if (table.card(region)) |c| c.draw() else @as(f64, 0)) else 1;
+        rows[n] = .{ .id = @intCast(id), .species = species, .region = if (quality > 0) region else -1, .value = quality };
         n += 1;
     }
 
@@ -399,7 +394,7 @@ pub fn countExhibits(data: *const Data, herd: *const dinos.DinoBatch, result: *D
     for (rows[0..n]) |a| {
         if (a.region >= 0) {
             var entry = a;
-            entry.value = wowWithBuzz(&data.species[a.species], herd.kernel.dinoRow(a.id), buzz[a.species]);
+            entry.value *= wowWithBuzz(&data.species[a.species], herd.kernel.dinoRow(a.id), buzz[a.species]);
             rows[result.displayed] = entry;
             result.displayed += 1;
         }
@@ -429,7 +424,7 @@ pub fn countExhibits(data: *const Data, herd: *const dinos.DinoBatch, result: *D
 /// Base draw before marketing and weather. Prices and reviews change the rate only.
 pub fn demand(data: *const Data, prices: *const Prices, herd: *const dinos.DinoBatch, gates: u8, rating: ?f64) Demand {
     var result: Demand = .{};
-    countExhibits(data, herd, &result);
+    countExhibits(data, herd, null, &result);
     return scale(data, prices, gates, rating, 1, result);
 }
 

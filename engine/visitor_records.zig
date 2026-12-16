@@ -198,6 +198,7 @@ pub const Visits = struct {
     stats: Summary = .{},
     market: @import("marketing.zig").State = .{},
     feedback: @import("visitor_feedback.zig").Feedback = .{},
+    exhibits: @import("exhibits.zig").State = .{},
     exposure: @import("visitor_weather.zig").Exposure = .{},
     parties: std.ArrayList(Party) = .empty,
     litter: std.ArrayList(Litter) = .empty,
@@ -208,6 +209,7 @@ pub const Visits = struct {
     revision: u64 = 0,
 
     pub fn deinit(self: *Visits, a: Allocator) void {
+        self.exhibits.deinit(a);
         self.exposure.deinit(a);
         self.feedback.deinit(a);
         self.graph.deinit(a);
@@ -219,7 +221,7 @@ pub const Visits = struct {
         self.* = .{};
     }
     pub fn modified(self: *const Visits) bool {
-        return self.market.known or self.stats.sequence != 0 or self.stats.credit != 0 or self.venues.items.len != 0;
+        return self.exhibits.rows.items.len != 0 or self.market.known or self.stats.sequence != 0 or self.stats.credit != 0 or self.venues.items.len != 0;
     }
     pub fn party(self: *const Visits, id: u32) ?*Party {
         var lo: usize = 0;
@@ -280,6 +282,7 @@ pub const Visits = struct {
             try codec.put(w, self.market);
         }
         try self.feedback.write(w);
+        try self.exhibits.write(w);
         try self.exposure.write(w);
     }
 
@@ -348,6 +351,7 @@ pub const Visits = struct {
         if (result.feedback.rating()) |recent| {
             if (result.stats.recent_count != result.feedback.count or result.stats.recent_rating != recent) return error.InvalidFeedback;
         }
+        try result.exhibits.read(a, &r, now, revision);
         try result.exposure.read(a, &r, used);
         return result;
     }

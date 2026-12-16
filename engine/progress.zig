@@ -74,7 +74,7 @@ pub const Report = struct {
         for (herd.kernel.d_live, 0..) |live, i| {
             if (live == 0 or herd.kernel.dinoRow(i).has(park.spatial.DEAD)) continue;
             report.alive += 1;
-            if (!@import("construction.zig").exhibited(s, i)) continue;
+            if (!@import("exhibits.zig").onDisplay(s, i)) continue;
             if (@import("visitor_arrivals.zig").speciesIndex(data, herd.plans[i].growth)) |species| seen.set(species);
         }
         report.species = @intCast(seen.count());

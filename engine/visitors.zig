@@ -62,11 +62,18 @@ fn tickParty(s: *Simulation, p: *Party, i: usize, code: u16) !bool {
     const now = s.time.tick;
     const watching = (now + p.id) % HZ == 0;
     if (watching) s.visits.exposure.think(s, p);
-    if (p.phase == .transit or p.phase == .assisted) return false;
+    if (p.phase == .assisted) return false;
+    if (p.phase == .transit) {
+        if (watching) {
+            service.watch(s, p, people.cell(s, p), 0, 1);
+            people.rate(s, p);
+        }
+        return false;
+    }
     const changed = p.revision != s.input.graph_version;
     if (watching) {
         switch (p.phase) {
-            .walking, .queuing => service.watch(s, p, people.cell(s, p), 0, 0.35),
+            .walking, .queuing, .choosing => service.watch(s, p, people.cell(s, p), 0, 1),
             .serving, .riding => if (p.goal.service == .view or p.goal.service == .tour) service.watch(s, p, if (p.goal.service == .tour) people.cell(s, p) else p.goal.cell, p.goal.lot, 1),
             else => {},
         }
@@ -127,6 +134,7 @@ fn tickParty(s: *Simulation, p: *Party, i: usize, code: u16) !bool {
 }
 
 pub fn step(s: *Simulation, events: *Events) !usize {
+    try s.visits.exhibits.update(s);
     try people.litter(s, events.needs.items());
     const v = &s.visits;
     var routes: usize = 0;
@@ -178,6 +186,7 @@ pub fn inspect(s: *const Simulation, out: *std.Io.Writer) !void {
     const data = s.catalog.?.data();
     try @import("marketing.zig").inspect(s, d, out);
     try @import("visitor_feedback.zig").inspect(s, out);
+    try v.exhibits.inspect(out);
     for (v.venues.items) |lot| {
         const e = s.buildings.get(lot.id) orelse return error.NoSuchBuilding;
         try out.print("VENUE id={d} type={s} uses={d} refused={d} income={d} queues={d} items={d}\n", .{

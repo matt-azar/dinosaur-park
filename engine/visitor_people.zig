@@ -23,7 +23,7 @@ pub fn report(s: *const Simulation) arrival.Demand {
     }
     const data = s.catalog.?.data();
     var d: arrival.Demand = .{};
-    arrival.countExhibits(data, &s.population.?.herd, &d);
+    arrival.countExhibits(data, &s.population.?.herd, &s.visits.exhibits, &d);
     d = arrival.scale(data, &s.economy.?.prices, gates, s.visits.rating(), @import("marketing.zig").drawFactor(s), d);
     d.storm_factor = (s.forecast orelse @import("visitor_weather.zig").forecast(s)).arrivalFactor();
     d.rate *= d.storm_factor;

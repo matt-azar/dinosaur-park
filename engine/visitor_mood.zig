@@ -65,6 +65,9 @@ pub const Thought = enum(u8) {
     played,
     treated,
     robbed,
+    hidden_dino,
+    unhappy_dino,
+    escape,
 };
 
 pub fn flag(thought: Thought) u64 {
@@ -231,6 +234,9 @@ pub const Mood = struct {
             r.score += 0.03;
             r.reasons |= flag(.saw_guard);
         }
+        if (n.obscured > 8 and n.obscured > n.clear) r.reasons |= flag(.hidden_dino);
+        if (n.saw(.unhappy_dino)) r.reasons |= flag(.unhappy_dino);
+        r.deduct(0.8 * n.fear, .escape);
         if (n.saw(.rowdy)) r.deduct(0.06, .rowdy_guest);
         if (n.saw(.robbed)) r.deduct(0.06, .robbed);
         if (n.saw(.unsafe)) r.deduct(0.05, .unsafe);

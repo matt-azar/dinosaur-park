@@ -333,3 +333,62 @@ test "a storm changes demand, shelter choice and exposure without charging for r
     try t.expectEqual(purse, p.purse);
     try f.check();
 }
+
+test "campaign debits, half-day ramp, stop, mascot and launch survive a restart" {
+    var f = try Fixture.init();
+    defer f.deinit();
+    const s = &f.s;
+    const m = &s.visits.market;
+    const market = @import("marketing.zig");
+    const now = s.time.tick;
+    const day = @import("economy.zig").dayTicks(s.catalog.?.data());
+    const initial = s.economy.?.cash;
+    const buy: market.Request = .{ .campaign = .{ .audience = .families, .days = 3 } };
+    try t.expectError(error.InvalidCampaignDuration, market.quote(s, .{ .campaign = .{ .audience = .thrill, .days = 2 } }));
+    try t.expectError(error.NoCampaign, market.quote(s, .{ .stop = .families }));
+    _ = try market.apply(s, buy, 0);
+    try t.expectError(error.CampaignRunning, market.quote(s, buy));
+    try t.expectEqual(initial - 1500, s.economy.?.cash);
+    try t.expectEqual(0, m.strength(.families, now, day));
+    try t.expectEqual(0.5, m.strength(.families, now + day / 4, day));
+    try t.expectEqual(1, m.strength(.families, now + day / 2, day));
+    try t.expectEqual(0, m.strength(.families, now + day * 6, day));
+    _ = try market.apply(s, .{ .mascot = "edmontosaurus" }, 0);
+    try t.expectError(error.AlreadyMascot, market.quote(s, .{ .mascot = "edmontosaurus" }));
+    const launch: market.Request = .{ .launch = .{ .kind = .building, .key = "viewing_tower" } };
+    _ = try market.apply(s, launch, 0);
+    try t.expectError(error.LaunchPending, market.quote(s, launch));
+    try t.expectEqual(@as(u64, 15000), s.economy.?.lifetime.get(.marketing));
+    try f.check();
+    _ = try market.apply(s, .{ .stop = .families }, 0);
+    try t.expect(!m.running(.families, now));
+    try t.expectEqual(initial - 15000, s.economy.?.cash);
+    try f.check();
+    m.reputation = 101;
+    try f.invalid(error.InvalidReputation);
+}
+
+test "guest notes leave with their owners and the latest fifty set the rating" {
+    var f = try Fixture.init();
+    defer f.deinit();
+    const s = &f.s;
+    const p = &s.visits.parties.items[0];
+    const guest = p.members[1].handle;
+    people.incident(s, guest, .robbed);
+    people.rate(s, p);
+    try f.check();
+    try s.submit(.{ .remove = guest });
+    const feed = &s.visits.feedback;
+    try t.expectEqual(1, feed.count);
+    try t.expectEqual(1, feed.summary().said(.robbed));
+    try t.expect(!feed.note(guest.index).saw(.robbed));
+    try f.check();
+    var person = p.members[0];
+    for (0..101) |i| {
+        person.rating = if (i < 51) 0.1 else 1;
+        _ = feed.leave(s.catalog.?.data(), p, &person, .{});
+    }
+    try t.expectEqual(1, feed.rating().?);
+    try t.expectEqual(100, feed.summary().count);
+    try t.expectEqual(50, feed.summary().stars[4]);
+}
