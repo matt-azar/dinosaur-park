@@ -50,6 +50,8 @@ pub const Clip = struct {
     channels: []const Channel,
 };
 
+pub const Bounds = struct { min: Vec, max: Vec };
+
 pub const Model = struct {
     vertices: []const Vertex,
     indices: []const u32,

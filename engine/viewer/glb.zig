@@ -93,6 +93,12 @@ fn chunk(in: *std.Io.Reader, tag: *const [4]u8) !Text {
 }
 
 pub fn parse(arena: Allocator, bytes: Text) !data.Model {
+    return parseForUpload(arena, arena, bytes);
+}
+
+/// Bones and clips live in the rig arena. The vertices, indices and surface
+/// metadata may be released together as soon as the GPU upload is queued.
+pub fn parseForUpload(rig: Allocator, mesh: Allocator, bytes: Text) !data.Model {
     if (bytes.len < 28 or bytes.len > 32 * 1024 * 1024) return error.InvalidGlbSize;
     var in = std.Io.Reader.fixed(bytes);
     if (!std.mem.eql(u8, try in.take(4), "glTF") or try in.takeInt(u32, .little) != 2 or
@@ -120,9 +126,9 @@ pub fn parse(arena: Allocator, bytes: Text) !data.Model {
     for (binary[buffer.byteLength..]) |b| if (b != 0) return error.InvalidBuffer;
     var source = Source{ .doc = &doc, .bin = binary[0..buffer.byteLength] };
     try source.validate();
-    const bones = try source.skeleton(arena);
-    const clips = try source.animations(arena);
-    return source.mesh(arena, bones, clips);
+    const bones = try source.skeleton(rig);
+    const clips = try source.animations(rig);
+    return source.mesh(mesh, bones, clips);
 }
 
 fn native(value: anytype) @TypeOf(value) {

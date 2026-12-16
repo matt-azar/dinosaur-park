@@ -8,10 +8,7 @@ const data = @import("model_data.zig");
 const Row = @import("scenery.zig").Row;
 const Text = []const u8;
 
-const model = data.Model{
-    .vertices = &.{},
-    .indices = &.{},
-    .surfaces = &.{},
+const model = data.Bounds{
     .min = .{ -1, -1, -2 },
     .max = .{ 3, 5, 0 },
 };
@@ -45,7 +42,7 @@ test "a shared style byte needs the local footprint and the roof height, even af
     var row = sample;
     try t.expectEqual(null, places.key(&.{}, row));
     try t.expectEqualStrings("buildings/billboard", places.key(&index, row).?);
-    const p = places.place(row, places.key(&index, row).?, &model);
+    const p = places.place(row, model);
     try t.expectEqual(places.Placement{ .position = .{ 30, 1.5, 20 }, .yaw = std.math.pi / 2.0 }, p);
     std.mem.swap(f32, &row.width, &row.depth);
     try t.expectEqual(null, places.key(&index, row));
@@ -96,7 +93,7 @@ test "local tree bounds preserve the trunk pivot and generated rocks recover the
     row.height = 9;
     const name = places.key(&.{}, row).?;
     try t.expectEqualStrings("environment/giant_c", name);
-    const tree = places.place(row, name, &model);
+    const tree = places.place(row, model);
     try t.expectEqual(data.Vec{ 30, 1.5, 20 }, tree.position);
     try t.expectEqual(data.Vec{ 1, 1.5, 1 }, tree.scale);
     try t.expectEqual(row.yaw, tree.yaw);
@@ -107,7 +104,7 @@ test "local tree bounds preserve the trunk pivot and generated rocks recover the
         var width: f32 = 0.6;
         for (0..8) |size| {
             row = @import("../generation/forest.zig").rockRow(23, 1, 2, &.{ 1, 1, 1, 1 }, 0, @intCast(shape), @intCast(size));
-            const rock = places.place(row, places.key(&.{}, row).?, &model);
+            const rock = places.place(row, model);
             for (rock.scale) |v| try t.expectApproxEqAbs(width, v, 1e-6);
             try t.expectEqual(row.yaw, rock.yaw);
             try t.expectEqual(row.y, rock.position[1]);
@@ -122,7 +119,7 @@ test "the fleet uses seven fitted shells at the simulation heading and ground co
     for (std.enums.values(Role)) |role| {
         if (places.vehicleKey(role) == null) continue;
         count += 1;
-        const p = places.vehicle(role, .{ 7, 3, 2 }, -0.42, &model);
+        const p = places.vehicle(.{ 7, 3, 2 }, -0.42);
         try t.expectEqual(places.Placement{ .position = .{ 7, 3, 2 }, .yaw = -0.42 }, p);
     }
     try t.expectEqual(7, count);

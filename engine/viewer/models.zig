@@ -25,7 +25,7 @@ const g = park.guests;
 const dinosaur_dir = "assets/models/";
 
 const Asset = struct {
-    model: data.Model,
+    extent: data.Bounds,
     group: *draw.Group,
     rig: ?*const dino.Rig = null,
     person: people.Rig = .{},
@@ -35,6 +35,7 @@ const Fixed = struct {
     group: *draw.Group,
     instance: draw.Instance,
     sphere: bounds.Sphere,
+    foliage: ?bounds.Foliage,
 };
 
 const Person = struct {
@@ -142,7 +143,9 @@ pub const Library = struct {
         const path = try std.fmt.bufPrint(&buf, "{s}.glb", .{key});
         const blob = try self.store.get(path, .model);
         const arena = self.arena.allocator();
-        const model = try glb.parse(arena, blob);
+        var upload = std.heap.ArenaAllocator.init(self.a);
+        defer upload.deinit();
+        const model = try glb.parseForUpload(arena, upload.allocator(), blob);
         const is_person = std.mem.startsWith(u8, key, "people/");
         const rig = if (std.mem.startsWith(u8, key, dinosaur_dir)) blk: {
             const r = try arena.create(dino.Rig);
@@ -165,7 +168,7 @@ pub const Library = struct {
         const asset = try arena.create(Asset);
         asset.* = .{
             .group = try self.batch.model(&model, maps),
-            .model = model,
+            .extent = .{ .min = model.min, .max = model.max },
             .rig = rig,
             .person = if (is_person) people.Rig.init(&model) else .{},
         };
@@ -185,34 +188,33 @@ pub const Library = struct {
         return found;
     }
 
-    fn permanent(self: *Library, asset: *Asset, instance: draw.Instance) !void {
+    fn permanent(self: *Library, asset: *Asset, instance: draw.Instance, foliage: ?bounds.Foliage) !void {
         try self.fixed.append(self.a, .{
             .group = asset.group,
             .instance = instance,
-            .sphere = bounds.Sphere.transformed(&asset.model, instance.world),
+            .sphere = bounds.Sphere.transformed(asset.extent, instance.world),
+            .foliage = foliage,
         });
     }
 
     pub fn fence(self: *Library, key: Text, transform: Mat) !void {
         const asset = (try self.get(key)) orelse return error.MissingFence;
-        try self.permanent(asset, .{ .world = transform });
+        try self.permanent(asset, .{ .world = transform }, null);
     }
 
     fn landmark(self: *Library, row: scenery.Row) !bool {
         const key = places.key(&self.index, row) orelse return false;
         const asset = (try self.get(key)) orelse return false;
-        const p = places.place(row, key, &asset.model);
+        const p = places.place(row, asset.extent);
+        const foliage = bounds.Foliage.from(row);
         try self.permanent(asset, .{
             .world = bounds.world(p.position, p.yaw, p.scale),
-            .kind = switch (row.kind) {
-                .conifer, .broadleaf, .cycad, .giant => .tree,
-                else => .rigid,
-            },
-        });
+            .kind = if (foliage != null) .tree else .rigid,
+        }, foliage);
         if (places.docked(row, key)) |dock| {
             if (try self.get(dock.name)) |craft| {
                 const dp = dock.placement;
-                try self.permanent(craft, .{ .world = bounds.world(dp.position, dp.yaw, dp.scale) });
+                try self.permanent(craft, .{ .world = bounds.world(dp.position, dp.yaw, dp.scale) }, null);
             }
         }
         return true;
@@ -244,7 +246,10 @@ pub const Library = struct {
         self.residents = @splat(0);
         self.batch.reset(@floatCast(seconds));
         for (self.fixed.items) |*obj| {
-            if (self.view.sees(obj.sphere)) try self.batch.place(obj.group, obj.instance);
+            if (!self.view.sees(obj.sphere)) continue;
+            var instance = obj.instance;
+            if (obj.foliage) |fo| instance.look[3] = fo.fade(cam.eye, focus, distance);
+            try self.batch.place(obj.group, instance);
         }
         self.actor_start = self.batch.triangles;
     }
@@ -307,7 +312,7 @@ pub const Library = struct {
         if (!(size > 0 and growth.scale > 0 and d.walk > 0)) return false;
         self.residents[2] += 1;
         const transform = bounds.world(base, yaw, @splat(@floatCast(size)));
-        var sphere = bounds.Sphere.transformed(&asset.model, transform);
+        var sphere = bounds.Sphere.transformed(asset.extent, transform);
         sphere.radius *= 1.6;
         if (!self.view.sees(sphere)) return true;
         const entry = try self.herd.getOrPut(self.a, h.index);
@@ -362,9 +367,9 @@ pub const Library = struct {
         const key = places.vehicleKey(e.role) orelse return false;
         const asset = (try self.get(key)) orelse return false;
         self.residents[4] += 1;
-        const p = places.vehicle(e.role, base, yaw, &asset.model);
+        const p = places.vehicle(base, yaw);
         const transform = bounds.world(p.position, p.yaw, p.scale);
-        if (self.view.sees(bounds.Sphere.transformed(&asset.model, transform)))
+        if (self.view.sees(bounds.Sphere.transformed(asset.extent, transform)))
             try self.batch.place(asset.group, .{ .world = transform });
         return true;
     }

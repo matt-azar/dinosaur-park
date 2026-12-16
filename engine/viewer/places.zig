@@ -10,7 +10,6 @@ const Row = @import("scenery.zig").Row;
 const Role = @import("../entities.zig").Role;
 const validId = @import("../data/research.zig").validId;
 const data = @import("model_data.zig");
-const Model = data.Model;
 const Vec = data.Vec;
 const Mat4 = data.Mat4;
 const Text = []const u8;
@@ -102,7 +101,7 @@ pub const Placement = struct {
     scale: Vec = @splat(1),
 };
 
-pub fn place(row: Row, _: Text, model: *const Model) Placement {
+pub fn place(row: Row, model: data.Bounds) Placement {
     // Preserve the original pivot, even for an asymmetric canopy, the
     // entrance forecourt or stairs that extend below the building's lot.
     var p = Placement{ .position = .{ row.x, row.y, row.z }, .yaw = row.yaw };
@@ -141,7 +140,7 @@ pub fn vehicleKey(role: Role) ?Text {
 
 /// Vehicle._model and Medic use the fitted chassis in meters, +Z forward.
 /// Keep the axle origin on the simulation's ground point, including on bridges.
-pub fn vehicle(_: Role, pos: Vec, yaw: f32, _: *const Model) Placement {
+pub fn vehicle(pos: Vec, yaw: f32) Placement {
     return .{ .position = pos, .yaw = yaw };
 }
 

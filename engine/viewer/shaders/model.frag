@@ -47,6 +47,12 @@ void main() {
     vec3 orm = mix(vec3(1.0, 0.84, 0.0), texture(ormTex, uv).rgb, material.ormAmount);
     float alpha = dye.a * paint.a * material.base.a;
     if (alpha < material.cutoff) discard;
+    if (kind == 3u && look.w > 0.0) {
+        // Stable screen-door fade needs no alpha sorting. The sun still
+        // sees every leaf when orbiting a resident through a canopy.
+        float threshold = fract(52.982 * fract(dot(gl_FragCoord.xy,vec2(0.06711056,0.00583715))));
+        if (threshold < look.w) discard;
+    }
     vec3 base = dye.rgb;
     if (kind == 2u) base = paintPerson(base, mask, detail.rga, look);
     base *= paint.rgb * material.base.rgb;
@@ -72,6 +78,10 @@ void main() {
         rgb = mix(rgb,haze.rgb,0.27 + 0.50*fresnel);
         alpha = clamp(alpha + 0.44*fresnel, 0.0, 1.0);
     } else alpha = 1.0;
+    // Roll off the highest highlights before conversion to the SDR target.
+    // This preserves the painted skin and fabric detail in direct sunlight.
+    vec3 high = max(vec3(0.0), rgb - 0.75);
+    rgb = min(rgb,vec3(0.75)) + 0.25 * (1.0 - exp(-4.0*high));
     float fog = haze.w > fogStart ? smoothstep(fogStart, haze.w, length(toEye)) : 0.0;
     pixel = vec4(mix(rgb, haze.rgb, fog), alpha);
 }
