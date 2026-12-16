@@ -510,7 +510,7 @@ fn workerDetails(c: Canvas, x: f32, y: f32, worker: staff.Worker) !void {
     const mode = if (worker.blocked) "BLOCKED" else @tagName(worker.phase);
     try c.label(left + 5, y + 46, caption(&buf, mode, 133), paper);
     const task = switch (worker.phase) {
-        .outbound, .working, .returning => caption(&buf, @tagName(worker.task), 128),
+        .outbound, .working, .returning, .delivering => caption(&buf, @tagName(worker.task), 128),
         .boarding, .driving, .calling, .touring => try std.fmt.bufPrint(&buf, "{d} RIDERS", .{worker.seats}),
         .idle => if (worker.position == null) "NO ACCESS" else if (worker.parked) "AT BASE" else "ON CALL",
     };
