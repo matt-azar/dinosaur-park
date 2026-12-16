@@ -212,7 +212,7 @@ Handoff file: `docs/handoffs/route-keys.md`. Matt, 2026-12-15 18:34 UTC, asked f
 - A Done line in `docs/perf/zig-todo.md`, and a line in `docs/perf/map.md` on the key. Coordinator review from the diffs (native).
 
 ### pool-5 · guest thinking in Zig
-State: open (2026-12-16, rule 13: item-40's claim on its files is no reason to wait; make small separate changes there, or wait on item-40's work only where you need it)
+State: claimed 2026-12-16 · Codex@cloud-a883
 Suits: Grok Build
 
 Brief and handoff: `docs/handoffs/zig-thinking.md` (written for Grok Build; it is yours). Items 2 and 4 of `docs/perf/zig-todo.md`. A pure port: `TICKS` identical. Coordinator review from the diffs.
