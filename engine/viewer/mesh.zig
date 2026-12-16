@@ -5,6 +5,15 @@ const Vertex = @import("types.zig").Vertex;
 pub const Vec = [3]f32;
 const pi: f32 = std.math.pi;
 
+/// Draw and track a resident at the same fractional tick. A teleport, such
+/// as leaving a bus or changing pens, has no intermediate path to render.
+pub fn between(prev: [3]f64, now: [3]f64, alpha: f64) Vec {
+    const t: f64 = if (@abs(now[0] - prev[0]) + @abs(now[2] - prev[2]) > 6) 1 else alpha;
+    var pos: Vec = undefined;
+    for (&pos, prev, now) |*v, a, b| v.* = @floatCast(if (t == 1) b else a + (b - a) * t);
+    return pos;
+}
+
 pub fn add(a: Vec, b: Vec) Vec {
     return .{ a[0] + b[0], a[1] + b[1], a[2] + b[2] };
 }
@@ -159,4 +168,14 @@ test "closed solids have unit outward normals, no zero-area poles, and rotate ar
     }
     try t.expectApproxEqAbs(@as(f32, 3), local(at, pi / 2, .{ 0, 0, 1 })[0], 1e-5);
     try t.expectEqual(@as(u32, 0xff8000), tint(0xf04000, 2));
+}
+
+test "camera and model move continuously through fractional ticks and snap together on transport" {
+    const t = std.testing;
+    const a = [3]f64{ 10, 2, 12 };
+    const b = [3]f64{ 12, 1, 13 };
+    try t.expectEqual(Vec{ 10, 2, 12 }, between(a, b, 0));
+    try t.expectEqual(Vec{ 10.5, 1.75, 12.25 }, between(a, b, 0.25));
+    try t.expectEqual(between(a, b, 1), between(b, a, 0));
+    try t.expectEqual(Vec{ 100, 2, 33 }, between(a, .{ 100, 2, 33 }, 0.05));
 }

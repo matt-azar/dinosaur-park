@@ -72,8 +72,7 @@ const Frame = struct {
     seconds: f64,
 
     fn place(t: Frame, x: f64, y: f64, z: f64, px: f64, py: f64, pz: f64) Vec {
-        if (@abs(x - px) + @abs(z - pz) > 6) return .{ f(x), f(y), f(z) };
-        return .{ f(px + (x - px) * t.alpha), f(py + (y - py) * t.alpha), f(pz + (z - pz) * t.alpha) };
+        return geo.between(.{ px, py, pz }, .{ x, y, z }, t.alpha);
     }
 
     fn animal(t: Frame, mesh: *Mesh, a: anytype, scale: f32) Pose {

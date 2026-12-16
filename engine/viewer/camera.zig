@@ -12,6 +12,7 @@ pub const Orbit = struct {
     yaw: f32 = 0.52,
     pitch: f32 = 0.72,
     follow: ?usize = null,
+    generation: u32 = 0,
 
     pub fn home(sim: anytype, extent: f32) Orbit {
         var lo: Vec = .{ extent, extent, extent };
@@ -46,9 +47,11 @@ pub const Orbit = struct {
         const first = if (self.follow) |i| i + 1 else 0;
         for (0..slots) |offset| {
             const i = (first + offset) % slots;
-            const e = reg.get(reg.handle(.dinosaur, i) orelse continue).?;
+            const handle = reg.handle(.dinosaur, i) orelse continue;
+            const e = reg.get(handle).?;
             if (!e.visible or e.vehicle != null) continue;
             self.follow = i;
+            self.generation = handle.generation;
             self.pitch = 0.45;
             const body = p.herd.kernel.dinoRow(i);
             self.distance = std.math.clamp(@as(f32, @floatCast(body.trunk_front + body.trunk_back)) * 3 + 9, 12, 34);
@@ -61,11 +64,20 @@ pub const Orbit = struct {
     pub fn track(self: *Orbit, sim: anytype) void {
         const i = self.follow orelse return;
         const p = if (sim.population) |*p| p else return;
-        const e = p.registry.get(p.registry.handle(.dinosaur, i) orelse {
+        const handle = p.registry.handle(.dinosaur, i) orelse {
             self.follow = null;
             return;
-        }).?;
-        self.target = .{ @floatCast(e.x), @as(f32, @floatCast(e.y)) + 1.25, @floatCast(e.z) };
+        };
+        const e = p.registry.get(handle).?;
+        if (handle.generation != self.generation or !e.visible or e.vehicle != null) {
+            self.follow = null;
+            return;
+        }
+        const d = p.herd.kernel.dinoRow(i);
+        self.target = geo.between(.{ d.px, d.py, d.pz }, .{ d.x, d.y, d.z }, sim.time.alpha());
+        // Girth is 55 percent of hip height. Aim below the spine on both
+        // young and adult animals, without following each stride's bob.
+        self.target[1] += @floatCast(std.math.clamp(d.girth * (0.75 / 0.55), 0.45, 3.0));
     }
 
     pub fn pan(self: *Orbit, dx: f32, dz: f32) void {
@@ -133,4 +145,61 @@ test "target stays centered at every azimuth and clip depth increases with dista
     try t.expectEqual(0, orbit.target[2]);
     orbit.zoom(20);
     try t.expectEqual(3.5, orbit.distance);
+}
+
+test "following tracks through fractional ticks and drops a hidden, carried or replaced dinosaur" {
+    const Kernel = struct {
+        fn dinoRow(_: @This(), i: usize) @import("park").animals.Dino {
+            std.debug.assert(i == 1);
+            var d = @import("park").animals.defaultDino();
+            d.px = 10;
+            d.py = 2;
+            d.pz = 12;
+            d.x = 12;
+            d.y = 1;
+            d.z = 13;
+            d.girth = 0.55;
+            return d;
+        }
+    };
+    const Registry = @import("../entities.zig").Registry;
+    const Population = struct {
+        registry: Registry,
+        herd: struct { kernel: Kernel = .{} } = .{},
+    };
+    const t = std.testing;
+    var sim: struct {
+        population: ?Population,
+        time: @import("../clock.zig").Clock,
+    } = .{
+        .population = .{ .registry = Registry.init(t.allocator) },
+        .time = .{ .phase = 250_000_000 },
+    };
+    const reg = &sim.population.?.registry;
+    defer reg.deinit();
+    _ = try reg.create(.dinosaur, .{ .visible = false });
+    const dinosaur = try reg.create(.dinosaur, .{});
+    const truck = try reg.create(.vehicle, .{});
+    var cam = Orbit.home(&sim, 256);
+    cam.nextAnimal(&sim);
+    try t.expectEqual(@as(?usize, 1), cam.follow);
+    try t.expectEqual(Vec{ 10.5, 2.5, 12.25 }, cam.target);
+    sim.time.phase = 750_000_000;
+    cam.track(&sim);
+    try t.expectEqual(Vec{ 11.5, 2, 12.75 }, cam.target);
+    reg.get(dinosaur).?.vehicle = truck;
+    cam.track(&sim);
+    try t.expect(cam.follow == null);
+    reg.get(dinosaur).?.vehicle = null;
+    cam.nextAnimal(&sim);
+    reg.get(dinosaur).?.visible = false;
+    cam.track(&sim);
+    try t.expect(cam.follow == null);
+    reg.get(dinosaur).?.visible = true;
+    cam.nextAnimal(&sim);
+    try t.expect(reg.remove(dinosaur));
+    const other = try reg.create(.dinosaur, .{});
+    try t.expectEqual(dinosaur.index, other.index);
+    cam.track(&sim);
+    try t.expect(cam.follow == null);
 }
