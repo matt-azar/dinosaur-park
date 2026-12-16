@@ -232,7 +232,7 @@ State: claimed 2026-12-16 · Codex@dellpc
 Implement the research row using the catalog, hatchery, commands and lab panels. Prove a dig through to hatching and simultaneous development survive reload. Record in engine-research.md. See [the feature inventory](../engine-parity.md).
 
 ### item-91 · engine: complete staff and transport
-State: open
+State: claimed 2026-12-16 · Codex@dellpc
 
 Finish the staff and movement rows in engine/staff*, vehicle*, dispatch and services. Exercise a mixed shift, blocked road, emergency and repair with a restart. Record in engine-services.md. See [the feature inventory](../engine-parity.md).
 
