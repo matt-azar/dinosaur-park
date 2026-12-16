@@ -120,6 +120,10 @@ func sim_tick(dt: float) -> void:
 		# Squeezing past (Drive._give), and until clear again after it, a
 		# vehicle may be over a fence: counted apart.
 		if d._give > 0.0:
+			if kind == "bus":
+				print("VBODYTEST FAIL: bus reduced its driving width at tick %d" % _ticks)
+				main.get_tree().quit(1)
+				return
 			_squeezing[d] = true
 		elif deep_side <= 0.01:
 			_squeezing.erase(d)
@@ -242,6 +246,9 @@ func _report() -> void:
 	Sim.unregister(self)
 	print("VBODY deepest wall overlap %.5f m" % _wall)
 	var ok := _stuck.is_empty() and _wall <= 0.01
+	if not _proved or _by.is_empty():
+		print("VBODY no active vehicle to check")
+		ok = false
 	for kind: String in _by:
 		var s: Dictionary = _by[kind]
 		var w: Array = _worst.get(kind, [0.0, Vector2i.ZERO, 0])
@@ -305,8 +312,8 @@ func _prove_walls() -> String:
 			return "sweep missed a building edge between two clear endpoints"
 		if map.body_sweep(p.x, p.z - Game.CELL, 0.0, p.x, p.z, 0.0, box, open) < 1.0:
 			return "berth kept its own walls"
-		break
-	return ""
+		return ""
+	return "no exposed building edge to test"
 
 
 func _snap(d: Drive) -> Dictionary:

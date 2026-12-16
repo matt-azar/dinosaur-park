@@ -290,6 +290,10 @@ func _watch() -> void:
 		if bus.kind != "bus":
 			continue
 		var p := bus._ease.to if bus._ease.stamp >= 0 else bus.position
+		if bus.drive._give > 0.0:
+			_check(false, "a bus reduced its driving width at tick %d" % Sim.tick)
+			_finish()
+			return
 		var wall := bus.drive.wall_depth(p)
 		if wall > _wall:
 			_wall = wall
