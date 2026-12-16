@@ -33,10 +33,12 @@ pub const Category = enum {
     grants,
     research,
     fossil_sales,
+    rewards,
+    theft,
 
     pub fn direction(c: Category) i64 {
         return switch (c) {
-            .tickets, .food, .souvenirs, .tours, .museum, .resort, .staff_rent, .refunds, .sales, .borrowed, .grants, .fossil_sales => 1,
+            .tickets, .food, .souvenirs, .tours, .museum, .resort, .staff_rent, .refunds, .sales, .borrowed, .grants, .fossil_sales, .rewards => 1,
             else => -1,
         };
     }
@@ -109,12 +111,18 @@ pub const Totals = struct {
 
     // Old FIN1 totals start with ticket income, bounded by max_amount.
     // The high byte of this tag is nonzero, so no valid amount can alias it.
-    // Only extend the days that actually contain a Menu.grant payment.
+    // Only extend days with activity in the optional categories.
+    const incident_tag = "INCIDENT";
     const research_tag = "SCIENCE1";
     const grant_tag = "GRANTS01";
     const legacy_len = @backingInt(Category.grants);
 
     pub fn write(self: *const Totals, w: *Writer) !void {
+        if (self.get(.rewards) != 0 or self.get(.theft) != 0) {
+            try w.writeAll(incident_tag);
+            try w.writeInt(u64, self.get(.rewards), .little);
+            try w.writeInt(u64, self.get(.theft), .little);
+        }
         if (self.get(.research) != 0 or self.get(.fossil_sales) != 0) {
             try w.writeAll(research_tag);
             try w.writeInt(u64, self.get(.research), .little);
@@ -128,6 +136,14 @@ pub const Totals = struct {
     }
     pub fn read(r: *Reader) !Totals {
         var result: Totals = .{};
+        if (std.mem.eql(u8, try r.peek(incident_tag.len), incident_tag)) {
+            r.toss(incident_tag.len);
+            const rewards = try r.takeInt(u64, .little);
+            const theft = try r.takeInt(u64, .little);
+            if ((rewards == 0 and theft == 0) or rewards > max_amount or theft > max_amount) return error.AccountLimit;
+            result.values[@backingInt(Category.rewards)] = rewards;
+            result.values[@backingInt(Category.theft)] = theft;
+        }
         if (std.mem.eql(u8, try r.peek(research_tag.len), research_tag)) {
             r.toss(research_tag.len);
             const spending = try r.takeInt(u64, .little);

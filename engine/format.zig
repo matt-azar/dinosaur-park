@@ -30,6 +30,7 @@ pub const Capture = struct {
     visits: []const u8 = &.{},
     operations: []const u8 = &.{},
     research: []const u8 = &.{},
+    progress: []const u8 = &.{},
     time: Clock,
 
     /// Every section borrows the file buffer. Check the envelope before any
@@ -90,6 +91,7 @@ pub const Capture = struct {
             result.visits = try optional(&in, "VIS1");
             result.operations = try optional(&in, "OPS1");
             result.research = try optional(&in, "RSR1");
+            result.progress = try optional(&in, "PRG1");
         }
         if (in.bufferedLen() != 0) return error.TrailingParkData;
         return result;

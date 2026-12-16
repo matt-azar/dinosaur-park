@@ -270,16 +270,7 @@ fn damageFence(s: *Simulation, edge: fence.Edge, damage: f32) !void {
     const at = h.fenceOffset() + 4 * (plane + edge.index(h.n));
     const hp: f32 = @bitCast(std.mem.readInt(u32, s.input.map[at..][0..4], .little));
     if (hp > damage) {
-        // A loaded map can be a slice into a borrowed checkpoint.
-        if (s.landscape == null) {
-            const bytes = try s.allocator.dupe(u8, s.input.map);
-            errdefer s.allocator.free(bytes);
-            const scene = try s.allocator.dupe(u8, s.input.scenery);
-            s.landscape = .{ .map = bytes, .scenery = scene };
-            s.input.map = bytes;
-            s.input.scenery = scene;
-        }
-        std.mem.writeInt(u32, s.landscape.?.map[at..][0..4], @bitCast(hp - damage), .little);
+        std.mem.writeInt(u32, (try writableMap(s))[at..][0..4], @bitCast(hp - damage), .little);
     } else {
         var draft = try Draft.init(s);
         defer draft.deinit();
@@ -293,4 +284,17 @@ fn damageFence(s: *Simulation, edge: fence.Edge, damage: f32) !void {
         .value = edge.id(),
         .detail = @tagName(edge.axis),
     });
+}
+
+/// Copy borrowed checkpoint bytes before an in-place maintenance update.
+pub fn writableMap(s: *Simulation) ![]u8 {
+    if (s.landscape == null) {
+        const bytes = try s.allocator.dupe(u8, s.input.map);
+        errdefer s.allocator.free(bytes);
+        const scene = try s.allocator.dupe(u8, s.input.scenery);
+        s.landscape = .{ .map = bytes, .scenery = scene };
+        s.input.map = bytes;
+        s.input.scenery = scene;
+    }
+    return s.landscape.?.map;
 }

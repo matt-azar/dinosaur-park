@@ -98,7 +98,7 @@ pub fn worker(role: Role, id: u32) Style {
         .maintenance => 14,
         .surveyor, .bus, .tour, .old_truck => 15,
         .guard, .security => 16,
-        .medic => if (rng.below(2) == 0) 12 else 15,
+        .medic, .helicopter => if (rng.below(2) == 0) 12 else 15,
         .commuter => @intCast(12 + rng.below(5)),
         .none => 0,
     };

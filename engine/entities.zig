@@ -28,6 +28,7 @@ pub const Role = enum(u16) {
     old_truck,
     medic,
     security,
+    helicopter,
 };
 
 pub const Handle = struct {
@@ -218,7 +219,7 @@ pub const Registry = struct {
     pub fn trafficCount(self: *const Registry) usize {
         var n: usize = 0;
         for (self.pools[@backingInt(Kind.vehicle)].rows.items) |*s| {
-            if (s.next == occupied and s.entity.visible) n += 1;
+            if (s.next == occupied and s.entity.visible and s.entity.role != .helicopter) n += 1;
         }
         return n;
     }
@@ -228,7 +229,7 @@ pub const Registry = struct {
         if (dest.len != self.trafficCount() * 5) return error.InvalidTrafficLength;
         var i: usize = 0;
         for (self.pools[@backingInt(Kind.vehicle)].rows.items, 0..) |*s, index| {
-            if (s.next != occupied or !s.entity.visible) continue;
+            if (s.next != occupied or !s.entity.visible or s.entity.role == .helicopter) continue;
             const e = &s.entity;
             try e.check(self, .vehicle, index);
             dest[i..][0..5].* = .{ e.x, e.z, e.vx, e.vz, e.half_width };

@@ -76,7 +76,11 @@ pub fn createMode(alloc: std.mem.Allocator, catalog: *const Catalog, seed: u64, 
         defer state.deinit();
         try state.write(&research.writer);
     }
+    var progress = std.Io.Writer.Allocating.init(alloc);
+    defer progress.deinit();
+    try (@import("progress.zig").State{ .mode = if (mode == .park) .park else .sandbox }).write(&progress.writer);
     const input = Capture{
+        .progress = progress.written(),
         .research = research.written(),
         .kind = .save,
         .seed = seed,

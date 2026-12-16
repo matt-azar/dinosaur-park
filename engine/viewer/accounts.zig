@@ -167,6 +167,8 @@ fn categoryName(category: book.Category) Text {
         .borrowed => "Borrowed",
         .repaid => "Repaid",
         .grants => "Grants",
+        .rewards => "Rewards",
+        .theft => "Theft",
         .research => "Research",
         .fossil_sales => "Fossil sales",
     };
@@ -189,7 +191,7 @@ fn ledger(c: hud.Canvas, x: f32, y: f32, period: Action, accounts: ?*const econo
     const groups = [_]Group{
         .{ .name = "Income", .fields = &.{ .tickets, .food, .souvenirs, .tours, .museum, .resort, .staff_rent } },
         .{ .name = "Running costs", .fields = &.{ .upkeep, .salaries, .staff_work, .staff_transport, .compensation, .marketing } },
-        .{ .name = "Other activity", .fields = &.{ .construction, .incubation, .refunds, .sales, .interest, .borrowed, .repaid, .grants } },
+        .{ .name = "Other activity", .fields = &.{ .construction, .incubation, .refunds, .sales, .interest, .borrowed, .repaid, .grants, .theft, .rewards } },
     };
     for (groups, 0..) |g, i| {
         const left = x + @as(f32, @floatFromInt(i)) * 270;
@@ -199,7 +201,7 @@ fn ledger(c: hud.Canvas, x: f32, y: f32, period: Action, accounts: ?*const econo
         // Follow the shipping ledger's single net Research line.
         const science = @as(i64, @intCast(totals.get(.fossil_sales))) - @as(i64, @intCast(totals.get(.research)));
         const show_science = i == 2 and science != 0;
-        const spacing: f32 = if (show_science) 18 else if (g.fields.len > 7) 21 else 24;
+        const spacing: f32 = if (show_science) 15 else if (g.fields.len > 7) 16 else 24;
         for (g.fields, 0..) |field, j| {
             const line = book.Line{ .category = field, .amount = totals.get(field) };
             total += line.delta();

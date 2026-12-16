@@ -17,6 +17,8 @@ Follow the [standalone roadmap](standalone-roadmap.md) for delivery order, the c
 
 Compare the same seed, inputs and elapsed simulation time, including a restart. Prefer a small deterministic case for each new rule and a single representative playthrough for connected features. Keep the full capture test in nightly CI. Use [the engine guide](zig-engine.md) for implementation details and [the overlap review](handoffs/zig-overlap.md) for design decisions.
 
+[Milestone 1](../engine/park.sh) now connects the normal start to paid admissions, staffed services, ten expeditions, three species, objectives, reload and the viewer. Repeat with `engine/park.sh NEW_DIRECTORY`. Milestones 2–4 extend this same simulation.
+
 ## Foundations and park management
 
 | Area | State and existing evidence | Remaining behavior and item |

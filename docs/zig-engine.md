@@ -189,6 +189,10 @@ The standalone [research simulation](../engine/research.zig) uses the embedded c
 
 New command-line parks start with Edmontosaurus and Ashfall. The optional `RSR1` section after `OPS1` stores the dedicated PCG state, active jobs, lab fraction, fossil counts, genomes and completed work. Indices refer to this park's saved catalog. The stream reproduces the shipping research draws independently of the native simulation RNG. Totals with research payments or surplus fossil revenue carry a `SCIENCE1` prefix inside `FIN1`. Neither affects operating profit. A file without `RSR1` retains unrestricted construction and incubation. See the [replay](../engine/README.md#research-and-release-a-dinosaur).
 
+### A connected park
+
+[Park objectives](../engine/progress.zig) follow the shipping conditions and read rewards from the embedded catalog. Each completion is recorded once in PRG1, independently of current animal count or rating. Rewards and theft affect cash outside operating profit. Inspect with `park goals FILE`. Use the [normal park](../engine/README.md#open-a-normal-paying-park) to follow a single treasury through paid opening, research, services and a restart.
+
 ## Park finances
 
 The [economy](../engine/economy.zig) starts with catalog cash and ticket shares. The command dispatcher checks the price and account limits before committing the world change, then records each charge once. The [landscape calculator](../engine/economy_land.zig) compares the completed draft and source layers. [Player prices](../engine/prices.zig) apply to building types or individual items across current and future venues. A change records its game day. [Player controls and example](../engine/README.md#run-the-parks-finances)

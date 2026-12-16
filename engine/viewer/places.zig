@@ -134,6 +134,7 @@ pub fn vehicleKey(role: Role) ?Text {
         .old_truck => "environment/old_truck",
         .security => "environment/security_cart",
         .medic => "environment/medic_buggy",
+        .helicopter => "environment/helicopter",
         else => null,
     };
 }

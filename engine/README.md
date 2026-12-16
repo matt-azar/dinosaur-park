@@ -19,6 +19,20 @@ engine/island.sh --viewer
 
 The opening and operations examples use `--mode sandbox` so they can place every building and species immediately. Existing saves and the viewer's New park keep that behavior. Omit the option for a park with research.
 
+## Open a normal paying park
+
+Run `engine/park.sh park-run` from the project root with a new directory name. It writes a playable park and the records of its first five days. No shipping game installation, marketing, grants, borrowing or unlocked start are required. The [schedule](examples/park.json) opens two habitats with separate pools. It pays for day-to-day services and maintenance, sends teams to Ashfall, releases a partially decoded Deinonychus, surveys Kestrel, expands to three teams and releases Thescelosaurus.
+
+```bash
+engine/run.sh goals park-run/park.save
+engine/run.sh finance park-run/park.save
+engine/run.sh research park-run/park.save
+engine/run.sh visitors park-run/park.save
+engine/view.sh park-run/park.save
+```
+
+`digs.save` and `raptor.save` contain the remaining orders. `park.save` is yours to manage at tick 41200 with no scheduled actions. Objectives pay once. Rewards affect cash and stay outside operating profit. The example spends heavily on early research, so inspect the daily statements before expanding.
+
 ## Research and release a dinosaur
 
 The [research example](examples/research.json) builds a lab, workshop, hatchery and enclosure. Two teams dig at Ashfall while the lab surveys Kestrel and two projects run. The lab decodes fossils automatically. Once the Deinonychus genome reaches 50%, its embryology study becomes available. The example pays for that study, incubates an egg and releases the hatchling.

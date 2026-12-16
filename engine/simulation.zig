@@ -77,6 +77,7 @@ pub const Simulation = struct {
     catalog: ?Catalog = null,
     buildings: Buildings = .{},
     research: ?@import("research.zig").State = null,
+    progress: @import("progress.zig").State = .{},
     economy: ?books.Economy = null,
     visits: Visits = .{},
     ops: Office = .{},
@@ -134,6 +135,7 @@ pub const Simulation = struct {
             .population = population,
         };
         errdefer instance.commands.deinit(alloc);
+        instance.progress = try @import("progress.zig").State.restore(alloc, input.progress, input.research.len != 0);
         if (input.research.len != 0) {
             instance.research = try @import("research.zig").State.init(alloc, instance.catalog.?.data(), input.seed, input.research);
         }
@@ -195,6 +197,29 @@ pub const Simulation = struct {
         if (self.output) |out| try self.events.write(out);
     }
 
+    pub fn deckHeight(self: *const Simulation, cell: i32) ?f64 {
+        const data = if (self.catalog) |*c| c.data() else return null;
+        const n = park.world.get().map.n;
+        if (cell < 0 or cell >= n * n) return null;
+        const id = self.buildings.at(data, @intCast(@mod(cell, n)), @intCast(@divTrunc(cell, n))) orelse return null;
+        const entry = self.buildings.get(id).?;
+        if (entry.ready > self.time.tick or entry.broken) return null;
+        return switch (entry.definition(data).kind) {
+            .viewing => 1.86,
+            .tower, .lookout => 8.56,
+            .dome => 0.16,
+            else => null,
+        };
+    }
+
+    pub fn isReserve(self: *const Simulation) bool {
+        return self.progress.mode == .reserve or self.isSurvival() or self.progress.mode == .mission;
+    }
+
+    pub fn isSurvival(self: *const Simulation) bool {
+        return self.progress.mode == .survival;
+    }
+
     pub fn step(self: *Simulation) !void {
         try self.flush();
         if (self.time.tick == std.math.maxInt(i64)) return error.TickOverflow;
@@ -230,6 +255,9 @@ pub const Simulation = struct {
             if (self.research != null) try @import("research.zig").advance(self);
             if (self.catalog != null) try operations.after(self);
             try books.advance(self);
+            if (self.catalog != null) {
+                try @import("progress.zig").advance(self);
+            }
             command.activity(self, routes, stats);
         } else {
             // The original DPARK001 fixtures have only guest movement inputs.
@@ -265,6 +293,10 @@ pub const Simulation = struct {
             try state.write(&studies.writer);
             input.research = studies.written();
         }
+        var progress = std.Io.Writer.Allocating.init(alloc);
+        defer progress.deinit();
+        try self.progress.write(&progress.writer);
+        input.progress = progress.written();
         var finances = std.Io.Writer.Allocating.init(alloc);
         defer finances.deinit();
         if (self.economy) |*e| {
@@ -324,6 +356,7 @@ pub const Simulation = struct {
         hash.update(snapshot.visits);
         hash.update(snapshot.operations);
         hash.update(snapshot.research);
+        hash.update(snapshot.progress);
         hash.final(&output);
         return output;
     }

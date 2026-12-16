@@ -221,7 +221,7 @@ pub const Library = struct {
         try self.permanent(asset, .{ .world = transform }, null);
     }
 
-    fn landmark(self: *Library, row: scenery.Row) !bool {
+    fn landmark(self: *Library, row: scenery.Row, live: bool) !bool {
         const key = places.key(&self.index, row) orelse return false;
         const asset = (try self.get(key)) orelse return false;
         const p = places.place(row, asset.extent);
@@ -230,6 +230,7 @@ pub const Library = struct {
             .world = bounds.world(p.position, p.yaw, p.scale),
             .kind = if (foliage != null) .tree else .rigid,
         }, foliage);
+        if (live and std.mem.eql(u8, key, "buildings/helipad")) return true;
         if (places.docked(row, key)) |dock| {
             if (try self.get(dock.name)) |craft| {
                 const dp = dock.placement;
@@ -255,7 +256,7 @@ pub const Library = struct {
         self.fixed.clearRetainingCapacity();
         self.scenery_models = 0;
         for (sim.scenery.rows) |row| {
-            if (try self.landmark(row)) {
+            if (try self.landmark(row, sim.catalog != null)) {
                 self.scenery_models += 1;
             } else if (sim.catalog != null) {
                 try landmarks.addPark(mesh, &.{row});
