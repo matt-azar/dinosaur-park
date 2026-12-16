@@ -268,6 +268,43 @@ func park_clear() -> void:
 	_place(NAN, _body_mode())
 
 
+## A single-cell depot spur may fit a parked bus squeezed between
+## buildings but leave no room to turn. If the full width does not fit,
+## set a new bus down on the first straight road on its line near the
+## depot where it can pull clear. Never move a bus already in service.
+func park_on_line(depot: Vector2i, stop: Vector2i) -> void:
+	var map := Game.map
+	var pos := map.cell_center(depot)
+	var shape := _full_shape()
+	var mode := _body_mode()
+	if map.body_fence(pos.x, pos.z, heading, shape, mode) <= 0.01:
+		return
+	var path := map.vehicle_route(depot, stop, true)
+	for i in range(path.size() - 1):
+		var cell := map.world_to_cell(path[i])
+		if pos.distance_to(path[i]) > 2.5 * length:
+			break
+		if not map.is_road(cell):
+			continue
+		var dir := map.world_to_cell(path[i + 1]) - cell
+		var h := atan2(dir.x, dir.y)
+		for side: int in [0, 1, -1]:
+			var c := cell + Vector2i(-dir.y, dir.x) * side
+			if not map.in_bounds(c) or not map.in_bounds(c + dir) or not map.is_road(c) or not map.is_road(c + dir):
+				continue
+			var at := map.cell_center(c)
+			if map.body_fence(at.x, at.z, h, shape, mode) > 0.0:
+				continue
+			if _line_fenced(Vector2(pos.x, pos.z), Vector2(at.x, at.z), true):
+				continue
+			var end := at + Vector3(sin(h), 0.0, cos(h)) * length
+			if map.body_sweep(at.x, at.z, h, end.x, end.z, h, shape, mode) < 1.0:
+				continue
+			owner.position = at
+			heading = h
+			return
+
+
 func _place(face: float, mode: int) -> void:
 	if not fences or not is_instance_valid(owner):
 		return
@@ -1044,6 +1081,10 @@ func _step(route: Array[Vector3], dt: float, top: float) -> bool:
 	if _repair and _rail <= 0.0:
 		_replan_t -= dt
 	if not _turn.is_empty():
+		# Fast-forward can start another chord within the same tick.
+		if _scan_in <= 0.0:
+			_scan(route)
+			_scan_in = 0.1
 		# The old route still contains the approach cells already driven.
 		# Use distance to the actual stop when a waiting rider blocks it.
 		if _bus and _turn_skip == route.size() and absf(speed) < 0.4 and _gap_cap() < 0.5 and _gap_drive == null:

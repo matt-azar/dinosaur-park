@@ -87,6 +87,7 @@ var _bay := -1
 var _berthed := false
 var _docking := false     # driving the last bit into its bay (Drive.dock)
 var _tour_start := ParkMap.NO_CELL
+var _new_bus := false   # new at the depot, until the first drive
 var _stop_i := -1        # bus: index in its line's stops of the stop it is heading for
 var _stop: Building = null
 var _leg_t := 0.0        # bus: game-seconds since it left `_leg_from` (BusLines.learn_leg)
@@ -170,6 +171,7 @@ func setup(k: String, station: Building) -> void:
 	else:
 		position = Game.map.cell_center(_park_cell())
 		drive.park_clear()
+		_new_bus = kind == "bus"
 		_heading = drive.heading
 
 
@@ -476,6 +478,7 @@ func crew_word() -> String:
 func take_over(pl: Player) -> String:
 	var doing := busy_with()
 	pilot = pl
+	_new_bus = false
 	set_process(true)
 	_parked = false
 	_berthed = false   # he drives it out of the garage himself (its bay is still its own: Drive.berth)
@@ -774,6 +777,7 @@ func _go_to(c: Vector2i) -> bool:
 ## Advances along the route. Returns true when the route is finished.
 ## `Drive` does the driving: steering, lanes, speed, and what is in the way.
 func _drive(dt: float, speed: float) -> bool:
+	_new_bus = false
 	if kind == "tour":
 		drive.offroad_factor = 1.0
 	var done := drive.drive(_route, dt, speed)
@@ -825,6 +829,7 @@ func _track() -> float:
 
 ## Drops the speed after a teleport, so the body does not keep a lean it no longer earned.
 func _halt() -> void:
+	_new_bus = false
 	drive.halt()
 	if kind != "old_truck" and not _berthed:
 		drive.park_clear()
@@ -1403,6 +1408,14 @@ func _next_stop(route: Array[Building], line: BusLines.Line, left: bool) -> void
 		var k := maxi(0, line.buses.find(self))
 		_stop_i = (k * route.size() / maxi(1, line.buses.size())) % route.size()
 	_stop = route[_stop_i]
+	if _new_bus:
+		# A stop by the depot: leave space to turn onto the next leg.
+		var road := Game.staff.stop_road_cell(_stop)
+		if position.distance_to(Game.map.cell_center(road)) < drive.length:
+			road = Game.staff.stop_road_cell(route[(_stop_i + 1) % route.size()])
+		_new_bus = false
+		drive.park_on_line(_park_cell(), road)
+		_heading = drive.heading
 	phase = "drive"
 	if not _go_to(Game.staff.stop_road_cell(_stop)):
 		# Already there, or no way to drive there: treat it as reached.
