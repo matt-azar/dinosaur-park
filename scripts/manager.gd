@@ -924,10 +924,9 @@ func _fee(out: Array[Dictionary], said: Dictionary) -> void:
 			f += 5
 		if best > fee:
 			var v := _fee_verdict(guests, best)
-			var per_day := float(rep["rate"]) * Game.DAY_LENGTH
 			_add(out, "fee", "fee", 1, 2.0, "Raise the ticket price to $%d" % best,
-				"The park is as busy as its dinosaurs can make it (%d day guests of the %d they draw) and only %d%% of guests find the $%d ticket poor value. At $%d still only %d%% would. The rise costs the average guest %.2f stars of value. Fewer guests come, and it brings in about %s a day more." % [
-					Game.day_visitors(), cap, _pct(now.x), fee, best, _pct(v.x), (now.y - v.y) * 5.0, _money_text(roundi(per_day * (best - fee)))],
+				"The park is as busy as its dinosaurs can make it (%d day guests of the %d they draw) and only %d%% of guests find the $%d ticket poor value. At $%d still only %d%% would. The rise costs the average guest %.2f stars of value. A higher price can ease crowding. Ticket income depends on how many guests still come." % [
+					Game.day_visitors(), cap, _pct(now.x), fee, best, _pct(v.x), (now.y - v.y) * 5.0],
 				{"do": "fee", "value": best, "label": "Set to $%d" % best}, _show(ParkMap.NO_CELL, [], "park"))
 
 

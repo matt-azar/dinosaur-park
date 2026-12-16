@@ -240,9 +240,9 @@ The phase stays continuous through a turn or stop. Near the camera
 when the foot lifts through phase zero.
 
 Run `tools/test/run_all.sh -k 'rigtest|posetest|animaltest|containtest'`.
-Look for three `back` lines per rig. The test moves the model at 35% of
-walk speed or 0.6 m/s, whichever is faster, over flat ground and both
-10% grades. It also checks the direction of swing and stance without
+Look for six `back` lines per rig. The body planner backs up at half
+its pace. Test half walk speed and the earlier clip speed (35% of walk
+speed or 0.6 m/s, whichever is faster) over flat ground and both 10% grades. It also checks the direction of swing and stance without
 foot placement. The pose test reverses and resumes forward travel on
 each skeleton and checks the sign of the speed from the animal row.
 

@@ -166,8 +166,8 @@ func measure_drift(species: String, animal: DinoModel, sk: Skeleton3D, slope := 
 			feet.append(i)
 			offsets.append((0.5 if bone.ends_with("_R") else 0.0) + (0.25 if bone.begins_with("foot_front") else 0.0))
 	var floor_y := func(x: float, z: float) -> float: return (x * 0.06 + z * 0.08) * slope
-	# The walker backs at 35% of walk speed, with a 0.6 m/s minimum.
-	var speeds: Array[float] = [-maxf(0.6, walk * 0.35), 0.5 * walk, walk, run]
+	# Test the body planner’s half-speed retreat and a slower backing clip.
+	var speeds: Array[float] = [-maxf(0.6, walk * 0.35), -0.5 * walk, 0.5 * walk, walk, run]
 	if slope == 0.0:
 		for n in range(1, ceili(10.0 * run / walk)):
 			if n != 5 and n != 10:

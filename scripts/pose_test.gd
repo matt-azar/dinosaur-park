@@ -36,7 +36,7 @@ func _check(species: String) -> bool:
 	d.data = Game.SPECIES[species]
 	d.growth = 1.0
 	# A backward step, a sidestep and a forward step at the same pace.
-	d._speed = maxf(0.6, float(d.data.walk_speed) * 0.35)
+	d._speed = float(d.data.walk_speed) * 0.5
 	d._k.dset(d.row, Animals.D_PHEADING, PI * 0.5)
 	for x: float in [-0.05, 0.0, 0.05]:
 		d._k.dset(d.row, Animals.D_X, x)
@@ -61,7 +61,7 @@ func _check(species: String) -> bool:
 	var differences := 0
 	# Exercise all clips, including a partial blend and the change of
 	# cadence when foot contact switches on and fades back out.
-	const SPEED := [0.0, 1.0, 1.4, 2.2, 0.0, 0.0, 0.6, -0.35, 1.0]
+	const SPEED := [0.0, 1.0, 1.4, 2.2, 0.0, 0.0, 0.6, -0.35, -0.5, 1.0]
 	const FRAMES := 240
 	for frame in SPEED.size() * FRAMES:
 		@warning_ignore("integer_division")
@@ -69,7 +69,7 @@ func _check(species: String) -> bool:
 		var i := frame % FRAMES
 		var attention := DinoModel.Attention.NEUTRAL
 		var ground := Callable()
-		if stage in [1, 2, 3, 7, 8] and i >= 120:
+		if stage in [1, 2, 3, 7, 8, 9] and i >= 120:
 			ground = _grade
 		if stage == 4:
 			if i < 60:
