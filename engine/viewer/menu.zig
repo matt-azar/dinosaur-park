@@ -23,11 +23,13 @@ pub fn draw(c: anytype) !void {
     try c.title(x + 64, y + 25, "Park paused", 23, teal);
     try c.button(x + inner - 126, y + 20, 126, 38, "Resume", .close, true);
 
-    try c.button(x, y + 74, 182, 36, "Game", .{ .page = .game }, page == .game);
-    try c.button(x + 191, y + 74, 182, 36, "Interface", .{ .page = .settings }, page == .settings);
-    try c.button(x + 382, y + 74, 182, 36, "Controls", .{ .page = .controls }, page == .controls);
+    try c.button(x, y + 74, 132, 36, "Game", .{ .page = .game }, page == .game);
+    try c.button(x + 144, y + 74, 132, 36, "Graphics", .{ .page = .graphics }, page == .graphics);
+    try c.button(x + 288, y + 74, 132, 36, "Interface", .{ .page = .settings }, page == .settings);
+    try c.button(x + 432, y + 74, 132, 36, "Controls", .{ .page = .controls }, page == .controls);
     switch (page) {
         .game => try game(c, x, y),
+        .graphics => try graphics(c, x, y),
         .settings => try settings(c, x, y),
         .controls => try controls(c, x, y),
     }
@@ -63,6 +65,23 @@ fn game(c: anytype, x: f32, y: f32) !void {
     }
     try c.button(x, y + 445, 276, 44, "Quick save", .quicksave, true);
     try c.button(x + 288, y + 445, 276, 44, "Quit game", .quit, false);
+}
+
+fn graphics(c: anytype, x: f32, y: f32) !void {
+    const p = &c.ui.settings;
+    try c.title(x, y + 142, "Graphics quality", 17, teal);
+    for (prefs.presets, 0..) |name, i| {
+        const left = x + 144 * @as(f32, @floatFromInt(i));
+        try c.button(left, y + 181, 132, 38, name, .{ .quality = @intCast(i) }, p.quality == i);
+    }
+    try c.rect(x, y + 240, inner, 1, sand);
+    try c.picture(x, y + 254, 82, "viewing_tower");
+    try c.paragraph(x + 104, y + 262, 460, "Higher settings keep distant scenery sharp and refine shadows and water. Lower the quality if the camera stutters.", 4);
+    try c.rect(x, y + 355, inner, 1, sand);
+    try c.text(x, y + 384, "Show frame rate", 14, ink);
+    try c.button(x + 432, y + 372, 132, 38, if (p.stats) "On" else "Off", .stats, p.stats);
+    try c.rect(x, y + 420, inner, 1, sand);
+    try c.centered(x, y + 459, inner, "Medium is the default for new profiles.", 12, teal);
 }
 
 fn settings(c: anytype, x: f32, y: f32) !void {

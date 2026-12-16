@@ -50,7 +50,7 @@ const brushes = @import("edit.zig").brushes;
 const Text = []const u8;
 const print = std.fmt.bufPrint;
 
-pub const Page = enum { game, settings, controls };
+pub const Page = enum { game, graphics, settings, controls };
 pub const Panel = enum { none, journal, advice, inspection };
 pub const Action = union(enum) {
     file: @import("browser.zig").Action,
@@ -61,6 +61,8 @@ pub const Action = union(enum) {
     reset,
     minimap,
     labels,
+    quality: u8,
+    stats,
     autosave,
     quicksave,
     home,
@@ -107,6 +109,7 @@ pub const Hit = struct { action: Action, rect: Rect };
 pub const Ui = struct {
     browser: @import("browser.zig").Browser = .{},
     settings: prefs.Preferences = .{},
+    fps: u32 = 0,
     scale: f32 = 1,
     mouse: Point = .{ -1, -1 },
     pressed: ?Action = null,
@@ -1050,6 +1053,12 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
         try @import("menu.zig").draw(c);
     } else {
         try topBar(c, info, world);
+        if (ui.settings.stats and ui.fps != 0) {
+            const x = c.width - 121;
+            var buf: [32]u8 = undefined;
+            try c.box(x, 79, 105, 28, 7, teal);
+            try c.centered(x, 87, 105, try print(&buf, "{d} FPS", .{ui.fps}), 12, paper);
+        }
         if (info.finances) |r| {
             try accounts(c, r);
         } else if (info.visitors) |v| {

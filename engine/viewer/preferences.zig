@@ -107,12 +107,16 @@ const max_bytes = 4096;
 // Store only changes, addressed by the stable default key. Adding an action
 // or reordering the menu must never shift a player's saved bindings.
 const Binding = struct { action: u32, key: u32 };
+pub const presets = [_][]const u8{ "Low", "Medium", "High", "Ultra" };
+
 const File = struct {
     version: u8,
     scale: f32,
     minimap: bool,
     autosave: bool,
     labels: bool,
+    quality: u8 = 1,
+    stats: bool = false,
     bindings: []const Binding,
 };
 
@@ -121,6 +125,8 @@ pub const Preferences = struct {
     minimap: bool = true,
     autosave: bool = true,
     labels: bool = true,
+    quality: u8 = 1,
+    stats: bool = false,
     keys: [actions.len]u32 = defaults(),
 
     pub fn canonical(self: *const Preferences, key: u32) u32 {
@@ -151,6 +157,7 @@ pub const Preferences = struct {
     }
 
     fn validate(self: *const Preferences) !void {
+        if (self.quality >= presets.len) return error.InvalidQuality;
         if (!(self.scale >= 0.5 and self.scale <= 2.0)) return error.InvalidScale;
         for (self.keys, 0..) |k, i| {
             try checkKey(k);
@@ -169,7 +176,14 @@ pub const Preferences = struct {
         var allocator = std.heap.FixedBufferAllocator.init(&scratch);
         const file = try std.json.parseFromSliceLeaky(File, allocator.allocator(), src, .{});
         if (file.version != 1) return error.UnknownPreferencesVersion;
-        var result: Preferences = .{ .scale = file.scale, .minimap = file.minimap, .autosave = file.autosave, .labels = file.labels };
+        var result: Preferences = .{
+            .scale = file.scale,
+            .minimap = file.minimap,
+            .autosave = file.autosave,
+            .labels = file.labels,
+            .quality = file.quality,
+            .stats = file.stats,
+        };
         var seen: [actions.len]bool = @splat(false);
         for (file.bindings) |b| {
             const i = indexOf(b.action) orelse return error.UnknownAction;
@@ -208,6 +222,8 @@ pub const Preferences = struct {
             .minimap = self.minimap,
             .autosave = self.autosave,
             .labels = self.labels,
+            .quality = self.quality,
+            .stats = self.stats,
             .bindings = changed[0..n],
         }, .{}, &out);
         var file = try dir.createFileAtomic(io, filename, .{ .replace = true });
@@ -245,7 +261,16 @@ test "a full remap survives a restart, bad settings cannot replace the profile" 
     var tmp = t.tmpDir(.{});
     defer tmp.cleanup();
     try t.expectEqualDeep(Preferences{}, try Preferences.load(t.io, tmp.dir));
-    var p = Preferences{ .scale = 1.15, .minimap = false, .autosave = false };
+    try tmp.dir.writeFile(t.io, .{
+        .sub_path = filename,
+        .data =
+        \\{"version":1,"scale":1.15,"minimap":false,"autosave":false,"labels":true,"bindings":[]}
+        ,
+    });
+    var p = try Preferences.load(t.io, tmp.dir);
+    try t.expectEqualDeep(Preferences{ .scale = 1.15, .minimap = false, .autosave = false }, p);
+    p.quality = 3;
+    p.stats = true;
     for (0..actions.len - 1) |i| try p.bind(i, actions[i + 1].key);
     try p.save(t.io, tmp.dir);
     try t.expectEqualDeep(p, try Preferences.load(t.io, tmp.dir));
@@ -253,6 +278,9 @@ test "a full remap survives a restart, bad settings cannot replace the profile" 
     try p.save(t.io, tmp.dir);
     try t.expectEqualDeep(p, try Preferences.load(t.io, tmp.dir));
     var bad = p;
+    bad.quality = presets.len;
+    try t.expectError(error.InvalidQuality, bad.save(t.io, tmp.dir));
+    bad = p;
     bad.scale = std.math.nan(f32);
     try t.expectError(error.InvalidScale, bad.save(t.io, tmp.dir));
     try t.expectEqualDeep(p, try Preferences.load(t.io, tmp.dir));
