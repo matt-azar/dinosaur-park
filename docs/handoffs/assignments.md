@@ -175,7 +175,7 @@ Suits: Codex
 Goal: the whole interface of the game in the engine: the HUD, the dock and its windows, the build menu with pictures and hover cards, tools and previews, the inspector, the minimap, adviser cards, the Esc menu and its tabs, text and fonts, UI scale, the journal and conversations. Living Paleoart's interface theme applies.
 
 ### item-86 · engine: native player saves
-State: open
+State: claimed 2026-12-16 · Codex@dellpc
 
 Build a slot service around engine/save.zig. Cover the saves row of the inventory, atomic replacement, duplicate names, corrupt inputs and restart. Prove a generated park and continued visitor itinerary survive. Record in engine-slots.md. See [the feature inventory](../engine-parity.md).
 

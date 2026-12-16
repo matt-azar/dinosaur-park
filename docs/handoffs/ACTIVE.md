@@ -10,3 +10,4 @@ Who is working on what, so two agents never edit the same files at once. Every a
 Line format: `- YYYY-MM-DD · name · item and area · files · handoff`
 
 ## Claimed
+- 2026-12-16 · Codex@dellpc · item-86 native player slots · engine/{slots.zig,view.zig,viewer/,view_test.zig,view.sh,README.md,main.zig,slot_test.zig}, docs/{engine-parity,engine-changes,zig-engine}.md · docs/handoffs/engine-slots.md
