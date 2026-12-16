@@ -6,6 +6,7 @@ const buffer = @import("gpu_buffer.zig");
 const Buffer = buffer.Buffer;
 const failure = buffer.failure;
 const data = @import("model_data.zig");
+const bounds = @import("bounds.zig");
 const sun = @import("sun.zig");
 const Camera = @import("types.zig").Camera;
 const Allocator = std.mem.Allocator;
@@ -123,19 +124,27 @@ const Surface = struct {
     textures: [3]sdl.SDL_GPUTextureSamplerBinding,
 };
 
+// The prefix of each instance range also draws into the shadow map.
+// Both levels share the same vertex buffer, binding and pose palette.
+const Range = struct {
+    placements: std.ArrayList(Instance) = .empty,
+    start: u32 = 0,
+    casters: u32 = 0,
+};
+
 pub const Group = struct {
     vertices: Buffer = .{},
     indices: Buffer = .{},
     surfaces: []Surface,
-    placements: std.ArrayList(Instance) = .empty,
-    start: u32 = 0,
+    ranges: [2]Range = @splat(.{}),
+    coarse: u32 = 0,
     triangles: u32,
 
     fn deinit(self: *Group, a: Allocator, device: *Device) void {
         self.vertices.deinit(device);
         self.indices.deinit(device);
         a.free(self.surfaces);
-        self.placements.deinit(a);
+        for (&self.ranges) |*range| range.placements.deinit(a);
         a.destroy(self);
     }
 };
@@ -303,11 +312,21 @@ pub const Batch = struct {
                 },
             };
         }
+        var scratch = std.heap.ArenaAllocator.init(a);
+        defer scratch.deinit();
+        var indices = mesh.indices;
+        if (mesh.bones.len != 0 and mesh.surfaces.len == 1 and g.triangles > 4000) {
+            const reduced = try bounds.reducedIndices(scratch.allocator(), mesh);
+            if (reduced.len != 0 and reduced.len < indices.len * 3 / 4) {
+                g.coarse = @intCast(reduced.len);
+                indices = try std.mem.concat(scratch.allocator(), u32, &.{ indices, reduced });
+            }
+        }
         const cmd = sdl.SDL_AcquireGPUCommandBuffer(self.device) orelse return failure("Mesh command allocation failed");
         {
             errdefer _ = sdl.SDL_CancelGPUCommandBuffer(cmd);
             try g.vertices.upload(self.device, cmd, sdl.SDL_GPU_BUFFERUSAGE_VERTEX, std.mem.sliceAsBytes(mesh.vertices));
-            try g.indices.upload(self.device, cmd, sdl.SDL_GPU_BUFFERUSAGE_INDEX, std.mem.sliceAsBytes(mesh.indices));
+            try g.indices.upload(self.device, cmd, sdl.SDL_GPU_BUFFERUSAGE_INDEX, std.mem.sliceAsBytes(indices));
         }
         if (!sdl.SDL_SubmitGPUCommandBuffer(cmd)) return failure("Mesh submission failed");
         g.vertices.releaseStage(self.device);
@@ -322,28 +341,38 @@ pub const Batch = struct {
         self.calls = 0;
         self.bones.clearRetainingCapacity();
         self.visible.clearRetainingCapacity();
-        for (self.groups.items) |g| g.placements.clearRetainingCapacity();
+        for (self.groups.items) |g| for (&g.ranges) |*range| {
+            range.placements.clearRetainingCapacity();
+            range.casters = 0;
+        };
     }
 
-    pub fn place(self: *Batch, g: *Group, item: Instance) !void {
-        try g.placements.append(self.allocator, item);
-        self.triangles += g.triangles;
+    pub fn place(self: *Batch, g: *Group, item: Instance, sphere: bounds.Sphere, distant: bool) !void {
+        const coarse = distant and g.coarse != 0;
+        const range = &g.ranges[@intFromBool(coarse)];
+        try range.placements.append(self.allocator, item);
+        if (self.light.covers(sphere)) {
+            const items = range.placements.items;
+            if (range.casters < items.len - 1) std.mem.swap(Instance, &items[range.casters], &items[items.len - 1]);
+            range.casters += 1;
+        }
+        self.triangles += if (coarse) g.coarse / 3 else g.triangles;
     }
 
-    pub fn pose(self: *Batch, g: *Group, item: Instance, skin: []const Mat4) !void {
+    pub fn pose(self: *Batch, g: *Group, item: Instance, skin: []const Mat4, sphere: bounds.Sphere, distant: bool) !void {
         var skinned = item;
         skinned.kind = .dinosaur;
         skinned.first_joint = @intCast(self.bones.items.len);
         try self.bones.appendSlice(self.allocator, skin);
-        try self.place(g, skinned);
+        try self.place(g, skinned, sphere, distant);
     }
 
     pub fn upload(self: *Batch, cmd: *Commands) !void {
         self.visible.clearRetainingCapacity();
-        for (self.groups.items) |g| {
-            g.start = @intCast(self.visible.items.len);
-            try self.visible.appendSlice(self.allocator, g.placements.items);
-        }
+        for (self.groups.items) |g| for (&g.ranges) |*range| {
+            range.start = @intCast(self.visible.items.len);
+            try self.visible.appendSlice(self.allocator, range.placements.items);
+        };
         if (self.visible.items.len == 0) return;
         const usage = sdl.SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ;
         if (self.bones.items.len == 0) try self.bones.append(self.allocator, data.identity);
@@ -390,14 +419,14 @@ pub const Batch = struct {
         if (!shadow) self.receive(cmd, pass, 3, 1);
         sdl.SDL_BindGPUVertexStorageBuffers(pass, 0, &storage, storage.len);
         sdl.SDL_PushGPUVertexUniformData(cmd, 0, &camera, @sizeOf(Camera));
-        for (self.groups.items) |g| {
-            const count: u32 = @intCast(g.placements.items.len);
+        for (self.groups.items) |g| for (&g.ranges, 0..) |*range, lod| {
+            const count: u32 = if (shadow) range.casters else @intCast(range.placements.items.len);
             if (count == 0) continue;
             var bound = false;
             for (g.surfaces) |*surface| {
                 if ((surface.params.glazing > 0) != glass) continue;
                 if (!bound) {
-                    const info = Draw{ .start = g.start, .seconds = self.seconds };
+                    const info = Draw{ .start = range.start, .seconds = self.seconds };
                     sdl.SDL_PushGPUVertexUniformData(cmd, 1, &info, @sizeOf(Draw));
                     sdl.SDL_BindGPUVertexBuffers(pass, 0, &.{ .buffer = g.vertices.gpu }, 1);
                     sdl.SDL_BindGPUIndexBuffer(pass, &.{ .buffer = g.indices.gpu }, sdl.SDL_GPU_INDEXELEMENTSIZE_32BIT);
@@ -405,9 +434,9 @@ pub const Batch = struct {
                 }
                 sdl.SDL_BindGPUFragmentSamplers(pass, 0, &surface.textures, if (shadow) 1 else surface.textures.len);
                 sdl.SDL_PushGPUFragmentUniformData(cmd, 0, &surface.params, @sizeOf(Params));
-                sdl.SDL_DrawGPUIndexedPrimitives(pass, surface.count, count, surface.first, 0, 0);
+                sdl.SDL_DrawGPUIndexedPrimitives(pass, if (lod == 0) surface.count else g.coarse, count, if (lod == 0) surface.first else g.triangles * 3, 0, 0);
                 self.calls += 1;
             }
-        }
+        };
     }
 };

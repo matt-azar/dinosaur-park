@@ -46,6 +46,7 @@ const Person = struct {
 const Animal = struct {
     generation: u32,
     state: dino.State = .{},
+    distant: bool = false,
     last: f64,
 };
 const Stock = struct {
@@ -241,7 +242,9 @@ pub const Library = struct {
     }
 
     pub fn begin(self: *Library, cam: gpu.Camera, focus: Vec, distance: f32, seconds: f64) !void {
-        self.batch.light = @import("sun.zig").Light.init(cam.eye, focus, distance);
+        const quality = cam.details[1];
+        const span: f32 = if (quality < 1) 0.56 else if (quality < 2) 1 else if (quality < 3) 1.12 else 1.28;
+        self.batch.light = @import("sun.zig").Light.init(cam.eye, focus, distance * span);
         self.seconds = seconds;
         self.view = bounds.View.from(cam);
         self.residents = @splat(0);
@@ -250,7 +253,8 @@ pub const Library = struct {
             if (!self.view.sees(obj.sphere)) continue;
             var instance = obj.instance;
             if (obj.foliage) |fo| instance.look[3] = fo.fade(cam.eye, focus, distance);
-            try self.batch.place(obj.group, instance);
+            if (quality < 1 and self.view.coverage(obj.sphere) < 0.002) continue;
+            try self.batch.place(obj.group, instance, obj.sphere, false);
         }
         self.actor_start = self.batch.triangles;
     }
@@ -278,13 +282,14 @@ pub const Library = struct {
         const moved = std.math.hypot(base[0] - p.base[0], base[2] - p.base[2]);
         const gait = p.motion.gait(asset.person, style, speed, moved, @floatCast(self.seconds));
         p.base = base;
-        if (self.view.sees(.{ .center = base, .radius = 3 })) {
+        const sphere = bounds.Sphere{ .center = base, .radius = 3 };
+        if (self.view.sees(sphere)) {
             try self.batch.place(asset.group, .{
                 .world = bounds.world(base, yaw, style.scale),
                 .kind = .person,
                 .gait = gait,
                 .look = style.look,
-            });
+            }, sphere, false);
         }
         return true;
     }
@@ -314,6 +319,11 @@ pub const Library = struct {
         self.residents[2] += 1;
         const transform = bounds.world(base, yaw, @splat(@floatCast(size)));
         var sphere = bounds.Sphere.transformed(asset.extent, transform);
+        // Use rest-pose length for detail selection so turning the same
+        // animal through its widest world-space box cannot switch levels.
+        const diagonal = geo.sub(asset.extent.max, asset.extent.min);
+        const radius = 0.5 * @sqrt(geo.dot(diagonal, diagonal)) * @as(f32, @floatCast(size));
+        const diameter = self.view.coverage(.{ .center = sphere.center, .radius = radius });
         sphere.radius *= 1.6;
         if (!self.view.sees(sphere)) return true;
         const entry = try self.herd.getOrPut(self.a, h.index);
@@ -321,6 +331,7 @@ pub const Library = struct {
         if (!entry.found_existing or a.generation != h.generation or self.seconds - a.last > 1) {
             a.* = .{ .generation = h.generation, .last = self.seconds };
         }
+        a.distant = self.view.distant(if (a.distant) diameter * 0.9 else diameter);
         const input = dino.Input{
             .dt = @max(0, self.seconds - a.last),
             .position = base,
@@ -329,13 +340,13 @@ pub const Library = struct {
             .scale = growth.scale,
             .dino = d,
             .map = &park.world.get().map,
-            .near = self.view.distance2(base) < 70 * 70,
+            .near = self.view.distance2(base) < 70 * 70 and !(self.view.quality < 1 and diameter < 0.1),
         };
         var palette: [data.max_bones]Mat = undefined;
         const skin = palette[0..rig.bones.len];
         rig.sample(&a.state, input, skin);
         a.last = self.seconds;
-        try self.batch.pose(asset.group, .{ .world = transform }, skin);
+        try self.batch.pose(asset.group, .{ .world = transform }, skin, sphere, a.distant);
         return true;
     }
 
@@ -353,14 +364,15 @@ pub const Library = struct {
         var o: [park.animals.Animals.INSTANCE]f32 = undefined;
         sim.population.?.herd.kernel.stockPose(&copy, alpha, @max(0, self.seconds - prev.last), &o);
         prev.* = .{ .id = row.number, .head = copy.head, .lie = copy.lie, .last = self.seconds };
-        if (!self.view.sees(.{ .center = .{ o[3], o[7], o[11] }, .radius = 2 })) return true;
+        const sphere = bounds.Sphere{ .center = .{ o[3], o[7], o[11] }, .radius = 2 };
+        if (!self.view.sees(sphere)) return true;
         // Convert Godot's row-major Transform3D to a column-major mat4.
         try self.batch.place(asset.group, .{
             .world = .{ o[0], o[4], o[8], 0, o[1], o[5], o[9], 0, o[2], o[6], o[10], 0, o[3], o[7], o[11], 1 },
             .kind = .livestock,
             .gait = o[16..20].*,
             .look = if (goat) .{ 0.3501, 0.5951, 0.2468, 0 } else .{ 0.4082, 0.6123, 0.3623, 0 },
-        });
+        }, sphere, false);
         return true;
     }
 
@@ -370,8 +382,9 @@ pub const Library = struct {
         self.residents[4] += 1;
         const p = places.vehicle(base, yaw);
         const transform = bounds.world(p.position, p.yaw, p.scale);
-        if (self.view.sees(bounds.Sphere.transformed(asset.extent, transform)))
-            try self.batch.place(asset.group, .{ .world = transform });
+        const sphere = bounds.Sphere.transformed(asset.extent, transform);
+        if (self.view.sees(sphere))
+            try self.batch.place(asset.group, .{ .world = transform }, sphere, false);
         return true;
     }
 };

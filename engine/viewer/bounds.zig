@@ -42,9 +42,31 @@ pub const View = struct {
     planes: [6]data.Vec4,
     eye: Vec,
     fog_end: f32,
+    quality: f32,
+    focal: f32,
+    forward: Vec,
+
+    /// Diameter as a fraction of screen height. Use camera depth rather
+    /// than distance so wide windows keep peripheral animals detailed.
+    pub fn coverage(self: *const View, s: Sphere) f32 {
+        const depth = geo.dot(geo.sub(s.center, self.eye), self.forward);
+        return s.radius * self.focal / @max(0.01, depth);
+    }
+
+    pub fn distant(self: *const View, diameter: f32) bool {
+        const limit: f32 = if (self.quality < 1) 0.075 else if (self.quality < 2) 0.025 else if (self.quality < 3) 0.012 else 0;
+        return diameter < limit;
+    }
 
     pub fn from(cam: Camera) View {
-        var v: View = .{ .eye = cam.eye, .fog_end = cam.fog_end, .planes = undefined };
+        var v: View = .{
+            .eye = cam.eye,
+            .fog_end = cam.fog_end,
+            .planes = undefined,
+            .quality = cam.details[1],
+            .focal = @sqrt(cam.mvp[1] * cam.mvp[1] + cam.mvp[5] * cam.mvp[5] + cam.mvp[9] * cam.mvp[9]),
+            .forward = .{ cam.mvp[3], cam.mvp[7], cam.mvp[11] },
+        };
         // +/- x <= w, +/- y <= w, 0 <= z <= w
         for (&v.planes, 0..) |*plane, i| {
             for (plane, 0..) |*x, j| {
@@ -152,4 +174,57 @@ test "a foreground tree yields at close range and returns for overviews and clea
     try t.expectEqual(@as(f32, 0), oak.fade(.{ 0, 6, -12 }, .{ 0, 3, -6 }, 6.7));
     try t.expectEqual(@as(f32, 0), oak.fade(.{ 0, 24, -32 }, .{ 0, 3, 6 }, 43.4));
     try t.expectApproxEqAbs(@as(f32, 0.5), oak.fade(.{ 0, 6, -20 }, .{ 0, 4, 10 }, 30), 1e-5);
+}
+
+/// The coarse stream references the original skin, normals and UVs. A
+/// cluster occupies at most one 48th of the longest rest-pose dimension
+/// on each axis. Keep different joints and separate UV patches apart.
+/// The caller owns the upload arena and frees all scratch in one go.
+pub fn reducedIndices(arena: std.mem.Allocator, mesh: *const data.Model) ![]const u32 {
+    const span = geo.sub(mesh.max, mesh.min);
+    const width = @max(span[0], span[1], span[2]);
+    if (width < 1e-5) return mesh.indices;
+    const scale = 48 / width;
+    const map = try arena.alloc(u32, mesh.vertices.len);
+    var clusters: std.AutoHashMapUnmanaged([6]i32, u32) = .empty;
+    try clusters.ensureTotalCapacity(arena, @intCast(mesh.vertices.len));
+    for (mesh.vertices, 0..) |v, i| {
+        var key: [6]i32 = undefined;
+        for (0..3) |j| key[j] = @intFromFloat((v.position[j] - mesh.min[j]) * scale);
+        for (0..2) |j| key[j + 3] = @intFromFloat(@floor(v.uv[j] * 12));
+        var joint: usize = 0;
+        for (1..4) |j| if (v.weights[j] > v.weights[joint]) {
+            joint = j;
+        };
+        key[5] = v.joints[joint];
+        const cluster = clusters.getOrPutAssumeCapacity(key);
+        if (!cluster.found_existing) cluster.value_ptr.* = @intCast(i);
+        map[i] = cluster.value_ptr.*;
+    }
+    const indices = try arena.alloc(u32, mesh.indices.len);
+    var used: usize = 0;
+    var triangles = std.mem.window(u32, mesh.indices, 3, 3);
+    while (triangles.next()) |tri| {
+        const a = map[tri[0]];
+        const b = map[tri[1]];
+        const c = map[tri[2]];
+        if (a == b or a == c or b == c) continue;
+        indices[used..][0..3].* = .{ a, b, c };
+        used += 3;
+    }
+    return indices[0..used];
+}
+
+test "distant skin drops collapsed triangles while retaining joint and UV boundaries" {
+    const t = std.testing;
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const vertex = data.Vertex{ .position = @splat(0), .normal = .{ 0, 1, 0 } };
+    var verts: [5]data.Vertex = @splat(vertex);
+    verts[1].position[0] = 0.001;
+    verts[2].position[0] = 1;
+    verts[3].joints[0] = 1;
+    verts[4].uv[0] = 0.5;
+    const mesh = data.Model{ .vertices = &verts, .indices = &.{ 0, 1, 2, 1, 2, 3, 0, 2, 4 }, .min = @splat(0), .max = @splat(1), .surfaces = &.{} };
+    try t.expectEqualSlices(u32, &.{ 0, 2, 3, 0, 2, 4 }, try reducedIndices(arena.allocator(), &mesh));
 }
