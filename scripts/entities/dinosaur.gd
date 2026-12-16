@@ -1737,13 +1737,6 @@ static func _still_astray(me: WeakRef) -> bool:
 	return d != null and d.loose and not d.dead
 
 
-func make_sick() -> void:
-	if dead or sick:
-		return
-	sick = true
-	Game.post("%s is sick. A ranger can treat it." % display_name, "warn")
-
-
 func cure() -> void:
 	sick = false
 	health = minf(1.0, health + 0.15)

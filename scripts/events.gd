@@ -269,11 +269,11 @@ func _roll_illness(seconds: float) -> void:
 static func start_illness(d: Dinosaur) -> void:
 	if d.dead or d.sick:
 		return
+	d.sick = true
 	if Game.staff.employed("ranger") > 0 and Game.staff.ranger_reaches(d.cell()):
-		d.sick = true
 		Game.post("%s is sick. The rangers will treat it." % d.display_name, "warn", true)
 	else:
-		d.make_sick()
+		Game.post("%s is sick. A ranger can treat it." % d.display_name, "warn")
 
 
 # --- Objectives --------------------------------------------------------------
