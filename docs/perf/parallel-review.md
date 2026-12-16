@@ -47,7 +47,7 @@ Use `tools/agents/status.sh --once --metrics` to inspect the last seven days of 
 | item-26 / item-37 · Traffic | `fea5cdd0`, `50364462`, `c37cd8c0`, `2ae41773` | Checked the forward corridor, road access parking, route weight of 24 off-road beside buildings in both implementations, camera clearance in both views and the shared vehicle grid. A route change resets the curb wait, bounded at 3.5 s. Item-36 owns wall clearance. |
 | item-40 precursor · Browsing | `b5d6ac2` | `_mouth_at` permits reaching across water or rocks and rejects fences. Refused food is skipped. `WaterHabitat.step` handles stalled approaches for both swimming and wading. |
 | grok-15 / grok-26 · Fences | `f6632e9`, `8e09483`, `1b1dd6d` | Traced local goal refusals and their expiry, bank exclusions, treatment jobs and the later item-40 body route. The saved shoreline regression covers the original blocked turns. Keep integration verification with item-40. |
-| item-44 · Tracks | `eac0a68f` | Road codes take precedence over span-four track bends and fillets from 401 and 601. Checked diagonal ribbons and `track_point` against the circle in `_track_curves`. The integrated MapKernel is version 15. |
+| item-44 · Tracks | `eac0a68f` | Road codes take precedence over span-four track bends and fillets from 401 and 601. Checked diagonal ribbons and `track_point` against the circle in `_track_curves`. MapKernel was version 15 at `fb943010`. The subsequent vehicle work uses version 16. |
 
 The original queue and its acceptance questions remain available through `git show fb943010:docs/handoffs/review-queue.md`.
 

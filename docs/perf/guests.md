@@ -203,8 +203,9 @@ Both passes removed 7.9 `Crowd.place` calls per frame. The instrumented draw too
 
 In the guest reference test, 400 guests over 200 frames needed 377 pose selections and 1,550 placements. Both kinds of request now stay in the kernel. All 200 lists of guests still needing script drawing matched. The largest difference in the tested draw rows was 6.69 × 10⁻¹⁴ or less.
 
+Measure a Medium showcase on the target GPU with `./play --benchmark=1` before drawing conclusions about frame time. If refreshing all 30 displays dominates the cost, check whether the spatial query can request only the nearby displays it still needs. Keep the same park order and compare the row checksums again.
 
-The 400-guest placement reference saw 377 pose choices and 1,550 placements leave the script over 200 frames. All 200 remaining response lists matched. Check a local Medium showcase before interpreting movement in GPU frame time.
+### Earlier scaling measurements
 
 Cloud container (4 cores, about 1.5 times slower than the one the plan's baseline was measured in), `godot --headless --path . --fixed-fps 60 -- --showcase --crowd=N --framecost=1500`, the `COST guests` line, mean milliseconds a frame at speed 1. One run each: a frame varies by a millisecond or two between runs here.
 
