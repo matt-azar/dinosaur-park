@@ -115,6 +115,41 @@ pub const GuestBatch = struct {
     space: f64,
     most: f64,
 
+    /// As in scripts/park_sim.gd and park_guests.gd for zero visitors at
+    /// normal speed. Reject graph versions that cannot round-trip through f64.
+    pub fn empty(graph_version: u64) !GuestBatch {
+        const h = Header{
+            .slots = 0,
+            .rows = 0,
+            .points = 0,
+            .vehicles = 0,
+            .version = graph_version,
+            .starts = 3,
+            .budget = 8,
+            .every = 0.5,
+            .space = 0.6,
+            .most = 0.36,
+        };
+        try h.check(0);
+        return fromHeader(h);
+    }
+
+    fn fromHeader(h: Header) GuestBatch {
+        var batch: GuestBatch = .{
+            .kernel = undefined,
+            .traffic = .init(),
+            .version = @floatFromInt(h.version),
+            .slots = h.slots,
+            .starts = h.starts,
+            .budget = h.budget,
+            .every = h.every,
+            .space = h.space,
+            .most = h.most,
+        };
+        batch.kernel.init();
+        return batch;
+    }
+
     /// The expected answers never enter the simulation state.
     pub fn init(section: []const u8) !GuestBatch {
         var in = Reader.fixed(section);
@@ -145,19 +180,8 @@ pub const GuestBatch = struct {
         const h = try in.takeStruct(Header, .little);
         try h.check(steps);
         if (len < h.stateSize() or (steps == 0 and len != h.stateSize())) return error.InvalidGuestLength;
-        var batch: GuestBatch = .{
-            .kernel = undefined,
-            .traffic = .init(),
-            .version = @floatFromInt(h.version),
-            .slots = h.slots,
-            .starts = h.starts,
-            .budget = h.budget,
-            .every = h.every,
-            .space = h.space,
-            .most = h.most,
-        };
+        var batch = fromHeader(h);
         const k = &batch.kernel;
-        k.init();
         errdefer batch.deinit();
         batch.traffic.resize(h.vehicles * 5);
         try in.readSliceEndian(f64, batch.traffic.itemsMut(), .little);

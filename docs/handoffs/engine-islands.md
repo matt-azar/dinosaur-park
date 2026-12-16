@@ -4,11 +4,11 @@ Status: open
 
 ## Done
 
-Codex@cloud-6d6f claimed item-67 in `5928aed2`. Added MAP1 and SCN1 writers for new parks. The map writer rebuilds the same native data as the loader and records terrain and region probes.
+Codex@cloud-6d6f claimed item-67 in `5928aed2`. `5856b888` adds MAP1 and SCN1 writers with fresh region and height probes. Subagent initial_population added empty, tuned guest and animal state. Subagent empty_view confirmed support for parks with no residents.
 
 ## Measured
 
-A synthetic island preserved its layers, including a gate, high fence, bus link and water, through serialization and a second region flood.
+A synthetic island preserved its layers, including a gate, high fence, bus link and water, through serialization and a second region flood. All 41 animal tuning fields and 20 livestock values matched both baseline captures.
 
 ## Choices made
 
@@ -16,7 +16,7 @@ Keep the capture format's independent verification on load. New maps compute the
 
 ## Tests
 
-Seven map and three scenery tests passed. The tests check malformed input, allocation failures, region rebuild, placement validation and exact bytes.
+Seven map and three scenery tests passed. The tests check malformed input, allocation failures, region rebuild, placement validation and exact bytes. Population tests passed 69/69 including first admission, hatch, serialization and reload. The 11 viewer tests and a separate empty-world check passed.
 
 ## Left
 
