@@ -1,4 +1,4 @@
-//! Single-cell brushes for the optional viewer. The same Action goes to the
+//! Terrain and transport brushes for the optional viewer. The same Action goes to the
 //! editor as in a CLI batch. Selection and camera changes are local to the host.
 const std = @import("std");
 const park = @import("park");
@@ -11,11 +11,16 @@ const Brush = struct {
     tool: @FieldType(Action, "tool"),
     title: []const u8,
     edge: bool = false,
+    width: u16 = 1,
 };
 
 const brushes = [_]Brush{
     .{ .tool = .path, .title = "PATH" },
     .{ .tool = .remove_path, .title = "LIFT PATH" },
+    .{ .tool = .road, .title = "ROAD 4X4", .width = 4 },
+    .{ .tool = .remove_road, .title = "LIFT ROAD" },
+    .{ .tool = .track, .title = "TRACK 2X2", .width = 2 },
+    .{ .tool = .remove_track, .title = "LIFT TRACK" },
     .{ .tool = .tree, .title = "TREE" },
     .{ .tool = .giant_tree, .title = "GIANT TREE" },
     .{ .tool = .rock, .title = "ROCK" },
@@ -38,7 +43,7 @@ pub const Selection = struct {
     feedback: Feedback,
 
     pub fn action(self: Selection) Action {
-        var result = Action{ .x = self.x, .z = self.z, .tool = self.brush.tool };
+        var result = Action{ .x = self.x, .z = self.z, .tool = self.brush.tool, .width = self.brush.width, .depth = self.brush.width };
         if (self.brush.edge and self.vertical) result.axis = .z;
         return result;
     }
@@ -52,6 +57,9 @@ pub const Selection = struct {
             .applied => 0x3f7f6d,
             .rejected => 0xa8432f,
         };
+        if (self.brush.width != 1) {
+            return @import("build_tools.zig").outline(mesh, map, .{ .x = self.x, .z = self.z }, @splat(self.brush.width), color, .none);
+        }
         const radius = cell * 0.034;
         var corners: [4]geo.Vec = undefined;
         for (&corners, 0..) |*point, i| {
@@ -193,5 +201,31 @@ test "jump to the landing stops following and puts the cursor above the selected
             }
         }
         editor.cycle(false);
+    }
+}
+
+test "road and track brushes publish complete pieces then lift them by a single lane" {
+    const t = std.testing;
+    var grid = try @import("../world_grid.zig").Grid.init(t.allocator, 16, 2, 0);
+    defer grid.deinit();
+    const transport = @import("../edit_transport.zig");
+    for (brushes) |brush| {
+        const tool: transport.Tool = switch (brush.tool) {
+            .road => .road,
+            .track => .track,
+            .remove_road => .remove_road,
+            .remove_track => .remove_track,
+            else => continue,
+        };
+        const sel: Selection = .{ .x = 6, .z = 7, .brush = brush, .vertical = false, .feedback = .ready };
+        const a = sel.action();
+        try transport.apply(&grid, tool, a.x, a.z, a.width, a.depth);
+        const expected: usize = switch (tool) {
+            .road => 16,
+            .track => 4,
+            else => 0,
+        };
+        try t.expectEqual(expected, std.mem.countScalar(u8, grid.road, 1) + std.mem.countScalar(u8, grid.track, 1));
+        try t.expectEqual(@as(usize, @intFromBool(tool == .track)), std.mem.countScalar(u8, grid.mid, 1));
     }
 }

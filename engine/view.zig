@@ -3,6 +3,7 @@ const std = @import("std");
 const park = @import("park");
 const sim = @import("simulation.zig");
 const Editor = @import("viewer/edit.zig").Editor;
+const Tools = @import("viewer/build_tools.zig").Tools;
 const format = @import("format.zig");
 const gpu = @import("viewer/gpu.zig");
 const terrain = @import("viewer/terrain.zig");
@@ -13,7 +14,7 @@ const Mesh = @import("viewer/mesh.zig").Mesh;
 const Orbit = @import("viewer/camera.zig").Orbit;
 const sdl = gpu.sdl;
 const Allocator = std.mem.Allocator;
-const Mode = enum { interactive, check, edit_test, window_test };
+const Mode = enum { interactive, check, edit_test, build_test, window_test };
 
 const Options = struct {
     file: []const u8,
@@ -29,6 +30,8 @@ const Options = struct {
             opts.mode = .check;
         } else if (std.mem.eql(u8, args[i], "--edit-test")) {
             opts.mode = .edit_test;
+        } else if (std.mem.eql(u8, args[i], "--build-test")) {
+            opts.mode = .build_test;
         } else if (std.mem.eql(u8, args[i], "--window-test")) opts.mode = .window_test;
         if (opts.mode != .interactive) i += 1;
         if (i >= args.len or std.mem.startsWith(u8, args[i], "--")) return error.InvalidArguments;
@@ -54,6 +57,7 @@ const Scene = struct {
     renderer: *gpu.Renderer,
     overlay: bool = true,
     editor: Editor = .{},
+    tools: ?Tools = null,
     graph_version: ?u64 = null,
     width: u32,
     height: u32,
@@ -67,7 +71,10 @@ const Scene = struct {
         // reallocating copy while uploading a dense forest.
         try land.reserve(3 * n * n + self.world.scenery.rows.len * 85);
         const c = try terrain.add(&land, m);
-        try landmarks.add(&land, self.world.scenery.rows);
+        if (self.world.catalog != null)
+            try landmarks.addPark(&land, self.world.scenery.rows)
+        else
+            try landmarks.add(&land, self.world.scenery.rows);
         try self.renderer.uploadStatic(land.vertices.items);
         self.graph_version = self.world.input.graph_version;
         std.debug.print("PARK terrain={d} water={d} paths={d} roads={d} tracks={d} bridges={d} fences={d} gates={d} scenery={d} static_triangles={d}\n", .{
@@ -86,7 +93,12 @@ const Scene = struct {
             info.hunger = @floatCast(d.hunger);
             info.thirst = @floatCast(d.thirst);
         }
-        if (self.editor.active) info.editing = self.editor.selection(&park.world.get().map, self.orbit.target);
+        info.can_build = w.catalog != null;
+        if (self.editor.active) {
+            const sel = self.editor.selection(&park.world.get().map, self.orbit.target);
+            info.editing = sel;
+            if (self.tools) |*tools| info.building = tools.preview(w.catalog.?.data(), sel.x, sel.z, w.buildings.open);
+        }
         return info;
     }
 
@@ -94,8 +106,12 @@ const Scene = struct {
         const stream = &self.world.events;
         if (stream.dropped != 0) std.debug.print("Viewer missed {d} events\n", .{stream.dropped});
         while (stream.pop()) |event| {
-            if (event.kind != .rejected) continue;
-            std.debug.print("Command {d} at tick {d} failed with {s}\n", .{ event.id, event.tick, event.detail });
+            if (event.kind == .rejected) {
+                std.debug.print("Command {d} at tick {d} failed with {s}\n", .{ event.id, event.tick, event.detail });
+            } else if (event.kind == .hatch_failed or (event.kind == .park_closed and event.detail.len != 0)) {
+                std.debug.print("{s} at tick {d} due to {s}\n", .{ @tagName(event.kind), event.tick, event.detail });
+                if (self.tools) |*tools| tools.due = null;
+            } else continue;
             if (self.editor.active) self.editor.feedback = .{ .rejected = event.detail };
         }
         stream.clear();
@@ -107,24 +123,49 @@ const Scene = struct {
         self.mesh.clear();
         self.orbit.track(self.world);
         if (actors) try residents.add(&self.mesh, self.world);
-        if (self.editor.active) {
+        const info = self.hudInfo();
+        if (info.editing) |sel| {
             const map = &park.world.get().map;
-            try self.editor.selection(map, self.orbit.target).draw(&self.mesh, map);
+            if (info.building) |preview| {
+                try preview.draw(&self.mesh, map, sel.feedback == .rejected);
+            } else try sel.draw(&self.mesh, map);
         }
-        if (self.overlay) try hud.add(&self.mesh, self.width, self.height, self.hudInfo());
+        if (self.overlay) try hud.add(&self.mesh, self.width, self.height, info);
         const aspect = @as(f32, @floatFromInt(self.width)) / @as(f32, @floatFromInt(self.height));
         try self.renderer.draw(self.mesh.vertices.items, self.orbit.camera(aspect));
     }
 
-    fn applyBrush(self: *Scene) !void {
-        const m = &park.world.get().map;
-        const action = self.editor.selection(m, self.orbit.target).action();
-        self.world.submit(.{ .edit = &.{action} }) catch |err| {
-            self.editor.feedback = .{ .rejected = @errorName(err) };
+    fn toggleEditor(self: *Scene, construction: bool) void {
+        if (construction and self.world.catalog == null) return;
+        self.editor.active = !self.editor.active or construction != (self.tools != null);
+        self.tools = null;
+        if (self.editor.active) {
+            if (construction) self.tools = Tools.init(self.world.catalog.?.data());
             self.overlay = true;
-            return;
-        };
-        try self.load();
+            self.orbit.distance = @min(32, self.orbit.distance);
+            self.orbit.pitch = @max(0.9, self.orbit.pitch);
+            self.editor.aim(&park.world.get().map, &self.orbit);
+        }
+    }
+
+    fn refuse(self: *Scene, err: anyerror) void {
+        self.editor.feedback = .{ .rejected = @errorName(err) };
+        self.overlay = true;
+    }
+
+    fn applyBrush(self: *Scene) void {
+        const m = &park.world.get().map;
+        const sel = self.editor.selection(m, self.orbit.target);
+        if (self.tools) |*tools| {
+            const submitted = tools.apply(self.world, sel.x, sel.z) catch |err| return self.refuse(err);
+            if (!submitted) {
+                self.editor.feedback = .ready;
+                return;
+            }
+        } else {
+            const action = sel.action();
+            self.world.submit(.{ .edit = &.{action} }) catch |err| return self.refuse(err);
+        }
         self.editor.aim(m, &self.orbit);
         self.editor.feedback = .applied;
     }
@@ -132,27 +173,46 @@ const Scene = struct {
     fn key(self: *Scene, code: u32) !bool {
         const w = self.world;
         switch (code) {
-            sdl.SDLK_ESCAPE => return false,
+            sdl.SDLK_ESCAPE => if (self.tools) |*tools| {
+                if (tools.door != null or tools.selected != null) {
+                    tools.cancel();
+                    self.editor.feedback = .ready;
+                } else self.toggleEditor(true);
+            } else return false,
             sdl.SDLK_SPACE => if (w.time.paused) w.time.unpause() else w.time.pause(),
             sdl.SDLK_1, sdl.SDLK_2, sdl.SDLK_4 => try w.time.setSpeed(@intCast(code - sdl.SDLK_0)),
             sdl.SDLK_PERIOD => {
                 w.time.pause();
                 try w.step();
             },
-            sdl.SDLK_B => {
-                self.editor.active = !self.editor.active;
-                if (self.editor.active) {
-                    self.overlay = true;
-                    self.orbit.distance = @min(32, self.orbit.distance);
-                    self.orbit.pitch = @max(0.9, self.orbit.pitch);
-                    self.editor.aim(&park.world.get().map, &self.orbit);
-                }
+            sdl.SDLK_B, sdl.SDLK_C => self.toggleEditor(code == sdl.SDLK_C),
+            sdl.SDLK_TAB, sdl.SDLK_BACKSPACE => {
+                const backwards = code == sdl.SDLK_BACKSPACE;
+                if (self.tools) |*tools| {
+                    tools.cycle(w.catalog.?.data(), backwards);
+                    self.editor.feedback = .ready;
+                } else if (self.editor.active) self.editor.cycle(backwards) else if (!backwards) self.orbit.nextAnimal(w);
             },
-            sdl.SDLK_TAB => if (self.editor.active) self.editor.cycle(false) else self.orbit.nextAnimal(w),
-            sdl.SDLK_BACKSPACE => if (self.editor.active) self.editor.cycle(true),
-            sdl.SDLK_R => if (self.editor.active) self.editor.rotate(),
+            sdl.SDLK_R => if (self.tools) |*tools| {
+                tools.rotate();
+                self.editor.feedback = .ready;
+            } else if (self.editor.active) self.editor.rotate(),
+            sdl.SDLK_I => if (self.tools) |*tools| {
+                tools.toggleHatch();
+                self.editor.feedback = .ready;
+            },
+            sdl.SDLK_V, sdl.SDLK_X => if (self.tools) |*tools| {
+                const sel = self.editor.selection(&park.world.get().map, self.orbit.target);
+                self.editor.feedback = .ready;
+                tools.pick(&w.buildings, w.catalog.?.data(), sel.x, sel.z, code == sdl.SDLK_X) catch |err| self.refuse(err);
+            },
+            sdl.SDLK_O => if (self.tools) |*tools| {
+                tools.due = null;
+                self.editor.feedback = .applied;
+                w.submit(.{ .open = !w.buildings.open }) catch |err| self.refuse(err);
+            },
             sdl.SDLK_L => if (self.editor.active) self.editor.landing(&park.world.get().map, &self.orbit),
-            sdl.SDLK_RETURN, sdl.SDLK_KP_ENTER => if (self.editor.active) try self.applyBrush(),
+            sdl.SDLK_RETURN, sdl.SDLK_KP_ENTER => if (self.editor.active) self.applyBrush(),
             sdl.SDLK_HOME, sdl.SDLK_M => {
                 if (code == sdl.SDLK_HOME) self.orbit = Orbit.home(w, self.orbit.extent) else self.orbit.overview();
                 if (self.editor.active) self.editor.aim(&park.world.get().map, &self.orbit);
@@ -282,6 +342,69 @@ const Scene = struct {
         });
     }
 
+    /// Exercise the actual construction keys on a fresh island. Hold the
+    /// camera still and mask the HUD to compare the site with the finished HQ.
+    fn buildTest(self: *Scene, alloc: Allocator) !void {
+        const w = self.world;
+        const map = &park.world.get().map;
+        if (w.catalog == null or w.buildings.rows.items.len != 0) return error.EmptyIslandRequired;
+        const len = @as(usize, self.width) * self.height * 4;
+        const a = try alloc.alloc(u8, len);
+        defer alloc.free(a);
+        const b = try alloc.alloc(u8, len);
+        defer alloc.free(b);
+
+        _ = try self.key(sdl.SDLK_C);
+        _ = try self.key(sdl.SDLK_L);
+        _ = try self.key(sdl.SDLK_TAB);
+        _ = try self.key(sdl.SDLK_BACKSPACE);
+        _ = try self.key(sdl.SDLK_I);
+        if (self.hudInfo().building.?.mode != .hatch) return error.HatchSelectionFailed;
+        _ = try self.key(sdl.SDLK_I);
+        const selection = self.hudInfo().building.?;
+        const orbit = self.orbit;
+        if (selection.site.x != @divFloor(map.n, 2) - 1 or selection.site.z != 6) return error.OffTarget;
+        self.overlay = false;
+        try self.draw(false);
+        try self.renderer.readback(a);
+        _ = try self.key(sdl.SDLK_R);
+        try self.draw(false);
+        try self.renderer.readback(b);
+        const rotation = changed(a, b);
+        if (rotation < 40) return error.NoOrientationMarker;
+        for (0..3) |_| _ = try self.key(sdl.SDLK_R);
+
+        _ = try self.key(sdl.SDLK_RETURN);
+        if (self.editor.feedback != .applied or w.buildings.rows.items.len != 1) return error.ConstructionFailed;
+        const row = w.buildings.rows.items[0];
+        if (row.definition(w.catalog.?.data()).kind != .hq or !std.meta.eql(row.site, selection.site) or
+            row.ready <= w.time.tick or !map.isBuilt(row.site.x, row.site.z)) return error.WrongBuilding;
+        _ = try self.key(sdl.SDLK_C);
+        self.orbit = orbit;
+        try self.draw(false);
+        try self.renderer.readback(a);
+        while (w.time.tick < row.ready) try w.step();
+        try self.draw(false);
+        try self.renderer.readback(b);
+        const built = changed(a, b);
+        if (built < 40) return error.NoBuildingProgress;
+
+        _ = try self.key(sdl.SDLK_C);
+        _ = try self.key(sdl.SDLK_V);
+        if (self.hudInfo().building.?.mode != .move) return error.MoveSelectionFailed;
+        _ = try self.key(sdl.SDLK_X);
+        if (self.hudInfo().building.?.mode != .demolish) return error.RemovalSelectionFailed;
+        try self.draw(false);
+        try self.renderer.readback(a);
+        const controls = changed(a, b);
+        _ = try self.key(sdl.SDLK_ESCAPE);
+        if (controls < 250 or self.hudInfo().building.?.mode != .build or w.buildings.get(row.id) == null) return error.BuildControlsFailed;
+        _ = try self.key(sdl.SDLK_C);
+        std.debug.print("PASS build x={d} z={d} ready={d} turn_pixels={d} progress_pixels={d} control_pixels={d}\n", .{
+            row.site.x, row.site.z, row.ready, rotation, built, controls,
+        });
+    }
+
     /// Read the actual color target. Hold the camera and time still to
     /// distinguish the residents' pixels from changes to the HUD or viewpoint.
     fn check(self: *Scene, alloc: Allocator) !void {
@@ -363,7 +486,7 @@ fn run(init: std.process.Init) !void {
     const width: u32 = if (opts.mode == .interactive) 1280 else 800;
     const height: u32 = if (opts.mode == .interactive) 720 else 450;
     const flags = sdl.SDL_WINDOW_VULKAN | sdl.SDL_WINDOW_RESIZABLE | sdl.SDL_WINDOW_HIGH_PIXEL_DENSITY;
-    const window = if (opts.mode == .check or opts.mode == .edit_test) null else sdl.SDL_CreateWindow("Dinosaur Park", @intCast(width), @intCast(height), flags | @as(u64, if (opts.mode == .window_test) sdl.SDL_WINDOW_HIDDEN else 0)) orelse return error.WindowFailed;
+    const window = if (opts.mode == .check or opts.mode == .edit_test or opts.mode == .build_test) null else sdl.SDL_CreateWindow("Dinosaur Park", @intCast(width), @intCast(height), flags | @as(u64, if (opts.mode == .window_test) sdl.SDL_WINDOW_HIDDEN else 0)) orelse return error.WindowFailed;
     defer if (window) |w| sdl.SDL_DestroyWindow(w);
     var renderer = try gpu.Renderer.init(window, width, height);
     defer renderer.deinit();
@@ -383,6 +506,7 @@ fn run(init: std.process.Init) !void {
         .interactive, .window_test => try scene.play(window.?, opts.mode),
         .check => try scene.check(init.gpa),
         .edit_test => try scene.editTest(init.gpa),
+        .build_test => try scene.buildTest(init.gpa),
     }
     if (opts.save) |path| try world.saveTo(init.gpa, init.io, path);
 }
@@ -391,7 +515,7 @@ pub fn main(init: std.process.Init) u8 {
     run(init) catch |err| {
         std.debug.print("park-view: {s}\n", .{@errorName(err)});
         if (err == error.InvalidArguments)
-            std.debug.print("park-view [--check | --edit-test | --window-test] FILE [--threads N] [--save NEW_FILE]\n", .{});
+            std.debug.print("park-view [--check | --edit-test | --build-test | --window-test] FILE [--threads N] [--save NEW_FILE]\n", .{});
         if (err == error.VideoFailed or err == error.WindowFailed) std.debug.print("{s}\n", .{sdl.SDL_GetError()});
         return 1;
     };

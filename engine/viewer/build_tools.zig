@@ -1,0 +1,368 @@
+//! Local construction cursor. Holding a building or the first half of a
+//! viewing dome never changes the park. Only Enter submits a command.
+const std = @import("std");
+const park = @import("park");
+const catalog = @import("../catalog.zig");
+const records = @import("../building_records.zig");
+const dimensions = @import("../building_site.zig").dimensions;
+const geo = @import("mesh.zig");
+const Data = catalog.Data;
+const Site = records.Site;
+const Table = records.Table;
+const Map = park.map.Map;
+
+pub const Mode = enum { build, door, hatch, move, demolish };
+
+pub const Preview = struct {
+    mode: Mode,
+    name: []const u8,
+    site: Site,
+    size: [2]u16,
+    id: u32 = 0,
+    cost: u32 = 0,
+    door: ?Site = null,
+    door_size: [2]u16 = .{ 0, 0 },
+    due: ?u64 = null,
+    open: bool,
+
+    pub fn draw(p: Preview, mesh: *geo.Mesh, map: *const Map, rejected: bool) !void {
+        const color: u32 = if (rejected or p.mode == .demolish or p.site.x + p.size[0] > map.n or
+            p.site.z + p.size[1] > map.n) 0xb14632 else 0xfff0d0;
+        if (p.door) |site| try outline(mesh, map, site, p.door_size, 0x439f97, .front);
+        try outline(mesh, map, p.site, p.size, color, if (p.mode == .hatch) .egg else .front);
+    }
+};
+
+fn point(map: *const Map, x: u16, z: u16, cell: f32) geo.Vec {
+    const y = @max(map.water_level, map.cornerHeight(x, z));
+    return .{ @as(f32, @floatFromInt(x)) * cell, @as(f32, @floatCast(y)) + cell * 0.09, @as(f32, @floatFromInt(z)) * cell };
+}
+
+/// Trace the perimeter at terrain height. The gold edge and chevron mark
+/// the side that needs to face a path or road, even on a square building.
+pub fn outline(mesh: *geo.Mesh, map: *const Map, site: Site, size: [2]u16, color: u32, mark: enum { front, egg, none }) !void {
+    const cell: f32 = @floatCast(map.cellSize());
+    const r = cell * 0.04;
+    const gold = 0xffb936;
+    for (0..4) |side| {
+        const horizontal = side % 2 == 0;
+        const x = site.x + if (side == 1) size[0] else 0;
+        const z = site.z + if (side == 0) size[1] else 0;
+        const count = if (horizontal) size[0] else size[1];
+        var left = point(map, x, z, cell);
+        for (1..count + 1) |j| {
+            const offset: u16 = @intCast(j);
+            const right = point(map, if (horizontal) x + offset else x, if (horizontal) z else z + offset, cell);
+            try mesh.tube(left, right, r, r, 5, if (mark == .front and side == site.rotation) gold else color);
+            left = right;
+        }
+    }
+    if (mark == .none) return;
+    const x = (@as(f32, @floatFromInt(site.x)) + 0.5 * @as(f32, @floatFromInt(size[0]))) * cell;
+    const z = (@as(f32, @floatFromInt(site.z)) + 0.5 * @as(f32, @floatFromInt(size[1]))) * cell;
+    if (mark == .egg) {
+        const y: f32 = @floatCast(@max(map.water_level, map.cellHeight(site.x, site.z)));
+        try mesh.ellipsoid(.{ x, y + cell * 0.31, z }, .{ cell * 0.34, cell * 0.5, cell * 0.34 }, 0, 8, 5, color);
+        return;
+    }
+    const yaw = std.math.pi / 2.0 * @as(f32, @floatFromInt(site.rotation));
+    const depth: f32 = @floatFromInt(size[1 - site.rotation % 2]);
+    var mid = geo.local(.{ x, 0, z }, yaw, .{ 0, 0, cell * 0.5 * depth });
+    mid[1] = @as(f32, @floatCast(@max(map.water_level, map.heightAt(mid[0], mid[2])))) + cell * 0.25;
+    for ([_]f32{ -0.35, 0.35 }) |offset| {
+        try mesh.tube(geo.local(mid, yaw, .{ cell * offset, 0, 0 }), geo.local(mid, yaw, .{ 0, 0, cell * 0.48 }), r * 1.5, r * 1.5, 6, gold);
+    }
+}
+
+fn selectable(b: *const catalog.Building) bool {
+    return !b.hidden and b.kind != .dome_entrance;
+}
+
+pub const Tools = struct {
+    // Catalog validation bounds the table at 512 types. Put the steps for
+    // opening a park first, then expose the rest in their original order.
+    choices: [512]u16 = undefined,
+    count: usize = 0,
+    index: usize = 0,
+    species: usize = 0,
+    turn: u8 = 0,
+    mode: Mode = .build,
+    selected: ?records.Entry = null,
+    door: ?Site = null,
+    due: ?u64 = null,
+
+    pub fn init(data: *const Data) Tools {
+        var self = Tools{};
+        const startup = [_][]const u8{ "park_hq", "hatchery", "herbivore_feeder", "entrance", "viewing_platform" };
+        var added: [512]bool = @splat(false);
+        for (startup) |id| {
+            const i = records.typeIndex(data, id) catch continue;
+            if (!selectable(&data.buildings[i])) continue;
+            self.choices[self.count] = i;
+            self.count += 1;
+            added[i] = true;
+        }
+        for (data.buildings, 0..) |*b, i| {
+            if (added[i] or !selectable(b)) continue;
+            if (b.kind == .dome and data.buildingById("dome_entrance") == null) continue;
+            self.choices[self.count] = @intCast(i);
+            self.count += 1;
+        }
+        if (self.count == 0) self.mode = .hatch;
+        return self;
+    }
+
+    pub fn cancel(self: *Tools) void {
+        self.mode = if (self.count == 0) .hatch else .build;
+        self.selected = null;
+        self.door = null;
+        self.turn = 0;
+        self.due = null;
+    }
+
+    pub fn toggleHatch(self: *Tools) void {
+        const start = self.mode != .hatch;
+        self.cancel();
+        if (start) self.mode = .hatch;
+    }
+
+    pub fn cycle(self: *Tools, data: *const Data, backwards: bool) void {
+        const hatch = self.mode == .hatch;
+        self.cancel();
+        if (hatch) self.mode = .hatch;
+        const i = if (self.mode == .hatch) &self.species else &self.index;
+        const n = if (self.mode == .hatch) data.species.len else self.count;
+        i.* = (i.* + if (backwards) n - 1 else 1) % n;
+    }
+
+    pub fn rotate(self: *Tools) void {
+        if (self.mode != .demolish and self.mode != .hatch)
+            self.turn = (self.turn + 1) % 4;
+    }
+
+    pub fn pick(self: *Tools, table: *const Table, data: *const Data, x: u16, z: u16, remove: bool) !void {
+        self.cancel();
+        const id = table.at(data, x, z) orelse return error.AimAtBuilding;
+        const row = table.get(id).?;
+        self.selected = row;
+        self.turn = row.site.rotation;
+        self.mode = if (remove) .demolish else .move;
+    }
+
+    pub fn preview(self: *const Tools, data: *const Data, x: u16, z: u16, open: bool) Preview {
+        if (self.mode == .hatch) {
+            const species = data.species[self.species];
+            return .{ .mode = .hatch, .name = species.name, .size = .{ 1, 1 }, .site = .{ .x = x, .z = z }, .cost = species.cost, .due = self.due, .open = open };
+        }
+        const choice = if (self.selected) |e| e.definition(data) else &data.buildings[self.choices[self.index]];
+        const door = if (self.selected == null and choice.kind == .dome) data.buildingById("dome_entrance") else null;
+        const placing = if (door != null and self.door == null) door.? else choice;
+        const size = dimensions(placing, self.turn);
+        const site = if (self.mode == .demolish) self.selected.?.site else Site{
+            .x = x -| size[0] / 2,
+            .z = z -| size[1] / 2,
+            .rotation = self.turn,
+        };
+        return .{
+            .mode = if (placing != choice) .door else self.mode,
+            .site = site,
+            .size = size,
+            .id = if (self.selected) |e| e.id else 0,
+            .name = placing.name,
+            .cost = choice.cost + if (door) |entrance| entrance.cost else 0,
+            .door = self.door,
+            .door_size = if (self.door) |held| dimensions(door.?, held.rotation) else .{ 0, 0 },
+            .due = self.due,
+            .open = open,
+        };
+    }
+
+    /// Recheck a selected ID on confirmation. A queued command may have
+    /// moved or removed the building while the player was looking around.
+    pub fn apply(self: *Tools, world: anytype, x: u16, z: u16) !bool {
+        const data = world.catalog.?.data();
+        const p = self.preview(data, x, z, world.buildings.open);
+        const site = p.site;
+        if (self.selected) |held| {
+            try world.flush();
+            const current = world.buildings.get(held.id) orelse return error.BuildingGone;
+            if (!std.meta.eql(current.site, held.site)) return error.BuildingMoved;
+        }
+        switch (p.mode) {
+            .door => {
+                // Catch an invalid path or blocked door before the player
+                // leaves this spot. The final command checks both sites again.
+                var draft = try @import("../edit.zig").Draft.init(world);
+                defer draft.deinit();
+                try @import("../building_site.zig").place(&draft.grid, data.buildingById("dome_entrance").?, site);
+                self.door = site;
+                self.turn = 0;
+                return false;
+            },
+            .build => {
+                const b = &data.buildings[self.choices[self.index]];
+                try world.submit(.{ .build = .{ .type = b.id, .x = site.x, .z = site.z, .rotation = site.rotation, .door = self.door } });
+                self.door = null;
+                const id = world.buildings.at(data, site.x, site.z).?;
+                self.due = world.buildings.get(id).?.ready;
+            },
+            .hatch => {
+                try world.submit(.{ .hatch = .{ .species = data.species[self.species].id, .x = x, .z = z } });
+                self.due = world.time.tick + records.incubation(data);
+            },
+            .move, .demolish => {
+                if (p.mode == .move) {
+                    try world.submit(.{ .relocate = .{ .id = p.id, .x = site.x, .z = site.z, .rotation = site.rotation } });
+                } else try world.submit(.{ .demolish = p.id });
+                self.cancel();
+            },
+        }
+        return true;
+    }
+};
+
+test "startup buildings, all visible catalog choices, and all species cycle both ways" {
+    const t = std.testing;
+    var cat = try catalog.Catalog.defaults(t.allocator);
+    defer cat.deinit();
+    const data = cat.data();
+    var tools = Tools.init(data);
+    const first = tools.preview(data, 64, 7, false);
+    try t.expectEqualStrings("Park Headquarters", first.name);
+    try t.expectEqual(Site{ .x = 63, .z = 6 }, first.site);
+    var seen = std.StaticBitSet(512).empty;
+    for (0..tools.count) |_| {
+        const i = tools.choices[tools.index];
+        try t.expect(!seen.isSet(i));
+        seen.set(i);
+        tools.cycle(data, false);
+    }
+    try t.expectEqual(0, tools.index);
+    for (data.buildings, 0..) |*b, i| try t.expectEqual(selectable(b), seen.isSet(i));
+    tools.cycle(data, true);
+    try t.expectEqual(tools.count - 1, tools.index);
+    tools.toggleHatch();
+    tools.cycle(data, true);
+    try t.expectEqualStrings(data.species[data.species.len - 1].name, tools.preview(data, 0, 0, false).name);
+    tools.cycle(data, false);
+    try t.expectEqual(0, tools.species);
+}
+
+test "a move selects the building by its interior and demolition holds the original location" {
+    const t = std.testing;
+    var cat = try catalog.Catalog.defaults(t.allocator);
+    defer cat.deinit();
+    const data = cat.data();
+    var table = Table{};
+    defer table.deinit(t.allocator);
+    const id = try table.add(t.allocator, data, try records.typeIndex(data, "restaurant"), .{ .x = 10, .z = 15 }, 0);
+    var tools = Tools.init(data);
+    try tools.pick(&table, data, 12, 16, false);
+    tools.rotate();
+    const move = tools.preview(data, 31, 40, true);
+    try t.expectEqual(.move, move.mode);
+    try t.expectEqual([2]u16{ 2, 3 }, move.size);
+    try t.expectEqual(Site{ .x = 30, .z = 39, .rotation = 1 }, move.site);
+    try tools.pick(&table, data, 10, 15, true);
+    const demolish = tools.preview(data, 63, 64, false);
+    try t.expectEqual(.demolish, demolish.mode);
+    try t.expectEqual(id, demolish.id);
+    try t.expectEqual(table.get(id).?.site, demolish.site);
+    try t.expectError(error.AimAtBuilding, tools.pick(&table, data, 0, 0, false));
+    try t.expectEqual(.build, tools.mode);
+}
+
+test "construction cursor outlines rotated fronts, both dome sites and the hatched egg near a map edge" {
+    const t = std.testing;
+    var cat = try catalog.Catalog.defaults(t.allocator);
+    defer cat.deinit();
+    const data = cat.data();
+    var tools = Tools.init(data);
+    var map: Map = undefined;
+    map.init();
+    defer map.deinit();
+    map.n = 128;
+    map.field.cell = 2;
+    var mesh = geo.Mesh.init(t.allocator);
+    defer mesh.deinit();
+    var dome = false;
+    for (0..tools.count) |_| {
+        for (0..4) |_| {
+            mesh.clear();
+            const p = tools.preview(data, 127, 127, false);
+            try p.draw(&mesh, &map, false);
+            try t.expect(mesh.vertices.items.len > 0);
+            for (mesh.vertices.items) |v| {
+                for (v.pos) |coord| try t.expect(std.math.isFinite(coord));
+            }
+            if (p.mode == .door) {
+                dome = true;
+                tools.door = p.site;
+                const second = tools.preview(data, 102, 113, false);
+                try t.expectEqual(.build, second.mode);
+                try t.expectEqual(p.site, second.door.?);
+                try t.expectEqual(p.size, second.door_size);
+                try t.expectEqual(p.cost, second.cost);
+                const door_vertices = mesh.vertices.items.len;
+                mesh.clear();
+                try second.draw(&mesh, &map, false);
+                try t.expect(mesh.vertices.items.len > door_vertices);
+                tools.door = null;
+            }
+            tools.rotate();
+        }
+        tools.cycle(data, false);
+    }
+    try t.expect(dome);
+    tools.toggleHatch();
+    mesh.clear();
+    try tools.preview(data, 0, 0, false).draw(&mesh, &map, true);
+    try t.expect(mesh.vertices.items.len > 0);
+}
+
+test "construction cursor submits the selected site once and refuses a stale demolition" {
+    const t = std.testing;
+    const sim = @import("../simulation.zig");
+    var cat = try catalog.Catalog.defaults(t.allocator);
+    defer cat.deinit();
+    const bytes = (try @import("../island.zig").create(t.allocator, &cat, 12345, 128)).bytes;
+    defer t.allocator.free(bytes);
+    park.world.shutdown();
+    defer park.world.shutdown();
+    const input = try @import("../format.zig").Capture.parse(bytes);
+    try sim.loadMap(input, t.allocator);
+    var world = try sim.Simulation.init(input, t.allocator);
+    defer world.deinit();
+    const data = world.catalog.?.data();
+    var tools = Tools.init(data);
+    try t.expect(try tools.apply(&world, 64, 7));
+    const id = world.buildings.at(data, 64, 7).?;
+    const row = world.buildings.get(id).?;
+    try t.expectEqual(row.ready, tools.due.?);
+    while (world.time.tick < row.ready) try world.step();
+    try tools.pick(&world.buildings, data, 64, 7, true);
+    try world.submit(.{ .relocate = .{ .id = id, .x = 63, .z = 10 } });
+    const after_move = world.commands.next_id;
+    try t.expectError(error.BuildingMoved, tools.apply(&world, 64, 7));
+    try t.expectEqual(after_move, world.commands.next_id);
+    try tools.pick(&world.buildings, data, 64, 11, false);
+    tools.rotate();
+    try t.expect(try tools.apply(&world, 64, 15));
+    try t.expectEqual(Site{ .x = 63, .z = 14, .rotation = 1 }, world.buildings.get(id).?.site);
+    try tools.pick(&world.buildings, data, 64, 15, true);
+    try t.expect(try tools.apply(&world, 64, 15));
+    try t.expectEqual(null, world.buildings.get(id));
+    const dome = try records.typeIndex(data, "viewing_dome");
+    tools.index = std.mem.findScalar(u16, tools.choices[0..tools.count], dome).?;
+    const before_door = world.commands.next_id;
+    try t.expectError(error.BuildingNeedsPath, tools.apply(&world, 64, 15));
+    try t.expectEqual(null, tools.door);
+    try t.expectEqual(before_door, world.commands.next_id);
+    try world.submit(.{ .edit = &.{.{ .tool = .path, .x = 64, .z = 16 }} });
+    const before_hold = world.commands.next_id;
+    try t.expect(!try tools.apply(&world, 64, 15));
+    try t.expect(tools.door != null);
+    tools.cancel();
+    try t.expectEqual(before_hold, world.commands.next_id);
+    try t.expectEqual(0, world.buildings.rows.items.len);
+}

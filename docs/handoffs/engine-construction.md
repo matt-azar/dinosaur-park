@@ -4,7 +4,7 @@ Status: open
 
 ## Done
 
-Codex@cloud-6d6f claimed item-70 in `211593e8`. `3e0e5b67` added a stable ID table for buildings, linked lots and hatchery timers. Shared the animal kernel's growth and plan checks with the hatchery. `c82f06e0` integrated placement and rendering. The site agent added rotated footprints, entrances, transport checks and garden paths. The construction_art agent measured landmark shapes and introduced construction frames and venue details for native parks. `d416b622` connected the hatchling data. The hatch agent mapped all 12 species to movement, body shape and growth data and checks habitat and occupancy before release. `e80cfdd9` added BLD1 storage and consistency checks across foundations, gates, scenery and managed lots. The feeder agent supplied release gates, diet-specific demand, native feeding approaches and timer remapping. Connected building, relocation, demolition, open and hatch commands and the building inspector. Added an example park and construction regression script.
+Codex@cloud-6d6f claimed item-70 in `211593e8`. `3e0e5b67` added a stable ID table for buildings, linked lots and hatchery timers. Shared the animal kernel's growth and plan checks with the hatchery. `c82f06e0` integrated placement and rendering. The site agent added rotated footprints, entrances, transport checks and garden paths. The construction_art agent measured landmark shapes and introduced construction frames and venue details for native parks. `d416b622` connected the hatchling data. The hatch agent mapped all 12 species to movement, body shape and growth data and checks habitat and occupancy before release. `e80cfdd9` added BLD1 storage and consistency checks across foundations, gates, scenery and managed lots. The feeder agent supplied release gates, diet-specific demand, native feeding approaches and timer remapping. `bc01dddd` connected building, relocation, demolition, open and hatch commands and the building inspector. Added an example park and construction regression script. The build_ui agent connected construction, hatching, moving, closing and demolition controls to the SDL3 viewer and extended the road and tour track brushes.
 
 ## Measured
 
@@ -16,8 +16,8 @@ Generated parks own the building definitions and records. An imported scene carr
 
 ## Tests
 
-The building record root passed 27/27, including malformed, truncated, expired and overlapping-ID cases. The dinosaur root passed 18/18. Focused site and visual tests passed 55/55 and 33/33. The hatch root passed 99/99. A two-species run matched after reloading at tick 120 and advancing another 480 ticks. All 197 headless tests passed after connecting the lot validation and feeder layers. The feeder agent also passed 130 focused tests. The combined suite passed 205/205. The optimized CLI passed construction.sh with byte-identical state and events across restart at tick 55 and varying thread counts.
+The building record root passed 27/27, including malformed, truncated, expired and overlapping-ID cases. The dinosaur root passed 18/18. Focused site and visual tests passed 55/55 and 33/33. The hatch root passed 99/99. A two-species run matched after reloading at tick 120 and advancing another 480 ticks. All 197 headless tests passed after connecting the lot validation and feeder layers. The feeder agent also passed 130 focused tests. The combined suite passed 205/205. The optimized CLI passed construction.sh with byte-identical state and events across restart at tick 55 and varying thread counts. The viewer agent passed all 194 CPU tests. Offscreen Mesa readback found 2,384 changed pixels on rotation and 55,436 on completion. Viewer and CLI built the same headquarters and wrote identical saves. Rechecked editing, commands and generation with software rendering.
 
 ## Left
 
-Finish the interactive controller, run offscreen checks and document construction.
+Document the commands, controller and boundaries.

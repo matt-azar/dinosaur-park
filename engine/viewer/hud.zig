@@ -4,6 +4,8 @@ const std = @import("std");
 const geo = @import("mesh.zig");
 const font = @import("font.zig");
 const Selection = @import("edit.zig").Selection;
+const Feedback = @import("edit.zig").Feedback;
+const Preview = @import("build_tools.zig").Preview;
 
 pub const Info = struct {
     guests: usize,
@@ -16,6 +18,8 @@ pub const Info = struct {
     hunger: f32 = 0,
     thirst: f32 = 0,
     editing: ?Selection = null,
+    can_build: bool = false,
+    building: ?Preview = null,
 };
 
 const paper = 0xf3e7cb;
@@ -189,8 +193,8 @@ fn reason(buffer: []u8, name: []const u8) []const u8 {
     return buffer[0..len];
 }
 
-fn editPlate(c: Canvas, sel: Selection) !void {
-    const accent: u32 = switch (sel.feedback) {
+fn reticle(c: Canvas, feedback: Feedback) !u32 {
+    const accent: u32 = switch (feedback) {
         .ready => teal,
         .applied => jade,
         .rejected => madder,
@@ -206,6 +210,11 @@ fn editPlate(c: Canvas, sel: Selection) !void {
         try c.rect(cx - 1, cy + offset, 2, 7, paper);
     }
 
+    return accent;
+}
+
+fn editPlate(c: Canvas, sel: Selection) !void {
+    const accent = try reticle(c, sel.feedback);
     var label_buf: [40]u8 = undefined;
     const axis: []const u8 = if (!sel.brush.edge) "" else if (sel.vertical) " Z" else " X";
     const label = try std.fmt.bufPrint(&label_buf, "{s}{s}", .{ sel.brush.title, axis });
@@ -230,8 +239,81 @@ fn editPlate(c: Canvas, sel: Selection) !void {
     if (more.len != 0) try c.label(x + base + 2, y + 14, more, accent);
 }
 
+// The catalog can include punctuation and UTF-8. Only feed characters
+// supported by the single-stroke overlay font to the glyph builder.
+fn caption(buf: []u8, name: []const u8, room: f32) []const u8 {
+    var n: usize = 0;
+    var w: f32 = 0;
+    for (name) |byte| {
+        const ch = if (std.ascii.isAlphanumeric(byte)) std.ascii.toUpper(byte) else ' ';
+        if (ch == ' ' and (n == 0 or buf[n - 1] == ' ')) continue;
+        w += font.advance(ch);
+        if (w > room or n >= buf.len) break;
+        buf[n] = ch;
+        n += 1;
+    }
+    return buf[0..n];
+}
+
+fn buildPlate(c: Canvas, info: Info, p: Preview, feedback: Feedback) !void {
+    const accent = try reticle(c, feedback);
+    const mode: []const u8 = switch (p.mode) {
+        .build => if (p.door == null) "BUILD" else "DOME 2",
+        .door => "DOOR 1",
+        .hatch => "HATCH",
+        .move => "MOVE",
+        .demolish => "REMOVE",
+    };
+    var label_buf: [128]u8 = undefined;
+    const available = c.width - margin * 2;
+    const title = caption(&label_buf, p.name, available - font.width(mode) - 64);
+    var pos_buf: [40]u8 = undefined;
+    const pos = try std.fmt.bufPrint(&pos_buf, "X{d} Z{d}", .{ p.site.x, p.site.z });
+    var value_buf: [40]u8 = undefined;
+    const value = if (p.id != 0)
+        try std.fmt.bufPrint(&value_buf, "#{d}", .{p.id})
+    else
+        try std.fmt.bufPrint(&value_buf, "COST {d}", .{p.cost});
+    var why: [48]u8 = undefined;
+    const detail: []const u8 = switch (feedback) {
+        .rejected => |err| reason(&why, err),
+        else => if (p.due) |due|
+            if (due > info.tick)
+                try std.fmt.bufPrint(&why, "{d}S LEFT", .{std.math.divCeil(u64, due - info.tick, @import("../clock.zig").HZ) catch unreachable})
+            else
+                "READY"
+        else if (feedback == .applied) "APPLIED" else value,
+    };
+    const message = if (font.width(detail) + 34 <= available) detail else "BLOCKED";
+    const coords = 54 + font.width(pos) + font.width(message) <= available;
+    const row = if (coords) 54 + font.width(pos) + font.width(message) else 34 + font.width(message);
+    const w = @max(60 + font.width(mode) + font.width(title), row);
+    const x = @floor((c.width - w) / 2);
+    const y = c.height - margin - bar_height - 76;
+    try c.plate(x, y, w, 68);
+    try c.box(x + 10, y + 8, font.width(mode) + 18, 26, 5, if (p.mode == .demolish) madder else accent);
+    try c.label(x + 19, y + 14, mode, paper);
+    try c.label(x + font.width(mode) + 38, y + 14, title, ink);
+    if (coords) try c.label(x + 17, y + 40, pos, ink);
+    try c.label(x + w - font.width(message) - 17, y + 40, message, accent);
+
+    return shortcuts(c, [_]Hint{
+        .{ .key = "ENTER", .action = if (p.mode == .demolish) "REMOVE" else "APPLY" },
+        .{ .key = "TAB", .action = "NEXT" },
+        .{ .key = "R", .action = "TURN", .visible = p.mode != .hatch and p.mode != .demolish },
+        .{ .key = "I", .action = if (p.mode == .hatch) "BUILD" else "HATCH" },
+        .{ .key = "V", .action = "MOVE" },
+        .{ .key = "X", .action = "REMOVE" },
+        .{ .key = "O", .action = if (p.open) "CLOSE" else "OPEN" },
+        .{ .key = "L", .action = "LANDING" },
+        .{ .key = "SPACE", .action = if (info.paused) "PLAY" else "PAUSE" },
+        .{ .key = "C", .action = "DONE" },
+    });
+}
+
 fn hints(c: Canvas, info: Info) !void {
     if (info.editing) |brush| {
+        if (info.building) |p| return buildPlate(c, info, p, brush.feedback);
         try editPlate(c, brush);
         return shortcuts(c, [_]Hint{
             .{ .key = "TAB", .action = "TOOL" },
@@ -245,6 +327,7 @@ fn hints(c: Canvas, info: Info) !void {
     }
     return shortcuts(c, [_]Hint{
         .{ .key = "B", .action = "EDIT" },
+        .{ .key = "C", .action = "BUILD", .visible = info.can_build },
         .{ .key = "SPACE", .action = if (info.paused) "PLAY" else "PAUSE" },
         .{ .key = ".", .action = "STEP", .visible = info.paused },
         .{ .key = "TAB", .action = if (info.following == null) "FOLLOW" else "NEXT" },
@@ -391,7 +474,6 @@ test "editing coordinates and error labels stay on the screen" {
         },
     };
     const sizes = [_][2]u32{ .{ 160, 90 }, .{ 320, 240 }, .{ 800, 450 }, .{ 1280, 720 } };
-    const Feedback = @import("edit.zig").Feedback;
     for ([_]Feedback{ .ready, .applied, .{ .rejected = "OccupiedByResident" }, .{ .rejected = "Unsupported_Values!123" } }) |status| {
         info.editing.?.feedback = status;
         for (sizes) |size| {
@@ -401,6 +483,33 @@ test "editing coordinates and error labels stay on the screen" {
             for (mesh.vertices.items) |v| {
                 try t.expect(@abs(v.pos[0]) <= 1 and @abs(v.pos[1]) <= 1);
             }
+        }
+    }
+}
+
+test "construction labels fit small screens, long names and unsupported catalog punctuation" {
+    const t = std.testing;
+    var mesh = geo.Mesh.init(t.allocator);
+    defer mesh.deinit();
+    var info = Info{
+        .guests = 0,
+        .dinos = 0,
+        .tick = 12,
+        .speed = 1,
+        .paused = false,
+        .following = null,
+        .editing = .{ .x = 1023, .z = 1023, .brush = .{ .tool = .path, .title = "PATH" }, .vertical = false, .feedback = .ready },
+        .building = .{ .site = .{ .x = 1023, .z = 1023 }, .name = "R&D Workshop – Museum Annex With A Long Custom Name And Unusual Punctuation", .size = .{ 1, 1 }, .mode = .build, .cost = 200_000_000, .open = true },
+    };
+    const sizes = [_][2]u32{ .{ 160, 90 }, .{ 230, 120 }, .{ 320, 240 }, .{ 800, 450 }, .{ 1280, 720 } };
+    for ([_]Feedback{ .ready, .applied, .{ .rejected = "BuildingSiteBlockedByResidentsOnPath" } }) |status| {
+        info.editing.?.feedback = status;
+        if (status == .applied) info.building.?.due = 332;
+        for (sizes) |size| {
+            mesh.clear();
+            try add(&mesh, size[0], size[1], info);
+            try t.expect(mesh.vertices.items.len > 0);
+            for (mesh.vertices.items) |v| try t.expect(@abs(v.pos[0]) <= 1 and @abs(v.pos[1]) <= 1);
         }
     }
 }
