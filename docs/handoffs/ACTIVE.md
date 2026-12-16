@@ -10,3 +10,4 @@ Who is working on what, so two agents never edit the same files at once. Every a
 Line format: `- YYYY-MM-DD · name · item and area · files · handoff`
 
 ## Claimed
+- 2026-12-16 · Codex@dellpc · item-88 shipping starter price parity · engine/{examples/operations.json,operations.sh,operation_test.zig,README.md,view.zig}, docs/{engine-changes,engine-parity}.md, docs/handoffs/engine-title.md · docs/handoffs/engine-management.md
