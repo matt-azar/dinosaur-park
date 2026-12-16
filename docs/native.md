@@ -73,3 +73,4 @@ What can still move into Zig, or out of the engine, ranked with costs and claims
 | `AnimalKernel` | 13 | `animals.zig`, `spatial.zig`, `water_survey.zig`, `animal_kernel.zig` | Livestock and dinosaur rows, needs and movement, pasture, swimming pools and the shared spatial index | `docs/perf/animals.md` (D) |
 | `DrawKernel` | 1 | `draw_kernel.zig` | Offsets mesh indices for merged models and widens packed indices | `scripts/world/building_draw.gd`, `scripts/util/mesh_lod.gd` |
 | `TreeKernel` | 2 | `tree_kernel.zig` | Packs a chunk of trees into one mesh surface | `scripts/world/park_visuals.gd`, `--treetest` |
+| `PoseKernel` | 1 | `pose.zig`, `pose_kernel.zig` | Computes and applies the bone transforms for one dinosaur rig | [Native dinosaur poses](models.md#native-dinosaur-poses), `--posetest` |
