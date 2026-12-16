@@ -40,7 +40,7 @@ pub fn prepare(s: *Simulation) !void {
     for (v.loads.items, s.buildings.rows.items) |*load, e| {
         load.* = .{};
         const b = e.definition(data);
-        if (b.serves == null and b.kind != .viewing) continue;
+        if (b.serves == null and b.also.len == 0 and b.kind != .viewing and b.kind != .shelter) continue;
         if (s.ops.broken(e.id)) continue;
         if (b.kind == .tour and s.ops.station(e.id) == null) continue;
         if (b.kind == .dome_entrance and (s.buildings.get(e.pair) orelse continue).ready > s.time.tick) continue;
@@ -211,7 +211,7 @@ fn impulse(p: *const Party, n: Needs, service: Service) f64 {
 
 /// Passing shops may interrupt a walk. Purely optional stops leave a
 /// reserve for every member. Pressing needs take precedence over leisure.
-fn venue(s: *Simulation, p: *Party, passing: bool) ?Plan {
+fn venue(s: *Simulation, p: *Party, passing: bool, needs_only: bool) ?Plan {
     const now = s.time.tick;
     const n = Needs.collect(s, p);
     const data = s.catalog.?.data();
@@ -224,14 +224,16 @@ fn venue(s: *Simulation, p: *Party, passing: bool) ?Plan {
         if (load.door < 0 or (e.id == p.last_lot and p.avoid_until > now) or (passing and e.id == p.goal.lot)) continue;
         const distance: f64 = @floatFromInt(distanceTo(s, load.door) orelse continue);
         const b = e.definition(data);
-        const main: Service = b.serves orelse if (b.kind == .viewing) .view else continue;
+        // The Grand Garden offers rest without a primary counter.
+        const main: ?Service = b.serves orelse if (b.kind == .viewing) .view else null;
         for (0..b.also.len + 1) |k| {
-            const service = if (k == 0) main else b.also[k - 1];
+            const service = if (k == 0) main orelse continue else b.also[k - 1];
             if (passing and covers(p.goal.service, service)) continue;
             const plan: Plan = .{ .lot = e.id, .cell = load.door, .service = service };
             var weight = n.need(service, passing) * 10;
             var optional = false;
             if (weight == 0) {
+                if (needs_only) continue;
                 if (!passing) {
                     weight = attraction(s, p, n, plan, i);
                 } else if (distance * park.world.get().map.cellSize() <= 12) {
@@ -266,7 +268,31 @@ pub fn detour(s: *Simulation, p: *Party) ?Plan {
     if (p.interrupted != null or p.next_detour > s.time.tick or p.through <= s.time.tick) return null;
     p.next_detour = s.time.tick + 3 * HZ;
     s.visits.graph.search(people.cell(s, p), .guest);
-    return venue(s, p, true);
+    return venue(s, p, true, false);
+}
+
+// Visitor._choose: an existing room first, then a shelter, then a lobby.
+// Compare actual walking distances and never send a party to an isolated door.
+fn refuge(s: *Simulation, p: *Party) ?Plan {
+    var best: ?Plan = null;
+    var rank: u8 = 3;
+    var steps: u32 = std.math.maxInt(u32);
+    for (s.buildings.rows.items, s.visits.loads.items) |e, load| {
+        if (load.door < 0) continue;
+        const kind = e.definition(s.catalog.?.data()).kind;
+        const priority: u8 = if (e.id == p.lodging) 0 else switch (kind) {
+            .shelter => 1,
+            .resort => 2,
+            else => continue,
+        };
+        if (priority > rank) continue;
+        const distance = distanceTo(s, load.door) orelse continue;
+        if (priority == rank and distance >= steps) continue;
+        rank = priority;
+        steps = distance;
+        best = .{ .cell = load.door, .lot = e.id, .service = if (priority == 0) .room else .shelter };
+    }
+    return best;
 }
 
 pub fn choose(s: *Simulation, p: *Party) ?Plan {
@@ -274,6 +300,11 @@ pub fn choose(s: *Simulation, p: *Party) ?Plan {
     const start = people.cell(s, p);
     v.graph.search(start, .guest);
     p.choice +%= 1;
+    if (v.exposure.rain > 0 and !v.exposure.covered(p.members[0].row(&s.visitors))) {
+        p.interrupted = null;
+        if (venue(s, p, false, true)) |need| return need;
+        if (refuge(s, p)) |dry| return dry;
+    }
     if (p.interrupted) |prior| {
         p.interrupted = null;
         if (refresh(s, prior)) |valid| {
@@ -281,7 +312,7 @@ pub fn choose(s: *Simulation, p: *Party) ?Plan {
             return valid;
         }
     }
-    if (venue(s, p, false)) |best| return best;
+    if (venue(s, p, false, false)) |best| return best;
     // A walk favors an actual view, including a path without a platform.
     // Sample boundedly even when the map contains thousands of paths.
     const cells = v.reachable.items;

@@ -272,6 +272,7 @@ pub const Demand = struct {
     species: u16 = 0,
     attraction: f64 = 0,
     price_factor: f64 = 1,
+    storm_factor: f64 = 1,
 };
 
 const Animal = struct {

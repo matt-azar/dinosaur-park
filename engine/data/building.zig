@@ -39,7 +39,7 @@ pub const Kind = enum {
     viewing,
 };
 pub const Diet = enum { herbivore, carnivore };
-pub const Service = enum { hunger, thirst, meal, bladder, souvenir, rest, first_aid, play, museum, room, view, tour };
+pub const Service = enum { hunger, thirst, meal, bladder, souvenir, rest, first_aid, play, museum, room, view, tour, shelter };
 pub const Scenery = enum { garden, sculpture, gazebo };
 pub const Play = enum { dig_pit, playground };
 pub const View = struct { range: f32, bonus: f32, height: f32, time: f32 };
@@ -131,6 +131,8 @@ pub const Building = struct {
     walks: bool = false,
 
     pub fn supports(self: *const Building, service: Service) bool {
+        // Visitor can wait out rain in a resort lobby without a booking.
+        if (service == .shelter) return self.kind == .shelter or self.kind == .resort;
         return self.serves == service or std.mem.findScalar(Service, self.also, service) != null;
     }
 

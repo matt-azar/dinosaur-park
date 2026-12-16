@@ -18,7 +18,10 @@ pub fn report(s: *const Simulation) arrival.Demand {
             if (gate >= 0) gates += 1;
         }
     }
-    return arrival.demand(s.catalog.?.data(), &s.economy.?.prices, &s.population.?.herd, gates, s.visits.rating());
+    var d = arrival.demand(s.catalog.?.data(), &s.economy.?.prices, &s.population.?.herd, gates, s.visits.rating());
+    d.storm_factor = @import("visitor_weather.zig").forecast(s).arrivalFactor();
+    d.rate *= d.storm_factor;
+    return d;
 }
 
 fn admit(s: *Simulation, group: *const arrival.Party, sequence: u32) !void {
@@ -157,6 +160,7 @@ pub fn rate(s: *Simulation, p: *Party) void {
             .crowding = crowding,
             .wait_s = @as(f64, @floatFromInt(@max(p.longest_wait, wait))) / HZ,
             .closed = p.sent_home,
+            .soaked = s.visits.exposure.soaked(person.handle.index),
             .child = person.age == .child,
         });
     }
@@ -174,6 +178,7 @@ pub fn depart(s: *Simulation, p: *Party, escorted: bool) !void {
     const stats = &s.visits.stats;
     for (p.people()) |member| {
         if (!try s.population.?.remove(&s.visitors, member.handle)) return error.MissingGuest;
+        s.visits.exposure.clear(member.handle.index);
         review(stats, member.rating);
     }
     if (escorted) stats.escorted += p.size;
@@ -185,6 +190,7 @@ pub fn depart(s: *Simulation, p: *Party, escorted: bool) !void {
 /// registry handle. Preserve the purse and promote a surviving follower.
 pub fn detached(s: *Simulation, h: Handle) void {
     if (h.kind != .guest or s.catalog == null) return;
+    s.visits.exposure.clear(h.index);
     for (s.visits.parties.items, 0..) |*p, j| {
         const i = p.idAt(h) orelse continue;
         review(&s.visits.stats, p.members[i].rating);

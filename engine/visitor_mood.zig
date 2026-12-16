@@ -16,6 +16,7 @@ pub const Input = struct {
     wait_s: f64 = 0, // longest wait for a ride
     closed: bool = false, // sent home early
     child: bool = false,
+    soaked: f64 = 0,
 };
 
 // Stored by number. Keep the order stable in saves.
@@ -37,6 +38,7 @@ const Thought = enum(u8) {
     crowded,
     queue,
     sent_home,
+    storm,
 };
 
 fn bit(which: Service) u16 {
@@ -108,7 +110,7 @@ pub const Mood = struct {
             .meal => 0.07,
             .thirst, .view => 0.03,
             .bladder, .souvenir => 0.04,
-            .museum, .room, .first_aid, .rest, .play => 0,
+            .museum, .room, .first_aid, .rest, .play, .shelter => 0,
         };
         self.amenity = @min(0.2, self.amenity + gain);
         if (which == .museum) self.excitement = @min(1.2, self.excitement + 0.25);
@@ -148,6 +150,8 @@ pub const Mood = struct {
         r.deduct((@min(input.thirst, 1) - 0.7) * 0.6, .no_drink);
         r.deduct((@min(input.bladder, 1) - 0.7) * 0.6, .no_restroom);
         r.deduct((0.25 - @max(input.energy, 0)) * 0.6, .no_seat);
+        // Game.STORM_PENALTY and Visitor._update_happiness.
+        r.deduct(0.08 * @min(1, input.soaked / 15), .storm);
         r.deduct(@min(input.litter * 1.5, 1) * 0.12, .dirty);
         r.deduct(@min((input.crowding - 2.5) * 0.06, 0.08), .crowded);
         // Waiting already costs time and worsens needs. Reaching the

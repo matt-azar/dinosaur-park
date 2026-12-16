@@ -275,3 +275,61 @@ test "guest checkpoints reject forged receipts, links, purses, rooms and duplica
     const body = (try capture.parse(bytes)).visits;
     try t.expectError(error.EndOfStream, f.recover(body[0 .. body.len - 1]));
 }
+
+test "a storm changes demand, shelter choice and exposure without charging for refuge" {
+    var f = try Fixture.init();
+    defer f.deinit();
+    try f.firstOnly();
+    const s = &f.s;
+    const p = &s.visits.parties.items[0];
+    try s.submit(.{ .build = .{ .type = "shelter", .x = 50, .z = 26 } });
+    const id = s.buildings.next_id - 1;
+    while (s.time.tick < s.buildings.get(id).?.ready) try s.step();
+    try decisions.prepare(s);
+    const door = s.visits.loads.items[s.buildings.index(id).?].door;
+    try t.expect(door >= 0);
+    try moveTo(s, p, p.entrance);
+    for (p.people()) |member| {
+        const r = member.row(&s.visitors);
+        r[g.HUNGER] = 0;
+        r[g.THIRST] = 0;
+        r[g.BLADDER] = 0;
+        r[g.ENERGY] = 0.65;
+    }
+    const e = &s.visits.exposure;
+    var state = @import("weather.zig").at(12345, 2040 * HZ, 0, 480 * HZ);
+    try t.expectEqual(0.55, state.arrivalFactor());
+    state.severe = true;
+    try t.expectEqual(0.30, state.arrivalFactor());
+    try e.prepare(s, state);
+    const index = p.leader().index;
+    const row = p.members[0].row(&s.visitors);
+    try t.expect(!e.covered(row));
+    const cash = s.economy.?.cash;
+    const purse = p.purse;
+    p.goal = decisions.choose(s, p).?;
+    try t.expectEqual(id, p.goal.lot);
+    try t.expectEqual(.shelter, p.goal.service);
+    for (0..20) |_| e.think(s, p);
+    try t.expect(g.int(row[g.FLAGS]) & g.HURRY != 0);
+    try t.expectEqual(15, e.soaked(index));
+    people.rate(s, p);
+    try t.expectEqualStrings("storm", p.members[0].mood.primary());
+    try f.check();
+    try moveTo(s, p, door);
+    try t.expect(e.covered(row));
+    try service.arrived(s, p);
+    try t.expectEqual(s.time.tick + 10 * HZ, p.due);
+    try t.expectApproxEqAbs(0.8, row[g.ENERGY], 0.00001);
+    e.clear(index);
+    e.think(s, p);
+    try t.expectEqual(0, e.soaked(index));
+    state.rain = 0.45;
+    try t.expectEqual(1, state.arrivalFactor());
+    try e.prepare(s, state);
+    e.think(s, p);
+    try t.expectEqual(0, g.int(row[g.FLAGS]) & g.HURRY);
+    try t.expectEqual(cash, s.economy.?.cash);
+    try t.expectEqual(purse, p.purse);
+    try f.check();
+}

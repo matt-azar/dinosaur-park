@@ -34,6 +34,19 @@ pub const State = struct {
     cloud: f32 = 0,
     rain: f32 = 0,
 
+    // Events.is_stormy uses the eased intensity. Severity remains the
+    // storm's original peak even while the clouds are clearing.
+    severe: bool = false,
+
+    pub fn stormy(self: State) bool {
+        return self.rain > 0.5;
+    }
+
+    pub fn arrivalFactor(self: State) f64 {
+        if (!self.stormy()) return 1;
+        return if (self.severe) 0.30 else 0.55;
+    }
+
     pub fn season(self: State) []const u8 {
         return if (self.wet) "Wet" else "Dry";
     }
@@ -92,11 +105,13 @@ pub fn at(seed: u64, tick: u64, alpha: f64, day_ticks: u64) State {
                         if (rain.kind != .shower and end - now < 25) state.warning = rain.kind;
                     } else if (now < rain.stop) {
                         state.kind = rain.kind;
+                        state.severe = rain.kind == .severe;
                         state.cloud = 1;
                         state.rain = @floatCast(@min(rain.peak, (now - end) / 8));
                         return state;
                     } else {
                         state.rain = @floatCast(@max(0, rain.peak - (now - rain.stop) / 8));
+                        state.severe = state.stormy() and rain.kind == .severe;
                         end = rain.stop + rng.range(60, 140);
                     }
                 }

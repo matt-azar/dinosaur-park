@@ -196,6 +196,7 @@ pub const Load = struct {
 
 pub const Visits = struct {
     stats: Summary = .{},
+    exposure: @import("visitor_weather.zig").Exposure = .{},
     parties: std.ArrayList(Party) = .empty,
     litter: std.ArrayList(Litter) = .empty,
     venues: std.ArrayList(Venue) = .empty,
@@ -205,6 +206,7 @@ pub const Visits = struct {
     revision: u64 = 0,
 
     pub fn deinit(self: *Visits, a: Allocator) void {
+        self.exposure.deinit(a);
         self.graph.deinit(a);
         self.parties.deinit(a);
         self.litter.deinit(a);
@@ -275,6 +277,7 @@ pub const Visits = struct {
         for (self.venues.items) |v| try codec.put(w, v);
         try codec.put(w, @as(u16, @intCast(self.litter.items.len)));
         for (self.litter.items) |item| try codec.put(w, item);
+        try self.exposure.write(w);
     }
 
     pub fn restore(a: Allocator, bytes: []const u8, reg: *entities.Registry, batch: *const GuestBatch, table: *const Table, ledger: *const Economy, data: *const Data, now: u64, revision: u64) !Visits {
@@ -332,7 +335,7 @@ pub const Visits = struct {
             if (item.tick > now or item.cell < 0 or item.cell >= n * n) return error.InvalidLitter;
             try result.litter.append(a, item);
         }
-        if (r.bufferedLen() != 0) return error.InvalidVisitLength;
+        try result.exposure.read(a, &r, used);
         return result;
     }
 };

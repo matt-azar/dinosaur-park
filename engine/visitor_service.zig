@@ -56,6 +56,13 @@ pub fn arrived(s: *Simulation, p: *Party) !void {
     const i = s.buildings.index(p.goal.lot) orelse return idle(s, p, 0);
     const load = &s.visits.loads.items[i];
     if (load.door != p.goal.cell) return idle(s, p, 0);
+    if (p.goal.service == .shelter and s.buildings.rows.items[i].definition(s.catalog.?.data()).kind == .shelter) {
+        for (p.people()) |member| {
+            const row = member.row(&s.visitors);
+            row[g.ENERGY] = @min(1, row[g.ENERGY] + 0.15);
+        }
+        return idle(s, p, 10 * HZ);
+    }
     const counter = try s.visits.venue(s.allocator, p.goal.lot);
     load.waiting += p.size;
     counter.queue_high = @max(counter.queue_high, load.waiting);
@@ -128,7 +135,7 @@ fn capacity(b: *const catalog.Building) u32 {
 
 fn visitDuration(b: *const catalog.Building, service: catalog.Service) f64 {
     return switch (service) {
-        .meal, .rest => 10,
+        .meal, .rest, .shelter => 10,
         .museum, .first_aid => 15,
         .play => 14,
         .room => 25,
@@ -241,6 +248,7 @@ pub fn finish(s: *Simulation, p: *Party) void {
                 },
                 .bladder => r[g.BLADDER] = 0,
                 .rest => r[g.ENERGY] = @min(1, r[g.ENERGY] + 0.5),
+                .shelter => r[g.ENERGY] = @min(1, r[g.ENERGY] + 0.15),
                 .room => r[g.ENERGY] = 1,
                 .tour => r[g.ENERGY] = @min(1, r[g.ENERGY] + 0.2),
                 else => {},
