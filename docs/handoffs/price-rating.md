@@ -1,18 +1,17 @@
 # Prices and the rating
 
-Status: open
+Status: done
 
 Grok Build@dellpc. Item-47. Matt, 2026-12-16: raise the ticket to bring fewer guests, without destroying the rating.
 
 ## Done
 
 - Claim `de5adfc2`.
-- Formula `a3e6816a`. The ticket still throttles arrivals in `ParkSim.report`'s `price_f`. That curve is unchanged.
+- Formula `a3e6816a`. The ticket still throttles arrivals in `ParkSim.report`'s `price_f`. That curve is unchanged. The before numbers on the refit showcase are `cece142a`.
+- Fee card `7adc7474`. `Manager._fee_verdict` uses `Game.ticket_value`. The rating bullet in `docs/concepts/park.md` says the ticket only nicks the score.
 - A guest who already paid is scored by `Game.ticket_value`. A good visit keeps its value against a fair ticket when the price rises. Only a price above 1.5 times what the visit felt worth takes anything off, and at most 0.0625 (about a third of a star). Shops, rides and the hotel still refuse a price he will not pay. Each kind of complaint costs 0.01, at most 0.03 together.
 - Dave, Park & Tickets and the Feedback window say the ticket sets how many come, and that a poor-value price only nicks the rating.
 - `--demo --tickettest` pins the arrival drop and the value caps.
-
-The after measurements, and the push that marks this done, are not in yet.
 
 ## Measured
 
@@ -132,10 +131,9 @@ flock ~/.cache/dinopark-agents/suite.lock tools/test/run_all.sh -q -j 4
 flock ~/.cache/dinopark-agents/suite.lock tools/test/run_all.sh -k 'tickettest|guesttest|crowdtest|tastetest|partytest|managertest|asktest' -j 4
 ```
 
-Import exited 0 with no script errors. On the formula commit: quick tier 18 of 18 in 1 min 28 s, and those seven named tests in 22 s. After `Manager._fee_verdict` moved onto `ticket_value`: import clean, quick tier 18 of 18 in 1 min 39 s, and `tickettest`, `managertest` and `asktest` in 14 s. The whole suite runs once more before the push that marks this done.
+Import exited 0 with no script errors. On the formula commit: quick tier 18 of 18 in 1 min 28 s, and those seven named tests in 22 s. After `Manager._fee_verdict` moved onto `ticket_value`: import clean, quick tier 18 of 18 in 1 min 39 s, and `tickettest`, `managertest` and `asktest` in 14 s. Full suite, after that commit, `flock ~/.cache/dinopark-agents/suite.lock tools/test/run_all.sh -j 4`: 127 of 127 passed in 9 min 24 s. Logs: `~/.cache/dinopark-agents/tmp/grok-price/dinopark-tests/run.CdlZJN`.
 
 ## Left
 
 - No new spoken clip. The existing "The ticket was too expensive" line stays, and it now means the visit was not worth the price.
 - Starter-park income is still short of the older Testing: Economy figures. That predates this item and this change did not move it. A later re-tuning pass owns it.
-- The whole suite has not been run yet. It runs once before the push that marks this done.
