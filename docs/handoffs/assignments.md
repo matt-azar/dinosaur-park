@@ -138,7 +138,7 @@ Files: `scripts/entities/drive.gd`, `native/src/map.zig`, `native/src/map_kernel
 Tests: import, quick tier, then `-k 'movetest|drivetest|bustest|busfencetest|buslinetest|staffbustest|garagetest|walktest|medtest|vehiclebody'`. `buslinetest` has to pass with the driving shape clear of buildings. Showcase `--ticks=600` before and after. Full suite at the end. `TICKS` will move when walls go on. Coordinator review from the diffs.
 
 ### item-37 · guests yield for vehicles, and the jeep camera stays out of buildings
-State: claimed 2026-12-15 · Codex@mjapc
+State: done 2026-12-15 (last work commit 2ae41773) · Codex@mjapc
 Suits: Grok Build
 
 The rest of item-26. Matt, 2026-12-15 07:07 UTC: guests jam roads on crosswalks and block buses, and they should get out of the way. The untested patch is `docs/handoffs/guest-yield-camera.patch`. Handoff: `docs/handoffs/vehicle-people-buildings.md`.
@@ -289,7 +289,7 @@ Handoff file: `docs/handoffs/route-keys.md`. Matt, 2026-12-15 18:34 UTC, asked f
 - A Done line in `docs/perf/zig-todo.md`, and a line in `docs/perf/map.md` on the key. Coordinator review from the diffs (native).
 
 ### item-20 · tick spikes when thoughts and arrivals land together
-State: waiting on item-37 (`park_sim.gd`)
+State: open
 Suits: Grok Build
 
 Matt, 2026-12-15 20:37 UTC: yes (the best of the remaining ports for the 1% low). Handoff file: `docs/handoffs/tick-spikes.md`. Item 5 of `docs/perf/zig-todo.md`. On the showcase, some frames have a `park_sim` tick of 7.6 to 12.6 ms, and `Visitor._stepped` costs about 1 ms a call for arrival work. Find what lands on the same tick: thinking rounds, arrivals, bus loads, end-of-day work. Then spread it over ticks with a per-tick budget, or move it into the guest kernel where pool-5 or pool-6 would move it anyway. The guest kernel is one file, so coordinate through `ACTIVE.md`.
@@ -307,13 +307,13 @@ Suits: Grok Build
 **Zig: dinosaur posing (Matt, 2026-12-15 06:48 UTC: "Continue porting hotspots to zig (and anything else that can be practically ported -- I still want to incrementally make more and more of the engine our own)"; 08:26 UTC: yes to posing, then guest thinking, then the park sim glue).** Handoff file: `docs/handoffs/zig-posing.md`. Item 1 of `docs/perf/zig-todo.md`: read it, its rules and its claims first, and tick the item off there when it lands. Both things it waited on are on `dev` now (Codex's hunting animations, [hunting pose sheets](../models.md#hunting-pose-sheets), and grok-26's fence fix), so port the final code. Item 4's visibility fields in `dinosaur.gd` belong to pool-5: if that claim is in `ACTIVE.md`, keep out of those fields. Coordinator review from the diffs.
 
 ### pool-5 · guest thinking in Zig
-State: waiting on item-37 (`guests.zig`, `guest_kernel.zig`, `guest_draw.gd`)
+State: open
 Suits: Grok Build
 
 Brief and handoff: `docs/handoffs/zig-thinking.md` (written for Grok Build; it is yours). Items 2 and 4 of `docs/perf/zig-todo.md`. A pure port: `TICKS` identical. Coordinator review from the diffs.
 
 ### pool-6 · the park sim glue in Zig
-State: waiting on pool-5 and on item-37 (`park_sim.gd`)
+State: waiting on pool-5
 Suits: Grok Build
 
 Handoff file: `docs/handoffs/zig-park-sim.md`. Item 3 of `docs/perf/zig-todo.md` (the per-guest loops in `park_sim.gd` that answer the kernels' "ask" bits: the kernel does the work and stops returning the bit; Matt, 2026-12-15 20:37 UTC: yes again). The tick spikes are item-20. Same rules as pool-5. Coordinator review from the diffs.
