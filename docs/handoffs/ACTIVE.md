@@ -10,3 +10,4 @@ Who is working on what, so two agents never edit the same files at once. Every a
 Line format: `- YYYY-MM-DD · name · item and area · files · handoff`
 
 ## Claimed
+- 2026-12-16 · Codex@dellpc · item-88 normal park, game loop, paid opening and infrastructure · engine/{examples,*.sh,README.md,main,simulation,format,save,command*,events,edit*,construction*,building*,economy*,finance,prices,research,island,weather,world_grid,progress*,park_*,decks*,attractions*,data,viewer}.zig, engine/{viewer,examples,data}, docs/{engine-parity,engine-changes,zig-engine}.md · docs/handoffs/engine-management.md
