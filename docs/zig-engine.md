@@ -205,6 +205,10 @@ The standalone controllers cover routine park work. Off-duty outings, the owner'
 
 See the [controls](../engine/README.md#view-the-simulation). The viewer builds the HUD and its mouse regions together in logical pixels, checks the topmost region first and only picks terrain outside the controls. Editing and reports go through the existing simulation commands. The pause menu stops advancing the world without changing its clock. Preferences use a separate atomic JSON file in the profile. The cache of minimap terrain refreshes with the landscape. The camera and residents move independently.
 
+The shipping interface is the baseline. Compare the same park task in both builds before replacing a workflow. [Park controls](../engine/viewer/park_hud.zig) follow the layout in [Hud](../scripts/ui/hud.gd). The icon bake reads the SVG paths in [IconButton](../scripts/ui/icon_button.gd) with rsvg-convert. [Minimap](../engine/viewer/minimap.zig) uses the shipping map palette and shading, uploading one texel per cell below the baked rows when the landscape changes. Zooming crops that texture and maps clicks back to the same part of the island.
+
+[Weather](../engine/weather.zig) derives a 24-day calendar and weather spells from the seed, year, tick and sub-tick. It calls the existing park.rng.at with an independent stream. Pausing freezes the rain and reloading reproduces the forecast without save fields. The [finance sheets](../engine/viewer/accounts.zig) read the simulation ledger and projected bills. The [park report](../engine/viewer/report.zig) uses the existing adviser survey. See the [management handoff](handoffs/engine-management.md) for gaps.
+
 The icons, portraits and both fonts live in one baked texture. Rebuild the atlas using the command at the top of [bake_atlas.py](../tools/engine-experiment/bake_atlas.py) when source art changes. The binary needs no font library. Run `engine/view.sh --ui-test staffed.save --models models.dp --output /tmp/visit` with a fresh prefix to capture each panel without writing to the player's profile. See [interface handoff](handoffs/engine-interface.md).
 
 ### Player saves

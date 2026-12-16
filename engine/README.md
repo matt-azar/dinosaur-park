@@ -166,20 +166,24 @@ The viewer needs a Vulkan driver. The launcher uses the installed SDL3 developme
 | Control | Action |
 | --- | --- |
 | WASD, arrows or left drag | Pan |
-| Right drag, Q or E | Orbit |
-| Wheel or – and + | Zoom |
+| Ctrl or Alt + left drag, middle drag, Q or E | Orbit. Right drag also works outside editing |
+| Wheel | Size the active brush, zoom the map under the pointer or zoom the camera. Ctrl + wheel zooms the camera over land |
 | Tab | Follow the next visible dinosaur and show its needs |
 | M, Home | Map overview, return to the occupied park |
 | Space, 1 / 2 / 4 | Pause or resume, select speed |
 | Period | Pause and step one tick |
 | B, C | Enter the landscape or construction controls |
 | G, J | Follow guests or staff in a generated park |
-| Left click | Select a panel, jump on the minimap, inspect a building or resident, or center the edit cursor |
-| Right click | Place a building or apply a landscape tool under the pointer |
+| Left click | Select a panel, jump on the minimap, inspect a building or resident |
+| Right click | Place a building or apply a tool. Drag lines or areas and release to apply. Escape cancels the drag |
 | H, Escape | Hide the HUD, back out of a panel or open the pause menu |
 | F5, F9 | Quick save, confirm quick load for this park |
 
-The dock opens illustrated palettes for terrain, construction and hatching. Hover for details, click a card to pick it and use the gold marker to line it up. Demolition needs confirmation. Advice offers topics for Dave and Paula and links to the relevant tools. Journal lists recent events from this visit.
+Choose a construction category along the bottom. Start a new island with **Operations → Park HQ**. Hover for prices, click to select and use the gold marker to line up the front of a building. Demolition requires confirmation. Use **Paths**, **Roads** and **Attractions** for the three kinds of bridge. Mark just the crossing and leave clear ground on both banks. A footbridge over traffic also needs two clear cells per side for stairs.
+
+The left strip expands with the double arrow. Open **Dinosaurs** to follow a resident or hatch an egg. **Park** shows opening requirements and controls admissions. **Finances** shows the current bills, daily accounts and 60 days of history. Cash after bills excludes future sales. **Manager** and **Paleontology** link to the relevant tools. The journal and notifications share the current visit’s events. Dimmed buttons mark features still pending in Zig.
+
+Click the compass to face north. Click two points with the ruler for distance, bearing and height change. Right click to put it away. Enlarge the map from its top edge. The calendar runs from 06:00 to 22:00 each day. Each 24-day year begins with 12 wet days followed by 12 dry days. Weather is visual for now.
 
 **Menu** pauses play. Interface sets the scale, minimap, labels and automatic saving. Controls lists the bindings and lets you change or reset them. Small windows cap the scale so panels fit. Preferences live under `$XDG_DATA_HOME/dinosaur-park-zig` (by default `~/.local/share/dinosaur-park-zig`). Set `PARK_PROFILE` to use a separate folder.
 
