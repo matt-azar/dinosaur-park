@@ -23,20 +23,19 @@ const Profile = struct {
     gait: Vec,
     hunt: [4]f32 = @splat(0),
     grip: f64 = 0,
-    rear_toes: bool = false,
-    splayed_toes: bool = false,
+    feet: enum { standard, broad, rear_toes, splayed_toes } = .standard,
 };
 
 const profiles = [_]Profile{
-    .{ .name = "hadrosaur", .graze = 0.6, .gait = .{ 0.88, 0.012, 0.014 } },
-    .{ .name = "raptor", .splayed_toes = true, .graze = 0.75, .gait = .{ 1.01, 0, 0.012 }, .hunt = .{ 0.59, 0.15, 0.18, 0.22 } },
+    .{ .name = "hadrosaur", .feet = .broad, .graze = 0.6, .gait = .{ 0.88, 0.012, 0.014 } },
+    .{ .name = "raptor", .feet = .splayed_toes, .graze = 0.75, .gait = .{ 1.01, 0, 0.012 }, .hunt = .{ 0.59, 0.15, 0.18, 0.22 } },
     .{ .name = "thescelosaur", .graze = 0.65, .gait = .{ 0.98, 0.005, 0.016 } },
     .{ .name = "crocodilian", .graze = 0.12, .gait = .{ 0.84, 0.025, 0.025 }, .hunt = .{ 1.03, 0.12, 0.28, 0.035 } },
     .{ .name = "stegosaur", .graze = 0.25, .gait = .{ 0.78, 0.018, 0.016 } },
     .{ .name = "theropod", .graze = 0.75, .gait = .{ 0.99, 0.010, 0.018 }, .hunt = .{ 0.84, 0.16, 0.15, 0.19 } },
     .{ .name = "ankylosaur", .graze = 0.2, .gait = .{ 0.86, 0.022, 0.018 } },
     .{ .name = "ceratopsian", .graze = 0.3, .gait = .{ 0.90, 0.016, 0.013 } },
-    .{ .name = "pterosaur", .rear_toes = true, .graze = 0.7, .gait = .{ 0.92, 0.008, 0.014 }, .hunt = .{ 0.69, 0.09, 0.07, 0.26 } },
+    .{ .name = "pterosaur", .feet = .rear_toes, .graze = 0.7, .gait = .{ 0.92, 0.008, 0.014 }, .hunt = .{ 0.69, 0.09, 0.07, 0.26 } },
     .{ .name = "sauropod", .graze = 0.25, .gait = .{ 0.87, 0.014, 0.012 } },
     .{ .name = "spinosaur", .graze = 0.6, .gait = .{ 0.98, 0.012, 0.021 }, .hunt = .{ 0.92, 0.31, 0.15, 0.14 }, .grip = -0.18 },
     .{ .name = "tyrannosaur", .graze = 0.7, .gait = .{ 1, 0.015, 0.023 }, .hunt = .{ 1.12, 0.44, 0.12, 0.17 }, .grip = -0.18 },
@@ -340,7 +339,7 @@ pub const Rig = struct {
     /// temporary upload copy, let each hind toe follow its own foot.
     /// Keep all original weights at and above the ankle.
     pub fn fitSkin(self: *const Rig, upload: std.mem.Allocator, model: *data.Model) !void {
-        if (!self.profile.rear_toes or self.legs.len != 4) return;
+        if (self.profile.feet != .rear_toes or self.legs.len != 4) return;
         const vertices = try upload.dupe(data.Vertex, model.vertices);
         for (vertices) |*v| {
             const leg = self.legs[@intFromBool(v.position[0] > 0)];
@@ -524,7 +523,7 @@ pub const Rig = struct {
         slope = geo.mul(.{ slope[0], 1, slope[2] }, follow);
         const blend: f32 = @floatCast(1 - @exp(-10 * dt));
         state.slope = geo.add(state.slope, geo.mul(geo.sub(slope, state.slope), blend));
-        if (self.profile.splayed_toes) {
+        if (self.profile.feet == .splayed_toes) {
             const bank: f32 = @floatCast(smooth(0.4, 0.6, math.length(grade)));
             state.bank += (bank - state.bank) * blend;
         }
@@ -626,13 +625,35 @@ pub const Rig = struct {
             // to the surface, easing in with the torso correction.
             var foot_tilt = tilt;
             var extra: f32 = 0;
-            const fit = if (self.profile.rear_toes) amount else amount * bank;
-            if (fit > 0 and k < 2) {
+            const broad = self.profile.feet == .broad;
+            var fit = switch (self.profile.feet) {
+                .broad, .rear_toes => amount,
+                .splayed_toes => amount * bank,
+                .standard => @as(f32, 0),
+            };
+            // Avoid adding clearance when the leg already falls short.
+            if (broad and fit > 0) {
+                const hip = joints[leg.thigh].position;
+                const knee = joints[leg.shin].position;
+                const reach = math.length(geo.sub(hip, knee)) + math.length(geo.sub(knee, ankle.position));
+                const pad = Vec{ goal[0], pos[1] + rise + leg.sole * size, goal[2] };
+                const socket = geo.local(pos, yaw, geo.mul(hip, size));
+                fit *= @floatCast(1 - smooth(1.06, 1.12, math.length(geo.sub(pad, socket)) / @max(0.01, size * reach)));
+            }
+            if (fit > 0 and (k < 2 or broad)) {
                 const radius = std.math.clamp(leg.sole * size * (1 + bank), 0.10, 0.6);
-                const x = in.floor(goal[0] + radius, goal[2]) - in.floor(goal[0] - radius, goal[2]);
-                const z = in.floor(goal[0], goal[2] + radius) - in.floor(goal[0], goal[2] - radius);
-                const local_grade = limit(geo.mul(.{ x, 0, z }, 0.5 / radius), 0.55 + 0.7 * bank);
-                const pad_limit = if (self.profile.rear_toes) @as(f32, 0.012) else 0.075;
+                // The hadrosaur's hind pads extend farther in front of
+                // the ankle. Center the terrain sample over the sole.
+                const center = if (broad and k < 2) geo.local(goal, yaw, .{ 0, 0, 0.5 * leg.sole * size }) else goal;
+                const x = in.floor(center[0] + radius, center[2]) - in.floor(center[0] - radius, center[2]);
+                const z = in.floor(center[0], center[2] + radius) - in.floor(center[0], center[2] - radius);
+                const local_grade = limit(geo.mul(.{ x, 0, z }, 0.5 / radius), if (broad) 1.1 else 0.55 + 0.7 * bank);
+                const pad_limit: f32 = switch (self.profile.feet) {
+                    .broad => 0.035,
+                    .rear_toes => 0.012,
+                    .splayed_toes => 0.075,
+                    .standard => 0,
+                };
                 extra = fit * @min(pad_limit * height, leg.sole * size * (@sqrt(1 + geo.dot(local_grade, local_grade)) - 1));
                 const up = geo.local(@splat(0), -yaw, .{ -local_grade[0], 1, -local_grade[2] });
                 foot_tilt = math.slerp(tilt, math.fromTo(.{ 0, 1, 0 }, up), fit);
@@ -644,7 +665,8 @@ pub const Rig = struct {
             const target = geo.local(@splat(0), -yaw, geo.mul(geo.sub(goal, pos), 1 / size));
             math.reach(&joints[leg.thigh], &joints[leg.shin], ankle, target);
             // Keep the uphill toes clear through the swing, too.
-            const angle = (1 + (contact - 1) * p.striding * (1 - bank)) * fade;
+            const carry = if (broad) fit * 0.5 else bank;
+            const angle = (1 + (contact - 1) * p.striding * (1 - carry)) * fade;
             ankle.rotation = math.mul(math.slerp(math.identity, foot_tilt, angle), feet[k].rotation);
         }
     }

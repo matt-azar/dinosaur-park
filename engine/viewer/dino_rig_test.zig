@@ -189,14 +189,14 @@ fn clearance(model: *const data.Model, input: dino.Input, palette: []const data.
     return lowest;
 }
 
-// The pterosaur has long toes pointing uphill. The sauropod's left
-// front foot sits above the other feet in the bind pose. Measure the
-// skinned soles themselves on a bank and on level ground respectively.
+// Point the pterosaur and hadrosaur toes uphill in opposite directions.
+// The sauropod's left front sole sits above the other feet at rest.
+// Check each skinned pad against the terrain directly underneath it.
 fn soles(rig: *const Rig, model: *const data.Model, palette: []data.Mat4) !void {
     var map: park.map.Map = undefined;
     map.init();
     defer map.deinit();
-    const h: f32 = if (rig.profile.rear_toes) 14.4 else 0;
+    const h: f32 = if (rig.profile.feet == .rear_toes) 14.4 else if (rig.profile.feet == .broad) -19.2 else 0;
     map.field = .{ .n = 1, .cell = 64, .heights = &.{ h, h, -h, -h } };
     var row = park.animals.defaultDino();
     row.number = 19;
@@ -302,7 +302,7 @@ test "dinosaur rigs keep their footing on level ground and 10 and 35 percent gra
             try soles(&rig, &model, palette);
         } else {
             try t.expect(model.vertices.ptr == source.ptr);
-            if (std.mem.eql(u8, sp.model, "sauropod")) try soles(&rig, &model, palette);
+            if (rig.profile.feet == .broad or std.mem.eql(u8, sp.model, "sauropod")) try soles(&rig, &model, palette);
         }
         try actions(&rig, sp, palette);
         if (std.mem.eql(u8, sp.model, "raptor")) try bank(&rig, &model, palette);
