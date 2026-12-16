@@ -97,8 +97,8 @@ fn report(s: *Simulation, out: *Writer, alloc: std.mem.Allocator) !void {
     try out.print("RUN tick={d} steps={d} phase={d} guests={d}", .{
         s.time.tick, s.time.tick - s.input.tick, s.time.phase, s.visitors.kernel.table.used,
     });
-    if (s.population) |*p| try out.print(" dinosaurs={d} staff={d} vehicles={d}", .{
-        p.registry.count(.dinosaur), p.registry.count(.staff), p.registry.count(.vehicle),
+    if (s.population) |*p| try out.print(" dinosaurs={d} staff={d} vehicles={d} livestock={d}", .{
+        p.registry.count(.dinosaur), p.registry.count(.staff), p.registry.count(.vehicle), p.herd.kernel.stock.used,
     });
     try out.print(" sha256={x}\n", .{try s.digest(alloc)});
 }
@@ -150,9 +150,7 @@ fn run(init: std.process.Init, out: *Writer) !void {
     if (input.kind == .legacy and opts.dest != null) return error.CaptureRequired;
     defer park.world.shutdown();
     try sim.loadMap(input, init.gpa);
-    if (@hasDecl(park.jobs, "start")) {
-        try park.jobs.start(init.io, opts.threads);
-    } else if (opts.threads != 1) return error.ThreadsUnavailable;
+    try park.jobs.start(init.io, opts.threads);
     const m = &park.world.get().map;
     switch (cmd) {
         .ground => {
@@ -196,8 +194,8 @@ fn run(init: std.process.Init, out: *Writer) !void {
                 try report(&s, out, init.gpa);
                 if (opts.stats) {
                     const a = &s.dinosaur_stats;
-                    try out.print("ACTIVITY guest_routes={d} decisions={d} dinosaur_routes={d} meals={d} drinks={d} rests={d} blocked={d} deaths={d}\n", .{
-                        s.guest_routes, a.decisions, a.routes, a.meals, a.drinks, a.rests, a.blocked, a.deaths,
+                    try out.print("ACTIVITY guest_routes={d} decisions={d} dinosaur_routes={d} meals={d} meat_meals={d} hunts={d} kills={d} releases={d} drinks={d} rests={d} blocked={d} deaths={d}\n", .{
+                        s.guest_routes, a.decisions, a.routes, a.meals, a.meat_meals, a.hunts, a.kills, a.releases, a.drinks, a.rests, a.blocked, a.deaths,
                     });
                 }
             }
@@ -234,6 +232,6 @@ test {
     _ = @import("guest_routes.zig");
     _ = @import("behavior.zig");
     _ = @import("save.zig");
-    _ = @import("viewer/scenery.zig");
+    _ = @import("view_test.zig");
     _ = @import("clock_test.zig");
 }
