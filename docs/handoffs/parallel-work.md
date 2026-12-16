@@ -25,3 +25,7 @@ The baseline quick tier passed 18/18. All 15 watcher tests passed, including sim
 ## Left
 
 Complete game test integration, clean setup, review follow-ups and consolidation. Update the two physical hosts after the repository work.
+
+## Note from the coordinator (2026-12-16 05:48 UTC)
+
+Matt asked whether old islands with obstacles beside the roads break the tests. The old-save regression in this item checks both cases: clear ground widens roads and bridges to four, and a blocked stretch stays exactly as it was, narrow, with nothing moved or bent (a pass, not a failure). Details in item-53 in `assignments.md`.

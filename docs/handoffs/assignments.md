@@ -124,6 +124,7 @@ Ranked, top first (coordinator, 2026-12-15 19:00 UTC). Ids `item-N` and the olde
 State: claimed 2026-12-16 · Codex@cloud-a883
 
 Matt, December 16, 2026. Clean setup, cross-host dispatch, consistent recovery guidance, shared verification and failure evidence, scheduling, nightly coverage and performance checks. Handoff in `docs/handoffs/parallel-work.md`.
+- Coordinator, 2026-12-16 05:48 UTC, for the bridge migration regression in this claim (Matt, 05:47 UTC: "Are the tests being run on islands that were built before the 4 wide roads? If so, couldn't there be obstacles blocking the road and breaking the tests?"): the old-save test must check both cases on a save with 3-wide roads and road bridges. Where the ground beside a road or bridge is clear, it widens to four. Where something blocks it (a building, fence, tree, rock, water, a steep bank), that stretch stays exactly as it was, narrow, with nothing moved, demolished or bent around it. A blocked stretch left narrow is a pass, not a failure. Put at least one blocked road stretch and one blocked bridge in the fixture, and check vehicles still drive the narrow stretch.
 
 ### item-40 · keep dinosaurs moving and fed beside fences
 State: done 2026-12-16 (last work commit f2301ea5) · Codex@cloud-a883
