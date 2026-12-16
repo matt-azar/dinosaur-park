@@ -1,6 +1,20 @@
-# Coordinator review from the diffs
+# Parallel work and integration review
 
 Reviewed 2026-12-16 at `fb943010` by Codex@cloud-a883. The 22 rows refer to 37 distinct commits. One row summarizes four commits already listed elsewhere. The review covers the selected diffs, their callers and tests in the integrated tree, and a comparison of the shipped JSON. Test names below identify coverage. Runtime results belong in the integration report.
+
+## Workflow findings
+
+The audit covered 29 review entries and 58 distinct commits across two passes. In the 100 commits ending at `fb943010`, 42 touched only the handoff directory. Thirteen were claims. This counts coordination commits, including substantive reports. The history gives no reliable estimate of labor hours or model charges. Two workers independently reproduced the same four failures on `eac0a68f`. See the [test inventory](test-reliability.md) for what broke.
+
+| Observation | Change on dev | Verification |
+|---|---|---|
+| Two isolated watchers selected the same open job before either worker claimed it. | The launcher publishes a provisional claim with a unique token before it starts the worker. The worker checks that exact owner and token. | Two hosts with one eligible item launched one worker. With two eligible items they took different jobs. Launch failure, offline recovery and intervening edits have separate tests. |
+| The recovery descriptions disagreed. | [The backlog](../handoffs/assignments.md#how-work-reaches-you) defines the retry and stale-claim rules. The status pane distinguishes quiet claims from workers known to have stopped. | Run `python3 -m unittest discover -s tools/agents`. Refresh installed copies before relying on these checks. |
+| Agents could spend time on the same baseline failure or mistake an earlier pass for a current one. | Keep the selected tests, seed, source, binaries, tool versions, settings and results in [verification.json](../testing-flags.md#comparing-runs). Claim individual failures by baseline and test. | A staged duplicate investigator is rejected. Edited sources, replaced libraries and incomplete results invalidate comparisons. A matching report never skips a test. |
+| Of 128 tests, 26 had no measured duration, so they all started before known long tests. | Refresh duration estimates from full verified runs. Measure the gap between the last two log writes. Give the 1,000-animal budget an isolated slot. | The six-crossing quick tier passed 18/18 with a two-second final log gap on this worker. |
+| Cold import and concurrent builds could prevent the whole suite starting. | Delay font loading until the theme is made. Reimport missing asset metadata. Publish complete native binaries and metadata after compilation. | Empty-cache setup passed on its first import. The runner and native publication fixtures are part of the nightly checks. |
+
+Use `tools/agents/status.sh --once --metrics` to inspect the last seven days of reporting hosts. Include launch attempts, successful reservations, competitive updates, recoveries, shared suite lock time and runs with matching inputs. A repeat may be a deliberate verification. Compare tests on matching machines and separate the time from the last local source write from time spent waiting for a suite slot. The cloud audit has no historical watcher logs from the physical machines.
 
 ## Findings
 
