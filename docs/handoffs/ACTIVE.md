@@ -10,3 +10,4 @@ Who is working on what, so two agents never edit the same files at once. Every a
 Line format: `- YYYY-MM-DD · name · item and area · files · handoff`
 
 ## Claimed
+- 2026-12-16 · Codex@cloud-35d9 · item-56 standalone Zig world data · `native/src/{main,gdext,storage,owned,vectors,map,upkeep}.zig`, `engine/{.gdignore,build.zig,world.zig,main.zig,README.md}`, `tools/engine-experiment/{capture_park.gd,capture_park.gd.uid,park_map.gd,park_map.gd.uid,walk.zig,README.md}`, `docs/engine-experiment.md` · `docs/handoffs/zig-world.md`

@@ -122,6 +122,11 @@ Hints for `Suits:` and for the items you add, not assignments. The coordinator r
 
 Ranked, top first (coordinator, 2026-12-15 19:00 UTC). Ids `item-N` and the older `pool-N` are all one list. Through December 16 the highest issued IDs were `item-55` and `pool-8`. Completed work is indexed in the [area docs](README.md).
 
+### item-56 · standalone Zig world data
+State: claimed 2026-12-16 · Codex@cloud-35d9
+
+Matt requested this step toward a Zig engine on December 16. Build on item-52. Load a real demo and showcase into a fully initialized map with owned heights, water, paths, roads, decks, fences and gates in standalone Zig. Share map queries with the extension, replace the partial map in walk replay and keep Godot out of the standalone build. Verify malformed inputs, teardown, fresh queries, guest replay, game checksums, import, quick and full suites. Start in `native/src/{main,gdext,storage,owned,vectors,map,upkeep}.zig`, `engine/{.gdignore,build.zig,world.zig,main.zig,README.md}`, `tools/engine-experiment/{capture_park.gd,capture_park.gd.uid,park_map.gd,park_map.gd.uid,walk.zig,README.md}`, `docs/engine-experiment.md`. Handoff in `docs/handoffs/zig-world.md`.
+
 ### item-43 · more variety in the ordinary trees
 State: open
 Needs: gpu (shots and frame cost on `dellpc`), fal (within the caps)
