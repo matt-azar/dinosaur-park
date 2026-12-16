@@ -10,5 +10,3 @@ Who is working on what, so two agents never edit the same files at once. Every a
 Line format: `- YYYY-MM-DD · name · item and area · files · handoff`
 
 ## Claimed
-
-- 2026-12-16 · Codex@mjapc · pool-7 movement duplicates · `scripts/entities/{drive,dinosaur,animals,water_habitat,dino_model}.gd` (settle, side limit, shapes, water strike), `scripts/world/{park_map,terrain}.gd` (clear pose binding), `native/src/{map,map_kernel,animals,animal_kernel}.zig` (nearest clear pose and shape export), `scripts/contain_test.gd`, `docs/concepts/movement.md` (item 9), `docs/{native,orientation}.md` (versions) · `docs/handoffs/movement-duplicates.md`
