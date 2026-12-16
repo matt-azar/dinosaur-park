@@ -2607,38 +2607,17 @@ pub const Animals = struct {
         t.tail_bend = 0.0;
         var shapes: [3]map_zig.Shape = undefined;
         const body = bodyOf(&t, &shapes);
-        var reach: f64 = 0.0;
-        for (body) |b| reach = @max(reach, b.reach());
-        var fences: map_zig.Fences = .{};
-        g.m.gatherFences(d.x - FREE_MOST, d.z - FREE_MOST, d.x + FREE_MOST, d.z + FREE_MOST, reach, map_zig.BODY_ALL, &fences);
         const turns = [_]f64{ 0.0, 0.4, -0.4, 0.8, -0.8, 1.6, -1.6, std.math.pi };
-        var ring: f64 = 0.0;
-        while (ring <= FREE_MOST) : (ring += 0.5) {
-            const ways: usize = if (ring == 0.0) 1 else 16;
-            var k: usize = 0;
-            while (k < ways) : (k += 1) {
-                // Straight back, then to either side of that, further round.
-                const m: f64 = @floatFromInt((k + 1) / 2);
-                const off = if (k % 2 == 1) m else -m;
-                const a = d.heading + std.math.pi + off * (std.math.pi / 8.0);
-                const x = d.x + @sin(a) * ring;
-                const z = d.z + @cos(a) * ring;
-                const cx = g.cellOf(x);
-                const cz = g.cellOf(z);
-                if (!g.inBounds(cx, cz) or !g.walkable(cx, cz) or g.regionAt(cx, cz) != here) continue;
-                for (turns) |turn| {
-                    const h = d.heading + turn;
-                    if (g.m.depthAmong(&fences, x, z, @sin(h), @cos(h), body) > 0.0) continue;
-                    d.x = x;
-                    d.z = z;
-                    d.heading = h;
-                    d.neck_bend = 0.0;
-                    d.tail_bend = 0.0;
-                    return true;
-                }
-            }
-        }
-        return false;
+        var headings: [turns.len]f64 = undefined;
+        for (turns, 0..) |turn, i| headings[i] = d.heading + turn;
+        const start = map_zig.Map.Pose{ .x = d.x, .z = d.z, .heading = d.heading };
+        const pose = g.m.nearestPose(start, body, map_zig.BODY_ALL, FREE_MOST, &headings, .{ .walk = here }) orelse return false;
+        d.x = pose.x;
+        d.z = pose.z;
+        d.heading = pose.heading;
+        d.neck_bend = 0.0;
+        d.tail_bend = 0.0;
+        return true;
     }
     const FREE_MOST: f64 = 8.0;
     /// Dinosaur.vigor: how much of its speed and strength it has, by its

@@ -114,6 +114,9 @@ pub const BEND_STEP: f64 = 0.25;
 /// How fast a bent neck or tail comes straight again as the body moves,
 /// radians a meter its tip travels.
 pub const BEND_EASE: f64 = 0.15;
+/// PackedFloat64Array stride shared by the shape reader and writer.
+pub const SHAPE_WIDTH = @sizeOf(Shape) / @sizeOf(f64);
+
 /// The most shapes a body has.
 pub const BODY_SHAPES: usize = 4;
 
@@ -1230,6 +1233,66 @@ pub const Map = struct {
         self.gatherFences(x, z, x, z, reach, mode, &fences);
         if (fences.n == 0 and !fences.full) return 0.0;
         return @max(0.0, self.depthAmong(&fences, x, z, @sin(heading), @cos(heading), shapes));
+    }
+
+    pub const Pose = struct { x: f64, z: f64, heading: f64 };
+    pub const Placement = union(enum) {
+        walk: i32, // Stay on walkable ground in this region.
+        drive: []const gd.Vector2, // Positions cleared by Drive, in ring order.
+    };
+
+    /// The first clear pose on the nearest half-meter ring. A walker favors
+    /// backing up, then turning. A driver favors its heading, then position.
+    pub fn nearestPose(self: *Map, start: Pose, shapes: []const Shape, mode: u32, distance: f64, headings: []const f64, ground: Placement) ?Pose {
+        var reach: f64 = 0.0;
+        for (shapes) |s| reach = @max(reach, s.reach());
+        var fences: Fences = .{};
+        self.gatherFences(start.x - distance, start.z - distance, start.x + distance, start.z + distance, reach, mode, &fences);
+        var index_in_drive: usize = 0;
+        var radius: f64 = 0;
+        while (radius <= distance) : (radius += 0.5) {
+            const ways: usize = if (radius == 0) 1 else if (ground == .walk) 16 else 12;
+            var best: ?Pose = null;
+            var limit = headings.len;
+            for (0..ways) |i| {
+                var x: f64 = undefined;
+                var z: f64 = undefined;
+                switch (ground) {
+                    .walk => |region| {
+                        // Straight back, then alternately farther to either side.
+                        const n: f64 = @floatFromInt((i + 1) / 2);
+                        const off = if (i % 2 == 1) n else -n;
+                        const angle = start.heading + std.math.pi + off * (std.math.pi / 8.0);
+                        x = start.x + @sin(angle) * radius;
+                        z = start.z + @cos(angle) * radius;
+                        const c = self.cellOf(x, z);
+                        if (!self.inBounds(c.x, c.z) or !self.isWalkable(c.x, c.z) or self.regionOf(c.x, c.z) != region) continue;
+                    },
+                    .drive => |points| {
+                        if (index_in_drive >= points.len) return null;
+                        const p = points[index_in_drive];
+                        index_in_drive += 1;
+                        if (!std.math.isFinite(p.x)) continue;
+                        x = p.x;
+                        z = p.y;
+                    },
+                }
+                // A later point can only win with a more preferred heading.
+                for (headings[0..limit], 0..) |h, j| {
+                    const depth = if (ground == .drive and fences.full)
+                        self.bodyFence(x, z, h, shapes, mode)
+                    else
+                        self.depthAmong(&fences, x, z, @sin(h), @cos(h), shapes);
+                    if (depth > 0) continue;
+                    best = .{ .x = x, .z = z, .heading = h };
+                    if (ground == .walk or j == 0) return best;
+                    limit = j;
+                    break;
+                }
+            }
+            if (best != null) return best;
+        }
+        return null;
     }
 
     /// A body moving from (x0, z0) facing h0 to (x1, z1) facing h1 in a

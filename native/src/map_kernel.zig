@@ -66,7 +66,7 @@ const GraphSink = struct {
 };
 
 pub const MapKernel = struct {
-    pub const VERSION: i64 = 14;
+    pub const VERSION: i64 = 15;
 
     own: Map,
     shared: bool,
@@ -391,9 +391,22 @@ pub const MapKernel = struct {
     pub fn bodyFits(self: *MapKernel, x: f64, z: f64, heading: f64, shapes: *const gd.PackedFloat64Array, mode: i64) i64 {
         return @intFromBool(self.map().bodyFits(x, z, heading, asShapes(shapes), @intCast(mode)));
     }
+    /// Drive supplies the origin and twelve samples per half-meter ring.
+    pub fn nearestPose(self: *MapKernel, points: *const gd.PackedVector2Array, headings: *const gd.PackedFloat64Array, shapes: *const gd.PackedFloat64Array, mode: i64) gd.PackedFloat64Array {
+        var result = gd.PackedFloat64Array.init();
+        const p = points.items();
+        const h = headings.items();
+        if (p.len == 0 or (p.len - 1) % 12 != 0 or h.len == 0) return result;
+        const start = Map.Pose{ .x = p[0].x, .z = p[0].y, .heading = h[0] };
+        const distance = @as(f64, @floatFromInt((p.len - 1) / 12)) * 0.5;
+        const pose = self.map().nearestPose(start, asShapes(shapes), @intCast(mode), distance, h, .{ .drive = p }) orelse return result;
+        result.resize(3);
+        @memcpy(result.itemsMut(), &[_]f64{ pose.x, pose.z, pose.heading });
+        return result;
+    }
     fn asShapes(shapes: *const gd.PackedFloat64Array) []const map_zig.Shape {
         const v = shapes.items();
-        const n = v.len / 7;
+        const n = v.len / map_zig.SHAPE_WIDTH;
         if (n == 0) return &.{};
         return @as([*]const map_zig.Shape, @ptrCast(@alignCast(v.ptr)))[0..n];
     }
@@ -742,6 +755,7 @@ pub const MapKernel = struct {
         gd.registerMethod(MapKernel, n, "vehicle_zone", vehicleZone);
         gd.registerMethod(MapKernel, n, "set_gate_open", setGateOpen);
         gd.registerMethod(MapKernel, n, "body_fence", bodyFence);
+        gd.registerMethod(MapKernel, n, "nearest_pose", nearestPose);
         gd.registerMethod(MapKernel, n, "body_sweep", bodySweep);
         gd.registerMethod(MapKernel, n, "body_bend", bodyBend);
         gd.registerMethod(MapKernel, n, "body_fits", bodyFits);

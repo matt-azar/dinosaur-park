@@ -1896,6 +1896,12 @@ func body_fence(x: float, z: float, heading: float, shapes: PackedFloat64Array, 
 	return _k.body_fence(x, z, heading, shapes, mode)
 
 
+## Drive's valid positions in rings, nearest first. Returns x, z and heading
+## or an empty array if none clears the fences.
+func nearest_pose(points: PackedVector2Array, headings: PackedFloat64Array, shapes: PackedFloat64Array, mode: int) -> PackedFloat64Array:
+	return _k.nearest_pose(points, headings, shapes, mode)
+
+
 ## The share (0 to 1) of a straight move from (x0, z0) facing h0 to (x1, z1)
 ## facing h1, turning evenly, that a body makes before a fence reaches
 ## further into it than where it set out. Every pose between is weighed

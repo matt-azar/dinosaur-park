@@ -264,27 +264,27 @@ func settle(face := NAN) -> void:
 	if map.body_fence(p.x, p.z, heading, shape, mode) <= 0.01:
 		return
 	var aim := heading if is_nan(face) else face
-	var hs: Array[float] = [heading]
+	var hs := PackedFloat64Array([heading])
 	for k in 9:
 		for sgn: float in ([1.0] if k == 0 or k == 8 else [1.0, -1.0]):
 			hs.append(wrapf(aim + sgn * k * PI / 8.0, -PI, PI))
-	var r := 0.0
-	while r <= SETTLE_REACH + 0.01:
-		var ways := 1 if r == 0.0 else 12
-		for h in hs:
-			for k in ways:
-				var a := TAU * k / ways
-				var q := Vector3(p.x + sin(a) * r, p.y, p.z + cos(a) * r)
-				# `shut`: a shut gate is not open ground. Without it a crew was set
-				# down on the far side of a gate that had not opened.
-				if r > 0.0 and (_solid(map.world_to_cell(q)) or _line_fenced(Vector2(p.x, p.z), Vector2(q.x, q.z), true)):
-					continue
-				if map.body_fence(q.x, q.z, h, shape, mode) <= 0.0:
-					owner.position.x = q.x
-					owner.position.z = q.z
-					heading = h
-					return
+	# A turn in place is always allowed on this ground. Check each other
+	# point once, including the gates on the way to it, even for a crew.
+	var origin := Vector2(p.x, p.z)
+	var points := PackedVector2Array([origin])
+	var r := 0.5
+	while r <= SETTLE_REACH:
+		for k in 12:
+			var a := TAU * k / 12
+			var q := Vector3(p.x + sin(a) * r, p.y, p.z + cos(a) * r)
+			var point := Vector2(q.x, q.z)
+			var blocked := _solid(map.world_to_cell(q)) or _line_fenced(origin, point, true)
+			points.append(Vector2.INF if blocked else point)
 		r += 0.5
+	var pose := map.nearest_pose(points, hs, shape, mode)
+	if not pose.is_empty():
+		owner.position = Vector3(pose[0], p.y, pose[1])
+		heading = pose[2]
 
 
 ## Rolls to a stop with no route to follow.
