@@ -32,6 +32,7 @@ const Options = struct {
     models: ?[]const u8 = null,
     shot: Shot = .{},
     save_exit: bool = false,
+    quality: ?u8 = null,
 
     fn parse(args: []const [:0]const u8) !Options {
         var opts: Options = .{ .file = undefined };
@@ -71,6 +72,13 @@ const Options = struct {
             if (std.mem.eql(u8, args[i], "--threads")) {
                 opts.threads = std.fmt.parseInt(usize, args[i + 1], 10) catch return error.InvalidArguments;
                 if (opts.threads == 0 or opts.threads > park.jobs.MOST) return error.InvalidThreadCount;
+            } else if (std.mem.eql(u8, args[i], "--quality")) {
+                for (@import("viewer/preferences.zig").presets, 0..) |preset, index| {
+                    if (std.ascii.eqlIgnoreCase(preset, args[i + 1])) {
+                        opts.quality = @intCast(index);
+                        break;
+                    }
+                } else return error.InvalidArguments;
             } else if (std.mem.eql(u8, args[i], "--models") and opts.models == null) {
                 opts.models = args[i + 1];
             } else if (std.mem.eql(u8, args[i], "--save") and opts.save == null) {
@@ -118,7 +126,9 @@ const Scene = struct {
         // reallocating copy while uploading a dense forest.
         try land.reserve(3 * n * n + self.world.scenery.rows.len * 85);
         const rails = if (self.models) |models| try models.rebuild(&land, self.world) else true;
-        const c = try terrain.addWithFences(&land, m, rails);
+        var lakes = Mesh.init(self.mesh.allocator);
+        defer lakes.deinit();
+        const c = try terrain.addLayers(&land, &lakes, m, rails);
         if (self.models == null) {
             if (self.world.catalog != null)
                 try landmarks.addPark(&land, self.world.scenery.rows)
@@ -133,7 +143,9 @@ const Scene = struct {
                 .color = .{ 0, 0, 0, -2 },
             });
         }
-        try self.renderer.uploadStatic(land.vertices.items);
+        const water_start: u32 = @intCast(land.vertices.items.len);
+        try land.vertices.appendSlice(land.allocator, lakes.vertices.items);
+        try self.renderer.uploadStatic(land.vertices.items, water_start);
         self.ui.map.refresh(m);
         self.graph_version = self.world.input.graph_version;
         std.debug.print("PARK terrain={d} water={d} paths={d} roads={d} tracks={d} bridges={d} fences={d} gates={d} scenery={d} static_triangles={d}\n", .{
@@ -220,7 +232,13 @@ const Scene = struct {
             }
         }
         const aspect = @as(f32, @floatFromInt(self.width)) / @as(f32, @floatFromInt(self.height));
-        const camera = self.orbit.camera(aspect);
+        var camera = self.orbit.camera(aspect);
+        const quality = self.ui.settings.quality;
+        const sim_time = self.world.time;
+        const seconds = (@as(f64, @floatFromInt(sim_time.tick % (4096 * 15))) + sim_time.alpha()) / 15;
+        camera.details = .{ @floatCast(seconds), @floatFromInt(quality), @floatCast(park.world.get().map.cellSize()), 0 };
+        const range = [_]f32{ 0.70, 1, 1.24, 1.55 };
+        camera.fog_end = camera.fog_start + (camera.fog_end - camera.fog_start) * range[quality];
         if (self.models) |models| {
             const time = &self.world.time;
             try models.begin(camera, self.orbit.target, self.orbit.distance, (@as(f64, @floatFromInt(time.tick)) + time.alpha()) / 15);
@@ -494,6 +512,14 @@ const Scene = struct {
             },
             .minimap => {
                 settings.minimap = !settings.minimap;
+                self.persist();
+            },
+            .quality => |quality| {
+                settings.quality = quality;
+                self.persist();
+            },
+            .stats => {
+                settings.stats = !settings.stats;
                 self.persist();
             },
             .labels => {
@@ -891,6 +917,8 @@ const Scene = struct {
     fn play(self: *Scene, window: *sdl.SDL_Window, mode: Mode) !void {
         var previous = sdl.SDL_GetTicksNS();
         var frames: usize = 0;
+        var sample_start = previous;
+        var sample_frames: u32 = 0;
         while (true) {
             const now = sdl.SDL_GetTicksNS();
             const elapsed = now - previous;
@@ -914,7 +942,13 @@ const Scene = struct {
             }
             self.width = @intCast(w);
             self.height = @intCast(h);
+            if (now - sample_start >= std.time.ns_per_s / 2) {
+                self.ui.fps = @intCast(@as(u64, sample_frames) * std.time.ns_per_s / (now - sample_start));
+                sample_start = now;
+                sample_frames = 0;
+            }
             try self.draw(true);
+            sample_frames += 1;
             if (mode == .window_test) {
                 frames += 1;
                 switch (frames) {
@@ -1255,16 +1289,18 @@ const Scene = struct {
         self.ui.browser.park = 1;
         const Step = struct { action: hud.Action, name: []const u8 = "" };
         const steps = [_]Step{
-            .{ .action = .block, .name = "park" },                 .{ .action = .jump },                               .{ .action = .build, .name = "build" },
-            .{ .action = .{ .select = 1 } },                       .{ .action = .hatch, .name = "hatch" },             .{ .action = .terrain, .name = "land" },
-            .{ .action = .close },                                 .{ .action = .advice, .name = "advice" },           .{ .action = .{ .topic = 1 } },
-            .{ .action = .journal },                               .{ .action = .{ .key = 'g' }, .name = "visitors" }, .{ .action = .close },
-            .{ .action = .{ .key = 'j' }, .name = "staff" },       .{ .action = .close },                              .{ .action = .{ .key = 'f' }, .name = "finance" },
-            .{ .action = .close },                                 .{ .action = .menu, .name = "pause" },              .{ .action = .{ .page = .controls }, .name = "keys" },
-            .{ .action = .{ .rebind = 0 } },                       .{ .action = .reset },                              .{ .action = .{ .page = .settings } },
-            .{ .action = .{ .scale = 1.15 }, .name = "settings" }, .{ .action = .{ .page = .game } },                  .{ .action = .{ .file = .save_as }, .name = "save" },
-            .{ .action = .{ .file = .create } },                   .{ .action = .quicksave },                          .{ .action = .{ .file = .open }, .name = "load" },
-            .{ .action = .{ .file = .{ .export_save = 1 } } },     .{ .action = .{ .file = .back } },                  .{ .action = .close },
+            .{ .action = .block, .name = "park" },                     .{ .action = .jump },                               .{ .action = .build, .name = "build" },
+            .{ .action = .{ .select = 1 } },                           .{ .action = .hatch, .name = "hatch" },             .{ .action = .terrain, .name = "land" },
+            .{ .action = .close },                                     .{ .action = .advice, .name = "advice" },           .{ .action = .{ .topic = 1 } },
+            .{ .action = .journal },                                   .{ .action = .{ .key = 'g' }, .name = "visitors" }, .{ .action = .close },
+            .{ .action = .{ .key = 'j' }, .name = "staff" },           .{ .action = .close },                              .{ .action = .{ .key = 'f' }, .name = "finance" },
+            .{ .action = .close },                                     .{ .action = .menu, .name = "pause" },              .{ .action = .{ .page = .controls }, .name = "keys" },
+            .{ .action = .{ .rebind = 0 } },                           .{ .action = .reset },                              .{ .action = .{ .page = .settings } },
+            .{ .action = .{ .page = .graphics }, .name = "graphics" }, .{ .action = .{ .quality = 0 } },                   .{ .action = .stats },
+            .{ .action = .{ .quality = 3 } },                          .{ .action = .{ .quality = 1 } },                   .{ .action = .{ .page = .settings } },
+            .{ .action = .{ .scale = 1.15 }, .name = "settings" },     .{ .action = .{ .page = .game } },                  .{ .action = .{ .file = .save_as }, .name = "save" },
+            .{ .action = .{ .file = .create } },                       .{ .action = .quicksave },                          .{ .action = .{ .file = .open }, .name = "load" },
+            .{ .action = .{ .file = .{ .export_save = 1 } } },         .{ .action = .{ .file = .back } },                  .{ .action = .close },
         };
         for (steps) |step| {
             if (step.action != .block) try self.pressButton(step.action);
@@ -1481,6 +1517,7 @@ fn run(init: std.process.Init) !void {
             break :blk .{};
         };
     } else if (opts.mode == .interactive) scene.ui.message("Profile unavailable. Saving disabled.");
+    if (opts.quality) |quality| scene.ui.settings.quality = quality;
     try scene.load();
     switch (opts.mode) {
         .interactive, .window_test => {

@@ -13,7 +13,7 @@ const color_format: Format = sdl.SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
 const depth_usage = sdl.SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET;
 
 comptime {
-    std.debug.assert(@sizeOf(Camera) == 96 and @offsetOf(Camera, "sky") == 80);
+    std.debug.assert(@sizeOf(Camera) == 112 and @offsetOf(Camera, "sky") == 80);
 }
 
 const buffer = @import("gpu_buffer.zig");
@@ -65,7 +65,7 @@ fn makePipeline(device: *Device, color: Format, depth: Format, shadows: bool) !*
         },
         .target_info = .{
             .color_target_descriptions = &.{ .format = color, .blend_state = .{
-                .enable_blend = !shadows,
+                .enable_blend = true,
                 .src_color_blendfactor = sdl.SDL_GPU_BLENDFACTOR_ONE,
                 .dst_color_blendfactor = sdl.SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA,
                 .color_blend_op = sdl.SDL_GPU_BLENDOP_ADD,
@@ -167,9 +167,13 @@ const Mesh = struct {
     }
 
     fn draw(self: Mesh, pass: *sdl.SDL_GPURenderPass) void {
-        if (self.count == 0) return;
+        self.drawRange(pass, 0, self.count);
+    }
+
+    fn drawRange(self: Mesh, pass: *sdl.SDL_GPURenderPass, first: u32, count: u32) void {
+        if (count == 0) return;
         sdl.SDL_BindGPUVertexBuffers(pass, 0, &.{ .buffer = self.vertices.gpu }, 1);
-        sdl.SDL_DrawGPUPrimitives(pass, self.count, 1, 0, 0);
+        sdl.SDL_DrawGPUPrimitives(pass, count, 1, first, 0);
     }
 };
 
@@ -187,6 +191,7 @@ pub const Renderer = struct {
     width: u32,
     height: u32,
     park: Mesh = .{},
+    water_start: u32 = 0,
     moving: Mesh = .{},
     rendered: bool = false,
 
@@ -235,7 +240,8 @@ pub const Renderer = struct {
     }
 
     /// Keep the old scenery until its replacement has been submitted.
-    pub fn uploadStatic(self: *Renderer, vertices: []const Vertex) !void {
+    pub fn uploadStatic(self: *Renderer, vertices: []const Vertex, water_start: u32) !void {
+        std.debug.assert(water_start <= vertices.len and water_start % 3 == 0);
         const cmd = try begin(self.device);
         var park: Mesh = .{};
         errdefer park.deinit(self.device);
@@ -247,6 +253,7 @@ pub const Renderer = struct {
         park.vertices.releaseStage(self.device);
         self.park.deinit(self.device);
         self.park = park;
+        self.water_start = water_start;
     }
 
     pub fn draw(self: *Renderer, moving: []const Vertex, camera: Camera) !void {
@@ -299,13 +306,20 @@ pub const Renderer = struct {
         sdl.SDL_BindGPUGraphicsPipeline(pass, self.ground orelse self.pipeline);
         if (self.models) |batch| batch.receive(cmd, pass, 0, 0) else sdl.SDL_BindGPUFragmentSamplers(pass, 0, &self.hud, 1);
         sdl.SDL_PushGPUVertexUniformData(cmd, 0, &camera, @sizeOf(Camera));
-        self.park.draw(pass);
+        self.park.drawRange(pass, 0, self.water_start);
         if (self.models) |batch| {
             batch.draw(cmd, pass, camera);
+            // Draw the lakes after the bed and the animals, but before the HUD.
+            if (self.park.count > self.water_start) {
+                sdl.SDL_BindGPUGraphicsPipeline(pass, self.ground.?);
+                batch.receive(cmd, pass, 0, 0);
+                sdl.SDL_PushGPUVertexUniformData(cmd, 0, &camera, @sizeOf(Camera));
+                self.park.drawRange(pass, self.water_start, self.park.count - self.water_start);
+            }
             sdl.SDL_BindGPUGraphicsPipeline(pass, self.pipeline);
             sdl.SDL_BindGPUFragmentSamplers(pass, 0, &self.hud, 1);
             sdl.SDL_PushGPUVertexUniformData(cmd, 0, &camera, @sizeOf(Camera));
-        }
+        } else self.park.drawRange(pass, self.water_start, self.park.count - self.water_start);
         self.moving.draw(pass);
         sdl.SDL_EndGPURenderPass(pass);
     }

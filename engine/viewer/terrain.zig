@@ -63,10 +63,22 @@ fn paint(chunk: *const Chunk, i: usize, surface: u8) [4]f32 {
         else => grass,
     };
     for (0..3) |ch| c[ch] = @min(1, c[ch] * (0.8 + t.g * 0.36));
+    // Reuse the opaque vertex's alpha. Six bits per corner weight leave room
+    // for the surface code in an exactly representable integer. On a paved
+    // cell the same bits carry the shared mesher's joined edges and markings.
+    const code: u32 = switch (surface) {
+        ground.SURFACE_PATH, ground.SURFACE_TRACK, ground.SURFACE_ROAD, ground.SURFACE_CROSSING => @intFromFloat(chunk.codes[i].y),
+        else => weight(cover.x) | (weight(cover.y) << 6) | (weight(chunk.codes[i].x) << 12),
+    };
+    c[3] = @floatFromInt(2 + @as(u32, surface) + 8 * code);
     return c;
 }
 
-fn cell(mesh: *Mesh, chunk: *const Chunk, first: usize, surface: u8, level: f32, counts: *Counts) !void {
+fn weight(value: f32) u32 {
+    return @intFromFloat(@round(std.math.clamp(value, 0, 1) * 63));
+}
+
+fn cell(mesh: *Mesh, lakes: *Mesh, chunk: *const Chunk, first: usize, surface: u8, level: f32, counts: *Counts) !void {
     counts.cells += 1;
     if (surface == ground.SURFACE_HOLE) return;
     const land = try mesh.vertices.addManyAsArray(mesh.allocator, 6);
@@ -79,12 +91,12 @@ fn cell(mesh: *Mesh, chunk: *const Chunk, first: usize, surface: u8, level: f32,
     }
     if (wet) {
         counts.water += 1;
-        const water = try mesh.vertices.addManyAsArray(mesh.allocator, 6);
+        const water = try lakes.vertices.addManyAsArray(lakes.allocator, 6);
         for (water, first..) |*v, k| {
             const p = chunk.positions[k];
-            const depth = @max(0, level - p.y);
-            const c = mix(geo.color(0x5f9e8f), geo.color(0x1e4a48), depth / 4);
-            v.* = .{ .pos = .{ p.x, level, p.z }, .normal = .{ 0, 1, 0 }, .color = c };
+            // Keep the dry corners negative for a true intersection with
+            // the bed. Clamping at corners paints foam up the bank.
+            v.* = .{ .pos = .{ p.x, level, p.z }, .normal = .{ 0, 1, 0 }, .color = .{ level - p.y, 0, 0, -3 } };
         }
     }
 }
@@ -148,28 +160,6 @@ fn bridge(mesh: *Mesh, m: *const Map, x: i64, z: i64, bits: u8) !void {
     }
 }
 
-fn detail(mesh: *Mesh, m: *const Map, x: i64, z: i64, surface: u8) !void {
-    const track = surface == ground.SURFACE_TRACK;
-    const flag = if (track) cells.TRACK else cells.ROAD;
-    const across = m.inBounds(x + 1, z) and m.flags[m.index(x + 1, z)] & flag != 0;
-    const along = m.inBounds(x, z + 1) and m.flags[m.index(x, z + 1)] & flag != 0;
-    const yaw: f32 = if (across and !along) std.math.pi * 0.5 else 0;
-    const length: f32 = @floatCast(m.cellSize());
-    const corner = point(m, x, z);
-    const origin: Vec = .{ corner[0] + length * 0.5, 0, corner[2] + length * 0.5 };
-    const lines: usize = if (track) 2 else if (surface == ground.SURFACE_CROSSING) 5 else 1;
-    const half = length * @as(f32, if (track) 0.5 else if (lines == 5) 0.40 else 0.24);
-    for (0..lines) |i| {
-        const lateral = (@as(f32, @floatFromInt(i)) - (@as(f32, @floatFromInt(lines)) - 1) * 0.5) * length * @as(f32, if (track) 0.4 else 0.165);
-        var a = geo.local(origin, yaw, .{ lateral, 0, -half });
-        var b = geo.local(origin, yaw, .{ lateral, 0, half });
-        a[1] = @as(f32, @floatCast(m.heightAt(a[0], a[2]))) + 0.028;
-        b[1] = @as(f32, @floatCast(m.heightAt(b[0], b[2]))) + 0.028;
-        const side = geo.local(.{ 0, 0, 0 }, yaw, .{ if (lines == 5) length * 0.043 else 0.048, 0, 0 });
-        try mesh.quad(geo.sub(a, side), geo.sub(b, side), geo.add(b, side), geo.add(a, side), if (track) 0x4a4948 else 0xeee2bd);
-    }
-}
-
 pub fn add(mesh: *Mesh, m: *const Map) !Counts {
     return addWithFences(mesh, m, true);
 }
@@ -177,6 +167,10 @@ pub fn add(mesh: *Mesh, m: *const Map) !Counts {
 /// The model pass can supply the fence geometry. Keep reporting the same map
 /// counts in either case, including gates formed by road or track crossings.
 pub fn addWithFences(mesh: *Mesh, m: *const Map, draw_fences: bool) !Counts {
+    return addLayers(mesh, mesh, m, draw_fences);
+}
+
+pub fn addLayers(mesh: *Mesh, lakes: *Mesh, m: *const Map, draw_fences: bool) !Counts {
     const n = m.n;
     if (n <= 0 or n > 1024) return error.InvalidMapSize;
     const chunk = try mesh.allocator.create(Chunk);
@@ -207,7 +201,7 @@ pub fn addWithFences(mesh: *Mesh, m: *const Map, draw_fences: bool) !Counts {
                 const z = z0 + @as(i64, @intCast(at / w));
                 const i = m.index(x, z);
                 const surface = ground.surface(m, x, z);
-                try cell(mesh, chunk, at * 6, surface, @floatCast(m.water_level), &counts);
+                try cell(mesh, lakes, chunk, at * 6, surface, @floatCast(m.water_level), &counts);
                 if (m.flags[i] & cells.PATH != 0) counts.paths += 1;
                 if (m.flags[i] & cells.ROAD != 0) counts.roads += 1;
                 if (m.flags[i] & cells.TRACK != 0) counts.tracks += 1;
@@ -215,8 +209,6 @@ pub fn addWithFences(mesh: *Mesh, m: *const Map, draw_fences: bool) !Counts {
                     counts.bridges += 1;
                     try bridge(mesh, m, x, z, m.bridge[i]);
                 }
-                if (surface == ground.SURFACE_ROAD or surface == ground.SURFACE_TRACK or surface == ground.SURFACE_CROSSING)
-                    try detail(mesh, m, x, z, surface);
             }
         }
     }
@@ -254,5 +246,8 @@ test "a partial chunk uses the shared terrain corners and a sloped bridge over w
     try t.expectEqual(1, counts.bridges);
     try t.expectEqual(@as(f32, -1), mesh.vertices.items[0].pos[1]);
     try t.expectEqual(@as(f32, 0), mesh.vertices.items[6].pos[1]);
+    try t.expectEqual(@as(f32, -3), mesh.vertices.items[6].color[3]);
+    try t.expectEqual(@as(f32, 1), mesh.vertices.items[6].color[0]);
+    try t.expect(mesh.vertices.items[7].color[0] < 0);
     for (mesh.vertices.items) |v| for (v.pos) |c| try t.expect(std.math.isFinite(c));
 }

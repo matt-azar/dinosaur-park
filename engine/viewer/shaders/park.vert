@@ -4,6 +4,7 @@ layout(set = 1, binding = 0, std140) uniform Camera {
     mat4 mvp;
     vec4 eye_start;
     vec4 sky_end;
+    vec4 details;
 } camera;
 
 layout(location = 0) in vec3 position;
@@ -15,7 +16,25 @@ layout(location = 1) out vec3 to_eye;
 layout(location = 2) flat out vec4 haze;
 layout(location = 3) flat out float start;
 
+layout(location = 4) out vec2 worldXZ;
+layout(location = 5) flat out vec3 material;
+layout(location = 6) out vec3 cover;
+
 void main() {
+    worldXZ = position.xz;
+    material = vec3(-1.0, camera.details.xy);
+    cover = vec3(0);
+    if (color.a >= 2.0) {
+        uint data = uint(color.a) - 2u;
+        uint type = data & 7u;
+        data >>= 3u;
+        material.x = float(type);
+        if (type == 1u || type == 2u || type == 5u || type == 6u) {
+            cover = vec3(float(data), camera.details.z, 0.0);
+        } else {
+            cover = vec3(data & 63u, (data >> 6u) & 63u, data >> 12u) / 63.0;
+        }
+    }
     if (color.a == -2.0) {
         // Camera rows are scaled right, scaled up and unit forward.
         mat4 rows = transpose(camera.mvp);
@@ -38,7 +57,9 @@ void main() {
         haze = vec4(0.0);
         return;
     }
-    if (!hud && dot(normal, normal) > 0.0) {
+    if (color.a == -3.0) {
+        material.x = -3.0;
+    } else if (!hud && dot(normal, normal) > 0.0) {
         vec3 n = normalize(normal);
         vec3 sun = normalize(vec3(-0.46, 0.82, 0.34));
         vec3 bounce = mix(vec3(0.43, 0.42, 0.50), vec3(0.58, 0.70, 0.84), 0.5 + 0.5 * n.y);

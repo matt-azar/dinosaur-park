@@ -2,7 +2,7 @@
 pub const Vertex = extern struct {
     pos: [3]f32,
     normal: [3]f32, // Zero for unlit colors, (u,v,1) for HUD atlas samples.
-    color: [4]f32, // sRGB, 0..1. Clip space markers are -1 for HUD and -2 for sky.
+    color: [4]f32, // sRGB. Alpha tags HUD (-1), sky (-2), water (-3) and packed terrain (>=2).
 };
 
 /// Matches two vec4s after a column-major mat4 in the vertex shader.
@@ -13,4 +13,6 @@ pub const Camera = extern struct {
     fog_start: f32,
     sky: [3]f32,
     fog_end: f32,
+    // Simulation seconds, graphics preset, meters per terrain cell, reserved.
+    details: [4]f32 = .{ 0, 1, 2, 0 },
 };
