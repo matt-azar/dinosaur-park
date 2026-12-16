@@ -222,3 +222,38 @@ test "a mid-route checkpoint reproduces long autonomous runs including rest, dri
     try resumed.writeState(&actual.writer);
     try testing.expectEqualSlices(u8, expected.written(), actual.written());
 }
+
+test "blocking the first approach mid-walk makes the animal try another side" {
+    defer park.world.shutdown();
+    const m = try exhibit();
+    var batch = try Batch.empty(&entrances);
+    defer batch.deinit();
+    var row = at(7, 8);
+    row.heading = -std.math.pi / 2.0;
+    row.hunger = 0.8;
+    const id = try batch.add(row, .{});
+    _ = try run(&batch, 1);
+    try equal(east, batch.plans[id].goal);
+    try expect(m.setEdge(1, 8 * (side + 1) + 7, map.FENCE_HIGH));
+    const total = try run(&batch, 60);
+    try equal(1, total.blocked);
+    try equal(east, batch.plans[id].refused[0]);
+    try equal(south, batch.plans[id].goal);
+    try equal(1, (try run(&batch, 200)).meals);
+}
+
+test "a simultaneous release spreads searches over several ticks and every walker gets a turn" {
+    defer park.world.shutdown();
+    _ = try exhibit();
+    var batch = try Batch.empty(&entrances);
+    defer batch.deinit();
+    for (0..32) |i| {
+        var row = at(@intCast(10 + i % 6), @intCast(1 + i / 6));
+        row.number = @floatFromInt(i + 1);
+        row.hunger = 0.8;
+        _ = try batch.add(row, .{});
+    }
+    try equal(16, (try run(&batch, 1)).routes);
+    _ = try run(&batch, 16);
+    for (0..32) |id| try expect(batch.plans[id].feeder >= 0);
+}

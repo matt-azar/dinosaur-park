@@ -85,3 +85,185 @@ test "growth and death are handled before due, holes and next ID survive restore
     try testing.expectEqual(2, due[4]);
     try testing.expectApproxEqAbs(12 * dt, @as(f64, due[5]), 1e-6);
 }
+
+test "steering sees its neighbors at the beginning of the tick and forgets a reused target" {
+    defer park.world.shutdown();
+    try plainMap();
+    var batch = try sim.DinoBatch.empty(&.{});
+    defer batch.deinit();
+    var neighbor = animal(2);
+    neighbor.x = 8.1;
+    const target = try batch.add(neighbor, .{});
+    var walker = animal(1);
+    walker.skip = @floatFromInt(target);
+    const id = try batch.add(walker, .{});
+    const k = batch.kernel;
+    batch.begin(1, dt);
+    _ = try batch.walkRoutes(dt);
+    try testing.expectEqual(0, k.dinoRow(id).shy_x);
+    try testing.expectApproxEqAbs(0.5, k.dinoRow(target).shy_x, 1e-12);
+    try batch.remove(target);
+    try testing.expectEqual(-1, k.dinoRow(id).skip);
+    try testing.expectError(error.InvalidDinoTarget, batch.add(walker, .{}));
+    try testing.expectEqual(target, try batch.add(neighbor, .{}));
+    k.dinoRow(id).shy_t = 0;
+    batch.begin(2, dt);
+    _ = try batch.walkRoutes(dt);
+    try testing.expectApproxEqAbs(-0.5, k.dinoRow(id).shy_x, 1e-12);
+    try testing.expectApproxEqAbs(0.5, k.dinoRow(target).shy_x, 1e-12);
+}
+
+test "the reserve's three-tick lease survives saving between decisions" {
+    defer park.world.shutdown();
+    try plainMap();
+    var state = std.Io.Writer.Allocating.init(testing.allocator);
+    defer state.deinit();
+    {
+        var batch = try sim.DinoBatch.empty(&.{});
+        defer batch.deinit();
+        batch.kernel.env.reserve = true;
+        var points = [_]an.P2{.{ .x = 7, .z = 13 }};
+        _ = try batch.add(animal(2), .{ .route = .{ .pts = .{ .items = &points, .len = 1 } } });
+        batch.begin(1, dt);
+        _ = try batch.walkRoutes(dt);
+        try testing.expectEqual(2, batch.kernel.dinoRow(0).lease);
+        try batch.writeState(&state.writer);
+    }
+    var copy = try sim.DinoBatch.restore(state.written());
+    defer copy.deinit();
+    const k = copy.kernel;
+    for (2..4) |tick| {
+        copy.begin(tick, dt);
+        try testing.expectEqual(0, k.d_due.len);
+        _ = try copy.walkRoutes(dt);
+        try testing.expect(k.dinoRow(0).z > k.dinoRow(0).pz);
+    }
+    try testing.expectEqual(0, k.dinoRow(0).lease);
+    copy.begin(4, dt);
+    try testing.expectEqualSlices(f32, &.{ 0, @floatCast(3 * dt) }, k.d_due.slice());
+}
+
+// Begin a swept maneuver after a preceding waypoint has already been
+// consumed. Keep all three poses so dropping any one changes the next tick.
+fn turningBatch() !sim.DinoBatch {
+    var batch = try sim.DinoBatch.empty(&.{.{ .access = 99, .inside = 100 }});
+    errdefer batch.deinit();
+    var points = [_]an.P2{ .{ .x = 7, .z = 7 }, .{ .x = 7, .z = 11 }, .{ .x = 7, .z = 13 } };
+    var p: sim.Plan = .{
+        .route = .{ .pts = .{ .items = &points, .len = points.len }, .at = 1 },
+        .goal = 99,
+        .feeder = 0,
+        .home = 67,
+        .think = 0.5,
+        .timer = 4,
+        .fatigue = 0.2,
+    };
+    p.refused[1] = 98;
+    p.refuse_s[1] = 55;
+    p.refuse_x[1] = 6.25;
+    p.refuse_z[1] = 10;
+    _ = try batch.add(animal(1), p);
+    batch.go(0, 0);
+    batch.kernel.footwork.items[0] = .{
+        .to = .{ .p = .{ .x = 7, .z = 11 }, .h = 0 },
+        .retreat = .{ .p = .{ .x = 7, .z = 8.8 }, .h = 0 },
+        .turn = .{ .p = .{ .x = 7, .z = 8.8 }, .h = 0.5, .neck = 0.2, .tail = -0.2 },
+        .expected = .{ .x = 7, .z = 9 },
+        .waypoint = .{ .x = 7, .z = 11 },
+        .next = .{ .x = 7, .z = 13 },
+        .pops = 1,
+    };
+    return batch;
+}
+
+fn follow(batch: *sim.DinoBatch, out: *std.Io.Writer) !void {
+    var advanced: usize = 0;
+    for (1..121) |tick| {
+        batch.begin(tick, dt);
+        advanced += try batch.walkRoutes(dt);
+        if (tick == 1) try testing.expect(batch.kernel.dinoRow(0).z < 9);
+        if (tick == 15) try testing.expect(batch.kernel.footwork.items[0].active());
+        if (tick % 15 == 0) try batch.writeState(out);
+    }
+    try testing.expectEqual(2, advanced);
+    try testing.expect(batch.plans[0].route.empty());
+}
+
+test "retreat, turn, future steps and failed attempts resume bit for bit" {
+    defer park.world.shutdown();
+    try plainMap();
+    var saved = std.Io.Writer.Allocating.init(testing.allocator);
+    defer saved.deinit();
+    var original = std.Io.Writer.Allocating.init(testing.allocator);
+    defer original.deinit();
+    {
+        var batch = try turningBatch();
+        defer batch.deinit();
+        try batch.writeState(&saved.writer);
+        try follow(&batch, &original.writer);
+    }
+    var resumed = try sim.DinoBatch.restore(saved.written());
+    defer resumed.deinit();
+    @memset(saved.written(), 0);
+    const p = resumed.plans[0];
+    try testing.expectEqual(0, p.route.at);
+    try testing.expectEqual(2, p.route.left());
+    try testing.expectEqual(98, p.refused[1]);
+    try testing.expectEqual(55, p.refuse_s[1]);
+    try testing.expectEqual(6.25, p.refuse_x[1]);
+    try testing.expectEqual(10, p.refuse_z[1]);
+    try testing.expectEqual(100, resumed.feeders[0].inside);
+    var actual = std.Io.Writer.Allocating.init(testing.allocator);
+    defer actual.deinit();
+    try follow(&resumed, &actual.writer);
+    try testing.expectEqualSlices(u8, original.written(), actual.written());
+}
+
+fn corrupt(bytes: []u8, offset: usize, comptime T: type, value: T, expected: anyerror) !void {
+    const field = bytes[offset..][0..@sizeOf(T)];
+    const saved = field.*;
+    defer field.* = saved;
+    std.mem.writeInt(T, field, value, .little);
+    try testing.expectError(expected, sim.DinoBatch.restore(bytes));
+    try testing.expectEqual(0, park.world.get().animals.dinos.slots);
+}
+
+test "corrupt sizes, rates, poses, row ids and route fields leave no partial herd" {
+    defer park.world.shutdown();
+    try plainMap();
+    var out = std.Io.Writer.Allocating.init(testing.allocator);
+    defer out.deinit();
+    {
+        var batch = try turningBatch();
+        defer batch.deinit();
+        try batch.writeState(&out.writer);
+        try testing.expectError(error.AnimalWorldInUse, sim.DinoBatch.restore(out.written()));
+    }
+    const bytes = out.written();
+    for (0..bytes.len) |len| {
+        if (sim.DinoBatch.restore(bytes[0..len])) |_| return error.AcceptedTruncation else |_| {}
+    }
+    const tune = 64;
+    const feeder = tune + @sizeOf(an.Tune);
+    const record = feeder + @sizeOf(sim.Feeder);
+    const row = record + 312;
+    const route = row + @sizeOf(an.Dino);
+    const turn = route + 2 * 8;
+    try corrupt(bytes, 16, u32, 0xffffffff, error.InvalidDinoHeader);
+    try corrupt(bytes, tune + @offsetOf(an.Tune, "Dinosaur_STEER"), u64, 0, error.InvalidDinoTuning);
+    try corrupt(bytes, tune + @offsetOf(an.Tune, "Dinosaur_STRIDE"), u64, 1, error.InvalidDinoTuning);
+    try corrupt(bytes, feeder, i32, 15, error.InvalidFeeder);
+    try corrupt(bytes, record, u32, 1, error.InvalidDinoId);
+    try corrupt(bytes, record + 4, u32, 3, error.InvalidDinoRoute);
+    try corrupt(bytes, record + 8, i32, 400, error.InvalidDinoPlan);
+    try corrupt(bytes, record + 20, u32, 3, error.InvalidDinoTurn);
+    try corrupt(bytes, row + @offsetOf(an.Dino, "state"), u64, @bitCast(@as(f64, 2.5)), error.InvalidDinoField);
+    try corrupt(bytes, row + @offsetOf(an.Dino, "flags"), u64, @bitCast(@as(f64, sp.GONE)), error.InvalidDinoField);
+    try corrupt(bytes, row + @offsetOf(an.Dino, "skip"), u64, @bitCast(@as(f64, 1)), error.InvalidDinoTarget);
+    try corrupt(bytes, row + @offsetOf(an.Dino, "speed"), u64, @bitCast(std.math.inf(f64)), error.InvalidDinoField);
+    try corrupt(bytes, route, u32, @bitCast(std.math.nan(f32)), error.InvalidDinoRoute);
+    try corrupt(bytes, turn, u64, @bitCast(std.math.nan(f64)), error.InvalidDinoTurn);
+    var good = try sim.DinoBatch.restore(bytes);
+    defer good.deinit();
+    try testing.expectEqual(1, good.kernel.dinos.used);
+}
