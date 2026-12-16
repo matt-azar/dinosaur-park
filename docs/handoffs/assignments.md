@@ -143,7 +143,7 @@ Done when:
 Handoff in `docs/handoffs/engine-models.md`.
 
 ### item-75 · the engine's tests in run_all.sh and CI
-State: open
+State: claimed 2026-12-16 · Codex@dellpc
 Suits: anyone
 
 Goal: every test of the standalone engine runs with the game's suite, so a change to `native/src` or `engine/` that breaks the engine fails the suite and the nightly CI. Today the engine's Zig tests (`engine/run.sh test`, about 277) and `engine/check.sh` on fresh demo and showcase captures run only by hand. Add them to `tools/test/run_all.sh` (a table line or a step, whatever fits its design: they need Zig, which `tools/setup.sh` installs, and a capture, which needs Godot) and to `.github/workflows/tests.yml` if `run_all.sh` alone does not cover it. Keep the quick tier quick: the engine's unit tests may join it if they take seconds, `check.sh` goes in the full suite. Headless only: no SDL3 window, the viewer check stays optional.
