@@ -52,6 +52,11 @@ func _made(title: bool, reserve: bool) -> Menu:
 func _process(_delta: float) -> void:
 	set_process(false)
 	var menu: Menu = main.menu
+	var theme := menu._root.theme
+	var body_font := theme.default_font as FontVariation
+	var title_font := theme.get_font("font", "PlateTitle") as FontVariation
+	_check(body_font != null and body_font.base_font is FontFile, "the imported body font is available")
+	_check(title_font != null and title_font.base_font is FontFile, "the imported title font is available")
 	var tabs := tabs_of(menu)
 	_check(tabs == PARK, "a park's menu: %s" % ", ".join(tabs))
 	var reserve := _made(false, true)

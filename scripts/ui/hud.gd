@@ -877,13 +877,14 @@ static func _box(bg: Color, edge: Color, x: int, y: int) -> StyleBoxFlat:
 static func make_theme() -> Theme:
 	var theme := Theme.new()
 	var body := FontVariation.new()
-	body.base_font = preload("res://assets/fonts/sourcesans3/SourceSans3.ttf")
+	# Autoloads parse Hud before the first import has made the fonts available.
+	body.base_font = load("res://assets/fonts/sourcesans3/SourceSans3.ttf")
 	# The variable face defaults to ExtraLight. Its lining figures are tabular.
 	body.variation_opentype = {0x77676874: 500} # wght
 	theme.default_font = body
 	theme.default_font_size = 15
 	var title := FontVariation.new()
-	title.base_font = preload("res://assets/fonts/fraunces/Fraunces-Italic.ttf")
+	title.base_font = load("res://assets/fonts/fraunces/Fraunces-Italic.ttf")
 	title.variation_opentype = {0x77676874: 600, 0x6f70737a: 22} # wght, opsz
 	theme.set_type_variation("PlateTitle", "Label")
 	theme.set_font("font", "PlateTitle", title)
