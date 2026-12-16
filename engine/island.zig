@@ -30,6 +30,12 @@ pub fn landingCell(size: u32) u32 {
 /// Requires a free world. As for a loaded simulation, the caller shuts
 /// down park.world when finished with the generated map.
 pub fn create(alloc: std.mem.Allocator, catalog: *const Catalog, seed: u64, size: u32) !Island {
+    return createMode(alloc, catalog, seed, size, .sandbox);
+}
+
+pub const Mode = enum { park, sandbox };
+
+pub fn createMode(alloc: std.mem.Allocator, catalog: *const Catalog, seed: u64, size: u32, mode: Mode) !Island {
     const settings = &catalog.data().settings;
     if (!settings.supportsSize(size)) return error.UnsupportedIslandSize;
     const world = park.world.get();
@@ -63,7 +69,15 @@ pub fn create(alloc: std.mem.Allocator, catalog: *const Catalog, seed: u64, size
     if (start < 0 or start != world.map.regionAt(size / 2, 19) or grid.tree[result.landing] != 0)
         return error.UnusableLanding;
 
+    var research = std.Io.Writer.Allocating.init(alloc);
+    defer research.deinit();
+    if (mode == .park) {
+        var state = try @import("research.zig").State.init(alloc, catalog.data(), seed, &.{});
+        defer state.deinit();
+        try state.write(&research.writer);
+    }
     const input = Capture{
+        .research = research.written(),
         .kind = .save,
         .seed = seed,
         .tick = 0,

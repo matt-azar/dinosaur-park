@@ -8,8 +8,12 @@ pub const commute_cost = 150;
 pub const chase = 32.0;
 pub const hunt_rest = 45.0;
 pub const ceiling = 1500;
+pub const genome_life_low = 0.4;
 
 pub const eggs_per_hatchery = 2;
+pub const max_expeditions = 2;
+pub const study_lab_gain = 0.25;
+pub const study_labs_max = 5;
 
 pub const base_cap = 1.5;
 pub const cap_per_wow = 1.4;

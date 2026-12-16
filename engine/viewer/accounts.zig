@@ -167,6 +167,8 @@ fn categoryName(category: book.Category) Text {
         .borrowed => "Borrowed",
         .repaid => "Repaid",
         .grants => "Grants",
+        .research => "Research",
+        .fossil_sales => "Fossil sales",
     };
 }
 
@@ -194,11 +196,18 @@ fn ledger(c: hud.Canvas, x: f32, y: f32, period: Action, accounts: ?*const econo
         try c.box(left, y + 111, 260, 255, 7, sheet);
         try c.title(left + 13, y + 126, g.name, 15, teal);
         var total: i64 = 0;
-        const spacing: f32 = if (g.fields.len > 7) 21 else 24;
+        // Follow the shipping ledger's single net Research line.
+        const science = @as(i64, @intCast(totals.get(.fossil_sales))) - @as(i64, @intCast(totals.get(.research)));
+        const show_science = i == 2 and science != 0;
+        const spacing: f32 = if (show_science) 18 else if (g.fields.len > 7) 21 else 24;
         for (g.fields, 0..) |field, j| {
             const line = book.Line{ .category = field, .amount = totals.get(field) };
             total += line.delta();
             try row(c, left + 13, y + 158 + @as(f32, @floatFromInt(j)) * spacing, 234, categoryName(field), line.delta());
+        }
+        if (show_science) {
+            total += science;
+            try row(c, left + 13, y + 158 + @as(f32, @floatFromInt(g.fields.len)) * spacing, 234, categoryName(.research), science);
         }
         try c.rect(left + 13, y + 327, 234, 1, sand);
         try row(c, left + 13, y + 339, 234, "Total", total);

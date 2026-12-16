@@ -16,7 +16,7 @@ fi
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 plan=$here/examples/attractions.json
-"$exe" new 12345 128 --save "$tmp/start" >/dev/null
+"$exe" new 12345 128 --mode sandbox --save "$tmp/start" >/dev/null
 "$exe" commands "$tmp/start" "$plan" 23105 --threads 1 --save "$tmp/end" >"$tmp/full"
 "$exe" commands "$tmp/start" "$plan" 7405 --threads 1 --save "$tmp/mid" >"$tmp/both"
 "$exe" verify "$tmp/mid" | grep -F 'checkpoint round trip'

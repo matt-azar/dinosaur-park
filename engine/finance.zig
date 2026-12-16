@@ -31,10 +31,12 @@ pub const Category = enum {
     borrowed,
     repaid,
     grants,
+    research,
+    fossil_sales,
 
     pub fn direction(c: Category) i64 {
         return switch (c) {
-            .tickets, .food, .souvenirs, .tours, .museum, .resort, .staff_rent, .refunds, .sales, .borrowed, .grants => 1,
+            .tickets, .food, .souvenirs, .tours, .museum, .resort, .staff_rent, .refunds, .sales, .borrowed, .grants, .fossil_sales => 1,
             else => -1,
         };
     }
@@ -108,10 +110,16 @@ pub const Totals = struct {
     // Old FIN1 totals start with ticket income, bounded by max_amount.
     // The high byte of this tag is nonzero, so no valid amount can alias it.
     // Only extend the days that actually contain a Menu.grant payment.
+    const research_tag = "SCIENCE1";
     const grant_tag = "GRANTS01";
     const legacy_len = @backingInt(Category.grants);
 
     pub fn write(self: *const Totals, w: *Writer) !void {
+        if (self.get(.research) != 0 or self.get(.fossil_sales) != 0) {
+            try w.writeAll(research_tag);
+            try w.writeInt(u64, self.get(.research), .little);
+            try w.writeInt(u64, self.get(.fossil_sales), .little);
+        }
         if (self.get(.grants) != 0) {
             try w.writeAll(grant_tag);
             try w.writeInt(u64, self.get(.grants), .little);
@@ -120,6 +128,14 @@ pub const Totals = struct {
     }
     pub fn read(r: *Reader) !Totals {
         var result: Totals = .{};
+        if (std.mem.eql(u8, try r.peek(research_tag.len), research_tag)) {
+            r.toss(research_tag.len);
+            const spending = try r.takeInt(u64, .little);
+            const sales = try r.takeInt(u64, .little);
+            if ((spending == 0 and sales == 0) or spending > max_amount or sales > max_amount) return error.AccountLimit;
+            result.values[@backingInt(Category.research)] = spending;
+            result.values[@backingInt(Category.fossil_sales)] = sales;
+        }
         if (std.mem.eql(u8, try r.peek(grant_tag.len), grant_tag)) {
             r.toss(grant_tag.len);
             const amount = try r.takeInt(u64, .little);

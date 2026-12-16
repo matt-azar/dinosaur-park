@@ -15,7 +15,7 @@ if [[ $# != 0 ]]; then
 fi
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
-"$exe" new 12345 128 --save "$tmp/empty" >/dev/null
+"$exe" new 12345 128 --mode sandbox --save "$tmp/empty" >/dev/null
 plan=$here/examples/open.json
 "$exe" commands "$tmp/empty" "$plan" 1000 --save "$tmp/park" >"$tmp/full"
 if grep -E '"kind":"(rejected|hatch_failed)"' "$tmp/full"; then exit 1; fi

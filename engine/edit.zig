@@ -77,14 +77,26 @@ pub fn purchase(s: *Simulation, actions: []const Action) !Invoice {
     if (actions.len == 0 or actions.len > max_actions) return error.InvalidEditCount;
     var draft = try Draft.init(s);
     defer draft.deinit();
-    for (actions) |action| try draft.paint(action);
+    for (actions) |action| {
+        if (s.research) |*state| try state.checkUnlock(s.catalog.?.data(), if (action.tool == .bridge_track) "track" else @tagName(action.tool));
+        try draft.paint(action);
+    }
     return finish(s, &draft, 0);
 }
 
 pub fn line(s: *Simulation, req: Line) !Invoice {
     var draft = try Draft.init(s);
     defer draft.deinit();
+    if (s.research) |*state| try state.checkUnlock(s.catalog.?.data(), @tagName(req.tool));
     const road_banks = try req.lay(&draft.grid);
+    if (s.research) |*state| {
+        for (draft.grid.bridge, park.world.get().map.bridge) |new, old| {
+            if (new != old and (new & 3) == park.map.BRIDGE_FOOT) {
+                try state.checkUnlock(s.catalog.?.data(), "bridge_foot");
+                break;
+            }
+        }
+    }
     return finish(s, &draft, road_banks);
 }
 

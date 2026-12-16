@@ -14,7 +14,7 @@ if [[ $# != 0 ]]; then
 fi
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
-"$exe" new 12345 128 --save "$tmp/island" >/dev/null
+"$exe" new 12345 128 --mode sandbox --save "$tmp/island" >/dev/null
 "$exe" commands "$tmp/island" "$here/examples/operations.json" 1100 --save "$tmp/start" >"$tmp/build"
 plan=$here/examples/dispatch.json
 "$exe" commands "$tmp/start" "$plan" 17461 --threads 1 --save "$tmp/end" >"$tmp/full"

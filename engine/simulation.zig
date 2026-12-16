@@ -76,6 +76,7 @@ pub const Simulation = struct {
     scenery: Scenery,
     catalog: ?Catalog = null,
     buildings: Buildings = .{},
+    research: ?@import("research.zig").State = null,
     economy: ?books.Economy = null,
     visits: Visits = .{},
     ops: Office = .{},
@@ -133,6 +134,10 @@ pub const Simulation = struct {
             .population = population,
         };
         errdefer instance.commands.deinit(alloc);
+        if (input.research.len != 0) {
+            instance.research = try @import("research.zig").State.init(alloc, instance.catalog.?.data(), input.seed, input.research);
+        }
+        errdefer if (instance.research) |*state| state.deinit();
         if (input.operations.len != 0) {
             try operations.validate(&instance);
         } else if (catalog != null) {
@@ -144,6 +149,7 @@ pub const Simulation = struct {
     }
 
     pub fn deinit(self: *Simulation) void {
+        if (self.research) |*state| state.deinit();
         self.commands.deinit(self.allocator);
         self.network.deinit(self.allocator);
         self.ops.deinit(self.allocator);
@@ -219,7 +225,9 @@ pub const Simulation = struct {
             try p.sync(&self.visitors);
 
             if (stats.deaths != 0 or tick % (15 * clock.HZ) == 0) @import("construction.zig").refreshStock(self);
+            if (self.research != null) try @import("research.zig").returns(self);
             try @import("construction.zig").tick(self);
+            if (self.research != null) try @import("research.zig").advance(self);
             if (self.catalog != null) try operations.after(self);
             try books.advance(self);
             command.activity(self, routes, stats);
@@ -250,6 +258,12 @@ pub const Simulation = struct {
         if (self.buildings.next_id != 1 or input.buildings.len != 0) {
             try self.buildings.writeState(&lots.writer);
             input.buildings = lots.written();
+        }
+        var studies = std.Io.Writer.Allocating.init(alloc);
+        defer studies.deinit();
+        if (self.research) |*state| {
+            try state.write(&studies.writer);
+            input.research = studies.written();
         }
         var finances = std.Io.Writer.Allocating.init(alloc);
         defer finances.deinit();
@@ -309,6 +323,7 @@ pub const Simulation = struct {
         hash.update(snapshot.finance);
         hash.update(snapshot.visits);
         hash.update(snapshot.operations);
+        hash.update(snapshot.research);
         hash.final(&output);
         return output;
     }

@@ -58,6 +58,7 @@ pub fn build(s: *Simulation, req: Build) !u32 {
     const data = try definitions(s);
     const index = try records.typeIndex(data, req.type);
     const b = &data.buildings[index];
+    if (s.research) |*state| try state.checkUnlock(data, b.id);
     if (b.kind == .dome_entrance or (b.kind == .dome) != (req.door != null)) return error.InvalidDomePair;
     if (b.kind == .entrance) {
         const count = s.buildings.count(data, .entrance, records.never);
@@ -156,6 +157,7 @@ pub fn setOpen(s: *Simulation, yes: bool) !void {
 pub fn incubate(s: *Simulation, name: []const u8, target: ?records.Target) !u32 {
     const data = try definitions(s);
     const species = try hatch.speciesIndex(data, name);
+    if (s.research) |*state| try state.canHatch(data, species);
     var found = false;
     for (s.buildings.rows.items) |*e| {
         if (e.ready > s.time.tick or e.definition(data).kind != .hatchery) continue;
@@ -180,7 +182,7 @@ pub fn takeReady(s: *Simulation, name: []const u8, target: ?records.Target) !?@i
     const species = try hatch.speciesIndex(data, name);
     const waiting = &s.buildings.waiting[species];
     if (waiting.* == 0) return error.NoHatchlingReady;
-    const h = if (target) |spot| try hatch.spawn(&s.population.?, data, .{ .species = name, .x = spot.x, .z = spot.z }) else null;
+    const h = if (target) |spot| try spawn(s, name, spot) else null;
     waiting.* -= 1;
     if (h != null) refreshStock(s);
     return h;
@@ -191,11 +193,17 @@ pub fn refreshStock(s: *Simulation) void {
     feed.refreshStock(&park.world.get().map, &s.population.?.herd, data, s.buildings.rows.items, s.time.tick);
 }
 
+fn spawn(s: *Simulation, name: []const u8, spot: records.Target) !@import("entities.zig").Handle {
+    const data = try definitions(s);
+    const genome = if (s.research) |*state| state.r.species[try hatch.speciesIndex(data, name)].genome else 1;
+    return hatch.spawnWithGenome(&s.population.?, data, .{ .species = name, .x = spot.x, .z = spot.z }, genome);
+}
+
 // Older saves and the viewer reserve a release site up front. Keep
 // their refund contract if an edit invalidates it during incubation.
 fn releasePlanned(s: *Simulation, id: u32, name: []const u8, spot: records.Target, cost: u32) !void {
     const now = s.time.tick;
-    const h = hatch.spawn(&s.population.?, try definitions(s), .{ .species = name, .x = spot.x, .z = spot.z }) catch |err| {
+    const h = spawn(s, name, spot) catch |err| {
         if (err == error.OutOfMemory) return err;
         if (s.economy) |*ledger| {
             const line = @import("economy.zig").Line{ .category = .refunds, .amount = cost };

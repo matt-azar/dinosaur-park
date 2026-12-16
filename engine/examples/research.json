@@ -1,0 +1,33 @@
+[
+  {"tick":0,"action":{"edit":[
+    {"tool":"level","x":44,"z":5,"width":40,"depth":49,"amount":2},
+    {"tool":"clear","x":49,"z":30,"width":30,"depth":22},
+    {"tool":"level","x":68,"z":42,"width":6,"depth":4,"amount":-1},
+    {"tool":"path","x":64,"z":12,"depth":16},
+    {"tool":"path","x":49,"z":28,"width":30},
+    {"tool":"fence","x":49,"z":30,"axis":"x","length":30},
+    {"tool":"fence","x":49,"z":52,"axis":"x","length":30},
+    {"tool":"fence","x":49,"z":30,"axis":"z","length":22},
+    {"tool":"fence","x":79,"z":30,"axis":"z","length":22}
+  ]}},
+  {"tick":0,"action":{"build":{"type":"park_hq","x":54,"z":9}}},
+  {"tick":0,"action":{"build":{"type":"hatchery","x":57,"z":14}}},
+  {"tick":0,"action":{"build":{"type":"fossil_lab","x":60,"z":13,"rotation":2}}},
+  {"tick":0,"action":{"build":{"type":"rd_workshop","x":65,"z":14,"rotation":2}}},
+  {"tick":60,"action":{"expedition":"ashfall"}},
+  {"tick":60,"action":{"expedition":"ashfall"}},
+  {"tick":60,"action":{"project":"guest_services"}},
+  {"tick":60,"action":{"project":"engineering"}},
+  {"tick":60,"action":{"study":"survey_kestrel"}},
+  {"tick":3000,"action":{"expedition":"ashfall"}},
+  {"tick":3000,"action":{"expedition":"ashfall"}},
+  {"tick":6000,"action":{"expedition":"ashfall"}},
+  {"tick":6000,"action":{"expedition":"ashfall"}},
+  {"tick":9000,"action":{"expedition":"ashfall"}},
+  {"tick":9000,"action":{"expedition":"ashfall"}},
+  {"tick":12000,"action":{"expedition":"ashfall"}},
+  {"tick":12000,"action":{"expedition":"ashfall"}},
+  {"tick":15000,"action":{"study":"embryo_deinonychus"}},
+  {"tick":21500,"action":{"incubate":{"species":"deinonychus"}}},
+  {"tick":21950,"action":{"release_hatchling":{"species":"deinonychus","x":62,"z":37}}}
+]

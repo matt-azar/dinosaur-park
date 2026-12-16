@@ -20,13 +20,14 @@ const usage =
     \\park commands FILE SCRIPT.json TICKS [--save NEW_FILE]
     \\park events FILE TICKS [--save NEW_FILE]
     \\park edit FILE EDITS.json --save NEW_FILE
+    \\park research FILE
     \\park finance FILE
     \\park visitors FILE
     \\park operations FILE
     \\park prices FILE
     \\park buildings FILE
     \\park cell FILE X Z
-    \\park new SEED [SIZE] [--catalog FILE.json|PACK] --save NEW_FILE
+    \\park new SEED [SIZE] [--mode park|sandbox] [--catalog FILE.json|PACK] --save NEW_FILE
     \\park catalog default|FILE.json|PACK [settings|TABLE ID]
     \\park pack NEW_FILE ROOT NAME...
     \\park assets FILE [NAME]
@@ -40,7 +41,7 @@ const usage =
     \\Options after arguments: --threads N, --stats
     \\
 ;
-const Command = enum { commands, events, edit, buildings, finance, visitors, operations, prices, cell, verify, ground, route, run, pace, inspect, remove };
+const Command = enum { commands, events, edit, buildings, finance, research, visitors, operations, prices, cell, verify, ground, route, run, pace, inspect, remove };
 const Args = []const [:0]const u8;
 const Options = struct {
     args: Args,
@@ -63,7 +64,7 @@ fn options(cmd: Command, args: Args) !Options {
     var pos: usize = 0;
     while (pos < args.len and !std.mem.startsWith(u8, args[pos], "--")) pos += 1;
     const valid = switch (cmd) {
-        .verify, .buildings, .finance, .visitors, .operations, .prices => pos == 0,
+        .verify, .buildings, .finance, .research, .visitors, .operations, .prices => pos == 0,
         .ground, .cell, .commands => pos == 2,
         .route => pos == 3 or pos == 4,
         .run, .edit, .events => pos == 1,
@@ -205,11 +206,14 @@ fn newPark(init: std.process.Init, args: Args, out: *Writer) !void {
         i += 1;
     }
     var path: ?[]const u8 = null;
+    var mode: ?island.Mode = null;
     var content: ?[]const u8 = null;
     while (i < args.len) : (i += 2) {
         if (i + 1 == args.len or args[i + 1].len == 0 or std.mem.startsWith(u8, args[i + 1], "--")) return error.InvalidArguments;
         if (std.mem.eql(u8, args[i], "--save") and path == null) {
             path = args[i + 1];
+        } else if (std.mem.eql(u8, args[i], "--mode") and mode == null) {
+            mode = std.meta.stringToEnum(island.Mode, args[i + 1]) orelse return error.InvalidArguments;
         } else if (std.mem.eql(u8, args[i], "--catalog") and content == null) {
             content = args[i + 1];
         } else return error.InvalidArguments;
@@ -218,7 +222,7 @@ fn newPark(init: std.process.Init, args: Args, out: *Writer) !void {
     var game = try catalog.Catalog.open(init.gpa, init.io, content orelse "default");
     defer game.deinit();
     defer park.world.shutdown();
-    const created = try island.create(init.gpa, &game, seed, size);
+    const created = try island.createMode(init.gpa, &game, seed, size, mode orelse .park);
     defer init.gpa.free(created.bytes);
     try @import("save.zig").create(.cwd(), init.io, dest, created.bytes);
     try out.print("ISLAND seed={d} size={d} landing={d} land={d} freshwater={d} ocean={d} peak={d:.2} trees={d} rocks={d} sha256={x}\n", .{
@@ -278,13 +282,14 @@ fn run(init: std.process.Init, out: *Writer) !void {
             for (path) |id| try out.print(" {d}", .{id});
             try out.writeByte('\n');
         },
-        .verify, .run, .pace, .inspect, .remove, .edit, .commands, .events, .buildings, .finance, .visitors, .operations, .prices => {
+        .verify, .run, .pace, .inspect, .remove, .edit, .commands, .events, .buildings, .finance, .research, .visitors, .operations, .prices => {
             if (cmd == .verify and input.kind != .save) {
                 try verify(input, out, init.gpa);
             } else {
                 var s = try Simulation.init(input, init.gpa);
                 defer s.deinit();
                 switch (cmd) {
+                    .research => return @import("research.zig").inspect(&s, out),
                     .finance => return @import("economy.zig").inspect(&s, out),
                     .visitors => return @import("visitors.zig").inspect(&s, out),
                     .operations => return @import("operations.zig").inspect(&s, out),

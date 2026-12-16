@@ -54,7 +54,7 @@ pub const Economy = struct {
             else => {},
         }
         switch (line.category) {
-            .construction, .incubation, .repaid, .staff_work => if (amount != 0 and self.cash < amount) return error.InsufficientFunds,
+            .construction, .incubation, .research, .repaid, .staff_work => if (amount != 0 and self.cash < amount) return error.InsufficientFunds,
             else => {},
         }
     }

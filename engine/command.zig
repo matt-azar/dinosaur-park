@@ -24,6 +24,9 @@ pub const Action = union(enum) {
     demolish: u32,
     hatch: @import("hatch.zig").Request,
     incubate: BySpecies,
+    expedition: []const u8,
+    study: []const u8,
+    project: []const u8,
     release_hatchling: @import("hatch.zig").Request,
     sell_hatchling: BySpecies,
     staff: @import("operations.zig").Staffing,
@@ -48,6 +51,7 @@ pub const Action = union(enum) {
             .relocate => |r| if (r.rotation > 3 or r.id == 0) return error.InvalidBuildingSite,
             .demolish => |id| if (id == 0) return error.NoSuchBuilding,
             inline .hatch, .incubate, .release_hatchling, .sell_hatchling => |r| if (r.species.len == 0 or r.species.len > 128) return error.UnknownSpecies,
+            .expedition, .study, .project => |id| if (!@import("data/research.zig").validId(id)) return error.UnknownResearch,
             .price => |change| try change.validate(),
             .grant => |amount| switch (amount) {
                 10_000, 100_000, 1_000_000 => {},
@@ -153,6 +157,16 @@ fn apply(s: *Simulation, record: Queue.Record) !void {
             try construction.demolish(s, id);
             event.kind = .demolished;
             event.value = id;
+        },
+        inline .expedition, .study, .project => |id, tag| {
+            const research = @import("research.zig");
+            event.kind = switch (tag) {
+                .expedition => .dig_started,
+                .study => .study_started,
+                .project => .project_started,
+                else => unreachable,
+            };
+            event.detail = try research.start(s, @field(research.Action, @tagName(tag)), id, record.id);
         },
         inline .hatch, .incubate => |r, tag| {
             event.kind = .incubating;

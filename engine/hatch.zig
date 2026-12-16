@@ -156,7 +156,19 @@ pub fn check(p: *Population, data: *const Data, req: Request) !void {
 }
 
 pub fn spawn(p: *Population, data: *const Data, req: Request) !entities.Handle {
-    const baby = try prepare(p, data, req);
+    return spawnWithGenome(p, data, req, 1);
+}
+
+// Wildlife.genome_life samples the species at release. Later DNA
+// extraction must not change the lifetime of an existing dinosaur.
+pub fn spawnWithGenome(p: *Population, data: *const Data, req: Request, genome: f64) !entities.Handle {
+    var baby = try prepare(p, data, req);
+    if (genome < 1) {
+        const threshold = data.settings.hatch_genome;
+        if (genome < threshold) return error.InsufficientGenome;
+        const fraction_ready = (genome - threshold) / (1 - threshold);
+        baby.row.life *= rules.genome_life_low + (1 - rules.genome_life_low) * fraction_ready;
+    }
     return p.hatch(baby.row, baby.plan);
 }
 

@@ -13,7 +13,7 @@ pub const Species = struct {
     wow: f32,
     scale: f32,
     bulk: f32,
-    rarity: f32,
+    rarity: f64,
     fossils: u16,
     color: [3]f32,
     color2: [3]f32,
@@ -44,7 +44,7 @@ pub const Species = struct {
             s.fossils == 0 or s.social[0] == 0 or s.social[0] > s.social[1] or s.security > 1 or
             s.space == 0 or s.space > 1_000_000 or s.run_speed < s.walk_speed or
             s.run_speed > 100 or s.scale > 100 or s.bulk > 100) return error.InvalidSpecies;
-        for ([_]f32{ s.wow, s.scale, s.bulk, s.rarity, s.walk_speed, s.run_speed, s.mass, s.food, s.meal, s.thirst_rate, s.health, s.float }) |v| {
+        for ([_]f64{ s.wow, s.scale, s.bulk, s.rarity, s.walk_speed, s.run_speed, s.mass, s.food, s.meal, s.thirst_rate, s.health, s.float }) |v| {
             if (!(v > 0 and v <= 1e6)) return error.InvalidSpecies;
         }
         for ([_]f32{ s.attack, s.defense }) |v| if (!(v >= 0 and v <= 1e6)) return error.InvalidSpecies;

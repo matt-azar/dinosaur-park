@@ -14,7 +14,7 @@ if [[ $# != 0 ]]; then
 fi
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
-"$exe" new 12345 128 --save "$tmp/island"
+"$exe" new 12345 128 --mode sandbox --save "$tmp/island"
 echo '[{"tool":"path","x":64,"z":7}]' >"$tmp/path.json"
 "$exe" edit "$tmp/island" "$tmp/path.json" --save "$tmp/path"
 if [[ -n $viewer ]]; then
