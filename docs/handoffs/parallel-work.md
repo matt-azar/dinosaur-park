@@ -7,7 +7,8 @@ Codex@cloud-a883 · December 16, 2026. Matt requested implementation of the para
 ## Done
 
 - Checked the prior integrated suite against the movement changes. Closed item-40 at 4d234bff.
-- Added a seven-day summary to the status pane and a check for duplicate baseline failure investigators. The verification writer records suite inputs and results without skipping tests. The watcher work is in a separate change.
+- Added a seven-day summary to the status pane and a check for duplicate baseline failure investigators. The verification writer records suite inputs and results without skipping tests. This stage landed in 6dbd3c56.
+- The dispatch subagent added an atomic reservation before launch, idle checks and recovery of untouched tokens. The status pane reads the launch counters. Updated the shared rules for manual starts, watched starts and stale claims.
 
 ## Measured
 
@@ -19,8 +20,8 @@ Keep dev as the coordination point. Use the existing handoff and claim process f
 
 ## Tests
 
-The baseline quick tier passed 18/18. The status tests passed 14/14 and the Python test tools passed 13/13.
+The baseline quick tier passed 18/18. All 15 watcher tests passed, including simultaneous claims on one and two items, launch failures, a delayed tab, local edits and a standalone install. The status tests passed 14/14 and the Python test tools passed 13/13.
 
 ## Left
 
-Complete dispatch, test integration, clean setup, review follow-ups and consolidation. Update the two physical hosts after the repository work.
+Complete game test integration, clean setup, review follow-ups and consolidation. Update the two physical hosts after the repository work.

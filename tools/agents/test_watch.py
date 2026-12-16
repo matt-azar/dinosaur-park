@@ -1,5 +1,6 @@
-"""Run the real watcher against a local dev remote and a harmless fake agent."""
-import os
+"""Run the real watcher against a local bare dev remote and harmless fake agents."""
+from concurrent.futures import ThreadPoolExecutor
+import fcntl
 from pathlib import Path
 import subprocess
 import tempfile
@@ -20,8 +21,12 @@ class WatchChecks(unittest.TestCase):
         self.repo = home / "repo"
         self.docs = self.repo / "docs/handoffs"
         self.docs.mkdir(parents=True)
+        self.fixture_env = dict(HOME=str(home), PATH="/usr/bin:/bin")
         self.git("init", "-q", "-b", "dev")
-        self.git("remote", "add", "origin", ".")
+        self.identity(self.repo)
+        self.remote = home / "remote.git"
+        self.git("init", "--bare", "-q", "-b", "dev", str(self.remote))
+        self.git("remote", "add", "origin", str(self.remote))
         # No service, desktop notifications, credentials or real agent.
         (home / "notify-send").symlink_to("/bin/true")
         self.env = dict(HOME=str(home), PATH=f"{home}:/usr/bin:/bin",
@@ -31,26 +36,36 @@ class WatchChecks(unittest.TestCase):
         self.name = "Codex@mjapc-2"
 
     def git(self, *args):
-        subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.org",
-                        *args], cwd=self.repo, check=True)
+        return subprocess.run(["git", *args], cwd=self.repo, env=self.fixture_env, check=True,
+                              capture_output=True, text=True).stdout
+
+    def identity(self, repo):
+        self.git("-C", repo, "config", "user.name", "Test")
+        self.git("-C", repo, "config", "user.email", "test@example.org")
+
+    def dev(self, path):
+        return self.git("--git-dir=" + str(self.remote), "show", "dev:docs/handoffs/" + path)
 
     def file(self, suffix):
         return self.state / ("codex-2." + suffix)
 
-    def publish(self, state="open", owner=""):
+    def publish(self, state="open", owner="", extra=""):
+        if (self.docs / "assignments.md").exists():
+            self.git("pull", "--ff-only", "origin", "dev")
         claim = ""
         if owner:
             claim = f"- 2026-12-15 · {owner} · item-2 two · `a` · `b`"
             state = f"claimed 2026-12-15 · {owner}"
         (self.docs / "ACTIVE.md").write_text("## Claimed\n" + claim + "\n")
         (self.docs / "assignments.md").write_text(
-            f"## Backlog\n### item-1 · one\nState: waiting\n### item-2 · two\nState: {state}\n")
+            f"## Backlog\n### item-1 · one\nState: waiting\n### item-2 · two\nState: {state}\n{extra}")
         self.git("add", "docs")
         self.git("commit", "-qm", state)
+        self.git("push", "-q", "origin", "dev")
 
-    def watch(self, *args):
-        result = subprocess.run([WATCH, *(args or ["--once"])], env=self.env, cwd=self.repo,
-                                text=True, capture_output=True, check=True, timeout=10)
+    def watch(self, *args, env=None, watcher=WATCH):
+        result = subprocess.run([watcher, *(args or ["--once"])], env=env or self.env, cwd=self.repo,
+                                text=True, capture_output=True, check=True, timeout=30)
         return result.stdout
 
     def ended(self, item="item-2", code=0):
@@ -59,14 +74,169 @@ class WatchChecks(unittest.TestCase):
         self.file("current").write_text(f"{item} {log} {int(time.time())}\n")
         self.file("started").write_text(item + "\n")
 
-    def launch(self):
-        self.assertIn("started on item item-2", self.watch())
-        log = self.file("current").read_text().partition(" ")[2].rpartition(" ")[0]
+    def finished(self, state, code=0):
+        log = (state / "codex-2.current").read_text().partition(" ")[2].rpartition(" ")[0]
         for _ in range(200):
-            if Path(log).exists() and "ended, exit 0" in Path(log).read_text():
+            if Path(log).exists() and f"ended, exit {code}" in Path(log).read_text():
+                # The wrapper may still hold its lock while tee drains the log.
+                with (state / "codex-2.pid.lock").open() as lock:
+                    fcntl.flock(lock, fcntl.LOCK_EX)
                 return Path(log).with_suffix(".prompt").read_text()
             time.sleep(.025)
         self.fail("fake run never finished")
+
+    def launch(self):
+        self.assertIn("started on item item-2", self.watch())
+        return self.finished(self.state)
+
+    def race(self):
+        # Both watchers must see the same open item. Release their pushes only
+        # when both clones reach the pre-push hook on the same bare origin.
+        other = self.repo.parent / "other"
+        self.git("clone", "-q", "-b", "dev", str(self.remote), str(other))
+        self.identity(other)
+        homes = [self.env, dict(self.env, HOME=str(other.parent / "home2"),
+                                DINOPARK_AGENTS_HOST="dellpc", CODEX_2_CLONE=str(other),
+                                DINOPARK_AGENTS_STATE=str(self.repo.parent / "other-state"))]
+        for env in homes:
+            env["BARRIER"] = str(self.repo.parent)
+            hook = Path(env["CODEX_2_CLONE"]) / ".git/hooks/pre-push"
+            hook.write_text("""#!/bin/sh
+touch "$BARRIER/$DINOPARK_AGENTS_HOST"
+for i in $(seq 1 300); do
+    if [ -f "$BARRIER/mjapc" ] && [ -f "$BARRIER/dellpc" ]; then exit 0; fi
+    sleep .025
+done
+exit 1
+""")
+            hook.chmod(0o700)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            messages = list(pool.map(lambda env: self.watch(env=env), homes))
+        self.assertEqual(sum("dev moved" in msg for msg in messages), 1, messages)
+        started = []
+        for env in homes:
+            state = Path(env["DINOPARK_AGENTS_STATE"])
+            if (state / "codex-2.current").exists():
+                self.finished(state)
+                started.extend((state / "codex-2.started").read_text().split())
+            self.assertEqual(self.git("-C", env["CODEX_2_CLONE"], "status", "--porcelain"), "")
+        return sorted(started)
+
+    def test_only_one_host_launches_for_one_item(self):
+        self.publish()
+        self.assertEqual(self.race(), ["item-2"])
+        self.assertEqual(self.dev("ACTIVE.md").count("item-2 dispatch "), 1)
+        self.assertEqual(self.dev("assignments.md").count("State: claimed "), 1)
+
+    def test_losing_host_rechecks_and_takes_next_open_item(self):
+        self.publish(extra="### pool-1 · second choice\nState: open\n")
+        self.assertEqual(self.race(), ["item-2", "pool-1"])
+        claims = self.dev("ACTIVE.md")
+        self.assertIn("Codex@dellpc-2", claims)
+        self.assertIn("Codex@mjapc-2", claims)
+
+    def test_rejected_dispatch_never_starts_agent(self):
+        self.publish()
+        hook = self.remote / "hooks/pre-receive"
+        hook.write_text("#!/bin/sh\nexit 1\n")
+        hook.chmod(0o700)
+        self.assertIn("could not reserve", self.watch())
+        self.assertFalse(self.file("started").exists())
+        self.assertFalse(self.file("current").exists())
+        self.assertIn("State: open", self.dev("assignments.md"))
+        self.assertIn("\terror\t", (self.state / "dispatch.tsv").read_text())
+
+    def test_failed_start_returns_original_state_before_pause_and_retry(self):
+        self.publish("open (verification only)")
+        before = self.git("rev-parse", "HEAD")
+        self.assertIn("started on item", self.watch(env=dict(self.env, CODEX_BIN="/bin/false")))
+        prompt = self.finished(self.state, code=1)
+        marker = "item-2 dispatch " + self.file("dispatch").read_text().split()[1]
+        self.assertIn(marker, self.dev("ACTIVE.md"))
+        self.assertIn(marker, prompt)
+        self.assertIn("paused", self.watch())
+        self.assertEqual(self.dev("assignments.md"), (self.docs / "assignments.md").read_text())
+        self.assertEqual(self.dev("ACTIVE.md"), (self.docs / "ACTIVE.md").read_text())
+        self.assertEqual(self.git("rev-parse", "HEAD"), before)
+        self.assertEqual(self.git("status", "--porcelain"), "")
+        events = (self.state / "dispatch.tsv").read_text().splitlines()
+        self.assertEqual([row.split("\t")[3] for row in events],
+                         ["reserved", "launched", "released", "ended"])
+        self.watch("--retry", "codex-2")
+        self.assertNotIn(marker, self.launch())
+
+    def test_orphaned_dispatch_needs_idle_wrapper_and_clean_clone(self):
+        self.publish()
+        self.launch()
+        self.file("current").unlink()  # Launcher died after push but before recording run.
+        self.file("pid").unlink(missing_ok=True)
+        with self.file("pid.lock").open() as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            self.assertIn("waiting for launcher", self.watch())
+            self.assertIn("item-2 dispatch", self.dev("ACTIVE.md"))
+        (self.repo / "unfinished").write_text("work")
+        self.assertIn("unfinished work", self.watch())
+        self.assertIn("item-2 dispatch", self.dev("ACTIVE.md"))
+        (self.repo / "unfinished").unlink()
+        self.file("paused").write_text("item-2\n")
+        self.assertIn("returned untouched", self.watch())
+        self.assertIn("State: open", self.dev("assignments.md"))
+
+    def test_adoption_protects_real_claim_from_cleanup(self):
+        self.publish()
+        self.launch()
+        self.publish(owner=self.name)
+        self.assertIn("without closing item-2", self.launch())
+        self.assertIn("item-2 two", self.dev("ACTIVE.md"))
+        self.assertFalse(self.file("dispatch").exists())
+        self.assertIn("\tadopted\t", (self.state / "dispatch.tsv").read_text())
+
+    def test_superseded_token_never_released_or_recovered(self):
+        self.publish()
+        self.launch()
+        self.git("pull", "--ff-only", "origin", "dev")
+        path = self.docs / "ACTIVE.md"
+        token = self.file("dispatch").read_text().split()[1]
+        path.write_text(path.read_text().replace(token, "newtoken"))
+        self.git("commit", "-qam", "Another launcher")
+        self.git("push", "-q", "origin", "dev")
+        self.assertIn("another dispatch", self.watch())
+        self.assertIn("newtoken", self.dev("ACTIVE.md"))
+        self.assertEqual(self.file("started").read_text().split(), ["item-2"])
+
+    def test_late_herdr_launch_cannot_restart_expired_run(self):
+        self.publish()
+        self.launch()
+        script, = (self.state / "logs").glob("*.dinopark-agent-run")
+        log = script.with_suffix(".log")
+        log.unlink()
+        self.file("current").write_text(f"item-2 {log} {int(time.time()) - 130}\n")
+        self.assertIn("paused", self.watch())
+        self.assertIn("State: open", self.dev("assignments.md"))
+        subprocess.run(["bash", script], env=self.env, check=True, timeout=10)
+        self.assertEqual(log.read_text(), "[watch] launcher did not start, exit 125\n")
+
+    def test_single_script_install_and_dry_check(self):
+        self.publish()
+        home = self.repo.parent
+        (home / "systemctl").symlink_to("/bin/false")
+        fake = home / "codex"
+        fake.write_text("#!/bin/sh\necho --dangerously-bypass-approvals-and-sandbox -C -o\n")
+        fake.chmod(0o700)
+        copy = home / "watch.sh"
+        copy.write_bytes(WATCH.read_bytes())
+        copy.chmod(0o700)
+        index = home / "other.index"
+        index.write_text("operator index")
+        env = dict(self.env, CODEX_BIN=str(fake), GIT_DIR=str(home / "unrelated"),
+                   GIT_INDEX_FILE=str(index), GIT_WORK_TREE=str(home / "other-work"))
+        self.assertIn("would take: item-2", self.watch("--install", watcher=copy, env=env))
+        installed = home / ".local/share/dinopark-agents/watch.sh"
+        self.assertEqual(installed.read_bytes(), WATCH.read_bytes())
+        self.assertIn("State: open", self.dev("assignments.md"))
+        self.assertIn("started on item item-2", self.watch(watcher=installed, env=env))
+        self.finished(self.state)
+        self.assertEqual(index.read_text(), "operator index")
 
     def test_reopen_until_third_start(self):
         self.publish()
