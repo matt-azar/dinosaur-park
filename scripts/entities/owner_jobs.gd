@@ -334,11 +334,11 @@ static func _tour(j: Vehicle) -> Dictionary:
 		while not st.queue.is_empty():
 			var v: Visitor = st.queue[0]
 			if not is_instance_valid(v) or v.dead:
-				st.queue.pop_front()
+				st.remove_queued(0)
 				continue
 			if seats > 0 and seats + v.party_size() > Vehicle.TOUR_SEATS:
 				break
-			st.queue.pop_front()
+			st.remove_queued(0)
 			v.board_tour(st)
 			j.riders.append(v)
 			seats += v.party_size()}

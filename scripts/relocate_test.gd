@@ -199,7 +199,7 @@ func _setup() -> void:
 	waiting._goal_building = station
 	waiting.state = Visitor.S.QUEUE
 	waiting._wait = 80.0
-	station.queue.append(waiting)
+	station.enqueue(waiting)
 	var sleeper := _guest(Vector2i(c.x, c.y))
 	sleeper.room = resort
 	sleeper.staying = true

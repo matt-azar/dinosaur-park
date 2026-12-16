@@ -1274,7 +1274,7 @@ func _seat_test() -> void:
 		for v in extra:
 			v.frozen = false
 			v.hidden = false
-			stop.queue.append(v)
+			stop.enqueue(v)
 		var before := bus.aboard()
 		bus._call_at(stop)
 		if bus.aboard() > Vehicle.BUS_ROOM:
@@ -1523,7 +1523,7 @@ func _waiting(stop: Building, n: int, at: Vector3) -> Array[Visitor]:
 		lead._bus = {"from": stop}
 		lead.state = Visitor.S.WAIT_BUS
 		lead._wait = 600.0
-		stop.queue.append(lead)
+		stop.enqueue(lead)
 		for m in lead.party.members:
 			m.hidden = false
 			m.position = at + Vector3(randf_range(-0.8, 0.8), 0, randf_range(-0.8, 0.8))

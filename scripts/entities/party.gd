@@ -334,11 +334,20 @@ func sync() -> void:
 	var n := 0
 	# (What the followers copy marks no change of its own.)
 	_syncing = true
+	if led:
+		if lead.state == Visitor.S.QUEUE:
+			Crowd.changed(lead._goal_building)
+		elif lead.state == Visitor.S.WAIT_BUS:
+			Crowd.changed(lead._bus_from())
+	var ordinal := -1
+	var live := count + 1 if led else size()
 	for m in members:
+		ordinal += 1
 		if not is_instance_valid(m) or m.dead:
 			continue
 		var id := m._gid
 		k.set_flag(id, GuestDraw.GROUP, group)
+		k.set_member(id, ordinal, live)
 		if not led or m == lead:
 			k.set_f(id, GuestDraw.LEADER, -1.0)
 			k.set_flag(id, GuestDraw.NO_NEEDS, 1 if m.plan == "leave" else 0)

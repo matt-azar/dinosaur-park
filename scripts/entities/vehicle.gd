@@ -1295,11 +1295,11 @@ func _process_tour(dt: float) -> void:
 		while not home.queue.is_empty():
 			var v: Visitor = home.queue[0]
 			if not is_instance_valid(v) or v.dead:
-				home.queue.pop_front()
+				home.remove_queued(0)
 				continue
 			if seats > 0 and seats + v.party_size() > TOUR_SEATS:
 				break
-			home.queue.pop_front()
+			home.remove_queued(0)
 			v.board_tour(home)
 			riders.append(v)
 			seats += v.party_size()
@@ -1462,7 +1462,7 @@ func _call_at(stop: Building) -> void:
 		if is_instance_valid(v) and not v.dead and v.waiting_for_bus(stop, lid):
 			if seats + v.party_size() > BUS_ROOM:
 				continue
-			stop.queue.erase(v)
+			stop.unqueue(v)
 			v.board_bus()
 			riders.append(v)
 			on.append(v)

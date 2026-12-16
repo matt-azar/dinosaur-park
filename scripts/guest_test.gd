@@ -193,53 +193,45 @@ static func _kind(st: PackedFloat64Array, o: int) -> int:
 	return SOLO
 
 
-## Record decisions without choosing routes or spending the park's money.
-class BurstGuest extends Visitor:
-	var steps := 0
-	var elapsed := 0.0
-
-	func _stepped(_code: int) -> void:
-		steps += 1
-
-	func _thought() -> void:
-		elapsed += GuestDraw.kernel.get_f(_gid, GuestDraw.TDT)
-
-
-## Synchronized timers must drain in row order with all the elapsed time.
-## Only opening pauses may wait. A bus timeout and an arrival still run.
+## A kernel of our own so no park guest moves. Synchronized timers must
+## drain in row order with all elapsed time and every wrapper accounted for.
 func _budgets() -> void:
-	var park := ParkSim.new()
-	var guests: Array[BurstGuest] = []
-	var done := PackedInt32Array()
-	for i in 7:
-		var v := BurstGuest.new()
-		guests.append(v)
-		v._tick = 0.0
-		done.append(v._gid)
-		done.append(GuestDraw.ARRIVED if i == 6 else GuestDraw.WAITED)
-	guests[5].state = Visitor.S.WAIT_BUS
-	ParkSim._finish_steps(done, 100)
-	_check(guests[2].steps == 1 and guests[3].steps == 0 and guests[4].steps == 0 and guests[5].steps == 1 and guests[6].steps == 1,
-			"opening pauses are limited without delaying buses or arrivals")
-	ParkSim._finish_steps(done.slice(6, 10), 100)
-	_check(guests[3].steps == 1 and guests[4].steps == 1, "expired pauses retry on the next tick")
+	var k := Native.make("GuestKernel", GuestDraw.KERNEL) as GuestKernel
+	for i in 8:
+		var id := k.add()
+		k.set_flag(id, GuestDraw.IN_PARK, 1)
+		k.set_f(id, GuestDraw.LITTER, 0.03)
+		k.set_f(id, GuestDraw.ROUTE_VER, Game.map.graph_version)
+	k.set_f(5, GuestDraw.STATE, Visitor.S.WAIT_BUS)
+	k.set_f(6, GuestDraw.STATE, Visitor.S.WALK)
+	k.set_opening(7, 0)   # a service wait, never deferred
+	var done := k.step(Sim.TICK, Game.map.graph_version, 3)
+	_check(done == PackedInt32Array([0, GuestDraw.WAITED, 1, GuestDraw.WAITED, 2, GuestDraw.WAITED,
+			5, GuestDraw.WAITED, 6, GuestDraw.ARRIVED, 7, GuestDraw.WAITED]),
+			"opening pauses are limited without delaying service, buses or arrivals")
+	for i in [0, 1, 2, 5, 6, 7]:
+		k.set_f(i, GuestDraw.STATE, Visitor.S.RIDE)
+	done = k.step(Sim.TICK, Game.map.graph_version, 3)
+	_check(done == PackedInt32Array([3, GuestDraw.WAITED, 4, GuestDraw.WAITED]), "expired pauses retry on the next tick")
 	var ok := true
 	for tick in 3:
-		var due := PackedInt32Array()
-		for v in guests:
-			var code := GuestDraw.kernel.needs_one(v._gid, Sim.TICK, 0.5)
+		var due := k.needs(Sim.TICK, 0.5, 3)
+		var want := PackedInt32Array()
+		for i in 8:
+			var code := GuestDraw.LITTERED if tick == 0 else 0
+			if i / 3 == tick:
+				code |= GuestDraw.THINKS
+				ok = ok and is_equal_approx(k.get_f(i, GuestDraw.TDT), 0.5 + (tick + 1) * Sim.TICK)
 			if code != 0:
-				due.append(v._gid)
-				due.append(code)
-		park._queue_thoughts(due, 0.5, 3)
-		ok = ok and park._thinkers.size() == mini(3, 7 - tick * 3)
-		park._think(3)
-	for i in guests.size():
-		var beats := 1 + floori(i / 3.0)
-		ok = ok and is_equal_approx(guests[i].elapsed, 0.5 + beats * Sim.TICK)
-		guests[i].free()
-	park.free()
-	_check(ok, "thought budgets preserve order and include the time spent waiting")
+				want.append(i)
+				want.append(code)
+		ok = ok and due == want
+	_check(ok, "thought budgets preserve order, litter and time spent waiting")
+	k.remove(7)
+	var fresh := k.add()
+	k.set_flag(fresh, GuestDraw.IN_PARK, 1)
+	_check(fresh == 7 and k.step(Sim.TICK, Game.map.graph_version, 0).is_empty(),
+			"a reused row starts a fresh opening pause")
 
 
 # --- needs -----------------------------------------------------------------------
@@ -297,7 +289,7 @@ func _needs() -> void:
 				wrappers += 1 if code & GuestDraw.LITTERED != 0 else 0
 		gd_usec += Time.get_ticks_usec() - t0
 		t0 = Time.get_ticks_usec()
-		var got: PackedInt32Array = k.needs(dt, every)
+		var got: PackedInt32Array = k.needs(dt, every, n)
 		k_usec += Time.get_ticks_usec() - t0
 		if got != want:
 			lists_differ += 1
@@ -421,7 +413,7 @@ func _tick(dt: float) -> bool:
 	var want := _step_gd(dt)
 	_gd_usec += Time.get_ticks_usec() - t0
 	t0 = Time.get_ticks_usec()
-	var got: PackedInt32Array = _k.step(dt, _version)
+	var got: PackedInt32Array = _k.step(dt, _version, CROWD)
 	_k_usec += Time.get_ticks_usec() - t0
 	for j in range(0, want.size(), 2):
 		var i := want[j]
@@ -683,11 +675,11 @@ func _crossing() -> void:
 	for speed: float in [0.0, 0.99, -4.0]:
 		k.place(id, curb)
 		k.set_traffic(PackedFloat64Array([lane.x - 10.0, lane.z, speed, 0.0, 1.0]))
-		k.step(Sim.TICK, map.graph_version)
+		k.step(Sim.TICK, map.graph_version, CROWD)
 		_check(is_equal_approx(k.get_f(id, GuestDraw.SZ) - curb.z, stride), "crosses normally with the vehicle moving at %.2f m/s" % speed)
 	k.place(id, curb)
 	k.set_traffic(PackedFloat64Array([lane.x - 18.1, lane.z, 4.0, 0.0, 1.0]))
-	k.step(Sim.TICK, map.graph_version)
+	k.step(Sim.TICK, map.graph_version, CROWD)
 	_check(is_equal_approx(k.get_f(id, GuestDraw.SZ) - curb.z, stride), "traffic beyond 18 m does not hold the guest")
 	# Stand a full cell back. Only the next route point is in the lane.
 	k.place(id, lane + Vector3.FORWARD * Game.CELL)
@@ -701,15 +693,15 @@ func _crossing() -> void:
 	k.set_traffic(PackedFloat64Array([lane.x + 8.0, lane.z, 4.0, 0.0, 1.0,
 			lane.x - 10.0, lane.z, 4.0, 0.0, 1.0]))
 	for tick in floori(3.5 / Sim.TICK):
-		k.step(Sim.TICK, map.graph_version)
+		k.step(Sim.TICK, map.graph_version, CROWD)
 	_check(k.get_f(id, GuestDraw.SZ) == curb.z, "waits at the curb for approaching traffic")
-	k.step(Sim.TICK, map.graph_version)
+	k.step(Sim.TICK, map.graph_version, CROWD)
 	_check(is_equal_approx(k.get_f(id, GuestDraw.SZ) - curb.z, stride * 1.45), "hurries onto the road at the 3.5 s limit")
 	k.walk_one(id, Sim.TICK, map.graph_version)
 	_check(is_equal_approx(k.get_f(id, GuestDraw.SZ) - curb.z, 2.0 * stride * 1.45), "keeps hurrying while in the lane")
 	k.set_traffic(PackedFloat64Array())
 	k.place(id, curb)
-	k.step(Sim.TICK, map.graph_version)
+	k.step(Sim.TICK, map.graph_version, CROWD)
 	_check(is_equal_approx(k.get_f(id, GuestDraw.SZ) - curb.z, stride), "an empty traffic list restores the normal step")
 
 
@@ -857,6 +849,32 @@ func _draw_gd(dt: float, alpha: float, eye: Vector3, far2: float, reach2: float,
 	return out
 
 
+## The former script pose decision applied to a made-up row.
+static func _pose_gd(st: PackedFloat64Array, i: int, stops: int, eyes: PackedFloat32Array) -> int:
+	var o := i * GuestDraw.ROW
+	var state := int(st[o + GuestDraw.STATE])
+	var flags := int(st[o + GuestDraw.FLAGS])
+	if st[o + GuestDraw.ROTX] != 0.0 or state == Visitor.S.DOWN or flags & GuestDraw.DOWN or state == Visitor.S.FLEE:
+		return Person.POSE_NONE
+	var h := hash(i * 31 + stops * 977)
+	if flags & GuestDraw.HURRY:
+		return [Person.POSE_FOLDED, Person.POSE_SHADE, Person.POSE_FOLDED][h % 3]
+	var e := int(st[o + GuestDraw.EYED])
+	var choice: Array
+	if state == Visitor.S.PAUSE and e >= 0 and e * 2 < eyes.size() and not is_nan(eyes[e * 2]):
+		match i % 4:
+			1: choice = [Person.POSE_POINT, Person.POSE_CHEER, Person.POSE_POINT, Person.POSE_NONE, Person.POSE_SHADE]
+			2: choice = [Person.POSE_BEHIND, Person.POSE_SHADE, Person.POSE_FOLDED, Person.POSE_POINT, Person.POSE_NONE, Person.POSE_HIPS]
+			3: choice = [Person.POSE_CAMERA, Person.POSE_CAMERA, Person.POSE_POINT, Person.POSE_SHADE]
+			_: choice = [Person.POSE_CAMERA, Person.POSE_POINT, Person.POSE_SHADE, Person.POSE_HIPS, Person.POSE_FOLDED, Person.POSE_NONE, Person.POSE_CAMERA]
+	else:
+		match i % 4:
+			1: choice = [Person.POSE_NONE, Person.POSE_NONE, Person.POSE_HIPS]
+			2: choice = [Person.POSE_BEHIND, Person.POSE_NONE, Person.POSE_FOLDED, Person.POSE_HIPS]
+			_: choice = [Person.POSE_NONE, Person.POSE_HIPS, Person.POSE_FOLDED, Person.POSE_NONE, Person.POSE_NONE]
+	return choice[h % choice.size()]
+
+
 func _draws() -> void:
 	var st := _st
 	# Animals to watch: one for every third guest, near them or a long way
@@ -874,7 +892,10 @@ func _draws() -> void:
 			eyes[s * 2] = NAN
 			eyes[s * 2 + 1] = NAN
 			_k.clear_eye(s)
+	var stops := PackedInt32Array()
+	stops.resize(CROWD)
 	for i in CROWD:
+		_k.set_crowd(i, i, i % 4)
 		if i % 31 == 0:
 			_flag(i, GuestDraw.SPECIAL, true)
 		if i % 37 == 0:
@@ -913,20 +934,22 @@ func _draws() -> void:
 		var want := _draw_gd(dt, alpha, eye, far2, reach2, eyes)
 		gd_usec += Time.get_ticks_usec() - t0
 		t0 = Time.get_ticks_usec()
-		var got: PackedInt32Array = _k.draw(dt, alpha, eye, far2, reach2)
+		var got: PackedInt32Array = _k.draw(dt, alpha, eye, far2, reach2, eyes)
 		k_usec += Time.get_ticks_usec() - t0
-		if got != want:
-			lists_differ += 1
-		# What the script does about each answer: a pose, a place in the crowd.
+		# Only a guest at a deck, a seat or play comes back to the script.
+		var special := PackedInt32Array()
 		for j in range(0, want.size(), 2):
 			var i := want[j]
 			var code := want[j + 1]
 			if code & GuestDraw.BY_SCRIPT != 0:
 				_count("frames by the script")
+				special.append(i)
+				special.append(code)
 				continue
 			if code & GuestDraw.CHOOSE_POSE != 0:
 				_count("poses")
-				_put(i, GuestDraw.POSE, _rng.randi_range(0, 5))
+				stops[i] += 1
+				st[i * GuestDraw.ROW + GuestDraw.POSE] = _pose_gd(st, i, stops[i], eyes)
 			if code & GuestDraw.ASK_PLACE != 0:
 				_count("places")
 				# Their own place in the crowd (exact for some, facing a way of
@@ -937,6 +960,8 @@ func _draws() -> void:
 				_put(i, GuestDraw.PLACEX, float((i * 37) % 19 - 9) * 0.1 + shift)
 				_put(i, GuestDraw.PLACEZ, float((i * 53) % 17 - 8) * 0.1)
 				_put(i, GuestDraw.FACE, float(i % 7) - 3.0 if firm else NAN)
+		if got != special:
+			lists_differ += 1
 		if frame % 10 == 9 or frame == frames - 1:
 			var d := _differ(st, _k)
 			if d[0] > worst:
@@ -968,8 +993,14 @@ func _draws() -> void:
 		if not _about(st, o):
 			continue
 		var n := i % 4
+		# CrowdTest checks the actual places on paving and in queues.
+		_put(i, GuestDraw.PLACE_T, 1.0)
 		var want := GuestDraw.draw_gd(st, o, i, 0.05, 0.5, cam, far2, eyes, 118.0, 95.0, n > 1, Game.map)
-		if int(_k.draw_one(i, 0.05, 0.5, cam, far2, 118.0, 95.0, n)) != want:
+		if want & GuestDraw.CHOOSE_POSE:
+			stops[i] += 1
+			st[o + GuestDraw.POSE] = _pose_gd(st, i, stops[i], eyes)
+		_k.draw_one(i, 0.05, 0.5, cam, far2, 118.0, 95.0, n, eyes)
+		if int(_k.get_f(i, GuestDraw.POSE)) != int(st[o + GuestDraw.POSE]):
 			one_differ += 1
 	var d1 := _differ(st, _k)
 	_check(one_differ == 0 and d1[0] < 1e-9, "one guest's draw_one gives the same (%d differ, worst %s, field %d)" % [one_differ, String.num_scientific(d1[0]), d1[1]])

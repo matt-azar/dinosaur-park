@@ -117,8 +117,9 @@ func _ready() -> void:
 	Sim.register("guests", self)
 
 
-## Only the overflow pays for another trip to the row.
-func _queue_thoughts(due: PackedInt32Array, every: float, budget: int) -> void:
+## The kernel has already applied the two budgets in row order. Keep
+## object references here so an old thought cannot go to a reused row.
+func _queue_thoughts(due: PackedInt32Array) -> void:
 	for i in range(0, due.size(), 2):
 		var v := GuestDraw.guest(due[i])
 		if v == null:
@@ -126,26 +127,13 @@ func _queue_thoughts(due: PackedInt32Array, every: float, budget: int) -> void:
 		if due[i + 1] & GuestDraw.LITTERED != 0:
 			v._drop_litter()
 		if due[i + 1] & GuestDraw.THINKS != 0:
-			if _thinkers.size() < budget:
-				_thinkers.append(v)
-			else:
-				# The kernel reset the timer. Restore the overdue time
-				# so the next tick retries and TDT includes the delay.
-				v._tick = every - GuestDraw.kernel.get_f(due[i], GuestDraw.TDT)
+			_thinkers.append(v)
 
 
-static func _finish_steps(done: PackedInt32Array, guests: int) -> void:
-	# A crowd entering together can finish its opening pauses together.
-	# Leave excess parties paused. The kernel reports expired waits again
-	# next tick, in row order, without holding references to departed guests.
-	var starts := maxi(3, ceili(guests / 100.0))
+static func _finish_steps(done: PackedInt32Array) -> void:
 	for i in range(0, done.size(), 2):
 		var v := GuestDraw.guest(done[i])
 		if v != null and not v.dead:
-			if done[i + 1] == GuestDraw.WAITED and v.state == Visitor.S.PAUSE and v._first_pick and v._service_party.is_empty():
-				if starts == 0:
-					continue
-				starts -= 1
 			v._stepped(done[i + 1])
 
 
@@ -163,10 +151,7 @@ func sim_tick(dt: float) -> void:
 	# at normal speed. At the faster speeds that would be up to eight times a
 	# real second each, so the step grows with the speed (at most four a real
 	# second); everything in `Visitor._think` goes by the time it stands for.
-	var t0 := Sim.clock()
 	var every := clampf(0.25 * Game.speed, 0.5, 1.0)
-	var due := k.needs(dt, every)
-	Sim.charge("jobs.guest needs", t0)
 	var guests := Game.visitors.size()
 	# Allow a little above one even share so a burst drains before the
 	# same guests think again. Small groups can all think at once.
@@ -176,13 +161,16 @@ func sim_tick(dt: float) -> void:
 	var admitting := not Game.closed and entrance_open()
 	if admitting and _drawn_t <= dt:
 		budget = ceili(budget * 0.25)
-	_queue_thoughts(due, every, budget)
+	var t0 := Sim.clock()
+	var due := k.needs(dt, every, budget)
+	Sim.charge("jobs.guest needs", t0)
+	_queue_thoughts(due)
 	# Waits, routes, followers.
 	t0 = Sim.clock()
 	k.set_traffic(_traffic())
-	var done := k.step(dt, map.graph_version)
+	var done := k.step(dt, map.graph_version, maxi(3, ceili(guests / 100.0)))
 	Sim.charge("jobs.guest step", t0)
-	_finish_steps(done, guests)
+	_finish_steps(done)
 	Party.sync_all()
 	GuestDraw.update_eyes()
 	t0 = Sim.clock()
@@ -248,25 +236,17 @@ func draw_frame(delta: float, alpha: float) -> void:
 	GuestDraw.alpha = alpha
 	var reach := Settings.view_distance() * 0.6 + DRAW_MARGIN
 	var t0 := Sim.clock()
-	var asks := k.draw(dt, alpha, Visitor.eye, Visitor.FAR_REACH * Visitor.FAR_REACH, reach * reach)
+	Crowd.flush_lines()
+	var special := k.draw(dt, alpha, Visitor.eye, Visitor.FAR_REACH * Visitor.FAR_REACH, reach * reach, GuestDraw.watch_targets(true))
 	Sim.charge("jobs.guest draw", t0)
-	for i in range(0, asks.size(), 2):
-		var v := GuestDraw.guest(asks[i])
+	for i in range(0, special.size(), 2):
+		var v := GuestDraw.guest(special[i])
 		if v == null:
 			continue
-		var code := asks[i + 1]
-		if code & GuestDraw.BY_SCRIPT != 0:
-			# Up on a deck, on a seat, at play, on the way back to the party:
-			# drawn by the script for as long as that lasts.
-			# (Far from the camera only now and then, for the frames between.)
-			v._present(dt * GuestDraw.FAR_EVERY if code & GuestDraw.FAR != 0 else dt)
-			if not v._special():
-				k.set_flag(asks[i], GuestDraw.SPECIAL, 0)
-			continue
-		if code & GuestDraw.CHOOSE_POSE != 0:
-			v._pose_chosen()
-		if code & GuestDraw.ASK_PLACE != 0:
-			Crowd.place(v)
+		# Decks, seats, play and the walk back need live building objects.
+		v._present(dt * GuestDraw.FAR_EVERY if special[i + 1] & GuestDraw.FAR != 0 else dt)
+		if not v._special():
+			k.set_flag(special[i], GuestDraw.SPECIAL, 0)
 	GuestDraw.alpha = 1.0
 	Visitor.in_sim = false
 

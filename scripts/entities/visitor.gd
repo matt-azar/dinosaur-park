@@ -147,6 +147,7 @@ var party: Party = null:
 			else:
 				GuestDraw.kernel.set_f(_gid, GuestDraw.LEADER, -1.0)
 				GuestDraw.kernel.set_flag(_gid, GuestDraw.GROUP, 0)
+				GuestDraw.kernel.set_member(_gid, 0, 1)
 var age_group := "Adult"
 var origin := "Local"
 ## Who a marketing campaign brought (Marketing.on_arrival): "" or "wealthy"
@@ -197,7 +198,6 @@ var walk_yaw: float:
 	get: return GuestDraw.get_f(_gid, GuestDraw.WYAW)
 	set(value): GuestDraw.set_f(_gid, GuestDraw.WYAW, value)
 var _stride_k := 1.0
-var _stops := 0
 var _pose_set: bool:
 	get: return GuestDraw.kernel.flag(_gid, GuestDraw.POSED) != 0
 	set(value): GuestDraw.kernel.set_flag(_gid, GuestDraw.POSED, 1 if value else 0)
@@ -247,7 +247,7 @@ var _hurry := false:     # walking in a storm (set in `_think`)
 		if value != _hurry:
 			_hurry = value
 			GuestDraw.kernel.set_flag(_gid, GuestDraw.HURRY, 1 if value else 0)
-## Where the crowd has them within their cell (`Crowd.place`): the offset
+## Where the crowd has them within their cell (`guests.zig` `placeGuest`): the offset
 ## wanted and the one drawn, whether it is an exact place (a line), and the
 ## way they face there (NAN: as simulated).
 ## The seat they are drawn on (`_present_sit`), -1 none.
@@ -496,7 +496,10 @@ var _follow_moving: bool:
 ## The gate they came in by (for `reach`).
 var came_in := ParkMap.NO_CELL
 ## Has yet to choose where to go first (`_ride_out`).
-var _first_pick := true
+var _first_pick := true:
+	set(value):
+		_first_pick = value
+		GuestDraw.kernel.set_opening(_gid, int(value and _service_party.is_empty()))
 ## Farthest they have been from the entrance on foot (meters, straight line).
 var reach := 0.0
 ## For --disperse: with `log_exits`, one record per guest who went home.
@@ -514,8 +517,6 @@ func setup(start: Vector2i, number: int, age := "", surname := "", from := "", s
 	var was := NpcProfile.source
 	NpcProfile.source = rng
 	age_group = age if age != "" else NpcProfile.roll_age()
-	# The walking lane is hashed from this number (Crowd, in the guest kernel).
-	GuestDraw.kernel.set_crowd(_gid, _n, 1 if age_group == "Child" else 0)
 	profile = NpcProfile.guest(age_group, sex, group)
 	display_name = "%s %s" % [first_name, surname if surname != "" else NpcProfile.surname(profile.background)]
 	NpcProfile.source = was
@@ -630,7 +631,7 @@ func nights_left() -> int:
 
 
 ## Guests further than this from the camera (meters) do not ask the crowd
-## for their place (`Crowd.place`): at that distance they are a few pixels.
+## for their place (the kernel): at that distance they are a few pixels.
 const FAR_REACH := 150.0
 ## Where the camera is (set each frame by ParkSim); INF: nowhere known, and
 ## everyone is drawn in full.
@@ -889,11 +890,7 @@ func _present(dt: float) -> void:
 	# The rest is sums on this guest's row: where they are drawn follows the
 	# simulated place a moment behind, the legs go by the ground covered, and
 	# one who stands, stands.
-	var code: int = GuestDraw.kernel.draw_one(_gid, dt, GuestDraw.alpha, eye, FAR_REACH * FAR_REACH, mx, mz, n)
-	if code & GuestDraw.CHOOSE_POSE != 0:
-		_pose_chosen()
-	if code & GuestDraw.ASK_PLACE != 0:
-		Crowd.place(self)
+	GuestDraw.kernel.draw_one(_gid, dt, GuestDraw.alpha, eye, FAR_REACH * FAR_REACH, mx, mz, n, GuestDraw.watch_targets(not in_sim))
 
 
 ## Whether the script still has this guest's drawing to do (`_present`): up
@@ -933,6 +930,10 @@ func sync_draw() -> void:
 	if profile == null:
 		return
 	var l := look
+	# The lane is hashed from the park number. At a stop a camera, the
+	# guest's age and the same number decide how they hold their arms.
+	var camera := String(Person.TYPES[variant].get("extra", "")) == "camera"
+	GuestDraw.kernel.set_crowd(_gid, _n, 1 if age_group == "Child" else 2 if age_group == "Senior" else 3 if camera else 0)
 	GuestDraw.set_f(_gid, GuestDraw.FRAME, profile.frame)
 	GuestDraw.set_f(_gid, GuestDraw.SCALE, scale_factor)
 	GuestDraw.set_f(_gid, GuestDraw.ZA, l.x | (l.y << 4) | (gait << 7))
@@ -957,46 +958,6 @@ func _notification(what: int) -> void:
 const HEAD_TURN := 0.75
 ## Further off than this (meters) nobody turns to look.
 const WATCH_REACH := 70.0
-
-
-## They have just stopped (the kernel's CHOOSE_POSE): how the arms are held
-## for this stop. (The turn to an animal in view and the head that follows it
-## are the kernel's `stand`.)
-func _pose_chosen() -> void:
-	_stops += 1
-	pose = Person.POSE_NONE if lie != 0.0 else _choose_pose()
-
-
-## The pose for this stop, from who they are, what they are doing and a hash
-## (never the global RNG): people with an animal in view point, shade their
-## eyes or lift a camera, the rest stand easy in a few ways.
-func _choose_pose() -> int:
-	var h := hash(_n * 31 + _stops * 977)
-	var pick: Array[int]
-	if state == S.DOWN or emergency != "" or state == S.FLEE:
-		return Person.POSE_NONE
-	if _hurry:
-		# Out in a storm: arms in, or a hand over the eyes.
-		return [Person.POSE_FOLDED, Person.POSE_SHADE, Person.POSE_FOLDED][h % 3]
-	if is_instance_valid(_eyed) and not _eyed.dead and state == S.PAUSE:
-		match age_group:
-			"Child":
-				pick = [Person.POSE_POINT, Person.POSE_CHEER, Person.POSE_POINT, Person.POSE_NONE, Person.POSE_SHADE]
-			"Senior":
-				pick = [Person.POSE_BEHIND, Person.POSE_SHADE, Person.POSE_FOLDED, Person.POSE_POINT, Person.POSE_NONE, Person.POSE_HIPS]
-			_:
-				pick = [Person.POSE_CAMERA, Person.POSE_POINT, Person.POSE_SHADE, Person.POSE_HIPS, Person.POSE_FOLDED, Person.POSE_NONE, Person.POSE_CAMERA]
-				if String(Person.TYPES[variant].get("extra", "")) == "camera":
-					pick = [Person.POSE_CAMERA, Person.POSE_CAMERA, Person.POSE_POINT, Person.POSE_SHADE]
-	else:
-		match age_group:
-			"Child":
-				pick = [Person.POSE_NONE, Person.POSE_NONE, Person.POSE_HIPS]
-			"Senior":
-				pick = [Person.POSE_BEHIND, Person.POSE_NONE, Person.POSE_FOLDED, Person.POSE_HIPS]
-			_:
-				pick = [Person.POSE_NONE, Person.POSE_HIPS, Person.POSE_FOLDED, Person.POSE_NONE, Person.POSE_NONE]
-	return pick[h % pick.size()]
 
 
 ## The building with seats this guest's party is resting at (null if none).
@@ -2116,10 +2077,16 @@ func _pay(b: Building, amount: int, service := "", diner: Visitor = null) -> voi
 
 # --- Choosing what to do -----------------------------------------------------
 
+func _clear_service_party() -> void:
+	_service_party.clear()
+	if _first_pick:
+		GuestDraw.kernel.set_opening(_gid, 1)
+
+
 ## Choose the people using this amenity at its door. The shared purse covers
 ## those people at the posted price, even if the owner changes it mid-visit.
 func _begin_service(b: Building, serves: String) -> bool:
-	_service_party.clear()
+	_clear_service_party()
 	_service_price = b.price
 	if _use != "":
 		_service_price = int(b.data.get("meal_price", 0)) if serves == "meal" else 0
@@ -2131,6 +2098,8 @@ func _begin_service(b: Building, serves: String) -> bool:
 		_goal_building = null
 		return false
 	_service_party.append(self)
+	if _first_pick:
+		GuestDraw.kernel.set_opening(_gid, 0)
 	if party != null:
 		for f in party.followers():
 			if not f.dead and f.emergency == "" and f._wants(serves) and (_service_party.size() + 1) * _service_price <= cash:
@@ -2169,7 +2138,7 @@ func _finish_wait() -> void:
 			if serves == "play":
 				v.played(b)
 			b.customers += 1
-	_service_party.clear()
+	_clear_service_party()
 	hidden = false
 	activity = ""
 	_goal_building = null
@@ -2233,7 +2202,7 @@ func building_moved(b: Building) -> void:
 		return
 	var use := _use
 	var what := plan
-	b.queue.erase(self)
+	b.unqueue(self)
 	state = S.WALK
 	_drop_bus()
 	if _go_to(b):
@@ -2945,7 +2914,7 @@ func leave_bus(c: Vector2i) -> void:
 			_bus["at"] = time_in_park
 			state = S.WAIT_BUS
 			_wait = BUS_PATIENCE
-			(at as Building).queue.append(self)
+			(at as Building).enqueue(self)
 			return
 	# For --disperse: how long the wait and ride took against the plan (game-seconds).
 	bus_trips += 1
@@ -2991,7 +2960,7 @@ func _give_up_bus() -> void:
 func _drop_bus() -> void:
 	var stop := _bus_from()
 	if is_instance_valid(stop):
-		stop.queue.erase(self)
+		stop.unqueue(self)
 	_bus = {}
 
 
@@ -3103,7 +3072,7 @@ func _arrive() -> void:
 			_bus["at"] = time_in_park
 			state = S.WAIT_BUS
 			_wait = BUS_PATIENCE
-			stop.queue.append(self)
+			stop.enqueue(self)
 			return
 		_drop_bus()
 	match state:
@@ -3125,7 +3094,7 @@ func _arrive() -> void:
 					"tour":
 						state = S.QUEUE
 						_wait = 80.0
-						b.queue.append(self)
+						b.enqueue(self)
 					"shelter":
 						state = S.PAUSE
 						_wait = 10.0
@@ -3208,7 +3177,7 @@ func _leave_queue() -> void:
 	if state == S.WAIT_BUS or not _bus.is_empty():
 		_drop_bus()
 	if state == S.QUEUE and is_instance_valid(_goal_building):
-		_goal_building.queue.erase(self)
+		_goal_building.unqueue(self)
 	if state == S.QUEUE:
 		_goal_building = null
 
@@ -3535,7 +3504,7 @@ func _treated() -> void:
 	activity = ""
 	_goal_building = null
 	_use = ""
-	_service_party.clear()
+	_clear_service_party()
 	Game.medical.treated_at_clinic(self)
 
 
@@ -3694,11 +3663,11 @@ func speech() -> String:
 func _queue_balloon(b: Building) -> void:
 	state = S.QUEUE
 	_wait = 90.0
-	b.queue.append(self)
+	b.enqueue(self)
 
 
 func board_balloon(b: Building) -> void:
-	b.queue.erase(self)
+	b.unqueue(self)
 	state = S.USE
 	hidden = true
 	_wait = 240.0   # the balloon lands them well before; this only frees them if it vanishes

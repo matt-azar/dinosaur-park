@@ -47,14 +47,14 @@ Three kinds of field, by who writes them:
 
 1. Sim finishes any thoughts the last tick queued that no frame got to before starting the next tick.
 2. `Party.sync_all()`.
-3. `kernel.needs(dt, every)`: time in the park, hunger, thirst, bladder, energy, the wrapper carried, the time to the next thought, for everyone. It answers who drops a wrapper (`Visitor._drop_litter`) and who is due a thought (queued).
-4. `kernel.set_traffic(_traffic())` hands over x, z, signed velocity components and half width for each visible vehicle in `Drive.all`. GuestKernel 6 indexes moving vehicles once per tick in a separate `SpatialIndex`. The jobs share it read-only. A guest on a route checks the curb and up to one cell ahead before stepping onto a road (item-37, Codex@mjapc, 2026-12-15). `kernel.step(dt, graph_version)`: waits count down, routes are walked (what is left of a step past a point goes on toward the next), patients are helped along or wait, a leader keeps by one of the party who is down, followers keep their place beside the leader. Three passes, so followers go to where their leader now is. It answers `ARRIVED` (`Visitor._arrive`), `WAITED` (`_wait_over`: `_finish_wait`, or giving up a queue or a bus), `REROUTE` (the paths changed under the route), `TREATED` and `LOST` (patients).
+3. `kernel.needs(dt, every, budget)`: time in the park, hunger, thirst, bladder, energy, the wrapper carried, the time to the next thought, for everyone. It answers who drops a wrapper (`Visitor._drop_litter`) and who is due a thought (queued).
+4. `kernel.set_traffic(_traffic())` hands over x, z, signed velocity components and half width for each visible vehicle in `Drive.all`. GuestKernel 6 indexes moving vehicles once per tick in a separate `SpatialIndex`. The jobs share it read-only. A guest on a route checks the curb and up to one cell ahead before stepping onto a road (item-37, Codex@mjapc, 2026-12-15). `kernel.step(dt, graph_version, starts)`: waits count down, routes are walked (what is left of a step past a point goes on toward the next), patients are helped along or wait, a leader keeps by one of the party who is down, followers keep their place beside the leader. Three passes, so followers go to where their leader now is. It answers `ARRIVED` (`Visitor._arrive`), `WAITED` (`_wait_over`: `_finish_wait`, or giving up a queue or a bus), `REROUTE` (the paths changed under the route), `TREATED` and `LOST` (patients).
 5. `Party.sync_all()`, `GuestDraw.update_eyes()` (where the animals being watched are), `kernel.index` (guests on foot by map cell, eased apart where they overlap), `Drive.part_guests()`, `Crowd.tick`, the shows, the crowd's count, arrivals at the gates.
 
 `ParkSim.draw_frame(delta, alpha)`, once a frame:
 
 1. A share of the queued thoughts (see below), then `Party.sync_all()`.
-2. `kernel.draw(dt, alpha, eye, ...)`: where every guest is drawn, `alpha` of the way from where the tick before last had them to where the last has them, a moment behind and rounding the corners as before, the legs by the ground covered, the head turned to an animal. A walker or someone leaving is placed in the lane here (`place_walker`, the old `Crowd._lane`), in row order after the threaded draw, and `lane_fresh` tells `Crowd.place` not to do it again. It still answers `ASK_PLACE` for those, and for a queue or a watcher (`Crowd.place` does the line and the rail). Also `CHOOSE_POSE` (just stopped: `Visitor._pose_chosen`) and `BY_SCRIPT` (below).
+2. `kernel.draw(dt, alpha, eye, ...)`: where every guest is drawn, `alpha` of the way from where the tick before last had them to where the last has them, a moment behind and rounding the corners as before, the legs by the ground covered, the head turned to an animal. After the draw jobs finish, the kernel chooses poses and places walkers, queues and watchers in row order. Only `BY_SCRIPT` reaches the script, with `FAR` for a distant guest.
 3. `VisitorRenderer._process` then takes the MultiMesh buffers from `kernel.render`, as before.
 
 Guests beyond the renderer's reach (60% of the view distance, plus 20 m) are not eased: they are kept at their simulated place, standing. The old "far guests step every fourth frame" rule is gone, and with it the frame counter that staggered them: every guest steps every tick.
@@ -63,9 +63,9 @@ Guests beyond the renderer's reach (60% of the view distance, plus 20 m) are not
 
 Codex@dellpc, item-20, 2026-12-15. A seeded crowd initially has only half a second of variation in its thought timers. At 4× this leaves whole ticks empty and packs the rest with thoughts. A second burst comes from parties finishing their opening pauses together. On the showcase 19 parties chose destinations on one tick.
 
-- After `needs`, `ParkSim._queue_thoughts` admits guests in row order. The budget is the guest count times the tick duration divided by the thought interval, rounded up, plus two, with a minimum of eight. The gate report can refresh several exhibit cards together, so on that tick use a quarter of the budget rounded up. Litter still drops immediately. For overflow restore the expired timer from `every - TDT`. The kernel retries next tick and includes the extra time in the next thought.
-- After `step`, `_finish_steps` lets at least three parties or one per hundred guests (rounded up), whichever is greater, finish their opening pause per tick. An excess leader stays paused with an expired timer. The next step checks the live row again. Service, queue timeouts, actual arrivals and treatment still run immediately.
-- These budgets use simulation counts only. They change the order of seeded decisions. The settling contract below applies to every thought admitted that tick. `--guesttest` checks elapsed time, retry order and immediate events during a burst.
+- `needs` admits guests in row order. The budget is the guest count times the tick duration divided by the thought interval, rounded up, plus two, with a minimum of eight. The gate report can refresh several exhibit cards together, so on that tick use a quarter of the budget rounded up. Litter still drops immediately. For overflow restore the expired timer from `every - TDT`. The kernel retries next tick and includes the extra time in the next thought.
+- `step` lets at least three parties or one per hundred guests (rounded up), whichever is greater, finish their opening pause per tick. An excess leader stays paused with an expired timer. The next step checks the live row again. Service, queue timeouts, actual arrivals and treatment still run immediately.
+- GuestKernel 8 applies both budgets when collecting results from the jobs. `ParkSim._queue_thoughts` stores the admitted guests by reference so a replacement in a reused slot cannot inherit a thought. `_finish_steps` dispatches the remaining events in order. Both budgets use simulation counts only. They change the order of seeded decisions. The settling contract below applies to every thought admitted that tick. `--guesttest` checks elapsed time, retry order and immediate events during a burst.
 
 Matt approved spreading busy ticks on 2026-12-15 at 20:37 UTC. The limits above are Codex's choices, pending confirmation. At fixed 60 on dellpc, ReleaseFast, `--showcase --crowd=350 --speed=4 --framecost=10000 --ticks=9600 --rowsum` covered two day changes. Temporary timers around ParkSim and settling, before drawing, gave these results for `24f211f` and `9260f7f` (one run each, p99 at sorted index floor(0.99 × count)).
 
@@ -85,7 +85,7 @@ Peak thoughts fell from 52 to 28. Neither boarding nor day changes caused the wo
 
 The rule that makes it safe: the thoughts due at tick N run after every system's tick N and before any system's tick N + 1, in the queue's order, whatever the frame rate. For that to give the same park at any frame rate a thought draws its random numbers from the guests' own generator, `Visitor.rng` (2026-12-13), and `tickguests` holds it to that (see "Tests").
 
-A thought is followed by `Visitor._check_goal`: whether the building a party is using or queueing at has gone or broken down, or the bus stop has. That used to be looked at every frame, so a party now takes up to a second to notice. `Crowd._line` allows for it.
+A thought is followed by `Visitor._check_goal`: whether the building a party is using or queueing at has gone or broken down, or the bus stop has. That used to be looked at every frame, so a party now takes up to a second to notice. A building drops its queue ranks on leaving the tree, so the former queue stops being drawn immediately.
 
 ### Watching animals
 
@@ -102,6 +102,14 @@ When the first guest actually looks, `Visitor._prepare_views` computes the displ
 A follower does what the leader does. `Visitor._follow` used to copy the leader's `state`, `activity` and `hidden` every frame. Now the setters of those (and of `dead`, `emergency`, `plan`, `party`, `_platform`, and `Party.leader`) call `Party.touch()`, and `Party.sync_all()` brings the rows of every party that changed up to date before each loop: who follows whom and in which place, what the followers copy (`Visitor._mirror`), whether the leader stays by one who is down (`Visitor._sync_stand_by`), and that a party on its way out no longer grows hungry. A follower's place beside the leader turns with the leader's heading (`HEAD`, eased on the tick), not with the way the leader is drawn.
 
 Code that changes something a party goes by without one of those setters (a member appended to `Party.members` by hand) calls `party.touch()` or `party.sync()` itself. `ParkSim.spawn_party` and the tests' own parties are covered by `v.party = party`.
+
+### Places and poses
+
+Pool-6, 2026-12-16. The guest kernel keeps the guest number, age or camera style, stop count, party position and size, queue rank and opening pause flag alongside each row. Reusing a slot resets these fields. `ASK_PLACE` and `CHOOSE_POSE` are internal signals between the threaded draw and `finishDraw`. The latter visits rows in order to read the same leader poses and places as the script did. The unchanged simulation position, the guest number and the stop count determine the drawing, without touching the random number generator.
+
+Use `Building.enqueue`, `unqueue`, `remove_queued` and `clear_queue` for boarding order. They release departing ranks immediately and mark the line for `Crowd.flush_lines`. A party size change does the same. Before the next draw the kernel counts the people ahead of each leader once per changed line. The leader's rank plus each member's place in the party gives the guest's place in the line.
+
+Heads turn toward the snapshot taken by `GuestDraw.update_eyes` in the guest tick. `GuestDraw.watch_targets` supplies positions after the animals move for choosing a pose or a place at the rail. It refreshes once per draw, so changes between ticks reach the next frame.
 
 ### What the script still draws
 
@@ -122,7 +130,7 @@ A guest up on a viewing deck, on a seat, at play, or walking back to the party a
 | `LEADER`, `SLOTX`, `SLOTZ`, `HEAD`, `STANDBY` | The party: the leader's row, the place beside them, the eased heading, the row of the one they stay by |
 | `ROUTE_N`, `ROUTE_VER` | Points left on the route (the points are the kernel's own, 32-bit x and z), and the `graph_version` it was planned on |
 | `PX`, `PY`, `PZ` | Where they were a tick ago: drawn between the two |
-| `PLACEX`, `PLACEZ`, `FACE`, `PTX`, `PTZ`, `PLACE_T`, `EYED` | The crowd's place for them, the push from others, the time to the next `Crowd.place`, the animal watched (a slot of `GuestDraw`'s list) |
+| `PLACEX`, `PLACEZ`, `FACE`, `PTX`, `PTZ`, `PLACE_T`, `EYED` | The crowd's place for them, the push from others, the time to the next `placeGuest`, the animal watched (a slot of `GuestDraw`'s list) |
 | `CURB_WAIT` | Seconds yielding to traffic on this approach. A new route starts a fresh wait. |
 
 A route is planned by the script (`Visitor._walk_route`: `AStar2D.get_id_path`) and handed over as path cells (`set_route_cells`), so no array of points is built in GDScript.
@@ -137,6 +145,7 @@ The rows are `GuestKernel`'s own table, not the `World`'s: guests outlive a park
 - `step`: 400 guests in parties over 240 ticks: routes given as points and as cells, reroutes, waits, patients, leaders who stay by them, followers, rows that name someone gone, guests frozen by hand. The answers and what is left of every route are compared too. Then `step_one`, `walk_one`, `follow_one`.
 - `index`, `blocks`: the cells' lists, the easing apart, the crowd's count.
 - `draw`: 200 frames between ticks at five values of `alpha`: hidden, beyond reach, drawn by the script or by the bus, turning to an animal or to the party. Then `draw_one`.
+- Pose choices against `_pose_gd` throughout those frames. `--crowdtest` also checks the rail and boarding lines against script references, including boarding a party, rejoining and clearing the line.
 - `present` and `follow` alone, `render` in 24 culled views, both against what the renderer and `_follow` computed before the library.
 - `deck_step` against `GuestDraw.deck_gd` (2026-12-13): 300 made-up guests on decks over 240 steps of five lengths, the goal walking on along the stairs or standing at a place, turning to a view or not (`NAN`), the seniors' shorter stride. Worst difference 4e-16. 1,150 ns a guest in GDScript against 170.
 - The park's own guests: every one has a row, they walk where they are drawn, followers' rows name their leaders, the cells list who is on foot, a guest walks a route by hand.
@@ -163,7 +172,7 @@ The whole frame at 1,000 guests is 7.21 ms and at 5,000 guests 21.85 ms in the s
 
 A later thread (2026-12-13, about 05:00 UTC) ran in a faster container: there the same flags gave 1.65 ms at 1,000 guests (settle 1.07, draw 0.34, tick 0.17, renderer 0.08; whole frame 4.10) and 7.79 at 5,000 (settle 5.35, draw 1.62, tick 0.54, renderer 0.28; whole frame 11.44) on dev 474313a, and 1.86 and 7.30 after the guests' own random numbers, `tickguests` and the bus stop fix, which were not meant to change the cost (the difference is the container's noise).
 
-"guests draw" holds the thoughts (they run between ticks), `Crowd.place` and the guests the script draws, as well as the library's `draw`. The library's own loops are a small part: at 5,000 guests about 0.07 ms a tick for `needs`, 0.5 for `step` and 0.4 a frame for `draw`, going by the test's figures. What is left is GDScript decisions: about 10,000 thoughts a second at 5,000 guests.
+In those measurements "guests draw" included thoughts between ticks, the former `Crowd.place`, guests drawn by the script and the library's `draw`. The library's own loops are a small part: at 5,000 guests about 0.07 ms a tick for `needs`, 0.5 for `step` and 0.4 a frame for `draw`, going by the test's figures. What is left is GDScript decisions: about 10,000 thoughts a second at 5,000 guests.
 
 ## Choices made here (ours, not confirmed by Matt)
 
@@ -192,6 +201,6 @@ A thought cost about 59 millionths of a second (timed part by part at 1,000 gues
 
 ## What is left
 
-- **Cheaper decisions, the rest.** A thought is still 1.4 of the 2.3 ms at 1,000 guests. Ideas, largest first: think once a game-second at speed 1 too (it is twice now), with the loose-carnivore check done by the kernel every tick for everyone so that fleeing is no slower (a change to behavior: ask Matt). `map.litter_near` and `grounds.untidy_at` for all thinkers in one call. `_roll_emergency` in the kernel. `Crowd.place` (0.9 ms at 5,000) in the kernel.
+- **Cheaper decisions, the rest.** A thought is still 1.4 of the 2.3 ms at 1,000 guests. Ideas, largest first: think once a game-second at speed 1 too (it is twice now), with the loose-carnivore check done by the kernel every tick for everyone so that fleeing is no slower (a change to behavior: ask Matt). `map.litter_near` and `grounds.untidy_at` for all thinkers in one call. `_roll_emergency` in the kernel.
 - Guests are not in `main._checksum`'s general line (`tickrates`, the save tests): only `tickguests` sums them. Adding them there would also hold saves to guests' places and timers to the bit, which has not been tried.
 - Decks, seats and play areas could be drawn by the library too. They are a fifteenth of the guests, and about a tenth of the guests' line.

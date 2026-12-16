@@ -11,7 +11,7 @@
 //!
 //! `needs`, `step` and `draw` answer short lists of (guest, what happened) for
 //! the script to act on: a thought that is due, a route walked, a wait over, a
-//! pose to choose. Decisions stay the script's. Each loop also has an entry
+//! guest using a building. Decisions stay the script's. Each loop also has an entry
 //! for one guest (`needs_one`, `step_one`, `walk_one`, `follow_one`,
 //! `stand_by_one`, `draw_one`), which is what `Visitor._simulate`, `_move`,
 //! `_follow` and `_present` call when a test steps one guest by hand.
@@ -56,7 +56,7 @@ inline fn clampCell(v: f64, side: usize) usize {
 }
 
 pub const GuestKernel = struct {
-    pub const VERSION: i64 = 7;
+    pub const VERSION: i64 = 8;
     /// Lists of places the script asks about (`set_points`, `near`).
     pub const SETS = 4;
 
@@ -88,12 +88,8 @@ pub const GuestKernel = struct {
     view: gd.PackedFloat64Array,
     /// Frames drawn (`draw`).
     frames: usize,
-    /// Park number (`Visitor._n`) and whether the guest is a child: the
-    /// walking lane hashes the number and lets a child run ahead.
-    who: []i64,
-    child: []u8,
-    /// `frames` as of the last time `placeWalker` placed this guest, else 0.
-    lane_gen: []usize,
+    /// A guest's style, party and place in line. Updated on changes only.
+    crowd: []g.Crowd,
     gait: g.Gait,
     frame: g.Frame,
     buffers: [MAX_VARIANTS]gd.PackedFloat32Array,
@@ -119,9 +115,7 @@ pub const GuestKernel = struct {
         self.nearby = .{};
         self.view = gd.PackedFloat64Array.init();
         self.frames = 0;
-        self.who = &.{};
-        self.child = &.{};
-        self.lane_gen = &.{};
+        self.crowd = &.{};
         self.gait = .{};
         self.frame = .{};
         for (&self.buffers) |*b| b.* = gd.PackedFloat32Array.init();
@@ -137,9 +131,7 @@ pub const GuestKernel = struct {
         drop(i32, &self.heads);
         drop(u32, &self.keys);
         drop(f32, &self.eyes);
-        drop(i64, &self.who);
-        drop(u8, &self.child);
-        drop(usize, &self.lane_gen);
+        drop(g.Crowd, &self.crowd);
         self.exhibits.deinit();
         self.nearby.deinit();
         self.view.deinit();
@@ -161,9 +153,7 @@ pub const GuestKernel = struct {
             self.sums = grown(f64, self.sums, slots * 3, 0.0);
             self.next = grown(i32, self.next, slots, -1);
             self.keys = grown(u32, self.keys, slots, 0);
-            self.who = grown(i64, self.who, slots, 0);
-            self.child = grown(u8, self.child, slots, 0);
-            self.lane_gen = grown(usize, self.lane_gen, slots, 0);
+            self.crowd = grown(g.Crowd, self.crowd, slots, .{});
         }
     }
 
@@ -215,9 +205,7 @@ pub const GuestKernel = struct {
         r[g.EYED] = -1.0;
         r[g.ROUTE_VER] = -1.0;
         r[g.FACE] = std.math.nan(f64);
-        self.who[i] = 0;
-        self.child[i] = 0;
-        self.lane_gen[i] = 0;
+        self.crowd[i] = .{ .number = @intCast(i) };
         self.routes[i].n = 0;
         self.routes[i].at = 0;
         return @intCast(i);
@@ -527,12 +515,33 @@ pub const GuestKernel = struct {
     // --- The tick -------------------------------------------------------------------
 
     /// The (guest, answer) pairs of the loop just run, in row order.
-    fn answers(self: *GuestKernel) gd.PackedInt32Array {
+    /// Resolve both budgets in the first counting pass, after all workers
+    /// finish. Only the main thread decides which rows get a slot.
+    const Budget = enum { thoughts, starts, none };
+    fn answers(self: *GuestKernel, comptime limit: Budget, budget: i64, every: f64) gd.PackedInt32Array {
         var out = gd.PackedInt32Array.init();
         const slots = self.table.slots;
         var n: usize = 0;
-        for (self.codes[0..slots]) |c| {
-            if (c != 0) n += 1;
+        var left = budget;
+        for (self.codes[0..slots], 0..) |*c, i| {
+            if (c.* == 0) continue;
+            if (limit == .thoughts and c.* & g.THINKS != 0) {
+                if (left > 0) {
+                    left -= 1;
+                } else {
+                    // Restore overdue time for the next tick, keeping any
+                    // LITTERED event due on this same tick.
+                    const r = self.rowAt(i);
+                    r[g.THINK] = every - r[g.TDT];
+                    c.* &= ~g.THINKS;
+                }
+            }
+            if (limit == .starts and c.* == g.WAITED and self.crowd[i].opening and
+                self.rowAt(i)[g.STATE] == g.S_PAUSE)
+            {
+                if (left > 0) left -= 1 else c.* = 0;
+            }
+            if (c.* != 0) n += 1;
         }
         if (n == 0) return out;
         out.resize(n * 2);
@@ -565,7 +574,7 @@ pub const GuestKernel = struct {
     /// Every guest's time in the park, needs and timers (`dt` game-seconds on;
     /// `every`: seconds between thoughts at this game speed). Answers who is to
     /// drop a wrapper (LITTERED) and who is due a thought (THINKS, TDT in the row).
-    pub fn needs(self: *GuestKernel, dt: f64, every: f64) gd.PackedInt32Array {
+    pub fn needs(self: *GuestKernel, dt: f64, every: f64, budget: i64) gd.PackedInt32Array {
         const Ctx = struct {
             k: *GuestKernel,
             dt: f64,
@@ -578,7 +587,7 @@ pub const GuestKernel = struct {
         };
         var ctx = Ctx{ .k = self, .dt = dt, .every = every };
         jobs.each(&ctx, self.table.slots, Ctx.body);
-        return self.answers();
+        return self.answers(.thoughts, budget, every);
     }
     pub fn needsOne(self: *GuestKernel, id: i64, dt: f64, every: f64) i64 {
         const r = self.rowOf(id) orelse return 0;
@@ -605,7 +614,7 @@ pub const GuestKernel = struct {
     /// of keeping beside the leader or by one who is down. `version`:
     /// ParkMap.graph_version (a route planned on another is asked for again).
     /// Answers ARRIVED, WAITED, REROUTE, TREATED and LOST.
-    pub fn step(self: *GuestKernel, dt: f64, version: f64) gd.PackedInt32Array {
+    pub fn step(self: *GuestKernel, dt: f64, version: f64, starts: i64) gd.PackedInt32Array {
         const Ctx = struct {
             k: *GuestKernel,
             map: *const Map,
@@ -649,7 +658,7 @@ pub const GuestKernel = struct {
         jobs.each(&ctx, slots, Ctx.solo);
         jobs.each(&ctx, slots, Ctx.by);
         jobs.each(&ctx, slots, Ctx.follow);
-        return self.answers();
+        return self.answers(.starts, starts, 0);
     }
     /// One guest's step, whichever it is (`Visitor._simulate`).
     pub fn stepOne(self: *GuestKernel, id: i64, dt: f64, version: f64) i64 {
@@ -811,10 +820,10 @@ pub const GuestKernel = struct {
     /// Where every guest is drawn this frame, `dt` game-seconds after the last:
     /// `alpha` of the way from where the tick before last had them to where the
     /// last has them. `eye`: the camera. Within `far2` (meters, squared) of it
-    /// guests ask the crowd for their place now and then (ASK_PLACE); beyond
-    /// `reach2` they are kept where the simulation has them. Also answers CHOOSE_POSE (one who has
-    /// just stopped) and BY_SCRIPT (one the script draws: SPECIAL).
-    pub fn draw(self: *GuestKernel, dt: f64, alpha: f64, eye: *const gd.Vector3, far2: f64, reach2: f64) gd.PackedInt32Array {
+    /// guests periodically renew their place on the path. Beyond `reach2`
+    /// they stay at their simulated position. Only scripted guests (a seat,
+    /// deck, play or return walk) need to cross back into the script.
+    pub fn draw(self: *GuestKernel, dt: f64, alpha: f64, eye: *const gd.Vector3, far2: f64, reach2: f64, targets: *const gd.PackedFloat32Array) gd.PackedInt32Array {
         const slots = self.table.slots;
         // Where the drawn members of each party are: one who has stopped with
         // nothing to look at turns to the others.
@@ -900,43 +909,59 @@ pub const GuestKernel = struct {
         self.frames +%= 1;
         var ctx = Ctx{ .k = self, .map = &world.get().map, .f = self.frameOf(dt, alpha, eye, far2), .reach2 = reach2, .slots = slots };
         jobs.each(&ctx, slots, Ctx.body);
-        // Walking lanes, in row order, after the job so a follower reads the
-        // leader's place and nobody writes a row another chunk is writing.
-        // ASK_PLACE stays set: the script's Crowd.place sees lane_fresh and
-        // does not do the lane again. Queues and rails are still the script's.
-        const map = &world.get().map;
-        for (0..slots) |i| {
-            if (self.codes[i] & g.ASK_PLACE == 0) continue;
-            const num: i64 = if (i < self.who.len) self.who[i] else 0;
-            const kid = i < self.child.len and self.child[i] != 0;
-            if (g.placeWalker(self.d, slots, i, num, kid, map)) self.lane_gen[i] = self.frames;
+        // Lanes read the leader's place. Keep them in row order after the
+        // job so nobody reads a row another chunk is still writing.
+        const watched = targets.items();
+        for (self.codes[0..slots], 0..) |*code, i| {
+            if (code.* == 0 or code.* & g.BY_SCRIPT != 0) continue;
+            self.finishDraw(i, code.*, watched);
+            code.* = 0;
         }
-        return self.answers();
+        return self.answers(.none, 0, 0);
     }
-    /// The guest's park number and whether they are a child (Crowd's lane).
-    pub fn setCrowd(self: *GuestKernel, id: i64, number: i64, is_child: i64) void {
+    fn finishDraw(self: *GuestKernel, i: usize, code: u16, targets: []const f32) void {
+        if (code & g.CHOOSE_POSE != 0) {
+            const r = self.rowAt(i);
+            r[g.POSE] = g.choosePose(r, &self.crowd[i], targets);
+        }
+        if (code & g.ASK_PLACE != 0) g.placeGuest(self.d, self.table.slots, i, self.crowd, targets, &world.get().map);
+    }
+    /// Hash the park number, never the engine's instance id.
+    pub fn setCrowd(self: *GuestKernel, id: i64, number: i64, style: i64) void {
         if (self.rowOf(id) == null) return;
-        const i: usize = @intCast(id);
-        self.who[i] = number;
-        self.child[i] = if (is_child != 0) 1 else 0;
+        const person = &self.crowd[@intCast(id)];
+        person.number = number;
+        person.style = switch (style) {
+            1 => .child,
+            2 => .senior,
+            3 => .camera,
+            else => .adult,
+        };
     }
-    /// 1 when `draw` already placed this walking guest during the current frame.
-    pub fn laneFresh(self: *GuestKernel, id: i64) i64 {
-        if (id < 0 or self.frames == 0) return 0;
-        const i: usize = @intCast(id);
-        if (i >= self.lane_gen.len or i >= self.live.len or self.live[i] == 0) return 0;
-        return if (self.lane_gen[i] == self.frames) 1 else 0;
+    pub fn setOpening(self: *GuestKernel, id: i64, opening: i64) void {
+        if (self.rowOf(id) == null) return;
+        self.crowd[@intCast(id)].opening = opening != 0;
     }
-    /// Place one walking or leaving guest. 1 when the lane (or its early
-    /// clear) was applied, 0 when the script still has a queue or a rail to do.
-    pub fn placeWalker(self: *GuestKernel, id: i64) i64 {
-        if (self.rowOf(id) == null) return 0;
-        const i: usize = @intCast(id);
-        const num: i64 = if (i < self.who.len) self.who[i] else 0;
-        const kid = i < self.child.len and self.child[i] != 0;
-        if (!g.placeWalker(self.d, self.table.slots, i, num, kid, &world.get().map)) return 0;
-        self.lane_gen[i] = self.frames;
-        return 1;
+    pub fn setMember(self: *GuestKernel, id: i64, member: i64, size: i64) void {
+        if (self.rowOf(id) == null) return;
+        const person = &self.crowd[@intCast(id)];
+        person.member = @intCast(member);
+        person.size = @intCast(size);
+    }
+    /// The building owns boarding order. The kernel counts people, including
+    /// followers, in one pass when that order or the party size changes.
+    pub fn lineOrder(self: *GuestKernel, leaders: *const gd.PackedInt32Array) void {
+        var ahead: i32 = 0;
+        for (leaders.items()) |id| {
+            if (self.rowOf(id) == null) continue;
+            const person = &self.crowd[@intCast(id)];
+            person.ahead = ahead;
+            ahead += @intCast(person.size);
+        }
+    }
+    pub fn leaveLine(self: *GuestKernel, id: i64) void {
+        if (self.rowOf(id) == null) return;
+        self.crowd[@intCast(id)].ahead = -1;
     }
     /// How many frames `draw` has drawn (the phase of the far guests' turns).
     pub fn frameCount(self: *GuestKernel) i64 {
@@ -951,11 +976,12 @@ pub const GuestKernel = struct {
     /// One guest's frame (`Visitor._present`, once the script has seen to
     /// decks, seats and play): `party_n` drawn members of their party are
     /// about (party_x, party_z) on average.
-    pub fn drawOne(self: *GuestKernel, id: i64, dt: f64, alpha: f64, eye: *const gd.Vector3, far2: f64, party_x: f64, party_z: f64, party_n: i64) i64 {
-        const r = self.rowOf(id) orelse return 0;
+    pub fn drawOne(self: *GuestKernel, id: i64, dt: f64, alpha: f64, eye: *const gd.Vector3, far2: f64, party_x: f64, party_z: f64, party_n: i64, targets: *const gd.PackedFloat32Array) void {
+        const r = self.rowOf(id) orelse return;
         const f = self.frameOf(dt, alpha, eye, far2);
         const center: ?[2]f64 = if (party_n > 1) .{ party_x, party_z } else null;
-        return g.draw(r, @intCast(id), &self.gait, &world.get().map, f, self.eyes, center);
+        const code = g.draw(r, @intCast(id), &self.gait, &world.get().map, f, self.eyes, center);
+        self.finishDraw(@intCast(id), code, targets.items());
     }
 
     /// `guests.present` alone for guest `id`, simulated at (px, py, pz): for the
@@ -1065,8 +1091,10 @@ pub const GuestKernel = struct {
         gd.registerMethod(GuestKernel, n, "blocks", blocks);
         gd.registerMethod(GuestKernel, n, "draw", draw);
         gd.registerMethod(GuestKernel, n, "set_crowd", setCrowd);
-        gd.registerMethod(GuestKernel, n, "lane_fresh", laneFresh);
-        gd.registerMethod(GuestKernel, n, "place_walker", placeWalker);
+        gd.registerMethod(GuestKernel, n, "set_opening", setOpening);
+        gd.registerMethod(GuestKernel, n, "set_member", setMember);
+        gd.registerMethod(GuestKernel, n, "line_order", lineOrder);
+        gd.registerMethod(GuestKernel, n, "leave_line", leaveLine);
         gd.registerMethod(GuestKernel, n, "draw_one", drawOne);
         gd.registerMethod(GuestKernel, n, "present", present);
         gd.registerMethod(GuestKernel, n, "follow", follow);

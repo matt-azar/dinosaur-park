@@ -5,7 +5,7 @@ class_name Crowd
 ## drawn (`Visitor._place`, an offset from its simulated position that
 ## `Visitor._present` eases to): walkers keep to the right of however wide the
 ## path is, each party on a line of its own, and that lane is the guest
-## kernel's (`place_walker`); watchers step up to the path's edge nearest the
+## kernel's (`placeGuest`); watchers step up to the path's edge nearest the
 ## animal and spread along it, some in a second row; a queue for the tour, the
 ## balloon or the bus stands in line in the order it will board and shuffles
 ## up. Drawing only:
@@ -31,13 +31,15 @@ const PANIC_FEAR := 0.5      # of the fright of one who saw the animal
 
 static var clock := 0.0      # game-seconds, from ParkSim
 static var alarms: Array = []    # [x, z, clock, hops]
-static var _lines := {}      # building id > [changes, cell, dir, origin, per row]
+static var _changed := {}    # waiting lines with new membership or order
+static var _leaders := PackedInt32Array()
 
 
 static func reset() -> void:
 	clock = 0.0
 	alarms.clear()
-	_lines.clear()
+	_changed.clear()
+	_leaders.clear()
 
 
 static func tick(dt: float) -> void:
@@ -67,132 +69,26 @@ static func spooked(pos: Vector3) -> int:
 	return -1
 
 
-static func _plain(x: float, z: float) -> bool:
-	var map := Game.map
-	var cx := floori(x / Game.CELL)
-	var cz := floori(z / Game.CELL)
-	if cx < 0 or cz < 0 or cx >= map.n or cz >= map.n:
-		return false
-	var i := cz * map.n + cx
-	return map.path[i] != 0 and map.bridge[i] == 0 and map.bollard[i] == 0
+## Boarding can remove a whole busload in one tick. Pass the new order
+## to the kernel just once before drawing. Followers use their leader's rank.
+static func changed(b: Variant) -> void:
+	if is_instance_valid(b) and not b.queue.is_empty():
+		_changed[b] = true
 
 
-static func _frac(v: Visitor, salt: int) -> float:
-	return float(hash(v._n * 7919 + salt) % 1000) / 1000.0
+static func forget(b: Variant) -> void:
+	_changed.erase(b)
 
 
-## Works out where `v` should be drawn: sets `_place`, `_firm` (ignore the
-## push apart: it has an exact place) and `_face` (NAN: as simulated).
-## Walking and leaving are placed in the guest kernel (`place_walker`), which
-## `draw` has usually just done (`lane_fresh`). Queues and watchers stay here.
-static func place(v: Visitor) -> void:
-	if GuestDraw.kernel.lane_fresh(v._gid) != 0:
+static func flush_lines() -> void:
+	if _changed.is_empty():
 		return
-	var lead: Visitor = v
-	if v.party != null and is_instance_valid(v.party.leader):
-		lead = v.party.leader
-	if lead.state == Visitor.S.WALK or lead.state == Visitor.S.LEAVE:
-		GuestDraw.kernel.place_walker(v._gid)
-		return
-	v._firm = false
-	v._face = NAN
-	v._place = Vector2.ZERO
-	if v.emergency != "" or lead.emergency != "" or v.rotation.x != 0.0 or v.state != lead.state:
-		return
-	match lead.state:
-		Visitor.S.QUEUE, Visitor.S.WAIT_BUS:
-			_line(v, lead)
-		Visitor.S.PAUSE:
-			_rail(v, lead)
-
-
-## Watching: up to the edge of the path nearest the animal, spread along it.
-static func _rail(v: Visitor, lead: Visitor) -> void:
-	var d: Dinosaur = v._eyed
-	if not is_instance_valid(d) or d.dead:
-		d = lead._eyed
-		if not is_instance_valid(d) or d.dead:
-			return
-	var from := Vector2(lead.position.x, lead.position.z)
-	var to := Vector2(d.position.x, d.position.z) - from
-	var dist := to.length()
-	if dist < 3.0 or dist > Visitor.WATCH_REACH or not _plain(from.x, from.y):
-		return
-	to /= dist
-	var edge := 0.0
-	while edge < RAIL_REACH:
-		var q := from + to * (edge + 0.5)
-		if not _plain(q.x, q.y):
-			break
-		edge += 0.5
-	if edge >= RAIL_REACH:
-		edge = 0.0   # the path runs on toward it: no edge to stand at
-	var n := 1
-	var k := 0
-	if v.party != null:
-		n = v.party.size()
-		k = maxi(0, v.party.members.find(v))
-	var row := 1 if (v.age_group != "Child" and hash(lead._n * 131 + k) % 3 == 0) else 0
-	var along := maxf(edge - RAIL_BACK - ROW * row, -0.6)
-	var side := Vector2(-to.y, to.x)
-	var own := (float(k) - float(n - 1) * 0.5) * 0.55
-	var lat := own + (_frac(lead, 2) - 0.5) * 2.4
-	var at := from + to * along + side * lat
-	if not _plain(at.x, at.y):
-		at = from + to * along + side * own
-		if not _plain(at.x, at.y):
-			at = from + to * along
-	v._place = at - Vector2(v.position.x, v.position.z)
-
-
-## Queueing: in line in the order they will board.
-static func _line(v: Visitor, lead: Visitor) -> void:
-	# (What they queue for may have gone since they last looked: `Visitor._check_goal`.)
-	var b := Game.live(lead._goal_building if lead.state == Visitor.S.QUEUE else lead._bus_from()) as Building
-	if b == null:
-		return
-	var qi := b.queue.find(lead)
-	if qi < 0:
-		return
-	var ahead := 0
-	for j in qi:
-		var q = b.queue[j]
-		if is_instance_valid(q):
-			ahead += q.party.size() if q.party != null else 1
-	if v.party != null:
-		ahead += maxi(0, v.party.members.find(v))
-	var info := _line_of(b, lead.position)
-	var dir: Vector2 = info[2]
-	var per: int = info[4]
-	var side := Vector2(-dir.y, dir.x)
-	var row := mini(ahead / per, 2)
-	var at: Vector2 = info[3] + dir * (float(ahead % per) * LINE_GAP) + side * (float(row) * -0.65)
-	v._place = at - Vector2(v.position.x, v.position.z)
-	v._firm = true
-	v._face = atan2(-dir.x, -dir.y)
-
-
-## Which way a building's line runs from the cell its queue stands on: along
-## the path, the way it runs furthest.
-static func _line_of(b: Building, at: Vector3) -> Array:
-	var map := Game.map
-	var c := map.world_to_cell(at)
-	var key := b.get_instance_id()
-	var had = _lines.get(key)
-	if had != null and had[0] == map.changes and had[1] == c:
-		return had
-	var mid := Vector2((c.x + 0.5) * Game.CELL, (c.y + 0.5) * Game.CELL)
-	var best := Vector2(1.0, 0.0)
-	var most := -1
-	for dir: Vector2 in [Vector2(1, 0), Vector2(0, 1), Vector2(-1, 0), Vector2(0, -1)]:
-		var run := 0
-		while run < 6 and _plain(mid.x + dir.x * Game.CELL * (run + 1), mid.y + dir.y * Game.CELL * (run + 1)):
-			run += 1
-		if run > most:
-			most = run
-			best = dir
-	var side := Vector2(-best.y, best.x)
-	var per := maxi(3, int((most * Game.CELL + 1.4) / LINE_GAP))
-	var info := [map.changes, c, best, mid - best * 0.6 + side * 0.5, per]
-	_lines[key] = info
-	return info
+	for b in _changed:
+		if not is_instance_valid(b):
+			continue
+		_leaders.clear()
+		for v in b.queue:
+			if is_instance_valid(v):
+				_leaders.append(v._gid)
+		GuestDraw.kernel.line_order(_leaders)
+	_changed.clear()

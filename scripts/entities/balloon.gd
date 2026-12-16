@@ -239,7 +239,7 @@ func _board() -> void:
 	while riders.size() < capacity() and i < field.queue.size():
 		var v: Visitor = field.queue[i]
 		if not is_instance_valid(v) or v.dead or v.state != Visitor.S.QUEUE:
-			field.queue.remove_at(i)
+			field.remove_queued(i)
 			continue
 		# Guests who can't pay for everyone in the party let the next party go first.
 		if v.cash < field.price * v.party_size() and field.price > 0:

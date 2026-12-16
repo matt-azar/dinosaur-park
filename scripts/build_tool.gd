@@ -1327,7 +1327,7 @@ static func move_building(b: Building, origin: Vector2i, r := -1) -> void:
 	for v in Game.visitors.duplicate():
 		if is_instance_valid(v):
 			v.building_moved(b)
-	b.queue.clear()
+	b.clear_queue()
 	Game.building_moved.emit(b, from, from_rot)
 
 

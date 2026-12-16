@@ -72,7 +72,7 @@ const ROUTE_VER := 46    # _route_version
 const PX := 47       # where they were a tick ago: drawn between the two
 const PY := 48
 const PZ := 49
-# Where the crowd has them (Crowd.place), for the drawing.
+# Where the crowd has them (guests.zig placeGuest), for the drawing.
 const PLACEX := 50   # _place
 const PLACEZ := 51
 const FACE := 52     # _face (not a number: as simulated)
@@ -109,9 +109,10 @@ const WAITED := 2     # the wait is over: Visitor._wait_over
 const REROUTE := 4    # the paths changed under the route: Visitor._reroute
 const TREATED := 8    # a patient's time in the clinic is up
 const LOST := 16      # a patient in no state of a patient's: help is sent again
-## What `kernel.draw` answers.
-const CHOOSE_POSE := 32   # stopped: Visitor._pose_chosen
-const ASK_PLACE := 64     # time to ask the crowd where they stand: Crowd.place
+## Only the reference reports the two ordinary drawing operations.
+## The kernel resolves them before returning its list of scripted guests.
+const CHOOSE_POSE := 32
+const ASK_PLACE := 64
 const BY_SCRIPT := 128    # the script draws this one: Visitor._present
 const FAR := 256          # (with BY_SCRIPT) far from the camera: asked once in FAR_EVERY frames, for that many frames' time
 ## How seldom the script draws one of its own guests who is far from the camera.
@@ -127,7 +128,7 @@ const INSTANCE := 20
 const BLOB := 12
 
 ## The version of `GuestKernel` these scripts were written for.
-const KERNEL := 7
+const KERNEL := 8
 
 ## The lists of places the kernel keeps for guests' thoughts (`Visitor.look_about`,
 ## `kernel.set_points`, `kernel.near`).
@@ -151,6 +152,7 @@ static var alpha := 1.0
 ## park, so a row that still names an animal that is gone never turns to another.
 static var _eye_of := {}        # animal instance id -> slot
 static var _eyes: Array = []    # slot -> the animal
+static var _targets := PackedFloat32Array()
 static var _eyes_live := PackedInt32Array()   # the slots of those still about
 
 
@@ -167,6 +169,7 @@ static func reset() -> void:
 	_eye_of.clear()
 	_eyes.clear()
 	_eyes_live.clear()
+	_targets.clear()
 	kernel.clear_eyes()
 	kernel.index(0, 0.0, 0.0, 0.0)
 
@@ -237,6 +240,8 @@ static func eye_slot(d: Object) -> int:
 		slot = _eyes.size()
 		_eyes.append(d)
 		_eyes_live.append(slot)
+		_targets.append(NAN)
+		_targets.append(0.0)
 		_eye_of[key] = slot
 		var p: Vector3 = d.get("position")
 		kernel.set_eye(slot, p.x, p.z)
@@ -252,6 +257,7 @@ static func update_eyes() -> void:
 		var d: Variant = _eyes[slot]
 		if not is_instance_valid(d) or d.dead:
 			kernel.clear_eye(slot)
+			_targets[slot * 2] = NAN
 			_eyes[slot] = null
 			_eyes_live[k] = _eyes_live[_eyes_live.size() - 1]
 			_eyes_live.resize(_eyes_live.size() - 1)
@@ -259,6 +265,23 @@ static func update_eyes() -> void:
 		var p: Vector3 = d.position
 		kernel.set_eye(slot, p.x, p.z)
 		k += 1
+
+
+## Heads follow the eyes as of the guest tick. Poses and places at the rail
+## have always used positions after the animals move, later on the same tick.
+## Read them once per draw, including changes between ticks. Single guests
+## drawn in the same batch use that snapshot.
+static func watch_targets(refresh: bool) -> PackedFloat32Array:
+	if refresh:
+		for slot in _eyes_live:
+			var d: Variant = _eyes[slot]
+			if is_instance_valid(d) and not d.dead:
+				var p: Vector3 = d.position
+				_targets[slot * 2] = p.x
+				_targets[slot * 2 + 1] = p.z
+			else:
+				_targets[slot * 2] = NAN
+	return _targets
 
 
 ## The buffers for the guests in view: one a body type (`INSTANCE` floats a

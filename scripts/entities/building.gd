@@ -11,7 +11,8 @@ var origin := Vector2i.ZERO
 var size := Vector2i.ONE
 var rot := 0
 var customers := 0
-## Safari tour stations: guests waiting, and whether a usable track is attached.
+## Waiting parties at a stop, tour or balloon. Use the methods below to
+## change the order so the drawn line can be updated before the next frame.
 var queue: Array[Visitor] = []
 var tour_open := false
 ## Shops, tours, the museum and the resort: the player-set price, and how it is going.
@@ -59,6 +60,37 @@ var draw_id := -1
 static var _sign_mesh: ArrayMesh
 ## Built models by type (see _make_mesh).
 static var _models := {}
+
+
+func enqueue(v: Visitor) -> void:
+	queue.append(v)
+	Crowd.changed(self)
+
+
+func remove_queued(at: int) -> void:
+	var v: Variant = queue[at]
+	if is_instance_valid(v):
+		GuestDraw.kernel.leave_line(v._gid)
+	queue.remove_at(at)
+	Crowd.changed(self)
+
+
+func unqueue(v: Visitor) -> void:
+	var at := queue.find(v)
+	if at >= 0:
+		remove_queued(at)
+
+
+func _clear_ranks() -> void:
+	Crowd.forget(self)
+	for v in queue:
+		if is_instance_valid(v):
+			GuestDraw.kernel.leave_line(v._gid)
+
+
+func clear_queue() -> void:
+	_clear_ranks()
+	queue.clear()
 
 
 static func footprint(t: String, r: int) -> Vector2i:
@@ -160,11 +192,13 @@ func setup(t: String, o: Vector2i, r := 0, theme_key := VenueDesign.DEFAULT) -> 
 
 
 func _enter_tree() -> void:
+	Crowd.changed(self)
 	BuildingDraw.add(self)
 	Clutter.ground_changed(Rect2i(origin, size))
 
 
 func _exit_tree() -> void:
+	_clear_ranks()
 	BuildingDraw.remove(self)
 	Clutter.ground_changed(Rect2i(origin, size))
 
