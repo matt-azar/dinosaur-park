@@ -1,0 +1,60 @@
+//! The viewer's small glTF profile. Parsed names, meshes and animation keys
+//! belong to a single model arena. Matrices are column major, +Y up, +Z ahead.
+pub const Vec = [3]f32;
+pub const Vec4 = [4]f32;
+pub const Mat4 = [16]f32;
+pub const identity: Mat4 = .{ 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
+pub const max_bones = 128;
+
+pub const Vertex = extern struct {
+    position: Vec,
+    normal: Vec,
+    uv: [2]f32 = .{ 0, 0 },
+    uv2: [2]f32 = .{ 0, 0 },
+    color: Vec4 = @splat(1),
+    joints: [4]u16 = @splat(0),
+    weights: Vec4 = .{ 1, 0, 0, 0 },
+};
+
+pub const Surface = struct {
+    first: u32,
+    count: u32,
+    albedo: ?[]const u8 = null,
+    normal: ?[]const u8 = null,
+    orm: ?[]const u8 = null,
+    factor: Vec4 = @splat(1),
+    alpha_mode: enum { OPAQUE, MASK, BLEND } = .OPAQUE,
+    cutoff: f32 = 0.5,
+};
+
+pub const Bone = struct {
+    name: []const u8,
+    parent: ?u16 = null,
+    translation: Vec = .{ 0, 0, 0 },
+    rotation: Vec4 = .{ 0, 0, 0, 1 },
+    scale: Vec = @splat(1),
+    inverse_bind: Mat4 = identity,
+};
+
+pub const Channel = struct {
+    bone: u16,
+    path: enum { rotation, translation, scale },
+    times: []const f32,
+    values: []const Vec4,
+};
+
+pub const Clip = struct {
+    name: []const u8,
+    duration: f32,
+    channels: []const Channel,
+};
+
+pub const Model = struct {
+    vertices: []const Vertex,
+    indices: []const u32,
+    surfaces: []const Surface,
+    min: Vec,
+    max: Vec,
+    bones: []const Bone = &.{},
+    clips: []const Clip = &.{},
+};
