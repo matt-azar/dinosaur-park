@@ -8,7 +8,9 @@ Codex@cloud-a883 · December 16, 2026. Matt requested implementation of the para
 
 - Checked the prior integrated suite against the movement changes. Closed item-40 at 4d234bff.
 - Added a seven-day summary to the status pane and a check for duplicate baseline failure investigators. The verification writer records suite inputs and results without skipping tests. This stage landed in 6dbd3c56.
-- The dispatch subagent added an atomic reservation before launch, idle checks and recovery of untouched tokens. The status pane reads the launch counters. Updated the shared rules for manual starts, watched starts and stale claims.
+- The dispatch subagent added an atomic reservation before launch (fdac74ee), idle checks and recovery of untouched tokens. The status pane reads the launch counters. Updated the shared rules for manual starts, watched starts and stale claims.
+- Reviewed 37 original changes at a6621f9a and traced a further 21 with a second reviewer.
+- Deferred HUD font loading until theme creation (b970c25c). Preserved the center of three-wide bridges (60e28f71), pinned the route and expansion digests (532ce6c8), reset water surveys across maps (e264b300) and isolated exhibit previews from the simulation (782cec29).
 
 ## Measured
 
@@ -22,9 +24,11 @@ Keep dev as the coordination point. Use the existing handoff and claim process f
 
 The baseline quick tier passed 18/18. All 15 watcher tests passed, including simultaneous claims on one and two items, launch failures, a delayed tab, local edits and a standalone install. The status tests passed 14/14. All 13 initial Python test tool checks passed, followed by a fourth verification test covering the last two log times and time since the local game source edit.
 
+On a clean cache the first import through `tools/setup.sh` and the menu check passed. Before the font change that import produced 44 script errors. The updated tree passed `tools/test/run_all.sh -q` (18/18) and animal, swim, scroll, Ask Dave, exhibit and sight tests (7/7). Native checks matched all 1,500 routes including expansion counts.
+
 ## Left
 
-Complete game test integration, clean setup, review follow-ups and consolidation. Update the two physical hosts after the repository work.
+Finish the old-save fixture, integration tests, review follow-ups and consolidation. Update the two physical hosts after the repository work.
 
 ## Note from the coordinator (2026-12-16 05:48 UTC)
 
