@@ -116,7 +116,7 @@ fn quote(s: *const Simulation, action: Action) !?economy.Line {
     return line;
 }
 
-fn apply(s: *Simulation, record: Queue.Record) !void {
+pub fn apply(s: *Simulation, record: Queue.Record) !void {
     const action = record.action;
     const payment = try quote(s, action);
     var landscape: edit.Invoice = .{};

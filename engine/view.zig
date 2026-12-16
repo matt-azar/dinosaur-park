@@ -700,7 +700,7 @@ const Scene = struct {
         self.cursor = null;
     }
 
-    fn activate(self: *Scene, a: hud.Action) anyerror!bool {
+    pub fn activate(self: *Scene, a: hud.Action) anyerror!bool {
         const ui = &self.ui;
         const w = self.world;
         const settings = &ui.settings;
@@ -839,10 +839,13 @@ const Scene = struct {
             .account => |action| if (self.finances) |*panel| panel.act(action),
             .brush_size => |by| self.editor.adjust(by),
             .variant => |by| self.editor.variant(by),
-            .report, .advice, .paleo, .journal, .notices, .feedback, .dinosaurs => {
+            .dev => |action| @import("viewer/development.zig").activate(self, action) catch |err| ui.message(@import("viewer/development.zig").reason(err)),
+            .report, .advice, .paleo, .engineering, .goals, .journal, .notices, .feedback, .dinosaurs => {
                 const panel: hud.Panel = switch (a) {
                     .advice => .advice,
                     .paleo => .paleo,
+                    .engineering => .engineering,
+                    .goals => .goals,
                     .report => .report,
                     .feedback => .feedback,
                     .dinosaurs => .dinosaurs,
@@ -853,6 +856,7 @@ const Scene = struct {
                 const toggle = ui.panel != panel;
                 self.overviewMode();
                 ui.scroll = 0;
+                ui.dev.sale = null;
                 if (toggle) ui.panel = panel;
                 if (a == .journal or a == .notices) ui.unread = 0;
             },
@@ -1158,7 +1162,7 @@ const Scene = struct {
                     const by: i32 = if (y > 0) -1 else 1;
                     if (ui.browser.mode != .closed) {
                         files.act(self, if (y > 0) .previous else .next) catch |err| files.report(self, err);
-                    } else if (ui.menu == .controls or (ui.menu == null and (ui.panel == .journal or ui.panel == .notices or ui.panel == .dinosaurs) and self.underMouse() != null)) {
+                    } else if (ui.menu == .controls or (ui.menu == null and (ui.panel == .journal or ui.panel == .notices or ui.panel == .dinosaurs or ui.max_scroll != null) and self.underMouse() != null)) {
                         ui.rebinding = null;
                         ui.scrollBy(by);
                     } else if (ui.at_title) {
@@ -1728,6 +1732,22 @@ const Scene = struct {
         if (self.world.research.?.r.digs[0] == null) return error.DigMissing;
         try self.load();
         self.orbit = Orbit.home(self.world, self.orbit.extent);
+        try self.draw(true);
+        const preview = [_]struct { hud.Action, []const u8 }{
+            .{ .paleo, "species" },
+            .{ .{ .dev = .{ .tab = .studies } }, "studies" },
+            .{ .{ .dev = .{ .tab = .sites } }, "sites" },
+            .{ .{ .dev = .{ .tab = .advice } }, "paula" },
+            .{ .engineering, "engineering" },
+            .{ .goals, "goals" },
+            .{ .dinosaurs, "dinosaurs" },
+        };
+        for (preview) |step| {
+            try self.pressButton(step[0]);
+            try self.draw(true);
+            try self.screen(shot, step[1]);
+        }
+        try self.pressButton(.close);
         try self.draw(true);
         const summary = self.session.summary();
         const workers = self.world.population.?.registry.count(.staff);

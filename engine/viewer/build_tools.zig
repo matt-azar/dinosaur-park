@@ -86,6 +86,7 @@ pub const Tools = struct {
     count: usize = 0,
     index: usize = 0,
     species: usize = 0,
+    release_only: bool = false,
     turn: u8 = 0,
     mode: Mode = .build,
     selected: ?records.Entry = null,
@@ -116,6 +117,7 @@ pub const Tools = struct {
     pub fn cancel(self: *Tools) void {
         self.mode = if (self.count == 0) .hatch else .build;
         self.selected = null;
+        self.release_only = false;
         self.door = null;
         self.turn = 0;
         self.due = null;
@@ -213,7 +215,7 @@ pub const Tools = struct {
             },
             .hatch => {
                 const req = @import("../hatch.zig").Request{ .species = data.species[self.species].id, .x = x, .z = z };
-                if (world.buildings.waiting[self.species] > 0) {
+                if (self.release_only or world.buildings.waiting[self.species] > 0) {
                     try world.submit(.{ .release_hatchling = req });
                     self.due = null;
                 } else {

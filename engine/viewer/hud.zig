@@ -52,7 +52,7 @@ const Text = []const u8;
 const print = std.fmt.bufPrint;
 
 pub const Page = enum { game, graphics, settings, controls };
-pub const Panel = enum { none, journal, notices, advice, paleo, inspection, report, dinosaurs, feedback };
+pub const Panel = enum { none, journal, notices, advice, paleo, engineering, goals, inspection, report, dinosaurs, feedback };
 pub const TitleAction = enum { new, starter, showcase, resume_park, settings, credits, next, previous };
 pub const Action = union(enum) {
     title: TitleAction,
@@ -112,6 +112,9 @@ pub const Action = union(enum) {
     animal: usize,
     dinosaurs,
     paleo,
+    engineering,
+    goals,
+    dev: @import("development.zig").Action,
     feedback,
     notices,
     scale: f32,
@@ -143,6 +146,8 @@ pub const Ui = struct {
     mouse: Point = .{ -1, -1 },
     pressed: ?Action = null,
     panel: Panel = .none,
+    dev: @import("development.zig").State = .{},
+    max_scroll: ?usize = null,
     topic: u8 = 0,
     menu: ?Page = null,
     rebinding: ?usize = null,
@@ -155,7 +160,7 @@ pub const Ui = struct {
     hover_point: ?geo.Vec = null,
     from: ?geo.Vec = null,
     to: ?geo.Vec = null,
-    hits: [96]Hit = undefined,
+    hits: [384]Hit = undefined,
     used: usize = 0,
     map: minimap.Map = .{},
     journal: [48]events.Event = undefined,
@@ -173,7 +178,7 @@ pub const Ui = struct {
     }
     pub fn record(self: *Ui, event: events.Event) void {
         switch (event.kind) {
-            .rejected, .day, .completed, .hatched, .hatch_failed, .park_opened, .park_closed, .demolished, .urgent, .death, .overdrawn, .borrowed, .repaid, .staff_changed, .incubating, .relocated, .sold, .building_started, .work_done, .trip_blocked => {},
+            .dig_started, .dig_returned, .study_completed, .project_completed, .objective, .fossils_found, .genome_ready, .hatchling_ready, .hatchling_released, .campaign_ended, .storm_warning, .storm_started, .storm_passed, .lightning, .fence_damaged, .fence_broken, .breakdown, .animal_sick, .theft, .rescued, .emergency, .rejected, .day, .completed, .hatched, .hatch_failed, .park_opened, .park_closed, .demolished, .urgent, .death, .overdrawn, .borrowed, .repaid, .staff_changed, .incubating, .relocated, .sold, .building_started, .work_done, .trip_blocked => {},
             else => return,
         }
         self.journal[self.entries % self.journal.len] = event;
@@ -192,7 +197,7 @@ pub const Ui = struct {
     pub fn scrollBy(self: *Ui, delta: i32) void {
         const rows = if (self.menu == .controls) prefs.actions.len else if (self.panel == .dinosaurs) self.animal_count else @min(self.entries, self.journal.len);
         const visible: usize = if (self.menu == .controls) 8 else 7;
-        self.scroll = @intCast(std.math.clamp(@as(i64, @intCast(self.scroll)) + delta, 0, @as(i64, @intCast(rows -| visible))));
+        self.scroll = @intCast(std.math.clamp(@as(i64, @intCast(self.scroll)) + delta, 0, @as(i64, @intCast(self.max_scroll orelse (rows -| visible)))));
     }
 };
 
@@ -917,6 +922,7 @@ fn animalCard(c: Canvas, info: Info, id: u32, world: ?*Simulation, orbit: Orbit)
 
 pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, world: ?*Simulation, orbit: Orbit, tools: ?*const Tools) !void {
     ui.used = 0;
+    ui.max_scroll = null;
     if (width < 160 or height < 90) return;
     ui.scale = @min(ui.settings.scale, f(width) / 900, f(height) / 580);
     const c = Canvas{ .mesh = mesh, .width = f(width) / ui.scale, .height = f(height) / ui.scale, .ui = ui };
@@ -952,15 +958,18 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
                     .feedback => try @import("report.zig").feedback(c, w),
                     .report => try @import("report.zig").draw(c, w),
                     .inspection => try inspection(c.besideDock(), w),
-                    .journal, .notices, .advice, .paleo => try @import("advice.zig").draw(c.besideDock(), w),
+                    .paleo => try @import("paleo.zig").draw(c.besideDock(), w),
+                    .engineering => try @import("development.zig").jobs(c.besideDock(), w, .project),
+                    .goals => try @import("development.zig").goals(c.besideDock(), w),
+                    .journal, .notices, .advice => try @import("advice.zig").draw(c.besideDock(), w),
                 }
             }
             if (info.following) |id| if (ui.panel == .none) try animalCard(c.besideDock(), info, id, world, orbit);
         }
     }
     if (ui.remaining > 0) {
-        const y = if (ui.menu != null) c.height - 39 else @as(f32, 85);
-        const x = (c.width - 400) * 0.5;
+        const y = if (ui.menu != null) c.height - 39 else if (ui.panel != .none) c.height - 101 else @as(f32, 85);
+        const x = if (ui.panel != .none and c.width > 1050) c.width - 417 else (c.width - 400) * 0.5;
         try c.box(x, y, 400, 34, 8, teal);
         try c.centered(x, y + 10, 400, ui.notice[0..ui.notice_len], 13, paper);
     }
