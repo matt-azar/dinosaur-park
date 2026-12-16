@@ -61,7 +61,7 @@ fn post(s: *Simulation, d: *const records.Duty) !void {
                 .delivering => if (d.job.task != .rescue or d.job.order == 0 or d.seats != 0) return error.InvalidDispatch,
                 .idle => if (d.occupied()) return error.InvalidDispatch,
                 .returning => {
-                    if (d.job.order != 0 and (d.post.role != .medic or d.seats == 0)) return error.InvalidDispatch;
+                    if (d.job.order != 0 and ((d.post.role != .medic and d.post.role != .helicopter) or d.seats == 0)) return error.InvalidDispatch;
                     if (d.job.order == 0 and d.seats != 0) return error.InvalidDispatch;
                 },
                 else => return error.InvalidDispatch,
@@ -95,7 +95,8 @@ fn order(s: *Simulation, o: *const records.Order) !void {
     var carrier: ?Handle = null;
     if (o.worker) |h| {
         const d = &(s.ops.find(h) orelse return error.InvalidDispatch).duty;
-        if (d.post.role != role or d.job.order != o.id or d.job.task != o.work.task or d.job.lot != o.work.lot or
+        const flying = d.post.role == .helicopter and (o.work.task == .rescue or o.work.task == .medical);
+        if ((!flying and d.post.role != role) or d.job.order != o.id or d.job.task != o.work.task or d.job.lot != o.work.lot or
             !std.meta.eql(d.job.subject, o.work.subject) or d.job.cell < 0 or
             (d.phase == .outbound) == o.helped) return error.InvalidDispatch;
         if (d.phase == .returning) carrier = h;
@@ -156,6 +157,7 @@ pub fn validate(s: *Simulation) !void {
     for (s.ops.actors.items) |*a| {
         const d = &a.duty;
         try post(s, d);
+        if (!a.flight.valid(s, d)) return error.InvalidFlight;
         if (d.change) |c| {
             if (reg.get(c.person).?.vehicle) |h| {
                 commuters += 1;

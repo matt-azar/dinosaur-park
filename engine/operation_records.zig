@@ -111,6 +111,7 @@ pub const Duty = struct {
 
 pub const Actor = struct {
     duty: Duty,
+    flight: @import("dispatch_air.zig").Flight = .{},
     path: Path = .{},
     commute: Path = .{},
 
@@ -284,6 +285,40 @@ pub const Office = struct {
         return null;
     }
 
+    // Optional per-actor work survives roster sorting and a reused slot.
+    // Keep checkpoints compact by writing only nondefault records.
+    fn writeDetail(self: *const Office, w: *Writer, comptime magic: *const [4]u8, comptime field: []const u8) !void {
+        const T = @TypeOf(@field(@as(Actor, undefined), field));
+        var n: u32 = 0;
+        for (self.actors.items) |*a| n += @intFromBool(!std.meta.eql(@field(a, field), T{}));
+        if (n == 0) return;
+        try w.writeAll(magic);
+        try w.writeInt(u32, n, .little);
+        for (self.actors.items, 0..) |*a, i| {
+            const detail = @field(a, field);
+            if (std.meta.eql(detail, T{})) continue;
+            try w.writeInt(u32, @intCast(i), .little);
+            try codec.put(w, detail);
+        }
+    }
+
+    fn readDetail(self: *Office, r: *Reader, comptime magic: *const [4]u8, comptime field: []const u8) !void {
+        if (r.bufferedLen() < 4 or !std.mem.eql(u8, try r.peek(4), magic)) return;
+        r.toss(4);
+        const T = @TypeOf(@field(@as(Actor, undefined), field));
+        const count = try r.takeInt(u32, .little);
+        if (count == 0 or count > self.actors.items.len) return error.InvalidRoster;
+        var start: usize = 0;
+        for (0..count) |_| {
+            const i = try r.takeInt(u32, .little);
+            if (i < start or i >= self.actors.items.len) return error.InvalidRoster;
+            const detail = try codec.take(T, r);
+            if (std.meta.eql(detail, T{})) return error.InvalidRoster;
+            @field(self.actors.items[i], field) = detail;
+            start = i + 1;
+        }
+    }
+
     pub fn writeState(self: *const Office, w: *Writer) !void {
         try codec.put(w, self.stats);
         for (std.enums.values(payroll.Role)) |role| try codec.put(w, self.vacancies.get(role));
@@ -316,6 +351,7 @@ pub const Office = struct {
         }
         try self.services.write(w);
         try self.cases.write(w);
+        try self.writeDetail(w, "AIR1", "flight");
     }
 
     pub fn restore(a: Allocator, bytes: []const u8, registry: *entities.Registry, table: *const buildings.Table, tick: u64, version: u64) !Office {
@@ -438,6 +474,7 @@ pub const Office = struct {
             r.toss(4);
             try self.cases.read(a, &r, version);
         }
+        try self.readDetail(&r, "AIR1", "flight");
         if (r.bufferedLen() != 0) return error.InvalidOperationsLength;
         return self;
     }

@@ -11,6 +11,8 @@ Implemented patrol proximity and staffed-post coverage, theft charges and preven
 
 Added timed emergency causes, saved witnesses and assisted walks, treatment on site, transfer by buggy, failure and guest departure, and guard protection during escapes. Rangers reserve one patient per crew, prioritize escaped carnivores, other loose animals, sickness, requested sterilization and wild livestock. A closed enclosure without a gate blocks ground dispatch. Route motion calls the shared gate controller. A sleeping escapee can be escorted home when the enclosure is repaired and a gate is reachable.
 
+A helipad now supplies a rescue helicopter. The crew compares critical response times with the buggy, gives medical calls priority over unladen wildlife flights, transports the party to a clinic or the mainland and can recover a sleeping animal. Both kinds of flight survive a checkpoint. A medical emergency cancels a walk to a bus or a place in the queue without touching occupied buses. An immediate or untreated visitor fatality promotes any surviving partner and charges the catalog compensation once.
+
 ## Measured
 
 In the operations park, security prevented losses at both the souvenir shop and fossil museum. Removing the crew made those two losses cost $6,000 in total. The same park exposed a buggy stuck at a narrow path bend. The new dry-land route restored pickup.
@@ -27,6 +29,8 @@ The focused operation_test, staff_duties and vehicle_motion run passed all 42 en
 
 Ground emergency and gate checks passed, including treatment after losing clinic access and a gate reopening for a sick animal with a pending sterilization. The revised operations.sh selects a real bus boarding, clinic transport and safari from the event log. It passed with byte-identical checkpoints and event history in one-thread and interrupted eight-thread runs.
 
+A later flight and visitor pass completed 78 handovers, two tours, 286 boardings and the five requested jobs in the same interrupted replay. Cutting a road alone interrupted a real trip, released the family and restored service once rebuilt. A test fixture now resets and reloads the whole native map before resuming, preventing later grass cuts from leaking into earlier checkpoints.
+
 ## Left
 
-Rescue flights, outings and garage movement. Repeat the focused interrupted-journey replay after those changes.
+Off-duty outings and garage movement. Repeat the focused interrupted-journey replay after those changes.

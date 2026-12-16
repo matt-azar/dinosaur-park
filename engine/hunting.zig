@@ -39,7 +39,7 @@ pub fn spoil(p: *dinos.Plan, dt: f64, day: f64) void {
 
 /// In order of preference. A hunter remembers only a row number. Recheck
 /// the row and its ground on every step, including while it eats.
-const Kind = enum(u8) { dinosaur, livestock, alive };
+pub const Kind = enum(u8) { dinosaur, livestock, alive, quarry };
 pub const Target = struct {
     kind: Kind,
     row: usize,
@@ -49,7 +49,7 @@ pub const Target = struct {
     fleeing: bool,
 
     pub fn living(self: Target) bool {
-        return self.kind == .alive;
+        return self.kind == .alive or self.kind == .quarry;
     }
 
     pub fn distance(self: Target, d: *const an.Dino) f64 {
@@ -65,6 +65,7 @@ pub const Target = struct {
             .dinosaur => 6,
             .livestock => reach(d, p) + 2,
             .alive => reach(d, p) + 1.2,
+            .quarry => reach(d, p) + 1.8,
         };
         return self.distance(d) < limit and Ground.now().clear(d.x, d.z, self.x, self.z);
     }
@@ -72,8 +73,10 @@ pub const Target = struct {
     pub fn choose(self: Target, d: *an.Dino, p: *const dinos.Plan) void {
         forget(d);
         const id: f64 = @floatFromInt(self.row);
-        if (self.kind == .dinosaur) {
-            d.skip = id; // steer up to the carcass
+        if (self.kind == .dinosaur or self.kind == .quarry) {
+            d.skip = id;
+            if (self.living() and !self.fleeing and self.distance(d) > 10 + reach(d, p))
+                d.flags = @floatFromInt(@as(u32, @intFromFloat(d.flags)) | sp.STALKING);
             return;
         }
         d.target = id;
@@ -116,7 +119,7 @@ pub const Target = struct {
     }
 };
 
-fn lookup(batch: *Batch, row: usize, stock: bool, region: i32) ?Target {
+pub fn lookup(batch: *Batch, row: usize, stock: bool, region: i32) ?Target {
     const k = batch.kernel;
     const g = Ground.now();
     var kind: Kind = .dinosaur;
@@ -133,7 +136,14 @@ fn lookup(batch: *Batch, row: usize, stock: bool, region: i32) ?Target {
         fleeing = a.state == ST.ST_FLEE;
     } else {
         const other = k.dinoAt(@intCast(row)) orelse return null;
-        if (!other.has(sp.DEAD) or other.has(sp.CARRIED) or batch.plans[row].meat_kg <= gone) return null;
+        if (other.has(sp.CARRIED) or batch.plans[row].wild.airborne) return null;
+        if (other.has(sp.DEAD)) {
+            if (batch.plans[row].meat_kg <= gone) return null;
+        } else {
+            if (batch.ecology.species.len == 0) return null;
+            kind = .quarry;
+            fleeing = other.state == an.DS.DS_FLEE;
+        }
         x = other.x;
         z = other.z;
     }
@@ -149,6 +159,7 @@ pub fn current(batch: *Batch, d: *const an.Dino, region: i32) ?Target {
 }
 
 pub fn nearest(batch: *Batch, d: *const an.Dino, p: *const dinos.Plan, region: i32) ?Target {
+    if (batch.ecology.species.len != 0) return @import("hunting_select.zig").pick(batch, d, p, region);
     var best: ?Target = null;
     var distance = std.math.inf(f64);
     var near = batch.kernel.index.near(d.x, d.z, search_reach);
@@ -257,14 +268,15 @@ pub fn supply(batch: *Batch, tick: u64, dt: f64) !u64 {
     return released;
 }
 
-const Herd = struct {
+const routines = @import("stock_routine.zig");
+pub const Herd = struct {
     batch: *Batch,
     searches: usize = 16,
 
     // headFor and the stride each request a plan when a straight line
     // closes. Take the same cell route as the dinosaurs, then let stock
     // steering cut the safe corners.
-    fn plan(self: *Herd, id: usize, a: *an.Stock) !void {
+    pub fn plan(self: *Herd, id: usize, a: *an.Stock) !void {
         const k = self.batch.kernel;
         const g = Ground.now();
         if (self.searches == 0 or !k.ok(a, a.x, a.z) or !k.ok(a, a.goal_x, a.goal_z)) return k.giveUp(id, a);
@@ -280,7 +292,7 @@ const Herd = struct {
         _ = k.setRoute(id, a, ids);
     }
 
-    fn go(self: *Herd, id: usize, a: *an.Stock, x: f64, z: f64, trot: bool, next: u32) !bool {
+    pub fn go(self: *Herd, id: usize, a: *an.Stock, x: f64, z: f64, trot: bool, next: u32) !bool {
         const result = self.batch.kernel.headFor(id, a, x, z, trot);
         if (result == 0) return false;
         if (result == 2) try self.plan(id, a);
@@ -304,8 +316,13 @@ const Herd = struct {
         if (flags & (RF.RF_OLD | RF.RF_DIED) != 0)
             return perish(self.batch, id, a, flags & RF.RF_DIED != 0 and flags & RF.RF_DIED_THIRST == 0);
         if (a.has(SF.SF_CONTROLLED)) return;
-        // A pig can be offered a stand against a smaller predator. Here
-        // it flees too, using the very same threat and alarm as the goat.
+        const sim = self.batch.ecology.species.len != 0;
+        if (sim) {
+            const data = &self.batch.stock.social[id];
+            data.tussle_cool = @max(0, data.tussle_cool - dt);
+            data.wallow_cool = @max(0, data.wallow_cool - dt);
+            if (try routines.defend(self, id, a, rec, dt)) return;
+        }
         if (flags & RF.RF_HUNTER != 0) {
             a.threat_x = rec[@backingInt(an.Rec.R_HUNTER_X)];
             a.threat_z = rec[@backingInt(an.Rec.R_HUNTER_Z)];
@@ -319,7 +336,8 @@ const Herd = struct {
             return k.giveUp(id, a);
         }
         if (a.state == ST.ST_FLEE) a.state = ST.ST_GRAZE;
-        if ((a.thirst > 0.55 or a.state == ST.ST_DRINK) and flags & RF.RF_BY_WATER != 0) {
+        if (sim and try routines.follow(self, id, a)) return;
+        if ((a.thirst > @as(f64, if (sim) 0.3 else 0.55) or a.state == ST.ST_DRINK) and flags & RF.RF_BY_WATER != 0) {
             k.giveUp(id, a);
             a.put(SF.SF_HEAD_DOWN, true);
             a.thirst = @max(0, a.thirst - dt / k.tune.Stock_DRINK_TIME);
@@ -347,16 +365,18 @@ const Herd = struct {
             if (act & ACT.ACT_PLAN != 0) try self.plan(id, a);
             if (act != ACT.ACT_NONE) return;
         }
+        if (sim and try routines.rejoin(self, id, a, flags, dt)) return;
         if (a.has(SF.SF_GOAL)) return;
         if (flags & RF.RF_CROWDED != 0) {
             const act = k.makeRoom(id, a);
             if (act & ACT.ACT_PLAN != 0) try self.plan(id, a);
             if (act & ACT.ACT_MASK == ACT.ACT_MOVED) return;
         }
+        var rng = park.rng.at(park.world.get().seed, @intFromFloat(a.number), tick, 0x68657264);
+        if (sim and try routines.leisure(self, id, a, flags, &rng, dt, tick)) return;
         a.state = ST.ST_GRAZE;
         a.put(SF.SF_HEAD_DOWN, true);
         const bare = k.eat(a, dt / k.tune.Game_DAY_LENGTH) >= 2;
-        var rng = park.rng.at(park.world.get().seed, @intFromFloat(a.number), tick, 0x68657264);
         const hungry = bare and a.hunger > 0.4;
         if (!hungry and rng.float() > 0.1) return;
         const reach: f64 = if (hungry) 16 else 4;

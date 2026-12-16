@@ -142,6 +142,17 @@ pub fn drop(s: *Simulation, a: *const Actor) !void {
     const m = &park.world.get().map;
     if (wildlife.unload(s, h, walk.cell(m, e))) return;
     const o = s.ops.request(d.job.order) orelse return error.InvalidDispatch;
-    if (wildlife.unload(s, h, o.work.cell) or wildlife.unload(s, h, d.base)) return;
+    if (wildlife.unload(s, h, o.work.cell) or wildlife.unload(s, h, d.job.cell) or wildlife.unload(s, h, d.base)) return;
+    // A landscape edit may have flooded the pickup spot while the animal
+    // was in the air. Cover the remaining island with the same 12-cell
+    // landing search, preserving its clearance and ground checks.
+    var z: i64 = 0;
+    while (z < m.n) : (z += 24) {
+        var x: i64 = 0;
+        while (x < m.n) : (x += 24) {
+            const tile = m.index(@min(x + 12, m.n - 1), @min(z + 12, m.n - 1));
+            if (wildlife.unload(s, h, @intCast(tile))) return;
+        }
+    }
     return error.NoSafeLanding;
 }

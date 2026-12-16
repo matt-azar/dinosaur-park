@@ -16,6 +16,7 @@ const people = @import("visitor_people.zig");
 const economy = @import("economy.zig");
 const ranger = @import("dispatch_ranger.zig");
 const wildlife = @import("wildlife.zig");
+const air = @import("dispatch_air.zig");
 const medical = @import("dispatch_medical.zig");
 const security = @import("staff_security.zig");
 const HZ = @import("clock.zig").HZ;
@@ -30,7 +31,7 @@ pub fn team(task: records.Task) ?Role {
     };
 }
 
-fn charge(s: *Simulation, amount: u32, compensation: bool) !void {
+pub fn charge(s: *Simulation, amount: u32, compensation: bool) !void {
     if (amount == 0) return;
     const bill = &s.economy.?;
     const line = economy.Line{ .category = if (compensation) .compensation else .staff_work, .amount = amount };
@@ -107,6 +108,11 @@ fn send(s: *Simulation, o: *Order) !void {
             nearest = a;
         }
     }
+    if (air.nearest(s, o, at, if (nearest != null) best else null)) |heli| {
+        air.begin(s, heli, o, tile);
+        assign(s, o, heli, tile);
+        return;
+    }
     const a = nearest orelse return;
     const d = &a.duty;
     if (!try path(s, a, tile)) {
@@ -130,6 +136,7 @@ fn assign(s: *Simulation, o: *Order, a: *Actor, tile: i32) void {
 }
 
 fn returnHome(s: *Simulation, a: *Actor) !void {
+    if (a.duty.post.role == .helicopter) return air.returnHome(s, a);
     const d = &a.duty;
     d.job = .{};
     const e = s.population.?.registry.get(d.person).?;
@@ -305,7 +312,21 @@ fn retrieve(s: *Simulation, a: *Actor) !void {
     const home = wildlife.homeCell(s, h) orelse return;
     const e = s.population.?.registry.get(d.person).?;
     const from = walk.cell(&park.world.get().map, e);
-    if (!ranger.reachable(from, home) or !try path(s, a, home)) return;
+    if (!ranger.reachable(from, home) or !try path(s, a, home)) {
+        // A jeep can guard an escapee but cannot carry it through a
+        // closed fence. Pass the same reservation to an air crew.
+        const o = s.ops.request(d.job.order).?;
+        const tile = walk.cell(&park.world.get().map, s.population.?.registry.get(h).?);
+        if (tile < 0) return;
+        const point = walk.center(&park.world.get().map, tile);
+        if (air.nearest(s, o, point, null)) |heli| {
+            try returnHome(s, a);
+            o.helped = false;
+            air.begin(s, heli, o, tile);
+            assign(s, o, heli, tile);
+        }
+        return;
+    }
     if (!wildlife.load(s, h)) return conclude(s, d.job.order, false);
     d.job.cell = home;
     d.phase = .delivering;
@@ -360,6 +381,19 @@ fn arrive(s: *Simulation, a: *Actor) !void {
 
 pub fn tick(s: *Simulation, a: *Actor) !void {
     const d = &a.duty;
+    if (d.post.role == .helicopter) {
+        switch (try air.tick(s, a)) {
+            .moving => {},
+            .success => try conclude(s, d.job.order, true),
+            .interrupted => try conclude(s, d.job.order, false),
+            .landed => {
+                a.flight = .{};
+                d.trips +|= 1;
+                idle(s, a);
+            },
+        }
+        return;
+    }
     switch (d.phase) {
         .idle => return,
         .working => {
@@ -507,7 +541,7 @@ fn rangers(s: *Simulation) !void {
             }
             continue;
         }
-        if (d.post.role != .ranger) continue;
+        if (d.post.role != .ranger and d.post.role != .helicopter) continue;
         if (office.orders.items.len >= records.max_orders or office.stats.next_order == std.math.maxInt(u32)) break;
         if (!@import("vehicle_motion.zig").canPullOut(&s.population.?.registry, d.person)) continue;
         const id = try ranger.next(s, a) orelse continue;

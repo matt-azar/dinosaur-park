@@ -116,6 +116,55 @@ pub const Cases = struct {
     }
 };
 
+// A group approaching or waiting at the bus stop is still on foot.
+// An occupied vehicle or a party already under care owns its passengers.
+pub fn reachable(s: *const Simulation, p: *const Party) bool {
+    return switch (p.phase) {
+        .leaving, .stranded, .walking, .choosing, .queuing => true,
+        .transit => for (s.ops.rides.items) |ride| {
+            if (ride.party == p.id) break ride.carrier == null;
+        } else false,
+        else => false,
+    };
+}
+
+pub fn interruptTrip(s: *Simulation, p: *const Party) void {
+    if (p.phase != .transit) return;
+    for (s.ops.rides.items, 0..) |ride, i| {
+        if (ride.party != p.id) continue;
+        std.debug.assert(ride.carrier == null);
+        _ = s.ops.rides.orderedRemove(i);
+        return;
+    }
+}
+
+fn lost(s: *Simulation, p: *Party, subject: Handle) !void {
+    // Game.visitor_killed. The family retains its purse and a surviving
+    // follower becomes the new leader. Never reuse a saved slot as proof
+    // that the guest is still the same person.
+    try @import("dispatch.zig").charge(s, s.catalog.?.data().settings.death_compensation, true);
+    interruptTrip(s, p);
+    p.through = @max(p.joined + 1, s.time.tick);
+    people.incident(s, subject, .death);
+    people.rate(s, p);
+    @import("visitor_service.zig").idle(s, p, HZ);
+    if (!try s.population.?.remove(&s.visitors, subject)) return error.MissingGuest;
+    people.detached(s, subject);
+    s.ops.services.totals.lost += 1;
+    s.events.emit(.{ .kind = .death, .tick = s.time.tick, .subject = subject, .detail = "mauled" });
+}
+
+pub fn fatality(s: *Simulation, subject: Handle) !bool {
+    if (subject.kind != .guest or !s.population.?.registry.contains(subject)) return false;
+    for (s.visits.parties.items) |*p| {
+        if (p.idAt(subject) == null or !reachable(s, p)) continue;
+        try lost(s, p, subject);
+        s.ops.stats.cases += 1;
+        return true;
+    }
+    return false;
+}
+
 pub fn open(s: *Simulation, id: u32, h: Handle, cause: Cause) !void {
     const reg = &s.population.?.registry;
     const guest = reg.get(h).?;
@@ -153,7 +202,7 @@ pub fn monitor(s: *Simulation) !void {
     const now = s.time.tick % day;
     const hot = s.forecast != null and s.forecast.?.kind == .clear and now * 100 > day * 35 and now * 100 < day * 70;
     for (s.visits.parties.items) |*p| {
-        if (p.phase != .walking and p.phase != .choosing and p.phase != .queuing) continue;
+        if (!reachable(s, p)) continue;
         for (p.people()) |member| {
             const row = member.row(&s.visitors);
             const thirsty = row[park.guests.THIRST] > 0.85;
@@ -263,9 +312,9 @@ pub fn release(s: *Simulation, o: *Order, success: bool) !void {
         if (airborne) totals.flown += 1 else if (case.visit.clinic != 0) totals.walked += 1 else if (case.visit.on_foot or !case.visit.cause.critical()) totals.onsite += 1;
         s.events.emit(.{ .kind = .rescued, .tick = s.time.tick, .subject = subject, .value = o.id, .detail = if (airborne) "air" else if (case.visit.clinic != 0) "walk_in" else if (case.visit.on_foot) "on_foot" else "medic" });
         people.incident(s, subject, .treated);
-    } else {
-        people.incident(s, subject, if (death) .death else .no_help);
-        if (death) totals.lost += 1 else totals.evacuated += 1;
+    } else if (!death) {
+        people.incident(s, subject, .no_help);
+        totals.evacuated += 1;
     }
     for (p.people()) |*member| {
         const row = member.row(&s.visitors);
@@ -275,12 +324,11 @@ pub fn release(s: *Simulation, o: *Order, success: bool) !void {
             row[park.guests.THIRST] = 0;
         } else member.mood.refuse(.first_aid);
     }
-    if (!success or airborne or (case.visit.cause.critical() and !case.visit.on_foot)) p.through = s.time.tick;
-    @import("visitor_service.zig").idle(s, p, HZ);
     if (death) {
-        people.rate(s, p);
-        if (!try s.population.?.remove(&s.visitors, subject)) return error.MissingGuest;
-        people.detached(s, subject);
+        try lost(s, p, subject);
+    } else {
+        if (!success or airborne or (case.visit.cause.critical() and !case.visit.on_foot)) p.through = @max(p.joined + 1, s.time.tick);
+        @import("visitor_service.zig").idle(s, p, HZ);
     }
     s.ops.cases.remove(s.allocator, o.id);
 }

@@ -132,6 +132,10 @@ pub const Bio = struct {
     airborne: bool = false,
     foray: i32 = -1,
     kills: u32 = 0,
+    pursuit: i32 = -1,
+    raid: u32 = 0,
+    challenged: u64 = 0,
+    called: u64 = 0,
     killed_tick: u64 = 0,
     kill_x: f64 = 0,
     kill_z: f64 = 0,
@@ -145,7 +149,7 @@ pub const Bio = struct {
     fn check(self: *const Bio, limit: usize) !void {
         if (!self.manual.valid() or self.name_len > self.name.len or !validName(self.label()) or
             !self.gene(1).valid() or self.genome < 0 or self.genome > 1 or self.comfort < 0 or self.comfort > 1 or
-            self.feeder_coverage < 0 or self.feeder_coverage > 1 or self.food_cell < -1 or self.food_cell >= limit or
+            self.pursuit < -1 or self.pursuit >= limit or self.feeder_coverage < 0 or self.feeder_coverage > 1 or self.food_cell < -1 or self.food_cell >= limit or
             (self.food != .none and self.food_cell < 0) or self.group_size == 0 or self.ease < 0 or self.ease > 1 or @abs(self.center_x) > 8192 or @abs(self.center_z) > 8192 or
             self.breed_days < 0 or self.breed_days > 1e6 or self.foray < -1 or self.foray >= limit or
             @abs(self.kill_x) > 8192 or @abs(self.kill_z) > 8192 or (self.sterile and self.spay_wanted)) return error.InvalidAnimalRecord;
@@ -216,6 +220,8 @@ pub const State = struct {
     /// A borrowed view of this park's immutable definitions, refreshed
     /// before each tick. Captured oracle scenes have no catalog.
     species: []const Species = &.{},
+    totals: [256]u16 = @splat(0),
+    stock_total: u16 = 0,
     deaths: u64 = 0,
     kills: u64 = 0,
     storm: bool = false,

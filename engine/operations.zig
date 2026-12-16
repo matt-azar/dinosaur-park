@@ -10,6 +10,7 @@ const Simulation = @import("simulation.zig").Simulation;
 const Handle = records.Handle;
 const medical = @import("dispatch_medical.zig");
 pub const emergency = medical.emergency;
+pub const fatality = medical.fatality;
 const services = @import("services.zig");
 const HZ = @import("clock.zig").HZ;
 
@@ -124,7 +125,7 @@ pub fn requestAs(s: *Simulation, req: Dispatch, cause: medical.Cause) !u32 {
                 if (subject.kind != .guest) return error.InvalidDispatch;
                 for (s.visits.parties.items) |*p| {
                     if (p.idAt(subject) == null) continue;
-                    if (p.phase != .walking and p.phase != .choosing and p.phase != .queuing) return error.PatientUnavailable;
+                    if (!medical.reachable(s, p)) return error.PatientUnavailable;
                     party = p.id;
                     break;
                 }
@@ -159,6 +160,7 @@ pub fn requestAs(s: *Simulation, req: Dispatch, cause: medical.Cause) !u32 {
         office.stats.cases += 1;
         for (s.visits.parties.items) |*p| {
             if (p.id != party) continue;
+            medical.interruptTrip(s, p);
             p.phase = .assisted;
             p.due = now + limit;
             @import("visitor_people.zig").mode(s, p, park.guests.S_PAUSE, @floatFromInt(limit / HZ), false);
@@ -219,6 +221,9 @@ pub fn inspect(s: *const Simulation, out: *std.Io.Writer) !void {
     }
     for (office.actors.items) |*a| {
         const d = &a.duty;
+        if (d.post.role == .helicopter) try out.print("FLIGHT lot={d} stage={s} destination={s} cell={d} clinic={d}\n", .{
+            d.post.lot, @tagName(a.flight.stage), @tagName(a.flight.landing), a.flight.goal, a.flight.clinic,
+        });
         try out.print("POST lot={d} position={d} role={s} home={d} kind={s} slot={d} generation={d} shift={d} relief={} phase={s} task={s} job={d} seats={d} stop={d} trips={d} jobs={d} meters={d:.2}\n", .{
             d.post.lot, d.post.slot, @tagName(d.post.role), d.post.home, @tagName(d.person.kind), d.person.index, d.person.generation, d.shift, d.change != null, @tagName(d.phase), @tagName(d.job.task), d.job.order, d.seats, d.stop, d.trips, d.finished, d.distance,
         });

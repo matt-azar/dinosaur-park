@@ -1,5 +1,5 @@
 //! One stable position per person on the payroll. Two shifts share the
-//! wage and bed of a post. Each clinic supplies its own fixed-salary medic.
+//! wage and bed of a post. Clinics and helipads supply fixed-salary crews.
 const std = @import("std");
 const rng = @import("park").rng;
 const catalog = @import("catalog.zig");
@@ -15,7 +15,7 @@ pub const Post = struct {
     lot: u32,
     slot: u8,
     role: entities.Role,
-    job: ?payroll.Role, // null for a medic
+    job: ?payroll.Role, // null for emergency crews
     home: u32 = 0, // lodge or resort lot, zero if commuting or outside housing
 
     pub fn key(self: Post) u64 {
@@ -24,7 +24,7 @@ pub const Post = struct {
 
     pub fn kind(self: Post) entities.Kind {
         return switch (self.role) {
-            .ranger, .maintenance, .tour, .bus, .medic, .security => .vehicle,
+            .ranger, .maintenance, .tour, .bus, .medic, .helicopter, .security => .vehicle,
             .cleaner, .gardener, .surveyor, .guard, .manager, .paleontologist => .staff,
             else => unreachable,
         };
@@ -103,7 +103,7 @@ const Group = enum {
             .surveyor => .surveyors,
             .guard => .guards,
             .security => .carts,
-            .medic => .medics,
+            .medic, .helicopter => .medics,
             else => unreachable,
         };
     }
@@ -121,7 +121,7 @@ pub fn list(a: std.mem.Allocator, data: *const catalog.Data, rows: []const recor
         const b = row.definition(data);
         if (guests > b.rooms or (guests > 0 and row.ready > tick)) return error.InvalidGuestRooms;
         booked += guests;
-        if (row.ready <= tick and b.kind == .clinic) medics += 1;
+        if (row.ready <= tick and (b.kind == .clinic or b.kind == .helipad)) medics += 1;
     }
     const bill = payroll.estimateWith(data, rows, tick, 0, booked, vacancies);
     const posts = try a.alloc(Post, bill.employees + medics);
@@ -152,9 +152,9 @@ pub fn list(a: std.mem.Allocator, data: *const catalog.Data, rows: []const recor
     for (rows) |row| {
         if (row.ready > tick) continue;
         const kind = row.definition(data).kind;
-        if (kind == .clinic) {
+        if (kind == .clinic or kind == .helipad) {
             const index = next.getPtr(.medics);
-            posts[index.*] = .{ .lot = row.id, .slot = 0, .role = .medic, .job = null };
+            posts[index.*] = .{ .lot = row.id, .slot = 0, .role = if (kind == .clinic) .medic else .helicopter, .job = null };
             index.* += 1;
             continue;
         }
@@ -205,7 +205,7 @@ fn buildings(data: *const catalog.Data, comptime names: []const []const u8) ![na
     return rows;
 }
 
-test "working positions include one paleontologist, both guards and every clinic's fixed-salary medic" {
+test "working positions include one paleontologist, both guards and fixed-salary emergency crews" {
     var c = try catalog.Catalog.defaults(t.allocator);
     defer c.deinit();
     const d = c.data();
@@ -220,11 +220,11 @@ test "working positions include one paleontologist, both guards and every clinic
     const posts = try list(t.allocator, d, &rows, 15, &.{}, unfilled);
     defer t.allocator.free(posts);
     const bill = payroll.estimateWith(d, &rows, 15, 0, 0, unfilled);
-    try t.expectEqual(bill.employees + 2, posts.len);
+    try t.expectEqual(bill.employees + 3, posts.len);
     const roles = [_]entities.Role{
-        .manager, .paleontologist, .tour,     .ranger,   .ranger,   .maintenance, .maintenance, .bus,   .bus,
-        .cleaner, .cleaner,        .gardener, .gardener, .surveyor, .surveyor,    .guard,       .guard, .security,
-        .medic,   .medic,
+        .manager, .paleontologist, .tour,       .ranger,   .ranger,   .maintenance, .maintenance, .bus,   .bus,
+        .cleaner, .cleaner,        .gardener,   .gardener, .surveyor, .surveyor,    .guard,       .guard, .security,
+        .medic,   .medic,          .helicopter,
     };
     try t.expectEqual(roles.len, posts.len);
     var wages: u64 = 0;
@@ -232,13 +232,13 @@ test "working positions include one paleontologist, both guards and every clinic
     for (posts, roles, 0..) |p, role, i| {
         try t.expectEqual(role, p.role);
         try t.expectEqual(0, p.home);
-        try t.expectEqual(i >= 2 and role != .medic, p.rotates());
+        try t.expectEqual(i >= 2 and role != .medic and role != .helicopter, p.rotates());
         try t.expectEqual(if (@backingInt(role) > @backingInt(entities.Role.commuter)) entities.Kind.vehicle else .staff, p.kind());
         for (posts[0..i]) |prior| try t.expect(p.key() != prior.key());
         if (p.job) |job| {
             wages += job.wage(d);
             actual.getPtr(job).* += 1;
-        } else try t.expectEqual(.medic, p.role);
+        } else try t.expect(p.role == .medic or p.role == .helicopter);
     }
     try t.expectEqualDeep(bill.filled, actual);
     try t.expectEqual(bill.crew_wages, wages);

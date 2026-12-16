@@ -140,15 +140,15 @@ pub fn refresh(s: *Simulation) !void {
     state.results.shrinkRetainingCapacity(n);
     state.surveying = 0;
     state.cleaning = 0;
-    var count: usize = 0;
+    var guards: usize = 0;
     for (s.ops.actors.items) |*a| switch (a.duty.post.role) {
-        .guard, .security => count += 1,
+        .guard, .security => guards += 1,
         .surveyor => state.surveying += 1,
         .cleaner => state.cleaning += 1,
         else => {},
     };
-    try state.patrols.ensureTotalCapacity(s.allocator, count);
-    if (count != 0 and state.bins.len == 0) {
+    try state.patrols.ensureTotalCapacity(s.allocator, guards);
+    if (guards != 0 and state.bins.len == 0) {
         const m = &park.world.get().map;
         state.side = @intFromFloat(@ceil(@as(f64, @floatFromInt(m.n)) * m.cellSize() / bucket));
         state.bins = try s.allocator.alloc(i32, state.side * state.side);
@@ -198,11 +198,20 @@ pub fn protected(s: *const Simulation, cell: i32) bool {
     return guardNear(s, at.x, at.z, 12);
 }
 
+// Immediate inspection after loading precedes the first roster sync.
+fn staffCount(s: *const Simulation, role: @import("entities.zig").Role) u32 {
+    var n: u32 = 0;
+    for (s.ops.actors.items) |*a| n += @intFromBool(a.duty.post.role == role);
+    return n;
+}
+
 pub fn surveyors(s: *const Simulation) u32 {
+    if (s.ops.built_for == null) return staffCount(s, .surveyor);
     return s.ops.services.surveying;
 }
 
 pub fn cleaners(s: *const Simulation) u32 {
+    if (s.ops.built_for == null) return staffCount(s, .cleaner);
     return s.ops.services.cleaning;
 }
 

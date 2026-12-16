@@ -454,3 +454,19 @@ test "visible kill reactions differ by taste and a closed sight line gives none"
     try t.expect(s.visits.feedback.note(p.members[1].handle.index).upset);
     try f.check();
 }
+
+test "one death supplies four safety reviews and a single ticket" {
+    var f = try Fixture.init();
+    defer f.deinit();
+    const s = &f.s;
+    const guest = s.visits.parties.items[0].members[0];
+    people.incident(s, guest.handle, .death);
+    try s.submit(.{ .remove = guest.handle });
+    const recent = s.visits.feedback.summary();
+    try t.expectEqual(4, recent.count);
+    try t.expectEqual(4, recent.said(.death));
+    try t.expectEqual(1, recent.persons());
+    try t.expectEqual(1, s.visits.stats.departures);
+    try t.expectEqual(guest.ticket, recent.visitor_spend + recent.local_spend);
+    try f.check();
+}

@@ -32,6 +32,16 @@ const Park = struct {
     }
 };
 
+// Simulations borrow the native world. Load it again as the real host
+// does, so a second run cannot read the first run's later grass cuts.
+fn resumePark(s: *sim.Simulation, saved: []const u8) !void {
+    const input = try Capture.parse(saved);
+    s.deinit();
+    park.world.reset();
+    try sim.loadMap(input, t.allocator);
+    s.* = try sim.Simulation.init(input, t.allocator);
+}
+
 test "operations staff reductions affect one post, wage and bed and preserve other people" {
     var f = try Park.init();
     defer f.deinit();
@@ -110,8 +120,7 @@ test "operations validate both sides of a rescue, then treat on site after losin
     var f = try Park.init();
     defer f.deinit();
     const s = &f.s;
-    while (s.time.tick < 2055) try s.step();
-    const leader = s.visits.parties.items[0].leader();
+    const leader = try firstCouple(s);
     const other = s.visits.parties.items[0].members[1].handle;
     try s.submit(.{ .dispatch = .{ .task = .medical, .subject = leader } });
     try t.expectError(error.AssignedResident, s.submit(.{ .remove = leader }));
@@ -193,8 +202,7 @@ test "wear and closure survive a restart and contractors charge for the complete
     s.buildings.rows.items[s.buildings.index(7).?].broken = true;
     const saved = try s.checkpoint(t.allocator);
     defer t.allocator.free(saved);
-    s.deinit();
-    s.* = try sim.Simulation.init(try Capture.parse(saved), t.allocator);
+    try resumePark(s, saved);
     try t.expectEqual(100, s.buildings.get(6).?.wear);
     const cash = s.economy.?.cash;
     s.economy.?.cash = 1199;
@@ -237,8 +245,7 @@ test "a workshop closes a breach before a shop repair, across a save, and bills 
 
     const saved = try s.checkpoint(t.allocator);
     defer t.allocator.free(saved);
-    s.deinit();
-    s.* = try sim.Simulation.init(try Capture.parse(saved), t.allocator);
+    try resumePark(s, saved);
     try t.expect(fence.needed(s, edge));
     while (!s.ops.repairing(6) and s.time.tick < 2400) try s.step();
     try t.expectError(error.AlreadyDispatched, s.submit(.{ .contract = 6 }));
@@ -279,8 +286,7 @@ test "security prevents theft on a staffed round and books each uncovered loss o
     try t.expectEqual(2, s.ops.services.totals.thefts);
     const saved = try s.checkpoint(t.allocator);
     defer t.allocator.free(saved);
-    s.deinit();
-    s.* = try sim.Simulation.init(try Capture.parse(saved), t.allocator);
+    try resumePark(s, saved);
     try t.expectEqual(6000, s.ops.services.totals.losses);
     try t.expectEqual(2, s.ops.services.results.items[0].kept);
     s.ops.services.totals.losses -= 1;
@@ -332,8 +338,7 @@ test "landscapers share a shed, cut separate blocks and keep the growing clock t
     try t.expectEqual(graph, s.input.graph_version);
     const saved = try s.checkpoint(t.allocator);
     defer t.allocator.free(saved);
-    s.deinit();
-    s.* = try sim.Simulation.init(try Capture.parse(saved), t.allocator);
+    try resumePark(s, saved);
     try t.expectEqual(length, services.grassLength(s, cell));
     try t.expect(!services.dirtyGarden(s, cell));
     const day = economy.dayTicks(s.catalog.?.data());
@@ -378,8 +383,7 @@ test "rangers wait for a gate, cure before sterilizing, and resume the procedure
     try t.expect(s.time.tick < 3600);
     const saved = try s.checkpoint(t.allocator);
     defer t.allocator.free(saved);
-    s.deinit();
-    s.* = try sim.Simulation.init(try Capture.parse(saved), t.allocator);
+    try resumePark(s, saved);
     while (s.time.tick < 3950 and s.ops.services.totals.sterilized == 0) try s.step();
     try t.expectEqual(1, s.ops.services.totals.sterilized);
     try t.expectEqual(fee, s.ops.services.totals.spay_cost);
@@ -415,11 +419,148 @@ test "a minor case walks to the clinic with witnesses and resumes without occupy
     try t.expectEqual(.idle, s.ops.at(19, 0).?.duty.phase);
     const saved = try s.checkpoint(t.allocator);
     defer t.allocator.free(saved);
-    s.deinit();
-    s.* = try sim.Simulation.init(try Capture.parse(saved), t.allocator);
+    try resumePark(s, saved);
     for (0..16 * @import("clock.zig").HZ) |_| try s.step();
     try t.expectEqual(1, s.ops.services.totals.walked);
     try t.expectEqual(0, s.ops.cases.rows.items.len);
     try t.expect(s.visits.feedback.note(witness.index).saw(.treated));
+    try ops.validate(s);
+}
+
+fn firstCouple(s: *sim.Simulation) !@import("entities.zig").Handle {
+    while (s.time.tick < 1200) try s.step();
+    s.visits.stats.credit = 100;
+    try @import("visitor_people.zig").arrivals(s);
+    const p = &s.visits.parties.items[0];
+    try t.expect(p.size == 2);
+    return p.leader();
+}
+
+fn helipad(s: *sim.Simulation) !u32 {
+    const id = s.buildings.next_id;
+    try s.submit(.{ .grant = 100000 });
+    try s.submit(.{ .build = .{ .type = "helipad", .x = 45, .z = 6 } });
+    while (s.time.tick < 1550 and s.ops.at(id, 0) == null) try s.step();
+    try t.expect(s.ops.at(id, 0) != null);
+    try t.expectEqual(.helicopter, s.ops.at(id, 0).?.duty.post.role);
+    return id;
+}
+
+test "a helicopter carries a critical case to the mainland and resumes in the air" {
+    var f = try Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    const id = try helipad(s);
+    try s.submit(.{ .demolish = 19 });
+    const h = try firstCouple(s);
+    try t.expect(try ops.emergency(s, h, .heart));
+    while (s.time.tick < 2500) {
+        const a = s.ops.at(id, 0).?;
+        if (a.duty.seats != 0 and a.flight.stage == .cruising) break;
+        try s.step();
+    }
+    const a = s.ops.at(id, 0).?;
+    try t.expectEqual(.coast, a.flight.landing);
+    try t.expectEqual(2, a.duty.seats);
+    try t.expectError(error.BuildingInUse, s.submit(.{ .demolish = id }));
+    try ops.validate(s);
+    const saved = try s.checkpoint(t.allocator);
+    defer t.allocator.free(saved);
+    const until = s.time.tick + 1000;
+    while (s.time.tick < until) try s.step();
+    const digest = try s.digest(t.allocator);
+    try resumePark(s, saved);
+    while (s.time.tick < until) try s.step();
+    try t.expectEqualDeep(digest, try s.digest(t.allocator));
+    try t.expectEqual(1, s.ops.services.totals.flown);
+    try t.expectEqual(1, s.ops.stats.treated);
+    try t.expectEqual(.idle, s.ops.at(id, 0).?.duty.phase);
+    try t.expectEqual(0, s.ops.at(id, 0).?.duty.seats);
+    try ops.validate(s);
+}
+
+test "air rescue returns a sleeping escapee through a save without a ground vehicle" {
+    var f = try Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    const id = try helipad(s);
+    try s.submit(.{ .staff = .{ .role = .ranger, .count = 0 } });
+    const wildlife = @import("wildlife.zig");
+    const h = s.population.?.registry.handle(.dinosaur, 0).?;
+    try t.expect(wildlife.sedate(s, h));
+    try t.expect(wildlife.load(s, h));
+    try t.expect(wildlife.unload(s, h, 12 * 128 + 48));
+    try t.expect(wildlife.escaped(s, h));
+    try t.expect(wildlife.canReturnHome(s, h));
+    while (s.time.tick < 2500 and s.ops.at(id, 0).?.duty.phase != .delivering) try s.step();
+    try t.expectEqual(.delivering, s.ops.at(id, 0).?.duty.phase);
+    try t.expect(s.population.?.herd.kernel.dinoRow(h.index).has(park.spatial.CARRIED));
+    const saved = try s.checkpoint(t.allocator);
+    defer t.allocator.free(saved);
+    try resumePark(s, saved);
+    while (s.time.tick < 3350 and s.ops.at(id, 0).?.duty.phase != .idle) try s.step();
+    try t.expectEqual(1, s.ops.services.totals.recovered);
+    try t.expect(!s.population.?.herd.kernel.dinoRow(h.index).has(park.spatial.CARRIED));
+    try t.expect(!wildlife.escaped(s, h));
+    try t.expect(@import("construction.zig").exhibited(s, h.index));
+    try ops.validate(s);
+}
+
+test "cutting a road with the stops intact interrupts an occupied bus and repair restores service" {
+    var f = try Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    const people = @import("visitor_people.zig");
+    const h = try firstCouple(s);
+    const p = &s.visits.parties.items[0];
+    s.visits.graph.search(people.cell(s, p), .guest);
+    const goal = s.network.stop(33).?.walk;
+    try t.expect(try @import("bus_service.zig").takeGuest(s, p, .{ .cell = goal }, false));
+    while (s.time.tick < 3400 and s.population.?.registry.get(h).?.vehicle == null) try s.step();
+    const carrier = s.population.?.registry.get(h).?.vehicle orelse return error.MissedBus;
+    try t.expectError(error.PatientUnavailable, ops.request(s, .{ .task = .medical, .subject = h }));
+    const trips = s.ops.stats.boardings;
+    const reroutes = s.ops.stats.reroutes;
+    try s.submit(.{ .edit = &.{.{ .tool = .remove_road, .x = 80, .z = 44, .width = 4, .depth = 4 }} });
+    const saved = try s.checkpoint(t.allocator);
+    defer t.allocator.free(saved);
+    try resumePark(s, saved);
+    try t.expect(s.ops.find(carrier).?.duty.seats >= 2);
+    try s.step();
+    try t.expect(s.buildings.get(32) != null and s.buildings.get(33) != null);
+    try t.expect(s.network.transfer(32, 33) == null);
+    try t.expectEqual(0, s.ops.find(carrier).?.duty.seats);
+    try t.expect(s.ops.stats.reroutes > reroutes);
+    const guest = s.population.?.registry.get(h).?;
+    try t.expect(guest.vehicle == null and guest.visible);
+    try ops.validate(s);
+    try s.submit(.{ .edit = &.{.{ .tool = .road, .x = 80, .z = 44, .width = 4, .depth = 4 }} });
+    try s.step();
+    try t.expect(s.network.transfer(32, 33) != null);
+    const until = s.time.tick + 3500;
+    while (s.time.tick < until and s.ops.stats.boardings == trips) try s.step();
+    try t.expect(s.ops.stats.boardings > trips);
+    try ops.validate(s);
+}
+
+test "a fatality while fleeing compensates once, promotes the surviving partner and reloads" {
+    var f = try Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    const h = try firstCouple(s);
+    const p = &s.visits.parties.items[0];
+    const survivor = p.members[1].handle;
+    p.phase = .leaving;
+    const before = s.economy.?.cash;
+    try t.expect(try ops.fatality(s, h));
+    try t.expect(!try ops.fatality(s, h));
+    try t.expectEqual(before - s.catalog.?.data().settings.death_compensation, s.economy.?.cash);
+    try t.expectEqual(1, s.ops.services.totals.lost);
+    try t.expect(p.leader().eql(survivor));
+    try t.expect(s.population.?.registry.get(survivor).?.leader == null);
+    const saved = try s.checkpoint(t.allocator);
+    defer t.allocator.free(saved);
+    try resumePark(s, saved);
+    try t.expectEqual(1, s.visits.stats.departures);
     try ops.validate(s);
 }

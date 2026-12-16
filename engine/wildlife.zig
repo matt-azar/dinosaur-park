@@ -434,7 +434,8 @@ pub fn advance(s: *Simulation) !void {
     try @import("stock_birth.zig").advance(s);
     try @import("breeding.zig").advance(s);
     illness(s);
-    if (!ecosystem(s)) {
+    try @import("wild_incidents.zig").alarm(s);
+    {
         const p = &s.population.?;
         for (p.herd.kernel.d_live, 0..) |live, i| {
             if (live == 0) continue;
@@ -442,6 +443,9 @@ pub fn advance(s: *Simulation) !void {
             if (d.has(sp.DEAD | sp.CARRIED)) continue;
             const w = &p.herd.plans[i].wild;
             const h = p.registry.handle(.dinosaur, i).?;
+            if (w.called == s.time.tick and w.called != 0) s.events.emit(.{ .tick = s.time.tick, .kind = .animal_call, .subject = h });
+            if (w.challenged == s.time.tick and w.challenged != 0) s.events.emit(.{ .tick = s.time.tick, .kind = .challenge, .subject = h });
+            if (ecosystem(s)) continue;
             const now = escaped(s, h);
             if (now and !w.loose) {
                 const def = &p.herd.ecology.species[w.species];
@@ -449,6 +453,7 @@ pub fn advance(s: *Simulation) !void {
                 @import("marketing.zig").headline(s, if (d.has(sp.CARNIVORE) or def.security == 1) .loose_carnivore else .loose, .{ .kind = .species, .index = w.species });
             }
             w.loose = now;
+            if (now or w.pursuit >= 0) try @import("wild_incidents.zig").loose(s, i);
         }
     }
 }
@@ -648,4 +653,35 @@ test "wildlife control walks a dinosaur and a pig through the ordinary kernel an
     releaseControl(&s, h);
     try t.expect(!a.has(an.SF.SF_CONTROLLED) and d.dflags == 0);
     try t.expectEqual(0, try takeForage(&s, -1, 1));
+}
+
+test "wildlife hunters spare a rare species until starving and a kill records the actual location" {
+    const start = try testIsland();
+    defer t.allocator.free(start);
+    defer park.world.shutdown();
+    var s = try testOpen(start);
+    defer s.deinit();
+    const p = &s.population.?;
+    const data = s.catalog.?.data();
+    const h = try hatch.founder(p, data, .{ .species = "tyrannosaurus", .x = 64, .z = 7 }, true);
+    const victim = try hatch.founder(p, data, .{ .species = "thescelosaurus", .x = 64, .z = 8 }, true);
+    const b = &p.herd;
+    const k = b.kernel;
+    const hunter = k.dinoRow(h.index);
+    const prey = k.dinoRow(victim.index);
+    hunter.hunger = 0.65;
+    const plan = &b.plans[h.index];
+    k.buildIndex();
+    @import("hunting_select.zig").count(b);
+    const region = an.Ground.now().regionOf(hunter.x, hunter.z);
+    try t.expect(hunting.nearest(b, hunter, plan, region) == null);
+    hunter.hunger = 0.92;
+    try t.expectEqual(victim.index, hunting.nearest(b, hunter, plan, region).?.row);
+    prey.health = 0.001;
+    plan.think = 0;
+    for (0..4) |_| try s.step();
+    try t.expect(prey.has(sp.DEAD));
+    try t.expect(plan.wild.killed_tick != 0 and plan.wild.kill_x == prey.x and plan.wild.kill_z == prey.z);
+    try t.expectEqual(1, s.dinosaur_stats.deaths);
+    try t.expectEqual(1, s.dinosaur_stats.kills);
 }

@@ -110,6 +110,7 @@ fn base(s: *const Simulation, p: posts.Post) i32 {
         .tour => return if (s.ops.station(p.lot)) |station| station.route[0] else -1,
         .bus => return site.roadAccess(m, b, e.site),
         .gardener => return site.access(m, b, e.site),
+        .helicopter => return @import("dispatch_air.zig").base(s, p.lot),
         .ranger, .maintenance => {
             const road = site.roadAccess(m, b, e.site);
             if (road >= 0) return road;
@@ -119,7 +120,13 @@ fn base(s: *const Simulation, p: posts.Post) i32 {
     }
 }
 
-pub fn parkAt(_: *Simulation, d: *const records.Duty, e: *entities.Entity) void {
+pub fn parkAt(s: *Simulation, d: *records.Duty, e: *entities.Entity) void {
+    if (d.post.role == .helicopter) {
+        walk.place(e, @import("dispatch_air.zig").pad(s, d.post.lot));
+        e.visible = true;
+        d.motor.yaw = std.math.pi;
+        return;
+    }
     const m = &park.world.get().map;
     if (d.base >= 0) {
         const at = if (d.post.role == .tour) motor.trackPoint(m, d.base) orelse walk.center(m, d.base) else walk.center(m, d.base);
@@ -141,7 +148,7 @@ fn hire(s: *Simulation, p: posts.Post, at: i32) !records.Actor {
         .role = p.role,
         .half_width = if (p.kind() == .vehicle) motor.halfWidth(p.role) else 0,
     });
-    const d = records.Duty{
+    var d = records.Duty{
         .post = p,
         .person = h,
         .base = at,

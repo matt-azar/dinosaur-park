@@ -6,6 +6,7 @@ const rules = @import("data/rules.zig");
 const park = @import("park");
 const dinos = @import("dinos.zig");
 const hunting = @import("hunting.zig");
+const social = @import("herd.zig");
 const plants = @import("wild_plants.zig");
 const animal = park.animals;
 const Animals = animal.Animals;
@@ -24,6 +25,14 @@ pub const State = enum(u8) {
     to_water = 4,
     drink = 5,
     hunt = DS.DS_HUNT,
+    flee = DS.DS_FLEE,
+    rampage = DS.DS_RAMPAGE,
+    follow = 14,
+    greet = DS.DS_GREET,
+    fight = DS.DS_FIGHT,
+    defend = DS.DS_DEFEND,
+    spar = 27,
+    play = DS.DS_PLAY,
     sleep = DS.DS_SLEEP,
     to_rest = 11,
     doze = DS.DS_DOZE,
@@ -69,6 +78,7 @@ pub fn step(batch: *dinos.DinoBatch, tick: u64, dt: f64) !Stats {
     turn.stats.releases = try hunting.supply(batch, tick, dt);
     @import("animal_control.zig").needs(batch, dt);
     batch.begin(tick, dt);
+    if (batch.ecology.species.len != 0) @import("hunting_select.zig").count(batch);
     const needs = kernel.d_events.slice();
     var i: usize = 0;
     while (i < needs.len) : (i += 2) {
@@ -97,6 +107,7 @@ pub fn step(batch: *dinos.DinoBatch, tick: u64, dt: f64) !Stats {
         }
         var routine: Routine = .{
             .turn = &turn,
+            .id = id,
             .d = d,
             .plan = &batch.plans[id],
             .region = kernel.dino_region.items[id],
@@ -104,7 +115,11 @@ pub fn step(batch: *dinos.DinoBatch, tick: u64, dt: f64) !Stats {
             .rng = park.rng.at(park.world.get().seed, @intFromFloat(d.number), tick, 0x64696e6f),
         };
         try routine.live(due[i + 1]);
-        const go: u32 = if (state(d) != .hunt) 0 else if (d.has(sp.STALKING)) animal.GO.GO_STALK else animal.GO.GO_RUN;
+        const go: u32 = switch (state(d)) {
+            .hunt => if (d.has(sp.STALKING)) animal.GO.GO_STALK else animal.GO.GO_RUN,
+            .flee, .defend, .fight, .play => animal.GO.GO_RUN,
+            else => 0,
+        };
         batch.go(id, go);
     }
     _ = try batch.finishMove(dt);
@@ -127,12 +142,16 @@ pub fn step(batch: *dinos.DinoBatch, tick: u64, dt: f64) !Stats {
     return turn.stats;
 }
 
-fn state(d: *const animal.Dino) State {
+pub fn state(d: *const animal.Dino) State {
     return @fromBackingInt(@intFromFloat(d.state));
 }
 
-fn pause(p: *dinos.Plan, d: *animal.Dino, next: State, seconds: f64) void {
+pub fn pause(p: *dinos.Plan, d: *animal.Dino, next: State, seconds: f64) void {
     hunting.forget(d);
+    // A challenge or defense can interrupt a neighbor after it already
+    // handed this tick's route to the walker. Retire that lease together
+    // with its waypoints so movement cannot pop a now-empty list.
+    d.lease = 0;
     p.wild.food = .none;
     p.wild.food_cell = -1;
     d.state = @floatFromInt(@backingInt(next));
@@ -162,8 +181,9 @@ fn straightBody(d: *const animal.Dino, shapes: *[3]Shape) []const Shape {
     return body;
 }
 
-const Routine = struct {
+pub const Routine = struct {
     turn: *Turn,
+    id: usize,
     d: *animal.Dino,
     plan: *dinos.Plan,
     region: i32,
@@ -193,7 +213,9 @@ const Routine = struct {
             if (p.timer <= 0) pause(p, d, .idle, 0);
             return;
         }
-        if (!d.has(sp.CARNIVORE) or (state(d) != .hunt and state(d) != .to_food and state(d) != .eat)) hunting.forget(d);
+        if (state(d) != .fight and state(d) != .spar and state(d) != .defend and
+            (!d.has(sp.CARNIVORE) or (state(d) != .hunt and state(d) != .to_food and state(d) != .eat))) hunting.forget(d);
+        p.wild.ease = @max(0, p.wild.ease - dt / 120);
         if (self.region < 0) {
             self.returnToBank(dt);
             return;
@@ -203,14 +225,23 @@ const Routine = struct {
         if (thinking) {
             p.think = self.rng.range(0.5, 0.9);
             self.turn.stats.decisions += 1;
-            try self.decide();
         }
+        if (try social.live(self, dt, thinking)) return;
+        if (thinking) try self.decide();
         try self.act(dt, thinking);
     }
 
     fn decide(self: *Routine) !void {
         const d = self.d;
         if (self.turn.searches == 0) return;
+        if (self.plan.wild.pursuit >= 0 and self.plan.wild.loose and d.has(sp.CARNIVORE) and d.hunt_rest <= 0 and d.thirst < 0.85) {
+            if (state(d) == .hunt and self.plan.goal == self.plan.wild.pursuit and !self.plan.route.empty()) return;
+            if (try self.routeTo(self.plan.wild.pursuit, .hunt)) {
+                hunting.forget(d);
+                self.turn.stats.hunts += 1;
+                return;
+            }
+        }
         switch (state(d)) {
             .eat, .drink, .to_water => return,
             .to_food, .hunt => {
@@ -224,14 +255,16 @@ const Routine = struct {
         const dry = d.thirst > 0.55;
         const first = dry and (d.thirst >= d.hunger or d.thirst > 0.8);
         if (first and try self.goDrink()) return;
-        if (d.hunger > 0.5) {
+        const hunt_from: f64 = if (d.has(sp.CARNIVORE) and self.turn.batch.kernel.env.reserve and self.turn.batch.ecology.species.len != 0) 0.15 else 0.5;
+        if (d.hunger > hunt_from) {
             if (d.has(sp.CARNIVORE)) {
-                if (try self.goHunt()) return;
+                if (try self.goHunt() or try social.raid(self)) return;
             } else if (try self.goPlants()) return;
         }
         if (dry and !first and try self.goDrink()) return;
         if (state(d) != .idle) return;
         if (self.plan.fatigue > 0.84) return self.rest();
+        if (try social.leisure(self)) return;
         if (self.rng.float() < 0.2) return pause(self.plan, d, .watch, self.rng.range(4, 9));
 
         const reach: i32 = if (d.has(sp.CARNIVORE)) 12 else 7;
@@ -247,7 +280,7 @@ const Routine = struct {
         pause(self.plan, d, .watch, 4);
     }
 
-    fn routeTo(self: *Routine, goal: i32, next: State) !bool {
+    pub fn routeTo(self: *Routine, goal: i32, next: State) !bool {
         const p = self.plan;
         if (self.turn.searches == 0 or self.refuses(goal)) return false;
         const g = self.g;
@@ -279,11 +312,11 @@ const Routine = struct {
         return true;
     }
 
-    fn refuses(self: *Routine, goal: i32) bool {
+    pub fn refuses(self: *Routine, goal: i32) bool {
         return std.mem.findScalar(i32, &self.plan.refused, goal) != null;
     }
 
-    fn center(self: *Routine, cell: i32) park.map.Point {
+    pub fn center(self: *Routine, cell: i32) park.map.Point {
         return self.g.m.cellCenter(@rem(cell, self.g.n()), @divTrunc(cell, self.g.n()));
     }
 
@@ -401,7 +434,7 @@ const Routine = struct {
         self.facePoint(at.x, at.z);
     }
 
-    fn facePoint(self: *Routine, x: f64, z: f64) void {
+    pub fn facePoint(self: *Routine, x: f64, z: f64) void {
         const d = self.d;
         var shapes: [3]Shape = undefined;
         const body = Animals.bodyOf(d, &shapes);
@@ -443,8 +476,12 @@ const Routine = struct {
             if (prey.canTouch(d, p)) {
                 p.route.clear();
                 self.facePoint(prey.x, prey.z);
-                if (prey.bite(batch, d, p, dt)) {
-                    self.turn.stats.kills += 1;
+                const killed = if (prey.kind == .quarry) @import("dino_damage.zig").bite(batch, self.id, prey.row, dt) else prey.bite(batch, d, p, dt);
+                if (killed) {
+                    if (prey.kind != .quarry) {
+                        self.turn.stats.kills += 1;
+                        p.wild.kills +|= 1;
+                    }
                     d.state = @backingInt(State.to_food);
                     p.timer = 0;
                 }
@@ -487,6 +524,8 @@ const Routine = struct {
         const p = self.plan;
         const d = self.d;
         const action = state(d);
+        if (action == .hunt and d.skip < 0 and d.target < 0 and p.wild.pursuit >= 0) return;
+        if (p.wild.food == .eggs and (action == .to_food or action == .eat)) return social.eatEgg(self, dt);
         if (d.has(sp.CARNIVORE) and (action == .hunt or action == .to_food or action == .eat))
             return self.hunt(dt, thinking);
         if ((action == .eat or action == .to_food) and (p.wild.food == .grass or p.wild.food == .tree)) {
