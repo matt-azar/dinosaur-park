@@ -1,5 +1,6 @@
 //! CPU checks for the optional viewer. The SDL module belongs to view.zig only.
 test {
+    _ = @import("weather.zig");
     _ = @import("slot_test.zig");
     _ = @import("viewer/islands.zig");
     _ = @import("viewer/credits.zig");

@@ -2,6 +2,7 @@
 #extension GL_GOOGLE_include_directive : require
 layout(location = 7) flat in vec4 solar;
 layout(location = 8) flat in float warmth;
+layout(location = 9) flat in vec4 climate;
 #include "sky.glsl"
 #ifdef RECEIVE_SHADOWS
 #define SHADOW_TEXTURE 0
@@ -47,15 +48,16 @@ float cloudBank(vec2 p) {
 vec3 daylightSky(vec3 ray, vec3 horizon) {
     vec3 sky = skyGradient(ray, horizon);
     float s = max(0.0, dot(ray, solar.xyz));
-    vec3 sun = solar.w * mix(vec3(1.0,0.941,0.847),vec3(1,0.66,0.34),warmth);
+    vec3 sun = solar.w * (1.0-climate.x) * mix(vec3(1.0,0.941,0.847),vec3(1,0.66,0.34),warmth);
     sky += sun * (0.18*pow(s,6.0) + 0.35*pow(s,60.0) + smoothstep(0.9993,0.9998,s));
     if (ray.y <= 0.0) return sky;
     vec2 p = ray.xz * (2.6 / (ray.y + 0.16));
     float clock = material.y * (6.2831853/4096.0);
     p += vec2(1.8*sin(3.0*clock), 1.1-1.1*cos(3.0*clock));
-    float coverage = smoothstep(0.51,0.65,cloudBank(p)) * smoothstep(0.0,0.18,ray.y);
+    float coverage = smoothstep(0.51,0.65,cloudBank(p) + 0.33*climate.x) * smoothstep(0.0,0.18,ray.y);
     float shade = 0.85 * smoothstep(0.50,0.76,cloudBank(0.90*p));
     vec3 cloud = mix(vec3(246,234,210), vec3(157,154,179), shade)/255.0;
+    cloud = mix(cloud, mix(vec3(0.84,0.86,0.87),vec3(0.54,0.58,0.66),shade),climate.x);
     cloud *= mix(vec3(0.52,0.58,0.75),mix(vec3(1),vec3(1.08,0.9,0.75),warmth),solar.w);
     return mix(sky, cloud + sun * (0.28*pow(s,8.0)*(1.0-shade)), coverage);
 }
@@ -87,6 +89,11 @@ void main() {
             return;
         }
         pixel = vec4(daylightSky(ray, haze.rgb), 1.0);
+        return;
+    }
+    if (material.x == -8.0) {
+        // The pointed tail fades to transparent. Premultiply for the scene pass.
+        pixel = vec4(vec3(0.77,0.87,0.94)*paint.r, paint.r);
         return;
     }
     // Do this per fragment so even large faces recede smoothly.

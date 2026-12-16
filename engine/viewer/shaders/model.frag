@@ -6,6 +6,7 @@
 #include "sun.glsl"
 layout(location = 9) flat in vec4 solar;
 layout(location = 10) flat in float warmth;
+layout(location = 11) flat in vec4 climate;
 #include "sky.glsl"
 
 layout(location = 0) in vec3 toEye;

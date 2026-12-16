@@ -51,7 +51,7 @@ const Text = []const u8;
 const print = std.fmt.bufPrint;
 
 pub const Page = enum { game, graphics, settings, controls };
-pub const Panel = enum { none, journal, advice, inspection };
+pub const Panel = enum { none, journal, advice, inspection, report };
 pub const TitleAction = enum { new, starter, showcase, resume_park, settings, credits, next, previous };
 pub const Action = union(enum) {
     title: TitleAction,
@@ -87,6 +87,10 @@ pub const Action = union(enum) {
     build,
     hatch,
     animals,
+    account: finance.Action,
+    brush_size: i8,
+    variant: i8,
+    report,
     advice,
     journal,
     gate,
@@ -348,7 +352,7 @@ fn caption(buf: []u8, name: []const u8, room: f32) []const u8 {
 
 // Whole dollars. A signed 64-bit balance takes at most 27 characters
 // including separators. Abbreviate only if the full amount won't fit.
-fn dollars(buf: *[28]u8, value: i64, room: f32) []const u8 {
+pub fn dollars(buf: *[28]u8, value: i64, room: f32) []const u8 {
     var n = @abs(value);
     var pos = buf.len;
     var digits: usize = 0;
@@ -384,58 +388,6 @@ fn figure(c: Canvas, x: f32, y: f32, w: f32, label: []const u8, value: i64) !voi
     const amount = dollars(&buf, value, w - font.width(label) - 10);
     try c.label(x, y, label, ink);
     try c.label(x + w - font.width(amount), y, amount, if (value < 0) madder else teal);
-}
-
-fn accounts(c: Canvas, report: finance.Report) !void {
-    const w = @min(676, c.width - margin * 2);
-    const x = @floor((c.width - w) / 2);
-    const y = @floor((c.height - 224) / 2);
-    const left = x + 20;
-    const right = x + w - 20;
-    const column = @floor((w - 74) / 2);
-    var buf: [64]u8 = undefined;
-    try c.plate(x, y, w, 224);
-    try c.title(left, y + 13, "Park finances", 17, teal);
-    const day = try std.fmt.bufPrint(&buf, "DAY {d}", .{report.day});
-    try c.label(right - font.width(day), y + 15, day, ink);
-    try c.rect(left, y + 39, w - 40, 1, ochre);
-    try figure(c, left, y + 50, column, "CASH", report.cash);
-    try figure(c, right - column, y + 50, column, "DEBT", report.debt);
-    try figure(c, left, y + 75, column, "INCOME", report.income);
-    try figure(c, right - column, y + 75, column, "EXPENSES", report.expenses);
-    try figure(c, left, y + 100, column, "PROFIT", report.profit);
-    try figure(c, right - column, y + 100, column, "YESTERDAY", report.last_profit);
-    try c.rect(x + w / 2, y + 47, 1, 70, sand);
-
-    const q = report.quote;
-    var money: [28]u8 = undefined;
-    const amount = dollars(&money, q.price, 172);
-    const current = if (q.share) |share|
-        try std.fmt.bufPrint(&buf, "{d}%  {s}", .{ @as(u8, @intFromFloat(@round(share * 100))), amount })
-    else
-        amount;
-    var name: [128]u8 = undefined;
-    const suffix: []const u8 = if (q.meal) " MEAL" else "";
-    const label = caption(&name, q.name, w - 92 - font.width(current) - font.width(suffix));
-    try c.box(x + 12, y + 125, w - 24, 32, 6, teal);
-    try c.label(left + 6, y + 134, label, paper);
-    if (q.meal) try c.label(left + 6 + font.width(label), y + 134, suffix, paper);
-    try c.label(right - font.width(current) - 6, y + 134, current, paper);
-
-    const status = switch (report.feedback) {
-        .rejected => |why| reason(buf[0..42], why),
-        .ready, .applied => try std.fmt.bufPrint(&buf, "1% DAILY INTEREST  {s}", .{dollars(&money, @import("../finance.zig").interest(report.debt), 160)}),
-    };
-    try c.label(left, y + 166, status, if (report.feedback == .rejected) madder else ink);
-    const loan = try std.fmt.bufPrint(&buf, "BORROW {s}", .{dollars(&money, finance.installment, 160)});
-    try c.label(left, y + 192, loan, teal);
-    const repay = try std.fmt.bufPrint(&buf, "REPAY {s}", .{dollars(&money, @min(report.debt, finance.installment), 160)});
-    try c.label(right - font.width(repay), y + 192, repay, if (report.debt == 0) ink else teal);
-
-    try controls(c, &.{
-        .{ "Previous", .previous },     .{ "Next price", .next },      .{ "Decrease", .{ .key = '-' } }, .{ "Increase", .{ .key = '=' } },
-        .{ "Borrow", .{ .key = 'l' } }, .{ "Repay", .{ .key = 'p' } }, .{ "Done", .close },
-    });
 }
 
 fn total(c: Canvas, x: f32, y: f32, name: []const u8, count: u64) !void {
@@ -897,6 +849,7 @@ fn topBar(c: Canvas, info: Info, world: ?*Simulation) !void {
     const x = margin;
     try c.plate(x, margin, 460, 58);
     try c.button(x + 9, margin + 9, 75, 40, "Menu", .menu, true);
+    if (info.can_build) _ = c.area(x + 90, margin, 94, 58, .report);
     const day_text = try print(&buf, "Day {d}", .{day});
     try c.centered(x + 90, margin + 13, 94, day_text, 14, teal);
     try c.box(x + 101, margin + 38, 72, 5, 2, sand);
@@ -1076,7 +1029,7 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
             try c.centered(x, 87, 105, try print(&buf, "{d} FPS", .{ui.fps}), 12, paper);
         }
         if (info.finances) |r| {
-            try accounts(c, r);
+            try @import("accounts.zig").draw(c, r, world);
         } else if (info.visitors) |v| {
             try visitorCards(c, v, info.paused);
         } else if (info.roster) |r| {
@@ -1089,7 +1042,8 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
             if (world) |w| {
                 if (ui.settings.minimap) try navigation(c, w, orbit);
                 switch (ui.panel) {
-                    .none => {},
+                    .none => if (info.can_build and info.following == null and ui.remaining <= 0) try @import("report.zig").badge(c, w),
+                    .report => try @import("report.zig").draw(c, w),
                     .inspection => try inspection(c, w),
                     .journal, .advice => try @import("advice.zig").draw(c, w),
                 }

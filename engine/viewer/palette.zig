@@ -3,7 +3,8 @@
 const std = @import("std");
 const print = std.fmt.bufPrint;
 const font = @import("font.zig");
-const brushes = @import("edit.zig").brushes;
+const edit = @import("edit.zig");
+const brushes = edit.brushes;
 const Tools = @import("build_tools.zig").Tools;
 const Data = @import("../catalog.zig").Data;
 const economy = @import("../economy.zig");
@@ -29,17 +30,27 @@ fn terrain(i: usize) Brush {
         .remove_road => .{ .name = "Lift road", .icon = "g_road", .hint = "Remove a road section.", .remove = true },
         .track => .{ .name = "Tour track", .icon = "g_track", .hint = "Lay a circuit for safari trucks." },
         .remove_track => .{ .name = "Lift track", .icon = "g_track", .hint = "Remove a section of tour track.", .remove = true },
+        .bridge_foot => .{ .name = "Footbridge", .icon = "g_path", .hint = "Drag across water or over a road." },
+        .bridge_road => .{ .name = "Road bridge", .icon = "g_road", .hint = "Span water between dry banks, 4 wide." },
+        .bridge_track => .{ .name = "Tour bridge", .icon = "g_track", .hint = "Span water between dry banks, 2 wide." },
+        .remove_bridge => .{ .name = "Lift bridge", .icon = "g_pond", .hint = "Pick one deck tile to lift the span.", .remove = true },
+        .bollard => .{ .name = "Bollard", .icon = "bollard", .hint = "Restrict a path to staff." },
+        .remove_bollard => .{ .name = "Lift bollard", .icon = "bollard", .hint = "Let guests use this path again.", .remove = true },
         .tree => .{ .name = "Tree", .icon = "tree", .hint = "Plant a tree on open ground." },
         .giant_tree => .{ .name = "Giant tree", .icon = "tree_giant", .hint = "Leave room for the canopy." },
         .rock => .{ .name = "Rock", .icon = "rock", .hint = "Place a rock on open ground." },
         .clear => .{ .name = "Clear", .icon = "g_bulldoze", .hint = "Clear trees and rocks.", .remove = true },
         .raise => .{ .name = "Raise", .icon = "g_raise", .hint = "Lift the ground under the marker." },
         .lower => .{ .name = "Lower", .icon = "g_lower", .hint = "Dig down to reach water." },
+        .level => .{ .name = "Level", .icon = "g_flatten", .hint = "Match the first cell’s ground height." },
         .smooth => .{ .name = "Smooth", .icon = "g_flatten", .hint = "Soften sharp slopes." },
         .fence => .{ .name = "Fence", .icon = "fence", .hint = "Enclose an exhibit edge by edge." },
         .high_fence => .{ .name = "High fence", .icon = "fence_high", .hint = "Use a taller barrier for security." },
         .remove_fence => .{ .name = "Lift fence", .icon = "fence", .hint = "Open the marked edge.", .remove = true },
-        else => .{ .name = brushes[i].title, .icon = "g_select", .hint = "Aim at a cell in the park." },
+        .gate => .{ .name = "Gate", .icon = "gate", .hint = "Turn two matching fence sections into a gate." },
+        .open_gate => .{ .name = "Open gate", .icon = "gate", .hint = "Let animals through the gate." },
+        .close_gate => .{ .name = "Close gate", .icon = "gate", .hint = "Restore the animal barrier." },
+        .ungate => .{ .name = "Lift gate", .icon = "gate", .hint = "Return a manual gate to fence.", .remove = true },
     };
 }
 
@@ -92,21 +103,28 @@ fn tile(c: anytype, x: f32, y: f32, i: usize, it: Item, active: bool) !bool {
     return hot;
 }
 
-fn landRate(data: ?*const Data, i: usize, buf: []u8) !Text {
+fn landRate(data: ?*const Data, i: usize, sel: edit.Selection, buf: []u8) !Text {
     const s = if (data) |d| d.settings else return "Unpriced landscape edit";
     const b = brushes[i];
     const rate: u64 = switch (b.tool) {
         .path => s.cost_path,
         .road => s.cost_road,
         .track => s.cost_track,
+        .bridge_foot => s.cost_footbridge,
+        .bridge_road => s.cost_road_bridge,
+        .bridge_track => s.cost_track_bridge,
+        .bollard => 150,
+        .gate => return "$400   •   High fence $1200",
         .tree => s.cost_tree,
         .giant_tree => s.cost_giant_tree,
         .fence => s.cost_fence,
-        .high_fence => 3 * @as(u64, s.cost_fence),
-        .rock => 20,
-        .raise, .smooth, .lower => return print(buf, "${d} per changed corner", .{s.cost_terrain}),
+        .high_fence => return print(buf, "${d} new   •   ${d} to upgrade", .{ 3 * @as(u64, s.cost_fence), 2 * @as(u64, s.cost_fence) }),
+        .rock => 20 * (@as(u64, sel.settings.size) + 1),
+        .raise, .smooth, .lower, .level => return print(buf, "${d} per changed corner", .{s.cost_terrain}),
         else => 0,
     };
+    if (rate == 0) return "No charge";
+    if (b.bridge()) return print(buf, "${d} per deck cell", .{rate});
     if (b.edge) return print(buf, "${d} per section", .{rate});
     if (b.width == 1) return print(buf, "${d} per cell", .{rate});
     return print(buf, "${d} per cell   •   {d} × {d} cells", .{ rate, b.width, b.width });
@@ -151,7 +169,7 @@ fn card(c: anytype, x: f32, y: f32, world: anytype, tools: ?*const Tools, info: 
             }
         }
     } else {
-        price = try landRate(data, i, &row);
+        price = try landRate(data, i, info.editing.?, &row);
         detail = terrain(i).hint;
     }
     try c.box(x, y, 292, 94, 7, if (hover) ochre else sand);
@@ -196,7 +214,48 @@ fn message(info: anytype, buf: []u8) !Text {
         .demolish => "Confirm removal of the marked building.",
         .build => if (p.door != null) "Now place the viewing dome." else "Right-click to build. The arrow marks the front.",
     };
-    return if (sel.brush.edge) "Rotate to switch edges. Right-click to apply." else "Right-click the ground to apply.";
+    if (sel.drag) |a| {
+        if (sel.brush.edge) return print(buf, "Release to apply   •   {d} sections", .{a.length});
+        return print(buf, "Release to apply   •   {d} × {d} cells", .{ a.width, a.depth });
+    }
+    if (sel.draggable()) return if (sel.brush.sizing() == .area)
+        "Right-click to apply or right-drag a rectangle."
+    else
+        "Right-click to apply or right-drag a line.";
+    return if (sel.brush.edge) "Switch axes to align. Right-click to apply." else "Right-click the ground to apply.";
+}
+
+fn stepper(c: anytype, x: f32, y: f32, w: f32, label: Text, variant: bool) !void {
+    try c.button(x, y, 29, 32, "-", if (variant) .{ .variant = -1 } else .{ .brush_size = -1 }, false);
+    try c.centered(x + 29, y + 10, w - 58, label, 12, teal);
+    try c.button(x + w - 29, y, 29, 32, "+", if (variant) .{ .variant = 1 } else .{ .brush_size = 1 }, false);
+}
+
+fn controls(c: anytype, x: f32, y: f32, sel: edit.Selection) !void {
+    const b = sel.brush;
+    const a = sel.action();
+    const rotate = b.edge or b.bridge();
+    const width: f32 = if (rotate) 120 else 148;
+    if (rotate) try c.button(x + 258, y, 64, 32, if (sel.vertical) "Axis Z" else "Axis X", .rotate, false);
+    var buf: [48]u8 = undefined;
+    const size: ?Text = switch (b.sizing()) {
+        .fixed => null,
+        .width => try print(&buf, "Width {d}", .{sel.settings.width}),
+        .area => try print(&buf, "{d} × {d} cells", .{ sel.settings.area, sel.settings.area }),
+        .length => try print(&buf, "Run {d}", .{a.length}),
+        .span => try print(&buf, "Span {d}", .{if (sel.vertical) a.depth else a.width}),
+        .rock => try print(&buf, "Size {d} / 8", .{a.size + 1}),
+    };
+    if (size) |label| try stepper(c, x, y, width, label, false);
+    const secondary: ?Text = switch (b.tool) {
+        .rock => ([_]Text{ "Boulder", "Slab", "Spire", "Outcrop", "Crag" })[a.shape],
+        .raise, .lower => try print(&buf, "{d} m", .{a.amount}),
+        .smooth => try print(&buf, "{d}%", .{sel.settings.strength * 25}),
+        .bridge_foot => try print(&buf, "Width {d}", .{sel.settings.lanes}),
+        else => null,
+    };
+    if (secondary) |label| try stepper(c, x + width + 9, y, width, label, true);
+    if (b.tool == .level) try c.centered(x + width + 9, y + 10, width, try print(&buf, "Level {d:.2} m", .{a.amount}), 12, teal);
 }
 
 pub fn draw(c: anytype, info: anytype, world: anytype, tools: ?*const Tools) !void {
@@ -220,8 +279,10 @@ pub fn draw(c: anytype, info: anytype, world: anytype, tools: ?*const Tools) !vo
         if (tools == null or tools.?.count != 0) try c.button(x + 135, y + 12, 102, 32, "Buildings", .build, tools != null and !hatch);
         try c.button(x + 244, y + 12, 102, 32, "Hatchery", .hatch, hatch);
     }
-    try c.button(x + 371, y + 12, 104, 32, "Landing", .landing, false);
-    if (if (tools) |t| !hatch and t.mode != .demolish else sel.brush.edge) try c.button(x + 482, y + 12, 84, 32, "Rotate", .rotate, false);
+    try c.button(x + 353, y + 12, 85, 32, "Landing", .landing, false);
+    if (tools) |t| {
+        if (!hatch and t.mode != .demolish) try c.button(x + 482, y + 12, 84, 32, "Rotate", .rotate, false);
+    } else try controls(c, x + 446, y + 12, sel);
     if (tools != null and !hatch and world.buildings.at(data.?, sel.x, sel.z) != null) {
         try c.button(x + 573, y + 12, 76, 32, "Move", .move, false);
         try c.button(x + 656, y + 12, 94, 32, "Remove", .remove, false);

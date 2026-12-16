@@ -12,6 +12,24 @@ const Brush = struct {
     title: []const u8,
     edge: bool = false,
     width: u16 = 1,
+
+    pub fn bridge(b: Brush) bool {
+        return switch (b.tool) {
+            .bridge_foot, .bridge_road, .bridge_track => true,
+            else => false,
+        };
+    }
+
+    pub fn sizing(b: Brush) enum { fixed, area, width, length, span, rock } {
+        return switch (b.tool) {
+            .path, .remove_path, .bollard, .remove_bollard => .width,
+            .tree, .clear, .raise, .lower, .smooth, .level => .area,
+            .fence, .high_fence, .remove_fence, .open_gate, .close_gate, .ungate => .length,
+            .bridge_foot, .bridge_road, .bridge_track => .span,
+            .rock => .rock,
+            else => .fixed,
+        };
+    }
 };
 
 pub const brushes = [_]Brush{
@@ -27,13 +45,41 @@ pub const brushes = [_]Brush{
     .{ .tool = .clear, .title = "CLEAR" },
     .{ .tool = .raise, .title = "RAISE" },
     .{ .tool = .lower, .title = "LOWER" },
+    .{ .tool = .bridge_foot, .title = "FOOTBRIDGE" },
+    .{ .tool = .bridge_road, .title = "ROAD BRIDGE", .width = 4 },
+    .{ .tool = .bridge_track, .title = "TRACK BRIDGE", .width = 2 },
+    .{ .tool = .remove_bridge, .title = "LIFT BRIDGE" },
+    .{ .tool = .bollard, .title = "BOLLARD" },
+    .{ .tool = .remove_bollard, .title = "LIFT BOLLARD" },
+    .{ .tool = .level, .title = "LEVEL" },
     .{ .tool = .smooth, .title = "SMOOTH" },
+    .{ .tool = .gate, .title = "GATE", .edge = true },
+    .{ .tool = .open_gate, .title = "OPEN GATE", .edge = true },
+    .{ .tool = .close_gate, .title = "CLOSE GATE", .edge = true },
+    .{ .tool = .ungate, .title = "LIFT GATE", .edge = true },
     .{ .tool = .fence, .title = "FENCE", .edge = true },
     .{ .tool = .high_fence, .title = "HIGH FENCE", .edge = true },
     .{ .tool = .remove_fence, .title = "LIFT FENCE", .edge = true },
 };
 
 pub const Feedback = union(enum) { ready, applied, rejected: []const u8 };
+
+// Settings survive switching tools. Paired operations share their dimensions.
+const Settings = struct {
+    width: u8 = 1,
+    area: u8 = 1,
+    length: u8 = 1,
+    leaves: u8 = 2,
+    span: u8 = 1,
+    lanes: u8 = 1,
+    size: u8 = 0,
+    shape: u8 = 0,
+    quarters: u8 = 4,
+    strength: u8 = 4,
+};
+
+const gate_width = @import("../edit_fence.zig").gate_width;
+const max_span = 60;
 
 pub const Selection = struct {
     x: u16,
@@ -42,50 +88,190 @@ pub const Selection = struct {
     vertical: bool,
     feedback: Feedback,
 
-    pub fn action(self: Selection) Action {
-        var result = Action{ .x = self.x, .z = self.z, .tool = self.brush.tool, .width = self.brush.width, .depth = self.brush.width };
-        if (self.brush.edge and self.vertical) result.axis = .z;
-        return result;
+    settings: Settings = .{},
+    extent: u16 = 1024,
+    right: bool = false,
+    bottom: bool = false,
+    level: f64 = 0,
+    drag: ?Action = null,
+
+    // The closest parallel edge may be the outside of the last cell.
+    // Keep x,z on the cell for the building cursor and the drag endpoints.
+    fn line(self: Selection, vertical: bool) u16 {
+        return if (vertical) self.x + @as(u16, @intFromBool(self.right)) else self.z + @as(u16, @intFromBool(self.bottom));
     }
 
-    /// Outline the targeted footprint. Fence brushes mark the selected edge
-    /// with two raised survey stakes and leave the other three edges clear.
+    pub fn action(self: Selection) Action {
+        if (self.drag) |a| return a;
+        const b = self.brush;
+        const s = self.settings;
+        var a = Action{ .x = self.x, .z = self.z, .tool = b.tool };
+        if (b.edge) {
+            a.axis = if (self.vertical) .z else .x;
+            a.length = switch (b.tool) {
+                .gate => gate_width,
+                .open_gate, .close_gate, .ungate => s.leaves,
+                else => s.length,
+            };
+            a.length = @min(a.length, self.extent);
+            a.x = if (self.vertical) self.line(true) else @min(a.x, self.extent - a.length);
+            a.z = if (self.vertical) @min(a.z, self.extent - a.length) else self.line(false);
+            return a;
+        }
+        const side = switch (b.sizing()) {
+            .width => s.width,
+            .area => s.area,
+            else => b.width,
+        };
+        a.width = side;
+        a.depth = side;
+        if (b.bridge()) {
+            const lanes = if (b.tool == .bridge_foot) s.lanes else b.width;
+            a.width = if (self.vertical) lanes else s.span;
+            a.depth = if (self.vertical) s.span else lanes;
+        }
+        a.width = @min(a.width, self.extent);
+        a.depth = @min(a.depth, self.extent);
+        a.x = @min(a.x, self.extent - a.width);
+        a.z = @min(a.z, self.extent - a.depth);
+        switch (b.tool) {
+            .rock => {
+                a.size = s.size;
+                a.shape = s.shape;
+            },
+            .raise, .lower => a.amount = @as(f64, @floatFromInt(s.quarters)) / 4,
+            .smooth => a.amount = @as(f64, @floatFromInt(s.strength)) / 4,
+            .level => a.amount = self.level,
+            else => {},
+        }
+        return a;
+    }
+
+    pub fn draggable(self: Selection) bool {
+        return switch (self.brush.tool) {
+            .giant_tree, .rock, .tree, .gate, .remove_bridge => false,
+            else => true,
+        };
+    }
+
+    /// The press fixes the brush and grade. Roads sweep the full square
+    /// along the dominant axis. Fence and bridge endpoints are inclusive.
+    pub fn withDrag(self: Selection, anchor: Selection) Selection {
+        if (!self.draggable() or self.brush.tool != anchor.brush.tool) return self;
+        const dx = @max(self.x, anchor.x) - @min(self.x, anchor.x);
+        const dz = @max(self.z, anchor.z) - @min(self.z, anchor.z);
+        if (dx == 0 and dz == 0) return anchor;
+        var out = anchor;
+        out.x = self.x;
+        out.z = self.z;
+        const b = anchor.brush;
+        const vertical = dz > dx or (dx == dz and (b.edge or b.bridge()) and anchor.vertical);
+        var a = anchor.action();
+        if (b.edge or b.bridge()) {
+            out.vertical = vertical;
+            const start = if (vertical) anchor.z else anchor.x;
+            const end = if (vertical) self.z else self.x;
+            const distance = if (vertical) dz else dx;
+            const length = if (b.edge) distance + 1 else @min(distance + 1, max_span);
+            const first = if (end < start) start + 1 - length else start;
+            if (b.edge) {
+                a.axis = if (vertical) .z else .x;
+                a.length = length;
+                a.x = if (vertical) anchor.line(true) else first;
+                a.z = if (vertical) first else anchor.line(false);
+            } else {
+                const lanes = if (anchor.vertical) a.width else a.depth;
+                a.width = if (vertical) lanes else length;
+                a.depth = if (vertical) length else lanes;
+                a.x = if (vertical) @min(anchor.x, anchor.extent - lanes) else first;
+                a.z = if (vertical) first else @min(anchor.z, anchor.extent - lanes);
+            }
+        } else {
+            const area = b.sizing() == .area;
+            const x = if (area or !vertical) @min(self.x, anchor.extent - a.width) else a.x;
+            const z = if (area or vertical) @min(self.z, anchor.extent - a.depth) else a.z;
+            a.width += @max(x, a.x) - @min(x, a.x);
+            a.depth += @max(z, a.z) - @min(z, a.z);
+            a.x = @min(x, a.x);
+            a.z = @min(z, a.z);
+        }
+        out.drag = a;
+        out.feedback = .ready;
+        return out;
+    }
+
+    /// Trace the submitted rectangle or every selected edge, including
+    /// intermediate terrain corners on uneven slopes.
     pub fn draw(self: Selection, mesh: *geo.Mesh, map: *const Map) !void {
-        const cell: f32 = @floatCast(map.cellSize());
+        const a = self.action();
         const color: u32 = switch (self.feedback) {
             .ready => 0xf3e7cb,
             .applied => 0x3f7f6d,
             .rejected => 0xa8432f,
         };
-        if (self.brush.width != 1) {
-            return @import("build_tools.zig").outline(mesh, map, .{ .x = self.x, .z = self.z }, @splat(self.brush.width), color, .none);
+        if (a.tool == .remove_bridge and map.bridge[map.index(a.x, a.z)] != 0) {
+            return deckOutline(mesh, map, a.x, a.z, color);
         }
+        if (!self.brush.edge) {
+            return @import("build_tools.zig").outline(mesh, map, .{ .x = a.x, .z = a.z }, .{ a.width, a.depth }, color, .none);
+        }
+        const cell: f32 = @floatCast(map.cellSize());
         const radius = cell * 0.034;
-        var corners: [4]geo.Vec = undefined;
-        for (&corners, 0..) |*point, i| {
-            const x = self.x + @as(u16, @intFromBool(i == 1 or i == 2));
-            const z = self.z + @as(u16, @intFromBool(i >= 2));
+        var previous: geo.Vec = undefined;
+        for (0..a.length + 1) |i| {
+            const x = a.x + @as(u16, if (a.axis == .x) @intCast(i) else 0);
+            const z = a.z + @as(u16, if (a.axis == .z) @intCast(i) else 0);
             const y = @max(map.water_level, map.cornerHeight(x, z));
-            point.* = .{ @as(f32, @floatFromInt(x)) * cell, @as(f32, @floatCast(y)) + radius * 2, @as(f32, @floatFromInt(z)) * cell };
-        }
-        for (corners, 0..) |a, i| {
-            if (self.brush.edge and i != @as(usize, if (self.vertical) 3 else 0)) continue;
-            const b = corners[(i + 1) % 4];
-            try mesh.tube(a, b, radius, radius, 6, color);
-            if (self.brush.edge) {
-                for ([_]geo.Vec{ a, b }) |end| {
-                    try mesh.box(geo.add(end, .{ 0, cell * 0.2, 0 }), .{ radius * 2, cell * 0.4, radius * 2 }, 0, 0xc68a2e);
-                }
-            } else {
-                try mesh.box(a, .{ radius * 3, radius * 3, radius * 3 }, 0, 0xc68a2e);
-            }
+            const p: geo.Vec = .{ @as(f32, @floatFromInt(x)) * cell, @as(f32, @floatCast(y)) + radius * 2, @as(f32, @floatFromInt(z)) * cell };
+            if (i != 0) try mesh.tube(previous, p, radius, radius, 6, color);
+            if (i == 0 or i == a.length) try mesh.box(geo.add(p, .{ 0, cell * 0.2, 0 }), .{ radius * 2, cell * 0.4, radius * 2 }, 0, 0xc68a2e);
+            previous = p;
         }
     }
 };
 
+/// A single lift removes the connected deck of this exact kind and
+/// direction. Trace just its outside edges, including stairs and junctions.
+fn deckOutline(mesh: *geo.Mesh, map: *const Map, x: u16, z: u16, color: u32) !void {
+    const code = map.bridge[map.index(x, z)];
+    const cell: f32 = @floatCast(map.cellSize());
+    const radius = cell * 0.05;
+    var deck: std.array_hash_map.Auto([2]i64, void) = .empty;
+    defer deck.deinit(mesh.allocator);
+    try deck.put(mesh.allocator, .{ x, z }, {});
+    var next: usize = 0;
+    while (next < deck.count()) : (next += 1) {
+        const cx, const cz = deck.keys()[next];
+        const mx = @as(f32, @floatFromInt(cx)) + 0.5;
+        const mz = @as(f32, @floatFromInt(cz)) + 0.5;
+        for ([_][2]i64{ .{ 1, 0 }, .{ 0, 1 }, .{ -1, 0 }, .{ 0, -1 } }) |dir| {
+            const dx, const dz = dir;
+            const nx = cx + dx;
+            const nz = cz + dz;
+            if (map.inBounds(nx, nz) and map.bridge[map.index(nx, nz)] == code) {
+                try deck.put(mesh.allocator, .{ nx, nz }, {});
+                continue;
+            }
+            // Sample just inside this deck cell to avoid the terrain below.
+            var edge: [2]geo.Vec = undefined;
+            for (&edge, [_]i64{ -1, 1 }) |*p, side| {
+                const px = (mx + 0.499 * @as(f32, @floatFromInt(dx + dz * side))) * cell;
+                const pz = (mz + 0.499 * @as(f32, @floatFromInt(dz + dx * side))) * cell;
+                p.* = .{ px, @as(f32, @floatCast(map.groundY(px, pz))) + 3 * radius, pz };
+            }
+            try mesh.tube(edge[0], edge[1], radius, radius, 5, color);
+        }
+    }
+}
+
+fn adjustStep(value: *u8, by: i8, min: u8, max: u8) void {
+    value.* = @intCast(std.math.clamp(@as(i16, value.*) + by, min, max));
+}
+
 pub const Editor = struct {
     active: bool = false,
     index: usize = 0,
+    settings: Settings = .{},
     vertical: bool = false,
     feedback: Feedback = .ready,
 
@@ -95,17 +281,55 @@ pub const Editor = struct {
     }
 
     pub fn rotate(self: *Editor) void {
-        if (brushes[self.index].edge) {
+        const b = brushes[self.index];
+        if (b.tool == .rock) return self.variant(1);
+        if (b.edge or b.bridge()) {
             self.vertical = !self.vertical;
             self.feedback = .ready;
         }
     }
 
+    pub fn adjust(self: *Editor, by: i8) void {
+        const b = brushes[self.index];
+        const s = &self.settings;
+        switch (b.sizing()) {
+            .area => adjustStep(&s.area, by, 1, 16),
+            .width => adjustStep(&s.width, by, 1, 4),
+            .length => switch (b.tool) {
+                .open_gate, .close_gate, .ungate => adjustStep(&s.leaves, by, 1, 4),
+                else => adjustStep(&s.length, by, 1, 64),
+            },
+            .span => adjustStep(&s.span, by, 1, max_span),
+            .rock => adjustStep(&s.size, by, 0, 7),
+            .fixed => return,
+        }
+        self.feedback = .ready;
+    }
+
+    pub fn variant(self: *Editor, by: i8) void {
+        const s = &self.settings;
+        switch (brushes[self.index].tool) {
+            .rock => s.shape = @intCast(@mod(@as(i16, s.shape) + by, 5)),
+            .bridge_foot => adjustStep(&s.lanes, by, 1, 4),
+            .raise, .lower => adjustStep(&s.quarters, by, 1, 16),
+            .smooth => adjustStep(&s.strength, by, 1, 4),
+            else => return,
+        }
+        self.feedback = .ready;
+    }
+
     pub fn selection(self: Editor, map: *const Map, target: geo.Vec) Selection {
         const cell = map.cellOf(target[0], target[2]);
+        const x: u16 = @intCast(std.math.clamp(cell.x, 0, map.n - 1));
+        const z: u16 = @intCast(std.math.clamp(cell.z, 0, map.n - 1));
         return .{
-            .x = @intCast(std.math.clamp(cell.x, 0, map.n - 1)),
-            .z = @intCast(std.math.clamp(cell.z, 0, map.n - 1)),
+            .x = x,
+            .z = z,
+            .settings = self.settings,
+            .extent = @intCast(map.n),
+            .right = target[0] > (@as(f64, @floatFromInt(x)) + 0.5) * map.cellSize(),
+            .bottom = target[2] > (@as(f64, @floatFromInt(z)) + 0.5) * map.cellSize(),
+            .level = if (brushes[self.index].tool == .level) map.cellHeight(x, z) else 0,
             .brush = brushes[self.index],
             .vertical = self.vertical,
             .feedback = self.feedback,
@@ -150,6 +374,9 @@ test "brush selection clamps boundaries, rotates fences and wraps both ways" {
     const fence = editor.selection(&map, target).action();
     try t.expectEqual(.remove_fence, fence.tool);
     try t.expectEqual(.z, fence.axis);
+    const outside = editor.selection(&map, .{ 255.9, 0, 11 });
+    try t.expectEqual(127, outside.x);
+    try t.expectEqual(128, outside.action().x);
     editor.feedback = .{ .rejected = "OccupiedCell" };
     editor.cycle(false);
     try t.expectEqual(.x, editor.selection(&map, target).action().axis);
@@ -202,6 +429,21 @@ test "jump to the landing stops following and puts the cursor above the selected
         }
         editor.cycle(false);
     }
+
+    // Lifting a deck highlights all connected tiles but leaves the
+    // differently oriented crossing next to them alone.
+    const first = map.index(8, 7);
+    @memset(map.bridge[first..][0..3], park.map.BRIDGE_FOOT);
+    @memset(map.deck[first..][0..3], 4);
+    map.bridge[first + 3] = park.map.BRIDGE_FOOT | park.map.BRIDGE_ALONG_Z;
+    for (brushes, 0..) |b, i| {
+        if (b.tool == .remove_bridge) editor.index = i;
+    }
+    mesh.clear();
+    try editor.selection(&map, orbit.target).draw(&mesh, &map);
+    var farthest: f32 = 0;
+    for (mesh.vertices.items) |v| farthest = @max(farthest, v.pos[0]);
+    try t.expectApproxEqAbs(@as(f32, 22), farthest, 0.2);
 }
 
 test "road and track brushes publish complete pieces then lift them by a single lane" {
@@ -228,4 +470,46 @@ test "road and track brushes publish complete pieces then lift them by a single 
         try t.expectEqual(expected, std.mem.countScalar(u8, grid.road, 1) + std.mem.countScalar(u8, grid.track, 1));
         try t.expectEqual(@as(usize, @intFromBool(tool == .track)), std.mem.countScalar(u8, grid.mid, 1));
     }
+}
+
+test "every landscape action is reachable and drags use the press, width and map limits" {
+    const t = std.testing;
+    var map: Map = undefined;
+    map.init();
+    defer map.deinit();
+    map.n = 128;
+    map.field.cell = 2;
+    var seen: std.EnumSet(@FieldType(Action, "tool")) = .empty;
+    for (brushes, 0..) |b, index| {
+        try t.expect(!seen.contains(b.tool));
+        seen.insert(b.tool);
+        var editor = Editor{ .index = index };
+        editor.adjust(100);
+        editor.variant(-1);
+        const near: geo.Vec = .{ 3, 0, 13 };
+        const far: geo.Vec = .{ 255, 0, 19 };
+        var anchor = editor.selection(&map, far);
+        const click = anchor.action();
+        try t.expect(click.x + click.width <= map.n and click.z + click.depth <= map.n);
+        if (b.edge) try t.expect(click.x + click.length <= map.n);
+        anchor.level = 8.5;
+        const a = editor.selection(&map, near).withDrag(anchor).action();
+        try t.expect(a.x + a.width <= map.n and a.z + a.depth <= map.n);
+        switch (b.tool) {
+            .road, .track => try t.expect(a.width == 127 and a.depth == b.width and a.z == 9),
+            .bridge_road, .bridge_track, .bridge_foot => try t.expect(a.x == 68 and a.width == 60 and a.depth == b.width),
+            .fence, .high_fence, .remove_fence => try t.expect(a.length == 127 and a.axis == .x and a.x == 1 and a.z == 9),
+            .gate => try t.expect(!anchor.draggable() and click.x == 126 and click.length == 2),
+            .level => try t.expect(a.width == 127 and a.depth == 19 and a.amount == 8.5),
+            .rock => try t.expect(a.shape == 4 and a.size == 7),
+            .raise, .lower => try t.expect(a.amount == 0.75),
+            else => {},
+        }
+        if (!b.edge and !b.bridge()) continue;
+        editor.rotate();
+        const vertical = editor.selection(&map, .{ 249, 0, 43 }).withDrag(editor.selection(&map, far)).action();
+        if (b.bridge()) try t.expect(vertical.x + vertical.width == map.n and vertical.depth == 13);
+        if (b.edge) try t.expect(vertical.axis == .z and vertical.length == (if (b.tool == .gate) @as(u16, 2) else 13));
+    }
+    try t.expectEqual(@TypeOf(seen).len, seen.count());
 }

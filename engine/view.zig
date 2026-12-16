@@ -2,6 +2,7 @@
 const std = @import("std");
 const park = @import("park");
 const sim = @import("simulation.zig");
+const Selection = @import("viewer/edit.zig").Selection;
 const Editor = @import("viewer/edit.zig").Editor;
 const Tools = @import("viewer/build_tools.zig").Tools;
 const finance = @import("viewer/finance.zig");
@@ -114,6 +115,7 @@ const Scene = struct {
     profile: ?std.Io.Dir = null,
     down: u8 = 0,
     drag: f32 = 0,
+    anchor: ?Selection = null,
     cursor: ?[3]f32 = null,
     orbit: Orbit,
     mesh: Mesh,
@@ -273,6 +275,7 @@ const Scene = struct {
         self.just_loaded = false;
         self.down = 0;
         self.drag = 0;
+        self.anchor = null;
         self.lobby.exhibit.cycle(true);
         try title.stage(self.renderer, &self.mesh);
         try self.backToMenu();
@@ -318,6 +321,14 @@ const Scene = struct {
         });
     }
 
+    fn brushSelection(self: *Scene) Selection {
+        const current = self.editor.selection(&park.world.get().map, self.targets());
+        if (self.anchor) |start| {
+            if (self.drag >= 5) return current.withDrag(start);
+        }
+        return current;
+    }
+
     fn hudInfo(self: *Scene) hud.Info {
         const w = self.world;
         const p = &w.population.?;
@@ -355,7 +366,7 @@ const Scene = struct {
             return info;
         }
         if (self.editor.active) {
-            const sel = self.editor.selection(&park.world.get().map, self.targets());
+            const sel = self.brushSelection();
             info.editing = sel;
             if (self.tools) |*tools| info.building = tools.preview(w.catalog.?.data(), sel.x, sel.z, &w.buildings);
         }
@@ -410,6 +421,8 @@ const Scene = struct {
             const day = @import("economy.zig").dayTicks(cat.data());
             const phase = (@as(f64, @floatFromInt(sim_time.tick % day)) + sim_time.alpha()) / @as(f64, @floatFromInt(day));
             @import("viewer/sun.zig").illuminate(&camera, @floatCast(phase));
+            const state = @import("weather.zig").at(self.world.input.seed, sim_time.tick, sim_time.alpha(), day);
+            @import("viewer/sun.zig").weather(&camera, state);
         }
         const range = [_]f32{ 0.70, 1, 1.24, 1.55 };
         camera.fog_end = camera.fog_start + (camera.fog_end - camera.fog_start) * range[settings.view_range];
@@ -430,6 +443,7 @@ const Scene = struct {
             } else try sel.draw(&self.mesh, map);
         }
         self.ui.has_cursor = self.cursor != null;
+        try @import("viewer/rain.zig").draw(&self.mesh, camera);
         const hud_start: u32 = @intCast(self.mesh.vertices.items.len);
         if (!self.overlay) self.ui.used = 0;
         if (self.overlay) try hud.render(&self.ui, &self.mesh, self.width, self.height, info, self.world, self.orbit, if (self.tools) |*t| t else null);
@@ -458,7 +472,7 @@ const Scene = struct {
 
     fn applyBrush(self: *Scene) void {
         const m = &park.world.get().map;
-        const sel = self.editor.selection(m, self.targets());
+        const sel = self.brushSelection();
         if (self.tools) |*tools| {
             const submitted = tools.apply(self.world, sel.x, sel.z) catch |err| return self.refuse(err);
             if (!submitted) {
@@ -773,14 +787,22 @@ const Scene = struct {
             .jump, .block => {},
             .gate => {
                 w.submit(.{ .open = !w.buildings.open }) catch |err| {
-                    ui.message(@errorName(err));
+                    ui.message(switch (err) {
+                        error.EntranceRequired => "Finish an entrance before opening.",
+                        error.HeadquartersRequired => "Finish your headquarters first.",
+                        error.ExhibitDinosaurRequired => "Put a dinosaur on exhibit before opening.",
+                        else => @errorName(err),
+                    });
                     return true;
                 };
                 ui.message(if (w.buildings.open) "Park now open" else "Park now closed");
             },
             .inspect => self.overviewMode(),
-            .advice, .journal => {
-                const panel: hud.Panel = if (a == .advice) .advice else .journal;
+            .account => |action| if (self.finances) |*panel| panel.act(action),
+            .brush_size => |by| self.editor.adjust(by),
+            .variant => |by| self.editor.variant(by),
+            .report, .advice, .journal => {
+                const panel: hud.Panel = if (a == .advice) .advice else if (a == .report) .report else .journal;
                 const toggle = ui.panel != panel;
                 self.overviewMode();
                 ui.scroll = 0;
@@ -835,6 +857,14 @@ const Scene = struct {
 
     fn keyboard(self: *Scene, physical: u32) !bool {
         const ui = &self.ui;
+        if (self.anchor != null) {
+            if (physical == sdl.SDLK_ESCAPE) {
+                self.anchor = null;
+                self.down = 0;
+                self.cursor = null;
+            }
+            return true;
+        }
         if (ui.rebinding) |index| {
             if (physical != sdl.SDLK_ESCAPE) {
                 ui.settings.bind(index, physical) catch {
@@ -1028,6 +1058,7 @@ const Scene = struct {
                 } else ui.message("Drop a .save file here to import it."),
                 sdl.SDL_EVENT_MOUSE_WHEEL => {
                     const y = ev.wheel.y * @as(f32, if (ev.wheel.direction == sdl.SDL_MOUSEWHEEL_FLIPPED) -1 else 1);
+                    if (self.anchor != null or y == 0) continue;
                     const by: i32 = if (y > 0) -1 else 1;
                     if (ui.browser.mode != .closed) {
                         files.act(self, if (y > 0) .previous else .next) catch |err| files.report(self, err);
@@ -1039,7 +1070,11 @@ const Scene = struct {
                     } else if (ui.menu == null and self.finances == null) {
                         if (self.underMouse() != null and self.editor.active) {
                             _ = try self.activate(if (y > 0) .previous else .next);
-                        } else if (self.underMouse() == null) self.orbit.zoom(y * 0.12);
+                        } else if (self.underMouse() == null) {
+                            if (self.editor.active and self.tools == null and sdl.SDL_GetModState() & sdl.SDL_KMOD_SHIFT != 0) {
+                                self.editor.adjust(if (y > 0) 1 else -1);
+                            } else self.orbit.zoom(y * 0.12);
+                        }
                     }
                 },
                 sdl.SDL_EVENT_MOUSE_BUTTON_DOWN => {
@@ -1047,14 +1082,27 @@ const Scene = struct {
                     self.down = ev.button.button;
                     self.drag = 0;
                     ui.pressed = if (self.underMouse()) |hit| hit.action else null;
+                    self.anchor = null;
+                    if (self.down == sdl.SDL_BUTTON_RIGHT and !ui.at_title and ui.menu == null and ui.pressed == null and
+                        self.finances == null and self.tools == null and self.editor.active and sdl.SDL_GetModState() & sdl.SDL_KMOD_SHIFT == 0)
+                    {
+                        if (self.terrainPoint()) |pos| {
+                            const sel = self.editor.selection(&park.world.get().map, pos);
+                            if (sel.draggable()) {
+                                self.cursor = pos;
+                                self.anchor = sel;
+                            }
+                        }
+                    }
                 },
                 sdl.SDL_EVENT_MOUSE_BUTTON_UP => {
                     self.point(window, ev.button.x, ev.button.y);
                     defer {
                         ui.pressed = null;
                         self.down = 0;
+                        self.anchor = null;
                     }
-                    if (self.down == ev.button.button and self.drag < 5 and !try self.click(self.down)) return false;
+                    if (self.down == ev.button.button and (self.drag < 5 or self.anchor != null) and !try self.click(self.down)) return false;
                 },
                 sdl.SDL_EVENT_MOUSE_MOTION => {
                     self.point(window, ev.motion.x, ev.motion.y);
@@ -1062,6 +1110,10 @@ const Scene = struct {
                     if (ui.menu != null or self.finances != null or ui.pressed != null) continue;
                     if (ui.at_title) {
                         if (self.lobby.page == .home and self.down == sdl.SDL_BUTTON_LEFT) self.lobby.turn(ev.motion.xrel);
+                        continue;
+                    }
+                    if (self.anchor != null) {
+                        self.cursor = if (self.underMouse() == null) self.terrainPoint() else null;
                         continue;
                     }
                     if (self.drag >= 5 and self.down == sdl.SDL_BUTTON_RIGHT) {
@@ -1073,13 +1125,14 @@ const Scene = struct {
                     self.cursor = if (self.editor.active and self.underMouse() == null and self.down == 0) self.terrainPoint() else null;
                 },
                 sdl.SDL_EVENT_WINDOW_FOCUS_LOST => {
+                    self.anchor = null;
                     ui.pressed = null;
                     self.down = 0;
                 },
                 else => {},
             }
         }
-        if (ui.at_title or self.finances != null or ui.menu != null or self.just_loaded) return true;
+        if (self.anchor != null or ui.at_title or self.finances != null or ui.menu != null or self.just_loaded) return true;
         const dx = signed(self.held(sdl.SDLK_D) or self.held(sdl.SDLK_RIGHT), self.held(sdl.SDLK_A) or self.held(sdl.SDLK_LEFT));
         const dz = signed(self.held(sdl.SDLK_S) or self.held(sdl.SDLK_DOWN), self.held(sdl.SDLK_W) or self.held(sdl.SDLK_UP));
         self.move(dx * seconds * 0.68, dz * seconds * 0.68);
@@ -1635,21 +1688,16 @@ const Scene = struct {
         self.ui.browser.park = 1;
         const Step = struct { action: hud.Action, name: []const u8 = "" };
         const steps = [_]Step{
-            .{ .action = .block, .name = "park" },                     .{ .action = .jump },                               .{ .action = .build, .name = "build" },
-            .{ .action = .{ .select = 1 } },                           .{ .action = .hatch, .name = "hatch" },             .{ .action = .terrain, .name = "land" },
-            .{ .action = .close },                                     .{ .action = .advice, .name = "advice" },           .{ .action = .{ .topic = 1 } },
-            .{ .action = .journal },                                   .{ .action = .{ .key = 'g' }, .name = "visitors" }, .{ .action = .close },
-            .{ .action = .{ .key = 'j' }, .name = "staff" },           .{ .action = .close },                              .{ .action = .{ .key = 'f' }, .name = "finance" },
-            .{ .action = .close },                                     .{ .action = .menu, .name = "pause" },              .{ .action = .{ .page = .controls }, .name = "keys" },
-            .{ .action = .{ .rebind = 0 } },                           .{ .action = .reset },                              .{ .action = .{ .page = .settings } },
-            .{ .action = .{ .page = .graphics }, .name = "graphics" }, .{ .action = .{ .quality = 0 } },                   .{ .action = .stats },
-            .{ .action = .{ .render_scale = 3 } },                     .{ .action = .{ .msaa = 1 } },                      .{ .action = .glow },
-            .{ .action = .{ .model_detail = 1 } },                     .{ .action = .{ .shadow = 2 } },                    .{ .action = .{ .clutter = 2 } },
-            .{ .action = .{ .surface = 0 } },                          .{ .action = .{ .view_range = 1 } },                .{ .action = .{ .night = 2 }, .name = "custom" },
-            .{ .action = .{ .quality = 3 } },                          .{ .action = .{ .quality = 1 } },                   .{ .action = .{ .page = .settings } },
-            .{ .action = .{ .scale = 1.15 }, .name = "settings" },     .{ .action = .{ .page = .game } },                  .{ .action = .{ .file = .save_as }, .name = "save" },
-            .{ .action = .{ .file = .create } },                       .{ .action = .quicksave },                          .{ .action = .{ .file = .open }, .name = "load" },
-            .{ .action = .{ .file = .{ .export_save = 1 } } },         .{ .action = .{ .file = .back } },                  .{ .action = .close },
+            .{ .action = .block, .name = "park" },                     .{ .action = .report, .name = "report" },              .{ .action = .close },                                    .{ .action = .jump },                                       .{ .action = .build, .name = "build" },
+            .{ .action = .{ .select = 1 } },                           .{ .action = .hatch, .name = "hatch" },                .{ .action = .terrain, .name = "land" },                  .{ .action = .close },                                      .{ .action = .advice, .name = "advice" },
+            .{ .action = .{ .topic = 1 } },                            .{ .action = .journal },                               .{ .action = .{ .key = 'g' }, .name = "visitors" },       .{ .action = .close },                                      .{ .action = .{ .key = 'j' }, .name = "staff" },
+            .{ .action = .close },                                     .{ .action = .{ .key = 'f' }, .name = "finance" },     .{ .action = .{ .account = .ledger }, .name = "ledger" }, .{ .action = .{ .account = .history }, .name = "history" }, .{ .action = .close },
+            .{ .action = .menu, .name = "pause" },                     .{ .action = .{ .page = .controls }, .name = "keys" }, .{ .action = .{ .rebind = 0 } },                          .{ .action = .reset },                                      .{ .action = .{ .page = .settings } },
+            .{ .action = .{ .page = .graphics }, .name = "graphics" }, .{ .action = .{ .quality = 0 } },                      .{ .action = .stats },                                    .{ .action = .{ .render_scale = 3 } },                      .{ .action = .{ .msaa = 1 } },
+            .{ .action = .glow },                                      .{ .action = .{ .model_detail = 1 } },                 .{ .action = .{ .shadow = 2 } },                          .{ .action = .{ .clutter = 2 } },                           .{ .action = .{ .surface = 0 } },
+            .{ .action = .{ .view_range = 1 } },                       .{ .action = .{ .night = 2 }, .name = "custom" },      .{ .action = .{ .quality = 3 } },                         .{ .action = .{ .quality = 1 } },                           .{ .action = .{ .page = .settings } },
+            .{ .action = .{ .scale = 1.15 }, .name = "settings" },     .{ .action = .{ .page = .game } },                     .{ .action = .{ .file = .save_as }, .name = "save" },     .{ .action = .{ .file = .create } },                        .{ .action = .quicksave },
+            .{ .action = .{ .file = .open }, .name = "load" },         .{ .action = .{ .file = .{ .export_save = 1 } } },     .{ .action = .{ .file = .back } },                        .{ .action = .close },
         };
         for (steps) |step| {
             if (step.action != .block) try self.pressButton(step.action);

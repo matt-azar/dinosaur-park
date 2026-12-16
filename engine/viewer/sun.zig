@@ -37,6 +37,22 @@ pub fn illuminate(camera: *@import("types.zig").Camera, phase: f32) void {
     }
 }
 
+/// Apply after illuminate. Keep twilight brightness tied to time of day
+/// even when a storm blocks the direct sun at noon.
+pub fn weather(camera: *@import("types.zig").Camera, state: @import("../weather.zig").State) void {
+    const daylight = camera.sunlight[3];
+    const blocked = daylight * (0.25 * state.cloud + 0.42 * state.rain);
+    camera.weather = .{ state.cloud, state.rain, state.dryness, blocked };
+    camera.sunlight[3] -= blocked;
+    camera.details[3] *= 1 - state.cloud * 0.85;
+    // Rain veils the far hills. Keep the orbit target inside the clear zone.
+    camera.fog_end = std.math.lerp(camera.fog_end, camera.fog_start, 0.12 * state.cloud + 0.55 * state.rain);
+    const overcast = Vec{ 0.77, 0.80, 0.84 };
+    for (&camera.sky, overcast) |*v, grey| {
+        v.* = std.math.lerp(v.*, grey * (0.57 + 0.43 * daylight - 0.22 * state.rain), state.cloud);
+    }
+}
+
 pub const Light = extern struct {
     projection: data.Mat4,
     eye: Vec,
@@ -129,4 +145,27 @@ test "shadow presets expand coverage while sharpening the projected texel" {
         radius = 1 / light.inv_radius;
         texel = light.bias / light.inv_span;
     }
+}
+
+test "weather leaves dry skies alone and puts rain in the moving mesh" {
+    const t = std.testing;
+    const rain = @import("rain.zig");
+    const orbit = @import("camera.zig").Orbit{ .target = @splat(0), .extent = 256, .distance = 32 };
+    var camera = orbit.camera(1.6);
+    illuminate(&camera, 0.5);
+    const clear = camera;
+    var mesh = geo.Mesh.init(t.allocator);
+    defer mesh.deinit();
+    var state = @import("../weather.zig").at(0, 0, 0, 480 * 15);
+    weather(&camera, state);
+    try t.expectEqual(clear, camera);
+    try rain.draw(&mesh, camera);
+    try t.expectEqual(0, mesh.vertices.items.len);
+    state.cloud = 1;
+    state.rain = 0.8;
+    weather(&camera, state);
+    try t.expect(camera.sunlight[3] < clear.sunlight[3] and camera.fog_end < clear.fog_end);
+    try rain.draw(&mesh, camera);
+    try t.expect(mesh.vertices.items.len > 0);
+    try t.expectEqual(-8, mesh.vertices.items[0].color[3]);
 }

@@ -7,6 +7,7 @@ layout(set = 1, binding = 0, std140) uniform Camera {
     vec4 details;
     vec4 sunlight;
     vec4 graphics;
+    vec4 weather;
 } camera;
 
 layout(location = 0) in vec3 position;
@@ -25,7 +26,10 @@ layout(location = 6) out vec3 cover;
 layout(location = 7) flat out vec4 solar;
 layout(location = 8) flat out float warmth;
 
+layout(location = 9) flat out vec4 climate;
+
 void main() {
+    climate = camera.weather;
     solar = camera.sunlight;
     warmth = camera.details.w;
     worldXZ = position.xz;
@@ -52,7 +56,7 @@ void main() {
         haze = camera.sky_end;
         return;
     }
-    if (color.a == -7.0) material.x = -7.0;
+    if (color.a == -7.0 || color.a == -8.0) material.x = color.a;
     if (color.a == -2.0) {
         // Camera rows are scaled right, scaled up and unit forward.
         mat4 rows = transpose(camera.mvp);
@@ -79,12 +83,17 @@ void main() {
             float phase = camera.details.x*(6.2831853/4096.0);
             float wind = sin(dot(position.xz,vec2(0.55,0.37))+phase*1519.0)
                        + 0.48*sin(dot(position.xz,vec2(1.46,-0.73))-phase*2371.0);
-            world.xz += wind * vec2(0.038,0.017) * (1.0-fade);
+            world.xz += wind * vec2(0.038,0.017) * (1.0-fade) * (1.0+climate.y);
         }
         world.y -= 1.65*fade;
     }
     gl_Position = hud ? vec4(position.xy, 0.0, 1.0) : camera.mvp * vec4(world, 1.0);
     paint = color.rgb;
+    if ((color.a == -4.0 || color.a == -5.0) && paint.g > paint.r && paint.g > paint.b) {
+        // Dry the blades and leave the flower heads intact.
+        float lum = dot(paint, vec3(0.3,0.5,0.2));
+        paint = mix(paint, lum*vec3(1.45,1.12,0.58), 0.65*climate.z);
+    }
     if (hud && normal.z == 1.0) {
         // HUD rectangles and glyphs share one ordered stream. For an
         // atlas quad the normal field carries its UV coordinates.
@@ -103,7 +112,7 @@ void main() {
                    + mix(vec3(0.80,0.63,0.35),vec3(1.04,0.54,0.21),warmth) * solar.w * max(dot(n, sun), 0.0);
         // Vertex colors and the default SDR target both use sRGB values.
         paint *= sqrt(light);
-        paint *= mix(0.80 + 0.20*camera.graphics.w, 1.0, solar.w);
+        paint *= mix(0.80 + 0.20*camera.graphics.w, 1.0, solar.w + climate.w);
     }
     to_eye = camera.eye_start.xyz - world;
     haze = camera.sky_end;

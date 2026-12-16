@@ -28,6 +28,7 @@ vec4 lake(vec2 p, float bed, vec3 toEye, vec3 horizon, float seconds, float qual
             slope += vec2(-0.18,0.31) * ripple * fade;
         }
     }
+    slope *= 1.0 + 1.6 * climate.y;
     vec3 n = normalize(vec3(slope.x*0.048*fade, 1.0, slope.y*0.048*fade));
     vec3 reflection = reflect(-v,n);
     float fresnel = pow(1.0 - clamp(dot(n,v),0.0,1.0), 3.0);
@@ -42,7 +43,7 @@ vec4 lake(vec2 p, float bed, vec3 toEye, vec3 horizon, float seconds, float qual
     vec3 sky = skyGradient(reflection, horizon);
     color = mix(color, sky, 0.10 + 0.46*fresnel);
     vec3 sun = solar.xyz;
-    float shine = solar.w * pow(max(0.0,dot(reflection,sun)),38.0);
+    float shine = solar.w * (1.0-climate.x) * pow(max(0.0,dot(reflection,sun)),38.0);
     color = mix(color, cream, 0.22*shine + 0.26*stroke);
     color *= mix(vec3(0.48,0.61,0.81),vec3(1.0),solar.w);
     float opacity = 0.46 + 0.34*smoothstep(0.0,0.65,depth) + 0.20*smoothstep(0.65,3.0,depth);

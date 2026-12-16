@@ -29,7 +29,7 @@ fn suggest(data: *const Data, id: Text, message: Text) Tip {
     return tip("Check the building list for this island.", "Buildings", .build);
 }
 
-const Survey = struct {
+pub const Survey = struct {
     hq: bool = false,
     hq_ready: bool = false,
     gate: bool = false,
@@ -45,7 +45,7 @@ const Survey = struct {
     thirsty: usize = 0,
     sick: usize = 0,
 
-    fn read(world: anytype, data: *const Data) Survey {
+    pub fn read(world: anytype, data: *const Data) Survey {
         var s: Survey = .{};
         for (world.buildings.rows.items) |row| {
             const b = row.definition(data);
@@ -88,7 +88,7 @@ const Survey = struct {
     }
 };
 
-fn dave(world: anytype, s: Survey, topic: u8, buf: []u8) !Tip {
+pub fn dave(world: anytype, s: Survey, topic: u8, buf: []u8) !Tip {
     const books = if (world.economy) |*e| e else return tip("This is a snapshot. Start a new island to build and manage a park.", "Park journal", .journal);
     const data = world.catalog.?.data();
     if (topic == 1) return tip(try print(buf, "We have ${d} in cash and ${d} in debt. Check wages before we expand.", .{ books.cash, books.debt }), "Finances", .{ .key = 'f' });
@@ -106,7 +106,7 @@ fn dave(world: anytype, s: Survey, topic: u8, buf: []u8) !Tip {
     return tip("Follow a family to find long lines and see where a new stand could help.", "Meet guests", .{ .key = 'g' });
 }
 
-fn paula(world: anytype, s: Survey, topic: u8, buf: []u8) !Tip {
+pub fn paula(world: anytype, s: Survey, topic: u8, buf: []u8) !Tip {
     const data = if (world.catalog) |*catalog| catalog.data() else return tip("Follow an animal and watch its hunger and thirst change as it moves.", "Find animals", .animals);
     if (topic == 2) return tip(try print(buf, "Dinosaurs on exhibit: {d}. Leave gaps in the trees so guests can see in.", .{s.exhibited}), "Edit terrain", .terrain);
     if (s.sick != 0 and !s.ranger) return suggest(data, "ranger_station", "An animal is in poor health. We need a ranger crew and a route into the pen.");

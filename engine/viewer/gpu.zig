@@ -13,7 +13,7 @@ const color_format: Format = sdl.SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
 const depth_usage = sdl.SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET;
 
 comptime {
-    std.debug.assert(@sizeOf(Camera) == 144 and @offsetOf(Camera, "sky") == 80);
+    std.debug.assert(@sizeOf(Camera) == 160 and @offsetOf(Camera, "sky") == 80);
 }
 
 const buffer = @import("gpu_buffer.zig");

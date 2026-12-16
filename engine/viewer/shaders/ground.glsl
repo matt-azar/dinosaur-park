@@ -125,7 +125,7 @@ vec3 paintedGround(vec3 base, vec2 p, float material, vec3 cover, float distance
     }
     float wash = broad + stroke;
     if (kind == 1 || kind == 2 || kind == 5 || kind == 6)
-        return pavedGround(base,p,kind,cover,pixel,wash);
+        return pavedGround(base,p,kind,cover,pixel,wash) * (1.0-0.15*climate.y);
     if (kind == 4) return base * (1.0+0.12*wash);
 
     // Irregular edges between grass, sand and rock. Only perturb the
@@ -155,5 +155,10 @@ vec3 paintedGround(vec3 base, vec2 p, float material, vec3 cover, float distance
         mineral -= vec3(0.19,0.15,0.065)*seam*nearPaint*smoothstep(0.18,0.62,meadow);
         tint = mix(tint,mineral,stone);
     }
+    // Mottled dry pasture, preserving the coast, stone and wet-season greens.
+    float grass = 1.0 - max(stone, sand);
+    float luminance = dot(base, vec3(0.3,0.5,0.2));
+    vec3 straw = luminance * vec3(1.45,1.12,0.58);
+    base = mix(base, straw, climate.z * grass * (0.55+0.4*broad));
     return base * (1.0+tint);
 }

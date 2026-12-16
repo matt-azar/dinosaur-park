@@ -1,0 +1,84 @@
+//! Calendar and opening requirements for a generated park. The advisers
+//! supply the same next action as their overview cards.
+const std = @import("std");
+const print = std.fmt.bufPrint;
+const hud = @import("hud.zig");
+const advice = @import("advice.zig");
+const Simulation = @import("../simulation.zig").Simulation;
+const weather = @import("../weather.zig");
+const teal = 0x1e4a48;
+const ink = 0x2b231d;
+const sand = 0xd8c49a;
+const rust = 0xa8432f;
+const paper = 0xf3e7cb;
+const Text = []const u8;
+
+const Calendar = struct {
+    sky: weather.State,
+    minutes: u64,
+
+    fn read(w: *Simulation) Calendar {
+        const day = @import("../economy.zig").dayTicks(w.catalog.?.data());
+        return .{
+            .sky = weather.at(w.input.seed, w.time.tick, w.time.alpha(), day),
+            .minutes = 360 + 960 * (w.time.tick % day) / day,
+        };
+    }
+};
+
+pub fn badge(c: hud.Canvas, w: *Simulation) !void {
+    const now = Calendar.read(w);
+    const sky = now.sky;
+    var buf: [100]u8 = undefined;
+    const hot = c.area(16, 80, 346, 32, .report);
+    const warn = sky.warning != null or sky.kind == .severe;
+    try c.box(16, 80, 346, 32, 7, if (warn) rust else if (hot) 0x327569 else teal);
+    try c.centered(20, 89, 338, try print(&buf, "{d:0>2}:{d:0>2}    {s} season {d}/12    {s}{s}    Park report", .{
+        now.minutes / 60,                      now.minutes % 60,                         sky.season(), sky.day,
+        (sky.warning orelse sky.kind).label(), if (sky.warning != null) " soon" else "",
+    }), 13, paper);
+}
+
+fn row(c: hud.Canvas, x: f32, y: f32, title: Text, value: Text, good: bool) !void {
+    try c.text(x, y, title, 13, ink);
+    try c.box(x + 172, y - 4, 116, 24, 5, if (good) 0xd2debd else 0xf2cf9f);
+    try c.centered(x + 172, y + 1, 116, value, 12, if (good) teal else rust);
+}
+
+pub fn draw(c: hud.Canvas, w: *Simulation) !void {
+    const book = if (w.economy) |*b| b else return;
+    const date = Calendar.read(w);
+    const s = advice.Survey.read(w, w.catalog.?.data());
+    const x = @floor((c.width - 698) * 0.5) + 23;
+    const y = @max(86, @floor((c.height - 374) * 0.5));
+    var buf: [120]u8 = undefined;
+    try c.plate(x - 23, y, 698, 374);
+    try c.title(x, y + 20, "Park report", 22, teal);
+    try c.centered(x + 177, y + 26, 392, try print(&buf, "Day {d}    {d:0>2}:{d:0>2}    {s} season {d}/12    {s}{s}", .{
+        book.day,                                        date.minutes / 60,                             date.minutes % 60, date.sky.season(), date.sky.day,
+        (date.sky.warning orelse date.sky.kind).label(), if (date.sky.warning != null) " soon" else "",
+    }), 13, ink);
+    try c.button(x + 582, y + 15, 70, 33, "Close", .close, false);
+    try c.rect(x, y + 61, 652, 1, sand);
+    try c.title(x, y + 78, if (w.buildings.open) "Open to guests" else "Opening checklist", 17, teal);
+    try row(c, x, y + 117, "Headquarters", if (s.hq_ready) "Ready" else if (s.hq) "Building" else "Needed", s.hq_ready);
+    try row(c, x, y + 150, "On exhibit", if (s.exhibited > 0) try print(&buf, "{d}", .{s.exhibited}) else if (s.egg != null) "Incubating" else "Needed", s.exhibited > 0);
+    try row(c, x, y + 183, "Entrance", if (s.gate_ready) "Ready" else if (s.gate) "Building" else "Needed", s.gate_ready);
+    try c.rect(x + 323, y + 76, 1, 137, sand);
+    const right = x + 360;
+    try c.title(right, y + 78, "Attendance", 17, teal);
+    try row(c, right, y + 117, "Now / peak today", try print(&buf, "{d} / {d}", .{ w.visits.count(), @max(w.visits.count(), book.peak) }), true);
+    try row(c, right, y + 150, "Admissions", try print(&buf, "{d}", .{w.visits.stats.admissions}), true);
+    const rating = w.visits.rating();
+    try row(c, right, y + 183, if (w.visits.count() == 0) "Recent rating" else "Guest rating", if (rating) |v| try print(&buf, "{d:.2} / 5", .{v * 5}) else "No ratings", true);
+    try c.rect(x, y + 222, 652, 1, sand);
+    const care = s.hq_ready and !s.gate and s.exhibited == 0;
+    const next = if (care) try advice.paula(w, s, 0, &buf) else try advice.dave(w, s, 0, &buf);
+    try c.picture(x, y + 234, 56, if (care) "paula" else "dave");
+    try c.paragraph(x + 71, y + 242, 390, next.message, 3);
+    try c.button(x + 484, y + 242, 168, 38, next.label, next.action, true);
+    try c.button(x, y + 313, 150, 38, "Finances", .{ .key = 'f' }, false);
+    try c.button(x + 166, y + 313, 150, 38, "Guests", .{ .key = 'g' }, false);
+    try c.button(x + 332, y + 313, 150, 38, "Advice", .advice, false);
+    try c.button(x + 498, y + 313, 154, 38, "Journal", .journal, false);
+}

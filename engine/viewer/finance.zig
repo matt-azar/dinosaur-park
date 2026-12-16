@@ -1,4 +1,4 @@
-//! The panel holds only a cursor and input feedback. Each new quote comes
+//! The panel holds only view state and input feedback. Each new quote comes
 //! from the running simulation, including changes from scheduled commands.
 const std = @import("std");
 const Data = @import("../catalog.zig").Data;
@@ -9,6 +9,24 @@ const Text = []const u8;
 pub const installment: u32 = 10_000;
 pub const Input = enum { increase, decrease, borrow, repay };
 
+pub const Action = enum {
+    overview,
+    ledger,
+    history,
+    today,
+    yesterday,
+    lifetime,
+    cash_profit,
+    attendance_fee,
+    income_expenses,
+};
+
+const View = struct {
+    tab: Action = .overview,
+    period: Action = .today,
+    pair: Action = .cash_profit,
+};
+
 pub const Quote = struct {
     name: Text,
     price: u32,
@@ -17,6 +35,7 @@ pub const Quote = struct {
 };
 
 pub const Report = struct {
+    view: View = .{},
     day: u64,
     cash: i64,
     debt: u32,
@@ -26,6 +45,7 @@ pub const Report = struct {
     last_profit: i64,
     quote: Quote,
     feedback: Feedback,
+    last_action: ?Input = null,
 };
 
 const Choice = struct {
@@ -101,11 +121,23 @@ const Choice = struct {
 };
 
 pub const Panel = struct {
+    view: View = .{},
     index: usize = 0,
     selected: Choice = .{},
     feedback: Feedback = .ready,
+    last_action: ?Input = null,
+
+    pub fn act(self: *Panel, action: Action) void {
+        switch (action) {
+            .overview, .ledger, .history => self.view.tab = action,
+            .today, .yesterday, .lifetime => self.view.period = action,
+            .cash_profit, .attendance_fee, .income_expenses => self.view.pair = action,
+        }
+        self.feedback = .ready;
+    }
 
     pub fn cycle(self: *Panel, data: *const Data, backwards: bool) void {
+        self.view.tab = .overview;
         const n = Choice.count(data);
         self.index = (self.index + if (backwards) n - 1 else 1) % n;
         self.selected = Choice.at(data, self.index);
@@ -114,6 +146,7 @@ pub const Panel = struct {
 
     pub fn report(self: *const Panel, data: *const Data, book: anytype) Report {
         return .{
+            .view = self.view,
             .day = book.day,
             .cash = book.cash,
             .debt = book.debt,
@@ -123,10 +156,12 @@ pub const Panel = struct {
             .last_profit = book.lastProfit(),
             .quote = self.selected.quote(data, &book.prices),
             .feedback = self.feedback,
+            .last_action = self.last_action,
         };
     }
 
     pub fn submit(self: *Panel, world: anytype, input: Input) !void {
+        self.view.tab = .overview;
         // Scheduled updates for this tick precede the player's relative
         // change. A delayed command must not be overwritten by an old quote.
         try world.flush();
@@ -143,6 +178,7 @@ pub const Panel = struct {
                 try world.submit(.{ .price = req });
             },
         }
+        self.last_action = input;
         self.feedback = .applied;
     }
 };
