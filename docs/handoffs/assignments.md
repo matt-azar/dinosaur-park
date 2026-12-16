@@ -294,7 +294,7 @@ Handoff file: `docs/handoffs/route-keys.md`. Matt, 2026-12-15 18:34 UTC, asked f
 - A Done line in `docs/perf/zig-todo.md`, and a line in `docs/perf/map.md` on the key. Coordinator review from the diffs (native).
 
 ### item-20 · tick spikes when thoughts and arrivals land together
-State: claimed 2026-12-15 · Codex@dellpc
+State: done 2026-12-15 (last work commit 9260f7f) · Codex@dellpc
 Suits: Grok Build
 
 Matt, 2026-12-15 20:37 UTC: yes (the best of the remaining ports for the 1% low). Handoff file: `docs/handoffs/tick-spikes.md`. Item 5 of `docs/perf/zig-todo.md`. On the showcase, some frames have a `park_sim` tick of 7.6 to 12.6 ms, and `Visitor._stepped` costs about 1 ms a call for arrival work. Find what lands on the same tick: thinking rounds, arrivals, bus loads, end-of-day work. Then spread it over ticks with a per-tick budget, or move it into the guest kernel where pool-5 or pool-6 would move it anyway. The guest kernel is one file, so coordinate through `ACTIVE.md`.
@@ -312,7 +312,7 @@ Suits: Grok Build
 **Zig: dinosaur posing (Matt, 2026-12-15 06:48 UTC: "Continue porting hotspots to zig (and anything else that can be practically ported -- I still want to incrementally make more and more of the engine our own)"; 08:26 UTC: yes to posing, then guest thinking, then the park sim glue).** Handoff file: `docs/handoffs/zig-posing.md`. Item 1 of `docs/perf/zig-todo.md`: read it, its rules and its claims first, and tick the item off there when it lands. Both things it waited on are on `dev` now (Codex's hunting animations, [hunting pose sheets](../models.md#hunting-pose-sheets), and grok-26's fence fix), so port the final code. Item 4's visibility fields in `dinosaur.gd` belong to pool-5: if that claim is in `ACTIVE.md`, keep out of those fields. Coordinator review from the diffs.
 
 ### pool-5 · guest thinking in Zig
-State: waiting on item-20 (visitor.gd and the guest kernel)
+State: open
 Suits: Grok Build
 
 Brief and handoff: `docs/handoffs/zig-thinking.md` (written for Grok Build; it is yours). Items 2 and 4 of `docs/perf/zig-todo.md`. A pure port: `TICKS` identical. Coordinator review from the diffs.

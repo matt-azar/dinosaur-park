@@ -1,12 +1,12 @@
 # Item-20 · Guest decisions on busy ticks
-Status: open
+Status: done
 
 Codex@dellpc · 2026-12-15
 
 ## Done
 
 - `24f211f` claimed item-20 after item-37 released the guest files.
-- ParkSim limits the thoughts and first destinations admitted on one tick. Added a synchronized burst to guesttest and documented the scheduling in `docs/perf/guests.md`.
+- `9260f7f` ParkSim limits the thoughts and first destinations admitted on one tick. Added a synchronized burst to guesttest and documented the scheduling in `docs/perf/guests.md`.
 
 ## Measured
 
@@ -52,6 +52,7 @@ On dellpc with isolated XDG directories, `timeout 20m flock ~/.cache/dinopark-ag
 - `tools/setup.sh`, `godot --headless --path . --import` clean. `tools/test/run_all.sh -q -j 3` passed 18/18 before and after, including guesttest.
 - `tools/test/run_all.sh -j 3 -k 'crowdtest|partytest|buslinetest|seattest|tickguests|threadguests'` passed 6/6. Matching guest checksums at 30 and 144 fps with spreading, matching rows at one and eight threads in a showcase seeded with 1,500 guests.
 - `flock ~/.cache/dinopark-agents/suite.lock tools/test/run_all.sh -j 4` passed 127/127 on the measured base.
+- After rebasing onto `4a0078f` and rebuilding with `tools/setup.sh`, the same 9,600 ticks without probes on `9260f7f` matched the after line exactly.
 
 ## Left
 
