@@ -401,7 +401,7 @@ pub fn draw(c: anytype, info: anytype, world: anytype, tools: ?*const Tools) !vo
         const cost = if (data) |d| switch (entry.kind) {
             .land => landCost(d, entry.index, sel),
             .building => economy.buildCost(d, &world.buildings, catalog.?.choices[entry.index]),
-            .egg => d.species[entry.index].cost,
+            .egg => if (world.buildings.waiting[entry.index] > 0) 0 else d.species[entry.index].cost,
         } else 0;
         if (try tile(c, left, y + 10, entry, it, cost, first + i == selected)) hovered = entry;
     }
@@ -425,7 +425,7 @@ pub fn draw(c: anytype, info: anytype, world: anytype, tools: ?*const Tools) !vo
     const text: Text = if (info.building) |p| switch (p.mode) {
         .build => "Build",
         .door => "Set entrance",
-        .hatch => "Incubate",
+        .hatch => if (p.cost == 0) "Release" else "Incubate",
         .move => "Move here",
         .demolish => "Demolish",
     } else "Apply";

@@ -498,6 +498,12 @@ const Scene = struct {
         const sel = self.brushSelection();
         if (self.tools) |*tools| {
             const submitted = tools.apply(self.world, sel.x, sel.z) catch |err| return self.refuse(err);
+            if (submitted and tools.release_only) {
+                self.overviewMode();
+                self.ui.panel = .dinosaurs;
+                self.ui.message("Hatchling released. Select its name to follow.");
+                return;
+            }
             if (!submitted) {
                 self.editor.feedback = .ready;
                 return;

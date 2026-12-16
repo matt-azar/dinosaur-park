@@ -66,13 +66,14 @@ pub fn reason(err: anyerror) Text {
         error.FossilLabRequired => "Build a Fossil Lab under Operations.",
         error.NoProjectSlot => "All project teams are busy.",
         error.ProjectInProgress => "Under development",
+        error.HatchSiteBlocked => "Clear trees or choose open ground inside the fence.",
         error.HatcheryRequired => "Build a Hatchery under Operations.",
         error.HatcheryBusy => "All incubators are busy.",
         error.NoHatchlingReady => "No hatchling is ready to release.",
         error.NoSuchBuilding, error.StaleHandle, error.UnsaleableDinosaur => "This animal is no longer available.",
         error.DevelopmentRequired => "Unlock this in Engineering first.",
         error.ExhibitRequired => "Choose a clear spot inside a closed exhibit.",
-        error.RangerRequired => "Build and staff a Ranger Station.",
+        error.RangerRequired, error.RangerStationRequired => "Build and staff a Ranger Station.",
         else => @errorName(err),
     };
 }

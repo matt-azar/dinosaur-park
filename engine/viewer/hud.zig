@@ -954,7 +954,7 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
                 if (ui.measuring) try park_hud.measure(c);
                 switch (ui.panel) {
                     .none => {},
-                    .dinosaurs => try @import("report.zig").dinosaurs(c, w),
+                    .dinosaurs => try @import("hatchery.zig").draw(c.besideDock(), w),
                     .feedback => try @import("report.zig").feedback(c, w),
                     .report => try @import("report.zig").draw(c, w),
                     .inspection => try inspection(c.besideDock(), w),

@@ -154,25 +154,36 @@ pub fn setOpen(s: *Simulation, yes: bool) !void {
     s.buildings.open = yes;
 }
 
-pub fn incubate(s: *Simulation, name: []const u8, target: ?records.Target) !u32 {
+pub const Incubator = struct { row: usize, slot: usize, species: u16, due: u64 };
+
+/// The same slot, eligibility and budget check is used for the hatchery
+/// window and for the final command. Looking at an egg has no side effects.
+pub fn incubator(s: *const Simulation, name: []const u8) !Incubator {
     const data = try definitions(s);
     const species = try hatch.speciesIndex(data, name);
     if (s.research) |*state| try state.canHatch(data, species);
     var found = false;
-    for (s.buildings.rows.items) |*e| {
+    for (s.buildings.rows.items, 0..) |*e, row| {
         if (e.ready > s.time.tick or e.definition(data).kind != .hatchery) continue;
         found = true;
-        for (&e.eggs) |*slot| {
-            if (slot.* != null) continue;
-            if (target) |spot| try hatch.check(&s.population.?, data, .{ .species = name, .x = spot.x, .z = spot.z });
+        for (e.eggs, 0..) |slot, index| {
+            if (slot != null) continue;
+            try s.economy.?.check(.{ .category = .incubation, .amount = data.species[species].cost });
             const due = s.time.tick + records.incubation(data);
             if (due > std.math.maxInt(i64)) return error.TickOverflow;
-            slot.* = .{ .species = @intCast(species), .target = target, .due = due };
-            s.buildings.next_due = @min(s.buildings.next_due, due);
-            return e.id;
+            return .{ .row = row, .slot = index, .species = @intCast(species), .due = due };
         }
     }
     return if (found) error.HatcheryBusy else error.HatcheryRequired;
+}
+
+pub fn incubate(s: *Simulation, name: []const u8, target: ?records.Target) !u32 {
+    const choice = try incubator(s, name);
+    if (target) |spot| try hatch.check(&s.population.?, try definitions(s), .{ .species = name, .x = spot.x, .z = spot.z });
+    const entry = &s.buildings.rows.items[choice.row];
+    entry.eggs[choice.slot] = .{ .species = choice.species, .target = target, .due = choice.due };
+    s.buildings.next_due = @min(s.buildings.next_due, choice.due);
+    return entry.id;
 }
 
 /// Consume a waiting hatchling only after a successful placement or
