@@ -68,7 +68,7 @@ fn assist(s: *Simulation, d: *const Duty) ?Job {
     var deadline: u64 = std.math.maxInt(u64);
     for (s.ops.orders.items) |*o| {
         const at = o.work.cell;
-        if (!o.urgent() or o.deadline <= s.time.tick or o.deadline >= deadline or at < 0 or !inRange(d.base, at, 70)) continue;
+        if (!o.urgent() or o.helped or o.deadline <= s.time.tick or o.deadline >= deadline or at < 0 or !inRange(d.base, at, 70)) continue;
         if (o.work.task == .security and (o.worker != null or
             !@import("staff_security.zig").covers(s.buildings.get(d.post.lot).?, s.buildings.get(o.work.lot).?, 70))) continue;
         if (taken.has(at) or s.visits.graph.distance(at) == null) continue;
@@ -205,6 +205,11 @@ fn arrived(s: *Simulation, a: *Actor, e: *Entity) !void {
             }
             d.until = now + 6 * HZ;
         },
+        .shield => {
+            d.until = now + 2 * HZ;
+            s.ops.stats.guards += 1;
+            report(s, d);
+        },
         .assist => {
             d.until = now + 8 * HZ;
             s.ops.stats.guards += 1;
@@ -234,7 +239,7 @@ fn choose(s: *Simulation, a: *Actor, e: *Entity) !void {
     }
     const idle = d.phase == .idle;
     d.until = now + (if (d.post.role == .cleaner) @as(u32, (3 * HZ + 1) / 2) else HZ);
-    if (!idle and s.visits.litter.items.len == 0 and s.ops.orders.items.len == 0) return;
+    if (!idle and d.post.role != .guard and s.visits.litter.items.len == 0 and s.ops.orders.items.len == 0) return;
     graph.search(at, .staff);
     if (graph.distance(d.base) == null) {
         if (d.blocked_since == 0) {
@@ -247,7 +252,7 @@ fn choose(s: *Simulation, a: *Actor, e: *Entity) !void {
     d.blocked_since = 0;
     var next: ?Job = switch (d.post.role) {
         .cleaner => if (s.visits.litter.items.len != 0) sweep(s) else null,
-        .guard => if (s.ops.orders.items.len != 0) assist(s, d) else null,
+        .guard => @import("staff_security.zig").ward(s, d) orelse if (s.ops.orders.items.len != 0) assist(s, d) else null,
         else => null,
     };
     if (next == null and !idle) return;
@@ -284,7 +289,7 @@ pub fn tick(s: *Simulation, a: *Actor) !void {
     }
     if (now >= d.until and (d.phase == .idle or d.job.task == .patrol)) try choose(s, a, e);
     if (d.phase == .idle) return;
-    const speed: f64 = if (d.job.task == .assist) 3.4 else if (d.post.role == .cleaner) 1.7 else 1.6;
+    const speed: f64 = if (d.job.task == .assist or d.job.task == .shield) 3.4 else if (d.post.role == .cleaner) 1.7 else 1.6;
     const x = e.x;
     const z = e.z;
     const done = a.path.advance(&park.world.get().map, e, speed);

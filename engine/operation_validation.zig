@@ -25,6 +25,7 @@ fn post(s: *Simulation, d: *const records.Duty) !void {
                     .survey => d.post.role == .surveyor and d.job.subject != null,
                     .tend, .mow => d.post.role == .gardener,
                     .assist => d.post.role == .guard,
+                    .shield => d.post.role == .guard and d.job.subject != null,
                     else => false,
                 };
                 if (!ok or d.job.cell < 0) return error.InvalidStaffTask;
@@ -53,7 +54,11 @@ fn post(s: *Simulation, d: *const records.Duty) !void {
         },
         else => {
             switch (d.phase) {
-                .outbound, .working => if (d.job.order == 0 or d.seats != 0) return error.InvalidDispatch,
+                .outbound, .working => {
+                    const shielding = d.job.task == .shield and d.post.role == .security and d.job.subject != null;
+                    if ((d.job.order == 0) != shielding or d.seats != 0) return error.InvalidDispatch;
+                },
+                .delivering => if (d.job.task != .rescue or d.job.order == 0 or d.seats != 0) return error.InvalidDispatch,
                 .idle => if (d.occupied()) return error.InvalidDispatch,
                 .returning => {
                     if (d.job.order != 0 and (d.post.role != .medic or d.seats == 0)) return error.InvalidDispatch;
@@ -74,7 +79,19 @@ fn party(s: *Simulation, p: *visits.Party, carrier: ?Handle) !void {
 
 fn order(s: *Simulation, o: *const records.Order) !void {
     const role = @import("dispatch.zig").team(o.work.task) orelse return error.InvalidDispatch;
-    if (o.work.cell < 0 or o.deadline <= o.opened or (o.helped and o.worker == null)) return error.InvalidDispatch;
+    const case = s.ops.cases.get(o.id);
+    if ((case != null) != (o.work.task == .medical)) return error.InvalidDispatch;
+    const walking = case != null and case.?.visit.clinic != 0;
+    if (o.work.cell < 0 or o.deadline <= o.opened or (o.helped and o.worker == null and !walking)) return error.InvalidDispatch;
+    if (walking and (o.worker != null or (case.?.visit.treated_at != 0) != o.helped)) return error.InvalidDispatch;
+    if (case) |row| {
+        const visit = row.visit;
+        if (visit.clinic >= s.buildings.next_id or (visit.on_foot and o.worker == null)) return error.InvalidDispatch;
+        if (visit.treated_at != 0 or (walking and visit.version == s.input.graph_version)) {
+            const clinic = s.buildings.get(visit.clinic) orelse return error.InvalidDispatch;
+            if (clinic.definition(s.catalog.?.data()).kind != .clinic or clinic.ready > s.time.tick) return error.InvalidDispatch;
+        }
+    }
     var carrier: ?Handle = null;
     if (o.worker) |h| {
         const d = &(s.ops.find(h) orelse return error.InvalidDispatch).duty;
@@ -91,9 +108,13 @@ fn order(s: *Simulation, o: *const records.Order) !void {
     } else if (o.work.task == .mend) {
         const cell = @import("operation_fence.zig").cell(o.work.lot, @intCast(@import("park").world.get().map.n)) orelse return error.InvalidDispatch;
         if (o.work.subject != null or o.party != 0 or o.work.cell != cell) return error.InvalidDispatch;
-    } else if (o.work.task == .care) {
+    } else if (o.work.task == .collect) {
+        if (o.work.subject != null or o.party != 0) return error.InvalidDispatch;
+    } else if (@import("dispatch_ranger.zig").animal(o.work.task)) {
         const h = o.work.subject orelse return error.InvalidDispatch;
         if (h.kind != .dinosaur or !s.population.?.registry.contains(h) or o.party != 0 or o.work.lot != 0) return error.InvalidDispatch;
+        const hauling = if (o.worker) |worker| s.ops.find(worker).?.duty.phase == .delivering else false;
+        if (hauling != s.population.?.herd.kernel.dinoRow(h.index).has(@import("park").spatial.CARRIED)) return error.InvalidDispatch;
     } else {
         const e = s.buildings.get(o.work.lot) orelse return error.InvalidDispatch;
         if (o.work.subject != null or e.ready > s.time.tick or o.party != 0) return error.InvalidDispatch;
@@ -108,9 +129,12 @@ fn account(s: *Simulation) !void {
     const work = @as(u128, stats.repaired - billed.fixes) * 100 + @as(u128, stats.care - billed.treatments) * 75 +
         @as(u128, billed.fixes) * rates.fix_cost + @as(u128, billed.treatments) * rates.treat_cost +
         (@as(u128, billed.patches) + s.ops.mended) * rates.repair_cost + @as(u128, s.ops.contracted) * rates.contractor_cost +
-        s.ops.services.totals.transfers_cost;
-    const done = @as(u128, stats.treated) + s.ops.mended + stats.inspections + stats.repaired + stats.care + stats.resolved;
-    if (stats.treated > stats.cases or stats.resolved > stats.incidents or stats.late > stats.changes or
+        s.ops.services.totals.transfers_cost + s.ops.services.totals.spay_cost;
+    const totals = s.ops.services.totals;
+    const done = @as(u128, totals.collected) + totals.sterilized + totals.rescued + stats.treated + s.ops.mended + stats.inspections + stats.repaired + stats.care + stats.resolved;
+    if (totals.recovered > totals.rescued or @as(u128, totals.walked) + totals.flown + totals.onsite > stats.treated or
+        @as(u128, totals.evacuated) + totals.lost > stats.cases -| stats.treated or
+        stats.treated > stats.cases or stats.resolved > stats.incidents or stats.late > stats.changes or
         stats.bus_staff > stats.boardings or stats.safari_guests > 6 * @as(u128, stats.tours) or
         done + stats.canceled + stats.expired + s.ops.orders.items.len + 1 != stats.next_order or
         stats.work_cost != work or
@@ -168,7 +192,7 @@ pub fn validate(s: *Simulation) !void {
         try order(s, o);
         if (o.party != 0 and (try patients.getOrPut(s.allocator, o.party)).found_existing) return error.InvalidDispatch;
     }
-    if (patients.count() != cases) return error.InvalidDispatch;
+    if (patients.count() != cases or s.ops.cases.rows.items.len != cases) return error.InvalidDispatch;
     for (s.ops.rides.items) |ride| {
         if (ride.board == ride.alight or ride.line == 0 or ride.board >= s.buildings.next_id or
             ride.alight >= s.buildings.next_id or ride.final >= s.buildings.next_id) return error.InvalidBoarding;

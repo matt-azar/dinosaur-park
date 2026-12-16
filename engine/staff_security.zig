@@ -88,3 +88,56 @@ pub fn responder(s: *const Simulation, lot: u32) ?*Actor {
     }
     return null;
 }
+
+// Guard._nearest_guest and SecurityCart._work. Send the patrol to guests
+// at risk. Keep the actual animal reservation available to the rangers.
+pub fn ward(s: *Simulation, d: *const @import("operation_records.zig").Duty) ?@import("operation_records.zig").Assignment {
+    if (d.base < 0 or s.visits.parties.items.len == 0) return null;
+    const walk = @import("staff_walk.zig");
+    const m = &park.world.get().map;
+    const post = walk.center(m, d.base);
+    const reg = &s.population.?.registry;
+    const range = 70 * m.cellSize() + 60;
+    var nearest_threat: f64 = range * range;
+    var hazard: ?*@import("entities.zig").Entity = null;
+    for (s.population.?.herd.kernel.d_live, 0..) |live, i| {
+        if (live == 0) continue;
+        const h = reg.handle(.dinosaur, i) orelse continue;
+        if (!@import("wildlife.zig").threatening(s, h)) continue;
+        const animal = reg.get(h).?;
+        const dx = animal.x - post.x;
+        const dz = animal.z - post.z;
+        const distance = dx * dx + dz * dz;
+        if (distance >= nearest_threat) continue;
+        nearest_threat = distance;
+        hazard = animal;
+    }
+    const threat = hazard orelse return null;
+    var best: ?@import("operation_records.zig").Assignment = null;
+    var nearest_guest: f64 = 60 * 60;
+    for (s.visits.parties.items) |*p| {
+        guests: for (p.people()) |member| {
+            const guest = reg.get(member.handle) orelse continue;
+            if (!guest.visible or guest.vehicle != null) continue;
+            const dx = guest.x - threat.x;
+            const dz = guest.z - threat.z;
+            const distance = dx * dx + dz * dz;
+            if (distance >= nearest_guest) continue;
+            const cell = walk.cell(m, guest);
+            if (cell < 0) continue;
+            if (d.post.role == .guard) {
+                const r = 70 * m.cellSize();
+                const x = guest.x - post.x;
+                const z = guest.z - post.z;
+                if (x * x + z * z > r * r or s.visits.graph.distance(cell) == null) continue;
+                for (s.ops.actors.items) |*other| {
+                    const job = other.duty.job;
+                    if (job.task == .shield and job.subject != null and job.subject.?.eql(member.handle)) continue :guests;
+                }
+            }
+            nearest_guest = distance;
+            best = .{ .task = .shield, .cell = cell, .subject = member.handle };
+        }
+    }
+    return best;
+}

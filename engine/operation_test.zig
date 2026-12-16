@@ -106,7 +106,7 @@ test "operations an unanswered incident expires once even with no employees on s
     try ops.validate(s);
 }
 
-test "operations validate both sides of a rescue, then clear seats after losing clinic access" {
+test "operations validate both sides of a rescue, then treat on site after losing clinic access" {
     var f = try Park.init();
     defer f.deinit();
     const s = &f.s;
@@ -140,8 +140,9 @@ test "operations validate both sides of a rescue, then clear seats after losing 
     medic.base = -1;
     medic.version = 0;
     try s.step();
-    try t.expectEqual(1, s.ops.stats.expired);
-    try t.expectEqual(0, s.ops.stats.treated);
+    try t.expectEqual(0, s.ops.stats.expired);
+    try t.expectEqual(1, s.ops.stats.treated);
+    try t.expectEqual(1, s.ops.services.totals.onsite);
     try t.expectEqual(0, medic.seats);
     for (s.visits.parties.items[0].people()) |member| {
         const e = s.population.?.registry.get(member.handle).?;
@@ -220,9 +221,19 @@ test "a workshop closes a breach before a shop repair, across a save, and bills 
     try s.ops.fences.refresh(s);
     try t.expectEqual(1, s.ops.fences.gaps.items.len);
     const edge = s.ops.fences.gaps.items[0];
-    while (s.ops.orders.items.len == 0 and s.time.tick < 1700) try s.step();
-    try t.expect(s.ops.orders.items.len != 0);
-    try t.expectEqual(.mend, s.ops.orders.items[0].work.task);
+    // Ranger calls can accompany a breach. The workshop still gives
+    // the missing fence priority over an ordinary venue repair.
+    while (s.time.tick < 1700) {
+        for (s.ops.orders.items) |o| {
+            if (o.work.task == .mend) break;
+        } else {
+            try s.step();
+            continue;
+        }
+        break;
+    }
+    try t.expect(s.time.tick < 1700);
+    try t.expect(!s.ops.repairing(6));
 
     const saved = try s.checkpoint(t.allocator);
     defer t.allocator.free(saved);
@@ -330,4 +341,85 @@ test "landscapers share a shed, cut separate blocks and keep the growing clock t
     try t.expect(services.dirtyGarden(s, cell));
     s.time.tick += day;
     try t.expectEqual(1, services.grassLength(s, cell));
+}
+
+test "rangers wait for a gate, cure before sterilizing, and resume the procedure after a save" {
+    var f = try Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    const wildlife = @import("wildlife.zig");
+    const h = s.population.?.registry.handle(.dinosaur, 0).?;
+    const d = s.population.?.herd.kernel.dinoRow(h.index);
+    const sick = park.animals.DF.DF_SICK;
+    d.dflags = @floatFromInt(@as(u32, @intFromFloat(d.dflags)) | sick);
+    s.population.?.herd.plans[h.index].wild.spay_wanted = true;
+    const fee = wildlife.spayCost(s, h);
+    const rates = &s.catalog.?.data().settings;
+    const total = fee + rates.treat_cost;
+    try s.submit(.{ .edit = &.{.{ .tool = .ungate, .x = 79, .z = 43, .axis = .z, .length = 2 }} });
+    for (0..30) |_| try s.step();
+    try t.expect(!@import("dispatch_ranger.zig").reserved(s, h));
+    try s.submit(.{ .edit = &.{.{ .tool = .gate, .x = 79, .z = 43, .axis = .z, .length = 2 }} });
+    for (0..30) |_| try s.step();
+    try t.expect(@import("dispatch_ranger.zig").reserved(s, h));
+    try t.expectError(error.AlreadyDispatched, ops.request(s, .{ .task = .spay, .subject = h }));
+    while (s.time.tick < 2400 and s.gates.active.items.len == 0) try s.step();
+    try t.expect(s.gates.active.items.len != 0);
+    try t.expectEqual(0, s.ops.stats.care);
+    while (s.time.tick < 2600 and s.ops.stats.care == 0) try s.step();
+    try t.expectEqual(1, s.ops.stats.care);
+    try t.expectEqual(0, s.ops.services.totals.sterilized);
+    const patient = s.population.?.herd.kernel.dinoRow(h.index);
+    try t.expect(@as(u32, @intFromFloat(patient.dflags)) & sick == 0);
+    while (s.time.tick < 3600) {
+        if (s.ops.orders.items.len != 0 and s.ops.orders.items[0].work.task == .spay and s.ops.orders.items[0].helped) break;
+        try s.step();
+    }
+    try t.expect(s.time.tick < 3600);
+    const saved = try s.checkpoint(t.allocator);
+    defer t.allocator.free(saved);
+    s.deinit();
+    s.* = try sim.Simulation.init(try Capture.parse(saved), t.allocator);
+    while (s.time.tick < 3950 and s.ops.services.totals.sterilized == 0) try s.step();
+    try t.expectEqual(1, s.ops.services.totals.sterilized);
+    try t.expectEqual(fee, s.ops.services.totals.spay_cost);
+    try t.expectEqual(total, s.ops.stats.work_cost);
+    try t.expect(s.population.?.herd.plans[h.index].wild.sterile);
+    try ops.validate(s);
+}
+
+test "a minor case walks to the clinic with witnesses and resumes without occupying the buggy" {
+    var f = try Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    const people = @import("visitor_people.zig");
+    const travel = @import("vehicle_travel.zig");
+    const walk = @import("staff_walk.zig");
+    while (s.time.tick < 1200) try s.step();
+    s.visits.stats.credit = 100;
+    try people.arrivals(s);
+    try t.expect(s.visits.parties.items.len > 0);
+    const p = &s.visits.parties.items[0];
+    const patient = p.leader();
+    const witness = p.members[1].handle;
+    const clinic = s.ops.at(19, 0).?;
+    const m = &park.world.get().map;
+    const spot = walk.center(m, clinic.duty.base);
+    travel.place(s, p, spot, null);
+    for (p.people()) |member| walk.place(s.population.?.registry.get(member.handle).?, spot);
+    try t.expect(try ops.emergency(s, patient, .fall));
+    try t.expect(!try ops.emergency(s, witness, .heart));
+    try s.step();
+    try t.expectEqual(19, s.ops.cases.rows.items[0].visit.clinic);
+    try t.expect(s.ops.orders.items[0].worker == null);
+    try t.expectEqual(.idle, s.ops.at(19, 0).?.duty.phase);
+    const saved = try s.checkpoint(t.allocator);
+    defer t.allocator.free(saved);
+    s.deinit();
+    s.* = try sim.Simulation.init(try Capture.parse(saved), t.allocator);
+    for (0..16 * @import("clock.zig").HZ) |_| try s.step();
+    try t.expectEqual(1, s.ops.services.totals.walked);
+    try t.expectEqual(0, s.ops.cases.rows.items.len);
+    try t.expect(s.visits.feedback.note(witness.index).saw(.treated));
+    try ops.validate(s);
 }

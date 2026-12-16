@@ -20,16 +20,22 @@ plan=$here/examples/dispatch.json
 "$exe" commands "$tmp/start" "$plan" 17461 --threads 1 --save "$tmp/end" >"$tmp/full"
 "$exe" commands "$tmp/start" "$plan" 250 --threads 1 --save "$tmp/1350" >"$tmp/both"
 # Maintenance, care, ambulance, bus, safari and shift changes.
-# Guest choices change with the catalog. Interrupt a real departure.
-ride=$(python3 - "$tmp/full" <<'PY'
+# Interrupt real boardings. Demand, traffic and the opening time of a gate
+# can all change the pickup tick without changing the dispatch contract.
+read -r medic bus_tick ride < <(python3 - "$tmp/full" <<'PYTHON'
 import json, sys
 with open(sys.argv[1]) as log:
-    print(next(e["tick"] + 1 for e in map(json.loads, log)
-               if e["kind"] == "tour_started" and 2890 <= e["tick"] < 7300))
-PY
+    events = [json.loads(line) for line in log]
+def pickup(*names):
+    return next(e["tick"] for e in events
+                if e["kind"] == "boarded" and e["detail"] in names and e["tick"] > 2060)
+print(pickup("medic"), pickup("passengers", "commuter"),
+      next(e["tick"] + 1 for e in events if e["kind"] == "tour_started" and e["tick"] >= 2060))
+PYTHON
 )
 last=1350
-for tick in 1590 2310 2890 "$ride" 7301 18561; do
+mapfile -t checkpoints < <(printf '%s\n' 1590 "$medic" "$bus_tick" "$ride" 7301 18561 | sort -nu)
+for tick in "${checkpoints[@]}"; do
     "$exe" verify "$tmp/$last" | grep -F 'checkpoint round trip'
     "$exe" operations "$tmp/$last" >"$tmp/$last.work"
     "$exe" events "$tmp/$last" $((tick - last)) --threads 8 --save "$tmp/$tick" >>"$tmp/both"
@@ -39,12 +45,13 @@ cmp "$tmp/full" "$tmp/both"
 cmp "$tmp/end" "$tmp/18561"
 "$exe" verify "$tmp/end"
 "$exe" operations "$tmp/end" >"$tmp/work"
+"$exe" visitors "$tmp/end" >"$tmp/visits"
 "$exe" finance "$tmp/end" >"$tmp/accounts"
 
 # Delete a destination in transit. The shaken-up schedule must still be
 # saveable before the drivers see the change on the following tick.
-echo '[{"tick":2890,"action":{"demolish":32}}]' >"$tmp/stop"
-"$exe" commands "$tmp/2890" "$tmp/stop" 0 --save "$tmp/change" >"$tmp/bus"
+printf '[{"tick":%s,"action":{"demolish":32}}]\n' "$bus_tick" >"$tmp/stop"
+"$exe" commands "$tmp/$bus_tick" "$tmp/stop" 0 --save "$tmp/change" >"$tmp/bus"
 "$exe" verify "$tmp/change" | grep -F 'checkpoint round trip'
 "$exe" events "$tmp/change" 500 --save "$tmp/stop-end" >>"$tmp/bus"
 "$exe" verify "$tmp/stop-end" | grep -F 'checkpoint round trip'
@@ -66,7 +73,7 @@ JSON
 "$exe" verify "$tmp/cut-end" | grep -F 'checkpoint round trip'
 "$exe" visitors "$tmp/cut-end" >"$tmp/back"
 "$exe" finance "$tmp/cut-end" >"$tmp/refunds"
-python3 - "$tmp" "$ride" "$here/data/game.json" <<'PY'
+python3 - "$tmp" "$ride" "$here/data/game.json" "$medic" "$bus_tick" <<'PY'
 import json
 from pathlib import Path
 import sys
@@ -95,11 +102,22 @@ totals = next(rows("work", "TOTAL"))
 roster = next(rows("work", "OPERATIONS"))
 assert (roster["posts"], roster["lodge"], roster["hotel"], roster["vehicles"]) == ("18", "12", "6", "9")
 assert len(list(rows("work", "POST"))) == 19 # includes the clinic medic
-for key in ("changes", "commuters", "patrols", "swept", "tended", "surveys", "guards",
+for key in ("changes", "commuters", "patrols", "tended", "surveys", "guards",
             "inspections", "repaired", "care", "treated", "resolved", "stops", "tours", "bus_staff"):
     assert int(totals[key]) > 0, key
 assert int(totals["boardings"]) > int(totals["bus_staff"])
-assert totals["blocked"] == "0"
+# A fully staffed park can prevent every litter drop. If there were any,
+# each one is either still on a path or has been swept up.
+dropped = int(next(rows("visits", "TOTAL"))["littered"])
+assert int(totals["swept"]) + int(next(rows("visits", "VISITORS"))["litter"]) == dropped
+# A blocked security cart can hand the case to a guard on foot.
+assert totals["expired"] == "0"
+assert int(totals["blocked"]) == sum(e["kind"] == "trip_blocked" for e in run)
+for call in run:
+    if call["kind"] == "urgent" and call["detail"] == "security":
+        assert any(e["kind"] == "work_done" and e["detail"] == "security" and
+                   e["value"] == call["value"] for e in run)
+assert int(next(rows("work", "SERVICES"))["mowed"]) > 0
 rates = json.loads(Path(sys.argv[3]).read_text())["settings"]
 charges = int(totals["repaired"]) * rates["fix_cost"] + int(totals["care"]) * rates["treat_cost"]
 assert int(totals["work_cost"]) == -int(next(rows("accounts", "LIFETIME"))["staff_work"]) == charges
@@ -109,8 +127,8 @@ for order, task in orders.items():
     assert sum(e["kind"] == "work_done" and e["value"] == order and e["detail"] == task for e in run) == 1
 assert {o["task"] for o in rows("1350.work", "ORDER")} == {"repair", "inspect"}
 assert any(o["task"] == "care" for o in rows("1590.work", "ORDER"))
-assert seats("2310.work", "medic") == 2
-aboard = seats("2890.work", "bus")
+assert seats(sys.argv[4] + ".work", "medic") == 2
+aboard = seats(sys.argv[5] + ".work", "bus")
 assert aboard > 0 and seats("no-bus", "bus") == 0
 assert sum(e["value"] for e in buses if e["kind"] == "alighted" and e["detail"] == "interrupted") == aboard
 riders = [p for p in rows("onboard", "PARTY") if p["phase"] == "riding" and p["service"] == "tour"]
@@ -126,8 +144,8 @@ assert -int(next(rows("refunds", "LIFETIME"))["compensation"]) == fare
 print(f'PASS operations shifts={totals["changes"]} tours={totals["tours"]} boardings={totals["boardings"]} jobs={len(orders)} refund={fare}')
 PY
 if [[ -n $viewer ]]; then
-    "$viewer" --staff-test "$tmp/2310" --save "$tmp/staff"
-    cmp "$tmp/2310" "$tmp/staff"
+    "$viewer" --staff-test "$tmp/$medic" --save "$tmp/staff"
+    cmp "$tmp/$medic" "$tmp/staff"
     "$viewer" --visitors-test "$tmp/$ride" --save "$tmp/passengers"
     cmp "$tmp/$ride" "$tmp/passengers"
 fi

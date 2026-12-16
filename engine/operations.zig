@@ -8,6 +8,8 @@ const walk = @import("staff_walk.zig");
 const payroll = @import("economy_payroll.zig");
 const Simulation = @import("simulation.zig").Simulation;
 const Handle = records.Handle;
+const medical = @import("dispatch_medical.zig");
+pub const emergency = medical.emergency;
 const services = @import("services.zig");
 const HZ = @import("clock.zig").HZ;
 
@@ -73,6 +75,10 @@ pub fn contract(s: *Simulation, id: u32, command: u64) !u32 {
 }
 
 pub fn request(s: *Simulation, req: Dispatch) !u32 {
+    return requestAs(s, req, .dispatch);
+}
+
+pub fn requestAs(s: *Simulation, req: Dispatch, cause: medical.Cause) !u32 {
     const office = &s.ops;
     if (s.catalog == null) return error.GeneratedParkRequired;
     const now = s.time.tick;
@@ -108,7 +114,7 @@ pub fn request(s: *Simulation, req: Dispatch) !u32 {
                 site.access(&park.world.get().map, b, e.site);
             if (tile < 0) return error.InaccessibleBuilding;
         },
-        .medical, .care => {
+        .medical, .care, .spay, .rescue => {
             if (req.lot != 0) return error.InvalidDispatch;
             const subject = req.subject orelse return error.InvalidDispatch;
             const entity = s.population.?.registry.get(subject) orelse return error.StaleHandle;
@@ -123,8 +129,15 @@ pub fn request(s: *Simulation, req: Dispatch) !u32 {
                     break;
                 }
                 if (party == 0) return error.PatientUnavailable;
-                limit = 150 * HZ;
-            } else if (subject.kind != .dinosaur or !@import("construction.zig").exhibited(s, subject.index)) return error.InvalidDispatch;
+                limit = cause.limit();
+            } else {
+                const ranger = @import("dispatch_ranger.zig");
+                if (!ranger.ready(s, subject)) return error.InvalidDispatch;
+                if (ranger.reserved(s, subject)) return error.AlreadyDispatched;
+                const wildlife = @import("wildlife.zig");
+                if (req.task == .spay and !wildlife.canSpay(s, subject)) return error.InvalidDispatch;
+                if (req.task == .rescue and !wildlife.escaped(s, subject)) return error.InvalidDispatch;
+            }
         },
         else => return error.InvalidDispatch,
     }
@@ -132,7 +145,9 @@ pub fn request(s: *Simulation, req: Dispatch) !u32 {
         if (o.work.task == req.task and o.work.lot == req.lot and std.meta.eql(o.work.subject, req.subject)) return error.AlreadyDispatched;
     }
     const id = office.stats.next_order;
-    try office.orders.append(s.allocator, .{
+    try office.orders.ensureUnusedCapacity(s.allocator, 1);
+    if (req.task == .medical) try medical.open(s, id, req.subject.?, cause);
+    office.orders.appendAssumeCapacity(.{
         .id = id,
         .party = party,
         .opened = now,
@@ -146,7 +161,7 @@ pub fn request(s: *Simulation, req: Dispatch) !u32 {
             if (p.id != party) continue;
             p.phase = .assisted;
             p.due = now + limit;
-            @import("visitor_people.zig").mode(s, p, park.guests.S_PAUSE, 150, false);
+            @import("visitor_people.zig").mode(s, p, park.guests.S_PAUSE, @floatFromInt(limit / HZ), false);
             break;
         }
     }
@@ -206,6 +221,12 @@ pub fn inspect(s: *const Simulation, out: *std.Io.Writer) !void {
         const d = &a.duty;
         try out.print("POST lot={d} position={d} role={s} home={d} kind={s} slot={d} generation={d} shift={d} relief={} phase={s} task={s} job={d} seats={d} stop={d} trips={d} jobs={d} meters={d:.2}\n", .{
             d.post.lot, d.post.slot, @tagName(d.post.role), d.post.home, @tagName(d.person.kind), d.person.index, d.person.generation, d.shift, d.change != null, @tagName(d.phase), @tagName(d.job.task), d.job.order, d.seats, d.stop, d.trips, d.finished, d.distance,
+        });
+    }
+    for (office.cases.rows.items) |*case| {
+        const v = case.visit;
+        try out.print("CASE order={d} cause={s} critical={} clinic={d} on_foot={} witnesses={d}\n", .{
+            v.id, @tagName(v.cause), v.cause.critical(), v.clinic, v.on_foot, case.witnesses.items.len,
         });
     }
     for (office.orders.items) |o| try out.print("ORDER id={d} task={s} opened={d} deadline={d} lot={d} assigned={}\n", .{ o.id, @tagName(o.work.task), o.opened, o.deadline, o.work.lot, o.worker != null });

@@ -14,6 +14,9 @@ const walk = @import("staff_walk.zig");
 const travel = @import("vehicle_travel.zig");
 const people = @import("visitor_people.zig");
 const economy = @import("economy.zig");
+const ranger = @import("dispatch_ranger.zig");
+const wildlife = @import("wildlife.zig");
+const medical = @import("dispatch_medical.zig");
 const security = @import("staff_security.zig");
 const HZ = @import("clock.zig").HZ;
 
@@ -22,7 +25,7 @@ pub fn team(task: records.Task) ?Role {
         .medical => .medic,
         .security => .security,
         .repair, .inspect, .mend => .maintenance,
-        .care => .ranger,
+        .care, .spay, .rescue, .collect => .ranger,
         else => null,
     };
 }
@@ -48,6 +51,11 @@ fn patient(s: *Simulation, o: *const Order) ?*@import("visitor_records.zig").Par
 }
 
 fn target(s: *Simulation, o: *const Order) ?i32 {
+    if (o.work.task == .rescue and o.worker != null) {
+        const d = &s.ops.find(o.worker.?).?.duty;
+        if (d.phase == .delivering) return d.job.cell;
+    }
+    if (ranger.animal(o.work.task) or o.work.task == .collect) return ranger.targetCell(s, o.work);
     if (o.work.task == .mend and !@import("operation_fence.zig").needed(s, o.work.lot)) return null;
     if (o.work.subject) |h| {
         const e = s.population.?.registry.get(h) orelse return null;
@@ -90,6 +98,7 @@ fn send(s: *Simulation, o: *Order) !void {
     for (s.ops.actors.items) |*a| {
         const d = &a.duty;
         if (d.post.role != role or d.phase != .idle or d.base < 0 or d.until > s.time.tick or shifts.reliefDue(s, a)) continue;
+        if (role == .ranger and (!ranger.reachable(d.base, tile) or (o.work.task == .collect and !ranger.reachable(d.base, o.work.cell)))) continue;
         const e = s.population.?.registry.get(d.person).?;
         if (!@import("vehicle_motion.zig").canPullOut(&s.population.?.registry, d.person)) continue;
         const distance = separation(e.x, e.z, at.x, at.z);
@@ -101,7 +110,10 @@ fn send(s: *Simulation, o: *Order) !void {
     const a = nearest orelse return;
     const d = &a.duty;
     if (!try path(s, a, tile)) {
-        d.until = s.time.tick + 5 * HZ;
+        if (role == .medic) {
+            assign(s, o, a, tile);
+            stabilize(s, a, o, true);
+        } else d.until = s.time.tick + 5 * HZ;
         return;
     }
     assign(s, o, a, tile);
@@ -132,29 +144,6 @@ fn returnHome(s: *Simulation, a: *Actor) !void {
     @import("staff_roster.zig").parkAt(s, d, e);
 }
 
-fn release(s: *Simulation, o: *Order, success: bool) void {
-    const p = patient(s, o) orelse return;
-    const m = &park.world.get().map;
-    // An interrupted rescue must clear every seat. Drop a stranded family
-    // at the nearest path to the cart, even if the clinic lost access.
-    if (s.population.?.registry.get(p.leader()).?.vehicle != null) {
-        const near = walk.access(m, people.cell(s, p), 8);
-        const fallback = if (m.gate[0] >= 0) m.gate[0] else p.entrance;
-        travel.place(s, p, walk.center(m, if (near >= 0) near else fallback), null);
-    }
-    for (p.people()) |*member| {
-        const row = member.row(&s.visitors);
-        if (success) {
-            member.mood.service(.first_aid);
-            row[park.guests.ENERGY] = 1;
-            row[park.guests.THIRST] = 0;
-        } else {
-            member.mood.refuse(.first_aid);
-        }
-    }
-    @import("visitor_service.zig").idle(s, p, HZ);
-}
-
 fn conclude(s: *Simulation, id: u32, success: bool) !void {
     try concludeAs(s, id, success, null);
 }
@@ -163,18 +152,31 @@ fn concludeAs(s: *Simulation, id: u32, success: bool, guard: ?records.Handle) !v
     for (s.ops.orders.items, 0..) |*o, i| {
         if (o.id != id) continue;
         const stats = &s.ops.stats;
+        if (o.work.task == .rescue and o.worker != null) {
+            const a = s.ops.find(o.worker.?).?;
+            if (a.duty.phase == .delivering) {
+                if (success and wildlife.returnHome(s, o.work.subject.?)) {
+                    s.ops.services.totals.recovered += 1;
+                } else {
+                    try ranger.drop(s, a);
+                }
+            }
+        }
         if (success) {
             const rates = &s.catalog.?.data().settings;
             const amount: u32 = switch (o.work.task) {
                 .repair => rates.fix_cost,
                 .mend => rates.repair_cost,
                 .care => rates.treat_cost,
+                .spay => wildlife.spayCost(s, o.work.subject.?),
                 else => 0,
             };
             if (o.work.task == .mend) {
                 try s.economy.?.lifetime.check(.{ .category = .staff_work, .amount = amount });
                 if (!try @import("operation_fence.zig").mend(s, o.work.lot)) return concludeAs(s, id, false, null);
             }
+            if (o.work.task == .collect and !wildlife.deliver(s, o.work.lot, o.work.cell)) return concludeAs(s, id, false, null);
+            if (o.work.task == .spay and !wildlife.canSpay(s, o.work.subject.?)) return concludeAs(s, id, false, null);
             try charge(s, amount, false);
             switch (o.work.task) {
                 .medical => stats.treated += 1,
@@ -186,6 +188,13 @@ fn concludeAs(s: *Simulation, id: u32, success: bool, guard: ?records.Handle) !v
                     lot.fix();
                     s.ops.billed.fixes += 1;
                     stats.repaired += 1;
+                },
+                .collect => s.ops.services.totals.collected += 1,
+                .rescue => s.ops.services.totals.rescued += 1,
+                .spay => {
+                    wildlife.sterilize(s, o.work.subject.?);
+                    s.ops.services.totals.spay_cost += amount;
+                    s.ops.services.totals.sterilized += 1;
                 },
                 .care => {
                     const d = s.population.?.herd.kernel.dinoRow(o.work.subject.?.index);
@@ -204,7 +213,13 @@ fn concludeAs(s: *Simulation, id: u32, success: bool, guard: ?records.Handle) !v
             }
             stats.expired += 1;
         }
-        release(s, o, success);
+        if (o.work.task == .medical) {
+            if (o.worker) |h| {
+                const crew = &s.ops.find(h).?.duty;
+                if (crew.seats != 0) s.events.emit(.{ .kind = .alighted, .tick = s.time.tick, .subject = h, .value = crew.seats, .detail = @tagName(crew.post.role) });
+            }
+            try medical.release(s, o, success);
+        }
         s.events.emit(.{ .kind = if (success) .work_done else .expired, .tick = s.time.tick, .subject = guard orelse o.worker, .value = o.id, .detail = @tagName(o.work.task) });
         const h = o.worker;
         _ = s.ops.orders.orderedRemove(i);
@@ -212,7 +227,7 @@ fn concludeAs(s: *Simulation, id: u32, success: bool, guard: ?records.Handle) !v
             const a = s.ops.find(worker).?;
             if (success) a.duty.finished +|= 1;
             a.duty.seats = 0;
-            if (a.duty.post.role == .medic and success) idle(s, a) else try returnHome(s, a);
+            if (a.duty.post.role == .medic and success and a.duty.phase == .returning) idle(s, a) else try returnHome(s, a);
         }
         return;
     }
@@ -237,17 +252,64 @@ fn retry(s: *Simulation, a: *Actor) void {
     d.until += 4 * HZ;
 }
 
-fn treat(s: *Simulation, a: *Actor, o: *Order) void {
+fn stabilize(s: *Simulation, a: *Actor, o: *Order, on_foot: bool) void {
+    a.stop();
     const d = &a.duty;
-    const p = patient(s, o).?;
-    travel.place(s, p, walk.center(&park.world.get().map, d.base), null);
-    people.mode(s, p, park.guests.S_USE, 15, true);
-    d.seats = 0;
+    walk.halt(s.population.?.registry.get(d.person).?);
+    o.helped = true;
     d.phase = .working;
-    d.until = s.time.tick + 15 * HZ;
-    const vehicle = s.population.?.registry.get(d.person).?;
-    walk.halt(vehicle);
-    vehicle.visible = false;
+    d.until = s.time.tick + 8 * HZ;
+    s.ops.cases.get(o.id).?.visit.on_foot = on_foot;
+}
+
+fn transportPatient(s: *Simulation, a: *Actor) !void {
+    const d = &a.duty;
+    const o = s.ops.request(d.job.order) orelse return error.InvalidDispatch;
+    const case = s.ops.cases.get(o.id).?;
+    if (medical.critical(s, o) and !case.visit.on_foot) {
+        if (try path(s, a, d.base)) {
+            const p = patient(s, o).?;
+            d.phase = .returning;
+            d.seats = p.size;
+            people.mode(s, p, park.guests.S_RIDE, 0, true);
+            travel.carry(s, p, d.person);
+            s.events.emit(.{ .kind = .boarded, .tick = s.time.tick, .subject = d.person, .value = p.size, .detail = "medic" });
+            return;
+        }
+        case.visit.on_foot = true;
+    }
+    try conclude(s, o.id, true);
+}
+
+// If a road is cut after the paramedic reached the guest, the crew
+// completes treatment where they stand. Never strand a family in a cart.
+fn interrupted(s: *Simulation, a: *Actor) !void {
+    const d = &a.duty;
+    if (d.phase == .delivering) return conclude(s, d.job.order, false);
+    if (d.post.role == .medic and d.job.order != 0) {
+        const o = s.ops.request(d.job.order) orelse return error.InvalidDispatch;
+        if (o.helped) {
+            s.ops.cases.get(o.id).?.visit.on_foot = true;
+            return conclude(s, o.id, true);
+        }
+        return stabilize(s, a, o, true);
+    }
+    retry(s, a);
+}
+
+fn retrieve(s: *Simulation, a: *Actor) !void {
+    const d = &a.duty;
+    const h = d.job.subject.?;
+    if (!ranger.settle(s, a)) return conclude(s, d.job.order, false);
+    if (s.population.?.herd.plans[h.index].home < 0) return conclude(s, d.job.order, true);
+    const home = wildlife.homeCell(s, h) orelse return;
+    const e = s.population.?.registry.get(d.person).?;
+    const from = walk.cell(&park.world.get().map, e);
+    if (!ranger.reachable(from, home) or !try path(s, a, home)) return;
+    if (!wildlife.load(s, h)) return conclude(s, d.job.order, false);
+    d.job.cell = home;
+    d.phase = .delivering;
+    ranger.carry(s, a);
 }
 
 fn arrive(s: *Simulation, a: *Actor) !void {
@@ -255,25 +317,28 @@ fn arrive(s: *Simulation, a: *Actor) !void {
     const d = &a.duty;
     const e = s.population.?.registry.get(d.person).?;
     walk.halt(e);
+    if (d.job.task == .shield) {
+        d.phase = .working;
+        d.until = s.time.tick + 3 * HZ;
+        s.ops.stats.guards += 1;
+        return;
+    }
     if (d.job.order == 0) return idle(s, a);
     const o = s.ops.request(d.job.order) orelse return idle(s, a);
     if (o.work.task == .medical) {
-        if (o.helped) return treat(s, a, o);
-        const p = patient(s, o).?;
-        o.helped = true;
-        d.phase = .returning;
-        d.seats = p.size;
-        people.mode(s, p, park.guests.S_RIDE, 0, true);
-        travel.carry(s, p, d.person);
-        if (!try path(s, a, d.base)) {
-            return conclude(s, o.id, false);
+        if (o.helped) {
+            travel.place(s, patient(s, o).?, walk.center(&park.world.get().map, d.base), null);
+            return conclude(s, o.id, true);
         }
-        return;
+        return stabilize(s, a, o, false);
     }
-    if (o.work.task == .care) {
+    if (d.phase == .delivering) return conclude(s, o.id, true);
+    if (d.post.role == .ranger) {
         const tile = target(s, o) orelse return conclude(s, o.id, false);
         const live = walk.center(&park.world.get().map, tile);
-        if (separation(e.x, e.z, live.x, live.z) > 12) {
+        const at = walk.cell(&park.world.get().map, e);
+        if (!ranger.reachable(at, tile)) return retry(s, a);
+        if (separation(e.x, e.z, live.x, live.z) > 9.01) {
             if (!try path(s, a, tile)) return retry(s, a);
             d.job.cell = tile;
             return;
@@ -283,6 +348,8 @@ fn arrive(s: *Simulation, a: *Actor) !void {
     const duration: u32 = switch (o.work.task) {
         .repair => 6,
         .care, .mend => 4,
+        .spay => 10,
+        .rescue, .collect => 1,
         .security => 8,
         .inspect => 5,
         else => unreachable,
@@ -296,16 +363,20 @@ pub fn tick(s: *Simulation, a: *Actor) !void {
     switch (d.phase) {
         .idle => return,
         .working => {
-            if (s.time.tick >= d.until) try conclude(s, d.job.order, true);
+            if (s.time.tick < d.until) return;
+            if (d.job.task == .shield) return returnHome(s, a);
+            if (d.job.task == .medical) return transportPatient(s, a);
+            if (d.job.task == .rescue) return retrieve(s, a);
+            try conclude(s, d.job.order, true);
         },
-        .outbound, .returning => {
+        .outbound, .returning, .delivering => {
             if (d.version != s.input.graph_version) {
                 if (!try path(s, a, if (d.phase == .returning) d.base else d.job.cell)) {
-                    if (d.seats > 0) return conclude(s, d.job.order, false);
-                    return retry(s, a);
+                    return interrupted(s, a);
                 }
             }
             const outcome = travel.drive(s, a);
+            if (d.phase == .delivering) ranger.carry(s, a);
             if (d.seats != 0) {
                 const o = s.ops.request(d.job.order) orelse return error.InvalidDispatch;
                 travel.carry(s, patient(s, o).?, d.person);
@@ -313,10 +384,7 @@ pub fn tick(s: *Simulation, a: *Actor) !void {
             switch (outcome) {
                 .arrived => try arrive(s, a),
                 .waiting, .moving => {},
-                .blocked => {
-                    if (d.seats > 0) return conclude(s, d.job.order, false);
-                    retry(s, a);
-                },
+                .blocked => try interrupted(s, a),
             }
         },
         else => return error.InvalidDispatch,
@@ -327,14 +395,9 @@ fn aid(s: *Simulation, o: *Order) void {
     const h = o.work.subject orelse return;
     const reg = &s.population.?.registry;
     const guest = reg.get(h) orelse return;
-    for (s.ops.actors.items) |*worker| {
-        const d = &worker.duty;
-        if (d.post.role != .guard) continue;
-        const e = reg.get(d.person).?;
-        if (!e.visible or separation(e.x, e.z, guest.x, guest.z) > 3.5) continue;
+    if (operations.guardNear(s, guest.x, guest.z, 3.5)) {
         o.aided +|= 1;
         if (o.aided % 2 == 0) o.deadline +|= 1;
-        break;
     }
 }
 
@@ -427,29 +490,28 @@ fn monitor(s: *Simulation) !void {
             }
         }
     }
-    for (s.visits.parties.items) |*p| {
-        if (p.phase != .walking and p.phase != .choosing and p.phase != .queuing) continue;
-        for (p.people()) |member| {
-            var risk: f64 = if (member.age == .senior) 2 else 1;
-            const row = member.row(&s.visitors);
-            if (row[park.guests.ENERGY] < 0.15 or row[park.guests.THIRST] > 0.9) risk *= 2;
-            var draw = w.random(member.handle.index, 0x656d657267);
-            if (draw.float() < risk / (1200 * day)) {
-                try issue(s, .{ .task = .medical, .subject = member.handle });
-                break;
+    try medical.monitor(s);
+}
+
+fn rangers(s: *Simulation) !void {
+    const office = &s.ops;
+    for (office.actors.items) |*a| {
+        const d = &a.duty;
+        if (d.phase != .idle or d.base < 0 or d.until > s.time.tick or shifts.reliefDue(s, a)) continue;
+        if (d.post.role == .security) {
+            const job = security.ward(s, d) orelse continue;
+            if (try path(s, a, job.cell)) {
+                d.job = job;
+                d.phase = .outbound;
+                s.population.?.registry.get(d.person).?.target = job.subject;
             }
+            continue;
         }
-    }
-    if (now % (15 * HZ) == 0) {
-        const herd = s.population.?.herd.kernel;
-        for (herd.d_live, 0..) |live, i| {
-            if (live == 0) continue;
-            const animal = herd.dinoRow(i);
-            const sick = @as(u32, @intFromFloat(animal.dflags)) & park.animals.DF.DF_SICK != 0;
-            if (!sick or animal.has(park.spatial.DEAD | park.spatial.GONE | park.spatial.CARRIED)) continue;
-            const h = s.population.?.registry.handle(.dinosaur, i) orelse continue;
-            try issue(s, .{ .task = .care, .subject = h });
-        }
+        if (d.post.role != .ranger) continue;
+        if (office.orders.items.len >= records.max_orders or office.stats.next_order == std.math.maxInt(u32)) break;
+        if (!@import("vehicle_motion.zig").canPullOut(&s.population.?.registry, d.person)) continue;
+        const id = try ranger.next(s, a) orelse continue;
+        try send(s, office.request(id).?);
     }
 }
 
@@ -459,7 +521,7 @@ pub fn lostTargets(s: *Simulation) !void {
     var i: usize = 0;
     while (i < s.ops.orders.items.len) {
         const o = &s.ops.orders.items[i];
-        if (o.work.task == .care and target(s, o) == null) {
+        if ((ranger.animal(o.work.task) or o.work.task == .collect) and target(s, o) == null) {
             try conclude(s, o.id, false);
         } else i += 1;
     }
@@ -471,7 +533,15 @@ pub fn update(s: *Simulation) !void {
     var i: usize = 0;
     while (i < s.ops.orders.items.len) {
         const o = &s.ops.orders.items[i];
-        if (o.work.task == .medical and !o.helped) aid(s, o);
+        if (o.work.task == .medical) {
+            if (!o.helped) aid(s, o);
+            if (now < o.deadline or o.helped) {
+                if (try medical.walking(s, o)) |done| {
+                    if (done) try conclude(s, o.id, true) else i += 1;
+                    continue;
+                }
+            }
+        }
         if (o.work.task == .security and o.worker == null) {
             if (security.responder(s, o.work.lot)) |a| {
                 if (a.duty.phase == .working) {
@@ -493,4 +563,5 @@ pub fn update(s: *Simulation) !void {
         if (o.worker == null and (now == o.opened + 1 or now % HZ == 0)) try send(s, o);
         i += 1;
     }
+    if (now % HZ == 0) try rangers(s);
 }

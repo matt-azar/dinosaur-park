@@ -30,6 +30,10 @@ pub const Task = enum {
     security,
     mend,
     mow,
+    spay,
+    rescue,
+    collect,
+    shield,
 };
 pub const Phase = enum {
     idle,
@@ -40,11 +44,12 @@ pub const Phase = enum {
     touring,
     calling,
     driving,
+    delivering,
 };
 
 pub const Assignment = struct {
     task: Task = .patrol,
-    lot: u32 = 0, // A packed fence edge ID for mend, a building ID otherwise.
+    lot: u32 = 0, // Packed edge for mend, stock number for collect, building ID otherwise.
     cell: i32 = -1,
     subject: ?Handle = null,
     order: u32 = 0,
@@ -185,6 +190,7 @@ pub const Office = struct {
     stations: std.ArrayList(Station) = .empty,
     fences: @import("operation_fence.zig").Cache = .{},
     services: @import("services.zig").State = .{},
+    cases: @import("dispatch_medical.zig").Cases = .{},
     stats: Totals = .{},
     // Earlier saves used flat repair and ranger rates. Count only work
     // invoiced at catalog rates so the historical ledger stays exact.
@@ -216,6 +222,7 @@ pub const Office = struct {
         self.stations.deinit(a);
         self.fences.deinit(a);
         self.services.deinit(a);
+        self.cases.deinit(a);
         self.orders.deinit(a);
         self.rides.deinit(a);
         self.tickets.deinit(a);
@@ -249,11 +256,17 @@ pub const Office = struct {
         return null;
     }
     pub fn held(self: *const Office, lot: u32) bool {
+        for (self.cases.rows.items) |*case|
+            if (case.visit.clinic == lot and case.visit.treated_at != 0) return true;
         for (self.actors.items) |*worker| {
             const d = &worker.duty;
             if (d.post.lot == lot and d.occupied()) return true;
         }
-        for (self.orders.items) |work| if (work.work.task != .mend and work.work.lot == lot) return true;
+        for (self.orders.items) |work| if (work.work.task != .mend and work.work.task != .collect and work.work.lot == lot) return true;
+        return false;
+    }
+    pub fn collecting(self: *const Office, number: u32) bool {
+        for (self.orders.items) |o| if (o.work.task == .collect and o.work.lot == number) return true;
         return false;
     }
     pub fn repairing(self: *const Office, lot: u32) bool {
@@ -302,6 +315,7 @@ pub const Office = struct {
             for (self.tickets.items) |item| try codec.put(w, item);
         }
         try self.services.write(w);
+        try self.cases.write(w);
     }
 
     pub fn restore(a: Allocator, bytes: []const u8, registry: *entities.Registry, table: *const buildings.Table, tick: u64, version: u64) !Office {
@@ -360,7 +374,7 @@ pub const Office = struct {
         for (0..n) |_| {
             const o = try codec.take(Order, &r);
             if (o.id <= last or o.id >= stats.next_order or o.opened > tick or o.deadline < o.opened or o.work.order != o.id or
-                !location(m, o.work.cell) or (o.work.task != .mend and o.work.lot >= table.next_id)) return error.InvalidDispatch;
+                !location(m, o.work.cell) or (o.work.task != .mend and o.work.task != .collect and o.work.lot >= table.next_id)) return error.InvalidDispatch;
             if (o.worker) |h| {
                 const actor = self.find(h) orelse return error.InvalidDispatch;
                 if (actor.duty.job.order != o.id) return error.InvalidDispatch;
@@ -419,6 +433,10 @@ pub const Office = struct {
         if (r.bufferedLen() >= 4 and std.mem.eql(u8, try r.peek(4), "SVCS")) {
             r.toss(4);
             try self.services.read(a, &r, table, tick);
+        }
+        if (r.bufferedLen() >= 4 and std.mem.eql(u8, try r.peek(4), "AID1")) {
+            r.toss(4);
+            try self.cases.read(a, &r, version);
         }
         if (r.bufferedLen() != 0) return error.InvalidOperationsLength;
         return self;

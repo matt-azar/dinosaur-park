@@ -9,9 +9,13 @@ Compared the standalone roster, shifts, duties, dispatch, routes and OPS1 record
 
 Implemented patrol proximity and staffed-post coverage, theft charges and prevention, witnessed incidents and eight-second foot responses. Landscapers choose gardens, paths and then verges, walk on open ground and mow on the seasonal clock. Garden records follow lot IDs. Cuts update the live map and the saved MAP1 plane without a graph rebuild. Medic and security carts plan around buildings on dry ground before falling back to staff paths. The public operations inspector shows services and per-site care and prevention.
 
+Added timed emergency causes, saved witnesses and assisted walks, treatment on site, transfer by buggy, failure and guest departure, and guard protection during escapes. Rangers reserve one patient per crew, prioritize escaped carnivores, other loose animals, sickness, requested sterilization and wild livestock. A closed enclosure without a gate blocks ground dispatch. Route motion calls the shared gate controller. A sleeping escapee can be escorted home when the enclosure is repaired and a gate is reachable.
+
 ## Measured
 
 In the operations park, security prevented losses at both the souvenir shop and fossil museum. Removing the crew made those two losses cost $6,000 in total. The same park exposed a buggy stuck at a narrow path bend. The new dry-land route restored pickup.
+
+The 18,561-tick dispatch scenario recorded 76 handovers, 23 tours and 179 boardings. All five player orders completed. Security handed off a blocked cart call to a guard on foot. The same park mowed 138 grass blocks and tended eight gardens. The active cleanup team kept guest numbers below the litter threshold.
 
 ## Choices made
 
@@ -21,6 +25,8 @@ Keep staff work and transport inside the standalone simulation tick. Save decisi
 
 The focused operation_test, staff_duties and vehicle_motion run passed all 42 entries in an isolated Zig cache, including save and reload after mowing, theft and response.
 
+Ground emergency and gate checks passed, including treatment after losing clinic access and a gate reopening for a sick animal with a pending sterilization. The revised operations.sh selects a real bus boarding, clinic transport and safari from the event log. It passed with byte-identical checkpoints and event history in one-thread and interrupted eight-thread runs.
+
 ## Left
 
-Outings, clinics, rescue flights, animal work and garage movement. Verify route disruptions and deterministic continuation after a reload.
+Rescue flights, outings and garage movement. Repeat the focused interrupted-journey replay after those changes.

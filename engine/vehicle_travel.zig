@@ -17,6 +17,13 @@ pub fn drive(s: *Simulation, a: *Actor) motor.Outcome {
     const e = reg.get(d.person).?;
     const x = e.x;
     const z = e.z;
+    if (s.gates.waiting(s, e, a.path.cells.items, d.motor.index)) {
+        // The gate motor owns this wait. It is not a traffic obstruction.
+        d.blocked_since = 0;
+        d.motor.speed = 0;
+        walk.halt(e);
+        return .waiting;
+    }
     const status = d.motor.advance(&park.world.get().map, reg, d.person, a.path.cells.items, d.post.role, clock.TICK);
     const dx = e.x - x;
     const dz = e.z - z;

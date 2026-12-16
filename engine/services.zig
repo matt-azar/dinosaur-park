@@ -16,6 +16,16 @@ pub const Totals = struct {
     losses: u64 = 0,
     mowed: u64 = 0,
     transfers_cost: u64 = 0,
+    flown: u64 = 0,
+    walked: u64 = 0,
+    onsite: u64 = 0,
+    evacuated: u64 = 0,
+    lost: u64 = 0,
+    sterilized: u64 = 0,
+    spay_cost: u64 = 0,
+    rescued: u64 = 0,
+    recovered: u64 = 0,
+    collected: u64 = 0,
 };
 
 // Only lots with a completed job have a record. A moved garden retains
