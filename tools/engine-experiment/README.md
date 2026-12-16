@@ -88,4 +88,4 @@ env -i "$walk/walk-replay"
 
 Build only from trusted captures made with the same game revision. The link lets Zig import the game's sources inside the temporary build directory. Both snapshots become part of the executable. To change them, rebuild. The test deliberately shortens a snapshot, changes a route cursor and changes a position.
 
-Return codes and remaining route lengths must match exactly. The executable counts fields with different bit patterns and applies the numeric tolerance from `--guesttest`. The smoke test borrows only the map data needed by `groundY`. It never constructs a Godot packed array or starts a worker. It does not simulate traffic, group decisions or the rest of a tick.
+Return codes and remaining route lengths must match exactly. The executable counts fields with different bit patterns and applies the numeric tolerance from `--guesttest`. The smoke test now initializes and releases an owned map. Old fixtures record only heights, roads, water level and bridge data. Other layers are empty. It never constructs a Godot packed array or starts a worker. It does not simulate traffic, group decisions or the rest of a tick.

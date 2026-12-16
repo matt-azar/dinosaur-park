@@ -27,28 +27,31 @@ fn replay(allocator: std.mem.Allocator, label: []const u8, bytes: []const u8, ou
     var in = std.Io.Reader.fixed(bytes);
     const h = try in.takeStruct(Header, .little);
     if (!std.mem.eql(u8, &h.magic, "DPWALK01") or h.width != guests.ROW or
-        h.n == 0 or h.n > 4096 or h.rows == 0 or !(h.cell > 0 and h.dt > 0)) return error.InvalidSnapshot;
+        h.n == 0 or h.n > 1024 or h.rows == 0 or !(h.cell > 0 and h.dt > 0)) return error.InvalidSnapshot;
     const corners = (h.n + 1) * (h.n + 1);
     const cells = h.n * h.n;
     const size = mapEnd(h.n) +
         @as(u64, h.rows) * (@sizeOf(Walk) + 2 * @sizeOf(Row)) + @as(u64, h.points) * 8;
     if (size != bytes.len) return error.WrongSnapshotLength;
 
-    // Only Map.groundY reads this borrowed map. Its inputs are the field,
-    // bridges, road bit, deck and water level. Map.init/deinit would create
-    // or release a Godot packed array. The arena owns every slice here.
-    var ground = std.mem.zeroes(map.Map);
-    ground.n = h.n;
-    ground.field = .{
-        .n = h.n,
-        .cell = h.cell,
-        .heights = try in.readSliceEndianAlloc(allocator, f32, corners, .little),
-    };
-    ground.bridge = try in.readSliceEndianAlloc(allocator, u8, cells, .little);
-    ground.flags = try in.readSliceEndianAlloc(allocator, u8, cells, .little);
-    for (ground.flags) |*road| road.* = if (road.* == 0) 0 else map.ROAD;
-    ground.deck = try in.readSliceEndianAlloc(allocator, f32, cells, .little);
+    // The walk fixture predates full map captures. Fill missing layers with
+    // empty cells, while keeping ownership and walking queries identical.
+    var ground: map.Map = undefined;
+    ground.init();
+    defer ground.deinit();
+    var heights = @import("native/storage.zig").host.PackedFloat32Array.init();
+    defer heights.deinit();
+    heights.resize(corners);
+    try in.readSliceEndian(f32, heights.itemsMut(), .little);
+    if (!ground.setHeights(&heights, h.n, h.cell)) return error.InvalidSnapshot;
     ground.water_level = h.water;
+    const bridge = try in.readSliceEndianAlloc(allocator, u8, cells, .little);
+    const road = try in.readSliceEndianAlloc(allocator, u8, cells, .little);
+    const deck = try in.readSliceEndianAlloc(allocator, f32, cells, .little);
+    const empty = try allocator.alloc(u8, cells);
+    @memset(empty, 0);
+    if (!ground.setCells(h.n, empty, empty, road, empty, empty, bridge, empty, empty, empty, deck))
+        return error.InvalidSnapshot;
 
     const traffic = guests.Traffic{};
     const tick = guests.Tick.of(h.dt, h.version, &traffic);

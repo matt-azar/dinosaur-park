@@ -59,7 +59,7 @@ Both replays agreed on all return codes and route cursors. Nine showcase walkers
 
 The terrain prototype and its focused tests took about 25 minutes. The walking check took about another 20 minutes. Those figures exclude full game suites and packaging.
 
-**What remains.** The walk test populates only the fields [Map.groundY](../native/src/map.zig) reads. It still compiles code that imports Godot binding declarations. Map initialization and cleanup require the extension, so this borrowed map is safe only for that read path. Before extending the test, give the game and replay a shared read-only view of heights, water level, road bits, bridges and decks. Then replay the full movement batch with traffic, leaders and followers. The [15 Hz tick](../scripts/sim.gd) and the [worker pool](perf/threads.md) remain in Godot. These functional checks give no frame-time estimate.
+**Standalone storage.** The original replay constructed a partial map that could only answer ground queries. The [standalone backend](../native/src/owned.zig) now owns its terrain, cell layers and rows. The [extension root](../native/src/main.zig) continues to use Godot packed arrays. Both paths use the same map and walking calculations. The old walk fixtures fill missing layers with empty cells. Replay results stayed identical. The [15 Hz tick](../scripts/sim.gd) and [worker pool](perf/threads.md) still drive the shipping game.
 
 ### Replay controls
 

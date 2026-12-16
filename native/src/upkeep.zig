@@ -1,10 +1,10 @@
 //! Litter per cell and the last cut on the grass growth clock per block.
 //! Jobs read the slices directly. Only the main thread changes a grid.
-const gd = @import("gdext.zig");
+const gd = @import("storage.zig").host;
 const map = @import("map.zig");
 const Floats = gd.PackedFloat32Array;
 
-// A snapshot handed to the renderer or a save shares the packed storage.
+// The extension shares packed storage with the renderer and saves.
 // Refresh the read slice on every write in case Godot detached the handle.
 const Grid = struct {
     data: Floats,

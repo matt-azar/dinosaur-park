@@ -19,7 +19,7 @@
 //! the regions first. A kernel that asks them from a job calls `settle()`
 //! once on the calling thread before `jobs.each`: after it they only read too.
 const std = @import("std");
-const gd = @import("gdext.zig");
+const gd = @import("storage.zig").host;
 const HeightField = @import("height_field.zig").HeightField;
 
 const alloc = gd.allocator;
@@ -347,7 +347,7 @@ inline fn toInt(v: f64) i64 {
 
 pub const Map = struct {
     // --- The ground ---
-    heights: gd.PackedFloat32Array, // the terrain's corner heights (the script's own array until either writes)
+    heights: gd.PackedFloat32Array, // terrain snapshot, shared on the extension side until either writes
     field: HeightField,
     /// Game.WATER_LEVEL.
     water_level: f64,
