@@ -7,7 +7,7 @@ Grok Build@dellpc. Item-47. Matt, 2026-12-16: raise the ticket to bring fewer gu
 ## Done
 
 - Claim `de5adfc2`.
-- The ticket still throttles arrivals in `ParkSim.report`'s `price_f`. That curve is unchanged.
+- Formula `a3e6816a`. The ticket still throttles arrivals in `ParkSim.report`'s `price_f`. That curve is unchanged.
 - A guest who already paid is scored by `Game.ticket_value`. A good visit keeps its value against a fair ticket when the price rises. Only a price above 1.5 times what the visit felt worth takes anything off, and at most 0.0625 (about a third of a star). Shops, rides and the hotel still refuse a price he will not pay. Each kind of complaint costs 0.01, at most 0.03 together.
 - Dave, Park & Tickets and the Feedback window say the ticket sets how many come, and that a poor-value price only nicks the rating.
 - `--demo --tickettest` pins the arrival drop and the value caps.
@@ -16,7 +16,7 @@ The after measurements, and the push that marks this done, are not in yet.
 
 ## Measured
 
-These nine runs and the scratch run loaded the showcase from before `5dfdd921` (four-cell roads and the entrance overpass). That save changed before the formula was committed, so they show the old hammer and are not the pair to compare with the after runs. The deciding before and after pair is on the current showcase. It is still to be run.
+The nine runs in the first table, and the scratch run, loaded the showcase from before `5dfdd921` (four-cell roads and the entrance overpass). They show the old hammer. The deciding pair is the current showcase, old formula below, new formula still running.
 
 Showcase is `assets/parks/showcase.json`, already on day 13. `--fee` applies at frame 5, so day 13 is partial. A `DAY N` line is the dawn of day N: `profit` is day N−1, and guests that day are the rise in `visitors_total` to the next dawn. `FIN N` is that day's ticket income. The last `DAY` line is the `--ticks` snapshot, still on that day. Rating is the live `Game.rating`. Thoughts are the share of recent leavers. Old formula, `--speed=4 --simtest=1 --ticks=21600 --fin --feedback`, three seeds.
 
@@ -35,6 +35,28 @@ Arrivals on full days 14 and 15, then the partial day 16. Ratings are dawn of da
 | 33 | 900 | 54 | 53 | 39 | 3.67 / 3.86 / 3.55 | 38925 | 41175 | 70% | −0.158 |
 
 Twice the ticket brought about half the guests and cut the rating by roughly 0.4 to 1.2 stars. Three times brought about a sixth of the guests and cut the rating by about 1 star. "The ticket was too expensive" went from around 10% to 65–80%. That is the mark this item removes. Ticket income at twice the price stayed near the default. At three times it fell to about half.
+
+Current showcase (after `5dfdd921`), same commands, old formula. This is the before side of the deciding pair.
+
+| Seed | Fee | Day 14 guests | Day 15 guests | Day 16 so far | Rating | Tickets day 14 | Tickets day 15 | "Too expensive" at end | Value part at end |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 11 | 300 | 354 | 287 | 286 | 4.55 / 4.50 / 4.38 | 90225 | 71850 | 9% | +0.069 |
+| 11 | 600 | 176 | 174 | 154 | 3.51 / 3.86 / 4.07 | 85950 | 85800 | 68% | −0.057 |
+| 11 | 900 | 55 | 53 | 44 | 3.82 / 3.59 / 3.89 | 41625 | 40950 | 72% | −0.171 |
+| 22 | 300 | 350 | 292 | 248 | 4.75 / 4.63 / 4.56 | 87000 | 71625 | 9% | +0.084 |
+| 22 | 600 | 173 | 173 | 132 | 2.88 / 3.59 / 3.77 | 86250 | 84600 | 69% | −0.076 |
+| 22 | 900 | 52 | 50 | 38 | 3.57 / 3.29 / 3.42 | 39375 | 36900 | 91% | −0.204 |
+| 33 | 300 | 343 | 312 | 231 | 4.69 / 4.02 / 4.35 | 86025 | 78450 | 8% | +0.080 |
+| 33 | 600 | 152 | 172 | 136 | 3.02 / 3.25 / 3.94 | 76650 | 86100 | 73% | −0.086 |
+| 33 | 900 | 54 | 49 | 44 | 3.62 / 3.68 / 3.44 | 40725 | 36900 | 80% | −0.178 |
+
+On this park, twice the ticket still about halves the crowd and drops the dawn-of-day-15 rating by 1.0 to 1.9 stars. Three times leaves about a sixth of the crowd and ends about 0.5 to 1.1 stars down. The end rating sometimes climbs back as the window turns over. The value part goes from about +0.08 to about −0.06 at twice the ticket and about −0.18 at three times.
+
+`--showcase --ticks=600` on this showcase, old formula (roads 2040, the refit):
+
+```
+TICKS 600 browsed=15 dead=0 died=0 habits=3037223523 staff=4,2,1,2,10,10,2,6,1,1 grass=2181.79 gardens=19 manager=Dave/0 park=1931960820 weather=2279947738 marketing=2414218042 story=2274098946 security=2840910684 venues=2673429618 lab=3031861175 fish=1854064834 litter=4177974562 pack=806550401 livestock=1375318629 animals=4059697592 advice=2510579916 money=960940 day=13 buildings=161 dinos=30 fences=650 paths=1529 tracks=270 trees=618728 pos=10743.7 needs=410.23 genome=11.80 feedback=100 objectives=12 unlocked=13 project=- studied=18 study=- paleo=Paula high_fences=474 broken=0 roads=2040 stock=27
+```
 
 `price_f` at the default age mix, measured by tickettest on the new code: 0.961 at $300, 0.321 at $600, 0.100 at $900. The new value scores on that same run: a thrilled guest 0.100 at $300 and at $600, 0.038 at $900. A dull visit at $900 is −0.062. Five overpriced purchases are −0.030.
 
