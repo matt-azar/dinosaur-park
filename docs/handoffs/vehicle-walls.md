@@ -14,6 +14,8 @@ Status: open
 - `1d838812` leaves an unreachable buggy on its side of a road cut. The crew finishes on foot.
 - `7d0fd8d1` separates fence and wall sweeps, cancels an obsolete bay on reassignment, starts docking with a fresh plan and resets the safari station before boarding. A job in a narrow lane can require backing out before turning.
 
+- `17b0836f` uses the direction of the next maneuver when a driver asks staff to move and keeps people in view while passing a parked vehicle. The probe checks a stopped truck between gears and a person behind a closer car.
+
 ## Measured
 
 - With four-cell roads the landing stop is at road cell (129,16). The shared stop is at (143,40). The second bus has to line up in the 2 m gap at x = 281 between a food stall and the resort. The old cell route with walls enabled left the rider stranded at 900 game seconds. The first successful headless run had the second bus at x = 280.97, z = 85.17, then the guest finished on foot at 227 s after riding both lines. The worst wall contact was 0.0000 m. After the departure changes the trip took 250 s with 0.0000 m overlap. The original 900 s limit and 0.01 m clearance threshold stand.
@@ -25,6 +27,8 @@ With `7d0fd8d1` the 600-tick showcase again agreed with `fb943010` in every fiel
 ```text
 TICKS 600 browsed=14 dead=0 died=0 habits=188743466 staff=4,2,1,2,10,10,2,6,1,1 grass=2181.79 gardens=19 manager=Dave/0 park=1931960820 weather=2279947738 marketing=2414218042 story=2274098946 security=2840910684 venues=2673429618 lab=3031861175 fish=1854064834 litter=4177974562 pack=806550401 livestock=4032059876 animals=2080442071 advice=2510579916 money=961042 day=13 buildings=161 dinos=30 fences=650 paths=1529 tracks=270 trees=618728 pos=10814.4 needs=409.98 genome=11.80 feedback=100 objectives=12 unlocked=13 project=- studied=18 study=- paleo=Paula high_fences=474 broken=0 roads=2040 stock=27
 ```
+
+The final trace with passing and staff fixes recorded 0.00000 m of driving-body wall penetration, zero stuck vehicles, three fence squeezes and 221 person overlap ticks. The [diagnostic breakdown](../testing-flags.md#vehicle-overlap-checks) preserves the timings and remaining cases. The 600-tick replay with this change also matched the baseline.
 
 ## Choices made
 

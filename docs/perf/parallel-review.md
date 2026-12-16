@@ -80,7 +80,7 @@ A further check of item-26 found that sampling every 1.5 m along a route could m
 - `28e7c3b2` preserves the three saved dinosaur watch totals. Hidden cells remain transient. Removed rows are excluded and new rows clear prior watch data. The spatial query sorts candidates back into park order before scoring, breaking ties and recording memories.
 - `a58f2770` applies budgets in row order after workers finish. Deferred thoughts retain elapsed time and pending litter events. New guest rows reset opening, pose and line state. Boarding, demolition and party changes update queue ranks before the batch draw.
 
-No actionable save, lifecycle or determinism regression found in the diffs, callers and reference tests. This was a static review. No game runs were repeated.
+No actionable save, lifecycle or determinism regression found in the diffs, callers and reference tests. The reviewers used the existing comparisons. The integrated runs below check the combined changes.
 
 ### Migration and probe review
 
@@ -95,3 +95,4 @@ No actionable save, lifecycle or determinism regression found in the diffs, call
 - `1d838812` avoids placing an unreachable buggy 2 m east of its patient, potentially inside a building. The extra `medtest` case failed before the change and passed afterward.
 - A 9,000-tick run exposed a combined sweep that credited a truck’s existing fence contact against a new wall. The checked and release builds reproduced the same seven successive contacts with and without tracing. The maximum was 0.7913 m on tick 4,624. `7d0fd8d1` checks each class separately and replays the initial contact. The replay rejected the old code with “fence contact hid a new building collision” and passed on the fix.
 - Reviewed row lifecycle, capacity changes and distance ties in `82525a10`. The [herd snapshots](animals.md#forming-herds-after-a-crowded-release) matched before and after.
+- `17b0836f` fixes the direction used by a worker behind a reversing truck. It keeps a parked vehicle from masking a pedestrian farther along the passing lane. The [9,000-tick comparison](../testing-flags.md#vehicle-overlap-checks) includes the remaining diagnostic counts and the limitations of that measurement.

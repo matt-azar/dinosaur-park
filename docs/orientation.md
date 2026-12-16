@@ -64,7 +64,7 @@ The full rules for a new system: `docs/perf/tick-rest.md`, "Rules for every thre
 - **Source** (`native/src/`): `gdext.zig` (a thin binding of our own, no godot-cpp), `main.zig` (the core class `DinoparkNative` and class registration), the shared core `world.zig`, `rows.zig`, `jobs.zig`, `rng.zig`, then the map (`map.zig`, `map_kernel.zig`, `upkeep.zig`, `height_field.zig`, `erosion.zig`, `route.zig`, `ground.zig`), guests (`guests.zig`, `guest_kernel.zig`), animals (`animals.zig`, `spatial.zig`, `animal_kernel.zig`) and drawing helpers (`draw_kernel.zig`, `tree_kernel.zig`).
 - **Build:** `native/build.sh [--safe DIR] [linux|linux-arm|windows|macos|web|desktop|all]` (default linux) writes the shipped ReleaseFast library into `bin/` (git-ignored, never committed) and `bin/dinopark.gdextension`; `--safe DIR` writes a checked ReleaseSafe one into DIR instead, which `run_all.sh` builds and loads for every test but `dinotest` (`FAST=1` runs all on `bin/`; see `docs/native.md`, the build table). Zig is pinned at 0.17.1 in two places that must match: `native/build.sh` and `tools/setup.sh`. The web target is a side module built without Emscripten.
 - **Required, no fallback.** `Native.make("Class", version)` (`scripts/util/native.gd`) never returns null. A missing library, missing class or version mismatch prints `NATIVE FATAL ...` and quits (the `refuse` test checks this).
-- **Versions** (2026-12-16): core 5, `AnimalKernel` 17 (`Animals.VERSION`, watch rows), `GuestKernel` 8 (`GuestDraw.KERNEL`, animal views, poses and decision budgets), `MapKernel` 15 (`Terrain.KERNEL`, nearest clear pose, 14 added litter and grass), `DrawKernel` 1, `TreeKernel` 2 (literals at their `make` calls). When a class's methods or results change, raise its `VERSION` in Zig and the number at its `Native.make` call in the same commit.
+- **Versions** (2026-12-16): core 5, `AnimalKernel` 17 (`Animals.VERSION`, watch rows), `GuestKernel` 8 (`GuestDraw.KERNEL`, animal views, poses and decision budgets), `MapKernel` 16 (`Terrain.KERNEL`, building outlines and swept vehicle turns), `DrawKernel` 1, `TreeKernel` 2 (literals at their `make` calls). When a class's methods or results change, raise its `VERSION` in Zig and the number at its `Native.make` call in the same commit.
 - **GDScript references for tests only:** `scripts/map_ref.gd` (`MapRef`), `GuestDraw.*_gd`, `Erosion.run_gd`. `--nativetest` checks millions of library answers against them, so a change to a map rule is made in both `map.zig` and `map_ref.gd`.
 - **Threads.** `jobs.each` splits a loop into chunks of 256 rows run on the engine's `WorkerThreadPool` (the library starts no threads). `Sim.threads` is cores minus 2 (1 on the web, `--threads=N`, `--deterministic` forces 1). A chunk writes only its own rows, reads others only if no chunk writes them, collects shared results in per-chunk lists merged in row order, and draws random numbers only from `rng.at(seed, id, tick, salt)`, so any thread count gives the same rows (`--rowsum`, the `threadguests` and `threadreserve` tests). Thread sanitizer: `tools/tsan/run.sh NAME [flags]`.
 - More: `docs/native.md` (layout, why Zig, CI), `docs/perf/threads.md`.
@@ -205,11 +205,11 @@ Matt owns the game and decides gameplay. These are his standing rules beyond `CL
 - **Merging `dev` into master** happens only when Matt asks: one pull request from `dev`, with a merge commit (not squash) so `dev` stays an ancestor.
 - **Size work to one deliverable** (a few hours), push in working stages, write the handoff file, and stop at a clean point rather than carrying a long session on. Never stop part way with failing tests.
 
-## 14. Where the work stands (2026-12-14)
+## 14. Where the work stands (2026-12-16)
 
-- **In flight:** `docs/handoffs/ACTIVE.md`. On this date: vehicle collision bodies (a Claude thread) and the animation overhaul (on `dev`, waiting on Matt's live check).
+- [Active claims](handoffs/ACTIVE.md) and the [ranked backlog](handoffs/assignments.md#backlog) give current ownership and prerequisites. The [integration review](perf/parallel-review.md) covers the December 16 changes. [Vehicle checks](testing-flags.md#vehicle-overlap-checks) include the remaining pedestrian diagnostic.
 - **Handoffs:** `docs/handoffs/`, one file per piece of work that is open or finished and not yet reviewed (`tools/agents/handoffs.sh` lists them; how they are folded into the docs: `docs/handoffs/README.md`).
-- **Performance pass** of 2026-12-12/13: mostly done (`docs/perf/handoff.md`). Open: moving more of the dinosaurs' thinking into the library, an 8-seed ecology check, texture compression, a stall entering walk mode after a preset change, warming every material up, far levels for fences and vehicles, a first-frame Hud hitch.
+- Use the [performance notes](perf/handoff.md) for the original December 12–13 measurements. The [current port list](perf/zig-todo.md) and [guest measurements](perf/guests.md) distinguish changes that saved time from those whose timing remains inconclusive.
 - **Shared mechanics:** the merge series and Matt's open gameplay choices are in `docs/shared-mechanics.md`.
 - **Release:** `master` was last merged from `dev` on 2026-12-14 (PR 36). The browser zip and the itch.io cover are built. Desktop builds for itch.io go through `tools/desktop/build.sh --push` (`docs/desktop-build.md`). Building or publishing either waits for Matt's word.
 
@@ -218,7 +218,7 @@ Matt owns the game and decides gameplay. These are his standing rules beyond `CL
 The list found while writing this file was fixed on 2026-12-14 (Codex and Grok Build, dev 906d9ca to 3293299). What is left:
 
 - About 30 older tests count frames, not ticks. Fine for them, but new tests count ticks.
-- Notes in `docs/handoffs/` and older commit messages call `dellpc` `omarchy`. The living docs say `dellpc`.
+- Older handoffs in git and commit messages call `dellpc` `omarchy`.
 
 ## Agent tool checks from December 15–16, 2026
 
