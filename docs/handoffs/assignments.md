@@ -259,7 +259,7 @@ State: claimed 2026-12-16 · Codex@dellpc
 Port the classifier, live queries and adviser actions from scripts/dave*, manager and paleontologist. Use the documented question set and check one dismissal and one accepted recommendation survive reload. Record in engine-advice.md. See [the feature inventory](../engine-parity.md).
 
 ### item-83 · engine: the nature reserve
-State: waiting on item-92
+State: claimed 2026-12-16 · Codex@dellpc
 Suits: Codex
 
 Goal: the nature reserve of `docs/concepts/reserve.md` runs in the engine: herds and packs, grazing and browse, hunting, rivals, breeding and nests, traits, records, fish and flight, scavengers, at the reserve's scale (1,500 animals).
