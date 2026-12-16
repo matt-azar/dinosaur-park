@@ -32,3 +32,5 @@ Codex@mjapc, 2026-12-15 (pool-2). The ordinary `TICKS` line and both sides of `-
 - `pack` covers carried quantities. The camera, the walking owner's body and the two meat spoilage clocks run per frame and stay outside the checksum.
 
 `main._saved_hash` sorts dictionary keys through the save's JSON encoding and reads numbers back uniformly, since a row like a press entry can contain an integer before loading and a float afterward. Array order still matters. `--savedroptest` changes individual fields and checks the checksum responds, then checks the walking body and dictionary order leave it unchanged. Run `tools/test/run_all.sh -k 'tickrates|tickreserve|presetpark|presetreserve|save'` for the frame rate, preset and reload comparisons.
+
+At `e19df1bb`, removing the 13 new groups from the demo's 4,000-tick line reproduced the old output byte for byte. Two runs each at 30 and 144 fps agreed. Guest rows still need `--rowsum`.
