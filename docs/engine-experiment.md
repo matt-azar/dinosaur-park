@@ -31,14 +31,16 @@ The benchmark measures a running park. Render counts freeze it. Neither is the c
 
 **Compatibility.** In the cloud, Godot 4.7.2 and the game at `8327950c` generated a 256-cell island from seed 7. [Terrain.height_at_gd](../scripts/world/terrain.gd) supplied the reference heights. Each capture covers all 66,049 corners, both halves of every cell, diagonal ties, non-binary fractions and probes across both limits. There were 2,371 shoreline cells and 8,503 cells with at least a meter between their highest and lowest corners. Two captures were byte-identical. With only the executable and one fixture present, two runs each matched all 333,313 answers to the bit.
 
-**Can we improve on it?** The park clamps the high end of each axis 0.001 cell (2 mm) inside the map to keep the next corner in bounds. On this island the seabed is flat there. To test slopes, we used the park's raise brush on a fresh copy at both far edges and their shared corner. Repeating the final row and column puts the clamp outside the original map. This uses the same kernel and adds 2,060 bytes to a 264,196-byte grid. The comparison holds both grids at once.
+**Can we improve on it?** The park clamps the high end of each axis 0.001 cell (2 mm) inside the map. On this island the seabed is flat there. To test slopes, we used the park's raise brush on a fresh copy at both far edges and their shared corner. Repeating the final row and column puts the clamp outside the original map. This uses the same kernel and adds 2,060 bytes to a 264,196-byte grid. The comparison holds both grids at once.
 
 | Seed 7 | Changed queries | Changed inside the old limits | Vertices closer to stored height | Worst vertex error before → after |
 | --- | ---: | ---: | ---: | ---: |
 | Generated | 0 | 0 | 0 | 0 → 0 mm |
 | With three brush strokes | 41 | 0 | 9 | 1.586 → 0 mm |
 
-The [independent check](../tools/engine-experiment/test_replay.py) computed exact triangle weights for all 2,561 probes in the affected strip on each capture, with coordinates clamped to the actual map edge. All 41 differences moved to the correctly rounded height. At (512 m, 512 m) the raised corner is −2 m. The current answer is −2.001586 m. That is a measurable correction on edited ground with no demonstrated benefit to play. Leave the shipping grid alone.
+The [independent check](../tools/engine-experiment/test_replay.py) computed exact triangle weights for all 2,561 probes in the affected strip on each capture, with coordinates clamped to the actual map edge. All 41 differences moved to the correctly rounded height. At (512 m, 512 m) the raised corner is −2 m. The current answer is −2.001586 m.
+
+**The same correction needs no extra grid memory.** The park's Zig and GDScript corner readers already clamp their indices. A [temporary build](../tools/engine-experiment/README.md#optional-edge-correction-without-padding) changed just the coordinate limit from `n - 0.001` to `n`. On both passes it corrected the same 41 answers and preserved every other sample across the two captures. This is a small accuracy gain at edited boundaries. We found no benefit to play and left the game unchanged.
 
 For a straight port, exact replay catches accidental changes. For a proposed improvement, name the property being improved, measure it against an independent target, count regressions and record the cost. Keep the compatibility run available as a control. A change in the simulation still needs the project's [tick and row checks](perf/zig-todo.md).
 

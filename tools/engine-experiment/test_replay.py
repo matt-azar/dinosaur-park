@@ -1,6 +1,6 @@
 """Check replay and the boundary experiment on hand-calculated islands.
 
-Run with python3 tools/engine-experiment/test_replay.py EXE [--fixture FILE]...
+Run with python3 tools/engine-experiment/test_replay.py EXE [--fixture FILE]... [--edge-exe EXE]
 """
 import argparse
 from fractions import Fraction
@@ -38,6 +38,7 @@ def triangle_height(heights, n, cell, x, z):
 
 class TerrainReplay(unittest.TestCase):
     executable = None
+    edge_exe = None
     fixtures = ()
 
     @classmethod
@@ -49,9 +50,9 @@ class TerrainReplay(unittest.TestCase):
         self.executable.with_name("terrain.bin").write_bytes(data)
         return self.run_tool(*args, reject=reject)
 
-    def run_tool(self, *args, reject=False):
+    def run_tool(self, *args, reject=False, executable=None):
         path = self.executable.with_name("terrain.bin")
-        result = subprocess.run([self.executable, path.name, *args], cwd=path.parent,
+        result = subprocess.run([executable or self.executable, path.name, *args], cwd=path.parent,
                                 env={}, capture_output=True, text=True, timeout=5)
         if reject:
             # A signal (negative status) is a crash, never a clean rejection.
@@ -157,9 +158,11 @@ class TerrainReplay(unittest.TestCase):
                 self.assertIn(f"exact={count}", first.split())
                 corners = (n + 1) ** 2
                 heights = struct.unpack_from(f"<{corners}f", data, 32)
-                samples = memoryview(data)[32 + 4 * corners:]
+                start = 32 + 4 * corners
+                samples = memoryview(data)[start:]
+                reference = bytearray(data) if self.edge_exe else None
                 checked = corrected = 0
-                for x, z, original in struct.iter_unpack("<ddd", samples):
+                for index, (x, z, original) in enumerate(struct.iter_unpack("<ddd", samples)):
                     if max(x, z) / cell <= n - 0.001:
                         continue
                     checked += 1
@@ -169,6 +172,8 @@ class TerrainReplay(unittest.TestCase):
                         values = dict(pair.split("=") for pair in line.split()[1:])
                         self.assertEqual(float(values["original_m"]), original, (x, z))
                         self.assertEqual(float(values["padded_m"]), target, (x, z))
+                        if reference is not None:
+                            struct.pack_into("<d", reference, start + 24 * index + 16, target)
                         corrected += 1
                 # Every changed answer was a correction, including off-map queries.
                 self.assertEqual(checked, 2_561)
@@ -178,6 +183,14 @@ class TerrainReplay(unittest.TestCase):
                 self.assertIn("interior_changed=0", report.split())
                 self.assertIn("worse=0", report.split())
                 self.assertIn("padded_max_error_m=0", report.split())
+                if reference is not None:
+                    # Only the private test copy gets new edge targets. Require the
+                    # unpadded variant to preserve every other captured answer.
+                    self.executable.with_name("terrain.bin").write_bytes(reference)
+                    for _ in range(2):
+                        result = self.run_tool(executable=self.edge_exe)
+                        self.assertIn(f"exact={count}", result.split())
+                    print(f"{path.name} unpadded={count} runs=2")
                 print(f"{path.name} checked={checked} corrected={corrected}")
 
 
@@ -185,9 +198,14 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("executable", type=Path)
     parser.add_argument("--fixture", action="append", type=Path)
+    parser.add_argument("--edge-exe", type=Path, help="also check the kernel with the exact map limit")
     args, remaining = parser.parse_known_args()
+    if args.edge_exe and not args.fixture:
+        parser.error("--edge-exe needs a captured --fixture")
     with tempfile.TemporaryDirectory() as directory:
         TerrainReplay.executable = Path(directory).resolve() / "terrain-replay"
         shutil.copy(args.executable, TerrainReplay.executable)
+        if args.edge_exe:
+            TerrainReplay.edge_exe = args.edge_exe.resolve()
         TerrainReplay.fixtures = args.fixture
         unittest.main(argv=[sys.argv[0], *remaining])
