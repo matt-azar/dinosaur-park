@@ -9,6 +9,7 @@ const magic = "DPARK001";
 pub const park_magic = "DPARK002";
 pub const save_magic = "DPSAVE01";
 pub const island_magic = "DPSAVE02";
+pub const session_magic = "DPSAVE03";
 pub const Kind = enum { legacy, capture, save };
 
 pub const Capture = struct {
@@ -23,18 +24,20 @@ pub const Capture = struct {
     entities: []const u8 = &.{},
     dinos: []const u8 = &.{},
     catalog: []const u8 = &.{},
+    commands: []const u8 = &.{},
     time: Clock,
 
     /// Every section borrows the file buffer. Check the envelope before any
     /// section can allocate simulation state. SHA-256 checks transport only.
     pub fn parse(bytes: []const u8) !Capture {
         if (bytes.len < 64 or bytes.len > max_bytes) return error.InvalidParkLength;
+        const session = std.mem.eql(u8, bytes[0..8], session_magic);
         const island = std.mem.eql(u8, bytes[0..8], island_magic);
         const kind: Kind = if (std.mem.eql(u8, bytes[0..8], magic))
             .legacy
         else if (std.mem.eql(u8, bytes[0..8], park_magic))
             .capture
-        else if (island or std.mem.eql(u8, bytes[0..8], save_magic))
+        else if (session or island or std.mem.eql(u8, bytes[0..8], save_magic))
             .save
         else
             return error.UnknownParkVersion;
@@ -73,7 +76,8 @@ pub const Capture = struct {
         }
         result.guests = try section(&in, "GST1");
         if (kind != .legacy) result.dinos = try section(&in, "DIN1");
-        if (island) {
+        if (session) result.commands = try section(&in, "CMD1");
+        if (island or (session and in.bufferedLen() != 0)) {
             result.catalog = try section(&in, "CAT1");
             if (result.catalog.len > @import("catalog.zig").max_bytes) return error.InvalidCatalogSize;
         }

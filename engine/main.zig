@@ -3,6 +3,7 @@ const std = @import("std");
 const park = @import("park");
 const resources = @import("resources.zig");
 const pack = @import("pack.zig");
+const commands = @import("command.zig");
 const edit = @import("edit.zig");
 const island = @import("island.zig");
 const catalog = @import("catalog.zig");
@@ -16,6 +17,8 @@ const Simulation = sim.Simulation;
 const Writer = std.Io.Writer;
 
 const usage =
+    \\park commands FILE SCRIPT.json TICKS [--save NEW_FILE]
+    \\park events FILE TICKS [--save NEW_FILE]
     \\park edit FILE EDITS.json --save NEW_FILE
     \\park cell FILE X Z
     \\park new SEED [SIZE] [--catalog FILE.json|PACK] --save NEW_FILE
@@ -32,7 +35,7 @@ const usage =
     \\Options after arguments: --threads N, --stats
     \\
 ;
-const Command = enum { edit, cell, verify, ground, route, run, pace, inspect, remove };
+const Command = enum { commands, events, edit, cell, verify, ground, route, run, pace, inspect, remove };
 const Args = []const [:0]const u8;
 const Options = struct {
     args: Args,
@@ -56,9 +59,9 @@ fn options(cmd: Command, args: Args) !Options {
     while (pos < args.len and !std.mem.startsWith(u8, args[pos], "--")) pos += 1;
     const valid = switch (cmd) {
         .verify => pos == 0,
-        .ground, .cell => pos == 2,
+        .ground, .cell, .commands => pos == 2,
         .route => pos == 3 or pos == 4,
-        .run, .edit => pos == 1,
+        .run, .edit, .events => pos == 1,
         .pace, .remove => pos == 3,
         .inspect => pos == 0 or pos == 2,
     };
@@ -77,12 +80,13 @@ fn options(cmd: Command, args: Args) !Options {
             opts.threads = try int(usize, args[pos]);
             if (opts.threads == 0 or opts.threads > park.jobs.MOST) return error.InvalidThreadCount;
             threads_set = true;
-        } else if (std.mem.eql(u8, name, "--save") and opts.dest == null and (cmd == .run or cmd == .pace or cmd == .remove or cmd == .edit)) {
+        } else if (std.mem.eql(u8, name, "--save") and opts.dest == null and (cmd == .run or cmd == .pace or cmd == .remove or cmd == .edit or cmd == .commands or cmd == .events)) {
             opts.dest = args[pos];
         } else return error.InvalidArguments;
         pos += 1;
     }
     if ((cmd == .remove or cmd == .edit) and opts.dest == null) return error.InvalidArguments;
+    if (opts.stats and (cmd == .commands or cmd == .events)) return error.InvalidArguments;
     return opts;
 }
 
@@ -133,7 +137,8 @@ fn resident(s: *Simulation, cmd: Command, args: Args, out: *Writer) !void {
     const kind = std.meta.stringToEnum(entities.Kind, args[0]) orelse return error.InvalidArguments;
     const h = reg.handle(kind, try int(u32, args[1])) orelse return error.NoSuchEntity;
     if (cmd == .remove) {
-        if (h.generation != try int(u32, args[2]) or !try p.remove(&s.visitors, h)) return error.StaleHandle;
+        if (h.generation != try int(u32, args[2])) return error.StaleHandle;
+        try s.submit(.{ .remove = h });
         return;
     }
     const e = reg.get(h).?;
@@ -268,19 +273,33 @@ fn run(init: std.process.Init, out: *Writer) !void {
             for (path) |id| try out.print(" {d}", .{id});
             try out.writeByte('\n');
         },
-        .verify, .run, .pace, .inspect, .remove, .edit => {
+        .verify, .run, .pace, .inspect, .remove, .edit, .commands, .events => {
             if (cmd == .verify and input.kind != .save) {
                 try verify(input, out, init.gpa);
             } else {
                 var s = try Simulation.init(input, init.gpa);
                 defer s.deinit();
                 switch (cmd) {
+                    .commands, .events => {
+                        if (s.population == null) return error.CaptureRequired;
+                        const count = try int(u32, rest[rest.len - 1]);
+                        if (cmd == .commands) {
+                            const script = try std.Io.Dir.cwd().readFileAlloc(init.io, rest[0], init.gpa, .limited(commands.max_document_bytes));
+                            defer init.gpa.free(script);
+                            try commands.load(&s, script);
+                        }
+                        s.output = out;
+                        try s.flush();
+                        for (0..count) |_| try s.step();
+                        if (opts.dest) |path| try s.saveTo(init.gpa, init.io, path);
+                        return;
+                    },
                     .edit => {
                         const document = try std.Io.Dir.cwd().readFileAlloc(init.io, rest[0], init.gpa, .limited(edit.max_bytes));
                         defer init.gpa.free(document);
                         const changes = try std.json.parseFromSlice([]const edit.Action, init.gpa, document, .{});
                         defer changes.deinit();
-                        try edit.apply(&s, changes.value);
+                        try s.submit(.{ .edit = changes.value });
                         try out.print("EDIT count={d} graph={d} scenery={d}\n", .{ changes.value.len, s.input.graph_version, s.scenery.rows.len });
                     },
                     .run, .pace => try advance(&s, cmd, rest),
@@ -298,6 +317,7 @@ fn run(init: std.process.Init, out: *Writer) !void {
                     @tagName(input.kind), m.n, input.seed, s.time.speed, s.time.paused, s.scenery.rows.len,
                 });
                 if (cmd == .inspect) {
+                    try out.print("COMMANDS pending={d} next_id={d}\n", .{ s.commands.count(), s.commands.next_id });
                     if (s.catalog) |*tables| try out.print("DEFINITIONS sha256={x} day_length={d} start_money={d}\n", .{
                         tables.digest, tables.data().settings.day_length, tables.data().settings.start_money,
                     });
@@ -333,6 +353,7 @@ pub fn main(init: std.process.Init) u8 {
 }
 
 test {
+    _ = commands;
     _ = edit;
     _ = island;
     _ = catalog;

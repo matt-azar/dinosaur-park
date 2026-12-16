@@ -7,6 +7,8 @@ const world = @import("world.zig");
 const clock = @import("clock.zig");
 const guests = @import("guests.zig");
 const walks = @import("guest_routes.zig");
+const command = @import("command.zig");
+const event_stream = @import("events.zig");
 const Catalog = @import("catalog.zig").Catalog;
 const Population = @import("population.zig").Population;
 const behavior = @import("behavior.zig");
@@ -59,6 +61,9 @@ pub const Landscape = struct {
 pub const Simulation = struct {
     allocator: Allocator,
     landscape: ?Landscape = null,
+    commands: command.Queue = .{},
+    events: event_stream.Stream = .{},
+    output: ?*std.Io.Writer = null,
     input: format.Capture,
     time: clock.Clock,
     visitors: guests.GuestBatch,
@@ -91,6 +96,7 @@ pub const Simulation = struct {
         return .{
             .allocator = alloc,
             .input = input,
+            .commands = if (input.commands.len == 0) .{} else try command.Queue.restore(alloc, input.commands, input.tick),
             .time = input.time,
             .visitors = visitors,
             .scenery = scenery,
@@ -100,6 +106,7 @@ pub const Simulation = struct {
     }
 
     pub fn deinit(self: *Simulation) void {
+        self.commands.deinit(self.allocator);
         if (self.population) |*p| p.deinit();
         if (self.catalog) |*data| data.deinit();
         self.scenery.deinit();
@@ -107,7 +114,38 @@ pub const Simulation = struct {
         if (self.landscape) |data| data.deinit(self.allocator);
     }
 
+    /// Both clients submit immediate actions through the same dispatcher.
+    /// A direct caller also receives the exact reason for a refusal.
+    pub fn submit(self: *Simulation, action: command.Action) !void {
+        try self.flush();
+        const now = self.time.tick;
+        try self.commands.schedule(self.allocator, now, &.{.{ .tick = now, .action = action }});
+        try self.executeFront();
+    }
+
+    fn executeFront(self: *Simulation) !void {
+        const record = self.commands.front().?;
+        defer self.commands.discard(self.allocator);
+        const outcome = command.execute(self, record);
+        if (self.output) |out| try self.events.write(out);
+        try outcome;
+    }
+
+    /// A rejected player action is an event. It does not cancel later
+    /// actions on the same boundary or consume extra simulation time.
+    pub fn flush(self: *Simulation) !void {
+        while (self.commands.front()) |next| {
+            if (next.tick > self.time.tick) break;
+            self.executeFront() catch |err| switch (err) {
+                error.OutOfMemory, error.WriteFailed => return err,
+                else => {},
+            };
+        }
+        if (self.output) |out| try self.events.write(out);
+    }
+
     pub fn step(self: *Simulation) !void {
+        try self.flush();
         if (self.time.tick == std.math.maxInt(i64)) return error.TickOverflow;
         const tick = try self.time.step();
         park.world.get().tick = tick;
@@ -116,13 +154,17 @@ pub const Simulation = struct {
             try p.traffic(&self.visitors);
             var events = self.visitors.tickEvents(clock.TICK);
             defer events.deinit();
-            self.guest_routes += walks.continueWalks(&self.visitors, events.steps.items());
-            self.dinosaur_stats.add(try behavior.step(&p.herd, tick, clock.TICK));
+            const routes = walks.continueWalks(&self.visitors, events.steps.items());
+            const stats = try behavior.step(&p.herd, tick, clock.TICK);
+            self.guest_routes += routes;
+            self.dinosaur_stats.add(stats);
             try p.sync(&self.visitors);
+            command.activity(self, routes, stats);
         } else {
             // The original DPARK001 fixtures have only guest movement inputs.
             self.visitors.step(clock.TICK);
         }
+        try self.flush();
     }
 
     pub fn frame(self: *Simulation, ns: u64) !void {
@@ -133,7 +175,14 @@ pub const Simulation = struct {
     pub fn checkpoint(self: *Simulation, alloc: Allocator) ![]u8 {
         const p = if (self.population) |*p| p else return error.CaptureRequired;
         try p.validate(&self.visitors);
-        return save.encode(alloc, self.input, self.time, &p.registry, &self.visitors, &p.herd);
+        var input = self.input;
+        var scheduled = std.Io.Writer.Allocating.init(alloc);
+        defer scheduled.deinit();
+        if (self.commands.next_id != 1 or input.commands.len != 0) {
+            try self.commands.writeState(&scheduled.writer);
+            input.commands = scheduled.written();
+        }
+        return save.encode(alloc, input, self.time, &p.registry, &self.visitors, &p.herd);
     }
 
     pub fn saveTo(self: *Simulation, alloc: Allocator, io: std.Io, path: []const u8) !void {
@@ -165,6 +214,7 @@ pub const Simulation = struct {
             hash.update(&size);
             hash.update(section);
         }
+        hash.update(snapshot.commands);
         hash.update(snapshot.catalog);
         hash.final(&output);
         return output;
