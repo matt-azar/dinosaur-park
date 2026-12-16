@@ -111,6 +111,10 @@ const Scene = struct {
     ui: hud.Ui = .{},
     lobby: title.State = .{},
     returning: bool = false,
+    // Only the same immediate choice while the warning is on screen
+    // confirms leaving unsaved. Resuming play or loading disarms it.
+    failed_exit: ?bool = null,
+
     active: bool = false,
     io: std.Io,
     profile: ?std.Io.Dir = null,
@@ -132,6 +136,8 @@ const Scene = struct {
     graph_version: ?u64 = null,
     width: u32,
     height: u32,
+
+    const exit_warning = "Save failed. Choose again to leave unsaved.";
 
     fn randomSeed(self: *Scene) u64 {
         var seed: u64 = undefined;
@@ -274,6 +280,7 @@ const Scene = struct {
         self.graph_version = null;
         self.cursor = null;
         self.returning = false;
+        self.failed_exit = null;
         self.just_loaded = false;
         self.down = 0;
         self.drag = 0;
@@ -1333,6 +1340,8 @@ const Scene = struct {
             const elapsed = now - previous;
             previous = now;
             if (!try self.events(window, @min(0.1, @as(f32, @floatFromInt(elapsed)) * 1e-9))) break;
+            if (self.ui.menu != .game or self.just_loaded or self.ui.remaining <= 0 or
+                !std.mem.eql(u8, self.ui.notice[0..self.ui.notice_len], exit_warning)) self.failed_exit = null;
             if (self.just_loaded) {
                 previous = sdl.SDL_GetTicksNS();
                 self.just_loaded = false;
@@ -2052,16 +2061,24 @@ fn run(init: std.process.Init) !void {
         switch (opts.mode) {
             .title_test => unreachable,
             .interactive, .window_test => {
-                var retry = false;
                 while (true) {
-                    try scene.play(window.?, opts.mode);
+                    scene.play(window.?, opts.mode) catch |play_error| {
+                        // A failed frame must not replace a good Last visit.
+                        // Keep recovery independent and report the first error.
+                        if (opts.save_exit and opts.mode == .interactive) {
+                            files.save(&scene, .manual, null, "Recovered visit") catch |save_error|
+                                std.log.err("Recovery save failed ({s})", .{@errorName(save_error)});
+                        }
+                        return play_error;
+                    };
                     if (!opts.save_exit and !scene.returning) break;
                     files.save(&scene, .exit, null, "") catch |err| {
-                        if (retry) break;
-                        retry = true;
+                        if (scene.failed_exit == scene.returning and scene.ui.remaining > 0 and
+                            std.mem.eql(u8, scene.ui.notice[0..scene.ui.notice_len], Scene.exit_warning)) break;
+                        scene.failed_exit = scene.returning;
                         scene.returning = false;
                         files.report(&scene, err);
-                        scene.ui.message("Save failed. Choose again to leave unsaved.");
+                        scene.ui.message(Scene.exit_warning);
                         scene.ui.menu = .game;
                         scene.overlay = true;
                         continue;

@@ -172,6 +172,10 @@ pub const Store = struct {
     fn inspect(self: Store, file: Io.File, id: Id) !Info {
         var header: Header = undefined;
         const size = try file.readPositionalAll(self.io, &header, 0);
+        // Never offer deletion or replacement of another version's slots.
+        // Check the prefix even when its directory record has a different size.
+        if (size >= 8 and std.mem.eql(u8, header[0..6], "DPSLOT") and
+            !std.mem.eql(u8, header[6..8], "01")) return error.UnsupportedSlotVersion;
         var row = if (size == header.len) decode(&header, id) catch null else null;
         if (row) |*info| {
             info.damaged = try file.length(self.io) != header.len + info.length;
@@ -201,8 +205,14 @@ pub const Store = struct {
         while (try it.next(self.io)) |entry| {
             if (entry.kind != .file) continue;
             const id = slotId(entry.name) orelse continue;
+            // An unreadable neighbor cannot prevent Continue or a new
+            // save. Manual overwrite and delete still recheck that file.
             const info = self.head(id) catch |err| switch (err) {
-                error.FileNotFound => continue,
+                error.FileNotFound, error.UnsupportedSlotVersion => continue,
+                error.AccessDenied, error.PermissionDenied, error.InputOutput, error.IsDir, error.WouldBlock, error.SymLinkLoop => {
+                    std.log.warn("Skipped save {s} ({s})", .{ filename(id), @errorName(err) });
+                    continue;
+                },
                 else => return err,
             };
             try rows.append(self.alloc, info);
@@ -246,6 +256,7 @@ pub const Store = struct {
         const rows = try self.scan(Info.byName);
         defer self.alloc.free(rows);
         var replace: ?Id = null;
+        var latest: ?Info = null;
         var manual: Id = 0;
         var parent: Text = "";
         if (overwrite) |old| {
@@ -261,12 +272,13 @@ pub const Store = struct {
                 manual = current;
                 parent = row.name();
             }
-            if (kind != .manual and row.kind == kind) {
-                if (row.damaged) return error.DamagedSlot;
-                if (replace != null) return error.DuplicateSlot;
-                replace = row.id;
+            if (kind != .manual and row.kind == kind and !row.damaged) {
+                // Keep truncated slots for recovery. If a previously
+                // unreadable slot comes back, continue the newest one.
+                if (latest == null or Info.newest({}, row.*, latest.?)) latest = row.*;
             }
         }
+        if (latest) |row| replace = row.id;
         const id = replace orelse self.newId();
         const now = Io.Timestamp.now(self.io, .real);
         var info = Info{
@@ -355,4 +367,21 @@ test "slot names survive UTF-8 truncation and protected or stale slots cannot be
     try t.expect(rows[2].damaged);
     try t.expectError(error.DamagedSlot, store.read(rows[2]));
     try store.delete(rows[2]);
+
+    // A valid header with a missing body still identifies its park.
+    // Retain it, start a usable replacement, then update just that one.
+    const header = try encode(auto);
+    try tmp.dir.writeFile(t.io, .{ .sub_path = &filename(auto.id), .data = &header });
+    const fresh = try store.put(park, changed.id, .auto, null, "", summary, &bytes);
+    try t.expect(fresh.id != auto.id);
+    try t.expect((try store.head(auto.id)).damaged);
+    const again = try store.put(park, changed.id, .auto, null, "", summary, &bytes);
+    try t.expectEqual(fresh.id, again.id);
+    try tmp.dir.writeFile(t.io, .{ .sub_path = &filename(again.id), .data = "DPSLOT02future" });
+    try t.expectError(error.UnsupportedSlotVersion, store.delete(again));
+    const alternate = try store.put(park, changed.id, .auto, null, "", summary, &bytes);
+    try t.expect(alternate.id != auto.id and alternate.id != again.id);
+    const usable = try store.list();
+    defer t.allocator.free(usable);
+    for (usable) |row| try t.expect(row.id != again.id);
 }
