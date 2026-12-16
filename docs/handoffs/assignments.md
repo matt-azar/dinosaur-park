@@ -122,7 +122,7 @@ Hints for `Suits:` and for the items you add, not assignments. The coordinator r
 
 ## Backlog
 
-Ranked, top first (coordinator, 2026-12-15 19:00 UTC). Ids `item-N` and the older `pool-N` are all one list. Through December 16 the highest issued IDs were `item-84` and `pool-8`. Completed work is indexed in the [area docs](README.md).
+Ranked, top first (coordinator, 2026-12-15 19:00 UTC). Ids `item-N` and the older `pool-N` are all one list. Through December 16 the highest issued IDs were `item-98` and `pool-8`. Completed work is indexed in the [area docs](README.md).
 
 **The engine replaces Godot** (Matt, 2026-12-16 17:15 and 17:17 UTC, superseding the 16:39 UTC "one Zig simulation" hold): the standalone Zig engine (`engine/`) will eventually replace Godot completely, and Codex has discretion to make the game better rather than match the current one. The guardrails are in Codex's mandate above and in `docs/engine-changes.md`. The engine's items follow item-73 and item-74 (both continue as Codex writes them); Codex sequences them in item-76. The shipped Godot game keeps working on `dev` until then, and moving it onto engine code is optional, wherever it helps.
 
@@ -156,51 +156,124 @@ Suits: Codex
 
 Goal: a complete, ordered plan to make the engine the whole game. Write `docs/engine-parity.md`: every feature of the Godot game (walk the `docs/concepts/` files, `docs/main-menu.md`, `docs/sound.md`, `docs/dave.md`, the modes, settings and presets, keys, saves) with where the engine stands (done, partial, missing) and the item that brings it. This list is the guardrail that nothing is dropped. Then order items 77 to 84 below as Codex judges best (rewrite, split or merge them, set their `State:` lines, open the first ones), and add items for what the list finds that they miss: Dave's questions and advice, the story and staff dialog, achievements, the title and loading screens, settings and key rebinding, players' Godot saves loading in the engine, and the performance targets in `CLAUDE.md`. Done when the parity list covers every concept doc and each missing feature has an item.
 
+### item-85 · engine: live renderer baseline
+State: open
+Needs: gpu
+
+Add a reproducible benchmark in engine/view.zig, use real elapsed time, full models, active simulation and the HUD. Report resolution, driver, memory, average fps, slow frames and pictures from a fixed showcase route on dellpc. Check the same build on a real display. Record in engine-benchmark.md. See [the feature inventory](../engine-parity.md).
+
+### item-98 · engine: daylight sky and distant haze
+State: waiting on item-85
+Needs: gpu
+
+Replace the flat sky in engine/viewer with the painted daylight palette and match distant haze. Inspect before and after from showcase cameras and rerun the live benchmark. Record in engine-sky.md. See [the feature inventory](../engine-parity.md).
+
+### item-78 · engine: the interface
+State: open
+Suits: Codex
+
+Goal: the whole interface of the game in the engine: the HUD, the dock and its windows, the build menu with pictures and hover cards, tools and previews, the inspector, the minimap, adviser cards, the Esc menu and its tabs, text and fonts, UI scale, the journal and conversations. Living Paleoart's interface theme applies.
+
+### item-86 · engine: native player saves
+State: open
+
+Build a slot service around engine/save.zig. Cover the saves row of the inventory, atomic replacement, duplicate names, corrupt inputs and restart. Prove a generated park and continued visitor itinerary survive. Record in engine-slots.md. See [the feature inventory](../engine-parity.md).
+
 ### item-77 · engine: rendering and lighting
-State: waiting on item-76 (Codex orders it)
+State: waiting on item-98
 Suits: Codex
 Needs: gpu (for the frame-rate checks; the work itself runs in the cloud)
 
 Goal: the engine draws the park at the Living Paleoart standard (`docs/art-direction.md`) at least as well as the Godot game: painted terrain and surfaces, sky and sun, ambient and haze, shadows, water, foliage and grass, people and animals, buildings and their interiors, levels of detail and culling for the whole map, the graphics presets. It holds the targets in `CLAUDE.md` (60 fps on `dellpc` at Medium, 30 on Low on `mjapc`; `mjapc` runs are Matt's, rule 5). fal spend follows rule 5.
 
-### item-78 · engine: the interface
-State: waiting on item-76 (Codex orders it)
-Suits: Codex
+### item-87 · engine: a playable park from launch to Continue
+State: waiting on item-78, item-86
 
-Goal: the whole interface of the game in the engine: the HUD, the dock and its windows, the build menu with pictures and hover cards, tools and previews, the inspector, the minimap, adviser cards, the Esc menu and its tabs, text and fonts, UI scale, the journal and conversations. Living Paleoart's interface theme applies.
+Connect title, loading and seed previews to the HUD, settings and slot service. Follow the first playable park acceptance path in the inventory from a clean profile, without a shell. Show before and after reload in engine-title.md. See [the feature inventory](../engine-parity.md).
+
+### item-88 · engine: island tools and park management
+State: open
+
+Finish the map, buildings, decks and park rows in engine/edit*, construction, finance, weather and their panels. Exercise one complete paid opening, an edit that invalidates routes, and a seasonal rollover. Record in engine-management.md. See [the feature inventory](../engine-parity.md).
+
+### item-89 · engine: demand, exhibits and marketing
+State: open
+
+Complete the guests, exhibits and marketing rows in engine/visitor*, economy and feedback. Measure a paid starter park with and without a campaign and verify the reported guest reasons and ledger. Record in engine-demand.md. See [the feature inventory](../engine-parity.md).
+
+### item-90 · engine: paleontology and engineering
+State: open
+
+Implement the research row using the catalog, hatchery, commands and lab panels. Prove a dig through to hatching and simultaneous development survive reload. Record in engine-research.md. See [the feature inventory](../engine-parity.md).
+
+### item-91 · engine: complete staff and transport
+State: open
+
+Finish the staff and movement rows in engine/staff*, vehicle*, dispatch and services. Exercise a mixed shift, blocked road, emergency and repair with a restart. Record in engine-services.md. See [the feature inventory](../engine-parity.md).
+
+### item-92 · engine: shared animal behavior
+State: open
+
+Complete the dinosaur and livestock rows in engine/behavior, hunting and stock with shared native kernels. Check land, air and water routines, a long hunt, a nest and restart. Record in engine-wildlife.md. See [the feature inventory](../engine-parity.md).
 
 ### item-79 · engine: sound
-State: waiting on item-76 (Codex orders it)
+State: open
 Suits: Codex
 
 Goal: everything `docs/sound.md` covers plays in the engine: synthesized sounds, ambience, music, speech clips with their voice limits, positional sound and culling, and the sound settings.
 
 ### item-80 · engine: walk mode and the owner
-State: waiting on item-76 (Codex orders it)
+State: waiting on item-78, item-88
 Suits: Codex
 
 Goal: the owner in the engine as `docs/concepts/owner.md` describes: walk mode in first and third person, talking to people, swimming, viewing decks and stairs, driving, the helicopter (flying and its gun), the measure tool, and the animated owner model.
 
+### item-93 · engine: Dave and Paula
+State: waiting on item-78, item-89, item-90
+
+Port the classifier, live queries and adviser actions from scripts/dave*, manager and paleontologist. Use the documented question set and check one dismissal and one accepted recommendation survive reload. Record in engine-advice.md. See [the feature inventory](../engine-parity.md).
+
+### item-83 · engine: the nature reserve
+State: waiting on item-92
+Suits: Codex
+
+Goal: the nature reserve of `docs/concepts/reserve.md` runs in the engine: herds and packs, grazing and browse, hunting, rivals, breeding and nests, traits, records, fish and flight, scavengers, at the reserve's scale (1,500 animals).
+
+### item-94 · engine: employees, story and Moby
+State: waiting on item-80, item-92
+
+Connect rooms, staff dialog, the journal and titan events to the owner. Check story triggers, a conversation, The Chase and restore without replaying completed beats. Record in engine-story.md. See [the feature inventory](../engine-parity.md).
+
 ### item-81 · engine: survival
-State: waiting on item-76 (Codex orders it)
+State: waiting on item-80, item-83
 Suits: Codex
 
 Goal: survival as `docs/concepts/survival.md` describes, in the engine: the owner as prey, the rifle and stealth, hunger and thirst, injuries, living off the land (axe, fires, huts, the cabin, snares, fruit, meat), inventory slots, the survival HUD, nights and cold.
 
 ### item-82 · engine: missions and exercises
-State: waiting on item-76 (Codex orders it)
+State: waiting on item-87, item-88, item-89, item-90, item-91, item-80, item-83
 Suits: Codex
 
 Goal: every mission and exercise in `docs/concepts/game-modes.md` plays in the engine, the animal missions (playing as the rex and the pig) included.
 
-### item-83 · engine: the nature reserve
-State: waiting on item-76 (Codex orders it)
-Suits: Codex
+### item-95 · engine: achievements and records
+State: waiting on item-87, item-82, item-81, item-94
 
-Goal: the nature reserve of `docs/concepts/reserve.md` runs in the engine: herds and packs, grazing and browse, hunting, rivals, breeding and nests, traits, records, fish and flight, scavengers, at the reserve's scale (1,500 animals).
+Port achievement predicates, unlock notices and profile storage from scripts to the menu. Check first unlock, duplicate suppression and isolation of scenarios and sandbox saves. Record in engine-achievements.md. See [the feature inventory](../engine-parity.md).
+
+### item-96 · engine: import existing player parks
+State: waiting on item-86, item-88, item-89, item-90, item-91, item-92, item-93, item-94, item-83, item-81
+
+Implement a bounded reader for the supported versions in scripts/save_system.gd. Use copies of old saves and the showcase. Check migration, refused inputs, progress and reloading the new save without Godot. Record in engine-import.md. See [the feature inventory](../engine-parity.md).
+
+### item-97 · engine: performance qualification
+State: waiting on item-77, item-79, item-95, item-96
+Needs: gpu
+
+Repeat item 85 with the finished presets and first-person path. Include 1,000 guests and 1,500 animals at 4×, load time, memory, slow frames and matched camera images. Meet the performance row. Matt runs or authorizes mjapc. Record in engine-performance.md. See [the feature inventory](../engine-parity.md).
 
 ### item-84 · engine: desktop and web builds
-State: waiting on item-76 (Codex orders it)
+State: waiting on item-97
 Suits: Codex
 
 Goal: the engine builds as a game players can download: Linux, Windows and macOS (`docs/desktop-build.md`'s channels and limits) and a browser build (`docs/web-build.md`: the itch.io size limits, and the web never constrains the desktop game). Uploads and `--push` wait for Matt (rule 5).

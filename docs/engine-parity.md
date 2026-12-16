@@ -1,0 +1,63 @@
+# Replacing Godot with the standalone game
+
+December 16, 2026 · Codex@dellpc · Inventory against dev at 9e5ef3c8.
+[Backlog](handoffs/assignments.md) numbers below own the work. Update this table with each delivery. **Done** means that particular capability runs independently. **Partial** means a subset, command line implementation or shared kernel exists. **Missing** means a player cannot use it in Zig. A capture, catalog entry or model alone does not count as gameplay.
+
+## Order and acceptance
+
+1. Establish a live hardware baseline (85). Build the interface foundation (78), park files (86) and renderer (98, 77) independently. Keep the headless simulator usable throughout.
+2. First playable park (87). Start from the title, select a seed, connect a gate, staff services, hatch a dinosaur, admit guests, inspect the books, save, quit and continue. This milestone uses native saves. It does not wait for final art or legacy imports.
+3. Complete the management systems (88–91), animal simulation (92), sound (79) and owner (80). Reuse one set of commands across the interface, advisers, keyboard and scenarios. Wire each new system into saving, inspection and its own UI as it lands.
+4. Complete advisers (93), reserve (83), story (94), survival (81), scenarios (82), achievements (95) and legacy import (96). Share rules across modes. An unsupported legacy field must be reported before import can discard progress.
+5. Validate performance (97) and clean-machine packages (84). Keep Godot shipping through this check. Record intentional changes in [engine changes](engine-changes.md). No omission is approved by this list.
+
+Compare the same seed, inputs and elapsed simulation time, including a restart. Prefer a small deterministic case for each new rule and a single representative playthrough for connected features. Keep the full capture test in nightly CI. Use [the engine guide](zig-engine.md) for implementation details and [the overlap review](handoffs/zig-overlap.md) for design decisions.
+
+## Foundations and park management
+
+| Area | State and existing evidence | Remaining behavior and item |
+|---|---|---|
+| World and time | Done for the standalone 15 Hz clock, worker jobs, stable handles, pause, speed, stepping, queued commands, events and binary checkpoints (items 52–64). | Keep the shared kernels in native/src. Validate new state in 86 and 97. |
+| Resources | Done for pack lookup, embedded catalog and seeded terrain with four island sizes (65–67). | 84 must bundle converted resources without requiring Godot at runtime. |
+| [Map](concepts/map.md) | Partial. Terrain, trees, rocks, roads, track, paths, water, fence edits, regions and route invalidation work. | 78 and 88 cover picking, brush sizes, bulldozer refunds, compass, fence variants in water, moving gates, staff bollards, road and dinosaur bridges and exhibit boundaries. |
+| [Buildings](concepts/buildings.md) | Partial. Site checks, placement, pricing, hatching, rooms and services exist. | 88 covers path orientation, moving, giant trees, decoration, play areas, Grand Garden, secondary services, viewing types, dome and full balloon flights. |
+| [Decks](concepts/decks.md) | Partial. Map layers and viewing data exist. | 88 builds elevated walkways, stairs, deck joins and dome tunnels. 80 checks passage from ground level. |
+| [Park](concepts/park.md) | Partial. Entrance, opening, closure, construction costs, credit, prices, payroll, sales and a 60-day ledger work. | 88 covers second entrance, Welcome Center, rating, history graphs, debt and closure outcomes, goals, notices, sandbox controls, 480-second days, wet and dry seasons, weather and illness. |
+| [Guests](concepts/guests.md) | Partial. Parties, arrival prices, tastes, needs, queues, shops, lodging, buses and newborn demand run in generated parks. | 89 checks soft capacity, discounts, walking limits, local and tourist mix, spending, visit reasons, crowd response and feedback against a paid starter park. |
+| [Exhibits](concepts/exhibits.md) | Partial. Sight lines, viewing heights, show weights and species memory exist. | 89 adds show crowds, hunts and hatches, quality and holding-pen cards. 93 explains cover and hidden animals. |
+| [Marketing](concepts/marketing.md) | Missing. A finance category alone gives no demand. | 89 adds campaigns and decay, press and reputation, launches, billboard reach and mascot. |
+| [Research](concepts/research.md) | Missing. Incubation assumes a complete genome. | 90 adds species order, digs, fossils, surveys, lab processing, studies, embryology, engineering unlocks and workshop queues. 93 supplies Paula. |
+| [Staff](concepts/staff.md) | Partial. Hiring, wages, lodges, commutes, shifts, cleanup, surveys, incidents and dispatch exist. | 91 adds off-duty routines, theft, security response, litter, mowing, garden care, repair garages, ranger care, emergencies, air rescue and feedback staffing. |
+| [Movement](concepts/movement.md) | Partial. Shared steering, animated people, path searches, buses, safari routes and vehicle links work. | 91 checks lane turns, curves, bridges, stops, boarding, breakdowns and clearance. 77 covers crowds, gait and parked poses. 92 checks animal barriers across frame rates. |
+
+## Animals, owner and modes
+
+| Area | State and existing evidence | Remaining behavior and item |
+|---|---|---|
+| [Dinosaurs](concepts/dinosaurs.md) | Partial. Twelve models, growth, land needs, feeding, prey search and sale work. | 92 covers routines, stalking, defense, feeding rank, calls, drinking, swimming, ambush, shared fish, flight, live encounters, naming, breeding, nests, sterilization and aging. Evaluate chase progress against the observed long hunts. |
+| [Livestock](concepts/livestock.md) | Partial. Feeder stock, pasture, herd senses, flight, carcass weight and decay exist. | 92 adds wild goats and pigs, herd splits, water and food, reproduction, weather, scavengers, inspection and feeder costs. |
+| [Reserve](concepts/reserve.md) | Missing as a mode. | 83 adds manual stocking, fresh water, grazing depletion and recovery, browsing, inherited traits, persistent herds and packs, rivalries, records, night sleep and ecology tuning at 1,500 animals. Share 92 with parks. |
+| [Owner](concepts/owner.md) | Missing. Orbit and animal follow already work in the viewer. | 80 covers first and third person, mouse capture, interaction, swimming, measuring, units, compass, work, driving, seats, doors, flying and passenger transitions. |
+| [Interiors and story](concepts/interiors-story.md) | Missing as explorable rooms and narrative. | 77 and 80 cover room art, transitions and collisions. 94 adds the office, employees, conversations, journal, island clues and The Chase. |
+| [Titan](concepts/titan.md) | Missing. | 94 covers Moby's rare appearance in an open park, breaches, aftermath and story conditions. |
+| [Survival](concepts/survival.md) | Missing. | 81 covers stealth, owner vulnerability, hunger, thirst, injury, cold, gathering, shelter, inventory, animated character and HUD. |
+| [Modes](concepts/game-modes.md) | Missing beyond the standalone park. | 82 covers briefings, mode restrictions, saved layouts and editor, timers, lessons, win and loss, retry and best times. Include animal controls and all scenarios below. |
+
+Exercise set from [Exercises](../scripts/exercises.gd) — Red Ink, Fence Down, The Long Walk, Storm Season, Critics' Week and Apex Exhibit.
+Mission set from [Missions](../scripts/missions.gd) — Summit Run, Bring Home the Stray, Last Patrol, The Tables Turn and A Day in the Reeds (including playable rex and pig).
+
+## Player experience and release
+
+| Area | State and existing evidence | Remaining behavior and item |
+|---|---|---|
+| [Main menu](main-menu.md) | Missing. Launch currently requires a path. | 87 adds boot, rotating title animal, Continue, New, island preview and seed browsing, showcase, Load, mode selection, settings, credits, licenses, loading progress and quit. |
+| [Saves](concepts/saves.md) | Partial. Checkpoints resume full Zig state. Captures are not player imports. | 86 covers park IDs, named slots, summaries, quick save, daily autosave exclusions, import, export, overwrite checks and damaged saves. 96 reads supported Godot JSON, including old headers, v9 road widening, v10 and missing transient guests. Preserve originals. 84 checks browser storage and the 192-cell limit. |
+| [Interface](concepts/advisers-ui.md) | Partial. Basic HUD, editing, finance, guest and staff panels work. | 78 adds typography, focus, scrolling, hover, dock badges, build pictures and previews, book windows, inspector, map layers, minimap, speed controls, advice cards and pause tabs. 95 covers achievement conditions, persistence, notifications and display. |
+| [Settings](../scripts/settings.gd) and [keys](../scripts/keys.gd) | Missing. The viewer uses fixed shortcuts. | 78 persists UI scales, stats, minimap, dock labels, island size, autosave, walk view, units and night light. Bind every Keys.ACTIONS context with conflict handling, reset and live prompt labels. Keep mouse gestures, Esc and dialog digits. 77 and 79 apply graphics and sound. |
+| [Dave](dave.md) | Missing. | 93 loads the question classifier, resolves subjects against live state, handles ambiguous questions, presents grounded answers, advice priorities, dismissals, one-click actions, portraits and visits. Include Paula and route research questions to her. |
+| [Sound](sound.md) | Missing. | 79 covers synthesized cues, pooled spatial loops, reach and priority, weather, crowds, water and wildlife ambience, menu and park music transitions, guest and staff voices, two speech slots, adviser toggles, guest remarks, independent volume buses and mute. |
+| [Building art](concepts/building-art.md) and [models](models.md) | Partial. Packed GLBs, textures, rigs, tree and building assets and shadows load. | 77 covers shared procedural forms, hidden types, 1990s outpost materials, interiors, gestures, fish, passengers and aircraft. |
+| [Art direction](art-direction.md) | Partial. Terrain mesh, sun shading, haze and water exist. | 98 adds daylight sky and haze. 77 includes painted sky, evolving light, storms, shadows, ground detail, shorelines, vegetation, clutter, effects and culling. Match Low, Medium, High, Ultra and Custom across shadows, MSAA, scale, view, clutter, water, effects, glow, surface and model detail. |
+| [Performance](concepts/performance.md) | Partial. Fixed-tick pictures measure synchronized draws. | 85 establishes live timings. 97 checks 60 fps Medium on dellpc, 30 Low on mjapc with Matt, first-person and strategic shots, 1% lows, spikes over 33 ms, memory, loading and 4× crowds. |
+| [Desktop](desktop-build.md) and [web](web-build.md) | Partial. Standalone Linux binaries exist. | 84 checks packages, credits, launch and exit, Linux, Windows, macOS, browser size, memory and cross-platform save exchange. Publishing is separate. |
+
