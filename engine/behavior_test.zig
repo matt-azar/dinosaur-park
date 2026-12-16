@@ -1,0 +1,224 @@
+//! Advance real animal rows on a small exhibit. These checks supply no
+//! commands or reference routes, including after a mid-walk checkpoint.
+const std = @import("std");
+const park = @import("park");
+const ai = @import("behavior.zig");
+const dinos = @import("dinos.zig");
+const Batch = dinos.DinoBatch;
+const map = park.map;
+const Dino = park.animals.Dino;
+const testing = std.testing;
+const expect = testing.expect;
+const equal = testing.expectEqual;
+const side = 17;
+const inside = 8 * side + 4;
+const east = inside + 1;
+const south = inside + side;
+const pond = 8 * side + 13;
+const entrances = [_]dinos.Feeder{
+    .{ .access = east, .inside = inside },
+    .{ .access = south, .inside = inside },
+};
+
+fn exhibit() !*map.Map {
+    const world = park.world.get();
+    world.seed = 876;
+    const m = &world.map;
+    var heights = park.storage.host.PackedFloat32Array.init();
+    defer heights.deinit();
+    heights.resize((side + 1) * (side + 1));
+    try expect(m.setHeights(&heights, side, 2));
+    const empty: [side * side]u8 = @splat(0);
+    const deck: [side * side]f32 = @splat(0);
+    try expect(m.setCells(side, &empty, &empty, &empty, &empty, &empty, &empty, &empty, &empty, &empty, &deck));
+    try expect(m.setCell(inside, map.BUILT, 0, 0, 0, false));
+    try expect(m.setCell(pond, map.WATER, 0, 0, 0, false));
+    return m;
+}
+
+fn at(x: i32, z: i32) Dino {
+    var d = park.animals.defaultDino();
+    d.x = @floatFromInt(2 * x + 1);
+    d.z = @floatFromInt(2 * z + 1);
+    d.number = 13;
+    d.walk = 2;
+    d.run = 6;
+    d.thirst_rate = 1.0 / 180.0;
+    return d;
+}
+
+fn run(batch: *Batch, ticks: usize) !ai.Stats {
+    var total: ai.Stats = .{};
+    const world = park.world.get();
+    for (0..ticks) |_| {
+        world.tick += 1;
+        total.add(try ai.step(batch, world.tick, @import("clock.zig").TICK));
+    }
+    return total;
+}
+
+fn doing(d: *const Dino, action: ai.State) bool {
+    return d.state == @as(f64, @floatFromInt(@backingInt(action)));
+}
+
+test "severe thirst interrupts hunger, the walker goes around a fence and feeds after drinking" {
+    defer park.world.shutdown();
+    const m = try exhibit();
+    for (5..12) |z| try expect(m.setEdge(1, @intCast(z * (side + 1) + 9), map.FENCE_HIGH));
+    var batch = try Batch.empty(&entrances);
+    defer batch.deinit();
+    var row = at(5, 8);
+    row.hunger = 0.91;
+    row.thirst = 0.85;
+    // Include the trunk, nose and tail in this route's fence checks.
+    row.trunk_front = 0.6;
+    row.trunk_back = 0.6;
+    row.trunk_half = 0.25;
+    row.head_front = 1.3;
+    row.head_half = 0.1;
+    row.tail_back = 1.3;
+    row.tail_half = 0.1;
+    row.neck_at = 0.5;
+    row.tail_at = 0.5;
+    const id = try batch.add(row, .{});
+    const d = batch.kernel.dinoRow(id);
+    var total = try run(&batch, 1);
+    try expect(doing(d, .to_water));
+    try equal(pond - 1, batch.plans[id].goal);
+    try expect(batch.plans[id].route.left() > 7);
+    for (0..1000) |_| {
+        const before = m.cellOf(d.x, d.z);
+        total.add(try run(&batch, 1));
+        const after = m.cellOf(d.x, d.z);
+        try expect(m.mayStep(before.x, before.z, after.x, after.z));
+        var shapes: [3]map.Shape = undefined;
+        const body = park.animals.Animals.bodyOf(d, &shapes);
+        try expect(m.bodyFence(d.x, d.z, d.heading, body, map.BODY_ALL) <= 0.00001);
+        if (total.drinks == 0) try equal(0, total.meals);
+        if (d.hunger <= 0.02) break;
+    }
+    try equal(1, total.drinks);
+    try equal(1, total.meals);
+    try expect(total.routes >= 2 and d.thirst < 0.25 and d.hunger <= 0.02);
+}
+
+test "closing the side in use stops the meal without cutting off the other side" {
+    defer park.world.shutdown();
+    const m = try exhibit();
+    var batch = try Batch.empty(&entrances);
+    defer batch.deinit();
+    var row = at(5, 8);
+    row.hunger = 0.8;
+    const id = try batch.add(row, .{});
+    const d = batch.kernel.dinoRow(id);
+    try equal(1, (try run(&batch, 4)).meals);
+    try expect(doing(d, .eat));
+    try equal(east, batch.plans[id].goal);
+    const hunger = d.hunger;
+    try expect(m.setEdge(1, 8 * (side + 1) + 5, map.FENCE_BASIC));
+    _ = try run(&batch, 1);
+    try expect(doing(d, .idle) and d.hunger > hunger);
+    _ = try run(&batch, 15);
+    try equal(south, batch.plans[id].goal);
+    try equal(1, (try run(&batch, 250)).meals);
+    try expect(d.hunger < 0.1);
+}
+
+test "a roof over the water and a fence across the exhibit prevent remote relief" {
+    defer park.world.shutdown();
+    const m = try exhibit();
+    try expect(m.setCell(pond, map.WATER | map.PATH, map.BRIDGE_FOOT, 0, 1, false));
+    for (0..side) |z| try expect(m.setEdge(1, @intCast(z * (side + 1) + 8), map.FENCE_BASIC));
+    var batch = try Batch.empty(&entrances);
+    defer batch.deinit();
+    var row = at(12, 8);
+    row.hunger = 0.7;
+    row.thirst = 0.7;
+    const id = try batch.add(row, .{});
+    const d = batch.kernel.dinoRow(id);
+    const total = try run(&batch, 600);
+    try equal(0, total.meals + total.drinks);
+    try expect(total.routes > 0 and d.x > 16 and d.hunger > row.hunger and d.thirst > row.thirst);
+    try expect(m.setCell(pond, map.WATER, 0, 0, 0, false));
+    try equal(1, (try run(&batch, 500)).drinks);
+    try expect(d.thirst < 0.25 and d.hunger > row.hunger);
+}
+
+test "an animal in water returns to a bank in its home region" {
+    defer park.world.shutdown();
+    const m = try exhibit();
+    const home = pond - 1;
+    // A narrow pond separates two disjoint regions.
+    for (0..side) |z| {
+        if (z != 8) try expect(m.setCell(@intCast(z * side + 13), map.WATER, 0, 0, 0, false));
+    }
+    var batch = try Batch.empty(&.{});
+    defer batch.deinit();
+    var row = at(13, 8);
+    row.x += 0.8;
+    row.state = park.animals.DS.DS_SWIM;
+    const id = try batch.add(row, .{ .home = home });
+    const d = batch.kernel.dinoRow(id);
+    _ = try run(&batch, 30);
+    try expect(d.x < 26);
+    try equal(m.regionOf(12, 8), park.animals.Ground.now().regionOf(d.x, d.z));
+}
+
+test "sleep ends on its timer, a hungry carnivore ignores plants and a dead row stays still" {
+    defer park.world.shutdown();
+    _ = try exhibit();
+    var batch = try Batch.empty(&entrances);
+    defer batch.deinit();
+    var row = at(5, 8);
+    row.hunger = 0.8;
+    row.flags = park.spatial.CARNIVORE;
+    row.state = park.animals.DS.DS_SLEEP;
+    const id = try batch.add(row, .{ .timer = 1 });
+    const d = batch.kernel.dinoRow(id);
+    try equal(0, (try run(&batch, 12)).decisions);
+    try expect(doing(d, .sleep));
+    const total = try run(&batch, 600);
+    try equal(0, total.meals);
+    try expect(!doing(d, .sleep) and d.hunger > row.hunger and total.routes > 0);
+    d.life = d.age;
+    const x = d.x;
+    const z = d.z;
+    try equal(1, (try run(&batch, 60)).deaths);
+    try expect(d.has(park.spatial.DEAD) and batch.plans[id].route.empty());
+    try equal(x, d.x);
+    try equal(z, d.z);
+}
+
+test "a mid-route checkpoint reproduces long autonomous runs including rest, drinks and meals" {
+    defer park.world.shutdown();
+    _ = try exhibit();
+    var checkpoint = std.Io.Writer.Allocating.init(testing.allocator);
+    defer checkpoint.deinit();
+    var expected = std.Io.Writer.Allocating.init(testing.allocator);
+    defer expected.deinit();
+    var counts: ai.Stats = undefined;
+    const first_ticks = 44;
+    const more = 9000;
+    {
+        var batch = try Batch.empty(&entrances);
+        defer batch.deinit();
+        var row = at(15, 5);
+        row.hunger = 0.75;
+        const id = try batch.add(row, .{ .fatigue = 0.95 });
+        _ = try run(&batch, first_ticks);
+        const p = &batch.plans[id];
+        try expect(p.route.at > 0 and !p.route.empty() and p.feeder >= 0);
+        try batch.writeState(&checkpoint.writer);
+        counts = try run(&batch, more);
+        try expect(counts.meals > 1 and counts.drinks > 1 and counts.rests > 0 and counts.deaths == 0);
+        try batch.writeState(&expected.writer);
+    }
+    park.world.get().tick = first_ticks;
+    var resumed = try Batch.restore(checkpoint.written());
+    defer resumed.deinit();
+    try equal(counts, try run(&resumed, more));
+    var actual = std.Io.Writer.Allocating.init(testing.allocator);
+    defer actual.deinit();
+    try resumed.writeState(&actual.writer);
+    try testing.expectEqualSlices(u8, expected.written(), actual.written());
+}
