@@ -6,6 +6,7 @@ const font = @import("font.zig");
 const Selection = @import("edit.zig").Selection;
 const Feedback = @import("edit.zig").Feedback;
 const Preview = @import("build_tools.zig").Preview;
+const finance = @import("finance.zig");
 
 pub const Info = struct {
     guests: usize,
@@ -20,6 +21,8 @@ pub const Info = struct {
     editing: ?Selection = null,
     can_build: bool = false,
     building: ?Preview = null,
+    cash: ?i64 = null,
+    finances: ?finance.Report = null,
 };
 
 const paper = 0xf3e7cb;
@@ -255,6 +258,107 @@ fn caption(buf: []u8, name: []const u8, room: f32) []const u8 {
     return buf[0..n];
 }
 
+// Whole dollars. A signed 64-bit balance takes at most 27 characters
+// including separators. Abbreviate only if the full amount won't fit.
+fn dollars(buf: *[28]u8, value: i64, room: f32) []const u8 {
+    var n = @abs(value);
+    var pos = buf.len;
+    var digits: usize = 0;
+    while (true) {
+        if (digits != 0 and digits % 3 == 0) {
+            pos -= 1;
+            buf[pos] = ',';
+        }
+        pos -= 1;
+        buf[pos] = '0' + @as(u8, @intCast(n % 10));
+        digits += 1;
+        n /= 10;
+        if (n == 0) break;
+    }
+    pos -= 1;
+    buf[pos] = '$';
+    if (value < 0) {
+        pos -= 1;
+        buf[pos] = '-';
+    }
+    if (font.width(buf[pos..]) <= room) return buf[pos..];
+    var divisor: i64 = 1000;
+    for ("KMBT") |unit| {
+        const short = std.fmt.bufPrint(buf, "{s}${d}{c}", .{ if (value < 0) "-" else "", @abs(@divTrunc(value, divisor)), unit }) catch unreachable;
+        if (unit == 'T' or @abs(value) < @as(u64, @intCast(divisor * 1000)) or font.width(short) <= room) return short;
+        divisor *= 1000;
+    }
+    unreachable;
+}
+
+fn balance(c: Canvas, x: f32, w: f32, value: []const u8, negative: bool) !void {
+    try c.plate(x, margin, w, bar_height);
+    try c.box(x + 12, margin + 10, 28, 26, 5, teal);
+    try c.label(x + 21, margin + 16, "F", paper);
+    try c.label(x + 50, margin + 16, value, if (negative) madder else teal);
+}
+
+fn figure(c: Canvas, x: f32, y: f32, w: f32, label: []const u8, value: i64) !void {
+    var buf: [28]u8 = undefined;
+    const amount = dollars(&buf, value, w - font.width(label) - 10);
+    try c.label(x, y, label, ink);
+    try c.label(x + w - font.width(amount), y, amount, if (value < 0) madder else teal);
+}
+
+fn accounts(c: Canvas, report: finance.Report) !void {
+    const w = @min(676, c.width - margin * 2);
+    const x = @floor((c.width - w) / 2);
+    const y = @floor((c.height - 224) / 2);
+    const left = x + 20;
+    const right = x + w - 20;
+    const column = @floor((w - 74) / 2);
+    var buf: [64]u8 = undefined;
+    try c.plate(x, y, w, 224);
+    try c.label(left, y + 15, "PARK FINANCES", teal);
+    const day = try std.fmt.bufPrint(&buf, "DAY {d}", .{report.day});
+    try c.label(right - font.width(day), y + 15, day, ink);
+    try c.rect(left, y + 39, w - 40, 1, ochre);
+    try figure(c, left, y + 50, column, "CASH", report.cash);
+    try figure(c, right - column, y + 50, column, "DEBT", report.debt);
+    try figure(c, left, y + 75, column, "INCOME", report.income);
+    try figure(c, right - column, y + 75, column, "EXPENSES", report.expenses);
+    try figure(c, left, y + 100, column, "PROFIT", report.profit);
+    try figure(c, right - column, y + 100, column, "YESTERDAY", report.last_profit);
+    try c.rect(x + w / 2, y + 47, 1, 70, sand);
+
+    const q = report.quote;
+    var money: [28]u8 = undefined;
+    const amount = dollars(&money, q.price, 172);
+    const current = if (q.share) |share|
+        try std.fmt.bufPrint(&buf, "{d}%  {s}", .{ @as(u8, @intFromFloat(@round(share * 100))), amount })
+    else
+        amount;
+    var name: [128]u8 = undefined;
+    const suffix: []const u8 = if (q.meal) " MEAL" else "";
+    const label = caption(&name, q.name, w - 92 - font.width(current) - font.width(suffix));
+    try c.box(x + 12, y + 125, w - 24, 32, 6, teal);
+    try c.label(left + 6, y + 134, label, paper);
+    if (q.meal) try c.label(left + 6 + font.width(label), y + 134, suffix, paper);
+    try c.label(right - font.width(current) - 6, y + 134, current, paper);
+
+    const status = switch (report.feedback) {
+        .rejected => |why| reason(buf[0..42], why),
+        .ready, .applied => try std.fmt.bufPrint(&buf, "1% DAILY INTEREST  {s}", .{dollars(&money, @import("../finance.zig").interest(report.debt), 160)}),
+    };
+    try c.label(left, y + 166, status, if (report.feedback == .rejected) madder else ink);
+    const loan = try std.fmt.bufPrint(&buf, "L  BORROW {s}", .{dollars(&money, finance.installment, 160)});
+    try c.label(left, y + 192, loan, teal);
+    const repay = try std.fmt.bufPrint(&buf, "P  REPAY {s}", .{dollars(&money, @min(report.debt, finance.installment), 160)});
+    try c.label(right - font.width(repay), y + 192, repay, if (report.debt == 0) ink else teal);
+
+    return shortcuts(c, [_]Hint{
+        .{ .key = "TAB", .action = "NEXT" },
+        .{ .key = "+ -", .action = "PRICE" },
+        .{ .key = "BKSP", .action = "PREV" },
+        .{ .key = "F", .action = "DONE" },
+    });
+}
+
 fn buildPlate(c: Canvas, info: Info, p: Preview, feedback: Feedback) !void {
     const accent = try reticle(c, feedback);
     const mode: []const u8 = switch (p.mode) {
@@ -269,11 +373,15 @@ fn buildPlate(c: Canvas, info: Info, p: Preview, feedback: Feedback) !void {
     const title = caption(&label_buf, p.name, available - font.width(mode) - 64);
     var pos_buf: [40]u8 = undefined;
     const pos = try std.fmt.bufPrint(&pos_buf, "X{d} Z{d}", .{ p.site.x, p.site.z });
-    var value_buf: [40]u8 = undefined;
+    var value_buf: [48]u8 = undefined;
+    var amount_buf: [28]u8 = undefined;
+    const amount = dollars(&amount_buf, @intCast(p.cost), 165);
     const value = if (p.id != 0)
-        try std.fmt.bufPrint(&value_buf, "#{d}", .{p.id})
+        try std.fmt.bufPrint(&value_buf, "#{d}  {s} {s}", .{ p.id, if (p.mode == .demolish) "REFUND" else "COST", amount })
     else
-        try std.fmt.bufPrint(&value_buf, "COST {d}", .{p.cost});
+        try std.fmt.bufPrint(&value_buf, "COST {s}", .{amount});
+    const short = feedback == .ready and p.due == null and p.mode != .demolish and
+        p.cost != 0 and info.cash != null and info.cash.? < p.cost;
     var why: [48]u8 = undefined;
     const detail: []const u8 = switch (feedback) {
         .rejected => |err| reason(&why, err),
@@ -295,7 +403,7 @@ fn buildPlate(c: Canvas, info: Info, p: Preview, feedback: Feedback) !void {
     try c.label(x + 19, y + 14, mode, paper);
     try c.label(x + font.width(mode) + 38, y + 14, title, ink);
     if (coords) try c.label(x + 17, y + 40, pos, ink);
-    try c.label(x + w - font.width(message) - 17, y + 40, message, accent);
+    try c.label(x + w - font.width(message) - 17, y + 40, message, if (short) madder else accent);
 
     return shortcuts(c, [_]Hint{
         .{ .key = "ENTER", .action = if (p.mode == .demolish) "REMOVE" else "APPLY" },
@@ -328,6 +436,7 @@ fn hints(c: Canvas, info: Info) !void {
     return shortcuts(c, [_]Hint{
         .{ .key = "B", .action = "EDIT" },
         .{ .key = "C", .action = "BUILD", .visible = info.can_build },
+        .{ .key = "F", .action = "FINANCES", .visible = info.cash != null },
         .{ .key = "SPACE", .action = if (info.paused) "PLAY" else "PAUSE" },
         .{ .key = ".", .action = "STEP", .visible = info.paused },
         .{ .key = "TAB", .action = if (info.following == null) "FOLLOW" else "NEXT" },
@@ -372,7 +481,8 @@ pub fn add(mesh: *geo.Mesh, width: u32, height: u32, info: Info) !void {
     if (width < 160 or height < 90) return;
     const w: f32 = @floatFromInt(width);
     const h: f32 = @floatFromInt(height);
-    const scale = if (info.editing != null and (width < 230 or height < 120)) @as(f32, 0.375) else if (width < 720 or height < 400) 0.5 else @max(1, @round(@min(w / 640, h / 360)) / 2);
+    var scale = if (info.editing != null and (width < 230 or height < 120)) @as(f32, 0.375) else if (width < 720 or height < 400) 0.5 else @max(1, @round(@min(w / 640, h / 360)) / 2);
+    if (info.finances != null) scale = @min(scale, w / 640, h / 360);
     const c: Canvas = .{ .mesh = mesh, .width = w / scale, .height = h / scale };
     var a: [28]u8 = undefined;
     var g: [28]u8 = undefined;
@@ -382,10 +492,19 @@ pub fn add(mesh: *geo.Mesh, width: u32, height: u32, info: Info) !void {
     const tick = try std.fmt.bufPrint(&t, "TICK {d}", .{info.tick});
     const left = 101 + font.width(animals) + font.width(guests);
     const right = 158 + font.width(tick);
-    const show_tick = left + right + 3 * margin <= c.width;
+    var cash: [28]u8 = undefined;
+    const amount = if (info.cash) |v| dollars(&cash, v, @min(220, c.width - 250)) else "";
+    const funds = if (info.cash != null) 67 + font.width(amount) + margin else 0;
+    const show_tick = left + funds + right + 3 * margin <= c.width;
     const clock_w = if (show_tick) right else 134;
-    if (left + clock_w + 3 * margin <= c.width) try counts(c, animals, guests, left);
+    const show_counts = left + funds + clock_w + 3 * margin <= c.width;
+    if (show_counts) try counts(c, animals, guests, left);
+    if (info.cash) |v| {
+        if (funds + clock_w + 2 * margin <= c.width)
+            try balance(c, if (show_counts) left + 2 * margin else margin, funds - margin, amount, v < 0);
+    }
     try playback(c, info, if (show_tick) tick else "", clock_w);
+    if (info.finances) |report| return accounts(c, report);
     if (info.following) |id| {
         if (c.height >= 286) try follow(c, info, id);
     }
@@ -440,7 +559,7 @@ test "plates append unlit clip-space triangles and leave the world untouched" {
 
 test "lettering has no zero-length strokes and keeps numerals tabular" {
     const t = std.testing;
-    for ("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.#%") |ch| {
+    for ("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.#%$+-,") |ch| {
         var prev = font.lift;
         for (font.glyph(ch)) |pt| {
             try t.expect(!std.meta.eql(pt, prev));
@@ -505,6 +624,47 @@ test "construction labels fit small screens, long names and unsupported catalog 
     for ([_]Feedback{ .ready, .applied, .{ .rejected = "BuildingSiteBlockedByResidentsOnPath" } }) |status| {
         info.editing.?.feedback = status;
         if (status == .applied) info.building.?.due = 332;
+        for (sizes) |size| {
+            mesh.clear();
+            try add(&mesh, size[0], size[1], info);
+            try t.expect(mesh.vertices.items.len > 0);
+            for (mesh.vertices.items) |v| try t.expect(@abs(v.pos[0]) <= 1 and @abs(v.pos[1]) <= 1);
+        }
+    }
+}
+
+test "finance panel and cash badge handle negative and large balances on narrow windows" {
+    const t = std.testing;
+    var buf: [28]u8 = undefined;
+    try t.expectEqualStrings("$0", dollars(&buf, 0, 250));
+    try t.expectEqualStrings("-$1,200", dollars(&buf, -1200, 250));
+    try t.expectEqualStrings("-$9,223,372,036,854,775,808", dollars(&buf, std.math.minInt(i64), 640));
+    var mesh = geo.Mesh.init(t.allocator);
+    defer mesh.deinit();
+    var info = Info{
+        .guests = 128,
+        .dinos = 12,
+        .tick = 42,
+        .speed = 1,
+        .paused = false,
+        .following = null,
+        .cash = std.math.minInt(i64),
+        .finances = .{
+            .day = std.math.maxInt(u64),
+            .cash = std.math.minInt(i64),
+            .debt = 250000,
+            .income = 0,
+            .expenses = std.math.maxInt(i64),
+            .profit = std.math.minInt(i64),
+            .last_profit = std.math.maxInt(i64),
+            .quote = .{ .name = "Resort & Grill With A Very Long Title", .price = 4_000_000, .meal = true },
+            .feedback = .ready,
+        },
+    };
+    const sizes = [_][2]u32{ .{ 160, 90 }, .{ 230, 120 }, .{ 320, 240 }, .{ 800, 450 }, .{ 1280, 720 } };
+    for ([_]Feedback{ .ready, .{ .rejected = "NotEnoughCash" } }) |status| {
+        info.finances.?.feedback = status;
+        if (status == .rejected) info.finances.?.quote = .{ .name = "Child ticket", .price = 150, .share = 0.5 };
         for (sizes) |size| {
             mesh.clear();
             try add(&mesh, size[0], size[1], info);

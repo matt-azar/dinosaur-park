@@ -4,6 +4,7 @@ const park = @import("park");
 const sim = @import("simulation.zig");
 const Editor = @import("viewer/edit.zig").Editor;
 const Tools = @import("viewer/build_tools.zig").Tools;
+const finance = @import("viewer/finance.zig");
 const format = @import("format.zig");
 const gpu = @import("viewer/gpu.zig");
 const terrain = @import("viewer/terrain.zig");
@@ -14,7 +15,7 @@ const Mesh = @import("viewer/mesh.zig").Mesh;
 const Orbit = @import("viewer/camera.zig").Orbit;
 const sdl = gpu.sdl;
 const Allocator = std.mem.Allocator;
-const Mode = enum { interactive, check, edit_test, build_test, window_test };
+const Mode = enum { interactive, check, edit_test, build_test, finance_test, window_test };
 
 const Options = struct {
     file: []const u8,
@@ -32,6 +33,8 @@ const Options = struct {
             opts.mode = .edit_test;
         } else if (std.mem.eql(u8, args[i], "--build-test")) {
             opts.mode = .build_test;
+        } else if (std.mem.eql(u8, args[i], "--finance-test")) {
+            opts.mode = .finance_test;
         } else if (std.mem.eql(u8, args[i], "--window-test")) opts.mode = .window_test;
         if (opts.mode != .interactive) i += 1;
         if (i >= args.len or std.mem.startsWith(u8, args[i], "--")) return error.InvalidArguments;
@@ -58,6 +61,7 @@ const Scene = struct {
     overlay: bool = true,
     editor: Editor = .{},
     tools: ?Tools = null,
+    finances: ?finance.Panel = null,
     graph_version: ?u64 = null,
     width: u32,
     height: u32,
@@ -94,10 +98,17 @@ const Scene = struct {
             info.thirst = @floatCast(d.thirst);
         }
         info.can_build = w.catalog != null;
+        if (w.economy) |*book| {
+            info.cash = book.cash;
+            if (self.finances) |*panel| {
+                info.finances = panel.report(w.catalog.?.data(), book);
+                return info;
+            }
+        }
         if (self.editor.active) {
             const sel = self.editor.selection(&park.world.get().map, self.orbit.target);
             info.editing = sel;
-            if (self.tools) |*tools| info.building = tools.preview(w.catalog.?.data(), sel.x, sel.z, w.buildings.open);
+            if (self.tools) |*tools| info.building = tools.preview(w.catalog.?.data(), sel.x, sel.z, &w.buildings);
         }
         return info;
     }
@@ -112,7 +123,9 @@ const Scene = struct {
                 std.debug.print("{s} at tick {d} due to {s}\n", .{ @tagName(event.kind), event.tick, event.detail });
                 if (self.tools) |*tools| tools.due = null;
             } else continue;
-            if (self.editor.active) self.editor.feedback = .{ .rejected = event.detail };
+            if (self.finances) |*panel| {
+                panel.feedback = .{ .rejected = event.detail };
+            } else if (self.editor.active) self.editor.feedback = .{ .rejected = event.detail };
         }
         stream.clear();
     }
@@ -170,8 +183,42 @@ const Scene = struct {
         self.editor.feedback = .applied;
     }
 
+    /// The finance sheet temporarily covers the cursor. Keep its selection
+    /// and any held building intact when the player returns to the island.
+    fn financeKey(self: *Scene, code: u32) bool {
+        const w = self.world;
+        if (w.economy == null) return false;
+        if (code == sdl.SDLK_F) {
+            self.finances = if (self.finances == null) .{} else null;
+            self.overlay = true;
+            return true;
+        }
+        const panel = if (self.finances) |*p| p else return false;
+        const input: finance.Input = switch (code) {
+            sdl.SDLK_ESCAPE => {
+                self.finances = null;
+                return true;
+            },
+            sdl.SDLK_TAB, sdl.SDLK_BACKSPACE => {
+                panel.cycle(w.catalog.?.data(), code == sdl.SDLK_BACKSPACE);
+                return true;
+            },
+            sdl.SDLK_PLUS, sdl.SDLK_EQUALS, sdl.SDLK_KP_PLUS => .increase,
+            sdl.SDLK_MINUS, sdl.SDLK_KP_MINUS => .decrease,
+            sdl.SDLK_L => .borrow,
+            sdl.SDLK_P => .repay,
+            sdl.SDLK_SPACE, sdl.SDLK_1, sdl.SDLK_2, sdl.SDLK_4, sdl.SDLK_PERIOD => return false,
+            else => return true,
+        };
+        panel.submit(w, input) catch |err| {
+            panel.feedback = .{ .rejected = @errorName(err) };
+        };
+        return true;
+    }
+
     fn key(self: *Scene, code: u32) !bool {
         const w = self.world;
+        if (self.financeKey(code)) return true;
         switch (code) {
             sdl.SDLK_ESCAPE => if (self.tools) |*tools| {
                 if (tools.door != null or tools.selected != null) {
@@ -238,8 +285,8 @@ const Scene = struct {
             switch (ev.type) {
                 sdl.SDL_EVENT_QUIT, sdl.SDL_EVENT_WINDOW_CLOSE_REQUESTED => return false,
                 sdl.SDL_EVENT_KEY_DOWN => if (!ev.key.repeat and !try self.key(ev.key.key)) return false,
-                sdl.SDL_EVENT_MOUSE_WHEEL => self.orbit.zoom(ev.wheel.y * @as(f32, if (ev.wheel.direction == sdl.SDL_MOUSEWHEEL_FLIPPED) -0.12 else 0.12)),
-                sdl.SDL_EVENT_MOUSE_MOTION => {
+                sdl.SDL_EVENT_MOUSE_WHEEL => if (self.finances == null) self.orbit.zoom(ev.wheel.y * @as(f32, if (ev.wheel.direction == sdl.SDL_MOUSEWHEEL_FLIPPED) -0.12 else 0.12)),
+                sdl.SDL_EVENT_MOUSE_MOTION => if (self.finances == null) {
                     if (ev.motion.state & sdl.SDL_BUTTON_RMASK != 0) {
                         self.orbit.turn(-ev.motion.xrel * 0.006, ev.motion.yrel * 0.005);
                     } else if (ev.motion.state & sdl.SDL_BUTTON_LMASK != 0) {
@@ -250,6 +297,7 @@ const Scene = struct {
                 else => {},
             }
         }
+        if (self.finances != null) return true;
         const keys = sdl.SDL_GetKeyboardState(null);
         const dx = signed(keys[sdl.SDL_SCANCODE_D] or keys[sdl.SDL_SCANCODE_RIGHT], keys[sdl.SDL_SCANCODE_A] or keys[sdl.SDL_SCANCODE_LEFT]);
         const dz = signed(keys[sdl.SDL_SCANCODE_S] or keys[sdl.SDL_SCANCODE_DOWN], keys[sdl.SDL_SCANCODE_W] or keys[sdl.SDL_SCANCODE_UP]);
@@ -405,6 +453,51 @@ const Scene = struct {
         });
     }
 
+    /// Four commands, zero ticks. Compare with the CLI's schedule on an
+    /// empty island, including the per-day totals from a repaid loan.
+    fn financeTest(self: *Scene, alloc: Allocator) !void {
+        const w = self.world;
+        const book = if (w.economy) |*book| book else return error.IslandRequired;
+        if (book.debt != 0 or book.prices.fee != 300 or book.prices.concession(.child) != 0.5)
+            return error.DefaultFinancesRequired;
+        const time = w.time;
+        const initial = book.cash;
+        const len = @as(usize, self.width) * self.height * 4;
+        const a = try alloc.alloc(u8, len);
+        defer alloc.free(a);
+        const b = try alloc.alloc(u8, len);
+        defer alloc.free(b);
+
+        _ = try self.key(sdl.SDLK_C);
+        _ = try self.key(sdl.SDLK_L);
+        const cursor = self.hudInfo().building.?.site;
+        try self.draw(false);
+        try self.renderer.readback(a);
+        _ = try self.key(sdl.SDLK_F);
+        if (self.hudInfo().editing != null or self.hudInfo().finances == null) return error.FinancePanelFailed;
+        try self.draw(false);
+        try self.renderer.readback(b);
+        const panel = changed(a, b);
+        if (panel < 1000) return error.NoFinancePanel;
+        _ = try self.key(sdl.SDLK_EQUALS);
+        _ = try self.key(sdl.SDLK_TAB);
+        _ = try self.key(sdl.SDLK_KP_PLUS);
+        if (book.prices.fee != 305 or book.prices.concession(.child) != 0.75) return error.PriceChangeFailed;
+        _ = try self.key(sdl.SDLK_L);
+        if (book.cash != initial + finance.installment or book.debt != finance.installment) return error.LoanFailed;
+        try self.draw(false);
+        try self.renderer.readback(a);
+        const figures = changed(a, b);
+        if (figures < 100) return error.FinanceFiguresUnchanged;
+        _ = try self.key(sdl.SDLK_P);
+        _ = try self.key(sdl.SDLK_ESCAPE);
+        if (book.cash != initial or book.debt != 0 or !std.meta.eql(time, w.time) or
+            self.finances != null or !std.meta.eql(cursor, self.hudInfo().building.?.site)) return error.FinanceRestoreFailed;
+        std.debug.print("PASS finance cash={d} debt={d} fee={d} child={d} panel_pixels={d} figure_pixels={d}\n", .{
+            book.cash, book.debt, book.prices.fee, book.prices.ticket(.child), panel, figures,
+        });
+    }
+
     /// Read the actual color target. Hold the camera and time still to
     /// distinguish the residents' pixels from changes to the HUD or viewpoint.
     fn check(self: *Scene, alloc: Allocator) !void {
@@ -486,7 +579,7 @@ fn run(init: std.process.Init) !void {
     const width: u32 = if (opts.mode == .interactive) 1280 else 800;
     const height: u32 = if (opts.mode == .interactive) 720 else 450;
     const flags = sdl.SDL_WINDOW_VULKAN | sdl.SDL_WINDOW_RESIZABLE | sdl.SDL_WINDOW_HIGH_PIXEL_DENSITY;
-    const window = if (opts.mode == .check or opts.mode == .edit_test or opts.mode == .build_test) null else sdl.SDL_CreateWindow("Dinosaur Park", @intCast(width), @intCast(height), flags | @as(u64, if (opts.mode == .window_test) sdl.SDL_WINDOW_HIDDEN else 0)) orelse return error.WindowFailed;
+    const window = if (opts.mode != .interactive and opts.mode != .window_test) null else sdl.SDL_CreateWindow("Dinosaur Park", @intCast(width), @intCast(height), flags | @as(u64, if (opts.mode == .window_test) sdl.SDL_WINDOW_HIDDEN else 0)) orelse return error.WindowFailed;
     defer if (window) |w| sdl.SDL_DestroyWindow(w);
     var renderer = try gpu.Renderer.init(window, width, height);
     defer renderer.deinit();
@@ -507,6 +600,7 @@ fn run(init: std.process.Init) !void {
         .check => try scene.check(init.gpa),
         .edit_test => try scene.editTest(init.gpa),
         .build_test => try scene.buildTest(init.gpa),
+        .finance_test => try scene.financeTest(init.gpa),
     }
     if (opts.save) |path| try world.saveTo(init.gpa, init.io, path);
 }
@@ -515,7 +609,7 @@ pub fn main(init: std.process.Init) u8 {
     run(init) catch |err| {
         std.debug.print("park-view: {s}\n", .{@errorName(err)});
         if (err == error.InvalidArguments)
-            std.debug.print("park-view [--check | --edit-test | --build-test | --window-test] FILE [--threads N] [--save NEW_FILE]\n", .{});
+            std.debug.print("park-view [--check | --edit-test | --build-test | --finance-test | --window-test] FILE [--threads N] [--save NEW_FILE]\n", .{});
         if (err == error.VideoFailed or err == error.WindowFailed) std.debug.print("{s}\n", .{sdl.SDL_GetError()});
         return 1;
     };

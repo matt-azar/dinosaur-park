@@ -3,6 +3,7 @@
 const std = @import("std");
 const park = @import("park");
 const catalog = @import("../catalog.zig");
+const economy = @import("../economy.zig");
 const records = @import("../building_records.zig");
 const dimensions = @import("../building_site.zig").dimensions;
 const geo = @import("mesh.zig");
@@ -19,7 +20,7 @@ pub const Preview = struct {
     site: Site,
     size: [2]u16,
     id: u32 = 0,
-    cost: u32 = 0,
+    cost: u64 = 0,
     door: ?Site = null,
     door_size: [2]u16 = .{ 0, 0 },
     due: ?u64 = null,
@@ -149,10 +150,10 @@ pub const Tools = struct {
         self.mode = if (remove) .demolish else .move;
     }
 
-    pub fn preview(self: *const Tools, data: *const Data, x: u16, z: u16, open: bool) Preview {
+    pub fn preview(self: *const Tools, data: *const Data, x: u16, z: u16, table: *const Table) Preview {
         if (self.mode == .hatch) {
             const species = data.species[self.species];
-            return .{ .mode = .hatch, .name = species.name, .size = .{ 1, 1 }, .site = .{ .x = x, .z = z }, .cost = species.cost, .due = self.due, .open = open };
+            return .{ .mode = .hatch, .name = species.name, .size = .{ 1, 1 }, .site = .{ .x = x, .z = z }, .cost = species.cost, .due = self.due, .open = table.open };
         }
         const choice = if (self.selected) |e| e.definition(data) else &data.buildings[self.choices[self.index]];
         const door = if (self.selected == null and choice.kind == .dome) data.buildingById("dome_entrance") else null;
@@ -169,11 +170,15 @@ pub const Tools = struct {
             .size = size,
             .id = if (self.selected) |e| e.id else 0,
             .name = placing.name,
-            .cost = choice.cost + if (door) |entrance| entrance.cost else 0,
+            .cost = switch (self.mode) {
+                .move => economy.moveCost(data, self.selected.?.kind),
+                .demolish => economy.refund(data, table, self.selected.?.id),
+                else => economy.buildCost(data, table, self.choices[self.index]),
+            },
             .door = self.door,
             .door_size = if (self.door) |held| dimensions(door.?, held.rotation) else .{ 0, 0 },
             .due = self.due,
-            .open = open,
+            .open = table.open,
         };
     }
 
@@ -181,7 +186,7 @@ pub const Tools = struct {
     /// moved or removed the building while the player was looking around.
     pub fn apply(self: *Tools, world: anytype, x: u16, z: u16) !bool {
         const data = world.catalog.?.data();
-        const p = self.preview(data, x, z, world.buildings.open);
+        const p = self.preview(data, x, z, &world.buildings);
         const site = p.site;
         if (self.selected) |held| {
             try world.flush();
@@ -227,7 +232,7 @@ test "startup buildings, all visible catalog choices, and all species cycle both
     defer cat.deinit();
     const data = cat.data();
     var tools = Tools.init(data);
-    const first = tools.preview(data, 64, 7, false);
+    const first = tools.preview(data, 64, 7, &.{});
     try t.expectEqualStrings("Park Headquarters", first.name);
     try t.expectEqual(Site{ .x = 63, .z = 6 }, first.site);
     var seen = std.StaticBitSet(512).empty;
@@ -243,7 +248,7 @@ test "startup buildings, all visible catalog choices, and all species cycle both
     try t.expectEqual(tools.count - 1, tools.index);
     tools.toggleHatch();
     tools.cycle(data, true);
-    try t.expectEqualStrings(data.species[data.species.len - 1].name, tools.preview(data, 0, 0, false).name);
+    try t.expectEqualStrings(data.species[data.species.len - 1].name, tools.preview(data, 0, 0, &.{}).name);
     tools.cycle(data, false);
     try t.expectEqual(0, tools.species);
 }
@@ -259,13 +264,15 @@ test "a move selects the building by its interior and demolition holds the origi
     var tools = Tools.init(data);
     try tools.pick(&table, data, 12, 16, false);
     tools.rotate();
-    const move = tools.preview(data, 31, 40, true);
+    const move = tools.preview(data, 31, 40, &table);
     try t.expectEqual(.move, move.mode);
+    try t.expectEqual(1750, move.cost);
     try t.expectEqual([2]u16{ 2, 3 }, move.size);
     try t.expectEqual(Site{ .x = 30, .z = 39, .rotation = 1 }, move.site);
     try tools.pick(&table, data, 10, 15, true);
-    const demolish = tools.preview(data, 63, 64, false);
+    const demolish = tools.preview(data, 63, 64, &table);
     try t.expectEqual(.demolish, demolish.mode);
+    try t.expectEqual(3500, demolish.cost);
     try t.expectEqual(id, demolish.id);
     try t.expectEqual(table.get(id).?.site, demolish.site);
     try t.expectError(error.AimAtBuilding, tools.pick(&table, data, 0, 0, false));
@@ -289,7 +296,7 @@ test "construction cursor outlines rotated fronts, both dome sites and the hatch
     for (0..tools.count) |_| {
         for (0..4) |_| {
             mesh.clear();
-            const p = tools.preview(data, 127, 127, false);
+            const p = tools.preview(data, 127, 127, &.{});
             try p.draw(&mesh, &map, false);
             try t.expect(mesh.vertices.items.len > 0);
             for (mesh.vertices.items) |v| {
@@ -298,7 +305,7 @@ test "construction cursor outlines rotated fronts, both dome sites and the hatch
             if (p.mode == .door) {
                 dome = true;
                 tools.door = p.site;
-                const second = tools.preview(data, 102, 113, false);
+                const second = tools.preview(data, 102, 113, &.{});
                 try t.expectEqual(.build, second.mode);
                 try t.expectEqual(p.site, second.door.?);
                 try t.expectEqual(p.size, second.door_size);
@@ -316,7 +323,7 @@ test "construction cursor outlines rotated fronts, both dome sites and the hatch
     try t.expect(dome);
     tools.toggleHatch();
     mesh.clear();
-    try tools.preview(data, 0, 0, false).draw(&mesh, &map, true);
+    try tools.preview(data, 0, 0, &.{}).draw(&mesh, &map, true);
     try t.expect(mesh.vertices.items.len > 0);
 }
 
@@ -365,4 +372,21 @@ test "construction cursor submits the selected site once and refuses a stale dem
     tools.cancel();
     try t.expectEqual(before_hold, world.commands.next_id);
     try t.expectEqual(0, world.buildings.rows.items.len);
+}
+
+test "construction preview charges for a second entrance and includes the dome door" {
+    const t = std.testing;
+    var cat = try catalog.Catalog.defaults(t.allocator);
+    defer cat.deinit();
+    const data = cat.data();
+    var tools = Tools.init(data);
+    var table = Table{};
+    defer table.deinit(t.allocator);
+    const entrance = try records.typeIndex(data, "entrance");
+    tools.index = std.mem.findScalar(u16, tools.choices[0..tools.count], entrance).?;
+    try t.expectEqual(0, tools.preview(data, 16, 10, &table).cost);
+    _ = try table.add(t.allocator, data, entrance, .{ .x = 16, .z = 10 }, 0);
+    try t.expectEqual(data.settings.second_entrance_cost, tools.preview(data, 66, 10, &table).cost);
+    tools.index = std.mem.findScalar(u16, tools.choices[0..tools.count], try records.typeIndex(data, "viewing_dome")).?;
+    try t.expectEqual(17500, tools.preview(data, 44, 10, &table).cost);
 }
