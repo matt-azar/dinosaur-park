@@ -2,6 +2,10 @@
 
 [Build, capture, run and view a park](../engine/README.md). The headless executable can start an island from a seed, load a real demo or showcase, advance time, choose routes for guests and animals, query the ground and save the resulting world. The optional SDL3 viewer uses that same state. Godot still runs the shipping game.
 
+## Geonomos: the core apart from the game
+
+The engine will become its own open-source project, Geonomos (Matt, 2026-12-16 21:25 UTC: https://github.com/matt-azar/Geonomos). Keep the general engine core (world and time, rendering, jobs, saves, assets, the UI framework, and the low-level kernels it needs) apart from Dinosaur Park's game rules and content, and the core never depends on game code: the game builds on the core, never the reverse. Third-party code and assets in `engine/` (and anything the core uses) carry licenses compatible with open source, recorded where the engine lists its credits. Nothing moves to the new repository until Matt says so (rule 5). See item-100 in the [Backlog](handoffs/assignments.md).
+
 ## Choosing which behavior to keep
 
 Use the [overlap review](handoffs/zig-overlap.md) as an inventory. It describes a snapshot during item 73. Check the current implementation and the game's design before acting on a finding. Keep the low-level kernels shared in `native/src`. Preserve the game's features, including its richer animal routines, guest feedback, staff duties, game modes and the ability to load existing player saves. Several still need work in the standalone host.

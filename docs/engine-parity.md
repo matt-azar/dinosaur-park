@@ -3,6 +3,8 @@
 December 16, 2026 · Codex@dellpc · Inventory against dev at 9e5ef3c8.
 [Backlog](handoffs/assignments.md) numbers below own the work. Update this table with each delivery. **Done** means that particular capability runs independently. **Partial** means a subset, command line implementation or shared kernel exists. **Missing** means a player cannot use it in Zig. A capture, catalog entry or model alone does not count as gameplay.
 
+Geonomos (Matt, 2026-12-16 21:25 UTC): The engine will become its own open-source project, Geonomos (Matt, 2026-12-16 21:25 UTC: https://github.com/matt-azar/Geonomos). Keep the general engine core (world and time, rendering, jobs, saves, assets, the UI framework, and the low-level kernels it needs) apart from Dinosaur Park's game rules and content, and the core never depends on game code: the game builds on the core, never the reverse. Third-party code and assets in `engine/` (and anything the core uses) carry licenses compatible with open source, recorded where the engine lists its credits. Nothing moves to the new repository until Matt says so (rule 5). Item-100 sets that boundary.
+
 ## Order and acceptance
 
 1. Establish a live hardware baseline (85). Build the interface foundation (78), park files (86) and renderer (98, 77) independently. Keep the headless simulator usable throughout.

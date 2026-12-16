@@ -115,6 +115,7 @@ Hints for `Suits:` and for the items you add, not assignments. The coordinator r
   - Matt, 2026-12-15 01:26 UTC: "I generally want a lot of attention to small details. There's a lot of variation in the quality of certain objects. For example fish and most building interiors look like they were drawn by children." So the bar is even quality: nothing the player can see may sit far below the best of it (the giant trees and the new buildings are his examples of good). After his named asks, the weakest visible things come first (the audit list).
   - Keep the budget in the style guide's "What every preset keeps" (measure with `--framecost` and `--rendercount`), and a contact sheet of before and after pictures for each visible change in `~/.cache/dinopark-agents/shots/<item id>/`.
   - The engine (Matt, 2026-12-16 17:15 UTC: "I want the engine to eventually replace godot completely"; 17:17 UTC: "I want codex to have the freedom to make the game better at its discretion rather than constraining it to fit the current game"). The standalone Zig engine is the game's future and Codex leads it. Where Codex judges the engine's design better than the Godot game's, the engine's wins, and Codex may redesign mechanics it thinks are weak. Guardrails: no feature the current game has is dropped without Matt's say; every deliberate change from how the Godot game looks or plays goes in `docs/engine-changes.md` in the push that makes it, so Matt can veto it; shared low-level Zig (map, routes, rows, spatial index, RNG, jobs) stays one copy in `native/src`. The picks in `docs/handoffs/zig-overlap.md` are Codex's to make, logged the same way. Codex orders the engine's items (item-76) and writes new ones as it goes.
+  - Geonomos. The engine will become its own open-source project, Geonomos (Matt, 2026-12-16 21:25 UTC: https://github.com/matt-azar/Geonomos). Keep the general engine core (world and time, rendering, jobs, saves, assets, the UI framework, and the low-level kernels it needs) apart from Dinosaur Park's game rules and content, and the core never depends on game code: the game builds on the core, never the reverse. Third-party code and assets in `engine/` (and anything the core uses) carry licenses compatible with open source, recorded where the engine lists its credits. Nothing moves to the new repository until Matt says so (rule 5). Item-100 sets the boundary.
 - **Grok Build**: the simulation, saves, performance and the native library, bugs, tests and the tools around them. Matt, 2026-12-15 06:48 UTC: "Continue porting hotspots to zig (and anything else that can be practically ported -- I still want to incrementally make more and more of the engine our own)".
   - The intent: the game behaves as its docs say, runs the same on every machine and at every preset, and holds the frame-rate targets in `CLAUDE.md`. The 1% low counts as much as the mean.
   - Keep `TICKS` before and after for any change to the simulation (identical for a pure port or speed-up). Keep figures before and after for performance: headless `--framecost`, and on `dellpc` the benchmark under the GPU lock. Keep a test that fails before a fix and passes after.
@@ -122,7 +123,7 @@ Hints for `Suits:` and for the items you add, not assignments. The coordinator r
 
 ## Backlog
 
-Ranked, top first (coordinator, 2026-12-15 19:00 UTC). Ids `item-N` and the older `pool-N` are all one list. Through December 16 the highest issued IDs were `item-98` and `pool-8`. Completed work is indexed in the [area docs](README.md).
+Ranked, top first (coordinator, 2026-12-15 19:00 UTC). Ids `item-N` and the older `pool-N` are all one list. Through December 16 the highest issued IDs were `item-100` and `pool-8`. Completed work is indexed in the [area docs](README.md).
 
 **The engine replaces Godot** (Matt, 2026-12-16 17:15 and 17:17 UTC, superseding the 16:39 UTC "one Zig simulation" hold): the standalone Zig engine (`engine/`) will eventually replace Godot completely, and Codex has discretion to make the game better rather than match the current one. The guardrails are in Codex's mandate above and in `docs/engine-changes.md`. The engine's items follow item-73 and item-74 (both continue as Codex writes them); Codex sequences them in item-76. The shipped Godot game keeps working on `dev` until then, and moving it onto engine code is optional, wherever it helps.
 
@@ -201,6 +202,14 @@ Continue the standalone replacement (Matt, item 77) independently of weather and
 State: claimed 2026-12-16 · Codex@dellpc
 
 Finish the map, buildings, decks and park rows in engine/edit*, construction, finance, weather and their panels. Exercise one complete paid opening, an edit that invalidates routes, and a seasonal rollover. Record in engine-management.md. See [the feature inventory](../engine-parity.md).
+
+### item-100 · engine: the core apart from the game (Geonomos)
+State: open
+Suits: Codex (may reorder it; a split made early is cheaper than one made late)
+
+Goal: the engine can later move to its own open-source repository, Geonomos (Matt, 2026-12-16 21:25 UTC), without untangling. Draw the line between the general core (world and time, rendering, jobs, saves and their container, assets, the UI framework, the low-level kernels it needs) and Dinosaur Park's rules and content (species, buildings, guests, staff, missions, story, its models, sounds and data), and make the build enforce it: the core is a module that builds and passes its own tests with no game module present, and the game imports the core, never the reverse. Shared low-level Zig still stays one copy, with the Godot game using it until the engine replaces it. Audit the licenses of every third-party library, font, shader, model and sound the core uses or `engine/` carries, list them with their licenses where the engine keeps its credits, and replace anything not compatible with open source (fal-made game content stays with the game, not the core). Nothing is copied to the new repository or published until Matt says so (rule 5).
+
+Done when the core builds and tests alone, a check in `run_all.sh` fails if core code imports game code, the license list covers every third-party piece with none incompatible, and `docs/zig-engine.md` shows the boundary. Choices of where the line falls go under Choices made.
 
 ### item-89 · engine: demand, exhibits and marketing
 State: open
