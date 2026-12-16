@@ -4,7 +4,7 @@ Status: open
 
 ## Done
 
-Codex@cloud-6d6f claimed item-73 in `76cb6c79`. Added staff movement on the staff graph, access to nearby paths, motion with a fixed distance budget and a checked path codec for travel in progress. Walking landed in `9bb84c58`. The posts agent added the role roster, housing assignments and shift clock. The tour_route agent added closed track circuits and safe return trips on open track. The roster and track planner landed in `405fdc6d`. The motor agent implemented fixed-tick vehicle motion, traffic, swept body checks and steering. The guest_arrivals agent built the operations example with a lodge, four road crossings, a depot, two stops and distant attractions.
+Codex@cloud-6d6f claimed item-73 in `76cb6c79`. Added staff movement on the staff graph, access to nearby paths, motion with a fixed distance budget and a checked path codec for travel in progress. Walking landed in `9bb84c58`. The posts agent added the role roster, housing assignments and shift clock. The tour_route agent added closed track circuits and safe return trips on open track. The roster and track planner landed in `405fdc6d`. The motor agent implemented fixed-tick vehicle motion, traffic, swept body checks and steering. The guest_arrivals agent built the operations example with a lodge, four road crossings, a depot, two stops and distant attractions. The motor and example landed in `9c751885`. The bus_map agent connected depots, stops, bus lanes and transfers. Added the OPS1 codec for post records, dispatch orders, passengers and vehicle and walking routes.
 
 ## Measured
 
@@ -16,7 +16,7 @@ One payroll post owns its bed and dispatch work through the shift change. The re
 
 ## Tests
 
-The walking test root passed all 19 tests. The fixture rejects a missing connection and damaged route with a jump to an unrelated path. Rechecked all five roster tests and seven safari routing tests locally. The posts agent ran its full root in Debug and ReleaseSafe, 42/42 in each. The tour_route agent ran its full root, 247/247. The motor agent passed 16/16 in Debug and ReleaseSafe. Rechecked the nine movement fixtures here including mid-turn resume, clearance at a platform and both directions around a 66-cell loop. Ran all 61 operations commands without a rejection and verified the saved park.
+The walking test root passed all 19 tests. The fixture rejects a missing connection and damaged route with a jump to an unrelated path. Rechecked all five roster tests and seven safari routing tests locally. The posts agent ran its full root in Debug and ReleaseSafe, 42/42 in each. The tour_route agent ran its full root, 247/247. The motor agent passed 16/16 in Debug and ReleaseSafe. Rechecked the nine movement fixtures here including mid-turn resume, clearance at a platform and both directions around a 66-cell loop. Ran all 61 operations commands without a rejection and verified the saved park. The bus_map agent passed 269/269. Rechecked five bus tests including all six directed trips between the two road stops and their depot. The codec rejects missing and unknown worker rows.
 
 ## Left
 

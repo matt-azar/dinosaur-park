@@ -1,0 +1,376 @@
+//! OPS1 keeps long-running work beside its registry identity. Building
+//! IDs identify a post. A moving vehicle or the worker covering a shift
+//! uses a generation-checked registry handle. Cache data is never saved.
+const std = @import("std");
+const park = @import("park");
+const entities = @import("entities.zig");
+const posts = @import("staff_posts.zig");
+const payroll = @import("economy_payroll.zig");
+const codec = @import("visitor_codec.zig");
+const buildings = @import("building_records.zig");
+const Path = @import("staff_walk.zig").Path;
+const Motor = @import("vehicle_motion.zig").Motor;
+const Allocator = std.mem.Allocator;
+const Reader = std.Io.Reader;
+const Writer = std.Io.Writer;
+pub const Handle = entities.Handle;
+pub const max_orders = 1024;
+pub const max_riders = 32768;
+
+pub const Task = enum {
+    patrol,
+    sweep,
+    tend,
+    survey,
+    assist,
+    inspect,
+    repair,
+    care,
+    medical,
+    security,
+};
+pub const Phase = enum {
+    idle,
+    outbound,
+    working,
+    returning,
+    boarding,
+    touring,
+    calling,
+    driving,
+};
+
+pub const Assignment = struct {
+    task: Task = .patrol,
+    lot: u32 = 0,
+    cell: i32 = -1,
+    subject: ?Handle = null,
+    order: u32 = 0,
+};
+
+/// A dispatch request keeps its target until completed, cancelled, or
+/// expired. Ordinary patrols and sweeps do not need a persistent request.
+pub const Order = struct {
+    id: u32,
+    work: Assignment,
+    opened: u64,
+    deadline: u64,
+    worker: ?Handle = null,
+    party: u32 = 0,
+    aided: u32 = 0,
+    helped: bool = false,
+    pub fn urgent(self: Order) bool {
+        return self.work.task == .medical or self.work.task == .security;
+    }
+};
+
+pub const Commute = struct {
+    person: Handle,
+    coming: bool,
+    target: i32,
+    started: u64,
+    next_attempt: u64 = 0,
+    version: u64 = 0,
+};
+
+pub const Duty = struct {
+    post: posts.Post,
+    person: Handle,
+    phase: Phase = .idle,
+    job: Assignment = .{},
+    motor: Motor = .{},
+    base: i32 = -1,
+    version: u64 = 0,
+    shift: u8 = 0,
+    next_shift: u64,
+    change: ?Commute = null,
+    until: u64 = 0,
+    blocked_since: u64 = 0,
+    stop: u32 = 0,
+    next_stop: u32 = 0,
+    seats: u16 = 0,
+    trips: u32 = 0,
+    finished: u32 = 0,
+    distance: f64 = 0,
+
+    pub fn key(self: *const Duty) u64 {
+        return self.post.key();
+    }
+
+    pub fn occupied(self: *const Duty) bool {
+        return self.seats > 0 or self.job.order != 0;
+    }
+};
+
+pub const Actor = struct {
+    duty: Duty,
+    path: Path = .{},
+    commute: Path = .{},
+
+    pub fn deinit(self: *Actor, a: Allocator) void {
+        self.path.deinit(a);
+        self.commute.deinit(a);
+    }
+    pub fn stop(self: *Actor) void {
+        self.path.finish();
+        self.duty.motor = .{};
+        self.duty.blocked_since = 0;
+    }
+};
+
+pub const Connection = enum { walking, waiting, aboard };
+pub const Trip = struct {
+    party: u32 = 0, // staff trips use commuter instead
+    commuter: ?Handle = null,
+    line: u32,
+    board: u32,
+    alight: u32,
+    final: u32,
+    phase: Connection = .walking,
+    carrier: ?Handle = null,
+    from: u64,
+    version: u64,
+    leaving: bool = false,
+    transfers: u16 = 0,
+};
+
+pub const Totals = struct {
+    hired: u64 = 0,
+    dismissed: u64 = 0,
+    changes: u64 = 0,
+    commuters: u64 = 0,
+    late: u64 = 0,
+    patrols: u64 = 0,
+    swept: u64 = 0,
+    tended: u64 = 0,
+    surveys: u64 = 0,
+    survey_score: f64 = 0,
+    guards: u64 = 0,
+    inspections: u64 = 0,
+    repaired: u64 = 0,
+    care: u64 = 0,
+    cases: u64 = 0,
+    treated: u64 = 0,
+    incidents: u64 = 0,
+    resolved: u64 = 0,
+    expired: u64 = 0,
+    canceled: u64 = 0,
+    work_cost: u64 = 0,
+    compensation: u64 = 0,
+    tours: u64 = 0,
+    safari_guests: u64 = 0,
+    stops: u64 = 0,
+    boardings: u64 = 0,
+    transfers: u64 = 0,
+    bus_staff: u64 = 0,
+    missed: u64 = 0,
+    reroutes: u64 = 0,
+    blocked: u64 = 0,
+    next_order: u32 = 1,
+};
+
+pub const Station = struct { lot: u32, access: i32, route: []i32 };
+
+pub const Office = struct {
+    // Derived after loading or changing a map, a roster, or a booking.
+    built_for: ?u64 = null,
+    reserved_rooms: []u16 = &.{},
+    guest_rooms: usize = 0,
+    stations: std.ArrayList(Station) = .empty,
+    stats: Totals = .{},
+    vacancies: payroll.Counts = .initFill(0),
+    actors: std.ArrayList(Actor) = .empty,
+    orders: std.ArrayList(Order) = .empty,
+    rides: std.ArrayList(Trip) = .empty,
+
+    pub fn deinit(self: *Office, a: Allocator) void {
+        for (self.actors.items) |*worker| worker.deinit(a);
+        self.actors.deinit(a);
+        a.free(self.reserved_rooms);
+        self.clearStations(a);
+        self.stations.deinit(a);
+        self.orders.deinit(a);
+        self.rides.deinit(a);
+        self.* = .{};
+    }
+    pub fn clearStations(self: *Office, a: Allocator) void {
+        for (self.stations.items) |row| a.free(row.route);
+        self.stations.clearRetainingCapacity();
+    }
+    pub fn station(self: *const Office, lot: u32) ?Station {
+        for (self.stations.items) |row| if (row.lot == lot) return row;
+        return null;
+    }
+    pub fn changed(self: *const Office) bool {
+        return self.stats.hired != 0 or self.stats.next_order != 1;
+    }
+    pub fn at(self: *const Office, lot: u32, slot: u8) ?*Actor {
+        const key = (@as(u64, lot) << 8) | slot;
+        var lo: usize = 0;
+        var hi = self.actors.items.len;
+        while (lo < hi) {
+            const mid = lo + (hi - lo) / 2;
+            const other = self.actors.items[mid].duty.key();
+            if (other == key) return &self.actors.items[mid];
+            if (other < key) lo = mid + 1 else hi = mid;
+        }
+        return null;
+    }
+    pub fn find(self: *const Office, person: Handle) ?*Actor {
+        for (self.actors.items) |*worker| if (worker.duty.person.eql(person)) return worker;
+        return null;
+    }
+    pub fn held(self: *const Office, lot: u32) bool {
+        for (self.actors.items) |*worker| {
+            const d = &worker.duty;
+            if (d.post.lot == lot and d.occupied()) return true;
+        }
+        for (self.orders.items) |work| if (work.work.lot == lot) return true;
+        return false;
+    }
+    pub fn broken(self: *const Office, lot: u32) bool {
+        for (self.orders.items) |o| if (o.work.task == .repair and o.work.lot == lot) return true;
+        return false;
+    }
+    pub fn request(self: *const Office, id: u32) ?*Order {
+        if (id == 0) return null;
+        for (self.orders.items) |*o| if (o.id == id) return o;
+        return null;
+    }
+    pub fn inTransit(self: *const Office, party: u32) ?*Trip {
+        if (party == 0) return null;
+        for (self.rides.items) |*ride| if (ride.party == party) return ride;
+        return null;
+    }
+
+    pub fn writeState(self: *const Office, w: *Writer) !void {
+        try codec.put(w, self.stats);
+        for (std.enums.values(payroll.Role)) |role| try codec.put(w, self.vacancies.get(role));
+        try w.writeInt(u32, @intCast(self.actors.items.len), .little);
+        for (self.actors.items) |*actor| {
+            try codec.put(w, actor.duty);
+            try actor.path.write(w);
+            try actor.commute.write(w);
+        }
+        try w.writeInt(u32, @intCast(self.orders.items.len), .little);
+        for (self.orders.items) |o| try codec.put(w, o);
+        try w.writeInt(u32, @intCast(self.rides.items.len), .little);
+        for (self.rides.items) |ride| try codec.put(w, ride);
+    }
+
+    pub fn restore(a: Allocator, bytes: []const u8, registry: *entities.Registry, table: *const buildings.Table, tick: u64, version: u64) !Office {
+        var self = Office{};
+        errdefer self.deinit(a);
+        const total = registry.count(.staff) + registry.count(.vehicle);
+        if (bytes.len == 0) {
+            if (total != 0) return error.MissingOperations;
+            return self;
+        }
+        var r = Reader.fixed(bytes);
+        const m = &park.world.get().map;
+        self.stats = try codec.take(Totals, &r);
+        const stats = &self.stats;
+        if (stats.next_order == 0 or stats.dismissed > stats.hired or stats.hired - stats.dismissed > total or
+            stats.survey_score < 0 or stats.survey_score > @as(f64, @floatFromInt(stats.surveys))) return error.InvalidWorkTotals;
+        for (std.enums.values(payroll.Role)) |role| {
+            const n = try r.takeInt(u32, .little);
+            if (n > 3 * buildings.limit or (role.permanent() and n != 0)) return error.InvalidVacancies;
+            self.vacancies.set(role, n);
+        }
+        const count = try r.takeInt(u32, .little);
+        if (count != stats.hired - stats.dismissed or count > buildings.limit * 3) return error.InvalidRoster;
+        try self.actors.ensureTotalCapacity(a, count);
+        var seen = std.AutoHashMapUnmanaged(u64, void).empty;
+        defer seen.deinit(a);
+        var prior: u64 = 0;
+        var all: usize = 0;
+        for (0..count) |_| {
+            const d = try codec.take(Duty, &r);
+            const e = registry.get(d.person) orelse return error.MissingEmployee;
+            if ((d.person.kind != .staff and d.person.kind != .vehicle) or d.key() <= prior or
+                (try seen.getOrPut(a, identity(d.person))).found_existing or e.role != d.post.role or
+                d.post.role == .none or d.post.role == .commuter or d.post.role == .old_truck or
+                d.shift > 1 or d.post.slot > 2 or d.post.lot >= table.next_id or d.version > version or
+                d.distance < 0 or d.blocked_since > tick or d.seats > 256 or !location(m, d.base) or !location(m, d.job.cell)) return error.InvalidRoster;
+            prior = d.key();
+            all += 1;
+            if (d.change) |runner| {
+                const c = registry.get(runner.person) orelse return error.MissingEmployee;
+                if (c.role != .commuter or (try seen.getOrPut(a, identity(runner.person))).found_existing or
+                    runner.started > tick or runner.version > version or !location(m, runner.target)) return error.InvalidCommute;
+                all += 1;
+            }
+            var actor = Actor{ .duty = d };
+            errdefer actor.deinit(a);
+            actor.path = try Path.read(a, &r, m);
+            actor.commute = try Path.read(a, &r, m);
+            if (!d.motor.valid(actor.path.cells.items.len) or (d.change == null and !actor.commute.done())) return error.InvalidStaffPath;
+            self.actors.appendAssumeCapacity(actor);
+        }
+        if (total != all) return error.InvalidRoster;
+        const n = try r.takeInt(u32, .little);
+        if (n > max_orders) return error.InvalidDispatch;
+        var last: u32 = 0;
+        for (0..n) |_| {
+            const o = try codec.take(Order, &r);
+            if (o.id <= last or o.id >= stats.next_order or o.opened > tick or o.deadline < o.opened or o.work.order != o.id or
+                !location(m, o.work.cell) or o.work.lot >= table.next_id) return error.InvalidDispatch;
+            if (o.worker) |h| {
+                const actor = self.find(h) orelse return error.InvalidDispatch;
+                if (actor.duty.job.order != o.id) return error.InvalidDispatch;
+            }
+            try self.orders.append(a, o);
+            last = o.id;
+        }
+        for (self.actors.items) |*worker| {
+            if (worker.duty.job.order == 0) continue;
+            const order = self.request(worker.duty.job.order) orelse return error.InvalidDispatch;
+            if (order.worker == null or !order.worker.?.eql(worker.duty.person)) return error.InvalidDispatch;
+        }
+        const riders = try r.takeInt(u32, .little);
+        if (riders > max_riders) return error.InvalidBoarding;
+        seen.clearRetainingCapacity();
+        for (0..riders) |_| {
+            const trip = try codec.take(Trip, &r);
+            if ((trip.party == 0) != (trip.commuter != null) or trip.board == 0 or trip.alight == 0 or trip.final == 0 or
+                trip.version > version or trip.from > tick or (trip.phase == .aboard) != (trip.carrier != null)) return error.InvalidBoarding;
+            const key: u64 = if (trip.commuter) |h| identity(h) else (@as(u64, 1) << 63) | trip.party;
+            if ((try seen.getOrPut(a, key)).found_existing) return error.InvalidBoarding;
+            if (trip.commuter) |h| {
+                if ((registry.get(h) orelse return error.InvalidBoarding).role != .commuter) return error.InvalidBoarding;
+            }
+            if (trip.carrier) |h| {
+                if ((registry.get(h) orelse return error.InvalidBoarding).role != .bus) return error.InvalidBoarding;
+            }
+            try self.rides.append(a, trip);
+        }
+        if (r.bufferedLen() != 0) return error.InvalidOperationsLength;
+        return self;
+    }
+};
+
+fn identity(person: Handle) u64 {
+    return (@as(u64, @backingInt(person.kind)) << 32) | person.index;
+}
+
+fn location(m: *const park.map.Map, tile: i32) bool {
+    return tile >= -1 and tile < m.n * m.n;
+}
+
+test "an empty office can be loaded, but an unknown post cannot be invented" {
+    const t = std.testing;
+    defer park.world.shutdown();
+    var reg = entities.Registry.init(t.allocator);
+    defer reg.deinit();
+    const table = buildings.Table{};
+    var office = Office{};
+    var out = std.Io.Writer.Allocating.init(t.allocator);
+    defer out.deinit();
+    try office.writeState(&out.writer);
+    var back = try Office.restore(t.allocator, out.written(), &reg, &table, 0, 0);
+    defer back.deinit(t.allocator);
+    try t.expect(!back.changed());
+    _ = try reg.create(.staff, .{ .role = .cleaner });
+    try t.expectError(error.MissingOperations, Office.restore(t.allocator, &.{}, &reg, &table, 0, 0));
+    try t.expectError(error.InvalidRoster, Office.restore(t.allocator, out.written(), &reg, &table, 0, 0));
+}
