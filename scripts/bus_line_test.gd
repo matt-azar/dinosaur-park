@@ -17,6 +17,8 @@ extends Node
 ##    on his way to the stop still plans the trip (he eats there first), with
 ##    no food on the way he does not queue for it, on his way out he still does.
 
+const TRIP_LIMIT := 900.0
+
 var main: Node
 var _frame := 0
 var failures: Array[String] = []
@@ -229,6 +231,10 @@ func _send() -> void:
 	_check(planned and legs.size() == 2, "a guest sent to the far network plans a ride with a change (%d legs)" % legs.size())
 	if legs.size() == 2:
 		_check(legs[0][2] == _shared and legs[1][1] == _shared, "he changes at the shared stop")
+	# He chose the trip on his own schedule. Give him the test window to
+	# finish it. Otherwise a slow first leg can send him home as soon as
+	# he steps off the second bus. Both waits and rides keep their limits.
+	_g.max_time = TRIP_LIMIT
 	# Not when a meal would come first, and on his way out he still rides.
 	var hungry := _guest()
 	hungry.frozen = true
@@ -288,8 +294,9 @@ func _watch() -> void:
 	_calm(g)
 	if g.state == Visitor.S.RIDE and not g._bus.is_empty():
 		_lines_ridden[int(g._bus.get("line", -1))] = true
-	var arrived := Game.map.world_to_cell(g.position).distance_to(_goal) <= 2.0
-	if arrived or _t > 900.0:
+	var arrived := g.state == Visitor.S.WALK and g._bus.is_empty() and g._goal_cell == _goal \
+			and Game.map.world_to_cell(g.position).distance_to(_goal) <= 2.0
+	if arrived or _t > TRIP_LIMIT:
 		_check(_lines_ridden.size() == 2, "he rode both lines (%d)" % _lines_ridden.size())
-		_check(arrived, "he got there (after %.0f s)" % _t)
+		_check(arrived, "he finished the trip on foot (%.0f s)" % _t)
 		_finish()
