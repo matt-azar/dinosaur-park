@@ -8,7 +8,7 @@ Codex@cloud-a883 · December 16, 2026
 
 [Failure inventory and checks](../perf/test-reliability.md) covers 728 commits and 114 handoff paths. `621572e8` protects native rebuilds. `b6806669` isolates livestock timing and refreshes missing import metadata. `df1b167b` corrects the launcher fixture and distinguishes changed debug symbols from changed executable code. `aacc6827` counts fence holds in active simulation ticks.
 
-`a7b07940` fixes a real herd formation spike uncovered by running the timing test under load. [Herd formation](../perf/animals.md#forming-herds-after-a-crowded-release) gives the algorithm and comparison recipe.
+`82525a10` fixes a real herd formation spike uncovered by running the timing test under load. [Herd formation](../perf/animals.md#forming-herds-after-a-crowded-release) gives the algorithm and comparison recipe.
 
 ## Measured
 

@@ -4,12 +4,15 @@ Status: open
 
 ## Done
 
-- Codex@cloud-a883, item 36, 2026-12-16. `f95916d6` and `a045f225` extended the shared body sweep to count the outside edges of built cells and leave a driver's own garage open. Service vehicles look for a clear parking pose on creation, load and relocation. The outpost truck keeps its bay.
+- Codex@cloud-a883, item 36, 2026-12-16. `40678a5e` and `eb4de877` extended the shared body sweep to count the outside edges of built cells and leave a driver's own garage open. Service vehicles look for a clear parking pose on creation, load and relocation. The outpost truck keeps its bay.
 - Extended `body_route.zig` with a local turn search. Buses and repair trucks line up before a tight approach. A blocked repair truck can try again without abandoning its route. Each move is checked again against the current map with traffic limits applied. A squeeze at a fence cannot shrink the wall check. A bus never squeezes or takes the line or stall rail.
 - The two-line trip and showcase now check building clearance through the whole run. The showcase also sweeps across a known wall, checks the open berth and tests the guest search in 12 directions. The independent review found a missed guest cell 5 m directly ahead on a diagonal. Bounding each segment's corridor covers the gaps in the earlier point samples.
 
-- `80baad14` and `452c5dbd` added shorter rejoins, checked the next direction between turns and used the first leg to find a clear departure for a new bus trapped at the depot.
-- `3f9e3a07` lets a stalled medic use the same swept turns clear of a gate. The original wall changes trapped the buggy 38 m from the patient.
+- `26c45e8d` and `348ae6f1` added shorter rejoins, checked the next direction between turns and used the first leg to find a clear departure for a new bus trapped at the depot.
+- `17b24272` lets a stalled medic use the same swept turns clear of a gate. The original wall changes trapped the buggy 38 m from the patient.
+
+- `1d838812` leaves an unreachable buggy on its side of a road cut. The crew finishes on foot.
+- `7d0fd8d1` separates fence and wall sweeps, cancels an obsolete bay on reassignment, starts docking with a fresh plan and resets the safari station before boarding. A job in a narrow lane can require backing out before turning.
 
 ## Measured
 

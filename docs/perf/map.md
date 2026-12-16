@@ -113,6 +113,8 @@ A body is up to three `Shape`s (a rectangle each, a neck or tail hinged at its j
 
 `DriveWay.find` in `body_route.zig` searches up to 384 poses. It uses the walker's pose sweep for each straight or turning move, with both forward and reverse travel and the vehicle's own minimum turning radius. Rejoining a route requires a compatible heading within 2 m of the target. A positive stop radius allows any heading at the destination. The search is local to the call. An empty way leaves the original route with the driver.
 
+A sweep permits the starting depth of contact so a vehicle can move out of an obstacle. Run the fence check and the wall check independently in `Drive._sweep`, even after a vehicle has regained its normal width. In the showcase a truck retreating from a fence could turn 0.7913 m into a viewing platform. The [vehicle probe](../testing-flags.md#vehicle-overlap-checks) replays the first contact at the start of each showcase run.
+
 The library tracks standing fences, their kinds and gate state. Fence health stays in GDScript. Damage goes through the script.
 
 ### Sight (reads)

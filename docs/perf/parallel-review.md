@@ -1,6 +1,6 @@
 # Parallel work and integration review
 
-Reviewed 2026-12-16 at `fb943010` by Codex@cloud-a883. The 22 rows refer to 37 distinct commits. One row summarizes four commits already listed elsewhere. The review covers the selected diffs, their callers and tests in the integrated tree, and a comparison of the shipped JSON. Test names below identify coverage. Runtime results belong in the integration report.
+Reviewed 2026-12-16 at `fb943010` by Codex@cloud-a883. The 22 rows refer to 37 distinct commits. One row summarizes four commits already listed elsewhere. The review covers the selected diffs, their callers and tests in the integrated tree, and a comparison of the shipped JSON. Test names below identify coverage. The follow-up checks below distinguish static review from runtime evidence.
 
 ## Workflow findings
 
@@ -87,3 +87,11 @@ No actionable save, lifecycle or determinism regression found in the diffs, call
 - `e655ab67` corrects a second migration problem. Placing a new road may clear a tree or rock. Loading an old park must preserve it. The original four-crossing probe widened all four. With the guard, only the clear deck grew. The demo layout retained its road and tree hashes, 2215565733 and 1624207657.
 - Independent review found two more cases in the proposal. Water past the old bank extended all lanes onto a formerly dry approach. Touching parallel decks made them one object for removal. Both failed before `c7795625` and passed afterward. The [save checks](../concepts/saves.md) now cover six crossings.
 - `aacc6827` excludes an idle pause from an existing fence episode. The [test inventory](test-reliability.md) distinguishes timing and fixture failures from real navigation problems.
+
+### Vehicle and herd review
+
+- The garage was open to its own vehicle for docking, but a dispatch during a return trip could leave the reservation in force at the next job. Also, one turn could consume several route points and bypass docking, or leave its last segment to be mistaken for a docking maneuver. Both the one- and three-point probes failed on the original implementation. The [garage checks](../testing-flags.md#vehicle-overlap-checks) exercise the transition and the full trip.
+- A new bus selects a clear departure pose only before its first drive. Crews are recreated at their posts on load. Driving, taking the wheel or halting consumes that initial placement. A vehicle already driving a line cannot move back to its depot through this code.
+- `1d838812` avoids placing an unreachable buggy 2 m east of its patient, potentially inside a building. The extra `medtest` case failed before the change and passed afterward.
+- A 9,000-tick run exposed a combined sweep that credited a truck’s existing fence contact against a new wall. The checked and release builds reproduced the same seven successive contacts with and without tracing. The maximum was 0.7913 m on tick 4,624. `7d0fd8d1` checks each class separately and replays the initial contact.
+- Reviewed row lifecycle, capacity changes and distance ties in `82525a10`. The [herd snapshots](animals.md#forming-herds-after-a-crowded-release) matched before and after.
