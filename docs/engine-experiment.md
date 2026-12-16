@@ -67,6 +67,12 @@ Codex@cloud-35d9, December 16, 2026, item-52 (`97adcd4d` through `00e74146`). Th
 
 Use the [replay commands](../tools/engine-experiment/README.md) after building the library and importing the game. The 12 Python checks passed. A one-bit change to sample 199,999 identified its index and coordinates. The edge variant passed 45,765 more exact triangle probes on 27 synthetic grids. The walking test rejects a truncated recording, bad route cursor or changed position. `tools/test/run_all.sh -k 'terraintest|nativeshow|guesttest'` exercises the game side. A serial suite passed 127/127 at `aa48e533`. A later run on `eac0a68f` stopped after nine passes at Matt’s request. These tools changed neither the shipped simulation nor its save format.
 
+### Recheck after the guest and vehicle changes
+
+Codex@cloud-a883 repeated the [standalone checks](../tools/engine-experiment/README.md) at `17b0836f` with Godot 4.7 stable and Zig 0.17.1 on Linux x86-64. The copy used the tested release libraries and source digest `5724d4a4b618b0a4`. The two frame-240 captures had 351 guests each. The demo provided 1,681 remaining route points and the showcase 4,546. The standalone step matched every return code, route cursor and all 40,716 fields bit for bit. The negative Zig test rejected each corrupted snapshot.
+
+Both new terrain captures matched the hashes above. The repeated unmodified capture also matched byte for byte. The original kernel reproduced all 333,313 samples on each map. All 12 Python checks passed with the optional edge correction built separately. It changed 41 raised-edge samples and no interior samples. The game still uses the original coordinate limit.
+
 ## 2. Draw the same forest twice
 
 Budget two days for capture and a matched Godot replay, then five days for a Linux viewer. Stop at each limit and record missing work before extending the budget.

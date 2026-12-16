@@ -96,3 +96,43 @@ No actionable save, lifecycle or determinism regression found in the diffs, call
 - A 9,000-tick run exposed a combined sweep that credited a truck’s existing fence contact against a new wall. The checked and release builds reproduced the same seven successive contacts with and without tracing. The maximum was 0.7913 m on tick 4,624. `7d0fd8d1` checks each class separately and replays the initial contact. The replay rejected the old code with “fence contact hid a new building collision” and passed on the fix.
 - Reviewed row lifecycle, capacity changes and distance ties in `82525a10`. The [herd snapshots](animals.md#forming-herds-after-a-crowded-release) matched before and after.
 - `17b0836f` fixes the direction used by a worker behind a reversing truck. It keeps a parked vehicle from masking a pedestrian farther along the passing lane. The [9,000-tick comparison](../testing-flags.md#vehicle-overlap-checks) includes the remaining diagnostic counts and the limitations of that measurement.
+
+## Integration runs on December 16
+
+Codex@cloud-a883 used Godot 4.7 stable and Zig 0.17.1 on Linux x86-64. The cloud worker could see five cores with a CPU quota equivalent to four. Each suite had a private test directory. The checked runs used ReleaseSafe with ReleaseFast for livestock timing. Both ran with four workers and overlapped other suites to reproduce contention. The [repeat series](test-reliability.md#repeated-release-tests) covers the individual budgets.
+
+| Inputs and selection | Verification key | Result | Elapsed |
+|---|---|---|---|
+| Before the separate wall sweep, checked | `8a54224106ca3039` | 127/128, `vehiclebody` exposed the wall defect | 29m 20s |
+| `17b0836f`, release quick tier | `f6e533f1a3f8b371` | 18/18 | 6m 49s |
+| Same release, vehicle checks and rotating seed 42 | `9c7de24378e45dcb` | 14/14 | 12m 48s |
+| Same release, previously unreliable cases and related controls | `da21bdd69f5b4592` | 16/16 | 18m 12s |
+| `17b0836f`, checked, updated test order | `dcf782680e26f664` | 128/128 | 25m 18s |
+
+All five records reported stable inputs. The three release checks used a separate project copy and private log directories. Their source digest `5724d4a4b618b0a4` and release library hashes matched the checkout. The checked build has its own digest. The combined showcase replay at fixed 60 fps matched the `fb943010` line at tick 600. See [guest parity](guests.md) for the longer comparisons.
+
+### Scheduling
+
+| Checked run | Sum of parallel test durations, seconds | Parallel phase, seconds | Approximate worker occupancy | Last two log writes |
+|---|---:|---:|---:|---:|
+| Original order | 6,834 | 1,720 | 99.3% | 9 s |
+| Updated order | 5,909 | 1,482 | 99.7% | 1 s |
+
+Occupancy is the sum of rounded test durations divided by four times the elapsed parallel phase. Both exclude the initial solo `dinotest`. It measures how continuously the runner had work assigned. A worker waiting for a processor still counts as occupied. The last two log writes only approximate finish times. The runs differed in code and competing load. Neither their duration nor their occupancy establishes a speedup. The first run supplied provisional estimates for the second. Then `NO_BUILD=1 tools/test/run_all.sh -j 4 -u` replaced them with all 128 measured durations. Keep updating the estimates from representative passing runs.
+
+### What the timing refresh changes
+
+For a comparison at fixed costs, replay each run’s 127 parallel durations in the order of `TESTS` in `tools/test/run_all.sh`. Sort stably by estimate, longest first, with unknown tests first. Give each test to the earliest free worker of four. Compare the `fb943010` estimates, which lacked 26 tests, with the other run’s complete table. Each row holds the test costs fixed and excludes overhead between jobs.
+
+| Observed costs | Estimates | Modeled parallel time | Time until the five longest tests had all started |
+|---|---|---:|---:|
+| First run | Original | 1,719 s | 538 s |
+| First run | Second run, published at `fe3399ef` | 1,713 s | 378 s |
+| Second run | Original | 1,478 s | 466 s |
+| Second run | First run | 1,481 s | 806 s |
+
+The change saved six modeled seconds in one comparison and cost three in the other. The order of the slowest tests also changed. For instance, `busfencetest` went from 45 s to 226 s despite calling at both stops in the same 70 simulated seconds. The refresh gives every test an estimate. These runs show no consistent throughput gain from reordering. Record several comparable runs before changing the scheduling algorithm.
+
+### Other checks
+
+The launcher fixture passed along with 29 watcher and status tests and 21 runner and build tests. Native builds completed for Linux x86-64 and ARM64, Windows x86-64, both macOS architectures and WebAssembly. Only Linux x86-64 ran the game. The [standalone replays](../engine-experiment.md#recheck-after-the-guest-and-vehicle-changes) matched all guest fields and both terrain fixtures. Installed watchers and graphics measurements on the target machines remain outside this evidence.

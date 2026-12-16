@@ -66,3 +66,7 @@ Use a private `TMPDIR` per worker. Run `NO_BUILD=1 FAST=1 tools/test/run_all.sh 
 | Normal play in the same five optimized runs | 5/5 passed | Means 1.114, 1.331, 1.105, 1.536, 1.019 ms |
 
 The table uses mean thread CPU per step. The longest single crowded step by elapsed time in the optimized runs was 241 ms under contention. Meeting the mean budget still allows visible hitches. For new reports keep the worst elapsed step and the CPU mean separate.
+
+### Paired full suites
+
+Both four-worker runs passed `dinotest`, `dinostuck` and `fencestuck` in their first attempts. The crowded and ordinary means in ms were 0.967 and 0.550 in the first run, 0.991 and 0.579 in the second. Their longest crowded steps took 42.412 and 41.827 ms elapsed. The first run failed the vehicle wall check. The next run included the wall and traffic fixes and passed all 128. A release run with one worker overlapped the second suite. It passed all 16 cases, including both fence probes, livestock timing, both native fixtures, migration, shifts, views, guest tick and thread comparisons. While the four checked workers were active, its crowded and ordinary CPU means were 2.601 and 1.047 ms with a worst crowded elapsed step of 105.110 ms. The [integration report](parallel-review.md#integration-runs-on-december-16) records the keys, elapsed times and limits of this comparison.
