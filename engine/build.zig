@@ -24,4 +24,27 @@ pub fn build(b: *std.Build) void {
         const artifact = b.addTest(.{ .root_module = mod });
         tests.dependOn(&b.addRunArtifact(artifact).step);
     }
+
+    // view.sh prepares bindings and shaders under a content-addressed SDK
+    // directory. Keep that optional dependency out of all headless builds.
+    if (b.option(std.Build.LazyPath, "viewer-sdk", "Prepared SDL3 and shader directory")) |sdk| {
+        const sdl = b.createModule(.{ .root_source_file = sdk.path(b, "sdl.zig") });
+        const view = b.createModule(.{
+            .root_source_file = b.path("view.zig"),
+            .target = target,
+            .optimize = optimize,
+            .link_libc = true,
+            .imports = &.{
+                .{ .name = "park", .module = park },
+                .{ .name = "sdl", .module = sdl },
+            },
+        });
+        const lib = sdk.path(b, "lib");
+        view.addLibraryPath(lib);
+        view.addRPath(lib);
+        view.linkSystemLibrary("SDL3", .{ .use_pkg_config = .no });
+        const viewer = b.addExecutable(.{ .name = "park-view", .root_module = view });
+        const install = b.addInstallArtifact(viewer, .{});
+        b.step("viewer", "Build the SDL3 viewer").dependOn(&install.step);
+    }
 }

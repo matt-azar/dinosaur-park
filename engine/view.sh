@@ -20,10 +20,10 @@ if $software; then
 else
     sdk=$("$here/viewer/setup.sh")
 fi
-zig build-exe -O ReleaseSafe -lc -L"$sdk/lib" -lSDL3 -rpath "$sdk/lib" \
-    --cache-dir "$out/cache" --dep park --dep sdl -Mroot="$here/view.zig" \
-    -Mpark="$here/../native/src/standalone.zig" -Msdl="$sdk/sdl.zig" \
-    -femit-bin="$out/bin/park-view"
+# A full build step lets Zig reuse the linked executable between pictures,
+# while still tracking the Zig source, generated bindings and embedded shaders.
+(cd "$here" && zig build viewer -Doptimize=ReleaseSafe -Dviewer-sdk="$sdk" \
+    --cache-dir "$out/cache" --prefix "$out")
 # An explicit pack (or "none") always wins. Reuse cached art without a
 # Godot install. Only a source checkout's first launch needs conversion.
 explicit=false
