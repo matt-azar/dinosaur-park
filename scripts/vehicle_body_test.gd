@@ -63,6 +63,8 @@ func sim_tick(dt: float) -> void:
 		var proved := _prove()
 		if proved == "":
 			proved = _prove_people()
+		if proved == "" and main._args.has("showcase"):
+			proved = _prove_fence_and_wall()
 		if proved != "":
 			print("VBODY prove FAIL: %s" % proved)
 			print("VBODYTEST FAIL")
@@ -314,6 +316,31 @@ func _prove_walls() -> String:
 			return "berth kept its own walls"
 		return ""
 	return "no exposed building edge to test"
+
+
+## Replay the maintenance truck's first move into the viewing platform
+## after a fence squeeze. At tick 4615 the truck was still over the fence.
+## Retreat from the fence must grant no allowance at the neighboring wall.
+func _prove_fence_and_wall() -> String:
+	var map := Game.map
+	var start := Vector3(160.298, -1.413, 139.16)
+	var end := Vector3(160.1405, -1.380, 139.2009)
+	var truck := Node3D.new()
+	var d := Drive.new(truck)
+	d.length = 4.9
+	d.width = 2.2
+	var shape := d.wall_shape()
+	var fence := ParkMap.BODY_OPEN
+	var wall := ParkMap.BODY_WALLS | ParkMap.BODY_FENCES
+	var old_depth := map.body_fence(start.x, start.z, start.y, shape, fence)
+	var clear := map.body_fence(start.x, start.z, start.y, shape, wall)
+	var hit := map.body_fence(end.x, end.z, end.y, shape, wall)
+	var move := d._sweep(start.x, start.z, start.y, end.x, end.z, end.y)
+	d.retire()
+	truck.free()
+	if old_depth < 1.0 or clear > 0.0 or hit <= 0.01:
+		return "recheck the showcase fence and platform at (80, 70)"
+	return "fence contact hid a new building collision" if move >= 1.0 else ""
 
 
 func _snap(d: Drive) -> Dictionary:

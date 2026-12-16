@@ -117,6 +117,13 @@ func _start() -> void:
 				_fail("%s at the start: %s" % [b.type, why])
 				return
 	print("GARAGE 1 both crews start in their bays: workshop at %s turned %d, station at %s turned %d" % [_shop.origin, _shop.rot, _station.origin, _station.rot])
+	# A road turn can still have one or several points when it reaches
+	# the apron. Both cases must hand off to a fresh docking maneuver.
+	for remaining: int in [3, 1, 0]:
+		if not _turn_home(remaining):
+			_fail("truck did not hand off its road turn to docking or a new job (%d route points)" % remaining)
+			return
+	print("GARAGE road turns handed off to docking and a new job released the reserved bay")
 	# 2. A fence to mend: the demo's pen edge nearest the workshop.
 	_edge = _near_fence(_shop.center())
 	if _edge == Vector3i.ZERO:
@@ -125,6 +132,39 @@ func _start() -> void:
 	Game.map.damage_fence(_edge, Game.map.edge_max_hp(_edge) * 0.5)
 	_watch = null
 	_next(1)
+
+
+## At the last chord of a swept approach. With three points, completing
+## it consumes the route. With one, the truck is already close enough to dock.
+func _turn_home(remaining: int) -> bool:
+	var v := Vehicle.new()
+	v.kind = "maintenance"
+	v.home = _shop
+	v._bay = 0
+	v._parked = false
+	var d := Drive.new(v)
+	v.drive = d
+	d.berth = v.home
+	var at := Garage.line_up(v.home, v._bay, d.length)
+	v.position = at
+	for i in remaining:
+		v._route.append(at + Vector3(2.0 * (remaining - i - 1), 0.0, 0.0))
+	d._known = remaining
+	d._last = at
+	d._turn = PackedVector3Array([Vector3(at.x, d.heading, at.z)])
+	d._turn_skip = remaining
+	d._scan_in = 0.1
+	var ready := false
+	if remaining == 0:
+		# The next dispatch can also supersede the entire trip home.
+		v.assign({"type": "repair"})
+		ready = v._bay == -1 and d.berth == null and not d._way_going()
+	else:
+		v._process_ranger(1.0 / 60.0)
+		ready = v._docking and not v._parked and v._route.is_empty() and not d._way_going()
+	d.retire()
+	v.free()
+	return ready
 
 
 ## A fence edge near `p` (the map's fence list, by cells round it).

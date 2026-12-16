@@ -794,6 +794,8 @@ func _plan_turn(route: Array[Vector3]) -> bool:
 	var pos := owner.position
 	var remain := _remaining(route, pos)
 	if remain < length * APPROACH_LENGTHS:
+		if _repair and berth != null:
+			return false
 		_next_turn = remain - 0.5
 		if remain < length * 0.5:
 			return false
@@ -1051,6 +1053,13 @@ func _advance(route: Array[Vector3], dt: float, top: float) -> bool:
 		_next_turn = INF
 		if _bus and not gates:
 			_plan_turn(route)
+		elif _repair and speed < 0.5 and _gate_mid == Vector2.INF and _remaining(route, _from) > 2.0 * length:
+			# A truck that drove nose first down a narrow lane to a job
+			# has to back out along it before it can swing round. A new
+			# call can also catch it partway through backing out.
+			var out := route[mini(n - 1, 2)] - _from
+			if out.dot(Vector3(sin(heading), 0.0, cos(heading))) < 0.0:
+				_turn_to(route, 2.0 * length, true)
 	_last = route[n - 1]
 	# A look round ten times a game-second, not all vehicles in the same frame.
 	_scan_in -= dt
@@ -1714,10 +1723,12 @@ func _sweep(x0: float, z0: float, h0: float, x1: float, z1: float, h1: float, at
 		return 1.0
 	var mode := _body_mode(at_wheel)
 	var shape := _full_shape() if full else body_shape()
-	if _give <= 0.0:
-		return Game.map.body_sweep(x0, z0, h0, x1, z1, h1, shape, mode)
+	# A truck growing back after a squeeze can still be brushing a fence.
+	# The sweep permits its starting depth so it can back out. That depth
+	# must never allow a move into a building, even once _give reaches zero.
 	var rail := Game.map.body_sweep(x0, z0, h0, x1, z1, h1, shape, mode & ParkMap.BODY_FENCES)
-	return minf(rail, Game.map.body_sweep(x0, z0, h0, x1, z1, h1, wall_shape(), mode | ParkMap.BODY_FENCES))
+	var walls := wall_shape() if _give > 0.0 else shape
+	return minf(rail, Game.map.body_sweep(x0, z0, h0, x1, z1, h1, walls, mode | ParkMap.BODY_FENCES))
 
 
 ## Whether any of its body is over a fence where it stands now (the tests).

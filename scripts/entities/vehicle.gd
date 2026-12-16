@@ -206,6 +206,10 @@ func has_job() -> bool:
 func assign(j: Dictionary) -> void:
 	if pilot != null:
 		pilot.say("Driver", "Boss, a job has come in. Hand her back when you can (stop, then %s)." % Keys.short("use"))
+	# A job on the way home cancels a reserved bay. A truck already
+	# in the doorway still needs it while backing out.
+	if _bay >= 0 and not _berthed and not _docking and pilot == null:
+		_unberth()
 	job = j
 	phase = "go"
 	_route.clear()
@@ -996,12 +1000,15 @@ func _process_ranger(dt: float) -> void:
 				return
 			if _route.is_empty() and not _head_home():
 				_shut_in()
-			if _dock_now():
-				_docking = true
-				_route.clear()
-				return
-			if _drive(dt, SPEED * 0.6):
-				_parked = true
+			# A swept turn can consume the last several road points at once.
+			# Finish at the bay, never at the end of the road approach.
+			if _dock_now() or _drive(dt, SPEED * 0.6):
+				if _bay < 0:
+					_parked = true
+				else:
+					drive.undock()   # discard any remaining road maneuver
+					_route.clear()
+					_docking = true
 		return
 	match String(job["type"]):
 		"repair":
@@ -1276,6 +1283,9 @@ func _process_tour(dt: float) -> void:
 					Game.player.say("Guide", "Thanks for riding with us!")
 			phase = "wait"
 			_timer = 0.0
+			# Check the station before the next parties board, even when
+			# a full queue can put the jeep straight back on its way.
+			_repath = 0.0
 		return
 	# Waiting at the station.
 	_repath -= dt
@@ -1283,9 +1293,15 @@ func _process_tour(dt: float) -> void:
 		_repath = 1.0
 		var starts := map.access_cells(home, "track")
 		_tour_start = ParkMap.NO_CELL if starts.is_empty() else starts[0]
-		home.tour_open = _tour_start != ParkMap.NO_CELL and map.tour_route(_tour_start).size() >= 6 and not map.access_cells(home, "visitor").is_empty()
+		var track := map.tour_route(_tour_start) if _tour_start != ParkMap.NO_CELL else ([] as Array[Vector2i])
+		home.tour_open = track.size() >= 6 and not map.access_cells(home, "visitor").is_empty()
 		if _tour_start != ParkMap.NO_CELL and _flat_dist(map.cell_center(_tour_start)) > 1.0:
 			position = map.cell_center(_tour_start)
+			if home.tour_open:
+				# The station can be a single cell wide. Park lengthwise
+				# down the outgoing track, not across it after the last bend.
+				var along := track[1] - track[0]
+				drive.heading = atan2(along.x, along.y)
 			_halt()
 	if not home.tour_open:
 		status = "No track: join tour track to this station"
