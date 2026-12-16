@@ -66,7 +66,7 @@ The index's bits of a dinosaur follow from its row (`dinoBits`). Questions asked
 
 A new or reused row starts with an empty plan. The 73 dinosaur fields no longer include the old backing and spinning timers. Only the existing poses, including neck and tail bends, go into the save. On load the route and plan are rebuilt.
 
-`dino_find_water(row, x, z, region, near, busy, bad_x, bad_z, refused)` passes the body and refused cell indices to `Animals.bank`. It only tests poses at cells that could beat the best choice so far. `dino_drink_edge(row, x, z)` uses the same `Ground.drinkEdge` on arrival. A drinkable edge needs open water and a pose facing it, allowing the head to turn. Goats and pigs still use the same bank finder without the pose check. `--demo --fencestucktest` checks both a long unsuitable bank and one remaining usable side of a small pond.
+`dino_find_water(row, x, z, region, near, busy, bad_x, bad_z, refused)` passes the body and refused cell indices to `Animals.bank`. It only tests poses at cells that could beat the best choice so far. `dino_drink_edge(row, x, z)` uses the same `Ground.drinkEdge` on arrival. `dino_has_water(row, region)` asks `bank` to stop at the first usable bank. It skips herd preferences and temporary refusals when checking the enclosure. A drinkable edge needs open water and a pose facing it, allowing the head to turn. Goats and pigs still use the same bank finder without the pose check. `--demo --fencestucktest` checks both a long unsuitable bank and one remaining usable side of a small pond.
 
 ### Swimming water (AnimalKernel 13)
 

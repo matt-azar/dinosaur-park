@@ -740,18 +740,31 @@ pub const AnimalKernel = struct {
     }
     /// Stand straight to start. Ground.drinkEdge tries the bends that
     /// fit at the bank, independently of how it is standing now.
-    fn drinkingBody(row: i64, shapes: *[3]map_zig.Shape) ?[]const map_zig.Shape {
-        const d = the().dinoAt(row) orelse return null;
+    fn drinkingBody(d: *const an.Dino, shapes: *[3]map_zig.Shape) []const map_zig.Shape {
         const body = an.Animals.bodyOf(d, shapes);
         for (body) |*b| b.angle = 0;
         return body;
     }
+    /// The enclosure's water supply depends on the animal's body, but
+    /// not on which banks the herd is using or it has given up for now.
+    pub fn dinoHasWater(_: *AnimalKernel, row: i64, r: i64) i64 {
+        const d = the().dinoAt(row) orelse return 0;
+        var shapes: [3]map_zig.Shape = undefined;
+        return @intFromBool(the().bank(.{
+            .x = d.x,
+            .z = d.z,
+            .region = @intCast(r),
+            .body = drinkingBody(d, &shapes),
+            .any = true,
+        }) >= 0);
+    }
     /// Its best usable bank, or -1. Prefer to leave two cells around the
     /// last failure. Always skip the cells it would refuse to walk to.
     pub fn dinoFindWater(_: *AnimalKernel, row: i64, x: f64, z: f64, r: i64, near: i64, busy: *const gd.PackedInt64Array, bad_x: i64, bad_z: i64, refused: *const gd.PackedInt64Array) i64 {
+        const d = the().dinoAt(row) orelse return -1;
         var shapes: [3]map_zig.Shape = undefined;
         return the().bank(.{
-            .body = drinkingBody(row, &shapes) orelse return -1,
+            .body = drinkingBody(d, &shapes),
             .refused = refused.items(),
             .x = x,
             .z = z,
@@ -774,8 +787,9 @@ pub const AnimalKernel = struct {
     }
     /// As drinkEdge, with room for this dinosaur to face the water.
     pub fn dinoDrinkEdge(_: *AnimalKernel, row: i64, cx: i64, cz: i64) i64 {
+        const d = the().dinoAt(row) orelse return -1;
         var shapes: [3]map_zig.Shape = undefined;
-        const body = drinkingBody(row, &shapes) orelse return -1;
+        const body = drinkingBody(d, &shapes);
         return Ground.now().drinkEdge(cell(cx), cell(cz), the().env.reserve, body);
     }
     /// The nearest bank of fresh water in its region within `reach` meters: the cell's index, or -1.
@@ -1015,6 +1029,7 @@ pub const AnimalKernel = struct {
         gd.registerMethod(AnimalKernel, n, "stock_near", stockNear);
         gd.registerMethod(AnimalKernel, n, "water_survey", waterSurvey);
         gd.registerMethod(AnimalKernel, n, "stock_find_water", stockFindWater);
+        gd.registerMethod(AnimalKernel, n, "dino_has_water", dinoHasWater);
         gd.registerMethod(AnimalKernel, n, "dino_find_water", dinoFindWater);
         gd.registerMethod(AnimalKernel, n, "dino_drink_edge", dinoDrinkEdge);
         gd.registerMethod(AnimalKernel, n, "drink_edge", drinkEdge);

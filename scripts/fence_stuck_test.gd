@@ -173,6 +173,31 @@ func _saved(pen: Rect2i) -> void:
 			"a refused access cell leaves the other sides of the feeder available")
 	d.remove()
 
+	# A single new panel can cut off an entrance without splitting
+	# the exhibit. Check both when approaching it and halfway through a meal.
+	var edge := Vector3i(near.x, near.y, 0)
+	var rail: Array[Vector3i] = [edge]
+	for eating: bool in [false, true]:
+		d = BuildTool.spawn_dino("stegosaurus", near if eating else near + Vector2i.DOWN)
+		d._heading = PI / 2.0
+		d.hunger = 0.9
+		Animals.refresh()
+		var ready := d._go_feeder(Game.map.region_of(d.cell())) and d._goal_cell == near
+		if eating:
+			d._move(Sim.TICK)
+			d._act(Sim.TICK)
+			ready = ready and d.state == Dinosaur.State.EAT
+		Game.map.add_fences(rail, ParkMap.FENCE_HIGH)
+		Game.map.ensure_regions()
+		var before := d.hunger
+		d._act(Sim.TICK)
+		_check(ready and near not in Game.map.access_cells(feeder, "dino") and d.hunger == before
+				and d.state == Dinosaur.State.IDLE and d._route.is_empty(),
+				"a new panel stops %s at the closed side of a feeder" % ("eating" if eating else "an approach"))
+		Game.map.remove_fence(edge)
+		Game.map.ensure_regions()
+		d.remove()
+
 
 ## The long bank beside the fence has no room for the trunk to face the
 ## water. All the closest cells fail that test. Either end of the pond
@@ -187,6 +212,20 @@ func _drink(pen: Rect2i) -> void:
 	d.thirst = 0.95
 	_check(Game.map.is_water(at + Vector2i.UP) and d._k.dino_drink_edge(d.row, at.x, at.y) < 0, "no room to face the pond on the near bank")
 	_walk(d, ParkMap.NO_CELL, "passes the narrow bank, reaches another and drinks", null, Trial.DRINK)
+
+	# There is open water, but every bank is only one cell deep.
+	# The player's warning must agree with the animal's choice.
+	Game.terrain.set_rect_height(pen.position + Vector2i.ONE, pen.size - Vector2i(2, 2), -0.25)
+	Game.map.ensure_regions()
+	d = BuildTool.spawn_dino("stegosaurus", at)
+	d._heading = PI / 2.0
+	Animals.refresh()
+	_check(not Game.map.drink_shore(Game.map.region_of(at)).is_empty() and not d._go_drink()
+			and not d.has_water() and "No water" in d.problems(), "no usable bank counts as no drinking water")
+	Game.terrain.set_rect_height(pen.position + Vector2i(1, 1), Vector2i(pen.size.x - 2, 4), 1.0)
+	Game.map.ensure_regions()
+	_check(d.has_water() and d._go_drink(), "a widened bank makes water available again")
+	d.remove()
 
 	# A failed approach to a tiny pond leaves three more in the same
 	# neighborhood. Leave just one of them available, plus a distant pond.

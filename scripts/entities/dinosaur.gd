@@ -2410,7 +2410,7 @@ func has_water() -> bool:
 	if _in_water():
 		return true
 	var r := Game.map.region_of(cell())
-	return r >= 0 and not Game.map.drink_shore(r).is_empty()
+	return r >= 0 and _k.dino_has_water(row, r) != 0
 
 
 ## To the water: the bank the library picks for it (`AnimalKernel.dino_find_water`,
@@ -3786,9 +3786,21 @@ func _act(dt: float) -> void:
 	if _yield_stopped_vehicle():
 		return
 	var map := Game.map
+	# A fence can close a feeder entrance without changing the region.
+	# Check again on arrival and after edits, including during a meal.
+	if _food_kind == "feeder" and state in [State.TO_FOOD, State.EAT]:
+		var check_access := _route_version != map.graph_version or (state == State.TO_FOOD and _route.is_empty())
+		if not is_instance_valid(_target) or _target.is_queued_for_deletion() \
+				or (check_access and _goal_cell not in map.access_cells(_target, "dino")):
+			_route.clear()
+			_target = null
+			state = State.IDLE
+			return
+		if _route.is_empty():
+			_route_version = map.graph_version
 	match state:
 		State.TO_FOOD:
-			if _food_kind not in ["browse", "graze", "eggs", "fish"] and (_target == null or not is_instance_valid(_target)):
+			if _food_kind not in ["browse", "graze", "eggs", "fish", "feeder"] and (_target == null or not is_instance_valid(_target)):
 				state = State.IDLE
 				return
 			if _route.is_empty():
@@ -3850,9 +3862,6 @@ func _act(dt: float) -> void:
 						return
 					_eat_meat(dt)
 				"feeder":
-					if not is_instance_valid(_target) or _target.is_queued_for_deletion():
-						state = State.IDLE
-						return
 					hunger -= bite * 1.5
 				"browse":
 					if not _can_browse():

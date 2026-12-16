@@ -1806,6 +1806,7 @@ pub const Animals = struct {
         bad_z: i32 = -1000,
         body: []const map_zig.Shape = &.{}, // the dinosaur's standing pose
         refused: []const i64 = &.{}, // cells it will not route to from here
+        any: bool = false, // checking for drinking water only: stop at the first usable bank
         spread: i64 = -1, // its number: 0-120 m² more for some banks than others, so a herd spreads; -1 none
         near: i64 = -1, // a companion's bank: two cells² further a cell² away from it; -1 none
         busy: []const i64 = &.{}, // banks others drink at or make for: 100 m² further
@@ -1856,6 +1857,7 @@ pub const Animals = struct {
             // apply to every usable bank, even if the nearest is barred.
             if (dist >= best_d or std.mem.findScalar(i64, ask.refused, i) != null) continue;
             if (g.drinkEdge(cx, cz, self.env.reserve, ask.body) < 0) continue;
+            if (ask.any) return i;
             best_d = dist;
             best = i;
         }
