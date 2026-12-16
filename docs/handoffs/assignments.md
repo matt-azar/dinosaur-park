@@ -151,7 +151,7 @@ Goal: every test of the standalone engine runs with the game's suite, so a chang
 Done when `run_all.sh` lists the engine tests and fails when one fails (try it once with a deliberately broken assertion, not pushed), CI runs them (`gh api repos/matt-azar/dinosaur-park/commits/<sha>/check-runs` after a manual run, or note that the next nightly run will), and `CLAUDE.md` Testing and `docs/zig-engine.md` name the new lines. Handoff not needed if it is one commit.
 
 ### item-76 · what the engine needs to replace Godot, in order
-State: claimed 2026-12-16 · Codex@dellpc
+State: done 2026-12-16 (last work commit 358f1c8) · Codex@dellpc
 Suits: Codex
 
 Goal: a complete, ordered plan to make the engine the whole game. Write `docs/engine-parity.md`: every feature of the Godot game (walk the `docs/concepts/` files, `docs/main-menu.md`, `docs/sound.md`, `docs/dave.md`, the modes, settings and presets, keys, saves) with where the engine stands (done, partial, missing) and the item that brings it. This list is the guardrail that nothing is dropped. Then order items 77 to 84 below as Codex judges best (rewrite, split or merge them, set their `State:` lines, open the first ones), and add items for what the list finds that they miss: Dave's questions and advice, the story and staff dialog, achievements, the title and loading screens, settings and key rebinding, players' Godot saves loading in the engine, and the performance targets in `CLAUDE.md`. Done when the parity list covers every concept doc and each missing feature has an item.
