@@ -1,12 +1,12 @@
 # Item-34 · Four-cell roads in the showcase park
-Status: open
+Status: done
 
 Codex@dellpc · 2026-12-15
 
 ## Done
 
 - a17a8e8 claimed the showcase save and its notes.
-- Converted Matt's Day 13 save to version 10. Updated the showcase note in `docs/main-menu.md`. No browser build.
+- 5dfdd92 converted Matt's Day 13 save to version 10. Updated the showcase note in `docs/main-menu.md`. No browser build.
 
 ## Measured
 
@@ -46,4 +46,4 @@ TICKS 600 browsed=15 dead=0 died=0 habits=3037223523 staff=4,2,1,2,10,10,2,6,1,1
 
 ## Left
 
-- Record the work commit and close item-34.
+None. The browser zip was left unchanged as requested.
