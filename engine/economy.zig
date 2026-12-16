@@ -161,7 +161,11 @@ pub fn sale(s: *const Simulation, h: @import("entities.zig").Handle) !u64 {
         if (value != null) return error.AmbiguousSpecies;
         value = species.cost;
     }
-    const price: f64 = @floatFromInt(value orelse return error.UnknownSpecies);
+    return salePrice(data, value orelse return error.UnknownSpecies);
+}
+
+pub fn salePrice(data: *const Data, cost: u32) u64 {
+    const price: f64 = @floatFromInt(cost);
     return @intFromFloat(@round(price * data.settings.sale_share));
 }
 

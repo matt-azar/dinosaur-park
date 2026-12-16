@@ -28,7 +28,7 @@ engine/view.sh open.save --save visit.save
 engine/construction.sh --viewer
 ```
 
-Assembly takes one to ten game seconds. Each finished hatchery incubates one egg at a time, normally for 30 seconds. Select clear, dry ground inside an exhibit. The hatchery checks again when releasing the animal. Removing a fence or blocking the spot can cause a `hatch_failed` event. The first entrance requires a finished headquarters and a living dinosaur in an exhibit. It opens on completion if both conditions still hold. Put a path from the entrance to the front of each guest service. The inspector shows the access cell, gate connection, service, completion time and any egg.
+Assembly takes one to ten game seconds. Each finished hatchery incubates two eggs at once, normally for 30 seconds each. The viewer and the original `hatch` action reserve a site at purchase. Select clear, dry ground inside an exhibit. The hatchery checks again when releasing the animal. Removing a fence or blocking the spot can cause a `hatch_failed` event. The first entrance requires a finished headquarters and a living dinosaur in an exhibit. It opens on completion if both conditions still hold. Put a path from the entrance to the front of each guest service. The inspector shows the access cell, gate connection, service, completion time and any egg.
 
 In the viewer use **C** for construction, **L** to jump to the landing and **Tab** or **Backspace** to select a building. **R** rotates the footprint. Aim the gold front edge at the path or road. **Enter** confirms. For a viewing dome select its door, then the dome inside the enclosure. **I** switches to species selection for the hatchery. **V** picks up an existing building, **X** selects it for demolition, **O** closes or reopens the park and **Escape** cancels. Use **B** to switch to terrain, fences, paths, roads and tour track.
 
@@ -37,10 +37,15 @@ The same actions work in scripts. Use absolute tick numbers and one action per r
 | Action payload | Result |
 | --- | --- |
 | `{"build":{"type":"park_hq","x":54,"z":9}}` | Reserve a lot. Use a visible catalog ID. For `viewing_dome` also include a `door` object with its own coordinates and rotation. |
-| `{"hatch":{"species":"edmontosaurus","x":62,"z":37}}` | Start an egg at the first free hatchery. |
+| `{"hatch":{"species":"edmontosaurus","x":62,"z":37}}` | Incubate and automatically release at the reserved location. |
+| `{"incubate":{"species":"edmontosaurus"}}` | Pay the species cost and start an egg without reserving land. |
+| `{"release_hatchling":{"species":"edmontosaurus","x":62,"z":37}}` | Release one waiting animal. A failed placement leaves the animal available. |
+| `{"sell_hatchling":{"species":"edmontosaurus"}}` | Sell one waiting animal for its catalog sale share, currently 10%. |
 | `{"relocate":{"id":6,"x":62,"z":17,"rotation":1}}` | Keep the same ID and move the lot. |
 | `{"demolish":11}` | Remove a building. A viewing dome and its door go together. |
 | `{"open":false}` | Close the park. Set the value to `true` to reopen. |
+
+For the shipping game's two-step workflow use `incubate`, then look for `hatchling_ready` or the `READY` lines in `park buildings`. Waiting hatchlings free the incubators immediately, survive reloads and stay out of the world until released. The separate release and sale actions are available through commands. Viewer controls for them and genome progression are pending.
 
 Construction needs an island created with `new`. Captures from Godot lack building identities and incubation records.
 

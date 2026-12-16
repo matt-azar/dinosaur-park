@@ -52,12 +52,12 @@ test "same-tick finishing, first admission gate, access loss and opening control
     try t.expectError(error.ExhibitDinosaurRequired, s.submit(.{ .build = .{ .type = "entrance", .x = 62, .z = 6 } }));
     try t.expectError(error.HatcheryBusy, s.submit(.{ .demolish = 2 }));
     try t.expectError(error.HatcheryBusy, s.submit(.{ .relocate = .{ .id = 2, .x = 54, .z = 17 } }));
-    try t.expectEqual(495, s.buildings.get(2).?.egg.?.due);
+    try t.expectEqual(495, s.buildings.get(2).?.eggs[0].?.due);
     try reach(s, 495);
     try t.expectEqual(1, s.population.?.registry.count(.dinosaur));
     try t.expectEqual(12, s.buildings.rows.items.len);
     try t.expectEqual(615, s.buildings.get(12).?.ready);
-    try t.expectEqual(945, s.buildings.get(2).?.egg.?.due);
+    try t.expectEqual(945, s.buildings.get(2).?.eggs[0].?.due);
     try t.expectError(error.InvalidEntranceFront, s.submit(.{ .edit = &.{.{ .tool = .remove_path, .x = 64, .z = 12 }} }));
     try reach(s, 614);
     try t.expect(!s.buildings.open);
@@ -140,7 +140,7 @@ test "a breached exhibit cannot receive a hatchling from an old egg" {
     try s.submit(.{ .edit = &.{.{ .tool = .remove_fence, .x = 51, .z = 30 }} });
     try reach(s, 495);
     try t.expectEqual(0, s.population.?.registry.count(.dinosaur));
-    try t.expectEqual(null, s.buildings.get(2).?.egg);
+    try t.expectEqual(null, s.buildings.get(2).?.eggs[0]);
     try t.expectEqual(0, s.buildings.count(s.catalog.?.data(), .entrance, 9999));
     var failed = false;
     while (s.events.pop()) |e| if (e.kind == .hatch_failed) {

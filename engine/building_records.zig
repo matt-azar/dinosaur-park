@@ -10,7 +10,10 @@ const HZ = @import("clock.zig").HZ;
 
 pub const limit = 4096;
 pub const Site = struct { x: u16, z: u16, rotation: u8 = 0 };
-pub const Egg = struct { species: u16, x: u16, z: u16, due: u64 };
+pub const Target = struct { x: u16, z: u16 };
+pub const Egg = struct { species: u16, target: ?Target, due: u64 };
+const no_target = std.math.maxInt(u16);
+const incubators = @import("data/rules.zig").eggs_per_hatchery;
 pub const never = std.math.maxInt(u64);
 pub const Entry = struct {
     id: u32,
@@ -19,7 +22,8 @@ pub const Entry = struct {
     started: u64,
     ready: u64,
     pair: u32 = 0,
-    egg: ?Egg = null,
+    // Packed in due order. Old saves store the same count (0 or 1).
+    eggs: [incubators]?Egg = @splat(null),
     broken: bool = false,
     // Events._roll_breakdowns reaches its maximum at 100 customers since
     // the last repair. Wear belongs to the lot even when no crew is hired.
@@ -80,6 +84,9 @@ pub const Table = struct {
     next_id: u32 = 1,
     open: bool = false,
     next_due: u64 = never, // derived
+    // Research.hatchlings is park-wide. No world entity exists until
+    // release and waiting animals never occupy an incubator or a lot.
+    waiting: [256]u64 = @splat(0), // catalog species limit
 
     pub fn deinit(self: *Table, a: Allocator) void {
         self.rows.deinit(a);
@@ -125,7 +132,7 @@ pub const Table = struct {
         self.next_due = never;
         for (self.rows.items) |e| {
             if (e.ready > now) self.next_due = @min(self.next_due, e.ready);
-            if (e.egg) |egg| self.next_due = @min(self.next_due, egg.due);
+            if (e.eggs[0]) |egg| self.next_due = @min(self.next_due, egg.due);
         }
     }
 
@@ -158,12 +165,27 @@ pub const Table = struct {
             try w.writeInt(u64, e.started, .little);
             try w.writeInt(u64, e.ready, .little);
             try w.writeInt(u32, e.pair, .little);
-            try w.writeByte(@intFromBool(e.egg != null));
-            if (e.egg) |egg| {
+            var used: u8 = 0;
+            while (used < e.eggs.len and e.eggs[used] != null) used += 1;
+            try w.writeByte(used);
+            for (e.eggs[0..used]) |slot| {
+                const egg = slot.?;
+                const spot = egg.target orelse Target{ .x = no_target, .z = no_target };
                 try w.writeInt(u16, egg.species, .little);
-                try w.writeInt(u16, egg.x, .little);
-                try w.writeInt(u16, egg.z, .little);
+                try w.writeInt(u16, spot.x, .little);
+                try w.writeInt(u16, spot.z, .little);
                 try w.writeInt(u64, egg.due, .little);
+            }
+        }
+        var kinds: u16 = 0;
+        for (self.waiting) |n| kinds += @intFromBool(n != 0);
+        if (kinds != 0) {
+            try w.writeAll("NURS");
+            try w.writeInt(u16, kinds, .little);
+            for (self.waiting, 0..) |n, i| {
+                if (n == 0) continue;
+                try w.writeByte(@intCast(i));
+                try w.writeInt(u64, n, .little);
             }
         }
         // Sparse and ordered so old parks and unused lots keep their bytes.
@@ -204,22 +226,36 @@ pub const Table = struct {
             if (b.hidden or (b.unique and seen[e.kind]) or @as(usize, e.site.x) + w > n or
                 @as(usize, e.site.z) + d > n or e.ready != e.started + constructionTime(b)) return error.InvalidBuilding;
             seen[e.kind] = true;
-            const has = try in.takeByte();
-            if (has > 1) return error.InvalidBuilding;
-            if (has == 1) {
-                const egg = Egg{
-                    .species = try in.takeInt(u16, .little),
-                    .x = try in.takeInt(u16, .little),
-                    .z = try in.takeInt(u16, .little),
-                    .due = try in.takeInt(u64, .little),
-                };
-                if (b.kind != .hatchery or e.ready > now or egg.x >= n or egg.z >= n or egg.species >= data.species.len or
-                    egg.due <= now or egg.due > std.math.maxInt(i64) or egg.due - now > incubation(data) or
-                    egg.due < e.ready + incubation(data)) return error.InvalidEgg;
-                e.egg = egg;
+            const used = try in.takeByte();
+            if (used > e.eggs.len) return error.InvalidEgg;
+            var earliest = e.ready + incubation(data);
+            for (e.eggs[0..used]) |*slot| {
+                const species = try in.takeInt(u16, .little);
+                const x = try in.takeInt(u16, .little);
+                const z = try in.takeInt(u16, .little);
+                const due = try in.takeInt(u64, .little);
+                const deferred = x == no_target and z == no_target;
+                if (b.kind != .hatchery or e.ready > now or (!deferred and (x >= n or z >= n)) or species >= data.species.len or
+                    due <= now or due > std.math.maxInt(i64) or due - now > incubation(data) or due < earliest)
+                    return error.InvalidEgg;
+                slot.* = .{ .species = species, .target = if (deferred) null else .{ .x = x, .z = z }, .due = due };
+                earliest = due;
             }
             result.rows.appendAssumeCapacity(e);
             last = e.id;
+        }
+        if (in.bufferedLen() >= 4 and std.mem.eql(u8, try in.peek(4), "NURS")) {
+            in.toss(4);
+            const kinds = try in.takeInt(u16, .little);
+            if (kinds == 0 or kinds > data.species.len) return error.InvalidEgg;
+            var first: usize = 0;
+            for (0..kinds) |_| {
+                const species = try in.takeByte();
+                const waiting = try in.takeInt(u64, .little);
+                if (species < first or species >= data.species.len or waiting == 0) return error.InvalidEgg;
+                result.waiting[species] = waiting;
+                first = @as(usize, species) + 1;
+            }
         }
         if (in.bufferedLen() != 0) {
             if (!std.mem.eql(u8, try in.take(4), "WEAR") or in.bufferedLen() == 0) return error.InvalidBuildingTable;
@@ -263,7 +299,7 @@ test "stable IDs, rotated footprint, timed construction and incubation survive g
     _ = table.rows.orderedRemove(1);
     const now = 100;
     const due = now + incubation(data);
-    table.rows.items[1].egg = .{ .species = 0, .x = 25, .z = 25, .due = due };
+    table.rows.items[1].eggs[0] = .{ .species = 0, .target = .{ .x = 25, .z = 25 }, .due = due };
     table.reschedule(now);
     try t.expectEqual(due, table.next_due);
     var out = std.Io.Writer.Allocating.init(t.allocator);

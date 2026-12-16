@@ -50,7 +50,7 @@ pub const Survey = struct {
         for (world.buildings.rows.items) |row| {
             const b = row.definition(data);
             const ready = row.ready <= world.time.tick;
-            if (row.egg) |egg| s.egg = @min(s.egg orelse egg.due, egg.due);
+            if (row.eggs[0]) |egg| s.egg = @min(s.egg orelse egg.due, egg.due);
             if (b.supports(.view)) s.viewing = true;
             switch (b.kind) {
                 .hq => {

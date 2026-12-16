@@ -92,7 +92,7 @@ pub fn relocate(s: *Simulation, req: Move) !void {
     const b = e.definition(data);
     const loc = Site{ .x = req.x, .z = req.z, .rotation = req.rotation };
     if (std.meta.eql(e.site, loc)) return error.NoChange;
-    if (e.egg != null) return error.HatcheryBusy;
+    if (e.eggs[0] != null) return error.HatcheryBusy;
     if (s.ops.held(e.id)) return error.BuildingInUse;
     if (s.visits.activeAt(e.id) or (e.pair != 0 and s.visits.activeAt(e.pair))) return error.BuildingInUse;
     if (b.kind == .dome and !e.contains(data, loc.x, loc.z)) {
@@ -123,7 +123,7 @@ pub fn demolish(s: *Simulation, id: u32) !void {
     const b = e.definition(data);
     // BuildTool only allows the entrance to be relocated, even when closed.
     if (b.kind == .entrance) return error.MoveEntranceInstead;
-    if (e.egg != null) return error.HatcheryBusy;
+    if (e.eggs[0] != null) return error.HatcheryBusy;
     if (s.ops.held(e.id)) return error.BuildingInUse;
     if (s.visits.activeAt(e.id) or (e.pair != 0 and s.visits.activeAt(e.pair))) return error.BuildingInUse;
     var draft = try Draft.init(s);
@@ -153,27 +153,60 @@ pub fn setOpen(s: *Simulation, yes: bool) !void {
     s.buildings.open = yes;
 }
 
-pub fn incubate(s: *Simulation, req: hatch.Request) !u32 {
+pub fn incubate(s: *Simulation, name: []const u8, target: ?records.Target) !u32 {
     const data = try definitions(s);
-    const species = try hatch.speciesIndex(data, req.species);
+    const species = try hatch.speciesIndex(data, name);
     var found = false;
     for (s.buildings.rows.items) |*e| {
         if (e.ready > s.time.tick or e.definition(data).kind != .hatchery) continue;
         found = true;
-        if (e.egg != null) continue;
-        try hatch.check(&s.population.?, data, req);
-        const due = s.time.tick + records.incubation(data);
-        if (due > std.math.maxInt(i64)) return error.TickOverflow;
-        e.egg = .{ .species = @intCast(species), .x = req.x, .z = req.z, .due = due };
-        s.buildings.next_due = @min(s.buildings.next_due, due);
-        return e.id;
+        for (&e.eggs) |*slot| {
+            if (slot.* != null) continue;
+            if (target) |spot| try hatch.check(&s.population.?, data, .{ .species = name, .x = spot.x, .z = spot.z });
+            const due = s.time.tick + records.incubation(data);
+            if (due > std.math.maxInt(i64)) return error.TickOverflow;
+            slot.* = .{ .species = @intCast(species), .target = target, .due = due };
+            s.buildings.next_due = @min(s.buildings.next_due, due);
+            return e.id;
+        }
     }
     return if (found) error.HatcheryBusy else error.HatcheryRequired;
+}
+
+/// Consume a waiting hatchling only after a successful placement or
+/// preflighted sale. Failed placements leave the same animal available.
+pub fn takeReady(s: *Simulation, name: []const u8, target: ?records.Target) !?@import("entities.zig").Handle {
+    const data = try definitions(s);
+    const species = try hatch.speciesIndex(data, name);
+    const waiting = &s.buildings.waiting[species];
+    if (waiting.* == 0) return error.NoHatchlingReady;
+    const h = if (target) |spot| try hatch.spawn(&s.population.?, data, .{ .species = name, .x = spot.x, .z = spot.z }) else null;
+    waiting.* -= 1;
+    if (h != null) refreshStock(s);
+    return h;
 }
 
 pub fn refreshStock(s: *Simulation) void {
     const data = definitions(s) catch return;
     feed.refreshStock(&park.world.get().map, &s.population.?.herd, data, s.buildings.rows.items, s.time.tick);
+}
+
+// Older saves and the viewer reserve a release site up front. Keep
+// their refund contract if an edit invalidates it during incubation.
+fn releasePlanned(s: *Simulation, id: u32, name: []const u8, spot: records.Target, cost: u32) !void {
+    const now = s.time.tick;
+    const h = hatch.spawn(&s.population.?, try definitions(s), .{ .species = name, .x = spot.x, .z = spot.z }) catch |err| {
+        if (err == error.OutOfMemory) return err;
+        if (s.economy) |*ledger| {
+            const line = @import("economy.zig").Line{ .category = .refunds, .amount = cost };
+            try ledger.check(line);
+            ledger.record(line, &s.events, now, 0);
+        }
+        s.events.emit(.{ .tick = now, .kind = .hatch_failed, .value = id, .detail = @errorName(err) });
+        return;
+    };
+    refreshStock(s);
+    s.events.emit(.{ .tick = now, .kind = .hatched, .value = id, .detail = name, .subject = h });
 }
 
 /// Batch simultaneous completions into one map update. The host sees
@@ -192,23 +225,19 @@ pub fn tick(s: *Simulation) !void {
     }
     for (s.buildings.rows.items) |*e| {
         if (e.ready == now) s.events.emit(.{ .tick = now, .kind = .completed, .value = e.id, .detail = e.definition(data).id });
-        const egg = e.egg orelse continue;
-        if (egg.due > now) continue;
-        const species = data.species[egg.species].id;
-        const h = hatch.spawn(&s.population.?, data, .{ .species = species, .x = egg.x, .z = egg.z }) catch |err| {
-            if (err == error.OutOfMemory) return err;
-            if (s.economy) |*ledger| {
-                const line = @import("economy.zig").Line{ .category = .refunds, .amount = data.species[egg.species].cost };
-                try ledger.check(line);
-                ledger.record(line, &s.events, now, 0);
+        while (e.eggs[0]) |egg| {
+            if (egg.due > now) break;
+            const name = data.species[egg.species].id;
+            if (egg.target) |spot| {
+                try releasePlanned(s, e.id, name, spot, data.species[egg.species].cost);
+            } else {
+                const waiting = &s.buildings.waiting[egg.species];
+                waiting.* = try std.math.add(u64, waiting.*, 1);
+                s.events.emit(.{ .tick = now, .kind = .hatchling_ready, .value = e.id, .detail = name });
             }
-            s.events.emit(.{ .tick = now, .kind = .hatch_failed, .value = e.id, .detail = @errorName(err) });
-            e.egg = null;
-            continue;
-        };
-        e.egg = null;
-        refreshStock(s);
-        s.events.emit(.{ .tick = now, .kind = .hatched, .value = e.id, .detail = species, .subject = h });
+            for (1..e.eggs.len) |i| e.eggs[i - 1] = e.eggs[i];
+            e.eggs[e.eggs.len - 1] = null;
+        }
     }
     s.buildings.reschedule(now);
     if (first_gate and s.buildings.count(data, .entrance, now) != 0) {
@@ -248,8 +277,15 @@ pub fn inspect(s: *const Simulation, out: *std.Io.Writer) !void {
         });
         for (b.also) |service| try out.print(",{s}", .{@tagName(service)});
         if (e.canBreak(data)) try out.print(" wear={d} broken={}", .{ e.wear, e.broken or s.ops.repairing(e.id) });
-        if (e.egg) |egg| try out.print(" egg={s} hatch={d} target={d},{d}", .{ data.species[egg.species].id, egg.due, egg.x, egg.z });
+        for (e.eggs) |slot| {
+            const egg = slot orelse break;
+            try out.print(" egg={s} hatch={d}", .{ data.species[egg.species].id, egg.due });
+            if (egg.target) |spot| try out.print(" target={d},{d}", .{ spot.x, spot.z }) else try out.writeAll(" target=deferred");
+        }
         try out.writeByte('\n');
+    }
+    for (data.species, 0..) |species, i| {
+        if (table.waiting[i] > 0) try out.print("READY species={s} count={d}\n", .{ species.id, table.waiting[i] });
     }
 }
 

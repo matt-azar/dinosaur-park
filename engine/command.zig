@@ -9,6 +9,8 @@ const construction = @import("construction.zig");
 const economy = @import("economy.zig");
 const Simulation = @import("simulation.zig").Simulation;
 
+const BySpecies = struct { species: []const u8 };
+
 pub const Action = union(enum) {
     edit: []const edit.Action,
     line: edit.Line,
@@ -21,6 +23,9 @@ pub const Action = union(enum) {
     relocate: construction.Move,
     demolish: u32,
     hatch: @import("hatch.zig").Request,
+    incubate: BySpecies,
+    release_hatchling: @import("hatch.zig").Request,
+    sell_hatchling: BySpecies,
     staff: @import("operations.zig").Staffing,
     dispatch: @import("operations.zig").Dispatch,
     open: bool,
@@ -42,7 +47,7 @@ pub const Action = union(enum) {
             },
             .relocate => |r| if (r.rotation > 3 or r.id == 0) return error.InvalidBuildingSite,
             .demolish => |id| if (id == 0) return error.NoSuchBuilding,
-            .hatch => |r| if (r.species.len == 0 or r.species.len > 128) return error.UnknownSpecies,
+            inline .hatch, .incubate, .release_hatchling, .sell_hatchling => |r| if (r.species.len == 0 or r.species.len > 128) return error.UnknownSpecies,
             .price => |change| try change.validate(),
             .grant => |amount| switch (amount) {
                 10_000, 100_000, 1_000_000 => {},
@@ -82,7 +87,7 @@ pub fn execute(s: *Simulation, record: Queue.Record) anyerror!void {
 /// costs depend on the final draft and are checked inside edit.purchase.
 fn quote(s: *const Simulation, action: Action) !?economy.Line {
     const e = if (s.economy) |*e| e else return switch (action) {
-        .price, .borrow, .repay, .grant, .sell => error.GeneratedParkRequired,
+        .price, .borrow, .repay, .grant, .sell, .sell_hatchling => error.GeneratedParkRequired,
         else => null,
     };
     const data = s.catalog.?.data();
@@ -91,7 +96,8 @@ fn quote(s: *const Simulation, action: Action) !?economy.Line {
         .build => |req| .{ .category = .construction, .amount = economy.buildCost(data, table, try @import("building_records.zig").typeIndex(data, req.type)) },
         .relocate => |req| .{ .category = .construction, .amount = economy.moveCost(data, (table.get(req.id) orelse return error.NoSuchBuilding).kind) },
         .demolish => |id| .{ .category = .refunds, .amount = economy.refund(data, table, id) },
-        .hatch => |req| .{ .category = .incubation, .amount = (data.speciesById(req.species) orelse return error.UnknownSpecies).cost },
+        .sell_hatchling => |req| .{ .category = .sales, .amount = economy.salePrice(data, (data.speciesById(req.species) orelse return error.UnknownSpecies).cost) },
+        inline .hatch, .incubate => |req| .{ .category = .incubation, .amount = (data.speciesById(req.species) orelse return error.UnknownSpecies).cost },
         .sell => |h| .{ .category = .sales, .amount = try economy.sale(s, h) },
         .grant => |amount| .{ .category = .grants, .amount = amount },
         .borrow => |amount| .{ .category = .borrowed, .amount = amount },
@@ -148,9 +154,20 @@ fn apply(s: *Simulation, record: Queue.Record) !void {
             event.kind = .demolished;
             event.value = id;
         },
-        .hatch => |r| {
+        inline .hatch, .incubate => |r, tag| {
             event.kind = .incubating;
-            event.value = try construction.incubate(s, r);
+            event.value = try construction.incubate(s, r.species, if (tag == .hatch) .{ .x = r.x, .z = r.z } else null);
+            event.detail = s.catalog.?.data().speciesById(r.species).?.id;
+        },
+        .release_hatchling => |r| {
+            event.kind = .hatchling_released;
+            event.subject = try construction.takeReady(s, r.species, .{ .x = r.x, .z = r.z });
+            event.detail = s.catalog.?.data().speciesById(r.species).?.id;
+        },
+        .sell_hatchling => |r| {
+            _ = try construction.takeReady(s, r.species, null);
+            event.kind = .sold;
+            event.value = @intCast(payment.?.amount);
             event.detail = s.catalog.?.data().speciesById(r.species).?.id;
         },
         .staff => |req| {

@@ -9,6 +9,8 @@ pub const chase = 32.0;
 pub const hunt_rest = 45.0;
 pub const ceiling = 1500;
 
+pub const eggs_per_hatchery = 2;
+
 pub const base_cap = 1.5;
 pub const cap_per_wow = 1.4;
 pub const base_rate = 0.004;

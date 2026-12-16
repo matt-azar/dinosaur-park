@@ -33,6 +33,37 @@ cmp "$tmp/full" "$tmp/split"
 "$exe" buildings "$tmp/park" >"$tmp/inspector"
 grep -F 'count=12 open=true next_id=13 gates=1600,-1 feeder_sides=4' "$tmp/inspector"
 grep -F 'type=restroom' "$tmp/inspector" | grep -F 'connected=true'
+# Research.gd gives a hatchery two slots. A paid hatchling can wait
+# through a save, a blocked release and another incubation for free.
+cat >"$tmp/nursery.json" <<'JSON'
+[
+  {"tick":1000,"action":{"incubate":{"species":"edmontosaurus"}}},
+  {"tick":1000,"action":{"incubate":{"species":"edmontosaurus"}}},
+  {"tick":1000,"action":{"incubate":{"species":"edmontosaurus"}}},
+  {"tick":1450,"action":{"release_hatchling":{"species":"edmontosaurus","x":0,"z":0}}},
+  {"tick":1450,"action":{"incubate":{"species":"thescelosaurus"}}},
+  {"tick":1451,"action":{"release_hatchling":{"species":"edmontosaurus","x":74,"z":38}}},
+  {"tick":1452,"action":{"sell_hatchling":{"species":"edmontosaurus"}}},
+  {"tick":1452,"action":{"sell_hatchling":{"species":"edmontosaurus"}}}
+]
+JSON
+"$exe" commands "$tmp/park" "$tmp/nursery.json" 453 --save "$tmp/direct" >"$tmp/log"
+"$exe" commands "$tmp/park" "$tmp/nursery.json" 1 --save "$tmp/pair" >"$tmp/again"
+"$exe" events "$tmp/pair" 449 --save "$tmp/waiting" >>"$tmp/again"
+"$exe" buildings "$tmp/waiting" >"$tmp/inspector"
+grep -Fx 'READY species=edmontosaurus count=2' "$tmp/inspector"
+grep -F 'egg=thescelosaurus hatch=1900 target=deferred' "$tmp/inspector"
+"$exe" events "$tmp/waiting" 3 --save "$tmp/reloaded" >>"$tmp/again"
+cmp "$tmp/direct" "$tmp/reloaded"
+cmp "$tmp/log" "$tmp/again"
+[[ $(grep -c '"kind":"rejected"' "$tmp/log") == 3 ]]
+grep -F 'HatcheryBusy' "$tmp/log"
+grep -F 'NoHatchlingReady' "$tmp/log"
+grep -F '"kind":"hatchling_released"' "$tmp/log"
+[[ $(grep -c '"detail":"incubation"' "$tmp/log") == 3 ]]
+[[ $(grep -c '"value":600,"detail":"sales"' "$tmp/log") == 1 ]]
+"$exe" verify "$tmp/reloaded" | grep -F 'dinosaurs=3'
+
 cat >"$tmp/change" <<'JSON'
 [
   {"tick":1000,"action":{"open":false}},

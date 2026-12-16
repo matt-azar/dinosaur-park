@@ -20,6 +20,8 @@ pub const Kind = enum {
     relocated,
     demolished,
     incubating,
+    hatchling_ready,
+    hatchling_released,
     hatched,
     hatch_failed,
     park_opened,
