@@ -528,13 +528,13 @@ pub const MapKernel = struct {
     /// cell weighing 1 and any other `off_road` (as `AStarGrid2D.get_id_path`
     /// on the vehicles' grid gave it).
     pub fn vehiclePath(self: *MapKernel, from: i64, to: i64, off_road: i64) Longs {
-        route.find(self.map(), &self.search, .vehicle, from, to, @intCast(std.math.clamp(off_road, 1, 1000)), &self.way);
+        route.find(self.map(), &self.search, .vehicle, from, to, @intCast(std.math.clamp(off_road, 1, route.OFF_ROAD_MAX)), &self.way);
         return self.wayOut();
     }
     /// ParkMap.vehicle_route's cells for a bus (`fences` true): the same, but
     /// never across a fence.
     pub fn busPath(self: *MapKernel, from: i64, to: i64, off_road: i64) Longs {
-        route.find(self.map(), &self.search, .bus, from, to, @intCast(std.math.clamp(off_road, 1, 1000)), &self.way);
+        route.find(self.map(), &self.search, .bus, from, to, @intCast(std.math.clamp(off_road, 1, route.OFF_ROAD_MAX)), &self.way);
         return self.wayOut();
     }
     /// The steps open to a dinosaur from a cell, a bit a neighbor (1 east,
@@ -557,7 +557,7 @@ pub const MapKernel = struct {
     /// What a route of cells costs by the search's rules (`vehicle` 0: a
     /// dinosaur's), -1 if it is not a run of neighbors. For tests.
     pub fn routeCost(self: *MapKernel, cells: *const Longs, vehicle: i64, off_road: i64) f64 {
-        const w: u32 = @intCast(std.math.clamp(off_road, 1, 1000));
+        const w: u32 = @intCast(std.math.clamp(off_road, 1, route.OFF_ROAD_MAX));
         return if (vehicle != 0) route.cost(self.map(), .vehicle, cells.items(), w) else route.cost(self.map(), .dinosaur, cells.items(), 1);
     }
     /// Cells the last search looked at, for measuring.

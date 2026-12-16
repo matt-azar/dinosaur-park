@@ -60,6 +60,8 @@ pub const SOUTH_WEST: u8 = 32;
 pub const NORTH_EAST: u8 = 64;
 pub const NORTH_WEST: u8 = 128;
 
+pub const OFF_ROAD_MAX: u32 = 1000;
+
 const CLOSED: u8 = 0x80;
 /// "No road anywhere": further than any cell is from another (and room to add 1).
 const FAR_NONE: u16 = 30000;
