@@ -640,7 +640,7 @@ func _line_cells(a: Vector2i, b: Vector2i) -> Array[Vector2i]:
 
 
 ## The cells a drag of a line tool covers: the line, widened for a path to
-## `path_width` cells and for a road to three (a square of that size at
+## `path_width` cells and for a road to `ROAD_WIDTH` (a square of that size at
 ## every step, so corners fill in). A road is two lanes, 8 m: each lane is
 ## two cells, and a bus is 2.8 m across. A road only goes down in whole pieces
 ## (`_road_cells`), so it is never narrower than that.

@@ -220,7 +220,7 @@ func _measure(before: Exhibit) -> void:
 	front = 0
 	ride_front = 0.0
 	# Riders watch too: road counts once buses run a route, track once there
-	# is a tour station. A road is three cells wide and only the tour's line
+	# is a tour station. A road is four cells wide and only the tour's line
 	# is counted, so a cell of either is worth ROAD_FRONT / TRACK_FRONT.
 	var buses: bool = Game.staff != null and Game.staff.bus_route.size() >= 2
 	var tours := false
