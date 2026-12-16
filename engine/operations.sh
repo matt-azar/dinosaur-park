@@ -20,8 +20,16 @@ plan=$here/examples/dispatch.json
 "$exe" commands "$tmp/start" "$plan" 17461 --threads 1 --save "$tmp/end" >"$tmp/full"
 "$exe" commands "$tmp/start" "$plan" 350 --threads 1 --save "$tmp/1450" >"$tmp/both"
 # Maintenance, care, ambulance, bus, safari and shift changes.
+# Guest choices change with the catalog. Interrupt a real departure.
+ride=$(python3 - "$tmp/full" <<'PY'
+import json, sys
+with open(sys.argv[1]) as log:
+    print(next(e["tick"] + 1 for e in map(json.loads, log)
+               if e["kind"] == "tour_started" and 2890 <= e["tick"] < 7300))
+PY
+)
 last=1450
-for tick in 1590 2310 2890 3320 7301 18561; do
+for tick in 1590 2310 2890 "$ride" 7301 18561; do
     "$exe" verify "$tmp/$last" | grep -F 'checkpoint round trip'
     "$exe" operations "$tmp/$last" >"$tmp/$last.work"
     "$exe" events "$tmp/$last" $((tick - last)) --threads 8 --save "$tmp/$tick" >>"$tmp/both"
@@ -44,20 +52,21 @@ echo '[{"tick":2890,"action":{"demolish":32}}]' >"$tmp/stop"
 
 # Change the price after boarding, then break the track. Reimburse the
 # original fare in full, including when loading just after the edit.
-cat >"$tmp/cut" <<'JSON'
+"$exe" prices "$tmp/$ride" >"$tmp/prices"
+cat >"$tmp/cut" <<JSON
 [
-  {"tick":3320,"action":{"price":{"key":"tour_station","value":55}}},
-  {"tick":3320,"action":{"edit":[{"tool":"remove_track","x":44,"z":50}]}}
+  {"tick":$ride,"action":{"price":{"key":"tour_station","value":55}}},
+  {"tick":$ride,"action":{"edit":[{"tool":"remove_track","x":44,"z":50}]}}
 ]
 JSON
-"$exe" visitors "$tmp/3320" >"$tmp/onboard"
-"$exe" commands "$tmp/3320" "$tmp/cut" 0 --save "$tmp/cut-mid" >"$tmp/tour"
+"$exe" visitors "$tmp/$ride" >"$tmp/onboard"
+"$exe" commands "$tmp/$ride" "$tmp/cut" 0 --save "$tmp/cut-mid" >"$tmp/tour"
 "$exe" verify "$tmp/cut-mid" | grep -F 'checkpoint round trip'
 "$exe" events "$tmp/cut-mid" 1 --save "$tmp/cut-end" >>"$tmp/tour"
 "$exe" verify "$tmp/cut-end" | grep -F 'checkpoint round trip'
 "$exe" visitors "$tmp/cut-end" >"$tmp/back"
 "$exe" finance "$tmp/cut-end" >"$tmp/refunds"
-python3 - "$tmp" <<'PY'
+python3 - "$tmp" "$ride" <<'PY'
 import json
 from pathlib import Path
 import sys
@@ -102,19 +111,22 @@ assert seats("2310.work", "medic") == 2
 aboard = seats("2890.work", "bus")
 assert aboard > 0 and seats("no-bus", "bus") == 0
 assert sum(e["value"] for e in buses if e["kind"] == "alighted" and e["detail"] == "interrupted") == aboard
-party = next(p for p in rows("onboard", "PARTY") if p["phase"] == "riding" and p["service"] == "tour")
-returned = next(p for p in rows("back", "PARTY") if p["id"] == party["id"])
-fare = 40 * int(party["size"])
-assert seats("3320.work", "tour") == int(party["size"]) > 0
-assert [e["value"] for e in tours if e["kind"] == "tour_refunded"] == [fare]
-assert int(returned["purse"]) - int(party["purse"]) == fare
+riders = [p for p in rows("onboard", "PARTY") if p["phase"] == "riding" and p["service"] == "tour"]
+price = int(next(p["value"] for p in rows("prices", "PRICE") if p["key"] == "tour_station"))
+assert seats(sys.argv[2] + ".work", "tour") == sum(int(p["size"]) for p in riders) > 0
+returned = {p["id"]: p for p in rows("back", "PARTY")}
+fares = [price * int(p["size"]) for p in riders]
+assert sorted(e["value"] for e in tours if e["kind"] == "tour_refunded") == sorted(fares)
+for p, amount in zip(riders, fares):
+    assert int(returned[p["id"]]["purse"]) - int(p["purse"]) == amount
+fare = sum(fares)
 assert -int(next(rows("refunds", "LIFETIME"))["compensation"]) == fare
 print(f'PASS operations shifts={totals["changes"]} tours={totals["tours"]} boardings={totals["boardings"]} jobs={len(orders)} refund={fare}')
 PY
 if [[ -n $viewer ]]; then
     "$viewer" --staff-test "$tmp/2310" --save "$tmp/staff"
     cmp "$tmp/2310" "$tmp/staff"
-    "$viewer" --visitors-test "$tmp/3320" --save "$tmp/passengers"
-    cmp "$tmp/3320" "$tmp/passengers"
+    "$viewer" --visitors-test "$tmp/$ride" --save "$tmp/passengers"
+    cmp "$tmp/$ride" "$tmp/passengers"
 fi
 echo 'PASS staffed park and interrupted journeys'

@@ -1708,6 +1708,8 @@ const Scene = struct {
         const summary = self.session.summary();
         const workers = self.world.population.?.registry.count(.staff);
         if (!self.world.buildings.open or summary.guests == 0 or summary.animals == 0 or workers == 0) return error.StarterFailed;
+        // The staffed park inherits the same shipping prices as a new island.
+        if (self.world.economy.?.prices.modified()) return error.StarterPriceOverride;
         try self.pressButton(.{ .key = 'f' });
         try self.draw(true);
         if (self.finances == null) return error.FinanceFailed;
