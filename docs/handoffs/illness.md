@@ -1,12 +1,13 @@
 # Item-49 · One way to make an animal sick
-Status: open
+Status: done
 
 Codex@dellpc · 2026-12-15
 
 ## Done
 
 - 0021f74 claimed item-49.
-- 108a704 consolidated the illness guard, state change and notices in `Events.start_illness`, removed `Dinosaur.make_sick` and updated the park notes.
+- a18a676 consolidated the illness guard, state change and notices in `Events.start_illness`, removed `Dinosaur.make_sick` and updated the park notes.
+- 0dcb5ba recorded the focused checks and released the implementation files.
 
 ## Measured
 
@@ -31,7 +32,8 @@ All callers already used `Events.start_illness`. Kept the filter before the rand
 - `godot --headless --path . --import` passed.
 - `tools/test/run_all.sh -q -j 3` passed 18/18 before and after.
 - `tools/test/run_all.sh -j 3 -k 'managertest|busfencetest|garagetest|jobtest|stafftest|animaltest'` passed 6/6. No staff and no gate both triggered warnings. A reachable illness stayed quiet and a ranger took the job after eight frames. Treatment followed 54 game seconds after a gate opened the route.
+- `flock ~/.cache/dinopark-agents/suite.lock tools/test/run_all.sh -j 4` passed 127/127 in 9 min 27 s after rebasing onto 7adc747.
 
 ## Left
 
-Run the whole suite.
+None.
