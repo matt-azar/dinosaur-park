@@ -227,7 +227,7 @@ State: claimed 2026-12-16 · Codex@dellpc
 Complete the guests, exhibits and marketing rows in engine/visitor*, economy and feedback. Measure a paid starter park with and without a campaign and verify the reported guest reasons and ledger. Record in engine-demand.md. See [the feature inventory](../engine-parity.md).
 
 ### item-90 · engine: paleontology and engineering
-State: open (carry on from [engine-research.md](engine-research.md), viewer panels deferred)
+State: claimed 2026-12-16 · Codex@dellpc
 
 Implement the research row using the catalog, hatchery, commands and lab panels. Prove a dig through to hatching and simultaneous development survive reload. Record in engine-research.md. See [the feature inventory](../engine-parity.md).
 
