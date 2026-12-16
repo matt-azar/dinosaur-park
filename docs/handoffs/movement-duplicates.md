@@ -6,7 +6,12 @@ Codex@mjapc · 2026-12-16 UTC
 ## Done
 
 - `0fec08ec` claimed pool-7.
-- `60bf12fe` shared the fence-only reach test for strikes from water and the flank limit for vehicles, dinosaurs and the vehicle probe.
+- `1f64f4d5` shared the fence-only reach test for strikes from water and the flank limit for vehicles, dinosaurs and the vehicle probe.
+- `6688f1fe` recorded the first checks and released the vehicle probe.
+- `45fa5332` seeded the swimming and ambush test scenarios independently of the demo day.
+- `80525b0d` restricted viewtest to its tower and dome. A guest shopping afterward had added an unfinished third excitement reading.
+- `cc7c60e9` fixed a script error in medtest. Dave now skips weak-score advice if the current scores are all perfect while the smoothed mark catches up.
+- `db597ac1` seeded the shift test for a spontaneous outing alongside the scripted food stop.
 
 ## Measured
 
@@ -21,11 +26,13 @@ TICKS 4000 browsed=0 dead=0 died=0 habits=2199483826 staff=2,2,1,0,2,2,2,0,0,1 g
 
 - Reused the existing reach argument on `Dinosaur.clear_ground_to`. The bank region check remains in the ambush code.
 - Kept the probe's independent rectangle measurement, including its original bumper treatment.
+- The first full run passed 124/128. I reproduced all four failures on eac0a68f without the native merge and fixed them separately under rule 4. The scenarios keep their assertions and deadlines. Seeds 5001, 5002 and 5003 cover fishing, ambush and shifts respectively. The shift test saw three spontaneous outings.
 
 ## Tests
 
 - Before changes, `tools/setup.sh` and `tools/test/run_all.sh -q -j 3` passed (18/18).
 - First stage import passed with Godot 4.7. With `FAST=1 NO_BUILD=1` on the unchanged library, `tools/test/run_all.sh -q -j 3` passed (18/18) and `-k 'swimprey|busfencetest|containtest'` passed (4/4).
+- After integrating item-23 and the four fixes, setup and import passed, then the quick tier (18/18) and `FAST=1 NO_BUILD=1 tools/test/run_all.sh -j 3 -k 'dinotest|medtest|shifttest|viewtest|managertest|sighttest|containtest|tickreserve'` (8/8).
 
 ## Left
 
