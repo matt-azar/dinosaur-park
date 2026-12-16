@@ -1292,7 +1292,7 @@ pub const Map = struct {
         if (shapes.len > BODY_SHAPES) return 0.0;
         const dx = x1 - x0;
         const dz = z1 - z0;
-        const turn = @abs(wrapPi(h1 - h0));
+        const turn = wrapPi(h1 - h0);
         const moved = @sqrt(dx * dx + dz * dz);
         const open = fences.n == 0 and !fences.full;
         var rigid: [BODY_SHAPES]Shape = undefined;
@@ -1306,7 +1306,7 @@ pub const Map = struct {
         var change: [BODY_SHAPES]f64 = @splat(0.0);
         for (shapes, 0..) |s, i| {
             if (s.most <= 0.0) continue;
-            const ease = @min(@abs(s.angle), BEND_EASE * (moved + turn * s.reach()));
+            const ease = @min(@abs(s.angle), BEND_EASE * (moved + @abs(turn) * s.reach()));
             const way: f64 = if (s.angle < 0.0) -1.0 else 1.0;
             const tries = [_]f64{ -way * ease, 0.0, way * BEND_STEP, -way * BEND_STEP, way * 2.0 * BEND_STEP, -way * 2.0 * BEND_STEP };
             var best: f64 = -1.0;
@@ -1325,6 +1325,14 @@ pub const Map = struct {
             }
             f = @min(f, best);
             change[i] = pick;
+        }
+        // Each part swept at its own sample times. If a joint shortens
+        // the move, the new endpoint can fall between two samples of the
+        // trunk (or the other joint). Check the combined shortened pose.
+        if (f > 0.0 and f < 1.0 and shapes.len > 1 and nr < shapes.len) {
+            var bends: [BODY_SHAPES]f64 = undefined;
+            for (shapes, 0..) |s, i| bends[i] = s.angle + change[i] * f;
+            f *= self.sweepAmong(fences, x0, z0, h0, x0 + dx * f, z0 + dz * f, h0 + turn * f, shapes, &bends);
         }
         for (shapes, 0..) |*s, i| s.angle += change[i] * f;
         return f;

@@ -4,7 +4,7 @@ extends Node
 ## The saved Stegosauruses must also eat. Prints FENCESTUCKTEST PASS.
 
 
-enum Trial { WALK, DRINK, REPLAN }
+enum Trial { WALK, DRINK, REPLAN, FLEE }
 
 var _frames := 0
 var failures: Array[String] = []
@@ -165,6 +165,13 @@ func _saved(pen: Rect2i) -> void:
 			"hunger": 1.0, "thirst": 0.291852})
 	_walk(d, feeder.origin + Vector2i.DOWN, "Stegosaurus #32 reaches the feeder and eats", feeder)
 
+	# With its neck bent toward the bank, a quick forward turn can
+	# pin this animal before its first running stride.
+	d = BuildTool.spawn_dino("stegosaurus", at, 1.0, 0.87027)
+	d.position += Vector3(-0.69710, 0.0, -0.71377)
+	d.load_dict({"heading": -11.98791, "bend": [-0.95660, 0.16894], "build": 1.0, "pace": 1.0})
+	_walk(d, feeder.origin + Vector2i.DOWN, "a fleeing Stegosaurus clears the bend at the pond", null, Trial.FLEE)
+
 	# The same feeder can be approached from a different side.
 	var near := feeder.origin + Vector2i.DOWN
 	d = BuildTool.spawn_dino("stegosaurus", near + Vector2i.DOWN)
@@ -277,6 +284,17 @@ func _turn_and_stop(pen: Rect2i) -> void:
 	d.load_dict({"heading": PI / 2.0, "build": 1.0})
 	_walk(d, goal, "makes room to turn and reaches the east fence")
 
+	# The neck permits half this turn. The trunk was checked at other
+	# fractions of it and just clips the rail at the halfway mark.
+	d = BuildTool.spawn_dino("stegosaurus", Vector2i(pen.get_center().x, pen.end.y - 2), 1.0, 0.791333)
+	d.position.z = pen.end.y * Game.CELL - 2.802537
+	d.load_dict({"heading": -0.3426782, "bend": [-0.9752536, 0.0], "build": 1.0})
+	var clear := _depth(d) <= 0.0
+	var share := d.body_move(0.0, 0.0, d._heading + 0.1535148)
+	var depth := _depth(d)
+	_check(clear and share < 1.0 and depth < 0.00001, "the whole body clears a shortened turn (share %.3f, depth %.7f m)" % [share, depth])
+	d.remove()
+
 	d = BuildTool.spawn_dino("stegosaurus", goal - Vector2i(3, 0))
 	d._heading = PI / 2.0
 	d.state = Dinosaur.State.RAMPAGE
@@ -320,6 +338,9 @@ func _passage(pen: Rect2i) -> void:
 		var d := BuildTool.spawn_dino(species, start)
 		d._heading = PI / 2.0
 		_walk(d, goal, "%s turns through a single opening while replanning" % species, null, Trial.REPLAN)
+		d = BuildTool.spawn_dino(species, start)
+		d._heading = -PI / 2.0
+		_walk(d, goal, "%s runs through a single opening from a standing start facing away" % species, null, Trial.FLEE)
 
 
 func _depth(d: Dinosaur) -> float:
@@ -333,7 +354,9 @@ func _walk(d: Dinosaur, goal: Vector2i, label: String, feeder: Building = null, 
 	var map := Game.map
 	d.rotation.y = d._heading
 	Animals.refresh()
-	d.state = Dinosaur.State.WANDER
+	var running := trial == Trial.FLEE
+	d.state = Dinosaur.State.FLEE if running else Dinosaur.State.WANDER
+	var speed: float = d._k.dget(d.row, Animals.D_RUN if running else Animals.D_WALK)
 	var drink := trial == Trial.DRINK
 	var planned: bool
 	if drink:
@@ -364,7 +387,7 @@ func _walk(d: Dinosaur, goal: Vector2i, label: String, feeder: Building = null, 
 		var now := Vector2(d.position.x, d.position.z)
 		stride = maxf(stride, now.distance_to(pos))
 		pos = now
-		if stride > float(d.data["walk_speed"]) * Sim.TICK + 0.001 or not dry or depth > 0.01 or d.blocked_n > 0 or d.dead or d.state == Dinosaur.State.IDLE:
+		if stride > speed * Sim.TICK + 0.001 or not dry or depth > 0.01 or d.blocked_n > 0 or d.dead or d.state == Dinosaur.State.IDLE:
 			break
 		if d._route.is_empty() and (feeder == null or d.hunger < 0.25) and (not drink or d.thirst < 0.25):
 			arrived = here == goal
@@ -373,7 +396,7 @@ func _walk(d: Dinosaur, goal: Vector2i, label: String, feeder: Building = null, 
 			break
 		# A chase refreshes the path every 0.7 s, even if its target
 		# stayed in the same cell while it was turning.
-		if trial == Trial.REPLAN:
+		if trial == Trial.REPLAN or running:
 			repath -= Sim.TICK
 			if repath <= 0.0:
 				repath = 0.7

@@ -2500,12 +2500,13 @@ pub const Animals = struct {
                     return blocked(d, g, what);
                 }
 
-                // A steering direction that fits at the middle may put
-                // either end of the body through a rail. Look ahead to the
-                // next cell. If steering around other animals has kept us
-                // here for a half turn, give the route priority as well.
-                const constrained = near and !plan.active() and (opening or d.held >= PI / agility or
-                    (!chase and g.m.depthAmong(&fences, d.w0x, d.w0z, ax, az, body) > 0));
+                // Turning forward toward a point behind us can carry
+                // the feet out of a narrow lane. Check the whole move
+                // before committing, even at a run. If steering around
+                // other animals has kept us here for a half turn, give
+                // the route priority as well.
+                const constrained = near and !plan.active() and (opening or @abs(diff) > PI / 2.0 or
+                    d.held >= PI / agility or g.m.depthAmong(&fences, d.w0x, d.w0z, ax, az, body) > 0);
                 if (constrained) _ = plan.find(d, g, body, motion);
                 if (plan.active()) {
                     const pops = plan.step(d, g, body, &fences, motion);
