@@ -58,3 +58,12 @@ A further check of item-26 found that sampling every 1.5 m along a route could m
 - `b970c25c` moves font loading to theme creation. An empty-cache run of `tools/setup.sh` imported on its first pass and `menutest` found both fonts.
 - `60e28f71` uses the original bridge center and protects fenced expansions. `532ce6c8` checks five recorded digests for 1,500 routes and expansion counts.
 - `e264b300` separates cached surveys by island. `782cec29` gives previews their own exhibit scores and visibility. The seven focused animal, swimming, advice, scrolling, exhibit and sight tests passed, including 317 Ask Dave checks. The quick tier passed 18/18.
+- `8edcfe33` removes the fixed revenue promise and checks reverse motion at half walk speed in addition to the older clip speed. The manager, rig and pose tests passed.
+- `ce23fd60` compares cached route masks with direct evaluation over both edited and unedited showcase runs. [Item-30](zig-todo.md#done) retains direct evaluation.
+
+### Independent review of the guest ports at `28e7c3b2` and `a58f2770` in the integrated tree
+
+- `28e7c3b2` preserves the three saved dinosaur watch totals. Hidden cells remain transient. Removed rows are excluded and new rows clear prior watch data. The spatial query sorts candidates back into park order before scoring, breaking ties and recording memories.
+- `a58f2770` applies budgets in row order after workers finish. Deferred thoughts retain elapsed time and pending litter events. New guest rows reset opening, pose and line state. Boarding, demolition and party changes update queue ranks before the batch draw.
+
+No actionable save, lifecycle or determinism regression found in the diffs, callers and reference tests. This was a static review. No game runs were repeated.

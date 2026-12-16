@@ -159,6 +159,53 @@ How much faster a loop is there, 400 made-up guests, one thread: `needs` 280 µs
 
 ## Measurements
 
+### Guest views and placement, December 16
+
+Codex@cloud-a883 compared `fb943010`, the sight and watch port in `28e7c3b2`, and the placement and budget changes in `a58f2770`. The original showcase with `--preset=1 --crowd=350 --ticks=1500`, and again with `--rowsum`, matched byte for byte at all three stages. The row result was
+
+```text
+TICKS 1500 rows guests=351 76cd9f9b animals=-45aacd410a9d2432 dinos=30 stock=26 money=999793
+```
+
+Godot 4.7, Zig 0.17.1 ReleaseFast, Linux cloud CPU. At fixed 60 fps with `--showcase --preset=1 --crowd=350 --threads=1 --framecost=1500`, timings varied widely with concurrent work. The second round reversed build order. These measurements cannot establish a frame-rate gain.
+
+| Uninstrumented, ms per frame | Baseline | Sight and watch | Both ports |
+|---|---:|---:|---:|
+| Guests | 3.13 / 1.97 | 1.48 / 1.82 | 1.66 / 3.41 |
+| All systems | 10.32 / 6.80 | 4.77 / 5.84 | 5.42 / 10.74 |
+
+Two runs of `tools/profile/instrument.py` on copies with `--threads=1 --framecost=1500` used one pinned CPU. The second round ran the builds in reverse order. Each saw 11 thoughts per frame. Times are milliseconds per frame after warmup.
+
+| Profile | Before, runs 1 and 2 | After, runs 1 and 2 |
+| --- | --- | --- |
+| `_think` own | 0.986, 1.375 | 0.881, 0.826 |
+| `_think` including calls | 1.407, 1.911 | 1.948, 1.758 |
+| `_view_animals` including calls | part of `_think` | 0.758, 0.661 |
+| `_update_happiness` | 0.170, 0.220 | 0.219, 0.195 |
+| `_passing` | 0.060, 0.087 | 0.090, 0.075 |
+
+The new helper accounts for part of the drop in `_think`'s own time. Inclusive time rose in the first pair and fell in the second. The port removes about 16 calls to `watched` per frame and leaves 0.2 of the former 16.2 `sight_point` calls. Refreshing all 30 displays for each frame's share raised `wow` calls from 17.2 to 30.8 and `spectacle` from 10.0 to 30.9. These shared-host runs do not establish a speedup.
+
+Each cell gives two runs in milliseconds per frame at `--threads=1 --framecost=1500`, once in each order. `tools/profile/instrument.py` measured the functions in a separate copy on core 2, including the calls each function makes.
+
+| Measure | Pool-5 | Pool-5 and pool-6 |
+|---|---:|---:|
+| `sim_tick` | 0.773 / 0.811 | 0.594 / 0.798 |
+| `draw_frame` | 0.343 / 0.313 | 0.273 / 0.282 |
+| `_queue_thoughts` | 0.037 / 0.026 | 0.025 / 0.029 |
+| `_finish_steps` | 0.224 / 0.244 | 0.178 / 0.222 |
+| `place` | 0.041 / 0.031 | in kernel |
+| `_pose_chosen` | 0.002 / 0.002 | in kernel |
+| `flush_lines` | — | 0.002 / 0.003 |
+| `watch_targets` | — | 0.034 / 0.035 |
+
+Both passes removed 7.9 `Crowd.place` calls per frame. The instrumented draw took 0.031–0.070 ms less per frame. Guest tick times overlap across runs on the shared cloud machine.
+
+In the guest reference test, 400 guests over 200 frames needed 377 pose selections and 1,550 placements. Both kinds of request now stay in the kernel. All 200 lists of guests still needing script drawing matched. The largest difference in the tested draw rows was 6.69 × 10⁻¹⁴ or less.
+
+
+The 400-guest placement reference saw 377 pose choices and 1,550 placements leave the script over 200 frames. All 200 remaining response lists matched. Check a local Medium showcase before interpreting movement in GPU frame time.
+
 Cloud container (4 cores, about 1.5 times slower than the one the plan's baseline was measured in), `godot --headless --path . --fixed-fps 60 -- --showcase --crowd=N --framecost=1500`, the `COST guests` line, mean milliseconds a frame at speed 1. One run each: a frame varies by a millisecond or two between runs here.
 
 | Step | 1,000 guests | 5,000 guests |

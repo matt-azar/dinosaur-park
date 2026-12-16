@@ -11,6 +11,8 @@ Codex@cloud-a883 · December 16, 2026. Matt requested implementation of the para
 - The dispatch subagent added an atomic reservation before launch (fdac74ee), idle checks and recovery of untouched tokens. The status pane reads the launch counters. Updated the shared rules for manual starts, watched starts and stale claims.
 - Reviewed 37 original changes at a6621f9a and traced a further 21 with a second reviewer.
 - Deferred HUD font loading until theme creation (b970c25c). Preserved the center of three-wide bridges (60e28f71), pinned the route and expansion digests (532ce6c8), reset water surveys across maps (e264b300) and isolated exhibit previews from the simulation (782cec29).
+- At `2baa842b`, folded ten completed handoffs and twelve backlog rows. The remaining art and animation decisions are linked from the directory index.
+- `8edcfe33` corrects ticket advice and exercises the current backing speed. The manager, rig and pose tests passed.
 
 ## Measured
 
