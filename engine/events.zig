@@ -31,6 +31,7 @@ pub const Kind = enum {
     dismissed,
     handover,
     commute,
+    requested,
     dispatched,
     work_done,
     urgent,

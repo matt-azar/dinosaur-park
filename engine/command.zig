@@ -19,6 +19,7 @@ pub const Action = union(enum) {
     demolish: u32,
     hatch: @import("hatch.zig").Request,
     staff: @import("operations.zig").Staffing,
+    dispatch: @import("operations.zig").Dispatch,
     open: bool,
     price: @import("prices.zig").Set,
     borrow: u32,
@@ -39,7 +40,7 @@ pub const Action = union(enum) {
             .hatch => |r| if (r.species.len == 0 or r.species.len > 128) return error.UnknownSpecies,
             .price => |change| try change.validate(),
             .borrow, .repay => |amount| if (amount == 0) return error.InvalidLoanAmount,
-            .staff, .marker, .open => {},
+            .staff, .dispatch, .marker, .open => {},
         }
     }
 };
@@ -138,6 +139,12 @@ fn apply(s: *Simulation, record: Queue.Record) !void {
             event.kind = .staff_changed;
             event.detail = @tagName(req.role);
             event.value = req.count;
+        },
+        .dispatch => |req| {
+            event.value = try @import("operations.zig").request(s, req);
+            event.kind = .requested;
+            event.detail = @tagName(req.task);
+            event.subject = req.subject;
         },
         .open => |yes| {
             try construction.setOpen(s, yes);

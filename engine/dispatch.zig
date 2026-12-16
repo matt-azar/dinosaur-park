@@ -1,0 +1,403 @@
+//! An incident owns its target and deadline until a crew finishes or time
+//! runs out. A crew may be reassigned after a disruption without losing
+//! the case, duplicating payment or abandoning a family inside a clinic.
+const std = @import("std");
+const park = @import("park");
+const records = @import("operation_records.zig");
+const Actor = records.Actor;
+const Order = records.Order;
+const Role = @import("entities.zig").Role;
+const Simulation = @import("simulation.zig").Simulation;
+const operations = @import("operations.zig");
+const shifts = @import("staff_shifts.zig");
+const walk = @import("staff_walk.zig");
+const travel = @import("vehicle_travel.zig");
+const people = @import("visitor_people.zig");
+const economy = @import("economy.zig");
+const HZ = @import("clock.zig").HZ;
+
+fn team(task: records.Task) ?Role {
+    return switch (task) {
+        .medical => .medic,
+        .security => .security,
+        .repair, .inspect => .maintenance,
+        .care => .ranger,
+        else => null,
+    };
+}
+
+fn charge(s: *Simulation, amount: u32, compensation: bool) !bool {
+    if (amount == 0) return true;
+    const bill = &s.economy.?;
+    const line = economy.Line{ .category = if (compensation) .compensation else .staff_work, .amount = amount };
+    bill.check(line) catch |err| switch (err) {
+        error.InsufficientFunds => return false,
+        else => return err,
+    };
+    bill.record(line, &s.events, s.time.tick, 0);
+    if (compensation) s.ops.stats.compensation += amount else s.ops.stats.work_cost += amount;
+    return true;
+}
+
+fn separation(x: f64, z: f64, other_x: f64, other_z: f64) f64 {
+    const dx = x - other_x;
+    const dz = z - other_z;
+    return @sqrt(dx * dx + dz * dz);
+}
+
+fn patient(s: *Simulation, o: *const Order) ?*@import("visitor_records.zig").Party {
+    return if (o.work.task == .medical) s.visits.party(o.party) else null;
+}
+
+fn target(s: *Simulation, o: *const Order) ?i32 {
+    if (o.work.subject) |h| {
+        const e = s.population.?.registry.get(h) orelse return null;
+        if (h.kind == .dinosaur and s.population.?.herd.kernel.dinoRow(h.index).has(park.spatial.DEAD | park.spatial.GONE | park.spatial.CARRIED)) return null;
+        const at = walk.cell(&park.world.get().map, e);
+        return if (at >= 0) at else null;
+    }
+    return o.work.cell;
+}
+
+fn path(s: *Simulation, a: *Actor, to: i32) !bool {
+    const d = &a.duty;
+    const e = s.population.?.registry.get(d.person).?;
+    const m = &park.world.get().map;
+    const from = walk.cell(m, e);
+    if (from < 0 or to < 0 or to >= m.n * m.n) return false;
+    if (d.post.role == .medic or d.post.role == .security) {
+        const graph = &s.visits.graph;
+        graph.search(from, .staff);
+        const goal = graph.nearest(to, 2) orelse return false;
+        const tiles = graph.path(goal) orelse return false;
+        try a.path.set(s.allocator, tiles);
+    } else {
+        var search = @import("routes.zig").Search{};
+        defer search.deinit();
+        const tiles = try search.find(m, .vehicle, from, to, 2);
+        if (tiles.len == 0) return false;
+        // Park clear of the lot or animal. The service point remains
+        // the actual destination of the job, not the truck's bumper.
+        const space: usize = if (to == d.base) 0 else @min(2, tiles.len - 1);
+        try a.path.set(s.allocator, tiles[1 .. tiles.len - space]);
+    }
+    d.motor = .{};
+    d.blocked_since = 0;
+    d.version = s.input.graph_version;
+    e.visible = true;
+    return true;
+}
+
+fn send(s: *Simulation, o: *Order) !void {
+    const role = team(o.work.task) orelse return;
+    const tile = target(s, o) orelse return;
+    const m = &park.world.get().map;
+    const at = walk.center(m, tile);
+    var nearest: ?*Actor = null;
+    var best: f64 = if (o.work.task == .medical) 180 else if (o.work.task == .security) 240 else std.math.inf(f64);
+    for (s.ops.actors.items) |*a| {
+        const d = &a.duty;
+        if (d.post.role != role or d.phase != .idle or d.base < 0 or d.until > s.time.tick or shifts.reliefDue(s, a)) continue;
+        const e = s.population.?.registry.get(d.person).?;
+        const distance = separation(e.x, e.z, at.x, at.z);
+        if (distance < best) {
+            best = distance;
+            nearest = a;
+        }
+    }
+    const a = nearest orelse return;
+    const d = &a.duty;
+    if (!try path(s, a, tile)) {
+        d.until = s.time.tick + 5 * HZ;
+        return;
+    }
+    d.job = o.work;
+    d.job.cell = tile;
+    d.phase = .outbound;
+    o.worker = d.person;
+    s.population.?.registry.get(d.person).?.target = o.work.subject;
+    s.events.emit(.{ .kind = .dispatched, .tick = s.time.tick, .subject = d.person, .value = o.id, .detail = @tagName(d.job.task) });
+}
+
+fn returnHome(s: *Simulation, a: *Actor) !void {
+    const d = &a.duty;
+    d.job = .{};
+    const e = s.population.?.registry.get(d.person).?;
+    e.target = null;
+    a.stop();
+    if (try path(s, a, d.base)) {
+        d.phase = .returning;
+        return;
+    }
+    d.phase = .idle;
+    d.until = s.time.tick + 4 * HZ;
+    @import("staff_roster.zig").parkAt(s, d, e);
+}
+
+fn release(s: *Simulation, o: *Order, success: bool) void {
+    const p = patient(s, o) orelse return;
+    const m = &park.world.get().map;
+    // An interrupted rescue must clear every seat. Drop a stranded family
+    // at the nearest path to the cart, even if the clinic lost access.
+    if (s.population.?.registry.get(p.leader()).?.vehicle != null) {
+        const near = walk.access(m, people.cell(s, p), 8);
+        const fallback = if (m.gate[0] >= 0) m.gate[0] else p.entrance;
+        travel.place(s, p, walk.center(m, if (near >= 0) near else fallback), null);
+    }
+    for (p.people()) |*member| {
+        const row = member.row(&s.visitors);
+        if (success) {
+            member.mood.service(.first_aid);
+            row[park.guests.ENERGY] = 1;
+            row[park.guests.THIRST] = 0;
+        } else {
+            member.mood.refuse(.first_aid);
+        }
+    }
+    @import("visitor_service.zig").idle(s, p, HZ);
+}
+
+fn conclude(s: *Simulation, id: u32, success: bool) !void {
+    try concludeAs(s, id, success, null);
+}
+
+fn concludeAs(s: *Simulation, id: u32, success: bool, guard: ?records.Handle) !void {
+    for (s.ops.orders.items, 0..) |*o, i| {
+        if (o.id != id) continue;
+        const stats = &s.ops.stats;
+        if (success) {
+            const amount: u32 = switch (o.work.task) {
+                .repair => 100,
+                .care => 75,
+                else => 0,
+            };
+            if (!try charge(s, amount, false)) return;
+            switch (o.work.task) {
+                .medical => stats.treated += 1,
+                .security => stats.resolved += 1,
+                .inspect => stats.inspections += 1,
+                .repair => stats.repaired += 1,
+                .care => {
+                    const d = s.population.?.herd.kernel.dinoRow(o.work.subject.?.index);
+                    d.health = @min(1, d.health + 0.45);
+                    d.lame = 0;
+                    stats.care += 1;
+                },
+                else => unreachable,
+            }
+        } else {
+            if (o.urgent()) _ = try charge(s, 1000, true);
+            stats.expired += 1;
+        }
+        release(s, o, success);
+        s.events.emit(.{ .kind = if (success) .work_done else .expired, .tick = s.time.tick, .subject = guard orelse o.worker, .value = o.id, .detail = @tagName(o.work.task) });
+        const h = o.worker;
+        _ = s.ops.orders.orderedRemove(i);
+        if (h) |worker| {
+            const a = s.ops.find(worker).?;
+            if (success) a.duty.finished +|= 1;
+            a.duty.seats = 0;
+            if (a.duty.post.role == .medic and success) idle(s, a) else try returnHome(s, a);
+        }
+        return;
+    }
+}
+
+fn idle(s: *Simulation, a: *Actor) void {
+    a.stop();
+    const d = &a.duty;
+    d.phase = .idle;
+    d.until = s.time.tick + 2 * HZ;
+    d.job = .{};
+    const e = s.population.?.registry.get(d.person).?;
+    e.target = null;
+    @import("staff_roster.zig").parkAt(s, d, e);
+}
+
+fn retry(s: *Simulation, a: *Actor) void {
+    const d = &a.duty;
+    if (s.ops.request(d.job.order)) |o| o.worker = null;
+    s.ops.stats.reroutes += 1;
+    idle(s, a);
+    d.until += 4 * HZ;
+}
+
+fn treat(s: *Simulation, a: *Actor, o: *Order) void {
+    const d = &a.duty;
+    const p = patient(s, o).?;
+    travel.place(s, p, walk.center(&park.world.get().map, d.base), null);
+    people.mode(s, p, park.guests.S_USE, 15, true);
+    d.seats = 0;
+    d.phase = .working;
+    d.until = s.time.tick + 15 * HZ;
+    const vehicle = s.population.?.registry.get(d.person).?;
+    walk.halt(vehicle);
+    vehicle.visible = false;
+}
+
+fn arrive(s: *Simulation, a: *Actor) !void {
+    a.stop();
+    const d = &a.duty;
+    const e = s.population.?.registry.get(d.person).?;
+    walk.halt(e);
+    if (d.job.order == 0) return idle(s, a);
+    const o = s.ops.request(d.job.order) orelse return idle(s, a);
+    if (o.work.task == .medical) {
+        if (o.helped) return treat(s, a, o);
+        const p = patient(s, o).?;
+        o.helped = true;
+        d.phase = .returning;
+        d.seats = p.size;
+        people.mode(s, p, park.guests.S_RIDE, 0, true);
+        travel.carry(s, p, d.person);
+        if (!try path(s, a, d.base)) {
+            return conclude(s, o.id, false);
+        }
+        return;
+    }
+    if (o.work.task == .care) {
+        const tile = target(s, o) orelse return conclude(s, o.id, false);
+        const live = walk.center(&park.world.get().map, tile);
+        if (separation(e.x, e.z, live.x, live.z) > 12) {
+            if (!try path(s, a, tile)) return retry(s, a);
+            d.job.cell = tile;
+            return;
+        }
+    }
+    d.phase = .working;
+    const duration: u32 = switch (o.work.task) {
+        .repair => 12,
+        .care => 10,
+        .security => 8,
+        .inspect => 5,
+        else => unreachable,
+    };
+    d.until = s.time.tick + duration * HZ;
+    o.helped = true;
+}
+
+pub fn tick(s: *Simulation, a: *Actor) !void {
+    const d = &a.duty;
+    switch (d.phase) {
+        .idle => return,
+        .working => {
+            if (s.time.tick >= d.until) try conclude(s, d.job.order, true);
+        },
+        .outbound, .returning => {
+            if (d.version != s.input.graph_version) {
+                if (!try path(s, a, if (d.phase == .returning) d.base else d.job.cell)) {
+                    if (d.seats > 0) return conclude(s, d.job.order, false);
+                    return retry(s, a);
+                }
+            }
+            const outcome = travel.drive(s, a);
+            if (d.seats != 0) {
+                const o = s.ops.request(d.job.order) orelse return error.InvalidDispatch;
+                travel.carry(s, patient(s, o).?, d.person);
+            }
+            switch (outcome) {
+                .arrived => try arrive(s, a),
+                .waiting, .moving => {},
+                .blocked => {
+                    if (d.seats > 0) return conclude(s, d.job.order, false);
+                    retry(s, a);
+                },
+            }
+        },
+        else => return error.InvalidDispatch,
+    }
+}
+
+fn aid(s: *Simulation, o: *Order) void {
+    const h = o.work.subject orelse return;
+    const reg = &s.population.?.registry;
+    const guest = reg.get(h) orelse return;
+    for (s.ops.actors.items) |*worker| {
+        const d = &worker.duty;
+        if (d.post.role != .guard) continue;
+        const e = reg.get(d.person).?;
+        if (!e.visible or separation(e.x, e.z, guest.x, guest.z) > 3.5) continue;
+        o.aided +|= 1;
+        if (o.aided % 2 == 0) o.deadline +|= 1;
+        break;
+    }
+}
+
+// A guard who reaches the incident on foot can calm it without a cart.
+fn guardAtScene(s: *Simulation, o: *const Order) ?records.Handle {
+    for (s.ops.actors.items) |*worker| {
+        const d = &worker.duty;
+        if (d.post.role == .guard and d.phase == .working and d.job.task == .assist and d.job.lot == o.work.lot) return d.person;
+    }
+    return null;
+}
+
+fn issue(s: *Simulation, req: operations.Dispatch) !void {
+    const id = operations.request(s, req) catch |err| switch (err) {
+        error.InvalidDispatch, error.PatientUnavailable, error.AlreadyDispatched, error.BuildingInUse, error.DispatchLimit, error.InaccessibleBuilding => return,
+        else => return err,
+    };
+    s.events.emit(.{ .kind = .urgent, .tick = s.time.tick, .subject = req.subject, .value = id, .detail = @tagName(req.task) });
+}
+
+fn monitor(s: *Simulation) !void {
+    const now = s.time.tick;
+    const data = s.catalog.?.data();
+    const day = data.settings.day_length;
+    const w = park.world.get();
+    if (s.buildings.open and s.visits.count() >= 40) {
+        var incident = w.random(0, 0x7363656e65);
+        for (s.buildings.rows.items) |lot| {
+            const b = lot.definition(data);
+            if (lot.ready > now or (b.serves != .meal and b.kind != .resort)) continue;
+            if (incident.float() < 1 / (4 * day)) try issue(s, .{ .task = .security, .lot = lot.id });
+        }
+    }
+    for (s.visits.parties.items) |*p| {
+        if (p.phase != .walking and p.phase != .choosing and p.phase != .queuing) continue;
+        for (p.people()) |member| {
+            var risk: f64 = if (member.age == .senior) 2 else 1;
+            const row = member.row(&s.visitors);
+            if (row[park.guests.ENERGY] < 0.15 or row[park.guests.THIRST] > 0.9) risk *= 2;
+            var draw = w.random(member.handle.index, 0x656d657267);
+            if (draw.float() < risk / (1200 * day)) {
+                try issue(s, .{ .task = .medical, .subject = member.handle });
+                break;
+            }
+        }
+    }
+    if (now % (15 * HZ) == 0) {
+        const herd = s.population.?.herd.kernel;
+        for (herd.d_live, 0..) |live, i| {
+            if (live == 0) continue;
+            const animal = herd.dinoRow(i);
+            if ((animal.health >= 0.65 and animal.lame < 0.5) or animal.has(park.spatial.DEAD | park.spatial.GONE | park.spatial.CARRIED)) continue;
+            const h = s.population.?.registry.handle(.dinosaur, i) orelse continue;
+            try issue(s, .{ .task = .care, .subject = h });
+        }
+    }
+}
+
+pub fn update(s: *Simulation) !void {
+    const now = s.time.tick;
+    if (now % HZ == 0) try monitor(s);
+    var i: usize = 0;
+    while (i < s.ops.orders.items.len) {
+        const o = &s.ops.orders.items[i];
+        if (o.work.task == .medical and !o.helped) aid(s, o);
+        if (target(s, o) == null or (now >= o.deadline and (!o.urgent() or !o.helped))) {
+            try conclude(s, o.id, false);
+            continue;
+        }
+        if (o.work.task == .security and !o.helped) {
+            if (guardAtScene(s, o)) |h| {
+                if (o.worker) |cart| try returnHome(s, s.ops.find(cart).?);
+                o.worker = null;
+                try concludeAs(s, o.id, true, h);
+                continue;
+            }
+        }
+        if (o.worker == null and (now == o.opened + 1 or now % HZ == 0)) try send(s, o);
+        i += 1;
+    }
+}

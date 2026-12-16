@@ -58,8 +58,10 @@ pub fn request(s: *Simulation, req: Dispatch) !u32 {
                 if (!(b.kind == .resort or b.serves == .meal)) return error.InvalidDispatch;
                 limit = 45 * HZ;
             }
-            if (req.task == .repair and (s.visits.activeAt(e.id) or b.kind == .entrance or b.kind == .hq or
-                b.kind == .bus_depot or b.kind == .bus_stop or b.kind == .tour)) return error.BuildingInUse;
+            if (req.task == .repair) {
+                if (s.visits.activeAt(e.id) or s.ops.held(e.id)) return error.BuildingInUse;
+                if (b.kind == .tour or b.kind == .clinic or (b.serves == null and b.kind != .viewing)) return error.InvalidDispatch;
+            }
             tile = @import("building_site.zig").access(&park.world.get().map, b, e.site);
             if (tile < 0) return error.InaccessibleBuilding;
         },
@@ -112,12 +114,14 @@ pub fn request(s: *Simulation, req: Dispatch) !u32 {
 pub fn before(s: *Simulation) !void {
     try s.visits.graph.ensure(s.allocator, &park.world.get().map, s.input.graph_version);
     try @import("bus_service.zig").tick(s);
+    try @import("dispatch.zig").update(s);
     for (s.ops.actors.items) |*actor| {
         const shifts = @import("staff_shifts.zig");
         if (actor.duty.post.rotates()) try shifts.tick(s, actor);
         if (actor.duty.person.kind == .staff) try @import("staff_duties.zig").tick(s, actor);
         if (actor.duty.post.role == .bus) try @import("bus_driver.zig").tick(s, actor, shifts.reliefDue(s, actor));
         if (actor.duty.post.role == .tour) try @import("vehicle_travel.zig").tour(s, actor);
+        if (actor.duty.person.kind == .vehicle and actor.duty.post.role != .tour and actor.duty.post.role != .bus) try @import("dispatch.zig").tick(s, actor);
     }
 }
 
