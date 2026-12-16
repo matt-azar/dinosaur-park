@@ -163,7 +163,7 @@ Needs: gpu
 Add a reproducible benchmark in engine/view.zig, use real elapsed time, full models, active simulation and the HUD. Report resolution, driver, memory, average fps, slow frames and pictures from a fixed showcase route on dellpc. Check the same build on a real display. Record in engine-benchmark.md. See [the feature inventory](../engine-parity.md).
 
 ### item-98 · engine: daylight sky and distant haze
-State: claimed 2026-12-16 · Codex@dellpc
+State: done 2026-12-16 (last work commit 3ea39d7) · Codex@dellpc
 Needs: gpu
 
 Replace the flat sky in engine/viewer with the painted daylight palette and match distant haze. Inspect before and after from showcase cameras and rerun the live benchmark. Record in engine-sky.md. See [the feature inventory](../engine-parity.md).
@@ -180,7 +180,7 @@ State: open
 Build a slot service around engine/save.zig. Cover the saves row of the inventory, atomic replacement, duplicate names, corrupt inputs and restart. Prove a generated park and continued visitor itinerary survive. Record in engine-slots.md. See [the feature inventory](../engine-parity.md).
 
 ### item-77 · engine: rendering and lighting
-State: waiting on item-98
+State: open
 Suits: Codex
 Needs: gpu (for the frame-rate checks; the work itself runs in the cloud)
 
