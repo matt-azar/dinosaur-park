@@ -57,7 +57,7 @@ The [registry](../engine/entities.zig) uses kind, slot and generation. Guest and
 
 - Guest facility choices, ticketing, purchases and bus scheduling still live in the game. Staff and vehicle positions and links load and persist. Their script controllers do not run in this prototype.
 - Autonomous animals implement common land behavior. Prey searches are local to 240 meters. Pigs flee. Fishing, sustained flight, breeding and attacks on living dinosaurs or visitors are outside this slice. The initial export starts fresh private turns and livestock waypoints and uses the game's pasture reporting threshold. A Zig checkpoint retains the detailed state from then on.
-- The map and scenery stay fixed. The viewer uses procedural geometry, materials and lighting. It reads the real placements and dimensions, approximates parked vehicle headings and does not need the game models. Software Vulkan tests exercise the graphics path. A real display and hardware performance have not been tested in the cloud.
+- The viewer uses procedural geometry, materials and lighting. It reads the real placements and dimensions, approximates parked vehicle headings and does not need the game models. Software Vulkan tests exercise the graphics path. A real display and hardware performance have not been tested in the cloud.
 
 ## December 16 checks
 
@@ -100,3 +100,9 @@ The [pack writer](../engine/pack.zig) walks an explicit selection under a truste
 [The exporter](../engine/data/export.py) reads the declared park settings and game tables in `scripts/game.gd`. It evaluates only the supported literals, vector and color constructors, arithmetic and mode flags. The generated JSON preserves the research and building order. It records vectors as numeric arrays, keyed records as ordered rows with IDs, and dig-site weights as species IDs and weights. The checked-in JSON lets Zig build and run independently.
 
 [Catalog](../engine/catalog.zig) owns the parsed tables and their strings. It validates dimensions, prices, biological ranges, modes, services, inventory, garage extents and dependencies before exposing them. For example, a study needs a reachable source of fossils as well as its explicit prerequisites. The CLI can open the embedded data, a file ending in `.json` or the `engine/data/game.json` entry in a pack. A SHA-256 digest identifies the exact source document. Loading definitions does not by itself run research, missions or story scripts.
+
+## Live landscape editing
+
+[Editor](../engine/edit.zig) restores writable copies of the source layers for a batch, including fence health and gate IDs. A native map by itself holds too little information to reconstruct these. The tools validate the new geometry and the editor rejects changes under visible residents. It publishes a settled replacement with rebuilt scenery, probes and a new graph version. A failed batch leaves the park and its counters untouched. This rebuild works well for committed strokes and scripts. It copies the full map and the viewer uploads a new static mesh on each accepted stroke.
+
+[Route refresh](../engine/edit_routes.zig) clears old travel plans, spent turn reservations and cached paths. A walking guest asks for a new route on the next tick. If an aquatic animal loses its dry home, it looks for the nearest compatible shore and waits if none exists. Actual navigation still checks fences. The viewer and CLI share these edits, and [the integration check](../engine/edit.sh) compares entire checkpoints from both.

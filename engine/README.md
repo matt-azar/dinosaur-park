@@ -128,3 +128,31 @@ engine/run.sh catalog default tech engineering
 ```
 
 Row lookups accept `species`, `building`, `site`, `paleo`, `tech`, `objective` or `rule` and an exact ID. Use a separate file ending in `.json` to check edited values. Refresh the checked-in file after changes to `scripts/game.gd` with `python3 -B engine/data/export.py`. Run `python3 -B engine/data/test_export.py` and `engine/resources.sh --check` to test extraction and compare the embedded, file and packed catalogs. Python is only used for development.
+
+## Edit a running park
+
+In the viewer, use **B** for editing, **L** for the landing and **Tab** or **Backspace** to cycle brushes. Pan the highlighted cell into position, switch fence direction with **R** and apply with **Enter**. Supply `--save NEW_FILE` when launching the viewer to keep your changes on exit. For larger operations the CLI accepts a JSON array.
+
+```bash
+cat > site.json <<'JSON'
+[
+  {"tool":"path","x":64,"z":7,"depth":8},
+  {"tool":"tree","x":62,"z":9},
+  {"tool":"high_fence","x":66,"z":8,"axis":"z","length":6},
+  {"tool":"gate","x":66,"z":10,"axis":"z","length":2}
+]
+JSON
+engine/run.sh edit island.save site.json --save site.save
+engine/run.sh cell site.save 64 7
+engine/edit.sh --viewer
+```
+
+The example starts on the 128-cell island above. Coordinates are zero-based. Rectangles extend from `x,z` toward increasing coordinates, with `width` along X and `depth` along Z. Dimensions default to one. All actions in an array apply together or fail together. Each file can contain up to 4,096 actions and 1 MiB of JSON.
+
+| Tools | Parameters and limits |
+| --- | --- |
+| `raise`, `lower`, `level`, `smooth` | `amount` is a positive height change in meters, an absolute target for level, or a smoothing fraction from above zero to one. The default is one. |
+| `tree`, `giant_tree`, `rock`, `clear` | Clear removes trees and rocks. Rock uses `shape` from 0 to 4 and `size` from 0 to 7. |
+| `path`, `road`, `track`, `bollard` | Roads are four cells wide and tracks two. Add `remove_` to the name to erase. |
+| `bridge_foot`, `bridge_road`, `bridge_track`, `remove_bridge` | Select the span between dry banks. Pedestrian overpasses also need room for stairs. Remove by touching the span. |
+| `fence`, `high_fence`, `remove_fence`, `gate`, `ungate`, `open_gate`, `close_gate` | Use corner coordinates, `axis` of `x` (default) or `z`, and `length` in sections. Manual gate placement needs two sections. |

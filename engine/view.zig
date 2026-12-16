@@ -2,6 +2,8 @@
 const std = @import("std");
 const park = @import("park");
 const sim = @import("simulation.zig");
+const edits = @import("edit.zig");
+const Editor = @import("viewer/edit.zig").Editor;
 const format = @import("format.zig");
 const gpu = @import("viewer/gpu.zig");
 const terrain = @import("viewer/terrain.zig");
@@ -12,7 +14,7 @@ const Mesh = @import("viewer/mesh.zig").Mesh;
 const Orbit = @import("viewer/camera.zig").Orbit;
 const sdl = gpu.sdl;
 const Allocator = std.mem.Allocator;
-const Mode = enum { interactive, check, window_test };
+const Mode = enum { interactive, check, edit_test, window_test };
 
 const Options = struct {
     file: []const u8,
@@ -24,7 +26,11 @@ const Options = struct {
         var opts: Options = .{ .file = undefined };
         var i: usize = 1;
         if (args.len < 2) return error.InvalidArguments;
-        if (std.mem.eql(u8, args[i], "--check")) opts.mode = .check else if (std.mem.eql(u8, args[i], "--window-test")) opts.mode = .window_test;
+        if (std.mem.eql(u8, args[i], "--check")) {
+            opts.mode = .check;
+        } else if (std.mem.eql(u8, args[i], "--edit-test")) {
+            opts.mode = .edit_test;
+        } else if (std.mem.eql(u8, args[i], "--window-test")) opts.mode = .window_test;
         if (opts.mode != .interactive) i += 1;
         if (i >= args.len or std.mem.startsWith(u8, args[i], "--")) return error.InvalidArguments;
         opts.file = args[i];
@@ -48,6 +54,7 @@ const Scene = struct {
     mesh: Mesh,
     renderer: *gpu.Renderer,
     overlay: bool = true,
+    editor: Editor = .{},
     width: u32,
     height: u32,
 
@@ -78,6 +85,7 @@ const Scene = struct {
             info.hunger = @floatCast(d.hunger);
             info.thirst = @floatCast(d.thirst);
         }
+        if (self.editor.active) info.editing = self.editor.selection(&park.world.get().map, self.orbit.target);
         return info;
     }
 
@@ -85,9 +93,26 @@ const Scene = struct {
         self.mesh.clear();
         self.orbit.track(self.world);
         if (actors) try residents.add(&self.mesh, self.world);
+        if (self.editor.active) {
+            const map = &park.world.get().map;
+            try self.editor.selection(map, self.orbit.target).draw(&self.mesh, map);
+        }
         if (self.overlay) try hud.add(&self.mesh, self.width, self.height, self.hudInfo());
         const aspect = @as(f32, @floatFromInt(self.width)) / @as(f32, @floatFromInt(self.height));
         try self.renderer.draw(self.mesh.vertices.items, self.orbit.camera(aspect));
+    }
+
+    fn applyBrush(self: *Scene) !void {
+        const m = &park.world.get().map;
+        const action = self.editor.selection(m, self.orbit.target).action();
+        edits.apply(self.world, &.{action}) catch |err| {
+            self.editor.feedback = .{ .rejected = @errorName(err) };
+            self.overlay = true;
+            return;
+        };
+        try self.load();
+        self.editor.aim(m, &self.orbit);
+        self.editor.feedback = .applied;
     }
 
     fn key(self: *Scene, code: u32) !bool {
@@ -100,9 +125,24 @@ const Scene = struct {
                 w.time.pause();
                 try w.step();
             },
-            sdl.SDLK_TAB => self.orbit.nextAnimal(w),
-            sdl.SDLK_HOME => self.orbit = Orbit.home(w, self.orbit.extent),
-            sdl.SDLK_M => self.orbit.overview(),
+            sdl.SDLK_B => {
+                self.editor.active = !self.editor.active;
+                if (self.editor.active) {
+                    self.overlay = true;
+                    self.orbit.distance = @min(32, self.orbit.distance);
+                    self.orbit.pitch = @max(0.9, self.orbit.pitch);
+                    self.editor.aim(&park.world.get().map, &self.orbit);
+                }
+            },
+            sdl.SDLK_TAB => if (self.editor.active) self.editor.cycle(false) else self.orbit.nextAnimal(w),
+            sdl.SDLK_BACKSPACE => if (self.editor.active) self.editor.cycle(true),
+            sdl.SDLK_R => if (self.editor.active) self.editor.rotate(),
+            sdl.SDLK_L => if (self.editor.active) self.editor.landing(&park.world.get().map, &self.orbit),
+            sdl.SDLK_RETURN, sdl.SDLK_KP_ENTER => if (self.editor.active) try self.applyBrush(),
+            sdl.SDLK_HOME, sdl.SDLK_M => {
+                if (code == sdl.SDLK_HOME) self.orbit = Orbit.home(w, self.orbit.extent) else self.orbit.overview();
+                if (self.editor.active) self.editor.aim(&park.world.get().map, &self.orbit);
+            },
             sdl.SDLK_H => self.overlay = !self.overlay,
             else => {},
         }
@@ -112,6 +152,7 @@ const Scene = struct {
     fn move(self: *Scene, dx: f32, dz: f32) void {
         if (dx == 0 and dz == 0) return;
         self.orbit.pan(dx, dz);
+        if (self.editor.active) return self.editor.aim(&park.world.get().map, &self.orbit);
         const target = &self.orbit.target;
         const m = &park.world.get().map;
         target[1] = @floatCast(@max(m.water_level, m.groundY(target[0], target[2])) + 1.4);
@@ -180,6 +221,51 @@ const Scene = struct {
             if (self.renderer.width != 736 or self.renderer.height != 464 or self.world.time.speed != 4 or self.world.time.paused) return error.WindowCheckFailed;
             std.debug.print("PASS window frames={d} resized={d}x{d}\n", .{ frames, self.width, self.height });
         }
+    }
+
+    /// One path, no ticks. Compare the static terrain with the same camera
+    /// and no overlay before and after exercising the interactive keys.
+    fn editTest(self: *Scene, alloc: Allocator) !void {
+        const map = &park.world.get().map;
+        if (self.world.catalog == null) return error.IslandRequired;
+        const len = @as(usize, self.width) * self.height * 4;
+        const before = try alloc.alloc(u8, len);
+        defer alloc.free(before);
+        const after = try alloc.alloc(u8, len);
+        defer alloc.free(after);
+        _ = try self.key(sdl.SDLK_B);
+        _ = try self.key(sdl.SDLK_L);
+        const selected = self.editor.selection(map, self.orbit.target);
+        if (selected.x != @divFloor(map.n, 2) or selected.z != 7) return error.OffTarget;
+        const at: usize = @intCast(map.n * selected.z + selected.x);
+        if (map.flags[at] & park.map.PATH != 0) return error.LandingAlreadyPaved;
+        const version = self.world.input.graph_version;
+        const time = self.world.time;
+        const orbit = self.orbit;
+
+        self.overlay = false;
+        _ = try self.key(sdl.SDLK_B);
+        try self.draw(false);
+        try self.renderer.readback(before);
+        _ = try self.key(sdl.SDLK_B);
+        self.overlay = false;
+        try self.draw(false);
+        try self.renderer.readback(after);
+        const cursor = changed(before, after);
+        if (cursor < 40) return error.NoCursor;
+
+        _ = try self.key(sdl.SDLK_RETURN);
+        if (self.editor.feedback != .applied or map.flags[at] & park.map.PATH == 0 or
+            self.world.input.graph_version != version + 1 or !std.meta.eql(self.world.time, time)) return error.EditFailed;
+        _ = try self.key(sdl.SDLK_B);
+        self.orbit = orbit;
+        try self.draw(false);
+        try self.renderer.readback(after);
+        const pixels = changed(before, after);
+        if (pixels < 40) return error.StaticMeshUnchanged;
+        std.debug.print("PASS edit x={d} z={d} graph={d} cursor_pixels={d} terrain_pixels={d}\n", .{
+            selected.x, selected.z, self.world.input.graph_version, cursor, pixels,
+        });
     }
 
     /// Read the actual color target. Hold the camera and time still to
@@ -263,7 +349,7 @@ fn run(init: std.process.Init) !void {
     const width: u32 = if (opts.mode == .interactive) 1280 else 800;
     const height: u32 = if (opts.mode == .interactive) 720 else 450;
     const flags = sdl.SDL_WINDOW_VULKAN | sdl.SDL_WINDOW_RESIZABLE | sdl.SDL_WINDOW_HIGH_PIXEL_DENSITY;
-    const window = if (opts.mode == .check) null else sdl.SDL_CreateWindow("Dinosaur Park", @intCast(width), @intCast(height), flags | @as(u64, if (opts.mode == .window_test) sdl.SDL_WINDOW_HIDDEN else 0)) orelse return error.WindowFailed;
+    const window = if (opts.mode == .check or opts.mode == .edit_test) null else sdl.SDL_CreateWindow("Dinosaur Park", @intCast(width), @intCast(height), flags | @as(u64, if (opts.mode == .window_test) sdl.SDL_WINDOW_HIDDEN else 0)) orelse return error.WindowFailed;
     defer if (window) |w| sdl.SDL_DestroyWindow(w);
     var renderer = try gpu.Renderer.init(window, width, height);
     defer renderer.deinit();
@@ -279,7 +365,11 @@ fn run(init: std.process.Init) !void {
     };
     defer scene.mesh.deinit();
     try scene.load();
-    if (window) |w| try scene.play(w, opts.mode) else try scene.check(init.gpa);
+    switch (opts.mode) {
+        .interactive, .window_test => try scene.play(window.?, opts.mode),
+        .check => try scene.check(init.gpa),
+        .edit_test => try scene.editTest(init.gpa),
+    }
     if (opts.save) |path| try world.saveTo(init.gpa, init.io, path);
 }
 
@@ -287,7 +377,7 @@ pub fn main(init: std.process.Init) u8 {
     run(init) catch |err| {
         std.debug.print("park-view: {s}\n", .{@errorName(err)});
         if (err == error.InvalidArguments)
-            std.debug.print("park-view [--check | --window-test] FILE [--threads N] [--save NEW_FILE]\n", .{});
+            std.debug.print("park-view [--check | --edit-test | --window-test] FILE [--threads N] [--save NEW_FILE]\n", .{});
         if (err == error.VideoFailed or err == error.WindowFailed) std.debug.print("{s}\n", .{sdl.SDL_GetError()});
         return 1;
     };

@@ -3,6 +3,7 @@
 const std = @import("std");
 const geo = @import("mesh.zig");
 const font = @import("font.zig");
+const Selection = @import("edit.zig").Selection;
 
 pub const Info = struct {
     guests: usize,
@@ -14,6 +15,7 @@ pub const Info = struct {
     health: f32 = 0,
     hunger: f32 = 0,
     thirst: f32 = 0,
+    editing: ?Selection = null,
 };
 
 const paper = 0xf3e7cb;
@@ -173,8 +175,76 @@ const Hint = struct {
     }
 };
 
+fn reason(buffer: []u8, name: []const u8) []const u8 {
+    var len: usize = 0;
+    for (name) |ch| {
+        if (len + 2 > buffer.len) break;
+        if (len > 0 and std.ascii.isUpper(ch)) {
+            buffer[len] = ' ';
+            len += 1;
+        }
+        buffer[len] = if (std.ascii.isAlphanumeric(ch)) std.ascii.toUpper(ch) else ' ';
+        len += 1;
+    }
+    return buffer[0..len];
+}
+
+fn editPlate(c: Canvas, sel: Selection) !void {
+    const accent: u32 = switch (sel.feedback) {
+        .ready => teal,
+        .applied => jade,
+        .rejected => madder,
+    };
+    // The ground outline can be hidden by canopy. Leave a small fixed sight
+    // at the orbit target as well, with its center clear to show the edit.
+    const cx = @floor(c.width / 2);
+    const cy = @floor(c.height / 2);
+    for ([_]f32{ -11, 4 }) |offset| {
+        try c.rect(cx + offset - 1, cy - 2, 9, 4, accent);
+        try c.rect(cx + offset, cy - 1, 7, 2, paper);
+        try c.rect(cx - 2, cy + offset - 1, 4, 9, accent);
+        try c.rect(cx - 1, cy + offset, 2, 7, paper);
+    }
+
+    var label_buf: [40]u8 = undefined;
+    const axis: []const u8 = if (!sel.brush.edge) "" else if (sel.vertical) " Z" else " X";
+    const label = try std.fmt.bufPrint(&label_buf, "{s}{s}", .{ sel.brush.title, axis });
+    var pos_buf: [24]u8 = undefined;
+    const pos = try std.fmt.bufPrint(&pos_buf, "X{d} Z{d}", .{ sel.x, sel.z });
+    var why: [42]u8 = undefined;
+    const detail = switch (sel.feedback) {
+        .ready => "",
+        .applied => "APPLIED",
+        .rejected => |err| reason(&why, err),
+    };
+    const base = 52 + font.width(label) + font.width(pos);
+    const full = base + 16 + font.width(detail);
+    const more = if (full <= c.width - 2 * margin) detail else if (sel.feedback == .rejected and base + 104 <= c.width - 2 * margin) "BLOCKED" else "";
+    const w = base + if (more.len != 0) 16 + font.width(more) else @as(f32, 0);
+    const x = @floor((c.width - w) / 2);
+    const y = c.height - margin - bar_height - 50;
+    try c.plate(x, y, w, 42);
+    try c.box(x + 10, y + 8, font.width(label) + 18, 26, 5, accent);
+    try c.label(x + 19, y + 14, label, paper);
+    try c.label(x + font.width(label) + 38, y + 14, pos, ink);
+    if (more.len != 0) try c.label(x + base + 2, y + 14, more, accent);
+}
+
 fn hints(c: Canvas, info: Info) !void {
-    const items = [_]Hint{
+    if (info.editing) |brush| {
+        try editPlate(c, brush);
+        return shortcuts(c, [_]Hint{
+            .{ .key = "TAB", .action = "TOOL" },
+            .{ .key = "ENTER", .action = "APPLY" },
+            .{ .key = "R", .action = "TURN", .visible = brush.brush.edge },
+            .{ .key = "L", .action = "LANDING" },
+            .{ .key = "WASD", .action = "PAN" },
+            .{ .key = "SPACE", .action = if (info.paused) "PLAY" else "PAUSE" },
+            .{ .key = "B", .action = "DONE" },
+        });
+    }
+    return shortcuts(c, [_]Hint{
+        .{ .key = "B", .action = "EDIT" },
         .{ .key = "SPACE", .action = if (info.paused) "PLAY" else "PAUSE" },
         .{ .key = ".", .action = "STEP", .visible = info.paused },
         .{ .key = "TAB", .action = if (info.following == null) "FOLLOW" else "NEXT" },
@@ -185,11 +255,13 @@ fn hints(c: Canvas, info: Info) !void {
         .{ .key = "1 2 4", .action = "SPEED" },
         .{ .key = "HOME", .action = "RESET" },
         .{ .key = "H", .action = "HIDE" },
-    };
-    // Always leave room for hiding the overlay. Drop trailing shortcuts on
-    // smaller windows so the remaining keys keep the same readable cap height.
-    const hide = items[items.len - 1];
-    var w = 30 + hide.width();
+    });
+}
+
+// Keep the last shortcut visible even on the smallest windows.
+fn shortcuts(c: Canvas, items: anytype) !void {
+    const last = items[items.len - 1];
+    var w = 30 + last.width();
     var visible: [items.len]Hint = undefined;
     var shown: usize = 0;
     for (items[0 .. items.len - 1]) |h| {
@@ -199,7 +271,7 @@ fn hints(c: Canvas, info: Info) !void {
         visible[shown] = h;
         shown += 1;
     }
-    visible[shown] = hide;
+    visible[shown] = last;
     const y = c.height - margin - bar_height;
     var x = @floor((c.width - w) / 2);
     try c.plate(x, y, w, bar_height);
@@ -217,7 +289,7 @@ pub fn add(mesh: *geo.Mesh, width: u32, height: u32, info: Info) !void {
     if (width < 160 or height < 90) return;
     const w: f32 = @floatFromInt(width);
     const h: f32 = @floatFromInt(height);
-    const scale = if (width < 720 or height < 400) 0.5 else @max(1, @round(@min(w / 640, h / 360)) / 2);
+    const scale = if (info.editing != null and (width < 230 or height < 120)) @as(f32, 0.375) else if (width < 720 or height < 400) 0.5 else @max(1, @round(@min(w / 640, h / 360)) / 2);
     const c: Canvas = .{ .mesh = mesh, .width = w / scale, .height = h / scale };
     var a: [28]u8 = undefined;
     var g: [28]u8 = undefined;
@@ -295,4 +367,40 @@ test "lettering has no zero-length strokes and keeps numerals tabular" {
         try t.expect(prev[0] != font.lift[0]);
     }
     try t.expectEqual(font.width("1111"), font.width("8888"));
+}
+
+test "editing coordinates and error labels stay on the screen" {
+    const t = std.testing;
+    var bytes: [40]u8 = undefined;
+    try t.expectEqualStrings("OCCUPIED BY RESIDENT", reason(&bytes, "OccupiedByResident"));
+    var mesh = geo.Mesh.init(t.allocator);
+    defer mesh.deinit();
+    var info = Info{
+        .guests = 0,
+        .dinos = 0,
+        .tick = 0,
+        .speed = 1,
+        .paused = false,
+        .following = null,
+        .editing = .{
+            .x = 1023,
+            .z = 1023,
+            .brush = .{ .tool = .high_fence, .title = "HIGH FENCE", .edge = true },
+            .vertical = true,
+            .feedback = .ready,
+        },
+    };
+    const sizes = [_][2]u32{ .{ 160, 90 }, .{ 320, 240 }, .{ 800, 450 }, .{ 1280, 720 } };
+    const Feedback = @import("edit.zig").Feedback;
+    for ([_]Feedback{ .ready, .applied, .{ .rejected = "OccupiedByResident" }, .{ .rejected = "Unsupported_Values!123" } }) |status| {
+        info.editing.?.feedback = status;
+        for (sizes) |size| {
+            mesh.clear();
+            try add(&mesh, size[0], size[1], info);
+            try t.expect(mesh.vertices.items.len > 0 and mesh.vertices.items.len % 3 == 0);
+            for (mesh.vertices.items) |v| {
+                try t.expect(@abs(v.pos[0]) <= 1 and @abs(v.pos[1]) <= 1);
+            }
+        }
+    }
 }

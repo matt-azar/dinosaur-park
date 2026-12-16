@@ -7,4 +7,5 @@ test {
     _ = @import("viewer/landmarks.zig");
     _ = @import("viewer/residents.zig");
     _ = @import("viewer/hud.zig");
+    _ = @import("viewer/edit.zig");
 }
