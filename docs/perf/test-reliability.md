@@ -37,3 +37,9 @@ Crowded means in ms, keyed to the handoff commits. The four-worker reports inclu
 
 - The launcher hardware fixture now supplies the same native library entries as the host, including on the case that hides `xrandr`. Its stand-ins run without a GPU. `tools/test/play_gpu_test.sh` passed.
 - Two Linux ReleaseSafe builds produced different exact digests (`9f62193df340` and `3beb676dfb9e`). The differences were anonymous Zig symbols. Both gave `4e78a29d99dc` after stripping private copies. [Comparing runs](../testing-flags.md#comparing-runs) describes the distinction. The additional verification test passes and detects mid-run replacement.
+
+### Measuring time stuck at a fence
+
+`aacc6827` counts ticks on which a dinosaur has somewhere to go. The probe used to add idle time after detecting an episode. A dinosaur attempting to move for 16 seconds and resting for 45 could therefore fail the one-minute check. An animal waiting for a ranger without a route is also stationary by design. A new destination at the same position still counts toward the same episode.
+
+The limit is unchanged. At 15 Hz the 899th active tick is below 60 seconds and the 900th fails. `--demo --fencestucktest` checks both boundaries as well as 240 active ticks followed by an idle pause and a treatment wait. `--showcase --speed=4 --nodraw --dinostucktest=7500` exercises the live park.

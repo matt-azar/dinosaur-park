@@ -13,6 +13,7 @@ Codex@cloud-a883 · December 16, 2026. Matt requested implementation of the para
 - Deferred HUD font loading until theme creation (b970c25c). Preserved the center of three-wide bridges (60e28f71), pinned the route and expansion digests (532ce6c8), reset water surveys across maps (e264b300) and isolated exhibit previews from the simulation (782cec29).
 - At `2baa842b`, folded ten completed handoffs and twelve backlog rows. The remaining art and animation decisions are linked from the directory index.
 - `8edcfe33` corrects ticket advice and exercises the current backing speed. The manager, rig and pose tests passed.
+- `e655ab67` protects obstacles during widening. `c7795625` keeps the original landings and prevents parallel bridges merging. The final version 9 fixture loads six crossings. It widens one, drives both ways on a blocked crossing and removes a neighboring deck separately.
 
 ## Measured
 
@@ -26,11 +27,11 @@ Keep dev as the coordination point. Use the existing handoff and claim process f
 
 The baseline quick tier passed 18/18. All 15 watcher tests passed, including simultaneous claims on one and two items, launch failures, a delayed tab, local edits and a standalone install. The status tests passed 14/14. All 13 initial Python test tool checks passed, followed by a fourth verification test covering the last two log times and time since the local game source edit.
 
-On a clean cache the first import through `tools/setup.sh` and the menu check passed. Before the font change that import produced 44 script errors. The updated tree passed `tools/test/run_all.sh -q` (18/18) and animal, swim, scroll, Ask Dave, exhibit and sight tests (7/7). Native checks matched all 1,500 routes including expansion counts.
+On a clean cache the first import through `tools/setup.sh` and the menu check passed. Before the font change that import produced 44 script errors. The updated tree passed `tools/test/run_all.sh -q` (18/18) and animal, swim, scroll, Ask Dave, exhibit and sight tests (7/7). Native checks matched all 1,500 routes including expansion counts. The quick tier with the six-crossing migration and the corrected fence timer passed 18/18 in 3 min 58 s.
 
 ## Left
 
-Finish the old-save fixture, integration tests, review follow-ups and consolidation. Update the two physical hosts after the repository work.
+Finish integration tests and consolidation. Update the two physical hosts after the repository work.
 
 ## Note from the coordinator (2026-12-16 05:48 UTC)
 

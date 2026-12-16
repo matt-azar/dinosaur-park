@@ -218,11 +218,13 @@ as `Input`, `State` and the four additional result fields in Zig.
 Change the kernel version on both sides when that contract changes.
 The old GDScript solver lives in `scripts/pose_ref.gd` for
 `--demo --posetest` only. The test drives two real skeletons through
-2,160 poses per species at normal and accelerated speed. It counts
+2,400 poses per species at normal and accelerated speed. It counts
 exact differences and fails on non-finite transforms or an origin or
 basis column difference longer than 0.00001. Add `--posecost` to
 time 1,500 walking poses per species without terrain or fence calls.
 Run `rigtest` and `containtest` as well after a change.
+
+See the [gait, ankle and wheel measurements](perf/animation.md) for comparison data and the remaining walk-mode checks.
 
 ### Backing away from a fence
 

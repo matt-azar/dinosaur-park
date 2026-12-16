@@ -7,7 +7,7 @@
 | Pick work, check prerequisites and find the handoff for each open item | [Ranked backlog](assignments.md#backlog) |
 | Check ownership before editing and release a claim | [Active work](ACTIVE.md) |
 | Check the installation, dispatch and test results | [Orientation](../orientation.md#12-tools-assets-and-builds) |
-| Review earlier work by commit | [Parallel review](../perf/parallel-review.md) and [test recipes](../testing-flags.md) |
+| Review earlier work by commit | [Parallel review](../perf/parallel-review.md), [test reliability](../perf/test-reliability.md) and [test recipes](../testing-flags.md) |
 | Plan art work, check the budget or continue the hardware review | [Living Paleoart](living-paleoart.md) and [animation overhaul](animation-overhaul.md#left) |
 
 Keep only current work here. Find older notes with `git log -- docs/handoffs/<topic>.md`. Use `git show <deletion-commit>^:docs/handoffs/<topic>.md` to read the last version before it was folded. The project rules are in [CLAUDE.md](../../CLAUDE.md).

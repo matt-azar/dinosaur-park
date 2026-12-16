@@ -67,3 +67,9 @@ A further check of item-26 found that sampling every 1.5 m along a route could m
 - `a58f2770` applies budgets in row order after workers finish. Deferred thoughts retain elapsed time and pending litter events. New guest rows reset opening, pose and line state. Boarding, demolition and party changes update queue ranks before the batch draw.
 
 No actionable save, lifecycle or determinism regression found in the diffs, callers and reference tests. This was a static review. No game runs were repeated.
+
+### Migration and probe review
+
+- `e655ab67` corrects a second migration problem. Placing a new road may clear a tree or rock. Loading an old park must preserve it. The original four-crossing probe widened all four. With the guard, only the clear deck grew. The demo layout retained its road and tree hashes, 2215565733 and 1624207657.
+- Independent review found two more cases in the proposal. Water past the old bank extended all lanes onto a formerly dry approach. Touching parallel decks made them one object for removal. Both failed before `c7795625` and passed afterward. The [save checks](../concepts/saves.md) now cover six crossings.
+- `aacc6827` excludes an idle pause from an existing fence episode. The [test inventory](test-reliability.md) distinguishes timing and fixture failures from real navigation problems.
