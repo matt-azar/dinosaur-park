@@ -122,6 +122,11 @@ Hints for `Suits:` and for the items you add, not assignments. The coordinator r
 
 Ranked, top first (coordinator, 2026-12-15 19:00 UTC). Ids `item-N` and the older `pool-N` are all one list. Through December 16 the highest issued IDs were `item-55` and `pool-8`. Completed work is indexed in the [area docs](README.md).
 
+### item-58 · standalone Zig pathfinding
+State: claimed 2026-12-16 · Codex@cloud-35d9
+
+Matt requested this step toward a Zig engine on December 16. Expose the existing native A* search to the standalone park. Query new paths for dinosaurs, vehicles and buses and compare recorded paths, including unreachable destinations, weights, fences and route changes. Use the shared map from the world item. Check standalone tests, game route checks, import, quick and full suites. Start in `native/src/route.zig`, `engine/{routes,route_test}.zig`, `tools/engine-experiment/{park_routes.gd,park_routes.gd.uid}`, `docs/perf/map.md`. Handoff in `docs/handoffs/zig-routes.md`.
+
 ### item-57 · standalone Zig guest movement
 State: claimed 2026-12-16 · Codex@cloud-35d9
 
