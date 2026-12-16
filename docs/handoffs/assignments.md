@@ -248,7 +248,7 @@ Suits: Codex
 Goal: everything `docs/sound.md` covers plays in the engine: synthesized sounds, ambience, music, speech clips with their voice limits, positional sound and culling, and the sound settings.
 
 ### item-80 · engine: walk mode and the owner
-State: waiting on item-78, item-88
+State: claimed 2026-12-16 · Codex@dellpc
 Suits: Codex
 
 Goal: the owner in the engine as `docs/concepts/owner.md` describes: walk mode in first and third person, talking to people, swimming, viewing decks and stairs, driving, the helicopter (flying and its gun), the measure tool, and the animated owner model.
