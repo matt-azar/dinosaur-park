@@ -1,0 +1,33 @@
+//! The simulation modules available to standalone programs. Native builds
+//! enter through main.zig and supply Godot's allocator and packed arrays.
+pub const storage = @import("storage.zig");
+pub const map = @import("map.zig");
+pub const world = @import("world.zig");
+pub const guests = @import("guests.zig");
+pub const guest_kernel = @import("guest_kernel.zig");
+pub const route = @import("route.zig");
+pub const jobs = @import("jobs.zig");
+pub const animals = @import("animals.zig");
+pub const rng = @import("rng.zig");
+
+test "a park and a guest batch can be created and released twice without a host" {
+    const std = @import("std");
+    try std.testing.expect(!storage.is_godot);
+    for (0..2) |_| {
+        world.reset();
+        defer world.shutdown();
+        const park = world.get();
+        try std.testing.expectEqual(0, park.tick);
+        park.tick = 1;
+        var kernel: guest_kernel.GuestKernel = undefined;
+        kernel.init();
+        defer kernel.deinit();
+        for (0..300) |i| try std.testing.expectEqual(@as(i64, @intCast(i)), kernel.add());
+        kernel.remove(10);
+        try std.testing.expectEqual(10, kernel.add());
+        var needs = kernel.needs(1.0 / 15.0, 1, 0);
+        defer needs.deinit();
+        var events = kernel.step(1.0 / 15.0, 1, 0);
+        defer events.deinit();
+    }
+}

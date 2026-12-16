@@ -9,7 +9,7 @@
 //! of the same names (`Native.fields_differ`).
 const std = @import("std");
 const check = @import("check.zig");
-const gd = @import("gdext.zig");
+const gd = @import("storage.zig").host;
 
 pub const Table = struct {
     data: gd.PackedFloat64Array, // slots * width numbers

@@ -1126,7 +1126,7 @@ pub fn blob(row: []const f64, at: [3]f32, out: []f32) void {
 /// order (including for several animals of the same species). The growing
 /// lists belong to the caller. No allocations per animal.
 pub const ExhibitView = struct {
-    const gd = @import("gdext.zig");
+    const gd = @import("storage.zig").host;
     const an = @import("animals.zig");
     const dead = 1;
     const sick = 2;

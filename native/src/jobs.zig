@@ -43,7 +43,8 @@
 const std = @import("std");
 const builtin = @import("builtin");
 const check = @import("check.zig");
-const gd = @import("gdext.zig");
+const storage = @import("storage.zig");
+const gd = storage.host;
 const List = @import("spatial.zig").List;
 
 /// Rows a chunk. Fixed, so the chunks (and their lists) do not depend on the
@@ -68,6 +69,7 @@ const can_thread = !builtin.single_threaded and !builtin.target.cpu.arch.isWasm(
 /// Runs `body(ctx, chunk, from, to)` for every chunk of rows [0, n), and
 /// returns when all are done. `ctx` is a pointer.
 pub fn each(ctx: anytype, n: usize, comptime body: fn (@TypeOf(ctx), usize, usize, usize) void) void {
+    if (comptime !storage.is_godot) return inOrder(ctx, n, body);
     const total = chunks(n);
     const helpers = if (can_thread) @min(@min(threads, MOST), total) -| 1 else 0;
     if (helpers == 0 or in_job or !Pool.ready()) {
@@ -306,6 +308,7 @@ const Pool = struct {
 /// Every helper ended and every group let go (main thread): before the world
 /// is made anew.
 pub fn quiet() void {
+    if (comptime !storage.is_godot) return;
     if (!Pool.asked or Pool.obj == null) return;
     Pool.stop.store(true, .release);
     Pool.reap(true);
@@ -316,6 +319,7 @@ pub fn quiet() void {
 /// code. The engine is not called (its pool may be gone already): groups
 /// not let go by now are the engine's to drop.
 pub fn halt() void {
+    if (comptime !storage.is_godot) return;
     Pool.stop.store(true, .release);
     while (Pool.awake.load(.acquire) > 0) std.atomic.spinLoopHint();
     Pool.stop.store(false, .release);

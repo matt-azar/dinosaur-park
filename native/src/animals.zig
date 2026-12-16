@@ -14,7 +14,7 @@
 //! Nothing here touches the engine but the shared arrays the script hands
 //! over (copy on write: nothing is copied).
 const std = @import("std");
-const gd = @import("gdext.zig");
+const gd = @import("storage.zig").host;
 const rows = @import("rows.zig");
 const rng = @import("rng.zig");
 const sp = @import("spatial.zig");

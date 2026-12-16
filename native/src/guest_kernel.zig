@@ -20,7 +20,7 @@
 //! outlive a park's world by a frame, and the world is let go at each new park.
 //! The ground comes from the World's map (map.zig), always current.
 const std = @import("std");
-const gd = @import("gdext.zig");
+const gd = @import("storage.zig").host;
 const g = @import("guests.zig");
 const rows = @import("rows.zig");
 const jobs = @import("jobs.zig");

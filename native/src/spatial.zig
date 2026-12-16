@@ -9,7 +9,7 @@
 //! and the caller checks the distance and the bits it cares about (`wanted`).
 //! Guests and staff (workstreams C and G) ask the same way; the grid can take
 //! other kinds of entries when theirs are rows too.
-const gd = @import("gdext.zig");
+const gd = @import("storage.zig").host;
 
 /// A list that grows, with memory from the engine (no libc, no std
 /// containers: this builds for the browser too).
