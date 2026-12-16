@@ -18,6 +18,10 @@ pub const Stocking = @import("wild_seed.zig").Stocking;
 pub const stockIsland = @import("wild_seed.zig").stockIsland;
 pub const fillIsland = @import("wild_seed.zig").fillIsland;
 
+pub const catchJob = @import("stock_rescue.zig").catchJob;
+pub const catchCell = @import("stock_rescue.zig").catchCell;
+pub const deliver = @import("stock_rescue.zig").deliver;
+
 pub fn ecosystem(s: *const Simulation) bool {
     return s.isReserve();
 }
@@ -54,11 +58,16 @@ pub fn validate(s: *const Simulation) !void {
     }
 }
 
-fn living(s: *const Simulation, h: Handle) ?*an.Dino {
+fn available(s: *const Simulation, h: Handle) ?*an.Dino {
     const p = if (s.population) |*p| p else return null;
     if (h.kind != .dinosaur or !p.registry.contains(h)) return null;
     const d = p.herd.kernel.dinoRow(h.index);
-    return if (d.has(sp.DEAD | sp.CARRIED | sp.GONE)) null else d;
+    return if (d.has(sp.DEAD | sp.GONE)) null else d;
+}
+
+fn living(s: *const Simulation, h: Handle) ?*an.Dino {
+    const d = available(s, h) orelse return null;
+    return if (d.has(sp.CARRIED)) null else d;
 }
 
 pub fn escaped(s: *const Simulation, h: Handle) bool {
@@ -152,8 +161,8 @@ fn landing(d: *const an.Dino, x: i64, z: i64) ?Landing {
 }
 
 fn recovery(s: *const Simulation, h: Handle) ?Landing {
-    const d = living(s, h) orelse return null;
-    if (d.state != DS.DS_SLEEP or !escaped(s, h)) return null;
+    const d = available(s, h) orelse return null;
+    if (d.state != DS.DS_SLEEP or (!d.has(sp.CARRIED) and !escaped(s, h))) return null;
     const home = s.population.?.herd.plans[h.index].home;
     if (home < 0) return null;
     const m = &park.world.get().map;
@@ -187,6 +196,7 @@ fn place(s: *Simulation, h: Handle, spot: Landing) void {
     plan.refuse_s = @splat(0);
     plan.wild.airborne = false;
     plan.wild.foray = -1;
+    d.flags = @floatFromInt(@as(u32, @intFromFloat(d.flags)) & ~sp.CARRIED);
     d.x = pt.x;
     d.y = pt.y;
     d.z = pt.z;
@@ -203,6 +213,51 @@ fn place(s: *Simulation, h: Handle, spot: Landing) void {
     e.vz = 0;
     if (!escaped(s, h)) plan.home = spot.cell;
     p.herd.kernel.buildIndex();
+}
+
+pub fn load(s: *Simulation, h: Handle) bool {
+    const d = living(s, h) orelse return false;
+    if (d.state != DS.DS_SLEEP) return false;
+    halt(s, h);
+    d.flags = @floatFromInt(@as(u32, @intFromFloat(d.flags)) | sp.CARRIED);
+    return true;
+}
+
+pub fn convey(s: *Simulation, h: Handle, at: park.map.Point) void {
+    const d = available(s, h) orelse return;
+    if (!d.has(sp.CARRIED)) return;
+    d.x = at.x;
+    d.y = at.y;
+    d.z = at.z;
+    const e = s.population.?.registry.get(h).?;
+    e.x = at.x;
+    e.y = at.y;
+    e.z = at.z;
+}
+
+pub fn unload(s: *Simulation, h: Handle, cell: i32) bool {
+    const d = available(s, h) orelse return false;
+    const m = &park.world.get().map;
+    if (!d.has(sp.CARRIED) or cell < 0 or cell >= m.n * m.n) return false;
+    const x = @rem(cell, m.n);
+    const z = @divTrunc(cell, m.n);
+    if (landing(d, x, z)) |spot| {
+        place(s, h, spot);
+        return true;
+    }
+    // An interrupted trip may end over water or beside a fence.
+    for (1..13) |radius| {
+        const r: i64 = @intCast(radius);
+        var offset: i64 = -r;
+        while (offset <= r) : (offset += 1) {
+            for ([_]i64{ -r, r }) |edge| {
+                const spot = landing(d, x + edge, z + offset) orelse landing(d, x + offset, z + edge) orelse continue;
+                place(s, h, spot);
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 pub fn returnHome(s: *Simulation, h: Handle) bool {
@@ -357,7 +412,25 @@ fn illness(s: *Simulation) void {
 
 pub fn advance(s: *Simulation) !void {
     if (s.catalog == null or s.population == null) return;
+    try @import("breeding.zig").advance(s);
     illness(s);
+    if (!ecosystem(s)) {
+        const p = &s.population.?;
+        for (p.herd.kernel.d_live, 0..) |live, i| {
+            if (live == 0) continue;
+            const d = p.herd.kernel.dinoRow(i);
+            if (d.has(sp.DEAD | sp.CARRIED)) continue;
+            const w = &p.herd.plans[i].wild;
+            const h = p.registry.handle(.dinosaur, i).?;
+            const now = escaped(s, h);
+            if (now and !w.loose) {
+                const def = &p.herd.ecology.species[w.species];
+                s.events.emit(.{ .kind = .animal_fled, .tick = s.time.tick, .subject = h, .detail = def.id });
+                @import("marketing.zig").headline(s, if (d.has(sp.CARNIVORE) or def.security == 1) .loose_carnivore else .loose, .{ .kind = .species, .index = w.species });
+            }
+            w.loose = now;
+        }
+    }
 }
 
 pub fn inspect(s: *const Simulation, out: *std.Io.Writer) !void {
@@ -373,7 +446,7 @@ pub fn inspect(s: *const Simulation, out: *std.Io.Writer) !void {
         const d = k.dinoRow(i);
         const w = &b.plans[i].wild;
         const h = p.registry.handle(.dinosaur, i).?;
-        try out.print("dinosaur {d}:{d} {s} #{d:.0} {s} age {d:.2}/{d:.2} health {d:.3} comfort {d:.3} genome {d:.2} parents {d}/{d} band {d} sterile {} requested {} sick {} escaped {} name {s}\n", .{ i, h.generation, species[w.species].id, d.number, if (d.has(sp.MALE)) @as([]const u8, "male") else "female", d.age, d.life, d.health, w.comfort, w.genome, w.mother, w.sire, w.band, w.sterile, w.spay_wanted, @as(u32, @intFromFloat(d.dflags)) & an.DF.DF_SICK != 0, escaped(s, h), w.label() });
+        try out.print("dinosaur {d}:{d} {s} #{d:.0} {s} age {d:.2}/{d:.2} health {d:.3} comfort {d:.3} genome {d:.2} parents {d}/{d} band {d} group {d} breeding {s} sterile {} requested {} sick {} escaped {} name {s}\n", .{ i, h.generation, species[w.species].id, d.number, if (d.has(sp.MALE)) @as([]const u8, "male") else "female", d.age, d.life, d.health, w.comfort, w.genome, w.mother, w.sire, w.band, w.group_size, @tagName(w.breeding), w.sterile, w.spay_wanted, @as(u32, @intFromFloat(d.dflags)) & an.DF.DF_SICK != 0, escaped(s, h), w.label() });
     }
     const side: u32 = @intCast(park.world.get().map.n);
     for (b.ecology.nests.items) |nest| {
@@ -413,6 +486,9 @@ test "wildlife office validates orders, protects handles and keeps names and ani
     try t.expect(!threatening(&s, h));
     try t.expect(!canReturnHome(&s, h) and !returnHome(&s, h) and homeCell(&s, h) == null);
     try t.expect(sedate(&s, h));
+    try t.expect(load(&s, h));
+    convey(&s, h, .{ .x = 100, .y = 6, .z = 100 });
+    try t.expect(unload(&s, h, 7 * 128 + 64));
     const w = &s.population.?.herd.plans[h.index].wild;
     try t.expectEqualStrings("Hazel 🦕", w.label());
     try t.expectEqual(300, spayCost(&s, h));
@@ -449,4 +525,41 @@ test "wildlife founder herds use shoreline, live and egg limits and a shared sto
 fn tryMore(s: *Simulation) !void {
     var ev: events.Event = .{ .kind = undefined, .tick = 0 };
     try apply(s, .{ .livestock = .{ .kind = .goat, .x = 64, .z = 7 } }, 2, &ev);
+}
+
+test "wildlife clutch inherits traits and survives a checkpoint before hatching" {
+    const start = try testIsland();
+    defer t.allocator.free(start);
+    const eggs = blk: {
+        defer park.world.shutdown();
+        var s = try testOpen(start);
+        defer s.deinit();
+        const p = &s.population.?;
+        const data = s.catalog.?.data();
+        const mother = try hatch.founder(p, data, .{ .species = "edmontosaurus", .x = 64, .z = 7 }, false);
+        _ = try hatch.founder(p, data, .{ .species = "edmontosaurus", .x = 64, .z = 9 }, true);
+        p.herd.plans[mother.index].wild.breed_days = 5;
+        for (0..clock.HZ) |_| try s.step();
+        const nests = p.herd.ecology.nests.items;
+        try t.expectEqual(1, nests.len);
+        try t.expectEqual(1, nests[0].mother);
+        try t.expectEqual(2, nests[0].sire);
+        try t.expect(nests[0].count >= 2 and nests[0].count <= 4);
+        nests[0].days = 1 / data.settings.day_length;
+        break :blk try s.checkpoint(t.allocator);
+    };
+    defer t.allocator.free(eggs);
+    defer park.world.shutdown();
+    var s = try testOpen(eggs);
+    defer s.deinit();
+    const p = &s.population.?;
+    const count: usize = p.herd.ecology.nests.items[0].count;
+    for (0..clock.HZ) |_| try s.step();
+    try t.expectEqual(0, p.herd.ecology.eggCount());
+    try t.expectEqual(count + 2, p.registry.count(.dinosaur));
+    for (2..count + 2) |i| {
+        const w = &p.herd.plans[i].wild;
+        try t.expect(w.from_nest and w.mother == 1 and w.sire == 2 and w.band != 0 and w.birth_tick == 2 * clock.HZ);
+        try t.expect(w.gene(p.herd.plans[i].growth.build).valid());
+    }
 }

@@ -507,7 +507,7 @@ pub const DinoBatch = struct {
             if (points > max_points) return error.InvalidDinoRoute;
         }
         try self.checkTargets(true);
-        var wild: u32 = if (self.ecology.next_nest != 1) has_ecology else 0;
+        var wild: u32 = if (self.ecology.next_nest != 1 or self.ecology.next_band != 1) has_ecology else 0;
         for (k.d_live, 0..) |live, id| {
             if (live != 0 and !std.meta.eql(self.plans[id].wild, ecology_data.Bio{})) {
                 wild = has_ecology;

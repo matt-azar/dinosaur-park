@@ -72,6 +72,23 @@ pub const Gene = struct {
         return self.build >= 0.5 and self.build <= 1.5 and self.pace >= 0.5 and self.pace <= 1.5 and self.life_factor >= 0.8 and self.life_factor <= 1.2;
     }
 };
+pub const Block = enum(u8) {
+    ready,
+    sterile,
+    immature,
+    outside,
+    old,
+    hungry,
+    injured,
+    comfort,
+    subordinate,
+    unmated,
+    prey,
+    capacity,
+    crowded,
+    asleep,
+    male,
+};
 pub const Bio = struct {
     species: u8 = 0,
     kind: SpeciesId = .other,
@@ -85,6 +102,13 @@ pub const Bio = struct {
     mother: u32 = 0,
     sire: u32 = 0,
     band: u32 = 0,
+    leader: u32 = 0,
+    group_size: u16 = 1,
+    center_x: f64 = 0,
+    center_z: f64 = 0,
+    loose: bool = false,
+    ease: f64 = 0,
+    breeding: Block = .immature,
     wins: u32 = 0,
     breed_days: f64 = 0,
     sterile: bool = false,
@@ -105,6 +129,7 @@ pub const Bio = struct {
     fn check(self: *const Bio, limit: usize) !void {
         if (self.name_len > self.name.len or !validName(self.label()) or
             !self.gene(1).valid() or self.genome < 0 or self.genome > 1 or self.comfort < 0 or self.comfort > 1 or
+            self.group_size == 0 or self.ease < 0 or self.ease > 1 or @abs(self.center_x) > 8192 or @abs(self.center_z) > 8192 or
             self.breed_days < 0 or self.breed_days > 1e6 or self.foray < -1 or self.foray >= limit or
             @abs(self.kill_x) > 8192 or @abs(self.kill_z) > 8192 or (self.sterile and self.spay_wanted)) return error.InvalidAnimalRecord;
     }
@@ -125,10 +150,36 @@ pub const Nest = struct {
     sire: u32,
     genes: [2]Gene,
 };
+pub const Band = struct {
+    first: ?usize = null,
+    lead: ?usize = null,
+    eldest: ?usize = null,
+    size: u16 = 0,
+    adults: u16 = 0,
+    males: u16 = 0,
+    x: f64 = 0,
+    z: f64 = 0,
+};
+pub const Pen = struct {
+    count: u16 = 0,
+    predators: u16 = 0,
+    space: usize = 0,
+    cells: usize = 0,
+    pool: usize = 0,
+    forest: f64 = 0,
+    weak: bool = false,
+    water: bool = false,
+};
 pub const State = struct {
     /// Saved orders and records, kept between sessions.
     next_nest: u32 = 1,
     nests: std.ArrayList(Nest) = .empty,
+    next_band: u32 = 1,
+    // Scratch for the second-by-second census. Never checkpointed. The
+    // result of the survey on each animal is all it needs until the next one.
+    bands: std.AutoHashMapUnmanaged(u64, Band) = .empty,
+    pens: std.AutoHashMapUnmanaged(i32, Pen) = .empty,
+    next: std.ArrayList(?usize) = .empty,
     /// A borrowed view of this park's immutable definitions, refreshed
     /// before each tick. Captured oracle scenes have no catalog.
     species: []const Species = &.{},
@@ -137,6 +188,9 @@ pub const State = struct {
 
     pub fn deinit(self: *State) void {
         self.nests.deinit(allocator);
+        self.bands.deinit(allocator);
+        self.pens.deinit(allocator);
+        self.next.deinit(allocator);
     }
 
     pub fn index(self: *const State, id: u32) ?usize {
@@ -165,6 +219,7 @@ pub fn write(batch: *const @import("dinos.zig").DinoBatch, out: *Writer) !void {
         try row.check(limit);
         try encode(out, row.*);
     }
+    try encode(out, wild.next_band);
     try encode(out, wild.next_nest);
     try encode(out, @as(u16, @intCast(wild.nests.items.len)));
     for (wild.nests.items) |n| try encode(out, n);
@@ -180,6 +235,8 @@ pub fn read(batch: *@import("dinos.zig").DinoBatch, in: *Reader) !void {
         try row.check(limit);
     }
     const wild = &batch.ecology;
+    try decode(in, &wild.next_band);
+    if (wild.next_band == 0) return error.InvalidAnimalRecord;
     try decode(in, &wild.next_nest);
     const count = try in.takeInt(u16, .little);
     if (wild.next_nest == 0 or count > rules.ceiling) return error.InvalidNest;
