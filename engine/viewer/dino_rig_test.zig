@@ -1,0 +1,180 @@
+//! Run from the repository root with the model tests. Follow
+//! tools/rigging/check.gd's 120 Hz stance checks on the actual GLBs.
+//! Measure a point on the final skin palette, after the full contact pass.
+const std = @import("std");
+const t = std.testing;
+const park = @import("park");
+const data = @import("model_data.zig");
+const dino = @import("dino_rig.zig");
+const geo = @import("mesh.zig");
+const Rig = dino.Rig;
+const tau = std.math.tau;
+const dt = 1.0 / 120.0;
+
+// Retain the game's f64 speed thresholds when counting 0.1-walk increments.
+const Species = struct { model: []const u8, walk_speed: f64, run_speed: f64, scale: f64 };
+const Roster = struct { species: []const Species };
+
+fn point(rig: *const Rig, palette: []const data.Mat4, input: dino.Input, bone: usize) data.Vec {
+    // Rest bones have rigid transforms. Multiply the inverse bind's
+    // translation by its transposed basis to recover the joint origin.
+    const bind = rig.bones[bone].inverse_bind;
+    var rest: data.Vec = undefined;
+    for (&rest, 0..) |*x, i| x.* = -geo.dot(bind[i * 4 ..][0..3].*, bind[12..15].*);
+    const m = palette[bone];
+    var at: data.Vec = undefined;
+    for (&at, 0..) |*x, i| x.* = m[12 + i] + m[i] * rest[0] + m[4 + i] * rest[1] + m[8 + i] * rest[2];
+    return geo.local(input.position, @floatCast(input.heading), geo.mul(at, @floatCast(input.size)));
+}
+
+const Report = struct {
+    cases: usize = 0,
+    horizontal: f64 = 0,
+    vertical: f64 = 0,
+
+    fn check(self: *Report, rig: *const Rig, sp: Species, speed: f64, slope: f64, palette: []data.Mat4) !void {
+        // One plane with 6% cross grade and 8% forward grade. Translate
+        // the trial to the center so both directions stay on this plane.
+        var map: park.map.Map = undefined;
+        map.init();
+        defer map.deinit();
+        var heights = [_]f32{ -4.48, -0.64, 0.64, 4.48 };
+        for (&heights) |*h| h.* *= @floatCast(slope);
+        map.field = .{ .n = 1, .cell = 64, .heights = &heights };
+        var input: dino.Input = .{ .dt = dt, .speed = speed, .walk = sp.walk_speed, .size = sp.scale, .scale = sp.scale, .map = &map, .near = true };
+        var state: dino.State = .{ .clock = .{ .stride = 1 } };
+        const blend = std.math.clamp((speed / sp.walk_speed - 1) / 0.8, 0, 1);
+        const running = blend * blend * (3 - 2 * blend);
+        const duty = 0.63 - 0.19 * running;
+        const height = rig.hip * sp.scale;
+        const clip_period = (1 + 1.4 * running) * (2 * height * @sin(0.36) / 0.63) / speed;
+        const period = clip_period * rig.profile.gait[0];
+        const stance: f64 = if (speed < 0) -2 else 2;
+        var first: [4]?data.Vec = @splat(null);
+        var z: f32 = 0;
+        const frames: usize = @intFromFloat(@ceil(3 * @abs(period) / dt));
+        for (0..frames) |_| {
+            z += @floatCast(dt * speed);
+            input.position = .{ 32, @floatCast(0.08 * z * slope), 32 + z };
+            rig.sample(&state, input, palette);
+            const cycle = state.clock.phase / tau;
+            for (rig.legs, 0..) |leg, i| {
+                const time = cycle + leg.offset;
+                if (time < stance or time > stance + duty) continue;
+                const at = point(rig, palette, input, leg.foot);
+                if (first[i] == null) first[i] = at;
+                const delta = geo.sub(at, first[i].?);
+                const horizontal = std.math.hypot(delta[0], delta[2]);
+                const ground = (@as(f64, at[0] - 32) * 0.06 + @as(f64, at[2] - 32) * 0.08) * slope;
+                const vertical = @abs(at[1] - leg.sole * sp.scale - ground);
+                try t.expect(horizontal < 0.02 * height and vertical < 0.025 * height);
+                self.horizontal = @max(self.horizontal, horizontal);
+                self.vertical = @max(self.vertical, vertical);
+            }
+            if (cycle > 2 + duty) break;
+        }
+        for (first[0..rig.legs.len]) |start| try t.expect(start != null);
+        const phase = state.clock.phase;
+        try t.expectApproxEqAbs(state.clock.time / period, phase / tau, 0.001);
+        input.near = false;
+        rig.sample(&state, input, palette);
+        try t.expectApproxEqAbs(dt / clip_period, (state.clock.phase - phase) / tau, 1e-6);
+        self.cases += 1;
+    }
+};
+
+fn actions(rig: *const Rig, sp: Species, palette: []data.Mat4) !void {
+    var state: dino.State = .{};
+    var input: dino.Input = .{ .dt = 1.0 / 60.0, .size = sp.scale, .scale = sp.scale, .walk = sp.walk_speed };
+    const jaw: usize = @intCast(rig.tracks.bones[4]);
+    rig.sample(&state, input, palette);
+    const rest = palette[jaw];
+    input.action = .drink;
+    for (0..90) |_| rig.sample(&state, input, palette);
+    try t.expect(state.clock.head_pitch > 0.05 and !std.meta.eql(rest, palette[jaw]));
+    input.action = .sleep;
+    for (0..180) |_| rig.sample(&state, input, palette);
+    try t.expect(state.clock.crouch > 0.99);
+    const bite_s = rig.profile.hunt[0];
+    if (bite_s > 0) {
+        state = .{};
+        input.action = .bite;
+        var gape: f64 = 0;
+        for (0..@intFromFloat(@ceil(60 * bite_s))) |_| {
+            rig.sample(&state, input, palette);
+            gape = @max(gape, state.clock.jaw_open);
+        }
+        try t.expect(gape > 0.5 * rig.profile.hunt[1] and state.clock.jaw_open < gape * 0.5);
+    }
+    for (palette) |m| for (m) |x| try t.expect(std.math.isFinite(x));
+
+    var row = park.animals.defaultDino();
+    row.number = 13;
+    row.walk = sp.walk_speed;
+    row.speed = sp.walk_speed;
+    row.z = 1;
+    const before = row;
+    state = .{};
+    input.dino = &row;
+    input.near = true;
+    input.heading = 1.2;
+    rig.sample(&state, input, palette);
+    var paused: [data.max_bones]data.Mat4 = undefined;
+    input.dt = 0;
+    rig.sample(&state, input, &paused);
+    try t.expectEqualSlices(data.Mat4, palette, paused[0..palette.len]);
+    try t.expectEqualDeep(before, row);
+
+    // Open a save while paused. The drinker should already be at the water.
+    state = .{};
+    row.speed = 0;
+    row.state = @backingInt(@import("../behavior.zig").State.drink);
+    rig.sample(&state, input, palette);
+    try t.expect(state.clock.head_pitch > 0.05);
+    rig.sample(&state, input, &paused);
+    try t.expectEqualSlices(data.Mat4, palette, paused[0..palette.len]);
+}
+
+test "dinosaur rigs keep every foot planted over level ground and both 10 percent grades" {
+    const roster = try std.json.parseFromSlice(Roster, t.allocator, @import("../catalog.zig").source, .{ .ignore_unknown_fields = true });
+    defer roster.deinit();
+    var report: Report = .{};
+    for (roster.value.species) |sp| {
+        var arena = std.heap.ArenaAllocator.init(t.allocator);
+        defer arena.deinit();
+        const a = arena.allocator();
+        const name = try std.fmt.allocPrint(a, "assets/models/{s}.glb", .{sp.model});
+        const bytes = try std.Io.Dir.cwd().readFileAlloc(t.io, name, a, .limited(16 * 1024 * 1024));
+        var model = try @import("glb.zig").parse(a, bytes);
+        const rig = try Rig.init(a, &model, sp.model);
+        var scratch: [data.max_bones]data.Mat4 = undefined;
+        const palette = scratch[0..model.bones.len];
+        try actions(&rig, sp, palette);
+
+        const walk = sp.walk_speed;
+        for ([_]f64{ 0, 1, -1 }) |slope| {
+            for ([_]f64{ -@max(0.6, walk * 0.35), -0.5 * walk, 0.5 * walk, walk, sp.run_speed }) |speed|
+                try report.check(&rig, sp, speed, slope, palette);
+        }
+        const end: usize = @intFromFloat(@ceil(10 * sp.run_speed / walk));
+        for (1..end) |i| {
+            if (i == 5 or i == 10) continue;
+            try report.check(&rig, sp, @as(f64, @floatFromInt(i)) * 0.1 * walk, 0, palette);
+        }
+        const bones = try a.dupe(data.Bone, model.bones);
+        model.bones = bones;
+        bones[0].parent = 0;
+        try t.expectError(error.InvalidDinosaurRig, Rig.init(a, &model, sp.model));
+        bones[0].parent = null;
+        bones[0].inverse_bind[12] += 1;
+        try t.expectError(error.InvalidDinosaurBind, Rig.init(a, &model, sp.model));
+        model.bones = rig.bones;
+        model.clips = &.{};
+        try t.expectError(error.MissingDinosaurClip, Rig.init(a, &model, sp.model));
+    }
+    // Maxima in the game's rigtest.log for these same speeds on all 12 rigs.
+    try t.expect(report.horizontal <= 0.0144 and report.vertical <= 0.0222);
+    std.debug.print("DINO GAIT {d} rigs, {d} cases, max horizontal {d:.3} mm, vertical {d:.3} mm\n", .{
+        roster.value.species.len, report.cases, report.horizontal * 1000, report.vertical * 1000,
+    });
+}
