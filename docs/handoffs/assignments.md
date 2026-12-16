@@ -122,6 +122,11 @@ Hints for `Suits:` and for the items you add, not assignments. The coordinator r
 
 Ranked, top first (coordinator, 2026-12-15 19:00 UTC). Ids `item-N` and the older `pool-N` are all one list. Through December 16 the highest issued IDs were `item-55` and `pool-8`. Completed work is indexed in the [area docs](README.md).
 
+### item-63 · standalone Zig worker pool
+State: claimed 2026-12-16 · Codex@cloud-35d9
+
+Matt requested this step toward a Zig engine on December 16. Run the existing chunked movement jobs on persistent Zig worker threads in the independent executable. Keep Godot's thread pool separate. Test concurrency, serial fallback, failure and teardown, compare event streams and saves at one and eight threads, and verify guest and animal checksums, quick and full suites. Start in `native/src/{jobs,standalone,world}.zig`, `engine/{workers,worker_test,simulation,build,main}.zig`, `engine/check.sh`, `engine/README.md`, `docs/zig-engine.md`. Handoff in `docs/handoffs/zig-workers.md`.
+
 ### item-62 · standalone Zig save and resume
 State: claimed 2026-12-16 · Codex@cloud-35d9
 
