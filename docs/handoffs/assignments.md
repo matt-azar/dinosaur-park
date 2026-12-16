@@ -125,8 +125,10 @@ Ranked, top first (coordinator, 2026-12-15 19:00 UTC). Ids `item-N` and the olde
 **One Zig simulation, not two** (Matt, 2026-12-16 16:39 UTC): the standalone engine (`engine/`) is no longer grown as a second copy of the simulation. Add no new engine-only simulation items after Codex's own ten-step plan (item-73, staff and vehicles, and item-74, models and skeletal animation, its last step; Matt, 16:44 UTC: let Codex finish its list). Its simulation code will move into the game's native library (`native/src`), so one Zig implementation serves the game and the standalone host, and the game then takes over Zig pieces one at a time behind tests (economy and guest decisions first; Godot keeps drawing, the interface and sound). Those merge and swap items are written once the map of where the two Zig copies overlap (`docs/handoffs/zig-overlap.md`) has been reviewed with Matt. Until then, new Zig simulation work goes into `native/src`.
 
 ### item-74 · real 3D models and skeletal animation in the standalone engine
-State: waiting on item-73 (Codex@cloud-6d6f takes it next)
+State: waiting on item-73
 Suits: Codex
+
+Codex@cloud-6d6f takes this next after finishing item-73.
 
 Matt requested step 10 of the standalone engine work on December 16, the last step of Codex's plan. The standalone viewer draws the game's real models instead of stand-in shapes: the rigged dinosaurs (`assets/models/*.glb` with their albedo, normal and ORM maps), the livestock, guests and staff (`assets/people`, whose meshes are Godot `.res` files, so export them once to an open format with a Godot tool script, as the capture tool does), vehicles, buildings and the park meshes and vegetation in `assets/environment/`. Dinosaurs and people move with their skeletons: walk, run, idle, eating, drinking and the hunting bite, matching how the game poses them (`dino_model.gd`, `docs/models.md`). The game already poses skeletons in Zig (`native/src/pose.zig`, `pose_kernel.zig`, `pose_rig.zig`): use that code rather than writing a second pose system, and record anything it lacks under Left. Loading models is the host's job, so the loader stays with the viewer, and nothing in the simulation or its checksums changes. A missing or unreadable model falls back to its stand-in with one log line.
 
