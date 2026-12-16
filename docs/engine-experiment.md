@@ -1,6 +1,6 @@
 # Should Dinosaur Park have its own engine?
 
-Matt asked for a starting plan on 2026-12-14. This is Codex's proposal. The time limits and decision thresholds below are suggestions. No prototype has been built or timed.
+Matt asked for a starting plan on 2026-12-14. The time limits and decision thresholds below are suggestions. [Terrain queries now run in standalone Zig](#1-run-one-park-calculation-outside-godot). The [GPU measurements](#is-the-forest-test-worth-running) found too little time in the forest to justify building a viewer for it.
 
 **Start with one island, two camera paths and one simulation calculation.** Can we run existing park code without Godot? Can we draw the same forest materially faster at the same quality? Decide each question separately. A successful test earns one more experiment. Godot remains the shipping engine throughout.
 
@@ -27,13 +27,22 @@ The benchmark measures a running park. Render counts freeze it. Neither is the c
 
 ## 1. Run one park calculation outside Godot
 
-Budget one day including the fixture. Put experimental sources under `tools/engine-experiment/` with a short README giving the exact build, capture and replay commands. Use the project's pinned Zig compiler. Keep the experiment out of normal setup, exports, `./play` and the required native library.
+**Passed on Linux x86-64.** [Build, capture and replay](../tools/engine-experiment/README.md) with Zig 0.17.1. The executable owns a float32 corner grid and streams float64 queries through the game's [HeightField.heightAt](../native/src/height_field.zig). A file trace of a run with an empty environment showed only the fixture opened. This tool is separate from setup, exports, `./play` and the shipping extension.
 
-- Write a headless capture tool using [Terrain](../scripts/world/terrain.gd). Start with a 256-cell island, seed 7. Save the cell size in meters, corner heights as float32, and sample coordinates and expected heights as float64 from `height_at_gd`. Cover both sides of a triangle diagonal, exact corners, shoreline, slopes and out-of-bounds points.
-- Build a standalone Zig executable that imports [HeightField.heightAt](../native/src/height_field.zig) directly. It owns the input buffers. Run it with only the executable and fixture present. Require bit-for-bit agreement on every sample over two runs. Report the first mismatch with coordinates and both values. Reject a truncated fixture and impossible dimensions before allocating.
-- Record dependencies and hours spent. This tests data transfer and reuse of an already independent kernel. The [15 Hz tick](../scripts/sim.gd) still lives in GDScript. [The extension](native.md) supplies packed arrays and allocation, and [jobs](perf/threads.md) use Godot workers. A complete park cannot yet run on this executable.
+**Compatibility.** In the cloud, Godot 4.7.2 and the game at `8327950c` generated a 256-cell island from seed 7. [Terrain.height_at_gd](../scripts/world/terrain.gd) supplied the reference heights. Each capture covers all 66,049 corners, both halves of every cell, diagonal ties, non-binary fractions and probes across both limits. There were 2,371 shoreline cells and 8,503 cells with at least a meter between their highest and lowest corners. Two captures were byte-identical. With only the executable and one fixture present, two runs each matched all 333,313 answers to the bit.
 
-If this works, the next portability test is one batch of guest movement with recorded inputs and expected output rows. Start single-threaded. Identify the smallest place to pass owned slices and an allocator into the existing math. Keep one implementation. Defer a new scheduler until the batch agrees and profiling warrants it.
+**Can we improve on it?** The park clamps the high end of each axis 0.001 cell (2 mm) inside the map to keep the next corner in bounds. On this island the seabed is flat there. To test slopes, we used the park's raise brush on a fresh copy at both far edges and their shared corner. Repeating the final row and column puts the clamp outside the original map. This uses the same kernel and adds 2,060 bytes to a 264,196-byte grid. The comparison holds both grids at once.
+
+| Seed 7 | Changed queries | Changed inside the old limits | Vertices closer to stored height | Worst vertex error before → after |
+| --- | ---: | ---: | ---: | ---: |
+| Generated | 0 | 0 | 0 | 0 → 0 mm |
+| With three brush strokes | 41 | 0 | 9 | 1.586 → 0 mm |
+
+The [independent check](../tools/engine-experiment/test_replay.py) computed exact triangle weights for all 2,561 probes in the affected strip on each capture, with coordinates clamped to the actual map edge. All 41 differences moved to the correctly rounded height. At (512 m, 512 m) the raised corner is −2 m. The current answer is −2.001586 m. That is a measurable correction on edited ground with no demonstrated benefit to play. Leave the shipping grid alone.
+
+For a straight port, exact replay catches accidental changes. For a proposed improvement, name the property being improved, measure it against an independent target, count regressions and record the cost. Keep the compatibility run available as a control. A change in the simulation still needs the project's [tick and row checks](perf/zig-todo.md).
+
+**Next experiment.** Replay one single-threaded batch of guest movement. Start with [GuestKernel.walkOne](../native/src/guest_kernel.zig) and [guests.move](../native/src/guests.zig). Record input rows, route points and cursors, tick length, graph version, ground and bridge data, then compare the return codes, cursors and output rows. Start with empty traffic. Pass owned slices and an allocator where the map and routes get their storage. Keep the movement math shared. The [15 Hz tick](../scripts/sim.gd), extension-owned arrays and [Godot workers](perf/threads.md) remain in the game. There is no evidence yet for replacing the scheduler or predicting frame time from this test.
 
 ## 2. Draw the same forest twice
 
@@ -131,4 +140,4 @@ Share of the playing frame: about 1% of walk (0.11 ms of 8.3 to 8.8 ms) and abou
 
 No. The bar in this doc is a walk p95 cut of both 20% and 1 ms, larger than the noise. Walk p95 here is 11.8 to 12.6 ms, so 20% is about 2.4 ms. Terrain and trees together are about 0.1 ms. That is smaller than the run-to-run spread of the walk mean (0.5 ms) and far under 1 ms. A faster forest, at the same picture, cannot clear the bar on this card at this window.
 
-A larger window was not measured. Hyprland ignored `--resolution 1600x900`. This window has about two thirds the pixels of 1600×900 and about half of 1920×1080. The draw counts did not change when the resolution flag was ignored, so a bigger window adds shading, not geometry. Scaling the 0.11 ms by pixels still leaves it under 0.3 ms. The height-field check in the next section of this doc is a separate question and was not run.
+A larger window was not measured. Hyprland ignored `--resolution 1600x900`. This window has about two thirds the pixels of 1600×900 and about half of 1920×1080. The draw counts did not change when the resolution flag was ignored, so a bigger window adds shading, not geometry. Scaling the 0.11 ms by pixels still leaves it under 0.3 ms. The separate [height-field check](#1-run-one-park-calculation-outside-godot) ran later in the cloud.

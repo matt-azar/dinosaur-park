@@ -1,0 +1,49 @@
+# Standalone terrain replay
+
+Build from the project root with Zig 0.17.1. Only [replay.zig](replay.zig), [edges.zig](edges.zig) and the game's [height_field.zig](../../native/src/height_field.zig) enter the executable. These commands use Bash on Linux x86-64 and keep outputs outside the project.
+
+```bash
+set -eu
+out=$(mktemp -d)
+echo "$out"
+mkdir "$out/run"
+ZIG_LOCAL_CACHE_DIR="$out/zig-cache" zig build-exe -O ReleaseSafe -fstrip -target x86_64-linux \
+  --dep height_field -Mroot=tools/engine-experiment/replay.zig \
+  -Mheight_field=native/src/height_field.zig -femit-bin="$out/run/terrain-replay"
+```
+
+## Capture
+
+Only this step needs the game. Run `tools/setup.sh` first on a fresh checkout or after a native change. Finish the build before capturing. Godot generates the island in memory and records [Terrain.height_at_gd](../../scripts/world/terrain.gd) for each position. The optional brush raises three spots on a fresh copy to test sloped edges.
+
+```bash
+capture_island() {
+  XDG_DATA_HOME="$out/data" XDG_CONFIG_HOME="$out/config" XDG_CACHE_HOME="$out/cache" \
+    godot --headless --path . --fixed-fps 60 -s tools/engine-experiment/capture.gd -- "$@"
+}
+capture_island "$out/run/island.bin"
+capture_island "$out/repeat.bin"
+cmp "$out/run/island.bin" "$out/repeat.bin"
+capture_island "$out/brush.bin" --edge-brush
+```
+
+## Replay and ask a new question
+
+The `run` directory contains only the executable and one fixture. The default replay checks each double's bits, including the sign of zero, and exits nonzero on the first difference. The diagnostic includes the zero-based sample index, world coordinates, both heights and their bits.
+
+```bash
+(cd "$out/run" && env -i ./terrain-replay island.bin)
+(cd "$out/run" && env -i ./terrain-replay island.bin)
+"$out/run/terrain-replay" "$out/brush.bin" --edges
+"$out/run/terrain-replay" "$out/brush.bin" --at 512 512
+python3 tools/engine-experiment/test_replay.py "$out/run/terrain-replay" \
+  --fixture "$out/run/island.bin" --fixture "$out/brush.bin"
+```
+
+`--edges` also measures an alternative that repeats the last row and column. Both grids use the same kernel. The reference check applies to the original. The alternative is scored against stored vertices. `--at X Z` queries both grids in meters without reading the expected answers. The Python standard-library tests replay twice in isolation, check malformed inputs and use exact triangle weights to check the affected strip independently. Omit both `--fixture` options for small tests without Godot captures.
+
+## DPTERR01
+
+All numbers are little endian. The 32-byte header holds eight ASCII bytes `DPTERR01`, cell count per side (u32), seed (u32), cell size in meters (f64), query count (u32) and edge brush flag (u32, 0 or 1). Then come `(n + 1)²` corner heights (f32, x varies fastest) and one triple of f64 values per query (world x, world z, expected height in meters). There is no trailing data.
+
+The reader checks the exact byte length, 1–4,096 cells per side, 1–16,777,216 queries and a positive finite cell size and extent before allocating the grid. It streams the queries. The limits bound the tool's inputs independently of game map sizes. See the [measurements and next experiment](../../docs/engine-experiment.md#1-run-one-park-calculation-outside-godot).
