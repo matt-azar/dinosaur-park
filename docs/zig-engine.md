@@ -83,7 +83,7 @@ The [registry](../engine/entities.zig) uses kind, slot and generation. Guest and
 
 ## Running the engine regression tests
 
-Run `tools/test/run_all.sh -k "^engine "` from the repository root. The full suite and its nightly CI job run this same entry. It builds the checked CLI once, captures both parks in isolated profiles with the selected Godot binary, checks replay, thread counts, pacing and restarts with `engine/check.sh`, then verifies reproducible art exports and rigs with `engine/models.sh --check`. No window or GPU is required. Use `engine/run.sh test` for fast local iteration with a warm compiler cache.
+Run `tools/test/run_all.sh -k "^engine "` from the repository root. The full suite and its nightly CI job run this same entry. It builds the checked CLI once, checks that `engine/data/game.json` still matches `scripts/game.gd` and that the resource pack is reproducible (`engine/resources.sh --check`), runs the headless scenarios (`engine/{economy,visitors,operations,construction,commands,edit,island}.sh`, a few seconds together), captures both parks in isolated profiles with the selected Godot binary, checks replay, thread counts, pacing and restarts with `engine/check.sh`, then verifies reproducible art exports and rigs with `engine/models.sh --check`. No window or GPU is required. Use `engine/run.sh test` for fast local iteration with a warm compiler cache.
 
 ## December 16 checks
 

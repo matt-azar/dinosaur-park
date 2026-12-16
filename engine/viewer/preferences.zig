@@ -330,7 +330,7 @@ test "a full remap survives a restart, bad settings cannot replace the profile" 
         ,
     });
     var p = try Preferences.load(t.io, tmp.dir);
-    try t.expectEqualDeep(Preferences{ .scale = 1.15, .minimap = false, .autosave = false }, p);
+    try t.expectEqualDeep(Preferences{ .scale = 1.15, .minimap = false, .autosave = false, .labels = true }, p);
     p.island_size = 384;
     p.preset(3);
     p.stats = true;
@@ -371,6 +371,7 @@ test "older presets populate detail controls and custom graphics survive restart
         .view_range = 2,
         .surface = 2,
         .stats = true,
+        .labels = true,
     }, p);
     p.custom = true;
     p.quality = 0;
@@ -393,5 +394,5 @@ test "older presets populate detail controls and custom graphics survive restart
     p.surface = 4;
     try t.expectError(error.InvalidQuality, p.save(t.io, tmp.dir));
     p.preset(1);
-    try t.expectEqualDeep(Preferences{ .night = 3, .stats = true }, p);
+    try t.expectEqualDeep(Preferences{ .night = 3, .stats = true, .labels = true }, p);
 }
