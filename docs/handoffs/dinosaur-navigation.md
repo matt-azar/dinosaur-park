@@ -7,6 +7,8 @@ Status: open
 - Codex@mjapc-2 claimed item-40 in `4a0078f4`, extended the claim for the route experiment in `669a8a8f`, for the superseded handoff attachments in `91e42995` and for the shared shore search in `888d54df`.
 - `d3410387` released the unchanged cell search for pool-8.
 - Reproduced both reported poses on a copy of the shoreline and reproduced the remaining live animal's death on copies of the manual save and autosave. The original saves and `assets/parks` were untouched.
+- `e27f891b` recorded the first park replays. `87175287` and `11666970` added the stride reference, binding and water and food docs to the claim.
+- Reproduced a third starvation on the newer autosave. The shared walker, shore search and regressions are in the agent clone for the full suite after the AnimalKernel change. No edits to the player's files.
 
 ## Measured
 
@@ -16,7 +18,15 @@ Water north and east of that cell leaves a single dry row inside the high fence 
 
 The original release build at `9260f7f8` failed 27 of the first 32 stronger walking and feeding cases. It gave up on each of the saved Stegosaurus poses about 32 m from the feeder after 15 s. A separate test for a passed-over feeder entrance and another for a long unsuitable bank also failed before the goal search changed.
 
-### Park replays
+### Day 25 and the current build
+
+Park 2 and the newer autosave already recorded #31 dead of starvation. #32 was off the roster. On a copy of the newer autosave, the unmodified walker held Stegosaurus #30 for 98 s and then 256 s at the very same cell (122, 143). It starved after 25 refusals. On the new walker #30 was drinking at 2 s, eating at 94 s and at full health at 500 s. No holds in 7,500 ticks, no refused routes for #30 and no fence overlap in its trace. On the Day 24 manual save, #31 ate at 32 s and drank at 44 s. It was at full health at 200 s with no refusals. These are samples every ten ticks.
+
+The new control set uses the same game scripts from `1cc0b57b` and `3d5a7681`. The only park difference between these revisions is the road change to the showcase in `5dfdd921`. The two Day 24 saves, two Day 25 saves, both versions of the showcase and the demo had 137 holds in 85,000 ticks, affecting all 12 species. On the refitted showcase Spinosaurus #13 was held for 236 s, and #31 for 88 s at (122, 143).
+
+In a test copy alone we restored #32 to life with its recorded hunger of 1 at (122, 143). On the control both #31 and #32 starved. On the current build #32 browsed at 10.6 s and ate at the feeder by 38.6 s. #31 was eating at 33.6 s and #30 at 43.4 s. All three drank. In 400 game seconds there were no holds, and maximum measured fence penetration for all animals on foot was 0.000000 m. All three Stegosauruses ended at full health.
+
+### First park replays
 
 These numbers and checksums are for the first working build on `8413b53a`, before the road changes in `f97ac542` and the additional opening and bank tests. The unmodified build at `9260f7f8` supplied the control. Repeating both controls on `8413b53a` gave identical `TICKS` lines. The source changes are still under test in the agent clone.
 
@@ -62,6 +72,12 @@ TICKS 800 browsed=0 dead=0 died=0 habits=2275150712 staff=2,2,1,0,2,2,2,0,0,1 gr
 
 ## Tests
 
+- The current release build passed 80 checks in `--fencestucktest` and all 18 quick tests. The probe on the refitted showcase in the focused suite had zero holds in 7,500 ticks (11,820 animal-seconds on foot).
+- Reviewing the shortened turns found 10 overlapping endpoints in 60,000 moves very close to a fence. Checking all parts together at the actual fraction taken reduced that to zero. An additional 27,312 cases of varied growth, angle, footing, bends and paths passed in local Zig checks.
+- The chase trial caught an artificial loss of speed at intermediate points. A straight run along a rail now carries 6.50 m/s through a point where it fell to 3.33 m/s. The demo hunter again catches the goat and eats 39 kg. The focused run passed 16 of 17 tests. Its only failure was the crowded livestock timing, 60.51 ms for a 20 ms limit with other suites running. Run it alone against the control.
+
+### First version
+
 - The first build passed the quick tier (18/18) and 20/21 selected tests with `tools/test/run_all.sh -j 2`. All movement and behavior checks passed. The 1,000-animal crowded livestock timing in `dinotest` exceeded its 20 ms limit. Under shared load the control also failed (64.62 ms against 64.88 ms). Recheck alone. The three two-day reserve runs had byte-identical `summary.md` and `days.csv` before and after.
 - In `--containtest` the Brachiosaurus arrived 60 times in 60 runs both walking and running at each of 0.5 s and 0.05 s. Nose, tail, trunk and drawn skin measured 0.00 m past the fence. The Deinonychus arrived 300 times in 300 runs at each step size.
 - The stronger saved-pen check took 34.3 s for #31 and 34.2 s for #32 to get hunger below 0.25. Neither refused a route, stepped into the pond or crossed a rail. A Stegosaurus passed the unusable bank, reached another and drank in 15.1 s.
@@ -74,5 +90,5 @@ TICKS 800 browsed=0 dead=0 died=0 habits=2275150712 staff=2,2,1,0,2,2,2,0,0,1 gr
 
 ## Left
 
-1. Finish the tests of the new native shore search and turns at openings. Repeat the paired park runs on the latest `dev` and record the results.
+1. Finish the full suite, check livestock costs alone and record the remaining paired park and reserve results for the current build.
 2. Retire the three experimental attachments named on the board and release the claim with the final handoff.
