@@ -755,14 +755,25 @@ const APPROACH_LENGTHS := 3.5
 
 func _plan_turn(route: Array[Vector3]) -> bool:
 	var pos := owner.position
-	var prev := pos
-	var reach := length * 2.0
 	var remain := _remaining(route, pos)
 	if remain < length * APPROACH_LENGTHS:
 		_next_turn = remain - 0.5
 		if remain < length * 0.5:
 			return false
-		reach = INF
+		if _turn_to(route, INF):
+			return true
+		if not _bus or remain < length * 1.5:
+			return false
+	elif _turn_to(route, length * 2.0):
+		return true
+	if not _bus:
+		return false
+	return _turn_to(route, length + 2.0) or _turn_to(route, length * 2.0, true)
+
+
+func _turn_to(route: Array[Vector3], reach: float, backing := false) -> bool:
+	var pos := owner.position
+	var prev := pos
 	for i in route.size():
 		var target := route[i]
 		var along := Vector2(target.x - prev.x, target.z - prev.z)
@@ -772,6 +783,10 @@ func _plan_turn(route: Array[Vector3]) -> bool:
 		if not stop and reach > 0.0:
 			continue
 		var face := atan2(along.x, along.y)
+		if backing:
+			if cos(heading - face) >= 0.0:
+				return false
+			face += PI
 		var room := length + 2.0 * BUMPER if _bus else length * 0.5 + 2.0
 		_turn = Game.map.drive_way(pos, heading, target, face, wall_shape(), _body_mode(), wheelbase / tan(lock), room if stop else 0.0)
 		if _turn.is_empty():
@@ -782,11 +797,20 @@ func _plan_turn(route: Array[Vector3]) -> bool:
 			return false
 		_turn_skip = i + 1
 		_turn_next = 0
+		_scan_in = 0.0
 		_reverse = 0.0
 		_backing = false
 		_rail = 0.0
 		return true
 	return false
+
+
+## Traffic must be checked in the direction of the next move, including
+## while the driver is still braking for a change of gear.
+func _turn_direction() -> float:
+	var to := _turn[_turn_next]
+	var delta := Vector2(to.x - owner.position.x, to.z - owner.position.z)
+	return -1.0 if delta.dot(Vector2(sin(heading), cos(heading))) < 0.0 else 1.0
 
 
 ## The planned chords, one at a time. Moving obstacles or an edited map
@@ -796,7 +820,7 @@ func _turn_step(dt: float, cap: float) -> int:
 	var to := _turn[_turn_next]
 	var delta := Vector2(to.x - pos.x, to.z - pos.z)
 	var d := delta.length()
-	var sign_dir := -1.0 if delta.dot(Vector2(sin(heading), cos(heading))) < 0.0 else 1.0
+	var sign_dir := _turn_direction()
 	var want := sign_dir * (minf(2.5, cap) if sign_dir < 0.0 else cap)
 	if sign_dir * speed < 0.0:
 		speed = move_toward(speed, 0.0, brake * dt)
@@ -818,6 +842,7 @@ func _turn_step(dt: float, cap: float) -> int:
 	traveled += go * sign_dir
 	if part == 1.0:
 		_turn_next += 1
+		_scan_in = 0.0
 	return 1 if _turn_next == _turn.size() else 0
 
 
@@ -1041,6 +1066,8 @@ func _step(route: Array[Vector3], dt: float, top: float) -> bool:
 			if route.is_empty():
 				speed = 0.0
 				return true
+			if _bus and not gates and r > 0 and reversing:
+				_plan_turn(route)
 		return false
 	# Points we have reached, or gone by on our way round a corner.
 	while not route.is_empty():
@@ -2097,7 +2124,9 @@ func _scan(route: Array[Vector3]) -> void:
 	# it is moving. Backing up to turn round (not on a way) looks behind only
 	# for people.
 	var along_way := _way_back > 0.0 or (reversing and _way_going())
-	if reversing and not along_way:
+	if not _turn.is_empty():
+		along_way = _turn_direction() < 0.0
+	if reversing and not _way_going():
 		_people_ahead(pos, -fwd, length * 0.5 + 3.0)
 		return
 	if along_way:
