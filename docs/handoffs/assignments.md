@@ -162,6 +162,11 @@ State: done 2026-12-16 (last work commit 4149192) · Codex@dellpc
 
 Matt asked for a roadmap from today's build to a fully standalone game. Connect the feature inventory to playable milestones, independent content and build tools, Geonomos coordination, save migration, release and rollback. Document the plan in [the roadmap](../standalone-roadmap.md), link it from the feature inventory and engine guide, and check references against the current build and backlog. Handoff in engine-roadmap.md.
 
+### item-102 · remove shipping compatibility from the standalone release criteria
+State: claimed 2026-12-16 · Codex@dellpc
+
+Apply Matt’s clarification to the roadmap, backlog dependencies, inventory and engine guide. Verify that legacy import cannot gate release. Handoff in engine-roadmap.md.
+
 ### item-85 · engine: live renderer baseline
 State: done 2026-12-16 (last work commit ddd4bf6) · Codex@dellpc
 Needs: gpu

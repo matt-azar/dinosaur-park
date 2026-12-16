@@ -10,3 +10,4 @@ Who is working on what, so two agents never edit the same files at once. Every a
 Line format: `- YYYY-MM-DD · name · item and area · files · handoff`
 
 ## Claimed
+- 2026-12-16 · Codex@dellpc · item-102 compatibility policy · docs/{standalone-roadmap,engine-parity,engine-changes,zig-engine}.md and backlog states 96–97 · docs/handoffs/engine-roadmap.md
