@@ -151,21 +151,47 @@ fn bank(rig: *const Rig, model: *const data.Model, palette: []data.Mat4) !void {
     };
     var state: dino.State = .{};
     rig.sample(&state, input, palette);
+    const lowest = clearance(model, input, palette, rig.tracks.bones[3], rig.tracks.bones[4]);
+    try t.expect(std.math.isFinite(lowest) and lowest >= 0);
+}
+
+fn clearance(model: *const data.Model, input: dino.Input, palette: []const data.Mat4, first: i64, second: i64) f64 {
     var lowest = std.math.inf(f64);
     for (model.vertices) |v| {
         var pos: data.Vec = @splat(0);
         var influence: f32 = 0;
         for (v.joints, v.weights) |id, weight| {
             if (weight == 0) continue;
-            if (id == rig.tracks.bones[3] or id == rig.tracks.bones[4]) influence += weight;
+            if (id == first or id == second) influence += weight;
             const at = @import("bounds.zig").point(palette[id], v.position);
             pos = geo.add(pos, geo.mul(at, weight));
         }
         if (influence < 0.5) continue;
         const at = geo.add(input.position, geo.mul(pos, @floatCast(input.size)));
-        lowest = @min(lowest, at[1] - map.roadY(at[0], at[2]));
+        lowest = @min(lowest, at[1] - input.map.?.roadY(at[0], at[2]));
     }
-    try t.expect(std.math.isFinite(lowest) and lowest >= 0);
+    return lowest;
+}
+
+// The pterosaur has long toes pointing uphill. The sauropod's left
+// front foot sits above the other feet in the bind pose. Measure the
+// skinned soles themselves on a bank and on level ground respectively.
+fn soles(rig: *const Rig, model: *const data.Model, palette: []data.Mat4) !void {
+    var map: park.map.Map = undefined;
+    map.init();
+    defer map.deinit();
+    const h: f32 = if (rig.profile.rear_toes) 14.4 else 0;
+    map.field = .{ .n = 1, .cell = 64, .heights = &.{ h, h, -h, -h } };
+    var row = park.animals.defaultDino();
+    row.number = 19;
+    row.walk = 1.5;
+    const input: dino.Input = .{ .position = .{ 32, 0, 32 }, .dino = &row, .map = &map, .near = true };
+    var state: dino.State = .{};
+    rig.sample(&state, input, palette);
+    for (rig.legs) |leg| {
+        const minimum = clearance(model, input, palette, leg.foot, leg.foot);
+        try t.expect(@abs(minimum) < 0.08);
+    }
 }
 
 fn actions(rig: *const Rig, sp: Species, palette: []data.Mat4) !void {
@@ -235,6 +261,33 @@ test "dinosaur rigs keep their footing on level ground and 10 and 35 percent gra
         const rig = try Rig.init(a, &model, sp.model);
         var scratch: [data.max_bones]data.Mat4 = undefined;
         const palette = scratch[0..model.bones.len];
+        const source = model.vertices;
+        try rig.fitSkin(a, &model);
+        if (std.mem.eql(u8, sp.model, "pterosaur")) {
+            try t.expect(model.vertices.ptr != source.ptr);
+            var changed: usize = 0;
+            for (model.vertices, source) |v, original| {
+                var total: f32 = 0;
+                for (v.weights) |w| {
+                    try t.expect(w >= 0 and w <= 1.0001);
+                    total += w;
+                }
+                try t.expectApproxEqAbs(@as(f32, 1), total, 0.0001);
+                try t.expectEqual(original.joints, v.joints);
+                if (std.meta.eql(v.weights, original.weights)) continue;
+                changed += 1;
+                const leg = rig.legs[@intFromBool(v.position[0] > 0)];
+                try t.expect(v.position[1] < leg.sole);
+                for (v.joints, original.weights, v.weights) |id, before, after| {
+                    if (after > before) try t.expect(id == leg.foot and before > 0);
+                }
+            }
+            try t.expect(changed > 0 and changed < source.len);
+            try soles(&rig, &model, palette);
+        } else {
+            try t.expect(model.vertices.ptr == source.ptr);
+            if (std.mem.eql(u8, sp.model, "sauropod")) try soles(&rig, &model, palette);
+        }
         try actions(&rig, sp, palette);
         if (std.mem.eql(u8, sp.model, "raptor")) try bank(&rig, &model, palette);
 

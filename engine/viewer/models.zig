@@ -145,11 +145,12 @@ pub const Library = struct {
         const arena = self.arena.allocator();
         var upload = std.heap.ArenaAllocator.init(self.a);
         defer upload.deinit();
-        const model = try glb.parseForUpload(arena, upload.allocator(), blob);
+        var model = try glb.parseForUpload(arena, upload.allocator(), blob);
         const is_person = std.mem.startsWith(u8, key, "people/");
         const rig = if (std.mem.startsWith(u8, key, dinosaur_dir)) blk: {
             const r = try arena.create(dino.Rig);
             r.* = try dino.Rig.init(arena, &model, key[dinosaur_dir.len..]);
+            try r.fitSkin(upload.allocator(), &model);
             break :blk r;
         } else null;
         const skin = if (is_person) try self.image(try std.fmt.bufPrint(&buf, "{s}_mask.png", .{key})) else null;
