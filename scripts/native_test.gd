@@ -972,6 +972,45 @@ func _bridge(a: Vector2i, b: Vector2i, kind: int, wide := 1) -> bool:
 	return true
 
 
+## Over the same canal as a new bridge, load the older one- and three-strip
+## decks. Migration must reuse the center line and grow exactly to today's
+## footprint. The final bridge stays in place for the map comparisons.
+func _old_road_bridges(a: Vector2i, b: Vector2i) -> bool:
+	var m := _map
+	var plan := m.bridge_plan(a, b, ParkMap.BRIDGE_ROAD)
+	if plan["problem"] != "":
+		return false
+	var line: Array[Vector2i] = plan["line"]
+	var cells: Array[Vector2i] = plan["cells"]
+	var across := Vector2i(0, 1)
+	for width: int in [1, 3]:
+		var strips: Array[Vector2i] = []
+		for c in cells:
+			if absi(c.y - a.y) <= width / 2:
+				strips.append(c)
+		m.add_bridge(line, ParkMap.BRIDGE_ROAD, strips, 0)
+		if width == 3:
+			var edge := m.edge_between(line[0] + across * 2, line[0] + across * 3)
+			m.add_fences([edge] as Array[Vector3i])
+			m.widen_fourth_bridges()
+			_check(m.edge_hp(edge) > 0.0 and m.bridge_cells(line[0]).size() == strips.size(),
+				"a fence in the water blocks a fourth bridge strip")
+			m.remove_fence(edge)
+			m.widen_fourth_bridges()
+			m.widen_fourth_bridges()
+		else:
+			m.widen_bridges()
+			m.widen_bridges()
+		var deck := m.bridge_cells(line[0])
+		var matches := deck.size() == cells.size()
+		for c in cells:
+			matches = matches and m.is_bridge(c)
+		_check(matches, "a %d-strip road bridge widens once to exactly the new four strips" % width)
+		if width == 1:
+			m.remove_bridge(line[0])
+	return true
+
+
 ## A right angle, a straight cell and a diagonal of tour track, then a road
 ## corner. Taken up again so the edits below still start from bare ground.
 ## The bend is the road's, at the track's span (docs/concepts/movement.md).
@@ -1194,7 +1233,7 @@ func _edits(o: Vector2i) -> void:
 	# Bridges over it: a footbridge, a wide one, a road bridge, a track bridge.
 	built_ok = _bridge(o + Vector2i(23, 2), o + Vector2i(28, 2), ParkMap.BRIDGE_FOOT) and built_ok
 	built_ok = _bridge(o + Vector2i(23, 10), o + Vector2i(28, 10), ParkMap.BRIDGE_FOOT, 3) and built_ok
-	built_ok = _bridge(o + Vector2i(23, 17), o + Vector2i(28, 17), ParkMap.BRIDGE_ROAD) and built_ok
+	built_ok = _old_road_bridges(o + Vector2i(23, 17), o + Vector2i(28, 17)) and built_ok
 	built_ok = _bridge(o + Vector2i(23, 23), o + Vector2i(28, 23), ParkMap.BRIDGE_TRACK) and built_ok
 	m.lay_road(_line(o + Vector2i(3, 17), o + Vector2i(22, 17)))
 	m.lay_road(_line(o + Vector2i(29, 17), o + Vector2i(36, 17)))

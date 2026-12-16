@@ -619,7 +619,7 @@ func _deck_open(i: int, j: int, step_z: bool) -> bool:
 
 
 ## The strips of a bridge of `kind`, as offsets across its line: a road
-## bridge has one on each side, a track bridge its other half to the east or
+## bridge has four strips, a track bridge its other half to the east or
 ## south, a footbridge as many as the path is wide (the same cells the path
 ## tool's square covers).
 static func bridge_offsets(kind: int, wide := 1) -> Array[int]:
@@ -1134,27 +1134,64 @@ func restair() -> int:
 	return changed
 
 
-## Old parks' road bridges were one cell wide: each gets a strip on both
-## sides where the water and the banks allow (as `bridge_plan` would build it
-## today). Returns how many bridges grew.
+## Old saves have one strip (before version 7) or three (before version 10).
+## Keep the old center strip as the anchor so offsets -1, 0, 1, 2 give both
+## kinds the same four strips. Starting at the positive edge would add two
+## strips to a three-strip deck and leave its first strip at the old height.
 func widen_bridges() -> int:
+	return _widen_road_bridges(1)
+
+
+func widen_fourth_bridges() -> int:
+	return _widen_road_bridges(3)
+
+
+func _widen_road_bridges(old_width: int) -> int:
 	var grown := 0
-	for z in n:
-		for x in n:
-			var c := Vector2i(x, z)
-			var b := bridge[z * n + x]
-			if b & 3 != BRIDGE_ROAD:
-				continue
-			var step := Vector2i(0, 1) if b & BRIDGE_ALONG_Z != 0 else Vector2i(1, 0)
-			var across := Vector2i(step.y, step.x)
-			if is_bridge(c - step) or is_bridge(c + across) or is_bridge(c - across):
-				continue
-			var e := c
-			while is_bridge(e + step):
-				e += step
-			var plan := bridge_plan(c - step, e + step, BRIDGE_ROAD, true)
-			if plan["problem"] != "" or (plan["cells"] as Array).size() == (plan["line"] as Array).size():
-				continue
+	var seen := {}
+	for i in bridge.size():
+		var b := bridge[i]
+		if b & 3 != BRIDGE_ROAD or seen.has(i):
+			continue
+		var step := Vector2i(0, 1) if b & BRIDGE_ALONG_Z != 0 else Vector2i(1, 0)
+		var across := Vector2i(step.y, step.x)
+		var first := Vector2i(i % n, i / n)
+		var last := first
+		var old := bridge_cells(first)
+		for c in old:
+			seen[idx_v(c)] = i
+			first = first.min(c)
+			last = last.max(c)
+		# A partial strip or joined bridges are not a single rectangular deck.
+		var size := last - first + Vector2i.ONE
+		if size.x * size.y != old.size() or (size.x if step.x == 0 else size.y) != old_width:
+			continue
+		first += across * (old_width / 2)
+		last -= across * (old_width / 2)
+		# On an uneven shore the center strip can extend onto dry ground.
+		# Give the planner its original water crossing, then check the result.
+		while first != last and not is_water(first):
+			first += step
+		while last != first and not is_water(last):
+			last -= step
+		var plan := bridge_plan(first - step, last + step, BRIDGE_ROAD, true)
+		if plan["problem"] != "":
+			continue
+		var cells: Array[Vector2i] = plan["cells"]
+		var remaining := old.size()
+		var clear := true
+		for cell in cells:
+			if is_bridge(cell):
+				if seen.get(idx_v(cell), -1) != i:
+					clear = false
+					break
+				remaining -= 1
+			else:
+				# Fences may stand in water, but never on a deck.
+				for edge in cell_edges(cell):
+					if edge_hp(edge) > 0.0 or broken.has(edge):
+						clear = false
+		if clear and remaining == 0:
 			build_bridge(plan, BRIDGE_ROAD)
 			grown += 1
 	return grown
@@ -2444,49 +2481,10 @@ func widen_fourth() -> int:
 	return add.size()
 
 
-## Old road bridges that are exactly three strips wide grow one strip on the
-## west or north side, where the water and the banks allow. Returns how many grew.
-func widen_fourth_bridges() -> int:
-	var grown := 0
-	var seen := {}
-	for z in n:
-		for x in n:
-			var c := Vector2i(x, z)
-			if seen.has(idx_v(c)):
-				continue
-			for axis in 2:
-				var along := Vector2i(1, 0) if axis == 0 else Vector2i(0, 1)
-				var across := Vector2i(0, 1) if axis == 0 else Vector2i(1, 0)
-				if not _three_bridge_edge(c, along, across) or _three_bridge_edge(c - along, along, across):
-					continue
-				var e := c
-				while _three_bridge_edge(e + along, along, across):
-					e += along
-				var plan := bridge_plan(c - along, e + along, BRIDGE_ROAD, true)
-				if plan["problem"] != "" or (plan["cells"] as Array).size() == (plan["line"] as Array).size():
-					continue
-				build_bridge(plan, BRIDGE_ROAD)
-				grown += 1
-				for cell: Vector2i in plan["cells"]:
-					seen[idx_v(cell)] = true
-				break
-	return grown
-
-
 ## The positive edge of a straight three-cell road: road here and two cells
 ## to the negative side, clear one cell positive and three cells negative.
 func _three_edge(c: Vector2i, along: Vector2i, across: Vector2i) -> bool:
 	return is_road(c) and bridge[idx_v(c)] == 0 and not is_road(c + across) and is_road(c - across) and is_road(c - across * 2) and not is_road(c - across * 3) and (is_road(c + along) or is_road(c - along))
-
-
-## The positive edge of a road bridge that is exactly three strips wide.
-func _three_bridge_edge(c: Vector2i, along: Vector2i, across: Vector2i) -> bool:
-	if not in_bounds(c):
-		return false
-	var b := bridge[idx_v(c)]
-	if b & 3 != BRIDGE_ROAD or (b & BRIDGE_ALONG_Z != 0) != (along.y != 0):
-		return false
-	return not is_bridge(c + across) and is_bridge(c - across) and is_bridge(c - across * 2) and not is_bridge(c - across * 3) and (is_bridge(c + along) or is_bridge(c - along))
 
 
 ## How many cells wide the road across `across` would be if `t` were road,
