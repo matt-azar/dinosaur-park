@@ -33,8 +33,46 @@ func _check(ok: bool, what: String) -> void:
 		failures.append(what)
 
 
+## --showcase --nativetest --routefingerprint: compare builds on the same
+## ordered pairs before any map edits. Include a run at the API weight cap.
+func _route_fingerprints() -> bool:
+	var park_map: ParkMap = Game.map
+	park_map.ensure_regions()
+	var land: PackedInt32Array = park_map.region_cells.get(park_map.region_largest, PackedInt32Array())
+	if land.size() < 2:
+		push_error("No open ground for route fingerprints")
+		return false
+	var kernel: Object = Game.terrain._kernel
+	var rng := RandomNumberGenerator.new()
+	for kind in ["dinosaur", "vehicle", "bus", "vehicle1000", "bus1000"]:
+		rng.seed = 884733
+		var digest := HashingContext.new()
+		digest.start(HashingContext.HASH_SHA256)
+		var found := 0
+		for i in 300:
+			var a := land[rng.randi_range(0, land.size() - 1)]
+			var b := land[rng.randi_range(0, land.size() - 1)]
+			var path: PackedInt64Array
+			match kind:
+				"dinosaur": path = park_map.dino_path(a, b)
+				"vehicle1000": path = kernel.vehicle_path(a, b, 1000)
+				"bus1000": path = kernel.bus_path(a, b, 1000)
+				_: path = park_map.vehicle_path(a, b, kind == "bus")
+			if path.size() > 1:
+				found += 1
+			digest.update(PackedInt64Array([path.size(), kernel.route_expanded()]).to_byte_array())
+			digest.update(path.to_byte_array())
+		print("ROUTES %s %d/300 %s" % [kind, found, digest.finish().hex_encode()])
+		if found == 0:
+			return false
+	return true
+
+
 func _process(_delta: float) -> void:
 	set_process(false)
+	if OS.get_cmdline_user_args().has("--routefingerprint"):
+		get_tree().quit(0 if _route_fingerprints() else 1)
+		return
 	var core: Object = Native.core()
 	_check(core != null and int(core.call("version")) == Native.CORE, "the library is loaded and its core is version %d" % Native.CORE)
 	var k: Object = Native.make("MapKernel", Terrain.KERNEL)
