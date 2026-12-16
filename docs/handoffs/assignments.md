@@ -198,7 +198,7 @@ Needs: gpu
 Continue the standalone replacement (Matt, item 77) independently of weather and owner interiors. In engine/viewer/ and engine/view.zig add render scale, antialiasing and glow controls, check large-island culling and tune distant scenery. Keep settings round-trip checks small, compare a fixed street camera and a large island from above on dellpc, and record timings and choices in engine-graphics.md. See [the rendering handoff](engine-rendering.md).
 
 ### item-88 · engine: island tools and park management
-State: open
+State: claimed 2026-12-16 · Codex@dellpc
 
 Finish the map, buildings, decks and park rows in engine/edit*, construction, finance, weather and their panels. Exercise one complete paid opening, an edit that invalidates routes, and a seasonal rollover. Record in engine-management.md. See [the feature inventory](../engine-parity.md).
 
