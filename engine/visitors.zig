@@ -8,10 +8,142 @@ const people = @import("visitor_people.zig");
 const records = @import("visitor_records.zig");
 const HZ = @import("clock.zig").HZ;
 
+const decisions = @import("visitor_decisions.zig");
+const service = @import("visitor_service.zig");
+const g = park.guests;
+const Party = records.Party;
+
+fn walk(s: *Simulation, p: *Party, plan: records.Plan, leaving: bool) bool {
+    p.phase = if (leaving) .leaving else .walking;
+    p.goal = plan;
+    p.revision = s.input.graph_version;
+    people.mode(s, p, g.S_WALK, 0, false);
+    if (!s.visits.graph.walk(&s.visitors, p.leader().index, plan.cell)) {
+        service.idle(s, p, HZ);
+        return false;
+    }
+    if (leaving) people.mode(s, p, g.S_LEAVE, 0, false);
+    return true;
+}
+
+fn leave(s: *Simulation, p: *Party) !bool {
+    const now = s.time.tick;
+    const waiting = p.phase == .stranded;
+    const deadline = p.due;
+    p.interrupted = null;
+    if (!s.buildings.open and p.through -| now > (p.through - p.joined) / 10 * 3) p.sent_home = true;
+    if (decisions.gate(s, p)) |plan| {
+        if (walk(s, p, plan, true)) return true;
+    }
+    if (waiting and now >= deadline) {
+        try people.depart(s, p, true);
+        return false;
+    }
+    // A disconnected guest can still leave on foot if a bridge is
+    // repaired. Give the player time to reconnect before escorting them.
+    p.phase = .stranded;
+    p.revision = s.input.graph_version;
+    p.goal = .{};
+    p.due = if (waiting) deadline else now + 15 * HZ;
+    people.mode(s, p, g.S_PAUSE, 15, false);
+    return false;
+}
+
+fn tickParty(s: *Simulation, p: *Party, i: usize, code: u16) !bool {
+    const now = s.time.tick;
+    const changed = p.revision != s.input.graph_version;
+    const watching = (now + p.id) % HZ == 0;
+    if (watching) {
+        switch (p.phase) {
+            .walking, .queuing => service.watch(s, p, people.cell(s, p), 0, 0.35),
+            .serving, .riding => if (p.goal.service == .view or p.goal.service == .tour) service.watch(s, p, p.goal.cell, p.goal.lot, 1),
+            else => {},
+        }
+        people.rate(s, p);
+    }
+    // A paid service completes once. A gate closure cannot interrupt it
+    // or turn an overnight booking into an early departure.
+    if (p.phase == .serving or p.phase == .riding) {
+        if (now < p.due) return false;
+        service.finish(s, p);
+    }
+    if (p.phase == .leaving) {
+        if (changed or code == g.REROUTE) return leave(s, p);
+        if (code == g.ARRIVED) try people.depart(s, p, false);
+        return false;
+    }
+    if (p.phase == .stranded) {
+        if (changed or now >= p.due) return leave(s, p);
+        return false;
+    }
+    if (now >= p.through or (!s.buildings.open and p.lodging == 0)) return leave(s, p);
+
+    switch (p.phase) {
+        .walking, .queuing => {
+            if (changed or code == g.REROUTE) {
+                s.visits.graph.search(people.cell(s, p), .guest);
+                const same = decisions.refresh(s, p.goal) orelse {
+                    service.idle(s, p, 1);
+                    return false;
+                };
+                if (p.phase == .walking or p.goal.cell != same.cell or people.cell(s, p) != same.cell) return walk(s, p, same, false);
+                p.revision = s.input.graph_version;
+            }
+            if (p.phase == .walking and code == g.ARRIVED) {
+                try service.arrived(s, p);
+                return false;
+            }
+            if (p.phase == .walking or p.goal.service == .tour) {
+                if (decisions.detour(s, p)) |plan| {
+                    if (p.phase == .queuing) service.waited(s, p);
+                    p.interrupted = p.goal;
+                    s.visits.stats.interrupted += 1;
+                    return walk(s, p, plan, false);
+                }
+            }
+            if (p.phase == .queuing) try service.serve(s, p, i);
+        },
+        .choosing => {
+            if (now < p.due) return false;
+            if (decisions.choose(s, p)) |plan| return walk(s, p, plan, false);
+            // A one-tile park may have no other reachable destination.
+            if (decisions.gate(s, p) == null) return leave(s, p);
+            service.idle(s, p, 2 * HZ);
+        },
+        else => unreachable,
+    }
+    return false;
+}
+
 pub fn step(s: *Simulation, events: *Events) !usize {
     try people.litter(s, events.needs.items());
+    const v = &s.visits;
+    var routes: usize = 0;
+    if (v.parties.items.len != 0) {
+        s.population.?.herd.kernel.buildIndex();
+        try decisions.prepare(s);
+        var codes: [records.max_guests]u16 = undefined;
+        @memset(codes[0..s.visitors.slots], 0);
+        const steps = events.steps.items();
+        var i: usize = 0;
+        while (i + 1 < steps.len) : (i += 2) {
+            if (steps[i] >= 0 and steps[i] < s.visitors.slots) codes[@intCast(steps[i])] = @intCast(steps[i + 1]);
+        }
+        for (v.parties.items, 0..) |*p, index| {
+            routes += @intFromBool(try tickParty(s, p, index, codes[p.leader().index]));
+        }
+        // Preserve the stable ID order used for first-come-first-served
+        // queues and only reuse slots after all parties finish this tick.
+        var dst: usize = 0;
+        for (v.parties.items, 0..) |*p, j| {
+            if (p.size == 0) continue;
+            if (dst != j) v.parties.items[dst] = p.*;
+            dst += 1;
+        }
+        v.parties.shrinkRetainingCapacity(dst);
+    }
     try people.arrivals(s);
-    return 0;
+    return routes;
 }
 
 pub fn inspect(s: *const Simulation, out: *std.Io.Writer) !void {

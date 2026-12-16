@@ -66,6 +66,9 @@ pub const Party = struct {
     last_lot: u32 = 0,
     avoid_until: u64 = 0,
     next_detour: u64 = 0,
+    next_impulse: u64 = 0,
+    passed: [4]u8 = @splat(0),
+    last_passed: [4]u32 = @splat(0),
     choice: u32 = 0,
     seen: [4]u64 = @splat(0),
     served: u8 = 0,
@@ -91,7 +94,7 @@ pub const Party = struct {
         return p.seen[species / 64] & (@as(u64, 1) << @intCast(species % 64)) != 0;
     }
     pub fn rooms(p: *const Party) u16 {
-        return if (p.lodging != 0) (p.size + 1) / 2 else 0;
+        return @intFromBool(p.lodging != 0); // one family room, paid per night
     }
     pub fn exiting(p: *const Party) bool {
         return p.phase == .leaving or p.phase == .stranded;
@@ -175,6 +178,7 @@ pub const Load = struct {
     waiting: u32 = 0,
     first: ?usize = null,
     door: i32 = -1,
+    parties: u32 = 0,
 };
 
 pub const Visits = struct {

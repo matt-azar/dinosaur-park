@@ -1,0 +1,303 @@
+//! Choose a route using distances on this tick's walkable graph. An
+//! interruption remembers a service as well as its venue. A restaurant
+//! might be the destination for lunch or only for the restrooms.
+const std = @import("std");
+const park = @import("park");
+const g = park.guests;
+const Simulation = @import("simulation.zig").Simulation;
+const records = @import("visitor_records.zig");
+const people = @import("visitor_people.zig");
+const viewing = @import("visitor_viewing.zig");
+const Party = records.Party;
+const Plan = records.Plan;
+const Entry = @import("building_records.zig").Entry;
+const Service = @import("catalog.zig").Service;
+const HZ = @import("clock.zig").HZ;
+
+pub fn vantage(s: *const Simulation, lot: u32) ?Entry {
+    const e = s.buildings.get(lot) orelse return null;
+    if (e.definition(s.catalog.?.data()).kind == .dome_entrance) return s.buildings.get(e.pair);
+    return e;
+}
+
+pub fn sight(s: *const Simulation, p: *const Party, at: i32, lot: u32) ?viewing.Sight {
+    return viewing.observe(s.catalog.?.data(), &s.population.?.herd, at, vantage(s, lot), p.seen, p.members[0].taste);
+}
+
+pub fn prepare(s: *Simulation) !void {
+    const v = &s.visits;
+    const m = &park.world.get().map;
+    const data = s.catalog.?.data();
+    try v.graph.ensure(s.allocator, m, s.input.graph_version);
+    if (v.revision != s.input.graph_version or v.reachable.items.len == 0) {
+        v.reachable.clearRetainingCapacity();
+        for (m.reach, 0..) |reach, i| {
+            if (reach != 0 and v.graph.accepts(@intCast(i), .guest)) try v.reachable.append(s.allocator, @intCast(i));
+        }
+        v.revision = s.input.graph_version;
+    }
+    try v.loads.resize(s.allocator, s.buildings.rows.items.len);
+    for (v.loads.items, s.buildings.rows.items) |*load, e| {
+        load.* = .{};
+        const b = e.definition(data);
+        if (b.serves == null and b.kind != .viewing) continue;
+        if (b.kind == .tour and @import("building_site.zig").trackAccess(m, b, e.site) < 0) continue;
+        if (b.kind == .dome_entrance and (s.buildings.get(e.pair) orelse continue).ready > s.time.tick) continue;
+        load.door = @import("construction.zig").door(e, data, s.time.tick);
+    }
+    // Equal-time joins are resolved in party ID order, independent of the
+    // native slots reused since the last guest departure.
+    for (v.parties.items, 0..) |*p, i| {
+        if (p.lodging != 0) v.loads.items[s.buildings.index(p.lodging).?].rooms += p.rooms();
+        const at = s.buildings.index(p.goal.lot) orelse continue;
+        const load = &v.loads.items[at];
+        switch (p.phase) {
+            .queuing => {
+                load.waiting += p.size;
+                if (load.first == null or p.queued < v.parties.items[load.first.?].queued) load.first = i;
+            },
+            .serving, .riding => {
+                load.busy += p.size;
+                load.parties += 1;
+            },
+            else => {},
+        }
+    }
+}
+
+pub fn refresh(s: *const Simulation, plan: Plan) ?Plan {
+    var r = plan;
+    if (plan.lot != 0) {
+        const i = s.buildings.index(plan.lot) orelse return null;
+        r.cell = s.visits.loads.items[i].door;
+    }
+    return if (r.cell >= 0 and s.visits.graph.distance(r.cell) != null) r else null;
+}
+
+pub fn gate(s: *Simulation, p: *const Party) ?Plan {
+    const graph = &s.visits.graph;
+    graph.search(people.cell(s, p), .guest);
+    var best: ?Plan = null;
+    var steps: u32 = std.math.maxInt(u32);
+    for (park.world.get().map.gate) |door| {
+        const n = graph.distance(door) orelse continue;
+        if (n < steps or (n == steps and door == p.entrance)) {
+            steps = n;
+            best = .{ .cell = door };
+        }
+    }
+    return best;
+}
+
+const Needs = struct {
+    hunger: f64 = 0,
+    thirst: f64 = 0,
+    bladder: f64 = 0,
+    tired: f64 = 0,
+    child: bool = false,
+    fn collect(s: *Simulation, p: *Party) Needs {
+        var n = Needs{};
+        for (p.people()) |m| {
+            const r = m.row(&s.visitors);
+            n.hunger = @max(n.hunger, r[g.HUNGER]);
+            n.thirst = @max(n.thirst, r[g.THIRST]);
+            n.bladder = @max(n.bladder, r[g.BLADDER]);
+            n.tired = @max(n.tired, 1 - r[g.ENERGY]);
+            n.child = n.child or m.age == .child;
+        }
+        for ([_]f64{ n.hunger, n.thirst, n.bladder, n.tired }, 0..) |value, i| {
+            if (value < 0.15) {
+                p.passed[i] = 0;
+                p.last_passed[i] = 0;
+            }
+        }
+        return n;
+    }
+
+    fn need(self: Needs, service: Service, passing: bool) f64 {
+        return switch (service) {
+            .bladder => if (self.bladder > 0.62) 5 + self.bladder else 0,
+            .hunger => if (self.hunger > 0.65) 3 + self.hunger else 0,
+            .thirst => if (self.thirst > 0.62) 4 + self.thirst else 0,
+            .meal => @max(self.need(.hunger, passing), self.need(.thirst, passing)) + @as(f64, if (self.hunger > 0.5 and self.thirst > 0.5 and (self.hunger > 0.65 or self.thirst > 0.62)) 0.5 else 0),
+            .rest => if (self.tired > @as(f64, if (passing) 0.75 else 0.7)) 2 + self.tired else 0,
+            else => 0,
+        };
+    }
+
+    fn nearby(self: Needs, p: *Party, lot: u32, service: Service) f64 {
+        const i: usize = switch (service) {
+            .hunger => 0,
+            .thirst => 1,
+            .bladder => 2,
+            .rest => 3,
+            .meal => return @max(self.nearby(p, lot, .hunger), self.nearby(p, lot, .thirst)),
+            else => return 0,
+        };
+        const values = [_]f64{ self.hunger, self.thirst, self.bladder, self.tired };
+        const thresholds = [_]f64{ 0.45, 0.4, 0.3, 0.6 };
+        const value = values[i];
+        const limit = thresholds[i] - @as(f64, @floatFromInt(@min(p.passed[i], 3))) * 0.04;
+        if (value > limit) return 1 + value;
+        if (value > 0.15 and p.last_passed[i] != lot) {
+            p.last_passed[i] = lot;
+            p.passed[i] +|= 1;
+        }
+        return 0;
+    }
+};
+
+fn covers(plan: Service, stop: Service) bool {
+    if (plan == stop) return true;
+    return switch (plan) {
+        .meal => stop == .hunger or stop == .thirst or stop == .rest,
+        .room => stop == .rest,
+        .hunger, .thirst => stop == .meal,
+        else => false,
+    };
+}
+
+fn attraction(s: *Simulation, p: *Party, n: Needs, plan: Plan, i: usize) f64 {
+    const leader = p.members[0];
+    const m = leader.mood;
+    const b = s.buildings.rows.items[i].definition(s.catalog.?.data());
+    switch (plan.service) {
+        .view => {
+            const seen = sight(s, p, plan.cell, plan.lot) orelse return 0;
+            const novelty: f64 = if (!p.hasSeen(seen.species)) 4.0 else if (b.price == 0) 0.55 else 0;
+            if (novelty == 0 or (p.last_lot == plan.lot and m.excitement >= 0.4)) return 0;
+            return novelty + 2 * seen.reward + @as(f64, if (leader.taste == .nature) 0.6 else 0);
+        },
+        .tour => return if (!m.used(.tour)) (if (leader.taste == .thrill) @as(f64, 6) else 3.5) else 0,
+        .museum => return if (!m.used(.museum)) (if (leader.taste == .learner) @as(f64, 5.5) else 2.2) else 0,
+        .play => return if (n.child and !m.used(.play)) (if (leader.taste == .family) @as(f64, 5) else 2.5) else 0,
+        .souvenir => return if (!leader.bought_souvenir and m.excitement > 0.3) 1.4 + m.excitement else 0,
+        .room => {
+            if (p.lodging == plan.lot) return if (n.tired > 0.68) 7 else 0;
+            if (p.lodging != 0 or s.visits.loads.items[i].rooms >= b.rooms or leader.rating <= 0.52 or
+                p.through -| s.time.tick > 160 * HZ or m.used(.room)) return 0;
+            return if (p.tourist) 4 else 2;
+        },
+        else => return 0,
+    }
+}
+
+fn impulse(p: *const Party, n: Needs, service: Service) f64 {
+    const m = p.members[0];
+    return switch (service) {
+        .hunger => if (n.hunger > 0.15) 0.05 + 0.3 * n.hunger else 0,
+        .thirst => if (n.thirst > 0.15) 0.05 + 0.3 * n.thirst else 0,
+        .meal => if (n.hunger > 0.25) 0.03 + 0.2 * n.hunger else 0,
+        .souvenir => if (!m.bought_souvenir and m.mood.excitement > 0.3) 0.06 + 0.15 * m.mood.excitement else 0,
+        else => 0,
+    };
+}
+
+/// Passing shops may interrupt a walk. Purely optional stops leave a
+/// reserve for every member. Pressing needs take precedence over leisure.
+fn venue(s: *Simulation, p: *Party, passing: bool) ?Plan {
+    const now = s.time.tick;
+    const n = Needs.collect(s, p);
+    const graph = &s.visits.graph;
+    const data = s.catalog.?.data();
+    const prices = &s.economy.?.prices;
+    var rng = park.world.get().random(p.id, 0x63686f696365 + @as(u64, p.choice));
+    var best: ?Plan = null;
+    var score: f64 = 0;
+    var impromptu = false;
+    for (s.buildings.rows.items, s.visits.loads.items, 0..) |e, load, i| {
+        if (load.door < 0 or (e.id == p.last_lot and p.avoid_until > now) or (passing and e.id == p.goal.lot)) continue;
+        const distance: f64 = @floatFromInt(graph.distance(load.door) orelse continue);
+        const b = e.definition(data);
+        const main: Service = b.serves orelse if (b.kind == .viewing) .view else continue;
+        for (0..b.also.len + 1) |k| {
+            const service = if (k == 0) main else b.also[k - 1];
+            if (passing and covers(p.goal.service, service)) continue;
+            const plan: Plan = .{ .lot = e.id, .cell = load.door, .service = service };
+            var weight = n.need(service, passing) * 10;
+            var optional = false;
+            if (weight == 0) {
+                if (!passing) {
+                    weight = attraction(s, p, n, plan, i);
+                } else if (distance * park.world.get().map.cellSize() <= 12) {
+                    weight = n.nearby(p, e.id, service);
+                    if (weight == 0 and now >= p.next_impulse) {
+                        const odds = impulse(p, n, service);
+                        const price = if (service == main) prices.price(data, e.kind) else if (service == .meal) prices.meal(data, e.kind) else 0;
+                        const count: u32 = p.size;
+                        const family: f64 = if (p.members[0].taste == .family) 1.5 else 1;
+                        const time: f64 = if (p.through -| now < 60 * HZ) 0.5 else 1;
+                        if (odds > 0 and p.purse >= (50 + price) * count and rng.float() < odds * family * time) {
+                            weight = 0.8;
+                            optional = true;
+                        }
+                    }
+                }
+            }
+            if (weight <= 0) continue;
+            const delay: f64 = @floatFromInt(load.waiting + load.busy);
+            const total = weight * rng.range(0.94, 1.06) / (1 + 0.012 * distance + 0.07 * delay);
+            if (total <= score) continue;
+            score = total;
+            best = plan;
+            impromptu = optional;
+        }
+    }
+    if (impromptu) p.next_impulse = now + 60 * HZ;
+    return best;
+}
+
+pub fn detour(s: *Simulation, p: *Party) ?Plan {
+    if (p.interrupted != null or p.next_detour > s.time.tick or p.through <= s.time.tick) return null;
+    p.next_detour = s.time.tick + 3 * HZ;
+    s.visits.graph.search(people.cell(s, p), .guest);
+    return venue(s, p, true);
+}
+
+pub fn choose(s: *Simulation, p: *Party) ?Plan {
+    const v = &s.visits;
+    const start = people.cell(s, p);
+    v.graph.search(start, .guest);
+    p.choice +%= 1;
+    if (p.interrupted) |prior| {
+        p.interrupted = null;
+        if (refresh(s, prior)) |valid| {
+            v.stats.resumed += 1;
+            return valid;
+        }
+    }
+    if (venue(s, p, false)) |best| return best;
+    // A walk favors an actual view, including a path without a platform.
+    // Sample boundedly even when the map contains thousands of paths.
+    const cells = v.reachable.items;
+    if (cells.len == 0) return null;
+    var rng = park.world.get().random(p.id, 0x726f616d + @as(u64, p.choice));
+    var best: ?Plan = null;
+    var high: f64 = 0;
+    for (0..@min(cells.len, 16)) |_| {
+        const at = cells[rng.below(cells.len)];
+        if (at == start or v.graph.distance(at) == null) continue;
+        var value = rng.float();
+        if (sight(s, p, at, 0)) |seen| {
+            if (!p.hasSeen(seen.species)) value += 5;
+            value += seen.reward;
+        }
+        if (value > high) {
+            best = .{ .cell = at };
+            high = value;
+        }
+    }
+    return best;
+}
+
+test "party needs respect urgent thresholds and plans that already serve them" {
+    const t = std.testing;
+    const n = Needs{ .hunger = 0.65, .bladder = 0.62, .thirst = 0.62, .tired = 0.74 };
+    try t.expectEqual(0, n.need(.meal, false));
+    try t.expectEqual(0, n.need(.bladder, false));
+    try t.expect(n.need(.rest, false) > 0 and n.need(.rest, true) == 0);
+    const thirsty = Needs{ .thirst = 0.63 };
+    try t.expect(thirsty.need(.meal, false) > 0);
+    try t.expect(covers(.meal, .hunger) and covers(.meal, .thirst) and covers(.room, .rest));
+    try t.expect(!covers(.room, .bladder) and !covers(.view, .rest));
+}

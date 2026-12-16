@@ -1,0 +1,244 @@
+//! Commit service and payment together at the front of the line. A
+//! checkpoint in the middle of a meal retains exactly who paid. Relief
+//! is applied once when they finish, including after a restart.
+const std = @import("std");
+const park = @import("park");
+const g = park.guests;
+const Simulation = @import("simulation.zig").Simulation;
+const records = @import("visitor_records.zig");
+const people = @import("visitor_people.zig");
+const decisions = @import("visitor_decisions.zig");
+const viewing = @import("visitor_viewing.zig");
+const sales = @import("visitor_sales.zig");
+const economy = @import("economy.zig");
+const catalog = @import("catalog.zig");
+const Party = records.Party;
+const Entry = @import("building_records.zig").Entry;
+const HZ = @import("clock.zig").HZ;
+
+fn bit(i: usize) u8 {
+    return @as(u8, 1) << @intCast(i);
+}
+
+pub fn idle(s: *Simulation, p: *Party, delay: u32) void {
+    p.phase = .choosing;
+    p.goal = .{};
+    p.due = s.time.tick + delay;
+    p.served = 0;
+    people.mode(s, p, g.S_PAUSE, @as(f64, @floatFromInt(delay)) / HZ, false);
+}
+
+pub fn watch(s: *Simulation, p: *Party, at: i32, lot: u32, seconds: f64) void {
+    const sight = decisions.sight(s, p, at, lot) orelse return;
+    const before = p.seen;
+    if (viewing.mark(&p.seen, sight.species)) {
+        s.visits.stats.views += 1;
+        s.events.emit(.{ .kind = .sighting, .tick = s.time.tick, .subject = p.leader(), .value = sight.number, .detail = s.catalog.?.data().species[sight.species].id });
+    }
+    for (p.people()) |*m| {
+        var view = sight;
+        view.learner = m.taste == .learner;
+        const excitement = m.mood.excitement;
+        const score = viewing.excite(excitement, before, view, seconds);
+        m.mood.watch(score - excitement, p.observed());
+    }
+}
+
+pub fn arrived(s: *Simulation, p: *Party) !void {
+    if (p.goal.lot == 0) {
+        const view = decisions.sight(s, p, p.goal.cell, 0);
+        const delay: u32 = if (view) |glance| glance.duration else 2 * HZ;
+        p.phase = .serving;
+        p.due = s.time.tick + delay;
+        people.mode(s, p, g.S_PAUSE, @as(f64, @floatFromInt(delay)) / HZ, false);
+        return;
+    }
+    const i = s.buildings.index(p.goal.lot) orelse return idle(s, p, 0);
+    const load = &s.visits.loads.items[i];
+    if (load.door != p.goal.cell) return idle(s, p, 0);
+    const counter = try s.visits.venue(s.allocator, p.goal.lot);
+    load.waiting += p.size;
+    counter.queue_high = @max(counter.queue_high, load.waiting);
+    p.phase = .queuing;
+    p.queued = s.time.tick;
+    const wait: u32 = if (p.goal.service == .tour) 80 else 30;
+    p.due = s.time.tick + wait * HZ;
+    s.visits.stats.queued += 1;
+    people.mode(s, p, g.S_QUEUE, @floatFromInt(wait), false);
+    s.events.emit(.{ .kind = .queue_entered, .tick = s.time.tick, .subject = p.leader(), .value = p.goal.lot, .detail = @tagName(p.goal.service) });
+}
+
+pub fn waited(s: *Simulation, p: *Party) void {
+    p.longest_wait = @max(p.longest_wait, @as(u32, @intCast(@min(std.math.maxInt(u32), s.time.tick - p.queued))));
+}
+
+fn postpone(s: *Simulation, p: *Party) void {
+    p.last_lot = p.goal.lot;
+    p.avoid_until = s.time.tick + 45 * HZ;
+    idle(s, p, HZ);
+}
+
+fn quote(s: *Simulation, p: *Party, e: Entry) sales.Sale {
+    if (p.goal.service == .room and p.lodging == e.id) {
+        return .{ .category = .resort, .served = bit(p.size) - 1, .reason = .accepted };
+    }
+    var buyers: [records.max_party]sales.Buyer = undefined;
+    const data = s.catalog.?.data();
+    var tour = false;
+    for (s.buildings.rows.items, s.visits.loads.items) |row, load| {
+        if (load.door >= 0 and row.definition(data).kind == .tour) {
+            tour = true;
+            break;
+        }
+    }
+    const herd = &s.population.?.herd;
+    var found = p.seen;
+    var unseen: u16 = 0;
+    for (herd.kernel.d_live, 0..) |live, i| {
+        if (live == 0 or herd.kernel.dinoRow(i).has(park.spatial.DEAD | park.spatial.GONE | park.spatial.CARRIED)) continue;
+        const species = @import("visitor_arrivals.zig").speciesIndex(data, herd.plans[i].growth) orelse continue;
+        unseen += @intFromBool(viewing.mark(&found, species));
+    }
+    for (p.people(), 0..) |m, i| {
+        const r = m.row(&s.visitors);
+        buyers[i] = .{
+            .age = m.age,
+            .taste = m.taste,
+            .hunger = r[g.HUNGER],
+            .thirst = r[g.THIRST],
+            .happiness = m.rating,
+            .excitement = m.mood.excitement,
+            .bought_souvenir = m.bought_souvenir,
+            .unseen = unseen,
+            .tour_left = tour and !m.mood.used(.tour),
+        };
+    }
+    var rng = park.world.get().random(p.id, 0x73686f70);
+    return sales.quote(data, &s.economy.?.prices, e.kind, p.goal.service, buyers[0..p.size], p.tourist, p.purse, rng.next());
+}
+
+fn capacity(b: *const catalog.Building) u32 {
+    return switch (b.kind) {
+        .tour => 12,
+        .resort, .attraction => 24,
+        .viewing, .tower, .dome_entrance, .play => 15,
+        else => @max(5, 2 * @as(u32, b.size[0]) * b.size[1]),
+    };
+}
+
+fn visitDuration(b: *const catalog.Building, service: catalog.Service) f64 {
+    return switch (service) {
+        .meal, .rest => 10,
+        .museum, .first_aid => 15,
+        .play => 14,
+        .room => 25,
+        .view => if (b.view) |v| v.time else 10,
+        .tour => 45,
+        else => 4,
+    };
+}
+
+fn ready(s: *Simulation, p: *Party, load: *records.Load, e: Entry) bool {
+    const b = e.definition(s.catalog.?.data());
+    if (p.goal.service == .room and p.lodging == 0 and load.rooms >= b.rooms) return false;
+    if (b.balloon) |balloon| return load.parties < balloon.parties;
+    return load.busy + p.size <= capacity(b);
+}
+
+pub fn serve(s: *Simulation, p: *Party, index: usize) !void {
+    const now = s.time.tick;
+    const v = &s.visits;
+    const i = s.buildings.index(p.goal.lot) orelse return idle(s, p, 0);
+    const load = &v.loads.items[i];
+    const e = s.buildings.rows.items[i];
+    const data = s.catalog.?.data();
+    const b = e.definition(data);
+    if (load.door != p.goal.cell) return idle(s, p, 0);
+    if (now >= p.due) {
+        waited(s, p);
+        v.stats.timed_out += 1;
+        s.events.emit(.{ .kind = .queue_left, .tick = now, .subject = p.leader(), .value = e.id, .detail = "patience" });
+        return postpone(s, p);
+    }
+    if (load.first != index or !ready(s, p, load, e)) return;
+    waited(s, p);
+    const sale = quote(s, p, e);
+    const ledger = &s.economy.?;
+    const line = economy.Line{ .category = sale.category, .amount = sale.amount };
+    if (sale.amount > 0) try ledger.check(line);
+    const counter = try v.venue(s.allocator, e.id);
+    for (p.people(), 0..) |*m, j| {
+        if (sale.browsed & bit(j) != 0) m.bought_souvenir = true;
+        if ((sale.refused | sale.overpriced) & bit(j) != 0) m.mood.refuse(p.goal.service);
+        m.spent += sale.spent[j];
+        if (sale.items[j] != null) counter.sold += 1;
+        for (sale.extras[j]) |item| if (item != null) {
+            counter.sold += 1;
+        };
+    }
+    v.stats.refusals += @popCount(sale.refused);
+    counter.refused += @popCount(sale.refused);
+    if (sale.served == 0) {
+        s.events.emit(.{ .kind = .declined, .tick = now, .subject = p.leader(), .value = e.id, .detail = @tagName(sale.reason) });
+        return postpone(s, p);
+    }
+    if (sale.amount != 0) {
+        ledger.record(line, &s.events, now, 0);
+        v.stats.spent += sale.amount;
+        v.stats.purchases += 1;
+        p.purse -= sale.amount;
+        counter.income += sale.amount;
+    }
+    if (sale.nights > 0) {
+        p.lodging = e.id;
+        p.through += economy.dayTicks(data) * sale.nights;
+        v.stats.stays += 1;
+        load.rooms += p.rooms();
+    }
+    p.served = sale.served;
+    counter.uses += 1;
+    v.stats.services += 1;
+    const duration = visitDuration(b, p.goal.service);
+    const ride = p.goal.service == .tour or b.balloon != null;
+    if (p.goal.service == .tour) v.stats.tours += 1;
+    p.phase = if (ride) .riding else .serving;
+    p.due = now + @as(u32, @intFromFloat(@ceil(HZ * duration)));
+    const indoors = switch (b.kind) {
+        .shop => p.goal.service == .meal or p.goal.service == .bladder or p.goal.service == .souvenir,
+        .resort, .clinic, .dome_entrance, .tower, .attraction, .tour => true,
+        else => false,
+    };
+    people.mode(s, p, if (ride) g.S_RIDE else g.S_USE, duration, indoors);
+    s.events.emit(.{ .kind = .service, .tick = now, .subject = p.leader(), .value = e.id, .detail = @tagName(p.goal.service) });
+}
+
+pub fn finish(s: *Simulation, p: *Party) void {
+    if (p.goal.lot != 0) {
+        for (p.people(), 0..) |*m, i| {
+            if (p.served & bit(i) == 0) continue;
+            const r = m.row(&s.visitors);
+            const service = p.goal.service;
+            m.mood.service(service);
+            switch (service) {
+                .hunger, .thirst => {
+                    r[if (service == .hunger) g.HUNGER else g.THIRST] = 0;
+                    var rng = park.world.get().random(p.id, 0x64726f70 + i);
+                    r[g.LITTER] = rng.range(8, 40);
+                },
+                .meal => {
+                    r[g.HUNGER] = 0;
+                    r[g.THIRST] = 0;
+                    r[g.ENERGY] = @min(1, r[g.ENERGY] + 0.35);
+                },
+                .bladder => r[g.BLADDER] = 0,
+                .rest => r[g.ENERGY] = @min(1, r[g.ENERGY] + 0.5),
+                .room => r[g.ENERGY] = 1,
+                .tour => r[g.ENERGY] = @min(1, r[g.ENERGY] + 0.2),
+                else => {},
+            }
+        }
+        p.last_lot = p.goal.lot;
+        p.avoid_until = s.time.tick + 25 * HZ;
+    }
+    idle(s, p, 1);
+}
