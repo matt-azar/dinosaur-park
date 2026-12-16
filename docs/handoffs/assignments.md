@@ -120,7 +120,12 @@ Hints for `Suits:` and for the items you add, not assignments. The coordinator r
 
 ## Backlog
 
-Ranked, top first (coordinator, 2026-12-15 19:00 UTC). Ids `item-N` and the older `pool-N` are all one list. Through December 16 the highest issued IDs were `item-68` and `pool-8`. Completed work is indexed in the [area docs](README.md).
+Ranked, top first (coordinator, 2026-12-15 19:00 UTC). Ids `item-N` and the older `pool-N` are all one list. Through December 16 the highest issued IDs were `item-69` and `pool-8`. Completed work is indexed in the [area docs](README.md).
+
+### item-69 · Zig simulation commands and events
+State: claimed 2026-12-16 · Codex@cloud-6d6f
+
+Matt requested step 5 of the standalone engine work on December 16. Introduce ordered commands at tick boundaries and structured results and simulation events for CLI and viewer clients. Exercise replay, failure handling, deterministic ordering and saves. Run standalone and game regression checks. Start in `engine/{command*,event*,simulation,main,save*,format,view*,edit*,population,clock,island*}.zig`, `engine/viewer/`, `engine/{commands,check,edit,island}.sh`, `engine/README.md`, `docs/zig-engine.md`. Handoff in `docs/handoffs/engine-commands.md`.
 
 ### item-68 · Zig dynamic world editing
 State: done 2026-12-16 (last work commit 6e62d64f) · Codex@cloud-6d6f
