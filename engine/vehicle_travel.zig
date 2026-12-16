@@ -86,11 +86,32 @@ fn sameTrip(a: *Actor, route: []const i32) bool {
     return route.len > 0 and cells.len == route.len and cells[cells.len - 1] == route[0] and std.mem.eql(i32, cells[0 .. cells.len - 1], route[1..]);
 }
 
-fn endTour(s: *Simulation, a: *Actor, complete: bool) void {
+fn settle(s: *Simulation, p: *Party, complete: bool) !void {
+    for (s.ops.tickets.items, 0..) |receipt, i| {
+        if (receipt.party != p.id) continue;
+        if (!complete) {
+            // Keep station sales gross, as on a previous day's statement.
+            // Compensation and the family's balance show the return.
+            const total = receipt.fare * p.size;
+            const line = @import("economy.zig").Line{ .category = .compensation, .amount = total };
+            try s.economy.?.check(line);
+            s.economy.?.record(line, &s.events, s.time.tick, 0);
+            s.ops.stats.compensation += total;
+            p.purse += total;
+            for (p.people()) |*member| member.spent -= receipt.fare;
+            s.events.emit(.{ .kind = .tour_refunded, .tick = s.time.tick, .subject = p.leader(), .value = total });
+        }
+        _ = s.ops.tickets.orderedRemove(i);
+        return;
+    }
+}
+
+fn endTour(s: *Simulation, a: *Actor, complete: bool) !void {
     const d = &a.duty;
     const m = &park.world.get().map;
     for (s.visits.parties.items) |*p| {
         if (p.phase != .riding or !aboard(s, p, d.person)) continue;
+        try settle(s, p, complete);
         const lot = s.buildings.get(d.post.lot).?;
         const door = @import("construction.zig").door(lot, s.catalog.?.data(), s.time.tick);
         const where = if (door >= 0) door else m.gate[0];
@@ -138,7 +159,7 @@ pub fn tour(s: *Simulation, a: *Actor) !void {
                 if (p.phase == .riding and aboard(s, p, d.person)) carry(s, p, d.person);
             }
         },
-        .arrived => endTour(s, a, true),
-        .blocked => endTour(s, a, false),
+        .arrived => try endTour(s, a, true),
+        .blocked => try endTour(s, a, false),
     }
 }

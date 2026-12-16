@@ -140,6 +140,7 @@ pub fn demolish(s: *Simulation, id: u32) !void {
     }
     if (b.kind == .hq and next.count(data, .entrance, records.never) != 0) return error.HeadquartersRequired;
     try commit(s, &draft, &next);
+    if (e.ready <= s.time.tick) @import("staff_roster.zig").closed(s, e.id, b.kind);
     s.visits.eraseLot(e.id);
     if (e.pair != 0) s.visits.eraseLot(e.pair);
 }

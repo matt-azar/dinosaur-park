@@ -78,6 +78,19 @@ pub fn employ(s: *Simulation, change: Staffing) !void {
     s.ops.built_for = null;
 }
 
+/// A vacancy belongs to the post that was left empty. Removing a vacant
+/// garage must not dismiss the driver of an occupied bus at another site.
+pub fn closed(s: *Simulation, lot: u32, kind: @import("data/building.zig").Kind) void {
+    const job = payroll.Role.fromKind(kind) orelse return;
+    if (job.permanent()) return;
+    var empty = job.crewSize();
+    for (s.ops.actors.items) |*a| {
+        if (a.duty.post.lot == lot) empty -= 1;
+    }
+    const count = s.ops.vacancies.getPtr(job);
+    count.* -|= empty;
+}
+
 pub fn door(s: *const Simulation, lot: u32) i32 {
     const m = &park.world.get().map;
     if (lot == 0) return m.gate[0];
@@ -256,6 +269,9 @@ pub fn synchronize(s: *Simulation) !void {
     }
     office.actors.deinit(a);
     office.actors = next;
+    // The roster now owns the allocation and all newly created handles.
+    next = .empty;
+    hired.clearRetainingCapacity();
     office.built_for = s.input.graph_version;
     try s.population.?.traffic(&s.visitors);
 }

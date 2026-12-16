@@ -169,6 +169,10 @@ pub const Totals = struct {
     next_order: u32 = 1,
 };
 
+// Save the actual charge at boarding. A change to the park's price
+// list cannot change the refund for a cut route.
+pub const Receipt = struct { party: u32, fare: u32 };
+
 pub const Station = struct { lot: u32, access: i32, route: []i32 };
 
 pub const Office = struct {
@@ -182,6 +186,7 @@ pub const Office = struct {
     actors: std.ArrayList(Actor) = .empty,
     orders: std.ArrayList(Order) = .empty,
     rides: std.ArrayList(Trip) = .empty,
+    tickets: std.ArrayList(Receipt) = .empty,
 
     pub fn deinit(self: *Office, a: Allocator) void {
         for (self.actors.items) |*worker| worker.deinit(a);
@@ -191,6 +196,7 @@ pub const Office = struct {
         self.stations.deinit(a);
         self.orders.deinit(a);
         self.rides.deinit(a);
+        self.tickets.deinit(a);
         self.* = .{};
     }
     pub fn clearStations(self: *Office, a: Allocator) void {
@@ -256,6 +262,11 @@ pub const Office = struct {
         for (self.orders.items) |o| try codec.put(w, o);
         try w.writeInt(u32, @intCast(self.rides.items.len), .little);
         for (self.rides.items) |ride| try codec.put(w, ride);
+        if (self.tickets.items.len != 0) {
+            try w.writeAll("FARE");
+            try w.writeInt(u32, @intCast(self.tickets.items.len), .little);
+            for (self.tickets.items) |item| try codec.put(w, item);
+        }
     }
 
     pub fn restore(a: Allocator, bytes: []const u8, registry: *entities.Registry, table: *const buildings.Table, tick: u64, version: u64) !Office {
@@ -343,6 +354,17 @@ pub const Office = struct {
                 if ((registry.get(h) orelse return error.InvalidBoarding).role != .bus) return error.InvalidBoarding;
             }
             try self.rides.append(a, trip);
+        }
+        if (r.bufferedLen() != 0) {
+            if (!std.mem.eql(u8, try r.take(4), "FARE")) return error.InvalidOperationsLength;
+            const tickets = try r.takeInt(u32, .little);
+            if (tickets == 0 or tickets > max_riders) return error.InvalidTicket;
+            seen.clearRetainingCapacity();
+            for (0..tickets) |_| {
+                const item = try codec.take(Receipt, &r);
+                if (item.party == 0 or item.fare == 0 or (try seen.getOrPut(a, item.party)).found_existing) return error.InvalidTicket;
+                try self.tickets.append(a, item);
+            }
         }
         if (r.bufferedLen() != 0) return error.InvalidOperationsLength;
         return self;

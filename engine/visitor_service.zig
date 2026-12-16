@@ -167,6 +167,7 @@ pub fn serve(s: *Simulation, p: *Party, index: usize) !void {
     const ledger = &s.economy.?;
     const line = economy.Line{ .category = sale.category, .amount = sale.amount };
     if (sale.amount > 0) try ledger.check(line);
+    if (p.goal.service == .tour and sale.amount > 0) try s.ops.tickets.ensureUnusedCapacity(s.allocator, 1);
     const counter = try v.venue(s.allocator, e.id);
     for (p.people(), 0..) |*m, j| {
         if (sale.browsed & bit(j) != 0) m.bought_souvenir = true;
@@ -210,7 +211,13 @@ pub fn serve(s: *Simulation, p: *Party, index: usize) !void {
         else => false,
     };
     people.mode(s, p, if (ride) g.S_RIDE else g.S_USE, duration, indoors);
-    if (p.goal.service == .tour) @import("vehicle_travel.zig").board(s, p);
+    if (p.goal.service == .tour) {
+        if (sale.amount != 0) {
+            std.debug.assert(sale.spent[0] * p.size == sale.amount);
+            s.ops.tickets.appendAssumeCapacity(.{ .party = p.id, .fare = sale.spent[0] });
+        }
+        @import("vehicle_travel.zig").board(s, p);
+    }
     s.events.emit(.{ .kind = .service, .tick = now, .subject = p.leader(), .value = e.id, .detail = @tagName(p.goal.service) });
 }
 

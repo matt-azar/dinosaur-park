@@ -145,6 +145,12 @@ pub fn validate(s: *Simulation) !void {
             else => try party(s, p, null),
         }
     }
+    for (s.ops.tickets.items) |bill| {
+        const p = s.visits.party(bill.party) orelse return error.InvalidTicket;
+        if (p.phase != .riding or p.goal.service != .tour or p.due != std.math.maxInt(i64) or
+            bill.fare == 0 or bill.fare > (p.budget - p.purse) / p.size) return error.InvalidTicket;
+        for (p.people()) |member| if (member.spent < bill.fare) return error.InvalidTicket;
+    }
     var patients = std.AutoHashMapUnmanaged(u32, void).empty;
     defer patients.deinit(s.allocator);
     for (s.ops.orders.items) |*o| {

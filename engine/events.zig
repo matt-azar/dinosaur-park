@@ -41,6 +41,7 @@ pub const Kind = enum {
     alighted,
     tour_started,
     tour_ended,
+    tour_refunded,
     trip_blocked,
     guest_routes,
     admitted,

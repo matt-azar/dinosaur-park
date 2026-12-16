@@ -150,3 +150,28 @@ test "operations validate both sides of a rescue, then clear seats after losing 
     }
     try ops.validate(s);
 }
+
+test "operations demolishing an empty depot preserves the other bus and its riders" {
+    var f = try Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    try s.submit(.{ .build = .{ .type = "bus_depot", .x = 84, .z = 60, .rotation = 3 } });
+    while (s.time.tick < 1250) try s.step();
+    try s.submit(.{ .staff = .{ .role = .bus_depot, .count = 1 } });
+    try t.expectEqual(3, s.ops.vacancies.get(.bus_depot));
+    const live = s.ops.at(31, 0).?.duty.person;
+    while (s.time.tick < 4000 and s.ops.find(live).?.duty.seats == 0) try s.step();
+    const seats = s.ops.find(live).?.duty.seats;
+    try t.expect(seats > 0);
+    try t.expectError(error.BuildingInUse, s.submit(.{ .demolish = 31 }));
+    try s.submit(.{ .demolish = 45 });
+    try t.expectEqual(1, s.ops.vacancies.get(.bus_depot));
+    try t.expectEqual(seats, s.ops.find(live).?.duty.seats);
+    try ops.validate(s);
+    const bytes = try s.checkpoint(t.allocator);
+    defer t.allocator.free(bytes);
+    const cap = try Capture.parse(bytes);
+    var back = try @import("operation_records.zig").Office.restore(t.allocator, cap.operations, &s.population.?.registry, &s.buildings, s.time.tick, s.input.graph_version);
+    defer back.deinit(t.allocator);
+    try t.expectEqual(seats, back.find(live).?.duty.seats);
+}
