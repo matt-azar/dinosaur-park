@@ -1,5 +1,4 @@
-//! One resident triangle list for the park and one streamed list for actors
-//! and HUD. The screen and the readback test share the same render pass.
+//! Persistent park geometry, instanced models, streamed overlays and HUD. The screen and the readback test share the same render pass.
 const std = @import("std");
 pub const sdl = @import("sdl");
 pub const Camera = @import("types.zig").Camera;
@@ -17,10 +16,9 @@ comptime {
     std.debug.assert(@sizeOf(Camera) == 96 and @offsetOf(Camera, "sky") == 80);
 }
 
-fn failure(comptime cause: []const u8) error{SdlGpu} {
-    std.log.err(cause ++ " ({s})", .{sdl.SDL_GetError()});
-    return error.SdlGpu;
-}
+const buffer = @import("gpu_buffer.zig");
+const failure = buffer.failure;
+const Batch = @import("model_gpu.zig").Batch;
 
 fn makePipeline(device: *Device, color: Format, depth: Format) !*Pipeline {
     const vs = sdl.SDL_CreateGPUShader(device, &.{
@@ -93,54 +91,22 @@ fn submit(cmd: *Commands) !void {
 }
 
 const Mesh = struct {
-    vertices: ?*sdl.SDL_GPUBuffer = null,
-    transfer: ?*sdl.SDL_GPUTransferBuffer = null,
-    capacity: u32 = 0,
+    vertices: buffer.Buffer = .{},
     count: u32 = 0,
 
-    fn deinit(self: Mesh, device: *Device) void {
-        if (self.transfer) |buf| sdl.SDL_ReleaseGPUTransferBuffer(device, buf);
-        if (self.vertices) |verts| sdl.SDL_ReleaseGPUBuffer(device, verts);
-    }
-
-    fn reserve(self: *Mesh, device: *Device, size: u32) !void {
-        if (size <= self.capacity) return;
-        const capacity = @max(size, self.capacity +| (self.capacity / 2));
-        const verts = sdl.SDL_CreateGPUBuffer(device, &.{
-            .usage = sdl.SDL_GPU_BUFFERUSAGE_VERTEX,
-            .size = capacity,
-        }) orelse return failure("Vertex buffer allocation failed");
-        errdefer sdl.SDL_ReleaseGPUBuffer(device, verts);
-        const transfer = sdl.SDL_CreateGPUTransferBuffer(device, &.{
-            .usage = sdl.SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD,
-            .size = capacity,
-        }) orelse return failure("Upload buffer allocation failed");
-        self.deinit(device);
-        self.* = .{ .vertices = verts, .transfer = transfer, .capacity = capacity };
+    fn deinit(self: *Mesh, device: *Device) void {
+        self.vertices.deinit(device);
     }
 
     fn upload(self: *Mesh, device: *Device, cmd: *Commands, vertices: []const Vertex) !void {
         if (vertices.len % 3 != 0) return error.IncompleteTriangle;
-        if (vertices.len > std.math.maxInt(u32) / @sizeOf(Vertex)) return error.MeshTooLarge;
-        if (vertices.len != 0) {
-            const data = std.mem.sliceAsBytes(vertices);
-            const size: u32 = @intCast(data.len);
-            try self.reserve(device, size);
-
-            // Both buffers cycle if the previous frame is still reading them.
-            const dst = sdl.SDL_MapGPUTransferBuffer(device, self.transfer, true) orelse return failure("Mapping vertex upload failed");
-            @memcpy(@as([*]u8, @ptrCast(dst))[0..data.len], data);
-            sdl.SDL_UnmapGPUTransferBuffer(device, self.transfer);
-            const copy = sdl.SDL_BeginGPUCopyPass(cmd) orelse return failure("Vertex copy pass failed");
-            sdl.SDL_UploadToGPUBuffer(copy, &.{ .transfer_buffer = self.transfer }, &.{ .buffer = self.vertices, .size = size }, true);
-            sdl.SDL_EndGPUCopyPass(copy);
-        }
+        try self.vertices.upload(device, cmd, sdl.SDL_GPU_BUFFERUSAGE_VERTEX, std.mem.sliceAsBytes(vertices));
         self.count = @intCast(vertices.len);
     }
 
     fn draw(self: Mesh, pass: *sdl.SDL_GPURenderPass) void {
         if (self.count == 0) return;
-        sdl.SDL_BindGPUVertexBuffers(pass, 0, &.{ .buffer = self.vertices }, 1);
+        sdl.SDL_BindGPUVertexBuffers(pass, 0, &.{ .buffer = self.vertices.gpu }, 1);
         sdl.SDL_DrawGPUPrimitives(pass, self.count, 1, 0, 0);
     }
 };
@@ -149,6 +115,8 @@ pub const Renderer = struct {
     device: *Device,
     window: ?*sdl.SDL_Window,
     pipeline: *Pipeline,
+    color_format: Format,
+    models: ?*Batch = null,
     offscreen: ?*Texture,
     depth: *Texture,
     depth_format: Format,
@@ -177,6 +145,7 @@ pub const Renderer = struct {
             .device = device,
             .window = window,
             .pipeline = pipeline,
+            .color_format = color,
             .width = width,
             .height = height,
             .depth = z,
@@ -206,8 +175,7 @@ pub const Renderer = struct {
             return err;
         };
         try submit(cmd);
-        if (park.transfer) |upload| sdl.SDL_ReleaseGPUTransferBuffer(self.device, upload);
-        park.transfer = null;
+        park.vertices.releaseStage(self.device);
         self.park.deinit(self.device);
         self.park = park;
     }
@@ -239,6 +207,7 @@ pub const Renderer = struct {
             }
         }
         try self.moving.upload(self.device, cmd, moving);
+        if (self.models) |batch| try batch.upload(cmd);
         const sky = camera.sky;
         const pass = sdl.SDL_BeginGPURenderPass(cmd, &.{
             .texture = color,
@@ -257,6 +226,11 @@ pub const Renderer = struct {
         sdl.SDL_BindGPUGraphicsPipeline(pass, self.pipeline);
         sdl.SDL_PushGPUVertexUniformData(cmd, 0, &camera, @sizeOf(Camera));
         self.park.draw(pass);
+        if (self.models) |batch| {
+            batch.draw(cmd, pass, camera);
+            sdl.SDL_BindGPUGraphicsPipeline(pass, self.pipeline);
+            sdl.SDL_PushGPUVertexUniformData(cmd, 0, &camera, @sizeOf(Camera));
+        }
         self.moving.draw(pass);
         sdl.SDL_EndGPURenderPass(pass);
     }

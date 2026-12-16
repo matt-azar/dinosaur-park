@@ -19,7 +19,7 @@ fi
 
 # A changed header, compiler or GLSL file needs fresh bindings and SPIR-V.
 key=$({
-    sha256sum setup.sh sdl.h shaders/park.vert shaders/park.frag
+    sha256sum setup.sh sdl.h shaders/*.{vert,frag,glsl}
     zig version
     if [[ $mode = system ]]; then
         pkg-config --modversion sdl3
@@ -81,11 +81,14 @@ SOFTWARE
 fi
 for ext in vert frag; do
     glslc -O -Werror "shaders/park.$ext" -o "$work/$ext.spv"
+    glslc -O -Werror "shaders/model.$ext" -o "$work/model.$ext.spv"
 done
 (cd "$work" && zig translate-c -lc -I "$include" "$here/sdl.h" > sdl.zig)
 cat >> "$work/sdl.zig" <<'ZIG'
 pub const park_vertex align(4) = @embedFile("vert.spv").*;
 pub const park_fragment align(4) = @embedFile("frag.spv").*;
+pub const model_vertex align(4) = @embedFile("model.vert.spv").*;
+pub const model_fragment align(4) = @embedFile("model.frag.spv").*;
 ZIG
 # Two independent invocations may have built the same SDK.
 mv -T "$work" "$sdk" || [[ -f $sdk/sdl.zig ]]

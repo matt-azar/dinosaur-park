@@ -1,0 +1,73 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "people.frag.glsl"
+
+layout(location = 0) in vec3 toEye;
+layout(location = 1) in vec3 worldNormal;
+layout(location = 2) in vec2 uv;
+layout(location = 3) in vec4 paint;
+layout(location = 4) in vec3 mask;
+layout(location = 5) flat in vec4 look;
+layout(location = 6) flat in vec4 haze;
+layout(location = 7) flat in float fogStart;
+layout(location = 8) flat in uint kind;
+layout(location = 0) out vec4 pixel;
+
+layout(set = 2, binding = 0) uniform sampler2D albedoTex;
+layout(set = 2, binding = 1) uniform sampler2D detailTex;
+layout(set = 2, binding = 2) uniform sampler2D ormTex;
+layout(set = 3, binding = 0, std140) uniform Material {
+    vec4 base;
+    float cutoff;
+    float normalAmount;
+    float ormAmount;
+    float glazing;
+} material;
+
+// Recover the texture tangent frame after skinning. Keep the handedness
+// of mirrored UV islands. Degenerate UVs keep the mesh's smooth normal.
+vec3 relief(vec3 n, vec3 tangentNormal) {
+    vec3 dx = dFdx(-toEye), dy = dFdy(-toEye);
+    vec2 du = dFdx(uv), dv = dFdy(uv);
+    float det = du.x * dv.y - du.y * dv.x;
+    vec3 t = (dx * dv.y - dy * du.y) * sign(det);
+    t -= n * dot(n, t);
+    if (dot(t, t) < 1e-20) return n;
+    t = normalize(t);
+    vec3 b = cross(n, t) * sign(dot(cross(n, t), (dy * du.x - dx * dv.x)) * det);
+    return normalize(mat3(t, b, n) * tangentNormal);
+}
+
+void main() {
+    vec4 dye = texture(albedoTex, uv);
+    vec4 detail = texture(detailTex, uv);
+    vec3 orm = mix(vec3(1.0, 0.84, 0.0), texture(ormTex, uv).rgb, material.ormAmount);
+    float alpha = dye.a * paint.a * material.base.a;
+    if (alpha < material.cutoff) discard;
+    vec3 base = dye.rgb;
+    if (kind == 2u) base = paintPerson(base, mask, detail.rga, look);
+    base *= paint.rgb * material.base.rgb;
+    vec3 n = normalize(worldNormal);
+    vec3 v = normalize(toEye);
+    if (kind == 3u && dot(v,n) < 0.0) n = -n;
+    if (material.normalAmount > 0.0) {
+        n = relief(n, mix(vec3(0,0,1), detail.rgb * 2.0 - 1.0, material.normalAmount));
+    }
+    vec3 sun = normalize(vec3(-0.46, 0.82, 0.34));
+    float facing = max(dot(n, sun), 0.0);
+    float occlusion = mix(0.48, 1.0, orm.r);
+    vec3 bounce = mix(vec3(0.35,0.32,0.40), vec3(0.52,0.65,0.82), 0.5 + 0.5*n.y);
+    vec3 key = vec3(0.91,0.75,0.48) * facing;
+    if (kind == 3u) key += vec3(0.16,0.19,0.05) * max(-dot(n,sun),0.0);
+    float roughness = max(0.2, orm.g);
+    float spec = pow(max(dot(n,normalize(v+sun)),0.0), mix(160.0, 8.0, roughness * roughness));
+    vec3 light = bounce * occlusion + key;
+    vec3 rgb = base * sqrt(light) + vec3(1.0,0.94,0.77) * spec * (0.015 + 0.18*(1.0-roughness) + orm.b * 0.12);
+    if (material.glazing > 0.0) {
+        float fresnel = pow(1.0 - abs(dot(n,v)), 4.0);
+        rgb = mix(rgb,haze.rgb,0.27 + 0.50*fresnel);
+        alpha = clamp(alpha + 0.44*fresnel, 0.0, 1.0);
+    } else alpha = 1.0;
+    float fog = haze.w > fogStart ? smoothstep(fogStart, haze.w, length(toEye)) : 0.0;
+    pixel = vec4(mix(rgb, haze.rgb, fog), alpha);
+}
