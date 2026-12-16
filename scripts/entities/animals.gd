@@ -18,7 +18,7 @@ class_name Animals
 ## own lists (`--animaltest`), so the two cannot drift apart.
 
 ## The version of `AnimalKernel` these scripts were written for.
-const VERSION := 13
+const VERSION := 14
 
 const S_X := 0
 const S_Y := 1
@@ -148,13 +148,17 @@ const GO_RUN := 1
 const GO_STALK := 2
 ## `Dinosaur.State`, as far as the library tells them apart.
 const DS_IDLE := 0
+const DS_EAT := 3
 const DS_HUNT := 6
 const DS_FLEE := 7
 const DS_SLEEP := 9
 const DS_DOZE := 12
 const DS_WATCH := 13
 const DS_GREET := 15
+const DS_SWIM := 19
+const DS_RETURN_BANK := 21
 const DS_FIGHT := 23
+const DS_AMBUSH := 24
 const DS_DEFEND := 25
 const DS_PLAY := 28
 const DS_BASK := 30

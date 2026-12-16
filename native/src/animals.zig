@@ -256,13 +256,17 @@ pub const GO = struct {
 /// `Dinosaur.State`, as far as the kernels tell them apart.
 pub const DS = struct {
     pub const DS_IDLE = 0;
+    pub const DS_EAT = 3;
     pub const DS_HUNT = 6;
     pub const DS_FLEE = 7;
     pub const DS_SLEEP = 9;
     pub const DS_DOZE = 12;
     pub const DS_WATCH = 13;
     pub const DS_GREET = 15;
+    pub const DS_SWIM = 19;
+    pub const DS_RETURN_BANK = 21;
     pub const DS_FIGHT = 23;
+    pub const DS_AMBUSH = 24;
     pub const DS_DEFEND = 25;
     pub const DS_PLAY = 28;
     pub const DS_BASK = 30;
@@ -2138,18 +2142,12 @@ pub const Animals = struct {
     fn reserveBusy(self: *const Animals, d: *const Dino) bool {
         if (bits(d.dflags) & DF.DF_CONTROLLED != 0) return true;
         const near: f64 = 40.0;
-        // State.EAT, SWIM, RETURN_BANK and AMBUSH. Not added to `DS`:
-        // Animals.check requires every DS_ name to exist in the script.
-        const at_kill: i32 = 3;
-        const swim: i32 = 19;
-        const shore: i32 = 21;
-        const ambush: i32 = 24;
         const st: i32 = @intFromFloat(d.state);
-        if (st == DS.DS_HUNT or st == ambush) return true;
+        if (st == DS.DS_HUNT or st == DS.DS_AMBUSH) return true;
         // A carnivore eating is at a kill. A herbivore's meal is not a hunt.
-        if (st == at_kill and d.has(sp.CARNIVORE)) return true;
+        if (st == DS.DS_EAT and d.has(sp.CARNIVORE)) return true;
         if (st == DS.DS_FLEE or st == DS.DS_FIGHT) return true;
-        if (st == swim or st == shore) return true;
+        if (st == DS.DS_SWIM or st == DS.DS_RETURN_BANK) return true;
         if (!self.env.player_on) return false;
         return hyp(d.x - self.env.player_x, d.z - self.env.player_z) <= near;
     }
