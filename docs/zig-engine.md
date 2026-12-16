@@ -16,6 +16,10 @@ Matt agreed on December 16, 2026 that the engine can improve on a rule. Keep rep
 
 For example, replaying both park checks after the model change showed that rendering left the simulated world alone. Measuring the feet of both rigs through the same strides answered a different question about animation quality.
 
+## Launch into a park
+
+Run `engine/view.sh` for the [standalone title](handoffs/engine-title.md). A single window retains its art and device between visits. The title has a live animal exhibit and no simulation. The island picker samples the real terrain generator on one worker, discards superseded previews and passes the exact unsigned seed and size into creation. Once a park is chosen, the session owns the checkpoint storage and the simulation. Returning to the title releases that session, stops its workers and clears resident poses and scenery. Continue and Load share the player slot store.
+
 ## Start from a seed
 
 [Island creation](../engine/island.zig) uses the game catalog and seed. The [heightfield](../engine/generation/terrain.zig) uses warped noise, a tilted mountain range, a basin and a coastal shelf. A gently sloping approach leads inland from the south shore. The four corner heights decide which cells contain water. Native region flooding separates the sea from fresh water. [Forests](../engine/generation/forest.zig) use local cover, altitude and slope to select trees and rocks. Each cell has separate random streams for placement and shape. The result is repeatable within a build. The terrain formula is independent of Godot’s FastNoiseLite implementation.
