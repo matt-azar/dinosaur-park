@@ -128,12 +128,12 @@ State: claimed 2026-12-16 · Codex@cloud-6d6f
 Matt requested step 7 of the standalone engine work on December 16. Run the park's books in Zig. Connect construction, revenue, prices, payroll, operating costs and financing to categorized transactions. Check conservation, affordability, time and save/load. Run standalone and game regression checks. Start in `engine/{economy*,finance*,price*,building*,construction*,edit*,world_grid,main,catalog,simulation,format,command*,event*,save*,island*,view*}.zig`, `engine/{viewer,data,examples}/`, `engine/{economy,construction,edit,commands,resources,check,view}.sh`, `engine/README.md`, `docs/zig-engine.md`. Handoff in `docs/handoffs/engine-economy.md`.
 
 ### item-70 · Zig building and construction system
-State: claimed 2026-12-16 · Codex@cloud-6d6f
+State: done 2026-12-16 (last work commit cb965718) · Codex@cloud-6d6f
 
 Matt requested step 6 of the standalone engine work on December 16. Build, inspect, rotate, relocate and remove real building types in standalone parks. Check footprints and access, construction progress, services, hatching and opening a park, rendering and reload. Exercise an end-to-end new park example. Run standalone and game regression checks. Start in `engine/{construction*,building*,hatch*,dino*,stock*,animal*,main,catalog,simulation,format,command*,event*,save*,view*,edit*,island*,population*,world*,entities*,guest_routes}.zig`, `engine/{viewer,data}/`, `engine/{construction,commands,view,check,resources}.sh`, `engine/examples/`, `engine/README.md`, `docs/zig-engine.md`. Handoff in `docs/handoffs/engine-construction.md`.
 
 ### item-69 · Zig simulation commands and events
-State: claimed 2026-12-16 · Codex@cloud-6d6f
+State: done 2026-12-16 (last work commit 1927df1b) · Codex@cloud-6d6f
 
 Matt requested step 5 of the standalone engine work on December 16. Introduce ordered commands at tick boundaries and structured results and simulation events for CLI and viewer clients. Exercise replay, failure handling, deterministic ordering and saves. Run standalone and game regression checks. Start in `engine/{command*,event*,simulation,main,save*,format,view*,edit*,population,clock,island*}.zig`, `engine/viewer/`, `engine/{commands,check,edit,island}.sh`, `engine/README.md`, `docs/zig-engine.md`. Handoff in `docs/handoffs/engine-commands.md`.
 
