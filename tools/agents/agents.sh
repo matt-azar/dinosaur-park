@@ -34,6 +34,8 @@ on_host() {
 		echo "  $agent: ${title:-$item} ($item), $time"
 	done
 	[ -n "$any" ] || echo "  nothing running"
+	# For `claims`, not shown: the agents the watcher starts here.
+	echo "#watched $1 $(. "${DINOPARK_AGENTS_CONF:-$HOME/.config/dinopark/agents.env}" >/dev/null 2>&1; echo "${DINOPARK_AGENTS_ONLY:-codex grok}")"
 	for f in "$state"/*.paused; do
 		[ -f "$f" ] && echo "  $(basename "$f" .paused): paused, its last run failed at once"
 	done
@@ -49,25 +51,59 @@ each() {
 	done
 }
 
-cloud() {
-	local list
+# What each PC says, and after it the claims on dev that no run above explains:
+# cloud agents, agents Matt started himself (the Codex app, a terminal), and
+# claims left behind by a run that was cut off. $1: what on_host printed.
+claims() {
 	git -C "$repo" fetch -q origin dev 2>/dev/null
-	list=$(git -C "$repo" show origin/dev:docs/handoffs/ACTIVE.md 2>/dev/null | sed -n '/^## Claimed/,$p' \
-		| awk -F' · ' '/^- / && $2 ~ /@cloud/ { print "  " $2 ": " $3 }')
-	[ -n "$list" ] && printf 'cloud:\n%s\n' "$list"
+	git -C "$repo" show origin/dev:docs/handoffs/ACTIVE.md 2>/dev/null | SAID=$1 python3 -c '
+import os, re, sys
+NAMES = {"codex": "Codex", "grok": "Grok Build"}
+def signed(agent, host):
+    kind, _, num = agent.partition("-")
+    return NAMES.get(kind, kind) + "@" + host + ("-" + num if num else "")
+watched, running, hosts, host = set(), set(), set(), ""
+for line in os.environ["SAID"].splitlines():
+    if line.startswith("#watched "):
+        _, h, *agents = line.split()
+        hosts.add(h)
+        watched |= {signed(a, h) for a in agents}
+    elif m := re.match(r"(\w+): ", line): host = m[1]
+    elif m := re.match(r"  ((?:codex|grok)[-\d]*): .*\((\S+)\), \d", line): running.add(signed(m[1], host))
+groups = {"cloud": [], "started by hand": [], "claimed, but not running": []}
+on = False
+for line in sys.stdin:
+    on = on or line.startswith("## Claimed")
+    part = line.strip().split(" · ")
+    if not on or not line.startswith("- ") or len(part) < 3 or "@" not in part[1]: continue
+    name, work = part[1], part[2]
+    where = name.split("@")[1]
+    if where.startswith("cloud"): group = "cloud"
+    elif where.split("-")[0] not in hosts or name in running: continue
+    else: group = "claimed, but not running" if name in watched else "started by hand"
+    groups[group].append("  " + name + ": " + work)
+for group, lines in groups.items():
+    if lines: print(group + ":", *lines, sep="\n")'
+}
+
+status() {
+	local said
+	said=$(each status)
+	printf '%s\n' "$said" | grep -v '^#'
+	claims "$said"
 }
 
 case "${1:-} ${2:-}" in
 	" ")
-		each status; cloud
+		status
 		echo; echo "dinopark-agents start | stop | stop now | watch" ;;
 	"start ")
 		git -C "$repo" fetch -q origin dev && setup=$(git -C "$repo" show origin/dev:tools/agents/setup.sh) || { echo "Could not fetch dev."; exit 1; }
 		echo "Starting..."
 		out=$(bash -c "$setup" setup.sh 2>&1) || { printf '%s\n' "$out" | grep -A3 -E 'PROBLEM|Not complete'; echo; }
-		each status ;;
-	"stop ") each stop; echo; echo "No new work will start. Anything listed is being finished (dinopark-agents stop now: end it)." ;;
-	"stop now") each stopnow; echo; echo "Unfinished changes are kept in the agents' own clones." ;;
+		status ;;
+	"stop ") each stop | grep -v "^#"; echo; echo "No new work will start. Anything listed is being finished (dinopark-agents stop now: end it)." ;;
+	"stop now") each stopnow | grep -v "^#"; echo; echo "Unfinished changes are kept in the agents' own clones." ;;
 	"watch ")
 		tab=$(env -u HERDR_SOCKET_PATH herdr tab list 2>/dev/null | python3 -c '
 import json, sys
