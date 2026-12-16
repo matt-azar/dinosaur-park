@@ -175,6 +175,7 @@ engine/models.sh models.dp
 engine/view.sh showcase.park --models models.dp
 engine/view.sh demo.park --models none
 engine/models.sh --check demo.park
+engine/models.sh --footing showcase.park > feet.csv
 ```
 
 `--models` takes precedence over `PARK_MODELS`. With neither set, `view.sh` looks for `models.dp` in `PARK_BUILD_DIR` (by default `$XDG_CACHE_HOME/dinopark/engine` or `~/.cache/dinopark/engine`). When that file is absent and Godot is available, the launcher exports it once. To pick up new art, export to a fresh filename and select it explicitly. A standalone `park-view` binary accepts the same option and environment variable. Without either, the binary uses stand-ins.
@@ -182,6 +183,8 @@ engine/models.sh --check demo.park
 The viewer reads GLB geometry, skin weights, inverse bind matrices and animation tracks, plus PNG color, normal, material and clothing maps. It uploads each model once. Dinosaur walking, running, grazing, drinking and biting use the game's Zig pose code. Guests and staff use the game's weighted body parts and advance their stride by distance moved. Pausing holds the pose. A missing or damaged model gives one warning and draws its stand-in. A damaged pack falls back as a whole. `--models none` requests the stand-ins directly.
 
 The check builds two packs, compares all their bytes and tests the actual models and the feet of all twelve species. Supplying the optional demo also exercises the viewer with intact, partly damaged and absent packs.
+
+The headless `--footing` check follows the current dinosaurs for eight seconds at 60 Hz. For each planted foot it measures the lowest skinned point against the local ground. The CSV reports absolute height errors, including a count above 10 cm, for each animal, the opening frame and the full run. It reads the original GLBs from the project or uses the pack named by `PARK_MODELS`. Neither mode needs Godot or a GPU.
 
 ### Take a picture at a fixed tick
 

@@ -2,12 +2,23 @@
 # Convert the game's Godot-only meshes once. The viewer opens the resulting
 # DPASSET1 file directly, even on a machine without Godot or the source tree.
 set -euo pipefail
-if [[ $# == 0 || $# -gt 2 || $1 == --help || ( $# == 2 && $1 != --check ) ]]; then
-    echo "Usage: $0 NEW_MODEL_PACK | --check [DEMO.park]" >&2
+if [[ $# == 0 || $# -gt 2 || $1 == --help || ( $1 == --footing && $# != 2 ) || ( $# == 2 && $1 != --check && $1 != --footing ) ]]; then
+    echo "Usage: $0 NEW_MODEL_PACK | --check [DEMO.park] | --footing PARK" >&2
     exit 1
 fi
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/.." && pwd)
+if [[ $1 == --footing ]]; then
+    # Resolve both filenames before switching to the project for source GLBs.
+    park=$2
+    if [[ $park != /* ]]; then park=$PWD/$park; fi
+    if [[ -n ${PARK_MODELS:-} && $PARK_MODELS != /* ]]; then
+        export PARK_MODELS="$PWD/$PARK_MODELS"
+    fi
+    cd "$root"
+    exec zig run -O ReleaseSafe --dep park -Mroot=engine/model_contacts.zig \
+        -Mpark=native/src/standalone.zig -- "$park"
+fi
 exe=${PARK_EXE:-$here/run.sh}
 [[ $exe == /* ]] || exe="$PWD/$exe"
 viewer=${PARK_VIEW_EXE:-$here/view.sh}
