@@ -2,7 +2,7 @@
 Status: open
 
 ## Done
-Codex@dellpc · 2026-12-16. Started from 46a5601. Added painted terrain and paved surfaces, a translucent water layer, adjustable model detail and shadows, and a Graphics tab with four quality settings and optional live FPS.
+Codex@dellpc · 2026-12-16. Started from 46a5601. d1efbe4, 34c8fb4 and e77893e added painted terrain and paved surfaces, a translucent water layer, adjustable model detail and shadows, and a Graphics tab with four quality settings and optional live FPS.
 
 ## Measured
 Showcase tick 239, static triangles fell from 109,117 to 103,829 with lane markings in the surface shader. The 36-step interface check covers switching quality and returning to Medium. CPU checks include terrain, shadow caster clipping, distant skins and preferences.
