@@ -7,7 +7,7 @@ A headless park simulator and an optional SDL3 GPU viewer share one world, one 1
 From the project root, choose a 64-bit unsigned seed and a size in cells. Use 128, 192, 256 (the default) or 384. The park starts at tick zero with no buildings or residents. The landing is near the middle of the south shore, at column half the map size and row 7.
 
 ```bash
-engine/run.sh new 12345 128 --save island.save
+engine/run.sh new 12345 128 --mode sandbox --save island.save
 engine/run.sh inspect island.save
 engine/run.sh route island.save dinosaur 960 2496
 engine/run.sh run island.save 7200 --save tomorrow.save
@@ -16,6 +16,22 @@ engine/island.sh --viewer
 ```
 
 `new` accepts `--catalog FILE.json` or `--catalog PACK` to override the built-in game data. The save includes its definitions, so it can resume after that input is gone. A catalog may supply its own map sizes. Use `engine/island.sh` without the viewer to test all four standard sizes headlessly.
+
+The opening and operations examples use `--mode sandbox` so they can place every building and species immediately. Existing saves and the viewer's New park keep that behavior. Omit the option for a park with research.
+
+## Research and release a dinosaur
+
+The [research example](examples/research.json) builds a lab, workshop, hatchery and enclosure. Two teams dig at Ashfall while the lab surveys Kestrel and two projects run. The lab decodes fossils automatically. Once the Deinonychus genome reaches 50%, its embryology study becomes available. The example pays for that study, incubates an egg and releases the hatchling.
+
+```bash
+engine/run.sh new 12345 128 --save research-start.save
+engine/run.sh commands research-start.save engine/examples/research.json 21951 --save release.save > research.jsonl
+engine/run.sh research release.save
+engine/run.sh finance release.save
+engine/research.sh
+```
+
+Use `{"expedition":"ashfall"}`, `{"study":"survey_kestrel"}` and `{"project":"engineering"}` as command actions. The research report lists IDs, prices, active jobs, lab progress, fossil inventory, genomes and the reason each species can or cannot hatch. Use the command line to start work until the management panels are available. A saved park can continue in either standalone executable.
 
 ## Build and open a park
 
@@ -45,7 +61,7 @@ The same actions work in scripts. Use absolute tick numbers and one action per r
 | `{"demolish":11}` | Remove a building. A viewing dome and its door go together. |
 | `{"open":false}` | Close the park. Set the value to `true` to reopen. |
 
-For the shipping game's two-step workflow use `incubate`, then look for `hatchling_ready` or the `READY` lines in `park buildings`. Waiting hatchlings free the incubators immediately, survive reloads and stay out of the world until released. The separate release and sale actions are available through commands. Viewer controls for them and genome progression are pending.
+For the shipping game's two-step workflow use `incubate`, then look for `hatchling_ready` or the `READY` lines in `park buildings`. Waiting hatchlings free the incubators immediately, survive reloads and stay out of the world until released. The separate release and sale actions are available through commands. The viewer still needs release, sale and research controls.
 
 Construction needs an island created with `new`. Captures from Godot lack building identities and incubation records.
 
