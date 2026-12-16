@@ -152,6 +152,11 @@ fn solve(a: Allocator, m: *const Map, e: *const entities.Entity, to: i32, home: 
     const goal = cell(m, to);
     const target = walk.center(m, to);
     const shape = motion.body(e.role);
+    const reach: f64 = switch (e.role) {
+        .medic => 4,
+        .security => 7,
+        else => 9,
+    };
     const origin = key(from, start_dir);
     var frontier = std.PriorityQueue(Entry, void, Entry.order).empty;
     defer frontier.deinit(a);
@@ -172,7 +177,7 @@ fn solve(a: Allocator, m: *const Map, e: *const entities.Entity, to: i32, home: 
         const p = if (here.id == origin) Point{ .x = e.x, .y = e.y, .z = e.z } else walk.center(m, id);
         const dx = target.x - p.x;
         const dz = target.z - p.z;
-        if (if (home) id == to else dx * dx + dz * dz <= 81.0 and atJob(m, c, goal)) {
+        if (if (home) id == to else dx * dx + dz * dz <= reach * reach and atJob(m, c, goal)) {
             try rebuild(a, &seen, origin, here.id, path);
             return true;
         }
@@ -209,7 +214,7 @@ fn solve(a: Allocator, m: *const Map, e: *const entities.Entity, to: i32, home: 
 pub fn plan(s: *Simulation, a: *Actor, to: i32) !bool {
     const d = &a.duty;
     const e = s.population.?.registry.get(d.person) orelse return false;
-    if (d.post.role != .ranger and d.post.role != .maintenance) return false;
+    if (d.post.role != .ranger and d.post.role != .maintenance and d.post.role != .medic and d.post.role != .security) return false;
     return solve(s.allocator, &park.world.get().map, e, to, to == d.base, &a.path, max_expansions);
 }
 

@@ -187,7 +187,7 @@ fn attraction(s: *Simulation, p: *Party, n: Needs, plan: Plan, i: usize) f64 {
         .tour => return if (!m.used(.tour)) (if (leader.taste == .thrill) @as(f64, 6) else 3.5) else 0,
         .museum => return if (!m.used(.museum)) (if (leader.taste == .learner) @as(f64, 5.5) else 2.2) else 0,
         .play => return if (n.child and !m.used(.play)) (if (leader.taste == .family) @as(f64, 5) else 2.5) else 0,
-        .souvenir => return if (!leader.bought_souvenir and m.excitement > 0.3) 1.4 + m.excitement else 0,
+        .souvenir => return if (!leader.bought_souvenir and m.excitement > 0.3) (1.4 + m.excitement) * (1 + 0.6 * s.visits.market.mascotPull()) else 0,
         .room => {
             if (p.lodging == plan.lot) return if (n.tired > 0.68) 7 else 0;
             if (p.lodging != 0 or s.visits.loads.items[i].rooms >= b.rooms or leader.rating <= 0.52 or

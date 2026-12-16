@@ -51,7 +51,7 @@ pub fn canPullOut(reg: *Registry, h: Handle) bool {
     const seconds = @sqrt(2 * (4 * park.world.get().map.cellSize() + us.length) / us.accel);
     for (0..reg.slots(.vehicle)) |i| {
         const other = reg.get(reg.handle(.vehicle, i) orelse continue) orelse continue;
-        if (!other.visible or other.role == .tour or @abs(other.y - e.y) > 2.5) continue;
+        if (!other.visible or other.role == .helicopter or other.role == .tour or @abs(other.y - e.y) > 2.5) continue;
         const them = Profile.of(other.role);
         const dx = e.x - other.x;
         const dz = e.z - other.z;
@@ -222,7 +222,7 @@ const Traffic = struct {
             for (0..registry.slots(kind)) |i| {
                 if (kind == .vehicle and i == h.index) continue;
                 const other = registry.get(registry.handle(kind, i) orelse continue).?;
-                if (!other.visible or other.vehicle != null or @abs(other.x - e.x) > far or @abs(other.z - e.z) > far or @abs(other.y - e.y) > 2.5) continue;
+                if (!other.visible or other.role == .helicopter or other.vehicle != null or @abs(other.x - e.x) > far or @abs(other.z - e.z) > far or @abs(other.y - e.y) > 2.5) continue;
                 const d = Vec.here(other).delta(Vec.here(e));
                 const ahead = d.dot(dir);
                 if (ahead <= tiny) continue;
@@ -300,7 +300,7 @@ pub const Motor = struct {
     fn limit(self: *const Motor, m: *const Map, e: *const Entity, cells: []const i32, p: Profile, kind: Role, time: f64) ?f64 {
         const c = m.cellOf(e.x, e.z);
         var speed = p.top;
-        if (!cart(kind) and kind != .tour and !m.isRoad(c.x, c.z)) speed *= 0.6;
+        if (kind != .tour and !m.isRoad(c.x, c.z)) speed *= if (cart(kind)) @as(f64, 0.65) else 0.6;
         var prev = Vec.here(e);
         var d: f64 = 0;
         var dir: Vec = .{ .x = 0, .z = 0 };

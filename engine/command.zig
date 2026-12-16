@@ -27,6 +27,8 @@ pub const Action = union(enum) {
     expedition: []const u8,
     study: []const u8,
     project: []const u8,
+    wildlife: @import("wildlife.zig").Action,
+    marketing: @import("marketing.zig").Request,
     release_hatchling: @import("hatch.zig").Request,
     sell_hatchling: BySpecies,
     staff: @import("operations.zig").Staffing,
@@ -52,6 +54,8 @@ pub const Action = union(enum) {
             .demolish => |id| if (id == 0) return error.NoSuchBuilding,
             inline .hatch, .incubate, .release_hatchling, .sell_hatchling => |r| if (r.species.len == 0 or r.species.len > 128) return error.UnknownSpecies,
             .expedition, .study, .project => |id| if (!@import("data/research.zig").validId(id)) return error.UnknownResearch,
+            .wildlife => |req| try req.validate(),
+            .marketing => |req| try req.validate(),
             .price => |change| try change.validate(),
             .grant => |amount| switch (amount) {
                 10_000, 100_000, 1_000_000 => {},
@@ -183,6 +187,11 @@ fn apply(s: *Simulation, record: Queue.Record) !void {
             event.kind = .sold;
             event.value = @intCast(payment.?.amount);
             event.detail = s.catalog.?.data().speciesById(r.species).?.id;
+        },
+        .wildlife => |req| try @import("wildlife.zig").apply(s, req, record.id, &event),
+        .marketing => |req| {
+            event.kind = .marketing;
+            event.detail = try @import("marketing.zig").apply(s, req, record.id);
         },
         .staff => |req| {
             try @import("operations.zig").employ(s, req);

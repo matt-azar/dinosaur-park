@@ -147,6 +147,8 @@ pub const Simulation = struct {
             // timed rides can finish, but no live bus journey can exist.
             try @import("operation_validation.zig").validate(&instance);
         }
+        @import("wildlife.zig").prepare(&instance);
+        try @import("wildlife.zig").validate(&instance);
         return instance;
     }
 
@@ -244,9 +246,11 @@ pub const Simulation = struct {
                 try @import("visitors.zig").step(self, &events)
             else
                 walks.continueWalks(&self.visitors, events.steps.items());
+            @import("wildlife.zig").prepare(self);
             const stats = try behavior.step(&p.herd, tick, clock.TICK);
             self.guest_routes += routes;
             self.dinosaur_stats.add(stats);
+            if (self.catalog != null) try @import("wildlife.zig").advance(self);
             try p.sync(&self.visitors);
 
             if (stats.deaths != 0 or tick % (15 * clock.HZ) == 0) @import("construction.zig").refreshStock(self);
@@ -256,6 +260,7 @@ pub const Simulation = struct {
             if (self.catalog != null) try operations.after(self);
             try books.advance(self);
             if (self.catalog != null) {
+                try @import("marketing.zig").advance(self);
                 try @import("progress.zig").advance(self);
             }
             command.activity(self, routes, stats);

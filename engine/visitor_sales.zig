@@ -18,6 +18,7 @@ pub const Buyer = struct {
     happiness: f64 = 0.6,
     excitement: f64 = 0.7,
     bought_souvenir: bool = false,
+    mascot_pull: f64 = 0,
     unseen: u16 = 0,
     tour_left: bool = false,
 
@@ -29,7 +30,7 @@ pub const Buyer = struct {
             else => false,
         };
         const wealth: f64 = if (tourist and self.age != .child) 1.3 else 1;
-        const urgency: f64 = if (urgent) 1.4 else 1;
+        const urgency: f64 = if (urgent) 1.4 else if (service == .souvenir) 1 + 0.2 * self.mascot_pull else 1;
         return dollars(fair) * wealth * (1 + 0.4 * (self.happiness - 0.3)) * urgency;
     }
 

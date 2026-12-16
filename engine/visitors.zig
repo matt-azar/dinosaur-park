@@ -155,6 +155,7 @@ pub fn step(s: *Simulation, events: *Events) !usize {
         v.parties.shrinkRetainingCapacity(dst);
     }
     try people.arrivals(s);
+    if (s.time.tick % HZ == 0) @import("visitor_feedback.zig").survey(s);
     return routes;
 }
 
@@ -175,6 +176,8 @@ pub fn inspect(s: *const Simulation, out: *std.Io.Writer) !void {
     }
     try out.writeByte('\n');
     const data = s.catalog.?.data();
+    try @import("marketing.zig").inspect(s, d, out);
+    try @import("visitor_feedback.zig").inspect(s, out);
     for (v.venues.items) |lot| {
         const e = s.buildings.get(lot.id) orelse return error.NoSuchBuilding;
         try out.print("VENUE id={d} type={s} uses={d} refused={d} income={d} queues={d} items={d}\n", .{
@@ -185,8 +188,11 @@ pub fn inspect(s: *const Simulation, out: *std.Io.Writer) !void {
         try out.print("PARTY id={d} kind={s} tourist={} size={d} phase={s} lot={d} service={s} cell={d} purse={d} budget={d} arrived={d} through={d} lodging={d} seen={d}\n", .{
             p.id, @tagName(p.kind), p.tourist, p.size, @tagName(p.phase), p.goal.lot, @tagName(p.goal.service), p.goal.cell, p.purse, p.budget, p.joined, p.through, p.lodging, p.observed(),
         });
-        for (p.members[0..p.size]) |m| try out.print("GUEST slot={d} generation={d} age={s} taste={s} ticket={d} spent={d} rating={d:.4} excitement={d:.4} feedback={s} soaked={d:.2}\n", .{
-            m.handle.index, m.handle.generation, @tagName(m.age), @tagName(m.taste), m.ticket, m.spent, m.rating, m.mood.excitement, m.mood.primary(), v.exposure.soaked(m.handle.index),
-        });
+        for (p.members[0..p.size]) |*m| {
+            const n = v.feedback.note(m.handle.index);
+            try out.print("GUEST slot={d} generation={d} age={s} taste={s} ticket={d} spent={d} rating={d:.4} excitement={d:.4} feedback={s} soaked={d:.2} wealthy={} satisfied={}\n", .{
+                m.handle.index, m.handle.generation, @tagName(m.age), @tagName(m.taste), m.ticket, m.spent, m.rating, m.mood.excitement, m.mood.primary(), v.exposure.soaked(m.handle.index), n.wealthy, n.satisfied(data, p, m),
+            });
+        }
     }
 }

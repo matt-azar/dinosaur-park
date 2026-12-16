@@ -8,7 +8,16 @@ const walk = @import("staff_walk.zig");
 const payroll = @import("economy_payroll.zig");
 const Simulation = @import("simulation.zig").Simulation;
 const Handle = records.Handle;
+const services = @import("services.zig");
 const HZ = @import("clock.zig").HZ;
+
+pub const guardNear = services.guardNear;
+
+// Wildlife records the staff-work line before moving an animal or a nest.
+pub fn transferCost(s: *Simulation, amount: u32) void {
+    s.ops.stats.work_cost += amount;
+    s.ops.services.totals.transfers_cost += amount;
+}
 
 pub const Staffing = roster.Staffing;
 pub const employ = roster.employ;
@@ -83,7 +92,7 @@ pub fn request(s: *Simulation, req: Dispatch) !u32 {
             if (e.ready > now) return error.BuildingNotReady;
             const b = e.definition(s.catalog.?.data());
             if (req.task == .security) {
-                if (!(b.kind == .resort or b.serves == .meal)) return error.InvalidDispatch;
+                if (e.broken or !@import("staff_security.zig").scenes(b.id)) return error.InvalidDispatch;
                 limit = 45 * HZ;
             }
             if (req.task == .repair) {
@@ -157,6 +166,7 @@ pub fn before(s: *Simulation) !void {
         if (actor.duty.post.role == .tour) try @import("vehicle_travel.zig").tour(s, actor);
         if (actor.duty.person.kind == .vehicle and actor.duty.post.role != .tour and actor.duty.post.role != .bus) try @import("dispatch.zig").tick(s, actor);
     }
+    services.positions(s);
 }
 
 pub fn after(s: *Simulation) !void {
@@ -180,6 +190,12 @@ pub fn inspect(s: *const Simulation, out: *std.Io.Writer) !void {
         }
     }
     try out.writeByte('\n');
+    try out.writeAll("SERVICES");
+    inline for (@typeInfo(services.Totals).@"struct".field_names) |field|
+        try out.print(" " ++ field ++ "={d}", .{@field(office.services.totals, field)});
+    try out.writeByte('\n');
+    for (office.services.results.items) |row|
+        try out.print("SITE lot={d} tended={d} kept={d}\n", .{ row.lot, row.tended, row.kept });
     try out.print("MAINTENANCE mended={d} patched={d} contracted={d}\n", .{ office.mended, office.billed.patches, office.contracted });
     for (std.enums.values(payroll.Role)) |role| {
         try out.print("STAFF role={s} staffed={d} capacity={d} wage={d} permanent={}\n", .{

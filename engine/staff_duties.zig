@@ -11,6 +11,7 @@ const Actor = records.Actor;
 const Job = records.Assignment;
 const Duty = records.Duty;
 const Entity = entities.Entity;
+const grounds = @import("staff_grounds.zig");
 const HZ = @import("clock.zig").HZ;
 
 fn inRange(a: i32, b: i32, radius: i64) bool {
@@ -56,36 +57,6 @@ fn sweep(s: *Simulation) ?Job {
     return best;
 }
 
-fn tend(s: *Simulation, d: *const Duty) ?Job {
-    var taken = Taken{};
-    taken.collect(s, .tend);
-    const m = &park.world.get().map;
-    const data = s.catalog.?.data();
-    const rows = s.buildings.rows.items;
-    var skipped: u32 = 0;
-    // Rotate through connected gardens in building order. The previous
-    // job count and post identity survive a reload or a shift change.
-    var options: u32 = 0;
-    for (rows) |e| {
-        if (e.ready > s.time.tick or !e.definition(data).tend) continue;
-        if (inRange(d.base, @intCast(m.index(e.site.x, e.site.z)), 40)) options += 1;
-    }
-    if (options == 0) return null;
-    const first = (d.key() + d.finished) % options;
-    var fallback: ?Job = null;
-    for (rows) |e| {
-        const b = e.definition(data);
-        if (e.ready > s.time.tick or !b.tend or !inRange(d.base, @intCast(m.index(e.site.x, e.site.z)), 40)) continue;
-        const door = @import("building_site.zig").access(m, b, e.site);
-        skipped += 1;
-        if (s.visits.graph.distance(door) == null or taken.has(door)) continue;
-        const job = Job{ .task = .tend, .cell = door, .lot = e.id };
-        if (skipped > first) return job;
-        if (fallback == null) fallback = job;
-    }
-    return fallback;
-}
-
 fn sameCase(o: *const records.Order, job: Job) bool {
     return o.urgent() and o.work.cell == job.cell and o.work.lot == job.lot and std.meta.eql(o.work.subject, job.subject);
 }
@@ -98,6 +69,8 @@ fn assist(s: *Simulation, d: *const Duty) ?Job {
     for (s.ops.orders.items) |*o| {
         const at = o.work.cell;
         if (!o.urgent() or o.deadline <= s.time.tick or o.deadline >= deadline or at < 0 or !inRange(d.base, at, 70)) continue;
+        if (o.work.task == .security and (o.worker != null or
+            !@import("staff_security.zig").covers(s.buildings.get(d.post.lot).?, s.buildings.get(o.work.lot).?, 70))) continue;
         if (taken.has(at) or s.visits.graph.distance(at) == null) continue;
         if (o.work.subject) |h| if (!(s.population.?.registry.get(h) orelse continue).visible) continue;
         deadline = o.deadline;
@@ -182,7 +155,7 @@ fn interview(s: *Simulation, d: *Duty) bool {
     return false;
 }
 
-fn finish(s: *Simulation, a: *Actor, e: *Entity) void {
+fn finish(s: *Simulation, a: *Actor, e: *Entity) !void {
     const d = &a.duty;
     const now = s.time.tick;
     switch (d.job.task) {
@@ -195,19 +168,11 @@ fn finish(s: *Simulation, a: *Actor, e: *Entity) void {
                 break;
             }
         },
-        .tend => {
-            if (s.buildings.get(d.job.lot)) |lot| {
-                if (lot.definition(s.catalog.?.data()).tend) {
-                    s.ops.stats.tended += 1;
-                    report(s, d);
-                }
-            }
-        },
+        .tend, .mow => if (try grounds.finish(s, d)) report(s, d),
         .survey => if (interview(s, d)) report(s, d),
         else => {},
     }
     const pause: u32 = switch (d.job.task) {
-        .tend => 30 * HZ, // revisit a garden only after a break
         .survey => 2 * HZ,
         else => 1,
     };
@@ -222,6 +187,7 @@ fn arrived(s: *Simulation, a: *Actor, e: *Entity) !void {
     switch (d.job.task) {
         .sweep => d.until = now + 3 * HZ,
         .tend => d.until = now + 7 * HZ,
+        .mow => d.until = now + 5 * HZ,
         .survey => {
             const candidate = d.job.subject orelse return reset(a, e, now + HZ);
             const guest = s.population.?.registry.get(candidate) orelse return reset(a, e, now + HZ);
@@ -240,6 +206,7 @@ fn arrived(s: *Simulation, a: *Actor, e: *Entity) !void {
             d.until = now + 6 * HZ;
         },
         .assist => {
+            d.until = now + 8 * HZ;
             s.ops.stats.guards += 1;
             report(s, d);
         },
@@ -259,6 +226,12 @@ fn choose(s: *Simulation, a: *Actor, e: *Entity) !void {
     const m = &park.world.get().map;
     const graph = &s.visits.graph;
     const at = walk.cell(m, e);
+    if (d.post.role == .gardener) {
+        d.until = now + 2 * HZ;
+        d.job = try grounds.choose(s, a, at) orelse return;
+        d.phase = .outbound;
+        return;
+    }
     const idle = d.phase == .idle;
     d.until = now + (if (d.post.role == .cleaner) @as(u32, (3 * HZ + 1) / 2) else HZ);
     if (!idle and s.visits.litter.items.len == 0 and s.ops.orders.items.len == 0) return;
@@ -275,11 +248,10 @@ fn choose(s: *Simulation, a: *Actor, e: *Entity) !void {
     var next: ?Job = switch (d.post.role) {
         .cleaner => if (s.visits.litter.items.len != 0) sweep(s) else null,
         .guard => if (s.ops.orders.items.len != 0) assist(s, d) else null,
-        .gardener => tend(s, d),
         else => null,
     };
     if (next == null and !idle) return;
-    if (next == null and d.post.role != .gardener) next = rounds(s, d);
+    if (next == null) next = rounds(s, d);
     if (next == null and at == d.base) return;
     const job = next orelse Job{ .cell = d.base };
     try a.path.set(s.allocator, graph.path(job.cell) orelse return error.InvalidStaffPath);
@@ -307,7 +279,7 @@ pub fn tick(s: *Simulation, a: *Actor) !void {
         if (!activeCase(s, d.job)) reset(a, e, now) else if (d.phase == .working) return;
     }
     if (d.phase == .working) {
-        if (now >= d.until) finish(s, a, e);
+        if (now >= d.until) try finish(s, a, e);
         return;
     }
     if (now >= d.until and (d.phase == .idle or d.job.task == .patrol)) try choose(s, a, e);
@@ -395,6 +367,7 @@ test "staff duty takes a real survey, tends a garden and assists a case without 
     const surveyor = try f.worker(.surveyor, 0);
     const guard = try f.worker(.guard, 0);
     const gardener = try f.worker(.gardener, 0);
+    s.time.tick += @import("economy.zig").dayTicks(s.catalog.?.data());
     s.visits.stats.credit = 100;
     try @import("visitor_people.zig").arrivals(s);
     try t.expect(s.visits.parties.items.len >= 2);

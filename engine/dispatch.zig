@@ -14,6 +14,7 @@ const walk = @import("staff_walk.zig");
 const travel = @import("vehicle_travel.zig");
 const people = @import("visitor_people.zig");
 const economy = @import("economy.zig");
+const security = @import("staff_security.zig");
 const HZ = @import("clock.zig").HZ;
 
 pub fn team(task: records.Task) ?Role {
@@ -63,14 +64,14 @@ fn path(s: *Simulation, a: *Actor, to: i32) !bool {
     const m = &park.world.get().map;
     const from = walk.cell(m, e);
     if (from < 0 or to < 0 or to >= m.n * m.n) return false;
-    if (d.post.role == .medic or d.post.role == .security) {
+    if (!try @import("vehicle_route.zig").plan(s, a, to)) {
+        // The buggy can also follow a narrow staff path or footbridge.
+        if (d.post.role != .medic and d.post.role != .security) return false;
         const graph = &s.visits.graph;
         graph.search(from, .staff);
         const goal = graph.nearest(to, 2) orelse return false;
         const tiles = graph.path(goal) orelse return false;
         try a.path.set(s.allocator, tiles);
-    } else {
-        if (!try @import("vehicle_route.zig").plan(s, a, to)) return false;
     }
     d.motor = .{};
     d.blocked_since = 0;
@@ -197,7 +198,10 @@ fn concludeAs(s: *Simulation, id: u32, success: bool, guard: ?records.Handle) !v
                 else => unreachable,
             }
         } else {
-            if (o.urgent()) try charge(s, 1000, true);
+            if (o.work.task == .security) {
+                try charge(s, 1000, true);
+                security.witnesses(s, s.buildings.get(o.work.lot).?);
+            }
             stats.expired += 1;
         }
         release(s, o, success);
@@ -334,15 +338,6 @@ fn aid(s: *Simulation, o: *Order) void {
     }
 }
 
-// A guard who reaches the incident on foot can calm it without a cart.
-fn guardAtScene(s: *Simulation, o: *const Order) ?records.Handle {
-    for (s.ops.actors.items) |*worker| {
-        const d = &worker.duty;
-        if (d.post.role == .guard and d.phase == .working and d.job.task == .assist and d.job.lot == o.work.lot) return d.person;
-    }
-    return null;
-}
-
 fn issue(s: *Simulation, req: operations.Dispatch) !void {
     const id = operations.request(s, req) catch |err| switch (err) {
         error.InvalidDispatch, error.PatientUnavailable, error.AlreadyDispatched, error.BuildingInUse, error.DispatchLimit, error.InaccessibleBuilding => return,
@@ -420,11 +415,16 @@ fn monitor(s: *Simulation) !void {
     if (now % (10 * HZ) == 0) try breakdowns(s);
     try maintenance(s);
     if (s.buildings.open and s.visits.count() >= 40) {
-        var incident = w.random(0, 0x7363656e65);
         for (s.buildings.rows.items) |lot| {
-            const b = lot.definition(data);
-            if (lot.ready > now or (b.serves != .meal and b.kind != .resort)) continue;
-            if (incident.float() < 1 / (4 * day)) try issue(s, .{ .task = .security, .lot = lot.id });
+            if (lot.ready > now or lot.broken) continue;
+            const id = lot.definition(data).id;
+            if (security.scenes(id)) {
+                var draw = w.random(lot.id, 0x7363656e65);
+                if (draw.float() < 1 / (4 * day)) try issue(s, .{ .task = .security, .lot = lot.id });
+            } else if (security.risk(id)) |risk| {
+                var draw = w.random(lot.id, 0x7468656674);
+                if (draw.float() < 1 / (risk.days * day)) try security.theft(s, lot);
+            }
         }
     }
     for (s.visits.parties.items) |*p| {
@@ -472,17 +472,23 @@ pub fn update(s: *Simulation) !void {
     while (i < s.ops.orders.items.len) {
         const o = &s.ops.orders.items[i];
         if (o.work.task == .medical and !o.helped) aid(s, o);
+        if (o.work.task == .security and o.worker == null) {
+            if (security.responder(s, o.work.lot)) |a| {
+                if (a.duty.phase == .working) {
+                    if (now >= a.duty.until) {
+                        try concludeAs(s, o.id, true, a.duty.person);
+                    } else i += 1;
+                    continue;
+                }
+                if (now < o.deadline) {
+                    i += 1;
+                    continue;
+                }
+            }
+        }
         if (target(s, o) == null or (now >= o.deadline and (!o.urgent() or !o.helped))) {
             try conclude(s, o.id, false);
             continue;
-        }
-        if (o.work.task == .security and !o.helped) {
-            if (guardAtScene(s, o)) |h| {
-                if (o.worker) |cart| try returnHome(s, s.ops.find(cart).?);
-                o.worker = null;
-                try concludeAs(s, o.id, true, h);
-                continue;
-            }
         }
         if (o.worker == null and (now == o.opened + 1 or now % HZ == 0)) try send(s, o);
         i += 1;

@@ -114,7 +114,11 @@ fn travel(s: *Simulation, a: *Actor, runner: *Entity) !bool {
             // Ask once per departure. On alighting the bus supplies the
             // last walk. A timeout cannot immediately put us back in line.
             if (first and (length == null or length.? > 45) and try bus.takeStaff(s, a, target)) return true;
-            if (length != null) _ = try a.commute.plan(s.allocator, graph, from, target);
+            if (length != null) {
+                _ = try a.commute.plan(s.allocator, graph, from, target);
+            } else if (d.post.role == .gardener) {
+                _ = try @import("staff_grounds.zig").plan(s, &a.commute, from, target);
+            }
         }
     }
     if (!a.commute.done()) {

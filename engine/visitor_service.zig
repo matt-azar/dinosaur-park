@@ -31,6 +31,7 @@ pub fn idle(s: *Simulation, p: *Party, delay: u32) void {
 pub fn watch(s: *Simulation, p: *Party, at: i32, lot: u32, seconds: f64) void {
     const sight = decisions.sight(s, p, at, lot) orelse return;
     const before = p.seen;
+    s.visits.market.watching[sight.species] += seconds * @as(f64, @floatFromInt(p.size));
     if (viewing.mark(&p.seen, sight.species)) {
         s.visits.stats.views += 1;
         s.events.emit(.{ .kind = .sighting, .tick = s.time.tick, .subject = p.leader(), .value = sight.number, .detail = s.catalog.?.data().species[sight.species].id });
@@ -116,6 +117,7 @@ fn quote(s: *Simulation, p: *Party, e: Entry) sales.Sale {
             .happiness = m.rating,
             .excitement = m.mood.excitement,
             .bought_souvenir = m.bought_souvenir,
+            .mascot_pull = if (p.goal.service == .souvenir) s.visits.market.mascotPull() else 0,
             .unseen = unseen,
             .tour_left = tour and !m.mood.used(.tour),
         };
@@ -249,6 +251,7 @@ pub fn finish(s: *Simulation, p: *Party) void {
                     r[g.ENERGY] = @min(1, r[g.ENERGY] + 0.35);
                 },
                 .bladder => r[g.BLADDER] = 0,
+                .souvenir => s.visits.market.soldSouvenir(),
                 .rest => r[g.ENERGY] = @min(1, r[g.ENERGY] + 0.5),
                 .shelter => r[g.ENERGY] = @min(1, r[g.ENERGY] + 0.15),
                 .room => r[g.ENERGY] = 1,

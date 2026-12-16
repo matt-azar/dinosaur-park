@@ -238,3 +238,96 @@ test "a workshop closes a breach before a shop repair, across a save, and bills 
     try t.expectEqual(130, s.ops.stats.work_cost);
     try ops.validate(s);
 }
+
+test "security prevents theft on a staffed round and books each uncovered loss once" {
+    var f = try Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    const security = @import("staff_security.zig");
+    const services = @import("services.zig");
+    const shop = s.buildings.get(10).?;
+    const museum = s.buildings.get(16).?;
+    const guard = s.ops.at(26, 0).?;
+    const e = s.population.?.registry.get(guard.duty.person).?;
+    try t.expect(ops.guardNear(s, e.x, e.z, 1));
+    try t.expect(!ops.guardNear(s, e.x + 300, e.z, 12));
+    try t.expectEqual(2, services.cleaners(s));
+    try t.expectEqual(2, services.surveyors(s));
+    try t.expectError(error.InvalidDispatch, ops.request(s, .{ .task = .security, .lot = 6 }));
+    const cash = s.economy.?.cash;
+    try security.theft(s, shop);
+    try security.theft(s, museum);
+    try t.expectEqual(cash, s.economy.?.cash);
+    try t.expectEqual(2, s.ops.services.totals.prevented);
+    try t.expectEqual(2, s.ops.services.results.items[0].kept);
+    try s.submit(.{ .staff = .{ .role = .security, .count = 0 } });
+    try security.theft(s, shop);
+    try security.theft(s, museum);
+    try t.expectEqual(cash - 6000, s.economy.?.cash);
+    try t.expectEqual(6000, s.economy.?.lifetime.get(.theft));
+    try t.expectEqual(2, s.ops.services.totals.thefts);
+    const saved = try s.checkpoint(t.allocator);
+    defer t.allocator.free(saved);
+    s.deinit();
+    s.* = try sim.Simulation.init(try Capture.parse(saved), t.allocator);
+    try t.expectEqual(6000, s.ops.services.totals.losses);
+    try t.expectEqual(2, s.ops.services.results.items[0].kept);
+    s.ops.services.totals.losses -= 1;
+    try t.expectError(error.InvalidWorkTotals, ops.validate(s));
+}
+
+test "a foot patrol settles an incident over eight seconds without the cart" {
+    var f = try Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    try s.submit(.{ .staff = .{ .role = .security, .count = 2 } });
+    try s.submit(.{ .dispatch = .{ .task = .security, .lot = 12 } });
+    const security = @import("staff_security.zig");
+    while (s.time.tick < 1750) {
+        try s.step();
+        if (security.responder(s, 12)) |a| if (a.duty.phase == .working) break;
+    }
+    const reached = s.time.tick;
+    try t.expectEqual(.working, security.responder(s, 12).?.duty.phase);
+    try t.expectEqual(reached + 8 * @import("clock.zig").HZ, security.responder(s, 12).?.duty.until);
+    while (s.time.tick < reached + 8 * @import("clock.zig").HZ - 1) try s.step();
+    try t.expectEqual(0, s.ops.stats.resolved);
+    try s.step();
+    try t.expectEqual(1, s.ops.stats.resolved);
+    try t.expectEqual(0, s.ops.stats.compensation);
+    try ops.validate(s);
+}
+
+test "landscapers share a shed, cut separate blocks and keep the growing clock through a save" {
+    var f = try Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    const services = @import("services.zig");
+    const graph = s.input.graph_version;
+    while (s.time.tick < 1450 and s.ops.services.totals.mowed == 0) try s.step();
+    try t.expect(s.ops.services.totals.mowed != 0);
+    const a = s.ops.at(27, 0).?.duty.job;
+    const b = s.ops.at(27, 1).?.duty.job;
+    if (a.task == .mow and b.task == .mow) try t.expect(services.blockOf(a.cell) != services.blockOf(b.cell));
+    const m = &park.world.get().map;
+    const cut = for (m.upkeep.cuts.values, 0..) |value, i| {
+        if (value > 0) break i;
+    } else return error.CutWasNotApplied;
+    const n: usize = @intCast(m.n);
+    const blocks: usize = @intCast(m.upkeep.blocks);
+    const cell: i32 = @intCast((cut % blocks + cut / blocks * n) * 4);
+    const length = services.grassLength(s, cell);
+    try t.expect(length < 0.02);
+    try t.expectEqual(graph, s.input.graph_version);
+    const saved = try s.checkpoint(t.allocator);
+    defer t.allocator.free(saved);
+    s.deinit();
+    s.* = try sim.Simulation.init(try Capture.parse(saved), t.allocator);
+    try t.expectEqual(length, services.grassLength(s, cell));
+    try t.expect(!services.dirtyGarden(s, cell));
+    const day = economy.dayTicks(s.catalog.?.data());
+    s.time.tick += day;
+    try t.expect(services.dirtyGarden(s, cell));
+    s.time.tick += day;
+    try t.expectEqual(1, services.grassLength(s, cell));
+}

@@ -21,6 +21,7 @@ pub const Kind = enum { couple, family, alone, single_parent, seniors, grandpare
 pub const Member = struct {
     age: Age = .adult,
     taste: Taste = .nature,
+    wealthy: bool = false,
     ticket: u32 = 0,
     cash: u32 = 0,
     male: bool = false,
@@ -63,7 +64,7 @@ const Composition = struct {
 
 // Party.KINDS. The individual slots, not the party weights, determine
 // Prices.mean(). Keep the two in step (tested below).
-const kinds = [_]Composition{
+pub const kinds = [_]Composition{
     .{ .weight = 226, .kind = .couple, .ages = &.{ .adult, .adult } },
     .{ .weight = 149, .kind = .family, .ages = &.{ .adult, .adult, .child, .child } },
     .{ .weight = 166, .kind = .family, .ages = &.{ .adult, .adult, .child } },
@@ -86,11 +87,54 @@ const total_weight = blk: {
     break :blk sum;
 };
 
+const marketing = @import("marketing.zig");
+pub const Mix = struct {
+    families: f64 = 0,
+    thrill: f64 = 0,
+    nature: f64 = 0,
+    learners: f64 = 0,
+    seniors: f64 = 0,
+    wealthy: f64 = 0,
+
+    pub fn at(m: *const marketing.State, now: u64, day: u64) Mix {
+        var mix: Mix = .{};
+        inline for (marketing.audiences) |a| @field(mix, @tagName(a.id)) = m.strength(a.id, now, day);
+        return mix;
+    }
+};
+
+pub fn select(sequence: u32, mix: Mix) u8 {
+    if (mix.families == 0 and mix.seniors == 0 and mix.thrill == 0) return plainIndex(sequence);
+    var weights: [kinds.len]f64 = undefined;
+    var sum: f64 = 0;
+    for (kinds, &weights) |c, *weight| {
+        const child = std.mem.findScalar(Age, c.ages, .child) != null;
+        const senior = c.ages[0] == .senior;
+        var factor: f64 = 1;
+        if (child) factor += 2 * mix.families;
+        if (senior) factor += 3 * mix.seniors;
+        if (!child and !senior) factor += 1.5 * mix.thrill;
+        weight.* = factor * @as(f64, @floatFromInt(c.weight));
+        sum += weight.*;
+    }
+    var rng = park.rng.at(park.world.get().seed, sequence, 0, 0x7061727479);
+    var ticket = rng.float() * sum;
+    for (weights, 0..) |weight, i| {
+        if (ticket < weight) return @intCast(i);
+        ticket -= weight;
+    }
+    return kinds.len - 1;
+}
+
 fn composition(sequence: u32) Composition {
+    return kinds[plainIndex(sequence)];
+}
+
+fn plainIndex(sequence: u32) u8 {
     var rng = park.rng.at(park.world.get().seed, sequence, 0, 0x7061727479);
     var ticket = rng.below(total_weight);
-    for (kinds) |c| {
-        if (ticket < c.weight) return c;
+    for (kinds, 0..) |c, i| {
+        if (ticket < c.weight) return @intCast(i);
         ticket -= c.weight;
     }
     unreachable;
@@ -118,13 +162,22 @@ const male_share = blk: {
     break :blk share;
 };
 
-fn preference(rng: *Rng, age: Age, kids: bool) Taste {
-    // Taste.WEIGHTS in script order, without a marketing campaign.
+fn preference(rng: *Rng, age: Age, kids: bool, mix: Mix) Taste {
+    // Taste.WEIGHTS in script order, before Taste.roll applies TASTE_PUSH.
     const weights: [4]u8 = switch (age) {
         .child => .{ 35, 15, 40, 10 },
         .adult => if (kids) .{ 15, 20, 50, 15 } else .{ 40, 30, 5, 25 },
         .senior => if (kids) .{ 5, 30, 40, 25 } else .{ 10, 45, 5, 40 },
     };
+    if (mix.thrill + mix.nature + mix.families + mix.learners > 0) {
+        const push = [4]f64{ mix.thrill * @as(f64, if (age == .adult) 1 else 0.5), mix.nature, 0.5 * mix.families, mix.learners };
+        var draw = rng.float() * (1 + push[0] + push[1] + push[2] + push[3]);
+        for (weights, push, [_]Taste{ .thrill, .nature, .family, .learner }) |weight, extra, taste| {
+            draw -= @as(f64, @floatFromInt(weight)) / 100 + extra;
+            if (draw < 0) return taste;
+        }
+        return .learner;
+    }
     var draw = rng.below(100);
     for (weights, [_]Taste{ .thrill, .nature, .family, .learner }) |weight, taste| {
         if (draw < weight) return taste;
@@ -161,7 +214,11 @@ fn appearance(rng: *Rng, m: *Member) void {
 }
 
 pub fn roll(data: *const Data, prices: *const Prices, sequence: u32) Party {
-    const c = composition(sequence);
+    return rollSelected(data, prices, sequence, plainIndex(sequence), .{});
+}
+
+pub fn rollSelected(data: *const Data, prices: *const Prices, sequence: u32, index: u8, mix: Mix) Party {
+    const c = kinds[index];
     var rng = park.world.get().random(sequence, 0x617272697665);
     const visit: f64 = if (c.ages[0] == .senior) 0.85 else 1;
     var party = Party{
@@ -180,7 +237,7 @@ pub fn roll(data: *const Data, prices: *const Prices, sequence: u32) Party {
         m.* = .{
             .age = age,
             .male = male,
-            .taste = preference(&rng, age, kids),
+            .taste = preference(&rng, age, kids, mix),
             .ticket = prices.ticket(age),
             .cash = spending(&rng, age, party.tourist),
             .hunger = rng.range(0, 0.35),
@@ -191,9 +248,19 @@ pub fn roll(data: *const Data, prices: *const Prices, sequence: u32) Party {
             .wait = rng.range(0.2, 1),
         };
         appearance(&rng, m);
+        if (age != .child and mix.wealthy > 0) {
+            var money = park.rng.at(park.world.get().seed, sequence, i, 0x6d61726b6574);
+            if (money.float() < 0.5 * mix.wealthy) {
+                m.wealthy = true;
+                m.cash = @max(500, m.cash) * 2;
+            }
+        }
         party.tickets += m.ticket;
         party.purse += m.cash;
     }
+    for (party.members[0..party.size]) |m| if (m.wealthy) {
+        party.tourist = true;
+    };
     return party;
 }
 
@@ -273,6 +340,10 @@ pub const Demand = struct {
     species: u16 = 0,
     attraction: f64 = 0,
     price_factor: f64 = 1,
+    market_factor: f64 = 1,
+    review_factor: f64 = 0.8,
+    plain: f64 = 0,
+    ease: f64 = 1,
     storm_factor: f64 = 1,
 };
 
@@ -297,7 +368,7 @@ const Animal = struct {
 
 const extra_draw = rules.extra_draw;
 
-fn countExhibits(data: *const Data, herd: *const dinos.DinoBatch, result: *Demand) void {
+pub fn countExhibits(data: *const Data, herd: *const dinos.DinoBatch, result: *Demand) void {
     if (herd.slots == 0) return;
     const map = &park.world.get().map;
     map.settle();
@@ -355,18 +426,28 @@ fn countExhibits(data: *const Data, herd: *const dinos.DinoBatch, result: *Deman
     result.attraction = base * (1 + rules.variety_bonus * @as(f64, @floatFromInt(result.species -| 1)));
 }
 
-/// ParkSim.report without campaigns, storms or scored exhibit cards. The
-/// cap is based on attractions. Price and reviews change the rate only.
+/// Base draw before marketing and weather. Prices and reviews change the rate only.
 pub fn demand(data: *const Data, prices: *const Prices, herd: *const dinos.DinoBatch, gates: u8, rating: ?f64) Demand {
     var result: Demand = .{};
     countExhibits(data, herd, &result);
-    const plain = rules.base_cap + result.attraction * rules.cap_per_wow;
+    return scale(data, prices, gates, rating, 1, result);
+}
+
+/// ParkSim.report applies marketing once before the same soft cap for both
+/// capacity and arrival rate. An extra entrance multiplies the eased result.
+pub fn scale(data: *const Data, prices: *const Prices, gates: u8, rating: ?f64, market: f64, base: Demand) Demand {
+    var result = base;
+    const plain = (rules.base_cap + result.attraction * rules.cap_per_wow) * market;
     const eased = if (plain <= rules.ease_from) plain else rules.ease_from + rules.ease_span * @log(1 + (plain - rules.ease_from) / rules.ease_span);
     const entrances: f64 = @floatFromInt(gates);
     const reviews = if (rating) |score| 0.4 + std.math.clamp(score, 0, 1) else 0.8;
     result.price_factor = std.math.clamp(1.6 - prices.mean() / (data.settings.fee_anchor * 1.3), 0.1, 1.3);
+    result.plain = plain * entrances;
+    result.ease = eased / plain;
+    result.market_factor = market;
+    result.review_factor = reviews;
     result.cap = @intFromFloat(eased * entrances);
-    result.rate = (rules.base_rate + result.attraction * rules.rate_per_wow) * (eased / plain) * entrances * reviews * result.price_factor;
+    result.rate = (rules.base_rate + result.attraction * rules.rate_per_wow) * market * result.ease * entrances * reviews * result.price_factor;
     return result;
 }
 

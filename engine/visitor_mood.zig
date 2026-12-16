@@ -17,10 +17,13 @@ pub const Input = struct {
     closed: bool = false, // sent home early
     child: bool = false,
     soaked: f64 = 0,
+    taste: @import("visitor_arrivals.zig").Taste = .learner,
+    memory: @import("visitor_feedback.zig").Memory = .{},
+    parts: ?*Parts = null,
 };
 
 // Stored by number. Keep the order stable in saves.
-const Thought = enum(u8) {
+pub const Thought = enum(u8) {
     welcome,
     dinosaurs,
     few_dinos,
@@ -39,6 +42,45 @@ const Thought = enum(u8) {
     queue,
     sent_home,
     storm,
+    launch_flop,
+    saw_guard,
+    rowdy_guest,
+    unsafe,
+    no_help,
+    death,
+    met_owner,
+    neglected_garden,
+    long_grass,
+    saw_wild,
+    wild_pests,
+    sick_dino,
+    dead_dino,
+    saw_kill,
+    kill_upset,
+    saw_hunt,
+    saw_swim,
+    saw_giant,
+    saw_newborn,
+    scenery,
+    played,
+    treated,
+    robbed,
+};
+
+pub fn flag(thought: Thought) u64 {
+    return @as(u64, 1) << @intCast(@backingInt(thought));
+}
+
+pub const Parts = struct {
+    dinosaurs: f64 = 0,
+    amenities: f64 = 0,
+    value: f64 = 0,
+    safety: f64 = 0,
+    weather: f64 = 0,
+    crowding: f64 = 0,
+    cleanliness: f64 = 0,
+    scenery: f64 = 0,
+    reasons: u64 = 0,
 };
 
 fn bit(which: Service) u16 {
@@ -53,10 +95,12 @@ const Review = struct {
     score: f64,
     thought: Thought,
     largest: f64 = 0,
+    reasons: u64 = 0,
 
     fn deduct(r: *Review, loss: f64, thought: Thought) void {
         if (!(loss > 0)) return;
         r.score -= loss;
+        r.reasons |= flag(thought);
         if (loss > r.largest) {
             r.largest = loss;
             r.thought = thought;
@@ -124,11 +168,39 @@ pub const Mood = struct {
     pub fn rate(self: *Mood, input: Input) f64 {
         const e = @min(1, self.excitement);
         const tour = self.used(.tour);
+        const n = input.memory;
+        const family = input.taste == .family;
+        const scenery_gain = [_]f64{ 0, 0.03, 0.045, 0.055, 0.06 };
+        const decor: f64 = switch (input.taste) {
+            .nature => 2,
+            .thrill => 0.6,
+            else => 1,
+        };
+        const untidy: f64 = switch (input.taste) {
+            .nature => 1.5,
+            .thrill => 0.7,
+            else => 1,
+        };
+        const bonus: f64 = if (family) 1.4 else 1;
+        var parts = Parts{ .dinosaurs = 0.45 * e };
         var r: Review = .{
-            .score = 0.4 + 0.45 * e + self.amenity,
+            .score = 0.4 + parts.dinosaurs,
             .thought = if (e > 0) .dinosaurs else .welcome,
         };
-        if (self.used(.play)) r.score += if (input.child) @as(f64, 0.04) else 0.02;
+        const room: f64 = if (family) 0.25 else 0.2;
+        r.score += @min(room, self.amenity * bonus + scenery_gain[@popCount(n.scenery)] * decor);
+        if (n.scenery != 0) r.reasons |= flag(.scenery);
+        if (self.used(.play)) {
+            const kinds: f64 = @floatFromInt(@max(1, @popCount(n.play)));
+            r.score += kinds * bonus * (if (input.child) @as(f64, 0.04) else 0.02);
+            r.reasons |= flag(.played);
+        }
+        if (n.saw(.met_owner)) {
+            r.score += 0.05;
+            r.reasons |= flag(.met_owner);
+        }
+        parts.amenities = r.score - 0.4 - parts.dinosaurs;
+        var previous = r.score;
         if (self.used(.souvenir)) r.thought = .souvenir;
         if (self.used(.museum)) r.thought = .museum;
         if (tour) r.thought = .tour;
@@ -146,21 +218,62 @@ pub const Mood = struct {
         }
         const complaints: f64 = @floatFromInt(@popCount(self.refused));
         r.deduct(@min(0.03, complaints * 0.01), .too_dear);
+        if (n.flop) r.deduct(0.06, .launch_flop);
+        parts.value = r.score - previous;
+        previous = r.score;
         r.deduct((@min(input.hunger, 1) - 0.7) * 0.6, .no_food);
         r.deduct((@min(input.thirst, 1) - 0.7) * 0.6, .no_drink);
         r.deduct((@min(input.bladder, 1) - 0.7) * 0.6, .no_restroom);
         r.deduct((0.25 - @max(input.energy, 0)) * 0.6, .no_seat);
-        // Game.STORM_PENALTY and Visitor._update_happiness.
-        r.deduct(0.08 * @min(1, input.soaked / 15), .storm);
-        r.deduct(@min(input.litter * 1.5, 1) * 0.12, .dirty);
-        r.deduct(@min((input.crowding - 2.5) * 0.06, 0.08), .crowded);
+        parts.amenities += r.score - previous;
+        previous = r.score;
+        if (n.saw(.saw_guard)) {
+            r.score += 0.03;
+            r.reasons |= flag(.saw_guard);
+        }
+        if (n.saw(.rowdy)) r.deduct(0.06, .rowdy_guest);
+        if (n.saw(.robbed)) r.deduct(0.06, .robbed);
+        if (n.saw(.unsafe)) r.deduct(0.05, .unsafe);
+        if (n.saw(.no_help)) r.deduct(0.3, .no_help);
+        if (n.saw(.treated)) r.reasons |= flag(.treated);
+        if (n.saw(.sick_dino)) r.deduct(0.015, .sick_dino);
+        if (n.saw(.dead_dino)) r.deduct(0.04, .dead_dino);
+        parts.safety = r.score - previous;
+        if (n.saw_kill) r.reasons |= flag(.saw_kill);
+        if (n.upset) r.reasons |= flag(.kill_upset);
+        for ([_]Thought{ .saw_hunt, .saw_swim, .saw_giant, .saw_newborn }, 0..) |thought, i| {
+            if (n.shows & (@as(u8, 1) << @intCast(i)) != 0) r.reasons |= flag(thought);
+        }
+        previous = r.score;
+        if (n.neglected) r.deduct(0.03 * untidy, .neglected_garden);
+        r.deduct(0.06 * untidy * @min(n.scruff * 1.25, 1), .long_grass);
+        r.deduct(0.05 * untidy * @min(n.pests * 1.25, 1), .wild_pests);
+        if (n.saw(.saw_wild) and n.pests < 0.1) {
+            r.score += 0.02 * decor;
+            r.reasons |= flag(.saw_wild);
+        }
+        parts.scenery = r.score - previous;
+        parts.weather = -0.08 * @min(1, input.soaked / 15);
+        parts.cleanliness = -@min(input.litter * 1.5, 1) * 0.12;
+        parts.crowding = -std.math.clamp((input.crowding - 2.5) * 0.06, 0, 0.08);
+        r.deduct(-parts.weather, .storm);
+        r.deduct(-parts.cleanliness, .dirty);
+        r.deduct(-parts.crowding, .crowded);
         // Waiting already costs time and worsens needs. Reaching the
         // safari's patience limit leaves a complaint without a second cost.
         if (input.wait_s >= 80 and r.largest == 0) r.thought = .queue;
         if (input.closed) {
             r.score -= 0.05;
+            parts.value -= 0.05;
             r.thought = .sent_home;
         }
+        if (n.saw(.death)) {
+            r.score = 0;
+            r.thought = .death;
+            parts = .{ .safety = -0.4 };
+        }
+        parts.reasons = r.reasons | flag(r.thought);
+        if (input.parts) |output| output.* = parts;
         self.feedback = @backingInt(r.thought);
         return std.math.clamp(r.score, 0, 1);
     }

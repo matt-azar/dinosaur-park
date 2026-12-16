@@ -23,7 +23,7 @@ fn post(s: *Simulation, d: *const records.Duty) !void {
                     .patrol => d.phase == .outbound,
                     .sweep => d.post.role == .cleaner,
                     .survey => d.post.role == .surveyor and d.job.subject != null,
-                    .tend => d.post.role == .gardener,
+                    .tend, .mow => d.post.role == .gardener,
                     .assist => d.post.role == .guard,
                     else => false,
                 };
@@ -107,7 +107,8 @@ fn account(s: *Simulation) !void {
     if (billed.fixes > stats.repaired or billed.treatments > stats.care) return error.InvalidWorkTotals;
     const work = @as(u128, stats.repaired - billed.fixes) * 100 + @as(u128, stats.care - billed.treatments) * 75 +
         @as(u128, billed.fixes) * rates.fix_cost + @as(u128, billed.treatments) * rates.treat_cost +
-        (@as(u128, billed.patches) + s.ops.mended) * rates.repair_cost + @as(u128, s.ops.contracted) * rates.contractor_cost;
+        (@as(u128, billed.patches) + s.ops.mended) * rates.repair_cost + @as(u128, s.ops.contracted) * rates.contractor_cost +
+        s.ops.services.totals.transfers_cost;
     const done = @as(u128, stats.treated) + s.ops.mended + stats.inspections + stats.repaired + stats.care + stats.resolved;
     if (stats.treated > stats.cases or stats.resolved > stats.incidents or stats.late > stats.changes or
         stats.bus_staff > stats.boardings or stats.safari_guests > 6 * @as(u128, stats.tours) or
@@ -118,6 +119,7 @@ fn account(s: *Simulation) !void {
 
 pub fn validate(s: *Simulation) !void {
     try account(s);
+    try @import("services.zig").validate(s);
     const reg = &s.population.?.registry;
     const seats = try s.allocator.alloc(u32, reg.slots(.vehicle));
     defer s.allocator.free(seats);

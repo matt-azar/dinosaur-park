@@ -1,0 +1,452 @@
+//! The standalone park's wildlife office. Commands address animals by
+//! generation-checked handles and nests by unchanging, increasing IDs.
+const std = @import("std");
+const park = @import("park");
+const Simulation = @import("simulation.zig").Simulation;
+const Handle = @import("entities.zig").Handle;
+const events = @import("events.zig");
+const economy = @import("economy.zig");
+const eco = @import("ecology.zig");
+const hatch = @import("hatch.zig");
+const hunting = @import("hunting.zig");
+const clock = @import("clock.zig");
+const an = park.animals;
+const sp = park.spatial;
+const DS = an.DS;
+
+pub const Stocking = @import("wild_seed.zig").Stocking;
+pub const stockIsland = @import("wild_seed.zig").stockIsland;
+pub const fillIsland = @import("wild_seed.zig").fillIsland;
+
+pub fn ecosystem(s: *const Simulation) bool {
+    return s.isReserve();
+}
+
+pub fn dark(s: *const Simulation) bool {
+    if (!ecosystem(s)) return false;
+    const day = economy.dayTicks(s.catalog.?.data());
+    // The sun stands at the horizon for eight in-game hours (Game.NIGHT_LENGTH).
+    return s.time.tick % (day + 240 * clock.HZ) >= day;
+}
+
+pub fn prepare(s: *Simulation) void {
+    if (s.catalog == null or s.population == null) return;
+    const b = &s.population.?.herd;
+    b.kernel.env.reserve = ecosystem(s);
+    b.kernel.env.dark = dark(s);
+    b.ecology.species = s.catalog.?.data().species;
+    b.ecology.storm = if (s.forecast) |f| f.stormy() else false;
+    b.ecology.severe = if (s.forecast) |f| f.severe and f.stormy() else false;
+}
+
+pub fn validate(s: *const Simulation) !void {
+    if (s.catalog == null or s.population == null) return;
+    const b = &s.population.?.herd;
+    const species = s.catalog.?.data().species;
+    for (b.kernel.d_live, 0..) |live, i| {
+        if (live == 0) continue;
+        const w = &b.plans[i].wild;
+        if (w.species >= species.len or w.birth_tick > s.time.tick or w.killed_tick > s.time.tick or
+            (w.kind != .other and eco.SpeciesId.of(species[w.species].id) != w.kind)) return error.InvalidAnimalRecord;
+    }
+    for (b.ecology.nests.items) |nest| {
+        if (nest.species >= species.len) return error.InvalidNest;
+    }
+}
+
+fn living(s: *const Simulation, h: Handle) ?*an.Dino {
+    const p = if (s.population) |*p| p else return null;
+    if (h.kind != .dinosaur or !p.registry.contains(h)) return null;
+    const d = p.herd.kernel.dinoRow(h.index);
+    return if (d.has(sp.DEAD | sp.CARRIED | sp.GONE)) null else d;
+}
+
+pub fn escaped(s: *const Simulation, h: Handle) bool {
+    if (ecosystem(s)) return false;
+    const d = living(s, h) orelse return false;
+    const p = &s.population.?.herd.plans[h.index];
+    if (p.wild.airborne or p.wild.foray >= 0) return false;
+    const m = &park.world.get().map;
+    const c = m.cellOf(d.x, d.z);
+    var region = m.regionOf(c.x, c.z);
+    if (region < 0 and m.isWater(c.x, c.z) and p.home >= 0) {
+        region = m.regionOf(@rem(p.home, m.n), @divTrunc(p.home, m.n));
+    }
+    return (m.regionInfo(region) orelse return false).public;
+}
+
+pub fn threatening(s: *const Simulation, h: Handle) bool {
+    const d = living(s, h) orelse return false;
+    if (d.state == DS.DS_SLEEP) return false;
+    return d.state == DS.DS_RAMPAGE or (d.has(sp.CARNIVORE) and escaped(s, h));
+}
+
+pub fn canSpay(s: *const Simulation, h: Handle) bool {
+    if (ecosystem(s) or living(s, h) == null) return false;
+    const w = &s.population.?.herd.plans[h.index].wild;
+    return w.spay_wanted and !w.sterile and !w.airborne;
+}
+
+pub fn spayCost(s: *const Simulation, h: Handle) u32 {
+    if (living(s, h) == null or s.catalog == null) return 0;
+    const data = s.catalog.?.data();
+    const sp_index = s.population.?.herd.plans[h.index].wild.species;
+    const price: f64 = @floatFromInt(data.species[sp_index].cost);
+    return @max(data.settings.treat_cost, 50 * @as(u32, @intFromFloat(@round(price * data.settings.spay_share / 50))));
+}
+
+pub fn sterilize(s: *Simulation, h: Handle) void {
+    if (!canSpay(s, h)) return;
+    const w = &s.population.?.herd.plans[h.index].wild;
+    w.sterile = true;
+    w.spay_wanted = false;
+    w.breed_days = 0;
+    s.events.emit(.{ .tick = s.time.tick, .kind = .sterilized, .subject = h, .value = spayCost(s, h) });
+}
+
+fn halt(s: *Simulation, h: Handle) void {
+    const b = &s.population.?.herd;
+    const plan = &b.plans[h.index];
+    const d = b.kernel.dinoRow(h.index);
+    hunting.forget(d);
+    plan.route.clear();
+    plan.feeder = -1;
+    plan.goal = -1;
+    plan.think = 0;
+    b.kernel.footwork.items[h.index] = .{};
+    d.speed = 0;
+    d.lease = 0;
+}
+
+pub fn sedate(s: *Simulation, h: Handle) bool {
+    const d = living(s, h) orelse return false;
+    const plan = &s.population.?.herd.plans[h.index];
+    if (plan.wild.airborne) return false;
+    halt(s, h);
+    plan.timer = if (d.state == DS.DS_SLEEP) @max(90, plan.timer) else 90;
+    plan.wild.foray = -1;
+    d.state = DS.DS_SLEEP;
+    return true;
+}
+
+fn dry(x: i64, z: i64) bool {
+    const m = &park.world.get().map;
+    return m.isWalkable(x, z) and !m.isWater(x, z) and !m.isBridge(x, z) and m.treeAt(x, z) == 0;
+}
+
+const Landing = struct { cell: i32, heading: f64 };
+
+fn landing(d: *const an.Dino, x: i64, z: i64) ?Landing {
+    if (!dry(x, z)) return null;
+    const m = &park.world.get().map;
+    const point = m.cellCenter(x, z);
+    if (point.y < m.water_level) return null;
+    var shapes: [3]park.map.Shape = undefined;
+    const body = an.Animals.bodyOf(d, &shapes);
+    for (0..16) |i| {
+        const heading = @mod(d.heading + @as(f64, @floatFromInt(i)) * std.math.tau / 16, std.math.tau);
+        if (m.bodyFence(point.x, point.z, heading, body, park.map.BODY_WALLS) == 0)
+            return .{ .cell = @intCast(m.index(x, z)), .heading = heading };
+    }
+    return null;
+}
+
+fn recovery(s: *const Simulation, h: Handle) ?Landing {
+    const d = living(s, h) orelse return null;
+    if (d.state != DS.DS_SLEEP or !escaped(s, h)) return null;
+    const home = s.population.?.herd.plans[h.index].home;
+    if (home < 0) return null;
+    const m = &park.world.get().map;
+    const x = @rem(home, m.n);
+    const z = @divTrunc(home, m.n);
+    const r = m.regionOf(x, z);
+    if (!m.isExhibit(r)) return null; // Wait for the fence to be closed again.
+    if (landing(d, x, z)) |spot| return spot;
+    for (m.regionInfo(r).?.cells) |cell| {
+        if (landing(d, @rem(cell, m.n), @divTrunc(cell, m.n))) |spot| return spot;
+    }
+    return null;
+}
+
+pub fn homeCell(s: *const Simulation, h: Handle) ?i32 {
+    return (recovery(s, h) orelse return null).cell;
+}
+
+pub fn canReturnHome(s: *const Simulation, h: Handle) bool {
+    return recovery(s, h) != null;
+}
+
+fn place(s: *Simulation, h: Handle, spot: Landing) void {
+    const p = &s.population.?;
+    const d = p.herd.kernel.dinoRow(h.index);
+    const m = &park.world.get().map;
+    const pt = m.cellCenter(@rem(spot.cell, m.n), @divTrunc(spot.cell, m.n));
+    const plan = &p.herd.plans[h.index];
+    halt(s, h);
+    plan.refused = @splat(-1);
+    plan.refuse_s = @splat(0);
+    plan.wild.airborne = false;
+    plan.wild.foray = -1;
+    d.x = pt.x;
+    d.y = pt.y;
+    d.z = pt.z;
+    d.heading = spot.heading;
+    d.px = d.x;
+    d.py = d.y;
+    d.pz = d.z;
+    d.pheading = d.heading;
+    const e = p.registry.get(h).?;
+    e.x = d.x;
+    e.y = d.y;
+    e.z = d.z;
+    e.vx = 0;
+    e.vz = 0;
+    if (!escaped(s, h)) plan.home = spot.cell;
+    p.herd.kernel.buildIndex();
+}
+
+pub fn returnHome(s: *Simulation, h: Handle) bool {
+    const spot = recovery(s, h) orelse return false;
+    place(s, h, spot);
+    s.events.emit(.{ .kind = .wildlife_moved, .tick = s.time.tick, .subject = h, .value = spot.cell });
+    return true;
+}
+
+pub const Livestock = struct {
+    kind: enum { goat, pig },
+    x: u16,
+    z: u16,
+};
+
+pub const Action = union(enum) {
+    rename: struct { subject: Handle, name: []const u8 },
+    spay: Handle,
+    move: struct { subject: Handle, x: u16, z: u16 },
+    sell_nest: u32,
+    move_nest: struct { id: u32, x: u16, z: u16 },
+    release: hatch.Request,
+    livestock: Livestock,
+
+    pub fn validate(self: Action) !void {
+        switch (self) {
+            .rename => |r| {
+                try animal(r.subject);
+                if (!eco.validName(r.name)) return error.InvalidAnimalName;
+            },
+            .spay => |h| try animal(h),
+            .move => |r| try animal(r.subject),
+            .sell_nest => |id| if (id == 0) return error.InvalidNest,
+            .move_nest => |r| if (r.id == 0) return error.InvalidNest,
+            .release => |r| if (!@import("data/research.zig").validId(r.species)) return error.UnknownSpecies,
+            .livestock => {},
+        }
+    }
+    fn animal(h: Handle) !void {
+        if (h.kind != .dinosaur or h.generation == 0) return error.InvalidHandle;
+    }
+};
+
+fn transfer(s: *Simulation, command: u64) !void {
+    const cost = s.catalog.?.data().settings.move_cost;
+    const line = economy.Line{ .category = .staff_work, .amount = cost };
+    try s.economy.?.check(line);
+    s.economy.?.record(line, &s.events, s.time.tick, command);
+    @import("operations.zig").transferCost(s, cost);
+}
+
+pub fn apply(s: *Simulation, req: Action, command: u64, event: *events.Event) !void {
+    try req.validate();
+    if (s.catalog == null or s.population == null) return error.CatalogRequired;
+    prepare(s);
+    const data = s.catalog.?.data();
+    const p = &s.population.?;
+    const wild = &p.herd.ecology;
+    switch (req) {
+        .rename => |r| {
+            if (living(s, r.subject) == null) return error.MissingDinosaur;
+            const w = &p.herd.plans[r.subject.index].wild;
+            w.name = @splat(0);
+            @memcpy(w.name[0..r.name.len], r.name);
+            w.name_len = @intCast(r.name.len);
+            event.kind = .named;
+            event.subject = r.subject;
+        },
+        .spay => |h| {
+            if (ecosystem(s)) return error.ParkRequired;
+            if (living(s, h) == null) return error.MissingDinosaur;
+            const w = &p.herd.plans[h.index].wild;
+            if (w.sterile or w.spay_wanted) return error.AlreadySpayed;
+            if (s.buildings.count(data, .ranger, s.time.tick) == 0) return error.RangerStationRequired;
+            w.spay_wanted = true;
+            event.kind = .spay_requested;
+            event.subject = h;
+            event.value = spayCost(s, h);
+        },
+        .move => |r| {
+            if (ecosystem(s)) return error.ParkRequired;
+            const d = living(s, r.subject) orelse return error.MissingDinosaur;
+            if (d.state != DS.DS_SLEEP) return error.SleepRequired;
+            if (s.buildings.count(data, .helipad, s.time.tick) == 0) return error.HelipadRequired;
+            const spot = landing(d, r.x, r.z) orelse return error.HatchSiteBlocked;
+            try transfer(s, command);
+            place(s, r.subject, spot);
+            event.kind = .wildlife_moved;
+            event.subject = r.subject;
+            event.value = spot.cell;
+        },
+        .sell_nest => |id| {
+            if (ecosystem(s)) return error.ParkRequired;
+            const i = wild.index(id) orelse return error.MissingNest;
+            const nest = wild.nests.items[i];
+            const def = &data.species[nest.species];
+            const line = economy.Line{ .category = .sales, .amount = economy.salePrice(data, def.cost) * nest.count };
+            try s.economy.?.check(line);
+            s.economy.?.record(line, &s.events, s.time.tick, command);
+            _ = wild.nests.orderedRemove(i);
+            event.kind = .sold;
+            event.detail = def.id;
+            event.value = @intCast(line.amount);
+        },
+        .move_nest => |r| {
+            if (ecosystem(s)) return error.ParkRequired;
+            const i = wild.index(r.id) orelse return error.MissingNest;
+            if (!dry(r.x, r.z)) return error.HatchSiteBlocked;
+            try transfer(s, command);
+            const nest = &wild.nests.items[i];
+            nest.cell = @intCast(park.world.get().map.index(r.x, r.z));
+            event.kind = .nest_moved;
+            event.value = nest.id;
+            event.detail = data.species[nest.species].id;
+        },
+        .release => |r| {
+            if (!ecosystem(s)) return error.ReserveRequired;
+            const h = try hatch.founder(p, data, r, null);
+            event.kind = .wildlife_released;
+            event.subject = h;
+            event.detail = data.species[p.herd.plans[h.index].wild.species].id;
+        },
+        .livestock => |r| {
+            if (!ecosystem(s)) return error.ReserveRequired;
+            if (!dry(r.x, r.z)) return error.HatchSiteBlocked;
+            const kind: usize = if (r.kind == .goat) sp.GOAT else sp.PIG;
+            const number = try @import("stock_birth.zig").grown(&p.herd, kind, r.x, r.z);
+            event.kind = .wildlife_released;
+            event.value = number;
+            event.detail = @tagName(r.kind);
+        },
+    }
+}
+
+fn illness(s: *Simulation) void {
+    if (ecosystem(s) or s.time.tick % (clock.HZ * 10) != 0) return;
+    const p = &s.population.?;
+    const b = &p.herd;
+    const rate = 0.06 * 10 / b.kernel.tune.Game_DAY_LENGTH * @as(f64, if (b.ecology.storm) 1.5 else 1);
+    for (b.kernel.d_live, 0..) |live, i| {
+        if (live == 0) continue;
+        const d = b.kernel.dinoRow(i);
+        const bits: u32 = @intFromFloat(d.dflags);
+        if (d.has(sp.DEAD | sp.CARRIED) or bits & an.DF.DF_SICK != 0) continue;
+        const w = &b.plans[i].wild;
+        var rng = park.rng.at(park.world.get().seed, @intFromFloat(d.number), s.time.tick, 0x7369636b);
+        if (rng.float() >= rate * (2 - w.genome) * (1.6 - w.comfort)) continue;
+        d.dflags = @floatFromInt(bits | an.DF.DF_SICK);
+        s.events.emit(.{ .kind = .animal_sick, .tick = s.time.tick, .subject = p.registry.handle(.dinosaur, i), .detail = b.ecology.species[w.species].id });
+    }
+}
+
+pub fn advance(s: *Simulation) !void {
+    if (s.catalog == null or s.population == null) return;
+    illness(s);
+}
+
+pub fn inspect(s: *const Simulation, out: *std.Io.Writer) !void {
+    if (s.catalog == null or s.population == null) return error.CatalogRequired;
+    const species = s.catalog.?.data().species;
+    const p = &s.population.?;
+    const b = &p.herd;
+    const k = b.kernel;
+    const census = @import("stock_birth.zig").census(b);
+    try out.print("wildlife dinosaurs {d} livestock {d} eggs {d} nests {d} cap {d} dark {}\n", .{ census.dinosaurs, census.stock, census.eggs, b.ecology.nests.items.len, @import("data/rules.zig").ceiling, dark(s) });
+    for (k.d_live, 0..) |live, i| {
+        if (live == 0) continue;
+        const d = k.dinoRow(i);
+        const w = &b.plans[i].wild;
+        const h = p.registry.handle(.dinosaur, i).?;
+        try out.print("dinosaur {d}:{d} {s} #{d:.0} {s} age {d:.2}/{d:.2} health {d:.3} comfort {d:.3} genome {d:.2} parents {d}/{d} band {d} sterile {} requested {} sick {} escaped {} name {s}\n", .{ i, h.generation, species[w.species].id, d.number, if (d.has(sp.MALE)) @as([]const u8, "male") else "female", d.age, d.life, d.health, w.comfort, w.genome, w.mother, w.sire, w.band, w.sterile, w.spay_wanted, @as(u32, @intFromFloat(d.dflags)) & an.DF.DF_SICK != 0, escaped(s, h), w.label() });
+    }
+    const side: u32 = @intCast(park.world.get().map.n);
+    for (b.ecology.nests.items) |nest| {
+        try out.print("nest {d} {s} x {d} z {d} eggs {d} days {d:.3} parents {d}/{d}\n", .{ nest.id, species[nest.species].id, nest.cell % side, nest.cell / side, nest.count, nest.days, nest.mother, nest.sire });
+    }
+}
+
+const t = std.testing;
+fn testIsland() ![]u8 {
+    var data = try @import("catalog.zig").Catalog.defaults(t.allocator);
+    defer data.deinit();
+    defer park.world.shutdown();
+    return (try @import("island.zig").create(t.allocator, &data, 987, 128)).bytes;
+}
+
+fn testOpen(bytes: []const u8) !Simulation {
+    const input = try @import("format.zig").Capture.parse(bytes);
+    try @import("simulation.zig").loadMap(input, t.allocator);
+    var s = try Simulation.init(input, t.allocator);
+    s.progress.mode = .reserve;
+    prepare(&s);
+    return s;
+}
+
+test "wildlife office validates orders, protects handles and keeps names and animal care" {
+    const bytes = try testIsland();
+    defer t.allocator.free(bytes);
+    defer park.world.shutdown();
+    var s = try testOpen(bytes);
+    defer s.deinit();
+    var event: events.Event = .{ .tick = 0, .kind = undefined };
+    try apply(&s, .{ .release = .{ .species = "edmontosaurus", .x = 64, .z = 7 } }, 1, &event);
+    const h = event.subject.?;
+    try apply(&s, .{ .rename = .{ .subject = h, .name = "Hazel 🦕" } }, 2, &event);
+    try t.expectError(error.InvalidAnimalName, apply(&s, .{ .rename = .{ .subject = h, .name = "bad\nname" } }, 3, &event));
+    try t.expectError(error.ParkRequired, apply(&s, .{ .spay = h }, 4, &event));
+    try t.expect(!threatening(&s, h));
+    try t.expect(!canReturnHome(&s, h) and !returnHome(&s, h) and homeCell(&s, h) == null);
+    try t.expect(sedate(&s, h));
+    const w = &s.population.?.herd.plans[h.index].wild;
+    try t.expectEqualStrings("Hazel 🦕", w.label());
+    try t.expectEqual(300, spayCost(&s, h));
+    s.progress.mode = .park;
+    w.spay_wanted = true;
+    try t.expect(canSpay(&s, h));
+    sterilize(&s, h);
+    try t.expect(w.sterile and !w.spay_wanted);
+    try advance(&s);
+    try validate(&s);
+    var writer: std.Io.Writer.Allocating = .init(t.allocator);
+    defer writer.deinit();
+    try inspect(&s, &writer.writer);
+    try t.expect(std.mem.indexOf(u8, writer.written(), "Hazel 🦕") != null);
+}
+test "wildlife founder herds use shoreline, live and egg limits and a shared stock census" {
+    const bytes = try testIsland();
+    defer t.allocator.free(bytes);
+    defer park.world.shutdown();
+    var s = try testOpen(bytes);
+    defer s.deinit();
+    var expected: usize = 36;
+    for ([_]u16{ 12, 8, 6, 6, 10, 6, 5, 12, 10, 5, 4, 3, 2, 2, 3 }) |n| expected += n;
+    try t.expectEqual(expected, try stockIsland(&s, .{ .avoid = &.{7 * 128 + 64} }));
+    const b = &s.population.?.herd;
+    const first = @import("stock_birth.zig").census(b);
+    try t.expectEqual(36, first.stock);
+    try t.expectEqual(expected - 36, first.dinosaurs);
+    try t.expectEqual(1500 - expected, try fillIsland(&s, 1500));
+    try t.expectEqual(0, try fillIsland(&s, 1500));
+    try t.expectError(error.AnimalLimit, tryMore(&s));
+    try validate(&s);
+}
+fn tryMore(s: *Simulation) !void {
+    var ev: events.Event = .{ .kind = undefined, .tick = 0 };
+    try apply(s, .{ .livestock = .{ .kind = .goat, .x = 64, .z = 7 } }, 2, &ev);
+}

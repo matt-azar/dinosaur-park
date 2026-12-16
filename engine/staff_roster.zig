@@ -109,6 +109,7 @@ fn base(s: *const Simulation, p: posts.Post) i32 {
     switch (p.role) {
         .tour => return if (s.ops.station(p.lot)) |station| station.route[0] else -1,
         .bus => return site.roadAccess(m, b, e.site),
+        .gardener => return site.access(m, b, e.site),
         .ranger, .maintenance => {
             const road = site.roadAccess(m, b, e.site);
             if (road >= 0) return road;
@@ -272,6 +273,7 @@ pub fn synchronize(s: *Simulation) !void {
     // The roster now owns the allocation and all newly created handles.
     next = .empty;
     hired.clearRetainingCapacity();
+    try @import("services.zig").refresh(s);
     office.built_for = s.input.graph_version;
     try s.population.?.traffic(&s.visitors);
 }

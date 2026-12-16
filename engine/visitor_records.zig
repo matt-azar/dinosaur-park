@@ -196,6 +196,8 @@ pub const Load = struct {
 
 pub const Visits = struct {
     stats: Summary = .{},
+    market: @import("marketing.zig").State = .{},
+    feedback: @import("visitor_feedback.zig").Feedback = .{},
     exposure: @import("visitor_weather.zig").Exposure = .{},
     parties: std.ArrayList(Party) = .empty,
     litter: std.ArrayList(Litter) = .empty,
@@ -207,6 +209,7 @@ pub const Visits = struct {
 
     pub fn deinit(self: *Visits, a: Allocator) void {
         self.exposure.deinit(a);
+        self.feedback.deinit(a);
         self.graph.deinit(a);
         self.parties.deinit(a);
         self.litter.deinit(a);
@@ -216,7 +219,7 @@ pub const Visits = struct {
         self.* = .{};
     }
     pub fn modified(self: *const Visits) bool {
-        return self.stats.sequence != 0 or self.stats.credit != 0 or self.venues.items.len != 0;
+        return self.market.known or self.stats.sequence != 0 or self.stats.credit != 0 or self.venues.items.len != 0;
     }
     pub fn party(self: *const Visits, id: u32) ?*Party {
         var lo: usize = 0;
@@ -237,12 +240,7 @@ pub const Visits = struct {
         return result;
     }
     pub fn rating(self: *const Visits) ?f64 {
-        var sum: f64 = 0;
-        for (self.parties.items) |*p| {
-            for (p.members[0..p.size]) |m| sum += m.rating;
-        }
-        const active = self.count();
-        if (active != 0) return sum / @as(f64, @floatFromInt(active));
+        // The public rating is based on the last fifty guests as they leave.
         return if (self.stats.recent_count > 0) self.stats.recent_rating else null;
     }
     pub fn activeAt(self: *const Visits, lot: u32) bool {
@@ -277,6 +275,11 @@ pub const Visits = struct {
         for (self.venues.items) |v| try codec.put(w, v);
         try codec.put(w, @as(u16, @intCast(self.litter.items.len)));
         for (self.litter.items) |item| try codec.put(w, item);
+        if (self.market.known) {
+            try w.writeAll("MKT1");
+            try codec.put(w, self.market);
+        }
+        try self.feedback.write(w);
         try self.exposure.write(w);
     }
 
@@ -334,6 +337,16 @@ pub const Visits = struct {
             const item = try codec.take(Litter, &r);
             if (item.tick > now or item.cell < 0 or item.cell >= n * n) return error.InvalidLitter;
             try result.litter.append(a, item);
+        }
+        if (r.bufferedLen() >= 4 and std.mem.eql(u8, try r.peek(4), "MKT1")) {
+            r.toss(4);
+            result.market = try codec.take(@import("marketing.zig").State, &r);
+            if (!result.market.known) return error.InvalidMarketing;
+            try result.market.validate(data, now);
+        }
+        try result.feedback.read(a, &r, used, now, s.departures);
+        if (result.feedback.rating()) |recent| {
+            if (result.stats.recent_count != result.feedback.count or result.stats.recent_rating != recent) return error.InvalidFeedback;
         }
         try result.exposure.read(a, &r, used);
         return result;

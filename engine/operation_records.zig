@@ -29,6 +29,7 @@ pub const Task = enum {
     medical,
     security,
     mend,
+    mow,
 };
 pub const Phase = enum {
     idle,
@@ -183,6 +184,7 @@ pub const Office = struct {
     guest_rooms: usize = 0,
     stations: std.ArrayList(Station) = .empty,
     fences: @import("operation_fence.zig").Cache = .{},
+    services: @import("services.zig").State = .{},
     stats: Totals = .{},
     // Earlier saves used flat repair and ranger rates. Count only work
     // invoiced at catalog rates so the historical ledger stays exact.
@@ -213,6 +215,7 @@ pub const Office = struct {
         self.clearStations(a);
         self.stations.deinit(a);
         self.fences.deinit(a);
+        self.services.deinit(a);
         self.orders.deinit(a);
         self.rides.deinit(a);
         self.tickets.deinit(a);
@@ -227,7 +230,7 @@ pub const Office = struct {
         return null;
     }
     pub fn changed(self: *const Office) bool {
-        return self.stats.hired != 0 or self.stats.next_order != 1 or self.billed.any() or self.contracted != 0 or self.mended != 0;
+        return self.services.changed() or self.stats.hired != 0 or self.stats.next_order != 1 or self.billed.any() or self.contracted != 0 or self.mended != 0;
     }
     pub fn at(self: *const Office, lot: u32, slot: u8) ?*Actor {
         const key = (@as(u64, lot) << 8) | slot;
@@ -298,6 +301,7 @@ pub const Office = struct {
             try w.writeInt(u32, @intCast(self.tickets.items.len), .little);
             for (self.tickets.items) |item| try codec.put(w, item);
         }
+        try self.services.write(w);
     }
 
     pub fn restore(a: Allocator, bytes: []const u8, registry: *entities.Registry, table: *const buildings.Table, tick: u64, version: u64) !Office {
@@ -401,8 +405,8 @@ pub const Office = struct {
             self.contracted = try r.takeInt(u64, .little);
             if (self.contracted == 0) return error.InvalidWorkTotals;
         }
-        if (r.bufferedLen() != 0) {
-            if (!std.mem.eql(u8, try r.take(4), "FARE")) return error.InvalidOperationsLength;
+        if (r.bufferedLen() >= 4 and std.mem.eql(u8, try r.peek(4), "FARE")) {
+            r.toss(4);
             const tickets = try r.takeInt(u32, .little);
             if (tickets == 0 or tickets > max_riders) return error.InvalidTicket;
             seen.clearRetainingCapacity();
@@ -411,6 +415,10 @@ pub const Office = struct {
                 if (item.party == 0 or item.fare == 0 or (try seen.getOrPut(a, item.party)).found_existing) return error.InvalidTicket;
                 try self.tickets.append(a, item);
             }
+        }
+        if (r.bufferedLen() >= 4 and std.mem.eql(u8, try r.peek(4), "SVCS")) {
+            r.toss(4);
+            try self.services.read(a, &r, table, tick);
         }
         if (r.bufferedLen() != 0) return error.InvalidOperationsLength;
         return self;

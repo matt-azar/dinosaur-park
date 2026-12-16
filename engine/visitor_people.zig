@@ -7,6 +7,9 @@ const g = park.guests;
 const arrival = @import("visitor_arrivals.zig");
 const records = @import("visitor_records.zig");
 const Party = records.Party;
+const feedback = @import("visitor_feedback.zig");
+const mood = @import("visitor_mood.zig");
+const services = @import("services.zig");
 const Handle = records.Handle;
 const Simulation = @import("simulation.zig").Simulation;
 const HZ = @import("clock.zig").HZ;
@@ -18,7 +21,10 @@ pub fn report(s: *const Simulation) arrival.Demand {
             if (gate >= 0) gates += 1;
         }
     }
-    var d = arrival.demand(s.catalog.?.data(), &s.economy.?.prices, &s.population.?.herd, gates, s.visits.rating());
+    const data = s.catalog.?.data();
+    var d: arrival.Demand = .{};
+    arrival.countExhibits(data, &s.population.?.herd, &d);
+    d = arrival.scale(data, &s.economy.?.prices, gates, s.visits.rating(), @import("marketing.zig").drawFactor(s), d);
     d.storm_factor = (s.forecast orelse @import("visitor_weather.zig").forecast(s)).arrivalFactor();
     d.rate *= d.storm_factor;
     return d;
@@ -36,6 +42,7 @@ fn admit(s: *Simulation, group: *const arrival.Party, sequence: u32) !void {
     const entry = @import("finance.zig").Line{ .category = .tickets, .amount = group.tickets };
     try s.economy.?.check(entry);
     try visitors.parties.ensureUnusedCapacity(s.allocator, 1);
+    try visitors.feedback.grow(s.allocator, s.visitors.slots + group.size);
     var party = Party{
         .id = sequence,
         .kind = group.kind,
@@ -66,6 +73,10 @@ fn admit(s: *Simulation, group: *const arrival.Party, sequence: u32) !void {
         arrival.install(&s.visitors, h.index, party.leader().index, group, i);
         if (i != 0) population.registry.get(h).?.leader = party.leader();
     }
+    for (party.people(), 0..) |m, i| visitors.feedback.note(m.handle.index).* = .{
+        .wealthy = group.members[i].wealthy,
+        .flop = visitors.market.flopped(),
+    };
     visitors.parties.appendAssumeCapacity(party);
     totals.parties += 1;
     totals.admissions += group.size;
@@ -88,13 +99,19 @@ pub fn arrivals(s: *Simulation) !void {
         if (p.lodging != 0) day_guests -= p.size;
     }
     var rerolls: u8 = 0;
+    const data = s.catalog.?.data();
+    const market = &s.visits.market;
+    const mix = arrival.Mix.at(market, s.time.tick, @import("economy.zig").dayTicks(data));
     while (stats.sequence < std.math.maxInt(u32)) {
         const seq = stats.sequence + 1;
-        const size = arrival.sizeFor(seq);
+        if (market.queued == null) market.queued = arrival.select(seq, mix);
+        const idx = market.queued.?;
+        const size: u8 = @intCast(arrival.kinds[idx].ages.len);
         const cost: f64 = @floatFromInt(size);
         if (stats.credit < cost) break;
         if (size > draw.cap) {
             stats.sequence = seq;
+            market.queued = null;
             rerolls += 1;
             if (rerolls >= 5) break;
             continue;
@@ -105,8 +122,9 @@ pub fn arrivals(s: *Simulation) !void {
             stats.credit = cost;
             break;
         }
-        const group = arrival.roll(s.catalog.?.data(), &s.economy.?.prices, seq);
+        const group = arrival.rollSelected(data, &s.economy.?.prices, seq, idx, mix);
         try admit(s, &group, seq);
+        market.queued = null;
         stats.sequence = seq;
         stats.credit -= cost;
         day_guests += size;
@@ -140,15 +158,35 @@ pub fn mode(s: *Simulation, p: *Party, state: i64, seconds: f64, hidden: bool) v
     }
 }
 
+pub fn incident(s: *Simulation, h: Handle, what: feedback.Incident) void {
+    if (h.kind != .guest or !s.population.?.registry.contains(h)) return;
+    const n = s.visits.feedback.note(h.index);
+    if (n.saw(what)) return;
+    n.record(what);
+    switch (what) {
+        .mauled => @import("marketing.zig").headline(s, .mauled, null),
+        .death => @import("marketing.zig").headline(s, .death, null),
+        else => {},
+    }
+}
+
 pub fn rate(s: *Simulation, p: *Party) void {
+    assess(s, p, null);
+}
+
+fn assess(s: *Simulation, p: *Party, details: ?*[records.max_party]mood.Parts) void {
     const elapsed: f64 = @floatFromInt(s.time.tick - p.joined);
     const wait = if (p.phase == .queuing) s.time.tick - p.queued else 0;
     const path_count: f64 = @floatFromInt(@max(8, s.visits.reachable.items.len));
     const crowding = @as(f64, @floatFromInt(s.visits.count())) / path_count;
     const litter_rate = @min(1, @as(f64, @floatFromInt(s.visits.litter.items.len)) * 2 / path_count);
-    for (p.people()) |*person| {
+    for (p.people(), 0..) |*person, i| {
         const row = person.row(&s.visitors);
+        const n = s.visits.feedback.note(person.handle.index);
         person.rating = person.mood.rate(.{
+            .memory = n.*,
+            .taste = person.taste,
+            .parts = if (details) |d| &d[i] else null,
             .hunger = row[g.HUNGER],
             .thirst = row[g.THIRST],
             .bladder = row[g.BLADDER],
@@ -166,20 +204,23 @@ pub fn rate(s: *Simulation, p: *Party) void {
     }
 }
 
-fn review(stats: *records.Summary, rating: f64) void {
+fn review(s: *Simulation, p: *const Party, m: *const records.Person, parts: mood.Parts) void {
+    const rating = m.rating;
+    const stats = &s.visits.stats;
     stats.departures += 1;
     stats.departed_rating += rating;
-    stats.recent_count = @min(100, stats.recent_count + 1);
-    stats.recent_rating += (rating - stats.recent_rating) / @as(f64, @floatFromInt(stats.recent_count));
+    stats.recent_rating = s.visits.feedback.leave(s.catalog.?.data(), p, m, parts);
+    stats.recent_count = s.visits.feedback.count;
 }
 
 pub fn depart(s: *Simulation, p: *Party, escorted: bool) !void {
-    rate(s, p);
+    var details: [records.max_party]mood.Parts = undefined;
+    assess(s, p, &details);
     const stats = &s.visits.stats;
-    for (p.people()) |member| {
+    for (p.people(), 0..) |member, i| {
         if (!try s.population.?.remove(&s.visitors, member.handle)) return error.MissingGuest;
         s.visits.exposure.clear(member.handle.index);
-        review(stats, member.rating);
+        review(s, p, &member, details[i]);
     }
     if (escorted) stats.escorted += p.size;
     s.events.emit(.{ .tick = s.time.tick, .kind = if (escorted) .escorted else .departed, .subject = p.leader(), .value = p.size, .detail = p.members[0].mood.primary() });
@@ -193,7 +234,12 @@ pub fn detached(s: *Simulation, h: Handle) void {
     s.visits.exposure.clear(h.index);
     for (s.visits.parties.items, 0..) |*p, j| {
         const i = p.idAt(h) orelse continue;
-        review(&s.visits.stats, p.members[i].rating);
+        const lost = s.visits.feedback.note(h.index).saw(.death);
+        if (lost) {
+            p.members[i].rating = 0;
+            p.members[i].mood.feedback = @backingInt(mood.Thought.death);
+        }
+        review(s, p, &p.members[i], if (lost) .{ .safety = -0.4 } else .{});
         if (p.size == 1) {
             _ = s.visits.parties.orderedRemove(j);
             return;
@@ -217,13 +263,21 @@ pub fn detached(s: *Simulation, h: Handle) void {
     }
 }
 
+pub fn litterPressure(s: *const Simulation) f64 {
+    const capacity: f64 = @floatFromInt(30 + 80 * services.cleaners(s));
+    return std.math.clamp((@as(f64, @floatFromInt(s.visits.count())) - capacity) / (0.5 * capacity), 0, 1);
+}
+
 pub fn litter(s: *Simulation, needs: []const i32) !void {
+    if (s.visits.count() <= 30) return;
     const m = &park.world.get().map;
     var i: usize = 0;
     while (i + 1 < needs.len) : (i += 2) {
         if (needs[i] < 0 or needs[i + 1] & g.LITTERED == 0) continue;
         const id: usize = @intCast(needs[i]);
         if (!s.visitors.kernel.table.isLive(id)) continue;
+        var chance = park.world.get().random(id, 0x6c6974746572);
+        if (chance.float() >= litterPressure(s)) continue;
         const row = s.visitors.kernel.d[id * g.ROW ..][0..g.ROW];
         const c = m.cellOf(row[g.SX], row[g.SZ]);
         if (!m.isVisitorCell(c.x, c.z)) continue;
