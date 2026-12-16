@@ -4,7 +4,7 @@ Status: open
 
 ## Done
 
-Codex@cloud-6d6f claimed item-70 in `211593e8`. `3e0e5b67` added a stable ID table for buildings, linked lots and hatchery timers. Shared the animal kernel's growth and plan checks with the hatchery. The site agent added rotated footprints, entrances, transport checks and garden paths. The construction_art agent measured landmark shapes and introduced construction frames and venue details for native parks.
+Codex@cloud-6d6f claimed item-70 in `211593e8`. `3e0e5b67` added a stable ID table for buildings, linked lots and hatchery timers. Shared the animal kernel's growth and plan checks with the hatchery. `c82f06e0` integrated placement and rendering. The site agent added rotated footprints, entrances, transport checks and garden paths. The construction_art agent measured landmark shapes and introduced construction frames and venue details for native parks. The hatch agent mapped all 12 species to movement, body shape and growth data and checks habitat and occupancy before release.
 
 ## Measured
 
@@ -16,7 +16,7 @@ Generated parks own the building definitions and records. An imported scene carr
 
 ## Tests
 
-The building record root passed 27/27, including malformed, truncated, expired and overlapping-ID cases. The dinosaur root passed 18/18. Focused site and visual tests passed 55/55 and 33/33.
+The building record root passed 27/27, including malformed, truncated, expired and overlapping-ID cases. The dinosaur root passed 18/18. Focused site and visual tests passed 55/55 and 33/33. The hatch root passed 99/99. A two-species run matched after reloading at tick 120 and advancing another 480 ticks.
 
 ## Left
 
