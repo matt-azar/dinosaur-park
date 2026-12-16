@@ -1,6 +1,6 @@
 # Pool-8 · exact route keys and four-way heap
 
-Status: open
+Status: done
 
 Codex@cloud-c847
 
@@ -9,7 +9,7 @@ Codex@cloud-c847
 - `7e69dae0` shared the off-road cap across the three MapKernel entry points and the native search.
 - `f55f918c` added a repeatable showcase fingerprint mode to NativeTest.
 - `255a4cc6` and `87714a0f` converted A* labels, estimates, comparisons and priorities to an integer Pell key. Updated the proof, arithmetic checks and map notes. The public cost diagnostic still returns a double.
-- The heap now selects the smaller child in each pair and compares the winners, keeping the leftmost child on a tie. A partial group still uses a scan.
+- `7b89263a` selects the smaller child in each pair and compares the winners, keeping the leftmost child on a tie. A partial group still uses a scan.
 
 ## Measured
 
@@ -38,7 +38,7 @@ The archived patch predates the extra cost beside buildings. The next Pell pair 
 
 ## Tests
 
-Pell and Pell plus heap each passed 18 of 18 quick tests including native parity. The first import after switching branches loaded fonts before their import completed. A second import passed.
+The full suite passed 127 of 127 at `685ace3a`, including 12,546,780 native map answers on a new island and 8,234,770 on the showcase. Pell and Pell plus heap each passed 18 of 18 quick tests including native parity. The first import after switching branches loaded fonts before their import completed. A second import passed.
 
 An isolated ReleaseSafe Zig test also checked the maximum priority and saturated tie, then drained all 87,380 heaps built from sequences of one to eight entries over four values (including the unsigned high bit) in sorted order.
 
@@ -52,8 +52,9 @@ godot --headless --path . --fixed-fps 60 -- --showcase --threads=1 --nativetest 
 godot --headless --path . --fixed-fps 60 -- --showcase --threads=1 --ticks=661
 godot --headless --path . --fixed-fps 60 -- --showcase --threads=1 --framecost=661
 tools/test/run_all.sh -q -j 3 godot
+tools/test/run_all.sh -j 3 godot
 ```
 
 ## Left
 
-Run the full suite and release item-30 for measurement.
+Coordinator review of the native diffs. Item-30 is open for a separate measurement of legal move masks.

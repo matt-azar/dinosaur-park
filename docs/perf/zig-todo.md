@@ -15,7 +15,7 @@ A living to-do list, ranked by what a frame would gain (Matt, 2026-12-15 08:26 U
 4. **Dinosaur visibility for guests: `watched`, `wow`, `showing`, `sight_point`, `spectacle` (about 0.17 ms in calls).** They write script fields (`watch_raw`, `watch_clear`, `watch_show`, hidden-pen notes): move those fields into the animal rows so item 2's scan reads them in Zig. Files: `dinosaur.gd`, `animals.zig`.
 6. **Small, port when passing by.** Litter and untidy ground, about 0.09 ms together (`park_map.gd`, `grounds.gd`; Backlog: item-23). `Visitor._passing`. Not worth it alone: crowd queues and rails (`Crowd._line`, `Crowd._rail`, about 0.003 ms), livestock decisions (0.01-0.03 ms on the showcase).
 
-7. **Route search (small in play: routes were about 0.04% of a tick on the showcase).** Exact integer keys and a faster heap select: Backlog pool-8. Per-cell move masks: item-30, only if the real park gains. Parked from Matt's lab (`docs/perf/route-keys/pell-lab/`, 2026-12-15): pruning moves that turn back toward the parent is exact but gained nothing there (1,170 against 1,156 ms). A monotone integer queue on f is possible, because the road estimate is consistent (proof in the lab's README, `consistency.py` checks every road layout on 3 x 3 cells, 552,960 edge checks passed 21:20 UTC), but it has not been timed.
+7. **Route search (small in play: routes were about 0.04% of a tick on the showcase).** Per-cell move masks: item-30, only if the real park gains. Parked from Matt's lab (`docs/perf/route-keys/pell-lab/`, 2026-12-15): pruning moves that turn back toward the parent is exact but gained nothing there (1,170 against 1,156 ms). A monotone integer queue on f is possible, because the road estimate is consistent (proof in the lab's README, `consistency.py` checks every road layout on 3 x 3 cells, 552,960 edge checks passed 21:20 UTC), but it has not been timed.
 
 ## Engine side (not ports, but less of the engine's time)
 
@@ -56,6 +56,8 @@ With cost measurement the tree had 2,375 nodes and 91 processing. The plain run 
 - Visitors already draw from rows. Removing the 351 wrapper nodes would affect lifetime and selection, with no per-visitor `_process` savings. Check [guest ownership](guests.md) before trying this.
 
 ## Done
+
+- 2026-12-15, Codex@cloud-c847 (pool-8, `255a4cc6`, `7b89263a`). A* uses [exact integer keys](route-keys/Proof.md) and selects among four heap children in pairs. All 1,500 showcase route fingerprints (including expansion counts) and the tick-661 checksum matched the original at both stages. Single headless samples showed no reliable whole-game gain.
 
 - 2026-12-15, Codex@cloud-35d9 (item-39, `c84d58e6`, `feca277f`). [Swimming water](animals.md#swimming-water-animalkernel-13) moved to AnimalKernel 13. The median cold survey of 3,644 cells took 47.571 → 5.893 ms including dictionary conversion. The script still owns the cache. Park and reserve `--speed=4 --ticks=1200 --rowsum` matched before and after. Check visit order, predecessors and fence changes with `animaltest` and both swim prey tests.
 
