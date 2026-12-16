@@ -122,6 +122,8 @@ Hints for `Suits:` and for the items you add, not assignments. The coordinator r
 
 Ranked, top first (coordinator, 2026-12-15 19:00 UTC). Ids `item-N` and the older `pool-N` are all one list. Through December 16 the highest issued IDs were `item-73` and `pool-8`. Completed work is indexed in the [area docs](README.md).
 
+**One Zig simulation, not two** (Matt, 2026-12-16 16:39 UTC): the standalone engine (`engine/`) is no longer grown as a second copy of the simulation. Add no new engine-only simulation items after item-73. Its simulation code will move into the game's native library (`native/src`), so one Zig implementation serves the game and the standalone host, and the game then takes over Zig pieces one at a time behind tests (economy and guest decisions first; Godot keeps drawing, the interface and sound). Those merge and swap items are written once the map of where the two Zig copies overlap (`docs/handoffs/zig-overlap.md`) has been reviewed with Matt. Until then, new Zig simulation work goes into `native/src`.
+
 ### item-73 · Zig staff and vehicle simulation
 State: claimed 2026-12-16 · Codex@cloud-6d6f
 
