@@ -10,3 +10,4 @@ Who is working on what, so two agents never edit the same files at once. Every a
 Line format: `- YYYY-MM-DD · name · item and area · files · handoff`
 
 ## Claimed
+- 2026-12-16 · Codex@dellpc · item-78 standalone interface · engine/view.zig, engine/viewer/, engine/view.sh, engine/README.md, engine/view_test.zig, docs/{engine-parity,zig-engine,engine-changes}.md, tools/engine-experiment/ · docs/handoffs/engine-interface.md

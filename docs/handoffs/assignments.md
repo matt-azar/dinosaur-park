@@ -169,7 +169,7 @@ Needs: gpu
 Replace the flat sky in engine/viewer with the painted daylight palette and match distant haze. Inspect before and after from showcase cameras and rerun the live benchmark. Record in engine-sky.md. See [the feature inventory](../engine-parity.md).
 
 ### item-78 · engine: the interface
-State: open
+State: claimed 2026-12-16 · Codex@dellpc
 Suits: Codex
 
 Goal: the whole interface of the game in the engine: the HUD, the dock and its windows, the build menu with pictures and hover cards, tools and previews, the inspector, the minimap, adviser cards, the Esc menu and its tabs, text and fonts, UI scale, the journal and conversations. Living Paleoart's interface theme applies.
