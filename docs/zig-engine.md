@@ -33,7 +33,9 @@ One process runs one world at a time. The host keeps the input buffer alive for 
 
 1. Advance the 15 Hz clock. Rebuild traffic from visible vehicle records. Run guest needs, movement and indexing. Eligible walkers and leaders choose new walks over connected visitor paths. They prefer less crowded cells 8–16 steps away. Fences, bollards, crossings and bridge direction constrain movement.
 2. Advance animal needs, hunger, thirst, age and growth. Schedule decisions and use seed, identity, tick and purpose for repeatable choices. Execute body-aware routes, remember blocked destinations, find water, sleep, eat, hunt or scavenge. The animal code also handles live feeder supply, livestock flight, grazing and carcass decay.
-3. Synchronize the registry with the new guest and dinosaur positions. Event and route counters describe this invocation. They do not affect future decisions.
+3. Synchronize the registry with the new guest and dinosaur positions. After every hunter has finished eating, release depleted carcasses, clear references and invalidate their handles. Event and route counters describe this invocation. They do not affect future decisions.
+
+A hungry dinosaur once pursued the same animal for 232 seconds until it died. The standalone simulator uses the game's `Wildlife.CHASE` and `HUNT_REST` values in parks too. A stalk and chase share 32 seconds across route changes. A failed hunter can drink and scavenge during its 45-second recovery. Severe thirst interrupts a pursuit even at maximum hunger. Godot still uses its own rules for each mode.
 
 [Clock.frame](../engine/clock.zig) accumulates elapsed nanoseconds multiplied by speed and tick rate. Each billion units starts a tick. Pause preserves the pending fraction. Stall recovery runs at most eight ticks per frame, discards excess whole ticks and retains the fraction.
 
@@ -67,10 +69,16 @@ On each park, 12,500 ticks with one thread produced the same final bytes as 2,93
 | Park | Guest walks started | Dinosaur routes | Meals | Meat meals | Drinks | Rests | Deaths |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Demo | 4,288 | 324 | 18 | 1 | 27 | 40 | 0 |
-| Showcase | 5,320 | 2,006 | 97 | 29 | 166 | 288 | 0 |
+| Showcase | 5,320 | 1,977 | 99 | 31 | 167 | 291 | 0 |
 
-The packaged CLI also reproduced both 72,000-tick runs after a restart at 58,143 steps. During those ten simulated days, four showcase dinosaurs reached the ends of their recorded lifespans. No dinosaur died of hunger or thirst. A separate 2,000-guest showcase matched the reference replay and wrote identical checkpoints after 1,500 steps at 1, 2, 4, 8 and 16 threads and after a restart at 733 steps.
+The packaged CLI reproduced both 72,000-tick runs after a restart at 58,143 steps. During those ten simulated days, four showcase dinosaurs reached the ends of their recorded lifespans. No dinosaur died of hunger or thirst. Three copies of the initial showcase checkpoint with only the simulation seed changed (7, 616 and 12346) had the same 26 surviving dinosaurs at full health on day ten.
 
-The SDL3 software checks drew both scenes at 800 × 450, compared static terrain, moving residents, camera views and screen overlays, and exercised a hidden window resized to 736 × 464.
+Over 360,000 steps, the 35 dinosaurs in the two original parks reached their recorded lifespans. A diagnostic run recorded each death and produced the same saves as the packaged CLI. Breeding is still absent, so the herd eventually empties. The showcase kept running for one million steps and started 415,607 guest walks. In a separate test from an older save with a prolonged chase already in progress, a severely hungry hunter still starved.
+
+A separate 2,000-guest showcase matched the reference replay and wrote identical checkpoints after 1,500 steps at 1, 2, 4, 8 and 16 threads and after a restart at 733 steps. The 12,500-step test on this park started 27,609 new guest walks.
+
+All 98 standalone tests passed in both Debug and ReleaseSafe in a source tree without the extension bindings. A 300-step save matched across builds for each park. Eight groups of four simultaneous writes to the same path each produced one complete save, three refusals and no temporary files.
+
+The SDL3 software checks drew all three parks at 800 × 450, compared static terrain, moving residents, camera views and screen overlays, and exercised a hidden window resized to 736 × 464. Starting from pause, the viewer's 60 frames reproduced every byte of a 15-step CLI save. A regression check starts within five billionths of a tick of the next step to catch rounding errors.
 
 The [earlier experiment](engine-experiment.md) remains useful for isolating one terrain query or guest step.
