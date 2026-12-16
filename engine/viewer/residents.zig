@@ -1,0 +1,682 @@
+//! Draw from the simulation's previous and current poses, without advancing
+//! any clocks or random streams. Local +Z is the animal's nose.
+const std = @import("std");
+const park = @import("park");
+const geo = @import("mesh.zig");
+const Mesh = geo.Mesh;
+const Vec = geo.Vec;
+const tint = geo.tint;
+const sp = park.spatial;
+const g = park.guests;
+const pi = std.math.pi;
+const sides = [_]f32{ -1, 1 };
+const cream = 0xe9dcc0;
+const horn = 0xd9c9a4;
+const ink = 0x2b231d;
+const teal = 0x1e4a48;
+const ochre = 0xc68a2e;
+
+fn f(x: f64) f32 {
+    return @floatCast(x);
+}
+
+fn mix(a: f32, b: f32, t: f32) f32 {
+    return a + (b - a) * t;
+}
+
+fn unit(x: f32) f32 {
+    return std.math.clamp(x, 0, 1);
+}
+
+const Pose = struct {
+    mesh: *Mesh,
+    base: Vec,
+    yaw: f32,
+    scale: f32 = 1,
+
+    fn at(p: Pose, v: Vec) Vec {
+        return geo.local(p.base, p.yaw, geo.mul(v, p.scale));
+    }
+
+    fn limb(p: Pose, a: Vec, b: Vec, ra: f32, rb: f32, n: usize, color: u32) !void {
+        try p.mesh.tube(p.at(a), p.at(b), ra * p.scale, rb * p.scale, n, color);
+    }
+
+    fn oval(p: Pose, at_local: Vec, size: Vec, n: usize, rings: usize, color: u32) !void {
+        try p.mesh.ellipsoid(p.at(at_local), geo.mul(size, p.scale), p.yaw, n, rings, color);
+    }
+
+    fn box(p: Pose, at_local: Vec, size: Vec, color: u32) !void {
+        try p.mesh.box(p.at(at_local), geo.mul(size, p.scale), p.yaw, color);
+    }
+
+    fn tri(p: Pose, a: Vec, b: Vec, c: Vec, color: u32) !void {
+        try p.mesh.tri(p.at(a), p.at(b), p.at(c), color);
+    }
+
+    // Limit the reach of a foot at a ledge. A wide animal's feet can be on
+    // different triangles of terrain even when the hips are over level ground.
+    fn ground(p: Pose, x: f32, z: f32) f32 {
+        const m = &park.world.get().map;
+        if (!m.hasHeights()) return 0;
+        const foot = p.at(.{ x, 0, z });
+        return std.math.clamp((f(m.groundY(foot[0], foot[2])) - p.base[1]) / p.scale, -0.27, 0.27);
+    }
+};
+
+const Frame = struct {
+    alpha: f64,
+    seconds: f64,
+
+    fn place(t: Frame, x: f64, y: f64, z: f64, px: f64, py: f64, pz: f64) Vec {
+        if (@abs(x - px) + @abs(z - pz) > 6) return .{ f(x), f(y), f(z) };
+        return .{ f(px + (x - px) * t.alpha), f(py + (y - py) * t.alpha), f(pz + (z - pz) * t.alpha) };
+    }
+
+    fn animal(t: Frame, mesh: *Mesh, a: anytype, scale: f32) Pose {
+        return .{
+            .mesh = mesh,
+            .base = t.place(a.x, a.y, a.z, a.px, a.py, a.pz),
+            .yaw = f(g.lerpAngle(a.pheading, a.heading, t.alpha)),
+            .scale = scale,
+        };
+    }
+
+    fn phase(t: Frame, rate: f64, id: f64) f32 {
+        return f(@mod(t.seconds * rate + id * 2.39996, 2 * pi));
+    }
+};
+
+// The unscaled measurements in DinoModel.BODY survive growth and the
+// collision system's cap on sideways reach. Each model has a distinct
+// joint-to-nose endpoint (BODY[3], centimeters ahead of the origin).
+const Form = enum {
+    hadrosaur,
+    raptor,
+    thescelosaur,
+    crocodilian,
+    stegosaur,
+    theropod,
+    ankylosaur,
+    ceratopsian,
+    pterosaur,
+    sauropod,
+    spinosaur,
+    tyrannosaur,
+
+    fn of(nose: f64, predator: bool) Form {
+        const cm: u32 = if (nose > 0 and nose < 100) @intFromFloat(@round(nose * 100)) else 0;
+        return switch (cm) {
+            465 => .hadrosaur,
+            350 => .raptor,
+            190 => .thescelosaur,
+            535 => .crocodilian,
+            400 => .stegosaur,
+            425 => .theropod,
+            380 => .ankylosaur,
+            540 => .ceratopsian,
+            450 => .pterosaur,
+            1130 => .sauropod,
+            685 => .spinosaur,
+            645 => .tyrannosaur,
+            else => if (predator) .theropod else .hadrosaur,
+        };
+    }
+
+    fn biped(form: Form) bool {
+        return switch (form) {
+            .theropod, .tyrannosaur, .raptor, .thescelosaur, .spinosaur => true,
+            else => false,
+        };
+    }
+
+    // Width, depth and head carriage in hip heights. Use the actual body
+    // lengths and joint locations from the moving row along the other axis.
+    fn shape(form: Form) Shape {
+        return switch (form) {
+            .hadrosaur => .{ .hide = 0x81734e, .width = 0.32, .depth = 0.40, .head = 1.22 },
+            .raptor => .{ .hide = 0x596670, .width = 0.24, .depth = 0.26, .head = 1.18 },
+            .thescelosaur => .{ .hide = 0x937447, .width = 0.25, .depth = 0.30, .head = 1.13 },
+            .crocodilian => .{ .hide = 0x50604b, .width = 0.91, .depth = 0.62, .head = 0.82 },
+            .stegosaur => .{ .hide = 0x68715a, .width = 0.40, .depth = 0.45, .head = 0.63 },
+            .theropod => .{ .hide = 0x956145, .width = 0.29, .depth = 0.33, .head = 1.30 },
+            .ankylosaur => .{ .hide = 0x82604a, .width = 0.65, .depth = 0.50, .head = 0.72 },
+            .ceratopsian => .{ .hide = 0x70685b, .width = 0.44, .depth = 0.45, .head = 0.93 },
+            .pterosaur => .{ .hide = 0x736659, .width = 0.24, .depth = 0.29, .head = 1.74 },
+            .sauropod => .{ .hide = 0x617269, .width = 0.46, .depth = 0.54, .head = 3.12 },
+            .spinosaur => .{ .hide = 0x536b65, .width = 0.36, .depth = 0.40, .head = 1.24 },
+            .tyrannosaur => .{ .hide = 0x7d5941, .width = 0.33, .depth = 0.37, .head = 1.32 },
+        };
+    }
+};
+
+const Shape = struct { hide: u32, width: f32, depth: f32, head: f32 };
+
+// An octagonal section of the animal, from back to front. Adjacent
+// sections share vertices across the hips, shoulders and moving joints.
+const Rib = struct {
+    center: Vec,
+    rx: f32,
+    ry: f32,
+    yaw: f32 = 0,
+
+    fn make(z: f32, y: f32, rx: f32, ry: f32) Rib {
+        return .{ .center = .{ 0, y, z }, .rx = rx, .ry = ry };
+    }
+
+    fn bend(r: Rib, joint: f32, yaw: f32) Rib {
+        var b = r;
+        b.center = geo.local(.{ 0, 0, joint }, yaw, .{ 0, r.center[1], r.center[2] - joint });
+        b.yaw = yaw;
+        return b;
+    }
+
+    fn ring(r: Rib, p: Pose) [8]Vec {
+        const s = [_]f32{ 0, 0.7071, 1, 0.7071, 0, -0.7071, -1, -0.7071 };
+        var pts: [8]Vec = undefined;
+        for (&pts, 0..) |*pt, i| {
+            pt.* = p.at(geo.local(r.center, r.yaw, .{ s[i] * r.rx, s[(i + 2) % 8] * r.ry, 0 }));
+        }
+        return pts;
+    }
+};
+
+fn hide(p: Pose, ribs: []const Rib, color: u32) !void {
+    var a = ribs[0].ring(p);
+    for (ribs[1..], 1..) |rib, section| {
+        const b = rib.ring(p);
+        const bar = section % 3 == 1;
+        const spine = tint(color, if (bar) 0.68 else 0.91);
+        const flank = tint(color, if (bar) 0.93 else 1.10);
+        for (0..8) |i| {
+            const j = (i + 1) % 8;
+            const paint = switch (i) {
+                0, 7 => spine,
+                1, 6 => flank,
+                2, 5 => tint(color, 1.22),
+                else => 0xc6b48d,
+            };
+            if (ribs[section - 1].rx == 0) {
+                try p.mesh.tri(a[i], b[i], b[j], paint);
+            } else if (rib.rx == 0) {
+                try p.mesh.tri(a[i], b[i], a[j], paint);
+            } else try p.mesh.quad(a[i], b[i], b[j], a[j], paint);
+        }
+        a = b;
+    }
+}
+
+fn leg(p: Pose, form: Form, body: Shape, side: f32, front: bool, z: f32, y: f32, phase: f32, stride: f32) !void {
+    const direction: f32 = if (front) -1 else 1;
+    const swing = @sin(phase) * stride;
+    const lift = @max(0, @cos(phase)) * stride * 0.38;
+    const foot_x = body.width * side * (if (form == .crocodilian) @as(f32, 1.5) else 0.83);
+    const ankle = p.ground(foot_x, z + swing) + lift + 0.07;
+    const hip: Vec = .{ foot_x * 0.76, y, z };
+    const knee: Vec = .{ foot_x, y * 0.62 + lift, z + 0.14 * direction + swing * 0.46 };
+    const hock: Vec = .{ foot_x, mix(ankle, y, 0.23), z - direction * 0.1 + swing * 0.83 };
+    const toe: Vec = .{ foot_x, ankle, z + swing };
+    const r = std.math.clamp(body.width * 0.48, 0.10, 0.22);
+    const paint = tint(body.hide, if (side < 0) 0.90 else 1);
+    try p.limb(hip, knee, r * 1.12, r * 0.74, 6, paint);
+    try p.limb(knee, hock, r * 0.74, r * 0.44, 5, tint(paint, 0.92));
+    try p.limb(hock, toe, r * 0.44, r * 0.53, 5, tint(paint, 0.84));
+    try p.oval(geo.add(toe, .{ 0, 0, 0.05 }), .{ r * 1.62, 0.16, r * 2.2 }, 6, 3, tint(paint, 0.73));
+    if (form.biped()) {
+        for ([_]f32{ -1, 0, 1 }) |i| {
+            try p.limb(geo.add(toe, .{ i * 0.04, 0, 0.085 }), geo.add(toe, .{ i * 0.13, -0.03, 0.30 - @abs(i) * 0.055 }), 0.045, 0, 4, 0x564437);
+        }
+    }
+}
+
+fn dorsal(p: Pose, form: Form, body: Shape, height: f32, front: f32, back: f32, tip: Rib) !void {
+    const crest = height + body.depth;
+    switch (form) {
+        .stegosaur, .spinosaur => {
+            const sail = form == .spinosaur;
+            for (0..12) |i| {
+                const t = @as(f32, @floatFromInt(i)) / 11;
+                const z = mix(-back, front, t);
+                const arch = @sin(t * pi);
+                const y = crest - (1 - arch) * body.depth * 0.66;
+                const h = (0.13 + arch * 0.47) * (if (sail) @as(f32, 1.43) else 1);
+                const w = (back + front) / 12;
+                const x: f32 = if (sail) 0 else if (i % 2 == 0) 0.065 else -0.065;
+                const base: Vec = .{ x, y - 0.21, z };
+                const top: Vec = .{ x * 1.6, y + h, z - w * 0.5 };
+                const a: Vec = .{ x, y + h * 0.52, z - w * 0.96 };
+                const b: Vec = .{ x, y + h * 0.51, z + w * 0.49 };
+                try p.tri(base, a, top, 0x8f4f3c);
+                try p.tri(base, top, b, 0xb67447);
+                if (sail) {
+                    try p.tri(a, top, .{ 0, y + h * 0.94, z - 1.6 * w }, 0x955840);
+                } else {
+                    try p.limb(base, top, 0.056, 0.009, 4, 0xc18750);
+                }
+            }
+            if (!sail) {
+                for (sides) |s| for ([_]f32{ 0.19, 0.43 }) |z| {
+                    const from = geo.local(tip.center, tip.yaw, .{ 0, 0.04, z });
+                    try p.limb(from, geo.add(from, .{ s * 0.34, 0.17, -0.17 }), 0.068, 0, 5, horn);
+                };
+            }
+        },
+        .ankylosaur, .crocodilian => {
+            for (0..7) |i| {
+                const t = (@as(f32, @floatFromInt(i)) + 1) / 8;
+                const z = mix(-back, front, t);
+                const y = crest - (1 - @sin(t * pi)) * 0.33;
+                for (sides) |s| {
+                    try p.oval(.{ s * body.width * 0.42, y - 0.08, z }, .{ 0.36, 0.26, 0.37 }, 5, 2, tint(body.hide, 0.73));
+                    if (form == .ankylosaur) try p.limb(.{ s * 0.48, height + 0.05, z }, .{ s * 0.86, height + 0.16, z - 0.08 }, 0.11, 0, 5, 0xb6a27f);
+                }
+            }
+            if (form == .ankylosaur) try p.oval(tip.center, .{ 0.55, 0.32, 0.54 }, 7, 4, 0x695744);
+        },
+        else => {},
+    }
+}
+
+fn dinosaur(mesh: *Mesh, frame: Frame, d: *const park.animals.Dino, nose: f64) !void {
+    if (d.has(sp.GONE | sp.CARRIED)) return;
+    const form = Form.of(nose, d.has(sp.CARNIVORE));
+    var shape = form.shape();
+    const color = tint(shape.hide, 0.94 + 0.04 * f(@mod(d.number, 5)));
+    shape.hide = color;
+    // Dinosaur._resize sets girth to 55% of the rig's hip height.
+    const hip = std.math.clamp(f(d.girth) / 0.55, 0.25, 6) * (if (form == .crocodilian) @as(f32, 0.54) else 1);
+    const p = frame.animal(mesh, d, hip);
+    const down = d.has(sp.DEAD | sp.ASLEEP | sp.DOZING);
+    const eating = d.state == park.animals.DS.DS_EAT or d.state == 5; // DRINK
+    const moving = if (down) 0 else unit(f(@abs(d.speed) / @max(0.5, d.walk)));
+    const phase = if (down) 0 else frame.phase(4.6 * @sqrt(2 / @as(f64, hip)), d.number);
+    const idle = if (d.has(sp.DEAD)) 0 else frame.phase(1.52, d.number);
+    const stride = moving * 0.24;
+    const center = if (down) shape.depth else 1 + 0.016 * @sin(idle) - 0.025 * moving * @cos(2 * phase);
+    const shoulder_rise: f32 = if (form == .sauropod) 1.22 else if (form == .stegosaur) 0.81 else 0.98;
+    const shoulder = center * shoulder_rise;
+    const width = shape.width;
+    const depth = shape.depth;
+    const neck = @max(0.44, f(d.neck_at) / hip);
+    const tail = @max(0.15, f(d.tail_at) / hip);
+    const back = @max(tail + 0.18, f(d.tail_back) / hip);
+    const front = @max(neck + 0.50, f(d.head_front) / hip);
+    const long = form == .sauropod;
+    const reach = if (long and !eating) mix(neck, front, 0.74) else front;
+    const beak = form == .pterosaur;
+    const head_len = @min((reach - neck) * 0.69, switch (form) {
+        .sauropod, .stegosaur => @as(f32, 0.33),
+        .ceratopsian => 0.84,
+        .crocodilian => 1.85,
+        .pterosaur, .spinosaur => 0.94,
+        else => 0.55,
+    });
+    const jaw: f32 = switch (form) {
+        .sauropod, .stegosaur => 0.095,
+        .ceratopsian, .ankylosaur, .crocodilian => 0.25,
+        .tyrannosaur => 0.19,
+        else => 0.135,
+    };
+    const head_y = if (down) jaw + 0.05 else if (eating) jaw + 0.13 + @sin(idle * 2) * 0.044 else shape.head + @sin(idle) * 0.035;
+    const head_z = reach - head_len * 0.72;
+    const head_yaw = f(d.neck_bend) + 0.039 * @sin(idle);
+    const tail_yaw = f(d.tail_bend) + (0.04 + 0.06 * moving) * @sin(phase - 0.6);
+    const tail_y = if (down) 0.11 else center * (if (form.biped()) @as(f32, 1.02) else 0.54);
+    const point = Rib.make(-back, tail_y, 0, 0).bend(-tail, tail_yaw);
+    const snout = if (beak) 0.025 else jaw * 0.61;
+    const neck_radius = @min(width * 0.65, 0.22);
+    const ribs = [_]Rib{
+        point,
+        Rib.make(-mix(tail, back, 0.77), mix(center, tail_y, 0.87), width * 0.13, depth * 0.17).bend(-tail, tail_yaw),
+        Rib.make(-mix(tail, back, 0.48), mix(center, tail_y, 0.54), width * 0.29, depth * 0.27).bend(-tail, tail_yaw),
+        Rib.make(-mix(tail, back, 0.22), mix(center, tail_y, 0.25), width * 0.40, depth * 0.43).bend(-tail, tail_yaw),
+        Rib.make(-tail, center, width * 0.60, depth * 0.65),
+        Rib.make(-tail * 0.53, center, width * 0.91, depth * 0.92),
+        Rib.make(0, center, width, depth),
+        Rib.make(neck * 0.46, center * 0.46 + shoulder * 0.54, width * 0.99, depth * 1.04),
+        Rib.make(neck * 0.85, shoulder, width * 0.87, depth * 0.90),
+        Rib.make(neck, shoulder, width * 0.68, depth * 0.66),
+        Rib.make(mix(neck, head_z, 0.34), mix(shoulder, head_y, 0.27), neck_radius, neck_radius * 1.32).bend(neck, head_yaw),
+        Rib.make(mix(neck, head_z, 0.72), mix(shoulder, head_y, 0.82), neck_radius * 0.71, neck_radius).bend(neck, head_yaw),
+        Rib.make(head_z, head_y, jaw, jaw).bend(neck, head_yaw),
+        Rib.make(reach - head_len * 0.45, head_y - 0.015, jaw * 0.91, jaw * 0.94).bend(neck, head_yaw),
+        Rib.make(reach - head_len * 0.11, head_y - jaw * 0.26, snout, snout * 0.96).bend(neck, head_yaw),
+        Rib.make(reach, head_y - jaw * 0.3, 0, 0).bend(neck, head_yaw),
+    };
+    try hide(p, &ribs, color);
+    try dorsal(p, form, shape, center, neck, tail, point);
+
+    const skull = Pose{ .mesh = mesh, .base = p.at(ribs[12].center), .yaw = p.yaw + head_yaw, .scale = hip };
+    for (sides) |s| {
+        const eye: Vec = .{ s * jaw * 0.96, jaw * 0.22, head_len * 0.09 };
+        try skull.oval(eye, .{ 0.044, 0.059, 0.065 }, 5, 2, ochre);
+        try skull.oval(geo.add(eye, .{ s * 0.019, 0, 0 }), .{ 0.019, 0.042, 0.033 }, 5, 2, ink);
+        try skull.limb(.{ s * jaw * 0.92, -jaw * 0.28, 0.02 }, .{ s * snout, -jaw * 0.43, head_len * 0.58 }, 0.011, 0.004, 3, ink);
+        if (form == .ceratopsian) {
+            try skull.limb(.{ s * 0.14, 0.11, 0.08 }, .{ s * 0.23, 0.46, 0.59 }, 0.079, 0, 7, horn);
+        }
+        if (down) continue;
+        const offset = phase + (if (s < 0) @as(f32, pi) else 0);
+        try leg(p, form, shape, s, false, -tail * 0.31, center, offset, stride);
+        if (form.biped()) {
+            const short: f32 = if (form == .tyrannosaur) 0.6 else 1;
+            const elbow: Vec = .{ s * width, shoulder - 0.32 * short, neck * 0.78 };
+            const wrist: Vec = .{ s * width, shoulder - 0.38 * short, neck + 0.14 * short };
+            try p.limb(.{ s * width * 0.66, shoulder, neck * 0.84 }, elbow, 0.076 * short, 0.046 * short, 5, color);
+            try p.limb(elbow, wrist, 0.049 * short, 0.032 * short, 5, tint(color, 0.9));
+            try p.limb(wrist, geo.add(wrist, .{ 0, -0.12 * short, 0.025 }), 0.037 * short, 0, 4, 0x695649);
+            if (form == .raptor) try p.tri(elbow, wrist, geo.add(elbow, .{ s * 0.18, -0.24, -0.27 }), 0xad8350);
+        } else {
+            try leg(p, form, shape, s, true, neck * 0.77, shoulder, offset + pi * 0.81, stride * 0.9);
+        }
+        if (beak) {
+            const wrist: Vec = .{ s * 0.56, shoulder * 0.86, neck * 0.78 };
+            const tip: Vec = .{ s * 0.42, center * 1.51, -0.93 };
+            const joint: Vec = .{ s * 0.13, shoulder, neck * 0.59 };
+            try p.limb(joint, wrist, 0.093, 0.069, 5, 0x8a5e45);
+            try p.limb(wrist, tip, 0.074, 0.016, 5, color);
+            try p.tri(wrist, tip, .{ s * 0.18, 0.62, -0.13 }, 0xb97a5b);
+            try p.tri(wrist, joint, .{ s * 0.18, 0.62, -0.13 }, 0x885744);
+        }
+    }
+    switch (form) {
+        .ceratopsian => {
+            try skull.oval(.{ 0, 0.20, -0.18 }, .{ 0.99, 0.85, 0.23 }, 10, 5, 0x905b42);
+            try skull.oval(.{ 0, 0.21, -0.14 }, .{ 0.82, 0.71, 0.24 }, 10, 4, 0x755645);
+            try skull.limb(.{ 0, 0.02, 0.41 }, .{ 0, 0.27, 0.56 }, 0.073, 0, 6, horn);
+        },
+        .hadrosaur, .pterosaur => try skull.limb(.{ 0, 0.055, 0.06 }, .{ 0, 0.27, if (beak) -0.49 else -0.24 }, 0.097, 0.014, 6, 0xad6748),
+        else => {},
+    }
+}
+
+fn livestock(mesh: *Mesh, frame: Frame, a: *const park.animals.Stock, young: f64) !void {
+    const sf = park.animals.SF;
+    if (a.has(sf.SF_GONE)) return;
+    const goat = a.kind == sp.GOAT;
+    const resting = a.has(sf.SF_DEAD) or a.state == park.animals.ST.ST_REST;
+    const p = frame.animal(mesh, a, mix(std.math.clamp(f(young), 0.25, 1), 1, unit(f(a.growth))));
+    const low = resting or a.has(sf.SF_HEAD_DOWN);
+    const color: u32 = if (goat) (if (@mod(a.number, 3) == 1) 0x9b7955 else 0xd2c098) else 0x925f4d;
+    const y: f32 = if (resting) 0.22 else if (goat) 0.58 else 0.41;
+    const h: f32 = if (low) 0.23 else if (goat) 0.84 else 0.43;
+    const z: f32 = if (goat) 0.51 else 0.57;
+    try p.oval(.{ 0, y, 0 }, if (goat) .{ 0.34, 0.41, 0.84 } else .{ 0.53, 0.56, 1.1 }, 7, 4, color);
+    try p.limb(.{ 0, y, 0.27 }, .{ 0, h, z }, 0.16, 0.11, 5, color);
+    try p.oval(.{ 0, h, z }, .{ 0.27, 0.29, 0.34 }, 6, 3, tint(color, 0.91));
+    try p.limb(.{ 0, h, z + 0.05 }, .{ 0, h - 0.08, z + 0.23 }, 0.103, 0.076, 5, if (goat) 0x695449 else 0xbb8272);
+    try p.limb(.{ 0, y + 0.06, -0.35 }, .{ 0, y + 0.19, -0.54 }, 0.052, 0.014, 4, color);
+    for (sides) |s| {
+        try p.limb(.{ 0.07 * s, h + 0.07, z }, .{ s * 0.21, h + 0.16, z - 0.055 }, 0.058, 0, 4, color);
+        if (goat) try p.limb(.{ s * 0.06, h + 0.09, z }, .{ 0.12 * s, h + 0.29, z - 0.18 }, 0.043, 0, 4, 0x605243);
+        if (resting) continue;
+        for (sides) |end| {
+            const angle = f(a.phase) * 2 * pi + (if (s == end) @as(f32, pi) else 0);
+            const pace = unit(f(@abs(a.speed)));
+            const lift = @max(0, @cos(angle)) * 0.09 * pace;
+            const step = 0.28 * end + 0.13 * @sin(angle) * pace;
+            try p.limb(.{ s * 0.12, y, end * 0.26 }, .{ s * 0.14, lift, step }, 0.066, 0.035, 4, tint(color, 0.78));
+        }
+    }
+}
+
+// GuestDraw.ZA and WA pack the choices made by NpcProfile. Keep the colors
+// in the same order as Person, using the muted Living Paleoart cloth shades.
+const shirts = [_]u32{ 0x9e4a37, 0x4f6a86, 0xd0a352, 0x738950, 0xe9dcc0, 0x71638a, 0xb57244, 0x3f7f6d, 0xb67a6e, 0x364863, 0x87adbf, 0x808054, 0x86888c, 0xc47669, 0xb9a77a, 0x507c99 };
+const trousers = [_]u32{ 0x364463, 0xa5926b, 0x444044, 0x647d9b, 0x302e31, 0x556248, 0x664c38, 0xcfc5af };
+const skins = [_]u32{ 0xebc4a7, 0xe1ac86, 0xc78f68, 0x9d6c4d, 0x77503a, 0x563c30 };
+const hair = [_]u32{ 0x292221, 0x38271f, 0x61422b, 0x87442a, 0xbe9755, 0xdcc389, 0x8e8b87, 0xd1ccbc };
+const Outfit = struct {
+    shirt: u32,
+    pants: u32,
+    skin: u32,
+    hair: u32,
+    hat: bool = false,
+    backpack: bool = false,
+    shorts: bool = false,
+    build: f32 = 1,
+};
+
+fn person(p: Pose, clothes: Outfit, pace: f32, phase: f32, reduced: bool) !void {
+    const radius = clothes.build * 0.19;
+    const bob = 0.024 * pace * @cos(phase * 2);
+    const waist = 0.88 + bob;
+    const shoulder = 1.39 + bob;
+    try p.limb(.{ 0, waist - 0.04, 0 }, .{ 0, shoulder, 0.027 }, radius * 0.84, radius, if (reduced) 4 else 6, clothes.shirt);
+    try p.oval(.{ 0, shoulder + 0.16, 0.04 }, .{ 0.258, 0.365, 0.271 }, 6, if (reduced) 2 else 3, clothes.skin);
+    try p.oval(.{ 0, shoulder + 0.256, 0.021 }, .{ 0.28, 0.201, 0.298 }, 6, 2, if (clothes.hat) clothes.pants else clothes.hair);
+    if (!reduced) {
+        if (clothes.hat) try p.oval(.{ 0, shoulder + 0.244, 0.07 }, .{ 0.38, 0.051, 0.44 }, 7, 2, clothes.pants);
+        if (clothes.backpack) try p.box(.{ 0, 1.19 + bob, -0.188 }, .{ 0.31, 0.42, 0.21 }, 0x9d6939);
+    }
+    for (sides) |s| {
+        const x = s * radius;
+        const swing = s * 0.28 * pace * @sin(phase);
+        const lift = @max(0, s * @cos(phase)) * 0.103 * pace;
+        const shoulder_at: Vec = .{ x, shoulder - 0.039, 0.03 };
+        const hand: Vec = .{ x * 1.32, 0.80 + bob + @abs(swing) * 0.2, 0.083 - swing * 0.83 };
+        const hip: Vec = .{ x * 0.48, waist + 0.04, 0 };
+        const ankle: Vec = .{ x * 0.53, 0.077 + lift, swing };
+        if (reduced) {
+            try p.limb(shoulder_at, hand, 0.082, 0.046, 3, clothes.skin);
+            try p.limb(hip, ankle, 0.109, 0.061, 3, clothes.pants);
+        } else {
+            const elbow: Vec = .{ x * 1.28, shoulder - 0.32, -0.03 - swing * 0.53 };
+            const knee: Vec = .{ x * 0.52, 0.47 + lift, 0.052 + swing * 0.49 + lift };
+            try p.limb(shoulder_at, elbow, 0.092, 0.066, 4, clothes.shirt);
+            try p.limb(elbow, hand, 0.069, 0.049, 4, clothes.skin);
+            try p.limb(hip, knee, 0.112, 0.081, 4, clothes.pants);
+            try p.limb(knee, ankle, 0.081, 0.055, 4, if (clothes.shorts) clothes.skin else clothes.pants);
+            try p.oval(geo.add(ankle, .{ 0, -0.004, 0.052 }), .{ 0.15, 0.146, 0.29 }, 4, 2, 0x413731);
+        }
+    }
+}
+
+fn visitor(mesh: *Mesh, frame: Frame, row: []const f64, id: usize, reduced: bool) !void {
+    if (g.int(row[g.FLAGS]) & (g.IN_PARK | g.DEAD | g.HIDDEN) != g.IN_PARK) return;
+    var base = frame.place(row[g.SX], row[g.SY], row[g.SZ], row[g.PX], row[g.PY], row[g.PZ]);
+    base[0] += std.math.clamp(f(row[g.PTX]), -0.36, 0.36);
+    base[2] += std.math.clamp(f(row[g.PTZ]), -0.36, 0.36);
+    const p = Pose{ .mesh = mesh, .base = base, .yaw = f(row[g.SYAW]), .scale = std.math.clamp(f(row[g.SCALE]), 0.5, 1.35) };
+    const za = g.int(row[g.ZA]);
+    const wa = g.int(row[g.WA]);
+    const variant = g.int(row[g.VARIANT]);
+    const clothes = Outfit{
+        .shirt = shirts[@intCast(za & 15)],
+        .pants = trousers[@intCast((za >> 4) & 7)],
+        .skin = skins[@intCast(@mod(wa & 7, skins.len))],
+        .hair = hair[@intCast((wa >> 3) & 7)],
+        .hat = switch (variant) {
+            1, 3, 4, 5, 8, 10 => true,
+            else => false,
+        },
+        .backpack = variant == 1 or variant == 4 or variant == 9,
+        .shorts = variant == 1 or variant == 3 or variant == 4 or variant == 8,
+        .build = std.math.clamp(f(row[g.FRAME]), 0.82, 1.25),
+    };
+    if (row[g.STATE] == g.S_DOWN) {
+        try p.oval(.{ 0, 0.15, 0 }, .{ 0.37, 0.31, 0.74 }, 6, 3, clothes.shirt);
+        try p.oval(.{ 0, 0.12, 0.48 }, .{ 0.26, 0.27, 0.31 }, 6, 3, clothes.skin);
+        try p.limb(.{ 0, 0.13, -0.22 }, .{ 0, 0.1, -1.07 }, 0.15, 0.085, 5, clothes.pants);
+        return;
+    }
+    const speed = std.math.hypot(row[g.SX] - row[g.PX], row[g.SZ] - row[g.PZ]) * 15;
+    try person(p, clothes, unit(f(speed / 1.4)), frame.phase(5.85 / p.scale, @floatFromInt(id)), reduced);
+}
+
+fn vehicle(p: Pose, e: anytype) !void {
+    const bus = e.role == .bus;
+    const safari = e.role == .tour;
+    const buggy = e.role == .medic or e.role == .security;
+    const paint: u32 = switch (e.role) {
+        .medic => cream,
+        .security => 0x3d6b78,
+        .maintenance => 0xb1874d,
+        .tour => 0x769373,
+        .old_truck => 0x925746,
+        .bus => teal,
+        else => 0x6c836a,
+    };
+    const width = std.math.clamp(f(e.half_width) * 2, 1.5, 2.8);
+    const len: f32 = switch (e.role) {
+        .medic, .security => 3,
+        .tour => 5.6,
+        .maintenance => 4.9,
+        .old_truck => 4.4,
+        .bus => 8,
+        else => 4.2,
+    };
+    const radius = width * 0.17;
+    const hood = width * 0.53;
+    const cabin: f32 = if (bus or safari) 0.91 else if (buggy) 0.61 else 0.47;
+    const center = if (bus or safari) -len * 0.02 else len * 0.074;
+    const roof = hood + width * 0.40;
+    try p.box(.{ 0, (hood + radius) / 2, 0 }, .{ width * 0.96, hood - radius, len }, paint);
+    try p.box(.{ 0, hood - 0.07, 0 }, .{ width, 0.114, len + 0.02 }, if (e.role == .medic) 0xa8432f else cream);
+    const glass = if (safari) center + len * cabin * 0.48 else center;
+    try p.box(.{ 0, (hood + roof) * 0.5, glass }, .{ width * 0.87, roof - hood, if (safari) 0.085 else len * cabin }, 0x355260);
+    try p.box(.{ 0, roof, center }, .{ width * 0.98, 0.12, len * cabin + 0.15 }, cream);
+    const panes: usize = if (bus) 6 else if (safari) 4 else 2;
+    for (0..panes + 1) |i| {
+        const z = center + len * cabin * (@as(f32, @floatFromInt(i)) / @as(f32, @floatFromInt(panes)) - 0.5);
+        for (sides) |s| try p.box(.{ s * width * 0.435, (roof + hood) * 0.5, z }, .{ 0.094, roof - hood, 0.085 }, paint);
+        if (safari and i != panes) {
+            try p.box(.{ 0, hood + 0.21, z + 0.13 }, .{ width * 0.75, 0.42, 0.14 }, 0x714e37);
+        }
+    }
+    if (buggy) {
+        try p.box(.{ 0, roof + 0.10, center }, .{ 0.57, 0.12, 0.19 }, if (e.role == .medic) 0xa8432f else ochre);
+    } else if (!bus and !safari) {
+        try p.box(.{ 0, hood + 0.06, -len * 0.35 }, .{ width * 0.78, 0.14, len * 0.24 }, 0x534b3e);
+        if (e.role == .maintenance) try p.box(.{ 0, hood + 0.26, -len * 0.37 }, .{ width * 0.77, 0.45, len * 0.16 }, 0x74837a);
+    }
+    try p.box(.{ 0, hood - 0.26, len * 0.5 }, .{ width * 0.39, 0.19, 0.065 }, 0x383e3c);
+    for (sides) |s| {
+        for (sides) |end| {
+            const x = width * s;
+            const z = end * len * 0.323;
+            try p.limb(.{ x * 0.34, radius, z }, .{ x * 0.516, radius, z }, radius, radius, 8, 0x302f34);
+            try p.limb(.{ x * 0.51, radius, z }, .{ x * 0.528, radius, z }, radius * 0.58, radius * 0.53, 7, 0x928a76);
+            try p.box(.{ x * 0.32, hood - 0.25, end * len * 0.5 }, .{ 0.28, 0.13, 0.044 }, if (end > 0) 0xedd8a9 else 0x9e4a37);
+        }
+        try p.box(.{ 0, radius + 0.09, s * len * 0.5 }, .{ width * 0.98, 0.16, 0.17 }, 0x464340);
+    }
+}
+
+/// The registry carries velocities for traffic. Parked cars have no yaw
+/// field, so use the dominant direction of the adjoining road or track.
+fn heading(e: anytype) f32 {
+    if (@abs(e.vx) + @abs(e.vz) > 0.01) return f(std.math.atan2(e.vx, e.vz));
+    const m = &park.world.get().map;
+    const c = m.cellOf(e.x, e.z);
+    var axis: i32 = 0;
+    for ([_]i64{ -3, -2, -1, 1, 2, 3 }) |k| {
+        if (m.isRoad(c.x + k, c.z) or m.isTrack(c.x + k, c.z)) axis += 1;
+        if (m.isRoad(c.x, c.z + k) or m.isTrack(c.x, c.z + k)) axis -= 1;
+    }
+    return if (axis > 0) pi * 0.5 else 0;
+}
+
+pub fn add(mesh: *Mesh, sim: anytype) !void {
+    const alpha = sim.time.alpha();
+    const frame = Frame{ .alpha = alpha, .seconds = (@as(f64, @floatFromInt(sim.time.tick)) + alpha) / 15 };
+    const k = &sim.visitors.kernel;
+    const reduced = k.table.used > 420;
+    for (k.live, 0..) |live, i| {
+        if (live != 0) try visitor(mesh, frame, k.d[i * g.ROW ..][0..g.ROW], i, reduced);
+    }
+    const population = if (sim.population) |*p| p else return;
+    const herd = &population.herd;
+    const animals = herd.kernel;
+    for (animals.d_live, 0..) |live, i| {
+        if (live != 0) try dinosaur(mesh, frame, animals.dinoRow(i), herd.plans[i].growth.body[3]);
+    }
+    for (animals.s_live, 0..) |live, i| {
+        if (live != 0) try livestock(mesh, frame, animals.stockRow(i), animals.tune.Stock_YOUNG_SIZE);
+    }
+    const r = &population.registry;
+    for (0..r.slots(.staff)) |i| {
+        const e = r.get(r.handle(.staff, i) orelse continue).?;
+        if (!e.visible or e.vehicle != null) continue;
+        const id: f64 = @floatFromInt(i);
+        const p = Pose{ .mesh = mesh, .base = .{ f(e.x), f(e.y), f(e.z) }, .yaw = if (e.vx == 0 and e.vz == 0) f(id * 2.4) else f(std.math.atan2(e.vx, e.vz)) };
+        try person(p, .{
+            .shirt = switch (e.role) {
+                .guard, .cleaner => 0x7293a6,
+                .paleontologist, .manager => cream,
+                .gardener => 0x719370,
+                else => 0xb9a77a,
+            },
+            .pants = teal,
+            .skin = skins[i % skins.len],
+            .hair = hair[i % hair.len],
+            .hat = e.role != .manager and e.role != .paleontologist,
+        }, unit(f(std.math.hypot(e.vx, e.vz) / 1.6)), frame.phase(5.6, id), reduced);
+    }
+    for (0..r.slots(.vehicle)) |i| {
+        const e = r.get(r.handle(.vehicle, i) orelse continue).?;
+        if (e.visible) try vehicle(.{ .mesh = mesh, .base = .{ f(e.x), f(e.y), f(e.z) }, .yaw = heading(e) }, e);
+    }
+}
+
+test "the twelve captured profiles produce finite limbs, outward hide normals and a nose along the heading" {
+    const t = std.testing;
+    defer park.world.shutdown();
+    var mesh = Mesh.init(t.allocator);
+    defer mesh.deinit();
+    const frame = Frame{ .alpha = 0.5, .seconds = 3.5 };
+    var d = park.animals.defaultDino();
+    d.heading = pi * 0.5;
+    d.pheading = d.heading;
+    d.neck_at = 0.82;
+    d.tail_at = 0.73;
+    d.tail_back = 4.6;
+    d.speed = 1.3;
+    d.neck_bend = 0.14;
+    const noses = [_]f64{ 4.65, 3.5, 1.9, 5.35, 4.0, 4.25, 3.8, 5.4, 4.5, 11.3, 6.85, 6.45 };
+    for (noses, std.enums.values(Form)) |nose, form| {
+        try t.expectEqual(form, Form.of(nose, false));
+        d.head_front = nose;
+        const before = d;
+        mesh.clear();
+        try dinosaur(&mesh, frame, &d, nose);
+        try t.expectEqualDeep(before, d);
+        var forward: f32 = 0;
+        for (mesh.vertices.items) |v| {
+            for (v.pos) |coord| try t.expect(std.math.isFinite(coord));
+            try t.expectApproxEqAbs(@as(f32, 1), geo.dot(v.normal, v.normal), 1e-4);
+            forward = @max(forward, v.pos[0]);
+        }
+        try t.expect(forward > f(nose) * 0.71);
+        try t.expect(mesh.vertices.items[0].pos[0] < -4.4);
+        // The top edge between two central sections faces the sky.
+        try t.expect(mesh.vertices.items[(8 + 5 * 16) * 3].normal[1] > 0.5);
+        try t.expect(mesh.vertices.items.len < 3600);
+    }
+}
+
+test "a walking pose changes with time while the input stays fixed, hidden guests emit nothing" {
+    const t = std.testing;
+    var mesh = Mesh.init(t.allocator);
+    defer mesh.deinit();
+    var row: [g.ROW]f64 = @splat(0);
+    row[g.SCALE] = 1;
+    row[g.FRAME] = 1;
+    row[g.SZ] = 0.09;
+    row[g.FLAGS] = g.IN_PARK;
+    const original = row;
+    var frame = Frame{ .alpha = 0.5, .seconds = 9 };
+    try visitor(&mesh, frame, &row, 3, false);
+    const verts = mesh.vertices.items.len;
+    const at = mesh.vertices.items[verts - 1].pos;
+    mesh.clear();
+    frame.seconds += 0.2;
+    try visitor(&mesh, frame, &row, 3, false);
+    try t.expectEqual(verts, mesh.vertices.items.len);
+    try t.expect(!std.meta.eql(at, mesh.vertices.items[verts - 1].pos));
+    try t.expectEqual(original, row);
+    row[g.FLAGS] = g.IN_PARK | g.HIDDEN;
+    mesh.clear();
+    try visitor(&mesh, frame, &row, 3, false);
+    try t.expectEqual(0, mesh.vertices.items.len);
+}
