@@ -75,10 +75,10 @@ const Frame = struct {
         return geo.between(.{ px, py, pz }, .{ x, y, z }, t.alpha);
     }
 
-    fn animal(t: Frame, mesh: *Mesh, a: anytype, scale: f32) Pose {
+    fn animal(t: Frame, mesh: *Mesh, a: anytype, base: Vec, scale: f32) Pose {
         return .{
             .mesh = mesh,
-            .base = t.place(a.x, a.y, a.z, a.px, a.py, a.pz),
+            .base = base,
             .yaw = f(g.lerpAngle(a.pheading, a.heading, t.alpha)),
             .scale = scale,
         };
@@ -279,6 +279,37 @@ fn dorsal(p: Pose, form: Form, body: Shape, height: f32, front: f32, back: f32, 
     }
 }
 
+/// A returning land animal uses water level for navigation. Stand it on
+/// the bed until the water is chest deep. Swimmers keep their recorded
+/// height. The follow camera and the skeleton share this drawing position.
+pub fn dinosaurPosition(d: anytype, nose: f64, alpha: f64) Vec {
+    const base = geo.between(.{ d.px, d.py, d.pz }, .{ d.x, d.y, d.z }, alpha);
+    if (d.state != park.animals.DS.DS_RETURN_BANK) return base;
+    return wade(&park.world.get().map, base, d.girth, Form.of(nose, false));
+}
+
+fn wade(map: *const park.map.Map, base: Vec, girth: f64, form: Form) Vec {
+    if (form == .crocodilian or form == .spinosaur) return base;
+    // The simulation stores 55% of hip height as girth.
+    const lowest = map.water_level - girth * (0.8 / 0.55);
+    const y = @max(map.roadY(base[0], base[2]), lowest);
+    return .{ base[0], f(y), base[2] };
+}
+
+test "a land animal wades over the bed, floats in deep water and leaves swimmers alone" {
+    const t = std.testing;
+    var map: park.map.Map = undefined;
+    map.init();
+    defer map.deinit();
+    map.field = .{ .n = 1, .cell = 8, .heights = &.{ -3, 1, -3, 1 } };
+    const shallow: Vec = .{ 5, 0, 4 };
+    try t.expectEqual(Vec{ 5, -0.5, 4 }, wade(&map, shallow, 1.1, .sauropod));
+    try t.expectEqual(Vec{ 1, -1.6, 4 }, wade(&map, .{ 1, 0, 4 }, 1.1, .sauropod));
+    try t.expectEqual(Vec{ 7, 0.5, 4 }, wade(&map, .{ 7, 0, 4 }, 1.1, .sauropod));
+    try t.expectEqual(shallow, wade(&map, shallow, 1.1, .spinosaur));
+    try t.expectEqual(shallow, wade(&map, shallow, 1.1, .crocodilian));
+}
+
 fn dinosaur(mesh: *Mesh, frame: Frame, d: *const park.animals.Dino, nose: f64) !void {
     if (d.has(sp.GONE | sp.CARRIED)) return;
     const form = Form.of(nose, d.has(sp.CARNIVORE));
@@ -287,7 +318,7 @@ fn dinosaur(mesh: *Mesh, frame: Frame, d: *const park.animals.Dino, nose: f64) !
     shape.hide = color;
     // Dinosaur._resize sets girth to 55% of the rig's hip height.
     const hip = std.math.clamp(f(d.girth) / 0.55, 0.25, 6) * (if (form == .crocodilian) @as(f32, 0.54) else 1);
-    const p = frame.animal(mesh, d, hip);
+    const p = frame.animal(mesh, d, dinosaurPosition(d, nose, frame.alpha), hip);
     const down = d.has(sp.DEAD | sp.ASLEEP | sp.DOZING);
     const eating = d.state == park.animals.DS.DS_EAT or d.state == 5; // DRINK
     const moving = if (down) 0 else unit(f(@abs(d.speed) / @max(0.5, d.walk)));
@@ -397,7 +428,8 @@ fn livestock(mesh: *Mesh, frame: Frame, a: *const park.animals.Stock, young: f64
     if (a.has(sf.SF_GONE)) return;
     const goat = a.kind == sp.GOAT;
     const resting = a.has(sf.SF_DEAD) or a.state == park.animals.ST.ST_REST;
-    const p = frame.animal(mesh, a, mix(std.math.clamp(f(young), 0.25, 1), 1, unit(f(a.growth))));
+    const base = frame.place(a.x, a.y, a.z, a.px, a.py, a.pz);
+    const p = frame.animal(mesh, a, base, mix(std.math.clamp(f(young), 0.25, 1), 1, unit(f(a.growth))));
     const low = resting or a.has(sf.SF_HEAD_DOWN);
     const color: u32 = if (goat) (if (@mod(a.number, 3) == 1) 0x9b7955 else 0xd2c098) else 0x925f4d;
     const y: f32 = if (resting) 0.22 else if (goat) 0.58 else 0.41;
@@ -639,7 +671,7 @@ pub fn addWithModels(mesh: *Mesh, sim: anytype, models: anytype) !void {
         const nose = herd.plans[i].growth.body[3];
         if (models != null) {
             if (d.has(sp.GONE | sp.CARRIED)) continue;
-            const p = frame.animal(mesh, d, 1);
+            const p = frame.animal(mesh, d, dinosaurPosition(d, nose, alpha), 1);
             if (try models.?.dinosaur(sim, i, @tagName(Form.of(nose, d.has(sp.CARNIVORE))), p.base, p.yaw)) continue;
         }
         try dinosaur(mesh, frame, d, nose);

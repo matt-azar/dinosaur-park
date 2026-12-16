@@ -74,7 +74,7 @@ pub const Orbit = struct {
             return;
         }
         const d = p.herd.kernel.dinoRow(i);
-        self.target = geo.between(.{ d.px, d.py, d.pz }, .{ d.x, d.y, d.z }, sim.time.alpha());
+        self.target = @import("residents.zig").dinosaurPosition(d, p.herd.plans[i].growth.body[3], sim.time.alpha());
         // Girth is 55 percent of hip height. Aim below the spine on both
         // young and adult animals, without following each stride's bob.
         self.target[1] += @floatCast(std.math.clamp(d.girth * (0.75 / 0.55), 0.45, 3.0));
@@ -165,7 +165,7 @@ test "following tracks through fractional ticks and drops a hidden, carried or r
     const Registry = @import("../entities.zig").Registry;
     const Population = struct {
         registry: Registry,
-        herd: struct { kernel: Kernel = .{} } = .{},
+        herd: struct { kernel: Kernel = .{}, plans: [2]@import("../dinos.zig").Plan = @splat(.{}) } = .{},
     };
     const t = std.testing;
     var sim: struct {

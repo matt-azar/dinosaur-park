@@ -9,7 +9,7 @@ const Store = @import("resources.zig").Store;
 const Handle = @import("entities.zig").Handle;
 const data = @import("viewer/model_data.zig");
 const bounds = @import("viewer/bounds.zig");
-const geo = @import("viewer/mesh.zig");
+const residents = @import("viewer/residents.zig");
 const dino = @import("viewer/dino_rig.zig");
 const Allocator = std.mem.Allocator;
 const fps = 60;
@@ -161,7 +161,7 @@ pub fn main(init: std.process.Init) !void {
                 .dino = d,
                 .map = &park.world.get().map,
                 .near = true,
-                .position = geo.between(.{ d.px, d.py, d.pz }, .{ d.x, d.y, d.z }, alpha),
+                .position = residents.dinosaurPosition(d, growth.body[3], alpha),
                 .heading = @as(f32, @floatCast(park.guests.lerpAngle(d.pheading, d.heading, alpha))),
                 .dt = if (frame == 0) 0 else 1.0 / @as(f64, fps),
                 .size = dino.sizeOf(d, growth),
