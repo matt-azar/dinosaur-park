@@ -47,7 +47,7 @@ extends RefCounted
 ## Its body (Matt, 2026-12-14, the collision pass: "oriented rectangles"
 ## for vehicles, "swept movement checks", "vehicle and building: brake
 ## before contact"): a rectangle from bumper to bumper (`body_shape`, the
-## library's `Shape` as for a dinosaur, its flanks counted up to `SIDE_MOST`
+## library's `Shape` as for a dinosaur, its flanks counted up to `Dinosaur.SIDE_MOST`
 ## so it still fits a lane of single cells). Every move, driven, along the
 ## route line or at the owner's hands, is swept against the fences
 ## (`ParkMap.body_sweep`, no point of the body moving 0.4 m between two poses
@@ -1414,12 +1414,6 @@ func _on_rails(route: Array[Vector3], dt: float, top: float) -> bool:
 	return route.is_empty()
 
 
-## The most of its width counted against a fence each side of its middle,
-## meters: as for a dinosaur (Dinosaur.SIDE_MOST), so a vehicle still uses a
-## lane of single cells beside a fence (its middle 1 m from the fence's
-## line). Its flank may brush a fence by the rest of its width; its nose,
-## tail and the corners there never go over one.
-const SIDE_MOST := 0.75
 ## The most the wheels turn from where they are to keep its whole width off
 ## a fence or a building (`_step`), radians.
 const FULL_TURN := 0.3
@@ -1428,10 +1422,10 @@ const BUMPER := 0.2
 
 
 ## Its body against the fences (map.zig `Shape`): a rectangle from bumper to
-## bumper, SIDE_MOST to each side.
+## bumper, Dinosaur.SIDE_MOST to each side.
 func body_shape() -> PackedFloat64Array:
 	var half := maxf(length * 0.5 + BUMPER - _give, 0.3)
-	var side := maxf(minf(width * 0.5, SIDE_MOST) - _give, 0.2)
+	var side := maxf(minf(width * 0.5, Dinosaur.SIDE_MOST) - _give, 0.2)
 	if _shape.is_empty() or _shape[0] != half or _shape[2] != side:
 		_shape = PackedFloat64Array([half, half, side, 0.0, 0.0, 0.0, 0.0])
 	return _shape

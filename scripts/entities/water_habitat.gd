@@ -256,23 +256,10 @@ func _land(d: Dinosaur) -> void:
 	# own side is its bank's.
 	var wet := map.is_water(d.cell())
 	var own := map.region_of(bank) if wet else map.region_of(d.cell())
-	var clear := _unfenced_to(d, t.position) if wet else d.clear_ground_to(t.position)
+	var clear := d.clear_ground_to(t.position, wet)
 	if map.region_of(map.world_to_cell(t.position)) == own and clear \
 			and d._flat_dist(t.position) < reach + (t.bulk() * 1.5 if t is Dinosaur else 0.0):
 		t.take_damage(float(d.data["attack"]) * lerpf(0.4, 1.0, d.growth) * AMBUSH_BITE, d)
-
-
-## No fence stands on the straight line from it to `p` (cell by cell), the
-## ground under it aside: a strike from the water onto the bank.
-func _unfenced_to(d: Dinosaur, p: Vector3) -> bool:
-	var steps := ceili(d._flat_dist(p) / (Game.CELL * 0.45))
-	var last := d.cell()
-	for i in range(1, steps + 1):
-		var next := Game.map.world_to_cell(d.position.lerp(p, float(i) / steps))
-		if last != next and Game.map.fenced(last, next):
-			return false
-		last = next
-	return true
 
 
 func step(d: Dinosaur, dt: float) -> void:

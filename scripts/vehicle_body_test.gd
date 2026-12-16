@@ -5,7 +5,7 @@ extends RefCounted
 ## (`_people`, reported, not yet a failure). Each tick, after the vehicles have stepped, every one
 ## on the ground is weighed against the fences as the rectangle it is drawn
 ## as (`Drive.length` by `Drive.width`), and as the body it drives with
-## (`Drive.body_shape`, its flanks counted up to `Drive.SIDE_MOST`): how often
+## (`Drive.body_shape`, its flanks counted up to `Dinosaur.SIDE_MOST`): how often
 ## and how far a fence reaches into it, kind by kind, and which vehicles stood
 ## still with somewhere to go. Prints `VBODY` lines and `VBODYTEST PASS` when
 ## no driven body went over a fence except while squeezing past one it could
@@ -80,7 +80,7 @@ func sim_tick(dt: float) -> void:
 		var mode := ParkMap.BODY_GATES if d.gates else ParkMap.BODY_ALL
 		var full := PackedFloat64Array([d.length * 0.5, d.length * 0.5, d.width * 0.5, 0.0, 0.0, 0.0, 0.0])
 		var deep := map.body_fence(p.x, p.z, d.heading, full, mode)
-		var side := PackedFloat64Array([d.length * 0.5, d.length * 0.5, minf(d.width * 0.5, 0.75), 0.0, 0.0, 0.0, 0.0])
+		var side := PackedFloat64Array([d.length * 0.5, d.length * 0.5, minf(d.width * 0.5, Dinosaur.SIDE_MOST), 0.0, 0.0, 0.0, 0.0])
 		var deep_side := map.body_fence(p.x, p.z, d.heading, side, mode)
 		if absf(d.speed) > 0.1:
 			s["moving"] = int(s["moving"]) + 1
