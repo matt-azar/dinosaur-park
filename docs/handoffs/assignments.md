@@ -122,6 +122,11 @@ Hints for `Suits:` and for the items you add, not assignments. The coordinator r
 
 Ranked, top first (coordinator, 2026-12-15 19:00 UTC). Ids `item-N` and the older `pool-N` are all one list. Through December 16 the highest issued IDs were `item-55` and `pool-8`. Completed work is indexed in the [area docs](README.md).
 
+### item-57 · standalone Zig guest movement
+State: claimed 2026-12-16 · Codex@cloud-35d9
+
+Matt requested this step toward a Zig engine on December 16. Extend item-52 from individual walks to the actual guest movement batch on the owned map. Capture and check holes, needs, traffic, leaders, followers, route cursors, events and crowd separation. Reuse the game kernels. Compare both parks with the game, test sustained stepping, guest and thread checks, import, quick and full suites. Start in `native/src/{guest_kernel,guests,rows,spatial,jobs}.zig`, `engine/{guests,guest_test}.zig`, `tools/engine-experiment/{park_guests.gd,park_guests.gd.uid}`, `docs/perf/guests.md`. Handoff in `docs/handoffs/zig-guests.md`.
+
 ### item-56 · standalone Zig world data
 State: claimed 2026-12-16 · Codex@cloud-35d9
 
