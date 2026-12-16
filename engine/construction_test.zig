@@ -69,6 +69,10 @@ test "same-tick finishing, first admission gate, access loss and opening control
     try t.expect(lots.door(s.buildings.get(6).?, data, s.time.tick) >= 0);
     try s.submit(.{ .open = false });
     try t.expect(!s.buildings.open);
+    const cash = s.economy.?.cash;
+    try t.expectError(error.MoveEntranceInstead, s.submit(.{ .demolish = 12 }));
+    try t.expectEqual(1600, map.gate[0]);
+    try t.expectEqual(cash, s.economy.?.cash);
     try s.submit(.{ .open = true });
     try s.submit(.{ .edit = &.{.{ .tool = .remove_path, .x = 64, .z = 17 }} });
     try t.expectEqual(-1, lots.door(s.buildings.get(6).?, data, s.time.tick));

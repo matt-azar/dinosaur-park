@@ -115,3 +115,60 @@ test "cannot pave under a resident" {
     try t.expectError(error.OccupiedByResident, edit.apply(&s, &.{.{ .tool = .path, .x = 64, .z = 7 }}));
     try t.expect(s.landscape == null);
 }
+
+test "drag charges a road deck and the dry approach once, with no work on a declined purchase" {
+    const bytes = try make();
+    defer t.allocator.free(bytes);
+    defer park.world.shutdown();
+    var s = try load(bytes);
+    defer s.deinit();
+    try edit.apply(&s, &.{
+        .{ .tool = .level, .x = 40, .z = 5, .width = 40, .depth = 14, .amount = 1 },
+        .{ .tool = .level, .x = 55, .z = 7, .width = 3, .depth = 9, .amount = -4 },
+    });
+    const req = @import("edit_line.zig").fromDrag(.{ .tool = .road, .x = 46, .z = 10, .width = 26, .depth = 4 }).?;
+    const e = &s.economy.?;
+    const cash = e.cash;
+    const version = s.input.graph_version;
+    e.cash = 100;
+    try t.expectError(error.InsufficientFunds, s.submit(.{ .line = req }));
+    try t.expectEqual(version, s.input.graph_version);
+    try t.expectEqual(0, park.world.get().map.bridge[11 * 128 + 56]);
+    e.cash = cash;
+    try s.submit(.{ .line = req });
+    try t.expectEqual(version + 1, s.input.graph_version);
+    try t.expectEqual(park.map.BRIDGE_ROAD, park.world.get().map.bridge[11 * 128 + 56]);
+    try t.expectEqual(4 * (5 * 200 + (26 - 5 - 2) * 25), cash - e.cash);
+}
+
+test "bulldozer removes bollards first, protects a road below a bridge and drops manual gates" {
+    const bytes = try make();
+    defer t.allocator.free(bytes);
+    defer park.world.shutdown();
+    var s = try load(bytes);
+    defer s.deinit();
+    try edit.apply(&s, &.{
+        .{ .tool = .level, .x = 44, .z = 5, .width = 34, .depth = 23, .amount = 1 },
+        .{ .tool = .path, .x = 50, .z = 6, .width = 6 },
+        .{ .tool = .bollard, .x = 51, .z = 6 },
+        .{ .tool = .fence, .x = 55, .z = 9, .length = 4 },
+        .{ .tool = .gate, .x = 56, .z = 9, .length = 2 },
+        .{ .tool = .open_gate, .x = 56, .z = 9, .length = 2 },
+        .{ .tool = .road, .x = 45, .z = 14, .width = 30, .depth = 4 },
+    });
+    const m = &park.world.get().map;
+    try s.submit(.{ .line = .{ .tool = .path, .x = 60, .z = 6, .to_x = 60, .to_z = 22 } });
+    try t.expect(m.bridge[14 * 128 + 60] != 0);
+    const cash = s.economy.?.cash;
+    try s.submit(.{ .bulldoze = .{ .x = 51, .z = 6 } });
+    try t.expect(m.isPath(51, 6));
+    try s.submit(.{ .bulldoze = .{ .x = 51, .z = 6 } });
+    try t.expect(!m.isPath(51, 6));
+    try s.submit(.{ .bulldoze = .{ .x = 60, .z = 15, .depth = 2 } });
+    try t.expectEqual(0, m.bridge[14 * 128 + 60]);
+    try t.expect(m.flags[15 * 128 + 60] & park.map.ROAD != 0);
+    try s.submit(.{ .bulldoze = .{ .x = 55, .z = 8, .width = 4, .depth = 2 } });
+    try t.expectEqual(0, m.open_h[9 * 128 + 56]);
+    try t.expect(!m.gateBetween(56, 8, 56, 9));
+    try t.expectEqual(cash, s.economy.?.cash);
+}

@@ -8,9 +8,9 @@ const Grid = @import("world_grid.zig").Grid;
 const fence = @import("edit_fence.zig");
 
 // scripts/world/park_map.gd
-const road_width = 4;
-const track_width = 2;
-const foot_width_max = 4;
+pub const road_width = 4;
+pub const track_width = 2;
+pub const foot_width_max = 4;
 const bridge_max = 60;
 const stairs = 2;
 const over_max = 9;
@@ -41,7 +41,7 @@ pub fn apply(grid: *Grid, tool: Tool, x: usize, z: usize, width: usize, depth: u
     switch (tool) {
         .road => if (@min(width, depth) != road_width) return error.InvalidRoadWidth,
         .track => if (@min(width, depth) != track_width) return error.InvalidTrackWidth,
-        .remove_track, .remove_road => return removePieces(grid, tool, x, z, width, depth),
+        .remove_track, .remove_road => return removePieces(grid, tool, x, z, width, depth, false),
         .bridge_foot, .bridge_road, .bridge_track => {
             // Prefer the longer axis. For a short or square span, the banks
             // may establish the opposite direction.
@@ -129,7 +129,7 @@ fn entrance(grid: *const Grid, i: usize) bool {
     return i == grid.h.entrance or i == grid.h.entrance2;
 }
 
-fn canPave(grid: *const Grid, i: usize, way: Tool) bool {
+pub fn canPave(grid: *const Grid, i: usize, way: Tool) bool {
     if (grid.water[i] != 0 or grid.built[i] != 0 or grid.bridge[i] != 0) return false;
     return switch (way) {
         .path => grid.track[i] == 0,
@@ -141,7 +141,7 @@ fn canPave(grid: *const Grid, i: usize, way: Tool) bool {
 
 /// Unlike a normal crossing, tour track keeps its own right of way.
 /// Preserve both midlines at a right-angle junction.
-fn pave(grid: *Grid, i: usize, way: Tool, mid: bool) bool {
+pub fn pave(grid: *Grid, i: usize, way: Tool, mid: bool) bool {
     const plane = switch (way) {
         .path => grid.path,
         .road => grid.road,
@@ -158,7 +158,7 @@ fn pave(grid: *Grid, i: usize, way: Tool, mid: bool) bool {
 /// Erasing a single lane should not strand a thinner road or a disconnected
 /// track shoulder. Drop each whole piece touched by the brush but keep cells
 /// shared with a surviving piece. Legacy narrow roads can still be erased.
-fn removePieces(g: *Grid, tool: Tool, x: usize, z: usize, width: usize, depth: usize) !void {
+pub fn removePieces(g: *Grid, tool: Tool, x: usize, z: usize, width: usize, depth: usize, area: bool) !void {
     const n = g.h.n;
     const track = tool == .remove_track;
     const span: usize = if (track) track_width else road_width;
@@ -167,11 +167,17 @@ fn removePieces(g: *Grid, tool: Tool, x: usize, z: usize, width: usize, depth: u
     for (z..z + depth) |cz| {
         for (x..x + width) |cx| {
             const i = cz * n + cx;
-            if (g.built[i] != 0 or g.bridge[i] != 0) return error.InvalidTransportCell;
+            if (g.built[i] != 0 or g.bridge[i] != 0) {
+                if (area) continue;
+                return error.InvalidTransportCell;
+            }
             hit = hit or plane[i] != 0;
         }
     }
-    if (!hit) return error.MissingTransport;
+    if (!hit) {
+        if (area) return;
+        return error.MissingTransport;
+    }
 
     const x0 = x -| (span - 1);
     const z0 = z -| (span - 1);
@@ -217,7 +223,7 @@ fn removePieces(g: *Grid, tool: Tool, x: usize, z: usize, width: usize, depth: u
     }
 }
 
-const Span = struct {
+pub const Span = struct {
     first: usize,
     along_z: bool,
     step: usize,
@@ -240,7 +246,7 @@ const Span = struct {
         return if (self.over) stairs else 1;
     }
 
-    fn fits(self: Span, grid: *const Grid) bool {
+    pub fn fits(self: Span, grid: *const Grid) bool {
         if (self.length > bridge_max or (self.over and self.length > over_max)) return false;
         switch (self.kind) {
             map.BRIDGE_FOOT => if (self.lanes > foot_width_max) return false,
@@ -296,7 +302,7 @@ const Span = struct {
         return sum / real(self.lanes);
     }
 
-    fn build(self: Span, grid: *Grid) !void {
+    pub fn build(self: Span, grid: *Grid) !void {
         const start = self.first - self.extra() * self.step;
         const end = self.first + (self.length + self.extra() - 1) * self.step;
         const ha = self.edgeHeight(grid, if (self.over) start else self.first, false);
@@ -364,7 +370,7 @@ fn real(n: usize) f64 {
 
 /// Take the entire connected deck of the same kind and direction, including
 /// stairs. A road underneath an overpass stays intact.
-fn removeBridge(grid: *Grid, first: usize) !void {
+pub fn removeBridge(grid: *Grid, first: usize) !void {
     const n = grid.h.n;
     const code = grid.bridge[first];
     const a = grid.arena.allocator();

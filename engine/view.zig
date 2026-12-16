@@ -497,7 +497,13 @@ const Scene = struct {
             }
         } else {
             const action = sel.action();
-            self.world.submit(.{ .edit = &.{action} }) catch |err| return self.refuse(err);
+            const command = if (sel.drag != null)
+                @import("edit_line.zig").fromDrag(action)
+            else
+                null;
+            if (command) |line| {
+                self.world.submit(.{ .line = line }) catch |err| return self.refuse(err);
+            } else self.world.submit(.{ .edit = &.{action} }) catch |err| return self.refuse(err);
         }
         self.editor.aim(m, &self.orbit);
         self.editor.feedback = .applied;

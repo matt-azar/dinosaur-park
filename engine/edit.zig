@@ -19,6 +19,8 @@ const Allocator = std.mem.Allocator;
 
 pub const max_actions = 4096;
 pub const max_bytes = 1024 * 1024;
+pub const Line = @import("edit_line.zig").Line;
+pub const Bulldoze = @import("edit_bulldoze.zig").Bulldoze;
 pub const Axis = fence.Axis;
 pub const Tool = enum {
     raise,
@@ -75,11 +77,24 @@ pub fn purchase(s: *Simulation, actions: []const Action) !u64 {
     var draft = try Draft.init(s);
     defer draft.deinit();
     for (actions) |action| try draft.paint(action);
+    return finish(s, &draft, 0);
+}
+
+pub fn line(s: *Simulation, req: Line) !u64 {
+    var draft = try Draft.init(s);
+    defer draft.deinit();
+    const road_banks = try req.lay(&draft.grid);
+    return finish(s, &draft, road_banks);
+}
+
+fn finish(s: *Simulation, draft: *Draft, road_banks: u64) !u64 {
     var amount: u64 = 0;
     if (s.economy) |*e| {
         var original = try Grid.restore(s.allocator, s.input.map);
         defer original.deinit();
         amount = try @import("economy_land.zig").costWithScenery(&original, &draft.grid, draft.changed, &s.catalog.?.data().settings, s.scenery.rows);
+        // BuildTool._road_cells excludes the new banks in the bridge plan.
+        amount -= road_banks * s.catalog.?.data().settings.cost_road;
         try e.check(.{ .category = .construction, .amount = amount });
     }
     try draft.publish(s);

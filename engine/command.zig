@@ -11,6 +11,8 @@ const Simulation = @import("simulation.zig").Simulation;
 
 pub const Action = union(enum) {
     edit: []const edit.Action,
+    line: edit.Line,
+    bulldoze: edit.Bulldoze,
     remove: entities.Handle,
     sell: entities.Handle,
     marker: i64,
@@ -40,7 +42,7 @@ pub const Action = union(enum) {
             .hatch => |r| if (r.species.len == 0 or r.species.len > 128) return error.UnknownSpecies,
             .price => |change| try change.validate(),
             .borrow, .repay => |amount| if (amount == 0) return error.InvalidLoanAmount,
-            .staff, .dispatch, .marker, .open => {},
+            .line, .bulldoze, .staff, .dispatch, .marker, .open => {},
         }
     }
 };
@@ -97,8 +99,16 @@ fn apply(s: *Simulation, record: Queue.Record) !void {
     var payment = try quote(s, action);
     var event: events.Event = .{ .tick = s.time.tick, .kind = undefined, .id = record.id };
     switch (action) {
-        .edit => |batch| {
-            const amount = try edit.purchase(s, batch);
+        .edit, .line, .bulldoze => {
+            const amount = switch (action) {
+                .line => |req| try edit.line(s, req),
+                .edit => |batch| try edit.purchase(s, batch),
+                .bulldoze => |req| blk: {
+                    try req.apply(s);
+                    break :blk 0;
+                },
+                else => unreachable,
+            };
             if (amount != 0) payment = .{ .category = .construction, .amount = amount };
             event.kind = .landscape;
             event.value = @intCast(s.input.graph_version);

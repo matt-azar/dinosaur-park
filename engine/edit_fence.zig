@@ -126,6 +126,35 @@ pub fn pruneOpen(grid: *Grid) !void {
     if (kept) |keys| grid.opened = keys[0..count];
 }
 
+/// Erase all four borders of each cell. Filter gate lists once for the
+/// whole brush, including broken sections and gates that were open.
+pub fn eraseArea(g: *Grid, x: usize, z: usize, w: usize, d: usize) !void {
+    const n = g.h.n;
+    for (z..z + d + 1) |row| {
+        const start = row * n + x;
+        @memset(g.hp_h[start..][0..w], 0);
+        @memset(g.kind_h[start..][0..w], 0);
+    }
+    for (z..z + d) |row| {
+        const start = row * (n + 1) + x;
+        @memset(g.hp_v[start..][0 .. w + 1], 0);
+        @memset(g.kind_v[start..][0 .. w + 1], 0);
+    }
+    if (g.hand.len != 0) {
+        const kept = try g.arena.allocator().alloc(i64, g.hand.len);
+        var count: usize = 0;
+        for (g.hand) |key| {
+            const e = Edge.decode(key);
+            if (e.x >= x and e.x < x + w + @as(usize, @intFromBool(e.axis == .z)) and
+                e.z >= z and e.z < z + d + @as(usize, @intFromBool(e.axis == .x))) continue;
+            kept[count] = key;
+            count += 1;
+        }
+        g.hand = kept[0..count];
+    }
+    // pruneOpen runs once when the draft is published.
+}
+
 // Merge a sorted run in one pass. A vertical run can have keys from other
 // fences between any two of its sections, so its IDs need individual checks.
 fn update(grid: *Grid, old: []const i64, first: Edge, length: usize, add: bool) ![]const i64 {
