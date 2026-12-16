@@ -45,6 +45,35 @@ func _run() -> void:
 	_turn_and_stop(pen)
 	_passage(pen)
 	_pace(pen)
+	_probe_clock(pen)
+
+
+## The showcase probe must distinguish a pause from an animal trying to
+## get through a fence. Preserve the exact sixty-second failure boundary.
+func _probe_clock(pen: Rect2i) -> void:
+	var d := BuildTool.spawn_dino("allosaurus", pen.get_center())
+	d._route.clear()
+	var totals := {"stuck": 0.0}
+	var probe = load("res://scripts/dino_stuck_test.gd").new()
+	for ticks in [240, 899, 900]:
+		d.state = Dinosaur.State.TO_WATER
+		for i in ticks:
+			probe._t += Sim.TICK
+			probe._observe(d, true, totals)
+		d.state = Dinosaur.State.IDLE
+		for i in 675:
+			probe._t += Sim.TICK
+			probe._observe(d, true, totals)
+		d.state = Dinosaur.State.WANDER
+		d._for_ranger = true
+		probe._observe(d, true, totals)
+		d._for_ranger = false
+		probe._close(d)
+		probe._seen.erase(d)
+		var duration := float(probe._done.back()[0])
+		_check(is_equal_approx(duration, ticks * Sim.TICK) and (duration >= probe.FAIL_S) == (ticks >= 900),
+				"fence clock counts %d active ticks and excludes idle and treatment waits" % ticks)
+	d.remove()
 
 
 ## A pen `half` cells each way from a clear middle. The rectangle, or empty.

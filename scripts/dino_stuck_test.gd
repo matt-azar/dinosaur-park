@@ -20,7 +20,7 @@ var main: Node
 var _ticks := 0
 var _limit := 20000
 var _t := 0.0
-var _seen := {}       # Dinosaur -> [anchor position, seconds with intent and no headway, near-fence seconds, blocked at start, state names]
+var _seen := {}       # Dinosaur -> [anchor position, ticks with intent and no headway, near-fence ticks, blocked at start, state names, first intent time]
 var _ep := {}         # Dinosaur -> the episode it is in: [start time, where, state names, goal]
 var _done: Array = [] # [seconds, text]
 var _by := {}         # species -> {alive, stuck}
@@ -41,6 +41,9 @@ static func run(m: Node, args: Dictionary) -> void:
 static func _intent(d: Dinosaur) -> bool:
 	if not d._route.is_empty():
 		return true
+	# The ranger can ask a dinosaur to stand in WANDER with no route.
+	if d.state == Dinosaur.State.WANDER and (d._for_ranger or d._vehicle_shy > 0.0):
+		return false
 	return d.state in [Dinosaur.State.TO_FOOD, Dinosaur.State.TO_WATER, Dinosaur.State.PATROL,
 			Dinosaur.State.TO_REST, Dinosaur.State.HUNT, Dinosaur.State.FLEE, Dinosaur.State.WANDER]
 
@@ -71,25 +74,30 @@ func sim_tick(dt: float) -> void:
 				_ticks, _t, d.display_name, p.x, p.z, map.world_to_cell(p), d._heading, d._speed, near,
 				d.state_name(), d._goal_cell, w, d.blocked_n, d._k.dget(d.row, Animals.D_NECK_BEND), d._k.dget(d.row, Animals.D_TAIL_BEND),
 				map.body_fence(p.x, p.z, d._heading, d.body_shapes()), d.hunger, d.thirst, d.health])
-		var was: Array = _seen.get(d, [p, 0.0, 0.0, d.blocked_n, {}])
-		if p.distance_to(was[0]) > HEADWAY:
-			_close(d)
-			_seen[d] = [p, 0.0, 0.0, d.blocked_n, {}]
-			continue
-		# Only the time it means to go counts: a rest by a fence is no hold,
-		# but a way given up and tried again from the same spot is.
-		if not _intent(d):
-			continue
-		var still := float(was[1]) + dt
-		var by_fence := float(was[2]) + (dt if near else 0.0)
-		var states: Dictionary = was[4]
-		states[d.state_name()] = true
-		_seen[d] = [was[0], still, by_fence, was[3], states]
-		# Held at a fence: most of the time without headway it was beside one.
-		if still >= STUCK_S and by_fence >= still * 0.5:
-			s["stuck"] = float(s["stuck"]) + dt
-			if not _ep.has(d):
-				_ep[d] = [_t - still, map.world_to_cell(p), was[3]]
+		_observe(d, near, s)
+
+
+func _observe(d: Dinosaur, near: bool, s: Dictionary) -> void:
+	var was: Array = _seen.get(d, [d.position, 0, 0, d.blocked_n, {}, _t - Sim.TICK])
+	if d.position.distance_to(was[0]) > HEADWAY:
+		_close(d)
+		_seen[d] = [d.position, 0, 0, d.blocked_n, {}, _t]
+		return
+	# Count only ticks with somewhere to go. An idle pause cannot lengthen
+	# an episode, but giving up and retrying at the same spot still counts.
+	if not _intent(d):
+		return
+	var still := int(was[1]) + 1
+	if still == 1:
+		was[5] = _t - Sim.TICK
+	var by_fence := int(was[2]) + int(near)
+	var states: Dictionary = was[4]
+	states[d.state_name()] = true
+	_seen[d] = [was[0], still, by_fence, was[3], states, was[5]]
+	if still * Sim.TICK >= STUCK_S and by_fence * 2 >= still:
+		s["stuck"] = float(s["stuck"]) + Sim.TICK
+		if not _ep.has(d):
+			_ep[d] = [was[5], Game.map.world_to_cell(d.position), was[3]]
 
 
 func _close(d: Dinosaur) -> void:
@@ -97,8 +105,8 @@ func _close(d: Dinosaur) -> void:
 		return
 	var e: Array = _ep[d]
 	_ep.erase(d)
-	var was: Array = _seen.get(d, [Vector3.ZERO, 0.0, 0.0, 0, {}])
-	var secs := _t - float(e[0])
+	var was: Array = _seen[d]
+	var secs := int(was[1]) * Sim.TICK
 	var text := "%s (%s) %.0f s at %s from %.0f s, blocked %d times, %s" % [
 		d.display_name if is_instance_valid(d) else "?", d.species if is_instance_valid(d) else "?",
 		secs, e[1], float(e[0]), (d.blocked_n - int(e[2])) if is_instance_valid(d) else 0,
