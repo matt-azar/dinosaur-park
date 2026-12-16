@@ -27,7 +27,6 @@ const jobs = @import("jobs.zig");
 const world = @import("world.zig");
 const map_zig = @import("map.zig");
 const spatial = @import("spatial.zig");
-const AnimalKernel = @import("animal_kernel.zig").AnimalKernel;
 const Map = map_zig.Map;
 
 const alloc = gd.allocator;
@@ -485,7 +484,7 @@ pub const GuestKernel = struct {
             const row: i64 = @intFromFloat(entry[0]);
             const d = park.animals.dinoAt(row) orelse continue;
             const at: usize = @intCast(row);
-            const pos = AnimalKernel.guestViewPosition(park.animals.dino_ids.items[at]) orelse continue;
+            const pos = @import("root").guestViewPosition(park.animals.dino_ids.items[at]) orelse continue;
             const event = view.look(&park.map, i, d, &park.animals.watches.items[at], pos, entry);
             if (event != 0) {
                 out[n] = @floatFromInt(i);

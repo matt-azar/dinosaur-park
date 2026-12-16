@@ -5,6 +5,8 @@
 const check = @import("check.zig");
 const gd = @import("gdext.zig");
 pub const park_host = gd; // Shared kernels use the engine's allocator and packed arrays.
+// Only the extension can read the interpolated position from a live Node3D.
+pub const guestViewPosition = @import("animal_kernel.zig").AnimalKernel.guestViewPosition;
 const world = @import("world.zig");
 const jobs = @import("jobs.zig");
 const rng = @import("rng.zig");
