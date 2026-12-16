@@ -8,6 +8,7 @@ const dinos = @import("dinos.zig");
 const Population = @import("population.zig").Population;
 const entities = @import("entities.zig");
 const Data = catalog.Data;
+const eco = @import("ecology.zig");
 const Dino = park.animals.Dino;
 const sp = park.spatial;
 
@@ -60,8 +61,18 @@ fn nextNumber(reg: *const entities.Registry) !u32 {
 
 const Baby = struct { row: Dino, plan: dinos.Plan };
 
-fn prepare(p: *Population, data: *const Data, req: Request) !Baby {
-    const s = &data.species[try speciesIndex(data, req.species)];
+const Origin = union(enum) { incubator, nest: eco.Nest, founder: ?bool };
+
+fn deviation(rng: *park.rng.Rng) f64 {
+    // A normal mutation with sigma 0.03 (Wildlife.inherit).
+    return 0.03 * @sqrt(-2 * @log(@max(1e-12, rng.float()))) * @cos(std.math.tau * rng.float());
+}
+
+fn prepare(p: *Population, data: *const Data, req: Request, origin: Origin) !Baby {
+    const index = try speciesIndex(data, req.species);
+    const s = &data.species[index];
+    const kind = eco.SpeciesId.of(s.id);
+    const profile_eco = kind.profile();
     const pr = try profile(s.model);
     const world = park.world.get();
     const m = &world.map;
@@ -70,7 +81,7 @@ fn prepare(p: *Population, data: *const Data, req: Request) !Baby {
     const z = req.z;
     if (!m.isWalkable(x, z) or m.isWater(x, z) or m.isBridge(x, z) or m.treeAt(x, z) != 0 or
         m.isPath(x, z) or m.isRoad(x, z) or m.isTrack(x, z)) return error.HatchSiteBlocked;
-    if (!m.isExhibit(m.regionOf(x, z))) return error.ExhibitRequired;
+    if (!k.env.reserve and !m.isExhibit(m.regionOf(x, z))) return error.ExhibitRequired;
     const at = m.cellCenter(x, z);
     if (at.y < m.water_level) return error.HatchSiteBlocked;
     // More than one egg can be released on a tick. Include the new rows
@@ -80,23 +91,24 @@ fn prepare(p: *Population, data: *const Data, req: Request) !Baby {
     // Wildlife.CEILING counts living animals. Carcasses occupy space but
     // no longer take up a place, even while a hunter is feeding on one.
     const limit = rules.ceiling;
-    if (k.index.count >= limit) {
+    const eggs = p.herd.ecology.eggCount();
+    if (k.index.count + eggs >= limit) {
         const reach = @as(f64, @floatFromInt(m.n)) * m.cellSize() * 2;
-        if (k.countNear(at.x, at.z, reach, kinds, 0, sp.DEAD) >= limit) return error.AnimalLimit;
+        if (k.countNear(at.x, at.z, reach, kinds, 0, sp.DEAD) + eggs >= limit) return error.AnimalLimit;
     }
-    if (k.countNear(at.x, at.z, 1.5, kinds, 0, sp.CARRIED) != 0) return error.HatchSiteOccupied;
-    for ([_]entities.Kind{ .guest, .staff, .vehicle }) |kind| {
-        for (0..p.registry.slots(kind)) |i| {
-            const e = p.registry.get(p.registry.handle(kind, i) orelse continue).?;
+    if (origin != .nest and k.countNear(at.x, at.z, 1.5, kinds, 0, sp.CARRIED) != 0) return error.HatchSiteOccupied;
+    for ([_]entities.Kind{ .guest, .staff, .vehicle }) |occupant| {
+        for (0..p.registry.slots(occupant)) |i| {
+            const e = p.registry.get(p.registry.handle(occupant, i) orelse continue).?;
             if (e.visible and @abs(e.x - at.x) <= m.cellSize() / 2 and @abs(e.z - at.z) <= m.cellSize() / 2)
                 return error.HatchSiteOccupied;
         }
     }
 
     const number = try nextNumber(&p.registry);
-    const build = 0.92 + 0.16 * fraction(trait(s.id, number, "build"));
-    const pace = 0.94 + 0.12 * fraction(trait(s.id, number, "pace"));
-    const male = trait(s.id, number, "sex") % 2 == 0;
+    var build = 0.92 + 0.16 * fraction(trait(s.id, number, "build"));
+    var pace = 0.94 + 0.12 * fraction(trait(s.id, number, "pace"));
+    var male = trait(s.id, number, "sex") % 2 == 0;
     var rng = world.random(number, 0x6861746368);
     var d = dinos.defaultRow();
     d.number = @floatFromInt(number);
@@ -108,14 +120,66 @@ fn prepare(p: *Population, data: *const Data, req: Request) !Baby {
     d.pz = d.z;
     d.growth = 0;
     d.shown = 0;
-    d.life = rng.range(pr.life[0], pr.life[1]);
-    d.grow = data.settings.grow_days;
+    var life_factor = rng.range(0.85, 1.15);
+    var wild: eco.Bio = .{ .species = @intCast(index), .kind = kind, .birth_tick = world.tick };
+    switch (origin) {
+        .incubator => {},
+        .founder => |requested| {
+            if (requested) |sex| {
+                male = sex;
+            } else {
+                var balance: i32 = 0;
+                for (k.d_live, 0..) |live, i| {
+                    if (live == 0 or p.herd.plans[i].wild.kind != kind) continue;
+                    const grown = k.dinoRow(i);
+                    if (grown.growth < 1 or grown.has(sp.DEAD)) continue;
+                    balance += if (grown.has(sp.MALE)) @as(i32, 1) else -1;
+                }
+                male = if (balance == 0) rng.float() < 0.5 else balance < 0;
+            }
+            d.growth = 1;
+            d.shown = 1;
+            wild.breed_days = rng.range(0, profile_eco.every * 0.7);
+        },
+        .nest => |n| {
+            wild.mother = n.mother;
+            wild.sire = n.sire;
+            wild.band = n.band;
+            wild.from_nest = true;
+            male = rng.float() < 0.5;
+            const a = n.genes[0];
+            const b = n.genes[1];
+            build = std.math.clamp(0.5 * (a.build + b.build) + deviation(&rng), 0.8, 1.25);
+            pace = std.math.clamp(0.5 * (a.pace + b.pace) + deviation(&rng), 0.8, 1.25);
+            life_factor = std.math.clamp(0.5 * (a.life_factor + b.life_factor) + deviation(&rng), 0.85, 1.15);
+            // The shell already fit. Keep siblings close but off the same point.
+            const dx = rng.range(-0.8, 0.8);
+            const dz = rng.range(-0.8, 0.8);
+            if (@abs(dx) < 0.5 * m.cellSize() and @abs(dz) < 0.5 * m.cellSize()) {
+                d.x += dx;
+                d.z += dz;
+                d.y = m.roadY(d.x, d.z);
+                d.px = d.x;
+                d.py = d.y;
+                d.pz = d.z;
+            }
+        },
+    }
+    wild.pace = pace;
+    wild.life_factor = life_factor;
+    d.life = pr.life[0] + (pr.life[1] - pr.life[0]) * std.math.clamp((life_factor - 0.85) / 0.3, 0, 1);
+    d.grow = if (k.env.reserve) profile_eco.grow else data.settings.grow_days;
+    if (origin == .founder) d.age = rng.range(d.grow, @max(d.grow + 1, d.life * 0.25));
     d.walk = s.walk_speed;
-    d.run = s.run_speed * pace;
-    d.hunger = rng.range(0.1, 0.3);
+    d.run = (if (k.env.reserve and profile_eco.run > 0) profile_eco.run else @as(f64, s.run_speed)) * pace;
+    d.hunger = switch (origin) {
+        .nest => 0.3,
+        .founder => rng.range(0, 0.1),
+        .incubator => rng.range(0.1, 0.3),
+    };
     d.thirst = rng.range(0.1, 0.3);
     d.meal = s.meal;
-    d.thirst_rate = s.thirst_rate;
+    d.thirst_rate = @as(f64, s.thirst_rate) * @as(f64, if (k.env.reserve) 0.4 else 1.0);
     const hunter = s.diet == .carnivore;
     d.starve = if (hunter and s.mass >= 1000) 720 else 300;
     d.armed = if (s.defense >= 18) 1 else 0;
@@ -123,6 +187,7 @@ fn prepare(p: *Population, data: *const Data, req: Request) !Baby {
     if (male) flags |= sp.MALE;
     d.flags = @floatFromInt(flags);
     const plan: dinos.Plan = .{
+        .wild = wild,
         .home = @intCast(m.index(x, z)),
         .think = rng.float(),
         .food_kg = s.food * build * build,
@@ -152,7 +217,7 @@ fn prepare(p: *Population, data: *const Data, req: Request) !Baby {
 }
 
 pub fn check(p: *Population, data: *const Data, req: Request) !void {
-    _ = try prepare(p, data, req);
+    _ = try prepare(p, data, req, .incubator);
 }
 
 pub fn spawn(p: *Population, data: *const Data, req: Request) !entities.Handle {
@@ -162,7 +227,23 @@ pub fn spawn(p: *Population, data: *const Data, req: Request) !entities.Handle {
 // Wildlife.genome_life samples the species at release. Later DNA
 // extraction must not change the lifetime of an existing dinosaur.
 pub fn spawnWithGenome(p: *Population, data: *const Data, req: Request, genome: f64) !entities.Handle {
-    var baby = try prepare(p, data, req);
+    var baby = try prepare(p, data, req, .incubator);
+    return born(p, data, &baby, genome);
+}
+
+pub fn founder(p: *Population, data: *const Data, req: Request, male: ?bool) !entities.Handle {
+    if (!p.herd.kernel.env.reserve) return error.ReserveRequired;
+    var baby = try prepare(p, data, req, .{ .founder = male });
+    return born(p, data, &baby, 1);
+}
+
+pub fn hatchNest(p: *Population, data: *const Data, req: Request, nest: eco.Nest, genome: f64) !entities.Handle {
+    var baby = try prepare(p, data, req, .{ .nest = nest });
+    return born(p, data, &baby, genome);
+}
+
+fn born(p: *Population, data: *const Data, baby: *Baby, genome: f64) !entities.Handle {
+    baby.plan.wild.genome = genome;
     if (genome < 1) {
         const threshold = data.settings.hatch_genome;
         if (genome < threshold) return error.InsufficientGenome;

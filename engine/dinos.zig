@@ -8,6 +8,7 @@ const an = park.animals;
 const sp = park.spatial;
 const Footwork = park.body_route.Plan;
 const Search = @import("routes.zig").Search;
+const ecology_data = @import("ecology.zig");
 const Stock = @import("stock.zig").Stock;
 const tick_s = @import("clock.zig").TICK;
 const Reader = std.Io.Reader;
@@ -17,6 +18,7 @@ pub const max_slots = 8192;
 const max_points = 4 * 1024 * 1024;
 const max_feeders = 32768;
 const dead = 10; // Dinosaur.State.DEAD
+const has_ecology = 16;
 const has_livestock = 8; // New DIN1 captures also carry food and livestock.
 pub const defaultRow = an.defaultDino;
 
@@ -57,6 +59,7 @@ pub const Growth = extern struct {
 };
 
 pub const Plan = struct {
+    wild: ecology_data.Bio = .{},
     route: an.Route = .{},
     goal: i32 = -1,
     feeder: i32 = -1,
@@ -170,7 +173,7 @@ const Header = extern struct {
     fn check(h: Header, steps: u32) !void {
         if (!std.mem.eql(u8, &h.magic, "DPDINOS1") or h.width != an.DINO_W or h.tuning != an.TUNE_N or
             h.slots > max_slots or h.rows > h.slots or h.points > max_points or h.feeders > max_feeders or
-            h.steps != steps or h.env > 15 or h.dt != tick_s or !bounded(h.player_x, 8192) or !bounded(h.player_z, 8192))
+            h.steps != steps or h.env > 31 or h.dt != tick_s or !bounded(h.player_x, 8192) or !bounded(h.player_z, 8192))
             return error.InvalidDinoHeader;
     }
 
@@ -302,6 +305,7 @@ fn checkpoint(tick: usize) bool {
 pub const DinoBatch = struct {
     kernel: *an.Animals,
     stock: Stock,
+    ecology: ecology_data.State = .{},
     slots: usize = 0, // includes trailing holes, excludes unused capacity
     plans: []Plan = &.{},
     feeders: []Feeder,
@@ -318,6 +322,7 @@ pub const DinoBatch = struct {
     pub fn deinit(self: *DinoBatch) void {
         self.search.deinit();
         self.stock.deinit();
+        self.ecology.deinit();
         for (self.plans) |*p| p.route.pts.deinit();
         allocator.free(self.plans);
         allocator.free(self.feeders);
@@ -459,6 +464,7 @@ pub const DinoBatch = struct {
             }
             try batch.stock.readState(in);
         }
+        if (h.env & has_ecology != 0) try ecology_data.read(&batch, in);
         if (steps == 0 and in.bufferedLen() != 0) return error.InvalidDinoLength;
         // Early captures stored a hunter's target row but omitted the
         // livestock table. Preserve those fields for the oracle only.
@@ -501,13 +507,20 @@ pub const DinoBatch = struct {
             if (points > max_points) return error.InvalidDinoRoute;
         }
         try self.checkTargets(true);
+        var wild: u32 = if (self.ecology.next_nest != 1) has_ecology else 0;
+        for (k.d_live, 0..) |live, id| {
+            if (live != 0 and !std.meta.eql(self.plans[id].wild, ecology_data.Bio{})) {
+                wild = has_ecology;
+                break;
+            }
+        }
         const h: Header = .{
             .slots = @intCast(self.slots),
             .rows = @intCast(k.dinos.used),
             .points = @intCast(points),
             .feeders = @intCast(self.feeders.len),
             .env = @as(u32, @intFromBool(k.env.dark)) | @as(u32, @intFromBool(k.env.reserve)) << 1 |
-                @as(u32, @intFromBool(k.env.player_on)) << 2 | has_livestock,
+                @as(u32, @intFromBool(k.env.player_on)) << 2 | has_livestock | wild,
             .player_x = k.env.player_x,
             .player_z = k.env.player_z,
         };
@@ -536,6 +549,7 @@ pub const DinoBatch = struct {
                 try out.writeInt(u64, @bitCast(v), .little);
         }
         try self.stock.writeState(out);
+        if (wild != 0) try ecology_data.write(self, out);
     }
 
     /// Herd tick through the point where the script normally chooses actions.

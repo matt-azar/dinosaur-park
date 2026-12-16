@@ -1,0 +1,232 @@
+//! Shared park and reserve animal records. The native kernel owns motion,
+//! health and needs. Family links use permanent animal numbers, not slots
+//! which can be reused as soon as a carcass is cleared.
+const std = @import("std");
+const park = @import("park");
+const rules = @import("data/rules.zig");
+const Species = @import("catalog.zig").Species;
+const allocator = park.storage.host.allocator;
+const Writer = std.Io.Writer;
+const Reader = std.Io.Reader;
+
+pub const Profile = struct {
+    grow: f64 = 5,
+    brood: [2]u8 = .{ 2, 4 },
+    every: f64 = 5,
+    incubate: f64 = 1.5,
+    herd: u16 = 14,
+    males: u16 = 99,
+    spread: i32 = 7,
+    territory: i32 = 0,
+    browse: f64 = 0,
+    safe: bool = false,
+    night: bool = false,
+    quarry: bool = false,
+    run: f64 = 0,
+};
+
+// Wildlife.ECO. The catalog's prices, anatomy, food and movement rates
+// remain per park. Keep the ecology keyed by species instead of slot.
+pub const SpeciesId = enum(u8) {
+    edmontosaurus,
+    deinonychus,
+    thescelosaurus,
+    deinosuchus,
+    stegosaurus,
+    allosaurus,
+    ankylosaurus,
+    triceratops,
+    quetzalcoatlus,
+    brachiosaurus,
+    spinosaurus,
+    tyrannosaurus,
+    other,
+    pub fn of(id: []const u8) SpeciesId {
+        return std.meta.stringToEnum(SpeciesId, id) orelse .other;
+    }
+
+    pub fn profile(sp: SpeciesId) Profile {
+        return switch (sp) {
+            .edmontosaurus => .{ .browse = 0.25 },
+            .deinonychus => .{ .night = true, .grow = 4, .brood = .{ 3, 5 }, .every = 4, .herd = 6, .males = 3, .spread = 6, .territory = 22 },
+            .thescelosaurus => .{ .grow = 4, .brood = .{ 3, 5 }, .every = 4, .herd = 12, .spread = 6, .browse = 0.3, .quarry = true },
+            .triceratops => .{ .grow = 6, .brood = .{ 2, 3 }, .herd = 8 },
+            .stegosaurus => .{ .grow = 6, .brood = .{ 1, 3 }, .every = 6, .herd = 6, .browse = 0.6 },
+            .allosaurus => .{ .grow = 6, .brood = .{ 2, 3 }, .every = 4.5, .incubate = 2, .herd = 3, .males = 1, .spread = 6, .territory = 28 },
+            .ankylosaurus => .{ .grow = 6, .brood = .{ 1, 3 }, .every = 6, .herd = 5, .browse = 0.15 },
+            .deinosuchus => .{ .night = true, .grow = 8, .every = 6, .incubate = 2, .herd = 3, .males = 1, .spread = 5, .territory = 20 },
+            .quetzalcoatlus => .{ .brood = .{ 1, 2 }, .incubate = 2, .herd = 4, .males = 2, .spread = 8, .territory = 40 },
+            .brachiosaurus => .{ .grow = 9, .brood = .{ 1, 2 }, .every = 9, .incubate = 2, .herd = 6, .spread = 9, .safe = true, .browse = 1 },
+            .spinosaurus => .{ .grow = 7, .brood = .{ 1, 3 }, .incubate = 2, .herd = 2, .males = 1, .spread = 8, .territory = 32, .run = 5 },
+            .tyrannosaurus => .{ .grow = 8, .brood = .{ 1, 3 }, .incubate = 2, .herd = 2, .males = 1, .spread = 8, .territory = 36, .run = 5 },
+            .other => .{},
+        };
+    }
+};
+pub const species_count = @backingInt(SpeciesId.other) + 1;
+pub const Gene = struct {
+    build: f64 = 1,
+    pace: f64 = 1,
+    life_factor: f64 = 1,
+    pub fn valid(self: Gene) bool {
+        return self.build >= 0.5 and self.build <= 1.5 and self.pace >= 0.5 and self.pace <= 1.5 and self.life_factor >= 0.8 and self.life_factor <= 1.2;
+    }
+};
+pub const Bio = struct {
+    species: u8 = 0,
+    kind: SpeciesId = .other,
+    genome: f64 = 1,
+    life_factor: f64 = 1,
+    pace: f64 = 1,
+    comfort: f64 = 1,
+    name: [96]u8 = @splat(0),
+    name_len: u8 = 0,
+    birth_tick: u64 = 0,
+    mother: u32 = 0,
+    sire: u32 = 0,
+    band: u32 = 0,
+    wins: u32 = 0,
+    breed_days: f64 = 0,
+    sterile: bool = false,
+    spay_wanted: bool = false,
+    from_nest: bool = false,
+    airborne: bool = false,
+    foray: i32 = -1,
+    killed_tick: u64 = 0,
+    kill_x: f64 = 0,
+    kill_z: f64 = 0,
+
+    pub fn label(self: *const Bio) []const u8 {
+        return self.name[0..self.name_len];
+    }
+    pub fn gene(self: *const Bio, build: f64) Gene {
+        return .{ .build = build, .pace = self.pace, .life_factor = self.life_factor };
+    }
+    fn check(self: *const Bio, limit: usize) !void {
+        if (self.name_len > self.name.len or !validName(self.label()) or
+            !self.gene(1).valid() or self.genome < 0 or self.genome > 1 or self.comfort < 0 or self.comfort > 1 or
+            self.breed_days < 0 or self.breed_days > 1e6 or self.foray < -1 or self.foray >= limit or
+            @abs(self.kill_x) > 8192 or @abs(self.kill_z) > 8192 or (self.sterile and self.spay_wanted)) return error.InvalidAnimalRecord;
+    }
+};
+pub fn validName(name: []const u8) bool {
+    if (name.len > 96 or (std.unicode.utf8CountCodepoints(name) catch return false) > 24) return false;
+    for (name) |c| if (c < 32 or c == 127) return false;
+    return true;
+}
+pub const Nest = struct {
+    id: u32,
+    cell: u32,
+    species: u8,
+    count: u8,
+    days: f64,
+    band: u32,
+    mother: u32,
+    sire: u32,
+    genes: [2]Gene,
+};
+pub const State = struct {
+    /// Saved orders and records, kept between sessions.
+    next_nest: u32 = 1,
+    nests: std.ArrayList(Nest) = .empty,
+    /// A borrowed view of this park's immutable definitions, refreshed
+    /// before each tick. Captured oracle scenes have no catalog.
+    species: []const Species = &.{},
+    storm: bool = false,
+    severe: bool = false,
+
+    pub fn deinit(self: *State) void {
+        self.nests.deinit(allocator);
+    }
+
+    pub fn index(self: *const State, id: u32) ?usize {
+        for (self.nests.items, 0..) |nest, i| if (nest.id == id) return i;
+        return null;
+    }
+
+    pub fn eggCount(self: *const State) usize {
+        var n: usize = 0;
+        for (self.nests.items) |nest| n += nest.count;
+        return n;
+    }
+};
+
+// Append to DIN1. No host padding or pointers enter a checkpoint.
+// Only writes when live state requires this extension.
+const tag = "ECO1";
+pub fn write(batch: *const @import("dinos.zig").DinoBatch, out: *Writer) !void {
+    const wild = &batch.ecology;
+    const k = batch.kernel;
+    try out.writeAll(tag);
+    const limit = park.world.get().map.flags.len;
+    for (k.d_live, 0..) |live, id| {
+        if (live == 0) continue;
+        const row = &batch.plans[id].wild;
+        try row.check(limit);
+        try encode(out, row.*);
+    }
+    try encode(out, wild.next_nest);
+    try encode(out, @as(u16, @intCast(wild.nests.items.len)));
+    for (wild.nests.items) |n| try encode(out, n);
+}
+pub fn read(batch: *@import("dinos.zig").DinoBatch, in: *Reader) !void {
+    if (!std.mem.eql(u8, try in.take(tag.len), tag)) return error.InvalidDinoLength;
+    const k = batch.kernel;
+    const limit = park.world.get().map.flags.len;
+    for (k.d_live, 0..) |live, id| {
+        if (live == 0) continue;
+        const row = &batch.plans[id].wild;
+        try decode(in, row);
+        try row.check(limit);
+    }
+    const wild = &batch.ecology;
+    try decode(in, &wild.next_nest);
+    const count = try in.takeInt(u16, .little);
+    if (wild.next_nest == 0 or count > rules.ceiling) return error.InvalidNest;
+    try wild.nests.ensureTotalCapacity(allocator, count);
+    var last: u32 = 0;
+    for (0..count) |_| {
+        var nest: Nest = undefined;
+        try decode(in, &nest);
+        if (nest.id <= last or nest.id >= wild.next_nest or nest.cell >= limit or nest.count == 0 or nest.count > 5 or
+            nest.days <= 0 or nest.days > 2 or !nest.genes[0].valid() or !nest.genes[1].valid()) return error.InvalidNest;
+        wild.nests.appendAssumeCapacity(nest);
+        last = nest.id;
+    }
+    if (wild.eggCount() > rules.ceiling) return error.InvalidNest;
+}
+fn encode(out: *Writer, value: anytype) !void {
+    const T = @TypeOf(value);
+    switch (@typeInfo(T)) {
+        .@"struct" => inline for (comptime std.meta.fieldNames(T)) |field| try encode(out, @field(value, field)),
+        .array => |a| if (a.child == u8) try out.writeAll(&value) else for (value) |element| try encode(out, element),
+        .int => try out.writeInt(T, value, .little),
+        .float => try out.writeInt(u64, @bitCast(value), .little),
+        .bool => try out.writeByte(@intFromBool(value)),
+        .@"enum" => try out.writeByte(@backingInt(value)),
+        else => @compileError("unsupported animal record"),
+    }
+}
+fn decode(in: *Reader, dst: anytype) !void {
+    const T = @TypeOf(dst.*);
+    switch (@typeInfo(T)) {
+        .@"struct" => inline for (comptime std.meta.fieldNames(T)) |field| try decode(in, &@field(dst.*, field)),
+        .array => |a| if (a.child == u8) try in.readSliceAll(dst) else for (dst) |*element| try decode(in, element),
+        .int => dst.* = try in.takeInt(T, .little),
+        .float => {
+            dst.* = @bitCast(try in.takeInt(u64, .little));
+            if (!std.math.isFinite(dst.*)) return error.InvalidAnimalRecord;
+        },
+        .bool => dst.* = switch (try in.takeByte()) {
+            0 => false,
+            1 => true,
+            else => return error.InvalidAnimalRecord,
+        },
+        .@"enum" => {
+            const code = try in.takeByte();
+            if (code >= std.meta.fieldNames(T).len) return error.InvalidAnimalRecord;
+            dst.* = @fromBackingInt(code);
+        },
+        else => @compileError("unsupported animal record"),
+    }
+}
