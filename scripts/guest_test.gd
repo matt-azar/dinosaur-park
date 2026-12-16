@@ -77,6 +77,7 @@ func _process(_delta: float) -> void:
 	_park()
 	_picks()
 	_needs()
+	_budgets()
 	_steps()
 	_crossing()
 	_cells()
@@ -189,6 +190,55 @@ static func _kind(st: PackedFloat64Array, o: int) -> int:
 	if st[o + GuestDraw.STANDBY] >= 0.0:
 		return BY if _other(st, st[o + GuestDraw.STANDBY]) >= 0 else NONE
 	return SOLO
+
+
+## Record decisions without choosing routes or spending the park's money.
+class BurstGuest extends Visitor:
+	var steps := 0
+	var elapsed := 0.0
+
+	func _stepped(_code: int) -> void:
+		steps += 1
+
+	func _thought() -> void:
+		elapsed += GuestDraw.kernel.get_f(_gid, GuestDraw.TDT)
+
+
+## Synchronized timers must drain in row order with all the elapsed time.
+## Only opening pauses may wait. A bus timeout and an arrival still run.
+func _budgets() -> void:
+	var park := ParkSim.new()
+	var guests: Array[BurstGuest] = []
+	var done := PackedInt32Array()
+	for i in 7:
+		var v := BurstGuest.new()
+		guests.append(v)
+		v._tick = 0.0
+		done.append(v._gid)
+		done.append(GuestDraw.ARRIVED if i == 6 else GuestDraw.WAITED)
+	guests[5].state = Visitor.S.WAIT_BUS
+	ParkSim._finish_steps(done, 100)
+	_check(guests[2].steps == 1 and guests[3].steps == 0 and guests[4].steps == 0 and guests[5].steps == 1 and guests[6].steps == 1,
+			"opening pauses are limited without delaying buses or arrivals")
+	ParkSim._finish_steps(done.slice(6, 10), 100)
+	_check(guests[3].steps == 1 and guests[4].steps == 1, "expired pauses retry on the next tick")
+	var ok := true
+	for tick in 3:
+		var due := PackedInt32Array()
+		for v in guests:
+			var code := GuestDraw.kernel.needs_one(v._gid, Sim.TICK, 0.5)
+			if code != 0:
+				due.append(v._gid)
+				due.append(code)
+		park._queue_thoughts(due, 0.5, 3)
+		ok = ok and park._thinkers.size() == mini(3, 7 - tick * 3)
+		park._think(3)
+	for i in guests.size():
+		var beats := 1 + floori(i / 3.0)
+		ok = ok and is_equal_approx(guests[i].elapsed, 0.5 + beats * Sim.TICK)
+		guests[i].free()
+	park.free()
+	_check(ok, "thought budgets preserve order and include the time spent waiting")
 
 
 # --- needs -----------------------------------------------------------------------

@@ -45,7 +45,7 @@ Three kinds of field, by who writes them:
 
 `ParkSim.sim_tick(dt)`, once a tick (1/15 game-second):
 
-1. Any thoughts the last tick left that no frame got to.
+1. Sim finishes any thoughts the last tick queued that no frame got to before starting the next tick.
 2. `Party.sync_all()`.
 3. `kernel.needs(dt, every)`: time in the park, hunger, thirst, bladder, energy, the wrapper carried, the time to the next thought, for everyone. It answers who drops a wrapper (`Visitor._drop_litter`) and who is due a thought (queued).
 4. `kernel.set_traffic(_traffic())` hands over x, z, signed velocity components and half width for each visible vehicle in `Drive.all`. GuestKernel 6 indexes moving vehicles once per tick in a separate `SpatialIndex`. The jobs share it read-only. A guest on a route checks the curb and up to one cell ahead before stepping onto a road (item-37, Codex@mjapc, 2026-12-15). `kernel.step(dt, graph_version)`: waits count down, routes are walked (what is left of a step past a point goes on toward the next), patients are helped along or wait, a leader keeps by one of the party who is down, followers keep their place beside the leader. Three passes, so followers go to where their leader now is. It answers `ARRIVED` (`Visitor._arrive`), `WAITED` (`_wait_over`: `_finish_wait`, or giving up a queue or a bus), `REROUTE` (the paths changed under the route), `TREATED` and `LOST` (patients).
@@ -58,6 +58,14 @@ Three kinds of field, by who writes them:
 3. `VisitorRenderer._process` then takes the MultiMesh buffers from `kernel.render`, as before.
 
 Guests beyond the renderer's reach (60% of the view distance, plus 20 m) are not eased: they are kept at their simulated place, standing. The old "far guests step every fourth frame" rule is gone, and with it the frame counter that staggered them: every guest steps every tick.
+
+### Guest decisions per tick
+
+Codex@dellpc, item-20, 2026-12-15. A seeded crowd initially has only half a second of variation in its thought timers. At 4× this leaves whole ticks empty and packs the rest with thoughts. A second burst comes from parties finishing their opening pauses together. On the showcase 19 parties chose destinations on one tick.
+
+- After `needs`, `ParkSim._queue_thoughts` admits guests in row order. The budget is the guest count times the tick duration divided by the thought interval, rounded up, plus two, with a minimum of eight. The gate report can refresh several exhibit cards together, so on that tick use a quarter of the budget rounded up. Litter still drops immediately. For overflow restore the expired timer from `every - TDT`. The kernel retries next tick and includes the extra time in the next thought.
+- After `step`, `_finish_steps` lets at least three parties or one per hundred guests (rounded up), whichever is greater, finish their opening pause per tick. An excess leader stays paused with an expired timer. The next step checks the live row again. Service, queue timeouts, actual arrivals and treatment still run immediately.
+- These budgets use simulation counts only. They change the order of seeded decisions. The settling contract below applies to every thought admitted that tick. `--guesttest` checks elapsed time, retry order and immediate events during a burst.
 
 ### Thoughts settle between two ticks
 
