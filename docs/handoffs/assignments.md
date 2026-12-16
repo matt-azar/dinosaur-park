@@ -148,22 +148,22 @@ State: claimed 2026-12-16 · Codex@cloud-35d9
 Matt requested this step toward a Zig engine on December 16. Extend the standalone world with actual park dinosaurs and the shared needs, steering and movement kernels. Check the captured rows and events, then run autonomous decisions, routes and feeding or drinking behavior under the Zig clock. Test both real parks, long runs, invalid state, game checksums, import, focused, quick and full suites. Keep the game scripts and player saves unchanged. Start in `engine/{dinos,dino_test,behavior,behavior_test,hunting,hunting_test,stock,stock_test,simulation,format,main,build}.zig`, `engine/README.md`, `native/src/{standalone,animals,body_route}.zig`, `tools/engine-experiment/{capture_park.gd,park_dinos.gd,park_dinos.gd.uid,park_prey.gd,park_prey.gd.uid}`, `docs/zig-engine.md`. Handoff in `docs/handoffs/zig-dinos.md`.
 
 ### item-59 · standalone Zig simulation clock
-State: claimed 2026-12-16 · Codex@cloud-35d9
+State: done 2026-12-16 (last work commit e395c892) · Codex@cloud-35d9
 
 Matt requested this step toward a Zig engine on December 16. Own the park's 15 Hz tick in standalone Zig. Support exact stepping, elapsed time, pause and game speeds, with reproducible ordering independent of frame delivery. Integrate with guest motion, compare frame-rate splits, test overflow and resume, and run the game suite. Start in `engine/{clock,clock_test}.zig`, `docs/zig-engine.md`. Handoff in `docs/handoffs/zig-clock.md`.
 
 ### item-58 · standalone Zig pathfinding
-State: claimed 2026-12-16 · Codex@cloud-35d9
+State: done 2026-12-16 (last work commit 89248e65) · Codex@cloud-35d9
 
 Matt requested this step toward a Zig engine on December 16. Expose the existing native A* search to the standalone park. Query new paths for dinosaurs, vehicles and buses and compare recorded paths, including unreachable destinations, weights, fences and route changes. Use the shared map from the world item. Check standalone tests, game route checks, import, quick and full suites. Start in `native/src/route.zig`, `engine/{routes,route_test}.zig`, `tools/engine-experiment/{park_routes.gd,park_routes.gd.uid}`, `docs/perf/map.md`. Handoff in `docs/handoffs/zig-routes.md`.
 
 ### item-57 · standalone Zig guest movement
-State: claimed 2026-12-16 · Codex@cloud-35d9
+State: done 2026-12-16 (last work commit 540d5100) · Codex@cloud-35d9
 
 Matt requested this step toward a Zig engine on December 16. Extend item-52 from individual walks to the actual guest movement batch on the owned map. Capture and check holes, needs, traffic, leaders, followers, route cursors, events and crowd separation. Reuse the game kernels. Let walking groups take new paths when captured routes finish in standalone runs. Compare both parks with the game, test sustained stepping, guest and thread checks, import, quick and full suites. Start in `native/src/{guest_kernel,guests,rows,spatial,jobs,animals}.zig`, `engine/{guests,guest_test,guest_routes,guest_route_test}.zig`, `tools/engine-experiment/{park_guests.gd,park_guests.gd.uid}`, `docs/perf/guests.md`. Handoff in `docs/handoffs/zig-guests.md`.
 
 ### item-56 · standalone Zig world data
-State: claimed 2026-12-16 · Codex@cloud-35d9
+State: done 2026-12-16 (last work commit 89248e65) · Codex@cloud-35d9
 
 Matt requested this step toward a Zig engine on December 16. Build on item-52. Load a real demo and showcase into a fully initialized map with owned heights, water, paths, roads, decks, fences and gates in standalone Zig. Share map queries with the extension, replace the partial map in walk replay and keep Godot out of the standalone build. Verify malformed inputs, teardown, fresh queries, guest replay, game checksums, import, quick and full suites. Start in `native/src/{main,storage,owned,standalone,map,upkeep}.zig`, `engine/{.gdignore,build.zig,world.zig,world_test.zig,format.zig,main.zig,run.sh,README.md}`, `tools/engine-experiment/{capture_park.gd,capture_park.gd.uid,park_map.gd,park_map.gd.uid,walk.zig,README.md}`, `docs/engine-experiment.md`. Handoff in `docs/handoffs/zig-world.md`.
 
