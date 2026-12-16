@@ -15,3 +15,4 @@ Line format: `- YYYY-MM-DD · name · item and area · files · handoff`
 - 2026-12-16 · Codex@cloud-35d9 · item-52 standalone Zig engine core experiment · `tools/engine-experiment/`, `docs/engine-experiment.md` · `docs/handoffs/engine-core.md`
 - 2026-12-15 · Codex@mjapc · item-51 backing gait · `scripts/entities/{dino_model,dino_feet}.gd`, `scripts/{pose_ref,pose_test}.gd`, `native/src/{pose,pose_kernel}.zig`, `tools/rigging/check.gd`, `docs/models.md`, `docs/handoffs/backing.webp` · `docs/handoffs/living-paleoart.md`
 - 2026-12-15 · Codex@dellpc · item-49 full suite and handoff · `docs/handoffs/illness.md` · `docs/handoffs/illness.md`
+- 2026-12-15 · Codex@cloud-c847 · pool-8 integer route keys and heap · `native/src/route.zig`, `native/src/map_kernel.zig` (route weight clamp), `docs/perf/route-keys/{Proof.md,bounds.py}`, `docs/perf/{map,zig-todo}.md` (routes), `tools/test/route_fingerprint.gd` and UID · `docs/handoffs/route-keys.md`
