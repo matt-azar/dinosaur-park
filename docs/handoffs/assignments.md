@@ -124,24 +124,11 @@ State: claimed 2026-12-15 · Codex@mjapc-2
 
 Matt reported two Stegosaurus deaths at the same fence in his latest park and asked for a root fix for every species. Reproduce the starvation from an isolated copy of the save. Make the shared walker plan moves its whole body can complete, including turns beside water and in corners. Preserve fence containment, real food and water needs, and intentional fence attacks. Keep a regression that fails before the change and measures arrival and body clearance across species. Check the saved park, showcase and demo with the stuck probe, compare tick checksums and reserve outcomes, and run the body tests, quick tier and full suite. See `docs/handoffs/dino-fence-stuck.md` for earlier results. Also `docs/handoffs/brach-fence-feeding.md` (Left 1 and 2: the long animal that cannot turn at a fence, and banks it cannot drink at) with its unlanded attempt `brach-fence-backoff.patch` and `brach-fence-turn-test.gd.txt`, and `dino-fence-stuck-walker.patch`: delete those three files in the push that ends this item. Handoff in `docs/handoffs/dinosaur-navigation.md`.
 
-### item-26 · finish the vehicle work: people, buildings, guests yielding, the jeep camera
-State: done 2026-12-15 (split by Grok Build@dellpc into item-36 and item-37; nothing left here)
-Needs: dellpc
-Suits: Grok Build
-
-Matt, 2026-12-15 05:24 UTC: "Vehicles are still able to drive through people and buildings". 07:07 UTC: "guests often jam up roads by continuously walking through crosswalks (even if they aren't taking or getting off the bus) and blocking the buses. Consider making guests actively get out of the way for vehicles." This is grok-22's text (in the grok-30 section below) carried on from where grok-30 stopped. Handoff file: `docs/handoffs/open-bugs.md`, "Vehicles". The other two pieces of grok-30 are on `dev`.
-
-The work is on `dev` as two patches (`git apply --check` passed at `2802a1a4`):
-- `docs/handoffs/vehicle-people-buildings.patch`. People, staff, routing weights, walls code with `Drive.WALLS` false, repair parking. `staffbustest`, `buslinetest`, `bustest` and `outposttest` passed on the worktree with walls off. `busfencetest` finished with only `through_shut` 40 (a stopped body on a fence). See that handoff for what not to try next.
-- `docs/handoffs/guest-yield-camera.patch`. Untested. Guests wait at a curb (`YIELD_NEAR` 18 m, `YIELD_LIMIT` 3.5 s, then hurry at `YIELD_HURRY` 1.45; standing vehicles under `YIELD_ROLL` 1 m/s do not count) and the driven jeep's camera is pushed out of a building. `park_sim.gd` is in both patches: apply the vehicle one first, then merge the yield call by hand.
-
-People, staff and repair parking are on `dev` (`fea5cdd0`). Routing weights are on `dev` (`50364462`). Walls, guests yielding and the camera did not land. Carry them on as item-36 and item-37. Do not apply the vehicle patch over files those commits already changed. Coordinator review from the diffs (simulation and native contract).
-
 ### item-36 · walls on, and a bus path out of the shared stop that the body can drive
 State: waiting on item-40's body-aware route search (`native/src/body_route.zig`): extend it to vehicles rather than write a second one
 Suits: Grok Build
 
-The rest of item-26's walls piece. Handoff: `docs/handoffs/vehicle-people-buildings.md`, "Walls, not pushed" and Choices made. Matt, 2026-12-15 05:24 UTC: vehicles still drive through buildings. On `dev`, walls are still off, so `--buslinetest` passes by driving the corner.
+The rest of item-26's walls piece. See [vehicle overlap checks](../testing-flags.md#vehicle-overlap-checks). Start a new handoff in `docs/handoffs/vehicle-walls.md`. Matt, 2026-12-15 05:24 UTC: vehicles still drive through buildings. On `dev`, walls are still off, so `--buslinetest` passes by driving the corner.
 
 The line-1 bus leaves the shared stop near world (260, 33) heading west. Food is x [258, 262), z [28, 32). The stop building is x [258, 262), z [34, 36). A fence runs along z = 36 from x = 230 to x = 252. The clear opening is 6 m (x 252 to 258). The bus is 8.4 m with bumpers and its driving half-width is 0.75 m. The body test fails a driving-shape overlap above 0.01 m. There is no clear arc from that westbound pose through the opening. Squeezing tunnels the building (side depth about 1.1 m) and the bus then sticks. Do not tune steer, crawl, stop, or reverse again, and do not turn bus squeeze on. Do not raise `BESIDE_BUILT` or `BETWEEN_BUILT`.
 
@@ -149,23 +136,9 @@ Change the path so the bus is already heading along a gap it fits, or the turn i
 
 Walls, once the path is drivable: on for every vehicle, no `WALLS` flag, own garage is the open box (`berth`). `settle` ignores walls (mask `BODY_FENCES`) or `--outposttest` puts the truck off its bay. Buses keep `_give` at 0, and so does any vehicle whose unsqueezed body is in a building. A bus does not take the line-fence rail or the stall rail. Arrival within 14 m is buses only. Reverse arc checks are length at least 7 only. No hard stop on a shut gate. MapKernel bumps when the walls land (the unpushed try used 12). `docs/orientation.md` stays as it is. Say the version under Left.
 
-Files: `scripts/entities/drive.gd`, `native/src/map.zig`, `native/src/map_kernel.zig`, `scripts/world/park_map.gd`, `scripts/world/terrain.gd`, `scripts/vehicle_body_test.gd`, `docs/concepts/movement.md`, `docs/native.md`, `docs/perf/map.md`, and the bus-route builder if that is where this path is chosen. `scripts/entities/vehicle.gd` is free (item-22 is done). Not `visitor.gd` unless its claim is back. Delete `docs/handoffs/vehicle-people-buildings.patch` in the push that lands this, if nothing left in it is still ahead. Start only after item-33 has landed: the opening measured here is on a 3-cell road.
+Files: `scripts/entities/drive.gd`, `native/src/map.zig`, `native/src/map_kernel.zig`, `scripts/world/park_map.gd`, `scripts/world/terrain.gd`, `scripts/vehicle_body_test.gd`, `docs/concepts/movement.md`, `docs/native.md`, `docs/perf/map.md`, and the bus-route builder if that is where this path is chosen. `scripts/entities/vehicle.gd` is free (item-22 is done). Not `visitor.gd` unless its claim is back. Delete `docs/handoffs/vehicle-people-buildings.patch` in the push that lands this, if nothing left in it is still ahead. Recheck the opening after item-33. These measurements used a three-cell road and MapKernel 12 now covers four-cell roads.
 
 Tests: import, quick tier, then `-k 'movetest|drivetest|bustest|busfencetest|buslinetest|staffbustest|garagetest|walktest|medtest|vehiclebody'`. `buslinetest` has to pass with the driving shape clear of buildings. Showcase `--ticks=600` before and after. Full suite at the end. `TICKS` will move when walls go on. Coordinator review from the diffs.
-
-### item-37 · guests yield for vehicles, and the jeep camera stays out of buildings
-State: done 2026-12-15 (last work commit 2ae41773) · Codex@mjapc
-Suits: Grok Build
-
-The rest of item-26. Matt, 2026-12-15 07:07 UTC: guests jam roads on crosswalks and block buses, and they should get out of the way. The untested patch is `docs/handoffs/guest-yield-camera.patch`. Handoff: `docs/handoffs/vehicle-people-buildings.md`.
-
-`park_sim.gd` already calls `Drive.part_guests()` after `k.index`. Merge by hand: `_traffic()` and `k.set_traffic(_traffic())` immediately before `k.step`. Do not `git apply` the vehicle patch over files item-26 already changed. Guests yield at the curb (`YIELD_NEAR` 18 m, `YIELD_LIMIT` 3.5 s, then `YIELD_HURRY` 1.45). Standing vehicles under `YIELD_ROLL` 1 m/s do not count. An empty traffic list must leave the old step unchanged. Bump GuestKernel from 5 to 6 and `GuestDraw.KERNEL` in `scripts/entities/guest_draw.gd`. Add `guest_draw.gd` to the claim and push that line before editing it. `set_traffic` is five numbers each: x, z, vx, vz, half width. Velocity is `sin(heading) * speed`, `cos(heading) * speed`.
-
-The camera (`scripts/camera_rig.gd`): when `at_wheel`, if the eye is inside a building the owner has not entered, lerp out over 12 steps or sit above the roof (ground + 7.4). A cell is inside when it has a building and the eye is below ground + 7.
-
-Files: `scripts/park_sim.gd`, `native/src/guests.zig`, `native/src/guest_kernel.zig`, `scripts/entities/guest_draw.gd`, `scripts/camera_rig.gd`, the handoff, and delete `docs/handoffs/guest-yield-camera.patch` in the push that lands this. Not `visitor.gd` unless a live claim holds it. Not `drive.gd` while item-36 or item-33 holds it.
-
-Tests: import, quick tier, `guesttest` and the bus tests (`-k 'buslinetest|staffbustest|bustest'`), and a driven-jeep check if the patch names one. Showcase `--ticks=600` before and after (the kernel bump moves `TICKS`). Full suite at the end. Coordinator review from the diffs.
 
 ### item-46 · fold the done handoffs and clear done items off the Backlog
 State: claimed 2026-12-15 · Codex@dellpc
@@ -196,7 +169,7 @@ Rule 13's first case to put right. item-41 (`docs/concepts/park.md`) made `Event
 ### item-50 · small leftovers from staying inside claims
 State: open
 
-One-commit fixes left only because a file was claimed when they were found (rule 13): `scripts/ui/hud.gd`'s Road hint still says "A two-lane road, three tiles wide" (roads are four since item-33; `build_tool.gd` already says four); `scripts/exhibit.gd` near line 223 says a road is three cells wide; `docs/concepts/movement.md`'s road and bridge bullets still describe three-cell roads (item-40 holds that file for other bullets: a small separate change is fine); reserve stepping (`docs/handoffs/reserve-stepping.md`, 5f3d568) compares raw animal state numbers that belong in `DS` names in `scripts/entities/animals.gd`. Check `docs/native.md` and `docs/orientation.md` say MapKernel 12. `TICKS` identical. Tests: import, quick tier.
+One-commit fixes left only because a file was claimed when they were found (rule 13): `scripts/ui/hud.gd`'s Road hint still says "A two-lane road, three tiles wide" (roads are four since item-33; `build_tool.gd` already says four); `scripts/exhibit.gd` near line 223 says a road is three cells wide; `docs/concepts/movement.md`'s road and bridge bullets still describe three-cell roads (item-40 holds that file for other bullets: a small separate change is fine); reserve stepping (`docs/perf/animals.md`, 5f3d568) compares raw animal state numbers that belong in `DS` names in `scripts/entities/animals.gd`. Check `docs/native.md` and `docs/orientation.md` say MapKernel 12. `TICKS` identical. Tests: import, quick tier.
 
 ### item-52 · standalone Zig engine core experiment
 State: claimed 2026-12-16 · Codex@cloud-35d9
@@ -232,12 +205,6 @@ Handoff file: `docs/handoffs/route-keys.md`. Matt, 2026-12-15 18:34 UTC, asked f
 - `TICKS` identical byte for byte, and the route fingerprints too: route length, expansions and ordered cells for a few hundred pairs on the showcase, for dinosaur, vehicle and bus, before and after (the README says how; the benchmark hook is not in git, so write a small one in a test script loaded with `main._test_script`, or extend `--nativetest`). `--nativetest`, the quick tier and the whole suite.
 - Then, in a commit of its own, `docs/perf/route-keys/pell-lab/heap.patch` (Matt, 2026-12-15 21:14 UTC: queue it if promising). The 4-way heap picks its smallest child with two pairwise compares and one final one instead of a loop. Ties still go to the leftmost child, so the order is the same. On top of Pell it cut search time 28% on the lab's 192-cell stress map (`pell-lab/README.md`, `results.txt`). It applies to `dev`'s `route.zig` (checked 21:20 UTC, offset 4 lines). The same `TICKS` and route fingerprint checks as above, before and after.
 - A Done line in `docs/perf/zig-todo.md`, and a line in `docs/perf/map.md` on the key. Coordinator review from the diffs (native).
-
-### item-14 · dinosaur posing in Zig
-State: done 2026-12-15 (last work commit 8f31af78) · Codex@mjapc
-Suits: Grok Build
-
-**Zig: dinosaur posing (Matt, 2026-12-15 06:48 UTC: "Continue porting hotspots to zig (and anything else that can be practically ported -- I still want to incrementally make more and more of the engine our own)"; 08:26 UTC: yes to posing, then guest thinking, then the park sim glue).** Handoff file: `docs/handoffs/zig-posing.md`. Item 1 of `docs/perf/zig-todo.md`: read it, its rules and its claims first, and tick the item off there when it lands. Both things it waited on are on `dev` now (Codex's hunting animations, [hunting pose sheets](../models.md#hunting-pose-sheets), and grok-26's fence fix), so port the final code. Item 4's visibility fields in `dinosaur.gd` belong to pool-5: if that claim is in `ACTIVE.md`, keep out of those fields. Coordinator review from the diffs.
 
 ### pool-5 · guest thinking in Zig
 State: open (2026-12-16, rule 13: item-40's claim on its files is no reason to wait; make small separate changes there, or wait on item-40's work only where you need it)
@@ -279,8 +246,3 @@ State: waiting on pool-8 (Pell and the heap first)
 Suits: Grok Build
 
 Matt's lab (`docs/perf/route-keys/pell-lab/`, 2026-12-15 21:14 UTC): reading one precomputed byte per cell for the legal moves of dinosaur, vehicle and bus, instead of working them out at each expansion, cut search time a further 11% on top of the heap (39% with both) on a 192-cell stress map. Routing is only about 0.04% of a real tick, and the masks must be kept right through every map edit (gates, track, roads, bridges, walkability, fences: the 3 x 3 neighborhood of a changed cell, both ends of an edge, a rebuild on bulk changes; `pell-lab/README.md` lists them), so measure first: route time on the showcase with edits during play (`--nativetest`, a live run, the stress mix), threads on and off. Land only if the real park shows a clear gain worth that upkeep, with `TICKS` and route fingerprints identical and a test that edits the map and checks every mask against a fresh one. Otherwise write the figures in `docs/perf/zig-todo.md` and close it. Files: `native/src/route.zig`, `map.zig`, `map_kernel.zig` and the map's writers. Coordinator review from the diffs (native).
-
-### item-39 · port the swimming water survey to Zig
-State: done 2026-12-15 (last work commit 81b1cc10) · Codex@cloud-35d9
-
-Matt requested another Zig port. Move the WaterHabitat.survey flood and enclosed island checks (docs/perf/animals.md) into AnimalKernel. Keep the shared cache and first-parent order. Compare the GDScript reference on park and reserve, measure cold surveys, check TICKS and rows, import, quick, animal and swim tests and full suite. Handoff: `docs/handoffs/zig-pools.md`.

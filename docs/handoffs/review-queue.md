@@ -20,3 +20,8 @@ Codex@dellpc · 2026-12-15 · Completed work awaiting review. Each range selects
 | pool-4 | UI rebuild spikes | `cd181952^..cd181952`, `0f222e40^..0f222e40`, `7390be84^..7390be84` | Shared exhibit scans preserve sight order and marks when computing arrivals. |
 | item-20 | Guest decisions on busy ticks | `9260f7f^..9260f7f` | Retry order, random draws and changed spending. |
 | item-22 | Vehicle frame callbacks | `972e3822^..972e3822` | Fleet processing while paused, seating previews and parked reload. |
+| item-14 | Dinosaur posing in Zig | `1f7c8c1f^..1f7c8c1f`, `8f31af78^..8f31af78` | PoseKernel 1 bindings, clocks, interpolation and transform parity. |
+| item-39 | Swimming water in Zig | `c84d58e6^..c84d58e6`, `feca277f^..feca277f` | AnimalKernel 13 flood, first parents, island rejection and cache reuse. |
+| grok-30 | Reserve stepping | `5f3d5683^..5f3d5683` | Decision cadence, movement lease, owner distance and preset parity. |
+| grok-30 | Open bugs | `fcafe6eb^..fcafe6eb`, `5f3d5683^..5f3d5683`, `fea5cdd0^..fea5cdd0`, `50364462^..50364462` | Shared summary of feeder, schedule and vehicle rows. Review each diff once. |
+| item-26 / item-37 | Vehicles driving through people and buildings | `fea5cdd0^..fea5cdd0`, `50364462^..50364462`, `c37cd8c0^..c37cd8c0`, `2ae41773^..2ae41773` | Stopping, parking, off-road weights, camera clearance, GuestKernel 6 traffic grid and wait reset. Walls remain in item-36. |
