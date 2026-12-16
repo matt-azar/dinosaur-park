@@ -120,7 +120,12 @@ Hints for `Suits:` and for the items you add, not assignments. The coordinator r
 
 ## Backlog
 
-Ranked, top first (coordinator, 2026-12-15 19:00 UTC). Ids `item-N` and the older `pool-N` are all one list. Through December 16 the highest issued IDs were `item-72` and `pool-8`. Completed work is indexed in the [area docs](README.md).
+Ranked, top first (coordinator, 2026-12-15 19:00 UTC). Ids `item-N` and the older `pool-N` are all one list. Through December 16 the highest issued IDs were `item-73` and `pool-8`. Completed work is indexed in the [area docs](README.md).
+
+### item-73 · Zig staff and vehicle simulation
+State: claimed 2026-12-16 · Codex@cloud-6d6f
+
+Matt requested step 9 of the standalone engine work on December 16. Run staff and vehicle controllers in standalone parks. Cover work allocation and shifts, service and treatment, routing, dispatch, transport, passengers and tours. Exercise lifecycle, costs, disruptions and deterministic resume. Run standalone and game regression checks. Start in `engine/{staff*,vehicle*,operation*,traffic*,dispatch*,transport*,tour*,bus*,visitor*,guest*,economy*,finance*,building*,construction*,edit*,dino*,stock*,routes*,main,catalog,simulation,format,command*,event*,save*,population*,entities*,island*,view*}.zig`, `engine/{viewer,examples,data}/`, `engine/{operations,staff,vehicles,visitors,economy,construction,commands,check,view}.sh`, `engine/README.md`, `docs/zig-engine.md`. Handoff in `docs/handoffs/engine-operations.md`.
 
 ### item-72 · Zig guest decision making
 State: done 2026-12-16 (last work commit 2c049a2b) · Codex@cloud-6d6f

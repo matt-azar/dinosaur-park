@@ -10,3 +10,4 @@ Who is working on what, so two agents never edit the same files at once. Every a
 Line format: `- YYYY-MM-DD · name · item and area · files · handoff`
 
 ## Claimed
+- 2026-12-16 · Codex@cloud-6d6f · item-73 Zig staff and vehicle simulation · `engine/{staff*,vehicle*,operation*,traffic*,dispatch*,transport*,tour*,bus*,visitor*,guest*,economy*,finance*,building*,construction*,edit*,dino*,stock*,routes*,main,catalog,simulation,format,command*,event*,save*,population*,entities*,island*,view*}.zig`, `engine/{viewer,examples,data}/`, `engine/{operations,staff,vehicles,visitors,economy,construction,commands,check,view}.sh`, `engine/README.md`, `docs/zig-engine.md` · `docs/handoffs/engine-operations.md`
