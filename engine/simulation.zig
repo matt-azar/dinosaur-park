@@ -1,0 +1,119 @@
+//! One running park. The executable and viewer share the same ticks and saves.
+//! A capture owns its input bytes for the lifetime of the simulation.
+const std = @import("std");
+const park = @import("park");
+const format = @import("format.zig");
+const world = @import("world.zig");
+const clock = @import("clock.zig");
+const guests = @import("guests.zig");
+const walks = @import("guest_routes.zig");
+const Population = @import("population.zig").Population;
+const behavior = @import("behavior.zig");
+const Scenery = @import("viewer/scenery.zig").Scenery;
+const save = @import("save.zig");
+const Allocator = std.mem.Allocator;
+const Sha256 = std.crypto.hash.sha2.Sha256;
+
+/// Each host calls park.world.shutdown() after its last simulation and search.
+pub fn loadMap(input: format.Capture, alloc: Allocator) !void {
+    const w = park.world.get();
+    w.seed = input.seed;
+    w.tick = input.tick;
+    try world.load(&w.map, input.map, alloc);
+}
+
+pub const Simulation = struct {
+    input: format.Capture,
+    time: clock.Clock,
+    visitors: guests.GuestBatch,
+    population: ?Population,
+    scenery: Scenery,
+    dinosaur_stats: behavior.Stats = .{},
+    guest_routes: u64 = 0,
+
+    pub fn init(input: format.Capture, alloc: Allocator) !Simulation {
+        var visitors = if (input.kind == .save)
+            try guests.GuestBatch.restore(input.guests)
+        else
+            try guests.GuestBatch.init(input.guests);
+        errdefer visitors.deinit();
+        if (visitors.version != @as(f64, @floatFromInt(input.graph_version))) return error.InvalidGraphVersion;
+        var scenery = try Scenery.init(alloc, if (input.kind == .legacy) "\x00\x00\x00\x00" else input.scenery);
+        errdefer scenery.deinit();
+        return .{
+            .input = input,
+            .time = input.time,
+            .visitors = visitors,
+            .scenery = scenery,
+            .population = if (input.kind == .legacy) null else try Population.init(input, &visitors, alloc),
+        };
+    }
+
+    pub fn deinit(self: *Simulation) void {
+        if (self.population) |*p| p.deinit();
+        self.scenery.deinit();
+        self.visitors.deinit();
+    }
+
+    pub fn step(self: *Simulation) !void {
+        if (self.time.tick == std.math.maxInt(i64)) return error.TickOverflow;
+        const tick = try self.time.step();
+        park.world.get().tick = tick;
+        if (self.population) |*p| {
+            // The game ticks visitors first, before any of the animal decisions.
+            try p.traffic(&self.visitors);
+            var events = self.visitors.tickEvents(clock.TICK);
+            defer events.deinit();
+            self.guest_routes += walks.continueWalks(&self.visitors, events.steps.items());
+            self.dinosaur_stats.add(try behavior.step(&p.herd, tick, clock.TICK));
+            p.sync(&self.visitors);
+        } else {
+            // The original DPARK001 fixtures have only guest movement inputs.
+            self.visitors.step(clock.TICK);
+        }
+    }
+
+    pub fn frame(self: *Simulation, ns: u64) !void {
+        const due = try self.time.frame(ns);
+        for (0..due) |_| try self.step();
+    }
+
+    pub fn checkpoint(self: *Simulation, alloc: Allocator) ![]u8 {
+        const p = if (self.population) |*p| p else return error.CaptureRequired;
+        try p.validate(&self.visitors);
+        return save.encode(alloc, self.input, self.time, &p.registry, &self.visitors, &p.herd);
+    }
+
+    pub fn saveTo(self: *Simulation, alloc: Allocator, io: std.Io, path: []const u8) !void {
+        const bytes = try self.checkpoint(alloc);
+        defer alloc.free(bytes);
+        try save.create(.cwd(), io, path, bytes);
+    }
+
+    /// Compare simulation state at the same tick even if the host is paused
+    /// or delivering frames at a different speed. The save digest also covers
+    /// the frame accumulator, speed and pause flag.
+    pub fn digest(self: *Simulation, alloc: Allocator) ![32]u8 {
+        var output: [32]u8 = undefined;
+        if (self.population == null) {
+            var bytes = std.Io.Writer.Allocating.init(alloc);
+            defer bytes.deinit();
+            try self.visitors.writeState(&bytes.writer);
+            Sha256.hash(bytes.written(), &output, .{});
+            return output;
+        }
+        const bytes = try self.checkpoint(alloc);
+        defer alloc.free(bytes);
+        const snapshot = try format.Capture.parse(bytes);
+        var hash = Sha256.init(.{});
+        hash.update(bytes[0..32]);
+        for ([_][]const u8{ snapshot.map, snapshot.scenery, snapshot.entities, snapshot.guests, snapshot.dinos }) |section| {
+            var size: [4]u8 = undefined;
+            std.mem.writeInt(u32, &size, @intCast(section.len), .little);
+            hash.update(&size);
+            hash.update(section);
+        }
+        hash.final(&output);
+        return output;
+    }
+};

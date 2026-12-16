@@ -1,21 +1,34 @@
-//! Headless Dinosaur Park. Each invocation owns a single park from load to shutdown.
+//! Headless Dinosaur Park. A process owns one park from load to shutdown.
 const std = @import("std");
 const park = @import("park");
 const format = @import("format.zig");
-const world = @import("world.zig");
 const routes = @import("routes.zig");
 const guests = @import("guests.zig");
-const clock = @import("clock.zig");
+const dinos = @import("dinos.zig");
+const entities = @import("entities.zig");
+const sim = @import("simulation.zig");
+const Simulation = sim.Simulation;
+const Writer = std.Io.Writer;
 
 const usage =
     \\park verify FILE
     \\park ground FILE X_METERS Z_METERS
     \\park route FILE dinosaur|vehicle|bus FROM_CELL TO_CELL [WEIGHT]
-    \\park run FILE TICKS
-    \\park pace FILE FPS SECONDS SPEED
+    \\park run FILE TICKS [--save NEW_FILE]
+    \\park pace FILE FPS SECONDS SPEED [--save NEW_FILE]
+    \\park inspect FILE [guest|dinosaur|staff|vehicle SLOT]
+    \\park remove FILE KIND SLOT GENERATION --save NEW_FILE
+    \\Options after arguments: --threads N, --stats
     \\
 ;
-const Command = enum { verify, ground, route, run, pace };
+const Command = enum { verify, ground, route, run, pace, inspect, remove };
+const Args = []const [:0]const u8;
+const Options = struct {
+    args: Args,
+    dest: ?[]const u8 = null,
+    threads: usize = 1,
+    stats: bool = false,
+};
 
 fn int(comptime T: type, str: []const u8) !T {
     return std.fmt.parseInt(T, str, 10) catch error.InvalidArguments;
@@ -27,63 +40,120 @@ fn coord(str: []const u8) !f64 {
     return v;
 }
 
-fn simulate(capture: format.Capture, cmd: Command, args: []const [:0]const u8, alloc: std.mem.Allocator, out: *std.Io.Writer) !void {
-    var batch = try guests.GuestBatch.init(capture.guests);
-    defer batch.deinit();
-    if (batch.version != @as(f64, @floatFromInt(capture.graph_version))) return error.InvalidGraphVersion;
-    var time: clock.Clock = .{ .tick = capture.tick };
-    const exact = cmd == .run;
-    const fps = if (exact) 1 else try int(u32, args[0]);
-    if (fps == 0 or fps > 1000) return error.InvalidArguments;
-    const count = if (exact) try int(u32, args[0]) else @as(u64, fps) * try int(u32, args[1]);
-    if (!exact) try time.setSpeed(try int(u8, args[2]));
-    var previous: u64 = 0;
-    for (0..count) |i| {
-        var due: u8 = 1;
-        if (!exact) {
-            // Cumulative frame times preserve the fractional nanoseconds.
-            const now: u64 = @intCast((@as(u128, i + 1) * std.time.ns_per_s + fps - 1) / fps);
-            due = try time.frame(now - previous);
-            previous = now;
+fn options(cmd: Command, args: Args) !Options {
+    var pos: usize = 0;
+    while (pos < args.len and !std.mem.startsWith(u8, args[pos], "--")) pos += 1;
+    const valid = switch (cmd) {
+        .verify => pos == 0,
+        .ground => pos == 2,
+        .route => pos == 3 or pos == 4,
+        .run => pos == 1,
+        .pace, .remove => pos == 3,
+        .inspect => pos == 0 or pos == 2,
+    };
+    if (!valid) return error.InvalidArguments;
+    var opts = Options{ .args = args[0..pos] };
+    var threads_set = false;
+    while (pos < args.len) {
+        const name = args[pos];
+        pos += 1;
+        if (std.mem.eql(u8, name, "--stats") and !opts.stats) {
+            opts.stats = true;
+            continue;
         }
-        for (0..due) |_| {
-            park.world.get().tick = try time.step();
-            batch.step(clock.TICK);
-        }
+        if (pos >= args.len or args[pos].len == 0 or std.mem.startsWith(u8, args[pos], "--")) return error.InvalidArguments;
+        if (std.mem.eql(u8, name, "--threads") and !threads_set) {
+            opts.threads = try int(usize, args[pos]);
+            if (opts.threads == 0 or opts.threads > park.jobs.MOST) return error.InvalidThreadCount;
+            threads_set = true;
+        } else if (std.mem.eql(u8, name, "--save") and opts.dest == null and (cmd == .run or cmd == .pace or cmd == .remove)) {
+            opts.dest = args[pos];
+        } else return error.InvalidArguments;
+        pos += 1;
     }
-    var state = std.Io.Writer.Allocating.init(alloc);
-    defer state.deinit();
-    try batch.writeState(&state.writer);
-    var digest: [32]u8 = undefined;
-    std.crypto.hash.sha2.Sha256.hash(state.written(), &digest, .{});
-    try out.print("RUN tick={d} steps={d} phase={d} guests={d} sha256={x}\n", .{
-        time.tick, time.tick - capture.tick, time.phase, batch.kernel.table.used, &digest,
+    if (cmd == .remove and opts.dest == null) return error.InvalidArguments;
+    return opts;
+}
+
+fn advance(s: *Simulation, cmd: Command, args: Args) !void {
+    if (cmd == .run) {
+        for (0..try int(u32, args[0])) |_| try s.step();
+        return;
+    }
+    const fps = try int(u32, args[0]);
+    if (fps == 0 or fps > 1000) return error.InvalidArguments;
+    const frames = @as(u64, fps) * try int(u32, args[1]);
+    try s.time.setSpeed(try int(u8, args[2]));
+    var previous: u64 = 0;
+    for (0..frames) |i| {
+        // Differences of cumulative timestamps avoid rounding every frame up.
+        const now: u64 = @intCast((@as(u128, i + 1) * std.time.ns_per_s + fps - 1) / fps);
+        try s.frame(now - previous);
+        previous = now;
+    }
+}
+
+fn report(s: *Simulation, out: *Writer, alloc: std.mem.Allocator) !void {
+    try out.print("RUN tick={d} steps={d} phase={d} guests={d}", .{
+        s.time.tick, s.time.tick - s.input.tick, s.time.phase, s.visitors.kernel.table.used,
+    });
+    if (s.population) |*p| try out.print(" dinosaurs={d} staff={d} vehicles={d}", .{
+        p.registry.count(.dinosaur), p.registry.count(.staff), p.registry.count(.vehicle),
+    });
+    try out.print(" sha256={x}\n", .{try s.digest(alloc)});
+}
+
+fn verify(input: format.Capture, out: *Writer, alloc: std.mem.Allocator) !void {
+    const m = &park.world.get().map;
+    try routes.verify(m, input.routes, alloc);
+    const g = try guests.verify(input.guests, input.graph_version);
+    if (input.kind == .capture) {
+        const a = try dinos.verify(input.dinos, input.tick);
+        var s = try Simulation.init(input, alloc);
+        defer s.deinit();
+        const r = &s.population.?.registry;
+        try out.print("HERD dinosaurs={d} feeders={d} moved={d} due={d} events={d} turns={d} bit_differences={d}\n", .{
+            a.rows, a.feeders, a.moved, a.due, a.events, a.turning, a.bit_differences,
+        });
+        try out.print("WORLD staff={d} vehicles={d} scenery={d}\n", .{ r.count(.staff), r.count(.vehicle), s.scenery.rows.len });
+    }
+    try out.print("PASS map={d} routes={d} ticks={d} guests={d} vehicles={d} moved={d} followers={d} separated={d} waypoints={d} needs={d} events={d} bit_differences={d}\n", .{
+        m.n, std.mem.readInt(u32, input.routes[0..4], .little), g.ticks, g.rows, g.vehicles, g.moved, g.followers, g.separated, g.advanced, g.needs, g.events, g.bit_differences,
     });
 }
 
-fn run(init: std.process.Init, out: *std.Io.Writer) !void {
+fn resident(s: *Simulation, cmd: Command, args: Args, out: *Writer) !void {
+    const p = if (s.population) |*p| p else return error.CaptureRequired;
+    const reg = &p.registry;
+    const kind = std.meta.stringToEnum(entities.Kind, args[0]) orelse return error.InvalidArguments;
+    const h = reg.handle(kind, try int(u32, args[1])) orelse return error.NoSuchEntity;
+    if (cmd == .remove) {
+        if (h.generation != try int(u32, args[2]) or !try p.remove(&s.visitors, h)) return error.StaleHandle;
+        return;
+    }
+    const e = reg.get(h).?;
+    try out.print("ENTITY kind={s} slot={d} generation={d} number={d} role={s} x={d} y={d} z={d} vx={d} vz={d} visible={}\n", .{
+        @tagName(h.kind), h.index, h.generation, e.number, @tagName(e.role), e.x, e.y, e.z, e.vx, e.vz, e.visible,
+    });
+}
+
+fn run(init: std.process.Init, out: *Writer) !void {
     const args = try init.minimal.args.toSlice(init.arena.allocator());
     if (args.len == 2 and std.mem.eql(u8, args[1], "--help")) return out.writeAll(usage);
     if (args.len < 3) return error.InvalidArguments;
     const cmd = std.meta.stringToEnum(Command, args[1]) orelse return error.InvalidArguments;
-    const rest = args[3..];
-    const length_ok = switch (cmd) {
-        .verify => rest.len == 0,
-        .ground => rest.len == 2,
-        .route => rest.len == 3 or rest.len == 4,
-        .run => rest.len == 1,
-        .pace => rest.len == 3,
-    };
-    if (!length_ok) return error.InvalidArguments;
+    const opts = try options(cmd, args[3..]);
+    const rest = opts.args;
     const bytes = try std.Io.Dir.cwd().readFileAlloc(init.io, args[2], init.gpa, .limited(format.max_bytes));
     defer init.gpa.free(bytes);
-    const capture = try format.Capture.parse(bytes);
-    const simulation = park.world.get();
+    const input = try format.Capture.parse(bytes);
+    if (input.kind == .legacy and opts.dest != null) return error.CaptureRequired;
     defer park.world.shutdown();
-    simulation.seed = capture.seed;
-    simulation.tick = capture.tick;
-    const m = &simulation.map;
-    try world.load(m, capture.map, init.gpa);
+    try sim.loadMap(input, init.gpa);
+    if (@hasDecl(park.jobs, "start")) {
+        try park.jobs.start(init.io, opts.threads);
+    } else if (opts.threads != 1) return error.ThreadsUnavailable;
+    const m = &park.world.get().map;
     switch (cmd) {
         .ground => {
             const x = try coord(rest[0]);
@@ -102,17 +172,40 @@ fn run(init: std.process.Init, out: *std.Io.Writer) !void {
             for (path) |id| try out.print(" {d}", .{id});
             try out.writeByte('\n');
         },
-        .verify => {
-            try routes.verify(m, capture.routes, init.gpa);
-            const g = try guests.verify(capture.guests, capture.graph_version);
-            try out.print("PASS map={d} routes={d} ticks={d} guests={d} vehicles={d} moved={d} followers={d} separated={d} waypoints={d} needs={d} events={d} bit_differences={d}\n", .{
-                m.n,      std.mem.readInt(u32, capture.routes[0..4], .little), g.ticks,     g.rows,     g.vehicles,
-                g.moved,  g.followers,                                         g.separated, g.advanced, g.needs,
-                g.events, g.bit_differences,
-            });
+        .verify, .run, .pace, .inspect, .remove => {
+            if (cmd == .verify and input.kind != .save) {
+                try verify(input, out, init.gpa);
+            } else {
+                var s = try Simulation.init(input, init.gpa);
+                defer s.deinit();
+                switch (cmd) {
+                    .run, .pace => try advance(&s, cmd, rest),
+                    .inspect, .remove => if (rest.len != 0) try resident(&s, cmd, rest, out),
+                    .verify => {
+                        const again = try s.checkpoint(init.gpa);
+                        defer init.gpa.free(again);
+                        if (!std.mem.eql(u8, bytes, again)) return error.CheckpointMismatch;
+                        try out.writeAll("PASS checkpoint round trip\n");
+                    },
+                    else => unreachable,
+                }
+                if (opts.dest) |path| try s.saveTo(init.gpa, init.io, path);
+                if (cmd == .inspect) try out.print("PARK source={s} cells={d} seed={d} speed={d} paused={} scenery={d}\n", .{
+                    @tagName(input.kind), m.n, input.seed, s.time.speed, s.time.paused, s.scenery.rows.len,
+                });
+                try report(&s, out, init.gpa);
+                if (opts.stats) {
+                    const a = &s.dinosaur_stats;
+                    try out.print("ACTIVITY guest_routes={d} decisions={d} dinosaur_routes={d} meals={d} drinks={d} rests={d} blocked={d} deaths={d}\n", .{
+                        s.guest_routes, a.decisions, a.routes, a.meals, a.drinks, a.rests, a.blocked, a.deaths,
+                    });
+                }
+            }
         },
-        .run, .pace => try simulate(capture, cmd, rest, init.gpa, out),
     }
+    if (opts.stats) try out.print("JOBS threads={d} caller_chunks={d} worker_chunks={d}\n", .{
+        park.jobs.threads, park.jobs.chunks_caller, park.jobs.chunks_helpers.load(.monotonic),
+    });
 }
 
 pub fn main(init: std.process.Init) u8 {
@@ -132,8 +225,15 @@ pub fn main(init: std.process.Init) u8 {
 
 test {
     _ = format;
-    _ = world;
+    _ = @import("world.zig");
     _ = routes;
     _ = guests;
+    _ = dinos;
+    _ = entities;
+    _ = @import("population.zig");
+    _ = @import("guest_routes.zig");
+    _ = @import("behavior.zig");
+    _ = @import("save.zig");
+    _ = @import("viewer/scenery.zig");
     _ = @import("clock_test.zig");
 }
