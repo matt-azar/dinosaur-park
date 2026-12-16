@@ -180,7 +180,7 @@ State: done 2026-12-16 (last work commit bef05d9) · Codex@dellpc
 Build a slot service around engine/save.zig. Cover the saves row of the inventory, atomic replacement, duplicate names, corrupt inputs and restart. Prove a generated park and continued visitor itinerary survive. Record in engine-slots.md. See [the feature inventory](../engine-parity.md).
 
 ### item-77 · engine: rendering and lighting
-State: open (carry on from [engine-rendering.md](engine-rendering.md))
+State: claimed 2026-12-16 · Codex@dellpc
 Suits: Codex
 Needs: gpu (for the frame-rate checks; the work itself runs in the cloud)
 
