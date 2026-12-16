@@ -62,6 +62,7 @@ pub fn aboard(s: *Simulation, p: *const Party, h: records.Handle) bool {
 pub fn canBoard(s: *Simulation, lot: u32, n: u8) bool {
     const controller = s.ops.at(lot, 0) orelse return false;
     const d = &controller.duty;
+    if (@import("staff_shifts.zig").reliefDue(s, controller)) return false;
     return d.post.role == .tour and d.base >= 0 and (d.phase == .idle or d.phase == .boarding) and d.seats + n <= 6;
 }
 

@@ -113,7 +113,10 @@ pub fn before(s: *Simulation) !void {
     try s.visits.graph.ensure(s.allocator, &park.world.get().map, s.input.graph_version);
     try @import("bus_service.zig").tick(s);
     for (s.ops.actors.items) |*actor| {
-        if (actor.duty.post.role == .bus) try @import("bus_driver.zig").tick(s, actor, false);
+        const shifts = @import("staff_shifts.zig");
+        if (actor.duty.post.rotates()) try shifts.tick(s, actor);
+        if (actor.duty.person.kind == .staff) try @import("staff_duties.zig").tick(s, actor);
+        if (actor.duty.post.role == .bus) try @import("bus_driver.zig").tick(s, actor, shifts.reliefDue(s, actor));
         if (actor.duty.post.role == .tour) try @import("vehicle_travel.zig").tour(s, actor);
     }
 }

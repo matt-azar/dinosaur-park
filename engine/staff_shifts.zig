@@ -1,0 +1,446 @@
+//! Shift changes leave a worker's registry handle and assignment intact.
+//! An incoming worker walks or takes a bus to the post. At handover the
+//! old worker gets a separate generation-checked handle for the trip home.
+const std = @import("std");
+const park = @import("park");
+const records = @import("operation_records.zig");
+const posts = @import("staff_posts.zig");
+const roster = @import("staff_roster.zig");
+const walk = @import("staff_walk.zig");
+const bus = @import("bus_service.zig");
+const Simulation = @import("simulation.zig").Simulation;
+const Entity = @import("entities.zig").Entity;
+const Actor = records.Actor;
+const Duty = records.Duty;
+const HZ = @import("clock.zig").HZ;
+const speed = 1.8; // Commuter.WALK, meters per game second
+
+fn inTransit(s: *const Simulation, person: records.Handle) bool {
+    for (s.ops.rides.items) |trip| {
+        if (trip.commuter) |h| if (h.eql(person)) return true;
+    }
+    return false;
+}
+
+/// Drivers finish the current trip before relief. A bus taking its own
+/// relief to work must reach the drop-off before it can return to base.
+pub fn reliefDue(s: *const Simulation, a: *const Actor) bool {
+    const change = a.duty.change orelse return false;
+    return change.coming and s.time.tick >= a.duty.next_shift and !inTransit(s, change.person);
+}
+
+fn home(s: *const Simulation, d: *const Duty) i32 {
+    const at = roster.door(s, d.post.home);
+    if (at >= 0 or d.post.home != 0) return at;
+    const m = &park.world.get().map;
+    const landing = @import("island.zig").landingCell(@intCast(m.n));
+    return walk.access(m, @intCast(landing), 8);
+}
+
+fn workplace(s: *Simulation, d: *const Duty) i32 {
+    if (d.person.kind == .vehicle) return roster.door(s, d.post.lot);
+    const employee = s.population.?.registry.get(d.person).?;
+    return if (employee.visible) walk.cell(&park.world.get().map, employee) else -1;
+}
+
+fn distanceSquared(x: f64, z: f64) f64 {
+    return x * x + z * z;
+}
+
+fn departing(s: *Simulation, d: *const Duty, day: u64) bool {
+    const now = s.time.tick;
+    if (now >= d.next_shift) return true;
+    // Stagger travel estimates over half a second. Nobody needs a door
+    // search outside the 20% lead window.
+    const offset = (@as(u64, d.post.lot) * 3 + d.post.slot) % 8;
+    if (d.next_shift - now > day / 5 or now % 8 != offset) return false;
+    const from = home(s, d);
+    const to = workplace(s, d);
+    if (from < 0 or to < 0) return false;
+    const m = &park.world.get().map;
+    const bed = walk.center(m, from);
+    const post = walk.center(m, to);
+    const meters = @sqrt(distanceSquared(post.x - bed.x, post.z - bed.z));
+    const lead: u64 = @intFromFloat(@ceil(meters * 1.4 * HZ / speed));
+    return now >= d.post.departure(d.next_shift, day, lead);
+}
+
+fn start(s: *Simulation, a: *Actor, h: records.Handle, coming: bool) void {
+    const d = &a.duty;
+    const now = s.time.tick;
+    a.commute.finish();
+    d.change = .{ .person = h, .coming = coming, .started = now, .target = if (coming) workplace(s, d) else home(s, d) };
+    s.ops.stats.commuters +|= 1;
+    s.events.emit(.{ .kind = .commute, .tick = now, .subject = h, .value = d.post.lot, .detail = if (coming) "work" else "home" });
+}
+
+fn sendRelief(s: *Simulation, a: *Actor) !void {
+    const d = &a.duty;
+    const door = home(s, d);
+    var e = Entity{ .role = .commuter, .number = roster.number(d.post, d.shift ^ 1), .visible = door >= 0 };
+    if (door >= 0) walk.place(&e, walk.center(&park.world.get().map, door));
+    const h = try s.population.?.registry.create(.staff, e);
+    start(s, a, h, true);
+}
+
+// Retarget a moving walker every two seconds. An edit invalidates the
+// previous route immediately. Staff never jump a gap between paths.
+fn travel(s: *Simulation, a: *Actor, runner: *Entity) !bool {
+    const d = &a.duty;
+    const c = &d.change.?;
+    const m = &park.world.get().map;
+    const now = s.time.tick;
+    const changed = c.version != s.input.graph_version;
+    const first = c.next_attempt == 0;
+    if (changed or now >= c.next_attempt) {
+        const target = if (c.coming) workplace(s, d) else home(s, d);
+        const moved = c.target != target;
+        c.target = target;
+        c.version = s.input.graph_version;
+        c.next_attempt = now + 2 * HZ;
+        if (changed or moved) a.commute.finish();
+        if (!runner.visible and c.coming) {
+            const at = home(s, d);
+            if (at >= 0) {
+                walk.place(runner, walk.center(m, at));
+                runner.visible = true;
+            }
+        }
+        if (runner.visible and target >= 0 and a.commute.done()) {
+            const from = walk.cell(m, runner);
+            const graph = &s.visits.graph;
+            graph.search(from, .staff);
+            const length = graph.distance(target);
+            // Ask once per departure. On alighting the bus supplies the
+            // last walk. A timeout cannot immediately put us back in line.
+            if (first and (length == null or length.? > 45) and try bus.takeStaff(s, a, target)) return true;
+            if (length != null) _ = try a.commute.plan(s.allocator, graph, from, target);
+        }
+    }
+    if (!a.commute.done()) {
+        _ = a.commute.advance(m, runner, speed);
+    } else walk.halt(runner);
+    return false;
+}
+
+fn nearWorker(s: *Simulation, runner: *const Entity, employee: *const Entity) bool {
+    if (!runner.visible or !employee.visible or distanceSquared(runner.x - employee.x, runner.z - employee.z) > 9) return false;
+    const m = &park.world.get().map;
+    const from = walk.cell(m, runner);
+    const to = walk.cell(m, employee);
+    if (from < 0 or to < 0) return false;
+    if (from == to) return true;
+    // A nearby worker across a fence or canal is still out of reach.
+    const graph = &s.visits.graph;
+    graph.search(from, .staff);
+    return graph.distance(to) == 1;
+}
+
+fn atBase(d: *const Duty, e: *const Entity) bool {
+    if (d.phase != .idle or d.occupied()) return false;
+    if (d.base < 0) return !e.visible;
+    const at = walk.center(&park.world.get().map, d.base);
+    return distanceSquared(at.x - e.x, at.z - e.z) <= 9;
+}
+
+fn arrived(a: *const Actor, e: *const Entity) bool {
+    const c = a.duty.change.?;
+    return e.visible and c.target >= 0 and a.commute.done() and walk.cell(&park.world.get().map, e) == c.target;
+}
+
+fn retire(s: *Simulation, a: *Actor) void {
+    const h = a.duty.change.?.person;
+    const removed = s.population.?.registry.remove(h);
+    std.debug.assert(removed);
+    a.duty.change = null;
+    a.commute.finish();
+}
+
+fn handover(s: *Simulation, a: *Actor, late: bool, day: u64) !void {
+    const d = &a.duty;
+    const now = s.time.tick;
+    const reg = &s.population.?.registry;
+    // Copy coordinates before touching the staff pool. Creating the next
+    // commuter can move both of the old rows.
+    const from = if (!late and d.person.kind == .staff) d.person else d.change.?.person;
+    const at = reg.get(from).?.*;
+    const going = try reg.create(.staff, .{
+        .role = .commuter,
+        .number = roster.number(d.post, d.shift),
+        .x = at.x,
+        .y = at.y,
+        .z = at.z,
+        .visible = at.visible,
+    });
+    retire(s, a);
+    d.shift ^= 1;
+    reg.get(d.person).?.number = roster.number(d.post, d.shift);
+    d.next_shift = d.post.nextChange(now, day);
+    // A lengthy trip may have spanned a scheduled handover.
+    if (d.post.shiftAt(d.next_shift, day) == d.shift) d.next_shift = d.post.nextChange(d.next_shift, day);
+    s.ops.stats.changes +|= 1;
+    if (late) s.ops.stats.late +|= 1;
+    s.events.emit(.{ .kind = .handover, .tick = now, .subject = d.person, .value = d.post.lot, .detail = if (late) "late" else @tagName(d.post.role) });
+    start(s, a, going, false);
+}
+
+pub fn tick(s: *Simulation, a: *Actor) !void {
+    const d = &a.duty;
+    if (!d.post.rotates()) return;
+    const now = s.time.tick;
+    const day = @import("economy.zig").dayTicks(s.catalog.?.data());
+    if (d.change == null) {
+        if (!departing(s, d, day)) return;
+        try sendRelief(s, a);
+    }
+    var c = &d.change.?;
+    if (inTransit(s, c.person)) return;
+    const reg = &s.population.?.registry;
+    const runner = reg.get(c.person) orelse return error.MissingEmployee;
+    // If the outgoing worker is still on foot by the next change, turn
+    // them around. An active bus trip is always completed first.
+    if (!c.coming and departing(s, d, day)) {
+        start(s, a, c.person, true);
+        c = &d.change.?;
+    }
+    if (try travel(s, a, runner)) return;
+    if (!c.coming) {
+        const stranded = a.commute.done() and now - c.started >= posts.patience_ticks;
+        if (arrived(a, runner) or stranded or !runner.visible) retire(s, a);
+        return;
+    }
+    if (now < d.next_shift) return;
+    const employee = reg.get(d.person) orelse return error.MissingEmployee;
+    if (d.person.kind == .vehicle and !atBase(d, employee)) return;
+    const met = if (d.person.kind == .vehicle) arrived(a, runner) else nearWorker(s, runner, employee);
+    if (met or now - d.next_shift >= posts.patience_ticks) try handover(s, a, !met, day);
+}
+
+const t = std.testing;
+const Fixture = struct {
+    bytes: []u8,
+    s: Simulation,
+    const due = 1600;
+    const gap = 28 * 128 + 63;
+    const Home = enum { mainland, lodge, hotel };
+    fn init(house: Home, driver: bool) !Fixture {
+        errdefer park.world.shutdown();
+        var catalog = try @import("catalog.zig").Catalog.defaults(t.allocator);
+        defer catalog.deinit();
+        const island = try @import("island.zig").create(t.allocator, &catalog, 12345, 128);
+        errdefer t.allocator.free(island.bytes);
+        var s = try Simulation.init(try @import("format.zig").Capture.parse(island.bytes), t.allocator);
+        errdefer s.deinit();
+        const m = &park.world.get().map;
+        for (48..76) |x| _ = m.setCell(@intCast(28 * 128 + x), park.map.PATH, 0, 0, 0, false);
+        m.gate[0] = 28 * 128 + 50;
+        const data = s.catalog.?.data();
+        const idx = @import("building_records.zig").typeIndex;
+        _ = try s.buildings.add(s.allocator, data, try idx(data, if (driver) "security_post" else "cleaning_hut"), .{ .x = 72, .z = 26 }, 0);
+        if (house != .mainland) {
+            const type_id = try idx(data, if (house == .lodge) "staff_lodge" else "resort");
+            _ = try s.buildings.add(s.allocator, data, type_id, .{ .x = 50, .z = if (house == .lodge) 24 else 22 }, 0);
+        }
+        s.time.tick = 1000;
+        s.ops.vacancies.set(.cleaning, 1);
+        try roster.synchronize(&s);
+        try s.visits.graph.ensure(s.allocator, m, s.input.graph_version);
+        const actor = s.ops.at(1, if (driver) 2 else 0).?;
+        actor.duty.next_shift = due;
+        try t.expect(actor.duty.base >= 0);
+        try t.expect(home(&s, &actor.duty) >= 0 and home(&s, &actor.duty) < gap);
+        try t.expectEqual(if (house == .mainland) @as(u32, 0) else 2, actor.duty.post.home);
+        return .{ .s = s, .bytes = island.bytes };
+    }
+    fn deinit(self: *Fixture) void {
+        self.s.deinit();
+        park.world.shutdown();
+        t.allocator.free(self.bytes);
+    }
+    fn run(self: *Fixture, to: u64) !void {
+        const s = &self.s;
+        const active = &s.ops.actors.items[s.ops.actors.items.len - 1];
+        while (s.time.tick < to) {
+            s.time.tick += 1;
+            try tick(s, active);
+        }
+    }
+    fn cut(self: *Fixture, blocked: bool) !void {
+        const s = &self.s;
+        const m = &park.world.get().map;
+        _ = m.setCell(gap, if (blocked) 0 else park.map.PATH, 0, 0, 0, false);
+        s.input.graph_version += 1;
+        try s.visits.graph.ensure(s.allocator, m, s.input.graph_version);
+    }
+};
+
+test "an incoming worker resumes mid-leg and the old worker returns on a separate handle" {
+    var f = try Fixture.init(.lodge, false);
+    defer f.deinit();
+    const s = &f.s;
+    const reg = &s.population.?.registry;
+    const first = s.ops.at(1, 0).?;
+    const paid = first.duty.person;
+    const number = reg.get(paid).?.number;
+    try f.run(1260);
+    const incoming = first.duty.change.?.person;
+    try t.expect(first.duty.change.?.coming and first.commute.cursor > 0 and !first.commute.done());
+    try t.expectEqual(2, reg.count(.staff));
+    var office = std.Io.Writer.Allocating.init(t.allocator);
+    defer office.deinit();
+    var people = std.Io.Writer.Allocating.init(t.allocator);
+    defer people.deinit();
+    try s.ops.writeState(&office.writer);
+    try reg.writeState(&people.writer);
+
+    try f.run(Fixture.due);
+    try t.expect(!reg.contains(incoming));
+    try t.expect(first.duty.person.eql(paid));
+    try t.expect(reg.get(paid).?.number != number);
+    try t.expectEqual(.commuter, reg.get(first.duty.change.?.person).?.role);
+    try t.expectEqual(number, reg.get(first.duty.change.?.person).?.number);
+    try t.expect(!first.duty.change.?.coming);
+    try f.run(2140);
+    try t.expect(first.duty.change == null);
+    try t.expectEqual(1, reg.count(.staff));
+    try t.expectEqual(1, s.ops.stats.changes);
+    try t.expectEqual(0, s.ops.stats.late);
+    try t.expectEqual(2, s.ops.stats.commuters);
+    var expected = std.Io.Writer.Allocating.init(t.allocator);
+    defer expected.deinit();
+    try s.ops.writeState(&expected.writer);
+    try reg.writeState(&expected.writer);
+
+    s.time.tick = 1260;
+    reg.deinit();
+    reg.* = try @import("entities.zig").Registry.restore(people.written(), s.allocator);
+    s.ops.deinit(s.allocator);
+    s.ops = try records.Office.restore(s.allocator, office.written(), reg, &s.buildings, s.time.tick, s.input.graph_version);
+    try roster.synchronize(s);
+    try f.run(2140);
+    var replay = std.Io.Writer.Allocating.init(t.allocator);
+    defer replay.deinit();
+    try s.ops.writeState(&replay.writer);
+    try reg.writeState(&replay.writer);
+    try t.expectEqualSlices(u8, expected.written(), replay.written());
+}
+
+test "a mid-walk path cut waits for repair or records a late handover at the deadline" {
+    for ([_]bool{ true, false }) |repair| {
+        var f = try Fixture.init(.mainland, false);
+        defer f.deinit();
+        const s = &f.s;
+        const a = s.ops.at(1, 0).?;
+        const reg = &s.population.?.registry;
+        try f.run(1220);
+        const h = a.duty.change.?.person;
+        const before = reg.get(h).?.x;
+        try t.expect(walk.cell(&park.world.get().map, reg.get(h).?) < Fixture.gap);
+        try f.cut(true);
+        try f.run(Fixture.due);
+        try t.expectEqual(before, reg.get(h).?.x);
+        try t.expect(a.commute.done());
+        try t.expectEqual(0, s.ops.stats.changes);
+        if (repair) {
+            try f.cut(false);
+        } else {
+            try f.run(Fixture.due + posts.patience_ticks - 1);
+            try t.expectEqual(0, s.ops.stats.changes);
+        }
+        try f.run(Fixture.due + posts.patience_ticks);
+        try t.expectEqual(1, s.ops.stats.changes);
+        try t.expectEqual(@as(u64, @intFromBool(!repair)), s.ops.stats.late);
+        try t.expect(!reg.contains(h));
+        try f.run(Fixture.due + posts.patience_ticks + 600);
+        try t.expectEqual(1, reg.count(.staff));
+        try t.expect(a.duty.change == null);
+    }
+}
+
+test "a relief driver finishes a bus journey and waits for a free vehicle at its post" {
+    var f = try Fixture.init(.hotel, true);
+    defer f.deinit();
+    const s = &f.s;
+    const a = s.ops.at(1, 2).?;
+    const d = &a.duty;
+    const reg = &s.population.?.registry;
+    const driver = d.person;
+    try t.expectEqual(.vehicle, driver.kind);
+    try f.run(1250);
+    const relief = d.change.?.person;
+    const pos = reg.get(relief).?.*;
+    try s.ops.rides.append(s.allocator, .{ .commuter = relief, .line = 1, .board = 1, .alight = 2, .final = 2, .from = s.time.tick, .version = s.input.graph_version, .phase = .waiting });
+    try f.run(1650);
+    try t.expect(!reliefDue(s, a));
+    try t.expectEqualDeep(pos, reg.get(relief).?.*);
+    try t.expectEqual(0, s.ops.stats.changes);
+    _ = s.ops.rides.orderedRemove(0);
+    try t.expect(reliefDue(s, a));
+    d.phase = .driving;
+    d.seats = 1;
+    try f.run(2050);
+    try t.expectEqual(0, s.ops.stats.changes);
+    d.phase = .idle;
+    try f.run(2060);
+    try t.expectEqual(0, s.ops.stats.changes);
+    d.seats = 0;
+    reg.get(driver).?.x += 20;
+    try f.run(2070);
+    try t.expectEqual(0, s.ops.stats.changes);
+    walk.place(reg.get(driver).?, walk.center(&park.world.get().map, d.base));
+    try f.run(2071);
+    try t.expectEqual(1, s.ops.stats.changes);
+    try t.expect(!reg.contains(relief));
+    try t.expect(d.person.eql(driver));
+    try t.expect(!reliefDue(s, a));
+    try f.run(2580);
+    try t.expectEqual(2, reg.count(.staff)); // two guards on foot
+    try t.expectEqual(1, reg.count(.vehicle));
+    try t.expectEqual(0, s.ops.stats.late);
+}
+
+test "a moving worker can hand over en route without losing the current assignment" {
+    var f = try Fixture.init(.lodge, false);
+    defer f.deinit();
+    const s = &f.s;
+    const a = s.ops.at(1, 0).?;
+    const d = &a.duty;
+    try f.run(1260);
+    const person = d.person;
+    const cell = 28 * 128 + 53;
+    const e = s.population.?.registry.get(person).?;
+    walk.place(e, walk.center(&park.world.get().map, cell));
+    d.phase = .working;
+    d.job = .{ .task = .sweep, .cell = cell };
+    d.until = 2000;
+    try f.run(1450);
+    try t.expectEqual(cell, d.change.?.target);
+    try f.run(Fixture.due);
+    try t.expectEqual(1, s.ops.stats.changes);
+    try t.expectEqual(0, s.ops.stats.late);
+    try t.expect(d.person.eql(person));
+    try t.expectEqual(.working, d.phase);
+    try t.expectEqual(.sweep, d.job.task);
+    try t.expectEqual(2000, d.until);
+    try t.expectEqual(cell, d.job.cell);
+}
+
+test "closing a position retires the worker and the incoming rider together" {
+    var f = try Fixture.init(.lodge, false);
+    defer f.deinit();
+    const s = &f.s;
+    try f.run(1250);
+    const d = &s.ops.at(1, 0).?.duty;
+    const hired = d.person;
+    const commute = d.change.?.person;
+    try s.ops.rides.append(s.allocator, .{ .commuter = commute, .line = 1, .board = 1, .alight = 2, .final = 2, .from = s.time.tick, .version = s.input.graph_version, .phase = .waiting });
+    try roster.employ(s, .{ .role = .cleaning, .count = 0 });
+    try roster.synchronize(s);
+    const reg = &s.population.?.registry;
+    try t.expect(!reg.contains(hired) and !reg.contains(commute));
+    try t.expectEqual(0, reg.count(.staff));
+    try t.expectEqual(0, s.ops.rides.items.len);
+    try t.expectEqual(0, s.ops.actors.items.len);
+    try t.expectEqual(1, s.ops.stats.hired);
+    try t.expectEqual(1, s.ops.stats.dismissed);
+}
