@@ -10,7 +10,3 @@ Who is working on what, so two agents never edit the same files at once. Every a
 Line format: `- YYYY-MM-DD · name · item and area · files · handoff`
 
 ## Claimed
-- 2026-12-16 · Codex@cloud-6d6f · item-65 Zig asset and resource management · `engine/{resources,resource_test,pack,main,build}.zig`, `engine/{run,resources}.sh`, `engine/README.md`, `docs/zig-engine.md` · `docs/handoffs/engine-resources.md`
-- 2026-12-16 · Codex@cloud-6d6f · item-66 Zig game data and configuration · `engine/data/`, `engine/{catalog,catalog_test,main,build,pack}.zig`, `engine/{catalog,resources}.sh`, `engine/README.md`, `docs/zig-engine.md` · `docs/handoffs/engine-catalog.md`
-- 2026-12-16 · Codex@cloud-6d6f · item-67 Zig island generation · `engine/{island*,world*,main,format,simulation,save,guests,dinos,stock,catalog,view*,population}.zig`, `engine/generation/`, `engine/viewer/`, `engine/{check,island}.sh`, `engine/README.md`, `docs/zig-engine.md` · `docs/handoffs/engine-islands.md`
-- 2026-12-16 · Codex@cloud-6d6f · item-68 Zig dynamic world editing · `engine/{edit*,world*,main,format,simulation,save*,guests,guest_routes,dinos,stock,island*,population*,behavior*,routes,entities,view*}.zig`, `engine/{viewer,generation}/`, `engine/edit.sh`, `engine/README.md`, `docs/zig-engine.md`, `engine/view.sh` · `docs/handoffs/engine-edit.md`

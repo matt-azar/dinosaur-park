@@ -123,22 +123,22 @@ Hints for `Suits:` and for the items you add, not assignments. The coordinator r
 Ranked, top first (coordinator, 2026-12-15 19:00 UTC). Ids `item-N` and the older `pool-N` are all one list. Through December 16 the highest issued IDs were `item-68` and `pool-8`. Completed work is indexed in the [area docs](README.md).
 
 ### item-68 · Zig dynamic world editing
-State: claimed 2026-12-16 · Codex@cloud-6d6f
+State: done 2026-12-16 (last work commit 6e62d64f) · Codex@cloud-6d6f
 
 Matt requested step 4 of the standalone engine work on December 16. Edit terrain, paths, roads, boundaries and scenery while the standalone world is loaded. Validate operations, invalidate derived data and stale routes, and persist the changes. Test navigation, invalid inputs, graphics and save round trips. Run standalone and game regression checks. Start in `engine/{edit*,world*,main,format,simulation,save*,guests,guest_routes,dinos,stock,island*,population*,behavior*,routes,entities,view*}.zig`, `engine/{viewer,generation}/`, `engine/edit.sh`, `engine/README.md`, `docs/zig-engine.md`, `engine/view.sh`. Handoff in `docs/handoffs/engine-edit.md`.
 
 ### item-67 · Zig island generation
-State: claimed 2026-12-16 · Codex@cloud-6d6f
+State: done 2026-12-16 (last work commit 9ac79a17) · Codex@cloud-6d6f
 
 Matt requested step 3 of the standalone engine work on December 16. Generate a new island in Zig from a seed without Godot. Include terrain, water, vegetation, an accessible park site and initialized simulation state. Check different sizes and seeds, repeatability, navigation, rendering, save and resume. Run standalone and game regression checks. Start in `engine/{island*,world*,main,format,simulation,save,guests,dinos,stock,catalog,view*,population}.zig`, `engine/generation/`, `engine/viewer/`, `engine/{check,island}.sh`, `engine/README.md`, `docs/zig-engine.md`. Handoff in `docs/handoffs/engine-islands.md`.
 
 ### item-66 · Zig game data and configuration
-State: claimed 2026-12-16 · Codex@cloud-6d6f
+State: done 2026-12-16 (last work commit d6083cf3) · Codex@cloud-6d6f
 
 Matt requested step 2 of the standalone engine work on December 16. Load real game data for species, buildings, research, objectives, mode rules and park settings in Zig. Keep a reproducible connection to the game definitions, validate references, and exercise standalone lookups and the resource pack. Run standalone and game regression checks. Start in `engine/data/`, `engine/{catalog,catalog_test,main,build,pack}.zig`, `engine/{catalog,resources}.sh`, `engine/README.md`, `docs/zig-engine.md`. Handoff in `docs/handoffs/engine-catalog.md`.
 
 ### item-65 · Zig asset and resource management
-State: claimed 2026-12-16 · Codex@cloud-6d6f
+State: done 2026-12-16 (last work commit abe2b288) · Codex@cloud-6d6f
 
 Matt requested step 1 of the standalone engine work on December 16. Add an owned resource store for standalone Zig with stable logical names, typed access, deterministic pack building, verification, safe lifetime and cache reuse. Exercise real game resources through the CLI without Godot. Check corruption, names, missing resources, loading and cleanup. Run standalone and game regression checks. Start in `engine/{resources,resource_test,pack,main,build}.zig`, `engine/{run,resources}.sh`, `engine/README.md`, `docs/zig-engine.md`. Handoff in `docs/handoffs/engine-resources.md`.
 

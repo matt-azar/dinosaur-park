@@ -1,10 +1,10 @@
 # Zig asset and resource management
 
-Status: open
+Status: done
 
 ## Done
 
-Codex@cloud-6d6f claimed item-65 in `8a9eda15`. `b36bd572` implements the verified DPASSET1 resource store. `dce1cb44` adds subagent pack_builder’s deterministic writer and filesystem tests. Added the pack and assets commands and a check against the repository.
+Codex@cloud-6d6f claimed item-65 in `8a9eda15`. `b36bd572` implements the verified DPASSET1 resource store. `dce1cb44` adds subagent pack_builder’s deterministic writer and filesystem tests. Added the pack and assets commands and a check against the repository. `abe2b288` completed the work (Pack and inspect the game assets without running Godot).
 
 ## Measured
 
@@ -16,7 +16,7 @@ One immutable owned pack keeps asset views valid until shutdown. Validate at ope
 
 ## Tests
 
-All 11 focused loader and builder tests and 102 standalone root tests passed. Coverage includes symlink refusal, exact payloads, every truncation of a small pack and allocation failure injection. The Linux ReleaseSafe CLI passed `engine/resources.sh --check`. It refused an occupied destination and a missing lookup. The game baseline passed 18/18.
+All 11 focused loader and builder tests and 102 standalone root tests passed. Coverage includes symlink refusal, exact payloads, every truncation of a small pack and allocation failure injection. The Linux ReleaseSafe CLI passed `engine/resources.sh --check`. It refused an occupied destination and a missing lookup. The game baseline passed 18/18. The full game suite passed 128/128 with two jobs. Verification 2c53dc9843be1b4e (baseline 6d788ac301af6a79).
 
 ## Left
 
