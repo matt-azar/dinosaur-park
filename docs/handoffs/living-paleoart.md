@@ -112,7 +112,7 @@ Codex@dellpc · 2026-12-15
 
 ## Item-51 · Dinosaurs back away from fences
 
-Status: open
+Status: done
 
 Codex@mjapc, 2026-12-15
 
@@ -123,6 +123,7 @@ Codex@mjapc, 2026-12-15
 - `9b72536e` reads the sign from the last tick in the draw path of `dinosaur.gd`. This is the separate edit beside item-40. It leaves movement and navigation alone.
 - `6b526d26` added direction and reference comparisons, the rig subagent's contact and swing checks, and [four frames of each rig](backing.webp). Read left to right. Tyrannosaurus, Stegosaurus and Deinonychus face left and back to the right.
 - `5ed334eb` updated the PoseKernel version in the native table separately from the animal row work.
+- `7c70fd09` recorded the measurements and released the implementation files.
 
 ### Measured
 
@@ -146,7 +147,8 @@ TICKS 4000 browsed=0 dead=0 died=0 habits=2199483826 staff=2,2,1,0,2,2,2,0,0,1 g
 
 - `native/build.sh`, `godot --headless --path . --import`, `tools/test/run_all.sh -j 3 -k 'rigtest|animaltest|posetest|containtest'` passed (4/4).
 - On the claim base, `tools/test/run_all.sh -q -j 3` passed 18/18 before and after. `flock ~/.cache/dinopark-agents/suite.lock tools/test/run_all.sh -j 3` passed 126/127 in 49 min 32 s (run.F3LF43). Only the crowded livestock part of dinotest failed, at 69.683 ms against 20 ms. Alone in this clone it took 21.658 ms. A serial ReleaseFast comparison using `godot --headless --path . --fixed-fps 60 -- --demo --dinotest` on archived scripts and matching libraries also missed the budget on both builds. The original took 30.089 ms crowded and 1.785 ms as played. The new one took 28.007 and 1.520 ms. No livestock changes.
+- After rebasing onto `35d22a77`, `tools/setup.sh` built and imported cleanly. In `FAST=1 NO_BUILD=1 tools/test/run_all.sh -j 1 -k 'posetest|rigtest|containtest|animaltest|dinotest'` the four gait and animal checks passed again. The crowded livestock timing was again over budget (58.258 ms, run.Bt7yOx).
 
 ### Left
 
-- Verify the rebased build with the animation tests. The timed livestock loop is separate from the dinosaur pose.
+- No backing work remains. The separate crowded livestock timing still needs a quiet machine for a reliable figure. Both builds missed its limit under shared load.
