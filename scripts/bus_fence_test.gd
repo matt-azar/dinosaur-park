@@ -355,7 +355,10 @@ func _no_gate(since: int) -> void:
 		var c := map.nearest_walkable(_box.get_center(), 6)
 		_pen = map.region_of(c)
 		_dino = BuildTool.spawn_dino("edmontosaurus", c)
-		_dino.make_sick()
+		Events.start_illness(_dino)
+		if Game.notices.back()["minor"]:
+			_fail("illness behind a fence without a gate was logged quietly")
+			return
 		_s["asked"] = Game.staff.request_treat(_dino)
 		_s["sent"] = false
 		_s["idle"] = 0

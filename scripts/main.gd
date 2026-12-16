@@ -4223,7 +4223,7 @@ func _build_demo() -> void:
 	map.widen_roads()
 	map.widen_tracks()
 	if _args.has("sick"):
-		herd[0].make_sick()
+		Events.start_illness(herd[0])
 
 
 # --- Exercises ----------------------------------------------------------------

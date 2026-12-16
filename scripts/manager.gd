@@ -257,12 +257,6 @@ func _do(a: Dictionary) -> bool:
 			return Game.marketing.announce(String(a["kind"]), String(a["key"]))
 		"mascot":
 			return Game.marketing.set_mascot(String(a["species"]))
-		"treat":
-			var d := _dino(int(a["dino"]))
-			if d == null or not st.request_treat(d):
-				return false
-			Game.post("A ranger has been sent to treat %s." % d.display_name, "info", true)
-			return true
 	return false
 
 
@@ -460,6 +454,7 @@ func _safety(out: Array[Dictionary]) -> void:
 	var st := Game.staff
 	var map := Game.map
 	var rangers := st.ranger_count()
+	var employed_rangers := st.employed("ranger")
 	var heli_busy := {}
 	for h in Game.medical.helis if Game.medical != null else []:
 		if not h.is_free() and h.task.has("target"):
@@ -483,14 +478,9 @@ func _safety(out: Array[Dictionary]) -> void:
 				_add(out, "loose:%d" % d.number, "dino", 3, 9.0, "Build a Ranger Station",
 					what + " You have no rangers to catch it: a Ranger Station's jeeps dart loose animals and bring them home.", {}, _show(d.cell(), _tool("ranger_station")))
 		elif d.sick and not d.loose:
-			if st.ranger_for(d) != null:
-				continue
-			if rangers > 0 and not st.ranger_reaches(d.cell()):
-				_gate_advice(out, d, d.cell(), "%s is sick, and the rangers can't drive in to treat it." % d.display_name)
-			elif rangers > 0:
-				_add(out, "sick:%d" % d.number, "dino", 2, 5.0, "Treat %s" % d.display_name,
-					"%s is sick and no ranger is on the way yet: guests who see it worry, and it can die. Treatment costs %s." % [d.display_name, _money_text(Game.TREAT_COST)],
-					{"do": "treat", "dino": d.number, "label": "Send a ranger"}, _show(d.cell()))
+			if employed_rangers > 0:
+				if not st.ranger_reaches(d.cell()):
+					_gate_advice(out, d, d.cell(), "%s is sick, and the rangers can't drive in to treat it." % d.display_name)
 			elif st.capacity("ranger") == 0:
 				_add(out, "sick:%d" % d.number, "dino", 2, 5.0, "Build a Ranger Station",
 					"%s is sick and you have no rangers to treat it." % d.display_name, {}, _show(d.cell(), _tool("ranger_station")))

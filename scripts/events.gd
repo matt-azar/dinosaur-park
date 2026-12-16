@@ -262,7 +262,18 @@ func _roll_illness(seconds: float) -> void:
 			continue
 		var per_day := 0.06 * (2.0 - d.genome) * (1.6 - d.comfort) * (1.5 if storm > 0.5 else 1.0)
 		if rng.randf() < per_day * seconds / Game.DAY_LENGTH:
-			d.make_sick()
+			start_illness(d)
+
+
+## A busy crew will take the job in turn. Only warn when the player has to act.
+static func start_illness(d: Dinosaur) -> void:
+	if d.dead or d.sick:
+		return
+	if Game.staff.employed("ranger") > 0 and Game.staff.ranger_reaches(d.cell()):
+		d.sick = true
+		Game.post("%s is sick. The rangers will treat it." % d.display_name, "warn", true)
+	else:
+		d.make_sick()
 
 
 # --- Objectives --------------------------------------------------------------

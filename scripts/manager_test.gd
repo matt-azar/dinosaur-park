@@ -1087,7 +1087,8 @@ func _test() -> void:
 			if d.species == "edmontosaurus":
 				sick = d
 				break
-		sick.make_sick()
+		Events.start_illness(sick)
+		_check("illness without staff warns the player", sick.sick and not Game.notices.back()["minor"])
 		Game.test_state["sick"] = sick.number
 		Game.research.unlocked.erase("medical")
 		Game.money = 200000
@@ -1131,10 +1132,20 @@ func _test() -> void:
 		_check("cleaners hired", m.apply("staff:cleaning") and st.employed("cleaning") == hire and hire > 0 and st.payroll() - pay == hire * Staff.wage("cleaning"), "%d hired" % hire)
 		# Rangers, then the sick animal.
 		_check("rangers hired", m.apply("staff:ranger") and st.employed("ranger") == st.capacity("ranger") and st.ranger_count() > 0)
+		var sick := m._dino(int(Game.test_state["sick"]))
+		sick.sick = false
+		var heard: Array[String] = []
+		var hear := func(t: String, _k: String) -> void: heard.append(t)
+		Game.message_posted.connect(hear)
+		Events.start_illness(sick)
+		Game.message_posted.disconnect(hear)
+		var notice: Dictionary = Game.notices.back()
+		_check("reachable illness is logged quietly", sick.sick and heard.is_empty()
+			and notice["minor"] and sick.display_name in notice["text"])
 		m.review()
-		var sick_id := "sick:%d" % int(Game.test_state["sick"])
-		_check("advises treating the sick animal", m.has_item(sick_id), ", ".join(_ids()))
-		_check("ranger sent to treat", m.apply(sick_id) and st.manual_treat.size() == 1)
+		_check("no treatment advice before automatic dispatch", st.ranger_for(sick) == null
+			and st.manual_treat.is_empty() and not m.has_item("sick:%d" % sick.number)
+			and not m.has_item("gate:%d" % sick.number), ", ".join(_ids()))
 		# Research: started, charged in Research.
 		m.review()
 		var res := int(Game.finance_today.get("Research", 0))
