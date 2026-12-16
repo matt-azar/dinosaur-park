@@ -24,11 +24,12 @@ const Profile = struct {
     hunt: [4]f32 = @splat(0),
     grip: f64 = 0,
     rear_toes: bool = false,
+    splayed_toes: bool = false,
 };
 
 const profiles = [_]Profile{
     .{ .name = "hadrosaur", .graze = 0.6, .gait = .{ 0.88, 0.012, 0.014 } },
-    .{ .name = "raptor", .graze = 0.75, .gait = .{ 1.01, 0, 0.012 }, .hunt = .{ 0.59, 0.15, 0.18, 0.22 } },
+    .{ .name = "raptor", .splayed_toes = true, .graze = 0.75, .gait = .{ 1.01, 0, 0.012 }, .hunt = .{ 0.59, 0.15, 0.18, 0.22 } },
     .{ .name = "thescelosaur", .graze = 0.65, .gait = .{ 0.98, 0.005, 0.016 } },
     .{ .name = "crocodilian", .graze = 0.12, .gait = .{ 0.84, 0.025, 0.025 }, .hunt = .{ 1.03, 0.12, 0.28, 0.035 } },
     .{ .name = "stegosaur", .graze = 0.25, .gait = .{ 0.78, 0.018, 0.016 } },
@@ -133,6 +134,7 @@ pub const State = struct {
     glance_s: f64 = 0,
     fence: [2]f32 = @splat(0),
     planted: f64 = 0,
+    bank: f32 = 0,
     slope: Vec = @splat(0), // local grades across and ahead (X, Z), blend weight (Y)
     contacts: [4]Contact = @splat(.{}),
 };
@@ -470,6 +472,7 @@ pub const Rig = struct {
         } else {
             state.contacts = @splat(.{});
             state.slope = @splat(0);
+            state.bank = 0;
         }
         for (self.bones, joints, out[0..self.bones.len]) |bone, j, *m| m.* = j.skin(bone.inverse_bind);
     }
@@ -519,7 +522,12 @@ pub const Rig = struct {
         // slope as the animal crosses a ridge or turns across the hill.
         const follow: f32 = @floatCast(smooth(0.11, 0.22, math.length(slope)));
         slope = geo.mul(.{ slope[0], 1, slope[2] }, follow);
-        state.slope = geo.add(state.slope, geo.mul(geo.sub(slope, state.slope), @floatCast(1 - @exp(-10 * dt))));
+        const blend: f32 = @floatCast(1 - @exp(-10 * dt));
+        state.slope = geo.add(state.slope, geo.mul(geo.sub(slope, state.slope), blend));
+        if (self.profile.splayed_toes) {
+            const bank: f32 = @floatCast(smooth(0.4, 0.6, math.length(grade)));
+            state.bank += (bank - state.bank) * blend;
+        }
     }
 
     /// A ridge under the snout or tail can be higher than the slope under
@@ -555,7 +563,10 @@ pub const Rig = struct {
         const tilt = math.fromTo(.{ 0, 1, 0 }, normal);
         self.followSlope(state, in, measured, dt);
         const amount = state.slope[1];
-        const drop: f32 = @floatCast(@min(0.12, math.length(grade) * 0.9) * self.hip * fade * (1 - amount * 0.4));
+        // On very steep cross-slopes the raptor's outstretched toes
+        // land well uphill of the ankle. Keep room under the raised knee.
+        const bank = state.bank;
+        const drop: f32 = @floatCast(@min(0.12, math.length(grade) * 0.9) * self.hip * fade * (1 - amount * 0.4) * (1 - bank));
         // Keep the clip's ankle targets in place while turning the body
         // about the hips. Each leg then solves from its new socket.
         var feet: [4]Joint = undefined;
@@ -608,21 +619,23 @@ pub const Rig = struct {
             // The reach limit is relative to this leg's share of the
             // climb. A single limit above the pelvis buries the uphill toes.
             const incline = if (amount > 0) (joints[leg.thigh].position[1] + drop - thigh_y[k]) * size else 0;
-            const rise = std.math.clamp(in.floor(goal[0], goal[2]) - pos[1], incline - 0.28 * height, incline + 0.28 * height);
+            const rise = std.math.clamp(in.floor(goal[0], goal[2]) - pos[1], incline - 0.28 * height, incline + 0.28 * height * (1 + bank));
 
             // A steep bank can rise under the long hind toes. Tilt to
             // the local ground and keep the pad's thickness perpendicular
             // to the surface, easing in with the torso correction.
             var foot_tilt = tilt;
             var extra: f32 = 0;
-            if (self.profile.rear_toes and k < 2 and amount > 0) {
-                const radius = std.math.clamp(leg.sole * size, 0.10, 0.6);
+            const fit = if (self.profile.rear_toes) amount else amount * bank;
+            if (fit > 0 and k < 2) {
+                const radius = std.math.clamp(leg.sole * size * (1 + bank), 0.10, 0.6);
                 const x = in.floor(goal[0] + radius, goal[2]) - in.floor(goal[0] - radius, goal[2]);
                 const z = in.floor(goal[0], goal[2] + radius) - in.floor(goal[0], goal[2] - radius);
-                const local_grade = limit(geo.mul(.{ x, 0, z }, 0.5 / radius), 0.55);
-                extra = amount * @min(0.012 * height, leg.sole * size * (@sqrt(1 + geo.dot(local_grade, local_grade)) - 1));
+                const local_grade = limit(geo.mul(.{ x, 0, z }, 0.5 / radius), 0.55 + 0.7 * bank);
+                const pad_limit = if (self.profile.rear_toes) @as(f32, 0.012) else 0.075;
+                extra = fit * @min(pad_limit * height, leg.sole * size * (@sqrt(1 + geo.dot(local_grade, local_grade)) - 1));
                 const up = geo.local(@splat(0), -yaw, .{ -local_grade[0], 1, -local_grade[2] });
-                foot_tilt = math.slerp(tilt, math.fromTo(.{ 0, 1, 0 }, up), amount);
+                foot_tilt = math.slerp(tilt, math.fromTo(.{ 0, 1, 0 }, up), fit);
             }
             const sole = pos[1] + leg.sole * size;
             const lift = @max(0, at[1] + drop * size - sole - leg.clearance * size) * (1 - p.striding * contact);
@@ -630,7 +643,8 @@ pub const Rig = struct {
             goal = geo.add(at, geo.mul(geo.sub(goal, at), @floatCast(fade)));
             const target = geo.local(@splat(0), -yaw, geo.mul(geo.sub(goal, pos), 1 / size));
             math.reach(&joints[leg.thigh], &joints[leg.shin], ankle, target);
-            const angle = (1 + (contact - 1) * p.striding) * fade;
+            // Keep the uphill toes clear through the swing, too.
+            const angle = (1 + (contact - 1) * p.striding * (1 - bank)) * fade;
             ankle.rotation = math.mul(math.slerp(math.identity, foot_tilt, angle), feet[k].rotation);
         }
     }

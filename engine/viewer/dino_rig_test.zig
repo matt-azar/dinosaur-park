@@ -153,6 +153,22 @@ fn bank(rig: *const Rig, model: *const data.Model, palette: []data.Mat4) !void {
     rig.sample(&state, input, palette);
     const lowest = clearance(model, input, palette, rig.tracks.bones[3], rig.tracks.bones[4]);
     try t.expect(std.math.isFinite(lowest) and lowest >= 0);
+    // The ankle alone misses a splayed toe reaching uphill. Check both
+    // feet during their planted phases over a full stride.
+    var step = input;
+    step.dt = 1.0 / 60.0;
+    var worst_sole: f64 = 0;
+    for (0..30) |_| {
+        step.position[2] += @floatCast(row.speed * step.dt);
+        step.position[1] = @floatCast(map.roadY(step.position[0], step.position[2]));
+        rig.sample(&state, step, palette);
+        for (rig.legs) |leg| {
+            if (@mod(state.clock.phase / tau + leg.offset, 1) > 0.63) continue;
+            const low = clearance(model, step, palette, leg.foot, leg.foot);
+            worst_sole = @max(worst_sole, @abs(low));
+        }
+    }
+    try t.expect(worst_sole < 0.1);
 }
 
 fn clearance(model: *const data.Model, input: dino.Input, palette: []const data.Mat4, first: i64, second: i64) f64 {
