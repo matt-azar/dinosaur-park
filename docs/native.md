@@ -70,6 +70,6 @@ What can still move into Zig, or out of the engine, ranked with costs and claims
 | `DinoparkNative` (the core) | 5 | `main.zig`, `world.zig`, `jobs.zig`, `rng.zig`, `rows.zig` | The tick, the seed, the threads, the generator, the one `World` | This file and `docs/perf-overhaul-plan.md`, "Contracts" (A) |
 | `MapKernel` | 11 | `map.zig`, `map_kernel.zig`, `height_field.zig`, `erosion.zig`, `route.zig`, `ground.zig` | Heights, cells, fences, body collisions, regions, sight lines, path graphs, routes, erosion and terrain meshes | `docs/perf/map.md` (F) |
 | `GuestKernel` | 6 | `guests.zig`, `guest_kernel.zig` | A guest's numbers as a row, and the loops over every guest: needs, walking a route, yielding to traffic, followers, pushing apart, drawing. Guests step on the tick through it since 2026-12-13 | `docs/perf/guests.md` (C) |
-| `AnimalKernel` | 9 | `animals.zig`, `spatial.zig`, `animal_kernel.zig` | Livestock and dinosaur rows, needs and movement, pasture and the shared spatial index | `docs/perf/animals.md` (D) |
+| `AnimalKernel` | 13 | `animals.zig`, `spatial.zig`, `water_survey.zig`, `animal_kernel.zig` | Livestock and dinosaur rows, needs and movement, pasture, swimming pools and the shared spatial index | `docs/perf/animals.md` (D) |
 | `DrawKernel` | 1 | `draw_kernel.zig` | Offsets mesh indices for merged models and widens packed indices | `scripts/world/building_draw.gd`, `scripts/util/mesh_lod.gd` |
 | `TreeKernel` | 2 | `tree_kernel.zig` | Packs a chunk of trees into one mesh surface | `scripts/world/park_visuals.gd`, `--treetest` |

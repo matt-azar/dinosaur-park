@@ -59,6 +59,14 @@ A frame: `dino_draw` works out how closely each is watched and the time to pose 
 
 The index's bits of a dinosaur follow from its row (`dinoBits`). Questions asked outside the dinosaurs' tick (`_nearest_threat`, `_warn_herd`, `_around` from a test or a shot heard) make the index anew first (`Dinosaur._fresh`). `Wildlife` steps in slot "wildlife" (`sim_tick`).
 
+### Swimming water (AnimalKernel 13)
+
+On a cache miss, `WaterHabitat.survey` asks `AnimalKernel.water_survey(region, reserve)` for pairs of cell indices. Each water cell points to the next cell toward its bank. The first predecessor is the bank itself. The script restores the dictionary in that order, since seeded choices index its keys. As before, all swimmers in a region share the dictionary and its keys until the map graph changes.
+
+`native/src/water_survey.zig` reads the world map's settled shore and fence data. It floods east, west, south, north in the same order as `ParkMap.DIRS4`. The output holds the queue. A component open to the map edge or to another mainland bank is discarded but stays marked as visited. A private island is allowed only when its unfenced water neighbors all belong to this component. A bridge excludes a cell from swimming. Reserves skip sea starts.
+
+`--reserve --stock --animaltest` compares the original GDScript with the new path, including conversion, dictionary order, shared caches and a fence edit. The release build on the cloud machine took 47.57 ms in script and 5.89 ms with Zig for 3,644 water cells (median of five uncached surveys, fixed 60). These are survey times, with no saving expected on cache hits. The park and reserve `--swimpreytest` cases also check the return paths against `scripts/water_survey_ref.gd`.
+
 ## What changed in behavior
 
 Accepted under "seeded runs may shift, judge by outcomes" (Matt, 2026-12-12):
