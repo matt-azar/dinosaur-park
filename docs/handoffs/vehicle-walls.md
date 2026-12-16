@@ -1,6 +1,6 @@
 # Vehicle clearance and bus turns
 
-Status: open
+Status: done
 
 ## Done
 
@@ -42,8 +42,12 @@ The search caps each call at 384 expanded poses and 32 moves. It merges nearby p
 - Staff commute, both bus lines, ordinary bus service, gates and medical response passed in the follow-up checks. The paramedic stage finished in 94 game seconds, against 64 on `2ebad2de`. The first gate test with the new departure code reached two stops in 70 seconds with zero fence overlaps.
 - Linux ReleaseFast build and WebAssembly compile check. The latter used `zig build-lib -dynamic -fPIC -O ReleaseFast -fstrip -target wasm32-freestanding native/src/main.zig -fno-emit-bin`.
 - Run the two-line test with `godot --headless --path . --fixed-fps 60 -- --demo --speed=4 --buslinetest`. For the showcase use `--showcase --speed=4 --vehiclebodytest=9000 --vbodylog` and `--showcase --ticks=600` on separate runs. For a maintenance trace add `--vbodytrace=maintenance,1000,9000,30` to the body test.
-- The coordinator runs import, the quick tier, `tools/test/run_all.sh -k 'movetest|drivetest|bustest|busfencetest|buslinetest|staffbustest|garagetest|walktest|medtest|vehiclebody|outposttest'` and the integrated full suite.
+- Repeat the import, the quick tier, `tools/test/run_all.sh -k 'movetest|drivetest|bustest|busfencetest|buslinetest|staffbustest|garagetest|walktest|medtest|vehiclebody|outposttest'` and the integrated full suite.
+
+The [independent review](../perf/parallel-review.md#vehicle-and-herd-review) covers docking, the separate wall check and medical access. The 600-tick showcase replay matched the original at `fb943010`.
+
+The [integration runs](../perf/parallel-review.md#integration-runs-on-december-16) at `17b0836f` passed 18/18 quick, 14/14 focused, 16/16 release regression checks and 128/128 checked.
 
 ## Left
 
-MapKernel is now 16 in both languages. Finish the integrated runs, replay the showcase and record the independent review. The count of pedestrians inside a drawn vehicle remains diagnostic under [Vehicle overlap checks](../testing-flags.md#vehicle-overlap-checks).
+The map contract is version 16 in both languages. The [vehicle overlap checks](../testing-flags.md#vehicle-overlap-checks) explain the remaining 221 vehicle-ticks with pedestrians inside the drawn width.

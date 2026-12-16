@@ -123,24 +123,24 @@ Hints for `Suits:` and for the items you add, not assignments. The coordinator r
 Ranked, top first (coordinator, 2026-12-15 19:00 UTC). Ids `item-N` and the older `pool-N` are all one list. Through December 16 the highest issued IDs were `item-55` and `pool-8`. Completed work is indexed in the [area docs](README.md).
 
 ### item-53 · implement the parallel workflow audit
-State: claimed 2026-12-16 · Codex@cloud-a883
+State: done 2026-12-16 (last work commit db47676b) · Codex@cloud-a883
 
 Matt, December 16, 2026. Clean setup, cross-host dispatch, consistent recovery guidance, shared verification and failure evidence, scheduling, nightly coverage and performance checks. Handoff in `docs/handoffs/parallel-work.md`.
 - Coordinator, 2026-12-16 05:48 UTC, for the bridge migration regression in this claim (Matt, 05:47 UTC: "Are the tests being run on islands that were built before the 4 wide roads? If so, couldn't there be obstacles blocking the road and breaking the tests?"): the old-save test must check both cases on a save with 3-wide roads and road bridges. Where the ground beside a road or bridge is clear, it widens to four. Where something blocks it (a building, fence, tree, rock, water, a steep bank), that stretch stays exactly as it was, narrow, with nothing moved, demolished or bent around it. A blocked stretch left narrow is a pass, not a failure. Put at least one blocked road stretch and one blocked bridge in the fixture, and check vehicles still drive the narrow stretch.
 
 ### item-54 · tests that stopped work without a real bug
-State: claimed 2026-12-16 · Codex@cloud-a883
+State: done 2026-12-16 (last work commit db47676b) · Codex@cloud-a883
 Suits: Grok Build
 
 Matt, 2026-12-16 05:48 UTC: "I just want to make sure there aren't false positives. A lot of agents seemed to be getting hung up on tests today when they didn't need to." List every test that failed in an agent's run on 2026-12-14 to 2026-12-16 without a real bug behind it: from the handoffs' Tests and Left (also the folded ones in git), the runs' `verification.json`, the watcher logs on `dellpc` if you are there, and commit messages. Known cases: `dinotest`'s crowded-livestock time limit (failed in at least five suite runs, each handoff called it outside its task), the showcase stuck probe's 60 s bar, tests that failed only under load or with the suite run at `-j 4` beside another agent's suite. For each, find the cause (seed or RNG order, thread count, wall-clock or frame-time limits under load, shared temp or user folders, a stale class cache or library, a test that assumes the old 3-wide roads) and fix the test or the harness so it fails only on a real bug: fixed seeds per stage, ticks instead of seconds, limits with a stated reason. Never loosen what a test protects: if one caught a real bug, write that bug as an item. Run each fixed test 5 times alone and twice in a full suite at `-j 4` beside a second suite. Coordinate with item-53 (`tools/test`, verification), which owns the harness. Handoff: `docs/handoffs/test-false-positives.md`, a table of test, cause, fix, runs.
 
 ### item-55 · remove the stall when a crowd forms herds
-State: claimed 2026-12-16 · Codex@cloud-a883
+State: done 2026-12-16 (last work commit 82525a10) · Codex@cloud-a883
 
 Item-54 found a real stall while investigating the timing failures. In a full release timing sample one step of a thousand livestock took 2.47 s of the 2.62 s total. Profile the herd lookup, avoid repeated work, preserve the nearest eligible neighbor and the order of ties, and verify the same herd choices, save behavior and deterministic checksums. Keep the existing crowded and ordinary limits and record results with item-54 in `docs/handoffs/test-false-positives.md`.
 
 ### item-36 · walls on, and a bus path out of the shared stop that the body can drive
-State: claimed 2026-12-16 · Codex@cloud-a883
+State: done 2026-12-16 (last work commit 17b0836f) · Codex@cloud-a883
 Suits: Grok Build
 
 The rest of item-26's walls piece. See [vehicle overlap checks](../testing-flags.md#vehicle-overlap-checks). Start a new handoff in `docs/handoffs/vehicle-walls.md`. Matt, 2026-12-15 05:24 UTC: vehicles still drive through buildings. On `dev`, walls are still off, so `--buslinetest` passes by driving the corner.
@@ -163,13 +163,13 @@ Suits: Codex
 Matt, 2026-12-16 01:01 UTC: "More variety in trees." What there is: conifer, cycad and broadleaf kinds with their variants, the three giants, and codex-26's Italian cypress and weeping willow (`docs/handoffs/living-paleoart.md` item 28, `tools/environment/README.md`). Add more kinds and more variation within a kind (height, crown shape, lean, color by season and place), so a forest reads as many trees, in the Living Paleoart style and true to the island's climate and period. Mix them sensibly by ground and height (wet lowland, dry slope, near the tree line), and by what the tree brush and new islands place. Keep them working everywhere trees do: the near merged chunks, the far camera-facing views (`INSTANCE_CUSTOM.x` variant and baked views), browsing and overgrazing, felling in survival, giant-tree rules. Hold the draw calls and frame cost on Low and Medium (`--rendercount`, `framecost`, a benchmark walk shot before and after on `dellpc` under `gpu.lock`). Within the art caps (about $24.74 of $50 spent; log spend in `living-paleoart.md`, stop at the cap). `scripts/world/park_visuals.gd` may be claimed (item-21): check `ACTIVE.md`. Tests: repeat bake, import, quick tier, `scenerytest`, `terraintest`, the full suite. Handoff: `docs/handoffs/tree-variety.md`.
 
 ### pool-5 · guest thinking in Zig
-State: claimed 2026-12-16 · Codex@cloud-a883
+State: done 2026-12-16 (last work commit 28e7c3b2) · Codex@cloud-a883
 Suits: Grok Build
 
 Brief and handoff: `docs/handoffs/zig-thinking.md` (written for Grok Build; it is yours). Items 2 and 4 of `docs/perf/zig-todo.md`. A pure port: `TICKS` identical. Coordinator review from the diffs.
 
 ### pool-6 · the park sim glue in Zig
-State: claimed 2026-12-16 · Codex@cloud-a883
+State: done 2026-12-16 (last work commit a58f2770) · Codex@cloud-a883
 Suits: Grok Build
 
 Handoff file: `docs/handoffs/zig-park-sim.md`. Item 3 of `docs/perf/zig-todo.md` (the per-guest loops in `park_sim.gd` that answer the kernels' "ask" bits: the kernel does the work and stops returning the bit; Matt, 2026-12-15 20:37 UTC: yes again). The tick spikes are item-20. Same rules as pool-5. Coordinator review from the diffs.

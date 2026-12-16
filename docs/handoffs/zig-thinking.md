@@ -1,6 +1,6 @@
 # Pool-5 · Guest views of animals
 
-Status: open
+Status: done
 
 Codex@cloud-a883 · December 16, 2026
 
@@ -45,10 +45,10 @@ The new helper accounts for part of the drop in `_think`'s own time. Inclusive t
 
 Passed `zig fmt --check native/src/{animals,animal_kernel,guests,guest_kernel}.zig`, `native/build.sh`, a clean headless import and `FAST=1 NO_BUILD=1 tools/test/run_all.sh -j 1 -k '^(guesttest|tastetest|sighttest|showtest|crowdtest|animaltest|exhibittest) '`. The updated `guesttest` checked 19 sight lines and 55 memories plus the watch totals and recent cells. It changes pen visibility mid-share, then state, comfort and height before the next share of the same tick.
 
-Both guest ports together passed the quick tier 18/18. The independent review found no lifecycle, save or ordering defects.
+The independent review found no lifecycle, save or ordering defects.
+
+The [integration runs](../perf/parallel-review.md#integration-runs-on-december-16) at `17b0836f` passed 18/18 quick, 14/14 focused, 16/16 release regression checks and 128/128 checked.
 
 ## Left
 
-Finish integrated tests.
-
-Measure on-screen performance with the Medium showcase on dellpc under the GPU lock. If display preparation dominates there, have the spatial query request just the missing nearby entries when a guest looks.
+Measure the Medium showcase on a target GPU. The [guest profile](../perf/guests.md#guest-views-and-placement-december-16) explains what to check if display refresh still dominates.

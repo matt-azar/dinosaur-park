@@ -1,5 +1,5 @@
 # Pool-6 · Park simulation guest work in Zig
-Status: open
+Status: done
 
 Codex@cloud-a883 · 2026-12-16 UTC
 
@@ -49,10 +49,10 @@ TICKS 1500 browsed=16 dead=0 died=0 habits=2333304235 staff=4,2,1,2,10,10,2,6,1,
 TICKS 1500 rows guests=351 76cd9f9b animals=-45aacd410a9d2432 dinos=30 stock=26 money=999793
 ```
 
-Both guest ports together passed the quick tier 18/18. The independent review found no lifecycle, save or ordering defects.
+The independent review found no lifecycle, save or ordering defects.
+
+The [integration runs](../perf/parallel-review.md#integration-runs-on-december-16) at `17b0836f` passed 18/18 quick, 14/14 focused, 16/16 release regression checks and 128/128 checked.
 
 ## Left
 
-Finish integrated tests.
-
-The on-screen `./play --benchmark=1` comparison belongs on the local GPU machine. This cloud check measures the headless simulation.
+The Medium `./play --benchmark=1` comparison needs a target GPU. The [guest profile](../perf/guests.md#guest-views-and-placement-december-16) gives the cloud measurements and their limits.

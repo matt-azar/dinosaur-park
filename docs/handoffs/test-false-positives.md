@@ -1,6 +1,6 @@
 # Test reliability · items 54 and 55
 
-Status: open
+Status: done
 
 Codex@cloud-a883 · December 16, 2026
 
@@ -26,6 +26,8 @@ All 50 Python checks and the launcher fixture passed. Linux ReleaseFast and Rele
 
 The [repeat table](../perf/test-reliability.md#repeated-release-tests) gives the five stable checks per test and the original timing failure. Repeat the workflow tests with `python3 -m unittest discover -s tools/test`, `python3 -m unittest discover -s tools/agents` and `tools/test/play_gpu_test.sh`.
 
+The [integration runs](../perf/parallel-review.md#integration-runs-on-december-16) at `17b0836f` passed 18/18 quick, 14/14 focused, 16/16 release regression checks and 128/128 checked.
+
 ## Left
 
-Finish integration and repeated load checks.
+Keep monitoring the worst individual herd step. The [timing series](../perf/test-reliability.md#repeated-release-tests) separates that measurement from the original mean budgets.

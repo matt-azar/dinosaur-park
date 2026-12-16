@@ -1,6 +1,6 @@
 # Item-53 · Parallel work and reliability
 
-Status: open
+Status: done
 
 Codex@cloud-a883 · December 16, 2026. Matt requested implementation of the parallel audit and closure of cloud-ready work.
 
@@ -14,6 +14,7 @@ Codex@cloud-a883 · December 16, 2026. Matt requested implementation of the para
 - At `2baa842b`, folded ten completed handoffs and twelve backlog rows. The remaining art and animation decisions are linked from the directory index.
 - `8edcfe33` corrects ticket advice and exercises the current backing speed. The manager, rig and pose tests passed.
 - `e655ab67` protects obstacles during widening. `c7795625` keeps the original landings and prevents parallel bridges merging. The final version 9 fixture loads six crossings. It widens one, drives both ways on a blocked crossing and removes a neighboring deck separately.
+- `db47676b` records the two loaded runs. `fe3399ef` refreshed all 128 scheduling estimates from the successful one.
 
 ## Measured
 
@@ -31,10 +32,8 @@ On a clean cache the first import through `tools/setup.sh` and the menu check pa
 
 The updated order at `17b0836f` passed 128/128 in 25 min 18 s with stable inputs (key `dcf782680e26f664`). The final log gap was one second. All 128 times in `tools/test/durations.txt` matched the report.
 
+The [integration runs](../perf/parallel-review.md#integration-runs-on-december-16) at `17b0836f` passed 18/18 quick, 14/14 focused, 16/16 release regression checks and 128/128 checked.
+
 ## Left
 
-Record the additional release and standalone replay results and fold the handoffs. The installed copies of the tools need a separate refresh.
-
-## Note from the coordinator (2026-12-16 05:48 UTC)
-
-Matt asked whether old islands with obstacles beside the roads break the tests. The old-save regression in this item checks both cases: clear ground widens roads and bridges to four, and a blocked stretch stays exactly as it was, narrow, with nothing moved or bent (a pass, not a failure). Details in item-53 in `assignments.md`.
+Deployment on the physical machines remains separate. Refresh both installed copies as described in [agent tool checks](../orientation.md#agent-tool-checks-from-december-1516-2026) before relying on the new reservation and recovery rules.
