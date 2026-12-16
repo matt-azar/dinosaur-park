@@ -3,14 +3,19 @@
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 if [[ $# == 0 || $1 == --help ]]; then
-    echo 'Usage: engine/view.sh [--check | --edit-test | --build-test | --finance-test | --visitors-test | --staff-test | --window-test] PARK [--threads N] [--save NEW_FILE]'
+    echo 'Usage: engine/view.sh [--shot | --check | --edit-test | --build-test | --finance-test | --visitors-test | --staff-test | --window-test] PARK [--threads N] [--save NEW_FILE] [--models PACK|none]'
+    echo 'Use --shot with --output NEW.png [--camera X,Y,Z,DIST,YAW,PITCH] [--ticks N] [--size WxH] [--frames N].'
     echo 'Use --check for offscreen software rendering. See engine/README.md for controls.'
     exit 0
 fi
 out=${PARK_BUILD_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/dinopark/engine}
 mkdir -p "$out/bin"
 out=$(cd "$out" && pwd)
-if [[ $1 == --check || $1 == --edit-test || $1 == --build-test || $1 == --finance-test || $1 == --visitors-test || $1 == --staff-test || $1 == --window-test ]]; then
+software=false
+case $1 in
+    --shot|--check|--edit-test|--build-test|--finance-test|--visitors-test|--staff-test|--window-test) software=true ;;
+esac
+if $software; then
     sdk=$("$here/viewer/setup.sh" --software)
 else
     sdk=$("$here/viewer/setup.sh")
@@ -19,7 +24,25 @@ zig build-exe -O ReleaseSafe -lc -L"$sdk/lib" -lSDL3 -rpath "$sdk/lib" \
     --cache-dir "$out/cache" --dep park --dep sdl -Mroot="$here/view.zig" \
     -Mpark="$here/../native/src/standalone.zig" -Msdl="$sdk/sdl.zig" \
     -femit-bin="$out/bin/park-view"
-if [[ $1 == --check || $1 == --edit-test || $1 == --build-test || $1 == --finance-test || $1 == --visitors-test || $1 == --staff-test || $1 == --window-test ]]; then
+# An explicit pack (or "none") always wins. Reuse cached art without a
+# Godot install. Only a source checkout's first launch needs conversion.
+explicit=false
+for arg in "$@"; do
+    if [[ $arg == --models ]]; then explicit=true; fi
+done
+if ! $explicit && [[ -z ${PARK_MODELS:-} ]]; then
+    if [[ ! -f $out/models.dp ]] && command -v "${GODOT:-godot}" >/dev/null; then
+        if ! "$here/models.sh" "$out/models.dp" >&2 && [[ ! -f $out/models.dp ]]; then
+            echo 'Model conversion failed. Using stand-ins.' >&2
+        fi
+    fi
+    if [[ -f $out/models.dp ]]; then
+        export PARK_MODELS="$out/models.dp"
+    elif ! command -v "${GODOT:-godot}" >/dev/null; then
+        echo 'No model pack found. Using stand-ins. Pass --models PACK to load park art.' >&2
+    fi
+fi
+if $software; then
     # shellcheck source=/dev/null
     source "$sdk/software.sh"
 else

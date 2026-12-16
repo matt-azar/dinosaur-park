@@ -612,25 +612,52 @@ fn dutyYaw(e: *const Entity, duty: *const Duty) f32 {
 }
 
 pub fn add(mesh: *Mesh, sim: anytype) !void {
+    return addWithModels(mesh, sim, null);
+}
+
+// Keep the primitive mesh path available to SDL-free tools and as the
+// per-resident fallback for a missing or damaged model in the viewer.
+pub fn addWithModels(mesh: *Mesh, sim: anytype, models: anytype) !void {
     const alpha = sim.time.alpha();
     const frame = Frame{ .alpha = alpha, .seconds = (@as(f64, @floatFromInt(sim.time.tick)) + alpha) / 15 };
     const k = &sim.visitors.kernel;
     const reduced = k.table.used > 420;
     for (k.live, 0..) |live, i| {
-        if (live != 0) try visitor(mesh, frame, k.d[i * g.ROW ..][0..g.ROW], i, reduced);
+        if (live == 0) continue;
+        const row = k.d[i * g.ROW ..][0..g.ROW];
+        if (models != null) {
+            const base = guestPosition(row, alpha) orelse continue;
+            if (try models.?.guest(sim, i, base, row)) continue;
+        }
+        try visitor(mesh, frame, row, i, reduced);
     }
     const population = if (sim.population) |*p| p else return;
     const herd = &population.herd;
     const animals = herd.kernel;
     for (animals.d_live, 0..) |live, i| {
-        if (live != 0) try dinosaur(mesh, frame, animals.dinoRow(i), herd.plans[i].growth.body[3]);
+        if (live == 0) continue;
+        const d = animals.dinoRow(i);
+        const nose = herd.plans[i].growth.body[3];
+        if (models != null) {
+            if (d.has(sp.GONE | sp.CARRIED)) continue;
+            const p = frame.animal(mesh, d, 1);
+            if (try models.?.dinosaur(sim, i, @tagName(Form.of(nose, d.has(sp.CARNIVORE))), p.base, p.yaw)) continue;
+        }
+        try dinosaur(mesh, frame, d, nose);
     }
     for (animals.s_live, 0..) |live, i| {
-        if (live != 0) try livestock(mesh, frame, animals.stockRow(i), animals.tune.Stock_YOUNG_SIZE);
+        if (live == 0) continue;
+        const row = animals.stockRow(i);
+        if (models != null) {
+            if (row.has(park.animals.SF.SF_GONE)) continue;
+            if (try models.?.livestock(sim, i, row, alpha)) continue;
+        }
+        try livestock(mesh, frame, row, animals.tune.Stock_YOUNG_SIZE);
     }
     const r = &population.registry;
     for (0..r.slots(.staff)) |i| {
-        const e = r.get(r.handle(.staff, i) orelse continue).?;
+        const h = r.handle(.staff, i) orelse continue;
+        const e = r.get(h).?;
         if (!e.visible or e.vehicle != null) continue;
         const id: f64 = @floatFromInt(i);
         const p = Pose{
@@ -638,6 +665,7 @@ pub fn add(mesh: *Mesh, sim: anytype) !void {
             .base = if (sim.catalog == null) .{ f(e.x), f(e.y), f(e.z) } else dutyPosition(e, alpha),
             .yaw = if (e.vx == 0 and e.vz == 0) f(id * 2.4) else f(std.math.atan2(e.vx, e.vz)),
         };
+        if (models != null and try models.?.worker(h, e, p.base, p.yaw, sim.catalog != null)) continue;
         try person(p, .{
             .shirt = switch (e.role) {
                 .guard, .cleaner => 0x7293a6,
@@ -656,13 +684,19 @@ pub fn add(mesh: *Mesh, sim: anytype) !void {
             const d = &actor.duty;
             if (d.person.kind != .vehicle) continue;
             const e = r.get(d.person) orelse continue;
-            if (e.visible) try vehicle(.{ .mesh = mesh, .base = dutyPosition(e, alpha), .yaw = dutyYaw(e, d) }, e, d.seats);
+            if (!e.visible) continue;
+            const p = Pose{ .mesh = mesh, .base = dutyPosition(e, alpha), .yaw = dutyYaw(e, d) };
+            if (models != null and try models.?.vehicle(e, p.base, p.yaw)) continue;
+            try vehicle(p, e, d.seats);
         }
         return;
     }
     for (0..r.slots(.vehicle)) |i| {
         const e = r.get(r.handle(.vehicle, i) orelse continue).?;
-        if (e.visible) try vehicle(.{ .mesh = mesh, .base = .{ f(e.x), f(e.y), f(e.z) }, .yaw = heading(e) }, e, 0);
+        if (!e.visible) continue;
+        const p = Pose{ .mesh = mesh, .base = .{ f(e.x), f(e.y), f(e.z) }, .yaw = heading(e) };
+        if (models != null and try models.?.vehicle(e, p.base, p.yaw)) continue;
+        try vehicle(p, e, 0);
     }
 }
 

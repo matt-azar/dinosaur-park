@@ -9,6 +9,7 @@ const visits = @import("viewer/visits.zig");
 const staff = @import("viewer/staff.zig");
 const format = @import("format.zig");
 const gpu = @import("viewer/gpu.zig");
+const Library = @import("viewer/models.zig").Library;
 const terrain = @import("viewer/terrain.zig");
 const landmarks = @import("viewer/landmarks.zig");
 const residents = @import("viewer/residents.zig");
@@ -17,13 +18,16 @@ const Mesh = @import("viewer/mesh.zig").Mesh;
 const Orbit = @import("viewer/camera.zig").Orbit;
 const sdl = gpu.sdl;
 const Allocator = std.mem.Allocator;
-const Mode = enum { interactive, check, edit_test, build_test, finance_test, visitors_test, staff_test, window_test };
+const Shot = @import("viewer/shot.zig").Shot;
+const Mode = enum { interactive, check, shot, edit_test, build_test, finance_test, visitors_test, staff_test, window_test };
 
 const Options = struct {
     file: []const u8,
     mode: Mode = .interactive,
     threads: usize = 1,
     save: ?[]const u8 = null,
+    models: ?[]const u8 = null,
+    shot: Shot = .{},
 
     fn parse(args: []const [:0]const u8) !Options {
         var opts: Options = .{ .file = undefined };
@@ -31,6 +35,8 @@ const Options = struct {
         if (args.len < 2) return error.InvalidArguments;
         if (std.mem.eql(u8, args[i], "--check")) {
             opts.mode = .check;
+        } else if (std.mem.eql(u8, args[i], "--shot")) {
+            opts.mode = .shot;
         } else if (std.mem.eql(u8, args[i], "--edit-test")) {
             opts.mode = .edit_test;
         } else if (std.mem.eql(u8, args[i], "--build-test")) {
@@ -50,11 +56,15 @@ const Options = struct {
             if (std.mem.eql(u8, args[i], "--threads")) {
                 opts.threads = std.fmt.parseInt(usize, args[i + 1], 10) catch return error.InvalidArguments;
                 if (opts.threads == 0 or opts.threads > park.jobs.MOST) return error.InvalidThreadCount;
+            } else if (std.mem.eql(u8, args[i], "--models") and opts.models == null) {
+                opts.models = args[i + 1];
             } else if (std.mem.eql(u8, args[i], "--save") and opts.save == null) {
                 opts.save = args[i + 1];
+            } else if (opts.mode == .shot) {
+                try opts.shot.option(args[i], args[i + 1]);
             } else return error.InvalidArguments;
         }
-        if (i != args.len) return error.InvalidArguments;
+        if (i != args.len or (opts.mode == .shot and opts.shot.output == null)) return error.InvalidArguments;
         return opts;
     }
 };
@@ -64,6 +74,7 @@ const Scene = struct {
     orbit: Orbit,
     mesh: Mesh,
     renderer: *gpu.Renderer,
+    models: ?*Library = null,
     overlay: bool = true,
     editor: Editor = .{},
     tools: ?Tools = null,
@@ -82,11 +93,14 @@ const Scene = struct {
         // Reserve the real terrain and the typical scenery together. Avoid a
         // reallocating copy while uploading a dense forest.
         try land.reserve(3 * n * n + self.world.scenery.rows.len * 85);
-        const c = try terrain.add(&land, m);
-        if (self.world.catalog != null)
-            try landmarks.addPark(&land, self.world.scenery.rows)
-        else
-            try landmarks.add(&land, self.world.scenery.rows);
+        const rails = if (self.models) |models| try models.rebuild(&land, self.world) else true;
+        const c = try terrain.addWithFences(&land, m, rails);
+        if (self.models == null) {
+            if (self.world.catalog != null)
+                try landmarks.addPark(&land, self.world.scenery.rows)
+            else
+                try landmarks.add(&land, self.world.scenery.rows);
+        }
         try self.renderer.uploadStatic(land.vertices.items);
         self.graph_version = self.world.input.graph_version;
         std.debug.print("PARK terrain={d} water={d} paths={d} roads={d} tracks={d} bridges={d} fences={d} gates={d} scenery={d} static_triangles={d}\n", .{
@@ -162,7 +176,6 @@ const Scene = struct {
         if (self.graph_version != self.world.input.graph_version) try self.load();
         self.mesh.clear();
         self.orbit.track(self.world);
-        if (actors) try residents.add(&self.mesh, self.world);
         const info = self.hudInfo();
         if (info.roster) |report| {
             if (report.worker) |worker| self.roster.?.track(&self.orbit, worker);
@@ -170,7 +183,18 @@ const Scene = struct {
         if (info.visitors) |report| {
             if (report.guest) |guest| {
                 self.inspector.?.track(&self.orbit, guest);
-                if (self.overlay and actors) try guest.mark(&self.mesh);
+            }
+        }
+        const aspect = @as(f32, @floatFromInt(self.width)) / @as(f32, @floatFromInt(self.height));
+        const camera = self.orbit.camera(aspect);
+        if (self.models) |models| {
+            const time = &self.world.time;
+            try models.begin(camera, (@as(f64, @floatFromInt(time.tick)) + time.alpha()) / 15);
+        }
+        if (actors) try residents.addWithModels(&self.mesh, self.world, self.models);
+        if (self.overlay and actors) {
+            if (info.visitors) |report| {
+                if (report.guest) |guest| try guest.mark(&self.mesh);
             }
         }
         if (info.editing) |sel| {
@@ -180,8 +204,7 @@ const Scene = struct {
             } else try sel.draw(&self.mesh, map);
         }
         if (self.overlay) try hud.add(&self.mesh, self.width, self.height, info);
-        const aspect = @as(f32, @floatFromInt(self.width)) / @as(f32, @floatFromInt(self.height));
-        try self.renderer.draw(self.mesh.vertices.items, self.orbit.camera(aspect));
+        try self.renderer.draw(self.mesh.vertices.items, camera);
     }
 
     fn toggleEditor(self: *Scene, construction: bool) void {
@@ -684,6 +707,42 @@ const Scene = struct {
 
     /// Read the actual color target. Hold the camera and time still to
     /// distinguish the residents' pixels from changes to the HUD or viewpoint.
+    fn photograph(self: *Scene, a: Allocator, io: std.Io, shot: Shot, start_ns: u64) !void {
+        shot.apply(&self.orbit);
+        self.overlay = false;
+        const before = try self.world.digest(a);
+        const pixels = try a.alloc(u8, @as(usize, self.width) * self.height * 4);
+        defer a.free(pixels);
+        try self.draw(true);
+        try self.renderer.readback(pixels);
+        const loaded = sdl.SDL_GetTicksNS();
+        if (self.models) |models| models.counts();
+
+        // Time a complete draw through a GPU fence. The initial frame includes
+        // shader compilation and lazy uploads. Keep both out of the mean.
+        const begin = sdl.SDL_GetTicksNS();
+        for (0..shot.frames) |_| {
+            try self.draw(true);
+            if (!sdl.SDL_WaitForGPUIdle(self.renderer.device)) return error.FrameWaitFailed;
+        }
+        const end = sdl.SDL_GetTicksNS();
+        const after = try self.world.digest(a);
+        if (!std.mem.eql(u8, &before, &after)) return error.DrawingChangedSimulation;
+        const repeat = try a.alloc(u8, pixels.len);
+        defer a.free(repeat);
+        try self.renderer.readback(repeat);
+        if (!std.mem.eql(u8, pixels, repeat)) return error.PausedPoseChanged;
+        const bytes = try @import("viewer/snapshot.zig").encode(a, self.width, self.height, pixels);
+        defer a.free(bytes);
+        try @import("save.zig").create(.cwd(), io, shot.output.?, bytes);
+        const load_ms = @as(f64, @floatFromInt(loaded - start_ns)) / 1e6;
+        const draw_ms = @as(f64, @floatFromInt(end - begin)) / 1e6 / @as(f64, @floatFromInt(shot.frames));
+        const p = self.orbit;
+        std.debug.print("SHOT tick={d} size={d}x{d} camera={d:.3},{d:.3},{d:.3},{d:.3},{d:.3},{d:.3} first_ms={d:.1} frame_ms={d:.1} frames={d} path={s}\n", .{
+            self.world.time.tick, self.width, self.height, p.target[0], p.target[1], p.target[2], p.distance, p.yaw, p.pitch, load_ms, draw_ms, shot.frames, shot.output.?,
+        });
+    }
+
     fn check(self: *Scene, alloc: Allocator) !void {
         const len = @as(usize, self.width) * self.height * 4;
         const a = try alloc.alloc(u8, len);
@@ -697,7 +756,8 @@ const Scene = struct {
         try self.draw(true);
         try self.renderer.readback(b);
         const residents_drawn = changed(a, b);
-        const actor_triangles = self.mesh.vertices.items.len / 3;
+        const actor_triangles = self.mesh.vertices.items.len / 3 + if (self.models) |models| models.batch.triangles - models.actor_start else 0;
+        if (self.models) |models| models.counts();
         const after = try self.world.digest(alloc);
         if (!std.mem.eql(u8, &initial, &after)) return error.DrawingChangedSimulation;
         _ = try self.key(sdl.SDLK_H);
@@ -758,15 +818,31 @@ fn run(init: std.process.Init) !void {
     try park.jobs.start(init.io, opts.threads);
     var world = try sim.Simulation.init(capture, init.gpa);
     defer world.deinit();
+    for (0..opts.shot.ticks) |_| try world.step();
     if (!sdl.SDL_Init(sdl.SDL_INIT_VIDEO)) return error.VideoFailed;
     defer sdl.SDL_Quit();
-    const width: u32 = if (opts.mode == .interactive) 1280 else 800;
-    const height: u32 = if (opts.mode == .interactive) 720 else 450;
+    const start = sdl.SDL_GetTicksNS();
+    const width: u32 = switch (opts.mode) {
+        .interactive => 1280,
+        .shot => opts.shot.width,
+        else => 800,
+    };
+    const height: u32 = switch (opts.mode) {
+        .interactive => 720,
+        .shot => opts.shot.height,
+        else => 450,
+    };
     const flags = sdl.SDL_WINDOW_VULKAN | sdl.SDL_WINDOW_RESIZABLE | sdl.SDL_WINDOW_HIGH_PIXEL_DENSITY;
     const window = if (opts.mode != .interactive and opts.mode != .window_test) null else sdl.SDL_CreateWindow("Dinosaur Park", @intCast(width), @intCast(height), flags | @as(u64, if (opts.mode == .window_test) sdl.SDL_WINDOW_HIDDEN else 0)) orelse return error.WindowFailed;
     defer if (window) |w| sdl.SDL_DestroyWindow(w);
     var renderer = try gpu.Renderer.init(window, width, height);
     defer renderer.deinit();
+    const source = opts.models orelse init.environ_map.get("PARK_MODELS") orelse "none";
+    const models = if (std.mem.eql(u8, source, "none")) null else Library.open(init.gpa, init.io, source, &renderer) catch |err| blk: {
+        std.log.warn("model pack {s} ({s}), using stand-ins", .{ source, @errorName(err) });
+        break :blk null;
+    };
+    defer if (models) |lib| lib.deinit();
     const m = &park.world.get().map;
     const extent: f32 = @floatCast(m.cellSize() * @as(f64, @floatFromInt(m.n)));
     var scene = Scene{
@@ -774,6 +850,7 @@ fn run(init: std.process.Init) !void {
         .orbit = Orbit.home(&world, extent),
         .mesh = Mesh.init(init.gpa),
         .renderer = &renderer,
+        .models = models,
         .width = width,
         .height = height,
     };
@@ -782,6 +859,7 @@ fn run(init: std.process.Init) !void {
     switch (opts.mode) {
         .interactive, .window_test => try scene.play(window.?, opts.mode),
         .check => try scene.check(init.gpa),
+        .shot => try scene.photograph(init.gpa, init.io, opts.shot, start),
         .edit_test => try scene.editTest(init.gpa),
         .build_test => try scene.buildTest(init.gpa),
         .finance_test => try scene.financeTest(init.gpa),
@@ -795,7 +873,7 @@ pub fn main(init: std.process.Init) u8 {
     run(init) catch |err| {
         std.debug.print("park-view: {s}\n", .{@errorName(err)});
         if (err == error.InvalidArguments)
-            std.debug.print("park-view [--check | --edit-test | --build-test | --finance-test | --visitors-test | --staff-test | --window-test] FILE [--threads N] [--save NEW_FILE]\n", .{});
+            std.debug.print("park-view [--shot | --check | --edit-test | --build-test | --finance-test | --visitors-test | --staff-test | --window-test] FILE [--threads N] [--save NEW_FILE] [--models PACK|none]\n  --shot requires --output NEW.png [--camera X,Y,Z,DIST,YAW,PITCH] [--ticks N] [--size WxH] [--frames N]\n", .{});
         if (err == error.VideoFailed or err == error.WindowFailed) std.debug.print("{s}\n", .{sdl.SDL_GetError()});
         return 1;
     };

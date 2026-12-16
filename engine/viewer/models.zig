@@ -1,0 +1,370 @@
+//! Viewer-owned model cache. A failed asset is remembered like a good one,
+//! so a missing tree or an unreadable material warns once across all frames.
+const std = @import("std");
+const park = @import("park");
+const resources = @import("../resources.zig");
+const Entities = @import("../entities.zig");
+const Simulation = @import("../simulation.zig").Simulation;
+const bounds = @import("bounds.zig");
+const dino = @import("dino_rig.zig");
+const people = @import("people.zig");
+const places = @import("places.zig");
+const scenery = @import("scenery.zig");
+const landmarks = @import("landmarks.zig");
+const geo = @import("mesh.zig");
+const gpu = @import("gpu.zig");
+const draw = @import("model_gpu.zig");
+const data = @import("model_data.zig");
+const png = @import("png.zig");
+const glb = @import("glb.zig");
+const Allocator = std.mem.Allocator;
+const Text = []const u8;
+const Vec = data.Vec;
+const Mat = data.Mat4;
+const g = park.guests;
+const dinosaur_dir = "assets/models/";
+
+const Asset = struct {
+    model: data.Model,
+    group: *draw.Group,
+    rig: ?*const dino.Rig = null,
+    person: people.Rig = .{},
+};
+
+const Fixed = struct {
+    group: *draw.Group,
+    instance: draw.Instance,
+    sphere: bounds.Sphere,
+};
+
+const Person = struct {
+    generation: u32,
+    base: Vec,
+    motion: people.Motion = .{},
+};
+const Animal = struct {
+    generation: u32,
+    state: dino.State = .{},
+    last: f64,
+};
+const Stock = struct {
+    id: f64,
+    head: f64,
+    lie: f64,
+    last: f64,
+};
+
+pub const Library = struct {
+    a: Allocator,
+    arena: std.heap.ArenaAllocator,
+    store: resources.Store,
+    batch: draw.Batch,
+    index: places.Index = .{},
+    cache: std.StringHashMapUnmanaged(?*Asset) = .empty,
+    textures: std.StringHashMapUnmanaged(*draw.Texture) = .empty,
+    fixed: std.ArrayList(Fixed) = .empty,
+    crowd: std.AutoHashMapUnmanaged(u32, Person) = .empty,
+    herd: std.AutoHashMapUnmanaged(u32, Animal) = .empty,
+    stock: std.AutoHashMapUnmanaged(usize, Stock) = .empty,
+    view: bounds.View = undefined,
+    seconds: f64 = 0,
+    failures: usize = 0,
+    actor_start: u64 = 0,
+    scenery_models: usize = 0,
+    residents: [5]usize = @splat(0),
+
+    pub fn open(a: Allocator, io: std.Io, path: Text, renderer: *gpu.Renderer) !*Library {
+        var store = try resources.Store.open(a, io, path);
+        errdefer store.deinit();
+        const lib = try a.create(Library);
+        errdefer a.destroy(lib);
+        lib.* = .{
+            .a = a,
+            .arena = std.heap.ArenaAllocator.init(a),
+            .store = store,
+            .batch = try draw.Batch.init(a, renderer.device, renderer.color_format, renderer.depth_format),
+        };
+        lib.index = lib.readIndex() catch |err| blk: {
+            std.log.warn("buildings/index.json ({s}), using building stand-ins", .{@errorName(err)});
+            lib.failures += 1;
+            break :blk .{};
+        };
+        renderer.models = &lib.batch;
+        return lib;
+    }
+
+    pub fn deinit(self: *Library) void {
+        const a = self.a;
+        self.batch.deinit();
+        self.stock.deinit(a);
+        self.herd.deinit(a);
+        self.crowd.deinit(a);
+        self.fixed.deinit(a);
+        self.cache.deinit(a);
+        self.textures.deinit(a);
+        self.arena.deinit();
+        self.store.deinit();
+        a.destroy(self);
+    }
+
+    fn readIndex(self: *Library) !places.Index {
+        return places.Index.parse(self.arena.allocator(), try self.store.get("buildings/index.json", .data));
+    }
+
+    fn image(self: *Library, name: Text) !*draw.Texture {
+        if (self.textures.get(name)) |tex| return tex;
+        const entry = try self.store.lookup(name);
+        if (entry.kind != .image) return error.InvalidTexture;
+        var raw = try png.decode(self.a, entry.data);
+        defer raw.deinit(self.a);
+        // Keep the standalone viewer's texture set usable on integrated GPUs.
+        // Generate the remaining mip levels once on upload.
+        const limit = 1024;
+        if (@max(raw.width, raw.height) > limit) {
+            const small = try png.resize(self.a, raw, limit);
+            raw.deinit(self.a);
+            raw = small;
+        }
+        const tex = try self.batch.texture(raw.width, raw.height, raw.pixels);
+        try self.textures.put(self.a, entry.name, tex);
+        return tex;
+    }
+
+    fn sibling(self: *Library, key: Text, uri: ?Text) !?*draw.Texture {
+        const path = uri orelse return null;
+        const dir = std.fs.path.dirname(key) orelse return error.InvalidModelName;
+        var temp: [resources.max_name]u8 = undefined;
+        return try self.image(try std.fmt.bufPrint(&temp, "{s}/{s}", .{ dir, path }));
+    }
+
+    fn load(self: *Library, key: Text) !*Asset {
+        var buf: [resources.max_name]u8 = undefined;
+        const path = try std.fmt.bufPrint(&buf, "{s}.glb", .{key});
+        const blob = try self.store.get(path, .model);
+        const arena = self.arena.allocator();
+        const model = try glb.parse(arena, blob);
+        const is_person = std.mem.startsWith(u8, key, "people/");
+        const rig = if (std.mem.startsWith(u8, key, dinosaur_dir)) blk: {
+            const r = try arena.create(dino.Rig);
+            r.* = try dino.Rig.init(arena, &model, key[dinosaur_dir.len..]);
+            break :blk r;
+        } else null;
+        const skin = if (is_person) try self.image(try std.fmt.bufPrint(&buf, "{s}_mask.png", .{key})) else null;
+        const maps = try self.a.alloc(draw.Material, model.surfaces.len);
+        defer self.a.free(maps);
+        for (maps, model.surfaces) |*mat, s| {
+            if ((rig != null or is_person) and s.albedo == null) return error.MissingAlbedo;
+            if (rig != null and (s.normal == null or s.orm == null)) return error.MissingDetail;
+            mat.* = .{
+                .albedo = try self.sibling(key, s.albedo),
+                .normal = try self.sibling(key, s.normal),
+                .orm = try self.sibling(key, s.orm),
+                .skin = skin,
+            };
+        }
+        const asset = try arena.create(Asset);
+        asset.* = .{
+            .group = try self.batch.model(&model, maps),
+            .model = model,
+            .rig = rig,
+            .person = if (is_person) people.Rig.init(&model) else .{},
+        };
+        return asset;
+    }
+
+    fn get(self: *Library, key: Text) !?*Asset {
+        if (self.cache.get(key)) |hit| return hit;
+        const name = try self.arena.allocator().dupe(u8, key);
+        const found = self.load(name) catch |err| blk: {
+            if (err == error.OutOfMemory) return error.OutOfMemory;
+            self.failures += 1;
+            std.log.warn("{s}.glb ({s}), using stand-in", .{ name, @errorName(err) });
+            break :blk null;
+        };
+        try self.cache.put(self.a, name, found);
+        return found;
+    }
+
+    fn permanent(self: *Library, asset: *Asset, instance: draw.Instance) !void {
+        try self.fixed.append(self.a, .{
+            .group = asset.group,
+            .instance = instance,
+            .sphere = bounds.Sphere.transformed(&asset.model, instance.world),
+        });
+    }
+
+    pub fn fence(self: *Library, key: Text, transform: Mat) !void {
+        const asset = (try self.get(key)) orelse return error.MissingFence;
+        try self.permanent(asset, .{ .world = transform });
+    }
+
+    fn landmark(self: *Library, row: scenery.Row) !bool {
+        const key = places.key(&self.index, row) orelse return false;
+        const asset = (try self.get(key)) orelse return false;
+        const p = places.place(row, key, &asset.model);
+        try self.permanent(asset, .{
+            .world = bounds.world(p.position, p.yaw, p.scale),
+            .kind = switch (row.kind) {
+                .conifer, .broadleaf, .cycad, .giant => .tree,
+                else => .rigid,
+            },
+        });
+        if (places.docked(row, key)) |dock| {
+            if (try self.get(dock.name)) |craft| {
+                const dp = dock.placement;
+                try self.permanent(craft, .{ .world = bounds.world(dp.position, dp.yaw, dp.scale) });
+            }
+        }
+        return true;
+    }
+
+    /// Rebuild only placements when the world changes. Return true when the
+    /// terrain mesh needs to provide fallback fence sections and gates.
+    pub fn rebuild(self: *Library, mesh: *geo.Mesh, sim: *const Simulation) !bool {
+        self.fixed.clearRetainingCapacity();
+        self.scenery_models = 0;
+        for (sim.scenery.rows) |row| {
+            if (try self.landmark(row)) {
+                self.scenery_models += 1;
+            } else if (sim.catalog != null) {
+                try landmarks.addPark(mesh, &.{row});
+            } else try landmarks.add(mesh, &.{row});
+        }
+        for (places.fence_keys) |key| {
+            if (try self.get(key) == null) return true;
+        }
+        try places.fences(&park.world.get().map, self);
+        return false;
+    }
+
+    pub fn begin(self: *Library, cam: gpu.Camera, seconds: f64) !void {
+        self.seconds = seconds;
+        self.view = bounds.View.from(cam);
+        self.residents = @splat(0);
+        self.batch.reset(@floatCast(seconds));
+        for (self.fixed.items) |*obj| {
+            if (self.view.sees(obj.sphere)) try self.batch.place(obj.group, obj.instance);
+        }
+        self.actor_start = self.batch.triangles;
+    }
+
+    pub fn counts(self: *const Library) void {
+        std.debug.print("MODELS loaded={d} textures={d} failed={d} scenery={d} fixed={d} guests={d} staff={d} dinos={d} stock={d} vehicles={d} visible={d} triangles={d} draws={d}\n", .{
+            self.batch.groups.items.len,  self.textures.count(), self.failures,     self.scenery_models, self.fixed.items.len,
+            self.residents[0],            self.residents[1],     self.residents[2], self.residents[3],   self.residents[4],
+            self.batch.visible.items.len, self.batch.triangles,  self.batch.calls,
+        });
+    }
+
+    // Key motion by the slot, reset on a new lifetime and bound the cache by
+    // pool capacity. A park with many years of admissions never retains old
+    // visitors. Motion continues off camera but skinning is visible-only.
+    fn person(self: *Library, h: Entities.Handle, style: people.Style, base: Vec, yaw: f32, speed: f32) !bool {
+        var name: [32]u8 = undefined;
+        const asset = (try self.get(try std.fmt.bufPrint(&name, "people/{d}", .{style.type_id}))) orelse return false;
+        const staff = h.kind == .staff;
+        self.residents[@intFromBool(staff)] += 1;
+        const key = h.index * 2 + @as(u32, @intFromBool(staff));
+        const entry = try self.crowd.getOrPut(self.a, key);
+        const p = entry.value_ptr;
+        if (!entry.found_existing or p.generation != h.generation) p.* = .{ .generation = h.generation, .base = base };
+        const moved = std.math.hypot(base[0] - p.base[0], base[2] - p.base[2]);
+        const gait = p.motion.gait(asset.person, style, speed, moved, @floatCast(self.seconds));
+        p.base = base;
+        if (self.view.sees(.{ .center = base, .radius = 3 })) {
+            try self.batch.place(asset.group, .{
+                .world = bounds.world(base, yaw, style.scale),
+                .kind = .person,
+                .gait = gait,
+                .look = style.look,
+            });
+        }
+        return true;
+    }
+
+    pub fn guest(self: *Library, sim: *const Simulation, i: usize, base: Vec, row: []const f64) !bool {
+        const h = sim.population.?.registry.handle(.guest, i) orelse return false;
+        const speed = std.math.hypot(row[g.SX] - row[g.PX], row[g.SZ] - row[g.PZ]) * 15;
+        return self.person(h, people.guest(sim, i), base, @floatCast(row[g.SYAW]), if (speed > 12) 0 else @floatCast(speed));
+    }
+
+    pub fn worker(self: *Library, h: Entities.Handle, e: *const Entities.Entity, base: Vec, yaw: f32, moving: bool) !bool {
+        const style = people.worker(e.role, if (e.number == 0) h.index else e.number);
+        return self.person(h, style, base, yaw, if (moving) @floatCast(std.math.hypot(e.vx, e.vz)) else 0);
+    }
+
+    pub fn dinosaur(self: *Library, sim: *const Simulation, i: usize, form: Text, base: Vec, yaw: f32) !bool {
+        var name: [64]u8 = undefined;
+        const key = try std.fmt.bufPrint(&name, dinosaur_dir ++ "{s}", .{form});
+        const asset = (try self.get(key)) orelse return false;
+        const rig = asset.rig.?;
+        const population = &sim.population.?;
+        const h = population.registry.handle(.dinosaur, i) orelse return false;
+        const d = population.herd.kernel.dinoRow(i);
+        const growth = population.herd.plans[i].growth;
+        const size = dino.sizeOf(d, growth);
+        if (!(size > 0 and growth.scale > 0 and d.walk > 0)) return false;
+        self.residents[2] += 1;
+        const transform = bounds.world(base, yaw, @splat(@floatCast(size)));
+        var sphere = bounds.Sphere.transformed(&asset.model, transform);
+        sphere.radius *= 1.6;
+        if (!self.view.sees(sphere)) return true;
+        const entry = try self.herd.getOrPut(self.a, h.index);
+        const a = entry.value_ptr;
+        if (!entry.found_existing or a.generation != h.generation or self.seconds - a.last > 1) {
+            a.* = .{ .generation = h.generation, .last = self.seconds };
+        }
+        const input = dino.Input{
+            .dt = @max(0, self.seconds - a.last),
+            .position = base,
+            .heading = yaw,
+            .size = size,
+            .scale = growth.scale,
+            .dino = d,
+            .map = &park.world.get().map,
+            .near = self.view.distance2(base) < 70 * 70,
+        };
+        var palette: [data.max_bones]Mat = undefined;
+        const skin = palette[0..rig.bones.len];
+        rig.sample(&a.state, input, skin);
+        a.last = self.seconds;
+        try self.batch.pose(asset.group, .{ .world = transform }, skin);
+        return true;
+    }
+
+    pub fn livestock(self: *Library, sim: *const Simulation, i: usize, row: *const park.animals.Stock, alpha: f64) !bool {
+        const goat = row.kind == park.spatial.GOAT;
+        const asset = (try self.get(if (goat) "environment/goat" else "environment/pig")) orelse return false;
+        self.residents[3] += 1;
+        const entry = try self.stock.getOrPut(self.a, i);
+        const prev = entry.value_ptr;
+        if (!entry.found_existing or prev.id != row.number)
+            prev.* = .{ .id = row.number, .head = row.head, .lie = row.lie, .last = self.seconds };
+        var copy = row.*;
+        if (!copy.has(park.animals.SF.SF_CONTROLLED)) copy.head = prev.head;
+        copy.lie = prev.lie;
+        var o: [park.animals.Animals.INSTANCE]f32 = undefined;
+        sim.population.?.herd.kernel.stockPose(&copy, alpha, @max(0, self.seconds - prev.last), &o);
+        prev.* = .{ .id = row.number, .head = copy.head, .lie = copy.lie, .last = self.seconds };
+        if (!self.view.sees(.{ .center = .{ o[3], o[7], o[11] }, .radius = 2 })) return true;
+        // Convert Godot's row-major Transform3D to a column-major mat4.
+        try self.batch.place(asset.group, .{
+            .world = .{ o[0], o[4], o[8], 0, o[1], o[5], o[9], 0, o[2], o[6], o[10], 0, o[3], o[7], o[11], 1 },
+            .kind = .livestock,
+            .gait = o[16..20].*,
+            .look = if (goat) .{ 0.3501, 0.5951, 0.2468, 0 } else .{ 0.4082, 0.6123, 0.3623, 0 },
+        });
+        return true;
+    }
+
+    pub fn vehicle(self: *Library, e: *const Entities.Entity, base: Vec, yaw: f32) !bool {
+        const key = places.vehicleKey(e.role) orelse return false;
+        const asset = (try self.get(key)) orelse return false;
+        self.residents[4] += 1;
+        const p = places.vehicle(e.role, base, yaw, &asset.model);
+        const transform = bounds.world(p.position, p.yaw, p.scale);
+        if (self.view.sees(bounds.Sphere.transformed(&asset.model, transform)))
+            try self.batch.place(asset.group, .{ .world = transform });
+        return true;
+    }
+};
