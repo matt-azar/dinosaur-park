@@ -1,6 +1,7 @@
 """Run the evidence writer on a tiny project, with no installed game or repository."""
 import json
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import sys
@@ -44,6 +45,22 @@ class VerificationTests(unittest.TestCase):
         self.assertEqual(other["baseline"], original["baseline"])
         self.lib.write_bytes(b"second")
         self.assertNotEqual(self.start()["baseline"], original["baseline"])
+
+    @unittest.skipUnless(sys.platform == "linux" and shutil.which("objcopy"), "requires ELF objcopy")
+    def test_debug_metadata_does_not_mask_a_live_library_change(self):
+        # Two ELFs with identical loadable contents but different debug data.
+        shutil.copyfile(sys.executable, self.lib)
+        original = self.start()
+        note = self.root / "note"
+        note.write_text("diagnostic data")
+        subprocess.run(["objcopy", "--add-section", f".debug_test={note}", self.lib], check=True)
+        rebuilt = self.start()
+        self.assertEqual(original["baseline"], rebuilt["baseline"])
+        self.assertNotEqual(original["binary_sha256"], rebuilt["binary_sha256"])
+        shutil.copyfile(sys.executable, self.lib)
+        (self.root / "results").write_text("PASS demo 2s\n")
+        self.call("finish", "2")
+        self.assertFalse(json.loads(self.manifest.read_text())["stable"])
 
     def test_verified_edit_and_last_worker_times(self):
         self.start(selection="demo | --demo\npark | --showcase")

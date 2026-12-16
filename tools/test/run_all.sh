@@ -490,8 +490,8 @@ run_one() {
 	if [ $status -eq 124 ]; then verdict=FAIL; why="did not end in ${LIMIT}s"
 	elif [ $status -ne 0 ]; then verdict=FAIL; why="exit status $status"
 		if grep -q "FAIL" "$log"; then why="$why: $(grep -m1 "FAIL" "$log" | cut -c1-90)"; fi
-	elif ! grep -q "$pass" "$log"; then verdict=FAIL; why="no \"$pass\""
 	elif grep -q "FAIL" "$log"; then verdict=FAIL; why=$(grep -m1 "FAIL" "$log" | cut -c1-90)
+	elif ! grep -q "$pass" "$log"; then verdict=FAIL; why="no \"$pass\""
 	elif grep -q "SCRIPT ERROR" "$log"; then verdict=FAIL; why=$(grep -m1 -A1 "SCRIPT ERROR" "$log" | tr '\n' ' ' | cut -c1-90)
 	elif grep -Eq "$leaks" "$log"; then verdict=FAIL; why=$(grep -Em1 "$leaks" "$log")
 	fi

@@ -30,7 +30,12 @@ cp play "$proj/play"
 mkdir -p "$proj/tools/desktop"
 cp tools/desktop/pick_gpu.sh "$proj/tools/desktop/"
 touch "$proj/native/build.sh"
-sleep 0.05; touch "$proj/bin/dinopark.gdextension"
+# A descriptor from a web-only build does not imply a current host
+# library. Supply nonempty stand-ins for every platform play supports.
+for lib in libdinopark.linux.{x86_64,arm64}.so libdinopark.macos.{x86_64,arm64}.dylib; do
+	echo "test binary" > "$proj/bin/$lib"
+	echo "res://bin/$lib" >> "$proj/bin/dinopark.gdextension"
+done
 sleep 0.05; touch "$proj/.godot/play_imported"
 # It ends with status 7, which the launcher must pass on.
 cat > "$tmp/bin/godot" <<'EOF'
@@ -290,7 +295,7 @@ expect amd-display "$OFF args=$P" WAYLAND_DISPLAY= XRANDR_SAYS=modesetting
 # No xrandr program at all (a package of its own): nothing is set in a plain X
 # session, and the reason says so. A Wayland session does not need it.
 mkdir -p "$tmp/noxrandr"
-for t in bash env uname readlink dirname basename find; do ln -s "$(type -P $t)" "$tmp/noxrandr/$t"; done
+for t in bash env uname readlink dirname basename find grep; do ln -s "$(type -P $t)" "$tmp/noxrandr/$t"; done
 ln -s "$tmp/bin/godot" "$tmp/noxrandr/godot"
 expect intel-nvidia "$OFF args=$P" WAYLAND_DISPLAY= PATH="$tmp/noxrandr"
 expect intel-nvidia "$ON args=$P" PATH="$tmp/noxrandr"

@@ -8,6 +8,7 @@ import platform
 import subprocess
 import sys
 import time
+import tempfile
 
 # Include local edits and new files. Exclude the handoffs, Git metadata, editor
 # caches and timing estimates, which can change without changing the simulation.
@@ -16,9 +17,28 @@ INPUTS = ("assets", "scenes", "scripts", "shaders", "native/src", "native/build.
 LIBRARIES = ("*.so", "*.dylib", "*.dll", "*.gdextension")
 
 
+def library_digest(binary, data):
+    # Zig can renumber anonymous symbols in checked builds with identical
+    # executable sections. Normalize only a private copy for comparisons.
+    # Keep exact hashes too, including for the end-of-run stability check.
+    if binary.suffix == ".so" and data.startswith(b"\x7fELF"):
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                source = Path(tmp) / "input.so"
+                output = Path(tmp) / "output.so"
+                source.write_bytes(data)
+                subprocess.run(["objcopy", "--strip-all", source, output], check=True,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+                return sha256(output.read_bytes()).digest()
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return sha256(data).digest()
+
+
 def fingerprint(project):
     h = sha256()
     latest = 0
+    libraries = {}
 
     def add(name, path):
         h.update(os.fsencode(name) + b"\0")
@@ -38,8 +58,12 @@ def fingerprint(project):
     for variant, folder in (("release", Path("bin")), ("tested", project / "bin")):
         for pattern in LIBRARIES:
             for binary in sorted(folder.glob(pattern)):
-                add(f"{variant}/{binary.name}", binary)
-    return h.hexdigest(), latest
+                name = f"{variant}/{binary.name}"
+                data = binary.read_bytes()
+                libraries[name] = sha256(data).hexdigest()
+                h.update(os.fsencode(name) + b"\0")
+                h.update(library_digest(binary, data))
+    return h.hexdigest(), latest, libraries
 
 
 def command(*args):
@@ -56,13 +80,13 @@ def digest(value):
 
 def start(path, project, godot, jobs, wait):
     tests = sorted(sys.stdin.read().splitlines())
-    source, last_edit = fingerprint(project)
+    source, last_edit, libraries = fingerprint(project)
     inputs = dict(source=source, system=platform.system(),
                   arch=platform.machine(), godot=command(godot, "--version"),
                   zig=command(os.getenv("ZIG") or "zig", "version"),
                   build="ReleaseFast" if project == Path(".") else "ReleaseSafe + ReleaseFast dinotest",
                   default_seed=12345, timeout=os.getenv("LIMIT", "900"))
-    record = dict(inputs=inputs, last_source_write=last_edit, tests=tests, jobs=int(jobs), started=int(time.time()),
+    record = dict(inputs=inputs, binary_sha256=libraries, last_source_write=last_edit, tests=tests, jobs=int(jobs), started=int(time.time()),
                   revision=command("git", "rev-parse", "HEAD"), lock_wait_s=int(wait),
                   key=digest([inputs, tests]), baseline=digest(inputs)[:16])
     path.write_text(json.dumps(record, indent=2) + "\n")
@@ -75,8 +99,8 @@ def finish(path, project, wall):
     if Counter(names) != Counter(row.split()[1] for row in results):
         raise SystemExit("Incomplete or duplicate results. Check the runner logs.")
     failures = [row.split()[1] for row in results if not row.startswith("PASS ")]
-    source, last_edit = fingerprint(project)
-    stable = record["inputs"]["source"] == source
+    source, last_edit, libraries = fingerprint(project)
+    stable = record["inputs"]["source"] == source and libraries == record.get("binary_sha256")
     # These times describe this checkout, including writes made by git pull.
     # They are not a measure of author time. A failed run did not verify it.
     if last_edit and stable and not failures:
