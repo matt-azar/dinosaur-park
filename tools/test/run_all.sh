@@ -21,7 +21,8 @@
 # with FAIL, script errors or exit leaks, and it ends within the limit. Logs are kept in
 # $TMPDIR/dinopark-tests/run.XXXXXX/<name>.log. Exit status: the number of failures.
 #
-# Tests start longest first, by tools/test/durations.txt (a test it does not
+# Run the livestock timing test first on its own, then start the rest longest
+# first, by tools/test/durations.txt (a test it does not
 # list starts first of all), so the run does not end waiting on one long test.
 # Most of a short test is Godot compiling the game's scripts (about 4.5 s) and
 # building the park (about 3 s): a new check that needs the same park is
@@ -189,7 +190,18 @@ class_cache_stale() {
 	# A find failure counts as stale: import rather than test on a bad cache.
 	hit=$(find . \( -path ./.git -o -path ./.godot \) -prune -o \
 		-name '*.gd' -newer "$CLASS_CACHE" -print -quit) || return 0
-	[ -n "$hit" ]
+	[ -n "$hit" ] && return 0
+	# Restoring .godot alone can leave the class cache current but the
+	# source files with no import metadata. Check in batches, not one
+	# subprocess per asset. Godot may reuse an unchanged .import.
+	if [ -d assets ]; then
+		find assets -type f \( -iname '*.ttf' -o -iname '*.glb' -o -iname '*.ogg' -o \
+			-iname '*.jpg' -o -iname '*.png' \) -exec bash -c '
+			for file do [ -s "$file.import" ] && [ ! "$file" -nt "$0" ] || exit 1; done
+			exit 0
+		' "$CLASS_CACHE" {} + || return 0
+	fi
+	return 1
 }
 
 # Held only for the check and the import. Closed before the tests so a second
@@ -205,7 +217,7 @@ refresh_class_cache() {
 		return 1
 	fi
 	if class_cache_stale; then
-		echo "Class cache is stale. Importing before the tests."
+		echo "Class cache or imported assets are stale. Importing before the tests."
 		start=$SECONDS
 		# Own process group, same as the native build, so the exit trap can
 		# kill a stuck import. 180 s is well past a warm import (measured
@@ -509,7 +521,19 @@ START=$SECONDS
 (
 	set +m
 	set -o pipefail
-	xargs -d '\n' -P "$JOBS" -I{} bash -c 'run_one "$1"' _ {} <<<"$LINES" | tee "$OUT/results" >&2
+	# CPU time excludes preemption, but running the whole pool beside
+	# dinotest still changes memory contention and clock speed. Keep both
+	# original limits, all samples, and a single attempt. Use no global lock.
+	{
+		timing=$(grep -E '^dinotest[[:space:]]*\|' <<<"$LINES")
+		if [[ -n $timing ]]; then
+			(run_one "$timing") || exit 1
+		fi
+		others=$(grep -Ev '^dinotest[[:space:]]*\|' <<<"$LINES")
+		if [[ -n $others ]]; then
+			xargs -d '\n' -P "$JOBS" -I{} bash -c 'run_one "$1"' _ {} <<<"$others"
+		fi
+	} | tee "$OUT/results" >&2
 ) &
 wait "$!" || { echo "Test runner failed. Logs: $OUT" >&2; exit 1; }
 RESULT=$(<"$OUT/results")
