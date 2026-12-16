@@ -120,7 +120,12 @@ Hints for `Suits:` and for the items you add, not assignments. The coordinator r
 
 ## Backlog
 
-Ranked, top first (coordinator, 2026-12-15 19:00 UTC). Ids `item-N` and the older `pool-N` are all one list. Through December 16 the highest issued IDs were `item-66` and `pool-8`. Completed work is indexed in the [area docs](README.md).
+Ranked, top first (coordinator, 2026-12-15 19:00 UTC). Ids `item-N` and the older `pool-N` are all one list. Through December 16 the highest issued IDs were `item-67` and `pool-8`. Completed work is indexed in the [area docs](README.md).
+
+### item-67 · Zig island generation
+State: claimed 2026-12-16 · Codex@cloud-6d6f
+
+Matt requested step 3 of the standalone engine work on December 16. Generate a new island in Zig from a seed without Godot. Include terrain, water, vegetation, an accessible park site and initialized simulation state. Check different sizes and seeds, repeatability, navigation, rendering, save and resume. Run standalone and game regression checks. Start in `engine/{island*,world*,main,format,simulation,save,guests,dinos,stock,catalog,view*,population}.zig`, `engine/generation/`, `engine/viewer/`, `engine/{check,island}.sh`, `engine/README.md`, `docs/zig-engine.md`. Handoff in `docs/handoffs/engine-islands.md`.
 
 ### item-66 · Zig game data and configuration
 State: claimed 2026-12-16 · Codex@cloud-6d6f
