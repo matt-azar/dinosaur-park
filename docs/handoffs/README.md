@@ -11,6 +11,8 @@
 | Find the simulation decisions and regression checks | [Saved parks](../concepts/saves.md), [vehicle clearance](../testing-flags.md#vehicle-overlap-checks), [guest simulation](../perf/guests.md#guest-views-and-placement-december-16) and [herd formation](../perf/animals.md#forming-herds-after-a-crowded-release) |
 | Plan art work, check the budget or continue the hardware review | [Living Paleoart](living-paleoart.md) and [animation overhaul](animation-overhaul.md#left) |
 
+The [December 16 verification](../perf/parallel-review.md#integration-runs-on-december-16) covers the final six cloud items. Their complete handoffs and assignment descriptions are in `449a19bc`. Run `git ls-tree --name-only 449a19bc:docs/handoffs` to list them.
+
 Keep only current work here. Find older notes with `git log -- docs/handoffs/<topic>.md`. Use `git show <deletion-commit>^:docs/handoffs/<topic>.md` to read the last version before it was folded. The project rules are in [CLAUDE.md](../../CLAUDE.md).
 
 ## Writing one

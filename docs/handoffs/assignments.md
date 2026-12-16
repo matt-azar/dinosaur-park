@@ -122,57 +122,12 @@ Hints for `Suits:` and for the items you add, not assignments. The coordinator r
 
 Ranked, top first (coordinator, 2026-12-15 19:00 UTC). Ids `item-N` and the older `pool-N` are all one list. Through December 16 the highest issued IDs were `item-55` and `pool-8`. Completed work is indexed in the [area docs](README.md).
 
-### item-53 · implement the parallel workflow audit
-State: done 2026-12-16 (last work commit db47676b) · Codex@cloud-a883
-
-Matt, December 16, 2026. Clean setup, cross-host dispatch, consistent recovery guidance, shared verification and failure evidence, scheduling, nightly coverage and performance checks. Handoff in `docs/handoffs/parallel-work.md`.
-- Coordinator, 2026-12-16 05:48 UTC, for the bridge migration regression in this claim (Matt, 05:47 UTC: "Are the tests being run on islands that were built before the 4 wide roads? If so, couldn't there be obstacles blocking the road and breaking the tests?"): the old-save test must check both cases on a save with 3-wide roads and road bridges. Where the ground beside a road or bridge is clear, it widens to four. Where something blocks it (a building, fence, tree, rock, water, a steep bank), that stretch stays exactly as it was, narrow, with nothing moved, demolished or bent around it. A blocked stretch left narrow is a pass, not a failure. Put at least one blocked road stretch and one blocked bridge in the fixture, and check vehicles still drive the narrow stretch.
-
-### item-54 · tests that stopped work without a real bug
-State: done 2026-12-16 (last work commit db47676b) · Codex@cloud-a883
-Suits: Grok Build
-
-Matt, 2026-12-16 05:48 UTC: "I just want to make sure there aren't false positives. A lot of agents seemed to be getting hung up on tests today when they didn't need to." List every test that failed in an agent's run on 2026-12-14 to 2026-12-16 without a real bug behind it: from the handoffs' Tests and Left (also the folded ones in git), the runs' `verification.json`, the watcher logs on `dellpc` if you are there, and commit messages. Known cases: `dinotest`'s crowded-livestock time limit (failed in at least five suite runs, each handoff called it outside its task), the showcase stuck probe's 60 s bar, tests that failed only under load or with the suite run at `-j 4` beside another agent's suite. For each, find the cause (seed or RNG order, thread count, wall-clock or frame-time limits under load, shared temp or user folders, a stale class cache or library, a test that assumes the old 3-wide roads) and fix the test or the harness so it fails only on a real bug: fixed seeds per stage, ticks instead of seconds, limits with a stated reason. Never loosen what a test protects: if one caught a real bug, write that bug as an item. Run each fixed test 5 times alone and twice in a full suite at `-j 4` beside a second suite. Coordinate with item-53 (`tools/test`, verification), which owns the harness. Handoff: `docs/handoffs/test-false-positives.md`, a table of test, cause, fix, runs.
-
-### item-55 · remove the stall when a crowd forms herds
-State: done 2026-12-16 (last work commit 82525a10) · Codex@cloud-a883
-
-Item-54 found a real stall while investigating the timing failures. In a full release timing sample one step of a thousand livestock took 2.47 s of the 2.62 s total. Profile the herd lookup, avoid repeated work, preserve the nearest eligible neighbor and the order of ties, and verify the same herd choices, save behavior and deterministic checksums. Keep the existing crowded and ordinary limits and record results with item-54 in `docs/handoffs/test-false-positives.md`.
-
-### item-36 · walls on, and a bus path out of the shared stop that the body can drive
-State: done 2026-12-16 (last work commit 17b0836f) · Codex@cloud-a883
-Suits: Grok Build
-
-The rest of item-26's walls piece. See [vehicle overlap checks](../testing-flags.md#vehicle-overlap-checks). Start a new handoff in `docs/handoffs/vehicle-walls.md`. Matt, 2026-12-15 05:24 UTC: vehicles still drive through buildings. On `dev`, walls are still off, so `--buslinetest` passes by driving the corner.
-
-The line-1 bus leaves the shared stop near world (260, 33) heading west. Food is x [258, 262), z [28, 32). The stop building is x [258, 262), z [34, 36). A fence runs along z = 36 from x = 230 to x = 252. The clear opening is 6 m (x 252 to 258). The bus is 8.4 m with bumpers and its driving half-width is 0.75 m. The body test fails a driving-shape overlap above 0.01 m. There is no clear arc from that westbound pose through the opening. Squeezing tunnels the building (side depth about 1.1 m) and the bus then sticks. Do not tune steer, crawl, stop, or reverse again, and do not turn bus squeeze on. Do not raise `BESIDE_BUILT` or `BETWEEN_BUILT`.
-
-Change the path so the bus is already heading along a gap it fits, or the turn is on ground wide enough for this body. The path column at cell x = 128 is 2 m wide. A bus already heading south and centered on it can roll through. Today's route steps (128, 16), (127, 17), (127, 18). The right fix is a route the bus's body can drive. item-40 is building body-aware route search for dinosaurs (`native/src/body_route.zig`): extend that to vehicles, one implementation, and change `route.zig` or the bus-route builder wherever the right fix needs it (rule 13; the coordinator's earlier fence on `route.zig` is withdrawn).
-
-Walls, once the path is drivable: on for every vehicle, no `WALLS` flag, own garage is the open box (`berth`). `settle` ignores walls (mask `BODY_FENCES`) or `--outposttest` puts the truck off its bay. Buses keep `_give` at 0, and so does any vehicle whose unsqueezed body is in a building. A bus does not take the line-fence rail or the stall rail. Arrival within 14 m is buses only. Reverse arc checks are length at least 7 only. No hard stop on a shut gate. MapKernel bumps when the walls land (the unpushed try used 12). `docs/orientation.md` stays as it is. Say the version under Left.
-
-Files: `scripts/entities/drive.gd`, `native/src/map.zig`, `native/src/map_kernel.zig`, `scripts/world/park_map.gd`, `scripts/world/terrain.gd`, `scripts/vehicle_body_test.gd`, `docs/concepts/movement.md`, `docs/native.md`, `docs/perf/map.md`, and the bus-route builder if that is where this path is chosen. `scripts/entities/vehicle.gd` is free (item-22 is done). Not `visitor.gd` unless its claim is back. Delete `docs/handoffs/vehicle-people-buildings.patch` in the push that lands this, if nothing left in it is still ahead. Recheck the opening after item-33. These measurements used a three-cell road and MapKernel 12 now covers four-cell roads. When updating `scripts/vehicle_body_test.gd`, redirect the old handoff comment beside the people count to the vehicle overlap checks above.
-
-Tests: import, quick tier, then `-k 'movetest|drivetest|bustest|busfencetest|buslinetest|staffbustest|garagetest|walktest|medtest|vehiclebody'`. `buslinetest` has to pass with the driving shape clear of buildings. Showcase `--ticks=600` before and after. Full suite at the end. `TICKS` will move when walls go on. Coordinator review from the diffs.
-
 ### item-43 · more variety in the ordinary trees
 State: open
 Needs: gpu (shots and frame cost on `dellpc`), fal (within the caps)
 Suits: Codex
 
 Matt, 2026-12-16 01:01 UTC: "More variety in trees." What there is: conifer, cycad and broadleaf kinds with their variants, the three giants, and codex-26's Italian cypress and weeping willow (`docs/handoffs/living-paleoart.md` item 28, `tools/environment/README.md`). Add more kinds and more variation within a kind (height, crown shape, lean, color by season and place), so a forest reads as many trees, in the Living Paleoart style and true to the island's climate and period. Mix them sensibly by ground and height (wet lowland, dry slope, near the tree line), and by what the tree brush and new islands place. Keep them working everywhere trees do: the near merged chunks, the far camera-facing views (`INSTANCE_CUSTOM.x` variant and baked views), browsing and overgrazing, felling in survival, giant-tree rules. Hold the draw calls and frame cost on Low and Medium (`--rendercount`, `framecost`, a benchmark walk shot before and after on `dellpc` under `gpu.lock`). Within the art caps (about $24.74 of $50 spent; log spend in `living-paleoart.md`, stop at the cap). `scripts/world/park_visuals.gd` may be claimed (item-21): check `ACTIVE.md`. Tests: repeat bake, import, quick tier, `scenerytest`, `terraintest`, the full suite. Handoff: `docs/handoffs/tree-variety.md`.
-
-### pool-5 · guest thinking in Zig
-State: done 2026-12-16 (last work commit 28e7c3b2) · Codex@cloud-a883
-Suits: Grok Build
-
-Brief and handoff: `docs/handoffs/zig-thinking.md` (written for Grok Build; it is yours). Items 2 and 4 of `docs/perf/zig-todo.md`. A pure port: `TICKS` identical. Coordinator review from the diffs.
-
-### pool-6 · the park sim glue in Zig
-State: done 2026-12-16 (last work commit a58f2770) · Codex@cloud-a883
-Suits: Grok Build
-
-Handoff file: `docs/handoffs/zig-park-sim.md`. Item 3 of `docs/perf/zig-todo.md` (the per-guest loops in `park_sim.gd` that answer the kernels' "ask" bits: the kernel does the work and stops returning the bit; Matt, 2026-12-15 20:37 UTC: yes again). The tick spikes are item-20. Same rules as pool-5. Coordinator review from the diffs.
 
 ### item-21 · static scenery and terrain drawn straight by the renderer
 State: open
