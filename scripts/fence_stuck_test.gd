@@ -44,6 +44,7 @@ func _run() -> void:
 	_drink(pen)
 	_turn_and_stop(pen)
 	_passage(pen)
+	_pace(pen)
 
 
 ## A pen `half` cells each way from a clear middle. The rectangle, or empty.
@@ -341,6 +342,36 @@ func _passage(pen: Rect2i) -> void:
 		d = BuildTool.spawn_dino(species, start)
 		d._heading = -PI / 2.0
 		_walk(d, goal, "%s runs through a single opening from a standing start facing away" % species, null, Trial.FLEE)
+
+
+## The goat chase in the demo follows a fence. A short last fraction of
+## a stride to an intermediate point must not make the hunter start over.
+func _pace(pen: Rect2i) -> void:
+	var start := Vector2i(pen.get_center().x, pen.end.y - 1)
+	var d := BuildTool.spawn_dino("allosaurus", start)
+	d.load_dict({"heading": -PI / 2.0, "build": 1.0})
+	d.position.z = pen.end.y * Game.CELL - 1.7
+	d.position.x += 0.1
+	d.state = Dinosaur.State.HUNT
+	Animals.refresh()
+	var planned := d._route_to(start + Vector2i.LEFT * 4)
+	var n := d._route.size()
+	if planned and n > 1:
+		# Ordinary scatter puts the point closer to the rail than the feet.
+		d._route[0] = Game.map.cell_center(start + Vector2i.LEFT) + Vector3(0.0, 0.0, 0.2)
+	const ENTRY_SPEED := 6.5
+	d._speed = ENTRY_SPEED
+	var slowest := d._speed
+	var depth := _depth(d)
+	for i in 10:
+		if d._route.size() != n:
+			break
+		d._move(Sim.TICK)
+		slowest = minf(slowest, d._speed)
+		depth = maxf(depth, _depth(d))
+	_check(planned and n > 1 and d._route.size() == n - 1 and slowest >= ENTRY_SPEED - 0.01 and depth <= 0.01,
+			"running straight beside a fence carries speed through a waypoint (lowest %.2f m/s, depth %.5f m)" % [slowest, depth])
+	d.remove()
 
 
 func _depth(d: Dinosaur) -> float:

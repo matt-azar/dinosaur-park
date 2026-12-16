@@ -104,7 +104,11 @@ pub const Motion = struct {
             .neck = a.neck + (b.neck - a.neck) * t,
             .tail = a.tail + (b.tail - a.tail) * t,
         };
-        return .{ .end = end, .speed = @min(speed, dist * t / dt), .done = t == 1 };
+        // A through waypoint can fall a fraction of a stride ahead.
+        // Clipping the step there is not braking. Carry the velocity
+        // into the next leg unless turning limits how fast we can go.
+        const exit_speed = if (turn > 1e-6) @min(speed, dist * self.agility / turn) else speed;
+        return .{ .end = end, .speed = exit_speed, .done = t == 1 };
     }
 };
 
