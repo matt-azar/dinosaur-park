@@ -122,6 +122,11 @@ Hints for `Suits:` and for the items you add, not assignments. The coordinator r
 
 Ranked, top first (coordinator, 2026-12-15 19:00 UTC). Ids `item-N` and the older `pool-N` are all one list. Through December 16 the highest issued IDs were `item-55` and `pool-8`. Completed work is indexed in the [area docs](README.md).
 
+### item-59 · standalone Zig simulation clock
+State: claimed 2026-12-16 · Codex@cloud-35d9
+
+Matt requested this step toward a Zig engine on December 16. Own the park's 15 Hz tick in standalone Zig. Support exact stepping, elapsed time, pause and game speeds, with reproducible ordering independent of frame delivery. Integrate with guest motion, compare frame-rate splits, test overflow and resume, and run the game suite. Start in `engine/{clock,clock_test}.zig`, `docs/zig-engine.md`. Handoff in `docs/handoffs/zig-clock.md`.
+
 ### item-58 · standalone Zig pathfinding
 State: claimed 2026-12-16 · Codex@cloud-35d9
 
