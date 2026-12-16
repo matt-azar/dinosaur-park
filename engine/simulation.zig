@@ -82,6 +82,7 @@ pub const Simulation = struct {
     network: @import("bus_map.zig").Network = .{},
     dinosaur_stats: behavior.Stats = .{},
     guest_routes: u64 = 0,
+    forecast: ?@import("weather.zig").State = null,
 
     pub fn init(input: format.Capture, alloc: Allocator) !Simulation {
         var visitors = if (input.kind == .save)
@@ -195,7 +196,10 @@ pub const Simulation = struct {
         const tick = try self.time.step();
         park.world.get().tick = tick;
         if (self.population) |*p| {
-            if (self.catalog != null) try operations.before(self);
+            if (self.catalog != null) {
+                try @import("weather.zig").advance(self);
+                try operations.before(self);
+            }
             // The game ticks visitors first, before any of the animal decisions.
             try p.traffic(&self.visitors);
             if (self.catalog != null) {

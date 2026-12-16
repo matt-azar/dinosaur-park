@@ -132,7 +132,7 @@ pub fn step(s: *Simulation, events: *Events) !usize {
     var routes: usize = 0;
     if (v.parties.items.len != 0) {
         s.population.?.herd.kernel.buildIndex();
-        try v.exposure.prepare(s, @import("visitor_weather.zig").forecast(s));
+        try v.exposure.prepare(s, s.forecast.?);
         try decisions.prepare(s);
         var codes: [records.max_guests]u16 = undefined;
         @memset(codes[0..s.visitors.slots], 0);

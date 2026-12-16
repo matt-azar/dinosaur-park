@@ -159,9 +159,10 @@ fn concludeAs(s: *Simulation, id: u32, success: bool, guard: ?records.Handle) !v
         if (o.id != id) continue;
         const stats = &s.ops.stats;
         if (success) {
+            const rates = &s.catalog.?.data().settings;
             const amount: u32 = switch (o.work.task) {
-                .repair => 100,
-                .care => 75,
+                .repair => rates.fix_cost,
+                .care => rates.treat_cost,
                 else => 0,
             };
             if (!try charge(s, amount, false)) return;
@@ -169,11 +170,16 @@ fn concludeAs(s: *Simulation, id: u32, success: bool, guard: ?records.Handle) !v
                 .medical => stats.treated += 1,
                 .security => stats.resolved += 1,
                 .inspect => stats.inspections += 1,
-                .repair => stats.repaired += 1,
+                .repair => {
+                    s.ops.billed.fixes += 1;
+                    stats.repaired += 1;
+                },
                 .care => {
                     const d = s.population.?.herd.kernel.dinoRow(o.work.subject.?.index);
-                    d.health = @min(1, d.health + 0.45);
-                    d.lame = 0;
+                    // Dinosaur.cure and Jobs.treat.
+                    d.dflags = @floatFromInt(@as(u32, @intFromFloat(d.dflags)) & ~@as(u32, park.animals.DF.DF_SICK));
+                    d.health = @min(1, d.health + 0.15);
+                    s.ops.billed.treatments += 1;
                     stats.care += 1;
                 },
                 else => unreachable,
@@ -364,7 +370,8 @@ fn monitor(s: *Simulation) !void {
         for (herd.d_live, 0..) |live, i| {
             if (live == 0) continue;
             const animal = herd.dinoRow(i);
-            if ((animal.health >= 0.65 and animal.lame < 0.5) or animal.has(park.spatial.DEAD | park.spatial.GONE | park.spatial.CARRIED)) continue;
+            const sick = @as(u32, @intFromFloat(animal.dflags)) & park.animals.DF.DF_SICK != 0;
+            if (!sick or animal.has(park.spatial.DEAD | park.spatial.GONE | park.spatial.CARRIED)) continue;
             const h = s.population.?.registry.handle(.dinosaur, i) orelse continue;
             try issue(s, .{ .task = .care, .subject = h });
         }

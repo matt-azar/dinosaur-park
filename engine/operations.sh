@@ -100,7 +100,7 @@ for key in ("changes", "commuters", "patrols", "swept", "tended", "surveys", "gu
     assert int(totals[key]) > 0, key
 assert int(totals["boardings"]) > int(totals["bus_staff"])
 assert totals["blocked"] == "0"
-assert int(totals["work_cost"]) == -int(next(rows("accounts", "LIFETIME"))["staff_work"]) == 175
+assert int(totals["work_cost"]) == -int(next(rows("accounts", "LIFETIME"))["staff_work"]) == 300
 orders = {e["value"]: e["detail"] for e in run if e["kind"] == "requested"}
 assert set(orders.values()) == {"repair", "inspect", "care", "medical", "security"}
 for order, task in orders.items():

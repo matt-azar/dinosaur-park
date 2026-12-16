@@ -10,12 +10,12 @@ pub const Tool = enum { fence, high_fence, gate, open_gate, close_gate, ungate, 
 pub const health = [_]f32{ 400, 2400 };
 pub const gate_width = 2;
 
-const Edge = struct {
+pub const Edge = struct {
     axis: Axis,
     x: usize,
     z: usize,
 
-    fn id(e: Edge) i64 {
+    pub fn id(e: Edge) i64 {
         return @intCast(e.x | e.z << 12 | @as(usize, @intFromBool(e.axis == .z)) << 24);
     }
 
@@ -27,11 +27,11 @@ const Edge = struct {
         return if (e.axis == .x) .{ .x = e.x + offset, .z = e.z, .axis = .x } else .{ .x = e.x, .z = e.z + offset, .axis = .z };
     }
 
-    fn index(e: Edge, n: usize) usize {
+    pub fn index(e: Edge, n: usize) usize {
         return e.z * (n + @as(usize, @intFromBool(e.axis == .z))) + e.x;
     }
 
-    fn hp(e: Edge, g: *const Grid) *f32 {
+    pub fn hp(e: Edge, g: *const Grid) *f32 {
         return &(if (e.axis == .x) g.hp_h else g.hp_v)[e.index(g.h.n)];
     }
 
@@ -197,7 +197,7 @@ pub fn apply(grid: *Grid, tool: Tool, axis: Axis, x: usize, z: usize, length: us
         const standing = e.hp(grid).* > 0;
         switch (tool) {
             .fence, .high_fence => {
-                if (standing and (tool == .fence or e.kind(grid).* != 0)) return error.FenceAlreadyExists;
+                if (standing) continue;
                 try e.check(grid, contains(grid.hand, e.id()));
             },
             .remove_fence => if (!standing) return error.NoFence,
@@ -220,8 +220,11 @@ pub fn apply(grid: *Grid, tool: Tool, axis: Axis, x: usize, z: usize, length: us
             const kind: u8 = @intFromBool(tool == .high_fence);
             for (0..length) |i| {
                 const e = first.along(i);
-                e.hp(grid).* = health[kind];
-                e.kind(grid).* = kind;
+                // BuildTool._commit_fence repairs an existing section
+                // without downgrading it when the basic tool passes over it.
+                const level = if (e.hp(grid).* > 0) @max(kind, e.kind(grid).*) else kind;
+                e.hp(grid).* = health[level];
+                e.kind(grid).* = level;
             }
         },
         .gate => grid.hand = try update(grid, grid.hand, first, length, true),

@@ -17,7 +17,7 @@ const rock_step = 20;
 const gate_rate = [_]u64{ 400, 1200 };
 const high_ratio = 3;
 
-fn fenceCost(before_hp: []const f32, before_kind: []const u8, after_hp: []const f32, after_kind: []const u8, rate: u64) u64 {
+fn fenceCost(before_hp: []const f32, before_kind: []const u8, after_hp: []const f32, after_kind: []const u8, rate: u64, patches: *u64) u64 {
     var total: u64 = 0;
     for (before_hp, before_kind, after_hp, after_kind) |old, from, new, to| {
         if (new <= 0) continue;
@@ -25,6 +25,8 @@ fn fenceCost(before_hp: []const f32, before_kind: []const u8, after_hp: []const 
             total += if (to == 0) rate else high_ratio * rate;
         } else if (from == 0 and to == 1) {
             total += (high_ratio - 1) * rate;
+        } else if (old < new and from == to) {
+            patches.* += 1;
         }
     }
     return total;
@@ -80,10 +82,30 @@ pub fn cost(before: *const Grid, after: *const Grid, changes: []const decor.Chan
 /// Both grids have validated dimensions, at most 1024² cells. With all
 /// rates widened before arithmetic, even u32 prices fit in a u64 total.
 pub fn costWithScenery(before: *const Grid, after: *const Grid, changes: []const decor.Change, settings: *const Settings, rows: []const Row) !u64 {
+    const quote = try invoice(before, after, changes, settings, rows);
+    return quote.construction + quote.repairs;
+}
+
+pub const Invoice = struct {
+    construction: u64 = 0,
+    repairs: u64 = 0,
+    patches: u64 = 0,
+
+    pub fn pay(self: Invoice, s: *@import("simulation.zig").Simulation, id: u64) void {
+        if (self.construction != 0) s.economy.?.record(.{ .category = .construction, .amount = self.construction }, &s.events, s.time.tick, id);
+        if (self.patches == 0) return;
+        s.economy.?.record(.{ .category = .staff_work, .amount = self.repairs }, &s.events, s.time.tick, id);
+        s.ops.stats.work_cost += self.repairs;
+        s.ops.billed.patches += self.patches;
+    }
+};
+
+pub fn invoice(before: *const Grid, after: *const Grid, changes: []const decor.Change, settings: *const Settings, rows: []const Row) !Invoice {
+    var patches: u64 = 0;
     if (before.h.n != after.h.n or changes.len != after.water.len) return error.InvalidEditBounds;
     var total: u64 = 0;
-    total += fenceCost(before.hp_h, before.kind_h, after.hp_h, after.kind_h, settings.cost_fence);
-    total += fenceCost(before.hp_v, before.kind_v, after.hp_v, after.kind_v, settings.cost_fence);
+    total += fenceCost(before.hp_h, before.kind_h, after.hp_h, after.kind_h, settings.cost_fence, &patches);
+    total += fenceCost(before.hp_v, before.kind_v, after.hp_v, after.kind_v, settings.cost_fence, &patches);
     total += try gateCost(before, after);
     // Rectangular sculpting has no brush radius. Count changed vertices
     // directly so an arbitrary batch cannot pay for a single brush stroke.
@@ -130,7 +152,7 @@ pub fn costWithScenery(before: *const Grid, after: *const Grid, changes: []const
             total += rock_step * (@as(u64, change.size) + 1);
         }
     }
-    return total;
+    return .{ .construction = total, .patches = patches, .repairs = patches * settings.repair_cost };
 }
 
 const t = std.testing;

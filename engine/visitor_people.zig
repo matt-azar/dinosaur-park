@@ -19,7 +19,7 @@ pub fn report(s: *const Simulation) arrival.Demand {
         }
     }
     var d = arrival.demand(s.catalog.?.data(), &s.economy.?.prices, &s.population.?.herd, gates, s.visits.rating());
-    d.storm_factor = @import("visitor_weather.zig").forecast(s).arrivalFactor();
+    d.storm_factor = (s.forecast orelse @import("visitor_weather.zig").forecast(s)).arrivalFactor();
     d.rate *= d.storm_factor;
     return d;
 }

@@ -172,3 +172,66 @@ test "bulldozer removes bollards first, protects a road below a bridge and drops
     try t.expect(!m.gateBetween(56, 8, 56, 9));
     try t.expectEqual(cash, s.economy.?.cash);
 }
+
+test "new turf charges once per worn patch and pauses at the cash limit" {
+    const bytes = try make();
+    defer t.allocator.free(bytes);
+    defer park.world.shutdown();
+    var s = try load(bytes);
+    defer s.deinit();
+    const k = s.population.?.herd.kernel;
+    const grass = k.grass();
+    const ground = park.animals.Ground.now();
+    const e = &s.economy.?;
+    const patch: u16 = @intCast(grass.patch);
+    const req = @import("command.zig").Action{ .grass = .{ .x = 60, .z = 8, .width = 2 * patch, .depth = patch } };
+    try t.expectError(error.NoChange, s.submit(req));
+    _ = grass.graze(ground, 60, 8, 0.5);
+    _ = grass.graze(ground, 64, 8, 0.5);
+    const graph = s.input.graph_version;
+    const cash = e.cash;
+    e.cash = 20;
+    try s.submit(req);
+    try t.expectEqual(0, e.cash);
+    try t.expectEqual(1, grass.at(ground, 60, 8));
+    try t.expectEqual(0.5, grass.at(ground, 64, 8));
+    try t.expectError(error.InsufficientFunds, s.submit(req));
+    e.cash = cash - 20;
+    try s.submit(req);
+    try t.expectEqual(cash - 40, e.cash);
+    try t.expectEqual(graph, s.input.graph_version);
+    const day = 480 * @import("clock.zig").HZ;
+    const rate = @import("weather.zig").growthRate;
+    try t.expectApproxEqAbs(1.6, rate(6 * day, day), 1e-9);
+    try t.expectApproxEqAbs(0.4, rate(18 * day, day), 1e-9);
+}
+
+test "storm fence damage survives a save, repairs bill staff and a breach reopens the region" {
+    const bytes = try make();
+    defer t.allocator.free(bytes);
+    defer park.world.shutdown();
+    var rng = park.rng.at(42, 1, 0, 0);
+    var s = try load(bytes);
+    defer s.deinit();
+    try s.submit(.{ .edit = &.{.{ .tool = .fence, .x = 63, .z = 9 }} });
+    const graph = s.input.graph_version;
+    try edit.strike(&s, &rng, 190);
+    try t.expectEqual(graph, s.input.graph_version);
+    const saved = try s.checkpoint(t.allocator);
+    defer t.allocator.free(saved);
+    var snap = try @import("world_grid.zig").Grid.restore(t.allocator, (try Capture.parse(saved)).map);
+    defer snap.deinit();
+    try t.expectEqual(210, snap.hp_h[9 * 128 + 63]);
+    const cash = s.economy.?.cash;
+    try s.submit(.{ .edit = &.{.{ .tool = .fence, .x = 63, .z = 9 }} });
+    try t.expectEqual(30, cash - s.economy.?.cash);
+    try t.expectEqual(30, s.economy.?.lifetime.get(.staff_work));
+    try @import("operations.zig").validate(&s);
+    try edit.strike(&s, &rng, 260);
+    try t.expect(park.world.get().map.fenceBetween(63, 8, 63, 9) != 0);
+    const before = s.input.graph_version;
+    try edit.strike(&s, &rng, 150);
+    try t.expectEqual(before + 1, s.input.graph_version);
+    try t.expectEqual(0, park.world.get().map.fenceBetween(63, 8, 63, 9));
+    try t.expectEqual(cash - 30, s.economy.?.cash);
+}

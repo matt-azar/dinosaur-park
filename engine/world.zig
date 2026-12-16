@@ -43,12 +43,15 @@ pub const Header = extern struct {
         if (length != h.byteLength()) return error.WrongMapLength;
     }
 
+    /// First byte of the horizontal and vertical fence health arrays.
+    pub fn fenceOffset(h: Header) usize {
+        return @sizeOf(Header) + 4 * (h.n + 1) * (h.n + 1) + 17 * h.n * h.n + 4 * h.blocks() * h.blocks();
+    }
+
     /// For validated dimensions and counts.
     pub fn byteLength(h: Header) usize {
-        const cells = h.n * h.n;
         const edges = h.n * (h.n + 1);
-        return @sizeOf(Header) + 4 * (h.n + 1) * (h.n + 1) + 17 * cells + 4 * h.blocks() * h.blocks() +
-            10 * edges + 8 * (h.hand + h.opened) + 4 * h.links + @sizeOf(Probe) * h.probes;
+        return h.fenceOffset() + 10 * edges + 8 * (h.hand + h.opened) + 4 * h.links + @sizeOf(Probe) * h.probes;
     }
 };
 

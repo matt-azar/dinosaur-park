@@ -99,11 +99,17 @@ fn order(s: *Simulation, o: *const records.Order) !void {
 
 fn account(s: *Simulation) !void {
     const stats = &s.ops.stats;
+    const billed = s.ops.billed;
+    const rates = &s.catalog.?.data().settings;
+    if (billed.fixes > stats.repaired or billed.treatments > stats.care) return error.InvalidWorkTotals;
+    const work = @as(u128, stats.repaired - billed.fixes) * 100 + @as(u128, stats.care - billed.treatments) * 75 +
+        @as(u128, billed.fixes) * rates.fix_cost + @as(u128, billed.treatments) * rates.treat_cost +
+        @as(u128, billed.patches) * rates.repair_cost;
     const done = @as(u128, stats.treated) + stats.inspections + stats.repaired + stats.care + stats.resolved;
     if (stats.treated > stats.cases or stats.resolved > stats.incidents or stats.late > stats.changes or
         stats.bus_staff > stats.boardings or stats.safari_guests > 6 * @as(u128, stats.tours) or
         done + stats.canceled + stats.expired + s.ops.orders.items.len + 1 != stats.next_order or
-        stats.work_cost != @as(u128, stats.repaired) * 100 + @as(u128, stats.care) * 75 or
+        stats.work_cost != work or
         stats.work_cost != s.economy.?.lifetime.get(.staff_work) or stats.compensation != s.economy.?.lifetime.get(.compensation)) return error.InvalidWorkTotals;
 }
 

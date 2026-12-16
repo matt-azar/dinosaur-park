@@ -19,6 +19,7 @@ const Allocator = std.mem.Allocator;
 
 pub const max_actions = 4096;
 pub const max_bytes = 1024 * 1024;
+pub const Invoice = @import("economy_land.zig").Invoice;
 pub const Line = @import("edit_line.zig").Line;
 pub const Bulldoze = @import("edit_bulldoze.zig").Bulldoze;
 pub const Axis = fence.Axis;
@@ -67,12 +68,12 @@ pub const Action = struct {
 
 pub fn apply(s: *Simulation, actions: []const Action) !void {
     const cost = try purchase(s, actions);
-    if (cost != 0) s.economy.?.record(.{ .category = .construction, .amount = cost }, &s.events, s.time.tick, 0);
+    cost.pay(s, 0);
 }
 
 /// Validate the price of the final draft. The caller records the payment
 /// directly after successful publication, alongside the command result.
-pub fn purchase(s: *Simulation, actions: []const Action) !u64 {
+pub fn purchase(s: *Simulation, actions: []const Action) !Invoice {
     if (actions.len == 0 or actions.len > max_actions) return error.InvalidEditCount;
     var draft = try Draft.init(s);
     defer draft.deinit();
@@ -80,25 +81,28 @@ pub fn purchase(s: *Simulation, actions: []const Action) !u64 {
     return finish(s, &draft, 0);
 }
 
-pub fn line(s: *Simulation, req: Line) !u64 {
+pub fn line(s: *Simulation, req: Line) !Invoice {
     var draft = try Draft.init(s);
     defer draft.deinit();
     const road_banks = try req.lay(&draft.grid);
     return finish(s, &draft, road_banks);
 }
 
-fn finish(s: *Simulation, draft: *Draft, road_banks: u64) !u64 {
-    var amount: u64 = 0;
+fn finish(s: *Simulation, draft: *Draft, road_banks: u64) !Invoice {
+    var cost: Invoice = .{};
     if (s.economy) |*e| {
         var original = try Grid.restore(s.allocator, s.input.map);
         defer original.deinit();
-        amount = try @import("economy_land.zig").costWithScenery(&original, &draft.grid, draft.changed, &s.catalog.?.data().settings, s.scenery.rows);
+        cost = try @import("economy_land.zig").invoice(&original, &draft.grid, draft.changed, &s.catalog.?.data().settings, s.scenery.rows);
         // BuildTool._road_cells excludes the new banks in the bridge plan.
-        amount -= road_banks * s.catalog.?.data().settings.cost_road;
-        try e.check(.{ .category = .construction, .amount = amount });
+        cost.construction -= road_banks * s.catalog.?.data().settings.cost_road;
+        try e.check(.{ .category = .construction, .amount = cost.construction });
+        try e.check(.{ .category = .staff_work, .amount = cost.repairs });
+        if (cost.patches > std.math.maxInt(u64) - s.ops.billed.patches) return error.AccountLimit;
+        if (cost.repairs != 0 and cost.construction + cost.repairs > e.cash) return error.InsufficientFunds;
     }
     try draft.publish(s);
-    return amount;
+    return cost;
 }
 
 pub const Draft = struct {
@@ -139,6 +143,10 @@ pub const Draft = struct {
     /// The caller owns any pending table until the new map, feeders and
     /// visual rows are fully validated. Nothing here changes the table.
     pub fn publishWith(self: *Draft, s: *Simulation, buildings: *const Table) !void {
+        return self.install(s, buildings, false);
+    }
+
+    fn install(self: *Draft, s: *Simulation, buildings: *const Table, storm_breach: bool) !void {
         const a = s.allocator;
         const old = &park.world.get().map;
         const g = &self.grid;
@@ -152,7 +160,8 @@ pub const Draft = struct {
         errdefer next.deinit();
         const section = try g.bake(a, &next);
         errdefer a.free(section);
-        try protectResidents(s, old, &next);
+        // A storm can only remove a barrier, never put one through a resident.
+        if (!storm_breach) try protectResidents(s, old, &next);
         if (data) |d| try lots.checkDoors(&next, buildings, d);
         const herd = &s.population.?.herd;
         var feeders = if (data) |d| try feed.Update.prepare(&next, herd, d, s.buildings.rows.items, buildings.rows.items, s.time.tick) else null;
@@ -217,4 +226,58 @@ fn protect(old: *const Map, next: *const Map, x: f64, z: f64) !void {
 
 test {
     _ = @import("edit_test.zig");
+}
+
+/// Select one standing section in stable plane order. Damage above zero
+/// lives only in MAP1, with no graph or mesh rebuild until a breach.
+pub fn strike(s: *Simulation, rng: *park.rng.Rng, damage: f32) !void {
+    const m = &park.world.get().map;
+    const n: usize = @intCast(m.n);
+    const standing = m.fence_h.len + m.fence_v.len -
+        std.mem.countScalar(u8, m.fence_h, 0) - std.mem.countScalar(u8, m.fence_v, 0);
+    if (standing == 0) return;
+    var pick = rng.below(standing);
+    for ([_][]const u8{ m.fence_h, m.fence_v }, [_]Axis{ .x, .z }) |plane, axis| {
+        const stride = if (axis == .x) n else n + 1;
+        for (plane, 0..) |kind, i| {
+            if (kind == 0) continue;
+            if (pick != 0) {
+                pick -= 1;
+                continue;
+            }
+            return damageFence(s, .{ .x = i % stride, .z = i / stride, .axis = axis }, damage);
+        }
+    }
+    unreachable;
+}
+
+fn damageFence(s: *Simulation, edge: fence.Edge, damage: f32) !void {
+    var in = std.Io.Reader.fixed(s.input.map);
+    const h = try in.takeStruct(@import("world.zig").Header, .little);
+    const plane: usize = if (edge.axis == .x) 0 else h.n * (h.n + 1);
+    const at = h.fenceOffset() + 4 * (plane + edge.index(h.n));
+    const hp: f32 = @bitCast(std.mem.readInt(u32, s.input.map[at..][0..4], .little));
+    if (hp > damage) {
+        // A loaded map can be a slice into a borrowed checkpoint.
+        if (s.landscape == null) {
+            const bytes = try s.allocator.dupe(u8, s.input.map);
+            errdefer s.allocator.free(bytes);
+            const scene = try s.allocator.dupe(u8, s.input.scenery);
+            s.landscape = .{ .map = bytes, .scenery = scene };
+            s.input.map = bytes;
+            s.input.scenery = scene;
+        }
+        std.mem.writeInt(u32, s.landscape.?.map[at..][0..4], @bitCast(hp - damage), .little);
+    } else {
+        var draft = try Draft.init(s);
+        defer draft.deinit();
+        edge.hp(&draft.grid).* = 0;
+        try draft.install(s, &s.buildings, true);
+    }
+    s.events.emit(.{
+        .tick = s.time.tick,
+        .kind = if (hp > damage) .fence_damaged else .fence_broken,
+        .value = edge.id(),
+        .detail = @tagName(edge.axis),
+    });
 }

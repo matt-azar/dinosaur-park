@@ -37,6 +37,7 @@ pub const State = struct {
     // Events.is_stormy uses the eased intensity. Severity remains the
     // storm's original peak even while the clouds are clearing.
     severe: bool = false,
+    rain_start: u64 = 0,
 
     pub fn stormy(self: State) bool {
         return self.rain > 0.5;
@@ -54,6 +55,13 @@ pub const State = struct {
 
 fn swing(day: f64) f64 {
     return @sin(day * (2 * std.math.pi / @as(f64, days)));
+}
+
+/// Season.rate used by Livestock.grass_clock. Keep old pasture timestamps
+/// meaningful by adding growth to the existing clock, including after load.
+pub fn growthRate(tick: u64, day_ticks: u64) f64 {
+    const date = @as(f64, @floatFromInt(tick % (days * day_ticks))) / @as(f64, @floatFromInt(day_ticks));
+    return 1 + 0.6 * swing(date);
 }
 
 const Rain = struct {
@@ -105,6 +113,7 @@ pub fn at(seed: u64, tick: u64, alpha: f64, day_ticks: u64) State {
                         if (rain.kind != .shower and end - now < 25) state.warning = rain.kind;
                     } else if (now < rain.stop) {
                         state.kind = rain.kind;
+                        state.rain_start = tick - tick % year_ticks + @as(u64, @intFromFloat(@ceil(end * HZ)));
                         state.severe = rain.kind == .severe;
                         state.cloud = 1;
                         state.rain = @floatCast(@min(rain.peak, (now - end) / 8));
@@ -157,4 +166,47 @@ test "storm warning precedes steady rain and a cloudy recovery" {
     const after = at(12345, 2114 * HZ, 0, day);
     try t.expectEqual(.cloudy, after.kind);
     try t.expectEqual(0, after.rain);
+}
+
+// Events.sim_tick. Reconstruct the short sequence for this storm from its
+// start tick, so saving during rain cannot repeat a warning or a strike.
+fn bolt(seed: u64, now: u64, state: State) bool {
+    if (state.rain <= 0.55 or (state.kind != .storm and state.kind != .severe)) return false;
+    const elapsed = now - state.rain_start;
+    var next: u64 = @intFromFloat(@ceil((0.55 * 8 + 6) * HZ));
+    if (elapsed < next) return false;
+    var rng = park.rng.at(seed, state.rain_start, 0, 0x626f6c74);
+    const scale: f64 = if (state.severe) 0.6 else 1.6;
+    while (next < elapsed) next += @intFromFloat(@ceil(rng.range(5, 11) * scale * HZ));
+    return next == elapsed;
+}
+
+pub fn advance(s: *@import("simulation.zig").Simulation) !void {
+    const now = s.time.tick;
+    const seed = s.input.seed;
+    const day_ticks = @import("economy.zig").dayTicks(s.catalog.?.data());
+    const previous = s.forecast orelse at(seed, now - 1, 0, day_ticks);
+    const state = at(seed, now, 0, day_ticks);
+    s.forecast = state;
+    if (previous.wet != state.wet)
+        s.events.emit(.{ .tick = now, .kind = .season, .detail = state.season() });
+    if (state.warning) |kind| {
+        if (previous.warning != kind)
+            s.events.emit(.{ .tick = now, .kind = .storm_warning, .detail = @tagName(kind) });
+    }
+    if (previous.kind != state.kind) {
+        if (state.kind == .storm or state.kind == .severe)
+            s.events.emit(.{ .tick = now, .kind = .storm_started, .detail = @tagName(state.kind) });
+        if (previous.kind == .storm or previous.kind == .severe)
+            s.events.emit(.{ .tick = now, .kind = .storm_passed, .detail = @tagName(previous.kind) });
+    }
+    if (!bolt(seed, now, state)) return;
+    s.events.emit(.{ .tick = now, .kind = .lightning, .detail = @tagName(state.kind) });
+    var rng = park.rng.at(seed, state.rain_start, now, 0x66656e6365);
+    const chance: f64 = if (state.severe) 0.5 else 0.25;
+    if (rng.float() <= chance) {
+        const scale: f64 = if (state.severe) 1.3 else 0.8;
+        const damage: f32 = @floatCast(rng.range(120, 260) * scale);
+        try @import("edit.zig").strike(s, &rng, damage);
+    }
 }

@@ -63,6 +63,13 @@ pub const Kind = enum {
     blocked,
     death,
     day,
+    season,
+    storm_warning,
+    storm_started,
+    storm_passed,
+    lightning,
+    fence_damaged,
+    fence_broken,
 };
 
 pub const Event = struct {

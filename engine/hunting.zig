@@ -371,7 +371,8 @@ const Herd = struct {
 
 pub fn move(batch: *Batch, tick: u64, dt: f64) !void {
     const k = batch.kernel;
-    k.pasture.clock += dt;
+    const day: u64 = @intFromFloat(k.tune.Game_DAY_LENGTH * @import("clock.zig").HZ);
+    k.pasture.clock += dt * @import("weather.zig").growthRate(tick, @max(1, day));
     k.stockSense(dt);
     if (k.stock.used == 0) return;
     var herd: Herd = .{ .batch = batch };

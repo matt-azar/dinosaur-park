@@ -13,6 +13,7 @@ pub const Action = union(enum) {
     edit: []const edit.Action,
     line: edit.Line,
     bulldoze: edit.Bulldoze,
+    grass: @import("edit_turf.zig").Brush,
     remove: entities.Handle,
     sell: entities.Handle,
     marker: i64,
@@ -42,7 +43,7 @@ pub const Action = union(enum) {
             .hatch => |r| if (r.species.len == 0 or r.species.len > 128) return error.UnknownSpecies,
             .price => |change| try change.validate(),
             .borrow, .repay => |amount| if (amount == 0) return error.InvalidLoanAmount,
-            .line, .bulldoze, .staff, .dispatch, .marker, .open => {},
+            .line, .bulldoze, .grass, .staff, .dispatch, .marker, .open => {},
         }
     }
 };
@@ -96,20 +97,21 @@ fn quote(s: *const Simulation, action: Action) !?economy.Line {
 
 fn apply(s: *Simulation, record: Queue.Record) !void {
     const action = record.action;
-    var payment = try quote(s, action);
+    const payment = try quote(s, action);
+    var landscape: edit.Invoice = .{};
     var event: events.Event = .{ .tick = s.time.tick, .kind = undefined, .id = record.id };
     switch (action) {
-        .edit, .line, .bulldoze => {
-            const amount = switch (action) {
+        .edit, .line, .bulldoze, .grass => {
+            landscape = switch (action) {
                 .line => |req| try edit.line(s, req),
+                .grass => |req| .{ .construction = try req.lay(s) },
                 .edit => |batch| try edit.purchase(s, batch),
                 .bulldoze => |req| blk: {
                     try req.apply(s);
-                    break :blk 0;
+                    break :blk .{};
                 },
                 else => unreachable,
             };
-            if (amount != 0) payment = .{ .category = .construction, .amount = amount };
             event.kind = .landscape;
             event.value = @intCast(s.input.graph_version);
         },
@@ -187,6 +189,7 @@ fn apply(s: *Simulation, record: Queue.Record) !void {
     }
     s.events.emit(.{ .tick = s.time.tick, .kind = .applied, .id = record.id, .detail = @tagName(action) });
     s.events.emit(event);
+    landscape.pay(s, record.id);
     if (payment) |line| s.economy.?.record(line, &s.events, s.time.tick, record.id);
 }
 

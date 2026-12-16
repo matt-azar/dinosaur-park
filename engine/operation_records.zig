@@ -182,11 +182,25 @@ pub const Office = struct {
     guest_rooms: usize = 0,
     stations: std.ArrayList(Station) = .empty,
     stats: Totals = .{},
+    // Earlier saves used flat repair and ranger rates. Count only work
+    // invoiced at catalog rates so the historical ledger stays exact.
+    billed: Charges = .{},
+
     vacancies: payroll.Counts = .initFill(0),
     actors: std.ArrayList(Actor) = .empty,
     orders: std.ArrayList(Order) = .empty,
     rides: std.ArrayList(Trip) = .empty,
     tickets: std.ArrayList(Receipt) = .empty,
+
+    pub const Charges = struct {
+        fixes: u64 = 0,
+        treatments: u64 = 0,
+        patches: u64 = 0,
+
+        fn any(self: Charges) bool {
+            return self.fixes != 0 or self.treatments != 0 or self.patches != 0;
+        }
+    };
 
     pub fn deinit(self: *Office, a: Allocator) void {
         for (self.actors.items) |*worker| worker.deinit(a);
@@ -208,7 +222,7 @@ pub const Office = struct {
         return null;
     }
     pub fn changed(self: *const Office) bool {
-        return self.stats.hired != 0 or self.stats.next_order != 1;
+        return self.stats.hired != 0 or self.stats.next_order != 1 or self.billed.any();
     }
     pub fn at(self: *const Office, lot: u32, slot: u8) ?*Actor {
         const key = (@as(u64, lot) << 8) | slot;
@@ -262,6 +276,10 @@ pub const Office = struct {
         for (self.orders.items) |o| try codec.put(w, o);
         try w.writeInt(u32, @intCast(self.rides.items.len), .little);
         for (self.rides.items) |ride| try codec.put(w, ride);
+        if (self.billed.any()) {
+            try w.writeAll("BILL");
+            try codec.put(w, self.billed);
+        }
         if (self.tickets.items.len != 0) {
             try w.writeAll("FARE");
             try w.writeInt(u32, @intCast(self.tickets.items.len), .little);
@@ -354,6 +372,11 @@ pub const Office = struct {
                 if ((registry.get(h) orelse return error.InvalidBoarding).role != .bus) return error.InvalidBoarding;
             }
             try self.rides.append(a, trip);
+        }
+        if (r.bufferedLen() >= 4 and std.mem.eql(u8, try r.peek(4), "BILL")) {
+            r.toss(4);
+            self.billed = try codec.take(Charges, &r);
+            if (!self.billed.any()) return error.InvalidWorkTotals;
         }
         if (r.bufferedLen() != 0) {
             if (!std.mem.eql(u8, try r.take(4), "FARE")) return error.InvalidOperationsLength;
