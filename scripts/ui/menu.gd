@@ -86,6 +86,11 @@ func _ready() -> void:
 	if not title_mode and Game.has(&"money"):
 		_build_sandbox(_tab(tabs, "Sandbox"))
 	_awards_box = _tab(tabs, "Achievements")
+	if title_mode:
+		var credits := VBoxContainer.new()
+		credits.name = "Credits"
+		tabs.add_child(credits)
+		credits.visibility_changed.connect(_show_credits.bind(credits))
 	# Last, so the other tabs keep their places (Title opens them by number).
 	if title_mode and DevEdits.enabled():
 		_dev = DevTools.new()
@@ -97,6 +102,40 @@ func _ready() -> void:
 		scroll.add_child(_dev)
 	_button(col, "Back" if title_mode else "Resume", close).theme_type_variation = "PlateAction"
 	_root.visible = false
+
+
+## Read the notices only on the first visit. Lay out one section at a time
+## so even the long legal texts don't slow down opening the menu.
+func _show_credits(col: VBoxContainer) -> void:
+	if not col.is_visible_in_tree() or col.get_child_count() > 0:
+		return
+	var pages := preload("res://scripts/ui/licenses.gd").sections()
+	if pages.is_empty():
+		_heading(col, "Could not load the credits.")
+		return
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 16)
+	col.add_child(row)
+	var heading := Label.new()
+	heading.text = "Licenses"
+	heading.theme_type_variation = "PlateTitle"
+	heading.add_theme_font_size_override("font_size", 22)
+	row.add_child(heading)
+	var picker := OptionButton.new()
+	picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	picker.get_popup().max_size.y = 360
+	row.add_child(picker)
+	for section: String in pages:
+		picker.add_item(section)
+	var body := RichTextLabel.new()
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_theme_color_override("default_color", UiKit.TEXT)
+	body.selection_enabled = true
+	col.add_child(body)
+	picker.item_selected.connect(func(index: int) -> void:
+		body.text = pages[picker.get_item_text(index)]
+		body.scroll_to_line(0))
+	picker.item_selected.emit(0)
 
 
 func _tab(tabs: TabContainer, name: String) -> VBoxContainer:

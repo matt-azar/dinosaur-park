@@ -7,7 +7,7 @@ extends Node
 ##    title). The Game tab names the island's seed.
 ##  - In a nature reserve: the same without the Sandbox (no money there).
 ##  - On the title: Load, Exercises (a Start for every exercise), Graphics,
-##    Interface, Sound, Controls, Achievements, and no Sandbox.
+##    Interface, Sound, Controls, Achievements, Credits with licenses, and no Sandbox.
 ##  - Opening it pauses the game, closing gives the speed back (`Game.hold`, shared with every dialog).
 ##  - The modes (`Game.mode()`, `Game.has(rule)`): which mode each of a park,
 ##    an exercise, a reserve and a mission is, and that every `has(&"...")`
@@ -15,7 +15,7 @@ extends Node
 
 const PARK: Array[String] = ["Game", "Graphics", "Interface", "Sound", "Controls", "Sandbox", "Achievements"]
 const RESERVE: Array[String] = ["Game", "Graphics", "Interface", "Sound", "Controls", "Achievements"]
-const TITLE: Array[String] = ["Load", "Exercises", "Missions", "Graphics", "Interface", "Sound", "Controls", "Achievements"]
+const TITLE: Array[String] = ["Load", "Exercises", "Missions", "Graphics", "Interface", "Sound", "Controls", "Achievements", "Credits"]
 
 var main: Node
 var failures: Array[String] = []
@@ -66,6 +66,15 @@ func _process(_delta: float) -> void:
 	_check(tabs == want, "the title's menu: %s" % ", ".join(tabs))
 	_check(title._exercise_buttons.size() == Exercises.LIST.size() and Exercises.LIST.size() > 0,
 		"a Start for each of the %d exercises" % Exercises.LIST.size())
+	title.open_named("Credits")
+	var credits := title._tabs.get_current_tab_control()
+	_check(credits.name == &"Credits", "Credits opens by name")
+	var body := credits.find_children("*", "RichTextLabel", true, false)
+	var options := credits.find_children("*", "OptionButton", true, false)
+	_check(body.size() == 1 and options.size() == 1, "one license reader and section list")
+	if body.size() == 1 and options.size() == 1:
+		_licenses(options[0], body[0])
+	title.close()
 	title.queue_free()
 	# Opening it pauses the game and fills in the Game tab, closing it gives
 	# the speed back.
@@ -110,6 +119,22 @@ func _process(_delta: float) -> void:
 	_modes()
 	print("MENUTEST %s" % ("PASS" if failures.is_empty() else "FAIL"))
 	get_tree().quit(0 if failures.is_empty() else 1)
+
+
+func _licenses(picker: OptionButton, body: RichTextLabel) -> void:
+	var texts := {}
+	for i in picker.item_count:
+		picker.item_selected.emit(i)
+		texts[picker.get_item_text(i)] = body.text
+	_check(body.scroll_active and body.selection_enabled, "notices scroll and can be copied")
+	_check(texts.get("Godot Engine (MIT)") == Engine.get_license_text(), "Godot notice matches the engine")
+	var components: String = texts.get("Godot components", "")
+	_check("FreeType" in components and "ENet" in components, "bundled libraries")
+	var licenses := Engine.get_license_info()
+	for key: String in licenses:
+		_check(texts.get(key) == licenses[key], "full license for " + key)
+	for section: String in ["Dinosaur models", "People", "Voices", "Ask Dave", "Fonts", "Native library"]:
+		_check(not String(texts.get(section, "")).is_empty(), "credits for " + section)
 
 
 ## The four modes and the rules table (2026-12-13, shared mechanics item 18).

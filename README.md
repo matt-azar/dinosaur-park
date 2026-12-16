@@ -6,7 +6,7 @@ An original dinosaur park management game in full 3D, made with Godot 4 and GDSc
 
 ![Eight of the species, from Edmontosaurus to Tyrannosaurus](docs/species.jpg)
 
-Everything in it is our own: the species write-ups, dig sites, buildings, sounds and voices. It is built for a mid-range PC, and its Low preset keeps it playable on a laptop with integrated graphics.
+We wrote the species profiles, designed the dig sites and buildings, and composed the music. The game is built for a mid-range PC, and its Low preset keeps it playable on a laptop with integrated graphics.
 
 ## Running
 
@@ -32,7 +32,7 @@ Game flags go after the launcher's name (`./play --demo`, `./play --load=slot2`)
 
 ## Starting a park
 
-The game opens on the main menu: Continue, New park, Load park, Exercises, Missions, Settings and Quit. New park offers a park or a nature reserve, four island sizes from 128 to 384 cells a side, and a choice of island seeds.
+The game opens on the main menu: Continue, New park, Load park, Exercises, Missions, Settings, Credits and Quit. New park offers a park or a nature reserve, four island sizes from 128 to 384 cells a side, and a choice of island seeds.
 
 A new park is a bare island and is not open yet. Dave, the park manager, and Paula, the head paleontologist, are with you from the first day and give one step at a time:
 
@@ -102,7 +102,13 @@ godot --headless --path . --fixed-fps 60 -- --demo --speed=4 --simtest=20000
 
 ## Credits
 
-- **Dinosaur models.** Rigged and animated adaptations of generated meshes, most of them guided by Creative Commons artwork from Wikimedia Commons. The artists and licenses are in `assets/models/CREDITS.md`.
-- **Voices.** Generated with Kokoro-82M (Apache 2.0), whose training data includes Koniwa (CC BY 3.0) and SIWIS (CC BY 4.0). The clips are made once by `tools/speech/` and shipped as sound files; the game does not generate speech while it runs. See `tools/speech/README.md`.
-- **Dave's question model.** A small classifier trained by `tools/dave/`, with word vectors distilled from mxbai-embed-large-v1 (Apache 2.0). No language model runs in the game. See `assets/dave/CREDITS.md`.
-- **Sounds.** Synthesized by `tools/sound/`; nothing is recorded or downloaded.
+Open **Credits** on the title screen for the artists, data sources and licenses. Each desktop build and the web zip also include `LICENSES.txt`. The [game credits](assets/licenses/credits.txt) and Godot's built-in notices supply both copies.
+
+## Tools for making the game
+
+These tools run during development. Players get the finished assets.
+
+- **Models and art.** We generate images and meshes through fal, then use Blender, NumPy, SciPy, Pillow and [meshoptimizer](https://github.com/zeux/meshoptimizer) to prepare them for Godot. See the [environment pipeline](tools/environment/README.md), [rigging notes](docs/models.md) and [people tools](tools/people/README.md).
+- **Music and effects.** Riff and FFmpeg render the menu theme. NumPy, SciPy and SoundFile synthesize and save the [sound effects](docs/sound.md).
+- **Speech.** Kokoro-82M runs through kokoro-onnx and ONNX Runtime with phonemizer and eSpeak NG. FFmpeg and Rubber Band adjust the children's voices. Whisper checks the results. The [speech guide](tools/speech/README.md) lists versions and licenses.
+- **Dave.** We build [Dave's word table and classifier](docs/dave.md) with llama-cpp-python, Mixedbread's mxbai-embed-large-v1, wordfreq, NumPy and scikit-learn. The [wordfreq code](https://github.com/rspeer/wordfreq/blob/master/NOTICE.md) uses Apache 2.0. Its data uses CC BY-SA 4.0.

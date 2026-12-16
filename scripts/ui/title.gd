@@ -12,7 +12,7 @@ extends Node3D
 ##   --title             show the main menu whatever the other flags
 ##   --title --titletest (headless) menu, new park, back to the menu; prints TITLETEST PASS
 ##   --title --asweb --titletest   the same with the browser version's limits (Edition)
-##   --title --screenshot=PATH [--frames=N] [--titlepanel=new|load|exercises|missions|settings|dev|controls]
+##   --title --screenshot=PATH [--frames=N] [--titlepanel=new|load|exercises|missions|settings|credits|dev|controls]
 
 const SCENE := "res://scenes/title.tscn"
 const BG := Color(0.035, 0.05, 0.045)       # the loading screen's background
@@ -301,6 +301,7 @@ func _build_ui() -> void:
 	_entry("Exercises", func() -> void: _menu.open(1))
 	_entry("Missions", func() -> void: _menu.open(2))
 	_entry("Settings", func() -> void: _menu.open(3))
+	_entry("Credits", func() -> void: _menu.open_named("Credits"))
 	if not OS.has_feature("web"):  # a browser tab cannot be quit from inside
 		_entry("Quit", func() -> void: get_tree().quit())
 
@@ -324,6 +325,7 @@ func _build_ui() -> void:
 		"exercises": _menu.open.call_deferred(1)
 		"missions": _menu.open.call_deferred(2)
 		"settings": _menu.open.call_deferred(3)
+		"credits": _menu.open_named.call_deferred("Credits")
 		"dev": _menu.open_named.call_deferred("Developer")
 		"controls":
 			_menu.open_named.call_deferred("Controls")
@@ -628,7 +630,7 @@ func _test() -> void:
 	for c in _buttons.get_children():
 		if c is Button:
 			names.append((c as Button).text)
-	var want: Array[String] = ["New park", "Load park", "Exercises", "Missions", "Settings"]
+	var want: Array[String] = ["New park", "Load park", "Exercises", "Missions", "Settings", "Credits"]
 	if not OS.has_feature("web"):
 		want.append("Quit")
 	if SaveSystem.showcase_summary() != "":
