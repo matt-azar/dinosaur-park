@@ -14,7 +14,7 @@ const Brush = struct {
     width: u16 = 1,
 };
 
-const brushes = [_]Brush{
+pub const brushes = [_]Brush{
     .{ .tool = .path, .title = "PATH" },
     .{ .tool = .remove_path, .title = "LIFT PATH" },
     .{ .tool = .road, .title = "ROAD 4X4", .width = 4 },

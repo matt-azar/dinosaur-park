@@ -164,7 +164,14 @@ The viewer needs a Vulkan driver. The launcher uses the installed SDL3 developme
 | Period | Pause and step one tick |
 | B, C | Enter the landscape or construction controls |
 | G, J | Follow guests or staff in a generated park |
-| H, Escape | Toggle the display panels, cancel construction or quit |
+| Left click | Select a panel, jump on the minimap, inspect a building or resident, or center the edit cursor |
+| Right click | Place a building or apply a landscape tool under the pointer |
+| H, Escape | Hide the HUD, back out of a panel or open the pause menu |
+| F5 | Quick save |
+
+The dock opens illustrated palettes for terrain, construction and hatching. Hover for details, click a card to pick it and use the gold marker to line it up. Demolition needs confirmation. Advice offers topics for Dave and Paula and links to the relevant tools. Journal lists recent events from this visit.
+
+**Menu** pauses play. Interface sets the scale, minimap, labels and automatic saving. Controls lists the bindings and lets you change or reset them. Small windows cap the scale so panels fit. Preferences live under `$XDG_DATA_HOME/dinosaur-park-zig` (by default `~/.local/share/dinosaur-park-zig`). Set `PARK_PROFILE` to use a separate folder.
 
 ### Use the game's models
 

@@ -186,3 +186,9 @@ The [bus network](../engine/bus_map.zig) links stops and staffed depots on conne
 OPS1 follows the visit data. [Work records](../engine/operation_records.zig) keep each worker's identity, relief commute, paths, steering state, dispatch deadlines, passenger groups, paid fares and job totals. [Validation](../engine/operation_validation.zig) reconciles the roster with buildings and housing, checks seats against every rider and compares spending with the ledger. Routes and stop assignments are derived again after loading. Earlier generated parks acquire staff on their next tick. [The regression](../engine/operations.sh) saves during six stages of live work, switches from one to eight threads, compares every event and save byte, and disrupts a bus and a tour.
 
 The standalone controllers cover routine park work. Off-duty outings, the owner's manual driving, air rescue, theft, construction animations and the full range of maintenance jobs still belong to the game.
+
+## Playing the standalone build
+
+See the [controls](../engine/README.md#view-the-simulation). The viewer builds the HUD and its mouse regions together in logical pixels, checks the topmost region first and only picks terrain outside the controls. Editing and reports go through the existing simulation commands. The pause menu stops advancing the world without changing its clock. Preferences use a separate atomic JSON file in the profile. The cache of minimap terrain refreshes with the landscape. The camera and residents move independently.
+
+The icons, portraits and both fonts live in one baked texture. Rebuild the atlas using the command at the top of [bake_atlas.py](../tools/engine-experiment/bake_atlas.py) when source art changes. The binary needs no font library. Run `engine/view.sh --ui-test staffed.save --models models.dp --output /tmp/visit` with a fresh prefix to capture each panel without writing to the player's profile. See [interface handoff](handoffs/engine-interface.md).

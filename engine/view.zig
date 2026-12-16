@@ -19,7 +19,7 @@ const Orbit = @import("viewer/camera.zig").Orbit;
 const sdl = gpu.sdl;
 const Allocator = std.mem.Allocator;
 const Shot = @import("viewer/shot.zig").Shot;
-const Mode = enum { interactive, benchmark, check, shot, edit_test, build_test, finance_test, visitors_test, staff_test, window_test };
+const Mode = enum { interactive, benchmark, ui_test, check, shot, edit_test, build_test, finance_test, visitors_test, staff_test, window_test };
 
 const Options = struct {
     file: []const u8,
@@ -37,6 +37,8 @@ const Options = struct {
             opts.mode = .check;
         } else if (std.mem.eql(u8, args[i], "--benchmark")) {
             opts.mode = .benchmark;
+        } else if (std.mem.eql(u8, args[i], "--ui-test")) {
+            opts.mode = .ui_test;
         } else if (std.mem.eql(u8, args[i], "--shot")) {
             opts.mode = .shot;
         } else if (std.mem.eql(u8, args[i], "--edit-test")) {
@@ -62,7 +64,7 @@ const Options = struct {
                 opts.models = args[i + 1];
             } else if (std.mem.eql(u8, args[i], "--save") and opts.save == null) {
                 opts.save = args[i + 1];
-            } else if (opts.mode == .shot) {
+            } else if (opts.mode == .shot or opts.mode == .ui_test) {
                 try opts.shot.option(args[i], args[i + 1]);
             } else return error.InvalidArguments;
         }
@@ -73,6 +75,12 @@ const Options = struct {
 
 const Scene = struct {
     world: *sim.Simulation,
+    ui: hud.Ui = .{},
+    io: std.Io,
+    profile: ?std.Io.Dir = null,
+    down: u8 = 0,
+    drag: f32 = 0,
+    cursor: ?[3]f32 = null,
     orbit: Orbit,
     mesh: Mesh,
     renderer: *gpu.Renderer,
@@ -112,6 +120,7 @@ const Scene = struct {
             });
         }
         try self.renderer.uploadStatic(land.vertices.items);
+        self.ui.map.refresh(m);
         self.graph_version = self.world.input.graph_version;
         std.debug.print("PARK terrain={d} water={d} paths={d} roads={d} tracks={d} bridges={d} fences={d} gates={d} scenery={d} static_triangles={d}\n", .{
             c.cells, c.water, c.paths, c.roads, c.tracks, c.bridges, c.fences, c.gates, self.world.scenery.rows.len, land.vertices.items.len / 3,
@@ -155,7 +164,7 @@ const Scene = struct {
             return info;
         }
         if (self.editor.active) {
-            const sel = self.editor.selection(&park.world.get().map, self.orbit.target);
+            const sel = self.editor.selection(&park.world.get().map, self.targets());
             info.editing = sel;
             if (self.tools) |*tools| info.building = tools.preview(w.catalog.?.data(), sel.x, sel.z, &w.buildings);
         }
@@ -166,6 +175,7 @@ const Scene = struct {
         const stream = &self.world.events;
         if (stream.dropped != 0) std.debug.print("Viewer missed {d} events\n", .{stream.dropped});
         while (stream.pop()) |event| {
+            self.ui.record(event);
             if (event.kind == .rejected) {
                 std.debug.print("Command {d} at tick {d} failed with {s}\n", .{ event.id, event.tick, event.detail });
             } else if (event.kind == .hatch_failed or (event.kind == .park_closed and event.detail.len != 0)) {
@@ -213,19 +223,23 @@ const Scene = struct {
                 try preview.draw(&self.mesh, map, sel.feedback == .rejected);
             } else try sel.draw(&self.mesh, map);
         }
-        if (self.overlay) try hud.add(&self.mesh, self.width, self.height, info);
+        self.ui.has_cursor = self.cursor != null;
+        if (!self.overlay) self.ui.used = 0;
+        if (self.overlay) try hud.render(&self.ui, &self.mesh, self.width, self.height, info, self.world, self.orbit, if (self.tools) |*t| t else null);
         try self.renderer.draw(self.mesh.vertices.items, camera);
     }
 
     fn toggleEditor(self: *Scene, construction: bool) void {
         if (construction and self.world.catalog == null) return;
+        self.ui.panel = .none;
+        self.cursor = null;
         self.editor.active = !self.editor.active or construction != (self.tools != null);
         self.tools = null;
         if (self.editor.active) {
             if (construction) self.tools = Tools.init(self.world.catalog.?.data());
             self.overlay = true;
-            self.orbit.distance = @min(32, self.orbit.distance);
-            self.orbit.pitch = @max(0.9, self.orbit.pitch);
+            self.orbit.distance = std.math.clamp(self.orbit.distance, 48, 68);
+            self.orbit.pitch = @max(1.12, self.orbit.pitch);
             self.editor.aim(&park.world.get().map, &self.orbit);
         }
     }
@@ -237,7 +251,7 @@ const Scene = struct {
 
     fn applyBrush(self: *Scene) void {
         const m = &park.world.get().map;
-        const sel = self.editor.selection(m, self.orbit.target);
+        const sel = self.editor.selection(m, self.targets());
         if (self.tools) |*tools| {
             const submitted = tools.apply(self.world, sel.x, sel.z) catch |err| return self.refuse(err);
             if (!submitted) {
@@ -338,6 +352,8 @@ const Scene = struct {
 
     fn key(self: *Scene, code: u32) !bool {
         const w = self.world;
+        if (code == sdl.SDLK_L or code == sdl.SDLK_HOME or code == sdl.SDLK_M) self.cursor = null;
+        if (code == sdl.SDLK_F or code == sdl.SDLK_G or code == sdl.SDLK_J or code == sdl.SDLK_TAB) self.ui.panel = .none;
         if (self.financeKey(code) or self.staffKey(code) or self.guestKey(code)) return true;
         switch (code) {
             sdl.SDLK_ESCAPE => if (self.tools) |*tools| {
@@ -369,7 +385,7 @@ const Scene = struct {
                 self.editor.feedback = .ready;
             },
             sdl.SDLK_V, sdl.SDLK_X => if (self.tools) |*tools| {
-                const sel = self.editor.selection(&park.world.get().map, self.orbit.target);
+                const sel = self.editor.selection(&park.world.get().map, self.targets());
                 self.editor.feedback = .ready;
                 tools.pick(&w.buildings, w.catalog.?.data(), sel.x, sel.z, code == sdl.SDLK_X) catch |err| self.refuse(err);
             },
@@ -392,6 +408,7 @@ const Scene = struct {
 
     fn move(self: *Scene, dx: f32, dz: f32) void {
         if (self.inspector != null or self.roster != null or (dx == 0 and dz == 0)) return;
+        self.cursor = null;
         self.orbit.pan(dx, dz);
         if (self.editor.active) return self.editor.aim(&park.world.get().map, &self.orbit);
         const target = &self.orbit.target;
@@ -399,31 +416,366 @@ const Scene = struct {
         target[1] = @floatCast(@max(m.water_level, m.groundY(target[0], target[2])) + 1.4);
     }
 
-    fn events(self: *Scene, seconds: f32) !bool {
+    fn persist(self: *Scene) void {
+        if (self.profile) |dir| self.ui.settings.save(self.io, dir) catch {
+            self.ui.message("Could not write preferences.");
+        };
+    }
+
+    fn saveVisit(self: *Scene, automatic: bool) !void {
+        const dir = self.profile orelse return error.ProfileUnavailable;
+        const bytes = try self.world.checkpoint(self.mesh.allocator);
+        defer self.mesh.allocator.free(bytes);
+        var buf: [88]u8 = undefined;
+        const path = try std.fmt.bufPrint(&buf, "{d}-{s}.save", .{ std.Io.Timestamp.now(self.io, .real).toMilliseconds(), if (automatic) @as([]const u8, "auto") else "quick" });
+        try @import("save.zig").create(dir, self.io, path, bytes);
+        self.ui.message(if (automatic) "Park autosaved" else "Park saved");
+    }
+
+    fn targets(self: *Scene) [3]f32 {
+        return self.cursor orelse self.orbit.target;
+    }
+
+    fn dismiss(self: *Scene) void {
+        const ui = &self.ui;
+        if (ui.menu != null) {
+            ui.rebinding = null;
+            ui.menu = null;
+            ui.scroll = 0;
+        } else if (self.finances != null) self.finances = null else if (self.roster) |panel| {
+            self.orbit = panel.return_to;
+            self.roster = null;
+        } else if (self.inspector) |panel| {
+            self.orbit = panel.return_to;
+            self.inspector = null;
+        } else if (self.editor.active) {
+            self.toggleEditor(self.tools != null);
+        } else if (ui.panel != .none) ui.panel = .none else self.orbit.follow = null;
+    }
+
+    fn overviewMode(self: *Scene) void {
+        while (self.finances != null or self.inspector != null or self.roster != null or self.editor.active or self.ui.panel != .none) self.dismiss();
+        self.orbit.follow = null;
+        self.cursor = null;
+    }
+
+    fn activate(self: *Scene, a: hud.Action) anyerror!bool {
+        const ui = &self.ui;
+        const w = self.world;
+        const settings = &ui.settings;
+        switch (a) {
+            .menu => {
+                ui.menu = .game;
+                ui.scroll = 0;
+                self.overlay = true;
+            },
+            .page => |page| {
+                ui.menu = page;
+                ui.scroll = 0;
+                ui.rebinding = null;
+            },
+            .quit => return false,
+            .quicksave => self.saveVisit(false) catch {
+                ui.message("Could not save this park.");
+            },
+            .close => self.dismiss(),
+            .rebind => |i| ui.rebinding = i,
+            .reset => {
+                settings.reset();
+                ui.rebinding = null;
+                self.persist();
+            },
+            .scale => |v| {
+                settings.scale = v;
+                self.persist();
+            },
+            .minimap => {
+                settings.minimap = !settings.minimap;
+                self.persist();
+            },
+            .labels => {
+                settings.labels = !settings.labels;
+                self.persist();
+            },
+            .autosave => {
+                settings.autosave = !settings.autosave;
+                self.persist();
+            },
+            .scroll => |by| {
+                ui.rebinding = null;
+                ui.scrollBy(by);
+            },
+            .topic => |topic| ui.topic = topic,
+            .key => |k| return self.key(k),
+            .speed => |v| if (v == 0) {
+                return self.key(sdl.SDLK_SPACE);
+            } else try w.time.setSpeed(v),
+            .next => return self.key(sdl.SDLK_TAB),
+            .previous => return self.key(sdl.SDLK_BACKSPACE),
+            .member => return self.key(sdl.SDLK_N),
+            .landing => return self.key(sdl.SDLK_L),
+            .rotate => return self.key(sdl.SDLK_R),
+            .apply => return self.key(sdl.SDLK_RETURN),
+            .home => return self.key(sdl.SDLK_HOME),
+            .map => return self.key(sdl.SDLK_M),
+            .jump, .block => {},
+            .gate => {
+                w.submit(.{ .open = !w.buildings.open }) catch |err| {
+                    ui.message(@errorName(err));
+                    return true;
+                };
+                ui.message(if (w.buildings.open) "Park now open" else "Park now closed");
+            },
+            .inspect => self.overviewMode(),
+            .advice, .journal => {
+                const panel: hud.Panel = if (a == .advice) .advice else .journal;
+                const toggle = ui.panel != panel;
+                self.overviewMode();
+                ui.scroll = 0;
+                if (toggle) ui.panel = panel;
+                if (a == .journal) ui.unread = 0;
+            },
+            .animals => {
+                if (self.editor.active or self.inspector != null or self.roster != null or self.finances != null) self.overviewMode();
+                ui.panel = .none;
+                self.orbit.nextAnimal(w);
+                if (self.orbit.follow == null) ui.message("No visible animals to follow.");
+            },
+            .terrain, .build, .hatch, .advice_action => {
+                self.overviewMode();
+                self.toggleEditor(a != .terrain);
+                if (self.tools) |*tools| {
+                    if (a == .hatch and tools.mode != .hatch) tools.toggleHatch();
+                    if (a == .advice_action and a.advice_action < tools.count) tools.index = a.advice_action;
+                }
+            },
+            .select => |idx| {
+                if (!self.editor.active) return true;
+                if (self.tools) |*tools| {
+                    const hatch = tools.mode == .hatch;
+                    if (idx >= if (hatch) w.catalog.?.data().species.len else tools.count) return true;
+                    tools.cancel();
+                    if (hatch) {
+                        tools.mode = .hatch;
+                        tools.species = idx;
+                    } else tools.index = idx;
+                } else if (idx < @import("viewer/edit.zig").brushes.len) self.editor.index = idx;
+                self.editor.feedback = .ready;
+            },
+            .move, .remove => {
+                if (ui.panel == .inspection) {
+                    const b = w.buildings.get(ui.inspected.?) orelse return true;
+                    self.overviewMode();
+                    self.toggleEditor(true);
+                    const data = w.catalog.?.data();
+                    const size = b.size(data);
+                    const m = &park.world.get().map;
+                    const cell: f32 = @floatCast(m.cellSize());
+                    self.orbit.target[0] = (@as(f32, @floatFromInt(b.site.x + size[0] / 2)) + 0.5) * cell;
+                    self.orbit.target[2] = (@as(f32, @floatFromInt(b.site.z + size[1] / 2)) + 0.5) * cell;
+                    self.editor.aim(m, &self.orbit);
+                }
+                return self.key(if (a == .move) sdl.SDLK_V else sdl.SDLK_X);
+            },
+        }
+        return true;
+    }
+
+    fn keyboard(self: *Scene, physical: u32) !bool {
+        const ui = &self.ui;
+        if (ui.rebinding) |index| {
+            if (physical != sdl.SDLK_ESCAPE) {
+                ui.settings.bind(index, physical) catch {
+                    ui.message("Choose a different key.");
+                    return true;
+                };
+                self.persist();
+            }
+            ui.rebinding = null;
+            return true;
+        }
+        if (physical == sdl.SDLK_F5) return self.activate(.quicksave);
+        if (ui.menu != null) {
+            if (physical == sdl.SDLK_ESCAPE) self.dismiss();
+            return true;
+        }
+        const code = ui.settings.canonical(physical);
+        if (code == sdl.SDLK_ESCAPE and self.finances == null and self.inspector == null and self.roster == null and self.tools == null) {
+            if (self.editor.active or ui.panel != .none or self.orbit.follow != null) self.dismiss() else return self.activate(.menu);
+            return true;
+        }
+        return self.key(code);
+    }
+
+    fn held(self: *Scene, keycode: u32) bool {
+        const sc = sdl.SDL_GetScancodeFromKey(self.ui.settings.physical(keycode), null);
+        if (sc == sdl.SDL_SCANCODE_UNKNOWN) return false;
+        return sdl.SDL_GetKeyboardState(null)[@intCast(sc)];
+    }
+
+    fn point(self: *Scene, window: *sdl.SDL_Window, x: f32, y: f32) void {
+        var width: c_int = 0;
+        var height: c_int = 0;
+        if (!sdl.SDL_GetWindowSize(window, &width, &height) or width <= 0 or height <= 0) return;
+        self.ui.mouse = .{ x * @as(f32, @floatFromInt(self.width)) / @as(f32, @floatFromInt(width)) / self.ui.scale, y * @as(f32, @floatFromInt(self.height)) / @as(f32, @floatFromInt(height)) / self.ui.scale };
+    }
+
+    fn underMouse(self: *Scene) ?hud.Hit {
+        return if (self.overlay) self.ui.hit(self.ui.mouse[0], self.ui.mouse[1]) else null;
+    }
+
+    fn terrainPoint(self: *Scene) ?[3]f32 {
+        const p = self.ui.mouse;
+        return @import("viewer/minimap.zig").pick(&park.world.get().map, self.orbit, @floatFromInt(self.width), @floatFromInt(self.height), p[0] * self.ui.scale, p[1] * self.ui.scale);
+    }
+
+    fn inspect(self: *Scene, pos: [3]f32) void {
+        const w = self.world;
+        const m = &park.world.get().map;
+        const cell = m.cellOf(pos[0], pos[2]);
+        self.overviewMode();
+        // Select the nearest visible animal within its projected body radius.
+        const p = &w.population.?;
+        const reg = &p.registry;
+        var nearest: f64 = std.math.inf(f64);
+        for (0..reg.slots(.dinosaur)) |i| {
+            const h = reg.handle(.dinosaur, i) orelse continue;
+            const d = reg.get(h).?;
+            if (!d.visible or d.vehicle != null) continue;
+            const delta = std.math.hypot(d.x - pos[0], d.z - pos[2]);
+            const body = p.herd.kernel.dinoRow(i);
+            if (delta < nearest and delta <= @max(self.orbit.distance * 0.02, body.trunk_front + body.trunk_back)) {
+                nearest = delta;
+                self.orbit.follow = i;
+                self.orbit.generation = h.generation;
+            }
+        }
+        if (self.orbit.follow != null) {
+            self.orbit.pitch = 0.38;
+            self.orbit.distance = 20;
+            self.orbit.track(w);
+            return;
+        }
+        if (w.catalog) |*catalog| {
+            if (cell.x < 0 or cell.z < 0 or cell.x >= m.n or cell.z >= m.n) return;
+            if (w.buildings.at(catalog.data(), @intCast(cell.x), @intCast(cell.z))) |id| {
+                self.ui.inspected = id;
+                self.ui.panel = .inspection;
+                return;
+            }
+            var best: f64 = @max(1.4, self.orbit.distance * 0.013);
+            for (w.visits.parties.items) |party| {
+                for (party.members[0..party.size]) |member| {
+                    const e = reg.get(member.handle) orelse continue;
+                    if (!e.visible or e.vehicle != null) continue;
+                    const dist = std.math.hypot(e.x - pos[0], e.z - pos[2]);
+                    if (dist < best) {
+                        best = dist;
+                        if (self.inspector == null) self.inspector = visits.Inspector.init(&self.orbit);
+                        self.inspector.?.party_id = party.id;
+                        self.inspector.?.handle = member.handle;
+                    }
+                }
+            }
+        }
+    }
+
+    fn click(self: *Scene, button: u8) !bool {
+        const ui = &self.ui;
+        if (self.underMouse()) |hit| {
+            if (button != sdl.SDL_BUTTON_LEFT or ui.pressed == null or !std.meta.eql(ui.pressed.?, hit.action)) return true;
+            if (hit.action == .jump) {
+                const r = hit.rect;
+                const target = &self.orbit.target;
+                self.orbit.follow = null;
+                target[0] = (1 - (ui.mouse[0] - r.x) / r.w) * self.orbit.extent;
+                target[2] = (1 - (ui.mouse[1] - r.y) / r.h) * self.orbit.extent;
+                self.orbit.distance = std.math.clamp(self.orbit.distance, 56, 76);
+                self.orbit.pitch = @max(0.95, self.orbit.pitch);
+                const m = &park.world.get().map;
+                target[1] = @floatCast(@max(m.water_level, m.groundY(target[0], target[2])) + 1.4);
+                return true;
+            }
+            const keep_playing = try self.activate(hit.action);
+            ui.used = 0;
+            return keep_playing;
+        }
+        if (ui.pressed != null or ui.menu != null or self.finances != null or self.roster != null or self.inspector != null) return true;
+        const pos = self.terrainPoint() orelse return true;
+        if (self.editor.active) {
+            if (button == sdl.SDL_BUTTON_RIGHT) {
+                if (self.tools != null and self.tools.?.mode == .demolish) return true;
+                self.cursor = pos;
+                self.applyBrush();
+            } else if (button == sdl.SDL_BUTTON_LEFT) {
+                self.orbit.target = pos;
+                self.editor.aim(&park.world.get().map, &self.orbit);
+                self.cursor = null;
+            }
+        } else if (button == sdl.SDL_BUTTON_LEFT and self.overlay) self.inspect(pos);
+        return true;
+    }
+
+    fn events(self: *Scene, window: *sdl.SDL_Window, seconds: f32) !bool {
+        const ui = &self.ui;
+        ui.remaining -= seconds;
         var ev: sdl.SDL_Event = undefined;
         while (sdl.SDL_PollEvent(&ev)) {
             switch (ev.type) {
                 sdl.SDL_EVENT_QUIT, sdl.SDL_EVENT_WINDOW_CLOSE_REQUESTED => return false,
-                sdl.SDL_EVENT_KEY_DOWN => if (!ev.key.repeat and !try self.key(ev.key.key)) return false,
-                sdl.SDL_EVENT_MOUSE_WHEEL => if (self.finances == null) self.orbit.zoom(ev.wheel.y * @as(f32, if (ev.wheel.direction == sdl.SDL_MOUSEWHEEL_FLIPPED) -0.12 else 0.12)),
-                sdl.SDL_EVENT_MOUSE_MOTION => if (self.finances == null) {
-                    if (ev.motion.state & sdl.SDL_BUTTON_RMASK != 0) {
+                sdl.SDL_EVENT_KEY_DOWN => if (!ev.key.repeat and !try self.keyboard(ev.key.key)) return false,
+                sdl.SDL_EVENT_MOUSE_WHEEL => {
+                    const y = ev.wheel.y * @as(f32, if (ev.wheel.direction == sdl.SDL_MOUSEWHEEL_FLIPPED) -1 else 1);
+                    const by: i32 = if (y > 0) -1 else 1;
+                    if (ui.menu == .controls or (ui.menu == null and ui.panel == .journal and self.underMouse() != null)) {
+                        ui.rebinding = null;
+                        ui.scrollBy(by);
+                    } else if (ui.menu == null and self.finances == null) {
+                        if (self.underMouse() != null and self.editor.active) {
+                            _ = try self.activate(if (y > 0) .previous else .next);
+                        } else if (self.underMouse() == null) self.orbit.zoom(y * 0.12);
+                    }
+                },
+                sdl.SDL_EVENT_MOUSE_BUTTON_DOWN => {
+                    self.point(window, ev.button.x, ev.button.y);
+                    self.down = ev.button.button;
+                    self.drag = 0;
+                    ui.pressed = if (self.underMouse()) |hit| hit.action else null;
+                },
+                sdl.SDL_EVENT_MOUSE_BUTTON_UP => {
+                    self.point(window, ev.button.x, ev.button.y);
+                    defer {
+                        ui.pressed = null;
+                        self.down = 0;
+                    }
+                    if (self.down == ev.button.button and self.drag < 5 and !try self.click(self.down)) return false;
+                },
+                sdl.SDL_EVENT_MOUSE_MOTION => {
+                    self.point(window, ev.motion.x, ev.motion.y);
+                    if (self.down != 0) self.drag += @abs(ev.motion.xrel) + @abs(ev.motion.yrel);
+                    if (ui.menu != null or self.finances != null or ui.pressed != null) continue;
+                    if (self.drag >= 5 and self.down == sdl.SDL_BUTTON_RIGHT) {
                         self.orbit.turn(-ev.motion.xrel * 0.006, ev.motion.yrel * 0.005);
-                    } else if (ev.motion.state & sdl.SDL_BUTTON_LMASK != 0) {
+                    } else if (self.drag >= 5 and self.down == sdl.SDL_BUTTON_LEFT) {
                         const scale = 1.0 / @as(f32, @floatFromInt(self.height));
                         self.move(-ev.motion.xrel * scale, -ev.motion.yrel * scale);
                     }
+                    self.cursor = if (self.editor.active and self.underMouse() == null and self.down == 0) self.terrainPoint() else null;
+                },
+                sdl.SDL_EVENT_WINDOW_FOCUS_LOST => {
+                    ui.pressed = null;
+                    self.down = 0;
                 },
                 else => {},
             }
         }
-        if (self.finances != null) return true;
-        const keys = sdl.SDL_GetKeyboardState(null);
-        const dx = signed(keys[sdl.SDL_SCANCODE_D] or keys[sdl.SDL_SCANCODE_RIGHT], keys[sdl.SDL_SCANCODE_A] or keys[sdl.SDL_SCANCODE_LEFT]);
-        const dz = signed(keys[sdl.SDL_SCANCODE_S] or keys[sdl.SDL_SCANCODE_DOWN], keys[sdl.SDL_SCANCODE_W] or keys[sdl.SDL_SCANCODE_UP]);
+        if (self.finances != null or ui.menu != null) return true;
+        const dx = signed(self.held(sdl.SDLK_D) or self.held(sdl.SDLK_RIGHT), self.held(sdl.SDLK_A) or self.held(sdl.SDLK_LEFT));
+        const dz = signed(self.held(sdl.SDLK_S) or self.held(sdl.SDLK_DOWN), self.held(sdl.SDLK_W) or self.held(sdl.SDLK_UP));
         self.move(dx * seconds * 0.68, dz * seconds * 0.68);
-        self.orbit.turn(signed(keys[sdl.SDL_SCANCODE_E], keys[sdl.SDL_SCANCODE_Q]) * seconds * 1.45, 0);
-        if (self.roster == null) self.orbit.zoom(signed(keys[sdl.SDL_SCANCODE_EQUALS], keys[sdl.SDL_SCANCODE_MINUS]) * seconds * 1.85);
+        self.orbit.turn(signed(self.held(sdl.SDLK_E), self.held(sdl.SDLK_Q)) * seconds * 1.45, 0);
+        if (self.roster == null) self.orbit.zoom(signed(self.held(sdl.SDLK_EQUALS), self.held(sdl.SDLK_MINUS)) * seconds * 1.85);
+        if (self.cursor != null) self.cursor = self.terrainPoint();
         return true;
     }
 
@@ -513,8 +865,15 @@ const Scene = struct {
             const now = sdl.SDL_GetTicksNS();
             const elapsed = now - previous;
             previous = now;
-            if (!try self.events(@min(0.1, @as(f32, @floatFromInt(elapsed)) * 1e-9))) break;
-            try self.world.frame(if (mode == .window_test) sim.frameDuration(frames, 30) else elapsed);
+            if (!try self.events(window, @min(0.1, @as(f32, @floatFromInt(elapsed)) * 1e-9))) break;
+            if (self.ui.menu == null) {
+                const day = if (self.world.catalog) |*cat| @import("economy.zig").dayTicks(cat.data()) else 7200;
+                const before = self.world.time.tick;
+                try self.world.frame(if (mode == .window_test) sim.frameDuration(frames, 30) else elapsed);
+                if (mode == .interactive and self.ui.settings.autosave and before / day != self.world.time.tick / day) self.saveVisit(true) catch {
+                    self.ui.message("Could not autosave this park.");
+                };
+            }
             var w: c_int = 0;
             var h: c_int = 0;
             if (!sdl.SDL_GetWindowSizeInPixels(window, &w, &h)) return error.NoWindowSize;
@@ -832,6 +1191,60 @@ const Scene = struct {
         });
     }
 
+    fn pressButton(self: *Scene, action: hud.Action) !void {
+        for (self.ui.hits[0..self.ui.used]) |hit| {
+            if (!std.meta.eql(action, hit.action)) continue;
+            self.ui.mouse = .{ hit.rect.x + hit.rect.w / 2, hit.rect.y + hit.rect.h / 2 };
+            self.ui.pressed = action;
+            defer self.ui.pressed = null;
+            if (!try self.click(sdl.SDL_BUTTON_LEFT)) return error.UnexpectedQuit;
+            return;
+        }
+        std.debug.print("Missing control {s}\n", .{@tagName(action)});
+        return error.MissingControl;
+    }
+
+    // Route each click through the actual frame's hit list and input handler.
+    fn uiTest(self: *Scene, alloc: Allocator, shot: Shot) !void {
+        if (self.world.catalog == null) return error.IslandRequired;
+        const before = try self.world.digest(alloc);
+        shot.apply(&self.orbit);
+        const pixels = try alloc.alloc(u8, @as(usize, self.width) * self.height * 4);
+        defer alloc.free(pixels);
+        const Step = struct { action: hud.Action, name: []const u8 = "" };
+        const steps = [_]Step{
+            .{ .action = .block, .name = "park" },                 .{ .action = .jump },                               .{ .action = .build, .name = "build" },
+            .{ .action = .{ .select = 1 } },                       .{ .action = .hatch, .name = "hatch" },             .{ .action = .terrain, .name = "land" },
+            .{ .action = .close },                                 .{ .action = .advice, .name = "advice" },           .{ .action = .{ .topic = 1 } },
+            .{ .action = .journal },                               .{ .action = .{ .key = 'g' }, .name = "visitors" }, .{ .action = .close },
+            .{ .action = .{ .key = 'j' }, .name = "staff" },       .{ .action = .close },                              .{ .action = .{ .key = 'f' }, .name = "finance" },
+            .{ .action = .close },                                 .{ .action = .menu, .name = "pause" },              .{ .action = .{ .page = .controls }, .name = "keys" },
+            .{ .action = .{ .rebind = 0 } },                       .{ .action = .reset },                              .{ .action = .{ .page = .settings } },
+            .{ .action = .{ .scale = 1.15 }, .name = "settings" }, .{ .action = .close },
+        };
+        for (steps) |step| {
+            if (step.action != .block) try self.pressButton(step.action);
+            if (step.action == .rebind) {
+                _ = try self.keyboard(sdl.SDLK_Z);
+                if (self.ui.settings.canonical(sdl.SDLK_Z) != sdl.SDLK_SPACE) return error.RemapFailed;
+            }
+            try self.draw(true);
+            if (step.name.len == 0) continue;
+            try self.renderer.readback(pixels);
+            if (distinct(pixels) < 40) return error.RenderCheckFailed;
+            if (shot.output) |prefix| {
+                const png = try @import("viewer/snapshot.zig").encode(alloc, self.width, self.height, pixels);
+                defer alloc.free(png);
+                const path = try std.fmt.allocPrint(alloc, "{s}-{s}.png", .{ prefix, step.name });
+                defer alloc.free(path);
+                try @import("save.zig").create(.cwd(), self.io, path, png);
+            }
+        }
+        const after = try self.world.digest(alloc);
+        if (!std.mem.eql(u8, &before, &after)) return error.DrawingChangedSimulation;
+        std.debug.print("PASS interface {d} steps at {d}x{d}\n", .{ steps.len, self.width, self.height });
+    }
+
     fn check(self: *Scene, alloc: Allocator) !void {
         const len = @as(usize, self.width) * self.height * 4;
         const a = try alloc.alloc(u8, len);
@@ -913,12 +1326,12 @@ fn run(init: std.process.Init) !void {
     const start = sdl.SDL_GetTicksNS();
     const width: u32 = switch (opts.mode) {
         .interactive, .benchmark => 1280,
-        .shot => opts.shot.width,
+        .shot, .ui_test => opts.shot.width,
         else => 800,
     };
     const height: u32 = switch (opts.mode) {
         .interactive, .benchmark => 720,
-        .shot => opts.shot.height,
+        .shot, .ui_test => opts.shot.height,
         else => 450,
     };
     const flags = sdl.SDL_WINDOW_VULKAN | sdl.SDL_WINDOW_RESIZABLE | sdl.SDL_WINDOW_HIGH_PIXEL_DENSITY;
@@ -934,7 +1347,18 @@ fn run(init: std.process.Init) !void {
     defer if (models) |lib| lib.deinit();
     const m = &park.world.get().map;
     const extent: f32 = @floatCast(m.cellSize() * @as(f64, @floatFromInt(m.n)));
+    var profile: ?std.Io.Dir = null;
+    if (opts.mode == .interactive) {
+        const folder = init.environ_map.get("PARK_PROFILE") orelse blk: {
+            const base = init.environ_map.get("XDG_DATA_HOME") orelse try std.fmt.allocPrint(init.arena.allocator(), "{s}/.local/share", .{init.environ_map.get("HOME") orelse "."});
+            break :blk try std.fmt.allocPrint(init.arena.allocator(), "{s}/dinosaur-park-zig", .{base});
+        };
+        profile = std.Io.Dir.cwd().createDirPathOpen(init.io, folder, .{}) catch null;
+    }
+    defer if (profile) |dir| dir.close(init.io);
     var scene = Scene{
+        .io = init.io,
+        .profile = profile,
         .world = &world,
         .orbit = Orbit.home(&world, extent),
         .mesh = Mesh.init(init.gpa),
@@ -944,11 +1368,18 @@ fn run(init: std.process.Init) !void {
         .height = height,
     };
     defer scene.mesh.deinit();
+    if (profile) |dir| {
+        scene.ui.settings = @import("viewer/preferences.zig").Preferences.load(init.io, dir) catch blk: {
+            scene.ui.message("Could not read preferences. Using defaults.");
+            break :blk .{};
+        };
+    } else if (opts.mode == .interactive) scene.ui.message("Profile unavailable. Saving disabled.");
     try scene.load();
     switch (opts.mode) {
         .interactive, .window_test => try scene.play(window.?, opts.mode),
         .benchmark => try scene.benchmark(window.?),
         .check => try scene.check(init.gpa),
+        .ui_test => try scene.uiTest(init.gpa, opts.shot),
         .shot => try scene.photograph(init.gpa, init.io, opts.shot, start),
         .edit_test => try scene.editTest(init.gpa),
         .build_test => try scene.buildTest(init.gpa),
@@ -963,7 +1394,7 @@ pub fn main(init: std.process.Init) u8 {
     run(init) catch |err| {
         std.debug.print("park-view: {s}\n", .{@errorName(err)});
         if (err == error.InvalidArguments)
-            std.debug.print("park-view [--shot | --check | --edit-test | --build-test | --finance-test | --visitors-test | --staff-test | --window-test] FILE [--threads N] [--save NEW_FILE] [--models PACK|none]\n  --shot requires --output NEW.png [--camera X,Y,Z,DIST,YAW,PITCH] [--ticks N] [--size WxH] [--frames N]\n", .{});
+            std.debug.print("park-view [--benchmark | --ui-test | --shot | --check | --edit-test | --build-test | --finance-test | --visitors-test | --staff-test | --window-test] FILE [--threads N] [--save NEW_FILE] [--models PACK|none]\n  --shot requires --output NEW.png [--camera X,Y,Z,DIST,YAW,PITCH] [--ticks N] [--size WxH] [--frames N]\n", .{});
         if (err == error.VideoFailed or err == error.WindowFailed) std.debug.print("{s}\n", .{sdl.SDL_GetError()});
         return 1;
     };

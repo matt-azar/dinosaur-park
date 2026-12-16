@@ -34,7 +34,7 @@ fn makePipeline(device: *Device, color: Format, depth: Format, shadows: bool) !*
     const fs = sdl.SDL_CreateGPUShader(device, &.{
         .code = fragment.ptr,
         .code_size = fragment.len,
-        .num_samplers = @intFromBool(shadows),
+        .num_samplers = 1,
         .num_uniform_buffers = @intFromBool(shadows),
         .entrypoint = "main",
         .format = sdl.SDL_GPU_SHADERFORMAT_SPIRV,
@@ -64,7 +64,15 @@ fn makePipeline(device: *Device, color: Format, depth: Format, shadows: bool) !*
             .compare_op = sdl.SDL_GPU_COMPAREOP_LESS_OR_EQUAL,
         },
         .target_info = .{
-            .color_target_descriptions = &.{ .format = color },
+            .color_target_descriptions = &.{ .format = color, .blend_state = .{
+                .enable_blend = !shadows,
+                .src_color_blendfactor = sdl.SDL_GPU_BLENDFACTOR_ONE,
+                .dst_color_blendfactor = sdl.SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA,
+                .color_blend_op = sdl.SDL_GPU_BLENDOP_ADD,
+                .src_alpha_blendfactor = sdl.SDL_GPU_BLENDFACTOR_ONE,
+                .dst_alpha_blendfactor = sdl.SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA,
+                .alpha_blend_op = sdl.SDL_GPU_BLENDOP_ADD,
+            } },
             .num_color_targets = 1,
             .has_depth_stencil_target = true,
             .depth_stencil_format = depth,
@@ -93,6 +101,57 @@ fn submit(cmd: *Commands) !void {
     if (!sdl.SDL_SubmitGPUCommandBuffer(cmd)) return failure("Submitting GPU commands failed");
 }
 
+// UI images and white glyph masks share one premultiplied texture.
+// Two mip levels beyond the base keep samples inside the baked gutters.
+const Binding = sdl.SDL_GPUTextureSamplerBinding;
+
+fn uploadAtlas(device: *Device) !Binding {
+    const a = std.heap.page_allocator;
+    var pixels = try @import("png.zig").decode(a, @embedFile("atlas.rgba"));
+    defer pixels.deinit(a);
+    const atlas = @import("atlas.zig");
+    if (pixels.width != atlas.width or pixels.height != atlas.height) return error.InvalidAtlas;
+    const image = sdl.SDL_CreateGPUTexture(device, &.{
+        .format = color_format,
+        .usage = sdl.SDL_GPU_TEXTUREUSAGE_SAMPLER,
+        .width = pixels.width,
+        .height = pixels.height,
+        .layer_count_or_depth = 1,
+        .num_levels = 3,
+    }) orelse return failure("HUD texture allocation failed");
+    errdefer sdl.SDL_ReleaseGPUTexture(device, image);
+    const sampler = sdl.SDL_CreateGPUSampler(device, &.{
+        .min_filter = sdl.SDL_GPU_FILTER_LINEAR,
+        .mag_filter = sdl.SDL_GPU_FILTER_LINEAR,
+        .mipmap_mode = sdl.SDL_GPU_SAMPLERMIPMAPMODE_LINEAR,
+        .address_mode_u = sdl.SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE,
+        .address_mode_v = sdl.SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE,
+        .max_lod = 2,
+    }) orelse return failure("HUD sampler allocation failed");
+    errdefer sdl.SDL_ReleaseGPUSampler(device, sampler);
+    const transfer = sdl.SDL_CreateGPUTransferBuffer(device, &.{
+        .usage = sdl.SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD,
+        .size = @intCast(pixels.pixels.len),
+    }) orelse return failure("HUD staging allocation failed");
+    defer sdl.SDL_ReleaseGPUTransferBuffer(device, transfer);
+    try buffer.stage(device, transfer, pixels.pixels);
+    const cmd = try begin(device);
+    const copy = sdl.SDL_BeginGPUCopyPass(cmd) orelse {
+        _ = sdl.SDL_CancelGPUCommandBuffer(cmd);
+        return failure("HUD texture copy pass failed");
+    };
+    sdl.SDL_UploadToGPUTexture(copy, &.{ .transfer_buffer = transfer }, &.{ .texture = image, .w = pixels.width, .h = pixels.height, .d = 1 }, false);
+    sdl.SDL_EndGPUCopyPass(copy);
+    sdl.SDL_GenerateMipmapsForGPUTexture(cmd, image);
+    try submit(cmd);
+    return .{ .texture = image, .sampler = sampler };
+}
+
+fn releaseAtlas(device: *Device, atlas: Binding) void {
+    sdl.SDL_ReleaseGPUTexture(device, atlas.texture);
+    sdl.SDL_ReleaseGPUSampler(device, atlas.sampler);
+}
+
 const Mesh = struct {
     vertices: buffer.Buffer = .{},
     count: u32 = 0,
@@ -118,6 +177,7 @@ pub const Renderer = struct {
     device: *Device,
     window: ?*sdl.SDL_Window,
     pipeline: *Pipeline,
+    hud: Binding,
     ground: ?*Pipeline = null,
     color_format: Format,
     models: ?*Batch = null,
@@ -143,12 +203,15 @@ pub const Renderer = struct {
             sdl.SDL_GPU_TEXTUREFORMAT_D16_UNORM;
         const pipeline = try makePipeline(device, color, depth, false);
         errdefer sdl.SDL_ReleaseGPUGraphicsPipeline(device, pipeline);
+        const hud = try uploadAtlas(device);
+        errdefer releaseAtlas(device, hud);
         const z = try target(device, width, height, depth);
         errdefer sdl.SDL_ReleaseGPUTexture(device, z);
         return .{
             .device = device,
             .window = window,
             .pipeline = pipeline,
+            .hud = hud,
             .color_format = color,
             .width = width,
             .height = height,
@@ -160,6 +223,7 @@ pub const Renderer = struct {
 
     pub fn deinit(self: *Renderer) void {
         _ = sdl.SDL_WaitForGPUIdle(self.device);
+        releaseAtlas(self.device, self.hud);
         self.park.deinit(self.device);
         self.moving.deinit(self.device);
         if (self.offscreen) |image| sdl.SDL_ReleaseGPUTexture(self.device, image);
@@ -233,12 +297,13 @@ pub const Renderer = struct {
             .cycle = true,
         }) orelse return failure("Render pass failed");
         sdl.SDL_BindGPUGraphicsPipeline(pass, self.ground orelse self.pipeline);
-        if (self.models) |batch| batch.receive(cmd, pass, 0, 0);
+        if (self.models) |batch| batch.receive(cmd, pass, 0, 0) else sdl.SDL_BindGPUFragmentSamplers(pass, 0, &self.hud, 1);
         sdl.SDL_PushGPUVertexUniformData(cmd, 0, &camera, @sizeOf(Camera));
         self.park.draw(pass);
         if (self.models) |batch| {
             batch.draw(cmd, pass, camera);
             sdl.SDL_BindGPUGraphicsPipeline(pass, self.pipeline);
+            sdl.SDL_BindGPUFragmentSamplers(pass, 0, &self.hud, 1);
             sdl.SDL_PushGPUVertexUniformData(cmd, 0, &camera, @sizeOf(Camera));
         }
         self.moving.draw(pass);

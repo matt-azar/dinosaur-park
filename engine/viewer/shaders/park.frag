@@ -5,6 +5,8 @@
 #define SHADOW_TEXTURE 0
 #define SHADOW_UNIFORM 0
 #include "sun.glsl"
+#else
+layout(set = 2, binding = 0) uniform sampler2D hudAtlas;
 #endif
 
 layout(location = 0) in vec3 paint;
@@ -48,6 +50,12 @@ vec3 daylightSky(vec3 ray, vec3 horizon) {
 }
 
 void main() {
+#ifndef RECEIVE_SHADOWS
+    if (start == -2.0) {
+        pixel = texture(hudAtlas, to_eye.xy) * vec4(paint, 1.0);
+        return;
+    }
+#endif
     if (start < 0.0) {
         pixel = vec4(daylightSky(normalize(to_eye), haze.rgb), 1.0);
         return;

@@ -1,0 +1,104 @@
+//! Pause the park while the player reviews controls or changes settings.
+//! Every page uses the HUD's own button hit regions and logical pixel scale.
+const std = @import("std");
+const prefs = @import("preferences.zig");
+
+const teal = 0x1e4a48;
+const ink = 0x2b231d;
+const sand = 0xd8c49a;
+const umber = 0x754817;
+const width = 620;
+const height = 520;
+const inset = 28;
+const inner = width - 2 * inset;
+pub const page_size = 8;
+
+pub fn draw(c: anytype) !void {
+    const page = c.ui.menu orelse return;
+    const x = @round((c.width - width) / 2) + inset;
+    const y = @round((c.height - height) / 2);
+    _ = c.area(0, 0, c.width, c.height, .block);
+    try c.plate(x - inset, y, width, height);
+    try c.picture(x - 4, y + 10, 58, "dino_triceratops");
+    try c.title(x + 64, y + 25, "Park paused", 23, teal);
+    try c.button(x + inner - 126, y + 20, 126, 38, "Resume", .close, true);
+
+    try c.button(x, y + 74, 182, 36, "Game", .{ .page = .game }, page == .game);
+    try c.button(x + 191, y + 74, 182, 36, "Interface", .{ .page = .settings }, page == .settings);
+    try c.button(x + 382, y + 74, 182, 36, "Controls", .{ .page = .controls }, page == .controls);
+    switch (page) {
+        .game => try game(c, x, y),
+        .settings => try settings(c, x, y),
+        .controls => try controls(c, x, y),
+    }
+}
+
+fn game(c: anytype, x: f32, y: f32) !void {
+    try c.title(x, y + 142, "Getting around", 17, teal);
+    const rows = [_][2][]const u8{
+        .{ "Left click", "Select an object" },
+        .{ "Left drag", "Pan across the park" },
+        .{ "Right drag", "Orbit the camera" },
+        .{ "Scroll wheel", "Zoom in or out" },
+        .{ "Right click", "Apply the selected tool" },
+        .{ "Esc", "Go back or open this menu" },
+        .{ "F5", "Quick save" },
+    };
+    for (rows, 0..) |row, i| {
+        const top = y + 186 + @as(f32, @floatFromInt(i)) * 34;
+        if (i != 0) try c.rect(x, top - 10, inner, 1, sand);
+        try c.text(x + 4, top, row[0], 13, teal);
+        try c.text(x + 196, top, row[1], 13, ink);
+    }
+    try c.button(x, y + 445, 276, 44, "Quick save", .quicksave, true);
+    try c.button(x + 288, y + 445, 276, 44, "Quit game", .quit, false);
+}
+
+fn settings(c: anytype, x: f32, y: f32) !void {
+    const p = &c.ui.settings;
+    try c.title(x, y + 142, "Interface size", 17, teal);
+    const Scale = struct { value: f32, label: []const u8 };
+    const choices = [_]Scale{
+        .{ .value = 0.85, .label = "85%" },
+        .{ .value = 1, .label = "100%" },
+        .{ .value = 1.15, .label = "115%" },
+        .{ .value = 1.3, .label = "130%" },
+    };
+    for (choices, 0..) |choice, i| {
+        const left = x + 144 * @as(f32, @floatFromInt(i));
+        try c.button(left, y + 181, 132, 38, choice.label, .{ .scale = choice.value }, choice.value == p.scale);
+    }
+    for ([_]f32{ 240, 300, 360, 420 }) |offset| try c.rect(x, y + offset, inner, 1, sand);
+    try c.text(x, y + 264, "Show minimap", 14, ink);
+    try c.button(x + 432, y + 252, 132, 38, if (p.minimap) "On" else "Off", .minimap, p.minimap);
+    try c.text(x, y + 324, "Show dock labels", 14, ink);
+    try c.button(x + 432, y + 312, 132, 38, if (p.labels) "On" else "Off", .labels, p.labels);
+    try c.text(x, y + 384, "Autosave", 14, ink);
+    try c.button(x + 432, y + 372, 132, 38, if (p.autosave) "On" else "Off", .autosave, p.autosave);
+    try c.centered(x, y + 459, inner, "Settings apply to every park on this device.", 12, teal);
+}
+
+fn controls(c: anytype, x: f32, y: f32) !void {
+    const actions = prefs.actions;
+    const first = @min(c.ui.scroll, actions.len -| page_size);
+    const end = @min(first + page_size, actions.len);
+    if (c.ui.rebinding != null) {
+        try c.text(x, y + 133, "Press a key to assign it, or Esc to cancel.", 12, umber);
+    } else {
+        try c.text(x, y + 133, "Choose a key to change it. Keys in use will swap.", 12, teal);
+    }
+    for (actions[first..end], first..) |action, index| {
+        const top = y + 161 + 35 * @as(f32, @floatFromInt(index - first));
+        const pending = c.ui.rebinding == index;
+        const key = prefs.keyName(c.ui.settings.physical(action.key));
+        if (index != first) try c.rect(x, top - 3, 370, 1, sand);
+        try c.text(x + 4, top + 8, action.title, 13, if (pending) umber else ink);
+        try c.button(x + 392, top, 172, 29, if (pending) "Press a key" else key, .{ .rebind = index }, pending);
+    }
+    var buffer: [48]u8 = undefined;
+    const range = try std.fmt.bufPrint(&buffer, "{d} - {d} of {d}", .{ first + 1, end, actions.len });
+    if (first != 0) try c.button(x, y + 456, 102, 36, "Previous", .{ .scroll = -page_size }, false);
+    try c.centered(x + 106, y + 468, 142, range, 12, ink);
+    if (end < actions.len) try c.button(x + 252, y + 456, 102, 36, "Next", .{ .scroll = page_size }, false);
+    try c.button(x + 392, y + 456, 172, 36, "Reset keys", .reset, false);
+}

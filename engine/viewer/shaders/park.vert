@@ -30,6 +30,14 @@ void main() {
     bool hud = color.a == -1.0;
     gl_Position = hud ? vec4(position.xy, 0.0, 1.0) : camera.mvp * vec4(position, 1.0);
     paint = color.rgb;
+    if (hud && normal.z == 1.0) {
+        // HUD rectangles and glyphs share one ordered stream. For an
+        // atlas quad the normal field carries its UV coordinates.
+        to_eye = normal;
+        start = -2.0;
+        haze = vec4(0.0);
+        return;
+    }
     if (!hud && dot(normal, normal) > 0.0) {
         vec3 n = normalize(normal);
         vec3 sun = normalize(vec3(-0.46, 0.82, 0.34));
