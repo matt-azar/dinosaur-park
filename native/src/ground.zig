@@ -19,7 +19,7 @@
 //! Threads: `build` only reads the map and writes its own output, so it may
 //! run on any thread, as long as nothing writes the map meanwhile.
 const std = @import("std");
-const gd = @import("gdext.zig");
+const gd = @import("storage.zig").host;
 const map_zig = @import("map.zig");
 const Map = map_zig.Map;
 

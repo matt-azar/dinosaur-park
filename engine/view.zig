@@ -1,0 +1,294 @@
+//! SDL3 GPU client for the same standalone world used by the park CLI.
+const std = @import("std");
+const park = @import("park");
+const sim = @import("simulation.zig");
+const format = @import("format.zig");
+const gpu = @import("viewer/gpu.zig");
+const terrain = @import("viewer/terrain.zig");
+const landmarks = @import("viewer/landmarks.zig");
+const residents = @import("viewer/residents.zig");
+const hud = @import("viewer/hud.zig");
+const Mesh = @import("viewer/mesh.zig").Mesh;
+const Orbit = @import("viewer/camera.zig").Orbit;
+const sdl = gpu.sdl;
+const Allocator = std.mem.Allocator;
+const Mode = enum { interactive, check, window_test };
+
+const Options = struct {
+    file: []const u8,
+    mode: Mode = .interactive,
+    threads: usize = 1,
+    save: ?[]const u8 = null,
+
+    fn parse(args: []const [:0]const u8) !Options {
+        var opts: Options = .{ .file = undefined };
+        var i: usize = 1;
+        if (args.len < 2) return error.InvalidArguments;
+        if (std.mem.eql(u8, args[i], "--check")) opts.mode = .check else if (std.mem.eql(u8, args[i], "--window-test")) opts.mode = .window_test;
+        if (opts.mode != .interactive) i += 1;
+        if (i >= args.len or std.mem.startsWith(u8, args[i], "--")) return error.InvalidArguments;
+        opts.file = args[i];
+        i += 1;
+        while (i + 1 < args.len) : (i += 2) {
+            if (std.mem.eql(u8, args[i], "--threads")) {
+                opts.threads = std.fmt.parseInt(usize, args[i + 1], 10) catch return error.InvalidArguments;
+                if (opts.threads == 0 or opts.threads > park.jobs.MOST) return error.InvalidThreadCount;
+            } else if (std.mem.eql(u8, args[i], "--save") and opts.save == null) {
+                opts.save = args[i + 1];
+            } else return error.InvalidArguments;
+        }
+        if (i != args.len) return error.InvalidArguments;
+        return opts;
+    }
+};
+
+const Scene = struct {
+    world: *sim.Simulation,
+    orbit: Orbit,
+    mesh: Mesh,
+    renderer: *gpu.Renderer,
+    overlay: bool = true,
+    width: u32,
+    height: u32,
+
+    fn load(self: *Scene) !void {
+        const m = &park.world.get().map;
+        var land = Mesh.init(self.mesh.allocator);
+        defer land.deinit();
+        const n: usize = @intCast(m.n);
+        // Reserve the real terrain and the typical scenery together. Avoid a
+        // reallocating copy while uploading a dense forest.
+        try land.reserve(3 * n * n + self.world.scenery.rows.len * 85);
+        const c = try terrain.add(&land, m);
+        try landmarks.add(&land, self.world.scenery.rows);
+        try self.renderer.uploadStatic(land.vertices.items);
+        std.debug.print("PARK terrain={d} water={d} paths={d} roads={d} tracks={d} bridges={d} fences={d} gates={d} scenery={d} static_triangles={d}\n", .{
+            c.cells, c.water, c.paths, c.roads, c.tracks, c.bridges, c.fences, c.gates, self.world.scenery.rows.len, land.vertices.items.len / 3,
+        });
+    }
+
+    fn hudInfo(self: *Scene) hud.Info {
+        const w = self.world;
+        const p = &w.population.?;
+        var info = hud.Info{ .tick = w.time.tick, .guests = w.visitors.kernel.table.used, .dinos = p.registry.count(.dinosaur), .paused = w.time.paused, .speed = w.time.speed, .following = null };
+        if (self.orbit.follow) |i| {
+            const d = p.herd.kernel.dinoRow(i);
+            info.following = @intFromFloat(d.number);
+            info.health = @floatCast(d.health);
+            info.hunger = @floatCast(d.hunger);
+            info.thirst = @floatCast(d.thirst);
+        }
+        return info;
+    }
+
+    fn draw(self: *Scene, actors: bool) !void {
+        self.mesh.clear();
+        self.orbit.track(self.world);
+        if (actors) try residents.add(&self.mesh, self.world);
+        if (self.overlay) try hud.add(&self.mesh, self.width, self.height, self.hudInfo());
+        const aspect = @as(f32, @floatFromInt(self.width)) / @as(f32, @floatFromInt(self.height));
+        try self.renderer.draw(self.mesh.vertices.items, self.orbit.camera(aspect));
+    }
+
+    fn key(self: *Scene, code: u32) !bool {
+        const w = self.world;
+        switch (code) {
+            sdl.SDLK_ESCAPE => return false,
+            sdl.SDLK_SPACE => if (w.time.paused) w.time.unpause() else w.time.pause(),
+            sdl.SDLK_1, sdl.SDLK_2, sdl.SDLK_4 => try w.time.setSpeed(@intCast(code - sdl.SDLK_0)),
+            sdl.SDLK_PERIOD => {
+                w.time.pause();
+                try w.step();
+            },
+            sdl.SDLK_TAB => self.orbit.nextAnimal(w),
+            sdl.SDLK_HOME => self.orbit = Orbit.home(w, self.orbit.extent),
+            sdl.SDLK_M => self.orbit.overview(),
+            sdl.SDLK_H => self.overlay = !self.overlay,
+            else => {},
+        }
+        return true;
+    }
+
+    fn move(self: *Scene, dx: f32, dz: f32) void {
+        if (dx == 0 and dz == 0) return;
+        self.orbit.pan(dx, dz);
+        const target = &self.orbit.target;
+        const m = &park.world.get().map;
+        target[1] = @floatCast(@max(m.water_level, m.groundY(target[0], target[2])) + 1.4);
+    }
+
+    fn events(self: *Scene, seconds: f32) !bool {
+        var ev: sdl.SDL_Event = undefined;
+        while (sdl.SDL_PollEvent(&ev)) {
+            switch (ev.type) {
+                sdl.SDL_EVENT_QUIT, sdl.SDL_EVENT_WINDOW_CLOSE_REQUESTED => return false,
+                sdl.SDL_EVENT_KEY_DOWN => if (!ev.key.repeat and !try self.key(ev.key.key)) return false,
+                sdl.SDL_EVENT_MOUSE_WHEEL => self.orbit.zoom(ev.wheel.y * @as(f32, if (ev.wheel.direction == sdl.SDL_MOUSEWHEEL_FLIPPED) -0.12 else 0.12)),
+                sdl.SDL_EVENT_MOUSE_MOTION => {
+                    if (ev.motion.state & sdl.SDL_BUTTON_RMASK != 0) {
+                        self.orbit.turn(-ev.motion.xrel * 0.006, ev.motion.yrel * 0.005);
+                    } else if (ev.motion.state & sdl.SDL_BUTTON_LMASK != 0) {
+                        const scale = 1.0 / @as(f32, @floatFromInt(self.height));
+                        self.move(-ev.motion.xrel * scale, -ev.motion.yrel * scale);
+                    }
+                },
+                else => {},
+            }
+        }
+        const keys = sdl.SDL_GetKeyboardState(null);
+        const dx = signed(keys[sdl.SDL_SCANCODE_D] or keys[sdl.SDL_SCANCODE_RIGHT], keys[sdl.SDL_SCANCODE_A] or keys[sdl.SDL_SCANCODE_LEFT]);
+        const dz = signed(keys[sdl.SDL_SCANCODE_S] or keys[sdl.SDL_SCANCODE_DOWN], keys[sdl.SDL_SCANCODE_W] or keys[sdl.SDL_SCANCODE_UP]);
+        self.move(dx * seconds * 0.68, dz * seconds * 0.68);
+        self.orbit.turn(signed(keys[sdl.SDL_SCANCODE_E], keys[sdl.SDL_SCANCODE_Q]) * seconds * 1.45, 0);
+        self.orbit.zoom(signed(keys[sdl.SDL_SCANCODE_EQUALS], keys[sdl.SDL_SCANCODE_MINUS]) * seconds * 1.85);
+        return true;
+    }
+
+    fn play(self: *Scene, window: *sdl.SDL_Window, mode: Mode) !void {
+        var previous = sdl.SDL_GetTicksNS();
+        var frames: usize = 0;
+        while (true) {
+            const now = sdl.SDL_GetTicksNS();
+            const elapsed = now - previous;
+            previous = now;
+            if (!try self.events(@min(0.1, @as(f32, @floatFromInt(elapsed)) * 1e-9))) break;
+            try self.world.frame(if (mode == .window_test) 33_333_334 else elapsed);
+            var w: c_int = 0;
+            var h: c_int = 0;
+            if (!sdl.SDL_GetWindowSizeInPixels(window, &w, &h)) return error.NoWindowSize;
+            if (w <= 0 or h <= 0 or sdl.SDL_GetWindowFlags(window) & sdl.SDL_WINDOW_MINIMIZED != 0) {
+                sdl.SDL_Delay(50);
+                continue;
+            }
+            self.width = @intCast(w);
+            self.height = @intCast(h);
+            try self.draw(true);
+            if (mode == .window_test) {
+                frames += 1;
+                switch (frames) {
+                    1 => if (!sdl.SDL_SetWindowSize(window, 736, 464)) return error.ResizeFailed,
+                    2 => _ = try self.key(sdl.SDLK_TAB),
+                    3 => _ = try self.key(sdl.SDLK_PERIOD),
+                    4 => _ = try self.key(sdl.SDLK_4),
+                    5 => _ = try self.key(sdl.SDLK_M),
+                    6 => break,
+                    else => unreachable,
+                }
+            }
+        }
+        if (mode == .window_test) {
+            if (self.renderer.width != 736 or self.renderer.height != 464 or self.world.time.speed != 4 or self.world.time.paused) return error.WindowCheckFailed;
+            std.debug.print("PASS window frames={d} resized={d}x{d}\n", .{ frames, self.width, self.height });
+        }
+    }
+
+    /// Read the actual color target. Hold the camera and time still to
+    /// distinguish the residents' pixels from changes to the HUD or viewpoint.
+    fn check(self: *Scene, alloc: Allocator) !void {
+        const len = @as(usize, self.width) * self.height * 4;
+        const a = try alloc.alloc(u8, len);
+        defer alloc.free(a);
+        const b = try alloc.alloc(u8, len);
+        defer alloc.free(b);
+        const initial = try self.world.digest(alloc);
+        self.overlay = false;
+        try self.draw(false);
+        try self.renderer.readback(a);
+        try self.draw(true);
+        try self.renderer.readback(b);
+        const residents_drawn = changed(a, b);
+        const actor_triangles = self.mesh.vertices.items.len / 3;
+        const after = try self.world.digest(alloc);
+        if (!std.mem.eql(u8, &initial, &after)) return error.DrawingChangedSimulation;
+        _ = try self.key(sdl.SDLK_H);
+        try self.draw(true);
+        try self.renderer.readback(a);
+        const overlay_drawn = changed(a, b);
+        _ = try self.key(sdl.SDLK_H);
+        _ = try self.key(sdl.SDLK_1);
+        const tick = self.world.time.tick;
+        for (0..60) |_| try self.world.frame(16_666_667);
+        if (self.world.time.tick != tick + 15) return error.ClockMismatch;
+        try self.draw(true);
+        try self.renderer.readback(a);
+        const motion = changed(a, b);
+        _ = try self.key(sdl.SDLK_TAB);
+        _ = try self.key(sdl.SDLK_H);
+        try self.draw(true);
+        try self.renderer.readback(a);
+        _ = try self.key(sdl.SDLK_M);
+        try self.draw(true);
+        try self.renderer.readback(b);
+        const camera = changed(a, b);
+        const coverage = distinct(b);
+        if (coverage < 40 or camera < len / 40 or overlay_drawn < 250) return error.RenderCheckFailed;
+        if (self.world.visitors.kernel.table.used != 0 and (residents_drawn < 8 or motion < 4)) return error.NoResidentsDrawn;
+        std.debug.print("PASS offscreen {d}x{d} tick={d} actor_triangles={d} resident_pixels={d} motion_pixels={d} hud_pixels={d} camera_pixels={d} colors={d}\n", .{
+            self.width, self.height, self.world.time.tick, actor_triangles, residents_drawn, motion, overlay_drawn, camera, coverage,
+        });
+    }
+};
+
+fn signed(positive: bool, negative: bool) f32 {
+    return @as(f32, @floatFromInt(@intFromBool(positive))) - @as(f32, @floatFromInt(@intFromBool(negative)));
+}
+fn changed(a: []const u8, b: []const u8) usize {
+    var n: usize = 0;
+    for (0..a.len / 4) |i| n += @intFromBool(!std.mem.eql(u8, a[4 * i ..][0..4], b[4 * i ..][0..4]));
+    return n;
+}
+fn distinct(pixels: []const u8) usize {
+    var colors = std.StaticBitSet(32768).empty;
+    for (0..pixels.len / 4) |i| {
+        const p = pixels[i * 4 ..];
+        colors.set((@as(usize, p[0] >> 3) << 10) | (@as(usize, p[1] >> 3) << 5) | (p[2] >> 3));
+    }
+    return colors.count();
+}
+
+fn run(init: std.process.Init) !void {
+    const opts = try Options.parse(try init.minimal.args.toSlice(init.arena.allocator()));
+    const input = try std.Io.Dir.cwd().readFileAlloc(init.io, opts.file, init.gpa, .limited(format.max_bytes));
+    defer init.gpa.free(input);
+    const capture = try format.Capture.parse(input);
+    if (capture.kind == .legacy) return error.CaptureRequired;
+    defer park.world.shutdown();
+    try sim.loadMap(capture, init.gpa);
+    try park.jobs.start(init.io, opts.threads);
+    var world = try sim.Simulation.init(capture, init.gpa);
+    defer world.deinit();
+    if (!sdl.SDL_Init(sdl.SDL_INIT_VIDEO)) return error.VideoFailed;
+    defer sdl.SDL_Quit();
+    const width: u32 = if (opts.mode == .interactive) 1280 else 800;
+    const height: u32 = if (opts.mode == .interactive) 720 else 450;
+    const flags = sdl.SDL_WINDOW_VULKAN | sdl.SDL_WINDOW_RESIZABLE | sdl.SDL_WINDOW_HIGH_PIXEL_DENSITY;
+    const window = if (opts.mode == .check) null else sdl.SDL_CreateWindow("Dinosaur Park", @intCast(width), @intCast(height), flags | @as(u64, if (opts.mode == .window_test) sdl.SDL_WINDOW_HIDDEN else 0)) orelse return error.WindowFailed;
+    defer if (window) |w| sdl.SDL_DestroyWindow(w);
+    var renderer = try gpu.Renderer.init(window, width, height);
+    defer renderer.deinit();
+    const m = &park.world.get().map;
+    const extent: f32 = @floatCast(m.cellSize() * @as(f64, @floatFromInt(m.n)));
+    var scene = Scene{
+        .world = &world,
+        .orbit = Orbit.home(&world, extent),
+        .mesh = Mesh.init(init.gpa),
+        .renderer = &renderer,
+        .width = width,
+        .height = height,
+    };
+    defer scene.mesh.deinit();
+    try scene.load();
+    if (window) |w| try scene.play(w, opts.mode) else try scene.check(init.gpa);
+    if (opts.save) |path| try world.saveTo(init.gpa, init.io, path);
+}
+
+pub fn main(init: std.process.Init) u8 {
+    run(init) catch |err| {
+        std.debug.print("park-view: {s}\n", .{@errorName(err)});
+        if (err == error.InvalidArguments)
+            std.debug.print("park-view [--check | --window-test] FILE [--threads N] [--save NEW_FILE]\n", .{});
+        if (err == error.VideoFailed or err == error.WindowFailed) std.debug.print("{s}\n", .{sdl.SDL_GetError()});
+        return 1;
+    };
+    return 0;
+}

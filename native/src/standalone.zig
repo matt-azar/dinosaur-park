@@ -10,6 +10,7 @@ pub const jobs = @import("jobs.zig");
 pub const animals = @import("animals.zig");
 pub const spatial = @import("spatial.zig");
 pub const body_route = @import("body_route.zig");
+pub const ground = @import("ground.zig");
 pub const rng = @import("rng.zig");
 
 test "a park and a guest batch can be created and released twice without a host" {
