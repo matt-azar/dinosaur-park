@@ -8,6 +8,7 @@ const an = park.animals;
 const sp = park.spatial;
 const Footwork = park.body_route.Plan;
 const Search = @import("routes.zig").Search;
+const Stock = @import("stock.zig").Stock;
 const tick_s = @import("clock.zig").TICK;
 const Reader = std.Io.Reader;
 const Writer = std.Io.Writer;
@@ -16,6 +17,7 @@ pub const max_slots = 8192;
 const max_points = 4 * 1024 * 1024;
 const max_feeders = 32768;
 const dead = 10; // Dinosaur.State.DEAD
+const has_livestock = 8; // New DIN1 captures also carry food and livestock.
 pub const defaultRow = an.defaultDino;
 
 pub const Feeder = extern struct {
@@ -62,13 +64,25 @@ pub const Plan = struct {
     think: f64 = 0,
     timer: f64 = 0,
     fatigue: f64 = 0,
+    food_kg: f64 = 1, // adult daily requirement, including build
+    mass_kg: f64 = 1, // adult body weight, including build
+    attack: f64 = 1,
+    meat_kg: f64 = 0,
+    dead_s: f64 = 0,
     refused: [8]i32 = @splat(-1),
     refuse_s: [8]f64 = @splat(0),
     refuse_x: [8]f32 = @splat(0),
     refuse_z: [8]f32 = @splat(0),
     growth: Growth = .{},
 
+    fn checkFood(p: *const Plan) !void {
+        if (!(p.food_kg >= 1e-6 and p.food_kg <= 1e6 and p.mass_kg > 0 and p.mass_kg <= 1e6 and
+            p.attack >= 0 and p.attack <= 1e6 and p.meat_kg >= 0 and p.meat_kg <= 1e6 and
+            p.dead_s >= 0 and p.dead_s <= 1 << 53)) return error.InvalidDinoFood;
+    }
+
     fn check(p: *const Plan, feeders: []const Feeder) !void {
+        try p.checkFood();
         const n = park.world.get().map.n;
         if (p.goal < -1 or p.goal >= n * n or p.home < -1 or p.home >= n * n or
             p.feeder < -1 or p.feeder >= feeders.len or
@@ -98,6 +112,9 @@ fn integer(v: f64, low: f64, high: f64) bool {
 }
 
 fn checkRow(d: *const an.Dino) !void {
+    // A body pivot beside a tall fence assumes the wall fits within a cell.
+    const map = &park.world.get().map;
+    if (map.n > 0 and map.cellSize() < 2 * park.map.FENCE_HALF_HIGH) return error.InvalidCellSize;
     const numbers: *const [an.DINO_W]f64 = @ptrCast(d);
     for (numbers) |v| if (!bounded(v, 1 << 53)) return error.InvalidDinoField;
     if (!integer(d.flags, 0, 65535) or d.has(sp.GONE) or !integer(d.dflags, 0, 3) or
@@ -121,6 +138,10 @@ fn checkRow(d: *const an.Dino) !void {
 fn checkTune(t: *const an.Tune) !void {
     const fields: *const [an.TUNE_N]f64 = @ptrCast(t);
     for (fields) |v| if (!(v >= 0 and v <= 1e6)) return error.InvalidDinoTuning;
+    for ([_]f64{ t.Stock_HUNGER_DAYS, t.Stock_THIRST_DAYS, t.Stock_MEAL_DAYS, t.Stock_DRINK_TIME, t.Stock_STARVE_DAYS, t.Stock_PARCH_DAYS, t.Stock_HEAL_DAYS, t.Livestock_REGROW_DAYS }) |v|
+        if (v < 1e-6) return error.InvalidDinoTuning;
+    if (!integer(t.Livestock_PATCH, 1, 8192) or t.Stock_YOUNG_SIZE > 1 or t.Stock_COMPANY_SIGHT > 100)
+        return error.InvalidDinoTuning;
     // Each of the walker's two inner loops must make progress. A tiny
     // positive stride can be just as unsafe here as zero.
     if (t.Game_DAY_LENGTH < 1 or t.Dinosaur_STEER < 0.01 or t.Dinosaur_STRIDE < 0.01 or
@@ -149,7 +170,7 @@ const Header = extern struct {
     fn check(h: Header, steps: u32) !void {
         if (!std.mem.eql(u8, &h.magic, "DPDINOS1") or h.width != an.DINO_W or h.tuning != an.TUNE_N or
             h.slots > max_slots or h.rows > h.slots or h.points > max_points or h.feeders > max_feeders or
-            h.steps != steps or h.env > 7 or h.dt != tick_s or !bounded(h.player_x, 8192) or !bounded(h.player_z, 8192))
+            h.steps != steps or h.env > 15 or h.dt != tick_s or !bounded(h.player_x, 8192) or !bounded(h.player_z, 8192))
             return error.InvalidDinoHeader;
     }
 
@@ -280,6 +301,7 @@ fn checkpoint(tick: usize) bool {
 /// and tick belong to that park and are shared with the other systems.
 pub const DinoBatch = struct {
     kernel: *an.Animals,
+    stock: Stock,
     slots: usize = 0, // includes trailing holes, excludes unused capacity
     plans: []Plan = &.{},
     feeders: []Feeder,
@@ -290,11 +312,12 @@ pub const DinoBatch = struct {
         if (k.dinos.slots != 0 or k.stock.slots != 0) return error.AnimalWorldInUse;
         if (feeders.len > max_feeders) return error.InvalidDinoHeader;
         for (feeders) |f| try f.check();
-        return .{ .kernel = k, .feeders = try allocator.dupe(Feeder, feeders) };
+        return .{ .kernel = k, .stock = .{ .kernel = k }, .feeders = try allocator.dupe(Feeder, feeders) };
     }
 
     pub fn deinit(self: *DinoBatch) void {
         self.search.deinit();
+        self.stock.deinit();
         for (self.plans) |*p| p.route.pts.deinit();
         allocator.free(self.plans);
         allocator.free(self.feeders);
@@ -322,6 +345,7 @@ pub const DinoBatch = struct {
         try plan.check(self.feeders);
         const k = self.kernel;
         if (row.skip >= 0 and k.dinoAt(@intFromFloat(row.skip)) == null) return error.InvalidDinoTarget;
+        if (row.target >= 0 and k.stockAt(@intFromFloat(row.target)) == null) return error.InvalidDinoTarget;
         try self.reserve(k.dinos.used + 1);
         const points = try allocator.dupe(an.P2, plan.route.pts.slice()[plan.route.at..]);
         errdefer allocator.free(points);
@@ -354,7 +378,7 @@ pub const DinoBatch = struct {
     /// simulation or used to predict an animal's next step.
     pub fn init(section: []const u8) !DinoBatch {
         var in = Reader.fixed(section);
-        var batch = try readState(&in, ticks);
+        var batch = try readState(&in, .capture);
         errdefer batch.deinit();
         const count = batch.kernel.dinos.used;
         for (1..ticks + 1) |tick| {
@@ -371,10 +395,11 @@ pub const DinoBatch = struct {
 
     pub fn restore(bytes: []const u8) !DinoBatch {
         var in = Reader.fixed(bytes);
-        return readState(&in, 0);
+        return readState(&in, .continuation);
     }
 
-    fn readState(in: *Reader, steps: u32) !DinoBatch {
+    fn readState(in: *Reader, mode: enum { capture, continuation, reference }) !DinoBatch {
+        const steps: u32 = if (mode == .continuation) 0 else ticks;
         const h = try in.takeStruct(Header, .little);
         try h.check(steps);
         if (in.bufferedLen() < h.stateSize()) return error.InvalidDinoLength;
@@ -423,18 +448,42 @@ pub const DinoBatch = struct {
         }
         for (next..h.slots) |i| k.dinos.remove(i);
         if (remaining != 0) return error.InvalidDinoRoute;
+        if (h.env & has_livestock != 0) {
+            for (k.d_live, 0..) |live, id| {
+                if (live == 0) continue;
+                const p = &batch.plans[id];
+                var food: [5]f64 = undefined;
+                try in.readSliceEndian(f64, &food, .little);
+                p.food_kg, p.mass_kg, p.attack, p.meat_kg, p.dead_s = food;
+                try p.checkFood();
+            }
+            try batch.stock.readState(in);
+        }
         if (steps == 0 and in.bufferedLen() != 0) return error.InvalidDinoLength;
-        try batch.checkTargets();
+        // Early captures stored a hunter's target row but omitted the
+        // livestock table. Preserve those fields for the oracle only.
+        if (h.env & has_livestock == 0 and mode != .reference) {
+            for (k.d_live, 0..) |live, id| {
+                if (live == 0) continue;
+                const row = k.dinoRow(id);
+                if (row.target >= 0) {
+                    row.target = -1;
+                    row.flags = @floatFromInt(@as(u32, @intFromFloat(row.flags)) & ~(sp.AFTER_STOCK | sp.STALKING));
+                }
+            }
+        }
+        try batch.checkTargets(h.env & has_livestock != 0);
         k.buildIndex();
         return batch;
     }
 
-    fn checkTargets(self: *const DinoBatch) !void {
+    fn checkTargets(self: *const DinoBatch, with_stock: bool) !void {
         const k = self.kernel;
         for (k.d_live, 0..) |live, id| {
             if (live == 0) continue;
-            const skip = k.dinoRow(id).skip;
-            if (skip >= 0 and k.dinoAt(@intFromFloat(skip)) == null) return error.InvalidDinoTarget;
+            const row = k.dinoRow(id);
+            if (row.skip >= 0 and k.dinoAt(@intFromFloat(row.skip)) == null) return error.InvalidDinoTarget;
+            if (with_stock and row.target >= 0 and !k.stock.isLive(@intFromFloat(row.target))) return error.InvalidDinoTarget;
         }
     }
 
@@ -451,14 +500,14 @@ pub const DinoBatch = struct {
             points += p.route.left();
             if (points > max_points) return error.InvalidDinoRoute;
         }
-        try self.checkTargets();
+        try self.checkTargets(true);
         const h: Header = .{
             .slots = @intCast(self.slots),
             .rows = @intCast(k.dinos.used),
             .points = @intCast(points),
             .feeders = @intCast(self.feeders.len),
             .env = @as(u32, @intFromBool(k.env.dark)) | @as(u32, @intFromBool(k.env.reserve)) << 1 |
-                @as(u32, @intFromBool(k.env.player_on)) << 2,
+                @as(u32, @intFromBool(k.env.player_on)) << 2 | has_livestock,
             .player_x = k.env.player_x,
             .player_z = k.env.player_z,
         };
@@ -480,12 +529,27 @@ pub const DinoBatch = struct {
                 try out.writeStruct(saved, .little);
             }
         }
+        for (k.d_live, 0..) |live, id| {
+            if (live == 0) continue;
+            const p = &self.plans[id];
+            for ([_]f64{ p.food_kg, p.mass_kg, p.attack, p.meat_kg, p.dead_s }) |v|
+                try out.writeInt(u64, @bitCast(v), .little);
+        }
+        try self.stock.writeState(out);
     }
 
     /// Herd tick through the point where the script normally chooses actions.
     /// d_events still holds the ordered needs events until dinoMove runs.
     pub fn begin(self: *DinoBatch, tick: u64, dt: f64) void {
         const k = self.kernel;
+        for (k.s_live, 0..) |live, id| {
+            if (live == 0) continue;
+            const a = k.stockRow(id);
+            a.px = a.x;
+            a.py = a.y;
+            a.pz = a.z;
+            a.pheading = a.heading;
+        }
         for (k.d_live, 0..) |live, id| {
             if (live == 0) continue;
             const d = k.dinoRow(id);
@@ -590,9 +654,14 @@ fn checkWords(in: *Reader, tick: usize, stream: []const u8, actual: []const u32)
 /// each event, then all physical fields and route cursors at checkpoints.
 pub fn verify(section: []const u8, start_tick: u64) !Report {
     var in = Reader.fixed(section);
-    var batch = try DinoBatch.readState(&in, ticks);
+    var batch = try DinoBatch.readState(&in, .reference);
     defer batch.deinit();
     const k = batch.kernel;
+    // The reference replays only the dinosaurs. Leave their captured
+    // target numbers untouched, as in the detached game kernel.
+    for (k.s_live, 0..) |live, id| {
+        if (live != 0) k.stock.remove(id);
+    }
     var report: Report = .{ .ticks = ticks, .rows = k.dinos.used, .feeders = batch.feeders.len };
     for (1..ticks + 1) |tick| {
         batch.begin(try std.math.add(u64, start_tick, tick), tick_s);

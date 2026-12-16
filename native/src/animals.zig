@@ -144,6 +144,19 @@ pub const Stock = extern struct {
 };
 pub const STOCK_W: usize = @sizeOf(Stock) / @sizeOf(f64);
 
+pub fn defaultStock() Stock {
+    var a = std.mem.zeroes(Stock);
+    a.mother = -1.0;
+    a.region = -2.0;
+    a.health = 1.0;
+    a.growth = 1.0;
+    a.company = 1.0;
+    a.side = 1.0;
+    a.herd = 1.0;
+    a.kind = @floatFromInt(sp.GOAT);
+    return a;
+}
+
 /// A dinosaur's row (the script's `Animals.D_...`). Its `flags` are the
 /// spatial index's bits (spatial.zig: DEAD, CARNIVORE, HUNTING, ...).
 pub const Dino = extern struct {
@@ -889,15 +902,7 @@ pub const Animals = struct {
         }
         self.stock_ids.items[i] = owner;
         self.routes.items[i].clear();
-        const a = self.stockRow(i);
-        a.mother = -1.0;
-        a.region = -2.0;
-        a.health = 1.0;
-        a.growth = 1.0;
-        a.company = 1.0;
-        a.side = 1.0;
-        a.herd = 1.0;
-        a.kind = @floatFromInt(sp.GOAT);
+        self.stockRow(i).* = defaultStock();
         return @intCast(i);
     }
     /// Lets row `id` go if `owner` is the object it was made for (a stale

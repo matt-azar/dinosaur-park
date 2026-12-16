@@ -8,7 +8,7 @@ const sp = park.spatial;
 const sim = @import("dinos.zig");
 const dt = @import("clock.zig").TICK;
 
-fn plainMap() !void {
+pub fn plainMap() !void {
     const m = &park.world.get().map;
     const empty: [16 * 16]u8 = @splat(0);
     const deck: [16 * 16]f32 = @splat(0);
@@ -219,13 +219,16 @@ test "retreat, turn, future steps and failed attempts resume bit for bit" {
     try testing.expectEqualSlices(u8, original.written(), actual.written());
 }
 
-fn corrupt(bytes: []u8, offset: usize, comptime T: type, value: T, expected: anyerror) !void {
+pub fn corrupt(bytes: []u8, offset: usize, comptime T: type, value: T, expected: anyerror) !void {
     const field = bytes[offset..][0..@sizeOf(T)];
     const saved = field.*;
     defer field.* = saved;
     std.mem.writeInt(T, field, value, .little);
     try testing.expectError(expected, sim.DinoBatch.restore(bytes));
-    try testing.expectEqual(0, park.world.get().animals.dinos.slots);
+    const k = &park.world.get().animals;
+    try testing.expectEqual(0, k.dinos.slots);
+    try testing.expectEqual(0, k.stock.slots);
+    try testing.expectEqual(0, k.pasture.clock);
 }
 
 test "corrupt sizes, rates, poses, row ids and route fields leave no partial herd" {
@@ -266,4 +269,96 @@ test "corrupt sizes, rates, poses, row ids and route fields leave no partial her
     var good = try sim.DinoBatch.restore(bytes);
     defer good.deinit();
     try testing.expectEqual(1, good.kernel.dinos.used);
+}
+
+fn words(out: *std.Io.Writer, data: []const u32) !void {
+    try out.writeInt(u32, @intCast(data.len), .little);
+    try out.writeSliceEndian(u32, data, .little);
+}
+
+// A small reference stream with two ordered needs events and one due walker
+// on the first tick. Keep a prey target to exercise older captures too.
+fn capture(out: *std.Io.Writer.Allocating) !usize {
+    var batch = try sim.DinoBatch.empty(&.{});
+    defer batch.deinit();
+    const k = batch.kernel;
+    var goat = an.defaultStock();
+    goat.life = 28;
+    _ = try batch.stock.add(goat, .{});
+    var young = animal(1);
+    young.target = 0;
+    young.flags = sp.CARNIVORE | sp.AFTER_STOCK;
+    young.growth = 0.99999;
+    young.shown = young.growth;
+    var points = [_]an.P2{ .{ .x = 7, .z = 9 }, .{ .x = 7, .z = 11 } };
+    _ = try batch.add(young, .{ .route = .{ .pts = .{ .items = &points, .len = points.len } } });
+    var old = animal(2);
+    old.age = old.life;
+    _ = try batch.add(old, .{});
+    try batch.writeState(&out.writer);
+    const start = out.written().len;
+    std.mem.writeInt(u32, out.written()[32..36], 60, .little);
+    k.stock.remove(0);
+    for (1..61) |tick| {
+        batch.begin(tick, dt);
+        try words(&out.writer, @ptrCast(k.d_events.slice()));
+        try words(&out.writer, @ptrCast(k.d_due.slice()));
+        _ = try batch.walkRoutes(dt);
+        try words(&out.writer, @ptrCast(k.d_events.slice()));
+        if (tick == 1 or tick % 15 == 0) {
+            for (0..2) |id| {
+                try out.writer.writeInt(u32, @intCast(batch.plans[id].route.left()), .little);
+                try out.writer.writeInt(u32, @intFromBool(k.footwork.items[id].active()), .little);
+                try out.writer.writeStruct(k.dinoRow(id).*, .little);
+            }
+        }
+    }
+    return start;
+}
+
+test "detached replay checks event order, due times, turns, cursors and every physical field" {
+    defer park.world.shutdown();
+    try plainMap();
+    var out = std.Io.Writer.Allocating.init(testing.allocator);
+    defer out.deinit();
+    const start = try capture(&out);
+    const bytes = out.written();
+    const report = try sim.verify(bytes, 0);
+    try testing.expectEqual(0, report.bit_differences);
+    try testing.expectEqual(2, report.needs);
+    try testing.expectEqual(64, report.due);
+    try testing.expectEqual(2, report.advanced);
+    const due = start + 4 + 4 * 4;
+    const moved = due + 4 + 2 * 4;
+    const cursor = moved + 4 + 2 * 4;
+    std.mem.swap([8]u8, bytes[start + 4 ..][0..8], bytes[start + 12 ..][0..8]);
+    try testing.expectError(error.DinoEventMismatch, sim.verify(bytes, 0));
+    std.mem.swap([8]u8, bytes[start + 4 ..][0..8], bytes[start + 12 ..][0..8]);
+    for ([_]usize{ due + 8, moved + 8 }) |i| {
+        bytes[i] ^= 1;
+        try testing.expectError(error.DinoEventMismatch, sim.verify(bytes, 0));
+        bytes[i] ^= 1;
+    }
+    bytes[cursor] ^= 1;
+    try testing.expectError(error.DinoCursorMismatch, sim.verify(bytes, 0));
+    bytes[cursor] ^= 1;
+    bytes[cursor + 4] ^= 1;
+    try testing.expectError(error.DinoTurnMismatch, sim.verify(bytes, 0));
+    bytes[cursor + 4] ^= 1;
+    const field = cursor + 8 + @offsetOf(an.Dino, "z") + 7;
+    bytes[field] ^= 1;
+    try testing.expectError(error.DinoRowMismatch, sim.verify(bytes, 0));
+    bytes[field] ^= 1;
+    try testing.expectError(error.EndOfStream, sim.DinoBatch.init(bytes[0 .. bytes.len - 1]));
+    try testing.expectError(error.InvalidDinoHeader, sim.DinoBatch.restore(bytes));
+    // Older DIN1 files omit both the food fields and the livestock block.
+    const legacy_end = std.mem.indexOf(u8, bytes, "LIV1").? - 2 * 5 * 8;
+    const legacy = try std.mem.concat(testing.allocator, u8, &.{ bytes[0..legacy_end], bytes[start..] });
+    defer testing.allocator.free(legacy);
+    legacy[36] &= ~@as(u8, 8);
+    try testing.expectEqual(report, try sim.verify(legacy, 0));
+    var batch = try sim.DinoBatch.init(legacy);
+    defer batch.deinit();
+    try testing.expectEqual(-1, batch.kernel.dinoRow(0).target);
+    try testing.expectEqual(2, batch.plans[0].route.left());
 }
