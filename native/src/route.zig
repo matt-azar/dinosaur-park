@@ -223,10 +223,16 @@ pub const Scratch = struct {
             const first = at * 4 + 1;
             if (first >= len) break;
             var kid = first;
-            const last = @min(first + 4, len);
-            var k = first + 1;
-            while (k < last) : (k += 1) {
-                if (h[k] < h[kid]) kid = k;
+            if (first + 3 < len) {
+                // Compare independent pairs first. Equal entries keep the leftmost child.
+                const left = first + @as(usize, @intFromBool(h[first + 1] < h[first]));
+                const right = first + 2 + @as(usize, @intFromBool(h[first + 3] < h[first + 2]));
+                kid = if (h[left] <= h[right]) left else right;
+            } else {
+                var k = first + 1;
+                while (k < len) : (k += 1) {
+                    if (h[k] < h[kid]) kid = k;
+                }
             }
             if (h[kid] >= e) break;
             h[at] = h[kid];
