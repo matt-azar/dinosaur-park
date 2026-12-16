@@ -237,7 +237,7 @@ Suits: Grok Build
 Matt, 2026-12-15 20:37 UTC: yes. Handoff file: `docs/handoffs/zig-litter.md`. Item 6 of `docs/perf/zig-todo.md`. Port `litter_near` and `untidy_at`, about 0.09 ms a frame together and mostly called by guest thinking, and the litter bookkeeping in `park_map.gd` and `grounds.gd`, into the native map. pool-5 reads them, so agree the order through `ACTIVE.md`. A pure port: `TICKS` identical, and `--framecost` before and after. Coordinator review from the diffs.
 
 ### pool-7 · movement duplicates
-State: open
+State: claimed 2026-12-16 · Codex@mjapc
 
 Handoff file: `docs/handoffs/movement-duplicates.md`. The duplicates listed in `docs/concepts/movement.md` item 9 (`Drive.settle` against `Animals.freeBody`, `SIDE_MOST` twice, and the rest of that list): one implementation each, without losing behavior (`docs/principles.md` principle 7). `TICKS` identical where it is a pure merge, otherwise before and after lines. Coordinator review from the diffs.
 
