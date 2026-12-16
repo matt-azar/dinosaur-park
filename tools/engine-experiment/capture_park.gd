@@ -6,7 +6,11 @@ const FRAME := 240
 const SECTIONS := {
 	"MAP1": "park_map.gd",
 	"RTE1": "park_routes.gd",
+	"SCN1": "park_scenery.gd",
+	"ENT1": "park_entities.gd",
 	"GST1": "park_guests.gd",
+	# AnimalKernel shares the live world. Its private replay must come last.
+	"DIN1": "park_dinos.gd",
 }
 
 var _out := ""
@@ -34,9 +38,11 @@ func _process(_delta: float) -> bool:
 		_frame += 1
 		if _frame == FRAME:
 			var temp := _out + ".part.%d" % OS.get_process_id()
-			if _capture(temp) and DirAccess.rename_absolute(temp, _out) == OK:
+			if _capture(temp) and not FileAccess.file_exists(_out) and DirAccess.rename_absolute(temp, _out) == OK:
 				quit(0)
 			else:
+				if FileAccess.file_exists(temp):
+					DirAccess.remove_absolute(temp)
 				printerr("Could not finish park capture: ", _out)
 				quit(1)
 		elif _frame > FRAME:
@@ -58,7 +64,7 @@ func _capture(path: String) -> bool:
 	if file == null:
 		printerr(error_string(FileAccess.get_open_error()))
 		return false
-	file.store_buffer("DPARK001".to_ascii_buffer())
+	file.store_buffer("DPARK002".to_ascii_buffer())
 	file.store_64(sim.core.call("seed"))
 	file.store_64(sim.tick)
 	file.store_64(game.map.graph_version)
