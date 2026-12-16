@@ -160,7 +160,7 @@ Matt requested this step toward a Zig engine on December 16. Expose the existing
 ### item-57 · standalone Zig guest movement
 State: claimed 2026-12-16 · Codex@cloud-35d9
 
-Matt requested this step toward a Zig engine on December 16. Extend item-52 from individual walks to the actual guest movement batch on the owned map. Capture and check holes, needs, traffic, leaders, followers, route cursors, events and crowd separation. Reuse the game kernels. Compare both parks with the game, test sustained stepping, guest and thread checks, import, quick and full suites. Start in `native/src/{guest_kernel,guests,rows,spatial,jobs,animals}.zig`, `engine/{guests,guest_test}.zig`, `tools/engine-experiment/{park_guests.gd,park_guests.gd.uid}`, `docs/perf/guests.md`. Handoff in `docs/handoffs/zig-guests.md`.
+Matt requested this step toward a Zig engine on December 16. Extend item-52 from individual walks to the actual guest movement batch on the owned map. Capture and check holes, needs, traffic, leaders, followers, route cursors, events and crowd separation. Reuse the game kernels. Let walking groups take new paths when captured routes finish in standalone runs. Compare both parks with the game, test sustained stepping, guest and thread checks, import, quick and full suites. Start in `native/src/{guest_kernel,guests,rows,spatial,jobs,animals}.zig`, `engine/{guests,guest_test,guest_routes,guest_route_test}.zig`, `tools/engine-experiment/{park_guests.gd,park_guests.gd.uid}`, `docs/perf/guests.md`. Handoff in `docs/handoffs/zig-guests.md`.
 
 ### item-56 · standalone Zig world data
 State: claimed 2026-12-16 · Codex@cloud-35d9
