@@ -115,6 +115,7 @@ const File = struct {
     minimap: bool,
     autosave: bool,
     labels: bool,
+    island_size: u32 = 128,
     quality: u8 = 1,
     custom: bool = false,
     shadow: u8 = 1,
@@ -131,6 +132,7 @@ pub const Preferences = struct {
     minimap: bool = true,
     autosave: bool = true,
     labels: bool = true,
+    island_size: u32 = 128,
     quality: u8 = 1,
     custom: bool = false,
     shadow: u8 = 1,
@@ -182,6 +184,10 @@ pub const Preferences = struct {
     fn validate(self: *const Preferences) !void {
         if (@max(self.quality, self.shadow, self.clutter, self.view_range, self.surface, self.night) >= presets.len)
             return error.InvalidQuality;
+        switch (self.island_size) {
+            128, 192, 256, 384 => {},
+            else => return error.InvalidIslandSize,
+        }
         if (!(self.scale >= 0.5 and self.scale <= 2.0)) return error.InvalidScale;
         for (self.keys, 0..) |k, i| {
             try checkKey(k);
@@ -205,6 +211,7 @@ pub const Preferences = struct {
             .minimap = file.minimap,
             .autosave = file.autosave,
             .labels = file.labels,
+            .island_size = file.island_size,
             .quality = file.quality,
             .custom = file.custom,
             .shadow = file.shadow,
@@ -254,6 +261,7 @@ pub const Preferences = struct {
             .minimap = self.minimap,
             .autosave = self.autosave,
             .labels = self.labels,
+            .island_size = self.island_size,
             .quality = self.quality,
             .custom = self.custom,
             .shadow = self.shadow,
@@ -307,6 +315,7 @@ test "a full remap survives a restart, bad settings cannot replace the profile" 
     });
     var p = try Preferences.load(t.io, tmp.dir);
     try t.expectEqualDeep(Preferences{ .scale = 1.15, .minimap = false, .autosave = false }, p);
+    p.island_size = 384;
     p.preset(3);
     p.stats = true;
     for (0..actions.len - 1) |i| try p.bind(i, actions[i + 1].key);

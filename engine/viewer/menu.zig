@@ -14,19 +14,22 @@ const inner = width - 2 * inset;
 pub const page_size = 8;
 
 pub fn draw(c: anytype) !void {
-    const page = c.ui.menu orelse return;
+    const at_title = c.ui.at_title;
+    var page = c.ui.menu orelse return;
+    if (at_title and page == .game) page = .graphics;
     if (c.ui.browser.mode != .closed) return @import("browser.zig").draw(c);
     const x = @round((c.width - width) / 2) + inset;
     const y = @round((c.height - height) / 2);
     try c.plate(x - inset, y, width, height);
     try c.picture(x - 4, y + 10, 58, "dino_triceratops");
-    try c.title(x + 64, y + 25, "Park paused", 23, teal);
-    try c.button(x + inner - 126, y + 20, 126, 38, "Resume", .close, true);
+    try c.title(x + 64, y + 25, if (at_title) "Settings" else "Park paused", 23, teal);
+    try c.button(x + inner - 126, y + 20, 126, 38, if (at_title) "Back" else "Resume", .close, true);
 
-    try c.button(x, y + 74, 132, 36, "Game", .{ .page = .game }, page == .game);
-    try c.button(x + 144, y + 74, 132, 36, "Graphics", .{ .page = .graphics }, page == .graphics);
-    try c.button(x + 288, y + 74, 132, 36, "Interface", .{ .page = .settings }, page == .settings);
-    try c.button(x + 432, y + 74, 132, 36, "Controls", .{ .page = .controls }, page == .controls);
+    const tab: f32 = if (at_title) 180 else 132;
+    if (!at_title) try c.button(x, y + 74, tab, 36, "Game", .{ .page = .game }, page == .game);
+    try c.button(x + inner - 3 * tab - 24, y + 74, tab, 36, "Graphics", .{ .page = .graphics }, page == .graphics);
+    try c.button(x + inner - 2 * tab - 12, y + 74, tab, 36, "Interface", .{ .page = .settings }, page == .settings);
+    try c.button(x + inner - tab, y + 74, tab, 36, "Controls", .{ .page = .controls }, page == .controls);
     switch (page) {
         .game => try game(c, x, y),
         .graphics => try graphics(c, x, y),
@@ -63,8 +66,15 @@ fn game(c: anytype, x: f32, y: f32) !void {
         try c.text(x + 4, top, row[0], 13, teal);
         try c.text(x + 196, top, row[1], 13, ink);
     }
-    try c.button(x, y + 445, 276, 44, "Quick save", .quicksave, true);
-    try c.button(x + 288, y + 445, 276, 44, "Quit game", .quit, false);
+    if (c.ui.seed) |seed| {
+        var buf: [32]u8 = undefined;
+        try c.rect(x, y + 428, inner, 1, sand);
+        try c.text(x + 4, y + 435, "Island seed", 12, teal);
+        try c.text(x + 196, y + 435, try std.fmt.bufPrint(&buf, "{d}", .{seed}), 12, ink);
+    }
+    try c.button(x, y + 463, 180, 36, "Quick save", .quicksave, true);
+    try c.button(x + 192, y + 463, 180, 36, "Return to title", .to_title, false);
+    try c.button(x + 384, y + 463, 180, 36, "Quit game", .quit, false);
 }
 
 fn graphicsRow(c: anytype, x: f32, y: f32, title: []const u8, comptime field: []const u8, labels: [4][]const u8) !void {

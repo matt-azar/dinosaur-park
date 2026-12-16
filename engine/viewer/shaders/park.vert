@@ -42,6 +42,17 @@ void main() {
             cover = vec3(data & 63u, (data >> 6u) & 63u, data >> 12u) / 63.0;
         }
     }
+    if (color.a == -6.0) {
+        // A backdrop at infinity for the title exhibit and loading plate.
+        gl_Position = vec4(position.xy, 1.0, 1.0);
+        worldXZ = position.xy;
+        start = -3.0;
+        paint = vec3(0);
+        to_eye = vec3(0);
+        haze = camera.sky_end;
+        return;
+    }
+    if (color.a == -7.0) material.x = -7.0;
     if (color.a == -2.0) {
         // Camera rows are scaled right, scaled up and unit forward.
         mat4 rows = transpose(camera.mvp);

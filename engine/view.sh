@@ -2,7 +2,8 @@
 # The viewer is optional. The headless build never downloads the graphics SDK.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-if [[ $# == 0 || $1 == --help ]]; then
+if [[ ${1:-} == --help ]]; then
+    echo 'Run engine/view.sh with no arguments for the title, or --title-test [--output PREFIX] for a temporary visit.'
     echo 'Usage: engine/view.sh [--benchmark | --ui-test | --shot | --check | --edit-test | --build-test | --finance-test | --visitors-test | --staff-test | --window-test] PARK|--continue [--save-on-exit] [--threads N] [--save NEW_FILE] [--models PACK|none] [--quality low|medium|high|ultra]'
     echo 'Use --shot with --output NEW.png [--camera X,Y,Z,DIST,YAW,PITCH] [--ticks N] [--size WxH] [--frames N].'
     echo 'Use --check for offscreen software rendering. See engine/README.md for controls.'
@@ -12,7 +13,7 @@ out=${PARK_BUILD_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/dinopark/engine}
 mkdir -p "$out/bin"
 out=$(cd "$out" && pwd)
 software=false
-case $1 in
+case ${1:-} in
     --shot|--check|--edit-test|--build-test|--finance-test|--visitors-test|--staff-test|--window-test) software=true ;;
 esac
 if $software; then
@@ -48,4 +49,5 @@ if $software; then
 else
     export LD_LIBRARY_PATH="$sdk/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 fi
+export PARK_CREDITS="${PARK_CREDITS:-$here/../assets/licenses/credits.txt}"
 exec "$out/bin/park-view" "$@"

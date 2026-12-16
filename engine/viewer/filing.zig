@@ -54,6 +54,10 @@ pub fn save(scene: anytype, kind: slots.Kind, replace: ?slots.Info, name: []cons
 }
 
 fn load(scene: anytype, row: slots.Info) !void {
+    if (scene.ui.at_title) {
+        scene.lobby.pending = .{ .slot = row };
+        return;
+    }
     try scene.session.load(try getStore(scene), row);
     const b = &scene.ui.browser;
     b.park = row.park;
@@ -70,11 +74,7 @@ fn load(scene: anytype, row: slots.Info) !void {
     scene.inspector = null;
     scene.roster = null;
     scene.graph_version = null;
-    if (scene.models) |models| {
-        models.herd.clearRetainingCapacity();
-        models.crowd.clearRetainingCapacity();
-        models.stock.clearRetainingCapacity();
-    }
+    if (scene.models) |models| models.resetPark();
     const map = &@import("park").world.get().map;
     scene.orbit = Orbit.home(scene.world, @floatCast(map.cellSize() * @as(f64, @floatFromInt(map.n))));
     scene.just_loaded = true;

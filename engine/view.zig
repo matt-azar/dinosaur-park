@@ -22,7 +22,9 @@ const Shot = @import("viewer/shot.zig").Shot;
 const slots = @import("slots.zig");
 const files = @import("viewer/filing.zig");
 const Session = @import("viewer/session.zig").Session;
-const Mode = enum { interactive, benchmark, ui_test, check, shot, edit_test, build_test, finance_test, visitors_test, staff_test, window_test };
+const title = @import("viewer/title.zig");
+const Browser = @import("viewer/browser.zig").Browser;
+const Mode = enum { interactive, title_test, benchmark, ui_test, check, shot, edit_test, build_test, finance_test, visitors_test, staff_test, window_test };
 
 const Options = struct {
     file: []const u8,
@@ -37,30 +39,37 @@ const Options = struct {
     fn parse(args: []const [:0]const u8) !Options {
         var opts: Options = .{ .file = undefined };
         var i: usize = 1;
-        if (args.len < 2) return error.InvalidArguments;
-        if (std.mem.eql(u8, args[i], "--check")) {
-            opts.mode = .check;
-        } else if (std.mem.eql(u8, args[i], "--benchmark")) {
-            opts.mode = .benchmark;
-        } else if (std.mem.eql(u8, args[i], "--ui-test")) {
-            opts.mode = .ui_test;
-        } else if (std.mem.eql(u8, args[i], "--shot")) {
-            opts.mode = .shot;
-        } else if (std.mem.eql(u8, args[i], "--edit-test")) {
-            opts.mode = .edit_test;
-        } else if (std.mem.eql(u8, args[i], "--build-test")) {
-            opts.mode = .build_test;
-        } else if (std.mem.eql(u8, args[i], "--finance-test")) {
-            opts.mode = .finance_test;
-        } else if (std.mem.eql(u8, args[i], "--visitors-test")) {
-            opts.mode = .visitors_test;
-        } else if (std.mem.eql(u8, args[i], "--staff-test")) {
-            opts.mode = .staff_test;
-        } else if (std.mem.eql(u8, args[i], "--window-test")) opts.mode = .window_test;
-        if (opts.mode != .interactive) i += 1;
-        if (i >= args.len or (std.mem.startsWith(u8, args[i], "--") and !(opts.mode == .interactive and std.mem.eql(u8, args[i], "--continue")))) return error.InvalidArguments;
-        opts.file = args[i];
-        i += 1;
+        const title_test = args.len > 1 and std.mem.eql(u8, args[1], "--title-test");
+        if (args.len == 1 or title_test or std.mem.eql(u8, args[1], "--title")) {
+            opts.file = "";
+            opts.save_exit = true;
+            if (title_test) opts.mode = .title_test;
+            if (args.len > 1) i += 1;
+        } else {
+            if (std.mem.eql(u8, args[i], "--check")) {
+                opts.mode = .check;
+            } else if (std.mem.eql(u8, args[i], "--benchmark")) {
+                opts.mode = .benchmark;
+            } else if (std.mem.eql(u8, args[i], "--ui-test")) {
+                opts.mode = .ui_test;
+            } else if (std.mem.eql(u8, args[i], "--shot")) {
+                opts.mode = .shot;
+            } else if (std.mem.eql(u8, args[i], "--edit-test")) {
+                opts.mode = .edit_test;
+            } else if (std.mem.eql(u8, args[i], "--build-test")) {
+                opts.mode = .build_test;
+            } else if (std.mem.eql(u8, args[i], "--finance-test")) {
+                opts.mode = .finance_test;
+            } else if (std.mem.eql(u8, args[i], "--visitors-test")) {
+                opts.mode = .visitors_test;
+            } else if (std.mem.eql(u8, args[i], "--staff-test")) {
+                opts.mode = .staff_test;
+            } else if (std.mem.eql(u8, args[i], "--window-test")) opts.mode = .window_test;
+            if (opts.mode != .interactive) i += 1;
+            if (i >= args.len or (std.mem.startsWith(u8, args[i], "--") and !(opts.mode == .interactive and std.mem.eql(u8, args[i], "--continue")))) return error.InvalidArguments;
+            opts.file = args[i];
+            i += 1;
+        }
         while (i < args.len) {
             if (opts.mode == .interactive and std.mem.eql(u8, args[i], "--save-on-exit")) {
                 opts.save_exit = true;
@@ -83,7 +92,7 @@ const Options = struct {
                 opts.models = args[i + 1];
             } else if (std.mem.eql(u8, args[i], "--save") and opts.save == null) {
                 opts.save = args[i + 1];
-            } else if (opts.mode == .shot or opts.mode == .ui_test) {
+            } else if (opts.mode == .shot or opts.mode == .ui_test or opts.mode == .title_test) {
                 try opts.shot.option(args[i], args[i + 1]);
             } else return error.InvalidArguments;
         }
@@ -98,6 +107,9 @@ const Scene = struct {
     window: ?*sdl.SDL_Window,
     just_loaded: bool = false,
     ui: hud.Ui = .{},
+    lobby: title.State = .{},
+    returning: bool = false,
+    active: bool = false,
     io: std.Io,
     profile: ?std.Io.Dir = null,
     down: u8 = 0,
@@ -116,6 +128,141 @@ const Scene = struct {
     graph_version: ?u64 = null,
     width: u32,
     height: u32,
+
+    fn randomSeed(self: *Scene) u64 {
+        var seed: u64 = undefined;
+        self.io.random(std.mem.asBytes(&seed));
+        return seed;
+    }
+
+    fn backToMenu(self: *Scene) !void {
+        files.close(self);
+        self.ui.menu = null;
+        self.ui.rebinding = null;
+        self.ui.scroll = 0;
+        self.lobby.page = .home;
+        if (self.profile) |dir| self.lobby.refresh(.{ .dir = dir, .alloc = self.mesh.allocator, .io = self.io }) catch |err| files.report(self, err);
+    }
+
+    fn titleAction(self: *Scene, action: hud.TitleAction) !void {
+        const l = &self.lobby;
+        switch (action) {
+            .new => {
+                l.picker.reset(self.randomSeed(), self.ui.settings.island_size);
+                l.page = .islands;
+            },
+            .starter => l.pending = if (l.starter) |path| .{ .path = path } else .{ .fresh = .{ .seed = 12345, .size = 128, .staffed = true } },
+            .showcase => if (l.showcase) |path| {
+                l.pending = .{ .path = path };
+            },
+            .resume_park => l.pending = .{ .path = "--continue" },
+            .settings => self.ui.menu = .graphics,
+            .credits => {
+                if (!l.notices_loaded) {
+                    l.notices.load(self.mesh.allocator, self.io, l.notices_path) catch |err| {
+                        std.log.warn("credits: {s}", .{@errorName(err)});
+                        l.page = .credits;
+                        return;
+                    };
+                    l.notices_loaded = true;
+                }
+                l.page = .credits;
+            },
+            .previous, .next => l.exhibit.cycle(action == .next),
+        }
+    }
+
+    fn fitWindow(self: *Scene, window: *sdl.SDL_Window) !bool {
+        var w: c_int = 0;
+        var h: c_int = 0;
+        if (!sdl.SDL_GetWindowSizeInPixels(window, &w, &h)) return error.NoWindowSize;
+        if (w <= 0 or h <= 0 or sdl.SDL_GetWindowFlags(window) & sdl.SDL_WINDOW_MINIMIZED != 0) {
+            sdl.SDL_Delay(50);
+            return false;
+        }
+        self.width = @intCast(w);
+        self.height = @intCast(h);
+        return true;
+    }
+
+    fn choose(self: *Scene, window: *sdl.SDL_Window) !bool {
+        var prev = sdl.SDL_GetTicksNS();
+        while (self.lobby.pending == null) {
+            const now = sdl.SDL_GetTicksNS();
+            const dt = @min(0.1, @as(f32, @floatFromInt(now - prev)) * 1e-9);
+            prev = now;
+            if (!try self.events(window, dt)) return false;
+            if (!try self.fitWindow(window)) continue;
+            try self.lobby.draw(self, dt);
+            // A menu needs no more than 60 updates a second on immediate displays.
+            const spent = sdl.SDL_GetTicksNS() - now;
+            if (spent < 16_666_667) sdl.SDL_DelayNS(16_666_667 - spent);
+        }
+        if (sdl.SDL_TextInputActive(window)) _ = sdl.SDL_StopTextInput(window);
+        return true;
+    }
+
+    fn staffIsland(self: *Scene) !void {
+        // Use the command queue shared with the player and the headless examples.
+        try @import("command.zig").load(self.world, @embedFile("examples/operations.json"));
+        for (0..3320) |i| {
+            if (i % 500 == 0) try title.loading(self, 0.3 + @as(f32, @floatFromInt(i)) * 0.00012, "Opening the gate and welcoming guests");
+            try self.world.step();
+        }
+    }
+
+    fn enter(self: *Scene, init: std.process.Init, opts: Options) !void {
+        const request = self.lobby.pending.?;
+        self.lobby.pending = null;
+        const staged = self.ui.at_title;
+        if (staged) try title.loading(self, 0.16, if (request == .fresh) "Surveying land and water" else "Reading park records");
+        var identity = Browser{};
+        var skipped = false;
+        errdefer park.world.shutdown();
+        self.session.* = try startSession(init, request, self.profile, &identity, &skipped);
+        errdefer self.session.deinit();
+        try park.jobs.start(init.io, opts.threads);
+        if (request == .fresh and request.fresh.staffed) try self.staffIsland();
+        if (opts.mode == .shot or opts.mode == .ui_test) for (0..opts.shot.ticks) |_| try self.world.step();
+        const m = &park.world.get().map;
+        self.orbit = Orbit.home(self.world, @floatCast(m.cellSize() * @as(f64, @floatFromInt(m.n))));
+        if (staged) try title.loading(self, 0.78, "Planting trees and placing buildings");
+        try self.load();
+        files.close(self);
+        self.ui = .{
+            .settings = self.ui.settings,
+            .browser = identity,
+            .seed = if (self.world.catalog != null) self.world.input.seed else null,
+            .map = self.ui.map,
+        };
+        self.active = true;
+        self.overlay = true;
+        self.lobby.page = .home;
+        if (skipped) self.ui.message("Skipped a damaged save. Loaded an earlier park.");
+    }
+
+    fn leave(self: *Scene) !void {
+        files.close(self);
+        self.session.deinit();
+        self.active = false;
+        park.world.shutdown();
+        if (self.models) |lib| lib.resetPark();
+        self.ui = .{ .settings = self.ui.settings, .at_title = true };
+        self.editor = .{};
+        self.tools = null;
+        self.finances = null;
+        self.inspector = null;
+        self.roster = null;
+        self.graph_version = null;
+        self.cursor = null;
+        self.returning = false;
+        self.just_loaded = false;
+        self.down = 0;
+        self.drag = 0;
+        self.lobby.exhibit.cycle(true);
+        try title.stage(self.renderer, &self.mesh);
+        try self.backToMenu();
+    }
 
     fn load(self: *Scene) !void {
         const m = &park.world.get().map;
@@ -148,6 +295,7 @@ const Scene = struct {
         const water_start: u32 = @intCast(land.vertices.items.len);
         try land.vertices.appendSlice(land.allocator, lakes.vertices.items);
         try self.renderer.uploadStatic(land.vertices.items, cover_start, water_start);
+        self.ui.seed = if (self.world.catalog != null) self.world.input.seed else null;
         self.ui.map.refresh(m);
         self.graph_version = self.world.input.graph_version;
         std.debug.print("PARK terrain={d} water={d} paths={d} roads={d} tracks={d} bridges={d} fences={d} gates={d} scenery={d} static_triangles={d}\n", .{
@@ -497,7 +645,40 @@ const Scene = struct {
         const w = self.world;
         const settings = &ui.settings;
         switch (a) {
-            .file => |action| files.act(self, action) catch |err| files.report(self, err),
+            .file => |action| {
+                files.act(self, action) catch |err| files.report(self, err);
+                if (ui.at_title and action == .back) try self.backToMenu();
+            },
+            .title => |action| try self.titleAction(action),
+            .island => |action| {
+                const picker = &self.lobby.picker;
+                switch (action) {
+                    .back => try self.backToMenu(),
+                    .start => {
+                        if (picker.overflow) {
+                            ui.message("Choose a seed in range.");
+                            return true;
+                        }
+                        self.lobby.pending = .{ .fresh = .{ .seed = picker.seed, .size = picker.size } };
+                        ui.settings.island_size = picker.size;
+                        self.persist();
+                    },
+                    else => picker.act(action, if (action == .random) self.randomSeed() else 0),
+                }
+            },
+            .credit => |action| switch (action) {
+                .back => try self.backToMenu(),
+                .copy => {
+                    const text = try self.mesh.allocator.dupeSentinel(u8, self.lobby.notices.currentText(), 0);
+                    defer self.mesh.allocator.free(text);
+                    ui.message(if (sdl.SDL_SetClipboardText(text)) "Copied to clipboard." else "Clipboard unavailable.");
+                },
+                else => self.lobby.notices.act(action),
+            },
+            .to_title => {
+                self.returning = true;
+                return false;
+            },
             .menu => {
                 ui.menu = .game;
                 ui.scroll = 0;
@@ -639,6 +820,28 @@ const Scene = struct {
             ui.rebinding = null;
             return true;
         }
+        if (ui.at_title) {
+            if (physical == sdl.SDLK_ESCAPE) {
+                if (ui.browser.armed != null) ui.browser.armed = null else try self.backToMenu();
+            } else if (ui.menu == null) switch (self.lobby.page) {
+                .islands => {
+                    const picker = &self.lobby.picker;
+                    if (physical == sdl.SDLK_BACKSPACE) picker.backspace();
+                    if (physical == sdl.SDLK_RETURN or physical == sdl.SDLK_KP_ENTER) {
+                        if (picker.editing) picker.editing = false else return self.activate(.{ .island = .start });
+                    }
+                    if (physical == sdl.SDLK_V and picker.editing and sdl.SDL_GetModState() & sdl.SDL_KMOD_CTRL != 0) {
+                        if (sdl.SDL_GetClipboardText()) |text| {
+                            defer sdl.SDL_free(text);
+                            picker.typeSeed(std.mem.span(text));
+                        }
+                    }
+                },
+                .home => if (physical == sdl.SDLK_LEFT or physical == sdl.SDLK_RIGHT) self.lobby.exhibit.cycle(physical == sdl.SDLK_RIGHT),
+                .credits => if (physical == sdl.SDLK_UP or physical == sdl.SDLK_DOWN) self.lobby.notices.scroll(if (physical == sdl.SDLK_UP) -1 else 1),
+            };
+            return true;
+        }
         if (physical == sdl.SDLK_F9) {
             files.quickLoad(self) catch |err| files.report(self, err);
             return true;
@@ -759,7 +962,7 @@ const Scene = struct {
             ui.used = 0;
             return keep_playing;
         }
-        if (ui.pressed != null or ui.menu != null or self.finances != null or self.roster != null or self.inspector != null) return true;
+        if (ui.at_title or ui.pressed != null or ui.menu != null or self.finances != null or self.roster != null or self.inspector != null) return true;
         const pos = self.terrainPoint() orelse return true;
         if (self.editor.active) {
             if (button == sdl.SDL_BUTTON_RIGHT) {
@@ -778,15 +981,18 @@ const Scene = struct {
     fn events(self: *Scene, window: *sdl.SDL_Window, seconds: f32) !bool {
         const ui = &self.ui;
         ui.remaining -= seconds;
-        if (ui.browser.mode == .save) {
+        if (ui.browser.mode == .save or (ui.at_title and self.lobby.page == .islands and self.lobby.picker.editing)) {
             if (!sdl.SDL_TextInputActive(window)) _ = sdl.SDL_StartTextInput(window);
         } else if (sdl.SDL_TextInputActive(window)) _ = sdl.SDL_StopTextInput(window);
         var ev: sdl.SDL_Event = undefined;
-        while (sdl.SDL_PollEvent(&ev)) {
+        while (self.lobby.pending == null and sdl.SDL_PollEvent(&ev)) {
             switch (ev.type) {
                 sdl.SDL_EVENT_QUIT, sdl.SDL_EVENT_WINDOW_CLOSE_REQUESTED => return false,
-                sdl.SDL_EVENT_KEY_DOWN => if ((!ev.key.repeat or (ui.browser.mode == .save and ev.key.key == sdl.SDLK_BACKSPACE)) and !try self.keyboard(ev.key.key)) return false,
-                sdl.SDL_EVENT_TEXT_INPUT => if (ev.text.text != null) files.typeName(&ui.browser, std.mem.span(ev.text.text)),
+                sdl.SDL_EVENT_KEY_DOWN => if ((!ev.key.repeat or ((ui.browser.mode == .save or ui.at_title) and ev.key.key == sdl.SDLK_BACKSPACE)) and !try self.keyboard(ev.key.key)) return false,
+                sdl.SDL_EVENT_TEXT_INPUT => if (ev.text.text != null) {
+                    const text = std.mem.span(ev.text.text);
+                    if (ui.at_title and self.lobby.page == .islands) self.lobby.picker.typeSeed(text) else files.typeName(&ui.browser, text);
+                },
                 sdl.SDL_EVENT_DROP_FILE => if (ev.drop.data != null) {
                     files.importSave(self, std.mem.span(ev.drop.data)) catch |err| files.report(self, err);
                 },
@@ -802,6 +1008,8 @@ const Scene = struct {
                     } else if (ui.menu == .controls or (ui.menu == null and ui.panel == .journal and self.underMouse() != null)) {
                         ui.rebinding = null;
                         ui.scrollBy(by);
+                    } else if (ui.at_title) {
+                        if (self.lobby.page == .credits) self.lobby.notices.scroll(by * 3);
                     } else if (ui.menu == null and self.finances == null) {
                         if (self.underMouse() != null and self.editor.active) {
                             _ = try self.activate(if (y > 0) .previous else .next);
@@ -826,6 +1034,10 @@ const Scene = struct {
                     self.point(window, ev.motion.x, ev.motion.y);
                     if (self.down != 0) self.drag += @abs(ev.motion.xrel) + @abs(ev.motion.yrel);
                     if (ui.menu != null or self.finances != null or ui.pressed != null) continue;
+                    if (ui.at_title) {
+                        if (self.lobby.page == .home and self.down == sdl.SDL_BUTTON_LEFT) self.lobby.turn(ev.motion.xrel);
+                        continue;
+                    }
                     if (self.drag >= 5 and self.down == sdl.SDL_BUTTON_RIGHT) {
                         self.orbit.turn(-ev.motion.xrel * 0.006, ev.motion.yrel * 0.005);
                     } else if (self.drag >= 5 and self.down == sdl.SDL_BUTTON_LEFT) {
@@ -841,7 +1053,7 @@ const Scene = struct {
                 else => {},
             }
         }
-        if (self.finances != null or ui.menu != null or self.just_loaded) return true;
+        if (ui.at_title or self.finances != null or ui.menu != null or self.just_loaded) return true;
         const dx = signed(self.held(sdl.SDLK_D) or self.held(sdl.SDLK_RIGHT), self.held(sdl.SDLK_A) or self.held(sdl.SDLK_LEFT));
         const dz = signed(self.held(sdl.SDLK_S) or self.held(sdl.SDLK_DOWN), self.held(sdl.SDLK_W) or self.held(sdl.SDLK_UP));
         self.move(dx * seconds * 0.68, dz * seconds * 0.68);
@@ -949,15 +1161,7 @@ const Scene = struct {
                 try self.world.frame(if (mode == .window_test) sim.frameDuration(frames, 30) else elapsed);
                 if (mode == .interactive and self.ui.settings.autosave and before / day != self.world.time.tick / day) files.save(self, .auto, null, "") catch |err| files.report(self, err);
             }
-            var w: c_int = 0;
-            var h: c_int = 0;
-            if (!sdl.SDL_GetWindowSizeInPixels(window, &w, &h)) return error.NoWindowSize;
-            if (w <= 0 or h <= 0 or sdl.SDL_GetWindowFlags(window) & sdl.SDL_WINDOW_MINIMIZED != 0) {
-                sdl.SDL_Delay(50);
-                continue;
-            }
-            self.width = @intCast(w);
-            self.height = @intCast(h);
+            if (!try self.fitWindow(window)) continue;
             if (now - sample_start >= std.time.ns_per_s / 2) {
                 self.ui.fps = @intCast(@as(u64, sample_frames) * std.time.ns_per_s / (now - sample_start));
                 sample_start = now;
@@ -1272,6 +1476,102 @@ const Scene = struct {
         });
     }
 
+    fn screen(self: *Scene, shot: Shot, name: []const u8) !void {
+        const alloc = self.mesh.allocator;
+        const pixels = try alloc.alloc(u8, @as(usize, self.width) * self.height * 4);
+        defer alloc.free(pixels);
+        try self.renderer.readback(pixels);
+        if (distinct(pixels) < 40) return error.RenderCheckFailed;
+        if (shot.output) |prefix| {
+            const png = try @import("viewer/snapshot.zig").encode(alloc, self.width, self.height, pixels);
+            defer alloc.free(png);
+            const path = try std.fmt.allocPrint(alloc, "{s}-{s}.png", .{ prefix, name });
+            defer alloc.free(path);
+            try @import("save.zig").create(.cwd(), self.io, path, png);
+        }
+    }
+
+    fn titleTest(self: *Scene, init: std.process.Init, opts: Options) !void {
+        const shot = opts.shot;
+        const l = &self.lobby;
+        if (l.latest != null) return error.ExpectedCleanProfile;
+        try l.draw(self, 0);
+        try self.screen(shot, "title");
+        if (self.models != null) {
+            try self.pressButton(.{ .title = .next });
+            l.turn(12);
+            try l.draw(self, 0.05);
+            if (l.exhibit.index != 1) return error.ExhibitFailed;
+        }
+        try self.pressButton(.{ .title = .settings });
+        try l.draw(self, 0);
+        try self.pressButton(.close);
+        try l.draw(self, 0);
+        try self.pressButton(.{ .title = .credits });
+        try l.draw(self, 0);
+        try self.screen(shot, "credits");
+        try self.pressButton(.{ .credit = .back });
+        try l.draw(self, 0);
+        try self.pressButton(.{ .title = .new });
+        try l.draw(self, 0);
+        try self.pressButton(.{ .island = .edit });
+        l.picker.typeSeed("12345");
+        _ = try self.keyboard(sdl.SDLK_RETURN);
+        try l.draw(self, 0);
+        while (l.picker.worker != null) {
+            sdl.SDL_Delay(5);
+            try l.draw(self, 0);
+        }
+        try self.screen(shot, "island");
+        try self.pressButton(.{ .island = .start });
+        try self.enter(init, opts);
+        if (self.world.input.seed != 12345 or self.session.summary().cells != 128) return error.WrongIsland;
+        try self.staffIsland();
+        self.orbit = Orbit.home(self.world, self.orbit.extent);
+        try self.draw(true);
+        const summary = self.session.summary();
+        const workers = self.world.ops.actors.items.len;
+        if (summary.guests == 0 or summary.animals == 0 or workers == 0) return error.StarterFailed;
+        try self.pressButton(.{ .key = 'f' });
+        try self.draw(true);
+        if (self.finances == null) return error.FinanceFailed;
+        try self.screen(shot, "books");
+        try self.pressButton(.close);
+        try self.draw(true);
+        try self.pressButton(.menu);
+        try self.draw(true);
+        try self.pressButton(.{ .file = .save });
+        try self.draw(true);
+        try self.pressButton(.close);
+        self.ui.remaining = 0;
+        self.ui.mouse = .{ -1, -1 };
+        try self.draw(true);
+        try self.screen(shot, "before");
+        const before = try self.world.digest(init.gpa);
+        const id = self.ui.browser.current;
+        if (id == 0) return error.SaveFailed;
+        try self.leave();
+        try l.draw(self, 0);
+        try self.screen(shot, "continue");
+        try self.pressButton(.{ .title = .resume_park });
+        try self.enter(init, opts);
+        try self.draw(true);
+        try self.screen(shot, "after");
+        const after = try self.world.digest(init.gpa);
+        if (!std.mem.eql(u8, &before, &after) or self.ui.browser.current != id) return error.ContinueFailed;
+        try self.leave();
+        try l.draw(self, 0);
+        try self.pressButton(.{ .file = .open });
+        try l.draw(self, 0);
+        try self.pressButton(.{ .file = .{ .load = 0 } });
+        try l.draw(self, 0);
+        try self.pressButton(.{ .file = .{ .load = 0 } });
+        try self.enter(init, opts);
+        const chosen = try self.world.digest(init.gpa);
+        if (!std.mem.eql(u8, &before, &chosen)) return error.LoadFailed;
+        std.debug.print("PASS title seed=12345 tick={d} guests={d} animals={d} staff={d} cash={d} before=continue=load {x}\n", .{ self.world.time.tick, summary.guests, summary.animals, workers, self.world.economy.?.cash, &before });
+    }
+
     fn pressButton(self: *Scene, action: hud.Action) !void {
         for (self.ui.hits[0..self.ui.used]) |hit| {
             if (!std.meta.eql(action, hit.action)) continue;
@@ -1290,8 +1590,6 @@ const Scene = struct {
         if (self.world.catalog == null) return error.IslandRequired;
         const before = try self.world.digest(alloc);
         shot.apply(&self.orbit);
-        const pixels = try alloc.alloc(u8, @as(usize, self.width) * self.height * 4);
-        defer alloc.free(pixels);
         var folder: [60]u8 = undefined;
         const unique = try std.fmt.bufPrint(&folder, ".park-test-{x}", .{std.Io.Timestamp.now(self.io, .real).toNanoseconds()});
         const cwd = std.Io.Dir.cwd();
@@ -1345,15 +1643,7 @@ const Scene = struct {
             }
             try self.draw(true);
             if (step.name.len == 0) continue;
-            try self.renderer.readback(pixels);
-            if (distinct(pixels) < 40) return error.RenderCheckFailed;
-            if (shot.output) |prefix| {
-                const png = try @import("viewer/snapshot.zig").encode(alloc, self.width, self.height, pixels);
-                defer alloc.free(png);
-                const path = try std.fmt.allocPrint(alloc, "{s}-{s}.png", .{ prefix, step.name });
-                defer alloc.free(path);
-                try @import("save.zig").create(.cwd(), self.io, path, png);
-            }
+            try self.screen(shot, step.name);
         }
         const after = try self.world.digest(alloc);
         if (!std.mem.eql(u8, &before, &after)) return error.DrawingChangedSimulation;
@@ -1431,21 +1721,24 @@ fn distinct(pixels: []const u8) usize {
     return colors.count();
 }
 
-fn startSession(init: std.process.Init, path: []const u8, profile: ?std.Io.Dir, identity: *@import("viewer/browser.zig").Browser, skipped: *bool) !Session {
-    const should_resume = std.mem.eql(u8, path, "--continue");
+fn startSession(init: std.process.Init, request: title.Request, profile: ?std.Io.Dir, identity: *@import("viewer/browser.zig").Browser, skipped: *bool) !Session {
+    const should_resume = request == .slot or (request == .path and std.mem.eql(u8, request.path, "--continue"));
     if (profile) |dir| {
         const store = slots.Store{ .io = init.io, .alloc = init.gpa, .dir = dir };
         if (should_resume) {
             const rows = try store.list();
             defer init.gpa.free(rows);
             for (rows) |row| {
-                const bytes = store.read(row) catch {
+                if (request == .slot and row.id != request.slot.id) continue;
+                const bytes = store.read(if (request == .slot) request.slot else row) catch |err| {
+                    if (request == .slot) return err;
                     skipped.* = true;
                     continue;
                 };
-                const candidate = Session.init(init.gpa, bytes) catch {
+                const candidate = Session.init(init.gpa, bytes) catch |err| {
                     init.gpa.free(bytes);
                     park.world.shutdown();
+                    if (request == .slot) return err;
                     skipped.* = true;
                     continue;
                 };
@@ -1458,11 +1751,20 @@ fn startSession(init: std.process.Init, path: []const u8, profile: ?std.Io.Dir, 
                 }
                 return candidate;
             }
-            return error.NoUsableSaves;
+            return if (request == .slot) error.StaleSlot else error.NoUsableSaves;
         }
         identity.park = store.newId();
     } else if (should_resume) return error.ProfileUnavailable;
-    const bytes = try std.Io.Dir.cwd().readFileAlloc(init.io, path, init.gpa, .limited(format.max_bytes));
+    if (request == .fresh) {
+        const plan = request.fresh;
+        var catalog = try @import("catalog.zig").Catalog.defaults(init.gpa);
+        defer catalog.deinit();
+        const land = try @import("island.zig").create(init.gpa, &catalog, plan.seed, plan.size);
+        errdefer init.gpa.free(land.bytes);
+        // create already installed the map. The simulation borrows the remaining sections.
+        return .{ .source = land.bytes, .world = try sim.Simulation.init(try format.Capture.parse(land.bytes), init.gpa) };
+    }
+    const bytes = try std.Io.Dir.cwd().readFileAlloc(init.io, request.path, init.gpa, .limited(format.max_bytes));
     errdefer init.gpa.free(bytes);
     return Session.init(init.gpa, bytes);
 }
@@ -1477,26 +1779,30 @@ fn run(init: std.process.Init) !void {
         };
         profile = std.Io.Dir.cwd().createDirPathOpen(init.io, folder, .{ .open_options = .{ .iterate = true } }) catch null;
     }
+    var folder: [64]u8 = undefined;
+    var temporary: ?[]const u8 = null;
+    if (opts.mode == .title_test) {
+        const name = try std.fmt.bufPrint(&folder, ".park-title-{x}", .{std.Io.Timestamp.now(init.io, .real).toNanoseconds()});
+        try std.Io.Dir.cwd().createDir(init.io, name, .default_dir);
+        temporary = name;
+    }
+    defer if (temporary) |name| std.Io.Dir.cwd().deleteTree(init.io, name) catch {};
+    if (temporary) |name| profile = try std.Io.Dir.cwd().openDir(init.io, name, .{ .iterate = true });
     defer if (profile) |dir| dir.close(init.io);
     defer park.world.shutdown();
-    var identity: @import("viewer/browser.zig").Browser = .{};
-    var skipped = false;
-    var session = try startSession(init, opts.file, profile, &identity, &skipped);
-    defer session.deinit();
-    try park.jobs.start(init.io, opts.threads);
-    const world = &session.world;
-    for (0..opts.shot.ticks) |_| try world.step();
+    // Session storage is live only from a successful enter until leave.
+    var session: Session = undefined;
     if (!sdl.SDL_Init(sdl.SDL_INIT_VIDEO)) return error.VideoFailed;
     defer sdl.SDL_Quit();
     const start = sdl.SDL_GetTicksNS();
     const width: u32 = switch (opts.mode) {
         .interactive, .benchmark => 1280,
-        .shot, .ui_test => opts.shot.width,
+        .shot, .ui_test, .title_test => opts.shot.width,
         else => 800,
     };
     const height: u32 = switch (opts.mode) {
         .interactive, .benchmark => 720,
-        .shot, .ui_test => opts.shot.height,
+        .shot, .ui_test, .title_test => opts.shot.height,
         else => 450,
     };
     const flags = sdl.SDL_WINDOW_VULKAN | sdl.SDL_WINDOW_RESIZABLE | sdl.SDL_WINDOW_HIGH_PIXEL_DENSITY;
@@ -1504,31 +1810,25 @@ fn run(init: std.process.Init) !void {
     defer if (window) |w| sdl.SDL_DestroyWindow(w);
     var renderer = try gpu.Renderer.init(window, width, height);
     defer renderer.deinit();
-    const source = opts.models orelse init.environ_map.get("PARK_MODELS") orelse "none";
-    const models = if (std.mem.eql(u8, source, "none")) null else Library.open(init.gpa, init.io, source, &renderer) catch |err| blk: {
-        std.log.warn("model pack {s} ({s}), using stand-ins", .{ source, @errorName(err) });
-        break :blk null;
-    };
-    defer if (models) |lib| lib.deinit();
-    const m = &park.world.get().map;
-    const extent: f32 = @floatCast(m.cellSize() * @as(f64, @floatFromInt(m.n)));
     var scene = Scene{
         .io = init.io,
         .profile = profile,
-        .world = world,
+        .world = &session.world,
         .session = &session,
         .window = window,
-        .orbit = Orbit.home(world, extent),
+        .orbit = .{ .target = @splat(0), .distance = 12, .extent = 32 },
         .mesh = Mesh.init(init.gpa),
         .renderer = &renderer,
-        .models = models,
         .width = width,
         .height = height,
     };
     defer scene.mesh.deinit();
     defer files.close(&scene);
-    scene.ui.browser = identity;
-    if (skipped) scene.ui.message("Skipped a damaged save. Loaded an earlier park.");
+    defer scene.lobby.deinit(init.gpa);
+    defer if (scene.active) session.deinit();
+    scene.lobby.notices_path = init.environ_map.get("PARK_CREDITS") orelse "credits.txt";
+    scene.lobby.starter = init.environ_map.get("PARK_STARTER");
+    scene.lobby.showcase = init.environ_map.get("PARK_SHOWCASE");
     if (profile) |dir| {
         scene.ui.settings = @import("viewer/preferences.zig").Preferences.load(init.io, dir) catch blk: {
             scene.ui.message("Could not read preferences. Using defaults.");
@@ -1536,43 +1836,74 @@ fn run(init: std.process.Init) !void {
         };
     } else if (opts.mode == .interactive) scene.ui.message("Profile unavailable. Saving disabled.");
     if (opts.quality) |quality| scene.ui.settings.preset(quality);
-    try scene.load();
-    switch (opts.mode) {
-        .interactive, .window_test => {
-            var retry = false;
-            while (true) {
-                try scene.play(window.?, opts.mode);
-                if (!opts.save_exit) break;
-                files.save(&scene, .exit, null, "") catch |err| {
-                    if (retry) break;
-                    retry = true;
-                    files.report(&scene, err);
-                    scene.ui.message("Save failed. Quit again to leave unsaved.");
-                    scene.ui.menu = .game;
-                    scene.overlay = true;
-                    continue;
-                };
-                break;
-            }
-        },
-        .benchmark => try scene.benchmark(window.?),
-        .check => try scene.check(init.gpa),
-        .ui_test => try scene.uiTest(init.gpa, opts.shot),
-        .shot => try scene.photograph(init.gpa, init.io, opts.shot, start),
-        .edit_test => try scene.editTest(init.gpa),
-        .build_test => try scene.buildTest(init.gpa),
-        .finance_test => try scene.financeTest(init.gpa),
-        .visitors_test => try scene.visitorsTest(init.gpa),
-        .staff_test => try scene.staffTest(init.gpa),
+    if (opts.file.len == 0) {
+        scene.ui.at_title = true;
+        if (window) |w| _ = try scene.fitWindow(w);
+        try title.stage(&renderer, &scene.mesh);
+        try title.loading(&scene, 0.08, "Preparing the collection");
+    } else scene.lobby.pending = .{ .path = opts.file };
+    const source = opts.models orelse init.environ_map.get("PARK_MODELS") orelse "none";
+    const models = if (std.mem.eql(u8, source, "none")) null else Library.open(init.gpa, init.io, source, &renderer) catch |err| blk: {
+        std.log.warn("model pack {s} ({s}), using stand-ins", .{ source, @errorName(err) });
+        break :blk null;
+    };
+    defer if (models) |lib| lib.deinit();
+    scene.models = models;
+    if (scene.ui.at_title) {
+        try scene.backToMenu();
+        if (opts.mode == .title_test) return scene.titleTest(init, opts);
+        const turns = scene.randomSeed() % 6;
+        for (0..turns) |_| scene.lobby.exhibit.cycle(true);
     }
-    if (opts.save) |path| try world.saveTo(init.gpa, init.io, path);
+    while (true) {
+        if (scene.ui.at_title and !try scene.choose(window.?)) return;
+        scene.enter(init, opts) catch |err| {
+            if (!scene.ui.at_title) return err;
+            files.report(&scene, err);
+            try title.stage(&renderer, &scene.mesh);
+            continue;
+        };
+        switch (opts.mode) {
+            .title_test => unreachable,
+            .interactive, .window_test => {
+                var retry = false;
+                while (true) {
+                    try scene.play(window.?, opts.mode);
+                    if (!opts.save_exit and !scene.returning) break;
+                    files.save(&scene, .exit, null, "") catch |err| {
+                        if (retry) break;
+                        retry = true;
+                        scene.returning = false;
+                        files.report(&scene, err);
+                        scene.ui.message("Save failed. Choose again to leave unsaved.");
+                        scene.ui.menu = .game;
+                        scene.overlay = true;
+                        continue;
+                    };
+                    break;
+                }
+            },
+            .benchmark => try scene.benchmark(window.?),
+            .check => try scene.check(init.gpa),
+            .ui_test => try scene.uiTest(init.gpa, opts.shot),
+            .shot => try scene.photograph(init.gpa, init.io, opts.shot, start),
+            .edit_test => try scene.editTest(init.gpa),
+            .build_test => try scene.buildTest(init.gpa),
+            .finance_test => try scene.financeTest(init.gpa),
+            .visitors_test => try scene.visitorsTest(init.gpa),
+            .staff_test => try scene.staffTest(init.gpa),
+        }
+        if (opts.save) |path| try scene.world.saveTo(init.gpa, init.io, path);
+        if (!scene.returning) break;
+        try scene.leave();
+    }
 }
 
 pub fn main(init: std.process.Init) u8 {
     run(init) catch |err| {
         std.debug.print("park-view: {s}\n", .{@errorName(err)});
         if (err == error.InvalidArguments)
-            std.debug.print("park-view [--benchmark | --ui-test | --shot | --check | --edit-test | --build-test | --finance-test | --visitors-test | --staff-test | --window-test] FILE|--continue [--save-on-exit] [--threads N] [--save NEW_FILE] [--models PACK|none] [--quality low|medium|high|ultra]\n  --shot requires --output NEW.png [--camera X,Y,Z,DIST,YAW,PITCH] [--ticks N] [--size WxH] [--frames N]\n", .{});
+            std.debug.print("park-view [--title | --title-test] or [--benchmark | --ui-test | --shot | --check | --edit-test | --build-test | --finance-test | --visitors-test | --staff-test | --window-test] FILE|--continue [--save-on-exit] [--threads N] [--save NEW_FILE] [--models PACK|none] [--quality low|medium|high|ultra]\n  --shot requires --output NEW.png [--camera X,Y,Z,DIST,YAW,PITCH] [--ticks N] [--size WxH] [--frames N]\n", .{});
         if (err == error.VideoFailed or err == error.WindowFailed) std.debug.print("{s}\n", .{sdl.SDL_GetError()});
         return 1;
     };

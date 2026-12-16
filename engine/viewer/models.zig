@@ -222,6 +222,16 @@ pub const Library = struct {
         return true;
     }
 
+    /// Entity handles can repeat when a new park takes over the same renderer.
+    /// Retain the uploaded models and discard all park-specific state.
+    pub fn resetPark(self: *Library) void {
+        self.fixed.clearRetainingCapacity();
+        self.scenery_models = 0;
+        if (self.herd.count() != 0) self.herd.clearRetainingCapacity();
+        if (self.crowd.count() != 0) self.crowd.clearRetainingCapacity();
+        if (self.stock.count() != 0) self.stock.clearRetainingCapacity();
+    }
+
     /// Rebuild only placements when the world changes. Return true when the
     /// terrain mesh needs to provide fallback fence sections and gates.
     pub fn rebuild(self: *Library, mesh: *geo.Mesh, sim: *const Simulation) !bool {
@@ -397,5 +407,84 @@ pub const Library = struct {
         if (self.view.sees(sphere))
             try self.batch.place(asset.group, .{ .world = transform }, sphere, false);
         return true;
+    }
+};
+
+/// One live rig on a turntable. Its clock and feet never enter the park's
+/// actor cache, and turning the table does not steer the animal's pose.
+pub const Exhibit = struct {
+    const Species = struct { name: Text, key: Text };
+    const species = [_]Species{
+        .{ .name = "Tyrannosaurus", .key = dinosaur_dir ++ "tyrannosaur" },
+        .{ .name = "Triceratops", .key = dinosaur_dir ++ "ceratopsian" },
+        .{ .name = "Spinosaurus", .key = dinosaur_dir ++ "spinosaur" },
+        .{ .name = "Stegosaurus", .key = dinosaur_dir ++ "stegosaur" },
+        .{ .name = "Brachiosaurus", .key = dinosaur_dir ++ "sauropod" },
+        .{ .name = "Ankylosaurus", .key = dinosaur_dir ++ "ankylosaur" },
+    };
+
+    index: usize = 0,
+    yaw: f32 = -1.26,
+    spin: f32 = 0,
+    state: dino.State = .{},
+    last: ?f32 = null,
+
+    pub fn label(self: *const Exhibit) Text {
+        return species[self.index].name;
+    }
+
+    pub fn cycle(self: *Exhibit, forward: bool) void {
+        const step: usize = if (forward) 1 else species.len - 1;
+        self.* = .{ .index = (self.index + step) % species.len };
+    }
+
+    pub fn draw(self: *Exhibit, lib: *Library, aspect: f32, seconds: f32, shadow: u8) !?gpu.Camera {
+        lib.resetPark();
+        const asset = (try lib.get(species[self.index].key)) orelse {
+            lib.batch.reset(seconds);
+            return null;
+        };
+        const extent = asset.extent;
+        const size = geo.sub(extent.max, extent.min);
+        const scale = 11 / size[2];
+        const height = scale * size[1];
+        const focus: Vec = .{ 0, height * 0.5, 0 };
+        const orbit = @import("camera.zig").Orbit{
+            .target = focus,
+            .distance = 23,
+            .extent = 40,
+            .yaw = 0,
+            .pitch = 0.13,
+        };
+        var cam = orbit.camera(aspect);
+        // Fit the profile once, including some clearance for nearer heads.
+        // Keeping the focal length fixed through a turn avoids zoom pumping.
+        const span = @max(20.7 / aspect, height / 0.55);
+        const zoom = 2 * orbit.distance / (span * cam.mvp[0] * aspect);
+        for (0..4) |i| {
+            const col = i * 4;
+            cam.mvp[col] = cam.mvp[col] * zoom + 0.38 * cam.mvp[col + 3];
+            cam.mvp[col + 1] = cam.mvp[col + 1] * zoom + 0.02 * cam.mvp[col + 3];
+        }
+        cam.sky = .{ 0.06, 0.14, 0.13 };
+        cam.details = .{ seconds, 3, 2, 0.22 };
+        cam.graphics[0] = @floatFromInt(shadow);
+        cam.sunlight = .{ -0.48, 0.64, 0.60, 1 };
+        // The stage only needs shadows within a few meters of the animal.
+        try lib.begin(cam, focus, 5, seconds);
+        const rig = asset.rig.?;
+        var palette: [data.max_bones]Mat = undefined;
+        const skin = palette[0..rig.bones.len];
+        const dt = std.math.clamp(seconds - (self.last orelse seconds), 0, 0.1);
+        self.last = seconds;
+        rig.sample(&self.state, .{ .dt = dt, .near = true }, skin);
+
+        const mid = geo.mul(geo.add(extent.min, extent.max), 0.5);
+        var world = bounds.world(@splat(0), self.yaw, @splat(scale));
+        world[12..15].* = geo.sub(focus, bounds.point(world, mid));
+        const sphere = bounds.Sphere.transformed(extent, world);
+        try lib.batch.pose(asset.group, .{ .world = world }, skin, sphere, false);
+        lib.residents[2] = 1;
+        return cam;
     }
 };

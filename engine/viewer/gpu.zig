@@ -347,7 +347,7 @@ pub const Renderer = struct {
             .stencil_store_op = sdl.SDL_GPU_STOREOP_DONT_CARE,
             .cycle = true,
         }) orelse return failure("Render pass failed");
-        sdl.SDL_BindGPUGraphicsPipeline(pass, self.ground orelse self.pipeline);
+        sdl.SDL_BindGPUGraphicsPipeline(pass, if (self.models == null) self.pipeline else self.ground.?);
         if (self.models) |batch| batch.receive(cmd, pass, 0, 0) else sdl.SDL_BindGPUFragmentSamplers(pass, 0, &self.hud, 1);
         sdl.SDL_PushGPUVertexUniformData(cmd, 0, &camera, @sizeOf(Camera));
         self.park.drawRange(pass, 0, self.cover_start);

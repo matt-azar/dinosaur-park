@@ -67,6 +67,13 @@ void main() {
         return;
     }
 #endif
+    if (start == -3.0) {
+        vec2 delta = worldXZ - vec2(0.38, 0.08);
+        delta.y *= 0.82;
+        float glow = exp(-2.9 * dot(delta, delta));
+        pixel = vec4(mix(vec3(0.033,0.105,0.113), vec3(0.205,0.374,0.329), glow), 1.0);
+        return;
+    }
     if (start < 0.0) {
         vec3 ray = normalize(to_eye);
         if (cover.x > 0.0 && -ray.y * haze.w > cover.x) {
@@ -83,7 +90,17 @@ void main() {
     // Do this per fragment so even large faces recede smoothly.
     vec3 surface = paint;
     float opacity = 1.0;
-    if (material.x == -3.0) {
+    if (material.x == -7.0) {
+        // The pool of light falls off into the same velvet as the backdrop.
+        float r = length(worldXZ);
+        float fade = 1.0 - smoothstep(3.0,13.0,r);
+        float edge = max(0.01, fwidth(r));
+        float rings = 1.0-smoothstep(0.01,0.012+edge,min(abs(r-5.88),abs(r-6.04)));
+        surface = vec3(0.033,0.105,0.113) + fade * mix(vec3(0.098,0.18,0.162),vec3(0.34,0.38,0.25), exp(-0.07*r*r));
+        surface += vec3(0.31,0.23,0.10) * rings * min(1.0, 0.07 / edge);
+        surface *= 1.0 - 0.44 * exp(-dot(worldXZ*vec2(0.31,1.18),worldXZ*vec2(0.31,1.18)));
+        opacity = 1.0 - smoothstep(9.0,19.0,r);
+    } else if (material.x == -3.0) {
         vec4 water = lake(worldXZ,paint.r,to_eye,haze.rgb,material.y,material.z);
         surface = water.rgb;
         opacity = water.a;

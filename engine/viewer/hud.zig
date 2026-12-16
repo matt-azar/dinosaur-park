@@ -52,7 +52,12 @@ const print = std.fmt.bufPrint;
 
 pub const Page = enum { game, graphics, settings, controls };
 pub const Panel = enum { none, journal, advice, inspection };
+pub const TitleAction = enum { new, starter, showcase, resume_park, settings, credits, next, previous };
 pub const Action = union(enum) {
+    title: TitleAction,
+    island: @import("islands.zig").Action,
+    credit: @import("credits.zig").Action,
+    to_title,
     file: @import("browser.zig").Action,
     block,
     menu,
@@ -112,6 +117,8 @@ pub const Rect = struct {
 
 pub const Hit = struct { action: Action, rect: Rect };
 pub const Ui = struct {
+    at_title: bool = false,
+    seed: ?u64 = null,
     browser: @import("browser.zig").Browser = .{},
     settings: prefs.Preferences = .{},
     fps: u32 = 0,
