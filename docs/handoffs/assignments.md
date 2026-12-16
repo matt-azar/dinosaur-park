@@ -122,6 +122,11 @@ Hints for `Suits:` and for the items you add, not assignments. The coordinator r
 
 Ranked, top first (coordinator, 2026-12-15 19:00 UTC). Ids `item-N` and the older `pool-N` are all one list. Through December 16 the highest issued IDs were `item-55` and `pool-8`. Completed work is indexed in the [area docs](README.md).
 
+### item-61 · standalone Zig entity lifetimes
+State: claimed 2026-12-16 · Codex@cloud-35d9
+
+Matt requested this step toward a Zig engine on December 16. Own stable handles for guests, dinosaurs, staff and vehicles in the standalone world. Capture the real population, connect rows and references, handle removals, reuse and invalid data, and exercise creation and destruction in Zig. Check both parks, lifecycle and serialization tests, import, quick and full game suites. Start in `engine/{entities,entity_test,population,population_test,simulation,guests,dinos,format,main,build}.zig`, `engine/README.md`, `tools/engine-experiment/{capture_park.gd,park_entities.gd,park_entities.gd.uid}`, `docs/zig-engine.md`. Handoff in `docs/handoffs/zig-entities.md`.
+
 ### item-60 · standalone dinosaur simulation in Zig
 State: claimed 2026-12-16 · Codex@cloud-35d9
 
