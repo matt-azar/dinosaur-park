@@ -37,7 +37,7 @@
 //! line from start to goal (routes over open ground run straight), then the
 //! lower cell.
 const std = @import("std");
-const gd = @import("gdext.zig");
+const gd = @import("storage.zig").host;
 const map_zig = @import("map.zig");
 const Map = map_zig.Map;
 const List = map_zig.List;
