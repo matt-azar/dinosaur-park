@@ -130,7 +130,7 @@ State: claimed 2026-12-16 · Codex@cloud-a883
 Matt reported two Stegosaurus deaths at the same fence in his latest park and asked for a root fix for every species. Reproduce the starvation from an isolated copy of the save. Make the shared walker plan moves its whole body can complete, including turns beside water and in corners. Preserve fence containment, real food and water needs, and intentional fence attacks. Keep a regression that fails before the change and measures arrival and body clearance across species. Check the saved park, showcase and demo with the stuck probe, compare tick checksums and reserve outcomes, and run the body tests, quick tier and full suite. See [earlier fence probes](../testing-flags.md#fence-navigation-regressions) for turning and unreachable banks. Keep the regression inputs `brach-fence-backoff.patch` and `brach-fence-turn-test.gd.txt`, and `dino-fence-stuck-walker.patch`: delete those three files in the push that ends this item. Handoff in `docs/handoffs/dinosaur-navigation.md`.
 
 ### item-36 · walls on, and a bus path out of the shared stop that the body can drive
-State: open
+State: claimed 2026-12-16 · Codex@cloud-a883
 Suits: Grok Build
 
 The rest of item-26's walls piece. See [vehicle overlap checks](../testing-flags.md#vehicle-overlap-checks). Start a new handoff in `docs/handoffs/vehicle-walls.md`. Matt, 2026-12-15 05:24 UTC: vehicles still drive through buildings. On `dev`, walls are still off, so `--buslinetest` passes by driving the corner.
