@@ -197,7 +197,7 @@ Matt, 2026-12-16 01:10 UTC, said yes to this: Godot needs no splash screen, but 
 Player text follows `CLAUDE.md` (direct and short, American spelling) except the license texts themselves, which are verbatim. Files: `scripts/ui/` (the title menu and the new page), the data file, `tools/desktop/build.sh` and the web build script for the file, `README.md`, `docs/main-menu.md`. Tests: import, quick tier, `titletest`, `titleweb`, `menutest` (add the Credits page to it). Handoff: `docs/handoffs/licenses.md`.
 
 ### item-49 · one way to make an animal sick
-State: waiting on item-41 (its illness notices)
+State: open
 
 Rule 13's first case to put right. item-41 (`docs/handoffs/illness-notices.md`) made `Events.start_illness` repeat `Dinosaur.make_sick`'s checks and set `d.sick` itself, because `dinosaur.gd` was claimed. Merge them into one path that every caller uses (`make_sick` with a parameter for a quiet notice, or the reverse), with item-41's behavior kept: reachable illnesses stay a quiet note while a ranger takes the job. `TICKS` identical if it is a pure merge (`docs/principles.md` principle 7). Tests: import, quick tier, `managertest`, the illness and ranger tests. A clear commit message is enough.
 
@@ -242,7 +242,7 @@ Matt, 2026-12-15 22:14 UTC: "More carnivores and rifle rounds on Last Patrol. Wh
 Files: `scripts/missions.gd`, `scripts/mission_herd.gd`, the kit code only for the parameter, `scripts/mission_test.gd`, the doc. Tests: import, quick tier, `missiontest`. Handoff: a clear commit message is enough if it stays one or two commits.
 
 ### item-41 · a sick dinosaur that a ranger can treat stays off the screen
-State: claimed 2026-12-15 · Codex@mjapc
+State: done 2026-12-15 (last work commit a5d1e99c) · Codex@mjapc
 
 Matt, 2026-12-16 01:01 UTC: "If a dinosaur is sick and there's a ranger to treat it, it doesn't have to pop up on the screen." Now `Manager` posts a "Treat <name>" advice card while no ranger is on the way yet (`scripts/manager.gd`, the sick branch near line 485; it skips only once `Staff.ranger_for` has one), and the illness itself may post or speak (`Events._roll_illness`, `dave_sick` in `scripts/speech.gd`). New rule: when a ranger can reach the animal (rangers employed and `ranger_reaches`), the illness is a quiet note in the Notifications window only, with no card, no pop-up and no spoken line, and a ranger takes the job on his own. Check that rangers do pick up sick animals unasked; if they only go when told, make a free ranger go, in a commit of its own. The card stays when nobody can treat it (no rangers, none can reach it, a gate in the way), and for a death. Files: `scripts/manager.gd`, `scripts/events.gd`, `scripts/staff.gd` only for the pickup, `scripts/manager_test.gd`. Tests: import, quick tier, `managertest`. `TICKS` before and after only if the ranger pickup changes. A clear commit message is enough.
 
