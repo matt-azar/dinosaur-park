@@ -680,7 +680,8 @@ func _dino_care(out: Array[Dictionary]) -> void:
 			var card := Exhibit.of(r)
 			var weak := "" if card == null else card.weakest()
 			# A hidden animal has advice of its own, with the trees named (_hidden).
-			if card != null and card.on_display and card.mark < EXHIBIT_ADVICE and weak != "welfare" and not (weak == "visibility" and _hidden_in.has(r)):
+			# The smoothed mark can lag behind four perfect scores.
+			if card != null and card.on_display and card.mark < EXHIBIT_ADVICE and weak != "" and weak != "welfare" and not (weak == "visibility" and _hidden_in.has(r)):
 				_add(out, "exhibit:%d" % r, "dino", 1 if card.mark < 6.0 else 0, 2.5 + (6.0 - card.mark) * 0.4, "The %s shows poorly" % exhibit,
 					"As something to visit it scores %.1f out of 10, so its animals draw %d%% fewer guests than they could. %s is weakest (%d%%). %s" % [
 						card.mark, roundi((1.0 - card.draw()) * 100.0), Exhibit.SCORE_NAMES[weak], _pct(card.score(weak)), card.cause(weak)],
