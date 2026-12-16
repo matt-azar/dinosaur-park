@@ -19,6 +19,23 @@ One line each, newest last, in the push that makes the change:
 When Matt vetoes one, mark it `VETOED (Matt, date)` and write the item that puts it back. Nothing is deleted from this list.
 
 ## Changes
+
+### Earlier island and park work
+
+These choices were already on `dev` when this log started. They describe the current standalone parks. The shipping game still uses its own rules. See also the [overlap review](handoffs/zig-overlap.md).
+
+- 2026-12-16 · item-67 · islands · Seeded noise places the mountain range and a freshwater basin with a gentle southern landing. This gives a new park a usable start without running Godot's erosion pass. · `2f18cfea` · Run `engine/island.sh --viewer` for all four sizes.
+- 2026-12-16 · item-67 · forests · Local cover and separate per-cell random streams place trees and natural rocks. Repeating a seed reproduces the forest. · `2ce2fa34` · Create two 128-cell islands with seed 12345 and compare the saves.
+- 2026-12-16 · item-68 · landscape · Smooth averages neighboring heights in a single pass. An underwater map edge must stay underwater so the brush cannot turn the surrounding sea into a lake. · `ee892a14` · Select the landscape tool in a generated park and smooth a ridge or try raising a submerged edge.
+- 2026-12-16 · item-70 · construction · A building takes one to ten seconds to assemble according to its footprint, giving the player time to see each site take shape. · `3e0e5b67` · Place a headquarters and step the clock in the construction view.
+- 2026-12-16 · item-70 · hatchlings · The hatchery checks for a clear site inside an exhibit when an egg starts and again when it opens. This protects animals when a pen changes during incubation. · `d416b622` · Run `engine/run.sh test` for the breached-exhibit case in `engine/construction_test.zig`.
+- 2026-12-16 · item-71 · credit · A generated park can borrow up to $250,000 and pays 1% daily interest rounded up to a dollar. Borrowing lets an early park invest before ticket sales cover the cost. · `bda1e4b3` · Run `engine/economy.sh` or use the finance panel.
+- 2026-12-16 · item-72 · destinations · Guests compare reachable walking distances and check the current door when a facility moves. This avoids sending them across a lake or to an empty lot. · `e45da0e5`, `1fe03840` · Inspect a party with G in the attractions example.
+- 2026-12-16 · item-72 · service · Busy venues have queues and limited capacity. A disconnected party waits 15 seconds for an exit route before an escort takes them out, allowing time to repair a path. · `1fe03840` · Run `engine/visitors.sh` and inspect its service and departure totals.
+- 2026-12-16 · item-73 · public transport · Bus lines group stops on a connected road network. A safari follows a circuit through usable gates and bridges, excluding dead-end spurs. Both choices keep routes drivable. · `4c35ec0b`, `405fdc6d` · Run `engine/operations.sh` and inspect the interrupted routes.
+
+### Models and animation
+
 - 2026-12-16 · item-74 · dinosaur stride · The viewer keeps all 65 authored limb keys on each track. Godot reduces the keys during its 30 Hz import. Keeping the original timing reduced the largest measured horizontal foot drift from 14.4 to 5.1 mm. · `b123b618` · Run `zig test --dep park -Mroot=engine/model_test.zig -Mpark=native/src/standalone.zig --test-filter 'dinosaur rigs'` at the repository root for the 484 flat and sloped cases.
 - 2026-12-16 · item-74 · clothing · Captures retain a staff role and ID but omit personal profiles. Seed each uniform's colors from the worker ID so reloading a park keeps its appearance. Both advisers retain their authored palettes. · `ebc92524` · Inspect a cleaner on the demo's main path at tick 239.
 - 2026-12-16 · item-74 · model materials · The standalone viewer uses one shared daylight and haze treatment for the park models, mipmaps and a 1024-pixel limit on the longest texture edge to bound GPU memory. Where the headless exporter lacks generated surface layers, it preserves their tags and uses the game's Low vertex colors. · `ebc92524` · Compare `engine/view.sh --shot demo.park --output plaza.png --camera 257,3.2,28,23,-0.42,0.54` with the same plaza in the game.
