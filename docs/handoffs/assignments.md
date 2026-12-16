@@ -167,14 +167,6 @@ Files: `scripts/park_sim.gd`, `native/src/guests.zig`, `native/src/guest_kernel.
 
 Tests: import, quick tier, `guesttest` and the bus tests (`-k 'buslinetest|staffbustest|bustest'`), and a driven-jeep check if the patch names one. Showcase `--ticks=600` before and after (the kernel bump moves `TICKS`). Full suite at the end. Coordinator review from the diffs.
 
-### item-45 · stale claims flag themselves
-State: done 2026-12-15 (last work commit 48adb7a) · Codex@dellpc
-
-Matt, 2026-12-16 01:03 UTC: "Some items in the queue appear to have been claimed and worked on but never resolved". The rules now say a run never ends with its item `claimed` and define a stale claim ("How work reaches you"). Make the tools catch the rest:
-- `tools/agents/status.sh` (the status pane) flags: an `ACTIVE.md` line whose agent has no commit on `dev` (its `Agent:` line) for 2 hours; a `claimed` item with no `ACTIVE.md` line, or whose agent has no run going (the watcher's state files, where the pane runs on that machine); a handoff with `Status: open` whose item is `done` or gone; a `State:` line that names an agent while `waiting` or `open`.
-- `tools/agents/watch.sh`: when a run ends and its item is still `claimed` under that agent's name on `dev`, start the same agent on that item once more, saying in the prompt that its last run ended without closing it, so it finishes or releases it. Flag it after that. And replace "never started twice on an item" with a count: an agent may be started again on an item that is open again after it set it `waiting`, `blocked` or `open` itself (an item reopened when its wait cleared), up to 3 times an item; the fast-fail pause stays.
-Keep both working on `dellpc` and `mjapc`. Test with fixture repositories (`tools/agents/` has tests: extend them). Say in the handoff whether Matt must rerun the watcher's install line. Handoff: `docs/handoffs/stale-claims.md`.
-
 ### item-46 · fold the done handoffs and clear done items off the Backlog
 State: claimed 2026-12-15 · Codex@dellpc
 
@@ -300,23 +292,6 @@ Suits: anyone
 Matt, 2026-12-15 21:12 UTC: "a comprehensive update/improvement pass on the ask Dave feature" (how it works: `docs/dave.md`). Audit first, ranked in the handoff: answers that are stale or wrong against today's game (much was added since the classifier was trained: reserve, survival, missions, marketing, lodges and shifts, security, gates, feeders and food in kg, interiors, renamed buildings), questions a player would ask that he misreads or answers poorly (write a new held-out set, since `FRESH` has been seen), the question box itself (focus, Esc, "Show me", how an answer reads), and the text style in `CLAUDE.md` (American spelling, no semicolons, "carnivore", direct and short, "he" for one guest). Then fix and improve: intents, patterns and names in `tools/dave/questions.py`, the `_a_<intent>` answers in `scripts/dave.gd` reading every figure from the game at that moment, retrain with `build.py`, `--asktest`. Report accuracy before and after on `TESTS`, `FRESH` and the new set. A change to how it plays (what Dave may do for the player, new buttons, a language model) goes under Left as Matt's pick, not built. Files: `scripts/{dave.gd,dave_brain.gd,manager.gd,manager_test.gd}`, the ask row in `scripts/ui/hud.gd`, `tools/dave/`, `assets/dave/head.bin` (`words.bin` only if new words need `embed.py`), `docs/dave.md`. Handoff: `docs/handoffs/ask-dave.md`. Added by the coordinator.
 - Added 2026-12-15 23:17 UTC, for the agent holding this item: Matt, 23:16 UTC, asked for this at the end of the grayed-out explanatory text in the Ask Dave box, word for word: `(Dave is an AI chatbot and can make mistakes)`. The grayed text is the box's placeholder (`Hud._ask_row`, `_ask_edit.placeholder_text`, now "Ask Dave about the park..."). Add his words at its end exactly, with the name from `Manager.NAME`, and make sure the whole line still fits the box at every UI scale.
 
-### item-9 · a status pane for every agent at once
-State: done 2026-12-15 (last work commit 601982f6)
-
-Matt, 2026-12-15 18:50 UTC, said yes to the coordinator's proposal. He wants a terminal view of every agent at once, kept in its own herdr pane beside the run tabs, which show only the local runs. Handoff file: `docs/handoffs/agent-status.md`.
-
-The tool is `tools/agents/status.sh`. It redraws every few seconds (`--every N`, default 5) or prints once (`--once`). It shows:
-- **Claims.** Every claim in `docs/handoffs/ACTIVE.md` on `origin/dev`, cloud agents included: the name, the item, the area, and how long ago the line was added.
-- **Agents.** Each agent name in the `Agent:` lines of the last day's commits: its last commit, the subject and its age.
-- **Backlog.** The counts by `State:` and the first few open items, with their `Needs:`.
-- **Runs.** The watcher's live runs on this host, read from `~/.local/state/dinopark-agents/` (per agent: `<agent>.pid`, `<agent>.current` = item id and log path, `<agent>.tab`). For each run: how long it has run and its log's last line. With `--host NAME` (repeatable), the same for another of Matt's machines over `ssh` (for example `--host mjapc`). It reads only and never asks for a password: when ssh fails, it says so in one line.
-
-How it behaves:
-- It only reads. It fetches `dev` in the clone it runs from (or `--repo PATH`) and reads with `git show origin/dev:...`. It never changes a working tree and never writes outside its own temporary files.
-- Bash with git, awk and coreutils (python3 is fine), in a plain terminal over ssh. Use color only on a tty. Lines are cut to the terminal's width.
-- Document it in the header comment of `tools/agents/watch.sh` and in `docs/orientation.md`'s tools section, with the herdr layout Matt can use: one `dinopark-agents` workspace per host, plus this pane.
-- Tests: `bash -n`, and `--once` against this repository. Show `--once` output in the handoff from a run with a fake state folder (`DINOPARK_AGENTS_STATE=...`) holding one live and one ended run.
-
 ### item-10 · three new missions
 State: done 2026-12-15 (last work commit b9ae25bf) · Codex@cloud-35d9
 Suits: Grok Build
@@ -343,11 +318,6 @@ Brief and handoff: `docs/handoffs/engine-overhead.md` (written for Grok Build; i
 State: done 2026-12-15 (last work commit e19df1bb) · Codex@mjapc
 
 Handoff file: `docs/handoffs/checksum-gaps.md`. `docs/concepts/saves.md`, "What a load drops": grok-6 made saves keep a goat's or pig's carcass and its meat, the loose dinosaurs the papers have reported, a dinosaur's fight cooldown, hunt rest, dart and water mode, and which advice was read, but `_checksum()` in `main.gd` does not see them yet; the next bullet lists more simulated state it misses (weather, reputation, campaigns, prices, eggs, expeditions, fish stock, litter, ...). Add what is simulated state, never per-frame state (the camera, the walking owner's needs and position), or `tickrates` breaks. Edit `main.gd`'s `_checksum` (shared) and the docs; if a value can only be read through a change in a file another line claims, list it under Left. `TICKS` changes by design: show it is still the same between two runs and between frame rates (`tickrates`, `presetpark`, `presetreserve`, the save tests), and update the lines in `saves.md`. Coordinator review from the diffs.
-
-### pool-3 · fold the done handoffs that need no review (docs only)
-State: done 2026-12-15 (last work commit 160abcd3)
-
-`tools/agents/handoffs.sh --done` lists them (13 on 2026-12-15 18:40 UTC). Fold each whose commits change only art, models, UI, text, docs or tools: its lasting rules, decisions and figures go into the `docs/` note of its area (Codex's Living Paleoart work also gets an item in `docs/handoffs/living-paleoart.md`'s list, as items 18 to 35 were done), and the handoff is deleted in the same push (`docs/handoffs/README.md`). Leave for the coordinator any whose commits change `native/`, the tick, saves or simulated behavior (now `dino-fence-stuck.md` and `low-tail.md`), and list the ones you left in your last commit message. No handoff of your own: the commit messages say what went where.
 
 ### pool-4 · UI rebuild spikes
 State: done 2026-12-15 (last work commit 7390be84) · Codex@mjapc
@@ -471,22 +441,12 @@ Suits: Codex
 
 Continue Matt’s even-quality pass on entry 6 of the audit in `docs/art-direction.md`. Compare Deinonychus, Thescelosaurus, Spinosaurus and Tyrannosaurus against the three in item-16. Preserve the feather bands, tail stripes, sail and shoulder mottling. Group fine flank markings where they disappear at strategy distance. Extend `tools/rigging/hides.py` for the installed albedos in `assets/models/` and document the sources in `docs/models.md`. Keep meshes, rigs and hit shapes unchanged. Check seams in motion, Low and Medium before and after sheets, `--framecost`, `--rendercount`, repeat bake, import, quick, rigtest, icontest and the locked full suite. Handoff in `docs/handoffs/remaining-hides.md`. Record fal spend in `docs/handoffs/living-paleoart.md` and queue the next audit batch if needed.
 
-### item-18 · catch conflicting claims before work starts
-State: done 2026-12-15 (last work commit 2b0c5807) · Codex@cloud-35d9
-
-Matt wants agents to avoid duplicate work. After two agents tried to take pool-4 together, add a read-only check to the agent status tool. Compare the ranked backlog with active owners, flag overlapping explicit paths (including grouped files), and let an agent check a staged claim before pushing. Keep the watcher unchanged. Cover conflicts, legacy claims and clean snapshots with isolated Git tests. Files: `tools/agents/status.sh`, `tools/agents/test_claims.py`, `docs/orientation.md`. Test with Bash syntax, Python unittest and the live status snapshot. Handoff: `docs/handoffs/claim-check.md`.
-
 ### item-19 · Living Paleoart: Quetzalcoatlus and livestock
 State: done 2026-12-15 (last work commit 2802a1a) · Codex@dellpc
 Needs: gpu
 Suits: Codex
 
 Continue Matt's even-quality pass from item-17 with the remaining animals in entry 6 of `docs/art-direction.md`. Match the Quetzalcoatlus crest across the folded and flying poses. Give goat and pig legs more natural contours in motion and keep the pig's tail visible. Preserve coat markings, gait, hit shapes and simulation. Start with the installed pterosaur in `assets/models/` and `assets/environment/{pterosaur_flight,goat,pig}.*`. Keep the bake repeatable in `tools/environment/` or `tools/rigging/`, document sources in `docs/models.md` and check `docs/concepts/livestock.md`. Compare Low and Medium at eye height and from above in motion. Check repeat bake, `--framecost`, `--rendercount`, import, quick, rigtest, dinotest, pigtest, preytest and the locked full suite. Handoff in `docs/handoffs/animal-details.md`. Record fal spend in `docs/handoffs/living-paleoart.md` and queue the next audit batch if needed.
-
-### item-25 · reliable reserve balance reports after interrupted runs
-State: done 2026-12-15 (last work commit 22250e46) · Codex@cloud-35d9
-
-Matt asked for additional cloud work. The reserve comparison tool currently announces reports it never wrote when all games fail, and a timeout can stop reporting for healthy seeds. Isolate failed seeds, validate seed selections and day records, and make partial results explicit in Markdown and CSV. Keep the simulation unchanged. Files: `tools/test/reserve_runs.py`, `tools/test/test_reserve_runs.py`, `docs/orientation.md`. Test with isolated log and process fixtures plus a real headless reserve run. Handoff: `docs/handoffs/reserve-reports.md`.
 
 ### item-27 · Living Paleoart · three park service exteriors
 State: done 2026-12-15 (last work commit e840af4) · Codex@dellpc

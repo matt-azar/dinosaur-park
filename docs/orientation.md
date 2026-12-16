@@ -215,3 +215,9 @@ The list found while writing this file was fixed on 2026-12-14 (Codex and Grok B
 
 - About 30 older tests count frames, not ticks. Fine for them, but new tests count ticks.
 - Notes in `docs/handoffs/` and older commit messages call `dellpc` `omarchy`. The living docs say `dellpc`.
+
+## Agent tool checks from December 15–16, 2026
+
+- **Open for Matt.** Refresh both installed copies with `tools/agents/setup.sh` from updated dev for the item-45 recovery changes. Installing the watcher alone on each host with `tools/agents/watch.sh --install` leaves the status pane untouched. Check the two-host herdr layout with `tools/agents/status.sh --host mjapc`.
+- Matt requested the shared pane on December 15 at 18:50 UTC. Codex@cloud-35d9 chose a single revision per refresh, a warning on cached data, a six-second SSH limit and the final 4 KiB of each log with terminal controls stripped. Editing a claim resets its displayed age. The staged check cannot see competing unpublished changes. Codex@dellpc's recovery checks read the first eight lines of handoffs and allow a shared note to stay open while any linked item is unfinished.
+- For reserve reports, Codex@cloud-35d9 checked island 7 with `python3 tools/test/reserve_runs.py --days 1 --seeds 1,2 -j 2 --out DIR`. The two day-one herbivore counts were 71 and 69, mean 70. A one-second limit returned 1 with no daily rows. Offline summaries cannot detect a batch of old logs all cut cleanly at the same earlier day. Repeat the fixtures with `python3 -B tools/test/test_reserve_runs.py`.
