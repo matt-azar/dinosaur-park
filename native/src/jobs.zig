@@ -19,10 +19,15 @@
 //!
 //! How it runs. With `threads` 1 (also `--deterministic` and the browser),
 //! or a job of a single chunk, the chunks run in order on the calling thread.
-//! Otherwise the job is put in one slot (`Slot`) that helpers on the engine's
+//! Otherwise the job goes in one slot (`Slot`). In standalone executables,
+//! `start` creates persistent Zig threads. Each active participant gets one
+//! chunk, then takes more until none remain. Each helper signals completion
+//! before the caller releases the context and can post another job.
+//!
+//! In the extension the helpers run on the engine's
 //! own thread pool (`WorkerThreadPool`, through
-//! `worker_thread_pool_add_native_group_task`) and the calling thread all take
-//! chunks from, one at a time, until none is left. The caller returns as soon
+//! `worker_thread_pool_add_native_group_task`). They and the caller all take
+//! chunks one at a time until none is left. The caller returns as soon
 //! as every chunk is done: it never waits for a helper to wake. A helper that
 //! finds nothing to do looks again for a short while (`IDLE_SPINS`), so the
 //! jobs of one tick, which follow each other closely, find helpers awake, and
@@ -69,25 +74,32 @@ const can_thread = !builtin.single_threaded and !builtin.target.cpu.arch.isWasm(
 /// Runs `body(ctx, chunk, from, to)` for every chunk of rows [0, n), and
 /// returns when all are done. `ctx` is a pointer.
 pub fn each(ctx: anytype, n: usize, comptime body: fn (@TypeOf(ctx), usize, usize, usize) void) void {
-    if (comptime !storage.is_godot) return inOrder(ctx, n, body);
+    if (comptime !can_thread) return inOrder(ctx, n, body);
     const total = chunks(n);
-    const helpers = if (can_thread) @min(@min(threads, MOST), total) -| 1 else 0;
-    if (helpers == 0 or in_job or !Pool.ready()) {
-        inOrder(ctx, n, body);
-        return;
+    const available = if (storage.is_godot) MOST else Workers.started + 1;
+    const helpers = @min(threads, available, total) -| 1;
+    if (in_job) return inOrder(ctx, n, body);
+    in_job = true;
+    defer in_job = false;
+    if (helpers == 0) return inOrder(ctx, n, body);
+    if (comptime storage.is_godot) {
+        if (!Pool.ready()) return inOrder(ctx, n, body);
+        Pool.reap(false);
     }
     const Erased = struct {
         fn run(p: usize, c: usize, from: usize, to: usize) void {
             body(@ptrFromInt(p), c, from, to);
         }
     };
-    in_job = true;
-    defer in_job = false;
-    Pool.reap(false);
-    Slot.post(&Erased.run, @intFromPtr(ctx), n, total);
-    Pool.wake(helpers);
-    chunks_caller +%= Slot.work(); // the calling thread takes chunks too
-    Slot.finish(total);
+    const reserved = if (storage.is_godot) 0 else helpers + 1;
+    Slot.post(&Erased.run, @intFromPtr(ctx), n, total, reserved);
+    if (comptime storage.is_godot) {
+        Pool.wake(helpers);
+        chunks_caller +%= Slot.work();
+        Slot.finish(total);
+    } else {
+        Workers.dispatch(helpers);
+    }
     jobs_run +%= 1;
 }
 
@@ -111,7 +123,7 @@ pub var jobs_run: u64 = 0;
 pub var chunks_caller: usize = 0;
 pub var chunks_helpers: std.atomic.Value(usize) = .init(0);
 pub var wakes: usize = 0;
-/// The calling (main) thread is inside `each`. Only it reads or writes this.
+/// The caller sets this before waking helpers. A nested job runs in order.
 var in_job = false;
 
 /// The job under way: the one place helpers look for work. `state` packs the
@@ -133,7 +145,7 @@ const Slot = struct {
     var number: u64 align(64) = 0; // the job's number (main thread only)
 
     /// A new job (main thread, the last one finished).
-    fn post(f: *const fn (usize, usize, usize, usize) void, c: usize, n: usize, t: usize) void {
+    fn post(f: *const fn (usize, usize, usize, usize) void, c: usize, n: usize, t: usize, reserved: usize) void {
         state.store((number << 32) | LOCKED, .seq_cst);
         run.store(@intFromPtr(f), .release);
         ctx.store(c, .release);
@@ -141,7 +153,21 @@ const Slot = struct {
         total.store(t, .release);
         done.store(0, .release);
         number = (number + 1) & 0xFFFF_FFFF;
-        state.store(number << 32, .seq_cst);
+        state.store((number << 32) | reserved, .seq_cst);
+    }
+    /// Standalone workers each have a first chunk reserved at post time.
+    /// The caller handles chunk zero even if all helpers wake first.
+    fn assigned(first: usize) usize {
+        const f: *const fn (usize, usize, usize, usize) void = @ptrFromInt(run.load(.acquire));
+        execute(f, ctx.load(.acquire), rows.load(.acquire), first);
+        return 1 + work();
+    }
+    inline fn execute(f: *const fn (usize, usize, usize, usize) void, c: usize, n: usize, chunk: usize) void {
+        const from = chunk * CHUNK;
+        const to = @min(n, from + CHUNK);
+        check.holds(from < to and to <= n, "a job chunk stays inside its rows");
+        f(c, chunk, from, to);
+        if (storage.is_godot) _ = done.fetchAdd(1, .acq_rel);
     }
     /// Takes and runs chunks of whatever job is in the slot until none is
     /// left. How many it ran.
@@ -157,11 +183,7 @@ const Slot = struct {
             const c = ctx.load(.acquire);
             const n = rows.load(.acquire);
             if (state.cmpxchgWeak(s, s + 1, .seq_cst, .monotonic) != null) continue;
-            const from: usize = @intCast(next * CHUNK);
-            const to = @min(n, from + CHUNK);
-            check.holds(from < to and to <= n, "a job chunk stays inside its rows");
-            f(c, @intCast(next), from, to);
-            _ = done.fetchAdd(1, .acq_rel);
+            execute(f, c, n, @intCast(next));
             ran += 1;
         }
     }
@@ -217,6 +239,70 @@ pub fn Lists(comptime T: type) type {
         }
     };
 }
+
+/// Configure the standalone pool on the main thread, after a world reset.
+/// The count includes the caller. The io must outlive the pool. halt(),
+/// quiet() and world shutdown all join every worker and restore serial mode.
+pub fn start(io: std.Io, count: usize) !void {
+    if (count == 0 or count > MOST) return error.InvalidThreadCount;
+    if (comptime storage.is_godot or !can_thread) {
+        if (count != 1) return error.ThreadsUnavailable;
+        return;
+    }
+    if (in_job) return error.JobInProgress;
+    try Workers.configure(io, count, Workers.spawn);
+}
+
+/// One caller, one job at a time. Each worker has its own wakeup permit so
+/// a fast worker cannot consume a second worker's assignment. All completion
+/// permits are collected before changing the slot, pool or stop flag.
+const Workers = struct {
+    var io: std.Io = undefined;
+    var started: usize = 0;
+    var handles: [MOST - 1]std.Thread = undefined;
+    var wake: [MOST - 1]std.Io.Semaphore = @splat(.{});
+    var finished: std.Io.Semaphore = .{};
+    var stopping = false;
+
+    fn spawn(i: usize) std.Thread.SpawnError!std.Thread {
+        return std.Thread.spawn(.{}, worker, .{i});
+    }
+
+    fn configure(input: std.Io, count: usize, comptime launch: anytype) !void {
+        stop();
+        errdefer stop();
+        io = input;
+        while (started < count - 1) : (started += 1)
+            handles[started] = try launch(started);
+        threads = count;
+    }
+
+    fn worker(i: usize) void {
+        while (true) {
+            wake[i].waitUncancelable(io);
+            if (stopping) return;
+            _ = chunks_helpers.fetchAdd(Slot.assigned(i + 1), .monotonic);
+            finished.post(io);
+        }
+    }
+
+    fn dispatch(helpers: usize) void {
+        wakes +%= 1;
+        for (wake[0..helpers]) |*sem| sem.post(io);
+        chunks_caller +%= Slot.assigned(0);
+        for (0..helpers) |_| finished.waitUncancelable(io);
+    }
+
+    fn stop() void {
+        check.holds(!in_job, "cannot stop the pool inside a job");
+        stopping = true;
+        for (wake[0..started]) |*sem| sem.post(io);
+        for (handles[0..started]) |thread| thread.join();
+        stopping = false;
+        started = 0;
+        threads = 1;
+    }
+};
 
 /// The engine's thread pool, looked up once on the main thread.
 const Pool = struct {
@@ -308,7 +394,7 @@ const Pool = struct {
 /// Every helper ended and every group let go (main thread): before the world
 /// is made anew.
 pub fn quiet() void {
-    if (comptime !storage.is_godot) return;
+    if (comptime !storage.is_godot) return halt();
     if (!Pool.asked or Pool.obj == null) return;
     Pool.stop.store(true, .release);
     Pool.reap(true);
@@ -319,8 +405,106 @@ pub fn quiet() void {
 /// code. The engine is not called (its pool may be gone already): groups
 /// not let go by now are the engine's to drop.
 pub fn halt() void {
-    if (comptime !storage.is_godot) return;
+    if (comptime !storage.is_godot) {
+        if (comptime can_thread) Workers.stop();
+        return;
+    }
     Pool.stop.store(true, .release);
     while (Pool.awake.load(.acquire) > 0) std.atomic.spinLoopHint();
     Pool.stop.store(false, .release);
+}
+
+test "standalone workers meet the caller inside a job, persist, and run nested jobs locally" {
+    if (comptime storage.is_godot or !can_thread) return error.SkipZigTest;
+    const Probe = struct {
+        ready: [2]std.Io.Semaphore = @splat(.{}),
+        ids: [2]std.Thread.Id = undefined,
+        met: [2]bool = @splat(false),
+
+        const Nested = struct {
+            owner: std.Thread.Id,
+            count: usize = 0,
+            fn visit(self: *@This(), _: usize, _: usize, _: usize) void {
+                if (std.Thread.getCurrentId() == self.owner) self.count += 1;
+            }
+        };
+
+        fn visit(self: *@This(), c: usize, _: usize, _: usize) void {
+            const io = std.testing.io;
+            self.ids[c] = std.Thread.getCurrentId();
+            self.ready[c].post(io);
+            // A serial implementation must fail this check without hanging.
+            self.ready[1 - c].waitTimeout(io, .{ .duration = .{ .raw = .fromSeconds(5), .clock = .awake } }) catch return;
+            var nested = Nested{ .owner = self.ids[c] };
+            each(&nested, CHUNK * 3, Nested.visit);
+            self.met[c] = nested.count == 3;
+        }
+    };
+    try start(std.testing.io, 2);
+    defer halt();
+    var previous: ?std.Thread.Id = null;
+    for (0..3) |_| {
+        var ctx: Probe = .{};
+        each(&ctx, CHUNK + 1, Probe.visit);
+        try std.testing.expect(ctx.met[0] and ctx.met[1]);
+        try std.testing.expectEqual(std.Thread.getCurrentId(), ctx.ids[0]);
+        try std.testing.expect(ctx.ids[1] != ctx.ids[0]);
+        if (previous) |id| try std.testing.expectEqual(id, ctx.ids[1]);
+        previous = ctx.ids[1];
+    }
+}
+
+test "standalone dispatch visits each chunk once, with stable boundaries and counts" {
+    if (comptime storage.is_godot or !can_thread) return error.SkipZigTest;
+    const Probe = struct {
+        n: usize,
+        hits: [18]std.atomic.Value(u32) = @splat(.init(0)),
+        fn visit(self: *@This(), c: usize, from: usize, to: usize) void {
+            if (from != CHUNK * c or to != @min(self.n, from + CHUNK)) return;
+            _ = self.hits[c].fetchAdd(1, .monotonic);
+        }
+    };
+    defer halt();
+    for ([_]usize{ 1, 2, 4, 1, 3 }) |count| {
+        try start(std.testing.io, count);
+        for (0..20) |_| {
+            for ([_]usize{ 0, 1, CHUNK - 1, CHUNK, CHUNK + 1, CHUNK * 4, CHUNK * 17 + 3 }) |n| {
+                var ctx = Probe{ .n = n };
+                const before = chunks_helpers.load(.monotonic);
+                const caller = chunks_caller;
+                each(&ctx, n, Probe.visit);
+                for (&ctx.hits, 0..) |*hits, c|
+                    try std.testing.expectEqual(@as(u32, @intFromBool(c < chunks(n))), hits.load(.monotonic));
+                const ran = chunks_helpers.load(.monotonic) - before;
+                const active = @min(count, chunks(n));
+                try std.testing.expect(ran >= active -| 1);
+                try std.testing.expectEqual(if (active > 1) chunks(n) else 0, ran + (chunks_caller - caller));
+            }
+        }
+    }
+}
+
+test "standalone partial startup joins spawned workers and permits restart" {
+    try std.testing.expectError(error.InvalidThreadCount, start(std.testing.io, 0));
+    try std.testing.expectError(error.InvalidThreadCount, start(std.testing.io, MOST + 1));
+    if (comptime storage.is_godot or !can_thread) {
+        try std.testing.expectError(error.ThreadsUnavailable, start(std.testing.io, 2));
+        return;
+    }
+    const FailSecond = struct {
+        fn launch(i: usize) std.Thread.SpawnError!std.Thread {
+            if (i == 1) return error.SystemResources;
+            return Workers.spawn(i);
+        }
+    };
+    defer halt();
+    try std.testing.expectError(error.SystemResources, Workers.configure(std.testing.io, 3, FailSecond.launch));
+    try std.testing.expectEqual(0, Workers.started);
+    try std.testing.expectEqual(1, threads);
+    try start(std.testing.io, 3);
+    try std.testing.expectEqual(2, Workers.started);
+    quiet();
+    halt();
+    try std.testing.expectEqual(0, Workers.started);
+    try std.testing.expectEqual(1, threads);
 }
