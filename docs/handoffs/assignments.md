@@ -120,7 +120,7 @@ Hints for `Suits:` and for the items you add, not assignments. The coordinator r
 
 ## Backlog
 
-Ranked, top first (coordinator, 2026-12-15 19:00 UTC). Ids `item-N` and the older `pool-N` are all one list. Through December 16 the highest issued IDs were `item-54` and `pool-8`. Completed work is indexed in the [area docs](README.md).
+Ranked, top first (coordinator, 2026-12-15 19:00 UTC). Ids `item-N` and the older `pool-N` are all one list. Through December 16 the highest issued IDs were `item-55` and `pool-8`. Completed work is indexed in the [area docs](README.md).
 
 ### item-53 · implement the parallel workflow audit
 State: claimed 2026-12-16 · Codex@cloud-a883
@@ -133,6 +133,11 @@ State: claimed 2026-12-16 · Codex@cloud-a883
 Suits: Grok Build
 
 Matt, 2026-12-16 05:48 UTC: "I just want to make sure there aren't false positives. A lot of agents seemed to be getting hung up on tests today when they didn't need to." List every test that failed in an agent's run on 2026-12-14 to 2026-12-16 without a real bug behind it: from the handoffs' Tests and Left (also the folded ones in git), the runs' `verification.json`, the watcher logs on `dellpc` if you are there, and commit messages. Known cases: `dinotest`'s crowded-livestock time limit (failed in at least five suite runs, each handoff called it outside its task), the showcase stuck probe's 60 s bar, tests that failed only under load or with the suite run at `-j 4` beside another agent's suite. For each, find the cause (seed or RNG order, thread count, wall-clock or frame-time limits under load, shared temp or user folders, a stale class cache or library, a test that assumes the old 3-wide roads) and fix the test or the harness so it fails only on a real bug: fixed seeds per stage, ticks instead of seconds, limits with a stated reason. Never loosen what a test protects: if one caught a real bug, write that bug as an item. Run each fixed test 5 times alone and twice in a full suite at `-j 4` beside a second suite. Coordinate with item-53 (`tools/test`, verification), which owns the harness. Handoff: `docs/handoffs/test-false-positives.md`, a table of test, cause, fix, runs.
+
+### item-55 · remove the stall when a crowd forms herds
+State: claimed 2026-12-16 · Codex@cloud-a883
+
+Item-54 found a real stall while investigating the timing failures. In a full release timing sample one step of a thousand livestock took 2.47 s of the 2.62 s total. Profile the herd lookup, avoid repeated work, preserve the nearest eligible neighbor and the order of ties, and verify the same herd choices, save behavior and deterministic checksums. Keep the existing crowded and ordinary limits and record results with item-54 in `docs/handoffs/test-false-positives.md`.
 
 ### item-36 · walls on, and a bus path out of the shared stop that the body can drive
 State: claimed 2026-12-16 · Codex@cloud-a883
