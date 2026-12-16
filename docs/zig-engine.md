@@ -2,6 +2,8 @@
 
 [Build, capture, run and view a park](../engine/README.md). The headless executable can start an island from a seed, load a real demo or showcase, advance time, choose routes for guests and animals, query the ground and save the resulting world. The optional SDL3 viewer uses that same state. Godot still runs the shipping game.
 
+See the [standalone roadmap](standalone-roadmap.md) for the next playable milestone, the remaining Godot dependencies, player migration and the requirements for a standalone release.
+
 ## Geonomos: the core apart from the game
 
 See the [shared integration ledger](handoffs/geonomos.md) for ownership, tested revisions, compatibility evidence and the next check per subsystem. Both game hosts still use the local native modules. The comparison tools run separately.

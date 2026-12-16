@@ -7,9 +7,11 @@ Geonomos (Matt, 2026-12-16 21:25 UTC): The engine will become its own open-sourc
 
 ## Order and acceptance
 
+Follow the [standalone roadmap](standalone-roadmap.md) for delivery order, the clean build, migration and retirement criteria. The order below describes the original implementation groups. The current priority is a paying park with normal research locks. Finish the player controls in the later interface pass.
+
 1. Establish a live hardware baseline (85). Build the interface foundation (78), park files (86) and renderer (98, 77) independently. Keep the headless simulator usable throughout.
 2. First playable park (87). Start from the title, select a seed, connect a gate, staff services, hatch a dinosaur, admit guests, inspect the books, save, quit and continue. This milestone uses native saves. It does not wait for final art or legacy imports.
-3. Complete the management systems (88–91), animal simulation (92), sound (79) and owner (80). Reuse one set of commands across the interface, advisers, keyboard and scenarios. Wire each new system into saving, inspection and its own UI as it lands.
+3. Complete the management systems (88–91), animal simulation (92), sound (79) and owner (80). Reuse one set of commands across the interface, advisers, keyboard and scenarios. Wire each rule into saving and inspection as it lands. Use those same commands when the interface pass resumes.
 4. Complete advisers (93), reserve (83), story (94), survival (81), scenarios (82), achievements (95) and legacy import (96). Share rules across modes. An unsupported legacy field must be reported before import can discard progress.
 5. Validate performance (97) and clean-machine packages (84). Keep Godot shipping through this check. Record intentional changes in [engine changes](engine-changes.md). No omission is approved by this list.
 
