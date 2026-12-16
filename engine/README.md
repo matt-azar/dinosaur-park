@@ -184,7 +184,7 @@ The viewer reads GLB geometry, skin weights, inverse bind matrices and animation
 
 The check builds two packs, compares all their bytes and tests the actual models and the feet of all twelve species. Supplying the optional demo also exercises the viewer with intact, partly damaged and absent packs.
 
-The headless `--footing` check follows the current dinosaurs for eight seconds at 60 Hz. For each planted foot it measures the lowest skinned point against the local ground. The CSV reports absolute height errors, including a count above 10 cm, for each animal, the opening frame and the full run. It reads the original GLBs from the project or uses the pack named by `PARK_MODELS`. Neither mode needs Godot or a GPU.
+The headless `--footing` check follows the current dinosaurs for eight seconds at 60 Hz. For each planted foot it measures the lowest skinned point against the local ground. The CSV reports absolute height errors, including a count above 10 cm, for each animal, the opening frame and the full run. It reads the original GLBs from the project or uses the pack named by `PARK_MODELS`. Neither mode needs Godot or a GPU. Compare the results with the [demo](../docs/handoffs/engine-models/footing-demo.csv) and [showcase](../docs/handoffs/engine-models/footing.csv) at tick 239. These measure contact height. The separate gait tests in `--check` measure movement while a foot is planted.
 
 ### Take a picture at a fixed tick
 
