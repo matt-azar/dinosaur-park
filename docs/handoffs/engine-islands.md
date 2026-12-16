@@ -4,19 +4,19 @@ Status: open
 
 ## Done
 
-Codex@cloud-6d6f claimed item-67 in `5928aed2`. `5856b888` adds MAP1 and SCN1 writers with fresh region and height probes. Subagent initial_population added empty, tuned guest and animal state. Subagent empty_view confirmed support for parks with no residents.
+Codex@cloud-6d6f claimed item-67 in `5928aed2`. `5856b888` adds MAP1 and SCN1 writers with fresh region and height probes. `8be7e904` from subagent initial_population added empty, tuned guest and animal state. Subagent empty_view confirmed support for parks with no residents. Subagent terrain implemented deterministic heightfields from a full 64-bit seed.
 
 ## Measured
 
-A synthetic island preserved its layers, including a gate, high fence, bus link and water, through serialization and a second region flood. All 41 animal tuning fields and 20 livestock values matched both baseline captures.
+A synthetic island preserved its layers, including a gate, high fence, bus link and water, through serialization and a second region flood. All 41 animal tuning fields and 20 livestock values matched both baseline captures. In 144 game-sized maps the land fraction was 55–69%, all had inland water and peaks ranged from 43.5 to 62.7 meters.
 
 ## Choices made
 
-Keep the capture format's independent verification on load. New maps compute their own reference samples when assembled. Serialize the source layers so later edits can reuse the writer.
+Keep the capture format's independent verification on load. New maps compute their own reference samples when assembled. Serialize the source layers so later edits can reuse the writer. Vary the coast, relief, basin and mountain range using warped noise and smooth the steepest points. Keep the starting site gently rolling.
 
 ## Tests
 
-Seven map and three scenery tests passed. The tests check malformed input, allocation failures, region rebuild, placement validation and exact bytes. Population tests passed 69/69 including first admission, hatch, serialization and reload. The 11 viewer tests and a separate empty-world check passed.
+Seven map and three scenery tests passed. The tests check malformed input, allocation failures, region rebuild, placement validation and exact bytes. Population tests passed 69/69 including first admission, hatch, serialization and reload. The 11 viewer tests and a separate empty-world check passed. Three terrain tests passed, including a 17-field survey. Additional sweeps covered 144 game sizes and seeds and 480 smaller custom islands.
 
 ## Left
 
