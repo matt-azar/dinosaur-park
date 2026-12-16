@@ -115,8 +115,10 @@ fn fence(mesh: ?*Mesh, m: *const Map, i: usize, vertical: bool, kind: u8, open: 
     counts.fences += 1;
     if (gate) counts.gates += 1;
     const out = mesh orelse return;
-    const a = point(m, x, z);
-    const b = point(m, x + dx, z + dz);
+    var a = point(m, x, z);
+    var b = point(m, x + dx, z + dz);
+    a[1] = @max(a[1], @as(f32, @floatCast(m.water_level)));
+    b[1] = @max(b[1], @as(f32, @floatCast(m.water_level)));
     const high = kind == cells.FENCE_HIGH;
     const height: f32 = if (high) 4.2 else 2.3;
     const post_color: u32 = if (gate) 0xc68a2e else if (high) 0x465b59 else 0x65503b;
@@ -131,32 +133,93 @@ fn fence(mesh: ?*Mesh, m: *const Map, i: usize, vertical: bool, kind: u8, open: 
     }
 }
 
+// Follow ParkVisuals._bridge_cell. The perpendicular axis is the camera
+// model's local X, which points toward -Z when the span runs along +X.
+fn joined(m: *const Map, x: i64, z: i64, b: u8, road_below: bool) bool {
+    return switch (b & 3) {
+        cells.BRIDGE_ROAD => m.isRoad(x, z),
+        cells.BRIDGE_TRACK => m.isTrack(x, z),
+        else => m.bridgeAt(x, z) == b and m.isRoad(x, z) == road_below,
+    };
+}
+
 fn bridge(mesh: *Mesh, m: *const Map, x: i64, z: i64, bits: u8) !void {
     const along_z = bits & cells.BRIDGE_ALONG_Z != 0;
+    const road = bits & 3 == cells.BRIDGE_ROAD;
     const foot = bits & 3 == cells.BRIDGE_FOOT;
+    const over = bits & cells.BRIDGE_OVER != 0;
+    const stairs = over and !m.isRoad(x, z);
     const length: f32 = @floatCast(m.cellSize());
-    const width = length * @as(f32, if (foot) 0.42 else 0.5);
     const a = point(m, x, z);
-    const mid: Vec = .{ a[0] + length * 0.5, 0, a[2] + length * 0.5 };
+    const mid: Vec = .{ a[0] + length * 0.5, m.deck[m.index(x, z)] + 0.025, a[2] + length * 0.5 };
     const yaw: f32 = if (along_z) 0 else std.math.pi * 0.5;
-    // Approach each joint from inside the deck cell to pick the right level
-    // for bridges over land. Keep the seam exactly on the cell edge.
-    var ends: [2]Vec = undefined;
-    for (&ends, [_]f32{ -0.5, 0.5 }) |*end, f| {
-        const inside = geo.local(mid, yaw, .{ 0, 0, f * length * 0.999 });
-        end.* = geo.local(mid, yaw, .{ 0, @as(f32, @floatCast(m.groundY(inside[0], inside[2]))) + 0.025, f * length });
+    const across: Vec = if (along_z) .{ 1, 0, 0 } else .{ 0, 0, -1 };
+    const along: Vec = if (along_z) .{ 0, 0, 1 } else .{ 1, 0, 0 };
+    const lift: Vec = .{ 0, 0.88, 0 };
+    const drop: Vec = .{ 0, if (road) 0.45 else if (foot) 0.14 else 0.26, 0 };
+    const deck: u32 = if (road) 0x68665f else if (foot) 0xb88a57 else 0x986d48;
+    const frame: u32 = if (road) 0xa39e8d else 0x6e523f;
+    var joins: [2]bool = undefined;
+    var edges: [2]f32 = undefined;
+    for ([_]i64{ -1, 1 }, 0..) |sign, j| {
+        joins[j] = joined(m, if (along_z) x + sign else x, if (along_z) z else z - sign, bits, m.isRoad(x, z));
+        edges[j] = @as(f32, @floatFromInt(sign)) * length * (if (foot and !joins[j]) @as(f32, 0.45) else 0.5);
     }
-    const side = geo.local(.{ 0, 0, 0 }, yaw, .{ width, 0, 0 });
-    const p = geo.sub(ends[0], side);
-    const q = geo.sub(ends[1], side);
-    const r = geo.add(ends[1], side);
-    const s = geo.add(ends[0], side);
-    try mesh.quad(p, q, r, s, if (foot) 0xba8a57 else 0x8c8577);
-    for ([_]Vec{ p, r }, [_]Vec{ q, s }) |u, v| {
-        const lift: Vec = .{ 0, 0.86, 0 };
-        try mesh.tube(geo.add(u, lift), geo.add(v, lift), 0.057, 0.057, 4, 0x5c4735);
-        try mesh.tube(geo.sub(u, .{ 0, 0.32, 0 }), geo.add(u, lift), 0.069, 0.069, 4, 0x70543f);
-        try mesh.tube(u, v, 0.105, 0.105, 5, 0x6e523f);
+
+    // The movement surface is linear on each half cell. Include its center
+    // so an arch or a landing never cuts through the walkers' feet.
+    var centers = [_]Vec{ mid, mid, mid };
+    for ([_]usize{ 0, 2 }, [_]f32{ -0.5, 0.5 }) |j, sign| {
+        const step = geo.mul(along, length * sign);
+        const sample = geo.add(mid, geo.mul(step, 0.9999));
+        centers[j] = geo.add(mid, step);
+        centers[j][1] = @as(f32, @floatCast(m.groundY(sample[0], sample[2]))) + 0.025;
+    }
+
+    if (stairs) {
+        const tread = length / 8;
+        const rise = @abs(centers[2][1] - centers[0][1]) / 8;
+        const side = geo.mul(across, (edges[0] + edges[1]) * 0.5);
+        for (0..8) |k| {
+            const t = (@as(f32, @floatFromInt(k)) + 0.5) / 8;
+            const p = geo.add(centers[0], geo.mul(geo.sub(centers[2], centers[0]), t));
+            try mesh.box(geo.sub(geo.add(p, side), .{ 0, rise * 0.5 + 0.03, 0 }), .{ edges[1] - edges[0], rise + 0.06, tread }, yaw, deck);
+        }
+    }
+    for (0..2) |k| {
+        const p = centers[k];
+        const q = centers[k + 1];
+        const lo = geo.mul(across, edges[0]);
+        const hi = geo.mul(across, edges[1]);
+        if (!stairs) {
+            try mesh.quad(geo.add(p, lo), geo.add(q, lo), geo.add(q, hi), geo.add(p, hi), deck);
+            const u = geo.sub(p, drop);
+            const v = geo.sub(q, drop);
+            try mesh.quad(geo.add(u, hi), geo.add(v, hi), geo.add(v, lo), geo.add(u, lo), frame);
+        }
+        for (edges, 0..) |offset, j| {
+            if (joins[j]) continue;
+            const side = geo.mul(across, offset);
+            const u = geo.add(if (j == 0) p else q, side);
+            const v = geo.add(if (j == 0) q else p, side);
+            try mesh.quad(u, geo.sub(u, drop), geo.sub(v, drop), v, frame);
+            try mesh.tube(geo.add(u, lift), geo.add(v, lift), 0.058, 0.058, 5, if (road) 0xb9b6a8 else 0x604431);
+            try mesh.tube(u, v, 0.095, 0.095, 4, frame);
+        }
+    }
+    for (edges, 0..) |offset, j| {
+        if (joins[j]) continue;
+        const side = geo.mul(across, offset);
+        const post = geo.add(centers[0], side);
+        try mesh.tube(geo.sub(post, drop), geo.add(post, lift), 0.072, 0.072, 5, frame);
+        if (!m.isBridge(if (along_z) x else x + 1, if (along_z) z + 1 else z)) {
+            const end = geo.add(centers[2], side);
+            try mesh.tube(geo.sub(end, drop), geo.add(end, lift), 0.072, 0.072, 5, frame);
+        }
+        if (!over and @mod(if (along_z) z else x, 3) == 0) {
+            const bed = @as(f32, @floatCast(m.heightAt(post[0], post[2]))) - 0.18;
+            if (bed < post[1]) try mesh.tube(.{ post[0], bed, post[2] }, post, if (road) 0.27 else 0.15, if (road) 0.23 else 0.12, 6, frame);
+        }
     }
 }
 

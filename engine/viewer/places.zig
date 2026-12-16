@@ -273,7 +273,7 @@ fn bollards(m: *const Map, x: i64, z: i64, context: anytype) !void {
 
 /// Visit each corner once, including the far boundary. Adjacent panels share
 /// one upright. A gate run has no posts between the sliding sections.
-pub fn fences(m: *const Map, context: anytype) !void {
+pub fn fences(m: *const Map, context: anytype, mesh: *geo.Mesh) !void {
     if (m.n <= 0 or m.n > 1024) return error.InvalidMapSize;
     var z: i64 = 0;
     while (z <= m.n) : (z += 1) {
@@ -302,7 +302,17 @@ pub fn fences(m: *const Map, context: anytype) !void {
                 }
             }
             if (post == cells.FENCE_NONE or inside) continue;
-            const world = transform(.{ 1, 0, 0 }, up, .{ 0, 0, 1 }, edge.corner(false));
+            var p = edge.corner(false);
+            const bed: f32 = @floatCast(m.cornerHeight(x, z));
+            if (bed < p[1] - 0.05) {
+                // One concrete pier per shared corner, even at a gate end.
+                const width: f32 = if (post == cells.FENCE_HIGH) 0.5 else 0.38;
+                const top = p[1] + 0.15;
+                try mesh.box(.{ p[0], (bed + top) * 0.5 - 0.10, p[2] }, .{ width, top - bed + 0.20, width }, 0, 0x99968a);
+                try mesh.box(.{ p[0], p[1] - 0.12, p[2] }, .{ width + 0.03, 0.34, width + 0.03 }, 0, 0x454f38);
+                p[1] = top;
+            }
+            const world = transform(.{ 1, 0, 0 }, up, .{ 0, 0, 1 }, p);
             try context.fence(posts[@intFromBool(post == cells.FENCE_HIGH)], world);
             if (end != cells.FENCE_NONE) try context.fence(ends[@intFromBool(end == cells.FENCE_HIGH)], world);
         }

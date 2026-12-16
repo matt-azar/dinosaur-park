@@ -264,7 +264,7 @@ pub const Library = struct {
         for (places.fence_keys) |key| {
             if (try self.get(key) == null) return true;
         }
-        try places.fences(&park.world.get().map, self);
+        try places.fences(&park.world.get().map, self, mesh);
         return false;
     }
 

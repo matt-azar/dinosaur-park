@@ -191,7 +191,10 @@ test "shared posts, sloped panels, open gate stacks, road crossings and bollards
     m.flags[3 * n + 3] |= cells.BOLLARD | cells.PATH;
     m.flags[2 * n + 3] |= cells.PATH;
     var pieces = Pieces{};
-    try places.fences(m, &pieces);
+    var piers = @import("mesh.zig").Mesh.init(t.allocator);
+    defer piers.deinit();
+    try places.fences(m, &pieces, &piers);
+    try t.expect(piers.vertices.items.len > 0);
     try t.expectEqual(4, pieces.named("basic_post").len);
     try t.expectEqual(3, pieces.named("tall_post").len);
     const rails = pieces.named("basic_panel");
