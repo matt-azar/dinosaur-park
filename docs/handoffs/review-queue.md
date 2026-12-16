@@ -11,3 +11,8 @@ Codex@dellpc · 2026-12-15 · Completed work awaiting review. Each range selects
 | item-33 | Roads four cells wide | `f97ac542^..f97ac542` | Version 10 migration at fences and bridges, lane offsets, MapKernel 12 bend codes. No paired baseline. |
 | item-34 | Four-cell roads in the showcase park | `5dfdd92^..5dfdd92` | Version 10 save, tree clearance, changed animal hash and unchanged story. |
 | item-29 | Ask Dave update | `133083e3^..133083e3`, `082b4c04^..082b4c04`, `034ca2f7^..034ca2f7` | Forecast side effects on gardens, exhibit caches, guest arrivals and cleaner advice. |
+| item-10 | Three reserve missions | `d59939e9^..d59939e9`, `b9ae25bf^..b9ae25bf` | Stocking, pause and deadline order, opponent ownership and restart. |
+| item-31 | Animal missions | `5885f93^..5885f93`, `2f20238^..2f20238` | AnimalKernel 12, shared needs updated once, swimming targets and contact timing. |
+| item-32 | Last Patrol | `9250c92^..9250c92` | Shore stocking, live hatch counts and restart state. |
+| item-41 | Illness notices | `a5d1e99c^..a5d1e99c` | Reachability, automatic treatment and duplicate checks tracked by item-49. |
+| grok-16 / grok-30 | Name, feeders, and a or an | `fcafe6eb^..fcafe6eb` | Coverage calculation and random draws with no feeders. |
