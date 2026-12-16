@@ -45,7 +45,9 @@ if (( status != 0 )); then exit "$status"; fi
 for name in control observed; do
     (
         cd "$name"
-        ./park new 12345 128 --save island >seed
+        mode=()
+        if ./park --help | grep -Fq -- '--mode park|sandbox'; then mode=(--mode sandbox); fi
+        ./park new 12345 128 "${mode[@]}" --save island >seed
         ./park commands island engine/examples/operations.json 3320 --threads 4 --save staffed >opening
         ./park events staffed 169480 --threads 4 --save year >events
         ./park verify year >verified
