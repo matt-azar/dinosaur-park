@@ -1180,6 +1180,10 @@ func _widen_road_bridges(old_width: int) -> int:
 		# add_bridge lays road on the two banks as well. Check both before
 		# changing any part of the old deck or leveling either bank.
 		var line: Array[Vector2i] = plan["line"]
+		# A new crossing can extend past uneven banks. A migration must
+		# leave the existing landings and all three lanes where they were.
+		if line.size() * old_width != old.size():
+			continue
 		var clear := true
 		for end: Vector2i in [line[0] - step, line[-1] + step]:
 			for offset in bridge_offsets(BRIDGE_ROAD):
@@ -1199,6 +1203,14 @@ func _widen_road_bridges(old_width: int) -> int:
 			elif not _free_for_widening(cell, true):
 				clear = false
 				break
+			else:
+				# bridge_cells joins touching strips. Keep a parallel
+				# deck separate so removing one never takes both.
+				for d in DIRS4:
+					var neighbor := cell + d
+					if in_bounds(neighbor) and bridge[idx_v(neighbor)] == b and seen.get(idx_v(neighbor), -1) != i:
+						clear = false
+						break
 		if clear and remaining == 0:
 			build_bridge(plan, BRIDGE_ROAD)
 			grown += 1
@@ -2483,7 +2495,9 @@ func widen_fourth(keep_obstacles := true) -> int:
 					continue
 				var piece: Array[Vector2i] = []
 				for k in run.size() + 1:
-					if k < run.size() and _lane_free(run[k], run[k] + across, keep_obstacles) and not taken.has(run[k] + across):
+					# Preserve the gap between parallel roads in a saved park.
+					if k < run.size() and (not keep_obstacles or not is_road(run[k] + across * 2)) \
+							and _lane_free(run[k], run[k] + across, keep_obstacles) and not taken.has(run[k] + across):
 						piece.append(run[k])
 						continue
 					if piece.size() >= 2:

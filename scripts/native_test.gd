@@ -1027,9 +1027,10 @@ func _old_road_bridges(a: Vector2i, b: Vector2i) -> bool:
 
 
 ## A version 9 park of its own, so the test needs no particular island or
-## free space on it. Four three-cell roads cross the same canal (x 36..39).
+## free space on it. Six three-cell roads cross the same canal (x 36..39).
 ## The first can grow all the way. The other bridges have a tree on the
-## bank, a rock in the water and a steep bank, respectively.
+## bank, a rock in the water, a steep bank, water past a landing or a
+## parallel bridge one strip away.
 func _load_old_roads() -> void:
 	var t := Terrain.new()
 	var heights := PackedFloat32Array()
@@ -1037,14 +1038,17 @@ func _load_old_roads() -> void:
 	heights.fill(0.5)
 	t.load_heights(64, heights)
 	t.set_rect_height(Vector2i(37, 0), Vector2i(2, 64), -1.5)
-	# The fourth cell of the second road would run through a pond (x 16..18)
+	# The fourth cell of the road at z=28 would run through a pond (x 16..18)
 	# and up a steep bank (19..20). The last bridge has a cliff at x 34..35.
 	t.set_corners([Vector2i(17, 31), Vector2i(18, 31)], -2.5)
+	# The new strip at z=22 would have to extend the old deck west
+	# onto the dry lanes at x=35 to span this inlet.
+	t.set_corners([Vector2i(36, 23)], -2.5)
 	t.set_corners([Vector2i(20, 31), Vector2i(35, 57)], 4.5)
 	var m := ParkMap.new()
 	m.setup(t)
 	m.rebuild_all()
-	for z: int in [12, 28, 44, 54]:
+	for z: int in [12, 20, 28, 44, 50, 54]:
 		var deck: Array[Vector2i] = []
 		for row in range(z - 1, z + 2):
 			m.add_roads(_line(Vector2i(5, row), Vector2i(58, row)))
@@ -1087,8 +1091,10 @@ func _check_old_roads(saved: Dictionary) -> void:
 	var deck: PackedFloat32Array = saved["deck"]
 	var clear := {
 		14: [[5, 58]],
+		22: [[5, 34], [40, 58]],
 		30: [[5, 9], [21, 34], [40, 58]],
 		46: [[5, 35], [40, 58]],
+		52: [],  # keep the gap between the two parallel roads and decks
 		56: [[5, 33], [40, 58]],
 	}
 	for z: int in clear:
@@ -1100,7 +1106,7 @@ func _check_old_roads(saved: Dictionary) -> void:
 					bridge[i] = ParkMap.BRIDGE_ROAD
 					deck[i] = deck[i - m.n]
 	_check(m.road == road, "only the clear stretches of saved three-cell roads gain a fourth cell")
-	_check(m.bridge == bridge and m.deck == deck, "only the clear bridge grows and the three blocked decks stay intact")
+	_check(m.bridge == bridge and m.deck == deck, "only the clear bridge grows and the five blocked decks stay intact")
 	var statue := m.building_at(Vector2i(12, 30))
 	_check(statue != null and statue.type == "statue" and statue.origin == Vector2i(12, 30)
 		and m.tree == saved["tree"] and m.rock == saved["rock"] and m.fence_v == saved["fence"]
@@ -1108,6 +1114,8 @@ func _check_old_roads(saved: Dictionary) -> void:
 		"the statue, trees, rocks, fence, pond and banks stay as saved")
 	_check(m.drift() == "", "the loaded road and bridge cells agree with the native map")
 	_check(_drive_old_road(6, 57) and _drive_old_road(57, 6), "a jeep drives the narrow road and bridge both ways")
+	_check(m.remove_bridge(Vector2i(36, 50)) == 12 and m.bridge_cells(Vector2i(36, 54)).size() == 12,
+		"two parallel decks can still be removed separately after loading")
 
 
 func _drive_old_road(start: int, finish: int) -> bool:
