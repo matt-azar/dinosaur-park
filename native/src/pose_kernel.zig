@@ -16,7 +16,7 @@ const Result = extern struct {
 };
 
 pub const PoseKernel = struct {
-    pub const VERSION: i64 = 1;
+    pub const VERSION: i64 = 2;
     rig: Rig = .{},
     spare: Floats,
     pending: ?pose.Pose = null,

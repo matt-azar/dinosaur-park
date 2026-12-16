@@ -2,6 +2,7 @@ extends DinoModel
 ## GDScript reference only for --posetest. Live models use the native kernel.
 
 
+var _backing := 0.0
 var _lean := 0.0
 var _bank := 0.0
 var _neck_yaw := 0.0
@@ -54,18 +55,21 @@ func animate(dt: float, speed_factor: float, grazing: bool, look_yaw: float, sle
 			_turn(_jaw, Quaternion(Vector3.RIGHT, 0.25 * f))
 		return
 	_time += dt
+	var signed_speed := speed_factor
+	speed_factor = absf(speed_factor)
 	var moving := speed_factor > 0.05
 	var sf := clampf(speed_factor, 0.0, 2.2)
-	var running := smoothstep(1.0, 1.8, sf)
+	var running := 0.0 if signed_speed < 0.0 else smoothstep(1.0, 1.8, sf)
 	if moving:
 		# Limit the bob and sway, but never the ground distance covered by the legs.
 		# With no foot placement the unmodified clips need their baked stride.
 		var stride := _gait.x if floor_y.is_valid() else 1.0
-		_phase += TAU * dt * _walk_cadence * speed_factor / (stride * lerpf(1.0, 2.4, running))
+		_phase += TAU * dt * _walk_cadence * signed_speed / (stride * lerpf(1.0, 2.4, running))
 	_crouch = lerpf(_crouch, 1.0 if sleeping else 0.0, minf(1.0, dt * 2.0))
 	var awake := 1.0 - _crouch
 	# Running bipeds lean into the stride, body level, tail out behind.
-	_lean = lerpf(_lean, clampf(speed_factor - 1.0, 0.0, 1.0) * (0.07 if _biped else 0.03), minf(1.0, dt * 3.0))
+	_backing = lerpf(_backing, 1.0 if moving and signed_speed < 0.0 else 0.0, minf(1.0, dt * 5.0))
+	_lean = lerpf(_lean, clampf(signed_speed - 1.0, 0.0, 1.0) * (0.07 if _biped else 0.03) - 0.035 * _backing, minf(1.0, dt * 3.0))
 	var cycle := fposmod(_phase / TAU, 1.0)
 	var body_pitch := _lean + cos(_phase * 2.0) * 0.012 * sf
 	# A jolt from a hit: fast up, slow back (`flinch`).
@@ -111,7 +115,7 @@ func animate(dt: float, speed_factor: float, grazing: bool, look_yaw: float, sle
 	# Favoring a leg: on the bad leg's step the body drops and rolls away from it.
 	var hitch := maxf(0.0, sin(_phase)) * limp * clampf(sf, 0.0, 1.5) if moving else 0.0
 	bob -= 0.06 * hitch * (_hip / 2.6)
-	var sway := s2 * _gait.z * _hip * clampf(speed_factor, 0.0, 1.5)
+	var sway := s2 * _gait.z * _hip * (clampf(speed_factor, 0.0, 1.5) + 0.35 * _backing)
 	var idle := (1.0 - clampf(speed_factor * 3.0, 0.0, 1.0)) * awake
 	var shift := sin(_time * 0.37) * 0.6 + sin(_time * 0.23 + 1.0) * 0.4
 	sway += shift * 0.025 * idle * (_hip / 2.6)
@@ -180,7 +184,7 @@ func animate(dt: float, speed_factor: float, grazing: bool, look_yaw: float, sle
 		want_yaw = sin(_time * 0.6) * 0.15
 	else:
 		# The head stays steady while walking: counter the body's pitch.
-		want_pitch = sin(_phase * 2.0) * 0.02 * clampf(speed_factor, 0.0, 1.5) + sin(_time * 0.7) * 0.03 - body_pitch * 0.8
+		want_pitch = sin(_phase * 2.0) * 0.02 * clampf(speed_factor, 0.0, 1.5) + sin(_time * 0.7) * 0.03 - body_pitch * 0.8 - 0.12 * _backing
 		want_jaw = maxf(0.0, sin(_time * 0.37) - 0.93) * 0.8
 		if absf(look_yaw) < 0.01 and not moving:
 			want_yaw = _glance.x
@@ -211,8 +215,9 @@ func animate(dt: float, speed_factor: float, grazing: bool, look_yaw: float, sle
 	_tilt = lerpf(_tilt, -_head_yaw * 0.25 - roll * 0.8, minf(1.0, dt * 3.0))
 	# A turn reaches the shoulders first and the tail later. Once the pace
 	# settles, the extra pitch dies away, even at a sustained run.
-	_pace = lerpf(_pace, sf, 1.0 - exp(-5.0 * dt))
-	var impulse := Vector2(clampf(_pace - sf, -1.0, 1.0) * 0.055, clampf(-turn_rate * 0.08, -0.12, 0.12))
+	var signed_pace := -sf if signed_speed < 0.0 else sf
+	_pace = lerpf(_pace, signed_pace, 1.0 - exp(-5.0 * dt))
+	var impulse := Vector2(clampf(_pace - signed_pace, -1.0, 1.0) * 0.055, clampf(-turn_rate * 0.08, -0.12, 0.12))
 	if sleeping or attention == Attention.SWIM:
 		impulse = Vector2.ZERO
 	_neck_lag = _neck_lag.lerp(impulse, 1.0 - exp(-11.0 * dt))

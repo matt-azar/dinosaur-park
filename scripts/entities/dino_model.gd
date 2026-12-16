@@ -85,7 +85,7 @@ const HUNT_STYLE := {
 # PoseKernel swaps its scratch row for the previous result every frame.
 # Keep the clocks accessible to calls, footfalls and the rig checks.
 enum Result {
-	TIME, PHASE, STRIDE, CROUCH, LEAN, FLINCH, BANK, ROAR, CONTACT,
+	TIME, PHASE, STRIDE, BACKING, CROUCH, LEAN, FLINCH, BANK, ROAR, CONTACT,
 	CURL, HEAD_PITCH, JAW_OPEN, HEAD_YAW, NECK_YAW, TILT, PACE,
 	NECK_LAG_X, NECK_LAG_Y, TAIL_LAG_X, TAIL_LAG_Y,
 	NECK_AT, TAIL_AT, RUNNING, STRIDING, COUNT
@@ -280,7 +280,7 @@ func build(_species: String, data: Dictionary, variant: int) -> void:
 	_walk_cadence = float(data["walk_speed"]) / (float(data["scale"]) * walk_stride)
 	_body_rest = _skel.get_bone_rest(_body).origin
 	_glance_t = randf() * 3.0
-	_pose_kernel = Native.make("PoseKernel", 1)
+	_pose_kernel = Native.make("PoseKernel", 2)
 	if not shared.has("rig"):
 		shared["rig"] = _rig_data()
 	_pose_kernel.configure(shared["rig"])
@@ -407,7 +407,7 @@ func own_hide(tint: Vector3, margin: float, finer := 3.0) -> void:
 		mi.extra_cull_margin = margin
 
 
-## Footfalls so far: goes up by one each time a foot comes down.
+## Signed half cycles. The count decreases when backing up.
 func step_count() -> int:
 	return floori(_phase / PI)
 
@@ -492,6 +492,7 @@ func _hunt_stage(d: Dinosaur, swimming: bool) -> Hunt:
 
 ## speed_factor: speed relative to walking. look_yaw: where the head should
 ## turn, relative to the body, in radians. sleeping: lie down.
+## A negative speed factor backs along the walk clip, even for a hatchling.
 func animate(dt: float, speed_factor: float, grazing: bool, look_yaw: float, sleeping: bool, attention := Attention.NEUTRAL, look_pitch := 0.0, floor_y := Callable()) -> void:
 	if Game.no_draw:
 		return

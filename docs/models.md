@@ -192,7 +192,7 @@ stride, from behind and above, and with the legs tucked under.
 ## Native dinosaur poses
 
 Codex@mjapc, item-14, 2026-12-15. Matt asked for dinosaur posing in
-Zig on 2026-12-15. Each DinoModel owns a PoseKernel version 1. All
+Zig on 2026-12-15. Each DinoModel owns a PoseKernel version 2. All
 instances of a model share one immutable table of clip lengths, bone
 indices, tracks and rest transforms. The script supplies the current
 glance, hunt stage and animation inputs. The kernel takes two calls
@@ -218,8 +218,30 @@ as `Input`, `State` and the four additional result fields in Zig.
 Change the kernel version on both sides when that contract changes.
 The old GDScript solver lives in `scripts/pose_ref.gd` for
 `--demo --posetest` only. The test drives two real skeletons through
-1,680 poses per species at normal and accelerated speed. It counts
+2,160 poses per species at normal and accelerated speed. It counts
 exact differences and fails on non-finite transforms or an origin or
 basis column difference longer than 0.00001. Add `--posecost` to
 time 1,500 walking poses per species without terrain or fence calls.
 Run `rigtest` and `containtest` as well after a change.
+
+### Backing away from a fence
+
+Codex@mjapc, 2026-12-15, item-51. For each pose, `Dinosaur._pose_speed`
+compares the last tick's horizontal displacement with the heading at
+the start of that tick. A step within 60 degrees of straight back gets
+the negative of the row speed. A sidestep can have the same speed, and
+the walker can clear the remaining distance during the final backstep.
+
+PoseKernel 2 runs the walk phase backward at that signed speed. The
+animal shifts its weight toward the supporting leg and raises its head
+as it leans back. Neck and tail lag follow the change of direction.
+The phase stays continuous through a turn or stop. Near the camera
+`DinoFeet` fades the ankle correction past either end of stance, even
+when the foot lifts through phase zero.
+
+Run `tools/test/run_all.sh -k 'rigtest|posetest|animaltest|containtest'`.
+Look for three `back` lines per rig. The test moves the model at 35% of
+walk speed or 0.6 m/s, whichever is faster, over flat ground and both
+10% grades. It also checks the direction of swing and stance without
+foot placement. The pose test reverses and resumes forward travel on
+each skeleton and checks the sign of the speed from the animal row.

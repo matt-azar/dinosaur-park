@@ -11,6 +11,7 @@ pub const State = extern struct {
     time: f64 = 0,
     phase: f64 = 0,
     stride: f64 = 0,
+    backing: f64 = 0,
     crouch: f64 = 0,
     lean: f64 = 0,
     flinch: f64 = 0,
@@ -187,10 +188,10 @@ fn aimHead(s: *State, i: Input, attention: Attention, body_pitch: f64, roll: f64
         want.yaw = @sin(s.time * 0.6) * 0.15;
     } else {
         // Counter the body's pitch to keep the head steady while walking.
-        want.pitch = @sin(s.phase * 2) * 0.02 * clamp(i.speed_factor, 0, 1.5) + @sin(s.time * 0.7) * 0.03 - body_pitch * 0.8;
+        want.pitch = @sin(s.phase * 2) * 0.02 * clamp(@abs(i.speed_factor), 0, 1.5) + @sin(s.time * 0.7) * 0.03 - body_pitch * 0.8 - 0.12 * s.backing;
         want.jaw = @max(0, @sin(s.time * 0.37) - 0.93) * 0.8;
         if (@abs(i.look_yaw) < 0.01) {
-            if (i.speed_factor <= 0.05) {
+            if (@abs(i.speed_factor) <= 0.05) {
                 want.yaw = i.glance_x;
                 want.pitch += i.glance_y;
             } else {
@@ -226,21 +227,26 @@ fn aimHead(s: *State, i: Input, attention: Attention, body_pitch: f64, roll: f64
 pub fn animate(s: *State, i: Input) Pose {
     const attention: Attention = @fromBackingInt(@intCast(@as(u8, @intFromFloat(i.attention))));
     const dt = i.dt;
-    const speed = i.speed_factor;
+    // Reverse only the distance clock. A planted foot then travels toward
+    // the nose at the row's speed, and the lifted foot reaches behind.
+    const speed = @abs(i.speed_factor);
     const moving = speed > 0.05;
     const sf = clamp(speed, 0, 2.2);
-    const run = smoothstep(1, 1.8, sf);
+    const run = if (i.speed_factor < 0) 0 else smoothstep(1, 1.8, sf);
     const biped = i.biped != 0;
     s.time += dt;
     if (moving) {
         // Never cap stride distance. Without foot planting, use the clip's stride.
         const stride = if (i.floor_valid != 0) i.gait_x else 1;
-        s.phase += tau * dt * i.walk_cadence * speed / (stride * lerp(1, 2.4, run));
+        s.phase += tau * dt * i.walk_cadence * i.speed_factor / (stride * lerp(1, 2.4, run));
     }
     s.crouch = lerp(s.crouch, i.sleeping, @min(1, dt * 2));
     const awake = 1 - s.crouch;
     const lean: f64 = if (biped) 0.07 else 0.03;
-    s.lean = lerp(s.lean, clamp(speed - 1, 0, 1) * lean, @min(1, dt * 3));
+    // Settle onto the haunches and carry more weight over the supporting
+    // leg. Ease through direction changes without resetting a planted step.
+    s.backing = lerp(s.backing, if (moving and i.speed_factor < 0) 1 else 0, @min(1, dt * 5));
+    s.lean = lerp(s.lean, clamp(i.speed_factor - 1, 0, 1) * lean - 0.035 * s.backing, @min(1, dt * 3));
     var pitch = s.lean + @cos(s.phase * 2) * 0.012 * sf;
     var jolt: f64 = 0;
     if (s.flinch > 0) {
@@ -261,7 +267,7 @@ pub fn animate(s: *State, i: Input) Pose {
     bob -= 0.06 * hitch * (i.hip / 2.6);
     const idle = (1 - clamp(speed * 3, 0, 1)) * awake;
     const shift = @sin(s.time * 0.37) * 0.6 + @sin(s.time * 0.23 + 1) * 0.4;
-    const sway = swing * i.gait_z * i.hip * pace + shift * 0.025 * idle * (i.hip / 2.6);
+    const sway = swing * i.gait_z * i.hip * (pace + 0.35 * s.backing) + shift * 0.025 * idle * (i.hip / 2.6);
     const breath = @sin(s.time * lerp(1.5, 0.9, s.crouch) * @sqrt(2.6 / @max(i.hip, 1.5)));
     var roll = swing * 0.04 * pace + shift * 0.015 * idle;
     roll += 0.09 * hitch - 0.14 * jolt * i.flinch_side;
@@ -281,9 +287,10 @@ pub fn animate(s: *State, i: Input) Pose {
     // away as soon as the pace settles, even at a sustained run.
     const follow = 1 - @exp(-5 * dt);
     const lead = 1 - @exp(-11 * dt);
-    s.pace = lerp(s.pace, sf, follow);
+    const signed_pace = if (i.speed_factor < 0) -sf else sf;
+    s.pace = lerp(s.pace, signed_pace, follow);
     const impulse = i.sleeping == 0 and attention != .swim;
-    s.neck_lag_x = lag(s.neck_lag_x, if (impulse) clamp(s.pace - sf, -1, 1) * 0.055 else 0, lead);
+    s.neck_lag_x = lag(s.neck_lag_x, if (impulse) clamp(s.pace - signed_pace, -1, 1) * 0.055 else 0, lead);
     s.neck_lag_y = lag(s.neck_lag_y, if (impulse) clamp(-i.turn_rate * 0.08, -0.12, 0.12) else 0, lead);
     s.tail_lag_x = lag(s.tail_lag_x, s.neck_lag_x, follow);
     s.tail_lag_y = lag(s.tail_lag_y, s.neck_lag_y, follow);

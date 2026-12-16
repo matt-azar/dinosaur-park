@@ -9,7 +9,8 @@ class Leg:
 	var foot: int
 	var sole: float
 	var offset: float
-	var step := -1
+	var step: int
+	var anchored := false
 	var anchor: Vector3
 	var release := Vector3.ZERO
 
@@ -58,10 +59,11 @@ func plant(sk: Skeleton3D, floor_y: Callable, cycles: float, run: float, stride:
 		var goal := at
 		var contact := 1.0 - smoothstep(duty, duty + 0.15, phase) + smoothstep(0.85, 1.0, phase)
 		if stride <= 0.0:
-			leg.step = -1
+			leg.anchored = false
 			leg.release = Vector3.ZERO
 		elif phase <= duty:
-			if leg.step != step:
+			if not leg.anchored or leg.step != step:
+				leg.anchored = true
 				leg.anchor = at
 				leg.step = step
 			# A sharp turn or a change of pace can pull the ankle out of
@@ -69,9 +71,14 @@ func plant(sk: Skeleton3D, floor_y: Callable, cycles: float, run: float, stride:
 			var offset := leg.anchor - at
 			offset.y = 0.0
 			leg.release = offset.limit_length(0.38 * height)
-		if leg.step == step:
-			# Fade with the stride even when stopping freezes the cycle.
-			var weight := stride * (1.0 - smoothstep(duty, duty + 0.25, phase))
+		if leg.anchored:
+			# Distance beyond either end of this stance. Backing lifts
+			# through phase zero into the previous numbered cycle.
+			var progress := cycles + leg.offset - leg.step
+			var beyond := maxf(-progress, progress - duty)
+			var weight := stride * (1.0 - smoothstep(0.0, 0.25, beyond))
+			if beyond >= 0.25:
+				leg.anchored = false
 			goal += leg.release * weight
 		var ground: float = floor_y.call(goal.x, goal.z)
 		var rise := clampf(ground - world.origin.y, -0.28 * height, 0.28 * height)
