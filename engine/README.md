@@ -86,3 +86,16 @@ engine/view.sh --window-test "$out/demo.park"
 The first command compares complete 12,500-tick saves before and after a restart with different thread counts. It also exercises pacing, pause, corruption, stale entity IDs and file protection. Set `PARK_EXE` to test a prebuilt CLI.
 
 Add `--viewer` to check that opening a paused save in the viewer, advancing one second and continuing in the CLI produces exactly the same file as stepping in the CLI alone. This also runs both viewer checks shown individually above. They use offscreen SDL and software Vulkan to check rendered pixels and a hidden, resized window without writing images. Set `PARK_VIEW_EXE` to use a prebuilt viewer in an environment already configured for offscreen rendering.
+
+## Game resources
+
+Build a pack of project models, textures, hit volumes, fonts, audio and credits. A pack can travel alongside a park. Its paths stay the same on different machines.
+
+```bash
+engine/resources.sh content.dp
+engine/run.sh assets content.dp assets/models/raptor.glb
+engine/run.sh assets content.dp
+engine/resources.sh --check
+```
+
+The last command uses Python 3.10+ to compare every payload to the original on disk and verifies that changing input order produces identical packs. For a custom selection use `engine/run.sh pack custom.dp . assets/models/raptor.glb assets/models/raptor_albedo.png`. Keep the root directory stable while packing. Output names must be new. Use trusted packs and keep the relevant license files with distributed assets.

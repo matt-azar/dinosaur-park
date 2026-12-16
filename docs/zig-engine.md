@@ -82,3 +82,9 @@ All 98 standalone tests passed in both Debug and ReleaseSafe in a source tree wi
 The SDL3 software checks drew all three parks at 800 × 450, compared static terrain, moving residents, camera views and screen overlays, and exercised a hidden window resized to 736 × 464. Starting from pause, the viewer's 60 frames reproduced every byte of a 15-step CLI save. A regression check starts within five billionths of a tick of the next step to catch rounding errors.
 
 The [earlier experiment](engine-experiment.md) remains useful for isolating one terrain query or guest step.
+
+## Resource packs
+
+The [pack writer](../engine/pack.zig) walks an explicit selection under a trusted root, refusing symlinks in directories or files. It measures the inputs, allocates once for the final pack and reads directly into place. The [store](../engine/resources.zig) owns those bytes in memory. Its sorted index supports binary search by exact logical path. Lookups return borrowed slices valid until the store is destroyed. A caller can hold the store for the lifetime of a scene and release decoded resources before closing it.
+
+`DPASSET1` starts with the eight-byte magic and a little-endian u32 count. Each entry holds a u16 name length, a u8 kind, a reserved zero byte, a u32 payload size, the relative name and the payload. Names use ASCII letters, digits, underscores, hyphens, periods and forward slashes. Reject hidden components, traversal, names differing only in case, duplicates and incorrect byte order. The suffix determines the expected kind. The reader checks the SHA-256 trailer over everything preceding it and rejects trailing bytes. Limits are 65,535 entries, 512 bytes per name, 128 MiB per file and 512 MiB total. Asset decoders still need to validate their own inputs.

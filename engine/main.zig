@@ -1,6 +1,8 @@
 //! Headless Dinosaur Park. A process owns one park from load to shutdown.
 const std = @import("std");
 const park = @import("park");
+const resources = @import("resources.zig");
+const pack = @import("pack.zig");
 const format = @import("format.zig");
 const routes = @import("routes.zig");
 const guests = @import("guests.zig");
@@ -11,6 +13,8 @@ const Simulation = sim.Simulation;
 const Writer = std.Io.Writer;
 
 const usage =
+    \\park pack NEW_FILE ROOT NAME...
+    \\park assets FILE [NAME]
     \\park verify FILE
     \\park ground FILE X_METERS Z_METERS
     \\park route FILE dinosaur|vehicle|bus FROM_CELL TO_CELL [WEIGHT]
@@ -131,10 +135,37 @@ fn resident(s: *Simulation, cmd: Command, args: Args, out: *Writer) !void {
     });
 }
 
+fn packAssets(init: std.process.Init, args: Args, out: *Writer) !void {
+    if (args.len < 5 or args.len - 4 > resources.max_entries) return error.InvalidArguments;
+    const dir = try std.Io.Dir.cwd().openDir(init.io, args[3], .{});
+    defer dir.close(init.io);
+    const names = try init.gpa.alloc([]const u8, args.len - 4);
+    defer init.gpa.free(names);
+    for (names, args[4..]) |*name, arg| name.* = arg;
+    const bytes = try pack.build(init.gpa, init.io, dir, names);
+    defer init.gpa.free(bytes);
+    try @import("save.zig").create(.cwd(), init.io, args[2], bytes);
+    try out.print("PACK entries={d} bytes={d} sha256={x}\n", .{ names.len, bytes.len, bytes[bytes.len - 32 ..] });
+}
+
+fn listAssets(init: std.process.Init, args: Args, out: *Writer) !void {
+    if (args.len > 4) return error.InvalidArguments;
+    var store = try resources.Store.open(init.gpa, init.io, args[2]);
+    defer store.deinit();
+    const entries = if (args.len == 4) &[_]resources.Entry{try store.lookup(args[3])} else store.entries;
+    for (entries) |e| {
+        var hash: [32]u8 = undefined;
+        std.crypto.hash.sha2.Sha256.hash(e.data, &hash, .{});
+        try out.print("ASSET name={s} kind={s} bytes={d} sha256={x}\n", .{ e.name, @tagName(e.kind), e.data.len, hash });
+    }
+}
+
 fn run(init: std.process.Init, out: *Writer) !void {
     const args = try init.minimal.args.toSlice(init.arena.allocator());
     if (args.len == 2 and std.mem.eql(u8, args[1], "--help")) return out.writeAll(usage);
     if (args.len < 3) return error.InvalidArguments;
+    if (std.mem.eql(u8, args[1], "pack")) return packAssets(init, args, out);
+    if (std.mem.eql(u8, args[1], "assets")) return listAssets(init, args, out);
     const cmd = std.meta.stringToEnum(Command, args[1]) orelse return error.InvalidArguments;
     const opts = try options(cmd, args[3..]);
     const rest = opts.args;
@@ -216,6 +247,8 @@ pub fn main(init: std.process.Init) u8 {
 }
 
 test {
+    _ = pack;
+    _ = resources;
     _ = format;
     _ = sim;
     _ = @import("world.zig");
