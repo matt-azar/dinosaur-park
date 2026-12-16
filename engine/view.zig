@@ -2,7 +2,6 @@
 const std = @import("std");
 const park = @import("park");
 const sim = @import("simulation.zig");
-const edits = @import("edit.zig");
 const Editor = @import("viewer/edit.zig").Editor;
 const format = @import("format.zig");
 const gpu = @import("viewer/gpu.zig");
@@ -55,6 +54,7 @@ const Scene = struct {
     renderer: *gpu.Renderer,
     overlay: bool = true,
     editor: Editor = .{},
+    graph_version: ?u64 = null,
     width: u32,
     height: u32,
 
@@ -69,6 +69,7 @@ const Scene = struct {
         const c = try terrain.add(&land, m);
         try landmarks.add(&land, self.world.scenery.rows);
         try self.renderer.uploadStatic(land.vertices.items);
+        self.graph_version = self.world.input.graph_version;
         std.debug.print("PARK terrain={d} water={d} paths={d} roads={d} tracks={d} bridges={d} fences={d} gates={d} scenery={d} static_triangles={d}\n", .{
             c.cells, c.water, c.paths, c.roads, c.tracks, c.bridges, c.fences, c.gates, self.world.scenery.rows.len, land.vertices.items.len / 3,
         });
@@ -89,7 +90,20 @@ const Scene = struct {
         return info;
     }
 
+    fn observe(self: *Scene) void {
+        const stream = &self.world.events;
+        if (stream.dropped != 0) std.debug.print("Viewer missed {d} events\n", .{stream.dropped});
+        while (stream.pop()) |event| {
+            if (event.kind != .rejected) continue;
+            std.debug.print("Command {d} at tick {d} failed with {s}\n", .{ event.id, event.tick, event.detail });
+            if (self.editor.active) self.editor.feedback = .{ .rejected = event.detail };
+        }
+        stream.clear();
+    }
+
     fn draw(self: *Scene, actors: bool) !void {
+        self.observe();
+        if (self.graph_version != self.world.input.graph_version) try self.load();
         self.mesh.clear();
         self.orbit.track(self.world);
         if (actors) try residents.add(&self.mesh, self.world);
@@ -105,7 +119,7 @@ const Scene = struct {
     fn applyBrush(self: *Scene) !void {
         const m = &park.world.get().map;
         const action = self.editor.selection(m, self.orbit.target).action();
-        edits.apply(self.world, &.{action}) catch |err| {
+        self.world.submit(.{ .edit = &.{action} }) catch |err| {
             self.editor.feedback = .{ .rejected = @errorName(err) };
             self.overlay = true;
             return;

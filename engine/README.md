@@ -156,3 +156,24 @@ The example starts on the 128-cell island above. Coordinates are zero-based. Rec
 | `path`, `road`, `track`, `bollard` | Roads are four cells wide and tracks two. Add `remove_` to the name to erase. |
 | `bridge_foot`, `bridge_road`, `bridge_track`, `remove_bridge` | Select the span between dry banks. Pedestrian overpasses also need room for stairs. Remove by touching the span. |
 | `fence`, `high_fence`, `remove_fence`, `gate`, `ungate`, `open_gate`, `close_gate` | Use corner coordinates, `axis` of `x` (default) or `z`, and `length` in sections. Manual gate placement needs two sections. |
+
+## Schedule and observe simulation actions
+
+Each request names an absolute tick in the park. This example starts on a fresh island at tick zero, queues a path and a marker, then resumes before the marker. Both commands print JSON events, one per line.
+
+```bash
+cat > orders.json <<'JSON'
+[
+  {"tick":30, "action":{"marker":123}},
+  {"tick":15, "action":{"edit":[{"tool":"path","x":64,"z":7}]}}
+]
+JSON
+engine/run.sh commands island.save orders.json 20 --save pending.save
+engine/run.sh inspect pending.save
+engine/run.sh events pending.save 20 --save completed.save
+engine/commands.sh --viewer
+```
+
+`commands` loads a script and advances by the specified number of ticks. Use zero for immediate actions or to save a queue for later. `events` advances a park while printing events without adding actions. `run`, `pace` and the viewer also honor pending commands. IDs follow submission order. Earlier ticks execute first, with ties in ID order.
+
+An action can carry an edit array, a signed integer marker, or a removal such as `{"remove":{"kind":"guest","index":0,"generation":1}}`. Inspect a resident first to get its current handle. A script from the past, a malformed action or an oversize queue fails submission as a unit. An action rejected at execution time prints its ID and reason. Later actions still run. The CLI accepts up to 4 MiB of script data. A queue holds up to 4,096 actions and 4 MiB of compact payloads.
