@@ -17,6 +17,33 @@ engine/island.sh --viewer
 
 `new` accepts `--catalog FILE.json` or `--catalog PACK` to override the built-in game data. The save includes its definitions, so it can resume after that input is gone. A catalog may supply its own map sizes. Use `engine/island.sh` without the viewer to test all four standard sizes headlessly.
 
+## Build and open a park
+
+Use the fresh island from the first example. The [opening script](examples/open.json) levels a site, makes a freshwater pool, fences a habitat, builds a headquarters and hatchery, releases two dinosaurs and connects visitor facilities.
+
+```bash
+engine/run.sh commands island.save engine/examples/open.json 1000 --save open.save
+engine/run.sh buildings open.save
+engine/view.sh open.save --save visit.save
+engine/construction.sh --viewer
+```
+
+Assembly takes one to ten game seconds. Each finished hatchery incubates one egg at a time, normally for 30 seconds. Select clear, dry ground inside an exhibit. The hatchery checks again when releasing the animal. Removing a fence or blocking the spot can cause a `hatch_failed` event. The first entrance requires a finished headquarters and a living dinosaur in an exhibit. It opens on completion if both conditions still hold. Put a path from the entrance to the front of each guest service. The inspector shows the access cell, gate connection, service, completion time and any egg.
+
+In the viewer use **C** for construction, **L** to jump to the landing and **Tab** or **Backspace** to select a building. **R** rotates the footprint. Aim the gold front edge at the path or road. **Enter** confirms. For a viewing dome select its door, then the dome inside the enclosure. **I** switches to species selection for the hatchery. **V** picks up an existing building, **X** selects it for demolition, **O** closes or reopens the park and **Escape** cancels. Use **B** to switch to terrain, fences, paths, roads and tour track.
+
+The same actions work in scripts. Use absolute tick numbers and one action per request. Construction uses the minimum corner of the footprint. Rotation runs from 0 through 3 and turns the front from +Z through +X, −Z and −X.
+
+| Action payload | Result |
+| --- | --- |
+| `{"build":{"type":"park_hq","x":54,"z":9}}` | Reserve a lot. Use a visible catalog ID. For `viewing_dome` also include a `door` object with its own coordinates and rotation. |
+| `{"hatch":{"species":"edmontosaurus","x":62,"z":37}}` | Start an egg at the first free hatchery. |
+| `{"relocate":{"id":6,"x":62,"z":17,"rotation":1}}` | Keep the same ID and move the lot. |
+| `{"demolish":11}` | Remove a building. A viewing dome and its door go together. |
+| `{"open":false}` | Close the park. Set the value to `true` to reopen. |
+
+Construction needs an island created with `new`. Captures from Godot lack building identities and incubation records.
+
 ## Run a park
 
 Use Bash from the project root. The commands below assume you have a capture in the working directory. To create one, see [Capture fresh inputs](#capture-fresh-inputs). Choose new output names every time.
@@ -66,7 +93,8 @@ The viewer needs a Vulkan driver. The launcher uses the installed SDL3 developme
 | M, Home | Map overview, return to the occupied park |
 | Space, 1 / 2 / 4 | Pause or resume, select speed |
 | Period | Pause and step one tick |
-| H, Escape | Toggle the display panels, quit |
+| B, C | Enter the landscape or construction controls |
+| H, Escape | Toggle the display panels, cancel construction or quit |
 
 ## Capture fresh inputs
 
@@ -176,4 +204,4 @@ engine/commands.sh --viewer
 
 `commands` loads a script and advances by the specified number of ticks. Use zero for immediate actions or to save a queue for later. `events` advances a park while printing events without adding actions. `run`, `pace` and the viewer also honor pending commands. IDs follow submission order. Earlier ticks execute first, with ties in ID order.
 
-An action can carry an edit array, a signed integer marker, or a removal such as `{"remove":{"kind":"guest","index":0,"generation":1}}`. Inspect a resident first to get its current handle. A script from the past, a malformed action or an oversize queue fails submission as a unit. An action rejected at execution time prints its ID and reason. Later actions still run. The CLI accepts up to 4 MiB of script data. A queue holds up to 4,096 actions and 4 MiB of compact payloads.
+Along with the building actions above, a request can carry an edit array, a signed integer marker, or a removal such as `{"remove":{"kind":"guest","index":0,"generation":1}}`. Inspect a resident first to get its current handle. A script from the past, a malformed action or an oversize queue fails submission as a unit. An action rejected at execution time prints its ID and reason. Later actions still run. The CLI accepts up to 4 MiB of script data. A queue holds up to 4,096 actions and 4 MiB of compact payloads.
