@@ -123,27 +123,27 @@ Hints for `Suits:` and for the items you add, not assignments. The coordinator r
 Ranked, top first (coordinator, 2026-12-15 19:00 UTC). Ids `item-N` and the older `pool-N` are all one list. Through December 16 the highest issued IDs were `item-55` and `pool-8`. Completed work is indexed in the [area docs](README.md).
 
 ### item-64 · standalone Zig park viewer with SDL3 GPU
-State: claimed 2026-12-16 · Codex@cloud-35d9
+State: done 2026-12-16 (last work commit dc56dc47) · Codex@cloud-35d9
 
 Matt requested this step toward a Zig engine on December 16. Build a separate interactive SDL3 GPU prototype from actual park terrain and simulated residents with camera controls, time controls and a reproducible build. Preserve a headless build without graphics dependencies. Test mesh generation, shader compilation, both maps and software rendering where supported in the cloud. Reserve hardware performance and visual acceptance for local testing. Run game regression tests and document setup and limitations. Start in `engine/viewer/`, `engine/{view,view_test,build,simulation,main}.zig`, `native/src/{ground,standalone}.zig`, `engine/{view,check}.sh`, `engine/README.md`, `docs/zig-engine.md`, `tools/engine-experiment/{capture_park.gd,park_scenery.gd,park_scenery.gd.uid}`, `engine/{format,save}.zig`. Handoff in `docs/handoffs/zig-viewer.md`.
 
 ### item-63 · standalone Zig worker pool
-State: claimed 2026-12-16 · Codex@cloud-35d9
+State: done 2026-12-16 (last work commit 53eb9f16) · Codex@cloud-35d9
 
 Matt requested this step toward a Zig engine on December 16. Run the existing chunked movement jobs on persistent Zig worker threads in the independent executable. Keep Godot's thread pool separate. Test concurrency, serial fallback, failure and teardown, compare event streams and saves at one and eight threads, and verify guest and animal checksums, quick and full suites. Start in `native/src/{jobs,standalone,world}.zig`, `engine/{workers,worker_test,simulation,build,main}.zig`, `engine/check.sh`, `engine/README.md`, `docs/zig-engine.md`. Handoff in `docs/handoffs/zig-workers.md`.
 
 ### item-62 · standalone Zig save and resume
-State: claimed 2026-12-16 · Codex@cloud-35d9
+State: done 2026-12-16 (last work commit dc56dc47) · Codex@cloud-35d9
 
 Matt requested this step toward a Zig engine on December 16. Give the standalone engine a versioned, self-contained park save with its own map, clock, entity generations, guest and dinosaur state and live routes. Support safe file creation and resume without the capture or Godot. Test split vs uninterrupted runs, paused frames, malformed data and repeated saves on demo and showcase. Keep game saves separate. Run the full game suite. Start in `engine/{save,save_test,format,simulation,main,build,guests,dinos,entities,population,world}.zig`, `engine/{run,check}.sh`, `engine/README.md`, `docs/zig-engine.md`. Handoff in `docs/handoffs/zig-save.md`.
 
 ### item-61 · standalone Zig entity lifetimes
-State: claimed 2026-12-16 · Codex@cloud-35d9
+State: done 2026-12-16 (last work commit fa27ddca) · Codex@cloud-35d9
 
 Matt requested this step toward a Zig engine on December 16. Own stable handles for guests, dinosaurs, staff and vehicles in the standalone world. Capture the real population, connect rows and references, handle removals, reuse and invalid data, and exercise creation and destruction in Zig. Check both parks, lifecycle and serialization tests, import, quick and full game suites. Start in `engine/{entities,entity_test,population,population_test,simulation,guests,dinos,format,main,build}.zig`, `engine/README.md`, `tools/engine-experiment/{capture_park.gd,park_entities.gd,park_entities.gd.uid}`, `docs/zig-engine.md`. Handoff in `docs/handoffs/zig-entities.md`.
 
 ### item-60 · standalone dinosaur simulation in Zig
-State: claimed 2026-12-16 · Codex@cloud-35d9
+State: done 2026-12-16 (last work commit 8bb922a0) · Codex@cloud-35d9
 
 Matt requested this step toward a Zig engine on December 16. Extend the standalone world with actual park dinosaurs and the shared needs, steering and movement kernels. Check the captured rows and events, then run autonomous decisions, routes and feeding or drinking behavior under the Zig clock. Test both real parks, long runs, invalid state, game checksums, import, focused, quick and full suites. Keep the game scripts and player saves unchanged. Start in `engine/{dinos,dino_test,behavior,behavior_test,hunting,hunting_test,stock,stock_test,simulation,format,main,build}.zig`, `engine/README.md`, `native/src/{standalone,animals,body_route}.zig`, `tools/engine-experiment/{capture_park.gd,park_dinos.gd,park_dinos.gd.uid,park_prey.gd,park_prey.gd.uid}`, `docs/zig-engine.md`. Handoff in `docs/handoffs/zig-dinos.md`.
 
