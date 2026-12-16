@@ -20,6 +20,19 @@ The [starter balance question](../concepts/park.md#ticket-price-and-the-rating) 
 
 Both owe $210,000. Operating profit excludes the $2,100 daily interest. A separate change to $450 **after** the player takes over at tick 3320 ended with $69,927. This is one deterministic scenario. The results don't establish an optimal fee. No defaults changed. Both opening-price outcomes are portable saves in the dellpc Zig Preview folder.
 
+To repeat from the project root with the standalone CLI on PATH, use a new temporary folder. The command duration is relative to the initial tick.
+
+```sh
+work=$(mktemp -d)
+park new 12345 128 --save "$work/seed"
+for fee in 350 450; do
+    sed "s/\"key\":\"entrance\",\"value\":350/\"key\":\"entrance\",\"value\":$fee/" engine/examples/operations.json > "$work/$fee.json"
+    park commands "$work/seed" "$work/$fee.json" 86400 --save "$work/$fee.save" > "$work/$fee.log"
+    park finance "$work/$fee.save"
+    park visitors "$work/$fee.save" | sed -n '1,2p'
+done
+```
+
 ## Choices made
 Matt clarified on December 16 that the shipping game is the baseline. Compare the same workflow in Godot first and document the benefit of a deliberate difference. A substantial improvement is welcome when supported. The UI still falls short of the shipping game and Matt deferred further UI work. See [engine changes](../engine-changes.md). Keep these gaps visible in the [inventory](../engine-parity.md).
 
@@ -32,4 +45,3 @@ Used focused Zig checks per Matt. 37 selected viewer, weather and transport chec
 Item 88 remains open. Continue with the unported mechanics in the map, buildings, decks and park rows. Compare bridge auto-planning in scripts/build_tool.gd, bulldozing and refund rules, gate motion, viewing decks, secondary building services, Welcome Center behavior and storm and illness effects against the shipping game. The viewer still requires separate tools for bridges and removals. Seasons are visual only. Current weather has no effect on demand, illness, plant growth or damage. Preserve the starter economy until Matt chooses a direction.
 
 Leave further interface work for later. The journal and notifications still share session events. Detailed guest feedback, map overlays and several management windows are missing. Disabled icons show work still to port. Do not count the reference layout or an icon as a finished feature.
-
