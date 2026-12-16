@@ -53,6 +53,7 @@ const print = std.fmt.bufPrint;
 pub const Page = enum { game, settings, controls };
 pub const Panel = enum { none, journal, advice, inspection };
 pub const Action = union(enum) {
+    file: @import("browser.zig").Action,
     block,
     menu,
     close,
@@ -104,6 +105,7 @@ pub const Rect = struct {
 
 pub const Hit = struct { action: Action, rect: Rect };
 pub const Ui = struct {
+    browser: @import("browser.zig").Browser = .{},
     settings: prefs.Preferences = .{},
     scale: f32 = 1,
     mouse: Point = .{ -1, -1 },

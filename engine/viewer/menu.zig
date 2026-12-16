@@ -15,9 +15,9 @@ pub const page_size = 8;
 
 pub fn draw(c: anytype) !void {
     const page = c.ui.menu orelse return;
+    if (c.ui.browser.mode != .closed) return @import("browser.zig").draw(c);
     const x = @round((c.width - width) / 2) + inset;
     const y = @round((c.height - height) / 2);
-    _ = c.area(0, 0, c.width, c.height, .block);
     try c.plate(x - inset, y, width, height);
     try c.picture(x - 4, y + 10, 58, "dino_triceratops");
     try c.title(x + 64, y + 25, "Park paused", 23, teal);
@@ -34,7 +34,18 @@ pub fn draw(c: anytype) !void {
 }
 
 fn game(c: anytype, x: f32, y: f32) !void {
-    try c.title(x, y + 142, "Getting around", 17, teal);
+    try c.button(x, y + 132, 180, 40, "Save", .{ .file = .save }, true);
+    try c.button(x + 192, y + 132, 180, 40, "Save as", .{ .file = .save_as }, false);
+    try c.button(x + 384, y + 132, 180, 40, "Load", .{ .file = .open }, false);
+    const b = &c.ui.browser;
+    if (b.current == 0) {
+        try c.title(x, y + 200, "Getting around", 17, teal);
+    } else {
+        const title = b.title[0..b.title_len];
+        const width_px = @import("font.zig").measure(title, 15, .sans);
+        try c.text(x, y + 201, "Saving to", 14, umber);
+        try c.text(x + 112, y + 200, title, @min(15, 15 * 450 / @max(1, width_px)), teal);
+    }
     const rows = [_][2][]const u8{
         .{ "Left click", "Select an object" },
         .{ "Left drag", "Pan across the park" },
@@ -42,11 +53,11 @@ fn game(c: anytype, x: f32, y: f32) !void {
         .{ "Scroll wheel", "Zoom in or out" },
         .{ "Right click", "Apply the selected tool" },
         .{ "Esc", "Go back or open this menu" },
-        .{ "F5", "Quick save" },
+        .{ "F5 / F9", "Quick save / quick load" },
     };
     for (rows, 0..) |row, i| {
-        const top = y + 186 + @as(f32, @floatFromInt(i)) * 34;
-        if (i != 0) try c.rect(x, top - 10, inner, 1, sand);
+        const top = y + 239 + @as(f32, @floatFromInt(i)) * 28;
+        if (i != 0) try c.rect(x, top - 7, inner, 1, sand);
         try c.text(x + 4, top, row[0], 13, teal);
         try c.text(x + 196, top, row[1], 13, ink);
     }

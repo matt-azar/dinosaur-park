@@ -6,6 +6,7 @@ const std = @import("std");
 const scan = 1 << 30;
 const escape = 27;
 const quick_save = scan + 62;
+const quick_load = scan + 66;
 const Action = struct { title: []const u8, key: u32 };
 
 // A key's meaning can depend on the open window. Keep those commands on
@@ -97,7 +98,7 @@ fn defaults() [actions.len]u32 {
 }
 
 fn checkKey(key: u32) !void {
-    if (key == escape or key == quick_save) return error.ReservedKey;
+    if (key == escape or key == quick_save or key == quick_load) return error.ReservedKey;
     if (keyName(key).len == 0) return error.UnsupportedKey;
 }
 
@@ -123,7 +124,7 @@ pub const Preferences = struct {
     keys: [actions.len]u32 = defaults(),
 
     pub fn canonical(self: *const Preferences, key: u32) u32 {
-        if (key == escape or key == quick_save) return key;
+        if (key == escape or key == quick_save or key == quick_load) return key;
         for (self.keys, actions) |k, action| if (key == k) return action.key;
         return 0;
     }
@@ -176,6 +177,16 @@ pub const Preferences = struct {
             seen[i] = true;
             result.keys[i] = b.key;
         }
+        // Early profiles allowed F9. Reclaim it for quick load, swapping
+        // the displaced binding onto its own default without losing others.
+        if (std.mem.indexOfScalar(u32, &result.keys, quick_load)) |i| {
+            var replacement = actions[i].key;
+            for (0..actions.len) |_| {
+                const owner = std.mem.indexOfScalar(u32, &result.keys, replacement) orelse break;
+                replacement = actions[owner].key;
+            }
+            result.keys[i] = replacement;
+        }
         try result.validate();
         return result;
     }
@@ -222,6 +233,7 @@ test "key conflicts swap, freed keys stay inactive, reset leaves other preferenc
     try t.expectEqualStrings("K", keyName(p.physical('s')));
     try t.expectError(error.ReservedKey, p.bind(0, escape));
     try t.expectError(error.ReservedKey, p.bind(0, quick_save));
+    try t.expectError(error.ReservedKey, p.bind(0, quick_load));
     try t.expectError(error.UnsupportedKey, p.bind(0, 0));
     p.reset();
     try t.expectEqual('s', p.physical('s'));
