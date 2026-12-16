@@ -44,6 +44,28 @@ The same actions work in scripts. Use absolute tick numbers and one action per r
 
 Construction needs an island created with `new`. Captures from Godot lack building identities and incubation records.
 
+## Run the park's finances
+
+```bash
+engine/run.sh finance open.save
+engine/run.sh prices open.save
+engine/economy.sh --viewer
+```
+
+**F** opens the finance panel on a generated island. **Tab** or **Backspace** selects a ticket, concession, service or item. **+** and **−** adjust it. **L** borrows $10,000. **P** repays up to $10,000. Use **F** or **Escape** to return to your park.
+
+| Script action | Effect |
+| --- | --- |
+| `{"price":{"key":"entrance","value":325}}` | Set the adult ticket in whole dollars. |
+| `{"price":{"key":"child","value":0.5}}` | Set the share of the adult fare for a child. The `senior` key works the same way. |
+| `{"price":{"key":"souvenir_shop/plush","value":45}}` | Change a price in every store of the same type. Use `prices` to find keys and fair prices. |
+| `{"borrow":10000}` or `{"repay":1000}` | Draw on or repay the standalone credit line. The limit is $250,000. Each day closes with 1% interest on outstanding debt, rounded up. |
+| `{"sell":{"kind":"dinosaur","index":0,"generation":1}}` | Sell a living dinosaur in an exhibit for the catalog share of its hatch cost. Use the current handle. |
+
+The starting balance is $250,000 in the default catalog. The first entrance and headquarters are free. New paths, roads, fences, gardens, buildings, eggs and other improvements cost money. Edits charge the additions left at the end of a batch, including each changed terrain vertex once. Demolishing a building returns half its catalog cost. A failed release returns the egg cost.
+
+The `finance` report shows projected end-of-day charges, current activity, lifetime totals and up to 60 days of history. It separates operating profit from the change in cash. Expenses at closing can push the park into debt. New paid projects require available cash. A normal day lasts 7,200 ticks. Actions scheduled at tick 7,200 affect day two.
+
 ## Run a park
 
 Use Bash from the project root. The commands below assume you have a capture in the working directory. To create one, see [Capture fresh inputs](#capture-fresh-inputs). Choose new output names every time.

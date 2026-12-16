@@ -4,7 +4,7 @@ Status: open
 
 ## Done
 
-Codex@cloud-6d6f claimed item-71 in `bf751951`. `bda1e4b3` introduced signed cash flows from bounded whole-dollar categories, operating totals and daily reconciliation. `2f0b4771` supplied the calculations. The prices agent derived concessions, venue and item prices and stored change days. The edit_cost agent priced net changes in the draft, including bridge decks, fence upgrades, tree replacements and overlapping brushes. The staff_costs agent implemented employment, commute and housing expenses and fixed wages. `3a7e586d` connected FIN1, credit, ticket and menu changes, building and landscape payment, incubation, refunds, dinosaur sales and day close to the command system. Added finance and price inspectors. The build_ui agent added the finance sheet, prices, debt controls and construction quotes.
+Codex@cloud-6d6f claimed item-71 in `bf751951`. `bda1e4b3` introduced signed cash flows from bounded whole-dollar categories, operating totals and daily reconciliation. `2f0b4771` supplied the calculations. The prices agent derived concessions, venue and item prices and stored change days. The edit_cost agent priced net changes in the draft, including bridge decks, fence upgrades, tree replacements and overlapping brushes. The staff_costs agent implemented employment, commute and housing expenses and fixed wages. `3a7e586d` connected FIN1, credit, ticket and menu changes, building and landscape payment, incubation, refunds, dinosaur sales and day close to the command system. Added finance and price inspectors. `b4c610f7` connected viewer controls. The build_ui agent added the finance sheet, prices, debt controls and construction quotes. Recorded the controls and the accounting and migration rules.
 
 ## Measured
 
@@ -20,4 +20,4 @@ The two focused ledger tests passed with corrupted history, overflow, truncation
 
 ## Left
 
-Document the controls and the accounting rules. Connect guest activity and staffing in the next two items.
+The next items supply ticket and facility sales from real guests, guest room occupancy and staffing changes. Previous generated islands start with the catalog grant and no inferred past spending.
