@@ -129,7 +129,7 @@ The work is on `dev` as two patches (`git apply --check` passed at `2802a1a4`):
 People, staff and repair parking are on `dev` (`fea5cdd0`). Routing weights are on `dev` (`50364462`). Walls, guests yielding and the camera did not land. Carry them on as item-36 and item-37. Do not apply the vehicle patch over files those commits already changed. Coordinator review from the diffs (simulation and native contract).
 
 ### item-36 · walls on, and a bus path out of the shared stop that the body can drive
-State: waiting on item-33 (four-cell roads hold `drive.gd`, `park_map.gd` and `map.zig`, and they change the 3-wide corner measured here)
+State: waiting on item-40 (`map.zig`, `movement.md`; item-33 has landed)
 Suits: Grok Build
 
 The rest of item-26's walls piece. Handoff: `docs/handoffs/vehicle-people-buildings.md`, "Walls, not pushed" and Choices made. Matt, 2026-12-15 05:24 UTC: vehicles still drive through buildings. On `dev`, walls are still off, so `--buslinetest` passes by driving the corner.
@@ -230,7 +230,7 @@ Suits: Codex
 Matt, 2026-12-15 23:24 UTC: "replace the Godot engine screen at startup with a customized Dinosaur Park screen". `project.godot` sets no boot splash, so the engine's logo shows. Paint a Dinosaur Park boot screen in the Living Paleoart style (`docs/art-direction.md`: palette, plate paper, the title's lettering as the title screen has it; fal within the caps if it helps) and set the `application/boot_splash/*` settings (image, background color, show image, how it scales and filters; check the names against Godot 4.7). It must hand over cleanly to the loading screen and the title (`docs/main-menu.md`: same background color, no flash of another color between them), look right at common window sizes and aspect ratios, and ship in every export: desktop (`docs/desktop-build.md`; test a built Linux export, never `build.sh --push`) and web (`docs/web-build.md`; the page's own loading screen shows the same image, so check it there and keep the zip within itch's limits). Files: `project.godot`, the image under `assets/`, and the docs (`docs/main-menu.md`, `docs/art-direction.md` where the look is listed). Tests: import, quick tier, `titletest`, `titleweb`. Shots of the boot screen and the hand-over in the handoff: `docs/handoffs/boot-screen.md`. Added by the coordinator.
 
 ### item-33 · roads four cells wide, two full cells a lane
-State: claimed 2026-12-15 · Grok Build@dellpc
+State: done 2026-12-15 (last work commit f97ac542) · Grok Build@dellpc
 Suits: Grok Build (it holds the vehicle code now)
 
 Matt, 2026-12-15 23:20 UTC, said yes to roads made of 4 x 4 pieces instead of 3 x 3 (`ParkMap.ROAD_WIDTH`). With an even width the center line lies on a cell boundary and each lane is two whole cells; with three, one lane straddles the middle cell, part of why vehicles crowd each other. His rule for old saves: "Don't sacrifice anything when making old saves widen automatically. I'd rather it be a hassle to fix in old saves and work perfectly in new parks." So the new design is built as if 3-wide roads never existed, and old saves are converted only in the loader: widen each 3-wide road by a cell where the ground is clear (on the side that keeps lanes and the center line right), and leave the rest as narrower road the player can fix (it still drives, `Drive._lane_for` handles any width, and bulldozes a cell at a time as narrow roads do now). No special cases for old roads outside the loader. Handoff: `docs/handoffs/four-cell-roads.md`. How roads work now: `docs/concepts/movement.md` (two-lane roads, curved roads, bridges) and `docs/concepts/map.md`.
@@ -244,21 +244,21 @@ Matt, 2026-12-15 23:20 UTC, said yes to roads made of 4 x 4 pieces instead of 3 
 Tests: import, quick tier (old saves load), `movetest` (the bend case), `bustest`, `buslinetest`, `staffbustest`, `busfencetest`, `vehiclebodytest`, `bridgetest`, `nativetest`, `terraintest`, then the full suite. Pictures before and after of a straight, a bend, a junction, a bridge, an overpass, a bus stop and a gate, from above and at walking height (`xvfb-run` shots are enough). `TICKS` will shift because roads change under the vehicles: before and after lines with why. Native contract changes bump the kernel's version. Coordinator review from the diffs (saves, simulation, native).
 
 ### item-34 · the showcase park tidied for four-cell roads
-State: waiting on item-33
+State: open
 Needs: gpu
 Suits: Codex
 
 Matt, 2026-12-15 23:22 UTC: "After the roads are widened, have an agent fix anything in the Showcase park that needs to be adjusted to look good with the new roads." This is his approval to edit `assets/parks/showcase.json` for this. Start from item-33's Left (what its loader left narrow or odd in the showcase). Make every road four wide where the park allows, and fix what the wider roads crowd or cut: bends and junctions, bridges and overpasses, bus stops, gates, buildings facing roads, paths and crossings, trees and scenery at the verges. Keep the layout and character he built (no new attractions, no moved exhibits beyond what the roads force), and keep it free of storyline progress (his standing rule, `docs/main-menu.md`). Work the way `docs/main-menu.md` describes for the showcase, in game or by a script, and save it as an ordinary save. Before and after shots of the whole park from above and of each changed spot at walking height, on `dellpc` under `gpu.lock`. Put them in `~/Videos/dinopark-playtest/<your name>/showcase-roads/` there, and list them in the handoff. Tests: quick tier plus `run_all.sh -k "^(titletest|titleweb|slotweb|nativeshow|threadguests|menutest) "`, and `--asweb --showcase --speed=4 --simtest=8000` must print `LEDGER PASS` and no deaths. Do not rebuild the browser zip. Handoff: `docs/handoffs/showcase-roads.md`. Added by the coordinator.
 
 ### item-43 · more variety in the ordinary trees
-State: waiting on item-33 (`scripts/world/park_visuals.gd`)
+State: open
 Needs: gpu (shots and frame cost on `dellpc`), fal (within the caps)
 Suits: Codex
 
 Matt, 2026-12-16 01:01 UTC: "More variety in trees." What there is: conifer, cycad and broadleaf kinds with their variants, the three giants, and codex-26's Italian cypress and weeping willow (`docs/handoffs/living-paleoart.md` item 28, `tools/environment/README.md`). Add more kinds and more variation within a kind (height, crown shape, lean, color by season and place), so a forest reads as many trees, in the Living Paleoart style and true to the island's climate and period. Mix them sensibly by ground and height (wet lowland, dry slope, near the tree line), and by what the tree brush and new islands place. Keep them working everywhere trees do: the near merged chunks, the far camera-facing views (`INSTANCE_CUSTOM.x` variant and baked views), browsing and overgrazing, felling in survival, giant-tree rules. Hold the draw calls and frame cost on Low and Medium (`--rendercount`, `framecost`, a benchmark walk shot before and after on `dellpc` under `gpu.lock`). Within the art caps (about $24.74 of $50 spent; log spend in `living-paleoart.md`, stop at the cap). `scripts/world/park_visuals.gd` may be claimed (item-21): check `ACTIVE.md`. Tests: repeat bake, import, quick tier, `scenerytest`, `terraintest`, the full suite. Handoff: `docs/handoffs/tree-variety.md`.
 
 ### item-44 · tour track that turns smoothly
-State: waiting on item-33 (it holds `park_map.gd` and refits the road bend code)
+State: open
 Suits: Grok Build
 
 Matt, 2026-12-16 01:01 UTC: "The Safari Tour tracks need work. They look ugly when they're not placed in a straight line." Tour track is two cells wide (`docs/concepts/movement.md`, tour track): its ruts follow the cells (the way code's `other` bits), so turns and diagonals show steps and corners. Make track turn and run on the diagonal in smooth curves, drawn and driven, through the same bend code roads use (`bendCode`, `isBend`, `bend_center` in `native/src/ground.zig` and `ParkMap`, as item-33 leaves it), with the track's own width and radius as parameters, not a second curve system (`docs/principles.md` principle 7). The tour jeeps follow the curve (`track_point`, `tour_route`). Cover track bridges, crossings with roads and paths, and junctions or loops the player can build. Old parks' track gets the curves on load with nothing stored, as roads do. Shots before and after of a turn, an S-bend, a diagonal run and a loop, from above and from a jeep. Tests: import, quick tier, `movetest`, `bridgetest`, the tour tests (`docs/testing-flags.md`), the full suite. `TICKS` before and after (jeeps drive a new line): coordinator review from the diffs. Handoff: `docs/handoffs/track-curves.md`.
@@ -339,7 +339,7 @@ Suits: Codex
 The next 3 to 5 weakest visible things on the audit list in `docs/art-direction.md`, as earlier batches did (codex-18 to codex-38), with a handoff per batch and the fal total kept in `docs/handoffs/living-paleoart.md`. When you end it, add the next batch from the list as a new item, if any is left.
 
 ### pool-8 · exact integer route keys
-State: waiting on item-33 (four-cell roads edit `route.zig`)
+State: waiting on item-40 (`route.zig`; item-33 did not edit it)
 
 Handoff file: `docs/handoffs/route-keys.md`. Matt, 2026-12-15 18:34 UTC, asked for this to be landed ("it would be quick and easy to implement right?"). `docs/perf/route-keys/` holds Codex's experiment, written against `4ab3e652`. `pell.patch` changes the A* search in `route.zig`: it used to add the straight and diagonal weights and compare them as doubles through `value()`, and now uses one `u64` key, K = Q·straight + P·diagonal, with P² − 2Q² = −1. That key orders costs exactly. `Proof.md` proves this for maps up to 2²⁰ cells and weights 1 to 1,000. `bounds.py` checks the bounds, and `README.md` has the figures: 12.6% less search time on a stress mix, the same paths and expansions in all 18 runs, identical checksums in 9 live runs, and no whole-game gain (routes were 1.2 ms of 3.1 s of ticks). Why land it: integer ordering cannot differ between machines the way floating point can, which matters for replays or multiplayer, and the search gets a little faster. `route.zig` had not changed since `4ab3e652` on 2026-12-15 18:45 UTC, and the patch applied cleanly then.
 - Rebase the patch onto `dev`. If grok-30, or anything after it, added a weight or a cost term, redo the proof's bounds for it.
@@ -380,7 +380,7 @@ Suits: Grok Build
 Handoff file: `docs/handoffs/zig-park-sim.md`. Item 3 of `docs/perf/zig-todo.md` (the per-guest loops in `park_sim.gd` that answer the kernels' "ask" bits: the kernel does the work and stops returning the bit; Matt, 2026-12-15 20:37 UTC: yes again). The tick spikes are item-20. Same rules as pool-5. Coordinator review from the diffs.
 
 ### item-21 · static scenery and terrain drawn straight by the renderer
-State: waiting on item-33 (`terrain.gd`, `park_visuals.gd`)
+State: open
 Needs: gpu
 
 Matt, 2026-12-15 20:37 UTC: yes. Handoff file: `docs/handoffs/direct-instances.md`. pool-1's scene tree ranking in `docs/perf/zig-todo.md` ("Where to try reducing nodes") found that ParkVisuals holds 366 mesh nodes and the terrain 36. Draw those static chunks as `RenderingServer` instances instead of `MeshInstance3D` and `MultiMeshInstance3D` nodes. Keep:
@@ -403,13 +403,13 @@ Matt, 2026-12-15 20:37 UTC: yes. A one-commit fix: no handoff needed, the commit
 `--framecost` before and after. `TICKS` identical. Run the driving, seating and bus tests (`-k 'drive|seat|bus'`) and the quick tier.
 
 ### item-23 · litter and untidy ground in Zig
-State: waiting on item-33 (`park_map.gd`, `map.zig`)
+State: waiting on item-40 (`map.zig`; `park_map.gd` is free)
 Suits: Grok Build
 
 Matt, 2026-12-15 20:37 UTC: yes. Handoff file: `docs/handoffs/zig-litter.md`. Item 6 of `docs/perf/zig-todo.md`. Port `litter_near` and `untidy_at`, about 0.09 ms a frame together and mostly called by guest thinking, and the litter bookkeeping in `park_map.gd` and `grounds.gd`, into the native map. pool-5 reads them, so agree the order through `ACTIVE.md`. A pure port: `TICKS` identical, and `--framecost` before and after. Coordinator review from the diffs.
 
 ### pool-7 · movement duplicates
-State: waiting on item-33 (`drive.gd`)
+State: open
 
 Handoff file: `docs/handoffs/movement-duplicates.md`. The duplicates listed in `docs/concepts/movement.md` item 9 (`Drive.settle` against `Animals.freeBody`, `SIDE_MOST` twice, and the rest of that list): one implementation each, without losing behavior (`docs/principles.md` principle 7). `TICKS` identical where it is a pure merge, otherwise before and after lines. Coordinator review from the diffs.
 

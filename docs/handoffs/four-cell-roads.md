@@ -1,10 +1,13 @@
 # Roads four cells wide
 
-Status: open
+Status: done
 
 Grok Build@dellpc · item-33 · 2026-12-15
 
 ## Done
+
+- `f97ac542` lays the four-cell piece, the version-10 loader, the lane inset and the pictures' code.
+- `0c282723` records MapKernel 12 in `docs/native.md` and `docs/orientation.md`, and the test runs from after the rebase.
 
 A new road is a piece four cells square (`ParkMap.ROAD_WIDTH`). Offsets from the dragged cell are -1, 0, 1 and 2. The dragged cell is the south or east cell of the pair that shares the center line (lower z is south, lower x is east), and the line is drawn on the edge between offsets 0 and 1. Each lane is two whole cells, 4 m.
 
@@ -71,6 +74,7 @@ The checksum moves because vehicles drive on wider roads, so paths and times cha
 - Integer division in GDScript is `/`. `//` does not parse.
 - Version 5 and 6 comments in the save code stay as history.
 - `assets/parks/` is not edited. The showcase file stays version 9 and widens on load. The browser zip was not rebuilt.
+- When this item ended, item-34, item-21, item-43, item-44 and pool-7 were set to open. item-36, pool-8 and item-23 still need files item-40 claims (`map.zig`, `route.zig`, `movement.md`), so they wait on item-40 instead of item-33.
 
 ## Tests
 
@@ -87,7 +91,7 @@ Logs are under `/home/mja/.cache/dinopark-agents/tmp/grok/dinopark-tests/`. Two 
 
 After rebasing onto `5a256c1c` and rebuilding ReleaseFast (`AnimalKernel` 13, `GuestKernel` 6, `MapKernel` 12), the same two commands passed again: quick tier 18 of 18 in 1 min 45 s (`run.4JkQ5X`), and the named tests 12 of 12 in 2 min 22 s (`run.K0jMr9`). `nativeshow` matched the mesh.
 
-The full suite runs on that tree and is recorded in the commit that ends the item.
+`flock ~/.cache/dinopark-agents/suite.lock tools/test/run_all.sh -j 4` on `0c282723` (then fast-forwarded, no code change): 127 of 127 passed in 10 min 11 s. Log `run.EXpVrv`. The slowest were `threadguests` 119 s, `nativetest` 110 s, `vehiclebody` 104 s, `nativeshow` 87 s and `threadreserve` 84 s.
 
 ## Left
 
@@ -96,7 +100,7 @@ The full suite runs on that tree and is recorded in the commit that ends the ite
 3. `scripts/ui/hud.gd` still says "A two-lane road, three tiles wide." The Road tool hint in `build_tool.gd` already says four tiles. The Ask Dave claim had that file when this item started, so the sentence was left.
 4. `scripts/exhibit.gd` line 223 still says a road is three cells wide. The count itself is every road cell once buses run, and `track_mid` once a tour exists. The file was unclaimed. It was left so this item stayed inside its claim.
 5. `docs/concepts/movement.md` still describes three-cell roads and three-cell bridges. Item-40 claims that file (`dinosaur-navigation.md`). `docs/native.md`, `docs/orientation.md` and `docs/perf/map.md` say MapKernel 12.
-6. MapKernel is 12 after this item. Item-36's walls note says the unpushed try used 12, so the next bump is 13. Item-36 also lists `map.zig` and `movement.md`, and item-40 claims both. pool-8 lists `route.zig`, which item-40 also claims. This item did not edit `route.zig`.
-7. `--seats=doors` in `scripts/guest_tests.gd` looks for a north-south road core with no road two cells to either side. A four-cell road has no such cell, so the probe falls back to `LANDING + (0, 13)`. Item-37 claims `guest_tests.gd`.
+6. MapKernel is 12. Item-36's walls note says the unpushed try used 12, so the next bump is 13. Item-36, pool-8 and item-23 now wait on item-40, which claims `map.zig`, `route.zig` and `movement.md`. This item did not edit `route.zig`. Item-40's claim also names `docs/native.md` for AnimalKernel. The MapKernel row there is 12. The AnimalKernel row was already 13 and was not changed.
+7. `--seats=doors` in `scripts/guest_tests.gd` looks for a north-south road core with no road two cells to either side. A four-cell road has no such cell, so the probe falls back to `LANDING + (0, 13)`. Item-37 is done and that file is unclaimed. It was left because the probe is a picture hook, not the road.
 8. The browser build still has the old save version. Rebuild it with `tools/web/build.sh` when the desktop release goes out. This item did not run that script.
 9. `docs/handoffs/vehicle-people-buildings.md` still describes the three-cell measurements from before this item. Item-36 and item-37 carry that file.
