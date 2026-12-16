@@ -7,11 +7,11 @@
 # Backlog in docs/handoffs/assignments.md there. When an agent is idle (no run
 # going, no line of its name in docs/handoffs/ACTIVE.md, a clean clone) and the
 # Backlog has an item that is `State: open`, whose `Needs:` this machine has and
-# that this agent has not been started on before, it starts the agent headless
+# that this agent has started fewer than three times, it starts the agent headless
 # in its clone, with a prompt naming the agent and the item (items whose
 # `Suits:` names the agent's kind first). The agent claims the item, pushes as
 # it goes and sets it `done` (or `blocked`). One run per agent at a time, never
-# twice for the same item, each run limited in time and logged. In one look two
+# more than one recovery of a claim left behind by a run. In one look two
 # agents are never started on the same item. The watcher itself only fetches:
 # it never changes a clone, commits or pushes.
 #
@@ -74,7 +74,8 @@
 #
 # Logs and state: ~/.local/state/dinopark-agents/ (watch.log, logs/<agent>-<id>-<time>.log,
 # <agent>.pid, <agent>.current = "item log start-time", <agent>.started, <agent>.tab,
-# <agent>.paused after a run failed within minutes), where
+# <agent>.paused after a run failed within minutes, <agent>.resume for a
+# pending or attempted recovery of an unfinished claim), where
 # <agent> is the entry in DINOPARK_AGENTS_ONLY (codex, grok, codex-2). Stop the
 # watcher with `systemctl --user stop dinopark-agents`: a run already going
 # carries on (stop it with `kill $(cat ~/.local/state/dinopark-agents/codex.pid)`).
@@ -199,8 +200,15 @@ needs_met() {
 	return 0
 }
 
-# The item an agent should take now, from the Backlog text in $1: the first
-# open item it can do and has not been started on (nor given to another agent
+# Count the existing one-ID-per-line history, including recovery runs.
+at_limit() {
+	local count
+	count=$(grep -cxF -- "$2" "$STATE/$1.started" 2>/dev/null)
+	(( count >= 3 ))
+}
+
+# The item an agent should take now, from the Backlog text in $2: the first
+# open item it can do below its start limit (and not given to another agent
 # in this look, $TAKEN), those whose Suits names its kind first, then those
 # with no Suits, then the rest. Prints "id<TAB>title", or nothing.
 pick() {
@@ -211,7 +219,7 @@ pick() {
 		[ -n "$id" ] || continue
 		case $state in open|open[!a-zA-Z]*) ;; *) continue ;; esac
 		needs_met "$needs" || continue
-		grep -qxF -- "$id" "$STATE/$agent.started" 2>/dev/null && continue
+		at_limit "$agent" "$id" && continue
 		case " $TAKEN " in *" $id "*) continue ;; esac
 		if [ "$suits" = "-" ]; then
 			[ -z "$second" ] && second="$id	$title"
@@ -241,6 +249,12 @@ running() {
 prompt_for() {
 	local agent=$1 id=$2 title=$3 clone=$4 name
 	name=$(name_of "$agent")
+	if [ "${5:-}" = resume ]; then
+		cat <<PROMPT
+You are $name, running unattended in your own clone ($clone) on $HOST. Nobody can answer questions. Read AGENTS.md and follow it. Your last run ended without closing $id ("$title") on dev. Resume that claim only. Check the latest dev, your local work and handoff first. Preserve unfinished edits. If the claim is no longer yours, stop. Otherwise finish the item or release it according to docs/handoffs/assignments.md. Sign everything as $name and end every commit with \`Agent: $name\`. Push each working stage and your final handoff, State and claim removal. Never leave the item claimed. Then stop.
+PROMPT
+		return
+	fi
 	cat <<PROMPT
 You are $name: an agent started unattended by tools/agents/watch.sh on $HOST, in your own clone ($clone). Sign everything with that name: your line in docs/handoffs/ACTIVE.md, the Backlog item's State line, your handoff, and the last line of every commit (\`Agent: $name\`). Nobody is watching this run and nobody can answer a question, so never ask one. Read AGENTS.md and follow it: it points you to CLAUDE.md and to the Backlog in docs/handoffs/assignments.md. Take Backlog item $id ("$title"): it is open on dev and needs only what this machine has ($CAN). Do it as "How work reaches you", "Unattended runs" and "Rules for every task" in that file say: claim it, push each working stage, and end with its State line set to done (or blocked, with the reason) and pushed. If it turns out you cannot take it (someone claimed it first, or what it waits on is still claimed), set it as those rules say and take the first other open item you can do, or stop if there is none. Do one item, then stop: the watcher starts you on the next.
 PROMPT
@@ -308,7 +322,7 @@ start_run() {
 	# tab, when it has one), its exit status at the end.
 	local run="$STATE/logs/$agent-$id-$when.dinopark-agent-run"
 	mkdir -p "$STATE/logs"
-	prompt_for "$agent" "$id" "$title" "$clone" > "$pf"
+	prompt_for "$agent" "$id" "$title" "$clone" "${5:-}" > "$pf"
 	local cmd
 	case $(kind_of "$agent") in
 		codex) cmd="exec \"\$BIN\" exec $CODEX_FLAGS -C \"\$CLONE\" -o \"\$OUT.last\" \"\$(cat \"\$PROMPT\")\"" ;;
@@ -401,6 +415,9 @@ RUN
 		where="in the background"
 	fi
 	echo "$id" >> "$STATE/$agent.started"
+	if [ "${5:-}" = resume ]; then
+		echo "tried $id" > "$STATE/$agent.resume"
+	fi
 	echo "$id $out $(date +%s)" > "$STATE/$agent.current"
 	log "$(name_of "$agent"): started on item $id ($title) $where (pid $(cat "$STATE/$agent.pid" 2>/dev/null), log $out)"
 	notify "$(name_of "$agent") started item $id $where"
@@ -432,10 +449,30 @@ look() {
 	fi
 	local text
 	text=$(git -C "$clone" show "origin/dev:$ASSIGN" 2>/dev/null) || { say_once "$agent" "no $ASSIGN on dev"; return; }
+	# The agent may have taken a different item after a race. Match the
+	# exact signed owner on dev, including the number on a second clone.
+	local owned title resume="" previous="" id
+	owned=$(printf '%s\n' "$text" | backlog | awk -F '\t' -v owner="$name" '
+		$4 ~ /^claimed / { split($4, a, " · "); if (a[2] == owner) { print $1 "\t" $5; exit } }')
+	id=${owned%%	*}
+	title=${owned#*	}
+	if [ -f "$STATE/$agent.resume" ]; then
+		read -r resume previous < "$STATE/$agent.resume"
+		if [ "$previous" != "$id" ]; then
+			rm -f "${STATE:?}/${agent:?}.resume"
+			resume=""
+		fi
+	fi
 	# A run that ended since the last look: say how it left its item.
 	if [ -f "$STATE/$agent.current" ]; then
 		local ended_id ended_log ended_at how last
-		read -r ended_id ended_log ended_at < "$STATE/$agent.current"
+		read -r ended_id ended_log < "$STATE/$agent.current"
+		ended_at=${ended_log##* }
+		ended_log=${ended_log% *}
+		if [ -n "$id" ] && [ -z "$resume" ]; then
+			resume=pending
+			echo "$resume $id" > "$STATE/$agent.resume"
+		fi
 		rm -f "${STATE:?}/${agent:?}.current"
 		last=$(tail -n 1 "$ended_log" 2>/dev/null)
 		how="item $ended_id ended: on dev it is $(state_of "$ended_id" "$text")"
@@ -444,14 +481,29 @@ look() {
 		# A run that failed within minutes (the program not signed in, a bad
 		# flag) would fail the same way on every item: stop starting this agent
 		# until --retry.
-		if [ -n "${ended_at:-}" ] && [ $(( $(date +%s) - ended_at )) -lt 600 ] && printf '%s' "$last" | grep -q 'exit [1-9]'; then
+		if [[ $ended_at =~ ^[0-9]+$ ]] && [ $(( $(date +%s) - ended_at )) -lt 600 ] && printf '%s' "$last" | grep -q 'exit [1-9]'; then
 			echo "$ended_id" > "$STATE/$agent.paused"
 			log "$name: paused: the run on $ended_id failed within minutes ($last); see its log, then tools/agents/watch.sh --retry $agent"
 			notify "$name paused after a quick failure on $ended_id"
 		fi
 	fi
+	if [ "$resume" = tried ] || { [ -n "$resume" ] && at_limit "$agent" "$id"; }; then
+		say_once "$agent" "WARNING: $id still claimed after recovery or start limit; review and release it"
+		return
+	fi
 	if [ -f "$STATE/$agent.paused" ]; then
 		say_once "$agent" "paused since a quick failure on $(cat "$STATE/$agent.paused"): tools/agents/watch.sh --retry $agent starts it again"
+		return
+	fi
+	if ! command -v "$(bin_of "$agent")" >/dev/null 2>&1; then
+		say_once "$agent" "'$(bin_of "$agent")' is not on PATH: not starting"
+		return
+	fi
+	if [ "$resume" = pending ]; then
+		# Only the same watcher run's unfinished work can resume in a
+		# dirty clone. No cleanup or checkout before the agent sees it.
+		TAKEN="$TAKEN $id"
+		start_run "$agent" "$id" "$title" "$clone" resume
 		return
 	fi
 	local claims old
@@ -465,11 +517,7 @@ look() {
 		say_once "$agent" "$clone has uncommitted changes: not starting (look at them, commit or clean them)"
 		return
 	fi
-	if ! command -v "$(bin_of "$agent")" >/dev/null 2>&1; then
-		say_once "$agent" "'$(bin_of "$agent")' is not on PATH: not starting"
-		return
-	fi
-	local item id title
+	local item
 	item=$(pick "$agent" "$text")
 	if [ -z "$item" ]; then
 		say_once "$agent" "no open item it can do (has: $CAN): idle"
@@ -541,6 +589,7 @@ check() {
 		fi
 		local pid
 		if pid=$(running "$agent"); then echo "  running: pid $pid ($(cut -d' ' -f1,2 "$STATE/$agent.current" 2>/dev/null))"; fi
+		[ -f "$STATE/$agent.resume" ] && echo "  claim recovery: $(cat "$STATE/$agent.resume")"
 		[ -f "$STATE/$agent.paused" ] && echo "  PAUSED after a quick failure on $(cat "$STATE/$agent.paused") (--retry $agent)"
 	done
 	echo
@@ -656,6 +705,10 @@ case ${1:-} in
 		agent=${2:-}; [ -n "$(name_of "$agent" 2>/dev/null)" ] || { echo "--retry <agent> (one of: $ONLY)"; exit 2; }
 		rm -f "${STATE:?}/${agent:?}.paused" "${STATE:?}/${agent:?}.said"
 		last=$(tail -n 1 "$STATE/$agent.started" 2>/dev/null)
+		# Only an explicit retry can grant a second recovery.
+		if [ -n "$last" ] && grep -qxF "tried $last" "$STATE/$agent.resume" 2>/dev/null; then
+			echo "pending $last" > "$STATE/$agent.resume"
+		fi
 		[ -n "$last" ] && sed -i "\$d" "$STATE/$agent.started" && log "$(name_of "$agent"): item $last may start again" ;;
 	--check) check ;;
 	--once) look_all ;;

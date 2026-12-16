@@ -173,6 +173,8 @@ The status pane warns when a ranked item has conflicting owners, a claim is miss
 
 Matt asked about unresolved claims on 2026-12-16 UTC (item-45). The pane warns separately about two hours without a signed commit on dev and a missing live run on a host it can read. A watcher run can switch items, so the pane checks its agent name. It also flags owners on open or waiting items and open handoffs whose linked items are done or gone. Include the item ID in a handoff title so the pane can still identify it after the backlog entry goes away. Check the evidence before releasing a claim.
 
+The watcher counts starts in each agent's `.started` file. An open item can start up to three times per agent. If a watched run ends with a claim still in its name, `.resume` records one pending or attempted recovery. That run counts toward the three and can continue unfinished edits in its clone. A quick failure still pauses the agent until an explicit `tools/agents/watch.sh --retry AGENT`. A claim left after recovery gets a warning and needs review. Run `python3 tools/agents/test_watch.py` and `python3 tools/agents/test_claims.py` to check both tools in isolated repositories.
+
 To check a proposed claim locally, stage both handoff files and run `tools/agents/status.sh --check-claims`. It reads the Git index without fetching or contacting other hosts. Exit 0 means the lists agree, 1 reports conflicts and 2 means the check could not read the lists. Another agent can still push first. Rebase onto the latest `dev`, resolve any competing claims and confirm your push succeeded before editing code.
 
 Python tools run through `uv run --with ...`.
