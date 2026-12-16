@@ -153,7 +153,7 @@ Matt, 2026-12-16 01:07 UTC: "I would like to see prices have less impact on gues
 Measure on `--showcase` (several seeds, a few days each) at 1x, 2x and 3x the default ticket, before and after: guests a day, the rating, ticket income, and the share of "expensive" thoughts. Target: guests clearly fewer at 2x and 3x while the rating stays within a few tenths of a star. Check the starter economy on `--scratch` still meets its target (`CLAUDE.md`, Testing: Economy). Figures your choice, under Choices made, with Matt's words in `docs/concepts/guests.md`. Files: `scripts/entities/visitor.gd`, `scripts/park_sim.gd`, `scripts/game.gd` (the constants), `scripts/dave.gd` or `manager.gd` only for price text, the tests that pin these figures. `TICKS` shift (guest scores and arrivals change): before and after lines with why. Tests: import, quick tier, the guest and manager tests, the full suite. Coordinator review from the diffs (simulation). Handoff: `docs/handoffs/price-rating.md`.
 
 ### item-48 · a Licenses page under Credits, and a LICENSES file in every build
-State: open
+State: claimed 2026-12-15 · Codex@dellpc
 
 Matt, 2026-12-16 01:10 UTC, said yes to this: Godot needs no splash screen, but its MIT license asks that the game ship Godot's copyright and license text where a player can find it, with the notices of the libraries it bundles (FreeType, ENet and the rest). Add Credits to the title screen's menu (`docs/main-menu.md`) with a Licenses page, scrollable and in the interface's style. It holds:
 - Godot's notice and its third-party notices, generated from the engine at run time (`Engine.get_license_text()`, `get_copyright_info()`, `get_license_info()`), so they match the engine that ships.
