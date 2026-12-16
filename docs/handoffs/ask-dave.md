@@ -1,6 +1,6 @@
 # Ask Dave update · item-29
 
-Status: open
+Status: done
 
 ## Done
 
@@ -20,7 +20,7 @@ Status: open
 - `082b4c04` fixed a delayed side effect of asking about ticket prices and guests, found in a comparison over 4,000 ticks. Two subagents independently traced it to `ParkSim.report`. Dave now uses the same demand model with a temporary copy of the exhibit cards. He restores the visibility flags after the report.
 - Added Matt's 23:16 UTC request from `5f785948` to the end of the gray placeholder, using `Manager.NAME` in both places. The UI review subagent checked the typeface and layout. The existing font and window width fit the whole line.
 - `a4264d32` added Matt's 23:27 UTC request for funny replies when players test Dave's limits. The humor subagent contributed lines and the probes subagent paired tricky questions with similar park requests. Dave now answers requests for code, money, poetry and predictions, questions about the chatbot and other experiments in his own voice. He can tell seven dinosaur jokes and carry on after a reload.
-- The paired questions exposed missed requests for advice, loose animals, security staff and earning money. The reply to “Can you give me some advice?” now uses the current top item. Corrected the cleaning advice at its source to distinguish actual litter from estimated guest capacity and show what an extra hut adds. The hiring and building actions are unchanged.
+- `034ca2f7` fixed missed requests for advice, loose animals, security staff and earning money. The reply to “Can you give me some advice?” now uses the current top item. Corrected the cleaning advice at its source to distinguish actual litter from estimated guest capacity and show what an extra hut adds. The hiring and building actions are unchanged.
 - Added counts for lists, including filtered counts by species, and quantity quotes for eggs and buildings. Check the cash, free Hatchery slots, each item's cost, total upkeep and the whole bill, including a follow-up after the balance changes. The second review found cases with “more”, a second item, a condition before a list, and unnamed feeder types. All have regression checks.
 - The UI review found that a joke about a numbered animal could get an answer with buttons. Explicit quips about an animal number now end without any buttons. Dave also reminds the player to save before the joke about closing the game.
 
@@ -51,6 +51,8 @@ TICKS 4000 browsed=0 dead=0 died=0 habits=3376446283 staff=2,2,1,0,2,2,2,0,0,1 g
 ```
 
 With `--rng=2961`, the demo and the showcase also matched over 4,000 ticks each. For each park, the comparison used 669 development questions and 108 more questions about individual dinosaurs, guests and prices. Dave answered one every five frames. All 777 answers were nonempty in each run.
+
+Repeated the comparison with all five scripts and both model files from `034ca2f7`. The original game with no questions and the updated one with 445 questions still gave the two lines above. With `--rng=2961` each park also got three separate 777-question runs. One used the mixed set above. Another repeated 21 jokes and tests of Dave's limits. The third repeated 21 questions about counts, quantities, advice and prices. Each run matched the idle park, for seven matching comparisons and 5,107 questions in all.
 
 ## Choices made
 
@@ -91,6 +93,7 @@ With `--rng=2961`, the demo and the showcase also matched over 4,000 ticks each.
 - Checked every ordered pair of eight buildings and four species with two of the first item and three of the second. Tested $1 short, the exact amount and $1,234 left over. All 396 totals and balances matched, no tool or action was offered, and the checksum was unchanged.
 - Rebuilt the head again from the finished training code, in an empty directory with a copy of the original word table. All four scores and all 252,997 bytes of the head matched the version on `dev`.
 - On the final group changes all 18 quick tests passed, as did the 445 questions in an empty park, 2,566 catalog questions, 1,542 quantity questions, the custom mission, and 669 development questions in each of the four park states. No missing or invalid answers or changes to the checksums or custom files.
+- All 127 headless tests passed on `034ca2f7` after a clean Godot import. This includes 315 Ask Dave checks and 29 Manager checks. Godot matched the 445 Python predictions at 2.24 ms per question during the full run. No script errors appeared in the logs. UI checks used actual controls and font measurements in headless Godot.
 
 ## Ranked audit at intake
 
@@ -101,4 +104,4 @@ With `--rng=2961`, the demo and the showcase also matched over 4,000 ticks each.
 
 ## Left
 
-Finish integrated testing, including the longer comparisons on the new replies and the full suite.
+Item-29 is complete. Dave can still misread a question. The new independent set had four incorrect top intents out of 84. Keep those questions out of tuning.
