@@ -75,9 +75,9 @@ pub const Population = struct {
         try self.registry.writeTraffic(batch.traffic.itemsMut());
     }
 
-    /// Keep positions in handles in step with the authoritative rows. The saved
-    /// velocity is over the most recent whole tick, independent of frame rate.
-    pub fn sync(self: *Population, batch: *const GuestBatch) void {
+    /// Finish the tick once all movement and feeding jobs have joined. The
+    /// saved velocity is over the most recent tick, independent of frame rate.
+    pub fn sync(self: *Population, batch: *GuestBatch) !void {
         const reg = &self.registry;
         const k = &batch.kernel;
         for (k.live, 0..) |live, i| {
@@ -87,8 +87,16 @@ pub const Population = struct {
         }
         for (self.herd.kernel.d_live, 0..) |live, i| {
             if (live == 0) continue;
+            const h = reg.handle(.dinosaur, i) orelse return error.MissingDinosaur;
             const d = self.herd.kernel.dinoRow(i);
-            move(reg.get(reg.handle(.dinosaur, i).?).?, d.x, d.y, d.z);
+            // A carcass can feed several hunters in one tick. Release it only
+            // after the last bite or spoilage, using the normal teardown so
+            // targets are cleared before the row can be reused.
+            if (d.has(park.spatial.DEAD) and !d.has(park.spatial.CARRIED) and self.herd.plans[i].meat_kg == 0) {
+                if (!try self.remove(batch, h)) return error.MissingDinosaur;
+                continue;
+            }
+            move(reg.get(h).?, d.x, d.y, d.z);
         }
     }
 

@@ -88,7 +88,7 @@ pub const Simulation = struct {
             defer events.deinit();
             self.guest_routes += walks.continueWalks(&self.visitors, events.steps.items());
             self.dinosaur_stats.add(try behavior.step(&p.herd, tick, clock.TICK));
-            p.sync(&self.visitors);
+            try p.sync(&self.visitors);
         } else {
             // The original DPARK001 fixtures have only guest movement inputs.
             self.visitors.step(clock.TICK);

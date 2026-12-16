@@ -59,7 +59,7 @@ test "rows, handles, party links and traffic survive births and removals" {
     try p.validate(&batch);
     p.herd.kernel.dinoRow(dinosaur.index).z = 1.25;
     try t.expectError(error.DinosaurMismatch, p.validate(&batch));
-    p.sync(&batch);
+    try p.sync(&batch);
     try p.validate(&batch);
     try t.expect(try p.remove(&batch, lead));
     try t.expect(p.registry.get(member).?.leader == null);
@@ -84,6 +84,50 @@ test "rows, handles, party links and traffic survive births and removals" {
     try t.expectEqual(0, batch.traffic.len());
     try t.expect(try p.remove(&batch, staff));
     try t.expectError(error.InvalidEntityMotion, p.admit(&batch, .{ .x = std.math.inf(f64) }));
+    try p.validate(&batch);
+}
+
+test "eaten and spoiled dinosaur carcasses release both rows and all references" {
+    defer park.world.shutdown();
+    var batch = try setup();
+    defer batch.deinit();
+    var p = Population{ .registry = Registry.init(t.allocator), .herd = try dinos.DinoBatch.empty(&.{}) };
+    defer p.deinit();
+
+    const reg = &p.registry;
+    const k = p.herd.kernel;
+    var dead = dinos.defaultRow();
+    dead.flags = park.spatial.DEAD;
+    dead.state = 10;
+    const spoiled = try p.hatch(dead, .{ .meat_kg = 24, .dead_s = 359.95 });
+    dead.number = 1;
+    const eaten = try p.hatch(dead, .{ .meat_kg = 2 });
+    dead.number = 2;
+    const fresh = try p.hatch(dead, .{ .meat_kg = 20 });
+    const visitor = try p.admit(&batch, .{});
+    reg.get(visitor).?.target = spoiled;
+    var hunter = dinos.defaultRow();
+    hunter.number = 3;
+    hunter.skip = @floatFromInt(eaten.index);
+    const live = try p.hatch(hunter, .{});
+    try p.sync(&batch);
+    try t.expectEqual(4, reg.count(.dinosaur));
+
+    @import("hunting.zig").spoil(&p.herd.plans[spoiled.index], 0.1, k.tune.Game_DAY_LENGTH);
+    p.herd.plans[eaten.index].meat_kg = 0;
+    try p.sync(&batch);
+    try t.expectEqual(2, reg.count(.dinosaur));
+    try t.expectEqual(2, k.dinos.used);
+    try t.expect(!reg.contains(spoiled) and !reg.contains(eaten));
+    try t.expect(reg.contains(fresh) and reg.contains(live));
+    try t.expect(reg.get(visitor).?.target == null);
+    try t.expectEqual(-1, k.dinoRow(live.index).skip);
+    const first = try p.hatch(dinos.defaultRow(), .{});
+    const second = try p.hatch(dinos.defaultRow(), .{});
+    try t.expectEqual(spoiled.index, first.index);
+    try t.expectEqual(eaten.index, second.index);
+    try t.expect(!try p.remove(&batch, spoiled));
+    try t.expect(!try p.remove(&batch, eaten));
     try p.validate(&batch);
 }
 
