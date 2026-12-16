@@ -79,7 +79,7 @@ The `finance` report shows projected end-of-day charges, current activity, lifet
 
 ## Follow visitors
 
-The [larger example](examples/attractions.json) builds a park on the same fresh island as the first example. It includes nine dinosaurs, a $100,000 sandbox grant, a resort and a maintenance workshop, two ponds, shops, a museum, raised viewing areas and a safari circuit. Allow time for word of mouth and arrivals. The first entrance opens before the first family is due.
+The [larger example](examples/attractions.json) builds a park on the same fresh island as the first example. A $100,000 sandbox grant helps pay for nine dinosaurs, a resort, a maintenance workshop, two ponds, shops, a museum, raised viewing areas and a safari circuit. Allow time for word of mouth and arrivals. The first entrance opens before the first family is due.
 
 ```bash
 engine/run.sh commands island.save engine/examples/attractions.json 7405 --save busy.save > visits.jsonl
@@ -316,7 +316,7 @@ engine/run.sh catalog content.dp species deinonychus
 engine/run.sh catalog default tech engineering
 ```
 
-Row lookups accept `species`, `building`, `site`, `paleo`, `tech`, `objective` or `rule` and an exact ID. Use a separate file ending in `.json` to check edited values. Refresh the checked-in file after changes to `scripts/game.gd` with `python3 -B engine/data/export.py`. Run `python3 -B engine/data/test_export.py` and `engine/resources.sh --check` to test extraction and compare the embedded, file and packed catalogs. Python is only used for development.
+Row lookups accept `species`, `building`, `site`, `paleo`, `tech`, `objective` or `rule` and an exact ID. Use a separate file ending in `.json` to check edited values. Run `python3 -B engine/data/export.py` after changing the shipping catalog, staffing, arrival, wildlife, season or weather constants or dinosaur rigs. This refreshes both `game.json` and [the generated simulation rules](data/rules.zig). Run `python3 -B engine/data/test_export.py` and `engine/resources.sh --check` to test extraction and compare the embedded, file and packed catalogs. Python is only used for development.
 
 ## Edit a running park
 

@@ -2,6 +2,7 @@
 //! room, and its needs, spending money and looks are rolled at admission.
 //! No generator state or half-admitted party has to go into a save.
 const std = @import("std");
+const rules = @import("data/rules.zig");
 const park = @import("park");
 const g = park.guests;
 const Rng = park.rng.Rng;
@@ -294,7 +295,7 @@ const Animal = struct {
     }
 };
 
-const extra_draw = 0.7;
+const extra_draw = rules.extra_draw;
 
 fn countExhibits(data: *const Data, herd: *const dinos.DinoBatch, result: *Demand) void {
     if (herd.slots == 0) return;
@@ -351,7 +352,7 @@ fn countExhibits(data: *const Data, herd: *const dinos.DinoBatch, result: *Deman
         if (i - first >= data.species[a.species].social[1]) share *= extra_draw;
         base += a.value * share;
     }
-    result.attraction = base * (1 + 0.15 * @as(f64, @floatFromInt(result.species -| 1)));
+    result.attraction = base * (1 + rules.variety_bonus * @as(f64, @floatFromInt(result.species -| 1)));
 }
 
 /// ParkSim.report without campaigns, storms or scored exhibit cards. The
@@ -359,13 +360,13 @@ fn countExhibits(data: *const Data, herd: *const dinos.DinoBatch, result: *Deman
 pub fn demand(data: *const Data, prices: *const Prices, herd: *const dinos.DinoBatch, gates: u8, rating: ?f64) Demand {
     var result: Demand = .{};
     countExhibits(data, herd, &result);
-    const plain = 1.5 + result.attraction * 1.4;
-    const eased = if (plain <= 200) plain else 200 + 250 * @log(1 + (plain - 200) / 250);
+    const plain = rules.base_cap + result.attraction * rules.cap_per_wow;
+    const eased = if (plain <= rules.ease_from) plain else rules.ease_from + rules.ease_span * @log(1 + (plain - rules.ease_from) / rules.ease_span);
     const entrances: f64 = @floatFromInt(gates);
     const reviews = if (rating) |score| 0.4 + std.math.clamp(score, 0, 1) else 0.8;
     result.price_factor = std.math.clamp(1.6 - prices.mean() / (data.settings.fee_anchor * 1.3), 0.1, 1.3);
     result.cap = @intFromFloat(eased * entrances);
-    result.rate = (0.004 + result.attraction * 0.005) * (eased / plain) * entrances * reviews * result.price_factor;
+    result.rate = (rules.base_rate + result.attraction * rules.rate_per_wow) * (eased / plain) * entrances * reviews * result.price_factor;
     return result;
 }
 

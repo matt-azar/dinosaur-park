@@ -64,6 +64,15 @@ class ExportTest(unittest.TestCase):
             with self.subTest(key=key), self.assertRaisesRegex(ValueError, f"missing constants: {key}"):
                 export.catalog(SOURCE.replace(f"const {key}", f"const OLD_{key}"))
 
+    def test_check_reports_stale_simulation_rules(self):
+        with patch.object(export, "RULES") as output, patch("sys.argv", ["export.py", "--check"]):
+            output.exists.return_value = True
+            output.read_bytes.return_value = b"old rules"
+            with patch("sys.stderr", new_callable=io.StringIO) as stderr, self.assertRaises(SystemExit):
+                export.main()
+            self.assertIn("stale rules.zig", stderr.getvalue())
+            output.write_bytes.assert_not_called()
+
     def test_check_reports_drift_without_writing(self):
         with patch.object(export, "OUTPUT") as output, patch("sys.argv", ["export.py", "--check"]):
             output.exists.return_value = True

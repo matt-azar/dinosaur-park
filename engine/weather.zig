@@ -2,9 +2,11 @@
 //! scripts/events.gd. Rebuild just this year's forecast from a separate
 //! random stream so pause, seek and reload need no saved weather state.
 const std = @import("std");
+const rules = @import("data/rules.zig");
 const park = @import("park");
 const HZ = @import("clock.zig").HZ;
-const days = 24;
+const days: comptime_int = @intFromFloat(rules.days);
+const half = @divExact(days, 2);
 
 pub const Kind = enum {
     clear,
@@ -61,7 +63,7 @@ fn swing(day: f64) f64 {
 /// meaningful by adding growth to the existing clock, including after load.
 pub fn growthRate(tick: u64, day_ticks: u64) f64 {
     const date = @as(f64, @floatFromInt(tick % (days * day_ticks))) / @as(f64, @floatFromInt(day_ticks));
-    return 1 + 0.6 * swing(date);
+    return 1 + rules.swing * swing(date);
 }
 
 const Rain = struct {
@@ -72,11 +74,12 @@ const Rain = struct {
     fn roll(rng: *park.rng.Rng, start: f64, day: f64) Rain {
         const r = rng.float();
         const duration = rng.range(40, 70);
-        if (r < 0.5) return .{ .kind = .shower, .peak = rng.range(0.30, 0.45), .stop = start + duration };
-        if (r >= 0.87 and start + 1.5 * duration <= 12 * day) {
-            return .{ .kind = .severe, .peak = rng.range(0.90, 1.00), .stop = start + 1.5 * duration };
-        }
-        return .{ .kind = .storm, .peak = rng.range(0.60, 0.80), .stop = start + duration };
+        const peak = if (r < 0.5) rng.range(0.30, 0.45) else if (r >= 0.87 and start + 1.5 * duration <= half * day)
+            rng.range(0.90, 1.00)
+        else
+            rng.range(0.60, 0.80);
+        const kind: Kind = if (peak < rules.shower_max) .shower else if (peak >= rules.severe_min) .severe else .storm;
+        return .{ .kind = kind, .peak = peak, .stop = start + if (kind == .severe) 1.5 * duration else duration };
     }
 };
 
@@ -87,9 +90,9 @@ pub fn at(seed: u64, tick: u64, alpha: f64, day_ticks: u64) State {
     const date = tick % year_ticks / day_ticks;
     const season = swing(now / day);
     var state = State{
-        .wet = date < 12,
-        .day = @intCast(date % 12 + 1),
-        .rate = @floatCast(1 + 0.6 * season),
+        .wet = date < half,
+        .day = @intCast(date % half + 1),
+        .rate = @floatCast(1 + rules.swing * season),
         .dryness = @floatCast(@max(0, -season)),
     };
     var rng = park.rng.at(seed, tick / year_ticks, 0, 0x77656174686572);
@@ -104,8 +107,9 @@ pub fn at(seed: u64, tick: u64, alpha: f64, day_ticks: u64) State {
             const rain_day = @floor(end / day);
             // Reserve a fair day at either end of the year so the gap
             // between storms also holds across independent forecasts.
-            const allowed = start >= day and rain_day < days - 1 and rain_day - last_rain_day > 2;
-            if (allowed and rng.float() < 0.3 * (1 + 0.6 * swing(start / day))) {
+            const allowed = start >= (rules.first_storm_day - 1) * day and rain_day < days - 1 and
+                rain_day - last_rain_day > rules.storm_gap_days;
+            if (allowed and rng.float() < rules.storm_chance * (1 + rules.swing * swing(start / day))) {
                 const rain = Rain.roll(&rng, end, day);
                 if (rain.stop + 18 <= days * day) {
                     last_rain_day = rain_day;
@@ -134,7 +138,7 @@ pub fn at(seed: u64, tick: u64, alpha: f64, day_ticks: u64) State {
         }
         const clear = end;
         end += rng.range(160, 400);
-        cloudy = rng.float() < 0.65 + 0.2 * swing(clear / day);
+        cloudy = rng.float() < rules.cloudy_chance + rules.cloudy_swing * swing(clear / day);
     }
     state.cloud = @floatCast(@min(@max(0, 1 - (now - last_cloud) / 10), (days * day - now) / 10));
     return state;

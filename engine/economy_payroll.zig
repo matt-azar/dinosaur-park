@@ -2,14 +2,25 @@
 //! shifts share a post, a wage and a bed. People paid a fixed salary by
 //! a venue do not draw from the park's staff accommodation.
 const std = @import("std");
+const rules = @import("data/rules.zig");
 const catalog = @import("catalog.zig");
 const records = @import("building_records.zig");
 const Kind = @import("data/building.zig").Kind;
 const Data = catalog.Data;
 
-pub const lodge_rent = 20;
-pub const staff_per_room = 2;
-pub const commute_cost = 150;
+pub const lodge_rent = rules.lodge_rent;
+pub const staff_per_room = rules.staff_per_room;
+pub const commute_cost = rules.commute_cost;
+
+// Keep role tags stable in saves. A missing or new shipping role must
+// be reconciled here even if the order in Staff changes.
+const staffing = blk: {
+    var table: std.enums.EnumArray(Role, rules.Post) = undefined;
+    if (@typeInfo(@TypeOf(rules.posts)).@"struct".field_names.len != std.enums.values(Role).len)
+        @compileError("Update the saved staff roles to match Staff.CREW and Staff.WALKERS");
+    for (std.enums.values(Role)) |role| table.set(role, @field(rules.posts, @tagName(role)));
+    break :blk table;
+};
 
 /// Employment categories in the Staff window, in CREW and WALKERS order.
 /// A security post, for example, supplies two guards and a cart driver.
@@ -33,23 +44,15 @@ pub const Role = enum(u8) {
     }
 
     pub fn crewSize(role: Role) u32 {
-        return switch (role) {
-            .security => 3,
-            .tour, .hq, .lab => 1,
-            else => 2,
-        };
+        return staffing.get(role).count;
     }
 
     pub fn permanent(role: Role) bool {
-        return role == .hq or role == .lab;
+        return staffing.get(role).permanent;
     }
 
     pub fn wage(role: Role, data: *const Data) u32 {
-        switch (role) {
-            .tour => return 120,
-            .lab => return 300,
-            else => {},
-        }
+        if (staffing.get(role).wage) |rate| return rate;
         const size = role.crewSize();
         for (data.buildings) |*b| {
             if (fromKind(b.kind) == role) return (b.salaries + size / 2) / size;
@@ -99,7 +102,7 @@ pub fn estimateWith(data: *const Data, rows: []const records.Entry, tick: u64, a
         if (b.kind == .entrance) entrance = true;
         if (Role.fromKind(b.kind)) |role| {
             const available = bill.capacity.getPtr(role);
-            if (role == .lab) available.* = 1 else available.* += role.crewSize();
+            if (staffing.get(role).unique) available.* = role.crewSize() else available.* += role.crewSize();
         } else {
             bill.fixed_salaries += b.salaries;
         }

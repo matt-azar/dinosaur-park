@@ -151,6 +151,8 @@ The [footing check](../engine/model_contacts.zig) measures the vertical gap unde
 
 [The exporter](../engine/data/export.py) reads the declared park settings and game tables in `scripts/game.gd`. It evaluates only the supported literals, vector and color constructors, arithmetic and mode flags. The generated JSON preserves the research and building order. It records vectors as numeric arrays, keyed records as ordered rows with IDs, and dig-site weights as species IDs and weights. The checked-in JSON lets Zig build and run independently.
 
+The same export generates [rules.zig](../engine/data/rules.zig) from Staff, Wildlife, ParkSim, DinoModel, Events, Season and the 12 shipped GLB rigs. This covers crew sizes and wage overrides, lodging and travel charges, visitor demand, lifespans, body dimensions, hunting timers and weather constants. Model measurements use the body and thigh rest positions. The payroll table matches saved roles by name. Run `python3 -B engine/data/export.py --check` to catch drift in either file.
+
 [Catalog](../engine/catalog.zig) owns the parsed tables and their strings. It validates dimensions, prices, biological ranges, modes, services, inventory, garage extents and dependencies before exposing them. For example, a study needs a reachable source of fossils as well as its explicit prerequisites. The CLI can open the embedded data, a file ending in `.json` or the `engine/data/game.json` entry in a pack. A SHA-256 digest identifies the exact source document. Loading definitions does not by itself run research, missions or story scripts.
 
 ## Live landscape editing

@@ -9,7 +9,7 @@ const entities = @import("entities.zig");
 const HZ = @import("clock.zig").HZ;
 const never = std.math.maxInt(u64);
 pub const patience_ticks: u64 = 120 * HZ;
-const guards_on_foot = 2;
+const guards_on_foot = @import("data/rules.zig").guards_on_foot;
 
 pub const Post = struct {
     lot: u32,

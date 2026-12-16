@@ -1,6 +1,7 @@
 //! Release a hatchling into an exhibit. Both the incubation preview and
 //! release use the current map, including changes made while an egg grew.
 const std = @import("std");
+const rules = @import("data/rules.zig");
 const park = @import("park");
 const catalog = @import("catalog.zig");
 const dinos = @import("dinos.zig");
@@ -21,21 +22,8 @@ pub fn speciesIndex(data: *const Data, id: []const u8) !usize {
 // values as park_dinos.gd so a new animal can be read exactly like an
 // imported one. Hip is the rest Y of thigh_L or thigh_hind_L in the GLB.
 // Life in days from Wildlife.ECO, body in meters from DinoModel.BODY.
-const Profile = struct { model: []const u8, life: [2]f64, hip: f32, body: [9]f64 };
-const profiles = [_]Profile{
-    .{ .model = "hadrosaur", .life = .{ 30, 40 }, .hip = 2.5121572, .body = .{ 3.6, 1.75, 1.15, 4.65, 0.6, 6.65, 0.9, 1.97, 1.75 } },
-    .{ .model = "raptor", .life = .{ 24, 32 }, .hip = 2.2117426, .body = .{ 2.1, 1.35, 1.5, 3.5, 3.85, 7.6, 0.95, 1.36, 1.67 } },
-    .{ .model = "thescelosaur", .life = .{ 16, 22 }, .hip = 1.2853963, .body = .{ 1.15, 0.75, 0.55, 1.9, 0.35, 2.35, 0.35, 0.68, 0.64 } },
-    .{ .model = "crocodilian", .life = .{ 40, 52 }, .hip = 1.5707508, .body = .{ 3.8, 1.55, 1.6, 5.35, 0.8, 7.05, 1.25, 2.54, 0.6 } },
-    .{ .model = "stegosaur", .life = .{ 30, 40 }, .hip = 1.9710697, .body = .{ 2.85, 1.35, 1, 4, 0.6, 5, 1.4, 1.63, 1.11 } },
-    .{ .model = "theropod", .life = .{ 30, 40 }, .hip = 2.089693, .body = .{ 2.1, 1.45, 0.9, 4.25, 0.65, 6.4, 1.4, 1.33, 1.94 } },
-    .{ .model = "ankylosaur", .life = .{ 32, 44 }, .hip = 1.6368802, .body = .{ 3.05, 1.25, 1.25, 3.8, 0.75, 3.95, 0.8, 1.87, 1.05 } },
-    .{ .model = "ceratopsian", .life = .{ 32, 44 }, .hip = 2.323236, .body = .{ 3.4, 1.7, 1.3, 5.4, 1.8, 3.85, 0.65, 1.57, 1.22 } },
-    .{ .model = "pterosaur", .life = .{ 30, 40 }, .hip = 1.8139862, .body = .{ 2.9, 1.2, 1.2, 4.5, 0.65, 1.05, 0.7, 1.46, 0.31 } },
-    .{ .model = "sauropod", .life = .{ 50, 64 }, .hip = 2.8232346, .body = .{ 5.75, 2.25, 1.4, 11.3, 1.2, 7.85, 1.1, 3.16, 1.93 } },
-    .{ .model = "spinosaur", .life = .{ 30, 40 }, .hip = 2.0580864, .body = .{ 3.1, 1.2, 1.25, 6.85, 0.75, 8.05, 1.1, 2.34, 1.79 } },
-    .{ .model = "tyrannosaur", .life = .{ 32, 42 }, .hip = 3.4832606, .body = .{ 3.45, 2.15, 1.85, 6.45, 0.9, 5.4, 0.95, 2.16, 1.82 } },
-};
+const Profile = rules.Profile;
+const profiles = rules.profiles;
 
 pub fn modelOf(growth: dinos.Growth) ?[]const u8 {
     for (&profiles) |*pr| if (std.mem.eql(f64, &pr.body, &growth.body)) return pr.model;
@@ -91,7 +79,7 @@ fn prepare(p: *Population, data: *const Data, req: Request) !Baby {
     const kinds = (1 << sp.KINDS) - 1;
     // Wildlife.CEILING counts living animals. Carcasses occupy space but
     // no longer take up a place, even while a hunter is feeding on one.
-    const limit = 1500;
+    const limit = rules.ceiling;
     if (k.index.count >= limit) {
         const reach = @as(f64, @floatFromInt(m.n)) * m.cellSize() * 2;
         if (k.countNear(at.x, at.z, reach, kinds, 0, sp.DEAD) >= limit) return error.AnimalLimit;

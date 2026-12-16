@@ -2,6 +2,7 @@
 //! Replay supplies recorded commands separately. Here each animal chooses
 //! its own way through the shared map and remembers it across ticks.
 const std = @import("std");
+const rules = @import("data/rules.zig");
 const park = @import("park");
 const dinos = @import("dinos.zig");
 const hunting = @import("hunting.zig");
@@ -399,8 +400,8 @@ const Routine = struct {
             }
             // Use Wildlife.CHASE and HUNT_REST in standalone parks too. A
             // stalk and the ensuing rush share one timer across new routes.
-            if (p.timer > 32) {
-                d.hunt_rest = 45;
+            if (p.timer > rules.chase) {
+                d.hunt_rest = rules.hunt_rest;
                 return pause(p, d, .idle, 0);
             }
         } else if (prey.canTouch(d, p)) {
