@@ -18,6 +18,8 @@ extends Node
 ##   - a raptor waits at the bank and gives up.
 ## Prints SWIMPREYTEST PASS.
 
+const SurveyRef := preload("res://scripts/water_survey_ref.gd")
+
 var main: Node
 var _frame := 0
 var _fails: Array[String] = []
@@ -131,6 +133,7 @@ func _survey() -> void:
 	var lx := Game.map_cells / 2
 	var croc := BuildTool.spawn_dino("deinosuchus", Vector2i(lx + 14, 30))
 	_home = Game.map.region_of(croc.cell())
+	_check(SurveyRef.new().compare(_home), "park water parents, order and shared cache match")
 	_check(croc.water_habitat.has_pool(croc), "the predators' exhibit has a pool to swim in")
 	for c: Vector2i in croc.water_habitat.parent:
 		_pool.append(c)
@@ -459,6 +462,7 @@ func _reserve_lake(lake: Vector2i) -> void:
 	croc.hunger = 0.6
 	croc.fish_balance = 10.0
 	var wh := croc.water_habitat
+	_check(SurveyRef.new().compare(map.region_of(bank), 5), "reserve water parents, order and shared cache match")
 	wh.survey(map.region_of(bank))
 	_check(wh.parent.has(lake), "the lake is a Deinosuchus's water in a reserve")
 	var far := lake

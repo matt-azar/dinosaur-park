@@ -14,6 +14,10 @@ extends Node
 ##    for step, and then into a fence it must not pass.
 ## 4. The index: `count_near` and `dinos_near` against a plain loop over every
 ##    animal, at many points and reaches, with and without filters.
+## 5. Water: compare the original survey, then fence its first bank edge
+##    and check that both the parent map and the cached keys are rebuilt.
+
+const SurveyRef := preload("res://scripts/water_survey_ref.gd")
 
 var _fails: Array[String] = []
 var _done := false
@@ -44,8 +48,30 @@ func _process(_delta: float) -> void:
 	_needs()
 	_walking()
 	_index()
+	_water()
 	print("ANIMALTEST PASS" if _fails.is_empty() else "ANIMALTEST FAIL: %s" % ", ".join(_fails))
 	get_tree().quit(0 if _fails.is_empty() else 1)
+
+
+func _water() -> void:
+	var map := Game.map
+	map.ensure_regions()
+	var ref := SurveyRef.new()
+	_check(ref.compare(map.region_largest, 5), "water survey parents, order or cache differ")
+	for cell: Vector2i in ref.parent:
+		var bank: Vector2i = ref.parent[cell]
+		var edge := map.edge_between(cell, bank)
+		if ref.parent.has(bank) or not map.can_place_fence(edge):
+			continue
+		# Keep both objects and their cached versions. Only the graph changes.
+		map.add_fences([edge])
+		var r := map.region_of(bank)
+		ref.survey(r)
+		ref.candidate.survey(r)
+		_check(ref.parent.get(cell, ParkMap.NO_CELL) != bank, "water survey kept the fenced bank")
+		_check(ref.matches_survey(), "water survey differs after fencing the bank")
+		return
+	_check(false, "no lake bank to fence")
 
 
 # --- Needs ---------------------------------------------------------------------
