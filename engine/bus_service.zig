@@ -83,9 +83,17 @@ fn resumeWalk(s: *Simulation, ride: Trip) !void {
     } else {
         const p = s.visits.party(ride.party) orelse return;
         graph.search(people.cell(s, p), .guest);
-        const target = p.goal;
-        const still_valid = target.lot == 0 or (s.buildings.get(target.lot) != null and ride.version == s.input.graph_version);
-        if (still_valid and graph.distance(target.cell) != null) {
+        // Visitor loads are refreshed later this tick. Resolve the door
+        // from the current site, including after unrelated map edits.
+        var target = p.goal;
+        if (target.lot != 0) {
+            target.cell = -1;
+            if (s.buildings.get(target.lot)) |e| {
+                if (e.ready <= s.time.tick and !s.ops.broken(e.id))
+                    target.cell = @import("building_site.zig").access(m, e.definition(s.catalog.?.data()), e.site);
+            }
+        } else if (ride.leaving and std.mem.findScalar(i32, &m.gate, target.cell) == null) target.cell = -1;
+        if (graph.distance(target.cell) != null) {
             if (@import("visitors.zig").walkDirect(s, p, target, ride.leaving)) return;
         }
         @import("visitor_service.zig").idle(s, p, 1);
@@ -130,33 +138,56 @@ fn approach(s: *Simulation, ride: *Trip, board: map.Stop) !bool {
     return true;
 }
 
+// Staffing can change line IDs, transfer points and which buses serve a
+// stop without a graph revision. Keep the same place in the queue as long
+// as the boarding platform and the onward connection are still available.
+fn connected(s: *Simulation, ride: *Trip) !bool {
+    const route = s.network.transfer(ride.board, ride.final) orelse return false;
+    const board = s.network.stop(ride.board).?;
+    ride.line = route.line;
+    ride.alight = route.alight;
+    if (ride.party != 0) {
+        const p = s.visits.party(ride.party) orelse return error.InvalidBoarding;
+        if (!ride.leaving and (s.time.tick >= p.through or (!s.buildings.open and p.lodging == 0))) return false;
+    }
+    if (ride.phase == .waiting) {
+        if (s.time.tick - ride.from >= patience) return false;
+        if (ride.version == s.input.graph_version) return true;
+        const here = if (ride.commuter) |h|
+            walk.cell(&park.world.get().map, s.population.?.registry.get(h).?)
+        else
+            people.cell(s, s.visits.party(ride.party).?);
+        if (here == board.walk) {
+            ride.version = s.input.graph_version;
+            return true;
+        }
+        ride.phase = .walking;
+        if (ride.party != 0) people.mode(s, s.visits.party(ride.party).?, g.S_WALK, 0, false);
+    }
+    return approach(s, ride, board);
+}
+
 /// Called before the drivers. Arrival order is measured at the boarding
 /// stop, not when the passenger first chose to take a bus.
 pub fn tick(s: *Simulation) !void {
     var i: usize = 0;
     while (i < s.ops.rides.items.len) {
         const ride = &s.ops.rides.items[i];
-        if (ride.phase == .aboard) {
+        if (ride.carrier) |h| {
+            // A live driver reconciles occupied seats at the next safe
+            // stop. A retired vehicle cannot make another call.
+            if (s.population.?.registry.contains(h)) {
+                i += 1;
+                continue;
+            }
+            alight(s, ride.*, fallback(-1), true);
+        } else if (try connected(s, ride)) {
             i += 1;
             continue;
         }
-        const now = s.time.tick;
-        const start = s.network.stop(ride.board);
-        var ok = start != null and s.network.stop(ride.alight) != null;
-        if (ride.party != 0) {
-            const p = s.visits.party(ride.party) orelse return error.InvalidBoarding;
-            if (!ride.leaving and (now >= p.through or (!s.buildings.open and p.lodging == 0))) ok = false;
-        }
-        if (ok) switch (ride.phase) {
-            .walking => ok = try approach(s, ride, start.?),
-            .waiting => ok = now - ride.from < patience,
-            else => unreachable,
-        };
-        if (!ok) {
-            const lost = s.ops.rides.orderedRemove(i);
-            s.ops.stats.missed += 1;
-            try resumeWalk(s, lost);
-        } else i += 1;
+        const lost = s.ops.rides.orderedRemove(i);
+        s.ops.stats.missed += 1;
+        try resumeWalk(s, lost);
     }
 }
 
@@ -206,44 +237,250 @@ pub fn embark(s: *Simulation, d: *records.Duty, line: u32) void {
     }
 }
 
-pub fn unload(s: *Simulation, d: *records.Duty, stop: ?map.Stop, interrupted: bool) !void {
+fn fallback(base: i32) i32 {
     const m = &park.world.get().map;
+    for (m.gate) |door| if (door >= 0) return door;
+    return walk.access(m, base, 8);
+}
+
+fn alight(s: *Simulation, ride: Trip, at: i32, interrupted: bool) void {
+    const m = &park.world.get().map;
+    if (ride.commuter) |h| {
+        const e = s.population.?.registry.get(h).?;
+        if (at >= 0) walk.place(e, walk.center(m, at));
+        e.visible = at >= 0;
+        e.vehicle = null;
+    } else {
+        const p = s.visits.party(ride.party).?;
+        travel.place(s, p, walk.center(m, if (at >= 0) at else p.entrance), null);
+        people.mode(s, p, g.S_PAUSE, 0, false);
+    }
+    s.events.emit(.{ .kind = .alighted, .tick = s.time.tick, .subject = ride.carrier.?, .value = groupSize(s, ride), .detail = if (interrupted) "interrupted" else "bus" });
+}
+
+pub fn unload(s: *Simulation, d: *records.Duty, stop: ?map.Stop, interrupted: bool) !void {
+    if (d.seats == 0) return;
+    const line = s.network.line(d.post.lot);
     var i: usize = 0;
     while (i < s.ops.rides.items.len) {
         const ride = &s.ops.rides.items[i];
-        if (ride.carrier == null or !ride.carrier.?.eql(d.person) or (!interrupted and ride.alight != d.stop)) {
+        if (ride.carrier == null or !ride.carrier.?.eql(d.person)) {
             i += 1;
             continue;
         }
-        const n = groupSize(s, ride.*);
-        const fall = if (m.gate[0] >= 0) m.gate[0] else walk.access(m, d.base, 8);
-        const at = if (stop) |reached| reached.walk else fall;
-        if (ride.commuter) |h| {
-            const e = s.population.?.registry.get(h).?;
-            if (at >= 0) walk.place(e, walk.center(m, at));
-            e.visible = at >= 0;
-            e.vehicle = null;
-        } else {
-            const p = s.visits.party(ride.party).?;
-            travel.place(s, p, walk.center(m, if (at >= 0) at else p.entrance), null);
-            people.mode(s, p, g.S_PAUSE, 0, false);
-        }
-        d.seats -= n;
-        s.events.emit(.{ .kind = .alighted, .tick = s.time.tick, .subject = d.person, .value = n, .detail = if (interrupted) "interrupted" else "bus" });
-        if (!interrupted and d.stop != ride.final and ride.transfers < s.network.lines.len) {
-            if (s.network.transfer(d.stop, ride.final)) |next| {
-                ride.board = next.board;
-                ride.alight = next.alight;
-                ride.line = next.line;
-                ride.carrier = null;
-                ride.transfers += 1;
-                s.ops.stats.transfers += n;
-                waitAtStop(s, ride);
+        // Re-evaluate from the actual stop. A vanished boarding stop is
+        // immaterial now. A moved transfer may keep us on this very bus.
+        const next = if (interrupted) null else s.network.transfer(d.stop, ride.final);
+        if (next) |route| {
+            ride.alight = route.alight;
+            ride.line = route.line;
+            if (line != null and line.?.id == route.line) {
                 i += 1;
                 continue;
             }
         }
+        const n = groupSize(s, ride.*);
+        const lost = interrupted or (d.stop != ride.final and next == null);
+        alight(s, ride.*, if (stop) |reached| reached.walk else fallback(d.base), lost);
+        d.seats -= n;
+        if (next) |route| {
+            ride.board = route.board;
+            ride.carrier = null;
+            ride.transfers +|= 1;
+            s.ops.stats.transfers += n;
+            waitAtStop(s, ride);
+            i += 1;
+            continue;
+        }
+        if (lost) s.ops.stats.missed += 1;
         const finished = s.ops.rides.orderedRemove(i);
         try resumeWalk(s, finished);
+    }
+}
+
+const t = std.testing;
+const roster = @import("staff_roster.zig");
+const driver = @import("bus_driver.zig");
+const Fixture = struct {
+    s: Simulation,
+    bytes: []u8,
+
+    // Two depots at opposite ends of one road. Initially only the
+    // first has a driver. Stops 2 through 6 share a parallel pavement.
+    fn init() !Fixture {
+        errdefer park.world.shutdown();
+        var catalog = try @import("catalog.zig").Catalog.defaults(t.allocator);
+        defer catalog.deinit();
+        const island = try @import("island.zig").create(t.allocator, &catalog, 12345, 128);
+        errdefer t.allocator.free(island.bytes);
+        var s = try Simulation.init(try @import("format.zig").Capture.parse(island.bytes), t.allocator);
+        errdefer s.deinit();
+        const m = &park.world.get().map;
+        for (1..127) |x| {
+            _ = m.setCell(@intCast(12 * 128 + x), park.map.PATH, 0, 0, 0, false);
+            for (14..18) |z| _ = m.setCell(@intCast(z * 128 + x), park.map.ROAD, 0, 0, 0, false);
+        }
+        m.gate = .{ 12 * 128 + 13, -1 };
+        const data = s.catalog.?.data();
+        const idx = @import("building_records.zig").typeIndex;
+        for ([_]u16{ 4, 12, 30, 48, 86, 102, 112 }, 0..) |x, i| {
+            const depot = i == 0 or i == 6;
+            const kind = try idx(data, if (depot) "bus_depot" else "bus_stop");
+            _ = try s.buildings.add(s.allocator, data, kind, .{ .x = x, .z = 14 - data.buildings[kind].size[1] }, 0);
+        }
+        _ = try s.buildings.add(s.allocator, data, try idx(data, "cleaning_hut"), .{ .x = 72, .z = 10 }, 0);
+        s.time.tick = 1000;
+        s.buildings.open = true;
+        s.ops.vacancies.set(.bus_depot, 3);
+        try roster.synchronize(&s);
+        try s.visits.graph.ensure(s.allocator, m, s.input.graph_version);
+        try t.expectEqual(5, s.network.stops.len);
+        return .{ .bytes = island.bytes, .s = s };
+    }
+
+    fn deinit(f: *Fixture) void {
+        f.s.deinit();
+        park.world.shutdown();
+        t.allocator.free(f.bytes);
+    }
+
+    fn commuter(f: *Fixture, board: u32, final: u32, slot: u8) !records.Handle {
+        const s = &f.s;
+        const reg = &s.population.?.registry;
+        const h = try reg.create(.staff, .{ .role = .commuter, .number = slot });
+        walk.place(reg.get(h).?, walk.center(&park.world.get().map, s.network.stop(board).?.walk));
+        s.ops.at(8, slot).?.duty.change = .{ .person = h, .target = s.network.stop(final).?.walk, .coming = true, .started = s.time.tick };
+        var trip = make(s, s.network.transfer(board, final).?);
+        trip.commuter = h;
+        waitAtStop(s, &trip);
+        try s.ops.rides.append(s.allocator, trip);
+        return h;
+    }
+
+    fn call(f: *Fixture, depot: u32, at: u32) *Actor {
+        const s = &f.s;
+        const a = s.ops.at(depot, 0).?;
+        const e = s.population.?.registry.get(a.duty.person).?;
+        walk.place(e, walk.center(&park.world.get().map, s.network.stop(at).?.road));
+        e.visible = true;
+        a.duty.phase = .calling;
+        a.duty.stop = at;
+        return a;
+    }
+};
+
+test "lost stop during a leg interrupts only its riders and skips the missing call" {
+    var f = try Fixture.init();
+    defer f.deinit();
+    const s = &f.s;
+    const lost = try f.commuter(2, 3, 0);
+    const kept = try f.commuter(2, 6, 1);
+    const bus = f.call(1, 2);
+    try driver.tick(s, bus, false);
+    try t.expectEqual(2, bus.duty.seats);
+    try t.expectEqual(3, bus.duty.next_stop);
+
+    _ = s.buildings.rows.orderedRemove(s.buildings.index(3).?);
+    s.input.graph_version += 1;
+    try roster.synchronize(s);
+    try s.visits.graph.ensure(s.allocator, &park.world.get().map, s.input.graph_version);
+    const a = s.ops.at(1, 0).?;
+    try tick(s);
+    try driver.tick(s, a, false);
+    try t.expectEqual(4, a.duty.next_stop);
+    for (0..600) |_| {
+        if (a.duty.phase != .driving) break;
+        s.time.tick += 1;
+        try driver.tick(s, a, false);
+    }
+    try t.expectEqual(4, a.duty.stop);
+    try t.expectEqual(1, a.duty.seats);
+    try t.expectEqual(1, s.ops.rides.items.len);
+    try t.expectEqual(1, s.ops.stats.missed);
+    const reg = &s.population.?.registry;
+    try t.expect(reg.get(lost).?.visible and reg.get(lost).?.vehicle == null);
+    try t.expect(!s.ops.at(8, 0).?.commute.done());
+    try t.expect(!reg.get(kept).?.visible and reg.get(kept).?.vehicle.?.eql(a.duty.person));
+}
+
+test "changing depot staffing updates queues and live transfers without a map edit" {
+    var f = try Fixture.init();
+    defer f.deinit();
+    const s = &f.s;
+    _ = try f.commuter(2, 6, 0);
+    const waiting = try f.commuter(5, 6, 1);
+    embark(s, &f.call(1, 2).duty, 1);
+    const version = s.input.graph_version;
+    const joined = s.ops.rides.items[1].from;
+    s.time.tick += 10;
+    try roster.employ(s, .{ .role = .bus_depot, .count = 2 });
+    try roster.synchronize(s);
+    try tick(s);
+    try t.expectEqual(version, s.input.graph_version);
+    try t.expectEqual(7, s.ops.rides.items[1].line);
+    try t.expectEqual(joined, s.ops.rides.items[1].from);
+    const hub = s.network.transfer(2, 6).?.alight;
+    try t.expect(hub != 6);
+    const a = f.call(1, hub);
+    try unload(s, &a.duty, s.network.stop(hub), false);
+    try t.expectEqual(0, a.duty.seats);
+    try t.expectEqual(7, s.ops.rides.items[0].line);
+    try t.expectEqual(hub, s.ops.rides.items[0].board);
+    try t.expectEqual(1, s.ops.stats.transfers);
+
+    try roster.employ(s, .{ .role = .bus_depot, .count = 0 });
+    try roster.synchronize(s);
+    try tick(s);
+    try t.expectEqual(0, s.ops.rides.items.len);
+    try t.expectEqual(2, s.ops.stats.missed);
+    try t.expect(s.population.?.registry.get(waiting).?.visible);
+    for (0..2) |slot| try t.expect(!s.ops.at(8, @intCast(slot)).?.commute.done());
+}
+
+test "losing the carrier in a roster rebuild restores every guest and keeps the final walk" {
+    var f = try Fixture.init();
+    defer f.deinit();
+    const s = &f.s;
+    const m = &park.world.get().map;
+    m.gate[1] = m.gate[0] - 1;
+    s.time.tick = 80 * HZ;
+    s.visits.stats.credit = 2;
+    while (@import("visitor_arrivals.zig").sizeFor(s.visits.stats.sequence + 1) != 2) s.visits.stats.sequence += 1;
+    try people.arrivals(s);
+    const p = &s.visits.parties.items[0];
+    const data = s.catalog.?.data();
+    const kind = try @import("building_records.zig").typeIndex(data, "restaurant");
+    const lot = try s.buildings.add(s.allocator, data, kind, .{ .x = 98, .z = 12 - data.buildings[kind].size[1] }, 0);
+    const restaurant = s.buildings.get(lot).?;
+    const door = @import("building_site.zig").access(m, restaurant.definition(data), restaurant.site);
+    try t.expect(door >= 0);
+    p.phase = .transit;
+    p.goal = .{ .cell = door, .lot = lot, .service = .meal };
+    var trip = make(s, s.network.transfer(2, 6).?);
+    trip.party = p.id;
+    waitAtStop(s, &trip);
+    try s.ops.rides.append(s.allocator, trip);
+    const a = f.call(1, 2);
+    const h = a.duty.person;
+    embark(s, &a.duty, 1);
+    try t.expectEqual(p.size, a.duty.seats);
+    try t.expect(travel.aboard(s, p, h));
+
+    // Removing the vacant depot reduces capacity below the number of
+    // vacant posts, indirectly retiring the other depot's occupied bus.
+    _ = s.buildings.rows.orderedRemove(s.buildings.index(7).?);
+    s.input.graph_version += 1;
+    s.visitors.version = @floatFromInt(s.input.graph_version);
+    try roster.synchronize(s);
+    try s.visits.graph.ensure(s.allocator, m, s.input.graph_version);
+    try t.expect(!s.population.?.registry.contains(h));
+    try tick(s);
+    try t.expectEqual(0, s.ops.rides.items.len);
+    try t.expectEqual(.walking, p.phase);
+    try t.expectEqual(lot, p.goal.lot);
+    try t.expectEqual(door, p.goal.cell);
+    for (p.people()) |person| {
+        const e = s.population.?.registry.get(person.handle).?;
+        try t.expect(e.visible and e.vehicle == null);
     }
 }

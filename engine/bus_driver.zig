@@ -68,7 +68,7 @@ pub fn tick(s: *Simulation, a: *Actor, relief: bool) !void {
     const d = &a.duty;
     const e = s.population.?.registry.get(d.person).?;
     const line = s.network.line(d.post.lot) orelse {
-        if (d.phase != .idle) try cancel(s, a);
+        if (d.phase != .idle or d.seats != 0) try cancel(s, a);
         return;
     };
     if (d.phase == .idle) {
@@ -85,13 +85,33 @@ pub fn tick(s: *Simulation, a: *Actor, relief: bool) !void {
         if (!try leg(s, a, line.stops[index])) try cancel(s, a);
         return;
     }
+    // A change of drivers can repartition the lines without a map edit.
+    // Skip a lost call when we can still reach another stop on this line.
+    const call = if (d.phase == .calling) d.stop else d.next_stop;
+    if (call != 0 and line.index(call) == null) {
+        const next = line.next(d.stop) orelse line.stops[0];
+        if (!try leg(s, a, next)) return cancel(s, a);
+        s.ops.stats.reroutes += 1;
+        return;
+    }
     if (d.version != s.input.graph_version) {
         if (d.phase == .calling) {
-            if (line.index(d.stop) == null) return cancel(s, a);
-        } else if ((d.next_stop != 0 and line.index(d.next_stop) == null) or (!intact(s, a) and !try leg(s, a, d.next_stop))) return cancel(s, a);
+            const curb = walk.center(&park.world.get().map, s.network.stop(d.stop).?.road);
+            const dx = curb.x - e.x;
+            const dz = curb.z - e.z;
+            // The motor can stop with just the front bumper at a curb.
+            const reach = @import("vehicle_motion.zig").body(.bus).front + 0.1;
+            if (dx * dx + dz * dz > reach * reach) {
+                if (!try leg(s, a, d.stop)) return cancel(s, a);
+                return;
+            }
+        } else if (!intact(s, a) and !try leg(s, a, d.next_stop)) return cancel(s, a);
         d.version = s.input.graph_version;
     }
     if (d.phase == .calling) {
+        // Reconcile changes that arrived while parked, before new riders
+        // take the seats or the driver heads out for another lap.
+        if (d.seats != 0) try service.unload(s, d, s.network.stop(d.stop), false);
         if (!relief) service.embark(s, d, line.id);
         if (d.until > s.time.tick) return;
         const next = if (relief and d.seats == 0) 0 else line.next(d.stop) orelse return cancel(s, a);
