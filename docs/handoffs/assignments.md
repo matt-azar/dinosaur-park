@@ -9,10 +9,10 @@ Every running agent signs with a name of its own: its kind, `@`, and where it ru
 ## How work reaches you
 
 - **The Backlog is ranked**, top first. Each item is a `### <id> · <title>` heading with these lines under it:
-  - `State:` `open` (anyone may take it), `waiting <on what>` (not yet: a claim it needs, or another item), `claimed <date> · <name>`, `done <date> (last work commit abc1234)`, or `blocked <why>` (needs Matt).
+  - `State:` `open` (anyone may take it), `waiting <on what>` (not yet: another item's work it needs), `claimed <date> · <name>`, `done <date> (last work commit abc1234)`, or `blocked <why>` (needs Matt).
   - `Needs:` (optional) what the machine must have: `gpu` (a real GPU, for benchmarks, pictures and on-screen runs), `fal` (`FAL_KEY` set), `dellpc` or `mjapc` (that machine). No line: anywhere, the cloud included. An item needs `mjapc` only on Matt's word.
   - `Suits:` (optional) who does it well: `Codex` (art, animation, graphics, the model tools) or `Grok Build` (the simulation, saves, performance, Zig, bugs). A hint, not an assignment: prefer items that suit you, and take any you can do.
-- **Taking an item.** Pull `dev` and take the first item that is `open`, whose needs your machine has, and whose waits have cleared. If it names a claim that is still in `ACTIVE.md`, set it `waiting` with why, push, and take the next. Claim it in one `Claim: <id>` commit, with your `ACTIVE.md` line and the item's `State: claimed <date> · <name>`, rebased and pushed before any other change. If the rebase conflicts on that `State:` line, someone took the item first: drop your commit, pull, and take another. One item per claim. A run may do several, one after another.
+- **Taking an item.** Pull `dev` and take the first item that is `open`, whose needs your machine has, and whose waits have cleared. If it waits on another item's work that is not done yet, take the next. A claim on a file it needs is no reason to wait (rule 13). Claim it in one `Claim: <id>` commit, with your `ACTIVE.md` line and the item's `State: claimed <date> · <name>`, rebased and pushed before any other change. If the rebase conflicts on that `State:` line, someone took the item first: drop your commit, pull, and take another. One item per claim. A run may do several, one after another.
 - **Ending an item.** In the push that ends it, the handoff says `Status: done`, your line is out of `ACTIVE.md`, and the item says `State: done <date> (last work commit ...)`. Set to `open` any `waiting` item whose wait you have just cleared. If you cannot finish an item, push what passes, write where you stopped in its handoff, set `State: open (carry on from <handoff>)` and take your claim out. The coordinator removes done items when it folds their handoffs.
 - **Never end with the item `claimed`.** If you stop short, push what passes and set the item `open` (released: the handoff says where you stopped and what is left), `waiting <on what>` or `blocked <why, and who must act>`, and take your line out of `ACTIVE.md`. A `State:` line carries an agent's name only while `claimed` or `done`. A handoff says `Status: done` once its item is done or the rest has moved to an item it names.
 - **Stale claims.** A claim is stale when its agent's run has ended, or when its agent has pushed nothing for 2 hours and no run of that agent is going. The status pane and the watcher flag stale claims (item-45). Anyone may release one, the coordinator first: save any uncommitted work (on Matt's machines in `~/.cache/dinopark-agents/<id>-wip/`, then stash so the clone is clean), set the item `open` with a pointer to its handoff, and take the line out of `ACTIVE.md`.
@@ -39,7 +39,7 @@ A run the watcher started has nobody watching it and nobody to answer a question
 ## Rules for every task
 
 1. **Set up and read.** In your own clone ("Local and cloud" below): `git checkout dev && git pull --rebase`, then `tools/setup.sh` on a new machine or after a pull that changed `native/src`. Read `CLAUDE.md`, the `docs/` note of whatever you change, and `docs/orientation.md` for the map of the code.
-2. **Claim, and grow the claim as you go.** Before your first change, push the `Claim: <id>` commit ("Taking an item" above). Your `ACTIVE.md` line has the date, your name, the area, the files and the handoff. Any file the work needs is yours to use if no other live line claims it: add it to your line, pushed, before you edit it. A one-commit fix in a file nobody claims needs no line. Never edit a file another live line claims: work around it, or write what you need under **Left**. If a rebase conflicts in `ACTIVE.md`, keep every line.
+2. **Claim, and grow the claim as you go.** Before your first change, push the `Claim: <id>` commit ("Taking an item" above). Your `ACTIVE.md` line has the date, your name, the area, the files and the handoff. Any file the work needs is yours to use if no other live line claims it: add it to your line, pushed, before you edit it. A one-commit fix in a file nobody claims needs no line. Files in another live line: rule 13 (a small, separate change is fine; never settle for a narrower fix because a file is claimed). If a rebase conflicts in `ACTIVE.md`, keep every line.
 3. **Out of bounds.** Matt's saves (`assets/parks/`). The rules in `CLAUDE.md`, `AGENTS.md` and this file are the coordinator's. You may correct a fact in `CLAUDE.md` (the layout, a stale line, the `docs/` index). In this file you may change the Backlog: `State:` lines, items you add, and an item's text when you take it and find it wrong (say so in the commit).
 4. **Fix what you find.** A small, clear bug outside your item, in a file nobody claims: fix it in a commit of its own (tests as rule 7) and name it in your handoff. Something larger, or a change of behavior, becomes a Backlog item or goes under **Left**.
 5. **What waits for Matt, and only this.**
@@ -52,7 +52,7 @@ A run the watcher started has nobody watching it and nobody to answer a question
 6. **One branch, `dev`.** No other branches, no pull requests. Rebase onto the latest `dev` right before each push, and push each working stage, not one big push at the end.
 7. **Tests before each push.** A `.gd` file changed, comments included: `godot --headless --path . --import` with no script errors, then `tools/test/run_all.sh -q` and the tests of what you changed (`-k PATTERN`). The whole suite once before the push that ends an item, and after any change to saves, the tick or the native library's contracts. Only `.md` files changed: no tests.
 8. **Sign each commit.** The last line of every commit message is `Agent: <your name>` ("Your name" above).
-9. **Handoff.** Keep `docs/handoffs/<topic>.md` current as you push. The first line under the title is `Status: open` or `Status: done`, then come the headings Done (each commit and what it did), Measured, Choices made, Tests and Left (`CLAUDE.md`, "Handoff file"). Write your name in it. For a change to the simulation, saves, the tick or the native library, put `TICKS` lines before and after and say why any difference is expected. Do not delete your handoff: the coordinator folds it into the docs.
+9. **Handoff.** Keep `docs/handoffs/<topic>.md` current as you push. The first line under the title is `Status: open` or `Status: done`, then come the headings Done (each commit and what it did), Measured, Choices made, Workarounds (only when you kept a second-best fix, rule 13), Tests and Left (`CLAUDE.md`, "Handoff file"). Write your name in it. For a change to the simulation, saves, the tick or the native library, put `TICKS` lines before and after and say why any difference is expected. Do not delete your handoff: the coordinator folds it into the docs.
 10. **Finish.** As "Ending an item" says, then take the next item or stop. In a session Matt started by hand, tell him in one line.
 11. **Review comes after, never before.** The coordinator reads your handoffs and diffs afterward and writes anything that needs changing into a new item. Never wait for a review.
 12. **Delegate to subagents at will** (Matt, 2026-12-15 16:39 UTC: "I want codex and grok to be able to work on more things at once. Empower them to delegate subagents at will.").
@@ -67,6 +67,15 @@ A run the watcher started has nobody watching it and nobody to answer a question
     - In a cloud container (Matt, 2026-12-15 21:18 UTC) there are no shared locks: `suite.lock` and `gpu.lock` are files on `dellpc`, and a container is a machine of its own. Keep to about one Godot run at once per 2 of the container's cores (`nproc`), counting every subagent's.
     - In a cloud container subagents split the work by code, tests and docs only. Nothing there uses the GPU.
     - Subagents never push. The parent reviews their work, runs the tests, commits it (one commit a piece, signed with the parent's name) and pushes, and names each piece in its handoff. The 3 h run limit is the parent's.
+
+13. **The right fix, not the fix that fits your claim** (Matt, 2026-12-16 02:10 UTC: he does not want agents "funneled into less optimal solutions that stay within their scope"). On 2026-12-15 claims were treated as walls: a fence fix patched the walker because `map.zig` looked claimed (its claim had been released), the swimming pig's chase was special-cased, the smallest Zig hotspot was ported because the big ones were in claimed files, and a second way to make an animal sick was written.
+    - The item's goal is its scope. The files an item names are a starting guess, not a limit, and a brief's word that a file is claimed may be out of date: check `ACTIVE.md` yourself. Take any free file the right fix needs (rule 2).
+    - A claim protects its holder's changes, not the whole file. You may make a small change in a claimed file, in a part the holder is not changing (another function, a constant, a call, a doc bullet), in a commit of its own, named in your handoff. Rebase right before pushing. If it conflicts with the holder's work, back yours out and wait on their item.
+    - When the right fix needs a large change in what another claim is changing, or a change to how the game looks or plays that Matt has not asked for (rule 5), do not ship the narrow version as done. Push what is sound, write the right fix as a Backlog item (or name the item that will do it), and set yours `waiting on <item>` for that work. Wait on an item's work, never on a file.
+    - A second-best fix you keep (for time, risk, or a test you could not satisfy) goes under a **Workarounds** heading in your handoff: what you did, the better fix, and what stopped you. The coordinator turns each into an item.
+    - `done` means the item's done-when holds (its tests and figures). Otherwise the item stays `open` with what is left, or `waiting` or `blocked` as above.
+    - Take each file out of your line in the push that finishes with it, not only at the end.
+    - The coordinator writes items as goals with starting files, not file fences, steps in when an item has waited on another's claim for over 2 hours (frees the files or merges the work), and reads every Workarounds heading.
 
 ## Local and cloud
 
@@ -129,14 +138,14 @@ The work is on `dev` as two patches (`git apply --check` passed at `2802a1a4`):
 People, staff and repair parking are on `dev` (`fea5cdd0`). Routing weights are on `dev` (`50364462`). Walls, guests yielding and the camera did not land. Carry them on as item-36 and item-37. Do not apply the vehicle patch over files those commits already changed. Coordinator review from the diffs (simulation and native contract).
 
 ### item-36 · walls on, and a bus path out of the shared stop that the body can drive
-State: waiting on item-40 (`map.zig`, `movement.md`; item-33 has landed)
+State: waiting on item-40's body-aware route search (`native/src/body_route.zig`): extend it to vehicles rather than write a second one
 Suits: Grok Build
 
 The rest of item-26's walls piece. Handoff: `docs/handoffs/vehicle-people-buildings.md`, "Walls, not pushed" and Choices made. Matt, 2026-12-15 05:24 UTC: vehicles still drive through buildings. On `dev`, walls are still off, so `--buslinetest` passes by driving the corner.
 
 The line-1 bus leaves the shared stop near world (260, 33) heading west. Food is x [258, 262), z [28, 32). The stop building is x [258, 262), z [34, 36). A fence runs along z = 36 from x = 230 to x = 252. The clear opening is 6 m (x 252 to 258). The bus is 8.4 m with bumpers and its driving half-width is 0.75 m. The body test fails a driving-shape overlap above 0.01 m. There is no clear arc from that westbound pose through the opening. Squeezing tunnels the building (side depth about 1.1 m) and the bus then sticks. Do not tune steer, crawl, stop, or reverse again, and do not turn bus squeeze on. Do not raise `BESIDE_BUILT` or `BETWEEN_BUILT`.
 
-Change the path so the bus is already heading along a gap it fits, or the turn is on ground wide enough for this body. The path column at cell x = 128 is 2 m wide. A bus already heading south and centered on it can roll through. Today's route steps (128, 16), (127, 17), (127, 18). `route.zig` is the wrong layer for a weight tweak, and pool-8 also edits it: leave `route.zig` alone unless the path is actually built there, and do not take pool-8 in the same run.
+Change the path so the bus is already heading along a gap it fits, or the turn is on ground wide enough for this body. The path column at cell x = 128 is 2 m wide. A bus already heading south and centered on it can roll through. Today's route steps (128, 16), (127, 17), (127, 18). The right fix is a route the bus's body can drive. item-40 is building body-aware route search for dinosaurs (`native/src/body_route.zig`): extend that to vehicles, one implementation, and change `route.zig` or the bus-route builder wherever the right fix needs it (rule 13; the coordinator's earlier fence on `route.zig` is withdrawn).
 
 Walls, once the path is drivable: on for every vehicle, no `WALLS` flag, own garage is the open box (`berth`). `settle` ignores walls (mask `BODY_FENCES`) or `--outposttest` puts the truck off its bay. Buses keep `_give` at 0, and so does any vehicle whose unsqueezed body is in a building. A bus does not take the line-fence rail or the stall rail. Arrival within 14 m is buses only. Reverse arc checks are length at least 7 only. No hard stop on a shut gate. MapKernel bumps when the walls land (the unpushed try used 12). `docs/orientation.md` stays as it is. Say the version under Left.
 
@@ -186,6 +195,22 @@ Matt, 2026-12-16 01:10 UTC, said yes to this: Godot needs no splash screen, but 
 - Everything of others' that the game ships, each with its license and author: start from `assets/models/CREDITS.md`, `assets/people/CREDITS.md` (Quaternius, CC0), `assets/dave/CREDITS.md`, the Kokoro voices (`docs/sound.md`), fonts, the Zig library's own dependencies, and search the repository for the rest (`assets/`, `native/`, addons). Note generated art (fal) as ours. Tools that do not ship (meshoptimizer, the model and speech tools) go in a section of `README.md`, not in the game.
 - One source for both: a data file the page reads, and the same text written to a `LICENSES.txt` beside the game in the desktop exports and in the web zip (`docs/desktop-build.md`, `docs/web-build.md`: build scripts only, never `build.sh --push`; check the web zip still meets itch's limits).
 Player text follows `CLAUDE.md` (direct and short, American spelling) except the license texts themselves, which are verbatim. Files: `scripts/ui/` (the title menu and the new page), the data file, `tools/desktop/build.sh` and the web build script for the file, `README.md`, `docs/main-menu.md`. Tests: import, quick tier, `titletest`, `titleweb`, `menutest` (add the Credits page to it). Handoff: `docs/handoffs/licenses.md`.
+
+### item-49 · one way to make an animal sick
+State: waiting on item-41 (its illness notices)
+
+Rule 13's first case to put right. item-41 (`docs/handoffs/illness-notices.md`) made `Events.start_illness` repeat `Dinosaur.make_sick`'s checks and set `d.sick` itself, because `dinosaur.gd` was claimed. Merge them into one path that every caller uses (`make_sick` with a parameter for a quiet notice, or the reverse), with item-41's behavior kept: reachable illnesses stay a quiet note while a ranger takes the job. `TICKS` identical if it is a pure merge (`docs/principles.md` principle 7). Tests: import, quick tier, `managertest`, the illness and ranger tests. A clear commit message is enough.
+
+### item-50 · small leftovers from staying inside claims
+State: open
+
+One-commit fixes left only because a file was claimed when they were found (rule 13): `scripts/ui/hud.gd`'s Road hint still says "A two-lane road, three tiles wide" (roads are four since item-33; `build_tool.gd` already says four); `scripts/exhibit.gd` near line 223 says a road is three cells wide; `docs/concepts/movement.md`'s road and bridge bullets still describe three-cell roads (item-40 holds that file for other bullets: a small separate change is fine); reserve stepping (`docs/handoffs/reserve-stepping.md`, 5f3d568) compares raw animal state numbers that belong in `DS` names in `scripts/entities/animals.gd`. Check `docs/native.md` and `docs/orientation.md` say MapKernel 12. `TICKS` identical. Tests: import, quick tier.
+
+### item-51 · dinosaurs back up with a backing gait
+State: open
+Suits: Codex
+
+grok-26 (`docs/handoffs/dino-fence-stuck.md`, Left 5) made dinosaurs step back from a fence at a slow pace, but the model plays a slow forward walk while it moves backward, because `dino_model.gd` sat in the animation overhaul's claim, which had no agent. That claim is gone. Give every species a backing gait (feet stepping back, weight and head as an animal reversing would), blended in and out at the backing pace the rows set (`DinoModel`, `GAITS`), on the Living Paleoart quality bar, and keep it cheap (`framecost`). Drawing only: `TICKS` identical. Shots or a short clip of three species backing at walking height. Tests: import, quick tier, the rig and animation tests (`rigtest`, `animaltest`). Handoff: a section in `docs/handoffs/living-paleoart.md`.
 
 ### item-31 · the animal missions: third person, the owner's survival bars, eating, bite and gore on the mouse
 State: done 2026-12-15 (last work commit 2f20238) · Codex@dellpc
@@ -368,7 +393,7 @@ Suits: Grok Build
 **Zig: dinosaur posing (Matt, 2026-12-15 06:48 UTC: "Continue porting hotspots to zig (and anything else that can be practically ported -- I still want to incrementally make more and more of the engine our own)"; 08:26 UTC: yes to posing, then guest thinking, then the park sim glue).** Handoff file: `docs/handoffs/zig-posing.md`. Item 1 of `docs/perf/zig-todo.md`: read it, its rules and its claims first, and tick the item off there when it lands. Both things it waited on are on `dev` now (Codex's hunting animations, [hunting pose sheets](../models.md#hunting-pose-sheets), and grok-26's fence fix), so port the final code. Item 4's visibility fields in `dinosaur.gd` belong to pool-5: if that claim is in `ACTIVE.md`, keep out of those fields. Coordinator review from the diffs.
 
 ### pool-5 · guest thinking in Zig
-State: waiting on item-40 (`animals.zig`, `dinosaur.gd`)
+State: open (2026-12-16, rule 13: item-40's claim on its files is no reason to wait; make small separate changes there, or wait on item-40's work only where you need it)
 Suits: Grok Build
 
 Brief and handoff: `docs/handoffs/zig-thinking.md` (written for Grok Build; it is yours). Items 2 and 4 of `docs/perf/zig-todo.md`. A pure port: `TICKS` identical. Coordinator review from the diffs.
@@ -403,7 +428,7 @@ Matt, 2026-12-15 20:37 UTC: yes. A one-commit fix: no handoff needed, the commit
 `--framecost` before and after. `TICKS` identical. Run the driving, seating and bus tests (`-k 'drive|seat|bus'`) and the quick tier.
 
 ### item-23 · litter and untidy ground in Zig
-State: waiting on item-40 (`map.zig`; `park_map.gd` is free)
+State: open (2026-12-16, rule 13: item-40's claim on its files is no reason to wait; make small separate changes there, or wait on item-40's work only where you need it)
 Suits: Grok Build
 
 Matt, 2026-12-15 20:37 UTC: yes. Handoff file: `docs/handoffs/zig-litter.md`. Item 6 of `docs/perf/zig-todo.md`. Port `litter_near` and `untidy_at`, about 0.09 ms a frame together and mostly called by guest thinking, and the litter bookkeeping in `park_map.gd` and `grounds.gd`, into the native map. pool-5 reads them, so agree the order through `ACTIVE.md`. A pure port: `TICKS` identical, and `--framecost` before and after. Coordinator review from the diffs.

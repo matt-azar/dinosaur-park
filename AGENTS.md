@@ -8,7 +8,7 @@ Every session, before you change anything:
 
 0. Read `docs/handoffs/assignments.md`: the Backlog and its rules.
 1. Read `docs/principles.md` (the design principles every agent follows), then `CLAUDE.md` in full (one branch `dev`, the simulation tick, the native library, tests, American spelling, one implementation per mechanic, and "Working beside other agents").
-2. Read `docs/handoffs/ACTIVE.md` and claim your area and files there before your first code change. Stay out of files another line claims.
+2. Read `docs/handoffs/ACTIVE.md` and claim your area and files there before your first code change. A claim protects its holder's changes, not the whole file: aim for the right fix, not the one that fits your claim (`docs/handoffs/assignments.md` rule 13).
 3. In your first session, and whenever you move into an area that is new to you, read `docs/orientation.md`: how the code fits together, where things live, recipes, the tools, and Matt's working rules.
 4. Read the `docs/` file for the area you are about to change (the index in `CLAUDE.md`).
 
