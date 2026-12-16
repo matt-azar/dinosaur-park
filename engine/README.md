@@ -84,6 +84,35 @@ Press **G** to follow a guest. **Tab** and **Backspace** cycle through parties. 
 
 Closing the gates stops arrivals immediately. Day guests finish any service in progress and walk out. Families with rooms stay until their paid visit ends. Move or demolish a busy venue after it empties. A cut path prompts a new route. A party with no exit waits 15 game seconds for repairs, then leaves with an `escorted` event.
 
+## Run staff and vehicles
+
+Start again from the fresh island above. The [operations park](examples/operations.json) includes staff housing, a bus depot, two stops, a tour station and a clinic. The [dispatch example](examples/dispatch.json) applies to this layout after the first 1,100 ticks. The park keeps the remaining hatchery orders.
+
+```bash
+engine/run.sh commands island.save engine/examples/operations.json 1100 --save staffed.save > setup.jsonl
+engine/run.sh commands staffed.save engine/examples/dispatch.json 1210 --save patrol.save > calls.jsonl
+engine/run.sh operations patrol.save
+engine/view.sh patrol.save --save shift.save
+engine/run.sh events patrol.save 9790 --save rounds.save > rounds.jsonl
+engine/run.sh operations rounds.save
+engine/operations.sh --viewer
+```
+
+Press **J** in a generated park. **Tab** and **Backspace** change departments. **N** follows the next worker. **+** fills a vacancy and **–** dismisses one worker. **J** or **Escape** returns to the previous camera. The operations report lists wages, occupancy, shifts, work orders, seats and distances traveled. Headquarters and laboratory appointments are permanent. Clinics pay their own medics. Busy crews and occupied vehicles finish their work before you can remove their post.
+
+Use an absolute tick and one of these actions in a command script. A staff count sets the total for that department across all completed buildings. Get lot numbers with `buildings` and current resident handles with `inspect`.
+
+| Action | Effect |
+| --- | --- |
+| `{"staff":{"role":"cleaning","count":1}}` | Keep one cleaner on duty |
+| `{"dispatch":{"task":"repair","lot":6}}` | Close an idle venue for a $100 repair |
+| `{"dispatch":{"task":"inspect","lot":26}}` | Send a maintenance crew to inspect a site |
+| `{"dispatch":{"task":"care","subject":{"kind":"dinosaur","index":0,"generation":1}}}` | Send a ranger to treat an animal for $75 |
+| `{"dispatch":{"task":"medical","subject":{"kind":"guest","index":0,"generation":1}}}` | Pause the party for a rescue and clinic visit |
+| `{"dispatch":{"task":"security","lot":12}}` | Call security to a restaurant or resort |
+
+`requested` records the order number. `dispatched` identifies the responding vehicle. A guard on foot can resolve an incident first. The park pays $1,000 in compensation for an unanswered emergency. If track changes interrupt a paid tour, the party gets back its original fare. Gross tour sales remain in the venue accounts and the return appears under compensation.
+
 ## Run a park
 
 Use Bash from the project root. The commands below assume you have a capture in the working directory. To create one, see [Capture fresh inputs](#capture-fresh-inputs). Choose new output names every time.
@@ -103,7 +132,7 @@ The launcher keeps build output in `$PARK_BUILD_DIR` or `${XDG_CACHE_HOME:-$HOME
 - `run` advances exactly the requested number of ticks, even from pause. `pace FILE FPS SECONDS SPEED` supplies synthetic frames and sets a speed of 0 (pause), 1, 2 or 4. For example, `engine/run.sh pace demo.park 60 5 4` advances 300 ticks.
 - `--threads N` selects 1 through 64 threads including the caller. The default is 1. `--stats` reports activity during the current invocation and work sent to helpers. The printed state digest is independent of speed and frame timing. The actual save retains both.
 - `--save NEW_FILE` publishes a finished file without overwriting an existing one. Every save contains its map and scenery. It can replace the input in any of the read commands.
-- `inspect FILE [KIND SLOT]` shows a summary or a specific guest, dinosaur, staff member or vehicle. `remove FILE KIND SLOT GENERATION --save NEW_FILE` requires a current handle. Removing a tour returns passengers to the entrance. Removing a bus needs a safe stop. Medical passengers or dinosaur cargo block carrier removal.
+- `inspect FILE [KIND SLOT]` shows a summary or a specific guest, dinosaur, staff member or vehicle. `remove FILE KIND SLOT GENERATION --save NEW_FILE` requires a current handle. In generated parks, change staffing through the department controls. In a capture, removing a tour returns passengers to the entrance. Removing a bus needs a safe stop. Medical passengers or dinosaur cargo block carrier removal.
 
 ## Query the ground or find a path
 
@@ -134,6 +163,7 @@ The viewer needs a Vulkan driver. The launcher uses the installed SDL3 developme
 | Space, 1 / 2 / 4 | Pause or resume, select speed |
 | Period | Pause and step one tick |
 | B, C | Enter the landscape or construction controls |
+| G, J | Follow guests or staff in a generated park |
 | H, Escape | Toggle the display panels, cancel construction or quit |
 
 ## Capture fresh inputs
