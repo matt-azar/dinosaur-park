@@ -10,7 +10,7 @@ Codex@dellpc · 2026-12-15 · Completed work awaiting review. Each range selects
 | pool-2 | Tick checksum coverage | `e19df1bb^..e19df1bb` | Stable hashes across reloads, numeric types and exclusion of per-frame state. |
 | item-33 | Roads four cells wide | `f97ac542^..f97ac542` | Version 10 migration at fences and bridges, lane offsets, MapKernel 12 bend codes. No paired baseline. |
 | item-34 | Four-cell roads in the showcase park | `5dfdd92^..5dfdd92` | Version 10 save, tree clearance, changed animal hash and unchanged story. |
-| item-29 | Ask Dave update | `133083e3^..133083e3`, `082b4c04^..082b4c04`, `034ca2f7^..034ca2f7` | Forecast side effects on gardens, exhibit caches, guest arrivals and cleaner advice. |
+| item-29 | Ask Dave update | `c8fceef8^..c8fceef8`, `dfbbc8f7^..dfbbc8f7`, `133083e3^..133083e3`, `082b4c04^..082b4c04`, `034ca2f7^..034ca2f7` | Saved follow-ups across renames and reloads. Forecast side effects on gardens, exhibit caches, guest arrivals and cleaner advice. |
 | item-10 | Three reserve missions | `d59939e9^..d59939e9`, `b9ae25bf^..b9ae25bf` | Stocking, pause and deadline order, opponent ownership and restart. |
 | item-31 | Animal missions | `5885f93^..5885f93`, `2f20238^..2f20238` | AnimalKernel 12, shared needs updated once, swimming targets and contact timing. |
 | item-32 | Last Patrol | `9250c92^..9250c92` | Shore stocking, live hatch counts and restart state. |
