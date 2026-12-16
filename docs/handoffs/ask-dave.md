@@ -19,7 +19,10 @@ Status: open
 - `d728b1b9` added guidance for the animal food and water controls from `2f202380`. Dave gives the current keys and checks the role in the mission definition. On foot, he still explains the canteen.
 - `082b4c04` fixed a delayed side effect of asking about ticket prices and guests, found in a comparison over 4,000 ticks. Two subagents independently traced it to `ParkSim.report`. Dave now uses the same demand model with a temporary copy of the exhibit cards. He restores the visibility flags after the report.
 - Added Matt's 23:16 UTC request from `5f785948` to the end of the gray placeholder, using `Manager.NAME` in both places. The UI review subagent checked the typeface and layout. The existing font and window width fit the whole line.
-- Matt, 23:27 UTC, asked for funny replies when players test Dave's limits. The humor subagent contributed lines and the probes subagent paired tricky questions with similar park requests. Dave now answers requests for code, money, poetry and predictions, questions about the chatbot and other experiments in his own voice. He can tell seven dinosaur jokes and carry on after a reload.
+- `a4264d32` added Matt's 23:27 UTC request for funny replies when players test Dave's limits. The humor subagent contributed lines and the probes subagent paired tricky questions with similar park requests. Dave now answers requests for code, money, poetry and predictions, questions about the chatbot and other experiments in his own voice. He can tell seven dinosaur jokes and carry on after a reload.
+- The paired questions exposed missed requests for advice, loose animals, security staff and earning money. The reply to “Can you give me some advice?” now uses the current top item. Corrected the cleaning advice at its source to distinguish actual litter from estimated guest capacity and show what an extra hut adds. The hiring and building actions are unchanged.
+- Added counts for lists, including filtered counts by species, and quantity quotes for eggs and buildings. Check the cash, free Hatchery slots, each item's cost, total upkeep and the whole bill, including a follow-up after the balance changes. The second review found cases with “more”, a second item, a condition before a list, and unnamed feeder types. All have regression checks.
+- The UI review found that a joke about a numbered animal could get an answer with buttons. Explicit quips about an animal number now end without any buttons. Dave also reminds the player to save before the joke about closing the game.
 
 ## Measured
 
@@ -56,7 +59,8 @@ With `--rng=2961`, the demo and the showcase also matched over 4,000 ticks each.
 - Keep the current Manager actions and three saved exchanges. Work only on demand. Short references use saved questions. Follow individual animals by number on click and use straight-line distance from the view's target for nearby searches. Reread the park's books without consuming the daily kitchen rebate. Reuse the Manager's lodge payback calculation.
 - Only match an abbreviated building price request to a unique multiword label. Keep nicknames exact. Offer a paid campaign action only for a matching audience and duration. Leave campaign billing unchanged. Marketing charges on start and each morning before the end, which can add a payment if the campaign starts partway through the day.
 - Other modes are informational. No new buttons, player actions, model services, changes to the tick or changes to park files.
-- Use the wording before spelling correction for deliberate tests of Dave's limits. Keep them in `other`, with no advice or destination. An exact animal lookup still wins. A simple arithmetic question has to match the whole input and accepts only two unsigned numbers of up to six digits. A joke about printing money still points to Sandbox in modes with money.
+- Use the wording before spelling correction for deliberate tests of Dave's limits. Keep them in `other`, with no advice or destination. An exact nickname still wins. A simple arithmetic question has to match the whole input and accepts only two unsigned numbers of up to six digits. A joke about printing money still points to Sandbox in modes with money.
+- Store name positions only while reading a question. They don't affect the classifier inputs or the save format. Reuse the previous question to quote a group again. Count each species or building type once in an inventory. Include a zero for a requested type that's missing. A financial estimate for several purchases doesn't offer a tool or order anything.
 
 ## Tests
 
@@ -81,6 +85,12 @@ With `--rng=2961`, the demo and the showcase also matched over 4,000 ticks each.
 - Measured “Ask Dave about the park... (Dave is an AI chatbot and can make mistakes)” with Godot's actual LineEdit font and content margins. It uses 460 of 501 logical pixels at 85%, 100%, 115% and 130%. Checked all four scales at 960×540, 1024×576, 1280×720 and 1600×900. `--asktest` now checks the suffix and measures the available width at every scale.
 - All 127 tests passed at `d728b1b9`. The new forecast and layout checks then passed in the shared checkout. Godot imported without errors. All 19 targeted tests, 243 Ask Dave checks and 18 quick tests passed.
 - The first check of the haiku in the Manager window counted the existing Review now button. The test now checks for extra buttons and verifies the line breaks. All 276 Ask Dave checks passed, including exact nicknames, joke rotation through a JSON reload, real park questions and the simulation checksum. The import, 19 targeted tests, 18 quick tests, empty park, 2,566 catalog questions, custom mission and four runs of 669 development questions all passed again.
+- Repeated 21 questions testing the chatbot 37 times each on the demo and showcase. Every reply was nonempty with no action or destination. In each park, the line at tick 4,000 matched the original idle game exactly.
+- Eleven new checks reproduced missed group counts and prices, advice, security, loose animals and earning money. The first fixes passed all 302 Ask Dave checks, 21 targeted tests and 18 quick tests. An extra set of 1,542 questions using the catalog covers food, quantities, totals and filtered counts. The test initially expected 2000 kg for four Brachiosaurus. After using the game's thousands separator, all matched.
+- Eleven further checks failed on the first version, including the joke about a numbered animal, the save reminder, the price of two more towers, the combined quote and the count of both feeder types. The fixes plus follow-up and plural checks passed all 315 Ask Dave checks. The merged game passed import and all 22 targeted tests. The 445 Python predictions matched in Godot, averaging 2.57 ms each with other tests running.
+- Checked every ordered pair of eight buildings and four species with two of the first item and three of the second. Tested $1 short, the exact amount and $1,234 left over. All 396 totals and balances matched, no tool or action was offered, and the checksum was unchanged.
+- Rebuilt the head again from the finished training code, in an empty directory with a copy of the original word table. All four scores and all 252,997 bytes of the head matched the version on `dev`.
+- On the final group changes all 18 quick tests passed, as did the 445 questions in an empty park, 2,566 catalog questions, 1,542 quantity questions, the custom mission, and 669 development questions in each of the four park states. No missing or invalid answers or changes to the checksums or custom files.
 
 ## Ranked audit at intake
 
@@ -91,4 +101,4 @@ With `--rng=2961`, the demo and the showcase also matched over 4,000 ticks each.
 
 ## Left
 
-Finish the checks on multi-species counts and egg quantities that came up during the paired questions. Run the integrated suite.
+Finish integrated testing, including the longer comparisons on the new replies and the full suite.

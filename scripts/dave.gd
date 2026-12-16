@@ -86,9 +86,11 @@ func answer(text: String, history: Array[Dictionary] = [], here := Vector3.INF) 
 		elif Game.map.in_bounds(Game.map.entrance_cell):
 			q["here"] = Game.map.cell_center(Game.map.entrance_cell)
 	var intent := _request(c, q, history)
-	var animal := _animal_query(q)
-	var quip := _quip(history, q["species"]) if animal.is_empty() else ""
-	var comparison := _comparison(q, c["names"]) if animal.is_empty() and quip == "" else {}
+	var quip := _quip(history, q["species"])
+	# A joke about dinosaur #7 should never offer its treatment buttons.
+	# Leave bare nicknames like “Joke” available for ordinary lookups.
+	var animal := _animal_query(q) if quip == "" or q["numbers"].is_empty() else {}
+	var comparison := _comparison(q, c) if animal.is_empty() and quip == "" else {}
 	if not animal.is_empty():
 		intent = String(animal.get("intent", "dino_health"))
 		out.merge(animal, true)
@@ -169,10 +171,17 @@ func _request(c: Dictionary, q: Dictionary, history: Array[Dictionary]) -> Strin
 			if key != "":
 				q["building"] = key
 				return "building_info"
-		if phrase in ["do we have emergency", "is there emergency", "emergencies", "is there crisis", "anything urgent"]:
+		if phrase in ["do we have emergency", "is there emergency", "emergencies", "is there crisis", "anything urgent",
+				"give me advice", "give me some advice", "can you give me advice", "can you give me some advice"]:
 			return "urgent"
+		if _mentions(q, ["make", "earn"]) and _mentions(q, ["million", "dollars"]) and _mentions(q, ["how"]) and not _mentions(q, ["did", "yesterday", "today"]):
+			return "how_money"
+		if _mentions(q, ["dinosaurs", "animals", "dinos"]) and _mentions(q, ["loose", "escaped"]) and _mentions(q, ["which", "where", "many"]):
+			return "loose"
 	if q["staff"] != "" and _mentions(q, ["how"]) and _mentions(q, ["recruit", "hire", "dismiss", "fire"]) and not _mentions(q, ["many", "much"]):
 		return "how_staff"
+	if q["staff"] == "security" and _mentions(outside_name, ["jobs", "job", "duties"]) and not _mentions(q, ["many", "much", "vacant", "open"]):
+		return "security"
 	if q["study"] != "":
 		return "research"
 	if _mentions(q, ["mission", "missions"]) or _animal_role(q):
@@ -212,6 +221,14 @@ func _request(c: Dictionary, q: Dictionary, history: Array[Dictionary]) -> Strin
 			return "buses"
 	if q["site"] != "" and _mentions(q, ["dig", "fossils", "unlock", "access", "cost", "survey", "send", "open"]):
 		return "digs"
+	if (q["species"] != "" or Game.BUILDINGS.has(q["building"])) and _mentions(outside_name, ["much", "cost", "price", "expensive", "afford", "hatch", "build"]):
+		var quote := _quote_request(c, q, _q)
+		if quote != "":
+			return quote
+		if _mentions(q, ["afford"]) and (not q["numbers"].is_empty() or _mentions(q, ["more", "several", "multiple", "some", "few", "dozen"])
+				or Array(c["rest"]).any(func(w: String) -> bool: return _quantity(w) > 1)):
+			q["quote"] = _unclear_total()
+			return "other"
 	if q.has("here") and _mentions(q, ["where", "wheres", "closest", "nearest", "locate", "find", "show"]) and not _mentions(outside_name, ["dig", "build", "place", "broken", "hurt", "sick", "wrong", "problem", "water", "food"]):
 		if q["building"] != "":
 			return "buildings"
@@ -273,7 +290,7 @@ func _request(c: Dictionary, q: Dictionary, history: Array[Dictionary]) -> Strin
 		return "lodges"
 	if q["building"] in ["herbivore_feeder", "carnivore_feeder"] and _mentions(q, ["off", "pause", "paused", "shutdown", "restart", "turn", "supply", "release"]):
 		return "how_care"
-	if q["building"] == "herbivore_feeder" and not _mentions(q, ["herbivore", "plant", "vegetation"]):
+	if q["building"] == "herbivore_feeder" and _generic_feeder(q):
 		if _mentions(q, ["many", "have", "got", "count"]):
 			return "buildings"
 		if intent == "how_care" or phrase in ELLIPSIS:
@@ -330,7 +347,8 @@ func _follow_up(phrase: String, q: Dictionary, history: Array[Dictionary]) -> St
 		var last := String(history[i].get("intent", ""))
 		if last in ["hello", "thanks"]:
 			continue
-		var old := brain.read(String(history[i].get("q", "")))
+		var previous := String(history[i].get("q", ""))
+		var old := brain.read(previous)
 		var names: Array = old["names"]
 		if history[i].has("individual"):
 			var next := String(choices.get("species", ""))
@@ -348,6 +366,10 @@ func _follow_up(phrase: String, q: Dictionary, history: Array[Dictionary]) -> St
 			return next
 		if names.is_empty() and not _references(_phrase(old["rest"])).is_empty():
 			continue
+		if not names.is_empty() and last in ["genome", "building_info"] and phrase != "how much for one" and choices.get("building") == "building_info" and choices.has("species"):
+			var quoted := _quote_request(old, q, previous)
+			if quoted != "":
+				return quoted
 		if names.size() != 1:
 			break
 		var kind := String(names[0][0])
@@ -360,7 +382,7 @@ func _follow_up(phrase: String, q: Dictionary, history: Array[Dictionary]) -> St
 
 static func _references(phrase: String) -> Dictionary:
 	match phrase:
-		"how much is it", "what does it cost", "how much does it cost", "cost", "can we afford it", "can i afford it", "how much for one", "how much do they cost":
+		"how much is it", "what does it cost", "how much does it cost", "cost", "can we afford it", "can i afford it", "can we afford them", "can i afford them", "can i afford that", "can we afford that", "how much for one", "how much do they cost":
 			return {"species": "species_info", "building": "building_info", "staff": "staff"}
 		"do we have one", "do we have it", "do we have them", "how many do we have", "how many", "where is it", "wheres it", "where are they", "show me", "show me one", "show me it", "find it":
 			return {"species": "dinos", "building": "buildings", "staff": "staff"}
@@ -391,9 +413,88 @@ static func _references(phrase: String) -> Dictionary:
 	return {}
 
 
+## Count each requested type once, including the ones missing from the
+## park. Require the whole request so a filtered count stays filtered.
+func _inventory(q: Dictionary, names: Array, rest: PackedStringArray) -> Dictionary:
+	var words := PackedStringArray()
+	for w in rest:
+		if w not in ["and", "or", "both"]:
+			words.append(w)
+	var kind := String(names[0][0])
+	if kind not in ["species", "building"]:
+		return {}
+	var request := _phrase(words).replace(" that are ", " are ")
+	var focus := ""
+	if request not in ["how many", "how many do we have", "how many do i have", "how many are there", "how many have we got", "how many are in park", "do we have", "do i have", "have we got", "count"]:
+		if kind != "species":
+			return {}
+		var prefix := request.trim_suffix(" do we have").trim_suffix(" do i have").trim_suffix(" are there")
+		if request in ["how many are loose", "how many have escaped"] or prefix in ["how many loose", "how many escaped"]:
+			focus = "LOOSE"
+		elif request in ["how many have no water", "how many are without water"] or (prefix.begins_with("how many ") and prefix.replace(" are ", " ").count(" ") == 2):
+			focus = _health_focus({"words": words})
+		if focus == "":
+			return {}
+	var counts := {}
+	for nm: Array in names:
+		if nm[0] != kind or (kind == "building" and not Game.BUILDINGS.has(nm[1])):
+			return {}
+		counts[nm[1]] = 0
+	if counts.has("herbivore_feeder") and _generic_feeder(q):
+		counts["carnivore_feeder"] = 0
+	var first: Dinosaur
+	if kind == "species":
+		for d in Game.dinosaurs:
+			if d.dead or not counts.has(d.species):
+				continue
+			if focus != "":
+				if (focus == "LOOSE" and d.carried) or focus not in d.problems():
+					continue
+				if first == null:
+					first = d
+			counts[d.species] += 1
+	else:
+		for b in Game.buildings:
+			var key: String = BuildTool.GROWS.get(b.type, b.type)
+			if counts.has(key):
+				counts[key] += 1
+	var rows: Array[String] = []
+	var total := 0
+	var condition := focus.to_lower() + " " if focus not in ["", "No water"] else ""
+	for key: String in counts:
+		var n := int(counts[key])
+		total += n
+		if kind == "species":
+			rows.append("%d %s%s" % [n, condition, _species_name(key)])
+		else:
+			rows.append(_building_count(n, key))
+	var text := "We have %s%s (%d total)." % [_join(rows), " without water" if focus == "No water" else "", total]
+	var show := {"window": "dinos"} if kind == "species" else {}
+	var advice := ""
+	if first != null:
+		show = _animal_show(first)
+		advice = _animal_advice(first)
+		text += " Check %s first." % first.display_name + _advice_text(advice)
+	var answer := _say(text, show, advice)
+	answer["intent"] = "dinos" if kind == "species" else "buildings"
+	if focus != "":
+		answer["intent"] = "loose" if focus == "LOOSE" else "dino_health"
+	return answer
+
+
 ## Side-by-side figures for a pair, without guessing which trade-off the
 ## player prefers. Never silently compare only the first two of a longer list.
-func _comparison(q: Dictionary, names: Array) -> Dictionary:
+func _comparison(q: Dictionary, c: Dictionary) -> Dictionary:
+	var names: Array = c["names"]
+	if q.has("quote"):
+		return q["quote"]
+	if names.size() < 2:
+		return {}
+	var inventory := _inventory(q, names, c["rest"])
+	if not inventory.is_empty():
+		return inventory
+	if _mentions(q, ["afford"]) and not _mentions(q, ["or", "versus", "vs"]):
+		return _unclear_total()
 	if names.size() != 2 or names[0][0] != names[1][0] or names[0][1] == names[1][1]:
 		return {}
 	if names[0][0] == "species" and (_mentions(q, ["together", "mix", "share", "coexist", "compatible"]) or (_mentions(q, ["keep", "live", "same"]) and _mentions(q, ["with", "pen", "enclosure"]))):
@@ -555,6 +656,19 @@ static func _name_of(key: String) -> String:
 	if Game.BUILDINGS.has(key):
 		return String(Game.BUILDINGS[key]["name"])
 	return String(TOOLS[key]) if TOOLS.has(key) else key.capitalize()
+
+
+static func _building_count(n: int, key: String) -> String:
+	var name := _name_of(key)
+	if key == "hatchery":
+		return _n(n, name, "Hatcheries")
+	if key == "restroom":
+		return _n(n, name + " building")
+	return _n(n, name, name.trim_suffix("s") + "s")
+
+
+static func _generic_feeder(q: Dictionary) -> bool:
+	return not _mentions(q, ["herbivore", "plant", "vegetation"])
 
 
 ## What a tool in TOOLS is, with its price.
@@ -1660,7 +1774,7 @@ func _a_unlock(q: Dictionary) -> Dictionary:
 		var how := "needs no research" if id == "" else "is unlocked through %s" % Game.TECH[id]["name"]
 		if not mine.is_empty():
 			var limit := " Only one is allowed per park." if Game.BUILDINGS[key].get("unique", false) else ""
-			return _say("We already have %s. It %s.%s" % [_n(mine.size(), what, what.trim_suffix("s") + "s"), how, limit], {"cell": mine[0].origin})
+			return _say("We already have %s. It %s.%s" % [_building_count(mine.size(), key), how, limit], {"cell": mine[0].origin})
 		var note := " Use the Viewing Dome tool for both parts." if key in ["dome_entrance", "viewing_dome"] else ""
 		return _say("%s %s.%s" % [what, how, note], _build_show(key))
 	return _say("%s comes with the %s project. %s" % [what, Game.TECH[id]["name"], _project_line(id)], show, _advice(["research:" + id]))
@@ -1776,11 +1890,130 @@ func _sites_for(sp: String) -> Array[String]:
 	return out
 
 
+static func _quantity(amount: String) -> int:
+	if amount.is_valid_int() and amount.length() <= 9:
+		return int(amount)
+	return 1 + ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"].find(amount)
+
+
+## Reuse the same reading for the original request and for a follow-up
+## about the total. Only the question is reused, never the old balance.
+func _quote_request(c: Dictionary, q: Dictionary, text: String) -> String:
+	var quantities := _quote_quantities(c, text)
+	if quantities.is_empty():
+		return ""
+	var names: Array = c["names"]
+	if quantities.size() == 1:
+		q[names[0][0]] = names[0][1]
+		q["quantity"] = quantities[0]
+	else:
+		q["quote"] = _combined_quote(names, quantities)
+	return "genome" if names[0][0] == "species" else "building_info"
+
+
+## Each number goes with the name right after it. "Two more towers and
+## a hatchery" has two separate quantities. Reject unclear formulas,
+## percentages and ambiguous lists instead of quoting just the first item.
+static func _quote_quantities(c: Dictionary, text: String) -> Array[int]:
+	var rest: PackedStringArray = c["rest"]
+	var names: Array = c["names"]
+	var positions: PackedInt32Array = c["name_at"]
+	var counts: Array[int] = []
+	if "#" in text or "%" in text or "$" in text:
+		return []
+	var start := 0
+	var lead := ""
+	var explicit := false
+	for i in names.size():
+		if names[i][0] not in ["species", "building"]:
+			return []
+		var part := rest.slice(start, positions[i])
+		start = positions[i]
+		if not part.is_empty() and part[-1] in ["additional", "more", "extra", "new"]:
+			part.resize(part.size() - 1)
+		var number := 0 if part.is_empty() else _quantity(part[-1])
+		if number > 0:
+			if ("-" + part[-1]) in text or ("−" + part[-1]) in text:
+				return []
+			explicit = true
+			part.resize(part.size() - 1)
+		counts.append(maxi(1, number))
+		if i == 0:
+			lead = _phrase(part)
+		elif _phrase(part) not in ["and", "plus", "", "eggs and", "egg and"]:
+			return []
+	if not explicit and names.size() == 1 and not lead.ends_with("afford"):
+		return []
+	var tail := _phrase(rest.slice(start))
+	if names[-1][0] == "species":
+		tail = (" " + tail + " ").replace(" eggs ", " ").replace(" egg ", " ").strip_edges()
+	if tail in ["at once", "together", "right now", "in total", "now", "today"]:
+		tail = ""
+	var verb := "hatch" if names[0][0] == "species" else "build"
+	if tail == "cost" and lead in ["how much do", "how much would", "how much does", "what do", "what would"]:
+		return counts
+	if tail == "" and lead in ["how much for", "how much are", "how much is", "price of", "cost of", "whats price of", "what is price of", "whats cost of", "what is cost of", "how expensive are",
+			"can i afford", "can we afford", "how much to " + verb, "how much does it cost to " + verb, "how much would it cost to " + verb,
+			"can i afford to " + verb, "can we afford to " + verb, "can i " + verb, "can we " + verb]:
+		return counts
+	return []
+
+
+func _unclear_total() -> Dictionary:
+	var reply := _say("I need the quantity of each item for a total. Try “Can we afford two viewing towers and a hatchery?”")
+	reply["intent"] = "other"
+	reply["sure"] = false
+	return reply
+
+
+## A cash estimate for the whole list. Don't offer a single purchase
+## action or imply that every species and building is already unlocked.
+func _combined_quote(names: Array, counts: Array[int]) -> Dictionary:
+	var rows: Array[String] = []
+	var total := 0
+	var upkeep := 0
+	var research := false
+	var seen := {}
+	for i in names.size():
+		var key := String(names[i][1])
+		var n := counts[i]
+		if names[i][0] == "species":
+			var eggs := int(Game.SPECIES[key]["cost"]) * n
+			rows.append("%s for %s" % [_m(eggs), _n(n, _species_name(key) + " egg")])
+			total += eggs
+			research = research or not Game.research.can_breed(key)
+		else:
+			if not Game.BUILDINGS.has(key) or key in ["entrance", "egg_sculpture"]:
+				return _unclear_total()
+			if key == "dome_entrance":
+				key = "viewing_dome"
+			if seen.has(key):
+				return _unclear_total()
+			seen[key] = true
+			if Game.BUILDINGS[key].get("unique", false) and (n > 1 or not _of_type(key).is_empty()):
+				return _say("Only one %s is allowed per park. Leave it out and ask for the rest." % _name_of(key))
+			var cost := _build_cost(key) * n
+			rows.append("%s for %s" % [_m(cost), _building_count(n, key)])
+			total += cost
+			upkeep += _build_upkeep(key) * n
+			research = research or not Game.research.is_unlocked(key)
+	var text := "%s. That's %s up front." % [_join(rows), _m(total)]
+	text += " We're %s short." % _m(total - Game.money) if total > Game.money else " We'd have %s left." % _m(Game.money - total)
+	if upkeep > 0:
+		text += " Upkeep adds %s per day before wages." % _m(upkeep)
+	if research:
+		text += " We still have research to do first."
+	var reply := _say(text, {"window": "finances"})
+	reply["intent"] = "genome" if seen.is_empty() else "building_info"
+	return reply
+
+
 func _a_genome(q: Dictionary) -> Dictionary:
 	var r := Game.research
 	var show := {"window": "research"}
 	var sp := String(q["species"])
-	var price := _mentions(q, ["price", "cost", "costs", "expensive", "afford"]) or (_mentions(q, ["much"]) and not _mentions(q, ["dna", "genome", "more", "time"]))
+	var count := int(q.get("quantity", 1))
+	var price := count > 1 or _mentions(q, ["price", "cost", "costs", "expensive", "afford"]) or (_mentions(q, ["much"]) and not _mentions(q, ["dna", "genome", "more", "time"]))
 	var nursery := String(q["building"]) == "hatchery" or _mentions(q, ["incubating", "hatching", "hatchling", "hatchlings", "release", "babies", "incubators"])
 	var eggs := _mentions(q, ["egg", "eggs"]) and _mentions(q, ["any", "many", "waiting", "ready", "progress", "status", "report", "update", "when"])
 	if not price and (nursery or eggs or (sp == "" and _mentions(q, ["egg", "eggs", "waiting", "ready"]))):
@@ -1790,10 +2023,19 @@ func _a_genome(q: Dictionary) -> Dictionary:
 			return _a_digs(q)
 		var g := float(r.genome.get(sp, 0.0))
 		var text := "The %s genome is %d%% complete." % [_species_name(sp), int(g * 100.0)]
-		var cost := _m(int(Game.SPECIES[sp]["cost"]))
+		var each := int(Game.SPECIES[sp]["cost"])
+		var cost := _m(each)
 		var embryo := Game.embryo_for(sp)
-		if price:
+		if count > 1:
+			text = "%s %s eggs cost %s total (%s each). %s" % [Hud.thousands(count), _species_name(sp), _m(each * count), cost, text]
+		elif price:
 			text = "%s %s egg costs %s. %s" % [Article.choose(_species_name(sp)), _species_name(sp), cost, text]
+		if _mentions(q, ["afford"]) or count > 1:
+			var balance := Game.money - each * count
+			if balance < 0:
+				text += " We're %s short." % _m(-balance)
+			elif _mentions(q, ["afford"]):
+				text += " We'd have %s left." % _m(balance)
 		if not r.can_hatch(sp):
 			var left := r.fossils_to_hatch(sp) if r.genome.has(sp) else ceili(Game.HATCH_GENOME / Research.per_fossil(sp))
 			var waiting := int(r.fossils.get(sp, 0))
@@ -1815,6 +2057,10 @@ func _a_genome(q: Dictionary) -> Dictionary:
 			return _say(text, show)
 		var problem := r.hatch_problem(sp)
 		if problem == "":
+			if count > 1:
+				var slots := Game.count_buildings("hatchery") * Research.EGGS_PER_HATCHERY - r.eggs.size()
+				var now := mini(count, mini(slots, floori(float(Game.money) / each)))
+				text += " We can start %d of those %d now." % [now, count]
 			text += " Choose Hatch in Dinosaurs%s. Allow about %s." % ["" if price else " (%s)" % cost, _time(Game.INCUBATION)]
 		else:
 			text += " " + problem
@@ -1944,7 +2190,7 @@ static func _nearest(places: Array[Building], here: Vector3) -> Building:
 
 func _a_buildings(q: Dictionary) -> Dictionary:
 	var type := String(q["building"])
-	if type == "herbivore_feeder" and not _mentions(q, ["herbivore", "plant", "vegetation"]):
+	if type == "herbivore_feeder" and _generic_feeder(q):
 		var plant := _of_type("herbivore_feeder")
 		var meat := _of_type("carnivore_feeder")
 		var feeders := plant + meat
@@ -1975,7 +2221,7 @@ func _a_buildings(q: Dictionary) -> Dictionary:
 		if q.has("here"):
 			var nearest := _nearest(mine, q["here"])
 			return _say("The nearest %s is %s away in a straight line.%s" % [_name_of(type), Units.dist(_distance(q["here"], nearest.center())), " It's broken down." if nearest.broken else ""], {"cell": nearest.origin})
-		return _say("We have %s%s. \"Show me\" takes you to %s." % [_n(mine.size(), _name_of(type), _name_of(type).trim_suffix("s") + "s"),
+		return _say("We have %s%s. \"Show me\" takes you to %s." % [_building_count(mine.size(), type),
 			(", %d broken down" % down) if down > 0 else "", "it" if mine.size() == 1 else "the first"], {"cell": mine[0].origin})
 	if type != "":
 		return _a_building_info(q)
@@ -2655,11 +2901,9 @@ func _a_how_care(q: Dictionary) -> Dictionary:
 	if sp != "":
 		var info: Dictionary = Game.SPECIES[sp]
 		var social: Vector2i = info["social"]
-		var count := 0
 		var words: PackedStringArray = q["words"]
 		var pos := words.find("dinosaur")
-		if pos > 0 and words[pos - 1].is_valid_int() and words[pos - 1].length() <= 9:
-			count = int(words[pos - 1])
+		var count := _quantity(words[pos - 1]) if pos > 0 else 0
 		var alone := "Keep it alone." if social.y == 1 else "Keep %d to %d of its kind together." % [social.x, social.y]
 		var cover := "about %d%% tree cover" % _pct(float(info["forest"])) if float(info["forest"]) > 0.0 else "no minimum tree cover"
 		var space := "%s needs %d cells per animal in the pen, with %s. %s" % [info["name"], int(info["space"]), cover, alone]
@@ -3025,14 +3269,19 @@ func _a_building_info(q: Dictionary) -> Dictionary:
 	var size: Vector2i = info["size"]
 	var cost := _build_cost(key)
 	var upkeep := _build_upkeep(key)
-	var quote := _mentions(q, ["cost", "costs", "much", "budget", "expensive", "afford", "affordable", "upkeep", "construction", "back"])
+	var quantity := 1 if info.get("unique", false) else int(q.get("quantity", 1))
+	var quote := q.has("quantity") or _mentions(q, ["cost", "costs", "much", "budget", "expensive", "afford", "affordable", "upkeep", "construction", "back"])
 	var text := "%s costs %s to build." % [info["name"], _m(cost)]
 	if key in ["viewing_dome", "dome_entrance"]:
 		text = "The Viewing Dome and its entrance cost %s together." % _m(cost)
+	if quantity > 1:
+		cost *= quantity
+		upkeep *= quantity
+		text += " For %s, that's %s." % [Hud.thousands(quantity), _m(cost)]
 	if not quote:
 		text = "%s %s It takes %d by %d cells." % [_building_use(key, info), text, size.x, size.y]
 	if upkeep > 0:
-		text += " Upkeep is %s a day." % _m(upkeep)
+		text += " %s is %s a day." % ["Total upkeep" if quantity > 1 else "Upkeep", _m(upkeep)]
 	if cost > Game.money and cost > 0:
 		text += " We're %s short." % _m(cost - Game.money)
 	elif _mentions(q, ["budget", "afford", "affordable"]):
@@ -3041,9 +3290,9 @@ func _a_building_info(q: Dictionary) -> Dictionary:
 	if kind in Staff.ONE_PER_PARK:
 		text += " Only the first pays %s a day for the %s." % [_m(Staff.wage(kind)), Staff.role_name(kind).to_lower()]
 	elif Staff.crew_size(kind) > 0:
-		text += " Its crew is %s at %s a day each." % [_n(Staff.crew_size(kind), "person", "people"), _m(Staff.wage(kind))]
+		text += " %s %s at %s a day each." % ["Full staffing takes" if quantity > 1 else "Its crew is", _n(quantity * Staff.crew_size(kind), "person", "people"), _m(Staff.wage(kind))]
 	elif int(info.get("salaries", 0)) > 0:
-		text += " Wages are %s a day." % _m(int(info["salaries"]))
+		text += " Wages are %s a day." % _m(quantity * int(info["salaries"]))
 	if not quote and int(info.get("price", 0)) > 0:
 		text += " Guests pay %s (fair %s)." % [_m(Game.price_of(key)), _m(int(info["price"]))]
 	elif not quote and ShopItems.has_items(key):
@@ -3177,8 +3426,11 @@ func _quip(history: Array[Dictionary], species: String) -> String:
 			return "Still here, boss. If I stop answering, try rattling the feed bucket."
 		"are you trapped in there", "are you stuck in there", "do you want me to let you out":
 			return "I like this little box. It's the only enclosure in the park I can lock from the inside."
-		"what do you do when i log off", "what do you do when im gone", "what happens when i close game":
+		"what do you do when i log off", "what do you do when im gone":
 			return "We all stand very still. The T. rex is surprisingly good at it."
+		"what happens when i close game", "what happens if i close game":
+			var reminder := "Save your park first under Esc, on the Game tab." if Game.has(&"saving") else "You can't save mid-mission."
+			return reminder + " Then we all stand very still. The T. rex is surprisingly good at it."
 		"do you know everything", "how smart are you", "how clever are you":
 			return "I know how to bring back a dinosaur. I still have to look up which way the batteries go in my flashlight."
 		"what are your limits", "what are your limitations", "what cant you do", "run park for me", "play game for me":

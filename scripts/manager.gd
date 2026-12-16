@@ -954,17 +954,24 @@ func _staffing(out: Array[Dictionary], said: Dictionary, lost: Dictionary) -> vo
 	var need := mini(need_all, st.capacity("cleaning"))
 	var cleaners := st.employed("cleaning")
 	if st.litter_pressure > 0.0 or float(said.get("dirty", 0.0)) >= 0.1:
+		var workload := "Litter is building up. We have %s and %s. Cleaning capacity is about %d guests." % [
+			Dave._n(Game.visitors.size(), "guest"), Dave._n(cleaners, "cleaner"), st.cleaning_capacity()]
+		if need_all > cleaners:
+			workload += " For our recent peak of %s, I'd plan for %s." % [Dave._n(most, "guest"), Dave._n(need_all, "cleaner")]
+		elif st.cleaning_capacity() >= most:
+			workload += " That covers our recent peak of %s on paper." % Dave._n(most, "guest")
 		if cleaners < st.capacity("cleaning"):
 			var want := maxi(need, mini(st.capacity("cleaning"), cleaners + 2))
 			_add(out, "staff:cleaning", "staff", 2, 6.0, "Hire cleaners",
-				"Litter is building up: %d guests and your %d cleaners keep the paths clean for about %d. The busiest the park has been lately (%d guests) needs %d cleaners. Hiring %d more costs %s a day." % [
-					Game.visitors.size(), cleaners, st.cleaning_capacity(), most, need_all, want - cleaners, _money_text((want - cleaners) * Staff.wage("cleaning"))],
+				workload + " Hiring %d more costs %s a day." % [want - cleaners, _money_text((want - cleaners) * Staff.wage("cleaning"))],
 				{"do": "employ", "kind": "cleaning", "count": want, "label": "Hire %d (%s/day)" % [want - cleaners, _money_text((want - cleaners) * Staff.wage("cleaning"))]},
 				_show(ParkMap.NO_CELL, [], "staff"))
 		elif Game.research.is_unlocked("cleaning_hut"):
+			var crew := Staff.crew_size("cleaning")
+			var huts := maxi(1, ceili(float(need_all - cleaners) / crew))
 			_add(out, "build:cleaning", "build", 2, 5.0, "Build another Cleaning Hut",
-				"Litter is building up: %d guests, and all %d cleaners your huts hold keep the paths clean for about %d. The busiest the park has been lately (%d guests) needs %d cleaners: %d more hut%s. Each hut adds two cleaners (%d guests more)." % [
-					Game.visitors.size(), cleaners, st.cleaning_capacity(), most, need_all, maxi(1, ceili((need_all - cleaners) / 2.0)), "" if ceili((need_all - cleaners) / 2.0) <= 1 else "s", 2 * Staff.GUESTS_PER_CLEANER],
+				workload + " %s would add %s, enough for %s more guests." % [
+					Dave._n(huts, "more hut" if cleaners > 0 else "Cleaning Hut"), Dave._n(huts * crew, "cleaner"), Hud.thousands(huts * crew * Staff.GUESTS_PER_CLEANER)],
 				{}, _show(_busiest_cell(), _tool("cleaning_hut")))
 	elif cleaners > need + 2 and Game.day >= 2 and _watched >= Game.DAY_LENGTH:
 		var save := (cleaners - need) * Staff.wage("cleaning")

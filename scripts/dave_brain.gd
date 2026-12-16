@@ -201,7 +201,7 @@ func correct(w: String) -> String:
 
 ## {"words": the words to average, "names": [[kind, key], ...] in the order
 ## they were said, "rest": the words that are not part of a name, "numbers":
-## the numbers typed}.
+## the numbers typed, "name_at": where each name fits back into "rest"}.
 func read(text: String) -> Dictionary:
 	var ws := PackedStringArray()
 	var numbers: Array[int] = []
@@ -212,6 +212,7 @@ func read(text: String) -> Dictionary:
 	var out := PackedStringArray()
 	var rest := PackedStringArray()
 	var names: Array = []
+	var name_at := PackedInt32Array()
 	var i := 0
 	while i < ws.size():
 		var hit_kind := ""
@@ -230,6 +231,7 @@ func read(text: String) -> Dictionary:
 			n -= 1
 		if hit_n > 0:
 			names.append([hit_kind, hit_key])
+			name_at.append(rest.size())
 			if hit_kind == "species":
 				out.append(_species_word)
 			else:
@@ -240,17 +242,18 @@ func read(text: String) -> Dictionary:
 			out.append(ws[i])
 			rest.append(ws[i])
 			i += 1
-	return {"words": out, "names": names, "rest": rest, "numbers": numbers}
+	return {"words": out, "names": names, "name_at": name_at, "rest": rest, "numbers": numbers}
 
 
-## {"intent", "conf" (0..1), "second" (the runner-up), "names", "numbers",
+## {"intent", "conf" (0..1), "second" (the runner-up), "names", "name_at", "numbers",
 ## "words", "rest", "known" (how many words it knew)}. An empty intent if the model is missing.
 func classify(text: String) -> Dictionary:
-	var res := {"intent": "", "conf": 0.0, "second": "", "names": [], "numbers": [], "known": 0, "words": PackedStringArray(), "rest": PackedStringArray()}
+	var res := {"intent": "", "conf": 0.0, "second": "", "names": [], "name_at": PackedInt32Array(), "numbers": [], "known": 0, "words": PackedStringArray(), "rest": PackedStringArray()}
 	if not ensure_loaded():
 		return res
 	var r := read(text)
 	res["names"] = r["names"]
+	res["name_at"] = r["name_at"]
 	res["numbers"] = r["numbers"]
 	res["words"] = r["words"]
 	res["rest"] = r["rest"]
