@@ -10,7 +10,7 @@ Who is working on what, so two agents never edit the same files at once. Every a
 Line format: `- YYYY-MM-DD · name · item and area · files · handoff`
 
 ## Claimed
-- 2026-12-16 · Codex@cloud-35d9 · item-56 standalone Zig world data · `native/src/{main,gdext,storage,owned,vectors,map,upkeep}.zig`, `engine/{.gdignore,build.zig,world.zig,main.zig,README.md}`, `tools/engine-experiment/{capture_park.gd,capture_park.gd.uid,park_map.gd,park_map.gd.uid,walk.zig,README.md}`, `docs/engine-experiment.md` · `docs/handoffs/zig-world.md`
-- 2026-12-16 · Codex@cloud-35d9 · item-57 standalone Zig guest movement · `native/src/{guest_kernel,guests,rows,spatial,jobs}.zig`, `engine/{guests,guest_test}.zig`, `tools/engine-experiment/{park_guests.gd,park_guests.gd.uid}`, `docs/perf/guests.md` · `docs/handoffs/zig-guests.md`
+- 2026-12-16 · Codex@cloud-35d9 · item-56 standalone Zig world data · `native/src/{main,storage,owned,standalone,map,upkeep}.zig`, `engine/{.gdignore,build.zig,world.zig,world_test.zig,format.zig,main.zig,run.sh,README.md}`, `tools/engine-experiment/{capture_park.gd,capture_park.gd.uid,park_map.gd,park_map.gd.uid,walk.zig,README.md}`, `docs/engine-experiment.md` · `docs/handoffs/zig-world.md`
+- 2026-12-16 · Codex@cloud-35d9 · item-57 standalone Zig guest movement · `native/src/{guest_kernel,guests,rows,spatial,jobs,animals}.zig`, `engine/{guests,guest_test}.zig`, `tools/engine-experiment/{park_guests.gd,park_guests.gd.uid}`, `docs/perf/guests.md` · `docs/handoffs/zig-guests.md`
 - 2026-12-16 · Codex@cloud-35d9 · item-58 standalone Zig pathfinding · `native/src/route.zig`, `engine/{routes,route_test}.zig`, `tools/engine-experiment/{park_routes.gd,park_routes.gd.uid}`, `docs/perf/map.md` · `docs/handoffs/zig-routes.md`
 - 2026-12-16 · Codex@cloud-35d9 · item-59 standalone Zig simulation clock · `engine/{clock,clock_test}.zig`, `docs/zig-engine.md` · `docs/handoffs/zig-clock.md`
