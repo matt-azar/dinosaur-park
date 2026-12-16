@@ -158,7 +158,7 @@ Suits: Codex
 Goal: a complete, ordered plan to make the engine the whole game. Write `docs/engine-parity.md`: every feature of the Godot game (walk the `docs/concepts/` files, `docs/main-menu.md`, `docs/sound.md`, `docs/dave.md`, the modes, settings and presets, keys, saves) with where the engine stands (done, partial, missing) and the item that brings it. This list is the guardrail that nothing is dropped. Then order items 77 to 84 below as Codex judges best (rewrite, split or merge them, set their `State:` lines, open the first ones), and add items for what the list finds that they miss: Dave's questions and advice, the story and staff dialog, achievements, the title and loading screens, settings and key rebinding, players' Godot saves loading in the engine, and the performance targets in `CLAUDE.md`. Done when the parity list covers every concept doc and each missing feature has an item.
 
 ### item-101 · standalone development and Godot retirement roadmap
-State: claimed 2026-12-16 · Codex@dellpc
+State: done 2026-12-16 (last work commit 4149192) · Codex@dellpc
 
 Matt asked for a roadmap from today's build to a fully standalone game. Connect the feature inventory to playable milestones, independent content and build tools, Geonomos coordination, save migration, release and rollback. Document the plan in [the roadmap](../standalone-roadmap.md), link it from the feature inventory and engine guide, and check references against the current build and backlog. Handoff in engine-roadmap.md.
 
