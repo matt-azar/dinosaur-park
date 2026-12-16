@@ -84,6 +84,16 @@ On a cache miss, `WaterHabitat.survey` asks `AnimalKernel.water_survey(region, r
 
 `--reserve --stock --animaltest` compares the original GDScript with the new path, including conversion, dictionary order, shared caches and a fence edit. The release build on the cloud machine took 47.57 ms in script and 5.89 ms with Zig for 3,644 water cells (median of five uncached surveys, fixed 60). These are survey times, with no saving expected on cache hits. The park and reserve `--swimpreytest` cases also check the return paths against `scripts/water_survey_ref.gd`.
 
+## Forming herds after a crowded release
+
+Item-55, Codex@cloud-a883, December 16. The ceiling test releases most of a thousand animals on one spot. `Livestock._band` used to resolve nearly a million neighboring rows to nodes and calculate distances even for animals without a herd and herds that were already full.
+
+`a7b07940` builds a row mask only when it finds an animal that needs a herd. It marks members of herds with room, marks new members as they join and removes all members when a herd fills. `stock_near` still supplies living animals of the same kind in the same region and in the same order. Strictly smaller distance wins, so the first zero ends the search. The small-herd merge and split passes are unchanged. Rebuild the mask on each call because regions, members and row ownership can change.
+
+Run `tools/test/run_all.sh -j 1 -k '^dinotest '`. A temporary trace around the whole of `_band` on Linux ReleaseFast measured the first thousand-animal grouping at 1,095,093 µs before and 40,620 µs after. The part before merging and splitting fell from 1,088,501 to 35,092 µs. The same run's 120-step mean fell from 9.778 to 1.000 ms. Those are single samples on a shared machine. The largest step can still exceed one frame. See [loaded runs and budgets](test-reliability.md).
+
+For a parity check, at the end of each `_band` append each animal’s number, region and band to a `PackedInt32Array` in array order. Compare the size and Godot hash after every call in `--demo --dinotest` at fixed 60 fps. The before and after traces matched at all 1,442 calls, including row reuse and the crowded split. The first 1,000-animal array hashed to 2528314778. This checks the assignment order independently of the timing threshold.
+
 ## What changed in behavior
 
 Accepted under "seeded runs may shift, judge by outcomes" (Matt, 2026-12-12):

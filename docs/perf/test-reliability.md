@@ -8,7 +8,7 @@ Reviewed 728 commits from 00:00 UTC December 14 through `9a33b140` (05:49 UTC De
 
 | Test | Cause and evidence | Fix and historical checks |
 |---|---|---|
-| `dinotest` crowded livestock | Eleven suite reports exceeded 20 ms for 1,000 livestock. Shared load affected the checked build and the release build, including CPU measurements. See figures below. | `222896bf` selected ReleaseFast and `3a7c3c14` charged one thread's CPU time. Contention still mattered. Keep the 120 crowded and 240 ordinary steps, with means below 20 and 8 ms. |
+| `dinotest` crowded livestock | Eleven suite reports exceeded 20 ms for 1,000 livestock. Shared load affected the checked build and the release build, including CPU measurements. See figures below. | `222896bf` selected ReleaseFast and `3a7c3c14` charged one thread's CPU time. Contention still mattered. Keep the 120 crowded and 240 ordinary steps, with means below 20 and 8 ms. The load check exposed a real [herd lookup stall](animals.md#forming-herds-after-a-crowded-release). |
 | `dinotest` goat meal | In `run.tjikZr` a 35.8 m chase left time for 9 kg of a meal. | `e6f1c954` kept 4,800 steps to start eating and allowed the meal its own duration. Same chase, 41 kg, hunger 0.02. A separate speed drop at a waypoint was real and fixed in `1dbb9ba3`. |
 | `dinotest` fishing and ambush | The demo consumed different draws after track curves, failing the swim return and strike on `eac0a68f` and `a1f626c8`. | `45fa5332` seeds the stages independently with 5001 and 5002. The combined suite passed 128/128 (`56038239`). |
 | `shifttest` and `viewtest` | The same 124/128 runs lacked a spontaneous outing and counted a shop visit while the other guest was still on the deck. | `db597ac1` uses shift seed 5003, producing three outings. `80525b0d` counts only the tower and door visits. Both passed in the 128/128 run. |
@@ -43,3 +43,12 @@ Crowded means in ms, keyed to the handoff commits. The four-worker reports inclu
 `aacc6827` counts ticks on which a dinosaur has somewhere to go. The probe used to add idle time after detecting an episode. A dinosaur attempting to move for 16 seconds and resting for 45 could therefore fail the one-minute check. An animal waiting for a ranger without a route is also stationary by design. A new destination at the same position still counts toward the same episode.
 
 The limit is unchanged. At 15 Hz the 899th active tick is below 60 seconds and the 900th fails. `--demo --fencestucktest` checks both boundaries as well as 240 active ticks followed by an idle pause and a treatment wait. `--showcase --speed=4 --nodraw --dinostucktest=7500` exercises the live park.
+
+
+## Loaded checks and a real herd stall
+
+A pre-fix four-worker run (`n7lvY0`) running beside a separate suite missed the crowded deadline, even with the runner's isolated timing slot. Its crowded mean was 21.835 ms of CPU and 21.863 ms elapsed. One step used 2.473 s of 2.624 s elapsed. Another release sample (`90WnQs`) recorded 20.041 ms CPU. Both used the same release library and game inputs for this test. Passing samples also showed a single step longer than a second. The four-worker run was stopped after the failure was recorded and superseded by fresh full runs.
+
+Treat the concentration in one step as a game performance defect. Item-55 changed which neighbor rows need to be resolved in the actual game. It preserved the original sample, both limits, the first crowded tick and the single attempt. The herd assignments agreed with the control. Keep reporting the worst step alongside the mean.
+
+The vehicle tests also caught real regressions during integration. `staffbustest` found an impossible departure and `busfencetest` caught a lost route. The revised departure selects a clear berth once. `medtest` failed because the buggy wedged sideways 38 m from the patient. The control finished in 64 game seconds. Allowing the stalled buggy a swept turn cleared it in 94 seconds. See [vehicle checks](../testing-flags.md#vehicle-overlap-checks).

@@ -6,9 +6,10 @@ The park's map as the native library holds it: the ground, what lies on each cel
 |---|---|
 | `native/src/map.zig` | `Map`: the grids and every question, plain Zig over them |
 | `native/src/height_field.zig` | `HeightField`: `Terrain.height_at` |
-| `native/src/map_kernel.zig` | `MapKernel` (version 14, matching `Terrain.KERNEL`): the script's side, which writes the map, asks one question at a time and has the graphs built. 13 adds tour-track bends at span 4 (whole codes 401 + quadrant * 16 + iu * 4 + iv, fillets from 601) and diagonal ribbons on the same finder. 12 is the four-cell road: bend codes are 1 + quadrant * 36 + iu * 6 + iv (fillets from 201) and lane marks follow the measured width, a line on the shared edge when the width is even |
+| `native/src/map_kernel.zig` | `MapKernel` (version 16, matching `Terrain.KERNEL`): the script's side, which writes the map, asks one question at a time and has the graphs built. 13 adds tour-track bends at span 4 (whole codes 401 + quadrant * 16 + iu * 4 + iv, fillets from 601) and diagonal ribbons on the same finder. 12 is the four-cell road: bend codes are 1 + quadrant * 36 + iu * 6 + iv (fillets from 201) and lane marks follow the measured width, a line on the shared edge when the width is even |
 | `scripts/world/park_map.gd`, `terrain.gd` | the writers: every write is told to the library as it is made. Their own questions (`ground_y`, `can_step`, `sight`, the regions ...) are the library's answers since 2026-12-13 |
 | `scripts/map_ref.gd` | `MapRef`: the same questions in GDScript as they were, for the test only |
+| `native/src/body_route.zig` | Swept poses for dinosaur steps and vehicle turns, including turns beside building walls |
 | `native/src/route.zig` | routes for dinosaurs and vehicles, searched on the map itself (no graph) |
 | `native/src/ground.zig` | the ground's mesh, `Terrain._build_chunk` (2026-12-13), with what lies on a cell (`surface`) and the bends of roads and tour track (`bendCode`) |
 | `native/src/erosion.zig` | the rain on a new island (`Erosion.run` in `scripts/world/erosion.gd`, B's file, calls it through `MapKernel.erode`) |

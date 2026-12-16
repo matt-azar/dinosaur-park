@@ -1,4 +1,4 @@
-# Test reliability · item-54
+# Test reliability · items 54 and 55
 
 Status: open
 
@@ -8,9 +8,13 @@ Codex@cloud-a883 · December 16, 2026
 
 [Failure inventory and checks](../perf/test-reliability.md) covers 728 commits and 114 handoff paths. `621572e8` protects native rebuilds. `b6806669` isolates livestock timing and refreshes missing import metadata. `df1b167b` corrects the launcher fixture and distinguishes changed debug symbols from changed executable code. `aacc6827` counts fence holds in active simulation ticks.
 
+`a7b07940` fixes a real herd formation spike uncovered by running the timing test under load. [Herd formation](../perf/animals.md#forming-herds-after-a-crowded-release) gives the algorithm and comparison recipe.
+
 ## Measured
 
 Eleven historical suite reports missed the crowded budget. The integrated release library took 11.390 ms per crowded step and 0.652 ms as played in the first checked run.
+
+A loaded run with the isolated slot still took 2.47 s in one simulation step. In the instrumented pair, the first full herd update fell from 1.095 s to 40.6 ms and 1,442 snapshots of herd assignments agreed.
 
 ## Choices made
 
