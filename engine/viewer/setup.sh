@@ -4,7 +4,6 @@
 # Debian 13 x86-64 SDK with the Lavapipe CPU Vulkan driver for headless tests.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-cd "$here"
 case ${1:-} in
     '') mode=desktop ;;
     --software) mode=software ;;
@@ -13,7 +12,8 @@ esac
 base=${PARK_BUILD_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/dinopark/engine}/viewer
 mkdir -p "$base"
 base=$(cd "$base" && pwd)
-if [[ $mode = desktop ]] && pkg-config --atleast-version=3.2.0 sdl3 && command -v glslc >/dev/null; then
+cd "$here"
+if [[ $mode = desktop ]] && command -v pkg-config >/dev/null && pkg-config --atleast-version=3.2.0 sdl3 && command -v glslc >/dev/null; then
     mode=system
 fi
 
@@ -23,7 +23,8 @@ key=$({
     zig version
     if [[ $mode = system ]]; then
         pkg-config --modversion sdl3
-        pkg-config --cflags --libs sdl3
+        pkg-config --variable=includedir sdl3
+        pkg-config --variable=libdir sdl3
         glslc --version
     fi
 } | sha256sum | cut -c1-16)
@@ -62,7 +63,7 @@ else
     package s/shaderc/glslc_2025.2-1_amd64.deb e05374965709159303041b104d4a26022d6ac5eb8296450364d66ae864a20367
     package s/shaderc/libshaderc1_2025.2-1_amd64.deb 2a67c8f784c65e1aa0d251819c020917405b490fbb543c6a73a52a631e476463
     ln -s usr/lib/x86_64-linux-gnu "$work/lib"
-    include=$work/usr/include
+    include=usr/include
     export PATH="$work/usr/bin:$PATH"
     export LD_LIBRARY_PATH="$work/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
     if [[ $mode = software ]]; then
@@ -81,7 +82,7 @@ fi
 for ext in vert frag; do
     glslc -O -Werror "shaders/park.$ext" -o "$work/$ext.spv"
 done
-zig translate-c -lc -I "$include" sdl.h > "$work/sdl.zig"
+(cd "$work" && zig translate-c -lc -I "$include" "$here/sdl.h" > sdl.zig)
 cat >> "$work/sdl.zig" <<'ZIG'
 pub const park_vertex align(4) = @embedFile("vert.spv").*;
 pub const park_fragment align(4) = @embedFile("frag.spv").*;
