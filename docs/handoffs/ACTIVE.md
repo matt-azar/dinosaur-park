@@ -10,3 +10,4 @@ Who is working on what, so two agents never edit the same files at once. Every a
 Line format: `- YYYY-MM-DD · name · item and area · files · handoff`
 
 ## Claimed
+- 2026-12-16 · Codex@cloud-6d6f · item-74 Real 3D models and skeletal animation in the standalone engine · `engine/viewer/`, `engine/models/`, `engine/{view*,model*,animation*,resources*,pack*,build,main}.zig`, `engine/{view,models,resources,check}.sh`, `native/src/{standalone,pose*,rig*}.zig`, `tools/engine-experiment/{export_models,export_people,model*,rig*}.gd` and their UIDs, `engine/README.md`, `docs/zig-engine.md`, `docs/handoffs/engine-models/` · `docs/handoffs/engine-models.md`
