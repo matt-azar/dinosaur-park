@@ -13,7 +13,12 @@ pub const Incident = enum { rowdy, robbed, mauled, unsafe, ill, death, met_owner
 
 pub const Memory = struct {
     incidents: u16 = 0,
-    scenery: u8 = 0,
+    scenery: u64 = 0,
+    saw_garden: bool = false,
+    show: ?@import("visitor_shows.zig").Visit = null,
+    alarm: ?@import("visitor_outings.zig").Alarm = null,
+    reach: f64 = 0,
+    complaints: u64 = 0,
     play: u8 = 0,
     shows: u8 = 0,
     moments: [8]Moment = @splat(.{}),
@@ -53,9 +58,13 @@ pub const Memory = struct {
     }
 
     fn validate(self: *const Memory, tick: u64) !void {
-        if (self.incidents >> std.enums.values(Incident).len != 0 or self.scenery > 15 or self.play > 3 or self.shows > 15 or
+        if (self.incidents >> std.enums.values(Incident).len != 0 or self.reach < 0 or self.reach > 1e6 or self.complaints >> std.enums.values(mood.Thought).len != 0 or self.play > 3 or self.shows > 15 or
             self.obscured < 0 or self.clear < 0 or self.fear < 0 or self.fear > 1 or self.dirt < 0 or self.dirt > 1 or self.scruff < 0 or self.scruff > 1 or self.pests < 0 or self.pests > 1)
             return error.InvalidGuestMemory;
+        if (self.show) |visit| try visit.validate(tick);
+        if (self.alarm) |a| {
+            if (a.tick > tick or a.hops > 2 or @abs(a.x) > 1e6 or @abs(a.z) > 1e6) return error.InvalidGuestMemory;
+        }
         var last = tick;
         for (self.moments) |moment| {
             if (moment.tick > last) return error.InvalidGuestMemory;
@@ -88,6 +97,7 @@ const Review = struct {
     taste: arrival.Taste,
     age: arrival.Age,
     tourist: bool,
+    reach: f64,
     met: bool,
     primary: mood.Thought,
     parts: mood.Parts,
@@ -111,6 +121,9 @@ pub const Summary = struct {
     tastes: [4]Demographic = @splat(.{}),
     ages: [3]u32 = @splat(0),
     tourists: u32 = 0,
+    reach: f64 = 0,
+    visitor_spend: u64 = 0,
+    local_spend: u64 = 0,
     thoughts: [std.enums.values(mood.Thought).len]u32 = @splat(0),
     parts: mood.Parts = .{},
     stars: [5]u32 = @splat(0),
@@ -157,7 +170,8 @@ pub const Feedback = struct {
             .rating = m.rating,
             .taste = m.taste,
             .age = m.age,
-            .tourist = p.tourist,
+            .tourist = p.tourist or n.wealthy,
+            .reach = n.reach,
             .met = n.satisfied(data, p, m),
             .primary = reason,
             .parts = breakdown,
@@ -189,6 +203,9 @@ pub const Feedback = struct {
             group.total += r.rating;
             out.ages[@backingInt(r.age)] += 1;
             out.tourists += @intFromBool(r.tourist);
+            out.reach += r.reach / @as(f64, @floatFromInt(self.count));
+            const paid = @as(u64, r.ticket) + r.spent;
+            if (r.tourist) out.visitor_spend += paid else out.local_spend += paid;
             for (&out.thoughts, 0..) |*count, idx| count.* += @intFromBool(r.parts.reasons & (@as(u64, 1) << @intCast(idx)) != 0);
             if (i < 50) out.stars[@max(1, @as(usize, @intFromFloat(@round(r.rating * 5)))) - 1] += 1;
             inline for (@typeInfo(mood.Parts).@"struct".field_names) |key| if (comptime !std.mem.eql(u8, key, "reasons")) {
@@ -243,7 +260,7 @@ pub const Feedback = struct {
         self.next = @intCast(self.count % self.reviews.len);
         for (self.reviews[0..self.count]) |*rev| {
             rev.* = try codec.take(Review, r);
-            if (rev.rating < 0 or rev.rating > 1 or rev.parts.reasons >> std.enums.values(mood.Thought).len != 0 or rev.parts.reasons & mood.flag(rev.primary) == 0) return error.InvalidFeedback;
+            if (rev.reach < 0 or rev.reach > 1e6 or rev.rating < 0 or rev.rating > 1 or rev.parts.reasons >> std.enums.values(mood.Thought).len != 0 or rev.parts.reasons & mood.flag(rev.primary) == 0) return error.InvalidFeedback;
             inline for (@typeInfo(mood.Parts).@"struct".field_names) |key| if (!std.mem.eql(u8, key, "reasons") and @abs(@field(rev.parts, key)) > 4) return error.InvalidFeedback;
         }
     }
@@ -302,7 +319,7 @@ pub const Report = struct {
 
     fn validate(self: *const Report, now: u64, departures: u32) !void {
         const s = &self.summary;
-        if (self.tick > now or self.due <= self.tick or self.staff == 0 or s.count > 100 or s.count > departures or s.tourists > s.count) return error.InvalidSurvey;
+        if (s.reach < 0 or s.reach > 1e6 or self.tick > now or self.due <= self.tick or self.staff == 0 or s.count > 100 or s.count > departures or s.tourists > s.count) return error.InvalidSurvey;
         var n: u64 = 0;
         for (s.tastes) |group| {
             if (group.count > s.count or group.met > group.count or group.total < 0 or group.total > @as(f64, @floatFromInt(group.count))) return error.InvalidSurvey;
@@ -388,6 +405,9 @@ pub fn inspect(s: *const Simulation, out: *std.Io.Writer) !void {
     const staff = @import("services.zig").surveyors(s);
     try out.print("FEEDBACK reviews={d} stars={d:.3} histogram={d},{d},{d},{d},{d} children={d} adults={d} seniors={d} tourists={d} surveyors={d}\n", .{
         all.count, (f.rating() orelse 0) * 5, all.stars[0], all.stars[1], all.stars[2], all.stars[3], all.stars[4], all.ages[0], all.ages[1], all.ages[2], all.tourists, staff,
+    });
+    try out.print("REACH average_m={d:.1} locals={d} local_spend={d} tourists={d} tourist_spend={d}\n", .{
+        all.reach, all.count - all.tourists, all.local_spend, all.tourists, all.visitor_spend,
     });
     // The headless report includes raw diagnostics even when the player
     // has no surveyors. In-game advice is staff-limited.

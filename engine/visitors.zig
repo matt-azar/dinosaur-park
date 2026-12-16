@@ -42,7 +42,12 @@ fn leave(s: *Simulation, p: *Party) !bool {
     p.interrupted = null;
     if (!s.buildings.open and p.through -| now > (p.through - p.joined) / 10 * 3) p.sent_home = true;
     if (decisions.gate(s, p)) |plan| {
-        if (try walk(s, p, plan, true)) return true;
+        if (s.visits.feedback.note(p.leader().index).fear > 0) {
+            if (walkDirect(s, p, plan, true)) {
+                people.mode(s, p, g.S_FLEE, 0, false);
+                return true;
+            }
+        } else if (try walk(s, p, plan, true)) return true;
     }
     if (waiting and now >= deadline) {
         try people.depart(s, p, true);
@@ -72,6 +77,9 @@ fn tickParty(s: *Simulation, p: *Party, i: usize, code: u16) !bool {
     }
     const changed = p.revision != s.input.graph_version;
     if (watching) {
+        if (@import("visitor_outings.zig").notice(s, p)) return leave(s, p);
+        @import("visitor_shows.zig").extend(s, p);
+        if (@import("visitor_shows.zig").diversion(s, p)) |plan| return walk(s, p, plan, false);
         switch (p.phase) {
             .walking, .queuing, .choosing => service.watch(s, p, people.cell(s, p), 0, 1),
             .serving, .riding => if (p.goal.service == .view or p.goal.service == .tour) service.watch(s, p, if (p.goal.service == .tour) people.cell(s, p) else p.goal.cell, p.goal.lot, 1),
@@ -199,8 +207,8 @@ pub fn inspect(s: *const Simulation, out: *std.Io.Writer) !void {
         });
         for (p.members[0..p.size]) |*m| {
             const n = v.feedback.note(m.handle.index);
-            try out.print("GUEST slot={d} generation={d} age={s} taste={s} ticket={d} spent={d} rating={d:.4} excitement={d:.4} feedback={s} soaked={d:.2} wealthy={} satisfied={}\n", .{
-                m.handle.index, m.handle.generation, @tagName(m.age), @tagName(m.taste), m.ticket, m.spent, m.rating, m.mood.excitement, m.mood.primary(), v.exposure.soaked(m.handle.index), n.wealthy, n.satisfied(data, p, m),
+            try out.print("GUEST slot={d} generation={d} age={s} taste={s} ticket={d} spent={d} rating={d:.4} excitement={d:.4} feedback={s} soaked={d:.2} wealthy={} satisfied={} reach={d:.1} shows={d} fear={d:.2}\n", .{
+                m.handle.index, m.handle.generation, @tagName(m.age), @tagName(m.taste), m.ticket, m.spent, m.rating, m.mood.excitement, m.mood.primary(), v.exposure.soaked(m.handle.index), n.wealthy, n.satisfied(data, p, m), n.reach, @popCount(n.shows), n.fear,
             });
         }
     }

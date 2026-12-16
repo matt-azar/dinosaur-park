@@ -258,9 +258,6 @@ pub fn rollSelected(data: *const Data, prices: *const Prices, sequence: u32, ind
         party.tickets += m.ticket;
         party.purse += m.cash;
     }
-    for (party.members[0..party.size]) |m| if (m.wealthy) {
-        party.tourist = true;
-    };
     return party;
 }
 

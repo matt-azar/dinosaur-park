@@ -154,7 +154,7 @@ pub fn mode(s: *Simulation, p: *Party, state: i64, seconds: f64, hidden: bool) v
         row[g.STATE] = @floatFromInt(state);
         row[g.WAIT] = seconds;
         reg.get(person.handle).?.visible = !hidden;
-        if (state != g.S_WALK and state != g.S_LEAVE) s.visitors.kernel.clearRoute(person.handle.index);
+        if (state != g.S_WALK and state != g.S_LEAVE and state != g.S_FLEE) s.visitors.kernel.clearRoute(person.handle.index);
     }
 }
 
@@ -179,10 +179,25 @@ fn assess(s: *Simulation, p: *Party, details: ?*[records.max_party]mood.Parts) v
     const wait = if (p.phase == .queuing) s.time.tick - p.queued else 0;
     const path_count: f64 = @floatFromInt(@max(8, s.visits.reachable.items.len));
     const crowding = @as(f64, @floatFromInt(s.visits.count())) / path_count;
-    const litter_rate = @min(1, @as(f64, @floatFromInt(s.visits.litter.items.len)) * 2 / path_count);
     for (p.people(), 0..) |*person, i| {
         const row = person.row(&s.visitors);
         const n = s.visits.feedback.note(person.handle.index);
+        const reasons = &s.visits.outings;
+        const use = p.goal.service;
+        const seeking = [_]bool{ use == .meal or use == .hunger, use == .meal or use == .thirst, use == .bladder, use == .rest or use == .room };
+        const needs = [_]f64{ row[g.HUNGER], row[g.THIRST], row[g.BLADDER], 1 - row[g.ENERGY] };
+        const missing = [_]mood.Thought{ .no_food, .no_drink, .no_restroom, .no_seat };
+        const away = [_]mood.Thought{ .far_food, .far_drink, .far_restroom, .far_seat };
+        for (needs, 0..) |value, j| {
+            const mask = @as(u8, 1) << @intCast(j);
+            const exists = reasons.available & mask != 0;
+            const limit: f64 = if (exists)
+                (if (j == 3) @as(f64, 0.92) else if (seeking[j]) @as(f64, 0.99) else 0.9)
+            else if (j == 3) 0.8 else 0.78;
+            if (value <= limit) continue;
+            n.complaints |= mood.flag(if (exists) away[j] else missing[j]);
+            if (!exists and reasons.broken & mask != 0) n.complaints |= mood.flag(.broken);
+        }
         person.rating = person.mood.rate(.{
             .memory = n.*,
             .taste = person.taste,
@@ -194,7 +209,7 @@ fn assess(s: *Simulation, p: *Party, details: ?*[records.max_party]mood.Parts) v
             .paid = person.ticket,
             .fair = s.catalog.?.data().settings.fee_anchor,
             .elapsed_s = elapsed / HZ,
-            .litter = litter_rate,
+            .litter = n.dirt,
             .crowding = crowding,
             .wait_s = @as(f64, @floatFromInt(@max(p.longest_wait, wait))) / HZ,
             .closed = p.sent_home,

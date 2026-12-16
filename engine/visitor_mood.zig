@@ -68,6 +68,17 @@ pub const Thought = enum(u8) {
     hidden_dino,
     unhappy_dino,
     escape,
+    far_food,
+    far_drink,
+    far_restroom,
+    far_seat,
+    broken,
+    pricey_food,
+    pricey_drink,
+    pricey_souvenir,
+    pricey_tour,
+    pricey_museum,
+    pricey_room,
 };
 
 pub fn flag(thought: Thought) u64 {
@@ -191,7 +202,7 @@ pub const Mood = struct {
             .thought = if (e > 0) .dinosaurs else .welcome,
         };
         const room: f64 = if (family) 0.25 else 0.2;
-        r.score += @min(room, self.amenity * bonus + scenery_gain[@popCount(n.scenery)] * decor);
+        r.score += @min(room, self.amenity * bonus + scenery_gain[@min(4, @popCount(n.scenery))] * decor);
         if (n.scenery != 0) r.reasons |= flag(.scenery);
         if (self.used(.play)) {
             const kinds: f64 = @floatFromInt(@max(1, @popCount(n.play)));
@@ -221,13 +232,26 @@ pub const Mood = struct {
         }
         const complaints: f64 = @floatFromInt(@popCount(self.refused));
         r.deduct(@min(0.03, complaints * 0.01), .too_dear);
+        for (std.enums.values(Service)) |service_id| {
+            if (self.refused & bit(service_id) == 0) continue;
+            const complaint: Thought = switch (service_id) {
+                .hunger, .meal => .pricey_food,
+                .thirst => .pricey_drink,
+                .souvenir => .pricey_souvenir,
+                .view, .tour => .pricey_tour,
+                .museum => .pricey_museum,
+                .room => .pricey_room,
+                else => continue,
+            };
+            r.reasons |= flag(complaint);
+        }
         if (n.flop) r.deduct(0.06, .launch_flop);
         parts.value = r.score - previous;
         previous = r.score;
-        r.deduct((@min(input.hunger, 1) - 0.7) * 0.6, .no_food);
-        r.deduct((@min(input.thirst, 1) - 0.7) * 0.6, .no_drink);
-        r.deduct((@min(input.bladder, 1) - 0.7) * 0.6, .no_restroom);
-        r.deduct((0.25 - @max(input.energy, 0)) * 0.6, .no_seat);
+        r.deduct((@min(input.hunger, 1) - 0.7) * 0.6, if (n.complaints & flag(.far_food) != 0) .far_food else .no_food);
+        r.deduct((@min(input.thirst, 1) - 0.7) * 0.6, if (n.complaints & flag(.far_drink) != 0) .far_drink else .no_drink);
+        r.deduct((@min(input.bladder, 1) - 0.7) * 0.6, if (n.complaints & flag(.far_restroom) != 0) .far_restroom else .no_restroom);
+        r.deduct((0.25 - @max(input.energy, 0)) * 0.6, if (n.complaints & flag(.far_seat) != 0) .far_seat else .no_seat);
         parts.amenities += r.score - previous;
         previous = r.score;
         if (n.saw(.saw_guard)) {
@@ -278,7 +302,7 @@ pub const Mood = struct {
             r.thought = .death;
             parts = .{ .safety = -0.4 };
         }
-        parts.reasons = r.reasons | flag(r.thought);
+        parts.reasons = r.reasons | n.complaints | flag(r.thought);
         if (input.parts) |output| output.* = parts;
         self.feedback = @backingInt(r.thought);
         return std.math.clamp(r.score, 0, 1);

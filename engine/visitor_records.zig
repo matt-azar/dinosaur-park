@@ -198,6 +198,7 @@ pub const Visits = struct {
     stats: Summary = .{},
     market: @import("marketing.zig").State = .{},
     feedback: @import("visitor_feedback.zig").Feedback = .{},
+    outings: @import("visitor_outings.zig").State = .{},
     exhibits: @import("exhibits.zig").State = .{},
     exposure: @import("visitor_weather.zig").Exposure = .{},
     parties: std.ArrayList(Party) = .empty,
@@ -209,6 +210,7 @@ pub const Visits = struct {
     revision: u64 = 0,
 
     pub fn deinit(self: *Visits, a: Allocator) void {
+        self.outings.deinit(a);
         self.exhibits.deinit(a);
         self.exposure.deinit(a);
         self.feedback.deinit(a);

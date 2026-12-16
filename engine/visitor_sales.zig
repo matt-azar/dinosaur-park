@@ -12,6 +12,7 @@ const Item = @import("data/building.zig").Item;
 
 pub const Buyer = struct {
     age: price_list.Age = .adult,
+    wealthy: bool = false,
     taste: @import("visitor_arrivals.zig").Taste = .nature,
     hunger: f64 = 0,
     thirst: f64 = 0,
@@ -29,7 +30,7 @@ pub const Buyer = struct {
             .thirst => self.thirst > 0.85,
             else => false,
         };
-        const wealth: f64 = if (tourist and self.age != .child) 1.3 else 1;
+        const wealth: f64 = if ((self.wealthy or tourist) and self.age != .child) 1.3 else 1;
         const urgency: f64 = if (urgent) 1.4 else if (service == .souvenir) 1 + 0.2 * self.mascot_pull else 1;
         return dollars(fair) * wealth * (1 + 0.4 * (self.happiness - 0.3)) * urgency;
     }
@@ -218,7 +219,7 @@ pub fn quote(data: *const Data, prices: *const Prices, kind: u16, service: Servi
         for (buyers, 0..) |buyer, i| {
             if (buyer.bought_souvenir or (i != 0 and !buyer.wants(service))) continue;
             s.browsed |= bit(i);
-            browse(&s, data, prices, kind, buyer, i, tourist, purse, seed);
+            browse(&s, data, prices, kind, buyer, i, tourist or buyer.wealthy, purse, seed);
         }
         return s;
     }
@@ -226,7 +227,7 @@ pub fn quote(data: *const Data, prices: *const Prices, kind: u16, service: Servi
     const price = if (main) prices.price(data, kind) else if (service == .meal) prices.meal(data, kind) else 0;
     const fair = if (main) b.price else if (service == .meal) b.meal_price else 0;
     if (service == .room) {
-        room(&s, leader, buyers.len, tourist, price, fair, purse, seed);
+        room(&s, leader, buyers.len, tourist or leader.wealthy, price, fair, purse, seed);
         return s;
     }
     if (price == 0) return .{ .category = s.category, .served = mask(buyers.len), .reason = .accepted };

@@ -37,7 +37,7 @@ pub fn watch(s: *Simulation, p: *Party, at: i32, lot: u32, seconds: f64) void {
 pub fn arrived(s: *Simulation, p: *Party) !void {
     if (p.goal.lot == 0) {
         const view = decisions.sight(s, p, p.goal.cell, 0);
-        const delay: u32 = if (view) |glance| glance.duration else 2 * HZ;
+        const delay: u32 = @import("visitor_shows.zig").begin(s, p) orelse if (view) |glance| glance.duration else 2 * HZ;
         p.phase = .serving;
         p.due = s.time.tick + delay;
         people.mode(s, p, g.S_PAUSE, @as(f64, @floatFromInt(delay)) / HZ, false);
@@ -100,6 +100,7 @@ fn quote(s: *Simulation, p: *Party, e: Entry) sales.Sale {
         const r = m.row(&s.visitors);
         buyers[i] = .{
             .age = m.age,
+            .wealthy = s.visits.feedback.note(m.handle.index).wealthy,
             .taste = m.taste,
             .hunger = r[g.HUNGER],
             .thirst = r[g.THIRST],
@@ -248,6 +249,10 @@ pub fn finish(s: *Simulation, p: *Party) void {
                     r[g.ENERGY] = @min(1, r[g.ENERGY] + 0.35);
                 },
                 .bladder => r[g.BLADDER] = 0,
+                .play => {
+                    const b = s.buildings.get(p.goal.lot).?.definition(s.catalog.?.data());
+                    if (b.play) |which| s.visits.feedback.note(m.handle.index).play |= @as(u8, 1) << @backingInt(which);
+                },
                 .souvenir => s.visits.market.soldSouvenir(),
                 .rest => r[g.ENERGY] = @min(1, r[g.ENERGY] + 0.5),
                 .shelter => r[g.ENERGY] = @min(1, r[g.ENERGY] + 0.15),

@@ -392,3 +392,65 @@ test "guest notes leave with their owners and the latest fifty set the rating" {
     try t.expectEqual(100, feed.summary().count);
     try t.expectEqual(50, feed.summary().stars[4]);
 }
+
+test "a holding pen keeps welfare but supplies no demand, mascot, sighting or show" {
+    var f = try Fixture.init();
+    defer f.deinit();
+    const s = &f.s;
+    const cards = &s.visits.exhibits;
+    const map = &park.world.get().map;
+    const herd = &s.population.?.herd;
+    const data = s.catalog.?.data();
+    const sp_index = herd.plans[0].wild.species;
+    try t.expect(cards.animal(0).?.on_display);
+    try t.expect(people.report(s).displayed > 0);
+    try t.expect(@import("marketing.zig").onShow(s, sp_index));
+
+    // Leave the enclosure and its occupied cells unchanged while comparing
+    // the same card with every guest viewpoint removed.
+    const original = try t.allocator.dupe(u8, map.flags);
+    defer t.allocator.free(original);
+    defer @memcpy(map.flags, original);
+    for (map.flags) |*cell| cell.* &= ~park.map.PATH;
+    for (s.buildings.rows.items) |*lot| {
+        if (lot.definition(data).kind == .viewing) lot.broken = true;
+    }
+    cards.revision +%= 1;
+    try cards.update(s);
+    const c = cards.animal(0).?;
+    try t.expect(!c.on_display and c.welfare > 0 and c.draw() == 0);
+    try t.expectEqual(0, cards.shows.items.len);
+    try t.expectEqual(0, people.report(s).displayed);
+    try t.expect(!@import("marketing.zig").onShow(s, sp_index));
+    const p = &s.visits.parties.items[0];
+    try t.expect(decisions.sight(s, p, @intCast(map.index(64, 28)), 0) == null);
+}
+
+test "visible kill reactions differ by taste and a closed sight line gives none" {
+    var f = try Fixture.init();
+    defer f.deinit();
+    const s = &f.s;
+    const p = &s.visits.parties.items[0];
+    const map = &park.world.get().map;
+    const c: i32 = @intCast(map.index(64, 28));
+    try moveTo(s, p, c);
+    p.members[0].taste = .thrill;
+    p.members[1].taste = .family;
+    p.members[1].mood.excitement = 0.4;
+    const w = &s.population.?.herd.plans[0].wild;
+    w.killed_tick = s.time.tick;
+    const where = map.cellCenter(64, 31);
+    w.kill_x = where.x;
+    w.kill_z = where.z;
+    const card = &s.visits.exhibits.cards.items[0];
+    card.on_display = false;
+    @import("visitor_viewing.zig").witness(s);
+    try t.expectEqual(0, p.members[0].mood.excitement);
+    try t.expectEqual(0.4, p.members[1].mood.excitement);
+    card.on_display = true;
+    @import("visitor_viewing.zig").witness(s);
+    try t.expectEqual(0.2, p.members[0].mood.excitement);
+    try t.expectApproxEqAbs(0.15, p.members[1].mood.excitement, 1e-12);
+    try t.expect(s.visits.feedback.note(p.members[1].handle.index).upset);
+    try f.check();
+}

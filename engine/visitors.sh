@@ -49,8 +49,11 @@ def count(file, tag, key):
 visits = next(read("visits", "TOTAL"))
 accounts = next(read("accounts", "LIFETIME"))
 for key in ("admissions", "departures", "views", "services", "purchases", "stays",
-            "tours", "queued", "interrupted", "resumed", "littered"):
+            "tours", "queued", "interrupted", "resumed"):
     assert int(visits[key]) > 0, key
+# Guest litter starts above 30 visitors plus 80 per cleaner.
+if int(visits["peak"]) <= 30:
+    assert int(visits["littered"]) == 0
 for key in ("tickets", "food", "souvenirs", "tours", "museum", "resort"):
     assert int(accounts[key]) > 0, key
 spending = sum(int(accounts[k]) for k in ("food", "souvenirs", "tours", "museum", "resort"))
@@ -63,7 +66,12 @@ assert len(guests) == active == sum(int(p["size"]) for p in parties)
 assert len({g["slot"] for g in guests}) == active
 assert all(0 <= float(g["rating"]) <= 1 for g in guests)
 assert all(0 <= int(p["purse"]) <= int(p["budget"]) for p in parties)
-assert {"serving", "walking", "riding"} <= {p["phase"] for p in read("busy", "PARTY")}
+# Boardings take place throughout the trip. A mid-ride save and a
+# mid-service save exercise the same path through the paid reservation.
+phases = {p["phase"] for p in read("busy", "PARTY")}
+assert "walking" in phases and phases & {"serving", "riding"}
+assert any(event["kind"] == "service" and event["detail"] == "tour"
+           for event in map(json.loads, (root / "full").read_text().splitlines()))
 assert count("empty", "VISITORS", "guests") == count("empty", "VISITORS", "rooms") == 0
 assert count("empty", "TOTAL", "departures") == int(visits["admissions"])
 assert count("empty", "TOTAL", "escorted") == 0

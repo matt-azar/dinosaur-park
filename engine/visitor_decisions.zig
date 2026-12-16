@@ -12,6 +12,7 @@ const Party = records.Party;
 const Plan = records.Plan;
 const Entry = @import("building_records.zig").Entry;
 const Service = @import("catalog.zig").Service;
+const shows = @import("visitor_shows.zig");
 const HZ = @import("clock.zig").HZ;
 
 pub fn vantage(s: *const Simulation, lot: u32) ?Entry {
@@ -50,6 +51,7 @@ pub fn prepare(s: *Simulation) !void {
             if (s.network.access(door)) load.door = door;
         }
     }
+    try v.outings.prepare(s);
     if (s.ops.reserved_rooms.len == v.loads.items.len) {
         for (v.loads.items, s.ops.reserved_rooms) |*load, reserved| load.rooms = reserved;
     }
@@ -73,12 +75,14 @@ pub fn prepare(s: *Simulation) !void {
     }
 }
 
-fn distanceTo(s: *Simulation, at: i32) ?u32 {
+pub fn distanceTo(s: *Simulation, at: i32) ?u32 {
     const graph = &s.visits.graph;
-    if (graph.distance(at)) |steps| return steps;
-    if (s.network.lines.len == 0 or !s.network.reachable(graph, graph.origin, at)) return null;
-    const trip = s.network.plan(graph, at, 1.4) orelse return null;
-    return @intFromFloat(@min(1e8, trip.cost * 1.4 / park.world.get().map.cellSize()));
+    const direct = graph.distance(at);
+    if (direct) |steps| if (steps < 60 or s.network.lines.len == 0) return steps;
+    if (s.network.lines.len == 0 or !s.network.reachable(graph, graph.origin, at)) return direct;
+    const trip = s.network.plan(graph, at, 1.4) orelse return direct;
+    const steps: u32 = @intFromFloat(@min(1e8, trip.cost * 1.4 / park.world.get().map.cellSize()));
+    return @min(direct orelse steps, steps);
 }
 
 pub fn refresh(s: *Simulation, plan: Plan) ?Plan {
@@ -186,13 +190,18 @@ fn attraction(s: *Simulation, p: *Party, n: Needs, plan: Plan, i: usize) f64 {
         },
         .tour => return if (!m.used(.tour)) (if (leader.taste == .thrill) @as(f64, 6) else 3.5) else 0,
         .museum => return if (!m.used(.museum)) (if (leader.taste == .learner) @as(f64, 5.5) else 2.2) else 0,
-        .play => return if (n.child and !m.used(.play)) (if (leader.taste == .family) @as(f64, 5) else 2.5) else 0,
+        .play => {
+            const which = b.play orelse return 0;
+            const tried = s.visits.feedback.note(p.leader().index).play;
+            if (!n.child or tried & (@as(u8, 1) << @backingInt(which)) != 0) return 0;
+            return if (leader.taste == .family) 5 else 2.5;
+        },
         .souvenir => return if (!leader.bought_souvenir and m.excitement > 0.3) (1.4 + m.excitement) * (1 + 0.6 * s.visits.market.mascotPull()) else 0,
         .room => {
             if (p.lodging == plan.lot) return if (n.tired > 0.68) 7 else 0;
             if (p.lodging != 0 or s.visits.loads.items[i].rooms >= b.rooms or leader.rating <= 0.52 or
                 p.through -| s.time.tick > 160 * HZ or m.used(.room)) return 0;
-            return if (p.tourist) 4 else 2;
+            return if (p.tourist or s.visits.feedback.note(p.leader().index).wealthy) 4 else 2;
         },
         else => return 0,
     }
@@ -209,6 +218,44 @@ fn impulse(p: *const Party, n: Needs, service: Service) f64 {
     };
 }
 
+// Roll once for the party, so a second shop changes the choice of
+// destination without generating a second urge to go shopping.
+const Interest = struct {
+    souvenir: bool,
+    play: bool,
+    tour: bool,
+    museum: bool,
+    view: bool,
+
+    fn roll(s: *const Simulation, p: *const Party, rng: *park.rng.Rng) Interest {
+        const family = shows.lean(p, .family);
+        const thrill = shows.lean(p, .thrill);
+        const learner = shows.lean(p, .learner);
+        const nature = shows.lean(p, .nature);
+        const m = p.members[0].mood;
+        const museum: f64 = if (m.excitement < 0.6) 0.45 else 0.2;
+        const cap = 1.2 * (0.55 + 0.15 * @as(f64, @floatFromInt(@min(3, p.observed() -| 1))));
+        return .{
+            .souvenir = m.excitement > 0.45 and rng.float() < 0.5 * (1 + 0.6 * s.visits.market.mascotPull()) * (1 + 0.4 * family),
+            .play = rng.float() < 0.5 + 0.2 * family,
+            .museum = rng.float() < museum * (1 + 0.8 * learner - 0.3 * thrill),
+            .tour = rng.float() < 0.35 + 0.1 * thrill + 0.1 * learner,
+            .view = !m.used(.view) and m.excitement < 0.8 * cap and rng.float() < 0.35 + 0.15 * thrill + 0.05 * nature,
+        };
+    }
+
+    fn allows(self: Interest, service: Service) bool {
+        return switch (service) {
+            .tour => self.tour,
+            .play => self.play,
+            .museum => self.museum,
+            .souvenir => self.souvenir,
+            .view => self.view,
+            else => true,
+        };
+    }
+};
+
 /// Passing shops may interrupt a walk. Purely optional stops leave a
 /// reserve for every member. Pressing needs take precedence over leisure.
 fn venue(s: *Simulation, p: *Party, passing: bool, needs_only: bool) ?Plan {
@@ -217,8 +264,9 @@ fn venue(s: *Simulation, p: *Party, passing: bool, needs_only: bool) ?Plan {
     const data = s.catalog.?.data();
     const prices = &s.economy.?.prices;
     var rng = park.world.get().random(p.id, 0x63686f696365 + @as(u64, p.choice));
+    const intent = Interest.roll(s, p, &rng);
     var best: ?Plan = null;
-    var score: f64 = 0;
+    var score: f64 = -std.math.inf(f64);
     var impromptu = false;
     for (s.buildings.rows.items, s.visits.loads.items, 0..) |e, load, i| {
         if (load.door < 0 or (e.id == p.last_lot and p.avoid_until > now) or (passing and e.id == p.goal.lot)) continue;
@@ -235,6 +283,7 @@ fn venue(s: *Simulation, p: *Party, passing: bool, needs_only: bool) ?Plan {
             if (weight == 0) {
                 if (needs_only) continue;
                 if (!passing) {
+                    if (!intent.allows(service)) continue;
                     weight = attraction(s, p, n, plan, i);
                 } else if (distance * park.world.get().map.cellSize() <= 12) {
                     weight = n.nearby(p, e.id, service);
@@ -253,7 +302,13 @@ fn venue(s: *Simulation, p: *Party, passing: bool, needs_only: bool) ?Plan {
             }
             if (weight <= 0) continue;
             const delay: f64 = @floatFromInt(load.waiting + load.busy);
-            const total = weight * rng.range(0.94, 1.06) / (1 + 0.012 * distance + 0.07 * delay);
+            // A need means the closest working service. Crowds and
+            // remaining time weigh on outings, never on urgent relief.
+            const metres = distance * park.world.get().map.cellSize();
+            const total = if (weight >= 20)
+                10000 + 1000 * weight - metres
+            else
+                weight * rng.range(0.94, 1.06) - metres * shows.distanceCost(s, p) - s.visits.outings.cost(plan.cell) - 0.08 * delay;
             if (total <= score) continue;
             score = total;
             best = plan;
@@ -318,12 +373,15 @@ pub fn choose(s: *Simulation, p: *Party) ?Plan {
     const cells = v.reachable.items;
     if (cells.len == 0) return null;
     var rng = park.world.get().random(p.id, 0x726f616d + @as(u64, p.choice));
+    if (shows.destination(s, p, &rng)) |spot| return spot;
     var best: ?Plan = null;
-    var high: f64 = 0;
+    var high: f64 = -std.math.inf(f64);
     for (0..@min(cells.len, 16)) |_| {
         const at = cells[rng.below(cells.len)];
-        if (at == start or distanceTo(s, at) == null) continue;
-        var value = rng.float();
+        if (at == start) continue;
+        const distance = distanceTo(s, at) orelse continue;
+        const metres = @as(f64, @floatFromInt(distance)) * park.world.get().map.cellSize();
+        var value = rng.float() * 0.5 - metres * shows.distanceCost(s, p) - s.visits.outings.cost(at);
         if (sight(s, p, at, 0)) |seen| {
             if (!p.hasSeen(seen.species)) value += 5;
             value += seen.reward;
