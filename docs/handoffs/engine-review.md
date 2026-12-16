@@ -7,6 +7,13 @@ Review of Codex's commits from 06:56 UTC to b047f786 (228 commits, about 54k lin
 - 233b2e6c: the `engine` row of `run_all.sh` failed at b047f786 (383 of 385 Zig tests): f0c80ce2 made `Preferences.labels` default to false, and two preference tests still expected the old default. Fixed the expectations. `tools/test/engine.sh` now also runs `engine/resources.sh --check` (the embedded `game.json` matches `scripts/game.gd`) and the seven headless scenarios (`engine/{economy,visitors,operations,construction,commands,edit,island}.sh`, about 6 s), and runs on its own outside `run_all.sh`.
 - 8f350c78: American spelling in four engine comments and one loop variable.
 
+## Item 88 follow-up · December 16
+- 2 and part of 3. aee6fd0 and 3e2d5df removed example debt, retained shipping prices and added Grants. 4b84660 protects the entrance. The remaining differences in 3 still need work.
+- 4 and part of 10. e6f6897 exports Staff, ParkSim, Wildlife, DinoModel, Season, Events and model measurements. The shared resource check compares both generated files. This checks inputs only. End-to-end rule comparisons and key bindings remain open.
+- 5 and 6. 6fe21a1 improves vehicle motion and yielding. Consolidating path searches remains open. The engine still uses a heading-aware search for service vehicles. Check gate turns, workshop access and blocked trips when comparing it with the native routes.
+- 7. fe8682f added recovery on a returned play error, scoped exit confirmation and isolated unreadable, truncated and newer-version slots. Graphics allocation failures and settings rollback remain open.
+- 9. Staff can finish assigned repairs and care with negative cash. A contractor needs funds. The entity removal scan remains open. See [park management](engine-management.md) for the measured runs.
+
 ## Measured
 - `run_all.sh -k '^engine '`: 1 of 1 passed in 255 s with a warm Zig cache (about 5 min cold on 4 cores; the root test compile takes about 1 GB).
 - Game quick tier at b047f786: 18 of 18. `threadguests`, `threadreserve`, `nativeshow`, `vehiclebody`: 4 of 4.
