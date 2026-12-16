@@ -25,17 +25,27 @@ const CARE_DAYS := 1.25
 const STAGES := 4
 
 var n := 0          # blocks per side
-var cut_at := PackedFloat32Array()
+var _k: Object
+var cut_at: PackedFloat32Array:
+	get: return _k.cuts()
 ## Garden origin (Vector2i) -> day it was last tended.
 var tended_at := {}
 
 
-func setup(cells: int) -> void:
+func setup(cells: int, kernel: Object = null) -> void:
+	# Standalone grounds (season tests) must leave the park's cuts alone.
+	_k = kernel if kernel != null else Native.make("MapKernel", Terrain.KERNEL)
 	n = ceili(float(cells) / BLOCK)
-	cut_at = PackedFloat32Array()
-	cut_at.resize(n * n)
-	cut_at.fill(clock() - START_LENGTH * GROW_DAYS)
+	var cuts := PackedFloat32Array()
+	cuts.resize(n * n)
+	cuts.fill(clock() - START_LENGTH * GROW_DAYS)
+	set_cuts(cuts)
 	tended_at = {}
+
+
+func set_cuts(values: PackedFloat32Array) -> void:
+	var accepted: int = _k.set_cuts(values, n, BLOCK, GROW_DAYS, UNTIDY_FROM, UNTIDY_FULL)
+	assert(accepted == 1)
 
 
 static func now() -> float:
@@ -67,7 +77,7 @@ func block_cell(b: int) -> Vector2i:
 
 ## Grass length on a block, 0 (just cut) .. 1 (fully grown).
 func length(b: int) -> float:
-	return clampf((clock() - cut_at[b]) / GROW_DAYS, 0.0, 1.0)
+	return _k.grass_length(b, clock())
 
 
 func length_at(c: Vector2i) -> float:
@@ -76,7 +86,7 @@ func length_at(c: Vector2i) -> float:
 
 ## How untidy the grass beside cell `c` looks, 0..1.
 func untidy_at(c: Vector2i) -> float:
-	return clampf((length_at(c) - UNTIDY_FROM) / (UNTIDY_FULL - UNTIDY_FROM), 0.0, 1.0)
+	return _k.untidy_at(c.x, c.y, clock())
 
 
 ## 0..STAGES-1 for clutter (changes about once a day on a block).
@@ -85,7 +95,7 @@ func stage(b: int) -> int:
 
 
 func cut(b: int) -> void:
-	cut_at[b] = clock()
+	_k.cut(b, clock())
 
 
 ## How well kept a garden is, 1 (just tended) .. 0 (neglected).
@@ -187,13 +197,12 @@ func to_dict() -> Dictionary:
 
 
 func from_dict(d: Dictionary) -> void:
-	var loaded := false
+	var cuts := PackedFloat32Array()
 	if int(d.get("n", -1)) == n and d.has("cut"):
 		var a := Marshalls.base64_to_raw(String(d["cut"])).to_float32_array()
 		if a.size() == n * n:
-			cut_at = a
-			loaded = true
-	var old: bool = loaded and not bool(d.get("grown", false))
+			cuts = a
+	var old: bool = not cuts.is_empty() and not bool(d.get("grown", false))
 	tended_at = {}
 	for g: Array in d.get("gardens", []):
 		tended_at[Vector2i(int(g[0]), int(g[1]))] = float(g[2])
@@ -201,8 +210,8 @@ func from_dict(d: Dictionary) -> void:
 	# long as it was, which is fewer of today's days.
 	if not is_equal_approx(Game.loaded_day_length, Game.DAY_LENGTH):
 		if old:
-			for i in cut_at.size():
-				cut_at[i] = Game.day_rescale(cut_at[i])
+			for i in cuts.size():
+				cuts[i] = Game.day_rescale(cuts[i])
 		for o: Vector2i in tended_at:
 			tended_at[o] = Game.day_rescale(float(tended_at[o]))
 	# A save from before the seasons (2026-12-13) kept the day each block was
@@ -210,5 +219,7 @@ func from_dict(d: Dictionary) -> void:
 	if old:
 		var clock_now := clock()
 		var day_now := now()
-		for i in cut_at.size():
-			cut_at[i] = clock_now - (day_now - cut_at[i])
+		for i in cuts.size():
+			cuts[i] = clock_now - (day_now - cuts[i])
+	if not cuts.is_empty():
+		set_cuts(cuts)

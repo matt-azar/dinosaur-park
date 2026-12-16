@@ -329,6 +329,7 @@ pub const Map = struct {
 
     // --- The cells: n * n of each, index z * n + x ---
     n: i64,
+    upkeep: @import("upkeep.zig").Upkeep,
     flags: []u8,
     bridge: []u8,
     tree: []u8,
@@ -396,6 +397,7 @@ pub const Map = struct {
             .field = .{},
             .water_level = 0.0,
             .n = 0,
+            .upkeep = .init(),
             .flags = &.{},
             .bridge = &.{},
             .tree = &.{},
@@ -432,6 +434,7 @@ pub const Map = struct {
         };
     }
     pub fn deinit(self: *Map) void {
+        self.upkeep.deinit();
         self.heights.deinit();
         self.field = .{};
         self.freeCells();
@@ -513,6 +516,7 @@ pub const Map = struct {
         const un: usize = @intCast(n);
         const nn = un * un;
         self.n = n;
+        self.upkeep.resetLitter(nn);
         self.flags = grid(u8, nn, WALK);
         self.bridge = grid(u8, nn, 0);
         self.tree = grid(u8, nn, 0);

@@ -84,8 +84,9 @@ func _pick_target() -> void:
 	# The path tiles with litter that shows: one look over the paths a
 	# game-second for all the cleaners (`Staff.littered`), not one each.
 	var dirty: PackedInt64Array = Game.staff.littered() if Game.staff != null else map.staff_graph.get_point_ids()
+	var litter := map.litter
 	for id in dirty:
-		var amount := map.litter[id]
+		var amount := litter[id]
 		if amount < SWEEP_FROM:
 			continue
 		var c := map.cell_of(id)

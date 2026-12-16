@@ -115,7 +115,7 @@ var shifts: Shifts
 
 
 func _ready() -> void:
-	grounds.setup(Game.map.n)
+	grounds.setup(Game.map.n, Game.map.terrain._kernel)
 	shifts = Shifts.new()
 	add_child(shifts)
 	rng.seed = Sim.seed_of("staff")
@@ -197,7 +197,7 @@ func from_dict(d: Dictionary) -> void:
 	var u: Dictionary = d.get("unfilled", {})
 	for k: String in u:
 		unfilled[k] = int(u[k])
-	grounds.setup(Game.map.n)
+	grounds.setup(Game.map.n, Game.map.terrain._kernel)
 	if d.has("grounds"):
 		grounds.from_dict(d["grounds"])
 	bus.from_dict(d.get("bus", {}))
@@ -471,12 +471,7 @@ func request_tranq(d: Dinosaur) -> void:
 func littered() -> PackedInt64Array:
 	if Sim.tick - _littered_at >= 15 or Sim.tick < _littered_at:
 		_littered_at = Sim.tick
-		_littered = PackedInt64Array()
-		var map := Game.map
-		var litter := map.litter
-		for id in map.staff_graph.get_point_ids():
-			if litter[id] >= Cleaner.SWEEP_FROM:
-				_littered.append(id)
+		_littered = Game.map.littered(Cleaner.SWEEP_FROM)
 	return _littered
 
 var _littered := PackedInt64Array()

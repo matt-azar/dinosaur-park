@@ -115,8 +115,8 @@ static func sum() -> String:
 	var sec := Game.security
 	var crime := [sec.settled, sec.ignored, sec.thefts, sec.prevented, sec.losses, sec.scenes.size()]
 	var litter := 0.0
-	for i in map.n * map.n:
-		litter += map.litter[i]
+	for amount in map.litter:
+		litter += amount
 	var grass := 0.0
 	for b in staff.grounds.n * staff.grounds.n:
 		grass += staff.grounds.length(b)

@@ -2103,12 +2103,13 @@ func _clean_test() -> void:
 	if _frame == 20:
 		var k := 0
 		var put := 0
+		var scraps := map.litter
 		for id in map.visitor_graph.get_point_ids():
 			k += 1
 			if k % 3 == 0:
-				map.litter[id] = 0.15 if put % 2 == 0 else 0.3
+				scraps[id] = 0.15 if put % 2 == 0 else 0.3
 				put += 1
-		map.litter_version += 1
+		map.set_litter(scraps)
 		Game.test_state = {"put": put, "t": 0.0, "away": 0, "clean_at": -1.0}
 	elif _frame > 20:
 		s["t"] = float(s["t"]) + Game.sim_dt(get_process_delta_time())
@@ -2163,8 +2164,9 @@ func _grass_test() -> void:
 		var shed := _place_off_path("landscaping_shed", Vector2i(Game.map_cells / 2 + 1, 12), 16)
 		st.set_employed("landscaping", 0)
 		var at := Grounds.now()
-		for b in g.n * g.n:
-			g.cut_at[b] = Grounds.clock() - 0.9 * Grounds.GROW_DAYS
+		var cuts := g.cut_at
+		cuts.fill(Grounds.clock() - 0.9 * Grounds.GROW_DAYS)
+		g.set_cuts(cuts)
 		var garden: Building = null
 		for b in Game.buildings:
 			if b.data.get("tend", false):
@@ -3526,12 +3528,13 @@ func _process(delta: float) -> void:
 	if _args.has("litter") and _frame == 3:
 		# Litter of every amount on the paths round the landing, to look at.
 		var lk := 0
+		var scraps := map.litter
 		for lz in range(LANDING.y - 2, LANDING.y + 14):
 			for lx in range(LANDING.x - 8, LANDING.x + 9):
 				if map.path[map.idx(lx, lz)] == 1:
 					lk += 1
-					map.litter[map.idx(lx, lz)] = [0.0, 0.15, 0.3, 0.6, 1.2, 2.5][lk % 6]
-		map.litter_version += 1
+					scraps[map.idx(lx, lz)] = [0.0, 0.15, 0.3, 0.6, 1.2, 2.5][lk % 6]
+		map.set_litter(scraps)
 		print("LITTER round cell ", LANDING)
 	if _args.has("rocks") and _frame == 3:
 		# Every rock shape (rows) in every size (columns) and paths one to four wide, to look at.

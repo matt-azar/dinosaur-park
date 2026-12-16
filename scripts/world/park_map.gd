@@ -80,8 +80,11 @@ var bollard := PackedByteArray()
 var bollard_version := 0
 var water := PackedByteArray()
 ## Litter on path cells, 0 (clean) upward; guests drop it, cleaners sweep it.
-var litter := PackedFloat32Array()
-var litter_version := 0
+## Read snapshots only. Use set_litter for a bulk replacement.
+var litter: PackedFloat32Array:
+	get: return _k.litter()
+var litter_version: int:
+	get: return _k.litter_version()
 var bld: Array = []                 # Building or null, per cell
 ## 1 where a building stands (`bld[i] != null`): what the library is given.
 var built := PackedByteArray()
@@ -201,7 +204,6 @@ func setup(t: Terrain) -> void:
 	rock.resize(nn)
 	bollard.resize(nn)
 	water.resize(nn)
-	litter.resize(nn)
 	region.resize(nn)
 	bld.resize(nn)
 	built.resize(nn)
@@ -402,7 +404,7 @@ func load_dict(d: Dictionary) -> void:
 		fence_kind_v = kv
 	var lt := Marshalls.base64_to_raw(d.get("litter", "")).to_float32_array()
 	if lt.size() == nn:
-		litter = lt
+		set_litter(lt)
 	var e: Array = d.get("entrance", [-1, -1])
 	entrance_cell = Vector2i(int(e[0]), int(e[1]))
 	var e2: Array = d.get("entrance2", [-1, -1])
@@ -2652,59 +2654,30 @@ func set_entrance(c: Vector2i, slot := 0) -> void:
 
 # --- Litter ------------------------------------------------------------------
 
-## Drops litter on a path cell (litter off the paths is ignored).
+func set_litter(values: PackedFloat32Array) -> void:
+	var accepted: int = _k.set_litter(values)
+	assert(accepted == 1)
+
+
 func add_litter(c: Vector2i, amount: float) -> void:
-	if not in_bounds(c):
-		return
-	var i := idx_v(c)
-	if path[i] == 0:
-		return
-	litter[i] = minf(3.0, litter[i] + amount)
-	litter_version += 1
+	_k.add_litter(c.x, c.y, amount)
 
 
-## How littered the ground around a cell is: the cell itself counts most.
 func litter_near(c: Vector2i) -> float:
-	if not in_bounds(c):
-		return 0.0
-	var total := litter[idx_v(c)]
-	for d in DIRS4:
-		var o := c + d
-		if in_bounds(o):
-			total += litter[idx_v(o)] * 0.5
-	return total / 3.0
+	return _k.litter_near(c.x, c.y)
 
 
-## Sweeps a cell and its neighbors. Returns how much was picked up.
 func sweep(c: Vector2i, amount: float) -> float:
-	var got := 0.0
-	for d: Vector2i in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
-		var o := c + d
-		if not in_bounds(o):
-			continue
-		var i := idx_v(o)
-		var take := minf(litter[i], amount if d == Vector2i.ZERO else amount * 0.5)
-		litter[i] -= take
-		got += take
-	if got > 0.0:
-		litter_version += 1
-	return got
+	return _k.sweep(c.x, c.y, amount)
 
 
-## Average litter per path tile, and the share of path tiles that are noticeably dirty.
+## Average litter per path tile and share of noticeably dirty tiles.
 func litter_stats() -> Vector2:
-	var total := 0.0
-	var tiles := 0
-	var dirty := 0
-	for i in path.size():
-		if path[i] == 1:
-			tiles += 1
-			total += litter[i]
-			if litter[i] > 0.6:
-				dirty += 1
-	if tiles == 0:
-		return Vector2.ZERO
-	return Vector2(total / tiles, float(dirty) / tiles)
+	return _k.litter_stats()
+
+
+func littered(threshold: float) -> PackedInt64Array:
+	return _k.littered(staff_graph.get_point_ids(), threshold)
 
 
 func remove_path(c: Vector2i) -> void:
@@ -2714,8 +2687,7 @@ func remove_path(c: Vector2i) -> void:
 	if bollard[idx_v(c)] != 0:
 		bollard[idx_v(c)] = 0
 		bollard_version += 1
-	litter[idx_v(c)] = 0.0
-	litter_version += 1
+	_k.clear_litter(c.x, c.y)
 	_push(idx_v(c))
 	_surface_dirty(c.x, c.y)
 	_refresh_visitor_graph([c])

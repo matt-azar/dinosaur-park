@@ -92,8 +92,8 @@ static func sum() -> String:
 			parties[v.party.leader._n if is_instance_valid(v.party.leader) else -1] = v.party.members.size()
 	var litter := 0.0
 	var map: ParkMap = Game.map
-	for i in map.n * map.n:
-		litter += map.litter[i]
+	for amount in map.litter:
+		litter += amount
 	return "guests n=%d gone=%d total=%d money=%d places=%d states=%d needs=%d purses=%d moods=%d done=%d parties=%d litter=%.4f day=%d time=%.6f" % [
 		Game.visitors.size(), gone, Game.visitors_total, Game.money, hash(places), hash(states), hash(needs), hash(purses),
 		hash(moods), hash(done), hash(parties), litter, Game.day, Game.day_time]

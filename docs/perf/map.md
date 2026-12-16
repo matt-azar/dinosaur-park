@@ -6,7 +6,7 @@ The park's map as the native library holds it: the ground, what lies on each cel
 |---|---|
 | `native/src/map.zig` | `Map`: the grids and every question, plain Zig over them |
 | `native/src/height_field.zig` | `HeightField`: `Terrain.height_at` |
-| `native/src/map_kernel.zig` | `MapKernel` (version 13, matching `Terrain.KERNEL`): the script's side, which writes the map, asks one question at a time and has the graphs built. 13 adds tour-track bends at span 4 (whole codes 401 + quadrant * 16 + iu * 4 + iv, fillets from 601) and diagonal ribbons on the same finder. 12 is the four-cell road: bend codes are 1 + quadrant * 36 + iu * 6 + iv (fillets from 201) and lane marks follow the measured width, a line on the shared edge when the width is even |
+| `native/src/map_kernel.zig` | `MapKernel` (version 14, matching `Terrain.KERNEL`): the script's side, which writes the map, asks one question at a time and has the graphs built. 13 adds tour-track bends at span 4 (whole codes 401 + quadrant * 16 + iu * 4 + iv, fillets from 601) and diagonal ribbons on the same finder. 12 is the four-cell road: bend codes are 1 + quadrant * 36 + iu * 6 + iv (fillets from 201) and lane marks follow the measured width, a line on the shared edge when the width is even |
 | `scripts/world/park_map.gd`, `terrain.gd` | the writers: every write is told to the library as it is made. Their own questions (`ground_y`, `can_step`, `sight`, the regions ...) are the library's answers since 2026-12-13 |
 | `scripts/map_ref.gd` | `MapRef`: the same questions in GDScript as they were, for the test only |
 | `native/src/route.zig` | routes for dinosaurs and vehicles, searched on the map itself (no graph) |
@@ -76,6 +76,12 @@ All are methods of `Map` (`native/src/map.zig`). "Reads" = takes `*const Map`.
 | `treeFraction(cx, cz, r) f64` | `ParkMap.tree_fraction` | share of the land cells within `r` that hold a tree |
 | `giantNear(cx, cz, r) bool` | `ParkMap.giant_near` | |
 | fields `flags`, `bridge`, `tree: []u8`, `deck: []f32` | the arrays themselves | `n * n` each, for a kernel's own loop over cells |
+
+### Litter and grass (MapKernel 14)
+
+Matt approved the port on 2026-12-15. In `native/src/upkeep.zig`, read `m.upkeep.litterNear(m, x, z)` and `m.upkeep.untidyAt(x, z, clock)` from guest jobs. Pass `Grounds.clock()` once per batch. It measures seasonal growth in days. The grass thresholds and block size come from `Grounds.set_cuts`.
+
+Codex@dellpc chose one packed grid per quantity, with a read slice refreshed on each write. `ParkMap.litter` and `Grounds.cut_at` return copy-on-write snapshots. Replace a grid with `set_litter` or `set_cuts` after loading or seeding a test. In play use `add_litter`, `sweep`, `remove_path` and `Grounds.cut`. Only litter changes advance `litter_version`. Neither grid invalidates routes or regions. Cleaner targets retain staff graph order and the one-second refresh. `--nativetest` checks the reference formulas, edits, snapshot isolation and reload.
 
 ### Fences and steps (reads)
 
@@ -171,7 +177,7 @@ From GDScript: `terrain._build_chunk(c)` as before. Inside it is one call, `_ker
 
 ### Not in the library (ask F if a kernel needs one)
 
-`rock`, `litter` (and `litter_near`), which building stands on a cell (only that one does: `BUILT`, and `hole` where it opens the ground), `viewing_bonus`, fence health, the tour route, `region_tree_share`. Adding a grid is cheap: say what the kernel asks and how often.
+`rock`, which building stands on a cell (only that one does: `BUILT`, and `hole` where it opens the ground), `viewing_bonus`, fence health, the tour route, `region_tree_share`. Adding a grid is cheap: say what the kernel asks and how often.
 
 ## For the script: `MapKernel`
 

@@ -66,7 +66,7 @@ const GraphSink = struct {
 };
 
 pub const MapKernel = struct {
-    pub const VERSION: i64 = 13;
+    pub const VERSION: i64 = 14;
 
     own: Map,
     shared: bool,
@@ -120,6 +120,69 @@ pub const MapKernel = struct {
     /// 1 if this kernel is the world's map.
     pub fn inWorld(self: *MapKernel) i64 {
         return @intFromBool(self.shared);
+    }
+
+    // Upkeep changes have their own counter. They never invalidate a route.
+    pub fn litter(self: *MapKernel) Floats {
+        return self.map().upkeep.litter.data.share();
+    }
+    pub fn litterVersion(self: *MapKernel) i64 {
+        return self.map().upkeep.litter_version;
+    }
+    pub fn setLitter(self: *MapKernel, values: *const Floats) i64 {
+        return @intFromBool(self.map().upkeep.setLitter(values));
+    }
+    pub fn addLitter(self: *MapKernel, x: i64, z: i64, amount: f64) void {
+        const m = self.map();
+        if (m.isPath(x, z)) m.upkeep.addLitter(m.index(x, z), amount);
+    }
+    pub fn clearLitter(self: *MapKernel, x: i64, z: i64) void {
+        const m = self.map();
+        if (m.inBounds(x, z)) m.upkeep.clearLitter(m.index(x, z));
+    }
+    pub fn litterNear(self: *MapKernel, x: i64, z: i64) f64 {
+        const m = self.map();
+        return m.upkeep.litterNear(m, x, z);
+    }
+    pub fn sweep(self: *MapKernel, x: i64, z: i64, amount: f64) f64 {
+        const m = self.map();
+        return m.upkeep.sweep(m, x, z, amount);
+    }
+    pub fn litterStats(self: *MapKernel) gd.Vector2 {
+        const m = self.map();
+        return m.upkeep.litterStats(m.flags);
+    }
+    pub fn littered(self: *MapKernel, paths: *const Longs, threshold: f64) Longs {
+        const values = self.map().upkeep.litter.values;
+        // Preserve graph order for ties between equally good targets.
+        var out = Longs.init();
+        const ids = paths.items();
+        out.resize(ids.len);
+        const dst = out.itemsMut();
+        var count: usize = 0;
+        for (ids) |id| {
+            if (id >= 0 and id < values.len and values[@intCast(id)] >= threshold) {
+                dst[count] = id;
+                count += 1;
+            }
+        }
+        out.resize(count);
+        return out;
+    }
+    pub fn cuts(self: *MapKernel) Floats {
+        return self.map().upkeep.cuts.data.share();
+    }
+    pub fn setCuts(self: *MapKernel, values: *const Floats, blocks: i64, size: i64, days: f64, from: f64, full: f64) i64 {
+        return @intFromBool(self.map().upkeep.setCuts(values, blocks, size, days, from, full));
+    }
+    pub fn cut(self: *MapKernel, block: i64, clock: f64) void {
+        self.map().upkeep.cut(block, clock);
+    }
+    pub fn grassLength(self: *MapKernel, block: i64, clock: f64) f64 {
+        return self.map().upkeep.length(block, clock);
+    }
+    pub fn untidyAt(self: *MapKernel, x: i64, z: i64, clock: f64) f64 {
+        return self.map().upkeep.untidyAt(x, z, clock);
     }
 
     // --- Change counters (map.zig, `rev` and the rest) ---
@@ -686,6 +749,20 @@ pub const MapKernel = struct {
         gd.registerMethod(MapKernel, n, "nearest_walkable", nearestWalkable);
         gd.registerMethod(MapKernel, n, "tree_fraction", treeFraction);
         gd.registerMethod(MapKernel, n, "giant_near", giantNear);
+        gd.registerMethod(MapKernel, n, "litter", litter);
+        gd.registerMethod(MapKernel, n, "litter_version", litterVersion);
+        gd.registerMethod(MapKernel, n, "set_litter", setLitter);
+        gd.registerMethod(MapKernel, n, "add_litter", addLitter);
+        gd.registerMethod(MapKernel, n, "clear_litter", clearLitter);
+        gd.registerMethod(MapKernel, n, "litter_near", litterNear);
+        gd.registerMethod(MapKernel, n, "sweep", sweep);
+        gd.registerMethod(MapKernel, n, "litter_stats", litterStats);
+        gd.registerMethod(MapKernel, n, "littered", littered);
+        gd.registerMethod(MapKernel, n, "cuts", cuts);
+        gd.registerMethod(MapKernel, n, "set_cuts", setCuts);
+        gd.registerMethod(MapKernel, n, "cut", cut);
+        gd.registerMethod(MapKernel, n, "grass_length", grassLength);
+        gd.registerMethod(MapKernel, n, "untidy_at", untidyAt);
         gd.registerMethod(MapKernel, n, "sight", sight);
         gd.registerMethod(MapKernel, n, "region_at", regionAt);
         gd.registerMethod(MapKernel, n, "region_grid", regionGrid);

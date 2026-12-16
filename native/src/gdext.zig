@@ -1,5 +1,5 @@
 //! A thin binding to Godot's extension interface: enough to register a class
-//! whose methods take and return numbers, packed arrays, Vector3 and engine
+//! whose methods take and return numbers, packed arrays, Vector2, Vector3 and engine
 //! objects. No strings beyond names. Uses only the C interface (`gde.zig`,
 //! made from Godot's own header by `zig translate-c`) and no libc. Memory of
 //! our own comes from the engine (`allocator`).
@@ -12,7 +12,11 @@ pub const c = @import("gde.zig");
 pub const StringName = extern struct { p: usize = 0 };
 pub const String = extern struct { p: usize = 0 };
 pub const Variant = extern struct { d: [3]u64 = .{ 0, 0, 0 } };
-pub const Vector2 = extern struct { x: f32, y: f32 };
+pub const Vector2 = extern struct {
+    x: f32 = 0,
+    y: f32 = 0,
+    pub const variant_type = c.GDEXTENSION_VARIANT_TYPE_VECTOR2;
+};
 pub const Color = extern struct { r: f32, g: f32, b: f32, a: f32 };
 /// An engine object, passed in and returned by value (the pointer). A kernel
 /// may keep it only while the script keeps the object alive, and may call it
@@ -270,7 +274,7 @@ fn registerClassOnly(comptime Class: type, comptime class_name: [*:0]const u8) v
 }
 
 /// Registers `func` (`fn (self: *Class, ...) R`) as a method. Parameters and
-/// the result may be i64, f64, `Object` (by value), packed arrays and Vector3
+/// the result may be i64, f64, `Object` (by value), packed arrays, Vector2 and Vector3
 /// (`*const ...` in, by value out).
 pub fn registerMethod(comptime Class: type, comptime class_name: [*:0]const u8, comptime method_name: [*:0]const u8, comptime func: anytype) void {
     const F = @typeInfo(@TypeOf(func)).@"fn";
