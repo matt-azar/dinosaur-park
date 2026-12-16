@@ -159,7 +159,7 @@ Files: `scripts/park_sim.gd`, `native/src/guests.zig`, `native/src/guest_kernel.
 Tests: import, quick tier, `guesttest` and the bus tests (`-k 'buslinetest|staffbustest|bustest'`), and a driven-jeep check if the patch names one. Showcase `--ticks=600` before and after (the kernel bump moves `TICKS`). Full suite at the end. Coordinator review from the diffs.
 
 ### item-45 · stale claims flag themselves
-State: claimed 2026-12-15 · Codex@dellpc
+State: done 2026-12-15 (last work commit 48adb7a) · Codex@dellpc
 
 Matt, 2026-12-16 01:03 UTC: "Some items in the queue appear to have been claimed and worked on but never resolved". The rules now say a run never ends with its item `claimed` and define a stale claim ("How work reaches you"). Make the tools catch the rest:
 - `tools/agents/status.sh` (the status pane) flags: an `ACTIVE.md` line whose agent has no commit on `dev` (its `Agent:` line) for 2 hours; a `claimed` item with no `ACTIVE.md` line, or whose agent has no run going (the watcher's state files, where the pane runs on that machine); a handoff with `Status: open` whose item is `done` or gone; a `State:` line that names an agent while `waiting` or `open`.
