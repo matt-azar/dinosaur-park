@@ -90,6 +90,7 @@ fn send(s: *Simulation, o: *Order) !void {
         const d = &a.duty;
         if (d.post.role != role or d.phase != .idle or d.base < 0 or d.until > s.time.tick or shifts.reliefDue(s, a)) continue;
         const e = s.population.?.registry.get(d.person).?;
+        if (!@import("vehicle_motion.zig").canPullOut(&s.population.?.registry, d.person)) continue;
         const distance = separation(e.x, e.z, at.x, at.z);
         if (distance < best) {
             best = distance;
@@ -394,6 +395,7 @@ fn maintenance(s: *Simulation) !void {
         if (d.post.role != .maintenance or d.phase != .idle or d.base < 0 or d.until > s.time.tick or shifts.reliefDue(s, a)) continue;
         if (office.orders.items.len >= records.max_orders or office.stats.next_order == std.math.maxInt(u32)) break;
         const req = try nextRepair(s) orelse break;
+        if (!@import("vehicle_motion.zig").canPullOut(&s.population.?.registry, d.person)) continue;
         const id = try operations.request(s, req);
         const o = office.request(id).?;
         const tile = o.work.cell;

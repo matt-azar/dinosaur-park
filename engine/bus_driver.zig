@@ -82,7 +82,16 @@ pub fn tick(s: *Simulation, a: *Actor, relief: bool) !void {
             }
         }
         const index = (@as(usize, d.post.slot) * line.stops.len / 2) % line.stops.len;
-        if (!try leg(s, a, line.stops[index])) try cancel(s, a);
+        // A relief driver can be pulling back into the depot along the
+        // same narrow approach. Let that bus clear the curb first.
+        const first = line.stops[index];
+        for (s.ops.actors.items) |*other| {
+            const peer = &other.duty;
+            if (peer.post.role != .bus or peer.person.eql(d.person)) continue;
+            if (peer.phase == .driving and peer.next_stop == first) return;
+            if ((peer.phase == .calling or peer.phase == .returning) and peer.stop == first) return;
+        }
+        if (!try leg(s, a, first)) try cancel(s, a);
         return;
     }
     // A change of drivers can repartition the lines without a map edit.

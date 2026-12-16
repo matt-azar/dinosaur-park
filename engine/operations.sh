@@ -108,7 +108,7 @@ assert set(orders.values()) == {"repair", "inspect", "care", "medical", "securit
 for order, task in orders.items():
     assert sum(e["kind"] == "work_done" and e["value"] == order and e["detail"] == task for e in run) == 1
 assert {o["task"] for o in rows("1350.work", "ORDER")} == {"repair", "inspect"}
-assert next(rows("1590.work", "ORDER"))["task"] == "care"
+assert any(o["task"] == "care" for o in rows("1590.work", "ORDER"))
 assert seats("2310.work", "medic") == 2
 aboard = seats("2890.work", "bus")
 assert aboard > 0 and seats("no-bus", "bus") == 0

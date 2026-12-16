@@ -69,7 +69,7 @@ test "operations maintenance reserves the building and charges finished work eve
     try s.submit(.{ .dispatch = .{ .task = .repair, .lot = 6 } });
     try t.expect(s.ops.repairing(6));
     try t.expectError(error.BuildingInUse, s.submit(.{ .demolish = 6 }));
-    try s.step();
+    while (s.time.tick < 1700 and s.ops.orders.items[0].worker == null) try s.step();
     try t.expect(s.ops.orders.items[0].worker != null);
     try t.expectError(error.PositionInUse, s.submit(.{ .staff = .{ .role = .maintenance, .count = 0 } }));
     while (s.time.tick < 1650 and !s.ops.orders.items[0].helped) try s.step();
@@ -220,16 +220,17 @@ test "a workshop closes a breach before a shop repair, across a save, and bills 
     try s.ops.fences.refresh(s);
     try t.expectEqual(1, s.ops.fences.gaps.items.len);
     const edge = s.ops.fences.gaps.items[0];
-    while (s.ops.orders.items.len < 2 and s.time.tick < 1200) try s.step();
-    try t.expectEqual(2, s.ops.orders.items.len);
+    while (s.ops.orders.items.len == 0 and s.time.tick < 1700) try s.step();
+    try t.expect(s.ops.orders.items.len != 0);
     try t.expectEqual(.mend, s.ops.orders.items[0].work.task);
-    try t.expectEqual(.repair, s.ops.orders.items[1].work.task);
-    try t.expectError(error.AlreadyDispatched, s.submit(.{ .contract = 6 }));
+
     const saved = try s.checkpoint(t.allocator);
     defer t.allocator.free(saved);
     s.deinit();
     s.* = try sim.Simulation.init(try Capture.parse(saved), t.allocator);
     try t.expect(fence.needed(s, edge));
+    while (!s.ops.repairing(6) and s.time.tick < 2400) try s.step();
+    try t.expectError(error.AlreadyDispatched, s.submit(.{ .contract = 6 }));
     while ((s.ops.mended == 0 or s.ops.stats.repaired == 0) and s.time.tick < 2900) try s.step();
     try t.expect(!fence.needed(s, edge));
     try t.expect(!s.buildings.get(6).?.broken);

@@ -116,6 +116,36 @@ fn clear(m: *const Map, f: *const park.map.Fences, p: Point, q: Point, prev: u8,
     return m.sweepAmong(f, p.x, p.z, yaw, q.x, q.z, yaw, &.{shape}, null) >= 1;
 }
 
+// Drive._lane_for counts up to three adjoining cells. A cross street
+// or a lane cut off by a fence must not pull the truck across the road.
+fn sideWidth(m: *const Map, start: Cell, dx: i64, dz: i64, sign: i64, continues: bool) u32 {
+    const sx = -dz * sign;
+    const sz = dx * sign;
+    var at = start;
+    for (0..3) |i| {
+        const x = at.x + sx;
+        const z = at.z + sz;
+        if (!m.isRoad(x, z) or m.fenceBetween(at.x, at.z, x, z) != 0 or
+            m.fenceBetween(x, z, x + sx, z + sz) != 0 or
+            (continues and (!m.isRoad(x + dx, z + dz) or !m.isRoad(x + 2 * dx, z + 2 * dz)))) return @intCast(i);
+        at = .{ .x = x, .z = z };
+    }
+    return 3;
+}
+
+/// Prefer the right half, while retaining a way to reach a garage on
+/// the left. Straight runs use the same right-hand rule as bus routes.
+fn laneCost(m: *const Map, at: Cell, k: usize) u32 {
+    if (k >= 4) return 0;
+    const dx = park.route.STEP_X[k];
+    const dz = park.route.STEP_Z[k];
+    const continues = m.isRoad(at.x + dx, at.z + dz) and m.isRoad(at.x + 2 * dx, at.z + 2 * dz);
+    const right = sideWidth(m, at, dx, dz, 1, continues);
+    if (right == 0) return 0;
+    const left = sideWidth(m, at, dx, dz, -1, continues);
+    return if (right > left) 12 else 1;
+}
+
 fn solve(a: Allocator, m: *const Map, e: *const entities.Entity, to: i32, home: bool, path: *walk.Path, budget: usize) !bool {
     const from = walk.cell(m, e);
     if (from < 0 or to < 0 or to >= m.n * m.n or !m.hasCells()) return false;
@@ -161,6 +191,7 @@ fn solve(a: Allocator, m: *const Map, e: *const entities.Entity, to: i32, home: 
             if (turn > pi * 0.55) continue;
             const road = m.isRoad(next.x, next.z);
             var cost = here.cost + @as(u32, if (road) 10 else 15);
+            if (road) cost += laneCost(m, next, k);
             if (k >= 4) cost += if (road) @as(u32, 4) else 6;
             if (bend) cost += if (turn > pi / 3) @as(u32, 22) else 10;
             if (seen.get(arrival)) |prior| {

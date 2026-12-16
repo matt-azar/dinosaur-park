@@ -40,6 +40,36 @@ const Profile = struct {
     }
 };
 
+/// A parked truck is hidden until it leaves its garage. Give traffic
+/// already on the road enough time to pass before entering the same lane.
+pub fn canPullOut(reg: *Registry, h: Handle) bool {
+    const e = reg.get(h) orelse return false;
+    if (e.visible or (e.role != .maintenance and e.role != .ranger)) return true;
+    const us = Profile.of(e.role);
+    // Time from rest to clear the width of a four-cell road plus the rear
+    // of the truck. A bus can accelerate on the approach to the workshop.
+    const seconds = @sqrt(2 * (4 * park.world.get().map.cellSize() + us.length) / us.accel);
+    for (0..reg.slots(.vehicle)) |i| {
+        const other = reg.get(reg.handle(.vehicle, i) orelse continue) orelse continue;
+        if (!other.visible or other.role == .tour or @abs(other.y - e.y) > 2.5) continue;
+        const them = Profile.of(other.role);
+        const dx = e.x - other.x;
+        const dz = e.z - other.z;
+        const gap = (us.length + them.length) * 0.5 + 0.5;
+        // Leave a bus room to turn out of a nearby stop as well as
+        // passing on the straight. Its rear swings across the adjacent lane.
+        const clearance = if (other.role == .bus) gap + them.length else gap;
+        if (dx * dx + dz * dz < clearance * clearance) return false;
+        const speed = @sqrt(other.vx * other.vx + other.vz * other.vz);
+        if (speed < 0.01) continue;
+        const ahead = (dx * other.vx + dz * other.vz) / speed;
+        if (ahead <= 0 or ahead > gap + them.top * seconds) continue;
+        const side = @abs(dx * other.vz - dz * other.vx) / speed;
+        if (side < (us.width + them.width) * 0.5 + 0.1) return false;
+    }
+    return true;
+}
+
 /// The route planner and the driver use the same bumper and flank limits.
 pub fn body(kind: Role) park.map.Shape {
     return Profile.of(kind).shape();
@@ -719,4 +749,21 @@ test "a jeep cruises at tour speed along a wide straight between curves" {
             try t.expectApproxEqAbs(26, reg.get(h).?.x, tiny);
         }
     }
+}
+
+test "a departing service truck waits for an approaching bus in its lane" {
+    defer park.world.shutdown();
+    const m = try fixture();
+    var reg = Registry.init(t.allocator);
+    defer reg.deinit();
+    const truck = try spawn(&reg, m, tile(8, 6), .maintenance);
+    reg.get(truck).?.visible = false;
+    const bus = reg.get(try spawn(&reg, m, tile(8, 18), .bus)).?;
+    bus.vz = -3;
+    try t.expect(!canPullOut(&reg, truck));
+    bus.vz = 3;
+    try t.expect(canPullOut(&reg, truck));
+    bus.vz = -3;
+    bus.x += 6;
+    try t.expect(canPullOut(&reg, truck));
 }
