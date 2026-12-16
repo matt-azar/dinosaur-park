@@ -1,7 +1,9 @@
-"""Check baseline replay on tiny hand-calculated islands and damaged fixtures.
+"""Check replay and the boundary experiment on hand-calculated islands.
 
-Run with python3 tools/engine-experiment/test_replay.py /path/to/terrain-replay
+Run with python3 tools/engine-experiment/test_replay.py EXE [--fixture FILE]...
 """
+import argparse
+from fractions import Fraction
 import math
 from pathlib import Path
 import shutil
@@ -21,11 +23,35 @@ def fixture(samples=((0, 0, 0),), *, heights=(0, 4, 8, 16), n=1, cell=4,
             + b"".join(struct.pack("<ddd", *row) for row in samples))
 
 
+def triangle_height(heights, n, cell, x, z):
+    """Round once after applying exact barycentric weights at the true map edge."""
+    a, b = (min(n, max(0, Fraction(c) / Fraction(cell))) for c in (x, z))
+    i, j = min(n - 1, int(a)), min(n - 1, int(b))
+    u, v = a - i, b - j
+    lo, hi = sorted((u, v))
+    start = j * (n + 1) + i
+    middle = start + (1 if u >= v else n + 1)
+    return float((1 - hi) * Fraction(heights[start])
+                 + (hi - lo) * Fraction(heights[middle])
+                 + lo * Fraction(heights[start + n + 2]))
+
+
 class TerrainReplay(unittest.TestCase):
-    def replay(self, data, *, reject=False):
+    executable = None
+    fixtures = ()
+
+    @classmethod
+    def setUpClass(cls):
+        if cls.executable is None:
+            raise unittest.SkipTest("Run test_replay.py with a standalone executable")
+
+    def replay(self, data, *args, reject=False):
+        self.executable.with_name("terrain.bin").write_bytes(data)
+        return self.run_tool(*args, reject=reject)
+
+    def run_tool(self, *args, reject=False):
         path = self.executable.with_name("terrain.bin")
-        path.write_bytes(data)
-        result = subprocess.run([self.executable, path.name], cwd=path.parent,
+        result = subprocess.run([self.executable, path.name, *args], cwd=path.parent,
                                 env={}, capture_output=True, text=True, timeout=5)
         if reject:
             # A signal (negative status) is a crash, never a clean rejection.
@@ -34,7 +60,8 @@ class TerrainReplay(unittest.TestCase):
             self.assertNotIn("PASS", result.stdout)
             return result.stderr.lower()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("PASS", result.stdout)
+        self.assertIn("HEIGHT" if "--at" in args else "PASS", result.stdout)
+        return result.stdout
 
     def test_triangles_diagonal_and_clamps(self):
         # Four-meter cell. The two planes are x + 3z and 2x + 2z.
@@ -44,6 +71,33 @@ class TerrainReplay(unittest.TestCase):
 
     def test_last_cell_row_stride(self):
         self.replay(fixture([(6, 5, 5.25)], n=2, heights=range(9)))
+
+    def test_edge_report(self):
+        # The old clamp misses three of four corners on this slope.
+        data = fixture([(0, 0, 0), (4, 0, 3.996), (2, 2, 8), (4, 4, 15.984)], edge_brush=1)
+        report = self.replay(data, "--edges")
+        for item in ("exact=4", "changed=2", "interior_changed=0", "extra_grid_bytes=20",
+                     "improved=3", "worse=0", "padded_max_error_m=0"):
+            self.assertIn(item, report.split())
+        # The comparison must never hide a broken baseline.
+        self.assertIn("mismatch", self.replay(fixture([(4, 4, 16)]), "--edges", reject=True))
+
+    def test_new_queries(self):
+        # Interpolate along the true edge, including when a point is off the map.
+        for x, z, expected in [(4, 2, 10), (2, 4, 12), (5, 5, 16), (99, 2, 10),
+                               (-3, 2, 4), (4, -1, 4), (3.998, 0, 3.998), (3, 1, 6)]:
+            with self.subTest(x=x, z=z):
+                line = self.replay(fixture(), "--at", str(x), str(z))
+                values = dict(pair.split("=") for pair in line.split()[1:])
+                self.assertEqual(float(values["padded_m"]), expected)
+                if (x, z) == (4, 2):
+                    self.assertAlmostEqual(float(values["original_m"]), 9.996)
+
+    def test_arguments(self):
+        for args in (("--unknown",), ("--at", "2"), ("--at", "nan", "2"),
+                     ("--at", "0", "inf"), ("--at", "0", "not-a-number")):
+            with self.subTest(args=args):
+                self.replay(fixture(), *args, reject=True)
 
     def test_first_mismatch(self):
         rows = [(0, 0, 0), (3.125, 1.375, math.nextafter(7.25, 8.0)), (1, 3, -99)]
@@ -88,11 +142,52 @@ class TerrainReplay(unittest.TestCase):
                 error = self.replay(fixture([row]), reject=True)
                 self.assertNotIn("mismatch", error)
 
+    def test_captures(self):
+        if not self.fixtures:
+            self.skipTest("Pass --fixture FILE to check a captured island")
+        for path in self.fixtures:
+            with self.subTest(path=path):
+                data = path.read_bytes()
+                first = self.replay(data)
+                self.assertEqual(self.run_tool(), first)
+                report = self.run_tool("--edges")
+                self.assertEqual(self.run_tool("--edges"), report)
+                _, n, seed, cell, count, brush = struct.unpack_from("<8sIIdII", data)
+                self.assertEqual((n, seed, count), (256, 7, 333_313))
+                self.assertIn(f"exact={count}", first.split())
+                corners = (n + 1) ** 2
+                heights = struct.unpack_from(f"<{corners}f", data, 32)
+                samples = memoryview(data)[32 + 4 * corners:]
+                checked = corrected = 0
+                for x, z, original in struct.iter_unpack("<ddd", samples):
+                    if max(x, z) / cell <= n - 0.001:
+                        continue
+                    checked += 1
+                    target = triangle_height(heights, n, cell, x, z)
+                    if target != original:
+                        line = self.run_tool("--at", str(x), str(z))
+                        values = dict(pair.split("=") for pair in line.split()[1:])
+                        self.assertEqual(float(values["original_m"]), original, (x, z))
+                        self.assertEqual(float(values["padded_m"]), target, (x, z))
+                        corrected += 1
+                # Every changed answer was a correction, including off-map queries.
+                self.assertEqual(checked, 2_561)
+                if brush:
+                    self.assertGreater(corrected, 0)
+                self.assertIn(f"changed={corrected}", report.split())
+                self.assertIn("interior_changed=0", report.split())
+                self.assertIn("worse=0", report.split())
+                self.assertIn("padded_max_error_m=0", report.split())
+                print(f"{path.name} checked={checked} corrected={corrected}")
+
 
 if __name__ == "__main__":
-    if len(sys.argv) < 2:
-        sys.exit(__doc__)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("executable", type=Path)
+    parser.add_argument("--fixture", action="append", type=Path)
+    args, remaining = parser.parse_known_args()
     with tempfile.TemporaryDirectory() as directory:
         TerrainReplay.executable = Path(directory).resolve() / "terrain-replay"
-        shutil.copy(sys.argv.pop(1), TerrainReplay.executable)
-        unittest.main()
+        shutil.copy(args.executable, TerrainReplay.executable)
+        TerrainReplay.fixtures = args.fixture
+        unittest.main(argv=[sys.argv[0], *remaining])
