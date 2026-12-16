@@ -89,7 +89,7 @@ Add `--viewer` to check that opening a paused save in the viewer, advancing one 
 
 ## Game resources
 
-Build a pack of project models, textures, hit volumes, fonts, audio and credits. A pack can travel alongside a park. Its paths stay the same on different machines.
+Build a pack of game data, project models, textures, hit volumes, fonts, audio and credits. A pack can travel alongside a park. Its paths stay the same on different machines.
 
 ```bash
 engine/resources.sh content.dp
@@ -99,3 +99,17 @@ engine/resources.sh --check
 ```
 
 The last command uses Python 3.10+ to compare every payload to the original on disk and verifies that changing input order produces identical packs. For a custom selection use `engine/run.sh pack custom.dp . assets/models/raptor.glb assets/models/raptor_albedo.png`. Keep the root directory stable while packing. Output names must be new. Use trusted packs and keep the relevant license files with distributed assets.
+
+## Inspect and update game data
+
+The executable includes a validated snapshot of the game tables. You can inspect the same data in a JSON file or a complete content pack. Pack loading also checks every species' model and three textures.
+
+```bash
+engine/run.sh catalog default
+engine/run.sh catalog default settings
+engine/run.sh catalog engine/data/game.json building restaurant
+engine/run.sh catalog content.dp species deinonychus
+engine/run.sh catalog default tech engineering
+```
+
+Row lookups accept `species`, `building`, `site`, `paleo`, `tech`, `objective` or `rule` and an exact ID. Use a separate file ending in `.json` to check edited values. Refresh the checked-in file after changes to `scripts/game.gd` with `python3 -B engine/data/export.py`. Run `python3 -B engine/data/test_export.py` and `engine/resources.sh --check` to test extraction and compare the embedded, file and packed catalogs. Python is only used for development.

@@ -13,6 +13,7 @@ exe=${PARK_EXE:-$here/run.sh}
 [[ $dest == /* ]] || dest="$PWD/$dest"
 cd "$root"
 files=(
+    engine/data/game.json
     assets/licenses/credits.txt assets/models/{CREDITS.md,*.glb,*.hits,*.png}
     assets/fonts/*/{*.ttf,OFL.txt} assets/sounds/*.ogg
 )
@@ -22,11 +23,17 @@ fi
 
 # Compare all project files independently of the pack code. This mode alone
 # needs Python. Exercise the CLI with a new destination and a different order.
+python3 -B engine/data/export.py --check
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 "$exe" pack "$work/one" "$root" "${files[@]}"
 "$exe" pack "$work/two" "$root" "${files[@]:1}" "${files[0]}"
 cmp "$work/one" "$work/two"
+"$exe" catalog "$work/one" >"$work/packed"
+"$exe" catalog default >"$work/default"
+"$exe" catalog engine/data/game.json >"$work/source"
+cmp "$work/packed" "$work/default"
+cmp "$work/packed" "$work/source"
 "$exe" assets "$work/one" > "$work/list"
 python3 - "$work/list" "${files[@]}" <<'PY'
 from hashlib import sha256

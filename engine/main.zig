@@ -3,6 +3,7 @@ const std = @import("std");
 const park = @import("park");
 const resources = @import("resources.zig");
 const pack = @import("pack.zig");
+const catalog = @import("catalog.zig");
 const format = @import("format.zig");
 const routes = @import("routes.zig");
 const guests = @import("guests.zig");
@@ -13,6 +14,7 @@ const Simulation = sim.Simulation;
 const Writer = std.Io.Writer;
 
 const usage =
+    \\park catalog default|FILE.json|PACK [settings|TABLE ID]
     \\park pack NEW_FILE ROOT NAME...
     \\park assets FILE [NAME]
     \\park verify FILE
@@ -160,10 +162,30 @@ fn listAssets(init: std.process.Init, args: Args, out: *Writer) !void {
     }
 }
 
+fn showCatalog(init: std.process.Init, args: Args, out: *Writer) !void {
+    if (args.len > 5) return error.InvalidArguments;
+    var tables = try catalog.Catalog.open(init.gpa, init.io, args[2]);
+    defer tables.deinit();
+    const d = tables.data();
+    if (args.len == 5) {
+        const table = std.meta.stringToEnum(catalog.Table, args[3]) orelse return error.InvalidArguments;
+        return d.describe(table, args[4], out);
+    }
+    if (args.len == 4) {
+        if (!std.mem.eql(u8, args[3], "settings")) return error.InvalidArguments;
+        try std.json.Stringify.value(d.settings, .{}, out);
+        return out.writeByte('\n');
+    }
+    try out.print("CATALOG version={d} species={d} buildings={d} sites={d} paleo={d} tech={d} objectives={d} rules={d} sha256={x}\n", .{
+        d.version, d.species.len, d.buildings.len, d.dig_sites.len, d.paleo.len, d.tech.len, d.objectives.len, d.rules.len, tables.digest,
+    });
+}
+
 fn run(init: std.process.Init, out: *Writer) !void {
     const args = try init.minimal.args.toSlice(init.arena.allocator());
     if (args.len == 2 and std.mem.eql(u8, args[1], "--help")) return out.writeAll(usage);
     if (args.len < 3) return error.InvalidArguments;
+    if (std.mem.eql(u8, args[1], "catalog")) return showCatalog(init, args, out);
     if (std.mem.eql(u8, args[1], "pack")) return packAssets(init, args, out);
     if (std.mem.eql(u8, args[1], "assets")) return listAssets(init, args, out);
     const cmd = std.meta.stringToEnum(Command, args[1]) orelse return error.InvalidArguments;
@@ -247,6 +269,7 @@ pub fn main(init: std.process.Init) u8 {
 }
 
 test {
+    _ = catalog;
     _ = pack;
     _ = resources;
     _ = format;
