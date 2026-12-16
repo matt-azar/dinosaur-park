@@ -3,6 +3,7 @@ const std = @import("std");
 const park = @import("park");
 const resources = @import("resources.zig");
 const pack = @import("pack.zig");
+const island = @import("island.zig");
 const catalog = @import("catalog.zig");
 const format = @import("format.zig");
 const routes = @import("routes.zig");
@@ -14,6 +15,7 @@ const Simulation = sim.Simulation;
 const Writer = std.Io.Writer;
 
 const usage =
+    \\park new SEED [SIZE] [--catalog FILE.json|PACK] --save NEW_FILE
     \\park catalog default|FILE.json|PACK [settings|TABLE ID]
     \\park pack NEW_FILE ROOT NAME...
     \\park assets FILE [NAME]
@@ -181,10 +183,42 @@ fn showCatalog(init: std.process.Init, args: Args, out: *Writer) !void {
     });
 }
 
+fn newPark(init: std.process.Init, args: Args, out: *Writer) !void {
+    const seed = try int(u64, args[2]);
+    var i: usize = 3;
+    var size: u32 = 256;
+    if (i < args.len and !std.mem.startsWith(u8, args[i], "--")) {
+        size = try int(u32, args[i]);
+        i += 1;
+    }
+    var path: ?[]const u8 = null;
+    var content: ?[]const u8 = null;
+    while (i < args.len) : (i += 2) {
+        if (i + 1 == args.len or args[i + 1].len == 0 or std.mem.startsWith(u8, args[i + 1], "--")) return error.InvalidArguments;
+        if (std.mem.eql(u8, args[i], "--save") and path == null) {
+            path = args[i + 1];
+        } else if (std.mem.eql(u8, args[i], "--catalog") and content == null) {
+            content = args[i + 1];
+        } else return error.InvalidArguments;
+    }
+    const dest = path orelse return error.InvalidArguments;
+    var game = try catalog.Catalog.open(init.gpa, init.io, content orelse "default");
+    defer game.deinit();
+    defer park.world.shutdown();
+    const created = try island.create(init.gpa, &game, seed, size);
+    defer init.gpa.free(created.bytes);
+    try @import("save.zig").create(.cwd(), init.io, dest, created.bytes);
+    try out.print("ISLAND seed={d} size={d} landing={d} land={d} freshwater={d} ocean={d} peak={d:.2} trees={d} rocks={d} sha256={x}\n", .{
+        seed,          size,          created.landing,                          created.land, created.freshwater, created.ocean, created.peak,
+        created.trees, created.rocks, created.bytes[created.bytes.len - 32 ..],
+    });
+}
+
 fn run(init: std.process.Init, out: *Writer) !void {
     const args = try init.minimal.args.toSlice(init.arena.allocator());
     if (args.len == 2 and std.mem.eql(u8, args[1], "--help")) return out.writeAll(usage);
     if (args.len < 3) return error.InvalidArguments;
+    if (std.mem.eql(u8, args[1], "new")) return newPark(init, args, out);
     if (std.mem.eql(u8, args[1], "catalog")) return showCatalog(init, args, out);
     if (std.mem.eql(u8, args[1], "pack")) return packAssets(init, args, out);
     if (std.mem.eql(u8, args[1], "assets")) return listAssets(init, args, out);
@@ -238,6 +272,11 @@ fn run(init: std.process.Init, out: *Writer) !void {
                 if (cmd == .inspect) try out.print("PARK source={s} cells={d} seed={d} speed={d} paused={} scenery={d}\n", .{
                     @tagName(input.kind), m.n, input.seed, s.time.speed, s.time.paused, s.scenery.rows.len,
                 });
+                if (cmd == .inspect) {
+                    if (s.catalog) |*tables| try out.print("DEFINITIONS sha256={x} day_length={d} start_money={d}\n", .{
+                        tables.digest, tables.data().settings.day_length, tables.data().settings.start_money,
+                    });
+                }
                 try report(&s, out, init.gpa);
                 if (opts.stats) {
                     const a = &s.dinosaur_stats;
@@ -269,6 +308,7 @@ pub fn main(init: std.process.Init) u8 {
 }
 
 test {
+    _ = island;
     _ = catalog;
     _ = pack;
     _ = resources;

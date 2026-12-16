@@ -2,6 +2,21 @@
 
 A headless park simulator and an optional SDL3 GPU viewer share one world, one 15 Hz clock and one save format. Both build with Zig 0.17.1. The shipping game and its save files stay in Godot. See [what runs in Zig](../docs/zig-engine.md).
 
+## Start an island without Godot
+
+From the project root, choose a 64-bit unsigned seed and a size in cells. Use 128, 192, 256 (the default) or 384. The park starts at tick zero with no buildings or residents. The landing is near the middle of the south shore, at column half the map size and row 7.
+
+```bash
+engine/run.sh new 12345 128 --save island.save
+engine/run.sh inspect island.save
+engine/run.sh route island.save dinosaur 960 2496
+engine/run.sh run island.save 7200 --save tomorrow.save
+engine/run.sh verify tomorrow.save
+engine/island.sh --viewer
+```
+
+`new` accepts `--catalog FILE.json` or `--catalog PACK` to override the built-in game data. The save includes its definitions, so it can resume after that input is gone. A catalog may supply its own map sizes. Use `engine/island.sh` without the viewer to test all four standard sizes headlessly.
+
 ## Run a park
 
 Use Bash from the project root. The commands below assume you have a capture in the working directory. To create one, see [Capture fresh inputs](#capture-fresh-inputs). Choose new output names every time.

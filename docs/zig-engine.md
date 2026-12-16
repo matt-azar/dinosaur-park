@@ -1,6 +1,12 @@
 # Dinosaur Park in standalone Zig
 
-[Build, capture, run and view a park](../engine/README.md). The headless executable can load a real demo or showcase, advance time, choose routes for guests and animals, query the ground and save the resulting world. The optional SDL3 viewer uses that same state. Godot still runs the shipping game.
+[Build, capture, run and view a park](../engine/README.md). The headless executable can start an island from a seed, load a real demo or showcase, advance time, choose routes for guests and animals, query the ground and save the resulting world. The optional SDL3 viewer uses that same state. Godot still runs the shipping game.
+
+## Start from a seed
+
+[Island creation](../engine/island.zig) uses the game catalog and seed. The [heightfield](../engine/generation/terrain.zig) uses warped noise, a tilted mountain range, a basin and a coastal shelf. A gently sloping approach leads inland from the south shore. The four corner heights decide which cells contain water. Native region flooding separates the sea from fresh water. [Forests](../engine/generation/forest.zig) use local cover, altitude and slope to select trees and rocks. Each cell has separate random streams for placement and shape. The result is repeatable within a build. The terrain formula is independent of Godot’s FastNoiseLite implementation.
+
+[The map writer](../engine/world_grid.zig) records the source layers and computes ground, road and region samples on the settled map. A new park starts at tick zero with a fresh registry, no entrance and no residents. Its `DPSAVE02` checkpoint includes a `CAT1` section with the original JSON after `DIN1`. Loading checks the map scale, water level, size and animal clock against the saved catalog. Earlier captures and `DPSAVE01` files still run without a catalog.
 
 ## From the game to a standalone park
 

@@ -33,7 +33,7 @@ pub fn encode(allocator: std.mem.Allocator, input: format.Capture, time: Clock, 
     var buffer = Writer.Allocating.init(allocator);
     defer buffer.deinit();
     const w = &buffer.writer;
-    try w.writeAll(format.save_magic);
+    try w.writeAll(if (input.catalog.len != 0) format.island_magic else format.save_magic);
     try w.writeInt(u64, input.seed, .little);
     try w.writeInt(u64, time.tick, .little);
     try w.writeInt(u64, input.graph_version, .little);
@@ -47,6 +47,11 @@ pub fn encode(allocator: std.mem.Allocator, input: format.Capture, time: Clock, 
     try putState(&buffer, "ENT1", entities);
     try putState(&buffer, "GST1", guests);
     try putState(&buffer, "DIN1", dinosaurs);
+    if (input.catalog.len != 0) {
+        if (input.catalog.len > @import("catalog.zig").max_bytes) return error.InvalidCatalogSize;
+        try putBytes(w, "CAT1", input.catalog);
+    }
+    if (buffer.written().len > format.max_bytes - Sha256.digest_length) return error.InvalidSectionSize;
 
     var digest: [Sha256.digest_length]u8 = undefined;
     Sha256.hash(buffer.written(), &digest, .{});

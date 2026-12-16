@@ -7,6 +7,7 @@ const world = @import("world.zig");
 const clock = @import("clock.zig");
 const guests = @import("guests.zig");
 const walks = @import("guest_routes.zig");
+const Catalog = @import("catalog.zig").Catalog;
 const Population = @import("population.zig").Population;
 const behavior = @import("behavior.zig");
 const Scenery = @import("viewer/scenery.zig").Scenery;
@@ -50,6 +51,7 @@ pub const Simulation = struct {
     visitors: guests.GuestBatch,
     population: ?Population,
     scenery: Scenery,
+    catalog: ?Catalog = null,
     dinosaur_stats: behavior.Stats = .{},
     guest_routes: u64 = 0,
 
@@ -62,17 +64,30 @@ pub const Simulation = struct {
         if (visitors.version != @as(f64, @floatFromInt(input.graph_version))) return error.InvalidGraphVersion;
         var scenery = try Scenery.init(alloc, if (input.kind == .legacy) "\x00\x00\x00\x00" else input.scenery);
         errdefer scenery.deinit();
+        var catalog = if (input.catalog.len != 0) try Catalog.parse(alloc, input.catalog) else null;
+        errdefer if (catalog) |*data| data.deinit();
+        var population = if (input.kind == .legacy) null else try Population.init(input, &visitors, alloc);
+        errdefer if (population) |*p| p.deinit();
+        if (catalog) |*data| {
+            const map = &park.world.get().map;
+            const settings = &data.data().settings;
+            if (population == null or settings.day_length != population.?.herd.kernel.tune.Game_DAY_LENGTH or
+                !settings.supportsSize(@intCast(map.n)) or map.field.cell != settings.cell or map.water_level != settings.water_level)
+                return error.InconsistentCatalog;
+        }
         return .{
             .input = input,
             .time = input.time,
             .visitors = visitors,
             .scenery = scenery,
-            .population = if (input.kind == .legacy) null else try Population.init(input, &visitors, alloc),
+            .catalog = catalog,
+            .population = population,
         };
     }
 
     pub fn deinit(self: *Simulation) void {
         if (self.population) |*p| p.deinit();
+        if (self.catalog) |*data| data.deinit();
         self.scenery.deinit();
         self.visitors.deinit();
     }
@@ -135,6 +150,7 @@ pub const Simulation = struct {
             hash.update(&size);
             hash.update(section);
         }
+        hash.update(snapshot.catalog);
         hash.final(&output);
         return output;
     }

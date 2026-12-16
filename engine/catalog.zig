@@ -89,6 +89,7 @@ fn show(comptime T: type, rows: []const T, id: Text, out: *std.Io.Writer) !void 
 pub const Catalog = struct {
     parsed: std.json.Parsed(Data),
     digest: [32]u8,
+    document: Text,
 
     /// All strings and arrays belong to this catalog, even if the input pack
     /// or JSON file is released immediately after this call.
@@ -99,7 +100,7 @@ pub const Catalog = struct {
         try parsed.value.validate();
         var sha: [32]u8 = undefined;
         std.crypto.hash.sha2.Sha256.hash(bytes, &sha, .{});
-        return .{ .parsed = parsed, .digest = sha };
+        return .{ .parsed = parsed, .digest = sha, .document = try parsed.arena.allocator().dupe(u8, bytes) };
     }
 
     pub fn defaults(allocator: Allocator) !Catalog {
