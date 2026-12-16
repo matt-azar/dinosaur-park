@@ -45,6 +45,18 @@ class VerificationTests(unittest.TestCase):
         self.lib.write_bytes(b"second")
         self.assertNotEqual(self.start()["baseline"], original["baseline"])
 
+    def test_verified_edit_and_last_worker_times(self):
+        self.start(selection="demo | --demo\npark | --showcase")
+        for name, end in [("demo", 500), ("park", 517)]:
+            path = self.root / (name + ".log")
+            path.write_text("PASS")
+            os.utime(path, (end, end))
+        (self.root / "results").write_text("PASS demo 1s\nPASS park 18s\n")
+        self.call("finish", "18")
+        report = json.loads(self.manifest.read_text())
+        self.assertEqual(report["last_two_log_gap_s"], 17)
+        self.assertGreaterEqual(report["seconds_after_edit"], 0)
+
     def test_failure_and_source_drift(self):
         record = self.start()
         self.script.write_bytes(b"edited")

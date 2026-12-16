@@ -20,7 +20,7 @@ Keep dev as the coordination point. Use the existing handoff and claim process f
 
 ## Tests
 
-The baseline quick tier passed 18/18. All 15 watcher tests passed, including simultaneous claims on one and two items, launch failures, a delayed tab, local edits and a standalone install. The status tests passed 14/14 and the Python test tools passed 13/13.
+The baseline quick tier passed 18/18. All 15 watcher tests passed, including simultaneous claims on one and two items, launch failures, a delayed tab, local edits and a standalone install. The status tests passed 14/14. All 13 initial Python test tool checks passed, followed by a fourth verification test covering the last two log times and time since the local game source edit.
 
 ## Left
 

@@ -18,6 +18,7 @@ LIBRARIES = ("*.so", "*.dylib", "*.dll", "*.gdextension")
 
 def fingerprint(project):
     h = sha256()
+    latest = 0
 
     def add(name, path):
         h.update(os.fsencode(name) + b"\0")
@@ -32,11 +33,13 @@ def fingerprint(project):
                 continue
             if path.is_file():
                 add(path, path)
+                if path.suffix in {".gd", ".zig", ".gdshader", ".gdshaderinc", ".tscn"}:
+                    latest = max(latest, int(path.stat().st_mtime))
     for variant, folder in (("release", Path("bin")), ("tested", project / "bin")):
         for pattern in LIBRARIES:
             for binary in sorted(folder.glob(pattern)):
                 add(f"{variant}/{binary.name}", binary)
-    return h.hexdigest()
+    return h.hexdigest(), latest
 
 
 def command(*args):
@@ -53,12 +56,13 @@ def digest(value):
 
 def start(path, project, godot, jobs, wait):
     tests = sorted(sys.stdin.read().splitlines())
-    inputs = dict(source=fingerprint(project), system=platform.system(),
+    source, last_edit = fingerprint(project)
+    inputs = dict(source=source, system=platform.system(),
                   arch=platform.machine(), godot=command(godot, "--version"),
                   zig=command(os.getenv("ZIG") or "zig", "version"),
                   build="ReleaseFast" if project == Path(".") else "ReleaseSafe + ReleaseFast dinotest",
                   default_seed=12345, timeout=os.getenv("LIMIT", "900"))
-    record = dict(inputs=inputs, tests=tests, jobs=int(jobs), started=int(time.time()),
+    record = dict(inputs=inputs, last_source_write=last_edit, tests=tests, jobs=int(jobs), started=int(time.time()),
                   revision=command("git", "rev-parse", "HEAD"), lock_wait_s=int(wait),
                   key=digest([inputs, tests]), baseline=digest(inputs)[:16])
     path.write_text(json.dumps(record, indent=2) + "\n")
@@ -71,7 +75,16 @@ def finish(path, project, wall):
     if Counter(names) != Counter(row.split()[1] for row in results):
         raise SystemExit("Incomplete or duplicate results. Check the runner logs.")
     failures = [row.split()[1] for row in results if not row.startswith("PASS ")]
-    stable = record["inputs"]["source"] == fingerprint(project)
+    source, last_edit = fingerprint(project)
+    stable = record["inputs"]["source"] == source
+    # These times describe this checkout, including writes made by git pull.
+    # They are not a measure of author time. A failed run did not verify it.
+    if last_edit and stable and not failures:
+        record["seconds_after_edit"] = max(0, int(time.time()) - last_edit)
+    ends = sorted(int((path.parent / f"{name}.log").stat().st_mtime)
+                  for name in names if (path.parent / f"{name}.log").exists())
+    if len(ends) >= 2 and record["jobs"] > 1:
+        record["last_two_log_gap_s"] = ends[-1] - ends[-2]
     record.update(stable=stable, seconds=int(wall), failed=failures, results=results)
     path.write_text(json.dumps(record, indent=2) + "\n")
     baseline = record["baseline"]
