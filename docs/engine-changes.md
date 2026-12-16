@@ -2,7 +2,7 @@
 
 The standalone Zig engine (`engine/`, [docs/zig-engine.md](zig-engine.md)) is the game's future: Matt, 2026-12-16 17:15 UTC, "I want the engine to eventually replace godot completely", and 17:17 UTC, "I want codex to have the freedom to make the game better at its discretion rather than constraining it to fit the current game".
 
-So in the engine, Codex may keep the engine's design where it judges it better than the Godot game's, and may redesign mechanics it thinks are weak. This file is how Matt keeps the last word: every deliberate difference from how the Godot game looks or plays is listed here, in the push that makes it, so he can veto any of them.
+**Baseline, clarified by Matt on December 16, 2026.** Start with the shipping game. Reuse the behavior, assets and layout already there. Check the existing implementation and compare the same workflow before changing it. A replacement needs a clear advantage. Record that advantage and the player-visible difference here in the same push, for Matt's review.
 
 ## Guardrails
 - No feature of the current game is dropped without Matt's say. The list of what the game has and where the engine stands is item-76's `docs/engine-parity.md`. Dropping or postponing a feature for good is a question for Matt (rule 5 in `docs/handoffs/assignments.md`), not a line here.
@@ -60,3 +60,5 @@ These choices were already on `dev` when this log started. They describe the cur
 - 2026-12-16 · item-87 · new parks · Default to a small island for a quicker first build, remember the last chosen size and show a terrain survey with land fraction, peak and landing. Open at the marked landing so the player can begin building there. · 8f54f66 and e17d7f5 · New park → Small, seed 12345.
 - 2026-12-16 · item-99 · distant trees · Keep the original bent foliage sheets and painted cutouts at a lower grid density instead of replacing the tree with one billboard. This retains depth in an aerial view. Continue the ocean at the island rim depth, with broad shoals across the boundary. · ecc282b · Look down on a Huge island.
 - 2026-12-16 · item-99 · image quality · Support up to 125% render scale with native-resolution text, a restrained glow and shader edge filtering on hardware without supported color and depth multisampling. · ecc282b · Menu → Graphics.
+
+- 2026-12-16 · item-88 · Weather uses a seeded calendar to restore the same spell after a reload or time jump without introducing a save field. The forecast restarts each year with a break between storms. Separate bridge tools let players choose the exact span while automatic crossings are pending. · 188438b · Open a generated park and compare the weather at the same tick after reloading.
