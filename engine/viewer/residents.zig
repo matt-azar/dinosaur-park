@@ -647,6 +647,7 @@ fn dutyYaw(e: *const Entity, duty: *const Duty) f32 {
 }
 
 fn rides(mesh: *Mesh, sim: *const @import("../simulation.zig").Simulation, models: anytype, frame: Frame, reduced: bool) !void {
+    if (models != null) try models.?.gates(sim);
     const air = @import("../attractions.zig");
     const decks = @import("../decks.zig");
     const data = sim.catalog.?.data();

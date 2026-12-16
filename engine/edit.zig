@@ -193,6 +193,7 @@ pub const Draft = struct {
             @field(next, name) = @field(old, name) + 1;
         old.deinit();
         old.* = next;
+        s.gates.reapply(old);
         s.scenery.deinit();
         s.scenery = placements;
         if (s.landscape) |prev| prev.deinit(a);

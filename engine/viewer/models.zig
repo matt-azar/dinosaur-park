@@ -77,6 +77,7 @@ pub const Library = struct {
     cache: std.StringHashMapUnmanaged(?*Asset) = .empty,
     textures: std.StringHashMapUnmanaged(*draw.Texture) = .empty,
     fixed: std.ArrayList(Fixed) = .empty,
+    sliding: std.ArrayList(Leaf) = .empty,
     crowd: std.AutoHashMapUnmanaged(u32, Person) = .empty,
     herd: std.AutoHashMapUnmanaged(u32, Animal) = .empty,
     stock: std.AutoHashMapUnmanaged(usize, Stock) = .empty,
@@ -86,6 +87,8 @@ pub const Library = struct {
     actor_start: u64 = 0,
     scenery_models: usize = 0,
     residents: [5]usize = @splat(0),
+
+    const Leaf = struct { asset: *Asset, x: u16, z: u16, vertical: bool, shut: Mat, raised: Mat };
 
     pub fn open(a: Allocator, io: std.Io, path: Text, renderer: *gpu.Renderer) !*Library {
         var store = try resources.Store.open(a, io, path);
@@ -114,6 +117,7 @@ pub const Library = struct {
         self.herd.deinit(a);
         self.crowd.deinit(a);
         self.fixed.deinit(a);
+        self.sliding.deinit(a);
         self.cache.deinit(a);
         self.textures.deinit(a);
         self.arena.deinit();
@@ -216,6 +220,20 @@ pub const Library = struct {
         });
     }
 
+    pub fn slidingGate(self: *Library, key: Text, x: u16, z: u16, vertical: bool, shut: Mat, raised: Mat) !void {
+        try self.sliding.append(self.a, .{ .asset = (try self.get(key)) orelse return error.MissingFence, .x = x, .z = z, .vertical = vertical, .shut = shut, .raised = raised });
+    }
+
+    pub fn gates(self: *Library, sim: *const Simulation) !void {
+        for (self.sliding.items) |leaf| {
+            var matrix = leaf.shut;
+            const fraction = sim.gates.amount(leaf.x, leaf.z, leaf.vertical);
+            for (12..15) |i| matrix[i] += fraction * (leaf.raised[i] - leaf.shut[i]);
+            const sphere = bounds.Sphere.transformed(leaf.asset.extent, matrix);
+            if (self.view.sees(sphere)) try self.batch.place(leaf.asset.group, .{ .world = matrix }, sphere, false);
+        }
+    }
+
     pub fn fence(self: *Library, key: Text, transform: Mat) !void {
         const asset = (try self.get(key)) orelse return error.MissingFence;
         try self.permanent(asset, .{ .world = transform }, null);
@@ -244,6 +262,7 @@ pub const Library = struct {
     /// Retain the uploaded models and discard all park-specific state.
     pub fn resetPark(self: *Library) void {
         self.fixed.clearRetainingCapacity();
+        self.sliding.clearRetainingCapacity();
         self.scenery_models = 0;
         if (self.herd.count() != 0) self.herd.clearRetainingCapacity();
         if (self.crowd.count() != 0) self.crowd.clearRetainingCapacity();
@@ -254,6 +273,7 @@ pub const Library = struct {
     /// terrain mesh needs to provide fallback fence sections and gates.
     pub fn rebuild(self: *Library, mesh: *geo.Mesh, sim: *const Simulation) !bool {
         self.fixed.clearRetainingCapacity();
+        self.sliding.clearRetainingCapacity();
         self.scenery_models = 0;
         for (sim.scenery.rows) |row| {
             if (try self.landmark(row, sim.catalog != null)) {

@@ -244,8 +244,13 @@ const Edge = struct {
             try context.fence(frames[i], edge.section(0, 0));
             const layer: f32 = @floatFromInt(@min(k, n - 1 - k));
             const offset = @as(f32, if (tall) 0.4 else 0.3) + 0.17 * layer;
-            const at = if (edge.open()) first.along(if (2 * k < n) -1 else n) else edge;
-            try context.fence(leaves[i], at.section(0.04, offset));
+            const stack = first.along(if (2 * k < n) -1 else n);
+            if (@hasDecl(@TypeOf(context.*), "slidingGate")) {
+                try context.slidingGate(leaves[i], @intCast(edge.x), @intCast(edge.z), edge.vertical, edge.section(0.04, offset), stack.section(0.04, offset));
+            } else {
+                const at = if (edge.open()) stack else edge;
+                try context.fence(leaves[i], at.section(0.04, offset));
+            }
         }
     }
 };
