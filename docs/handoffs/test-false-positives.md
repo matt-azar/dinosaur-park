@@ -24,6 +24,8 @@ Keep the 20 and 8 ms limits, the sample counts and the single attempt. Only the 
 
 All 50 Python checks and the launcher fixture passed. Linux ReleaseFast and ReleaseSafe built. Interrupted and failed fake compilers left the working binaries and extension intact.
 
+The [repeat table](../perf/test-reliability.md#repeated-release-tests) gives the five stable checks per test and the original timing failure. Repeat the workflow tests with `python3 -m unittest discover -s tools/test`, `python3 -m unittest discover -s tools/agents` and `tools/test/play_gpu_test.sh`.
+
 ## Left
 
 Finish integration and repeated load checks.

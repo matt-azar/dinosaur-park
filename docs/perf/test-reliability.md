@@ -52,3 +52,17 @@ A pre-fix four-worker run (`n7lvY0`) running beside a separate suite missed the 
 Treat the concentration in one step as a game performance defect. Item-55 changed which neighbor rows need to be resolved in the actual game. It preserved the original sample, both limits, the first crowded tick and the single attempt. The herd assignments agreed with the control. Keep reporting the worst step alongside the mean.
 
 The vehicle tests also caught real regressions during integration. A combined sweep masked contact with a wall while a truck was still backing out of contact with a fence. A separate wall sweep and a regression at the same platform now catch that first contact. `staffbustest` found an impossible departure and `busfencetest` caught a lost route. The revised departure selects a clear berth once. `medtest` failed because the buggy wedged sideways 38 m from the patient. The control finished in 64 game seconds. Allowing the stalled buggy a swept turn cleared it in 94 seconds. See [vehicle checks](../testing-flags.md#vehicle-overlap-checks).
+
+### Repeated release tests
+
+Use a private `TMPDIR` per worker. Run `NO_BUILD=1 FAST=1 tools/test/run_all.sh -j 1 -k '^(dinotest|dinostuck|fencestuck) '` after building the matching release library. The first series used the same inputs in all five runs (key `31a3a4afa3f5`). Each test ran on its own in that worker. Other suites were active on the machine. The two fence tests passed five times each. The herd failure in the last row of that series prompted item-55. The second series selected only `dinotest` on the optimized build (key `021e78306616`). All ten records reported stable inputs.
+
+| Test | Result in order | Evidence |
+|---|---|---|
+| `dinostuck` | 5/5 passed | 7,500 ticks on the showcase each time |
+| `fencestuck` | 5/5 passed | 899/900-tick boundary, idle and treatment waits |
+| `dinotest` before item-55 | 4/5 passed | Crowded means 10.429, 10.001, 16.245, 9.262, 20.041 ms |
+| `dinotest` after item-55 | 5/5 passed | Crowded means 2.150, 1.839, 1.836, 3.085, 1.919 ms |
+| Normal play in the same five optimized runs | 5/5 passed | Means 1.114, 1.331, 1.105, 1.536, 1.019 ms |
+
+The table uses mean thread CPU per step. The longest single crowded step by elapsed time in the optimized runs was 241 ms under contention. Meeting the mean budget still allows visible hitches. For new reports keep the worst elapsed step and the CPU mean separate.
