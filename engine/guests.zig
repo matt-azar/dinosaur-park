@@ -88,7 +88,8 @@ fn checkParties(k: *const GuestKernel) !void {
             if (flags & (g.IN_PARK | g.DEAD) != g.IN_PARK) continue;
             if (flags & g.DOWN == 0 and (field == g.STANDBY or target[g.LEADER] >= 0))
                 return error.InvalidGuestParty;
-            break;
+            // Removal of a leader can expose a standby link on the next tick.
+            // Both targets must be safe even when only one is used today.
         }
     }
 }
@@ -234,6 +235,7 @@ pub const GuestBatch = struct {
             try out.writeSliceEndian(u64, @ptrCast(row[0..]), .little);
             try out.writeSliceEndian(u32, @ptrCast(route.pts[route.at * 2 .. route.n * 2]), .little);
         }
+        try checkParties(k);
     }
 
     /// Run all three movement passes and build the per-cell crowd index.

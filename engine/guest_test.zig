@@ -227,3 +227,18 @@ test "verify is detached and checks ordered events, every field, route cursors, 
     std.mem.writeInt(u32, bytes[12..16], 0xffffffff, .little);
     try testing.expectError(error.InvalidGuestHeader, sim.GuestBatch.init(bytes));
 }
+
+test "a valid leader cannot hide an invalid standby link in a checkpoint" {
+    var batch = populate(3);
+    defer batch.deinit();
+    const k = &batch.kernel;
+    k.setF(0, g.LEADER, 1);
+    var out = std.Io.Writer.Allocating.init(testing.allocator);
+    defer out.deinit();
+    try batch.writeState(&out.writer);
+    const offset = 80 + 12 + g.STANDBY * 8;
+    std.mem.writeInt(u64, out.written()[offset..][0..8], @bitCast(@as(f64, 2)), .little);
+    try testing.expectError(error.InvalidGuestParty, sim.GuestBatch.restore(out.written()));
+    k.setF(0, g.STANDBY, 2);
+    try testing.expectError(error.InvalidGuestParty, batch.writeState(&out.writer));
+}
