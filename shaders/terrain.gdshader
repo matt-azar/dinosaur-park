@@ -167,12 +167,12 @@ void fragment() {
 		float verge_r = -1.0;
 		bool whole = false;
 		if (bendc > 0.5) {
-			float b = bendc - 1.0;
-			bool fillet = b > 99.5;
-			b = mod(b, 100.0);
-			float bq = floor(b / 25.0 + 0.001);
-			float iu = floor(mod(b, 25.0) / 5.0 + 0.001);
-			float iv = mod(b, 5.0);
+			// Whole bend: 1 + quadrant * 36 + iu * 6 + iv. Fillet: 201 + the same.
+			bool fillet = bendc >= 200.5;
+			float b = fillet ? bendc - 201.0 : bendc - 1.0;
+			float bq = floor(b / 36.0 + 0.001);
+			float iu = floor(mod(b, 36.0) / 6.0 + 0.001);
+			float iv = mod(b, 6.0);
 			bool flip_x = mod(bq, 2.0) > 0.5;
 			bool flip_z = bq > 1.5;
 			vec2 l = vec2((flip_x ? 1.0 - f.x : f.x) + iu, (flip_z ? 1.0 - f.y : f.y) + iv);
@@ -200,9 +200,9 @@ void fragment() {
 					// Ground outside a bend: the shoulder follows the curve.
 					float bu = flip_x ? 2.0 : 1.0;
 					float bv = flip_z ? 8.0 : 4.0;
-					if (iu > 3.5 && has(joined, bu)) { joined -= bu; }
-					if (iv > 3.5 && has(joined, bv)) { joined -= bv; }
-					verge_r = max(arc_r - 4.0, 0.0);
+					if (iu > 4.5 && has(joined, bu)) { joined -= bu; }
+					if (iv > 4.5 && has(joined, bv)) { joined -= bv; }
+					verge_r = max(arc_r - 5.0, 0.0);
 				}
 			} else if (fillet) {
 				// A road cell beside a notch: no straight curb toward it.
@@ -215,15 +215,15 @@ void fragment() {
 				// A road cell of a whole bend: tarmac between the two curves.
 				joined = 15.0;
 				other = 15.0;
-				if (arc_r > 4.0) {
+				if (arc_r > 5.0) {
 					way = 6.0;
 					joined = 0.0;
-					verge_r = arc_r - 4.0;
+					verge_r = arc_r - 5.0;
 				} else {
 					whole = true;
 					tint *= 0.25;
-					if (arc_r - 1.0 < 4.0 - arc_r) { ea = arc_r - 1.0; arc_side = -1.0; }
-					else { ea = 4.0 - arc_r; arc_len = 4.0; }
+					if (arc_r - 1.0 < 5.0 - arc_r) { ea = arc_r - 1.0; arc_side = -1.0; }
+					else { ea = 5.0 - arc_r; arc_len = 5.0; }
 				}
 			}
 		}
@@ -296,7 +296,7 @@ void fragment() {
 				rough = 0.68;
 				if (whole) {
 					// Round a bend: the center line follows the curve.
-					float line = 1.0 - smoothstep(0.04, 0.04 + aa * 2.0, abs(arc_r - 2.5));
+					float line = 1.0 - smoothstep(0.04, 0.04 + aa * 2.0, abs(arc_r - 3.0));
 					float dash = step(abs(fract(arc_t * 4.0) - 0.5), 0.28);
 					c = mix(c, road_paint, line * dash);
 				} else if (other > 14.5) {
@@ -314,7 +314,7 @@ void fragment() {
 					else if (has(other, 2.0)) { dl = 1.0 - f.x; al = f.y; }
 					else if (has(other, 4.0)) { dl = f.y; al = f.x; }
 					else { dl = 1.0 - f.y; al = f.x; }
-					// (The middle cell of a three-cell road is straddled by both
+					// (The middle cell of an odd-width road is straddled by both
 					// lanes: no wheel tracks of its own.)
 					float track = mid ? 0.0 : 1.0 - smoothstep(0.05, 0.12, abs(abs(dl - 0.5) - 0.22));
 					c *= 1.0 - 0.18 * track;

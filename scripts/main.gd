@@ -471,7 +471,7 @@ func _find_crossing(near: Vector2i, skip_row := -1, road := false) -> Array[Vect
 				var run := e - x - 1
 				if run >= 4 and run <= 30 and e < map.n - 1:
 					var d := Vector2i(x, z).distance_squared_to(near)
-					# A road bridge is three cells wide: it needs banks that suit.
+					# A road bridge is four cells wide: it needs banks that suit.
 					if d < best_d and not (road and map.bridge_plan(Vector2i(x, z), Vector2i(e, z), ParkMap.BRIDGE_ROAD)["problem"] != ""):
 						best_d = d
 						best = [Vector2i(x, z), Vector2i(e, z)]
@@ -519,16 +519,19 @@ func _bridge_test() -> void:
 		ok = false
 		notes.append("no crossing for a road bridge")
 	else:
-		# As wide as a road: three strips side by side, one bridge.
+		# As wide as a road: four strips side by side, one bridge.
 		var plan2 := map.bridge_plan(cross2[0], cross2[1], ParkMap.BRIDGE_ROAD)
 		var line2: Array[Vector2i] = plan2["line"]
 		var cells2: Array[Vector2i] = plan2["cells"]
 		map.build_bridge(plan2, ParkMap.BRIDGE_ROAD)
 		var vr := map.vehicle_route(cross2[0], cross2[1])
 		var straight := vr.size() == absi(cross2[1].x - cross2[0].x) + 1
-		var wide := cells2.size() == line2.size() * 3
+		var wide := cells2.size() == line2.size() * ParkMap.ROAD_WIDTH
+		var strips := ParkMap.bridge_offsets(ParkMap.BRIDGE_ROAD)
 		for c in line2:
-			for s: int in [-1, 1]:
+			for s: int in strips:
+				if s == 0:
+					continue
 				var o := c + Vector2i(0, s)
 				wide = wide and (map.bridge[map.idx_v(o)] & 3 == ParkMap.BRIDGE_ROAD or map.is_road(o))
 				wide = wide and (not map.is_bridge(o) or absf(map.cell_center(o).y - map.cell_center(c).y) < 0.01)
@@ -583,16 +586,16 @@ func _overpass_test(notes: Array[String]) -> bool:
 	var spot := _dry_spot(-7, 8, -6, 7, 1.0)
 	var line := _line(spot + Vector2i(-6, 0), spot + Vector2i(6, 0))
 	var laid := map.lay_road(line)
-	ok = ok and laid == 13 * 3 + 6
+	ok = ok and laid == (13 + ParkMap.ROAD_WIDTH - 1) * ParkMap.ROAD_WIDTH
 	# A piece that does not fit whole is not laid at all.
 	map.add_tracks([spot + Vector2i(0, 6)] as Array[Vector2i])
 	ok = ok and map.lay_road([spot + Vector2i(0, 5)] as Array[Vector2i]) == 0 and not map.is_road(spot + Vector2i(0, 4))
 	map.remove_track(spot + Vector2i(0, 6))
-	var a := spot + Vector2i(0, -2)
-	var b := spot + Vector2i(0, 2)
+	var a := spot + Vector2i(0, ParkMap.road_lo() - 1)
+	var b := spot + Vector2i(0, ParkMap.road_hi())
 	var plan := map.bridge_plan(a, b, ParkMap.BRIDGE_FOOT)
 	var cells: Array[Vector2i] = plan["cells"]
-	ok = ok and plan["problem"] == "" and bool(plan["over"]) and cells.size() == 3 + ParkMap.OVER_STAIRS * 2
+	ok = ok and plan["problem"] == "" and bool(plan["over"]) and cells.size() == ParkMap.ROAD_WIDTH + ParkMap.OVER_STAIRS * 2
 	if not ok:
 		notes.append("footbridge over a road: %s" % plan["problem"])
 		return false
@@ -643,7 +646,7 @@ func _overpass_test(notes: Array[String]) -> bool:
 	# Bulldozing beside the footbridge cuts the road clean across and leaves the bridge.
 	map.remove_road(spot + Vector2i(3, 1))
 	var cut := true
-	for dz in range(-1, 2):
+	for dz in range(ParkMap.road_lo(), ParkMap.road_hi()):
 		cut = cut and not map.is_road(spot + Vector2i(3, dz)) and map.is_road(spot + Vector2i(2, dz)) and map.is_road(spot + Vector2i(4, dz))
 	ok = ok and cut and map.is_over(spot)
 	# Under it, the bridge comes down with the road.
@@ -651,14 +654,16 @@ func _overpass_test(notes: Array[String]) -> bool:
 	ok = ok and not map.is_bridge(spot) and not map.is_bridge(a) and not map.is_road(spot) and map.is_walkable(a)
 	# Every road cell left is part of a whole piece.
 	var whole := true
-	for dz in range(-2, 3):
-		for dx in range(-8, 9):
+	var back_lo := -(ParkMap.road_hi() - 1)
+	var back_hi := -ParkMap.road_lo() + 1
+	for dz in range(ParkMap.road_lo() - 1, ParkMap.road_hi() + 1):
+		for dx in range(-8, 10):
 			var c := spot + Vector2i(dx, dz)
 			if not map.is_road(c):
 				continue
 			var covered := false
-			for ez in range(-1, 2):
-				for ex in range(-1, 2):
+			for ez in range(back_lo, back_hi):
+				for ex in range(back_lo, back_hi):
 					covered = covered or map.is_road_core(c + Vector2i(ex, ez))
 			whole = whole and covered
 	ok = ok and whole
@@ -672,7 +677,7 @@ func _overpass_test(notes: Array[String]) -> bool:
 func _auto_bridge_test(notes: Array[String], a: Vector2i, b: Vector2i, cross2: Array[Vector2i]) -> bool:
 	var ok := true
 	Game.money = 5000000
-	# Road: three cells of deck wide, road pieces on both banks, one drive.
+	# Road: four cells of deck wide, road pieces on both banks, one drive.
 	if cross2.is_empty():
 		return false
 	var before := Game.money
@@ -683,7 +688,7 @@ func _auto_bridge_test(notes: Array[String], a: Vector2i, b: Vector2i, cross2: A
 	build_tool._commit_line()
 	var mid := (cross2[0] + cross2[1]) / 2
 	var road_ok: bool = plan["problem"] == "" and (plan["spans"] as Array).size() == 1 and before - Game.money == int(plan["cost"]) and int(plan["bridges"]) > 0
-	road_ok = road_ok and map.bridge[map.idx_v(mid)] & 3 == ParkMap.BRIDGE_ROAD and map.is_bridge(mid + Vector2i(0, 1)) and map.is_bridge(mid - Vector2i(0, 1))
+	road_ok = road_ok and map.bridge[map.idx_v(mid)] & 3 == ParkMap.BRIDGE_ROAD and map.is_bridge(mid + Vector2i(0, 1)) and map.is_bridge(mid - Vector2i(0, 1)) and map.is_bridge(mid + Vector2i(0, 2))
 	road_ok = road_ok and map.is_road_core(cross2[0] - Vector2i(2, 0)) and map.is_road_core(cross2[1] + Vector2i(2, 0))
 	var vr := map.vehicle_route(cross2[0] - Vector2i(3, 0), cross2[1] + Vector2i(3, 0))
 	var on := 0
@@ -735,7 +740,7 @@ func _auto_bridge_test(notes: Array[String], a: Vector2i, b: Vector2i, cross2: A
 	build_tool._commit_line()
 	var crossings := 0
 	for dx in range(-7, 8):
-		for dz in range(-1, 2):
+		for dz in range(ParkMap.road_lo(), ParkMap.road_hi()):
 			var c := spot + Vector2i(dx, dz)
 			crossings += int(map.is_road(c) and map.path[map.idx_v(c)] == 1 and not map.is_over(c))
 	var e0 := spot + Vector2i(0, -6)
@@ -3123,6 +3128,13 @@ func _restore(save: Dictionary) -> void:
 		var lanes := map.widen_roads()
 		if lanes > 0:
 			print("Roads: %d squares of second lane added to the old single-width roads" % lanes)
+	if bool(save.get("widen_fourth", false)):
+		var fourth := map.widen_fourth()
+		if fourth > 0:
+			print("Roads: %d squares added on the west or north side of the old three-cell roads" % fourth)
+		var decks := map.widen_fourth_bridges()
+		if decks > 0:
+			print("Roads: %d old road bridge%s given a fourth strip" % [decks, "" if decks == 1 else "s"])
 	if bool(save.get("widen_bridges", false)):
 		var half := map.widen_tracks()
 		if half > 0:
@@ -3501,10 +3513,12 @@ func _process(delta: float) -> void:
 		# A road with an arched footbridge over it and a path up to each flight of stairs.
 		var spot := _dry_spot(-9, 10, -9, 10, 1.0)
 		map.lay_road(_line(spot + Vector2i(-8, 0), spot + Vector2i(8, 0)))
-		map.build_bridge(map.bridge_plan(spot + Vector2i(0, -2), spot + Vector2i(0, 2), ParkMap.BRIDGE_FOOT, false, bw), ParkMap.BRIDGE_FOOT)
+		var ba := spot + Vector2i(0, ParkMap.road_lo() - 1)
+		var bb := spot + Vector2i(0, ParkMap.road_hi())
+		map.build_bridge(map.bridge_plan(ba, bb, ParkMap.BRIDGE_FOOT, false, bw), ParkMap.BRIDGE_FOOT)
 		for m in ParkMap.bridge_offsets(ParkMap.BRIDGE_FOOT, bw):
-			map.add_paths(_line(spot + Vector2i(m, -9), spot + Vector2i(m, -4)))
-			map.add_paths(_line(spot + Vector2i(m, 4), spot + Vector2i(m, 9)))
+			map.add_paths(_line(spot + Vector2i(m, -9), ba - Vector2i(0, ParkMap.OVER_STAIRS)))
+			map.add_paths(_line(bb + Vector2i(0, ParkMap.OVER_STAIRS), spot + Vector2i(m, 9)))
 		print("BRIDGES footbridge over a road at %s" % spot)
 	if _args.has("litter") and _frame == 3:
 		# Litter of every amount on the paths round the landing, to look at.
@@ -4219,7 +4233,7 @@ func _build_demo() -> void:
 	map.add_roads(_line(Vector2i(cx - 19, 28), Vector2i(cx - 16, 28)))
 	# A high-security stretch on the herbivore pen's far side, so saves and screenshots include both kinds.
 	map.upgrade_fences(map.fence_line_edges(Vector2i(cx - 18, 18), Vector2i(cx - 18, 30)))
-	# The roads above are laid as single lines: give them their second lane.
+	# The roads above are laid as single lines: widen them to four cells.
 	map.widen_roads()
 	map.widen_tracks()
 	if _args.has("sick"):

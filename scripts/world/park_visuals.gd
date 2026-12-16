@@ -743,7 +743,7 @@ func _bridge_cell(mb: MeshBuilder, c: Vector2i) -> void:
 			mb.mat = Tex.S_STONE
 			mb.add_box(Transform3D(Basis(), Vector3(end.x, (top_y + bed) * 0.5, end.z) + side * ((a_lo + a_hi) * 0.5) - fwd * s * 0.1), (side * (a_hi - a_lo) + fwd * 0.5).abs() + Vector3(0, top_y - bed, 0), Color(0.55, 0.54, 0.5), MeshBuilder.NO_BOTTOM)
 	if road:
-		_road_bridge(mb, lo, hi, thick, joins)
+		_road_bridge(mb, lo, hi, thick, joins, _bridge_lane_mark(c, sc))
 	else:
 		_foot_bridge(mb, lo, hi, thick, over, over and map.road[ci] == 1, joins)
 
@@ -767,13 +767,36 @@ func _stairs(mb: MeshBuilder, p0: Vector3, p1: Vector3, side: Vector3, fwd: Vect
 		mb.add_box(Transform3D(Basis(), low - Vector3(0, 0.06 + rise * 0.5, 0)), (side * width + fwd * 0.03).abs() + Vector3(0, rise, 0), wood.darkened(0.22), MeshBuilder.NO_BOTTOM | MeshBuilder.NO_TOP)
 
 
+## Where this deck cell's center line sits, matching Terrain's lane marks.
+## 0 single cell, 1 middle of an odd span, 2 none, 3 the positive edge, 4 the negative.
+func _bridge_lane_mark(c: Vector2i, across: Vector2i) -> int:
+	var neg := 0
+	while neg < 8 and map.is_road(c - across * (neg + 1)):
+		neg += 1
+	var pos := 0
+	while pos < 8 and map.is_road(c + across * (pos + 1)):
+		pos += 1
+	var span := neg + pos + 1
+	if span <= 1:
+		return 0
+	if span % 2 == 1:
+		return 1 if neg == span / 2 else 2
+	if neg == span / 2 - 1:
+		return 3
+	if neg == span / 2:
+		return 4
+	return 2
+
+
 ## The road on a bridge cell whose deck runs from `lo` to `hi` across.
 ## Matches the terrain shader: a 0.28 m curb on a 2 m cell, edge lines
-## centered 0.40 m in from the cell edge, a 0.16 m center dash through the
-## middle of the cell. Tarmac and paint are pieces of one surface side by
-## side (never one laid on another), so nothing flickers, and it is flush
-## with the painted road on the bank.
-func _road_bridge(mb: MeshBuilder, lo: float, hi: float, thick: float, joins: Array[bool]) -> void:
+## centered 0.40 m in from the cell edge, a 0.16 m center dash on the edge
+## the two lanes share (or through the middle of an odd-width cell). Tarmac
+## and paint are pieces of one surface side by side (never one laid on
+## another), so nothing flickers, and it is flush with the painted road on
+## the bank. `mark` is 0 a single cell, 1 the middle of an odd span, 2 no
+## line, 3 the positive edge, 4 the negative edge.
+func _road_bridge(mb: MeshBuilder, lo: float, hi: float, thick: float, joins: Array[bool], mark: int) -> void:
 	var mid := _bc_pts[1]
 	var side := _bc_side
 	var fwd := _bc_fwd
@@ -789,8 +812,12 @@ func _road_bridge(mb: MeshBuilder, lo: float, hi: float, thick: float, joins: Ar
 	var cuts: Array = []
 	if not joins[0]:
 		cuts.append([-half + 0.34, -half + 0.46, 1])
-	if joins[0] == joins[1]:
+	if mark == 0 or mark == 1:
 		cuts.append([-0.08, 0.08, 2])
+	elif mark == 3:
+		cuts.append([half - 0.08, half, 2])
+	elif mark == 4:
+		cuts.append([-half, -half + 0.08, 2])
 	if not joins[1]:
 		cuts.append([half - 0.46, half - 0.34, 1])
 	var at := t_lo

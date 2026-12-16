@@ -80,19 +80,24 @@ fn bendKind(m: *const Map, x: i64, z: i64) i64 {
     return if ((f & (map_zig.PATH | map_zig.TRACK)) != 0) 2 else 0;
 }
 
+/// A whole bend is a 6x6 block: notch at (0, 0), road on 1..4, shoulder on 5.
+const BEND_N: i64 = 6;
+const BEND_Q: i64 = 36; // BEND_N * BEND_N
+const BEND_FILLET: i64 = 201;
+
 /// ParkMap._is_bend.
 fn isBend(m: *const Map, gx: i64, gz: i64, sx: i64, sz: i64) bool {
     if (bendKind(m, gx, gz) != 0) return false;
     const top = m.n - 1;
-    for (0..5) |u| {
-        for (0..5) |v| {
+    for (0..6) |u| {
+        for (0..6) |v| {
             const iu: i64 = @intCast(u);
             const iv: i64 = @intCast(v);
             if (iu + iv == 0) continue;
             const x = gx + iu * sx;
             const z = gz + iv * sz;
             const k = bendKind(m, x, z);
-            if (iu == 4 or iv == 4) {
+            if (iu == 5 or iv == 5) {
                 // Nothing to drive on outside the curve (a bridge counts).
                 if (k == 1 or m.bridge[m.index(std.math.clamp(x, 0, top), std.math.clamp(z, 0, top))] != 0 or m.isRoad(x, z)) return false;
             } else if (k != 1) return false;
@@ -101,8 +106,9 @@ fn isBend(m: *const Map, gx: i64, gz: i64, sx: i64, sz: i64) bool {
     return true;
 }
 
-/// ParkMap.bend_code (`_find_bend`): 0, or 1 + kind * 100 + quadrant * 25 +
-/// iu * 5 + iv (see park_map.gd, "Bends"). 0 off the map.
+/// ParkMap.bend_code (`_find_bend`): 0, or 1 + quadrant * 36 + iu * 6 + iv
+/// for a whole bend, 201 + the same for a fillet (see park_map.gd, "Bends").
+/// 0 off the map.
 pub fn bendCode(m: *const Map, x: i64, z: i64) i64 {
     if (!m.inBounds(x, z)) return 0;
     const mine = bendKind(m, x, z);
@@ -111,17 +117,17 @@ pub fn bendCode(m: *const Map, x: i64, z: i64) i64 {
         const q: i64 = @intCast(qu);
         const sx: i64 = if ((q & 1) != 0) -1 else 1;
         const sz: i64 = if ((q & 2) != 0) -1 else 1;
-        for (0..5) |u| {
-            for (0..5) |v| {
+        for (0..6) |u| {
+            for (0..6) |v| {
                 const iu: i64 = @intCast(u);
                 const iv: i64 = @intCast(v);
-                const outside = iu == 4 or iv == 4;
-                if ((iu == 4 and iv == 4) or ((mine == 1) == (outside or iu + iv == 0))) continue;
+                const outside = iu == 5 or iv == 5;
+                if ((iu == 5 and iv == 5) or ((mine == 1) == (outside or iu + iv == 0))) continue;
                 const gx = x - iu * sx;
                 const gz = z - iv * sz;
-                // Cheap first: the outside corner cell and the ground beyond it.
-                if (bendKind(m, gx + 3 * sx, gz + 3 * sz) != 1 or bendKind(m, gx + 4 * sx, gz + 3 * sz) == 1 or bendKind(m, gx + 3 * sx, gz + 4 * sz) == 1) continue;
-                if (isBend(m, gx, gz, sx, sz)) return 1 + q * 25 + iu * 5 + iv;
+                // Cheap first: the outer road corner and the ground beyond it.
+                if (bendKind(m, gx + 4 * sx, gz + 4 * sz) != 1 or bendKind(m, gx + 5 * sx, gz + 4 * sz) == 1 or bendKind(m, gx + 4 * sx, gz + 5 * sz) == 1) continue;
+                if (isBend(m, gx, gz, sx, sz)) return 1 + q * BEND_Q + iu * BEND_N + iv;
             }
         }
     }
@@ -137,7 +143,7 @@ pub fn bendCode(m: *const Map, x: i64, z: i64) i64 {
             const gx = x - iu * sx;
             const gz = z - iv * sz;
             if (bendKind(m, gx, gz) == 0 and bendKind(m, gx + sx, gz) == 1 and bendKind(m, gx, gz + sz) == 1 and bendKind(m, gx + sx, gz + sz) == 1)
-                return 101 + q * 25 + iu * 5 + iv;
+                return BEND_FILLET + q * BEND_Q + iu * BEND_N + iv;
         }
     }
     return 0;
@@ -228,7 +234,21 @@ const Chunk = struct {
         return roadish(surface(self.m, cx, cz));
     }
 
+    /// How many road cells in a row along (dx, dz), and this cell's index from
+    /// the negative end. The walk stops at eight so a cross street is not the
+    /// whole width of the road.
+    fn roadSpan(self: *const Chunk, cx: i64, cz: i64, dx: i64, dz: i64) struct { n: i64, index: i64 } {
+        var neg: i64 = 0;
+        while (neg < 8 and self.roadAt(cx - (neg + 1) * dx, cz - (neg + 1) * dz)) neg += 1;
+        var pos: i64 = 0;
+        while (pos < 8 and self.roadAt(cx + (pos + 1) * dx, cz + (pos + 1) * dz)) pos += 1;
+        return .{ .n = neg + pos + 1, .index = neg };
+    }
+
     /// Terrain._lane_marks: markings for a cell of a road two or more cells wide.
+    /// The line sits on the center of an odd span and on the shared edge of an
+    /// even span. 3 or 12: through the middle (along z or along x). One bit
+    /// (1 west, 2 east, 4 north, 8 south): the line on that edge. 15: no line.
     fn laneMarks(self: *const Chunk, kinds: []const u8, ki: usize, kw: usize, cx: i64, cz: i64) i64 {
         const w = roadish(kinds[ki - 1]);
         const e = roadish(kinds[ki + 1]);
@@ -239,23 +259,23 @@ const Chunk = struct {
         const sw = roadish(kinds[ki + kw - 1]);
         const se = roadish(kinds[ki + kw + 1]);
         const count = @as(i64, @intFromBool(w)) + @intFromBool(e) + @intFromBool(nn) + @intFromBool(s);
-        if (count == 4) {
-            const across_z = !self.roadAt(cx, cz - 2) and !self.roadAt(cx, cz + 2);
-            const across_x = !self.roadAt(cx - 2, cz) and !self.roadAt(cx + 2, cz);
-            if (across_z and across_x) return 15;
-            if (across_z and nw and ne and sw and se) return 12;
-            if (across_x and nw and ne and sw and se) return 3;
-            return if (across_z or across_x) 15 else 0;
-        }
-        if (count == 3) {
-            if (!nn and sw and se) return if (self.roadAt(cx, cz + 2)) 15 else 8;
-            if (!s and nw and ne) return if (self.roadAt(cx, cz - 2)) 15 else 4;
-            if (!w and ne and se) return if (self.roadAt(cx + 2, cz)) 15 else 2;
-            if (!e and nw and sw) return if (self.roadAt(cx - 2, cz)) 15 else 1;
-        } else if (count == 2) {
-            if ((w and nn and nw) or (w and s and sw) or (e and nn and ne) or (e and s and se)) return 15;
-        }
-        return 0;
+        // An inside corner (a fillet, the crook of a bend): no straight dash.
+        if (count == 2 and ((w and nn and nw) or (w and s and sw) or (e and nn and ne) or (e and s and se))) return 15;
+        const zx = self.roadSpan(cx, cz, 0, 1);
+        const xx = self.roadSpan(cx, cz, 1, 0);
+        // Both ways wide and about the same: a junction, no line of its own.
+        if (zx.n >= 3 and xx.n >= 3 and @abs(zx.n - xx.n) <= 1) return 0;
+        const across_z = zx.n <= xx.n;
+        const n = if (across_z) zx.n else xx.n;
+        const index = if (across_z) zx.index else xx.index;
+        if (n <= 1) return 0;
+        const mid = if (across_z) @as(i64, 12) else 3;
+        const pos_bit: i64 = if (across_z) 8 else 2;
+        const neg_bit: i64 = if (across_z) 4 else 1;
+        if (@mod(n, 2) == 1) return if (index == @divTrunc(n, 2)) mid else 15;
+        if (index == @divTrunc(n, 2) - 1) return pos_bit;
+        if (index == @divTrunc(n, 2)) return neg_bit;
+        return 15;
     }
 };
 
@@ -405,7 +425,9 @@ pub fn build(m: *const Map, sc: *Scratch, n: i64, cell: f64, x0: i64, z0: i64, w
                 if (bends and way > 0.0) bend = bendCode(m, cx, cz);
             }
             way += 4096.0 * @as(f64, @floatFromInt(bend));
-            const curved = bend > 0 and bend <= 100 and kind == SURFACE_ROAD;
+            // Whole bends are 1..144. Fillets start at 201. A code over 100 is
+            // still a whole bend (the old fillet base was 101).
+            const curved = bend > 0 and bend < BEND_FILLET and kind == SURFACE_ROAD;
             const paved = kind == SURFACE_ROAD or kind == SURFACE_PATH or kind == SURFACE_CROSSING or kind == SURFACE_TRACK;
             for (0..6) |k| {
                 // No ground where stairs go down through it (a building stands over the gap).

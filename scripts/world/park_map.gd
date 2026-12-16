@@ -53,7 +53,7 @@ var road := PackedByteArray()
 ## BRIDGE_ALONG_Z if it runs north-south. `deck` is the walking height at the
 ## middle of the cell. Dinosaurs never use bridge cells (they are water), so a
 ## footbridge across an enclosure's lake is a safe walkway. A road bridge is
-## as wide as the road: three cells side by side, all part of one bridge.
+## as wide as the road: four cells side by side, all part of one bridge.
 ## BRIDGE_OVER marks a footbridge over a road, on dry land: its stair cells
 ## and the road cells it spans (those keep their road; guests are up on the
 ## deck, `ground_y`, and vehicles pass underneath, `road_y`).
@@ -130,8 +130,21 @@ const OVER_STAIRS := 2
 const OVER_CAMBER := 0.2
 const OVER_MAX := 9
 const OVER_CLEAR := 3.8
-## How many cells a road and a road bridge are wide.
-const ROAD_WIDTH := 3
+## How many cells a road and a road bridge are wide. Four: each lane is two
+## whole cells, and the center line is the edge they share. The dragged cell
+## is the south or east cell of that pair (lower z is south, lower x is east),
+## so a piece covers offsets -1, 0, 1 and 2 from it (`road_lo`, `road_hi`).
+const ROAD_WIDTH := 4
+
+
+## The first offset of a road piece around the dragged cell (inclusive).
+static func road_lo() -> int:
+	return -((ROAD_WIDTH - 1) / 2)
+
+
+## The offset just past a road piece (exclusive). Width 4 is -1, 0, 1, 2.
+static func road_hi() -> int:
+	return road_lo() + ROAD_WIDTH
 ## The most cells a footbridge is wide (the path tool's widest brush).
 const FOOT_WIDTH_MAX := 4
 const BRIDGE_MAX := 60      # water cells in one bridge
@@ -611,7 +624,7 @@ static func bridge_offsets(kind: int, wide := 1) -> Array[int]:
 	var lo := 0
 	var w := 1
 	if kind == BRIDGE_ROAD:
-		lo = -1
+		lo = road_lo()
 		w = ROAD_WIDTH
 	elif kind == BRIDGE_TRACK:
 		w = 2
@@ -706,7 +719,7 @@ func bridge_plan(a: Vector2i, b: Vector2i, kind: int, widen := false, wide := 1)
 	elif line.size() > BRIDGE_MAX:
 		out["problem"] = "Too long: at most %d cells of water." % BRIDGE_MAX
 	elif offs.size() > 1:
-		var wide_text := "a road bridge is three cells wide"
+		var wide_text := "a road bridge is %d cells wide" % offs.size()
 		if kind == BRIDGE_TRACK:
 			wide_text = "a track bridge is two cells wide"
 		elif foot:
@@ -2161,8 +2174,10 @@ func can_place_road(c: Vector2i) -> bool:
 ## at least one is new), so a road is never laid narrower than it should be.
 func can_place_road_piece(c: Vector2i, planned := {}) -> bool:
 	var fresh := false
-	for dz in range(-1, 2):
-		for dx in range(-1, 2):
+	var lo := road_lo()
+	var hi := road_hi()
+	for dz in range(lo, hi):
+		for dx in range(lo, hi):
 			var t := c + Vector2i(dx, dz)
 			if is_road(t) or planned.has(t):
 				continue
@@ -2172,12 +2187,18 @@ func can_place_road_piece(c: Vector2i, planned := {}) -> bool:
 	return fresh
 
 
-## The middle of a whole piece of road: road on it and all round it.
+## The dragged cell of a whole piece: every cell of the piece around `c` is road.
+## An even width has no single middle cell, so this is the anchor, not the center.
 func is_road_core(c: Vector2i) -> bool:
-	if c.x < 1 or c.y < 1 or c.x >= n - 1 or c.y >= n - 1:
+	var lo := road_lo()
+	var hi := road_hi()
+	if c.x + lo < 0 or c.y + lo < 0 or c.x + hi - 1 >= n or c.y + hi - 1 >= n:
 		return false
-	var i := c.y * n + c.x
-	return road[i] == 1 and road[i - 1] == 1 and road[i + 1] == 1 and road[i - n] == 1 and road[i + n] == 1 and road[i - n - 1] == 1 and road[i - n + 1] == 1 and road[i + n - 1] == 1 and road[i + n + 1] == 1
+	for dz in range(lo, hi):
+		for dx in range(lo, hi):
+			if road[(c.y + dz) * n + (c.x + dx)] != 1:
+				return false
+	return true
 
 
 ## Lays the pieces of road round each cell of `line` that fit whole. Returns
@@ -2188,8 +2209,10 @@ func lay_road(line: Array[Vector2i]) -> int:
 	for c in line:
 		if not can_place_road_piece(c):
 			continue
-		for dz in range(-1, 2):
-			for dx in range(-1, 2):
+		var lo := road_lo()
+		var hi := road_hi()
+		for dz in range(lo, hi):
+			for dx in range(lo, hi):
 				var t := c + Vector2i(dx, dz)
 				if not seen.has(t) and not is_road(t):
 					seen[t] = true
@@ -2226,10 +2249,12 @@ func add_roads(cells: Array[Vector2i]) -> void:
 		trees_changed.emit()
 
 
-## Road markings depend on the road cells up to two away (Terrain._lane_marks).
+## Road markings depend on the road cells up to four away (a four-cell road's
+## center line). The walk in the mesh caps at eight; four covers the piece.
 func _road_marks_dirty(c: Vector2i) -> void:
-	for d: Vector2i in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
-		_surface_dirty(clampi(c.x + d.x, 0, n - 1), clampi(c.y + d.y, 0, n - 1))
+	for dz in range(-4, 5):
+		for dx in range(-4, 5):
+			_surface_dirty(clampi(c.x + dx, 0, n - 1), clampi(c.y + dz, 0, n - 1))
 
 
 ## What lies on a cell changed: the ground there is drawn again, and bends
@@ -2240,7 +2265,7 @@ func _surface_dirty(x: int, z: int) -> void:
 
 
 # --- Bends ---------------------------------------------------------------------
-# A road three cells wide that turns a right angle is drawn, and driven, as a
+# A road four cells wide that turns a right angle is drawn, and driven, as a
 # curve: a quarter ring round a point C one cell out from the inside corner,
 # from BEND_IN to BEND_OUT cells from it, so the road keeps its width all the
 # way round. Nothing is stored: a bend is read off `road` (the cells stay
@@ -2248,15 +2273,18 @@ func _surface_dirty(x: int, z: int) -> void:
 # inside corner of road (a junction's, a wider road's) gets the inner quarter
 # circle alone, a fillet.
 #
-# `bend_code(x, z)` is 0, or 1 + kind * 100 + quadrant * 25 + iu * 5 + iv:
-# kind 0 a whole bend, 1 a fillet; quadrant bit 0: the bend lies to the west
-# of C, bit 1: to the north; (iu, iv) the cell's place counted from the notch
-# cell (0, 0), the bare cell in the inside corner, whose far corner is C.
-# In a whole bend cells 1..3 are the road and 4 the ground just outside it.
+# `bend_code(x, z)` is 0, or 1 + quadrant * 36 + iu * 6 + iv for a whole bend,
+# or 201 + the same for a fillet. Quadrant bit 0: the bend lies to the west
+# of C, bit 1: to the north. (iu, iv) is the cell's place counted from the
+# notch cell (0, 0), the bare cell in the inside corner, whose far corner is C.
+# In a whole bend cells 1..4 are the road and 5 the ground just outside it.
+# The center line is the circle at BEND_MID, the edge the two lanes share.
 
 const BEND_IN := 1.0
-const BEND_OUT := 4.0
-const BEND_MID := 2.5
+const BEND_OUT := 5.0
+const BEND_MID := 3.0
+const BEND_RADIX := 6
+const BEND_FILLET := 201
 
 
 func bend_code(x: int, z: int) -> int:
@@ -2271,23 +2299,25 @@ func bend_code(x: int, z: int) -> int:
 ## or Vector2.INF.
 func bend_center(c: Vector2i) -> Vector2:
 	var code := bend_code(c.x, c.y)
-	if code == 0 or code > 100 or road[c.y * n + c.x] == 0:
+	if code == 0 or code >= BEND_FILLET or road[c.y * n + c.x] == 0:
 		return Vector2.INF
 	code -= 1
-	var q := code / 25
+	var span := BEND_RADIX * BEND_RADIX
+	var q := code / span
 	var sx := -1 if q & 1 else 1
 	var sz := -1 if q & 2 else 1
-	var gx := c.x - (code % 25) / 5 * sx
-	var gz := c.y - (code % 5) * sz
+	var gx := c.x - (code % span) / BEND_RADIX * sx
+	var gz := c.y - (code % BEND_RADIX) * sz
 	return Vector2(gx + (1 if sx < 0 else 0), gz + (1 if sz < 0 else 0)) * Game.CELL
 
 
 ## Makes single-width roads two lanes (old parks: roads used to be one cell
-## wide; a two-lane road is three). Each straight stretch grows a cell on
-## both sides where the ground is free, cell by cell; a side hemmed in by a
-## building, water, a path, track or a fence running alongside stays as it
-## is, so a stretch may come out two cells wide, or stay single. Lone free
-## cells are left (a lane one cell long is no use). Returns the cells added.
+## wide). Each straight stretch grows a cell on both sides where the ground
+## is free, then `widen_fourth` adds the fourth cell on the west or north side.
+## A side hemmed in by a building, water, a path, track or a fence running
+## alongside stays as it is, so a stretch may come out narrower, or stay
+## single. Lone free cells are left (a lane one cell long is no use).
+## Returns the cells added.
 func widen_roads() -> int:
 	var add: Array[Vector2i] = []
 	var taken := {}
@@ -2328,7 +2358,121 @@ func widen_roads() -> int:
 					add.append(t)
 					break
 	add_roads(add)
+	return add.size() + widen_fourth()
+
+
+## One cell on the west or north side of every straight run that is exactly
+## three cells wide, where the ground is free. That side is higher x or
+## higher z, the same way a new piece extends. A road under a footbridge is left
+## (the new cell would sit beside the deck). Runs that are not a clean three
+## cells stay as they are. Idempotent: a four-cell road is not a three-edge.
+## Returns the cells added.
+func widen_fourth() -> int:
+	var add: Array[Vector2i] = []
+	var taken := {}
+	for axis in 2:
+		var along := Vector2i(1, 0) if axis == 0 else Vector2i(0, 1)
+		var across := Vector2i(0, 1) if axis == 0 else Vector2i(1, 0)
+		for z in n:
+			for x in n:
+				var c := Vector2i(x, z)
+				if not _three_edge(c, along, across) or _three_edge(c - along, along, across):
+					continue
+				var run: Array[Vector2i] = []
+				while _three_edge(c, along, across):
+					run.append(c)
+					c += along
+				if run.size() < 2:
+					continue
+				var piece: Array[Vector2i] = []
+				for k in run.size() + 1:
+					if k < run.size() and _lane_free(run[k], run[k] + across) and not taken.has(run[k] + across):
+						piece.append(run[k])
+						continue
+					if piece.size() >= 2:
+						for r in piece:
+							taken[r + across] = true
+							add.append(r + across)
+					piece.clear()
+	# A corner notch, but never a fifth cell across a strip.
+	for c: Vector2i in taken.keys():
+		for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var t := c + d
+			if taken.has(t) or not in_bounds(t) or not can_place_road(t) or path[idx_v(t)] == 1 or bridge[idx_v(t)] != 0:
+				continue
+			for e: Vector2i in [Vector2i(d.y, d.x), Vector2i(-d.y, -d.x)]:
+				if not ((is_road(t + e) or taken.has(t + e)) and is_road(c + e)):
+					continue
+				if fence_between(c, t) > 0.0 or fence_between(t, t + e) > 0.0:
+					continue
+				if _count_span(t, e, taken) > ROAD_WIDTH:
+					continue
+				taken[t] = true
+				add.append(t)
+				break
+	add_roads(add)
 	return add.size()
+
+
+## Old road bridges that are exactly three strips wide grow one strip on the
+## west or north side, where the water and the banks allow. Returns how many grew.
+func widen_fourth_bridges() -> int:
+	var grown := 0
+	var seen := {}
+	for z in n:
+		for x in n:
+			var c := Vector2i(x, z)
+			if seen.has(idx_v(c)):
+				continue
+			for axis in 2:
+				var along := Vector2i(1, 0) if axis == 0 else Vector2i(0, 1)
+				var across := Vector2i(0, 1) if axis == 0 else Vector2i(1, 0)
+				if not _three_bridge_edge(c, along, across) or _three_bridge_edge(c - along, along, across):
+					continue
+				var e := c
+				while _three_bridge_edge(e + along, along, across):
+					e += along
+				var plan := bridge_plan(c - along, e + along, BRIDGE_ROAD, true)
+				if plan["problem"] != "" or (plan["cells"] as Array).size() == (plan["line"] as Array).size():
+					continue
+				build_bridge(plan, BRIDGE_ROAD)
+				grown += 1
+				for cell: Vector2i in plan["cells"]:
+					seen[idx_v(cell)] = true
+				break
+	return grown
+
+
+## The positive edge of a straight three-cell road: road here and two cells
+## to the negative side, clear one cell positive and three cells negative.
+func _three_edge(c: Vector2i, along: Vector2i, across: Vector2i) -> bool:
+	return is_road(c) and bridge[idx_v(c)] == 0 and not is_road(c + across) and is_road(c - across) and is_road(c - across * 2) and not is_road(c - across * 3) and (is_road(c + along) or is_road(c - along))
+
+
+## The positive edge of a road bridge that is exactly three strips wide.
+func _three_bridge_edge(c: Vector2i, along: Vector2i, across: Vector2i) -> bool:
+	if not in_bounds(c):
+		return false
+	var b := bridge[idx_v(c)]
+	if b & 3 != BRIDGE_ROAD or (b & BRIDGE_ALONG_Z != 0) != (along.y != 0):
+		return false
+	return not is_bridge(c + across) and is_bridge(c - across) and is_bridge(c - across * 2) and not is_bridge(c - across * 3) and (is_bridge(c + along) or is_bridge(c - along))
+
+
+## How many cells wide the road across `across` would be if `t` were road,
+## counting cells already chosen in `extra`.
+func _count_span(t: Vector2i, across: Vector2i, extra: Dictionary) -> int:
+	var neg := 0
+	while neg < 8 and _span_cell(t - across * (neg + 1), extra):
+		neg += 1
+	var pos := 0
+	while pos < 8 and _span_cell(t + across * (pos + 1), extra):
+		pos += 1
+	return neg + pos + 1
+
+
+func _span_cell(t: Vector2i, extra: Dictionary) -> bool:
+	return extra.has(t) or is_road(t)
 
 
 ## A road cell with no road on either side of it across the way it runs.
@@ -2349,23 +2493,28 @@ func _lane_free(c: Vector2i, t: Vector2i) -> bool:
 func remove_road(c: Vector2i) -> void:
 	if not is_road(c) or bridge[idx_v(c)] & 3 == BRIDGE_ROAD:
 		return
+	var lo := road_lo()
+	var hi := road_hi()
+	# Anchors whose piece covers c: from -(hi-1) through -lo.
+	var back_lo := -(hi - 1)
+	var back_hi := -lo + 1
 	var drop := {}
-	for dz in range(-1, 2):
-		for dx in range(-1, 2):
+	for dz in range(back_lo, back_hi):
+		for dx in range(back_lo, back_hi):
 			if is_road_core(c + Vector2i(dx, dz)):
 				drop[c + Vector2i(dx, dz)] = true
 	var gone: Array[Vector2i] = [c]
 	var seen := {c: true}
 	for s: Vector2i in drop:
-		for dz in range(-1, 2):
-			for dx in range(-1, 2):
+		for dz in range(lo, hi):
+			for dx in range(lo, hi):
 				var t := s + Vector2i(dx, dz)
 				if seen.has(t):
 					continue
 				seen[t] = true
 				var kept := false
-				for ez in range(-1, 2):
-					for ex in range(-1, 2):
+				for ez in range(back_lo, back_hi):
+					for ex in range(back_lo, back_hi):
 						var u := t + Vector2i(ex, ez)
 						if not drop.has(u) and is_road_core(u):
 							kept = true

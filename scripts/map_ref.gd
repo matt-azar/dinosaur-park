@@ -703,18 +703,18 @@ func _find_bend(x: int, z: int) -> int:
 	for q in 4:
 		var sx := -1 if q & 1 else 1
 		var sz := -1 if q & 2 else 1
-		for iu in 5:
-			for iv in 5:
-				var outside := iu == 4 or iv == 4
-				if (iu == 4 and iv == 4) or (mine == 1) == (outside or iu + iv == 0):
+		for iu in 6:
+			for iv in 6:
+				var outside := iu == 5 or iv == 5
+				if (iu == 5 and iv == 5) or (mine == 1) == (outside or iu + iv == 0):
 					continue
 				var gx := x - iu * sx
 				var gz := z - iv * sz
-				# Cheap first: the outside corner cell and the ground beyond it.
-				if _bend_kind(gx + 3 * sx, gz + 3 * sz) != 1 or _bend_kind(gx + 4 * sx, gz + 3 * sz) == 1 or _bend_kind(gx + 3 * sx, gz + 4 * sz) == 1:
+				# Cheap first: the outer road corner and the ground beyond it.
+				if _bend_kind(gx + 4 * sx, gz + 4 * sz) != 1 or _bend_kind(gx + 5 * sx, gz + 4 * sz) == 1 or _bend_kind(gx + 4 * sx, gz + 5 * sz) == 1:
 					continue
 				if _is_bend(gx, gz, sx, sz):
-					return 1 + q * 25 + iu * 5 + iv
+					return 1 + q * 36 + iu * 6 + iv
 	# An inside corner on its own: the notch cell and the road cells on its two sides.
 	for q in 4:
 		var sx := -1 if q & 1 else 1
@@ -727,7 +727,7 @@ func _find_bend(x: int, z: int) -> int:
 			var gx := x - iu * sx
 			var gz := z - iv * sz
 			if _bend_kind(gx, gz) == 0 and _bend_kind(gx + sx, gz) == 1 and _bend_kind(gx, gz + sz) == 1 and _bend_kind(gx + sx, gz + sz) == 1:
-				return 101 + q * 25 + iu * 5 + iv
+				return 201 + q * 36 + iu * 6 + iv
 	return 0
 
 
@@ -735,12 +735,12 @@ func _is_bend(gx: int, gz: int, sx: int, sz: int) -> bool:
 	var n := map.n
 	if _bend_kind(gx, gz) != 0:
 		return false
-	for iu in 5:
-		for iv in 5:
+	for iu in 6:
+		for iv in 6:
 			if iu + iv == 0:
 				continue
 			var k := _bend_kind(gx + iu * sx, gz + iv * sz)
-			if iu == 4 or iv == 4:
+			if iu == 5 or iv == 5:
 				# Nothing to drive on outside the curve (a bridge counts).
 				if k == 1 or map.bridge[map.idx(clampi(gx + iu * sx, 0, n - 1), clampi(gz + iv * sz, 0, n - 1))] != 0 or map.is_road(Vector2i(gx + iu * sx, gz + iv * sz)):
 					return false
@@ -851,7 +851,8 @@ func ground_chunk(c: Vector2i, surfaces := true, bend_roads := true) -> Array:
 			# (the shader draws the curve; a whole bend's road cells keep the
 			# ground's own tint for the grass outside the curve).
 			way += 4096.0 * bend
-			var curved := bend > 0 and bend <= 100 and kind == Terrain.SURFACE_ROAD
+			# Whole bends are 1..144. Fillets start at 201 (they used to at 101).
+			var curved := bend > 0 and bend < 201 and kind == Terrain.SURFACE_ROAD
 			for k in 6:
 				# No ground where stairs go down through it (a building stands over the gap).
 				var i := base + (0 if kind == Terrain.SURFACE_HOLE else order[k])
@@ -939,13 +940,12 @@ static func _way_code(kind: int, w: int, e: int, nn: int, s: int) -> float:
 
 ## Markings for a cell of a road two or more cells wide (the `other` bits of
 ## a road's way code; 0 on a single-width road, which keeps its own center
-## dashes). The center line goes down the middle of the road:
-##   one bit (1 west, 2 east, 4 north, 8 south): a road two cells wide; the
-##     line runs along that side of the cell, which it shares with the other lane;
-##   3 or 12: the middle cell of a road three cells wide; the line runs
-##     through the middle of the cell, along z (3) or along x (12);
-##   15: part of a wide road with no line of its own (the outer lanes of a
-##     three-cell road, the outside of a bend, the end of the road).
+## dashes). The center line follows the measured width, odd or even:
+##   one bit (1 west, 2 east, 4 north, 8 south): the line runs along that
+##     edge of the cell, which an even-width road shares between its lanes;
+##   3 or 12: the middle cell of an odd-width road; the line runs through
+##     the middle of the cell, along z (3) or along x (12);
+##   15: part of a wide road with no line of its own.
 func _lane_marks(kinds: PackedByteArray, ki: int, kw: int, cx: int, cz: int, surfaces: bool) -> int:
 	var w := _roadish(kinds[ki - 1])
 	var e := _roadish(kinds[ki + 1])
@@ -956,29 +956,41 @@ func _lane_marks(kinds: PackedByteArray, ki: int, kw: int, cx: int, cz: int, sur
 	var sw := _roadish(kinds[ki + kw - 1])
 	var se := _roadish(kinds[ki + kw + 1])
 	var count := int(w) + int(e) + int(nn) + int(s)
-	if count == 4:
-		var across_z := not _road_at_ref(cx, cz - 2, surfaces) and not _road_at_ref(cx, cz + 2, surfaces)
-		var across_x := not _road_at_ref(cx - 2, cz, surfaces) and not _road_at_ref(cx + 2, cz, surfaces)
-		if across_z and across_x:
-			return 15
-		if across_z and nw and ne and sw and se:
-			return 12
-		if across_x and nw and ne and sw and se:
-			return 3
-		return 15 if across_z or across_x else 0
-	if count == 3:
-		if not nn and sw and se:
-			return 15 if _road_at_ref(cx, cz + 2, surfaces) else 8
-		if not s and nw and ne:
-			return 15 if _road_at_ref(cx, cz - 2, surfaces) else 4
-		if not w and ne and se:
-			return 15 if _road_at_ref(cx + 2, cz, surfaces) else 2
-		if not e and nw and sw:
-			return 15 if _road_at_ref(cx - 2, cz, surfaces) else 1
-	elif count == 2:
-		if (w and nn and nw) or (w and s and sw) or (e and nn and ne) or (e and s and se):
-			return 15
-	return 0
+	# An inside corner (a fillet, the crook of a bend): no straight dash.
+	if count == 2 and ((w and nn and nw) or (w and s and sw) or (e and nn and ne) or (e and s and se)):
+		return 15
+	var zx := _road_span(cx, cz, 0, 1, surfaces)
+	var xx := _road_span(cx, cz, 1, 0, surfaces)
+	# Both ways wide and about the same: a junction, no line of its own.
+	if zx.x >= 3 and xx.x >= 3 and absi(zx.x - xx.x) <= 1:
+		return 0
+	var across_z := zx.x <= xx.x
+	var span := zx.x if across_z else xx.x
+	var index := zx.y if across_z else xx.y
+	if span <= 1:
+		return 0
+	var mid := 12 if across_z else 3
+	var pos_bit := 8 if across_z else 2
+	var neg_bit := 4 if across_z else 1
+	if span % 2 == 1:
+		return mid if index == span / 2 else 15
+	if index == span / 2 - 1:
+		return pos_bit
+	if index == span / 2:
+		return neg_bit
+	return 15
+
+
+## Road cells in a row along (dx, dz): x is the count, y this cell's index
+## from the negative end. The walk stops at eight.
+func _road_span(cx: int, cz: int, dx: int, dz: int, surfaces: bool) -> Vector2i:
+	var neg := 0
+	while neg < 8 and _road_at_ref(cx - (neg + 1) * dx, cz - (neg + 1) * dz, surfaces):
+		neg += 1
+	var pos := 0
+	while pos < 8 and _road_at_ref(cx + (pos + 1) * dx, cz + (pos + 1) * dz, surfaces):
+		pos += 1
+	return Vector2i(neg + pos + 1, neg)
 
 
 ## Road (or a crossing) on a cell that may lie outside the chunk being meshed.

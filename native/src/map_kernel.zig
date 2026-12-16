@@ -66,7 +66,7 @@ const GraphSink = struct {
 };
 
 pub const MapKernel = struct {
-    pub const VERSION: i64 = 11;
+    pub const VERSION: i64 = 12;
 
     own: Map,
     shared: bool,

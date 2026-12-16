@@ -109,21 +109,21 @@ func _lay_out() -> void:
 	main.terrain.blend_rect(Rect2i(_spot.x - 3, _spot.y - 4, 50, 17), 1.8, 5.0)
 	var x0 := _spot.x
 	var z0 := _spot.y
-	# A two-lane road as the Road tool lays it (three cells wide: rows
-	# z0 - 1 to z0 + 1), a path across it, and a single lane (row z0 + 6).
+	# A two-lane road as the Road tool lays it (four cells wide: rows
+	# z0 - 1 to z0 + 2), a path across it, and a single lane (row z0 + 6).
 	var road: Array[Vector2i] = []
-	for x in range(x0, x0 + 41):
-		road.append(Vector2i(x, z0 - 1))
-		road.append(Vector2i(x, z0))
-		road.append(Vector2i(x, z0 + 1))
+	for x in range(x0, x0 + 42):
+		for dz in range(ParkMap.road_lo(), ParkMap.road_hi()):
+			road.append(Vector2i(x, z0 + dz))
 		road.append(Vector2i(x, z0 + 6))
 	# The road turns south at its east end (a bend: ParkMap.bend_code).
-	for z in range(z0 + 2, z0 + 13):
-		for x in range(x0 + 38, x0 + 41):
-			road.append(Vector2i(x, z))
+	# The anchor column is x0 + 39, so the piece is x0 + 38 .. x0 + 41.
+	for z in range(z0 + 3, z0 + 14):
+		for dx in range(ParkMap.road_lo(), ParkMap.road_hi()):
+			road.append(Vector2i(x0 + 39 + dx, z))
 	map.add_roads(road)
 	var path: Array[Vector2i] = []
-	for z in range(z0 - 2, z0 + 3):
+	for z in range(z0 - 2, z0 + ParkMap.road_hi()):
 		path.append(Vector2i(x0 + 20, z))
 	map.add_paths(path)
 	print("MOVETEST ground at cell (%d, %d)" % [x0, z0])
@@ -207,7 +207,10 @@ func _start(k: int) -> void:
 		4:  # Along the road, then off it at a right angle across the grass.
 			var d := _car(_cell(1, 0), _cell(30, 0), Vehicle.SPEED, PI * 0.5)
 			var leg: Array[Vector3] = _routes[0]
-			for z in range(1, 6):
+			# Off the four-cell road onto the grass south of it. The right-hand
+			# lane already sits on the southern rows, so the turn starts at the
+			# first cell past the tarmac (the old three-cell road left sooner).
+			for z in range(ParkMap.road_hi(), 6):
 				leg.append(Game.map.cell_center(_cell(30, z)))
 			d.lanes = true
 		5:  # Facing away from where it has to go.
@@ -261,8 +264,9 @@ func _finish_case() -> void:
 	var extra := ""
 	match _case:
 		0:
-			# Driving east, the right-hand lane is the southern row.
-			ok = ok and float(_notes["side"]) > 2.3
+			# Driving east, the right-hand lane is the two southern rows.
+			# Lane centers on an 8 m road are 4 m apart.
+			ok = ok and float(_notes["side"]) > 3.5
 			extra = "passed %.1f m apart (bodies 2.1 m across), eastbound %.1f m south of westbound" % [_notes["near"], _notes["side"]]
 		1:
 			# The one behind follows, then stops behind the other where it parked.
@@ -278,12 +282,12 @@ func _finish_case() -> void:
 			ok = ok and bool(_notes["reversed"])
 			extra = "backed up %s" % _notes["reversed"]
 		7:
-			# The tarmac runs from 2 m to 8 m from the middle of the curve:
-			# a body 2.1 m across must stay between.
+			# The tarmac runs from BEND_IN to BEND_OUT cells from the middle of
+			# the curve: a body 2.1 m across must stay on it.
 			var lo := ParkMap.BEND_IN * Game.CELL + 1.05 - 0.25
 			var hi := ParkMap.BEND_OUT * Game.CELL - 1.05 + 0.25
 			ok = ok and float(_notes["rmin"]) >= lo and float(_notes["rmax"]) <= hi and float(_notes["near"]) > 2.3
-			extra = "passed %.1f m apart, %.1f to %.1f m from the middle of the curve (tarmac 2 to 8 m)" % [_notes["near"], _notes["rmin"], _notes["rmax"]]
+			extra = "passed %.1f m apart, %.1f to %.1f m from the middle of the curve (tarmac %.0f to %.0f m)" % [_notes["near"], _notes["rmin"], _notes["rmax"], ParkMap.BEND_IN * Game.CELL, ParkMap.BEND_OUT * Game.CELL]
 		6:
 			ok = ok and float(_notes["near"]) > 3.0
 			extra = "passed %.1f m apart (bodies 2.8 m across)" % float(_notes["near"])

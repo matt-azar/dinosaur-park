@@ -9,7 +9,9 @@ const DIR := "user://saves"
 ## 3: the day went from 240 to 480 game-seconds (Game.DAY_LENGTH).
 ## 6: roads are two lanes; older parks' single-width roads are widened on loading.
 ## 7: road bridges are as wide as the road and tour track is two cells; older ones are widened on loading.
-const VERSION := 9
+## 10: a road is four cells wide, two cells a lane. A version 9 park's three-cell
+## roads gain one cell on the west or north side where the ground is clear.
+const VERSION := 10
 ## Saves the automated tests write (and the copy of a park kept for testing):
 ## real files, but not offered in the menu.
 const HIDDEN: Array[String] = ["test", "mtest", "extest", "migrated", "entrancetest", "slottest", "autotest", "oldpark"]
@@ -562,6 +564,9 @@ static func _parse(text: String, slot: String) -> Dictionary:
 		version = 8
 	if version == 8:
 		_migrate_v8(d)
+		version = 9
+	if version == 9:
+		_migrate_v9(d)
 	elif version != VERSION:
 		return {}
 	if problem(d) != "":
@@ -696,6 +701,16 @@ static func _migrate_v8(d: Dictionary) -> void:
 		var t := String(b.get("type", ""))
 		if old.has(t):
 			b["type"] = old[t]
+	d["version"] = VERSION
+
+
+## Version 9 saves were made when a road was three cells wide. A road is four
+## now, two whole cells a lane: main._restore adds one cell on the west or
+## north side of each straight three-cell run where the ground is clear
+## (ParkMap.widen_fourth), and the same for a road bridge
+## (widen_fourth_bridges). What is not a clean three cells is left as it was.
+static func _migrate_v9(d: Dictionary) -> void:
+	d["widen_fourth"] = true
 	d["version"] = VERSION
 
 

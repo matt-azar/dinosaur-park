@@ -641,8 +641,8 @@ func _line_cells(a: Vector2i, b: Vector2i) -> Array[Vector2i]:
 
 ## The cells a drag of a line tool covers: the line, widened for a path to
 ## `path_width` cells and for a road to three (a square of that size at
-## every step, so corners fill in). A road is two lanes, 6 m: two cells are
-## too narrow, a bus is 2.8 m across. A road only goes down in whole pieces
+## every step, so corners fill in). A road is two lanes, 8 m: each lane is
+## two cells, and a bus is 2.8 m across. A road only goes down in whole pieces
 ## (`_road_cells`), so it is never narrower than that.
 func _drag_cells(a: Vector2i, b: Vector2i) -> Array[Vector2i]:
 	var line := _line_cells(a, b)
@@ -690,7 +690,7 @@ func _line_cost() -> int:
 
 
 ## What a drag of the road tool would lay on dry ground: a whole piece
-## (three cells square) round each cell of `line` where all of it fits.
+## (ROAD_WIDTH cells square) round each cell of `line` where all of it fits.
 ## `planned` holds cells that will be road by then (a bridge about to be
 ## built). Returns the new road cells, and the cells of pieces that do not fit.
 func _road_cells(line: Array[Vector2i], planned := {}) -> Array:
@@ -870,7 +870,7 @@ func _commit_line() -> void:
 		if plan["problem"] != "":
 			Game.post(plan["problem"], "warn")
 		elif tool == "road" and not map.is_road_core(_hover_cell):
-			Game.post("No room for a road here: it is three tiles wide and needs all of them clear.", "warn")
+			Game.post("No room for a road here: it is four tiles wide and needs all of them clear.", "warn")
 		return
 	if not Game.spend(int(plan["cost"])):
 		return
@@ -2117,7 +2117,7 @@ func _refresh_preview() -> void:
 					if bridge_kind() == ParkMap.BRIDGE_FOOT:
 						hint = "Footbridge: right-drag in a straight line from one bank, across the water, to the other, or from one side of a road to the other for an arched bridge over it (%d tiles of stairs on each side). $%d per cell. Guests walk over it. Dinosaurs can't use one over water, so it may cross an enclosure's lake." % [ParkMap.OVER_STAIRS, bridge_cost(1)]
 					else:
-						hint = "Road bridge: right-drag in a straight line from one bank, across the water, to the other. It is as wide as a road, three tiles and two lanes. $%d per cell of deck." % bridge_cost(1)
+						hint = "Road bridge: right-drag in a straight line from one bank, across the water, to the other. It is as wide as a road, four tiles and two lanes. $%d per cell of deck." % bridge_cost(1)
 			"grass":
 				# The patches the brush touches: green where new turf goes, faint where the grass is whole.
 				var plan := grass_plan()
@@ -2156,7 +2156,7 @@ func _refresh_preview() -> void:
 					for c: Vector2i in span["pave"]:
 						_cell_quad(mb, c, OK_COL)
 				if tool == "road":
-					hint = "Road: right-drag to lay a two-lane road in pieces three tiles wide. Dragged across water it builds a bridge ($%d per tile of deck). Roads may cross paths and fences (a gate is added), but buses never cross a fence. $%d per tile" % [Game.COST_ROAD_BRIDGE, each]
+					hint = "Road: right-drag to lay a two-lane road in pieces four tiles wide. Dragged across water it builds a bridge ($%d per tile of deck). Roads may cross paths and fences (a gate is added), but buses never cross a fence. $%d per tile" % [Game.COST_ROAD_BRIDGE, each]
 				elif tool == "track":
 					hint = "Tour track, two tiles wide: right-drag to lay it, starting beside a Safari Tour Station. It may cross fences (a gate is added). Dragged across water it builds a timber bridge ($%d per tile of deck). $%d per tile" % [Game.COST_TRACK_BRIDGE, each]
 				else:

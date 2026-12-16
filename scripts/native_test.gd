@@ -901,10 +901,12 @@ func _site(w: int, h: int, gentle := true) -> Vector2i:
 				or (gentle and (_t.cell_slope(c) > 1.6 or _t.cell_height(c) < 0.6))
 			row += 1 if bad else 0
 			sum[(z + 1) * (n + 1) + x + 1] = sum[z * (n + 1) + x + 1] + row
-	# 10 cells clear of the top and left edges, 8 of the others: the showcase
-	# of 2026-12-13 (Matt's save) has its only open 40 x 34 at x = 142 of 192.
-	for z in range(10, n - h - 8, 2):
-		for x in range(10, n - w - 8, 2):
+	# 10 cells clear of the top and left edges, 8 of the others. A step of one:
+	# the showcase's only block sat on an even column, and the fourth cell of
+	# the road beside it (higher x, the west side) took that column. The open
+	# ground is the next column over.
+	for z in range(10, n - h - 8):
+		for x in range(10, n - w - 8):
 			if sum[(z + h) * (n + 1) + x + w] - sum[z * (n + 1) + x + w] - sum[(z + h) * (n + 1) + x] + sum[z * (n + 1) + x] == 0:
 				return Vector2i(x, z)
 	return ParkMap.NO_CELL
@@ -997,10 +999,10 @@ func _edits(o: Vector2i) -> void:
 	m.add_rock(o + Vector2i(19, 11), 0, 2)
 	m.remove_rock(o + Vector2i(18, 10))
 	_same("trees, giants and rocks:", site)
-	# A road three cells wide, a footbridge over it, a tour track two cells wide.
+	# A road four cells wide, a footbridge over it, a tour track two cells wide.
 	built_ok = m.lay_road(_line(o + Vector2i(3, 17), o + Vector2i(36, 17))) > 0 and built_ok
-	built_ok = _bridge(o + Vector2i(10, 15), o + Vector2i(10, 19), ParkMap.BRIDGE_FOOT) and built_ok
-	built_ok = _bridge(o + Vector2i(14, 15), o + Vector2i(14, 19), ParkMap.BRIDGE_FOOT, 3) and built_ok
+	built_ok = _bridge(o + Vector2i(10, 15), o + Vector2i(10, 20), ParkMap.BRIDGE_FOOT) and built_ok
+	built_ok = _bridge(o + Vector2i(14, 15), o + Vector2i(14, 20), ParkMap.BRIDGE_FOOT, 3) and built_ok
 	built_ok = m.lay_track(_line(o + Vector2i(3, 23), o + Vector2i(36, 23))) > 0 and built_ok
 	_same("a road, footbridges over it and a tour track:", site)
 	# A canal dug across all of them: what it drowns goes.
@@ -1061,6 +1063,8 @@ func _edits(o: Vector2i) -> void:
 	m.widen_bridges()
 	m.square_bridges()
 	m.widen_roads()
+	m.widen_fourth()
+	m.widen_fourth_bridges()
 	m.widen_tracks()
 	_same("old parks' bridges, roads and track brought up to date:", site)
 	# Code outside ParkMap that writes its arrays: the hooks it calls hand them over.

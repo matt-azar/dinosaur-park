@@ -10,9 +10,10 @@ extends RefCounted
 ## it slows for bends, for the end of the route and for whatever is in the
 ## way; it backs up to turn round when its goal is behind it.
 ##
-## Lanes: on a road two or more cells wide (the Road tool lays three) it
-## keeps to the right half (`_lane_for`); on a single-width road it stays in the middle and pulls onto
-## the verge when something comes the other way.
+## Lanes: on a road two or more cells wide (the Road tool lays four, two
+## cells a lane) it keeps to the right half (`_lane_for`); on a single-width
+## road it stays in the middle and pulls onto the verge when something comes
+## the other way.
 ##
 ## What is in the way (`_scan`, a few times a second): other vehicles ahead
 ## in its corridor (it follows at their speed, or waits and then goes round a
@@ -988,7 +989,8 @@ func _step(route: Array[Vector3], dt: float, top: float) -> bool:
 	# about its middle, whichever cells the route line cuts across.
 	var curve := _bend_at(route, aim[0]) if on_road else Vector2.INF
 	if curve != Vector2.INF and lanes:
-		want_lane = maxf(Game.CELL * 0.75, width * 0.5 + 0.2) - (2.4 if _pass > 0.0 else 0.0)
+		# The right lane's middle is a quarter of the road out from the center line.
+		want_lane = maxf(float(ParkMap.ROAD_WIDTH) * Game.CELL * 0.25, width * 0.5 + 0.2) - (2.4 if _pass > 0.0 else 0.0)
 	if (curve != Vector2.INF) != _curving:
 		# Into or out of the curve: the lane is the same strip of tarmac, but
 		# measured from the curve's middle instead of from the route line.
@@ -1810,6 +1812,31 @@ func _bend_at(route: Array[Vector3], at: Vector3) -> Vector2:
 ## (meters). A road is as wide as the road cells side by side across it: we
 ## take the middle of its right half, whichever of its cells the route runs
 ## down. 0 on a single-width road and off the road.
+## Whether `n`, the next cell across the road from `prev`, is part of the lane
+## ahead: road, not across a fence, still road for the length of a bus (two
+## cells) while this road goes on, and not the shoulder whose far side is a
+## fence. A stub past a fence, a side street, or the cell a pen fence closes
+## off stops the walk, so a bus is not put against that fence (it cannot turn
+## there, and creeps). Where the road itself ends, the side cells still count:
+## dropping the offset on the last cells put the bus on the fence line.
+func _lane_cell(prev: Vector2i, n: Vector2i, forward: Vector2i, outward: Vector2i, goes_on: bool) -> bool:
+	var map := Game.map
+	if not map.is_road(n) or map.fence_between(prev, n) > 0.0:
+		return false
+	if map.fence_between(n, n + outward) > 0.0:
+		return false
+	if not goes_on:
+		return true
+	return map.is_road(n + forward) and map.is_road(n + forward * 2)
+
+
+## True when a fence is the edge of the road on `side`, just past the last
+## cell counted that way (`n` of them).
+func _road_edge_fenced(c: Vector2i, side: Vector2i, n: int) -> bool:
+	var edge := c + side * n
+	return Game.map.fence_between(edge, edge + side) > 0.0
+
+
 func _lane_for(b: Vector3, dir: Vector2) -> float:
 	var map := Game.map
 	var c := map.world_to_cell(b)
@@ -1818,20 +1845,40 @@ func _lane_for(b: Vector3, dir: Vector2) -> float:
 	if absf(dir.x) > 0.35 and absf(dir.y) > 0.35:
 		return 0.0   # a diagonal short cut
 	var right := Vector2i(-roundi(dir.y), roundi(dir.x))
+	# Three cells reaches the far side of a four-cell road from either edge.
+	# A side cell counts only when the road continues ahead of it: a cross
+	# street, or a lane that ends in a fence (the fourth cell past a pen),
+	# is not this road's width. Counting it put the bus in that lane and
+	# into the fence. On the last cells of the road the road itself stops,
+	# so the side cells are still its width.
+	var forward := Vector2i(roundi(dir.x), roundi(dir.y))
+	var goes_on := map.is_road(c + forward) and map.is_road(c + forward * 2)
 	var r := 0
-	while r < 2 and map.is_road(c + right * (r + 1)):
+	while r < 3 and _lane_cell(c + right * r, c + right * (r + 1), forward, right, goes_on):
 		r += 1
 	var l := 0
-	while l < 2 and map.is_road(c - right * (l + 1)):
+	while l < 3 and _lane_cell(c - right * l, c - right * (l + 1), forward, -right, goes_on):
 		l += 1
 	if r + l == 0:
 		return 0.0
 	# From the road's middle: half-way to its edge, or far enough out to
 	# clear our own twin coming the other way (a bus on a road too narrow for
 	# two puts its outer wheels on the verge rather than brush the other).
+	# Kept inside the tarmac. A fence on the right is not tarmac the body may
+	# hang over: 0.35 m off that line, a long bus yaws into it and creeps the
+	# length of the fence (the three-cell pen road, driving that side).
 	var middle := float(r - l) * (Game.CELL * 0.5)
 	var half := float(l + r + 1) * (Game.CELL * 0.5)
-	return middle + maxf(half * 0.5, width * 0.5 + 0.2)
+	var want := maxf(half * 0.5, width * 0.5 + 0.2)
+	var edge := 0.35
+	if _road_edge_fenced(c, right, r):
+		edge = 1.05
+	var room := half - width * 0.5 - edge
+	if room > 0.2:
+		want = minf(want, room)
+	elif edge > 0.5:
+		want = minf(want, maxf(room, 0.0))
+	return middle + want
 
 
 ## Looks for what is in the way ahead: the nearest gap, how fast it is moving
