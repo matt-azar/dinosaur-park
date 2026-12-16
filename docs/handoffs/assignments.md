@@ -120,7 +120,12 @@ Hints for `Suits:` and for the items you add, not assignments. The coordinator r
 
 ## Backlog
 
-Ranked, top first (coordinator, 2026-12-15 19:00 UTC). Ids `item-N` and the older `pool-N` are all one list. Through December 16 the highest issued IDs were `item-55` and `pool-8`. Completed work is indexed in the [area docs](README.md).
+Ranked, top first (coordinator, 2026-12-15 19:00 UTC). Ids `item-N` and the older `pool-N` are all one list. Through December 16 the highest issued IDs were `item-65` and `pool-8`. Completed work is indexed in the [area docs](README.md).
+
+### item-65 · Zig asset and resource management
+State: claimed 2026-12-16 · Codex@cloud-6d6f
+
+Matt requested step 1 of the standalone engine work on December 16. Add an owned resource store for standalone Zig with stable logical names, typed access, deterministic pack building, verification, safe lifetime and cache reuse. Exercise real game resources through the CLI without Godot. Check corruption, names, missing resources, loading and cleanup. Run standalone and game regression checks. Start in `engine/{resources,resource_test,pack,main,build}.zig`, `engine/{run,resources}.sh`, `engine/README.md`, `docs/zig-engine.md`. Handoff in `docs/handoffs/engine-resources.md`.
 
 ### item-64 · standalone Zig park viewer with SDL3 GPU
 State: done 2026-12-16 (last work commit dc56dc47) · Codex@cloud-35d9
