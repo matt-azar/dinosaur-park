@@ -231,7 +231,7 @@ Matt, 2026-12-15 20:37 UTC: yes. Handoff file: `docs/handoffs/direct-instances.m
 Count nodes and draw calls before and after (`tools/profile/engine_overhead.gd`, `--rendercount`). Take the same pictures before and after, at several distances on Low and Medium, and they must match. Then run `./play --benchmark=1` under the GPU lock. Tests: import, quick tier, `loadtest`, `loadclose`, the save tests, the whole suite.
 
 ### item-23 · litter and untidy ground in Zig
-State: claimed 2026-12-16 · Codex@dellpc
+State: done 2026-12-16 (last work commit 00212b8) · Codex@dellpc
 Suits: Grok Build
 
 Matt, 2026-12-15 20:37 UTC: yes. Handoff file: `docs/handoffs/zig-litter.md`. Item 6 of `docs/perf/zig-todo.md`. Port `litter_near` and `untidy_at`, about 0.09 ms a frame together and mostly called by guest thinking, and the litter bookkeeping in `park_map.gd` and `grounds.gd`, into the native map. pool-5 reads them, so agree the order through `ACTIVE.md`. A pure port: `TICKS` identical, and `--framecost` before and after. Coordinator review from the diffs.

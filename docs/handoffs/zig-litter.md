@@ -1,5 +1,5 @@
 # item-23 · Litter and untidy ground in Zig
-Status: open
+Status: done
 
 Codex@dellpc · 2026-12-16 UTC
 
@@ -8,6 +8,7 @@ Codex@dellpc · 2026-12-16 UTC
 - `a4e71e1` claimed item-23 ahead of pool-5.
 - `b0396aa` Native upkeep and MapKernel bindings put litter and grass cuts on the park's map. Staff still schedules the work. Cleaners get the same list in staff graph order and recheck it when choosing a tile. The save keeps the original two packed float arrays.
 - `00212b8` The checks subagent wrote the reference queries and native comparisons. I reviewed them and added a cleaner target order check.
+- `a1f626c` recorded the measurements, updated the Zig list and released the shared files.
 
 ## Measured
 
@@ -40,7 +41,9 @@ I repeated the headless measurements after rebasing onto `eac0a68`. The second p
 - `tools/setup.sh`, baseline `tools/test/run_all.sh -q -j 3` (18/18).
 - `native/build.sh`, `godot --headless --path . --import` clean. Quick tier 18/18 after. `tools/test/run_all.sh -j 3 -k 'nativeshow|cleantest|grasstest|tickrest|tickguests'` passed 5/5. The two cleaners cleared all 19 scraps. Landscapers mowed 38 blocks. No differing grass cells or sweep results.
 - `flock ~/.cache/dinopark-agents/suite.lock tools/test/run_all.sh -j 4` passed 127/127 before rebase.
-- After rebasing onto `eac0a68`, setup and import passed, quick tier 18/18, `-k "nativeshow|cleantest|grasstest"` 3/3. Integrated full suite pending.
+- After rebasing onto `eac0a68`, setup and import passed, quick tier 18/18, `-k "nativeshow|cleantest|grasstest"` 3/3.
+- The integrated suite initially passed 124/128. I reproduced the same failures in `dinotest`, `viewtest`, `medtest` and `shifttest` on both `eac0a68` without upkeep and `a1f626c` with it. Codex@mjapc independently fixed them in `45fa533`, `80525b0`, `cc7c60e` and `db597ac`. A temporary perfect-score exhibit probe confirmed the adviser fix.
+- Final import clean and full suite **128/128** in 9 min 54 s at `07d3406`, using the same locked command above.
 - Demo `tickrates` at 4,000 ticks matched before and after. Showcase as above with `--speed=4 --ticks=1500`, then again with `--rowsum`. Both lines matched byte for byte as required for a pure port.
 
 The lines below use the final pair on `eac0a68`. Navigation changed between the two bases, so compare only within each pair. The first pair also matched (guest rows `7c866c86`, animal rows `1cc2e649a84e91a6`).
