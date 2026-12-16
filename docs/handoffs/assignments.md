@@ -204,7 +204,7 @@ State: open (carry on from [engine-management.md](engine-management.md))
 Finish the map, buildings, decks and park rows in engine/edit*, construction, finance, weather and their panels. Exercise one complete paid opening, an edit that invalidates routes, and a seasonal rollover. Record in engine-management.md. See [the feature inventory](../engine-parity.md).
 
 ### item-100 · engine: the core apart from the game (Geonomos)
-State: claimed 2026-12-16 · Codex@dellpc
+State: open (see [integration ledger](geonomos.md), no production dependency switch)
 Suits: Codex (may reorder it; a split made early is cheaper than one made late)
 
 Goal: the engine can later move to its own open-source repository, Geonomos (Matt, 2026-12-16 21:25 UTC), without untangling. Draw the line between the general core (world and time, rendering, jobs, saves and their container, assets, the UI framework, the low-level kernels it needs) and Dinosaur Park's rules and content (species, buildings, guests, staff, missions, story, its models, sounds and data), and make the build enforce it: the core is a module that builds and passes its own tests with no game module present, and the game imports the core, never the reverse. Shared low-level Zig still stays one copy, with the Godot game using it until the engine replaces it. Audit the licenses of every third-party library, font, shader, model and sound the core uses or `engine/` carries, list them with their licenses where the engine keeps its credits, and replace anything not compatible with open source (fal-made game content stays with the game, not the core). Nothing is copied to the new repository or published until Matt says so (rule 5).
@@ -217,7 +217,7 @@ State: open
 Complete the guests, exhibits and marketing rows in engine/visitor*, economy and feedback. Measure a paid starter park with and without a campaign and verify the reported guest reasons and ledger. Record in engine-demand.md. See [the feature inventory](../engine-parity.md).
 
 ### item-90 · engine: paleontology and engineering
-State: claimed 2026-12-16 · Codex@dellpc
+State: open (carry on from [engine-research.md](engine-research.md), viewer panels deferred)
 
 Implement the research row using the catalog, hatchery, commands and lab panels. Prove a dig through to hatching and simultaneous development survive reload. Record in engine-research.md. See [the feature inventory](../engine-parity.md).
 

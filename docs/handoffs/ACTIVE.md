@@ -10,5 +10,3 @@ Who is working on what, so two agents never edit the same files at once. Every a
 Line format: `- YYYY-MM-DD · name · item and area · files · handoff`
 
 ## Claimed
-- 2026-12-16 · Codex@dellpc · item-100 candidate-only RNG tests in isolated standalone and Godot builds · tools/engine-experiment/rng-candidate*, tools/engine-experiment/rng-trial.sh, docs/handoffs/geonomos.md · docs/handoffs/geonomos.md
-- 2026-12-16 · Codex@dellpc · item-90 shipping dig teams, studies, genome progression, projects, save and command integration · engine/{research*,data,main,format,save,simulation,command,events,finance,economy,island,hatch,edit,construction,viewer/accounts}.zig, engine/{data,examples,README.md,*.sh}, docs/{engine-parity,engine-changes,zig-engine}.md · docs/handoffs/engine-research.md
