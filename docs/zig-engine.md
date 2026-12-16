@@ -10,7 +10,7 @@
 
 ## From the game to a standalone park
 
-The [capture tool](../tools/engine-experiment/capture_park.gd) settles the main scene at frame 240 and restores simulation poses. It writes a portable park including its map, residents and field checks. The original Godot save alone omits live state needed for this experiment. Only making a fresh capture needs Godot. The CLI, viewer and checkpoint loader run independently after that.
+The [capture tool](../tools/engine-experiment/capture_park.gd) settles the main scene at frame 240 and restores simulation poses. It writes a portable park including its map, residents and field checks. The original Godot save alone omits live state needed for this experiment. Fresh captures and one-time model exports use Godot. The CLI, viewer and checkpoint loader run independently after that.
 
 `DPARK002` starts with an eight-byte identifier and three little-endian u64 values for seed, tick and graph version. Each section has a four-byte tag and u32 payload length. A SHA-256 digest covers all previous bytes. Readers check the envelope, order, sizes and a 128 MiB file limit. The digest detects damage. Use files from trusted sources.
 
@@ -18,7 +18,7 @@ The [capture tool](../tools/engine-experiment/capture_park.gd) settles the main 
 | --- | --- | --- |
 | MAP1 | Height grid, water, roads, paths, bridges, barriers, gates and probes | Load the native map, rebuild derived data and check heights and reach |
 | RTE1 | Endpoints, travel modes, weights and expected answers | Run A* and check path cells, cost and number expanded |
-| SCN1 | Tree, rock and building placements, shapes, dimensions and color | Build geometry in the optional viewer |
+| SCN1 | Tree, rock and building placements, shapes, dimensions and color | Place models or their stand-ins in the optional viewer |
 | ENT1 | Typed handles, staff, vehicles, passengers and group links | Check membership, reuse empty rows and project traffic |
 | GST1 | Guest rows, remaining routes, traffic, tuning and reference events | Run needs, movement, following, separation and crowd indexing |
 | DIN1 | Dinosaur rows, plans, feeder access, tuning, livestock, pasture and reference events | Update the herd, move animals and choose new behavior |
@@ -27,9 +27,9 @@ The first `DPARK001` captures have only MAP1, RTE1 and GST1. The CLI can still r
 
 ## What is shared?
 
-The extension supplies its allocator, packed arrays and live node queries through the root module. The independent build enters through [standalone.zig](../native/src/standalone.zig) and uses [owned.zig](../native/src/owned.zig). Both use the same map, spatial index, motion kernels, terrain mesher and search. A search's result expires on the next query. Keep one search object per worker and dispose of it before replacing the map.
+The extension supplies its allocator, packed arrays and live node queries through the root module. The independent build enters through [standalone.zig](../native/src/standalone.zig) and uses [owned.zig](../native/src/owned.zig). Both use the same map, spatial index, motion kernels, pose math, terrain mesher and search. A search's result expires on the next query. Keep one search object per worker and dispose of it before replacing the map.
 
-One process runs one world at a time. The host keeps the input buffer alive for immutable map and scenery sections, releases the guests and animals and shuts down the native world after use. The viewer reads poses and rebuilds moving meshes without making decisions for the simulation.
+One process runs one world at a time. The host keeps the input buffer alive for immutable map and scenery sections, releases the guests and animals and shuts down the native world after use. The viewer interpolates positions and draws the skeletons without making decisions for the simulation.
 
 ### Reference replay and autonomous steps
 
@@ -49,7 +49,7 @@ A hungry dinosaur once pursued the same animal for 232 seconds until it died. Th
 
 ## Checkpoints and lifetimes
 
-[Standalone saves](../engine/save.zig) use `DPSAVE01`. They store the map, a CLK1 section with fractional tick, speed and pause state, scenery, entity pools and current guest and animal state. They omit the reference answer streams. Live routes, active body turns, feeder timers and pasture changes survive a restart. After writing and synchronizing a temporary file, the CLI publishes it without replacing any existing name. A save can move to a new machine without the original capture. Normal player saves do not use this format.
+[Standalone saves](../engine/save.zig) start with `DPSAVE01` for imported parks and `DPSAVE02` for generated parks. Both use `DPSAVE03` after accepting commands. They store the map, a CLK1 section with fractional tick, speed and pause state, scenery, entity pools and current guest and animal state. They omit the reference answer streams. Live routes, active body turns, feeder timers and pasture changes survive a restart. After writing and synchronizing a temporary file, the CLI publishes it without replacing any existing name. A save can move to a new machine without the original capture. Normal player saves do not use this format.
 
 The [registry](../engine/entities.zig) uses kind, slot and generation. Guest and dinosaur slots are native row numbers. Removing a resident clears links to the expired handle. Reuse takes the lowest available slot with a new generation. An exhausted generation retires its slot. The loader checks that typed links, guest motion, herd positions, visible traffic and occupied rows agree. A stale handle cannot remove a new occupant. [Population](../engine/population.zig) handles admission, hatching, removing residents and unloading a vehicle.
 
@@ -57,7 +57,7 @@ The [registry](../engine/entities.zig) uses kind, slot and generation. Guest and
 
 - Generated parks have guest decisions, room bookings and payments. Captures lack the building and visit data to recover a full itinerary. Staff and vehicle positions and links persist in captures. Generated parks run staffed safari routes. Balloon flights use a timer. Captured vehicles retain their exported state without the dispatch and route records of a generated park.
 - Autonomous animals implement common land behavior. Prey searches are local to 240 meters. Pigs flee. Fishing, sustained flight, breeding and attacks on living dinosaurs or visitors are outside this slice. The initial export starts fresh private turns and livestock waypoints and uses the game's pasture reporting threshold. A Zig checkpoint retains the detailed state from then on.
-- The viewer uses procedural geometry, materials and lighting. It reads the real placements and dimensions, approximates parked vehicle headings and does not need the game models. Software Vulkan tests exercise the graphics path. A real display and hardware performance have not been tested in the cloud.
+- The viewer uses the park's models when a model pack is available. Ground and water use the map mesh. Captures lack flight paths and many individual gestures. Aircraft stay at their docks and parked vehicle headings are approximate. Software Vulkan tests exercise the graphics path. A real display and hardware performance have not been tested in the cloud.
 
 ## December 16 checks
 
@@ -94,6 +94,16 @@ The [earlier experiment](engine-experiment.md) remains useful for isolating one 
 The [pack writer](../engine/pack.zig) walks an explicit selection under a trusted root, refusing symlinks in directories or files. It measures the inputs, allocates once for the final pack and reads directly into place. The [store](../engine/resources.zig) owns those bytes in memory. Its sorted index supports binary search by exact logical path. Lookups return borrowed slices valid until the store is destroyed. A caller can hold the store for the lifetime of a scene and release decoded resources before closing it.
 
 `DPASSET1` starts with the eight-byte magic and a little-endian u32 count. Each entry holds a u16 name length, a u8 kind, a reserved zero byte, a u32 payload size, the relative name and the payload. Names use ASCII letters, digits, underscores, hyphens, periods and forward slashes. Reject hidden components, traversal, names differing only in case, duplicates and incorrect byte order. The suffix determines the expected kind. The reader checks the SHA-256 trailer over everything preceding it and rejects trailing bytes. Limits are 65,535 entries, 512 bytes per name, 128 MiB per file and 512 MiB total. Asset decoders still need to validate their own inputs.
+
+## Models and animation
+
+A portable model pack uses the same `DPASSET1` container as the source resources. [Build it once](../engine/README.md#use-the-games-models) with `engine/models.sh`. The [exporter](../tools/engine-experiment/export_models.gd) converts the Godot-only meshes to GLB and writes a building lookup. It retains the people's weighted part identifiers, the clothing masks and the game's color data. The pack also carries the original dinosaur GLBs and their albedo, normal and occlusion/roughness/metallic maps. A standalone viewer reads the chosen pack from `--models` or `PARK_MODELS`. The source launcher also checks the build cache and can run the export. The headless simulator never loads a renderer or art pack.
+
+[The viewer's library](../engine/viewer/models.zig) keeps a cache keyed by logical model path, including failures. It decodes the [GLB](../engine/viewer/glb.zig) and [PNG](../engine/viewer/png.zig) data on first use. Indices and vertices go to the GPU, then the temporary geometry is released. Textures share uploads and mipmaps. The scene builds fixed placements from scenery, buildings and the fence grid. Editing rebuilds the placement list. Each draw selects the visible instances, transforms joints and batches the surfaces for the sunlight and color passes. A missing model warns once and uses procedural geometry. The [comparison pictures](handoffs/engine-models.md) use the same park, tick and camera with the pack enabled and disabled.
+
+[Each dinosaur rig](../engine/viewer/dino_rig.zig) binds the named bones, the two locomotion clips and their inverse bind matrices. The viewer passes speed, growth, movement and actions into the shared [pose clock](../native/src/pose.zig) and [bone transforms](../native/src/pose_apply.zig). These blend the authored tracks with idle motion, feeding, drinking and the hunting bite. Nearby feet plant on the heightfield. On steep ground the torso tilts and the tail and jaw check for ridges. [People](../engine/viewer/people.zig) use the game's weighted body parts in the vertex shader. Their gait follows distance traveled, height and speed. Livestock use the shared single-animal pose on a private copy.
+
+Rendering interpolates at the fractional simulation tick. The camera follows the same position as the dinosaur. The viewer keys pose state by slot and generation, drops it on reuse and leaves it out of saves. A fresh load reconstructs the pose from simulation data, so a cosmetic movement such as a glance can change across a restart. [Engine changes](engine-changes.md) records which details deliberately differ from the Godot presentation.
 
 ## Game definitions
 

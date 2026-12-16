@@ -166,9 +166,35 @@ The viewer needs a Vulkan driver. The launcher uses the installed SDL3 developme
 | G, J | Follow guests or staff in a generated park |
 | H, Escape | Toggle the display panels, cancel construction or quit |
 
+### Use the game's models
+
+The viewer can use a single portable pack. To make one from a game checkout, first prepare the game with `tools/setup.sh`, the native extension and a clean Godot import. The export reads the original dinosaur files and converts the game's other meshes. Keep the pack and use it with any number of parks. Opening it in Zig needs no Godot installation.
+
+```bash
+engine/models.sh models.dp
+engine/view.sh showcase.park --models models.dp
+engine/view.sh demo.park --models none
+engine/models.sh --check demo.park
+```
+
+`--models` takes precedence over `PARK_MODELS`. With neither set, `view.sh` looks for `models.dp` in `PARK_BUILD_DIR` (by default `$XDG_CACHE_HOME/dinopark/engine` or `~/.cache/dinopark/engine`). When that file is absent and Godot is available, the launcher exports it once. To pick up new art, export to a fresh filename and select it explicitly. A standalone `park-view` binary accepts the same option and environment variable. Without either, the binary uses stand-ins.
+
+The viewer reads GLB geometry, skin weights, inverse bind matrices and animation tracks, plus PNG color, normal, material and clothing maps. It uploads each model once. Dinosaur walking, running, grazing, drinking and biting use the game's Zig pose code. Guests and staff use the game's weighted body parts and advance their stride by distance moved. Pausing holds the pose. A missing or damaged model gives one warning and draws its stand-in. A damaged pack falls back as a whole. `--models none` requests the stand-ins directly.
+
+The check builds two packs, compares all their bytes and tests the actual models and the feet of all twelve species. Supplying the optional demo also exercises the viewer with intact, partly damaged and absent packs.
+
+### Take a picture at a fixed tick
+
+```bash
+engine/view.sh --shot showcase.park --models models.dp --output horns.png \
+  --camera 107.5,2.55,123.31,10,-0.52,0.22 --size 1440x810 --ticks 0 --frames 5
+```
+
+The camera takes a target X, Y and Z and a distance in meters, followed by yaw and pitch in radians. Omit it for the opening view. `--ticks` advances the loaded park by that many 15 Hz steps before drawing. The default is zero. The viewer writes a new PNG without the HUD and checks that repeated draws produce identical pixels and leave the simulation unchanged. `first_ms` measures graphics startup through the first readback. `frame_ms` averages the requested number of subsequent draws with a GPU wait per frame. See the [comparison pictures and camera positions](../docs/handoffs/engine-models.md).
+
 ## Capture fresh inputs
 
-Only this step requires the game. Use a checkout prepared with `tools/setup.sh`, the current native extension and a clean Godot import. Each invocation runs in a disposable profile. This is important because the last section of the exporter reuses the live animal kernel to record a detached reference. Keep captures outside the checkout.
+Making a fresh capture uses the game. Use a checkout prepared with `tools/setup.sh`, the current native extension and a clean Godot import. Each invocation runs in a disposable profile. This is important because the last section of the exporter reuses the live animal kernel to record a detached reference. Keep captures outside the checkout.
 
 ```bash
 set -eu
@@ -202,7 +228,7 @@ Add `--viewer` to check that opening a paused save in the viewer, advancing one 
 
 ## Game resources
 
-Build a pack of game data, project models, textures, hit volumes, fonts, audio and credits. A pack can travel alongside a park. Its paths stay the same on different machines.
+Build a pack of game data, project models, textures, hit volumes, fonts, audio and credits. For the full viewer pack including converted art, use [the model exporter](#use-the-games-models). A pack can travel alongside a park. Its paths stay the same on different machines.
 
 ```bash
 engine/resources.sh content.dp
