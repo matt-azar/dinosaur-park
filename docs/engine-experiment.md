@@ -55,6 +55,10 @@ The terrain result earned a [second portability check](../tools/engine-experimen
 
 Both replays agreed on all return codes and route cursors. Nine showcase walkers ended their step on a bridge. Each row has 58 fields. The check tolerates the same small math-library differences as [the guest test](../scripts/guest_test.gd), including matching NaN sentinels. A trace of the standalone executable showed no file opens.
 
+**Checking a later game revision.** At `eac0a68f` the showcase supplied 4,546 route points. Now 135 guests moved and 6 passed a waypoint. Both versions of the standalone code reproduced both sets of captures exactly, including the old code with the new inputs. This separates a change in the starting park from a change in the walking calculation. The terrain files stayed byte-identical.
+
+The terrain prototype and its focused tests took about 25 minutes. The walking check took about another 20 minutes. Those figures exclude full game suites and packaging.
+
 **What remains.** The walk test populates only the fields [Map.groundY](../native/src/map.zig) reads. It still compiles code that imports Godot binding declarations. Map initialization and cleanup require the extension, so this borrowed map is safe only for that read path. Before extending the test, give the game and replay a shared read-only view of heights, water level, road bits, bridges and decks. Then replay the full movement batch with traffic, leaders and followers. The [15 Hz tick](../scripts/sim.gd) and the [worker pool](perf/threads.md) remain in Godot. These functional checks give no frame-time estimate.
 
 ## 2. Draw the same forest twice

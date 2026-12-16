@@ -1,6 +1,6 @@
 # Standalone Zig terrain and guest replay
 
-Status: open
+Status: done
 
 ## Done
 
@@ -15,6 +15,7 @@ Codex@cloud-35d9 added and claimed item-52 in `8327950c` on 2026-12-16 UTC.
 - `9de23cab` captures guest rows and routes from two parks and runs one walking step in Zig.
 - `c3304ee3` reports guest results and the limits of the borrowed map.
 - `00e74146` checks the same edge correction with just a change to the coordinate limit in a temporary build.
+- `aa48e533` records the walking check in the brief and the two isolated livestock runs.
 
 ## Measured
 
@@ -43,7 +44,10 @@ For walking, use the guest test's numeric tolerance and report bit differences s
 - The guest capture and replay also passed import, 18/18 quick tests (including `guesttest`) and both focused terrain checks with the updates at `afa2d2f6`. The `zig test` in the README rejects a truncated capture, a wrong route cursor and an altered position.
 - Ran all README commands again with the game at `4d990706`. The two terrain files and demo matched the archived inputs. Across game revisions, only five drawing fields for showcase guest 30 differed (`DYAW`, `WYAW`, `PHASE`, `WPHASE`, `PUSHX`). Routes and simulated positions matched. A second showcase capture on this revision was identical. Zig matched the reference in both versions. All three archived binaries also rebuilt and passed from the extracted package alone.
 - At `47456ded`, `tools/test/run_all.sh -j 2` passed 126/127. Only the crowded livestock budget in `dinotest` failed (37.258 ms, limit 20 ms). Alone, `godot --headless --path . --fixed-fps 60 -- --demo --dinotest` passed before and after the experiment (13.259 and 11.938 ms crowded, 0.717 and 0.817 ms as played). Both used identical game scripts and native library.
+- At `aa48e533`, `tools/test/run_all.sh -j 1` passed 127/127, including the livestock budget (12.396 ms crowded, 0.772 ms as played). The outer login shell reported an error after printing the summary. It did the same for `set -e; exit 0` alone. All 127 individual results were passes.
+- With the map updates at `eac0a68f`, setup and all README commands passed. The terrain files matched the originals. The new showcase had 4,546 route points, 135 walkers and 6 who advanced. Rebuilding `walk.zig` with each revision's captures and the other's native sources passed in both directions. The edge variant also passed 45,765 more probes on 27 synthetic grids against exact triangle weights.
+- The extra serial run at `eac0a68f` stopped at Matt's request after 9 passes, including the new `dinostuck` test. The earlier 127-test suite ran to completion.
 
 ## Left
 
-Run the full suite serially after the guest addition and close item-52. The terrain work took about 0.4 hours through the focused checks and walking about 0.3 hours alongside the first suite.
+Item-52 is complete. The next experiment in the report would share a read-only ground view and replay a batch with traffic and groups.
