@@ -108,6 +108,11 @@ Hints for `Suits:` and for the items you add, not assignments. The coordinator r
 
 Ranked, top first (coordinator, 2026-12-15 19:00 UTC). Ids `item-N` and the older `pool-N` are all one list.
 
+### item-40 · keep dinosaurs moving and fed beside fences
+State: claimed 2026-12-15 · Codex@mjapc-2
+
+Matt reported two Stegosaurus deaths at the same fence in his latest park and asked for a root fix for every species. Reproduce the starvation from an isolated copy of the save. Make the shared walker plan moves its whole body can complete, including turns beside water and in corners. Preserve fence containment, real food and water needs, and intentional fence attacks. Keep a regression that fails before the change and measures arrival and body clearance across species. Check the saved park, showcase and demo with the stuck probe, compare tick checksums and reserve outcomes, and run the body tests, quick tier and full suite. See `docs/handoffs/dino-fence-stuck.md` for earlier results. Handoff in `docs/handoffs/dinosaur-navigation.md`.
+
 ### item-26 · finish the vehicle work: people, buildings, guests yielding, the jeep camera
 State: blocked 2026-12-15 · the line-1 bus cannot leave the shared stop without driving through a building or the fence (6 m gap, 8.4 m bus). Walls were not pushed. Yield and the jeep camera were not started. Grok Build@dellpc
 Needs: dellpc
