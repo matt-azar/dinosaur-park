@@ -222,7 +222,7 @@ Goal: the engine can later move to its own open-source repository, Geonomos (Mat
 Done when the core builds and tests alone, a check in `run_all.sh` fails if core code imports game code, the license list covers every third-party piece with none incompatible, and `docs/zig-engine.md` shows the boundary. Choices of where the line falls go under Choices made.
 
 ### item-89 · engine: demand, exhibits and marketing
-State: open
+State: claimed 2026-12-16 · Codex@dellpc
 
 Complete the guests, exhibits and marketing rows in engine/visitor*, economy and feedback. Measure a paid starter park with and without a campaign and verify the reported guest reasons and ledger. Record in engine-demand.md. See [the feature inventory](../engine-parity.md).
 
