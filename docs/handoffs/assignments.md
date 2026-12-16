@@ -122,6 +122,11 @@ Hints for `Suits:` and for the items you add, not assignments. The coordinator r
 
 Ranked, top first (coordinator, 2026-12-15 19:00 UTC). Ids `item-N` and the older `pool-N` are all one list. Through December 16 the highest issued IDs were `item-55` and `pool-8`. Completed work is indexed in the [area docs](README.md).
 
+### item-60 · standalone dinosaur simulation in Zig
+State: claimed 2026-12-16 · Codex@cloud-35d9
+
+Matt requested this step toward a Zig engine on December 16. Extend the standalone world with actual park dinosaurs and the shared needs, steering and movement kernels. Check the captured rows and events, then run autonomous decisions, routes and feeding or drinking behavior under the Zig clock. Test both real parks, long runs, invalid state, game checksums, import, focused, quick and full suites. Keep the game scripts and player saves unchanged. Start in `engine/{dinos,dino_test,behavior,behavior_test,simulation,format,main,build}.zig`, `engine/README.md`, `native/src/{standalone,animals,body_route}.zig`, `tools/engine-experiment/{capture_park.gd,park_dinos.gd,park_dinos.gd.uid}`, `docs/zig-engine.md`. Handoff in `docs/handoffs/zig-dinos.md`.
+
 ### item-59 · standalone Zig simulation clock
 State: claimed 2026-12-16 · Codex@cloud-35d9
 
