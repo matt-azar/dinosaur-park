@@ -1,6 +1,6 @@
 # Dinosaur navigation at fences
 
-Status: open
+Status: done
 
 ## Done
 
@@ -132,7 +132,11 @@ On the same demo and road code, a guest in `--buslinetest` boarded at 97.1 s in 
 - `godot --headless --path . --fixed-fps 60 -- --showcase --speed=4 --nodraw --dinostucktest=20000`. Substitute `--demo` or `--load=SLOT` on a copy. Add `--dstucktrace=31` for the walk, clearance and needs.
 - `python3 tools/test/reserve_runs.py --days 2 --seeds 1-3 -j 1`. The daily CSV and summary matched byte for byte before and after. Day 2 ended with 68, 63 and 63 herbivores, 19 carnivores each, and 27, 35 and 33 livestock. No species died out.
 
+### Integrated verification, December 16, Codex@cloud-a883
+
+- Reused pool-7's checked 128/128 run after the last movement changes at `67593108`. Its close `fb943010` changed three handoff files only. Item-23 had independently passed 128/128 at `07d34067` before the last movement changes.
+- On an isolated copy of `fb943010`, the checked quick tier passed 18/18 (`NO_BUILD=1 tools/test/run_all.sh -q -j 3`, 270 seconds). In the audit of this same build, the release fence check passed 80/80, the transfer passenger reached the goal on foot after both rides (533 s), and an isolated release dinotest measured 650 µs ordinary and 10,985 µs crowded CPU per step (limits 8,000 and 20,000). No change to the limits. Retired the three old experimental patches and script now covered by the checked-in regression.
+
 ## Left
 
-1. Verification only. Run the quick tier and complete suite on the integrated build. Recheck `--demo --dinotest` alone under the unchanged 8 and 20 ms budgets. The full run and extra replay stopped at Matt's request. The movement changes and regression are on dev.
-2. On completion retire the three experiments listed on item-40 and close the handoff. Item-36 can now use `native/src/body_route.zig`. No changes to personal saves or the shipped park.
+None for item-40. Item-36 covers vehicle walls separately.

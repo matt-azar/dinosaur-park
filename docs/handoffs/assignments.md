@@ -125,7 +125,7 @@ State: claimed 2026-12-16 · Codex@cloud-a883
 Matt, December 16, 2026. Clean setup, cross-host dispatch, consistent recovery guidance, shared verification and failure evidence, scheduling, nightly coverage and performance checks. Handoff in `docs/handoffs/parallel-work.md`.
 
 ### item-40 · keep dinosaurs moving and fed beside fences
-State: claimed 2026-12-16 · Codex@cloud-a883
+State: done 2026-12-16 (last work commit f2301ea5) · Codex@cloud-a883
 
 Matt reported two Stegosaurus deaths at the same fence in his latest park and asked for a root fix for every species. Reproduce the starvation from an isolated copy of the save. Make the shared walker plan moves its whole body can complete, including turns beside water and in corners. Preserve fence containment, real food and water needs, and intentional fence attacks. Keep a regression that fails before the change and measures arrival and body clearance across species. Check the saved park, showcase and demo with the stuck probe, compare tick checksums and reserve outcomes, and run the body tests, quick tier and full suite. See [earlier fence probes](../testing-flags.md#fence-navigation-regressions) for turning and unreachable banks. Keep the regression inputs `brach-fence-backoff.patch` and `brach-fence-turn-test.gd.txt`, and `dino-fence-stuck-walker.patch`: delete those three files in the push that ends this item. Handoff in `docs/handoffs/dinosaur-navigation.md`.
 
