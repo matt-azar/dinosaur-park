@@ -166,7 +166,27 @@ void fragment() {
 		float arc_side = 1.0;
 		float verge_r = -1.0;
 		bool whole = false;
-		if (bendc > 0.5) {
+		bool track_arc = false;
+		bool track_fillet = false;
+		float track_iu = 0.0;
+		float track_iv = 0.0;
+		if (bendc >= 400.5) {
+			// Track bend: 401 + quadrant * 16 + iu * 4 + iv. Fillet: 601 + the same.
+			// Span 4, inner radius 1, outer 3, center line at 2. The road block
+			// below is left alone so a road bend's pixels stay as they were.
+			track_arc = true;
+			track_fillet = bendc >= 600.5;
+			float b = track_fillet ? bendc - 601.0 : bendc - 401.0;
+			float bq = floor(b / 16.0 + 0.001);
+			track_iu = floor(mod(b, 16.0) / 4.0 + 0.001);
+			track_iv = mod(b, 4.0);
+			bool flip_x = mod(bq, 2.0) > 0.5;
+			bool flip_z = bq > 1.5;
+			vec2 l = vec2((flip_x ? 1.0 - f.x : f.x) + track_iu, (flip_z ? 1.0 - f.y : f.y) + track_iv);
+			arc_r = length(l);
+			arc_t = atan(l.y, l.x) * 0.6366;
+			arc_out = (l / max(arc_r, 0.001)) * vec2(flip_x ? -1.0 : 1.0, flip_z ? -1.0 : 1.0);
+		} else if (bendc > 0.5) {
 			// Whole bend: 1 + quadrant * 36 + iu * 6 + iv. Fillet: 201 + the same.
 			bool fillet = bendc >= 200.5;
 			float b = fillet ? bendc - 201.0 : bendc - 1.0;
@@ -235,7 +255,56 @@ void fragment() {
 		vec2 wdy = dy * (0.25 / 0.19);
 		vec2 ed = edge_dist(f, joined);
 		vec3 r = run(f, joined);
-		if (way > 5.5) {
+		// A straight diagonal is a ribbon along the center line (other 3 is
+		// x - z, other 12 is x + z, UV.x the line constant). It wins over a
+		// fillet the stair would otherwise grow. A track bend uses the same
+		// quarter-ring as a road, at the track's own radii.
+		// other 3 and 12 are also a road's center-line marks. Only a track
+		// (way 3) or a bare ribbon cell (way 0) means the diagonal band.
+		bool track_diag = (abs(way - 3.0) < 0.5 || way < 0.5) && (abs(other - 3.0) < 0.5 || abs(other - 12.0) < 0.5);
+		bool track_done = false;
+		if (track_diag || track_arc) {
+			vec3 grav = textureGrad(ground_tex, vec3(uv * 1.3, 1.0), dx * 1.3, dy * 1.3).rgb;
+			vec3 fine = textureGrad(ground_tex, vec3(uv * 1.7 + 0.3, 2.0), dx * 1.7, dy * 1.7).rgb;
+			vec3 gravel_c = mix(grav * 1.3, fine * vec3(0.86, 0.8, 0.7), 0.45);
+			bool on_track = false;
+			float band = 0.0;
+			float fringe = 0.0;
+			if (track_diag) {
+				float sep = abs(other - 3.0) < 0.5 ? (p.x - p.y) : (p.x + p.y);
+				band = abs((sep - UV.x) / 1.41421356 / cell_size);
+				on_track = band <= 1.05;
+				fringe = 1.0 - smoothstep(0.0, 0.08, 1.05 - band);
+			} else if (track_fillet) {
+				on_track = arc_r >= 1.0;
+				band = abs(arc_r - 2.0);
+				fringe = 1.0 - smoothstep(0.0, 0.08, arc_r - 1.0);
+			} else {
+				on_track = arc_r >= 1.0 && arc_r <= 3.0;
+				band = abs(arc_r - 2.0);
+				fringe = max(1.0 - smoothstep(0.0, 0.08, arc_r - 1.0), 1.0 - smoothstep(0.0, 0.08, 3.0 - arc_r));
+			}
+			if (on_track) {
+				c = gravel_c;
+				float rut = 1.0 - smoothstep(0.05, 0.11 + aa, abs(band - 0.44));
+				c = mix(c, grav * vec3(0.8, 0.74, 0.68), rut * 0.8);
+				float crown = 1.0 - smoothstep(0.05 + jag * 0.1, 0.13 + jag * 0.1, band);
+				c = mix(c, grass * 0.85, crown * 0.6);
+				c = mix(c, grass * 0.9, fringe * 0.75);
+				// Whole bends and ribbons keep the ground's full tint on the
+				// vertex and quarter it here, only on the gravel. A fillet's
+				// vertex tint is already quartered, like a straight track.
+				if (track_diag || !track_fillet) { tint *= 0.25; }
+			} else if (track_diag) {
+				// UV.x holds the ribbon's line constant, so the dirt weight
+				// read it as bare earth. Outside the band this is grass.
+				c = grass;
+			}
+			track_done = true;
+		}
+		if (track_done) {
+			// The curve or the ribbon already chose gravel or grass.
+		} else if (way > 5.5) {
 			// Gravel shoulder on the grass beside a road, with a dark seam
 			// where it meets the curb. Fades out at the waterline.
 			float band = edge_band(f, joined, 0.34 + jag * 0.06);

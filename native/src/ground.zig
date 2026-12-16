@@ -7,7 +7,7 @@
 //! crossing, verge) is laid on the cell and how it joins its neighbors.
 //!
 //! What lies on each cell is read off the map (`surface`, `ParkMap._cell_surface`),
-//! and so are the bends of roads (`bendCode`, `ParkMap.bend_code`). The tint's
+//! and so are the bends of roads and tour track (`bendCode`, `ParkMap.bend_code`). The tint's
 //! noise is the engine's (`FastNoiseLite`, seed 5): the script fills a grid of
 //! it once a corner and passes it in.
 //!
@@ -69,6 +69,13 @@ pub fn surface(m: *const Map, cx: i64, cz: i64) u8 {
 }
 
 // --- Bends (ParkMap.bend_code and what it calls) ------------------------------
+// One curve for roads and tour track. A road bend is a 6x6 block (notch, four
+// cells of road, a bare shoulder) and a track bend is the same block at span 4
+// (notch, two cells of track, a bare shoulder). Codes:
+//   road whole  1 + q*36 + iu*6 + iv, fillet 201 + the same (unchanged)
+//   track whole 401 + q*16 + iu*4 + iv, fillet 601 + the same
+// A road answer is never replaced by a track answer. MapRef.find_bend is the
+// same rule in GDScript.
 
 /// ParkMap._bend_kind: 1 plain road, 0 ground a curve may be drawn on, 2 anything else.
 fn bendKind(m: *const Map, x: i64, z: i64) i64 {
@@ -80,73 +87,200 @@ fn bendKind(m: *const Map, x: i64, z: i64) i64 {
     return if ((f & (map_zig.PATH | map_zig.TRACK)) != 0) 2 else 0;
 }
 
-/// A whole bend is a 6x6 block: notch at (0, 0), road on 1..4, shoulder on 5.
+/// 1 plain track, 0 ground a track curve may be drawn on, 2 anything else
+/// (a road, a path, a bridge, off the map). A road cell is never a track bend.
+fn trackKind(m: *const Map, x: i64, z: i64) i64 {
+    if (!m.inBounds(x, z)) return 2;
+    const i = m.index(x, z);
+    if (m.bridge[i] != 0) return 2;
+    const f = m.flags[i];
+    if ((f & (map_zig.ROAD | map_zig.PATH)) != 0) return 2;
+    return if ((f & map_zig.TRACK) != 0) 1 else 0;
+}
+
+fn kindOf(m: *const Map, x: i64, z: i64, track: bool) i64 {
+    return if (track) trackKind(m, x, z) else bendKind(m, x, z);
+}
+
+/// A whole road bend is a 6x6 block: notch at (0, 0), road on 1..4, shoulder on 5.
 const BEND_N: i64 = 6;
 const BEND_Q: i64 = 36; // BEND_N * BEND_N
 const BEND_FILLET: i64 = 201;
+/// A whole track bend is a 4x4 block: notch, track on 1..2, shoulder on 3.
+const TRACK_N: i64 = 4;
+const TRACK_Q: i64 = 16;
+const TRACK_WHOLE: i64 = 401;
+const TRACK_FILLET: i64 = 601;
 
-/// ParkMap._is_bend.
-fn isBend(m: *const Map, gx: i64, gz: i64, sx: i64, sz: i64) bool {
-    if (bendKind(m, gx, gz) != 0) return false;
+fn shoulderBlocked(m: *const Map, x: i64, z: i64, k: i64, track: bool) bool {
     const top = m.n - 1;
-    for (0..6) |u| {
-        for (0..6) |v| {
-            const iu: i64 = @intCast(u);
-            const iv: i64 = @intCast(v);
+    const bridged = m.bridge[m.index(std.math.clamp(x, 0, top), std.math.clamp(z, 0, top))] != 0;
+    if (track) return k == 1 or bridged or m.isTrack(x, z);
+    return k == 1 or bridged or m.isRoad(x, z);
+}
+
+fn isBendSpan(m: *const Map, gx: i64, gz: i64, sx: i64, sz: i64, span: i64, track: bool) bool {
+    if (kindOf(m, gx, gz, track) != 0) return false;
+    var iu: i64 = 0;
+    while (iu < span) : (iu += 1) {
+        var iv: i64 = 0;
+        while (iv < span) : (iv += 1) {
             if (iu + iv == 0) continue;
             const x = gx + iu * sx;
             const z = gz + iv * sz;
-            const k = bendKind(m, x, z);
-            if (iu == 5 or iv == 5) {
-                // Nothing to drive on outside the curve (a bridge counts).
-                if (k == 1 or m.bridge[m.index(std.math.clamp(x, 0, top), std.math.clamp(z, 0, top))] != 0 or m.isRoad(x, z)) return false;
+            const k = kindOf(m, x, z, track);
+            if (iu == span - 1 or iv == span - 1) {
+                if (shoulderBlocked(m, x, z, k, track)) return false;
             } else if (k != 1) return false;
         }
     }
     return true;
 }
 
-/// ParkMap.bend_code (`_find_bend`): 0, or 1 + quadrant * 36 + iu * 6 + iv
-/// for a whole bend, 201 + the same for a fillet (see park_map.gd, "Bends").
-/// 0 off the map.
-pub fn bendCode(m: *const Map, x: i64, z: i64) i64 {
-    if (!m.inBounds(x, z)) return 0;
-    const mine = bendKind(m, x, z);
-    if (mine == 2) return 0;
-    for (0..4) |qu| {
-        const q: i64 = @intCast(qu);
-        const sx: i64 = if ((q & 1) != 0) -1 else 1;
-        const sz: i64 = if ((q & 2) != 0) -1 else 1;
-        for (0..6) |u| {
-            for (0..6) |v| {
-                const iu: i64 = @intCast(u);
-                const iv: i64 = @intCast(v);
-                const outside = iu == 5 or iv == 5;
-                if ((iu == 5 and iv == 5) or ((mine == 1) == (outside or iu + iv == 0))) continue;
-                const gx = x - iu * sx;
-                const gz = z - iv * sz;
-                // Cheap first: the outer road corner and the ground beyond it.
-                if (bendKind(m, gx + 4 * sx, gz + 4 * sz) != 1 or bendKind(m, gx + 5 * sx, gz + 4 * sz) == 1 or bendKind(m, gx + 4 * sx, gz + 5 * sz) == 1) continue;
-                if (isBend(m, gx, gz, sx, sz)) return 1 + q * BEND_Q + iu * BEND_N + iv;
+fn trackMidAt(m: *const Map, x: i64, z: i64) bool {
+    if (!m.inBounds(x, z)) return false;
+    return (m.flags[m.index(x, z)] & map_zig.TRACK_MID) != 0;
+}
+
+/// 3 when the mid's line runs southwest-northeast (x - z), 12 northwest-southeast
+/// (x + z), 0 when the mid is not a straight diagonal (an orthogonal neighbor,
+/// both diagonals, or none).
+fn diagonalAxis(m: *const Map, mx: i64, mz: i64) i64 {
+    const orth = [_][2]i64{ .{ 1, 0 }, .{ -1, 0 }, .{ 0, 1 }, .{ 0, -1 } };
+    for (orth) |d| {
+        if (trackMidAt(m, mx + d[0], mz + d[1])) return 0;
+    }
+    const sw = trackMidAt(m, mx + 1, mz + 1) or trackMidAt(m, mx - 1, mz - 1);
+    const nw = trackMidAt(m, mx + 1, mz - 1) or trackMidAt(m, mx - 1, mz + 1);
+    if (sw == nw) return 0;
+    return if (sw) 3 else 12;
+}
+
+fn pureDiagonalCell(m: *const Map, x: i64, z: i64) bool {
+    var mx = x;
+    var mz = z;
+    if (!trackMidAt(m, x, z)) {
+        if (trackMidAt(m, x - 1, z)) {
+            mx = x - 1;
+        } else if (trackMidAt(m, x, z - 1)) {
+            mz = z - 1;
+        } else if (trackMidAt(m, x - 1, z - 1)) {
+            mx = x - 1;
+            mz = z - 1;
+        } else return false;
+    }
+    return diagonalAxis(m, mx, mz) != 0;
+}
+
+/// The three track cells of a fillet are steps of a straight diagonal, so the
+/// radius-1 fillet would wave. The ribbon draws that run instead.
+fn diagonalStair(m: *const Map, gx: i64, gz: i64, sx: i64, sz: i64) bool {
+    return pureDiagonalCell(m, gx + sx, gz) and pureDiagonalCell(m, gx, gz + sz) and pureDiagonalCell(m, gx + sx, gz + sz);
+}
+
+const Ribbon = struct { other: i64 = 0, c: f64 = 0 };
+
+/// The diagonal ribbon this cell belongs to, if its center is close to a
+/// straight diagonal track line. `other` is 3 or 12 (the way code's nibble)
+/// and `c` is the world-space line constant the shader subtracts.
+fn ribbonOf(m: *const Map, x: i64, z: i64, cell: f64) Ribbon {
+    var best = Ribbon{};
+    var best_abs: f64 = 99.0;
+    const px = (@as(f64, @floatFromInt(x)) + 0.5) * cell;
+    const pz = (@as(f64, @floatFromInt(z)) + 0.5) * cell;
+    var ox: i64 = -1;
+    while (ox <= 2) : (ox += 1) {
+        var oz: i64 = -1;
+        while (oz <= 2) : (oz += 1) {
+            const mx = x - ox;
+            const mz = z - oz;
+            if (!trackMidAt(m, mx, mz)) continue;
+            const axis = diagonalAxis(m, mx, mz);
+            if (axis == 0) continue;
+            var line: f64 = 0;
+            var sep: f64 = 0;
+            if (axis == 3) {
+                line = @as(f64, @floatFromInt(mx - mz)) * cell;
+                sep = px - pz;
+            } else {
+                const wide = m.isTrack(mx + 1, mz) and m.isTrack(mx, mz + 1) and m.isTrack(mx + 1, mz + 1);
+                const add: i64 = if (wide) 2 else 1;
+                line = @as(f64, @floatFromInt(mx + mz + add)) * cell;
+                sep = px + pz;
+            }
+            const perp = @abs(sep - line) / 1.41421356237 / cell;
+            if (perp < best_abs) {
+                best_abs = perp;
+                best = .{ .other = axis, .c = line };
             }
         }
     }
-    // An inside corner on its own: the notch cell and the road cells on its two sides.
-    for (0..4) |qu| {
-        const q: i64 = @intCast(qu);
+    if (best_abs > 1.75) return .{};
+    return best;
+}
+
+fn withOther(way: f64, other: i64) f64 {
+    const bits: i64 = @intFromFloat(way);
+    const joined = @mod(bits, 16);
+    const id = @divTrunc(bits, 256);
+    return @floatFromInt(id * 256 + other * 16 + joined);
+}
+
+fn findBend(m: *const Map, x: i64, z: i64, mine: i64, span: i64, whole_base: i64, fillet_base: i64, track: bool) i64 {
+    const shoulder = span - 1;
+    const inner = span - 2;
+    const qn = span * span;
+    var q: i64 = 0;
+    while (q < 4) : (q += 1) {
         const sx: i64 = if ((q & 1) != 0) -1 else 1;
         const sz: i64 = if ((q & 2) != 0) -1 else 1;
-        for (0..3) |k| {
+        var iu: i64 = 0;
+        while (iu < span) : (iu += 1) {
+            var iv: i64 = 0;
+            while (iv < span) : (iv += 1) {
+                const outside = iu == shoulder or iv == shoulder;
+                if ((iu == shoulder and iv == shoulder) or ((mine == 1) == (outside or iu + iv == 0))) continue;
+                const gx = x - iu * sx;
+                const gz = z - iv * sz;
+                if (kindOf(m, gx + inner * sx, gz + inner * sz, track) != 1) continue;
+                if (kindOf(m, gx + shoulder * sx, gz + inner * sz, track) == 1) continue;
+                if (kindOf(m, gx + inner * sx, gz + shoulder * sz, track) == 1) continue;
+                if (isBendSpan(m, gx, gz, sx, sz, span, track)) return whole_base + q * qn + iu * span + iv;
+            }
+        }
+    }
+    q = 0;
+    while (q < 4) : (q += 1) {
+        const sx: i64 = if ((q & 1) != 0) -1 else 1;
+        const sz: i64 = if ((q & 2) != 0) -1 else 1;
+        var k: i64 = 0;
+        while (k < 3) : (k += 1) {
             const iu: i64 = if (k == 1) 1 else 0;
             const iv: i64 = if (k == 2) 1 else 0;
             if ((mine == 1) == (k == 0)) continue;
             const gx = x - iu * sx;
             const gz = z - iv * sz;
-            if (bendKind(m, gx, gz) == 0 and bendKind(m, gx + sx, gz) == 1 and bendKind(m, gx, gz + sz) == 1 and bendKind(m, gx + sx, gz + sz) == 1)
-                return BEND_FILLET + q * BEND_Q + iu * BEND_N + iv;
+            if (kindOf(m, gx, gz, track) == 0 and kindOf(m, gx + sx, gz, track) == 1 and kindOf(m, gx, gz + sz, track) == 1 and kindOf(m, gx + sx, gz + sz, track) == 1) {
+                if (track and diagonalStair(m, gx, gz, sx, sz)) continue;
+                return fillet_base + q * qn + iu * span + iv;
+            }
         }
     }
     return 0;
+}
+
+/// ParkMap.bend_code. 0 off the map, on a bridge, or where no bend matches.
+/// Road codes are unchanged. Track is tried only when the cell is not a road bend.
+pub fn bendCode(m: *const Map, x: i64, z: i64) i64 {
+    if (!m.inBounds(x, z)) return 0;
+    const mine = bendKind(m, x, z);
+    if (mine != 2) {
+        const road = findBend(m, x, z, mine, BEND_N, 1, BEND_FILLET, false);
+        if (road != 0 or mine == 1) return road;
+    }
+    const track_mine = trackKind(m, x, z);
+    if (track_mine == 2) return 0;
+    return findBend(m, x, z, track_mine, TRACK_N, TRACK_WHOLE, TRACK_FILLET, true);
 }
 
 // --- The codes (Terrain._way_code, _lane_marks, _verge_code) --------------------
@@ -414,20 +548,34 @@ pub fn build(m: *const Map, sc: *Scratch, n: i64, cell: f64, x0: i64, z0: i64, w
             const cz = z0 + @as(i64, @intCast(z));
             var way: f64 = 0.0;
             var bend: i64 = 0;
+            var ribbon = Ribbon{};
             if (kind == SURFACE_PATH or kind == SURFACE_ROAD or kind == SURFACE_CROSSING or kind == SURFACE_TRACK) {
                 way = wayCode(kind, kinds[ki - 1], kinds[ki + 1], kinds[ki - kw], kinds[ki + kw]);
                 if (kind == SURFACE_ROAD) {
                     way += 16.0 * @as(f64, @floatFromInt(ch.laneMarks(kinds, ki, kw, cx, cz)));
                     if (bends) bend = bendCode(m, cx, cz);
+                } else if (kind == SURFACE_TRACK and bends) {
+                    bend = bendCode(m, cx, cz);
+                    ribbon = ribbonOf(m, cx, cz, cell);
+                    if (ribbon.other != 0) way = withOther(way, ribbon.other);
                 }
             } else if (kind == SURFACE_NONE or kind == SURFACE_TREES or kind == SURFACE_WORN) {
                 way = vergeCode(kinds[ki - 1], kinds[ki + 1], kinds[ki - kw], kinds[ki + kw]);
-                if (bends and way > 0.0) bend = bendCode(m, cx, cz);
+                if (bends and way > 0.0) {
+                    bend = bendCode(m, cx, cz);
+                } else if (bends and kind == SURFACE_NONE and way == 0.0) {
+                    // A stair of a diagonal track leaves bare cells inside the
+                    // band. The ribbon fills them; the shader keeps the grass
+                    // outside the band.
+                    ribbon = ribbonOf(m, cx, cz, cell);
+                    if (ribbon.other != 0) way = @floatFromInt(ribbon.other * 16);
+                }
             }
             way += 4096.0 * @as(f64, @floatFromInt(bend));
-            // Whole bends are 1..144. Fillets start at 201. A code over 100 is
-            // still a whole bend (the old fillet base was 101).
-            const curved = bend > 0 and bend < BEND_FILLET and kind == SURFACE_ROAD;
+            // Road whole bends are 1..144. Fillets start at 201. Track whole
+            // bends are 401..464 (fillets from 601). A code over 100 and under
+            // 401 is still a road fillet (the old fillet base was 101).
+            const curved = (bend > 0 and bend < BEND_FILLET and kind == SURFACE_ROAD) or (bend >= TRACK_WHOLE and bend < TRACK_FILLET and kind == SURFACE_TRACK) or ribbon.other != 0;
             const paved = kind == SURFACE_ROAD or kind == SURFACE_PATH or kind == SURFACE_CROSSING or kind == SURFACE_TRACK;
             for (0..6) |k| {
                 // No ground where stairs go down through it (a building stands over the gap).
@@ -447,6 +595,7 @@ pub fn build(m: *const Map, sc: *Scratch, n: i64, cell: f64, x0: i64, z0: i64, w
                     const cux: f64 = cu.x;
                     cu.x = f32of(if (cux > 0.7) cux else 0.7);
                 }
+                if (ribbon.other != 0) cu = .{ .x = f32of(ribbon.c), .y = 0 };
                 out.colors[o] = .{ .r = col[0], .g = col[1], .b = col[2], .a = 1.0 };
                 out.uv[o] = cu;
                 out.uv2[o] = .{ .x = rock, .y = f32of(way) };

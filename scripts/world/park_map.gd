@@ -2279,18 +2279,25 @@ func _surface_dirty(x: int, z: int) -> void:
 # inside corner of road (a junction's, a wider road's) gets the inner quarter
 # circle alone, a fillet.
 #
-# `bend_code(x, z)` is 0, or 1 + quadrant * 36 + iu * 6 + iv for a whole bend,
-# or 201 + the same for a fillet. Quadrant bit 0: the bend lies to the west
-# of C, bit 1: to the north. (iu, iv) is the cell's place counted from the
-# notch cell (0, 0), the bare cell in the inside corner, whose far corner is C.
-# In a whole bend cells 1..4 are the road and 5 the ground just outside it.
-# The center line is the circle at BEND_MID, the edge the two lanes share.
+# `bend_code(x, z)` is 0, or 1 + quadrant * 36 + iu * 6 + iv for a whole road
+# bend, or 201 + the same for a road fillet. A tour track uses the same bend
+# with span 4: 401 + quadrant * 16 + iu * 4 + iv, fillet 601 + the same.
+# Quadrant bit 0: the bend lies to the west of C, bit 1: to the north.
+# (iu, iv) is the cell's place counted from the notch cell (0, 0), the bare
+# cell in the inside corner, whose far corner is C. In a whole road bend
+# cells 1..4 are the road and 5 the ground just outside it. In a whole track
+# bend cells 1..2 are the track and 3 the ground just outside it. The center
+# line is the circle at BEND_MID (roads) or TRACK_BEND_MID (track).
 
 const BEND_IN := 1.0
 const BEND_OUT := 5.0
 const BEND_MID := 3.0
 const BEND_RADIX := 6
 const BEND_FILLET := 201
+const TRACK_BEND := 401
+const TRACK_BEND_FILLET := 601
+const TRACK_BEND_RADIX := 4
+const TRACK_BEND_MID := 2.0
 
 
 func bend_code(x: int, z: int) -> int:
@@ -2301,19 +2308,28 @@ func bend_code(x: int, z: int) -> int:
 	return _k.bend_code(x, z)
 
 
-## The middle of the curve a road cell of a whole bend belongs to (world x, z),
-## or Vector2.INF.
+## The middle of the curve a road or track cell of a whole bend belongs to
+## (world x, z), or Vector2.INF. Fillets and straight cells have none.
 func bend_center(c: Vector2i) -> Vector2:
 	var code := bend_code(c.x, c.y)
-	if code == 0 or code >= BEND_FILLET or road[c.y * n + c.x] == 0:
+	if code == 0:
 		return Vector2.INF
-	code -= 1
-	var span := BEND_RADIX * BEND_RADIX
+	var track_bend := code >= TRACK_BEND
+	var radix := TRACK_BEND_RADIX if track_bend else BEND_RADIX
+	if track_bend:
+		if code >= TRACK_BEND_FILLET or track[c.y * n + c.x] == 0:
+			return Vector2.INF
+		code -= TRACK_BEND
+	else:
+		if code >= BEND_FILLET or road[c.y * n + c.x] == 0:
+			return Vector2.INF
+		code -= 1
+	var span := radix * radix
 	var q := code / span
 	var sx := -1 if q & 1 else 1
 	var sz := -1 if q & 2 else 1
-	var gx := c.x - (code % span) / BEND_RADIX * sx
-	var gz := c.y - (code % BEND_RADIX) * sz
+	var gx := c.x - (code % span) / radix * sx
+	var gz := c.y - (code % radix) * sz
 	return Vector2(gx + (1 if sx < 0 else 0), gz + (1 if sz < 0 else 0)) * Game.CELL
 
 
@@ -2797,12 +2813,23 @@ func track_wide(c: Vector2i) -> bool:
 
 
 ## Where a tour jeep drives past line cell `c`: the middle of the track.
+## On a whole bend that point is pulled onto the center circle. A straight
+## cell, a bridge and a fillet stay where they were.
 func track_point(c: Vector2i) -> Vector3:
 	var p := cell_center(c)
 	if track_wide(c):
 		p.x += Game.CELL * 0.5
 		p.z += Game.CELL * 0.5
 		p.y = ground_y(p.x, p.z)
+	var center := bend_center(c)
+	if center != Vector2.INF and is_track(c):
+		var off := Vector2(p.x, p.z) - center
+		var len := off.length()
+		if len > 0.001:
+			off = off / len * TRACK_BEND_MID * Game.CELL
+			p.x = center.x + off.x
+			p.z = center.y + off.y
+			p.y = ground_y(p.x, p.z)
 	return p
 
 
@@ -2862,22 +2889,36 @@ func tour_route(start: Vector2i) -> Array[Vector2i]:
 	var last_dir := Vector2i.ZERO
 	while true:
 		var next := NO_CELL
-		var dirs: Array[Vector2i] = [last_dir]
+		# Last step first, then the orthogonal neighbors, then the diagonals.
+		# A diagonal step is the line itself: skip it while an unseen
+		# orthogonal track cell is still there, so a corner is not cut.
+		var dirs: Array[Vector2i] = []
+		if last_dir != Vector2i.ZERO:
+			dirs.append(last_dir)
 		dirs.append_array(DIRS4)
+		dirs.append_array(DIRS8)
 		for d in dirs:
-			if d == Vector2i.ZERO:
+			var step := cur + d
+			if not in_bounds(step) or track_mid[idx_v(step)] != 1 or seen.has(step):
 				continue
-			var o := cur + d
-			if in_bounds(o) and track_mid[idx_v(o)] == 1 and not seen.has(o):
-				next = o
-				last_dir = d
-				break
+			if absi(d.x) + absi(d.y) != 1:
+				var ortho := false
+				for s in DIRS4:
+					var beside := cur + s
+					if in_bounds(beside) and track_mid[idx_v(beside)] == 1 and not seen.has(beside):
+						ortho = true
+						break
+				if ortho:
+					continue
+			next = step
+			last_dir = d
+			break
 		if next == NO_CELL:
 			break
 		seen[next] = true
 		out.append(next)
 		cur = next
-	var closes := out.size() > 3 and absi(cur.x - start.x) + absi(cur.y - start.y) == 1
+	var closes := out.size() > 3 and maxi(absi(cur.x - start.x), absi(cur.y - start.y)) == 1
 	if closes:
 		out.append(start)
 	else:

@@ -678,11 +678,20 @@ func cell_surface(x: int, z: int) -> int:
 
 
 ## ParkMap.bend_code, worked out every time (the script kept its answers
-## until a surface changed).
+## until a surface changed). The same rule as ground.zig `bendCode`: roads
+## at span 6 (codes 1 and 201), tour track at span 4 (codes 401 and 601).
 func bend_code(x: int, z: int) -> int:
 	if x < 0 or z < 0 or x >= map.n or z >= map.n:
 		return 0
-	return _find_bend(x, z)
+	var mine := _bend_kind(x, z)
+	if mine != 2:
+		var road := _find_bend(x, z, mine, 6, 1, 201, false)
+		if road != 0 or mine == 1:
+			return road
+	var track_mine := _track_kind(x, z)
+	if track_mine == 2:
+		return 0
+	return _find_bend(x, z, track_mine, 4, 401, 601, true)
 
 
 ## 1 plain road, 0 ground a curve may be drawn on, 2 anything else.
@@ -698,26 +707,43 @@ func _bend_kind(x: int, z: int) -> int:
 	return 2 if map.path[i] == 1 or map.track[i] == 1 else 0
 
 
-func _find_bend(x: int, z: int) -> int:
-	var mine := _bend_kind(x, z)
-	if mine == 2:
-		return 0
+## 1 plain track, 0 ground a track curve may be drawn on, 2 anything else.
+func _track_kind(x: int, z: int) -> int:
+	var n := map.n
+	if x < 0 or z < 0 or x >= n or z >= n:
+		return 2
+	var i := z * n + x
+	if map.bridge[i] != 0:
+		return 2
+	if map.road[i] == 1 or map.path[i] == 1:
+		return 2
+	return 1 if map.track[i] == 1 else 0
+
+
+func _kind_of(x: int, z: int, track: bool) -> int:
+	return _track_kind(x, z) if track else _bend_kind(x, z)
+
+
+func _find_bend(x: int, z: int, mine: int, span: int, whole_base: int, fillet_base: int, track: bool) -> int:
+	var shoulder := span - 1
+	var inner := span - 2
+	var qn := span * span
 	for q in 4:
 		var sx := -1 if q & 1 else 1
 		var sz := -1 if q & 2 else 1
-		for iu in 6:
-			for iv in 6:
-				var outside := iu == 5 or iv == 5
-				if (iu == 5 and iv == 5) or (mine == 1) == (outside or iu + iv == 0):
+		for iu in span:
+			for iv in span:
+				var outside := iu == shoulder or iv == shoulder
+				if (iu == shoulder and iv == shoulder) or (mine == 1) == (outside or iu + iv == 0):
 					continue
 				var gx := x - iu * sx
 				var gz := z - iv * sz
-				# Cheap first: the outer road corner and the ground beyond it.
-				if _bend_kind(gx + 4 * sx, gz + 4 * sz) != 1 or _bend_kind(gx + 5 * sx, gz + 4 * sz) == 1 or _bend_kind(gx + 4 * sx, gz + 5 * sz) == 1:
+				if _kind_of(gx + inner * sx, gz + inner * sz, track) != 1:
 					continue
-				if _is_bend(gx, gz, sx, sz):
-					return 1 + q * 36 + iu * 6 + iv
-	# An inside corner on its own: the notch cell and the road cells on its two sides.
+				if _kind_of(gx + shoulder * sx, gz + inner * sz, track) == 1 or _kind_of(gx + inner * sx, gz + shoulder * sz, track) == 1:
+					continue
+				if _is_bend(gx, gz, sx, sz, span, track):
+					return whole_base + q * qn + iu * span + iv
 	for q in 4:
 		var sx := -1 if q & 1 else 1
 		var sz := -1 if q & 2 else 1
@@ -728,27 +754,113 @@ func _find_bend(x: int, z: int) -> int:
 				continue
 			var gx := x - iu * sx
 			var gz := z - iv * sz
-			if _bend_kind(gx, gz) == 0 and _bend_kind(gx + sx, gz) == 1 and _bend_kind(gx, gz + sz) == 1 and _bend_kind(gx + sx, gz + sz) == 1:
-				return 201 + q * 36 + iu * 6 + iv
+			if _kind_of(gx, gz, track) == 0 and _kind_of(gx + sx, gz, track) == 1 and _kind_of(gx, gz + sz, track) == 1 and _kind_of(gx + sx, gz + sz, track) == 1:
+				if track and _diagonal_stair(gx, gz, sx, sz):
+					continue
+				return fillet_base + q * qn + iu * span + iv
 	return 0
 
 
-func _is_bend(gx: int, gz: int, sx: int, sz: int) -> bool:
+func _is_bend(gx: int, gz: int, sx: int, sz: int, span: int, track: bool) -> bool:
 	var n := map.n
-	if _bend_kind(gx, gz) != 0:
+	if _kind_of(gx, gz, track) != 0:
 		return false
-	for iu in 6:
-		for iv in 6:
+	var shoulder := span - 1
+	for iu in span:
+		for iv in span:
 			if iu + iv == 0:
 				continue
-			var k := _bend_kind(gx + iu * sx, gz + iv * sz)
-			if iu == 5 or iv == 5:
-				# Nothing to drive on outside the curve (a bridge counts).
-				if k == 1 or map.bridge[map.idx(clampi(gx + iu * sx, 0, n - 1), clampi(gz + iv * sz, 0, n - 1))] != 0 or map.is_road(Vector2i(gx + iu * sx, gz + iv * sz)):
+			var x := gx + iu * sx
+			var z := gz + iv * sz
+			var k := _kind_of(x, z, track)
+			if iu == shoulder or iv == shoulder:
+				var blocked := map.bridge[map.idx(clampi(x, 0, n - 1), clampi(z, 0, n - 1))] != 0
+				if track:
+					blocked = blocked or map.is_track(Vector2i(x, z))
+				else:
+					blocked = blocked or map.is_road(Vector2i(x, z))
+				if k == 1 or blocked:
 					return false
 			elif k != 1:
 				return false
 	return true
+
+
+func _track_mid_at(x: int, z: int) -> bool:
+	return map.in_bounds(Vector2i(x, z)) and map.track_mid[map.idx(x, z)] == 1
+
+
+## 3 southwest-northeast, 12 northwest-southeast, 0 otherwise. ground.zig diagonalAxis.
+func _diagonal_axis(mx: int, mz: int) -> int:
+	for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+		if _track_mid_at(mx + d.x, mz + d.y):
+			return 0
+	var sw := _track_mid_at(mx + 1, mz + 1) or _track_mid_at(mx - 1, mz - 1)
+	var nw := _track_mid_at(mx + 1, mz - 1) or _track_mid_at(mx - 1, mz + 1)
+	if sw == nw:
+		return 0
+	return 3 if sw else 12
+
+
+func _pure_diagonal_cell(x: int, z: int) -> bool:
+	var mx := x
+	var mz := z
+	if not _track_mid_at(x, z):
+		if _track_mid_at(x - 1, z):
+			mx = x - 1
+		elif _track_mid_at(x, z - 1):
+			mz = z - 1
+		elif _track_mid_at(x - 1, z - 1):
+			mx = x - 1
+			mz = z - 1
+		else:
+			return false
+	return _diagonal_axis(mx, mz) != 0
+
+
+func _diagonal_stair(gx: int, gz: int, sx: int, sz: int) -> bool:
+	return _pure_diagonal_cell(gx + sx, gz) and _pure_diagonal_cell(gx, gz + sz) and _pure_diagonal_cell(gx + sx, gz + sz)
+
+
+## other (3 or 12) and the line constant, or an empty dictionary. ground.zig ribbonOf.
+func _ribbon(x: int, z: int) -> Dictionary:
+	var best_other := 0
+	var best_c := 0.0
+	var best_abs := 99.0
+	var cell := t.cell
+	var px := (float(x) + 0.5) * cell
+	var pz := (float(z) + 0.5) * cell
+	for ox in range(-1, 3):
+		for oz in range(-1, 3):
+			var mx := x - ox
+			var mz := z - oz
+			if not _track_mid_at(mx, mz):
+				continue
+			var axis := _diagonal_axis(mx, mz)
+			if axis == 0:
+				continue
+			var line := 0.0
+			var sep := 0.0
+			if axis == 3:
+				line = float(mx - mz) * cell
+				sep = px - pz
+			else:
+				var wide := map.is_track(Vector2i(mx + 1, mz)) and map.is_track(Vector2i(mx, mz + 1)) and map.is_track(Vector2i(mx + 1, mz + 1))
+				line = float(mx + mz + (2 if wide else 1)) * cell
+				sep = px + pz
+			var perp := absf(sep - line) / 1.41421356237 / cell
+			if perp < best_abs:
+				best_abs = perp
+				best_other = axis
+				best_c = line
+	if best_abs > 1.75:
+		return {}
+	return {"other": best_other, "c": best_c}
+
+
+func _with_other(way: float, other: int) -> float:
+	var bits := int(way)
+	return float((bits / 256) * 256 + other * 16 + bits % 16)
 
 
 ## Terrain._build_chunk's arrays for chunk `c` as the GDScript made them:
@@ -839,22 +951,33 @@ func ground_chunk(c: Vector2i, surfaces := true, bend_roads := true) -> Array:
 			# beside a road gets a verge code so the shoulder can meet the curb.
 			var way := 0.0
 			var bend := 0
+			var ribbon := {}
 			if kind == Terrain.SURFACE_PATH or kind == Terrain.SURFACE_ROAD or kind == Terrain.SURFACE_CROSSING or kind == Terrain.SURFACE_TRACK:
 				way = _way_code(kind, kinds[ki + nb[0]], kinds[ki + nb[1]], kinds[ki + nb[2]], kinds[ki + nb[3]])
 				if kind == Terrain.SURFACE_ROAD:
 					way += 16.0 * _lane_marks(kinds, ki, kw, x0 + x, z0 + z, surfaces)
 					if bends:
 						bend = bend_code(x0 + x, z0 + z)
+				elif kind == Terrain.SURFACE_TRACK and bends:
+					bend = bend_code(x0 + x, z0 + z)
+					ribbon = _ribbon(x0 + x, z0 + z)
+					if not ribbon.is_empty():
+						way = _with_other(way, int(ribbon["other"]))
 			elif kind == Terrain.SURFACE_NONE or kind == Terrain.SURFACE_TREES or kind == Terrain.SURFACE_WORN:
 				way = _verge_code(kinds[ki + nb[0]], kinds[ki + nb[1]], kinds[ki + nb[2]], kinds[ki + nb[3]])
 				if bends and way > 0.0:
 					bend = bend_code(x0 + x, z0 + z)
+				elif bends and kind == Terrain.SURFACE_NONE and way == 0.0:
+					ribbon = _ribbon(x0 + x, z0 + z)
+					if not ribbon.is_empty():
+						way = float(int(ribbon["other"]) * 16)
 			# A bend or a fillet the cell is part of rides above the way code
-			# (the shader draws the curve; a whole bend's road cells keep the
+			# (the shader draws the curve; a whole bend's cells keep the
 			# ground's own tint for the grass outside the curve).
 			way += 4096.0 * bend
-			# Whole bends are 1..144. Fillets start at 201 (they used to at 101).
-			var curved := bend > 0 and bend < 201 and kind == Terrain.SURFACE_ROAD
+			# Road whole bends are 1..144. Fillets start at 201. Track whole
+			# bends are 401..464 (fillets from 601).
+			var curved := (bend > 0 and bend < 201 and kind == Terrain.SURFACE_ROAD) or (bend >= 401 and bend < 601 and kind == Terrain.SURFACE_TRACK) or not ribbon.is_empty()
 			for k in 6:
 				# No ground where stairs go down through it (a building stands over the gap).
 				var i := base + (0 if kind == Terrain.SURFACE_HOLE else order[k])
@@ -872,6 +995,8 @@ func ground_chunk(c: Vector2i, surfaces := true, bend_roads := true) -> Array:
 						rock = 0.0
 					Terrain.SURFACE_WORN:
 						cu.x = maxf(cu.x, 0.7)
+				if not ribbon.is_empty():
+					cu = Vector2(float(ribbon["c"]), 0.0)
 				colors[o] = col
 				uv[o] = cu
 				uv2[o] = Vector2(rock, way)

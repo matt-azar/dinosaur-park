@@ -6,11 +6,11 @@ The park's map as the native library holds it: the ground, what lies on each cel
 |---|---|
 | `native/src/map.zig` | `Map`: the grids and every question, plain Zig over them |
 | `native/src/height_field.zig` | `HeightField`: `Terrain.height_at` |
-| `native/src/map_kernel.zig` | `MapKernel` (version 12, matching `Terrain.KERNEL`): the script's side, which writes the map, asks one question at a time and has the graphs built. 12 is the four-cell road: bend codes are 1 + quadrant * 36 + iu * 6 + iv (fillets from 201) and lane marks follow the measured width, a line on the shared edge when the width is even |
+| `native/src/map_kernel.zig` | `MapKernel` (version 13, matching `Terrain.KERNEL`): the script's side, which writes the map, asks one question at a time and has the graphs built. 13 adds tour-track bends at span 4 (whole codes 401 + quadrant * 16 + iu * 4 + iv, fillets from 601) and diagonal ribbons on the same finder. 12 is the four-cell road: bend codes are 1 + quadrant * 36 + iu * 6 + iv (fillets from 201) and lane marks follow the measured width, a line on the shared edge when the width is even |
 | `scripts/world/park_map.gd`, `terrain.gd` | the writers: every write is told to the library as it is made. Their own questions (`ground_y`, `can_step`, `sight`, the regions ...) are the library's answers since 2026-12-13 |
 | `scripts/map_ref.gd` | `MapRef`: the same questions in GDScript as they were, for the test only |
 | `native/src/route.zig` | routes for dinosaurs and vehicles, searched on the map itself (no graph) |
-| `native/src/ground.zig` | the ground's mesh, `Terrain._build_chunk` (2026-12-13), with what lies on a cell (`surface`) and the bends of roads (`bendCode`) |
+| `native/src/ground.zig` | the ground's mesh, `Terrain._build_chunk` (2026-12-13), with what lies on a cell (`surface`) and the bends of roads and tour track (`bendCode`) |
 | `native/src/erosion.zig` | the rain on a new island (`Erosion.run` in `scripts/world/erosion.gd`, B's file, calls it through `MapKernel.erode`) |
 | `scripts/terrain_test.gd` | `--terraintest`: the island generator, and the library's rain against the GDScript's |
 | `scripts/native_test.gd` | `--nativetest`: every answer against its GDScript, to the bit |
@@ -161,7 +161,7 @@ From GDScript: `map.dino_path(from_id, to_id) -> PackedInt64Array` (what `dino_g
 | Zig | Stands in for | Notes |
 |---|---|---|
 | `ground.surface(m, cx, cz) u8` | `ParkMap._cell_surface` | what lies on a cell, a `Terrain.SURFACE_*` value: a footbridge's stairs or the road under it, a bridge, a road or a crossing, a path, track, worn ground under a building or a hole where its stairs go down (`Map.hole`), the forest floor, or nothing. Reads |
-| `ground.bendCode(m, x, z) i64` | `ParkMap.bend_code` | the bend or fillet of a road a cell is part of (the code in park_map.gd's "Bends"), worked out every time from `ROAD`, `PATH`, `TRACK` and `bridge`. Reads |
+| `ground.bendCode(m, x, z) i64` | `ParkMap.bend_code` | the bend or fillet of a road or a tour track a cell is part of (the code in park_map.gd's "Bends"). Roads stay span 6 (codes 1 and 201). Track is span 4 (codes 401 and 601). A straight diagonal is a ribbon (`other` 3 or 12), not a second curve. A road answer is never replaced by a track answer. Worked out every time from `ROAD`, `PATH`, `TRACK` and `bridge`. Reads |
 | `ground.build(m, scratch, n, cell, x0, z0, w, d, tint, water_level, options, out) bool` | `Terrain._build_chunk` | the five arrays of a chunk's mesh (vertices, normals, colors, UV, UV2): two triangles a cell, six vertices each, as the script made them. Reads the map only and writes `out` and its scratch: safe on any thread |
 | field `hole: []u8` of `Map` | `Building.opens_ground` | 1 where a building opens the ground for stairs going down (the Dome Entrance, the Viewing Dome's tunnel). The script's `built` is 2 there (`ParkMap._built_code`), and the drift check compares it |
 

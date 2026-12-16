@@ -66,7 +66,7 @@ const GraphSink = struct {
 };
 
 pub const MapKernel = struct {
-    pub const VERSION: i64 = 12;
+    pub const VERSION: i64 = 13;
 
     own: Map,
     shared: bool,
@@ -571,7 +571,7 @@ pub const MapKernel = struct {
     pub fn surfaceAt(self: *MapKernel, cx: i64, cz: i64) i64 {
         return ground.surface(self.map(), cx, cz);
     }
-    /// ParkMap.bend_code: the bend of a road a cell is part of, 0 for none.
+    /// ParkMap.bend_code: the bend of a road or a tour track a cell is part of, 0 for none.
     pub fn bendCode(self: *MapKernel, cx: i64, cz: i64) i64 {
         return ground.bendCode(self.map(), cx, cz);
     }

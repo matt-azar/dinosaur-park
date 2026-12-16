@@ -972,6 +972,90 @@ func _bridge(a: Vector2i, b: Vector2i, kind: int, wide := 1) -> bool:
 	return true
 
 
+## A right angle, a straight cell and a diagonal of tour track, then a road
+## corner. Taken up again so the edits below still start from bare ground.
+## The bend is the road's, at the track's span (docs/concepts/movement.md).
+func _track_curves(o: Vector2i) -> void:
+	var m := _map
+	var a := o + Vector2i(6, 6)
+	var corner := o + Vector2i(16, 6)
+	var b := o + Vector2i(16, 16)
+	_check(m.lay_track(_line(a, corner)) > 0 and m.lay_track(_line(corner, b)) > 0, "a right-angle tour track was laid")
+	var whole := 0
+	var mismatch := 0
+	var on_circle := false
+	var straight_ok := false
+	for z in range(a.y - 2, b.y + 4):
+		for x in range(a.x - 2, corner.x + 4):
+			var code := m.bend_code(x, z)
+			if code != _ref.bend_code(x, z):
+				mismatch += 1
+			if code >= 401 and code < 601:
+				whole += 1
+				var c := Vector2i(x, z)
+				if m.is_track(c):
+					var center := m.bend_center(c)
+					if center != Vector2.INF:
+						var p := m.track_point(c)
+						if absf(Vector2(p.x, p.z).distance_to(center) - 2.0 * Game.CELL) < 0.05:
+							on_circle = true
+			if code == 0 and x < corner.x - 5 and m.track_mid[m.idx_v(Vector2i(x, z))] == 1 and m.track_wide(Vector2i(x, z)):
+				var p := m.track_point(Vector2i(x, z))
+				var mid := m.cell_center(Vector2i(x, z))
+				straight_ok = absf(p.x - (mid.x + Game.CELL * 0.5)) < 0.01 and absf(p.z - (mid.z + Game.CELL * 0.5)) < 0.01
+	_check(mismatch == 0, "track bend codes match the script (%d cells differ)" % mismatch)
+	_check(whole > 0, "a right-angle track has a whole bend (401..600), %d cells" % whole)
+	_check(on_circle, "a corner track point sits on the radius-2 circle")
+	_check(straight_ok, "a straight track point stays in the middle of the two cells")
+	for z in range(a.y - 2, b.y + 5):
+		for x in range(a.x - 2, corner.x + 5):
+			if m.is_track(Vector2i(x, z)):
+				m.remove_track(Vector2i(x, z))
+	var d0 := o + Vector2i(6, 20)
+	var far := d0 + Vector2i(7, 7)
+	_check(m.lay_track(_line(d0, far)) > 0, "a diagonal tour track was laid")
+	var route := m.tour_route(d0)
+	_check(route.size() > 1 and route.has(far), "a diagonal tour route connects the run (got %d cells)" % route.size())
+	var diag_mismatch := 0
+	for z in range(d0.y - 2, far.y + 4):
+		for x in range(d0.x - 2, far.x + 4):
+			if m.bend_code(x, z) != _ref.bend_code(x, z):
+				diag_mismatch += 1
+	_check(diag_mismatch == 0, "diagonal bend codes match the script (%d cells differ)" % diag_mismatch)
+	for z in range(d0.y - 2, far.y + 5):
+		for x in range(d0.x - 2, far.x + 5):
+			if m.is_track(Vector2i(x, z)):
+				m.remove_track(Vector2i(x, z))
+	var r0 := o + Vector2i(8, 8)
+	var rc := o + Vector2i(20, 8)
+	var r1 := o + Vector2i(20, 20)
+	_check(m.lay_road(_line(r0, rc)) > 0 and m.lay_road(_line(rc, r1)) > 0, "a right-angle road was laid")
+	var road_whole := 0
+	var track_on_road := false
+	var road_mismatch := 0
+	for z in range(r0.y - 3, r1.y + 6):
+		for x in range(r0.x - 3, rc.x + 6):
+			var code := m.bend_code(x, z)
+			if code != _ref.bend_code(x, z):
+				road_mismatch += 1
+			if code >= 1 and code <= 144:
+				road_whole += 1
+			if code >= 401:
+				track_on_road = true
+	_check(road_mismatch == 0, "road bend codes match the script (%d cells differ)" % road_mismatch)
+	_check(road_whole > 0 and not track_on_road, "a road corner keeps a road bend and never a track code (%d whole)" % road_whole)
+	for z in range(r0.y - 3, r1.y + 8):
+		for x in range(r0.x - 3, rc.x + 8):
+			if m.is_road(Vector2i(x, z)):
+				m.remove_road(Vector2i(x, z))
+	var left := 0
+	for z in range(o.y, o.y + 34):
+		for x in range(o.x, o.x + 40):
+			if m.is_track(Vector2i(x, z)) or m.is_road(Vector2i(x, z)):
+				left += 1
+	_check(left == 0, "curve checks left the pad bare (%d cells still covered)" % left)
+
+
 ## Every way the build tool, the terrain tools, a storm and a load change the
 ## map, on the block of open ground at `o`. After each the library's copy and
 ## its answers there are compared with the script's.
@@ -986,6 +1070,7 @@ func _edits(o: Vector2i) -> void:
 			m.remove_rock(Vector2i(x, z))
 	_t.set_rect_height(o, Vector2i(40, 34), maxf(1.5, _t.cell_height(o + Vector2i(20, 17))))
 	_same("the ground cleared and leveled:", site)
+	_track_curves(o)
 	# Paths, and a gate where the park has none.
 	m.add_paths(_line(o + Vector2i(2, 2), o + Vector2i(37, 2)))
 	m.add_paths(_line(o + Vector2i(6, 2), o + Vector2i(6, 4)))

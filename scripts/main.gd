@@ -91,6 +91,7 @@ extends Node3D
 ##   --interior=TYPE     with --demo: start inside a building of that type (,first for first person)
 ##   --bustest           with --demo: a guest takes the bus to a far path network
 ##   --bridgetest        bridges carry guests and vehicles, not dinosaurs
+##   --trackshot=check|shots  lay a turn, an S-bend, two diagonals and a loop (scripts/track_shot.gd); check prints the span-4 bend, shots saves pictures
 ##   --roadtest          with --demo: ranger routes keep to the service road
 ##   --fencetest         with --demo: a Tyrannosaurus breaks ordinary fence but not high-security fence
 ##   --measuretest       the Measure tool (B): two points, distance, bearing, height; --measure[=...] for pictures
@@ -2929,6 +2930,8 @@ func _ready() -> void:
 		add_child(_test_script("terrain_test").new())
 	if _args.has("nativetest"):
 		add_child(_test_script("native_test").new())
+	if _args.has("trackshot"):
+		add_child(_test_script("track_shot").new(self, _args))
 	if _args.has("ticktest"):
 		add_child(_test_script("sim_test").new(self))
 	if _args.has("posetest"):
