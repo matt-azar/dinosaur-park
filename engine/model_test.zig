@@ -2,3 +2,76 @@
 test {
     _ = @import("viewer/dino_rig_test.zig");
 }
+
+const std = @import("std");
+const t = std.testing;
+const resources = @import("resources.zig");
+const places = @import("viewer/places.zig");
+
+test "every exported material and rig is complete, even when the current park never spawns it" {
+    const a = t.allocator;
+    const path = t.environ.getAlloc(a, "PARK_TEST_MODELS") catch |err| switch (err) {
+        error.EnvironmentVariableMissing => return error.SkipZigTest,
+        else => return err,
+    };
+    defer a.free(path);
+    var store = try resources.Store.open(a, t.io, path);
+    defer store.deinit();
+
+    var buildings = std.heap.ArenaAllocator.init(a);
+    defer buildings.deinit();
+    const index = try places.Index.parse(buildings.allocator(), try store.get("buildings/index.json", .data));
+    for (index.by_variant) |head| {
+        var row = head;
+        while (row) |entry| : (row = entry.next) {
+            var name: [resources.max_name]u8 = undefined;
+            _ = try store.get(try std.fmt.bufPrint(&name, "{s}.glb", .{entry.name}), .model);
+        }
+    }
+    for (places.fence_keys) |key| {
+        var name: [resources.max_name]u8 = undefined;
+        _ = try store.get(try std.fmt.bufPrint(&name, "{s}.glb", .{key}), .model);
+    }
+    for ([_][]const u8{ "assets/models/CREDITS.md", "assets/people/CREDITS.md", "assets/licenses/credits.txt" }) |credit|
+        _ = try store.get(credit, .data);
+
+    var models: usize = 0;
+    var skins: usize = 0;
+    var people: usize = 0;
+    var textures: usize = 0;
+    for (store.entries) |e| {
+        if (e.kind == .image) {
+            var image = try @import("viewer/png.zig").decode(a, e.data);
+            image.deinit(a);
+            textures += 1;
+            continue;
+        }
+        if (e.kind != .model) continue;
+        var storage = std.heap.ArenaAllocator.init(a);
+        defer storage.deinit();
+        const arena = storage.allocator();
+        const model = try @import("viewer/glb.zig").parse(arena, e.data);
+        const dino = std.mem.startsWith(u8, e.name, "assets/models/");
+        const key = std.fs.path.stem(e.name);
+        if (dino) {
+            _ = try @import("viewer/dino_rig.zig").Rig.init(arena, &model, key);
+            skins += 1;
+        }
+        const person = std.mem.startsWith(u8, e.name, "people/");
+        if (person) {
+            _ = try store.get(try std.fmt.allocPrint(arena, "people/{s}_mask.png", .{key}), .image);
+            people += 1;
+        }
+        const dir = std.fs.path.dirname(e.name) orelse return error.MissingModelDirectory;
+        for (model.surfaces) |surface| {
+            if (person or dino) try t.expect(surface.albedo != null);
+            if (dino) try t.expect(surface.normal != null and surface.orm != null);
+            for ([_]?[]const u8{ surface.albedo, surface.normal, surface.orm }) |texture| {
+                if (texture) |file| _ = try store.get(try std.fmt.allocPrint(arena, "{s}/{s}", .{ dir, file }), .image);
+            }
+        }
+        models += 1;
+    }
+    try t.expect(skins >= 12 and people >= 18 and models >= 134);
+    std.debug.print("MODEL PACK {d} GLBs, {d} images, {d} dinosaurs and {d} people\n", .{ models, textures, skins, people });
+}
