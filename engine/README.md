@@ -148,6 +148,8 @@ Ground coordinates are meters. Route endpoints are cell IDs in row order (`z * n
 
 Run `engine/view.sh` or `engine/view.sh --title --threads 4`. Drag the animal to turn it. Use the arrows to choose another. **New park** shows the real terrain without trees. Pick a size, click the seed to type or paste a number, or try **Previous**, **Next** and **Random**. The red dot marks the landing where the camera starts. **Start park** opens an empty island. **Staffed park** opens a playable example at tick 3,320 with guests, staff and seven dinosaurs. The first visit has no Continue button.
 
+Both parks inherit the [shipping catalog](data/game.json) prices. The [staffed park setup](examples/operations.json) leaves the prices alone. Saved parks keep the prices the player set.
+
 **Menu → Return to title** saves the visit. **Continue** opens the newest usable save. **Load park** can also import a portable Zig checkpoint. **Settings** and **Credits** work before entering a park. A title launch keeps a last-visit slot on normal exit.
 
 For an installed copy, use `PARK_STARTER` to supply a prepared starter checkpoint, `PARK_SHOWCASE` for a reference capture and `PARK_CREDITS` for the notices. The source launcher supplies the project credits. Without a prepared starter, the game builds the operations example. The showcase capture supports viewing. Management is available in the staffed or newly generated parks.

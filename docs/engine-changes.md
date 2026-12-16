@@ -5,6 +5,7 @@ The standalone Zig engine (`engine/`, [docs/zig-engine.md](zig-engine.md)) is th
 **Baseline, clarified by Matt on December 16, 2026.** Start with the shipping game. Reuse the behavior, assets and layout already there. Check the existing implementation and compare the same workflow before changing it. A replacement needs a clear advantage. Record that advantage and the player-visible difference here in the same push, for Matt's review.
 
 ## Guardrails
+- Use the shipping game to settle defaults, including prices. Check the source and the player-facing starting state. Example scenarios and experiments can override a default, so verify them before using them for a new park.
 - No feature of the current game is dropped without Matt's say. The list of what the game has and where the engine stands is item-76's `docs/engine-parity.md`. Dropping or postponing a feature for good is a question for Matt (rule 5 in `docs/handoffs/assignments.md`), not a line here.
 - Shared low-level Zig stays one copy in `native/src`, used by the game and the engine: the map and its queries, routes and path search, rows, the spatial index, motion kernels, RNG, jobs, the ground mesher. A better version replaces the old one there and the Godot game's `TICKS` and tests still pass.
 - The picks in the overlap map (`docs/handoffs/zig-overlap.md`) are Codex's to decide. Each pick that changes behavior from the Godot game gets a line here.
