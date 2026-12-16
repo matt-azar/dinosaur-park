@@ -123,7 +123,7 @@ Hints for `Suits:` and for the items you add, not assignments. The coordinator r
 Ranked, top first (coordinator, 2026-12-15 19:00 UTC). Ids `item-N` and the older `pool-N` are all one list. Through December 16 the highest issued IDs were `item-72` and `pool-8`. Completed work is indexed in the [area docs](README.md).
 
 ### item-72 · Zig guest decision making
-State: claimed 2026-12-16 · Codex@cloud-6d6f
+State: done 2026-12-16 (last work commit 2c049a2b) · Codex@cloud-6d6f
 
 Matt requested step 8 of the standalone engine work on December 16. Complete guest decisions for a running standalone park. Include admissions, party choices, facility use, purchases, queues, satisfaction, tours, leaving and turnover. Connect navigation and finances. Exercise long runs, edits, restarts and different thread counts. Run standalone and game regression checks. Start in `engine/{visitor*,guest*,park_sim*,party*,queue*,tour*,economy*,finance*,prices,building*,construction*,edit*,routes*,main,catalog,simulation,format,command*,event*,save*,population*,entities*,island*,view*}.zig`, `engine/{viewer,examples,data}/`, `engine/{guests,visitors,economy,construction,commands,check,view}.sh`, `engine/README.md`, `docs/zig-engine.md`. Handoff in `docs/handoffs/engine-visitors.md`.
 
