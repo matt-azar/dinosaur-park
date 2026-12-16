@@ -25,6 +25,7 @@ pub const Surface = struct {
     factor: Vec4 = @splat(1),
     alpha_mode: enum { OPAQUE, MASK, BLEND } = .OPAQUE,
     cutoff: f32 = 0.5,
+    repeat: bool = true,
 };
 
 pub const Bone = struct {
