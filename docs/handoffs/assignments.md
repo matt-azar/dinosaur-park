@@ -122,6 +122,11 @@ Hints for `Suits:` and for the items you add, not assignments. The coordinator r
 
 Ranked, top first (coordinator, 2026-12-15 19:00 UTC). Ids `item-N` and the older `pool-N` are all one list. Through December 16 the highest issued IDs were `item-55` and `pool-8`. Completed work is indexed in the [area docs](README.md).
 
+### item-64 · standalone Zig park viewer with SDL3 GPU
+State: claimed 2026-12-16 · Codex@cloud-35d9
+
+Matt requested this step toward a Zig engine on December 16. Build a separate interactive SDL3 GPU prototype from actual park terrain and simulated residents with camera controls, time controls and a reproducible build. Preserve a headless build without graphics dependencies. Test mesh generation, shader compilation, both maps and software rendering where supported in the cloud. Reserve hardware performance and visual acceptance for local testing. Run game regression tests and document setup and limitations. Start in `engine/viewer/`, `engine/{view,view_test,build,simulation,main}.zig`, `engine/{view,check}.sh`, `engine/README.md`, `docs/zig-engine.md`, `tools/engine-experiment/{capture_park.gd,park_scenery.gd,park_scenery.gd.uid}`, `engine/{format,save}.zig`. Handoff in `docs/handoffs/zig-viewer.md`.
+
 ### item-63 · standalone Zig worker pool
 State: claimed 2026-12-16 · Codex@cloud-35d9
 
