@@ -26,6 +26,7 @@ var _route: Array[Vector3] = []
 var _heading := 0.0
 var _timer := 0.0
 var _repath := 0.0
+var _on_foot := false
 var _parked := false
 var _sound := false
 var _drove := false
@@ -271,6 +272,14 @@ func top_speed() -> float:
 	return SPEED * 1.8   # the owner's top speed, half as fast again as it was
 
 
+func _treat(on_foot: bool) -> void:
+	_route.clear()
+	_on_foot = on_foot
+	phase = "treat"
+	_timer = TREAT_TIME
+	Game.medical.reached(case, self)
+
+
 func _work(dt: float) -> void:
 	if case.is_empty():
 		status = "Waiting at the clinic"
@@ -292,25 +301,25 @@ func _work(dt: float) -> void:
 			status = "Racing to %s" % v.display_name
 			var flat := Vector2(v.position.x - position.x, v.position.z - position.z).length()
 			if flat < 4.0:
-				_route.clear()
-				phase = "treat"
-				_timer = TREAT_TIME
-				Game.medical.reached(case, self)
+				_treat(false)
 				return
 			_repath -= dt
 			if _repath <= 0.0 or _route.is_empty():
 				_repath = 2.0
 				if not _go_to(Game.map.world_to_cell(v.position)):
-					# Nowhere to drive to: the paramedic runs the rest of the way.
-					position = Vector3(v.position.x, position.y, v.position.z) + Vector3(2.0, 0, 0)
+					# The paramedic runs the rest of the way. Leave the buggy
+					# here, even if the next cell beside the guest is clear.
 					drive.halt()
-					drive.park_clear()
+					_treat(true)
+					return
 			_drive(dt, SPEED)
 		"treat":
 			status = "Treating %s" % v.display_name
 			_timer -= dt
 			if _timer <= 0.0:
-				if bool(case["critical"]):
+				# With no road back from the guest, give aid on the spot,
+				# just as when the route is cut during the trip home.
+				if bool(case["critical"]) and not _on_foot:
 					cargo = v
 					v.carry_off("Being driven to the %s" % home.display_name())
 					phase = "carry"

@@ -350,6 +350,30 @@ func _path_cell_between(from: Vector2i, lo: float, hi: float) -> Vector2i:
 	return best
 
 
+## A road cut after dispatch leaves the paramedic to finish on foot.
+## Use an isolated buggy in a separate vehicle zone from the real guest.
+func _med_cut_off(v: Visitor) -> bool:
+	var map := Game.map
+	var target := map.world_to_cell(v.position)
+	for d in Game.dinosaurs:
+		var c := d.cell()
+		if not map.is_drivable(c) or map.vehicle_reaches(c, target):
+			continue
+		var buggy := Medic.new()
+		buggy.position = map.cell_center(c)
+		buggy.drive = Drive.new(buggy)
+		buggy.drive.park_clear()
+		var here := buggy.position
+		var request := {"guest": v, "critical": false}
+		buggy.assign(request)
+		buggy._work(1.0 / 60.0)
+		var ok := buggy.position == here and buggy.phase == "treat" and bool(request.get("reached", false))
+		buggy.drive.retire()
+		buggy.free()
+		return ok
+	return false
+
+
 func _med_test() -> void:
 	var s := _med
 	var map := Game.map
@@ -398,6 +422,11 @@ func _med_test() -> void:
 			g1.collapse("asthma")
 			var g2 := _spawn_guest_at(mid)
 			g2.collapse("faint")
+			if not _med_cut_off(g2):
+				print("MEDTEST FAIL (a cut-off paramedic must reach the patient without moving the buggy)")
+				get_tree().quit(1)
+				return
+			print("MEDTEST cut-off crew reached the guest on foot, buggy stayed put")
 			var g3 := _spawn_guest_at(far)
 			g3.collapse("heart")
 			s["walked"] = med.case_of(g1).get("by") is Building
