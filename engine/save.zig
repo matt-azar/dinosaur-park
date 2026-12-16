@@ -24,8 +24,7 @@ fn putState(buffer: *Writer.Allocating, tag: *const [4]u8, table: anytype) !void
     std.mem.writeInt(u32, bytes[start - 4 ..][0..4], @intCast(bytes.len - start), .little);
 }
 
-/// The map and scenery are immutable in the standalone simulator. A new park
-/// editor would have to export the current map here instead of copying it.
+/// Map and scenery are the most recently published landscape sections.
 pub fn encode(allocator: std.mem.Allocator, input: format.Capture, time: Clock, entities: anytype, guests: anytype, dinosaurs: anytype) ![]u8 {
     if (input.kind == .legacy) return error.CaptureRequired;
     if (time.tick > std.math.maxInt(i64)) return error.TickOverflow;
@@ -51,6 +50,7 @@ pub fn encode(allocator: std.mem.Allocator, input: format.Capture, time: Clock, 
     if (input.catalog.len != 0) {
         if (input.catalog.len > @import("catalog.zig").max_bytes) return error.InvalidCatalogSize;
         try putBytes(w, "CAT1", input.catalog);
+        if (input.buildings.len != 0) try putBytes(w, "BLD1", input.buildings);
     }
     if (buffer.written().len > format.max_bytes - Sha256.digest_length) return error.InvalidSectionSize;
 

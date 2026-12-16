@@ -67,7 +67,7 @@ pub fn clearObstructions(g: *Grid, changed: []Change, original: *const park.map.
     }
 }
 
-pub fn rebuild(allocator: Allocator, grid: *const Grid, changes: []const Change, seed: u64, rows: []const Row, original: *const park.map.Map, updated: *const park.map.Map) ![]Row {
+pub fn rebuild(allocator: Allocator, grid: *const Grid, changes: []const Change, seed: u64, rows: []const Row, original: *const park.map.Map, updated: *const park.map.Map, lots: ?[]const Row) ![]Row {
     const n = grid.h.n;
     const cell = grid.h.cell;
     var result: std.ArrayList(Row) = .empty;
@@ -83,7 +83,7 @@ pub fn rebuild(allocator: Allocator, grid: *const Grid, changes: []const Change,
                 const delta = updated.heightAt(r.x, r.z) - original.heightAt(r.x, r.z);
                 if (delta != 0) r.y = @floatCast(@as(f64, r.y) + delta);
             },
-            else => {},
+            else => if (lots != null) continue,
         }
         try result.append(allocator, r);
     }
@@ -95,6 +95,10 @@ pub fn rebuild(allocator: Allocator, grid: *const Grid, changes: []const Change,
         };
         if (result.items.len >= scenery.max_rows) return error.InvalidSceneryLength;
         try result.append(allocator, row);
+    }
+    if (lots) |buildings| {
+        if (result.items.len + buildings.len > scenery.max_rows) return error.InvalidSceneryLength;
+        try result.appendSlice(allocator, buildings);
     }
     return result.toOwnedSlice(allocator);
 }

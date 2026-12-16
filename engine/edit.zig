@@ -11,6 +11,9 @@ const transport = @import("edit_transport.zig");
 const fence = @import("edit_fence.zig");
 const routes = @import("edit_routes.zig");
 const Scenery = @import("viewer/scenery.zig").Scenery;
+const lots = @import("building_world.zig");
+const feed = @import("building_feed.zig");
+const Table = @import("building_records.zig").Table;
 const Map = park.map.Map;
 const Allocator = std.mem.Allocator;
 
@@ -100,19 +103,31 @@ pub const Draft = struct {
     }
 
     pub fn publish(self: *Draft, s: *Simulation) !void {
+        return self.publishWith(s, &s.buildings);
+    }
+
+    /// The caller owns any pending table until the new map, feeders and
+    /// visual rows are fully validated. Nothing here changes the table.
+    pub fn publishWith(self: *Draft, s: *Simulation, buildings: *const Table) !void {
         const a = s.allocator;
         const old = &park.world.get().map;
         const g = &self.grid;
         if (s.input.graph_version != self.version or old.n != g.h.n) return error.StaleEdit;
         try fence.pruneOpen(g);
         decor.clearObstructions(g, self.changed, old);
+        const data = if (s.catalog) |*c| c.data() else null;
+        const projected = if (data) |d| try lots.project(g, buildings, d, s.time.tick) else null;
         var next: Map = undefined;
         next.init();
         errdefer next.deinit();
         const section = try g.bake(a, &next);
         errdefer a.free(section);
         try protectResidents(s, old, &next);
-        var placements = Scenery{ .allocator = a, .rows = try decor.rebuild(a, g, self.changed, s.input.seed, s.scenery.rows, old, &next) };
+        if (data) |d| try lots.checkDoors(&next, buildings, d);
+        const herd = &s.population.?.herd;
+        var feeders = if (data) |d| try feed.Update.prepare(&next, herd, d, s.buildings.rows.items, buildings.rows.items, s.time.tick) else null;
+        defer if (feeders) |*f| f.deinit();
+        var placements = Scenery{ .allocator = a, .rows = try decor.rebuild(a, g, self.changed, s.input.seed, s.scenery.rows, old, &next, projected) };
         errdefer placements.deinit();
         const scene = try Scenery.encode(a, placements.rows);
         errdefer a.free(scene);
@@ -134,6 +149,7 @@ pub const Draft = struct {
         s.input.map = section;
         s.input.scenery = scene;
         s.input.graph_version += 1;
+        if (feeders) |*f| f.install(herd);
         routes.refresh(&s.population.?, &s.visitors, s.input.graph_version);
     }
 };

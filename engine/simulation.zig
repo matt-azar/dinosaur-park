@@ -10,6 +10,7 @@ const walks = @import("guest_routes.zig");
 const command = @import("command.zig");
 const event_stream = @import("events.zig");
 const Catalog = @import("catalog.zig").Catalog;
+const Buildings = @import("building_records.zig").Table;
 const Population = @import("population.zig").Population;
 const behavior = @import("behavior.zig");
 const Scenery = @import("viewer/scenery.zig").Scenery;
@@ -70,6 +71,7 @@ pub const Simulation = struct {
     population: ?Population,
     scenery: Scenery,
     catalog: ?Catalog = null,
+    buildings: Buildings = .{},
     dinosaur_stats: behavior.Stats = .{},
     guest_routes: u64 = 0,
 
@@ -86,12 +88,18 @@ pub const Simulation = struct {
         errdefer if (catalog) |*data| data.deinit();
         var population = if (input.kind == .legacy) null else try Population.init(input, &visitors, alloc);
         errdefer if (population) |*p| p.deinit();
+        var buildings = Buildings{};
+        errdefer buildings.deinit(alloc);
         if (catalog) |*data| {
             const map = &park.world.get().map;
             const settings = &data.data().settings;
             if (population == null or settings.day_length != population.?.herd.kernel.tune.Game_DAY_LENGTH or
                 !settings.supportsSize(@intCast(map.n)) or map.field.cell != settings.cell or map.water_level != settings.water_level)
                 return error.InconsistentCatalog;
+            if (input.buildings.len != 0)
+                buildings = try Buildings.restore(alloc, data.data(), input.buildings, input.tick, @intCast(map.n));
+            try @import("building_world.zig").validate(alloc, input.map, map, scenery.rows, &buildings, data.data(), input.tick);
+            try @import("building_feed.zig").Update.validate(map, &population.?.herd, data.data(), buildings.rows.items, input.tick);
         }
         return .{
             .allocator = alloc,
@@ -101,12 +109,14 @@ pub const Simulation = struct {
             .visitors = visitors,
             .scenery = scenery,
             .catalog = catalog,
+            .buildings = buildings,
             .population = population,
         };
     }
 
     pub fn deinit(self: *Simulation) void {
         self.commands.deinit(self.allocator);
+        self.buildings.deinit(self.allocator);
         if (self.population) |*p| p.deinit();
         if (self.catalog) |*data| data.deinit();
         self.scenery.deinit();
@@ -182,6 +192,12 @@ pub const Simulation = struct {
             try self.commands.writeState(&scheduled.writer);
             input.commands = scheduled.written();
         }
+        var lots = std.Io.Writer.Allocating.init(alloc);
+        defer lots.deinit();
+        if (self.buildings.next_id != 1 or input.buildings.len != 0) {
+            try self.buildings.writeState(&lots.writer);
+            input.buildings = lots.written();
+        }
         return save.encode(alloc, input, self.time, &p.registry, &self.visitors, &p.herd);
     }
 
@@ -216,6 +232,7 @@ pub const Simulation = struct {
         }
         hash.update(snapshot.commands);
         hash.update(snapshot.catalog);
+        hash.update(snapshot.buildings);
         hash.final(&output);
         return output;
     }

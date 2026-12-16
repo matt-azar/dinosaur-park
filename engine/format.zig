@@ -25,6 +25,7 @@ pub const Capture = struct {
     dinos: []const u8 = &.{},
     catalog: []const u8 = &.{},
     commands: []const u8 = &.{},
+    buildings: []const u8 = &.{},
     time: Clock,
 
     /// Every section borrows the file buffer. Check the envelope before any
@@ -80,6 +81,7 @@ pub const Capture = struct {
         if (island or (session and in.bufferedLen() != 0)) {
             result.catalog = try section(&in, "CAT1");
             if (result.catalog.len > @import("catalog.zig").max_bytes) return error.InvalidCatalogSize;
+            if (in.bufferedLen() != 0) result.buildings = try section(&in, "BLD1");
         }
         if (in.bufferedLen() != 0) return error.TrailingParkData;
         return result;
