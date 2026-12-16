@@ -1,0 +1,70 @@
+//! Standalone checkpoints contain everything needed to resume. Static sections
+//! are copied from the loaded park. Dynamic sections come from the running world.
+const std = @import("std");
+const format = @import("format.zig");
+const Clock = @import("clock.zig").Clock;
+const Writer = std.Io.Writer;
+const Sha256 = std.crypto.hash.sha2.Sha256;
+
+fn putBytes(out: *Writer, tag: *const [4]u8, data: []const u8) !void {
+    if (data.len == 0 or data.len > format.max_bytes) return error.InvalidSectionSize;
+    try out.writeAll(tag);
+    try out.writeInt(u32, @intCast(data.len), .little);
+    try out.writeAll(data);
+}
+
+fn putState(buffer: *Writer.Allocating, tag: *const [4]u8, table: anytype) !void {
+    const w = &buffer.writer;
+    try w.writeAll(tag);
+    try w.writeInt(u32, 0, .little);
+    const start = buffer.written().len;
+    try table.writeState(w);
+    const bytes = buffer.written();
+    if (start == bytes.len or bytes.len > format.max_bytes - Sha256.digest_length) return error.InvalidSectionSize;
+    std.mem.writeInt(u32, bytes[start - 4 ..][0..4], @intCast(bytes.len - start), .little);
+}
+
+/// The map and scenery are immutable in the standalone simulator. A new park
+/// editor would have to export the current map here instead of copying it.
+pub fn encode(allocator: std.mem.Allocator, input: format.Capture, time: Clock, entities: anytype, guests: anytype, dinosaurs: anytype) ![]u8 {
+    if (input.kind == .legacy) return error.CaptureRequired;
+    if (time.tick > std.math.maxInt(i64)) return error.TickOverflow;
+    try time.validate();
+    var buffer = Writer.Allocating.init(allocator);
+    defer buffer.deinit();
+    const w = &buffer.writer;
+    try w.writeAll(format.save_magic);
+    try w.writeInt(u64, input.seed, .little);
+    try w.writeInt(u64, time.tick, .little);
+    try w.writeInt(u64, input.graph_version, .little);
+    try putBytes(w, "MAP1", input.map);
+    var clock: [6]u8 = undefined;
+    std.mem.writeInt(u32, clock[0..4], time.phase, .little);
+    clock[4] = time.speed;
+    clock[5] = @intFromBool(time.paused);
+    try putBytes(w, "CLK1", &clock);
+    try putBytes(w, "SCN1", input.scenery);
+    try putState(&buffer, "ENT1", entities);
+    try putState(&buffer, "GST1", guests);
+    try putState(&buffer, "DIN1", dinosaurs);
+
+    var digest: [Sha256.digest_length]u8 = undefined;
+    Sha256.hash(buffer.written(), &digest, .{});
+    try w.writeAll(&digest);
+    return buffer.toOwnedSlice();
+}
+
+/// Complete the file before publishing its name. A concurrent save with the
+/// same destination wins or fails as a unit. Never replace the player's input.
+pub fn create(dir: std.Io.Dir, io: std.Io, path: []const u8, bytes: []const u8) !void {
+    if (path.len == 0) return error.InvalidArguments;
+    var file = try dir.createFileAtomic(io, path, .{ .replace = false });
+    defer file.deinit(io);
+    try file.file.writeStreamingAll(io, bytes);
+    try file.file.sync(io);
+    try file.link(io);
+}
+
+test {
+    _ = @import("save_test.zig");
+}

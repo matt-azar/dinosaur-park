@@ -4,21 +4,37 @@ const std = @import("std");
 const Sha256 = std.crypto.hash.sha2.Sha256;
 
 pub const max_bytes = 128 * 1024 * 1024;
+const Clock = @import("clock.zig").Clock;
 const magic = "DPARK001";
+pub const park_magic = "DPARK002";
+pub const save_magic = "DPSAVE01";
+pub const Kind = enum { legacy, capture, save };
 
 pub const Capture = struct {
+    kind: Kind,
     seed: u64,
     tick: u64,
     graph_version: u64,
     map: []const u8,
     routes: []const u8,
     guests: []const u8,
+    scenery: []const u8 = &.{},
+    entities: []const u8 = &.{},
+    dinos: []const u8 = &.{},
+    time: Clock,
 
     /// Every section borrows the file buffer. Check the envelope before any
     /// section can allocate simulation state. SHA-256 checks transport only.
     pub fn parse(bytes: []const u8) !Capture {
         if (bytes.len < 64 or bytes.len > max_bytes) return error.InvalidParkLength;
-        if (!std.mem.eql(u8, bytes[0..8], magic)) return error.UnknownParkVersion;
+        const kind: Kind = if (std.mem.eql(u8, bytes[0..8], magic))
+            .legacy
+        else if (std.mem.eql(u8, bytes[0..8], park_magic))
+            .capture
+        else if (std.mem.eql(u8, bytes[0..8], save_magic))
+            .save
+        else
+            return error.UnknownParkVersion;
         const end = bytes.len - Sha256.digest_length;
         var actual: [Sha256.digest_length]u8 = undefined;
         Sha256.hash(bytes[0..end], &actual, .{});
@@ -28,11 +44,34 @@ pub const Capture = struct {
         const tick = try in.takeInt(u64, .little);
         const graph_version = try in.takeInt(u64, .little);
         if (tick > std.math.maxInt(i64) or graph_version > (1 << 53)) return error.InvalidParkCounters;
-        const map = try section(&in, "MAP1");
-        const routes = try section(&in, "RTE1");
-        const guests = try section(&in, "GST1");
+        var result: Capture = .{
+            .kind = kind,
+            .seed = seed,
+            .tick = tick,
+            .graph_version = graph_version,
+            .time = .{ .tick = tick },
+            .map = try section(&in, "MAP1"),
+            .routes = &.{},
+            .guests = undefined,
+        };
+        if (kind == .save) {
+            const clock = try section(&in, "CLK1");
+            if (clock.len != 6 or clock[5] > 1) return error.InvalidSavedClock;
+            result.time.phase = std.mem.readInt(u32, clock[0..4], .little);
+            result.time.speed = clock[4];
+            result.time.paused = clock[5] != 0;
+            try result.time.validate();
+        } else {
+            result.routes = try section(&in, "RTE1");
+        }
+        if (kind != .legacy) {
+            result.scenery = try section(&in, "SCN1");
+            result.entities = try section(&in, "ENT1");
+        }
+        result.guests = try section(&in, "GST1");
+        if (kind != .legacy) result.dinos = try section(&in, "DIN1");
         if (in.bufferedLen() != 0) return error.TrailingParkData;
-        return .{ .seed = seed, .tick = tick, .graph_version = graph_version, .map = map, .routes = routes, .guests = guests };
+        return result;
     }
 
     fn section(in: *std.Io.Reader, tag: *const [4]u8) ![]const u8 {
