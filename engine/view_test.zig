@@ -1,6 +1,11 @@
 //! CPU checks for the optional viewer. The SDL module belongs to view.zig only.
 test {
     _ = @import("viewer/mesh.zig");
+    _ = @import("viewer/png.zig");
+    _ = @import("viewer/glb.zig");
+    _ = @import("viewer/bounds.zig");
+    _ = @import("viewer/people.zig");
+    _ = @import("viewer/places.zig");
     _ = @import("viewer/camera.zig");
     _ = @import("viewer/scenery.zig");
     _ = @import("viewer/terrain.zig");

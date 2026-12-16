@@ -4,7 +4,7 @@ Status: open
 
 ## Done
 
-Codex@cloud-6d6f claimed item-74 in `a7d36693`. Recorded the pre-model checksums. Added the viewer's common representation for indexed mesh surfaces, skin weights, bind transforms and animation clips. The shared layout landed in `c2c27445`. Added a bounded PNG reader with CRC validation and texture resampling. The PNG reader landed in `34afa489`. Both hosts can now call `native/src/pose_apply.zig` to blend tracks and write the skeleton. The shared bone writes landed in `98ee8c60`. Read the game's indexed GLB triangles, textures, skins, inverse binds and keyframes in Zig.
+Codex@cloud-6d6f claimed item-74 in `a7d36693`. Recorded the pre-model checksums. Added the viewer's common representation for indexed mesh surfaces, skin weights, bind transforms and animation clips. The shared layout landed in `c2c27445`. Added a bounded PNG reader with CRC validation and texture resampling. The PNG reader landed in `34afa489`. Both hosts can now call `native/src/pose_apply.zig` to blend tracks and write the skeleton. The shared bone writes landed in `98ee8c60`. Read the game's indexed GLB triangles, textures, skins, inverse binds and keyframes in Zig. The GLB reader landed in `3585aaa5`. Added camera culling, scenery placements and the guest and staff rig adapter.
 
 ## Measured
 
@@ -16,7 +16,7 @@ Keep glTF data in the viewer. Use the original dinosaur GLBs directly and export
 
 ## Tests
 
-Before the change, all examples, both capture checks and the 120-entry source pack verification passed. The CLI root passed 324 tests in ReleaseSafe. The PNG tests passed in Debug and ReleaseSafe. Independent decoding of the 66 game PNGs matched Pillow across 101,695,488 pixels. The reader also passed 317 generated cases and 8,400 corrupt input trials. After sharing the pose code, the game passed all 18 quick tests, including NATIVETEST PASS, and eight focused checks for animals, rigs, people and threading. Verification IDs were `35507119c9d88619` and `ba2a7359e40c8658`. Six GLB tests passed in both modes. A separate decoder agreed on the first 134 GLBs, including 1,102,202 vertices, 2,962,983 indices, 169 surfaces and 24 clips. The reader survived 72,320 byte mutations.
+Before the change, all examples, both capture checks and the 120-entry source pack verification passed. The CLI root passed 324 tests in ReleaseSafe. The PNG tests passed in Debug and ReleaseSafe. Independent decoding of the 66 game PNGs matched Pillow across 101,695,488 pixels. The reader also passed 317 generated cases and 8,400 corrupt input trials. After sharing the pose code, the game passed all 18 quick tests, including NATIVETEST PASS, and eight focused checks for animals, rigs, people and threading. Verification IDs were `35507119c9d88619` and `ba2a7359e40c8658`. Six GLB tests passed in both modes. A separate decoder agreed on the first 134 GLBs, including 1,102,202 vertices, 2,962,983 indices, 169 surfaces and 24 clips. The reader survived 72,320 byte mutations. 347 CLI tests passed in Debug. Checked 8,397 SCN1 rows, 26 ENT1 vehicles, 898 fence sections, 21 gates and 12 bollards across demo, showcase and crowded. Palettes and types matched for all 2,702 guests. A temporary software Vulkan comparison of each of the 18 people against the game shaders measured 1,382,040 vertex poses. The largest position difference was 0.00000026 m. Across 1,581,120 shoe samples, the maximum difference in forward travel between frames was zero at f32 precision.
 
 ## Left
 

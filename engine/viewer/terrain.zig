@@ -93,28 +93,29 @@ fn point(m: *const Map, x: i64, z: i64) Vec {
     return .{ @floatCast(@as(f64, @floatFromInt(x)) * m.cellSize()), @floatCast(m.cornerHeight(x, z)), @floatCast(@as(f64, @floatFromInt(z)) * m.cellSize()) };
 }
 
-fn fence(mesh: *Mesh, m: *const Map, i: usize, vertical: bool, kind: u8, open: bool, counts: *Counts) !void {
+fn fence(mesh: ?*Mesh, m: *const Map, i: usize, vertical: bool, kind: u8, open: bool, counts: *Counts) !void {
     const stride: usize = @intCast(m.n + @as(i64, @intFromBool(vertical)));
     const x: i64 = @intCast(i % stride);
     const z: i64 = @intCast(i / stride);
     const dx: i64 = @intFromBool(!vertical);
     const dz: i64 = @intFromBool(vertical);
+    const gate = m.gateBetween(x - dz, z - dx, x, z);
+    counts.fences += 1;
+    if (gate) counts.gates += 1;
+    const out = mesh orelse return;
     const a = point(m, x, z);
     const b = point(m, x + dx, z + dz);
-    const gate = m.gateBetween(x - dz, z - dx, x, z);
     const high = kind == cells.FENCE_HIGH;
     const height: f32 = if (high) 4.2 else 2.3;
     const post_color: u32 = if (gate) 0xc68a2e else if (high) 0x465b59 else 0x65503b;
-    counts.fences += 1;
-    if (gate) counts.gates += 1;
-    for ([_]Vec{ a, b }) |p| try mesh.box(geo.add(p, .{ 0, height * 0.5, 0 }), .{ 0.14, height, 0.14 }, 0, post_color);
+    for ([_]Vec{ a, b }) |p| try out.box(geo.add(p, .{ 0, height * 0.5, 0 }), .{ 0.14, height, 0.14 }, 0, post_color);
     if (open) return;
     const rails: usize = if (high) 5 else 3;
     for (0..rails) |j| {
         const y = height * @as(f32, @floatFromInt(j + 1)) / @as(f32, @floatFromInt(rails)) - 0.14;
         const offset: Vec = .{ 0, y, 0 };
         const rail: u32 = if (gate and j + 1 == rails) 0xc68a2e else if (high) 0x738786 else 0x907052;
-        try mesh.tube(geo.add(a, offset), geo.add(b, offset), 0.052, 0.052, 4, rail);
+        try out.tube(geo.add(a, offset), geo.add(b, offset), 0.052, 0.052, 4, rail);
     }
 }
 
@@ -170,6 +171,12 @@ fn detail(mesh: *Mesh, m: *const Map, x: i64, z: i64, surface: u8) !void {
 }
 
 pub fn add(mesh: *Mesh, m: *const Map) !Counts {
+    return addWithFences(mesh, m, true);
+}
+
+/// The model pass can supply the fence geometry. Keep reporting the same map
+/// counts in either case, including gates formed by road or track crossings.
+pub fn addWithFences(mesh: *Mesh, m: *const Map, draw_fences: bool) !Counts {
     const n = m.n;
     if (n <= 0 or n > 1024) return error.InvalidMapSize;
     const chunk = try mesh.allocator.create(Chunk);
@@ -213,8 +220,9 @@ pub fn add(mesh: *Mesh, m: *const Map) !Counts {
             }
         }
     }
-    for (m.fence_h, 0..) |kind, i| if (kind != cells.FENCE_NONE) try fence(mesh, m, i, false, kind, m.open_h[i] != 0, &counts);
-    for (m.fence_v, 0..) |kind, i| if (kind != cells.FENCE_NONE) try fence(mesh, m, i, true, kind, m.open_v[i] != 0, &counts);
+    const rails = if (draw_fences) mesh else null;
+    for (m.fence_h, 0..) |kind, i| if (kind != cells.FENCE_NONE) try fence(rails, m, i, false, kind, m.open_h[i] != 0, &counts);
+    for (m.fence_v, 0..) |kind, i| if (kind != cells.FENCE_NONE) try fence(rails, m, i, true, kind, m.open_v[i] != 0, &counts);
     return counts;
 }
 
