@@ -4241,7 +4241,7 @@ func _build_demo() -> void:
 	# A high-security stretch on the herbivore pen's far side, so saves and screenshots include both kinds.
 	map.upgrade_fences(map.fence_line_edges(Vector2i(cx - 18, 18), Vector2i(cx - 18, 30)))
 	# The roads above are laid as single lines: widen them to four cells.
-	map.widen_roads()
+	map.widen_roads(false)   # a new layout may clear ground for its roads
 	map.widen_tracks()
 	if _args.has("sick"):
 		Events.start_illness(herd[0])
@@ -4373,7 +4373,7 @@ func _build_exercise(id: String) -> void:
 			r.studied[Game.embryo_for(sp)] = true
 	for step: Array in def["layout"]:
 		_exercise_step(step)
-	map.widen_roads()
+	map.widen_roads(false)   # a new layout may clear ground for its roads
 	map.widen_tracks()
 	map.ensure_regions()
 	Game.entrance_fee = int(def.get("fee", Game.START_FEE))

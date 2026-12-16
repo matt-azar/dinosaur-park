@@ -1177,20 +1177,28 @@ func _widen_road_bridges(old_width: int) -> int:
 		var plan := bridge_plan(first - step, last + step, BRIDGE_ROAD, true)
 		if plan["problem"] != "":
 			continue
+		# add_bridge lays road on the two banks as well. Check both before
+		# changing any part of the old deck or leveling either bank.
+		var line: Array[Vector2i] = plan["line"]
+		var clear := true
+		for end: Vector2i in [line[0] - step, line[-1] + step]:
+			for offset in bridge_offsets(BRIDGE_ROAD):
+				var bank := end + across * offset
+				if not is_road(bank) and not _free_for_widening(bank):
+					clear = false
+		if not clear:
+			continue
 		var cells: Array[Vector2i] = plan["cells"]
 		var remaining := old.size()
-		var clear := true
 		for cell in cells:
 			if is_bridge(cell):
 				if seen.get(idx_v(cell), -1) != i:
 					clear = false
 					break
 				remaining -= 1
-			else:
-				# Fences may stand in water, but never on a deck.
-				for edge in cell_edges(cell):
-					if edge_hp(edge) > 0.0 or broken.has(edge):
-						clear = false
+			elif not _free_for_widening(cell, true):
+				clear = false
+				break
 		if clear and remaining == 0:
 			build_bridge(plan, BRIDGE_ROAD)
 			grown += 1
@@ -2384,8 +2392,9 @@ func bend_center(c: Vector2i) -> Vector2:
 ## A side hemmed in by a building, water, a path, track or a fence running
 ## alongside stays as it is, so a stretch may come out narrower, or stay
 ## single. Lone free cells are left (a lane one cell long is no use).
-## Returns the cells added.
-func widen_roads() -> int:
+## New layouts (the demo and exercises) may clear ground as the road tool
+## does. A saved park keeps its obstacles. Returns the cells added.
+func widen_roads(keep_obstacles := true) -> int:
 	var add: Array[Vector2i] = []
 	var taken := {}
 	for axis in 2:
@@ -2405,7 +2414,7 @@ func widen_roads() -> int:
 				for side: Vector2i in [across, -across]:
 					var piece: Array[Vector2i] = []
 					for k in run.size() + 1:
-						if k < run.size() and _lane_free(run[k], run[k] + side) and not taken.has(run[k] + side):
+						if k < run.size() and _lane_free(run[k], run[k] + side, keep_obstacles) and not taken.has(run[k] + side):
 							piece.append(run[k])
 							continue
 						if piece.size() >= 2:
@@ -2417,15 +2426,36 @@ func widen_roads() -> int:
 	for c: Vector2i in taken.keys():
 		for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
 			var t := c + d
-			if taken.has(t) or not in_bounds(t) or not can_place_road(t) or path[idx_v(t)] == 1 or bridge[idx_v(t)] != 0:
+			if taken.has(t) or not _lane_free(c, t, keep_obstacles):
 				continue
 			for e: Vector2i in [Vector2i(d.y, d.x), Vector2i(-d.y, -d.x)]:
-				if (is_road(t + e) or taken.has(t + e)) and is_road(c + e) and fence_between(c, t) <= 0.0 and fence_between(t, t + e) <= 0.0:
+				if (is_road(t + e) or taken.has(t + e)) and is_road(c + e) and fence_between(t, t + e) <= 0.0:
 					taken[t] = true
 					add.append(t)
 					break
 	add_roads(add)
-	return add.size() + widen_fourth()
+	return add.size() + widen_fourth(keep_obstacles)
+
+
+## Laying a new road can clear trees and rocks and turn a fence into a
+## gate. Widening an old one must do none of those, even at a corner or
+## under a new strip of bridge. Use the building sites' 2.5 m limit for
+## the rise across dry ground. A deck may cross open water.
+func _free_for_widening(c: Vector2i, on_deck := false) -> bool:
+	if not in_bounds(c) or is_bridge(c) or building_at(c) != null:
+		return false
+	var i := idx_v(c)
+	if path[i] != 0 or track[i] != 0 or tree[i] != 0 or rock[i] != 0:
+		return false
+	if is_water(c):
+		if not on_deck:
+			return false
+	elif terrain.cell_slope(c) >= 2.5:
+		return false
+	for edge in cell_edges(c):
+		if edge_hp(edge) > 0.0 or broken.has(edge):
+			return false
+	return true
 
 
 ## One cell on the west or north side of every straight run that is exactly
@@ -2434,7 +2464,7 @@ func widen_roads() -> int:
 ## (the new cell would sit beside the deck). Runs that are not a clean three
 ## cells stay as they are. Idempotent: a four-cell road is not a three-edge.
 ## Returns the cells added.
-func widen_fourth() -> int:
+func widen_fourth(keep_obstacles := true) -> int:
 	var add: Array[Vector2i] = []
 	var taken := {}
 	for axis in 2:
@@ -2453,7 +2483,7 @@ func widen_fourth() -> int:
 					continue
 				var piece: Array[Vector2i] = []
 				for k in run.size() + 1:
-					if k < run.size() and _lane_free(run[k], run[k] + across) and not taken.has(run[k] + across):
+					if k < run.size() and _lane_free(run[k], run[k] + across, keep_obstacles) and not taken.has(run[k] + across):
 						piece.append(run[k])
 						continue
 					if piece.size() >= 2:
@@ -2465,12 +2495,12 @@ func widen_fourth() -> int:
 	for c: Vector2i in taken.keys():
 		for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
 			var t := c + d
-			if taken.has(t) or not in_bounds(t) or not can_place_road(t) or path[idx_v(t)] == 1 or bridge[idx_v(t)] != 0:
+			if taken.has(t) or not _lane_free(c, t, keep_obstacles):
 				continue
 			for e: Vector2i in [Vector2i(d.y, d.x), Vector2i(-d.y, -d.x)]:
 				if not ((is_road(t + e) or taken.has(t + e)) and is_road(c + e)):
 					continue
-				if fence_between(c, t) > 0.0 or fence_between(t, t + e) > 0.0:
+				if fence_between(t, t + e) > 0.0:
 					continue
 				if _count_span(t, e, taken) > ROAD_WIDTH:
 					continue
@@ -2508,9 +2538,11 @@ func _single_lane(c: Vector2i, along: Vector2i, across: Vector2i) -> bool:
 	return is_road(c) and not is_road(c + across) and not is_road(c - across) and (is_road(c + along) or is_road(c - along)) and bridge[idx_v(c)] == 0
 
 
-## Whether `t`, beside road cell `c`, can become its second lane.
-func _lane_free(c: Vector2i, t: Vector2i) -> bool:
-	return in_bounds(t) and can_place_road(t) and path[idx_v(t)] == 0 and bridge[idx_v(t)] == 0 and fence_between(c, t) <= 0.0
+## Whether the road at `c` can grow into `t`.
+func _lane_free(c: Vector2i, t: Vector2i, keep_obstacles: bool) -> bool:
+	if keep_obstacles:
+		return not is_road(t) and _free_for_widening(t)
+	return can_place_road(t) and path[idx_v(t)] == 0 and fence_between(c, t) <= 0.0
 
 
 ## Takes up the road at `c`. A road stays whole pieces: every piece `c` is

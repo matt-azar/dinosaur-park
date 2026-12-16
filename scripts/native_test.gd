@@ -76,6 +76,10 @@ func _route_fingerprints(verify := false) -> bool:
 
 func _process(_delta: float) -> void:
 	set_process(false)
+	if Game.test_state.has("native_v9"):
+		_check_old_roads(Game.test_state["native_v9"])
+		_finish()
+		return
 	if OS.get_cmdline_user_args().has("--routefingerprint"):
 		get_tree().quit(0 if _route_fingerprints() else 1)
 		return
@@ -209,7 +213,10 @@ func _process(_delta: float) -> void:
 	_check(empty.call("height_at", 10.0, 10.0) == 0.0 and (empty.call("heights_at", points) as PackedFloat32Array).is_empty(), "a kernel with no heights answers 0 and nothing")
 	t.free()
 	_map_checks()
-	_finish()
+	if failures.is_empty():
+		_load_old_roads()
+	else:
+		_finish()
 
 
 ## A corner of the park's ground with nothing built within eight cells of it.
@@ -1017,6 +1024,121 @@ func _old_road_bridges(a: Vector2i, b: Vector2i) -> bool:
 		if width == 1:
 			m.remove_bridge(line[0])
 	return true
+
+
+## A version 9 park of its own, so the test needs no particular island or
+## free space on it. Four three-cell roads cross the same canal (x 36..39).
+## The first can grow all the way. The other bridges have a tree on the
+## bank, a rock in the water and a steep bank, respectively.
+func _load_old_roads() -> void:
+	var t := Terrain.new()
+	var heights := PackedFloat32Array()
+	heights.resize(65 * 65)
+	heights.fill(0.5)
+	t.load_heights(64, heights)
+	t.set_rect_height(Vector2i(37, 0), Vector2i(2, 64), -1.5)
+	# The fourth cell of the second road would run through a pond (x 16..18)
+	# and up a steep bank (19..20). The last bridge has a cliff at x 34..35.
+	t.set_corners([Vector2i(17, 31), Vector2i(18, 31)], -2.5)
+	t.set_corners([Vector2i(20, 31), Vector2i(35, 57)], 4.5)
+	var m := ParkMap.new()
+	m.setup(t)
+	m.rebuild_all()
+	for z: int in [12, 28, 44, 54]:
+		var deck: Array[Vector2i] = []
+		for row in range(z - 1, z + 2):
+			m.add_roads(_line(Vector2i(5, row), Vector2i(58, row)))
+			deck.append_array(_line(Vector2i(36, row), Vector2i(39, row)))
+		m.add_bridge(_line(Vector2i(36, z), Vector2i(39, z)), ParkMap.BRIDGE_ROAD, deck, 0)
+	# Beside the road at z 28, x 10..15 are a tree, a rock, a two-cell
+	# statue and a fence across the proposed strip (no new gate).
+	m.add_tree(Vector2i(10, 30))
+	m.add_rock(Vector2i(11, 30), 1, 1)
+	m.add_fences([Vector3i(15, 30, 1)])
+	m.add_tree(Vector2i(35, 30))
+	m.add_rock(Vector2i(37, 46), 0, 2)
+	var save := {
+		"version": 9, "cells": m.n, "terrain": Marshalls.raw_to_base64(t.heights.to_byte_array()),
+		"map": m.to_dict(), "buildings": [{"type": "statue", "x": 12, "z": 30}],
+		"game": {}, "research": {}, "events": {}, "staff": {}, "dinosaurs": [],
+	}
+	Game.test_state["native_v9"] = {
+		"road": m.road, "bridge": m.bridge, "deck": m.deck, "heights": t.heights,
+		"tree": m.tree, "rock": m.rock, "fence": m.fence_v,
+	}
+	Sim.unregister(m)
+	m.free()
+	t.free()
+	# Read the JSON and reload as load_slot does, without a shared save file.
+	Game.pending_load = SaveSystem._parse(SaveSystem._text({"version": 9}, save), "")
+	_check(bool(Game.pending_load.get("widen_fourth", false)), "version 9 save requests a fourth road strip")
+	if not failures.is_empty():
+		_finish()
+		return
+	Loading.reload(get_tree())
+
+
+## After main._restore, compare the whole map to the save plus just the
+## clear strips. Neither a detour nor a displaced old strip can pass.
+func _check_old_roads(saved: Dictionary) -> void:
+	var m := Game.map
+	var road: PackedByteArray = saved["road"]
+	var bridge: PackedByteArray = saved["bridge"]
+	var deck: PackedFloat32Array = saved["deck"]
+	var clear := {
+		14: [[5, 58]],
+		30: [[5, 9], [21, 34], [40, 58]],
+		46: [[5, 35], [40, 58]],
+		56: [[5, 33], [40, 58]],
+	}
+	for z: int in clear:
+		for stretch: Array in clear[z]:
+			for x in range(stretch[0], stretch[1] + 1):
+				var i := m.idx_v(Vector2i(x, z))
+				road[i] = 1
+				if x >= 36 and x <= 39:
+					bridge[i] = ParkMap.BRIDGE_ROAD
+					deck[i] = deck[i - m.n]
+	_check(m.road == road, "only the clear stretches of saved three-cell roads gain a fourth cell")
+	_check(m.bridge == bridge and m.deck == deck, "only the clear bridge grows and the three blocked decks stay intact")
+	var statue := m.building_at(Vector2i(12, 30))
+	_check(statue != null and statue.type == "statue" and statue.origin == Vector2i(12, 30)
+		and m.tree == saved["tree"] and m.rock == saved["rock"] and m.fence_v == saved["fence"]
+		and not m.is_gate(Vector3i(15, 30, 1)) and m.terrain.heights == saved["heights"],
+		"the statue, trees, rocks, fence, pond and banks stay as saved")
+	_check(m.drift() == "", "the loaded road and bridge cells agree with the native map")
+	_check(_drive_old_road(6, 57) and _drive_old_road(57, 6), "a jeep drives the narrow road and bridge both ways")
+
+
+func _drive_old_road(start: int, finish: int) -> bool:
+	var m := Game.map
+	var from := Vector2i(start, 28)
+	var route := m.vehicle_route(from, Vector2i(finish, 28))
+	if route.size() < 2:
+		return false
+	route.pop_front()
+	var car := Node3D.new()
+	add_child(car)
+	car.position = m.cell_center(from)
+	var driver := Drive.new(car)
+	driver.heading = signi(finish - start) * PI * 0.5
+	var narrow := false
+	var crossed := false
+	var arrived := false
+	# Twice the 102 m journey at 10 m/s, with room to start and stop.
+	for tick in 720:
+		var done := driver.drive(route, 1.0 / 30.0, 10.0)
+		var at := m.world_to_cell(car.position)
+		if not m.is_road(at):
+			break
+		narrow = narrow or at.x == 14
+		crossed = crossed or (at.x == 38 and m.is_bridge(at))
+		if done:
+			arrived = at.x == finish
+			break
+	driver.retire()
+	car.free()
+	return arrived and narrow and crossed
 
 
 ## A right angle, a straight cell and a diagonal of tour track, then a road
