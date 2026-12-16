@@ -2,6 +2,20 @@
 
 [Build, capture, run and view a park](../engine/README.md). The headless executable can start an island from a seed, load a real demo or showcase, advance time, choose routes for guests and animals, query the ground and save the resulting world. The optional SDL3 viewer uses that same state. Godot still runs the shipping game.
 
+## Choosing which behavior to keep
+
+Use the [overlap review](handoffs/zig-overlap.md) as an inventory. It describes a snapshot during item 73. Check the current implementation and the game's design before acting on a finding. Keep the low-level kernels shared in `native/src`. Preserve the game's features, including its richer animal routines, guest feedback, staff duties, game modes and the ability to load existing player saves. Several still need work in the standalone host.
+
+Matt agreed on December 16, 2026 that the engine can improve on a rule. Keep reproducible random choices, stable routing ties, reachable destinations, connected bus routes and drivable tour circuits as the richer behavior comes over. Record deliberate differences and their reasons in [engine changes](engine-changes.md).
+
+| Question | Check |
+| --- | --- |
+| Did the current game keep working? | Run the game's regression suite and compare its `TICKS`, row checks and ledger where applicable. |
+| Do both hosts implement the same rule? | Give both the same starting state, clock, actions and random choices. Compare the affected rows and events, including a restart partway through the action. |
+| Is a deliberate change better? | Reproduce a specific problem, measure the outcome before and after, keep a focused test and update the affected baseline separately. |
+
+For example, replaying both park checks after the model change showed that rendering left the simulated world alone. Measuring the feet of both rigs through the same strides answered a different question about animation quality.
+
 ## Start from a seed
 
 [Island creation](../engine/island.zig) uses the game catalog and seed. The [heightfield](../engine/generation/terrain.zig) uses warped noise, a tilted mountain range, a basin and a coastal shelf. A gently sloping approach leads inland from the south shore. The four corner heights decide which cells contain water. Native region flooding separates the sea from fresh water. [Forests](../engine/generation/forest.zig) use local cover, altitude and slope to select trees and rocks. Each cell has separate random streams for placement and shape. The result is repeatable within a build. The terrain formula is independent of Godot’s FastNoiseLite implementation.
