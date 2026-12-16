@@ -10,5 +10,4 @@ Who is working on what, so two agents never edit the same files at once. Every a
 Line format: `- YYYY-MM-DD · name · item and area · files · handoff`
 
 ## Claimed
-- 2026-12-16 · Codex@cloud-6d6f · item-71 Zig park economy · `engine/{economy*,finance*,price*,building*,construction*,edit*,world_grid,main,catalog,simulation,format,command*,event*,save*,island*,view*}.zig`, `engine/{viewer,data,examples}/`, `engine/{economy,construction,edit,commands,resources,check,view}.sh`, `engine/README.md`, `docs/zig-engine.md` · `docs/handoffs/engine-economy.md`
 - 2026-12-16 · Codex@cloud-6d6f · item-72 Zig guest decision making · `engine/{visitor*,guest*,park_sim*,party*,queue*,tour*,economy*,finance*,prices,building*,construction*,edit*,routes*,main,catalog,simulation,format,command*,event*,save*,population*,entities*,island*,view*}.zig`, `engine/{viewer,examples,data}/`, `engine/{guests,visitors,economy,construction,commands,check,view}.sh`, `engine/README.md`, `docs/zig-engine.md` · `docs/handoffs/engine-visitors.md`

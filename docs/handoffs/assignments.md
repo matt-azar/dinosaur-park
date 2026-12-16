@@ -128,7 +128,7 @@ State: claimed 2026-12-16 · Codex@cloud-6d6f
 Matt requested step 8 of the standalone engine work on December 16. Complete guest decisions for a running standalone park. Include admissions, party choices, facility use, purchases, queues, satisfaction, tours, leaving and turnover. Connect navigation and finances. Exercise long runs, edits, restarts and different thread counts. Run standalone and game regression checks. Start in `engine/{visitor*,guest*,park_sim*,party*,queue*,tour*,economy*,finance*,prices,building*,construction*,edit*,routes*,main,catalog,simulation,format,command*,event*,save*,population*,entities*,island*,view*}.zig`, `engine/{viewer,examples,data}/`, `engine/{guests,visitors,economy,construction,commands,check,view}.sh`, `engine/README.md`, `docs/zig-engine.md`. Handoff in `docs/handoffs/engine-visitors.md`.
 
 ### item-71 · Zig park economy
-State: claimed 2026-12-16 · Codex@cloud-6d6f
+State: done 2026-12-16 (last work commit 16b758bf) · Codex@cloud-6d6f
 
 Matt requested step 7 of the standalone engine work on December 16. Run the park's books in Zig. Connect construction, revenue, prices, payroll, operating costs and financing to categorized transactions. Check conservation, affordability, time and save/load. Run standalone and game regression checks. Start in `engine/{economy*,finance*,price*,building*,construction*,edit*,world_grid,main,catalog,simulation,format,command*,event*,save*,island*,view*}.zig`, `engine/{viewer,data,examples}/`, `engine/{economy,construction,edit,commands,resources,check,view}.sh`, `engine/README.md`, `docs/zig-engine.md`. Handoff in `docs/handoffs/engine-economy.md`.
 
