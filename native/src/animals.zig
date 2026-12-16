@@ -2757,73 +2757,78 @@ pub const Animals = struct {
     pub fn stockRender(self: *Animals, kind: u32, eye: [3]f64, reach2: f64, alpha: f64, step: f64, out: []f32) usize {
         var n: usize = 0;
         var i: usize = 0;
-        const kd = &self.kinds[@min(kind, sp.KINDS - 1)];
         while (i < self.stock.slots) : (i += 1) {
             if (self.s_live[i] == 0) continue;
             const a = self.stockRow(i);
             if (a.kind != @as(f64, @floatFromInt(kind)) or a.has(SF.SF_GONE)) continue;
             if (!self.inView(a, eye, reach2, alpha)) continue;
             if ((n + 1) * INSTANCE > out.len) break;
-            const o = out[n * INSTANCE .. (n + 1) * INSTANCE];
+            self.stockPose(a, alpha, step, out[n * INSTANCE ..][0..INSTANCE]);
             n += 1;
-            const dead = a.has(SF.SF_DEAD);
-            const s = self.sizeOf(a);
-            const yaw = lerpAngle(a.pheading, a.heading, alpha);
-            const c = @cos(yaw) * s;
-            const sn = @sin(yaw) * s;
-            var y = lerp(a.py, a.y, alpha);
-            if (dead) {
-                // Lies on its side.
-                y += 0.16 * s;
-                o[0] = 0.0;
-                o[1] = @floatCast(-c);
-                o[2] = @floatCast(sn);
-                o[4] = @floatCast(s);
-                o[5] = 0.0;
-                o[6] = 0.0;
-                o[8] = 0.0;
-                o[9] = @floatCast(sn);
-                o[10] = @floatCast(c);
-            } else {
-                o[0] = @floatCast(c);
-                o[1] = 0.0;
-                o[2] = @floatCast(sn);
-                o[4] = 0.0;
-                o[5] = @floatCast(s);
-                o[6] = 0.0;
-                o[8] = @floatCast(-sn);
-                o[9] = 0.0;
-                o[10] = @floatCast(c);
-            }
-            o[3] = @floatCast(lerp(a.px, a.x, alpha));
-            o[7] = @floatCast(y);
-            o[11] = @floatCast(lerp(a.pz, a.z, alpha));
-            o[12] = 1.0;
-            o[13] = 1.0;
-            o[14] = 1.0;
-            o[15] = 1.0;
-            // The stride grows with its pace and the head goes down and comes
-            // up over a moment: nothing snaps.
-            var stride: f64 = 0.0;
-            if (!dead) stride = @max(clamp(a.speed / kd.run * 1.3, 0.0, 1.0), 0.35 * clamp(a.speed / (0.5 * kd.walk), 0.0, 1.0));
-            const butting = a.state == ST.ST_BUTT;
-            // Head down to graze when still, and to butt a rival on the run.
-            const lowered = a.has(SF.SF_HEAD_DOWN) and !dead and (a.speed < 0.05 or butting);
-            // AnimalControl poses the snout on the tick, including the upward
-            // toss. Leave its signed angle intact between frames.
-            const controlled = a.has(SF.SF_CONTROLLED) and !dead;
-            if (!controlled) a.head = moveToward(a.head, if (lowered) 1.0 else 0.0, step * @as(f64, if (butting) 5.0 else 2.2));
-            // Lying down (resting, wallowing) folds the legs under it over a second or two.
-            const lying = !dead and (a.state == ST.ST_REST or a.state == ST.ST_WALLOW or a.state == ST.ST_SHADE) and a.speed < 0.05;
-            a.lie = moveToward(a.lie, if (lying) 1.0 else 0.0, step * 1.2);
-            var ph = @rem(a.phase * 0.5, 1.0);
-            if (ph < 0.0) ph += 1.0;
-            o[16] = @floatCast(ph);
-            o[17] = @floatCast(stride);
-            o[18] = @floatCast(if (controlled) a.head else a.head * a.head * (3.0 - 2.0 * a.head));
-            // w: whole part the mud on it in fifteenths, fraction how far it is lying down.
-            o[19] = @floatCast(@floor(clamp(a.mud, 0.0, 1.0) * 15.0) + @min(a.lie, 0.99));
         }
         return n;
+    }
+
+    /// Fill one drawing instance, easing just the head and resting pose.
+    /// A viewer can pass a private copy of its row to keep rendering read-only.
+    pub fn stockPose(self: *const Animals, a: *Stock, alpha: f64, step: f64, o: *[INSTANCE]f32) void {
+        const kd = self.kindOf(a);
+        const dead = a.has(SF.SF_DEAD);
+        const s = self.sizeOf(a);
+        const yaw = lerpAngle(a.pheading, a.heading, alpha);
+        const c = @cos(yaw) * s;
+        const sn = @sin(yaw) * s;
+        var y = lerp(a.py, a.y, alpha);
+        if (dead) {
+            // Lies on its side.
+            y += 0.16 * s;
+            o[0] = 0.0;
+            o[1] = @floatCast(-c);
+            o[2] = @floatCast(sn);
+            o[4] = @floatCast(s);
+            o[5] = 0.0;
+            o[6] = 0.0;
+            o[8] = 0.0;
+            o[9] = @floatCast(sn);
+            o[10] = @floatCast(c);
+        } else {
+            o[0] = @floatCast(c);
+            o[1] = 0.0;
+            o[2] = @floatCast(sn);
+            o[4] = 0.0;
+            o[5] = @floatCast(s);
+            o[6] = 0.0;
+            o[8] = @floatCast(-sn);
+            o[9] = 0.0;
+            o[10] = @floatCast(c);
+        }
+        o[3] = @floatCast(lerp(a.px, a.x, alpha));
+        o[7] = @floatCast(y);
+        o[11] = @floatCast(lerp(a.pz, a.z, alpha));
+        o[12] = 1.0;
+        o[13] = 1.0;
+        o[14] = 1.0;
+        o[15] = 1.0;
+        // The stride grows with its pace and the head goes down and comes
+        // up over a moment: nothing snaps.
+        var stride: f64 = 0.0;
+        if (!dead) stride = @max(clamp(a.speed / kd.run * 1.3, 0.0, 1.0), 0.35 * clamp(a.speed / (0.5 * kd.walk), 0.0, 1.0));
+        const butting = a.state == ST.ST_BUTT;
+        // Head down to graze when still, and to butt a rival on the run.
+        const lowered = a.has(SF.SF_HEAD_DOWN) and !dead and (a.speed < 0.05 or butting);
+        // AnimalControl poses the snout on the tick, including the upward
+        // toss. Leave its signed angle intact between frames.
+        const controlled = a.has(SF.SF_CONTROLLED) and !dead;
+        if (!controlled) a.head = moveToward(a.head, if (lowered) 1.0 else 0.0, step * @as(f64, if (butting) 5.0 else 2.2));
+        // Lying down (resting, wallowing) folds the legs under it over a second or two.
+        const lying = !dead and (a.state == ST.ST_REST or a.state == ST.ST_WALLOW or a.state == ST.ST_SHADE) and a.speed < 0.05;
+        a.lie = moveToward(a.lie, if (lying) 1.0 else 0.0, step * 1.2);
+        var ph = @rem(a.phase * 0.5, 1.0);
+        if (ph < 0.0) ph += 1.0;
+        o[16] = @floatCast(ph);
+        o[17] = @floatCast(stride);
+        o[18] = @floatCast(if (controlled) a.head else a.head * a.head * (3.0 - 2.0 * a.head));
+        // w: whole part the mud on it in fifteenths, fraction how far it is lying down.
+        o[19] = @floatCast(@floor(clamp(a.mud, 0.0, 1.0) * 15.0) + @min(a.lie, 0.99));
     }
 };
