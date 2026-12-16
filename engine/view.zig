@@ -19,6 +19,9 @@ const Orbit = @import("viewer/camera.zig").Orbit;
 const sdl = gpu.sdl;
 const Allocator = std.mem.Allocator;
 const Shot = @import("viewer/shot.zig").Shot;
+const slots = @import("slots.zig");
+const files = @import("viewer/filing.zig");
+const Session = @import("viewer/session.zig").Session;
 const Mode = enum { interactive, benchmark, ui_test, check, shot, edit_test, build_test, finance_test, visitors_test, staff_test, window_test };
 
 const Options = struct {
@@ -28,6 +31,7 @@ const Options = struct {
     save: ?[]const u8 = null,
     models: ?[]const u8 = null,
     shot: Shot = .{},
+    save_exit: bool = false,
 
     fn parse(args: []const [:0]const u8) !Options {
         var opts: Options = .{ .file = undefined };
@@ -53,10 +57,17 @@ const Options = struct {
             opts.mode = .staff_test;
         } else if (std.mem.eql(u8, args[i], "--window-test")) opts.mode = .window_test;
         if (opts.mode != .interactive) i += 1;
-        if (i >= args.len or std.mem.startsWith(u8, args[i], "--")) return error.InvalidArguments;
+        if (i >= args.len or (std.mem.startsWith(u8, args[i], "--") and !(opts.mode == .interactive and std.mem.eql(u8, args[i], "--continue")))) return error.InvalidArguments;
         opts.file = args[i];
         i += 1;
-        while (i + 1 < args.len) : (i += 2) {
+        while (i < args.len) {
+            if (opts.mode == .interactive and std.mem.eql(u8, args[i], "--save-on-exit")) {
+                opts.save_exit = true;
+                i += 1;
+                continue;
+            }
+            if (i + 1 >= args.len) return error.InvalidArguments;
+            defer i += 2;
             if (std.mem.eql(u8, args[i], "--threads")) {
                 opts.threads = std.fmt.parseInt(usize, args[i + 1], 10) catch return error.InvalidArguments;
                 if (opts.threads == 0 or opts.threads > park.jobs.MOST) return error.InvalidThreadCount;
@@ -75,6 +86,9 @@ const Options = struct {
 
 const Scene = struct {
     world: *sim.Simulation,
+    session: *Session,
+    window: ?*sdl.SDL_Window,
+    just_loaded: bool = false,
     ui: hud.Ui = .{},
     io: std.Io,
     profile: ?std.Io.Dir = null,
@@ -422,16 +436,6 @@ const Scene = struct {
         };
     }
 
-    fn saveVisit(self: *Scene, automatic: bool) !void {
-        const dir = self.profile orelse return error.ProfileUnavailable;
-        const bytes = try self.world.checkpoint(self.mesh.allocator);
-        defer self.mesh.allocator.free(bytes);
-        var buf: [88]u8 = undefined;
-        const path = try std.fmt.bufPrint(&buf, "{d}-{s}.save", .{ std.Io.Timestamp.now(self.io, .real).toMilliseconds(), if (automatic) @as([]const u8, "auto") else "quick" });
-        try @import("save.zig").create(dir, self.io, path, bytes);
-        self.ui.message(if (automatic) "Park autosaved" else "Park saved");
-    }
-
     fn targets(self: *Scene) [3]f32 {
         return self.cursor orelse self.orbit.target;
     }
@@ -464,6 +468,7 @@ const Scene = struct {
         const w = self.world;
         const settings = &ui.settings;
         switch (a) {
+            .file => |action| files.act(self, action) catch |err| files.report(self, err),
             .menu => {
                 ui.menu = .game;
                 ui.scroll = 0;
@@ -475,9 +480,7 @@ const Scene = struct {
                 ui.rebinding = null;
             },
             .quit => return false,
-            .quicksave => self.saveVisit(false) catch {
-                ui.message("Could not save this park.");
-            },
+            .quicksave => files.save(self, .quick, null, "") catch |err| files.report(self, err),
             .close => self.dismiss(),
             .rebind => |i| ui.rebinding = i,
             .reset => {
@@ -592,6 +595,20 @@ const Scene = struct {
                 self.persist();
             }
             ui.rebinding = null;
+            return true;
+        }
+        if (physical == sdl.SDLK_F9) {
+            files.quickLoad(self) catch |err| files.report(self, err);
+            return true;
+        }
+        const b = &ui.browser;
+        if (b.mode != .closed) {
+            if (physical == sdl.SDLK_ESCAPE) {
+                if (b.armed != null) b.armed = null else files.close(self);
+            } else if (b.mode == .save) {
+                if (physical == sdl.SDLK_BACKSPACE) files.backspace(b);
+                if (physical == sdl.SDLK_RETURN or physical == sdl.SDLK_KP_ENTER) return self.activate(.{ .file = .create });
+            }
             return true;
         }
         if (physical == sdl.SDLK_F5) return self.activate(.quicksave);
@@ -719,15 +736,28 @@ const Scene = struct {
     fn events(self: *Scene, window: *sdl.SDL_Window, seconds: f32) !bool {
         const ui = &self.ui;
         ui.remaining -= seconds;
+        if (ui.browser.mode == .save) {
+            if (!sdl.SDL_TextInputActive(window)) _ = sdl.SDL_StartTextInput(window);
+        } else if (sdl.SDL_TextInputActive(window)) _ = sdl.SDL_StopTextInput(window);
         var ev: sdl.SDL_Event = undefined;
         while (sdl.SDL_PollEvent(&ev)) {
             switch (ev.type) {
                 sdl.SDL_EVENT_QUIT, sdl.SDL_EVENT_WINDOW_CLOSE_REQUESTED => return false,
-                sdl.SDL_EVENT_KEY_DOWN => if (!ev.key.repeat and !try self.keyboard(ev.key.key)) return false,
+                sdl.SDL_EVENT_KEY_DOWN => if ((!ev.key.repeat or (ui.browser.mode == .save and ev.key.key == sdl.SDLK_BACKSPACE)) and !try self.keyboard(ev.key.key)) return false,
+                sdl.SDL_EVENT_TEXT_INPUT => if (ev.text.text != null) files.typeName(&ui.browser, std.mem.span(ev.text.text)),
+                sdl.SDL_EVENT_DROP_FILE => if (ev.drop.data != null) {
+                    files.importSave(self, std.mem.span(ev.drop.data)) catch |err| files.report(self, err);
+                },
+                sdl.SDL_EVENT_USER => if (ev.user.data1) |path| {
+                    defer sdl.SDL_free(path);
+                    files.importSave(self, std.mem.span(@as([*:0]const u8, @ptrCast(path)))) catch |err| files.report(self, err);
+                } else ui.message("Drop a .save file here to import it."),
                 sdl.SDL_EVENT_MOUSE_WHEEL => {
                     const y = ev.wheel.y * @as(f32, if (ev.wheel.direction == sdl.SDL_MOUSEWHEEL_FLIPPED) -1 else 1);
                     const by: i32 = if (y > 0) -1 else 1;
-                    if (ui.menu == .controls or (ui.menu == null and ui.panel == .journal and self.underMouse() != null)) {
+                    if (ui.browser.mode != .closed) {
+                        files.act(self, if (y > 0) .previous else .next) catch |err| files.report(self, err);
+                    } else if (ui.menu == .controls or (ui.menu == null and ui.panel == .journal and self.underMouse() != null)) {
                         ui.rebinding = null;
                         ui.scrollBy(by);
                     } else if (ui.menu == null and self.finances == null) {
@@ -769,7 +799,7 @@ const Scene = struct {
                 else => {},
             }
         }
-        if (self.finances != null or ui.menu != null) return true;
+        if (self.finances != null or ui.menu != null or self.just_loaded) return true;
         const dx = signed(self.held(sdl.SDLK_D) or self.held(sdl.SDLK_RIGHT), self.held(sdl.SDLK_A) or self.held(sdl.SDLK_LEFT));
         const dz = signed(self.held(sdl.SDLK_S) or self.held(sdl.SDLK_DOWN), self.held(sdl.SDLK_W) or self.held(sdl.SDLK_UP));
         self.move(dx * seconds * 0.68, dz * seconds * 0.68);
@@ -866,13 +896,14 @@ const Scene = struct {
             const elapsed = now - previous;
             previous = now;
             if (!try self.events(window, @min(0.1, @as(f32, @floatFromInt(elapsed)) * 1e-9))) break;
-            if (self.ui.menu == null) {
+            if (self.just_loaded) {
+                previous = sdl.SDL_GetTicksNS();
+                self.just_loaded = false;
+            } else if (self.ui.menu == null) {
                 const day = if (self.world.catalog) |*cat| @import("economy.zig").dayTicks(cat.data()) else 7200;
                 const before = self.world.time.tick;
                 try self.world.frame(if (mode == .window_test) sim.frameDuration(frames, 30) else elapsed);
-                if (mode == .interactive and self.ui.settings.autosave and before / day != self.world.time.tick / day) self.saveVisit(true) catch {
-                    self.ui.message("Could not autosave this park.");
-                };
+                if (mode == .interactive and self.ui.settings.autosave and before / day != self.world.time.tick / day) files.save(self, .auto, null, "") catch |err| files.report(self, err);
             }
             var w: c_int = 0;
             var h: c_int = 0;
@@ -1211,6 +1242,17 @@ const Scene = struct {
         shot.apply(&self.orbit);
         const pixels = try alloc.alloc(u8, @as(usize, self.width) * self.height * 4);
         defer alloc.free(pixels);
+        var folder: [60]u8 = undefined;
+        const unique = try std.fmt.bufPrint(&folder, ".park-test-{x}", .{std.Io.Timestamp.now(self.io, .real).toNanoseconds()});
+        const cwd = std.Io.Dir.cwd();
+        try cwd.createDir(self.io, unique, .default_dir);
+        defer cwd.deleteTree(self.io, unique) catch {};
+        self.profile = try cwd.openDir(self.io, unique, .{ .iterate = true });
+        defer {
+            self.profile.?.close(self.io);
+            self.profile = null;
+        }
+        self.ui.browser.park = 1;
         const Step = struct { action: hud.Action, name: []const u8 = "" };
         const steps = [_]Step{
             .{ .action = .block, .name = "park" },                 .{ .action = .jump },                               .{ .action = .build, .name = "build" },
@@ -1220,10 +1262,29 @@ const Scene = struct {
             .{ .action = .{ .key = 'j' }, .name = "staff" },       .{ .action = .close },                              .{ .action = .{ .key = 'f' }, .name = "finance" },
             .{ .action = .close },                                 .{ .action = .menu, .name = "pause" },              .{ .action = .{ .page = .controls }, .name = "keys" },
             .{ .action = .{ .rebind = 0 } },                       .{ .action = .reset },                              .{ .action = .{ .page = .settings } },
-            .{ .action = .{ .scale = 1.15 }, .name = "settings" }, .{ .action = .close },
+            .{ .action = .{ .scale = 1.15 }, .name = "settings" }, .{ .action = .{ .page = .game } },                  .{ .action = .{ .file = .save_as }, .name = "save" },
+            .{ .action = .{ .file = .create } },                   .{ .action = .quicksave },                          .{ .action = .{ .file = .open }, .name = "load" },
+            .{ .action = .{ .file = .{ .export_save = 1 } } },     .{ .action = .{ .file = .back } },                  .{ .action = .close },
         };
         for (steps) |step| {
             if (step.action != .block) try self.pressButton(step.action);
+            if (step.action == .file and step.action.file == .save_as) {
+                files.typeName(&self.ui.browser, "Fern Bayé");
+                files.backspace(&self.ui.browser);
+            }
+            if (step.action == .file and step.action.file == .open) {
+                const b = &self.ui.browser;
+                if (b.rows.len != 2 or !std.mem.eql(u8, b.rows[1].name(), "Fern Bay")) return error.SaveFailed;
+            }
+            if (step.action == .file and step.action.file == .export_save) {
+                const dir = try self.profile.?.openDir(self.io, "exports", .{ .iterate = true });
+                defer dir.close(self.io);
+                var it = dir.iterate();
+                const file = try it.next(self.io) orelse return error.ExportFailed;
+                var path: [256]u8 = undefined;
+                try files.importSave(self, try std.fmt.bufPrint(&path, "{s}/exports/{s}", .{ unique, file.name }));
+                if (self.ui.browser.rows.len != 3) return error.ImportFailed;
+            }
             if (step.action == .rebind) {
                 _ = try self.keyboard(sdl.SDLK_Z);
                 if (self.ui.settings.canonical(sdl.SDLK_Z) != sdl.SDLK_SPACE) return error.RemapFailed;
@@ -1242,6 +1303,13 @@ const Scene = struct {
         }
         const after = try self.world.digest(alloc);
         if (!std.mem.eql(u8, &before, &after)) return error.DrawingChangedSimulation;
+        try self.world.step();
+        _ = try self.keyboard(sdl.SDLK_F9);
+        if (self.ui.browser.armed == null) return error.MissingConfirmation;
+        _ = try self.keyboard(sdl.SDLK_F9);
+        try self.draw(true);
+        const restored = try self.world.digest(alloc);
+        if (self.ui.browser.current == 0 or !std.mem.eql(u8, &before, &restored)) return error.QuickLoadFailed;
         std.debug.print("PASS interface {d} steps at {d}x{d}\n", .{ steps.len, self.width, self.height });
     }
 
@@ -1309,17 +1377,60 @@ fn distinct(pixels: []const u8) usize {
     return colors.count();
 }
 
+fn startSession(init: std.process.Init, path: []const u8, profile: ?std.Io.Dir, identity: *@import("viewer/browser.zig").Browser, skipped: *bool) !Session {
+    const should_resume = std.mem.eql(u8, path, "--continue");
+    if (profile) |dir| {
+        const store = slots.Store{ .io = init.io, .alloc = init.gpa, .dir = dir };
+        if (should_resume) {
+            const rows = try store.list();
+            defer init.gpa.free(rows);
+            for (rows) |row| {
+                const bytes = store.read(row) catch {
+                    skipped.* = true;
+                    continue;
+                };
+                const candidate = Session.init(init.gpa, bytes) catch {
+                    init.gpa.free(bytes);
+                    park.world.shutdown();
+                    skipped.* = true;
+                    continue;
+                };
+                identity.park = row.park;
+                for (rows) |parent| {
+                    if (!parent.damaged and parent.kind == .manual and parent.id == row.current and parent.park == row.park) {
+                        identity.select(&parent);
+                        break;
+                    }
+                }
+                return candidate;
+            }
+            return error.NoUsableSaves;
+        }
+        identity.park = store.newId();
+    } else if (should_resume) return error.ProfileUnavailable;
+    const bytes = try std.Io.Dir.cwd().readFileAlloc(init.io, path, init.gpa, .limited(format.max_bytes));
+    errdefer init.gpa.free(bytes);
+    return Session.init(init.gpa, bytes);
+}
+
 fn run(init: std.process.Init) !void {
     const opts = try Options.parse(try init.minimal.args.toSlice(init.arena.allocator()));
-    const input = try std.Io.Dir.cwd().readFileAlloc(init.io, opts.file, init.gpa, .limited(format.max_bytes));
-    defer init.gpa.free(input);
-    const capture = try format.Capture.parse(input);
-    if (capture.kind == .legacy) return error.CaptureRequired;
+    var profile: ?std.Io.Dir = null;
+    if (opts.mode == .interactive) {
+        const folder = init.environ_map.get("PARK_PROFILE") orelse blk: {
+            const base = init.environ_map.get("XDG_DATA_HOME") orelse try std.fmt.allocPrint(init.arena.allocator(), "{s}/.local/share", .{init.environ_map.get("HOME") orelse "."});
+            break :blk try std.fmt.allocPrint(init.arena.allocator(), "{s}/dinosaur-park-zig", .{base});
+        };
+        profile = std.Io.Dir.cwd().createDirPathOpen(init.io, folder, .{ .open_options = .{ .iterate = true } }) catch null;
+    }
+    defer if (profile) |dir| dir.close(init.io);
     defer park.world.shutdown();
-    try sim.loadMap(capture, init.gpa);
+    var identity: @import("viewer/browser.zig").Browser = .{};
+    var skipped = false;
+    var session = try startSession(init, opts.file, profile, &identity, &skipped);
+    defer session.deinit();
     try park.jobs.start(init.io, opts.threads);
-    var world = try sim.Simulation.init(capture, init.gpa);
-    defer world.deinit();
+    const world = &session.world;
     for (0..opts.shot.ticks) |_| try world.step();
     if (!sdl.SDL_Init(sdl.SDL_INIT_VIDEO)) return error.VideoFailed;
     defer sdl.SDL_Quit();
@@ -1347,20 +1458,13 @@ fn run(init: std.process.Init) !void {
     defer if (models) |lib| lib.deinit();
     const m = &park.world.get().map;
     const extent: f32 = @floatCast(m.cellSize() * @as(f64, @floatFromInt(m.n)));
-    var profile: ?std.Io.Dir = null;
-    if (opts.mode == .interactive) {
-        const folder = init.environ_map.get("PARK_PROFILE") orelse blk: {
-            const base = init.environ_map.get("XDG_DATA_HOME") orelse try std.fmt.allocPrint(init.arena.allocator(), "{s}/.local/share", .{init.environ_map.get("HOME") orelse "."});
-            break :blk try std.fmt.allocPrint(init.arena.allocator(), "{s}/dinosaur-park-zig", .{base});
-        };
-        profile = std.Io.Dir.cwd().createDirPathOpen(init.io, folder, .{}) catch null;
-    }
-    defer if (profile) |dir| dir.close(init.io);
     var scene = Scene{
         .io = init.io,
         .profile = profile,
-        .world = &world,
-        .orbit = Orbit.home(&world, extent),
+        .world = world,
+        .session = &session,
+        .window = window,
+        .orbit = Orbit.home(world, extent),
         .mesh = Mesh.init(init.gpa),
         .renderer = &renderer,
         .models = models,
@@ -1368,6 +1472,9 @@ fn run(init: std.process.Init) !void {
         .height = height,
     };
     defer scene.mesh.deinit();
+    defer files.close(&scene);
+    scene.ui.browser = identity;
+    if (skipped) scene.ui.message("Skipped a damaged save. Loaded an earlier park.");
     if (profile) |dir| {
         scene.ui.settings = @import("viewer/preferences.zig").Preferences.load(init.io, dir) catch blk: {
             scene.ui.message("Could not read preferences. Using defaults.");
@@ -1376,7 +1483,23 @@ fn run(init: std.process.Init) !void {
     } else if (opts.mode == .interactive) scene.ui.message("Profile unavailable. Saving disabled.");
     try scene.load();
     switch (opts.mode) {
-        .interactive, .window_test => try scene.play(window.?, opts.mode),
+        .interactive, .window_test => {
+            var retry = false;
+            while (true) {
+                try scene.play(window.?, opts.mode);
+                if (!opts.save_exit) break;
+                files.save(&scene, .exit, null, "") catch |err| {
+                    if (retry) break;
+                    retry = true;
+                    files.report(&scene, err);
+                    scene.ui.message("Save failed. Quit again to leave unsaved.");
+                    scene.ui.menu = .game;
+                    scene.overlay = true;
+                    continue;
+                };
+                break;
+            }
+        },
         .benchmark => try scene.benchmark(window.?),
         .check => try scene.check(init.gpa),
         .ui_test => try scene.uiTest(init.gpa, opts.shot),
@@ -1394,7 +1517,7 @@ pub fn main(init: std.process.Init) u8 {
     run(init) catch |err| {
         std.debug.print("park-view: {s}\n", .{@errorName(err)});
         if (err == error.InvalidArguments)
-            std.debug.print("park-view [--benchmark | --ui-test | --shot | --check | --edit-test | --build-test | --finance-test | --visitors-test | --staff-test | --window-test] FILE [--threads N] [--save NEW_FILE] [--models PACK|none]\n  --shot requires --output NEW.png [--camera X,Y,Z,DIST,YAW,PITCH] [--ticks N] [--size WxH] [--frames N]\n", .{});
+            std.debug.print("park-view [--benchmark | --ui-test | --shot | --check | --edit-test | --build-test | --finance-test | --visitors-test | --staff-test | --window-test] FILE|--continue [--save-on-exit] [--threads N] [--save NEW_FILE] [--models PACK|none]\n  --shot requires --output NEW.png [--camera X,Y,Z,DIST,YAW,PITCH] [--ticks N] [--size WxH] [--frames N]\n", .{});
         if (err == error.VideoFailed or err == error.WindowFailed) std.debug.print("{s}\n", .{sdl.SDL_GetError()});
         return 1;
     };

@@ -1,0 +1,215 @@
+//! Player-facing save actions. Keep a stable list while a confirmation is
+//! pending. The store checks the identity again before touching the file.
+const std = @import("std");
+const slots = @import("../slots.zig");
+const browser = @import("browser.zig");
+const Action = browser.Action;
+const Session = @import("session.zig").Session;
+const sdl = @import("gpu.zig").sdl;
+const Orbit = @import("camera.zig").Orbit;
+
+fn getStore(scene: anytype) !slots.Store {
+    return .{ .alloc = scene.mesh.allocator, .io = scene.io, .dir = scene.profile orelse return error.ProfileUnavailable };
+}
+
+pub fn close(scene: anytype) void {
+    const b = &scene.ui.browser;
+    scene.mesh.allocator.free(b.rows);
+    b.* = .{ .park = b.park, .current = b.current, .title = b.title, .title_len = b.title_len };
+    scene.ui.used = 0;
+}
+
+fn refresh(scene: anytype) !void {
+    const store = try getStore(scene);
+    const b = &scene.ui.browser;
+    const rows = try store.list();
+    store.alloc.free(b.rows);
+    b.rows = rows;
+    b.first = @min(b.first, ((rows.len -| 1) / browser.page_size) * browser.page_size);
+    b.armed = null;
+    scene.ui.used = 0;
+}
+
+fn manual(b: *const browser.Browser, rows: []const slots.Info) ?*const slots.Info {
+    if (b.current == 0) return null;
+    for (rows) |*row| {
+        if (!row.damaged and row.kind == .manual and row.park == b.park and row.id == b.current) return row;
+    }
+    return null;
+}
+
+pub fn save(scene: anytype, kind: slots.Kind, replace: ?slots.Info, name: []const u8) !void {
+    const store = try getStore(scene);
+    const b = &scene.ui.browser;
+    const bytes = try scene.world.checkpoint(store.alloc);
+    defer store.alloc.free(bytes);
+    const row = try store.put(b.park, b.current, kind, replace, name, scene.session.summary(), bytes);
+    if (kind == .manual) b.select(&row) else if (row.current == 0) b.select(null);
+    if (b.mode != .closed) close(scene);
+    scene.ui.message(switch (kind) {
+        .auto => "Park autosaved",
+        .quick => "Quick save complete",
+        .manual, .exit => "Park saved",
+    });
+}
+
+fn load(scene: anytype, row: slots.Info) !void {
+    try scene.session.load(try getStore(scene), row);
+    const b = &scene.ui.browser;
+    b.park = row.park;
+    b.current = row.current;
+    b.select(manual(b, b.rows));
+    close(scene);
+    // Nothing owned by the old simulation (including text in journal events)
+    // may be used after switching parks. Keep device preferences and GPU art.
+    scene.ui = .{ .browser = b.*, .settings = scene.ui.settings };
+    scene.editor = .{};
+    scene.cursor = null;
+    scene.tools = null;
+    scene.finances = null;
+    scene.inspector = null;
+    scene.roster = null;
+    scene.graph_version = null;
+    if (scene.models) |models| {
+        models.herd.clearRetainingCapacity();
+        models.crowd.clearRetainingCapacity();
+        models.stock.clearRetainingCapacity();
+    }
+    const map = &@import("park").world.get().map;
+    scene.orbit = Orbit.home(scene.world, @floatCast(map.cellSize() * @as(f64, @floatFromInt(map.n))));
+    scene.just_loaded = true;
+    scene.ui.message("Park loaded");
+}
+
+pub fn quickLoad(scene: anytype) !void {
+    const b = &scene.ui.browser;
+    if (b.mode == .open) {
+        if (b.armed) |a| {
+            if (a == .load and b.rows[a.load].kind == .quick and b.rows[a.load].park == b.park)
+                return act(scene, a);
+        }
+    }
+    try act(scene, .open);
+    for (b.rows, 0..) |row, i| {
+        if (row.kind == .quick and row.park == b.park and !row.damaged) {
+            b.first = i / browser.page_size * browser.page_size;
+            b.armed = .{ .load = i };
+            scene.ui.message("Press F9 again to load the quick save.");
+            return;
+        }
+    }
+    scene.ui.message("No quick save for this park yet.");
+}
+
+pub fn act(scene: anytype, action: Action) !void {
+    const b = &scene.ui.browser;
+    const armed = b.armed;
+    b.armed = null;
+    scene.ui.used = 0;
+    switch (action) {
+        .back => return close(scene),
+        .next => if (b.first + browser.page_size < b.rows.len) {
+            b.first += browser.page_size;
+        },
+        .previous => b.first -|= browser.page_size,
+        .save_as, .open, .save => {
+            if (action == .save and b.current == 0)
+                return save(scene, .manual, null, "My park");
+            try refresh(scene);
+            if (action == .save) {
+                if (manual(b, b.rows)) |row| return save(scene, .manual, row.*, row.name());
+                b.select(null);
+                scene.ui.message("Original save unavailable. Choose a new name.");
+            }
+            b.mode = if (action == .open) .open else .save;
+            b.first = 0;
+            b.len = 0;
+            scene.ui.menu = .game;
+            scene.overlay = true;
+        },
+        .create => {
+            const name = std.mem.trim(u8, b.buffer[0..b.len], " ");
+            if (name.len == 0) return scene.ui.message("Enter a name for your park.");
+            try save(scene, .manual, null, name);
+        },
+        .delete, .load, .overwrite, .export_save => |i| {
+            if (i >= b.rows.len) return error.UnknownSlot;
+            const row = b.rows[i];
+            if (action != .export_save and (armed == null or !std.meta.eql(action, armed.?))) {
+                b.armed = action;
+                return;
+            }
+            const store = try getStore(scene);
+            switch (action) {
+                .load => try load(scene, row),
+                .delete => {
+                    try store.delete(row);
+                    if (b.current == row.id) b.select(null);
+                    try refresh(scene);
+                    scene.ui.message("Save deleted");
+                },
+                .overwrite => try save(scene, .manual, row, row.name()),
+                .export_save => {
+                    try Session.exportSave(store, row);
+                    scene.ui.message("Saved a copy in the exports folder.");
+                },
+                else => unreachable,
+            }
+        },
+        .import_save => sdl.SDL_ShowOpenFileDialog(chosen, null, scene.window, &filters, 1, null, false),
+    }
+}
+
+pub fn importSave(scene: anytype, path: []const u8) !void {
+    if (scene.ui.browser.mode != .open) return;
+    _ = try Session.importSave(try getStore(scene), path);
+    try refresh(scene);
+    scene.ui.browser.first = 0;
+    scene.ui.message("Park imported. Choose Load to visit.");
+}
+
+pub fn report(scene: anytype, err: anyerror) void {
+    scene.ui.browser.armed = null;
+    std.log.warn("save browser: {s}", .{@errorName(err)});
+    scene.ui.message(switch (err) {
+        error.ProfileUnavailable => "Profile unavailable. Check folder permissions.",
+        error.NoSpaceLeft => "The drive is full. Save failed.",
+        error.AccessDenied => "Cannot access this file.",
+        error.NotASave, error.UnknownParkVersion => "Choose a Zig park .save file.",
+        error.StaleSlot => "Save changed. Reopen the list.",
+        error.CorruptPark, error.DamagedSlot => "Damaged save. Your park is unchanged.",
+        error.FileNotFound => "File missing. Reopen the list.",
+        else => "Could not use this save. Check the file.",
+    });
+}
+
+pub fn typeName(b: *browser.Browser, text: []const u8) void {
+    if (b.mode != .save) return;
+    b.armed = null;
+    const view = std.unicode.Utf8View.init(text) catch return;
+    var chars = view.iterator();
+    while (chars.nextCodepointSlice()) |bytes| {
+        if (bytes[0] < 32 or bytes[0] == 127) continue;
+        if (b.len + bytes.len > b.buffer.len) break;
+        @memcpy(b.buffer[b.len..][0..bytes.len], bytes);
+        b.len += bytes.len;
+    }
+}
+
+pub fn backspace(b: *browser.Browser) void {
+    b.armed = null;
+    if (b.len == 0) return;
+    b.len -= 1;
+    while (b.len > 0 and b.buffer[b.len] & 0xc0 == 0x80) b.len -= 1;
+}
+
+// SDL may call back on a worker thread. Keep the dialog data alive until
+// the event loop takes ownership and never touch the live world here.
+const filters = [_]sdl.SDL_DialogFileFilter{.{ .name = "Dinosaur Park", .pattern = "save" }};
+fn chosen(_: ?*anyopaque, paths: [*c]const [*c]const u8, _: c_int) callconv(.c) void {
+    if (paths != null and paths[0] == null) return;
+    var ev = std.mem.zeroes(sdl.SDL_Event);
+    ev.user.type = sdl.SDL_EVENT_USER;
+    ev.user.data1 = if (paths == null) null else sdl.SDL_strdup(paths[0]);
+    if (!sdl.SDL_PushEvent(&ev)) sdl.SDL_free(ev.user.data1);
+}
