@@ -15,3 +15,4 @@ Line format: `- YYYY-MM-DD · name · item and area · files · handoff`
 - 2026-12-16 · Codex@dellpc · item-90 research and paid park progression · engine/{research*,examples/research.json,viewer/paleo*,viewer/development*} · docs/handoffs/engine-research.md
 - 2026-12-16 · Codex@dellpc · item-91 services and transport · engine/{staff*,vehicle*,operation*,bus*,dispatch*,tour*,services*}.zig · docs/handoffs/engine-services.md
 - 2026-12-16 · Codex@dellpc · item-92 wildlife and stock · engine/{behavior*,hunting*,stock*,wild*,herd*,dino*,population*,hatch*,ecology*,nest*,animal*,fish*,breeding*}.zig · docs/handoffs/engine-wildlife.md
+- 2026-12-16 · Codex@dellpc · item-93 live advice and manager questions · engine/{adviser*,advisor*,questions*,dave*,paula*,viewer/advice*,viewer/counsel*}.zig · docs/handoffs/engine-advice.md

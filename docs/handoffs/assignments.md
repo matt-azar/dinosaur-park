@@ -254,7 +254,7 @@ Suits: Codex
 Goal: the owner in the engine as `docs/concepts/owner.md` describes: walk mode in first and third person, talking to people, swimming, viewing decks and stairs, driving, the helicopter (flying and its gun), the measure tool, and the animated owner model.
 
 ### item-93 · engine: Dave and Paula
-State: waiting on item-78, item-89, item-90
+State: claimed 2026-12-16 · Codex@dellpc
 
 Port the classifier, live queries and adviser actions from scripts/dave*, manager and paleontologist. Use the documented question set and check one dismissal and one accepted recommendation survive reload. Record in engine-advice.md. See [the feature inventory](../engine-parity.md).
 
