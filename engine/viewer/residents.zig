@@ -629,7 +629,7 @@ fn heading(e: anytype) f32 {
     return if (axis > 0) pi * 0.5 else 0;
 }
 
-/// Generated workers and drivers report metres per second for the previous
+/// Generated workers and drivers report meters per second for the previous
 /// simulation step. Reconstruct that step instead of extrapolating into the
 /// next one. A captured registry has no previous staff pose.
 pub fn dutyPosition(e: *const Entity, alpha: f64) Vec {

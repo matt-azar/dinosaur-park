@@ -1,4 +1,4 @@
-//! Paths are held by the traveller. A graph search may be reused or
+//! Paths are held by the traveler. A graph search may be reused or
 //! replaced on the next decision. Save the unrounded current position in
 //! the entity and the remaining ordered cell IDs here.
 const std = @import("std");

@@ -48,8 +48,8 @@ pub fn weather(camera: *@import("types.zig").Camera, state: @import("../weather.
     // Rain veils the far hills. Keep the orbit target inside the clear zone.
     camera.fog_end = std.math.lerp(camera.fog_end, camera.fog_start, 0.12 * state.cloud + 0.55 * state.rain);
     const overcast = Vec{ 0.77, 0.80, 0.84 };
-    for (&camera.sky, overcast) |*v, grey| {
-        v.* = std.math.lerp(v.*, grey * (0.57 + 0.43 * daylight - 0.22 * state.rain), state.cloud);
+    for (&camera.sky, overcast) |*v, gray| {
+        v.* = std.math.lerp(v.*, gray * (0.57 + 0.43 * daylight - 0.22 * state.rain), state.cloud);
     }
 }
 

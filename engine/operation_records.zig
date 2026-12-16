@@ -48,7 +48,7 @@ pub const Assignment = struct {
     order: u32 = 0,
 };
 
-/// A dispatch request keeps its target until completed, cancelled, or
+/// A dispatch request keeps its target until completed, canceled, or
 /// expired. Ordinary patrols and sweeps do not need a persistent request.
 pub const Order = struct {
     id: u32,
