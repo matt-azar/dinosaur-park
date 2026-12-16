@@ -1,5 +1,6 @@
 //! CPU checks for the optional viewer. The SDL module belongs to view.zig only.
 test {
+    _ = @import("slot_test.zig");
     _ = @import("viewer/mesh.zig");
     _ = @import("viewer/minimap.zig");
     _ = @import("viewer/preferences.zig");
