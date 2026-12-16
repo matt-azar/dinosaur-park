@@ -25,3 +25,5 @@ Codex@dellpc · 2026-12-15 · Completed work awaiting review. Each range selects
 | grok-30 | Reserve stepping | `5f3d5683^..5f3d5683` | Decision cadence, movement lease, owner distance and preset parity. |
 | grok-30 | Open bugs | `fcafe6eb^..fcafe6eb`, `5f3d5683^..5f3d5683`, `fea5cdd0^..fea5cdd0`, `50364462^..50364462` | Shared summary of feeder, schedule and vehicle rows. Review each diff once. |
 | item-26 / item-37 | Vehicles driving through people and buildings | `fea5cdd0^..fea5cdd0`, `50364462^..50364462`, `c37cd8c0^..c37cd8c0`, `2ae41773^..2ae41773` | Stopping, parking, off-road weights, camera clearance, GuestKernel 6 traffic grid and wait reset. Walls remain in item-36. |
+| Brachiosaurus feeding / item-40 precursor | Dinosaurs starving and going thirsty beside a fence | `b5d6ac2^..b5d6ac2` | Mouth reach across obstacles, rejected goals and swim timeout. |
+| grok-15 / grok-26 | Dinosaurs stuck on fences | `f6632e9^..f6632e9`, `8e09483^..8e09483`, `1b1dd6d^..1b1dd6d` | AnimalKernel 10–11, fence headway, bank exclusions, ranger treatment and outstanding showcase holds. |
