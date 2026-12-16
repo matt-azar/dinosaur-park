@@ -4,7 +4,7 @@ Status: open
 
 ## Done
 
-Codex@cloud-6d6f claimed item-66 in `6b96faef`. Subagent catalog_export implemented the offline exporter, the checked-in tables and drift tests.
+Codex@cloud-6d6f claimed item-66 in `6b96faef`. `e5ab671c` adds the offline exporter, checked-in tables and drift tests from subagent catalog_export. Subagent research implemented validation of dig sites, studies, development, objectives and rules.
 
 ## Measured
 
@@ -16,7 +16,7 @@ The exporter accepts only recognized constant expressions. It preserves the rese
 
 ## Tests
 
-The six exporter tests and `python3 -B engine/data/export.py --check` passed.
+The six exporter tests and `python3 -B engine/data/export.py --check` passed. All five research tests passed, including the real tables and an unreachable cycle through a locked dig site.
 
 ## Left
 
