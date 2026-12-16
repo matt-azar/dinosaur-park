@@ -16,7 +16,7 @@ The after measurements, and the push that marks this done, are not in yet.
 
 ## Measured
 
-The nine runs in the first table, and the scratch run, loaded the showcase from before `5dfdd921` (four-cell roads and the entrance overpass). They show the old hammer. The deciding pair is the current showcase, old formula below, new formula still running.
+The nine runs in the first table, and the scratch run, loaded the showcase from before `5dfdd921` (four-cell roads and the entrance overpass). They show the old hammer. The deciding pair is the current showcase: old formula in the second table, new formula in the third.
 
 Showcase is `assets/parks/showcase.json`, already on day 13. `--fee` applies at frame 5, so day 13 is partial. A `DAY N` line is the dawn of day N: `profit` is day N−1, and guests that day are the rise in `visitors_total` to the next dawn. `FIN N` is that day's ticket income. The last `DAY` line is the `--ticks` snapshot, still on that day. Rating is the live `Game.rating`. Thoughts are the share of recent leavers. Old formula, `--speed=4 --simtest=1 --ticks=21600 --fin --feedback`, three seeds.
 
@@ -52,6 +52,35 @@ Current showcase (after `5dfdd921`), same commands, old formula. This is the bef
 
 On this park, twice the ticket still about halves the crowd and drops the dawn-of-day-15 rating by 1.0 to 1.9 stars. Three times leaves about a sixth of the crowd and ends about 0.5 to 1.1 stars down. The end rating sometimes climbs back as the window turns over. The value part goes from about +0.08 to about −0.06 at twice the ticket and about −0.18 at three times.
 
+Same park, new formula (`a3e6816a`).
+
+| Seed | Fee | Day 14 guests | Day 15 guests | Day 16 so far | Rating | Tickets day 14 | Tickets day 15 | "Too expensive" at end | Value part at end |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 11 | 300 | 361 | 289 | 221 | 4.79 / 4.57 / 4.53 | 90075 | 71400 | 2% | +0.089 |
+| 11 | 600 | 179 | 190 | 154 | 3.75 / 4.41 / 4.46 | 88500 | 94800 | 4% | +0.090 |
+| 11 | 900 | 54 | 58 | 50 | 3.97 / 4.64 / 4.44 | 40500 | 45450 | 63% | +0.050 |
+| 22 | 300 | 335 | 286 | 244 | 4.41 / 4.43 / 4.32 | 83700 | 72675 | 4% | +0.090 |
+| 22 | 600 | 177 | 188 | 160 | 3.75 / 4.21 / 4.54 | 89250 | 92100 | 7% | +0.092 |
+| 22 | 900 | 54 | 54 | 45 | 3.89 / 3.72 / 4.07 | 40050 | 39600 | 61% | +0.033 |
+| 33 | 300 | 339 | 293 | 199 | 4.66 / 4.49 / 4.54 | 83850 | 73650 | 1% | +0.089 |
+| 33 | 600 | 172 | 190 | 158 | 3.87 / 4.43 / 4.59 | 84900 | 95100 | 8% | +0.088 |
+| 33 | 900 | 55 | 56 | 49 | 3.81 / 4.49 / 4.51 | 40950 | 41625 | 46% | +0.041 |
+
+Guests are still clearly fewer: about half at twice the ticket, about a sixth at three times. Ticket income at twice the price stays near the default or higher. At three times it is about half.
+
+The settled rating (end of the run, and usually the dawn of day 16) stays within a few tenths of that seed's default-price rating. The worst end gap is seed 22 at three times, 4.07 against 4.32. Twice the ticket ends level with the default, or a tenth either way. The value part stays positive: about +0.09 at the default and at twice the ticket, and +0.03 to +0.05 at three times. It used to go to about −0.06 and −0.18.
+
+The dawn of day 15 can still sit 0.6 to 1.0 stars under the default. The value part that morning is about +0.05 at every price, so the dip is not the ticket score. Few of the new guests have left yet (the day-15 report on seed 11 at $600 had 14 leavers since the previous print, averaging 4.10, while the rating is the last 50). By the next morning the window has turned over and the rating is back. At three times, "The ticket was too expensive" is still said by about half to two thirds of recent leavers: the visit often was not worth $900, and the thought says so. The score only nicks.
+
+`--showcase --ticks=600` on this showcase is identical before and after, including `money=960940`. 600 ticks is 40 game-seconds, and the ticket score waits until a guest has been in the park 45 seconds, so this short line cannot move. The 21600-tick line does. Seed 11 at the default ticket, before then after:
+
+```
+TICKS 21600 browsed=14 dead=0 died=0 habits=3115636405 staff=4,2,1,2,10,10,2,6,1,1 grass=2159.46 gardens=19 manager=Dave/0 park=3174691483 weather=1453777507 marketing=386043096 story=2274098946 security=2980474096 venues=3031675540 lab=3031861175 fish=1091070095 litter=4177974562 pack=806550401 livestock=3018295103 animals=3384200795 advice=907088038 money=1334255 day=16 buildings=161 dinos=30 fences=650 paths=1529 tracks=270 trees=618728 pos=10661.0 needs=499.43 genome=11.80 feedback=100 objectives=12 unlocked=13 project=- studied=18 study=- paleo=Paula high_fences=474 broken=0 roads=2040 stock=22
+TICKS 21600 browsed=15 dead=0 died=0 habits=2616775705 staff=4,2,1,2,10,10,2,6,1,1 grass=2160.06 gardens=19 manager=Dave/0 park=3174691483 weather=1280451870 marketing=3877679269 story=2274098946 security=2529442882 venues=3242862900 lab=3031861175 fish=1644878672 litter=4177974562 pack=806550401 livestock=2598108570 animals=2600826769 advice=1081531137 money=1301343 day=16 buildings=161 dinos=30 fences=650 paths=1529 tracks=270 trees=618728 pos=10684.4 needs=497.02 genome=11.80 feedback=100 objectives=12 unlocked=13 project=- studied=18 study=- paleo=Paula high_fences=474 broken=0 roads=2040 stock=20
+```
+
+Money, habits, animals, weather and advice move because a guest's score changes what he spends and, through the rating, who arrives later. That is the change, not a drift.
+
 `--showcase --ticks=600` on this showcase, old formula (roads 2040, the refit):
 
 ```
@@ -72,7 +101,7 @@ Starter park, old formula, `--scratch --speed=4 --simtest=1 --ticks=50400 --fin`
 | 6 | −3269 | 109406 | 3375 |
 | 7 | −875 | 108531 | 5325 |
 
-Rating from day 3 on sat between 4.80 and 4.98. This does not meet the older Testing: Economy line (in profit from day 1, about $14.5k on day 2, paid back early on day 4). `docs/concepts/guests.md` already records that the 2026-12-11 guest-rate cut left the starter park about $1k a day short, and that a re-tuning pass comes later. This run lost about $0.9k to $4.5k a day. The change must not make that worse. The after run is still to come.
+Rating from day 3 on sat between 4.80 and 4.98. This does not meet the older Testing: Economy line (in profit from day 1, about $14.5k on day 2, paid back early on day 4). `docs/concepts/guests.md` already records that the 2026-12-11 guest-rate cut left the starter park about $1k a day short, and that a re-tuning pass comes later. This run lost about $0.9k to $4.5k a day. The after run, same command on the new formula, printed the same day lines and the same `TICKS 50400` line. The starter park was not made worse. The older profit figures remain a later re-tuning pass.
 
 `--showcase --ticks=600`, no `--rng` (seed 12345), no `--fee`, old formula, previous showcase (roads 1994). Money differs from the refit line above because the save changed, not because of this item:
 
@@ -103,11 +132,10 @@ flock ~/.cache/dinopark-agents/suite.lock tools/test/run_all.sh -q -j 4
 flock ~/.cache/dinopark-agents/suite.lock tools/test/run_all.sh -k 'tickettest|guesttest|crowdtest|tastetest|partytest|managertest|asktest' -j 4
 ```
 
-Import exited 0 with no script errors. Quick tier: 18 of 18 passed in 1 min 28 s. Named tests: 7 of 7 passed in 22 s (`tickettest`, `guesttest`, `crowdtest`, `tastetest`, `partytest`, `managertest`, `asktest`). The whole suite runs once more before the push that marks this done.
+Import exited 0 with no script errors. On the formula commit: quick tier 18 of 18 in 1 min 28 s, and those seven named tests in 22 s. After `Manager._fee_verdict` moved onto `ticket_value`: import clean, quick tier 18 of 18 in 1 min 39 s, and `tickettest`, `managertest` and `asktest` in 14 s. The whole suite runs once more before the push that marks this done.
 
 ## Left
 
-- `Manager._fee_verdict` and `_fee` still use the old steep curve, clamped at −0.25, and the fee card can still promise a large star gain for cutting the ticket. Item-41 has released `scripts/manager.gd`. The claim now lists it. The follow-up points the verdict at `Game.ticket_value` and retunes the managertest fee so $480 at excitement 0.6 is no longer treated as poor value (the poor-value line for that visit is about $558).
-- The rating bullet in `docs/concepts/park.md` does not yet say the ticket only nicks the rating. The claim now lists that bullet. The follow-up adds the sentence. The rule is already in `docs/concepts/guests.md`.
 - No new spoken clip. The existing "The ticket was too expensive" line stays, and it now means the visit was not worth the price.
-- Starter-park income is still short of the older Testing: Economy figures. That predates this item. A later re-tuning pass owns it, unless the after run shows this change made it worse.
+- Starter-park income is still short of the older Testing: Economy figures. That predates this item and this change did not move it. A later re-tuning pass owns it.
+- The whole suite has not been run yet. It runs once before the push that marks this done.

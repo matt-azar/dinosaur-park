@@ -870,21 +870,26 @@ func _recent_guests() -> Array[Vector2]:
 	return out
 
 
-## Share of these guests who would find `fee` too dear, and their average value score.
+## Share of these guests who would find `fee` poor value, and their average
+## ticket score. The same rule as Game.ticket_value: the price he chose is not
+## itself a mark. Only a price well above what the visit felt worth counts,
+## and the nick is small. `g.x` is excitement, `g.y` is the safari share.
 static func _fee_verdict(guests: Array[Vector2], fee: int) -> Vector2:
 	var dear := 0
 	var value := 0.0
 	for g in guests:
-		var v := (Game.FEE_ANCHOR * (0.4 + 1.4 * g.x + g.y) - fee) / (Game.FEE_ANCHOR * 2.4)
-		if v <= -0.08:
+		var rode := g.y > 0.0
+		var worth := Game.felt_worth(g.x, rode)
+		if float(fee) > worth * Game.VALUE_OVER:
 			dear += 1
-		value += clampf(v, -0.25, Game.VALUE_HAPPINESS)
+		value += Game.ticket_value(g.x, rode, float(fee))
 	var n := maxf(1.0, guests.size())
 	return Vector2(dear / n, value / n)
 
 
-## The entrance ticket: lower it if many find it too dear and a modest cut
-## would put that right; raise it if the park is full and nobody minds.
+## The entrance ticket. A cut brings guests back. It only recovers the small
+## poor-value nick, not a pile of stars. Raise it when the park is full and
+## the higher price would still be worth the visit.
 func _fee(out: Array[Dictionary], said: Dictionary) -> void:
 	var guests := _recent_guests()
 	if guests.size() < 20 or not ParkSim.entrance_open():
@@ -899,7 +904,7 @@ func _fee(out: Array[Dictionary], said: Dictionary) -> void:
 			if v.x <= 0.08:
 				var stars := (v.y - now.y) * 5.0
 				_add(out, "fee", "fee", 2, dear * 10.0, "Lower the ticket price to $%d" % f,
-					"%d%% of guests thought the $%d ticket too dear for what they saw. At $%d about %d%% would think so, the average guest's value score would rise by %.1f stars, and more guests come at a lower price." % [
+					"%d%% of guests thought the $%d ticket was poor value for the visit. At $%d about %d%% would. The average guest's value score would rise by %.1f stars. A lower ticket also brings more guests." % [
 						_pct(dear), fee, f, _pct(v.x), stars],
 					{"do": "fee", "value": f, "label": "Set to $%d" % f}, _show(ParkMap.NO_CELL, [], "park"))
 				return
@@ -920,7 +925,7 @@ func _fee(out: Array[Dictionary], said: Dictionary) -> void:
 			var v := _fee_verdict(guests, best)
 			var per_day := float(rep["rate"]) * Game.DAY_LENGTH
 			_add(out, "fee", "fee", 1, 2.0, "Raise the ticket price to $%d" % best,
-				"The park is as busy as its dinosaurs can make it (%d day guests of the %d they draw) and only %d%% of guests find the $%d ticket dear. At $%d still only %d%% would. The rise costs the average guest %.2f stars of value and brings in about %s a day more." % [
+				"The park is as busy as its dinosaurs can make it (%d day guests of the %d they draw) and only %d%% of guests find the $%d ticket poor value. At $%d still only %d%% would. The rise costs the average guest %.2f stars of value. Fewer guests come, and it brings in about %s a day more." % [
 					Game.day_visitors(), cap, _pct(now.x), fee, best, _pct(v.x), (now.y - v.y) * 5.0, _money_text(roundi(per_day * (best - fee)))],
 				{"do": "fee", "value": best, "label": "Set to $%d" % best}, _show(ParkMap.NO_CELL, [], "park"))
 
