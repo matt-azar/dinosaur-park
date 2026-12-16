@@ -180,7 +180,7 @@ State: done 2026-12-16 (last work commit bef05d9) · Codex@dellpc
 Build a slot service around engine/save.zig. Cover the saves row of the inventory, atomic replacement, duplicate names, corrupt inputs and restart. Prove a generated park and continued visitor itinerary survive. Record in engine-slots.md. See [the feature inventory](../engine-parity.md).
 
 ### item-77 · engine: rendering and lighting
-State: claimed 2026-12-16 · Codex@dellpc
+State: waiting on item-88, item-80 (carry on from [engine-rendering.md](engine-rendering.md))
 Suits: Codex
 Needs: gpu (for the frame-rate checks; the work itself runs in the cloud)
 
@@ -190,6 +190,12 @@ Goal: the engine draws the park at the Living Paleoart standard (`docs/art-direc
 State: open
 
 Connect title, loading and seed previews to the HUD, settings and slot service. Follow the first playable park acceptance path in the inventory from a clean profile, without a shell. Show before and after reload in engine-title.md. See [the feature inventory](../engine-parity.md).
+
+### item-99 · engine: remaining graphics options and large island views
+State: open
+Needs: gpu
+
+Continue the standalone replacement (Matt, item 77) independently of weather and owner interiors. In engine/viewer/ and engine/view.zig add render scale, antialiasing and glow controls, check large-island culling and tune distant scenery. Keep settings round-trip checks small, compare a fixed street camera and a large island from above on dellpc, and record timings and choices in engine-graphics.md. See [the rendering handoff](engine-rendering.md).
 
 ### item-88 · engine: island tools and park management
 State: open
