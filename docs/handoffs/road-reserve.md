@@ -1,6 +1,6 @@
 # Item-50 · Road width and reserve state names
 
-Status: open
+Status: done
 
 Codex@dellpc · 2026-12-15
 
@@ -8,6 +8,7 @@ Codex@dellpc · 2026-12-15
 
 - Claimed item-50 in `d1bc631`, `4d99070` and `3b456d5`.
 - `1504528` corrected the Road card and comments. `b1ea808` updated the road and bridge bullets in the movement guide.
+- `35d22a7` released the road files. `613478f` replaced the four reserve state numbers with checked names and updated the AnimalKernel version.
 - Checked MapKernel 12 in `docs/native.md` and `docs/orientation.md` against `Terrain.KERNEL` and the native version. Both notes already agreed.
 
 ## Measured
@@ -45,6 +46,8 @@ TICKS 600 reserve males=35 herds=15/606 nests=0 eggs=0 days=0 browsed=0 dead=0 d
 - Captured the Road card with `--demo --tool=road --buildcard --frames=55 --screenshot=PATH` before and after.
 - `tools/test/run_all.sh -j 3 -q` passed 18/18 before and after. `tools/test/run_all.sh -j 3 -k "icontest|exhibittest|movetest1|bridgetest|animaltest|presetreserve"` passed 6/6.
 
+- `flock ~/.cache/dinopark-agents/suite.lock tools/test/run_all.sh -j 4` passed 127/127 in 9 min 26 s on the changes over `35d22a7`. After rebasing onto `7236d00` with the backing gait, `tools/setup.sh`, both checksum comparisons and `FAST=1 tools/test/run_all.sh -j 2 -k "animaltest|posetest"` passed again.
+
 ## Left
 
-Run the full suite before shipping the native changes.
+None.

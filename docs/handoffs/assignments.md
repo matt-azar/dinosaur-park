@@ -167,7 +167,7 @@ State: done 2026-12-15 (last work commit a18a676) · Codex@dellpc
 Rule 13's first case to put right. item-41 (`docs/concepts/park.md`) made `Events.start_illness` repeat `Dinosaur.make_sick`'s checks and set `d.sick` itself, because `dinosaur.gd` was claimed. Merge them into one path that every caller uses (`make_sick` with a parameter for a quiet notice, or the reverse), with item-41's behavior kept: reachable illnesses stay a quiet note while a ranger takes the job. `TICKS` identical if it is a pure merge (`docs/principles.md` principle 7). Tests: import, quick tier, `managertest`, the illness and ranger tests. A clear commit message is enough.
 
 ### item-50 · small leftovers from staying inside claims
-State: claimed 2026-12-15 · Codex@dellpc
+State: done 2026-12-15 (last work commit 613478f) · Codex@dellpc
 
 One-commit fixes left only because a file was claimed when they were found (rule 13): `scripts/ui/hud.gd`'s Road hint still says "A two-lane road, three tiles wide" (roads are four since item-33; `build_tool.gd` already says four); `scripts/exhibit.gd` near line 223 says a road is three cells wide; `docs/concepts/movement.md`'s road and bridge bullets still describe three-cell roads (item-40 holds that file for other bullets: a small separate change is fine); reserve stepping (`docs/perf/animals.md`, 5f3d568) compares raw animal state numbers that belong in `DS` names in `scripts/entities/animals.gd`. Check `docs/native.md` and `docs/orientation.md` say MapKernel 12. `TICKS` identical. Tests: import, quick tier.
 
