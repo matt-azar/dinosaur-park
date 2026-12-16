@@ -153,7 +153,7 @@ pub const Tools = struct {
     pub fn preview(self: *const Tools, data: *const Data, x: u16, z: u16, table: *const Table) Preview {
         if (self.mode == .hatch) {
             const species = data.species[self.species];
-            return .{ .mode = .hatch, .name = species.name, .size = .{ 1, 1 }, .site = .{ .x = x, .z = z }, .cost = species.cost, .due = self.due, .open = table.open };
+            return .{ .mode = .hatch, .name = species.name, .size = .{ 1, 1 }, .site = .{ .x = x, .z = z }, .cost = if (table.waiting[self.species] > 0) 0 else species.cost, .due = self.due, .open = table.open };
         }
         const choice = if (self.selected) |e| e.definition(data) else &data.buildings[self.choices[self.index]];
         const door = if (self.selected == null and choice.kind == .dome) data.buildingById("dome_entrance") else null;
@@ -212,8 +212,14 @@ pub const Tools = struct {
                 self.due = world.buildings.get(id).?.ready;
             },
             .hatch => {
-                try world.submit(.{ .hatch = .{ .species = data.species[self.species].id, .x = x, .z = z } });
-                self.due = world.time.tick + records.incubation(data);
+                const req = @import("../hatch.zig").Request{ .species = data.species[self.species].id, .x = x, .z = z };
+                if (world.buildings.waiting[self.species] > 0) {
+                    try world.submit(.{ .release_hatchling = req });
+                    self.due = null;
+                } else {
+                    try world.submit(.{ .hatch = req });
+                    self.due = world.time.tick + records.incubation(data);
+                }
             },
             .move, .demolish => {
                 if (p.mode == .move) {

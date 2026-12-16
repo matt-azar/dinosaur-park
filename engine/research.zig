@@ -65,7 +65,7 @@ const Record = struct {
     projects: [2]?Job = .{ null, null },
     lab_progress: f64 = 0,
 
-    fn teams(r: *const Record, data: *const Data) usize {
+    pub fn teams(r: *const Record, data: *const Data) usize {
         var n: usize = rules.max_expeditions;
         for (data.paleo, r.studied) |p, done| {
             if (done) n += p.teams orelse 0;
@@ -73,7 +73,7 @@ const Record = struct {
         return n;
     }
 
-    fn siteOpen(r: *const Record, data: *const Data, site: Id) bool {
+    pub fn siteOpen(r: *const Record, data: *const Data, site: Id) bool {
         for (data.paleo, r.studied) |p, done| {
             if (p.site) |id| if (std.mem.eql(u8, id, site)) return done;
         }
@@ -129,7 +129,7 @@ const Record = struct {
         }
     }
 
-    fn nextFossil(r: *const Record, data: *const Data) ?usize {
+    pub fn nextFossil(r: *const Record, data: *const Data) ?usize {
         var best: ?usize = null;
         var gap: f64 = 3;
         for (r.species, 0..) |sp, i| {
@@ -195,15 +195,25 @@ pub const State = struct {
     }
 };
 
-fn labs(s: *const Simulation) usize {
+pub fn labs(s: *const Simulation) usize {
     return s.buildings.count(s.catalog.?.data(), .lab, s.time.tick);
 }
 
-fn workshop(s: *const Simulation) bool {
+pub fn workshop(s: *const Simulation) bool {
     return s.buildings.count(s.catalog.?.data(), .rd, s.time.tick) != 0;
 }
 
-pub fn start(s: *Simulation, action: Action, id: Id, command: u64) !Id {
+pub const Order = struct {
+    index: u8,
+    slot: usize,
+    cost: u32,
+    seconds: f64,
+    id: Id,
+};
+
+/// The panel and the command dispatcher use identical prices, prerequisites,
+/// capacity and budget checks. A quote never reserves a slot or debits cash.
+pub fn quote(s: *const Simulation, action: Action, id: Id) !Order {
     const r = if (s.research) |*state| &state.r else return error.ResearchDisabled;
     const data = s.catalog.?.data();
     const i = switch (action) {
@@ -211,10 +221,10 @@ pub fn start(s: *Simulation, action: Action, id: Id, command: u64) !Id {
         .project => try index(data.tech, id),
         .expedition => try index(data.dig_sites, id),
     };
-    const slot: *?Job = switch (action) {
+    const slot: usize = switch (action) {
         .expedition => blk: {
             if (!r.siteOpen(data, id)) return error.SurveyRequired;
-            for (r.digs[0..r.teams(data)]) |*d| if (d.* == null) break :blk d;
+            for (r.digs[0..r.teams(data)], 0..) |d, n| if (d == null) break :blk n;
             return error.NoDigTeamAvailable;
         },
         .study => blk: {
@@ -222,7 +232,7 @@ pub fn start(s: *Simulation, action: Action, id: Id, command: u64) !Id {
             if (r.study != null) return error.StudyInProgress;
             try r.studyNeeds(data, i);
             if (labs(s) == 0) return error.FossilLabRequired;
-            break :blk &r.study;
+            break :blk 0;
         },
         .project => blk: {
             if (r.unlocked[i]) return error.AlreadyDeveloped;
@@ -230,9 +240,9 @@ pub fn start(s: *Simulation, action: Action, id: Id, command: u64) !Id {
                 if (job.index == i) return error.ProjectInProgress;
             };
             try prerequisites(data.tech, r.unlocked, i);
-            if (r.projects[0] == null) break :blk &r.projects[0];
+            if (r.projects[0] == null) break :blk 0;
             if (r.projects[1] != null or !workshop(s)) return error.NoProjectSlot;
-            break :blk &r.projects[1];
+            break :blk 1;
         },
     };
     switch (action) {
@@ -245,11 +255,22 @@ pub fn start(s: *Simulation, action: Action, id: Id, command: u64) !Id {
             const line = @import("finance.zig").Line{ .category = .research, .amount = row.cost };
             const ledger = &s.economy.?;
             try ledger.check(line);
-            slot.* = .{ .index = i, .left = duration(data, row) };
-            ledger.record(line, &s.events, s.time.tick, command);
-            return row.id;
+            return .{ .index = i, .slot = slot, .cost = row.cost, .seconds = duration(data, row), .id = row.id };
         },
     }
+}
+
+pub fn start(s: *Simulation, action: Action, id: Id, command: u64) !Id {
+    const order = try quote(s, action, id);
+    const r = &s.research.?.r;
+    const slot = switch (action) {
+        .expedition => &r.digs[order.slot],
+        .study => &r.study,
+        .project => &r.projects[order.slot],
+    };
+    slot.* = .{ .index = order.index, .left = order.seconds };
+    s.economy.?.record(.{ .category = .research, .amount = order.cost }, &s.events, s.time.tick, command);
+    return order.id;
 }
 
 fn sellDuplicates(s: *Simulation, amount: u64) !void {

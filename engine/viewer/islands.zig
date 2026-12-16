@@ -12,7 +12,7 @@ const paper = 0xf3e7cb;
 const sand = 0xd8c49a;
 const madder = 0xa8432f;
 
-pub const Action = union(enum) { back, start, edit, previous, next, random, size: u32 };
+pub const Action = union(enum) { back, start, edit, previous, next, random, size: u32, mode: @import("../island.zig").Mode };
 
 const Profile = struct {
     sizes: [4]u16,
@@ -125,6 +125,7 @@ fn marker(c: anytype, x: f32, y: f32) !void {
 
 pub const Picker = struct {
     seed: u64 = 7,
+    mode: @import("../island.zig").Mode = .park,
     size: u32 = 256,
     editing: bool = false,
     selected: bool = false,
@@ -135,6 +136,7 @@ pub const Picker = struct {
 
     pub fn reset(self: *Picker, seed: u64, size: u32) void {
         self.seed = seed;
+        self.mode = .park;
         self.size = size;
         self.editing = false;
         self.selected = false;
@@ -156,6 +158,7 @@ pub const Picker = struct {
             .previous => self.seed -|= 1,
             .next => self.seed +|= 1,
             .size => |size| self.size = size,
+            .mode => |mode| self.mode = mode,
             .edit, .back, .start => {},
         }
     }
@@ -257,7 +260,9 @@ pub const Picker = struct {
         if (self.overflow) {
             try c.text(left, y + 398, "Maximum seed is 18446744073709551615.", 11, madder);
         } else {
-            try c.paragraph(left, y + 398, 336, "Enter a seed or try another. The same seed and size always give you the same island.", 3);
+            try c.button(left, y + 389, 163, 31, "Park", .{ .island = .{ .mode = .park } }, self.mode == .park);
+            try c.button(left + 173, y + 389, 163, 31, "Sandbox", .{ .island = .{ .mode = .sandbox } }, self.mode == .sandbox);
+            try c.text(left, y + 432, if (self.mode == .park) "Earn money, research species and develop your park." else "All species and buildings available. Grants enabled.", 12, ink);
         }
         try c.button(left, y + 463, 336, 41, "Start park", .{ .island = .start }, true);
     }

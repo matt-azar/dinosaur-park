@@ -18,7 +18,7 @@ const ink = 0x0c2929;
 pub const Request = union(enum) {
     path: Text,
     slot: slots.Info,
-    fresh: struct { seed: u64, size: u32, staffed: bool = false },
+    fresh: struct { seed: u64, size: u32, staffed: bool = false, mode: @import("../island.zig").Mode = .park },
 };
 
 pub const State = struct {
@@ -114,7 +114,7 @@ pub const State = struct {
         }
         try row(c, x, y, width, "New park", "Choose an island and seed", .{ .title = .new }, self.latest == null);
         y += 63;
-        try row(c, x, y, width, "Staffed park", "Take charge of an open park", .{ .title = .starter }, false);
+        try row(c, x, y, width, "Staffed park", "Sandbox with staff, buses and guests", .{ .title = .starter }, false);
         y += 63;
         if (self.showcase != null) {
             try row(c, x, y, width, "Showcase park", "Explore the reference park", .{ .title = .showcase }, false);

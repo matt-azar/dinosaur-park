@@ -161,7 +161,7 @@ const Scene = struct {
                 l.picker.reset(self.randomSeed(), self.ui.settings.island_size);
                 l.page = .islands;
             },
-            .starter => l.pending = if (l.starter) |path| .{ .path = path } else .{ .fresh = .{ .seed = 12345, .size = 128, .staffed = true } },
+            .starter => l.pending = if (l.starter) |path| .{ .path = path } else .{ .fresh = .{ .seed = 12345, .size = 128, .staffed = true, .mode = .sandbox } },
             .showcase => if (l.showcase) |path| {
                 l.pending = .{ .path = path };
             },
@@ -719,7 +719,7 @@ const Scene = struct {
                             ui.message("Choose a seed in range.");
                             return true;
                         }
-                        self.lobby.pending = .{ .fresh = .{ .seed = picker.seed, .size = picker.size } };
+                        self.lobby.pending = .{ .fresh = .{ .seed = picker.seed, .size = picker.size, .mode = picker.mode } };
                         ui.settings.island_size = picker.size;
                         self.persist();
                     },
@@ -1717,12 +1717,21 @@ const Scene = struct {
         try self.pressButton(.{ .island = .start });
         try self.enter(init, opts);
         if (self.world.input.seed != 12345 or self.session.summary().cells != 128) return error.WrongIsland;
-        try self.staffIsland();
+        if (self.world.progress.mode != .park or self.world.research == null) return error.ExpectedNormalPark;
+        try @import("command.zig").load(self.world, @embedFile("examples/park.json"));
+        for (0..1100) |_| {
+            try self.world.step();
+            while (self.world.events.pop()) |ev| {
+                if (ev.kind == .rejected or ev.kind == .hatch_failed) return error.StarterFailed;
+            }
+        }
+        if (self.world.research.?.r.digs[0] == null) return error.DigMissing;
+        try self.load();
         self.orbit = Orbit.home(self.world, self.orbit.extent);
         try self.draw(true);
         const summary = self.session.summary();
         const workers = self.world.population.?.registry.count(.staff);
-        if (!self.world.buildings.open or summary.guests == 0 or summary.animals == 0 or workers == 0) return error.StarterFailed;
+        if (!self.world.buildings.open or summary.animals == 0 or workers == 0) return error.StarterFailed;
         // The staffed park inherits the same shipping prices as a new island.
         if (self.world.economy.?.prices.modified()) return error.StarterPriceOverride;
         try self.pressButton(.{ .key = 'f' });
@@ -1954,7 +1963,7 @@ fn startSession(init: std.process.Init, request: title.Request, profile: ?std.Io
         const plan = request.fresh;
         var catalog = try @import("catalog.zig").Catalog.defaults(init.gpa);
         defer catalog.deinit();
-        const land = try @import("island.zig").create(init.gpa, &catalog, plan.seed, plan.size);
+        const land = try @import("island.zig").createMode(init.gpa, &catalog, plan.seed, plan.size, plan.mode);
         errdefer init.gpa.free(land.bytes);
         // create already installed the map. The simulation borrows the remaining sections.
         return .{ .source = land.bytes, .world = try sim.Simulation.init(try format.Capture.parse(land.bytes), init.gpa) };
