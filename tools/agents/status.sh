@@ -33,7 +33,7 @@ read_runs() {
 here=$(cd -- "$(dirname -- "$0")/../.." && pwd)
 exec python3 - "$here" "$(declare -f read_runs)" "$@" <<'PY'
 import argparse
-from collections import Counter
+from collections import Counter, defaultdict
 from pathlib import PurePosixPath
 import os
 import re
@@ -99,12 +99,15 @@ def snapshot(rev):
     # documents to one remote commit even when the watcher fetches.
     active = git("show", f"{rev}:{ACTIVE}")
     doc = git("show", f"{rev}:{BACKLOG}")
-    items, owners, warnings = ranked_items(doc)
-    claims = active_claims(active, items, owners, warnings)
-    return claims, items, warnings
+    handoffs = defaultdict(set)
+    items, owners, warnings = ranked_items(doc, handoffs)
+    claims = active_claims(active, items, owners, warnings, handoffs)
+    if rev:
+        check_handoffs(rev, items, handoffs, warnings)
+    return claims, items, owners, warnings
 
 
-def ranked_items(doc):
+def ranked_items(doc, handoffs):
     backlog = doc.split("## Backlog\n", 1)[1].split("\n## ", 1)[0]
     items, owners, warnings = {}, {}, []
     for section in re.split(r"^### ", backlog, flags=re.M)[1:]:
@@ -117,6 +120,10 @@ def ranked_items(doc):
             warnings.append(f"{item} has no State")
             continue
         items[item] = (state[1].split()[0], area, needs[1] if needs else "anywhere")
+        for path in re.findall(r"\bhandoff(?: file)?(?: in|:)?\s+`?(docs/handoffs/[\w.-]+\.md)", section, re.I):
+            handoffs[path].add(item)
+        if items[item][0] in ("open", "waiting") and re.search(r"\w+@[\w.-]+", state[1]):
+            warnings.append(f"{item} names an agent while {items[item][0]}")
         if items[item][0] == "claimed":
             owner = state[1].partition(" · ")[2].strip()
             if not owner:
@@ -126,7 +133,7 @@ def ranked_items(doc):
     return items, owners, warnings
 
 
-def active_claims(active, items, owners, warnings):
+def active_claims(active, items, owners, warnings, handoffs):
     claims, files, taken = [], {}, {}
     active_lines = active.splitlines()
     first = active_lines.index("## Claimed") + 1
@@ -145,6 +152,8 @@ def active_claims(active, items, owners, warnings):
         match = re.match(r"(?:item|pool)-\d+\b", area)
         if match:
             item = match[0]
+            for path in paths(fields.rsplit(" · ", 1)[-1]):
+                handoffs[path].add(item)
             if item in taken:
                 warnings.append(f"{item} claimed twice by {taken[item]} and {name}")
             taken[item] = name
@@ -169,7 +178,33 @@ def active_claims(active, items, owners, warnings):
     return claims
 
 
-def shared(lines):
+def check_handoffs(rev, items, handoffs, warnings):
+    # Like handoffs.sh, inspect just the first eight lines. One Git read
+    # covers all handoffs at the same revision as the backlog.
+    headers = defaultdict(list)
+    rows = git("grep", "--no-color", "--no-heading", "--no-column", "-n", "-m", "8",
+               "", rev, "--", "docs/handoffs/*.md")
+    for row in rows.splitlines():
+        _, path, _, line = row.split(":", 3)
+        headers[path].append(line)
+    for path, lines in headers.items():
+        header = "\n".join(lines)
+        if not re.search(r"^Status:\s*open\b", header, re.M):
+            continue
+        # A split item may share its handoff with a successor. Legacy
+        # notes with no item number can stay open for review.
+        ids = handoffs[path]
+        if not ids:
+            match = re.search(r"\b(?:pool|item)-\d+\b", path + "\n" + header, re.I)
+            if not match:
+                continue
+            ids.add(match[0].lower())
+        if all(item not in items or items[item][0] == "done" for item in ids):
+            states = ", ".join(f"{item} {'done' if item in items else 'missing'}" for item in sorted(ids))
+            warnings.append(f"{path} still open ({states})")
+
+
+def shared(lines, live):
     # Explicit destination also works in a single-branch clone of master.
     try:
         git("fetch", "-q", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", "--no-auto-maintenance",
@@ -178,25 +213,34 @@ def shared(lines):
         lines.append("Fetch failed. Using cached origin/dev if available.")
     rev = git("rev-parse", "--verify", "origin/dev").strip()
     now = int(time.time())
-    claims, items, warnings = snapshot(rev)
+    claims, items, owners, warnings = snapshot(rev)
     times = re.findall(r"^committer-time (\d+)$", git("blame", "--line-porcelain", rev, "--", ACTIVE), re.M)
     lines.append("CLAIMS   origin/dev " + rev[:8])
-    lines.extend("  WARNING  " + w for w in warnings)
+    for item, name in owners.items():
+        # A run can switch items when it finds a conflicting claim.
+        for host, agents in live.items():
+            if re.search(r"@" + re.escape(host) + r"(?:-\d+)?$", name) and name not in agents:
+                warnings.append(f"{item} claimed by {name} with no live run")
     for i, name, area in claims:
         age = duration(now - int(times[i]))
         lines.append(f"  {age:>6}  {name}  {area}")
 
-    lines.append("AGENTS   latest commit in 24h")
-    seen = set()
+    recent = {}
     log = git("log", "--since=24 hours ago", "--format=%ct%x00%h%x00%s%x00%B%x00", rev)
     fields = log.split("\0")
     for i in range(0, len(fields) - 1, 4):
         stamp, sha, subject, body = fields[i:i+4]
         for name in re.findall(r"^Agent:[ \t]*(.+)$", body, re.M):
             name = name.strip()
-            if name and name not in seen:
-                lines.append(f"  {duration(now - int(stamp)):>6}  {name}  {sha}  {subject}")
-                seen.add(name)
+            if name and name not in recent:
+                recent[name] = (now - int(stamp), sha, subject)
+    for name in dict.fromkeys(name for _, name, _ in claims):
+        if name not in recent or recent[name][0] >= 7200:
+            warnings.append(f"{name} has no signed commit on dev in 2h")
+    lines.extend("  WARNING  " + w for w in warnings)
+    lines.append("AGENTS   latest commit in 24h")
+    for name, (age, sha, subject) in recent.items():
+        lines.append(f"  {duration(age):>6}  {name}  {sha}  {subject}")
 
     counts = Counter()
     upcoming = []
@@ -208,7 +252,7 @@ def shared(lines):
     lines.extend(upcoming)
 
 
-def runs(lines, host):
+def runs(lines, host, live):
     cmd = ["bash", "-s"]
     if host:
         cmd = ["ssh", "-T", "-oBatchMode=yes", "-oConnectTimeout=4", "-oStrictHostKeyChecking=yes",
@@ -220,12 +264,17 @@ def runs(lines, host):
     except (OSError, subprocess.SubprocessError):
         lines.append(f"  {label}  " + ("SSH unavailable" if host else "cannot read runs"))
         return
+    machine = label.split("@")[-1].split(".")[0]
+    agents = live.setdefault(machine, set())
     if not output:
         lines.append(f"  {label}  no live runs")
     for row in output.split("\n"):
         fields = row.split("\t", 4)
         if len(fields) == 5 and fields[2].lstrip("-").isdigit():
             agent, item, elapsed, tab, last = fields
+            kind, sep, number = agent.partition("-")
+            title = {"codex": "Codex", "grok": "Grok Build"}.get(kind, kind)
+            agents.add(f"{title}@{machine}{sep}{number}")
             where = f"  tab {tab}" if tab else ""
             lines.append(f"  {agent}@{label}  {item}  {duration(elapsed)}{where}")
             lines.append("    " + last)
@@ -247,7 +296,7 @@ def clip(line, width):
 
 if args.check_claims:
     try:
-        _, _, warnings = snapshot("")
+        _, _, _, warnings = snapshot("")
     except (OSError, subprocess.SubprocessError, IndexError, ValueError):
         parser.error("cannot read staged claims. Check --repo and both handoff files.")
     for warning in warnings:
@@ -260,14 +309,17 @@ if args.check_claims:
 def display():
     lines = []
     failed = False
+    run_lines = []
+    live = {}
+    for host in [None, *args.host]:
+        runs(run_lines, host, live)
     try:
-        shared(lines)
+        shared(lines, live)
     except (OSError, subprocess.SubprocessError, IndexError, ValueError):
         lines.append("Cannot read origin/dev. Check --repo and the handoff files.")
         failed = True
     lines.append("RUNS     " + time.strftime("%H:%M:%S"))
-    for host in [None, *args.host]:
-        runs(lines, host)
+    lines.extend(run_lines)
     width = shutil.get_terminal_size((100, 24)).columns
     if tty and not args.once:
         print("\033[H\033[2J", end="")

@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
+import time
 import unittest
 
 
@@ -40,10 +41,17 @@ class ClaimChecks(unittest.TestCase):
         (self.docs / "assignments.md").write_text(backlog)
         self.git("add", "docs")
 
-    def check(self, code, flag="--check-claims"):
+    def commit(self, age=0):
+        subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.org",
+                        "commit", "-qm", "Fixture", "-m", "Agent: Codex@mjapc"],
+                       cwd=self.repo, check=True,
+                       env=dict(os.environ, GIT_COMMITTER_DATE=f"@{int(time.time()) - age} +0000"))
+
+    def check(self, code, flag="--check-claims", *args):
         result = subprocess.run(
-            [STATUS, "--repo", self.repo, flag], capture_output=True, text=True,
-            env=dict(os.environ, DINOPARK_AGENTS_STATE=str(self.repo / "state"), COLUMNS="200"),
+            [STATUS, "--repo", self.repo, flag, *args], capture_output=True, text=True,
+            env=dict(os.environ, DINOPARK_AGENTS_STATE=str(self.repo / "state"), COLUMNS="200",
+                     DINOPARK_AGENTS_HOST="mjapc", PATH=str(self.repo) + ":" + os.environ["PATH"]),
             timeout=15,
         )
         self.assertEqual(result.returncode, code, result.stdout + result.stderr)
@@ -92,10 +100,67 @@ class ClaimChecks(unittest.TestCase):
 
     def test_pane_warns_from_origin_even_with_clean_index(self):
         self.stage(ACTIVE.replace("menu", "hud"))
-        self.git("-c", "user.name=Test", "-c", "user.email=test@example.org",
-                 "commit", "-qm", "Conflicting claims")
+        self.commit()
         self.stage()
         self.assertIn("scripts/ui/hud.gd", self.check(0, "--once"))
+
+    def test_unclaimed_state_keeps_an_agent(self):
+        for state in ("open", "waiting on item-5"):
+            self.stage("## Claimed\n", BACKLOG.replace("claimed 2026-12-15", state))
+            self.assertIn("pool-4 names an agent", self.check(1))
+
+    def test_signed_commit_age_and_live_agent_on_another_item(self):
+        self.commit(age=7201)
+        output = self.check(0, "--once")
+        self.assertIn("Codex@mjapc has no signed commit", output)
+        self.assertIn("Grok Build@dellpc has no signed commit", output)
+        self.assertIn("pool-4 claimed by Codex@mjapc with no live run", output)
+        self.stage(ACTIVE + "\n")
+        self.commit()
+        state = self.repo / "state"
+        state.mkdir()
+        (state / "codex.current").write_text("item-1 absent 0\n")
+        with subprocess.Popen(["dinopark-agent-run", "20"], executable="sleep") as process:
+            try:
+                (state / "codex.pid").write_text(str(process.pid))
+                output = self.check(0, "--once")
+                self.assertNotIn("WARNING  Codex@mjapc", output)
+                self.assertNotIn("no live run", output)
+                self.assertIn("codex@mjapc  item-1", output)
+            finally:
+                process.terminate()
+
+    def test_numbered_remote_run_only_when_reachable(self):
+        self.stage(ACTIVE.replace("Codex@mjapc", "Grok Build@dellpc-2"),
+                   BACKLOG.replace("Codex@mjapc", "Grok Build@dellpc-2"))
+        self.commit()
+        ssh = self.repo / "ssh"
+        for reply, expected in (("exit 1", False), ("exit 0", True),
+                                ("printf 'grok-2\\tpool-4\\t60\\t\\tworking\\n'", False)):
+            ssh.write_text("#!/bin/sh\n" + reply + "\n")
+            ssh.chmod(0o700)
+            output = self.check(0, "--once", "--host", "dellpc")
+            self.assertEqual("with no live run" in output, expected, output)
+
+    def test_open_handoffs_follow_backlog_and_shared_work(self):
+        for name, title in (("ui", "UI"), ("finished", "Ready"), ("other", "Item-90"),
+                            ("legacy", "Waiting on review")):
+            (self.docs / f"{name}.md").write_text(f"# {title}\n\nStatus: open\n")
+        self.stage(backlog=BACKLOG.replace("## In flight", """
+### item-5 · Split
+State: done
+Handoff: `docs/handoffs/ui.md`
+### item-6 · Finished
+State: done
+Handoff file: `docs/handoffs/finished.md`
+## In flight"""))
+        self.commit()
+        (self.docs / "finished.md").write_text("# Finished\nStatus: done\n")
+        output = self.check(0, "--once")
+        self.assertIn("finished.md still open (item-6 done)", output)
+        self.assertIn("other.md still open (item-90 missing)", output)
+        self.assertNotIn("ui.md still open", output)
+        self.assertNotIn("legacy.md still open", output)
 
 
 if __name__ == "__main__":

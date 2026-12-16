@@ -171,6 +171,8 @@ The pane refreshes every five seconds. Use `--every 15` to slow it down, `--once
 
 The status pane warns when a ranked item has conflicting owners, a claim is missing from either list, or agents claim overlapping paths. Use the item ID first in the area field and put repository paths in backticks. The check recognizes folders and a single brace group such as `scripts/{staff,shifts}.gd`. Older claims without item IDs still reserve their paths. Review warnings for shared files by hand.
 
+Matt asked about unresolved claims on 2026-12-16 UTC (item-45). The pane warns separately about two hours without a signed commit on dev and a missing live run on a host it can read. A watcher run can switch items, so the pane checks its agent name. It also flags owners on open or waiting items and open handoffs whose linked items are done or gone. Include the item ID in a handoff title so the pane can still identify it after the backlog entry goes away. Check the evidence before releasing a claim.
+
 To check a proposed claim locally, stage both handoff files and run `tools/agents/status.sh --check-claims`. It reads the Git index without fetching or contacting other hosts. Exit 0 means the lists agree, 1 reports conflicts and 2 means the check could not read the lists. Another agent can still push first. Rebase onto the latest `dev`, resolve any competing claims and confirm your push succeeded before editing code.
 
 Python tools run through `uv run --with ...`.
