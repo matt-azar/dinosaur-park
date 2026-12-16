@@ -18,7 +18,7 @@ class_name Animals
 ## own lists (`--animaltest`), so the two cannot drift apart.
 
 ## The version of `AnimalKernel` these scripts were written for.
-const VERSION := 16
+const VERSION := 17
 
 const S_X := 0
 const S_Y := 1

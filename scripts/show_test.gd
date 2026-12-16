@@ -155,8 +155,7 @@ func _hidden() -> void:
 	map._sight_cache.clear()
 	d.watch_raw = 20.0
 	d.watch_clear = 4.0
-	d.hid_cells.clear()
-	d._note_hidden()
+	d.hid_cells = [d.cell()]
 	var trees := Exhibit.blockers(r)
 	print("SHOW hidden %s: %d trees planted in the way, %d named" % [d.display_name, planted.size(), trees.size()])
 	_check(not trees.is_empty(), "no trees named in the way of a hidden animal")

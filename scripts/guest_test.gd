@@ -88,6 +88,7 @@ func _process(_delta: float) -> void:
 	_follows(k)
 	_decks()
 	_views(st, k)
+	_exhibit_views()
 	print("GUESTTEST %s" % ("PASS" if failures.is_empty() else "FAIL: " + ", ".join(failures)))
 	get_tree().quit(0 if failures.is_empty() else 1)
 
@@ -1583,3 +1584,68 @@ func _picks() -> void:
 	_check(Vector2(ring.x - far.shown_at().x, ring.z - far.shown_at().z).length() < 0.01, "the selection ring stands under the guest as drawn (%.2f m from where he is simulated)" % far.shown_at().distance_to(far.position))
 	_check(Game.shown_at(far) == far.shown_at() and Game.shown_at(cam) == cam.position, "the camera follows a guest where he is drawn, and a node at its place")
 	held.frozen = false
+
+
+## Last, before quitting. Put a sick animal, one out of view, a show and
+## two causes of death in the same view, then look through the whole park.
+func _exhibit_views() -> void:
+	var herd := Game.dinosaurs
+	if herd.size() < 5:
+		_check(false, "five animals in the demo to compare sight lines")
+		return
+	var origin := herd[0].position
+	for i in 5:
+		var d := herd[i]
+		d.position = origin
+		d.pen_hidden = i == 1
+		d.loose = false
+		d.sick = i == 0
+		d.dead = i >= 3
+		d.cause_of_death = "killed by a predator" if i == 3 else "hunger"
+		if i == 2:
+			d.state = Dinosaur.State.HUNT
+			d.comfort = 0.1
+	Visitor.look_about()
+	Visitor._prepare_views()
+	var expected := []
+	for d in herd:
+		expected.append([d.watch_raw, d.watch_clear, d.watch_show, d.hid_cells])
+	var reports := 0
+	var eyes: Array[Vector3] = [origin, origin, origin, origin + Vector3(500, 0, 500)]
+	for d in herd:
+		eyes.append(d.position + Vector3(0.2, 0.0, 3.0))
+		eyes.append(d.position + Vector3(-20.0, 0.0, 18.0))
+		eyes.append(d.position + Vector3(12.0, 20.0, -5.0))
+	for i in eyes.size():
+		var at := eyes[i]
+		if i == 4:
+			# An exhibit can be remeasured between two consecutive guests.
+			herd[1].pen_hidden = false
+			Visitor._prepare_views()
+			_check(Visitor._views[5] == herd[1].row, "guests see a holding pen put back on display")
+		if i == 5:
+			# The next frame's share of the same queue, after player edits.
+			herd[2].state = Dinosaur.State.SLEEP
+			herd[2].comfort = 0.9
+			herd[2].model.set_size(0.5 * herd[2].model._size)
+			Visitor.in_sim = true
+			Visitor.look_about()
+			Visitor._prepare_views()
+			Visitor.in_sim = false
+			_check(Visitor._views[13] == herd[2].sight_height(), "a later frame sees the new height")
+		var skip := [0, Visitor.KILLED, Visitor.SICK_SEEN | Visitor.DEAD_SEEN][i % 3] as int
+		var reach := Visitor.VIEW_RANGE if i % 2 else 80.0
+		var want := GuestDraw.observe_gd(at, reach, 0.55, 1.35, 0.85, skip, 8.3, 0.2, expected)
+		var got := GuestDraw.kernel.observe(Visitor._views, at, at + Visitor.EYE, reach, Visitor.NEAR_SLACK,
+				0.55, 1.35, 0.85, skip, 8.3, 0.2, Visitor.HIDDEN_SIGHT, Taste.KILL_SIGHT)
+		if got != want:
+			_check(false, "guest sight %d got %s, expected %s" % [i, got, want])
+			return
+		reports += (got.size() - 5) / 2
+	_check(reports > 0, "%d sight lines match in order, gain, focus, cover and %d memories" % [eyes.size(), reports])
+	for i in herd.size():
+		var d := herd[i]
+		if [d.watch_raw, d.watch_clear, d.watch_show, d.hid_cells] != expected[i]:
+			_check(false, "weighted looks and hidden cells differ for animal %d" % i)
+			return
+	_check(true, "weighted looks and hidden cells match the script on all animals")

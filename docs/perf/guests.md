@@ -87,6 +87,16 @@ The rule that makes it safe: the thoughts due at tick N run after every system's
 
 A thought is followed by `Visitor._check_goal`: whether the building a party is using or queueing at has gone or broken down, or the bus stop has. That used to be looked at every frame, so a party now takes up to a second to notice. `Crowd._line` allows for it.
 
+### Watching animals
+
+Pool-5, 2026-12-16. `Visitor.look_about` still records the animal list at the start of the guests' tick. `GuestKernel.set_points` indexes the animal points using the same spatial grid implementation as the herd. It needs its own snapshot because animals move later in the tick. A thought can also run by hand after a move or a sale. Candidates inside the range plus the three-meter margin are sorted by their original slot so the order of memories, floating-point sums and ties stays the same.
+
+When the first guest actually looks, `Visitor._prepare_views` computes the display data once for this frame’s share of the queue, after the animals have stepped. This lets player edits between frames change the show, comfort or sight height even within one tick. The five values per animal are the animal row (−1 for a holding pen or removed animal), wow, show factor, eye target height and flags for shows, distress and cause of death. A change to `pen_hidden` invalidates that snapshot even between consecutive guests. `GuestKernel.observe` reads the current positions directly from the nearby nodes, including moves in between frames, and uses the map kernel's sight calculation. A sick animal needs only one ray for both concern and enjoyment.
+
+`ExhibitView.look` writes to each dinosaur's [watch row](animals.md#watch-rows) in the guest queue's original order. It returns total gain, best animal slot, two cover timers and the number of rays, followed by pairs of animal slot and memory code. The low four bits mean a dead animal, a sick animal, a species watched and an unhappy animal. Higher bits identify the show. The guest owns the wording, species list and excitement cap. The cap changes while a learner sees several species, so this loop must keep encounter order.
+
+`--demo --guesttest` compares the result, watch totals and recent hidden cells against `GuestDraw.observe_gd`. The cases cover illness, both causes of death, a thrill-seeker, an off-display animal, tied positions, changing eye heights and a guest beyond all exhibits.
+
 ### Parties
 
 A follower does what the leader does. `Visitor._follow` used to copy the leader's `state`, `activity` and `hidden` every frame. Now the setters of those (and of `dead`, `emergency`, `plan`, `party`, `_platform`, and `Party.leader`) call `Party.touch()`, and `Party.sync_all()` brings the rows of every party that changed up to date before each loop: who follows whom and in which place, what the followers copy (`Visitor._mirror`), whether the leader stays by one who is down (`Visitor._sync_stand_by`), and that a party on its way out no longer grows hungry. A follower's place beside the leader turns with the leader's heading (`HEAD`, eased on the tick), not with the way the leader is drawn.

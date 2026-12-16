@@ -127,7 +127,7 @@ const INSTANCE := 20
 const BLOB := 12
 
 ## The version of `GuestKernel` these scripts were written for.
-const KERNEL := 6
+const KERNEL := 7
 
 ## The lists of places the kernel keeps for guests' thoughts (`Visitor.look_about`,
 ## `kernel.set_points`, `kernel.near`).
@@ -776,3 +776,64 @@ static func render_gd(st: PackedFloat64Array, cam: Vector3, reach: float, planes
 		shown += 1
 	out.append(blobs)
 	return out
+
+
+## The old visitor loop, applied to copies of the animals' watch totals
+## and recent hidden cells. Use the park's own sight lines from the guest's
+## left-to-right list, independent of the native spatial query and show data.
+static func observe_gd(eye: Vector3, reach: float, tdt: float, carn: float, herb: float,
+		ignore: int, obscured: float, clear_t: float, watches: Array) -> PackedFloat64Array:
+	var report := PackedFloat64Array([0.0, -1.0, obscured, clear_t, 0.0])
+	var best := 0.08
+	for j in kernel.near(ANIMALS, eye, reach + Visitor.NEAR_SLACK):
+		var d: Dinosaur = Game.live(Visitor._animals[j])
+		if d == null or d.in_hidden_pen():
+			continue
+		var dist := eye.distance_to(d.position)
+		if dist > reach:
+			continue
+		var code := 0
+		var raw := 0.0 if d.dead else d.wow() * (1.0 - dist / reach)
+		var concern := Visitor.DEAD_SEEN if d.dead else (Visitor.SICK_SEEN if d.sick else 0)
+		var check := dist < 25.0 and (concern & ~ignore) != 0
+		if raw <= 0.02 and not check:
+			continue
+		var clear := Game.map.sight(eye + Visitor.EYE, d.sight_point())
+		report[4] += 1.0
+		if check and clear >= Taste.KILL_SIGHT and not (d.dead and (ignore & Visitor.KILLED) != 0 and d.cause_of_death.begins_with("killed by")):
+			code |= concern
+			ignore |= concern
+		if raw > 0.02:
+			var g := raw * clear * d.showing()
+			var weight := raw * tdt
+			var values: Array = watches[j]
+			values[0] += weight
+			values[1] += weight * clear
+			values[2] += weight * clear * d.showing()
+			if clear < 0.5 and weight > 0.0:
+				var cells: Array[Vector2i] = values[3]
+				var c := d.cell()
+				if cells.is_empty() or absi(cells[-1].x - c.x) + absi(cells[-1].y - c.y) >= 3:
+					cells.erase(c)
+					cells.append(c)
+					if cells.size() > 8:
+						cells.remove_at(0)
+			report[0] += g * (carn if d.carnivore else herb)
+			if g > best:
+				best = g
+				report[1] = j
+			if raw > 0.25:
+				if clear < Visitor.HIDDEN_SIGHT:
+					report[2] += tdt
+				elif clear > 0.7:
+					report[3] += tdt
+			if g > 0.25:
+				code |= Visitor.SEEN
+				if clear > 0.5:
+					code |= Visitor.SHOWS.find(d.spectacle()) << 4
+					if d.comfort < Dinosaur.UNHAPPY and dist < 30.0:
+						code |= Visitor.UNHAPPY_SEEN
+		if code:
+			report.append(j)
+			report.append(code)
+	return report

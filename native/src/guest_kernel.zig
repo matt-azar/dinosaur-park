@@ -26,6 +26,8 @@ const rows = @import("rows.zig");
 const jobs = @import("jobs.zig");
 const world = @import("world.zig");
 const map_zig = @import("map.zig");
+const spatial = @import("spatial.zig");
+const AnimalKernel = @import("animal_kernel.zig").AnimalKernel;
 const Map = map_zig.Map;
 
 const alloc = gd.allocator;
@@ -54,7 +56,7 @@ inline fn clampCell(v: f64, side: usize) usize {
 }
 
 pub const GuestKernel = struct {
-    pub const VERSION: i64 = 6;
+    pub const VERSION: i64 = 7;
     /// Lists of places the script asks about (`set_points`, `near`).
     pub const SETS = 4;
 
@@ -79,6 +81,11 @@ pub const GuestKernel = struct {
     /// x, y, z a place, `points_n` of them a list.
     points: [SETS][]f32,
     points_n: [SETS]usize,
+    // Animal points are from the start of the guests' tick. The shared
+    // animal index belongs to a later phase and can already be newer.
+    exhibits: spatial.SpatialIndex,
+    nearby: spatial.List(usize),
+    view: gd.PackedFloat64Array,
     /// Frames drawn (`draw`).
     frames: usize,
     /// Park number (`Visitor._n`) and whether the guest is a child: the
@@ -108,6 +115,9 @@ pub const GuestKernel = struct {
         self.eyes = &.{};
         for (&self.points) |*p| p.* = &.{};
         self.points_n = @splat(0);
+        self.exhibits = .{};
+        self.nearby = .{};
+        self.view = gd.PackedFloat64Array.init();
         self.frames = 0;
         self.who = &.{};
         self.child = &.{};
@@ -130,6 +140,9 @@ pub const GuestKernel = struct {
         drop(i64, &self.who);
         drop(u8, &self.child);
         drop(usize, &self.lane_gen);
+        self.exhibits.deinit();
+        self.nearby.deinit();
+        self.view.deinit();
         for (&self.points) |*p| drop(f32, p);
         self.table.deinit();
         for (&self.buffers) |*b| b.deinit();
@@ -376,6 +389,13 @@ pub const GuestKernel = struct {
             self.points[w][i * 3 + 1] = p.y;
             self.points[w][i * 3 + 2] = p.z;
         }
+        if (w == 0) { // GuestDraw.ANIMALS
+            const map = &world.get().map;
+            self.exhibits.resize(@as(f64, @floatFromInt(map.n)) * map.cellSize());
+            self.exhibits.begin();
+            for (from, 0..) |p, i| self.exhibits.add(p.x, p.z, spatial.DINO, i, 0);
+            self.exhibits.build();
+        }
         self.points_n[w] = from.len;
     }
     /// Which places of list `which` are within `range` meters of `at`, in the
@@ -428,6 +448,72 @@ pub const GuestKernel = struct {
         @memcpy(out.itemsMut(), found[0..n]);
         return out;
     }
+    /// Candidate order is the park's, not the order of cells in the
+    /// spatial index. A tie for the best view goes to the first dinosaur.
+    fn visibleSlots(self: *GuestKernel, origin: gd.Vector3, radius: f64) []const usize {
+        const r2: f32 = @floatCast(radius * radius);
+        const pts = self.points[0];
+        self.nearby.clear();
+        var it = self.exhibits.near(origin.x, origin.z, radius);
+        while (it.next()) |e| {
+            const i = e.row();
+            const dx = pts[i * 3] - origin.x;
+            const dy = pts[i * 3 + 1] - origin.y;
+            const dz = pts[i * 3 + 2] - origin.z;
+            if (dx * dx + dy * dy + dz * dz <= r2) self.nearby.push(i);
+        }
+        const ids = self.nearby.slice();
+        std.mem.sortUnstable(usize, ids, {}, std.sort.asc(usize));
+        return ids;
+    }
+
+    /// Visitor._view_animals. The thought queue is serial. Read the shared
+    /// show snapshot by slot, then the live row and node for the few nearby.
+    /// Reports [gain, best, hidden seconds, clear seconds, rays, (slot, code)...].
+    pub fn observe(self: *GuestKernel, data: *const gd.PackedFloat64Array, origin: *const gd.Vector3, eye: *const gd.Vector3, range: f64, slack: f64, seconds: f64, carn: f64, herb: f64, ignore: i64, obscured: f64, clear: f64, hidden_sight: f64, kill_sight: f64) gd.PackedFloat64Array {
+        const info = data.items();
+        if (info.len != self.points_n[0] * 5 or range <= 0.0) return gd.PackedFloat64Array.init();
+        const park = world.get();
+        const ids = self.visibleSlots(origin.*, range + slack);
+        var view = g.ExhibitView{
+            .origin = origin.*,
+            .eye = eye.*,
+            .range = range,
+            .seconds = seconds,
+            .carn = carn,
+            .herb = herb,
+            .ignore = @intCast(ignore),
+            .obscured = obscured,
+            .clear = clear,
+            .hidden_sight = hidden_sight,
+            .kill_sight = kill_sight,
+        };
+        const field_count = 5 + ids.len * 2;
+        if (self.view.len() != field_count) self.view.resize(field_count);
+        const out = self.view.itemsMut();
+        var n: usize = 5;
+        for (ids) |i| {
+            const entry = info[i * 5 ..][0..5];
+            const row: i64 = @intFromFloat(entry[0]);
+            const d = park.animals.dinoAt(row) orelse continue;
+            const at: usize = @intCast(row);
+            const pos = AnimalKernel.guestViewPosition(park.animals.dino_ids.items[at]) orelse continue;
+            const event = view.look(&park.map, i, d, &park.animals.watches.items[at], pos, entry);
+            if (event != 0) {
+                out[n] = @floatFromInt(i);
+                out[n + 1] = @floatFromInt(event);
+                n += 2;
+            }
+        }
+        out[0] = view.gain;
+        out[1] = @floatFromInt(view.best);
+        out[2] = view.obscured;
+        out[3] = view.clear;
+        out[4] = @floatFromInt(view.lines);
+        if (n != field_count) self.view.resize(n);
+        return self.view.share();
+    }
+
     /// How many guests' FLAGS have, of the bits `mask`, exactly `want` set.
     pub fn countFlags(self: *GuestKernel, mask: i64, want: i64) i64 {
         var n: i64 = 0;
@@ -961,6 +1047,7 @@ pub const GuestKernel = struct {
         gd.registerMethod(GuestKernel, n, "clear_eyes", clearEyes);
         gd.registerMethod(GuestKernel, n, "set_points", setPoints);
         gd.registerMethod(GuestKernel, n, "near", near);
+        gd.registerMethod(GuestKernel, n, "observe", observe);
         gd.registerMethod(GuestKernel, n, "count_flags", countFlags);
         gd.registerMethod(GuestKernel, n, "deck_step", deckStep);
         gd.registerMethod(GuestKernel, n, "frame_count", frameCount);

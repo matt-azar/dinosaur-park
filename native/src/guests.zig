@@ -90,64 +90,64 @@ pub const F = enum(usize) {
 
 /// Numbers a guest.
 pub const ROW = std.meta.fieldNames(F).len;
-pub const DX = @intFromEnum(F.DX);
-pub const DY = @intFromEnum(F.DY);
-pub const DZ = @intFromEnum(F.DZ);
-pub const DYAW = @intFromEnum(F.DYAW);
-pub const WYAW = @intFromEnum(F.WYAW);
-pub const PACE = @intFromEnum(F.PACE);
-pub const STRIDE = @intFromEnum(F.STRIDE);
-pub const PHASE = @intFromEnum(F.PHASE);
-pub const WPHASE = @intFromEnum(F.WPHASE);
-pub const HEADK = @intFromEnum(F.HEADK);
-pub const HEADYAW = @intFromEnum(F.HEADYAW);
-pub const PUSHX = @intFromEnum(F.PUSHX);
-pub const PUSHZ = @intFromEnum(F.PUSHZ);
-pub const PLX = @intFromEnum(F.PLX);
-pub const PLZ = @intFromEnum(F.PLZ);
-pub const SX = @intFromEnum(F.SX);
-pub const SY = @intFromEnum(F.SY);
-pub const SZ = @intFromEnum(F.SZ);
-pub const SYAW = @intFromEnum(F.SYAW);
-pub const ROTX = @intFromEnum(F.ROTX);
-pub const FRAME = @intFromEnum(F.FRAME);
-pub const SCALE = @intFromEnum(F.SCALE);
-pub const ZA = @intFromEnum(F.ZA);
-pub const WA = @intFromEnum(F.WA);
-pub const POSE = @intFromEnum(F.POSE);
-pub const VARIANT = @intFromEnum(F.VARIANT);
-pub const FLAGS = @intFromEnum(F.FLAGS);
-pub const STRIDEK = @intFromEnum(F.STRIDEK);
-pub const STATE = @intFromEnum(F.STATE);
-pub const SPEED = @intFromEnum(F.SPEED);
-pub const TIRE = @intFromEnum(F.TIRE);
-pub const HUNGER = @intFromEnum(F.HUNGER);
-pub const THIRST = @intFromEnum(F.THIRST);
-pub const BLADDER = @intFromEnum(F.BLADDER);
-pub const ENERGY = @intFromEnum(F.ENERGY);
-pub const TIME = @intFromEnum(F.TIME);
-pub const LITTER = @intFromEnum(F.LITTER);
-pub const THINK = @intFromEnum(F.THINK);
-pub const TDT = @intFromEnum(F.TDT);
-pub const WAIT = @intFromEnum(F.WAIT);
-pub const LEADER = @intFromEnum(F.LEADER);
-pub const SLOTX = @intFromEnum(F.SLOTX);
-pub const SLOTZ = @intFromEnum(F.SLOTZ);
-pub const HEAD = @intFromEnum(F.HEAD);
-pub const STANDBY = @intFromEnum(F.STANDBY);
-pub const ROUTE_N = @intFromEnum(F.ROUTE_N);
-pub const ROUTE_VER = @intFromEnum(F.ROUTE_VER);
-pub const PX = @intFromEnum(F.PX);
-pub const PY = @intFromEnum(F.PY);
-pub const PZ = @intFromEnum(F.PZ);
-pub const PLACEX = @intFromEnum(F.PLACEX);
-pub const PLACEZ = @intFromEnum(F.PLACEZ);
-pub const FACE = @intFromEnum(F.FACE);
-pub const PTX = @intFromEnum(F.PTX);
-pub const PTZ = @intFromEnum(F.PTZ);
-pub const PLACE_T = @intFromEnum(F.PLACE_T);
-pub const EYED = @intFromEnum(F.EYED);
-pub const CURB_WAIT = @intFromEnum(F.CURB_WAIT);
+pub const DX = @backingInt(F.DX);
+pub const DY = @backingInt(F.DY);
+pub const DZ = @backingInt(F.DZ);
+pub const DYAW = @backingInt(F.DYAW);
+pub const WYAW = @backingInt(F.WYAW);
+pub const PACE = @backingInt(F.PACE);
+pub const STRIDE = @backingInt(F.STRIDE);
+pub const PHASE = @backingInt(F.PHASE);
+pub const WPHASE = @backingInt(F.WPHASE);
+pub const HEADK = @backingInt(F.HEADK);
+pub const HEADYAW = @backingInt(F.HEADYAW);
+pub const PUSHX = @backingInt(F.PUSHX);
+pub const PUSHZ = @backingInt(F.PUSHZ);
+pub const PLX = @backingInt(F.PLX);
+pub const PLZ = @backingInt(F.PLZ);
+pub const SX = @backingInt(F.SX);
+pub const SY = @backingInt(F.SY);
+pub const SZ = @backingInt(F.SZ);
+pub const SYAW = @backingInt(F.SYAW);
+pub const ROTX = @backingInt(F.ROTX);
+pub const FRAME = @backingInt(F.FRAME);
+pub const SCALE = @backingInt(F.SCALE);
+pub const ZA = @backingInt(F.ZA);
+pub const WA = @backingInt(F.WA);
+pub const POSE = @backingInt(F.POSE);
+pub const VARIANT = @backingInt(F.VARIANT);
+pub const FLAGS = @backingInt(F.FLAGS);
+pub const STRIDEK = @backingInt(F.STRIDEK);
+pub const STATE = @backingInt(F.STATE);
+pub const SPEED = @backingInt(F.SPEED);
+pub const TIRE = @backingInt(F.TIRE);
+pub const HUNGER = @backingInt(F.HUNGER);
+pub const THIRST = @backingInt(F.THIRST);
+pub const BLADDER = @backingInt(F.BLADDER);
+pub const ENERGY = @backingInt(F.ENERGY);
+pub const TIME = @backingInt(F.TIME);
+pub const LITTER = @backingInt(F.LITTER);
+pub const THINK = @backingInt(F.THINK);
+pub const TDT = @backingInt(F.TDT);
+pub const WAIT = @backingInt(F.WAIT);
+pub const LEADER = @backingInt(F.LEADER);
+pub const SLOTX = @backingInt(F.SLOTX);
+pub const SLOTZ = @backingInt(F.SLOTZ);
+pub const HEAD = @backingInt(F.HEAD);
+pub const STANDBY = @backingInt(F.STANDBY);
+pub const ROUTE_N = @backingInt(F.ROUTE_N);
+pub const ROUTE_VER = @backingInt(F.ROUTE_VER);
+pub const PX = @backingInt(F.PX);
+pub const PY = @backingInt(F.PY);
+pub const PZ = @backingInt(F.PZ);
+pub const PLACEX = @backingInt(F.PLACEX);
+pub const PLACEZ = @backingInt(F.PLACEZ);
+pub const FACE = @backingInt(F.FACE);
+pub const PTX = @backingInt(F.PTX);
+pub const PTZ = @backingInt(F.PTZ);
+pub const PLACE_T = @backingInt(F.PLACE_T);
+pub const EYED = @backingInt(F.EYED);
+pub const CURB_WAIT = @backingInt(F.CURB_WAIT);
 
 // FLAGS (bits).
 pub const USED: i64 = 1;
@@ -999,3 +999,89 @@ pub fn blob(row: []const f64, at: [3]f32, out: []f32) void {
     out[10] = s;
     out[11] = at[2];
 }
+
+/// The view of an exhibit from a guest's eyes. A glance that changes a
+/// memory returns the animal's slot and what the guest noticed, in encounter
+/// order (including for several animals of the same species). The growing
+/// lists belong to the caller. No allocations per animal.
+pub const ExhibitView = struct {
+    const gd = @import("gdext.zig");
+    const an = @import("animals.zig");
+    const dead = 1;
+    const sick = 2;
+    const seen = 4;
+    const unhappy = 8;
+    // Bits 4..6 are the spectacle (Visitor.SHOWS).
+    const killed = 128;
+
+    origin: gd.Vector3,
+    eye: gd.Vector3,
+    range: f64,
+    seconds: f64,
+    carn: f64,
+    herb: f64,
+    ignore: u32,
+    hidden_sight: f64,
+    kill_sight: f64,
+    gain: f64 = 0.0,
+    best: i64 = -1,
+    best_gain: f64 = 0.08,
+    obscured: f64,
+    clear: f64,
+    lines: usize = 0,
+
+    /// Keep the distance and head point in float32, as Vector3 did.
+    pub fn look(self: *ExhibitView, map: *const Map, slot: usize, d: *const an.Dino, watch: *an.Watch, pos: gd.Vector3, info: *const [5]f64) u32 {
+        const x = self.origin.x - pos.x;
+        const y = self.origin.y - pos.y;
+        const z = self.origin.z - pos.z;
+        // @sqrt takes its precision from its result type. Round the
+        // length, not just the squared distance, before promoting it.
+        const length: f32 = @sqrt(x * x + y * y + z * z);
+        const dist: f64 = length;
+        if (dist > self.range) return 0;
+        const flags: u32 = @intFromFloat(info[4]);
+        const carcass = d.has(spatial.DEAD);
+        const ailment = @as(u32, @intFromFloat(d.dflags)) & an.DF.DF_SICK != 0;
+        const concern: u32 = if (carcass) dead else if (ailment) sick else 0;
+        const check = dist < 25.0 and concern & ~self.ignore != 0;
+        const raw = info[1] * (1.0 - dist / self.range);
+        if (!check and (carcass or raw <= 0.02)) return 0;
+        var target = pos;
+        target.y += @floatCast(info[3]);
+        const visibility = map.sight(self.eye, target);
+        self.lines += 1;
+        var report: u32 = 0;
+        if (check and visibility >= self.kill_sight and !(carcass and self.ignore & flags & killed != 0)) {
+            report = concern;
+            self.ignore |= concern;
+        }
+        if (carcass or raw <= 0.02) return report;
+
+        const show = info[2];
+        const weight = raw * self.seconds;
+        watch.total[0] += weight;
+        watch.total[1] += weight * visibility;
+        watch.total[2] += weight * visibility * show;
+        if (visibility < 0.5 and weight > 0.0) watch.note(map.cellOf(pos.x, pos.z));
+
+        const strength = raw * visibility * show;
+        self.gain += strength * (if (d.has(spatial.CARNIVORE)) self.carn else self.herb);
+        if (strength > self.best_gain) {
+            self.best_gain = strength;
+            self.best = @intCast(slot);
+        }
+        if (raw > 0.25) {
+            if (visibility < self.hidden_sight) self.obscured += self.seconds;
+            if (visibility > 0.7) self.clear += self.seconds;
+        }
+        if (strength > 0.25) {
+            report |= seen;
+            if (visibility > 0.5) {
+                report |= flags & 0x70;
+                if (dist < 30.0) report |= flags & unhappy;
+            }
+        }
+        return report;
+    }
+};

@@ -15,6 +15,12 @@ Part of the performance pass of 2026-12-12 (`docs/perf-overhaul-plan.md`, workst
 - Seeded reserve and park runs shifted once with this change (the order animals sense and decide in, see "What changed in behavior").
 - **Simulated animal code draws from `Animals.rng`, never the global `randf()`** (2026-12-13, the rule of `tick-rest.md`). `Livestock._init` calls `Animals.reseed()`, which sets the existing generator's seed to `Sim.seed_of("animals")`. This hashes the stream name and run seed. `Sim.rng("animals")` would create a fresh generator with that same seed. Livestock, wildlife and Moby use separate streams named `livestock`, `wildlife` and `titan`. Drawing (posing, dust, splashes) keeps the global one. A test that wants the same animals every time calls `Animals.seed_all(n)` (the global seed and `Animals.rng` alike). `Animals.pick(array)` is `pick_random()` on the animals' generator.
 
+## Watch rows
+
+Pool-5, 2026-12-16. The native world keeps one `Watch` alongside each dinosaur's movement row. It resets the entry on reuse. `GuestKernel.observe` accumulates raw weight, visible weight and weight adjusted for the show, in that order. The properties on `Dinosaur` read and write those exact totals for saves, decay and exhibit cards. The save format and the physical rows that `--rowsum` checks have not changed.
+
+At less than half visibility a positive-weight look also records the animal's cell. `Watch.note` ignores places within two grid steps of the last, keeps only the latest visit to a given cell and retains eight cells. Dave asks for this short list through `Dinosaur.hid_cells`. It is a copy and is not saved. Use whole-list assignment in a test. The guest regression checks the side effects separately from the movement checksum.
+
 ## How it is built
 
 | File | What |

@@ -239,6 +239,36 @@ pub const Dino = extern struct {
 };
 pub const DINO_W: usize = @sizeOf(Dino) / @sizeOf(f64);
 
+/// By dinosaur row, like footwork. These are the exhibit's running
+/// observations, separate from the physical row (and its movement checksum).
+/// Only the main thread writes them, in the order guests finish thinking.
+pub const Watch = struct {
+    total: [3]f64 = .{ 0, 0, 0 }, // raw, clear, show
+    cells: [8]map_zig.Cell = @splat(map_zig.NO_CELL),
+    used: usize = 0,
+
+    pub fn note(self: *Watch, c: map_zig.Cell) void {
+        if (self.used != 0) {
+            const last = self.cells[self.used - 1];
+            if (@abs(last.x - c.x) + @abs(last.z - c.z) < 3) return;
+        }
+        for (self.cells[0..self.used], 0..) |cell, i| {
+            if (cell.eql(c)) {
+                self.remove(i);
+                break;
+            }
+        }
+        if (self.used == self.cells.len) self.remove(0);
+        self.cells[self.used] = c;
+        self.used += 1;
+    }
+
+    fn remove(self: *Watch, i: usize) void {
+        self.used -= 1;
+        std.mem.copyForwards(map_zig.Cell, self.cells[i..self.used], self.cells[i + 1 .. self.used + 1]);
+    }
+};
+
 /// A dinosaur's `dflags`.
 pub const DF = struct {
     pub const DF_SICK = 1;
@@ -696,6 +726,7 @@ pub const Animals = struct {
     dino_ids: List(u64),
     stock_sent: List([3]f32),
     dino_sent: List([3]f32),
+    watches: List(Watch),
     footwork: List(body_route.Plan), // the swept turn and step, by dinosaur row
     routes: List(Route), // a goat's or pig's way round, by row
     /// Rows let go since the index was built: freed (and their numbers given
@@ -741,6 +772,7 @@ pub const Animals = struct {
         self.stock_sent = .{};
         self.dino_sent = .{};
         self.routes = .{};
+        self.watches = .{};
         self.footwork = .{};
         self.stock_freed = .{};
         self.dino_freed = .{};
@@ -776,6 +808,7 @@ pub const Animals = struct {
         self.dino_sent.deinit();
         for (self.routes.slice()) |*r| r.pts.deinit();
         self.routes.deinit();
+        self.watches.deinit();
         self.footwork.deinit();
         self.stock_freed.deinit();
         self.dino_freed.deinit();
@@ -817,6 +850,11 @@ pub const Animals = struct {
         const d = self.dinoRow(i);
         if (d.has(sp.GONE)) return null;
         return d;
+    }
+
+    pub fn watchAt(self: *Animals, id: i64) ?*Watch {
+        _ = self.dinoAt(id) orelse return null;
+        return &self.watches.items[@intCast(id)];
     }
 
     pub fn stockAdd(self: *Animals, owner: u64) i64 {
@@ -863,12 +901,14 @@ pub const Animals = struct {
         self.dino_ids.grow(self.dinos.slots, 0);
         self.dino_sent.grow(self.dinos.slots, .{ 0, 0, 0 });
         self.dino_region.grow(self.dinos.slots, -1);
+        self.watches.grow(self.dinos.slots, .{});
         self.footwork.grow(self.dinos.slots, .{});
-        if (self.footwork.len < self.dinos.slots or self.dino_ids.len < self.dinos.slots or self.dino_sent.len < self.dinos.slots or self.dino_region.len < self.dinos.slots) {
+        if (self.watches.len < self.dinos.slots or self.footwork.len < self.dinos.slots or self.dino_ids.len < self.dinos.slots or self.dino_sent.len < self.dinos.slots or self.dino_region.len < self.dinos.slots) {
             self.dinos.remove(i);
             return -1;
         }
         self.dino_ids.items[i] = owner;
+        self.watches.items[i] = .{};
         self.footwork.items[i] = .{};
         self.dino_region.items[i] = -1;
         const d = self.dinoRow(i);
@@ -945,6 +985,7 @@ pub const Animals = struct {
         for (self.routes.slice()) |*r| r.pts.deinit();
         self.routes.clear();
         self.footwork.clear();
+        self.watches.clear();
         self.stock_freed.clear();
         self.dino_freed.clear();
         self.dino_region.clear();

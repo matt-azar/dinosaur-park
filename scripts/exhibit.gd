@@ -11,7 +11,7 @@ extends RefCounted
 ##               that hunts, feeds and swims in view against one seen dozing
 ##   access      path cells with a view of the animals, and viewing buildings
 ##
-## What guests got is added up on each animal (`Dinosaur.watched`, fading
+## What guests got is added up on each animal (`GuestKernel.observe`, fading
 ## over half a day, saved), so region numbers changing loses nothing. A card
 ## is kept `KEEP` game-seconds (`Exhibit.of(region)`).
 ##
@@ -374,7 +374,7 @@ static func blockers_job(r: int) -> Dictionary:
 	var hi := Vector2i(-1, -1)
 	for d in animals:
 		var lift := d.sight_point().y - d.position.y
-		var places: Array[Vector2i] = d.hid_cells.duplicate()
+		var places: Array[Vector2i] = d.hid_cells
 		if not places.has(d.cell()):
 			places.append(d.cell())
 		for t in places:

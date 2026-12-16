@@ -239,7 +239,12 @@ var spay_wanted := false
 ## In a holding pen no guest can see into (`Exhibit.on_display`, set each
 ## time its exhibit's card is measured; not saved): guests pay it no heed and
 ## it draws none. Read it with `loose`: an animal out of its pen is seen.
-var pen_hidden := false
+var pen_hidden := false:
+	set(v):
+		if pen_hidden != v:
+			pen_hidden = v
+			# An exhibit card can be recomputed between two guests' thoughts.
+			Visitor.views_ready = false
 
 
 ## Out of every guest's sight in a holding pen: not loose, and not out
@@ -803,34 +808,32 @@ func spectacle() -> String:
 ## What guests have had of it lately (Exhibit): time looked at, weighted by
 ## how near they stood; that times how clearly they saw it; and that times
 ## what it was doing. All fade over Exhibit.WATCH_HALF_LIFE days.
-var watch_raw := 0.0
-var watch_clear := 0.0
-var watch_show := 0.0
+var watch_raw: float:
+	get: return _k.watch_get(row, 0)
+	set(v): _k.watch_set(row, 0, v)
+var watch_clear: float:
+	get: return _k.watch_get(row, 1)
+	set(v): _k.watch_set(row, 1, v)
+var watch_show: float:
+	get: return _k.watch_get(row, 2)
+	set(v): _k.watch_set(row, 2, v)
 
 
-func watched(weight: float, clear: float) -> void:
-	watch_raw += weight
-	watch_clear += weight * clear
-	watch_show += weight * clear * showing()
-	if clear < 0.5 and weight > 0.0:
-		_note_hidden()
-
-
-## Where it was when guests looked and could hardly see it: the last few
-## cells, for the manager's advice on what is in the way (`Exhibit.blockers`).
-## Not saved.
-var hid_cells: Array[Vector2i] = []
-const HID_KEPT := 8
-
-
-func _note_hidden() -> void:
-	var c := cell()
-	if not hid_cells.is_empty() and absi(hid_cells[-1].x - c.x) + absi(hid_cells[-1].y - c.y) < 3:
-		return
-	hid_cells.erase(c)
-	hid_cells.append(c)
-	if hid_cells.size() > HID_KEPT:
-		hid_cells.remove_at(0)
+## The last few cells where guests looked and could hardly see it
+## (Exhibit.blockers). Not saved. Read back only to explain an obstruction.
+var hid_cells: Array[Vector2i]:
+	get:
+		var cells: Array[Vector2i] = []
+		var pairs := _k.hidden_cells(row)
+		for i in range(0, pairs.size(), 2):
+			cells.append(Vector2i(pairs[i], pairs[i + 1]))
+		return cells
+	set(cells):
+		var pairs := PackedInt32Array()
+		for c in cells:
+			pairs.append(c.x)
+			pairs.append(c.y)
+		_k.set_hidden_cells(row, pairs)
 
 
 ## The share of guests' looks that saw it clearly, or -1 before enough looks.
@@ -840,7 +843,11 @@ func seen_share() -> float:
 
 ## The point guests look at: most of the way up to its head.
 func sight_point() -> Vector3:
-	return position + Vector3(0.0, (model.head_height() if model != null else 2.0) * 0.8, 0.0)
+	return position + Vector3(0.0, sight_height(), 0.0)
+
+
+func sight_height() -> float:
+	return (model.head_height() if model != null else 2.0) * 0.8
 
 
 ## How much of its speed it still has (Matt, 2026-12-11: the very old and the

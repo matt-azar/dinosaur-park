@@ -63,7 +63,7 @@ inline fn inf3() gd.Vector3 {
 }
 
 pub const AnimalKernel = struct {
-    pub const VERSION: i64 = 16;
+    pub const VERSION: i64 = 17;
 
     recs: gd.PackedFloat64Array,
     plans: gd.PackedInt32Array,
@@ -236,6 +236,41 @@ pub const AnimalKernel = struct {
         r.py = y;
         r.pz = z;
         a.stock_sent.items[@intCast(row)] = .{ @floatCast(x), @floatCast(y), @floatCast(z) };
+    }
+
+    pub fn watchGet(_: *AnimalKernel, row: i64, which: i64) f64 {
+        const watch = the().watchAt(row) orelse return 0.0;
+        if (which < 0 or which >= watch.total.len) return 0.0;
+        return watch.total[@intCast(which)];
+    }
+    pub fn watchSet(_: *AnimalKernel, row: i64, which: i64, v: f64) void {
+        const watch = the().watchAt(row) orelse return;
+        if (which >= 0 and which < watch.total.len) watch.total[@intCast(which)] = v;
+    }
+    pub fn hiddenCells(_: *AnimalKernel, row: i64) gd.PackedInt32Array {
+        var out = gd.PackedInt32Array.init();
+        const watch = the().watchAt(row) orelse return out;
+        if (watch.used == 0) return out;
+        out.resize(watch.used * 2);
+        const cells = out.itemsMut();
+        for (watch.cells[0..watch.used], 0..) |c, i| {
+            cells[2 * i] = @intCast(c.x);
+            cells[2 * i + 1] = @intCast(c.z);
+        }
+        return out;
+    }
+    pub fn setHiddenCells(_: *AnimalKernel, row: i64, pairs: *const gd.PackedInt32Array) void {
+        const watch = the().watchAt(row) orelse return;
+        const cells = pairs.items();
+        watch.used = 0;
+        for (0..cells.len / 2) |i| watch.note(.{ .x = cells[i * 2], .z = cells[i * 2 + 1] });
+    }
+
+    /// A thought can run after the park moved the animal, or while its
+    /// node is eased between ticks. Read exactly the position a script sees.
+    pub fn guestViewPosition(id: u64) ?gd.Vector3 {
+        Engine.load();
+        return Engine.place(Engine.from_id.?(id) orelse return null);
     }
 
     pub fn dget(_: *AnimalKernel, row: i64, field: i64) f64 {
@@ -1006,6 +1041,10 @@ pub const AnimalKernel = struct {
         gd.registerMethod(AnimalKernel, n, "spair", spair);
         gd.registerMethod(AnimalKernel, n, "spair_set", spairSet);
         gd.registerMethod(AnimalKernel, n, "stock_place", stockPlace);
+        gd.registerMethod(AnimalKernel, n, "watch_get", watchGet);
+        gd.registerMethod(AnimalKernel, n, "watch_set", watchSet);
+        gd.registerMethod(AnimalKernel, n, "hidden_cells", hiddenCells);
+        gd.registerMethod(AnimalKernel, n, "set_hidden_cells", setHiddenCells);
         gd.registerMethod(AnimalKernel, n, "dget", dget);
         gd.registerMethod(AnimalKernel, n, "dset", dset);
         gd.registerMethod(AnimalKernel, n, "dput", dput);

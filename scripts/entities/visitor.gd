@@ -642,6 +642,19 @@ static var eye := Vector3.INF
 ## awake among them, the scenery and the places that shelter from a storm.
 ## Each list is in the order of `Game.dinosaurs` / `Game.buildings`, and what
 ## is near is then judged as before, by where it is now.
+## The animal's size, show and visibility in the pen are shared by the
+## current share of the queue. Set up when somebody actually looks (after
+## the animals' tick). The node's position is still read at each look.
+static var views_ready := false
+static var _views := PackedFloat64Array()
+const SHOWS := ["", "hunt", "swim", "giant", "newborn"]
+# GuestKernel.observe memory codes, in park order.
+const DEAD_SEEN := 1
+const SICK_SEEN := 2
+const SEEN := 4
+const UNHAPPY_SEEN := 8
+const KILLED := 128
+
 static var _animals: Array = []
 static var _loose: Array = []
 static var _gardens: Array = []
@@ -661,6 +674,9 @@ const NEAR_SLACK := 3.0
 ## Lists what thoughts look up (see `_animals`). Within the guests' tick and
 ## frame once a tick, and when an animal or a building has come or gone.
 static func look_about() -> void:
+	# A player can change an animal, its enclosure or a browse tree between
+	# frames of a single tick. Keep the tick's list, refresh the display.
+	views_ready = false
 	var n := Game.dinosaurs.size() + Game.buildings.size() * 4096
 	if in_sim and _looked == Sim.tick and _looked_n == n:
 		return
@@ -1222,6 +1238,70 @@ func take_lead(old: Visitor) -> void:
 
 # --- Thinking ----------------------------------------------------------------
 
+## Five numbers per animal in the order of the ANIMALS point list. The
+## native row supplies illness, diet and death, and receives the weighted
+## looks. Game rules such as a newborn's buzz have just one implementation.
+static func _prepare_views() -> void:
+	if views_ready:
+		return
+	_views.resize(_animals.size() * 5)
+	for j in _animals.size():
+		var i := j * 5
+		var d: Dinosaur = Game.live(_animals[j])
+		if d == null or d.row < 0 or d.in_hidden_pen():
+			_views[i] = -1
+			continue
+		_views[i] = d.row
+		_views[i + 1] = 0.0 if d.dead else d.wow()
+		_views[i + 2] = d.showing()
+		_views[i + 3] = d.sight_height()
+		var show := SHOWS.find(d.spectacle())
+		assert(show >= 0 and show < 8, "Spectacle missing from Visitor.SHOWS")
+		var flags := maxi(0, show) << 4
+		if d.comfort < Dinosaur.UNHAPPY:
+			flags |= UNHAPPY_SEEN
+		if d.dead and d.cause_of_death.begins_with("killed by"):
+			flags |= KILLED
+		_views[i + 4] = flags
+	views_ready = true
+
+
+## Leave the words, species histories and one-off memories with the guest.
+## A learner's cap changes as each new species is seen, so keep event order.
+func _view_animals(eye: Vector3, view_range: float, tdt: float) -> float:
+	_prepare_views()
+	var ignore := (DEAD_SEEN if _saw_dead else 0) | (SICK_SEEN if _saw_sick else 0) | (KILLED if taste == "thrill" else 0)
+	var view := GuestDraw.kernel.observe(_views, eye, eye + EYE, view_range, NEAR_SLACK, tdt,
+			Taste.diet(taste, true), Taste.diet(taste, false), ignore, _hid_t, _clear_t, HIDDEN_SIGHT, Taste.KILL_SIGHT)
+	_hid_t = view[2]
+	_clear_t = view[3]
+	Game.map.sight_asked += int(view[4])
+	for i in range(5, view.size(), 2):
+		var code := int(view[i + 1])
+		if code & DEAD_SEEN:
+			_saw_dead = true
+			thoughts["dead_dino"] = true
+		if code & SICK_SEEN:
+			_saw_sick = true
+			thoughts["sick_dino"] = true
+		if code & SEEN:
+			var d: Dinosaur = _animals[int(view[i])]
+			var seen := float(_seen.get(d.species, 0.0)) + tdt
+			_seen[d.species] = seen
+			if seen > 5.0 and not thoughts.has("saw:" + d.species):
+				thoughts["saw:" + d.species] = true
+				if taste == "learner":
+					excitement = minf(excitement_cap(), excitement + Taste.NEW_SPECIES * _thrill)
+			if code >> 4:
+				var what: String = SHOWS[code >> 4]
+				thoughts["saw_" + what] = true
+				_moment(d, what)
+			if code & UNHAPPY_SEEN:
+				thoughts["unhappy_dino"] = true
+	_eyed = _animals[int(view[1])] if view[1] >= 0.0 else null
+	return view[0]
+
+
 func _think(tdt: float) -> void:
 	if not in_sim:
 		look_about()
@@ -1298,70 +1378,7 @@ func _think(tdt: float) -> void:
 			view_range = float(at.data["view"]["range"])
 			view_bonus = float(at.data["view"]["bonus"])
 	if (state != S.FLEE and not hidden) or state == S.RIDE or view_bonus > 0.0:
-		var gain := 0.0
-		var best_g := 0.08
-		var best: Dinosaur = null
-		# What his taste makes of a carnivore and of a herbivore (Taste.DIET).
-		var k_carn := Taste.diet(taste, true)
-		var k_herb := Taste.diet(taste, false)
-		# (Only the animals about: the library says which, of where they were
-		# at the tick, and how far each is now is measured as before.)
-		for j in GuestDraw.kernel.near(GuestDraw.ANIMALS, eye, view_range + NEAR_SLACK):
-			var dv: Variant = _animals[j]
-			if not is_instance_valid(dv):
-				continue
-			var d: Dinosaur = dv
-			# Nothing in a holding pen counts: no guest can see into it (Exhibit.on_display).
-			if d.in_hidden_pen():
-				continue
-			var dist := eye.distance_to(d.position)
-			if dist > view_range:
-				continue
-			if d.dead:
-				# Only a carcass he can see (Matt, 2026-12-13: nothing out of
-				# sight of the guests counts). A thrill-seeker does not mind
-				# what a hunter left.
-				if dist < 25.0 and not _saw_dead and map.sight(eye + EYE, d.sight_point()) >= Taste.KILL_SIGHT \
-						and not (taste == "thrill" and d.cause_of_death.begins_with("killed by")):
-					_saw_dead = true
-					thoughts["dead_dino"] = true
-				continue
-			# A sick animal too, only in his sight.
-			if d.sick and dist < 25.0 and not _saw_sick and map.sight(eye + EYE, d.sight_point()) >= Taste.KILL_SIGHT:
-				_saw_sick = true
-				thoughts["sick_dino"] = true
-			var raw := d.wow() * (1.0 - dist / view_range)
-			if raw <= 0.02:
-				continue
-			# What stands between: trees and hills (ParkMap.sight).
-			var clear := map.sight(eye + EYE, d.sight_point())
-			var g := raw * clear * d.showing()
-			d.watched(raw * tdt, clear)
-			gain += g * (k_carn if d.carnivore else k_herb)
-			if g > best_g:
-				best_g = g
-				best = d
-			if raw > 0.25:
-				if clear < HIDDEN_SIGHT:
-					_hid_t += tdt
-				elif clear > 0.7:
-					_clear_t += tdt
-			if g > 0.25:
-				var seen := float(_seen.get(d.species, 0.0)) + tdt
-				_seen[d.species] = seen
-				if seen > 5.0 and not thoughts.has("saw:" + d.species):
-					thoughts["saw:" + d.species] = true
-					# A learner ticks off another species.
-					if taste == "learner":
-						excitement = minf(excitement_cap(), excitement + Taste.NEW_SPECIES * _thrill)
-				if clear > 0.5:
-					var what := d.spectacle()
-					if what != "":
-						thoughts["saw_" + what] = true
-						_moment(d, what)
-					if d.comfort < Dinosaur.UNHAPPY and dist < 30.0:
-						thoughts["unhappy_dino"] = true
-		_eyed = best
+		var gain := _view_animals(eye, view_range, tdt)
 		# Mostly peering through trees at animals that were near enough to enjoy.
 		if _hid_t > 8.0 and _hid_t > _clear_t:
 			thoughts["hidden_dino"] = true
