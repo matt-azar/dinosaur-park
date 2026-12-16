@@ -1,0 +1,247 @@
+//! Stable building identities and timers. Rows stay in allocation order.
+//! Kind and egg species index the validated catalog embedded in this park.
+const std = @import("std");
+const catalog = @import("catalog.zig");
+const Data = catalog.Data;
+const Building = catalog.Building;
+const Kind = @import("data/building.zig").Kind;
+const Allocator = std.mem.Allocator;
+const HZ = @import("clock.zig").HZ;
+
+pub const limit = 4096;
+pub const Site = struct { x: u16, z: u16, rotation: u8 = 0 };
+pub const Egg = struct { species: u16, x: u16, z: u16, due: u64 };
+pub const never = std.math.maxInt(u64);
+pub const Entry = struct {
+    id: u32,
+    kind: u16,
+    site: Site,
+    started: u64,
+    ready: u64,
+    pair: u32 = 0,
+    egg: ?Egg = null,
+
+    pub fn definition(e: Entry, data: *const Data) *const Building {
+        return &data.buildings[e.kind];
+    }
+
+    pub fn size(e: Entry, data: *const Data) [2]u16 {
+        const dim = e.definition(data).size;
+        return if (e.site.rotation & 1 == 0) dim else .{ dim[1], dim[0] };
+    }
+
+    pub fn contains(e: Entry, data: *const Data, x: u16, z: u16) bool {
+        const w, const d = e.size(data);
+        return x >= e.site.x and x - e.site.x < w and z >= e.site.z and z - e.site.z < d;
+    }
+};
+
+pub fn constructionTime(b: *const Building) u64 {
+    // A short assembly phase proportional to floor area, capped at ten seconds.
+    const area = @as(u32, b.size[0]) * b.size[1];
+    return HZ * @as(u64, if (b.kind == .dome_entrance) 3 else @min(10, 1 + area / 4));
+}
+
+pub fn incubation(data: *const Data) u64 {
+    return @max(1, @as(u64, @intFromFloat(@ceil(data.settings.incubation * HZ))));
+}
+
+pub fn typeIndex(data: *const Data, id: []const u8) !u16 {
+    for (data.buildings, 0..) |b, i| if (std.mem.eql(u8, b.id, id)) return @intCast(i);
+    return error.UnknownBuilding;
+}
+
+pub const Table = struct {
+    rows: std.ArrayList(Entry) = .empty,
+    next_id: u32 = 1,
+    open: bool = false,
+    next_due: u64 = never, // derived
+
+    pub fn deinit(self: *Table, a: Allocator) void {
+        self.rows.deinit(a);
+        self.* = .{};
+    }
+
+    pub fn copy(self: *const Table, a: Allocator) !Table {
+        var result = self.*;
+        result.rows = try self.rows.clone(a);
+        return result;
+    }
+
+    pub fn index(self: *const Table, id: u32) ?usize {
+        var lo: usize = 0;
+        var hi = self.rows.items.len;
+        while (lo < hi) {
+            const mid = lo + (hi - lo) / 2;
+            const v = self.rows.items[mid].id;
+            if (v == id) return mid;
+            if (v > id) hi = mid else lo = mid + 1;
+        }
+        return null;
+    }
+
+    pub fn get(self: *const Table, id: u32) ?Entry {
+        return self.rows.items[self.index(id) orelse return null];
+    }
+
+    pub fn at(self: *const Table, data: *const Data, x: u16, z: u16) ?u32 {
+        for (self.rows.items) |e| if (e.contains(data, x, z)) return e.id;
+        return null;
+    }
+
+    pub fn count(self: *const Table, data: *const Data, kind: Kind, tick: u64) usize {
+        var n: usize = 0;
+        for (self.rows.items) |e| {
+            if (e.ready <= tick and e.definition(data).kind == kind) n += 1;
+        }
+        return n;
+    }
+
+    pub fn reschedule(self: *Table, now: u64) void {
+        self.next_due = never;
+        for (self.rows.items) |e| {
+            if (e.ready > now) self.next_due = @min(self.next_due, e.ready);
+            if (e.egg) |egg| self.next_due = @min(self.next_due, egg.due);
+        }
+    }
+
+    pub fn add(self: *Table, a: Allocator, data: *const Data, kind: u16, site: Site, now: u64) !u32 {
+        if (self.next_id == std.math.maxInt(u32) or self.rows.items.len == limit) return error.BuildingLimit;
+        const b = &data.buildings[kind];
+        if (b.hidden) return error.HiddenBuilding;
+        if (b.unique) for (self.rows.items) |e| {
+            if (e.kind == kind) return error.DuplicateBuilding;
+        };
+        const ready = now + constructionTime(b);
+        if (ready > std.math.maxInt(i64)) return error.TickOverflow;
+        const id = self.next_id;
+        try self.rows.append(a, .{ .id = id, .kind = kind, .site = site, .started = now, .ready = ready });
+        self.next_id += 1;
+        self.next_due = @min(self.next_due, ready);
+        return id;
+    }
+
+    pub fn writeState(self: *const Table, w: *std.Io.Writer) !void {
+        try w.writeInt(u32, self.next_id, .little);
+        try w.writeByte(@intFromBool(self.open));
+        try w.writeInt(u16, @intCast(self.rows.items.len), .little);
+        for (self.rows.items) |e| {
+            try w.writeInt(u32, e.id, .little);
+            try w.writeInt(u16, e.kind, .little);
+            try w.writeInt(u16, e.site.x, .little);
+            try w.writeInt(u16, e.site.z, .little);
+            try w.writeByte(e.site.rotation);
+            try w.writeInt(u64, e.started, .little);
+            try w.writeInt(u64, e.ready, .little);
+            try w.writeInt(u32, e.pair, .little);
+            try w.writeByte(@intFromBool(e.egg != null));
+            if (e.egg) |egg| {
+                try w.writeInt(u16, egg.species, .little);
+                try w.writeInt(u16, egg.x, .little);
+                try w.writeInt(u16, egg.z, .little);
+                try w.writeInt(u64, egg.due, .little);
+            }
+        }
+    }
+
+    pub fn restore(a: Allocator, data: *const Data, bytes: []const u8, now: u64, n: usize) !Table {
+        var in = std.Io.Reader.fixed(bytes);
+        var result = Table{ .next_id = try in.takeInt(u32, .little) };
+        errdefer result.deinit(a);
+        const flag = try in.takeByte();
+        const len = try in.takeInt(u16, .little);
+        if (flag > 1 or len > limit or result.next_id <= len) return error.InvalidBuildingTable;
+        result.open = flag == 1;
+        try result.rows.ensureTotalCapacity(a, len);
+        var last: u32 = 0;
+        var seen: [512]bool = @splat(false);
+        for (0..len) |_| {
+            var e = Entry{
+                .id = try in.takeInt(u32, .little),
+                .kind = try in.takeInt(u16, .little),
+                .site = .{ .x = try in.takeInt(u16, .little), .z = try in.takeInt(u16, .little), .rotation = try in.takeByte() },
+                .started = try in.takeInt(u64, .little),
+                .ready = try in.takeInt(u64, .little),
+                .pair = try in.takeInt(u32, .little),
+            };
+            if (e.id <= last or e.id >= result.next_id or e.kind >= data.buildings.len or
+                e.site.rotation >= 4 or e.started > now or e.ready > std.math.maxInt(i64)) return error.InvalidBuilding;
+            const b = e.definition(data);
+            const w, const d = e.size(data);
+            if (b.hidden or (b.unique and seen[e.kind]) or @as(usize, e.site.x) + w > n or
+                @as(usize, e.site.z) + d > n or e.ready != e.started + constructionTime(b)) return error.InvalidBuilding;
+            seen[e.kind] = true;
+            const has = try in.takeByte();
+            if (has > 1) return error.InvalidBuilding;
+            if (has == 1) {
+                const egg = Egg{
+                    .species = try in.takeInt(u16, .little),
+                    .x = try in.takeInt(u16, .little),
+                    .z = try in.takeInt(u16, .little),
+                    .due = try in.takeInt(u64, .little),
+                };
+                if (b.kind != .hatchery or e.ready > now or egg.x >= n or egg.z >= n or egg.species >= data.species.len or
+                    egg.due <= now or egg.due > std.math.maxInt(i64) or egg.due - now > incubation(data) or
+                    egg.due < e.ready + incubation(data)) return error.InvalidEgg;
+                e.egg = egg;
+            }
+            result.rows.appendAssumeCapacity(e);
+            last = e.id;
+        }
+        if (in.bufferedLen() != 0 or (result.open and result.count(data, .entrance, now) == 0))
+            return error.InvalidBuildingTable;
+        result.reschedule(now);
+        return result;
+    }
+};
+
+test "stable IDs, rotated footprint, timed construction and incubation survive gaps" {
+    const t = std.testing;
+    var c = try catalog.Catalog.defaults(t.allocator);
+    defer c.deinit();
+    const data = c.data();
+    const hq = try typeIndex(data, "park_hq");
+    const lab = try typeIndex(data, "hatchery");
+    const shop = try typeIndex(data, "restaurant");
+    var table: Table = .{};
+    defer table.deinit(t.allocator);
+    const first: Site = .{ .x = 6, .z = 32 };
+    try t.expectError(error.UnknownBuilding, typeIndex(data, "missing"));
+    try t.expectError(error.HiddenBuilding, table.add(t.allocator, data, try typeIndex(data, "ruin_lab"), first, 0));
+    try t.expectEqual(1, try table.add(t.allocator, data, hq, first, 0));
+    try t.expectError(error.DuplicateBuilding, table.add(t.allocator, data, hq, first, 0));
+    try t.expectEqual(2, try table.add(t.allocator, data, shop, .{ .x = 17, .z = 30, .rotation = 1 }, 0));
+    try t.expectEqual(2, table.at(data, 18, 32).?);
+    try t.expectEqual(null, table.at(data, 19, 31));
+    try t.expectEqual(3, try table.add(t.allocator, data, lab, .{ .x = 11, .z = 30 }, 0));
+    _ = table.rows.orderedRemove(1);
+    const now = 100;
+    const due = now + incubation(data);
+    table.rows.items[1].egg = .{ .species = 0, .x = 25, .z = 25, .due = due };
+    table.reschedule(now);
+    try t.expectEqual(due, table.next_due);
+    var out = std.Io.Writer.Allocating.init(t.allocator);
+    defer out.deinit();
+    try table.writeState(&out.writer);
+    const bytes = out.written();
+    var loaded = try Table.restore(t.allocator, data, bytes, now, 128);
+    defer loaded.deinit(t.allocator);
+    try t.expectEqualSlices(Entry, table.rows.items, loaded.rows.items);
+    try t.expectEqual(due, loaded.next_due);
+    try t.expectEqual(null, loaded.get(2));
+    try t.expectEqual(4, try loaded.add(t.allocator, data, shop, .{ .x = 30, .z = 27 }, now));
+    try t.expectError(error.InvalidEgg, Table.restore(t.allocator, data, bytes, due, 128));
+    try t.expectError(error.InvalidBuilding, Table.restore(t.allocator, data, bytes, now, 32));
+    for (0..bytes.len) |i| {
+        if (Table.restore(t.allocator, data, bytes[0..i], now, 128)) |v| {
+            var bad = v;
+            bad.deinit(t.allocator);
+            return error.TruncatedAccepted;
+        } else |_| {}
+    }
+    bytes[4] = 1;
+    try t.expectError(error.InvalidBuildingTable, Table.restore(t.allocator, data, bytes, now, 128));
+    bytes[4] = 0;
+    bytes[7] = 3;
+    try t.expectError(error.InvalidBuilding, Table.restore(t.allocator, data, bytes, now, 128));
+}

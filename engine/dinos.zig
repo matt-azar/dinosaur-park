@@ -47,7 +47,7 @@ pub const Growth = extern struct {
         for (g.body) |v| if (!(v >= 0 and v * g.scale * g.build <= 64)) return error.InvalidGrowth;
     }
 
-    fn resize(g: *const Growth, d: *an.Dino) void {
+    pub fn resize(g: *const Growth, d: *an.Dino) void {
         const size = g.scale * (0.4 + 0.6 * d.growth) * g.build;
         d.girth = g.girth * size;
         const body: *[9]f64 = @ptrCast(&d.trunk_front);
@@ -81,7 +81,7 @@ pub const Plan = struct {
             p.dead_s >= 0 and p.dead_s <= 1 << 53)) return error.InvalidDinoFood;
     }
 
-    fn check(p: *const Plan, feeders: []const Feeder) !void {
+    pub fn check(p: *const Plan, feeders: []const Feeder) !void {
         try p.checkFood();
         const n = park.world.get().map.n;
         if (p.goal < -1 or p.goal >= n * n or p.home < -1 or p.home >= n * n or
