@@ -74,7 +74,7 @@ Starter park, old formula, `--scratch --speed=4 --simtest=1 --ticks=50400 --fin`
 
 Rating from day 3 on sat between 4.80 and 4.98. This does not meet the older Testing: Economy line (in profit from day 1, about $14.5k on day 2, paid back early on day 4). `docs/concepts/guests.md` already records that the 2026-12-11 guest-rate cut left the starter park about $1k a day short, and that a re-tuning pass comes later. This run lost about $0.9k to $4.5k a day. The change must not make that worse. The after run is still to come.
 
-`--showcase --ticks=600`, no `--rng` (seed 12345), no `--fee`, old formula:
+`--showcase --ticks=600`, no `--rng` (seed 12345), no `--fee`, old formula, previous showcase (roads 1994). Money differs from the refit line above because the save changed, not because of this item:
 
 ```
 TICKS 600 browsed=15 dead=0 died=0 habits=3037223523 staff=4,2,1,2,10,10,2,6,1,1 grass=2181.79 gardens=19 manager=Dave/0 park=1931960820 weather=2279947738 marketing=2414218042 story=2274098946 security=2840910684 venues=2673429618 lab=3031861175 fish=1854064834 litter=4177974562 pack=806550401 livestock=1375318629 animals=1700418966 advice=2510579916 money=961141 day=13 buildings=161 dinos=30 fences=650 paths=1529 tracks=270 trees=618704 pos=10743.7 needs=410.23 genome=11.80 feedback=100 objectives=12 unlocked=13 project=- studied=18 study=- paleo=Paula high_fences=474 broken=0 roads=1994 stock=27
