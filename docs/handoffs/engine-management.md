@@ -9,6 +9,8 @@ Codex@dellpc · December 16, 2026. Claimed in e39d14d and extended the icon bake
 - fca7c79 joined adjacent bridge strips, kept the railings outside, followed the movement surface at each half cell and added eight treads per stair cell over roads. Shared model posts over water stand on piers. The no-model fence fallback raises the rails to the waterline.
 - 941c167 removed all six price overrides from the [staffed park setup](../../engine/examples/operations.json). New park and Staffed park now both inherit the shipping catalog. The title check flags any future override during setup.
 
+- 4b84660 connected the existing drag input to BuildTool-style line planning, including straight spans, ragged banks, stairs, level crossings, width, billing and the tour midline. Added an area bulldozer command and blocked entrance demolition. No layout changes.
+
 ## Measured
 On dellpc the generated park on seed 12345, 128 cells, reaches tick 3320 with 7 dinosaurs, 25 staff, 9 guests, $41,902 cash and $210,000 debt. The packaged starter, Continue and Load digests matched the generated park, beginning faa1f8009d04c202. The first dry day starts at tick 86400.
 
@@ -24,7 +26,9 @@ Used focused Zig checks per Matt. 37 selected viewer, weather and transport chec
 
 After the price fix, `python3 engine/data/export.py --check`, 19 focused Zig tests, `engine/operations.sh --viewer`, ReleaseSafe `--title-test` and the 53 steps of `--ui-test` passed. The operations script interrupts the first eligible departure and checks refunds for every party against the fare paid at boarding. The updated 1280 × 720 pictures use the priced and pricedui prefixes.
 
+The map checks cover both directions over a ragged bank for all three widths, elevation over roads, a fallback at a blocked stair, a corner over water, an unaffordable drag, the $5,900 price of a four-lane crossing with approaches, bridge removal, bollard priority, manual gate cleanup and a closed entrance.
+
 ## Left
-Item 88 remains open. Continue with the unported mechanics in the map, buildings, decks and park rows. Compare bridge auto-planning in scripts/build_tool.gd, bulldozing and refund rules, gate motion, viewing decks, secondary building services, Welcome Center behavior and storm and illness effects against the shipping game. The viewer still requires separate tools for bridges and removals. Seasons are visual only. Current weather has no effect on demand, illness, plant growth or damage.
+Item 88 remains open. Continue with the unported mechanics in the map, buildings, decks and park rows. Compare gate motion, viewing decks, secondary building services, Welcome Center behavior and storm and illness effects against the shipping game. The viewer still offers the manual bridge and removal tools. The general bulldozer and two-leg line commands are available to scripts. The viewer keeps straight drags until the UI pass. Seasons are visual only. Current weather has no effect on demand, illness, plant growth or damage.
 
 Leave further interface work for later. The journal and notifications still share session events. Detailed guest feedback, map overlays and several management windows are missing. Disabled icons show work still to port. Do not count the reference layout or an icon as a finished feature.

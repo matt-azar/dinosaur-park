@@ -52,6 +52,10 @@ engine/run.sh prices open.save
 engine/economy.sh --viewer
 ```
 
+A `line` command follows the shipping path, road or tour track drag. For example, `{"line":{"tool":"path","x":60,"z":8,"to_x":60,"to_z":27,"width":2}}` plans the crossing before charging for the work. It goes along X then Z if both coordinates change. Paths can pass over roads or cross at street level when stairs do not fit. The drag builds usable portions on dry land even when an entire gap cannot be bridged. Raw `edit` rectangles still require the exact footprint.
+
+Use `{"bulldoze":{"x":50,"z":14,"width":4,"depth":2}}` to clear an area. A single cell removes a bollard before its path and a path before the road beneath. Add `"edge":"x"` or `"edge":"z"` for a particular fence. Buildings require a separate `demolish` command for the half-price refund. Entrances can only be moved.
+
 **F** opens the finance panel on a generated island. **Tab** or **Backspace** selects a ticket, concession, service or item. **+** and **−** adjust it. **L** borrows $10,000. **P** repays up to $10,000. Use **F** or **Escape** to return to your park.
 
 | Script action | Effect |
@@ -181,7 +185,7 @@ The viewer needs a Vulkan driver. The launcher uses the installed SDL3 developme
 | H, Escape | Hide the HUD, back out of a panel or open the pause menu |
 | F5, F9 | Quick save, confirm quick load for this park |
 
-Choose a construction category along the bottom. Start a new island with **Operations → Park HQ**. Hover for prices, click to select and use the gold marker to line up the front of a building. Demolition requires confirmation. Use **Paths**, **Roads** and **Attractions** for the three kinds of bridge. Mark just the crossing and leave clear ground on both banks. A footbridge over traffic also needs two clear cells per side for stairs.
+Choose a construction category along the bottom. Start a new island with **Operations → Park HQ**. Hover for prices, click to select and use the gold marker to line up the front of a building. Demolition requires confirmation. Use **Paths**, **Roads** and **Attractions** for the three kinds of bridge. A normal path, road or track drag from bank to bank now builds the bridge automatically. For a manual bridge, mark just the crossing and leave clear ground on both banks. A footbridge over traffic also needs two clear cells per side for stairs.
 
 The left strip expands with the double arrow. Open **Dinosaurs** to follow a resident or hatch an egg. **Park** shows opening requirements and controls admissions. **Finances** shows the current bills, daily accounts and 60 days of history. Cash after bills excludes future sales. **Manager** and **Paleontology** link to the relevant tools. The journal and notifications share the current visit’s events. Dimmed buttons mark features still pending in Zig.
 
