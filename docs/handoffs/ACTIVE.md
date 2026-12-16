@@ -10,3 +10,4 @@ Who is working on what, so two agents never edit the same files at once. Every a
 Line format: `- YYYY-MM-DD · name · item and area · files · handoff`
 
 ## Claimed
+- 2026-12-16 · Codex@cloud-a883 · item-40 verification · `docs/handoffs/brach-fence-backoff.patch`, `docs/handoffs/brach-fence-turn-test.gd.txt`, `docs/handoffs/dino-fence-stuck-walker.patch` · `docs/handoffs/dinosaur-navigation.md`

@@ -120,7 +120,7 @@ Hints for `Suits:` and for the items you add, not assignments. The coordinator r
 Ranked, top first (coordinator, 2026-12-15 19:00 UTC). Ids `item-N` and the older `pool-N` are all one list.
 
 ### item-40 · keep dinosaurs moving and fed beside fences
-State: open (verification only, see dinosaur-navigation.md for the remaining tests)
+State: claimed 2026-12-16 · Codex@cloud-a883
 
 Matt reported two Stegosaurus deaths at the same fence in his latest park and asked for a root fix for every species. Reproduce the starvation from an isolated copy of the save. Make the shared walker plan moves its whole body can complete, including turns beside water and in corners. Preserve fence containment, real food and water needs, and intentional fence attacks. Keep a regression that fails before the change and measures arrival and body clearance across species. Check the saved park, showcase and demo with the stuck probe, compare tick checksums and reserve outcomes, and run the body tests, quick tier and full suite. See [earlier fence probes](../testing-flags.md#fence-navigation-regressions) for turning and unreachable banks. Keep the regression inputs `brach-fence-backoff.patch` and `brach-fence-turn-test.gd.txt`, and `dino-fence-stuck-walker.patch`: delete those three files in the push that ends this item. Handoff in `docs/handoffs/dinosaur-navigation.md`.
 
