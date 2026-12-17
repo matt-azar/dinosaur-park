@@ -188,9 +188,20 @@ fn update(grid: *Grid, old: []const i64, first: Edge, length: usize, add: bool) 
 /// Apply a strip from (x,z) in the positive direction. Validate the whole
 /// run and allocate any replacement lists before touching the source layers.
 pub fn apply(grid: *Grid, tool: Tool, axis: Axis, x: usize, z: usize, length: usize) !void {
+    return run(grid, tool, axis, x, z, length, gate_width);
+}
+
+/// Survival gates fit a single hand-built panel. Both changes are made
+/// to the same unpublished terrain draft so a failed check costs no wood.
+pub fn campGate(grid: *Grid, axis: Axis, x: usize, z: usize) !void {
+    try apply(grid, .fence, axis, x, z, 1);
+    try run(grid, .gate, axis, x, z, 1, 1);
+}
+
+fn run(grid: *Grid, tool: Tool, axis: Axis, x: usize, z: usize, length: usize, width: usize) !void {
     const n = grid.h.n;
     if (length == 0 or x > n or z > n or length > n - (if (axis == .x) x else z)) return error.InvalidFenceBounds;
-    if (tool == .gate and length != gate_width) return error.InvalidGateWidth;
+    if (tool == .gate and length != width) return error.InvalidGateWidth;
     const first = Edge{ .x = x, .z = z, .axis = axis };
     for (0..length) |i| {
         const e = first.along(i);
