@@ -43,10 +43,7 @@ const Job = struct {
             .hand_over => try dispatch.conclude(s, d.job.order, true),
             .load => try dispatch.liftHere(s, a, job.order.subject.?),
             .unload => try dispatch.releaseHere(s, a, job.cell),
-            .disembark => {
-                try s.visits.graph.ensure(s.allocator, &park.world.get().map, s.input.graph_version);
-                try @import("bus_service.zig").unload(s, d, .{ .id = 0, .walk = job.cell, .road = -1 }, true);
-            },
+            .disembark => try @import("bus_service.zig").letOff(s, d, job.cell),
             .board => try travel.takeQueue(s, a),
             .finish => try travel.endTour(s, a, true),
         }
@@ -118,7 +115,7 @@ pub fn pick(s: *const Sim, a: *const Actor) Job {
             if (stop) |call| if (call.off + call.on != 0)
                 return .{ .text = if (stopped) "Doors opening" else "Stop for passengers" };
             if (d.seats == 0) return .{};
-            const near = if (stop) |call| call.stop.walk else walk.access(m, walk.cell(m, e), 3);
+            const near = if (stop) |call| call.stop.walk else @import("bus_doors.zig").nearby(e);
             var destination: u32 = 0;
             var best = std.math.inf(f64);
             for (s.ops.rides.items) |trip| {

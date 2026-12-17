@@ -143,6 +143,8 @@ fn intact(s: *Simulation, a: *const Actor) bool {
 
 pub fn tick(s: *Simulation, a: *Actor, relief: bool) !void {
     const d = &a.duty;
+    // Also recover if the driver lost control outside a normal handback.
+    if (d.job.cell >= 0) return rejoin(s, a);
     const e = s.population.?.registry.get(d.person).?;
     const line = s.network.line(d.post.lot) orelse {
         if (d.phase != .idle or d.seats != 0) try cancel(s, a);
@@ -283,8 +285,26 @@ pub fn exchange(s: *const Simulation, a: *const Actor) ?Exchange {
     if (d.seats >= 22 and request.off == 0) request.on = 0;
     return request;
 }
+fn doorClock(s: *const Simulation, d: *records.Duty, holding: bool) void {
+    if (d.until == 0 or d.phase != .calling or s.time.tick < d.until) return;
+    // The manual clock counts from the opening instant. Keep the
+    // full closing interval available while the steps are in use.
+    if (holding) {
+        d.until = @max(d.until, s.time.tick -| (doors.manual_dwell - doors.swing));
+    } else if (s.time.tick - d.until >= doors.manual_dwell) {
+        d.until = 0;
+        d.job.cell = -1;
+    }
+}
+
 pub fn manual(s: *Simulation, a: *Actor) !void {
     const d = &a.duty;
+    if (d.job.cell >= 0) {
+        if (!@import("vehicle_manual.zig").stopped(s)) return service.close(s, d);
+        if (a.occupied()) try service.roadside(s, d, false);
+        doorClock(s, d, doors.holding(s, d));
+        return;
+    }
     const holding = doors.holding(s, d);
     const still = @abs(s.owner.velocity) <= (if (holding) @as(f64, 0.5) else 0.3);
     const here = if (still) exchange(s, a) else null;
@@ -299,13 +319,7 @@ pub fn manual(s: *Simulation, a: *Actor) !void {
         return;
     }
     const call = here.?;
-    if (d.until != 0 and d.phase == .calling and s.time.tick >= d.until) {
-        // The manual clock counts from the opening instant. Keep the
-        // full closing interval available while the steps are in use.
-        if (holding) {
-            d.until = @max(d.until, s.time.tick -| (doors.manual_dwell - doors.swing));
-        } else if (s.time.tick - d.until >= doors.manual_dwell) d.until = 0;
-    }
+    doorClock(s, d, holding);
     if (call.on + call.off == 0) return;
     if (d.until == 0) {
         d.until = s.time.tick + (HZ + 1) / 2;

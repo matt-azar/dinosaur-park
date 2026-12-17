@@ -46,6 +46,10 @@ fn post(s: *Simulation, worker_actor: *const records.Actor) !void {
     switch (d.post.role) {
         .bus => {
             if (d.job.order != 0 or d.seats > 22) return error.InvalidBoarding;
+            // A temporary set-down retains its chosen tile even if a
+            // bulldozer just removed the path. Recheck access on tick.
+            if (d.job.cell >= 0 and (d.phase != .calling or d.until == 0 or d.until > s.time.tick))
+                return error.InvalidBoarding;
             switch (d.phase) {
                 .idle, .returning => if (d.seats != 0) return error.InvalidBoarding,
                 .driving => if (d.next_stop == 0) return error.InvalidBoarding,
@@ -217,6 +221,10 @@ pub fn validate(s: *Simulation) !void {
     for (s.ops.rides.items) |ride| {
         if (ride.board == ride.alight or ride.line == 0 or ride.board >= s.buildings.next_id or
             ride.alight >= s.buildings.next_id or ride.final >= s.buildings.next_id) return error.InvalidBoarding;
+        if (ride.carrier) |h| {
+            const a = s.ops.find(h) orelse return error.InvalidBoarding;
+            if (a.duty.job.cell >= 0 and ride.phase != .alighting) return error.InvalidBoarding;
+        }
         if (ride.commuter) |h| {
             const e = reg.get(h) orelse return error.InvalidBoarding;
             const at_door = ride.phase == .boarding or ride.phase == .alighting;

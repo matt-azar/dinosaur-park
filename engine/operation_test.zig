@@ -1048,21 +1048,10 @@ fn commute(s: *sim.Simulation, h: @import("entities.zig").Handle) ?@import("oper
     return null;
 }
 
-test "a commuter crosses a shuttle doorway through a save with guests and can hand the bus to the owner" {
-    var f = try Park.init();
-    defer f.deinit();
-    const s = &f.s;
-    const walk = @import("staff_walk.zig");
-    const doors = @import("bus_doors.zig");
+fn queueRelief(s: *sim.Simulation, group: @import("operation_records.zig").Trip) !@import("entities.zig").Handle {
     const roster = @import("staff_roster.zig");
-    const h = try firstCouple(s);
-    const p = &s.visits.parties.items[0];
-    s.visits.graph.search(@import("visitor_people.zig").cell(s, p), .guest);
-    const goal = s.network.stop(33).?.walk;
-    try t.expect(try @import("bus_service.zig").takeGuest(s, p, .{ .cell = goal }, false));
-    while (s.time.tick < 2200 and s.ops.rides.items[0].phase == .walking) try s.step();
-    const group = s.ops.rides.items[0];
-    try t.expectEqual(.waiting, group.phase);
+    const walk = @import("staff_walk.zig");
+    const goal = s.network.stop(group.final).?.walk;
     const at = s.network.stop(group.board).?.walk;
     const d = &s.ops.at(18, 0).?.duty;
     const reg = &s.population.?.registry;
@@ -1071,6 +1060,24 @@ test "a commuter crosses a shuttle doorway through a save with guests and can ha
     d.change = .{ .person = staff, .target = goal, .coming = true, .started = s.time.tick, .next_attempt = s.time.tick + 1 };
     s.ops.stats.commuters += 1;
     try s.ops.rides.append(s.allocator, .{ .commuter = staff, .board = group.board, .alight = group.alight, .final = group.final, .line = group.line, .phase = .waiting, .from = s.time.tick, .version = s.input.graph_version });
+    return staff;
+}
+
+test "a commuter crosses a shuttle doorway through a save with guests and can hand the bus to the owner" {
+    var f = try Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    const doors = @import("bus_doors.zig");
+    const h = try firstCouple(s);
+    const p = &s.visits.parties.items[0];
+    s.visits.graph.search(@import("visitor_people.zig").cell(s, p), .guest);
+    const goal = s.network.stop(33).?.walk;
+    try t.expect(try @import("bus_service.zig").takeGuest(s, p, .{ .cell = goal }, false));
+    while (s.time.tick < 2200 and s.ops.rides.items[0].phase == .walking) try s.step();
+    const group = s.ops.rides.items[0];
+    try t.expectEqual(.waiting, group.phase);
+    const staff = try queueRelief(s, group);
+    const reg = &s.population.?.registry;
     const stop = s.time.tick + 120 * @import("clock.zig").HZ;
     while (s.time.tick < stop and commute(s, staff).?.phase != .boarding) try s.step();
     const leg = commute(s, staff).?;
@@ -1155,6 +1162,132 @@ fn waitingGroup(s: *sim.Simulation, i: usize, from: u32, to: u32) !u32 {
     @import("visitor_people.zig").mode(s, p, park.guests.S_WAIT_BUS, 120, false);
     try s.ops.rides.append(s.allocator, .{ .party = p.id, .board = from, .alight = route.alight, .final = to, .line = route.line, .phase = .waiting, .from = s.time.tick, .version = s.input.graph_version });
     return p.id;
+}
+
+test "manual bus set-down walks guests and staff out beside a path and through handback" {
+    var f = try Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    const walk = @import("staff_walk.zig");
+    const doors = @import("bus_doors.zig");
+    const manual = @import("vehicle_manual.zig");
+    const m = &park.world.get().map;
+    const guest = try firstCouple(s);
+    try s.submit(.{ .staff = .{ .role = .bus_depot, .count = 1 } });
+    const h = s.ops.at(31, 0).?.duty.person;
+    const party = try waitingGroup(s, 0, 32, 33);
+    const staff = try queueRelief(s, s.ops.inTransit(party).?.*);
+    const at = s.network.stop(32).?;
+    walk.place(s.population.?.registry.get(h).?, walk.center(m, at.road));
+    const a = s.ops.find(h).?;
+    a.duty.motor.yaw = 0;
+    a.duty.motor.oriented = true;
+    try s.submit(.{ .owner = .{ .take = h } });
+    for (0..180) |_| try s.step();
+    try t.expectEqual(.aboard, s.ops.inTransit(party).?.phase);
+    try t.expectEqual(.aboard, commute(s, staff).?.phase);
+    const paid = s.ops.stats.boardings;
+    const loaded = try s.checkpoint(t.allocator);
+    defer t.allocator.free(loaded);
+
+    // Nobody asked for this stop. Opening the doors here is still
+    // allowed. Accelerating away closes the exchange exactly once.
+    try s.submit(.{ .owner = .drive });
+    try t.expectEqual(at.walk, a.duty.job.cell);
+    try t.expect(doors.holding(s, &a.duty));
+    try s.submit(.{ .owner = .{ .move = .{ .forward = 1, .ticks = 8 } } });
+    for (0..8) |_| try s.step();
+    try t.expectEqual(-1, a.duty.job.cell);
+    try t.expect(!a.occupied());
+    try t.expectEqual(paid, s.ops.stats.boardings);
+    try ops.validate(s);
+
+    try resumePark(s, loaded);
+    try s.submit(.{ .owner = .{ .move = .{ .forward = 1, .ticks = 66 } } });
+    for (0..66) |_| try s.step();
+    try t.expectError(error.NoWorkHere, s.submit(.{ .owner = .drive }));
+    try s.submit(.{ .owner = .{ .move = .{ .forward = -1, .ticks = 30 } } });
+    for (0..44) |_| try s.step();
+    const bus = s.ops.find(h).?;
+    try t.expect(@import("bus_driver.zig").exchange(s, bus) == null);
+    try t.expect(manual.stopped(s));
+    const curb = doors.nearby(s.population.?.registry.read(h).?);
+    try t.expect(curb >= 0);
+    const missed = s.ops.stats.missed;
+    try s.submit(.{ .owner = .drive });
+    try t.expectEqual(curb, bus.duty.job.cell);
+    try t.expectEqual(.alighting, commute(s, staff).?.phase);
+    try t.expectEqual(.alighting, s.ops.inTransit(party).?.phase);
+    try t.expect(bus.exiting.contains(guest) and bus.cabin.contains(staff));
+    try t.expectEqual(missed, s.ops.stats.missed);
+    try t.expectError(error.NoWorkHere, s.submit(.{ .owner = .drive }));
+    const opening = try s.checkpoint(t.allocator);
+    defer t.allocator.free(opening);
+    const start = s.time.tick;
+    for (0..doors.swing + 1) |_| try s.step();
+    try t.expectEqual(1, doors.openness(s, &bus.duty));
+    try t.expect(s.population.?.registry.get(staff).?.visible);
+    try t.expect(!s.population.?.registry.get(guest).?.visible);
+    try ops.validate(s);
+    const walking = try s.checkpoint(t.allocator);
+    defer t.allocator.free(walking);
+    const end = start + 180;
+    while (s.time.tick < end) try s.step();
+    try t.expect(!bus.occupied() and bus.duty.job.cell == -1);
+    try t.expect(s.ops.inTransit(party) == null and commute(s, staff) == null);
+    try t.expectEqual(paid, s.ops.stats.boardings);
+    try t.expectEqual(missed + 2, s.ops.stats.missed);
+    const digest = try s.digest(t.allocator);
+    try resumePark(s, walking);
+    while (s.time.tick < end) try s.step();
+    try t.expectEqualDeep(digest, try s.digest(t.allocator));
+
+    // A handback directly after loading must set both down on this
+    // path, not at the previous stop or the depot.
+    try resumePark(s, walking);
+    try s.submit(.{ .owner = .use });
+    const returned = s.ops.find(h).?;
+    try t.expectEqual(-1, returned.duty.job.cell);
+    try t.expectEqual(.driving, returned.duty.phase);
+    try t.expectEqual(33, returned.duty.next_stop);
+    try t.expect(!returned.occupied());
+    try t.expectEqual(curb, @import("visitor_people.zig").cell(s, s.visits.party(party).?));
+    try t.expectEqual(curb, walk.cell(m, s.population.?.registry.read(staff).?));
+    try ops.validate(s);
+
+    // Cutting the route doesn't cancel this walk. Removing the chosen
+    // tile retargets it locally even if the edit was saved before a tick.
+    try resumePark(s, walking);
+    try s.submit(.{ .edit = &.{
+        .{ .tool = .remove_road, .x = 80, .z = 44, .width = 4, .depth = 4 },
+        .{ .tool = .remove_path, .x = @intCast(@mod(curb, m.n)), .z = @intCast(@divTrunc(curb, m.n)) },
+    } });
+    const edited = try s.checkpoint(t.allocator);
+    defer t.allocator.free(edited);
+    try resumePark(s, edited);
+    try s.step();
+    try t.expect(s.network.transfer(32, 33) == null);
+    const rerouted = s.ops.find(h).?;
+    const replacement = rerouted.duty.job.cell;
+    try t.expect(replacement != curb and replacement >= 0);
+    try t.expect(doors.holding(s, &rerouted.duty));
+    try s.submit(.{ .owner = .use });
+    try t.expectEqual(-1, rerouted.duty.job.cell);
+    try t.expectEqual(.idle, rerouted.duty.phase);
+    try t.expectEqual(replacement, @import("visitor_people.zig").cell(s, s.visits.party(party).?));
+    try ops.validate(s);
+
+    // Before the staff member steps onto the path it can still be
+    // removed altogether. Fall back to a safe entrance in that case.
+    try resumePark(s, opening);
+    try s.submit(.{ .edit = &.{.{ .tool = .remove_path, .x = 79, .z = 28, .width = 5, .depth = 10 }} });
+    try s.step();
+    const canceled = s.ops.find(h).?;
+    try t.expectEqual(-1, canceled.duty.job.cell);
+    try t.expect(!canceled.occupied());
+    try t.expectEqual(missed + 2, s.ops.stats.missed);
+    try t.expect(s.population.?.registry.read(guest).?.vehicle == null);
+    try ops.validate(s);
 }
 
 test "owner shuttle books the opposite party during a live exit and restarts early through a save" {

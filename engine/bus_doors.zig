@@ -21,6 +21,28 @@ pub fn exitDelay(index: u64) u64 {
     return swing + (index * HZ + 3) / 4;
 }
 
+/// OwnerJobs._path_near searches a five-tile square by distance from
+/// the bus itself. A staff entrance behind a bollard isn't a guest path.
+pub fn nearby(e: *const Entity) i32 {
+    const m = &park.world.get().map;
+    const at = m.cellOf(e.x, e.z);
+    var best: i32 = -1;
+    var distance = std.math.inf(f64);
+    var x = at.x - 5;
+    while (x <= at.x + 5) : (x += 1) {
+        var z = at.z - 5;
+        while (z <= at.z + 5) : (z += 1) {
+            if (!m.isVisitorCell(x, z)) continue;
+            const p = m.cellCenter(x, z);
+            const gap = (e.x - p.x) * (e.x - p.x) + (e.z - p.z) * (e.z - p.z);
+            if (gap >= distance) continue;
+            best = @intCast(m.index(x, z));
+            distance = gap;
+        }
+    }
+    return best;
+}
+
 pub fn holding(s: *const Sim, d: *const rec.Duty) bool {
     if (d.phase != .calling) return false;
     for (s.ops.rides.items) |ride| {

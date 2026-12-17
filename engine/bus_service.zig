@@ -319,29 +319,67 @@ fn alight(s: *Simulation, ride: Trip, at: i32, interrupted: bool) void {
 }
 
 pub fn unload(s: *Simulation, d: *records.Duty, stop: ?map.Stop, interrupted: bool) !void {
-    return exchange(s, d, stop, interrupted, false);
+    return exchange(s, d, stop, if (interrupted) .diverted else .scheduled);
+}
+
+/// A manual request has no route ID. Preserve the real last and next
+/// stops for handback, and keep the chosen footpath until the doors shut.
+pub fn letOff(s: *Simulation, d: *records.Duty, cell: i32) !void {
+    try s.visits.graph.ensure(s.allocator, &park.world.get().map, s.input.graph_version);
+    d.phase = .calling;
+    d.until = s.time.tick;
+    d.job.cell = cell;
+    try roadside(s, d, false);
+}
+
+pub fn roadside(s: *Simulation, d: *records.Duty, immediate: bool) !void {
+    const m = &park.world.get().map;
+    // A park edit can move a stop, cut the line or remove the actual
+    // footpath. Only the last affects this walk. Prefer another local
+    // path, then use the same safe return as a canceled service.
+    if (!m.isVisitorCell(@mod(d.job.cell, m.n), @divTrunc(d.job.cell, m.n))) {
+        const replacement = doors.nearby(s.population.?.registry.read(d.person).?);
+        if (replacement < 0) {
+            try exchange(s, d, null, .diverted);
+            d.job.cell = -1;
+            d.until = 0;
+            return;
+        }
+        d.job.cell = replacement;
+    }
+    const curb = map.Stop{ .id = 0, .walk = d.job.cell, .road = -1 };
+    try exchange(s, d, curb, if (immediate) .diverted else .roadside);
+    if (immediate) {
+        d.job.cell = -1;
+        d.until = 0;
+    }
 }
 
 /// A driver taking over or a forced diversion can start immediately.
 /// Resolve anyone still at the door before the bus changes heading.
 pub fn close(s: *Simulation, d: *records.Duty) !void {
-    if (d.phase != .calling or !doors.holding(s, d)) return;
+    if (d.phase != .calling or (d.job.cell < 0 and !doors.holding(s, d))) return;
     try @import("staff_roster.zig").ensureRoutes(s);
     try s.visits.graph.ensure(s.allocator, &park.world.get().map, s.input.graph_version);
+    if (d.job.cell >= 0) return roadside(s, d, true);
     const a = s.ops.find(d.person).?;
     for (s.ops.rides.items) |*ride| {
         if (ride.phase != .boarding or !ride.carrier.?.eql(d.person)) continue;
         if (ride.commuter != null) seat(s, ride, a) else settle(s, a, ride);
     }
     const stop = s.network.stop(d.stop);
-    try exchange(s, d, stop, stop == null, true);
+    try exchange(s, d, stop, if (stop == null) .diverted else .closing);
 }
 
 pub fn stranded(s: *const Simulation, ride: Trip) bool {
     return ride.commuter != null and ride.phase == .aboard and s.time.tick - ride.from >= ride_patience;
 }
 
-fn exchange(s: *Simulation, d: *records.Duty, stop: ?map.Stop, interrupted: bool, immediate: bool) !void {
+// Scheduled calls allow transfers. A roadside call sends every rider
+// onward on foot. Closing early or diverting clears the steps at once.
+const Call = enum { scheduled, roadside, closing, diverted };
+fn exchange(s: *Simulation, d: *records.Duty, stop: ?map.Stop, call: Call) !void {
+    const interrupted = call == .roadside or call == .diverted;
     const a = s.ops.find(d.person).?;
     if (!a.occupied()) return;
     const line = s.network.line(d.post.lot);
@@ -377,7 +415,7 @@ fn exchange(s: *Simulation, d: *records.Duty, stop: ?map.Stop, interrupted: bool
             }
         }
         const n = groupSize(s, ride.*);
-        if (!immediate and !interrupted and stop != null and (!owner or ride.commuter == null)) {
+        if (call == .roadside or (call == .scheduled and stop != null and (!owner or ride.commuter == null))) {
             if (ride.phase != .alighting) {
                 if (ride.commuter == null) {
                     if (!cabin.leave(s, d, &a.exiting, s.visits.party(ride.party).?, guests_leaving)) {
