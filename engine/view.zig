@@ -227,9 +227,7 @@ const Scene = struct {
         u.offset = 0;
         if (self.ui.at_title) {
             self.lobby.page = .challenge;
-            if (page == .developer) if (self.profile) |dir| {
-                for (@import("scenario.zig").list, 0..) |def, i| u.available[i] = @import("viewer/designs.zig").available(dir, self.io, def.id);
-            };
+            u.refresh(self.profile, self.io);
         } else self.ui.show_awards = true;
     }
 
@@ -243,6 +241,7 @@ const Scene = struct {
                 ui.show_awards = false;
             },
             .next, .previous => ui.challenge.shift(a == .next),
+            .design => |act| try ui.challenge.design(self.profile, self.io, act),
             .launch => |req| self.lobby.pending = .{ .challenge = req },
             .begin => {
                 try self.world.submit(.{ .scenario = .begin });
@@ -262,7 +261,7 @@ const Scene = struct {
             },
             .choose, .retry => {
                 const st = &self.world.scenario;
-                if (a == .retry) self.lobby.pending = .{ .challenge = .{ .id = st.id, .custom = st.practice } } else self.return_page = if (st.practice) .developer else if (st.mission()) .missions else .exercises;
+                if (a == .retry) self.lobby.pending = .{ .challenge = .{ .id = st.id, .custom = st.practice, .variant = st.variant } } else self.return_page = if (st.practice) .developer else if (st.mission()) .missions else .exercises;
                 self.returning = true;
                 return false;
             },
@@ -1610,6 +1609,7 @@ const Scene = struct {
             return true;
         }
         if (ui.show_awards or (ui.at_title and self.lobby.page == .challenge)) {
+            if (ui.at_title and ui.challenge.editKey(physical)) return true;
             switch (physical) {
                 sdl.SDLK_ESCAPE => return self.challengeAction(.back),
                 sdl.SDLK_LEFT, sdl.SDLK_UP, sdl.SDLK_PAGEUP => ui.challenge.shift(false),
@@ -1968,7 +1968,7 @@ const Scene = struct {
     fn events(self: *Scene, window: *sdl.SDL_Window, seconds: f32) !bool {
         const ui = &self.ui;
         ui.remaining -= seconds;
-        if (self.asking() or self.naming() or ui.browser.mode == .save or (ui.at_title and self.lobby.page == .islands and self.lobby.picker.editing)) {
+        if (self.asking() or self.naming() or ui.browser.mode == .save or (ui.at_title and self.lobby.page == .challenge and ui.challenge.typing()) or (ui.at_title and self.lobby.page == .islands and self.lobby.picker.editing)) {
             if (!sdl.SDL_TextInputActive(window)) _ = sdl.SDL_StartTextInput(window);
         } else if (sdl.SDL_TextInputActive(window)) _ = sdl.SDL_StopTextInput(window);
         const capture = !self.freePointer();
@@ -1983,7 +1983,7 @@ const Scene = struct {
                 sdl.SDL_EVENT_KEY_DOWN => if ((!ev.key.repeat or ((self.asking() or self.naming() or ui.browser.mode == .save or ui.at_title) and ev.key.key == sdl.SDLK_BACKSPACE)) and !try self.keyboard(ev.key.key)) return false,
                 sdl.SDL_EVENT_TEXT_INPUT => if (ev.text.text != null) {
                     const text = std.mem.span(ev.text.text);
-                    if (self.naming()) typing.insert(&ui.animal, text) else if (self.asking()) typing.insert(&ui.counsel, text) else if (ui.at_title and self.lobby.page == .islands) self.lobby.picker.typeSeed(text) else files.typeName(&ui.browser, text);
+                    if (self.naming()) typing.insert(&ui.animal, text) else if (self.asking()) typing.insert(&ui.counsel, text) else if (ui.at_title and self.lobby.page == .challenge) ui.challenge.insert(text) else if (ui.at_title and self.lobby.page == .islands) self.lobby.picker.typeSeed(text) else files.typeName(&ui.browser, text);
                 },
                 sdl.SDL_EVENT_DROP_FILE => if (ev.drop.data != null) {
                     files.importSave(self, std.mem.span(ev.drop.data)) catch |err| files.report(self, err);
@@ -2655,7 +2655,35 @@ const Scene = struct {
         try self.enter(init, opts);
         if (!self.world.scenario.practice or self.world.scenario.status != .ready) return error.DevLoadFailed;
         try self.leave();
-        std.debug.print("PASS six exercises, five missions, playable animal views, retry, edited summit and record boundaries\n", .{});
+        try l.draw(self, 0);
+        try self.pressButton(.{ .challenge = .{ .browse = .developer } });
+        try l.draw(self, 0);
+        try self.pressButton(.{ .challenge = .{ .design = .{ .select = .{ .id = .summit } } } });
+        try l.draw(self, 0);
+        try self.pressButton(.{ .challenge = .{ .design = .{ .field = .title } } });
+        self.ui.challenge.insert("Summit practice");
+        try l.draw(self, 0);
+        try self.screen(shot, "design");
+        try self.pressButton(.{ .challenge = .{ .design = .copy } });
+        try l.draw(self, 0);
+        try self.screen(shot, "variants");
+        try self.pressButton(.{ .challenge = .{ .launch = .{ .id = .summit, .custom = true, .variant = 1 } } });
+        try self.enter(init, opts);
+        const practice = &self.world.scenario;
+        if (!practice.practice or practice.variant != 1 or !std.mem.eql(u8, practice.definition().title, "Summit practice")) return error.DevCopyFailed;
+        try self.leave();
+        try l.draw(self, 0);
+        try self.pressButton(.{ .challenge = .{ .browse = .developer } });
+        try l.draw(self, 0);
+        try self.pressButton(.{ .challenge = .next });
+        try l.draw(self, 0);
+        try self.pressButton(.{ .challenge = .{ .design = .{ .select = .{ .id = .summit, .variant = 1 } } } });
+        try l.draw(self, 0);
+        try self.pressButton(.{ .challenge = .{ .design = .revert } });
+        try l.draw(self, 0);
+        try self.pressButton(.{ .challenge = .{ .design = .confirm } });
+        if (self.ui.challenge.library.find(.{ .id = .summit, .variant = 1 }) != null or self.ui.challenge.library.find(.{ .id = .summit }) == null) return error.DevDeleteFailed;
+        std.debug.print("PASS six exercises, five missions, playable animal views, retry, edited summit, practice copies and record boundaries\n", .{});
     }
 
     fn titleTest(self: *Scene, init: std.process.Init, opts: Options) !void {
@@ -3180,7 +3208,7 @@ fn startSession(init: std.process.Init, request: title.Request, profile: ?std.Io
     } else if (should_resume) return error.ProfileUnavailable;
     if (request == .challenge) {
         const level = request.challenge;
-        if (level.custom) return @import("viewer/designs.zig").open(init.gpa, profile orelse return error.ProfileUnavailable, init.io, level.id, level.edit);
+        if (level.custom) return @import("viewer/designs.zig").openVariant(init.gpa, profile orelse return error.ProfileUnavailable, init.io, level.id, level.edit, level.variant);
         var catalog = try @import("catalog.zig").Catalog.defaults(init.gpa);
         defer catalog.deinit();
         const land = try @import("scenario.zig").start(init.gpa, &catalog, level.id, level.edit);

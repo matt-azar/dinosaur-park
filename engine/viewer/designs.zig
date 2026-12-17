@@ -1,48 +1,370 @@
-//! Local edited islands live outside ordinary save slots. Saving a level
-//! never replaces Continue, and playing it never rewrites the design.
+//! Developer tools keep a readable brief and rules beside each optional
+//! island checkpoint. Browsing or cloning a design never loads a second
+//! world, enters a save slot, or alters the active game's map.
 const std = @import("std");
 const levels = @import("../scenario.zig");
+const custom = levels.custom;
 const Sim = @import("../simulation.zig").Simulation;
 const Session = @import("session.zig").Session;
+const Dir = std.Io.Dir;
+const Io = std.Io;
 const Text = []const u8;
-fn filename(key: levels.Id, buf: []u8) !Text {
-    if (key == .none) return error.NoScenario;
-    return std.fmt.bufPrint(buf, "{s}.island", .{@tagName(key)});
-}
-pub fn store(dir: std.Io.Dir, io: std.Io, w: *Sim) !void {
-    if (w.scenario.status != .editing) return error.ScenarioEditorRequired;
-    const bytes = try w.checkpoint(w.allocator);
-    defer w.allocator.free(bytes);
-    var folder = try dir.createDirPathOpen(io, "designs", .{});
-    defer folder.close(io);
-    var buf: [64]u8 = undefined;
-    var f = try folder.createFileAtomic(io, try filename(w.scenario.id, &buf), .{ .replace = true });
+const print = std.fmt.bufPrint;
+const Path = [64]u8;
+const Ext = enum { island, json };
+
+pub const Key = struct {
+    id: levels.Id,
+    variant: u32 = 0,
+
+    // Only an existing template and a number can determine a path. Titles,
+    // notes and file contents never supply path components.
+    pub fn name(self: Key, extension: Ext, buf: *Path) !Text {
+        if (self.id == .none) return error.UnknownScenario;
+        if (self.variant == 0) return print(buf, "{s}.{s}", .{ @tagName(self.id), @tagName(extension) });
+        return print(buf, "{s}.{d}.{s}", .{ @tagName(self.id), self.variant, @tagName(extension) });
+    }
+
+    fn parse(path: Text) ?Key {
+        var parts = std.mem.splitScalar(u8, path, '.');
+        const id = std.meta.stringToEnum(levels.Id, parts.first()) orelse return null;
+        const n = std.fmt.parseInt(u32, parts.next() orelse return null, 10) catch return null;
+        if (n == 0) return null;
+        const result = Key{ .id = id, .variant = n };
+        var buf: Path = undefined;
+        return if (std.mem.eql(u8, path, result.name(.json, &buf) catch return null)) result else null;
+    }
+
+    fn exists(self: Key, folder: Dir, io: Io, ext: Ext) !bool {
+        var buf: Path = undefined;
+        folder.access(io, try self.name(ext, &buf), .{}) catch |err| switch (err) {
+            error.FileNotFound => return false,
+            else => return err,
+        };
+        return true;
+    }
+};
+
+// Notes belong to the author's document only. They never enter a player's
+// pause screen, exercise save, or simulation state.
+pub const Draft = struct {
+    spec: custom.Spec,
+    notes: [400]u8 = @splat(0),
+
+    pub fn init(id: levels.Id) Draft {
+        return .{ .spec = custom.Spec.init(id) };
+    }
+
+    fn write(self: *const Draft, folder: Dir, io: Io, key: Key, replace: bool) !void {
+        try self.spec.validate(key.id);
+        const doc = Document{
+            .base = key.id,
+            .variant = key.variant,
+            .title = self.spec.text(.title),
+            .goal = self.spec.text(.goal),
+            .brief = self.spec.text(.brief),
+            .lesson = self.spec.text(.lesson),
+            .notes = custom.read(&self.notes),
+            .rules = self.spec.rules,
+        };
+        var bytes: [8192]u8 = undefined;
+        var writer = Io.Writer.fixed(&bytes);
+        try std.json.Stringify.value(doc, .{ .whitespace = .indent_2 }, &writer);
+        try writer.writeByte('\n');
+        try atomic(folder, io, key, .json, writer.buffered(), replace);
+    }
+};
+
+const Document = struct {
+    version: u8 = 1,
+    base: levels.Id,
+    variant: u32,
+    title: Text,
+    goal: Text,
+    brief: Text,
+    lesson: Text = "",
+    notes: Text = "",
+    rules: custom.Rules,
+
+    fn read(folder: Dir, io: Io, key: Key) !Draft {
+        var name: Path = undefined;
+        var bytes: [8192]u8 = undefined;
+        const source = try folder.readFile(io, try key.name(.json, &name), &bytes);
+        var scratch: [24576]u8 = undefined;
+        var pool = std.heap.FixedBufferAllocator.init(&scratch);
+        const doc = try std.json.parseFromSliceLeaky(Document, pool.allocator(), source, .{});
+        if (doc.version != 1 or doc.base != key.id or doc.variant != key.variant) return error.WrongDesign;
+        var draft = Draft{ .spec = .{ .rules = doc.rules } };
+        inline for (std.enums.values(custom.Field)) |f| try custom.assign(draft.spec.bytes(f), @field(doc, @tagName(f)));
+        try custom.assign(&draft.notes, doc.notes);
+        try draft.spec.validate(key.id);
+        return draft;
+    }
+};
+
+fn atomic(folder: Dir, io: Io, key: Key, ext: Ext, bytes: Text, replace: bool) !void {
+    var buf: Path = undefined;
+    var f = try folder.createFileAtomic(io, try key.name(ext, &buf), .{ .replace = replace });
     defer f.deinit(io);
     try f.file.writeStreamingAll(io, bytes);
     try f.file.sync(io);
-    try f.replace(io);
+    if (replace) try f.replace(io) else try f.link(io);
 }
 
-pub fn available(dir: std.Io.Dir, io: std.Io, key: levels.Id) bool {
-    var folder = dir.openDir(io, "designs", .{}) catch return false;
+pub fn store(dir: Dir, io: Io, w: *Sim) !void {
+    const st = &w.scenario;
+    if (st.status != .editing) return error.ScenarioEditorRequired;
+    const key = Key{ .id = st.id, .variant = st.variant };
+    const folder = try dir.createDirPathOpen(io, "designs", .{});
     defer folder.close(io);
-    var buf: [64]u8 = undefined;
-    const path = filename(key, &buf) catch return false;
-    folder.access(io, path, .{}) catch return false;
-    return true;
+    if (key.variant != 0 and !try key.exists(folder, io, .json)) return error.WrongDesign;
+    const bytes = try w.checkpoint(w.allocator);
+    defer w.allocator.free(bytes);
+    try atomic(folder, io, key, .island, bytes, true);
 }
-pub fn open(a: std.mem.Allocator, dir: std.Io.Dir, io: std.Io, key: levels.Id, edit: bool) !Session {
-    var folder = try dir.openDir(io, "designs", .{});
+
+pub fn draftFor(dir: Dir, io: Io, key: Key) !Draft {
+    if (key.id == .none) return error.UnknownScenario;
+    const folder = dir.openDir(io, "designs", .{}) catch |err| {
+        if (err == error.FileNotFound and key.variant == 0) return Draft.init(key.id);
+        return err;
+    };
     defer folder.close(io);
-    var buf: [64]u8 = undefined;
-    const bytes = try folder.readFileAlloc(io, try filename(key, &buf), a, .limited(384 * 1024 * 1024));
+    return Document.read(folder, io, key) catch |err| {
+        if (err == error.FileNotFound and key.variant == 0) return Draft.init(key.id);
+        return err;
+    };
+}
+
+pub fn save(dir: Dir, io: Io, key: Key, draft: *const Draft) !void {
+    const folder = try dir.createDirPathOpen(io, "designs", .{});
+    defer folder.close(io);
+    try draft.write(folder, io, key, true);
+}
+
+pub fn copy(dir: Dir, io: Io, source: Key, draft: *const Draft) !Key {
+    const folder = try dir.createDirPathOpen(io, "designs", .{});
+    defer folder.close(io);
+    var target = Key{ .id = source.id, .variant = 1 };
+    while (try target.exists(folder, io, .json) or try target.exists(folder, io, .island)) {
+        target.variant = try std.math.add(u32, target.variant, 1);
+    }
+    // Publish the JSON last so a partially copied island is never listed.
+    var from: Path = undefined;
+    var to: Path = undefined;
+    const dest = try target.name(.island, &to);
+    const layout = try source.exists(folder, io, .island);
+    if (layout) try folder.copyFile(try source.name(.island, &from), folder, dest, io, .{ .replace = false });
+    errdefer if (layout) folder.deleteFile(io, dest) catch {};
+    try draft.write(folder, io, target, false);
+    return target;
+}
+
+pub fn revert(dir: Dir, io: Io, key: Key) !void {
+    const folder = try dir.openDir(io, "designs", .{});
+    defer folder.close(io);
+    var buf: Path = undefined;
+    for ([_]Ext{ .island, .json }) |ext| {
+        folder.deleteFile(io, try key.name(ext, &buf)) catch |err| switch (err) {
+            error.FileNotFound => {},
+            else => return err,
+        };
+    }
+}
+
+pub const Entry = struct {
+    key: Key,
+    spec: custom.Spec,
+    saved: bool,
+    island: bool,
+    broken: bool = false,
+
+    fn read(folder: Dir, io: Io, key: Key) Entry {
+        const map = key.exists(folder, io, .island) catch false;
+        const doc = Document.read(folder, io, key) catch |err| {
+            const bad = err != error.FileNotFound or key.variant != 0;
+            return .{ .key = key, .spec = custom.Spec.init(key.id), .saved = map or bad, .island = map, .broken = bad };
+        };
+        return .{ .key = key, .spec = doc.spec, .saved = true, .island = map };
+    }
+
+    fn less(_: void, a: Entry, b: Entry) bool {
+        const order = std.ascii.orderIgnoreCase(a.spec.text(.title), b.spec.text(.title));
+        if (order != .eq) return order == .lt;
+        if (a.key.id != b.key.id) return @backingInt(a.key.id) < @backingInt(b.key.id);
+        return a.key.variant < b.key.variant;
+    }
+};
+
+// Read once on entry and after edits. A single invalid file cannot hide
+// neighboring exercises, disable the original cards or crash the title.
+pub const Index = struct {
+    pub const base = levels.list.len;
+    rows: [base + 48]Entry = undefined,
+    count: usize = 0,
+    truncated: bool = false,
+
+    pub fn reset(self: *Index) void {
+        self.count = base;
+        self.truncated = false;
+        for (levels.list, self.rows[0..base]) |d, *entry| entry.* = .{ .key = .{ .id = d.id }, .spec = custom.Spec.init(d.id), .saved = false, .island = false };
+    }
+
+    pub fn refresh(self: *Index, profile: ?Dir, io: Io) void {
+        self.reset();
+        const folder = (profile orelse return).openDir(io, "designs", .{ .iterate = true }) catch return;
+        defer folder.close(io);
+        for (levels.list, self.rows[0..base]) |d, *entry| entry.* = Entry.read(folder, io, .{ .id = d.id });
+        var it = folder.iterate();
+        while (it.next(io) catch null) |file| {
+            if (file.kind != .file) continue;
+            const key = Key.parse(file.name) orelse continue;
+            if (self.count == self.rows.len) {
+                self.truncated = true;
+                break;
+            }
+            self.rows[self.count] = Entry.read(folder, io, key);
+            self.count += 1;
+        }
+        std.mem.sort(Entry, self.rows[base..self.count], {}, Entry.less);
+    }
+
+    pub fn find(self: *const Index, key: Key) ?usize {
+        for (self.rows[0..self.count], 0..) |*row, i| if (std.meta.eql(row.key, key)) return i;
+        return null;
+    }
+};
+
+pub fn available(dir: Dir, io: Io, id: levels.Id) bool {
+    const folder = dir.openDir(io, "designs", .{}) catch return false;
+    defer folder.close(io);
+    if (id == .none) return false;
+    const row = Entry.read(folder, io, .{ .id = id });
+    return row.saved and !row.broken;
+}
+
+pub fn open(a: std.mem.Allocator, dir: Dir, io: Io, id: levels.Id, edit: bool) !Session {
+    return openVariant(a, dir, io, id, edit, 0);
+}
+
+pub fn openVariant(a: std.mem.Allocator, dir: Dir, io: Io, id: levels.Id, edit: bool, variant: u32) !Session {
+    const key = Key{ .id = id, .variant = variant };
+    const folder = try dir.openDir(io, "designs", .{});
+    defer folder.close(io);
+    const draft = try draftFor(dir, io, key);
+    if (!try key.exists(folder, io, .island)) {
+        if (!try key.exists(folder, io, .json)) return error.FileNotFound;
+        var catalog = try @import("../catalog.zig").Catalog.defaults(a);
+        defer catalog.deinit();
+        const land = try levels.startVariant(a, &catalog, id, edit, variant, draft.spec);
+        errdefer a.free(land.bytes);
+        return .{ .source = land.bytes, .world = try Sim.init(try @import("../format.zig").Capture.parse(land.bytes), a) };
+    }
+    var buf: Path = undefined;
+    const bytes = try folder.readFileAlloc(io, try key.name(.island, &buf), a, .limited(@import("../format.zig").max_bytes));
     var session = Session.init(a, bytes) catch |err| {
         a.free(bytes);
         return err;
     };
     errdefer session.deinit();
     const s = &session.world;
-    if (s.scenario.id != key or s.scenario.status != .editing) return error.WrongDesign;
+    if (s.scenario.id != key.id or s.scenario.status != .editing) return error.WrongDesign;
+    // A copy's island can come from any other variant of this template.
+    // Rules and text always come from the selected version's latest brief.
+    s.scenario.variant = variant;
+    s.scenario.spec = draft.spec;
+    s.scenario.practice = true;
     if (!edit) try s.submit(.{ .scenario = .playtest });
     return session;
+}
+
+test "saved practice copies its island and rebalances the opening day after an edit" {
+    const t = std.testing;
+    const park = @import("park");
+    const io = t.io;
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var index = Index{};
+    index.refresh(tmp.dir, io);
+    try t.expectEqual(levels.list.len, index.count);
+    const original = Key{ .id = .transit };
+    var draft = try draftFor(tmp.dir, io, original);
+    try custom.assign(&draft.spec.title, "Park shuttle");
+    try custom.assign(&draft.notes, "Check the stop at the north gate.");
+    try save(tmp.dir, io, original, &draft);
+    try t.expect(available(tmp.dir, io, original.id));
+    {
+        defer park.world.shutdown();
+        var editor = try open(t.allocator, tmp.dir, io, original.id, true);
+        defer editor.deinit();
+        try t.expectEqual(.editing, editor.world.scenario.status);
+        try store(tmp.dir, io, &editor.world);
+    }
+    try custom.assign(&draft.spec.title, "Bus only");
+    draft.spec.rules.riders = 65;
+    draft.spec.rules.money = 12345;
+    draft.spec.rules.fee = 540;
+    const key = try copy(tmp.dir, io, original, &draft);
+    try t.expectEqual(1, key.variant);
+    try revert(tmp.dir, io, original);
+    try t.expect(!available(tmp.dir, io, original.id));
+    index.refresh(tmp.dir, io);
+    try t.expectEqual(levels.list.len + 1, index.count);
+    try t.expect(index.rows[index.find(key).?].island);
+    const read = try draftFor(tmp.dir, io, key);
+    try t.expectEqualStrings(custom.read(&draft.notes), custom.read(&read.notes));
+    defer park.world.shutdown();
+    const bytes = load: {
+        var session = try openVariant(t.allocator, tmp.dir, io, key.id, false, key.variant);
+        defer session.deinit();
+        const s = &session.world;
+        try t.expectEqual(.ready, s.scenario.status);
+        try t.expect(s.scenario.practice);
+        try t.expectEqual(12345, s.economy.?.cash);
+        try t.expectEqual(540, s.economy.?.prices.fee);
+        try t.expectEqual(0, s.economy.?.lifetime.net());
+        try s.submit(.{ .scenario = .begin });
+        try s.step();
+        break :load try s.checkpoint(t.allocator);
+    };
+    defer t.allocator.free(bytes);
+    // Verify the same budget and conditions after a normal exercise load.
+    var again = try Sim.init(try @import("../format.zig").Capture.parse(bytes), t.allocator);
+    defer again.deinit();
+    try t.expectEqual(12345, again.catalog.?.data().settings.start_money);
+    try t.expectEqual(65, again.scenario.definition().riders);
+    try t.expectEqualStrings("Bus only", again.scenario.definition().title);
+    try revert(tmp.dir, io, key);
+    index.refresh(tmp.dir, io);
+    try t.expectEqual(null, index.find(key));
+}
+
+test "a rules-only practice can expire and never changes official time trials" {
+    const t = std.testing;
+    const park = @import("park");
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var draft = Draft.init(.summit);
+    draft.spec.rules.deadline = 1;
+    try custom.assign(&draft.spec.title, "Summit sprint");
+    const key = try copy(tmp.dir, t.io, .{ .id = .summit }, &draft);
+    {
+        defer park.world.shutdown();
+        var session = try openVariant(t.allocator, tmp.dir, t.io, .summit, false, key.variant);
+        defer session.deinit();
+        const s = &session.world;
+        try t.expect(s.scenario.practice);
+        try t.expectEqualStrings("Summit sprint", s.scenario.definition().title);
+        try s.submit(.{ .scenario = .begin });
+        for (0..@import("../clock.zig").HZ) |_| try s.step();
+        try t.expectEqual(.lost, s.scenario.status);
+        try t.expectEqual(.time, s.scenario.reason);
+    }
+    const official = levels.State{ .id = .summit };
+    try t.expect(!official.practice);
+    try t.expectEqual(0, official.rules().deadline);
+    draft.spec.rules.radius = 0;
+    try t.expectError(error.InvalidScenarioRule, save(tmp.dir, t.io, key, &draft));
+    const loaded = try draftFor(tmp.dir, t.io, key);
+    try t.expectEqual(4, loaded.spec.rules.radius);
 }

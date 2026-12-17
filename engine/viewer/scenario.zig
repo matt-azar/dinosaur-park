@@ -3,6 +3,9 @@
 const std = @import("std");
 const levels = @import("../scenario.zig");
 const records = @import("../achievements.zig");
+const designs = @import("designs.zig");
+const edits = @import("designs_form.zig");
+const design_ui = @import("designs_ui.zig");
 const hud = @import("hud.zig");
 const Canvas = hud.Canvas;
 const Sim = @import("../simulation.zig").Simulation;
@@ -15,13 +18,14 @@ const amber = 0xa7641c;
 const rule = 0xd1b47d;
 const cream = 0xfff6df;
 pub const Page = enum { exercises, missions, achievements, developer };
-pub const Launch = struct { id: levels.Id, edit: bool = false, custom: bool = false };
+pub const Launch = struct { id: levels.Id, edit: bool = false, custom: bool = false, variant: u32 = 0 };
 pub const Action = union(enum) {
     browse: Page,
     back,
     previous,
     next,
     launch: Launch,
+    design: edits.Action,
     begin,
     retry,
     choose,
@@ -31,7 +35,8 @@ pub const Action = union(enum) {
 pub const Ui = struct {
     page: Page = .exercises,
     offset: usize = 0,
-    available: [levels.list.len]bool = @splat(false),
+    form: edits.Form = .{},
+    library: designs.Index = .{},
     id: levels.Id = .none,
     editing: bool = false,
     practice: bool = false,
@@ -39,15 +44,52 @@ pub const Ui = struct {
     detail: bool = false,
     new_best: bool = false,
 
+    pub fn refresh(self: *Ui, profile: ?std.Io.Dir, io: std.Io) void {
+        self.form = .{};
+        self.library.refresh(profile, io);
+        self.offset = @min(self.offset, self.last());
+    }
+
+    pub fn design(self: *Ui, profile: ?std.Io.Dir, io: std.Io, a: edits.Action) !void {
+        if (self.page != .developer) return;
+        const target = self.form.action(&self.library, profile, io, a) catch |err| {
+            self.form.report(err);
+            return;
+        };
+        if (target) |key| {
+            self.refresh(profile, io);
+            self.offset = (self.library.find(key) orelse 0) / 8 * 8;
+        }
+    }
+
+    pub fn typing(self: *const Ui) bool {
+        return self.page == .developer and self.form.typing();
+    }
+    pub fn insert(self: *Ui, text: Text) void {
+        if (self.typing()) self.form.insert(text);
+    }
+    pub fn editKey(self: *Ui, physical: u32) bool {
+        return self.page == .developer and self.form.keypress(physical);
+    }
+
+    fn practices(self: *const Ui) usize {
+        var count: usize = 0;
+        for (self.library.rows[0..self.library.count]) |*entry| {
+            if (!entry.broken and entry.saved and entry.key.id.mission() == (self.page == .missions)) count += 1;
+        }
+        return count;
+    }
+
     fn last(self: *const Ui) usize {
         return switch (self.page) {
-            .exercises => 4,
-            .missions => 4,
+            .exercises => (5 + self.practices()) / 2 * 2,
+            .missions => (4 + self.practices()) / 2 * 2,
             .achievements => (records.catalog.len - 1) / 7 * 7,
-            .developer => 8,
+            .developer => (@max(self.library.count, levels.list.len) - 1) / 8 * 8,
         };
     }
     pub fn shift(self: *Ui, forward: bool) void {
+        if (self.form.key != null) return;
         const step: usize = switch (self.page) {
             .exercises, .missions => 2,
             .achievements => 7,
@@ -70,6 +112,7 @@ pub fn browse(c: Canvas) !void {
     var buf: [180]u8 = undefined;
     _ = c.area(0, 0, c.width, c.height, .block);
     try c.plate(x, y, width, 546);
+    if (u.page == .developer and u.form.key != null) return design_ui.draw(c, x + 14, y, inner);
     try c.title(x + 17, y + 16, "Dinosaur Park", 21, dark);
     try c.text(x + width - 165, y + 22, try print(&buf, "{d} / {d} achievements", .{ c.ui.awards.count(), records.catalog.len }), 12, green);
     const tabs = [_]Page{ .exercises, .missions, .achievements, .developer };
@@ -82,20 +125,37 @@ pub fn browse(c: Canvas) !void {
         .exercises, .missions => {
             const start = if (u.page == .missions) @as(usize, 6) else 0;
             const end = if (u.page == .missions) levels.list.len else 6;
-            for (levels.list[start + u.offset .. @min(start + u.offset + 2, end)], 0..) |*def, i| {
-                try card(c, def, x + 14, y + 88 + 204 * f(i), inner);
+            var slot: usize = 0;
+            for (levels.list[start..end]) |*def| {
+                if (slot >= u.offset and slot < u.offset + 2) try card(c, def, null, x + 14, y + 88 + 204 * f(slot - u.offset), inner);
+                slot += 1;
+            }
+            for (u.library.rows[0..u.library.count]) |*row| {
+                if (slot >= u.offset + 2) break;
+                if (!row.saved or row.broken or row.key.id.mission() != (u.page == .missions)) continue;
+                if (slot >= u.offset) {
+                    const def = row.spec.definition(row.key.id);
+                    try card(c, &def, row.key.variant, x + 14, y + 88 + 204 * f(slot - u.offset), inner);
+                }
+                slot += 1;
             }
         },
         .developer => {
-            try c.text(x + 16, y + 94, "Edit an island, then choose Save or Save and play.", 13, dark);
-            try c.text(x + 16, y + 114, "Practice runs keep official records unchanged.", 12, ink);
-            for (levels.list[u.offset..@min(levels.list.len, u.offset + 8)], 0..) |def, i| {
+            if (u.library.count == 0) u.library.reset();
+            try design_ui.fit(c, x + 16, y + 94, inner - 4, "Edit the briefing and rules or change the island itself.", 13, dark, .sans);
+            try design_ui.fit(c, x + 16, y + 114, inner - 4, if (u.library.truncated) "The design list is full." else "Saved practices leave official records unchanged.", 12, ink, .sans);
+            for (u.library.rows[u.offset..@min(u.library.count, u.offset + 8)], 0..) |*entry, i| {
                 const top = y + 142 + f(i) * 43;
-                const saved = u.available[@backingInt(def.id) - 1];
+                const key = entry.key;
+                const saved = entry.saved;
                 try c.rect(x + 14, top - 4, inner, 1, rule);
-                try c.text(x + 17, top + 9, def.title, 14, ink);
-                if (saved) try c.button(x + width - 210, top + 1, 91, 31, "Play edit", .{ .challenge = .{ .launch = .{ .id = def.id, .custom = true } } }, false);
-                try c.button(x + width - 111, top + 1, 96, 31, if (saved) "Edit again" else "Edit island", .{ .challenge = .{ .launch = .{ .id = def.id, .edit = true, .custom = saved } } }, saved);
+                const tag: Text = if (entry.broken) "Unreadable file" else if (key.variant != 0) try print(&buf, "Copy {d}   •   {s}", .{ key.variant, key.id.definition().title }) else if (entry.island) "Saved island" else if (saved) "Edited rules" else if (key.id.mission()) "Mission" else "Exercise";
+                try design_ui.fit(c, x + 17, top, inner - 300, entry.spec.text(.title), 14, ink, .sans);
+                try design_ui.fit(c, x + 17, top + 20, inner - 300, tag, 10, if (saved) amber else green, .sans);
+                try c.button(x + width - 299, top + 1, 82, 31, "Details", .{ .challenge = .{ .design = .{ .select = key } } }, false);
+                if (entry.broken) continue;
+                if (saved) try c.button(x + width - 210, top + 1, 91, 31, "Play edit", .{ .challenge = .{ .launch = .{ .id = key.id, .custom = true, .variant = key.variant } } }, false);
+                try c.button(x + width - 111, top + 1, 96, 31, if (entry.island) "Edit again" else "Edit island", .{ .challenge = .{ .launch = .{ .id = key.id, .edit = true, .custom = saved, .variant = key.variant } } }, saved);
             }
         },
     }
@@ -127,21 +187,21 @@ fn preview(c: Canvas, x: f32, y: f32, width: f32, text: Text) !void {
     }
 }
 
-fn card(c: Canvas, def: *const levels.Definition, x: f32, y: f32, width: f32) !void {
+fn card(c: Canvas, def: *const levels.Definition, variant: ?u32, x: f32, y: f32, width: f32) !void {
     try c.box(x, y, width, 196, 6, rule);
     try c.box(x + 1, y + 1, width - 2, 194, 5, 0xf8edcf);
-    try c.title(x + 10, y + 9, def.title, 17, dark);
+    try design_ui.fit(c, x + 10, y + 9, if (width > 543) width - 294 else width - 20, def.title, 17, dark, .serif);
     const nickname = def.lesson;
     if (width > 543) try c.centered(x + width - 273, y + 14, 267, nickname, 11, ink);
-    try c.paragraph(x + 11, y + 36, width - 22, def.goal, 2);
+    try design_ui.wrap(c, x + 11, y + 36, width - 22, def.goal, 2, 21, 12, ink);
     try preview(c, x + 11, y + 80, width - 22, def.brief);
     var buf: [160]u8 = undefined;
     var tmp: [48]u8 = undefined;
     const ticks = c.ui.awards.record(def.id);
     const size: Text = if (def.size <= 128) "Small" else if (def.size <= 256) "Medium" else "Large";
-    const data = if (def.id.mission()) try print(&buf, "{s} island    •    Best time   {s}", .{ size, if (ticks == 0) "none yet" else levels.timeText(&tmp, ticks) }) else try print(&buf, "{s} island    •    {s} to start", .{ size, hud.dollars(tmp[0..28], def.money, 140) });
+    const data = if (variant != null) try print(&buf, "{s} island    •    Practice", .{size}) else if (def.id.mission()) try print(&buf, "{s} island    •    Best time   {s}", .{ size, if (ticks == 0) "none yet" else levels.timeText(&tmp, ticks) }) else try print(&buf, "{s} island    •    {s} to start", .{ size, hud.dollars(tmp[0..28], def.money, 140) });
     try c.text(x + 10, y + 164, data, 12, green);
-    try c.button(x + width - 92, y + 152, 82, 33, "Start", .{ .challenge = .{ .launch = .{ .id = def.id } } }, true);
+    try c.button(x + width - 92, y + 152, 82, 33, if (variant != null) "Practice" else "Start", .{ .challenge = .{ .launch = .{ .id = def.id, .custom = variant != null, .variant = variant orelse 0 } } }, true);
 }
 fn medals(c: Canvas, x: f32, y: f32, width: f32) !void {
     const start = c.ui.challenge.offset;
@@ -169,7 +229,7 @@ fn medals(c: Canvas, x: f32, y: f32, width: f32) !void {
 }
 pub fn dialog(c: Canvas, w: *const Sim) !void {
     const st = &w.scenario;
-    const def = st.id.definition();
+    const def = st.definition();
     const width = 592;
     const x = (c.width - width) * 0.5;
     const y = (c.height - 366) * 0.5;
@@ -181,22 +241,23 @@ pub fn dialog(c: Canvas, w: *const Sim) !void {
     const title: Text = if (!done) if (st.mission()) @as(Text, "Mission") else "Exercise" else if (won) "Complete" else "Unsuccessful";
     var buf: [240]u8 = undefined;
     try c.text(x + 22, y + 20, if (st.practice) "Practice" else title, 14, if (st.status == .lost) 0xa23721 else amber);
-    try c.title(x + 22, y + 48, def.title, 26, dark);
+    try design_ui.fit(c, x + 22, y + 48, width - 44, def.title, 26, dark, .serif);
     try c.rect(x + 22, y + 87, width - 44, 1, rule);
-    try c.paragraph(x + 22, y + 101, width - 44, def.goal, 2);
+    try design_ui.wrap(c, x + 22, y + 101, width - 44, def.goal, 2, 21, 12, ink);
     if (done) {
         var total: [32]u8 = undefined;
         var fastest: [32]u8 = undefined;
         const best = c.ui.awards.record(st.id);
         try c.text(x + 22, y + 158, if (won) "Goal reached" else st.reason.label(), 16, if (won) green else 0xa23721);
         try c.text(x + 22, y + 204, try print(&buf, "Time    {s}", .{levels.timeText(&total, st.elapsed)}), 15, ink);
-        if (st.mission() and best != 0) try c.text(x + 290, y + 204, try print(&buf, "{s}    {s}", .{ if (c.ui.challenge.new_best) @as(Text, "New best") else "Best", levels.timeText(&fastest, best) }), 15, green);
+        if (st.mission() and !st.practice and best != 0) try c.text(x + 290, y + 204, try print(&buf, "{s}    {s}", .{ if (c.ui.challenge.new_best) @as(Text, "New best") else "Best", levels.timeText(&fastest, best) }), 15, green);
         try c.button(x + 22, y + 306, 157, 38, "Retry", .{ .challenge = .retry }, true);
         try c.button(x + 188, y + 306, 166, 38, "Try another", .{ .challenge = .choose }, false);
         try c.button(x + 364, y + 306, 206, 38, if (st.mission()) "Return to title" else "Keep managing", if (st.mission()) .to_title else .{ .challenge = .keep_playing }, false);
     } else {
-        try c.paragraph(x + 22, y + 145, width - 44, def.brief, 6);
-        try c.text(x + 22, y + 270, if (st.mission()) "Missions use a timer and restart from the beginning." else if (st.practice) "This is a practice run." else "You can save the exercise and finish it later.", 12, green);
+        try design_ui.wrap(c, x + 22, y + 145, width - 44, def.brief, 7, 17, 12, ink);
+        const deadline = st.rules().deadline;
+        try c.text(x + 22, y + 270, if (deadline != 0) try print(&buf, "Finish within {d} seconds. Practice leaves records unchanged.", .{deadline}) else if (st.mission()) "Missions use a timer and restart from the beginning." else if (st.practice) "This is a practice run." else "You can save the exercise and finish it later.", 12, green);
         try c.button(x + 22, y + 306, 200, 38, if (ready) "Begin" else "Resume", .{ .challenge = if (ready) .begin else .keep_playing }, true);
         try c.button(x + 232, y + 306, 158, 38, "Try another", .{ .challenge = .choose }, false);
         try c.button(x + 400, y + 306, 170, 38, "Return to title", .to_title, false);
