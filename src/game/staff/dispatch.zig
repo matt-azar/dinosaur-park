@@ -266,7 +266,7 @@ fn concludeAs(s: *Simulation, id: u32, success: bool, guard: ?records.Handle) !v
         }
         // A flight or pickup can cancel a visit. The ranger checks again
         // after landing. A missed deadline with a patient still matters.
-        const lost_patient = !success and o.work.task == .care and !ranger.ready(s, o.work.subject.?);
+        const lost_patient = !success and o.work.task == .care and !ranger.careReady(s, o.work.subject.?);
         s.events.emit(.{ .kind = if (success) .work_done else .expired, .tick = s.time.tick, .subject = guard orelse o.worker, .value = o.id, .detail = @tagName(o.work.task), .history_only = lost_patient });
         const h = o.worker;
         _ = s.ops.orders.orderedRemove(i);
@@ -300,7 +300,10 @@ fn idle(s: *Simulation, a: *Actor) void {
 
 fn retry(s: *Simulation, a: *Actor) void {
     const d = &a.duty;
-    if (s.ops.request(d.job.order)) |o| o.worker = null;
+    if (s.ops.request(d.job.order)) |o| {
+        o.worker = null;
+        o.helped = false;
+    }
     s.ops.stats.reroutes += 1;
     idle(s, a);
     d.until += 4 * HZ;
@@ -425,13 +428,17 @@ fn arrive(s: *Simulation, a: *Actor) !void {
         const tile = target(s, o) orelse return conclude(s, o.id, false);
         const live = walk.center(&park.world.get().map, tile);
         const at = walk.cell(&park.world.get().map, e);
-        if (!ranger.reachable(at, tile)) return retry(s, a);
+        if (o.work.task != .care and !ranger.reachable(at, tile)) return retry(s, a);
         const distance = if (o.work.task == .collect) blk: {
             const animal = @import("../dinosaurs/animal_control.zig").stockAt(s, o.work.lot) orelse return conclude(s, o.id, false);
             break :blk separation(e.x, e.z, animal.x, animal.z);
         } else separation(e.x, e.z, live.x, live.z);
-        const pen = if (o.work.task == .care) ranger.exhibit(tile) else null;
-        if (if (pen != null) ranger.exhibit(at) != pen else distance > (if (o.work.task == .collect) @as(f64, 7) else 9.01)) {
+        const here = switch (o.work.task) {
+            .care => ranger.canTreatFrom(s, o.work.subject.?, at, distance <= 9.01),
+            .collect => distance <= 7,
+            else => distance <= 9.01,
+        };
+        if (!here) {
             if (!try path(s, a, tile)) return retry(s, a);
             d.job.cell = tile;
             return;
@@ -504,6 +511,17 @@ pub fn tick(s: *Simulation, a: *Actor) !void {
         .idle => return,
         .working => {
             if (s.time.tick < d.until) return;
+            if (d.job.task == .care) {
+                // A gate may disappear, a pen may split, or a flyer may leave
+                // during treatment. Recheck before curing and billing.
+                const m = &park.world.get().map;
+                const jeep = s.population.?.registry.get(d.person).?;
+                const h = d.job.subject.?;
+                const site = ranger.targetCell(s, d.job) orelse return conclude(s, d.job.order, false);
+                const point = walk.center(m, site);
+                if (!ranger.canTreatFrom(s, h, walk.cell(m, jeep), separation(jeep.x, jeep.z, point.x, point.z) <= 9.01))
+                    return retry(s, a);
+            }
             if (d.job.task == .medical) return transportPatient(s, a);
             if (d.job.task == .rescue) return retrieve(s, a);
             if (d.job.task == .collect) return collect(s, a);

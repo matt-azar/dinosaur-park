@@ -18,15 +18,15 @@ The [paired recovery handoff](handoffs/paired-recovery.md) covers work against 0
 | Control and feedback | Orbit and drag, passenger stops, suspension and chase views, reload and mission feedback, pinball taps, fence stalls, limb motion, park alerts and tree detail | Watch long drives and animal turns at normal speed. Compare rider views, cues and wind in several weather conditions. |
 | Park and platforms | Visitor choices, staff coverage, research gates, lab notices, repeated route searches and source-only art generation | Pair a full family visit and a complete dispatch. Repeat installed play on other platforms and compare equivalent GPU captures. |
 
-### Optional development tools
+### Interface and development tools
 
 Run `dinopark --release-fast` or `./play --release-fast` for an optimized development session. To time a saved park, use `./play --release-fast --benchmark park.save --quality high` and record the actual window size. The launcher builds its ReleaseFast viewer and starter generator under a separate prefix. Ordinary launches still use ReleaseSafe with runtime checks. Both modes use the same profile unless you set `PARK_PROFILE`. Desktop packages already use ReleaseFast.
 
-- Regenerate the fixed menu coordinates with [Clay](https://github.com/nicbarker/clay/tree/e6cc36941ab2af5d81107617039d6f527a1c660b) following [menu.c](../tools/standalone/art/menu.c). The generated Zig table keeps navigation steady on both clients. Compare the result with [tab_layout.zig](../src/ui/management/tab_layout.zig).
+- The desktop and browser now run [Clay](../src/ui/clay.zig) when laying out controls. [The C adapter](../src/ui/clay/layout.c) uses the vendored [Clay 0.14 header](../src/ui/clay/clay.h). The same logical rectangles drive painting and hit testing. Check with `zig build test` and exercise menu resizing, map picking and the office monitor.
 - Set `PARK_MESHOPT_SRC` to the `src` directory in [meshoptimizer](https://github.com/zeux/meshoptimizer/tree/67a14bf4845963b35b67f857234ab3baf62260d9) when running `tools/models.sh` or `tools/view.sh`. The [packer](../tools/standalone/art/meshopt.py) checks three source hashes and uses a host C++ compiler. It reorders eligible opaque triangles in staged copies. The authored files, alpha surfaces and rigs stay unchanged.
 - Add `--tracy /path/to/tracy-import-chrome` to [measure.py](../tools/standalone/measure.py) to convert completed frame CSVs into [Tracy](https://github.com/wolfpld/tracy/tree/2388205c734a67141f124e3c68e8f0eb5793432e) captures. Interpret these as elapsed CPU intervals with scene counters. GPU execution and individual worker stacks are outside the capture.
 
-These are optional host tools. Their code stays outside the game packages. Clay carries the zlib license, meshoptimizer the MIT license and Tracy the BSD 3-Clause license. Keep the upstream notices with any local tool copies.
+Clay ships with the viewer and its [zlib notice](../src/ui/clay/LICENSE). The optional meshoptimizer and Tracy tools run on the development host. Keep their MIT and BSD 3-Clause notices with local copies.
 
 ## First three batches
 

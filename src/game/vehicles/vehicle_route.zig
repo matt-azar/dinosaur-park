@@ -250,6 +250,8 @@ pub fn detour(s: *Simulation, actor: *Actor) bool {
     const home = duty.phase == .returning;
     const goal = if (home) duty.base else duty.job.cell;
     const pen = if (duty.job.task == .care) @import("../staff/dispatch_ranger.zig").exhibit(goal) else null;
+    // Derived fence data is empty after a checkpoint restart.
+    s.ops.fences.refresh(s) catch return false;
     if (!(solveAround(s.allocator, m, e, goal, home, &actor.path, max_expansions, s.ops.fences.gaps.items, obstacle, pen) catch return false)) return false;
     duty.motor = .{};
     duty.blocked_since = 0;
@@ -346,6 +348,28 @@ fn solveAround(a: Allocator, m: *const Map, e: *const entities.Entity, to: i32, 
         }
     }
     return false;
+}
+
+/// Only needed for a long-unclaimed treatment order. Connectivity does
+/// not guarantee enough clearance to turn the jeep through a gateway.
+/// Use a private route so checking an alert cannot change a driver's trip.
+pub fn careAccess(s: *const Simulation, actor: *const Actor, to: i32) bool {
+    const d = &actor.duty;
+    var start = (s.population.?.registry.read(d.person) orelse return false).*;
+    if (@import("vehicle_garage.zig").forPost(s, d.post)) |bay| {
+        if (bay.parked(&start)) walk.place(&start, bay.apron);
+    }
+    var scratch = walk.Path{};
+    defer scratch.deinit(s.allocator);
+    const pen = @import("../staff/dispatch_ranger.zig").exhibit(to);
+    var fresh = @import("../staff/operation_fence.zig").Cache{};
+    defer fresh.deinit(s.allocator);
+    const cache = &s.ops.fences;
+    const gaps = if (cache.graph == s.input.graph_version) cache.gaps.items else blk: {
+        fresh.refresh(s) catch return true;
+        break :blk fresh.gaps.items;
+    };
+    return solveAround(s.allocator, &park.world.get().map, &start, to, false, &scratch, max_expansions, gaps, null, pen) catch true;
 }
 
 pub fn plan(s: *Simulation, a: *Actor, to: i32) !bool {

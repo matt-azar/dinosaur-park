@@ -54,6 +54,21 @@ pub fn exhibit(tile: i32) ?i32 {
     return if (m.isExhibit(r)) r else null;
 }
 
+// A flyer can land briefly to hunt in a different exhibit. Its home
+// is a prediction for staffing, never a place to administer a dose.
+pub fn careReady(s: *const Simulation, h: Handle) bool {
+    return ready(s, h) and s.population.?.herd.plans[h.index].wild.foray < 0;
+}
+
+/// The driver and the automatic crew can finish on foot in the same
+/// exhibit. On open ground retain the short treatment radius.
+pub fn canTreatFrom(s: *const Simulation, h: Handle, from: i32, nearby: bool) bool {
+    if (from < 0 or !careReady(s, h)) return false;
+    const tile = careSite(s, h);
+    if (exhibit(tile)) |region| return exhibit(from) == region;
+    return nearby and exhibit(from) == null and reachable(from, tile);
+}
+
 /// A busy crew can take the next patient. Wait for a swimmer's return to
 /// its bank or a flyer's landing, but never infer access to an ungated pen
 /// from a different exhibit or from the mere presence of a station.
@@ -62,14 +77,18 @@ pub fn careCovered(s: *const Simulation, h: Handle) bool {
     if (h.kind != .dinosaur or !p.registry.contains(h)) return false;
     const d = p.herd.kernel.dinoRow(h.index);
     if (d.has(park.spatial.DEAD | park.spatial.GONE)) return false;
+    var delayed = false;
     for (s.ops.orders.items) |*o| {
-        if (o.work.task == .care and o.worker != null and o.work.subject != null and o.work.subject.?.eql(h)) return true;
+        if (o.work.task != .care or o.work.subject == null or !o.work.subject.?.eql(h)) continue;
+        if (o.worker != null) return true;
+        delayed = s.time.tick -| o.opened >= 10 * HZ;
     }
     const tile = careSite(s, h);
     for (s.ops.actors.items) |*a| {
         const duty = &a.duty;
         if (duty.post.role != .ranger or duty.base < 0 or @import("../vehicles/vehicle_manual.zig").active(s, duty.person)) continue;
-        if (reachable(duty.base, tile)) return true;
+        if (!reachable(duty.base, tile)) continue;
+        if (!delayed or duty.phase != .idle or @import("../vehicles/vehicle_route.zig").careAccess(s, a, tile)) return true;
     }
     return false;
 }
@@ -105,7 +124,7 @@ fn priority(s: *const Simulation, h: Handle) ?Priority {
         if (d.state == park.animals.DS.DS_SLEEP and b.plans[h.index].home < 0) return null;
         return if (d.has(park.spatial.CARNIVORE)) .danger else .loose;
     }
-    if (@as(u32, @intFromFloat(d.dflags)) & park.animals.DF.DF_SICK != 0) return .sick;
+    if (@as(u32, @intFromFloat(d.dflags)) & park.animals.DF.DF_SICK != 0) return if (careReady(s, h)) .sick else null;
     if (wildlife.canSpay(s, h)) return .requested;
     return null;
 }
@@ -168,6 +187,7 @@ pub fn targetCell(s: *Simulation, work: records.Assignment) ?i32 {
     if (work.task == .collect) return wildlife.catchCell(s, work.lot, work.cell);
     const h = work.subject orelse return null;
     if (!ready(s, h)) return null;
+    if (work.task == .care and !careReady(s, h)) return null;
     if (work.task == .settle and s.population.?.herd.kernel.dinoRow(h.index).state == park.animals.DS.DS_SLEEP) return null;
     if (work.task == .spay and !wildlife.canSpay(s, h)) return null;
     if (work.task == .rescue and !wildlife.escaped(s, h)) return null;

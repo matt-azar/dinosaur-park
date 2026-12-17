@@ -76,11 +76,27 @@ pub fn handBack(s: *Sim, h: Handle) !void {
     try s.population.?.traffic(&s.visitors);
 }
 
-/// Only passengers already attached to this vehicle follow a steering
-/// update. The ordinary party and animal controllers keep their ownership.
+/// Called by the steering update before the last tick of input expires.
+/// A stopped driver still asking to move needs room beyond the bumper.
+/// While braking, clear the actual direction of motion until it stops.
 pub fn follow(s: *Sim, h: Handle) void {
     const a = s.ops.find(h) orelse return;
+    const p = &s.owner;
+    if (p.mode == .drive and aboard(s, h) and !s.time.paused) {
+        const throttle = if (p.input.ticks > 0) p.input.forward else 0;
+        if (p.velocity != 0 or throttle != 0) {
+            const yaw = if (p.velocity == 0 and throttle < 0) p.driver_yaw + std.math.pi else p.driver_yaw;
+            travel.requestRoom(s, s.population.?.registry.read(h) orelse return, yaw, p.velocity);
+        }
+    }
+    followPassengers(s, a);
+}
+
+/// Only passengers already attached to this vehicle follow a steering
+/// update. The ordinary party and animal controllers keep their ownership.
+fn followPassengers(s: *Sim, a: *Actor) void {
     const d = &a.duty;
+    const h = d.person;
     if (d.phase == .delivering) @import("../staff/dispatch_ranger.zig").carry(s, a);
     if (d.seats == 0) return;
     switch (d.post.role) {
@@ -96,7 +112,7 @@ pub fn follow(s: *Sim, h: Handle) void {
 
 pub fn tick(s: *Sim, a: *Actor) !void {
     if (a.duty.post.role == .bus) try @import("bus_driver.zig").manual(s, a);
-    follow(s, a.duty.person);
+    followPassengers(s, a);
 }
 
 pub fn stopped(s: *const Sim) bool {

@@ -43,6 +43,29 @@ test {
     _ = @import("../presentation/vehicle_wheels.zig");
     _ = @import("../presentation/landmarks.zig");
     _ = @import("../presentation/residents.zig");
+    // Include interface tests even when a filtered run skips scene rendering.
+    _ = @import("../ui/clay.zig");
+    _ = @import("../ui/hud/adviser_cards.zig");
+    _ = @import("../ui/hud/hit_marker.zig");
+    _ = @import("../ui/hud/mission_hud.zig");
+    _ = @import("../ui/hud/camp_hud.zig");
+    _ = @import("../ui/hud/park_hud.zig");
+    _ = @import("../ui/hud/overlay.zig");
+    _ = @import("../ui/hud/overlay_shapes.zig");
+    _ = @import("../ui/office/office.zig");
+    _ = @import("../ui/management/accounts.zig");
+    _ = @import("../ui/management/advice.zig");
+    _ = @import("../ui/management/animal_card.zig");
+    _ = @import("../ui/management/browser.zig");
+    _ = @import("../ui/management/camp_inventory.zig");
+    _ = @import("../ui/management/designs_ui.zig");
+    _ = @import("../ui/management/guests.zig");
+    _ = @import("../ui/management/guests_list.zig");
+    _ = @import("../ui/management/menu.zig");
+    _ = @import("../ui/management/menu_frame.zig");
+    _ = @import("../ui/management/mission_editor.zig");
+    _ = @import("../ui/management/title.zig");
+    _ = @import("../ui/management/welcome.zig");
     _ = @import("../ui/hud/hud.zig");
     _ = @import("../presentation/edit.zig");
 }

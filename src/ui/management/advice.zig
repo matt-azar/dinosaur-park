@@ -867,6 +867,12 @@ test "rangers enter a wooded exhibit and handle illness without a page or a seco
     for (cards.items()) |item| try t.expect(item.issue != .illness);
     const animal = s.population.?.registry.get(h).?;
     const exhibit = ranger.exhibit(walk.cell(m, animal)) orelse return error.MissingExhibit;
+    const plan = &s.population.?.herd.plans[h.index];
+    try t.expect(!ranger.canTreatFrom(&s, h, @intCast(m.index(79, 44)), false));
+    plan.wild.foray = plan.home;
+    try t.expect(!ranger.careReady(&s, h));
+    try t.expect(ranger.targetCell(&s, .{ .task = .care, .subject = h }) == null);
+    plan.wild.foray = -1;
     var entered = false;
     while (s.time.tick < 2600 and s.ops.stats.care == 0) {
         try s.step();
@@ -874,7 +880,13 @@ test "rangers enter a wooded exhibit and handle illness without a page or a seco
             if (a.duty.job.task != .care or a.duty.phase != .working) continue;
             const jeep = s.population.?.registry.get(a.duty.person).?;
             try t.expectEqual(exhibit, ranger.exhibit(walk.cell(m, jeep)).?);
-            if (@abs(jeep.x - s.population.?.registry.get(h).?.x) > 9) entered = true;
+            if (@abs(jeep.x - s.population.?.registry.get(h).?.x) > 9) {
+                entered = true;
+                try t.expect(ranger.canTreatFrom(&s, h, walk.cell(m, jeep), false));
+                const job = @import("../../game/vehicles/vehicle_jobs.zig").pick(&s, a);
+                try t.expectEqual(.care, job.order.task);
+                try t.expect(job.order.subject.?.eql(h));
+            }
         }
     }
     try t.expect(entered);

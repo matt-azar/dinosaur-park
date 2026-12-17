@@ -95,6 +95,8 @@ pub const Inbox = struct {
     posted: [64]Stamp = @splat(.{}),
     reviewed: ?u64 = null,
     changes: u64 = 0,
+    care_tick: ?u64 = null,
+    care_graph: ?u64 = null,
 
     fn remove(self: *Inbox, i: usize) void {
         if (self.hovered == self.messages[i].card.id()) self.hovered = 0;
@@ -138,6 +140,31 @@ pub const Inbox = struct {
 
     fn refresh(self: *Inbox, s: *const Sim) void {
         const state = &s.advisers;
+        // Do not wait for Dave's next scheduled review to retract a stale
+        // request when a gate is restored or a crew takes over the patient.
+        if (s.catalog != null and self.count != 0 and
+            (self.care_tick != s.time.tick or self.care_graph != s.input.graph_version))
+        {
+            const graph_changed = self.care_graph != s.input.graph_version;
+            self.care_tick = s.time.tick;
+            self.care_graph = s.input.graph_version;
+            var i = self.count;
+            while (i > 0) {
+                i -= 1;
+                const card = &self.messages[i].card;
+                if (card.issue != .illness) continue;
+                if (card.target.kind == .animal) {
+                    const pop = &s.population.?;
+                    for (pop.herd.kernel.d_live, 0..) |live, index| {
+                        if (live == 0) continue;
+                        const d = pop.herd.kernel.dinoRow(index);
+                        if (d.number != @as(f64, @floatFromInt(card.target.id))) continue;
+                        const h = pop.registry.handle(.dinosaur, index) orelse continue;
+                        if (@import("../../game/staff/dispatch_ranger.zig").recommendCare(s, h, d)) break;
+                    } else self.remove(i);
+                } else if (graph_changed and advice.find(s, card.id()) == null) self.remove(i);
+            }
+        }
         const changes = @as(u64, state.accepted) + state.dismissed;
         if (self.reviewed == state.reviewed and self.changes == changes) return;
         if (self.reviewed != null and self.reviewed.? > state.reviewed) self.* = .{};
@@ -245,8 +272,10 @@ pub fn draw(c: hud.Canvas, s: *const Sim) !void {
         const item = &box.messages[i].card;
         var heading: [72]u8 = undefined;
         const width = @min(max_width, @ceil(c.bodyWidth(subject(item, &heading), 13)) + 78);
-        const closed = Rect{ .x = 12, .y = bottom - 52, .w = width, .h = 52 };
-        if (closed.y < roof) break;
+        const beside = bottom - 52 < roof;
+        if (beside and i + 1 < box.count) break;
+        const closed = Rect{ .x = if (beside) @max(12, dock) else 12, .y = bottom - 52, .w = width, .h = 52 };
+        if (closed.y < 62) break;
         const full_w: f32 = 372;
         var b = @import("../management/counsel.zig").Body{ .w = full_w - 26 };
         try b.paragraph(0, b.w, item.line.text(), 12, 18, ink);
@@ -282,4 +311,39 @@ test "adviser inbox keeps urgent headlines, pauses on hover and limits repeat me
     try t.expectEqual(0, q.count);
     try t.expect(!q.post(urgent, 499, 500));
     try t.expect(q.post(urgent, 501, 500));
+}
+
+test "moving into a raised adviser card keeps its actions live over the park toolbar" {
+    const t = std.testing;
+    var ui = hud.Ui{};
+    const s = Sim{ .allocator = t.allocator, .input = undefined, .time = undefined, .visitors = undefined, .population = null, .scenery = undefined };
+    var mesh = @import("../../presentation/rendering/mesh.zig").Mesh.init(t.allocator);
+    defer mesh.deinit();
+    const c = hud.Canvas{ .ui = &ui, .mesh = &mesh, .width = 900, .height = 580 };
+    const inbox = &ui.counsel.inbox;
+    var note = Card{ .role = .dave, .issue = .repairs, .priority = 2, .action = .{ .repair = 8 }, .target = .{ .kind = .building, .id = 8 } };
+    note.line.formatInto("The viewing tower is closed for repairs.", .{});
+    try t.expect(inbox.post(note, 50, 500));
+    ui.mouse = .{ 175, 498 };
+    for (0..2) |frame| {
+        ui.used = 0;
+        mesh.clear();
+        inbox.advance(0.1);
+        _ = c.area(10, 76, 145, 404, .block);
+        _ = c.area(130, 524, 640, 46, .block);
+        try draw(c, &s);
+        try t.expectEqual(note.id(), inbox.hovered);
+        var found: usize = 0;
+        for (ui.hits[0..ui.used]) |hit| {
+            if (hit.action != .counsel) continue;
+            const r = hit.rect;
+            try t.expect(r.y + r.h < 524);
+            const mx = r.x + r.w / 2;
+            const my = r.y + r.h / 2;
+            try t.expectEqualDeep(hit.action, ui.hit(mx, my).?.action);
+            if (hit.action.counsel == .dismiss and frame == 0) ui.mouse = .{ mx, my };
+            found += 1;
+        }
+        try t.expectEqual(3, found);
+    }
 }

@@ -307,7 +307,7 @@ pub const Canvas = struct {
         if (c.window != null) return c;
         var panel = c;
         var panes: [2]Rect = undefined;
-        clay.row(c.bounds(), 0, &.{ if (c.ui.settings.labels) 152 else 50, 0 }, &panes);
+        clay.row(c.bounds(), 8, &.{ if (c.ui.settings.labels) 152 else 50, 0 }, &panes);
         panel.inset = panes[1].x;
         return panel;
     }

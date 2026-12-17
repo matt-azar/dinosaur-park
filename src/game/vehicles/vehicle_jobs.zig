@@ -213,6 +213,7 @@ fn animalJob(s: *const Sim, e: *const Entity, flying: bool, stopped: bool) Job {
     const pop = &s.population.?;
     const data = s.catalog.?.data();
     var selected = Job{};
+    const from = walk.cell(&park.world.get().map, e);
     var nearest = std.math.inf(f64);
     var priority: u8 = 2;
     for (0..pop.registry.slots(.dinosaur)) |i| {
@@ -220,14 +221,15 @@ fn animalJob(s: *const Sim, e: *const Entity, flying: bool, stopped: bool) Job {
         if (!ranger.ready(s, h)) continue;
         const d = pop.herd.kernel.dinoRow(h.index);
         const dist = gap(e, d.x, d.z);
-        if (dist >= @as(f64, if (flying) 32 * 32 else 18 * 18)) continue;
         const asleep = d.state == park.animals.DS.DS_SLEEP;
         const sick = @as(u32, @intFromFloat(d.dflags)) & park.animals.DF.DF_SICK != 0;
-        const spay = wildlife.canSpay(s, h);
+        const care = !flying and sick and ranger.canTreatFrom(s, h, from, dist < 100);
+        if (!care and dist >= @as(f64, if (flying) 32 * 32 else 18 * 18)) continue;
+        const spay = !sick and wildlife.canSpay(s, h);
         if (flying and (if (asleep) dist >= 49 else e.y - d.y >= 45)) continue;
         // Reachable patients outrank closer healthy herd-mates, and a
         // helicopter above a sleeping animal offers the sling first.
-        const urgent = if (flying) asleep else dist < 100 and (sick or spay);
+        const urgent = if (flying) asleep else care or (dist < 100 and spay);
         const rank: u8 = @intFromBool(!urgent);
         if (rank > priority or (rank == priority and dist >= nearest)) continue;
         const entity = pop.registry.read(h).?;

@@ -82,11 +82,15 @@ pub const Compass = struct {
 };
 
 pub fn compass(c: Canvas, yaw: f64, min_left: f32, max_right: f32) !?Compass {
-    const total = @min(472, max_right - min_left);
+    const readout_width = 48;
+    const gap = 4;
+    const total = @min(420 + gap + readout_width, max_right - min_left);
     if (total < 132) return null;
-    const origin = std.math.clamp((c.width - total) / 2, min_left, max_right - total);
+    // Align the needle with the camera. The numeric bearing sits beside
+    // the scale and should only displace it when space runs out.
+    const origin = std.math.clamp((c.width - (total - gap - readout_width)) / 2, min_left, max_right - total);
     var parts: [2]Rect = undefined;
-    clay.row(.{ .x = origin, .y = 10, .w = total, .h = 28 }, 4, &.{ 0, 48 }, &parts);
+    clay.row(.{ .x = origin, .y = 10, .w = total, .h = 28 }, gap, &.{ 0, readout_width }, &parts);
     const x = parts[0].x;
     const width = parts[0].w;
     const bearing = @mod(-@as(f32, @floatCast(yaw)), 2 * pi);
@@ -95,11 +99,18 @@ pub fn compass(c: Canvas, yaw: f64, min_left: f32, max_right: f32) !?Compass {
     const names = [_]Text{ "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
     for (0..24) |k| {
         const off = @mod(@as(f32, @floatFromInt(k)) * pi / 12 - bearing + pi, 2 * pi) - pi;
-        if (@abs(off) > Compass.span * 0.49) continue;
-        const u = strip.mid + width * off / Compass.span;
+        const offset = width * off / Compass.span;
+        if (@abs(offset) >= width / 2 - 1) continue;
+        const u = strip.mid + offset;
         if (k % 3 == 0) {
-            try label(c, u - 18, 18, 36, names[k / 3], if (k % 6 == 0) 12 else 10.5, if (k == 0) gold else ink);
-        } else try c.rect(u, 29, 1, 5, dim);
+            const title = names[k / 3];
+            const size: f32 = if (k % 6 == 0) 12 else 10.5;
+            if (@abs(offset) + c.bodyWidth(title, size) / 2 + 1 < width / 2) {
+                try label(c, u - 18, 18, 36, title, size, if (k == 0) gold else ink);
+                continue;
+            }
+        }
+        try c.rect(u, 29, 1, 5, dim);
     }
     try c.rect(strip.mid - 1, 8, 2, 6, gold);
     const readout = parts[1];
@@ -153,5 +164,23 @@ pub fn meters(c: Canvas, s: *const Sim, rows: []const Rect, labels: []const Text
             try c.shade(bar.x, bar.y, bar.w * v, 3, 0, 0xffffff, 0.18);
         }
         try c.centered(cells[2].x, text_y, cells[2].w, try print(&buf, "{d:.0}", .{v * 100}), 12, dim);
+    }
+}
+
+test "Clay compass centers the camera bearing and keeps the degree readout clear of the clock" {
+    const t = std.testing;
+    var ui = @import("hud.zig").Ui{};
+    var mesh = @import("../../presentation/rendering/mesh.zig").Mesh.init(t.allocator);
+    defer mesh.deinit();
+    for ([_]f32{ 900, 1280, 1920 }) |width| {
+        const c = Canvas{ .ui = &ui, .mesh = &mesh, .width = width, .height = 650 };
+        const right = width - 264;
+        for ([_]f64{ 0, pi / 6.0, -pi, 1.25 }) |yaw| {
+            mesh.clear();
+            const strip = (try compass(c, yaw, 376, right)).?;
+            if (width >= 1280) try t.expectEqual(width / 2, strip.mid);
+            try t.expect(strip.mid - strip.width / 2 >= 376);
+            try t.expect(strip.mid + strip.width / 2 + 52 <= right);
+        }
     }
 }

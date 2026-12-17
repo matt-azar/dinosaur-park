@@ -51,6 +51,7 @@ pub const GuestKernel = struct {
     // A slot each:
     routes: []g.Route,
     codes: []u16, // what the loop under way answers for the guest
+    steps: []Kind, // immutable party roles for a single parallel movement tick
     sums: []f64, // three: where a party's drawn members are (x, z summed, how many)
     next: []i32, // the next guest in the same cell, -1 none
     // Who stands where (`index`).
@@ -85,6 +86,7 @@ pub const GuestKernel = struct {
         self.traffic = .{};
         self.routes = &.{};
         self.codes = &.{};
+        self.steps = &.{};
         self.sums = &.{};
         self.next = &.{};
         self.cell_n = 0;
@@ -109,6 +111,7 @@ pub const GuestKernel = struct {
         drop(g.Route, &self.routes);
         self.traffic.deinit();
         drop(u16, &self.codes);
+        drop(Kind, &self.steps);
         drop(f64, &self.sums);
         drop(i32, &self.next);
         drop(i32, &self.heads);
@@ -133,6 +136,7 @@ pub const GuestKernel = struct {
         if (self.routes.len < slots) {
             self.routes = grown(g.Route, self.routes, slots, .{});
             self.codes = grown(u16, self.codes, slots, 0);
+            self.steps = grown(Kind, self.steps, slots, .none);
             self.sums = grown(f64, self.sums, slots * 3, 0.0);
             self.next = grown(i32, self.next, slots, -1);
             self.keys = grown(u32, self.keys, slots, 0);
@@ -537,16 +541,25 @@ pub const GuestKernel = struct {
             k: *GuestKernel,
             map: *const Map,
             t: g.Tick,
-            // Where everyone was, and those who go by themselves (who lead, too).
-            fn solo(c: *@This(), _: usize, from: usize, to: usize) void {
+            // Classify before any leader changes its ASIDE flag. A party
+            // can straddle worker chunks. Position snapshots are disjoint.
+            fn prepare(c: *@This(), _: usize, from: usize, to: usize) void {
                 const k = c.k;
                 for (from..to) |i| {
                     k.codes[i] = 0;
+                    k.steps[i] = .none;
                     const r = k.about(i) orelse continue;
                     r[g.PX] = r[g.SX];
                     r[g.PY] = r[g.SY];
                     r[g.PZ] = r[g.SZ];
-                    if (g.int(r[g.FLAGS]) & g.FROZEN != 0 or k.kindOf(r) != .solo) continue;
+                    if (g.int(r[g.FLAGS]) & g.FROZEN == 0) k.steps[i] = k.kindOf(r);
+                }
+            }
+            fn solo(c: *@This(), _: usize, from: usize, to: usize) void {
+                const k = c.k;
+                for (from..to) |i| {
+                    if (k.steps[i] != .solo) continue;
+                    const r = k.rowAt(i);
                     k.codes[i] = g.stepSolo(r, c.map, &k.routes[i], &c.t);
                     g.turnHead(r, &c.t);
                 }
@@ -555,8 +568,8 @@ pub const GuestKernel = struct {
             fn by(c: *@This(), _: usize, from: usize, to: usize) void {
                 const k = c.k;
                 for (from..to) |i| {
-                    const r = k.stepped(i) orelse continue;
-                    if (k.kindOf(r) != .by) continue;
+                    if (k.steps[i] != .by) continue;
+                    const r = k.rowAt(i);
                     g.standBy(r, k.other(r[g.STANDBY]).?, c.map, &c.t);
                     g.turnHead(r, &c.t);
                 }
@@ -565,14 +578,15 @@ pub const GuestKernel = struct {
             fn follow(c: *@This(), _: usize, from: usize, to: usize) void {
                 const k = c.k;
                 for (from..to) |i| {
-                    const r = k.stepped(i) orelse continue;
-                    if (k.kindOf(r) != .follower) continue;
+                    if (k.steps[i] != .follower) continue;
+                    const r = k.rowAt(i);
                     g.followRow(r, k.other(r[g.LEADER]).?, c.map, &c.t);
                 }
             }
         };
         var ctx = Ctx{ .k = self, .map = &world.get().map, .t = g.Tick.of(dt, version, &self.traffic) };
         const slots = self.table.slots;
+        jobs.each(&ctx, slots, Ctx.prepare);
         jobs.each(&ctx, slots, Ctx.solo);
         jobs.each(&ctx, slots, Ctx.by);
         jobs.each(&ctx, slots, Ctx.follow);

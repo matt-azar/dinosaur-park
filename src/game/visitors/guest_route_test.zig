@@ -299,3 +299,69 @@ test "guests on a shared path respect fences, bollards, wet shoulders and edits 
     try t.expect(k.getF(0, g.SZ) < 3.5);
     try t.expectEqual(0, k.flagOf(0, g.ASIDE));
 }
+
+test "visitors clear a player-driven work vehicle from rest in either direction, then resume queuing" {
+    const Simulation = @import("../simulation/simulation.zig").Simulation;
+    const Population = @import("../simulation/population.zig").Population;
+    const entities = @import("../simulation/entities.zig");
+    const manual = @import("../vehicles/vehicle_manual.zig");
+    const motion = @import("../vehicles/vehicle_motion.zig");
+    const owner = @import("../player/owner.zig");
+
+    for ([_]entities.Role{ .maintenance, .ranger, .medic, .security }) |role| for ([_]f64{ 1, -1 }) |sign| {
+        defer park.world.shutdown();
+        var s = Simulation{ .allocator = t.allocator, .time = .{}, .input = undefined, .scenery = undefined, .visitors = try setup(2), .population = null };
+        defer s.visitors.deinit();
+        s.population = try Population.empty(t.allocator);
+        defer s.population.?.deinit();
+        defer s.ops.deinit(t.allocator);
+        const m = &park.world.get().map;
+        for (1..20) |x| _ = m.setCell(@intCast(2 * n + x), map.PATH, 0, 0, 0, false);
+        const reg = &s.population.?.registry;
+        const body = try reg.create(.vehicle, .{ .role = role, .x = 15, .y = 1, .z = 5, .half_width = motion.halfWidth(role) });
+        try s.ops.actors.append(t.allocator, .{ .duty = .{ .person = body, .post = .{ .lot = 0, .slot = 0, .role = role, .job = null }, .next_shift = 0 } });
+        s.owner = .{ .mode = .drive, .vehicle = body, .driver_yaw = std.math.pi / 2.0 };
+        const b = &s.visitors;
+        const k = &b.kernel;
+        // Put a person just past each bumper. The motor cannot start until
+        // one moves, but the person on the other side should stay put.
+        const gap = motion.bodyLength(role) * 0.5 + 0.6;
+        for ([_]f64{ sign, -sign }, 0..) |side, id| {
+            const x: f32 = @floatCast(15 + side * gap);
+            _ = try reg.create(.guest, .{ .x = x, .y = 1, .z = 5 });
+            k.place(@intCast(id), &.{ .x = x, .y = 1, .z = 5 });
+            k.setF(@intCast(id), g.STATE, g.S_QUEUE);
+            k.setF(@intCast(id), g.WAIT, 20);
+            k.setFlag(@intCast(id), g.FIRM, 1);
+        }
+        // Expired input, a paused game and a parked driver do not produce
+        // pending requests to be consumed on a later tick.
+        s.owner.input = .{ .forward = sign, .ticks = 0 };
+        manual.follow(&s, body);
+        s.owner.input.ticks = 1;
+        s.time.pause();
+        manual.follow(&s, body);
+        s.time.unpause();
+        s.owner.input = .{};
+        manual.follow(&s, body);
+        try t.expectEqual(0, k.traffic.pending.len);
+
+        for (0..55) |step| {
+            s.owner.input = .{ .forward = sign, .ticks = 1 };
+            try owner.advance(&s, 1);
+            try manual.tick(&s, s.ops.find(body).?);
+            try t.expectEqual(0, s.owner.input.ticks);
+            try t.expectEqual(1, k.traffic.pending.len);
+            try s.population.?.traffic(b);
+            b.step(dt);
+            try s.population.?.sync(b);
+            if (step == 0) try t.expectEqual(0, s.owner.velocity);
+            const travel = sign * (reg.read(body).?.x - 15);
+            if (travel > 0.5 and travel < gap + motion.bodyLength(role) * 0.5) try t.expect(@abs(k.getF(0, g.SZ) - 5) > motion.halfWidth(role) + 0.4);
+            try t.expectEqual(5, k.getF(1, g.SZ));
+        }
+        try t.expect(sign * (reg.read(body).?.x - 15) > gap * 2);
+        try t.expectEqual(0, k.flagOf(0, g.ASIDE));
+        try t.expectEqual(g.S_QUEUE, k.getF(0, g.STATE));
+    };
+}
