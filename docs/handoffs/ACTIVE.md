@@ -22,5 +22,5 @@ Line format: `- YYYY-MM-DD · name · item and area · files · handoff`
 - 2026-12-16 · Codex@dellpc · item-83 reserve and ecology · engine/{reserve*,habitat*,viewer/reserve*}.zig · docs/handoffs/engine-reserve.md
 - 2026-12-16 · Codex@dellpc · item-94 employee conversations and story · engine/{story*,plot*,moby*,conversation*,viewer/story*}.zig · docs/handoffs/engine-story.md
 - 2026-12-16 · Codex@dellpc · item-81 survival and camp · engine/{survival*,camp*,forag*,viewer/survival*,viewer/camp*}.zig · docs/handoffs/engine-survival.md
-- 2026-12-16 · Codex@dellpc · item-82 missions, exercises and scenario editor · engine/{scenario*,mission*,exercise*,editor*,viewer/scenario*,viewer/exercise*,viewer/mission*}.zig · docs/handoffs/engine-scenarios.md
+- 2026-12-16 · Codex@dellpc · item-82 missions, exercises and scenario editor · engine/{scenario*,mission*,exercise*,editor*,viewer/scenario*,viewer/exercise*,viewer/mission*}.zig, engine/scenarios/ · docs/handoffs/engine-scenarios.md
 - 2026-12-16 · Codex@dellpc · item-95 achievements and best times · engine/{award*,achievement*,profile*,record*,viewer/award*}.zig · docs/handoffs/engine-achievements.md
