@@ -1,6 +1,6 @@
 # Dinosaur Park in the browser
 
-Use a keyboard and mouse in a WebGL 2 browser. Click in the game to start sound. The title, park controls, first-person play and pause menu are shared with the desktop game. In flight use **C** to descend. The browser can close a tab on Ctrl+W. Press Alt to use the pointer while walking or flying.
+Use a keyboard and mouse in a WebGL 2 browser. Click in the game to start sound. The title, park controls, first-person play and pause menu are shared with the desktop game. In flight use **C** to descend. The browser can close a tab on Ctrl+W. Hold Alt to use the pointer while walking or flying. With the rifle or darts selected in a mission, hold the right mouse button to aim, hold Ctrl to steady the view and click left to fire. Use Caps Lock to toggle running without a browser shortcut.
 
 Small (128 cells) and Medium (192) islands are available. Large and Huge islands and the 256-cell exercise **The Long Walk** are marked **Desktop version only**. The other five exercises and all five missions are available. The web edition includes music and effects and shows conversations as text. Recorded voices are in the desktop edition. These choices follow the [shipping web edition](web-build.md).
 
@@ -20,7 +20,18 @@ Open [the local game](http://127.0.0.1:8000/). A static HTTP server is sufficien
 
 The output directory contains the preview in `site/`, `DinosaurPark-web.zip` with `index.html` at its root, and a SHA-256 file. No command uploads a build. The package check enforces the project's web limits of 1,000 files, 500 MB extracted in total and 200 MB per file. It warns above 190 MB per file.
 
-For release builds, pass the same starter and showcase checkpoints, model pack and notices used by the desktop release. Both bundled saves must fit the browser size limits. Without a starter file the title builds Staffed park using the engine's operations script. Without a showcase file that entry is omitted. Omitting the model pack builds it locally. A prebuilt native pack writer can be supplied through `PARK_EXE`. Omitting notices regenerates the shared credits and license text.
+To include both ready-made parks, generate them once with the standalone game or reuse the two checkpoints from the desktop package. Choose unused filenames. Both files must fit the browser size limits.
+
+```sh
+GAMES=$(mktemp -d)
+engine/run.sh starter --save "$GAMES/starter.save"
+engine/run.sh showcase --save "$GAMES/showcase.save"
+engine/web.sh build --output "$GAMES/web" \
+  --starter "$GAMES/starter.save" --showcase "$GAMES/showcase.save"
+engine/web.sh check "$GAMES/web"
+```
+
+Without a starter file the title builds Staffed park using the engine's operations script. Without a showcase file that entry is omitted. Omitting the model pack builds it locally. A prebuilt native pack writer can be supplied through `PARK_EXE`. Omitting notices regenerates the shared credits and license text. To reuse a prepared pack and notices, pass their paths explicitly.
 
 ```sh
 engine/web.sh build --output "$NEW_DIRECTORY" \
