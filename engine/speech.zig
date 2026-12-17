@@ -107,7 +107,7 @@ pub const Index = struct {
             const key = std.fmt.bufPrint(&buf, "{s}_v{d}", .{ id, count + 1 }) catch break;
             variants[count] = self.exact(speaker, key) orelse break;
         }
-        return variants[turn % count];
+        return variants[@intCast(turn % count)];
     }
 
     pub fn advice(self: *const Index, key: Text, day: u64) ?Phrase {
@@ -223,7 +223,7 @@ pub const Index = struct {
                     count += 1;
                 }
                 if (count > 0) {
-                    const id = types[seen[n % count]].id;
+                    const id = types[seen[@intCast(n % count)]].id;
                     const key = std.fmt.bufPrint(&sighting, "saw_{s}", .{id}) catch "";
                     if (self.exact(voice, key) != null) thought = key;
                 }
@@ -267,7 +267,7 @@ pub const Index = struct {
                     });
                 }
             }
-            const i = n % options.count;
+            const i: usize = @intCast(n % options.count);
             var id = options.rows[i];
             if (remark and oneOf(id, "greet arrived tourist local")) id = thought orelse return null;
             var phrase = self.pick(voice, id, who + i + n / options.count) orelse self.pick(voice, "greet", who) orelse return null;
@@ -302,8 +302,8 @@ fn oneOf(key: Text, keys: Text) bool {
 fn adult(who: u64, male: bool) Text {
     const men = [_]Text{ "m1", "m2", "m3" };
     const women = [_]Text{ "f1", "f2", "f3" };
-    if (male) return men[who % men.len];
-    return women[if (who % 16 == 0) 2 else who % 2];
+    if (male) return men[@intCast(who % men.len)];
+    return women[if (who % 16 == 0) 2 else @intCast(who % 2)];
 }
 
 fn thoughtFor(key: Text) ?Text {

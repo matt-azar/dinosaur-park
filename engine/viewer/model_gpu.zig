@@ -2,6 +2,7 @@
 //! draw per surface. Only placement and joint matrices change every frame.
 const std = @import("std");
 const sdl = @import("sdl");
+const web = @import("builtin").cpu.arch.isWasm();
 const platform = @import("platform.zig");
 const buffer = @import("gpu_buffer.zig");
 const Buffer = buffer.Buffer;
@@ -180,6 +181,7 @@ pub const Batch = struct {
     calls: u32 = 0,
 
     pub fn init(a: Allocator, device: *Device, color: Format, depth: Format) !Batch {
+        if (web) return @import("../web/gpu.zig").batchInit(a);
         const solid = try pipeline(device, color, depth, .solid, sdl.SDL_GPU_SAMPLECOUNT_1);
         errdefer sdl.SDL_ReleaseGPUGraphicsPipeline(device, solid);
         const glass = try pipeline(device, color, depth, .glass, sdl.SDL_GPU_SAMPLECOUNT_1);
@@ -266,6 +268,7 @@ pub const Batch = struct {
     pub fn texture(self: *Batch, width: u32, height: u32, rgba: []const u8) !*Texture {
         if (width == 0 or width > 8192 or height == 0 or height > 8192 or rgba.len != width * height * 4) return error.InvalidDimensions;
         try self.textures.ensureUnusedCapacity(self.allocator, 1);
+        if (web) return @import("../web/gpu.zig").texture(self, width, height, rgba);
         const levels = std.math.log2_int(u32, @max(width, height)) + @as(u32, 1);
         const image = sdl.SDL_CreateGPUTexture(self.device, &.{
             .format = sdl.SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM,
@@ -337,6 +340,7 @@ pub const Batch = struct {
                 indices = try std.mem.concat(scratch.allocator(), u32, &.{ indices, reduced });
             }
         }
+        if (web) return @import("../web/gpu.zig").model(self, g, mesh.vertices, indices);
         const cmd = sdl.SDL_AcquireGPUCommandBuffer(self.device) orelse return failure("Mesh command allocation failed");
         {
             errdefer _ = sdl.SDL_CancelGPUCommandBuffer(cmd);
@@ -386,7 +390,7 @@ pub const Batch = struct {
         try self.place(g, skinned, sphere, distant);
     }
 
-    pub fn upload(self: *Batch, cmd: *Commands) !void {
+    pub fn collect(self: *Batch) !void {
         self.visible.clearRetainingCapacity();
         // [outside camera | drawn and casting | drawn only] keeps a single
         // instance stream and a single draw per surface in each pass.
@@ -398,6 +402,10 @@ pub const Batch = struct {
                 try self.visible.appendSlice(self.allocator, range.placements.items);
             }
         }
+    }
+
+    pub fn upload(self: *Batch, cmd: *Commands) !void {
+        try self.collect();
         if (self.visible.items.len == 0) return;
         const usage = sdl.SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ;
         if (self.bones.items.len == 0) try self.bones.append(self.allocator, data.identity);

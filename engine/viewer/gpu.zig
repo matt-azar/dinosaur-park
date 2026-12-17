@@ -230,12 +230,12 @@ const geo = @import("mesh.zig");
 
 /// Sequential groups share the static upload. Reject whole patches outside
 /// the frustum, then join adjacent visible ranges to limit draw calls.
-const Patch = struct {
+pub const Patch = struct {
     sphere: bounds.Sphere,
     first: u32,
     count: u32,
 
-    fn scan(vertices: []const Vertex, first: u32, end: u32) ![]Patch {
+    pub fn scan(vertices: []const Vertex, first: u32, end: u32) ![]Patch {
         const stride = 192 * 3;
         const list = try std.heap.page_allocator.alloc(Patch, std.math.divCeil(u32, end - first, stride) catch unreachable);
         var start = first;
@@ -286,7 +286,9 @@ const Mesh = struct {
     }
 };
 
-pub const Renderer = struct {
+pub const Renderer = if (@import("builtin").cpu.arch.isWasm()) @import("../web/gpu.zig").Renderer else Desktop;
+
+const Desktop = struct {
     device: *Device,
     window: ?*sdl.SDL_Window,
     pipeline: *Pipeline,
