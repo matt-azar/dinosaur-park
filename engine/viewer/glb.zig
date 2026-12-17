@@ -105,12 +105,16 @@ pub fn parseForUpload(rig: Allocator, mesh: Allocator, bytes: Text) !data.Model 
         try in.takeInt(u32, .little) != bytes.len) return error.InvalidGlbHeader;
     const json = try chunk(&in, "JSON");
     const binary = try chunk(&in, "BIN\x00");
-    if (in.bufferedLen() != 0 or json.len > 256 * 1024) return error.InvalidGlbChunk;
+    if (in.bufferedLen() != 0 or json.len > 512 * 1024) return error.InvalidGlbChunk;
 
     // A fixed workspace bounds malformed metadata and drops the document
     // immediately. Only referenced names and decoded arrays reach the arena.
     var storage: [128 * 1024]u8 = undefined;
-    var scratch = std.heap.FixedBufferAllocator.init(&storage);
+    // The owner has a full set of motion clips. Keep large documents off
+    // the stack and release the bounded scratch space with the mesh upload.
+    const extended = if (json.len > 64 * 1024) try mesh.alloc(u8, 1024 * 1024) else null;
+    defer if (extended) |buffer| mesh.free(buffer);
+    var scratch = std.heap.FixedBufferAllocator.init(extended orelse &storage);
     const doc = std.json.parseFromSliceLeaky(Document, scratch.allocator(), json, .{
         .ignore_unknown_fields = true,
         .max_value_len = 2048,

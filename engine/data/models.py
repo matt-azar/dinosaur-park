@@ -104,10 +104,10 @@ def source(path):
     return current.read_bytes()
 
 
-def glb(blob, parse_float=float):
+def glb(blob, parse_float=float, *, json_limit=512 << 10):
     """Read the same two chunks the viewer expects, retaining all mesh bytes."""
     magic, version, size, length, kind = struct.unpack_from("<4sIII4s", blob)
-    if (magic, version, size, kind) != (b"glTF", 2, len(blob), b"JSON") or length > 256 << 10:
+    if (magic, version, size, kind) != (b"glTF", 2, len(blob), b"JSON") or length > json_limit:
         raise ValueError("Expected a glTF 2.0 binary model")
     meta = json.loads(blob[20:20 + length], parse_float=parse_float)
     size, kind = struct.unpack_from("<I4s", blob, 20 + length)
@@ -349,6 +349,8 @@ def stage(directory):
         files[f"assets/{name}/CREDITS.md"] = source(ASSETS / name / "CREDITS.md")
     for name in sorted({identifier(m["model"]) for m in catalog["species"]}):
         add_model(files, "assets/models", ASSETS / "models" / (name + ".glb"))
+    for name in ("owner_park", "owner"):
+        add_model(files, "assets/people", ART / "owner" / (name + ".glb"))
     for group in ("people", "environment"):
         for name in manifest[group]:
             add_model(files, group, ART / group / (identifier(name) + ".glb"))
