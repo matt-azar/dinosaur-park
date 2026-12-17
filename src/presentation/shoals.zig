@@ -141,7 +141,7 @@ pub const Shoals = struct {
     }
 };
 
-// The shipping Fishery's painted cross sections, in metres, snout to tail.
+// The shipping Fishery's painted cross sections, in meters, snout to tail.
 // Each is z, midline height, half width, half height. The shader bends
 // the fork and trunk together and tips the entire fish during a breach.
 const sections = [_]data.Vec4{

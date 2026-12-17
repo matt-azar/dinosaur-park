@@ -56,8 +56,16 @@ pub const View = struct {
     /// A distant skin has 48 cells across its longest axis. At Medium a
     /// cell covers about two pixels in a 1,000-pixel-tall view. Switch
     /// back a little later on approach so turning does not flicker.
-    pub fn distant(self: *const View, diameter: f32, was_far: bool) bool {
-        const limit: f32 = if (self.quality < 1) 0.14 else if (self.quality < 2) 0.10 else if (self.quality < 3) 0.05 else 0;
+    pub fn distant(self: *const View, diameter: f32, was_far: bool, herd: usize) bool {
+        // A large reserve can put a thousand animated skins in one view.
+        // Base the budget on live population, never on frame time or
+        // visibility last frame. Panning cannot change an animal's budget.
+        // At 1000 px, the High and Ultra clusters stay below about 2.5
+        // and 2 pixels respectively at the switch to the lighter mesh.
+        const normal: f32 = if (self.quality < 1) 0.14 else if (self.quality < 2) 0.10 else if (self.quality < 3) 0.05 else 0;
+        const crowded: f32 = if (self.quality < 1) 0.14 else if (self.quality < 2) 0.13 else if (self.quality < 3) 0.12 else 0.10;
+        const pressure = std.math.clamp((@as(f32, @floatFromInt(herd)) - 192) / 768, 0, 1);
+        const limit = std.math.lerp(normal, crowded, pressure);
         return diameter < (if (was_far) 1.10 * limit else limit);
     }
 
@@ -322,16 +330,27 @@ test "distant skin uses projected size and leaves close animals fully detailed" 
     var view = View.from(orbit.camera(1));
     view.quality = 1;
     const size = view.coverage(.{ .center = @splat(0), .radius = 3 });
-    try std.testing.expect(view.distant(size, false));
-    try std.testing.expect(!view.distant(0.105, false));
-    try std.testing.expect(view.distant(0.105, true));
-    try std.testing.expect(!view.distant(0.12, true));
+    try std.testing.expect(view.distant(size, false, 30));
+    try std.testing.expect(!view.distant(0.105, false, 30));
+    try std.testing.expect(view.distant(0.105, true, 30));
+    try std.testing.expect(!view.distant(0.12, true, 30));
     view.quality = 0;
-    try std.testing.expect(!view.distant(0.2, true));
+    try std.testing.expect(!view.distant(0.2, true, 30));
     view.quality = 2;
-    try std.testing.expect(!view.distant(size, false));
+    try std.testing.expect(!view.distant(size, false, 30));
     view.quality = 3;
-    try std.testing.expect(!view.distant(0.001, true));
+    try std.testing.expect(!view.distant(0.001, true, 30));
+    try std.testing.expect(!view.distant(0.001, true, 174));
+    try std.testing.expect(view.distant(0.086, false, 1104));
+    try std.testing.expect(!view.distant(0.105, false, 1104));
+    try std.testing.expect(view.distant(0.105, true, 1104));
+    view.quality = 2;
+    try std.testing.expect(view.distant(0.105, false, 1104));
+    try std.testing.expect(!view.distant(0.105, false, 384));
+    for (0..4) |quality| {
+        view.quality = @floatFromInt(quality);
+        try std.testing.expect(!view.distant(0.16, true, 4000));
+    }
 }
 
 test "distant foliage holds its detail through small camera reversals" {
