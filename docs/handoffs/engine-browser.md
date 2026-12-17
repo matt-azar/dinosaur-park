@@ -12,6 +12,7 @@ The [build and transfer guide](../standalone-web.md) covers the packaged site, e
 - `69f6fea0` applies the existing web edition limits. `56390efa` builds the site and ZIP with the shared game data.
 - `7d381fd5` checks a trusted package in a temporary Chromium profile. `5326a60f` protects saves across tabs and imports, and documents transfer.
 - `f19a9886` handles simultaneous mouse buttons, keyboard variants and long editor text. `39c53afa` restores [independent actions](engine-bindings.md). `f6206a5f` shares portable input declarations with viewer checks.
+- `20d6307b` reports when an in-memory save failed to reach storage. It replaces the quick save confirmation, keeps Export accessible and asks the browser to warn before closing with temporary park or design edits.
 - `051de0a8` limits waiting for a stalled system decoder. The game displays an audio warning and continues when the browser cannot decode an Ogg clip.
 
 ## Measured
@@ -66,6 +67,12 @@ The [office transfer](engine-pinball.md#office-save-transfer-on-december-17) exe
 ### Exercise editor
 
 `ca47607c` lets the Data editor paste a complete 32 KiB section without increasing each slot in the input queue. On a packaged site in Chromium the Red Ink layout began at 713 bytes. The check copied it, pasted a reformatted 1,200-byte value with tabs and CRLF, then compared all 151 lines after whitespace normalization. Trying a 32,769-byte paste preserved the draft. A multiline title became “Étude 3” on one line. After Apply, Copy design and Save as new, a full refresh showed the practice. Its 2,831-byte JSON matched the edited design apart from the new variant number. The SDL queue test covers several simultaneous full sections, a dropped file, UTF-8 and buffer reuse.
+
+### Storage blocked or full
+
+The first local embed used a parent on 127.0.0.1 and a separate localhost frame with its own origin. After a quick save and a full reload of the parent, Continue reopened the park and a second F5 kept a backup. The download verified on desktop at tick 3,343. A second embed removed permission to retain its origin. The game initially reported a successful quick save in that case. With `20d6307b` the same test showed the new warning, requested a leave prompt only after saving, and exported the temporary park. The desktop verifier read tick 3,326.
+
+In a separate Chromium profile, save a staffed park normally and record the SHA-256 of its IndexedDB slot. Constrain that test origin to one byte of quota and reload. The first two quick retries still had usable browser storage. With 41 seconds after reload, the next F5 produced an actual quota failure and a visible full-storage warning. The original slot retained its SHA-256, the attempted overwrite created no backup, and the tab requested a leave prompt. Load park → Export downloaded the newer park, which verified at tick 3,350 on desktop. Check the warning and database contents because a requested quota alone cannot establish that a write failed.
 
 ## Left
 

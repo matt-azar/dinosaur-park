@@ -15,6 +15,8 @@ The source matches every original table, staff and simulation constant, species 
 
 A clean headless export of `88418e72` had 4,707 source inputs, eight generated files and seven measured outputs. The later source-only build at `f8ab8535` used 4,709 files and no project scripts, art caches or installed editor. All 508 tests passed, including seven shared kernel tests. The 299-entry model pack had 170,649,742 bytes and SHA-256 `a86ff20eb03d60b9f780ea2b4d64de29efb240305fd59d132fc9413370ad3631`. The starter opened with 11 guests and $42,230, the showcase with 215 guests and $960,940.
 
+The detached compact build at `e97dbb60` verified all 4,717 inputs, 12 generated files and 17 outputs with the independent builder. See [optional desktop audio](engine-compact-audio.md#independent-build). A second detached export at `20d6307b` passed all 516 simulator, shared kernel and viewer CPU tests, opened a paying park, regenerated the starter and Day 13 showcase and ran both through the software viewer.
+
 ## Choices made
 
 Separate per-park data from program constants. An ordinary new game starts with the definitions in the build. An existing park has its own embedded definitions. The game source is independent of the shipping comparison. The two editions share attribution text for assets and the runtime. The standalone title and the package include the original license texts and the Apache 2.0 and CC BY 4.0 texts from the system SPDX collection. Desktop packaging adds dependency notices.
