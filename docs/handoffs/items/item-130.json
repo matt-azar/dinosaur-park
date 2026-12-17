@@ -14,7 +14,8 @@
     "src/world/world.zig",
     "src/world/world_grid.zig",
     "src/game/progression/achievements.zig",
-    "docs/comptime-audit.md"
+    "docs/comptime-audit.md",
+    "src/game/visitors/visitor_arrivals.zig"
   ],
   "risk": "saves"
 }
