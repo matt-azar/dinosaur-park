@@ -1,0 +1,30 @@
+{
+  "title": "Fix Showcase shoreline movement, indoor gait, save replacement and terrain tool focus",
+  "goal": "Address four player reports in the playable build using Showcase Park and the 0.3.1 reference.",
+  "accept": "Verify shoreline and fence clearance and progress, natural indoor walking, intentional save overwrite and stable terrain selection, including regression tests.",
+  "rank": 100,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/showcase-shore.md",
+  "mode": "manual",
+  "owner": "Codex@dellpc-parity",
+  "paths": [
+    "src/game/",
+    "src/kernels/animals.zig",
+    "src/kernels/body_route.zig",
+    "src/kernels/map.zig",
+    "src/kernels/route.zig",
+    "src/kernels/check.zig",
+    "src/presentation/",
+    "src/view.zig",
+    "src/ui/",
+    "src/saves/",
+    "src/web/",
+    "src/web.zig",
+    "src/tests/",
+    "tests/",
+    "docs/engine-changes.md",
+    "docs/game-guide.md"
+  ],
+  "risk": "simulation"
+}
