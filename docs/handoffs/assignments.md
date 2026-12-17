@@ -301,6 +301,11 @@ State: claimed 2026-12-17 · Codex@dellpc
 
 Matt requested the remaining standalone milestones on December 17. Prove a playable browser island using the real Zig game, then qualify the browser edition described in the roadmap with input, graphics, sound, text, local persistence and transfer. Exercise the built files in a browser and measure limits. No uploads. Use engine-browser.md.
 
+### item-106 · independent desktop packages
+State: claimed 2026-12-17 · Codex@dellpc
+
+Matt requested the remaining standalone milestones on December 17. Build standalone Linux, Windows and macOS packages with release shaders, library and profile paths, notices and content. Test locally and record target-specific evidence and missing tests in engine-desktop.md. No publication.
+
 ### item-96 · engine: import existing player parks
 State: waiting on a separate decision to pursue optional legacy conversion (no release dependency, see [roadmap](../standalone-roadmap.md))
 
