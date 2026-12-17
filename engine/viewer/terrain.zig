@@ -143,11 +143,55 @@ fn joined(m: *const Map, x: i64, z: i64, b: u8, road_below: bool) bool {
     };
 }
 
+const bounds = @import("bounds.zig");
+const matrix = @import("model_data.zig").Mat4;
+
+// Only the model pass casts directional shadows. Keep the static deck
+// in the land mesh and batch its beams as one shadow-only unit cube.
+pub const BridgeShadows = struct {
+    pub const Shape = struct { world: matrix, sphere: bounds.Sphere };
+    shapes: std.ArrayList(Shape) = .empty,
+    ready: bool = false,
+
+    pub fn rebuild(self: *BridgeShadows, a: std.mem.Allocator, m: *const Map) !void {
+        self.ready = false;
+        self.shapes.clearRetainingCapacity();
+        const draw = BridgeDraw{ .shade = .{ .a = a, .out = &self.shapes } };
+        const n: usize = @intCast(m.n);
+        for (m.bridge, 0..) |code, i| {
+            if (code == 0) continue;
+            try bridge(draw, m, @intCast(i % n), @intCast(i / n), code);
+        }
+        self.ready = true;
+    }
+};
+
+const BridgeDraw = union(enum) {
+    paint: *Mesh,
+    shade: struct { a: std.mem.Allocator, out: *std.ArrayList(BridgeShadows.Shape) },
+
+    fn cast(self: BridgeDraw, world: matrix) !void {
+        const shape = bounds.Sphere.transformed(.{ .min = @splat(-0.5), .max = @splat(0.5) }, world);
+        try self.shade.out.append(self.shade.a, .{ .world = world, .sphere = shape });
+    }
+
+    fn box(self: BridgeDraw, center: Vec, size: Vec, yaw: f32, rgb: u32) !void {
+        switch (self) {
+            .paint => |mesh| try mesh.box(center, size, yaw, rgb),
+            .shade => if (@min(size[0], size[1], size[2]) > 0) try self.cast(bounds.world(center, yaw, size)),
+        }
+    }
+
+    fn tube(self: BridgeDraw, a: Vec, b: Vec, ra: f32, rb: f32, sides: usize, rgb: u32) !void {
+        if (self == .paint) try self.paint.tube(a, b, ra, rb, sides, rgb);
+    }
+};
+
 // The midpoint, two ends and bank samples are shared by every deck strip,
 // curb and handrail. A laterally sloping bank can meet a wide bridge
 // without a lip or a crack between neighboring lanes.
 const Span = struct {
-    mesh: *Mesh,
+    draw: BridgeDraw,
     map: *const Map,
     along_z: bool,
     centers: [3]Vec,
@@ -184,13 +228,31 @@ const Span = struct {
             const b = self.at(k + 1, lo, top);
             const c = self.at(k + 1, hi, top);
             const d = self.at(k, hi, top);
-            const first = self.mesh.vertices.items.len;
-            try self.mesh.quad(a, b, c, d, color);
-            for (self.mesh.vertices.items[first..]) |*v| v.color[3] = material;
+            if (self.draw == .shade) {
+                if (depth <= 0) continue;
+                // Shear each half independently to match the walkable deck.
+                // At a bank the top four corners need not be coplanar.
+                // Keep the proxy below the tread so it cannot shade itself.
+                const y0 = @min(a[1], d[1]);
+                const y1 = @min(b[1], c[1]);
+                const x = geo.sub(d, a);
+                const z = geo.sub(b, a);
+                try self.draw.cast(.{
+                    x[0],                0,                       x[2],                0,
+                    0,                   depth,                   0,                   0,
+                    z[0],                y1 - y0,                 z[2],                0,
+                    0.5 * (a[0] + c[0]), 0.5 * (y0 + y1 - depth), 0.5 * (a[2] + c[2]), 1,
+                });
+                continue;
+            }
+            const mesh = self.draw.paint;
+            const first = mesh.vertices.items.len;
+            try mesh.quad(a, b, c, d, color);
+            for (mesh.vertices.items[first..]) |*v| v.color[3] = material;
             if (depth <= 0) continue;
-            try self.mesh.quad(a, geo.sub(a, drop), geo.sub(b, drop), b, color);
-            try self.mesh.quad(c, geo.sub(c, drop), geo.sub(d, drop), d, color);
-            try self.mesh.quad(geo.sub(d, drop), geo.sub(c, drop), geo.sub(b, drop), geo.sub(a, drop), color);
+            try mesh.quad(a, geo.sub(a, drop), geo.sub(b, drop), b, color);
+            try mesh.quad(c, geo.sub(c, drop), geo.sub(d, drop), d, color);
+            try mesh.quad(geo.sub(d, drop), geo.sub(c, drop), geo.sub(b, drop), geo.sub(a, drop), color);
         }
     }
 
@@ -203,10 +265,10 @@ const Span = struct {
         for (0..8) |i| {
             const t = (@as(f32, @floatFromInt(i)) + 0.5) / 8;
             const p = geo.add(geo.add(a, side_shift), geo.mul(diff, t));
-            try self.mesh.box(geo.sub(p, .{ 0, 0.03, 0 }), .{ hi - lo, 0.06, tread + 0.03 }, self.yaw(), wood);
+            try self.draw.box(geo.sub(p, .{ 0, 0.03, 0 }), .{ hi - lo, 0.06, tread + 0.03 }, self.yaw(), wood);
             if (rise == 0) continue;
             const edge = geo.add(p, self.forward(if (diff[1] > 0) -tread * 0.5 else tread * 0.5));
-            try self.mesh.box(geo.sub(edge, .{ 0, 0.06 + rise * 0.5, 0 }), .{ hi - lo, rise, 0.03 }, self.yaw(), 0x60402c);
+            try self.draw.box(geo.sub(edge, .{ 0, 0.06 + rise * 0.5, 0 }), .{ hi - lo, rise, 0.03 }, self.yaw(), 0x60402c);
         }
     }
 
@@ -239,19 +301,19 @@ const Span = struct {
             const rail = edge - sign * 0.05;
             try self.strip(rail - 0.06, rail + 0.06, 1.03, 0.06, 0x835a3c, 1);
             try self.strip(rail - 0.025, rail + 0.025, 0.54, 0.08, 0x734e33, 1);
-            for (0..2) |k| try self.mesh.box(self.at(k, rail, 0.48), .{ 0.1, 0.96, 0.1 }, 0, 0x65452d);
-            if (self.banks[2]) try self.mesh.box(self.at(2, rail, 0.48), .{ 0.1, 0.96, 0.1 }, 0, 0x65452d);
+            for (0..2) |k| try self.draw.box(self.at(k, rail, 0.48), .{ 0.1, 0.96, 0.1 }, 0, 0x65452d);
+            if (self.banks[2]) try self.draw.box(self.at(2, rail, 0.48), .{ 0.1, 0.96, 0.1 }, 0, 0x65452d);
             if (piles) {
                 const p = self.at(1, beam, 0);
-                try self.mesh.tube(.{ p[0], bed, p[2] }, .{ p[0], top, p[2] }, 0.16, 0.14, 6, 0x563b26);
-                if (!over and bed < water - 0.25) try self.mesh.tube(.{ p[0], water - 0.25, p[2] }, .{ p[0], water + 0.05, p[2] }, 0.175, 0.175, 6, weed);
+                try self.draw.tube(.{ p[0], bed, p[2] }, .{ p[0], top, p[2] }, 0.16, 0.14, 6, 0x563b26);
+                if (!over and bed < water - 0.25) try self.draw.tube(.{ p[0], water - 0.25, p[2] }, .{ p[0], water + 0.05, p[2] }, 0.175, 0.175, 6, weed);
             }
         }
         if (piles and !joins[0] and !joins[1]) {
             const a = self.at(1, edges[0] + 0.07, 0);
             const b = self.at(1, edges[1] - 0.07, 0);
-            try self.mesh.box(.{ self.centers[1][0], top - 0.05, self.centers[1][2] }, .{ edges[1] - edges[0] - 0.14, 0.18, 0.12 }, self.yaw(), 0x604431);
-            if (top - bed > 1.2) try self.mesh.tube(.{ a[0], bed + 0.4, a[2] }, .{ b[0], top - 0.2, b[2] }, 0.07, 0.07, 4, 0x503824);
+            try self.draw.box(.{ self.centers[1][0], top - 0.05, self.centers[1][2] }, .{ edges[1] - edges[0] - 0.14, 0.18, 0.12 }, self.yaw(), 0x604431);
+            if (top - bed > 1.2) try self.draw.tube(.{ a[0], bed + 0.4, a[2] }, .{ b[0], top - 0.2, b[2] }, 0.07, 0.07, 4, 0x503824);
         }
     }
 
@@ -270,22 +332,22 @@ const Span = struct {
             try self.strip(rail - 0.025, rail + 0.025, 0.70, 0.3, 0xadb3b8, 1);
             try self.strip(rail - 0.035, rail + 0.035, 0.935, 0.07, 0x999ea3, 1);
             const post = rail - sign * 0.05;
-            try self.mesh.box(self.at(0, post, 0.5), .{ 0.1, 0.84, 0.1 }, 0, steel);
-            if (self.banks[2]) try self.mesh.box(self.at(2, post, 0.5), .{ 0.1, 0.84, 0.1 }, 0, steel);
+            try self.draw.box(self.at(0, post, 0.5), .{ 0.1, 0.84, 0.1 }, 0, steel);
+            if (self.banks[2]) try self.draw.box(self.at(2, post, 0.5), .{ 0.1, 0.84, 0.1 }, 0, steel);
         }
         for ([_]usize{ 0, 2 }) |k| {
             if (!self.banks[k]) continue;
             const lo = if (joins[0]) edges[0] else edges[0] + 0.28;
             const hi = if (joins[1]) edges[1] else edges[1] - 0.28;
-            try self.mesh.tube(self.at(k, lo, 0.015), self.at(k, hi, 0.015), 0.03, 0.03, 4, 0x25242a);
+            try self.draw.tube(self.at(k, lo, 0.015), self.at(k, hi, 0.015), 0.03, 0.03, 4, 0x25242a);
         }
 
         const under = mid[1] - 0.48;
         if (under <= bed + 0.4) return;
-        try self.mesh.box(.{ mid[0], under - 0.2, mid[2] }, .{ 2 * self.half - 0.2, 0.4, 0.6 }, self.yaw(), 0x969182);
-        try self.mesh.box(.{ mid[0], (under - 0.4 + bed) * 0.5, mid[2] }, .{ 1, under - 0.4 - bed, 0.5 }, self.yaw(), 0x8b8678);
+        try self.draw.box(.{ mid[0], under - 0.2, mid[2] }, .{ 2 * self.half - 0.2, 0.4, 0.6 }, self.yaw(), 0x969182);
+        try self.draw.box(.{ mid[0], (under - 0.4 + bed) * 0.5, mid[2] }, .{ 1, under - 0.4 - bed, 0.5 }, self.yaw(), 0x8b8678);
         const water: f32 = @floatCast(self.map.water_level);
-        if (bed < water - 0.25) try self.mesh.box(.{ mid[0], water - 0.1, mid[2] }, .{ 1.04, 0.3, 0.54 }, self.yaw(), weed);
+        if (bed < water - 0.25) try self.draw.box(.{ mid[0], water - 0.1, mid[2] }, .{ 1.04, 0.3, 0.54 }, self.yaw(), weed);
     }
 };
 
@@ -307,7 +369,7 @@ fn roadMark(m: *const Map, x: i64, z: i64, along_z: bool) u32 {
     return joined_edges | (mark << 4);
 }
 
-fn bridge(mesh: *Mesh, m: *const Map, x: i64, z: i64, bits: u8) !void {
+fn bridge(draw: BridgeDraw, m: *const Map, x: i64, z: i64, bits: u8) !void {
     const along_z = bits & cells.BRIDGE_ALONG_Z != 0;
     const road = bits & 3 == cells.BRIDGE_ROAD;
     const foot = bits & 3 == cells.BRIDGE_FOOT;
@@ -315,7 +377,7 @@ fn bridge(mesh: *Mesh, m: *const Map, x: i64, z: i64, bits: u8) !void {
     const half: f32 = @floatCast(m.cellSize() * 0.5);
     const a = point(m, x, z);
     const mid: Vec = .{ a[0] + half, m.deck[m.index(x, z)] + 0.025, a[2] + half };
-    var span = Span{ .mesh = mesh, .map = m, .along_z = along_z, .centers = .{ mid, mid, mid }, .banks = @splat(false), .half = half };
+    var span = Span{ .draw = draw, .map = m, .along_z = along_z, .centers = .{ mid, mid, mid }, .banks = @splat(false), .half = half };
     var joins: [2]bool = undefined;
     var edges: [2]f32 = undefined;
     for ([_]i64{ -1, 1 }, 0..) |sign, j| {
@@ -338,7 +400,7 @@ fn bridge(mesh: *Mesh, m: *const Map, x: i64, z: i64, bits: u8) !void {
         const lo = if (joins[0]) edges[0] else edges[0] - 0.2;
         const hi = if (joins[1]) edges[1] else edges[1] + 0.2;
         const abutment = geo.add(span.at(k, (lo + hi) * 0.5, 0), span.forward(if (k == 0) 0.1 else -0.1));
-        try mesh.box(.{ abutment[0], (top + base) * 0.5, abutment[2] }, .{ hi - lo, top - base, 0.5 }, span.yaw(), 0x8c8a80);
+        try draw.box(.{ abutment[0], (top + base) * 0.5, abutment[2] }, .{ hi - lo, top - base, 0.5 }, span.yaw(), 0x8c8a80);
     }
     const bed = @as(f32, @floatCast(m.heightAt(mid[0], mid[2]))) - 0.3;
     if (road) return span.highway(edges, joins, bed, roadMark(m, x, z, along_z));
@@ -392,7 +454,7 @@ pub fn addLayers(mesh: *Mesh, lakes: *Mesh, m: *const Map, draw_fences: bool) !C
                 if (m.flags[i] & cells.TRACK != 0) counts.tracks += 1;
                 if (m.bridge[i] != 0) {
                     counts.bridges += 1;
-                    try bridge(mesh, m, x, z, m.bridge[i]);
+                    try bridge(.{ .paint = mesh }, m, x, z, m.bridge[i]);
                 }
             }
         }
@@ -468,7 +530,7 @@ test "bridge markings meet between lanes on either axis, rails stay on the outsi
             const code = roadMark(m, x, z, along_z);
             try t.expectEqual(if (!along_z and mark != 15) mark * 4 else mark, code >> 4);
             mesh.clear();
-            try bridge(&mesh, m, x, z, kind);
+            try bridge(.{ .paint = &mesh }, m, x, z, kind);
             var high = false;
             var marked: usize = 0;
             for (mesh.vertices.items) |v| {
@@ -477,6 +539,61 @@ test "bridge markings meet between lanes on either axis, rails stay on the outsi
             }
             try t.expectEqual(mark == 15, high);
             try t.expectEqual(12, marked);
+        }
+    }
+}
+
+test "bridge casters follow a sloping deck and clear on demolition" {
+    const t = std.testing;
+    const m = &park.world.get().map;
+    defer park.world.shutdown();
+    const n = 8;
+    var h = gd.PackedFloat32Array.init();
+    defer h.deinit();
+    h.resize((n + 1) * (n + 1));
+    @memset(h.itemsMut(), -1);
+    try t.expect(m.setHeights(&h, n, 2));
+    const empty: [n * n]u8 = @splat(0);
+    var cache: BridgeShadows = .{};
+    defer cache.shapes.deinit(t.allocator);
+    for ([_]u8{ cells.BRIDGE_ROAD, cells.BRIDGE_TRACK, cells.BRIDGE_FOOT }) |kind| {
+        for ([_]bool{ false, true }) |along_z| {
+            const code = kind | (if (along_z) cells.BRIDGE_ALONG_Z else @as(u8, 0));
+            const i = 3 * n + 3;
+            const step: usize = if (along_z) n else 1;
+            var spans = empty;
+            spans[i - step] = code;
+            spans[i] = code;
+            spans[i + step] = code;
+            var deck: [n * n]f32 = @splat(0.5);
+            deck[i] = 1;
+            deck[i + step] = 1.5;
+            var ways = empty;
+            for ([_]usize{ i - step, i, i + step }) |slot| ways[slot] = 1;
+            try t.expect(m.setCells(n, &empty, if (kind == cells.BRIDGE_FOOT) &ways else &empty, if (kind == cells.BRIDGE_ROAD) &ways else &empty, if (kind == cells.BRIDGE_TRACK) &ways else &empty, &empty, &spans, &empty, &empty, &empty, &deck));
+            try cache.rebuild(t.allocator, m);
+            try t.expect(cache.ready);
+            var middle: usize = 0;
+            const axis: usize = if (along_z) 2 else 0;
+            for (cache.shapes.items) |shape| {
+                const w = shape.world;
+                const center = shape.sphere.center;
+                const len = @sqrt(geo.dot(w[0..3].*, w[0..3].*));
+                // Two half-cell cuboids form the middle deck. Skip the
+                // shorter cross-head and narrower rails, ties and piles.
+                if (len < 1.7 or w[8 + axis] < 0.99 or center[axis] <= 6 or center[axis] >= 8) continue;
+                const top = bounds.point(w, .{ 0, 0.5, 0 });
+                const tip = bounds.point(w, .{ 0, 0.5, 0.5 });
+                const slab: f32 = if (kind == cells.BRIDGE_ROAD) 0.03 else 0;
+                try t.expectApproxEqAbs(@as(f32, 1.025) + (top[axis] - 7) * 0.25 - slab, top[1], 0.005);
+                try t.expectApproxEqAbs(@as(f32, 0.125), tip[1] - top[1], 0.005);
+                try t.expect(shape.sphere.radius > 1);
+                middle += 1;
+            }
+            try t.expectEqual(2, middle);
+            try t.expect(m.setCells(n, &empty, &empty, &empty, &empty, &empty, &empty, &empty, &empty, &empty, &deck));
+            try cache.rebuild(t.allocator, m);
+            try t.expectEqual(0, cache.shapes.items.len);
         }
     }
 }

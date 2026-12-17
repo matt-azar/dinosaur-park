@@ -82,6 +82,8 @@ pub const Library = struct {
     textures: std.StringHashMapUnmanaged(*draw.Texture) = .empty,
     fixed: std.ArrayList(Fixed) = .empty,
     snag: ?*draw.Group = null,
+    bridges: @import("terrain.zig").BridgeShadows = .{},
+    beam: ?*draw.Group = null,
     foot_shadow: ?*draw.Group = null,
     sliding: std.ArrayList(Leaf) = .empty,
     cabins: std.AutoHashMapUnmanaged(u32, @import("occupants.zig").Cabin) = .empty,
@@ -128,6 +130,7 @@ pub const Library = struct {
         self.herd.deinit(a);
         self.crowd.deinit(a);
         self.cabins.deinit(a);
+        self.bridges.shapes.deinit(a);
         self.fixed.deinit(a);
         self.sliding.deinit(a);
         self.cache.deinit(a);
@@ -326,6 +329,7 @@ pub const Library = struct {
     /// Retain the uploaded models and discard all park-specific state.
     pub fn resetPark(self: *Library) void {
         self.roomTime(false, 0);
+        self.bridges.ready = false;
         self.fixed.clearRetainingCapacity();
         self.sliding.clearRetainingCapacity();
         self.cabins.clearRetainingCapacity();
@@ -339,6 +343,7 @@ pub const Library = struct {
     /// Rebuild only placements when the world changes. Return true when the
     /// terrain mesh needs to provide fallback fence sections and gates.
     pub fn rebuild(self: *Library, mesh: *geo.Mesh, sim: *const Simulation) !bool {
+        self.bridges.ready = false;
         self.fixed.clearRetainingCapacity();
         self.sliding.clearRetainingCapacity();
         self.scenery_models = 0;
@@ -381,6 +386,7 @@ pub const Library = struct {
         self.residents = @splat(0);
         self.batch.reset(@floatCast(seconds));
         if (focus[1] < -60) return;
+        if (cam.fog_start < cam.fog_end) try self.castBridges(); // Exclude the title stage.
         for (self.fixed.items) |*obj| {
             const visible = self.view.sees(obj.sphere);
             if (!visible) {
@@ -571,6 +577,44 @@ pub const Library = struct {
             .world = bounds.world(center, 0, .{ radius, 1, radius }),
             .kind = .contact,
         }, sphere, false);
+    }
+
+    // A map edit invalidates the whole static deck. Build the small
+    // caster list only on demand, including when enabling shadows while
+    // paused. Low, indoor views and night skip all geometry and GPU work.
+    fn castBridges(self: *Library) !void {
+        if (self.batch.light.bias == 0) return;
+        if (!self.bridges.ready) try self.bridges.rebuild(self.a, &park.world.get().map);
+        for (self.bridges.shapes.items) |shape| {
+            if (!self.batch.light.covers(shape.sphere)) continue;
+            if (self.beam == null) self.beam = try beamMesh(&self.batch);
+            try self.beam.?.offscreen.append(self.a, .{ .world = shape.world });
+        }
+    }
+
+    fn beamMesh(batch: *draw.Batch) !*draw.Group {
+        var verts: [8]data.Vertex = undefined;
+        for (&verts, 0..) |*v, i| {
+            const p = Vec{ if (i & 1 == 0) -0.5 else 0.5, if (i & 2 == 0) -0.5 else 0.5, if (i & 4 == 0) -0.5 else 0.5 };
+            v.* = .{ .position = p, .normal = geo.unit(p) };
+        }
+        // The sun is above the deck. With two-sided depth writes the
+        // sides and underside cover its silhouette. Leave out the top
+        // to keep the filtered shadow map off the walking surface.
+        const indices = [_]u32{
+            0, 1, 5, 0, 5, 4,
+            0, 2, 3, 0, 3, 1,
+            4, 5, 7, 4, 7, 6,
+            0, 4, 6, 0, 6, 2,
+            1, 3, 7, 1, 7, 5,
+        };
+        return batch.model(&.{
+            .vertices = &verts,
+            .indices = &indices,
+            .surfaces = &.{.{ .first = 0, .count = indices.len }},
+            .min = @splat(-0.5),
+            .max = @splat(0.5),
+        }, &.{.{}});
     }
 
     fn contactMesh(batch: *draw.Batch) !*draw.Group {

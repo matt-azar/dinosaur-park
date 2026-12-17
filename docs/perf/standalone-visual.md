@@ -69,6 +69,8 @@ For a direct comparison with a tour crossing and a road deck, use a seed 12345, 
 
 Compare `sun-crossings.png` and `bridge-crossings.png` in the item 77 folder. The road now carries the center dash, shoulders and edge paint through the span. Curbs and steel barriers run along the outside. In `bridge-track.png` the safari vehicles have an uninterrupted timber surface across both cells. Medium and Low carried the same surface details. The focused `bridge` tests also check both axes and the absence of rails between lanes.
 
+To compare directional shadows use `bridge-street-medium-gold.png` and `span2-street-medium-gold.png`, then `bridge-road.png`, `span2-road.png` and the corresponding `track` pair. The deck, beams and posts share one extra shadow draw when the light reaches them. The renderer uses the sides and underside of each beam to keep the shadow filter from painting a grid across the planks. The 46-cell showcase added 352 instances to the depth pass. The three-crossing fixture added 392. Low skips construction of the shadow data. Both Low PNGs matched the earlier bridge build byte for byte, with identical model and draw counts. A focused rebuild test checks slope and alignment on both axes and an empty shadow cache after demolition.
+
 ## Remaining qualification
 
 These checks qualify the listed cameras on one Linux GPU. The scene differs from the art plates in the detail of the painted tree crowns, the distant mountain color, some building and fence materials, foreground staging and cloud shapes. Check those again alongside close-up crowds and overlapping riders when reviewing the next packaged build. Retain the bright hall and dark reserve scenes in the [room and owner pass](../handoffs/engine-owner.md).
