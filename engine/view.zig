@@ -485,7 +485,12 @@ const Scene = struct {
     }
 
     fn brushSelection(self: *Scene) Selection {
-        const current = self.editor.selection(&park.world.get().map, self.targets());
+        const m = &park.world.get().map;
+        var current = self.editor.selection(m, self.targets());
+        if (self.tools == null and current.brush.planting()) {
+            current.plants = @import("viewer/tree_brush.zig").plan(m, self.world.scenery.rows, current.action(), current.settings.paint, current.settings.stroke);
+            return current;
+        }
         if (self.anchor) |start| {
             if (self.drag >= 5 or start.round != null) return current.withDrag(start);
         }
@@ -708,7 +713,12 @@ const Scene = struct {
         } else {
             const action = sel.action();
             const command = sel.route;
-            if (sel.round) |st| {
+            if (sel.plants) |*plan| {
+                var batch: @import("viewer/tree_brush.zig").Batch = undefined;
+                if (self.anchor == null) self.editor.settings.stroke +%= 1;
+                const actions = plan.actions(action.tool, &batch) catch |err| return self.refuse(err);
+                self.world.submit(.{ .edit = actions }) catch |err| return self.refuse(err);
+            } else if (sel.round) |st| {
                 self.world.submit(.{ .sculpt = st }) catch |err| return self.refuse(err);
             } else if (sel.brush.extra == .bulldoze) {
                 self.world.submit(.{ .bulldoze = .{ .x = action.x, .z = action.z, .width = action.width, .depth = action.depth } }) catch |err| return self.refuse(err);
@@ -996,7 +1006,7 @@ const Scene = struct {
     fn campCommand(self: *Scene, cmd: ?@import("survival.zig").Action) void {
         const action = cmd orelse return;
         self.world.submit(.{ .survival = action }) catch |err| {
-            self.ui.message(@errorName(err));
+            self.ui.message(camp_ui.problem(err));
             return;
         };
         if (action == .use) @import("viewer/survival_outpost.zig").feedback(&self.ui, self.world);
@@ -1011,7 +1021,7 @@ const Scene = struct {
         }
         if (!self.world.scenario.mission() and camp_ui.handles(&self.ui, self.world, code)) {
             self.campCommand(camp_ui.key(&self.ui, self.world, code) catch |err| {
-                self.ui.message(@errorName(err));
+                self.ui.message(camp_ui.problem(err));
                 return true;
             });
             return true;
@@ -1116,7 +1126,7 @@ const Scene = struct {
             },
             .walk_view => _ = self.issueOwner(.view),
             .survival => |r| self.campCommand(camp_ui.click(ui, w, r) catch |err| {
-                ui.message(@errorName(err));
+                ui.message(camp_ui.problem(err));
                 return true;
             }),
             .story => |r| {
@@ -1910,7 +1920,7 @@ const Scene = struct {
         if (ui.at_title or ui.menu != null or ui.pressed != null or self.finances != null or self.tools != null or !self.editor.active) return;
         const pos = self.terrainPoint() orelse return;
         const sel = self.editor.selection(&park.world.get().map, pos);
-        if (!sel.draggable()) return;
+        if (!sel.draggable() and !sel.brush.planting()) return;
         self.cursor = pos;
         self.anchor = sel;
         self.stamp_delay = 0;
@@ -1921,17 +1931,19 @@ const Scene = struct {
     /// frame cannot spend a backlog of steps at the newest mouse position.
     pub fn holdBrush(self: *Scene, seconds: f32) void {
         const start = self.anchor orelse return;
-        if (start.round == null or self.down != sdl.SDL_BUTTON_RIGHT or self.ui.menu != null or self.tools != null or !self.editor.active) return;
+        if (!start.paintable() or self.down != sdl.SDL_BUTTON_RIGHT or self.ui.menu != null or self.tools != null or !self.editor.active) return;
         if (self.underMouse() != null or self.cursor == null) return;
         self.stamp_delay -= seconds;
         if (self.stamp_delay > 0) return;
         const pick = self.brushSelection();
-        if (pick.round == null or pick.brush.tool != start.brush.tool or pick.brush.extra != start.brush.extra) {
+        if (!pick.paintable() or pick.brush.tool != start.brush.tool or pick.brush.extra != start.brush.extra) {
             self.anchor = null;
             return;
         }
         self.stamp_delay = 0.08;
         self.stamped = true;
+        // A filled patch remains empty for the rest of this drag.
+        if (pick.plants) |*trees| if (trees.count == 0) return;
         // Keep a held flatten over level ground silent and free.
         if (!self.world.isReserve() and self.world.economy != null and self.world.catalog != null) {
             const estimate = self.ui.quote.query(self.world, pick, null, null);
@@ -2116,9 +2128,12 @@ const Scene = struct {
                     defer {
                         ui.pressed = null;
                         self.down = 0;
+                        if (self.anchor) |start| {
+                            if (start.brush.planting()) self.editor.settings.stroke +%= 1;
+                        }
                         self.anchor = null;
                     }
-                    if (self.down == sdl.SDL_BUTTON_RIGHT and self.anchor != null and self.anchor.?.round != null and self.stamped) continue;
+                    if (self.down == sdl.SDL_BUTTON_RIGHT and self.anchor != null and self.anchor.?.paintable() and self.stamped) continue;
                     if (self.down == ev.button.button and (self.drag < 5 or self.anchor != null) and !try self.click(self.down)) return false;
                 },
                 sdl.SDL_EVENT_MOUSE_MOTION => {

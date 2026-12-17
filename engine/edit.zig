@@ -81,7 +81,11 @@ pub fn purchase(s: *Simulation, actions: []const Action) !Invoice {
 /// rules as a purchase. Only the final click publishes and checks funds.
 pub fn quote(s: *Simulation, action: Action, route: ?Line) !Invoice {
     if (route) |req| return stroke(s, req, false);
-    return batch(s, &.{action}, false);
+    return quoteBatch(s, &.{action});
+}
+
+pub fn quoteBatch(s: *Simulation, actions: []const Action) !Invoice {
+    return batch(s, actions, false);
 }
 
 fn batch(s: *Simulation, actions: []const Action, submit: bool) !Invoice {

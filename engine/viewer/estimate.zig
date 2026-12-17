@@ -15,6 +15,8 @@ const print = std.fmt.bufPrint;
 
 const Key = struct {
     version: u64,
+    stroke: u32 = 0,
+    paint: u8 = 0,
     period: u64,
     action: edit.Action,
     extra: Extra,
@@ -48,6 +50,10 @@ pub const Cache = struct {
 
     pub fn query(self: *Cache, s: *Sim, sel: Selection, tools: ?*const builds.Tools, p: ?builds.Preview) Estimate {
         var k = Key{ .version = s.input.graph_version, .period = s.time.tick / 15, .action = sel.action(), .extra = sel.brush.extra, .route = sel.route, .round = if (p == null) sel.round else null };
+        if (sel.plants != null and p == null) {
+            k.paint = sel.settings.paint;
+            k.stroke = sel.settings.stroke;
+        }
         if (p) |b| {
             k.mode = b.mode;
             k.id = b.id;
@@ -58,7 +64,7 @@ pub const Cache = struct {
             if (b.mode == .hatch) k.period = s.time.tick;
         }
         if (self.key == null or !std.meta.eql(k, self.key.?)) {
-            self.last = estimate(s, k) catch |err| .{ .reason = err, .cost = k.cost };
+            self.last = estimate(s, k, &sel) catch |err| .{ .reason = err, .cost = k.cost };
             self.key = k;
         }
         var result = self.last;
@@ -68,7 +74,7 @@ pub const Cache = struct {
     }
 };
 
-fn estimate(s: *Sim, k: Key) !Estimate {
+fn estimate(s: *Sim, k: Key, selection: *const Selection) !Estimate {
     if (k.mode) |mode| {
         const data = s.catalog.?.data();
         switch (mode) {
@@ -88,6 +94,11 @@ fn estimate(s: *Sim, k: Key) !Estimate {
         }
         return .{ .cost = k.cost, .refund = mode == .demolish };
     }
+    if (selection.plants) |*p| {
+        var storage: @import("tree_brush.zig").Batch = undefined;
+        const invoice = try edit.quoteBatch(s, try p.actions(k.action.tool, &storage));
+        return .{ .cost = invoice.construction };
+    }
     if (k.round) |st| return .{ .cost = try st.apply(s, false) };
     const a = k.action;
     switch (k.extra) {
@@ -104,6 +115,7 @@ fn estimate(s: *Sim, k: Key) !Estimate {
 
 pub fn reason(err: anyerror) Text {
     return switch (err) {
+        error.NoTreeSites => "No planting sites. Move to clear land or try a new stroke.",
         error.GarageBlocked => "Leave a clear driveway or rotate the garage.",
         error.HatchSiteOccupied => "Occupied. Choose a clear spot or wait for it to move.",
         error.InvalidEntranceFront => "Face the entrance toward open ground.",

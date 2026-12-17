@@ -81,17 +81,6 @@ fn pathGap(m: *const Map, x: i64, z: i64) u32 {
     return gap;
 }
 
-fn free(m: *const Map, cell: usize) bool {
-    const x: i64 = @intCast(cell % @as(usize, @intCast(m.n)));
-    const z: i64 = @intCast(cell / @as(usize, @intCast(m.n)));
-    if (m.tree[cell] != 0 or m.bridge[cell] != 0 or m.flags[cell] & (park.map.BUILT | park.map.PATH | park.map.TRACK | park.map.ROAD | park.map.WATER) != 0 or !m.isWalkable(x, z)) return false;
-    const a = m.cornerHeight(x, z);
-    const b = m.cornerHeight(x + 1, z);
-    const c = m.cornerHeight(x, z + 1);
-    const d = m.cornerHeight(x + 1, z + 1);
-    return @max(a, b, c, d) - @min(a, b, c, d) <= 2.5;
-}
-
 fn blocked(s: *const Sim, m: *const Map, x: i64, z: i64) bool {
     const herd = &s.population.?.herd;
     for (herd.kernel.d_live, 0..) |live, i| {
@@ -123,9 +112,9 @@ pub fn plant(s: *const Sim, r: i32) Plan {
     var count: usize = 0;
     for (info.cells) |id| {
         const cell: usize = @intCast(id);
-        if (!free(m, cell)) continue;
         const x = @mod(id, m.n);
         const z = @divTrunc(id, m.n);
+        if (!@import("edit_scenery.zig").plantable(m, x, z)) continue;
         const gap = pathGap(m, x, z);
         if (gap < 3) continue;
         const mix = (@as(u32, @intCast(cell)) *% 0x9e3779b1) >> 24;

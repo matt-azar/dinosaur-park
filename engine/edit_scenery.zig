@@ -15,6 +15,15 @@ pub const Change = struct {
     size: u8 = 0,
 };
 
+/// Terrain shared by the tree tool and the exhibit adviser's planting
+/// plan. Scenery rocks and the gap around giant crowns are checked separately.
+pub fn plantable(m: *const park.map.Map, x: i64, z: i64) bool {
+    const i = m.index(x, z);
+    return m.tree[i] == 0 and m.bridge[i] == 0 and
+        m.flags[i] & (park.map.BUILT | park.map.PATH | park.map.TRACK | park.map.ROAD | park.map.WATER) == 0 and
+        m.isWalkable(x, z) and m.cellSlope(x, z) <= 2.5;
+}
+
 pub fn apply(g: *Grid, changed: []Change, tool: Tool, x: usize, z: usize, width: usize, depth: usize, shape: u8, size: u8) !void {
     if (tool == .rock and (shape >= 5 or size >= 8)) return error.InvalidRock;
     const n = g.h.n;

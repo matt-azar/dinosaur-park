@@ -8,6 +8,7 @@ const Action = @import("../edit.zig").Action;
 const Route = @import("../edit.zig").Line;
 const sculpt = @import("../edit_sculpt.zig");
 const Map = park.map.Map;
+const tree_brush = @import("tree_brush.zig");
 
 pub const Extra = enum { regular, pond, grass, bulldoze };
 const Brush = struct {
@@ -16,6 +17,10 @@ const Brush = struct {
     title: []const u8,
     edge: bool = false,
     width: u16 = 1,
+
+    pub fn planting(b: Brush) bool {
+        return b.tool == .tree or b.tool == .giant_tree;
+    }
 
     pub fn grading(b: Brush) bool {
         return b.tool == .raise or b.tool == .lower or b.tool == .level;
@@ -28,10 +33,11 @@ const Brush = struct {
         };
     }
 
-    pub fn sizing(b: Brush) enum { fixed, area, width, length, span, rock } {
+    pub fn sizing(b: Brush) enum { fixed, area, width, length, span, rock, grove } {
         return switch (b.tool) {
             .path, .remove_path, .bollard, .remove_bollard => .width,
-            .tree, .clear, .raise, .lower, .smooth, .level => .area,
+            .tree, .giant_tree => .grove,
+            .clear, .raise, .lower, .smooth, .level => .area,
             .fence, .high_fence, .remove_fence, .open_gate, .close_gate, .ungate => .length,
             .bridge_foot, .bridge_road, .bridge_track => .span,
             .rock => .rock,
@@ -81,6 +87,8 @@ const Settings = struct {
     area: u8 = 1,
     rectangular: bool = false,
     radius: u8 = 2,
+    paint: u8 = 0,
+    stroke: u32 = 0,
     length: u8 = 1,
     leaves: u8 = 2,
     span: u8 = 1,
@@ -109,6 +117,11 @@ pub const Selection = struct {
     drag: ?Action = null,
     route: ?Route = null,
     round: ?sculpt.Stroke = null,
+    plants: ?tree_brush.Plan = null,
+
+    pub fn paintable(self: Selection) bool {
+        return self.round != null or self.brush.planting();
+    }
 
     // The closest parallel edge may be the outside of the last cell.
     // Keep x,z on the cell for the building cursor and the drag endpoints.
@@ -248,6 +261,12 @@ pub const Selection = struct {
             .applied => 0x3f7f6d,
             .rejected => 0xa8432f,
         };
+        if (self.plants) |*p| {
+            const body = @import("build_tools.zig");
+            if (p.count == 0) return body.outline(mesh, map, .{ .x = a.x, .z = a.z }, .{ 1, 1 }, 0xa8432f, .none);
+            for (p.trees[0..p.count]) |c| try body.outline(mesh, map, .{ .x = c.x, .z = c.z }, .{ 1, 1 }, color, .none);
+            return;
+        }
         if (self.round) |st| {
             const cell = map.cellSize();
             const edge = @as(f64, @floatFromInt(map.n)) * cell;
@@ -356,6 +375,7 @@ pub const Editor = struct {
         const b = brushes[self.index];
         const s = &self.settings;
         switch (b.sizing()) {
+            .grove => adjustStep(&s.paint, by, 0, tree_brush.max_radius),
             .area => if (b.grading() and !s.rectangular) adjustStep(&s.radius, by, 0, sculpt.max_size) else adjustStep(&s.area, by, 1, 16),
             .width => adjustStep(&s.width, by, 1, 4),
             .length => switch (b.tool) {

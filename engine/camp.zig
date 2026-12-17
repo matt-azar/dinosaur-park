@@ -256,7 +256,18 @@ pub fn check(s: *const Sim, kind: Build, site: Preview) !void {
     if (bag.wood < kind.wood()) return error.MoreWoodRequired;
     if (bag.fiber < kind.fiber()) return error.MoreFiberRequired;
     if (kind == .fence or kind == .gate) {
-        if (fence(site)) return error.FenceAlreadyHere;
+        // A gate may replace an ordinary section. Both the dry preview
+        // and a click use the same edge as edit_fence.campGate.
+        const x: i64 = site.x;
+        const z: i64 = site.z;
+        const a = x - @as(i64, @intFromBool(site.axis == .z));
+        const b = z - @as(i64, @intFromBool(site.axis == .x));
+        if (kind == .gate) {
+            if (m.gateBetween(a, b, x, z)) return error.GateAlreadyExists;
+            if (m.isWater(a, b) or m.isWater(x, z) or m.isBridge(a, b) or m.isBridge(x, z) or m.isBuilt(a, b) or m.isBuilt(x, z)) return error.BlockedGate;
+        } else if (fence(site)) return error.FenceAlreadyHere;
+        if (m.isBuilt(a, b) and m.isBuilt(x, z)) return error.FenceThroughBuilding;
+        if (m.isPath(a, b) and m.isPath(x, z)) return error.FenceAcrossPath;
         return;
     }
     const at = m.cellOf(s.owner.x, s.owner.z);

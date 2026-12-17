@@ -228,6 +228,7 @@ pub fn run(s: anytype, init: std.process.Init, opts: anytype) !void {
     print("PASS player-built park, tick {d}, {d} guests, cash {d}, dig dispatched, identical Continue\n", .{ s.world.time.tick, s.world.visits.count(), s.world.economy.?.cash });
     try secondSpecies(s, shot);
     if (opts.save) |path| try s.world.saveTo(init.gpa, init.io, path);
+    try management(s, shot);
     try choose(s, palette.findTool(.raise));
     if (s.editor.settings.rectangular) try press(s, .brush_shape);
     try aim(s, .{ 81, 48 });
@@ -300,4 +301,49 @@ fn secondSpecies(s: anytype, shot: anytype) !void {
     try s.screen(shot, "raptor");
     try press(s, .close);
     print("PASS genome {d:.2}%, paid embryology, two species at tick {d}, cash {d}\n", .{ 100 * r.species[id].genome, w.time.tick, w.economy.?.cash });
+}
+
+// Exercise the management controls after writing the unmodified second
+// exhibit sample. Every amount below comes from an actual park transaction.
+fn management(s: anytype, shot: anytype) !void {
+    const w = s.world;
+    const book = &w.economy.?;
+    const before = book.cash;
+    try press(s, .{ .key = 'f' });
+    try press(s, .{ .key = 'l' });
+    const loan = @import("finance.zig").installment;
+    if (book.cash - before != loan or book.debt != loan) return error.WrongBorrow;
+    try s.screen(shot, "bank");
+    try press(s, .{ .key = 'p' });
+    if (book.cash != before or book.debt != 0) return error.WrongRepayment;
+    try press(s, .close);
+    try press(s, .marketing);
+    try press(s, .{ .counsel = .{ .campaign = .{ .audience = .families, .days = 3 } } });
+    if (!w.visits.market.running(.families, w.time.tick) or book.cash >= before) return error.NoCampaign;
+    try s.screen(shot, "campaign");
+    try press(s, .close);
+    try press(s, .report);
+    try press(s, .gate);
+    if (w.buildings.open) return error.CloseFailed;
+    try s.screen(shot, "closed");
+    try press(s, .gate);
+    if (!w.buildings.open) return error.OpenFailed;
+    try press(s, .close);
+
+    const settings = w.catalog.?.data().settings;
+    try choose(s, palette.findTool(.tree));
+    for (0..3) |_| try press(s, .{ .brush_size = 1 });
+    const cash = book.cash;
+    try aim(s, .{ 54, 36 });
+    try s.draw(true);
+    try s.screen(shot, "trees");
+    try stroke(s, .{ 54, 36 }, null);
+    const planted = cash - book.cash;
+    if (planted <= settings.cost_tree or @rem(planted, settings.cost_tree) != 0) return error.TreeCount;
+    try choose(s, palette.findTool(.giant_tree));
+    const second = book.cash;
+    try stroke(s, .{ 71, 36 }, null);
+    const giants = second - book.cash;
+    if (giants <= 0 or @rem(giants, settings.cost_giant_tree) != 0) return error.GiantCount;
+    print("PASS bank, campaign, close and reopen, {d} trees and {d} giants at the quoted prices\n", .{ @divExact(planted, settings.cost_tree), @divExact(giants, settings.cost_giant_tree) });
 }

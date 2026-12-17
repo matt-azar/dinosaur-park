@@ -258,6 +258,7 @@ fn message(info: anytype, buf: []u8) !Text {
         .demolish => "Confirm removal of the marked building.",
         .build => if (p.door != null) "Now place the viewing dome." else "Right-click to build. The arrow marks the front.",
     };
+    if (sel.plants) |*p| return print(buf, "{d} {s} marked. Hold to plant. Wheel changes size.", .{ p.count, if (p.count == 1) @as(Text, "tree") else "trees" });
     if (sel.round) |st| return if (st.mode == .level) try print(buf, "Hold to flatten to {d:.2} m. Wheel changes size.", .{st.target}) else "Hold right button to paint. Wheel changes size.";
     if (sel.route) |r| {
         const length = @max(r.x, r.to_x) - @min(r.x, r.to_x) + @max(r.z, r.to_z) - @min(r.z, r.to_z) + 1;
@@ -301,6 +302,7 @@ fn controls(c: anytype, x: f32, y: f32, sel: edit.Selection) !void {
     }
     const size: ?Text = switch (b.sizing()) {
         .fixed => null,
+        .grove => if (sel.settings.paint == 0) "One tree" else try print(&buf, "Radius {d}", .{sel.settings.paint}),
         .width => try print(&buf, "Width {d}", .{sel.settings.width}),
         .area => if (step_height) try print(&buf, "{d} × {d}", .{ sel.settings.area, sel.settings.area }) else try print(&buf, "{d} × {d} cells", .{ sel.settings.area, sel.settings.area }),
         .length => try print(&buf, "Run {d}", .{a.length}),

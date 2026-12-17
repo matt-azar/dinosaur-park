@@ -903,9 +903,15 @@ test "survival camp keeps material costs, completed work, perishable food and th
         try s.submit(.{ .survival = .sip });
         try t.expectEqual(3, st.life.water);
         try owner.place(&s, where.x, where.z, std.math.pi * 0.5);
+        st.life.pack.wood = 2;
+        try s.submit(.{ .survival = .{ .build = .fence } });
+        try t.expectEqual(0, st.life.pack.wood);
+        try t.expect(!m.gateBetween(64, 7, 65, 7));
         st.life.pack.wood = 40;
+        try t.expectError(error.FenceAlreadyHere, s.submit(.{ .survival = .{ .build = .fence } }));
         try s.submit(.{ .survival = .{ .build = .gate } });
         try t.expect(m.gateBetween(64, 7, 65, 7));
+        try t.expectError(error.GateAlreadyExists, s.submit(.{ .survival = .{ .build = .gate } }));
         try t.expectEqual(37, st.life.pack.wood);
         try s.submit(.{ .survival = .harvest });
         try t.expectEqual(1, camp.workLeft(&s));

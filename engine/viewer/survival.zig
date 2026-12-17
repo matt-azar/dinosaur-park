@@ -77,6 +77,40 @@ pub fn click(ui: *hud.Ui, s: *const Sim, action: Action) !?play.Action {
     return null;
 }
 
+pub fn problem(err: anyerror) Text {
+    return switch (err) {
+        error.MoreWoodRequired => "Gather more wood from a tree.",
+        error.MoreFiberRequired => "Gather more fiber from trees.",
+        error.NeedTwoFiber => "You need two fiber to make a bandage.",
+        error.FenceAlreadyHere => "A fence is here already. You can fit a gate.",
+        error.GateAlreadyExists => "There is already a gate here.",
+        error.FenceThroughBuilding => "A fence cannot run through a building.",
+        error.FenceAcrossPath => "Choose an edge clear of the path.",
+        error.BlockedGate, error.FenceOnBridge => "Both sides need to be on open, dry ground.",
+        error.BuildingSiteTooSteep => "Choose more level ground.",
+        error.CampSiteBlocked, error.BuildingSiteBlocked, error.InvalidBuildingSite, error.TerrainLocked => "Choose a clear spot on dry, level ground.",
+        error.FindDryGround => "Come ashore first.",
+        error.FindFreshWater => "Find fresh water at a pond or stream.",
+        error.CanteenEmpty => "Refill your canteen at a pond or stream.",
+        error.NotThirsty => "You have had enough to drink.",
+        error.NoFood => "Your pack is out of food.",
+        error.NoMaterialNearby => "Face a tree, fence or camp building.",
+        error.BuildingInUse => "Someone is still using this building.",
+        error.EnterCabin => "Go inside the cabin to use its locker.",
+        error.EmptyLockerFirst => "Empty the cabin locker first.",
+        error.NoTransfer, error.NothingToTransfer => "There is nothing left to move.",
+        error.PackFull, error.OverloadedPack => "Make room in your pack first.",
+        error.NoInjury => "You have no injuries that need a bandage.",
+        error.NoNotesFound => "Search the abandoned buildings for notes.",
+        error.NotTired => "You are not tired enough to sleep.",
+        error.HunterNearby => "Find shelter before sleeping. A predator is near.",
+        error.RespawnFirst => "Choose where to wake up first.",
+        error.WakeFirst => "Wake up first.",
+        error.NothingNearby => "Move closer to use it.",
+        else => @errorName(err),
+    };
+}
+
 pub fn handles(ui: *const hud.Ui, s: *const Sim, code: u32) bool {
     if (!s.isReserve() or !s.owner.active()) return false;
     if (s.owner.dead) return code == sdl.SDLK_F or code == sdl.SDLK_RETURN;
@@ -235,7 +269,7 @@ fn tools(c: Canvas, s: *const Sim) !void {
                 camp.check(s, control.build, site) catch |err| switch (err) {
                     error.MoreWoodRequired => break :blk try print(&buf, "{s}    Needs {d} wood", .{ name, control.build.wood() }),
                     error.MoreFiberRequired => break :blk try print(&buf, "{s}    Needs {d} fiber", .{ name, control.build.fiber() }),
-                    else => break :blk try print(&buf, "{s}    Choose a clear spot", .{name}),
+                    else => break :blk problem(err),
                 };
                 break :blk try print(&buf, "Right-click to build    {s}", .{name});
             },
