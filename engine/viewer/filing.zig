@@ -66,7 +66,8 @@ fn load(scene: anytype, row: slots.Info) !void {
     close(scene);
     // Nothing owned by the old simulation (including text in journal events)
     // may be used after switching parks. Keep device preferences and GPU art.
-    scene.ui = .{ .browser = b.*, .settings = scene.ui.settings };
+    scene.walk = .{};
+    scene.ui = .{ .browser = b.*, .settings = scene.ui.settings, .seed = if (scene.world.catalog != null) scene.world.input.seed else null };
     scene.editor = .{};
     scene.cursor = null;
     scene.tools = null;

@@ -146,6 +146,7 @@ const File = struct {
     view_range: u8 = 1,
     surface: u8 = 1,
     night: u8 = 1,
+    first: bool = false,
     stats: bool = false,
     bindings: []const Binding,
 };
@@ -166,6 +167,7 @@ pub const Preferences = struct {
     view_range: u8 = 1,
     surface: u8 = 1,
     night: u8 = 1,
+    first: bool = false,
     stats: bool = false,
     keys: [actions.len]u32 = defaults(),
 
@@ -252,6 +254,7 @@ pub const Preferences = struct {
             .view_range = file.view_range,
             .surface = file.surface,
             .night = file.night,
+            .first = file.first,
             .stats = file.stats,
         };
         var seen: [actions.len]bool = @splat(false);
@@ -295,6 +298,7 @@ pub const Preferences = struct {
             .view_range = self.view_range,
             .surface = self.surface,
             .night = self.night,
+            .first = self.first,
             .stats = self.stats,
             .bindings = changed[0..n],
         }, .{}, &out);

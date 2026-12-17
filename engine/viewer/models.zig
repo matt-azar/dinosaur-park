@@ -353,6 +353,35 @@ pub const Library = struct {
         return true;
     }
 
+    pub fn owner(self: *Library, base: Vec, yaw: f32, p: *const @import("../owner.zig").State, reserve: bool) !bool {
+        const asset = (if (reserve) try self.get("people/17") else null) orelse try self.get("people/0") orelse return false;
+        const seated = p.mode == .ride or p.mode == .drive or p.mode == .fly;
+        const low = p.stance == .crouch;
+        const aim: f32 = if (p.swimming) 1.25 else if (p.stance == .prone) 1.48 else 0;
+        var transform = bounds.world(base, yaw, .{ 1, 1, 1 });
+        const stride: f32 = if (seated) 0 else @floatCast(@min(p.speed * 0.19, if (low) @as(f64, 0.08) else 0.62));
+        if (aim != 0) {
+            const c = @cos(aim);
+            const t = @sin(aim);
+            for (0..3) |i| {
+                const z = transform[i + 8];
+                transform[4 + i] = (if (i == 1) c else 0) + t * z;
+                transform[8 + i] = (if (i == 1) -t else 0) + c * z;
+                transform[12 + i] -= 0.82 * t * z;
+            }
+            transform[13] += if (p.swimming) @as(f32, 0.8) else 0.16;
+        }
+        if (low) transform[13] -= 0.62 - 1.4 * stride;
+        const sphere = bounds.Sphere{ .center = base, .radius = 3 };
+        if (self.view.sees(sphere)) try self.batch.place(asset.group, .{
+            .world = transform,
+            .kind = .person,
+            .gait = .{ @floatCast(p.stride), stride, asset.person.mid_z, asset.person.arm_x },
+            .look = .{ 5 | (1 << 4), if (low or seated) 2 | (3 << 3) | (8 << 6) else 2 | (3 << 3), 0, 0 },
+        }, sphere, false);
+        return true;
+    }
+
     pub fn balloon(self: *Library, base: Vec) !bool {
         const asset = (try self.get("environment/balloon")) orelse return false;
         const transform = bounds.world(base, 0, .{ 1, 1, 1 });

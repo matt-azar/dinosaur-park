@@ -13,6 +13,7 @@ pub const Orbit = struct {
     pitch: f32 = 0.72,
     follow: ?usize = null,
     generation: u32 = 0,
+    vertical_fov: f32 = 48,
 
     pub fn home(sim: anytype, extent: f32) Orbit {
         var lo: Vec = .{ extent, extent, extent };
@@ -102,7 +103,7 @@ pub const Orbit = struct {
         const eye = geo.sub(self.target, geo.mul(ray, self.distance));
         const near = @max(0.08, self.distance * 0.002);
         const far = @max(self.extent * 3.0, self.distance + 2 * self.extent + 50);
-        const f = 1 / @tan(24 * pi / 180);
+        const f = 1 / @tan(self.vertical_fov * pi / 360);
         const depth = far / (far - near);
         const x = geo.mul(right, f / aspect);
         const y = geo.mul(up, f);

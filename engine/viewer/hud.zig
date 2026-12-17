@@ -81,6 +81,8 @@ pub const Action = union(enum) {
     autosave,
     quicksave,
     home,
+    walk,
+    walk_view,
     map_size,
     north,
     ruler,
@@ -162,6 +164,8 @@ pub const Ui = struct {
     scroll: usize = 0,
     inspected: ?u32 = null,
     has_cursor: bool = false,
+    placing_owner: bool = false,
+    walk_valid: bool = false,
     large_map: bool = false,
     measuring: bool = false,
     animal_count: usize = 0,
@@ -937,6 +941,8 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
     if (ui.menu != null) {
         _ = c.area(0, 0, c.width, c.height, .block);
         try @import("menu.zig").draw(c);
+    } else if (world != null and world.?.owner.active()) {
+        try @import("walk.zig").panel(c, world.?);
     } else {
         try park_hud.status(c, info, world);
         if (ui.settings.stats and ui.fps != 0) {
@@ -959,6 +965,7 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
                     if (!ui.has_cursor) _ = try reticle(c, sel.feedback);
                 }
                 if (w.isReserve()) try @import("range.zig").draw(c, info, w, tools) else try @import("palette.zig").draw(c, info, w, tools);
+                if (ui.placing_owner) try @import("walk.zig").hint(c);
                 if (ui.measuring) try park_hud.measure(c);
                 switch (ui.panel) {
                     .none => {},

@@ -2,6 +2,8 @@
 const std = @import("std");
 const park = @import("park");
 const sim = @import("simulation.zig");
+const walking = @import("viewer/walk.zig");
+const owner = @import("owner.zig");
 const counsel = @import("viewer/counsel.zig");
 const typing = @import("viewer/typing.zig");
 const palette = @import("viewer/palette.zig");
@@ -120,6 +122,7 @@ const Scene = struct {
     active: bool = false,
     io: std.Io,
     profile: ?std.Io.Dir = null,
+    walk: walking.Controls = .{},
     down: u8 = 0,
     drag: f32 = 0,
     anchor: ?Selection = null,
@@ -273,6 +276,8 @@ const Scene = struct {
 
     fn leave(self: *Scene) !void {
         files.close(self);
+        self.walk = .{};
+        if (self.window) |window| _ = sdl.SDL_SetWindowRelativeMouseMode(window, false);
         self.session.deinit();
         self.active = false;
         park.world.shutdown();
@@ -425,6 +430,7 @@ const Scene = struct {
             }
         }
         const aspect = @as(f32, @floatFromInt(self.width)) / @as(f32, @floatFromInt(self.height));
+        self.walk.orient(self.world, &self.orbit);
         var camera = self.orbit.camera(aspect);
         const settings = &self.ui.settings;
         const quality = settings.quality;
@@ -450,7 +456,11 @@ const Scene = struct {
             const time = &self.world.time;
             try models.begin(camera, self.orbit.target, self.orbit.distance, (@as(f64, @floatFromInt(time.tick)) + time.alpha()) / 15);
         }
-        if (actors) try residents.addWithModels(&self.mesh, self.world, self.models);
+        if (actors) {
+            try residents.addWithModels(&self.mesh, self.world, self.models);
+            if (self.ui.placing_owner and self.overlay) try walking.marker(&self.ui, &self.mesh, self.models, self.world, self.orbit, if (self.underMouse() == null) self.terrainPoint() else null);
+            try walking.draw(&self.mesh, self.models, self.world, self.orbit);
+        }
         if (self.overlay and actors) {
             if (info.visitors) |report| {
                 if (report.guest) |guest| try guest.mark(&self.mesh);
@@ -716,11 +726,92 @@ const Scene = struct {
     }
 
     fn overviewMode(self: *Scene) void {
+        self.ui.placing_owner = false;
         self.ui.range = .{};
         self.ui.measuring = false;
         while (self.finances != null or self.inspector != null or self.roster != null or self.editor.active or self.ui.panel != .none) self.dismiss();
         self.orbit.follow = null;
         self.cursor = null;
+    }
+
+    fn issueOwner(self: *Scene, act: owner.Action) bool {
+        const w = self.world;
+        w.submit(.{ .owner = act }) catch |err| {
+            self.ui.message(switch (err) {
+                error.FindOpenGround, error.InvalidOwnerPosition => "Choose open ground closer to shore.",
+                error.MoveCloser => "Move closer to a person, door or vehicle.",
+                error.ExitFirst => "Step outside or leave the vehicle first.",
+                error.RespawnFirst => "Recover before returning to the map.",
+                else => @errorName(err),
+            });
+            return false;
+        };
+        self.ui.remaining = 0;
+        switch (act) {
+            .place => {
+                self.overviewMode();
+                self.walk = .{ .from = self.orbit };
+                w.owner.first = self.ui.settings.first;
+                w.time.setSpeed(1) catch unreachable;
+                self.ui.used = 0;
+            },
+            .view => {
+                self.ui.settings.first = w.owner.first;
+                self.persist();
+            },
+            .map => {
+                self.ui.used = 0;
+                self.walk.orient(w, &self.orbit);
+            },
+            else => {},
+        }
+        return true;
+    }
+
+    fn placeOwner(self: *Scene, where: [3]f32, near: bool) void {
+        const pick = owner.startSpot(where[0], where[2], near) orelse {
+            self.ui.message("Choose open ground close to a path or the shore.");
+            return;
+        };
+        _ = self.issueOwner(.{ .place = .{ .x = pick[0], .z = pick[2], .yaw = walking.facing(self.orbit) } });
+    }
+
+    fn ownerKey(self: *Scene, code: u32) !bool {
+        const p = &self.world.owner;
+        switch (code) {
+            sdl.SDLK_ESCAPE => return self.activate(.menu),
+            sdl.SDLK_F1 => self.overlay = !self.overlay,
+            sdl.SDLK_F3 => return self.activate(.stats),
+            sdl.SDLK_TAB => return self.activate(.walk),
+            sdl.SDLK_V => return self.activate(.walk_view),
+            sdl.SDLK_F => _ = self.issueOwner(.use),
+            sdl.SDLK_E => _ = self.issueOwner(.drive),
+            sdl.SDLK_SPACE => self.walk.jumping = true,
+            sdl.SDLK_CAPSLOCK => self.walk.run = !self.walk.run,
+            sdl.SDLK_C => if (!p.swimming) {
+                self.walk.stance = switch (self.walk.stance) {
+                    .stand => .crouch,
+                    .crouch => .prone,
+                    .prone => .stand,
+                };
+            },
+            sdl.SDLK_Z => self.walk.stance = if (self.walk.stance == .prone) .stand else .prone,
+            sdl.SDLK_1 => try self.world.time.setSpeed(1),
+            else => {},
+        }
+        return true;
+    }
+
+    fn freePointer(self: *Scene) bool {
+        return self.ui.at_title or !self.active or !self.world.owner.active() or self.ui.menu != null or self.held(sdl.SDLK_LALT) or self.held(sdl.SDLK_RALT);
+    }
+
+    fn pressedWalk(self: *Scene, button: u8, mod: u32) bool {
+        if (!self.ui.placing_owner or self.ui.menu != null or self.ui.pressed != null or (button != sdl.SDL_BUTTON_LEFT and button != sdl.SDL_BUTTON_RIGHT)) return false;
+        if (button == sdl.SDL_BUTTON_LEFT and mod & (sdl.SDL_KMOD_CTRL | sdl.SDL_KMOD_ALT) != 0) return false;
+        self.down = 0;
+        if (self.terrainPoint()) |where| self.placeOwner(where, false) else self.ui.message("Point to land inside the island.");
+        return true;
     }
 
     pub fn activate(self: *Scene, a: hud.Action) anyerror!bool {
@@ -743,6 +834,20 @@ const Scene = struct {
         };
         if (a != .counsel and a != .scroll and a != .block) ui.counsel.typing = false;
         switch (a) {
+            .walk => {
+                if (w.catalog == null) return true;
+                if (w.owner.active()) {
+                    _ = self.issueOwner(.map);
+                } else if (ui.placing_owner) {
+                    self.placeOwner(self.orbit.target, true);
+                } else {
+                    self.overviewMode();
+                    self.overlay = true;
+                    ui.placing_owner = true;
+                    ui.remaining = 0;
+                }
+            },
+            .walk_view => _ = self.issueOwner(.view),
             .census => {
                 if (!w.isReserve()) return true;
                 const open = ui.panel != .reserve;
@@ -1135,6 +1240,12 @@ const Scene = struct {
             if (physical == sdl.SDLK_ESCAPE) self.dismiss();
             return true;
         }
+        if (self.world.owner.active()) return self.ownerKey(code);
+        if (code == sdl.SDLK_TAB and self.world.catalog != null) return self.activate(.walk);
+        if (code == sdl.SDLK_ESCAPE and ui.placing_owner) {
+            ui.placing_owner = false;
+            return true;
+        }
         if (code == sdl.SDLK_ESCAPE and self.finances == null and self.inspector == null and self.roster == null and self.tools == null) {
             if (ui.measuring) {
                 ui.measuring = false;
@@ -1292,7 +1403,7 @@ const Scene = struct {
             ui.used = 0;
             return keep_playing;
         }
-        if (ui.at_title or ui.pressed != null or ui.menu != null or self.finances != null or self.roster != null or self.inspector != null) return true;
+        if (ui.at_title or self.world.owner.active() or ui.pressed != null or ui.menu != null or self.finances != null or self.roster != null or self.inspector != null) return true;
         const pos = self.terrainPoint() orelse return true;
         if (button == sdl.SDL_BUTTON_RIGHT and ui.range.selected != null) {
             const m = &park.world.get().map;
@@ -1347,6 +1458,11 @@ const Scene = struct {
         if (self.asking() or ui.browser.mode == .save or (ui.at_title and self.lobby.page == .islands and self.lobby.picker.editing)) {
             if (!sdl.SDL_TextInputActive(window)) _ = sdl.SDL_StartTextInput(window);
         } else if (sdl.SDL_TextInputActive(window)) _ = sdl.SDL_StopTextInput(window);
+        const capture = !self.freePointer();
+        if (sdl.SDL_GetWindowRelativeMouseMode(window) != capture) {
+            _ = sdl.SDL_SetWindowRelativeMouseMode(window, capture);
+            if (!capture) sdl.SDL_WarpMouseInWindow(window, @as(f32, @floatFromInt(self.width)) / 2, @as(f32, @floatFromInt(self.height)) / 2);
+        }
         var ev: sdl.SDL_Event = undefined;
         while (self.lobby.pending == null and sdl.SDL_PollEvent(&ev)) {
             switch (ev.type) {
@@ -1366,6 +1482,10 @@ const Scene = struct {
                 sdl.SDL_EVENT_MOUSE_WHEEL => {
                     const y = ev.wheel.y * @as(f32, if (ev.wheel.direction == sdl.SDL_MOUSEWHEEL_FLIPPED) -1 else 1);
                     if (self.anchor != null or y == 0) continue;
+                    if (!self.freePointer()) {
+                        self.walk.zoom(y);
+                        continue;
+                    }
                     const by: i32 = if (y > 0) -1 else 1;
                     if (ui.browser.mode != .closed) {
                         files.act(self, if (y > 0) .previous else .next) catch |err| files.report(self, err);
@@ -1395,6 +1515,7 @@ const Scene = struct {
                     }
                 },
                 sdl.SDL_EVENT_MOUSE_BUTTON_DOWN => {
+                    if (!self.freePointer()) continue;
                     self.point(window, ev.button.x, ev.button.y);
                     self.down = ev.button.button;
                     self.rotating = self.down == sdl.SDL_BUTTON_MIDDLE or
@@ -1403,6 +1524,7 @@ const Scene = struct {
                     self.drag = 0;
                     ui.pressed = if (self.underMouse()) |hit| hit.action else null;
                     self.anchor = null;
+                    if (self.pressedWalk(self.down, sdl.SDL_GetModState())) continue;
                     if (self.down == sdl.SDL_BUTTON_RIGHT and !ui.at_title and ui.menu == null and ui.pressed == null and
                         self.finances == null and self.tools == null and self.editor.active)
                     {
@@ -1425,6 +1547,10 @@ const Scene = struct {
                     if (self.down == ev.button.button and (self.drag < 5 or self.anchor != null) and !try self.click(self.down)) return false;
                 },
                 sdl.SDL_EVENT_MOUSE_MOTION => {
+                    if (!self.freePointer()) {
+                        self.walk.look(&self.world.owner, ev.motion.xrel, ev.motion.yrel);
+                        continue;
+                    }
                     self.point(window, ev.motion.x, ev.motion.y);
                     if (self.down != 0) self.drag += @abs(ev.motion.xrel) + @abs(ev.motion.yrel);
                     if (ui.menu != null or self.finances != null or ui.pressed != null) continue;
@@ -1432,6 +1558,7 @@ const Scene = struct {
                         if (self.lobby.page == .home and self.down == sdl.SDL_BUTTON_LEFT) self.lobby.turn(ev.motion.xrel);
                         continue;
                     }
+                    if (self.world.owner.active()) continue;
                     if (self.anchor != null) {
                         self.cursor = if (self.underMouse() == null) self.terrainPoint() else null;
                         continue;
@@ -1455,6 +1582,26 @@ const Scene = struct {
         if (self.asking() or self.anchor != null or ui.at_title or self.finances != null or ui.menu != null or self.just_loaded) return true;
         const dx = signed(self.held(sdl.SDLK_D) or self.held(sdl.SDLK_RIGHT), self.held(sdl.SDLK_A) or self.held(sdl.SDLK_LEFT));
         const dz = signed(self.held(sdl.SDLK_S) or self.held(sdl.SDLK_DOWN), self.held(sdl.SDLK_W) or self.held(sdl.SDLK_UP));
+        if (self.world.owner.active()) {
+            const p = &self.world.owner;
+            if (p.dead) return true;
+            const ctrl = self.held(sdl.SDLK_LCTRL) or self.held(sdl.SDLK_RCTRL);
+            const shift = self.held(sdl.SDLK_LSHIFT) or self.held(sdl.SDLK_RSHIFT);
+            const free = self.freePointer();
+            try owner.steer(self.world, .{
+                .forward = if (free) 0 else -dz,
+                .side = if (free) 0 else dx,
+                .lift = signed(self.held(sdl.SDLK_SPACE), ctrl),
+                .yaw = p.yaw,
+                .pitch = p.pitch,
+                .running = self.walk.run != ctrl,
+                .stance = if (shift) .crouch else self.walk.stance,
+                .ticks = 8,
+                .jump = self.walk.jumping,
+            });
+            self.walk.jumping = false;
+            return true;
+        }
         self.move(dx * seconds * 0.68, dz * seconds * 0.68);
         const tilt = signed(self.held(sdl.SDLK_Z) or self.held(sdl.SDLK_PAGEUP), self.held(sdl.SDLK_C) or self.held(sdl.SDLK_PAGEDOWN));
         self.orbit.turn(signed(self.held(sdl.SDLK_E), self.held(sdl.SDLK_Q)) * seconds * 1.45, tilt * seconds * 1.15);
@@ -2041,6 +2188,30 @@ const Scene = struct {
         if (self.world.buildings.waiting[ix] != 0 or self.ui.panel != .dinosaurs or self.editor.active) return error.ReleaseFailed;
         try self.draw(true);
         try self.screen(shot, "released");
+        self.overviewMode();
+        self.orbit.target = .{ 64.5 * unit, 2, 17.5 * unit };
+        self.orbit.yaw = std.math.pi;
+        self.orbit.pitch = 0.83;
+        self.orbit.distance = 27;
+        try self.draw(true);
+        try self.pressButton(.walk);
+        self.ui.mouse = .{ 0.5 * @as(f32, @floatFromInt(self.width)) / self.ui.scale, 0.5 * @as(f32, @floatFromInt(self.height)) / self.ui.scale };
+        try self.draw(true);
+        try self.screen(shot, "walk-here");
+        const spot = self.terrainPoint() orelse return error.NoMarker;
+        if (!self.pressedWalk(sdl.SDL_BUTTON_LEFT, 0) or !self.world.owner.active() or @abs(self.world.owner.z - spot[2]) > 0.01) return error.WalkPickFailed;
+        try owner.steer(self.world, .{ .forward = 1, .ticks = 7, .yaw = 0 });
+        for (0..7) |_| try self.world.step();
+        try self.draw(true);
+        if (self.world.owner.walked < 2.5) return error.WalkFailed;
+        try self.screen(shot, "walking");
+        _ = try self.keyboard(sdl.SDLK_V);
+        try self.draw(true);
+        if (!self.world.owner.first or self.orbit.distance != 0) return error.FirstPersonFailed;
+        try self.screen(shot, "first");
+        _ = try self.keyboard(sdl.SDLK_TAB);
+        if (self.world.owner.active() or self.orbit.distance < 20) return error.CouldNotLeave;
+        std.debug.print("PASS walk pick, steps, first-person, return to map\n", .{});
         std.debug.print("PASS title seed=12345 tick={d} guests={d} animals={d} staff={d} cash={d} before=continue=load {x}\n", .{ @as(u64, 1100), summary.guests, summary.animals, workers, saved_cash, &before });
         try self.leave();
         try l.draw(self, 0);

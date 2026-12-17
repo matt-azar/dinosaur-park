@@ -170,7 +170,7 @@ pub fn navigation(c: Canvas, w: *Simulation, orbit: Orbit, editing: bool) !void 
     try c.tri(center - tip_vec, center + side, center - side, ink);
     _ = try icon(c, x + 44, y + 8, 33, 30, "ui_ruler", "", .ruler, c.ui.measuring);
     _ = try icon(c, x + 80, y + 8, 33, 30, "ui_map", "", .minimap, c.ui.settings.minimap);
-    if (try icon(c, x + 116, y + 8, 33, 30, "ui_walk", "", null, false)) try tip(c, x, y - 32, "Walking is pending in Zig");
+    if (try icon(c, x + 116, y + 8, 33, 30, "ui_walk", "", .walk, c.ui.placing_owner)) try tip(c, x, y - 32, "Walk the park");
     if (!c.ui.settings.minimap) return;
     const size = if (c.ui.large_map and !editing) @min(520, c.height - 180) else if (editing or c.width < 1060) @as(f32, 146) else 208;
     const left = c.width - size - 26;
