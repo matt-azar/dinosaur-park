@@ -28,7 +28,8 @@
     "src/kernels/body_route.zig",
     "src/kernels/map.zig",
     "src/kernels/route.zig",
-    "src/kernels/check.zig"
+    "src/kernels/check.zig",
+    "assets/licenses/credits.txt"
   ],
   "risk": "simulation"
 }
