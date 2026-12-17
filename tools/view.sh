@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# The viewer is optional. The headless build never downloads the graphics SDK.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+if [[ ${1:-} == --help ]]; then
+    echo 'Run tools/view.sh with no arguments for the title, or --title-test [--output PREFIX] for a temporary visit.'
+    echo 'Usage: tools/view.sh [--title | --title-test | --play-test | --challenge-test]'
+    echo '       tools/view.sh [--benchmark | --ui-test | --shot | --check | --edit-test | --build-test | --finance-test | --visitors-test | --staff-test | --window-test] PARK|--continue [--mute] [--save-on-exit] [--size WxH] [--threads N] [--save NEW_FILE] [--models PACK|none] [--quality low|medium|high|ultra]'
+    echo 'Use --shot with --output NEW.png [--hud] [--camera X,Y,Z,DIST,YAW,PITCH] [--fov DEG] [--light-time DAY_FRACTION] [--ticks N] [--size WxH] [--frames N].'
+    echo 'Use --benchmark with [--route showcase|overview|walk] [--speed 1|2|4] [--warmup S] [--seconds S] [--output NEW.csv].'
+    echo 'Use --check for offscreen software rendering. See docs/game-guide.md for controls.'
+    exit 0
+fi
+out=${PARK_BUILD_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/dinopark/engine}
+mkdir -p "$out/bin"
+out=$(cd "$out" && pwd)
+software=false
+case ${1:-} in
+    --shot|--check|--edit-test|--build-test|--finance-test|--visitors-test|--staff-test|--window-test) software=true ;;
+esac
+if $software; then
+    sdk=$("$here/../src/viewer/setup.sh" --software)
+else
+    sdk=$("$here/../src/viewer/setup.sh")
+fi
+# A full build step lets Zig reuse the linked executable between pictures,
+# while still tracking the Zig source, generated bindings and embedded shaders.
+steps=(viewer)
+case ${1:-} in
+    ''|--title|--title-test|--play-test|--challenge-test)
+        if [[ -z ${PARK_STARTER:-} || -z ${PARK_SHOWCASE:-} ]]; then steps+=(install); fi ;;
+esac
+(cd "$here/.." && zig build "${steps[@]}" -Doptimize=ReleaseSafe -Dviewer-sdk="$sdk" \
+    --cache-dir "$out/cache" --prefix "$out")
+# Match the two parks shipped with the packages. Do this only on launch
+# through the title. A screenshot of a particular save needs neither recipe.
+if (( ${#steps[@]} > 1 )); then
+    # shellcheck source=standalone-starts.sh
+    source "$here/standalone-starts.sh"
+    prepare_starts "$out/bin/park" "$out/starts"
+fi
+# Use the same notices and art as a packaged game. An explicit pack or
+# --models none is still useful when working on the renderer in isolation.
+if [[ -z ${PARK_CREDITS:-} ]]; then
+    python3 -B "$here/standalone/notices.py" "$out/notices"
+    export PARK_CREDITS="$out/notices/credits.txt"
+fi
+explicit=false
+for arg in "$@"; do
+    if [[ $arg == --models ]]; then explicit=true; fi
+done
+if ! $explicit && [[ -z ${PARK_MODELS:-} ]]; then
+    # Caches predating the rigged owner have no player meshes.
+    pack="$out/models-owner.dp"
+    if [[ ! -f $pack ]]; then
+        "$here/models.sh" "$pack" >&2 || {
+            # A second launcher may have published the same pack first.
+            [[ -f $pack ]] || exit 1
+        }
+    fi
+    export PARK_MODELS="$pack"
+fi
+if $software; then
+    # shellcheck source=/dev/null
+    source "$sdk/software.sh"
+else
+    export LD_LIBRARY_PATH="$sdk/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+fi
+export PARK_AUDIO="${PARK_AUDIO:-$here/../assets}"
+export PARK_STAFF="${PARK_STAFF:-$here/../assets/staff}"
+export PARK_ADVICE="${PARK_ADVICE:-$here/../assets/dave}"
+exec "$out/bin/park-view" "$@"

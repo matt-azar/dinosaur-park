@@ -10,8 +10,8 @@ directory again (same mesh and textures, new skeleton, weights and clips):
 
     python tools/rigging/rig.py --rerig assets/models [names...]
 
-Afterward rebuild the model packs with python3 engine/data/models.py rebuild
-and check animation contacts with engine/models.sh --check.
+Afterward rebuild the model packs with python3 data/models.py rebuild
+and check animation contacts with tools/models.sh --check.
 """
 
 import argparse

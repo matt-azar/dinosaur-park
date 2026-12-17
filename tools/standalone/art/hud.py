@@ -30,7 +30,7 @@ except ModuleNotFoundError as exc:
 
 
 ROOT = Path(__file__).resolve().parents[3]
-VIEWER = ROOT / "engine/viewer"
+VIEWER = ROOT / "src/viewer"
 ASSETS = ROOT / "assets"
 BUTTONS = ASSETS / "standalone/icons"
 FONTS = (

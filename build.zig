@@ -1,0 +1,72 @@
+const std = @import("std");
+
+pub fn build(b: *std.Build) void {
+    const target = b.standardTargetOptions(.{});
+    const optimize = b.standardOptimizeOption(.{});
+    // Compile the core as its own module. Relative imports cannot leave
+    // this directory, and no host or game dependencies are provided.
+    const core = b.createModule(.{
+        .root_source_file = b.path("src/core/root.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    const core_tests = b.addRunArtifact(b.addTest(.{ .root_module = core }));
+    b.step("test-core", "Test the local core in isolation").dependOn(&core_tests.step);
+    const park = b.createModule(.{
+        .root_source_file = b.path("src/kernels/standalone.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    const content = b.createModule(.{ .root_source_file = b.path("data/root.zig"), .target = target, .optimize = optimize });
+    const root = b.createModule(.{
+        .root_source_file = b.path("src/main.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{ .{ .name = "content", .module = content }, .{ .name = "park", .module = park } },
+    });
+    const exe = b.addExecutable(.{ .name = "park", .root_module = root });
+    b.installArtifact(exe);
+    const run = b.addRunArtifact(exe);
+    run.addPassthruArgs();
+    b.step("run", "Run a captured park").dependOn(&run.step);
+    const tests = b.step("test", "Test the standalone world and its kernels");
+    tests.dependOn(&core_tests.step);
+    // Exercise UI input with the portable key and event code. No SDL
+    // headers or graphics driver are required to run these tests.
+    const unit = b.createModule(.{
+        .root_source_file = b.path("src/unit.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "content", .module = content },                                                        .{ .name = "park", .module = park },
+            .{ .name = "sdl", .module = b.createModule(.{ .root_source_file = b.path("src/web/sdl.zig") }) },
+        },
+    });
+    for ([_]*std.Build.Module{ park, content, unit }) |mod| {
+        const artifact = b.addTest(.{ .root_module = mod });
+        tests.dependOn(&b.addRunArtifact(artifact).step);
+    }
+
+    // view.sh prepares bindings and shaders under a content-addressed SDK
+    // directory. Keep that optional dependency out of all headless builds.
+    if (b.option(std.Build.LazyPath, "viewer-sdk", "Prepared SDL3 and shader directory")) |sdk| {
+        const sdl = b.createModule(.{ .root_source_file = sdk.path(b, "sdl.zig") });
+        const view = b.createModule(.{
+            .root_source_file = b.path("src/view.zig"),
+            .target = target,
+            .optimize = optimize,
+            .link_libc = true,
+            .imports = &.{
+                .{ .name = "content", .module = content }, .{ .name = "park", .module = park },
+                .{ .name = "sdl", .module = sdl },
+            },
+        });
+        const lib = sdk.path(b, "lib");
+        view.addLibraryPath(lib);
+        view.addRPath(lib);
+        view.linkSystemLibrary("SDL3", .{ .use_pkg_config = .no });
+        const viewer = b.addExecutable(.{ .name = "park-view", .root_module = view });
+        const install = b.addInstallArtifact(viewer, .{});
+        b.step("viewer", "Build the SDL3 viewer").dependOn(&install.step);
+    }
+}

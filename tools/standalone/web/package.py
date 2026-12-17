@@ -14,7 +14,7 @@ import zipfile
 import shaders
 
 ROOT = Path(__file__).resolve().parents[3]
-WEB = ROOT / 'engine/web'
+WEB = ROOT / 'src/web'
 NOTICES = ROOT / 'tools/standalone/notices.py'
 ARCHIVE = 'DinosaurPark-web.zip'
 SITE = ('index.html', 'game.mjs', 'files.mjs', 'input.mjs', 'audio.mjs', 'renderer.mjs')
@@ -30,12 +30,12 @@ def run(*cmd, **kwargs):
 def generate():
     # Fresh source archives can omit derived files. Release CI independently
     # checks that the normal checkout's generated files are current.
-    if not (ROOT / 'engine/data/game.json').is_file():
-        run(sys.executable, '-B', 'engine/data/export.py')
-    if any(not (ROOT / 'engine/data' / f).is_file() for f in
+    if not (ROOT / 'data/game.json').is_file():
+        run(sys.executable, '-B', 'data/export.py')
+    if any(not (ROOT / 'data' / f).is_file() for f in
            ('camp.dpz', 'outpost.dpz', 'rooms.dpz', 'wildlife.dpz', 'targets.dpt', 'roof_heights.zig')):
-        run(sys.executable, '-B', 'engine/data/models.py', 'rebuild')
-    if any(not (ROOT / 'engine/viewer' / f).is_file() for f in
+        run(sys.executable, '-B', 'data/models.py', 'rebuild')
+    if any(not (ROOT / 'src/viewer' / f).is_file() for f in
            ('atlas.kern', 'atlas.rgba', 'atlas.zig', 'office.rgba')):
         run('uv', 'run', '--script', 'tools/standalone/art/hud.py')
 
@@ -43,9 +43,9 @@ def generate():
 def compile_game(args, dest):
     run('zig', 'build-exe', f'-j{args.jobs}', '-target', 'wasm32-wasi',
         '-OReleaseSmall', '-fsingle-threaded', '-fno-entry', '-rdynamic',
-        '--stack', '12582912', '--dep', 'park', '--dep', 'sdl',
-        '-Mroot=engine/web.zig', '-Mpark=engine/src/kernels/standalone.zig',
-        '-Msdl=engine/web/sdl.zig', f'-femit-bin={dest}')
+        '--stack', '12582912', '--dep', 'park', '--dep', 'content', '--dep', 'sdl',
+        '-Mroot=src/web.zig', '-Mcontent=data/root.zig', '-Mpark=src/kernels/standalone.zig',
+        '-Msdl=src/web/sdl.zig', f'-femit-bin={dest}')
 
 
 def models(args, work, site):
@@ -56,10 +56,10 @@ def models(args, work, site):
     env = dict(os.environ, PARK_CREDITS=str(site / 'credits.txt'))
     if 'PARK_EXE' not in env:
         writer = work / 'park'
-        run('zig', 'build-exe', f'-j{args.jobs}', '-OReleaseSmall', '--dep', 'park',
-            '-Mroot=engine/main.zig', '-Mpark=engine/src/kernels/standalone.zig', f'-femit-bin={writer}')
+        run('zig', 'build-exe', f'-j{args.jobs}', '-OReleaseSmall', '--dep', 'park', '--dep', 'content',
+            '-Mroot=src/main.zig', '-Mcontent=data/root.zig', '-Mpark=src/kernels/standalone.zig', f'-femit-bin={writer}')
         env['PARK_EXE'] = str(writer)
-    run('engine/models.sh', path, env=env)
+    run('tools/models.sh', path, env=env)
 
 
 def save(name, data):

@@ -1,0 +1,532 @@
+//! Follow Hud._make_categories. One flyout can mix terrain and buildings.
+const std = @import("std");
+const print = std.fmt.bufPrint;
+const font = @import("font.zig");
+const edit = @import("../presentation/edit.zig");
+const brushes = edit.brushes;
+const Rock = @import("../world/edit_scenery.zig").Rock;
+const Tools = @import("management/build_tools.zig").Tools;
+const Data = @import("../integration/catalog.zig").Data;
+const economy = @import("../game/economy/economy.zig");
+const records = @import("../game/buildings/building_records.zig");
+const Text = []const u8;
+
+const teal = 0x1e4a48;
+const jade = 0x3f7f6d;
+const paper = 0xf3e7cb;
+const sand = 0xd8c49a;
+const ink = 0x2b231d;
+const ochre = 0xc68a2e;
+const madder = 0xa8432f;
+
+const Brush = struct { name: Text, icon: Text, hint: Text, remove: bool = false };
+
+fn terrain(i: usize) Brush {
+    switch (brushes[i].extra) {
+        .pond => return .{ .name = "Dig Pond", .icon = "g_pond", .hint = "Drag to dig below water level." },
+        .grass => return .{ .name = "Grass", .icon = "g_grass", .hint = "Lay fresh turf on grazed patches." },
+        .bulldoze => return .{ .name = "Bulldoze", .icon = "g_bulldoze", .hint = "Right-click to remove one lot. Drags protect buildings.", .remove = true },
+        else => {},
+    }
+    return switch (brushes[i].tool) {
+        .path => .{ .name = "Path", .icon = "g_path", .hint = "Connect entrances and attractions." },
+        .remove_path => .{ .name = "Lift path", .icon = "g_path", .hint = "Remove a piece of path.", .remove = true },
+        .road => .{ .name = "Road", .icon = "g_road", .hint = "Give vehicles room to drive." },
+        .remove_road => .{ .name = "Lift road", .icon = "g_road", .hint = "Remove a road section.", .remove = true },
+        .track => .{ .name = "Tour Track", .icon = "g_track", .hint = "Lay a circuit for safari trucks." },
+        .remove_track => .{ .name = "Lift track", .icon = "g_track", .hint = "Remove a section of tour track.", .remove = true },
+        .bridge_foot => .{ .name = "Footbridge", .icon = "g_path", .hint = "Drag across water or over a road." },
+        .bridge_road => .{ .name = "Road bridge", .icon = "g_road", .hint = "Span water between dry banks, 4 wide." },
+        .bridge_track => .{ .name = "Tour bridge", .icon = "g_track", .hint = "Span water between dry banks, 2 wide." },
+        .remove_bridge => .{ .name = "Lift bridge", .icon = "g_pond", .hint = "Pick one deck tile to lift the span.", .remove = true },
+        .bollard => .{ .name = "Employees Only", .icon = "bollard", .hint = "Drag across a path to add or remove bollards." },
+        .remove_bollard => .{ .name = "Lift bollard", .icon = "bollard", .hint = "Let guests use this path again.", .remove = true },
+        .tree => .{ .name = "Trees", .icon = "tree", .hint = "Plant a tree on open ground." },
+        .giant_tree => .{ .name = "Giant Trees", .icon = "tree_giant", .hint = "Leave room for the canopy." },
+        .rock => .{ .name = "Rocks", .icon = "rock", .hint = "Place rocks on open ground or in water." },
+        .clear => .{ .name = "Clear", .icon = "g_bulldoze", .hint = "Clear trees and rocks.", .remove = true },
+        .raise => .{ .name = "Raise", .icon = "g_raise", .hint = "Lift the ground under the marker." },
+        .lower => .{ .name = "Lower", .icon = "g_lower", .hint = "Dig down to reach water." },
+        .level => .{ .name = "Flatten", .icon = "g_flatten", .hint = "Match the first cell’s ground height." },
+        .smooth => .{ .name = "Smooth", .icon = "g_flatten", .hint = "Soften sharp slopes." },
+        .fence => .{ .name = "Fence", .icon = "fence", .hint = "Enclose an exhibit edge by edge." },
+        .high_fence => .{ .name = "High-Security Fence", .icon = "fence_high", .hint = "Use a taller barrier for security." },
+        .remove_fence => .{ .name = "Lift fence", .icon = "fence", .hint = "Open the marked edge.", .remove = true },
+        .gate => .{ .name = "Gate", .icon = "gate", .hint = "Click a fence to add a gate, or a gate to lift it." },
+        .open_gate => .{ .name = "Open gate", .icon = "gate", .hint = "Open the gate for people and vehicles." },
+        .close_gate => .{ .name = "Close gate", .icon = "gate", .hint = "Close the gate. Animals stay inside either way." },
+        .ungate => .{ .name = "Lift gate", .icon = "gate", .hint = "Return a manual gate to fence.", .remove = true },
+    };
+}
+
+const Item = struct { name: Text, icon: Text, remove: bool = false };
+
+fn item(data: ?*const Data, tools: ?*const Tools, i: usize, buf: *[72]u8) !Item {
+    if (tools) |t| {
+        if (t.mode == .hatch) {
+            const sp = data.?.species[i];
+            return .{ .name = sp.name, .icon = try print(buf, "dino_{s}", .{sp.id}) };
+        }
+        const b = data.?.buildings[t.choices[i]];
+        return .{ .name = b.name, .icon = b.id };
+    }
+    const b = terrain(i);
+    return .{ .name = b.name, .icon = b.icon, .remove = b.remove };
+}
+
+// Keep a readable size for custom names. Never split a UTF-8 character.
+fn fit(buf: *[136]u8, name: Text, room: f32, size: f32, face: font.Face) Text {
+    if (font.measure(name, size, face) <= room) return name;
+    var end = @min(name.len, buf.len - 3);
+    while (end != 0 and font.measure(name[0..end], size, face) > room - font.measure("…", size, face)) {
+        end -= 1;
+        while (end != 0 and (name[end] & 0xc0) == 0x80) end -= 1;
+    }
+    return print(buf, "{s}…", .{name[0..end]}) catch unreachable;
+}
+
+const tile_h = 104;
+
+// Size each shipping flyout button from its caption, with a 60px icon.
+fn tile(c: anytype, x: f32, y: f32, w: f32, i: Choice, it: Item, cost: u64, active: bool, locked: bool) !bool {
+    const hot = c.area(x, y, w, tile_h, if (locked) .block else .{ .select = i });
+    const fg: u32 = if (locked) 0x766c58 else if (active) paper else teal;
+    const fill: u32 = if (locked) 0xe2d7bc else if (active) teal else if (hot) 0xe6d6b2 else paper;
+    try c.box(x, y, w, tile_h, 3, if (locked) 0xb9a77a else teal);
+    try c.box(x + 1, y + 1, w - 2, tile_h - 2, 2, fill);
+    const icon = for (@import("../viewer/atlas.zig").icons) |id| {
+        if (std.mem.eql(u8, id, it.icon)) break id;
+    } else "g_select";
+    try c.picture(x + (w - 60) / 2, y + 4, 60, icon);
+    try c.centered(x, y + 70, w, it.name, 9.25, fg);
+    if (cost != 0) {
+        var money: [28]u8 = undefined;
+        try c.centered(x, y + 87, w, @import("hud/hud.zig").dollars(&money, @intCast(cost), w - 4), 9.25, fg);
+    }
+    return hot;
+}
+
+fn landCost(data: *const Data, i: usize, sel: edit.Selection) u64 {
+    const s = data.settings;
+    if (brushes[i].extra == .grass) return s.cost_grass;
+    return switch (brushes[i].tool) {
+        .path => s.cost_path,
+        .road => s.cost_road,
+        .track => s.cost_track,
+        .bridge_foot => s.cost_footbridge,
+        .bridge_road => s.cost_road_bridge,
+        .bridge_track => s.cost_track_bridge,
+        .bollard => 150,
+        .gate => 400,
+        .tree => s.cost_tree,
+        .giant_tree => s.cost_giant_tree,
+        .fence => s.cost_fence,
+        .high_fence => 3 * @as(u64, s.cost_fence),
+        .rock => Rock.cost(sel.settings.size),
+        .raise, .lower, .level => if (sel.settings.rectangular) s.cost_terrain else @import("../world/edit_sculpt.zig").cost(s.cost_terrain, sel.settings.radius),
+        .smooth => s.cost_terrain,
+        else => 0,
+    };
+}
+
+fn landRate(data: ?*const Data, i: usize, sel: edit.Selection, buf: []u8) !Text {
+    const d = data orelse return "Unpriced landscape edit";
+    const rate = landCost(d, i, sel);
+    const b = brushes[i];
+    if (b.grading() and !sel.settings.rectangular) return print(buf, "${d} per brush step", .{rate});
+    if (b.extra == .grass) return print(buf, "${d} per worn patch", .{rate});
+    switch (b.tool) {
+        .gate => return "$400   •   High fence $1200",
+        .high_fence => return print(buf, "${d} new   •   ${d} to upgrade", .{ rate, 2 * @as(u64, d.settings.cost_fence) }),
+        .raise, .smooth, .lower, .level => return print(buf, "${d} per changed corner", .{rate}),
+        else => {},
+    }
+    if (rate == 0) return "No charge";
+    if (b.bridge()) return print(buf, "${d} per deck cell", .{rate});
+    if (b.edge) return print(buf, "${d} per section", .{rate});
+    if (b.width == 1) return print(buf, "${d} per cell", .{rate});
+    return print(buf, "${d} per cell   •   {d} × {d} cells", .{ rate, b.width, b.width });
+}
+
+fn card(c: anytype, x: f32, y: f32, world: anytype, tools: ?*const Tools, info: anytype, choice: Choice) !void {
+    const data = if (world.catalog) |*cat| cat.data() else null;
+    var id: [72]u8 = undefined;
+    const it = try choice.itemFor(data, tools, &id);
+    var row: [152]u8 = undefined;
+    var hint: [192]u8 = undefined;
+    var price: Text = undefined;
+    var detail: Text = undefined;
+    const i = choice.index;
+    if (tools) |t| {
+        const d = data.?;
+        if (choice.kind == .egg) {
+            const s = d.species[i];
+            price = if (world.buildings.waiting[i] > 0) "Ready for release" else try print(&row, "${d}   •   ${d} daily upkeep", .{ s.cost, d.settings.dino_upkeep });
+            detail = try print(&hint, "{s}   •   Group of {d}–{d}", .{ if (s.diet == .herbivore) @as(Text, "Herbivore") else "Carnivore", s.social[0], s.social[1] });
+        } else {
+            const b = &d.buildings[t.choices[i]];
+            var upkeep: u64 = b.upkeep;
+            if (choice.second) upkeep = d.settings.second_entrance_upkeep;
+            if (b.kind == .dome) {
+                if (d.buildingById("dome_entrance")) |door| upkeep += door.upkeep;
+            }
+            const cost = if (choice.isGate(t, d)) if (choice.second) d.settings.second_entrance_cost else 0 else economy.buildCost(d, &world.buildings, t.choices[i]);
+            const dims = @import("../game/buildings/building_site.zig").dimensions(b, if (i == t.index) t.turn else 0);
+            price = try print(&row, "${d}   •   ${d}/day   •   {d} × {d} cells", .{ cost, upkeep, dims[0], dims[1] });
+            detail = if (choice.second) "A second Welcome Center brings twice as many guests." else b.desc;
+        }
+    } else {
+        price = try landRate(data, i, info.editing.?, &row);
+        detail = terrain(i).hint;
+    }
+    var why: [180]u8 = undefined;
+    const problem = blocked(world, choice, tools, &why);
+    if (problem) |text| detail = text;
+    // A hover never covers a different row of the flyout.
+    try c.box(x, y, 336, 111, 8, ochre);
+    try c.box(x + 1, y + 1, 334, 109, 7, paper);
+    try c.picture(x + 6, y + 10, 90, it.icon);
+    var short: [136]u8 = undefined;
+    try c.title(x + 101, y + 10, fit(&short, it.name, 226, 14, .heading), 14, teal);
+    try c.centered(x + 97, y + 35, 236, price, 9.5, ink);
+    var rest = detail;
+    for (0..3) |line| {
+        if (rest.len == 0) break;
+        const shown = fit(&short, rest, 221, 9.5, .body);
+        var n = rest.len;
+        if (shown.ptr != rest.ptr and line != 2) n = std.mem.findScalarLast(u8, shown, ' ') orelse (shown.len -| 3);
+        try c.text(x + 101, y + 53 + 17 * @as(f32, @floatFromInt(line)), if (line == 2) shown else rest[0..n], 9.5, if (problem != null) madder else ink);
+        rest = std.mem.trimStart(u8, rest[n..], " ");
+    }
+}
+
+fn blocked(world: anytype, choice: Choice, tools: ?*const Tools, buf: []u8) ?Text {
+    const data = if (world.catalog) |*cat| cat.data() else return null;
+    const kind = choice.index;
+    if (choice.kind == .egg) {
+        if (world.buildings.waiting[kind] > 0) return null;
+        _ = @import("../game/buildings/construction.zig").incubator(world, data.species[kind].id) catch |err| return @import("management/development.zig").reason(err);
+        return null;
+    }
+    const id = if (choice.kind == .land) (if (brushes[kind].tool == .bridge_track) @as(Text, "track") else @tagName(brushes[kind].tool)) else data.buildings[tools.?.choices[kind]].id;
+    if (world.research) |*state| {
+        if (state.required(data, id)) |tech| return print(buf, "Develop {s} in Engineering first.", .{data.tech[tech].name}) catch "Engineering required";
+    }
+    if (choice.kind == .building) {
+        const build = @import("../game/buildings/construction.zig");
+        const index = tools.?.choices[kind];
+        if (data.buildings[index].kind == .entrance) {
+            const gates = world.buildings.count(data, .entrance, records.never);
+            if (choice.second and gates == 0) return "Build the main entrance first.";
+            if (gates > @as(usize, @intFromBool(choice.second))) return "Move this entrance to a new site.";
+        }
+        build.available(world, index) catch |err| {
+            if (err == error.InsufficientFunds and data.buildings[index].kind == .dome and world.buildings.count(data, .dome, records.never) != 0) {
+                const door = records.typeIndex(data, "dome_entrance") catch return @import("management/development.zig").reason(err);
+                build.available(world, door) catch |why| return @import("management/development.zig").reason(why);
+                return null;
+            }
+            return @import("management/development.zig").reason(err);
+        };
+    }
+    return null;
+}
+
+fn message(info: anytype, buf: []u8) !Text {
+    const sel = info.editing.?;
+    switch (sel.feedback) {
+        .rejected => |reason| {
+            if (sel.brush.extra == .bulldoze and std.mem.eql(u8, reason, "NoChange"))
+                return "Nothing cleared. Dragging leaves buildings intact.";
+            var n: usize = 0;
+            for (reason) |ch| {
+                if (n + 2 > buf.len) break;
+                if (n > 0 and std.ascii.isUpper(ch)) {
+                    buf[n] = ' ';
+                    n += 1;
+                }
+                buf[n] = if (n == 0) ch else std.ascii.toLower(ch);
+                n += 1;
+            }
+            return buf[0..n];
+        },
+        .applied => {
+            if (info.building) |p| {
+                if (p.due) |due| {
+                    if (due > info.tick) return print(buf, "{s}   •   {d} s remaining", .{ if (p.mode == .hatch) @as(Text, "Incubating") else "Building", (due - info.tick + 14) / 15 });
+                }
+            }
+            return "Applied";
+        },
+        .ready => {},
+    }
+    if (info.building) |p| return switch (p.mode) {
+        .door => "Right-click beside a path to place the dome entrance first.",
+        .hatch => "Right-click clear ground in an exhibit.",
+        .move => "Right-click the new site to move here.",
+        .demolish => "Confirm removal of the marked building.",
+        .build => if (p.existing != null) "Right-click this dome to add the entrance." else if (p.door != null) "Place the dome or click one within 30 tiles." else if (p.garden) "Right-click to build. Wheel changes garden size." else if (p.themed) "Right-click to build. Wheel changes style. Ctrl + wheel zooms." else "Right-click to build. The arrow marks the front.",
+    };
+    if (sel.plants) |*p| return print(buf, "{d} {s} marked. Hold to plant. Wheel changes size.", .{ p.count, if (p.count == 1) @as(Text, "tree") else "trees" });
+    if (sel.round) |st| return if (st.mode == .level) try print(buf, "Hold to flatten to {d:.2} m. Wheel changes size.", .{st.target}) else if (st.mode == .pond) "Hold right to dig until you see water. Wheel changes size." else "Hold right to paint. Wheel changes size.";
+    if (sel.route) |r| {
+        const length = @max(r.x, r.to_x) - @min(r.x, r.to_x) + @max(r.z, r.to_z) - @min(r.z, r.to_z) + 1;
+        return print(buf, "{s}   •   {d} long, {d} wide", .{ if (r.x != r.to_x and r.z != r.to_z) @as(Text, "Corner") else "Straight", length, r.width });
+    }
+    if (sel.brush.extra == .bulldoze and sel.removal == null) return if (sel.settings.area > 1 or sel.drag != null)
+        "Clear the area and leave buildings intact."
+    else
+        "Right-click a fence or lot. Drag to clear around buildings.";
+    if (sel.drag) |a| {
+        if (sel.brush.edge) return print(buf, "Release to apply   •   {d} sections", .{a.length});
+        return print(buf, "Release to apply   •   {d} × {d} cells", .{ a.width, a.depth });
+    }
+    switch (sel.brush.tool) {
+        .rock => return "Right-drag to place rocks. Wheel changes size.",
+        .gate => return if (sel.lifting()) "Right-click to lift the gate and keep the fence." else "Right-click a fence to add a two-panel gate.",
+        .bollard => return if (sel.lifting()) "Right-drag to lift bollards." else "Right-drag to restrict paths to staff.",
+        .path, .road, .track => return "Right-drag to build. Routes run east–west first.",
+        else => {},
+    }
+    if (sel.draggable()) return if (sel.brush.sizing() == .area)
+        "Right-click to apply or right-drag a rectangle."
+    else
+        "Right-click to apply or right-drag a line.";
+    return if (sel.brush.edge) "Switch axes to align. Right-click to apply." else "Right-click the ground to apply.";
+}
+
+pub const Group = enum { inspect, terrain, paths, roads, amenities, attractions, operations, staff, bulldoze, hatch };
+pub const Choice = struct {
+    kind: enum { land, building, egg },
+    index: usize,
+    second: bool = false,
+
+    pub fn isGate(self: Choice, tools: *const Tools, data: *const Data) bool {
+        return self.kind == .building and data.buildings[tools.choices[self.index]].kind == .entrance;
+    }
+
+    fn itemFor(self: Choice, data: ?*const Data, tools: ?*const Tools, buf: *[72]u8) !Item {
+        var it = try item(data, if (self.kind == .land) null else tools, self.index, buf);
+        if (self.kind == .building and self.isGate(tools.?, data.?))
+            it.name = if (self.second) "Second Entrance" else "Park Entrance";
+        return it;
+    }
+
+    pub fn locked(self: Choice, world: anytype, tools: ?*const Tools) bool {
+        if (self.second and world.buildings.count(world.catalog.?.data(), .entrance, records.never) == 0) return true;
+        if (world.research) |*state| {
+            const data = world.catalog.?.data();
+            const id = switch (self.kind) {
+                .land => @tagName(brushes[self.index].tool),
+                .building => data.buildings[tools.?.choices[self.index]].id,
+                .egg => return false,
+            };
+            if (state.required(data, id) != null) return true;
+        }
+        return false;
+    }
+
+    pub fn group(self: Choice, data: ?*const Data, tools: ?*const Tools) Group {
+        return switch (self.kind) {
+            .egg => .hatch,
+            .land => if (brushes[self.index].extra == .grass) .terrain else switch (brushes[self.index].tool) {
+                .path, .bridge_foot, .bollard, .fence, .high_fence, .gate, .open_gate, .close_gate => .paths,
+                .road, .bridge_road => .roads,
+                .track, .bridge_track => .attractions,
+                .remove_road, .remove_path, .remove_track, .clear, .remove_fence, .remove_bollard, .remove_bridge, .ungate => .bulldoze,
+                else => .terrain,
+            },
+            .building => switch (data.?.buildings[tools.?.choices[self.index]].kind) {
+                .shop, .rest, .play, .decor, .shelter, .resort => .amenities,
+                .viewing, .tower, .dome, .attraction, .tour, .lookout => .attractions,
+                .bus_stop, .bus_depot => .roads,
+                .ranger, .cleaning, .maintenance, .landscaping, .guest_services, .security, .clinic, .helipad, .lodge => .staff,
+                else => .operations,
+            },
+        };
+    }
+};
+
+pub fn current(sel: ?edit.Selection, tools: ?*const Tools) ?Choice {
+    const selection = sel orelse return null;
+    if (tools) |t| return if (t.mode == .hatch) .{ .kind = .egg, .index = t.species } else .{ .kind = .building, .index = t.index, .second = t.second };
+    for (brushes, 0..) |b, i| if (b.tool == selection.brush.tool and b.extra == selection.brush.extra) return .{ .kind = .land, .index = i };
+    unreachable;
+}
+
+pub fn extraChoice(extra: edit.Extra) Choice {
+    for (brushes, 0..) |b, i| if (b.extra == extra) return .{ .kind = .land, .index = i };
+    unreachable;
+}
+pub fn findTool(tool: @TypeOf(brushes[0].tool)) Choice {
+    for (brushes, 0..) |b, i| if (b.tool == tool and b.extra == .regular) return .{ .kind = .land, .index = i };
+    unreachable;
+}
+pub const List = struct {
+    items: [brushes.len + 513]Choice = undefined,
+    len: usize = 0,
+
+    fn append(self: *List, item_choice: Choice) void {
+        self.items[self.len] = item_choice;
+        self.len += 1;
+    }
+
+    pub fn collect(self: *List, data: ?*const Data, tools: ?*const Tools, group: Group) void {
+        self.len = 0;
+        if (group == .hatch) {
+            for (0..data.?.species.len) |i| self.append(.{ .kind = .egg, .index = i });
+            return;
+        }
+        const order = [_]@TypeOf(brushes[0].tool){ .raise, .lower, .level, .tree, .giant_tree, .rock, .path, .bollard, .fence, .high_fence, .gate, .road, .track };
+        if (group != .attractions) self.land(&order, group);
+        if (tools) |t| {
+            // Startup shortcuts have their own order. The flyouts follow
+            // the building catalog as in Hud._make_categories.
+            var indices: [512]?u16 = @splat(null);
+            for (t.choices[0..t.count], 0..) |kind, i| indices[kind] = @intCast(i);
+            var has_entrance = false;
+            for (indices[0..data.?.buildings.len]) |idx| {
+                const i = idx orelse continue;
+                const choice = Choice{ .kind = .building, .index = i };
+                if (choice.group(data, t) != group) continue;
+                self.append(choice);
+                if (!has_entrance and choice.isGate(t, data.?)) {
+                    self.append(.{ .kind = .building, .index = i, .second = true });
+                    has_entrance = true;
+                }
+            }
+        }
+        if (group == .attractions) self.land(&order, group);
+    }
+
+    fn land(self: *List, order: []const @TypeOf(brushes[0].tool), group: Group) void {
+        if (group == .bulldoze) self.append(extraChoice(.bulldoze));
+        for (order) |tool| {
+            for (brushes, 0..) |b, i| {
+                if (b.extra != .regular or b.tool != tool) continue;
+                if (group == .terrain and tool == .tree) {
+                    self.append(extraChoice(.pond));
+                    self.append(extraChoice(.grass));
+                }
+                const choice = Choice{ .kind = .land, .index = i };
+                if (choice.group(null, null) == group) self.append(choice);
+                break;
+            }
+        }
+    }
+};
+
+fn tabs(c: anytype, active: Group, can_build: bool) !void {
+    const names = [_]Text{ "Inspect", "Terrain", "Paths", "Roads", "Amenities", "Attractions", "Operations", "Staff", "Bulldoze" };
+    const widths = [_]f32{ 66, 65, 55, 55, 85, 91, 91, 50, 75 };
+    const scale = @min(1, (c.width - 364) / 666);
+    const w = 666 * scale;
+    const x = @floor((c.width - w) * 0.5);
+    const y = c.height - 57;
+    try c.plate(x, y, w, 47);
+    var left = x + 9 * scale;
+    for (names, widths, 0..) |name, width, i| {
+        const category: Group = @fromBackingInt(@intCast(i));
+        if (!can_build and (category == .amenities or category == .operations or category == .staff)) {
+            try c.centered(left, y + 18, width * scale, name, 11, 0x978c77);
+        } else try c.button(left, y + 8, width * scale, 31, name, .{ .category = category }, active == category);
+        left += (width + 3) * scale;
+    }
+}
+
+pub fn draw(c: anytype, info: anytype, world: anytype, tools: ?*const Tools) !void {
+    const data = if (world.catalog) |*cat| cat.data() else null;
+    const choice = current(info.editing, tools) orelse return tabs(c, .inspect, info.can_build);
+    const sel = info.editing.?;
+    const holding = tools != null and tools.?.selected != null;
+    const group = if (holding) .inspect else choice.group(data, tools);
+    try tabs(c, group, info.can_build);
+    const choices = if (data != null and tools == null and (group == .roads or group == .attractions)) Tools.init(data.?) else null;
+    const catalog = if (tools) |t| t else if (choices) |*t| t else null;
+    var list = List{};
+    if (!holding and !(tools != null and tools.?.release_only)) list.collect(data, catalog, group);
+    var top = c.height - 62;
+    if (list.len != 0) {
+        const room = @max(364, c.width - 520);
+        const max_rows: usize = @max(1, @as(usize, @intFromFloat(@max(0, c.height / 2 - 125) / (tile_h + 6))));
+        var widths: [brushes.len + 513]f32 = undefined;
+        var rows: [brushes.len + 513]usize = undefined;
+        var used: f32 = 0;
+        var row: usize = 0;
+        var widest: f32 = 0;
+        for (list.items[0..list.len], 0..) |entry, i| {
+            var id: [72]u8 = undefined;
+            const it = try entry.itemFor(data, catalog, &id);
+            const w = @min(room, @max(92, @ceil(c.bodyWidth(it.name, 9.25)) + 18));
+            if (used != 0 and used + w > room) {
+                row += 1;
+                used = 0;
+            }
+            widths[i] = w;
+            rows[i] = row;
+            used += w + 6;
+            widest = @max(widest, used - 6);
+        }
+        const visible = @min(row + 1, max_rows);
+        const width = (if (row == 0) widest else room) + 16 + @as(f32, if (row >= visible) 16 else 0);
+        const height = 10 + @as(f32, @floatFromInt(visible)) * (tile_h + 6);
+        const x = @floor((c.width - width) / 2);
+        top -= height;
+        try c.plate(x, top, width, height);
+        const first = if (row >= visible) try c.scrollbar(x + width - 20, top + 8, height - 16, visible, row + 1) else 0;
+        var left = x + 8;
+        var hover: ?usize = null;
+        var middle: f32 = 0;
+        for (list.items[0..list.len], 0..) |entry, i| {
+            if (rows[i] < first or rows[i] >= first + visible) continue;
+            if (i > 0 and rows[i] != rows[i - 1]) left = x + 8;
+            const y = top + 8 + @as(f32, @floatFromInt(rows[i] - first)) * (tile_h + 6);
+            var id: [72]u8 = undefined;
+            const it = try entry.itemFor(data, catalog, &id);
+            const cost = if (data) |d| switch (entry.kind) {
+                .land => landCost(d, entry.index, sel),
+                .building => if (entry.isGate(catalog.?, d)) if (entry.second) d.settings.second_entrance_cost else 0 else economy.buildCost(d, &world.buildings, catalog.?.choices[entry.index]),
+                .egg => if (world.buildings.waiting[entry.index] > 0) 0 else d.species[entry.index].cost,
+            } else 0;
+            const locked = entry.locked(world, catalog);
+            if (try tile(c, left, y, widths[i], entry, it, cost, std.meta.eql(entry, choice), locked)) {
+                hover = i;
+                middle = left + widths[i] / 2;
+            }
+            left += widths[i] + 6;
+        }
+        if (hover) |i| {
+            const entry = list.items[i];
+            try card(c, std.math.clamp(middle - 168, 10, c.width - 346), top - 117, world, if (entry.kind == .land) null else catalog, info, entry);
+            return;
+        }
+    }
+    var buf: [196]u8 = undefined;
+    const why = if (holding) null else blocked(world, choice, tools, &buf);
+    const preview = if (sel.feedback == .ready or sel.drag != null or sel.removal != null) info.estimate else null;
+    const problem = if (preview) |q| q.reason else null;
+    const removing = sel.removal != null or (info.building != null and info.building.?.mode == .demolish);
+    var hint: Text = why orelse if (problem) |err| @import("management/estimate.zig").reason(err, removing) else try message(info, &buf);
+    const warn = why != null or problem != null or sel.feedback == .rejected;
+    if (!warn) {
+        if (sel.removal) |target| hint = try target.hint(world, &buf);
+        if (choice.kind == .egg and world.buildings.waiting[choice.index] > 0) hint = "Right-click in a fenced exhibit to release this hatchling.";
+        if (preview != null) if (@import("../presentation/story_pact.zig").warning(world, info, tools)) |warning| {
+            hint = warning;
+        };
+    }
+    // One narrow hint, above the flyout, leaves the aim point clear.
+    var money: [80]u8 = undefined;
+    const price: Text = if (preview) |q| if (q.cost > 0) try q.caption(&money) else "" else "";
+    const name = if (info.building) |p| if (choice.isGate(tools.?, data.?) and !holding) (if (choice.second) @as(Text, "Second Entrance") else "Park Entrance") else p.name else "";
+    var line: [512]u8 = undefined;
+    const text = print(&line, "{s}{s}{s}{s}{s}", .{ name, if (name.len != 0) @as(Text, "  ") else "", price, if (price.len != 0) @as(Text, "  ") else "", hint }) catch hint;
+    const width = @min(c.width - 364, @ceil(c.bodyWidth(text, 9.5)) + 26);
+    const left = (c.width - width) / 2;
+    const y = top - 41;
+    try c.plate(left, y, width, 35);
+    try c.centered(left + 7, y + 12, width - 14, text, 9.5, if (warn or removing) madder else ink);
+    if (info.building) |p| if (p.mode == .demolish) {
+        try c.button((c.width - 136) / 2, y - 36, 136, 30, "Demolish", .apply, true);
+    };
+}

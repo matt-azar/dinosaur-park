@@ -50,13 +50,13 @@ jobs:
           set -euo pipefail
           src="$RUNNER_TEMP/independent"
           out="$RUNNER_TEMP/qualification"
-          engine/standalone.sh source "$src"
+          tools/standalone.sh source "$src"
           cd "$src"
           if [[ $TARGET == viewer ]]; then
-              engine/standalone.sh viewer "$out" --tests --software
+              tools/standalone.sh viewer "$out" --tests --software
           else
-              engine/standalone.sh headless "$out"
-              test ! -e "$out/source/engine/viewer/atlas.zig"
+              tools/standalone.sh headless "$out"
+              test ! -e "$out/source/src/viewer/atlas.zig"
           fi
-          engine/standalone.sh verify "$out"
+          tools/standalone.sh verify "$out"
           cat "$out/build.json"

@@ -25,5 +25,5 @@ jobs:
       - name: Run standalone tests
         run: |
           export PATH="$HOME/.local/bin:$PATH"
-          engine/standalone.sh version
-          tools/test/run_all.sh
+          tools/standalone.sh version
+          tests/run_all.sh

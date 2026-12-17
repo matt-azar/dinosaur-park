@@ -1,4 +1,4 @@
-"""Python reference for engine/src/game/advisers/questions.zig.
+"""Python reference for src/game/advisers/questions.zig.
 Keep the lookup and scoring rules in sync with the runtime.
 
     words      lower case, split on anything but letters and digits

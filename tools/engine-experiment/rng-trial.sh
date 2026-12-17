@@ -18,7 +18,10 @@ mkdir geo control observed
 git -C "$geo" archive "$candidate" src tools/compare.zig | tar -x -C geo
 paths=(engine)
 kernels=engine/src/kernels
-if git -C "$root" cat-file -e "$game:native/src/standalone.zig" 2>/dev/null; then
+if git -C "$root" cat-file -e "$game:src/main.zig" 2>/dev/null; then
+    paths=(src data build.zig build.zig.zon)
+    kernels=src/kernels
+elif git -C "$root" cat-file -e "$game:native/src/standalone.zig" 2>/dev/null; then
     paths+=(native/src)
     kernels=native/src
 fi
@@ -39,7 +42,11 @@ done
 build() {
     local name=$1
     shift
-    zig build-exe -OReleaseSafe --dep park -Mroot="$name/engine/main.zig" "$@" -femit-bin="$name/park"
+    local args=(-Mroot="$name/engine/main.zig")
+    if [[ -f $name/src/main.zig ]]; then
+        args=(--dep content -Mroot="$name/src/main.zig" -OReleaseSafe -Mcontent="$name/data/root.zig" -OReleaseSafe)
+    fi
+    zig build-exe -OReleaseSafe --dep park "${args[@]}" "$@" -femit-bin="$name/park"
 }
 build control -Mpark=control/"$kernels"/standalone.zig &
 pid=$!
@@ -54,7 +61,9 @@ for name in control observed; do
         mode=()
         if ./park --help | grep -Fq -- '--mode park|sandbox'; then mode=(--mode sandbox); fi
         ./park new 12345 128 "${mode[@]}" --save island >seed
-        ./park commands island engine/examples/operations.json 3320 --threads 4 --save staffed >opening
+        plan=engine/examples/operations.json
+        if [[ -f data/examples/operations.json ]]; then plan=data/examples/operations.json; fi
+        ./park commands island "$plan" 3320 --threads 4 --save staffed >opening
         ./park events staffed 169480 --threads 4 --save year >events
         ./park verify year >verified
     )

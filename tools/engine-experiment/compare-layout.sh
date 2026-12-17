@@ -10,7 +10,9 @@ work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 mkdir "$work/game" "$work/geo"
 paths=(engine)
-if git -C "$root" cat-file -e "$game:native/src/standalone.zig" 2>/dev/null; then
+if git -C "$root" cat-file -e "$game:src/main.zig" 2>/dev/null; then
+    paths=(src data build.zig build.zig.zon)
+elif git -C "$root" cat-file -e "$game:native/src/standalone.zig" 2>/dev/null; then
     paths+=(native/src)
 fi
 git -C "$root" archive "$game" -- "${paths[@]}" | tar -x -C "$work/game"
@@ -60,6 +62,19 @@ code = code.replace('-Mroot={root}/engine/park_gates.zig', '-Mroot={root}/engine
 code = code.replace('"engine/park_gates.zig"', '"engine/src/world/park_gates.zig"')
 code = code.replace('        gate_source =', '''        (root / "engine/check_gate.zig").write_text('test { _ = @import("src/world/park_gates.zig"); }')
         gate_source =''')
+if (driver.parents[2] / "game/src/main.zig").is_file():
+    code = code.replace('for folder in ("engine", "native/src"):', 'for folder in ("src", "data"):')
+    code = code.replace('engine = root / "engine"', 'engine = root / "src"')
+    code = code.replace('engine / "src/', 'engine / "').replace('engine / f"src/', 'engine / f"')
+    code = code.replace("native/src", "src/kernels")
+    code = code.replace("engine/data/", "data/").replace("engine/examples/", "data/examples/")
+    code = code.replace("engine/src/world/", "src/world/").replace("engine/check_gate.zig", "src/check_gate.zig")
+    code = code.replace('@import("src/world/', '@import("world/')
+    code = code.replace('f"-Mroot={root}/engine/main.zig", "-OReleaseSafe"',
+                        '"--dep", "content", f"-Mroot={root}/src/main.zig", "-OReleaseSafe", f"-Mcontent={root}/data/root.zig", "-OReleaseSafe"')
+    code = code.replace('f"-Mroot={root}/src/check_gate.zig",',
+                        '"--dep", "content", f"-Mroot={root}/src/check_gate.zig", f"-Mcontent={root}/data/root.zig",')
+    assert "engine/main.zig" not in code
 driver.write_text(code)
 PY
 python3 -B "$work/geo/tools/standalone.py" "$work/game"

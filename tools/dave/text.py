@@ -1,4 +1,4 @@
-"""Keep tokenization in sync with engine/src/game/advisers/questions.zig."""
+"""Keep tokenization in sync with src/game/advisers/questions.zig."""
 import re
 
 _SPLIT = re.compile(r"[^a-z0-9]+")

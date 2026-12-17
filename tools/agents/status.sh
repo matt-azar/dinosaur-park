@@ -94,7 +94,7 @@ BACKLOG = "docs/handoffs/assignments.md"
 
 
 def paths(fields):
-    # One brace group per path, e.g. engine/src/ui/{hud,map}.zig. Never
+    # One brace group per path, e.g. src/ui/{hud,map}.zig. Never
     # evaluate Markdown as shell input or look up files in the checkout.
     for path in re.findall(r"`([^`]+)`", fields):
         group = re.fullmatch(r"([^{}]*)\{([^{}]+)\}([^{}]*)", path)

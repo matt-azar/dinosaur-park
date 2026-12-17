@@ -17,8 +17,8 @@ State: claimed 2026-12-15 · Codex@mjapc
 """
 ACTIVE = """## Claimed
 
-- 2026-12-15 · Codex@mjapc · pool-4 UI · `engine/src/ui/hud.zig` · `docs/handoffs/ui.md`
-- 2026-12-15 · Grok Build@dellpc · Other work · `engine/src/ui/{menu,map}.zig` · `docs/handoffs/other.md`
+- 2026-12-15 · Codex@mjapc · pool-4 UI · `src/ui/hud.zig` · `docs/handoffs/ui.md`
+- 2026-12-15 · Grok Build@dellpc · Other work · `src/ui/{menu,map}.zig` · `docs/handoffs/other.md`
 """
 
 
@@ -62,11 +62,11 @@ class ClaimChecks(unittest.TestCase):
         self.check(0)
 
     def test_staged_overlap(self):
-        for path in ("engine/src/ui/hud.zig", "engine/src/ui/{menu,hud}.zig"):
+        for path in ("src/ui/hud.zig", "src/ui/{menu,hud}.zig"):
             with self.subTest(path=path):
-                self.stage(ACTIVE.replace("engine/src/ui/{menu,map}.zig", path))
+                self.stage(ACTIVE.replace("src/ui/{menu,map}.zig", path))
                 (self.docs / "ACTIVE.md").write_text(ACTIVE)
-                self.assertIn("engine/src/ui/hud.zig", self.check(1))
+                self.assertIn("src/ui/hud.zig", self.check(1))
 
     def test_owner_or_state_mismatch(self):
         for state in ("open", "claimed 2026-12-15 · Codex@cloud-abcd"):
@@ -75,11 +75,11 @@ class ClaimChecks(unittest.TestCase):
                 self.assertIn("pool-4", self.check(1))
 
     def test_folder_covers_child_in_either_order(self):
-        for active in (ACTIVE.replace("engine/src/ui/hud.zig", "engine/src/ui/"),
-                       ACTIVE.replace("engine/src/ui/{menu,map}.zig", "engine/src/ui")):
+        for active in (ACTIVE.replace("src/ui/hud.zig", "src/ui/"),
+                       ACTIVE.replace("src/ui/{menu,map}.zig", "src/ui")):
             self.stage(active)
-            self.assertIn("engine/src/ui/", self.check(1))
-        self.stage(ACTIVE.replace("engine/src/ui/hud.zig", "engine/src/u/"))
+            self.assertIn("src/ui/", self.check(1))
+        self.stage(ACTIVE.replace("src/ui/hud.zig", "src/u/"))
         self.check(0)
 
     def test_duplicate_or_missing_claim(self):
@@ -125,7 +125,7 @@ class ClaimChecks(unittest.TestCase):
         self.stage(ACTIVE.replace("menu", "hud"))
         self.commit()
         self.stage()
-        self.assertIn("engine/src/ui/hud.zig", self.check(0, "--once"))
+        self.assertIn("src/ui/hud.zig", self.check(0, "--once"))
 
     def test_unclaimed_state_keeps_an_agent(self):
         for state in ("open", "waiting on item-5"):

@@ -79,8 +79,8 @@ fi
 [[ $(zig version) == "$ZIG_VERSION" ]]
 [[ -e "$HOME/.local/bin/dinopark" ]] || ln -sf "$ROOT/play" "$HOME/.local/bin/dinopark"
 say "Checking the standalone catalog and Zig compiler"
-python3 -B engine/data/export.py --check
-(cd engine && zig build test-core --cache-dir "$CACHE/core-cache")
+python3 -B data/export.py --check
+(zig build test-core --cache-dir "$CACHE/core-cache")
 # --- meshoptimizer ----------------------------------------------------------
 if [ $MESHOPT = 1 ]; then
 	lib=$CACHE/libmeshoptimizer-$MESHOPT_COMMIT.so

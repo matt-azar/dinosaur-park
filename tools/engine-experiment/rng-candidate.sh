@@ -19,7 +19,10 @@ export ZIG_GLOBAL_CACHE_DIR=$PWD/cache/zig
 printf 'game=%s\ngeonomos=%s\nzig=%s\n' "$game" "$candidate" "$(zig version)" | tee versions
 paths=(engine)
 kernels=engine/src/kernels
-if git -C "$root" cat-file -e "$game:native/src/standalone.zig" 2>/dev/null; then
+if git -C "$root" cat-file -e "$game:src/main.zig" 2>/dev/null; then
+    paths=(src data build.zig build.zig.zon)
+    kernels=src/kernels
+elif git -C "$root" cat-file -e "$game:native/src/standalone.zig" 2>/dev/null; then
     paths+=(native/src)
     kernels=native/src
 fi
@@ -34,11 +37,20 @@ for file in candidate/"$kernels"/{standalone,world,animals}.zig; do
 done
 # Expose the public Geonomos module only to the park module of each
 # disposable host. Keep the game's existing "park" interface.
-sed -i '/const park = b.createModule/i\    const geo = b.createModule(.{ .root_source_file = b.path("../../geonomos/src/root.zig"), .target = target, .optimize = optimize });' candidate/engine/build.zig
-sed -i '/root_source_file = .*standalone[.]zig/a\        .imports = \&.{.{ .name = "geonomos", .module = geo }},' candidate/engine/build.zig
-grep -q 'module = geo' candidate/engine/build.zig
+pkg=engine
+sdk_dir=engine/viewer
+geo_path=../../geonomos/src/root.zig
+if [[ -f candidate/build.zig ]]; then
+    pkg=.
+    sdk_dir=src/viewer
+    geo_path=../geonomos/src/root.zig
+fi
+export pkg
+sed -i '/const park = b.createModule/i\    const geo = b.createModule(.{ .root_source_file = b.path("'"$geo_path"'"), .target = target, .optimize = optimize });' "candidate/$pkg/build.zig"
+sed -i '/root_source_file = .*standalone[.]zig/a\        .imports = \&.{.{ .name = "geonomos", .module = geo }},' "candidate/$pkg/build.zig"
+grep -q 'module = geo' "candidate/$pkg/build.zig"
 for name in control candidate; do
-    sdk=$("$name/engine/viewer/setup.sh")
-    (cd "$name/engine"; zig build install viewer -Doptimize=ReleaseSafe -Dviewer-sdk="$sdk")
+    sdk=$("$name/$sdk_dir/setup.sh")
+    (cd "$name/$pkg"; zig build install viewer -Doptimize=ReleaseSafe -Dviewer-sdk="$sdk")
 done
 bash "$here/rng-candidate-standalone.sh" | tee compare.log

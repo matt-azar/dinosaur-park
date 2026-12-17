@@ -14,7 +14,7 @@
 # The player's own choice wins: nothing is set when DRI_PRIME or one of
 # NVIDIA's variables is already set (to anything), or with
 # DINOPARK_GPU=integrated. DINOPARK_GPU=report gives the reason when a card is
-# there and not used. DINOPARK_SYSROOT is for tools/test/play_gpu_test.sh (a
+# there and not used. DINOPARK_SYSROOT is for tests/play_gpu_test.sh (a
 # made-up /sys and /usr to look in). See "Hybrid graphics" in
 # docs/concepts/performance.md.
 gpu_choice="the system's default graphics"

@@ -1,0 +1,130 @@
+//! One shared, baked atlas for the HUD. Sizes are in capital heights.
+//! Both measurement and drawing use the same fractional pen positions.
+const std = @import("std");
+const geo = @import("../presentation/rendering/mesh.zig");
+const atlas = @import("../viewer/atlas.zig");
+const pairs = @embedFile("../viewer/atlas.kern");
+const count = 95 + 96 + atlas.extra.len;
+pub const Face = enum { sans, serif, body, heading };
+
+fn index(c: u21) usize {
+    if (c >= 32 and c <= 126) return c - 32;
+    if (c >= 160 and c <= 255) return 95 + c - 160;
+    for (atlas.extra, 191..) |code, i| if (c == code) return i;
+    return '?' - 32;
+}
+
+pub fn advance(c: u8) f32 {
+    return atlas.glyphs[index(c)][6] * (14.0 / 64.0 / atlas.caps[0]);
+}
+
+pub fn width(s: []const u8) f32 {
+    return measure(s, 14, .sans);
+}
+
+const Run = struct {
+    text: []const u8,
+    face: usize,
+    scale: f32,
+    prev: usize = count,
+    pen: f32 = 0,
+
+    fn init(text: []const u8, size: f32, face: Face) Run {
+        const f = @backingInt(face);
+        return .{ .text = text, .face = f, .scale = size / atlas.caps[f] };
+    }
+
+    fn next(self: *Run) ?struct { offset: f32, glyph: [7]f32 } {
+        if (self.text.len == 0) return null;
+        const n = @min(self.text.len, std.unicode.utf8ByteSequenceLength(self.text[0]) catch 1);
+        const i = index(std.unicode.utf8Decode(self.text[0..n]) catch '?');
+        self.text = self.text[n..];
+        if (i < 95 and self.prev < 95) {
+            const k: i8 = @bitCast(pairs[(self.face * 95 + self.prev) * 95 + i]);
+            self.pen += @as(f32, @floatFromInt(k)) / 16;
+        }
+        const offset = self.pen;
+        const glyph = atlas.glyphs[self.face * count + i];
+        self.pen += glyph[6] / 64;
+        self.prev = i;
+        return .{ .offset = offset, .glyph = glyph };
+    }
+};
+
+pub fn measure(text: []const u8, size: f32, face: Face) f32 {
+    var run = Run.init(text, size, face);
+    while (run.next()) |_| {}
+    return run.pen * run.scale;
+}
+
+// Put the desktop artwork beside the live map below the museum icons.
+pub const map_y = atlas.height + 8;
+pub const max_cells = 1024;
+pub const texture_height = map_y + max_cells;
+pub const office_x = max_cells;
+pub const office_y = map_y + 8;
+pub const cards_y = office_y + 64 + 8;
+pub const ranks_y = cards_y + 128 + 8;
+pub const pinball_y = ranks_y + 64 + 8;
+pub const office_h = pinball_y + 728 - office_y;
+
+comptime {
+    if (office_x + 1024 > atlas.width or office_y + office_h > texture_height) @compileError("Office art no longer fits beside the map");
+}
+pub fn quad(mesh: *geo.Mesh, w: f32, h: f32, screen: [4]f32, tex: [4]f32, rgb: u32) !void {
+    var rgba = geo.color(rgb);
+    rgba[3] = -1;
+    const verts = try mesh.vertices.addManyAsArray(mesh.allocator, 6);
+    for (verts, [_]f32{ 0, 1, 1, 0, 1, 0 }, [_]f32{ 0, 0, 1, 0, 1, 1 }) |*v, dx, dy| {
+        v.* = .{
+            .pos = .{ 2 * (screen[0] + dx * screen[2]) / w - 1, 1 - 2 * (screen[1] + dy * screen[3]) / h, 0 },
+            .normal = .{ (tex[0] + dx * tex[2]) / atlas.width, (tex[1] + dy * tex[3]) / texture_height, 1 },
+            .color = rgba,
+        };
+    }
+}
+
+pub fn draw(mesh: *geo.Mesh, w: f32, h: f32, x: f32, y: f32, text: []const u8, rgb: u32, size: f32, face: Face) !void {
+    var run = Run.init(text, size, face);
+    while (run.next()) |item| {
+        const g = item.glyph;
+        if (g[2] == 0 or g[3] == 0) continue;
+        // Include the ink's filtered fringe when the outline and pixel
+        // boundaries fall at different positions.
+        const tx = [4]f32{ g[0] - 2, g[1] - 2, g[2] + 4, g[3] + 4 };
+        try quad(mesh, w, h, .{ x + (item.offset + g[4] - 2) * run.scale, y + size + (g[5] - 2) * run.scale, tx[2] * run.scale, tx[3] * run.scale }, tx, rgb);
+    }
+}
+
+pub fn picture(mesh: *geo.Mesh, w: f32, h: f32, x: f32, y: f32, side: f32, id: []const u8) !void {
+    return symbol(mesh, w, h, x, y, side, id, 0xffffff);
+}
+
+pub fn symbol(mesh: *geo.Mesh, w: f32, h: f32, x: f32, y: f32, side: f32, id: []const u8, rgb: u32) !void {
+    const pitch = atlas.side + 2 * atlas.gap;
+    const columns = atlas.width / pitch;
+    for (atlas.icons, 0..) |name, i| {
+        if (std.mem.eql(u8, name, id)) {
+            const u: f32 = @floatFromInt(atlas.gap + i % columns * pitch);
+            const v: f32 = @floatFromInt(atlas.row + i / columns * pitch);
+            return quad(mesh, w, h, .{ x, y, side, side }, .{ u, v, atlas.side, atlas.side }, rgb);
+        }
+    }
+}
+
+test "HUD faces, kerning, clear spaces and named artwork" {
+    const t = std.testing;
+    try t.expectEqual(width("1111"), width("8888"));
+    try t.expect(width("A") + width("V") > width("AV"));
+    try t.expect(width(" ") > 0);
+    var mesh = geo.Mesh.init(t.allocator);
+    defer mesh.deinit();
+    try draw(&mesh, 640, 480, 8, 8, "É …", 0xffffff, 18, .serif);
+    try picture(&mesh, 640, 480, 42, 8, 32, "dave");
+    try picture(&mesh, 640, 480, 42, 8, 32, "unknown");
+    try t.expectEqual(@as(usize, 18), mesh.vertices.items.len);
+    for (mesh.vertices.items) |v| {
+        try t.expect(v.normal[2] == 1);
+        for (v.normal[0..2]) |uv| try t.expect(uv >= 0 and uv <= 1);
+    }
+}

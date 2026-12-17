@@ -333,8 +333,8 @@ def build(run, name, stage, rig=None):
             bind = run.py + ["tools/rigging/rig.py", fitted.parent, "assets/models", key]
             print(f"- Check the landmarks for {key} in rig.py, then run from the project root:\n"
                   f"  {shlex.join(map(str, bind))}\n"
-                  "  python3 engine/data/models.py rebuild\n"
-                  "  engine/models.sh --check")
+                  "  python3 data/models.py rebuild\n"
+                  "  tools/models.sh --check")
     elif k != "human":
         if clean and "clean" in selected and run.want("clean", current and record.get("cleaned")):
             run.sh(run.py + [HERE / "clean.py", name, "--force"], "clean.py")

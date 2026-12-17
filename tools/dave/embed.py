@@ -46,7 +46,7 @@ def game_words() -> list[str]:
                 collect(item)
 
     root = Path(ROOT)
-    for path in [root / "engine/data/game.json", *sorted((root / "assets/staff").glob("*.json"))]:
+    for path in [root / "data/game.json", *sorted((root / "assets/staff").glob("*.json"))]:
         collect(json.loads(path.read_text(encoding="utf-8")))
     return out
 

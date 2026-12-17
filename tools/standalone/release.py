@@ -16,11 +16,11 @@ from build_version import label
 ROOT = Path(__file__).resolve().parents[2]
 ZIG = "0.17.1"
 GENERATED = (
-    "engine/data/game.json", "engine/data/rules.zig", "engine/data/roof_heights.zig",
-    "engine/data/targets.dpt", "engine/data/camp.dpz", "engine/data/outpost.dpz",
-    "engine/data/rooms.dpz", "engine/data/wildlife.dpz",
-    "engine/viewer/atlas.rgba", "engine/viewer/atlas.kern", "engine/viewer/atlas.zig",
-    "engine/viewer/office.rgba",
+    "data/game.json", "data/rules.zig", "data/roof_heights.zig",
+    "data/targets.dpt", "data/camp.dpz", "data/outpost.dpz",
+    "data/rooms.dpz", "data/wildlife.dpz",
+    "src/viewer/atlas.rgba", "src/viewer/atlas.kern", "src/viewer/atlas.zig",
+    "src/viewer/office.rgba",
 )
 ASSETS = {
     "dave": {"bin", "md"}, "fonts": {"ttf", "txt"}, "icons/build": {"png"},
@@ -29,7 +29,8 @@ ASSETS = {
     "speech": {"ogg", "json"}, "staff": {"json"},
     "standalone": {"glb", "png", "svg", "md", "json"},
 }
-PREFIXES = ("engine", "tools/standalone", "tools/desktop/pick_gpu.sh",
+CODE = ("src", "data", "tests", "tools/standalone", "tools/desktop", "tools/sound")
+PREFIXES = (*CODE, "build.zig", "build.zig.zon", "tools/*.sh",
             *(f"assets/{name}" for name in ASSETS))
 SOURCE_EXT = frozenset("""zig sh py h html mjs md vert frag glsl svg json csv txt land""".split())
 CHANNELS = ("linux", "windows", "macos", "web")
@@ -39,13 +40,14 @@ def source_file(name):
     path = PurePosixPath(name)
     if path.is_absolute() or ".." in path.parts or "\\" in name:
         raise ValueError(f"Unexpected source path {name}")
-    if name in GENERATED or name == "engine/scenarios/bake_summit.py":
+    if name in GENERATED or name == "data/scenarios/bake_summit.py":
         return False
     suffix = path.suffix[1:]
     if name.startswith("assets/"):
         return any(name.startswith(f"assets/{key}/") and suffix in exts for key, exts in ASSETS.items())
-    return name.startswith(("engine/", "tools/standalone/")) and suffix in SOURCE_EXT or name in (
-        "tools/desktop/pick_gpu.sh", "engine/sound/park_vorbis.c")
+    return name.startswith(tuple(d + "/" for d in CODE)) and suffix in SOURCE_EXT or name in (
+        "build.zig", "build.zig.zon", "tools/sound/park_vorbis.c") or name in (
+        "tools/standalone.sh", "tools/models.sh", "tools/run.sh", "tools/view.sh", "tools/standalone-starts.sh", "tools/web.sh", "tools/desktop.sh")
 
 
 def digest(path):
@@ -84,7 +86,7 @@ def export_source(src):
             proc.stdout.close()
         if proc.wait():
             raise ValueError("git archive could not read the declared sources")
-    if "engine/src/kernels/standalone.zig" not in files:
+    if "src/kernels/standalone.zig" not in files:
         raise ValueError("Missing park module root")
     report = {"commit": commit, "timestamp": int(timestamp), "version": label(commit, timestamp), "zig": ZIG, "files": files}
     write_json(src / "SOURCE.json", report)
@@ -182,7 +184,7 @@ def build(args, src, report):
     })
     (out / "tmp").mkdir()
     exe = out / "build/bin/park"
-    catalog = src / "engine/data"
+    catalog = src / "data"
     jobs = f"-j{args.jobs}"
 
     def run(*cmd, cwd=src, capture=False, target=None):
@@ -200,14 +202,14 @@ def build(args, src, report):
         run("uv", "run", "--script", "tools/standalone/art/hud.py")
     flags = [jobs, "-Doptimize=ReleaseSafe", "--prefix", out / "build", "--cache-dir",
              out / "build/cache", "--summary", "all"]
-    run("zig", "build", "install", *flags, cwd=src / "engine")
+    run("zig", "build", "install", *flags, cwd=src)
     env["PARK_EXE"] = str(exe)
     if args.tests:
-        run("zig", "build", "test", *flags, cwd=src / "engine")
+        run("zig", "build", "test", *flags, cwd=src)
     # The normal opening checks research, ticket revenue and deterministic
     # resumption from in-flight work at different worker counts.
     with (out / "opening.log").open("x") as log:
-        run("engine/park.sh", out / "opening", target=log)
+        run("tests/park.sh", out / "opening", target=log)
     saves = []
     for recipe in ("starter", "showcase"):
         save = out / f"{recipe}.save"
@@ -220,12 +222,12 @@ def build(args, src, report):
                out / "notices/credits.txt", out / "notices/LICENSES.txt"]
     models = out / "models.dp"
     if args.target != "headless":
-        run("engine/models.sh", models)
+        run("tools/models.sh", models)
         outputs.append(models)
     if args.target in ("viewer", "all"):
-        sdk = Path(run("engine/viewer/setup.sh", *(["--software"] if args.software else []),
+        sdk = Path(run("src/viewer/setup.sh", *(["--software"] if args.software else []),
                        capture=True).strip())
-        run("zig", "build", "viewer", f"-Dviewer-sdk={sdk}", *flags, cwd=src / "engine")
+        run("zig", "build", "viewer", f"-Dviewer-sdk={sdk}", *flags, cwd=src)
         view = exe.with_name("park-view")
         outputs.append(view)
         if args.software or args.play:
@@ -238,7 +240,7 @@ def build(args, src, report):
     for platform in targets:
         web = platform == "web"
         channel = out / "packages" / platform
-        driver = "engine/web.sh" if web else "engine/desktop.sh"
+        driver = "tools/web.sh" if web else "tools/desktop.sh"
         run(driver, "build" if web else platform, "--models", models, "--notices", out / "notices",
             "--starter", saves[0], "--showcase", saves[1], "--jobs", str(args.jobs), "--output", channel,
             *(["--compact-audio"] if args.compact_audio and not web else []))

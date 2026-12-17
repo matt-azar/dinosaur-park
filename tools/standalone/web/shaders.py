@@ -4,7 +4,7 @@ from pathlib import Path
 import re
 import sys
 
-SOURCE = Path(__file__).resolve().parents[3] / "engine" / "viewer" / "shaders"
+SOURCE = Path(__file__).resolve().parents[3] / "src" / "viewer" / "shaders"
 
 # ES 3 has no storage buffers. Store each placement or palette texel as four
 # unmodified 32-bit words. Keeping the discriminant and joint number as

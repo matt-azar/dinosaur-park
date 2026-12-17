@@ -11,7 +11,7 @@ and the independent questions in holdout.py separate from tuning.
 
 A new kind of question: an entry here (a dozen patterns, said in as many
 different ways as you can think of), four or more NEW_TESTS, an answer
-in `engine/src/game/advisers/`, then run build.py.
+in `src/game/advisers/`, then run build.py.
 """
 import random
 import re
