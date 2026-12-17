@@ -465,7 +465,9 @@ fn illness(s: *Simulation) void {
         if (live == 0) continue;
         const d = b.kernel.dinoRow(i);
         const bits: u32 = @intFromFloat(d.dflags);
-        if (d.has(sp.DEAD | sp.CARRIED) or bits & an.DF.DF_SICK != 0) continue;
+        // Transport prevents a ranger visit until landing. The shipping
+        // illness roll still applies while a living animal is in transit.
+        if (d.has(sp.DEAD | sp.GONE) or bits & an.DF.DF_SICK != 0) continue;
         const w = &b.plans[i].wild;
         var rng = park.rng.at(park.world.get().seed, @intFromFloat(d.number), s.time.tick, 0x7369636b);
         if (rng.float() >= rate * (2 - w.genome) * (1.6 - w.comfort)) continue;

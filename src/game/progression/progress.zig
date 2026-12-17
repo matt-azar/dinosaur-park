@@ -61,6 +61,12 @@ pub const Measure = struct {
     }
 };
 
+// A finished entrance establishes the park in both the objective list and
+// the player's awards. Closing admissions temporarily doesn't undo it.
+pub fn hasEntrance(s: *const Simulation) bool {
+    return s.buildings.count(s.catalog.?.data(), .entrance, s.time.tick) > 0;
+}
+
 pub const Report = struct {
     alive: u32 = 0,
     species: u16 = 0,
@@ -68,14 +74,13 @@ pub const Report = struct {
 
     pub fn collect(s: *const Simulation) Report {
         var report = Report{};
-        const data = s.catalog.?.data();
         const herd = &s.population.?.herd;
         var seen: std.StaticBitSet(256) = .empty;
         for (herd.kernel.d_live, 0..) |live, i| {
-            if (live == 0 or herd.kernel.dinoRow(i).has(park.spatial.DEAD)) continue;
+            if (live == 0 or herd.kernel.dinoRow(i).has(park.spatial.DEAD | park.spatial.GONE)) continue;
             report.alive += 1;
             if (!@import("../visitors/exhibits.zig").onDisplay(s, i)) continue;
-            if (@import("../visitors/visitor_arrivals.zig").speciesIndex(data, herd.plans[i].growth)) |species| seen.set(species);
+            seen.set(herd.plans[i].wild.species);
         }
         report.species = @intCast(seen.count());
         if (s.research) |*r| report.developed = std.mem.indexOfScalar(bool, r.r.unlocked, true) != null;
@@ -85,7 +90,7 @@ pub const Report = struct {
     pub fn measure(self: Report, s: *const Simulation, g: Goal) Measure {
         const data = s.catalog.?.data();
         return switch (g) {
-            .open => .{ .value = if (s.buildings.count(data, .entrance, s.time.tick) > 0) 1 else 0 },
+            .open => .{ .value = if (hasEntrance(s)) 1 else 0 },
             .first_dino => .{ .value = @floatFromInt(self.alive) },
             .guests30, .guests100 => .{ .value = @floatFromInt(s.visits.count()), .target = if (g == .guests30) 30 else 100, .unit = "guests" },
             .expedition => .{ .value = if (s.research) |*r| @floatFromInt(r.r.completed) else 0 },

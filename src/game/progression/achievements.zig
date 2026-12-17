@@ -78,7 +78,7 @@ pub const State = struct {
         const data = s.catalog.?.data();
         const book = &s.economy.?;
         if (s.buildings.count(data, .hq, s.time.tick) != 0) self.mark(.hq, day);
-        if (s.buildings.open) {
+        if (@import("progress.zig").hasEntrance(s)) {
             self.mark(.open, day);
             if (book.day >= 30) self.mark(.day30, day);
             if (book.day >= 100) self.mark(.day100, day);
@@ -330,4 +330,40 @@ test "a park founder counts for the roster and later hatchlings of its species e
     profile.survey(&s, 20902);
     try t.expectEqual(20902, profile.earned(.edmontosaurus));
     try t.expectEqual(20901, profile.earned(.all_species));
+}
+
+test "a closed park earns the entrance and anniversary awards only after construction" {
+    const t = std.testing;
+    const buildings = @import("../buildings/building_records.zig");
+    const progress = @import("progress.zig");
+    var data = try @import("../../integration/catalog.zig").Catalog.defaults(t.allocator);
+    defer data.deinit();
+    defer park.world.shutdown();
+    const input = try @import("../../world/island.zig").createMode(t.allocator, &data, 12345, 128, .park);
+    defer t.allocator.free(input.bytes);
+    var s = try Sim.init(try @import("../../saves/format.zig").Capture.parse(input.bytes), t.allocator);
+    defer s.deinit();
+    const kind = try buildings.typeIndex(data.data(), "entrance");
+    _ = try s.buildings.add(s.allocator, data.data(), kind, .{ .x = 62, .z = 6 }, s.time.tick);
+    const ready = s.buildings.rows.items[0].ready;
+    var profile = State{};
+    s.time.tick = ready - 1;
+    s.economy.?.day = 29;
+    profile.survey(&s, 1000);
+    try t.expectEqual(0, profile.earned(.open));
+    try t.expect(!progress.Report.collect(&s).measure(&s, .open).met());
+    s.time.tick = ready;
+    profile.survey(&s, 1001);
+    try t.expect(progress.Report.collect(&s).measure(&s, .open).met());
+    try t.expectEqual(1001, profile.earned(.open));
+    try t.expectEqual(0, profile.earned(.day30));
+    s.economy.?.day = 30;
+    profile.survey(&s, 1002);
+    try t.expectEqual(1002, profile.earned(.day30));
+    try t.expectEqual(0, profile.earned(.day100));
+    s.economy.?.day = 100;
+    profile.survey(&s, 1072);
+    try t.expectEqual(1072, profile.earned(.day100));
+    try t.expectEqual(1001, profile.earned(.open));
+    try t.expect(!s.buildings.open);
 }
