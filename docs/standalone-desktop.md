@@ -67,6 +67,18 @@ flock "$HOME/.cache/dinopark-agents/gpu.lock" env -u WAYLAND_DISPLAY \
   engine/desktop.sh check "$work/packages/DinosaurPark-linux.zip" --play
 ```
 
+### Check the same park on another computer
+
+`engine/desktop.sh checker "$work/DinosaurPark-check.pyz"` creates a portable checker. Take that file, the target ZIP and its matching `.zip.sha256` to the test computer. This check needs Python 3.12 or newer and no checkout, compiler or build tools. On Windows use `py -3.12` in place of `python3`. Run the package for the machine you are testing.
+
+```sh
+python3 DinosaurPark-check.pyz DinosaurPark-linux.zip --play --report first
+py -3.12 DinosaurPark-check.pyz DinosaurPark-windows.zip --play --transfer first/resumed.save --report second
+python3 DinosaurPark-check.pyz DinosaurPark-macos.zip --play --transfer second/resumed.save --report third
+```
+
+Each report uses a fresh directory. Copy the preceding `resumed.save` to the next test host. The checker verifies its contents, works from a private copy, plays it for several frames, writes a new save and reopens it. In `report.json` compare each `input_sha256` with the previous `output_sha256`. The report also records OS, architecture, archive digest, window size and rendering checks. A Windows run under Wine uses `--wine` in place of `--play` and is labeled separately. Test Finder and Explorer launch and audible sound on their respective systems as well. Use the included starter for the first leg to avoid sharing personal parks.
+
 ## Installed data
 
 Keep the extracted files together. The application resolves resources relative to its executable and stores interactive settings and saves in SDL's user preference directory for `dinosaur-park-zig`. On Linux that is normally `$XDG_DATA_HOME/dinosaur-park-zig` or `~/.local/share/dinosaur-park-zig`. For isolated trials set `PARK_PROFILE` to a disposable writable directory. Resource overrides available to developers include `PARK_MODELS`, `PARK_ADVICE`, `PARK_STAFF`, `PARK_AUDIO`, `PARK_CREDITS`, `PARK_SHOWCASE` and `PARK_STARTER`. Keep these unset for installed-copy checks.

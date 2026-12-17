@@ -13,6 +13,8 @@ Codex@dellpc · December 17, 2026
 - `c24dd7c7` added the Windows GUI build, original game icon and PE checks. `7e12de0c` keeps slot and achievement writes serialized under Windows and Wine.
 - The universal app includes the bundled SDL framework, Metal sources, game icon, standalone notices and ad hoc signatures for both architectures.
 
+- `e852cfda` added a [portable checker](../standalone-desktop.md#check-the-same-park-on-another-computer) with a transferable checkpoint and a report. It accepts both clean and command-bearing native saves and checks the two bundled parks before extracting the package.
+
 ## Measured
 
 An initial Linux trial used a private SDL 3.4.22 built with Zig's glibc 2.31 target. Its highest imported glibc symbol was 2.30. A launch from another directory with a space in the installation path loaded 58 models and 44 textures, with zero model failures. The camera changed 282,753 pixels at 800 × 450. The isolated trial used a prepared model pack and two earlier Zig test saves.
@@ -22,6 +24,8 @@ The first Linux archive used independently rebuilt art (134 GLBs, 161 images), t
 The Windows package measured 625,891,559 bytes packed and 743,517,013 installed. A new Wine 11.23 prefix under Xvfb passed `check --wine` including resize, save, restart, the showcase and title tests. Both model counts, all reported motion pixel counts, the title save digest and the reserve save digest matched Linux.
 
 The universal Mac app measured 653,081,309 bytes packed and 778,060,000 installed. The two executable slices linked against SDL's universal framework and the system library. Checked that both binaries had ad hoc SHA-256 signatures, with matching code pages and resource seals in all four slices. No Apple development key, signing service or remote machine was used.
+
+The first portable transfer trial followed one staffed park across Linux, Windows under Wine and Linux. The input and output SHA-256 prefixes were `54ac1a0b39` → `a6a4969928` → `91d3924baf` → `8e8cf5c896`. The simulation advanced from tick 1100 to 1106, 1117 and 1128. Each leg received the exact previous output, rendered it after saving and passed independent CLI verification. The trial used the earlier two packages above.
 
 ## Choices made
 

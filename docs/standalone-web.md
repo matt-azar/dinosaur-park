@@ -55,6 +55,10 @@ Saves and settings live in this browser profile's IndexedDB for the current orig
 - Import validates the native checkpoint before creating a new local slot. Browser slots keep the same backup and integrity checks as desktop. The database and its `.dps` slot headers stay local.
 - The game warns when storage is blocked, full or changed by another tab. Export your park before reloading if you see that warning.
 
+### Edit a challenge
+
+Open **Developer tools → Details → Data**. Choose a [section](handoffs/engine-designs.md), click its text, press Ctrl+A and paste a JSON value up to 32 KiB. On a Mac use Command. Line breaks are preserved here. Other fields use one line. Choose **Apply** to check the edit, then **Save as new** to make a practice copy. **Copy text** copies one section. **Copy design** copies the full JSON document. These actions require clipboard access in the browser. Saved practice copies stay in this browser profile.
+
 ## Verify a trusted build
 
 The opt-in browser check needs Chromium and a recent Node.js. Set `CHROMIUM` to override the executable path. The check runs a local server with a temporary profile, opens Staffed park, samples rendered pixels, quick saves, reloads the page, uses Continue and checks that another save creates the expected backup.
