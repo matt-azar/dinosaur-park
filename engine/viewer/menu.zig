@@ -2,6 +2,7 @@
 //! Every page uses the HUD's own button hit regions and logical pixel scale.
 const std = @import("std");
 const prefs = @import("preferences.zig");
+const web = @import("../web/edition.zig").browser;
 
 const teal = 0x1e4a48;
 const ink = 0x2b231d;
@@ -61,7 +62,7 @@ fn game(c: anytype, x: f32, y: f32) !void {
             try c.button(x + 236, y + 226, 220, 40, "Try another", .{ .challenge = .choose }, false);
         }
         try c.button(x, y + 463, 275, 36, if (level.editing) "Developer tools" else "Return to title", if (level.editing) .{ .editor = .exit } else .to_title, false);
-        try c.button(x + 290, y + 463, 274, 36, "Quit game", .quit, false);
+        if (!web) try c.button(x + 290, y + 463, 274, 36, "Quit game", .quit, false);
         return;
     }
     try c.button(x, y + 132, 180, 40, "Save", .{ .file = .save }, true);
@@ -102,7 +103,7 @@ fn game(c: anytype, x: f32, y: f32) !void {
     }
     try c.button(x, y + 463, 180, 36, "Quick save", .quicksave, true);
     try c.button(x + 192, y + 463, 180, 36, "Return to title", .to_title, false);
-    try c.button(x + 384, y + 463, 180, 36, "Quit game", .quit, false);
+    if (!web) try c.button(x + 384, y + 463, 180, 36, "Quit game", .quit, false);
 }
 
 fn graphicsRow(c: anytype, x: f32, y: f32, title: []const u8, comptime field: []const u8, active: u8, labels: []const []const u8) !void {
@@ -196,6 +197,7 @@ fn sound(c: anytype, x: f32, y: f32) !void {
     const labels = [_][]const u8{ "Master volume", "Animals, engines and steps", "Ambience", "Interface", "Music", "Voices" };
     const names = [_][]const u8{ "Sound", "Background music", "Adviser voices", "Guest remarks" };
     inline for (.{ .mute, .music, .manager_voice, .guest_remarks }, 0..) |item, i| {
+        if (web and i >= 2) continue;
         const enabled = if (i == 0) !p.mute else @field(p, @tagName(item));
         const left = x + (i % 2) * 290;
         const top = y + 127 + (i / 2) * 39;
@@ -203,8 +205,9 @@ fn sound(c: anytype, x: f32, y: f32) !void {
         try c.button(left + 190, top, 84, 31, if (enabled) "On" else if (i == 0) "Muted" else "Off", .{ .sound = item }, enabled);
     }
     inline for (std.enums.values(hud.Level), 0..) |tag, i| {
+        if (web and tag == .speech) continue;
         const value = @field(p, "vol_" ++ @tagName(tag));
-        const top = y + 216 + i * 41;
+        const top = y + @as(f32, if (web) 179 else 216) + i * 41;
         try c.text(x, top + 9, labels[i], 13, ink);
         try c.button(x + 259, top, 31, 30, "-", .{ .volume = .{ .which = tag, .value = value -| 5 } }, false);
         const start = x + 302;
@@ -217,7 +220,10 @@ fn sound(c: anytype, x: f32, y: f32) !void {
         var buf: [8]u8 = undefined;
         try c.centered(x + 500, top + 9, 64, try std.fmt.bufPrint(&buf, "{d}%", .{value}), 13, teal);
     }
-    try c.centered(x, y + 475, inner, "Move closer to hear individual animals, vehicles and conversations.", 12, teal);
+    if (web) {
+        try c.centered(x, y + 414, inner, "Move closer to hear animals and vehicles. Walk to hear more of the park.", 12, teal);
+        try c.centered(x, y + 441, inner, "Conversations appear as text. Voices are in the desktop version only.", 12, teal);
+    } else try c.centered(x, y + 475, inner, "Move closer to hear individual animals, vehicles and conversations.", 12, teal);
 }
 
 fn sandbox(c: anytype, w: *const Sim, x: f32, y: f32) !void {

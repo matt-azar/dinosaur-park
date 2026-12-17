@@ -17,6 +17,12 @@ pub const Session = struct {
     pub fn init(alloc: Allocator, bytes: []u8) !Session {
         const capture = try format.Capture.parse(bytes);
         if (capture.kind == .legacy) return error.CaptureRequired;
+        if (@import("../web/edition.zig").browser) {
+            var map = std.Io.Reader.fixed(capture.map);
+            const header = try map.takeStruct(@import("../world.zig").Header, .little);
+            try header.check(capture.map.len);
+            if (!@import("../web/edition.zig").playable(header.n)) return error.DesktopIsland;
+        }
         try sim.loadMap(capture, alloc);
         return .{ .source = bytes, .world = try sim.Simulation.init(capture, alloc) };
     }

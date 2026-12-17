@@ -172,7 +172,7 @@ pub fn draw(c: anytype) !void {
         .load => if (b.backups) "Open this backup and lose unsaved changes?" else "Load this park and lose unsaved changes?",
         .overwrite => "Replace this save with the current park?",
         else => "Drop a .save file in the window.",
-    } else if (save) "Only manual saves for this park can be replaced." else if (b.backups) "Opening a backup keeps your current saves intact." else "Exports go to the exports folder in your profile.";
+    } else if (save) "Only manual saves for this park can be replaced." else if (b.backups) "Opening a backup keeps your current saves intact." else if (@import("../web/edition.zig").browser) "Export downloads a .save file you can take to the desktop game." else "Exports go to the exports folder in your profile.";
     try c.text(x, y + 451, help, 11, if (b.armed != null) madder else ink);
     if (first > 0) try c.button(x + 436, y + 438, 92, 36, "Previous", .{ .file = .previous }, false);
     var range: [80]u8 = undefined;

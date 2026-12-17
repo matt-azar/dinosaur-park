@@ -2425,7 +2425,7 @@ pub const Scene = struct {
                 else => {},
             }
         }
-        if (self.world.story.gun.armed) {
+        if (self.active and self.world.story.gun.armed) {
             const held_fire = !self.freePointer() and !self.just_loaded and sdl.SDL_GetWindowRelativeMouseMode(window) and sdl.SDL_GetMouseState(null, null) & sdl.SDL_BUTTON_LMASK != 0;
             @import("moby_gun.zig").controls(self.world, held_fire, self.orbit.distance);
         }
@@ -2462,7 +2462,7 @@ pub const Scene = struct {
             var movement = owner.Input{
                 .forward = if (free) 0 else -dz,
                 .side = if (free) 0 else dx,
-                .lift = if (free) 0 else signed(self.held(sdl.SDLK_SPACE), ctrl or self.held(sdl.SDLK_C)),
+                .lift = if (free) 0 else signed(self.held(sdl.SDLK_SPACE), (ctrl and !@import("builtin").cpu.arch.isWasm()) or self.held(sdl.SDLK_C)),
                 .yaw = p.yaw,
                 .pitch = p.pitch,
                 .running = self.walk.run,

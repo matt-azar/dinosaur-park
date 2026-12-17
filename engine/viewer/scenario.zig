@@ -2,6 +2,7 @@
 //! panel as the shipping game. Render live goals from the actual rules.
 const std = @import("std");
 const levels = @import("../scenario.zig");
+const edition = @import("../web/edition.zig");
 const list = @import("../scenarios/list.zig");
 const Preferences = @import("preferences.zig").Preferences;
 const records = @import("../achievements.zig");
@@ -155,6 +156,10 @@ pub fn browse(c: Canvas) !void {
                 try design_ui.fit(c, x + 17, top, inner - 300, entry.spec.text(.title), 14, ink, .sans);
                 try design_ui.fit(c, x + 17, top + 20, inner - 300, tag, 10, if (saved) amber else green, .sans);
                 try c.button(x + width - 299, top + 1, 82, 31, "Details", .{ .challenge = .{ .design = .{ .select = key } } }, false);
+                if (!edition.playable(key.id.definition().size)) {
+                    try c.centered(x + width - 210, top + 10, 195, edition.label, 12, ink);
+                    continue;
+                }
                 if (entry.broken) continue;
                 try c.button(x + width - 210, top + 1, 91, 31, if (saved) "Play edit" else "Play", .{ .challenge = .{ .launch = .{ .id = key.id, .custom = saved, .variant = key.variant } } }, false);
                 try c.button(x + width - 111, top + 1, 96, 31, if (entry.island) "Edit again" else "Edit island", .{ .challenge = .{ .launch = .{ .id = key.id, .edit = true, .custom = saved, .variant = key.variant } } }, saved);
@@ -232,9 +237,14 @@ fn card(c: Canvas, def: *const levels.Definition, practice: ?*const designs.Entr
     var buf: [160]u8 = undefined;
     var tmp: [48]u8 = undefined;
     const ticks = c.ui.awards.record(def.id);
-    const size: Text = if (def.size <= 128) "Small" else if (def.size <= 256) "Medium" else "Large";
+    const size: Text = if (def.size <= 128) "Small" else if (def.size <= 192) "Medium" else if (def.size <= 256) "Large" else "Huge";
     const data = if (variant != null) try print(&buf, "{s} island    •    Practice", .{size}) else if (def.id.mission()) try print(&buf, "{s} island    •    Best time   {s}", .{ size, if (ticks == 0) "none yet" else levels.timeText(&tmp, ticks) }) else try print(&buf, "{s} island    •    {s} to start", .{ size, hud.dollars(tmp[0..28], def.money, 140) });
     try c.text(x + 10, y + 164, data, 12, green);
+    if (!edition.playable(def.size)) {
+        try c.box(x + width - 179, y + 152, 169, 33, 5, rule);
+        try c.centered(x + width - 179, y + 162, 169, edition.label, 12, ink);
+        return;
+    }
     try c.button(x + width - 92, y + 152, 82, 33, if (variant != null) "Practice" else "Start", .{ .challenge = .{ .launch = .{ .id = def.id, .custom = variant != null, .variant = variant orelse 0 } } }, true);
 }
 fn medals(c: Canvas, x: f32, y: f32, width: f32) !void {

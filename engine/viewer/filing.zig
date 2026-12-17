@@ -172,7 +172,7 @@ pub fn act(scene: anytype, action: Action) !void {
                 .overwrite => try save(scene, .manual, row, row.name()),
                 .export_save => {
                     try Session.exportSave(store, row);
-                    scene.ui.message("Saved a copy in the exports folder.");
+                    scene.ui.message(if (@import("../web/edition.zig").browser) "Downloading a copy of this park." else "Saved a copy in the exports folder.");
                 },
                 else => unreachable,
             }
@@ -200,6 +200,7 @@ pub fn report(scene: anytype, err: anyerror) void {
         error.UnknownParkVersion, error.UnsupportedSlotVersion => "Unsupported save version. File left unchanged.",
         error.NoUsableSaves => "No readable saves. Check Load and Backups.",
         error.ScenarioSaveDisabled => "Missions and the editor cannot save progress.",
+        error.DesktopIsland => "Large and Huge parks need the desktop version.",
         error.StaleSlot => "Save changed. Reopen the list.",
         error.CorruptPark, error.DamagedSlot => "Damaged save. Try Load, then Backups.",
         error.FileNotFound => "File missing. Reopen the list.",

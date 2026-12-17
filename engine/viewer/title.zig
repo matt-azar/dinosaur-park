@@ -134,8 +134,9 @@ pub const State = struct {
         try row(c, x + width * 0.41 + 3, y, width * 0.59 - 3, stride - 5, "Developer tools", "", .{ .challenge = .{ .browse = .developer } });
         y += stride;
         try link(c, x, y + 1, width * 0.44, "Achievements", .{ .challenge = .{ .browse = .achievements } });
-        try link(c, x + width * 0.46, y + 1, width * 0.28, "Credits", .{ .title = .credits });
-        try link(c, x + width * 0.76, y + 1, width * 0.24, "Quit", .quit);
+        const web = @import("../web/edition.zig").browser;
+        try link(c, x + width * 0.46, y + 1, width * @as(f32, if (web) 0.54 else 0.28), "Credits", .{ .title = .credits });
+        if (!web) try link(c, x + width * 0.76, y + 1, width * 0.24, "Quit", .quit);
         if (self.page == .challenge) return;
 
         const center = c.width * 0.69;

@@ -2,6 +2,7 @@
 //! island.create without loading a world or scattering the trees.
 const std = @import("std");
 const terrain = @import("../generation/terrain.zig");
+const edition = @import("../web/edition.zig");
 const Catalog = @import("../catalog.zig").Catalog;
 const tint = @import("mesh.zig").tint;
 const Allocator = std.mem.Allocator;
@@ -137,7 +138,7 @@ pub const Picker = struct {
     pub fn reset(self: *Picker, seed: u64, size: u32) void {
         self.seed = seed;
         self.mode = .park;
-        self.size = size;
+        self.size = edition.selected(size);
         self.editing = false;
         self.selected = false;
         self.overflow = false;
@@ -157,7 +158,9 @@ pub const Picker = struct {
             .random => self.seed = random,
             .previous => self.seed -|= 1,
             .next => self.seed +|= 1,
-            .size => |size| self.size = size,
+            .size => |size| if (edition.playable(size)) {
+                self.size = size;
+            },
             .mode => |mode| self.mode = mode,
             .edit, .back, .start => {},
         }
@@ -239,6 +242,14 @@ pub const Picker = struct {
 
         try c.title(left, y + 93, "Island size", 17, teal);
         for (p.sizes, [_][]const u8{ "Small", "Medium", "Large", "Huge" }, 0..) |n, label, i| {
+            if (!edition.playable(n)) {
+                const bx = left + f(i % 2) * 173;
+                const by = y + 126 + f(i / 2) * 48;
+                try c.box(bx, by, 163, 39, 5, sand);
+                try c.centered(bx, by + 5, 163, label, 12, ink);
+                try c.centered(bx, by + 23, 163, edition.label, 10, ink);
+                continue;
+            }
             const meters = @as(f64, @floatFromInt(n)) * p.cell;
             const text = try print(&buf, "{s}   {d:.0} m", .{ label, meters });
             try c.button(left + f(i % 2) * 173, y + 126 + f(i / 2) * 48, 163, 39, text, .{ .island = .{ .size = n } }, self.size == n);
