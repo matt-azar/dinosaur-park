@@ -24,6 +24,16 @@ void main() {
         // The light pass shares the camera position. Only evaluate the
         // cutouts where leaf gaps can still be seen from that position.
         float d2 = dot(toEye,toEye);
-        if (green && field.w > 0.5 && d2 < 870.0) crownPaint(mask,d2);
+        if (green && field.w > 0.5 && d2 < 870.0) {
+            vec2 p;
+            float clump, spray;
+            float density = crownDensity(mask, p, clump, spray);
+            // Filter the shadow at spray scale. Compensate for the space
+            // between individual strokes while they fade out of view.
+            float near = 1.0-smoothstep(144.0,1156.0,d2);
+            float closeUp = 1.0-smoothstep(186.0,870.0,d2);
+            float cutoff = 0.455 + closeUp*(0.025 + 0.17*(1.0-near));
+            if (density < cutoff*near) discard;
+        }
     }
 }

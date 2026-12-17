@@ -40,21 +40,29 @@ vec2 leaflet(vec2 p) {
     return vec2(smoothstep(0.0,0.18,rim),fold);
 }
 
+// The sun and camera share the two scales of foliage. Only the color
+// pass needs the curl, folded leaf geometry and individual strokes.
+float crownDensity(vec3 branch, out vec2 p, out float clump, out float spray) {
+    // Two scales of broken, directional brushwork. Keep it in the
+    // resting crown frame so the small marks travel with their bough.
+    p = vec2(branch.x + branch.z * 0.71, branch.y - branch.z * 0.46);
+    clump = leafNoise(p*vec2(1.8,3.5));
+    p += vec2(clump * 0.22, clump * 0.12);
+    spray = leafNoise(vec2(p.x+0.48*p.y,p.y-0.32*p.x)*vec2(4.7,10.5));
+    // Open the darkest interstices between sprays. Evaluate in
+    // rest space, so the gaps stay attached when the crown moves.
+    return 0.46*clump+0.54*spray;
+}
+
 // The atlas describes large masses. Keep the small accents on resting
 // branches, in the same frame as the browsing mask and independent of
 // distance meshes. Smooth them away before reaching the overhead view.
 vec3 crownPaint(vec3 branch, float d2) {
     if (d2 >= 1156.0) return vec3(1);
     float near = 1.0-smoothstep(144.0,1156.0,d2);
-    // Two scales of broken, directional brushwork. Keep it in the
-    // resting crown frame so the small marks travel with their bough.
-    vec2 p = vec2(branch.x + branch.z * 0.71, branch.y - branch.z * 0.46);
-    float clump = leafNoise(p*vec2(1.8,3.5));
-    p += vec2(clump * 0.22, clump * 0.12);
-    float spray = leafNoise(vec2(p.x+0.48*p.y,p.y-0.32*p.x)*vec2(4.7,10.5));
-    // Open the darkest interstices between sprays. Evaluate in
-    // rest space, so the gaps stay attached when the crown moves.
-    float density = 0.46*clump+0.54*spray;
+    vec2 p;
+    float clump, spray;
+    float density = crownDensity(branch, p, clump, spray);
     float closeUp = 1.0-smoothstep(186.0,870.0,d2);
     float shade = smoothstep(0.35,0.68,density);
     vec3 leaves = mix(vec3(0.71,0.83,1.01),vec3(1.20,1.13,0.88),shade);
