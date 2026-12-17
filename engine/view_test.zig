@@ -1,4 +1,4 @@
-//! CPU checks for the optional viewer. The SDL module belongs to view.zig only.
+//! CPU checks for the optional viewer. Input uses the portable adapter in unit.zig.
 test {
     _ = @import("weather.zig");
     _ = @import("slot_test.zig");

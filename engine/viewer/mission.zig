@@ -5,7 +5,6 @@ const sdl = @import("sdl");
 const park = @import("park");
 const scenario = @import("../scenario.zig");
 const owner = @import("../owner.zig");
-const Handle = @import("../entities.zig").Handle;
 const Simulation = @import("../simulation.zig").Simulation;
 const Orbit = @import("camera.zig").Orbit;
 const geo = @import("mesh.zig");
@@ -64,14 +63,6 @@ pub const Controls = struct {
     }
 };
 
-pub fn hidden(s: *const Simulation, h: Handle) bool {
-    const st = &s.scenario;
-    return st.subject != null and st.subject.?.eql(h) and ((st.id == .rex and st.playingAnimal() and st.first) or (st.id == .stray and st.status == .won));
-}
-pub fn hiddenStock(s: *const Simulation, number: u32) bool {
-    const st = &s.scenario;
-    return st.id == .pig and st.playingAnimal() and st.first and st.stock == number;
-}
 fn as32(x: f64) f32 {
     return @floatCast(x);
 }

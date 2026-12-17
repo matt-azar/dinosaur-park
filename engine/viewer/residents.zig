@@ -19,6 +19,15 @@ const ink = 0x2b231d;
 const teal = 0x1e4a48;
 const ochre = 0xc68a2e;
 
+fn hidden(s: *const @import("../simulation.zig").Simulation, h: @import("../entities.zig").Handle) bool {
+    const st = &s.scenario;
+    return st.subject != null and st.subject.?.eql(h) and ((st.id == .rex and st.playingAnimal() and st.first) or (st.id == .stray and st.status == .won));
+}
+fn hiddenStock(s: *const @import("../simulation.zig").Simulation, number: u32) bool {
+    const st = &s.scenario;
+    return st.id == .pig and st.playingAnimal() and st.first and st.stock == number;
+}
+
 fn f(x: f64) f32 {
     return @floatCast(x);
 }
@@ -810,7 +819,7 @@ pub fn addWithModels(mesh: *Mesh, sim: anytype, models: anytype) !void {
     for (animals.d_live, 0..) |live, i| {
         if (live == 0) continue;
         if (sim.scenario.subject != null) if (population.registry.handle(.dinosaur, i)) |h| {
-            if (@import("mission.zig").hidden(sim, h)) continue;
+            if (hidden(sim, h)) continue;
         };
         const d = animals.dinoRow(i);
         if (d.has(sp.GONE)) continue;
@@ -838,7 +847,7 @@ pub fn addWithModels(mesh: *Mesh, sim: anytype, models: anytype) !void {
     for (animals.s_live, 0..) |live, i| {
         if (live == 0) continue;
         const row = animals.stockRow(i);
-        if (sim.scenario.stock != 0 and @import("mission.zig").hiddenStock(sim, @intFromFloat(row.number))) continue;
+        if (sim.scenario.stock != 0 and hiddenStock(sim, @intFromFloat(row.number))) continue;
         if (row.has(park.animals.SF.SF_GONE)) continue;
         if (row.has(park.animals.SF.SF_DEAD) and herd.stock.social[i].vulture > 20) {
             const at = frame.place(row.x, row.y, row.z, row.px, row.py, row.pz);

@@ -20,7 +20,18 @@ pub fn build(b: *std.Build) void {
     run.addPassthruArgs();
     b.step("run", "Run a captured park").dependOn(&run.step);
     const tests = b.step("test", "Test the standalone world and its kernels");
-    for ([_]*std.Build.Module{ park, root }) |mod| {
+    // Exercise UI input with the portable key and event code. No SDL
+    // headers or graphics driver are required to run these tests.
+    const unit = b.createModule(.{
+        .root_source_file = b.path("unit.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "park", .module = park },
+            .{ .name = "sdl", .module = b.createModule(.{ .root_source_file = b.path("web/sdl.zig") }) },
+        },
+    });
+    for ([_]*std.Build.Module{ park, unit }) |mod| {
         const artifact = b.addTest(.{ .root_module = mod });
         tests.dependOn(&b.addRunArtifact(artifact).step);
     }

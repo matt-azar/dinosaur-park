@@ -417,6 +417,5 @@ test {
     _ = @import("guest_routes.zig");
     _ = @import("behavior.zig");
     _ = @import("save.zig");
-    _ = @import("view_test.zig");
     _ = @import("clock_test.zig");
 }

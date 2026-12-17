@@ -145,6 +145,7 @@ extern "browser" fn capture(value: bool) void;
 extern "browser" fn copy(text: [*]const u8, len: usize) bool;
 extern "browser" fn chooseFile() void;
 pub fn SDL_GetTicksNS() u64 {
+    if (@import("builtin").is_test) return @intCast(std.Io.Clock.awake.now(std.testing.io).toNanoseconds());
     return @intFromFloat(clock() * 1e6);
 }
 pub fn SDL_Delay(_: u32) void {}
