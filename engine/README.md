@@ -382,7 +382,7 @@ engine/run.sh catalog content.dp species deinonychus
 engine/run.sh catalog default tech engineering
 ```
 
-Row lookups accept `species`, `building`, `site`, `paleo`, `tech`, `objective` or `rule` and an exact ID. Use a separate file ending in `.json` to check edited values. Run `python3 -B engine/data/export.py` after changing the shipping catalog, staffing, arrival, wildlife, season or weather constants or dinosaur rigs. This refreshes both `game.json` and [the generated simulation rules](data/rules.zig). Run `python3 -B engine/data/test_export.py` and `engine/resources.sh --check` to test extraction and compare the embedded, file and packed catalogs. Python is only used for development.
+Row lookups accept `species`, `building`, `site`, `paleo`, `tech`, `objective` or `rule` and an exact ID. Use a separate file ending in `.json` to check edited values. Edit [source.json](data/source.json) to change the game catalog or simulation constants. Run `python3 -B engine/data/export.py` after changing the data or dinosaur rigs. This refreshes `game.json` and [the generated simulation rules](data/rules.zig). Use `--source FILE --output DIRECTORY` to test a variation in isolation. Run `python3 -B engine/data/test_export.py` and `engine/resources.sh --check` to verify the data and compare the embedded, file and packed catalogs. Python is only used for development.
 
 ## Edit a running park
 

@@ -12,8 +12,8 @@ unset PARK_EXE
 engine/run.sh test
 engine/run.sh --help >/dev/null
 export PARK_EXE="$PARK_BUILD_DIR/bin/park"
-# The game data the engine embeds must match scripts/game.gd (export.py
-# --check), and the resource pack must be reproducible. About a second.
+# Check the native catalog and generated constants against the neutral
+# source and rig data. Keep shipping capture checks separate below.
 engine/resources.sh --check
 # The headless engine scenarios: a few seconds together.
 for scenario in economy visitors operations construction commands edit island; do
