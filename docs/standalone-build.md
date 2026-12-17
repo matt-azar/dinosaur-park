@@ -54,6 +54,10 @@ Use a fresh destination outside the source directory for each build. The `source
 - The simulator, viewer and WebAssembly host use the local `park` module rooted at `native/src/standalone.zig`. The [input list](../tools/standalone/release.py) declares the Zig files needed by that root. Keep the [integration ledger](handoffs/geonomos.md) current before changing the module boundary. The current builds do not fetch Geonomos.
 - The [manual workflow](../.github/workflows/standalone.yml) runs the clean headless and software-viewer checks independently. The existing shipping suite still compares the previous host's captures while it ships. Neither standalone job installs that host.
 
+## Last complete local build
+
+The [December 17 candidate](handoffs/engine-independent.md#default-candidate--20d6307b) came from `20d6307b`. Exporting the sources, running `all` with `--software --tests` from that export and verifying the resulting directory succeeded. Reproducing this revision needs the [desktop](standalone-desktop.md) and [browser](standalone-web.md) build tools. The local browser ZIP and three desktop ZIPs carry the same model pack and starter parks. Actual play on each destination remains a separate step in [release qualification](standalone-roadmap.md#6--qualify-a-release-candidate).
+
 ## Before changing a release
 
 Keep the previous verified packages, their source revision, representative isolated saves and the last acceptance results. Check the actual deployed revisions before replacing any channel. A local reference export can differ from a public release.

@@ -148,3 +148,31 @@ timeout 20m flock "$HOME/.cache/dinopark-agents/gpu.lock" \
     --threads 4 --size 932x1005 --frames 2 --camera 218,23.277067,193,150,0.7,0.95 \
     --ticks 540 --output "$work/overview.png"
 ```
+
+## Packaged Medium on dellpc
+
+December 17, 2026 · `20d6307b` · Intel Core i7-9750H · GTX 1660 Ti · NVIDIA 620.85.02 · SDL 3.4.22 Vulkan. Linux ZIP SHA-256 prefix `63cc7a4cfe72`, executable `4cfa489ea8fe`. The [installed game procedure](#run-an-installed-linux-build) used `--quality medium --size 932x1005` at 4× with four workers. All four windows presented at 932 × 1005 in immediate mode through dellpc's normal graphical session. Compilation had finished. Each route warmed up for four seconds and measured twelve.
+
+| Route | Frames | FPS | 1% low FPS | p50 ms | p95 ms | p99 ms | Worst ms | Over 33 ms | First frame s | Peak RSS MiB | Ticks/s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Park overview | 1612 | 134.3 | 69.18 | 6.43 | 12.81 | 13.86 | 16.51 | 0 | 5.66 | 963 | 59.97 |
+| Park walk | 2634 | 219.4 | 86.57 | 3.43 | 10.17 | 10.89 | 13.27 | 0 | 4.87 | 916 | 59.97 |
+| Reserve overview | 1008 | 83.9 | 56.54 | 11.04 | 15.90 | 16.93 | 20.34 | 0 | 4.76 | 814 | 59.93 |
+| Reserve walk | 2726 | 227.1 | 82.30 | 3.41 | 9.88 | 10.74 | 18.10 | 0 | 4.52 | 807 | 59.98 |
+
+All four averages cleared 60 fps. The slowest 1% in the reserve overview averaged 56.54 fps. The longest interval was 20.34 ms. Each route advanced 720 ticks with zero dropped ticks. The park grew from 1,000 to 1,281 visitors. The reserve kept its 1,500 living animals. A second calculation from every frame CSV matched the logged tail statistics.
+
+**Display choice matters.** The same executable, GPU, settings, saves and dimensions on a temporary Xvfb display with the X11 driver produced 29.4, 33.2, 28.4 and 31.0 fps in the same order. Check the normal display before diagnosing game speed from those numbers. Use Xvfb for functional checks. The two sets of raw files are in `Receipts/Dellpc` and `Receipts/Xvfb` in the local candidate folder.
+
+### Simulation only
+
+The simulator was compiled from the same exported game sources. Four workers, 240 warm-up and 720 measured ticks. A background compiler was active during this separate CPU sample. Each route needs 60 ticks/s at 4×. The fixed inputs reached tick 5,145 in the park and 960 in the reserve.
+
+| Route | Load ms | Ticks/s | p99 ms | Max ms |
+| --- | ---: | ---: | ---: | ---: |
+| Park | 20.58 | 753.51 | 3.36 | 6.69 |
+| Park walk | 16.45 | 762.15 | 3.50 | 5.93 |
+| Reserve | 26.47 | 978.80 | 2.78 | 3.45 |
+| Reserve walk | 21.79 | 800.18 | 3.24 | 16.21 |
+
+Low on mjapc remains unmeasured. Get Matt's authorization before using that host, or accept his own run with the same package and saves.

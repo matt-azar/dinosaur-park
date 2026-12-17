@@ -17,6 +17,12 @@ A clean headless export of `88418e72` had 4,707 source inputs, eight generated f
 
 The detached compact build at `e97dbb60` verified all 4,717 inputs, 12 generated files and 17 outputs with the independent builder. See [optional desktop audio](engine-compact-audio.md#independent-build). A second detached export at `20d6307b` passed all 516 simulator, shared kernel and viewer CPU tests, opened a paying park, regenerated the starter and Day 13 showcase and ran both through the software viewer.
 
+### Default candidate · 20d6307b
+
+The detached build completed on December 17. It used `engine/standalone.sh all OUT --software --tests` followed by `engine/standalone.sh verify OUT`. The second command confirmed 4,717 inputs, 12 generated files and 17 outputs. The separate source archive was streamed back against every digest in `SOURCE.json`. Its entry script retained execute permissions. The model pack contains 170,649,742 bytes, SHA-256 `2becc46b23fbce35fa124f44088fdfc5b3096ab86c129e314ec32c8f646ac273`.
+
+This build contains [three PCM desktop packages](engine-desktop.md#desktop-packages-from-the-same-source) and a [browser site](engine-browser.md). All use the same two islands, 299-entry model library, Zig 0.17.1 and local native module. The optional Vorbis archives were a separate trial. The downloadable channels and Geonomos dependency selection are unchanged. Local copies of the source, receipts, packages and hardware fixtures are under `Zig Preview/Release checks/Candidate - 20d6307b` on dellpc.
+
 ## Choices made
 
 Separate per-park data from program constants. An ordinary new game starts with the definitions in the build. An existing park has its own embedded definitions. The game source is independent of the shipping comparison. The two editions share attribution text for assets and the runtime. The standalone title and the package include the original license texts and the Apache 2.0 and CC BY 4.0 texts from the system SPDX collection. Desktop packaging adds dependency notices.
@@ -32,4 +38,4 @@ Run the [clean build](../standalone-build.md) with `--software --tests` for loca
 
 ## Left
 
-Finish package checks on each native target. Confirm the exact deployment revisions before switching channels. The local December 15 reference includes the four verified exports, source `536b4f67` excluding personal parks, the `afa2d2f6` test record and isolated captures. Its Linux and Windows packs both hash to `e96cbc5f457a411c36db4a03cf71d84210d8066ba7dd69fa83d80f3ae9c5e07d`. The reference is outside the checkout. No upload was made.
+Items 77, 97 and 84 cover the remaining visual, performance and platform checks. Confirm the exact deployment revisions before switching channels. The local December 15 reference includes the four verified exports, source `536b4f67` excluding personal parks, the `afa2d2f6` test record and isolated captures. Its Linux and Windows packs both hash to `e96cbc5f457a411c36db4a03cf71d84210d8066ba7dd69fa83d80f3ae9c5e07d`. The reference is outside the checkout. No upload was made.

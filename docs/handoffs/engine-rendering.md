@@ -59,6 +59,10 @@ The [performance record](../perf/standalone.md) includes repeatable park and res
 
 The [packaged views](../perf/standalone-visual.md#packaged-scenes-at-20d6307b) cover construction, passengers, helicopter controls, dining and survival after dark. Linux and Chromium used the same starting shuttle and Chase saves. The side camera also shows the driver and seated passengers through separate windows. The comparison plates and per-scene images are local to dellpc under `Zig Preview/Release checks/Candidate - 20d6307b/Receipts/Visuals`. The [desktop checks](engine-desktop.md) cover the monitor and high-density Linux windows.
 
+### Installed performance
+
+The [four Medium routes](../perf/standalone.md#packaged-medium-on-dellpc) at 932 × 1005 cleared 60 fps on average on the normal dellpc display. Park overview and walk reached 134.3 and 219.4 fps. The full reserve reached 83.9 and 227.1 fps. The slowest 1% of the overview averaged 56.54 fps there. Every route advanced 720 measured ticks. The longest frame was 20.34 ms and none passed 33 ms. Keep Xvfb timings separate. On this machine its matching runs covered 28.4 to 33.2 fps.
+
 ## Left
 
-Keep item 77 open for the packaged hardware runs. Repeat the four routes, loading, resident memory and frame spikes on an idle dellpc at Medium and on mjapc at Low once Matt authorizes that host. Compare the visual reference cameras on macOS and in the browser. Review vegetation, distant terrain, close-up vehicle seating, interiors and active construction. See [release qualification](../standalone-roadmap.md#6--qualify-a-release-candidate).
+The remaining hardware target for item 77 is Low on mjapc. Matt can run [the installed Linux test](../perf/standalone.md#run-an-installed-linux-build) using the supplied ZIP, script and two saves, or authorize that machine. Use its normal display with four workers and 4× speed. Keep the logs and per-frame files for item 97. Final human review should include foliage at the windshield, distant terrain, vehicle handovers and lighting on a real Mac. The browser's Day 13 and cockpit checks are recorded in [the visual comparison](../perf/standalone-visual.md).
