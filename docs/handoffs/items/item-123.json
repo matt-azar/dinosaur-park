@@ -29,7 +29,9 @@
     "src/kernels/map.zig",
     "src/kernels/route.zig",
     "src/kernels/check.zig",
-    "assets/licenses/credits.txt"
+    "assets/licenses/credits.txt",
+    "src/viewer/atlas.rgba",
+    "src/viewer/atlas.zig"
   ],
   "risk": "simulation"
 }
