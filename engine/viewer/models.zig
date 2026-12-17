@@ -631,6 +631,8 @@ pub const Library = struct {
             .size = size,
             .scale = growth.scale,
             .dino = d,
+            .plan = &population.herd.plans[i],
+            .tick = sim.time.tick,
             .map = m,
             .afloat = water.bank >= 0 and !water.wading and base[1] < m.water_level,
             .near = self.view.distance2(base) < 70 * 70 and !(self.view.quality < 1 and diameter < 0.1),

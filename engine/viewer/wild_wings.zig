@@ -31,6 +31,7 @@ pub const Flight = struct {
     position: Vec,
     yaw: f32,
     pitch: f32,
+    roll: f32 = 0,
     scale: f32,
     stroke: f32,
 
@@ -46,6 +47,16 @@ pub const Flight = struct {
             const z = matrix[8 + i];
             matrix[4 + i] = c * y + s * z;
             matrix[8 + i] = c * z - s * y;
+        }
+        if (a.roll != 0) {
+            const r = @cos(a.roll);
+            const t = @sin(a.roll);
+            for (0..3) |i| {
+                const x = matrix[i];
+                const y = matrix[4 + i];
+                matrix[i] = r * x + t * y;
+                matrix[4 + i] = r * y - t * x;
+            }
         }
         return matrix;
     }
@@ -115,9 +126,28 @@ pub fn airborne(b: *const Batch, i: usize, base: Vec, yaw: f32, alpha: f64) Flig
     const p = &b.plans[i];
     const d = b.kernel.dinoRow(i);
     const a = &p.wild.air;
-    const t = @max(0, a.elapsed + (alpha - 1) / 15);
+    const fall = &p.impact;
+    const lag = (alpha - 1) * @import("../clock.zig").TICK;
+    const t = @max(0, a.elapsed + lag);
     const left = @max(0, a.span - t);
     const scale = p.growth.build * (0.4 + 0.6 * d.growth);
+    if (fall.fall != .none) {
+        const seconds = @max(0, fall.elapsed + lag);
+        const limp = fall.fall == .drop;
+        const r = @mod(d.number, 5) - 2;
+        const flap = t + seconds;
+        // Flight._fall. The struggling glide tips nose-down. A limp bird
+        // tumbles at a stable individual rate with its wings still.
+        return .{
+            .kind = .quetzalcoatlus,
+            .position = base,
+            .yaw = yaw,
+            .pitch = if (limp) f((2.2 + @abs(r) * 0.4) * seconds) else f(0.5 * (1 - @exp(-4 * seconds))),
+            .roll = if (limp) f(if (r >= 0) 1.6 * seconds else -1.6 * seconds) else f(@sin(flap * 9) * 0.12),
+            .scale = f(scale),
+            .stroke = if (limp) 0 else f(0.45 + 0.35 * @sin(flap * 5)),
+        };
+    }
     const lift = 1 - smooth((t - 1.8) / 3) + 1 - smooth((left - 1.8) / 3);
     const effort = @min(1, lift);
     const beat = @sin(0.9 * t + 1.4 * (wingTime(t) + wingTime(a.span) - wingTime(left)) + @mod(d.number, 7));

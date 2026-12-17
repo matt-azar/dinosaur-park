@@ -56,6 +56,8 @@ pub const Input = struct {
     size: f64 = 1, // scale on the world matrix, including growth and build
     scale: f64 = 1, // species scale from the catalog
     dino: ?*const Dino = null,
+    plan: ?*const @import("../dinos.zig").Plan = null,
+    tick: u64 = 0,
     map: ?*const park.map.Map = null,
     near: bool = false,
     afloat: bool = false,
@@ -63,6 +65,24 @@ pub const Input = struct {
     speed: f64 = 0,
     walk: f64 = 1,
     action: Action = .idle,
+
+    /// Both the viewer and headless interaction poses can first see a hit
+    /// halfway through. Seed from the row before pose.animate subtracts dt,
+    /// including the artificial settling second on a newly visible animal.
+    fn react(self: Input, clock: *pose.State, dt: f64) [2]f64 {
+        const d = self.dino orelse return .{ 0, 0 };
+        const p = self.plan orelse return .{ 0, 0 };
+        if (d.has(park.spatial.DEAD)) return .{ 0, 0 };
+        const a = &p.impact;
+        clock.flinch = if (a.flinch > 0) a.flinch + 2 * dt else 0;
+        if (p.wild.called != 0 and self.tick >= p.wild.called and d.state != park.animals.DS.DS_SLEEP) {
+            const elapsed = @as(f64, @floatFromInt(self.tick - p.wild.called)) * @import("../clock.zig").TICK;
+            if (d.has(park.spatial.CARNIVORE) and d.growth >= 0.4 and d.state != park.animals.DS.DS_GREET) {
+                if (elapsed < 1.8) clock.roar = 1.8 - elapsed + dt;
+            } else if (elapsed < 1) clock.contact = 1 - elapsed + dt;
+        }
+        return .{ a.power, a.side };
+    }
 
     fn floor(self: Input, x: f64, z: f64) f32 {
         return if (self.map) |m| @floatCast(m.roadY(x, z)) else self.position[1];
@@ -419,6 +439,7 @@ pub const Rig = struct {
                 for (&weights, self.neck[1..]) |*w, at| w.* = @floatCast(std.math.clamp((nose - at) / (nose - self.neck[0]), 0, 1));
             }
         }
+        const flinch = in.react(&state.clock, dt + settle);
         const p = pose.animate(&state.clock, .{
             .dt = dt + settle,
             .speed_factor = factor,
@@ -437,8 +458,8 @@ pub const Rig = struct {
             .limp = if (in.dino) |d| d.lame else 0,
             .size = in.size,
             .walk_cadence = walk / (in.scale * self.walk_stride),
-            .flinch_k = 0,
-            .flinch_side = 0,
+            .flinch_k = flinch[0],
+            .flinch_side = flinch[1],
             .glance_x = state.glance[0],
             .glance_y = state.glance[1],
             .hunt = @floatFromInt(@backingInt(hunt)),

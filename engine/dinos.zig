@@ -602,6 +602,10 @@ pub const DinoBatch = struct {
             d.py = d.y;
             d.pz = d.z;
             d.pheading = d.heading;
+            // Flight physics and flinching run at game rate even for a
+            // sleeper or a carcass whose AI runs only once a second.
+            const p = &self.plans[id];
+            if ((p.wild.airborne or p.impact.active()) and impact_data.advance(self, id, dt)) d.owed = 0;
         }
         k.buildIndex();
         k.dinoNeeds(dt);

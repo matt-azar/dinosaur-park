@@ -102,7 +102,7 @@ pub fn step(batch: *dinos.DinoBatch, tick: u64, dt: f64) !Stats {
         if (i >= due.len) i -= due.len;
         const id: usize = @intFromFloat(due[i]);
         const d = kernel.dinoRow(id);
-        if (@import("wild_impact.zig").advance(batch, id, due[i + 1])) {
+        if (batch.plans[id].impact.fall != .none) {
             d.lease = 0;
             continue;
         }

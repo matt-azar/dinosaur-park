@@ -24,7 +24,7 @@ pub const State = struct {
     velocity: Point = @splat(0),
     danger: [2]f64 = @splat(0),
 
-    fn active(self: *const State) bool {
+    pub fn active(self: *const State) bool {
         return self.flinch > 0 or self.charge > 0 or self.fall != .none;
     }
 
@@ -108,7 +108,7 @@ fn react(s: *Sim, i: usize, share: f64, from: Point, limb: bool, on_foot: bool) 
     const a = &b.plans[i].impact;
     const strength = std.math.clamp(0.35 + 3 * share, 0.35, 1);
     a.flinch = 1;
-    a.power = strength;
+    a.power = @max(a.power, strength);
     const x = d.x - from[0];
     const z = d.z - from[2];
     a.side = if (on_foot) std.math.clamp((x * @cos(d.heading) - z * @sin(d.heading)) / @max(0.001, an.hyp(x, z)), -1, 1) else 0;
@@ -307,21 +307,23 @@ test "impact flight resumes a limp descent before its sleep, death or escape" {
             .flee => hit(&s, 0, 0.1, .{ d.x - 3, d.y, d.z }, false),
         }
         try t.expect(p.wild.airborne);
-        for (0..120) |_| {
+        const y0 = d.y;
+        for (0..120) |frame| {
             try s.step();
+            if (frame == 1 and scenario == .dead) try t.expect(d.y != y0 and p.impact.elapsed > 0);
             if (!p.wild.airborne) break;
         }
         try t.expect(!p.wild.airborne and p.impact.fall == .none);
         try t.expectApproxEqAbs(park.world.get().map.roadY(d.x, d.z), d.y, 0.01);
         switch (scenario) {
             .sleep => {
-                try t.expectEqual(240, p.timer);
+                try t.expect(p.timer <= 240 and p.timer > 239.9);
                 try t.expectEqual(.sleep, ai.state(d));
                 p.timer = 0.1;
                 for (0..10) |_| try s.step();
                 try t.expect(ai.state(d) != .sleep);
             },
-            .dead => try t.expect(d.has(sp.DEAD) and p.dead_s == 0),
+            .dead => try t.expect(d.has(sp.DEAD) and p.dead_s < 0.1),
             .flee => try t.expectEqual(.flee, ai.state(d)),
         }
     }
