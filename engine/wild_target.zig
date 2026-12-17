@@ -53,7 +53,7 @@ fn floor(pt: Vec) f64 {
     return if (m.isWater(c.x, c.z)) @max(h, m.water_level) else h;
 }
 
-const Tool = enum { rifle, jab, thrown };
+const Tool = enum { rifle, jab, thrown, axe };
 const Zone = enum { stock, body, chest, head, tail, limb };
 const Pick = struct {
     distance: f64,
@@ -143,6 +143,7 @@ pub fn strike(s: *Sim, line: Line, reach: f64, tool: Tool, e: *Event) ?f64 {
             .rifle => 1,
             .thrown => 0.6,
             .jab => 0.45,
+            .axe => 0.4,
         };
         const factor: f64 = switch (zone) {
             .stock => unreachable,

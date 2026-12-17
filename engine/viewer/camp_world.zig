@@ -105,7 +105,7 @@ fn preview(mesh: *Mesh, ui: *const hud.Ui, s: *const Sim) !void {
     }
 }
 
-pub fn draw(mesh: *Mesh, ui: *const hud.Ui, s: *const Sim) !void {
+pub fn draw(mesh: *Mesh, models: ?*@import("models.zig").Library, ui: *const hud.Ui, s: *const Sim) !void {
     const seconds = (f(s.time.tick % 10800) + @as(f32, @floatCast(s.time.alpha()))) / 15;
     const st = &s.survival;
     const p = &s.owner;
@@ -116,6 +116,10 @@ pub fn draw(mesh: *Mesh, ui: *const hud.Ui, s: *const Sim) !void {
         switch (site.kind) {
             .fire => try campfire(mesh, at, seconds, site.remaining),
             .snare => {
+                if (models) |lib| if (try lib.furnishing("camp/camp_snare", @import("bounds.zig").world(at, 0, @splat(1)))) {
+                    if (site.full()) try pack(mesh, at, true);
+                    continue;
+                };
                 try mesh.ellipsoid(geo.add(at, .{ 0, 0.05, 0 }), .{ 0.76, 0.089, 0.65 }, 0, 8, 3, 0x91754d);
                 if (site.full()) try pack(mesh, at, true) else try mesh.box(geo.add(at, .{ 0, 0.104, 0 }), .{ 0.36, 0.08, 0.34 }, 0.2, 0xb29459);
             },

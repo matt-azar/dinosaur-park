@@ -105,4 +105,5 @@ pub fn world(mesh: *geo.Mesh, s: *const Simulation, models: ?*Library) !void {
     const r = &st.runner;
     const person = owner.State{ .mode = .foot, .stance = if (r.speed > 0) .stand else .crouch, .x = r.x, .y = target.y, .z = r.z, .yaw = r.yaw, .stride = t * 11, .speed = r.speed };
     try @import("walk.zig").figure(mesh, models, s, at, as32(r.yaw), &person);
+    try @import("camp_gear.zig").runner(mesh, models, s, at, as32(r.yaw));
 }

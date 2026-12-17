@@ -75,6 +75,7 @@ pub const Library = struct {
     interiors: ?resources.Store = null,
     wildlife: ?resources.Store = null,
     outpost: ?resources.Store = null,
+    camp_pack: ?resources.Store = null,
     batch: draw.Batch,
     index: places.Index = .{},
     cache: std.StringHashMapUnmanaged(?*Asset) = .empty,
@@ -131,6 +132,7 @@ pub const Library = struct {
         if (self.interiors) |*store| store.deinit();
         if (self.wildlife) |*store| store.deinit();
         if (self.outpost) |*store| store.deinit();
+        if (self.camp_pack) |*store| store.deinit();
         self.store.deinit();
         a.destroy(self);
     }
@@ -159,6 +161,7 @@ pub const Library = struct {
 
     fn files(self: *Library, path: Text) !*const resources.Store {
         if (std.mem.startsWith(u8, path, "art/")) return self.embedded(&self.interiors, @embedFile("../data/rooms.dpz"));
+        if (std.mem.startsWith(u8, path, "camp/")) return self.embedded(&self.camp_pack, @embedFile("../data/camp.dpz"));
         if (std.mem.startsWith(u8, path, "outpost/")) return self.embedded(&self.outpost, @embedFile("../data/outpost.dpz"));
         if (std.mem.startsWith(u8, path, "wildlife/")) return self.embedded(&self.wildlife, @embedFile("../data/wildlife.dpz"));
         return &self.store;
@@ -462,7 +465,7 @@ pub const Library = struct {
         return true;
     }
 
-    fn furnishing(self: *Library, key: Text, transform: Mat) !bool {
+    pub fn furnishing(self: *Library, key: Text, transform: Mat) !bool {
         const asset = try self.get(key) orelse return false;
         const sphere = bounds.Sphere.transformed(asset.extent, transform);
         if (self.view.sees(sphere)) try self.batch.place(asset.group, .{ .world = transform }, sphere, false);

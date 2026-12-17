@@ -157,12 +157,14 @@ pub const Simulation = struct {
         if (input.advisers.len > 0) instance.advisers = try @import("advisers.zig").State.restore(input.advisers, (instance.catalog orelse return error.GeneratedParkRequired).data(), input.tick);
         instance.owner = try @import("owner.zig").State.restore(input.owner, &instance);
         if (input.story.len > 0) instance.story = try @import("story.zig").State.restore(input.story, (instance.catalog orelse return error.GeneratedParkRequired).data(), input.tick);
+        // Mission equipment limits are part of the save. Read the rules
+        // before checking the inventory and validate targets after wildlife.
+        instance.scenario = try @import("scenario.zig").State.restore(input.scenario);
         instance.survival = try @import("survival.zig").State.restore(input.survival);
         errdefer instance.survival.deinit();
         try @import("survival.zig").validate(&instance);
         @import("wildlife.zig").prepare(&instance);
         try @import("wildlife.zig").validate(&instance);
-        instance.scenario = try @import("scenario.zig").State.restore(input.scenario);
         try @import("scenario.zig").validate(&instance);
         if (instance.research) |*state| {
             if (state.r.sponsored != null and instance.scenario.id != .apex) return error.InvalidSponsoredStudy;

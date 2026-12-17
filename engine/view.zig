@@ -644,7 +644,7 @@ const Scene = struct {
             if (self.ui.placing_owner and self.overlay) try walking.marker(&self.ui, &self.mesh, self.models, self.world, self.orbit, if (self.underMouse() == null) self.terrainPoint() else null);
             if (self.world.scenario.mission()) try mission.world(&self.mesh, self.world, self.models);
             if (indoors == null and self.world.catalog != null) try @import("viewer/animal.zig").world(&self.mesh, self.world);
-            if (indoors == null and self.world.isReserve() and !self.world.scenario.playingAnimal()) try camp_ui.world(&self.mesh, &self.ui, self.world);
+            if (indoors == null and self.world.isReserve() and !self.world.scenario.playingAnimal()) try camp_ui.world(&self.mesh, self.models, &self.ui, self.world, self.orbit);
             try walking.draw(&self.mesh, self.models, self.world, self.orbit);
         }
         if (self.overlay and actors) {

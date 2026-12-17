@@ -38,6 +38,7 @@ test "scenario starts, briefings and restrictions" {
         try s.step();
         try t.expectEqual(1, s.scenario.elapsed);
         try t.expectEqual(.running, s.scenario.status);
+        if (def.id.mission() and !s.scenario.playingAnimal()) try t.expect(s.owner.first);
         var line: [180]u8 = undefined;
         try t.expect(scene.line(&s, &line).len > 0);
         try t.expectEqual(def.id.mission() and def.id != .pig, scene.marker(&s) != null);
@@ -118,6 +119,7 @@ test "scenario mission objectives freeze the time trial and reject park actions"
             },
             .cull => {
                 try t.expectEqual(12, mission.hunters(s).count);
+                try game.restart();
                 try t.expectEqual(55, s.survival.gear.spare);
                 try t.expectError(error.PlayableAnimalRequired, s.submit(.{ .scenario = .interact }));
                 // Position each target in view and use only game ammunition.
@@ -282,6 +284,8 @@ test "scenario collar rescue lasts six seconds to settle and two minutes with th
     try s.submit(.{ .survival = .{ .dart = true } });
     try t.expectEqual(2, s.scenario.attempts);
     try t.expectEqual(.settling, s.scenario.phase);
+    try game.restart();
+    try t.expectEqual(38, s.survival.gear.dart_cycle);
     try owner.place(s, 125, 187, 0);
     for (0..6 * HZ) |_| try s.step();
     try t.expectEqual(.waiting, s.scenario.phase);

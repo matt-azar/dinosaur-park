@@ -220,8 +220,10 @@ pub fn apply(s: *Sim, action: Action, id: u64, out: *events.Event) !void {
         .use => try forage.use(s, out),
         .sip, .eat, .eat_raw, .bandage, .make_bandage, .rest, .wake, .light => try health.action(s, action, out),
         .harvest => {
-            try camp.harvest(s, out);
-            s.survival.gear.axe = gear.swing_ticks;
+            if (s.owner.mode != .foot or s.owner.swimming) return error.FindDryGround;
+            const target = @import("wild_target.zig");
+            if (target.strike(s, target.Line.from(&s.owner, 0, 0), 2.4, .axe, out) == null) try camp.harvest(s, out);
+            s.survival.gear.axe = gear.axe_ticks;
         },
         .make_spear, .thrust, .throw_spear, .fire, .dart, .reload => try gear.use(s, action, out),
         .build => |kind| try camp.build(s, kind, out),

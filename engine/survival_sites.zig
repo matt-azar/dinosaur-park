@@ -276,8 +276,15 @@ const Layout = struct {
                     const side = (p.z - b.z) * b.cs + (p.x - b.x) * b.sn;
                     if (along > 0 and along < 14 and @abs(side) < 5) continue;
                 }
+                // This is a generated planting bed. Keep the seeded layout
+                // by clearing its rock explicitly only where a tree fits.
+                const prior = self.draft.changed[cell];
+                if (prior.existing_rock) try self.clear(loc.x, loc.z, 1, 1);
                 self.draft.paint(.{ .tool = .tree, .x = loc.x, .z = loc.z }) catch |err| switch (err) {
-                    error.TreeSlope => continue,
+                    error.TreeSlope => {
+                        self.draft.changed[cell] = prior;
+                        continue;
+                    },
                     else => return err,
                 };
             };

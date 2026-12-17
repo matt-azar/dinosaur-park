@@ -83,9 +83,14 @@ pub fn enter(s: *Simulation) !void {
     }
     if (st.id == .cull) s.survival.gear.spare = 55;
     const start = center(st.spawn);
-    const aim = if (st.goal >= 0) center(st.goal) else start;
-    try @import("owner.zig").place(s, start.x, start.z, std.math.atan2(aim.x - start.x, aim.z - start.z));
-    if (st.id == .stray) fix(s, subject(s, st.subject.?) orelse return error.MissingMissionAnimal);
+    const map = &park.world.get().map;
+    const mid = @divTrunc(map.n, 2);
+    const aim = if (st.goal >= 0) center(st.goal) else map.cellCenter(mid, mid);
+    const collar = if (st.id == .stray) subject(s, st.subject.?) orelse return error.MissingMissionAnimal else null;
+    const yaw = if (collar) |d| std.math.atan2(d.x - start.x, d.z - start.z) else std.math.atan2(aim.x - start.x, aim.z - start.z);
+    try @import("owner.zig").place(s, start.x, start.z, yaw);
+    s.owner.first = true;
+    if (collar) |d| fix(s, d);
 }
 
 fn move(s: *Simulation, i: scenario.Input) !void {

@@ -122,6 +122,15 @@ pub fn problem(err: anyerror) Text {
     };
 }
 
+// Match Player.target. Nearby supplies, meat and fire come before a
+// doorway, while a thirsty player's seawater hint must never block entry.
+fn priority(s: *const Sim) bool {
+    return switch (forage.target(s)) {
+        .pack, .spear, .cook, .fuel, .collect, .cut, .outpost => true,
+        else => false,
+    };
+}
+
 pub fn handles(ui: *const hud.Ui, s: *const Sim, code: u32) bool {
     if (!s.isReserve() or !s.owner.active()) return false;
     if (s.owner.dead) return code == sdl.SDLK_F or code == sdl.SDLK_RETURN;
@@ -136,7 +145,7 @@ pub fn handles(ui: *const hud.Ui, s: *const Sim, code: u32) bool {
         sdl.SDLK_3 => s.owner.exposed() and (ui.panel == .inventory or s.survival.gear.spear == .carried),
         sdl.SDLK_4 => s.owner.exposed() and (ui.panel == .inventory or s.scenario.id == .stray),
         sdl.SDLK_5, sdl.SDLK_6, sdl.SDLK_7, sdl.SDLK_8 => ui.panel == .inventory and s.owner.exposed(),
-        sdl.SDLK_F => ui.panel == .none and contact.target(s) == null and play.actionAt(s) != null,
+        sdl.SDLK_F => ui.panel == .none and s.owner.mode == .foot and (priority(s) or contact.target(s) == null) and play.actionAt(s) != null,
         else => false,
     };
 }
@@ -252,9 +261,10 @@ pub fn applied(ui: *hud.Ui, s: *const Sim, action: play.Action) void {
     }
 }
 
-pub fn world(mesh: *geo.Mesh, ui: *const hud.Ui, s: *const Sim) !void {
+pub fn world(mesh: *geo.Mesh, models: ?*@import("models.zig").Library, ui: *const hud.Ui, s: *const Sim, orbit: @import("camera.zig").Orbit) !void {
     if (!s.isReserve() or s.population == null) return;
-    try @import("camp_world.zig").draw(mesh, ui, s);
+    try @import("camp_world.zig").draw(mesh, models, ui, s);
+    try @import("camp_gear.zig").draw(mesh, models, ui, s, orbit);
 }
 
 pub fn status(c: Canvas, s: *const Sim) !void {
@@ -371,7 +381,7 @@ pub fn tools(c: Canvas, s: *const Sim) !void {
             },
         };
         var object_buf: [128]u8 = undefined;
-        const hint = if (contact.target(s)) |obj| obj.promptKeys(&object_buf, keys.label('f'), keys.label('e')) else if (forage.target(s) == .spear) keys.useHint(&object_buf, forage.target(s).prompt()) else keys.useHint(&object_buf, hand);
+        const hint = if (priority(s)) keys.useHint(&object_buf, forage.target(s).prompt()) else if (contact.target(s)) |obj| obj.promptKeys(&object_buf, keys.label('f'), keys.label('e')) else keys.useHint(&object_buf, hand);
         if (hint.len != 0) {
             const width = @min(c.width - 520, @import("font.zig").measure(hint, 11, .sans) + 25);
             const x = (c.width - width) / 2;

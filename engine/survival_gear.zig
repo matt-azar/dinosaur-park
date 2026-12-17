@@ -15,6 +15,7 @@ pub const full = 5;
 pub const cycle_ticks = 18;
 pub const refill_ticks = 45;
 pub const swing_ticks = 5;
+pub const axe_ticks = 11;
 const limit = @import("survival_outpost.zig").limit;
 
 pub const Count = struct {
@@ -57,7 +58,7 @@ pub const State = struct {
             } else if (dart.wait != 0 or dart.dose != 0) return error.InvalidDart;
         }
         const max_spare: u8 = if (s.scenario.id == .cull) 55 else capacity;
-        if (g.loaded > full or g.spare > max_spare or g.cycle > cycle_ticks or g.reload > refill_ticks or g.jab > swing_ticks or g.axe > swing_ticks or
+        if (g.loaded > full or g.spare > max_spare or g.cycle > cycle_ticks or g.reload > refill_ticks or g.jab > swing_ticks or g.axe > axe_ticks or
             (g.reload > 0 and (g.cycle != 0 or g.spare == 0 or g.loaded == full)) or g.current.hits > g.current.shots or g.previous.hits > g.previous.shots or g.previous.total() > g.best) return error.InvalidGear;
         const st = &s.survival.outpost;
         for (g.left, 0..) |n, i| {
