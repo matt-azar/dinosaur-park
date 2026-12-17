@@ -12,7 +12,27 @@ const services = @import("services.zig");
 const HZ = @import("clock.zig").HZ;
 const Party = records.Party;
 const Allocator = std.mem.Allocator;
-const block_side = 16;
+pub const block_side = 16;
+pub const Need = enum(u8) { food, drink, restroom, seat };
+pub const Mark = struct { tick: u64, x: f32, z: f32, need: Need };
+
+/// ParkSim.need_marks is a local one-day overlay, cleared on loading.
+pub const Marks = struct {
+    items: [400]Mark = undefined,
+    count: usize = 0,
+    head: usize = 0,
+
+    pub fn add(self: *Marks, tick: u64, x: f64, z: f64, need: Need) void {
+        self.items[self.head] = .{ .tick = tick, .x = @floatCast(x), .z = @floatCast(z), .need = need };
+        self.head = (self.head + 1) % self.items.len;
+        self.count = @min(self.items.len, self.count + 1);
+    }
+
+    pub fn at(self: *const Marks, i: usize) Mark {
+        std.debug.assert(i < self.count);
+        return self.items[(self.head + self.items.len - self.count + i) % self.items.len];
+    }
+};
 
 pub const Alarm = struct {
     x: f64,
@@ -31,6 +51,7 @@ const Garden = struct {
 pub const State = struct {
     side: usize = 0,
     crowd: std.ArrayList(u16) = .empty,
+    marks: Marks = .{},
     gardens: std.ArrayList(Garden) = .empty,
     alarms: std.ArrayList(Alarm) = .empty,
     // One bit per need, in the order food, drink, toilet and rest.

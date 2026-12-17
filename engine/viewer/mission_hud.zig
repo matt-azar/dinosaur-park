@@ -38,12 +38,17 @@ fn clock(c: Canvas, s: *const Simulation) !void {
     const w: f32 = if (c.width < 800) 184 else 212;
     try c.plate(10, 10, w, 44);
     try c.button(16, 16, 60, 32, "Menu", .menu, false);
-    try c.centered(78, 25, w - 75, st.id.definition().title, 12, dark);
+    try c.centered(78, 25, w - 75, st.definition().title, 12, dark);
     const best = c.ui.mission_best;
-    try c.box(10, 60, w, if (best > 0) 69 else 50, 4, dark);
+    const deadline = st.rules().deadline;
+    try c.box(10, 60, w, if (best > 0 or deadline != 0) 69 else 50, 4, dark);
     try c.centered(10, 64, w, scenario.timeText(&buf, st.elapsed), 23, warm);
     try c.centered(10, 92, w, scenario.line(s, &buf), 12, sage);
-    if (best > 0) {
+    if (deadline != 0) {
+        var b: [40]u8 = undefined;
+        const remaining = @as(u64, deadline) * @import("../clock.zig").HZ -| st.elapsed;
+        try c.centered(10, 109, w, try print(&buf, "Time left   {s}", .{scenario.timeText(&b, remaining)}), 11, gold);
+    } else if (best > 0) {
         var b: [40]u8 = undefined;
         try c.centered(10, 109, w, try print(&buf, "Best   {s}", .{scenario.timeText(&b, best)}), 11, gold);
     }
@@ -137,6 +142,10 @@ fn animal(c: Canvas, s: *const Simulation, d: play.Body) !void {
     const y = c.height - 109;
     try c.box(12, y, 240, 97, 4, dark);
     try c.text(22, y + 10, if (s.scenario.id == .pig) "Feral pig" else "Tyrannosaurus", 11, gold);
+    if (@import("animal_play.zig").current(s)) |view| {
+        const status = view.status();
+        if (status.len > 0) try c.centered(136, y + 10, 110, status, 11, if (view.water) 0x8fd1ef else sage);
+    }
     const values = [_]f64{ d.health, 1 - d.hunger, 1 - d.thirst };
     const names = [_]Text{ "Health", "Food", "Water" };
     const colors = [_]u32{ 0xe45644, 0xf09e42, 0x53c7e8 };
@@ -157,16 +166,15 @@ fn prompts(c: Canvas, s: *const Simulation, mark: ?play.Mark) !void {
     if (width < 135) return;
     const x = @max(264, (c.width - width) / 2);
     const y = c.height - 68;
-    const interactive = if (mark) |t| play.facing(s, t.x, t.z) and switch (st.id) {
+    const interactive = if (st.id == .rex) @import("../animal_control.zig").canCatch(s) else if (mark) |t| play.facing(s, t.x, t.z) and switch (st.id) {
         .stray => st.phase == .find and t.meters <= 60,
         .cull => t.meters <= 45,
-        .rex => t.meters <= 4.5,
         else => false,
     } else false;
     var b: [128]u8 = undefined;
     const primary: Text = switch (st.id) {
-        .pig => "G   Defend     X   Eat     F   Drink",
-        .rex => "G   Catch     X   Eat     F   Drink",
+        .pig => if (width < 270) "G   Defend    X   Eat    F   Drink" else "Click or G   Defend     X   Eat     F   Drink",
+        .rex => if (width < 270) "G   Bite    X   Eat    F   Drink" else "Click or G   Bite     X   Eat     F   Drink",
         .stray => switch (st.phase) {
             .find => try print(&b, "4   Rescue ({d} left)      R   Relocate predator", .{st.attempts}),
             .settling => "Stay near Jessica",
@@ -177,7 +185,7 @@ fn prompts(c: Canvas, s: *const Simulation, mark: ?play.Mark) !void {
     };
     try c.box(x, y, width, 56, 4, dark);
     try c.centered(x + 4, y + 9, width - 8, primary, 12, if (interactive) signal else warm);
-    const controls: Text = if (st.playingAnimal()) "WASD   Move     V   Change view" else "X   Eat    T   Drink    H   Bandage    L   Light    V   View";
+    const controls: Text = if (st.playingAnimal()) (if (width < 270) "WASD   Move    V   View" else "WASD   Move     Ctrl   Walk     V   View") else "X   Eat    T   Drink    H   Bandage    L   Light    V   View";
     try c.centered(x + 4, y + 32, width - 8, controls, 11, sage);
     if (!st.playingAnimal()) {
         const hint = @import("../forage.zig").target(s).prompt();

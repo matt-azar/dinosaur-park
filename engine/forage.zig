@@ -85,8 +85,7 @@ fn carcass(s: *const Sim) ?Source {
         if (v == 0 or b.plans[i].meat_kg <= 0.05) continue;
         const d = b.kernel.dinoRow(i);
         if (!d.has(sp.DEAD) or d.has(sp.CARRIED | sp.GONE)) continue;
-        const reach = b.plans[i].growth.scale * b.plans[i].growth.build * (0.4 + 0.6 * d.growth);
-        const dist = park.animals.hyp(p.x - d.x, p.z - d.z) - reach;
+        const dist = @max(0, park.animals.hyp(p.x - d.x, p.z - d.z) - d.girth);
         if (dist > best) continue;
         best = dist;
         picked = .{ .slot = i, .stock = false };

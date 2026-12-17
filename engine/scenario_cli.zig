@@ -20,5 +20,6 @@ pub fn create(init: std.process.Init, args: []const [:0]const u8, out: *std.Io.W
 pub fn inspect(s: *const @import("simulation.zig").Simulation, w: *std.Io.Writer) !void {
     const st = &s.scenario;
     try w.print("SCENARIO id={s} status={s} elapsed={d} practice={} reason={s} spawn={d} goal={d} riders={d} remaining={d} attempts={d}\n", .{ @tagName(st.id), @tagName(st.status), st.elapsed, st.practice, @tagName(st.reason), st.spawn, st.goal, st.riders, st.remaining, st.attempts });
-    if (st.id != .none) try w.print("GOAL {s}\n", .{st.id.definition().goal});
+    if (st.spec != null) try w.print("PRACTICE variant={d} title={s}\n", .{ st.variant, st.definition().title });
+    if (st.id != .none) try w.print("GOAL {s}\n", .{st.definition().goal});
 }

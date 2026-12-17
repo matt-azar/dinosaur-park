@@ -44,6 +44,7 @@ const Options = struct {
     shot: Shot = .{},
     mute: bool = false,
     challenges: bool = false,
+    play_test: bool = false,
     save_exit: bool = false,
     quality: ?u8 = null,
 
@@ -51,7 +52,8 @@ const Options = struct {
         var opts: Options = .{ .file = undefined };
         var i: usize = 1;
         opts.challenges = args.len > 1 and std.mem.eql(u8, args[1], "--challenge-test");
-        const title_test = opts.challenges or (args.len > 1 and std.mem.eql(u8, args[1], "--title-test"));
+        opts.play_test = args.len > 1 and std.mem.eql(u8, args[1], "--play-test");
+        const title_test = opts.play_test or opts.challenges or (args.len > 1 and std.mem.eql(u8, args[1], "--title-test"));
         if (args.len == 1 or title_test or std.mem.eql(u8, args[1], "--title")) {
             opts.file = "";
             opts.save_exit = true;
@@ -361,7 +363,7 @@ const Scene = struct {
         }
     }
 
-    fn enter(self: *Scene, init: std.process.Init, opts: Options) !void {
+    pub fn enter(self: *Scene, init: std.process.Init, opts: Options) !void {
         const request = self.lobby.pending.?;
         self.lobby.pending = null;
         const staged = self.ui.at_title;
@@ -406,7 +408,7 @@ const Scene = struct {
         }
     }
 
-    fn leave(self: *Scene) !void {
+    pub fn leave(self: *Scene) !void {
         files.close(self);
         self.walk = .{};
         if (self.window) |window| _ = sdl.SDL_SetWindowRelativeMouseMode(window, false);
@@ -414,6 +416,7 @@ const Scene = struct {
         self.active = false;
         park.world.shutdown();
         if (self.models) |lib| lib.resetPark();
+        self.ui.map.deinit();
         self.ui = .{ .settings = self.ui.settings, .at_title = true, .awards = self.ui.awards };
         self.editor = .{};
         self.tools = null;
@@ -528,7 +531,7 @@ const Scene = struct {
         return info;
     }
 
-    fn observe(self: *Scene) void {
+    pub fn observe(self: *Scene) void {
         const stream = &self.world.events;
         if (stream.dropped != 0) std.debug.print("Viewer missed {d} events\n", .{stream.dropped});
         while (stream.pop()) |event| {
@@ -553,7 +556,7 @@ const Scene = struct {
         @import("viewer/advice.zig").notify(&self.ui, self.world);
     }
 
-    fn draw(self: *Scene, actors: bool) !void {
+    pub fn draw(self: *Scene, actors: bool) !void {
         self.observe();
         self.updateAwards();
         if (self.ui.challenge.modal(self.world)) self.overlay = true;
@@ -1431,6 +1434,7 @@ const Scene = struct {
                 }
                 self.editor.feedback = .ready;
             },
+            .map_control => |request| @import("viewer/overlay.zig").click(ui, w, request),
             .fence_control => |request| if (try @import("viewer/inspection.zig").fenceClick(ui, w, request)) |next| return self.activate(next),
             .notice_action => |request| if (@import("viewer/advice.zig").click(ui, w, request)) |next| return self.activate(next),
             .take_vehicle => |h| {
@@ -1781,7 +1785,7 @@ const Scene = struct {
         return if (self.overlay) self.ui.hit(self.ui.mouse[0], self.ui.mouse[1]) else null;
     }
 
-    fn terrainPoint(self: *Scene) ?[3]f32 {
+    pub fn terrainPoint(self: *Scene) ?[3]f32 {
         const p = self.ui.mouse;
         return @import("viewer/minimap.zig").pick(&park.world.get().map, self.orbit, @floatFromInt(self.width), @floatFromInt(self.height), p[0] * self.ui.scale, p[1] * self.ui.scale);
     }
@@ -1868,7 +1872,17 @@ const Scene = struct {
         }
     }
 
-    fn click(self: *Scene, button: u8) !bool {
+    pub fn beginStroke(self: *Scene) void {
+        const ui = &self.ui;
+        if (ui.at_title or ui.menu != null or ui.pressed != null or self.finances != null or self.tools != null or !self.editor.active) return;
+        const pos = self.terrainPoint() orelse return;
+        const sel = self.editor.selection(&park.world.get().map, pos);
+        if (!sel.draggable()) return;
+        self.cursor = pos;
+        self.anchor = sel;
+    }
+
+    pub fn click(self: *Scene, button: u8) !bool {
         const ui = &self.ui;
         if (self.underMouse()) |hit| {
             if (button != sdl.SDL_BUTTON_LEFT or ui.pressed == null or !std.meta.eql(ui.pressed.?, hit.action)) return true;
@@ -2030,17 +2044,7 @@ const Scene = struct {
                     ui.pressed = if (self.underMouse()) |hit| hit.action else null;
                     self.anchor = null;
                     if (self.pressedWalk(self.down, sdl.SDL_GetModState())) continue;
-                    if (self.down == sdl.SDL_BUTTON_RIGHT and !ui.at_title and ui.menu == null and ui.pressed == null and
-                        self.finances == null and self.tools == null and self.editor.active)
-                    {
-                        if (self.terrainPoint()) |pos| {
-                            const sel = self.editor.selection(&park.world.get().map, pos);
-                            if (sel.draggable()) {
-                                self.cursor = pos;
-                                self.anchor = sel;
-                            }
-                        }
-                    }
+                    if (self.down == sdl.SDL_BUTTON_RIGHT) self.beginStroke();
                 },
                 sdl.SDL_EVENT_MOUSE_BUTTON_UP => {
                     self.point(window, ev.button.x, ev.button.y);
@@ -2553,7 +2557,7 @@ const Scene = struct {
         });
     }
 
-    fn screen(self: *Scene, shot: Shot, name: []const u8) !void {
+    pub fn screen(self: *Scene, shot: Shot, name: []const u8) !void {
         const alloc = self.mesh.allocator;
         const pixels = try alloc.alloc(u8, @as(usize, self.width) * self.height * 4);
         defer alloc.free(pixels);
@@ -2698,6 +2702,7 @@ const Scene = struct {
         try self.enter(init, opts);
         if (self.world.input.seed != 12345 or self.session.summary().cells != 128) return error.WrongIsland;
         if (self.world.progress.mode != .park or self.world.research == null) return error.ExpectedNormalPark;
+        if (opts.play_test) return @import("viewer/park_play_test.zig").run(self, init, opts);
         try @import("command.zig").load(self.world, @embedFile("examples/park.json"));
         for (0..1100) |_| {
             try self.world.step();
@@ -2960,7 +2965,7 @@ const Scene = struct {
         std.debug.print("PASS reserve {d} dinosaurs and {d} livestock, before=continue {x}\n", .{ census.dinosaurs, census.stock, &wild });
     }
 
-    fn pressButton(self: *Scene, action: hud.Action) !void {
+    pub fn pressButton(self: *Scene, action: hud.Action) !void {
         for (self.ui.hits[0..self.ui.used]) |hit| {
             if (!std.meta.eql(action, hit.action)) continue;
             self.ui.mouse = .{ hit.rect.x + hit.rect.w / 2, hit.rect.y + hit.rect.h / 2 };
@@ -3253,6 +3258,7 @@ fn run(init: std.process.Init) !void {
         .height = height,
     };
     defer scene.mesh.deinit();
+    defer scene.ui.map.deinit();
     defer files.close(&scene);
     defer scene.lobby.deinit(init.gpa);
     defer if (scene.active) session.deinit();
@@ -3355,7 +3361,7 @@ pub fn main(init: std.process.Init) u8 {
     run(init) catch |err| {
         std.debug.print("park-view: {s}\n", .{@errorName(err)});
         if (err == error.InvalidArguments)
-            std.debug.print("park-view [--title | --title-test | --challenge-test] or [--benchmark | --ui-test | --shot | --check | --edit-test | --build-test | --finance-test | --visitors-test | --staff-test | --window-test] FILE|--continue [--save-on-exit] [--threads N] [--save NEW_FILE] [--models PACK|none] [--quality low|medium|high|ultra]\n  --shot requires --output NEW.png [--hud] [--camera X,Y,Z,DIST,YAW,PITCH] [--ticks N] [--size WxH] [--frames N]\n", .{});
+            std.debug.print("park-view [--title | --title-test | --play-test | --challenge-test] or [--benchmark | --ui-test | --shot | --check | --edit-test | --build-test | --finance-test | --visitors-test | --staff-test | --window-test] FILE|--continue [--save-on-exit] [--threads N] [--save NEW_FILE] [--models PACK|none] [--quality low|medium|high|ultra]\n  --shot requires --output NEW.png [--hud] [--camera X,Y,Z,DIST,YAW,PITCH] [--ticks N] [--size WxH] [--frames N]\n", .{});
         if (err == error.VideoFailed or err == error.WindowFailed) std.debug.print("{s}\n", .{sdl.SDL_GetError()});
         return 1;
     };

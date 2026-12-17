@@ -74,9 +74,8 @@ pub fn status(c: Canvas, info: hud.Info, world: ?*Simulation) !void {
     }
 }
 
-// Keep the window order stable while game systems are being ported.
-// Unavailable windows have no input binding and explain their state on hover.
-const Window = struct { Text, Text, ?hud.Action };
+// Match the order of the shipping management dock.
+const Window = struct { Text, Text, hud.Action };
 const windows = [_]Window{
     .{ "ui_park", "Park", .report },
     .{ "ui_manager", "Manager", .advice },
@@ -90,7 +89,7 @@ const windows = [_]Window{
     .{ "ui_goals", "Goals", .goals },
     .{ "ui_journal", "Journal", .journal },
     .{ "ui_notices", "Notifications", .notices },
-    .{ "ui_awards", "Achievements", null },
+    .{ "ui_awards", "Achievements", .{ .challenge = .{ .browse = .achievements } } },
 };
 
 pub fn dock(c: Canvas, info: hud.Info, world: ?*const Simulation) !void {
@@ -119,7 +118,7 @@ pub fn dock(c: Canvas, info: hud.Info, world: ?*const Simulation) !void {
     try font.symbol(c.mesh, c.width, c.height, 18 + (w - 18) / 2, y + 6 + (stride - 18) / 2, 18, if (labels) "ui_collapse" else "ui_expand", ink);
     for (windows, 1..) |item, i| {
         const top = y + 6 + f(i) * stride;
-        const active = if (item[2]) |a| switch (a) {
+        const active = switch (item[2]) {
             .report => ui.panel == .report,
             .journal => ui.panel == .journal,
             .notices => ui.panel == .notices,
@@ -131,17 +130,17 @@ pub fn dock(c: Canvas, info: hud.Info, world: ?*const Simulation) !void {
             .feedback => ui.panel == .feedback,
             .dinosaurs => ui.panel == .dinosaurs or info.following != null,
             else => false,
-        } else false;
+        };
         const hot = try icon(c, 18, top, w, stride - 2, item[0], if (labels) item[1] else "", item[2], active);
+        if (hot and !labels) try tip(c, w + 34, top, item[1]);
         var buf: [96]u8 = undefined;
-        if (hot and (item[2] == null or !labels)) try tip(c, w + 34, top, if (item[2] == null) try print(&buf, "{s} is pending in Zig", .{item[1]}) else item[1]);
-        const count: usize = if (item[2]) |action| switch (action) {
+        const count: usize = switch (item[2]) {
             .journal => if (world) |s| s.story.unread else 0,
             .notices => ui.unread,
             .advice => if (world) |s| s.advisers.unseen(.dave) else 0,
             .paleo => if (world) |s| s.advisers.unseen(.paula) else 0,
             else => 0,
-        } else 0;
+        };
         if (count > 0) {
             try c.box(w + 7, top - 3, 18, 18, 9, rust);
             try c.centered(w + 7, top + 1, 18, if (count > 99) "99+" else try print(&buf, "{d}", .{count}), 10, paper);
@@ -173,17 +172,12 @@ pub fn navigation(c: Canvas, w: *Simulation, orbit: Orbit, editing: bool) !void 
     _ = try icon(c, x + 80, y + 8, 33, 30, "ui_map", "", .minimap, c.ui.settings.minimap);
     if (try icon(c, x + 116, y + 8, 33, 30, "ui_walk", "", .walk, c.ui.placing_owner)) try tip(c, x, y - 32, "Walk the park");
     if (!c.ui.settings.minimap) return;
-    const size = if (c.ui.large_map and !editing) @min(520, c.height - 180) else if (editing or c.width < 1060) @as(f32, 146) else 208;
-    const left = c.width - size - 26;
-    const top = y - size - 20;
-    const mouse = c.ui.mouse;
-    const over = mouse[0] >= left and mouse[1] >= top - 36 and mouse[1] < y and mouse[0] < c.width - 10;
-    try c.plate(left, top, size + 16, size + 16);
-    try c.ui.map.draw(c, left + 8, top + 8, size, orbit, w);
-    _ = c.area(left + 8, top + 8, size, size, .jump);
-    if (over and !editing) {
-        try c.plate(left, top - 37, size + 16, 43);
-        try c.button(left + 7, top - 31, size * 0.5 - 1, 30, if (c.ui.large_map) "Smaller" else "Larger", .map_size, false);
-        try c.button(left + 10 + size * 0.5, top - 31, size * 0.5 - 2, 30, "Home", .home, false);
-    }
+    const layer = @import("overlay.zig");
+    c.ui.map.layers.following = orbit.follow != null;
+    const box = layer.bounds(c, editing);
+    const width = box.side + 16;
+    try c.plate(box.left, box.top, width, width + box.footer);
+    try c.ui.map.parkView(c, box.left + 8, box.top + 8, box.side, orbit, w);
+    _ = c.area(box.left + 8, box.top + 8, box.side, box.side, .jump);
+    try layer.controls(c, box, editing, w.catalog != null and !w.isReserve());
 }

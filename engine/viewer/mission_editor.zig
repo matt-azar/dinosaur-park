@@ -85,7 +85,7 @@ pub fn draw(c: hud.Canvas, s: *const Simulation, orbit: Orbit) !void {
     var b: [140]u8 = undefined;
     try c.plate(x, y, w, h);
     _ = c.area(x, y, w, h, .block);
-    try c.centered(x + 6, y + 16, 191 * k, try print(&b, "Editing  {s}", .{st.id.definition().title}), 12, dev.teal);
+    try c.centered(x + 6, y + 16, 191 * k, try print(&b, "Editing  {s}", .{st.definition().title}), 12, dev.teal);
     var at = x + 205 * k;
     if (mission) {
         try c.button(at, y + 7, 104 * k, 30, "Start here", .{ .editor = .spawn }, false);

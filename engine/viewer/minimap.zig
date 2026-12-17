@@ -1,5 +1,5 @@
-//! North is +Z, east is -X. Cache the landscape between edits. Only the dinosaur
-//! markers and the camera needle follow the simulation on each frame.
+//! North is +Z, east is -X. Cache the landscape between edits, then draw
+//! the selected park layer, live animals and camera in that order.
 const std = @import("std");
 const cells = @import("park").map;
 const MapType = cells.Map;
@@ -52,25 +52,41 @@ pub fn paint(m: *const MapType, pixels: []u8) void {
 
 pub const Map = struct {
     cells: u16 = 0,
+    layers: @import("overlay.zig").State = .{},
     origin: Point = @splat(0),
     span: f32 = 1,
 
-    pub fn at(self: Map, x: f32, y: f32) Point {
+    pub fn deinit(self: *Map) void {
+        self.layers.deinit();
+        self.* = .{};
+    }
+
+    pub fn at(self: *const Map, x: f32, y: f32) Point {
         return self.origin + Point{ x, y } * @as(Point, @splat(self.span));
     }
 
     pub fn zoom(self: *Map, x: f32, y: f32, by: f32) void {
         const fixed = self.at(x, y);
-        self.span = std.math.clamp(self.span * std.math.pow(f32, 0.80, by), 0.125, 1);
+        self.span = std.math.clamp(self.span * std.math.pow(f32, 0.80, by), 0.08, 1);
         self.origin = @min(@as(Point, @splat(1 - self.span)), @max(@as(Point, @splat(0)), fixed - Point{ x, y } * @as(Point, @splat(self.span))));
     }
 
     pub fn draw(self: *const Map, c: anytype, x: f32, y: f32, side: f32, orbit: Orbit, world: anytype) !void {
+        return self.picture(c, x, y, side, orbit, world, false);
+    }
+
+    pub fn parkView(self: *const Map, c: @import("hud.zig").Canvas, x: f32, y: f32, side: f32, orbit: Orbit, s: *const @import("../simulation.zig").Simulation) !void {
+        return self.picture(c, x, y, side, orbit, s, true);
+    }
+
+    fn picture(self: *const Map, c: anytype, x: f32, y: f32, side: f32, orbit: Orbit, world: anytype, comptime park_mode: bool) !void {
         if (self.cells == 0) return;
         const n: f32 = @floatFromInt(self.cells);
         const margin = @max(0.5, self.span * n / side * 0.5);
         const extent = self.span * n - 2 * margin;
-        try font.quad(c.mesh, c.width, c.height, .{ x, y, side, side }, .{ self.origin[0] * n + margin, font.map_y + self.origin[1] * n + margin, extent, extent }, 0xffffff);
+        try font.quad(c.mesh, c.width, c.height, .{ x + c.inset, y, side, side }, .{ self.origin[0] * n + margin, font.map_y + self.origin[1] * n + margin, extent, extent }, 0xffffff);
+        const sheet = if (park_mode) @import("overlay_shapes.zig").Sheet.init(c, x, y, side, orbit.extent) else {};
+        if (park_mode) try c.ui.map.layers.draw(world, sheet);
         const scale = side / self.span;
         const base = (@as(Point, @splat(1)) - self.origin) * @as(Point, @splat(scale));
         const unit = scale / orbit.extent;
@@ -81,7 +97,10 @@ pub const Map = struct {
             var marked = std.StaticBitSet(size * size).empty;
             for (0..reg.slots(.dinosaur)) |i| {
                 const d = reg.read(reg.handle(.dinosaur, i) orelse continue).?;
-                if (!d.visible or d.vehicle != null) continue;
+                if (!d.visible or d.vehicle != null or i >= pop.herd.slots or pop.herd.kernel.d_live[i] == 0) continue;
+                const animal = pop.herd.kernel.dinoRow(i);
+                const sp = @import("park").spatial;
+                if (animal.has(sp.DEAD | sp.GONE)) continue;
                 const u = base[0] - @as(f32, @floatCast(d.x)) * unit;
                 const v = base[1] - @as(f32, @floatCast(d.z)) * unit;
                 if (u < 2 or u > side - 2 or v < 2 or v > side - 2) continue;
@@ -89,9 +108,10 @@ pub const Map = struct {
                 if (marked.isSet(k)) continue;
                 marked.set(k);
                 try c.rect(x + u - 2, y + v - 2, 4, 4, ink);
-                try c.rect(x + u - 1, y + v - 1, 2, 2, 0xffc256);
+                try c.rect(x + u - 1, y + v - 1, 2, 2, if (animal.has(sp.CARNIVORE)) 0xef604b else 0xf9d95a);
             }
         }
+        if (park_mode) return sheet.camera(orbit);
         const cx = x + std.math.clamp(base[0] - orbit.target[0] * unit, 9, side - 9);
         const cy = y + std.math.clamp(base[1] - orbit.target[2] * unit, 9, side - 9);
         const center: Point = .{ cx, cy };

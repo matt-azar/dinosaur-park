@@ -231,7 +231,7 @@ pub fn draw(c: Canvas, s: *Sim) !void {
     const expanded = c.ui.park_control.books == id;
     var measure = Body{ .w = width - 32 };
     try content(&measure, s, e, v, &bill, expanded);
-    const h = @min(@max(168, c.height - 134), measure.y + 54);
+    const h = @min(@import("overlay.zig").inspectorHeight(c), measure.y + 54);
     try @import("guests.zig").frame(c, x, 64, width, h, e.definition(s.catalog.?.data()).name);
     var body = try Body.scroll(c, x + 8, 108, width - 16, h - 52, measure.y);
     try content(&body, s, e, v, &bill, expanded);

@@ -20,6 +20,7 @@ const Text = []const u8;
 pub const Id = @import("scenarios/list.zig").Id;
 pub const Definition = @import("scenarios/list.zig").Definition;
 pub const list = @import("scenarios/list.zig").all;
+pub const custom = @import("scenarios/custom.zig");
 pub const Input = @import("owner.zig").Input;
 pub const Status = enum { ready, running, won, lost, editing };
 pub const Reason = enum {
@@ -39,7 +40,7 @@ pub const Reason = enum {
             .debt => "The park went too far into debt.",
             .deaths => "Too many guests were killed.",
             .escape => "The Tyrannosaurus escaped.",
-            .loose => "A dinosaur stayed loose for over 150 seconds.",
+            .loose => "A dinosaur stayed loose too long.",
             .owner_died => "You died.",
             .animal_died => "Your animal died.",
             .stray_died => "Jessica died.",
@@ -79,13 +80,15 @@ pub const State = struct {
     reason: Reason = .none,
     elapsed: u64 = 0,
     practice: bool = false,
+    variant: u32 = 0,
+    spec: ?custom.Spec = null,
     first: bool = false,
     spawn: i32 = -1,
     goal: i32 = -1,
     hold: u64 = 0,
     loose: u64 = 0,
     riders: u8 = 0,
-    seen: [40]u64 = @splat(0),
+    seen: [128]u64 = @splat(0),
     subject: ?entities.Handle = null,
     stock: u32 = 0,
     input: Input = .{ .ticks = 0 },
@@ -107,6 +110,28 @@ pub const State = struct {
         caught: bool = false,
     };
 
+    pub fn definition(self: *const State) Definition {
+        if (self.spec) |*spec| return spec.definition(self.id);
+        return self.id.definition().*;
+    }
+
+    pub fn rules(self: *const State) custom.Rules {
+        return if (self.spec) |*spec| spec.rules else custom.Rules.init(self.id);
+    }
+
+    pub fn survivalTicks(self: *const State, s: *const Simulation) u64 {
+        const seconds = self.rules().survive;
+        return if (seconds == 0) @import("economy.zig").dayTicks(s.catalog.?.data()) else @as(u64, seconds) * HZ;
+    }
+
+    fn validateSpec(self: *const State) !void {
+        if (self.id == .none or (self.variant != 0 and self.spec == null)) return error.InvalidScenario;
+        if (self.spec) |*spec| {
+            if (!self.practice) return error.InvalidScenario;
+            try spec.validate(self.id);
+        }
+    }
+
     pub fn mission(self: *const State) bool {
         return self.id.mission();
     }
@@ -117,10 +142,10 @@ pub const State = struct {
         return self.id != .none and (self.status == .ready or self.status == .editing or (self.mission() and self.status != .running));
     }
 
-    // Count a unique visitor lifetime, not a boarding. Forty is the goal.
+    // Count a unique visitor lifetime, not a boarding.
     // Saving this set prevents a reload before a transfer scoring it twice.
     pub fn rider(self: *State, h: entities.Handle) void {
-        if (self.id != .transit or self.status != .running or self.riders >= self.seen.len or h.kind != .guest) return;
+        if (self.id != .transit or self.status != .running or self.riders >= self.rules().riders or h.kind != .guest) return;
         const key = @as(u64, h.generation) << 32 | h.index;
         for (self.seen[0..self.riders]) |previous| if (previous == key) return;
         self.seen[self.riders] = key;
@@ -137,6 +162,8 @@ pub const State = struct {
             state.hold > state.elapsed or state.loose > state.elapsed or state.attempts > 4 or
             state.remaining > 120 * HZ or state.radius < 0 or state.radius > 90 or !state.input.valid() or
             (state.status == .lost) != (state.reason != .none)) return error.InvalidScenario;
+        try state.validateSpec();
+        if (state.riders > state.rules().riders) return error.InvalidScenario;
         for (state.seen, 0..) |key, i| {
             if (i >= state.riders) {
                 if (key != 0) return error.InvalidScenario;
@@ -152,6 +179,7 @@ pub const State = struct {
 pub fn validate(s: *Simulation) !void {
     const st = &s.scenario;
     if (st.id == .none) return;
+    try st.validateSpec();
     const required: island.Mode = if (st.mission()) .mission else .exercise;
     if (s.catalog == null or s.population == null or s.progress.mode != required or st.elapsed > s.time.tick) return error.InvalidScenario;
     const map = &park.world.get().map;
@@ -267,15 +295,22 @@ pub fn restrict(s: *const Simulation, action: @import("command.zig").Action) !vo
 
 pub fn start(a: std.mem.Allocator, catalog: *const Catalog, id: Id, edit: bool) !island.Island {
     if (id == .none) return error.UnknownScenario;
-    const def = id.definition();
-    var rules = if (id.mission()) null else try exercise.rules(a, catalog, def);
+    return startVariant(a, catalog, id, edit, 0, null);
+}
+
+pub fn startVariant(a: std.mem.Allocator, catalog: *const Catalog, id: Id, edit: bool, variant: u32, spec: ?custom.Spec) !island.Island {
+    var state = State{ .id = id, .status = if (edit) .editing else .ready, .practice = edit or spec != null, .variant = variant, .spec = spec };
+    try state.validateSpec();
+    const def = state.definition();
+    var rules = if (id.mission()) null else try exercise.rules(a, catalog, &def);
     defer if (rules) |*r| r.deinit();
     var result = try island.createMode(a, if (rules) |*r| r else catalog, def.seed, def.size, if (id.mission()) .mission else .exercise);
     const source = result.bytes;
     defer a.free(source);
     var s = try Simulation.init(try @import("format.zig").Capture.parse(result.bytes), a);
     defer s.deinit();
-    s.scenario = .{ .id = id, .status = if (edit) .editing else .ready, .spawn = @intCast(result.landing), .practice = edit };
+    state.spawn = @intCast(result.landing);
+    s.scenario = state;
     if (id.mission()) try missions.setup(&s) else try exercise.setup(&s);
     s.time.pause();
     s.events = .{};
@@ -350,7 +385,12 @@ pub fn step(s: *Simulation) !void {
     const st = &s.scenario;
     if (st.id == .none or st.status != .running) return;
     st.elapsed += 1;
-    if (st.mission()) try missions.step(s) else if (st.elapsed % HZ == 0) try exercise.evaluate(s);
+    if (st.mission()) {
+        try missions.step(s);
+        // A completion on the last tick wins. An official mission is untimed.
+        const limit = st.rules().deadline;
+        if (limit != 0 and st.elapsed >= @as(u64, limit) * HZ) finish(s, .time);
+    } else if (st.elapsed % HZ == 0) try exercise.evaluate(s);
 }
 
 pub const marker = missions.marker;

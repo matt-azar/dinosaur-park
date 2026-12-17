@@ -1,0 +1,136 @@
+//! Map marks are clipped to the map itself, even at high zoom. The park
+//! shader reads coverage from these HUD vertices before premultiplication.
+const std = @import("std");
+const Canvas = @import("hud.zig").Canvas;
+const Orbit = @import("camera.zig").Orbit;
+pub const Point = @Vector(2, f32);
+const ink = 0x2b231d;
+pub const white = 0xfff9e9;
+
+pub fn f(n: anytype) f32 {
+    return @floatFromInt(n);
+}
+pub fn both(n: f32) Point {
+    return @splat(n);
+}
+
+pub const Sheet = struct {
+    c: Canvas,
+    lo: Point,
+    hi: Point,
+    base: Point,
+    width: f32,
+    px: f32,
+    unit: f32,
+
+    pub fn init(c: Canvas, x: f32, y: f32, side: f32, extent: f32) Sheet {
+        const m = &c.ui.map;
+        const scale = side / m.span;
+        const lo = Point{ x, y };
+        return .{
+            .c = c,
+            .lo = lo,
+            .hi = lo + both(side),
+            .width = side,
+            .base = lo + (both(1) - m.origin) * both(scale),
+            .px = scale / f(m.cells),
+            .unit = scale / extent,
+        };
+    }
+
+    pub fn at(self: Sheet, x: f32, z: f32) Point {
+        return self.base - Point{ x, z } * both(self.unit);
+    }
+
+    fn visible(self: Sheet, p: Point, r: f32) bool {
+        return @reduce(.And, p + both(r) > self.lo) and @reduce(.And, p - both(r) < self.hi);
+    }
+
+    fn fill(self: Sheet, p: []const Point, rgb: u32, alpha: f32) !void {
+        if (p.len < 3) return;
+        const mesh = self.c.mesh;
+        const begin = mesh.vertices.items.len;
+        for (2..p.len) |i| try self.c.tri(p[0], p[i - 1], p[i], rgb);
+        for (mesh.vertices.items[begin..]) |*v| v.normal = .{ alpha, 0, -1 };
+    }
+
+    fn polygon(self: Sheet, points: []const Point, rgb: u32, alpha: f32) !void {
+        var outer: [2][48]Point = undefined;
+        var p = points;
+        // A convex polygon gains at most one vertex at each cut.
+        std.debug.assert(points.len <= 40);
+        inline for (0..4) |i| {
+            const axis = i % 2;
+            const upper = i >= 2;
+            const cut = (if (upper) self.hi else self.lo)[axis];
+            var len: usize = 0;
+            var start = p[p.len - 1];
+            var inside = if (upper) start[axis] <= cut else start[axis] >= cut;
+            const out = &outer[i % 2];
+            for (p) |end| {
+                const stays = if (upper) end[axis] <= cut else end[axis] >= cut;
+                if (inside != stays) {
+                    const t = (cut - start[axis]) / (end[axis] - start[axis]);
+                    out[len] = start + (end - start) * both(t);
+                    out[len][axis] = cut;
+                    len += 1;
+                }
+                if (stays) {
+                    out[len] = end;
+                    len += 1;
+                }
+                inside = stays;
+                start = end;
+            }
+            if (len < 3) return;
+            p = out[0..len];
+        }
+        try self.fill(p, rgb, alpha);
+    }
+
+    pub fn square(self: Sheet, corner: Point, side: f32, rgb: u32, alpha: f32) !void {
+        const a = @max(self.lo, corner);
+        const b = @min(self.hi, corner + both(side));
+        if (@reduce(.Or, a >= b)) return;
+        try self.fill(&.{ a, .{ b[0], a[1] }, b, .{ a[0], b[1] } }, rgb, alpha);
+    }
+
+    fn stroke(self: Sheet, a: Point, b: Point, weight: f32, rgb: u32, alpha: f32) !void {
+        const d = b - a;
+        const length = @sqrt(@reduce(.Add, d * d));
+        if (length < 0.001) return;
+        const side = Point{ -d[1], d[0] } * both(0.5 * weight / length);
+        try self.polygon(&.{ a - side, b - side, b + side, a + side }, rgb, alpha);
+    }
+
+    pub fn circle(self: Sheet, center: Point, r: f32, fill_alpha: f32, width: f32, rgb: u32, stroke_alpha: f32) !void {
+        if (!self.visible(center, r + width)) return;
+        var points: [40]Point = undefined;
+        const count: usize = if (r < 8) 12 else if (r < 32) 20 else 40;
+        for (points[0..count], 0..) |*pt, i| {
+            const angle = std.math.tau * f(i) / f(count);
+            pt.* = center + Point{ @cos(angle), @sin(angle) } * both(r);
+        }
+        if (fill_alpha > 0) try self.polygon(points[0..count], rgb, fill_alpha);
+        if (width > 0) for (0..count) |i| try self.stroke(points[i], points[(i + 1) % count], width, rgb, stroke_alpha);
+    }
+
+    pub fn camera(self: Sheet, orbit: Orbit) !void {
+        const at_eye = self.at(orbit.target[0], orbit.target[2]);
+        const direction = Point{ @sin(orbit.yaw), @cos(orbit.yaw) };
+        const perp = Point{ -direction[1], direction[0] };
+        const reach = std.math.clamp(orbit.distance * self.unit * 0.9, 8, self.width * 0.5);
+        const center = at_eye + direction * both(reach);
+        const side = perp * both(reach * 0.6);
+        const a = center - side;
+        const b = center + side;
+        try self.polygon(&.{ at_eye, a, b }, white, 0.28);
+        try self.stroke(a, b, 1, white, 0.45);
+        for ([_]f32{ 4.5, 2 }, [_]u32{ ink, white }) |width, rgb| {
+            try self.stroke(a, at_eye, width, rgb, 0.95);
+            try self.stroke(at_eye, b, width, rgb, 0.95);
+        }
+        try self.circle(at_eye, 4, 0.9, 0, ink, 0);
+        try self.circle(at_eye, 2.75, 1, 0, white, 0);
+    }
+};

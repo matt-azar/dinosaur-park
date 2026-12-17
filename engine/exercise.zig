@@ -32,7 +32,7 @@ fn unlock(rows: anytype, flags: []bool, id: Text) !void {
 }
 
 fn funding(s: *Simulation, edit: bool) !void {
-    const def = s.scenario.id.definition();
+    const def = s.scenario.definition();
     const data = s.catalog.?.data();
     const r = &s.research.?.r;
     @memset(r.unlocked, edit);
@@ -54,7 +54,7 @@ fn funding(s: *Simulation, edit: bool) !void {
 }
 
 pub fn setup(s: *Simulation) !void {
-    const def = s.scenario.id.definition();
+    const def = s.scenario.definition();
     try funding(s, s.scenario.status == .editing);
     try @import("exercise_layout.zig").install(s, def.layout);
     const stats = &s.visits.stats;
@@ -74,7 +74,21 @@ pub fn setup(s: *Simulation) !void {
 
 pub fn prepare(s: *Simulation) !void {
     if (s.time.tick != 0) return error.EditorRequiresInitialState;
-    s.economy = @import("economy.zig").Economy.init(s.catalog.?.data(), 0);
+    // A budget changed after saving an island becomes its new opening
+    // balance. Keep all cross-references into the catalog alive, and write
+    // the same settings to the checkpoint as to the live statement.
+    const catalog = &s.catalog.?;
+    const money: u32 = @intCast(s.scenario.definition().money);
+    if (catalog.data().settings.start_money != money) {
+        var data = catalog.data().*;
+        data.settings.start_money = money;
+        const bytes = try std.json.Stringify.valueAlloc(catalog.parsed.arena.allocator(), data, .{});
+        catalog.parsed.value.settings.start_money = money;
+        catalog.document = bytes;
+        std.crypto.hash.sha2.Sha256.hash(bytes, &catalog.digest, .{});
+        s.input.catalog = bytes;
+    }
+    s.economy = @import("economy.zig").Economy.init(catalog.data(), 0);
     try funding(s, false);
 }
 
@@ -94,13 +108,13 @@ pub const Progress = struct {
 
     pub fn met(p: Progress, s: *const Simulation) bool {
         const st = &s.scenario;
-        const def = st.id.definition();
+        const def = st.definition();
         if (p.reviews < def.reviews or p.stars < @as(f64, @floatFromInt(def.stars))) return false;
         return switch (st.id) {
             .turnaround => p.day > 1 and p.profit >= def.profit,
             .breakout => p.loose == 0 and p.carried == 0 and p.gaps == 0,
             .transit => st.riders >= def.riders,
-            .storm_season => p.day >= 3 and p.loose == 0 and p.carried == 0,
+            .storm_season => p.day > def.days and p.loose == 0 and p.carried == 0,
             .five_star => true,
             .apex => p.security == .secure,
             else => false,
@@ -148,7 +162,7 @@ pub fn progress(s: *const Simulation) Progress {
 
 pub fn evaluate(s: *Simulation) !void {
     const st = &s.scenario;
-    const def = st.id.definition();
+    const def = st.definition();
     if (st.id == .breakout) try s.ops.fences.refresh(s);
     const p = progress(s);
     st.loose = if (p.loose != 0) st.loose + HZ else 0;
@@ -165,7 +179,7 @@ pub fn evaluate(s: *Simulation) !void {
 
 pub fn line(s: *const Simulation, buf: []u8) []const u8 {
     const st = &s.scenario;
-    const def = st.id.definition();
+    const def = st.definition();
     switch (st.status) {
         .editing => return std.fmt.bufPrint(buf, "Editing {s}", .{def.title}) catch def.title,
         .won => return std.fmt.bufPrint(buf, "{s} complete", .{def.title}) catch def.title,
@@ -177,7 +191,7 @@ pub fn line(s: *const Simulation, buf: []u8) []const u8 {
     const brief: []const u8 = if (def.hold > 0 and p.met(s))
         std.fmt.bufPrint(&tmp, "Hold for {d} s", .{def.hold -| st.hold / HZ}) catch unreachable
     else switch (st.id) {
-        .turnaround => if (p.day == 1) "Earn $5,000 in one day" else std.fmt.bufPrint(&tmp, "Last day {s}${d} of ${d}", .{ if (p.profit < 0) "-" else "", @abs(p.profit), @abs(def.profit) }) catch unreachable,
+        .turnaround => if (p.day == 1) std.fmt.bufPrint(&tmp, "Earn ${d} in one day", .{def.profit}) catch unreachable else std.fmt.bufPrint(&tmp, "Last day {s}${d} of ${d}", .{ if (p.profit < 0) "-" else "", @abs(p.profit), @abs(def.profit) }) catch unreachable,
         .breakout => std.fmt.bufPrint(&tmp, "{d} loose, {d} in transit, {d} gaps", .{ p.loose, p.carried, p.gaps }) catch unreachable,
         .transit => std.fmt.bufPrint(&tmp, "{d} of {d} guests by bus", .{ st.riders, def.riders }) catch unreachable,
         .storm_season => std.fmt.bufPrint(&tmp, "{d:.1} of {d} stars, {d}/{d} reviews, {d} outside", .{ p.stars, def.stars, p.reviews, def.reviews, p.loose + p.carried }) catch unreachable,

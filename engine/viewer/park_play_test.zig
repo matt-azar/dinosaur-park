@@ -1,0 +1,221 @@
+//! A clean title-screen park through the same hit regions, terrain picks,
+//! drag bounds and buttons as interactive play. No fixture or command load.
+const std = @import("std");
+const park = @import("park");
+const palette = @import("palette.zig");
+const hud = @import("hud.zig");
+const Tools = @import("build_tools.zig").Tools;
+const dev = @import("development.zig");
+const sdl = @import("gpu.zig").sdl;
+const Cell = [2]u16;
+const Action = hud.Action;
+const eq = std.mem.eql;
+const print = std.debug.print;
+
+fn visible(s: anytype, a: Action) bool {
+    for (s.ui.hits[0..s.ui.used]) |hit| if (std.meta.eql(a, hit.action)) return true;
+    return false;
+}
+fn press(s: anytype, a: Action) !void {
+    try s.pressButton(a);
+    try s.draw(true);
+}
+fn choose(s: anytype, choice: palette.Choice) !void {
+    const data = s.world.catalog.?.data();
+    const tools = Tools.init(data);
+    const group = choice.group(data, &tools);
+    if (!visible(s, .{ .select = choice })) {
+        try press(s, .{ .category = group });
+        if (!s.editor.active) try press(s, .{ .category = group });
+    }
+    // Paginated rows use the first item on the next page as their action.
+    if (!visible(s, .{ .select = choice })) {
+        var list = palette.List{};
+        list.collect(data, &tools, group);
+        var next: usize = 0;
+        for (list.items[0..list.len], 0..) |it, i| {
+            if (std.meta.eql(it, choice)) break;
+            if (visible(s, .{ .select = it })) next = i;
+        }
+        try press(s, .{ .select = list.items[next] });
+    }
+    try press(s, .{ .select = choice });
+}
+
+fn aim(s: anytype, at: Cell) !void {
+    const m = &park.world.get().map;
+    const x = (@as(f64, @floatFromInt(at[0])) + 0.28) * m.cellSize();
+    const z = (@as(f64, @floatFromInt(at[1])) + 0.28) * m.cellSize();
+    s.orbit.target = .{ @floatCast(x), @floatCast(@max(m.groundY(x, z), m.water_level)), @floatCast(z) };
+    s.orbit.pitch = 1.48;
+    s.orbit.distance = 58;
+    s.ui.mouse = .{ @as(f32, @floatFromInt(s.width)) / (2 * s.ui.scale), @as(f32, @floatFromInt(s.height)) / (2 * s.ui.scale) };
+    if (s.ui.hit(s.ui.mouse[0], s.ui.mouse[1]) != null) return error.PointerBlocked;
+    const pos = s.terrainPoint() orelse return error.NoTerrain;
+    const pick = m.cellOf(pos[0], pos[2]);
+    if (pick.x != at[0] or pick.z != at[1]) return error.WrongCell;
+    s.cursor = pos;
+}
+fn stroke(s: anytype, at: Cell, end: ?Cell) !void {
+    try aim(s, at);
+    s.anchor = null;
+    s.drag = 0;
+    if (end) |dest| {
+        s.beginStroke();
+        s.drag = 30;
+        try aim(s, dest);
+    }
+    defer {
+        s.anchor = null;
+        s.drag = 0;
+        s.cursor = null;
+    }
+    _ = try s.click(sdl.SDL_BUTTON_RIGHT);
+    if (s.editor.feedback == .rejected) {
+        print("Stopped at {any} on {s}\n", .{ at, s.editor.feedback.rejected });
+        return error.ToolRejected;
+    }
+}
+fn place(s: anytype, id: []const u8, x: u16, z: u16, turn: u2) !void {
+    const data = s.world.catalog.?.data();
+    const t = Tools.init(data);
+    for (t.choices[0..t.count], 0..) |index, i| {
+        if (!eq(u8, data.buildings[index].id, id)) continue;
+        try choose(s, .{ .kind = .building, .index = i });
+        for (0..4) |_| {
+            if (s.tools.?.turn == turn) break;
+            try press(s, .rotate);
+        }
+        const size = @import("../building_site.zig").dimensions(&data.buildings[index], turn);
+        try stroke(s, .{ x + size[0] / 2, z + size[1] / 2 }, null);
+        if (s.world.buildings.at(data, x, z) == null) return error.MissedSite;
+        return;
+    }
+    print("Not in picker: {s}\n", .{id});
+    return error.NoSuchTool;
+}
+
+fn tick(s: anytype, n: usize) !void {
+    for (0..n) |i| {
+        try s.world.step();
+        if (i % 30 == 0) s.observe();
+    }
+    try s.draw(true);
+}
+
+pub fn run(s: anytype, init: std.process.Init, opts: anytype) !void {
+    const w = s.world;
+    const shot = opts.shot;
+    if (w.economy.?.cash != 250000 or w.commands.count() != 0) return error.ExpectedCleanPark;
+    try s.draw(true);
+    try press(s, .report);
+    if (visible(s, .gate)) return error.PrematureGate;
+    try s.screen(shot, "needs");
+    try press(s, .close);
+    try choose(s, palette.findTool(.level));
+    const land = park.world.get().map.cellHeight(64, 10);
+    print("Landing grade {d:.2}\n", .{land});
+    for ([_]Cell{ .{ 44, 5 }, .{ 83, 5 }, .{ 44, 53 }, .{ 83, 53 } }) |corner| try stroke(s, .{ 64, 10 }, corner);
+    try choose(s, palette.findTool(.clear));
+    try stroke(s, .{ 49, 30 }, .{ 78, 51 });
+    try choose(s, palette.findTool(.path));
+    for ([_][4]u16{ .{ 64, 12, 64, 27 }, .{ 49, 28, 78, 28 }, .{ 54, 12, 63, 12 }, .{ 58, 16, 58, 17 }, .{ 49, 18, 77, 18 }, .{ 49, 19, 49, 27 }, .{ 77, 19, 77, 27 }, .{ 65, 13, 67, 13 } }) |p| try stroke(s, p[0..2].*, p[2..4].*);
+    try choose(s, palette.findTool(.fence));
+    for ([_][4]u16{ .{ 49, 30, 78, 30 }, .{ 49, 52, 78, 52 }, .{ 49, 30, 49, 51 }, .{ 79, 30, 79, 51 }, .{ 64, 30, 64, 51 } }) |p| try stroke(s, p[0..2].*, p[2..4].*);
+    try choose(s, palette.extraChoice(.pond));
+    try stroke(s, .{ 52, 42 }, .{ 57, 45 });
+    try stroke(s, .{ 68, 42 }, .{ 73, 45 });
+    try place(s, "park_hq", 54, 9, 0);
+    try place(s, "hatchery", 57, 14, 0);
+    try place(s, "herbivore_feeder", 58, 36, 0);
+    try place(s, "viewing_platform", 60, 29, 2);
+    try place(s, "viewing_platform", 68, 29, 2);
+    try place(s, "fossil_lab", 60, 13, 2);
+    try place(s, "rd_workshop", 65, 14, 2);
+    try place(s, "guest_office", 59, 10, 0);
+    try tick(s, 60);
+    try press(s, .close);
+    try press(s, .dinosaurs);
+    const id = dev.nameOf(w.catalog.?.data().species, "edmontosaurus").?;
+    try press(s, .{ .dev = .{ .incubate = id } });
+    try s.screen(shot, "incubation");
+    try press(s, .close);
+    try place(s, "food_stand", 58, 26, 0);
+    try place(s, "drinks_stand", 61, 27, 0);
+    try place(s, "restroom", 68, 26, 0);
+    try place(s, "picnic_area", 71, 26, 0);
+    try tick(s, 452);
+    try press(s, .close);
+    try press(s, .dinosaurs);
+    try press(s, .{ .dev = .{ .place = id } });
+    try stroke(s, .{ 60, 37 }, null);
+    if (w.population.?.registry.count(.dinosaur) != 1) return error.NoRelease;
+    try s.draw(true);
+    try press(s, .close);
+    try place(s, "entrance", 62, 6, 0);
+    try tick(s, 135);
+    try press(s, .close);
+    if (!w.buildings.open) {
+        try press(s, .report);
+        try press(s, .gate);
+        try press(s, .close);
+    }
+    try press(s, .engineering);
+    const data = w.catalog.?.data();
+    try press(s, .{ .dev = .{ .order = .{ .kind = .project, .index = dev.nameOf(data.tech, "engineering").? } } });
+    try press(s, .paleo);
+    try press(s, .{ .dev = .{ .tab = .studies } });
+    try press(s, .{ .dev = .{ .order = .{ .kind = .study, .index = dev.nameOf(data.paleo, "survey_kestrel").? } } });
+    try press(s, .{ .dev = .{ .tab = .sites } });
+    try press(s, .{ .dev = .{ .order = .{ .kind = .expedition, .index = dev.nameOf(data.dig_sites, "ashfall").? } } });
+    try s.screen(shot, "fieldwork");
+    if (w.research.?.r.digs[0] == null) return error.NoDig;
+    try press(s, .close);
+    while (w.visits.count() == 0 and w.time.tick < 14400) {
+        try w.step();
+        if (w.time.tick % 60 == 0) s.observe();
+    }
+    try s.draw(true);
+    if (!w.buildings.open or w.visits.count() == 0 or w.commands.count() != 0) return error.NoGuests;
+    try press(s, .report);
+    try s.screen(shot, "open");
+    try press(s, .close);
+    // Exercise the actual hover selector, then inspect a live fence and
+    // set two ruler pins. None of them should issue a park command.
+    const untouched = try w.digest(init.gpa);
+    s.ui.mouse = .{ @as(f32, @floatFromInt(s.width)) / s.ui.scale - 70, @as(f32, @floatFromInt(s.height)) / s.ui.scale - 150 };
+    try s.draw(true);
+    try press(s, .{ .map_control = .toggle });
+    try press(s, .{ .map_control = .{ .choose = .viewing } });
+    try s.screen(shot, "coverage");
+    try press(s, .{ .map_control = .toggle });
+    try press(s, .{ .map_control = .{ .choose = .terrain } });
+    try aim(s, .{ 53, 30 });
+    _ = try s.click(sdl.SDL_BUTTON_LEFT);
+    try s.draw(true);
+    if (s.ui.inspected_fence == null) return error.MissingFenceInspection;
+    try s.screen(shot, "fence");
+    try press(s, .close);
+    try press(s, .ruler);
+    for ([_]Cell{ .{ 52, 32 }, .{ 58, 38 } }) |p| {
+        try aim(s, p);
+        _ = try s.click(sdl.SDL_BUTTON_RIGHT);
+    }
+    try s.draw(true);
+    try s.screen(shot, "measure");
+    try press(s, .ruler);
+    const before = try w.digest(init.gpa);
+    if (!eq(u8, &untouched, &before)) return error.InspectionChangedPark;
+    try press(s, .menu);
+    try press(s, .{ .file = .save });
+    try s.pressButton(.to_title);
+    try @import("filing.zig").save(s, .exit, null, "");
+    try s.leave();
+    try s.lobby.draw(s, 0);
+    try s.pressButton(.{ .title = .resume_park });
+    try s.enter(init, opts);
+    try s.draw(true);
+    if (!eq(u8, &before, &try s.world.digest(init.gpa))) return error.ResumeMismatch;
+    try s.screen(shot, "resumed");
+    print("PASS player-built park, tick {d}, {d} guests, cash {d}, dig dispatched, identical Continue\n", .{ s.world.time.tick, s.world.visits.count(), s.world.economy.?.cash });
+}

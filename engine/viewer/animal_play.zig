@@ -1,0 +1,91 @@
+//! The camera, caption and crosshair describe the same fixed-step action.
+//! Drawing them must not start a new hunt, consume food or reset a timer.
+const std = @import("std");
+const park = @import("park");
+const geo = @import("mesh.zig");
+const clock = @import("../clock.zig");
+const controls = @import("../animal_control.zig");
+const eco = @import("../ecology.zig");
+const Sim = @import("../simulation.zig").Simulation;
+
+pub const View = struct {
+    input: eco.Manual,
+    pig: bool = false,
+    height: f64,
+    length: f64,
+    head: f64 = 0,
+    bite_s: f64,
+    water: bool = false,
+    roots: bool = false,
+    fruit: bool = false,
+    scavenging: bool = false,
+
+    pub fn status(v: View) []const u8 {
+        return switch (v.input.action) {
+            .strike => if (v.pig) "Defending" else "Biting",
+            .drink => "Drinking",
+            .eat => if (v.roots) "Rooting" else if (v.fruit) "Picking fruit" else if (v.scavenging) "Scavenging" else "Eating",
+            .none => if (v.water) "Swimming" else if (v.input.dx == 0 and v.input.dz == 0) "" else if (v.input.run) "Running" else "Walking",
+        };
+    }
+
+    /// AnimalControl.shown_at. First-person dips, thrusts and recoveries
+    /// use time already elapsed on the action, including mid-cycle reload.
+    pub fn eye(v: View, base: geo.Vec, yaw: f64, first: bool, alpha: f64) geo.Vec {
+        var advance: f64 = if (v.pig and first) v.length * 0.65 else 0;
+        var height = v.height;
+        if (first) switch (v.input.action) {
+            .strike => {
+                const t = 1 - (v.input.remaining - alpha * clock.TICK) / v.bite_s;
+                const thrust = smooth(0.08, controls.impact, t) * (1 - smooth(controls.impact, 0.8, t));
+                advance += thrust * v.height * 0.18;
+                height -= if (v.pig) 0.15 * v.head else v.height * 0.14 * thrust;
+            },
+            .eat, .drink => {
+                const period = if (v.input.action == .eat) controls.mouthful else controls.drink_time;
+                const t = std.math.clamp(v.input.remaining / period, 0, 1);
+                height -= v.height * 0.22 * @sin(std.math.pi * t);
+            },
+            .none => {},
+        };
+        return geo.local(base, @floatCast(yaw), .{ 0, @floatCast(height), @floatCast(advance) });
+    }
+};
+
+fn smooth(start: f64, end: f64, t: f64) f64 {
+    const p = std.math.clamp((t - start) / (end - start), 0, 1);
+    return p * p * (3 - 2 * p);
+}
+
+pub fn current(s: *const Sim) ?View {
+    const st = &s.scenario;
+    if (!st.playingAnimal()) return null;
+    const b = &s.population.?.herd;
+    if (st.id == .pig) {
+        const i = controls.stockRow(s, st.stock) orelse return null;
+        const a = b.kernel.stockRow(i);
+        return .{
+            .input = b.stock.social[i].manual,
+            .pig = true,
+            .height = 0.7,
+            .length = 1.35,
+            .head = a.head,
+            .bite_s = eco.Bite.pig,
+            .water = controls.swimming(a),
+            .roots = a.state == park.animals.ST.ST_GRAZE,
+            .fruit = a.state == park.animals.ST.ST_FORAGE,
+            .scavenging = a.state == park.animals.ST.ST_SCAVENGE,
+        };
+    }
+    const h = st.subject orelse return null;
+    if (!s.population.?.registry.contains(h)) return null;
+    const p = &b.plans[h.index];
+    const d = b.kernel.dinoRow(h.index);
+    const size = p.growth.scale * p.growth.build * (0.4 + 0.6 * d.growth);
+    return .{
+        .input = p.wild.manual,
+        .height = @import("../wild_water.zig").head(p, d),
+        .length = (p.growth.body[3] + p.growth.body[5]) * size,
+        .bite_s = eco.Bite.period(p.wild.kind),
+    };
+}

@@ -190,9 +190,22 @@ pub fn opinion(s: *const Simulation, p: *const Party, person: *const records.Per
 fn assess(s: *Simulation, p: *Party, details: ?*[records.max_party]mood.Parts) void {
     for (p.people(), 0..) |*person, i| {
         const n = s.visits.feedback.note(person.handle.index);
+        const prior = n.complaints;
         person.rating = person.mood.rate(inputs(s, p, person, n, if (details) |d| &d[i] else null));
+        // Only the first actual complaint at this location goes on the
+        // needs layer. An inspector preview never writes to the map.
+        const added = n.complaints & ~prior;
+        if (added != 0) {
+            const row = person.row(&s.visitors);
+            for (missing, away, std.enums.values(@import("visitor_outings.zig").Need)) |lack, far, need| {
+                if (added & (mood.flag(lack) | mood.flag(far)) != 0) s.visits.outings.marks.add(s.time.tick, row[g.SX], row[g.SZ], need);
+            }
+        }
     }
 }
+
+const missing = [_]mood.Thought{ .no_food, .no_drink, .no_restroom, .no_seat };
+const away = [_]mood.Thought{ .far_food, .far_drink, .far_restroom, .far_seat };
 
 fn inputs(s: *const Simulation, p: *const Party, person: *const records.Person, n: *feedback.Memory, parts: ?*mood.Parts) mood.Input {
     const elapsed: f64 = @floatFromInt(s.time.tick - p.joined);
@@ -204,8 +217,6 @@ fn inputs(s: *const Simulation, p: *const Party, person: *const records.Person, 
     const use = p.goal.service;
     const seeking = [_]bool{ use == .meal or use == .hunger, use == .meal or use == .thirst, use == .bladder, use == .rest or use == .room };
     const needs = [_]f64{ row[g.HUNGER], row[g.THIRST], row[g.BLADDER], 1 - row[g.ENERGY] };
-    const missing = [_]mood.Thought{ .no_food, .no_drink, .no_restroom, .no_seat };
-    const away = [_]mood.Thought{ .far_food, .far_drink, .far_restroom, .far_seat };
     for (needs, 0..) |value, j| {
         const mask = @as(u8, 1) << @intCast(j);
         const exists = reasons.available & mask != 0;

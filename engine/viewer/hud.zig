@@ -91,6 +91,7 @@ pub const Action = union(enum) {
     story: @import("../story.zig").Request,
     challenge: @import("scenario.zig").Action,
     take_vehicle: @import("../entities.zig").Handle,
+    map_control: @import("overlay.zig").Action,
     fence_control: @import("inspection.zig").FenceAction,
     notice_action: @import("advice.zig").Action,
     staff: staff.Action,

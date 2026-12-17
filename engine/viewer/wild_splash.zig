@@ -62,6 +62,15 @@ fn fish(mesh: *Mesh, center: Vec, yaw: f32, growth: f32, age: f32) !void {
     }
 }
 
+pub fn swimmer(mesh: *Mesh, s: *const Sim, a: *const park.animals.Stock) !void {
+    if (a.speed < 0.2 or !@import("../animal_control.zig").swimming(a)) return;
+    const at = geo.between(.{ a.px, a.py, a.pz }, .{ a.x, a.y, a.z }, s.time.alpha());
+    const seconds = (@as(f64, @floatFromInt(s.time.tick)) + s.time.alpha()) / 15;
+    const age = f(@mod(seconds, 0.65));
+    const p = geo.local(at, f(a.heading), .{ 0, 0, -age * f(a.speed) });
+    try wave(mesh, .{ p[0], f(park.world.get().map.water_level) + 0.035, p[2] }, age / 0.65, 0.81, 0xbcdfdc);
+}
+
 pub fn animal(mesh: *Mesh, s: *const Sim, i: usize, base: Vec, yaw: f32, muzzle: ?Vec, seconds: f64) !void {
     const b = &s.population.?.herd;
     const p = &b.plans[i];

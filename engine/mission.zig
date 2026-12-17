@@ -202,7 +202,7 @@ fn stray(s: *Simulation) void {
             }
             s.population.?.herd.plans[h.index].timer = 240;
             st.phase = .waiting;
-            st.remaining = 120 * HZ;
+            st.remaining = st.rules().pickup * HZ;
             fix(s, d);
         },
         .waiting => {
@@ -224,13 +224,13 @@ pub fn step(s: *Simulation) !void {
     const st = &s.scenario;
     if (!st.playingAnimal() and (s.owner.dead or s.owner.health <= 0)) return finish(s, .owner_died);
     switch (st.id) {
-        .summit => if (s.owner.mode == .foot and distance(&s.owner, center(st.goal)) <= 4) finish(s, .none),
+        .summit => if (s.owner.mode == .foot and distance(&s.owner, center(st.goal)) <= @as(f64, @floatFromInt(st.rules().radius))) finish(s, .none),
         .stray => stray(s),
         .cull => if (hunters(s).count == 0) finish(s, .none),
         .pig, .rex => {
             if (st.id == .pig) {
                 if (!wildlife.stockControllable(s, st.stock)) return finish(s, .animal_died);
-                if (st.elapsed >= @import("economy.zig").dayTicks(s.catalog.?.data())) return finish(s, .none);
+                if (st.elapsed >= st.survivalTicks(s)) return finish(s, .none);
             } else {
                 const d = subject(s, st.subject.?) orelse return finish(s, .animal_died);
                 st.runner.caught = s.population.?.herd.ecology.traveler.caught;
@@ -405,7 +405,7 @@ pub fn line(s: *const Simulation, buf: []u8) []const u8 {
     if (st.status == .lost) return st.reason.label();
     switch (st.id) {
         .cull => return std.fmt.bufPrint(buf, "{d} left", .{hunters(s).count}) catch "",
-        .pig => return std.fmt.bufPrint(buf, "{s} left", .{timeText(&tmp, @import("economy.zig").dayTicks(s.catalog.?.data()) -| st.elapsed)}) catch "",
+        .pig => return std.fmt.bufPrint(buf, "{s} left", .{timeText(&tmp, st.survivalTicks(s) -| st.elapsed)}) catch "",
         .rex => if (st.status == .won) return "Caught",
         .stray => {
             if (st.status == .won) return "Jessica is home";

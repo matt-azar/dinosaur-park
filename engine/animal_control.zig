@@ -19,9 +19,9 @@ const SF = an.SF;
 const DS = an.DS;
 const ST = an.ST;
 const controlled = an.DF.DF_CONTROLLED;
-const drink_time = 1.2;
-const mouthful = 2.0;
-const impact = 0.34;
+pub const drink_time: f64 = 1.2;
+pub const mouthful: f64 = 2.0;
+pub const impact: f64 = 0.34;
 
 pub fn controllable(s: *const Sim, h: Handle) bool {
     if (!s.isReserve() or s.population == null or h.kind != .dinosaur) return false;
@@ -153,7 +153,7 @@ fn direction(action: *Manual, dx: f64, dz: f64, run: bool) void {
 
 fn aim(g: an.Ground, x: f64, z: f64, dx: f64, dz: f64) ?an.P2 {
     if (dx == 0 and dz == 0) return null;
-    for ([_]f64{ 4, 2, 1 }) |distance| {
+    for ([_]f64{ 5, 2, 1, 0.35 }) |distance| {
         const tx = x + dx * distance;
         const tz = z + dz * distance;
         if (g.walkable(g.cellOf(tx), g.cellOf(tz)) and g.clear(x, z, tx, tz)) return .{ .x = @floatCast(tx), .z = @floatCast(tz) };
@@ -275,7 +275,7 @@ pub fn feed(s: *Sim, h: Handle) !bool {
     if (d.has(sp.CARNIVORE)) {
         k.buildIndex();
         const food = hunting.nearest(b, d, p, r) orelse return false;
-        if (food.living() or !food.canTouch(d, p)) return false;
+        if (food.mealGap(b, d) == null) return false;
         food.choose(d, p);
         if (food.distance(d) > 0.1) orient(g, d, std.math.atan2(food.x - d.x, food.z - d.z));
     } else {
@@ -351,6 +351,27 @@ pub fn strikeStock(s: *Sim, n: u32, dx: f64, dz: f64) !bool {
     return true;
 }
 
+fn inReach(g: an.Ground, x: f64, z: f64, reach: f64, dx: f64, dz: f64, target_x: f64, target_z: f64) bool {
+    const tx = target_x - x;
+    const tz = target_z - z;
+    const gap = an.hyp(tx, tz);
+    return gap < reach + 1.2 and tx * dx + tz * dz >= gap * 0.5 and g.clear(x, z, target_x, target_z);
+}
+
+/// The crosshair and the actual contact tick use the same test. A runner
+/// can still move clear during the wind-up.
+pub fn canCatch(s: *const Sim) bool {
+    const st = &s.scenario;
+    if (st.id != .rex) return false;
+    const h = st.subject orelse return false;
+    if (!controllable(s, h)) return false;
+    const b = &s.population.?.herd;
+    const d = b.kernel.dinoRow(h.index);
+    const p = &b.plans[h.index];
+    const reach = 3.4 * p.growth.scale * p.growth.build * (0.4 + 0.6 * d.growth);
+    return inReach(an.Ground.now(), d.x, d.z, reach, @sin(st.input.yaw), @cos(st.input.yaw), st.runner.x, st.runner.z);
+}
+
 fn contact(b: *Batch, row: usize, stock: bool, manual: Manual, x: f64, z: f64) void {
     const g = an.Ground.now();
     const k = b.kernel;
@@ -363,7 +384,7 @@ fn contact(b: *Batch, row: usize, stock: bool, manual: Manual, x: f64, z: f64) v
         const dx = runner.x - x;
         const dz = runner.z - z;
         const gap = an.hyp(dx, dz);
-        if (gap < reach + 1.2 and dx * manual.dx + dz * manual.dz >= gap * 0.5 and g.clear(x, z, runner.x, runner.z)) {
+        if (inReach(g, x, z, reach, manual.dx, manual.dz, runner.x, runner.z)) {
             runner.caught = true;
             if (gap > 0.1) orient(g, k.dinoRow(row), std.math.atan2(dx, dz));
             return;
@@ -429,7 +450,7 @@ pub fn dinoTick(b: *Batch, i: usize, dt: f64) !void {
         .eat => {
             if (d.has(sp.CARNIVORE)) {
                 if (hunting.current(b, d, g.regionOf(d.x, d.z))) |meal| {
-                    if (meal.living() or !meal.canTouch(d, p) or meal.eat(b, d, p, dt)) a.remaining = 0;
+                    if (meal.mealGap(b, d) == null or meal.eat(b, d, p, dt)) a.remaining = 0;
                 } else a.remaining = 0;
             } else if (!try plants.eat(b, d, p, dt)) a.remaining = 0;
         },

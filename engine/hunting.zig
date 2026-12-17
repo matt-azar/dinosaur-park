@@ -65,6 +65,16 @@ pub const Target = struct {
         return 3.4 * p.growth.scale * p.growth.build * (0.4 + 0.6 * d.growth);
     }
 
+    /// Carcass.EDGE measures a player's reach from the side of the
+    /// carcass. A large animal can eat a body without standing on it.
+    pub fn mealGap(self: Target, b: *const Batch, d: *const an.Dino) ?f64 {
+        if (self.living()) return null;
+        const width = if (self.kind == .dinosaur) b.kernel.dinoRow(self.row).girth else 0;
+        const gap = @max(0, self.distance(d) - width);
+        if (gap >= 3 + d.girth or !Ground.now().clear(d.x, d.z, self.x, self.z)) return null;
+        return gap;
+    }
+
     pub fn canTouch(self: Target, d: *const an.Dino, p: *const dinos.Plan) bool {
         const limit = switch (self.kind) {
             .dinosaur => 6,

@@ -59,18 +59,16 @@ pub fn camera(orbit: *Orbit, s: *Simulation) void {
     const base = geo.between(.{ d.px, d.py, d.pz }, .{ d.x, d.y, d.z }, s.time.alpha());
     const yaw = as32(st.input.yaw + pi);
     const pitch = as32(-st.input.pitch);
-    const pig = st.id == .pig;
+    const actor = @import("animal_play.zig").current(s) orelse return;
     const m = &park.world.get().map;
-    const size = as32(d.size);
-    const height: f32 = if (pig) 0.7 else 2.9 * size;
-    var eye = geo.add(base, .{ 0, height, 0 });
+    var eye = actor.eye(base, st.input.yaw, st.first, s.time.alpha());
     eye[1] = @max(eye[1], as32(m.water_level) + 0.23);
     orbit.* = .{ .target = eye, .distance = 0, .extent = orbit.extent, .yaw = yaw, .pitch = pitch, .vertical_fov = 70 };
     if (st.first) return;
     orbit.vertical_fov = 58;
     orbit.pitch = std.math.clamp(pitch + 0.22, -1.3, 1.47);
     const ray = geo.local(.{ 0, 0, 0 }, yaw, .{ 0, @sin(orbit.pitch), @cos(orbit.pitch) });
-    const width: f32 = if (pig) 4.2 else 10.8 * size;
+    const width = @max(3.5, as32(actor.length * 1.35));
     var dist: f32 = 0.2;
     while (dist <= width + 0.125) : (dist += 0.125) {
         const at = geo.add(eye, geo.mul(ray, dist));
@@ -105,6 +103,10 @@ fn pole(mesh: *geo.Mesh, at: geo.Vec, t: f32) !void {
 
 pub fn world(mesh: *geo.Mesh, s: *const Simulation, models: ?*Library) !void {
     const st = &s.scenario;
+    if (st.id == .pig and !st.first and st.status == .running) {
+        const a = @import("../animal_control.zig").stockAt(s, st.stock) orelse return;
+        return @import("wild_splash.zig").swimmer(mesh, s, a);
+    }
     if (st.id != .rex and st.id != .summit) return;
     const target = scenario.marker(s) orelse return;
     const at = geo.Vec{ as32(target.x), as32(target.y), as32(target.z) };

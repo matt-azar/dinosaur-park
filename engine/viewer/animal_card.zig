@@ -282,11 +282,14 @@ fn orders(c: Canvas, s: *const Sim, h: Handle, nest: ?ecology.Nest, x: f32, y: f
 }
 
 pub fn draw(c: Canvas, s: *const Sim, h: Handle, number: u32) !void {
-    const size = if (c.ui.large_map) @min(520, c.height - 180) else if (c.width < 1060) @as(f32, 146) else 208;
-    const short = c.ui.settings.minimap and c.height - size - 76 < 389 and !c.ui.animal.detailed;
-    const height: f32 = @as(f32, if (s.isReserve()) 287 else 320) - @as(f32, if (short) 32 else 0);
-    const beside = c.ui.settings.minimap and c.height - size - 76 < 64 + height + 5;
-    const right = c.width - c.inset - width - 10 - (if (beside) size + 22 else 0);
+    const overlay = @import("overlay.zig");
+    const available = overlay.inspectorHeight(c);
+    const full: f32 = if (s.isReserve()) 287 else 320;
+    const short = available < full and !c.ui.animal.detailed;
+    const height = full - @as(f32, if (short) 32 else 0);
+    const beside = c.ui.settings.minimap and available < height;
+    const edge = if (beside) overlay.bounds(c, false).left else c.width;
+    const right = edge - c.inset - width - 10;
     const dock: f32 = if (c.ui.settings.labels) 167 else 66;
     const left = if (beside and right + c.inset < c.width / 2 + 95) dock - c.inset else right;
     const x = left + 10;

@@ -135,11 +135,20 @@ pub fn pick(b: *Batch, d: *const an.Dino, p: *const dinos.Plan, r: i32) ?Target 
         const t = hunting.lookup(b, entry.row(), entry.kind() != sp.DINO, r) orelse continue;
         if (t.living() and (!active or priority < 2)) continue;
         const dist = t.distance(d);
+        if (player) {
+            // The Eat key uses the nearest reachable meal. AI preferences
+            // and refusals do not override a player at a carcass.
+            const gap = t.mealGap(b, d) orelse continue;
+            if (gap < best_score) {
+                best = t;
+                best_score = gap;
+            }
+            continue;
+        }
         if (dist > reach or std.mem.findScalar(i32, &p.refused, t.cell) != null) continue;
         var score = dist;
         var rank: u8 = 2;
         if (!t.living()) {
-            if (player and !t.canTouch(d, p)) continue;
             if (!desperate and claimed(b, p, t)) continue;
             rank = if (t.kind == .dinosaur) 0 else 1;
         } else {
