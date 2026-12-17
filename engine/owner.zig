@@ -346,7 +346,7 @@ pub fn steer(s: *Simulation, i: Input) !void {
     p.input = i;
     p.yaw = @mod(i.yaw, 2 * pi);
     p.pitch = i.pitch;
-    p.running = i.running;
+    p.running = i.running and @import("survival.zig").canRun(s);
     p.stance = if (p.swimming) .stand else i.stance;
     if (i.jump and p.mode == .foot and p.stance == .stand and !p.swimming and p.jump == 0) p.falling = 4.2;
 }
@@ -365,7 +365,7 @@ pub fn advance(s: *Simulation) !void {
         .crouch => 1.1,
         .prone => 0.45,
     };
-    const delta = dt * speed / @max(1, std.math.hypot(f, side));
+    const delta = dt * speed * @import("survival.zig").pace(s) / @max(1, std.math.hypot(f, side));
     const dx = (@sin(p.yaw) * f - @cos(p.yaw) * side) * delta;
     const dz = (@cos(p.yaw) * f + @sin(p.yaw) * side) * delta;
     switch (p.mode) {

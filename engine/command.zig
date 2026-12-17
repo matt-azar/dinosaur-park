@@ -31,6 +31,7 @@ pub const Action = union(enum) {
     adviser: @import("advisers.zig").Request,
     owner: @import("owner.zig").Action,
     story: @import("story.zig").Request,
+    survival: @import("survival.zig").Action,
     marketing: @import("marketing.zig").Request,
     release_hatchling: @import("hatch.zig").Request,
     sell_hatchling: BySpecies,
@@ -61,6 +62,7 @@ pub const Action = union(enum) {
             .adviser => |req| try req.validate(),
             .owner => |req| try req.validate(),
             .story => |req| try req.validate(),
+            .survival => |req| try req.validate(),
             .marketing => |req| try req.validate(),
             .price => |change| try change.validate(),
             .grant => |amount| switch (amount) {
@@ -142,7 +144,7 @@ pub fn apply(s: *Simulation, record: Queue.Record) !void {
             .tree, .giant_tree, .rock, .clear, .raise, .lower, .level, .smooth => {},
             else => return error.ParkRequired,
         },
-        .bulldoze, .grass, .demolish, .relocate, .owner, .wildlife, .marker => {},
+        .bulldoze, .grass, .demolish, .relocate, .owner, .survival, .wildlife, .marker => {},
         else => return error.ParkRequired,
     };
     const payment = if (s.isReserve()) null else try quote(s, action);
@@ -226,6 +228,9 @@ pub fn apply(s: *Simulation, record: Queue.Record) !void {
         .story => |req| {
             event.kind = .story;
             event.detail = try @import("story.zig").apply(s, req, record.id);
+        },
+        .survival => |req| {
+            try @import("survival.zig").apply(s, req, record.id, &event);
         },
         .marketing => |req| {
             event.kind = .marketing;

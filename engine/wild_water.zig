@@ -465,3 +465,43 @@ pub fn live(self: *Routine, dt: f64) !bool {
     }
     return true;
 }
+
+/// A swimming player is still a possible target. Use the same swept
+/// body as a regular crossing, with the bank kept for the return trip.
+pub fn pursue(self: *Routine, cell: i32, x: f64, z: f64, near: bool, dt: f64) !bool {
+    const m = self.g.m;
+    const p = self.plan;
+    const w = &p.wild.water;
+    const d = self.d;
+    const here = m.cellOf(d.x, d.z);
+    const wet = m.isWater(here.x, here.z);
+    const target_wet = m.isWater(@rem(cell, m.n), @divTrunc(cell, m.n));
+    if (!wet and !target_wet) return false;
+    if (!wet) {
+        if (self.region < 0 or !self.g.byWater(@intCast(here.x), @intCast(here.z), false)) return false;
+        const start: i32 = @intCast(m.index(here.x, here.z));
+        // Walk further along the bank if the swimmer is across dry ground.
+        const gap = an.hyp(x - d.x, z - d.z);
+        if (gap > 0.2) {
+            const next = m.cellOf(d.x + (x - d.x) * self.g.cell() / gap, d.z + (z - d.z) * self.g.cell() / gap);
+            if (!m.inBounds(next.x, next.z) or !m.isWater(next.x, next.z)) return false;
+        }
+        w.bank = start;
+    } else if (w.bank < 0) return false;
+    if (!target_wet and m.regionAt(@rem(cell, m.n), @divTrunc(cell, m.n)) != m.regionAt(@rem(w.bank, m.n), @divTrunc(w.bank, m.n))) return false;
+    hunting.forget(d);
+    w.wading = false;
+    w.target = cell;
+    w.version = self.turn.batch.ecology.survey.revision orelse 0;
+    p.wild.food = .none;
+    p.wild.food_cell = -1;
+    p.route.clear();
+    p.timer = 1.5;
+    d.state = DS.DS_SWIM;
+    d.speed = 0;
+    if (near) self.facePoint(x, z) else if (stride(self, x, z, @max(2.4, d.run * 0.7), dt) == .blocked) {
+        if (wet) try leave(self) else stop(self);
+        return false;
+    }
+    return true;
+}

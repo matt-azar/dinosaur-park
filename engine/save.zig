@@ -57,6 +57,7 @@ pub fn encode(allocator: std.mem.Allocator, input: format.Capture, time: Clock, 
         if (input.research.len != 0) try putBytes(w, "RSR1", input.research);
         if (input.progress.len != 0) try putBytes(w, "PRG1", input.progress);
         if (input.gates.len != 0) try putBytes(w, "GAT1", input.gates);
+        if (input.survival.len != 0) try putBytes(w, "SVL1", input.survival);
         if (input.story.len != 0) try putBytes(w, "STY1", input.story);
         if (input.owner.len != 0) try putBytes(w, "OWN1", input.owner);
         if (input.advisers.len != 0) try putBytes(w, "ADV1", input.advisers);

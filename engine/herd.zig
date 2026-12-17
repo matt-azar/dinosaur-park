@@ -33,12 +33,16 @@ fn to(self: *Routine, x: f64, z: f64, action: ai.State) !bool {
 }
 
 fn flee(self: *Routine, foe: *const an.Dino) !bool {
+    return fleeFrom(self, foe.x, foe.z);
+}
+
+pub fn fleeFrom(self: *Routine, x0: f64, z0: f64) !bool {
     const d = self.d;
     const w = &self.plan.wild;
-    const heading = std.math.atan2(d.x - foe.x, d.z - foe.z);
+    const heading = std.math.atan2(d.x - x0, d.z - z0);
     const limit: f64 = if (d.growth < 0.5) 14 else 24;
     var goal: ?i32 = null;
-    var top = distance(d, foe);
+    var top = an.hyp(d.x - x0, d.z - z0);
     for (0..14) |i| {
         const a = heading + self.rng.range(-1.25, 1.25);
         const reach = if (i < 7) limit else limit * 0.5;
@@ -49,7 +53,7 @@ fn flee(self: *Routine, foe: *const an.Dino) !bool {
         if (self.g.regionAt(cx, cz) != self.region) continue;
         const site: i32 = @intCast(self.g.m.index(cx, cz));
         if (self.refuses(site)) continue;
-        var score = an.hyp(x - foe.x, z - foe.z);
+        var score = an.hyp(x - x0, z - z0);
         if (w.group_size > 1) score -= @min(4, an.hyp(x - w.center_x, z - w.center_z) * 0.06);
         if (score > top) {
             top = score;

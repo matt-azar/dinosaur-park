@@ -79,6 +79,7 @@ pub const Simulation = struct {
     advisers: @import("advisers.zig").State = .{},
     owner: @import("owner.zig").State = .{},
     story: @import("story.zig").State = .{},
+    survival: @import("survival.zig").State = .{},
     gates: @import("park_gates.zig").State = .{},
     research: ?@import("research.zig").State = null,
     progress: @import("progress.zig").State = .{},
@@ -152,11 +153,14 @@ pub const Simulation = struct {
             // timed rides can finish, but no live bus journey can exist.
             try @import("operation_validation.zig").validate(&instance);
         }
-        @import("wildlife.zig").prepare(&instance);
-        try @import("wildlife.zig").validate(&instance);
         if (input.advisers.len > 0) instance.advisers = try @import("advisers.zig").State.restore(input.advisers, (instance.catalog orelse return error.GeneratedParkRequired).data(), input.tick);
         instance.owner = try @import("owner.zig").State.restore(input.owner, &instance);
         if (input.story.len > 0) instance.story = try @import("story.zig").State.restore(input.story, (instance.catalog orelse return error.GeneratedParkRequired).data(), input.tick);
+        instance.survival = try @import("survival.zig").State.restore(input.survival);
+        errdefer instance.survival.deinit();
+        try @import("survival.zig").validate(&instance);
+        @import("wildlife.zig").prepare(&instance);
+        try @import("wildlife.zig").validate(&instance);
         try instance.gates.restore(alloc, input.gates);
         return instance;
     }
@@ -164,6 +168,7 @@ pub const Simulation = struct {
     pub fn deinit(self: *Simulation) void {
         if (self.research) |*state| state.deinit();
         self.commands.deinit(self.allocator);
+        self.survival.deinit();
         self.gates.deinit(self.allocator);
         self.network.deinit(self.allocator);
         self.ops.deinit(self.allocator);
@@ -323,6 +328,10 @@ pub const Simulation = struct {
         defer story_out.deinit();
         try self.story.write(&story_out.writer);
         input.story = story_out.written();
+        var survival_out = std.Io.Writer.Allocating.init(alloc);
+        defer survival_out.deinit();
+        try self.survival.write(&survival_out.writer);
+        input.survival = survival_out.written();
         var gates = std.Io.Writer.Allocating.init(alloc);
         defer gates.deinit();
         try self.gates.write(&gates.writer);
@@ -390,6 +399,7 @@ pub const Simulation = struct {
         hash.update(snapshot.advisers);
         hash.update(snapshot.owner);
         hash.update(snapshot.story);
+        hash.update(snapshot.survival);
         hash.update(snapshot.gates);
         hash.final(&output);
         return output;

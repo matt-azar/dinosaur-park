@@ -1,0 +1,192 @@
+//! Nearby food, water and fire actions. The HUD and the command use the
+//! same priority, measured at the simulated feet rather than the camera.
+const std = @import("std");
+const park = @import("park");
+const sp = park.spatial;
+const SF = park.animals.SF;
+const Sim = @import("simulation.zig").Simulation;
+const Event = @import("events.zig").Event;
+const camp = @import("camp.zig");
+const wildlife = @import("wildlife.zig");
+const supplies = @import("camp_supplies.zig");
+const Text = []const u8;
+
+pub const Water = enum { dry, sea, fresh };
+pub fn water(x: f64, z: f64) Water {
+    const m = &park.world.get().map;
+    const c = m.cellOf(x, z);
+    var result: Water = .dry;
+    for (0..3) |j| for (0..3) |i| {
+        const cx = c.x + @as(i64, @intCast(i)) - 1;
+        const cz = c.z + @as(i64, @intCast(j)) - 1;
+        if (!m.inBounds(cx, cz) or !m.isWater(cx, cz) or m.isBridge(cx, cz)) continue;
+        if (!m.isSea(cx, cz)) return .fresh;
+        result = .sea;
+    };
+    return result;
+}
+
+/// Shared by harvesting, hand picking and player-controlled pigs.
+pub fn tree(x: f64, z: f64, yaw: f64) ?i32 {
+    const m = &park.world.get().map;
+    const c = m.cellOf(x, z);
+    var range = 2.5 + m.cellSize() * 0.5;
+    var picked: ?i32 = null;
+    const fx = @sin(yaw);
+    const fz = @cos(yaw);
+    for (0..5) |j| for (0..5) |i| {
+        const cx = c.x + @as(i64, @intCast(i)) - 2;
+        const cz = c.z + @as(i64, @intCast(j)) - 2;
+        if (!m.inBounds(cx, cz) or m.treeAt(cx, cz) == 0) continue;
+        const center = m.cellCenter(cx, cz);
+        const dx = center.x - x;
+        const dz = center.z - z;
+        const gap = park.animals.hyp(dx, dz);
+        if (gap >= range or (gap >= 1 and dx * fx + dz * fz <= 0.5 * gap)) continue;
+        picked = @intCast(m.index(cx, cz));
+        range = gap;
+    };
+    return picked;
+}
+
+const Source = struct {
+    slot: usize,
+    stock: bool,
+    fn meat(source: Source, s: *Sim) *f64 {
+        const b = &s.population.?.herd;
+        return if (source.stock) &b.stock.extra[source.slot].meat_kg else &b.plans[source.slot].meat_kg;
+    }
+};
+fn carcass(s: *const Sim) ?Source {
+    const b = &s.population.?.herd;
+    const p = &s.owner;
+    var best: f64 = 3;
+    var picked: ?Source = null;
+    for (b.kernel.d_live, 0..) |v, i| {
+        if (v == 0 or b.plans[i].meat_kg <= 0.05) continue;
+        const d = b.kernel.dinoRow(i);
+        if (!d.has(sp.DEAD) or d.has(sp.CARRIED | sp.GONE)) continue;
+        const reach = b.plans[i].growth.scale * b.plans[i].growth.build * (0.4 + 0.6 * d.growth);
+        const dist = park.animals.hyp(p.x - d.x, p.z - d.z) - reach;
+        if (dist > best) continue;
+        best = dist;
+        picked = .{ .slot = i, .stock = false };
+    }
+    for (b.kernel.s_live, 0..) |v, i| {
+        if (v == 0 or b.stock.extra[i].meat_kg <= 0.05) continue;
+        const a = b.kernel.stockRow(i);
+        if (!a.has(SF.SF_DEAD) or a.has(SF.SF_GONE) or @import("wild_flight.zig").aloft(b, i)) continue;
+        const dist = park.animals.hyp(p.x - a.x, p.z - a.z);
+        if (dist > best) continue;
+        best = dist;
+        picked = .{ .slot = i, .stock = true };
+    }
+    return picked;
+}
+
+pub const Target = union(enum) {
+    none,
+    pack,
+    cook: usize,
+    fuel: usize,
+    collect: usize,
+    cut: Source,
+    drink,
+    sea,
+    fruit: i32,
+
+    pub fn prompt(t: Target) Text {
+        return switch (t) {
+            .none => "",
+            .pack => "F   Pick up your pack",
+            .cook => "F   Cook meat",
+            .fuel => "F   Put wood on the fire",
+            .collect => "F   Collect food",
+            .cut => "F   Cut meat",
+            .drink => "F   Drink and fill the canteen",
+            .sea => "Seawater. Find a lake or a pond.",
+            .fruit => "F   Pick fruit and nuts",
+        };
+    }
+};
+
+pub fn target(s: *const Sim) Target {
+    const p = &s.owner;
+    if (!p.exposed() or s.population == null or !s.isReserve()) return .none;
+    const st = &s.survival;
+    const l = &st.life;
+    const bag = &l.pack;
+    if (st.drop) |d| if (park.animals.hyp(d.x - p.x, d.z - p.z) <= 2.5) return .pack;
+    if (camp.nearFire(s, 2.6)) |i| {
+        if (bag.raw != 0) return .{ .cook = i };
+        if (bag.wood != 0 and st.sites.items[i].remaining <= 480) return .{ .fuel = i };
+    }
+    if (bag.room(.raw) > 0) {
+        if (camp.nearFood(s)) |i| return .{ .collect = i };
+        if (carcass(s)) |food| return .{ .cut = food };
+    }
+    const here = water(p.x, p.z);
+    if (here == .fresh and (p.thirst > 0.02 or l.water < 4)) return .drink;
+    if (p.hunger > 0.05) {
+        if (tree(p.x, p.z, p.yaw)) |cell| if (wildlife.forageLeft(s, cell) >= 0.199) return .{ .fruit = cell };
+    }
+    return if (here == .sea and p.thirst > 0.25) .sea else .none;
+}
+
+pub fn use(s: *Sim, event: *Event) !void {
+    const st = &s.survival;
+    const p = &s.owner;
+    const l = &st.life;
+    const bag = &l.pack;
+    const t = target(s);
+    event.detail = @tagName(t);
+    switch (t) {
+        .none => return error.NothingNearby,
+        .sea => return error.FindFreshWater,
+        .drink => {
+            l.water = supplies.water_max;
+            p.thirst = 0;
+            event.value = l.water;
+        },
+        .pack => {
+            const n = st.drop.?.bag.recover(bag);
+            if (n == 0) return error.PackFull;
+            if (st.drop.?.bag.empty()) {
+                st.drop = null;
+                st.records.rescued_packs +|= 1;
+            }
+            event.value = n;
+        },
+        .cook => {
+            const raw = bag.raw;
+            bag.remove(.raw, raw);
+            bag.add(.cooked, raw, 0);
+            st.records.cooked +|= raw;
+            event.value = raw;
+        },
+        .fuel => |i| {
+            bag.wood -= 1;
+            st.sites.items[i].remaining += 120;
+        },
+        .collect => |i| {
+            bag.add(.raw, 1, 0);
+            camp.reset(s, i);
+            event.value = 1;
+        },
+        .cut => |source| {
+            const kg = source.meat(s);
+            const limit = @min(2, bag.room(.raw));
+            var n: u16 = 0;
+            while (n < limit and kg.* > 0.05) : (n += 1) kg.* = @max(0, kg.* - 1.5);
+            bag.add(.raw, n, 0);
+            event.value = n;
+        },
+        .fruit => |cell| {
+            const meal = try wildlife.takeForage(s, cell, 0.2);
+            const season = @import("reserve.zig").season(s);
+            p.hunger = @max(0, p.hunger - 0.07 * (meal / 0.2) * @as(f64, if (season.wet) 1 else 0.5));
+            st.records.foraged +|= 1;
+            event.value = cell;
+        },
+    }
+}

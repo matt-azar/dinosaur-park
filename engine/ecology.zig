@@ -271,6 +271,7 @@ pub const State = struct {
     stock_total: u16 = 0,
     deaths: u64 = 0,
     kills: u64 = 0,
+    traveler: @import("hunting_owner.zig").Traveler = .{},
     storm: bool = false,
     severe: bool = false,
 

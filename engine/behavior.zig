@@ -228,7 +228,7 @@ pub const Routine = struct {
             if (p.timer <= 0) pause(p, d, .idle, 0);
             return;
         }
-        if (flight.step(self, dt) or try water.live(self, dt)) return;
+        if (flight.step(self, dt) or try @import("hunting_owner.zig").live(self, dt) or try water.live(self, dt)) return;
         if (state(d) == .rampage and self.turn.batch.ecology.species.len != 0) return;
         if (state(d) != .fight and state(d) != .spar and state(d) != .defend and
             (!d.has(sp.CARNIVORE) or (state(d) != .hunt and state(d) != .to_food and state(d) != .eat))) hunting.forget(d);

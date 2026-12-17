@@ -58,6 +58,7 @@ pub fn prepare(s: *Simulation) void {
     b.ecology.survey.update(s.input.graph_version, b.kernel.env.reserve);
     b.ecology.storm = if (s.forecast) |f| f.stormy() else false;
     b.ecology.severe = if (s.forecast) |f| f.severe and f.stormy() else false;
+    @import("survival.zig").prepare(s);
 }
 
 pub fn validate(s: *const Simulation) !void {
@@ -492,6 +493,7 @@ pub fn advance(s: *Simulation) !void {
             if (now or w.pursuit >= 0) try @import("wild_incidents.zig").loose(s, i);
         }
     }
+    try @import("survival.zig").advance(s);
     if (s.isReserve()) try @import("reserve.zig").advance(s);
 }
 
