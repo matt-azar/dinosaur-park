@@ -79,10 +79,10 @@ fn choose(s: *Sim, rng: *Rng) !?i32 {
     return picked;
 }
 
-const Border = struct {
+pub const Border = struct {
     region: i32,
     cursor: usize = 0,
-    fn next(self: *Border) ?Edge {
+    pub fn next(self: *Border) ?Edge {
         const m = &park.world.get().map;
         const n: usize = @intCast(m.n);
         const len = m.fence_h.len;
@@ -94,6 +94,7 @@ const Border = struct {
             if (plane[at] == park.map.FENCE_NONE) continue;
             const stride = n + @as(usize, @intFromBool(i >= len));
             const e = Edge{ .x = at % stride, .z = at / stride, .axis = if (i < len) .x else .z };
+            if (self.region < 0) return e;
             for (e.cells(n)) |cell| if (cell) |c| {
                 if (m.region[c] == self.region) return e;
             };
@@ -101,7 +102,7 @@ const Border = struct {
         return null;
     }
 };
-fn point(e: Edge) [2]f64 {
+pub fn point(e: Edge) [2]f64 {
     const cs = park.world.get().map.cellSize();
     const x: f64 = @floatFromInt(e.x);
     const z: f64 = @floatFromInt(e.z);

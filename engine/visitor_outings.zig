@@ -152,7 +152,7 @@ pub fn notice(s: *Simulation, p: *Party) bool {
         if (garden == null) garden = item.care;
     };
     var wild: usize = 0;
-    var danger = false;
+    var danger = s.story.moby.scares(x, z);
     const pop = &s.population.?;
     var near = pop.herd.kernel.index.near(x, z, 28);
     while (near.next()) |item| {

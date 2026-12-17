@@ -146,6 +146,7 @@ pub const State = struct {
     fang: i32 = -1,
     wild: i32 = -1,
     wild_size: u32 = 0,
+    line_graph: u64 = 0,
     built: u32 = 0,
     grew: bool = true,
     chase_day: u8 = 0,
@@ -244,7 +245,7 @@ pub fn choices(s: *const Sim) dialog.Choices {
 pub fn speaker(s: *const Sim, lot: u32) ?Text {
     const i = s.story.memory.at(lot) orelse return null;
     const c = dialog.get(i) orelse return null;
-    if (lot == 0 and !s.story.memory.heardLine("elijah", "z")) return "The stranger";
+    if (lot == 0 and !s.story.memory.heardLine("elijah", "z")) return "A ragged stranger";
     return c.name;
 }
 
@@ -363,6 +364,15 @@ pub fn advance(s: *Sim) !void {
 pub fn inspect(s: *const Sim, out: *std.Io.Writer) !void {
     const st = &s.story;
     try out.print("STORY stage={d} incidents={d} day={d} quests={d} journal={d} unread={d} tooth={d} wild={d} breach={} moby={s} health={d:.1}\n", .{ st.stage, st.incidents, st.chase_day, st.quests.len, st.written, st.unread, st.fang, st.wild, st.flags.breach, @tagName(st.moby.mode), st.moby.health });
+    try out.print("PLOT warned={} logged={} turned={} gave_up={} shut={} beaten={} escaped={}\n", .{ st.flags.warned, st.flags.logged, st.flags.turned, st.flags.gave_up, shut(s), st.flags.beaten, st.flags.escaped });
+    if (st.moby.visits != 0) {
+        const m = &st.moby;
+        try out.print("MOBY visits={d} day={d} x={d:.1} z={d:.1} goal={s} pursuing={} progress={d:.3} fences={d} freed={d} trees={d} buildings={d} guests={d} dinosaurs={d} hq={}\n", .{ m.visits, m.day, m.x, m.z, @tagName(m.goal.kind), m.pursuit, m.progress(), m.fences, m.freed, m.trees, m.buildings, m.guests, m.dinosaurs, m.wrecked_hq });
+    }
+    if (st.stage == 3 or st.stage == 7 or st.stage == 6) {
+        const line = @import("plot_line.zig").status(s);
+        try out.print("LINE split={} feeder={} size={d} obstruction={d} damaged={}\n", .{ line.split, line.fed(), line.size, line.obstacle, st.flags.line_down });
+    }
     for (st.quests.items()) |quest| try out.print("QUEST id={s} done={} title={s}\n", .{ @tagName(quest), st.quests.done(quest), quest.title() });
     for (dialog.cast(), 0..) |*c, i| {
         if (st.memory.working[i] == 0 and st.memory.heard[i] == 0) continue;
@@ -541,4 +551,119 @@ test "story cast, locked replies, quest clues, travel and interview resume" {
     _ = try apply(&s, .{ .decide = .chase }, 7);
     try t.expect(s.story.quests.has(.chase));
     try t.expectError(error.NotDeciding, apply(&s, .{ .decide = .peace }, 8));
+}
+
+test "story pursuit persists through the three dawns and Rachel's choice" {
+    const t = std.testing;
+    var catalog = try @import("catalog.zig").Catalog.defaults(t.allocator);
+    defer catalog.deinit();
+    defer park.world.shutdown();
+    const bytes = (try @import("island.zig").createMode(t.allocator, &catalog, 12345, 128, .park)).bytes;
+    defer t.allocator.free(bytes);
+    var s = try Sim.init(try @import("format.zig").Capture.parse(bytes), t.allocator);
+    defer s.deinit();
+    const data = s.catalog.?.data();
+    s.story.stage = 3;
+    _ = try apply(&s, .{ .decide = .chase }, 1);
+    const day = @import("economy.zig").dayTicks(data);
+    var now: u64 = 0;
+    for (1..4) |i| {
+        now = day * i;
+        s.time.tick = now;
+        park.world.get().tick = now;
+        try advance(&s);
+        const m = &s.story.moby;
+        try t.expect(m.active());
+        try t.expectEqual(i, m.day);
+        try t.expectEqual(@as(f64, @floatFromInt((4 - i) * 4000)), m.health);
+        s.owner.mode = .map;
+        try t.expectError(error.OutOfReach, apply(&s, .confront, 2));
+        s.owner.mode = .fly;
+        s.owner.x = m.x;
+        s.owner.z = m.z;
+        _ = try apply(&s, .confront, 3);
+        while (m.active() and now < day * i + day - 1) {
+            now += 1;
+            s.time.tick = now;
+            park.world.get().tick = now;
+            s.owner.x = m.x;
+            s.owner.z = m.z;
+            try advance(&s);
+            if (m.age == 37) {
+                var saved = std.Io.Writer.Allocating.init(t.allocator);
+                defer saved.deinit();
+                try s.story.write(&saved.writer);
+                const restored = try State.restore(saved.written(), data, now);
+                try t.expectEqualDeep(s.story, restored);
+                s.story = restored;
+            }
+        }
+        try t.expect(!m.active());
+        try t.expectEqual(@as(f64, @floatFromInt((3 - i) * 4000)), m.health);
+        if (i == 1) {
+            try t.expectEqual(7, s.story.stage);
+            try t.expect(shut(&s));
+            const decision = s.story;
+            _ = try apply(&s, .{ .decide = .peace }, 4);
+            try t.expect(s.story.flags.turned);
+            try t.expectEqual(3, s.story.stage);
+            s.story = decision;
+            _ = try apply(&s, .{ .decide = .chase }, 5);
+            try t.expect(s.story.flags.gave_up);
+        }
+    }
+    try t.expect(s.story.flags.beaten and !s.story.flags.escaped);
+    try t.expectEqual(5, s.story.stage);
+    try t.expect(!shut(&s));
+    try t.expect(s.story.quests.done(.chase));
+    try t.expect(s.story.quests.done(.rachel));
+    _ = try apply(&s, .read, 6);
+    try t.expectEqual(0, s.story.unread);
+}
+
+test "story physical line separates working livestock from park, forgives storm damage and enforces breach" {
+    const t = std.testing;
+    const build = @import("construction.zig");
+    const editor = @import("edit.zig");
+    const line = @import("plot_line.zig");
+    var catalog = try @import("catalog.zig").Catalog.defaults(t.allocator);
+    defer catalog.deinit();
+    defer park.world.shutdown();
+    const bytes = (try @import("island.zig").createMode(t.allocator, &catalog, 12345, 128, .park)).bytes;
+    defer t.allocator.free(bytes);
+    var s = try Sim.init(try @import("format.zig").Capture.parse(bytes), t.allocator);
+    defer s.deinit();
+    try editor.apply(&s, &.{.{ .tool = .fence, .x = 0, .z = 64, .axis = .x, .length = 128 }});
+    _ = try build.build(&s, .{ .type = "park_hq", .x = 62, .z = 40 });
+    const id = try build.build(&s, .{ .type = "carnivore_feeder", .x = 62, .z = 80 });
+    s.time.tick = 3000;
+    try build.tick(&s);
+    build.refreshStock(&s);
+    s.story.stage = 3;
+    s.story.quests.add(.choice);
+    try line.observe(&s);
+    try t.expectEqual(6, s.story.stage);
+    try t.expect(s.story.quests.done(.line));
+    const m = &park.world.get().map;
+    const wild = line.wildRegion(&s);
+    const edge = blk: {
+        for (0..128) |i| {
+            const x: i64 = @intCast(i);
+            if (m.regionAt(x, 64) == wild and m.regionAt(x, 63) >= 0 and m.regionAt(x, 63) != wild) break :blk @import("edit_fence.zig").Edge{ .axis = .x, .x = i, .z = 64 };
+        }
+        return error.MissingBorder;
+    };
+    try editor.damageFence(&s, edge, 3000);
+    try line.observe(&s);
+    try t.expect(s.story.flags.line_down and !s.story.flags.breach);
+    try t.expect(try @import("operation_fence.zig").mend(&s, @intCast(edge.id())));
+    try line.observe(&s);
+    try t.expect(!s.story.flags.line_down and !s.story.flags.breach);
+    try build.demolish(&s, id);
+    try line.observe(&s);
+    try t.expect(s.story.flags.breach);
+    s.time.tick = @import("economy.zig").dayTicks(s.catalog.?.data());
+    try advance(&s);
+    try t.expectEqual(4, s.story.stage);
+    try t.expect(s.story.flags.final and s.story.moby.active());
 }

@@ -183,7 +183,7 @@ fn questText(s: *const Sim, q: tale.Quest, unit: prefs.Distance, buf: []u8) !Tex
         .log => if (done) "Rupert has every night in his log." else "Ask Rupert at a Resort Hotel about these nights.",
         .counsel => if (done) "Starbuck offered peace or The Chase." else if (mem.job("starbuck") == null) "Build another Ranger Station for Starbuck." else "Take the log to Starbuck at his Ranger Station.",
         .choice => if (!done) "Make peace or choose The Chase below." else if (st.quests.has(.line)) "You chose the line." else "You chose The Chase.",
-        .line => if (st.flags.breach) "Restore the fence, remove new buildings and switch the feeder back on before dawn." else if (st.flags.line_down) "Have the mechanics repair the storm or animal damage. The peace still holds." else if (done) "Keep your side of the line. Build nothing past it." else "Fence off at least a quarter of the island's land. Leave the wild side empty except for a working Livestock Feeder.",
+        .line => if (st.flags.breach) "Restore the fence, remove new buildings and switch the feeder back on before dawn." else if (st.flags.line_down) "Have the mechanics repair the storm or animal damage. The peace still holds." else if (done) "Keep your side of the line. Build nothing past it." else if (@import("../plot_line.zig").status(s).split) "The wild side is large enough. Put a working Livestock Feeder on it." else "Fence off at least a quarter of the island's land. Leave the wild side empty except for a working Livestock Feeder.",
         .rachel => if (!done) "Her boy is lost. Use the helicopter for the search or continue The Chase." else if (st.flags.gave_up) "You called off the search." else "Starbuck flies the search. Keep the line.",
         .chase => if (done) if (st.flags.escaped) "Moby disappeared into the wilds." else "The Chase is over." else if (st.stage == 7) "Moby is keeping to the wilds." else if (st.moby.active()) "Fly close to Moby and keep pace with him." else "He comes at dawn. Have a helicopter ready on a Helipad.",
     };
@@ -218,7 +218,10 @@ fn marks(b: *Body, s: *const Sim, q: tale.Quest) !void {
                 if (st.memory.job(employee)) |id| try show(b, &x, caption, at(s, id));
             }
         },
-        .line => if (st.flags.breach) try show(b, &x, "Show me", tale.pos(st.wild)),
+        .line => if (st.flags.breach) {
+            const obstacle = @import("../plot_line.zig").status(s).obstacle;
+            try show(b, &x, "Show me", if (obstacle == 0) tale.pos(st.wild) else at(s, obstacle));
+        },
         .chase => if (st.stage == 4) {
             if (st.moby.active()) try show(b, &x, "Show me Moby", .{ st.moby.x, st.moby.z }) else for (s.buildings.rows.items) |e| {
                 if (std.mem.eql(u8, e.definition(s.catalog.?.data()).id, "helipad")) {
@@ -361,16 +364,6 @@ pub fn encounter(c: Canvas, s: *const Sim) !void {
     try c.plate(x, y, width_px, 80);
     try c.text(x + 14, y + 12, caption, 11, teal);
     try c.text(x + 14, y + 33, prompt, @min(10, 10 * room / @max(1, font.measure(prompt, 10, .sans))), ink);
-    const floor: f64 = switch (m.day) {
-        1 => 8000,
-        2 => 4000,
-        else => 0,
-    };
-    const stage_health: f64 = switch (m.day) {
-        2 => 8000,
-        3 => 4000,
-        else => 12000,
-    };
-    try dev.progress(c, x + 14, y + 57, room, 8, 1 - (m.health - floor) / (stage_health - floor), jade);
+    try dev.progress(c, x + 14, y + 57, room, 8, m.progress(), jade);
     if (start) try c.button(x + width_px - 136, y + 33, 122, 32, "Pursue", .{ .story = .confront }, true);
 }

@@ -25,10 +25,12 @@ pub fn wildRegion(s: *const Sim) i32 {
 }
 
 pub fn status(s: *const Sim) Status {
-    const m = &park.world.get().map;
+    return measure(s, &park.world.get().map);
+}
+fn measure(s: *const Sim, m: *park.map.Map) Status {
     const h = &s.population.?.herd;
     m.settle();
-    const previous = wildRegion(s);
+    const previous = if (s.story.wild < 0) -1 else m.region[@intCast(s.story.wild)];
     var land: usize = 0;
     var r: i32 = 0;
     while (m.regionInfo(r)) |info| : (r += 1) land += info.cells.len;
@@ -76,19 +78,34 @@ pub fn status(s: *const Sim) Status {
     }
     return result;
 }
-/// Exempt real damage only. An unrelated gap on the park side must
-/// never excuse a missing feeder, a new building, or deliberate removal.
-fn accidental(s: *Sim, st: Status) !bool {
+/// Once a fence breaks, the flood merges both sides of the line. A
+/// building on the park side now looks like a trespass. Ask whether
+/// mending the damaged sections alone would restore the pact. The
+/// temporary flood stays private and is needed once per damaged graph.
+fn accidental(s: *Sim) !bool {
     const r = wildRegion(s);
-    if (r < 0 or st.obstacle != 0) return false;
+    if (r < 0) return false;
+    if (s.story.flags.line_down and s.story.line_graph == s.input.graph_version) return true;
     const m = &park.world.get().map;
     try s.ops.fences.refresh(s);
-    for (s.ops.fences.gaps.items) |id| {
+    const gaps = s.ops.fences.gaps.items;
+    for (gaps) |id| {
         const sides = Edge.decode(id).cells(@intCast(m.n));
         if (sides[0] == null or sides[1] == null) continue;
-        if (m.region[sides[0].?] == r or m.region[sides[1].?] == r) return true;
+        if (m.region[sides[0].?] == r or m.region[sides[1].?] == r) break;
+    } else return false;
+    var g = try @import("world_grid.zig").Grid.restore(s.allocator, s.input.map);
+    defer g.deinit();
+    for (gaps) |id| {
+        const edge = Edge.decode(id);
+        edge.hp(&g).* = @import("edit_fence.zig").health[edge.kind(&g).*];
     }
-    return false;
+    var repaired: park.map.Map = undefined;
+    repaired.init();
+    defer repaired.deinit();
+    const copy = try g.bake(s.allocator, &repaired);
+    defer s.allocator.free(copy);
+    return measure(s, &repaired).fed();
 }
 
 pub fn observe(s: *Sim) !void {
@@ -112,7 +129,8 @@ pub fn observe(s: *Sim) !void {
         return;
     }
     if (st.stage != 6 or st.flags.breach) return;
-    if (try accidental(s, line)) {
+    if (try accidental(s)) {
+        st.line_graph = s.input.graph_version;
         if (!st.flags.line_down) story.journal(s, .damaged, 0);
         st.flags.line_down = true;
         return;

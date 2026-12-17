@@ -140,8 +140,8 @@ pub const Page = enum {
             .search => "The fence runs from shore to shore, and the feeder stands on his side. Two goats were gone from it this morning, so he is using it. Starbuck flies a search north of the line every morning. The boy has not been found.",
             .peace => "The fence runs from shore to shore now, and the feeder stands on his side. Everything past the wire is his. I have told Dave that nothing of ours crosses it. Starbuck has drawn the line on his chart in ink.",
             .giant => "A white tyrannosaur as tall as a house came out of the wilds today and walked through my park. My staff were less surprised than I was. Some of them know more than they have told me.",
-            .second => "He left on his own feet again. He is bleeding and he limps. A lot of fence is down.",
-            .escape => "He has gone into the wilds with three days of wounds on him. Starbuck followed the blood as far as the north ridge and lost it on the rock. There is no body. Rupert has heard nothing since. Silas thinks an animal hurt that badly finds a quiet place and dies. Starbuck says Moby is different. I am building the headquarters again, somewhere else.",
+            .second => "He left on his own feet again. Silas expects him back at first light.",
+            .escape => "He has gone into the wilds with three days of wounds on him. Starbuck followed the trail as far as the north ridge and lost it on the rock. There is no body. Rupert has heard nothing since. Starbuck says Moby is different.",
             .epilogue => "Starbuck took the helicopter north as soon as it was over. He flew until dark and found nothing.",
             .moved => "The hotel stands by the sea now. The housekeepers say Rupert opened every window on the ground floor. The rooms are earning more.",
             .choice => "Starbuck read the log and offered me a choice. I could run a fence from shore to shore, put a feeder on his side, and leave him his country. Or we could take the helicopter up at dawn and chase him. He asked me for the fence.",
@@ -354,7 +354,11 @@ pub fn advance(s: *Sim) !void {
         st.quests.finish(.sea);
         write(s, .moved, 0);
     }
-    if (st.quests.has(.noises) and !st.flags.tooth and st.fang < 0) st.fang = chooseFang(s);
+    if (st.quests.has(.noises) and !st.flags.tooth) {
+        const grid = &park.world.get().map;
+        // A new path or building may cover a clue before the owner walks there.
+        if (st.fang < 0 or !emptyGround(grid, @mod(st.fang, grid.n), @divTrunc(st.fang, grid.n))) st.fang = chooseFang(s);
+    }
     try close(s);
     if (tick % (2 * HZ) == 0) try line_watch.observe(s);
     if (tick == 0 or tick % @import("economy.zig").dayTicks(s.catalog.?.data()) != 0) return;
@@ -382,7 +386,6 @@ pub fn advance(s: *Sim) !void {
         write(s, .reversal, 0);
     }
     if (st.stage == 4 and st.chase_day < 3) {
-        st.chase_day += 1;
-        giant.summon(s, st.chase_day);
+        if (giant.summon(s, st.chase_day + 1)) st.chase_day += 1;
     } else if (st.stage == 0) giant.schedule(s) else try night.roll(s);
 }
