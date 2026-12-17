@@ -6,6 +6,7 @@ const t = std.testing;
 const park = @import("park");
 const data = @import("../../core/assets/model_data.zig");
 const dino = @import("dino_rig.zig");
+const math = @import("dino_math.zig");
 const geo = @import("../rendering/mesh.zig");
 const Rig = dino.Rig;
 const tau = std.math.tau;
@@ -25,6 +26,52 @@ fn point(rig: *const Rig, palette: []const data.Mat4, input: dino.Input, bone: u
     var at: data.Vec = undefined;
     for (&at, 0..) |*x, i| x.* = m[12 + i] + m[i] * rest[0] + m[4 + i] * rest[1] + m[8 + i] * rest[2];
     return geo.local(input.position, @floatCast(input.heading), geo.mul(at, @floatCast(input.size)));
+}
+
+// Measure flexion on the actual skinned joints in the torso's frame.
+// A hind knee points forward, an elbow points back, on either side.
+fn checkBends(rig: *const Rig, palette: []const data.Mat4, input: dino.Input) !void {
+    const side = geo.local(@splat(0), @floatCast(input.heading), palette[0][0..3].*);
+    for (rig.legs, 0..) |leg, k| {
+        const hip = point(rig, palette, input, leg.thigh);
+        const joint = point(rig, palette, input, leg.shin);
+        const ankle = point(rig, palette, input, leg.foot);
+        const bend = geo.dot(side, geo.cross(geo.sub(joint, hip), geo.sub(ankle, joint)));
+        try t.expect(if (k < 2) bend > 0 else bend < 0);
+    }
+}
+
+// Outside the placement range, include every key and halfway blends
+// between walking and running. Catch flips even as a limb crosses straight.
+fn freeStride(rig: *const Rig, sp: Species, palette: []data.Mat4) !void {
+    var input: dino.Input = .{ .size = sp.scale, .scale = sp.scale, .walk = sp.walk_speed, .heading = -1.4 };
+    for ([_]f64{ -0.5 * sp.walk_speed, sp.walk_speed, 1.4 * sp.walk_speed, sp.run_speed }) |speed| {
+        input.speed = speed;
+        var state: dino.State = .{ .clock = .{ .stride = 1 } };
+        var previous: [4]data.Vec = undefined;
+        var stance: [4]f32 = undefined;
+        var swing: [4]f32 = undefined;
+        for (0..65) |i| {
+            state.clock.phase = @as(f64, @floatFromInt(i)) * tau / 64;
+            rig.sample(&state, input, palette);
+            try checkBends(rig, palette, input);
+            for (rig.legs, 0..) |leg, k| {
+                const knee = point(rig, palette, input, leg.shin);
+                if (i > 0) try t.expect(math.length(geo.sub(previous[k], knee)) < 0.15 * sp.scale * rig.hip);
+                previous[k] = knee;
+                // The lifted limb should fold farther, even for a rest
+                // pose that was already bent (e.g. crocodilian elbows).
+                const frame = (i + @as(usize, @intFromFloat(64 * leg.offset))) % 64;
+                if (frame == 16 or frame == 50) {
+                    const hip = point(rig, palette, input, leg.thigh);
+                    const foot = point(rig, palette, input, leg.foot);
+                    const cosine = geo.dot(geo.unit(geo.sub(knee, hip)), geo.unit(geo.sub(foot, knee)));
+                    if (frame == 16) stance[k] = cosine else swing[k] = cosine;
+                }
+            }
+        }
+        for (0..rig.legs.len) |k| try t.expect(swing[k] < stance[k]);
+    }
 }
 
 const Report = struct {
@@ -57,6 +104,7 @@ const Report = struct {
             z += @floatCast(dt * speed);
             input.position = .{ 32, @floatCast(0.08 * z * slope), 32 + z };
             rig.sample(&state, input, palette);
+            try checkBends(rig, palette, input);
             const cycle = state.clock.phase / tau;
             for (rig.legs, 0..) |leg, i| {
                 const time = cycle + leg.offset;
@@ -109,6 +157,7 @@ fn hillside(rig: *const Rig, sp: Species, grade: f32, palette: []data.Mat4) !voi
         const z: f32 = @floatCast(row.speed * @as(f64, @floatFromInt(frame)) / 60);
         input.position = .{ 32, grade * z, 32 + z };
         rig.sample(&state, input, palette);
+        try checkBends(rig, palette, input);
         const hip = point(rig, palette, input, 0)[1] - input.position[1];
         if (previous) |last| try t.expect(@abs(hip - last) < 0.025 * height);
         previous = hip;
@@ -127,6 +176,20 @@ fn hillside(rig: *const Rig, sp: Species, grade: f32, palette: []data.Mat4) !voi
         }
     }
     try t.expectEqual(0, state.planted);
+
+    // Sleepers keep the slope and settle their folded legs on the bank.
+    input.near = true;
+    row.speed = 0;
+    row.state = park.animals.DS.DS_SLEEP;
+    state = .{};
+    rig.sample(&state, input, palette);
+    try checkBends(rig, palette, input);
+    try t.expectEqual(1, state.planted);
+    for (rig.legs) |leg| {
+        const pad = point(rig, palette, input, leg.foot);
+        const gap = pad[1] - map.roadY(pad[0], pad[2]) - leg.sole * sp.scale;
+        try t.expect(@abs(gap) < 0.025 * height);
+    }
 }
 
 // The raptor looks across the bank in its rest pose. Check the skinned
@@ -191,12 +254,18 @@ fn clearance(model: *const data.Model, input: dino.Input, palette: []const data.
 
 // Point the pterosaur and hadrosaur toes uphill in opposite directions.
 // The sauropod's left front sole sits above the other feet at rest.
-// Check each skinned pad against the terrain directly underneath it.
+// On steep banks a ceratopsian pad or a tyrannosaur's long toes can
+// still bury even with the ankle in place. Check the skin against the
+// terrain directly underneath each pad.
 fn soles(rig: *const Rig, model: *const data.Model, palette: []data.Mat4) !void {
     var map: park.map.Map = undefined;
     map.init();
     defer map.deinit();
-    const h: f32 = if (rig.profile.feet == .rear_toes) 14.4 else if (rig.profile.feet == .broad) -19.2 else 0;
+    const h: f32 = switch (rig.profile.feet) {
+        .rear_toes => 14.4,
+        .broad => -19.2,
+        else => if (std.mem.eql(u8, rig.profile.name, "sauropod")) 0 else -20.8,
+    };
     map.field = .{ .n = 1, .cell = 64, .heights = &.{ h, h, -h, -h } };
     var row = park.animals.defaultDino();
     row.number = 19;
@@ -215,13 +284,26 @@ fn actions(rig: *const Rig, sp: Species, palette: []data.Mat4) !void {
     var input: dino.Input = .{ .dt = 1.0 / 60.0, .size = sp.scale, .scale = sp.scale, .walk = sp.walk_speed };
     const jaw: usize = @intCast(rig.tracks.bones[4]);
     rig.sample(&state, input, palette);
+    try checkBends(rig, palette, input);
     const rest = palette[jaw];
     input.action = .drink;
     for (0..90) |_| rig.sample(&state, input, palette);
     try t.expect(state.clock.head_pitch > 0.05 and !std.meta.eql(rest, palette[jaw]));
     input.action = .sleep;
-    for (0..180) |_| rig.sample(&state, input, palette);
+    for (0..180) |_| {
+        rig.sample(&state, input, palette);
+        try checkBends(rig, palette, input);
+    }
     try t.expect(state.clock.crouch > 0.99);
+    for (rig.legs) |leg| {
+        const foot = point(rig, palette, input, leg.foot);
+        try t.expectApproxEqAbs(leg.sole * sp.scale, foot[1], 0.001);
+    }
+    input.action = .swim;
+    for (0..180) |_| {
+        rig.sample(&state, input, palette);
+        try checkBends(rig, palette, input);
+    }
     const bite_s = rig.profile.hunt[0];
     if (bite_s > 0) {
         state = .{};
@@ -302,9 +384,12 @@ test "dinosaur rigs keep their footing on level ground and 10 and 35 percent gra
             try soles(&rig, &model, palette);
         } else {
             try t.expect(model.vertices.ptr == source.ptr);
-            if (rig.profile.feet == .broad or std.mem.eql(u8, sp.model, "sauropod")) try soles(&rig, &model, palette);
+            if (rig.profile.feet == .broad or std.mem.eql(u8, sp.model, "sauropod") or
+                std.mem.eql(u8, sp.model, "ceratopsian") or std.mem.eql(u8, sp.model, "tyrannosaur"))
+                try soles(&rig, &model, palette);
         }
         try actions(&rig, sp, palette);
+        try freeStride(&rig, sp, palette);
         if (std.mem.eql(u8, sp.model, "raptor")) try bank(&rig, &model, palette);
 
         const walk = sp.walk_speed;

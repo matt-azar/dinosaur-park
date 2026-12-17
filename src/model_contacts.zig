@@ -10,6 +10,7 @@ const Handle = @import("game/simulation/entities.zig").Handle;
 const data = @import("core/assets/model_data.zig");
 const bounds = @import("presentation/rendering/bounds.zig");
 const residents = @import("presentation/residents.zig");
+const poses = @import("presentation/wild_pose.zig");
 const dino = @import("presentation/animation/dino_rig.zig");
 const Allocator = std.mem.Allocator;
 const fps = 60;
@@ -156,17 +157,12 @@ pub fn main(init: std.process.Init) !void {
             if (!entity.visible or entity.vehicle != null) continue;
             const i = animal.handle.index;
             const d = p.herd.kernel.dinoRow(i);
-            const growth = p.herd.plans[i].growth;
-            const input: dino.Input = .{
-                .dino = d,
-                .map = &park.world.get().map,
-                .near = true,
-                .position = residents.dinosaurPosition(d, growth.body[3], alpha),
-                .heading = @as(f32, @floatCast(park.guests.lerpAngle(d.pheading, d.heading, alpha))),
-                .dt = if (frame == 0) 0 else 1.0 / @as(f64, fps),
-                .size = dino.sizeOf(d, growth),
-                .scale = growth.scale,
-            };
+            const plan = &p.herd.plans[i];
+            if (plan.wild.airborne or d.has(park.spatial.GONE | park.spatial.CARRIED | park.spatial.DEAD)) continue;
+            const base = residents.dinosaurPosition(d, plan.growth.body[3], alpha);
+            const yaw: f32 = @floatCast(park.guests.lerpAngle(d.pheading, d.heading, alpha));
+            const elapsed: f64 = if (frame == 0) 0 else 1.0 / @as(f64, fps);
+            const input = poses.inputs(&w, i, base, yaw, elapsed, true);
             if (!(input.size > 0 and input.scale > 0 and d.walk > 0)) return error.InvalidDinosaurRig;
             try animal.measure(input, &total, &opening);
         }

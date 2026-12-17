@@ -288,24 +288,33 @@ fn dorsal(p: Pose, form: Form, body: Shape, height: f32, front: f32, back: f32, 
     }
 }
 
-/// A returning land animal uses water level for navigation. Stand it on
-/// the bed until the water is chest deep. Swimmers keep their recorded
-/// height. The follow camera and the skeleton share this drawing position.
+/// A return route can store the water surface as a navigation height,
+/// even for swimmers. Keep a swimmer's actual depth when recorded.
+/// The follow camera and the skeleton share this drawing position.
 pub fn dinosaurPosition(d: anytype, nose: f64, alpha: f64) Vec {
     const base = geo.between(.{ d.px, d.py, d.pz }, .{ d.x, d.y, d.z }, alpha);
     if (d.state != park.animals.DS.DS_RETURN_BANK) return base;
-    return wade(&park.world.get().map, base, d.girth, Form.of(nose, false));
+    const map = &park.world.get().map;
+    const form = Form.of(nose, false);
+    // Resolve each endpoint before interpolation at a switch between a
+    // navigation height and a recorded depth, avoiding a one-frame jump.
+    if ((form == .crocodilian or form == .spinosaur) and (d.py == map.water_level) != (d.y == map.water_level)) {
+        const from = wade(map, .{ f(d.px), f(d.py), f(d.pz) }, d.girth, form);
+        const to = wade(map, .{ f(d.x), f(d.y), f(d.z) }, d.girth, form);
+        return geo.between(.{ d.px, from[1], d.pz }, .{ d.x, to[1], d.z }, alpha);
+    }
+    return wade(map, base, d.girth, form);
 }
 
 fn wade(map: *const park.map.Map, base: Vec, girth: f64, form: Form) Vec {
-    if (form == .crocodilian or form == .spinosaur) return base;
+    if ((form == .crocodilian or form == .spinosaur) and base[1] != f(map.water_level)) return base;
     // The simulation stores 55% of hip height as girth.
     const lowest = map.water_level - girth * (0.8 / 0.55);
     const y = @max(map.roadY(base[0], base[2]), lowest);
     return .{ base[0], f(y), base[2] };
 }
 
-test "a land animal wades over the bed, floats in deep water and leaves swimmers alone" {
+test "a returning animal wades over the bed, floats in deep water and keeps recorded swimming depth" {
     const t = std.testing;
     var map: park.map.Map = undefined;
     map.init();
@@ -315,8 +324,11 @@ test "a land animal wades over the bed, floats in deep water and leaves swimmers
     try t.expectEqual(Vec{ 5, -0.5, 4 }, wade(&map, shallow, 1.1, .sauropod));
     try t.expectEqual(Vec{ 1, -1.6, 4 }, wade(&map, .{ 1, 0, 4 }, 1.1, .sauropod));
     try t.expectEqual(Vec{ 7, 0.5, 4 }, wade(&map, .{ 7, 0, 4 }, 1.1, .sauropod));
-    try t.expectEqual(shallow, wade(&map, shallow, 1.1, .spinosaur));
-    try t.expectEqual(shallow, wade(&map, shallow, 1.1, .crocodilian));
+    for ([_]Form{ .spinosaur, .crocodilian }) |form| {
+        try t.expectEqual(Vec{ 5, -0.5, 4 }, wade(&map, shallow, 1.1, form));
+        const swimming: Vec = .{ 1, -1.25, 4 };
+        try t.expectEqual(swimming, wade(&map, swimming, 1.1, form));
+    }
 }
 
 fn dinosaur(pose: Pose, frame: Frame, d: *const park.animals.Dino, nose: f64, white: bool) !void {

@@ -160,22 +160,35 @@ pub fn fromTo(a: Vec, b: Vec) Quat {
 /// BoneIK.two_bone, in global joint space. Preserve the animated bend
 /// direction and roll. The ankle's own orientation is set by the ground.
 pub fn reach(thigh: *Joint, shin: *Joint, foot: *Joint, target: Vec) void {
+    solve(thigh, shin, foot, target, null, 1);
+}
+
+/// The exported gait keys can cross straight, even mid-stance. Choose a
+/// consistent plane in body space, independent of that frame's key. With
+/// +Z forward, a hind knee leads the ankle and an elbow trails the wrist.
+pub fn reachLimb(thigh: *Joint, shin: *Joint, foot: *Joint, target: Vec, body: Quat, front: bool, extension: f32) void {
+    solve(thigh, shin, foot, target, rotate(body, .{ if (front) -1 else 1, 0, 0 }), extension);
+}
+
+fn solve(thigh: *Joint, shin: *Joint, foot: *Joint, target: Vec, side: ?Vec, extension: f32) void {
     const upper = geo.sub(shin.position, thigh.position);
     const lower = geo.sub(foot.position, shin.position);
     const to = geo.sub(target, thigh.position);
     const distance = length(to);
-    const a = length(upper);
-    const b = length(lower);
+    const a = length(upper) * extension;
+    const b = length(lower) * extension;
     if (@min(distance, a, b) < 1e-6) return;
     const stretch = std.math.clamp(distance / ((a + b) * 0.998), 1, 1.12);
     const la = a * stretch;
     const lb = b * stretch;
     const d = std.math.clamp(distance, 0.05, (la + lb) * 0.999);
     const dir = geo.unit(to);
-    const line = geo.unit(geo.add(upper, lower));
-    var bend = geo.sub(upper, geo.mul(line, geo.dot(upper, line)));
-    if (geo.dot(bend, bend) < 1e-6) bend = .{ 0, 0, 1 };
-    bend = geo.sub(bend, geo.mul(dir, geo.dot(bend, dir)));
+    const bend = if (side) |axis| geo.cross(dir, axis) else blk: {
+        const line = geo.unit(geo.add(upper, lower));
+        var pole = geo.sub(upper, geo.mul(line, geo.dot(upper, line)));
+        if (geo.dot(pole, pole) < 1e-6) pole = .{ 0, 0, 1 };
+        break :blk geo.sub(pole, geo.mul(dir, geo.dot(pole, dir)));
+    };
     if (geo.dot(bend, bend) < 1e-8) return;
     const x = (la * la - lb * lb + d * d) / (2 * d);
     const knee = geo.add(geo.mul(dir, x), geo.mul(geo.unit(bend), @sqrt(@max(0, la * la - x * x))));
@@ -184,5 +197,5 @@ pub fn reach(thigh: *Joint, shin: *Joint, foot: *Joint, target: Vec) void {
     shin.position = geo.add(thigh.position, knee);
     const down = geo.sub(target, shin.position);
     shin.rotation = mul(fromTo(rotate(swing, lower), down), mul(swing, shin.rotation));
-    foot.position = geo.add(shin.position, geo.mul(geo.unit(down), lb));
+    foot.position = if (side != null and d == distance) target else geo.add(shin.position, geo.mul(geo.unit(down), lb));
 }
