@@ -12,7 +12,7 @@ Run `tools/setup.sh` on Linux, put `~/.local/bin` on PATH and run `./play`. The 
 2. Locate the owner in the [source map](zig-engine.md#standalone-source-layout). The [package root](../build.zig) is the repository root. [main.zig](../src/main.zig), [view.zig](../src/view.zig) and [web.zig](../src/web.zig) are the CLI, desktop and browser entry points. All use [build-time module definitions](../build.zig) or their equivalent in the package builders.
 3. For a simulation rule start in [game](../src/game). Follow the command from its input through the simulation tick, event, report and saved state. Modes share the same systems. [World](../src/world) owns editing, generation and routes. [Kernels](kernels.md) explains the local `park` module, buffers, RNG and worker jobs. Keep these separate from the [portable core](../src/core).
 4. For content edit [source.json](../data/source.json), run `python3 data/export.py`, then check generated outputs with `--check`. For art use [Living Paleoart](art-direction.md), the [GLB and texture guide](../assets/standalone/README.md), [rigging](models.md) and the [pack builder](../data/models.py). For drawing and controls start with [presentation](../src/presentation) and [UI](../src/ui).
-5. [Saves](../src/saves) owns the live format, slots and recovery. The [legacy importer](handoffs/engine-import.md) reads old files offline. Use copies for development. [Testing](testing-flags.md) includes a restart and worker-count comparison.
+5. [Saves](../src/saves) owns the live format, slots and recovery. The [legacy importer](import-saves.md) reads old files offline. Use copies for development. [Testing](testing-flags.md) includes a restart and worker-count comparison.
 
 ## Builds and coordination
 

@@ -1,6 +1,6 @@
 # Dinosaur Park play and command guide
 
-A headless park simulator and an optional SDL3 GPU viewer share one world, one 15 Hz clock and one save format. Both build with Zig 0.17.1. Run `tools/standalone.sh version` to identify the [Dinosaur Park revision](versions.md). Use the [offline importer](handoffs/engine-import.md) to convert copies of DP-Godot saves. See [what runs in Zig](zig-engine.md) and the [clean build and packaging guide](standalone-build.md).
+A headless park simulator and an optional SDL3 GPU viewer share one world, one 15 Hz clock and one save format. Both build with Zig 0.17.1. Run `tools/standalone.sh version` to identify the [Dinosaur Park revision](versions.md). Use the [offline importer](import-saves.md) to convert copies of DP-Godot saves. See [what runs in Zig](zig-engine.md) and the [clean build and packaging guide](standalone-build.md).
 
 ## Start an island
 
@@ -261,19 +261,19 @@ At Park HQ, press **F** at the desk in the right-hand office. The monitor shows 
 
 **Solitaire** uses draw-one Klondike. Click the deck or press **Space** to draw. Drag cards or click a card and its destination. Right-click a card to send it to the top row. **H** hints, **U** undoes and **F1** explains the rules. **F2** opens New Deal. Press **Enter** to confirm or **Escape** to keep the current hand. Park time stops while Solitaire is in front. Switching tools or walking away keeps your hand until you reload the island or leave the session.
 
-Use **E** for the controls or a job, **F** to board or get out when stopped. In a helicopter, **Space** climbs and **Ctrl** or **C** descends. **H** hands a call to the pilot. **G** arms the mounted gun. Point with the mouse and hold the left button to fire. **G** makes the gun safe again. See [the owner](handoffs/engine-owner.md) and [The Chase](handoffs/engine-story.md).
+Use **E** for the controls or a job, **F** to board or get out when stopped. In a helicopter, **Space** climbs and **Ctrl** or **C** descends. **H** hands a call to the pilot. **G** arms the mounted gun. Point with the mouse and hold the left button to fire. **G** makes the gun safe again. See [the owner](https://github.com/matt-azar/dinosaur-park/blob/93ae749e1835c9d57ad621c0739e02d06dc22a46/docs/handoffs/engine-owner.md) and [The Chase](https://github.com/matt-azar/dinosaur-park/blob/93ae749e1835c9d57ad621c0739e02d06dc22a46/docs/handoffs/engine-story.md).
 
 ### Reserve and survival
 
 Choose **Reserve** on the island screen. Start with wild groups, an empty island or a full population. **F4** opens the census, release controls and ecosystem history. Go on foot to survive through the night. The reserve day includes a further four minutes of darkness. Use **F** to gather, drink from fresh water, cook or refill the canteen. **X** eats, **T** drinks, **H** bandages, **L** lights the torch, **B** rests and **J** turns the page in the field notes.
 
-**1** selects the rifle and **2** the axe. Hold the right button to aim, hold **Ctrl** to steady, click left to fire and press **R** to reload. **E** or **I** opens the pack. Craft a spear with two wood and one fiber. With the pack closed, **3** equips it. Throw with right-click and retrieve with **F**. For a building project, use **3–8** inside the pack and right-click to place it. At the cabin, right-click a supply stack or transfer everything that fits. See [survival](handoffs/engine-survival.md) and [the reserve](handoffs/engine-reserve.md).
+**1** selects the rifle and **2** the axe. Hold the right button to aim, hold **Ctrl** to steady, click left to fire and press **R** to reload. **E** or **I** opens the pack. Craft a spear with two wood and one fiber. With the pack closed, **3** equips it. Throw with right-click and retrieve with **F**. For a building project, use **3–8** inside the pack and right-click to place it. At the cabin, right-click a supply stack or transfer everything that fits. See [survival](https://github.com/matt-azar/dinosaur-park/blob/93ae749e1835c9d57ad621c0739e02d06dc22a46/docs/handoffs/engine-survival.md) and [the reserve](https://github.com/matt-azar/dinosaur-park/blob/93ae749e1835c9d57ad621c0739e02d06dc22a46/docs/handoffs/engine-reserve.md).
 
 ### Exercises, missions and records
 
 Choose an exercise or mission at the title and read its objectives before starting the clock. Human missions use the same equipment as survival. In **Bring Home the Stray**, **4** selects the four darts. Wait for the chamber to cycle and keep clear of Jessica while the dart takes effect. As the rex or pig, click or press **G** to attack, stop and hold **X** to eat, and drink with **F** or **T**. **V** changes view.
 
-Exercises can be saved. Missions restart from the briefing and do not create park saves. Developer tools can edit the island and make a practice copy. The profile keeps achievements and the fastest times on official missions. [Exercise and mission guide](handoffs/engine-scenarios.md) · [Records](handoffs/engine-achievements.md).
+Exercises can be saved. Missions restart from the briefing and do not create park saves. Developer tools can edit the island and make a practice copy. The profile keeps achievements and the fastest times on official missions. [Exercise and mission guide](https://github.com/matt-azar/dinosaur-park/blob/93ae749e1835c9d57ad621c0739e02d06dc22a46/docs/handoffs/engine-scenarios.md) · [Records](https://github.com/matt-azar/dinosaur-park/blob/93ae749e1835c9d57ad621c0739e02d06dc22a46/docs/handoffs/engine-achievements.md).
 
 ### Graphics
 
@@ -327,7 +327,7 @@ Each of three views warms for two seconds, then pans through 0.6 radians for fiv
   --camera 107.5,2.55,123.31,10,-0.52,0.22 --size 1440x810 --ticks 0 --frames 5
 ```
 
-The camera takes a target X, Y and Z and a distance in meters, followed by yaw and pitch in radians. Omit it for the opening view. `--ticks` advances the loaded park by that many 15 Hz steps before drawing. The default is zero. The viewer writes a new PNG without the HUD and checks that repeated draws produce identical pixels and leave the simulation unchanged. `first_ms` measures graphics startup through the first readback. `frame_ms` averages the requested number of subsequent draws with a GPU wait per frame. See the [comparison pictures and camera positions](handoffs/engine-models.md).
+The camera takes a target X, Y and Z and a distance in meters, followed by yaw and pitch in radians. Omit it for the opening view. `--ticks` advances the loaded park by that many 15 Hz steps before drawing. The default is zero. The viewer writes a new PNG without the HUD and checks that repeated draws produce identical pixels and leave the simulation unchanged. `first_ms` measures graphics startup through the first readback. `frame_ms` averages the requested number of subsequent draws with a GPU wait per frame. See the [comparison pictures and camera positions](https://github.com/matt-azar/dinosaur-park/blob/93ae749e1835c9d57ad621c0739e02d06dc22a46/docs/handoffs/engine-models.md).
 
 ## Historical comparison inputs
 

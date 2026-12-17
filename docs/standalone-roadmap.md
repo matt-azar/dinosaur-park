@@ -12,7 +12,7 @@
 | 4 · Modes and missions | Check the owner, vehicles, interiors, reserve, survival, story, exercises, missions and achievements. | [Feature coverage](engine-parity.md#animals-owner-and-modes) |
 | 5 · Saved progress | Checkpoint a busy park, restart with different worker counts and check interrupted writes and recovery. | [Save guide](game-guide.md#save-and-return) and [restart test](testing-flags.md) |
 
-These milestones establish playable paths. Track remaining differences, balance and quality separately in [feature coverage](engine-parity.md). [Legacy conversion](handoffs/engine-import.md) is an offline convenience. Compatibility with older releases does not dictate the architecture or block qualification.
+These milestones establish playable paths. Track remaining differences, balance and quality separately in [feature coverage](engine-parity.md). [Legacy conversion](import-saves.md) is an offline convenience. Compatibility with older releases does not dictate the architecture or block qualification.
 
 ## 6 · Qualify a release candidate
 

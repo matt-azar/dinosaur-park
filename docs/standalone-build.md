@@ -21,7 +21,7 @@ tools/standalone.sh verify "$work/simulator"
 "$work/simulator/build/bin/park" inspect "$work/simulator/showcase.save"
 ```
 
-The simulator opens a paying park with research locks and checks its earnings, two releases and interrupted research. It also generates and verifies independent [Staffed park and Showcase park](handoffs/engine-showcase.md) saves. The showcase is a live Day 13 business seeded from the original park survey, with 161 buildings, 30 animals, paying visitors, ongoing expeditions and operating vehicles. The last step advances that park with four workers and verifies the next checkpoint.
+The simulator opens a paying park with research locks and checks its earnings, two releases and interrupted research. It also generates and verifies independent [Staffed park and Showcase park](game-guide.md#start-at-the-title) saves. The showcase is a live Day 13 business seeded from the original park survey, with 161 buildings, 30 animals, paying visitors, ongoing expeditions and operating vehicles. The last step advances that park with four workers and verifies the next checkpoint.
 
 ## Clean viewer and packages
 
@@ -57,19 +57,19 @@ Use a fresh destination outside the source directory for each build. The `source
 ## Inputs and ownership
 
 - [`data/source.json`](../data/source.json) and the dinosaur rigs generate the game catalog and Zig rules. Use `python3 -B data/export.py`. A park embeds its catalog. Changing a default affects a new park.
-- [Art sources](handoffs/engine-art.md) include the original rigs, editable neutral meshes, maps and material metadata. Use `python3 -B data/models.py rebuild` for embedded models and targets, `uv run --script tools/standalone/art/hud.py` for fonts, icons and office games, and `tools/models.sh NEW_FILE` for the runtime pack.
+- [Art sources](../assets/standalone/README.md) include the original rigs, editable neutral meshes, maps and material metadata. Use `python3 -B data/models.py rebuild` for embedded models and targets, `uv run --script tools/standalone/art/hud.py` for fonts, icons and office games, and `tools/models.sh NEW_FILE` for the runtime pack.
 - `python3 -B tools/standalone/notices.py NEW_DIR` builds credits and license text. Packagers include the applicable platform notices. Desktop prepares sounds and recorded speech as PCM. Browser uses Ogg effects and music with text for dialogue.
 - The simulator, viewer and WebAssembly host use the local `park` module rooted at `src/kernels/standalone.zig`. The [input list](../tools/standalone/release.py) exports it with the rest of `src/`. See the [kernel guide](kernels.md). Keep the [integration ledger](handoffs/geonomos.md) current before changing the module boundary. The current builds do not fetch Geonomos.
 - The [manual workflow](../.github/workflows/standalone.yml) runs the clean headless and software-viewer checks independently. The existing shipping suite still compares the previous host's captures while it ships. Neither standalone job installs that host.
 
 ## Last complete local build
 
-The [December 17 candidate](handoffs/engine-independent.md#default-candidate--20d6307b) came from `20d6307b`. Exporting the sources, running `all` with `--software --tests` from that export and verifying the resulting directory succeeded. Reproducing this revision needs the [desktop](standalone-desktop.md) and [browser](standalone-web.md) build tools. The local browser ZIP and three desktop ZIPs carry the same model pack and starter parks. Actual play on each destination remains a separate step in [release qualification](standalone-roadmap.md#6--qualify-a-release-candidate).
+The [December 17 candidate](https://github.com/matt-azar/dinosaur-park/blob/93ae749e1835c9d57ad621c0739e02d06dc22a46/docs/handoffs/engine-independent.md#default-candidate--20d6307b) came from `20d6307b`. Exporting the sources, running `all` with `--software --tests` from that export and verifying the resulting directory succeeded. Reproducing this revision needs the [desktop](standalone-desktop.md) and [browser](standalone-web.md) build tools. The local browser ZIP and three desktop ZIPs carry the same model pack and starter parks. Actual play on each destination remains a separate step in [release qualification](standalone-roadmap.md#6--qualify-a-release-candidate).
 
 ## Before changing a release
 
 Keep the previous verified packages, their source revision, representative isolated saves and the last acceptance results. Check the actual deployed revisions before replacing any channel. A local reference export can differ from a public release.
 
-For a local upgrade, quit both builds and copy the entire standalone profile to a new directory. Keep its slots, backups, awards, preferences and custom designs together. Set `PARK_PROFILE` to the copy for the candidate, and keep the previous installation paired with its original profile. Save, quit, relaunch and Continue. For rollback, quit first, retain the newer profile intact, restore the older installation and return to its own profile. The [Linux preview rehearsal](handoffs/engine-recovery.md) checked both sets of progress by hash. Browser saves belong to the browser origin. Use the in-game export before moving the site.
+For a local upgrade, quit both builds and copy the entire standalone profile to a new directory. Keep its slots, backups, awards, preferences and custom designs together. Set `PARK_PROFILE` to the copy for the candidate, and keep the previous installation paired with its original profile. Save, quit, relaunch and Continue. For rollback, quit first, retain the newer profile intact, restore the older installation and return to its own profile. The [Linux preview rehearsal](https://github.com/matt-azar/dinosaur-park/blob/93ae749e1835c9d57ad621c0739e02d06dc22a46/docs/handoffs/engine-recovery.md) checked both sets of progress by hash. Browser saves belong to the browser origin. Use the in-game export before moving the site.
 
 The [roadmap](standalone-roadmap.md) lists the remaining target checks, release approval and separate cleanup decision.

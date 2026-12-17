@@ -7,14 +7,12 @@
 | Pick work, check prerequisites and find the handoff for each open item | [Ranked backlog](assignments.md#backlog) |
 | Check ownership before editing and release a claim | [Active work](ACTIVE.md) |
 | Check the installation, dispatch and test results | [Orientation](../orientation.md#builds-and-coordination) |
-| Review earlier work by commit | [Parallel review](../perf/parallel-review.md), [test reliability](../perf/test-reliability.md), [route measurements](../perf/route-keys/masks.md) and [test recipes](../testing-flags.md) |
-| Run current simulation and viewer checks | [Dinosaur Park test guide](../testing-flags.md) |
-| Review shipping simulation decisions | [Saved parks](../concepts/saves.md), [vehicle clearance](https://github.com/matt-azar/dinosaur-park/blob/0ac406c5/docs/testing-flags.md#vehicle-overlap-checks), [guest simulation](../perf/guests.md#guest-views-and-placement-december-16) and [herd formation](../perf/animals.md#forming-herds-after-a-crowded-release) |
-| Plan art work, check the budget or continue the hardware review | [Living Paleoart](living-paleoart.md) and [animation overhaul](animation-overhaul.md#left) |
+| Review earlier work and measurements | [History](../history.md), [mechanics audit](../engine-mechanics.md) and [changes](../engine-changes.md) |
+| Run current simulation and viewer checks | [Test guide](../testing-flags.md), [performance](../perf/standalone.md) and [fixed views](../perf/standalone-visual.md) |
+| Check progress and remaining risks | [Roadmap](../standalone-roadmap.md), [feature coverage](../engine-parity.md) and [Geonomos ledger](geonomos.md) |
+| Plan art work and check the budget | [Living Paleoart](living-paleoart.md) and [animation review](animation-overhaul.md#left) |
 
-The [December 16 verification](../perf/parallel-review.md#integration-runs-on-december-16) covers the final six cloud items. Their complete handoffs and assignment descriptions are in `449a19bc`. Run `git ls-tree --name-only 449a19bc:docs/handoffs` to list them.
-
-Keep only current work here. Find older notes with `git log -- docs/handoffs/<topic>.md`. Use `git show <deletion-commit>^:docs/handoffs/<topic>.md` to read the last version before it was folded. The project rules are in [CLAUDE.md](../../CLAUDE.md).
+Keep current work here. Use the [archive index](../history.md) for completed items and `git log -- docs/handoffs/<topic>.md` for individual revisions. The project rules are in [CLAUDE.md](../../CLAUDE.md).
 
 ## Writing one
 
@@ -28,7 +26,7 @@ Keep only current work here. Find older notes with `git log -- docs/handoffs/<to
 A handoff is a working note, not a record: once its work is finished and checked, what lasts belongs in the docs.
 
 1. When a handoff says `done`, it is reviewed: by the coordinator, or by whoever Matt asks.
-2. The reviewer moves what lasts into the `docs/` note of its area (the index in `CLAUDE.md`): rules and decisions (who decided, when), figures and how to measure them again, test commands, choices still waiting on Matt. What only mattered while the work went on (the order of steps, who did which part, interim figures) is left out.
+2. The reviewer moves what lasts into the `docs/` note of its area (the [documentation index](../orientation.md)): rules and decisions (who decided, when), figures and how to measure them again, test commands, choices still waiting on Matt. What only mattered while the work went on (the order of steps, who did which part, interim figures) is left out.
 3. In the same push the reviewer deletes the handoff and corrects anything that pointed at it (`grep -rn "<topic>.md" docs CLAUDE.md AGENTS.md`). Git keeps the file.
 4. Open handoffs stay until they are done.
 

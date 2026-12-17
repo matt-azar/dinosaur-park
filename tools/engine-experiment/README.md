@@ -49,7 +49,7 @@ python3 tools/engine-experiment/test_replay.py "$out/run/terrain-replay" \
 
 All numbers are little endian. The 32-byte header holds eight ASCII bytes `DPTERR01`, cell count per side (u32), seed (u32), cell size in meters (f64), query count (u32) and edge brush flag (u32, 0 or 1). Then come `(n + 1)²` corner heights (f32, x varies fastest) and one triple of f64 values per query (world x, world z, expected height in meters). There is no trailing data.
 
-The reader checks the exact byte length, 1–4,096 cells per side, 1–16,777,216 queries and a positive finite cell size and extent before allocating the grid. It streams the queries. The limits bound the tool's inputs independently of game map sizes. See the [measurements and next experiment](../../docs/engine-experiment.md#1-run-one-park-calculation-outside-godot).
+The reader checks the exact byte length, 1–4,096 cells per side, 1–16,777,216 queries and a positive finite cell size and extent before allocating the grid. It streams the queries. The limits bound the tool's inputs independently of game map sizes. See the [measurements and next experiment](https://github.com/matt-azar/dinosaur-park/blob/93ae749e1835c9d57ad621c0739e02d06dc22a46/docs/engine-experiment.md#1-run-one-park-calculation-outside-godot).
 
 ## Optional edge correction without padding
 

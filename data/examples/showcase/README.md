@@ -16,4 +16,4 @@ These are the grounds, lots and residents of the hand-edited Day 13 park on seed
 | `=`, `X` | Road, road with a path across or over it |
 | `+`, `*` | Safari track, track with centre line |
 
-The shipping reference has 1,529 path cells, 2,040 road cells, 270 track cells (136 centre line), 46 bridge cells, 650 fence edges, eight manual gate edges, four track gate edges, 2,666 ordinary trees, 31 giants and 20 rocks. Road and path counts include crossings. The [park description](../../../docs/main-menu.md) explains the layout.
+The shipping reference has 1,529 path cells, 2,040 road cells, 270 track cells (136 centre line), 46 bridge cells, 650 fence edges, eight manual gate edges, four track gate edges, 2,666 ordinary trees, 31 giants and 20 rocks. Road and path counts include crossings. The [park description](https://github.com/matt-azar/dinosaur-park/blob/93ae749e1835c9d57ad621c0739e02d06dc22a46/docs/main-menu.md) explains the layout.

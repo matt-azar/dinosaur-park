@@ -2,7 +2,7 @@
 
 Use a keyboard and mouse in a WebGL 2 browser. Click in the game to start sound. The title, park controls, first-person play and pause menu are shared with the desktop game. In flight use **C** to descend. The browser can close a tab on Ctrl+W. Hold Alt to use the pointer while walking or flying. With the rifle or darts selected in a mission, hold the right mouse button to aim, hold Ctrl to steady the view and click left to fire. Use Caps Lock to toggle running without a browser shortcut. Change keys independently under **Settings → Controls**.
 
-Small (128 cells) and Medium (192) islands are available. Large and Huge islands and the 256-cell exercise **The Long Walk** are marked **Desktop version only**. The other five exercises and all five missions are available. The web edition includes music and effects and shows conversations as text. Recorded voices are in the desktop edition. These choices follow the [shipping web edition](web-build.md).
+Small (128 cells) and Medium (192) islands are available. Large and Huge islands and the 256-cell exercise **The Long Walk** are marked **Desktop version only**. The other five exercises and all five missions are available. The web edition includes music and effects and shows conversations as text. Recorded voices are in the desktop edition. These choices follow the [shipping web edition](standalone-web.md).
 
 ## Browser requirements
 
@@ -59,7 +59,7 @@ Saves and settings live in this browser profile's IndexedDB for the current orig
 
 ### Edit a challenge
 
-Open **Developer tools → Details → Data**. Choose a [section](handoffs/engine-designs.md), click its text, press Ctrl+A and paste a JSON value up to 32 KiB. On a Mac use Command. Line breaks are preserved here. Other fields use one line. Choose **Apply** to check the edit, then **Save as new** to make a practice copy. **Copy text** copies one section. **Copy design** copies the full JSON document. These actions require clipboard access in the browser. Saved practice copies stay in this browser profile.
+Open **Developer tools → Details → Data**. Choose a [section](https://github.com/matt-azar/dinosaur-park/blob/93ae749e1835c9d57ad621c0739e02d06dc22a46/docs/handoffs/engine-designs.md), click its text, press Ctrl+A and paste a JSON value up to 32 KiB. On a Mac use Command. Line breaks are preserved here. Other fields use one line. Choose **Apply** to check the edit, then **Save as new** to make a practice copy. **Copy text** copies one section. **Copy design** copies the full JSON document. These actions require clipboard access in the browser. Saved practice copies stay in this browser profile.
 
 ## Verify a trusted build
 
@@ -71,7 +71,7 @@ tools/web.sh check /tmp/dinosaur-park-web --play
 
 The default uses software WebGL. On a Linux host with suitable Vulkan drivers, set `PARK_WEB_VULKAN=1` to exercise ANGLE's Vulkan path. Follow the shared-machine GPU lock convention when running a graphics check there. Only run `--play` on trusted local output.
 
-For release acceptance, also open the showcase, create a Medium reserve and stock it, enter a first-person mission, listen after the first gesture, and transfer a quick save in both directions. Check both the top-level page and the intended embed before publishing. [Local tests](handoffs/engine-browser.md) covered park startup, rendered pixels, saving, reloading and Continue in Chromium, Firefox and WebKitGTK on Linux. The latter two used isolated virtual displays. Firefox required software WebGL permission in the test profile. Check Safari on Apple hardware separately, along with storage, audio and pointer capture in the intended embed.
+For release acceptance, also open the showcase, create a Medium reserve and stock it, enter a first-person mission, listen after the first gesture, and transfer a quick save in both directions. Check both the top-level page and the intended embed before publishing. [Local tests](https://github.com/matt-azar/dinosaur-park/blob/93ae749e1835c9d57ad621c0739e02d06dc22a46/docs/handoffs/engine-browser.md) covered park startup, rendered pixels, saving, reloading and Continue in Chromium, Firefox and WebKitGTK on Linux. The latter two used isolated virtual displays. Firefox required software WebGL permission in the test profile. Check Safari on Apple hardware separately, along with storage, audio and pointer capture in the intended embed.
 
 ## Implementation
 

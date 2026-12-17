@@ -37,7 +37,7 @@ Compare classic and materials pictures in ~/.cache/dinopark-agents/shots/item-77
 
 ## Playable preview · December 17
 
-Item 99 added the independent [graphics settings](engine-graphics.md). The current viewer connects weather and lighting to the active park, including storm flashes, interior lamps and reserve night lighting. Moving vehicles carry the actual riders. The [owner handoff](engine-owner.md) covers the 20 room layouts, kitchen designs, chairs, guests and outdoor servers. [Survival](engine-survival.md) covers the held equipment and [wildlife](engine-wildlife.md) covers the animals, water and contact animation.
+Item 99 added the independent [graphics settings](https://github.com/matt-azar/dinosaur-park/blob/93ae749e1835c9d57ad621c0739e02d06dc22a46/docs/handoffs/engine-graphics.md). The current viewer connects weather and lighting to the active park, including storm flashes, interior lamps and reserve night lighting. Moving vehicles carry the actual riders. The [owner handoff](https://github.com/matt-azar/dinosaur-park/blob/93ae749e1835c9d57ad621c0739e02d06dc22a46/docs/handoffs/engine-owner.md) covers the 20 room layouts, kitchen designs, chairs, guests and outdoor servers. [Survival](https://github.com/matt-azar/dinosaur-park/blob/93ae749e1835c9d57ad621c0739e02d06dc22a46/docs/handoffs/engine-survival.md) covers the held equipment and [wildlife](https://github.com/matt-azar/dinosaur-park/blob/93ae749e1835c9d57ad621c0739e02d06dc22a46/docs/handoffs/engine-wildlife.md) covers the animals, water and contact animation.
 
 The ReleaseSafe preview at 123e94f used the same GTX 1660 Ti, four workers, Medium, 932 × 1005, immediate presentation and live showcase on dellpc. Each view advanced 75 ticks. No measured frame exceeded 33 ms. These are short warm runs.
 
@@ -57,7 +57,7 @@ The [performance record](../perf/standalone.md) includes repeatable park and res
 
 ### Visible checks in the installed game
 
-The [packaged views](../perf/standalone-visual.md#packaged-scenes-at-20d6307b) cover construction, passengers, helicopter controls, dining and survival after dark. Linux and Chromium used the same starting shuttle and Chase saves. The side camera also shows the driver and seated passengers through separate windows. The comparison plates and per-scene images are local to dellpc under `Zig Preview/Release checks/Candidate - 20d6307b/Receipts/Visuals`. The [desktop checks](engine-desktop.md) cover the monitor and high-density Linux windows.
+The [packaged views](../perf/standalone-visual.md#packaged-scenes-at-20d6307b) cover construction, passengers, helicopter controls, dining and survival after dark. Linux and Chromium used the same starting shuttle and Chase saves. The side camera also shows the driver and seated passengers through separate windows. The comparison plates and per-scene images are local to dellpc under `Zig Preview/Release checks/Candidate - 20d6307b/Receipts/Visuals`. The [desktop checks](https://github.com/matt-azar/dinosaur-park/blob/93ae749e1835c9d57ad621c0739e02d06dc22a46/docs/handoffs/engine-desktop.md) cover the monitor and high-density Linux windows.
 
 ### Installed performance
 

@@ -114,7 +114,7 @@ Hints for `Suits:` and for the items you add, not assignments. The coordinator r
   - Matt, 2026-12-15 01:26 UTC: "I generally want a lot of attention to small details. There's a lot of variation in the quality of certain objects. For example fish and most building interiors look like they were drawn by children." So the bar is even quality: nothing the player can see may sit far below the best of it (the giant trees and the new buildings are his examples of good). After his named asks, the weakest visible things come first (the audit list).
   - Keep before and after pictures at the same angle and quality in `~/.cache/dinopark-agents/shots/<item id>/`. Use [the benchmark](../testing-flags.md#viewer) for timing.
   - Develop Dinosaur Park on `dev`. Compare features and quality with the [shipping snapshot](../versions.md). Improvements are welcome under rule 5.
-  - Geonomos. The engine will become its own open-source project, Geonomos (Matt, 2026-12-16 21:25 UTC: https://github.com/matt-azar/Geonomos). Keep the general engine core (world and time, rendering, jobs, saves, assets, the UI framework, and the low-level kernels it needs) apart from Dinosaur Park's game rules and content, and the core never depends on game code: the game builds on the core, never the reverse. Third-party code and assets in `engine/` (and anything the core uses) carry licenses compatible with open source, recorded where the engine lists its credits. Nothing moves to the new repository until Matt says so (rule 5). Item-100 sets the boundary.
+  - Follow the [Geonomos integration ledger](geonomos.md) for isolated trials. Keep local implementations, production dependencies and publication decisions separate.
 - **Grok Build** has worked on simulation, saves, performance, Zig kernels, bugs, tests and supporting tools.
   - The intent: the game behaves as its docs say, runs the same on every machine and at every preset, and holds the frame-rate targets in `CLAUDE.md`. The 1% low counts as much as the mean.
   - Compare seeded replay and checkpoint bytes for simulation changes. Keep reproducible before and after figures for performance changes.
@@ -122,9 +122,9 @@ Hints for `Suits:` and for the items you add, not assignments. The coordinator r
 
 ## Backlog
 
-Ranked, top first (coordinator, 2026-12-15 19:00 UTC). Ids `item-N` and the older `pool-N` are all one list. Through December 16 the highest issued IDs were `item-100` and `pool-8`. Completed work is indexed in the [area docs](README.md).
+Ranked top first. Choose an unused item number above the highest issued ID. The [earlier assignment register](https://github.com/matt-azar/dinosaur-park/blob/93ae749e1835c9d57ad621c0739e02d06dc22a46/docs/handoffs/assignments.md#backlog) preserves completed items and their acceptance criteria. Check [current claims](ACTIVE.md) before taking work.
 
-**Current development** uses DP-Zig on `dev`. [DP-Godot v0.3.1+g0ac406c5](../versions.md) is the preserved reference. Descriptions of earlier work below retain the paths, tests and versions used at the time. Apply the current [rules](../../CLAUDE.md) and [test guide](../testing-flags.md) to new work.
+Develop **Dinosaur Park 0.4.0-beta.1** on `dev`. Compare with [Godot 0.3.1](../versions.md) on `shipping/godot`. Follow the [test guide](../testing-flags.md) and [release checklist](../standalone-roadmap.md).
 
 ### item-117 · refresh current game documentation and hardware guidance
 State: claimed 2026-12-17 · Codex@dellpc-2
@@ -137,88 +137,7 @@ State: claimed 2026-12-17 · Codex@dellpc
 Needs: gpu
 Suits: Codex
 
-Matt requested a comprehensive review against the shipping game. Improve the ground and water, lighting and shadow, foliage and model presentation. Inspect matched views on foot and in strategy mode. Measure High and Ultra on dellpc and check lower presets. See [graphics pass](graphics-pass.md).
-
-### item-115 · name the final Godot and first Zig releases
-State: done 2026-12-17 (last work commit d77c23bf) · Codex@dellpc
-Suits: Codex
-
-Apply Matt’s release numbers to the package, build reports and docs. See [versions](../versions.md).
-
-### item-114 · move the DP-Zig package to the repository root
-State: done 2026-12-17 (last work commit 643bfd04) · Codex@dellpc
-Suits: Codex
-
-Matt requested the root layout, build updates and operating rules. See [root layout](root-layout.md).
-
-### item-113 · retire the previous game host from dev
-State: done 2026-12-17 (last work commit f9d5bc4e) · Codex@dellpc
-Suits: Codex
-
-Matt requested a standalone-only dev tree. Remove the editor project, bindings, resources, obsolete tools and CI. Update launch, operating rules and verification. Preserve local kernels, source art and offline park import. See [retirement](retirement.md).
-
-### item-74 · real 3D models and skeletal animation in the standalone engine
-State: done 2026-12-16 (last work commit aff56554) · Codex@cloud-6d6f
-
-Start in `engine/viewer/`, `engine/models/`, `engine/{view*,model*,animation*,resources*,pack*,build,main}.zig`, `engine/{view,models,resources,check}.sh`, `native/src/{standalone,pose*,rig*}.zig`, `tools/engine-experiment/{export_models,export_people,model*,rig*}.gd` and their UIDs, `engine/README.md`, `docs/zig-engine.md`, `docs/handoffs/engine-models/`, `docs/engine-changes.md`, `native/src/animals.zig` (share stock drawing).
-
-Matt requested step 10 of the standalone engine work on December 16, the last step of Codex's plan. The standalone viewer draws the game's real models instead of stand-in shapes: the rigged dinosaurs (`assets/models/*.glb` with their albedo, normal and ORM maps), the livestock, guests and staff (`assets/people`, whose meshes are Godot `.res` files, so export them once to an open format with a Godot tool script, as the capture tool does), vehicles, buildings and the park meshes and vegetation in `assets/environment/`. Dinosaurs and people move with their skeletons: walk, run, idle, eating, drinking and the hunting bite, matching how the game poses them (`dino_model.gd`, `docs/models.md`). The game already poses skeletons in Zig (`native/src/pose.zig`, `pose_kernel.zig`, `pose_rig.zig`): use that code rather than writing a second pose system, and record anything it lacks under Left. Loading models is the host's job, so the loader stays with the viewer, and nothing in the simulation or its checksums changes. A missing or unreadable model falls back to its stand-in with one log line.
-
-Done when:
-- the viewer shows a demo and a showcase park with every species, guests, staff, vehicles and buildings drawn from their real models and textures, and pictures at fixed ticks (before and after, a contact sheet) are listed in the handoff;
-- dinosaurs and people animate with their skeletons at the speeds the simulation gives them, with no foot sliding worse than the game's;
-- `engine/check.sh` and every engine example pass with unchanged checksums, and if `native/src` changed, the game's `TICKS` are identical and the quick tier and `--nativetest` pass;
-- load time and frame time in the cloud viewer are noted under Measured (software rendering, so as a check that it works, not a figure to tune);
-- `docs/zig-engine.md` and `engine/README.md` say how models are found, loaded and animated.
-
-Handoff in `docs/handoffs/engine-models.md`.
-
-### item-75 · the engine's tests in run_all.sh and CI
-State: done 2026-12-16 (last work commit c06012d) · Codex@dellpc
-Suits: anyone
-
-Goal: every test of the standalone engine runs with the game's suite, so a change to `native/src` or `engine/` that breaks the engine fails the suite and the nightly CI. Today the engine's Zig tests (`engine/run.sh test`, about 277) and `engine/check.sh` on fresh demo and showcase captures run only by hand. Add them to `tools/test/run_all.sh` (a table line or a step, whatever fits its design: they need Zig, which `tools/setup.sh` installs, and a capture, which needs Godot) and to `.github/workflows/tests.yml` if `run_all.sh` alone does not cover it. Keep the quick tier quick: the engine's unit tests may join it if they take seconds, `check.sh` goes in the full suite. Headless only: no SDL3 window, the viewer check stays optional.
-
-Done when `run_all.sh` lists the engine tests and fails when one fails (try it once with a deliberately broken assertion, not pushed), CI runs them (`gh api repos/matt-azar/dinosaur-park/commits/<sha>/check-runs` after a manual run, or note that the next nightly run will), and `CLAUDE.md` Testing and `docs/zig-engine.md` name the new lines. Handoff not needed if it is one commit.
-
-### item-76 · what the engine needs to replace Godot, in order
-State: done 2026-12-16 (last work commit 358f1c8) · Codex@dellpc
-Suits: Codex
-
-Goal: a complete, ordered plan to make the engine the whole game. Write `docs/engine-parity.md`: every feature of the Godot game (walk the `docs/concepts/` files, `docs/main-menu.md`, `docs/sound.md`, `docs/dave.md`, the modes, settings and presets, keys, saves) with where the engine stands (done, partial, missing) and the item that brings it. This list is the guardrail that nothing is dropped. Then order items 77 to 84 below as Codex judges best (rewrite, split or merge them, set their `State:` lines, open the first ones), and add items for what the list finds that they miss: Dave's questions and advice, the story and staff dialog, achievements, the title and loading screens, settings and key rebinding, players' Godot saves loading in the engine, and the performance targets in `CLAUDE.md`. Done when the parity list covers every concept doc and each missing feature has an item.
-
-### item-101 · standalone development and Godot retirement roadmap
-State: done 2026-12-16 (last work commit 4149192) · Codex@dellpc
-
-Matt asked for a roadmap from today's build to a fully standalone game. Connect the feature inventory to playable milestones, independent content and build tools, Geonomos coordination, save migration, release and rollback. Document the plan in [the roadmap](../standalone-roadmap.md), link it from the feature inventory and engine guide, and check references against the current build and backlog. Handoff in engine-roadmap.md.
-
-### item-102 · remove shipping compatibility from the standalone release criteria
-State: done 2026-12-16 (last work commit 4662c86) · Codex@dellpc
-
-Apply Matt’s clarification to the roadmap, backlog dependencies, inventory and engine guide. Verify that legacy import cannot gate release. Handoff in engine-roadmap.md.
-
-### item-85 · engine: live renderer baseline
-State: done 2026-12-16 (last work commit ddd4bf6) · Codex@dellpc
-Needs: gpu
-
-Add a reproducible benchmark in engine/view.zig, use real elapsed time, full models, active simulation and the HUD. Report resolution, driver, memory, average fps, slow frames and pictures from a fixed showcase route on dellpc. Check the same build on a real display. Record in engine-benchmark.md. See [the feature inventory](../engine-parity.md).
-
-### item-98 · engine: daylight sky and distant haze
-State: done 2026-12-16 (last work commit 3ea39d7) · Codex@dellpc
-Needs: gpu
-
-Replace the flat sky in engine/viewer with the painted daylight palette and match distant haze. Inspect before and after from showcase cameras and rerun the live benchmark. Record in engine-sky.md. See [the feature inventory](../engine-parity.md).
-
-### item-78 · engine: the interface
-State: done 2026-12-16 (last work commit 0609ca8) · Codex@dellpc
-Suits: Codex
-
-Goal: the whole interface of the game in the engine: the HUD, the dock and its windows, the build menu with pictures and hover cards, tools and previews, the inspector, the minimap, adviser cards, the Esc menu and its tabs, text and fonts, UI scale, the journal and conversations. Living Paleoart's interface theme applies.
-
-### item-86 · engine: native player saves
-State: done 2026-12-16 (last work commit bef05d9) · Codex@dellpc
-
-Build a slot service around engine/save.zig. Cover the saves row of the inventory, atomic replacement, duplicate names, corrupt inputs and restart. Prove a generated park and continued visitor itinerary survive. Record in engine-slots.md. See [the feature inventory](../engine-parity.md).
+Matt requested a comprehensive review against the shipping game. Improve the ground and water, lighting and shadow, foliage and model presentation. Inspect matched views on foot and in strategy mode. Measure High and Ultra on dellpc and check lower presets. Handoff: `docs/handoffs/graphics-pass.md`.
 
 ### item-77 · engine: rendering and lighting
 State: waiting on Matt's Low run or authorization for mjapc (see [packaged measurements](engine-rendering.md#installed-performance))
@@ -227,267 +146,34 @@ Needs: gpu (for the frame-rate checks; the work itself runs in the cloud)
 
 Goal: the engine draws the park at the Living Paleoart standard (`docs/art-direction.md`) at least as well as the Godot game: painted terrain and surfaces, sky and sun, ambient and haze, shadows, water, foliage and grass, people and animals, buildings and their interiors, levels of detail and culling for the whole map, the graphics presets. It holds the targets in `CLAUDE.md` (60 fps on `dellpc` at High with a separate Ultra comparison, 30 on Low on `mjapc`; `mjapc` runs are Matt's, rule 5). fal spend follows rule 5.
 
-### item-87 · engine: a playable park from launch to Continue
-State: done 2026-12-16 (last work commit 8729a5c) · Codex@dellpc
-
-Connect title, loading and seed previews to the HUD, settings and slot service. Follow the first playable park acceptance path in the inventory from a clean profile, without a shell. Show before and after reload in engine-title.md. See [the feature inventory](../engine-parity.md).
-
-### item-99 · engine: remaining graphics options and large island views
-State: done 2026-12-16 (last work commit 37be04a) · Codex@dellpc
-Needs: gpu
-
-Continue the standalone replacement (Matt, item 77) independently of weather and owner interiors. In engine/viewer/ and engine/view.zig add render scale, antialiasing and glow controls, check large-island culling and tune distant scenery. Keep settings round-trip checks small, compare a fixed street camera and a large island from above on dellpc, and record timings and choices in engine-graphics.md. See [the rendering handoff](engine-rendering.md).
-
-### item-88 · engine: island tools and park management
-State: done 2026-12-17 (last work commit 73aff48) · Codex@dellpc
-
-Finish the map, buildings, decks and park rows in engine/edit*, construction, finance, weather and their panels. Exercise one complete paid opening, an edit that invalidates routes, and a seasonal rollover. Record in engine-management.md. See [the feature inventory](../engine-parity.md).
-
 ### item-100 · engine: the core apart from the game (Geonomos)
-State: open (2026-12-17 · organized local source tree, isolated core and combined simulator trial through 4fbb7029. See [remaining boundaries and license review](geonomos.md#left). No production dependency switch.)
+State: open (2026-12-17 · organized local source tree, isolated core and candidate trial through 50d13b87. See [remaining boundaries and license review](geonomos.md#left). No production dependency switch.)
 Suits: Codex (may reorder it; a split made early is cheaper than one made late)
 
-Goal: the engine can later move to its own open-source repository, Geonomos (Matt, 2026-12-16 21:25 UTC), without untangling. Draw the line between the general core (world and time, rendering, jobs, saves and their container, assets, the UI framework, the low-level kernels it needs) and Dinosaur Park's rules and content (species, buildings, guests, staff, missions, story, its models, sounds and data), and make the build enforce it: the core is a module that builds and passes its own tests with no game module present, and the game imports the core, never the reverse. Shared low-level Zig still stays one copy, with the Godot game using it until the engine replaces it. Audit the licenses of every third-party library, font, shader, model and sound the core uses or `engine/` carries, list them with their licenses where the engine keeps its credits, and replace anything not compatible with open source (fal-made game content stays with the game, not the core). Nothing is copied to the new repository or published until Matt says so (rule 5).
-
-Done when the core builds and tests alone, a check in `run_all.sh` fails if core code imports game code, the license list covers every third-party piece with none incompatible, and `docs/zig-engine.md` shows the boundary. Choices of where the line falls go under Choices made.
-
-### item-89 · engine: demand, exhibits and marketing
-State: done 2026-12-17 (last work commit 1f57804) · Codex@dellpc
-
-Complete the guests, exhibits and marketing rows in engine/visitor*, economy and feedback. Measure a paid starter park with and without a campaign and verify the reported guest reasons and ledger. Record in engine-demand.md. See [the feature inventory](../engine-parity.md).
-
-### item-90 · engine: paleontology and engineering
-State: done 2026-12-17 (last work commit d2a75cf) · Codex@dellpc
-
-Implement the research row using the catalog, hatchery, commands and lab panels. Prove a dig through to hatching and simultaneous development survive reload. Record in engine-research.md. See [the feature inventory](../engine-parity.md).
-
-### item-91 · engine: complete staff and transport
-State: done 2026-12-17 (last work commit c2a526d) · Codex@dellpc
-
-Finish the staff and movement rows in engine/staff*, vehicle*, dispatch and services. Exercise a mixed shift, blocked road, emergency and repair with a restart. Record in engine-services.md. See [the feature inventory](../engine-parity.md).
-
-### item-92 · engine: shared animal behavior
-State: done 2026-12-17 (last work commit d2a75cf) · Codex@dellpc
-
-Complete the dinosaur and livestock rows in engine/behavior, hunting and stock with shared native kernels. Check land, air and water routines, a long hunt, a nest and restart. Record in engine-wildlife.md. See [the feature inventory](../engine-parity.md).
-
-### item-79 · engine: sound
-State: done 2026-12-17 (last work commit f27f5a9) · Codex@dellpc
-Suits: Codex
-
-Goal: everything `docs/sound.md` covers plays in the engine: synthesized sounds, ambience, music, speech clips with their voice limits, positional sound and culling, and the sound settings.
-
-### item-80 · engine: walk mode and the owner
-State: done 2026-12-17 (last work commit 73aff48) · Codex@dellpc
-Suits: Codex
-
-Goal: the owner in the engine as `docs/concepts/owner.md` describes: walk mode in first and third person, talking to people, swimming, viewing decks and stairs, driving, the helicopter (flying and its gun), the measure tool, and the animated owner model.
-
-### item-93 · engine: Dave and Paula
-State: done 2026-12-17 (last work commit df5fdd5) · Codex@dellpc
-
-Port the classifier, live queries and adviser actions from scripts/dave*, manager and paleontologist. Use the documented question set and check one dismissal and one accepted recommendation survive reload. Record in engine-advice.md. See [the feature inventory](../engine-parity.md).
-
-### item-83 · engine: the nature reserve
-State: done 2026-12-17 (last work commit d2a75cf) · Codex@dellpc
-Suits: Codex
-
-Goal: the nature reserve of `docs/concepts/reserve.md` runs in the engine: herds and packs, grazing and browse, hunting, rivals, breeding and nests, traits, records, fish and flight, scavengers, at the reserve's scale (1,500 animals).
-
-### item-94 · engine: employees, story and Moby
-State: done 2026-12-17 (last work commit d2a75cf) · Codex@dellpc
-
-Connect rooms, staff dialog, the journal and titan events to the owner. Check story triggers, a conversation, The Chase and restore without replaying completed beats. Record in engine-story.md. See [the feature inventory](../engine-parity.md).
-
-### item-81 · engine: survival
-State: done 2026-12-17 (last work commit d2a75cf) · Codex@dellpc
-Suits: Codex
-
-Goal: survival as `docs/concepts/survival.md` describes, in the engine: the owner as prey, the rifle and stealth, hunger and thirst, injuries, living off the land (axe, fires, huts, the cabin, snares, fruit, meat), inventory slots, the survival HUD, nights and cold.
-
-### item-82 · engine: missions and exercises
-State: done 2026-12-17 (last work commit 0cafdb8) · Codex@dellpc
-Suits: Codex
-
-Goal: every mission and exercise in `docs/concepts/game-modes.md` plays in the engine, the animal missions (playing as the rex and the pig) included.
-
-### item-95 · engine: achievements and records
-State: done 2026-12-17 (last work commit d2a75cf) · Codex@dellpc
-
-Port achievement predicates, unlock notices and profile storage from scripts to the menu. Check first unlock, duplicate suppression and isolation of scenarios and sandbox saves. Record in engine-achievements.md. See [the feature inventory](../engine-parity.md).
-
-### item-103 · standalone saves across modes and recovery
-State: done 2026-12-17 (last work commit 14bfb6ce) · Codex@dellpc
-
-Matt requested the remaining standalone milestones on December 17. For milestone 5, take the native slots through interrupted writes, corrupted saves, unsupported versions, switching profiles and real restarts across supported modes. Verify in-flight work and mission restrictions. Keep shipping files separate. Record reproducible tests and results in engine-recovery.md.
-
-### item-104 · independent standalone art build
-State: done 2026-12-17 (last work commit 14bfb6ce) · Codex@dellpc
-
-Matt requested the remaining standalone milestones on December 17. Replace the active Godot export in the standalone model and room pipeline. Use editable neutral sources and source art, maintain provenance and fidelity, regenerate packs in an empty cache including a person, fence, furnished room, wildlife and buildings, check model integrity and compare with the shipping reference. Record in engine-art.md.
-
-### item-105 · standalone browser build
-State: done 2026-12-17 (last work commit 5421edaf) · Codex@dellpc
-
-Matt requested the remaining standalone milestones on December 17. Prove a playable browser island using the real Zig game, then qualify the browser edition described in the roadmap with input, graphics, sound, text, local persistence and transfer. Exercise the built files in a browser and measure limits. No uploads. Use engine-browser.md.
-
-### item-106 · independent desktop packages
-State: done 2026-12-17 (last work commit f4067577) · Codex@dellpc
-
-Matt requested the remaining standalone milestones on December 17. Build standalone Linux, Windows and macOS packages with release shaders, library and profile paths, notices and content. Test locally and record target-specific evidence and missing tests in engine-desktop.md. No publication.
-
-### item-107 · build and check an independent game
-State: done 2026-12-17 (last work commit 7e2420ae) · Codex@dellpc
-
-Matt requested the remaining standalone milestones on December 17. Replace GDScript as the source of the standalone catalog, generate a native playable showcase with the Zig simulation, and provide a clean build including assets, notices and checks. Prove independence from a fresh checkout. Keep shipping inputs and Geonomos boundaries intact. Record in engine-independent.md.
-
-### item-108 · office pinball on the HQ computer
-State: done 2026-12-17 (last work commit 832dc57a) · Codex@dellpc
-
-Matt asked to add pinball to the early-2000s office computer. Add an original table with familiar flippers, bumpers, missions, scoring and keyboard play alongside Solitaire, inside the monitor. Keep the desktop plain and use the existing park controls and profile.
-
-### item-109 · restore context-specific control binding
-State: done 2026-12-17 (last work commit 88418e72) · Codex@dellpc
-
-The shared global key swap cannot reproduce the controls offered by the shipping game. Preserve separate actions with shared defaults, working held keys and hints, conflict handling, reset and persistent settings. Check keyboard and pointer input for owner, transport, missions and animal play on both desktop and browser.
-
-### item-110 · engine: complete the exercise editor
-State: done 2026-12-17 (last work commit edaa46d1) · Codex@dellpc
-
-Check the shipping developer tools against Zig, restore missing fields and runtime support for user exercises, validate designs, and confirm editing, saving and reopening through the native editor. Keep official scenarios intact.
-
-### item-111 · standalone bus doors at unscheduled stops
-State: done 2026-12-17 (last work commit 87271abe) · Codex@dellpc
-
-The shipping owner command lets riders off beside a path. The Zig command currently drops all riders in one tick. Reuse the existing boarding and alighting paths, including shift commuters, safe interruption, handover and recovery from a save. Use scripts/entities/vehicle.gd and owner_jobs.gd as the behavioral references.
-
-### item-112 · engine playthrough and player-facing fixes
-State: done 2026-12-17 (last work commit 250add2a) · Codex@dellpc
-
-Matt, 2026-12-17. Play the packaged Zig game from a fresh profile, fix problems experienced as a player and replay the affected steps. Use the shipping game as the baseline. Leave the frozen candidate alone.
-
-### item-96 · engine: import existing player parks
-State: done 2026-12-17 (last work commit e063fe9b) · Codex@dellpc
-
-Implement a bounded reader for the supported versions in scripts/save_system.gd. Use copies of old saves and the showcase. Check migration, refused inputs, progress and reloading the new save without Godot. Record in engine-import.md. See [the feature inventory](../engine-parity.md).
+Keep [core](../../src/core/) buildable and testable independently of game rules and assets. Maintain the boundary in [the source map](../zig-engine.md). Confirm the test suite enforces the import direction. Review licenses for third-party libraries, fonts, shaders, models and sounds. Keep game-only material out of the portable core. Record remaining choices, tested revisions, rollback and approvals in the [ledger](geonomos.md). No publication, production switch or removal of local implementations without Matt's direction.
 
 ### item-97 · engine: performance qualification
 State: waiting on item-77
 Needs: gpu
 
-Follow the [benchmark guide](../perf/standalone.md) with the packaged game on High and Ultra on dellpc, including first person and overview. Include 1,000 guests and 1,500 animals at 4×, load time, memory, slow frames and matched camera images. Meet the performance row. Matt runs or authorizes mjapc. Record in engine-performance.md. See [the feature inventory](../engine-parity.md).
+Follow the [benchmark guide](../perf/standalone.md) with the packaged game on High and Ultra on dellpc, including first person and overview. Include 1,000 guests and 1,500 animals at 4×, load time, memory, slow frames and matched camera images. Meet the performance row. Matt runs or authorizes mjapc. Handoff: `docs/handoffs/engine-performance.md`. See [the feature inventory](../engine-parity.md).
 
 ### item-84 · engine: desktop and web builds
 State: waiting on item-97
 Suits: Codex
 
-Goal: the engine builds as a game players can download: Linux, Windows and macOS (`docs/desktop-build.md`'s channels and limits) and a browser build (`docs/web-build.md`: the itch.io size limits, and the web never constrains the desktop game). Uploads and `--push` wait for Matt (rule 5).
-
-### item-73 · Zig staff and vehicle simulation
-State: done 2026-12-16 (last work commit 1751126c) · Codex@cloud-6d6f
-
-Matt requested step 9 of the standalone engine work on December 16. Run staff and vehicle controllers in standalone parks. Cover work allocation and shifts, service and treatment, routing, dispatch, transport, passengers and tours. Exercise lifecycle, costs, disruptions and deterministic resume. Run standalone and game regression checks. Start in `engine/{staff*,vehicle*,operation*,traffic*,dispatch*,transport*,tour*,bus*,visitor*,guest*,economy*,finance*,building*,construction*,edit*,dino*,stock*,routes*,main,catalog,simulation,format,command*,event*,save*,population*,entities*,island*,view*}.zig`, `engine/{viewer,examples,data}/`, `engine/{operations,staff,vehicles,visitors,economy,construction,commands,check,view}.sh`, `engine/README.md`, `docs/zig-engine.md`. Handoff in `docs/handoffs/engine-operations.md`.
-
-### item-72 · Zig guest decision making
-State: done 2026-12-16 (last work commit 2c049a2b) · Codex@cloud-6d6f
-
-Matt requested step 8 of the standalone engine work on December 16. Complete guest decisions for a running standalone park. Include admissions, party choices, facility use, purchases, queues, satisfaction, tours, leaving and turnover. Connect navigation and finances. Exercise long runs, edits, restarts and different thread counts. Run standalone and game regression checks. Start in `engine/{visitor*,guest*,park_sim*,party*,queue*,tour*,economy*,finance*,prices,building*,construction*,edit*,routes*,main,catalog,simulation,format,command*,event*,save*,population*,entities*,island*,view*}.zig`, `engine/{viewer,examples,data}/`, `engine/{guests,visitors,economy,construction,commands,check,view}.sh`, `engine/README.md`, `docs/zig-engine.md`. Handoff in `docs/handoffs/engine-visitors.md`.
-
-### item-71 · Zig park economy
-State: done 2026-12-16 (last work commit 16b758bf) · Codex@cloud-6d6f
-
-Matt requested step 7 of the standalone engine work on December 16. Run the park's books in Zig. Connect construction, revenue, prices, payroll, operating costs and financing to categorized transactions. Check conservation, affordability, time and save/load. Run standalone and game regression checks. Start in `engine/{economy*,finance*,price*,building*,construction*,edit*,world_grid,main,catalog,simulation,format,command*,event*,save*,island*,view*}.zig`, `engine/{viewer,data,examples}/`, `engine/{economy,construction,edit,commands,resources,check,view}.sh`, `engine/README.md`, `docs/zig-engine.md`. Handoff in `docs/handoffs/engine-economy.md`.
-
-### item-70 · Zig building and construction system
-State: done 2026-12-16 (last work commit cb965718) · Codex@cloud-6d6f
-
-Matt requested step 6 of the standalone engine work on December 16. Build, inspect, rotate, relocate and remove real building types in standalone parks. Check footprints and access, construction progress, services, hatching and opening a park, rendering and reload. Exercise an end-to-end new park example. Run standalone and game regression checks. Start in `engine/{construction*,building*,hatch*,dino*,stock*,animal*,main,catalog,simulation,format,command*,event*,save*,view*,edit*,island*,population*,world*,entities*,guest_routes}.zig`, `engine/{viewer,data}/`, `engine/{construction,commands,view,check,resources}.sh`, `engine/examples/`, `engine/README.md`, `docs/zig-engine.md`. Handoff in `docs/handoffs/engine-construction.md`.
-
-### item-69 · Zig simulation commands and events
-State: done 2026-12-16 (last work commit 1927df1b) · Codex@cloud-6d6f
-
-Matt requested step 5 of the standalone engine work on December 16. Introduce ordered commands at tick boundaries and structured results and simulation events for CLI and viewer clients. Exercise replay, failure handling, deterministic ordering and saves. Run standalone and game regression checks. Start in `engine/{command*,event*,simulation,main,save*,format,view*,edit*,population,clock,island*}.zig`, `engine/viewer/`, `engine/{commands,check,edit,island}.sh`, `engine/README.md`, `docs/zig-engine.md`. Handoff in `docs/handoffs/engine-commands.md`.
-
-### item-68 · Zig dynamic world editing
-State: done 2026-12-16 (last work commit 6e62d64f) · Codex@cloud-6d6f
-
-Matt requested step 4 of the standalone engine work on December 16. Edit terrain, paths, roads, boundaries and scenery while the standalone world is loaded. Validate operations, invalidate derived data and stale routes, and persist the changes. Test navigation, invalid inputs, graphics and save round trips. Run standalone and game regression checks. Start in `engine/{edit*,world*,main,format,simulation,save*,guests,guest_routes,dinos,stock,island*,population*,behavior*,routes,entities,view*}.zig`, `engine/{viewer,generation}/`, `engine/edit.sh`, `engine/README.md`, `docs/zig-engine.md`, `engine/view.sh`. Handoff in `docs/handoffs/engine-edit.md`.
-
-### item-67 · Zig island generation
-State: done 2026-12-16 (last work commit 9ac79a17) · Codex@cloud-6d6f
-
-Matt requested step 3 of the standalone engine work on December 16. Generate a new island in Zig from a seed without Godot. Include terrain, water, vegetation, an accessible park site and initialized simulation state. Check different sizes and seeds, repeatability, navigation, rendering, save and resume. Run standalone and game regression checks. Start in `engine/{island*,world*,main,format,simulation,save,guests,dinos,stock,catalog,view*,population}.zig`, `engine/generation/`, `engine/viewer/`, `engine/{check,island}.sh`, `engine/README.md`, `docs/zig-engine.md`. Handoff in `docs/handoffs/engine-islands.md`.
-
-### item-66 · Zig game data and configuration
-State: done 2026-12-16 (last work commit d6083cf3) · Codex@cloud-6d6f
-
-Matt requested step 2 of the standalone engine work on December 16. Load real game data for species, buildings, research, objectives, mode rules and park settings in Zig. Keep a reproducible connection to the game definitions, validate references, and exercise standalone lookups and the resource pack. Run standalone and game regression checks. Start in `engine/data/`, `engine/{catalog,catalog_test,main,build,pack}.zig`, `engine/{catalog,resources}.sh`, `engine/README.md`, `docs/zig-engine.md`. Handoff in `docs/handoffs/engine-catalog.md`.
-
-### item-65 · Zig asset and resource management
-State: done 2026-12-16 (last work commit abe2b288) · Codex@cloud-6d6f
-
-Matt requested step 1 of the standalone engine work on December 16. Add an owned resource store for standalone Zig with stable logical names, typed access, deterministic pack building, verification, safe lifetime and cache reuse. Exercise real game resources through the CLI without Godot. Check corruption, names, missing resources, loading and cleanup. Run standalone and game regression checks. Start in `engine/{resources,resource_test,pack,main,build}.zig`, `engine/{run,resources}.sh`, `engine/README.md`, `docs/zig-engine.md`. Handoff in `docs/handoffs/engine-resources.md`.
-
-### item-64 · standalone Zig park viewer with SDL3 GPU
-State: done 2026-12-16 (last work commit dc56dc47) · Codex@cloud-35d9
-
-Matt requested this step toward a Zig engine on December 16. Build a separate interactive SDL3 GPU prototype from actual park terrain and simulated residents with camera controls, time controls and a reproducible build. Preserve a headless build without graphics dependencies. Test mesh generation, shader compilation, both maps and software rendering where supported in the cloud. Reserve hardware performance and visual acceptance for local testing. Run game regression tests and document setup and limitations. Start in `engine/viewer/`, `engine/{view,view_test,build,simulation,main}.zig`, `native/src/{ground,standalone}.zig`, `engine/{view,check}.sh`, `engine/README.md`, `docs/zig-engine.md`, `tools/engine-experiment/{capture_park.gd,park_scenery.gd,park_scenery.gd.uid}`, `engine/{format,save}.zig`. Handoff in `docs/handoffs/zig-viewer.md`.
-
-### item-63 · standalone Zig worker pool
-State: done 2026-12-16 (last work commit 53eb9f16) · Codex@cloud-35d9
-
-Matt requested this step toward a Zig engine on December 16. Run the existing chunked movement jobs on persistent Zig worker threads in the independent executable. Keep Godot's thread pool separate. Test concurrency, serial fallback, failure and teardown, compare event streams and saves at one and eight threads, and verify guest and animal checksums, quick and full suites. Start in `native/src/{jobs,standalone,world}.zig`, `engine/{workers,worker_test,simulation,build,main}.zig`, `engine/check.sh`, `engine/README.md`, `docs/zig-engine.md`. Handoff in `docs/handoffs/zig-workers.md`.
-
-### item-62 · standalone Zig save and resume
-State: done 2026-12-16 (last work commit dc56dc47) · Codex@cloud-35d9
-
-Matt requested this step toward a Zig engine on December 16. Give the standalone engine a versioned, self-contained park save with its own map, clock, entity generations, guest and dinosaur state and live routes. Support safe file creation and resume without the capture or Godot. Test split vs uninterrupted runs, paused frames, malformed data and repeated saves on demo and showcase. Keep game saves separate. Run the full game suite. Start in `engine/{save,save_test,format,simulation,main,build,guests,dinos,entities,population,world}.zig`, `engine/{run,check}.sh`, `engine/README.md`, `docs/zig-engine.md`. Handoff in `docs/handoffs/zig-save.md`.
-
-### item-61 · standalone Zig entity lifetimes
-State: done 2026-12-16 (last work commit fa27ddca) · Codex@cloud-35d9
-
-Matt requested this step toward a Zig engine on December 16. Own stable handles for guests, dinosaurs, staff and vehicles in the standalone world. Capture the real population, connect rows and references, handle removals, reuse and invalid data, and exercise creation and destruction in Zig. Check both parks, lifecycle and serialization tests, import, quick and full game suites. Start in `engine/{entities,entity_test,population,population_test,simulation,guests,dinos,format,main,build}.zig`, `engine/README.md`, `tools/engine-experiment/{capture_park.gd,park_entities.gd,park_entities.gd.uid}`, `docs/zig-engine.md`. Handoff in `docs/handoffs/zig-entities.md`.
-
-### item-60 · standalone dinosaur simulation in Zig
-State: done 2026-12-16 (last work commit 8bb922a0) · Codex@cloud-35d9
-
-Matt requested this step toward a Zig engine on December 16. Extend the standalone world with actual park dinosaurs and the shared needs, steering and movement kernels. Check the captured rows and events, then run autonomous decisions, routes and feeding or drinking behavior under the Zig clock. Test both real parks, long runs, invalid state, game checksums, import, focused, quick and full suites. Keep the game scripts and player saves unchanged. Start in `engine/{dinos,dino_test,behavior,behavior_test,hunting,hunting_test,stock,stock_test,simulation,format,main,build}.zig`, `engine/README.md`, `native/src/{standalone,animals,body_route}.zig`, `tools/engine-experiment/{capture_park.gd,park_dinos.gd,park_dinos.gd.uid,park_prey.gd,park_prey.gd.uid}`, `docs/zig-engine.md`. Handoff in `docs/handoffs/zig-dinos.md`.
-
-### item-59 · standalone Zig simulation clock
-State: done 2026-12-16 (last work commit e395c892) · Codex@cloud-35d9
-
-Matt requested this step toward a Zig engine on December 16. Own the park's 15 Hz tick in standalone Zig. Support exact stepping, elapsed time, pause and game speeds, with reproducible ordering independent of frame delivery. Integrate with guest motion, compare frame-rate splits, test overflow and resume, and run the game suite. Start in `engine/{clock,clock_test}.zig`, `docs/zig-engine.md`. Handoff in `docs/handoffs/zig-clock.md`.
-
-### item-58 · standalone Zig pathfinding
-State: done 2026-12-16 (last work commit 89248e65) · Codex@cloud-35d9
-
-Matt requested this step toward a Zig engine on December 16. Expose the existing native A* search to the standalone park. Query new paths for dinosaurs, vehicles and buses and compare recorded paths, including unreachable destinations, weights, fences and route changes. Use the shared map from the world item. Check standalone tests, game route checks, import, quick and full suites. Start in `native/src/route.zig`, `engine/{routes,route_test}.zig`, `tools/engine-experiment/{park_routes.gd,park_routes.gd.uid}`, `docs/perf/map.md`. Handoff in `docs/handoffs/zig-routes.md`.
-
-### item-57 · standalone Zig guest movement
-State: done 2026-12-16 (last work commit 540d5100) · Codex@cloud-35d9
-
-Matt requested this step toward a Zig engine on December 16. Extend item-52 from individual walks to the actual guest movement batch on the owned map. Capture and check holes, needs, traffic, leaders, followers, route cursors, events and crowd separation. Reuse the game kernels. Let walking groups take new paths when captured routes finish in standalone runs. Compare both parks with the game, test sustained stepping, guest and thread checks, import, quick and full suites. Start in `native/src/{guest_kernel,guests,rows,spatial,jobs,animals}.zig`, `engine/{guests,guest_test,guest_routes,guest_route_test}.zig`, `tools/engine-experiment/{park_guests.gd,park_guests.gd.uid}`, `docs/perf/guests.md`. Handoff in `docs/handoffs/zig-guests.md`.
-
-### item-56 · standalone Zig world data
-State: done 2026-12-16 (last work commit 89248e65) · Codex@cloud-35d9
-
-Matt requested this step toward a Zig engine on December 16. Build on item-52. Load a real demo and showcase into a fully initialized map with owned heights, water, paths, roads, decks, fences and gates in standalone Zig. Share map queries with the extension, replace the partial map in walk replay and keep Godot out of the standalone build. Verify malformed inputs, teardown, fresh queries, guest replay, game checksums, import, quick and full suites. Start in `native/src/{main,storage,owned,standalone,map,upkeep}.zig`, `engine/{.gdignore,build.zig,world.zig,world_test.zig,format.zig,main.zig,run.sh,README.md}`, `tools/engine-experiment/{capture_park.gd,capture_park.gd.uid,park_map.gd,park_map.gd.uid,walk.zig,README.md}`, `docs/engine-experiment.md`. Handoff in `docs/handoffs/zig-world.md`.
+Qualify the existing [desktop](../standalone-desktop.md) and [browser](../standalone-web.md) packages on their target systems. Check launch, controls, sound, save transfer, recovery and channel limits on the same revision. See [milestone 6](../standalone-roadmap.md). Uploads and publication wait for Matt.
 
 ### item-43 · more variety in the ordinary trees
 State: open
 Needs: gpu (shots and frame cost on `dellpc`), fal (within the caps)
 Suits: Codex
 
-Matt, 2026-12-16 01:01 UTC: "More variety in trees." What there is: conifer, cycad and broadleaf kinds with their variants, the three giants, and codex-26's Italian cypress and weeping willow (`docs/handoffs/living-paleoart.md` item 28, `tools/environment/README.md`). Add more kinds and more variation within a kind (height, crown shape, lean, color by season and place), so a forest reads as many trees, in the Living Paleoart style and true to the island's climate and period. Mix them sensibly by ground and height (wet lowland, dry slope, near the tree line), and by what the tree brush and new islands place. Keep them working everywhere trees do: the near merged chunks, the far camera-facing views (`INSTANCE_CUSTOM.x` variant and baked views), browsing and overgrazing, felling in survival, giant-tree rules. Hold the draw calls and frame cost on Low and Medium (`--rendercount`, `framecost`, a benchmark walk shot before and after on `dellpc` under `gpu.lock`). Within the art caps (about $24.74 of $50 spent; log spend in `living-paleoart.md`, stop at the cap). `scripts/world/park_visuals.gd` may be claimed (item-21): check `ACTIVE.md`. Tests: repeat bake, import, quick tier, `scenerytest`, `terraintest`, the full suite. Handoff: `docs/handoffs/tree-variety.md`.
+Matt requested more variety in ordinary trees. Vary species, height, crown shape, lean and seasonal color. Place trees according to terrain, water, elevation and climate. Keep the style consistent with the existing giants, cypress and willow. Check island generation, the tree brush, close and distant rendering, browsing, overgrazing and survival felling. Start with [scenery edits](../../src/world/edit_scenery.zig), [tree brush](../../src/presentation/tree_brush.zig), [distant trees](../../src/presentation/distant_trees.zig) and [environment art](../../tools/environment/README.md).
 
-### item-21 · static scenery and terrain drawn straight by the renderer
-State: open
-Needs: gpu
+Use [matched views](../perf/standalone-visual.md) and [live routes](../perf/standalone.md) on High and Ultra, plus a Low quality check. Run relevant [tests](../testing-flags.md). Check the [art budget](living-paleoart.md#fal-spend) before paid work and record every charge. Handoff: `docs/handoffs/tree-variety.md`.
 
-Matt, 2026-12-15 20:37 UTC: yes. Handoff file: `docs/handoffs/direct-instances.md`. pool-1's scene tree ranking in `docs/perf/zig-todo.md` ("Where to try reducing nodes") found that ParkVisuals holds 366 mesh nodes and the terrain 36. Draw those static chunks as `RenderingServer` instances instead of `MeshInstance3D` and `MultiMeshInstance3D` nodes. Keep:
-- chunk culling, visibility ranges and shadow flags
-- the chunk rebuilds (`tree_dirty`, `fence_dirty`)
-- picking, if anything picks through these nodes
-- RID cleanup when a park is closed, loaded or replaced
+### item-21 · static scenery and terrain rendering
+State: done 2026-12-17 (superseded by removal of the old host in af78a923)
 
-Count nodes and draw calls before and after (`tools/profile/engine_overhead.gd`, `--rendercount`). Take the same pictures before and after, at several distances on Low and Medium, and they must match. Then run `./play --benchmark=1` under the GPU lock. Tests: import, quick tier, `loadtest`, `loadclose`, the save tests, the whole suite.
+The [Godot scene-node proposal](https://github.com/matt-azar/dinosaur-park/blob/93ae749e1835c9d57ad621c0739e02d06dc22a46/docs/handoffs/assignments.md#item-21--static-scenery-and-terrain-drawn-straight-by-the-renderer) was superseded when the old host left dev. [Landscape](../../src/presentation/landscape.zig) and [scenery](../../src/presentation/scenery.zig) now use the current renderer. Check culling, rebuilds, picking, shadows and cleanup on reload as part of items 77 and 116. Keep before-and-after images and frame costs with those results.

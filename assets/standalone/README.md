@@ -41,7 +41,7 @@ Use Python 3.11 or newer and `rsvg-convert` from librsvg on PATH. On Debian and 
 - The HUD uses [Source Sans 3 and Fraunces](../fonts/) with the weights and optical settings in [hud.py](../../tools/standalone/art/hud.py). Keep both OFL files with the font sources. The renderer reads the baked glyph metrics, kerning pairs and premultiplied texture.
 - Edit [shortcut icons](../../src/viewer/office_icons.svg), [cards](../../src/viewer/office_cards.svg) and [ranks](../../src/viewer/office_ranks.svg) in their original sheets. The office texture leaves an eight-pixel gap between sheets.
 
-Use `--output DIR` to select another destination and `--only atlas` or `--only office` for a single group. With `--check` the script compares fresh bytes in memory against the selected directory and exits with an error for missing or stale files. Keep the rasterizer versions consistent in release builds. Differences in antialiasing and compression can affect exact comparisons. The [art handoff](../../docs/handoffs/engine-art.md) records the tool versions used here.
+Use `--output DIR` to select another destination and `--only atlas` or `--only office` for a single group. With `--check` the script compares fresh bytes in memory against the selected directory and exits with an error for missing or stale files. Keep the rasterizer versions consistent in release builds. Differences in antialiasing and compression can affect exact comparisons. The [art handoff](https://github.com/matt-azar/dinosaur-park/blob/93ae749e1835c9d57ad621c0739e02d06dc22a46/docs/handoffs/engine-art.md) records the tool versions used here.
 
 ## Provenance
 

@@ -53,7 +53,7 @@ Use an extractor that preserves symlinks, such as Archive Utility on macOS. Open
 
 To try the smaller desktop download, use `tools/standalone.sh linux NEW_DIRECTORY --compact-audio` or add `--compact-audio` to the manual `tools/desktop.sh` package command. Substitute `windows` or `macos` for that channel. This option builds pinned libogg 1.3.6 and libvorbis 1.3.7 sources, includes their notices and packages the original recordings. The viewer decodes music and effects when it opens the bank and reads individual voices on demand. The build requires the two source downloads on a cold cache. The player needs no additional decoder.
 
-Compare each build in a separate directory. `BUILD.txt` identifies the candidate by its **Audio Ogg Vorbis** line. The default keeps the existing PCM export. See the [audio checks](handoffs/engine-compact-audio.md) for size and playback measurements.
+Compare each build in a separate directory. `BUILD.txt` identifies the candidate by its **Audio Ogg Vorbis** line. The default keeps the existing PCM export. See the [audio checks](https://github.com/matt-azar/dinosaur-park/blob/93ae749e1835c9d57ad621c0739e02d06dc22a46/docs/handoffs/engine-compact-audio.md) for size and playback measurements.
 
 ## Verify a local package
 

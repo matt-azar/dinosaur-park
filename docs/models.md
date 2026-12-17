@@ -32,8 +32,8 @@ the fitter or binder before any writes. Run the offline regression with
 It binds a single fitted fixture and rerigs copies of the installed
 Ankylosaurus and Thescelosaurus. The comparison covers every walk and run
 keyframe and every vertex weight by joint. See the review for
-[Ankylosaurus tolerances](tooling-review.md#2-make-a-single-dinosaur-fit-lead-to-a-single-usable-rig)
-and the [biped comparison](tooling-review.md#3-show-what-moves-on-the-skin-during-a-pose).
+[Ankylosaurus tolerances](https://github.com/matt-azar/dinosaur-park/blob/93ae749e1835c9d57ad621c0739e02d06dc22a46/docs/tooling-review.md#2-make-a-single-dinosaur-fit-lead-to-a-single-usable-rig)
+and the [biped comparison](https://github.com/matt-azar/dinosaur-park/blob/93ae749e1835c9d57ad621c0739e02d06dc22a46/docs/tooling-review.md#3-show-what-moves-on-the-skin-during-a-pose).
 
 ## Reviewing the rest binding
 
