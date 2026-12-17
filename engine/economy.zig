@@ -182,7 +182,7 @@ pub fn advance(s: *Simulation) !void {
     const e = if (s.economy) |*e| e else return;
     const guests: u32 = @intCast(s.population.?.registry.count(.guest));
     e.peak = @max(e.peak, guests);
-    if (s.time.tick % dayTicks(s.catalog.?.data()) == 0) try e.close(projected(s), guests, &s.events, s.time.tick);
+    if (s.time.tick % dayTicks(s.catalog.?.data()) == 0) try e.close(if (s.isReserve()) .{} else projected(s), guests, &s.events, s.time.tick);
 }
 
 pub fn inspect(s: *const Simulation, w: *Writer) !void {

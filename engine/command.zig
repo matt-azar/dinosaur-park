@@ -120,6 +120,11 @@ fn quote(s: *const Simulation, action: Action) !?economy.Line {
 
 pub fn apply(s: *Simulation, record: Queue.Record) !void {
     const action = record.action;
+    if (action == .grant and s.progress.mode != .sandbox) return error.SandboxRequired;
+    if (s.isReserve()) switch (action) {
+        .expedition, .study, .project, .marketing, .grant, .price, .staff, .open, .borrow, .repay, .hatch, .incubate, .release_hatchling, .sell, .sell_hatchling, .contract => return error.ParkRequired,
+        else => {},
+    };
     const payment = try quote(s, action);
     var landscape: edit.Invoice = .{};
     var event: events.Event = .{ .tick = s.time.tick, .kind = undefined, .id = record.id };

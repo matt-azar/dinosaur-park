@@ -33,7 +33,24 @@ pub fn create(alloc: std.mem.Allocator, catalog: *const Catalog, seed: u64, size
     return createMode(alloc, catalog, seed, size, .sandbox);
 }
 
-pub const Mode = enum { park, sandbox };
+pub const Mode = @import("progress.zig").Mode;
+pub const Stock = enum { normal, empty, full };
+
+/// A new game's founders are part of its very first save. Loading a game
+/// never re-enters the new-game path or duplicates the founding herd.
+pub fn start(alloc: std.mem.Allocator, catalog: *const Catalog, seed: u64, size: u32, mode: Mode, stock: Stock) !Island {
+    if (stock != .normal and mode != .reserve) return error.ReserveRequired;
+    var land = try createMode(alloc, catalog, seed, size, mode);
+    if (mode == .reserve and stock != .empty) {
+        const bytes = land.bytes;
+        defer alloc.free(bytes);
+        var s = try @import("simulation.zig").Simulation.init(try Capture.parse(bytes), alloc);
+        defer s.deinit();
+        try s.submit(.{ .wildlife = .{ .stock_island = if (stock == .full) @import("data/rules.zig").ceiling else 0 } });
+        land.bytes = try s.checkpoint(alloc);
+    }
+    return land;
+}
 
 pub fn createMode(alloc: std.mem.Allocator, catalog: *const Catalog, seed: u64, size: u32, mode: Mode) !Island {
     const settings = &catalog.data().settings;
@@ -65,8 +82,8 @@ pub fn createMode(alloc: std.mem.Allocator, catalog: *const Catalog, seed: u64, 
         if (tree != 0) result.trees += 1;
     }
     result.rocks = rows.len - result.trees;
-    const start = world.map.regionAt(size / 2, 7);
-    if (start < 0 or start != world.map.regionAt(size / 2, 19) or grid.tree[result.landing] != 0)
+    const beginning = world.map.regionAt(size / 2, 7);
+    if (beginning < 0 or beginning != world.map.regionAt(size / 2, 19) or grid.tree[result.landing] != 0)
         return error.UnusableLanding;
 
     var research = std.Io.Writer.Allocating.init(alloc);
@@ -78,7 +95,7 @@ pub fn createMode(alloc: std.mem.Allocator, catalog: *const Catalog, seed: u64, 
     }
     var progress = std.Io.Writer.Allocating.init(alloc);
     defer progress.deinit();
-    try (@import("progress.zig").State{ .mode = if (mode == .park) .park else .sandbox }).write(&progress.writer);
+    try (@import("progress.zig").State{ .mode = mode }).write(&progress.writer);
     const input = Capture{
         .progress = progress.written(),
         .research = research.written(),

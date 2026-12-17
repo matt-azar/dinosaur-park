@@ -305,6 +305,7 @@ pub const Action = union(enum) {
     move_nest: struct { id: u32, x: u16, z: u16 },
     release: hatch.Request,
     livestock: Livestock,
+    stock_island: u16,
 
     pub fn validate(self: Action) !void {
         switch (self) {
@@ -318,6 +319,7 @@ pub const Action = union(enum) {
             .move_nest => |r| if (r.id == 0) return error.InvalidNest,
             .release => |r| if (!@import("data/research.zig").validId(r.species)) return error.UnknownSpecies,
             .livestock => {},
+            .stock_island => |count| if (count > @import("data/rules.zig").ceiling) return error.AnimalLimit,
         }
     }
     fn animal(h: Handle) !void {
@@ -403,6 +405,13 @@ pub fn apply(s: *Simulation, req: Action, command: u64, event: *events.Event) !v
             event.kind = .wildlife_released;
             event.subject = h;
             event.detail = data.species[p.herd.plans[h.index].wild.species].id;
+        },
+        .stock_island => |count| {
+            const added = if (count == 0) try stockIsland(s, .{}) else try fillIsland(s, count);
+            if (added == 0) return error.AnimalLimit;
+            event.kind = .wildlife_released;
+            event.value = added;
+            event.detail = "island";
         },
         .livestock => |r| {
             if (!ecosystem(s)) return error.ReserveRequired;
