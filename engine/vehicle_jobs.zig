@@ -67,6 +67,10 @@ pub fn pick(s: *const Sim, a: *const Actor) Job {
                 const drop = landing(e);
                 if (drop == null or (if (flying) height > 14 else !stopped))
                     return .{ .text = if (flying) "Come down low over open ground to set the animal down" else "Stop on open ground to let the animal out" };
+                if (d.job.task == .collect) {
+                    if (!@import("stock_rescue.zig").validDrop(s, drop.?)) return .{ .text = "Drive into a carnivore exhibit to release the livestock" };
+                    return .{ .text = "Let out", .name = if (a.passenger.kind == park.spatial.GOAT) "Goat" else "Pig", .action = .unload, .cell = drop.? };
+                }
                 return .{ .text = "Set down", .name = animalName(s, d.job.subject.?), .action = .unload, .cell = drop.? };
             }
             if (d.seats != 0) {

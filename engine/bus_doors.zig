@@ -40,22 +40,22 @@ pub fn openness(s: *const Sim, d: *const rec.Duty) f64 {
     return @as(f64, @floatFromInt(@min(swing, remaining, now -| opening))) / @as(f64, @floatFromInt(swing));
 }
 
-const Point = struct { x: f64, z: f64 };
+pub const Point = struct { x: f64, z: f64 };
 const entrance = Point{ .x = -1.8, .z = 1.63 };
 const exit = Point{ .x = -1.9, .z = 2.3 };
 const tolerance = 1e-5;
 
-const Frame = struct {
+pub const Frame = struct {
     x: f64,
     z: f64,
     sin: f64,
     cos: f64,
-    fn init(s: *const Sim, d: *const rec.Duty) Frame {
+    pub fn init(s: *const Sim, d: *const rec.Duty) Frame {
         const bus = s.population.?.registry.read(d.person).?;
         const yaw = if (d.motor.oriented) d.motor.yaw else 0;
         return .{ .x = bus.x, .z = bus.z, .sin = @sin(yaw), .cos = @cos(yaw) };
     }
-    fn local(frame: Frame, x: f64, z: f64) Point {
+    pub fn local(frame: Frame, x: f64, z: f64) Point {
         const dx = x - frame.x;
         const dz = z - frame.z;
         return .{ .x = dx * frame.cos - dz * frame.sin, .z = dx * frame.sin + dz * frame.cos };

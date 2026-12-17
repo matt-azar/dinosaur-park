@@ -187,7 +187,7 @@ fn prompts(c: Canvas, s: *const Simulation, mark: ?play.Mark) !void {
     try c.centered(x + 4, y + 9, width - 8, primary, 12, if (interactive) signal else warm);
     var walk: [40]u8 = undefined;
     const controls: Text = if (st.playingAnimal())
-        try print(&b, "{s}{s}{s}{s}   Move   {s}   {s}   View", .{ k.label('w'), k.label('a'), k.label('s'), k.label('d'), if (width < 270) @as(Text, "") else try print(&walk, "{s}  Walk", .{k.label(@import("gpu.zig").sdl.SDLK_LCTRL)}), k.label('v') })
+        try print(&b, "{s}{s}{s}{s}   Move   {s}   {s}   View", .{ k.label('w'), k.label('a'), k.label('s'), k.label('d'), if (width < 270) @as(Text, "") else try print(&walk, "{s}  {s}", .{ k.label(@import("gpu.zig").sdl.SDLK_LCTRL), if (st.input.running) @as(Text, "Walk") else "Run" }), k.label('v') })
     else
         try print(&b, "{s}   Eat    {s}   Drink    {s}   Bandage    {s}   Light    {s}   View", .{ k.label('x'), k.label('t'), k.label('h'), k.label('l'), k.label('v') });
     try c.centered(x + 4, y + 32, width - 8, controls, 11, sage);

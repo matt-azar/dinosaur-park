@@ -181,7 +181,7 @@ pub fn navigation(c: Canvas, w: *Simulation, orbit: Orbit, editing: bool) !void 
     if (try icon(c, x + 116, y + 8, 33, 30, "ui_walk", "", .walk, c.ui.placing_owner)) try tip(c, x, y - 32, "Walk the park");
     if (!c.ui.settings.minimap) return;
     const layer = @import("overlay.zig");
-    c.ui.map.layers.following = orbit.follow != null;
+    c.ui.map.layers.following = orbit.follow != null or c.ui.range.tracking != null;
     const box = layer.bounds(c, editing);
     const width = box.side + 16;
     try c.plate(box.left, box.top, width, width + box.footer);

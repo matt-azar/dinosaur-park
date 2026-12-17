@@ -14,13 +14,12 @@ const print = std.fmt.bufPrint;
 const dark = 0x313b33;
 const gold = 0xffce62;
 const dim = 0x685541;
-const Slot = enum { hands, timber, build, wood, fiber, raw, cooked, bandage, water, fence, gate, fire, cabin, tower, snare, empty };
+const Slot = enum { hands, timber, wood, fiber, raw, cooked, bandage, water, fence, gate, fire, cabin, tower, snare, empty };
 
 fn icon(c: Canvas, x: f32, y: f32, slot: Slot) !void {
     switch (slot) {
         .hands => try c.picture(x - 17, y - 17, 34, "g_select"),
         .timber => try c.picture(x - 17, y - 17, 34, "tree"),
-        .build => try c.picture(x - 17, y - 17, 34, "maintenance"),
         .cabin => try c.picture(x - 19, y - 19, 38, "landscaping_shed"),
         .tower => try c.picture(x - 19, y - 19, 38, "viewing_tower"),
         .gate, .fence => try c.picture(x - 19, y - 19, 38, @tagName(slot)),
@@ -149,17 +148,20 @@ pub fn draw(c: Canvas, s: *const Sim) !void {
     var hint: Text = "Pick a tool or use a supply.";
     try c.text(left, yy, "In your hands", 10.5, dev.teal);
     yy += 19;
-    for ([_]Slot{ .hands, .timber, .build }, 0..) |slot, i| {
+    for ([_]Slot{ .hands, .timber }, 0..) |slot, i| {
         const tool: panel.Tool = @fromBackingInt(@intCast(i));
-        const shortcut = [_]Text{ keys.label('1'), keys.label('2'), keys.label('3') };
+        const shortcut = [_]Text{ keys.label('1'), keys.label('2') };
         if (try tile(c, left + 66 * f(i), yy, 62, row_h, slot, shortcut[i], "", .{ .equip = tool }, controls.held == tool)) {
             hint = switch (tool) {
                 .hands => "Use the nearest food, fire or fresh water.",
                 .timber => "Gather timber or dismantle a camp structure.",
-                .build => "Place the selected structure in front of you.",
+                .build => unreachable,
             };
         }
     }
+    try c.text(left + 138, yy + 4, "Wheel", 10, dev.teal);
+    try c.text(left + 138, yy + 21, "Switch", 10, dim);
+    if (!short) try c.text(left + 138, yy + 38, try print(&buf, "{s}  Last", .{keys.label('q')}), 10, dim);
     try c.text(left + 211, yy + 4, try print(&buf, "Wood    {d} / 40", .{bag.wood}), 10, dim);
     try c.text(left + 211, yy + 21, try print(&buf, "Meat     {d} / 10", .{bag.meat()}), 10, dim);
     if (!short) try c.text(left + 211, yy + 38, try print(&buf, "Fiber     {d} / 20", .{bag.fiber}), 10, dim);
@@ -196,7 +198,8 @@ pub fn draw(c: Canvas, s: *const Sim) !void {
         const xx = left + 66 * f(i % columns);
         const y0 = yy + (row_h + 5) * f(i / columns);
         const shortcut: Text = switch (slot) {
-            .cooked, .raw => keys.label('x'),
+            .cooked => keys.label('x'),
+            .raw => if (bag.cooked == 0) keys.label('x') else "",
             .bandage => keys.label('h'),
             .water => keys.label('t'),
             else => "",
@@ -238,6 +241,7 @@ pub fn draw(c: Canvas, s: *const Sim) !void {
     }
     yy += (row_h + 5) * f(slots.len / columns) - 5 + gap;
     try c.text(left, yy, "Build", 10.5, dev.teal);
+    try c.text(left + 49, yy, "Choose a project, then right-click to place it.", 10, dim);
     yy += 19;
     for (std.enums.values(play.Build), 0..) |kind, i| {
         const slot: Slot = switch (kind) {

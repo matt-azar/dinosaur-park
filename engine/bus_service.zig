@@ -185,8 +185,10 @@ pub fn tick(s: *Simulation) !void {
             // stop. A retired vehicle cannot make another call.
             if (s.population.?.registry.contains(h)) {
                 if (ride.phase == .boarding) {
-                    const d = &(s.ops.find(h) orelse return error.InvalidBoarding).duty;
-                    if (doors.approach(s, d, ride)) seat(s, ride, h);
+                    const a = s.ops.find(h) orelse return error.InvalidBoarding;
+                    if (ride.commuter != null) {
+                        if (doors.approach(s, &a.duty, ride)) seat(s, ride, a);
+                    } else if (a.cabin.finished(s, ride)) settle(s, a, ride);
                 }
                 i += 1;
                 continue;
@@ -219,11 +221,19 @@ fn follow(s: *Simulation, ride: Trip, h: records.Handle) void {
 
 pub fn followBus(s: *Simulation, h: records.Handle) void {
     for (s.ops.rides.items) |ride| {
-        if (ride.phase == .aboard and ride.carrier.?.eql(h)) follow(s, ride, h);
+        if (ride.carrier == null or !ride.carrier.?.eql(h)) continue;
+        if (ride.commuter == null or ride.phase == .aboard) follow(s, ride, h);
     }
 }
 
-fn seat(s: *Simulation, ride: *Trip, h: records.Handle) void {
+fn settle(s: *Simulation, a: *Actor, ride: *Trip) void {
+    a.cabin.settle(s.visits.party(ride.party).?);
+    ride.phase = .aboard;
+    ride.from = s.time.tick;
+}
+
+fn seat(s: *Simulation, ride: *Trip, a: *Actor) void {
+    const h = a.duty.person;
     const n = groupSize(s, ride.*);
     ride.phase = .aboard;
     ride.from = s.time.tick;
@@ -232,14 +242,23 @@ fn seat(s: *Simulation, ride: *Trip, h: records.Handle) void {
         for (p.members[0..p.size]) |passenger| s.scenario.rider(passenger.handle);
         @import("visitor_service.zig").waited(s, p);
         people.mode(s, p, g.S_RIDE, 0, true);
-    } else s.ops.stats.bus_staff += 1;
+    } else {
+        s.ops.stats.bus_staff += 1;
+        a.cabin.employee(s, &a.duty, ride.commuter.?);
+    }
     s.ops.stats.boardings += n;
     follow(s, ride.*, h);
     s.events.emit(.{ .kind = .boarded, .tick = s.time.tick, .subject = h, .value = n, .detail = if (ride.commuter == null) "passengers" else "commuter" });
 }
 
 pub fn embark(s: *Simulation, d: *records.Duty, line: u32) void {
-    if (d.phase != .calling or d.stop == 0) return;
+    if (d.phase != .calling or d.stop == 0 or d.seats == room) return;
+    const immediate = manual.active(s, d.person);
+    if (!immediate) for (s.ops.rides.items) |ride| {
+        if (ride.phase == .alighting and ride.carrier.?.eql(d.person)) return;
+    };
+    var guests: [room]*Trip = undefined;
+    var count: usize = 0;
     while (d.seats < room) {
         // Board guests first. Keep each family together, but don't make a
         // smaller family miss the bus because the preceding one can't fit.
@@ -254,14 +273,30 @@ pub fn embark(s: *Simulation, d: *records.Duty, line: u32) void {
             }
             earliest = ride;
         }
-        const ride = earliest orelse return;
-        d.seats += groupSize(s, ride.*);
+        const ride = earliest orelse break;
+        const size = groupSize(s, ride.*);
+        d.seats += size;
         ride.carrier = d.person;
-        if (ride.commuter != null and !manual.active(s, d.person)) {
-            ride.phase = .boarding;
-            ride.from = s.time.tick;
-        } else seat(s, ride, d.person);
+        ride.phase = .boarding;
+        ride.from = s.time.tick;
+        if (ride.commuter != null) {
+            if (immediate) seat(s, ride, s.ops.find(d.person).?);
+            continue;
+        }
+        // Seat larger parties first within the set that actually fits.
+        var i = count;
+        while (i > 0 and groupSize(s, guests[i - 1].*) < size) : (i -= 1) guests[i] = guests[i - 1];
+        guests[i] = ride;
+        count += 1;
     }
+    if (count == 0) return;
+    const a = s.ops.find(d.person).?;
+    for (guests[0..count]) |ride| {
+        a.cabin.board(s, d, s.visits.party(ride.party).?, immediate);
+        seat(s, ride, a);
+        if (!immediate) ride.phase = .boarding;
+    }
+    if (!immediate) a.cabin.schedule(s.time.tick, false);
 }
 
 fn fallback(base: i32) i32 {
@@ -295,8 +330,10 @@ pub fn close(s: *Simulation, d: *records.Duty) !void {
     if (d.phase != .calling or !doors.holding(s, d)) return;
     try @import("staff_roster.zig").ensureRoutes(s);
     try s.visits.graph.ensure(s.allocator, &park.world.get().map, s.input.graph_version);
+    const a = s.ops.find(d.person).?;
     for (s.ops.rides.items) |*ride| {
-        if (ride.phase == .boarding and ride.carrier.?.eql(d.person)) seat(s, ride, d.person);
+        if (ride.phase != .boarding or !ride.carrier.?.eql(d.person)) continue;
+        if (ride.commuter != null) seat(s, ride, a) else settle(s, a, ride);
     }
     const stop = s.network.stop(d.stop);
     try exchange(s, d, stop, stop == null, true);
@@ -309,8 +346,11 @@ pub fn stranded(s: *const Simulation, ride: Trip) bool {
 fn exchange(s: *Simulation, d: *records.Duty, stop: ?map.Stop, interrupted: bool, immediate: bool) !void {
     if (d.seats == 0) return;
     const line = s.network.line(d.post.lot);
+    const cabin = &s.ops.find(d.person).?.cabin;
     var i: usize = 0;
-    var leaving: u64 = 0;
+    var leaving: usize = 0;
+    var started = false;
+    defer if (started) cabin.schedule(s.time.tick, true);
     while (i < s.ops.rides.items.len) {
         const ride = &s.ops.rides.items[i];
         if (ride.carrier == null or !ride.carrier.?.eql(d.person)) {
@@ -335,18 +375,34 @@ fn exchange(s: *Simulation, d: *records.Duty, stop: ?map.Stop, interrupted: bool
                 next = null; // Already leaving due to the ride time limit.
             }
         }
-        if (ride.commuter != null and !immediate and !interrupted and stop != null) {
+        const n = groupSize(s, ride.*);
+        if (!immediate and !interrupted and stop != null) {
             if (ride.phase != .alighting) {
                 ride.phase = .alighting;
-                ride.from = s.time.tick + doors.exitDelay(leaving);
+                ride.from = s.time.tick;
+                if (ride.commuter != null) {
+                    ride.from += doors.exitDelay(leaving);
+                } else {
+                    cabin.leave(s, d, s.visits.party(ride.party).?, leaving);
+                    started = true;
+                }
             }
-            leaving += 1;
-            if (!doors.leave(s, d, ride, stop.?.walk)) {
+            leaving += n;
+            if (ride.commuter) |h| {
+                const done = doors.leave(s, d, ride, stop.?.walk);
+                if (s.population.?.registry.read(h).?.vehicle == null) cabin.release(h);
+                if (!done) {
+                    i += 1;
+                    continue;
+                }
+            } else if (ride.from == s.time.tick or !cabin.finished(s, ride)) {
                 i += 1;
                 continue;
             }
         }
-        const n = groupSize(s, ride.*);
+        if (ride.commuter) |h| {
+            cabin.release(h);
+        } else for (s.visits.party(ride.party).?.people()) |member| cabin.release(member.handle);
         const lost = interrupted or (d.stop != ride.final and next == null);
         alight(s, ride.*, if (stop) |reached| reached.walk else fallback(d.base), lost);
         d.seats -= n;

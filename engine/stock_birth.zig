@@ -128,7 +128,7 @@ fn gather(batch: *Batch) !void {
     }
 }
 
-fn pace(population: usize) f64 {
+pub fn pace(population: usize) f64 {
     const m = &park.world.get().map;
     var cells: usize = 0;
     for (0..m.regionCount()) |i| cells += m.regionInfo(@intCast(i)).?.cells.len;

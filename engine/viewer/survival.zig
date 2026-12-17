@@ -29,6 +29,7 @@ pub const Ui = struct {
     previous: Tool = .timber,
     build: play.Build = .fence,
     locker: bool = false,
+    scroll: f32 = 0,
 };
 pub const Action = union(enum) {
     inventory,
@@ -41,6 +42,7 @@ pub const Action = union(enum) {
 
 fn choose(ui: *hud.Ui, tool: Tool) void {
     const q = &ui.survival;
+    q.scroll = 0;
     if (q.held != tool) {
         q.previous = q.held;
         q.held = tool;
@@ -78,13 +80,14 @@ pub fn click(ui: *hud.Ui, s: *const Sim, action: Action) !?play.Action {
 pub fn handles(ui: *const hud.Ui, s: *const Sim, code: u32) bool {
     if (!s.isReserve() or !s.owner.active()) return false;
     if (s.owner.dead) return code == sdl.SDLK_F or code == sdl.SDLK_RETURN;
-    if (s.survival.life.asleep) return code == sdl.SDLK_B or code == sdl.SDLK_F;
+    if (s.survival.life.asleep) return code == sdl.SDLK_B or code == sdl.SDLK_F or code == sdl.SDLK_Z;
     return switch (code) {
         sdl.SDLK_ESCAPE => ui.panel == .inventory,
         sdl.SDLK_J => s.survival.outpost.count > 0 and ui.panel == .none,
         sdl.SDLK_E, sdl.SDLK_I => s.owner.mode == .foot or s.owner.mode == .deck or s.owner.mode == .room,
         sdl.SDLK_X, sdl.SDLK_T, sdl.SDLK_B, sdl.SDLK_H, sdl.SDLK_L => true,
-        sdl.SDLK_Q, sdl.SDLK_1, sdl.SDLK_2, sdl.SDLK_3, sdl.SDLK_4, sdl.SDLK_5, sdl.SDLK_6, sdl.SDLK_7, sdl.SDLK_8 => s.owner.exposed(),
+        sdl.SDLK_Q, sdl.SDLK_1, sdl.SDLK_2 => s.owner.exposed(),
+        sdl.SDLK_3, sdl.SDLK_4, sdl.SDLK_5, sdl.SDLK_6, sdl.SDLK_7, sdl.SDLK_8 => ui.panel == .inventory and s.owner.exposed(),
         sdl.SDLK_F => ui.panel == .none and contact.target(s) == null and play.actionAt(s) != null,
         else => false,
     };
@@ -93,6 +96,7 @@ pub fn handles(ui: *const hud.Ui, s: *const Sim, code: u32) bool {
 pub fn key(ui: *hud.Ui, s: *const Sim, code: u32) !?play.Action {
     if (!handles(ui, s, code)) return null;
     if (s.owner.dead) return if (s.progress.mode == .mission) null else .respawn;
+    if (s.survival.life.asleep) return .wake;
     return switch (code) {
         sdl.SDLK_ESCAPE => click(ui, s, .close),
         sdl.SDLK_E, sdl.SDLK_I => click(ui, s, .inventory),
@@ -101,7 +105,7 @@ pub fn key(ui: *hud.Ui, s: *const Sim, code: u32) !?play.Action {
         sdl.SDLK_H => .bandage,
         sdl.SDLK_X => .eat,
         sdl.SDLK_L => .light,
-        sdl.SDLK_B => click(ui, s, .{ .command = if (s.survival.life.asleep) .wake else .rest }),
+        sdl.SDLK_B => click(ui, s, .{ .command = .rest }),
         sdl.SDLK_Q => click(ui, s, .{ .equip = ui.survival.previous }),
         sdl.SDLK_1 => click(ui, s, .{ .equip = .hands }),
         sdl.SDLK_2 => click(ui, s, .{ .equip = .timber }),
@@ -111,12 +115,35 @@ pub fn key(ui: *hud.Ui, s: *const Sim, code: u32) !?play.Action {
     };
 }
 
-pub fn primary(ui: *const hud.Ui, s: *const Sim) ?play.Action {
-    if (!s.isReserve() or ui.panel != .none or !s.owner.exposed() or s.survival.life.asleep) return null;
+fn inHand(ui: *const hud.Ui, s: *const Sim) bool {
+    return s.isReserve() and !s.scenario.mission() and ui.panel == .none and s.owner.exposed() and !s.survival.life.asleep;
+}
+
+/// The pack is the only place to pick a project. Scrolling down from a
+/// project selects the first tool. Scrolling up selects the last one.
+/// Accumulate fractional trackpad input so a small motion is one choice.
+pub fn wheel(ui: *hud.Ui, s: *const Sim, y: f32) bool {
+    if (!inHand(ui, s)) return false;
+    const q = &ui.survival;
+    const total = q.scroll + std.math.clamp(y, -16, 16);
+    const steps = @trunc(total);
+    var n = @abs(steps);
+    while (n >= 1) : (n -= 1) choose(ui, switch (q.held) {
+        .hands => .timber,
+        .timber => .hands,
+        .build => if (steps > 0) .timber else .hands,
+    });
+    q.scroll = total - steps;
+    return true;
+}
+
+pub fn use(ui: *const hud.Ui, s: *const Sim, right: bool) ?play.Action {
+    if (!inHand(ui, s)) return null;
+    if (right) return if (ui.survival.held == .build) .{ .build = ui.survival.build } else null;
     return switch (ui.survival.held) {
         .hands => play.actionAt(s),
         .timber => .harvest,
-        .build => .{ .build = ui.survival.build },
+        .build => null,
     };
 }
 
@@ -170,25 +197,19 @@ fn tools(c: Canvas, s: *const Sim) !void {
         return ribbon(c, c.height - 40, try print(&buf, "{s} {s}   Drive     {s} {s}   Turn     {s}", .{ keys.label('w'), keys.label('s'), keys.label('a'), keys.label('d'), action }), warm);
     }
     if (s.owner.mode == .foot) {
-        const chosen = control.build;
-        const titles = [_]Text{ "Hands", "Gather", chosen.name() };
+        const titles = [_]Text{ "Hands", "Gather" };
         for (titles, 0..) |title, i| {
-            const x = c.width * 0.5 - 123 + 84 * f(i);
+            const x = c.width * 0.5 - 81 + 84 * f(i);
             const tool: Tool = @fromBackingInt(@intCast(i));
             const active = control.held == tool;
             const hot = c.area(x, top, 78, 54, .{ .survival = .{ .equip = tool } });
             try c.box(x, top, 78, 54, 4, if (active or hot) gold else 0x75887c);
             const pad: f32 = if (active or hot) 2 else 1;
             try c.box(x + pad, top + pad, 78 - 2 * pad, 54 - 2 * pad, 3, dark);
-            const number: u8 = if (tool == .build) 3 + @as(u8, @intCast(@backingInt(chosen))) else @intCast(i + 1);
+            const number: u8 = @intCast(i + 1);
             try c.text(x + 5, top + 4, keys.label('0' + number), 8.75, gold);
             try c.centered(x, top + 16, 78, title, 10.5, warm);
-            const hint: Text = switch (tool) {
-                .hands => "Use",
-                .timber => "Wood",
-                .build => if (chosen.fiber() > 0) try print(&buf, "{d}w {d}f", .{ chosen.wood(), chosen.fiber() }) else try print(&buf, "{d} wood", .{chosen.wood()}),
-            };
-            try c.centered(x, top + 35, 78, hint, 9.25, if (tool == .build and !bag.canBuild(chosen)) orange else sage);
+            try c.centered(x, top + 35, 78, if (tool == .hands) "Use" else "Wood", 9.25, sage);
         }
     }
     const low = if (s.owner.mode == .foot) top - 25 else c.height - 39;
@@ -209,13 +230,14 @@ fn tools(c: Canvas, s: *const Sim) !void {
             .hands => forage.target(s).prompt(),
             .timber => if (camp.workLeft(s)) |n| try print(&buf, "Click to gather timber    {d} more", .{n}) else "Face a tree, fence or camp building",
             .build => blk: {
-                const site = camp.preview(s, control.build) orelse break :blk "Find dry ground";
+                const name = control.build.name();
+                const site = camp.preview(s, control.build) orelse break :blk try print(&buf, "{s}    Find dry ground", .{name});
                 camp.check(s, control.build, site) catch |err| switch (err) {
-                    error.MoreWoodRequired => break :blk try print(&buf, "Needs {d} wood", .{control.build.wood()}),
-                    error.MoreFiberRequired => break :blk try print(&buf, "Needs {d} fiber", .{control.build.fiber()}),
-                    else => break :blk "Choose a clear spot",
+                    error.MoreWoodRequired => break :blk try print(&buf, "{s}    Needs {d} wood", .{ name, control.build.wood() }),
+                    error.MoreFiberRequired => break :blk try print(&buf, "{s}    Needs {d} fiber", .{ name, control.build.fiber() }),
+                    else => break :blk try print(&buf, "{s}    Choose a clear spot", .{name}),
                 };
-                break :blk try print(&buf, "Click to build    {s}", .{control.build.name()});
+                break :blk try print(&buf, "Right-click to build    {s}", .{name});
             },
         };
         var object_buf: [128]u8 = undefined;
@@ -315,9 +337,10 @@ pub fn draw(c: Canvas, s: *Sim) !void {
         };
         try c.centered(box, y + 22, 392, cause, 16, dev.teal);
         try c.centered(box, y + 56, 392, try print(&buf, "Survived {d:.1} hours    •    {d} deaths", .{ @as(f64, @floatFromInt(s.survival.records.last_life)) / 450, s.survival.records.deaths }), 11, dev.ink);
-        if (s.progress.mode != .mission) try c.button(box + 56, y + 93, 280, 35, if (camp.homePosition(s) != null) "Wake at your cabin   F" else "Return to the map   F", .{ .survival = .{ .command = .respawn } }, true);
+        if (s.progress.mode != .mission) try c.button(box + 56, y + 93, 280, 35, try print(&buf, "{s}   {s}", .{ if (camp.homePosition(s) != null) @as(Text, "Wake at your cabin") else "Return to the map", c.ui.settings.label('f') }), .{ .survival = .{ .command = .respawn } }, true);
     } else if (l.asleep) {
-        try ribbon(c, c.height - 56, "Asleep    •    B to wake", warm);
+        var buf: [96]u8 = undefined;
+        try ribbon(c, c.height - 56, try print(&buf, "Asleep    •    {s} to wake", .{c.ui.settings.label('b')}), warm);
     } else if (c.ui.panel == .inventory) {
         try inventory.draw(c, s);
     } else {

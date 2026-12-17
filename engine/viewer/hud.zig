@@ -119,6 +119,7 @@ pub const Action = union(enum) {
     marketing,
     census,
     reserve: @import("reserve.zig").Action,
+    livestock: @import("livestock.zig").Action,
     wild_tool: @import("range.zig").Tool,
     counsel: @import("counsel.zig").Action,
     journal,
@@ -888,6 +889,9 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
                     if (!ui.has_cursor) _ = try reticle(c, sel.feedback);
                 }
                 if (w.isReserve()) try @import("range.zig").draw(c, info, w, tools) else try @import("palette.zig").draw(c, info, w, tools);
+                if (ui.panel == .none and info.editing == null and info.following == null) {
+                    if (ui.range.tracking) |n| try @import("livestock.zig").draw(c, w, n);
+                }
                 if (ui.placing_owner) try @import("walk.zig").hint(c);
                 if (ui.measuring) try @import("ruler.zig").draw(c, orbit);
                 try panels(c, w);

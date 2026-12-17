@@ -9,6 +9,8 @@ const visits = @import("visitor_records.zig");
 
 fn post(s: *Simulation, worker_actor: *const records.Actor) !void {
     const d = &worker_actor.duty;
+    try worker_actor.cabin.validate(s, d);
+    if (!worker_actor.passenger.valid(s, worker_actor)) return error.InvalidDispatch;
     const worker = s.population.?.registry.get(d.person) orelse return error.MissingEmployee;
     if (worker.vehicle != null or worker.number != @import("staff_roster.zig").number(d.post, d.shift)) return error.InvalidRoster;
     if (d.change) |c| {
@@ -63,7 +65,7 @@ fn post(s: *Simulation, worker_actor: *const records.Actor) !void {
                     const shielding = d.job.task == .shield and d.post.role == .security and d.job.subject != null;
                     if ((d.job.order == 0) != shielding or d.seats != 0) return error.InvalidDispatch;
                 },
-                .delivering => if (d.job.task != .rescue or d.job.order == 0 or d.seats != 0) return error.InvalidDispatch,
+                .delivering => if ((d.job.task != .rescue and d.job.task != .collect) or d.job.order == 0 or d.seats != 0) return error.InvalidDispatch,
                 .idle => if (d.occupied()) return error.InvalidDispatch,
                 .returning => {
                     if (d.job.order != 0 and ((d.post.role != .medic and d.post.role != .helicopter) or d.seats == 0)) return error.InvalidDispatch;
@@ -115,7 +117,11 @@ fn order(s: *Simulation, o: *const records.Order) !void {
         const cell = @import("operation_fence.zig").cell(o.work.lot, @intCast(@import("park").world.get().map.n)) orelse return error.InvalidDispatch;
         if (o.work.subject != null or o.party != 0 or o.work.cell != cell) return error.InvalidDispatch;
     } else if (o.work.task == .collect) {
-        if (o.work.subject != null or o.party != 0) return error.InvalidDispatch;
+        if (o.work.subject != null or o.party != 0 or o.work.cell < 0 or o.work.lot == 0) return error.InvalidDispatch;
+        for (s.ops.orders.items) |other| if (other.id != o.id and other.work.task == .collect and other.work.lot == o.work.lot) return error.InvalidDispatch;
+        if (@import("stock_passenger.zig").aboard(s, o.work.lot)) |a| {
+            if (a.duty.job.order != o.id or a.duty.job.cell != o.work.cell) return error.InvalidDispatch;
+        } else if (@import("animal_control.zig").stockAt(s, o.work.lot) == null) return error.InvalidDispatch;
     } else if (@import("dispatch_ranger.zig").animal(o.work.task)) {
         const h = o.work.subject orelse return error.InvalidDispatch;
         if (h.kind != .dinosaur or !s.population.?.registry.contains(h) or o.party != 0 or o.work.lot != 0) return error.InvalidDispatch;
@@ -230,6 +236,11 @@ pub fn validate(s: *Simulation) !void {
             const p = s.visits.party(ride.party) orelse return error.InvalidBoarding;
             if (p.phase != .transit or p.goal.cell < 0) return error.InvalidBoarding;
             try party(s, p, ride.carrier);
+            if (ride.carrier) |h| {
+                const a = s.ops.find(h) orelse return error.InvalidBoarding;
+                if (ride.phase == .boarding and a.duty.stop != ride.board) return error.InvalidBoarding;
+                try a.cabin.checkParty(p, ride);
+            }
             trips -= 1;
         }
     }

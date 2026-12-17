@@ -2,7 +2,11 @@
 
 ## What to try
 
-Enter the reserve or survival mode and walk to a stream or fruit tree. With the default controls, use **F** at the prompt to drink and refill the canteen or collect food. **T** drinks from the canteen, **X** eats a cooked portion and **H** uses a bandage. The pack opens with **E** or **I** and includes survival and rescue records. The build row shows material costs and shortages. **1** selects empty hands, **2** gathers timber, **3–8** select camp projects and **Q** swaps to the last tool. The primary action gathers or places the preview. **L** lights the torch. **B** starts and ends rest.
+Enter the reserve or survival mode and walk to a stream or fruit tree. With the default controls, use **F** at the prompt to drink and refill the canteen or collect food. **T** drinks from the canteen, **X** eats cooked food first and raw food if needed, and **H** uses a bandage. **L** lights the torch and **B** starts and ends rest.
+
+Use **1** for empty hands and **2** for gathering. Left-click to act with the selected tool. Open the pack with **E** or **I** to see supplies, survival and rescue records, and the six building projects. Pick a project there by clicking or using **3–8**. Right-click to place the preview. The wheel cycles the two tools, taking you back to them from a project. **Q** returns to what you held last.
+
+**Ctrl** or **Caps Lock** toggles running, including in missions. Press either key while crouching or prone to stand up and run. **C** toggles crouching, **Z** toggles prone, and **Shift** crouches temporarily from standing. **Space** stands up from a low stance and jumps from standing. These controls use the bindings in Settings.
 
 Put a fire by the cabin, cook food before it spoils and leave supplies in the cabin locker. At the cabin threshold **F** enters the cabin. If a fire is in reach too, click with empty hands to tend it. The cabin becomes a home marker and a place to recover after death. The fallen pack remains in the world. Without a cabin the player can return to the map. A mission ends on player death and has its own outcome.
 
@@ -49,3 +53,5 @@ Fresh islands of sizes 128, 192, 256 and 384 survived checkpoint verification. T
 Focused checks covered tree depletion and material credits, shared gate edges, cabin construction, food preparation and storage, sleep, a predator encounter, thirst, checkpoint recovery and retrieving a dropped pack. A separate command run harvested ten trees, built a cabin and a fire, saved and reloaded. HUD and inventory captures at 932 by 1005 and 930 by 600 are in `~/.cache/dinopark-agents/shots/item-81/`, alongside the shipping reference. The short layout uses six columns and hides the home direction while the pack is open.
 
 Weapon controls remain outside this pass. Rendering, lighting and audio quality remain part of the broader viewer work. No change to native RNG, Zig, module imports or dependencies.
+
+An isolated viewer run exercised the walking toggles, crouch, standing before a jump, pack-only building shortcuts, mouse buttons, fractional wheel input and tool swapping. See `keyshort.png` at 930 by 600 and `keyproject.png` at 1280 by 720 in `~/.cache/dinopark-agents/shots/item-92/`.

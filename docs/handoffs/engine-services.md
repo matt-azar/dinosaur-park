@@ -100,6 +100,14 @@ The staff tests now separate a missing patch of pavement from an actual fence. A
 
 The operations replay exercises a real automatic fence repair as well as scheduled work. The bill check counts completed patches independently and applies the catalog repair rate to each. All 29 focused checks passed for shifts, landscaping, outings and an occupied shuttle. The complete operations replay matched after eight-thread restarts through tick 18561. It reached 74 handovers, seven tours, 309 boardings, five manual orders, $1,030 of staff work and a $250 interrupted tour refund.
 
+## Passenger door and aisle
+
+On an automatic shuttle, guests reserve a place as soon as the driver calls. A family waiting at the same stop gets a compact block where possible, with the sixteen bench seats taken before the six aisle places. Individual walkers go around the vehicle as necessary, climb the step and turn along the aisle. The timing and local geometry come from `Vehicle._walk_on` and `_walk_off`. The back rows and window seats board first. Those nearest the front leave first, then wait together beside the door. The driver waits for the party's last member before releasing that group to walk on or transfer. Arrivals wait until people getting off have cleared the curb.
+
+`OPS1` writes the optional `SEAT` record per occupied carrier, including seat identities, curb coordinates and starting ticks. This keeps seats and timing stable through a stop, a camera change and a save. A guest in transit is always a hidden rider in the registry, drawn exactly once from the carrier. A commuter on the pavement is still a visible worker and has no seated copy. The viewer uses the same fixed-step path as the simulated door timeout and interpolates the walk between ticks.
+
+The mixed-party regression checks a saved manifest and rejects an incorrect direction. Taking the wheel during boarding finishes the crossing without billing another guest. Resuming while passengers step off preserves the uninterrupted digest. The operations replay with the longer dwell reached tick 18561 with 76 handovers, five tours, 271 boardings, five orders and a $100 interrupted-tour refund. The independent workshop check now separates an actual ranger response to the opened breach from the $130 in fence and building charges.
+
 ## Left
 
-The combined viewer owns manual movement, controls and seating. Guest groups still board as a unit. A future appearance pass can add individual guest aisle walks, seating transitions and relief gestures.
+The combined viewer owns manual movement and controls. The owner-driven shuttle currently loads and unloads parties immediately when stopped. Staff walk to the doorstep and appear seated as they reach it, without a separate standing-to-sitting animation. Shift relief gestures are visual polish.

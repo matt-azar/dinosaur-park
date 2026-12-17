@@ -16,6 +16,8 @@ const travel = @import("vehicle_travel.zig");
 const people = @import("visitor_people.zig");
 const economy = @import("economy.zig");
 const ranger = @import("dispatch_ranger.zig");
+const stock = @import("stock_rescue.zig");
+const passenger = @import("stock_passenger.zig");
 const wildlife = @import("wildlife.zig");
 const air = @import("dispatch_air.zig");
 const medical = @import("dispatch_medical.zig");
@@ -54,6 +56,10 @@ fn patient(s: *Simulation, o: *const Order) ?*@import("visitor_records.zig").Par
 }
 
 fn target(s: *Simulation, o: *const Order) ?i32 {
+    if (o.work.task == .collect and o.worker != null) {
+        const actor = s.ops.find(o.worker.?) orelse return null;
+        if (actor.duty.phase == .delivering) return if (stock.validDrop(s, o.work.cell)) o.work.cell else null;
+    }
     if ((o.work.task == .rescue or o.work.task == .medical) and o.worker != null) {
         const d = &s.ops.find(o.worker.?).?.duty;
         // A party aboard the owner's flight may be crossing the sea edge.
@@ -164,6 +170,13 @@ fn concludeAs(s: *Simulation, id: u32, success: bool, guard: ?records.Handle) !v
     for (s.ops.orders.items, 0..) |*o, i| {
         if (o.id != id) continue;
         const stats = &s.ops.stats;
+        if (o.work.task == .collect and o.worker != null) {
+            const a = s.ops.find(o.worker.?) orelse return error.InvalidDispatch;
+            if (a.duty.phase == .delivering) {
+                if (success and !stock.validDrop(s, o.work.cell)) return concludeAs(s, id, false, null);
+                try passenger.release(s, a, if (success) o.work.cell else null);
+            } else if (success) return error.InvalidDispatch;
+        }
         if (o.work.task == .rescue and o.worker != null) {
             const a = s.ops.find(o.worker.?).?;
             if (a.duty.phase == .delivering) {
@@ -187,7 +200,6 @@ fn concludeAs(s: *Simulation, id: u32, success: bool, guard: ?records.Handle) !v
                 try s.economy.?.lifetime.check(.{ .category = .staff_work, .amount = amount });
                 if (!try @import("operation_fence.zig").mend(s, o.work.lot)) return concludeAs(s, id, false, null);
             }
-            if (o.work.task == .collect and !wildlife.deliver(s, o.work.lot, o.work.cell)) return concludeAs(s, id, false, null);
             if (o.work.task == .spay and !wildlife.canSpay(s, o.work.subject.?)) return concludeAs(s, id, false, null);
             try charge(s, amount, false);
             switch (o.work.task) {
@@ -311,6 +323,31 @@ fn interrupted(s: *Simulation, a: *Actor) !void {
     retry(s, a);
 }
 
+fn collect(s: *Simulation, a: *Actor) !void {
+    const d = &a.duty;
+    const o = s.ops.request(d.job.order) orelse return error.InvalidDispatch;
+    const tile = target(s, o) orelse return conclude(s, o.id, false);
+    const animal = @import("animal_control.zig").stockAt(s, o.work.lot) orelse return conclude(s, o.id, false);
+    const e = s.population.?.registry.read(d.person).?;
+    const from = walk.cell(&park.world.get().map, e);
+    // A goat can move during the three seconds the rangers need to catch
+    // it. Approach again if it has run twice the initial catch distance.
+    if (separation(e.x, e.z, animal.x, animal.z) > 14) {
+        o.helped = false;
+        if (!ranger.reachable(from, tile) or !try path(s, a, tile)) return retry(s, a);
+        d.phase = .outbound;
+        d.job.cell = tile;
+        return;
+    }
+    if (!ranger.reachable(from, o.work.cell) or !try path(s, a, o.work.cell)) {
+        o.helped = false;
+        return retry(s, a);
+    }
+    try passenger.board(s, a);
+    d.job.cell = o.work.cell;
+    d.phase = .delivering;
+}
+
 fn retrieve(s: *Simulation, a: *Actor) !void {
     const d = &a.duty;
     const h = d.job.subject.?;
@@ -367,7 +404,11 @@ fn arrive(s: *Simulation, a: *Actor) !void {
         const live = walk.center(&park.world.get().map, tile);
         const at = walk.cell(&park.world.get().map, e);
         if (!ranger.reachable(at, tile)) return retry(s, a);
-        if (separation(e.x, e.z, live.x, live.z) > 9.01) {
+        const distance = if (o.work.task == .collect) blk: {
+            const animal = @import("animal_control.zig").stockAt(s, o.work.lot) orelse return conclude(s, o.id, false);
+            break :blk separation(e.x, e.z, animal.x, animal.z);
+        } else separation(e.x, e.z, live.x, live.z);
+        if (distance > (if (o.work.task == .collect) @as(f64, 7) else 9.01)) {
             if (!try path(s, a, tile)) return retry(s, a);
             d.job.cell = tile;
             return;
@@ -378,7 +419,8 @@ fn arrive(s: *Simulation, a: *Actor) !void {
         .repair => 6,
         .care, .mend => 4,
         .spay => 10,
-        .rescue, .settle, .collect => 1,
+        .rescue, .settle => 1,
+        .collect => 3,
         .security => 8,
         .inspect => 5,
         else => unreachable,
@@ -441,6 +483,7 @@ pub fn tick(s: *Simulation, a: *Actor) !void {
             if (s.time.tick < d.until) return;
             if (d.job.task == .medical) return transportPatient(s, a);
             if (d.job.task == .rescue) return retrieve(s, a);
+            if (d.job.task == .collect) return collect(s, a);
             if (d.job.task == .settle) return conclude(s, d.job.order, try ranger.settle(s, a));
             try conclude(s, d.job.order, true);
         },
@@ -663,6 +706,10 @@ pub fn rejoin(s: *Simulation, a: *Actor) !void {
         return;
     }
     if (d.phase == .delivering) {
+        if (d.job.task == .collect) {
+            if (stock.validDrop(s, o.work.cell) and try path(s, a, o.work.cell)) return;
+            return conclude(s, o.id, false);
+        }
         if (wildlife.homeCell(s, d.job.subject.?)) |home| {
             d.job.cell = home;
             if (try path(s, a, home)) return;
@@ -780,6 +827,12 @@ pub fn liftHere(s: *Simulation, a: *Actor, h: records.Handle) !void {
 }
 pub fn releaseHere(s: *Simulation, a: *Actor, cell: i32) !void {
     const d = &a.duty;
+    if (d.job.task == .collect and d.phase == .delivering) {
+        if (!stock.validDrop(s, cell)) return error.NoSafeLanding;
+        const order = s.ops.request(d.job.order) orelse return error.InvalidDispatch;
+        order.work.cell = cell;
+        return conclude(s, order.id, true);
+    }
     const h = d.job.subject orelse return error.InvalidDispatch;
     if (!wildlife.unload(s, h, cell)) return error.NoSafeLanding;
     // The destination is the owner's choice, so skip the crew's automatic

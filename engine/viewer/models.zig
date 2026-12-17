@@ -399,7 +399,7 @@ pub const Library = struct {
     pub fn passenger(self: *Library, h: Entities.Handle, style: people.Style, base: Vec, yaw: f32) !bool {
         return self.drawPerson(h, style, base, yaw, 0, true);
     }
-    fn person(self: *Library, h: Entities.Handle, style: people.Style, base: Vec, yaw: f32, speed: f32) !bool {
+    pub fn person(self: *Library, h: Entities.Handle, style: people.Style, base: Vec, yaw: f32, speed: f32) !bool {
         return self.drawPerson(h, style, base, yaw, speed, false);
     }
     fn drawPerson(self: *Library, h: Entities.Handle, style: people.Style, base: Vec, yaw: f32, speed: f32, fixed: bool) !bool {

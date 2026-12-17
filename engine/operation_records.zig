@@ -113,7 +113,9 @@ pub const Duty = struct {
 pub const Actor = struct {
     duty: Duty,
     flight: @import("dispatch_air.zig").Flight = .{},
+    cabin: @import("bus_cabin.zig").Cabin = .{},
     garage: @import("vehicle_dock.zig").Drive = .{},
+    passenger: @import("stock_passenger.zig").Passenger = .{},
     outing: @import("staff_outings.zig").Outing = .{},
     path: Path = .{},
     commute: Path = .{},
@@ -359,7 +361,9 @@ pub const Office = struct {
         try self.cases.write(w);
         try self.writeDetail(w, "AIR1", "flight");
         try self.writeDetail(w, "FREE", "outing");
+        try self.writeDetail(w, "LIVE", "passenger");
         try self.writeDetail(w, "BAYS", "garage");
+        try self.writeDetail(w, "SEAT", "cabin");
     }
 
     pub fn restore(a: Allocator, bytes: []const u8, registry: *entities.Registry, table: *const buildings.Table, tick: u64, version: u64) !Office {
@@ -446,8 +450,8 @@ pub const Office = struct {
             if ((trip.party == 0) != (trip.commuter != null) or trip.board == 0 or trip.alight == 0 or trip.final == 0 or
                 trip.version > version) return error.InvalidBoarding;
             const at_door = trip.phase == .boarding or trip.phase == .alighting;
-            const latest = tick +| if (trip.phase == .alighting) @as(u64, @import("bus_doors.zig").last_exit) else 0;
-            if (trip.from > latest or (at_door and trip.commuter == null) or
+            const latest = tick +| if (trip.phase == .alighting and trip.commuter != null) @as(u64, @import("bus_doors.zig").last_exit) else 0;
+            if (trip.from > latest or
                 (at_door or trip.phase == .aboard) != (trip.carrier != null)) return error.InvalidBoarding;
             const key: u64 = if (trip.commuter) |h| identity(h) else (@as(u64, 1) << 63) | trip.party;
             if ((try seen.getOrPut(a, key)).found_existing) return error.InvalidBoarding;
@@ -495,7 +499,9 @@ pub const Office = struct {
         }
         try self.readDetail(&r, "AIR1", "flight");
         try self.readDetail(&r, "FREE", "outing");
+        try self.readDetail(&r, "LIVE", "passenger");
         try self.readDetail(&r, "BAYS", "garage");
+        try self.readDetail(&r, "SEAT", "cabin");
         if (r.bufferedLen() != 0) return error.InvalidOperationsLength;
         return self;
     }

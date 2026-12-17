@@ -282,7 +282,11 @@ const Scene = struct {
             } else {
                 _ = self.issueOwner(.view);
             },
-            sdl.SDLK_C, sdl.SDLK_Z, sdl.SDLK_SPACE, sdl.SDLK_CAPSLOCK => if (!w.scenario.playingAnimal()) return self.ownerKey(code),
+            sdl.SDLK_LCTRL, sdl.SDLK_RCTRL, sdl.SDLK_CAPSLOCK => {
+                if (!w.scenario.playingAnimal()) return self.ownerKey(code);
+                self.walk.run = !self.walk.run;
+            },
+            sdl.SDLK_C, sdl.SDLK_Z, sdl.SDLK_SPACE => if (!w.scenario.playingAnimal()) return self.ownerKey(code),
             else => mission.key(w, code) catch |err| self.ui.message(@errorName(err)),
         }
         return true;
@@ -1038,18 +1042,10 @@ const Scene = struct {
             sdl.SDLK_H => if (p.mode == .fly) {
                 _ = self.issueOwner(.pilot);
             },
-            sdl.SDLK_SPACE => if (p.vehicle == null) {
-                self.walk.jumping = true;
-            },
-            sdl.SDLK_CAPSLOCK => self.walk.run = !self.walk.run,
-            sdl.SDLK_C => if (!p.swimming and p.vehicle == null) {
-                self.walk.stance = switch (self.walk.stance) {
-                    .stand => .crouch,
-                    .crouch => .prone,
-                    .prone => .stand,
-                };
-            },
-            sdl.SDLK_Z => self.walk.stance = if (self.walk.stance == .prone) .stand else .prone,
+            sdl.SDLK_LCTRL, sdl.SDLK_RCTRL, sdl.SDLK_CAPSLOCK => self.walk.press(p, .run),
+            sdl.SDLK_C => self.walk.press(p, .crouch),
+            sdl.SDLK_Z => self.walk.press(p, .prone),
+            sdl.SDLK_SPACE => self.walk.press(p, .jump),
             sdl.SDLK_1 => try self.world.time.setSpeed(1),
             else => {},
         }
@@ -1160,6 +1156,7 @@ const Scene = struct {
                 if (open) ui.panel = .reserve;
                 ui.scroll = 0;
             },
+            .livestock => |action| @import("viewer/livestock.zig").click(ui, w, action, &self.orbit),
             .reserve => |action| {
                 const result = @import("viewer/reserve.zig").click(&ui.reserve, w, action) catch |err| {
                     ui.message(@errorName(err));
@@ -1172,6 +1169,7 @@ const Scene = struct {
                     .stock => |number| {
                         self.overviewMode();
                         ui.range.tracking = number;
+                        ui.range.following = true;
                         self.orbit.pitch = 0.38;
                         self.orbit.distance = 9;
                     },
@@ -1839,6 +1837,17 @@ const Scene = struct {
                 self.orbit.generation = h.generation;
             }
         }
+        if (w.catalog != null) {
+            const livestock = @import("viewer/livestock.zig");
+            if (livestock.pick(w, pos[0], pos[2], self.orbit.distance)) |number| {
+                const target = livestock.position(w, number).?;
+                if (std.math.hypot(target[0] - pos[0], target[2] - pos[2]) < nearest) {
+                    self.orbit.follow = null;
+                    self.ui.range.tracking = number;
+                    return;
+                }
+            }
+        }
         if (self.orbit.follow != null) {
             self.orbit.pitch = 0.38;
             self.orbit.distance = 20;
@@ -2049,7 +2058,7 @@ const Scene = struct {
                     const y = ev.wheel.y * @as(f32, if (ev.wheel.direction == sdl.SDL_MOUSEWHEEL_FLIPPED) -1 else 1);
                     if (self.anchor != null or y == 0) continue;
                     if (!self.freePointer()) {
-                        self.walk.zoom(y);
+                        if (!camp_ui.wheel(ui, self.world, y)) self.walk.zoom(y);
                         continue;
                     }
                     const by: i32 = if (y > 0) -1 else 1;
@@ -2084,8 +2093,10 @@ const Scene = struct {
                 },
                 sdl.SDL_EVENT_MOUSE_BUTTON_DOWN => {
                     if (!self.freePointer()) {
-                        if (ev.button.button == sdl.SDL_BUTTON_LEFT) {
-                            if (self.world.scenario.mission()) _ = try self.missionKey(sdl.SDLK_G) else self.campCommand(camp_ui.primary(ui, self.world));
+                        if (self.world.scenario.mission()) {
+                            if (ev.button.button == sdl.SDL_BUTTON_LEFT) _ = try self.missionKey(sdl.SDLK_G);
+                        } else if (ev.button.button == sdl.SDL_BUTTON_LEFT or ev.button.button == sdl.SDL_BUTTON_RIGHT) {
+                            self.campCommand(camp_ui.use(ui, self.world, ev.button.button == sdl.SDL_BUTTON_RIGHT));
                         }
                         continue;
                     }
@@ -2162,7 +2173,7 @@ const Scene = struct {
                 .yaw = view.yaw,
                 .pitch = view.pitch,
                 .ticks = 8,
-                .running = !self.held(sdl.SDLK_LCTRL) and !self.held(sdl.SDLK_RCTRL),
+                .running = self.walk.run,
             } } });
             return true;
         }
@@ -2178,8 +2189,8 @@ const Scene = struct {
                 .lift = if (free) 0 else signed(self.held(sdl.SDLK_SPACE), ctrl or self.held(sdl.SDLK_C)),
                 .yaw = p.yaw,
                 .pitch = p.pitch,
-                .running = self.walk.run != ctrl,
-                .stance = if (shift) .crouch else self.walk.stance,
+                .running = self.walk.run,
+                .stance = self.walk.posture(p, shift and !free),
                 .ticks = 8,
                 .jump = self.walk.jumping,
             });

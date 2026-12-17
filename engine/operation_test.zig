@@ -253,7 +253,9 @@ test "a workshop closes a breach before a shop repair, across a save, and bills 
     try t.expect(!fence.needed(s, edge));
     try t.expect(!s.buildings.get(6).?.broken);
     try t.expectEqual(1, s.ops.mended);
-    try t.expectEqual(130, s.ops.stats.work_cost);
+    try t.expectEqual(1, s.ops.billed.fixes);
+    const ranger_cost = @as(u64, s.ops.services.rangers.billed) * s.catalog.?.data().settings.tranq_cost;
+    try t.expectEqual(130 + ranger_cost, s.ops.stats.work_cost);
     try ops.validate(s);
 }
 
@@ -1073,6 +1075,14 @@ test "a commuter crosses a shuttle doorway through a save with guests and can ha
     const driver = &s.ops.find(bus).?.duty;
     const occupied = driver.seats;
     try t.expect(occupied >= 3);
+    try t.expectEqual(.boarding, s.ops.inTransit(group.party).?.phase);
+    const manifest = &s.ops.find(bus).?.cabin;
+    const seat = for (manifest.places, 0..) |rider, i| {
+        if (rider != null and rider.?.eql(h)) break i;
+    } else return error.MissingPassenger;
+    const first = manifest.crossing[seat].?;
+    try t.expect(!first.exiting and first.start >= s.time.tick + doors.swing);
+    try t.expect(!manifest.contains(staff));
     try t.expect(reg.get(h).?.vehicle.?.eql(bus));
     try t.expect(reg.get(staff).?.visible and reg.get(staff).?.vehicle == null);
     const x = reg.get(staff).?.x;
@@ -1082,21 +1092,38 @@ test "a commuter crosses a shuttle doorway through a save with guests and can ha
     try t.expect(doors.openness(s, driver) > 0 and doors.openness(s, driver) < 1);
     try t.expect(std.math.hypot(reg.get(staff).?.x - x, reg.get(staff).?.z - z) > 0.4);
     try ops.validate(s);
+    manifest.crossing[seat].?.exiting = true;
+    try t.expectError(error.InvalidBoarding, ops.validate(s));
+    manifest.crossing[seat] = first;
     const crossing = try s.checkpoint(t.allocator);
     defer t.allocator.free(crossing);
+    const boarded = s.ops.stats.boardings;
     try resumePark(s, crossing);
     try s.submit(.{ .owner = .{ .take = bus } });
     try t.expectEqual(.aboard, commute(s, staff).?.phase);
+    try t.expectEqual(.aboard, s.ops.inTransit(group.party).?.phase);
+    try t.expectEqual(boarded + 1, s.ops.stats.boardings);
+    try t.expect(s.ops.find(bus).?.cabin.crossing[seat] == null);
     try t.expectEqual(occupied, s.ops.find(bus).?.duty.seats);
     try ops.validate(s);
     try resumePark(s, crossing);
+    while (s.time.tick < first.start + 4) try s.step();
+    const restored = &s.ops.find(bus).?.cabin;
+    try t.expectEqualDeep(first, restored.crossing[seat].?);
+    try t.expect(first.at(seat, s.time.tick, 1).moving);
+    try t.expect(!s.population.?.registry.get(h).?.visible);
     while (s.time.tick < stop + 1200 and commute(s, staff).?.phase == .boarding) try s.step();
     try t.expectEqual(.aboard, commute(s, staff).?.phase);
     const body = s.population.?.registry.get(staff).?;
     try t.expect(body.vehicle.?.eql(bus) and !body.visible);
     while (s.time.tick < stop + 1600 and commute(s, staff).?.phase == .aboard) try s.step();
     try t.expectEqual(.alighting, commute(s, staff).?.phase);
-    for (0..doors.swing + 2) |_| try s.step();
+    const exit_at = commute(s, staff).?.from;
+    try t.expect(exit_at >= s.time.tick + doors.swing);
+    while (s.time.tick < exit_at + 2) try s.step();
+    const out = &s.ops.find(bus).?.cabin;
+    try t.expect(out.places[seat].?.eql(h) and out.crossing[seat].?.exiting);
+    try t.expect(!out.contains(staff));
     const leaving = s.population.?.registry.get(staff).?;
     try t.expect(leaving.visible and leaving.vehicle == null);
     try ops.validate(s);

@@ -1,11 +1,10 @@
 //! Reserve shelves share terrain brushes and map picking with the park.
 //! Animals are grown founders. There is no shop or ticket economy here.
 const std = @import("std");
-const park = @import("park");
 const hud = @import("hud.zig");
 const dev = @import("development.zig");
 const palette = @import("palette.zig");
-const wild = @import("../wildlife.zig");
+const livestock = @import("livestock.zig");
 const reserve = @import("reserve.zig");
 const Sim = @import("../simulation.zig").Simulation;
 const Tools = @import("build_tools.zig").Tools;
@@ -16,15 +15,16 @@ pub const State = struct {
     shelf: Tool = .inspect,
     selected: ?reserve.Creature = null,
     tracking: ?u32 = null,
+    following: bool = false,
 
     pub fn update(self: *State, s: *const Sim, orbit: anytype) void {
         if (self.tracking) |number| {
-            if (!wild.stockControllable(s, number)) {
+            const target = livestock.position(s, number) orelse {
                 self.tracking = null;
+                self.following = false;
                 return;
-            }
-            const a = wild.stockAt(s, number).?;
-            orbit.target = .{ @floatCast(a.x), @floatCast(a.y + 0.6), @floatCast(a.z) };
+            };
+            if (self.following) orbit.target = target;
         }
     }
 };
@@ -45,14 +45,6 @@ pub fn draw(c: hud.Canvas, info: hud.Info, s: *Sim, tools: ?*const Tools) !void 
         try c.button(x + 8 + 105 * dev.f(i), y + 8, 101, 31, label, .{ .wild_tool = item }, item == active);
     }
     var buf: [160]u8 = undefined;
-    if (st.tracking) |n| if (wild.stockAt(s, n)) |a| {
-        const panel = c.besideDock();
-        try panel.plate(16, 67, 310, 141);
-        try panel.title(29, 83, try print(&buf, "{s} #{d}", .{ if (a.kind == park.spatial.GOAT) @as(Text, "Goat") else "Pig", n }), 18, dev.teal);
-        try panel.button(275, 77, 40, 28, "X", .close, false);
-        try panel.text(29, 123, try print(&buf, "Hunger {d:.0}%    Water {d:.0}%", .{ a.hunger * 100, (1 - a.thirst) * 100 }), 13, dev.ink);
-        try panel.button(30, 154, 277, 32, "Return to the reserve", .census, false);
-    };
     if (active == .inspect) return;
     const left = x - 33;
     const top = y - 132;

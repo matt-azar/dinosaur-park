@@ -88,6 +88,10 @@ pub fn requestAs(s: *Simulation, req: Dispatch, cause: medical.Cause) !u32 {
     var party: u32 = 0;
     var limit: u64 = @import("economy.zig").dayTicks(s.catalog.?.data());
     switch (req.task) {
+        .collect => {
+            if (req.subject != null) return error.InvalidDispatch;
+            tile = (try @import("stock_rescue.zig").request(s, req.lot)).destination;
+        },
         .mend => {
             const fences = @import("operation_fence.zig");
             if (req.subject != null or !fences.needed(s, req.lot)) return error.InvalidDispatch;

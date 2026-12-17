@@ -867,7 +867,7 @@ pub fn addWithModels(mesh: *Mesh, sim: anytype, models: anytype) !void {
                     .spin = if (turning) frame.seconds else 0,
                     .doors = if (e.role == .bus) @import("../bus_doors.zig").openness(sim, d) else 0,
                 })) {
-                    try @import("occupants.zig").draw(lib, sim, e, d, p.base, p.yaw);
+                    try @import("occupants.zig").draw(lib, sim, e, actor, p.base, p.yaw);
                     continue;
                 }
             }

@@ -175,7 +175,10 @@ fn dismiss(s: *Simulation, actor: *records.Actor) void {
         for (s.ops.rides.items, 0..) |trip, i| {
             if (trip.commuter != null and trip.commuter.?.eql(c.person)) {
                 if (trip.carrier) |h| {
-                    if (s.ops.find(h)) |driver| driver.duty.seats -|= 1;
+                    if (s.ops.find(h)) |driver| {
+                        driver.duty.seats -|= 1;
+                        driver.cabin.release(c.person);
+                    }
                 }
                 _ = s.ops.rides.orderedRemove(i);
                 break;

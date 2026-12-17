@@ -27,6 +27,37 @@ pub const Controls = struct {
     run: bool = true,
     stance: owner.Stance = .stand,
     free: bool = false,
+    shift_crouch: bool = false,
+    shift_used: bool = false,
+
+    // Shift borrows a standing pose. A deliberate stance change takes
+    // precedence until Shift is released, including standing up to run.
+    pub fn posture(ctrl: *Controls, p: *const owner.State, shift: bool) owner.Stance {
+        if (!shift) ctrl.shift_used = false;
+        if (p.vehicle != null or p.swimming) ctrl.stance = .stand;
+        ctrl.shift_crouch = shift and !ctrl.shift_used and ctrl.stance == .stand and p.mode == .foot and !p.swimming and p.jump <= 0;
+        return if (ctrl.shift_crouch) .crouch else ctrl.stance;
+    }
+
+    pub fn press(ctrl: *Controls, p: *const owner.State, action: enum { run, crouch, prone, jump }) void {
+        if (p.vehicle != null) return;
+        if (action != .run and (p.swimming or p.jump > 0)) return;
+        const pose = if (ctrl.shift_crouch) owner.Stance.crouch else ctrl.stance;
+        if (ctrl.shift_crouch) ctrl.shift_used = true;
+        ctrl.shift_crouch = false;
+        switch (action) {
+            .run => {
+                ctrl.run = pose != .stand or !ctrl.run;
+                ctrl.stance = .stand;
+            },
+            .crouch => ctrl.stance = if (pose == .crouch) .stand else .crouch,
+            .prone => ctrl.stance = if (pose == .prone) .stand else .prone,
+            .jump => {
+                ctrl.jumping = pose == .stand;
+                ctrl.stance = .stand;
+            },
+        }
+    }
 
     pub fn look(_: *Controls, p: *owner.State, dx: f32, dy: f32) void {
         p.yaw = @mod(p.yaw - dx * 0.0031, 2 * pi);
@@ -52,7 +83,7 @@ pub const Controls = struct {
         if (ctrl.from == null) {
             ctrl.from = orbit.*;
             ctrl.stance = p.stance;
-            ctrl.run = p.running;
+            ctrl.run = p.input.running;
         }
         const base = point(p.position(s.time.alpha()));
         var eye = geo.add(base, .{ 0, @floatCast(p.eye()), 0 });

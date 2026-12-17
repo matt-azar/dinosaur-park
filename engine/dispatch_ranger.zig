@@ -147,6 +147,7 @@ pub fn sleep(s: *Simulation, h: Handle, order: u32, awake_only: bool) !bool {
 
 pub fn carry(s: *Simulation, a: *const Actor) void {
     const d = &a.duty;
+    if (d.job.task == .collect) return; // A goat or pig rides inside the jeep.
     const e = s.population.?.registry.get(d.person).?;
     wildlife.convey(s, d.job.subject.?, .{ .x = e.x, .y = if (d.post.role == .helicopter) e.y - 8 else e.y + 1.2, .z = e.z });
 }
