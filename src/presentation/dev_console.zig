@@ -14,6 +14,8 @@ pub const Console = struct {
     slowest: u64 = 0,
     frames: usize = 0,
     warming: bool = true,
+    last_tick: u64 = 0,
+    blocked: u64 = 0,
 
     pub fn start(self: *Console, scene: anytype) void {
         if (!self.enabled) return;
@@ -76,9 +78,38 @@ pub const Console = struct {
             if (w.time.paused) 0 else w.time.speed,
             @tagName(w.owner.mode),
         });
+        if (self.last_tick != w.time.tick) self.herd(w);
         self.interval = 10 * second;
         self.elapsed = 0;
         self.slowest = 0;
         self.frames = 0;
+    }
+
+    // The longest active wait by a fence is much more useful than a
+    // stream of every animal's decisions. Sample only as the park moves.
+    fn herd(self: *Console, w: *const Sim) void {
+        self.last_tick = w.time.tick;
+        const blocked = w.dinosaur_stats.blocked -| self.blocked;
+        self.blocked = w.dinosaur_stats.blocked;
+        const p = if (w.population) |*pop| pop else return;
+        const b = &p.herd;
+        var longest: f64 = 3;
+        var animal: ?usize = null;
+        for (b.kernel.d_live[0..b.slots], 0..) |live, id| {
+            if (live == 0 or b.plans[id].route.empty()) continue;
+            const d = b.kernel.dinoRow(id);
+            if (d.fence_seen <= 1 or d.held < longest) continue;
+            animal = id;
+            longest = d.held;
+        }
+        if (blocked > 0) print("[herd] {d} blocked approaches since last report\n", .{blocked});
+        if (animal) |id| {
+            const d = b.kernel.dinoRow(id);
+            const p0 = &b.plans[id];
+            const n = @import("park").world.get().map.n;
+            print("[herd] #{d:.0} near fence at {d:.1},{d:.1} m, {d:.1} s without 2 m progress, goal cell {d},{d}, {d} steps left, turning {}\n", .{
+                d.number, d.x, d.z, longest, @mod(p0.goal, n), @divTrunc(p0.goal, n), p0.route.left(), b.kernel.footwork.items[id].active(),
+            });
+        }
     }
 };

@@ -316,3 +316,56 @@ test "a long animal can back out of a fenced pond when it cannot pivot" {
     try expect(d.z >= 18 and d.x > 26 and d.x < 28);
     try equal(m.regionOf(13, 9), park.animals.Ground.now().regionOf(d.x, d.z));
 }
+
+test "a full grown sauropod follows through on turns and avoids dead ends in a tight pen" {
+    defer park.world.shutdown();
+    const m = try habitat(28);
+    for (3..14) |i| {
+        for ([_]usize{ 3, 14 }) |edge| {
+            try expect(m.setEdge(1, @intCast(i * 29 + edge), map.FENCE_HIGH));
+            try expect(m.setEdge(0, @intCast(edge * 28 + i), map.FENCE_HIGH));
+        }
+    }
+    try expect(m.setCell(7 + 7 * 28, map.WATER, 0, 0, 0, false));
+    var batch = try Batch.empty(&.{});
+    defer batch.deinit();
+    var row = at(8, 8);
+    row.heading = 0.5;
+    row.thirst_rate = 0;
+    row.growth = 1;
+    const adult = dinos.Growth{ .girth = 2.2, .body = @import("content").rules.profiles[9].body };
+    adult.resize(&row);
+    park.world.get().seed = 877;
+    const id = try batch.add(row, .{ .growth = adult });
+    const d = batch.kernel.dinoRow(id);
+    const plan = &batch.plans[id];
+    var x = d.x;
+    var z = d.z;
+    var waiting: u32 = 0;
+    var turned = false;
+    var walks: u64 = 0;
+    for (0..2000) |_| {
+        const stats = try run(&batch, 1);
+        walks += stats.routes;
+        try equal(0, stats.blocked);
+        var shapes: [3]map.Shape = undefined;
+        try equal(0, m.bodyFence(d.x, d.z, d.heading, park.animals.Animals.bodyOf(d, &shapes), map.BODY_ALL));
+        if (park.animals.hyp(d.x - x, d.z - z) > 2) {
+            x = d.x;
+            z = d.z;
+            waiting = 0;
+        } else if (!plan.route.empty()) {
+            waiting += 1;
+            try expect(waiting < 15 * @import("../../integration/clock.zig").HZ);
+        }
+        if (!turned and batch.kernel.footwork.items[id].active() and !plan.route.empty()) {
+            var turn: ai.Turn = .{ .batch = &batch, .searches = 0 };
+            var routine = ai.Routine.init(&turn, id, batch.kernel.dino_region.items[id], park.world.get().tick);
+            const waypoint = plan.route.get(0);
+            try expect(try routine.routeTo(plan.goal, ai.state(d)));
+            try equal(waypoint, plan.route.get(0));
+            turned = true;
+        }
+    }
+    try expect(turned and walks >= 5);
+}

@@ -321,22 +321,67 @@ pub const Routine = struct {
         const reach: i32 = if (curious or d.has(sp.CARNIVORE)) 12 else 7;
         const side: u64 = @intCast(2 * reach + 1);
         const here = self.g.m.cellOf(d.x, d.z);
+        var candidate: ?i32 = null;
+        const action: State = if (curious or d.has(sp.CARNIVORE)) .patrol else .wander;
         for (0..10) |_| {
             const cx = here.x + @as(i32, @intCast(self.rng.below(side))) - reach;
             const cz = here.z + @as(i32, @intCast(self.rng.below(side))) - reach;
             if ((cx == here.x and cz == here.z) or self.g.m.regionOf(cx, cz) != self.region) continue;
             const goal: i32 = @intCast(self.g.m.index(cx, cz));
-            if (try self.routeTo(goal, if (curious or d.has(sp.CARNIVORE)) .patrol else .wander)) {
-                if (d.has(sp.CARNIVORE) and self.plan.patrol_post < 0) self.plan.patrol_post = goal;
-                return;
+            if (self.refuses(goal)) continue;
+            switch (self.stance(goal)) {
+                .none => continue,
+                .sideways => {
+                    if (candidate == null) candidate = goal;
+                    continue;
+                },
+                .forward => {
+                    candidate = goal;
+                    break;
+                },
             }
         }
+        if (candidate) |goal| if (try self.routeTo(goal, action)) {
+            if (d.has(sp.CARNIVORE) and self.plan.patrol_post < 0) self.plan.patrol_post = goal;
+            return;
+        };
         pause(self.plan, d, .watch, 4);
+    }
+
+    // A point on dry ground is a poor invitation to a corner when
+    // neither end of the animal will fit. For a casual walk, prefer a
+    // place it can approach facing forward, without folding either end.
+    // A sideways stance is still useful in a narrow pen or beside water.
+    fn stance(self: *Routine, goal: i32) enum { forward, sideways, none } {
+        const d = self.d;
+        const dest = self.center(goal);
+        var shapes: [3]Shape = undefined;
+        const body = straightBody(d, &shapes);
+        if (body.len == 0) return .forward;
+        var reach: f64 = 0;
+        for (body) |part| reach = @max(reach, part.reach());
+        const m = self.g.m;
+        var fences: park.map.Fences = .{};
+        m.gatherFences(dest.x, dest.z, dest.x, dest.z, reach, park.map.BODY_ALL, &fences);
+        if (fences.full) return .none;
+        if (fences.n == 0) return .forward;
+        const heading = std.math.atan2(dest.x - d.x, dest.z - d.z);
+        if (m.depthAmong(&fences, dest.x, dest.z, @sin(heading), @cos(heading), body) <= 0) return .forward;
+        for (0..8) |i| {
+            const angle = @as(f64, @floatFromInt(i)) * (std.math.pi / 4.0);
+            if (m.fitAmong(&fences, dest.x, dest.z, angle, body, null)) return .sideways;
+        }
+        return .none;
     }
 
     pub fn routeTo(self: *Routine, goal: i32, next: State) !bool {
         const p = self.plan;
-        if (self.turn.searches == 0 or self.refuses(goal)) return false;
+        if (self.refuses(goal)) return false;
+        // Map edits clear both the route and the planned turn. Until then
+        // a fresh request for the same errand must not interrupt a retreat.
+        if (p.goal == goal and state(self.d) == next and !p.route.empty() and
+            self.turn.batch.kernel.footwork.items[self.id].active()) return true;
+        if (self.turn.searches == 0) return false;
         const g = self.g;
         const here = g.m.cellOf(self.d.x, self.d.z);
         const from: i64 = @intCast(g.m.index(here.x, here.z));

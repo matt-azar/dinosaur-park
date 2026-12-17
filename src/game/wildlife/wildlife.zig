@@ -847,6 +847,11 @@ test "wildlife applies persistent pressure to the occupied fence edge" {
     const m = &park.world.get().map;
     const d = p.herd.kernel.dinoRow(h.index);
     const plan = &p.herd.plans[h.index];
+    // Parallel to the panel, close enough for its snout to cross if
+    // the attack simply snaps the whole animal to the edge midpoint.
+    d.heading = std.math.pi * 0.5;
+    var shapes: [3]park.map.Shape = undefined;
+    try t.expectEqual(0, m.bodyFence(d.x, d.z, d.heading, park.animals.Animals.bodyOf(d, &shapes), park.map.BODY_ALL));
     plan.wild.edge = e.id();
     d.state = DS.DS_RAMPAGE;
     plan.timer = 40;
@@ -854,6 +859,7 @@ test "wildlife applies persistent pressure to the occupied fence edge" {
     const revision = s.input.graph_version;
     try @import("wild_fence.zig").advance(&s, h.index);
     try t.expectEqual(revision, s.input.graph_version);
+    try t.expectEqual(0, m.bodyFence(d.x, d.z, d.heading, park.animals.Animals.bodyOf(d, &shapes), park.map.BODY_ALL));
     for (0..600) |_| {
         try @import("wild_fence.zig").advance(&s, h.index);
         if (d.state != DS.DS_RAMPAGE) break;

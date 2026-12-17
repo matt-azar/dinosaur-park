@@ -80,7 +80,7 @@ pub fn advance(s: *Simulation, i: usize) !void {
     const x = (@as(f64, @floatFromInt(e.x)) + @as(f64, if (e.axis == .x) 0.5 else 0)) * m.cellSize();
     const z = (@as(f64, @floatFromInt(e.z)) + @as(f64, if (e.axis == .z) 0.5 else 0)) * m.cellSize();
     if (park.animals.hyp(x - d.x, z - d.z) > 1.5 * m.cellSize() + d.girth) return behavior.pause(p, d, .idle, 0);
-    d.heading = std.math.atan2(x - d.x, z - d.z);
+    behavior.orient(park.animals.Ground.now(), d, std.math.atan2(x - d.x, z - d.z));
     const def = &b.ecology.species[w.species];
     const rate: f64 = if (d.has(park.spatial.CARNIVORE)) 30 else 15;
     const factor: f64 = if (def.security > 0 and k == park.map.FENCE_BASIC) 4 else 1;
