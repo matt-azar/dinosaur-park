@@ -57,6 +57,7 @@ pub fn encode(allocator: std.mem.Allocator, input: format.Capture, time: Clock, 
         if (input.research.len != 0) try putBytes(w, "RSR1", input.research);
         if (input.progress.len != 0) try putBytes(w, "PRG1", input.progress);
         if (input.gates.len != 0) try putBytes(w, "GAT1", input.gates);
+        if (input.advisers.len != 0) try putBytes(w, "ADV1", input.advisers);
     }
     if (buffer.written().len > format.max_bytes - Sha256.digest_length) return error.InvalidSectionSize;
 

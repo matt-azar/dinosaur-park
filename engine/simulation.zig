@@ -76,6 +76,7 @@ pub const Simulation = struct {
     scenery: Scenery,
     catalog: ?Catalog = null,
     buildings: Buildings = .{},
+    advisers: @import("advisers.zig").State = .{},
     gates: @import("park_gates.zig").State = .{},
     research: ?@import("research.zig").State = null,
     progress: @import("progress.zig").State = .{},
@@ -150,6 +151,7 @@ pub const Simulation = struct {
         }
         @import("wildlife.zig").prepare(&instance);
         try @import("wildlife.zig").validate(&instance);
+        if (input.advisers.len > 0) instance.advisers = try @import("advisers.zig").State.restore(input.advisers, (instance.catalog orelse return error.GeneratedParkRequired).data(), input.tick);
         try instance.gates.restore(alloc, input.gates);
         return instance;
     }
@@ -261,6 +263,7 @@ pub const Simulation = struct {
             if (self.catalog != null) {
                 try @import("marketing.zig").advance(self);
                 try @import("progress.zig").advance(self);
+                try @import("advisers.zig").advance(self);
             }
             command.activity(self, routes, stats);
         } else {
@@ -301,6 +304,10 @@ pub const Simulation = struct {
         defer progress.deinit();
         try self.progress.write(&progress.writer);
         input.progress = progress.written();
+        var advisers_out = std.Io.Writer.Allocating.init(alloc);
+        defer advisers_out.deinit();
+        try self.advisers.write(&advisers_out.writer);
+        input.advisers = advisers_out.written();
         var gates = std.Io.Writer.Allocating.init(alloc);
         defer gates.deinit();
         try self.gates.write(&gates.writer);
@@ -365,6 +372,7 @@ pub const Simulation = struct {
         hash.update(snapshot.operations);
         hash.update(snapshot.research);
         hash.update(snapshot.progress);
+        hash.update(snapshot.advisers);
         hash.update(snapshot.gates);
         hash.final(&output);
         return output;

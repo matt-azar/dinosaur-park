@@ -2000,6 +2000,8 @@ fn startSession(init: std.process.Init, request: title.Request, profile: ?std.Io
 }
 
 fn run(init: std.process.Init) !void {
+    @import("adviser_assets.zig").load(init);
+    defer @import("advisers.zig").unload();
     const opts = try Options.parse(try init.minimal.args.toSlice(init.arena.allocator()));
     var profile: ?std.Io.Dir = null;
     if (opts.mode == .interactive) {

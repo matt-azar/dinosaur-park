@@ -92,6 +92,7 @@ pub const Kind = enum {
     rescued,
     grounds,
     staff_outing,
+    adviser,
     marketing,
     headline,
     campaign_ended,

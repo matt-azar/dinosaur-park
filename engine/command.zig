@@ -28,6 +28,7 @@ pub const Action = union(enum) {
     study: []const u8,
     project: []const u8,
     wildlife: @import("wildlife.zig").Action,
+    adviser: @import("advisers.zig").Request,
     marketing: @import("marketing.zig").Request,
     release_hatchling: @import("hatch.zig").Request,
     sell_hatchling: BySpecies,
@@ -55,6 +56,7 @@ pub const Action = union(enum) {
             inline .hatch, .incubate, .release_hatchling, .sell_hatchling => |r| if (r.species.len == 0 or r.species.len > 128) return error.UnknownSpecies,
             .expedition, .study, .project => |id| if (!@import("data/research.zig").validId(id)) return error.UnknownResearch,
             .wildlife => |req| try req.validate(),
+            .adviser => |req| try req.validate(),
             .marketing => |req| try req.validate(),
             .price => |change| try change.validate(),
             .grant => |amount| switch (amount) {
@@ -189,6 +191,10 @@ pub fn apply(s: *Simulation, record: Queue.Record) !void {
             event.detail = s.catalog.?.data().speciesById(r.species).?.id;
         },
         .wildlife => |req| try @import("wildlife.zig").apply(s, req, record.id, &event),
+        .adviser => |req| {
+            event.kind = .adviser;
+            event.detail = try @import("advisers.zig").apply(s, req, record.id);
+        },
         .marketing => |req| {
             event.kind = .marketing;
             event.detail = try @import("marketing.zig").apply(s, req, record.id);
