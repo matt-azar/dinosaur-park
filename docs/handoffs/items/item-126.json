@@ -1,0 +1,24 @@
+{
+  "title": "Animate swimmers and simplify mission and survival displays",
+  "goal": "Give swimming animals distinct water movement and clear instructional and routine action noise from field play",
+  "accept": "Inspect rendered swim cycles in and out of the water and the field display in missions and reserve survival including reload feedback",
+  "rank": 100,
+  "state": "claimed",
+  "needs": [
+    "gpu"
+  ],
+  "handoff": "docs/handoffs/swimming.md",
+  "mode": "manual",
+  "owner": "Codex@dellpc-parity",
+  "paths": [
+    "src/presentation/",
+    "src/ui/hud/",
+    "src/kernels/pose.zig",
+    "src/kernels/pose_apply.zig",
+    "src/view.zig",
+    "src/model_test.zig",
+    "docs/engine-changes.md",
+    "docs/game-guide.md"
+  ],
+  "risk": "graphics"
+}
