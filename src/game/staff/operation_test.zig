@@ -997,7 +997,9 @@ test "owner encouragement accelerates a responding crew for two minutes through 
     const target = @import("../player/interaction.zig").target(s).?;
     try t.expectEqual(.drive, target.kind);
     var line: [100]u8 = undefined;
-    try t.expectEqualStrings("U  Talk to crew    •    Y  Drive Maintenance truck", target.promptKeys(&line, "U", "Y"));
+    const who = @import("../simulation/people_names.zig").staff(s, h).?;
+    var expected: [112]u8 = undefined;
+    try t.expectEqualStrings(try std.fmt.bufPrint(&expected, "U  Talk to {s} {s}    •    Y  Drive Maintenance truck", .{ who.first, who.last }), target.promptKeys(&line, "U", "Y"));
     var event = @import("../simulation/events.zig").Event{ .tick = start, .kind = .owner };
     try owner.apply(s, .use, 1, &event);
     try t.expect(event.subject.?.eql(h));
@@ -1673,4 +1675,30 @@ test "security dispatch reaches 120 cells from the post even when the cart is cl
     post.site.x -= 1;
     try @import("dispatch.zig").update(s);
     try t.expect(s.ops.orders.items[0].worker.?.eql(s.ops.at(26, 2).?.duty.person));
+}
+
+test "a worker keeps the same talk prompt on the walk home" {
+    var f = try Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    const reg = &s.population.?.registry;
+    const interaction = @import("../player/interaction.zig");
+    const names = @import("../simulation/people_names.zig");
+    const pos = park.world.get().map.cellCenter(64, 64);
+    s.owner = .{ .mode = .foot, .x = pos.x, .z = pos.y };
+    const who = names.employee(s.input.seed, 421, false);
+    var expected: [112]u8 = undefined;
+    const prompt = try std.fmt.bufPrint(&expected, "F   Talk to {s} {s}", .{ who.first, who.last });
+    for ([_]@import("../simulation/entities.zig").Role{ .cleaner, .commuter }) |role| {
+        const h = try reg.create(.staff, .{ .role = role, .number = 421, .x = pos.x, .z = pos.y });
+        const target = interaction.target(s).?;
+        var line: [112]u8 = undefined;
+        try t.expectEqual(.worker, target.kind);
+        try t.expectEqualStrings(prompt, target.prompt(&line));
+        var event = @import("../simulation/events.zig").Event{ .tick = s.time.tick, .kind = .owner };
+        try interaction.apply(s, 0, &event);
+        try t.expect(event.subject.?.eql(h));
+        try t.expect(reg.remove(h));
+        try t.expect(names.staff(s, h) == null);
+    }
 }

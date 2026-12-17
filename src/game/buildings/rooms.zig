@@ -14,6 +14,16 @@ pub const Layout = data.Layout;
 pub const Use = enum { leave, speak, cot, locker, computer, advice, journal, awards, rest, sleep, bladder };
 pub const Target = struct { use: Use, label: Text, post: ?usize = null };
 
+// The room renderer and greeting voice use a permanent lot and post.
+// Keep the same employee after moving a building or reloading the park.
+fn employeeName(s: *const Sim, layout: *const Layout, slot: u32) Text {
+    const lot = s.owner.lot;
+    if (slot == 0) if (@import("../missions/story.zig").speaker(s, lot)) |name| return name;
+    const identity = (@as(u64, lot) << 32) | slot;
+    const male = !data.employeeFemale(lot, slot, layout.person);
+    return @import("../simulation/people_names.zig").employee(s.input.seed, identity, male).first;
+}
+
 pub const Frame = struct {
     origin: Point,
     layout: *const Layout,
@@ -62,8 +72,7 @@ pub const Frame = struct {
             const d = std.math.hypot(dx, dz);
             if (d >= distance or (d >= 1 and dx * @sin(p.yaw) + dz * @cos(p.yaw) < d * 0.2)) continue;
             distance = d;
-            const title = post.label(data.employeeFemale(p.lot, @intCast(i), f.layout.person));
-            best = .{ .use = .speak, .post = i, .label = if (i == 0) @import("../missions/story.zig").speaker(s, p.lot) orelse title else title };
+            best = .{ .use = .speak, .post = i, .label = employeeName(s, f.layout, @intCast(i)) };
         }
         for (f.layout.uses) |u| {
             const d = std.math.hypot(u.x - a, u.z - b);
@@ -139,7 +148,7 @@ pub fn attendant(s: *const Sim, event: @import("../simulation/events.zig").Event
             .slot = index,
             .female = female,
             .role = if (hotelDining(f.layout, index)) "restaurant" else f.layout.key,
-            .title = post.label(female),
+            .title = employeeName(s, f.layout, index),
             .pos = .{ @floatCast(f.origin[0] + post.x), @floatCast(f.origin[1] + 1.5), @floatCast(f.origin[2] + post.z) },
         };
     }
@@ -224,4 +233,39 @@ test "all public indoor entrances clear the furniture and have room at the exit"
         count += 1;
     }
     try std.testing.expect(count >= 21);
+}
+
+test "room prompts and greetings use stable employee names without replacing the story cast" {
+    const t = std.testing;
+    const dialog = @import("../player/conversation.zig");
+    var dir = std.Io.Dir.cwd().openDir(t.io, "assets/staff", .{}) catch std.Io.Dir.cwd().openDir(t.io, "../assets/staff", .{}) catch return error.SkipZigTest;
+    defer dir.close(t.io);
+    try dialog.load(t.allocator, t.io, dir);
+    defer dialog.unload();
+    var catalog = try @import("../../integration/catalog.zig").Catalog.defaults(t.allocator);
+    defer catalog.deinit();
+    defer park.world.shutdown();
+    const bytes = (try @import("../../world/island.zig").createMode(t.allocator, &catalog, 12345, 128, .park)).bytes;
+    defer t.allocator.free(bytes);
+    var s = try Sim.init(try @import("../../saves/format.zig").Capture.parse(bytes), t.allocator);
+    defer s.deinit();
+    const defs = s.catalog.?.data();
+    const lot = for (defs.buildings, 0..) |def, i| {
+        if (eq(u8, def.id, "entrance")) break try s.buildings.add(t.allocator, defs, @intCast(i), .{ .x = 32, .z = 64 }, 0);
+    } else return error.NoEntrance;
+    s.time.tick = s.buildings.get(lot).?.ready;
+    try enter(&s, lot);
+    const room = current(&s).?;
+    s.story.memory.working[dialog.index("winifred").?] = lot;
+    for (room.layout.posts, 0..) |post, i| {
+        s.owner.x = room.origin[0] + post.x;
+        s.owner.z = room.origin[2] + post.z + 0.65;
+        const worker = attendant(&s, .{ .tick = s.time.tick, .kind = .applied, .value = @intCast(i) }).?;
+        const person = room.target(&s).?;
+        try t.expectEqual(Use.speak, person.use);
+        try t.expectEqual(i, person.post.?);
+        const expected = if (i == 0) "Winifred" else @import("../simulation/people_names.zig").employee(s.input.seed, (@as(u64, lot) << 32) | i, !worker.female).first;
+        try t.expectEqualStrings(expected, person.label);
+        try t.expectEqualStrings(expected, worker.title);
+    }
 }

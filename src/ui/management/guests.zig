@@ -57,7 +57,9 @@ fn f(n: anytype) f32 {
 }
 pub fn frame(c: Canvas, x: f32, y: f32, w: f32, h: f32, name: Text) !void {
     try c.plate(x, y, w, h);
-    try c.title(x + 8, y + 15, name, 15, teal);
+    // Leave room for Close on the compact guest and employee cards.
+    const width = @import("../font.zig").measure(name, 15, if (c.window != null) .sans else if (c.ui.at_desk) .serif else .heading);
+    try c.title(x + 8, y + 15, name, 15 * @min(1, (w - 60) / @max(1, width)), teal);
     try c.button(x + w - 42, y + 8, 34, 30, "", .close, false);
     const hot = c.ui.hits[c.ui.used - 1].rect.contains(c.ui.mouse[0], c.ui.mouse[1]);
     try @import("../font.zig").symbol(c.mesh, c.width, c.height, c.inset + x + w - 34, y + 14, 18, "ui_close", if (hot) paper else teal);

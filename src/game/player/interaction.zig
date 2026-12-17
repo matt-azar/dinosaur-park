@@ -12,6 +12,7 @@ const rides = @import("../visitors/attractions.zig");
 const Handle = @import("../simulation/entities.zig").Handle;
 const events = @import("../simulation/events.zig");
 const HZ = @import("../../integration/clock.zig").HZ;
+const names = @import("../simulation/people_names.zig");
 const Text = []const u8;
 pub const Kind = enum { room, deck, back, balloon, enter, worker, adviser, guest, tooth, stranger, counter, sit, stand_up, shelter, closed, stop, waiting, station, ride, drive, fly };
 pub const Target = struct {
@@ -19,6 +20,7 @@ pub const Target = struct {
     lot: u32 = 0,
     h: ?Handle = null,
     label: Text = "",
+    person: ?names.Name = null,
     action: ?rooms.Use = null,
     order: ?Text = null,
     distance: f64 = 3.01,
@@ -28,6 +30,15 @@ pub const Target = struct {
     }
     pub fn promptKeys(t: Target, buf: []u8, use: Text, drive: Text) Text {
         if (t.order) |item| return std.fmt.bufPrint(buf, "{s}  Order {s}    •    {s}", .{ use, item, t.label }) catch t.label;
+        if (t.person) |who| {
+            if (t.kind == .drive or t.kind == .fly) {
+                const command: Text = if (t.kind == .fly) "Fly" else "Drive";
+                return std.fmt.bufPrint(buf, "{s}  Talk to {s} {s}    •    {s}  {s} {s}", .{
+                    use, who.first, who.last, drive, command, t.label,
+                }) catch who.first;
+            }
+            return std.fmt.bufPrint(buf, "{s}   Talk to {s} {s}", .{ use, who.first, who.last }) catch who.first;
+        }
         const verb: Text = switch (t.kind) {
             .room => if (t.action == .speak) "Talk to " else "",
             .enter => "Enter ",
@@ -155,9 +166,16 @@ pub fn target(s: *const Sim) ?Target {
     const fleet = @import("owner_ride.zig");
     if (fleet.nearby(s)) |v| {
         if (v.d <= t.distance or (t.kind == .worker and t.h == null)) {
-            return .{ .kind = if (fleet.boardable(s, v.h)) .ride else if (v.role == .helicopter) .fly else .drive, .h = v.h, .label = fleet.label(v.role), .distance = v.d };
+            t = .{ .kind = if (fleet.boardable(s, v.h)) .ride else if (v.role == .helicopter) .fly else .drive, .h = v.h, .label = fleet.label(v.role), .distance = v.d };
         }
     }
+    // Resolve only the selected person. A nearby passenger stop, door
+    // or vehicle may have superseded the first guest in range.
+    if (t.h) |h| t.person = switch (t.kind) {
+        .guest => names.visitor(s, h),
+        .worker, .drive, .fly => names.staff(s, h),
+        else => null,
+    };
     return if (t.lot != 0 or t.h != null) t else null;
 }
 

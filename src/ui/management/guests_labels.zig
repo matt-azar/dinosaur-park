@@ -2,7 +2,6 @@
 //! The label only depends on the saved visitor number and party, so
 //! selecting a guest consumes no simulation randomness.
 const std = @import("std");
-const park = @import("park");
 const Sim = @import("../../game/simulation/simulation.zig").Simulation;
 const mood = @import("../../game/visitors/visitor_mood.zig");
 const records = @import("../../game/visitors/visitor_records.zig");
@@ -69,30 +68,9 @@ pub fn remark(tag: mood.Thought) Remark {
     };
 }
 
-const boys = [_]Text{ "James", "John", "Robert", "Michael", "David", "William", "Richard", "Joseph", "Thomas", "Charles", "Daniel", "Anthony", "Paul", "Mark", "Kenneth", "Edward", "Brian", "Kevin", "George", "Frank", "Samuel", "Louis", "Arthur", "Raymond", "Henry", "Alan", "Victor", "Peter", "José", "Antonio", "Juan", "Manuel", "Carlos", "Luis", "Jorge", "Miguel", "Raúl", "Rafael" };
-const girls = [_]Text{ "Mary", "Patricia", "Linda", "Barbara", "Elizabeth", "Jennifer", "Susan", "Margaret", "Dorothy", "Nancy", "Carol", "Deborah", "Helen", "Sandra", "Sharon", "Donna", "Cynthia", "Laura", "Ruth", "Alice", "Diane", "Jean", "Irene", "Teresa", "Grace", "Anna", "Rosa", "Julie", "María", "Carmen", "Ana", "Elena", "Isabel", "Luisa", "Gloria", "Yolanda", "Alicia", "Marta" };
-const families = [_]Text{ "Smith", "Johnson", "Williams", "Brown", "Jones", "Miller", "Davis", "Wilson", "Anderson", "Taylor", "Martin", "Lee", "Harris", "Clark", "Lewis", "Walker", "Hall", "Young", "Moore", "Allen", "Scott", "Ward", "Green", "Hill", "Murphy", "O'Brien", "Walsh", "Schmidt", "Fischer", "Larson", "Jensen", "Rossi", "Romano", "Moreau", "Dubois", "Kowalski", "Novak", "Levine", "Cohen", "Byrne", "Wong", "Chen", "Kim", "Park", "Tanaka", "Yamamoto", "Ito", "Santos", "Reyes", "Nguyen", "Tran", "Patel", "Shah", "Kealoha", "Lau", "Garcia", "Rodriguez", "Martinez", "Hernandez", "Lopez", "Gonzalez", "Perez", "Sanchez", "Ramirez", "Cruz", "Torres", "Rivera", "Flores", "Ortiz", "Morales" };
+pub const Name = @import("../../game/simulation/people_names.zig").Name;
+pub const name = @import("../../game/simulation/people_names.zig").guest;
 
-pub const Name = struct {
-    first: Text,
-    last: Text,
-    pub fn full(n: Name, buf: []u8) !Text {
-        return std.fmt.bufPrint(buf, "{s} {s}", .{ n.first, n.last });
-    }
-};
-pub fn name(s: *Sim, p: *const records.Party, m: *const records.Person) Name {
-    const row = m.row(&s.visitors);
-    const variant = park.guests.int(row[park.guests.VARIANT]);
-    const male = variant < 4 or variant == 8 or variant == 10;
-    const choices: []const Text = if (male) &boys else &girls;
-    const id = if (s.population.?.registry.get(m.handle)) |e| e.number else m.handle.index;
-    const surname = if (p.kind == .friends or p.kind == .alone) id else p.id;
-    var rng = park.rng.at(s.input.seed, surname, 0, 0x66616d);
-    const last = families[@intCast(rng.below(families.len))];
-    // Adjacent admission numbers cannot give siblings duplicate names.
-    const first = choices[@intCast((rng.below(choices.len) + id) % choices.len)];
-    return .{ .first = first, .last = last };
-}
 pub fn taste(t: Taste) Text {
     return switch (t) {
         .thrill => "thrill-seeker",

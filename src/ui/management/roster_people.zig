@@ -97,6 +97,13 @@ fn commutePhase(s: *const Sim, h: rec.Handle) ?Text {
 
 // Direct selections use the compact card in Hud._fill_info. The shift
 // roster and dispatch tables stay in the Staff window.
+// The worker keeps the same name as the walking prompt, including
+// during a shift change when the relief is walking to or from the post.
+fn personLabel(s: *const Sim, h: entities.Handle, job: Text, buf: []u8) !Text {
+    const who = @import("../../game/simulation/people_names.zig").staff(s, h) orelse return job;
+    return print(buf, "{s} {s}  •  {s}", .{ who.first, who.last, job });
+}
+
 pub fn onMap(c: @import("../hud/hud.zig").Canvas, s: *const Sim, r: staff.Report) !void {
     const h = r.selected orelse return;
     const a = s.ops.find(h) orelse return;
@@ -113,7 +120,7 @@ pub fn onMap(c: @import("../hud/hud.zig").Canvas, s: *const Sim, r: staff.Report
     const x = right - 346;
     const dev = @import("development.zig");
     const name = if (r.commuter != null) relief(a) else role(d.post.role);
-    try @import("guests.zig").frame(c, x, 64, 336, height, name);
+    try @import("guests.zig").frame(c, x, 64, 336, height, try personLabel(s, subject, name, &buf));
     const source = if (r.commuter != null)
         try print(&buf, "{s}, off duty. {s}", .{ role(d.post.role), if (d.post.home == 0) "Lives on the mainland" else site(s, d.post.home) })
     else if (d.post.lot != 0) try print(&buf, "From the {s}", .{site(s, d.post.lot)}) else "Park staff";
@@ -147,7 +154,8 @@ fn detail(b: *Body, s: *const Sim, r: staff.Report, a: *const rec.Actor) !void {
     try @import("roster_map.zig").draw(c, b.x + 8, y + 7, s, a, h);
     const w = b.w - x - 10;
     const name = if (r.commuter != null) relief(a) else role(d.post.role);
-    try ro.cell(b.*, x, y + 9, w - 100, try print(&text, "{s}    •    {s} #{d}", .{ name, site(s, d.post.lot), d.post.lot }), 13, ro.teal);
+    var person: [112]u8 = undefined;
+    try ro.cell(b.*, x, y + 9, w - 100, try print(&text, "{s}    •    {s} #{d}", .{ try personLabel(s, h, name, &person), site(s, d.post.lot), d.post.lot }), 13, ro.teal);
     if (r.page == .vehicles or r.filled > 1) try ro.button(b.*, b.w - 91, y + 5, 84, "Next", .next, false);
     const phase = if (r.commuter != null) (commutePhase(s, h) orelse if (a.outing.until > s.time.tick) "Inside" else "Walking") else activity(s, a);
     const tone: u32 = if (d.base < 0 or d.blocked_since > 0) ro.bad else ro.ink;

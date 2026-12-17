@@ -508,3 +508,30 @@ test "unfunded campaign warns once at dawn and fades without a second charge" {
     }
     try t.expectEqual(1, warnings);
 }
+
+test "the prompt names the guest under the cursor, including a party follower" {
+    var f = try Fixture.init();
+    defer f.deinit();
+    const s = &f.s;
+    const party = &s.visits.parties.items[0];
+    const member = &party.members[1];
+    const h = member.handle;
+    const reg = &s.population.?.registry;
+    const e = reg.get(h).?;
+    const pos = park.world.get().map.cellCenter(64, 64);
+    e.x = pos.x;
+    e.z = pos.y;
+    e.visible = true;
+    s.owner = .{ .mode = .foot, .x = e.x, .z = e.z, .y = e.y };
+    const interaction = @import("../player/interaction.zig");
+    const who = @import("../simulation/people_names.zig").guest(s, party, member);
+    var expected: [112]u8 = undefined;
+    var buf: [112]u8 = undefined;
+    const target = interaction.target(s).?;
+    try t.expectEqual(.guest, target.kind);
+    try t.expectEqualStrings(try std.fmt.bufPrint(&expected, "R   Talk to {s} {s}", .{ who.first, who.last }), target.promptKeys(&buf, "R", "E"));
+    var event = @import("../simulation/events.zig").Event{ .tick = s.time.tick, .kind = .owner };
+    try interaction.apply(s, 0, &event);
+    try t.expect(event.subject.?.eql(h));
+    try t.expectEqualStrings("guest_first", event.detail);
+}
