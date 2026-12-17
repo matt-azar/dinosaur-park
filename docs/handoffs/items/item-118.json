@@ -3,24 +3,11 @@
   "goal": "Implement one record per assignment, generated views, conflict detection, reliable progress and recovery, and independent reviews. Leave the watcher disabled.",
   "accept": "Migrate live work intact, pass isolated coordination tests, check operating rules and confirm service state.",
   "rank": 10,
-  "state": "claimed",
+  "state": "done",
   "handoff": "docs/handoffs/coordination.md",
-  "owner": "Codex@dellpc-2",
-  "mode": "manual",
-  "paths": [
-    "tools/agents/",
-    "docs/handoffs/ACTIVE.md",
-    "docs/handoffs/assignments.md",
-    "docs/handoffs/README.md",
-    "docs/orientation.md",
-    "docs/testing-flags.md",
-    "AGENTS.md",
-    "README.md",
-    ".github/workflows/tests.yml"
-  ],
-  "next": "Verify the final review and scope checks against dev",
   "checkpoint": {
-    "revision": "80e6122919fffc0717a39949c8e3e2fdfd5e9716",
-    "checks": "Migrated board and two-clone handoff verified"
-  }
+    "revision": "4416872c050c23dc66244afb2ee95d37369f70b3",
+    "checks": "41 coordination tests, two-clone integration and manual dashboard passed. Watcher disabled."
+  },
+  "completed_by": "Codex@dellpc-2"
 }
