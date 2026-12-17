@@ -38,33 +38,102 @@ fn tip(c: Canvas, x: f32, y: f32, s: Text) !void {
     try c.centered(left, y + 9, w, s, 11, paper);
 }
 
-fn overprint(c: Canvas, left: f32, y: *f32, text: Text, color: u32) !void {
-    const size = @min(10.25, 10.25 * (c.width - left - 20) / @max(1, c.bodyWidth(text, 10.25)));
-    for ([_]Point{ .{ -1, 0 }, .{ 1, 0 }, .{ 0, -1 }, .{ 0, 1 } }) |d|
-        try c.text(left + d[0], y.* + d[1], text, size, 0x282220);
-    try c.text(left, y.*, text, size, color);
-    y.* += 25;
-}
+pub const Feed = struct {
+    const Entry = struct {
+        bytes: [128]u8 = undefined,
+        len: usize = 0,
+        life: f32 = 0,
+    };
+    lines: [7]Entry = @splat(.{}),
+    medal: ?Text = null,
+    medal_time: f32 = 0,
 
-// The shipping log shares the scene, above the park and behind dialogs.
-// It never takes clicks or hides the terrain under the construction cursor.
+    pub fn post(self: *Feed, text: Text) void {
+        if (text.len == 0) return;
+        const last = &self.lines[self.lines.len - 1];
+        if (!std.mem.eql(u8, last.bytes[0..last.len], text)) {
+            std.mem.copyForwards(Entry, self.lines[0..6], self.lines[1..]);
+            last.len = @min(last.bytes.len, text.len);
+            @memcpy(last.bytes[0..last.len], text[0..last.len]);
+        }
+        last.life = 10;
+    }
+
+    pub fn advance(self: *Feed, dt: f32) void {
+        for (&self.lines) |*line| line.life = @max(0, line.life - dt);
+        self.medal_time = @max(0, self.medal_time - dt);
+    }
+};
+
+const Column = struct {
+    c: Canvas,
+    left: f32,
+    right: f32,
+    y: f32 = 98,
+    bottom: f32,
+    fn write(col: *Column, text: Text, outline: u32) !void {
+        const c = col.c;
+        const w = @min(700, col.right - col.left - 10);
+        if (w < 120) return;
+        var rest = text;
+        while (rest.len > 0 and col.y + 16 <= col.bottom) {
+            const line = @import("development.zig").wrap(c, &rest, w, 10.25);
+            const size = @min(10.25, 10.25 * w / @max(1, c.bodyWidth(line, 10.25)));
+            for ([_]Point{ .{ -1.25, -1 }, .{ 1.25, -1 }, .{ -1.25, 1 }, .{ 1.25, 1 }, .{ -1.6, 0 }, .{ 1.6, 0 }, .{ 0, -1.6 }, .{ 0, 1.6 } }) |d|
+                try c.text(col.left + d[0], col.y + d[1], line, size, outline);
+            try c.text(col.left, col.y, line, size, paper);
+            col.y += 22;
+        }
+        col.y += 3;
+    }
+};
+
+// Hud._fit_messages reserves the space between the open window and
+// the inspector. These labels have no hit boxes and never own the wheel.
 pub fn messages(c: Canvas, w: *const Simulation) !void {
     const ui = c.ui;
-    const left: f32 = if (ui.settings.labels and !w.owner.active()) 168 else 66;
-    var y: f32 = 98;
+    var col = Column{ .c = c, .left = if (w.isReserve()) 14 else if (ui.settings.labels and !w.owner.active()) 168 else 66, .right = c.width, .bottom = c.height - 125 };
+    for (ui.hits[0..ui.used]) |hit| {
+        if (hit.action != .block) continue;
+        const r = hit.rect;
+        if (r.y < 60 or r.h < 45) continue;
+        if (r.y < 150 and r.x < 195 and r.w > 190) {
+            col.left = @max(col.left, r.x + r.w + 8);
+        } else if (r.y < 150 and r.x > 195) {
+            col.right = @min(col.right, r.x);
+        } else if (r.y >= 150 and r.x + r.w > col.left) {
+            col.bottom = @min(col.bottom, r.y - 6);
+        }
+    }
     if (ui.intro > 0 and (w.progress.mode == .park or w.isReserve())) {
-        try overprint(c, left, &y, if (w.isReserve()) "Welcome to the reserve. Release animals from the Herbivores and Carnivores tabs." else "Welcome! The park is not open yet. Dave, your park manager, will take you through it.", 0xa4e3ba);
-        try overprint(c, left, &y, "Esc or the menu button (top left) saves, loads and changes settings. Its Controls tab lists every key.", paper);
+        try col.write(if (w.isReserve()) "Welcome to the reserve. Release animals from the Herbivores and Carnivores tabs." else "Welcome! The park is not open yet. Dave, your park manager, will take you through it.", 0x145134);
+        try col.write("Esc or the menu button (top left) saves, loads and changes settings. Its Controls tab lists every key.", ink);
     }
     if (ui.walk_tips > 0 and w.owner.mode == .foot) {
         var buf: [224]u8 = undefined;
         const use = ui.settings.label(.use);
-        const line = try print(&buf, "Walking. {s} talks to people and uses what is in front. {s} beside a vehicle drives it. {s} goes back to the park view.", .{ use, use, ui.settings.label(.walk_mode) });
-        try overprint(c, left, &y, line, paper);
-        try overprint(c, left, &y, "Carnivores hunt you on foot and in the water. Esc, then Controls, lists every key.", 0xffdfb0);
+        try col.write(try print(&buf, "Walking. {s} talks to people and uses what is in front. {s} beside a vehicle drives it. {s} goes back to the park view.", .{ use, use, ui.settings.label(.walk_mode) }), ink);
+        try col.write("Carnivores hunt you on foot and in the water. Esc, then Controls, lists every key.", 0x693922);
     }
-    if (ui.attendant == null and ui.remaining > 0)
-        try overprint(c, left, &y, ui.notice[0..ui.notice_len], paper);
+    const news = &ui.news;
+    // Keep the newest messages visible when the map or tray leaves
+    // fewer lines free, including on a 900 x 580 logical screen.
+    const room = @max(0, col.bottom - col.y);
+    const slots: usize = @intFromFloat(@min(7, @floor(room / 25)));
+    for (news.lines[news.lines.len - slots ..]) |*entry| {
+        if (entry.life > 0) try col.write(entry.bytes[0..entry.len], ink);
+    }
+    if (news.medal_time > 0) if (news.medal) |name| {
+        var buffer: [160]u8 = undefined;
+        const label = try print(&buffer, "Achievement   •   {s}", .{name});
+        const right = c.width - 176;
+        const left: f32 = if (w.isReserve()) 362 else 530;
+        const width = @min(360, right - left);
+        const x = @max(left, @floor((c.width - width) / 2));
+        try c.plate(x, 10, width, 46);
+        try font.symbol(c.mesh, c.width, c.height, x + 9, 21, 24, "ui_awards", 0xa06417);
+        try c.centered(x + 38, 27, width - 46, label, 12, teal);
+    };
 }
 
 pub fn status(c: Canvas, info: hud.Info, world: ?*Simulation) !void {

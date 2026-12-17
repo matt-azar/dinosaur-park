@@ -251,8 +251,13 @@ pub const Scene = struct {
         var b: [154]u8 = undefined;
         for (@import("achievements.zig").catalog) |entry| {
             if (prior.earned(entry.id) == 0 and profile.earned(entry.id) != 0) {
-                const text = std.fmt.bufPrint(&b, "Achievement   •   {s}", .{entry.title}) catch entry.title;
-                self.ui.message(text);
+                if (w.scenario.mission() or (w.isReserve() and w.owner.active())) {
+                    const text = std.fmt.bufPrint(&b, "Achievement   •   {s}", .{entry.title}) catch entry.title;
+                    self.ui.message(text);
+                } else {
+                    self.ui.news.medal = entry.title;
+                    self.ui.news.medal_time = 4;
+                }
                 break;
             }
         }
@@ -460,7 +465,7 @@ pub const Scene = struct {
         }
         if (starting) {
             self.ui.welcome = true;
-            self.ui.intro = 8;
+            self.ui.intro = 10;
         }
     }
 
@@ -2499,6 +2504,7 @@ pub const Scene = struct {
     pub fn events(self: *Scene, window: *sdl.SDL_Window, seconds: f32) !bool {
         const ui = &self.ui;
         ui.remaining -= seconds;
+        ui.news.advance(seconds);
         if (ui.menu == null and !ui.welcome) {
             ui.intro = @max(0, ui.intro - seconds);
             ui.walk_tips = @max(0, ui.walk_tips - seconds);

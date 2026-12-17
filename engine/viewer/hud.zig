@@ -240,6 +240,8 @@ pub const Ui = struct {
     unread: usize = 0,
     notice: [128]u8 = undefined,
     notice_len: usize = 0,
+    news: park_hud.Feed = .{},
+    fresh_notice: bool = false,
     attendant: ?Text = null,
     observation: [176]u8 = undefined,
     observation_len: usize = 0,
@@ -262,6 +264,7 @@ pub const Ui = struct {
         const n = @min(self.notice.len, text.len);
         @memcpy(self.notice[0..n], text[0..n]);
         self.notice_len = n;
+        self.fresh_notice = !self.at_desk and self.menu == null and !self.at_title;
         self.remaining = 3;
     }
     pub fn hit(self: *const Ui, x: f32, y: f32) ?Hit {
@@ -1050,12 +1053,13 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
             try @import("story.zig").dialog(c, w);
         } else try @import("story.zig").encounter(c, w);
     };
-    const clear = ui.panel == .none and info.finances == null and info.visitors == null and info.roster == null and info.following == null and !ui.show_awards and ui.menu == null;
-    if (clear) if (world) |w| {
-        if (w.story.talk == null and !w.scenario.mission() and (!w.isReserve() or !w.owner.active())) {
-            try park_hud.messages(c, w);
-        }
-    };
+    const use_feed = world != null and !world.?.scenario.mission() and (!world.?.isReserve() or !world.?.owner.active());
+    if (ui.fresh_notice) {
+        if (use_feed and ui.remaining > 0 and ui.attendant == null) ui.news.post(ui.notice[0..ui.notice_len]);
+        ui.fresh_notice = false;
+    }
+    if (use_feed and ui.menu == null and !ui.show_awards and world.?.story.talk == null and ui.attendant == null)
+        try park_hud.messages(c, world.?);
     if (ui.welcome) if (world) |w| try @import("welcome.zig").draw(c, w);
     if (ui.remaining > 0 and ui.attendant != null and ui.panel == .none and ui.menu == null) {
         const message_width = 654;
@@ -1064,7 +1068,7 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
         try c.title(x + 15, 78, ui.attendant.?, 15, teal);
         try c.text(x + 15, 103, ui.notice[0..ui.notice_len], 12, ink);
         if (ui.observation_len != 0) try c.text(x + 15, 126, ui.observation[0..ui.observation_len], 11, teal);
-    } else if (ui.remaining > 0 and ui.attendant == null and (!clear or world == null or (world.?.isReserve() and world.?.owner.active()) or world.?.scenario.mission())) {
+    } else if (ui.remaining > 0 and ui.attendant == null and (!use_feed or ui.menu != null or ui.show_awards)) {
         const y = if (ui.menu != null) c.height - 39 else if (ui.panel != .none) c.height - 101 else if (world != null and world.?.story.moby.active()) @as(f32, 157) else 85;
         // Keep the minimap and the reports' scroll tracks clear.
         const x = (c.width - 400) * 0.5;
