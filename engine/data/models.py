@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Prepare or inspect a standalone embedded model collection.
+"""Assemble and check editable source art for the standalone game.
 
+    engine/models.sh NEW_MODEL_PACK
     python3 engine/data/models.py rebuild [--output DIRECTORY] [--check]
     python3 engine/data/models.py unpack engine/data/rooms.dpz /tmp/rooms
     python3 engine/data/models.py pack /tmp/rooms /tmp/rooms.dpz --park /path/to/park
@@ -10,6 +11,7 @@ when exporting new GLB models and their textures. The running game does not
 need this script, Python or the original artist files.
 """
 import argparse
+from decimal import Decimal
 import hashlib
 import json
 import os
@@ -103,12 +105,12 @@ def source(path):
     return current.read_bytes()
 
 
-def glb(blob):
+def glb(blob, parse_float=float):
     """Read the same two chunks the viewer expects, retaining all mesh bytes."""
     magic, version, size, length, kind = struct.unpack_from("<4sIII4s", blob)
     if (magic, version, size, kind) != (b"glTF", 2, len(blob), b"JSON") or length > 256 << 10:
         raise ValueError("Expected a glTF 2.0 binary model")
-    meta = json.loads(blob[20:20 + length])
+    meta = json.loads(blob[20:20 + length], parse_float=parse_float)
     size, kind = struct.unpack_from("<I4s", blob, 20 + length)
     data = memoryview(blob)[28 + length:]
     if (kind != b"BIN\0" or len(data) != size or size % 4 or length % 4
@@ -164,6 +166,8 @@ def add_model(files, directory, path):
         mat.pop("extras", None)
         mat["pbrMetallicRoughness"]["roughnessFactor"] = 0.9
         changed = True
+    if directory == "people" and f"people/{path.stem}_mask.png" not in files:
+        raise ValueError(f"Missing clothing mask for {name}")
     files[name] = encode(meta, binary) if changed else blob
     return meta
 
@@ -178,9 +182,7 @@ def embedded():
             add_model(files, directory, ART / "rooms/supply_crate.glb")
         else:
             for key in inputs[folder]:
-                if not re.fullmatch("[a-z0-9_]+", key):
-                    raise ValueError(f"Invalid {folder} mesh name {key!r}")
-                add_model(files, directory, ART / folder / (key + ".glb"))
+                add_model(files, directory, ART / folder / (identifier(key) + ".glb"))
         yield folder, files
 
 
@@ -218,6 +220,109 @@ def rebuild(output, check):
         print(f"{name} {len(data):,} bytes {hashlib.sha256(data).hexdigest()}")
 
 
+def identifier(value):
+    if not re.fullmatch("[a-z0-9_]+", value):
+        raise ValueError(f"Invalid model name {value!r}")
+    return value
+
+
+def roof(blob):
+    """Check the declared local top against vertices. Retain the artist's decimal spelling."""
+    meta, binary = glb(blob, parse_float=Decimal)
+    ceiling = []
+    for part in meta["meshes"][0]["primitives"]:
+        pos = meta["accessors"][part["attributes"]["POSITION"]]
+        view = meta["bufferViews"][pos["bufferView"]]
+        if pos["type"] != "VEC3" or pos["componentType"] != 5126 or view.get("byteStride", 12) != 12:
+            raise ValueError("Expected packed building positions")
+        start = view.get("byteOffset", 0) + pos.get("byteOffset", 0)
+        xyz = binary[start:start + pos["count"] * 12]
+        ymax = max(y for x, y, z in struct.iter_unpack("<fff", xyz))
+        declared = pos["max"][1]
+        if struct.pack("<f", ymax) != struct.pack("<f", declared):
+            raise ValueError("Update the GLB bounds to match its roof")
+        ceiling.append(declared)
+    return max(ceiling)
+
+
+def variants(catalog, manifest):
+    """Catalog order, followed by the additional themed kitchens."""
+    lots = {b["id"]: b for b in catalog["buildings"]}
+    if len(lots) != len(catalog["buildings"]):
+        raise ValueError("Duplicate building IDs")
+    for lot in lots.values():
+        yield lot, None
+    for theme, ids in manifest["themes"].items():
+        for name in ids:
+            yield lots[name], identifier(theme)
+
+
+def building_index(files, catalog, manifest):
+    # SCN1 and viewer/landmarks.zig identify a lot by its ID hash byte
+    # and its local bounds. Registration order cannot break a size tie.
+    known = {}
+    rows = []
+    cell = catalog["settings"]["cell"]
+    for lot, theme in variants(catalog, manifest):
+        name = identifier(lot["id"])
+        key = name if not theme else f"{name}_{theme}"
+        add_model(files, "buildings", ART / "buildings" / (key + ".glb"))
+        height = roof(files[f"buildings/{key}.glb"])
+        variant = 5
+        for byte in name.encode("ascii"):
+            variant = (variant * 33 + byte) & 255
+        width, depth = (n * cell for n in lot["size"])
+        size = width, depth, float(height)
+        for other, bounds in known.setdefault(variant, []):
+            if all(abs(x - y) <= 0.002 for x, y in zip(size, bounds)):
+                raise ValueError(f"Ambiguous building dimensions for {key} and {other}")
+        known[variant].append((key, size))
+        row = dict(id=name, variant=variant, width=width, depth=depth, height=height)
+        if theme:
+            row["theme"] = theme
+        # Emit the exact decimal token from the GLB for round-trip comparisons.
+        fields = [f'\t\t"{k}": {v if isinstance(v, Decimal) else json.dumps(v)}'
+                  for k, v in sorted(row.items())]
+        rows.append("\t{\n" + ",\n".join(fields) + "\n\t}")
+    return ("[\n" + ",\n".join(rows) + "\n]\n").encode()
+
+
+def notices():
+    override = os.environ.get("PARK_CREDITS")
+    path = Path(override) if override else ASSETS / "licenses/credits.txt"
+    if path.is_symlink() or not path.is_file() or not 0 < path.stat().st_size <= 1 << 20:
+        raise ValueError(f"Missing or invalid credits file {path}")
+    data = path.read_bytes()
+    # Match the section format and input limit in viewer/credits.zig.
+    text = data.decode("utf-8")
+    if "\0" in text or not text.startswith("## ") or any(
+            "\n" not in section or not section.partition("\n")[0].strip()
+            for section in text[3:].split("\n## ")):
+        raise ValueError(f"Invalid credit sections in {path}")
+    return data
+
+
+def stage(directory):
+    """Write only the declared logical files to an empty private staging tree."""
+    manifest = json.loads(source(ART / "models.json"))
+    catalog = json.loads((HERE / "game.json").read_bytes())
+    files = {"assets/licenses/credits.txt": notices()}
+    for name in ("models", "people"):
+        files[f"assets/{name}/CREDITS.md"] = source(ASSETS / name / "CREDITS.md")
+    for name in sorted({identifier(m["model"]) for m in catalog["species"]}):
+        add_model(files, "assets/models", ASSETS / "models" / (name + ".glb"))
+    for group in ("people", "environment"):
+        for name in manifest[group]:
+            add_model(files, group, ART / group / (identifier(name) + ".glb"))
+    files["buildings/index.json"] = building_index(files, catalog, manifest)
+    directory.mkdir()
+    for name, data in files.items():
+        path = directory / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("xb") as out:
+            out.write(data)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="operation", required=True)
@@ -227,11 +332,15 @@ def main():
         cmd.add_argument("target", type=Path)
         if op == "pack":
             cmd.add_argument("--park", default="park")
+    cmd = commands.add_parser("stage", help="stage the editable GLBs and maps for park pack")
+    cmd.add_argument("directory", type=Path)
     cmd = commands.add_parser("rebuild", help="regenerate all embedded art and hit meshes")
     cmd.add_argument("--output", type=Path, default=HERE)
     cmd.add_argument("--check", action="store_true")
     args = parser.parse_args()
-    if args.operation == "pack":
+    if args.operation == "stage":
+        stage(args.directory)
+    elif args.operation == "pack":
         pack(args.source, args.target, args.park)
     elif args.operation == "unpack":
         unpack(args.source, args.target)

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Convert the game's Godot-only meshes once. The viewer opens the resulting
-# DPASSET1 file directly, even on a machine without Godot or the source tree.
+# Assemble editable GLB models and their maps with the standalone pack writer.
+# A release has no dependency on previously converted packs.
 set -euo pipefail
 if [[ $# == 0 || $# -gt 2 || $1 == --help || ( $1 == --footing && $# != 2 ) || ( $# == 2 && $1 != --check && $1 != --footing ) ]]; then
     echo "Usage: $0 NEW_MODEL_PACK | --check [DEMO.park] | --footing PARK" >&2
@@ -20,9 +20,12 @@ if [[ $1 == --footing ]]; then
         -Mpark=native/src/standalone.zig -- "$park"
 fi
 exe=${PARK_EXE:-$here/run.sh}
-[[ $exe == /* ]] || exe="$PWD/$exe"
+if [[ $exe != /* && ( $exe == */* || -x $exe ) ]]; then exe="$PWD/$exe"; fi
 viewer=${PARK_VIEW_EXE:-$here/view.sh}
-[[ $viewer == /* ]] || viewer="$PWD/$viewer"
+if [[ $viewer != /* && ( $viewer == */* || -x $viewer ) ]]; then viewer="$PWD/$viewer"; fi
+if [[ -n ${PARK_CREDITS:-} && $PARK_CREDITS != /* ]]; then
+    export PARK_CREDITS="$PWD/$PARK_CREDITS"
+fi
 demo=${2:-}
 if [[ -n $demo && $demo != /* ]]; then demo="$PWD/$demo"; fi
 dest=$1
@@ -31,39 +34,33 @@ work=$(mktemp -d)
 work=$(cd "$work" && pwd)
 trap 'rm -rf -- "$work"' EXIT
 cd "$root"
-godot=${GODOT:-godot}
-run_godot() {
-    XDG_CONFIG_HOME="$work/config" XDG_DATA_HOME="$work/data" XDG_CACHE_HOME="$work/cache" \
-        "$godot" --headless --path . "$@" >&2
-}
-if [[ ! -f .godot/global_script_class_cache.cfg ]]; then
-    run_godot --import
+if [[ -z ${PARK_EXE:-} && ! -f engine/data/targets.dpt ]]; then
+    python3 -B engine/data/models.py rebuild
 fi
-export_models() {
+build_models() {
     local stage=$1
-    mkdir -p "$stage"
-    run_godot --script res://tools/engine-experiment/export_models.gd -- "$stage"
-    cp --parents assets/licenses/credits.txt assets/people/CREDITS.md assets/models/{CREDITS.md,*.glb,*.png} "$stage"
+    python3 -B engine/data/models.py stage "$stage"
     (
         cd "$stage"
         "$exe" pack "$2" "$stage" assets/licenses/* assets/people/* assets/models/* buildings/* environment/* people/*
     )
 }
 if [[ $1 != --check ]]; then
-    export_models "$work/art" "$dest"
+    build_models "$work/art" "$dest"
     exit
 fi
 
-export_models "$work/one" "$work/a.dp"
-export_models "$work/two" "$work/b.dp"
+python3 -B engine/data/models.py rebuild --check
+build_models "$work/one" "$work/a.dp"
+build_models "$work/two" "$work/b.dp"
 cmp "$work/a.dp" "$work/b.dp"
 "$exe" assets "$work/a.dp" > "$work/list"
-echo "PASS two independent model exports matched ($(wc -l < "$work/list") files)"
+echo "PASS two independent model builds matched ($(wc -l < "$work/list") files)"
 PARK_TEST_MODELS="$work/a.dp" zig test -O ReleaseSafe --cache-dir "${PARK_BUILD_DIR:-$work}/cache" --dep park \
     -Mroot=engine/model_test.zig -Mpark=native/src/standalone.zig
 
 if [[ -n $demo ]]; then
-    # Deliberately damage only the second disposable export. Repack with a
+    # Deliberately damage only the second disposable build. Repack with a
     # valid digest to exercise model-level recovery across the six draws.
     (
         cd "$work/two"

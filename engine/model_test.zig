@@ -7,6 +7,9 @@ const std = @import("std");
 const t = std.testing;
 const resources = @import("resources.zig");
 const places = @import("viewer/places.zig");
+const design = @import("venue_design.zig");
+const Catalog = @import("catalog.zig").Catalog;
+const Text = []const u8;
 
 test "every exported material and rig is complete, even when the current park never spawns it" {
     const a = t.allocator;
@@ -21,6 +24,20 @@ test "every exported material and rig is complete, even when the current park ne
     var buildings = std.heap.ArenaAllocator.init(a);
     defer buildings.deinit();
     const index = try places.Index.parse(buildings.allocator(), try store.get("buildings/index.json", .data));
+    var catalog = try Catalog.defaults(a);
+    defer catalog.deinit();
+    const tables = catalog.data();
+    for (tables.buildings) |*b| {
+        for (std.enums.values(design.Style)) |style| {
+            if (style != .juniper and !design.themed(b.id)) continue;
+            const row = @import("building_visual.zig").styled(b, 1, 1, 0, tables.settings.cell, 0, true, style);
+            var buf: [resources.max_name]u8 = undefined;
+            const suffix = if (style == .juniper) "" else "_";
+            const theme = if (style == .juniper) "" else @tagName(style);
+            const expected = try std.fmt.bufPrint(&buf, "buildings/{s}{s}{s}", .{ b.id, suffix, theme });
+            try t.expectEqualStrings(expected, places.key(&index, row) orelse "<missing>");
+        }
+    }
     for (index.by_variant) |head| {
         var row = head;
         while (row) |entry| : (row = entry.next) {
@@ -35,6 +52,11 @@ test "every exported material and rig is complete, even when the current park ne
     for ([_][]const u8{ "assets/models/CREDITS.md", "assets/people/CREDITS.md", "assets/licenses/credits.txt" }) |credit|
         _ = try store.get(credit, .data);
 
+    try verify(&store, true);
+}
+
+fn verify(store: *const resources.Store, main: bool) !void {
+    const a = t.allocator;
     var models: usize = 0;
     var skins: usize = 0;
     var people: usize = 0;
@@ -72,6 +94,47 @@ test "every exported material and rig is complete, even when the current park ne
         }
         models += 1;
     }
-    try t.expect(skins >= 12 and people >= 18 and models >= 134);
-    std.debug.print("MODEL PACK {d} GLBs, {d} images, {d} dinosaurs and {d} people\n", .{ models, textures, skins, people });
+    try t.expect(models > 0 and textures > 0);
+    if (main) {
+        try t.expect(skins >= 12 and people >= 18 and models >= 134);
+        std.debug.print("MODEL PACK {d} GLBs, {d} images, {d} dinosaurs and {d} people\n", .{ models, textures, skins, people });
+    }
+}
+
+test "all embedded meshes and images decode and every furnished room can be assembled" {
+    const a = t.allocator;
+    var catalog = try Catalog.defaults(a);
+    defer catalog.deinit();
+    inline for (.{ "rooms", "camp", "outpost", "wildlife" }) |set| {
+        const bytes = @embedFile("data/" ++ set ++ ".dpz");
+        const len = std.mem.readInt(u32, bytes[0..4], .little);
+        var stream = std.Io.Reader.fixed(bytes[4..]);
+        var window: [std.compress.flate.max_window_len]u8 = undefined;
+        var deflate = std.compress.flate.Decompress.init(&stream, .zlib, &window);
+        const raw = try a.alloc(u8, len);
+        deflate.reader.readSliceAll(raw) catch |err| {
+            a.free(raw);
+            return err;
+        };
+        var store = try resources.Store.initOwned(a, raw);
+        defer store.deinit();
+        try verify(&store, false);
+        if (comptime std.mem.eql(u8, set, "rooms")) try checkFixtures(&store, catalog.data().buildings);
+        std.debug.print("EMBEDDED {s} {d} assets\n", .{ set, store.entries.len });
+    }
+}
+
+fn checkFixtures(store: *const resources.Store, lots: []const @import("data/building.zig").Building) !void {
+    var buf: [resources.max_name]u8 = undefined;
+    for (lots) |b| {
+        const layout = @import("data/rooms.zig").find(b.id) orelse continue;
+        _ = try store.get(try std.fmt.bufPrint(&buf, "art/room_{s}.glb", .{layout.key}), .model);
+        for (layout.fixtures) |piece| {
+            _ = try store.get(try std.fmt.bufPrint(&buf, "art/{s}.glb", .{piece.key}), .model);
+        }
+    }
+    for (std.enums.values(design.Style)) |style| {
+        if (style == .juniper) continue;
+        _ = try store.get(try std.fmt.bufPrint(&buf, "art/room_restaurant_{s}.glb", .{@tagName(style)}), .model);
+    }
 }
