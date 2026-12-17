@@ -62,6 +62,8 @@ tests/construction.sh --viewer
 
 Assembly takes one to ten game seconds. Each finished hatchery incubates two eggs at once, normally for 30 seconds each. **Hatch on map** and the original `hatch` action reserve a site at purchase. Select clear, dry ground inside an exhibit. The hatchery checks again when releasing the animal. Removing a fence or blocking the spot can cause a `hatch_failed` event. The first entrance requires a finished headquarters and a living dinosaur in an exhibit. It opens on completion if both conditions still hold. Put a path from the entrance to the front of each guest service. The inspector shows the access cell, gate connection, service, completion time and any egg.
 
+Choosing a terrain brush or building keeps your current view. Use **Ctrl + wheel** to zoom while editing.
+
 In the viewer choose a category at the bottom and select a building. The gold front turns to meet the path or road. **R** cycles through suitable turns. For a Food Stand or Restaurant use the kitchen buttons or wheel to change the design. **Ctrl + wheel** zooms. Confirm with right-click or **Enter**. For a viewing dome, place the entrance beside a path, then choose a new site or click a standing dome within 30 tiles to add just the entrance. Select a building to inspect or move it. **X** activates the bulldozer. Open **Park & Tickets** to close or reopen the gates. **Escape** backs out of the tool.
 
 The same actions work in scripts. Use absolute tick numbers and one action per request. Construction uses the minimum corner of the footprint. Rotation runs from 0 through 3 and turns the front from +Z through +X, −Z and −X.
@@ -283,7 +285,9 @@ On generated islands the trading day changes the sunlight from cool twilight thr
 
 ### Save and return
 
-Open **Menu → Game**. **Save** updates the active manual slot or creates one on first use. **Save as** lets you type a name or replace another manual save for this park. Duplicate names get numbers. **Load** lists your parks newest first. Loading, replacing and deleting a row require a second click. A quick save, automatic end-of-day save and optional save on exit each have a separate slot per park. Loading one normally remembers its manual slot. If it predates a changed manual save, it opens as a separate park. If another visit changes your manual save or the quick, daily or exit slot you are about to use, the game saves your progress as a separate park. Both visits stay available.
+Open **Menu → Game**. **Save** updates the active manual slot or creates one on first use. **Save as or overwrite...** lets you name a new save or choose **Overwrite** on an existing manual save, even one from a different park. Check the name, then choose **Confirm overwrite** or **Cancel**. The slot keeps its name. **Open... → Backups** holds the previous version until that slot is saved again. If you type an existing name, **New copy** keeps both saves and adds a number to the new one.
+
+**Open...** lists your parks newest first. Loading or deleting a row in the park requires a second click. A quick save, automatic end-of-day save and optional save on exit each have a separate slot per park. Loading one normally remembers its manual slot. If it predates a changed manual save, it opens as a separate park. If another visit changes your manual save or the quick, daily or exit slot you are about to use, the game saves your progress as a separate park. Both visits stay available.
 
 ```bash
 tools/view.sh island.save --save-on-exit
@@ -292,7 +296,7 @@ tools/view.sh --continue --save-on-exit
 
 Opening a standalone file starts a separate visit with a fresh park ID. `--continue` resumes the newest usable profile slot. `--save-on-exit` updates **Last visit** on normal exit. The original `--save NEW_FILE` still writes a new portable checkpoint. Only interactive play uses your profile. Automatic saving is configurable under **Interface**.
 
-Use **Load → Export** to make a portable `.save` copy under the profile's `exports/` folder. Import a trusted Zig checkpoint with **Import a save** or drop it into the Load window. This creates a new park without changing the original. The CLI accepts the exported file. **Backups** shows earlier versions. Opening one creates a separate park. Files in an unsupported format stay untouched.
+Use **Open... → Export** to make a portable `.save` copy under the profile's `exports/` folder. Import a trusted Zig checkpoint with **Import a save** or drop it into the Load window. This creates a new park without changing the original. The CLI accepts the exported file. **Backups** shows earlier versions. Opening one creates a separate park. Files in an unsupported format stay untouched.
 
 **Returning to an older build** · Keep a copy of the whole profile before switching versions. Older builds can skip saves made with newer animal routines. Use a separate profile and the last compatible save for the older build. Reopen your newer progress with the build that saved it.
 

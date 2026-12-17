@@ -23,5 +23,10 @@
     "src/game/wildlife/wild_water.zig",
     "src/game/openings/showcase.zig"
   ],
-  "risk": "simulation"
+  "risk": "simulation",
+  "next": "Complete the ReleaseSafe suite and verify the Linux and web packages",
+  "checkpoint": {
+    "revision": "8a45ef6b1e6377d2414ccd97c7c75ebfc440cf90",
+    "checks": "618 Debug tests, four Linux viewer checks, matched saves and events on both Showcase saves and two reserves, verified lobby and restaurant sequences"
+  }
 }
