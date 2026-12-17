@@ -2,9 +2,10 @@
 //! story decisions cross the simulation boundary. Camera jumps, tabs
 //! and confirmation live in the local viewer.
 const std = @import("std");
+const clay = @import("../ui/clay.zig");
+const Rect = clay.Rect;
 const park = @import("park");
 const hud = @import("../ui/hud/hud.zig");
-const font = @import("../ui/font.zig");
 const dev = @import("../ui/management/development.zig");
 const Body = @import("../ui/management/counsel.zig").Body;
 const Canvas = hud.Canvas;
@@ -58,14 +59,13 @@ fn f(n: anytype) f32 {
     return @floatFromInt(n);
 }
 fn width(c: Canvas) f32 {
-    return @min(576, @max(360, c.width - c.inset - 32));
+    return @min(636, @max(360, c.bounds().w - 32));
 }
-fn frame(c: Canvas, w: f32, h: f32, name: Text) !void {
-    try c.plate(16, 64, w, h);
-    try c.title(24, 79, name, 15, teal);
-    try c.button(w - 26, 72, 34, 30, "", .close, false);
-    const hot = c.ui.hits[c.ui.used - 1].rect.contains(c.ui.mouse[0], c.ui.mouse[1]);
-    try font.symbol(c.mesh, c.width, c.height, c.inset + w - 18, 78, 18, "ui_close", if (hot) paper else teal);
+fn frame(c: Canvas, w: f32, h: f32, name: Text) !Rect {
+    try dev.frame(c, name, w, h);
+    var sections: [2]Rect = undefined;
+    clay.column(.{ .x = 28, .y = 64, .w = w - 24, .h = h - 12 }, 4, &.{ 42, 0 }, &sections);
+    return sections[1];
 }
 
 fn entries(b: *Body, s: *const Sim) !void {
@@ -82,19 +82,19 @@ fn entries(b: *Body, s: *const Sim) !void {
         const minutes = 6 * 60 + e.tick % day * (16 * 60) / day;
         var buf: [256]u8 = undefined;
         const heading = try print(&buf, "Day {d}, {d:0>2}:{d:0>2}.  {s}", .{ 1 + e.tick / day, minutes / 60, minutes % 60, e.title() });
-        try b.paragraph(0, b.w, heading, 10, 22, teal);
+        try b.paragraph(0, b.w, heading, 12, 23, teal);
         var note: [512]u8 = undefined;
-        try b.paragraph(0, b.w, try st.caption(i, &note), 11, 22, ink);
+        try b.paragraph(0, b.w, try st.caption(i, &note), 13, 24, ink);
         b.y += 10;
     }
 }
 pub fn journal(c: Canvas, s: *const Sim) !void {
     const w = width(c);
-    var measure = Body{ .w = w - 32 };
+    var measure = Body{ .w = w - 40 };
     try entries(&measure, s);
-    const h = @min(490, @max(140, c.height - 130), measure.y + 54);
-    try frame(c, w, h, "Journal");
-    var b = try Body.scroll(c, 24, 108, w - 16, h - 52, measure.y);
+    const h = @min(540, @max(140, c.height - 130), measure.y + 60);
+    const r = try frame(c, w, h, "Journal");
+    var b = try Body.scroll(c, r.x, r.y, r.w, r.h, measure.y);
     try entries(&b, s);
 }
 
@@ -109,7 +109,7 @@ fn progressRow(b: *Body, m: pg.Measure) !void {
         const caption = if (m.raters_missing > 0) try print(&buf, "{d} more reviews", .{m.raters_missing}) else if (std.mem.eql(u8, m.unit, "stars")) try print(&buf, "{d:.1} of {d:.1} stars", .{ m.value, m.target }) else if (std.mem.eql(u8, m.unit, "profit")) try print(&buf, "${d:.0} of ${d:.0}", .{ m.value, m.target }) else try print(&buf, "{d:.0} of {d:.0} {s}", .{ m.value, m.target, m.unit });
         const length = @min(160, b.w * 0.32);
         try dev.progress(c, b.x + 38, b.y + 5, length, 8, m.value / m.target, ochre);
-        try b.label(48 + length, b.y, caption, 9, dim);
+        try b.label(48 + length, b.y, caption, 11, dim);
     }
     b.y += 18;
 }
@@ -122,8 +122,12 @@ fn objectiveRows(b: *Body, s: *const Sim, report: pg.Report) !void {
         const done = s.progress.done(goal);
         const tColor: u32 = if (done) jade else if (now) 0x6b4932 else ink;
         var row = Body{ .w = b.w };
-        const words = b.w - if (o.reward == 0) @as(f32, 44) else 132;
-        try row.paragraph(38, words, o.text, 10, 24, tColor);
+        var cells: [3]Rect = undefined;
+        const has_reward = o.reward != 0;
+        const count: usize = if (has_reward) 3 else 2;
+        clay.row(.{ .x = b.x, .y = b.y, .w = b.w - 6, .h = 26 }, 6, (&[_]f32{ 32, 0, 100 })[0..count], cells[0..count]);
+        const words = cells[1].w;
+        try row.paragraph(38, words, o.text, 12, 25, tColor);
         const m = report.measure(s, goal);
         if (now) try progressRow(&row, m);
         const height = row.y + 5;
@@ -142,13 +146,14 @@ fn objectiveRows(b: *Body, s: *const Sim, report: pg.Report) !void {
             }
             if (o.reward != 0) {
                 var money: [28]u8 = undefined;
-                try c.box(b.x + b.w - 90, mid - 12, 84, 24, 9, 0xa89b76);
-                try c.box(b.x + b.w - 89, mid - 11, 82, 22, 8, if (done) 0xb3c8a8 else 0xdad4b9);
-                try c.text(b.x + b.w - 83, mid - 5, hud.dollars(&money, o.reward), 9, teal);
+                const badge = cells[2];
+                try c.box(badge.x, mid - 12, badge.w, 24, 9, 0xa89b76);
+                try c.box(badge.x + 1, mid - 11, badge.w - 2, 22, 8, if (done) 0xb3c8a8 else 0xdad4b9);
+                try c.centered(badge.x + 2, mid - 5, badge.w - 4, hud.dollars(&money, o.reward), 11, teal);
             }
         }
         b.y += 3;
-        try b.paragraph(38, words, o.text, 10, 24, tColor);
+        try b.paragraph(38, words, o.text, 12, 25, tColor);
         if (now) try progressRow(b, m);
         b.y = y + height;
     }
@@ -274,7 +279,7 @@ fn flightAdvice(b: *Body, s: *const Sim) !void {
         try print(&buf, "The Chase needs a helicopter. Develop {s} in Engineering, then build a Helipad for {s}.", .{ data.tech[i].name, price })
     else
         try print(&buf, "Build a Helipad for {s} before The Chase. Arm the helicopter gun and aim at Moby.", .{price});
-    try b.paragraph(0, b.w, message, 10, 22, alert);
+    try b.paragraph(0, b.w, message, 12, 23, alert);
     if (project != null and !exists) {
         if (b.visible(b.y, 30)) try b.c.?.button(b.x, b.y, 146, 30, "Engineering", .engineering, false);
         b.y += 35;
@@ -304,7 +309,7 @@ fn questRows(b: *Body, c: Canvas, s: *const Sim) !void {
         var buf: [512]u8 = undefined;
         const message = try questText(s, q, c.ui.settings.dist_unit, &tmp);
         const text = try print(&buf, "[{s}]  {s}.  {s}", .{ if (done) @as(Text, "done") else "now", q.title(), message });
-        try b.paragraph(0, b.w, text, 10, 23, if (done) jade else 0x694327);
+        try b.paragraph(0, b.w, text, 12, 24, if (done) jade else 0x694327);
         if (!done) try marks(b, s, q);
         b.y += 7;
     }
@@ -313,12 +318,12 @@ fn questRows(b: *Body, c: Canvas, s: *const Sim) !void {
         const turn = st.stage == 7;
         const armed = c.ui.story_ui.until > s.time.tick;
         if (b.visible(b.y, 30)) {
-            var x: f32 = 0;
-            if (turn or !st.quests.has(.line)) {
-                x = b.w / 2 + 2;
-                try c.button(b.x, b.y, x - 4, 30, if (turn) "Turn back and search" else "Make peace", .{ .story = .{ .decide = .peace } }, false);
-            }
-            try c.button(b.x + x, b.y, b.w - x, 30, if (armed) "Click again to be sure" else if (st.flags.rachel) "Go on with The Chase" else "Hunt Moby", .{ .story_ui = if (armed) .confirm else .arm }, armed);
+            var options: [2]Rect = undefined;
+            const choice = turn or !st.quests.has(.line);
+            const start: usize = if (choice) 0 else 1;
+            clay.row(.{ .x = b.x, .y = b.y, .w = b.w, .h = 30 }, 6, (&[_]f32{ 0, 0 })[start..], options[start..]);
+            if (choice) try c.control(options[0], if (turn) "Turn back and search" else "Make peace", .{ .story = .{ .decide = .peace } }, false);
+            try c.control(options[1], if (armed) "Click again to be sure" else if (st.flags.rachel) "Go on with The Chase" else "Hunt Moby", .{ .story_ui = if (armed) .confirm else .arm }, armed);
         }
         b.y += 34;
         if (armed) try b.text(if (st.flags.rachel) "Continuing The Chase calls off the search for Rachel's son." else "Moby will return at dawn. You will need a helicopter.", alert);
@@ -329,19 +334,23 @@ pub fn goals(c: Canvas, s: *const Sim) !void {
     const w = width(c);
     const story_tab = c.ui.story_ui.tab == .story;
     const report = pg.Report.collect(s);
-    var measure = Body{ .w = w - 32 };
+    var measure = Body{ .w = w - 40 };
     if (story_tab) try questRows(&measure, c, s) else try objectiveRows(&measure, s, report);
-    const h = @min(490, @max(182, c.height - 130), measure.y + 86);
-    try frame(c, w, h, "Objectives");
+    const h = @min(540, @max(182, c.height - 130), measure.y + 101);
+    const r = try frame(c, w, h, "Objectives");
+    var parts: [2]Rect = undefined;
+    clay.column(r, 8, &.{ 33, 0 }, &parts);
     var open: usize = 0;
     for (s.story.quests.items()) |q| if (!s.story.quests.done(q)) {
         open += 1;
     };
     var buf: [32]u8 = undefined;
     const tab: Text = if (open == 0) "Story" else try print(&buf, "Story ({d})", .{open});
-    try c.button(24, 106, 116, 30, "Park objectives", .{ .story_ui = .{ .tab = false } }, !story_tab);
-    try c.button(144, 106, if (open == 0) 52 else 80, 30, tab, .{ .story_ui = .{ .tab = true } }, story_tab);
-    var b = try Body.scroll(c, 24, 140, w - 16, h - 84, measure.y);
+    var tabs: [2]Rect = undefined;
+    clay.row(parts[0], 6, &.{ 144, 112 }, &tabs);
+    try c.control(tabs[0], "Park objectives", .{ .story_ui = .{ .tab = false } }, !story_tab);
+    try c.control(tabs[1], tab, .{ .story_ui = .{ .tab = true } }, story_tab);
+    var b = try Body.scroll(c, parts[1].x, parts[1].y, parts[1].w, parts[1].h, measure.y);
     if (story_tab) try questRows(&b, c, s) else try objectiveRows(&b, s, report);
 }
 
@@ -349,10 +358,10 @@ fn replyRows(b: *Body, s: *const Sim, line: cast.Line) !void {
     const talk = s.story.talk.?;
     const person = cast.get(talk.person).?;
     var quote: [2050]u8 = undefined;
-    try b.paragraph(0, b.w, try print(&quote, "\"{s}\"", .{line.text}), 11, 22, ink);
+    try b.paragraph(0, b.w, try print(&quote, "\"{s}\"", .{line.text}), 14, 24, ink);
     if (line.kind == .hello or line.kind == .again or line.kind == .told or line.kind == .greet) {
         var buf: [512]u8 = undefined;
-        try b.paragraph(0, b.w, try tale.fact(s, &buf), 10, 20, dim);
+        try b.paragraph(0, b.w, try tale.fact(s, &buf), 12, 22, dim);
     }
     b.y += 6;
     const choices = tale.choices(s);
@@ -364,31 +373,35 @@ fn replyRows(b: *Body, s: *const Sim, line: cast.Line) !void {
         var buf: [432]u8 = undefined;
         const msg = try print(&buf, "{d}.  {s}", .{ index + 1, if (bye) @as(Text, "Goodbye") else person.rows[node].ask });
         var row = Body{ .w = b.w };
-        try row.paragraph(8, b.w - 16, msg, 11, 21, ink);
-        const height = row.y + 8;
+        try row.paragraph(8, b.w - 16, msg, 13, 23, ink);
+        const height = row.y + 10;
         const on = b.visible(b.y, height) and b.c.?.area(b.x, b.y, b.w, height, action);
-        if (on) try b.c.?.box(b.x, b.y, b.w, height, 5, teal);
-        b.y += 4;
-        try b.paragraph(8, b.w - 16, msg, 11, 21, if (on) paper else if (bye or before) dim else ink);
+        if (b.visible(b.y, height)) try b.c.?.box(b.x, b.y, b.w, height, 5, if (on) teal else faint);
         b.y += 5;
+        try b.paragraph(8, b.w - 16, msg, 13, 23, if (on) paper else if (bye or before) dim else ink);
+        b.y += 9;
     }
 }
 pub fn dialog(c: Canvas, s: *const Sim) !void {
     const line = tale.current(s) orelse return;
     const talk = s.story.talk.?;
-    const w = @min(596, @max(280, c.width - 24));
+    const w = @min(632, @max(280, c.bounds().w - 24));
     var measure = Body{ .w = w - 48 };
     try replyRows(&measure, s, line);
-    const h = @min(@max(190, c.height - 144), measure.y + 56);
-    const x = (c.width - w) / 2;
-    const y = c.height - h - 74;
+    const h = @min(@max(190, c.height - 144), measure.y + 66);
+    const panel = clay.anchor(.{ .w = c.bounds().w, .h = c.height - 74 }, w, h, .center, .end);
+    var sections: [2]Rect = undefined;
+    clay.column(panel.inset(16, 14), 10, &.{ 24, 0 }, &sections);
+    var header: [2]Rect = undefined;
+    clay.row(sections[0], 10, &.{ 0, 132 }, &header);
     const count = s.story.memory.progress(talk.person);
     var buf: [64]u8 = undefined;
     const progress: Text = if (count[0] == count[1]) "Story told" else try print(&buf, "Story {d} of {d}", .{ count[0], count[1] });
-    try c.plate(x, y, w, h);
-    try c.title(x + 16, y + 15, tale.speaker(s, talk.lot) orelse line.name, 14, teal);
-    try c.text(x + w - 16 - font.measure(progress, 10, .sans), y + 17, progress, 10, dim);
-    var body = try Body.scroll(c, x + 16, y + 42, w - 32, h - 52, measure.y);
+    try c.plate(panel.x, panel.y, panel.w, panel.h);
+    try c.title(header[0].x, header[0].y + 3, tale.speaker(s, talk.lot) orelse line.name, 17, teal);
+    try c.centered(header[1].x, header[1].y + 6, header[1].w, progress, 12, dim);
+    const r = sections[1];
+    var body = try Body.scroll(c, r.x, r.y, r.w, r.h, measure.y);
     try replyRows(&body, s, line);
 }
 
@@ -437,27 +450,30 @@ pub fn encounter(c: Canvas, s: *const Sim) !void {
         .dying => "Moby has fallen. The park is safe for now.",
         else => return,
     };
-    const wide = @min(c.width - 24, 436);
-    const x = (c.width - wide) / 2;
-    const y: f32 = 62;
-    const left = x + 8;
-    const w = wide - 16;
-    try c.box(x, y, wide, 79, 8, 0x221e19);
-    const room = w - if (m.mode == .rage) @as(f32, 90) else 6;
-    try c.text(left + 3, y + 9, nearest, @min(13, 13 * room / @max(1, font.measure(nearest, 13, .sans))), paper);
-    var time: [32]u8 = undefined;
+    const panel = clay.anchor(c.bounds().inset(12, 68), @min(c.width - 24, 490), 86, .center, .start);
+    try c.box(panel.x, panel.y, panel.w, panel.h, 8, 0x221e19);
+    var parts: [3]Rect = undefined;
+    clay.column(panel.inset(12, 10), 6, &.{ 18, 16, 0 }, &parts);
+    var header: [2]Rect = undefined;
+    const count: usize = if (m.mode == .rage) 2 else 1;
+    clay.row(parts[0], 8, (&[_]f32{ 0, 90 })[0..count], header[0..count]);
+    try dev.line(c, header[0].x, header[0].y + 1, header[0].w, nearest, 14, paper);
     if (m.mode == .rage) {
+        var time: [32]u8 = undefined;
         const clock = try print(&time, "{d}:{d:0>2} left", .{ secs / 60, secs % 60 });
-        try c.text(left + w - font.measure(clock, 12, .sans) - 3, y + 10, clock, 12, 0xffde90);
+        try c.centered(header[1].x, header[1].y + 2, header[1].w, clock, 13, 0xffde90);
     }
-    try c.rect(left, y + 29, w, 16, 0x42120f);
+    const left = parts[1].x;
+    const w = parts[1].w;
+    const y = parts[1].y;
+    try c.rect(left, y, w, 16, 0x42120f);
     const fraction: f32 = @floatCast(m.health / @import("../game/missions/moby.zig").max_health);
     const lit = gun.last == .giant and gun.marked > s.time.tick;
-    if (lit and fraction < 1) try c.rect(left, y + 29, @min(w, w * fraction + 4), 16, 0xeacc8f);
+    if (lit and fraction < 1) try c.rect(left, y, @min(w, w * fraction + 4), 16, 0xeacc8f);
     if (fraction > 0) {
-        try c.rect(left, y + 29, w * fraction, 16, if (lit) 0xf75b38 else 0xc22d1b);
-        try c.rect(left, y + 29, w * fraction, 5, if (lit) 0xff9568 else 0xde5642);
+        try c.rect(left, y, w * fraction, 16, if (lit) 0xf75b38 else 0xc22d1b);
+        try c.rect(left, y, w * fraction, 5, if (lit) 0xff9568 else 0xde5642);
     }
-    if (m.floor() > 0) try c.rect(left + w * @as(f32, @floatCast(m.floor() / @import("../game/missions/moby.zig").max_health)) - 1, y + 27, 2, 20, paper);
-    try c.centered(left, y + 55, w, detail, @min(12, 12 * w / @max(1, font.measure(detail, 12, .sans))), paper);
+    if (m.floor() > 0) try c.rect(left + w * @as(f32, @floatCast(m.floor() / @import("../game/missions/moby.zig").max_health)) - 1, y - 2, 2, 20, paper);
+    try c.centered(parts[2].x, parts[2].y + 3, parts[2].w, detail, 12, paper);
 }

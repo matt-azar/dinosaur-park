@@ -1,6 +1,7 @@
 //! Structured guest reviews. A fresh departure changes the rating and
 //! histogram immediately. Only a staffed survey updates the analysis.
 const std = @import("std");
+const clay = @import("../clay.zig");
 const hud = @import("../hud/hud.zig");
 const Canvas = hud.Canvas;
 const Body = @import("counsel.zig").Body;
@@ -38,8 +39,7 @@ pub fn heading(b: *Body, msg: Text) !void {
     if (live(b)) {
         b.y += 7;
         if (b.visible(b.y, 22)) {
-            var buf: [256]u8 = undefined;
-            try dev.line(b.c.?, b.x, b.y + 5, b.w, std.ascii.upperString(&buf, msg), 8, teal);
+            try dev.line(b.c.?, b.x, b.y + 5, b.w, msg, 11, teal);
         }
         b.y += 22;
         return;
@@ -72,10 +72,11 @@ pub fn bar(b: *Body, msg: Text, split: f32, value: f64, caption: Text, rgb: u32)
             const first = dev.wrap(c, &words, split - 7, 10);
             try dev.line(c, b.x, y + 6, split - 7, first, 10, ink);
             if (words.len > 0) try dev.line(c, b.x, y + 25, split - 7, words, 10, ink);
-            const w = b.w - split - 48;
-            try c.rect(b.x + split, y + (h - 12) / 2, w, 12, 0xd3c5a3);
-            if (value > 0) try c.rect(b.x + split, y + (h - 12) / 2, w * @as(f32, @floatCast(@min(1, value))), 12, rgb);
-            try dev.line(c, b.x + b.w - @min(45, c.bodyWidth(caption, 9)), y + (h - 9) / 2, 45, caption, 9, if (rgb == red) red else dev.dim);
+            var cells: [3]clay.Rect = undefined;
+            clay.row(.{ .x = b.x, .y = y, .w = b.w, .h = h }, 7, &.{ split - 7, 0, 44 }, &cells);
+            const track = clay.anchor(cells[1], cells[1].w, 11, .start, .center);
+            try dev.progress(c, track.x, track.y, track.w, track.h, value, rgb);
+            try dev.line(c, cells[2].x + @max(0, cells[2].w - c.bodyWidth(caption, 10)), y + (h - 10) / 2, cells[2].w, caption, 10, if (rgb == red) red else dev.dim);
         }
         b.y += h;
         return;
@@ -109,9 +110,9 @@ fn hist(b: *Body, summary: *const report.Summary, rating: f64) !void {
     if (live(b)) {
         if (b.visible(b.y, 45)) {
             const c = b.c.?;
-            try c.text(b.x, b.y + 10, try print(&buf, "{d:.1}", .{stars}), 20, teal);
+            try c.text(b.x, b.y + 10, try print(&buf, "{d:.1}", .{stars}), 20, color(rating));
             for (0..5) |i| try star(c, b.x + 58 + f(i) * 19, b.y + 9, if (f(i) < @round(stars)) ochre else sand);
-            try dev.line(c, b.x + 49, b.y + 25, b.w - 49, try print(&buf, "Park rating: the stars the last {d} guests to leave would give.", .{@min(50, summary.count)}), 9, dev.dim);
+            try dev.line(c, b.x + 49, b.y + 25, b.w - 49, try print(&buf, "Based on the last {d} guests to leave.", .{@min(50, summary.count)}), 9, dev.dim);
         }
         b.y += 45;
         const max = std.mem.max(u32, &summary.stars);
@@ -258,8 +259,8 @@ pub fn draw(c: Canvas, s: *const Sim) !void {
     const frame = @import("guests.zig").frame;
     const rating = reviews.rating() orelse {
         try frame(c, 16, 64, width, 110, "Guest Feedback");
-        try c.text(24, 111, "No guests have left yet. Their opinions will appear here.", 10, dim);
-        if (c.window != null and s.visits.count() > 0) {
+        try dev.line(c, 24, 111, width - 17, "Ratings appear after the first guests leave.", 11, dim);
+        if (s.visits.count() > 0) {
             try c.button(24, 136, 106, 30, "Guest list", .{ .key = 'g' }, false);
             try c.button(136, 136, 148, 30, "Unmet needs map", .{ .map_control = .{ .choose = .needs } }, false);
         }
@@ -268,7 +269,7 @@ pub fn draw(c: Canvas, s: *const Sim) !void {
     const summary = reviews.summary();
     var size = Body{ .c = if (c.window == null) c else null, .w = width - 32 };
     try analysis(&size, s, &summary, rating);
-    const height = @min(490, @max(166, c.height - 132), size.y + 54);
+    const height = @min(620, @max(166, c.height - 132), size.y + 54);
     try frame(c, 16, 64, width, height, "Guest Feedback");
     const top: f32 = if (c.window == null) 106 else 108;
     var b = try Body.scroll(c, 24, top, width - 16, height + 56 - top, size.y);

@@ -1,6 +1,7 @@
 //! The fence section and exhibit breakdown in Hud._fill_fence, including
 //! the two separate upgrade choices on a shared divider.
 const std = @import("std");
+const clay = @import("../clay.zig");
 const park = @import("park");
 const fences = @import("../../game/visitors/visitor_fence.zig");
 const exhibits = @import("../../game/visitors/exhibits.zig");
@@ -70,7 +71,7 @@ fn note(b: *Body, text: Text, color: u32) !void {
 fn button(b: *Body, label: Text, action: hud.Action, enabled: bool) !void {
     if (b.visible(b.y, 30)) {
         const c = b.c.?;
-        const width = if (live(b)) @min(b.w, c.bodyWidth(label, 10) + 18) else b.w;
+        const width = b.w;
         if (enabled) try c.button(b.x, b.y, width, 30, label, action, false) else if (live(b)) {
             try dev.disabled(c, b.x, b.y, width, label, "There isn't enough cash for this upgrade.");
         } else {
@@ -233,10 +234,12 @@ fn meter(b: *Body, label: Text, value: f64, tip: Text) !void {
     if (!b.visible(b.y, 24)) return;
     const c = b.c.?;
     const fraction: f32 = @floatCast(std.math.clamp(value, 0, 1));
-    const width = b.w - 100;
-    try dev.line(c, b.x, b.y + 6, 96, label, 10, ink);
-    try c.box(b.x + 100, b.y + 6, width, 12, 3, 0xd3c4a2);
-    if (fraction > 0) try c.box(b.x + 100, b.y + 6, width * fraction, 12, @min(3, width * fraction / 2), @import("../hud/readout.zig").needColor(fraction));
+    var cols: [2]clay.Rect = undefined;
+    clay.row(.{ .x = b.x, .y = b.y + 6, .w = b.w, .h = 12 }, 6, &.{ @min(120, b.w * 0.40), 0 }, &cols);
+    try dev.line(c, cols[0].x, cols[0].y, cols[0].w, label, 10, ink);
+    const track = cols[1];
+    try c.box(track.x, track.y, track.w, track.h, 4, 0xd3c4a2);
+    if (fraction > 0) try c.box(track.x, track.y, track.w * fraction, track.h, @min(4, track.w * fraction / 2), @import("../hud/readout.zig").needColor(fraction));
     if (c.area(b.x, b.y, b.w, 24, .block)) dev.hint(c, tip);
 }
 
@@ -360,8 +363,8 @@ pub fn draw(c: hud.Canvas, s: *Sim) !void {
     };
     if (c.window == null) {
         const width = @min(336, c.width - 32);
-        const x = c.width - width - 10;
-        const maxHeight = @min(490, @import("../hud/overlay.zig").inspectorHeight(c));
+        const x = clay.anchor(.{ .w = c.width - 10, .h = c.height }, width, 1, .end, .start).x;
+        const maxHeight = @min(570, @import("../hud/overlay.zig").inspectorHeight(c));
         var measure = Body{ .c = c, .w = width - 16 };
         try content(&measure, s, pic, part, animals);
         if (measure.y + 50 > maxHeight) {

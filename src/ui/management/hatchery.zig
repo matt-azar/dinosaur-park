@@ -1,6 +1,7 @@
 //! Hatchery at the top, living animals below. Orders stay bound to the
 //! original species or generation even if the roster changes under the mouse.
 const std = @import("std");
+const clay = @import("../clay.zig");
 const park = @import("park");
 const Simulation = @import("../../game/simulation/simulation.zig").Simulation;
 const dev = @import("development.zig");
@@ -372,6 +373,7 @@ fn roster(c: Canvas, s: *const Simulation) !void {
     }
     var buf: [320]u8 = undefined;
     const shift = 642 - sheet.w;
+    const bars = healthColumns(0, shift);
     for (groups.items) |*group| {
         if (sheet.take(23)) |y| {
             const title = group.name[0..group.len];
@@ -380,7 +382,7 @@ fn roster(c: Canvas, s: *const Simulation) !void {
         }
         if (sheet.take(19)) |y| {
             try c.text(33, y + 5, "ANIMAL", 8, teal);
-            for ([_]Text{ "HEALTH", "FOOD", "WATER", "MOOD" }, 0..) |key, i| try c.centered(183 + 56 * f(i) - shift, y + 5, 50, key, 8, teal);
+            for ([_]Text{ "HEALTH", "FOOD", "WATER", "MOOD" }, 0..) |key, i| try c.centered(bars[i].x, y + 5, bars[i].w, key, 9, teal);
             try c.text(407 - shift, y + 5, "DOING", 8, teal);
         }
         for (group.rows, 0..) |row, j| {
@@ -395,7 +397,10 @@ fn roster(c: Canvas, s: *const Simulation) !void {
 fn hatchRows(c: Canvas, s: *const Simulation, sheet: *dev.Sheet, available: []const u8, counts: []const usize, incubating: usize) !void {
     const data = s.catalog.?.data();
     var buf: [128]u8 = undefined;
-    const shift = 642 - sheet.w;
+    // Resolve once per table. A long species name gets the free space
+    // and the amounts stay aligned as the scroll thumb appears.
+    var cells: [6]clay.Rect = undefined;
+    clay.row(.{ .x = 30, .w = sheet.w - 13, .h = 30 }, 6, &.{ 0, 92, 40, 132, 104, 124 }, &cells);
     if (sheet.take(22)) |y| try c.text(24, y + 5, "HATCHERY", 8, teal);
     if (sheet.take(19)) |y| {
         if (available.len == 0) {
@@ -403,8 +408,8 @@ fn hatchRows(c: Canvas, s: *const Simulation, sheet: *dev.Sheet, available: []co
             try c.text(24, y + 5, "No species can be hatched yet. Paleontology shows how far each genome has come.", 10, dev.dim);
         } else {
             try c.text(33, y + 5, "SPECIES", 8, teal);
-            try c.text(143 - shift, y + 5, "DIET", 8, teal);
-            try c.centered(241 - shift, y + 5, 40, "HERE", 8, teal);
+            try c.text(cells[1].x, y + 5, "DIET", 8, teal);
+            try c.centered(cells[2].x, y + 5, 40, "HERE", 8, teal);
         }
     }
     for (available, 0..) |i, j| {
@@ -412,15 +417,15 @@ fn hatchRows(c: Canvas, s: *const Simulation, sheet: *dev.Sheet, available: []co
         const sp = data.species[i];
         const ready = s.buildings.waiting[i];
         if (j % 2 == 0) try c.shade(24, y, sheet.w, 34, 4, ink, 0.05);
-        const hot = c.area(24, y, 115 - shift, 34, .{ .dev = .{ .select = i } });
-        try dev.line(c, 36, y + 12, 102 - shift, sp.name, 10, if (hot) teal else ink);
-        try dev.chip(c, 143 - shift, y + 5, 92, @tagName(sp.diet), if (sp.diet == .carnivore) dev.red else teal);
-        try c.centered(241 - shift, y + 12, 40, try print(&buf, "{d}", .{counts[i]}), 10, dev.dim);
-        try hatch(c, s, i, 287 - shift, y + 2, 132, true);
+        const hot = c.area(cells[0].x, y, cells[0].w, 34, .{ .dev = .{ .select = i } });
+        try dev.line(c, cells[0].x + 4, y + 11, cells[0].w - 6, sp.name, 10, if (hot) teal else ink);
+        try dev.chip(c, cells[1].x, y + 5, 92, @tagName(sp.diet), if (sp.diet == .carnivore) dev.red else teal);
+        try c.centered(cells[2].x, y + 12, 40, try print(&buf, "{d}", .{counts[i]}), 10, dev.dim);
+        try hatch(c, s, i, cells[3].x, y + 2, cells[3].w, true);
         if (ready == 0) continue;
         const target = dev.Sale{ .baby = i };
-        if (!confirming(c, target)) try c.button(425 - shift, y + 2, 104, 30, try print(&buf, "Release ({d})", .{ready}), .{ .dev = .{ .place = i } }, true);
-        try sell(c, target, economy.salePrice(data, sp.cost), 535 - shift, y + 2, 124);
+        if (!confirming(c, target)) try c.button(cells[4].x, y + 2, cells[4].w, 30, try print(&buf, "Release ({d})", .{ready}), .{ .dev = .{ .place = i } }, true);
+        try sell(c, target, economy.salePrice(data, sp.cost), cells[5].x, y + 2, cells[5].w);
     }
     if (incubating > 0) {
         if (sheet.take(24)) |y| try c.text(24, y + 7, "INCUBATING", 8, teal);
@@ -468,6 +473,12 @@ fn sell(c: Canvas, target: dev.Sale, price: u64, x: f32, y: f32, w: f32) !void {
     try c.button(x - expand, y, w + expand, 30, text, .{ .dev = .{ .sell = target } }, sure);
 }
 
+fn healthColumns(y: f32, shift: f32) [4]clay.Rect {
+    var bars: [4]clay.Rect = undefined;
+    clay.row(.{ .x = 183 - shift, .y = y, .w = 218, .h = 8 }, 6, &.{ 0, 0, 0, 0 }, &bars);
+    return bars;
+}
+
 fn animalRow(c: Canvas, s: *const Simulation, i: usize, y: f32, shift: f32) !void {
     const herd = &s.population.?.herd;
     const d = herd.kernel.dinoRow(i);
@@ -486,7 +497,7 @@ fn animalRow(c: Canvas, s: *const Simulation, i: usize, y: f32, shift: f32) !voi
     const name = if (bio.label().len > 0) bio.label() else try print(&name_buf, "{s} #{d:.0}", .{ s.catalog.?.data().species[bio.species].name, d.number });
     try dev.line(c, 36, y + 12, 141 - shift, if (!dead and d.growth < 1) try print(&buf, "{s}  (young)", .{name}) else name, 10, color);
     if (dead) return c.text(407 - shift, y + 12, "Dead", 10, dev.dim);
-    for ([_]f64{ d.health, 1 - d.hunger, 1 - d.thirst, bio.comfort }, 0..) |v, j| try dev.progress(c, 183 - shift + 56 * f(j), y + 13, 50, 8, v, if (v < 0.25) dev.red else if (j == 0) 0x3f7f6d else 0x2f685f);
+    for ([_]f64{ d.health, 1 - d.hunger, 1 - d.thirst, bio.comfort }, healthColumns(y + 13, shift), 0..) |v, bar, j| try dev.progress(c, bar.x, bar.y, bar.w, bar.h, v, if (v < 0.25) dev.red else if (j == 0) 0x3f7f6d else 0x2f685f);
     if (!confirm) try dev.line(c, 407 - shift, y + 12, 116, if (hot and problem != null) problem.? else activity(d), 10, dev.dim);
     if (s.isReserve()) return dev.line(c, 529 - shift, y + 12, 128, try print(&buf, "Group of {d}   •   {d} kills", .{ bio.group_size, bio.kills }), 10, teal);
     if (!confirm) {

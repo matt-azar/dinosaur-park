@@ -1,6 +1,7 @@
 //! Guest inspection uses live generation-checked party members. Survey
 //! windows use the Guest Services Office's last published report.
 const std = @import("std");
+const clay = @import("../clay.zig");
 const park = @import("park");
 const hud = @import("../hud/hud.zig");
 const visits = @import("../../presentation/visits.zig");
@@ -57,12 +58,17 @@ fn f(n: anytype) f32 {
 }
 pub fn frame(c: Canvas, x: f32, y: f32, w: f32, h: f32, name: Text) !void {
     try c.plate(x, y, w, h);
-    // Leave room for Close on the compact guest and employee cards.
-    const width = @import("../font.zig").measure(name, 15, if (c.window != null) .sans else if (c.ui.at_desk) .serif else .heading);
-    try c.title(x + 8, y + 15, name, 15 * @min(1, (w - 60) / @max(1, width)), teal);
-    try c.button(x + w - 42, y + 8, 34, 30, "", .close, false);
+    var head: [2]clay.Rect = undefined;
+    clay.row(.{ .x = x + 8, .y = y + 8, .w = w - 16, .h = 30 }, 8, &.{ 0, 34 }, &head);
+    const font = @import("../font.zig");
+    const width = font.measure(name, 16, if (c.window != null) .sans else if (c.ui.at_desk) .serif else .heading);
+    const cap = 16 * @min(1, head[0].w / @max(1, width));
+    try c.title(head[0].x + 2, head[0].y + (head[0].h - cap) / 2, name, cap, teal);
+    try c.control(head[1], "", .close, false);
     const hot = c.ui.hits[c.ui.used - 1].rect.contains(c.ui.mouse[0], c.ui.mouse[1]);
-    try @import("../font.zig").symbol(c.mesh, c.width, c.height, c.inset + x + w - 34, y + 14, 18, "ui_close", if (hot) paper else teal);
+    const pressed = hot and c.ui.pressed != null and c.ui.pressed.? == .close;
+    const glyph = clay.anchor(head[1], 18, 18, .center, .center);
+    try font.symbol(c.mesh, c.width, c.height, c.inset + glyph.x, glyph.y, glyph.w, "ui_close", if (pressed) paper else if (hot) teal else ink);
 }
 
 const labels = @import("guests_labels.zig");
@@ -281,16 +287,19 @@ pub fn draw(c: Canvas, s: *Sim, r: visits.Report) !void {
     const h = @min(534, @max(225, c.height - 106), measure.y + 127);
     var name: [112]u8 = undefined;
     try frame(c, x, y, w, h, try labels.name(s, o.party, o.person).full(&name));
-    const step = (w - 16) / 3;
-    const left = x + 10;
-    try c.button(left, y + 42, step - 4, 30, "Guest", .{ .guests = .guest }, !thoughts);
-    try c.button(left + step, y + 42, step - 4, 30, "Star rating", .{ .guests = .thoughts }, thoughts);
-    try c.button(left + 2 * step, y + 42, step - 4, 30, "All guests", .{ .guests = .list }, false);
-    var b = try Body.scroll(c, left, y + 80, w - 20, h - 127, measure.y);
+    var rows: [3]clay.Rect = undefined;
+    clay.column(.{ .x = x + 10, .y = y + 42, .w = w - 20, .h = h - 51 }, 8, &.{ 30, 0, 30 }, &rows);
+    var slots: [3]clay.Rect = undefined;
+    clay.row(rows[0], 4, &.{ 0, 0, 0 }, &slots);
+    try c.control(slots[0], "Guest", .{ .guests = .guest }, !thoughts);
+    try c.control(slots[1], "Star rating", .{ .guests = .thoughts }, thoughts);
+    try c.control(slots[2], "All guests", .{ .guests = .list }, false);
+    var b = try Body.scroll(c, rows[1].x, rows[1].y, rows[1].w, rows[1].h, measure.y);
     try body(&b, s, o, thoughts);
-    try c.button(left, y + h - 39, step - 4, 30, "Previous party", .previous, false);
-    try c.button(left + step, y + h - 39, step - 4, 30, "Next party", .next, false);
-    try c.button(left + 2 * step, y + h - 39, step - 4, 30, "Next guest", .member, false);
+    clay.row(rows[2], 4, &.{ 0, 0, 0 }, &slots);
+    try c.control(slots[0], "Previous party", .previous, false);
+    try c.control(slots[1], "Next party", .next, false);
+    try c.control(slots[2], "Next guest", .member, false);
 }
 
 fn inspectGuest(c: Canvas, s: *Sim, o: Selection) !void {
@@ -302,7 +311,7 @@ fn inspectGuest(c: Canvas, s: *Sim, o: Selection) !void {
     const x = (if (beside) map.left else c.width) - w - 10 - c.inset;
     var measure = Body{ .c = c, .w = w - 16 };
     try inspectorBody(&measure, s, o, thoughts);
-    const maxH = @min(490, if (beside) c.height - 134 else overlay.inspectorHeight(c));
+    const maxH = @min(570, if (beside) c.height - 134 else overlay.inspectorHeight(c));
     if (measure.y + 50 > maxH) {
         measure.y = 0;
         measure.w -= 16;
@@ -338,18 +347,19 @@ fn inspectorBody(b: *Body, s: *Sim, o: Selection, thoughts: bool) !void {
     }
     b.y += 26;
     if (b.visible(b.y, 44)) {
-        const step = (b.w + 4) / 4;
+        const slots = inspection.chips(b, 4);
+        var amount: [28]u8 = undefined;
         const stars = o.opinion.rating * 5;
-        const active = c.area(b.x, b.y, step - 4, 42, .{ .guests = .thoughts });
+        const active = c.area(slots[0].x, b.y, slots[0].w, 42, .{ .guests = .thoughts });
         if (active) dev.hint(c, "See how this guest rated the park.");
-        try inspection.chip(b, 0, 4, "Stars", try print(&buf, "{d:.1}", .{stars}), review.color(o.opinion.rating));
-        if (active) try c.shade(b.x, b.y, step - 4, 42, 4, teal, 0.09);
-        try inspection.chip(b, 1, 4, "Cash", try print(&buf, "${d}", .{p.purse}), ink);
-        if (c.area(b.x + step, b.y, step - 4, 42, .block)) dev.hint(c, try print(&buf, "${d} left of ${d} brought.", .{ p.purse, p.budget }));
-        try inspection.chip(b, 2, 4, "Spent", try print(&buf, "${d}", .{@as(i64, m.ticket) + m.spent}), ink);
-        if (c.area(b.x + step * 2, b.y, step - 4, 42, .block)) dev.hint(c, try print(&buf, "${d} at the gate and ${d} in the park.", .{ m.ticket, m.spent }));
-        try inspection.chip(b, 3, 4, "Leaves in", try duration(s, p, &buf), ink);
-        if (c.area(b.x + step * 3, b.y, step - 4, 42, .block)) dev.hint(c, if (p.lodging != 0) "Booked at the resort." else "When this guest plans to head home.");
+        try inspection.chipAt(c, slots[0], "Stars", try print(&buf, "{d:.1}", .{stars}), review.color(o.opinion.rating));
+        if (active) try c.shade(slots[0].x, b.y, slots[0].w, 42, 4, teal, 0.09);
+        try inspection.chipAt(c, slots[1], "Cash", hud.dollars(&amount, p.purse), ink);
+        if (c.area(slots[1].x, b.y, slots[1].w, 42, .block)) dev.hint(c, try print(&buf, "${d} left of ${d} brought.", .{ p.purse, p.budget }));
+        try inspection.chipAt(c, slots[2], "Spent", hud.dollars(&amount, @as(i64, m.ticket) + m.spent), ink);
+        if (c.area(slots[2].x, b.y, slots[2].w, 42, .block)) dev.hint(c, try print(&buf, "${d} at the gate and ${d} in the park.", .{ m.ticket, m.spent }));
+        try inspection.chipAt(c, slots[3], "Leaves in", try duration(s, p, &buf), ink);
+        if (c.area(slots[3].x, b.y, slots[3].w, 42, .block)) dev.hint(c, if (p.lodging != 0) "Booked at the resort." else "When this guest plans to head home.");
     }
     b.y += 46;
     if (b.visible(b.y, 26)) {
@@ -361,14 +371,15 @@ fn inspectorBody(b: *Body, s: *Sim, o: Selection, thoughts: bool) !void {
     const g = o.readout;
     const tags = [_]Text{ "Happiness", "Excitement", "Fed", "Hydrated", "Energy", "Comfort" };
     const levels = [_]f64{ o.opinion.rating, m.mood.excitement, 1 - g.hunger, 1 - g.thirst, g.energy, 1 - g.bladder };
-    const col = (b.w - 4) / 2;
+    var cols: [2]clay.Rect = undefined;
+    clay.row(.{ .x = b.x, .y = b.y, .w = b.w, .h = 25 }, 8, &.{ 0, 0 }, &cols);
     for (tags, levels, 0..) |tag, v, i| {
         const y = b.y + f(i / 2) * 29;
         if (!b.visible(y, 25)) continue;
-        const x = b.x + f(i % 2) * (col + 4);
+        const col = cols[i % 2];
         const value = std.math.clamp(v, 0, 1);
         const amount = try print(&buf, "{d:.0}%", .{@round(value * 100)});
-        try inspection.meter(c, x, y, col, tag, amount, value);
+        try inspection.meter(c, col.x, y, col.w, tag, amount, value);
     }
     b.y += 87;
     if (p.size > 1) {
@@ -408,11 +419,11 @@ fn inspectorBody(b: *Body, s: *Sim, o: Selection, thoughts: bool) !void {
     for (std.enums.values(mood.Thought)) |key| {
         if (key == .welcome or (o.opinion.parts.reasons & mood.flag(key) == 0 and key != o.opinion.primary)) continue;
         if (first) {
-            if (b.visible(b.y, 22)) try c.text(b.x, b.y + 6, "THINKING", 8, teal);
+            if (b.visible(b.y, 22)) try c.text(b.x, b.y + 6, "Thoughts", 11, teal);
             b.y += 22;
             first = false;
         }
         const msg = labels.remark(key);
-        try dev.bodyText(b, try print(&buf, "\"{s}\"", .{msg.text}), 9, 22, if (msg.good) jade else alert);
+        try dev.bodyText(b, try print(&buf, "\"{s}\"", .{msg.text}), 10, 23, if (msg.good) jade else alert);
     }
 }

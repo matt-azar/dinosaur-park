@@ -607,7 +607,7 @@ fn total(c: Canvas, x: f32, y: f32, name: []const u8, count: u64) !void {
 }
 
 fn guestDetails(c: Canvas, g: visits.Guest, y: f32) !void {
-    const x = c.width - margin - 290;
+    const x = clay.anchor(c.bounds().inset(margin, 0), 290, 280, .end, .start).x;
     try c.plate(x, y, 290, 274);
     var buf: [128]u8 = undefined;
     const left = x + 18;
@@ -629,7 +629,7 @@ fn guestDetails(c: Canvas, g: visits.Guest, y: f32) !void {
 
 fn visitorCards(c: Canvas, report: visits.Report, paused: bool) !void {
     const y: f32 = margin + bar_height + 10;
-    const x: f32 = if (report.guest != null) margin else @floor((c.width - 318) / 2);
+    const x = clay.anchor(c.bounds().inset(margin, 0), 318, 300, if (report.guest != null) .start else .center, .start).x;
     const left = x + 18;
     const right = left + 282;
     const rows: f32 = if (report.guest != null) 172 else 49;
@@ -960,11 +960,12 @@ test "staff panel fits narrow windows with no jobs, a full bus and fixed staffin
 }
 const Control = struct { Text, Action };
 fn controls(c: Canvas, items: []const Control) !void {
-    const width = f(items.len) * 116 + 16;
-    const x = (c.width - width) * 0.5;
-    const y = c.height - 72;
-    try c.plate(x, y, width, 56);
-    for (items, 0..) |item, i| try c.button(x + 10 + f(i) * 116, y + 10, 112, 36, item[0], item[1], i + 1 == items.len);
+    const strip = clay.anchor(c.bounds().inset(16, 16), @min(c.width - 32, f(items.len) * 132 + 14), 56, .center, .end);
+    try c.plate(strip.x, strip.y, strip.w, strip.h);
+    var tabs: [16]Rect = undefined;
+    const sizes: [tabs.len]f32 = @splat(0);
+    clay.row(strip.inset(10, 10), 6, sizes[0..items.len], tabs[0..items.len]);
+    for (items, tabs[0..items.len], 0..) |item, cell, i| try c.control(cell, item[0], item[1], i + 1 == items.len);
 }
 
 fn animalCard(c: Canvas, info: Info, id: u32, world: ?*Simulation, orbit: Orbit) !void {
@@ -1075,7 +1076,7 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
                 if (world != null and world.?.catalog != null) try @import("../../presentation/animal.zig").draw(c, info, world.?, orbit) else try animalCard(c.besideDock(), info, id, world, orbit);
             };
             if (ui.relocating != null) {
-                const x = c.width * 0.5 - 187;
+                const x = clay.anchor(c.bounds(), 374, 39, .center, .end).x;
                 try c.plate(x, c.height - 106, 374, 39);
                 try c.centered(x, c.height - 93, 374, "Right-click the destination   •   Esc to cancel", 13, teal);
             }
@@ -1103,7 +1104,7 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
     if (ui.welcome) if (world) |w| try @import("../management/welcome.zig").draw(c, w);
     if (ui.remaining > 0 and ui.attendant != null and ui.panel == .none and ui.menu == null) {
         const message_width = 654;
-        const x = (c.width - message_width) / 2;
+        const x = clay.anchor(c.bounds(), message_width, 84, .center, .start).x;
         try c.plate(x, 68, message_width, if (ui.observation_len != 0) 84 else 61);
         try c.title(x + 15, 78, ui.attendant.?, 15, teal);
         try c.text(x + 15, 103, ui.notice[0..ui.notice_len], 12, ink);
@@ -1111,7 +1112,7 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
     } else if (ui.remaining > 0 and ui.attendant == null and (!use_feed or ui.menu != null or ui.show_awards)) {
         const y = if (ui.menu != null) c.height - 39 else if (ui.panel != .none) c.height - 101 else if (world != null and world.?.story.moby.active()) @as(f32, 157) else 85;
         // Keep the minimap and the reports' scroll tracks clear.
-        const x = (c.width - 400) * 0.5;
+        const x = clay.anchor(c.bounds(), 400, 34, .center, .start).x;
         try c.box(x, y, 400, 34, 8, teal);
         try c.centered(x, y + 10, 400, ui.notice[0..ui.notice_len], 13, paper);
     }

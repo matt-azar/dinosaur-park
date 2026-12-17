@@ -1,6 +1,8 @@
 //! Reserve window and the familiar two-tab animal census. The map tools
 //! receive an ordinary release request only after the player picks a site.
 const std = @import("std");
+const clay = @import("../ui/clay.zig");
+const Rect = clay.Rect;
 const park = @import("park");
 const hud = @import("../ui/hud/hud.zig");
 const dev = @import("../ui/management/development.zig");
@@ -142,7 +144,7 @@ fn link(c: Canvas, x: f32, y: f32, width: f32, text: Text, action: ?Action) !voi
         try c.box(x, y, width, 30, 3, 0xe6d6b2);
         dev.hint(c, if (action.? == .next) "Click to follow one. Click again for the next." else "Click to follow it.");
     }
-    try dev.line(c, x + 8, y + 10, width - 16, text, 10, if (action != null) dev.teal else dim);
+    try dev.line(c, x + 8, y + 9, width - 16, text, 12, if (action != null) dev.teal else dim);
 }
 
 pub fn draw(c: Canvas, s: *const Simulation) !void {
@@ -152,8 +154,8 @@ pub fn draw(c: Canvas, s: *const Simulation) !void {
         c.ui.reserve.reset_scroll = false;
     }
     const animal = c.ui.reserve.tab == .animals;
-    const width = @min(@as(f32, if (animal) 576 else 736), @max(350, c.width - c.inset - 26));
-    const max_height = if (animal) 440 else std.math.clamp(c.height - 340, 440, 560);
+    const width = @min(@as(f32, if (animal) 632 else 736), @max(350, c.width - c.inset - 26));
+    const max_height = if (animal) 492 else std.math.clamp(c.height - 280, 440, 560);
     const height = @min(max_height, @max(120, c.height - 180));
     try dev.frame(c, "Nature Reserve", width, height + 50);
 
@@ -164,11 +166,13 @@ pub fn draw(c: Canvas, s: *const Simulation) !void {
     var body = Body{ .c = c, .w = width - 32 };
     for (0..2) |pass| {
         if (pass == 1) body = try Body.scroll(c, 24, 106, width - 16, height, body.y);
-        if (body.visible(body.y, 30)) {
-            try c.button(body.x, body.y, 69, 30, "Animals", .{ .reserve = .{ .tab = .animals } }, animal);
-            try c.button(body.x + 73, body.y, 85, 30, "Ecosystem", .{ .reserve = .{ .tab = .ecosystem } }, !animal);
+        if (body.visible(body.y, 34)) {
+            var tabs: [2]Rect = undefined;
+            clay.row(.{ .x = body.x, .y = body.y, .w = body.w, .h = 34 }, 6, &.{ 102, 120 }, &tabs);
+            try c.control(tabs[0], "Animals", .{ .reserve = .{ .tab = .animals } }, animal);
+            try c.control(tabs[1], "Ecosystem", .{ .reserve = .{ .tab = .ecosystem } }, !animal);
         }
-        body.y += 34;
+        body.y += 42;
         if (animal) try animals(&body, s, &summary, notes) else try chart(&body, s);
     }
 }
@@ -181,7 +185,7 @@ fn animals(body: *Body, s: *const Simulation, summary: *const reserve.Census, no
     const today = &ledger.today;
     const room = summary.room();
     var buf: [352]u8 = undefined;
-    try dev.bodyText(body, try print(&buf, "{d} herbivores, {d} carnivores, {d} goats and pigs", .{ summary.herbivores, summary.carnivores, summary.livestock }), 10, 25, dev.teal);
+    try dev.bodyText(body, try print(&buf, "{d} herbivores, {d} carnivores, {d} goats and pigs", .{ summary.herbivores, summary.carnivores, summary.livestock }), 12, 25, dev.teal);
     var out = std.Io.Writer.fixed(&buf);
     try out.print("Today: {d} born, {d} died", .{ today.born, today.died() });
     var first = true;
@@ -200,22 +204,20 @@ fn animals(body: *Body, s: *const Simulation, summary: *const reserve.Census, no
     }
     if (!first) try out.writeByte(')');
     try out.print(". {d} eggs in {d} nests.", .{ summary.eggs, b.ecology.nests.items.len });
-    try dev.bodyText(body, out.buffered(), 10, 25, dim);
+    try dev.bodyText(body, out.buffered(), 12, 25, dim);
     const season = reserve.season(s);
-    try dev.bodyText(body, try print(&buf, "{s} season, day {d} of 12. Grass and leaves regrow at {d:.0}% of the usual rate.", .{ season.season(), season.day, @round(season.rate * 100) }), 10, 25, if (season.wet) green else dev.red);
-    if (room == 0) try dev.bodyText(body, try print(&buf, "The island is full: {d} dinosaurs, eggs, goats and pigs. No more eggs are laid or young born until numbers fall.", .{@import("content").rules.ceiling}), 10, 25, dev.red);
-    if (!summary.fresh) try dev.bodyText(body, "No fresh water on the island. Animals cannot drink from the sea. Dig a pond.", 10, 25, dev.red);
+    try dev.bodyText(body, try print(&buf, "{s} season, day {d} of 12. Grass and leaves regrow at {d:.0}% of the usual rate.", .{ season.season(), season.day, @round(season.rate * 100) }), 12, 25, if (season.wet) green else dev.red);
+    if (room == 0) try dev.bodyText(body, try print(&buf, "The island is full: {d} dinosaurs, eggs, goats and pigs. No more eggs are laid or young born until numbers fall.", .{@import("content").rules.ceiling}), 12, 25, dev.red);
+    if (!summary.fresh) try dev.bodyText(body, "No fresh water on the island. Animals cannot drink from the sea. Dig a pond.", 12, 25, dev.red);
 
     const headings = [_]Text{ "Males", "Females", "Eggs", "Herds" };
-    var columns: [headings.len]f32 = undefined;
-    var left: f32 = body.x + @min(144, body.w - 222);
-    if (body.visible(body.y, 25)) try c.text(body.x, body.y + 6, "Species", 10, dim);
-    for (headings, &columns) |head, *x| {
-        x.* = left + c.bodyWidth(head, 10);
-        if (body.visible(body.y, 25)) try c.text(left, body.y + 6, head, 10, dim);
-        left = x.* + 16;
+    var columns: [headings.len + 1]Rect = undefined;
+    clay.row(.{ .x = body.x, .y = body.y, .w = body.w, .h = 28 }, 4, &.{ @min(212, body.w * 0.34), 0, 0, 0, 0 }, &columns);
+    if (body.visible(body.y, 28)) {
+        try c.text(columns[0].x + 8, body.y + 7, "Species", 12, dim);
+        for (headings, columns[1..]) |title, r| try c.centered(r.x, r.y + 7, r.w, title, 12, dim);
     }
-    body.y += 25;
+    body.y += 28;
     const entries = data.species.len + 2;
     for (0..entries) |row| {
         defer body.y += 34;
@@ -223,17 +225,18 @@ fn animals(body: *Body, s: *const Simulation, summary: *const reserve.Census, no
         const i = reserve.index(data.species.len, row);
         const creature: Creature = if (i == reserve.pig) .pig else if (i == reserve.goat) .goat else .{ .dinosaur = @intCast(i) };
         const counts = summary.animals[i];
-        try link(c, body.x, body.y, @min(128, body.w - 238), reserve.name(s, i), if (counts.living() > 0) .{ .next = creature } else null);
+        if (row % 2 == 0) try c.box(body.x, body.y, body.w, 30, 4, dev.tan);
+        try link(c, columns[0].x, body.y, columns[0].w, reserve.name(s, i), if (counts.living() > 0) .{ .next = creature } else null);
         const numbers = [_]u16{ counts.males, counts.females, counts.eggs, counts.herds };
-        for (columns, numbers, 0..) |x, n, col| {
+        for (columns[1..], numbers, 0..) |r, n, col| {
             const dash = (counts.living() + counts.eggs == 0) or (col == 2 and i >= reserve.goat);
-            try right(c, x, body.y + 10, if (dash) "-" else try print(&buf, "{d}", .{n}), dev.ink);
+            try c.centered(r.x, body.y + 9, r.w, if (dash) "–" else try print(&buf, "{d}", .{n}), 12, dev.ink);
         }
     }
     const web = ledger.week();
     for (&web.kills) |kills| if (kills > 0) {
         body.y += 25;
-        try dev.bodyText(body, try print(&buf, "Kills in the last {d} days", .{@min(8, ledger.history.items.len + 1)}), 10, 25, dev.teal);
+        try dev.bodyText(body, try print(&buf, "Kills in the last {d} days", .{@min(8, ledger.history.items.len + 1)}), 12, 25, dev.teal);
         try foodWeb(body, s, "By", &web.kills);
         try foodWeb(body, s, "Taken", &web.lost);
         break;
@@ -255,24 +258,24 @@ fn animals(body: *Body, s: *const Simulation, summary: *const reserve.Census, no
         };
         const a = &b.plans[who.slot].wild;
         const text = if (a.label().len > 0) a.label() else try print(&buf, "{s} #{d}", .{ reserve.name(s, a.species), who.number });
-        const label_w = @min(145, body.w * 0.31);
-        const value_w = @min(164, body.w * 0.32);
-        try dev.line(c, body.x, body.y + 10, label_w - 6, title, 10, dev.ink);
-        try link(c, body.x + label_w, body.y, body.w - label_w - value_w, text, .{ .follow = who.number });
+        var honor: [3]Rect = undefined;
+        clay.row(.{ .x = body.x, .y = body.y, .w = body.w, .h = 30 }, 4, &.{ @min(168, body.w * 0.31), 0, @min(184, body.w * 0.32) }, &honor);
+        try dev.line(c, honor[0].x, honor[0].y + 9, honor[0].w, title, 12, dev.ink);
+        try link(c, honor[1].x, honor[1].y, honor[1].w, text, .{ .follow = who.number });
         const unit: Text = switch (who.honor) {
             .oldest => "days old",
             .heaviest => "kg",
             .hunter => if (who.value == 1) "kill" else "kills",
             .family => if (who.value == 1) "living descendant" else "living descendants",
         };
-        try dev.line(c, body.x + body.w - value_w, body.y + 10, value_w, try print(&buf, "{d:.0} {s}", .{ who.value, unit }), 10, dev.ink);
+        try dev.line(c, honor[2].x, honor[2].y + 9, honor[2].w, try print(&buf, "{d:.0} {s}", .{ who.value, unit }), 12, dev.ink);
     };
     body.y += 25;
     if (body.visible(body.y, 30)) {
         if (room > 0) {
-            try c.button(body.x, body.y, 116, 30, "Stock the island", .{ .reserve = .stock }, false);
+            try c.button(body.x, body.y, 146, 30, "Stock the island", .{ .reserve = .stock }, false);
             if (c.ui.hits[c.ui.used - 1].rect.contains(c.ui.mouse[0], c.ui.mouse[1])) dev.hint(c, "Release herds across the island. Shift-click to fill all 1,500 places.");
-        } else try dev.disabled(c, body.x, body.y, 116, "Stock the island", "The island is full.");
+        } else try dev.disabled(c, body.x, body.y, 146, "Stock the island", "The island is full.");
     }
     body.y += 30;
 }
@@ -295,13 +298,13 @@ fn foodWeb(body: *Body, s: *const Simulation, title: Text, counts: *const [reser
     for (order[0..len], 0..) |key, i| {
         const name = reserve.name(s, key);
         if (out.buffered().len + name.len + 10 > buf.len) {
-            try dev.bodyText(body, out.buffered(), 10, 25, dim);
+            try dev.bodyText(body, out.buffered(), 12, 25, dim);
             out = std.Io.Writer.fixed(&buf);
         }
         if (i > 0 and out.buffered().len != 0) try out.writeAll(", ");
         try out.print("{s} {d}", .{ name, counts[key] });
     }
-    try dev.bodyText(body, out.buffered(), 10, 25, dim);
+    try dev.bodyText(body, out.buffered(), 12, 25, dim);
 }
 
 const colors = [_]u32{ 0x8c572d, 0x592e80, 0x337e38, 0x803043, 0x2f6880, 0x74782b, 0x6a337e, 0x367a61, 0x804330, 0x4b4980, 0x477b30, 0x802a5f, 0x467372, 0x7a5b3c };
@@ -343,28 +346,39 @@ fn chart(body: *Body, s: *const Simulation) !void {
     const history = s.population.?.herd.ecology.records.history.items;
     const ui = &c.ui.reserve;
     const count = data.species.len + 6;
-    try dev.bodyText(body, "Show:", 10, 25, dim);
-    var x: f32 = body.x;
+    try dev.bodyText(body, "Population history", 12, 25, dim);
     var nline: usize = 0;
     var enabled: [262]usize = undefined;
-    for (0..count) |n| {
-        const i = seriesKey(n, data.species.len);
-        const item = series(s, i);
-        const ww = @min(body.w, @ceil(c.bodyWidth(item, 10)) + 18);
-        if (x > body.x and x + ww > body.x + body.w) {
-            x = body.x;
-            body.y += 34;
+    var start: usize = 0;
+    while (start < count) {
+        var widths: [16]f32 = undefined;
+        var slots: [widths.len]Rect = undefined;
+        var used: usize = 0;
+        var remaining = body.w;
+        while (start + used < count and used < widths.len) {
+            const item = series(s, seriesKey(start + used, data.species.len));
+            const w = @min(body.w, @ceil(c.bodyWidth(item, 12)) + 28);
+            if (w > remaining) break;
+            widths[used] = w;
+            remaining -= w + 6;
+            used += 1;
         }
-        if (body.visible(body.y, 30)) {
-            try c.button(x, body.y, ww, 30, item, .{ .reserve = .{ .toggle = @intCast(i) } }, ui.shown[i]);
-            try c.rect(x + 3, body.y + 4, 4, 22, colorOf(i));
+        const shown = body.visible(body.y, 32);
+        if (shown) clay.row(.{ .x = body.x, .y = body.y, .w = body.w, .h = 32 }, 6, widths[0..used], slots[0..used]);
+        for (start..start + used, 0..) |n, k| {
+            const i = seriesKey(n, data.species.len);
+            if (shown) {
+                const r = slots[k];
+                try c.control(r, series(s, i), .{ .reserve = .{ .toggle = @intCast(i) } }, ui.shown[i]);
+                try c.rect(r.x + 4, r.y + 5, 4, r.h - 10, colorOf(i));
+            }
+            if (!ui.shown[i]) continue;
+            enabled[nline] = i;
+            nline += 1;
         }
-        x += ww + 6;
-        if (!ui.shown[i]) continue;
-        enabled[nline] = i;
-        nline += 1;
+        body.y += 38;
+        start += used;
     }
-    body.y += 34;
     const top = body.y;
     const bottom = top + 340;
     body.y = bottom + 26;

@@ -1,13 +1,14 @@
 //! The shipping note view is a loose card on the walk camera. The Journal
 //! remains the permanent, dated record of every first discovery.
 const std = @import("std");
+const clay = @import("../ui/clay.zig");
+const Rect = clay.Rect;
 const Sim = @import("../game/simulation/simulation.zig").Simulation;
 const station = @import("../game/survival/survival_outpost.zig");
 const truck = @import("../game/survival/survival_truck.zig");
 const Point = @import("park").map.Point;
 const Canvas = @import("../ui/hud/hud.zig").Canvas;
 const Body = @import("../ui/management/counsel.zig").Body;
-const font = @import("../ui/font.zig");
 const print = std.fmt.bufPrint;
 const Text = []const u8;
 const paper = 0xebe2c9;
@@ -36,12 +37,10 @@ pub fn bearing(c: Canvas, s: *const Sim, strip: *@import("../ui/hud/camp_hud.zig
 }
 
 fn mark(c: Canvas, x: f32, y: f32, side: f32, extent: f32, at: Point, color: u32) !void {
-    const map = &c.ui.map;
-    const px = side * (1 - @as(f32, @floatCast(at.x)) / extent - map.origin[0]) / map.span;
-    const py = side * (1 - @as(f32, @floatCast(at.z)) / extent - map.origin[1]) / map.span;
-    if (px < 4 or py < 4 or px > side - 4 or py > side - 4) return;
-    try c.box(x + px - 4, y + py - 4, 8, 8, 4, ink);
-    try c.box(x + px - 2.8, y + py - 2.8, 5.6, 5.6, 2.8, color);
+    const sheet = @import("../ui/hud/overlay_shapes.zig").Sheet.init(c, x, y, side, extent);
+    const p = sheet.insetPoint(sheet.at(@floatCast(at.x), @floatCast(at.z)), 5.5);
+    try sheet.circle(p, 5.5, 0.8, 0, ink, 0);
+    try sheet.circle(p, 4, 1, 0, color, 0);
 }
 
 pub fn mapMarks(c: Canvas, s: *const Sim, x: f32, y: f32, side: f32, extent: f32) !void {
@@ -54,36 +53,42 @@ pub fn mapMarks(c: Canvas, s: *const Sim, x: f32, y: f32, side: f32, extent: f32
 fn card(c: Canvas, st: *const station.State, view: station.Card) !void {
     const note = station.note(view.index);
     const index = std.mem.findScalar(u8, st.read[0..st.written], view.index) orelse return;
-    const w = @min(c.width - 60, 460);
+    const w = @min(c.bounds().w - 60, 504);
     const short = c.height < 640;
-    const font_size: f32 = if (short) 11 else 12.5;
-    const line: f32 = if (short) 18 else 22;
+    const font_size: f32 = if (short) 12 else 14;
+    const line: f32 = if (short) 20 else 24;
     var b = Body{ .w = w - 40 };
     try b.paragraph(0, b.w, note.text, font_size, line, ink);
-    const h = b.y + 93;
-    const x = (c.width - w) / 2;
-    const y = @max(125, (c.height - h) / 2 - 40);
+    const h = b.y + 99;
+    const frame = clay.anchor(c.bounds(), w, h, .center, .center);
+    const x = frame.x;
+    const y = @min(c.height - h - 12, @max(120, frame.y - 35));
+    var sections: [3]Rect = undefined;
+    clay.column(.{ .x = x + 20, .y = y, .w = w - 40, .h = h }, 0, &.{ 53, 0, 46 }, &sections);
     try c.box(x + 4, y + 4, w, h, 2, 0x302c22);
     try c.box(x, y, w, h, 2, 0x9f8f6b);
     try c.rect(x + 1.5, y + 1.5, w - 3, h - 3, paper);
-    try c.title(x + 20, y + 17, note.title, 14, ink);
+    try c.title(sections[0].x, sections[0].y + 16, note.title, 16, ink);
     try c.rect(x + 20, y + 41, w - 40, 1, 0xaf9c77);
     b.c = c;
-    b.x = x + 20;
-    b.y = y + 51;
+    b.x = sections[1].x;
+    b.y = sections[1].y;
     b.hi = c.height;
     try b.paragraph(0, b.w, note.text, font_size, line, ink);
     var buf: [128]u8 = undefined;
     const next: Text = if (index + 1 < st.written) "Next note" else "Put away";
-    try c.text(x + 20, y + h - 25, try print(&buf, "Note {d} of {d} found       {s}   {s}", .{ index + 1, st.written, key(c), next }), 10, faded);
+    var footer: [2]Rect = undefined;
+    clay.row(sections[2], 12, &.{ 0, 172 }, &footer);
+    try c.text(footer[0].x, footer[0].y + 16, try print(&buf, "Note {d} of {d} found", .{ index + 1, st.written }), 12, faded);
+    try c.centered(footer[1].x, footer[1].y + 16, footer[1].w, try print(&buf, "{s}   {s}", .{ key(c), next }), 12, ink);
 }
 
 fn status(c: Canvas, text: Text, color: u32) !void {
     if (c.ui.remaining > 0) return;
-    const width = @min(c.width - 32, font.measure(text, 10.75, .sans) + 32);
-    const left = (c.width - width) / 2;
-    try c.box(left, 85, width, 23, 5, back);
-    try c.centered(left, 90, width, text, 10.75, color);
+    const width = @min(c.width - 32, c.bodyWidth(text, 12) + 32);
+    const banner = clay.anchor(c.bounds().inset(0, 80), width, 28, .center, .start);
+    try c.box(banner.x, banner.y, banner.w, banner.h, 5, back);
+    try c.centered(banner.x, banner.y + 8, banner.w, text, 12, color);
 }
 
 pub fn draw(c: Canvas, s: *const Sim) !void {

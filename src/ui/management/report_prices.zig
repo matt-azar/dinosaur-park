@@ -1,6 +1,7 @@
 //! The park sheet and the selected lot share the same price controls.
 //! Choice stores only catalogue indices. Re-read the ledger at click time.
 const std = @import("std");
+const clay = @import("../clay.zig");
 const hud = @import("../hud/hud.zig");
 const font = @import("../font.zig");
 const Body = @import("counsel.zig").Body;
@@ -25,66 +26,70 @@ fn shareWord(share: f64, buf: []u8) !Text {
     return print(buf, "{d:.0}%", .{100 * share});
 }
 
-fn button(c: hud.Canvas, x: f32, y: f32, choice: Choice, raise: bool, w: *const Sim) !void {
+fn button(c: hud.Canvas, slot: clay.Rect, choice: Choice, raise: bool, w: *const Sim) !void {
     const label: Text = if (raise) "+" else "-";
     var key: [129]u8 = undefined;
     _ = choice.change(w.catalog.?.data(), &w.economy.?.prices, raise, &key) catch {
-        try c.box(x, y, 25, 30, 5, 0xd8c49a);
-        try c.centered(x, y + 7, 25, label, 12, dim);
+        try c.box(slot.x, slot.y, slot.w, slot.h, 5, 0xe7dcbd);
+        try c.centered(slot.x, slot.y + 10, slot.w, label, 12, dim);
         return;
     };
-    try c.button(x, y, 25, 30, label, .{ .park_control = .{ .price = .{ .choice = choice, .raise = raise } } }, false);
+    try c.control(slot, label, .{ .park_control = .{ .price = .{ .choice = choice, .raise = raise } } }, false);
 }
 
-fn stepper(c: hud.Canvas, w: *const Sim, x: f32, y: f32, width: f32, choice: Choice, quote: Quote, color: u32) !void {
+fn stepper(c: hud.Canvas, w: *const Sim, slot: clay.Rect, choice: Choice, quote: Quote, color: u32) !void {
     var buf: [80]u8 = undefined;
     var part: [20]u8 = undefined;
     const value = if (quote.share) |share| try print(&buf, "{s} (${d})", .{ try shareWord(share, &part), quote.price }) else try print(&buf, "${d}", .{quote.price});
-    try button(c, x, y, choice, false, w);
-    const size: f32 = if (choice.field == .entrance) 12 else 10;
-    try c.centered(x + 25, y + @as(f32, if (c.window == null) (30 - size) / 2 else 8), width - 50, value, size, color);
-    try button(c, x + width - 25, y, choice, true, w);
+    const side = @min(32, slot.w * 0.29);
+    var cols: [3]clay.Rect = undefined;
+    clay.row(slot, 2, &.{ side, 0, side }, &cols);
+    try button(c, cols[0], choice, false, w);
+    try c.centered(cols[1].x, cols[1].y + 10, cols[1].w, value, 11.5, color);
+    try button(c, cols[2], choice, true, w);
 }
 
 pub fn tickets(b: *Body, w: *const Sim) !void {
     const data = w.catalog.?.data();
     const book = &w.economy.?.prices;
-    const x = b.x + @min(124, b.w * 0.38);
-    for ([_]Text{ "Ticket price", "Children pay", "Seniors pay" }, 0..) |label, i| {
-        if (b.visible(b.y, 30)) {
-            const c = b.c.?;
-            const choice = Choice.at(data, i);
-            try c.text(b.x, b.y + @as(f32, if (c.window == null) 10 else 8), label, 10, ink);
-            const width = @min(if (i == 0) @as(f32, 122) else 207, b.x + b.w - x);
-            try stepper(c, w, x, b.y, width, choice, choice.quote(data, book), ink);
-        }
-        b.y += 34;
+    for ([_]Text{ "Adult ticket", "Children pay", "Seniors pay" }, 0..) |label, i| {
+        defer b.y += 38;
+        if (!b.visible(b.y, 32)) continue;
+        const c = b.c.?;
+        var slots: [2]clay.Rect = undefined;
+        clay.row(.{ .x = b.x, .y = b.y, .w = b.w, .h = 32 }, 8, &.{ 0, @min(244, b.w * 0.64) }, &slots);
+        const choice = Choice.at(data, i);
+        try @import("development.zig").line(c, slots[0].x, b.y + 10, slots[0].w, label, 11, ink);
+        try stepper(c, w, slots[1], choice, choice.quote(data, book), ink);
     }
 }
 
-fn rowLabel(c: hud.Canvas, x: f32, y: f32, width: f32, value: Text, color: u32) !void {
-    const size: f32 = 10;
-    const t = c.bodyWidth(value, size);
-    const scale = @min(1, width / @max(1, t));
-    try c.text(x, y + 8 + 5 * (1 - scale), value, size * scale, color);
+fn priceColumns(b: *Body, sold: bool) [4]clay.Rect {
+    const frame = clay.Rect{ .x = b.x, .y = b.y, .w = b.w, .h = 32 };
+    var cols: [4]clay.Rect = undefined;
+    if (sold) {
+        clay.row(frame, 4, &.{ 0, @min(124, b.w * 0.35), 40, 46 }, &cols);
+    } else {
+        clay.row(frame, 5, &.{ 0, @min(160, b.w * 0.39), 70 }, cols[0..3]);
+    }
+    return cols;
 }
+
 fn row(b: *Body, w: *const Sim, choice: Choice, title: Text, fair: u32, present: bool, sold: ?u64) !void {
-    defer b.y += 34;
-    if (!b.visible(b.y, 30)) return;
+    defer b.y += 37;
+    if (!b.visible(b.y, 32)) return;
     const c = b.c.?;
     const q = choice.quote(w.catalog.?.data(), &w.economy.?.prices);
     const color = if (q.price * 100 > fair * 130) @as(u32, red) else if (q.price * 100 > fair * 105) @as(u32, ochre) else green;
-    const split = @min(234, b.w - if (sold != null) @as(f32, 200) else 187);
+    const cols = priceColumns(b, sold != null);
     const inset: f32 = if (choice.field == .item and sold == null) 10 else 0;
-    try rowLabel(c, b.x + inset, b.y, split - inset - 4, title, if (present) ink else dim);
-    const x = b.x + split;
-    const width: f32 = if (sold != null) 104 else 118;
-    try stepper(c, w, x, b.y, width, choice, q, color);
+    try @import("development.zig").line(c, cols[0].x + inset, b.y + 10, cols[0].w - inset, title, 10.5, if (present) ink else dim);
+    try stepper(c, w, cols[1], choice, q, color);
     var buf: [56]u8 = undefined;
     if (sold) |n| {
-        try c.centered(x + width + 2, b.y + 8, 44, try print(&buf, "${d}", .{fair}), 10, dim);
-        try c.centered(x + width + 48, b.y + 8, 46, try print(&buf, "{d}", .{n}), 10, ink);
-    } else try c.centered(x + width + 2, b.y + 8, 67, try print(&buf, "fair ${d}", .{fair}), 10, dim);
+        try c.centered(cols[2].x, b.y + 10, cols[2].w, try print(&buf, "${d}", .{fair}), 10, dim);
+        try c.centered(cols[3].x, b.y + 10, cols[3].w, try print(&buf, "{d}", .{n}), 10, ink);
+    } else try c.centered(cols[2].x, b.y + 10, cols[2].w, try print(&buf, "Fair ${d}", .{fair}), 10, dim);
 }
 
 pub fn prices(b: *Body, w: *const Sim, kind: u16, count: usize, lot: ?u32) !void {
@@ -98,11 +103,9 @@ pub fn prices(b: *Body, w: *const Sim, kind: u16, count: usize, lot: ?u32) !void
         } else {
             if (b.visible(b.y, 20)) {
                 const c = b.c.?;
-                const x = b.x + @min(234, b.w - 200);
-                try c.text(b.x, b.y + 2, "Item", 10, teal);
-                try c.centered(x, b.y + 2, 104, "Price", 10, teal);
-                try c.centered(x + 106, b.y + 2, 44, "Fair", 10, teal);
-                try c.centered(x + 152, b.y + 2, 46, "Today", 10, teal);
+                const cols = priceColumns(b, true);
+                try c.text(cols[0].x, b.y + 2, "Item", 10, teal);
+                for (cols[1..], [_]Text{ "Price", "Fair", "Today" }) |cell, label| try c.centered(cell.x, b.y + 2, cell.w, label, 10, teal);
             }
             b.y += 21;
         }

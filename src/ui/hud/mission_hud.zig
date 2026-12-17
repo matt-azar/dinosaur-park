@@ -2,6 +2,9 @@
 //! the menu, status at lower left and the goals on the ground map.
 const std = @import("std");
 const park = @import("park");
+const clay = @import("../clay.zig");
+const field = @import("camp_hud.zig");
+const Rect = clay.Rect;
 const Canvas = @import("hud.zig").Canvas;
 const scenario = @import("../../game/missions/scenario.zig");
 const play = @import("../../game/missions/mission.zig");
@@ -14,7 +17,6 @@ const dark = 0x202c26;
 const warm = 0xffffec;
 const gold = 0xf4c764;
 const sage = 0xbdd7cc;
-const orange = 0xf49069;
 const signal = 0x90ef9d;
 const flag = 0xff6451;
 fn color(id: scenario.Id) u32 {
@@ -55,48 +57,45 @@ fn rangeByClock(st: *const scenario.State) bool {
 fn clock(c: Canvas, s: *const Simulation, d: play.Body, target: ?play.Mark) !void {
     var buf: [128]u8 = undefined;
     const st = &s.scenario;
-    const w: f32 = if (c.width < 800) 184 else 212;
-    try c.plate(10, 10, w, 44);
-    try c.button(16, 16, 60, 32, "Menu", .menu, false);
-    try c.centered(78, 25, w - 75, st.definition().title, 12, dark);
     const best = c.ui.mission_best;
     const deadline = st.rules().deadline;
-    try c.box(10, 60, w, if (best > 0 or deadline != 0) 69 else 50, 4, dark);
-    try c.centered(10, 64, w, scenario.timeText(&buf, st.elapsed), 23, warm);
+    const detail = best > 0 or deadline != 0;
+    const panel = clay.anchor(c.bounds().inset(10, 10), 218, if (detail) 138 else 116, .start, .start);
+    var stack: [2]Rect = undefined;
+    clay.column(panel, 6, &.{ 46, 0 }, &stack);
+    const top = stack[0];
+    try c.plate(top.x, top.y, top.w, top.h);
+    var title: [2]Rect = undefined;
+    clay.row(top.inset(6, 6), 5, &.{ 64, 0 }, &title);
+    try c.control(title[0], "Menu", .menu, false);
+    try c.centered(title[1].x, title[1].y + 10, title[1].w, st.definition().title, 14, dark);
+    const box = stack[1];
+    try field.plate(c, box.x, box.y, box.w, box.h);
+    var rows: [3]Rect = undefined;
+    const count: usize = if (detail) 3 else 2;
+    clay.column(box.inset(7, 7), 4, (&[_]f32{ 27, 0, 0 })[0..count], rows[0..count]);
+    try c.centered(rows[0].x, rows[0].y, rows[0].w, scenario.timeText(&buf, st.elapsed), 24, warm);
     const line = if (rangeByClock(st) and target != null)
         try caption(&buf, c.ui.settings.dist_unit, st, d, target.?, .clock)
     else
         scenario.line(s, &buf);
-    try c.centered(10, 92, w, line, 12, sage);
+    try c.centered(rows[1].x, rows[1].y + 1, rows[1].w, line, 13, sage);
     if (deadline != 0) {
         var b: [40]u8 = undefined;
         const remaining = @as(u64, deadline) * @import("../../integration/clock.zig").HZ -| st.elapsed;
-        try c.centered(10, 109, w, try print(&buf, "Time left   {s}", .{scenario.timeText(&b, remaining)}), 11, gold);
+        try c.centered(rows[2].x, rows[2].y + 1, rows[2].w, try print(&buf, "Time left   {s}", .{scenario.timeText(&b, remaining)}), 12, gold);
     } else if (best > 0) {
         var b: [40]u8 = undefined;
-        try c.centered(10, 109, w, try print(&buf, "Best   {s}", .{scenario.timeText(&b, best)}), 11, gold);
+        try c.centered(rows[2].x, rows[2].y + 1, rows[2].w, try print(&buf, "Best   {s}", .{scenario.timeText(&b, best)}), 12, gold);
     }
 }
 fn compass(c: Canvas, s: *const Simulation, d: play.Body, target: ?play.Mark) !void {
-    if (c.width < 520) return;
-    const wide = std.math.clamp(c.width - 480, 160, 420);
-    const mid = @max(c.width / 2, 202 + wide / 2);
+    const strip = try field.compass(c, heading(s), 238, c.width - 10) orelse return;
+    const span = field.Compass.span;
+    const head = strip.bearing;
+    const mid = strip.mid;
+    const wide = strip.width;
     const x = mid - wide / 2;
-    const span: f32 = 2 * pi / 3.0;
-    const head = @mod(-f32of(heading(s)), 2 * pi);
-    try c.box(x, 10, wide, 28, 3, dark);
-    try c.rect(mid - 1, 8, 2, 7, gold);
-    const names = [_]Text{ "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
-    for (0..24) |k| {
-        const off = @mod(f(k) * pi / 12 - head + pi, 2 * pi) - pi;
-        if (@abs(off) > span * 0.49) continue;
-        const u = mid + wide * off / span;
-        if (k % 3 == 0) try c.centered(u - 14, 18, 28, names[k / 3], if (k % 6 == 0) 13 else 11, if (k == 0) gold else warm) else try c.rect(u, 31, 1, 5, sage);
-    }
-    var buf: [160]u8 = undefined;
-    const degrees: u32 = @intFromFloat(@round(head * 180 / pi));
-    try c.box(x + wide + 4, 10, 42, 28, 3, dark);
-    try c.centered(x + wide + 4, 18, 42, try print(&buf, "{d:0>3}", .{degrees % 360}), 12, warm);
     const mark = target orelse return;
     if (std.math.hypot(mark.x - d.x, mark.z - d.z) < 3) return;
     const a = f32of(std.math.atan2(d.x - mark.x, mark.z - d.z));
@@ -110,9 +109,12 @@ fn compass(c: Canvas, s: *const Simulation, d: play.Body, target: ?play.Mark) !v
     } else {
         try c.tri(.{ u, 39 }, .{ u - 6, 48 }, .{ u + 6, 48 }, rgb);
         if (rangeByClock(&s.scenario)) return;
-        const left = std.math.clamp(u - 68, x, x + wide - 136);
-        try c.box(left, 50, 136, 20, 3, dark);
-        try c.centered(left, 54, 136, try caption(&buf, c.ui.settings.dist_unit, &s.scenario, d, mark, .compass), 11, rgb);
+        var buf: [160]u8 = undefined;
+        const text = try caption(&buf, c.ui.settings.dist_unit, &s.scenario, d, mark, .compass);
+        const w = @min(wide, c.bodyWidth(text, 12) + 22);
+        const left = std.math.clamp(u - w / 2, x, x + wide - w);
+        try field.plate(c, left, 50, w, 26);
+        try c.centered(left, 57, w, text, 12, rgb);
     }
 }
 
@@ -120,15 +122,16 @@ fn map(c: Canvas, s: *const Simulation, d: play.Body, target: ?play.Mark) !void 
     if (c.ui.map.cells == 0) return;
     const m = &park.world.get().map;
     const side: f32 = if (c.height < 660 or c.width < 960) 160 else 208;
-    const x = c.width - side - 18;
-    const y = c.height - side - 18;
+    const frame = clay.anchor(.{ .w = c.width - 10, .h = c.height - 10 }, side + 16, side + 16, .end, .end);
+    const x = frame.x + 8;
+    const y = frame.y + 8;
     const orbit = @import("../../presentation/rendering/camera.zig").Orbit{
         .distance = 0,
         .extent = f(m.n) * f32of(m.cellSize()),
         .target = .{ f32of(d.x), f32of(d.y), f32of(d.z) },
         .yaw = f32of(heading(s) + pi),
     };
-    try c.plate(x - 7, y - 7, side + 14, side + 14);
+    try c.plate(frame.x, frame.y, frame.w, frame.h);
     const full = @import("minimap.zig").Map{ .cells = c.ui.map.cells };
     // A collar area can be much larger than a single map dot. Do not
     // reveal Jessica under it by drawing the real dinosaur positions.
@@ -137,55 +140,33 @@ fn map(c: Canvas, s: *const Simulation, d: play.Body, target: ?play.Mark) !void 
         try full.draw(c, x, y, side, orbit, &terrain);
     } else try full.draw(c, x, y, side, orbit, s);
     const mark = target orelse return;
-    const unit = side / orbit.extent;
-    const u = x + side - f32of(mark.map_x) * unit;
-    const v = y + side - f32of(mark.map_z) * unit;
+    const sheet = @import("overlay_shapes.zig").Sheet.viewport(c, x, y, side, orbit.extent, @splat(0), 1);
+    const p = sheet.at(f32of(mark.map_x), f32of(mark.map_z));
     const rgb = color(s.scenario.id);
-    if (s.scenario.id == .summit) {
-        try c.rect(u - 1, v - 15, 3, 16, dark);
-        try c.tri(.{ u + 2, v - 15 }, .{ u + 13, v - 11 }, .{ u + 2, v - 7 }, rgb);
-        return;
-    }
-    const radius = @max(6, f32of(mark.radius) * unit);
-    for (0..48) |i| {
-        const a = f(i) * pi / 24;
-        const dx = u + radius * @sin(a);
-        const dy = v + radius * @cos(a);
-        if (dx < x + 2 or dx > x + side - 2 or dy < y + 2 or dy > y + side - 2) continue;
-        try c.rect(dx - 1.5, dy - 1.5, 3, 3, dark);
-    }
-    for (0..48) |i| {
-        const a = f(i) * pi / 24;
-        const dx = u + radius * @sin(a);
-        const dy = v + radius * @cos(a);
-        if (dx < x + 2 or dx > x + side - 2 or dy < y + 2 or dy > y + side - 2) continue;
-        try c.rect(dx - 0.85, dy - 0.85, 1.7, 1.7, rgb);
-    }
+    if (s.scenario.id == .summit) return sheet.flag(p, rgb);
+    try sheet.goal(p, f32of(mark.radius) * sheet.unit, rgb);
 }
 
 fn animal(c: Canvas, s: *const Simulation, d: play.Body) !void {
-    const y = c.height - 109;
-    try c.box(12, y, 240, 97, 4, dark);
-    try c.text(22, y + 10, if (s.scenario.id == .pig) "Feral pig" else "Tyrannosaurus", 11, gold);
+    const box = clay.anchor(c.bounds().inset(12, 12), 240, 109, .start, .end);
+    try field.plate(c, box.x, box.y, box.w, box.h);
+    var rows: [4]Rect = undefined;
+    clay.column(box.inset(10, 8), 3, &.{ 20, 0, 0, 0 }, &rows);
+    var header: [2]Rect = undefined;
+    clay.row(rows[0], 4, &.{ 116, 0 }, &header);
+    try c.text(header[0].x, header[0].y + 3, if (s.scenario.id == .pig) "Feral pig" else "Tyrannosaurus", 12, gold);
     if (@import("../../presentation/animal_play.zig").current(s)) |view| {
         const status = view.status();
-        if (status.len > 0) try c.centered(136, y + 10, 110, status, 11, if (view.water) 0x8fd1ef else sage);
+        if (status.len > 0) try c.centered(header[1].x, header[1].y + 3, header[1].w, status, 12, if (view.water) 0x8fd1ef else sage);
     }
     const values = [_]f64{ d.health, 1 - d.hunger, 1 - d.thirst };
     const names = [_]Text{ "Health", "Food", "Water" };
     const colors = [_]u32{ 0xe45644, 0xf09e42, 0x53c7e8 };
-    var buf: [20]u8 = undefined;
-    for (names, values, colors, 0..) |name, value, rgb, i| {
-        const v = std.math.clamp(f32of(value), 0, 1);
-        const top = y + 34 + f(i) * 21;
-        try c.text(22, top, name, 9.5, warm);
-        try c.rect(76, top + 1, 130, 10, 0x101910);
-        if (v > 0) try c.rect(76, top + 1, 130 * v, 10, rgb);
-        try c.centered(210, top, 32, try print(&buf, "{d:.0}", .{v * 100}), 9.5, if (v < 0.16) orange else sage);
-    }
+    try field.meters(c, s, rows[1..], &names, &values, &colors);
     const interactive = @import("../../game/dinosaurs/animal_control.zig").canCatch(s);
-    const cx = c.width / 2;
-    const cy = c.height / 2;
+    const point = clay.anchor(c.bounds(), 0, 0, .center, .center);
+    const cx = point.x;
+    const cy = point.y;
     try c.box(cx - 3, cy - 3, 6, 6, 3, dark);
     try c.box(cx - 2, cy - 2, 4, 4, 2, if (interactive) signal else warm);
 }
@@ -203,5 +184,27 @@ pub fn draw(c: Canvas, s: *const Simulation) !void {
     if (c.ui.panel == .inventory) return @import("../management/camp_inventory.zig").draw(c, s);
     try ui.tools(c, s);
     try ui.reticle(c, s);
-    try @import("../../presentation/animal_tracks.zig").hint(c, s, c.height - 202);
+}
+
+test "Clay mission compass, objective and timer fit beside the menu at compact and wide sizes" {
+    const t = std.testing;
+    var s = Simulation{ .allocator = t.allocator, .input = undefined, .time = undefined, .visitors = undefined, .population = null, .scenery = undefined };
+    s.progress.mode = .mission;
+    s.scenario.id = .summit;
+    const d = std.mem.zeroes(play.Body);
+    const target = play.Mark{ .x = 3, .y = 0, .z = 75, .map_x = 3, .map_z = 75, .label = "Flag", .meters = 75 };
+    var ui = @import("hud.zig").Ui{};
+    var mesh = @import("../../presentation/rendering/mesh.zig").Mesh.init(t.allocator);
+    defer mesh.deinit();
+    for ([_]f32{ 900, 1440 }) |width| {
+        const c = Canvas{ .ui = &ui, .mesh = &mesh, .width = width, .height = 580 };
+        mesh.clear();
+        ui.used = 0;
+        try clock(c, &s, d, target);
+        try t.expect(ui.hit(40, 31).?.action == .menu);
+        const start = mesh.vertices.items.len;
+        try compass(c, &s, d, target);
+        try t.expect(mesh.vertices.items.len > start);
+        for (mesh.vertices.items[start..]) |v| try t.expect((v.pos[0] + 1) * width / 2 >= 228);
+    }
 }

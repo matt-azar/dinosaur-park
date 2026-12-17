@@ -1,6 +1,7 @@
 //! The figures behind the Guests button and the attendance section of
 //! Park & Tickets. Both use the same forecast as the next admission.
 const std = @import("std");
+const clay = @import("../clay.zig");
 const park = @import("park");
 const rules = @import("content").rules;
 const pricing = @import("../../game/visitors/visitor_arrivals.zig");
@@ -71,12 +72,13 @@ fn animal(b: *Body, s: *const Sim, row: pricing.Contribution) !void {
         try print(&why, "Exhibit {d:.1} / 10", .{mark})
     else
         "On show";
-    const name_w = @min(b.w * 0.47, 232);
+    var cells: [3]clay.Rect = undefined;
+    clay.row(.{ .x = b.x, .y = y, .w = b.w, .h = 30 }, 6, &.{ @min(b.w * 0.47, 232), 58, 0 }, &cells);
     if (pop.registry.handle(.dinosaur, row.slot)) |h| {
-        try c.button(b.x, y, name_w, 30, name, .{ .animal_action = .{ .follow = h } }, false);
-    } else try c.centered(b.x, y + 9, name_w, name, 10, ink);
-    try c.centered(b.x + name_w, y + 9, 65, try print(&value, "+{d:.1}", .{row.points}), 11, if (row.points > 0) teal else dim);
-    try c.centered(b.x + name_w + 65, y + 9, b.w - name_w - 65, detail, 10, if (row.points > 0) dim else ochre);
+        try c.control(cells[0], name, .{ .animal_action = .{ .follow = h } }, false);
+    } else try c.centered(cells[0].x, y + 9, cells[0].w, name, 10, ink);
+    try c.centered(cells[1].x, y + 9, cells[1].w, try print(&value, "+{d:.1}", .{row.points}), 11, if (row.points > 0) teal else dim);
+    try c.centered(cells[2].x, y + 9, cells[2].w, detail, 10, if (row.points > 0) dim else ochre);
 }
 
 pub fn show(b: *Body, s: *const Sim, forecast: *const Forecast) !void {

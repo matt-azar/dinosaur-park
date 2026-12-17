@@ -1,6 +1,8 @@
 //! Shipping animal inspector. A small card at top right keeps the animal
 //! in view. The same space can show relatives and exhibit advice.
 const std = @import("std");
+const clay = @import("../clay.zig");
+const Rect = clay.Rect;
 const park = @import("park");
 const animal = @import("../../presentation/animal.zig");
 const dev = @import("development.zig");
@@ -28,7 +30,7 @@ const dim = 0x554b3f;
 const f = dev.f;
 const width = 336;
 const inner = width - 16;
-const body_y = 106;
+const header_height = 30;
 const row = 22;
 
 fn trait(buf: []u8, v: f64, low: Text, high: Text) !Text {
@@ -181,6 +183,7 @@ const Inspector = struct {
     x: f32,
     sheet: dev.Sheet,
     fish: Text = "",
+    needs_care: bool = false,
     tip: [768]u8 = undefined,
     tip_len: usize = 0,
 
@@ -215,14 +218,18 @@ const Inspector = struct {
         }
     }
 
-    fn header(self: *Inspector, h: Handle, w: *const ecology.Bio, usual: Text) !void {
+    fn header(self: *Inspector, strip: Rect, h: Handle, w: *const ecology.Bio, usual: Text) !void {
         const c = self.c;
         const a = &c.ui.animal;
-        const x = self.x;
-        const y: f32 = 72;
+        var boxes: [3]Rect = undefined;
+        if (a.typing) {
+            clay.row(strip, 5, &.{ 0, 34 }, boxes[1..]);
+        } else clay.row(strip, 5, &.{ 0, 76, 34 }, &boxes);
+        const x = strip.x;
+        const y = strip.y;
         if (a.typing) {
             const entered = a.buffer[0..a.used];
-            const box = inner - 36;
+            const box = boxes[1].w;
             try c.box(x, y, box, 28, 4, teal);
             try c.box(x + 1, y + 1, box - 2, 26, 3, dev.paper);
             const title = if (entered.len == 0) usual else entered;
@@ -234,15 +241,16 @@ const Inspector = struct {
             self.hover(x, y, box, 28, "Enter to save. Esc to cancel. Clear the name to restore the species name.");
         } else {
             const title = if (w.name_len > 0) w.label() else usual;
-            const size = @min(13.5, 208 * 13.5 / @max(1, font.measure(title, 13.5, .heading)));
-            try c.title(x, y + 6 + (13.5 - size) / 2, title, size, teal);
-            try c.button(x + 212, y, 70, 30, "Rename", .{ .animal_action = .{ .rename = h } }, false);
-            self.hover(x + 212, y, 70, 30, "Give this dinosaur a name. Leave it empty to restore the species name.");
+            const size = @min(16, boxes[0].w * 16 / @max(1, font.measure(title, 16, .heading)));
+            try c.title(x, y + (strip.h - size) / 2, title, size, teal);
+            try c.control(boxes[1], "Rename", .{ .animal_action = .{ .rename = h } }, false);
+            self.hover(boxes[1].x, y, boxes[1].w, boxes[1].h, "Give this dinosaur a name. Leave it empty to restore the species name.");
         }
-        try c.button(x + 286, y, 34, 30, "", .close, false);
+        const close = boxes[2];
+        try c.control(close, "", .close, false);
         const down = c.ui.pressed != null and c.ui.pressed.? == .close and c.ui.hits[c.ui.used - 1].rect.contains(c.ui.mouse[0], c.ui.mouse[1]);
-        try font.symbol(c.mesh, c.width, c.height, c.inset + x + 295, y + 6, 18, "ui_close", if (down) dev.bone else ink);
-        self.hover(x + 286, y, 34, 30, "Close (Esc)");
+        try font.symbol(c.mesh, c.width, c.height, c.inset + close.x + (close.w - 18) / 2, y + (close.h - 18) / 2, 18, "ui_close", if (down) dev.bone else ink);
+        self.hover(close.x, y, close.w, close.h, "Close (Esc)");
     }
 
     fn line(self: *Inspector, text: Text, color: u32, note: Text) !void {
@@ -263,17 +271,17 @@ const Inspector = struct {
         }
     }
 
-    fn field(self: *Inspector, y: f32, index: usize, caption: Text, value: Text, color: u32, tip: Text) !void {
-        const w = (self.sheet.w - 12) / 4;
-        const x = self.x + f(index) * (w + 4);
-        try self.c.shade(x, y, w, 42, 4, ink, 0.05);
-        try self.c.text(x + 6, y + 6, caption, 8, teal);
-        try dev.line(self.c, x + 6, y + 23, w - 10, value, 10.5, color);
-        self.hover(x, y, w, 42, tip);
+    fn field(self: *Inspector, r: Rect, caption: Text, value: Text, color: u32, tip: Text) !void {
+        try self.c.shade(r.x, r.y, r.w, r.h, 4, ink, 0.05);
+        try self.c.text(r.x + 6, r.y + 5, caption, 9.5, teal);
+        try dev.line(self.c, r.x + 6, r.y + 23, r.w - 10, value, 11.5, color);
+        self.hover(r.x, r.y, r.w, r.h, tip);
     }
 
     fn stats(self: *Inspector, s: *const Sim, h: Handle) !void {
         const y = self.sheet.take(46) orelse return;
+        var fields: [4]Rect = undefined;
+        clay.row(.{ .x = self.x, .y = y, .w = self.sheet.w, .h = 42 }, 4, &.{ 0, 0, 0, 0 }, &fields);
         const b = &s.population.?.herd;
         const d = b.kernel.dinoRow(h.index);
         const plan = &b.plans[h.index];
@@ -286,87 +294,98 @@ const Inspector = struct {
         const stage = if (d.growth >= 1) @as(Text, "Adult") else try print(&extra[0], "{s}, {d:.0}% grown", .{ if (wild) @as(Text, "Young") else "Juvenile", @floor(100 * d.growth) });
         const age = try print(&buf, "{d:.0} / {d:.0} d", .{ @floor(d.age), d.life });
         const age_note = try print(&tip, "{s}, {d:.0} days old. Lives about {d:.0} days. Genome {d:.0}% complete at hatching.", .{ stage, @floor(d.age), d.life, @floor(100 * w.genome) });
-        try self.field(y, @intFromBool(wild), "AGE", age, if (d.age > d.life * 0.9) warn else ink, age_note);
-        try self.field(y, @intFromBool(!wild), "SEX", if (d.has(sp.MALE)) "Male" else "Female", ink, "");
+        try self.field(fields[@intFromBool(wild)], "AGE", age, if (d.age > d.life * 0.9) warn else ink, age_note);
+        try self.field(fields[@intFromBool(!wild)], "SEX", if (d.has(sp.MALE)) "Male" else "Female", ink, "");
         const mass = @import("../../game/dinosaurs/dino_damage.zig").bodyMass(b, h.index);
         const weight = if (mass >= 1000) try print(&buf, "{d:.1} t", .{mass / 1000}) else try print(&buf, "{d:.0} kg", .{mass});
         const traits = try print(&tip, "Build {s}. Pace {s}. Genome {d:.0}% complete.", .{ try trait(&extra[0], plan.growth.build, "small", "large"), try trait(&extra[1], w.pace, "slow", "quick"), @floor(100 * w.genome) });
-        try self.field(y, 2, "WEIGHT", weight, ink, traits);
+        try self.field(fields[2], "WEIGHT", weight, ink, traits);
         const food = plan.food_kg * (0.25 + 0.75 * d.growth);
         const diet: Text = if (kind.fisher) "fish and meat" else if (kind.diet == .carnivore) "meat" else "plants";
         const food_tip = if (wild) try print(&tip, "{d:.0} kg of {s} a day.", .{ food, diet }) else try print(&tip, "{d:.0} kg of {s} a day. {d} kill{s}. {s}", .{ food, diet, w.kills, if (w.kills == 1) @as(Text, "") else "s", try group(&extra[0], s, h) });
         const value = if (wild) try print(&buf, "{d}", .{w.kills}) else try print(&buf, "{d:.0} kg", .{food});
-        try self.field(y, 3, if (wild) "KILLS" else "EATS", value, ink, food_tip);
+        try self.field(fields[3], if (wild) "KILLS" else "EATS", value, ink, food_tip);
     }
 
     fn meters(self: *Inspector, d: *const an.Dino, w: *const ecology.Bio) !void {
         const names = [_]Text{ "Health", "Fed", "Watered", "Comfort" };
         const values = [_]f64{ d.health, 1 - d.hunger, 1 - d.thirst, w.comfort };
         const c = self.c;
-        const width_col = (self.sheet.w - 4) / 2;
         for (0..2) |i| {
             const y = self.sheet.take(29) orelse continue;
-            for (0..2) |j| {
-                const x = self.x + f(j) * (width_col + 4);
+            var bars: [2]Rect = undefined;
+            clay.row(.{ .x = self.x, .y = y, .w = self.sheet.w, .h = 25 }, 8, &.{ 0, 0 }, &bars);
+            for (bars, 0..) |bar, j| {
+                const x = bar.x;
+                const width_col = bar.w;
                 const v: f32 = @floatCast(std.math.clamp(values[i * 2 + j], 0, 1));
                 var buf: [20]u8 = undefined;
                 const pct = try print(&buf, "{d:.0}%", .{v * 100});
-                try c.text(x + 6, y + 4, names[i * 2 + j], 9.5, ink);
-                try c.text(x + width_col - 6 - c.bodyWidth(pct, 9.5), y + 4, pct, 9.5, ink);
+                try c.text(x + 6, y + 4, names[i * 2 + j], 11, ink);
+                try c.text(x + width_col - 6 - c.bodyWidth(pct, 11), y + 4, pct, 11, ink);
                 try c.rect(x, y + 20, width_col, 5, 0xd3c4a2);
                 if (v > 0) try c.rect(x, y + 20, width_col * v, 5, @import("../hud/readout.zig").needColor(v));
             }
         }
     }
 
-    fn control(self: *Inspector, x: f32, y: f32, w: f32, label: Text, action: ?hud.Action, tip: Text, on: bool) !void {
+    fn control(self: *Inspector, r: Rect, label: Text, action: ?hud.Action, tip: Text, on: bool) !void {
         if (action) |click| {
-            try self.c.button(x, y, w, 28, label, click, on);
+            try self.c.control(r, label, click, on);
         } else {
-            try self.c.shade(x, y, w, 28, 3, ink, 0.09);
-            try self.c.centered(x, y + 9, w, label, 10, dim);
+            try self.c.shade(r.x, r.y, r.w, r.h, 3, ink, 0.09);
+            try self.c.centered(r.x, r.y + (r.h - 11) / 2, r.w, label, 11, dim);
         }
-        self.hover(x, y, w, 28, tip);
+        self.hover(r.x, r.y, r.w, r.h, tip);
     }
 
-    fn orders(self: *Inspector, s: *const Sim, h: Handle, y: f32) !void {
+    fn orders(self: *Inspector, s: *const Sim, h: Handle, footer: Rect) !void {
         const b = &s.population.?.herd;
         const w = &b.plans[h.index].wild;
         const d = b.kernel.dinoRow(h.index);
         const data = s.catalog.?.data();
         var buf: [136]u8 = undefined;
-        try self.control(self.x, y, 63, "Follow", .{ .animal_action = .{ .follow = h } }, "Keep the camera on this dinosaur. Y follows the next one.", false);
-        if (s.isReserve()) return;
-        const x = self.x + 68;
-        const available = inner - 178;
+        var lines: [2]Rect = undefined;
+        const reserve = s.isReserve();
+        const spay = !w.sterile and !w.spay_wanted;
+        if (reserve) lines[0] = footer else clay.column(footer, 5, &.{ 0, 0 }, &lines);
+        var buttons: [3]Rect = undefined;
+        if (reserve) {
+            buttons[0] = clay.anchor(lines[0], 80, lines[0].h, .start, .center);
+        } else if (spay) {
+            clay.row(lines[0], 5, &.{ 65, 0, 105 }, &buttons);
+        } else clay.row(lines[0], 5, &.{ 75, 0 }, buttons[0..2]);
+        try self.control(buttons[0], "Follow", .{ .animal_action = .{ .follow = h } }, "Keep the camera on this dinosaur. Y follows the next one.", false);
+        if (reserve) return;
         const helicopter = s.buildings.count(data, .helipad, s.time.tick) > 0;
         if (ranger.reserved(s, h)) {
-            try self.control(x, y, available, "Ranger assigned", null, "A ranger is on the way.", false);
+            try self.control(buttons[1], "Ranger assigned", null, "A ranger is on the way.", false);
         } else if (d.state == an.DS.DS_SLEEP) {
             const move: ?hud.Action = if (helicopter) .{ .animal_action = .{ .move = .{ .move = h } } } else null;
-            try self.control(x, y, available, try dev.costLabel(&buf, "Move", data.settings.move_cost), move, if (helicopter) "Airlift this sleeping dinosaur to a spot you right-click." else "Build a helipad to move a sleeping dinosaur.", false);
+            try self.control(buttons[1], try dev.costLabel(&buf, "Move", data.settings.move_cost), move, if (helicopter) "Airlift this sleeping dinosaur to a spot you right-click." else "Build a helipad to move a sleeping dinosaur.", false);
         } else if (w.airborne) {
-            try self.control(x, y, available, "In flight", null, "Wait for the dinosaur to land.", false);
+            try self.control(buttons[1], "In flight", null, "Wait for the dinosaur to land.", false);
         } else if (wildlife.escaped(s, h)) {
-            try self.control(x, y, available, "Call a ranger", .{ .animal_action = .{ .ranger = .{ .subject = h, .task = .rescue } } }, "Send a ranger to recover this escaped dinosaur.", false);
+            try self.control(buttons[1], "Call a ranger", .{ .animal_action = .{ .ranger = .{ .subject = h, .task = .rescue } } }, "Send a ranger to recover this escaped dinosaur.", false);
         } else if (sick(d)) {
-            try self.control(x, y, available, try dev.costLabel(&buf, "Treat", data.settings.treat_cost), .{ .animal_action = .{ .ranger = .{ .subject = h, .task = .care } } }, "Send a ranger to treat this sick dinosaur.", false);
+            try self.control(buttons[1], try dev.costLabel(&buf, "Treat", data.settings.treat_cost), .{ .animal_action = .{ .ranger = .{ .subject = h, .task = .care } } }, "Send a ranger to treat this sick dinosaur.", false);
         } else {
             const tip = try print(&buf, "Send a ranger to put it to sleep for ${d}, so it can be moved.", .{data.settings.tranq_cost});
-            try self.control(x, y, available, "Tranquilize", .{ .animal_action = .{ .ranger = .{ .subject = h, .task = .settle } } }, tip, false);
+            try self.control(buttons[1], "Tranquilize", .{ .animal_action = .{ .ranger = .{ .subject = h, .task = .settle } } }, tip, false);
         }
-        if (!w.sterile and !w.spay_wanted) {
+        if (spay) {
             const label = try dev.costLabel(&buf, if (d.has(sp.MALE)) "Neuter" else "Spay", wildlife.spayCost(s, h));
-            try self.control(x + available + 5, y, 105, label, .{ .animal_action = .{ .spay = h } }, "Send a ranger to prevent breeding permanently. This cannot be undone.", false);
+            try self.control(buttons[2], label, .{ .animal_action = .{ .spay = h } }, "Send a ranger to prevent breeding permanently. This cannot be undone.", false);
         }
         const who = animal.Sale{ .animal = h };
         const sure = self.c.ui.animal.confirming(who);
+        const sell = clay.anchor(lines[1], 154, lines[1].h, .start, .center);
         if (economy.sale(s, h)) |price| {
             const label = if (sure) "Click again to sell" else try dev.costLabel(&buf, "Sell", price);
-            try self.control(self.x, y + 32, if (sure) 145 else 114, label, .{ .animal_action = .{ .sell = who } }, "Sell this dinosaur for a tenth of its egg's price. It leaves the park for good.", sure);
+            try self.control(sell, label, .{ .animal_action = .{ .sell = who } }, "Sell this dinosaur for a tenth of its egg's price. It leaves the park for good.", sure);
         } else |_| {
             const label = try dev.costLabel(&buf, "Sell", economy.salePrice(data, data.species[w.species].cost));
-            try self.control(self.x, y + 32, 114, label, null, "Only a dinosaur in an exhibit can be sold.", false);
+            try self.control(sell, label, null, "Only a dinosaur in an exhibit can be sold.", false);
         }
     }
 
@@ -408,9 +427,11 @@ const Inspector = struct {
         var buf: [192]u8 = undefined;
         if (w.mother != 0 or w.sire != 0) {
             if (self.sheet.take(row)) |y| {
-                const span = (self.sheet.w - 4) / 2;
-                for ([_]u32{ w.mother, w.sire }, 0..) |id, i| {
-                    const x = self.x + f(i) * (span + 4);
+                var parents: [2]Rect = undefined;
+                clay.row(.{ .x = self.x, .y = y, .w = self.sheet.w, .h = row }, 4, &.{ 0, 0 }, &parents);
+                for ([_]u32{ w.mother, w.sire }, parents, 0..) |id, r, i| {
+                    const x = r.x;
+                    const span = r.w;
                     const label: Text = if (i == 0) "Mother" else "Father";
                     if (animal.find(s, id)) |parent| {
                         const name = b.plans[parent.index].wild.label();
@@ -459,7 +480,7 @@ const Inspector = struct {
         }
         try self.line(doing, ink, friend);
         if (!s.isReserve() and wildlife.escaped(s, h)) try self.line("LOOSE IN THE PARK", bad, "");
-        if (sick(d)) try self.line(if (s.isReserve()) "Sick" else "Sick, needs a ranger", warn, "");
+        if (sick(d)) try self.line(if (self.needs_care) "Sick, needs a ranger" else "Sick", if (self.needs_care) warn else dim, "");
         try self.meters(d, w);
         try self.comfort(s, h);
         if (s.isReserve()) {
@@ -478,14 +499,20 @@ pub fn draw(c: Canvas, s: *const Sim, h: Handle, number: u32) !void {
     const overlay = @import("../hud/overlay.zig");
     const map = overlay.bounds(c, false);
     const beside = c.ui.settings.minimap and map.top < 64 + 168 + 44;
-    const left = (if (beside) map.left else c.width) - c.inset - width - 10;
+    const right = (if (beside) map.left else c.width) - c.inset - 10;
     const available = if (beside) c.height - 134 else overlay.inspectorHeight(c);
     // Keep both rows of commands reachable on a short screen. Only the
     // readings scroll, and a button never straddles a scroll boundary.
-    const footer: f32 = if (s.isReserve()) 28 else 60;
-    const frame = body_y - 64 + 8 + footer;
+    const footer: f32 = if (s.isReserve()) 31 else 67;
+    const frame = 16 + header_height + 2 * 5 + footer;
     const limit = available - frame;
-    var panel = Inspector{ .c = c, .x = left + 8, .sheet = .{ .y = 0, .top = 0, .bottom = -1, .w = inner } };
+    const area = Rect{ .y = 64, .w = right, .h = available };
+    var panel = Inspector{
+        .c = c,
+        .x = right - width + 8,
+        .sheet = .{ .y = 0, .top = 0, .bottom = -1, .w = inner },
+        .needs_care = !s.isReserve() and ranger.needsAttention(s, h),
+    };
     const w = &s.population.?.herd.plans[h.index].wild;
     var buf: [140]u8 = undefined;
     const usual = try print(&buf, "{s} #{d}", .{ s.catalog.?.data().species[w.species].name, number });
@@ -500,8 +527,12 @@ pub fn draw(c: Canvas, s: *const Sim, h: Handle, number: u32) !void {
     }
     const content = panel.sheet.y;
     const visible = @min(content, limit);
-    try c.plate(left, 64, width, visible + frame);
-    try panel.header(h, w, usual);
+    const card = clay.anchor(area, width, frame + visible, .end, .start);
+    try c.plate(card.x, card.y, card.w, card.h);
+    var sections: [3]Rect = undefined;
+    clay.column(card.inset(8, 8), 5, &.{ header_height, 0, footer }, &sections);
+    try panel.header(sections[0], h, w, usual);
+    const body_y = sections[1].y;
     const page: usize = @intFromFloat(@ceil(visible / row));
     const extra: usize = @intFromFloat(@ceil((content - visible) / row));
     const offset = try c.scrollbar(panel.x + inner - 12, body_y, visible, page, page + extra);
@@ -509,6 +540,29 @@ pub fn draw(c: Canvas, s: *const Sim, h: Handle, number: u32) !void {
     panel.sheet.y = body_y - @min(content - visible, f(offset) * row);
     panel.sheet.bottom = body_y + visible;
     try panel.body(s, h, number, usual, exhibit);
-    try panel.orders(s, h, panel.sheet.bottom);
+    try panel.orders(s, h, sections[2]);
     try panel.tooltip();
+}
+
+test "Clay keeps the animal close button fixed when renaming" {
+    const t = std.testing;
+    var ui = hud.Ui{};
+    var mesh = @import("../../presentation/rendering/mesh.zig").Mesh.init(t.allocator);
+    defer mesh.deinit();
+    const c = Canvas{ .ui = &ui, .mesh = &mesh, .width = 716, .height = 660 };
+    var panel = Inspector{ .c = c, .x = 350, .sheet = undefined };
+    const strip = Rect{ .x = panel.x, .y = 72, .w = inner, .h = header_height };
+    var close: ?Rect = null;
+    for ([_]bool{ false, true }) |typing| {
+        ui.animal.typing = typing;
+        mesh.clear();
+        ui.used = 0;
+        try panel.header(strip, .{ .kind = .dinosaur, .index = 1, .generation = 1 }, &.{}, "Pachycephalosaurus #12345");
+        const hits = ui.hits[0..ui.used];
+        try t.expectEqual(2, hits.len);
+        try t.expect(hits[1].action == .close);
+        try t.expect(hits[0].rect.x + hits[0].rect.w < hits[1].rect.x);
+        if (close) |prev| try t.expectEqualDeep(prev, hits[1].rect);
+        close = hits[1].rect;
+    }
 }

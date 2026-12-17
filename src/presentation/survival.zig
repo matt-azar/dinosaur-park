@@ -3,6 +3,8 @@
 const std = @import("std");
 const sdl = @import("sdl");
 const park = @import("park");
+const clay = @import("../ui/clay.zig");
+const Rect = clay.Rect;
 const hud = @import("../ui/hud/hud.zig");
 const marker = @import("../ui/hud/hit_marker.zig");
 const geo = @import("rendering/mesh.zig");
@@ -381,10 +383,10 @@ pub fn world(mesh: *geo.Mesh, models: ?*@import("models.zig").Library, ui: *cons
 }
 
 fn warningRow(c: Canvas, edge: *f32, text: Text, rgb: u32) !void {
-    const w = @min(240, 20 + c.bodyWidth(text, 10));
-    edge.* -= 26;
-    try overlay.plate(c, 12, edge.*, w, 22);
-    try overlay.label(c, 14, edge.* + 5, w - 4, text, 10, rgb);
+    const w = @min(240, 20 + c.bodyWidth(text, 12));
+    edge.* -= 30;
+    try overlay.plate(c, 12, edge.*, w, 26);
+    try overlay.label(c, 14, edge.* + 7, w - 4, text, 12, rgb);
 }
 
 // Show each active condition independently. A bleeding owner may also have
@@ -420,44 +422,36 @@ pub fn status(c: Canvas, s: *const Sim) !void {
     const labels = [_]Text{ "Health", "Food", "Water", "Rest" };
     const colors = [_]u32{ 0xdb4238, 0xeb9e38, 0x529ef5, 0xa885eb };
     const values = [_]f64{ p.health, 1 - p.hunger, 1 - p.thirst, p.energy };
-    const y = c.height - 130;
-    try overlay.plate(c, 12, y, 240, 118);
+    const box = clay.anchor(c.bounds().inset(12, 12), 240, 132, .start, .end);
+    try overlay.plate(c, box.x, box.y, box.w, box.h);
+    var rows: [5]Rect = undefined;
+    clay.column(box.inset(10, 8), 3, &.{ 20, 0, 0, 0, 0 }, &rows);
+    const head = rows[0];
     if (p.exposed() and !l.asleep) {
         const reach = @import("../game/dinosaurs/hunting_owner.zig").seenFrom(s);
         var distance: [30]u8 = undefined;
         const label = @import("../ui/management/preferences.zig").steppedDistance(&distance, reach, c.ui.settings.dist_unit, 1);
         var line: [80]u8 = undefined;
         const visibility: Text = if (p.stance == .prone) "Prone, visible" else if (p.stance == .crouch) "Crouching, visible" else "Visible";
-        try c.text(22, y + 10, try print(&line, "{s} from {s}", .{ visibility, label }), 10, reachColor(reach));
-    } else try c.text(22, y + 10, if (p.dead) "Fallen" else if (l.asleep) "Asleep" else if (p.mode == .drive) "Driving" else if (p.mode == .deck) "Lookout" else "Indoors", 10, sage);
-    if (!p.dead) try conditions(c, s, y);
-    var buf: [28]u8 = undefined;
-    for (labels, values, colors, 0..) |label, value, color, i| {
-        const yy = y + 32 + f(i) * 21;
-        const v: f32 = @floatCast(std.math.clamp(value, 0, 1));
-        try c.text(22, yy + 3, label, 10, if (v < 0.25) 0xffb399 else warm);
-        try c.shade(76, yy + 4, 130, 10, 0, 0, 0.55);
-        if (v > 0) {
-            try c.rect(76, yy + 4, 130 * v, 10, color);
-            if (v < 0.25) {
-                const t: f32 = @floatCast((@as(f64, @floatFromInt(s.time.tick)) + s.time.alpha()) * @import("../integration/clock.zig").TICK);
-                try c.shade(76, yy + 4, 130 * v, 10, 0, 0xffffff, 0.175 * (1 + @sin(t * 7)));
-            }
-            try c.shade(76, yy + 4, 130 * v, 3, 0, 0xffffff, 0.18);
-        }
-        try c.text(214, yy + 3, try print(&buf, "{d:.0}", .{v * 100}), 9.25, sage);
-    }
+        try c.text(head.x, head.y + 3, try print(&line, "{s} from {s}", .{ visibility, label }), 11.5, reachColor(reach));
+    } else try c.text(head.x, head.y + 3, if (p.dead) "Fallen" else if (l.asleep) "Asleep" else if (p.mode == .drive) "Driving" else if (p.mode == .deck) "Lookout" else "Indoors", 12, sage);
+    if (!p.dead) try conditions(c, s, box.y);
+    try overlay.meters(c, s, rows[1..], &labels, &values, &colors);
 }
 
-fn ribbon(c: Canvas, y: f32, text: Text, color: u32) !void {
-    const width = @min(c.width - 520, 18 + c.bodyWidth(text, 9.75));
-    const x = (c.width - width) / 2;
-    try overlay.plate(c, x, y, width, 21);
-    try overlay.label(c, x, y + 5, width, text, 9.75, color);
+fn beltBounds(c: Canvas, s: *const Sim, preferred: f32) Rect {
+    const left: f32 = 260;
+    const right = @max(left + 1, overlay.rightEdge(c, s));
+    const width = @min(preferred, right - left);
+    return .{ .x = std.math.clamp((c.width - width) / 2, left, right - width), .w = width, .h = c.height - 12 };
 }
 
-// The equipment and supply controls are available in the inventory and
-// Controls menu. Only show a prompt for something usable here and now.
+fn ribbon(c: Canvas, s: *const Sim, y: f32, text: Text, color: u32) !void {
+    const r = beltBounds(c, s, 22 + c.bodyWidth(text, 12));
+    try overlay.plate(c, r.x, y, r.w, 26);
+    try overlay.label(c, r.x, y + 7, r.w, text, 12, color);
+}
+
 fn fieldHint(ui: *const hud.Ui, s: *const Sim, buf: []u8) !Text {
     const control = &ui.survival;
     if (control.aiming or s.survival.outpost.card != null) return "";
@@ -487,23 +481,35 @@ pub fn tools(c: Canvas, s: *const Sim) !void {
     const l = &s.survival.life;
     var buf: [240]u8 = undefined;
     const keys = &c.ui.settings;
-    const top = c.height - 66;
+    const list = belt(s);
+    const lane = beltBounds(c, s, 94 * f(list.len) - 6);
+    const compact = lane.w < 70 * f(list.len);
+    const top = c.height - 74;
+    const rows: usize = if (compact) 2 else 1;
     if (s.owner.mode == .drive) {
         const speed = @abs(s.owner.velocity) * 3.6;
         var getout: [48]u8 = undefined;
         const action: Text = if (speed < 2.16) try print(&getout, "    {s}   Get out", .{keys.label(.use)}) else "";
-        return ribbon(c, c.height - 40, try print(&buf, "{d:.0} km/h{s}", .{ speed, action }), warm);
+        return ribbon(c, s, c.height - 40, try print(&buf, "{d:.0} km/h{s}", .{ speed, action }), warm);
     }
     const platform = play.gear.lookout(s);
     if (s.owner.mode == .foot or platform) {
         const g = &s.survival.gear;
-        const list = belt(s);
+        var strips: [2]Rect = undefined;
+        const tray = clay.anchor(lane, lane.w, 68 * f(rows) - 6, .center, .end);
+        clay.column(tray, 6, (&[_]f32{ 0, 0 })[0..rows], strips[0..rows]);
+        var boxes: [4]Rect = undefined;
+        const cols = (list.len + rows - 1) / rows;
+        for (strips[0..rows], 0..) |row, i| {
+            const cells = boxes[i * cols .. @min((i + 1) * cols, list.len)];
+            clay.row(row, 6, (&[_]f32{ 0, 0, 0, 0 })[0..cells.len], cells);
+        }
         const titles = [_]Text{ "Rifle", "Axe", "Spear", "Darts" };
         for (list.items[0..list.len], 0..) |tool, i| {
             const title = titles[@backingInt(tool)];
-            const x = c.width * 0.5 - 42 * f(list.len) + 3 + 84 * f(i);
+            const r = boxes[i];
             const active = control.held == tool;
-            const hot = c.area(x, top, 78, 54, .{ .survival = .{ .equip = tool } });
+            const hot = c.area(r.x, r.y, r.w, r.h, .{ .survival = .{ .equip = tool } });
             const slots = [_]@import("../ui/bindings.zig").Id{ .slot_1, .slot_2, .slot_3, .slot_4 };
             const caption: Text = switch (tool) {
                 .rifle => try rounds(&buf, g),
@@ -517,14 +523,15 @@ pub fn tools(c: Canvas, s: *const Sim) !void {
                 .build => unreachable,
             };
             const scarce = (tool == .rifle and g.loaded <= 1) or (tool == .darts and s.scenario.attempts <= 1);
-            try overlay.slot(c, x, top, active or hot, keys.label(slots[@backingInt(tool)]), title, caption, scarce);
+            try overlay.slot(c, r, active or hot, keys.label(slots[@backingInt(tool)]), title, caption, scarce);
             if (cycleProgress(tool, g)) |progress| {
-                try c.shade(x + 6, top + 48, 66, 2, 0, 0xffffff, 0.22);
-                if (progress > 0) try c.rect(x + 6, top + 48, 66 * progress, 2, gold);
+                try c.shade(r.x + 6, r.y + r.h - 6, r.w - 12, 2, 0, 0xffffff, 0.22);
+                if (progress > 0) try c.rect(r.x + 6, r.y + r.h - 6, (r.w - 12) * progress, 2, gold);
             }
         }
     }
-    const low = top - 8;
+    const low = top - 8 - 68 * f(rows - 1);
+    if (s.owner.mode == .foot or platform) try @import("animal_tracks.zig").hint(c, s, c.height - low + 84);
     if (l.hunter != 0 and s.owner.exposed()) {
         const b = &s.population.?.herd;
         for (b.kernel.d_live, 0..) |v, i| {
@@ -533,17 +540,15 @@ pub fn tools(c: Canvas, s: *const Sim) !void {
             const animal = &b.plans[i].wild;
             const name = if (animal.name_len != 0) animal.label() else s.catalog.?.data().species[animal.species].name;
             const warning = if (circling) "Raptors circle the fire. Keep it burning." else try print(&buf, "{s} is hunting you!", .{name});
-            try ribbon(c, low - 61, warning, orange);
+            try ribbon(c, s, low - 64, warning, orange);
             break;
         }
     }
     const hint = try fieldHint(c.ui, s, &buf);
     if (hint.len != 0) {
-        const right = overlay.rightEdge(c, s);
-        const width = @min(@max(130, right - 260), c.bodyWidth(hint, 11) + 28);
-        const x = @max(260, @min(right - width, (c.width - width) / 2));
-        try c.plate(x, low - 34, width, 34);
-        try c.centered(x + 4, low - 23, width - 8, hint, 11, dev.ink);
+        const h = beltBounds(c, s, c.bodyWidth(hint, 13) + 28);
+        try c.plate(h.x, low - 34, h.w, 34);
+        try c.centered(h.x + 4, low - 23, h.w - 8, hint, 13, dev.ink);
     }
 }
 
@@ -569,20 +574,22 @@ pub fn draw(c: Canvas, s: *Sim) !void {
     if (s.owner.mode == .foot or play.gear.lookout(s)) try overlay.direction(c, s);
     if (c.ui.settings.minimap and c.ui.panel == .none) try map(c, s);
     if (s.owner.dead) {
-        const box = (c.width - 392) / 2;
-        const y = c.height * 0.5 - 74;
-        try c.plate(box, y, 392, 148);
+        const respawn = s.progress.mode != .mission;
+        const box = clay.anchor(c.bounds(), 432, if (respawn) 188 else 132, .center, .center);
+        try c.plate(box.x, box.y, box.w, box.h);
+        var rows: [4]Rect = undefined;
+        clay.column(box.inset(18, 20), 8, &.{ 31, 20, 20, 0 }, &rows);
         var buf: [130]u8 = undefined;
         const cause = play.deathText(s, &buf);
-        try c.centered(box, y + 22, 392, cause, 16, dev.teal);
+        try c.centered(rows[0].x, rows[0].y + 3, rows[0].w, cause, 18, dev.teal);
         var duration: [64]u8 = undefined;
-        try c.centered(box, y + 56, 392, try print(&buf, "Survived {s}    •    {d} {s}", .{ try span(&duration, s.survival.records.last_life), s.survival.records.deaths, if (s.survival.records.deaths == 1) @as(Text, "death") else "deaths" }), 11, dev.ink);
+        try c.centered(rows[1].x, rows[1].y, rows[1].w, try print(&buf, "Survived {s}    •    {d} {s}", .{ try span(&duration, s.survival.records.last_life), s.survival.records.deaths, if (s.survival.records.deaths == 1) @as(Text, "death") else "deaths" }), 13, dev.ink);
         const g = &s.survival.gear;
-        try c.centered(box, y + 74, 392, try print(&buf, "Game taken  {d}    •    Best  {d}    •    Hits  {d}/{d}", .{ g.current.total(), @max(g.current.total(), g.best), g.current.hits, g.current.shots }), 10, dev.teal);
-        if (s.progress.mode != .mission) try c.button(box + 56, y + 93, 280, 35, try print(&buf, "{s}   {s}", .{ if (camp.homePosition(s) != null) @as(Text, "Wake at your cabin") else "Return to the map", c.ui.settings.label(.use) }), .{ .survival = .{ .command = .respawn } }, true);
+        try c.centered(rows[2].x, rows[2].y, rows[2].w, try print(&buf, "Game taken  {d}    •    Best  {d}    •    Hits  {d}/{d}", .{ g.current.total(), @max(g.current.total(), g.best), g.current.hits, g.current.shots }), 13, dev.teal);
+        if (respawn) try c.control(clay.anchor(rows[3], 300, 38, .center, .end), try print(&buf, "{s}   {s}", .{ if (camp.homePosition(s) != null) @as(Text, "Wake at your cabin") else "Return to the map", c.ui.settings.label(.use) }), .{ .survival = .{ .command = .respawn } }, true);
     } else if (l.asleep) {
         var buf: [96]u8 = undefined;
-        try ribbon(c, c.height - 56, try print(&buf, "Asleep    •    {s} to wake", .{c.ui.settings.label(.sleep)}), warm);
+        try ribbon(c, s, c.height - 56, try print(&buf, "Asleep    •    {s} to wake", .{c.ui.settings.label(.sleep)}), warm);
     } else if (c.ui.panel == .inventory) {
         try inventory.draw(c, s);
     } else {
@@ -745,7 +752,7 @@ test "Clay centers the rifle reticle, preserves the light keyline and eases move
             try t.expectApproxEqAbs(0, a.pos[1] + b.pos[1], 1e-6);
             const dot = @round(2 * scale) + @as(f32, if (layer == 0) 2 else 0);
             try t.expectApproxEqAbs(dot, (b.pos[0] - a.pos[0]) * 1365 * 0.5, 0.001);
-            try t.expectApproxEqAbs(@as(f32, if (layer == 0) 1 else 5.0 / 255.0), a.color[0], 1e-6);
+            try t.expectApproxEqAbs(@as(f32, if (layer == 0) 1.0 else 5.0 / 255.0), a.color[0], 1e-6);
             try t.expectEqual(@as(f32, if (layer == 0) 0.28 else 0.95), a.normal[0]);
         }
         try t.expectApproxEqAbs(769 * resting, vertices[30].pos[0] * 1365 * 0.5, 0.001);
@@ -797,4 +804,33 @@ test "Clay centers the rifle reticle, preserves the light keyline and eases move
     try t.expect(mark.kill and mark.head);
     try mark.draw(c, 450, 290, true);
     try t.expect(mesh.vertices.items.len > 60);
+}
+
+test "Clay field belt wraps beside the enlarged map and each tool still has its own hit target" {
+    const t = std.testing;
+    var s = Sim{ .allocator = t.allocator, .input = undefined, .time = undefined, .visitors = undefined, .population = null, .scenery = undefined };
+    s.owner.mode = .foot;
+    s.progress.mode = .survival;
+    s.survival.gear.spear = .carried;
+    var ui = hud.Ui{ .large_map = true };
+    ui.map.layers.walking = true;
+    ui.settings.minimap = true;
+    var mesh = geo.Mesh.init(t.allocator);
+    defer mesh.deinit();
+    for ([_]f32{ 900, 1280 }) |width| {
+        const c = Canvas{ .mesh = &mesh, .ui = &ui, .width = width, .height = 900 };
+        const map_box = @import("../ui/hud/overlay.zig").bounds(c, false);
+        try t.expect(map_box.left >= 426);
+        mesh.clear();
+        ui.used = 0;
+        try tools(c, &s);
+        try t.expectEqual(3, ui.used);
+        const held = belt(&s);
+        for (ui.hits[0..ui.used], held.items[0..held.len]) |hit, tool| {
+            const r = hit.rect;
+            try t.expect(r.x >= 260 and r.x + r.w <= map_box.left - 12 and r.w >= 70);
+            try t.expectEqual(tool, ui.hit(r.x + r.w / 2, r.y + r.h / 2).?.action.survival.equip);
+        }
+        try t.expectEqual(width == 900, ui.hits[0].rect.y < ui.hits[2].rect.y);
+    }
 }

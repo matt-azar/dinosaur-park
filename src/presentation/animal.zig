@@ -1,6 +1,8 @@
 //! Follow and inspect one dinosaur, or manage a park's clutches in the
 //! Dinosaurs window. Keep handles and nest IDs stable across live updates.
 const std = @import("std");
+const clay = @import("../ui/clay.zig");
+const Rect = clay.Rect;
 const park = @import("park");
 const sdl = @import("sdl");
 const hud = @import("../ui/hud/hud.zig");
@@ -210,18 +212,19 @@ pub fn draw(c: Canvas, info: hud.Info, s: *const Sim, orbit: Orbit) !void {
 pub fn nestButton(c: Canvas, s: *const Sim) !void {
     var buf: [48]u8 = undefined;
     const e = &s.population.?.herd.ecology;
-    try c.button(251, 72, 117, 28, try print(&buf, "Nests   {d}", .{e.nests.items.len}), .{ .animal_action = .{ .open_nests = 0 } }, false);
+    const r = clay.anchor(.{ .x = 24, .y = 72, .w = 562, .h = 30 }, 122, 30, .center, .center);
+    try c.control(r, try print(&buf, "Nests   {d}", .{e.nests.items.len}), .{ .animal_action = .{ .open_nests = 0 } }, false);
 }
 
-fn parent(c: Canvas, s: *const Sim, x: f32, y: f32, label: Text, number: u32) !void {
+fn parent(c: Canvas, s: *const Sim, r: Rect, label: Text, number: u32) !void {
     var buf: [140]u8 = undefined;
     const h = find(s, number) orelse {
-        try c.centered(x, y + 7, 148, try print(&buf, "{s} #{d}", .{ label, number }), 11, dev.ink);
+        try c.centered(r.x, r.y + (r.h - 12) / 2, r.w, try print(&buf, "{s} #{d}", .{ label, number }), 12, dev.ink);
         return;
     };
     const name = s.population.?.herd.plans[h.index].wild.label();
     const title = if (name.len == 0) try print(&buf, "{s} #{d}", .{ label, number }) else try print(&buf, "{s}   {s}", .{ label, name });
-    try c.button(x, y, 148, 25, title, .{ .animal_action = .{ .follow = h } }, false);
+    try c.control(r, title, .{ .animal_action = .{ .follow = h } }, false);
 }
 
 pub fn nests(c: Canvas, s: *const Sim) !bool {
@@ -232,42 +235,62 @@ pub fn nests(c: Canvas, s: *const Sim) !bool {
     const all = e.nests.items;
     const m = &park.world.get().map;
     const side: u32 = @intCast(m.n);
-    try dev.frame(c, "Nests", 658, 448);
-    try c.button(430, 72, 182, 28, if (s.isReserve()) "Back to animals" else "Animals and hatchery", .{ .animal_action = .roster }, false);
+    const width = @min(c.bounds().w - 32, 722);
+    const height = std.math.clamp(c.height - 128, 448, 514);
+    try dev.frame(c, "Nests", width, height);
+    var sections: [3]Rect = undefined;
+    clay.column(.{ .x = 27, .y = 72, .w = width - 22, .h = height - 17 }, 7, &.{ 30, 0, 26 }, &sections);
+    var head: [4]Rect = undefined;
+    clay.row(sections[0], 6, &.{ 96, 0, 194, 42 }, &head);
+    try c.control(head[2], if (s.isReserve()) "Back to animals" else "Animals and hatchery", .{ .animal_action = .roster }, false);
     var buf: [180]u8 = undefined;
-    try c.text(138, 81, try print(&buf, "{d} nests    •    {d} eggs", .{ all.len, e.eggCount() }), 12, dev.ink);
+    try c.text(head[1].x, head[1].y + 9, try print(&buf, "{d} nests    •    {d} eggs", .{ all.len, e.eggCount() }), 12, dev.ink);
     if (all.len == 0) {
-        try c.centered(27, 248, 635, "There are no unhatched clutches.", 14, dev.teal);
+        var notice: [2]Rect = undefined;
+        clay.flow(sections[1], true, .center, .center, 12, &.{ 20, 16 }, -1, &notice);
+        try c.centered(notice[0].x, notice[0].y, notice[0].w, "There are no unhatched clutches.", 16, dev.teal);
         const hint: Text = if (s.isReserve()) "Look for mature pairs with enough food." else "Keep a healthy adult pair in the same exhibit with room for their young.";
-        try c.centered(27, 280, 635, hint, 12, dev.ink);
+        try c.centered(notice[1].x, notice[1].y, notice[1].w, hint, 13, dev.ink);
         return true;
     }
-    const start = try dev.scroll(c, all.len, 5, 477, 658);
+    var rows: [5]Rect = undefined;
+    clay.column(sections[1], 4, &.{ 0, 0, 0, 0, 0 }, &rows);
+    const start = try dev.scroll(c, all.len, rows.len, sections[2].y, width);
     for (all[start..@min(all.len, start + 5)], 0..) |nest, i| {
         const def = data.species[nest.species];
         const x = nest.cell % side;
         const z = nest.cell / side;
-        const y = 109 + 72 * dev.f(i);
-        if (nest.id == a.selected or i % 2 == 0) try c.box(27, y, 635, 69, 5, if (nest.id == a.selected) dev.sand else dev.tan);
-        try c.text(34, y + 9, try print(&buf, "{s}   •   {d} {s}", .{ def.name, nest.count, if (nest.count == 1) @as(Text, "egg") else "eggs" }), 13, dev.teal);
+        const row = rows[i];
+        if (nest.id == a.selected or i % 2 == 0) try c.box(row.x, row.y, row.w, row.h, 5, if (nest.id == a.selected) dev.sand else dev.tan);
+        var bands: [2]Rect = undefined;
+        clay.column(row.inset(7, 5), 4, &.{ 0, 28 }, &bands);
+        var top: [3]Rect = undefined;
+        clay.row(bands[0], 8, &.{ 0, 186, 145 }, &top);
+        const nursery = !s.isReserve() and !m.isExhibit(m.regionOf(x, z));
+        const name = try print(&buf, "{s}   •   {d} {s}", .{ def.name, nest.count, if (nest.count == 1) @as(Text, "egg") else "eggs" });
+        try dev.line(c, top[0].x, top[0].y + if (nursery) @as(f32, 0) else (top[0].h - 13) / 2, top[0].w, name, 13, dev.teal);
+        if (nursery) try dev.line(c, top[0].x, top[0].y + 16, top[0].w, "Young will go to the hatchery", 10.5, dev.red);
         const when = if (nest.days < 1) @as(Text, "Hatching in under a day") else try print(&buf, "Hatching in {d:.1} days", .{nest.days});
-        try c.centered(318, y + 10, 185, when, 12, dev.ink);
-        try c.button(510, y + 4, 145, 26, try print(&buf, "Locate   {d}, {d}", .{ x, z }), .{ .animal_action = .{ .locate = nest.id } }, false);
-        try parent(c, s, 34, y + 36, "Mother", nest.mother);
-        try parent(c, s, 188, y + 36, "Father", nest.sire);
+        try c.centered(top[1].x, top[1].y + (top[1].h - 12) / 2, top[1].w, when, 12, dev.ink);
+        try c.control(top[2], try print(&buf, "Locate   {d}, {d}", .{ x, z }), .{ .animal_action = .{ .locate = nest.id } }, false);
+        var actions: [4]Rect = undefined;
+        const count: usize = if (s.isReserve()) 2 else 4;
+        clay.row(bands[1], 6, (&[_]f32{ 0, 0, 142, 166 })[0..count], actions[0..count]);
+        try parent(c, s, actions[0], "Mother", nest.mother);
+        try parent(c, s, actions[1], "Father", nest.sire);
         if (s.isReserve()) continue;
         const target = Sale{ .nest = nest.id };
         const sure = a.confirming(target);
         if (sure) {
-            try c.button(341, y + 36, 141, 25, "Cancel", .{ .animal_action = .cancel }, false);
+            try c.control(actions[2], "Cancel", .{ .animal_action = .cancel }, false);
         } else {
-            try c.button(341, y + 36, 141, 25, try dev.costLabel(&buf, "Move", data.settings.move_cost), .{ .animal_action = .{ .move = .{ .move_nest = nest.id } } }, false);
+            try c.control(actions[2], try dev.costLabel(&buf, "Move", data.settings.move_cost), .{ .animal_action = .{ .move = .{ .move_nest = nest.id } } }, false);
         }
         const price = economy.salePrice(data, def.cost) * nest.count;
-        try c.button(487, y + 36, 168, 25, try dev.costLabel(&buf, if (sure) "Confirm sale" else "Sell", price), .{ .animal_action = .{ .sell = target } }, sure);
-        if (!m.isExhibit(m.regionOf(x, z))) try c.centered(34, y + 23, 273, "Young will go to the hatchery", 9, dev.red);
+        try c.control(actions[3], try dev.costLabel(&buf, if (sure) "Confirm sale" else "Sell", price), .{ .animal_action = .{ .sell = target } }, sure);
     }
-    if (all.len <= 5) try c.centered(28, 482, 632, "Choose a parent to follow it or locate the nest on the map.", 12, dev.teal);
+    const foot = sections[2];
+    if (all.len <= rows.len) try c.centered(foot.x, foot.y + 7, foot.w, "Choose a parent to follow it or locate the nest on the map.", 12, dev.teal);
     return true;
 }
 

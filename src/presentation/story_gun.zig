@@ -10,7 +10,6 @@ const aim = @import("../game/missions/moby_aim.zig");
 const Orbit = @import("rendering/camera.zig").Orbit;
 const Sim = @import("../game/simulation/simulation.zig").Simulation;
 const Canvas = @import("../ui/hud/hud.zig").Canvas;
-const font = @import("../ui/font.zig");
 const HZ = @import("../integration/clock.zig").HZ;
 const Text = []const u8;
 const print = std.fmt.bufPrint;
@@ -99,7 +98,7 @@ pub fn pilot(c: Canvas, s: *const Sim) !void {
         try print(&buf, "Gun live    •    Aim with the mouse and hold left to fire    •    {s}  Safe", .{key})
     else
         try print(&buf, "Gun live    •    Hold left to fire    •    {s}  Cockpit view    •    {s}  Safe", .{ view, key });
-    const width = @min(c.width - 22, font.measure(words, 12, .sans) + 30);
-    try c.box((c.width - width) * 0.5, c.height - 136, width, 31, 6, if (g.armed) 0x853221 else 0x1e4a48);
-    try c.centered((c.width - width) * 0.5, c.height - 127, width, words, 12, paper);
+    const box = @import("walk.zig").footStrip(c, c.bodyWidth(words, 12) + 30, 32, 116);
+    try c.box(box.x, box.y, box.w, box.h, 6, if (g.armed) 0x853221 else 0x1e4a48);
+    try c.centered(box.x, box.y + 10, box.w, words, 12, paper);
 }

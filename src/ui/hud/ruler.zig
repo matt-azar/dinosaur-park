@@ -169,7 +169,10 @@ pub fn draw(c: Canvas, orbit: Orbit) !void {
     const x = std.math.clamp(spot[0] - 60, 8, c.width - 128);
     const y = std.math.clamp(spot[1] + 9, 65, c.height - 167);
     var buf: [48]u8 = undefined;
+    const clay = @import("../clay.zig");
+    var lines: [2]clay.Rect = undefined;
+    clay.column(.{ .x = x, .y = y + 7, .w = 120, .h = 37 }, 5, &.{ 17, 0 }, &lines);
     try c.plate(x, y, 120, 51);
-    try c.centered(x, y + 8, 120, prefs.length(&buf, run, c.ui.settings.dist_unit), 17, ink);
-    try c.centered(x, y + 29, 120, try print(&buf, "{d}°   {s}", .{ degrees, compass[((degrees + 22) / 45) % 8] }), 13, red);
+    try c.centered(lines[0].x, lines[0].y, lines[0].w, prefs.length(&buf, run, c.ui.settings.dist_unit), 17, ink);
+    try c.centered(lines[1].x, lines[1].y, lines[1].w, try print(&buf, "{d}°   {s}", .{ degrees, compass[((degrees + 22) / 45) % 8] }), 13, red);
 }

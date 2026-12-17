@@ -1,5 +1,6 @@
 //! Activity and operating constraints for the selected lot.
 const std = @import("std");
+const clay = @import("../clay.zig");
 const park = @import("park");
 const Body = @import("counsel.zig").Body;
 const Sim = @import("../../game/simulation/simulation.zig").Simulation;
@@ -30,8 +31,8 @@ fn line(b: *Body, t: Text, col: u32) !void {
 fn button(b: *Body, t: Text, a: hud.Action) !void {
     if (b.visible(b.y, 30)) {
         const c = b.c.?;
-        const width = if (inspector.live(b)) c.bodyWidth(t, 10) + 18 else 235;
-        try c.button(b.x, b.y, @min(width, b.w), 30, t, a, false);
+        const slot = clay.anchor(.{ .x = b.x, .y = b.y, .w = b.w, .h = 30 }, @min(b.w, 240), 30, .start, .start);
+        try c.control(slot, t, a, false);
     }
     b.y += 35;
 }
@@ -167,7 +168,9 @@ fn workers(b: *Body, s: *const Sim, e: Entry, bill: *const payroll.Bill) !void {
             .helicopter => "Pilot",
             else => "Employee",
         };
-        try line(b, try print(&buf, "{s}    •    {s}    •    {d} jobs done", .{ who, servicePhase(d), d.finished }), if (d.blocked_since == 0) dim else rust);
+        if (@import("../../game/simulation/people_names.zig").staff(s, d.person)) |person| {
+            try line(b, try print(&buf, "{s} {s}, {s}    •    {s}    •    {d} jobs done", .{ person.first, person.last, who, servicePhase(d), d.finished }), if (d.blocked_since == 0) dim else rust);
+        } else try line(b, try print(&buf, "{s}    •    {s}    •    {d} jobs done", .{ who, servicePhase(d), d.finished }), if (d.blocked_since == 0) dim else rust);
     }
     if (!staff_chip and (role == null or !role.?.permanent())) try button(b, "Staff and shifts", .{ .key = 'j' });
 }

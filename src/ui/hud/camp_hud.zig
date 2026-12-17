@@ -1,6 +1,8 @@
 //! On-foot reserve overlay, sized from scripts/ui/survival_hud.gd. The HUD
 //! atlas takes cap height, so a 13 px body font draws 9 px tall capitals.
 const std = @import("std");
+const clay = @import("../clay.zig");
+const Rect = clay.Rect;
 const Sim = @import("../../game/simulation/simulation.zig").Simulation;
 const Canvas = @import("hud.zig").Canvas;
 const camp = @import("../../game/survival/camp.zig");
@@ -22,16 +24,21 @@ pub fn label(c: Canvas, x: f32, y: f32, w: f32, text: Text, size: f32, color: u3
     try c.centered(x, y, w, text, size, color);
 }
 
-pub fn slot(c: Canvas, x: f32, y: f32, active: bool, key: Text, title: Text, sub: Text, low: bool) !void {
-    try c.shade(x, y, 78, 54, 0, if (active) 0x1f241f else back, if (active) 0.85 else 0.62);
-    const width: f32 = if (active) 2 else 1;
+pub fn slot(c: Canvas, box: Rect, active: bool, key: Text, title: Text, sub: Text, low: bool) !void {
+    try c.shade(box.x, box.y, box.w, box.h, 4, if (active) 0x1f241f else back, if (active) 0.88 else 0.74);
+    const stroke: f32 = if (active) 2 else 1;
     const rgb: u32 = if (active) gold else 0xffffff;
     const opacity: f32 = if (active) 1 else 0.18;
-    for ([_]f32{ 0, 54 - width }) |dy| try c.shade(x, y + dy, 78, width, 0, rgb, opacity);
-    for ([_]f32{ 0, 78 - width }) |dx| try c.shade(x + dx, y + width, width, 54 - 2 * width, 0, rgb, opacity);
-    try c.text(x + 5, y + 5, key, 8.5, if (active) gold else dim);
-    try label(c, x, y + if (sub.len == 0) @as(f32, 22) else 14, 78, title, 10.5, if (active) ink else dim);
-    if (sub.len != 0) try label(c, x, y + 35, 78, sub, 9.25, if (low) 0xff9973 else dim);
+    for ([_]f32{ 0, box.h - stroke }) |dy| try c.shade(box.x + 1, box.y + dy, box.w - 2, stroke, 0, rgb, opacity);
+    for ([_]f32{ 0, box.w - stroke }) |dx| try c.shade(box.x + dx, box.y + stroke, stroke, box.h - 2 * stroke, 0, rgb, opacity);
+    var fields: [3]Rect = undefined;
+    clay.column(box.inset(5, 5), 1, &.{ 11, 0, if (sub.len == 0) 11 else 17 }, &fields);
+    const k = fields[0];
+    const key_size = @min(10, 10 * k.w / @max(1, c.bodyWidth(key, 10)));
+    try c.text(k.x + 1, k.y, key, key_size, if (active) gold else dim);
+    const name = fields[1];
+    try label(c, name.x, name.y + (name.h - 12) / 2, name.w, title, 12, if (active) ink else dim);
+    if (sub.len != 0) try label(c, fields[2].x, fields[2].y + 1, fields[2].w, sub, 11, if (low) 0xff9973 else ink);
 }
 
 pub fn rightEdge(c: Canvas, s: *const Sim) f32 {
@@ -46,7 +53,7 @@ pub const Compass = struct {
     bearing: f32,
     labels: [8]struct { left: f32, right: f32 } = undefined,
     used: usize = 0,
-    const span: f32 = pi * 2.0 / 3.0;
+    pub const span: f32 = pi * 2.0 / 3.0;
 
     pub fn mark(self: *Compass, c: Canvas, dx: f64, dz: f64, title: Text, color: u32, wind: bool) !void {
         const dist = std.math.hypot(dx, dz);
@@ -65,40 +72,50 @@ pub const Compass = struct {
         var units: [24]u8 = undefined;
         const far = if (wind) "drifts" else @import("../management/preferences.zig").steppedDistance(&units, dist, c.ui.settings.dist_unit, 1);
         const text = try print(&buf, "{s} {s}", .{ title, far });
-        const w = c.bodyWidth(text, 8) + 10;
-        const left = @max(436, x - w / 2);
+        const w = @min(self.width, c.bodyWidth(text, 10.5) + 12);
+        const left = std.math.clamp(x - w / 2, self.mid - self.width / 2, self.mid + self.width / 2 - w);
         for (self.labels[0..self.used]) |r| if (r.left < left + w and r.right > left) return;
         self.labels[self.used] = .{ .left = left, .right = left + w };
         self.used += 1;
-        try label(c, left, 50, w, text, 8, color);
+        try label(c, left, 52, w, text, 10.5, color);
     }
 };
 
-pub fn direction(c: Canvas, s: *const Sim) !void {
-    // The status and speed strips keep their own space in a tiled window.
-    const min_left: f32 = 432 + 12;
-    const max_right = c.width - 178 - 44;
-    const width = @min(420, max_right - min_left);
-    const x = std.math.clamp((c.width - width) / 2, min_left, max_right - width);
-    const p = &s.owner;
-    const bearing = @mod(-@as(f32, @floatCast(p.yaw)), 2 * pi);
-    var strip = Compass{ .mid = x + width / 2, .width = width, .bearing = bearing };
-    try plate(c, x, 10, width, 26);
+pub fn compass(c: Canvas, yaw: f64, min_left: f32, max_right: f32) !?Compass {
+    const total = @min(472, max_right - min_left);
+    if (total < 132) return null;
+    const origin = std.math.clamp((c.width - total) / 2, min_left, max_right - total);
+    var parts: [2]Rect = undefined;
+    clay.row(.{ .x = origin, .y = 10, .w = total, .h = 28 }, 4, &.{ 0, 48 }, &parts);
+    const x = parts[0].x;
+    const width = parts[0].w;
+    const bearing = @mod(-@as(f32, @floatCast(yaw)), 2 * pi);
+    const strip = Compass{ .mid = x + width / 2, .width = width, .bearing = bearing };
+    try plate(c, x, parts[0].y, width, parts[0].h);
     const names = [_]Text{ "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
     for (0..24) |k| {
         const off = @mod(@as(f32, @floatFromInt(k)) * pi / 12 - bearing + pi, 2 * pi) - pi;
         if (@abs(off) > Compass.span * 0.49) continue;
         const u = strip.mid + width * off / Compass.span;
         if (k % 3 == 0) {
-            try label(c, u - 18, 18, 36, names[k / 3], if (k % 6 == 0) 10.5 else 8.5, if (k == 0) gold else ink);
+            try label(c, u - 18, 18, 36, names[k / 3], if (k % 6 == 0) 12 else 10.5, if (k == 0) gold else ink);
         } else try c.rect(u, 29, 1, 5, dim);
     }
     try c.rect(strip.mid - 1, 8, 2, 6, gold);
-    try plate(c, x + width + 4, 10, 40, 26);
+    const readout = parts[1];
+    try plate(c, readout.x, readout.y, readout.w, readout.h);
     var number: [4]u8 = undefined;
     const degrees: u32 = @intFromFloat(@round(bearing * (180.0 / pi)));
-    try label(c, x + width + 4, 18, 40, try print(&number, "{d:0>3}", .{degrees % 360}), 9.25, ink);
+    try label(c, readout.x, readout.y + 8, readout.w, try print(&number, "{d:0>3}", .{degrees % 360}), 12, ink);
 
+    return strip;
+}
+
+pub fn direction(c: Canvas, s: *const Sim) !void {
+    // Ten pixel gutters to the reserve clock, speed controls and FPS counter.
+    const fps: f32 = if (c.ui.settings.stats and c.ui.fps != 0) 80 else 0;
+    const p = &s.owner;
+    var strip = try compass(c, p.yaw, 376, c.width - 184 - fps) orelse return;
     if (c.ui.panel != .inventory) try @import("../../presentation/survival_outpost.zig").bearing(c, s, &strip);
     if (s.survival.drop) |drop| try strip.mark(c, drop.x - p.x, drop.z - p.z, "Your pack", 0x99f2ff, false);
     const wind = @import("../../game/dinosaurs/hunting_owner.zig").wind(s);
@@ -114,5 +131,27 @@ pub fn direction(c: Canvas, s: *const Sim) !void {
         if (!site.lit()) continue;
         const fire = camp.point(site.cell);
         try strip.mark(c, fire.x - p.x, fire.z - p.z, "Fire", 0xff994d, false);
+    }
+}
+
+pub fn meters(c: Canvas, s: *const Sim, rows: []const Rect, labels: []const Text, values: []const f64, colors: []const u32) !void {
+    var buf: [28]u8 = undefined;
+    for (labels, values, colors, 0..) |title, value, color, i| {
+        var cells: [3]Rect = undefined;
+        clay.row(rows[i], 6, &.{ 56, 0, 32 }, &cells);
+        const v: f32 = @floatCast(std.math.clamp(value, 0, 1));
+        const text_y = cells[0].y + (cells[0].h - 12) / 2;
+        try c.text(cells[0].x, text_y, title, 12, if (v < 0.25) 0xffb399 else ink);
+        const bar = clay.anchor(cells[1], cells[1].w, 10, .start, .center);
+        try c.shade(bar.x, bar.y, bar.w, bar.h, 0, 0, 0.55);
+        if (v > 0) {
+            try c.rect(bar.x, bar.y, bar.w * v, bar.h, color);
+            if (v < 0.25) {
+                const t: f32 = @floatCast((@as(f64, @floatFromInt(s.time.tick)) + s.time.alpha()) * @import("../../integration/clock.zig").TICK);
+                try c.shade(bar.x, bar.y, bar.w * v, bar.h, 0, 0xffffff, 0.175 * (1 + @sin(t * 7)));
+            }
+            try c.shade(bar.x, bar.y, bar.w * v, 3, 0, 0xffffff, 0.18);
+        }
+        try c.centered(cells[2].x, text_y, cells[2].w, try print(&buf, "{d:.0}", .{v * 100}), 12, dim);
     }
 }

@@ -1,6 +1,7 @@
 //! The top-right building inspector shares price controls with Park & Tickets.
 //! Live readings never create sales records, reserve spaces or dispatch work.
 const std = @import("std");
+const clay = @import("../clay.zig");
 const print = std.fmt.bufPrint;
 const hud = @import("../hud/hud.zig");
 const Canvas = hud.Canvas;
@@ -27,56 +28,53 @@ fn f(n: anytype) f32 {
     return @floatFromInt(n);
 }
 
-pub fn chip(b: *Body, n: usize, of: usize, label: Text, value: Text, color: u32) !void {
-    if (!b.visible(b.y, 44)) return;
-    const c = b.c.?;
-    const span = (b.w + 4) / f(of);
-    const x = b.x + span * f(n);
-    if (c.window == null) {
-        var buf: [64]u8 = undefined;
-        const name = std.ascii.upperString(&buf, label);
-        try c.shade(x, b.y, span - 4, 42, 4, ink, 0.05);
-        try dev.line(c, x + 6, b.y + 6, span - 14, name, 8, teal);
-        try dev.line(c, x + 6, b.y + 23, span - 14, value, 10, color);
-        return;
-    }
-    try c.box(x, b.y, span - 4, 44, 4, sand);
-    try c.centered(x, b.y + 5, span - 4, label, 9, dim);
-    try c.centered(x, b.y + 23, span - 4, value, 12, color);
+pub fn chips(b: *Body, count: usize) [4]clay.Rect {
+    var slots: [4]clay.Rect = undefined;
+    clay.row(.{ .x = b.x, .y = b.y, .w = b.w, .h = 42 }, 4, (&[_]f32{ 0, 0, 0, 0 })[0..count], slots[0..count]);
+    return slots;
+}
+
+pub fn chipAt(c: Canvas, slot: clay.Rect, label: Text, value: Text, color: u32) !void {
+    if (c.window == null) try c.shade(slot.x, slot.y, slot.w, slot.h, 5, teal, 0.075) else try c.box(slot.x, slot.y, slot.w, slot.h, 4, sand);
+    try c.centered(slot.x, slot.y + 6, slot.w, label, 9.5, teal);
+    try c.centered(slot.x, slot.y + 23, slot.w, value, 11.5, color);
 }
 
 fn stats(b: *Body, s: *const Sim, e: Entry, v: *const books.Venue, bill: *const payroll.Bill, priced: bool) !void {
     const data = s.catalog.?.data();
     const def = e.definition(data);
-    const today = v.today();
-    var buf: [100]u8 = undefined;
-    var cash: [28]u8 = undefined;
-    const daily = books.dailyCost(s, e, bill);
-    if (priced) {
-        const n: usize = if (v.days[0] != null) 4 else 3;
-        try chip(b, 0, n, "Sold today", try print(&buf, "{d}", .{today.customers}), ink);
-        try chip(b, 1, n, "Taken today", hud.dollars(&cash, @intCast(today.income)), ink);
-        try chip(b, 2, n, "Cost a day", hud.dollars(&cash, @intCast(daily)), ink);
-        if (v.days[0]) |d| {
-            const profit = d.profit();
-            const value = hud.dollars(&cash, profit);
-            try chip(b, 3, n, "Yesterday", if (live(b) and profit > 0) try print(&buf, "+{s}", .{value}) else value, if (profit < 0) rust else teal);
-        }
-    } else if (payroll.Role.fromKind(def.kind)) |role| {
-        try chip(b, 0, 2, "Upkeep a day", hud.dollars(&cash, books.upkeep(s, e)), ink);
-        try chip(b, 1, 2, if (live(b)) "Staff" else "Staff employed", try print(&buf, "{d} of {d}", .{ bill.filled.get(role), bill.capacity.get(role) }), ink);
-    } else try chip(b, 0, 1, "Upkeep a day", hud.dollars(&cash, @intCast(daily)), ink);
-    if (live(b) and b.visible(b.y, 44)) {
+    var buf: [136]u8 = undefined;
+    if (b.visible(b.y, 44)) {
         const c = b.c.?;
+        const today = v.today();
+
+        var cash: [28]u8 = undefined;
+        const daily = books.dailyCost(s, e, bill);
+        const staff_role = payroll.Role.fromKind(def.kind);
+        const n: usize = if (priced) (if (v.days[0] != null) @as(usize, 4) else 3) else if (staff_role != null) @as(usize, 2) else 1;
+        const slots = chips(b, n);
         if (priced) {
-            const n: f32 = if (v.days[0] != null) 4 else 3;
-            const width = (b.w + 4) / n;
-            if (c.area(b.x, b.y, width - 4, 42, .block)) dev.hint(c, if (def.items.len > 0) try print(&buf, "{d} looked around without buying. {d} were put off by the prices.", .{ today.looked, today.refused }) else try print(&buf, "{d} turned away by the price today.", .{today.refused}));
-            if (c.area(b.x + width, b.y, width - 4, 42, .block)) dev.hint(c, "Takings since the morning.");
-            if (c.area(b.x + 2 * width, b.y, width - 4, 42, .block)) dev.hint(c, try print(&buf, "Upkeep ${d} each day plus ${d} in wages.", .{ books.upkeep(s, e), daily -| books.upkeep(s, e) }));
-            if (n == 4 and c.area(b.x + 3 * width, b.y, width - 4, 42, .block)) dev.hint(c, "Income less running cost, yesterday.");
-        } else if (payroll.Role.fromKind(def.kind)) |role| {
-            if (c.area(b.x + b.w / 2, b.y, b.w / 2, 42, .{ .key = 'j' })) dev.hint(c, try print(&buf, "{s} cost ${d} each a day. Click to manage staff.", .{ @import("roster.zig").title(role), role.wage(data) }));
+            try chipAt(c, slots[0], "Sold today", try print(&buf, "{d}", .{today.customers}), ink);
+            try chipAt(c, slots[1], "Taken today", hud.dollars(&cash, @intCast(today.income)), ink);
+            try chipAt(c, slots[2], "Cost a day", hud.dollars(&cash, @intCast(daily)), ink);
+            if (v.days[0]) |d| {
+                const profit = d.profit();
+                const value = hud.dollars(&cash, profit);
+                try chipAt(c, slots[3], "Yesterday", if (live(b) and profit > 0) try print(&buf, "+{s}", .{value}) else value, if (profit < 0) rust else teal);
+            }
+        } else if (staff_role) |role| {
+            try chipAt(c, slots[0], "Upkeep a day", hud.dollars(&cash, books.upkeep(s, e)), ink);
+            try chipAt(c, slots[1], if (live(b)) "Staff" else "Staff employed", try print(&buf, "{d} of {d}", .{ bill.filled.get(role), bill.capacity.get(role) }), ink);
+        } else try chipAt(c, slots[0], "Upkeep a day", hud.dollars(&cash, @intCast(daily)), ink);
+        if (live(b)) {
+            if (priced) {
+                if (c.area(slots[0].x, b.y, slots[0].w, 42, .block)) dev.hint(c, if (def.items.len > 0) try print(&buf, "{d} looked around without buying. {d} were put off by the prices.", .{ today.looked, today.refused }) else try print(&buf, "{d} turned away by the price today.", .{today.refused}));
+                if (c.area(slots[1].x, b.y, slots[1].w, 42, .block)) dev.hint(c, "Takings since the morning.");
+                if (c.area(slots[2].x, b.y, slots[2].w, 42, .block)) dev.hint(c, try print(&buf, "Upkeep ${d} each day plus ${d} in wages.", .{ books.upkeep(s, e), daily -| books.upkeep(s, e) }));
+                if (n == 4 and c.area(slots[3].x, b.y, slots[3].w, 42, .block)) dev.hint(c, "Income less running cost, yesterday.");
+            } else if (staff_role) |role| {
+                if (c.area(slots[1].x, b.y, slots[1].w, 42, .{ .key = 'j' })) dev.hint(c, try print(&buf, "{s} cost ${d} each a day. Click to manage staff.", .{ @import("roster.zig").title(role), role.wage(data) }));
+            }
         }
     }
     b.y += if (live(b)) @as(f32, 46) else 50;
@@ -116,7 +114,7 @@ fn repair(b: *Body, s: *const Sim, e: Entry, bill: *const payroll.Bill) !void {
 fn control(b: *Body, label: Text, a: hud.Action, enabled: bool) !void {
     if (b.visible(b.y, 30)) {
         const c = b.c.?;
-        const width = @min(if (c.window == null) c.bodyWidth(label, 10) + 18 else @as(f32, 246), b.w);
+        const width = b.w;
         if (enabled) try c.button(b.x, b.y, width, 30, label, a, false) else {
             try c.box(b.x, b.y, width, 30, 4, sand);
             try c.centered(b.x, b.y + 8, width, label, 10, dim);
@@ -218,8 +216,8 @@ fn prices(b: *Body, s: *Sim, e: Entry, v: *const books.Venue, expanded: bool) !v
         }
         if (b.visible(b.y, 22)) {
             const hot = c.area(b.x, b.y, b.w - 20, 22, .{ .park_control = .{ .books = e.id } });
-            const text: Text = if (days == 0) "Its days" else try print(&buf, "Last {d} {s}", .{ days, if (days == 1) @as(Text, "day") else "days" });
-            try c.text(b.x, b.y + 6, text, 8, teal);
+            const text: Text = if (days == 0) "Sales history" else try print(&buf, "Last {d} {s}", .{ days, if (days == 1) @as(Text, "day") else "days" });
+            try c.text(b.x, b.y + 5, text, 10, teal);
             if (hot) dev.hint(c, if (expanded) "Hide all-time sales." else "Click to see all-time sales and changes in price.");
             try dev.info(c, b.x + b.w - 12, b.y + 2, "Each bar shows income. Green means profit, red a loss. The white mark shows cost and gold marks a price change.");
         }
@@ -276,13 +274,15 @@ fn removal(b: *Body, s: *const Sim, e: Entry, footer: ?*Body) !void {
         var cash: [28]u8 = undefined;
         const verb: Text = if (entrance) "Move entrance" else "Move";
         const moveLabel = if (reserve) verb else try print(&buf, "{s}  {s}", .{ verb, hud.dollars(&cash, @intCast(cost)) });
-        const moveW = @min(bar.w, c.bodyWidth(moveLabel, 10) + 18);
-        if (affordable) try c.button(bar.x, bar.y, moveW, 30, moveLabel, .move, false) else try dev.disabled(c, bar.x, bar.y, moveW, moveLabel, "Not enough money to move this building.");
-        if (!entrance and !required) {
+        const remove = !entrance and !required;
+        const n: usize = if (remove) 2 else 1;
+        var slots: [2]clay.Rect = undefined;
+        clay.row(.{ .x = bar.x, .y = bar.y, .w = bar.w, .h = 30 }, 6, (&[_]f32{ 0, 0 })[0..n], slots[0..n]);
+        if (affordable) try c.control(slots[0], moveLabel, .move, false) else try dev.disabled(c, slots[0].x, slots[0].y, slots[0].w, moveLabel, "Not enough money to move this building.");
+        if (remove) {
             const refund = money.refund(data, &s.buildings, e.id);
             const label: Text = if (reserve or refund == 0) "Remove..." else try print(&buf, "Remove  +{s}...", .{hud.dollars(&cash, @intCast(refund))});
-            const w = @min(bar.w - moveW - 6, c.bodyWidth(label, 10) + 18);
-            try c.button(bar.x + moveW + 6, bar.y, w, 30, label, .remove, false);
+            try c.control(slots[1], label, .remove, false);
         }
         return;
     }
@@ -313,7 +313,7 @@ fn content(b: *Body, s: *Sim, e: Entry, v: *const books.Venue, bill: *const payr
         const more = desc.len != def.desc.len;
         if (more and b.visible(b.y, 22)) try dev.info(b.c.?, b.x + b.w - 12, b.y + 1, def.desc);
         if (more) b.w -= 18;
-        try dev.bodyText(b, desc, 9, 22, dev.dim);
+        try dev.bodyText(b, desc, 10, 22, dev.dim);
         if (more) b.w += 18;
         b.y += 3;
     } else {
@@ -373,23 +373,17 @@ pub fn live(b: *const Body) bool {
 }
 
 pub fn inspectorFrame(c: Canvas, x: f32, width: f32, h: f32, title: Text) !void {
-    try c.plate(x, 64, width, h);
-    const font = @import("../font.zig");
-    const cap = 13 * @min(1, (width - 60) / @max(1, font.measure(title, 13, .heading)));
-    try c.title(x + 8, 80 + (13 - cap) / 2, title, cap, teal);
-    try c.button(x + width - 42, 72, 34, 30, "", .close, false);
-    const hot = c.ui.hits[c.ui.used - 1].rect.contains(c.ui.mouse[0], c.ui.mouse[1]);
-    const pressed = hot and c.ui.pressed != null and c.ui.pressed.? == .close;
-    try font.symbol(c.mesh, c.width, c.height, c.inset + x + width - 34, 78, 18, "ui_close", if (pressed) dev.bone else ink);
-    if (hot) dev.hint(c, "Close (Esc)");
+    try @import("guests.zig").frame(c, x, 64, width, h, title);
+    if (c.ui.hits[c.ui.used - 1].rect.contains(c.ui.mouse[0], c.ui.mouse[1])) dev.hint(c, "Close (Esc)");
 }
 
 /// Readout.bars uses a 25-pixel row with the value above a five-pixel track.
 pub fn meter(c: Canvas, x: f32, y: f32, width: f32, label: Text, shown: Text, share: f64) !void {
     const value: f32 = @floatCast(std.math.clamp(share, 0, 1));
-    const right = @min(width - 20, c.bodyWidth(shown, 9.5));
-    try dev.line(c, x + 6, y + 4, width - right - 16, label, 9.5, ink);
-    try dev.line(c, x + width - right - 6, y + 4, right, shown, 9.5, ink);
+    var cells: [2]clay.Rect = undefined;
+    clay.row(.{ .x = x + 4, .y = y + 4, .w = width - 8, .h = 10 }, 5, &.{ 0, @min(width - 20, c.bodyWidth(shown, 10)) }, &cells);
+    try dev.line(c, cells[0].x, cells[0].y, cells[0].w, label, 10, ink);
+    try dev.line(c, cells[1].x, cells[1].y, cells[1].w, shown, 10, ink);
     try c.rect(x, y + 20, width, 5, 0xd3c4a2);
     if (value > 0) try c.rect(x, y + 20, width * value, 5, @import("../hud/readout.zig").needColor(value));
 }
@@ -397,7 +391,7 @@ pub fn meter(c: Canvas, x: f32, y: f32, width: f32, label: Text, shown: Text, sh
 fn liveBuilding(c: Canvas, s: *Sim, e: Entry, v: *const books.Venue, bill: *const payroll.Bill, expanded: bool) !void {
     const width = @min(336, c.width - 32);
     const x = c.width - width - 10;
-    const maxHeight = @min(490, @import("../hud/overlay.zig").inspectorHeight(c));
+    const maxHeight = @min(570, @import("../hud/overlay.zig").inspectorHeight(c));
     var contents = Body{ .c = c, .w = width - 16 };
     var footer = Body{ .c = c, .w = width - 16 };
     try content(&contents, s, e, v, bill, expanded, &footer);

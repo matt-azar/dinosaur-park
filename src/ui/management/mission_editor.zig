@@ -1,6 +1,8 @@
 //! The developer bar reuses normal park and reserve tools. File writes,
 //! returning to title and launching a playtest belong to the scene host.
 const std = @import("std");
+const clay = @import("../clay.zig");
+const Rect = clay.Rect;
 const park = @import("park");
 const Simulation = @import("../../game/simulation/simulation.zig").Simulation;
 const layout = @import("../../game/missions/mission_layout.zig");
@@ -75,32 +77,24 @@ pub fn draw(c: hud.Canvas, s: *const Simulation, orbit: Orbit) !void {
     if (st.id == .none or st.status != .editing or c.ui.panel != .none) return;
     const has_goal = st.id == .stray or st.id == .summit;
     const mission = st.mission();
-    const width: f32 = if (mission) 782 else 548;
-    const dock: f32 = if (c.ui.settings.labels) 170 else 68;
-    const w = @max(270, @min(width, c.width - dock - 18));
-    const x = @max(dock, (c.width - w) * 0.5);
-    const k = w / width;
-    const y: f32 = 64;
-    const h: f32 = if (mission) 104 else 44;
+    const bar = slots(c, mission, has_goal);
+    const frame = bar.frame;
     var b: [140]u8 = undefined;
-    try c.plate(x, y, w, h);
-    _ = c.area(x, y, w, h, .block);
-    try c.centered(x + 6, y + 16, 191 * k, try print(&b, "Editing  {s}", .{st.definition().title}), 12, dev.teal);
-    var at = x + 205 * k;
+    try c.plate(frame.x, frame.y, frame.w, frame.h);
+    try c.centered(bar.title.x, bar.title.y + (bar.title.h - 13) / 2, bar.title.w, try print(&b, "Editing  {s}", .{st.definition().title}), 13, dev.teal);
     if (mission) {
-        try c.button(at, y + 7, 104 * k, 30, "Start here", .{ .editor = .spawn }, false);
-        if (has_goal) try c.button(at + 110 * k, y + 7, 116 * k, 30, if (st.id == .stray) "Stray here" else "Goal here", .{ .editor = .goal }, false);
-        at += 234 * k;
+        try c.control(bar.start, "Start here", .{ .editor = .spawn }, false);
+        if (has_goal) try c.control(bar.goal, if (st.id == .stray) "Stray here" else "Goal here", .{ .editor = .goal }, false);
     }
-    try c.button(at, y + 7, 99 * k, 30, "Save island", .{ .editor = .save }, false);
-    try c.button(at + 105 * k, y + 7, 111 * k, 30, "Save and play", .{ .editor = .save_play }, true);
-    try c.button(at + 222 * k, y + 7, 112 * k, 30, "Developer tools", .{ .editor = .exit }, false);
+    try c.control(bar.save, "Save island", .{ .editor = .save }, false);
+    try c.control(bar.play, "Save and play", .{ .editor = .save_play }, true);
+    try c.control(bar.exit, "Developer tools", .{ .editor = .exit }, false);
     if (!mission) return;
     const n = @import("../../game/wildlife/stock_birth.zig").census(&s.population.?.herd);
-    try c.centered(x + 5, y + 54, 267 * k, try print(&b, "{d} dinosaurs, {d} goats and pigs", .{ n.dinosaurs, n.stock }), 12, dev.teal);
-    try c.button(x + 282 * k, y + 44, 151 * k, 30, "Stock the island", .{ .editor = .stock }, false);
-    try c.button(x + 439 * k, y + 44, 168 * k, 30, "Remove selected", .{ .editor = .remove }, false);
-    try c.button(x + 613 * k, y + 44, 160 * k, 30, "Clear animals", .{ .editor = .clear }, false);
+    try c.centered(bar.tally.x, bar.tally.y + 10, bar.tally.w, try print(&b, "{d} dinosaurs, {d} goats and pigs", .{ n.dinosaurs, n.stock }), 12, dev.teal);
+    try c.control(bar.stock, "Stock the island", .{ .editor = .stock }, false);
+    try c.control(bar.remove, "Remove selected", .{ .editor = .remove }, false);
+    try c.control(bar.clear, "Clear animals", .{ .editor = .clear }, false);
     const cell = point(s, orbit);
     const m = &park.world.get().map;
     var goal_buffer: [42]u8 = undefined;
@@ -110,5 +104,75 @@ pub fn draw(c: hud.Canvas, s: *const Simulation, orbit: Orbit) !void {
     const text = if (cell) |i| try print(&b, "View center   {d}, {d}       Start   {d}, {d}{s}       Center the view to choose a new spot.", .{
         @abs(@rem(i, m.n)), @abs(@divTrunc(i, m.n)), @abs(@rem(st.spawn, m.n)), @abs(@divTrunc(st.spawn, m.n)), goal,
     }) else "Center the view on dry ground.";
-    try c.centered(x + 6, y + 83, w - 12, text, 11, dev.ink);
+    try c.centered(bar.note.x, bar.note.y + 3, bar.note.w, text, 11, dev.ink);
+}
+
+const Bar = struct {
+    frame: Rect,
+    title: Rect,
+    start: Rect = undefined,
+    goal: Rect = undefined,
+    save: Rect,
+    play: Rect,
+    exit: Rect,
+    tally: Rect = undefined,
+    stock: Rect = undefined,
+    remove: Rect = undefined,
+    clear: Rect = undefined,
+    note: Rect = undefined,
+};
+
+// On a narrow view give the mission name and location tools their own
+// row instead of shrinking all five action targets to fit beside them.
+fn slots(c: hud.Canvas, mission: bool, has_goal: bool) Bar {
+    const dock = c.besideDock().inset + 14;
+    const width = @min(if (mission) @as(f32, 836) else 586, c.width - dock - 14);
+    const stacked = mission and width < 750;
+    const h: f32 = if (stacked) 151 else if (mission) 113 else 48;
+    const frame = Rect{ .x = @max(dock, (c.width - width) * 0.5), .y = 64, .w = width, .h = h };
+    var rows: [4]Rect = undefined;
+    const heights = [_]f32{ 32, 32, 32, 21 };
+    const top: usize = if (stacked) 0 else 1;
+    const end: usize = if (mission) 4 else 2;
+    clay.column(frame.inset(8, 8), 6, heights[top..end], rows[top..end]);
+    var actions: [4]Rect = undefined;
+    if (stacked) {
+        clay.row(rows[1], 6, &.{ 0, 0, 0 }, actions[1..]);
+        actions[0] = rows[0];
+    } else clay.row(rows[1], 6, &.{ 0, 105, 113, 121 }, &actions);
+    var bar = Bar{ .frame = frame, .title = actions[0], .save = actions[1], .play = actions[2], .exit = actions[3] };
+    if (!mission) return bar;
+    var locations: [3]Rect = undefined;
+    const n: usize = if (has_goal) 3 else 2;
+    clay.row(actions[0], 6, ([_]f32{ 0, 91, 96 })[0..n], locations[0..n]);
+    bar.title = locations[0];
+    bar.start = locations[1];
+    if (has_goal) bar.goal = locations[2];
+    var herd: [4]Rect = undefined;
+    if (stacked) {
+        clay.row(rows[2], 6, &.{ 0, 106, 112, 96 }, &herd);
+    } else clay.row(rows[2], 6, &.{ 0, 146, 151, 139 }, &herd);
+    bar.tally = herd[0];
+    bar.stock = herd[1];
+    bar.remove = herd[2];
+    bar.clear = herd[3];
+    bar.note = rows[3];
+    return bar;
+}
+
+test "Clay stacks mission controls when the dock leaves less space" {
+    const t = std.testing;
+    var ui = hud.Ui{};
+    ui.settings.labels = true;
+    for ([_]f32{ 716, 1440 }) |w| {
+        const c = hud.Canvas{ .ui = &ui, .mesh = undefined, .width = w, .height = 660 };
+        const bar = slots(c, true, true);
+        try t.expect(bar.frame.x >= c.besideDock().inset and bar.frame.x + bar.frame.w <= w);
+        try t.expect((bar.goal.y < bar.save.y) == (w == 716));
+        const targets = [_]Rect{ bar.start, bar.goal, bar.save, bar.play, bar.exit, bar.stock, bar.remove, bar.clear };
+        for (targets, 0..) |r, i| {
+            try t.expect(r.w >= 90 and r.h >= 31);
+            for (targets[0..i]) |other| try t.expect(r.x >= other.x + other.w or other.x >= r.x + r.w or r.y >= other.y + other.h or other.y >= r.y + r.h);
+        }
+    }
 }

@@ -31,12 +31,11 @@ pub fn draw(mesh: *geo.Mesh, s: *const Sim) !void {
     }
 }
 
-pub fn hint(c: hud.Canvas, s: *const Sim, y: f32) !void {
+pub fn hint(c: hud.Canvas, s: *const Sim, bottom: f32) !void {
     if (c.ui.panel != .none or s.story.talk != null or s.survival.life.asleep or s.survival.outpost.card != null or s.owner.swimming) return;
     var buf: [192]u8 = undefined;
     const label = tracks.read(s, &buf) orelse return;
-    const width = @min(c.width - 42, @import("../ui/font.zig").measure(label, 11, .sans) + 23);
-    const x = (c.width - width) * 0.5;
-    try c.box(x, y, width, 23, 5, 0x313b33);
-    try c.centered(x + 4, y + 6, width - 8, label, 11, 0xf6edd7);
+    const box = @import("walk.zig").footStrip(c, c.bodyWidth(label, 12) + 26, 28, bottom);
+    try c.box(box.x, box.y, box.w, box.h, 5, 0x313b33);
+    try c.centered(box.x + 4, box.y + 8, box.w - 8, label, 12, 0xf6edd7);
 }

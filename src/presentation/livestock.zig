@@ -1,6 +1,7 @@
 //! Goats and pigs use permanent stock numbers. An index into the animal
 //! table can change twice during a single trip in a ranger jeep.
 const std = @import("std");
+const clay = @import("../ui/clay.zig");
 const park = @import("park");
 const hud = @import("../ui/hud/hud.zig");
 const dev = @import("../ui/management/development.zig");
@@ -165,20 +166,29 @@ fn placement(c: hud.Canvas, height: f32) f32 {
     const beside = c.ui.settings.minimap and overlay.inspectorHeight(c) < height;
     const edge = if (beside) overlay.bounds(c, false).left else c.width;
     const dock: f32 = if (c.ui.settings.labels) 167 else 66;
-    return @max(dock, edge - width - 10) - c.inset;
+    const available = clay.Rect{ .x = dock, .y = 64, .w = @max(width, edge - dock - 10), .h = height };
+    return clay.anchor(available, width, height, .end, .start).x - c.inset;
 }
 fn heading(c: hud.Canvas, n: u32, goat: bool, height: f32) !f32 {
     const x = placement(c, height) + 10;
     var buf: [64]u8 = undefined;
     try c.plate(x - 10, 64, width, height);
-    try c.title(x, 77, try print(&buf, "{s} #{d}", .{ if (goat) @as(Text, "Goat") else "Pig", n }), 18, dev.teal);
-    try c.button(x + 278, 71, 40, 29, "X", .close, false);
+    var headCells: [2]clay.Rect = undefined;
+    clay.row(.{ .x = x, .y = 71, .w = width - 20, .h = 30 }, 6, &.{ 0, 40 }, &headCells);
+    try c.title(headCells[0].x, headCells[0].y + 6, try print(&buf, "{s} #{d}", .{ if (goat) @as(Text, "Goat") else "Pig", n }), 18, dev.teal);
+    try c.control(headCells[1], "×", .close, false);
     return x;
 }
 
+fn actions(x: f32, y: f32) [2]clay.Rect {
+    var cells: [2]clay.Rect = undefined;
+    clay.row(.{ .x = x, .y = y, .w = width - 20, .h = 30 }, 5, &.{ 126, 0 }, &cells);
+    return cells;
+}
 fn trace(c: hud.Canvas, s: *const Sim, x: f32, y: f32) !void {
-    try c.button(x, y, 117, 30, if (c.ui.range.following) "Stop following" else "Follow", .{ .livestock = .follow }, c.ui.range.following);
-    if (s.isReserve()) try c.button(x + 122, y, 196, 30, "Return to reserve", .census, false);
+    const cells = actions(x, y);
+    try c.control(cells[0], if (c.ui.range.following) "Stop following" else "Follow", .{ .livestock = .follow }, c.ui.range.following);
+    if (s.isReserve()) try c.control(cells[1], "Return to reserve", .census, false);
 }
 
 fn need(s: *const Sim, a: *const an.Stock) ?Text {
@@ -266,5 +276,5 @@ pub fn draw(c: hud.Canvas, s: *const Sim, n: u32) !void {
         y += 25;
     }
     try trace(c, s, x, y + 7);
-    if (offer) |label| try c.button(x + 122, y + 7, 196, 30, label, .{ .livestock = .{ .collect = n } }, false);
+    if (offer) |label| try c.control(actions(x, y + 7)[1], label, .{ .livestock = .{ .collect = n } }, false);
 }

@@ -1,6 +1,7 @@
 //! Bus numbers and transfer stops come from the operating network. The
 //! timetable below uses the same estimates as a family planning a journey.
 const std = @import("std");
+const clay = @import("../clay.zig");
 const Sim = @import("../../game/simulation/simulation.zig").Simulation;
 const rec = @import("../../game/staff/operation_records.zig");
 const bus = @import("../../game/vehicles/bus_service.zig");
@@ -16,18 +17,20 @@ fn car(b: *Body, s: *const Sim, a: *const rec.Actor, index: usize) !void {
     const y = ro.row(b, 36) orelse return;
     var buf: [142]u8 = undefined;
     try ro.band(b, y, 36, index);
+    var cols: [4]clay.Rect = undefined;
+    clay.row(.{ .x = 7, .w = b.w - 14, .h = 30 }, 7, &.{ 0, 0, 115, 80 }, &cols);
     const tour = d.post.role == .tour;
     const name = if (tour) try print(&buf, "Safari station #{d}", .{d.post.lot}) else try print(&buf, "Depot #{d}   •   Bus {d}", .{ d.post.lot, @as(u16, d.post.slot) + 1 });
-    try ro.cell(b.*, 7, y + 11, 153, name, 11.5, ro.ink);
+    try ro.cell(b.*, cols[0].x, y + 11, cols[0].w, name, 11.5, ro.ink);
     const status = if (d.phase == .calling)
         try print(&buf, "At stop #{d}", .{d.stop})
     else if (d.phase == .driving)
         try print(&buf, "Heading to #{d}", .{d.next_stop})
     else
         people.activity(s, a);
-    try ro.cell(b.*, 163, y + 11, 154, status, 11.5, if (d.base < 0 or d.blocked_since > 0) ro.bad else ro.dim);
-    try ro.cell(b.*, 321, y + 11, b.w - 406, try print(&buf, "{d} / {d} aboard", .{ d.seats, @as(u8, if (tour) 6 else 22) }), 11.5, ro.teal);
-    try ro.button(b.*, b.w - 83, y + 4, 79, "Follow", .{ .inspect = d.person }, false);
+    try ro.cell(b.*, cols[1].x, y + 11, cols[1].w, status, 11.5, if (d.base < 0 or d.blocked_since > 0) ro.bad else ro.dim);
+    try ro.cell(b.*, cols[2].x, y + 11, cols[2].w, try print(&buf, "{d} / {d} aboard", .{ d.seats, @as(u8, if (tour) 6 else 22) }), 11.5, ro.teal);
+    try b.c.?.button(b.x + cols[3].x, y + 3, cols[3].w, cols[3].h, "Follow", .{ .staff = .{ .inspect = d.person } }, false);
 }
 
 fn arrival(b: *Body, s: *const Sim, route: *const Line, id: u32, i: usize) !void {
@@ -37,8 +40,10 @@ fn arrival(b: *Body, s: *const Sim, route: *const Line, id: u32, i: usize) !void
     if (i + 1 < route.stops.len) try c.rect(b.x + 12, y + 16, 3, 16, ro.teal);
     try c.box(b.x + 7, y + 9, 13, 13, 6, ro.teal);
     try c.box(b.x + 10, y + 12, 7, 7, 3, if (route.hub == id) 0xf0c764 else ro.bone);
+    var cols: [4]clay.Rect = undefined;
+    clay.row(.{ .x = 28, .w = b.w - 34, .h = 32 }, 6, &.{ 96, 98, 118, 0 }, &cols);
     var buf: [110]u8 = undefined;
-    try ro.cell(b.*, 28, y + 9, 120, try print(&buf, "Stop #{d}", .{id}), 11.5, ro.ink);
+    try ro.cell(b.*, cols[0].x, y + 9, cols[0].w, try print(&buf, "Stop #{d}", .{id}), 11.5, ro.ink);
     var waiting: u32 = 0;
     var leaving: u32 = 0;
     for (s.ops.rides.items) |ride| {
@@ -46,17 +51,17 @@ fn arrival(b: *Body, s: *const Sim, route: *const Line, id: u32, i: usize) !void
         if (ride.phase == .waiting and ride.board == id) waiting += bus.groupSize(s, ride);
         if ((ride.phase == .aboard or ride.phase == .alighting) and ride.alight == id) leaving += bus.groupSize(s, ride);
     }
-    try ro.cell(b.*, 131, y + 9, 100, try print(&buf, "{d} waiting", .{waiting}), 11.5, ro.dim);
-    try ro.cell(b.*, 235, y + 9, 119, try print(&buf, "{d} getting off", .{leaving}), 11.5, ro.dim);
+    try ro.cell(b.*, cols[1].x, y + 9, cols[1].w, try print(&buf, "{d} waiting", .{waiting}), 11.5, ro.dim);
+    try ro.cell(b.*, cols[2].x, y + 9, cols[2].w, try print(&buf, "{d} getting off", .{leaving}), 11.5, ro.dim);
     const link = for (s.network.lines) |*other| {
         if (other.id != route.id and (other.hub == id or (route.hub == id and other.index(id) != null))) break other.id;
     } else null;
     if (link) |line| {
-        try ro.cell(b.*, 357, y + 9, b.w - 360, try print(&buf, "Transfer to line {d}", .{line}), 11.5, ro.teal);
+        try ro.cell(b.*, cols[3].x, y + 9, cols[3].w, try print(&buf, "Transfer to line {d}", .{line}), 11.5, ro.teal);
     } else {
         const next = (i + 1) % route.stops.len;
         const duration = if (next == 0) route.lap - route.times[i] else route.times[next] - route.times[i];
-        try ro.cell(b.*, 357, y + 9, b.w - 360, try print(&buf, "{d:.0}s to #{d}", .{ duration, route.stops[next] }), 11.5, ro.dim);
+        try ro.cell(b.*, cols[3].x, y + 9, cols[3].w, try print(&buf, "{d:.0}s to #{d}", .{ duration, route.stops[next] }), 11.5, ro.dim);
     }
 }
 

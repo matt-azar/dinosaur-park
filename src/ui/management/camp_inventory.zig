@@ -1,6 +1,8 @@
 //! The pack window stays on the right like the shipping inventory.
 //! The same slots expose their counts, actions and keyboard shortcuts.
 const std = @import("std");
+const clay = @import("../clay.zig");
+const Rect = clay.Rect;
 const Sim = @import("../../game/simulation/simulation.zig").Simulation;
 const play = @import("../../game/survival/survival.zig");
 const camp = @import("../../game/survival/camp.zig");
@@ -76,17 +78,21 @@ fn icon(c: Canvas, x: f32, y: f32, slot: Slot) !void {
     }
 }
 
-fn tile(c: Canvas, x: f32, y: f32, w: f32, h: f32, slot: Slot, badge: Text, value: Text, action: ?panel.Action, active: bool) !bool {
+fn tile(c: Canvas, r: Rect, slot: Slot, badge: Text, value: Text, action: ?panel.Action, active: bool) !bool {
+    const x = r.x;
+    const y = r.y;
+    const w = r.w;
+    const h = r.h;
     const hot = c.area(x, y, w, h, if (action) |a| .{ .survival = a } else .block);
     const show = hot or active;
     const pad: f32 = if (show) 2 else 1;
     try c.box(x, y, w, h, 6, if (show) gold else 0xa49e83);
     try c.box(x + pad, y + pad, w - 2 * pad, h - 2 * pad, 5, if (hot and action != null) dev.teal else dark);
     try icon(c, x + w / 2, y + h / 2 - 2, slot);
-    if (badge.len > 0) try c.text(x + 4, y + 5, badge, 8.75, gold);
+    if (badge.len > 0) try dev.line(c, x + 4, y + 4, w - 8, badge, 10, gold);
     if (value.len > 0) {
-        const len = @import("../font.zig").measure(value, 9, .sans);
-        try c.text(x + w - len - 3, y + h - 12, value, 9, dev.paper);
+        const len = c.bodyWidth(value, 10);
+        try c.text(x + w - len - 4, y + h - 14, value, 10, dev.paper);
     }
     return hot;
 }
@@ -103,77 +109,102 @@ fn name(kind: play.Item) Text {
 
 const supplies = @import("../../game/survival/camp_supplies.zig");
 
-fn store(c: Canvas, s: *const Sim, x: f32, y: f32, end: f32, lot: u32) !void {
+fn store(c: Canvas, s: *const Sim, body: Rect, lot: u32) !void {
     const bag = &s.survival.life.pack;
     const cabin = camp.contents(s, lot);
     var buf: [112]u8 = undefined;
-    try c.text(x, y, "Item", 10, dim);
-    try c.centered(x + 99, y, 53, "Pack", 10, dim);
-    try c.centered(x + 158, y, 53, "Locker", 10, dim);
-    const row = std.math.clamp((end - y - 110) / 5, 42, 65);
-    for (std.enums.values(play.Item), 0..) |kind, i| {
-        const yy = y + 19 + row * f(i);
+    const kinds = std.enums.values(play.Item);
+    var sections: [4]Rect = undefined;
+    clay.column(body, 10, &.{ 17, 0, 32, 45 }, &sections);
+    var rows: [kinds.len]Rect = undefined;
+    const heights: [kinds.len]f32 = @splat(0);
+    clay.column(sections[1], 4, &heights, &rows);
+    var cols: [5]Rect = undefined;
+    const sizes = [_]f32{ 0, 58, 58, 78, 78 };
+    clay.row(sections[0], 7, &sizes, &cols);
+    try c.text(cols[0].x, cols[0].y, "Item", 12, dim);
+    try c.centered(cols[1].x, cols[1].y, cols[1].w, "Pack", 12, dim);
+    try c.centered(cols[2].x, cols[2].y, cols[2].w, "Locker", 12, dim);
+    for (kinds, rows) |kind, r| {
+        clay.row(clay.anchor(r, r.w, 32, .start, .start), 7, &sizes, &cols);
         const own = bag.count(kind);
         const stored = cabin.count(kind);
         const n = supplies.stack(kind);
         const can_store = own > 0 and stored < std.math.maxInt(u16);
         const can_take = stored > 0 and bag.room(kind) > 0;
-        try c.text(x, yy + 9, name(kind), 10.5, dev.ink);
+        try dev.line(c, cols[0].x, r.y + 10, cols[0].w, name(kind), 12, dev.ink);
         const have = try print(&buf, "{d}", .{own});
         if (can_store and n > 1) {
-            try c.button(x + 99, yy, 53, 28, have, .{ .survival = .{ .command = .{ .stash = .{ .item = kind, .count = n } } } }, false);
-        } else try c.centered(x + 99, yy + 9, 53, have, 10.5, dev.ink);
+            try c.control(cols[1], have, .{ .survival = .{ .command = .{ .stash = .{ .item = kind, .count = n } } } }, false);
+        } else try c.centered(cols[1].x, r.y + 10, cols[1].w, have, 10.5, dev.ink);
         const left = try print(&buf, "{d}", .{stored});
         if (can_take and n > 1) {
-            try c.button(x + 158, yy, 53, 28, left, .{ .survival = .{ .command = .{ .take = .{ .item = kind, .count = n } } } }, false);
-        } else try c.centered(x + 158, yy + 9, 53, left, 10.5, dev.ink);
-        if (can_store) try c.button(x + 225, yy, 78, 28, "Store 1", .{ .survival = .{ .command = .{ .stash = .{ .item = kind } } } }, false);
-        if (can_take) try c.button(x + 311, yy, 78, 28, "Take 1", .{ .survival = .{ .command = .{ .take = .{ .item = kind } } } }, false);
-        if (stored > 0 and (kind == .raw or kind == .cooked)) try c.text(x, yy + 30, try print(&buf, "Keeps for {d:.1} hours in the locker", .{cabin.left(kind) / 30}), 9.5, dim);
+            try c.control(cols[2], left, .{ .survival = .{ .command = .{ .take = .{ .item = kind, .count = n } } } }, false);
+        } else try c.centered(cols[2].x, r.y + 10, cols[2].w, left, 10.5, dev.ink);
+        if (can_store) try c.control(cols[3], "Store 1", .{ .survival = .{ .command = .{ .stash = .{ .item = kind } } } }, false);
+        if (can_take) try c.control(cols[4], "Take 1", .{ .survival = .{ .command = .{ .take = .{ .item = kind } } } }, false);
+        if (stored > 0 and (kind == .raw or kind == .cooked)) try c.text(body.x, r.y + 37, try print(&buf, "Keeps for {d:.1} hours in the locker", .{cabin.left(kind) / 30}), 11, dim);
     }
-    const bulk_y = y + 21 + 5 * row;
-    try c.button(x, bulk_y, 190, 31, "Store all", .{ .survival = .store_all }, false);
-    try c.button(x + 199, bulk_y, 190, 31, "Take all", .{ .survival = .take_all }, false);
-    try c.text(x, bulk_y + 43, "Store all and Take all move wood and meat.", 10, dev.teal);
-    try c.text(x, bulk_y + 62, "Click a count to move up to 10 wood or 5 meat.", 10, dim);
+    var bulk: [2]Rect = undefined;
+    clay.row(sections[2], 8, &.{ 0, 0 }, &bulk);
+    try c.control(bulk[0], "Store all", .{ .survival = .store_all }, false);
+    try c.control(bulk[1], "Take all", .{ .survival = .take_all }, false);
+    try c.text(body.x, sections[3].y, "Store all and Take all move wood and meat.", 12, dev.teal);
+    try c.text(body.x, sections[3].y + 22, "Click a count to move up to 10 wood or 5 meat.", 12, dim);
+}
+
+fn window(c: Canvas, frame: Rect, title: Text, toggle: bool, locker: bool) !Rect {
+    try c.plate(frame.x, frame.y, frame.w, frame.h);
+    var bands: [3]Rect = undefined;
+    clay.column(frame.inset(16, 16), 10, &.{ 32, 0, 32 }, &bands);
+    try c.title(bands[0].x, bands[0].y + 6, title, 18, dev.teal);
+    if (toggle) try c.control(clay.anchor(bands[0], 134, 32, .end, .center), if (locker) "Inventory" else "Cabin locker", .{ .survival = .locker }, locker);
+    var buf: [80]u8 = undefined;
+    try c.control(bands[2], try print(&buf, "Close   {s}", .{c.ui.settings.label(.inventory)}), .{ .survival = .close }, false);
+    return bands[1];
 }
 
 pub fn draw(c: Canvas, s: *const Sim) !void {
+    try inventory(c, s, camp.locker(s));
+}
+
+fn inventory(c: Canvas, s: *const Sim, lot: ?u32) !void {
     const keys = &c.ui.settings;
-    const short = c.height < 780;
-    const height: f32 = @min(c.height - 90, if (short) @as(f32, 540) else 690);
-    const width: f32 = 430;
-    const x = c.width - width - 24;
-    const y = @max(77, (c.height - height) / 2);
-    const left = x + 19;
-    const end = y + height - 20;
     const controls = &c.ui.survival;
     const l = &s.survival.life;
     const bag = &l.pack;
-    const lot = camp.locker(s);
-    const side_by_side = lot != null and c.width >= 930;
-    const locker = lot != null and controls.locker and !side_by_side;
+    const space = Rect{ .x = 18, .y = 70, .w = c.bounds().w - 36, .h = c.height - 84 };
+    const paired = lot != null and space.w >= 892;
+    const locker = lot != null and controls.locker and !paired;
+    const stack = clay.anchor(space, if (paired) 892 else 440, @min(space.h, 700), .end, .center);
+    var windows: [2]Rect = undefined;
+    if (paired) {
+        clay.row(stack, 12, &.{ 0, 0 }, &windows);
+        const other = windows[0];
+        try c.plate(other.x, other.y, other.w, other.h);
+        const area = other.inset(16, 16);
+        var sides: [2]Rect = undefined;
+        clay.column(area, 10, &.{ 32, 0 }, &sides);
+        try c.title(sides[0].x, sides[0].y + 6, "Cabin locker", 18, dev.teal);
+        try store(c, s, sides[1], lot.?);
+    } else windows[1] = stack;
+    const body = try window(c, windows[1], if (locker) "Cabin locker" else "Inventory", lot != null and !paired, locker);
+    if (locker) return store(c, s, body, lot.?);
+
+    const short = body.h < 564;
+    const row_h: f32 = if (short) 52 else 61;
+    const pack_h = if (short) 2 * row_h + 6 else 3 * row_h + 12;
+    var sections: [10]Rect = undefined;
+    clay.column(body, 7, &.{ 17, row_h, 17, pack_h, 17, row_h, 14, 18, 32, 0 }, &sections);
+    const left = body.x;
     var buf: [128]u8 = undefined;
-    try c.plate(x, y, width, height);
-    try c.text(left, y + 20, if (locker) "Cabin locker" else "Inventory", 14, dev.ink);
-    if (lot != null and !side_by_side) try c.button(x + 279, y + 11, 132, 29, if (locker) "Inventory" else "Cabin locker", .{ .survival = .locker }, locker);
-    try c.button(left, end - 30, width - 38, 30, try print(&buf, "Close   {s}", .{keys.label(.inventory)}), .{ .survival = .close }, false);
-    if (locker) return store(c, s, left, y + 61, end - 36, lot.?);
-    if (side_by_side) {
-        const other = x - width - 12;
-        try c.plate(other, y, width, height);
-        try c.text(other + 19, y + 20, "Cabin locker", 14, dev.ink);
-        try store(c, s, other + 19, y + 61, end, lot.?);
-    }
-    const row_h: f32 = if (short) 46 else 60;
-    const gap: f32 = if (short) 6 else 10;
-    var yy = y + 48;
     var hintbuf: [128]u8 = undefined;
     var hint: Text = if (lot != null) "Right-click a stack of wood or meat to store it." else "Pick a tool or use a supply.";
-    try c.text(left, yy, "In your hands", 10.5, dev.teal);
+    try c.text(left, sections[0].y, "In your hands", 12, dev.teal);
     const taken = s.survival.gear.current;
-    try c.text(left + 160, yy, try print(&buf, "Game taken  {d}    •    Best  {d}    •    Hits  {d}/{d}", .{ taken.total(), @max(taken.total(), s.survival.gear.best), taken.hits, taken.shots }), 9.5, dim);
-    yy += 19;
+    try dev.line(c, left + 120, sections[0].y, body.w - 120, try print(&buf, "Game taken  {d}    •    Best  {d}    •    Hits  {d}/{d}", .{ taken.total(), @max(taken.total(), s.survival.gear.best), taken.hits, taken.shots }), 11, dim);
+    var tools: [5]Rect = undefined;
+    clay.row(sections[1], 6, &.{ 63, 63, 63, 102, 0 }, &tools);
     const gear = &s.survival.gear;
     for ([_]Slot{ .rifle, .timber, .spear }, 0..) |slot, i| {
         const tool: panel.Tool = @fromBackingInt(@intCast(i));
@@ -181,7 +212,7 @@ pub fn draw(c: Canvas, s: *const Sim) !void {
         const craft = tool == .spear and gear.spear != .carried;
         const action: panel.Action = if (craft) .{ .command = .make_spear } else .{ .equip = tool };
         const quantity: Text = if (craft) "2 + 1" else if (tool == .rifle) try print(&buf, "{d}/{d}", .{ gear.loaded, gear.spare }) else "";
-        if (try tile(c, left + 66 * f(i), yy, 62, row_h, slot, if (craft) "Make" else shortcut[i], quantity, action, controls.held == tool)) {
+        if (try tile(c, tools[i], slot, if (craft) "Make" else shortcut[i], quantity, action, controls.held == tool)) {
             hint = switch (tool) {
                 .rifle => try print(&hintbuf, "Rifle    {d} loaded    •    {d} spare    •    {s} to reload", .{ gear.loaded, gear.spare, keys.label(.reload) }),
                 .spear => if (craft) "Make a spear from 2 wood and 1 fiber." else "Thrust with a click or throw with right-click.",
@@ -190,26 +221,33 @@ pub fn draw(c: Canvas, s: *const Sim) !void {
             };
         }
     }
-    try c.text(left + 310, yy + 4, "Wheel", 10, dev.teal);
-    try c.text(left + 310, yy + 21, "Switch", 10, dim);
-    if (!short) try c.text(left + 310, yy + 38, try print(&buf, "{s}  Last", .{keys.label(.swap)}), 10, dim);
-    try c.text(left + 211, yy + 4, try print(&buf, "Wood    {d} / 40", .{bag.wood}), 10, dim);
-    try c.text(left + 211, yy + 21, try print(&buf, "Meat     {d} / 10", .{bag.meat()}), 10, dim);
-    if (!short) try c.text(left + 211, yy + 38, try print(&buf, "Fiber     {d} / 20", .{bag.fiber}), 10, dim);
-    yy += row_h + gap;
-    try c.text(left, yy, "Pack", 10.5, dev.teal);
+    try dev.line(c, tools[4].x, tools[4].y + 4, tools[4].w, "Wheel", 10, dev.teal);
+    try dev.line(c, tools[4].x, tools[4].y + 21, tools[4].w, "Switch", 10, dim);
+    if (!short) try dev.line(c, tools[4].x, tools[4].y + 38, tools[4].w, try print(&buf, "{s}  Last", .{keys.label(.swap)}), 10, dim);
+    try dev.line(c, tools[3].x, tools[3].y + 4, tools[3].w, try print(&buf, "Wood    {d} / 40", .{bag.wood}), 10, dim);
+    try dev.line(c, tools[3].x, tools[3].y + 21, tools[3].w, try print(&buf, "Meat     {d} / 10", .{bag.meat()}), 10, dim);
+    if (!short) try dev.line(c, tools[3].x, tools[3].y + 38, tools[3].w, try print(&buf, "Fiber     {d} / 20", .{bag.fiber}), 10, dim);
+    try c.text(left, sections[2].y, "Pack", 12, dev.teal);
     if (s.survival.drop) |lost| {
         const b = lost.bag;
-        try c.text(left + 58, yy, try print(&buf, "Dropped pack    {d} wood    {d} raw    {d} cooked", .{ b.wood, b.raw, b.cooked }), 9.5, dim);
+        try dev.line(c, left + 58, sections[2].y, body.w - 58, try print(&buf, "Dropped pack    {d} wood    {d} raw    {d} cooked", .{ b.wood, b.raw, b.cooked }), 9.5, dim);
     }
-    yy += 19;
     const slots = packSlots(bag, l.water);
     const columns: usize = if (short) 6 else 4;
-    for (slots, 0..) |cell, i| {
+    const count_rows = slots.len / columns;
+    var shelves: [3]Rect = undefined;
+    const heights: [3]f32 = @splat(0);
+    clay.column(sections[3], 6, heights[0..count_rows], shelves[0..count_rows]);
+    var cells: [slots.len]Rect = undefined;
+    for (shelves[0..count_rows], 0..) |shelf, i| {
+        var cells_area = shelf;
+        if (!short) cells_area.w = 270;
+        const widths: [6]f32 = @splat(0);
+        clay.row(cells_area, 6, widths[0..columns], cells[i * columns ..][0..columns]);
+    }
+    for (slots, cells) |cell, box| {
         const slot = cell.slot;
         const count = cell.count;
-        const xx = left + 66 * f(i % columns);
-        const y0 = yy + (row_h + 5) * f(i / columns);
         const shortcut: Text = switch (slot) {
             .cooked => keys.label(.eat),
             .raw => if (bag.cooked == 0) keys.label(.eat) else "",
@@ -226,7 +264,7 @@ pub fn draw(c: Canvas, s: *const Sim) !void {
             else => null,
         };
         const value: Text = if (slot == .water) try print(&buf, "{d}/4", .{count}) else if (count != 0) try print(&buf, "{d}", .{count}) else "";
-        if (try tile(c, xx, y0, 62, row_h, slot, shortcut, value, act, false)) {
+        if (try tile(c, box, slot, shortcut, value, act, false)) {
             hint = switch (slot) {
                 .cooked, .raw => blk: {
                     const kind: play.Item = if (slot == .raw) .raw else .cooked;
@@ -243,7 +281,8 @@ pub fn draw(c: Canvas, s: *const Sim) !void {
         }
     }
     if (!short) {
-        const right = left + 272;
+        const right = left + 282;
+        const yy = sections[3].y;
         try c.text(right, yy + 6, "Canteen", 10.5, dev.teal);
         try c.text(right, yy + 27, try print(&buf, "{d} of 4 sips", .{l.water}), 10, dim);
         try c.text(right, yy + 71, "Bandages", 10.5, dev.teal);
@@ -255,44 +294,46 @@ pub fn draw(c: Canvas, s: *const Sim) !void {
             try c.text(right, yy + 168, try print(&buf, "{d:.1} hours", .{left_s / 30}), 10, dim);
         }
     }
-    yy += (row_h + 5) * f(slots.len / columns) - 5 + gap;
-    try c.text(left, yy, "Build", 10.5, dev.teal);
-    try c.text(left + 49, yy, "Choose a project, then right-click to place it.", 10, dim);
-    yy += 19;
-    for (std.enums.values(play.Build), 0..) |kind, i| {
+    try c.text(left, sections[4].y, "Build", 12, dev.teal);
+    try c.text(left + 58, sections[4].y, "Choose a project, then right-click to place it.", 11, dim);
+    const projects = [_]@import("../bindings.zig").Id{ .pack_fence, .pack_gate, .pack_fire, .pack_cabin, .pack_lookout, .pack_snare };
+    var tiles: [projects.len]Rect = undefined;
+    const tile_widths: [projects.len]f32 = @splat(0);
+    clay.row(sections[5], 6, &tile_widths, &tiles);
+    for (std.enums.values(play.Build), tiles, projects) |kind, box, project| {
         const slot: Slot = switch (kind) {
             inline else => |k| @field(Slot, @tagName(k)),
         };
-        const projects = [_]@import("../bindings.zig").Id{ .pack_fence, .pack_gate, .pack_fire, .pack_cabin, .pack_lookout, .pack_snare };
-        const shortcut = keys.label(projects[i]);
+        const shortcut = keys.label(project);
         const label = if (kind.fiber() == 0) try print(&buf, "{d}", .{kind.wood()}) else try print(&buf, "{d}+{d}", .{ kind.wood(), kind.fiber() });
-        const xx = left + 66 * f(i);
-        if (try tile(c, xx, yy, 62, row_h, slot, shortcut, label, .{ .select = kind }, controls.held == .build and controls.build == kind)) {
+        if (try tile(c, box, slot, shortcut, label, .{ .select = kind }, controls.held == .build and controls.build == kind)) {
             hint = try print(&hintbuf, "{s}    {d} wood{s}", .{ kind.name(), kind.wood(), if (kind.fiber() == 0) @as(Text, "") else " and 3 fiber" });
         }
-        try c.centered(xx, yy + row_h + 4, 62, kind.name(), 8.75, if (bag.canBuild(kind)) dev.teal else dim);
+        try c.centered(box.x, sections[6].y, box.w, kind.name(), 10.5, if (bag.canBuild(kind)) dev.teal else dim);
     }
-    yy += row_h + 22;
-    try c.centered(left, yy, 391, hint, 10, dim);
-    yy += 23;
-    try c.button(left, yy, 149, 30, "Make bandage", .{ .survival = .{ .command = .make_bandage } }, false);
+    try c.centered(left, sections[7].y, body.w, hint, 11, dim);
+    var actions: [3]Rect = undefined;
+    clay.row(sections[8], 6, &.{ 0, 0, 0 }, &actions);
+    try c.control(actions[0], "Make bandage", .{ .survival = .{ .command = .make_bandage } }, false);
     if (s.scenario.darts() != 0) {
-        try c.button(left + 155, yy, 113, 30, try print(&buf, "Darts    {d}", .{s.scenario.attempts}), .{ .survival = .{ .equip = .darts } }, controls.held == .darts);
+        try c.control(actions[1], try print(&buf, "Darts    {d}", .{s.scenario.attempts}), .{ .survival = .{ .equip = .darts } }, controls.held == .darts);
     } else if (s.scenario.mission()) {
-        try c.button(left + 155, yy, 113, 30, "Reload", .{ .survival = .{ .command = .reload } }, false);
-    } else try c.button(left + 155, yy, 113, 30, try print(&buf, "Sleep   {s}", .{keys.label(.sleep)}), .{ .survival = .{ .command = .rest } }, false);
-    try c.button(left + 274, yy, 118, 30, try print(&buf, "Torch {s}   {s}", .{ if (l.torch) @as(Text, "off") else "on", keys.label(.torch) }), .{ .survival = .{ .command = .light } }, l.torch);
-    yy += 47;
+        try c.control(actions[1], "Reload", .{ .survival = .{ .command = .reload } }, false);
+    } else try c.control(actions[1], try print(&buf, "Sleep   {s}", .{keys.label(.sleep)}), .{ .survival = .{ .command = .rest } }, false);
+    try c.control(actions[2], try print(&buf, "Torch {s}   {s}", .{ if (l.torch) @as(Text, "off") else "on", keys.label(.torch) }), .{ .survival = .{ .command = .light } }, l.torch);
     const r = &s.survival.records;
-    if (yy + 35 <= end - 34) {
+    const history = sections[9];
+    if (history.h >= 40) {
+        const yy = history.y + 4;
+        try c.rect(left, history.y, body.w, 1, 0xd3c4a2);
         try c.text(left, yy, "Survival record", 11, dev.teal);
         const st = &s.survival.outpost;
         try c.text(left + 116, yy, try print(&buf, "Longest shot  {d:.1} m", .{s.survival.longest_shot}), 9.5, dim);
         if (st.count != 0 and (st.written > 0 or st.found() > 0)) try c.centered(left + 263, yy, 129, try print(&buf, "Parts {d}/4   •   Notes {d}", .{ st.found(), st.written }), 9.5, dim);
-        try c.text(left, yy + 23, try print(&buf, "This life {d:.1} hours    •    Best {d:.1} hours    •    {d} deaths", .{ @as(f64, @floatFromInt(l.elapsed)) / 450, @as(f64, @floatFromInt(@max(l.elapsed, r.longest))) / 450, r.deaths }), 10, dev.ink);
-        if (st.rescues > 0 and yy + 62 <= end - 34) {
-            try c.centered(left, yy + 45, 392, try print(&buf, "Rescues  {d}    •    Fastest  {d:.1} h    •    Last  {d:.1} h", .{ st.rescues, @as(f64, @floatFromInt(st.best)) / 450, @as(f64, @floatFromInt(st.last)) / 450 }), 10, dev.teal);
-        } else if (yy + 79 <= end - 34) try c.text(left, yy + 45, try print(&buf, "Meals cooked  {d}    •    Handfuls picked  {d}    •    Fires built  {d}", .{ r.cooked, r.foraged, r.fires }), 10, dim);
+        try dev.line(c, left, yy + 23, body.w, try print(&buf, "This life {d:.1} hours    •    Best {d:.1} hours    •    {d} deaths", .{ @as(f64, @floatFromInt(l.elapsed)) / 450, @as(f64, @floatFromInt(@max(l.elapsed, r.longest))) / 450, r.deaths }), 10, dev.ink);
+        if (st.rescues > 0 and history.h >= 64) {
+            try c.centered(left, yy + 45, body.w, try print(&buf, "Rescues  {d}    •    Fastest  {d:.1} h    •    Last  {d:.1} h", .{ st.rescues, @as(f64, @floatFromInt(st.best)) / 450, @as(f64, @floatFromInt(st.last)) / 450 }), 10, dev.teal);
+        } else if (history.h >= 64) try dev.line(c, left, yy + 45, body.w, try print(&buf, "Meals cooked  {d}    •    Handfuls picked  {d}    •    Fires built  {d}", .{ r.cooked, r.foraged, r.fires }), 10, dim);
     }
 }
 
@@ -318,4 +359,40 @@ fn packSlots(bag: *const play.Pack, water: u8) [12]Cell {
     i += 1;
     if (bag.fiber > 0) out[i] = .{ .slot = .fiber, .count = bag.fiber };
     return out;
+}
+
+test "Clay keeps camp actions reachable with a separate or shared locker" {
+    const t = std.testing;
+    var ui = hud.Ui{};
+    var mesh = @import("../../presentation/rendering/mesh.zig").Mesh.init(t.allocator);
+    defer mesh.deinit();
+    var sim: Sim = undefined;
+    sim.survival = .{};
+    sim.scenario = .{};
+    sim.survival.life.pack = .{ .wood = 40, .cooked = 6, .raw = 4, .bandage = 2, .fiber = 5 };
+    for ([_]f32{ 716, 716, 1440 }, [_]bool{ false, true, false }) |w, locker| {
+        const c = Canvas{ .ui = &ui, .mesh = &mesh, .width = w, .height = if (w < 1000) 660 else 900 };
+        mesh.clear();
+        ui.used = 0;
+        ui.survival.locker = locker;
+        try inventory(c, &sim, 1);
+        var projects: usize = 0;
+        var bulk = false;
+        var close = false;
+        for (ui.hits[0..ui.used]) |h| {
+            const r = h.rect;
+            try t.expect(r.x >= 0 and r.y >= 0 and r.x + r.w <= w and r.y + r.h <= c.height);
+            if (h.action != .survival) continue;
+            const target = ui.hit(r.x + r.w / 2, r.y + r.h / 2).?;
+            try t.expectEqualDeep(h.action, target.action);
+            switch (h.action.survival) {
+                .select => projects += 1,
+                .store_all => bulk = true,
+                .close => close = true,
+                else => {},
+            }
+        }
+        try t.expectEqual(if (locker) @as(usize, 0) else std.enums.values(play.Build).len, projects);
+        try t.expect(bulk == (locker or w > 1000) and close);
+    }
 }

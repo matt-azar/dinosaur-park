@@ -1,6 +1,7 @@
 //! A post is the stable payroll slot. Its two employees, any relief
 //! walking to work and the operating vehicle retain distinct lifetimes.
 const std = @import("std");
+const clay = @import("../clay.zig");
 const Sim = @import("../../game/simulation/simulation.zig").Simulation;
 const rec = @import("../../game/staff/operation_records.zig");
 const entities = @import("../../game/simulation/entities.zig");
@@ -117,7 +118,7 @@ pub fn onMap(c: @import("../hud/hud.zig").Canvas, s: *const Sim, r: staff.Report
     const layout = overlay.bounds(c, false);
     const height: f32 = 121 + @as(f32, if (boost > 0) 23 else 0) + @as(f32, if (take) 35 else 0);
     const right = if (c.ui.settings.minimap and layout.top < height + 108) layout.left else c.width;
-    const x = right - 346;
+    const x = clay.anchor(.{ .w = right - 10, .h = c.height }, 336, height, .end, .start).x;
     const dev = @import("development.zig");
     const name = if (r.commuter != null) relief(a) else role(d.post.role);
     try @import("guests.zig").frame(c, x, 64, 336, height, try personLabel(s, subject, name, &buf));
@@ -201,23 +202,29 @@ fn detail(b: *Body, s: *const Sim, r: staff.Report, a: *const rec.Actor) !void {
 
 fn rosterRow(b: *Body, s: *const Sim, a: *const rec.Actor, r: staff.Report, n: usize, h: rec.Handle) !void {
     const d = &a.duty;
-    const y = ro.row(b, 35) orelse return;
+    const y = ro.row(b, 44) orelse return;
     const highlighted = if (r.commuter orelse r.selected) |p| p.eql(h) else false;
     const second = !h.eql(d.person);
     const label = if (second) relief(a) else role(d.post.role);
     const status = if (second) (commutePhase(s, h) orelse if (d.change.?.coming) "Coming in" else "Off duty") else activity(s, a);
     const c = b.c.?;
-    const hover = c.area(b.x, y, b.w - 82, 35, .{ .staff = .{ .inspect = h } });
-    if (hover or highlighted) try c.rect(b.x, y, b.w, 35, 0xdcd3b4) else try ro.band(b, y, 35, n);
-    var buf: [110]u8 = undefined;
-    try ro.cell(b.*, 8, y + 11, 127, label, 11.5, ro.ink);
+    var slots: [4]clay.Rect = undefined;
+    clay.row(.{ .x = 8, .w = b.w - 16, .h = 32 }, 8, &.{ b.w * 0.29, 0, b.w * 0.26, 74 }, &slots);
+    const hover = c.area(b.x, y, slots[3].x - 2, 44, .{ .staff = .{ .inspect = h } });
+    if (hover or highlighted) try c.box(b.x, y, b.w, 43, 4, 0xdce6d3) else try ro.band(b, y, 44, n);
+    var buf: [128]u8 = undefined;
+    const who = @import("../../game/simulation/people_names.zig").staff(s, h);
+    if (who) |person| {
+        try ro.cell(b.*, slots[0].x, y + 5, slots[0].w, try print(&buf, "{s} {s}", .{ person.first, person.last }), 11, ro.ink);
+        try ro.cell(b.*, slots[0].x, y + 24, slots[0].w, label, 9.5, ro.dim);
+    } else try ro.cell(b.*, slots[0].x, y + 15, slots[0].w, label, 11.5, ro.ink);
     const state = if (r.page == .vehicles and d.post.role == .bus and d.next_stop != 0)
         try print(&buf, "Stop #{d} next", .{d.next_stop})
     else if (r.page == .vehicles and d.job.order != 0)
         try print(&buf, "{s} #{d}", .{ task(d.job.task), d.job.order })
     else
         status;
-    try ro.cell(b.*, 142, y + 11, 141, state, 11.5, if (d.blocked_since != 0 or d.base < 0) ro.bad else ro.dim);
+    try ro.cell(b.*, slots[1].x, y + 15, slots[1].w, state, 11, if (d.blocked_since != 0 or d.base < 0) ro.bad else ro.dim);
     const seat = @as(u16, d.post.slot) + 1;
     const holder = if (r.page == .vehicles and d.post.job != null and d.post.job.?.crewSize() > 1)
         try print(&buf, "{s} #{d} / {d}", .{ site(s, d.post.lot), d.post.lot, seat })
@@ -225,8 +232,8 @@ fn rosterRow(b: *Body, s: *const Sim, a: *const rec.Actor, r: staff.Report, n: u
         try print(&buf, "{s} #{d}", .{ site(s, d.post.lot), d.post.lot })
     else
         try print(&buf, "{s}    •    Post #{d} / {d}", .{ if ((d.shift ^ @as(u8, @intFromBool(second))) == 0) "Early" else "Late", d.post.lot, seat });
-    try ro.cell(b.*, 288, y + 11, b.w - 371, holder, 11, ro.dim);
-    try ro.button(b.*, b.w - 79, y + 3.5, 75, "Inspect", .{ .inspect = h }, highlighted);
+    try ro.cell(b.*, slots[2].x, y + 15, slots[2].w, holder, 10.5, ro.dim);
+    try c.button(b.x + slots[3].x, y + 6, slots[3].w, slots[3].h, "Inspect", .{ .staff = .{ .inspect = h } }, highlighted);
 }
 
 pub fn selected(b: *Body, s: *const Sim, r: staff.Report) !void {

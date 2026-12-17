@@ -1,6 +1,7 @@
 //! The board reads the dispatcher's real orders. It never creates a
 //! disturbance, a patient or a breakdown just to produce a task.
 const std = @import("std");
+const clay = @import("../clay.zig");
 const park = @import("park");
 const Sim = @import("../../game/simulation/simulation.zig").Simulation;
 const rec = @import("../../game/staff/operation_records.zig");
@@ -31,6 +32,8 @@ fn target(buf: []u8, s: *const Sim, job: rec.Assignment) !Text {
 }
 
 fn orders(b: *Body, s: *const Sim) !void {
+    var cols: [3]clay.Rect = undefined;
+    clay.row(.{ .x = 8, .w = b.w - 16, .h = 32 }, 7, &.{ 0, 86, 82 }, &cols);
     var buf: [160]u8 = undefined;
     try ro.heading(b, try print(&buf, "OPEN ORDERS    {d}", .{s.ops.orders.items.len}));
     if (s.ops.orders.items.len == 0) try ro.note(b, "No outstanding calls. Crews respond automatically to emergencies, escapes, sickness and breakdowns.");
@@ -44,7 +47,7 @@ fn orders(b: *Body, s: *const Sim) !void {
             try ro.band(b, y, 49, index);
             const site = try target(&buf, s, o.work);
             var title: [232]u8 = undefined;
-            try ro.cell(b.*, 8, y + 7, b.w - 190, try print(&title, "#{d}    {s}    •    {s}", .{ o.id, people.task(o.work.task), site }), 12, if (urgent) ro.bad else ro.ink);
+            try ro.cell(b.*, cols[0].x, y + 7, cols[0].w, try print(&title, "#{d}    {s}    •    {s}", .{ o.id, people.task(o.work.task), site }), 12, if (urgent) ro.bad else ro.ink);
             const actor = if (o.worker) |h| s.ops.find(h) else if (o.work.task == .security) @import("../../game/staff/staff_security.zig").responder(s, o.work.lot) else null;
             const case = s.ops.cases.get(o.id);
             const note = if (actor) |a|
@@ -52,21 +55,23 @@ fn orders(b: *Body, s: *const Sim) !void {
             else if (case != null and case.?.visit.clinic != 0)
                 try print(&buf, "{s} clinic #{d}", .{ if (o.helped) "Being treated at" else "Walking to", case.?.visit.clinic })
             else if (o.aided != 0) "First aid given by a guard" else "Awaiting a crew";
-            try ro.cell(b.*, 8, y + 27, b.w - 190, note, 11, ro.dim);
+            try ro.cell(b.*, cols[0].x, y + 27, cols[0].w, note, 11, ro.dim);
             const left = (o.deadline -| s.time.tick + HZ - 1) / HZ;
-            try ro.cell(b.*, b.w - 174, y + 17, 85, if (o.helped) (if (o.work.task == .medical) "In care" else "On site") else try print(&buf, "{d}:{d:0>2} left", .{ left / 60, left % 60 }), 11, if (o.helped) ro.good else if (left <= 20) ro.bad else ro.dim);
-            if (actor) |a| try ro.button(b.*, b.w - 82, y + 10, 78, "Follow", .{ .inspect = a.duty.person }, false);
+            try ro.cell(b.*, cols[1].x, y + 17, cols[1].w, if (o.helped) (if (o.work.task == .medical) "In care" else "On site") else try print(&buf, "{d}:{d:0>2} left", .{ left / 60, left % 60 }), 11, if (o.helped) ro.good else if (left <= 20) ro.bad else ro.dim);
+            if (actor) |a| try b.c.?.button(b.x + cols[2].x, y + 8, cols[2].w, cols[2].h, "Follow", .{ .staff = .{ .inspect = a.duty.person } }, false);
         }
     }
 }
 
-fn requestButton(b: Body, right: f32, y: f32, h: rec.Handle, task: rec.Task, label: Text, cost: u32) !void {
+fn requestButton(b: Body, slot: clay.Rect, y: f32, h: rec.Handle, task: rec.Task, label: Text, cost: u32) !void {
     var buf: [48]u8 = undefined;
     const text = if (cost == 0) label else try print(&buf, "{s} ${d}", .{ label, cost });
-    try ro.button(b, right - 126, y + 4, 122, text, .{ .request = .{ .task = task, .subject = h } }, false);
+    try b.c.?.button(b.x + slot.x, y + 3, slot.w, slot.h, text, .{ .staff = .{ .request = .{ .task = task, .subject = h } } }, false);
 }
 
 fn animals(b: *Body, s: *const Sim, r: staff.Report) !void {
+    var cols: [4]clay.Rect = undefined;
+    clay.row(.{ .x = 8, .w = b.w - 12, .h = 30 }, 6, &.{ 0, 88, 122, 122 }, &cols);
     const available = r.bill.filled.get(.ranger);
     var buf: [154]u8 = undefined;
     try ro.heading(b, try print(&buf, "RANGER CALLS    •    {d} STAFFED", .{available}));
@@ -92,25 +97,25 @@ fn animals(b: *Body, s: *const Sim, r: staff.Report) !void {
             const asleep = d.state == park.animals.DS.DS_SLEEP;
             try ro.band(b, y, 37, index);
             const name = try target(&buf, s, .{ .subject = h });
-            try ro.cell(b.*, 8, y + 11, 180, name, 11.5, ro.ink);
+            try ro.cell(b.*, cols[0].x, y + 11, cols[0].w, name, 11.5, ro.ink);
             const condition = if (escaped) "Loose" else if (sick) "Sick" else if (request) "Requested" else if (asleep) "Sleeping" else "Awake";
-            try ro.cell(b.*, 190, y + 11, 90, condition, 11.5, if (priority) ro.bad else ro.dim);
+            try ro.cell(b.*, cols[1].x, y + 11, cols[1].w, condition, 11.5, if (priority) ro.bad else ro.dim);
             if (ranger.reserved(s, h)) {
-                try ro.cell(b.*, b.w - 126, y + 11, 122, "Order open", 11.5, ro.good);
+                try ro.cell(b.*, cols[3].x, y + 11, cols[3].w, "Order open", 11.5, ro.good);
                 continue;
             }
-            var right = b.w;
+            var slot: usize = 3;
             if (escaped) {
-                try requestButton(b.*, right, y, h, .rescue, "Rescue", if (asleep) 0 else rates.tranq_cost);
-                right -= 128;
+                try requestButton(b.*, cols[slot], y, h, .rescue, "Rescue", if (asleep) 0 else rates.tranq_cost);
+                slot -= 1;
             }
             if (sick) {
-                try requestButton(b.*, right, y, h, .care, "Treat", rates.treat_cost);
-                right -= 128;
+                try requestButton(b.*, cols[slot], y, h, .care, "Treat", rates.treat_cost);
+                slot -= 1;
             }
-            if (request and right >= b.w - 128)
-                try requestButton(b.*, right, y, h, .spay, if (d.has(park.spatial.MALE)) "Neuter" else "Spay", wildlife.spayCost(s, h))
-            else if (!asleep and !escaped) try requestButton(b.*, right, y, h, .settle, "Sedate", rates.tranq_cost);
+            if (request and slot >= 2)
+                try requestButton(b.*, cols[slot], y, h, .spay, if (d.has(park.spatial.MALE)) "Neuter" else "Spay", wildlife.spayCost(s, h))
+            else if (!asleep and !escaped) try requestButton(b.*, cols[slot], y, h, .settle, "Sedate", rates.tranq_cost);
         }
     }
     if (count == 0) try ro.note(b, "No animals within reach. Airborne animals can be treated once they land.");

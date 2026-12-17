@@ -1,6 +1,7 @@
 //! Calendar and opening requirements for a generated park. The advisers
 //! supply the same next action as their overview cards.
 const std = @import("std");
+const clay = @import("../clay.zig");
 const print = std.fmt.bufPrint;
 const hud = @import("../hud/hud.zig");
 const advice = @import("advice.zig");
@@ -36,8 +37,8 @@ pub fn clock(c: hud.Canvas, w: *Simulation, x: f32, y: f32, width: f32) !void {
     var buf: [120]u8 = undefined;
     try c.centered(x, y + 6, width, try print(&buf, "Day {d}, {s} season  {d:0>2}:{d:0>2}  {s}{s}", .{
         if (w.isReserve()) @import("../../game/survival/reserve.zig").day(w) else w.economy.?.day, if (sky.wet) @as(Text, "wet") else "dry",
-        now.minutes / 60,                                                         now.minutes % 60,
-        (sky.warning orelse sky.kind).label(),                                    if (sky.warning != null) " soon" else "",
+        now.minutes / 60,                                                                          now.minutes % 60,
+        (sky.warning orelse sky.kind).label(),                                                     if (sky.warning != null) " soon" else "",
     }), 12, if (sky.warning != null or sky.kind == .severe) rust else ink);
 }
 
@@ -120,34 +121,23 @@ fn gate(b: *Body, w: *Simulation, guide: advice.Survey) !void {
     const open = w.buildings.open;
     const closed = @import("../../game/missions/story.zig").shut(w);
     const ready = !closed and guide.hq_ready and guide.gate_ready and guide.exhibited != 0;
-    if (b.c != null and b.c.?.window == null) {
-        if (!open and !ready) {
-            if (closed) try dev.bodyText(b, "The investigation must end before we can reopen.", 10, 25, rust);
-            return;
-        }
-        if (b.visible(b.y, 30)) {
-            const c = b.c.?;
-            try c.text(b.x, b.y + 10, if (open) "The park is open" else "The park is closed", 10, if (open) teal else ochre);
-            const label: Text = if (open) "Close the park" else "Reopen the park";
-            try c.button(b.x + 194, b.y, c.bodyWidth(label, 10) + 18, 30, label, .gate, false);
-        }
-        b.y += 60;
-        return;
-    }
-    if (b.visible(b.y, 30)) {
+    const compact = b.w < 416;
+    if (b.visible(b.y, 32)) {
         const c = b.c.?;
-        try c.text(b.x, b.y + 8, if (open) "The park is open" else "The park is closed", 10, if (open) teal else rust);
-        const left = @min(194, b.w - 114);
-        if (b.w >= 416) try c.button(b.x + b.w - 105, b.y, 105, 30, "Guest list", .{ .key = 'g' }, false);
-        if (open or ready) try c.button(b.x + left, b.y, 110, 30, if (open) "Close the park" else "Open the park", .gate, false) else {
-            try c.box(b.x + left, b.y, 110, 30, 4, sand);
-            try c.centered(b.x + left, b.y + 8, 110, "Open the park", 10, dim);
+        const count: usize = if (compact) 2 else 3;
+        var cols: [3]clay.Rect = undefined;
+        clay.row(.{ .x = b.x, .y = b.y, .w = b.w, .h = 32 }, 6, (&[_]f32{ 0, 138, 100 })[0..count], cols[0..count]);
+        try dev.line(c, b.x, b.y + 10, cols[0].w, if (open) "The park is open" else "The park is closed", 11, if (open) teal else rust);
+        if (open or ready) try c.control(cols[1], if (open) "Close the park" else "Open the park", .gate, false) else {
+            try c.box(cols[1].x, b.y, cols[1].w, 32, 5, sand);
+            try c.centered(cols[1].x, b.y + 10, cols[1].w, "Open the park", 11, dim);
         }
+        if (!compact) try c.control(cols[2], "Guest list", .{ .key = 'g' }, false);
     }
-    b.y += 34;
-    if (b.w < 416) {
-        if (b.visible(b.y, 30)) try b.c.?.button(b.x, b.y, 105, 30, "Guest list", .{ .key = 'g' }, false);
-        b.y += 34;
+    b.y += 38;
+    if (compact) {
+        if (b.visible(b.y, 32)) try b.c.?.button(b.x, b.y, b.w, 32, "Guest list", .{ .key = 'g' }, false);
+        b.y += 38;
     }
     if (!open and !ready) {
         const msg: Text = if (closed) "The investigation must end before we can reopen." else if (!guide.hq_ready)
@@ -163,7 +153,7 @@ fn gate(b: *Body, w: *Simulation, guide: advice.Survey) !void {
             b.y += 34;
         }
     }
-    b.y += 24;
+    b.y += 10;
 }
 
 fn segment(c: Canvas, from: Point, to: Point, color: u32) !void {
@@ -268,7 +258,7 @@ fn sheet(b: *Body, w: *Simulation, guide: advice.Survey, forecast: *const attend
     try gate(b, w, guide);
     try Sales.tickets(b, w);
     if (b.c != null and b.c.?.window == null) {
-        try dev.bodyText(b, try print(&buf, "Guests think about ${d:.0} is fair for an average visit. A higher ticket brings fewer guests. It nicks the rating only when the price is well above what the visit gave them. Guests deciding whether to come count the cheaper tickets, so a discount brings more families and seniors.", .{data.settings.fee_anchor}), 10, 25, dev.dim);
+        try dev.bodyText(b, try print(&buf, "Guests consider ${d:.0} fair for an average visit. Higher prices reduce attendance and may lower ratings. Discounts attract more families and seniors.", .{data.settings.fee_anchor}), 10, 25, dev.dim);
         b.y += 26;
         try dev.bodyText(b, "Guests and rating, day by day", 10, 26, teal);
         if (b.visible(b.y, 34)) try history(b.c.?, b.x, b.y, b.w, w, b.hi - b.y);
@@ -276,7 +266,7 @@ fn sheet(b: *Body, w: *Simulation, guide: advice.Survey, forecast: *const attend
         try dev.bodyText(b, "The left scale is guests, the right is stars. A tick along the bottom marks a day the ticket price changed. Point at a day for its figures.", 10, 25, dev.dim);
         try tastes(b, w);
         b.y += 26;
-        try dev.bodyText(b, "Prices (each applies to every building of that type, including ones you build later):", 10, 25, dev.dim);
+        try dev.bodyText(b, "Prices apply to every building of that type, including new ones.", 10, 25, dev.dim);
     } else {
         try b.paragraph(0, b.w, try print(&buf, "Guests think about ${d:.0} is fair for an average visit. A higher ticket brings fewer guests. The rating drops only if the price is well above what a guest got out of the visit. Discounts bring more families and seniors.", .{data.settings.fee_anchor}), 10, 25, dim);
         b.y += 26;
@@ -307,7 +297,7 @@ pub fn draw(full: Canvas, w: *Simulation) !void {
     var measure = Body{ .c = if (c.window == null) c else null, .w = width - 32 };
     const forecast = attendance.Forecast.read(w);
     try sheet(&measure, w, guide, &forecast);
-    const height = @min(490, @max(172, c.height - 132), measure.y + 54);
+    const height = @min(620, @max(172, c.height - 132), measure.y + 54);
     try @import("guests.zig").frame(c, 16, 64, width, height, "Park & Tickets");
     const top: f32 = if (c.window == null) 106 else 108;
     var body = try Body.scroll(c, 24, top, width - 16, height + 56 - top, measure.y);
