@@ -5,8 +5,10 @@ here=$(cd "$(dirname "$0")" && pwd)
 if [[ ${1:-} == --help ]]; then
     echo 'Run tools/view.sh with no arguments for the title, or --title-test [--output PREFIX] for a temporary visit.'
     echo 'Usage: tools/view.sh [--title | --title-test | --play-test | --challenge-test]'
-    echo '       tools/view.sh [--benchmark | --ui-test | --shot | --check | --edit-test | --build-test | --finance-test | --visitors-test | --staff-test | --window-test] PARK|--continue [--mute] [--save-on-exit] [--size WxH] [--threads N] [--save NEW_FILE] [--models PACK|none] [--quality low|medium|high|ultra]'
+    echo '       tools/view.sh [--benchmark | --ui-test | --shot | --shot-list | --check | --edit-test | --build-test | --finance-test | --visitors-test | --staff-test | --window-test] PARK|--continue [--mute] [--save-on-exit] [--size WxH] [--threads N] [--save NEW_FILE] [--models PACK|none] [--quality low|medium|high|ultra]'
     echo 'Use --shot with --output NEW.png [--hud] [--camera X,Y,Z,DIST,YAW,PITCH] [--fov DEG] [--light-time DAY_FRACTION] [--ticks N] [--size WxH] [--frames N].'
+    echo 'Use --shot-list PARK --views VIEWS.json --output DIRECTORY with the same camera and timing defaults. This uses the desktop GPU offscreen.'
+    echo 'VIEWS.json is an array of up to 128 views, e.g. [{"name":"gate","camera":[193,4.4,53,27,-0.84,0.52],"quality":"high","fov":55,"light_time":0.5,"hud":true}]. Only name is required.'
     echo 'Use --benchmark with [--route showcase|overview|walk] [--speed 1|2|4] [--warmup S] [--seconds S] [--output NEW.csv].'
     echo 'Use --check for offscreen software rendering. See docs/game-guide.md for controls.'
     exit 0

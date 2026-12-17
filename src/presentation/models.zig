@@ -340,12 +340,20 @@ pub const Library = struct {
     /// Entity handles can repeat when a new park takes over the same renderer.
     /// Retain the uploaded models and discard all park-specific state.
     pub fn resetPark(self: *Library) void {
-        self.roomTime(false, 0);
         self.bridges.ready = false;
         self.fixed.clearRetainingCapacity();
         self.sliding.clearRetainingCapacity();
         self.cabins.clearRetainingCapacity();
         self.scenery_models = 0;
+        self.resetView();
+    }
+
+    /// A camera survey starts each still from the same pose and LOD history
+    /// as a fresh visit, retaining static objects and uploaded art.
+    pub fn resetView(self: *Library) void {
+        self.roomTime(false, 0);
+        self.owner_motion = .{};
+        for (self.fixed.items) |*obj| obj.distant = false;
         self.titan = .{ .generation = 0, .last = 0 };
         if (self.herd.count() != 0) self.herd.clearRetainingCapacity();
         if (self.crowd.count() != 0) self.crowd.clearRetainingCapacity();

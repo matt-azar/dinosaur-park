@@ -3,6 +3,19 @@
 //! view is in degrees. Positions and distances are in meters.
 const std = @import("std");
 const Orbit = @import("rendering/camera.zig").Orbit;
+const Text = []const u8;
+
+pub fn qualityIndex(name: Text) !u8 {
+    for (@import("../ui/management/preferences.zig").presets, 0..) |preset, index| {
+        if (std.ascii.eqlIgnoreCase(preset, name)) return @intCast(index);
+    }
+    return error.InvalidArguments;
+}
+
+fn checkCamera(fields: [6]f32) !void {
+    for (fields) |v| if (!(v >= -8192 and v <= 8192)) return error.InvalidArguments;
+    if (fields[3] < 0.2 or @abs(fields[5]) > std.math.pi / 2.0) return error.InvalidArguments;
+}
 
 pub const Shot = struct {
     output: ?[]const u8 = null,
@@ -38,7 +51,8 @@ pub const Shot = struct {
             for (&fields) |*field| {
                 field.* = try decimal(it.next() orelse return error.InvalidArguments, -8192, 8192);
             }
-            if (it.next() != null or fields[3] < 0.2 or @abs(fields[5]) > std.math.pi / 2.0) return error.InvalidArguments;
+            if (it.next() != null) return error.InvalidArguments;
+            try checkCamera(fields);
             self.camera = fields;
         } else return error.InvalidArguments;
     }
@@ -63,6 +77,97 @@ pub const Shot = struct {
         return if (v >= min and v <= max) v else error.InvalidArguments;
     }
 };
+
+pub const View = struct {
+    shot: Shot,
+    quality: u8,
+};
+
+/// Resolve every view against the command line, never the previous view.
+/// The caller owns an arena for the file, parsed names and output paths.
+pub fn parseList(arena: std.mem.Allocator, json: Text, defaults: Shot, quality: u8) ![]const View {
+    const Entry = struct {
+        name: Text,
+        camera: ?[6]f32 = null,
+        fov: ?f32 = null,
+        light_time: ?f32 = null,
+        hud: ?bool = null,
+        quality: ?Text = null,
+    };
+    const directory = defaults.output orelse return error.InvalidArguments;
+    const entries = try std.json.parseFromSliceLeaky([]const Entry, arena, json, .{});
+    if (entries.len == 0 or entries.len > 128) return error.InvalidArguments;
+    const views = try arena.alloc(View, entries.len);
+    var names: std.StringHashMapUnmanaged(void) = .empty;
+    for (entries, views) |entry, *view| {
+        if (entry.name.len == 0 or entry.name.len > 64) return error.InvalidArguments;
+        for (entry.name) |c| {
+            if (!std.ascii.isAlphanumeric(c) and c != '-' and c != '_') return error.InvalidArguments;
+        }
+        // Reject collisions on case-insensitive filesystems before drawing.
+        if ((try names.getOrPut(arena, try std.ascii.allocLowerString(arena, entry.name))).found_existing)
+            return error.InvalidArguments;
+        var shot = defaults;
+        if (entry.camera) |camera| {
+            try checkCamera(camera);
+            shot.camera = camera;
+        }
+        if (entry.fov) |fov| {
+            if (!(fov >= 5 and fov <= 120)) return error.InvalidArguments;
+            shot.fov = fov;
+        }
+        if (entry.light_time) |light| {
+            if (!(light >= 0 and light <= 1)) return error.InvalidArguments;
+            shot.light_time = light;
+        }
+        if (entry.hud) |hud| shot.hud = hud;
+        const file = try std.fmt.allocPrint(arena, "{s}.png", .{entry.name});
+        shot.output = try std.fs.path.join(arena, &.{ directory, file });
+        view.* = .{ .shot = shot, .quality = if (entry.quality) |q| try qualityIndex(q) else quality };
+    }
+    return views;
+}
+
+test "shot list resets lens, light and quality between cameras" {
+    const t = std.testing;
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const defaults = Shot{ .output = "shots", .fov = 60, .hud = true };
+    const views = try parseList(arena.allocator(),
+        \\[{"name":"dusk-1","camera":[1,2,3,4,-1,0.4],"fov":35,"light_time":0.91,"quality":"ultra","hud":false},
+        \\ {"name":"park_2"}]
+    , defaults, 2);
+    try t.expectEqual(3, views[0].quality);
+    try t.expectEqual(35, views[0].shot.fov.?);
+    try t.expect(!views[0].shot.hud);
+    try t.expectEqual(2, views[1].quality);
+    try t.expectEqual(defaults.fov, views[1].shot.fov);
+    try t.expect(views[1].shot.hud and views[1].shot.light_time == null and views[1].shot.camera == null);
+    try t.expectEqualStrings("park_2.png", std.fs.path.basename(views[1].shot.output.?));
+}
+
+test "shot list rejects unsafe names, duplicates, degenerate cameras and invalid presets" {
+    const t = std.testing;
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    for ([_]Text{
+        "[]",
+        \\[{"name":"../escape"}]
+        ,
+        \\[{"name":"x"},{"name":"X"}]
+        ,
+        \\[{"name":"x","camera":[1,2,3,0,0,0]}]
+        ,
+        \\[{"name":"x","fov":0}]
+        ,
+        \\[{"name":"x","light_time":1.1}]
+        ,
+        \\[{"name":"x","quality":"very-high"}]
+        ,
+    }) |json| {
+        try t.expectError(error.InvalidArguments, parseList(arena.allocator(), json, .{ .output = "shots" }, 1));
+    }
+}
 
 test "shot options reject a degenerate camera or unbounded framebuffer" {
     const t = std.testing;

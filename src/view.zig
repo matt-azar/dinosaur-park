@@ -30,13 +30,14 @@ const Orbit = @import("presentation/rendering/camera.zig").Orbit;
 const sdl = gpu.sdl;
 pub const compact_audio = @hasDecl(sdl, "park_compact_audio");
 const Allocator = std.mem.Allocator;
-const Shot = @import("presentation/shot.zig").Shot;
+const photos = @import("presentation/shot.zig");
+const Shot = photos.Shot;
 const slots = @import("saves/slots.zig");
 const files = @import("ui/management/filing.zig");
 const Session = @import("presentation/platform/session.zig").Session;
 const title = @import("ui/management/title.zig");
 const Browser = @import("ui/management/browser.zig").Browser;
-const Mode = enum { interactive, title_test, benchmark, ui_test, check, shot, edit_test, build_test, finance_test, visitors_test, staff_test, window_test };
+const Mode = enum { interactive, title_test, benchmark, ui_test, check, shot, shot_list, edit_test, build_test, finance_test, visitors_test, staff_test, window_test };
 
 const Options = struct {
     file: []const u8,
@@ -45,6 +46,7 @@ const Options = struct {
     save: ?[]const u8 = null,
     models: ?[]const u8 = null,
     shot: Shot = .{},
+    views: ?[]const u8 = null,
     benchmark: @import("presentation/benchmark.zig").Options = .{},
     mute: bool = false,
     challenges: bool = false,
@@ -72,6 +74,8 @@ const Options = struct {
                 opts.mode = .ui_test;
             } else if (std.mem.eql(u8, args[i], "--shot")) {
                 opts.mode = .shot;
+            } else if (std.mem.eql(u8, args[i], "--shot-list")) {
+                opts.mode = .shot_list;
             } else if (std.mem.eql(u8, args[i], "--edit-test")) {
                 opts.mode = .edit_test;
             } else if (std.mem.eql(u8, args[i], "--build-test")) {
@@ -89,12 +93,13 @@ const Options = struct {
             i += 1;
         }
         const windowed = opts.mode == .interactive or opts.mode == .benchmark;
+        const taking_photos = opts.mode == .shot or opts.mode == .shot_list;
         if (windowed) {
             opts.shot.width = 1280;
             opts.shot.height = 720;
         }
         while (i < args.len) {
-            if (opts.mode == .shot and std.mem.eql(u8, args[i], "--hud")) {
+            if (taking_photos and std.mem.eql(u8, args[i], "--hud")) {
                 opts.shot.hud = true;
                 i += 1;
                 continue;
@@ -115,12 +120,9 @@ const Options = struct {
                 opts.threads = std.fmt.parseInt(usize, args[i + 1], 10) catch return error.InvalidArguments;
                 if (opts.threads == 0 or opts.threads > park.jobs.MOST) return error.InvalidThreadCount;
             } else if (std.mem.eql(u8, args[i], "--quality")) {
-                for (@import("ui/management/preferences.zig").presets, 0..) |preset, index| {
-                    if (std.ascii.eqlIgnoreCase(preset, args[i + 1])) {
-                        opts.quality = @intCast(index);
-                        break;
-                    }
-                } else return error.InvalidArguments;
+                opts.quality = try photos.qualityIndex(args[i + 1]);
+            } else if (opts.mode == .shot_list and std.mem.eql(u8, args[i], "--views") and opts.views == null and args[i + 1].len > 0) {
+                opts.views = args[i + 1];
             } else if (std.mem.eql(u8, args[i], "--models") and opts.models == null) {
                 opts.models = args[i + 1];
             } else if (std.mem.eql(u8, args[i], "--save") and opts.save == null) {
@@ -129,15 +131,29 @@ const Options = struct {
                 try opts.shot.option(args[i], args[i + 1]);
             } else if (opts.mode == .benchmark) {
                 try opts.benchmark.option(args[i], args[i + 1]);
-            } else if (opts.mode == .shot or opts.mode == .ui_test or opts.mode == .title_test) {
+            } else if (taking_photos or opts.mode == .ui_test or opts.mode == .title_test) {
                 try opts.shot.option(args[i], args[i + 1]);
             } else return error.InvalidArguments;
         }
-        if (i != args.len or (opts.mode == .shot and opts.shot.output == null)) return error.InvalidArguments;
-        if (opts.mode != .shot and (opts.shot.fov != null or opts.shot.light_time != null)) return error.InvalidArguments;
+        if (i != args.len or (taking_photos and opts.shot.output == null)) return error.InvalidArguments;
+        if (opts.mode == .shot_list and opts.views == null) return error.InvalidArguments;
+        if (!taking_photos and (opts.shot.fov != null or opts.shot.light_time != null)) return error.InvalidArguments;
         return opts;
     }
 };
+
+test "shot list requires a park, view file and output directory" {
+    const t = std.testing;
+    const list = try Options.parse(&.{ "view", "--shot-list", "park.save", "--views", "views.json", "--output", "shots", "--ticks", "20", "--hud", "--quality", "High" });
+    try t.expectEqual(.shot_list, list.mode);
+    try t.expectEqualStrings("views.json", list.views.?);
+    try t.expectEqual(20, list.shot.ticks);
+    try t.expectEqual(2, list.quality.?);
+    try t.expect(list.shot.hud);
+    try t.expectError(error.InvalidArguments, Options.parse(&.{ "view", "--shot-list", "park.save", "--output", "shots" }));
+    try t.expectError(error.InvalidArguments, Options.parse(&.{ "view", "--shot-list", "park.save", "--views", "views.json" }));
+    try t.expectError(error.InvalidArguments, Options.parse(&.{ "view", "--shot", "park.save", "--views", "views.json", "--output", "shot.png" }));
+}
 
 test "window and benchmark share a requested size without changing offscreen defaults" {
     const t = std.testing;
@@ -429,7 +445,7 @@ pub const Scene = struct {
             try self.staffIsland();
             self.world.events.log.clear();
         }
-        if (opts.mode == .shot or opts.mode == .ui_test) for (0..opts.shot.ticks) |_| try self.world.step();
+        if (opts.mode == .shot or opts.mode == .shot_list or opts.mode == .ui_test) for (0..opts.shot.ticks) |_| try self.world.step();
         const m = &park.world.get().map;
         self.orbit = Orbit.home(self.world, @floatCast(m.cellSize() * @as(f64, @floatFromInt(m.n))));
         if (staged) try title.loading(self, 0.78, "Planting trees and placing buildings");
@@ -3120,7 +3136,7 @@ pub const Scene = struct {
 
     /// Read the actual color target. Hold the camera and time still to
     /// distinguish the residents' pixels from changes to the HUD or viewpoint.
-    fn photograph(self: *Scene, a: Allocator, io: std.Io, shot: Shot, start_ns: u64) !void {
+    fn photograph(self: *Scene, a: Allocator, io: std.Io, shot: Shot, start_ns: u64, strict: bool) !void {
         self.capture = shot;
         defer self.capture = null;
         self.overlay = shot.hud;
@@ -3147,6 +3163,7 @@ pub const Scene = struct {
         defer a.free(repeat);
         try self.renderer.readback(repeat);
         if (!std.mem.eql(u8, pixels, repeat)) return error.PausedPoseChanged;
+        if (strict and self.models.?.failures != 0) return error.ModelLoadFailed;
         const bytes = try @import("presentation/platform/snapshot.zig").encode(a, self.width, self.height, pixels);
         defer a.free(bytes);
         try @import("saves/save.zig").create(.cwd(), io, shot.output.?, bytes);
@@ -3986,6 +4003,14 @@ fn run(init: std.process.Init) !void {
     @import("game/advisers/adviser_assets.zig").load(init);
     defer @import("game/advisers/advisers.zig").unload();
     const opts = try Options.parse(try init.minimal.args.toSlice(init.arena.allocator()));
+    // Validate the whole list before loading the park or writing any files.
+    const views: []const photos.View = if (opts.views) |path| blk: {
+        const a = init.arena.allocator();
+        const json = try std.Io.Dir.cwd().readFileAlloc(init.io, path, a, .limited(64 * 1024));
+        const list = try photos.parseList(a, json, opts.shot, opts.quality orelse (@import("ui/management/preferences.zig").Preferences{}).quality);
+        try std.Io.Dir.cwd().createDirPath(init.io, opts.shot.output.?);
+        break :blk list;
+    } else &.{};
     var profile: ?std.Io.Dir = null;
     if (opts.mode == .interactive) {
         if (platform.profile(init)) |folder| {
@@ -4009,11 +4034,11 @@ fn run(init: std.process.Init) !void {
     defer sdl.SDL_Quit();
     const start = sdl.SDL_GetTicksNS();
     const width: u32 = switch (opts.mode) {
-        .interactive, .benchmark, .shot, .ui_test, .title_test => opts.shot.width,
+        .interactive, .benchmark, .shot, .shot_list, .ui_test, .title_test => opts.shot.width,
         else => 800,
     };
     const height: u32 = switch (opts.mode) {
-        .interactive, .benchmark, .shot, .ui_test, .title_test => opts.shot.height,
+        .interactive, .benchmark, .shot, .shot_list, .ui_test, .title_test => opts.shot.height,
         else => 450,
     };
     const flags = platform.window_flag | sdl.SDL_WINDOW_RESIZABLE | sdl.SDL_WINDOW_HIGH_PIXEL_DENSITY;
@@ -4074,6 +4099,7 @@ fn run(init: std.process.Init) !void {
     if (!scene.ui.at_title) scene.lobby.pending = .{ .path = opts.file };
     const source = opts.models orelse init.environ_map.get("PARK_MODELS") orelse "none";
     const models = if (std.mem.eql(u8, source, "none")) null else Library.open(init.gpa, init.io, source, &renderer) catch |err| blk: {
+        if (opts.mode == .shot_list) return err;
         std.log.warn("model pack {s} ({s}), using stand-ins", .{ source, @errorName(err) });
         break :blk null;
     };
@@ -4125,7 +4151,23 @@ fn run(init: std.process.Init) !void {
             .benchmark => try @import("presentation/benchmark.zig").run(&scene, window.?, opts.benchmark, start),
             .check => try scene.check(init.gpa),
             .ui_test => try scene.uiTest(init.gpa, opts.shot),
-            .shot => try scene.photograph(init.gpa, init.io, opts.shot, start),
+            .shot => try scene.photograph(init.gpa, init.io, opts.shot, start, false),
+            .shot_list => {
+                const lib = models orelse return error.ModelsRequired;
+                const home = scene.orbit;
+                if (@hasDecl(sdl, "SDL_PROP_GPU_DEVICE_NAME_STRING")) {
+                    const name = sdl.SDL_GetStringProperty(sdl.SDL_GetGPUDeviceProperties(renderer.device), sdl.SDL_PROP_GPU_DEVICE_NAME_STRING, "unknown");
+                    std.debug.print("GPU {s}\n", .{name});
+                }
+                for (views, 0..) |view, index| {
+                    const begin = if (index == 0) start else sdl.SDL_GetTicksNS();
+                    scene.orbit = home;
+                    scene.ui.settings.preset(view.quality);
+                    lib.resetView();
+                    std.debug.print("CAPTURE {d}/{d} quality={s}\n", .{ index + 1, views.len, @import("ui/management/preferences.zig").presets[view.quality] });
+                    try scene.photograph(init.gpa, init.io, view.shot, begin, true);
+                }
+            },
             .edit_test => try scene.editTest(init.gpa),
             .build_test => try scene.buildTest(init.gpa),
             .finance_test => try scene.financeTest(init.gpa),
@@ -4144,7 +4186,7 @@ pub fn main(init: std.process.Init) u8 {
     run(init) catch |err| {
         std.debug.print("park-view: {s}\n", .{@errorName(err)});
         if (err == error.InvalidArguments)
-            std.debug.print("park-view [--title | --title-test | --play-test | --challenge-test] or [--benchmark | --ui-test | --shot | --check | --edit-test | --build-test | --finance-test | --visitors-test | --staff-test | --window-test] FILE|--continue [--save-on-exit] [--size WxH] [--threads N] [--save NEW_FILE] [--models PACK|none] [--quality low|medium|high|ultra]\n  --benchmark accepts [--route showcase|overview|walk] [--speed 1|2|4] [--warmup S] [--seconds S] [--output NEW.csv]\n  --shot requires --output NEW.png [--hud] [--camera X,Y,Z,DIST,YAW,PITCH] [--fov DEG (5..120)] [--light-time DAY_FRACTION (0..1)] [--ticks N] [--size WxH] [--frames N]\n", .{});
+            std.debug.print("park-view [--title | --title-test | --play-test | --challenge-test] or [--benchmark | --ui-test | --shot | --shot-list | --check | --edit-test | --build-test | --finance-test | --visitors-test | --staff-test | --window-test] FILE|--continue [--save-on-exit] [--size WxH] [--threads N] [--save NEW_FILE] [--models PACK|none] [--quality low|medium|high|ultra]\n  --benchmark accepts [--route showcase|overview|walk] [--speed 1|2|4] [--warmup S] [--seconds S] [--output NEW.csv]\n  --shot requires --output NEW.png [--hud] [--camera X,Y,Z,DIST,YAW,PITCH] [--fov DEG (5..120)] [--light-time DAY_FRACTION (0..1)] [--ticks N] [--size WxH] [--frames N]\n  --shot-list requires --views VIEWS.json --output DIRECTORY. Each view has a name and optional camera, fov, light_time, quality and hud.\n", .{});
         if (err == error.VideoFailed or err == error.WindowFailed) std.debug.print("{s}\n", .{sdl.SDL_GetError()});
         return 1;
     };
