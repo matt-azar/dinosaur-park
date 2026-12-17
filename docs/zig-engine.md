@@ -24,6 +24,21 @@ Source data, example parks, runtime assets, shader tools, native packaging and w
 
 From engine/ run `zig build test-core` to compile the isolated root. Its module has no game imports or SDL. The same check is required by `zig build test`, which the normal engine test runner invokes. Keep new reusable code reachable from [the isolated root](../engine/src/core/root.zig) and put game decisions in the consumer.
 
+## Proposed repository layout
+
+With one game on dev, the next simplification is to make the repository the Zig package. This is a proposed move. Commands above and in the build guides describe the current checkout.
+
+| Current | Proposed |
+| --- | --- |
+| `engine/build.zig` | `build.zig` and package manifest `build.zig.zon` at the repository root |
+| `engine/main.zig`, `engine/view.zig`, `engine/web.zig` | Entry points in `src/` |
+| `engine/src/` | `src/`, preserving `game/`, `world/`, `ui/`, `presentation/`, `saves/`, `integration/`, `core/` and `kernels/` |
+| `engine/data/` and embedded example inputs | Editable content in `data/`, generated Zig code available to the consuming modules |
+| `engine/src/tests/` and standalone test scripts | Cross-system tests and fixtures in `tests/`. Focused tests remain beside the code they cover. |
+| Host scripts and packaging helpers | Launch and build helpers in `tools/`, with `./play` as the front door |
+
+The build file and a module's root source file serve different purposes. With a module rooted at `src/main.zig`, Zig 0.17.1 rejects a direct `@embedFile("../data/game.json")`. An isolated compiler check passed using `@embedFile("catalog")` with `--dep catalog -Mroot=src/main.zig -Mcatalog=data/game.json`. Give catalog, font and example inputs explicit build mappings. Expose code needed by the tests through modules too. Keep `park` and the local implementations in place, flag the wiring change, and check the clean exporter, host builders and candidate comparison together.
+
 ## Geonomos: the core apart from the game
 
 See the [shared integration ledger](handoffs/geonomos.md) for ownership, tested revisions, compatibility evidence and the next check per subsystem. Both game hosts still use the local native modules. The comparison tools run separately.

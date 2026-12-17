@@ -1,5 +1,7 @@
 # Sound, music and speech
 
+> **Shipping reference.** This note records work on earlier revisions. Use the [DP-Zig source map](orientation.md) and [current checks](testing-flags.md) for dev. Older paths and commands refer to the [archived game](versions.md).
+
 Part of the project notes: `CLAUDE.md` is the core and its index says which file covers what. Moved here from CLAUDE.md's "Sound" section on 2026-12-12, unchanged.
 
 - `tools/sound/build.py [names...] [--spectro=DIR]` synthesizes every sound (`sounds.py` recipes: formant-filtered glottal pulses for calls and roars, filtered noise, marimba and bell partials; `lib.py` building blocks) into mono 22 kHz Vorbis `assets/sounds/<name>.ogg` (about 1 MB in all) and prints each one's length, peak, RMS, DC offset, clipped samples and loop seam: `uv run --with numpy --with scipy --with soundfile python tools/sound/build.py` (add `--with matplotlib` for `--spectro`). Nothing is recorded or downloaded. Loops are made seamless (circular filtering and placement, or a crossfade); `Audio` sets `loop` on them at load.

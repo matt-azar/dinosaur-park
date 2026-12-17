@@ -10,7 +10,7 @@ network.
   lines (`id`, `group`, `text`; an optional `say` gives a different spelling
   to the model when it mispronounces something).
 - `build.py`: speaks, trims, levels and encodes the clips, and writes
-  `assets/speech/index.json`, the list the game reads (`scripts/speech.gd`).
+  `assets/speech/index.json`, the list the game reads (`engine/src/game/advisers/speech.zig`).
 - `manifest.json`: a hash per clip (text, voice, model, processing), so a
   rebuild only makes what changed.
 - `cache/`: the model files. Not in git (see `.gitignore`).
@@ -31,9 +31,9 @@ network.
     ... python tools/speech/build.py old_m/
 
 `--force` rebuilds even unchanged clips. A full build also removes unused
-clips and their manifest entries. After rebuilding, run
-`godot --headless --path . --import` and
-`godot --headless --path . --fixed-fps 60 -- --demo --speechtest`.
+clips and their manifest entries. After rebuilding, run `engine/run.sh test`
+and play the revised lines through `./play`. Check the clip selection, speaker
+and subtitle together.
 
 It runs on the CPU: about 550 MB of memory and 2 to 3 seconds a clip on an
 i7-10510U (the whole set in about seven minutes). Clips are made one at a
@@ -131,7 +131,7 @@ phonemes): keep lines to a full short sentence.
 
 The people with a story who work inside the buildings are not in
 `lines.json`: `build.py` reads `assets/staff/*.json` (the same files the game
-reads, see `scripts/staff_story.gd`) and gives each character a voice and
+reads, see `assets/staff/story.json`) and gives each character a voice and
 group of its own, `c_<id>`, and one line per node of its dialog tree,
 `st_<id>_<node>`. A character names a Kokoro voice (`voice`), may blend a
 second into it (`"mix": "af_heart:0.4"` is 60% of the first and 40% of the

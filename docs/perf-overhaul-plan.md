@@ -1,5 +1,7 @@
 # Performance overhaul plan
 
+> **Shipping reference.** This note records work on earlier revisions. Use the [DP-Zig source map](orientation.md) and [current checks](testing-flags.md) for dev. Older paths and commands refer to the [archived game](versions.md).
+
 Status (2026-12-14): the pass ended on 2026-12-13. This file is its record: the targets, the contracts, and what each workstream did. What is still open is in `docs/perf/handoff.md`.
 
 Written 2026-12-12 (evening) for the large pass Matt asked for: "as much native zig porting of hotspots as possible along with all of the potential improvements you've just outlined". It followed the first native plan (the profile and what the first kernels taught; `docs/native-plan.md`, removed 2026-12-13 as finished, in git history, last at 9f7cca5) and `docs/native.md` (the Zig build).

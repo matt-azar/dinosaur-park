@@ -1,5 +1,7 @@
 # Model tooling review
 
+> **Shipping reference.** This note records work on earlier revisions. Use the [DP-Zig source map](orientation.md) and [current checks](testing-flags.md) for dev. Older paths and commands refer to the [archived game](versions.md).
+
 Codex, 2026-12-15, for Matt’s tooling request. Reviewed `dev` at `973a691`. The order below weighs silent failures and lost work first, then how often a problem slows an artist down. These are recommendations. The measurements come from offline checks in this clone or the named earlier work.
 
 **Original priority at review time.** A failed mesh can look like a successful build to both the caller and the next person resuming it. This affects every generated model. The first fix needs no new service, paid job or change to the game.

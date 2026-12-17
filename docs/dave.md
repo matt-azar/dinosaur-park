@@ -1,5 +1,7 @@
 # Asking the manager
 
+> **Shipping reference.** This note records work on earlier revisions. Use the [DP-Zig source map](orientation.md) and [current checks](testing-flags.md) for dev. Older paths and commands refer to the [archived game](versions.md).
+
 The Park Manager window has a question box. Type a question and press Enter or click Ask. The gray hint ends with “(Dave is an AI chatbot and can make mistakes)”. The answer uses the park at the time of the question. Dave can point out a problem and offer the same actions as his current advice. Asking on its own never spends money, hires anyone or changes the park.
 
 Matt requested the update on 2026-12-15 at 21:12 UTC, the exact warning at 23:16 and humorous replies at 23:27. Codex@cloud-2df1 kept the existing actions and saved history. The hint used 460 of 501 logical pixels across all four interface scales in `--asktest`.

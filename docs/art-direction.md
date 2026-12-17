@@ -1,6 +1,6 @@
 # Art direction
 
-Part of the project notes: `CLAUDE.md` is the core and its index says which file covers what. Read this before changing how anything looks.
+Living Paleoart applies to DP-Zig. Use the [current model pipeline](../assets/standalone/README.md) and [viewer checks](testing-flags.md) for new art. Measurements and implementation notes below also cover the [shipping reference](versions.md).
 
 ## The goal (Matt, 2026-12-14)
 

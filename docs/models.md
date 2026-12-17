@@ -1,5 +1,7 @@
 # Dinosaur models
 
+> **Shipping reference.** This note records work on earlier revisions. Use the [DP-Zig source map](orientation.md) and [current checks](testing-flags.md) for dev. Older paths and commands refer to the [archived game](versions.md).
+
 Part of the project notes: `CLAUDE.md` is the core and its index says which file covers what. Moved here from CLAUDE.md's "Dinosaur models" section on 2026-12-12, unchanged.
 
 - Deinosuchus and Ankylosaurus were generated with fal (`tools/environment/generate.py`, the `DINO` wording and `DINOS`: standing square, tail straight out, asked for with `enable_pbr` so the mesh brings normal and roughness pictures, about $0.46 each plus $0.08 for the reference). `tools/rigging/fit.py STAGE SOURCE_DIR` reduces each to 40,000 triangles on its own UV layout (meshoptimizer), scales it to its length and prints the feet for `rig.FEET`. Then `rig.py` as for the rest, with landmarks read off the silhouette. References and dense GLBs are in the project files (`art-refs/`, `art-sources/`).

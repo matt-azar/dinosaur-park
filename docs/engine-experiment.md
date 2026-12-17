@@ -1,5 +1,7 @@
 # Should Dinosaur Park have its own engine?
 
+> **Shipping reference.** This note records work on earlier revisions. Use the [DP-Zig source map](orientation.md) and [current checks](testing-flags.md) for dev. Older paths and commands refer to the [archived game](versions.md).
+
 **Update, December 16, 2026.** The [standalone executable](zig-engine.md) now loads a settled park, rebuilds the native map, runs new A* searches and advances guest batches at 15 Hz. [Build and capture instructions](../engine/README.md) cover the current tool. The smaller programs below remain useful to isolate a single calculation.
 
 Matt asked for a starting plan on 2026-12-14. The time limits and decision thresholds below are suggestions. [Terrain queries now run in standalone Zig](#1-run-one-park-calculation-outside-godot). The [GPU measurements](#is-the-forest-test-worth-running) found too little time in the forest to justify building a viewer for it.

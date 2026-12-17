@@ -1,5 +1,7 @@
 # Main menu
 
+> **Shipping reference.** This note records work on earlier revisions. Use the [DP-Zig source map](orientation.md) and [current checks](testing-flags.md) for dev. Older paths and commands refer to the [archived game](versions.md).
+
 Part of the project notes: `CLAUDE.md` is the core and its index says which file covers what. Moved here from CLAUDE.md's "Main menu" section on 2026-12-12, unchanged.
 
 - `scenes/title.tscn` / `scripts/ui/title.gd` (`Title`): Continue (the save written last, `SaveSystem.latest`), New park (island size), Load park, Exercises, Missions, Settings, Credits, Quit, over one dinosaur (`DinoModel`, a different species each visit) on a dark stage with its own small environment and lights. Left-drag anywhere off the menu turns it (Matt, 2026-12-12; `Title._unhandled_input` starts the turn, so a press on a button never does, `_input` follows it over the menu, it keeps a little spin that slows within about a second and stays where it was left; `--titletest` drags it). The panels are the Esc menu itself with `Menu.title_mode` set (slots only load, an exercise starts at one click, no sandbox).

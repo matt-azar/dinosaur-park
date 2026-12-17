@@ -1,5 +1,7 @@
 # Six visits to the showcase
 
+> **Shipping reference.** This note records work on earlier revisions. Use the [DP-Zig source map](orientation.md) and [current checks](testing-flags.md) for dev. Older paths and commands refer to the [archived game](versions.md).
+
 Codex@dellpc · 2026-12-15 · item-11, for Matt
 
 **The biggest break in the illusion came after booking a room.** Julie Murphy's family paid $1,250 for five nights while Julie urgently needed a restroom. She walked toward the hotel until she was too tired to continue, then turned around for the gate. Nobody used the room.

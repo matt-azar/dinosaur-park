@@ -1,5 +1,7 @@
 # Shared mechanics: one implementation per feature
 
+> **Shipping reference.** This note records work on earlier revisions. Use the [DP-Zig source map](orientation.md) and [current checks](testing-flags.md) for dev. Older paths and commands refer to the [archived game](versions.md).
+
 Matt's rule (2026-12-13): similar features must not have different implementations across modes (park, reserve, survival, missions, exercises), and code that governs a mechanic is shared wherever possible, without losing anything. A mechanic added to another mode reuses the same code and data, with the mode's differences as parameters. Before writing a mechanic, look for one that already does the job and extend it.
 
 This file is the audit of 2026-12-13 (dev 0098b3c, read by three agents, every pair read in both places) and the record of what has been merged. Each merge is pushed on its own, with seeded runs before and after (`--ticks=N` prints the checksum; the `SAME` tests) showing the same result, or the shift explained in the merge's line below.
