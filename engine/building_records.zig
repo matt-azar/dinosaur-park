@@ -25,6 +25,7 @@ pub const Entry = struct {
     // Packed in due order. Old saves store the same count (0 or 1).
     eggs: [incubators]?Egg = @splat(null),
     broken: bool = false,
+    feeding: bool = true,
     // Events._roll_breakdowns reaches its maximum at 100 customers since
     // the last repair. Wear belongs to the lot even when no crew is hired.
     wear: u8 = 0,
@@ -201,6 +202,15 @@ pub const Table = struct {
                 try @import("visitor_codec.zig").put(w, f);
             };
         }
+        var disabled: u16 = 0;
+        for (self.rows.items) |e| disabled += @intFromBool(!e.feeding);
+        if (disabled != 0) {
+            try w.writeAll("OFF1");
+            try w.writeInt(u16, disabled, .little);
+            for (self.rows.items) |e| if (!e.feeding) {
+                try w.writeInt(u32, e.id, .little);
+            };
+        }
         // Sparse and ordered so old parks and unused lots keep their bytes.
         var first = true;
         for (self.rows.items) |e| {
@@ -292,6 +302,19 @@ pub const Table = struct {
                 last = id;
             }
         }
+        if (in.bufferedLen() >= 4 and std.mem.eql(u8, try in.peek(4), "OFF1")) {
+            in.toss(4);
+            const disabled = try in.takeInt(u16, .little);
+            if (disabled == 0 or disabled > len) return error.InvalidBuildingTable;
+            last = 0;
+            for (0..disabled) |_| {
+                const id = try in.takeInt(u32, .little);
+                const e = &result.rows.items[result.index(id) orelse return error.InvalidBuilding];
+                if (id <= last or e.definition(data).diet != .carnivore) return error.InvalidFeederBuilding;
+                e.feeding = false;
+                last = id;
+            }
+        }
         if (in.bufferedLen() != 0) {
             if (!std.mem.eql(u8, try in.take(4), "WEAR") or in.bufferedLen() == 0) return error.InvalidBuildingTable;
             last = 0;
@@ -361,4 +384,21 @@ test "stable IDs, rotated footprint, timed construction and incubation survive g
     bytes[4] = 0;
     bytes[7] = 3;
     try t.expectError(error.InvalidBuilding, Table.restore(t.allocator, data, bytes, now, 128));
+}
+
+test "an idle stock gate stays off after load" {
+    const t = std.testing;
+    var c = try catalog.Catalog.defaults(t.allocator);
+    defer c.deinit();
+    const data = c.data();
+    var table: Table = .{};
+    defer table.deinit(t.allocator);
+    const gate = try table.add(t.allocator, data, try typeIndex(data, "carnivore_feeder"), .{ .x = 2, .z = 4 }, 0);
+    table.rows.items[table.index(gate).?].feeding = false;
+    var bytes = std.Io.Writer.Allocating.init(t.allocator);
+    defer bytes.deinit();
+    try table.writeState(&bytes.writer);
+    var again = try Table.restore(t.allocator, data, bytes.written(), 1200, 128);
+    defer again.deinit(t.allocator);
+    try t.expect(!again.get(gate).?.feeding);
 }

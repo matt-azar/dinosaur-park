@@ -22,7 +22,7 @@ fn distance2(a: i32, b: i32) i64 {
     const dz = @divTrunc(a, n) - @divTrunc(b, n);
     return dx * dx + dz * dz;
 }
-fn site(i: i32) bool {
+pub fn site(i: i32) bool {
     const m = &park.world.get().map;
     const x = @rem(i, m.n);
     const z = @divTrunc(i, m.n);
@@ -74,7 +74,7 @@ pub fn hide(spawn: i32) !Runner {
     return error.NoHidingPlace;
 }
 
-fn herd(s: *Simulation, land: park.map.Region) !void {
+pub fn herd(s: *Simulation, land: park.map.Region) !void {
     const st = &s.scenario;
     const def = st.id.definition();
     var rng = park.rng.at(def.seed, 0, 0, 0x6d697373696f6e);
@@ -122,6 +122,7 @@ pub fn install(s: *Simulation) !void {
     }
     if (st.id == .stray) {
         const spot = try findStray(land, st.spawn);
+        st.goal = spot;
         _ = try wildlife.stockIsland(s, .{ .avoid = &.{ st.spawn, spot } });
         const h = try founder(s, "quetzalcoatlus", spot, false);
         const b = &s.population.?.herd;

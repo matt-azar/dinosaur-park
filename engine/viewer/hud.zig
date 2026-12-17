@@ -954,6 +954,7 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
         try @import("menu.zig").draw(c);
     } else if (world != null and world.?.owner.active()) {
         try @import("walk.zig").panel(c, world.?);
+        try panels(c, world.?);
     } else {
         try park_hud.status(c, info, world);
         if (ui.settings.stats and ui.fps != 0) {
@@ -978,20 +979,7 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
                 if (w.isReserve()) try @import("range.zig").draw(c, info, w, tools) else try @import("palette.zig").draw(c, info, w, tools);
                 if (ui.placing_owner) try @import("walk.zig").hint(c);
                 if (ui.measuring) try park_hud.measure(c);
-                switch (ui.panel) {
-                    .none, .inventory => {},
-                    .reserve => try @import("reserve.zig").draw(c.besideDock(), w),
-                    .dinosaurs => try @import("hatchery.zig").draw(c.besideDock(), w),
-                    .feedback => try @import("report.zig").feedback(c, w),
-                    .report => try @import("report.zig").draw(c, w),
-                    .inspection => try inspection(c.besideDock(), w),
-                    .paleo => try @import("paleo.zig").draw(c.besideDock(), w),
-                    .engineering => try @import("development.zig").jobs(c.besideDock(), w, .project),
-                    .goals => if (w.progress.mode == .park) try @import("story.zig").goals(c.besideDock(), w) else try @import("development.zig").goals(c.besideDock(), w),
-                    .advice, .marketing => try @import("counsel.zig").draw(c.besideDock(), w),
-                    .journal => if (w.progress.mode == .park) try @import("story.zig").journal(c.besideDock(), w) else try @import("advice.zig").draw(c.besideDock(), w),
-                    .notices => try @import("advice.zig").draw(c.besideDock(), w),
-                }
+                try panels(c, w);
             }
             if (info.following) |id| if (ui.panel == .none) try animalCard(c.besideDock(), info, id, world, orbit);
         }
@@ -1023,4 +1011,21 @@ test "overlapping panels own pointer events, preserving press identity" {
     try std.testing.expect(ui.hit(10, 10).?.action == .menu);
     try std.testing.expect(ui.hit(25, 25).?.action == .block);
     try std.testing.expect(ui.hit(90, 10) == null);
+}
+
+fn panels(c: Canvas, w: *Simulation) !void {
+    switch (c.ui.panel) {
+        .none, .inventory => {},
+        .reserve => try @import("reserve.zig").draw(c.besideDock(), w),
+        .dinosaurs => try @import("hatchery.zig").draw(c.besideDock(), w),
+        .feedback => try @import("report.zig").feedback(c, w),
+        .report => try @import("report.zig").draw(c, w),
+        .inspection => try inspection(c.besideDock(), w),
+        .paleo => try @import("paleo.zig").draw(c.besideDock(), w),
+        .engineering => try @import("development.zig").jobs(c.besideDock(), w, .project),
+        .goals => if (w.progress.mode == .park) try @import("story.zig").goals(c.besideDock(), w) else try @import("development.zig").goals(c.besideDock(), w),
+        .advice, .marketing => try @import("counsel.zig").draw(c.besideDock(), w),
+        .journal => if (w.progress.mode == .park) try @import("story.zig").journal(c.besideDock(), w) else try @import("advice.zig").draw(c.besideDock(), w),
+        .notices => try @import("advice.zig").draw(c.besideDock(), w),
+    }
 }

@@ -49,6 +49,10 @@ fn canOpen(s: *const Simulation, data: *const Data) !void {
 }
 
 fn commit(s: *Simulation, draft: *Draft, next: *Table) !void {
+    // A design is a starting layout. Its clock never runs while editing.
+    if (s.scenario.status == .editing) for (next.rows.items) |*e| {
+        e.ready = 0;
+    };
     try draft.publishWith(s, next);
     std.mem.swap(Table, next, &s.buildings);
     s.buildings.reschedule(s.time.tick);

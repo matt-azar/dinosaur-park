@@ -10,6 +10,7 @@ pub const Kind = enum {
     marker,
     transaction,
     price_changed,
+    feeder_changed,
     borrowed,
     repaid,
     statement,

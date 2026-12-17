@@ -14,6 +14,7 @@ const clock = @import("clock.zig");
 const HZ = clock.HZ;
 const exercise = @import("exercise.zig");
 const missions = @import("mission.zig");
+const editor = @import("mission_editor.zig");
 const Text = []const u8;
 
 pub const Id = @import("scenarios/list.zig").Id;
@@ -50,6 +51,9 @@ pub const Action = union(enum) {
     playtest,
     spawn: i32,
     goal: i32,
+    stock,
+    clear,
+    remove_stock: u32,
     input: Input,
     view,
     interact,
@@ -62,6 +66,7 @@ pub const Action = union(enum) {
     pub fn validate(action: Action) !void {
         switch (action) {
             .goal, .spawn => |cell| if (cell < 0) return error.InvalidScenarioCell,
+            .remove_stock => |n| if (n == 0) return error.InvalidStockId,
             .input => |i| if (!i.valid()) return error.InvalidOwnerMotion,
             else => {},
         }
@@ -109,7 +114,7 @@ pub const State = struct {
         return (self.id == .rex or self.id == .pig) and self.status != .editing;
     }
     pub fn locked(self: *const State) bool {
-        return self.id != .none and self.status == .ready or (self.mission() and self.status != .running and self.status != .editing);
+        return self.id != .none and (self.status == .ready or self.status == .editing or (self.mission() and self.status != .running));
     }
 
     // Count a unique visitor lifetime, not a boarding. Forty is the goal.
@@ -151,7 +156,7 @@ pub fn validate(s: *const Simulation) !void {
     if (s.catalog == null or s.population == null or s.progress.mode != required or st.elapsed > s.time.tick) return error.InvalidScenario;
     const map = &park.world.get().map;
     if (map.n != st.id.definition().size or st.spawn < 0 or st.spawn >= map.n * map.n) return error.InvalidScenario;
-    if (st.id == .summit and (st.goal < 0 or st.goal >= map.n * map.n)) return error.InvalidScenarioCell;
+    if ((st.id == .summit or st.id == .stray) and (st.goal < 0 or st.goal >= map.n * map.n)) return error.InvalidScenarioCell;
     if (st.id != .transit and st.riders != 0) return error.InvalidScenario;
     if (st.subject) |h| if (h.kind != .dinosaur or h.generation == 0 or h.index >= 8192) return error.InvalidScenario;
     if (st.id == .pig and st.stock == 0) return error.InvalidScenario;
@@ -195,8 +200,28 @@ pub fn forecast(s: *const Simulation, tick: u64, alpha: f64) weather.State {
 pub fn restrict(s: *const Simulation, action: @import("command.zig").Action) !void {
     const st = &s.scenario;
     if (st.id == .none or action == .scenario or action == .marker) return;
+    if (st.status == .editing) {
+        // The editor uses park construction tools or reserve brushes.
+        // Running a loan, a campaign or a work order here would leave its
+        // invoice in the authored island after the budget is reset.
+        switch (action) {
+            .edit, .line, .bulldoze, .grass => return,
+            .remove => |h| {
+                if (h.kind != .dinosaur) return error.SelectAnAnimal;
+                if (st.subject != null and st.subject.?.eql(h)) return error.MissionAnimalRequired;
+                return;
+            },
+            .wildlife => |a| switch (a) {
+                .release, .livestock, .stock_island, .rename => return,
+                else => {},
+            },
+            .build, .relocate, .demolish, .hatch, .open, .staff => if (!st.mission()) return,
+            else => {},
+        }
+        return error.EditorRestricted;
+    }
     if (st.locked()) return error.ScenarioPaused;
-    if (!st.mission() or st.status == .editing) return;
+    if (!st.mission()) return;
     if (action == .owner and !st.playingAnimal()) switch (action.owner) {
         .move, .view, .use => return,
         else => {},
@@ -241,13 +266,25 @@ pub fn apply(s: *Simulation, action: Action, id: u64, event: *events.Event) !voi
         },
         .playtest => {
             if (st.status != .editing) return error.ScenarioEditorRequired;
-            if (st.mission()) try missions.prepare(s) else try exercise.prepare(s);
+            if (st.mission()) {
+                try editor.prepare(s);
+                try missions.prepare(s);
+            } else try exercise.prepare(s);
             st.status = .ready;
             s.time.pause();
         },
+        .stock, .clear, .remove_stock => {
+            if (!st.mission() or st.status != .editing) return error.ScenarioEditorRequired;
+            switch (action) {
+                .stock => try editor.stock(s),
+                .clear => try editor.clear(s),
+                .remove_stock => |n| try editor.removeStock(s, n),
+                else => unreachable,
+            }
+        },
         .spawn, .goal => |cell| {
             if (!st.mission() or st.status != .editing) return error.ScenarioEditorRequired;
-            if (action == .goal and st.id != .summit) return error.FlagMissionRequired;
+            if (action == .goal and st.id != .summit and st.id != .stray) return error.FlagMissionRequired;
             const m = &park.world.get().map;
             if (cell >= m.n * m.n) return error.InvalidScenarioCell;
             const x, const z = .{ @rem(cell, m.n), @divTrunc(cell, m.n) };
@@ -255,7 +292,10 @@ pub fn apply(s: *Simulation, action: Action, id: u64, event: *events.Event) !voi
             if (action == .spawn) {
                 try missions.respawn(s, cell);
                 st.spawn = cell;
-            } else st.goal = cell;
+            } else {
+                if (st.id == .stray) try missions.moveSubject(s, cell);
+                st.goal = cell;
+            }
         },
         else => {
             if (!st.mission() or st.status != .running) return error.MissionRequired;

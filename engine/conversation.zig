@@ -15,6 +15,8 @@ const Source = struct {
     id: Text,
     role: Text,
     name: Text,
+    sex: Text = "m",
+    age: Text = "",
     hello: Text,
     topics: []const Branch,
     last: Branch,
@@ -52,6 +54,8 @@ pub const Line = struct {
 };
 
 pub const Character = struct {
+    female: bool = false,
+    senior: bool = false,
     id: Text,
     role: Text,
     name: Text,
@@ -84,7 +88,7 @@ pub const Character = struct {
         }
     }
     fn create(c: *Character, a: Allocator, src: Source) !void {
-        c.* = .{ .id = src.id, .role = src.role, .name = src.name, .journal = src.journal, .key = src.key, .loose = src.loose };
+        c.* = .{ .female = eq(u8, src.sex, "f"), .senior = eq(u8, src.age, "senior"), .id = src.id, .role = src.role, .name = src.name, .journal = src.journal, .key = src.key, .loose = src.loose };
         if (src.topics.len > 25 or src.id.len == 0 or src.id.len > 64 or src.name.len > 64 or src.journal.len > 2048) return error.InvalidConversation;
         try c.insert(a, "hello", .{ .say = src.hello }, .hello, 0);
         for (src.topics, 0..) |item, i| {

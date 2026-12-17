@@ -48,12 +48,12 @@ pub const Report = struct {
     last_action: ?Input = null,
 };
 
-const Choice = struct {
+pub const Choice = struct {
     field: enum { entrance, child, senior, service, meal, item } = .entrance,
     kind: u16 = 0,
     item: u16 = 0,
 
-    fn count(data: *const Data) usize {
+    pub fn count(data: *const Data) usize {
         var n: usize = 3;
         for (data.buildings) |*b| n += b.items.len + @as(usize, @intFromBool(b.price != 0)) + @intFromBool(b.meal_price != 0);
         return n;
@@ -61,7 +61,7 @@ const Choice = struct {
 
     // Compute the next address only on a change of selection. Each shop
     // contributes one block regardless of how many items it sells.
-    fn at(data: *const Data, index: usize) Choice {
+    pub fn at(data: *const Data, index: usize) Choice {
         if (index == 0) return .{};
         if (index == 1) return .{ .field = .child };
         if (index == 2) return .{ .field = .senior };
@@ -81,7 +81,7 @@ const Choice = struct {
         unreachable;
     }
 
-    fn quote(self: Choice, data: *const Data, book: *const prices.Prices) Quote {
+    pub fn quote(self: Choice, data: *const Data, book: *const prices.Prices) Quote {
         const b = &data.buildings[self.kind];
         return switch (self.field) {
             .entrance => .{ .name = "Adult ticket", .price = book.ticket(.adult) },
@@ -93,7 +93,7 @@ const Choice = struct {
         };
     }
 
-    fn change(self: Choice, data: *const Data, book: *const prices.Prices, raise: bool, buffer: []u8) !prices.Set {
+    pub fn change(self: Choice, data: *const Data, book: *const prices.Prices, raise: bool, buffer: []u8) !prices.Set {
         const b = &data.buildings[self.kind];
         const key = switch (self.field) {
             .entrance, .senior, .child => @tagName(self.field),
@@ -110,11 +110,16 @@ const Choice = struct {
             }
             return error.PriceLimit;
         }
-        const step: u32 = if (self.field == .entrance) prices.fee_step else 1;
-        const value = if (!raise) current.price -| step else if (self.field == .entrance)
-            @min(prices.maxFee(data), current.price + step)
-        else
-            current.price + step;
+        const fair: u32 = switch (self.field) {
+            .entrance => 0,
+            .item => b.items[self.item].price,
+            .meal => b.meal_price,
+            .service => b.price,
+            else => unreachable,
+        };
+        const step: u32 = if (self.field == .entrance) prices.fee_step else if (fair < 20) 1 else if (fair < 200) 5 else 10;
+        const maximum = if (self.field == .entrance) prices.maxFee(data) else fair * 4;
+        const value = if (!raise) current.price -| step else @min(maximum, current.price + step);
         if (value == current.price) return error.PriceLimit;
         return .{ .key = key, .value = @floatFromInt(value) };
     }

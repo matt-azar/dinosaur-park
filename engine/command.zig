@@ -39,6 +39,7 @@ pub const Action = union(enum) {
     staff: @import("operations.zig").Staffing,
     dispatch: @import("operations.zig").Dispatch,
     open: bool,
+    feeder: struct { id: u32, on: bool },
     price: @import("prices.zig").Set,
     borrow: u32,
     repay: u32,
@@ -72,6 +73,7 @@ pub const Action = union(enum) {
                 else => return error.InvalidGrant,
             },
             .borrow, .repay => |amount| if (amount == 0) return error.InvalidLoanAmount,
+            .feeder => |req| if (req.id == 0) return error.NoSuchBuilding,
             .line, .bulldoze, .grass, .staff, .dispatch, .contract, .marker, .open => {},
         }
     }
@@ -147,13 +149,23 @@ pub fn apply(s: *Simulation, record: Queue.Record) !void {
             .tree, .giant_tree, .rock, .clear, .raise, .lower, .level, .smooth => {},
             else => return error.ParkRequired,
         },
-        .bulldoze, .grass, .demolish, .relocate, .scenario, .owner, .survival, .wildlife, .marker => {},
+        .bulldoze, .grass, .demolish, .relocate, .feeder, .scenario, .owner, .survival, .wildlife, .marker => {},
         else => return error.ParkRequired,
     };
     const payment = if (s.isReserve()) null else try quote(s, action);
     var landscape: edit.Invoice = .{};
     var event: events.Event = .{ .tick = s.time.tick, .kind = undefined, .id = record.id };
     switch (action) {
+        .feeder => |req| {
+            const e = &s.buildings.rows.items[s.buildings.index(req.id) orelse return error.NoSuchBuilding];
+            if (e.definition(s.catalog.?.data()).diet != .carnivore) return error.InvalidFeederBuilding;
+            if (e.feeding == req.on) return error.NoChange;
+            e.feeding = req.on;
+            construction.refreshStock(s);
+            event.kind = .feeder_changed;
+            event.value = e.id;
+            event.detail = if (req.on) "on" else "off";
+        },
         .edit, .line, .bulldoze, .grass => {
             landscape = switch (action) {
                 .line => |req| try edit.line(s, req),

@@ -118,7 +118,7 @@ fn updateStock(map: *const Map, herd: *const Herd, data: *const Data, rows: anyt
         cursor += 1;
         f.* = .{ .left_s = f.left_s, .paused = f.paused };
         var kg: f64 = 0;
-        if (row.ready <= tick) {
+        if (row.feeding and row.ready <= tick) {
             var sides = Sides.start(b, row.site);
             while (sides.next(map)) |side| {
                 const r = map.region[@intCast(side.access)];
@@ -270,7 +270,7 @@ pub const Update = struct {
                     gate_index += 1;
                     var any = false;
                     var found = false;
-                    if (row.ready <= tick) {
+                    if (row.feeding and row.ready <= tick) {
                         while (it.next(map)) |side| {
                             if (map.region[@intCast(side.access)] < 0) continue;
                             any = true;
@@ -291,7 +291,7 @@ pub const Update = struct {
     }
 };
 const t = std.testing;
-const TestRow = struct { id: u32, kind: u16, site: site.Site, ready: u64 = 0 };
+const TestRow = struct { feeding: bool = true, id: u32, kind: u16, site: site.Site, ready: u64 = 0 };
 fn kindOf(data: *const Data, diet: @import("data/building.zig").Diet) u16 {
     for (data.buildings, 0..) |b, i| if (b.diet == diet) return @intCast(i);
     unreachable;
@@ -392,6 +392,13 @@ test "livestock gates keep clocks by building id, open on completion and respect
         const f = &herd.stock.feeders[0];
         try t.expectEqual(8, f.left_s);
         try t.expectEqual(5 * 32 + 4, f.cell);
+        var off = rows[1];
+        off.feeding = false;
+        refreshStock(m, herd, data, &[_]TestRow{off}, 30);
+        try t.expect(!f.on and f.cell == -1);
+        try t.expectEqual(0, try @import("hunting.zig").supply(herd, 30, 12));
+        refreshStock(m, herd, data, rows[1..], 30);
+        try t.expectEqual(8, f.left_s);
         try t.expect(f.on);
         try t.expectEqual(6, f.high);
         try t.expectEqual(2, f.low);

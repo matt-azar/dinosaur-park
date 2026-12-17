@@ -100,6 +100,11 @@ pub fn target(s: *const Sim) ?Target {
 
 pub fn apply(s: *Sim, id: u64, event: *events.Event) !void {
     const p = &s.owner;
+    if (p.until_morning != 0) {
+        p.until_morning = 0;
+        event.detail = "wake";
+        return;
+    }
     if (p.mode == .room) return rooms.use(s, id, event);
     if (p.mode == .balloon) return error.WaitUntilLanding;
     const t = target(s) orelse return error.MoveCloser;

@@ -283,15 +283,18 @@ fn placeRow(d: anytype, cell: i32) void {
     d.py = p.y;
     d.pz = p.z;
 }
+pub fn moveSubject(s: *Simulation, cell: i32) !void {
+    const h = s.scenario.subject orelse return error.MissingMissionAnimal;
+    const d = subject(s, h) orelse return error.MissingMissionAnimal;
+    placeRow(d, cell);
+    s.population.?.herd.plans[h.index].home = cell;
+    try s.population.?.sync(&s.visitors);
+}
 pub fn respawn(s: *Simulation, cell: i32) !void {
     const st = &s.scenario;
     if (st.id == .rex) {
-        const h = st.subject.?;
-        const d = subject(s, h) orelse return error.MissingMissionAnimal;
         st.runner = try @import("mission_layout.zig").hide(cell);
-        placeRow(d, cell);
-        s.population.?.herd.plans[h.index].home = cell;
-        try s.population.?.sync(&s.visitors);
+        try moveSubject(s, cell);
     } else if (st.id == .pig) {
         const d = wildlife.stockAt(s, st.stock) orelse return error.MissingMissionAnimal;
         placeRow(d, cell);

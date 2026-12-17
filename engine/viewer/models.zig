@@ -72,6 +72,7 @@ pub const Library = struct {
     a: Allocator,
     arena: std.heap.ArenaAllocator,
     store: resources.Store,
+    interiors: ?resources.Store = null,
     batch: draw.Batch,
     index: places.Index = .{},
     cache: std.StringHashMapUnmanaged(?*Asset) = .empty,
@@ -121,6 +122,7 @@ pub const Library = struct {
         self.cache.deinit(a);
         self.textures.deinit(a);
         self.arena.deinit();
+        if (self.interiors) |*store| store.deinit();
         self.store.deinit();
         a.destroy(self);
     }
@@ -129,9 +131,29 @@ pub const Library = struct {
         return places.Index.parse(self.arena.allocator(), try self.store.get("buildings/index.json", .data));
     }
 
+    // The neutral interior pack is paged in on first entry. Its paths are
+    // relative to art/, so the usual model and texture caches are shared.
+    fn files(self: *Library, path: Text) !*const resources.Store {
+        if (!std.mem.startsWith(u8, path, "art/")) return &self.store;
+        if (self.interiors == null) {
+            const packed_rooms = @embedFile("../data/rooms.dpz");
+            const size = std.mem.readInt(u32, packed_rooms[0..4], .little);
+            var stream = std.Io.Reader.fixed(packed_rooms[4..]);
+            var window: [std.compress.flate.max_window_len]u8 = undefined;
+            var deflate = std.compress.flate.Decompress.init(&stream, .zlib, &window);
+            const bytes = try self.a.alloc(u8, size);
+            deflate.reader.readSliceAll(bytes) catch {
+                self.a.free(bytes);
+                return error.CorruptRoomPack;
+            };
+            self.interiors = try resources.Store.initOwned(self.a, bytes);
+        }
+        return &self.interiors.?;
+    }
+
     fn image(self: *Library, name: Text) !*draw.Texture {
         if (self.textures.get(name)) |tex| return tex;
-        const entry = try self.store.lookup(name);
+        const entry = try (try self.files(name)).lookup(name);
         if (entry.kind != .image) return error.InvalidTexture;
         var raw = try png.decode(self.a, entry.data);
         defer raw.deinit(self.a);
@@ -158,7 +180,7 @@ pub const Library = struct {
     fn load(self: *Library, key: Text) !*Asset {
         var buf: [resources.max_name]u8 = undefined;
         const path = try std.fmt.bufPrint(&buf, "{s}.glb", .{key});
-        const blob = try self.store.get(path, .model);
+        const blob = try (try self.files(path)).get(path, .model);
         const arena = self.arena.allocator();
         var upload = std.heap.ArenaAllocator.init(self.a);
         defer upload.deinit();
@@ -298,6 +320,7 @@ pub const Library = struct {
         self.view = bounds.View.from(cam);
         self.residents = @splat(0);
         self.batch.reset(@floatCast(seconds));
+        if (focus[1] < -60) return;
         for (self.fixed.items) |*obj| {
             if (!self.view.sees(obj.sphere)) {
                 // A crown just behind the camera can still shade the path
@@ -379,6 +402,54 @@ pub const Library = struct {
             .gait = .{ @floatCast(p.stride), stride, asset.person.mid_z, asset.person.arm_x },
             .look = .{ 5 | (1 << 4), if (low or seated) 2 | (3 << 3) | (8 << 6) else 2 | (3 << 3), 0, 0 },
         }, sphere, false);
+        return true;
+    }
+
+    fn furnishing(self: *Library, key: Text, transform: Mat) !bool {
+        const asset = try self.get(key) orelse return false;
+        const sphere = bounds.Sphere.transformed(asset.extent, transform);
+        if (self.view.sees(sphere)) try self.batch.place(asset.group, .{ .world = transform }, sphere, false);
+        return true;
+    }
+
+    pub fn room(self: *Library, sim: *const Simulation, layout: *const @import("../rooms.zig").Layout, origin: Vec) !bool {
+        var name: [resources.max_name]u8 = undefined;
+        if (!try self.furnishing(try std.fmt.bufPrint(&name, "art/room_{s}", .{layout.key}), bounds.world(origin, 0, @splat(1)))) return false;
+        for (layout.fixtures) |fixture| {
+            const t = fixture.xf;
+            const transform: Mat = .{
+                t[0],             t[1],              t[2],              0,
+                t[3],             t[4],              t[5],              0,
+                t[6],             t[7],              t[8],              0,
+                t[9] + origin[0], t[10] + origin[1], t[11] + origin[2], 1,
+            };
+            _ = try self.furnishing(try std.fmt.bufPrint(&name, "art/{s}", .{fixture.key}), transform);
+        }
+        for (layout.posts, 0..) |post, i| {
+            const h = Entities.Handle{ .kind = .staff, .index = @intCast(0x100000 + i), .generation = sim.owner.lot };
+            var style = people.Style{ .type_id = layout.person, .look = .{ @floatFromInt(layout.shirt | 16), 26, 0, 0 } };
+            if (i == 0) if (sim.story.memory.at(sim.owner.lot)) |index| {
+                if (@import("../conversation.zig").get(index)) |actor| {
+                    if (actor.senior) {
+                        style.type_id = if (actor.female) 11 else 10;
+                        style.look[1] = 2 | 5 << 3;
+                    } else if (actor.female) style.type_id = @intCast(6 + index % 2);
+                }
+            };
+            _ = try self.person(h, style, geo.add(origin, .{ @floatCast(post.x), 0, @floatCast(post.z) }), @floatCast(post.yaw), 0);
+        }
+        var seat: usize = 0;
+        for (sim.visits.parties.items) |party| {
+            if (party.goal.lot != sim.owner.lot or party.phase != .serving) continue;
+            for (party.members[0..party.size]) |member| {
+                if (seat >= layout.places.len) return true;
+                const place = layout.places[seat];
+                var style = people.guest(sim, member.handle.index);
+                if (place[1] != 0) style.look[1] = @mod(style.look[1], 64) + 8 * 64;
+                _ = try self.person(member.handle, style, geo.add(origin, place[0..3].*), place[3], 0);
+                seat += 1;
+            }
+        }
         return true;
     }
 
