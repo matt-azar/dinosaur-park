@@ -6,6 +6,7 @@ const rules = @import("data/rules.zig");
 const park = @import("park");
 const dinos = @import("dinos.zig");
 const hunting = @import("hunting.zig");
+const flight = @import("wild_flight.zig");
 const water = @import("wild_water.zig");
 const social = @import("herd.zig");
 const plants = @import("wild_plants.zig");
@@ -225,7 +226,7 @@ pub const Routine = struct {
             if (p.timer <= 0) pause(p, d, .idle, 0);
             return;
         }
-        if (try water.live(self, dt)) return;
+        if (flight.step(self, dt) or try water.live(self, dt)) return;
         if (state(d) != .fight and state(d) != .spar and state(d) != .defend and
             (!d.has(sp.CARNIVORE) or (state(d) != .hunt and state(d) != .to_food and state(d) != .eat))) hunting.forget(d);
         p.wild.ease = @max(0, p.wild.ease - dt / 120);
@@ -238,6 +239,10 @@ pub const Routine = struct {
         if (thinking) {
             p.think = self.rng.range(0.5, 0.9);
             self.turn.stats.decisions += 1;
+        }
+        if (p.wild.foray >= 0 and try flight.outside(self)) {
+            if (!p.wild.airborne) try self.act(dt, thinking);
+            return;
         }
         if (try social.live(self, dt, thinking)) return;
         if (thinking) try self.decide();
@@ -272,7 +277,7 @@ pub const Routine = struct {
         const hunt_from: f64 = if (d.has(sp.CARNIVORE) and self.turn.batch.kernel.env.reserve and self.turn.batch.ecology.species.len != 0) 0.15 else 0.5;
         if (d.hunger > hunt_from) {
             if (d.has(sp.CARNIVORE)) {
-                if (try water.meal(self) or try self.goHunt() or try social.raid(self)) return;
+                if (try water.meal(self) or try self.goHunt() or flight.venture(self) or try social.raid(self)) return;
             } else if (try self.goPlants()) return;
         }
         if (dry and !first and try self.goDrink()) return;
@@ -323,6 +328,7 @@ pub const Routine = struct {
         if (next != .hunt) hunting.forget(self.d);
         self.d.state = @floatFromInt(@backingInt(next));
         self.turn.stats.routes += 1;
+        flight.route(self, goal);
         return true;
     }
 
@@ -508,6 +514,7 @@ pub const Routine = struct {
                 return pause(p, d, .idle, 0);
             }
         } else if (prey.canTouch(d, p)) {
+            if (prey.kind == .livestock and p.wild.foray >= 0) return flight.retrieve(self, prey);
             p.route.clear();
             if (state(d) != .eat) {
                 prey.choose(d, p);

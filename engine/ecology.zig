@@ -119,6 +119,7 @@ pub const Water = struct {
             a.poor >= 0 and a.poor <= 90 and @abs(a.balance) <= 1e6 and a.misses <= 4 and a.catch_kg >= 0 and a.catch_kg <= 640 and a.rest >= 0 and a.rest <= 120;
     }
 };
+pub const Stray = enum(u8) { none, storm, fish };
 pub const Flight = struct {
     x: f64 = 0,
     y: f64 = 0,
@@ -131,11 +132,11 @@ pub const Flight = struct {
     away: f64 = 0,
     check: f64 = 0,
     rest: f64 = 0,
-    unfed: f64 = 0,
+    stray: Stray = .none,
     fn valid(a: Flight, limit: usize, airborne: bool) bool {
         return @abs(a.x) <= 8192 and @abs(a.y) <= 8192 and @abs(a.z) <= 8192 and @abs(a.top) <= 1e6 and
             a.elapsed >= 0 and a.elapsed <= a.span and a.span <= 1e5 and a.goal >= -1 and a.goal < limit and
-            (!airborne or (a.goal >= 0 and a.span > 0)) and a.away >= 0 and a.away <= 125 and a.check >= 0 and a.check <= 8 and a.rest >= 0 and a.rest <= 90 and a.unfed >= 0 and a.unfed <= 120;
+            (!airborne or (a.goal >= 0 and a.span > 0)) and a.away >= 0 and a.away <= 125 and a.check >= 0 and a.check <= 8 and a.rest >= 0 and a.rest <= 90;
     }
 };
 pub const Bio = struct {

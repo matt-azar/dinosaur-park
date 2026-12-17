@@ -137,7 +137,7 @@ pub fn lookup(batch: *Batch, row: usize, stock: bool, region: i32) ?Target {
     var fleeing = false;
     if (stock) {
         const a = k.stockAt(@intCast(row)) orelse return null;
-        if (a.has(SF.SF_CONTROLLED)) return null;
+        if (a.has(SF.SF_CONTROLLED) or @import("wild_flight.zig").aloft(batch, row)) return null;
         kind = if (a.has(SF.SF_DEAD)) .livestock else .alive;
         if (kind == .livestock and batch.stock.extra[row].meat_kg <= gone) return null;
         x = a.x;

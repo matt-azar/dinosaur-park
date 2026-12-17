@@ -735,3 +735,42 @@ test "wildlife swimmers use connected water and share a recovering fish stock" {
     defer t.allocator.free(save);
     try validate(&s);
 }
+
+test "wildlife flyer resumes in the air and fishes from the bank" {
+    const start = try testIsland();
+    defer t.allocator.free(start);
+    const midair = blk: {
+        defer park.world.shutdown();
+        var s = try testOpen(start);
+        defer s.deinit();
+        const p = &s.population.?;
+        const h = try hatch.founder(p, s.catalog.?.data(), .{ .species = "quetzalcoatlus", .x = 64, .z = 7 }, false);
+        const d = p.herd.kernel.dinoRow(h.index);
+        const w = &p.herd.plans[h.index].wild;
+        d.hunger = 0.8;
+        for (0..120) |_| {
+            try s.step();
+            if (w.airborne and w.air.elapsed > 3) break;
+        }
+        try t.expect(w.airborne and w.food == .fish);
+        try t.expect(d.y > w.air.y + 2);
+        try t.expect(!controllable(&s, h));
+        break :blk try s.checkpoint(t.allocator);
+    };
+    defer t.allocator.free(midair);
+    defer park.world.shutdown();
+    var s = try testOpen(midair);
+    defer s.deinit();
+    const b = &s.population.?.herd;
+    const w = &b.plans[0].wild;
+    try t.expect(w.airborne);
+    for (0..600) |_| {
+        try s.step();
+        if (w.water.catch_tick > 0) break;
+    }
+    try t.expect(!w.airborne and w.water.catch_tick > 0 and b.ecology.caught > 0);
+    const d = b.kernel.dinoRow(0);
+    const c = park.world.get().map.cellOf(d.x, d.z);
+    try t.expect(!park.world.get().map.isWater(c.x, c.z));
+    try t.expect(d.hunger < 0.8);
+}
