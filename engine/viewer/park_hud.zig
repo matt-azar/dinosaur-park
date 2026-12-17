@@ -197,5 +197,8 @@ pub fn measure(c: Canvas) !void {
     const dz = b[2] - a[2];
     const bearing = @mod(std.math.radiansToDegrees(std.math.atan2(-dx, dz)), 360);
     var buf: [110]u8 = undefined;
-    try c.centered(x, y + 16, 446, try print(&buf, "{d:.1} m   •   Bearing {d:.0}°   •   Height change {d:.1} m", .{ std.math.hypot(dx, dz), bearing, b[1] - a[1] }), 13, teal);
+    const prefs = @import("preferences.zig");
+    var distance: [32]u8 = undefined;
+    var height: [32]u8 = undefined;
+    try c.centered(x, y + 16, 446, try print(&buf, "{s}   •   Bearing {d:.0}°   •   Height change {s}", .{ prefs.length(&distance, std.math.hypot(dx, dz), c.ui.settings.dist_unit), bearing, prefs.length(&height, b[1] - a[1], c.ui.settings.height_unit) }), 13, teal);
 }

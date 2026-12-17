@@ -39,6 +39,7 @@ const Options = struct {
     save: ?[]const u8 = null,
     models: ?[]const u8 = null,
     shot: Shot = .{},
+    mute: bool = false,
     save_exit: bool = false,
     quality: ?u8 = null,
 
@@ -77,6 +78,11 @@ const Options = struct {
             i += 1;
         }
         while (i < args.len) {
+            if (std.mem.eql(u8, args[i], "--mute")) {
+                opts.mute = true;
+                i += 1;
+                continue;
+            }
             if (opts.mode == .interactive and std.mem.eql(u8, args[i], "--save-on-exit")) {
                 opts.save_exit = true;
                 i += 1;
@@ -122,6 +128,7 @@ const Scene = struct {
     active: bool = false,
     io: std.Io,
     profile: ?std.Io.Dir = null,
+    audio: @import("viewer/audio.zig").Audio = .{},
     walk: walking.Controls = .{},
     down: u8 = 0,
     drag: f32 = 0,
@@ -208,6 +215,7 @@ const Scene = struct {
             prev = now;
             if (!try self.events(window, dt)) return false;
             if (!try self.fitWindow(window)) continue;
+            self.audio.frame(self.ui.settings.audio, null, self.orbit);
             try self.lobby.draw(self, dt);
             // A menu needs no more than 60 updates a second on immediate displays.
             const spent = sdl.SDL_GetTicksNS() - now;
@@ -399,6 +407,7 @@ const Scene = struct {
         if (stream.dropped != 0) std.debug.print("Viewer missed {d} events\n", .{stream.dropped});
         while (stream.pop()) |event| {
             self.ui.record(event);
+            self.audio.event(event);
             if (event.kind == .rejected) {
                 std.debug.print("Command {d} at tick {d} failed with {s}\n", .{ event.id, event.tick, event.detail });
             } else if (event.kind == .hatch_failed or (event.kind == .park_closed and event.detail.len != 0)) {
@@ -458,6 +467,7 @@ const Scene = struct {
         }
         if (actors) {
             try residents.addWithModels(&self.mesh, self.world, self.models);
+            if (self.models) |models| self.audio.poses(models);
             if (self.ui.placing_owner and self.overlay) try walking.marker(&self.ui, &self.mesh, self.models, self.world, self.orbit, if (self.underMouse() == null) self.terrainPoint() else null);
             try walking.draw(&self.mesh, self.models, self.world, self.orbit);
         }
@@ -489,6 +499,7 @@ const Scene = struct {
         const hud_start: u32 = @intCast(self.mesh.vertices.items.len);
         if (!self.overlay) self.ui.used = 0;
         if (self.overlay) try hud.render(&self.ui, &self.mesh, self.width, self.height, info, self.world, self.orbit, if (self.tools) |*t| t else null);
+        self.audio.frame(settings.audio, self.world, self.orbit);
         try self.renderer.draw(self.mesh.vertices.items, camera, hud_start, settings);
     }
 
@@ -544,6 +555,7 @@ const Scene = struct {
         }
         self.editor.aim(m, &self.orbit);
         self.editor.feedback = .applied;
+        self.audio.ui(if (sel.brush.extra == .bulldoze or (self.tools != null and self.tools.?.mode == .demolish)) .bulldoze else .build);
     }
 
     /// The finance sheet temporarily covers the cursor. Keep its selection
@@ -814,6 +826,16 @@ const Scene = struct {
         return true;
     }
 
+    fn speakCard(self: *Scene, role: @import("advisers.zig").Role) void {
+        if (!self.audio.enabled() or !self.ui.settings.audio.manager_voice) return;
+        const list = @import("advisers.zig").list(self.world, role);
+        if (list.items().len == 0) return;
+        const card = list.items()[0];
+        var buf: [120]u8 = undefined;
+        const id = if (role == .dave) @tagName(card.issue) else std.fmt.bufPrint(&buf, "paula:{s}", .{@tagName(card.issue)}) catch return;
+        self.audio.advice(id, self.world.economy.?.day);
+    }
+
     pub fn activate(self: *Scene, a: hud.Action) anyerror!bool {
         const ui = &self.ui;
         const w = self.world;
@@ -832,6 +854,13 @@ const Scene = struct {
             },
             else => {},
         };
+        switch (a) {
+            .close, .to_title => self.audio.ui(.close),
+            .report, .advice, .marketing, .paleo, .engineering, .goals, .journal, .notices, .feedback, .dinosaurs, .menu, .page => self.audio.ui(.open),
+            .select, .category => self.audio.ui(.select),
+            .block, .scroll, .volume => {},
+            else => self.audio.ui(.click),
+        }
         if (a != .counsel and a != .scroll and a != .block) ui.counsel.typing = false;
         switch (a) {
             .walk => {
@@ -944,6 +973,34 @@ const Scene = struct {
                 settings.scale = v;
                 self.persist();
             },
+            .volume => |level| {
+                if (level.value > 100) return true;
+                switch (level.which) {
+                    inline else => |bus| {
+                        @field(settings.audio, "vol_" ++ @tagName(bus)) = level.value;
+                        self.audio.frame(settings.audio, if (self.active) self.world else null, self.orbit);
+                        self.audio.preview(if (bus == .master) .ui else @field(@import("sound.zig").Bus, @tagName(bus)));
+                    },
+                }
+                self.persist();
+            },
+            .sound => |toggle_key| {
+                switch (toggle_key) {
+                    inline else => |tag| {
+                        const toggle = &@field(settings.audio, @tagName(tag));
+                        toggle.* = !toggle.*;
+                    },
+                }
+                self.persist();
+            },
+            .dist_unit => |u| {
+                settings.dist_unit = u;
+                self.persist();
+            },
+            .height_unit => |u| {
+                settings.height_unit = u;
+                self.persist();
+            },
             .minimap => {
                 settings.minimap = !settings.minimap;
                 self.persist();
@@ -1021,7 +1078,10 @@ const Scene = struct {
             .account => |action| if (self.finances) |*panel| panel.act(action),
             .brush_size => |by| self.editor.adjust(by),
             .variant => |by| self.editor.variant(by),
-            .dev => |action| @import("viewer/development.zig").activate(self, action) catch |err| ui.message(@import("viewer/development.zig").reason(err)),
+            .dev => |action| {
+                @import("viewer/development.zig").activate(self, action) catch |err| ui.message(@import("viewer/development.zig").reason(err));
+                if (action == .tab and action.tab == .advice) self.speakCard(.paula);
+            },
             .report, .advice, .marketing, .paleo, .engineering, .goals, .journal, .notices, .feedback, .dinosaurs => {
                 const panel: hud.Panel = switch (a) {
                     .advice => .advice,
@@ -1041,6 +1101,7 @@ const Scene = struct {
                 ui.scroll = 0;
                 ui.dev.sale = null;
                 if (toggle) ui.panel = panel;
+                if (toggle and a == .advice) self.speakCard(.dave);
                 if (toggle and a == .advice and w.advisers.unseen(.dave) > 0) try w.submit(.{ .adviser = .{ .seen = .dave } });
                 if (a == .journal or a == .notices) ui.unread = 0;
             },
@@ -2055,6 +2116,15 @@ const Scene = struct {
         }
         try self.pressButton(.{ .title = .settings });
         try l.draw(self, 0);
+        try self.pressButton(.{ .page = .sound });
+        try l.draw(self, 0);
+        try self.pressButton(.{ .volume = .{ .which = .master, .value = 65 } });
+        try l.draw(self, 0);
+        try self.pressButton(.{ .sound = .music });
+        try l.draw(self, 0);
+        try self.screen(shot, "sound");
+        const saved_prefs = try @import("viewer/preferences.zig").Preferences.load(self.io, self.profile.?);
+        if (saved_prefs.audio.vol_master != 65 or !saved_prefs.audio.music) return error.SoundPreferenceFailed;
         try self.pressButton(.close);
         try l.draw(self, 0);
         try self.pressButton(.{ .title = .credits });
@@ -2517,6 +2587,8 @@ fn run(init: std.process.Init) !void {
             break :blk .{};
         };
     } else if (opts.mode == .interactive) scene.ui.message("Profile unavailable. Saving disabled.");
+    if (opts.mode == .interactive and !opts.mute) scene.audio.init(init.gpa, init.io, init.environ_map.get("PARK_AUDIO") orelse "assets");
+    defer scene.audio.deinit();
     if (opts.quality) |quality| scene.ui.settings.preset(quality);
     if (opts.file.len == 0) {
         scene.ui.at_title = true;

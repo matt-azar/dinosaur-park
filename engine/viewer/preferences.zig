@@ -3,6 +3,15 @@
 //! The headless build can read these records without SDL installed.
 const std = @import("std");
 
+pub const Distance = enum { meters, yards, feet };
+pub const Height = enum { meters, feet };
+pub fn length(buf: []u8, meters: f64, unit: anytype) []const u8 {
+    const feet = unit == .feet;
+    const yards = if (comptime @TypeOf(unit) == Distance) unit == .yards else false;
+    const factor: f64 = if (feet) 1.0 / 0.3048 else if (yards) 1.0 / 0.9144 else 1;
+    const label: []const u8 = if (feet) "ft" else if (yards) "yd" else "m";
+    return std.fmt.bufPrint(buf, "{d:.1} {s}", .{ meters * factor, label }) catch "";
+}
 const scan = 1 << 30;
 const escape = 27;
 const quick_save = scan + 62;
@@ -147,6 +156,9 @@ const File = struct {
     surface: u8 = 1,
     night: u8 = 1,
     first: bool = false,
+    audio: @import("../sound.zig").Settings = .{},
+    dist_unit: Distance = .meters,
+    height_unit: Height = .meters,
     stats: bool = false,
     bindings: []const Binding,
 };
@@ -168,6 +180,9 @@ pub const Preferences = struct {
     surface: u8 = 1,
     night: u8 = 1,
     first: bool = false,
+    audio: @import("../sound.zig").Settings = .{},
+    dist_unit: Distance = .meters,
+    height_unit: Height = .meters,
     stats: bool = false,
     keys: [actions.len]u32 = defaults(),
 
@@ -213,6 +228,7 @@ pub const Preferences = struct {
     }
 
     fn validate(self: *const Preferences) !void {
+        if (!self.audio.valid()) return error.InvalidVolume;
         if (@max(self.quality, self.shadow, self.clutter, self.view_range, self.surface, self.night) >= presets.len)
             return error.InvalidQuality;
         if (self.render_scale > 3 or self.msaa > 2) return error.InvalidQuality;
@@ -255,6 +271,9 @@ pub const Preferences = struct {
             .surface = file.surface,
             .night = file.night,
             .first = file.first,
+            .audio = file.audio,
+            .dist_unit = file.dist_unit,
+            .height_unit = file.height_unit,
             .stats = file.stats,
         };
         var seen: [actions.len]bool = @splat(false);
@@ -299,6 +318,9 @@ pub const Preferences = struct {
             .surface = self.surface,
             .night = self.night,
             .first = self.first,
+            .audio = self.audio,
+            .dist_unit = self.dist_unit,
+            .height_unit = self.height_unit,
             .stats = self.stats,
             .bindings = changed[0..n],
         }, .{}, &out);

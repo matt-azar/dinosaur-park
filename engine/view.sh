@@ -4,7 +4,7 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 if [[ ${1:-} == --help ]]; then
     echo 'Run engine/view.sh with no arguments for the title, or --title-test [--output PREFIX] for a temporary visit.'
-    echo 'Usage: engine/view.sh [--benchmark | --ui-test | --shot | --check | --edit-test | --build-test | --finance-test | --visitors-test | --staff-test | --window-test] PARK|--continue [--save-on-exit] [--threads N] [--save NEW_FILE] [--models PACK|none] [--quality low|medium|high|ultra]'
+    echo 'Usage: engine/view.sh [--benchmark | --ui-test | --shot | --check | --edit-test | --build-test | --finance-test | --visitors-test | --staff-test | --window-test] PARK|--continue [--mute] [--save-on-exit] [--threads N] [--save NEW_FILE] [--models PACK|none] [--quality low|medium|high|ultra]'
     echo 'Use --shot with --output NEW.png [--camera X,Y,Z,DIST,YAW,PITCH] [--ticks N] [--size WxH] [--frames N].'
     echo 'Use --check for offscreen software rendering. See engine/README.md for controls.'
     exit 0
@@ -50,6 +50,7 @@ else
     export LD_LIBRARY_PATH="$sdk/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 fi
 export PARK_CREDITS="${PARK_CREDITS:-$here/../assets/licenses/credits.txt}"
+export PARK_AUDIO="${PARK_AUDIO:-$here/../assets}"
 export PARK_STAFF="${PARK_STAFF:-$here/../assets/staff}"
 export PARK_ADVICE="${PARK_ADVICE:-$here/../assets/dave}"
 exec "$out/bin/park-view" "$@"

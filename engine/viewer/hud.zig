@@ -51,7 +51,8 @@ const brushes = @import("edit.zig").brushes;
 const Text = []const u8;
 const print = std.fmt.bufPrint;
 
-pub const Page = enum { game, graphics, settings, controls };
+pub const Page = enum { game, graphics, settings, sound, controls };
+pub const Level = enum { master, effects, ambience, ui, music, speech };
 pub const Panel = enum { none, journal, notices, advice, marketing, reserve, paleo, engineering, goals, inspection, report, dinosaurs, feedback };
 pub const TitleAction = enum { new, starter, showcase, resume_park, settings, credits, next, previous };
 pub const Action = union(enum) {
@@ -66,6 +67,10 @@ pub const Action = union(enum) {
     quit,
     reset,
     minimap,
+    dist_unit: prefs.Distance,
+    height_unit: prefs.Height,
+    volume: struct { which: Level, value: u8 },
+    sound: enum { mute, music, manager_voice, guest_remarks },
     labels,
     quality: u8,
     model_detail: u8,

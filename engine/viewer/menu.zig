@@ -25,16 +25,18 @@ pub fn draw(c: anytype) !void {
     try c.title(x + 64, y + 25, if (at_title) "Settings" else "Park paused", 23, teal);
     try c.button(x + inner - 126, y + 20, 126, 38, if (at_title) "Back" else "Resume", .close, true);
 
-    const tab: f32 = if (at_title) 180 else 132;
+    const tab: f32 = if (at_title) 135 else 106;
     if (!at_title) try c.button(x, y + 74, tab, 36, "Game", .{ .page = .game }, page == .game);
-    try c.button(x + inner - 3 * tab - 24, y + 74, tab, 36, "Graphics", .{ .page = .graphics }, page == .graphics);
-    try c.button(x + inner - 2 * tab - 12, y + 74, tab, 36, "Interface", .{ .page = .settings }, page == .settings);
-    try c.button(x + inner - tab, y + 74, tab, 36, "Controls", .{ .page = .controls }, page == .controls);
+    for ([_]@import("hud.zig").Page{ .graphics, .settings, .sound, .controls }, [_][]const u8{ "Graphics", "Interface", "Sound", "Controls" }, 0..) |tag, label, i| {
+        const pos = x + inner - tab - @as(f32, @floatFromInt(3 - i)) * (tab + 8);
+        try c.button(pos, y + 74, tab, 36, label, .{ .page = tag }, page == tag);
+    }
     switch (page) {
         .game => try game(c, x, y),
         .graphics => try graphics(c, x, y),
         .settings => try settings(c, x, y),
         .controls => try controls(c, x, y),
+        .sound => try sound(c, x, y),
     }
 }
 
@@ -133,7 +135,10 @@ fn settings(c: anytype, x: f32, y: f32) !void {
     try c.button(x + 432, y + 312, 132, 38, if (p.labels) "On" else "Off", .labels, p.labels);
     try c.text(x, y + 384, "Autosave", 14, ink);
     try c.button(x + 432, y + 372, 132, 38, if (p.autosave) "On" else "Off", .autosave, p.autosave);
-    try c.centered(x, y + 459, inner, "Settings apply to every park on this device.", 12, teal);
+    try c.text(x, y + 446, "Distances", 13, ink);
+    for ([_]prefs.Distance{ .meters, .yards, .feet }, [_][]const u8{ "m", "yd", "ft" }, 0..) |u, text, i| try c.button(x + 92 + @as(f32, @floatFromInt(i)) * 52, y + 434, 48, 36, text, .{ .dist_unit = u }, u == p.dist_unit);
+    try c.text(x + 310, y + 446, "Elevations", 13, ink);
+    for ([_]prefs.Height{ .meters, .feet }, [_][]const u8{ "m", "ft" }, 0..) |u, text, i| try c.button(x + 434 + @as(f32, @floatFromInt(i)) * 67, y + 434, 63, 36, text, .{ .height_unit = u }, u == p.height_unit);
 }
 
 fn controls(c: anytype, x: f32, y: f32) !void {
@@ -159,4 +164,34 @@ fn controls(c: anytype, x: f32, y: f32) !void {
     try c.centered(x + 106, y + 468, 142, range, 12, ink);
     if (end < actions.len) try c.button(x + 252, y + 456, 102, 36, "Next", .{ .scroll = page_size }, false);
     try c.button(x + 392, y + 456, 172, 36, "Reset keys", .reset, false);
+}
+
+fn sound(c: anytype, x: f32, y: f32) !void {
+    const p = c.ui.settings.audio;
+    const hud = @import("hud.zig");
+    const labels = [_][]const u8{ "Master volume", "Animals, engines and steps", "Ambience", "Interface", "Music", "Voices" };
+    const names = [_][]const u8{ "Sound", "Background music", "Adviser voices", "Guest remarks" };
+    inline for (.{ .mute, .music, .manager_voice, .guest_remarks }, 0..) |item, i| {
+        const enabled = if (i == 0) !p.mute else @field(p, @tagName(item));
+        const left = x + (i % 2) * 290;
+        const top = y + 127 + (i / 2) * 39;
+        try c.text(left, top + 9, names[i], 13, ink);
+        try c.button(left + 190, top, 84, 31, if (enabled) "On" else if (i == 0) "Muted" else "Off", .{ .sound = item }, enabled);
+    }
+    inline for (std.enums.values(hud.Level), 0..) |tag, i| {
+        const value = @field(p, "vol_" ++ @tagName(tag));
+        const top = y + 216 + i * 41;
+        try c.text(x, top + 9, labels[i], 13, ink);
+        try c.button(x + 259, top, 31, 30, "-", .{ .volume = .{ .which = tag, .value = value -| 5 } }, false);
+        const start = x + 302;
+        try c.box(start, top + 11, 153, 8, 4, sand);
+        const pos = @as(f32, @floatFromInt(value)) * 1.53;
+        if (value > 0) try c.box(start, top + 11, pos, 8, 4, teal);
+        try c.box(start + pos - 6, top + 5, 12, 20, 5, umber);
+        for (0..21) |j| _ = c.area(start - 3.825 + @as(f32, @floatFromInt(j)) * 7.65, top, 7.65, 30, .{ .volume = .{ .which = tag, .value = @intCast(j * 5) } });
+        try c.button(x + 467, top, 31, 30, "+", .{ .volume = .{ .which = tag, .value = @min(100, value + 5) } }, false);
+        var buf: [8]u8 = undefined;
+        try c.centered(x + 500, top + 9, 64, try std.fmt.bufPrint(&buf, "{d}%", .{value}), 13, teal);
+    }
+    try c.centered(x, y + 475, inner, "Move closer to hear individual animals, vehicles and conversations.", 12, teal);
 }
