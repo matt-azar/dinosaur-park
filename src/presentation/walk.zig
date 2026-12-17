@@ -118,16 +118,18 @@ pub const Controls = struct {
         if (p.first) return;
         eye[1] -= @floatCast(p.chaseDrop());
         var boom = ctrl.width;
+        var clearance: f32 = 0.64;
         if (p.vehicle) |h| if (s.population.?.registry.read(h)) |e| {
-            // Centre the chase camera on the body, even when seated to one side.
-            eye[0] = centre[0];
-            eye[2] = centre[2];
+            // Follow the chassis, independent of seat offset and body lean.
+            eye = geo.add(centre, .{ 0, if (e.role == .helicopter) 2.2 else 1.9, 0 });
+            clearance = cab.chaseClearance(e.role);
             boom *= switch (e.role) {
                 .bus => @as(f32, 2.75),
                 .helicopter => 3.6,
                 .tour => 2.2,
                 else => 1.7,
             };
+            boom = @max(boom, clearance + 0.25);
         };
         orbit.target = eye;
         orbit.pitch = @floatCast(-p.chasePitch());
@@ -156,7 +158,7 @@ pub const Controls = struct {
             }
         }
         orbit.distance = @min(d - 0.2, boom);
-        if (orbit.distance < (if (p.vehicle != null) @as(f32, 3.9) else 0.64)) {
+        if (orbit.distance < clearance) {
             orbit.target = first_eye;
             orbit.distance = 0;
             orbit.pitch = pitch + slope;
@@ -407,7 +409,7 @@ fn vehiclePanel(c: hud.Canvas, w: *const Simulation) !void {
     const e = w.population.?.registry.read(h) orelse return;
     const pilot = e.role == .helicopter;
     const passenger = p.mode == .ride;
-    const stopped = manual.stopped(w);
+    const stopped = if (passenger) ride.boardable(w, h) else manual.stopped(w);
     const shuttle = e.role == .bus and !passenger;
     const right = if (c.ui.settings.minimap) @import("../ui/hud/overlay.zig").bounds(c, false).left - 8 else c.width - 10;
     const width = @min(if (shuttle) @as(f32, 670) else 590, right - 10);
@@ -429,7 +431,7 @@ fn vehiclePanel(c: hud.Canvas, w: *const Simulation) !void {
     const job = manual.prompt(w, h, &line);
     var reverse: [128]u8 = undefined;
     const note: []const u8 = if (passenger)
-        (if (pilot) "The pilot has control until the rescue is complete." else if (stopped) "The driver is waiting at the stop." else "Riding    •    Wait for a stop to get off.")
+        (if (pilot) "The pilot has control until the rescue is complete." else if (stopped) "The driver is waiting at the stop." else if (e.role == .tour) "The guide will bring you back to the station." else "Riding    •    Wait for a stop to get off.")
     else if (pilot and w.time.tick - p.entered < motor.spool) "Starting the rotor …" else if (job.len != 0) job else if (pilot) if (motor.canLand(w, e)) "Ready to lift off" else "Land on open ground or a pad to step out" else if (motor.backingOut(w, e))
         try print(&reverse, "Hold {s} to back out of the bay.", .{key(c, .back)})
     else if (stopped) "Stopped    •    Crew ready to take over" else "Stop to get out.";
@@ -444,7 +446,12 @@ fn vehiclePanel(c: hud.Canvas, w: *const Simulation) !void {
     else
         try print(&control, "{s} forward    {s} brake/reverse    {s}/{s} turn", .{ key(c, .forward), key(c, .back), key(c, .left), key(c, .right) });
     var full: [512]u8 = undefined;
-    try c.centered(x + 8, y + 30, width - 16, try print(&full, "{s}    {s}    {s} get out", .{ message, hint_text, key(c, .use) }), 10, ink);
+    const exit = if (pilot) !passenger and motor.canLand(w, e) else stopped;
+    const instruction = if (exit)
+        try print(&full, "{s}    {s}    {s} get out", .{ message, hint_text, key(c, .use) })
+    else
+        try print(&full, "{s}    {s}", .{ message, hint_text });
+    try c.centered(x + 8, y + 30, width - 16, instruction, 10, ink);
 }
 
 // Both landmarks come from the same story state as the interaction prompt.

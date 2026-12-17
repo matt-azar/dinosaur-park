@@ -33,8 +33,14 @@ pub fn label(role: Role) Text {
 pub fn canRide(role: Role) bool {
     return role == .tour or role == .bus;
 }
-pub fn boardable(e: *const Entity) bool {
-    return canRide(e.role) and e.visible and std.math.hypot(e.vx, e.vz) <= 0.6;
+/// A traffic halt is not a platform. The approach prompt, boarding
+/// command and passenger exit all use the same service state.
+pub fn boardable(s: *const Sim, h: Handle) bool {
+    const e = s.population.?.registry.read(h) orelse return false;
+    if (!canRide(e.role) or !e.visible or std.math.hypot(e.vx, e.vz) >= 0.6) return false;
+    const a = s.ops.find(h) orelse return false;
+    const d = &a.duty;
+    return if (e.role == .bus) d.phase == .calling and d.stop != 0 else d.phase == .idle or d.phase == .boarding;
 }
 pub fn name(s: *const Sim) Text {
     const h = s.owner.vehicle orelse return "";
@@ -124,7 +130,7 @@ pub fn enter(s: *Sim, h: Handle, ride: bool, event: *Event) !void {
     if (!private and !manual.canTake(s, h)) return error.VehicleUnavailable;
     const e = s.population.?.registry.get(h) orelse return error.VehicleUnavailable;
     const lot = if (private) pool.garage(s).?.id else (s.ops.find(h) orelse return error.VehicleUnavailable).duty.post.lot;
-    if (ride and !boardable(e)) return error.WaitForStop;
+    if (ride and !boardable(s, h)) return error.WaitForStop;
     const heading = yaw(s, h, e);
     const speed = e.vx * @sin(heading) + e.vz * @cos(heading);
     if (!ride and !private) try manual.take(s, h);
@@ -196,6 +202,10 @@ pub fn leave(s: *Sim) !void {
 pub fn use(s: *Sim, drive: bool, event: *Event) !void {
     const p = &s.owner;
     if (p.vehicle) |h| {
+        // The guide brings riders back to the station. While a bus is
+        // between stops, an incidental use press must not drop a passenger
+        // in the road. Returning to the map still uses leave directly.
+        if (p.mode == .ride and !boardable(s, h)) return;
         if (drive and p.mode != .ride) {
             try manual.work(s, h);
             event.detail = "crew";

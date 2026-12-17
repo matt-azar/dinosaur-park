@@ -930,7 +930,7 @@ pub fn addWithModels(mesh: *Mesh, sim: anytype, models: anytype) !void {
                     .spin = if (turning) frame.seconds else 0,
                     .doors = if (e.role == .bus) @import("../game/vehicles/bus_doors.zig").openness(sim, d) else 0,
                 })) {
-                    if (inside) try @import("cockpit.zig").draw(mesh, e.role, tilt.matrix(p.base, p.yaw), f(sim.owner.steering));
+                    if (inside) try @import("cockpit.zig").draw(mesh, e.role, tilt.matrix(p.base, p.yaw), f(sim.owner.steering), f(sim.owner.velocity));
                     try @import("occupants.zig").draw(lib, sim, e, actor, p.base, p.yaw, tilt);
                     continue;
                 }

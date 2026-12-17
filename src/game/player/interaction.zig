@@ -155,8 +155,7 @@ pub fn target(s: *const Sim) ?Target {
     const fleet = @import("owner_ride.zig");
     if (fleet.nearby(s)) |v| {
         if (v.d <= t.distance or (t.kind == .worker and t.h == null)) {
-            const vehicle = reg.read(v.h) orelse return null;
-            return .{ .kind = if (fleet.boardable(vehicle)) .ride else if (v.role == .helicopter) .fly else .drive, .h = v.h, .label = fleet.label(v.role), .distance = v.d };
+            return .{ .kind = if (fleet.boardable(s, v.h)) .ride else if (v.role == .helicopter) .fly else .drive, .h = v.h, .label = fleet.label(v.role), .distance = v.d };
         }
     }
     return if (t.lot != 0 or t.h != null) t else null;

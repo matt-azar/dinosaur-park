@@ -39,8 +39,7 @@ fn board(s: *Sim, event: *Event) !void {
         const d = &a.duty;
         if (d.post.role != .bus or d.phase != .calling or d.stop != s.owner.lot) continue;
         if (@import("../staff/staff_shifts.zig").reliefDue(s, a)) continue;
-        const e = s.population.?.registry.read(d.person) orelse continue;
-        if (ride.boardable(e)) return ride.enter(s, d.person, true, event);
+        if (ride.boardable(s, d.person)) return ride.enter(s, d.person, true, event);
     }
 }
 

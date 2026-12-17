@@ -1030,6 +1030,31 @@ fn atEntrance(s: *sim.Simulation, lot: u32, cell: i32) !void {
     try s.submit(.{ .owner = .{ .place = .{ .x = here.x, .z = here.z, .yaw = std.math.atan2(x - here.x, z - here.z) } } });
 }
 
+test "owner passenger cannot board or step out at a traffic halt" {
+    var f = try Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    const a = for (s.ops.actors.items) |*actor| {
+        if (actor.duty.post.role == .bus) break actor;
+    } else return error.NoBus;
+    const h = a.duty.person;
+    const e = s.population.?.registry.get(h).?;
+    e.visible = true;
+    e.vx = 0;
+    e.vz = 0;
+    a.duty.phase = .driving;
+    try t.expectError(error.WaitForStop, s.submit(.{ .owner = .{ .board = h } }));
+    a.duty.phase = .calling;
+    a.duty.stop = 33;
+    try s.submit(.{ .owner = .{ .board = h } });
+    a.duty.phase = .driving;
+    try s.submit(.{ .owner = .use });
+    try t.expectEqual(.ride, s.owner.mode);
+    a.duty.phase = .calling;
+    try s.submit(.{ .owner = .use });
+    try t.expectEqual(.foot, s.owner.mode);
+}
+
 test "owner passenger waits at a real stop, looks around, saves, rides and gets off at a platform" {
     var f = try Park.init();
     defer f.deinit();
@@ -1103,6 +1128,9 @@ test "owner passenger starts a solo safari through the office, reloads and retur
     try s.step();
     try t.expectEqual(.touring, s.ops.find(h).?.duty.phase);
     try t.expectEqual(0, s.ops.find(h).?.duty.seats);
+    // The guide has started the tour but is still pulling away at a crawl.
+    try s.submit(.{ .owner = .use });
+    try t.expectEqual(.ride, s.owner.mode);
     const saved = try s.checkpoint(t.allocator);
     defer t.allocator.free(saved);
     try resumePark(s, saved);
