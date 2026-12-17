@@ -8,13 +8,20 @@ Codex@dellpc · December 17, 2026
 - `dfb2d13` locates packaged resources relative to the executable or app Resources directory and uses the SDL preference directory for interactive sessions. Explicit `PARK_*` overrides remain available.
 - `0667d17` added the desktop drivers. The shader builder produces the same eight graphics stages for Vulkan and Metal from one set of sources. The viewer selects the SDL backend at compile time. Windows uses the existing PCM reader because Zig 0.17.1 does not implement `std.DynLib` there.
 
-- `engine/desktop.sh linux` builds the viewer, SDL, shaders, playable saves and resources, validates the package and writes an archive and checksum. See [the build guide](../standalone-desktop.md).
+- `32912ce7` added `engine/desktop.sh linux`. It builds the viewer, SDL, shaders, playable saves and resources, validates the package and writes an archive and checksum. See [the build guide](../standalone-desktop.md).
+
+- `c24dd7c7` added the Windows GUI build, original game icon and PE checks. `7e12de0c` keeps slot and achievement writes serialized under Windows and Wine.
+- The universal app includes the bundled SDL framework, Metal sources, game icon, standalone notices and ad hoc signatures for both architectures.
 
 ## Measured
 
 An initial Linux trial used a private SDL 3.4.22 built with Zig's glibc 2.31 target. Its highest imported glibc symbol was 2.30. A launch from another directory with a space in the installation path loaded 58 models and 44 textures, with zero model failures. The camera changed 282,753 pixels at 800 × 450. The isolated trial used a prepared model pack and two earlier Zig test saves.
 
 The first Linux archive used independently rebuilt art (134 GLBs, 161 images), the new starter and the earlier grove playthrough as a temporary showcase. It measured 624,571,134 bytes packed and 739,859,795 installed. A fresh extraction passed `check --play` under Xvfb. The window and renderer resized together to 736 × 464. Reopening the new save loaded 87 models and 79 textures with zero failures, followed by the showcase, title, sandbox, reserve and damaged-save recovery checks.
+
+The Windows package measured 625,891,559 bytes packed and 743,517,013 installed. A new Wine 11.23 prefix under Xvfb passed `check --wine` including resize, save, restart, the showcase and title tests. Both model counts, all reported motion pixel counts, the title save digest and the reserve save digest matched Linux.
+
+The universal Mac app measured 653,081,309 bytes packed and 778,060,000 installed. The two executable slices linked against SDL's universal framework and the system library. Checked that both binaries had ad hoc SHA-256 signatures, with matching code pages and resource seals in all four slices. No Apple development key, signing service or remote machine was used.
 
 ## Choices made
 
@@ -27,6 +34,10 @@ Use Vulkan on Linux and Windows, Metal on macOS. SPIRV-Cross retains explicit bi
 - Completed Zig semantic checks for Linux x86-64, Windows x86-64, macOS Intel and Apple Silicon with each target's SDL headers. Ran the first Linux trial with `--check` under the GPU lock and a dedicated profile.
 - Ran the focused `audio_test.zig` test filtered to `sound: ship` on both the source Vorbis library and all 526,492,950 bytes of prepared WAVs. The dummy playback callback ran in each case.
 
+- Synthetic archive trials reject absolute paths, parent traversal, alternate separators, drive prefixes, NT devices, name collisions across case and Unicode normalization, arbitrary symlinks and child writes under links. Only three fixed framework aliases may appear.
+- A Wine 11.23 trace isolated an unsupported NT lock call during profile save. The three slot tests and two achievement merge and recovery tests passed under Wine with a synchronous Win32 lock held until the writer closes.
+- Combined the two native Mach-O slices and checked the application and framework resource manifests, page hashes and both bundle seals in a signed test app.
+
 ## Left
 
-Finish Windows and macOS packages and rerun with the final showcase. Windows and macOS still need native runtime checks. No upload or change to player data.
+Rerun the packages with the final showcase and staffed starter after the current viewer work. For native acceptance, run `check --play` on Windows x64 with Vulkan, an Intel Mac on macOS 11 or newer, and an Apple Silicon Mac on macOS 13 or newer. Both Macs require Metal. Verify Finder launch and audio on those hosts. The cross-build checked the Metal shader bindings, signed code and resources. Only a Mac can check runtime Metal compilation and Apple's signature policy. No upload or change to player data.

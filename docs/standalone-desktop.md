@@ -35,9 +35,17 @@ Extract `DinosaurPark-windows.zip` into its own directory and run `DinosaurPark.
 
 Linux builders with Wine can choose `--wine` in place of `--play` to run the Windows checks in a temporary Wine prefix. Use a private display and the same GPU lock as for Linux, omitting `SDL_VIDEO_DRIVER=x11` so the application selects the Windows driver. This provides a compatibility test. Native Windows acceptance still requires a Windows machine.
 
+### macOS universal
+
+Use `macos` in the build command. A Linux x86-64 host needs `7zz` or `7z` with DMG and HFS+ support, `spirv-cross` and `rsvg-convert`. The builder takes the universal SDL framework from SDL's pinned disk image. Zig links separate Intel and Apple Silicon executables with its own system stubs. The builder combines them, converts the same eight graphics stages into Metal source, then signs the app and nested framework ad hoc with the pinned apple-codesign 0.29.0 tool. It uses no private keys or timestamp service.
+
+The macOS host build path instead uses `hdiutil` and `codesign` with the local development tools. That path also needs `spirv-cross`, `rsvg-convert` and the common prerequisites. The bundle targets macOS 11 on Intel and macOS 13 on Apple Silicon, with Metal-capable graphics. It retains the identifier `com.squigg-game.dinosaur-park`. The standalone profile has a separate directory.
+
+Use an extractor that preserves symlinks, such as Archive Utility on macOS. Open `Dinosaur Park.app`. The build has an ad hoc signature and has not been notarized. Downloaded copies may face Gatekeeper restrictions. For native validation run `engine/desktop.sh check PATH_TO_ZIP --play` on each architecture. This adds Apple's `codesign --verify --strict --deep` and a real Metal run to the static universal binary, code page and resource seal checks.
+
 ## Verify a local package
 
-`check` validates the closed archive against its SHA-256 sidecar. It rejects unsafe paths, duplicate names, missing content, bad CRCs and packages at or above 1 GB installed or packed. The build also checks the full model library, save digests, credits and shader compilation. The archive includes the training data, staff dialogue, speech index, PCM recordings and platform notices.
+`check` validates the closed archive against its SHA-256 sidecar. It rejects unsafe paths, duplicate names, unexpected symlinks, missing content, bad CRCs and packages at or above 1 GB installed or packed. Only the three relative SDL framework links are accepted. The checker creates those fixed links after it has written every regular file. The build also checks the full model library, save digests, credits and shader compilation. The archive includes the training data, staff dialogue, speech index, PCM recordings and platform notices.
 
 On a machine with graphics support, add `--play` **only for a trusted local build**. This unpacks into a temporary path with spaces and a non-ASCII character. It opens the starter, exercises the window and resize, writes and reopens a save, renders the showcase, then drives the title and profile checks. It uses a temporary `PARK_PROFILE` and starts outside the installation. A matching checksum alone cannot authenticate a downloaded binary.
 

@@ -2,6 +2,7 @@
 import argparse
 from datetime import datetime, timezone
 import os
+import platform
 from pathlib import Path
 import shutil
 import subprocess
@@ -10,6 +11,7 @@ import tempfile
 import zipfile
 
 import check
+import macos
 import sdk
 import windows
 
@@ -23,7 +25,9 @@ def compile_game(target, include, work, binary, jobs, *libraries):
     work.mkdir()
     bindings = subprocess.check_output(
         ["zig", "translate-c", "-lc", "-target", target, "-I", include, VIEWER / "sdl.h"])
-    shaders = subprocess.check_output([sys.executable, VIEWER / "shaders/build.py", work])
+    shader_args = ["--metal"] if "-macos" in target else []
+    shaders = subprocess.check_output(
+        [sys.executable, VIEWER / "shaders/build.py", work, *shader_args])
     (work / "sdl.zig").write_bytes(bindings + b"\n" + shaders + b"pub const park_package = true;\n")
     sdk.run("zig", "build-exe", f"-j{jobs}", "-target", target, "-O", "ReleaseFast",
             "-fllvm", "-fstrip", "-fno-each-lib-rpath", "--stack", "16777216",
@@ -62,7 +66,8 @@ def content(args, base):
     shutil.copyfile(args.models, base / "models.dp")
     # This checks the actual directory, rig, texture and building references in
     # the candidate, including content a particular showcase never displays.
-    sdk.run("zig", "test", f"-j{args.jobs}", "-O", "ReleaseSafe", "-fno-llvm",
+    backend = "-fno-llvm" if platform.machine() == "x86_64" else "-fllvm"
+    sdk.run("zig", "test", f"-j{args.jobs}", "-O", "ReleaseSafe", backend,
             "--dep", "park", "-Mroot=engine/model_test.zig",
             "-Mpark=native/src/standalone.zig", "--test-filter", "every exported material",
             cwd=ROOT, env=dict(os.environ, PARK_TEST_MODELS=str(base / "models.dp")))
@@ -79,10 +84,14 @@ def archive(install, target):
     # independent of checkout times and umask. Keep the launcher executable.
     with zipfile.ZipFile(target, "x", zipfile.ZIP_DEFLATED, compresslevel=1) as out:
         for path in sorted(install.rglob("*")):
-            if path.is_dir():
-                continue
             member = zipfile.ZipInfo(path.relative_to(install).as_posix())
             member.create_system = 3
+            if path.is_symlink():
+                member.external_attr = 0o120777 << 16
+                out.writestr(member, os.readlink(path))
+                continue
+            if path.is_dir():
+                continue
             member.external_attr = (0o100755 if path.stat().st_mode & 0o111 else 0o100644) << 16
             member.compress_type = zipfile.ZIP_DEFLATED
             with path.open("rb") as src, out.open(member, "w") as dst:
@@ -102,10 +111,14 @@ def build(args):
         work = Path(tmp).resolve()
         install = work / "install"
         install.mkdir()
-        content(args, install)
+        resources = install / macos.RESOURCES if args.target == "macos" else install
+        resources.mkdir(parents=True, exist_ok=True)
+        content(args, resources)
         date = datetime.fromtimestamp(int(os.environ.get("SOURCE_DATE_EPOCH",
                                       datetime.now(timezone.utc).timestamp())), timezone.utc)
-        if args.target == "windows":
+        if args.target == "macos":
+            launcher = macos.build(args, work, install, date, compile_game)
+        elif args.target == "windows":
             launcher = windows.build(args, work, install, date, compile_game)
         else:
             linux(args, work, install)
@@ -136,6 +149,7 @@ def main():
     release.add_argument("--jobs", type=int, choices=(1, 2), default=2)
     commands.add_parser("linux", parents=[release], help="Build the x86-64 Linux Vulkan release")
     commands.add_parser("windows", parents=[release], help="Build the x86-64 Windows Vulkan release")
+    commands.add_parser("macos", parents=[release], help="Build the universal macOS Metal app")
     args = parser.parse_args()
     if args.target == "check":
         check.verify(args.archive.resolve(), args.play, args.wine)
