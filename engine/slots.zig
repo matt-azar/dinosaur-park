@@ -8,6 +8,7 @@ const Sha = std.crypto.hash.sha2.Sha256;
 const Text = []const u8;
 
 pub const Id = u128;
+pub const Versions = enum { current, backups, both };
 pub const Kind = enum(u8) { manual, quick, auto, exit };
 pub const Summary = struct { cells: u32, guests: u32, animals: u32 };
 pub const name_limit = 96;
@@ -24,6 +25,9 @@ pub const Info = struct {
     guests: u32 = 0,
     animals: u32 = 0,
     damaged: bool = false,
+    // A copy is never a target for a new save. Its file has the same
+    // portable header as the original and a separate directory entry.
+    backup: bool = false,
 
     // The extra precision orders multiple saves in one second.
     nanos: u32 = 0,
@@ -47,6 +51,7 @@ pub const Info = struct {
     fn newest(_: void, a: Info, b: Info) bool {
         if (a.saved_at != b.saved_at) return a.saved_at > b.saved_at;
         if (a.nanos != b.nanos) return a.nanos > b.nanos;
+        if (a.backup != b.backup) return !a.backup;
         return a.id > b.id;
     }
 };
@@ -55,6 +60,10 @@ pub fn filename(id: Id) [36]u8 {
     var buf: [36]u8 = undefined;
     _ = std.fmt.bufPrint(&buf, "{x:0>32}.dps", .{id}) catch unreachable;
     return buf;
+}
+
+fn backupName(id: Id) [40]u8 {
+    return filename(id) ++ ".bak".*;
 }
 
 fn slotId(file: Text) ?Id {
@@ -164,9 +173,9 @@ pub const Store = struct {
         return id;
     }
 
-    fn open(self: Store, id: Id) !Io.File {
+    fn open(self: Store, id: Id, backup: bool) !Io.File {
         if (id == 0) return error.InvalidSlot;
-        return self.dir.openFile(self.io, &filename(id), .{ .allow_directory = false, .follow_symlinks = false });
+        return self.dir.openFile(self.io, if (backup) &backupName(id) else &filename(id), .{ .allow_directory = false, .follow_symlinks = false });
     }
 
     fn inspect(self: Store, file: Io.File, id: Id) !Info {
@@ -179,6 +188,14 @@ pub const Store = struct {
         var row = if (size == header.len) decode(&header, id) catch null else null;
         if (row) |*info| {
             info.damaged = try file.length(self.io) != header.len + info.length;
+            // A newer game can keep the slot envelope but change the
+            // checkpoint version. Do not rotate or delete that file.
+            var prefix: [8]u8 = undefined;
+            if (try file.readPositionalAll(self.io, &prefix, header.len) == prefix.len and
+                std.mem.startsWith(u8, &prefix, "DPSAVE") and
+                !std.mem.eql(u8, &prefix, format.save_magic) and
+                !std.mem.eql(u8, &prefix, format.island_magic) and
+                !std.mem.eql(u8, &prefix, format.session_magic)) return error.UnsupportedSlotVersion;
             return info.*;
         }
         // Keep broken files visible and deletable. Retain a fingerprint so
@@ -189,12 +206,19 @@ pub const Store = struct {
     }
 
     fn head(self: Store, id: Id) !Info {
-        const file = try self.open(id);
-        defer file.close(self.io);
-        return self.inspect(file, id);
+        return self.version(id, false);
     }
 
-    fn scan(self: Store, comptime order: fn (void, Info, Info) bool) ![]Info {
+    fn version(self: Store, id: Id, backup: bool) !Info {
+        const file = try self.open(id, backup);
+        defer file.close(self.io);
+        var info = try self.inspect(file, id);
+        info.backup = backup;
+        return info;
+    }
+
+    fn scan(self: Store, comptime order: fn (void, Info, Info) bool, versions: Versions, unsupported: ?*bool) ![]Info {
+        if (unsupported) |flag| flag.* = false;
         var rows: std.ArrayList(Info) = .empty;
         defer rows.deinit(self.alloc);
         // Give each scan its own directory position, including when the
@@ -204,11 +228,17 @@ pub const Store = struct {
         var it = dir.iterate();
         while (try it.next(self.io)) |entry| {
             if (entry.kind != .file) continue;
-            const id = slotId(entry.name) orelse continue;
+            const backup = std.mem.endsWith(u8, entry.name, ".bak");
+            if (versions != .both and backup != (versions == .backups)) continue;
+            const id = slotId(if (backup) entry.name[0 .. entry.name.len - 4] else entry.name) orelse continue;
             // An unreadable neighbor cannot prevent Continue or a new
             // save. Manual overwrite and delete still recheck that file.
-            const info = self.head(id) catch |err| switch (err) {
-                error.FileNotFound, error.UnsupportedSlotVersion => continue,
+            const info = self.version(id, backup) catch |err| switch (err) {
+                error.FileNotFound => continue,
+                error.UnsupportedSlotVersion => {
+                    if (unsupported) |flag| flag.* = true;
+                    continue;
+                },
                 error.AccessDenied, error.PermissionDenied, error.InputOutput, error.IsDir, error.WouldBlock, error.SymLinkLoop => {
                     std.log.warn("Skipped save {s} ({s})", .{ filename(id), @errorName(err) });
                     continue;
@@ -222,14 +252,19 @@ pub const Store = struct {
     }
 
     pub fn list(self: Store) ![]Info {
-        return self.scan(Info.newest);
+        return self.browse(.current, null);
+    }
+
+    pub fn browse(self: Store, versions: Versions, unsupported: ?*bool) ![]Info {
+        return self.scan(Info.newest, versions, unsupported);
     }
 
     pub fn read(self: Store, info: Info) ![]u8 {
         if (info.damaged) return error.DamagedSlot;
-        const file = try self.open(info.id);
+        const file = try self.open(info.id, info.backup);
         defer file.close(self.io);
-        const disk = try self.inspect(file, info.id);
+        var disk = try self.inspect(file, info.id);
+        disk.backup = info.backup;
         if (disk.damaged) return error.DamagedSlot;
         if (!std.meta.eql(info, disk)) return error.StaleSlot;
         const bytes = try self.alloc.alloc(u8, disk.length);
@@ -253,18 +288,17 @@ pub const Store = struct {
         defer writer.close(self.io);
         // A sorted name index avoids a full scan for each numeric suffix
         // when the player imports many files with the same name.
-        const rows = try self.scan(Info.byName);
+        const rows = try self.scan(Info.byName, .current, null);
         defer self.alloc.free(rows);
-        var replace: ?Id = null;
-        var latest: ?Info = null;
+        var replace: ?Info = null;
         var manual: Id = 0;
         var parent: Text = "";
         if (overwrite) |old| {
             if (old.park != park) return error.WrongPark;
-            if (old.kind != .manual or kind != .manual) return error.ProtectedSlot;
+            if (old.backup or old.kind != .manual or kind != .manual) return error.ProtectedSlot;
             if (old.damaged) return error.DamagedSlot;
             if (!std.meta.eql(try self.head(old.id), old)) return error.StaleSlot;
-            replace = old.id;
+            replace = old;
         }
         for (rows) |*row| {
             if (row.park != park) continue;
@@ -275,11 +309,21 @@ pub const Store = struct {
             if (kind != .manual and row.kind == kind and !row.damaged) {
                 // Keep truncated slots for recovery. If a previously
                 // unreadable slot comes back, continue the newest one.
-                if (latest == null or Info.newest({}, row.*, latest.?)) latest = row.*;
+                if (replace == null or Info.newest({}, row.*, replace.?)) replace = row.*;
             }
         }
-        if (latest) |row| replace = row.id;
-        const id = replace orelse self.newId();
+        // A header alone cannot tell us that a checkpoint survived. Only
+        // rotate verified bytes, and leave damaged originals in place.
+        const previous = if (replace) |old| self.read(old) catch |err| switch (err) {
+            error.CorruptPark, error.DamagedSlot, error.UnknownParkVersion => blk: {
+                if (kind == .manual) return error.DamagedSlot;
+                replace = null;
+                break :blk null;
+            },
+            else => return err,
+        } else null;
+        defer if (previous) |bytes| self.alloc.free(bytes);
+        const id = if (replace) |old| old.id else self.newId();
         const now = Io.Timestamp.now(self.io, .real);
         var info = Info{
             .id = id,
@@ -315,27 +359,77 @@ pub const Store = struct {
         try file.file.writeStreamingAll(self.io, &header);
         try file.file.writeStreamingAll(self.io, data);
         try file.file.sync(self.io);
-        if (replace != null) try file.replace(self.io) else try file.link(self.io);
+        if (replace) |old| {
+            try self.retain(old, previous.?);
+            try file.replace(self.io);
+        } else try file.link(self.io);
         return info;
+    }
+
+    // The new primary is already complete and synced. A failed copy or
+    // interruption on either side of this rename leaves a readable primary.
+    // Keep separate bytes so damage in place cannot spread to the other copy.
+    fn retain(self: Store, old: Info, bytes: Text) !void {
+        if (try self.prior(old.id)) |other| {
+            if (!other.damaged and other.park != old.park) return error.WrongPark;
+        }
+        const path = backupName(old.id);
+        var copy = try self.dir.createFileAtomic(self.io, &path, .{ .replace = true });
+        defer copy.deinit(self.io);
+        try copy.file.writeStreamingAll(self.io, &try encode(old));
+        try copy.file.writeStreamingAll(self.io, bytes);
+        try copy.file.sync(self.io);
+        try copy.replace(self.io);
+    }
+
+    fn prior(self: Store, id: Id) !?Info {
+        return self.version(id, true) catch |err| switch (err) {
+            error.FileNotFound => null,
+            else => return err,
+        };
     }
 
     pub fn delete(self: Store, info: Info) !void {
         const writer = try self.lock();
         defer writer.close(self.io);
-        if (!std.meta.eql(info, try self.head(info.id))) return error.StaleSlot;
+        if (!std.meta.eql(info, try self.version(info.id, info.backup))) return error.StaleSlot;
+        if (info.backup) return self.dir.deleteFile(self.io, &backupName(info.id));
+        // Never erase a good backup when removing an unreadable primary.
+        // A confirmed deletion of a healthy slot must not resurrect it on Continue.
+        if (!info.damaged) {
+            if (try self.prior(info.id)) |other| {
+                if (!other.damaged and other.park != info.park) return error.WrongPark;
+                if (self.read(info)) |data| {
+                    self.alloc.free(data);
+                    try self.dir.deleteFile(self.io, &backupName(info.id));
+                } else |err| switch (err) {
+                    error.CorruptPark, error.DamagedSlot, error.UnknownParkVersion => {},
+                    else => return err,
+                }
+            }
+        }
         try self.dir.deleteFile(self.io, &filename(info.id));
     }
 };
+
+// Keep corruption and disk-failure checks independent of the simulation.
+const fixture_body = format.save_magic ++ @as([24]u8, @splat(0)) ++ "MAP1\x01\x00\x00\x00mCLK1\x06\x00\x00\x00\x00\x00\x00\x00\x01\x00SCN1\x01\x00\x00\x00sENT1\x01\x00\x00\x00eGST1\x01\x00\x00\x00gDIN1\x01\x00\x00\x00d";
+
+fn fixture(tick: u8) [fixture_body.len + 32]u8 {
+    const body = fixture_body;
+    var bytes: [body.len + 32]u8 = undefined;
+    @memcpy(bytes[0..body.len], body);
+    bytes[16] = tick;
+    Sha.hash(bytes[0..body.len], bytes[body.len..], .{});
+    return bytes;
+}
 
 test "slot names survive UTF-8 truncation and protected or stale slots cannot be replaced" {
     const t = std.testing;
     var tmp = t.tmpDir(.{});
     defer tmp.cleanup();
     const store = Store{ .alloc = t.allocator, .io = t.io, .dir = tmp.dir };
-    const body = format.save_magic ++ @as([24]u8, @splat(0)) ++ "MAP1\x01\x00\x00\x00mCLK1\x06\x00\x00\x00\x00\x00\x00\x00\x01\x00SCN1\x01\x00\x00\x00sENT1\x01\x00\x00\x00eGST1\x01\x00\x00\x00gDIN1\x01\x00\x00\x00d";
-    var bytes: [body.len + 32]u8 = undefined;
-    @memcpy(bytes[0..body.len], body);
-    Sha.hash(body, bytes[body.len..], .{});
+    const bytes = fixture(0);
     const summary = Summary{ .cells = 128, .guests = 20, .animals = 3 };
     const park = store.newId();
     const title = "  Isla/\t Verde " ++ @as([80]u8, @splat('x')) ++ "éabc";
@@ -384,4 +478,83 @@ test "slot names survive UTF-8 truncation and protected or stale slots cannot be
     const usable = try store.list();
     defer t.allocator.free(usable);
     for (usable) |row| try t.expect(row.id != again.id);
+}
+
+test "retain one verified generation and never rotate damage over it" {
+    const t = std.testing;
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    const store = Store{ .alloc = t.allocator, .io = t.io, .dir = tmp.dir };
+    const summary = Summary{ .cells = 128, .guests = 4, .animals = 3 };
+    for ([_]Kind{ .manual, .auto, .quick, .exit }) |kind| {
+        const id = store.newId();
+        const first = try store.put(id, 0, kind, null, "Rain", summary, &fixture(1));
+        const second = try store.put(id, 0, kind, if (kind == .manual) first else null, "Rain", summary, &fixture(2));
+        const backup = (try store.prior(first.id)).?;
+        try t.expect(backup.backup);
+        try t.expectError(error.ProtectedSlot, store.put(id, 0, .manual, backup, "Rain", summary, &fixture(3)));
+        const last = try store.put(id, 0, kind, if (kind == .manual) second else null, "Rain", summary, &fixture(3));
+        try t.expectError(error.StaleSlot, store.read(backup));
+        try t.expectError(error.StaleSlot, store.delete(backup));
+        const generations = try store.browse(.both, null);
+        defer t.allocator.free(generations);
+        try t.expectEqual(2, generations.len);
+        const prior_copy = (try store.prior(last.id)).?;
+        try t.expectEqual(2, prior_copy.tick);
+        {
+            const file = try tmp.dir.openFile(t.io, &filename(last.id), .{ .mode = .write_only });
+            defer file.close(t.io);
+            try file.writePositionalAll(t.io, "x", @sizeOf(Header) + 20);
+        }
+        try t.expectError(error.CorruptPark, store.read(last));
+        if (kind == .manual) {
+            try t.expectError(error.DamagedSlot, store.put(id, 0, kind, last, "Rain", summary, &fixture(4)));
+        } else {
+            const fresh = try store.put(id, 0, kind, null, "Rain", summary, &fixture(4));
+            try t.expect(fresh.id != last.id);
+            try store.delete(fresh);
+        }
+        try store.delete(last);
+        const saved = try store.read(prior_copy);
+        defer t.allocator.free(saved);
+        try t.expectEqualSlices(u8, &fixture(2), saved);
+        try store.delete(prior_copy);
+    }
+}
+
+test "a failed backup or unsupported checkpoint never replaces the playable primary" {
+    const t = std.testing;
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    const store = Store{ .alloc = t.allocator, .io = t.io, .dir = tmp.dir };
+    const summary = Summary{ .cells = 128, .guests = 0, .animals = 1 };
+    const id = store.newId();
+    const first = try store.put(id, 0, .manual, null, "Island", summary, &fixture(1));
+    const target = backupName(first.id);
+    // The new primary is fully staged when publishing its backup fails.
+    try tmp.dir.writeFile(t.io, .{ .sub_path = &target, .data = "DPSLOT09future" });
+    try t.expectError(error.UnsupportedSlotVersion, store.put(id, 0, .manual, first, "Later", summary, &fixture(2)));
+    const saved = try store.read(first);
+    defer t.allocator.free(saved);
+    try t.expectEqualSlices(u8, &fixture(1), saved);
+    var unsupported = false;
+    const rows = try store.browse(.both, &unsupported);
+    defer t.allocator.free(rows);
+    try t.expect(unsupported);
+    try t.expectEqual(1, rows.len);
+    try tmp.dir.deleteFile(t.io, &target);
+    const later = try store.put(id, 0, .manual, first, "Later", summary, &fixture(2));
+    try store.delete(later);
+    try t.expectEqual(null, try store.prior(first.id));
+
+    const automatic = try store.put(id, 0, .auto, null, "", summary, &fixture(1));
+    {
+        const f = try tmp.dir.openFile(t.io, &filename(automatic.id), .{ .mode = .write_only });
+        defer f.close(t.io);
+        try f.writePositionalAll(t.io, "DPSAVE19", @sizeOf(Header));
+    }
+    try t.expectError(error.UnsupportedSlotVersion, store.delete(automatic));
+    const fresh = try store.put(id, 0, .auto, null, "", summary, &fixture(2));
+    try t.expect(automatic.id != fresh.id);
+    try t.expectError(error.UnsupportedSlotVersion, store.head(automatic.id));
 }
