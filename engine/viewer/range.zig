@@ -56,7 +56,10 @@ pub fn draw(c: hud.Canvas, info: hud.Info, s: *Sim, tools: ?*const Tools) !void 
         for (choices, [_]Text{ "Raise", "Lower", "Flatten", "Pond", "New grass", "Trees", "Giant tree", "Rock", "Smooth", "Bulldoze" }, 0..) |choice, label, i| try cell(c, start + 118 * dev.f(i % 5), top + 8 + 34 * dev.f(i / 5), label, .{ .select = choice }, selection != null and std.meta.eql(selection.?, choice));
         if (info.editing) |sel| {
             const hint: Text = if (sel.feedback == .rejected) sel.feedback.rejected else "Right-drag across the ground.";
-            note = try print(&buf, "{s}   •   {d} cells   •   {s}", .{ sel.brush.title, sel.settings.area, hint });
+            note = if (sel.removal != null and sel.feedback != .rejected)
+                try sel.removal.?.hint(s, &buf)
+            else
+                try print(&buf, "{s}   •   {d} cells   •   {s}", .{ sel.brush.title, sel.settings.area, hint });
             try c.button(start + 510, top + 79, 33, 30, "-", .{ .brush_size = -1 }, false);
             try c.button(start + 549, top + 79, 33, 30, "+", .{ .brush_size = 1 }, false);
         }

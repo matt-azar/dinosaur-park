@@ -24,7 +24,7 @@ fn terrain(i: usize) Brush {
     switch (brushes[i].extra) {
         .pond => return .{ .name = "Dig pond", .icon = "g_pond", .hint = "Drag to dig below water level." },
         .grass => return .{ .name = "New grass", .icon = "g_grass", .hint = "Lay fresh turf on grazed patches." },
-        .bulldoze => return .{ .name = "Bulldoze", .icon = "g_bulldoze", .hint = "Clear ground. Inspect a building to remove it.", .remove = true },
+        .bulldoze => return .{ .name = "Bulldoze", .icon = "g_bulldoze", .hint = "Right-click to remove one lot. Drags protect buildings.", .remove = true },
         else => {},
     }
     return switch (brushes[i].tool) {
@@ -242,6 +242,8 @@ fn message(info: anytype, buf: []u8) !Text {
     const sel = info.editing.?;
     switch (sel.feedback) {
         .rejected => |reason| {
+            if (sel.brush.extra == .bulldoze and std.mem.eql(u8, reason, "NoChange"))
+                return "Nothing cleared. Dragging leaves buildings intact.";
             var n: usize = 0;
             for (reason) |ch| {
                 if (n + 2 > buf.len) break;
@@ -277,6 +279,10 @@ fn message(info: anytype, buf: []u8) !Text {
         const length = @max(r.x, r.to_x) - @min(r.x, r.to_x) + @max(r.z, r.to_z) - @min(r.z, r.to_z) + 1;
         return print(buf, "{s}   •   {d} long, {d} wide", .{ if (r.x != r.to_x and r.z != r.to_z) @as(Text, "Corner") else "Straight", length, r.width });
     }
+    if (sel.brush.extra == .bulldoze and sel.removal == null) return if (sel.settings.area > 1 or sel.drag != null)
+        "Clear the area and leave buildings intact."
+    else
+        "Right-click a fence or lot. Drag to clear around buildings.";
     if (sel.drag) |a| {
         if (sel.brush.edge) return print(buf, "Release to apply   •   {d} sections", .{a.length});
         return print(buf, "Release to apply   •   {d} × {d} cells", .{ a.width, a.depth });
@@ -453,7 +459,7 @@ fn kitchens(c: anytype, left: f32, top: f32, active: @import("../venue_design.zi
     for ([_]venue.Style{ .juniper, .tidewater, .orchard }, 0..) |style, i| {
         const x = left + 78 + 147 * @as(f32, @floatFromInt(i));
         try c.button(x, top + 6, 142, 30, style.name(), .{ .venue_style = style }, active == style);
-        try c.box(x + 6, top + 15, 5, 12, 2, if (active == style) sand else style.accent());
+        try c.box(x + 32, top + 31, 78, 2, 1, if (active == style) sand else style.accent());
     }
 }
 
@@ -524,6 +530,9 @@ pub fn draw(c: anytype, info: anytype, world: anytype, tools: ?*const Tools) !vo
         .hatch => if (p.cost == 0) "Release" else "Incubate",
         .move => "Move here",
         .demolish => "Demolish",
+    } else if (sel.removal) |target| switch (target) {
+        .building => "Demolish",
+        .fence => "Lift fence",
     } else "Apply";
     try c.button(x + width - 133, row, 82, 32, text, .apply, true);
     try c.button(x + width - 45, row, 32, 32, "X", .close, false);
@@ -531,19 +540,23 @@ pub fn draw(c: anytype, info: anytype, world: anytype, tools: ?*const Tools) !vo
         var buf: [128]u8 = undefined;
         const holding = tools != null and tools.?.selected != null;
         const why = if (holding) null else blocked(world, choice, tools, &buf);
-        const preview = if (sel.feedback == .ready or sel.drag != null) info.estimate else null;
+        const preview = if (sel.feedback == .ready or sel.drag != null or sel.removal != null) info.estimate else null;
         const problem = if (preview) |q| q.reason else null;
-        var hint: Text = why orelse if (problem) |err| @import("estimate.zig").reason(err) else try message(info, &buf);
+        const removing = sel.removal != null or (info.building != null and info.building.?.mode == .demolish);
+        var hint: Text = why orelse if (problem) |err| @import("estimate.zig").reason(err, removing) else try message(info, &buf);
+        if (why == null and problem == null and sel.feedback != .rejected) {
+            if (sel.removal) |target| hint = try target.hint(world, &buf);
+        }
         if (problem == null and why == null and choice.kind == .egg and world.buildings.waiting[choice.index] > 0 and sel.feedback != .rejected) hint = "Release in an exhibit. This hatchling is already paid for.";
         const warn = why != null or problem != null or sel.feedback == .rejected;
         const pact = if (!warn and preview != null) @import("story_pact.zig").warning(world, info, tools) else null;
         if (pact) |warning| hint = warning;
         const left_edge = x + (width - 522) / 2;
         if (tools) |t| if (t.themed(data.?)) try kitchens(c, left_edge, y - 79, t.food_theme);
-        try c.box(left_edge, y - 34, 522, 31, 6, if (warn) madder else if (pact != null) 0x87521e else teal);
+        try c.box(left_edge, y - 34, 522, 31, 6, if (warn or removing) madder else if (pact != null) 0x87521e else teal);
         var offset: f32 = 0;
         if (preview) |quote| {
-            if (quote.cost > 0 or (problem == null and why == null)) {
+            if (sel.feedback != .rejected and (quote.cost > 0 or (problem == null and why == null))) {
                 var money: [80]u8 = undefined;
                 offset = if (quote.repairs > 0) 170 else if (quote.refund) 115 else 80;
                 try c.centered(left_edge + 4, y - 25, offset - 8, try quote.caption(&money), 13, 0xffde9d);

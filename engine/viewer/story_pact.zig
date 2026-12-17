@@ -25,7 +25,12 @@ pub fn warning(s: *const Sim, info: Info, tools: ?*const Tools) ?Text {
         }
         return null;
     }
-    const action = (info.editing orelse return null).action();
+    const selection = info.editing orelse return null;
+    if (selection.removal) |target| switch (target) {
+        .building => |lot| if (pact.offering(s, lot.id)) return "Removing Moby’s last feeder breaks the peace.",
+        .fence => |edge| if (pact.boundary(s, edge)) return "Opening this fence breaks the peace with Moby.",
+    };
+    const action = selection.action();
     switch (action.tool) {
         .remove_fence => for (0..action.length) |i| {
             const x = action.x + if (action.axis == .x) i else 0;

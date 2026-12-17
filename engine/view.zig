@@ -493,7 +493,12 @@ const Scene = struct {
         }
         if (self.anchor) |start| {
             if (self.drag >= 5 or start.round != null) return current.withDrag(start);
+            // Use the initial contact for a click. Anchors remain bare so
+            // even a drag ending in the same cell cannot demolish a lot.
+            if (start.brush.extra == .bulldoze and current.brush.extra == .bulldoze) current = start;
         }
+        if (self.tools == null and current.brush.extra == .bulldoze and current.settings.area == 1)
+            current.removal = @import("viewer/bulldozer.zig").Target.pick(self.world, current.contact);
         return current;
     }
 
@@ -725,7 +730,9 @@ const Scene = struct {
             } else if (sel.round) |st| {
                 self.world.submit(.{ .sculpt = st }) catch |err| return self.refuse(err);
             } else if (sel.brush.extra == .bulldoze) {
-                self.world.submit(.{ .bulldoze = .{ .x = action.x, .z = action.z, .width = action.width, .depth = action.depth } }) catch |err| return self.refuse(err);
+                if (sel.removal) |target| {
+                    target.submit(self.world) catch |err| return self.refuse(err);
+                } else self.world.submit(.{ .bulldoze = .{ .x = action.x, .z = action.z, .width = action.width, .depth = action.depth } }) catch |err| return self.refuse(err);
             } else if (sel.brush.extra == .grass) {
                 self.world.submit(.{ .grass = .{ .x = action.x, .z = action.z, .width = action.width, .depth = action.depth } }) catch |err| return self.refuse(err);
                 self.renderer.pasture.invalidate();

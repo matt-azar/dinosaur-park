@@ -55,6 +55,17 @@ pub const Cache = struct {
             k.paint = sel.settings.paint;
             k.stroke = sel.settings.stroke;
         }
+        if (sel.removal) |target| switch (target) {
+            .building => |b| {
+                k.mode = .demolish;
+                k.id = b.id;
+                k.cost = @import("../economy.zig").refund(s.catalog.?.data(), &s.buildings, b.id);
+            },
+            .fence => |f| {
+                k.extra = .regular;
+                k.action = .{ .tool = .remove_fence, .x = @intCast(f.x), .z = @intCast(f.z), .axis = f.axis };
+            },
+        };
         if (p) |b| {
             k.mode = b.mode;
             k.id = b.id;
@@ -66,7 +77,7 @@ pub const Cache = struct {
             if (b.mode == .hatch) k.period = s.time.tick;
         }
         if (self.key == null or !std.meta.eql(k, self.key.?)) {
-            self.last = estimate(s, k, &sel) catch |err| .{ .reason = err, .cost = k.cost };
+            self.last = estimate(s, k, &sel) catch |err| .{ .reason = err, .cost = if (k.mode == .demolish) 0 else k.cost };
             self.key = k;
         }
         var result = self.last;
@@ -115,7 +126,12 @@ fn estimate(s: *Sim, k: Key, selection: *const Selection) !Estimate {
     return .{ .cost = invoice.construction + invoice.repairs, .repairs = invoice.repairs };
 }
 
-pub fn reason(err: anyerror) Text {
+pub fn reason(err: anyerror, removing: bool) Text {
+    if (removing) switch (err) {
+        error.HeadquartersRequired => return "A park with an entrance needs its headquarters.",
+        error.HatcheryBusy => return "Wait for the eggs to hatch before removing this building.",
+        else => {},
+    };
     return switch (err) {
         error.NoTreeSites => "No planting sites. Move to clear land or try a new stroke.",
         error.GarageBlocked => "Leave a clear driveway or rotate the garage.",

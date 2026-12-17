@@ -43,6 +43,14 @@ fn index(p: Planes, e: Edge) usize {
 
 pub fn pick(s: *const Sim, x: f64, z: f64) ?u32 {
     if (s.isReserve() or s.input.map.len == 0 or s.economy == null) return null;
+    const edge = near(s, x, z, 0.38 * park.world.get().map.cellSize(), .inspect) orelse return null;
+    return @intCast(edge.id());
+}
+
+/// A breach still has an inspector and a repair action. The bulldozer
+/// selects only intact fence panels, as in ParkMap.fence_edge_near.
+pub fn near(s: *const Sim, x: f64, z: f64, tolerance: f64, mode: enum { inspect, bulldoze }) ?Edge {
+    if (s.input.map.len == 0) return null;
     const map = &park.world.get().map;
     const u = x / map.cellSize();
     const v = z / map.cellSize();
@@ -51,11 +59,13 @@ pub fn pick(s: *const Sim, x: f64, z: f64) ?u32 {
     const p = Planes.read(s.input.map);
     const col = @min(n - 1, @floor(u));
     const row = @min(n - 1, @floor(v));
-    var found: ?u32 = null;
-    var nearest: f64 = 0.38;
+    var found: ?Edge = null;
+    var nearest = tolerance / map.cellSize();
     for (around(@intFromFloat(col), @intFromFloat(row)), [_]f64{ v - row, row + 1 - v, u - col, col + 1 - u }) |e, distance| {
-        if (distance >= nearest or p.health(index(p, e)) == 0) continue;
-        found = @intCast(e.id());
+        if (distance >= nearest) continue;
+        const hp = p.health(index(p, e));
+        if (hp == 0 or (mode == .bulldoze and hp < 0)) continue;
+        found = e;
         nearest = distance;
     }
     return found;

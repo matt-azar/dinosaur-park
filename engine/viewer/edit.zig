@@ -118,6 +118,8 @@ pub const Selection = struct {
     route: ?Route = null,
     round: ?sculpt.Stroke = null,
     plants: ?tree_brush.Plan = null,
+    contact: geo.Vec = .{ 0, 0, 0 },
+    removal: ?@import("bulldozer.zig").Target = null,
 
     pub fn paintable(self: Selection) bool {
         return self.round != null or self.brush.planting();
@@ -255,6 +257,7 @@ pub const Selection = struct {
     /// Trace the submitted rectangle or every selected edge, including
     /// intermediate terrain corners on uneven slopes.
     pub fn draw(self: Selection, mesh: *geo.Mesh, map: *const Map) !void {
+        if (self.removal) |target| return target.draw(mesh, map);
         const a = self.action();
         const color: u32 = switch (self.feedback) {
             .ready => 0xf3e7cb,
@@ -410,6 +413,7 @@ pub const Editor = struct {
         const cx = std.math.clamp(@as(f64, target[0]) / map.cellSize(), 0, n);
         const cz = std.math.clamp(@as(f64, target[2]) / map.cellSize(), 0, n);
         return .{
+            .contact = target,
             .round = if (b.grading() and !self.settings.rectangular) .{
                 .mode = switch (b.tool) {
                     .raise => .raise,
