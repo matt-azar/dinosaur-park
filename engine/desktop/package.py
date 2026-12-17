@@ -1,0 +1,141 @@
+"""Build an installable standalone desktop archive. There is no upload path."""
+import argparse
+from datetime import datetime, timezone
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import zipfile
+
+import check
+import sdk
+
+ROOT = Path(__file__).resolve().parents[2]
+ENGINE = ROOT / "engine"
+VIEWER = ENGINE / "viewer"
+
+
+def compile_game(target, include, work, binary, jobs, *libraries):
+    """Translate the target's own headers. The viewer embeds shaders and fonts."""
+    work.mkdir()
+    bindings = subprocess.check_output(
+        ["zig", "translate-c", "-lc", "-target", target, "-I", include, VIEWER / "sdl.h"])
+    shaders = subprocess.check_output([sys.executable, VIEWER / "shaders/build.py", work])
+    (work / "sdl.zig").write_bytes(bindings + b"\n" + shaders + b"pub const park_package = true;\n")
+    sdk.run("zig", "build-exe", f"-j{jobs}", "-target", target, "-O", "ReleaseFast",
+            "-fllvm", "-fstrip", "-fno-each-lib-rpath", "--stack", "16777216",
+            "--dep", "park", "--dep", "sdl", "-Mroot=engine/view.zig",
+            "-Mpark=native/src/standalone.zig", f"-Msdl={work / 'sdl.zig'}",
+            "-lc", *libraries, f"-femit-bin={binary}", cwd=ROOT)
+
+
+def linux(args, work, install):
+    prefix = sdk.linux_sdl(args.jobs)
+    binary = install / "DinosaurPark.x86_64"
+    compile_game(sdk.LINUX, prefix / "include", work / "linux", binary,
+                 args.jobs, "-L", prefix / "lib", "-lSDL3", "-rpath", "$ORIGIN")
+    sdk.check_elf(binary, game=True)
+    shutil.copyfile(prefix / "lib/libSDL3.so.0", install / "libSDL3.so.0")
+    shutil.copyfile(ROOT / "tools/desktop/pick_gpu.sh", install / "pick_gpu.sh")
+    shutil.copy(ENGINE / "desktop/DinosaurPark.sh", install)
+    (install / ".itch.toml").write_text(
+        '[[actions]]\nname = "play"\npath = "DinosaurPark.sh"\n', encoding="utf-8")
+
+
+def content(args, base):
+    """Assemble only the resources the packaged viewer can open."""
+    sdk.run(sys.executable, ROOT / "tools/standalone/notices.py", args.notices, "--check")
+    for path in sorted(args.notices.rglob("*")):
+        if path.is_symlink():
+            raise ValueError(f"Unexpected symlink in {args.notices}")
+        if path.is_file():
+            target = base / path.relative_to(args.notices)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(path, target)
+    sdk.notices(base / "LICENSES.txt")
+    for src, name in ((args.starter, "starter.save"), (args.showcase, "showcase.save")):
+        check.save(src)
+        shutil.copyfile(src, base / name)
+    shutil.copyfile(args.models, base / "models.dp")
+    # This checks the actual directory, rig, texture and building references in
+    # the candidate, including content a particular showcase never displays.
+    sdk.run("zig", "test", f"-j{args.jobs}", "-O", "ReleaseSafe", "-fno-llvm",
+            "--dep", "park", "-Mroot=engine/model_test.zig",
+            "-Mpark=native/src/standalone.zig", "--test-filter", "every exported material",
+            cwd=ROOT, env=dict(os.environ, PARK_TEST_MODELS=str(base / "models.dp")))
+    for folder, suffix in (("dave", "bin"), ("staff", "json")):
+        dest = base / "assets" / folder
+        dest.mkdir(parents=True)
+        for path in (ROOT / "assets" / folder).glob(f"*.{suffix}"):
+            shutil.copyfile(path, dest / path.name)
+    sdk.run(sys.executable, ENGINE / "sound/prepare.py", ROOT / "assets", base / "assets")
+
+
+def archive(install, target):
+    # Fixed timestamps, lexical order and normalized modes keep archive metadata
+    # independent of checkout times and umask. Keep the launcher executable.
+    with zipfile.ZipFile(target, "x", zipfile.ZIP_DEFLATED, compresslevel=1) as out:
+        for path in sorted(install.rglob("*")):
+            if path.is_dir():
+                continue
+            member = zipfile.ZipInfo(path.relative_to(install).as_posix())
+            member.create_system = 3
+            member.external_attr = (0o100755 if path.stat().st_mode & 0o111 else 0o100644) << 16
+            member.compress_type = zipfile.ZIP_DEFLATED
+            with path.open("rb") as src, out.open(member, "w") as dst:
+                shutil.copyfileobj(src, dst, 1 << 20)
+
+
+def build(args):
+    if subprocess.check_output(["zig", "version"], text=True).strip() != sdk.ZIG:
+        raise ValueError(f"Use Zig {sdk.ZIG}")
+    args.output.mkdir(parents=True, exist_ok=True)
+    name = f"DinosaurPark-{args.target}.zip"
+    target = args.output / name
+    checksum = target.with_suffix(".zip.sha256")
+    if target.exists() or checksum.exists():
+        raise ValueError(f"Choose a new output directory. Refusing to overwrite {name}.")
+    with tempfile.TemporaryDirectory(dir=args.output, prefix=".desktop-") as tmp:
+        work = Path(tmp).resolve()
+        install = work / "install"
+        install.mkdir()
+        content(args, install)
+        linux(args, work, install)
+        date = datetime.fromtimestamp(int(os.environ.get("SOURCE_DATE_EPOCH",
+                                      datetime.now(timezone.utc).timestamp())), timezone.utc)
+        (install / "BUILD.txt").write_text(
+            f"Dinosaur Park\n{args.target} {date:%Y-%m-%d}\nZig {sdk.ZIG}\nSDL {sdk.SDL}\n"
+            "Keep these files together. Start DinosaurPark.sh.\n", encoding="utf-8")
+        candidate = work / name
+        archive(install, candidate)
+        check.inspect(candidate)
+        (work / checksum.name).write_text(f"{sdk.digest(candidate)}  {name}\n", encoding="ascii")
+        candidate.rename(target)
+        (work / checksum.name).rename(checksum)
+    print(target)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="target", required=True)
+    verify = commands.add_parser("check", help="Verify an archive and optionally launch it")
+    verify.add_argument("archive", type=Path)
+    verify.add_argument("--play", action="store_true", help="Run a trusted local build")
+    release = commands.add_parser("linux", help="Build the x86-64 Linux Vulkan release")
+    for flag in ("models", "notices", "starter", "showcase", "output"):
+        release.add_argument("--" + flag, type=Path, required=True)
+    release.add_argument("--jobs", type=int, choices=(1, 2), default=2)
+    args = parser.parse_args()
+    if args.target == "check":
+        check.verify(args.archive.resolve(), args.play)
+    else:
+        build(args)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, zipfile.BadZipFile, subprocess.SubprocessError) as exc:
+        sys.exit(f"desktop: {exc}")

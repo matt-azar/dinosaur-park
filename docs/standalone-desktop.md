@@ -1,0 +1,50 @@
+# Standalone desktop builds
+
+Run `engine/desktop.sh` from a checkout to assemble local packages. The builder compiles the Zig viewer and its shaders from source, prepares the sound library, checks the game resources and writes a ZIP with a separate SHA-256 file. It has no upload or publishing step.
+
+## Prepare inputs
+
+Use Zig 0.17.1, Python 3.12 or newer, curl, glslc and libsndfile. Use the model builder's source-art prerequisites in addition to these tools. Provide two intact standalone saves from the same revision. The staffed starter is the playable first park. The showcase supplies the title scene. Keep both outside the checkout and out of any player's profile.
+
+```sh
+work=$(mktemp -d)
+export PARK_BUILD_DIR="$work/build"
+python3 -B tools/standalone/notices.py "$work/notices"
+PARK_CREDITS="$work/notices/credits.txt" engine/models.sh "$work/models.dp"
+
+engine/desktop.sh linux --jobs 2 \
+  --models "$work/models.dp" --notices "$work/notices" \
+  --starter "$starter" --showcase "$showcase" --output "$work/packages"
+
+engine/desktop.sh check "$work/packages/DinosaurPark-linux.zip"
+```
+
+Set `starter` and `showcase` to absolute paths. The output directory can hold one ZIP per channel. To rebuild a channel choose a fresh directory. The builder uses UTC for the date in `BUILD.txt` and honors `SOURCE_DATE_EPOCH`. It checks SHA-256 before using any downloaded SDK. A matching cached download under `$PARK_BUILD_DIR/desktop/downloads` works offline. The first run needs network access to fetch the pinned SDL 3.4.22 archives if the cache is empty.
+
+### Linux x86-64
+
+Build on x86-64 Linux with CMake, a build executor, pkg-config, readelf, Wayland and X11 development headers, xkbcommon, wayland-protocols, ALSA, PulseAudio and Vulkan headers. Zig targets glibc 2.31 for both game and bundled SDL. The builder checks the imported symbol versions, the library dependencies and the executable's relative search path.
+
+Extract and run `DinosaurPark.sh`. The launcher applies the existing hybrid graphics selection and locates the bundled SDL. Use `DINOPARK_GPU=report ./DinosaurPark.sh` to inspect the decision without starting the game. Players need a working X11 or Wayland display and a Vulkan driver. Their system supplies the display, audio and graphics drivers.
+
+## Verify a local package
+
+`check` validates the closed archive against its SHA-256 sidecar. It rejects unsafe paths, duplicate names, missing content, bad CRCs and packages at or above 1 GB installed or packed. The build also checks the full model library, save digests, credits and shader compilation. The archive includes the training data, staff dialogue, speech index, PCM recordings and platform notices.
+
+On a machine with graphics support, add `--play` **only for a trusted local build**. This unpacks into a temporary path with spaces and a non-ASCII character. It opens the starter, exercises the window and resize, writes and reopens a save, renders the showcase, then drives the title and profile checks. It uses a temporary `PARK_PROFILE` and starts outside the installation. A matching checksum alone cannot authenticate a downloaded binary.
+
+```sh
+engine/desktop.sh check "$work/packages/DinosaurPark-linux.zip" --play
+```
+
+On a shared development PC, take the GPU lock and use an isolated display for the visible window test. For example, on Linux with Xvfb and an X11 Vulkan driver available, run the following from the project root.
+
+```sh
+flock "$HOME/.cache/dinopark-agents/gpu.lock" env -u WAYLAND_DISPLAY \
+  SDL_VIDEO_DRIVER=x11 xvfb-run -a -s "-screen 0 1280x720x24" \
+  engine/desktop.sh check "$work/packages/DinosaurPark-linux.zip" --play
+```
+
+## Installed data
+
+Keep the extracted files together. The application resolves resources relative to its executable and stores interactive settings and saves in SDL's user preference directory for `dinosaur-park-zig`. On Linux that is normally `$XDG_DATA_HOME/dinosaur-park-zig` or `~/.local/share/dinosaur-park-zig`. For isolated trials set `PARK_PROFILE` to a disposable writable directory. Resource overrides available to developers include `PARK_MODELS`, `PARK_ADVICE`, `PARK_STAFF`, `PARK_AUDIO`, `PARK_CREDITS`, `PARK_SHOWCASE` and `PARK_STARTER`. Keep these unset for installed-copy checks.
