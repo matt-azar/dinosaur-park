@@ -2006,7 +2006,12 @@ const Scene = struct {
     pub fn click(self: *Scene, button: u8) !bool {
         const ui = &self.ui;
         if (self.underMouse()) |hit| {
-            if (button != sdl.SDL_BUTTON_LEFT or ui.pressed == null or !std.meta.eql(ui.pressed.?, hit.action)) return true;
+            if (ui.pressed == null or !std.meta.eql(ui.pressed.?, hit.action)) return true;
+            if (button == sdl.SDL_BUTTON_RIGHT and hit.action == .survival) {
+                self.campCommand(camp_ui.rightClick(ui, self.world, hit.action.survival));
+                return true;
+            }
+            if (button != sdl.SDL_BUTTON_LEFT) return true;
             if (hit.action == .jump) {
                 const r = hit.rect;
                 const target = &self.orbit.target;

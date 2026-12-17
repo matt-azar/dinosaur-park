@@ -106,14 +106,24 @@ pub fn strike(s: *Sim, line: Line, reach: f64, tool: Tool, e: *Event) ?f64 {
     return p.distance;
 }
 
+// Survival.note_kill measures the two positions at the time of the kill,
+// including livestock and hand tools. Delayed deaths add no new distance.
+fn noteKill(s: *Sim, animal: anytype) void {
+    const owner = &s.owner;
+    const d = Vec{ animal.x, animal.y, animal.z } - Vec{ owner.x, owner.y, owner.z };
+    s.survival.longest_shot = @max(s.survival.longest_shot, @sqrt(dot(d, d)));
+}
+
 pub fn apply(s: *Sim, p: Pick, tool: Tool, from: [3]f64, e: *Event) void {
     const zone = p.zone orelse return;
     const i = p.row;
     const b = &s.population.?.herd;
     const record = &s.survival.gear.current;
     if (zone == .stock) {
-        e.value = @intFromFloat(b.kernel.stockRow(i).kind);
-        @import("hunting.zig").perish(b, i, b.kernel.stockRow(i), false);
+        const animal = b.kernel.stockRow(i);
+        e.value = @intFromFloat(animal.kind);
+        noteKill(s, animal);
+        @import("hunting.zig").perish(b, i, animal, false);
         record.stock +|= 1;
         e.detail = "game_down";
     } else {
@@ -141,6 +151,7 @@ pub fn apply(s: *Sim, p: Pick, tool: Tool, from: [3]f64, e: *Event) void {
         const share = if (fatal) 2 else strength * factor / std.math.pow(f64, @max(1, kg / 100), 0.4);
         e.subject = s.population.?.registry.handle(.dinosaur, i);
         if (damage.wound(b, i, share)) {
+            noteKill(s, b.kernel.dinoRow(i));
             record.quarry +|= 1;
             e.detail = if (tool == .rifle and zone == .head) "game_head" else "game_down";
             if (tool == .rifle and s.scenario.id == .stray and s.scenario.subject.?.eql(e.subject.?))

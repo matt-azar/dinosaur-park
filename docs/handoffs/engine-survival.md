@@ -80,3 +80,13 @@ A focused audio check exercised a rejected second shot, the 38-tick dart chamber
 `6f9542f` uses the triangles and weights from the original twelve GLBs and the Quetzalcoatlus flight mesh. Rebuild the collision pack with `python3 engine/data/targets.py` and compare it with `--check`. It needs Python’s standard library, the model sources and the standalone wing pack. Both programs embed the result and use the existing rig and pose functions without a GPU dependency in the simulator.
 
 The contact check uses the current skin, including gaps between parts of the model. The game keeps a 15 Hz animation clock for up to 24 animals near the owner or the sight line. That set and its motion survive a checkpoint. For other animals the simulation samples the current activity from a settled pose. A distant edge can therefore differ slightly from an interpolated picture. The earlier version used coarse volumes and an immediate hit. The shipping version uses fitted slices of the model and a ball for airborne animals. This is the deliberate difference recorded in [engine changes](../engine-changes.md).
+
+## Cabin inventory and survival records
+
+Inside a cabin press **E** to see the locker beside the pack. At narrow widths use the **Cabin locker** tab. Right-click a wood or meat stack in the pack to store exactly that stack. Clicking a quantity in the locker moves up to ten wood or five meat, subject to carrying limits. The single-item buttons also handle fiber and bandages.
+
+**Store all** and **Take all** move wood, raw meat and cooked meat in that order. Raw and cooked portions share ten spaces. These shortcuts use the same validated stash and take commands as one-item transfers. Mixing portions preserves the weighted average age. The stack sizes and order follow `scripts/ui/hud.gd` and `scripts/entities/camp.gd`.
+
+The inventory shows dropped wood and meat and the longest successful shot across lives. As in `Survival.note_kill`, direct kills measure the distance between the owner and animal at contact. The optional `SHOT` record follows `GEAR` and precedes `POSE` in the camp section. A missing record means zero. The wheel leaves the held tool alone while using the iron sights.
+
+The focused camp and equipment checks covered a full pack, partial withdrawals, food age, a successful hunt, and saves with and without a distance record. A temporary cabin run stored the last three wood from a pack of 33, moved the rest in bulk, withdrew stacks of ten wood and five cooked meat, then took the remainder and recovered the original pack exactly.

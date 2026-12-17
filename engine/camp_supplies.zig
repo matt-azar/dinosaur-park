@@ -3,6 +3,29 @@
 const std = @import("std");
 pub const Item = enum { wood, fiber, raw, cooked, bandage };
 pub const Transfer = struct { item: Item, count: u16 = 1 };
+
+// HUD.PACK_STACK and Camp.move_store. Bulk moves leave medical supplies
+// and crafting fiber in place. Raw and cooked meat share carrying space.
+pub const materials = [_]Item{ .wood, .raw, .cooked };
+
+pub fn stack(item: Item) u16 {
+    return switch (item) {
+        .wood => 10,
+        .raw, .cooked => 5,
+        .fiber, .bandage => 1,
+    };
+}
+
+pub fn bulk(pack: Pack, locker: Pack, into: bool) [materials.len]Transfer {
+    var from = if (into) pack else locker;
+    var to = if (into) locker else pack;
+    var moves: [materials.len]Transfer = undefined;
+    for (materials, &moves) |item, *move| {
+        const n = from.move(&to, !into, .{ .item = item, .count = from.count(item) });
+        move.* = .{ .item = item, .count = n };
+    }
+    return moves;
+}
 pub const Build = enum {
     fence,
     gate,
@@ -177,4 +200,23 @@ test "survival stacks preserve ages, bag capacity and expiry across a cabin stay
     try t.expectEqual(0, bag.raw_age);
     try t.expectEqual(6, bag.meat());
     try bag.validate(true);
+}
+
+test "locker shortcuts respect stack limits, shared meat space and ages" {
+    const t = std.testing;
+    var bag: Pack = .{ .wood = 37, .fiber = 3, .raw = 2, .raw_age = 90, .cooked = 6, .bandage = 1 };
+    var locker: Pack = .{ .wood = 16, .raw = 4, .raw_age = 10, .cooked = 7, .cooked_age = 120 };
+    for (bulk(bag, locker, false)) |x| try t.expectEqual(x.count, locker.move(&bag, true, x));
+    try t.expectEqualDeep(Pack{ .wood = 40, .fiber = 3, .raw = 4, .raw_age = 50, .cooked = 6, .bandage = 1 }, bag);
+    for (bulk(bag, locker, false)) |x| try t.expectEqual(0, x.count);
+    for (bulk(bag, locker, true)) |x| try t.expectEqual(x.count, bag.move(&locker, false, x));
+    try t.expectEqualDeep(Pack{ .fiber = 3, .bandage = 1 }, bag);
+    try t.expectEqual(53, locker.wood);
+    try t.expectEqual(6, locker.raw);
+    try t.expectEqual(13, locker.cooked);
+    try t.expectEqual(10, locker.move(&bag, true, .{ .item = .wood, .count = stack(.wood) }));
+    try t.expectEqual(5, locker.move(&bag, true, .{ .item = .raw, .count = stack(.raw) }));
+    try t.expectEqual(5, locker.move(&bag, true, .{ .item = .cooked, .count = stack(.cooked) }));
+    try bag.validate(true);
+    try locker.validate(false);
 }

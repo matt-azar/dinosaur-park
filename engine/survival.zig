@@ -106,6 +106,8 @@ pub const State = struct {
     gear: @import("survival_gear.zig").State = .{},
     poses: @import("wild_pose.zig").Cache = .{},
     records: Records = .{},
+    // Across lives. Omit the optional record until the first successful hunt.
+    longest_shot: f64 = 0,
     outpost: outpost.State = .{},
     drop: ?stock.Drop = null,
     sites: std.ArrayList(stock.Site) = .empty,
@@ -123,7 +125,7 @@ pub const State = struct {
         st.* = .{};
     }
     pub fn empty(st: *const State) bool {
-        return st.poses.active.items.len == 0 and std.meta.eql(st.gear, gear.State{}) and st.outpost.count == 0 and st.sites.items.len == 0 and st.lockers.items.len == 0 and st.work.items.len == 0 and st.drop == null and
+        return st.longest_shot == 0 and st.poses.active.items.len == 0 and std.meta.eql(st.gear, gear.State{}) and st.outpost.count == 0 and st.sites.items.len == 0 and st.lockers.items.len == 0 and st.work.items.len == 0 and st.drop == null and
             std.meta.eql(st.life, Life{}) and std.meta.eql(st.records, Records{});
     }
     pub fn write(st: *const State, out: *std.Io.Writer) !void {
@@ -143,6 +145,10 @@ pub const State = struct {
         if (!std.meta.eql(st.gear, gear.State{})) {
             try out.writeAll("GEAR");
             try codec.put(out, st.gear);
+        }
+        if (st.longest_shot != 0) {
+            try out.writeAll("SHOT");
+            try codec.put(out, st.longest_shot);
         }
         try st.poses.write(out);
     }
@@ -175,7 +181,12 @@ pub const State = struct {
             in.toss(4);
             st.gear = try codec.take(gear.State, &in);
         }
-        try st.poses.restore(&in);
+        if (in.bufferedLen() >= 4 and std.mem.eql(u8, try in.peek(4), "SHOT")) {
+            in.toss(4);
+            st.longest_shot = try codec.take(f64, &in);
+            if (!(st.longest_shot > 0 and st.longest_shot <= 16384)) return error.InvalidShotRecord;
+        }
+        if (in.bufferedLen() >= 4) try st.poses.restore(&in);
         if (in.bufferedLen() != 0) return error.InvalidCampLength;
         return st;
     }
@@ -311,6 +322,13 @@ test "survival save restores a partial day, locker, fire, injury and dropped bag
     var second = std.Io.Writer.fixed(&copy);
     try after.write(&second);
     try t.expectEqualSlices(u8, out.buffered(), second.buffered());
+    try t.expectEqual(0, after.longest_shot);
+    after.longest_shot = 120;
+    second.end = 0;
+    try after.write(&second);
+    var with_shot = try State.restore(second.buffered());
+    defer with_shot.deinit();
+    try t.expectEqual(120, with_shot.longest_shot);
     try t.expectError(error.InvalidSurvivalVersion, State.restore("CMP2"));
     try out.writeByte(0);
     try t.expectError(error.InvalidCampLength, State.restore(out.buffered()));

@@ -1351,6 +1351,7 @@ test "reserve equipment keeps one spear, a partial reload and a landed pickup th
     try t.expect(g.current.shots == 2 and g.current.hits == 0);
     try s.step();
     try t.expect(g.current.hits == 1 and g.current.stock == 1);
+    try t.expect(s.survival.longest_shot > 0);
     try t.expect(b.stock.extra[0].meat_kg > 0);
     try g.validate(&s);
 }

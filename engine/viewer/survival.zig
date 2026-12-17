@@ -40,6 +40,9 @@ pub const Action = union(enum) {
     equip: Tool,
     select: play.Build,
     command: play.Action,
+    stack: play.Transfer,
+    store_all,
+    take_all,
 };
 
 fn choose(ui: *hud.Ui, tool: Tool) void {
@@ -53,7 +56,7 @@ fn choose(ui: *hud.Ui, tool: Tool) void {
     ui.panel = .none;
 }
 
-pub fn click(ui: *hud.Ui, s: *const Sim, action: Action) !?play.Action {
+pub fn click(ui: *hud.Ui, s: *Sim, action: Action) !?play.Action {
     if (!s.isReserve() or !s.owner.active()) return null;
     switch (action) {
         .inventory => {
@@ -67,6 +70,29 @@ pub fn click(ui: *hud.Ui, s: *const Sim, action: Action) !?play.Action {
             ui.survival.locker = !ui.survival.locker;
         },
         .close => ui.panel = .none,
+        .stack => |stack| return switch (stack.item) {
+            .cooked => .eat,
+            .raw => .eat_raw,
+            else => null,
+        },
+        .store_all, .take_all => {
+            const lot = camp.locker(s) orelse return error.EnterCabin;
+            const into = action == .store_all;
+            const transfers = @import("../camp_supplies.zig").bulk(s.survival.life.pack, camp.contents(s, lot), into);
+            var moved: u32 = 0;
+            for (transfers) |t| {
+                if (t.count == 0) continue;
+                // Preserve ordinary command validation and replay order.
+                try s.submit(.{ .survival = if (into) .{ .stash = t } else .{ .take = t } });
+                moved += t.count;
+            }
+            if (moved == 0) {
+                const stored = camp.contents(s, lot);
+                if (!into and (stored.wood > 0 or stored.meat() > 0)) return error.PackFull;
+                return error.NothingToTransfer;
+            }
+            ui.message(if (into) "Stored in the locker." else "Taken from the locker.");
+        },
         .equip => |tool| {
             if (tool == .spear and s.survival.gear.spear != .carried) return error.NeedSpear;
             choose(ui, tool);
@@ -82,6 +108,22 @@ pub fn click(ui: *hud.Ui, s: *const Sim, action: Action) !?play.Action {
         },
     }
     return null;
+}
+
+/// A right click cannot accidentally consume food or select a tool.
+/// In the pack the quantity is the visible stack, including a partial one.
+pub fn rightClick(ui: *const hud.Ui, s: *const Sim, a: Action) ?play.Action {
+    if (ui.panel != .inventory or camp.locker(s) == null) return null;
+    const stack = @import("../camp_supplies.zig").stack;
+    return switch (a) {
+        .stack => |t| .{ .stash = t },
+        .command => |cmd| switch (cmd) {
+            .take => |t| .{ .take = .{ .item = t.item, .count = stack(t.item) } },
+            .stash => |t| .{ .stash = .{ .item = t.item, .count = stack(t.item) } },
+            else => null,
+        },
+        else => null,
+    };
 }
 
 /// Selecting the other ammunition starts the same chamber cycle for
@@ -161,7 +203,7 @@ pub fn handles(ui: *const hud.Ui, s: *const Sim, code: u32) bool {
     };
 }
 
-pub fn key(ui: *hud.Ui, s: *const Sim, code: u32) !?play.Action {
+pub fn key(ui: *hud.Ui, s: *Sim, code: u32) !?play.Action {
     if (!handles(ui, s, code)) return null;
     if (s.owner.dead) return if (s.progress.mode == .mission) null else .respawn;
     if (s.survival.life.asleep) return .wake;
@@ -210,6 +252,8 @@ fn belt(s: *const Sim) Belt {
 pub fn wheel(ui: *hud.Ui, s: *const Sim, y: f32) bool {
     if (!inHand(ui, s)) return false;
     const q = &ui.survival;
+    // Iron sights consume wheel input without changing the held tool.
+    if (q.aiming) return true;
     const total = q.scroll + std.math.clamp(y, -16, 16);
     const steps = @trunc(total);
     var n = @abs(steps);
