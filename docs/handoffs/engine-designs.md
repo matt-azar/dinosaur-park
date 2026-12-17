@@ -1,6 +1,14 @@
 # Item 110 · Exercise and mission editor
+Status: done
 
 Codex@dellpc · December 17, 2026
+
+## Done
+
+- `ab242594` applies edited goals, initial cash, fees, storms, research and genomes. `d1d8d854` reads the shipping set of layout commands. `0c443d2a` validates and round-trips nested sections before applying edits.
+- `3af9b745` supports mission herds, equipment and pickups. `5fb75a12` applies edited missions to copies of a saved island, including zero darts.
+- `1d3c3547` adds section editing to Developer tools. `5ff92937` displays the active conditions throughout play. `381d5df7` supports a blank layout and long mission messages.
+- `ca47607c` preserves multiline sections in the browser. See the [browser trial](engine-browser.md#exercise-editor).
 
 ## Using the editor
 
@@ -28,12 +36,24 @@ The base template selects the challenge type. For example, `turnaround.1.json` i
 
 The [conditions](../../engine/scenarios/criteria.zig) cover profit, money, rating, containment, whole fences, distinct bus riders, day, a secure species, debt, guest deaths, time loose and a particular species escaping. The [mission settings](../../engine/scenarios/expedition.zig) and [application code](../../engine/mission_layout.zig) use the normal live animal and player systems. The reference definitions are in [Exercises](../../scripts/exercises.gd), [Missions](../../scripts/missions.gd), [DevEdits](../../scripts/dev_edits.gd) and the [shipping form](../../scripts/ui/dev_tools.gd).
 
-## Bounds and checks
+## Choices made
 
 Limits chosen for local authoring include 48 additional copies, 128 KiB per JSON document, 32 KiB per edited section, 16 KiB for the compact layout, 512 steps, 2 KiB for compact opening data, 16 storms, 16 goals and 16 losses. Goals support 128 distinct riders and 100 recent reviews. Initial guests and mission herd size are each bounded at 1,500. Available space, enclosure rules and usable building sites still apply. A stray's name allows 24 characters. The editor accepts 0–32 darts, 0–255 spare rounds and a 0–240 second ranger wait. Zero darts removes the tool. Authors can deliberately make an unwinnable practice.
+
+## Measured
+
+The focused suite passed 35 checks. A saved Red Ink practice presented six objectives and three risks across two pages, and the Objective screen still displayed the conditions after starting. In Chromium a 151-line layout survived pasting, copying, applying, saving and reopening.
+
+## Tests
+
+Use the checks in the [standalone build guide](../standalone-build.md) for the CPU suite. For a manual check, edit **Red Ink → Details → Data → Goals**, save a new copy, start it and check the objective and loss conditions. On the desktop, use the viewer's `--challenge-test` with a disposable profile.
 
 - The CPU checks round-tripped all six layouts, all eleven templates and a maximum unsigned 64-bit seed. They rejected invalid types, non-finite numbers, unsupported sizes, oversized files, out-of-range coordinates and malformed JSON without overwriting the good draft.
 - Tested real starts with 33 Deinonychus and zero spare rounds, a goat, a player-controlled Allosaurus, a named Edmontosaurus with 11 darts and a generated peak. Reopening a copied island changed its hero, start and herd while the original kept its markers and residents.
 - A custom exercise placed a road, pond and young Triceratops, saved its island and met two simultaneous goals. A separate empty layout opened for construction.
 - The isolated Linux Vulkan `--challenge-test` passed the six exercises and five missions, including Summit Run editing, applying a changed mission value in Data, copying, reopening and deleting the copy. A scratch viewer check used the same controls to create a Red Ink practice, display six live objectives and three risks across two pages, start it and reopen Objective.
 - The SDK-free filtered Zig test build and a ReleaseSmall wasm32-wasi build passed. URI tests covered spaces, accents and reserved characters in POSIX and Windows folder paths. The desktop file manager itself was not launched. See the [browser handoff](engine-browser.md) for browser testing.
+
+## Left
+
+Check native clipboard and **Open folder** during Windows and Mac acceptance. The regular launcher and browser tests cover editing and playing a copy.
