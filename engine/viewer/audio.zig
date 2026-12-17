@@ -350,7 +350,7 @@ pub const Audio = struct {
         const number = @as(u64, who.lot) + who.slot;
         var key: [64]u8 = undefined;
         const id = std.fmt.bufPrint(&key, "desk_{s}", .{who.role}) catch return null;
-        const line = index.pick(if (number % 2 == 0) "m2" else "f1", id, turn + number % 5) orelse return null;
+        const line = index.pick(if (who.female) "f1" else "m2", id, turn + number % 5) orelse return null;
         _ = ctx.play(.conversation, line, who.pos, null);
         return line.text;
     }

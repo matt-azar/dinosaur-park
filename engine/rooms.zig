@@ -62,7 +62,8 @@ pub const Frame = struct {
             const d = std.math.hypot(dx, dz);
             if (d >= distance or (d >= 1 and dx * @sin(p.yaw) + dz * @cos(p.yaw) < d * 0.2)) continue;
             distance = d;
-            best = .{ .use = .speak, .post = i, .label = if (i == 0) @import("story.zig").speaker(s, p.lot) orelse post.title else post.title };
+            const title = post.label(data.employeeFemale(p.lot, @intCast(i), f.layout.person));
+            best = .{ .use = .speak, .post = i, .label = if (i == 0) @import("story.zig").speaker(s, p.lot) orelse title else title };
         }
         for (f.layout.uses) |u| {
             const d = std.math.hypot(u.x - a, u.z - b);
@@ -119,6 +120,7 @@ fn hotelDining(layout: *const Layout, slot: usize) bool {
 pub const Attendant = struct {
     lot: u32,
     slot: u32,
+    female: bool,
     role: Text,
     title: Text,
     pos: [3]f32,
@@ -131,11 +133,13 @@ pub fn attendant(s: *const Sim, event: @import("events.zig").Event) ?Attendant {
     if (current(s)) |f| {
         if (index >= f.layout.posts.len) return null;
         const post = f.layout.posts[index];
+        const female = data.employeeFemale(s.owner.lot, index, f.layout.person);
         return .{
             .lot = s.owner.lot,
             .slot = index,
+            .female = female,
             .role = if (hotelDining(f.layout, index)) "restaurant" else f.layout.key,
-            .title = post.title,
+            .title = post.label(female),
             .pos = .{ @floatCast(f.origin[0] + post.x), @floatCast(f.origin[1] + 1.5), @floatCast(f.origin[2] + post.z) },
         };
     }
@@ -145,6 +149,7 @@ pub fn attendant(s: *const Sim, event: @import("events.zig").Event) ?Attendant {
     return .{
         .lot = entry.id,
         .slot = 0,
+        .female = data.employeeFemale(entry.id, 0, 0),
         .role = if (def.serves == .thirst) "drinks" else "food",
         .title = def.name,
         .pos = .{ @floatCast(at[0]), @floatCast(at[1] + 1.5), @floatCast(at[2]) },

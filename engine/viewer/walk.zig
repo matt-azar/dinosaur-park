@@ -284,7 +284,8 @@ pub fn panel(c: hud.Canvas, w: *Simulation) !void {
         const e = w.buildings.get(p.lot).?;
         const x = @max(362, c.width * 0.5 - 155);
         try c.plate(x, 10, 310, 42);
-        try c.centered(x, 24, 310, e.definition(w.catalog.?.data()).name, 15, ink);
+        var buf: [160]u8 = undefined;
+        try c.centered(x, 24, 310, try e.displayName(w.catalog.?.data(), &buf), 15, ink);
     }
     // Survival combines the nearby object and the hands action into a
     // single prompt so the key always names the action it will perform.

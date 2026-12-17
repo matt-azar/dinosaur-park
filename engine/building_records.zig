@@ -57,6 +57,11 @@ pub const Entry = struct {
         return &data.buildings[e.kind];
     }
 
+    pub fn displayName(e: Entry, data: *const Data, buf: []u8) ![]const u8 {
+        const def = e.definition(data);
+        return if (venue.themed(def.id)) try std.fmt.bufPrint(buf, "{s} ({s})", .{ e.food_theme.name(), def.name }) else def.name;
+    }
+
     pub fn size(e: Entry, data: *const Data) [2]u16 {
         const dim = e.definition(data).size;
         return if (e.site.rotation & 1 == 0) dim else .{ dim[1], dim[0] };

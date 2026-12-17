@@ -241,9 +241,8 @@ pub fn draw(c: Canvas, s: *Sim) !void {
     var measure = Body{ .w = width - 32 };
     try content(&measure, s, e, v, &bill, expanded);
     const h = @min(@import("overlay.zig").inspectorHeight(c), measure.y + 54);
-    const def = e.definition(s.catalog.?.data());
     var buf: [160]u8 = undefined;
-    const title = if (@import("../venue_design.zig").themed(def.id)) try print(&buf, "{s} ({s})", .{ e.food_theme.name(), def.name }) else def.name;
+    const title = try e.displayName(s.catalog.?.data(), &buf);
     try @import("guests.zig").frame(c, x, 64, width, h, title);
     var body = try Body.scroll(c, x + 8, 108, width - 16, h - 52, measure.y);
     try content(&body, s, e, v, &bill, expanded);

@@ -157,6 +157,7 @@ const Scene = struct {
     mesh: Mesh,
     renderer: *gpu.Renderer,
     models: ?*Library = null,
+    room_elapsed: f32 = 0,
     overlay: bool = true,
     editor: Editor = .{},
     tools: ?Tools = null,
@@ -638,6 +639,8 @@ const Scene = struct {
         if (self.models) |models| {
             if (graze) models.browse(self.world);
             const time = &self.world.time;
+            models.roomTime(indoors != null, self.room_elapsed);
+            self.room_elapsed = 0;
             try models.begin(camera, self.orbit.target, self.orbit.distance, (@as(f64, @floatFromInt(time.tick)) + time.alpha()) / 15);
         }
         if (actors) {
@@ -2470,7 +2473,9 @@ const Scene = struct {
             const now = sdl.SDL_GetTicksNS();
             const elapsed = now - previous;
             previous = now;
-            if (!try self.events(window, @min(0.1, @as(f32, @floatFromInt(elapsed)) * 1e-9))) break;
+            const dt = @min(0.1, @as(f32, @floatFromInt(elapsed)) * 1e-9);
+            if (!try self.events(window, dt)) break;
+            self.room_elapsed = 0;
             if (self.ui.menu != .game or self.just_loaded or self.ui.remaining <= 0 or
                 !std.mem.eql(u8, self.ui.notice[0..self.ui.notice_len], exit_warning)) self.failed_exit = null;
             if (self.just_loaded) {
@@ -2479,6 +2484,9 @@ const Scene = struct {
             } else if (self.ui.menu == null and !self.ui.show_awards and !self.ui.modal(self.world) and self.world.scenario.status != .editing) {
                 const day = if (self.world.isReserve()) @import("reserve.zig").dayTicks(self.world) else if (self.world.catalog) |*cat| @import("economy.zig").dayTicks(cat.data()) else 7200;
                 const before = self.world.time.tick;
+                // Visitor and employee gestures run in real seconds at any
+                // game speed. Screenshots and paused menus remain still.
+                if (!self.world.time.paused) self.room_elapsed = if (mode == .window_test) 1.0 / 30.0 else dt;
                 if (self.world.owner.until_morning > before and !self.world.time.paused) {
                     // Hotel sleep borrows 4x speed. Keep the selected speed
                     // for waking, and never step past dawn while asleep.

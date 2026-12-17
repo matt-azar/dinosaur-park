@@ -20,12 +20,14 @@ pub const Target = struct {
     h: ?Handle = null,
     label: Text = "",
     action: ?rooms.Use = null,
+    indoor_counter: bool = false,
     distance: f64 = 3.01,
 
     pub fn prompt(t: Target, buf: []u8) Text {
         return t.promptKeys(buf, "F", "E");
     }
     pub fn promptKeys(t: Target, buf: []u8, use: Text, drive: Text) Text {
+        if (t.indoor_counter) return std.fmt.bufPrint(buf, "{s}  Order at the counter    •    {s}  Go inside", .{ use, drive }) catch t.label;
         const verb: Text = switch (t.kind) {
             .room => if (t.action == .speak) "Talk to " else "",
             .enter => "Enter ",
@@ -119,7 +121,13 @@ pub fn target(s: *const Sim) ?Target {
             .counter
         else
             continue;
-        t = .{ .kind = kind, .lot = e.id, .label = if (kind == .counter) story.speaker(s, e.id) orelse b.name else if (kind == .shelter) "" else b.name, .distance = d };
+        t = .{
+            .kind = kind,
+            .lot = e.id,
+            .label = if (kind == .counter) story.speaker(s, e.id) orelse b.name else if (kind == .shelter) "" else b.name,
+            .distance = d,
+            .indoor_counter = kind == .counter and std.mem.eql(u8, b.id, "food_stand"),
+        };
     }
     const reg = &s.population.?.registry;
     for ([_]@import("entities.zig").Kind{ .staff, .guest }) |k| {
@@ -145,6 +153,23 @@ pub fn target(s: *const Sim) ?Target {
         }
     }
     return if (t.lot != 0 or t.h != null) t else null;
+}
+
+/// Player.take_wheel uses the same target as the use key. A food stand
+/// has two actions. A drinks stand only serves from the path.
+pub fn alternate(s: *Sim, id: u64, event: *events.Event) !void {
+    if (s.owner.vehicle != null) return @import("owner_ride.zig").use(s, true, event);
+    const t = target(s) orelse return error.MoveCloser;
+    if (t.indoor_counter) {
+        try rooms.enter(s, t.lot);
+        event.value = t.lot;
+        event.detail = "enter";
+        return;
+    }
+    switch (t.kind) {
+        .drive, .ride, .fly => try @import("owner_ride.zig").enter(s, t.h.?, false, event),
+        else => try apply(s, id, event),
+    }
 }
 
 pub fn apply(s: *Sim, id: u64, event: *events.Event) !void {

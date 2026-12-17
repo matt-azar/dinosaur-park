@@ -374,7 +374,7 @@ pub fn apply(s: *Simulation, act: Action, id: u64, event: *events.Event) !void {
         .move => |input| try steer(s, input),
         .take => |h| try rides.enter(s, h, false, event),
         .board => |h| try rides.enter(s, h, true, event),
-        .drive => try rides.use(s, true, event),
+        .drive => try @import("interaction.zig").alternate(s, id, event),
         .pilot => try rides.pilot(s, event),
         .use => if (p.vehicle != null) try rides.use(s, false, event) else try @import("interaction.zig").apply(s, id, event),
     }

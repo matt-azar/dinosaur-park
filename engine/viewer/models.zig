@@ -90,6 +90,9 @@ pub const Library = struct {
     stock: std.AutoHashMapUnmanaged(usize, Stock) = .empty,
     view: bounds.View = undefined,
     seconds: f64 = 0,
+    room_staff: @import("room_staff.zig").State = .{},
+    room_guests: @import("room_guests.zig").State = .{},
+    room_dt: f32 = 0,
     failures: usize = 0,
     actor_start: u64 = 0,
     scenery_models: usize = 0,
@@ -308,9 +311,20 @@ pub const Library = struct {
         return true;
     }
 
+    pub fn roomTime(self: *Library, inside: bool, seconds: f32) void {
+        // Forget the old cast when leaving, even if no simulation tick
+        // elapses between walking out and going back through the same door.
+        if (!inside and self.room_staff.lot != null) {
+            self.room_staff = .{};
+            self.room_guests.clear();
+        }
+        self.room_dt = if (inside) seconds else 0;
+    }
+
     /// Entity handles can repeat when a new park takes over the same renderer.
     /// Retain the uploaded models and discard all park-specific state.
     pub fn resetPark(self: *Library) void {
+        self.roomTime(false, 0);
         self.fixed.clearRetainingCapacity();
         self.sliding.clearRetainingCapacity();
         self.cabins.clearRetainingCapacity();
@@ -427,16 +441,20 @@ pub const Library = struct {
         if (fixed) p.motion = .{};
         const gait = p.motion.gait(asset.person, style, speed, if (fixed) 0 else moved, @floatCast(self.seconds));
         p.base = base;
+        try self.placePerson(asset, style, base, bounds.world(base, yaw, style.scale), gait);
+        return true;
+    }
+
+    fn placePerson(self: *Library, asset: *const Asset, style: people.Style, base: Vec, transform: Mat, gait: data.Vec4) !void {
         const sphere = bounds.Sphere{ .center = base, .radius = 3 };
         if (self.view.sees(sphere)) {
             try self.batch.place(asset.group, .{
-                .world = bounds.world(base, yaw, style.scale),
+                .world = transform,
                 .kind = .person,
                 .gait = gait,
                 .look = style.look,
             }, sphere, false);
         }
-        return true;
     }
 
     pub fn owner(self: *Library, base: Vec, yaw: f32, p: *const @import("../owner.zig").State, reserve: bool) !bool {
@@ -478,7 +496,14 @@ pub const Library = struct {
 
     pub fn room(self: *Library, sim: *const Simulation, layout: *const @import("../rooms.zig").Layout, origin: Vec) !bool {
         var name: [resources.max_name]u8 = undefined;
-        if (!try self.furnishing(try std.fmt.bufPrint(&name, "art/room_{s}", .{layout.key}), bounds.world(origin, 0, @splat(1)))) return false;
+        // A venue's theme changes its room art. Doors, seating, fixtures
+        // and routes use the same floor plan in all three designs.
+        const suffix: Text = switch (sim.buildings.get(sim.owner.lot).?.food_theme) {
+            .juniper => "",
+            .tidewater => "_tidewater",
+            .orchard => "_orchard",
+        };
+        if (!try self.furnishing(try std.fmt.bufPrint(&name, "art/room_{s}{s}", .{ layout.key, suffix }), bounds.world(origin, 0, @splat(1)))) return false;
         for (layout.fixtures) |fixture| {
             const t = fixture.xf;
             const transform: Mat = .{
@@ -489,30 +514,25 @@ pub const Library = struct {
             };
             _ = try self.furnishing(try std.fmt.bufPrint(&name, "art/{s}", .{fixture.key}), transform);
         }
-        for (layout.posts, 0..) |post, i| {
-            const h = Entities.Handle{ .kind = .staff, .index = @intCast(0x100000 + i), .generation = sim.owner.lot };
-            var style = people.Style{ .type_id = layout.person, .look = .{ @floatFromInt(layout.shirt | 16), 26, 0, 0 } };
-            if (i == 0) if (sim.story.memory.at(sim.owner.lot)) |index| {
-                if (@import("../conversation.zig").get(index)) |actor| {
-                    if (actor.senior) {
-                        style.type_id = if (actor.female) 11 else 10;
-                        style.look[1] = 2 | 5 << 3;
-                    } else if (actor.female) style.type_id = @intCast(6 + index % 2);
+        try self.room_staff.draw(self, sim, layout, origin, self.room_dt);
+        for (self.room_guests.frame(sim, layout, self.room_dt)) |guy| {
+            const style = guy.style;
+            const asset = (try self.get(try std.fmt.bufPrint(&name, "people/{d}", .{style.type_id}))) orelse continue;
+            self.residents[0] += 1;
+            const base = geo.add(origin, guy.at);
+            var scale = style.scale;
+            if (guy.sleeping) std.mem.swap(f32, &scale[1], &scale[2]);
+            var transform = bounds.world(base, guy.yaw, scale);
+            if (guy.sleeping) {
+                // Lie back on the clinic bed, head toward local -Z. Keep
+                // the patient's height along the bed and depth vertical.
+                for (0..3) |i| {
+                    const z = transform[8 + i];
+                    transform[8 + i] = transform[4 + i];
+                    transform[4 + i] = -z;
                 }
-            };
-            _ = try self.person(h, style, geo.add(origin, .{ @floatCast(post.x), 0, @floatCast(post.z) }), @floatCast(post.yaw), 0);
-        }
-        var seat: usize = 0;
-        for (sim.visits.parties.items) |party| {
-            if (party.goal.lot != sim.owner.lot or party.phase != .serving) continue;
-            for (party.members[0..party.size]) |member| {
-                if (seat >= layout.places.len) return true;
-                const place = layout.places[seat];
-                var style = people.guest(sim, member.handle.index);
-                if (place[1] != 0) style.look[1] = @mod(style.look[1], 64) + 8 * 64;
-                _ = try self.person(member.handle, style, geo.add(origin, place[0..3].*), place[3], 0);
-                seat += 1;
             }
+            try self.placePerson(asset, style, base, transform, .{ guy.gait[0], guy.gait[1], asset.person.mid_z, asset.person.arm_x });
         }
         return true;
     }
