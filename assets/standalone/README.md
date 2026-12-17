@@ -26,6 +26,23 @@ python3 engine/data/models.py rebuild --check
 
 For a single changed dinosaur or wing mesh, `python3 engine/data/targets.py` also rebuilds just the collision data. Compile the game after regenerating the embedded files.
 
+## HUD and office
+
+Run these from the project root after editing the interface, then rebuild the viewer.
+
+```sh
+uv run --script tools/standalone/art/hud.py
+uv run --script tools/standalone/art/hud.py --check
+```
+
+Use Python 3.11 or newer and `rsvg-convert` from librsvg on PATH. On Debian and Ubuntu the command is in `librsvg2-bin`. The script pins Pillow 13.0.0. With that wheel and its RAQM text support already installed you can use `python3 tools/standalone/art/hud.py` instead. For an offline machine, install the wheel in a virtual environment before the build. The shipped viewer needs none of these tools.
+
+- [atlas.json](icons/atlas.json) orders the [build images](../icons/build/), [portraits](../portraits/) and [button SVGs](icons/). Edit a button on its 20-unit grid and keep the white foreground for tinting. When adding a button, include its filename stem in the list. Append new buttons to keep existing positions stable.
+- The HUD uses [Source Sans 3 and Fraunces](../fonts/) with the weights and optical settings in [hud.py](../../tools/standalone/art/hud.py). Keep both OFL files with the font sources. The renderer reads the baked glyph metrics, kerning pairs and premultiplied texture.
+- Edit [shortcut icons](../../engine/viewer/office_icons.svg), [cards](../../engine/viewer/office_cards.svg) and [ranks](../../engine/viewer/office_ranks.svg) in their original sheets. The office texture leaves an eight-pixel gap between sheets.
+
+Use `--output DIR` to select another destination and `--only atlas` or `--only office` for a single group. With `--check` the script compares fresh bytes in memory against the selected directory and exits with an error for missing or stale files. Keep the rasterizer versions consistent in release builds. Differences in antialiasing and compression can affect exact comparisons. The [art handoff](../../docs/handoffs/engine-art.md) records the tool versions used here.
+
 ## Provenance
 
 These conversions use Dinosaur Park's own existing art and preserve the project's credits. The building shells, themed venues, fence parts, vehicle assemblies, uniformed staff and visitors use the project's authored scene and crowd geometry. The interiors came from the authored room meshes and fixture assemblies. The camp props, furniture and wildlife came from the installed environment art. The signs came from the project's painted atlases. The GLBs retain the original geometry, masks and materials. The PNGs retain the color data the shipping project supplied to the renderer, including its filtering and resizing.
