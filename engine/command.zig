@@ -30,6 +30,7 @@ pub const Action = union(enum) {
     wildlife: @import("wildlife.zig").Action,
     adviser: @import("advisers.zig").Request,
     owner: @import("owner.zig").Action,
+    story: @import("story.zig").Request,
     marketing: @import("marketing.zig").Request,
     release_hatchling: @import("hatch.zig").Request,
     sell_hatchling: BySpecies,
@@ -59,6 +60,7 @@ pub const Action = union(enum) {
             .wildlife => |req| try req.validate(),
             .adviser => |req| try req.validate(),
             .owner => |req| try req.validate(),
+            .story => |req| try req.validate(),
             .marketing => |req| try req.validate(),
             .price => |change| try change.validate(),
             .grant => |amount| switch (amount) {
@@ -220,6 +222,10 @@ pub fn apply(s: *Simulation, record: Queue.Record) !void {
         },
         .owner => |req| {
             try @import("owner.zig").apply(s, req, record.id, &event);
+        },
+        .story => |req| {
+            event.kind = .story;
+            event.detail = try @import("story.zig").apply(s, req, record.id);
         },
         .marketing => |req| {
             event.kind = .marketing;

@@ -102,6 +102,7 @@ pub const Kind = enum {
     scenario_changed,
     scenario_won,
     scenario_lost,
+    story,
     marketing,
     headline,
     campaign_ended,

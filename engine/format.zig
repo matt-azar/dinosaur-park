@@ -32,6 +32,7 @@ pub const Capture = struct {
     research: []const u8 = &.{},
     progress: []const u8 = &.{},
     gates: []const u8 = &.{},
+    story: []const u8 = &.{},
     owner: []const u8 = &.{},
     advisers: []const u8 = &.{},
     time: Clock,
@@ -96,6 +97,7 @@ pub const Capture = struct {
             result.research = try optional(&in, "RSR1");
             result.progress = try optional(&in, "PRG1");
             result.gates = try optional(&in, "GAT1");
+            result.story = try optional(&in, "STY1");
             result.owner = try optional(&in, "OWN1");
             result.advisers = try optional(&in, "ADV1");
         }

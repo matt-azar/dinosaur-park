@@ -165,7 +165,10 @@ pub fn serve(s: *Simulation, p: *Party, index: usize) !void {
     waited(s, p);
     const sale = quote(s, p, e);
     const ledger = &s.economy.?;
-    const line = economy.Line{ .category = sale.category, .amount = sale.amount };
+    // The sea-view reward increases the hotel's earnings. The party
+    // still pays exactly the price it was quoted at the counter.
+    const bonus = if (sale.nights > 0) @import("story.zig").roomBonus(s, e.id, sale.amount) else 0;
+    const line = economy.Line{ .category = sale.category, .amount = @as(u64, sale.amount) + bonus };
     if (sale.amount > 0) try ledger.check(line);
     if (p.goal.service == .tour and sale.amount > 0) try s.ops.tickets.ensureUnusedCapacity(s.allocator, 1);
     const counter = try v.venue(s.allocator, e.id);
@@ -186,10 +189,10 @@ pub fn serve(s: *Simulation, p: *Party, index: usize) !void {
     }
     if (sale.amount != 0) {
         ledger.record(line, &s.events, now, 0);
-        v.stats.spent += sale.amount;
+        v.stats.spent += line.amount;
         v.stats.purchases += 1;
         p.purse -= sale.amount;
-        counter.income += sale.amount;
+        counter.income += line.amount;
     }
     if (sale.nights > 0) {
         p.lodging = e.id;

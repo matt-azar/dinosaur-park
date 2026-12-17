@@ -178,6 +178,7 @@ pub fn setOpen(s: *Simulation, yes: bool) !void {
     const data = try definitions(s);
     if (s.buildings.open == yes) return error.NoChange;
     if (yes) {
+        if (@import("story.zig").shut(s)) return error.ClosedForInvestigation;
         if (s.buildings.count(data, .entrance, s.time.tick) == 0) return error.EntranceRequired;
         try canOpen(s, data);
     }

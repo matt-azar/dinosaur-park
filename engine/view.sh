@@ -50,5 +50,6 @@ else
     export LD_LIBRARY_PATH="$sdk/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 fi
 export PARK_CREDITS="${PARK_CREDITS:-$here/../assets/licenses/credits.txt}"
+export PARK_STAFF="${PARK_STAFF:-$here/../assets/staff}"
 export PARK_ADVICE="${PARK_ADVICE:-$here/../assets/dave}"
 exec "$out/bin/park-view" "$@"
