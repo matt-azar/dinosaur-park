@@ -19,7 +19,8 @@
     "src/model_test.zig",
     "docs/engine-changes.md",
     "docs/game-guide.md",
-    "src/viewer/shaders/model.vert"
+    "src/viewer/shaders/model.vert",
+    "src/game/survival/survival_gear.zig"
   ],
   "risk": "graphics"
 }
