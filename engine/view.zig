@@ -547,7 +547,7 @@ pub const Scene = struct {
         var current = self.editor.selection(m, self.targets());
         if (self.tools == null) current.point(self.world, if (self.anchor) |*first| first else null);
         if (self.tools == null and current.brush.planting()) {
-            current.plants = @import("viewer/tree_brush.zig").plan(m, self.world.scenery.rows, current.action(), current.settings.paint, current.settings.stroke);
+            current.plants = @import("viewer/tree_brush.zig").plan(m, self.world, current.action(), current.settings.paint, current.settings.stroke);
             return current;
         }
         if (self.anchor) |start| {

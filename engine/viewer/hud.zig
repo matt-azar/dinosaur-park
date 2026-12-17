@@ -242,6 +242,8 @@ pub const Ui = struct {
     notice_len: usize = 0,
     news: park_hud.Feed = .{},
     fresh_notice: bool = false,
+    tip: [512]u8 = undefined,
+    tip_len: usize = 0,
     attendant: ?Text = null,
     observation: [176]u8 = undefined,
     observation_len: usize = 0,
@@ -969,6 +971,7 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
     ui.max_scroll = null;
     ui.scroll_area = null;
     ui.scroll_travel = 0;
+    ui.tip_len = 0;
     if (width < 160 or height < 90) return;
     ui.scale = @min(ui.settings.scale, f(width) / 900, f(height) / 580);
     const c = Canvas{ .mesh = mesh, .width = f(width) / ui.scale, .height = f(height) / ui.scale, .ui = ui };
@@ -1075,6 +1078,8 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
         try c.box(x, y, 400, 34, 8, teal);
         try c.centered(x, y + 10, 400, ui.notice[0..ui.notice_len], 13, paper);
     }
+    if (!ui.welcome and ui.menu == null and !ui.show_awards and (world == null or world.?.story.talk == null))
+        try @import("development.zig").tooltip(c);
 }
 
 fn add(mesh: *geo.Mesh, width: u32, height: u32, info: Info) !void {

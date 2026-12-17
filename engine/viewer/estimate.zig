@@ -16,6 +16,7 @@ const print = std.fmt.bufPrint;
 const Key = struct {
     version: u64,
     stroke: u32 = 0,
+    marked: @import("tree_brush.zig").Mask = .empty,
     paint: u8 = 0,
     period: u64,
     waiting: u64 = 0,
@@ -53,6 +54,7 @@ pub const Cache = struct {
     pub fn query(self: *Cache, s: *Sim, sel: Selection, tools: ?*const builds.Tools, p: ?builds.Preview) Estimate {
         var k = Key{ .version = s.input.graph_version, .period = s.time.tick / 15, .action = sel.action(), .extra = sel.brush.extra, .route = sel.route, .round = if (p == null) sel.round else null };
         if (sel.plants != null and p == null) {
+            k.marked = sel.plants.?.marked;
             k.paint = sel.settings.paint;
             k.stroke = sel.settings.stroke;
         }

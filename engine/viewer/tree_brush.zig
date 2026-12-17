@@ -4,7 +4,7 @@
 const std = @import("std");
 const park = @import("park");
 const edit = @import("../edit.zig");
-const scenery = @import("scenery.zig");
+const Simulation = @import("../simulation.zig").Simulation;
 const Map = park.map.Map;
 const density = [_]f64{ 1, 1, 0.3, 0.2, 0.14, 0.1, 0.07 };
 pub const max_radius = density.len - 1;
@@ -12,7 +12,23 @@ const side = max_radius * 2 + 1;
 pub const Batch = [side * side]edit.Action;
 const Cell = struct { x: u16, z: u16 };
 
+pub const Mask = std.StaticBitSet(side * side);
+const Footprint = struct {
+    map: *const Map,
+    x0: i64,
+    z0: i64,
+    blocked: Mask = .empty,
+
+    fn block(self: *Footprint, x: f64, z: f64) error{}!void {
+        const c = self.map.cellOf(x, z);
+        const u = c.x - self.x0;
+        const v = c.z - self.z0;
+        if (u >= 0 and u < side and v >= 0 and v < side) self.blocked.set(@intCast(v * side + u));
+    }
+};
+
 pub const Plan = struct {
+    marked: Mask = .empty,
     trees: [side * side]Cell = undefined,
     count: usize = 0,
 
@@ -38,20 +54,16 @@ fn keep(x: i64, z: i64, stroke: i64, radius: u8) bool {
     return @as(f64, @floatFromInt(value & 0xffff)) < density[radius] * 65535;
 }
 
-pub fn plan(m: *const Map, rows: []const scenery.Row, a: edit.Action, radius: u8, stroke: u32) Plan {
+pub fn plan(m: *const Map, s: *Simulation, a: edit.Action, radius: u8, stroke: u32) Plan {
     const r: i64 = radius;
     const gap: i64 = if (r == 0) 2 else 4;
     const x0 = @as(i64, a.x) - r;
     const z0 = @as(i64, a.z) - r;
-    // Rocks live in the scenery rows. Index the footprint once for
-    // this stroke instead of scanning the island for every candidate.
-    var rocks: std.StaticBitSet(side * side) = .empty;
-    for (rows) |row| if (row.kind == .rock) {
-        const c = m.cellOf(row.x, row.z);
-        const u = c.x - x0;
-        const v = c.z - z0;
-        if (u >= 0 and u <= 2 * r and v >= 0 and v <= 2 * r) rocks.set(@intCast(v * side + u));
-    };
+    // Filter before spacing the giant trees so a blocked site can't
+    // displace a viable one. A click still validates the entire draft.
+    var footprint = Footprint{ .map = m, .x0 = x0, .z0 = z0 };
+    for (s.scenery.rows) |row| if (row.kind == .rock) footprint.block(row.x, row.z) catch unreachable;
+    edit.visitResidents(s, &footprint, Footprint.block) catch unreachable;
     var p = Plan{};
     var dz = -r;
     while (dz <= r) : (dz += 1) {
@@ -61,9 +73,11 @@ pub fn plan(m: *const Map, rows: []const scenery.Row, a: edit.Action, radius: u8
             const x = @as(i64, a.x) + dx;
             const z = @as(i64, a.z) + dz;
             if (!m.inBounds(x, z) or !keep(x, z, stroke, radius)) continue;
-            if (rocks.isSet(@intCast((dz + r) * side + dx + r))) continue;
+            const slot: usize = @intCast((dz + r) * side + dx + r);
+            if (footprint.blocked.isSet(slot)) continue;
             if (!@import("../edit_scenery.zig").plantable(m, x, z)) continue;
             if (a.tool == .giant_tree and (m.giantNear(x, z, gap) or p.close(x, z, gap))) continue;
+            p.marked.set(slot);
             p.trees[p.count] = .{ .x = @intCast(x), .z = @intCast(z) };
             p.count += 1;
         }

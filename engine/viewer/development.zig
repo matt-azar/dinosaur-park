@@ -489,11 +489,41 @@ pub fn chip(c: Canvas, x: f32, y: f32, w: f32, label: Text, col: u32) !void {
 }
 
 pub fn hint(c: Canvas, message: Text) void {
-    if (message.len == 0 or c.ui.remaining > 0.16) return;
-    var len = @min(message.len, c.ui.notice.len);
-    while (len > 0 and len < message.len and message[len] & 0xc0 == 0x80) len -= 1;
-    c.ui.message(message[0..len]);
-    c.ui.remaining = 0.15;
+    if (message.len == 0) return;
+    if (c.window != null) {
+        if (c.ui.remaining > 0.16) return;
+        var len = @min(message.len, c.ui.notice.len);
+        while (len > 0 and len < message.len and message[len] & 0xc0 == 0x80) len -= 1;
+        c.ui.message(message[0..len]);
+        c.ui.remaining = 0.15;
+        return;
+    }
+    // Report hover text belongs to this frame, never the ten-second
+    // message history. Copy it before the control reuses its buffer.
+    var n = @min(message.len, c.ui.tip.len);
+    while (n > 0 and n < message.len and message[n] & 0xc0 == 0x80) n -= 1;
+    @memcpy(c.ui.tip[0..n], message[0..n]);
+    c.ui.tip_len = n;
+}
+
+pub fn tooltip(c: Canvas) !void {
+    var rest: Text = c.ui.tip[0..c.ui.tip_len];
+    if (rest.len == 0) return;
+    const w = @min(340, c.bodyWidth(rest, 10) + 22);
+    var copy = rest;
+    var height: f32 = 16;
+    while (copy.len != 0) {
+        _ = wrap(c, &copy, w - 20, 10);
+        height += 18;
+    }
+    const m = c.ui.mouse;
+    const left = std.math.clamp(m[0] + 12, 8, c.width - 8 - w);
+    const top = if (m[1] + 24 + height < c.height - 8) m[1] + 24 else @max(8, m[1] - 10 - height);
+    try c.shade(left + 2, top + 3, w, height, 5, ink, 0.18);
+    try c.box(left, top, w, height, 5, teal);
+    var y = top + 9;
+    while (rest.len > 0) : (y += 18)
+        try line(c, left + 10, y, w - 20, wrap(c, &rest, w - 20, 10), 10, bone);
 }
 
 pub fn info(c: Canvas, x: f32, y: f32, message: Text) !void {

@@ -203,7 +203,7 @@ pub const Draft = struct {
         errdefer next.deinit();
         const section = try g.bake(a, &next);
         errdefer a.free(section);
-        if (!breach_only) try protectResidents(s, old, &next);
+        if (!breach_only) try visitResidents(s, MapChange{ .old = old, .next = &next }, protect);
         if (data) |d| try lots.checkDoors(&next, buildings, d);
         const herd = &s.population.?.herd;
         var feeders = if (data) |d| try feed.Update.prepare(&next, herd, d, s.buildings.rows.items, buildings.rows.items, s.time.tick) else null;
@@ -237,25 +237,30 @@ pub const Draft = struct {
     }
 };
 
-fn protectResidents(s: *Simulation, old: *const Map, next: *const Map) !void {
+/// A brush must omit the same people, vehicles and animals protected at commit.
+pub fn visitResidents(s: *Simulation, context: anytype, comptime visit: anytype) !void {
     const p = &s.population.?;
     for (std.enums.values(Kind)) |kind| {
         for (0..p.registry.slots(kind)) |i| {
             const h = p.registry.handle(kind, i) orelse continue;
             const e = p.registry.get(h).?;
             if (kind == .vehicle and @import("vehicle_garage.zig").parkedAtPost(s, h, e)) continue;
-            if (e.visible) try protect(old, next, e.x, e.z);
+            if (e.visible) try visit(context, e.x, e.z);
         }
     }
     const k = p.herd.kernel;
     for (k.s_live, 0..) |active, i| {
         if (active == 0) continue;
         const stock = k.stockRow(i);
-        try protect(old, next, stock.x, stock.z);
+        try visit(context, stock.x, stock.z);
     }
 }
 
-fn protect(old: *const Map, next: *const Map, x: f64, z: f64) !void {
+const MapChange = struct { old: *const Map, next: *const Map };
+
+fn protect(maps: MapChange, x: f64, z: f64) !void {
+    const old = maps.old;
+    const next = maps.next;
     const extent = old.field.cell * @as(f64, @floatFromInt(old.n));
     if (!(x >= 0 and x < extent and z >= 0 and z < extent)) return;
     const n: usize = @intCast(old.n);
