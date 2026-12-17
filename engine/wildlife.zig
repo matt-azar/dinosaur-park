@@ -468,6 +468,7 @@ pub fn advance(s: *Simulation) !void {
     if (s.catalog == null or s.population == null) return;
     @import("animal_control.zig").moveStock(s, clock.TICK);
     @import("wild_plants.zig").tend(s);
+    try @import("wild_trees.zig").advance(s);
     try @import("stock_birth.zig").advance(s);
     try @import("breeding.zig").advance(s);
     illness(s);
@@ -507,6 +508,15 @@ pub fn inspect(s: *const Simulation, out: *std.Io.Writer) !void {
     const k = b.kernel;
     const census = @import("stock_birth.zig").census(b);
     try out.print("wildlife dinosaurs {d} livestock {d} eggs {d} nests {d} cap {d} dark {}\n", .{ census.dinosaurs, census.stock, census.eggs, b.ecology.nests.items.len, @import("data/rules.zig").ceiling, dark(s) });
+    if (b.ecology.plants.items.len != 0 or b.ecology.lost_trees != 0) {
+        var snags: usize = 0;
+        var seeds: usize = 0;
+        for (b.ecology.plants.items) |plant| {
+            snags += @intFromBool(plant.stage == .snag);
+            seeds += @intFromBool(plant.seed());
+        }
+        try out.print("trees tracked {d} snags {d} fallen {d} losses {d}\n", .{ b.ecology.plants.items.len, snags, seeds, b.ecology.lost_trees });
+    }
     if (b.ecology.fish.items.len != 0) try out.print("fish fished_patches {d} caught_kg {d:.2}\n", .{ b.ecology.fish.items.len, b.ecology.caught });
     for (k.d_live, 0..) |live, i| {
         if (live == 0) continue;
@@ -1137,4 +1147,82 @@ test "survival reserve searches, saves a radio call, retries a missed pickup and
     try @import("survival.zig").validate(&s);
     st.read[0] = 255;
     try t.expectError(error.InvalidOutpostNote, @import("survival.zig").validate(&s));
+}
+
+test "wildlife tree falls, allows use of its cell and regrows after a saved grazing recovery" {
+    const trees = @import("wild_trees.zig");
+    const plants = @import("wild_plants.zig");
+    const archive = try testIsland();
+    defer t.allocator.free(archive);
+    const open = blk: {
+        defer park.world.shutdown();
+        var s = try testOpen(archive);
+        defer s.deinit();
+        try s.submit(.{ .edit = &.{
+            .{ .tool = .clear, .x = 60, .z = 5, .width = 9, .depth = 6 },
+            .{ .tool = .tree, .x = 62, .z = 8 },
+            .{ .tool = .giant_tree, .x = 64, .z = 8 },
+            .{ .tool = .tree, .x = 66, .z = 8 },
+        } });
+        const m = &park.world.get().map;
+        const b = &s.population.?.herd;
+        const k = b.kernel;
+        const grass = k.grass();
+        const day = k.tune.Game_DAY_LENGTH;
+        for ([_]i32{ 62, 64, 66 }) |x| {
+            try b.ecology.plants.append(park.storage.host.allocator, .{ .cell = 8 * 128 + x, .leaves = 0.02, .strain = 0.99 });
+        }
+        grass.clock = 0.5 * day;
+        plants.tend(&s);
+        try t.expectEqual(3, b.ecology.lost_trees);
+        try t.expect(plants.snag(b, 8 * 128 + 64));
+        try s.submit(.{ .edit = &.{.{ .tool = .clear, .x = 62, .z = 8 }} });
+        try t.expectEqual(2, b.ecology.plants.items.len);
+        const before = s.input.graph_version;
+        grass.clock += 3 * day;
+        try trees.advance(&s);
+        try t.expectEqual(before, s.input.graph_version);
+        grass.clock += day;
+        try trees.advance(&s);
+        try t.expectEqual(before + 1, s.input.graph_version);
+        try t.expectEqual(0, m.treeAt(64, 8));
+        try t.expectEqual(0, m.treeAt(66, 8));
+        try t.expect(b.ecology.plants.items[0].stage == .giant_seed);
+        try s.submit(.{ .edit = &.{.{ .tool = .tree, .x = 66, .z = 8 }} });
+        try t.expectEqual(1, b.ecology.plants.items.len);
+        break :blk try s.checkpoint(t.allocator);
+    };
+    defer t.allocator.free(open);
+    defer park.world.shutdown();
+    var s = try testOpen(open);
+    defer s.deinit();
+    const m = &park.world.get().map;
+    const b = &s.population.?.herd;
+    const k = b.kernel;
+    const grass = k.grass();
+    const day = k.tune.Game_DAY_LENGTH;
+    const before = s.input.graph_version;
+    grass.clock += 11 * day;
+    plants.tend(&s);
+    try trees.advance(&s);
+    try t.expectEqual(before, s.input.graph_version);
+    grass.clock += day;
+    _ = grass.graze(park.animals.Ground.now(), 64, 8, 0.8);
+    try trees.advance(&s);
+    try t.expectEqual(before, s.input.graph_version);
+    grass.clock += grass.regrow;
+    const at = m.cellCenter(64, 8);
+    try @import("owner.zig").place(&s, at.x, at.z, 0);
+    try trees.advance(&s);
+    try t.expectEqual(0, m.treeAt(64, 8));
+    s.owner.mode = .map;
+    try trees.advance(&s);
+    try t.expectEqual(park.map.TREE_GIANT, m.treeAt(64, 8));
+    try t.expectEqual(0, m.treeAt(62, 8));
+    try t.expectEqual(park.map.TREE, m.treeAt(66, 8));
+    try t.expectEqual(0.3, b.ecology.plants.items[0].leaves);
+    try t.expectEqual(3, b.ecology.lost_trees);
+    grass.clock += 8 * day;
+    plants.tend(&s);
+    try t.expectEqual(0, b.ecology.plants.items.len);
 }

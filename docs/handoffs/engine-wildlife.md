@@ -67,6 +67,14 @@ On the same interval, `models.browse` reads the trees using `wild_plants.damage`
 
 The daylight comparison under `~/.cache/dinopark-agents/shots/item-92/` uses a private fixture at seed 987, size 128, tick 3,600, camera `126,8.5,104,23,3.05,0.51`. It compares full vegetation (`browse3-leafy.png`), manually depleted plant records around cell (66, 52) (`browse3-eaten.png`) and the same scene after the normal grass brush at (51, 34), 31 by 42 cells (`browse3-reseed.png`). Replanting restored grass while leaving tree damage and shadows intact. The park paid $320 and reloaded with $249,680. All three saves passed the checkpoint check and all three views used 36 draws.
 
+### Fallen trees
+
+A fully strained tree becomes a bare snag. Four growing days later the tree leaves the collision map and the cell is available for other use. A seed of the same tree size waits at least twelve growing days. It returns with 30 percent of its leaves only when grass has recovered to 60 percent and the site is suitable and unoccupied. Replanting, clearing or building there by hand cancels the old record. Felling a dead tree awards timber without counting a second death.
+
+The plant stage in the ecology section records a living tree, standing snag, ordinary seed or giant seed. `wild_trees.zig` puts the physical changes due in one second into a single map draft. Ordinary browsing and growth do not rebuild the terrain. `park wildlife FILE` reports tracked plants, standing snags, fallen trees awaiting return and cumulative losses.
+
+The focused tree check covered manual removal, one batched fall, replanting, a reload, low grass, an owner occupying the cell and the return of a giant tree. A separate run starting from `browse3-eaten` advanced the normal clock and verified checkpoints at ticks 3,600, 39,600 and 172,600. Two snags fell, then both returned, taking the scenery count from 563 to 561 and back to 563.
+
 ### Original art conversion
 
 `engine/data/wildlife.dpz` contains the neutral meshes and textures. Only the converted pack is needed for the viewer. It is loaded on first use through the same code as the interior pack. The SHA-256 of the checked file is `d4db1c0010b7928bdb8b5d7128d5e03b47c8521dc1ef01f8fc7d818257d4a3b4`.

@@ -141,6 +141,7 @@ pub const Draft = struct {
     grid: Grid,
     changed: []decor.Change,
     version: u64,
+    natural: bool = false,
 
     pub fn init(s: *Simulation) !Draft {
         if (s.population == null) return error.CaptureRequired;
@@ -211,6 +212,7 @@ pub const Draft = struct {
         // This replacement reuses the address, so all revisions must advance.
         inline for (.{ "rev", "ground_rev", "cells_rev", "tree_rev", "fence_rev", "region_rev", "road_rev" }) |name|
             @field(next, name) = @field(old, name) + 1;
+        @import("wild_trees.zig").edited(s, self.changed, self.natural);
         old.deinit();
         old.* = next;
         s.gates.reapply(old);

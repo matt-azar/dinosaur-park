@@ -363,18 +363,15 @@ pub fn harvest(s: *Sim, event: *Event) !void {
     var wood: u16 = 1;
     switch (mark.kind) {
         .tree => {
+            const snag = @import("wild_plants.zig").snag(&s.population.?.herd, mark.cell);
             try edit.apply(s, &.{.{ .tool = .clear, .x = x, .z = z }});
             wood = if (mark.id == 1) 4 else 12;
             st.life.pack.fiber += @min(st.life.pack.room(.fiber), 2);
             const ecology = &s.population.?.herd.ecology;
-            for (ecology.plants.items, 0..) |row, i| {
-                if (row.cell == mark.cell) {
-                    _ = ecology.plants.orderedRemove(i);
-                    break;
-                }
+            if (!snag) {
+                ecology.lost_trees +|= 1;
+                ecology.records.today.trees +|= 1;
             }
-            ecology.lost_trees +|= 1;
-            ecology.records.today.trees +|= 1;
         },
         .building => {
             const kind = building(s, mark.id) orelse return error.NoSuchBuilding;
@@ -384,7 +381,8 @@ pub fn harvest(s: *Sim, event: *Event) !void {
         },
         .fence_h, .fence_v => try edit.apply(s, &.{.{ .tool = .remove_fence, .x = x, .z = z, .axis = if (mark.kind == .fence_h) .x else .z }}),
     }
-    if (index < st.work.items.len) _ = st.work.orderedRemove(index);
+    // The landscape publish has already retired any work on a felled tree.
+    if (mark.kind != .tree and index < st.work.items.len) _ = st.work.orderedRemove(index);
     const gained = @min(st.life.pack.room(.wood), wood);
     st.life.pack.wood += gained;
     st.records.timber +|= gained;

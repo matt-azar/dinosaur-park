@@ -23,7 +23,7 @@ fn index(b: *const Batch, cell: i32) usize {
 
 fn growth(b: *const Batch, row: *Plant) void {
     const t = b.kernel.pasture.clock;
-    if (row.dead) return;
+    if (row.stage != .growing) return;
     const elapsed = @max(0, t - row.last) / b.kernel.tune.Game_DAY_LENGTH;
     const under = std.math.clamp((0.4 - row.leaves) * 8, 0, elapsed);
     row.strain = std.math.clamp(row.strain + (2 * under - elapsed) / 8, 0, 1);
@@ -40,11 +40,15 @@ fn now(b: *const Batch, cell: i32) Plant {
     return row;
 }
 
+pub fn snag(b: *const Batch, cell: i32) bool {
+    return now(b, cell).stage == .snag;
+}
+
 /// GrazeMarks uses lost foliage and vigor to draw a thinning tree.
 pub fn damage(b: *const Batch, cell: i32) [2]f32 {
     if (b.ecology.plants.items.len == 0) return .{ 0, 0 };
     const row = now(b, cell);
-    if (row.dead) return .{ 1, 1 };
+    if (row.stage != .growing) return .{ 1, 1 };
     return .{ @floatCast(1 - row.leaves), @floatCast(row.strain * 0.85) };
 }
 
@@ -68,7 +72,7 @@ pub fn forageLeft(s: *const Sim, cell: i32) f64 {
     var rng = park.rng.at(park.world.get().seed, @intCast(cell), 0, 0x6672756974);
     if (rng.float() >= 0.25) return 0;
     const row = now(&s.population.?.herd, cell);
-    return if (row.dead) 0 else row.fruit;
+    return if (row.stage != .growing) 0 else row.fruit;
 }
 
 pub fn takeForage(s: *Sim, cell: i32, want: f64) !f64 {
@@ -86,23 +90,15 @@ pub fn tend(s: *Sim) void {
     if (s.time.tick % clock.HZ != 0) return;
     const b = &s.population.?.herd;
     const rows = &b.ecology.plants;
-    const g = an.Ground.now();
     var used: usize = 0;
     for (rows.items) |item| {
         var row = item;
-        if (tree(row.cell) == 0) continue;
-        if (row.dead) {
-            // A snag stands for four days, then the sapling waits twelve
-            // more days and needs a patch of grass at least 60% full.
-            const age = (b.kernel.pasture.clock - row.last) / b.kernel.tune.Game_DAY_LENGTH;
-            const x = @rem(row.cell, g.n());
-            const z = @divTrunc(row.cell, g.n());
-            if (age >= 16 and b.kernel.grass().at(g, x, z) >= 0.6) row = .{ .cell = row.cell, .leaves = 0.3, .last = b.kernel.pasture.clock };
-        } else {
+        if (row.seed() != (tree(row.cell) == 0)) continue;
+        if (row.stage == .growing) {
             var fresh = row;
             growth(b, &fresh);
             if (fresh.strain >= 1) {
-                row = .{ .cell = row.cell, .last = fresh.last, .leaves = 0, .fruit = 0, .strain = 1, .dead = true };
+                row = .{ .cell = row.cell, .last = fresh.last, .leaves = 0, .fruit = 0, .strain = 1, .stage = .snag };
                 b.ecology.lost_trees +|= 1;
                 if (b.kernel.env.reserve) b.ecology.records.today.trees +|= 1;
             } else if (fresh.leaves >= 1 and fresh.fruit >= 1 and fresh.strain == 0) continue;
@@ -132,7 +128,7 @@ pub fn browse(b: *const Batch, d: *const an.Dino, p: *const Plan, r: i32, reach:
             const cell: i32 = @intCast(m.index(x, z));
             if (std.mem.findScalar(i32, &p.refused, cell) != null) continue;
             const row = now(b, cell);
-            if (row.dead or row.leaves < 0.25) continue;
+            if (row.stage != .growing or row.leaves < 0.25) continue;
             const dist = an.hyp(g.center(x) - d.x, g.center(z) - d.z);
             const value = 50 * row.leaves - dist + @as(f64, if (kind == 2) 8 else 0);
             if (value <= score) continue;
@@ -202,7 +198,7 @@ pub fn eat(b: *Batch, d: *an.Dino, p: *const Plan, dt: f64) !bool {
     else blk: {
         if (tree(w.food_cell) == 0) return false;
         var row = now(b, w.food_cell);
-        if (row.dead) return false;
+        if (row.stage != .growing) return false;
         const cap: f64 = if (giant) 1750 else 350;
         const got = @min(wanted, row.leaves * cap);
         row.leaves = @max(0, row.leaves - got / cap);

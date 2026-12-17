@@ -266,9 +266,15 @@ pub const Plant = struct {
     fruit: f64 = 1,
     last: f64 = 0,
     strain: f64 = 0,
-    dead: bool = false,
+    stage: enum(u8) { growing, snag, seed, giant_seed } = .growing,
+
+    pub fn seed(self: Plant) bool {
+        return self.stage == .seed or self.stage == .giant_seed;
+    }
     fn valid(self: Plant, clock: f64, limit: usize) bool {
-        return self.cell >= 0 and self.cell < limit and self.leaves >= 0 and self.leaves <= 1 and self.fruit >= 0 and self.fruit <= 1 and
+        if (self.cell < 0 or self.cell >= limit) return false;
+        if ((park.world.get().map.tree[@intCast(self.cell)] == 0) != self.seed()) return false;
+        return self.leaves >= 0 and self.leaves <= 1 and self.fruit >= 0 and self.fruit <= 1 and
             self.last >= 0 and self.last <= clock and self.strain >= 0 and self.strain <= 1;
     }
 };
