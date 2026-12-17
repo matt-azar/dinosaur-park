@@ -29,6 +29,7 @@ pub const Action = union(enum) {
     project: []const u8,
     wildlife: @import("wildlife.zig").Action,
     adviser: @import("advisers.zig").Request,
+    owner: @import("owner.zig").Action,
     marketing: @import("marketing.zig").Request,
     release_hatchling: @import("hatch.zig").Request,
     sell_hatchling: BySpecies,
@@ -57,6 +58,7 @@ pub const Action = union(enum) {
             .expedition, .study, .project => |id| if (!@import("data/research.zig").validId(id)) return error.UnknownResearch,
             .wildlife => |req| try req.validate(),
             .adviser => |req| try req.validate(),
+            .owner => |req| try req.validate(),
             .marketing => |req| try req.validate(),
             .price => |change| try change.validate(),
             .grant => |amount| switch (amount) {
@@ -127,7 +129,7 @@ pub fn apply(s: *Simulation, record: Queue.Record) !void {
             .tree, .giant_tree, .rock, .clear, .raise, .lower, .level, .smooth => {},
             else => return error.ParkRequired,
         },
-        .bulldoze, .grass, .demolish, .relocate, .wildlife, .marker => {},
+        .bulldoze, .grass, .demolish, .relocate, .owner, .wildlife, .marker => {},
         else => return error.ParkRequired,
     };
     const payment = if (s.isReserve()) null else try quote(s, action);
@@ -204,6 +206,9 @@ pub fn apply(s: *Simulation, record: Queue.Record) !void {
         .adviser => |req| {
             event.kind = .adviser;
             event.detail = try @import("advisers.zig").apply(s, req, record.id);
+        },
+        .owner => |req| {
+            try @import("owner.zig").apply(s, req, record.id, &event);
         },
         .marketing => |req| {
             event.kind = .marketing;

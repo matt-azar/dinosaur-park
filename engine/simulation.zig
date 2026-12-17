@@ -77,6 +77,7 @@ pub const Simulation = struct {
     catalog: ?Catalog = null,
     buildings: Buildings = .{},
     advisers: @import("advisers.zig").State = .{},
+    owner: @import("owner.zig").State = .{},
     gates: @import("park_gates.zig").State = .{},
     research: ?@import("research.zig").State = null,
     progress: @import("progress.zig").State = .{},
@@ -152,6 +153,7 @@ pub const Simulation = struct {
         @import("wildlife.zig").prepare(&instance);
         try @import("wildlife.zig").validate(&instance);
         if (input.advisers.len > 0) instance.advisers = try @import("advisers.zig").State.restore(input.advisers, (instance.catalog orelse return error.GeneratedParkRequired).data(), input.tick);
+        instance.owner = try @import("owner.zig").State.restore(input.owner, &instance);
         try instance.gates.restore(alloc, input.gates);
         return instance;
     }
@@ -232,6 +234,7 @@ pub const Simulation = struct {
             if (self.catalog != null) {
                 try @import("weather.zig").advance(self);
                 self.gates.advance();
+                try @import("owner.zig").advance(self);
                 try operations.before(self);
             }
             // The game ticks visitors first, before any of the animal decisions.
@@ -308,6 +311,10 @@ pub const Simulation = struct {
         defer advisers_out.deinit();
         try self.advisers.write(&advisers_out.writer);
         input.advisers = advisers_out.written();
+        var owner_out = std.Io.Writer.Allocating.init(alloc);
+        defer owner_out.deinit();
+        try self.owner.write(&owner_out.writer);
+        input.owner = owner_out.written();
         var gates = std.Io.Writer.Allocating.init(alloc);
         defer gates.deinit();
         try self.gates.write(&gates.writer);
@@ -373,6 +380,7 @@ pub const Simulation = struct {
         hash.update(snapshot.research);
         hash.update(snapshot.progress);
         hash.update(snapshot.advisers);
+        hash.update(snapshot.owner);
         hash.update(snapshot.gates);
         hash.final(&output);
         return output;
