@@ -27,6 +27,20 @@ Keep this ledger on [Dinosaur Park dev](https://github.com/matt-azar/dinosaur-pa
 
 ## Measured
 
+### DP-Zig v2026.12.17+gd853c033 × Geonomos v2026.12.17+g7fd71a98
+
+December 17, 2026 · Codex@dellpc · Linux x86-64 · Zig 0.17.1 · ReleaseSafe
+
+- Preserved shipping reference [DP-Godot v2026.12.17+g0ac406c5](https://github.com/matt-azar/dinosaur-park/tree/shipping/godot) at `0ac406c5bd0d88c787d1358f7cb7009fa8d166b1`. Both editions existed there. See [version labels](../versions.md) and [source ownership](../zig-engine.md#standalone-source-layout).
+- Compared game `d853c0332fab15e27267a1f6f6929d6be8c0495b` and Geonomos `7fd71a989d9c5758fee665644a66f7946366cf73`. Run `tools/engine-experiment/compare-layout.sh "$geo" d853c0332fab15e27267a1f6f6929d6be8c0495b` using the driver added in `4fbb7029`. No production provider changed.
+- The trial substituted random streams, clock pacing, command queue, observation stream, job chunks, row storage, pack I/O and gate motor updates in disposable copies. The gate pair test exercised save and closing. The first trial failed compilation because the game now persists a notification log. The corrected adapter records each game notification before handing the observation to the generic stream. Keep this distinction in any permanent interface.
+- The opening produced the same 1,771 events and checkpoint across uninterrupted and resumed runs. The herd case matched with 1,025 animals and 6,178 events through tick 603. Both used helper threads. Other matching schedules covered attractions, operations, dispatch, rounds and research.
+- The full year matched across restarts through tick 172800. The 8,341 events after opening had SHA-256 `d9915264375091e460b26e98f647cbb97343befe98cc31708e8ba9dc978d459e`. Checkpoint SHA-256 was `669a11b9380e17231a4ca558ef94c7ef9fd2901af6f79952ca100fbeaf89c6e1`. Verification, finance, operations, visitors and wildlife reports matched. The headless trial uses no private staff data or viewer. This pair has no comparative viewer or performance results.
+- Separately, the local simulator and viewer built, 510 game tests passed and the isolated core passed 18 tests in a directory containing only core sources. The installed assets rendered an imported 31-dinosaur park with zero failed models. All 391 preexisting Zig sources other than build.zig matched the pre-move tree after resolving import and embed paths. Paired pre-move and post-move binaries produced byte-identical openings and 900-tick imported park replays under matching inputs. Staff dialogue tables change the saved story bytes if absent. The CLI launcher now supplies PARK_STAFF consistently outside the repository too.
+- `1e91750a` added build labels to developer commands and standalone manifests. Its standalone export verified 4,734 files and reported the same version without Git. `4fbb7029` added the candidate driver and launcher fix.
+
+### Earlier individual systems
+
 2026-12-16 · Codex@dellpc · Linux x86_64 · Zig 0.17.1
 
 | Input | Revision | SHA-256 of RNG source |
@@ -79,4 +93,4 @@ For the additional systems checks use clean checkouts at the two revisions above
 
 ## Left
 
-Before any switch, coordinate with Matt and Geonomos, confirm the exact revision pair and repeat the comparison on current game code. Use standalone replay and viewer checks for further engine work. Check the shipping extension separately if a future change affects its shared code. Keep the existing provider and build wiring in place. The wider item 100 module boundary and license inventory remain open.
+Before any switch, coordinate with Matt and Geonomos, confirm the exact revision pair and repeat the comparison on current game code. Use standalone replay and viewer checks for further engine work. Check the shipping extension separately if a future change affects its shared code. Keep the existing provider and build wiring in place. Item 100 remains open for the remaining mixed game and core components, the full third-party license inventory and a viewer comparison at the current pair. The local queue and image and model loaders already have an independent test root.

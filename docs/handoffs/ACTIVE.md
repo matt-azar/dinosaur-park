@@ -10,4 +10,3 @@ Who is working on what, so two agents never edit the same files at once. Every a
 Line format: `- YYYY-MM-DD · name · item and area · files · handoff`
 
 ## Claimed
-- 2026-12-17 · Codex@dellpc · item-100 versioned standalone layout and Geonomos coordination · engine/, docs/, README.md, CLAUDE.md, tools/standalone/, tools/test/, tools/engine-experiment/, build.zig, src/, .github/workflows/standalone.yml · docs/handoffs/geonomos.md
