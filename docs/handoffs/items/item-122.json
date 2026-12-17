@@ -28,7 +28,8 @@
     "tools/standalone/art/",
     "src/web/renderer.mjs",
     "tools/standalone/web/shaders.py",
-    "src/world/park_gates.zig"
+    "src/world/park_gates.zig",
+    "src/game/simulation/simulation.zig"
   ],
   "risk": "graphics"
 }
