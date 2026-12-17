@@ -82,6 +82,79 @@ fn model(s: *Sim, i: usize) !*skins.Mesh {
     return s.survival.poses.models.get(bio.kind, species.model, bio.airborne);
 }
 
+const Registry = @import("../game/simulation/entities.zig").Registry;
+const geo = @import("rendering/mesh.zig");
+
+fn eyes(e: anytype, height: f64) art.Vec {
+    return .{ @floatCast(e.x), @floatCast(e.y + height), @floatCast(e.z) };
+}
+
+/// Dinosaur._interest prioritizes overhead flight, the owner on foot,
+/// traffic and walkers. Bound guest work even in a full park. Sample the
+/// same cohort throughout a glance, without touching the simulation RNG.
+fn interest(reg: *const Registry, at: art.Vec, player: ?art.Vec, seed: usize) ?art.Vec {
+    var best = player;
+    var limit: f32 = 45 * 45;
+    for (0..reg.slots(.vehicle)) |i| {
+        const e = reg.read(reg.handle(.vehicle, i) orelse continue).?;
+        if (!e.visible) continue;
+        const gap = geo.sub(eyes(e, 0), at);
+        const d = geo.dot(gap, gap);
+        if (e.role == .helicopter and gap[1] > 6 and d < 110 * 110) return eyes(e, 1.6);
+        if (player == null and d < limit and e.vx * e.vx + e.vz * e.vz > 1) {
+            limit = d;
+            best = eyes(e, 1.6);
+        }
+    }
+    if (best != null) return best;
+    const total = reg.slots(.guest);
+    limit = 28 * 28;
+    for (0..@min(total, 96)) |i| {
+        const row = (seed +% i) % total;
+        const e = reg.read(reg.handle(.guest, row) orelse continue).?;
+        if (!e.visible or e.vehicle != null) continue;
+        const gap = geo.sub(eyes(e, 0), at);
+        const d = geo.dot(gap, gap);
+        if (d < limit) {
+            limit = d;
+            best = eyes(e, 1.6);
+        }
+    }
+    return best;
+}
+
+fn focus(s: *const Sim, i: usize, base: art.Vec, near: bool) ?art.Vec {
+    const pop = &s.population.?;
+    const k = pop.herd.kernel;
+    const d = k.dinoRow(i);
+    if (d.has(park.spatial.DEAD | park.spatial.CARRIED)) return null;
+    const action = @import("../game/dinosaurs/behavior.zig").state(d);
+    const p = &s.owner;
+    switch (action) {
+        .hunt, .spar, .fight, .defend, .greet, .follow => {
+            if (action == .hunt and d.target >= 0) {
+                if (k.stockAt(@intFromFloat(d.target))) |animal| return eyes(animal, 1);
+            }
+            if (d.skip >= 0) {
+                if (k.dinoAt(@intFromFloat(d.skip))) |animal| return eyes(animal, 1);
+            }
+            if (action == .hunt and pop.herd.plans[i].wild.pursuit >= 0 and p.exposed()) return eyes(p, 1);
+            return null;
+        },
+        .idle, .watch, .wander, .patrol => {},
+        else => return null,
+    }
+    if (!near) return null;
+    const number: u32 = @intFromFloat(d.number);
+    const period = 4 * @import("../integration/clock.zig").HZ;
+    const window = (s.time.tick + number % period) / period;
+    const seed: u32 = number *% 7919 +% @as(u32, @truncate(window)) *% 31;
+    if (seed % 4 == 0) return null;
+    const gap = geo.sub(eyes(p, 0), base);
+    const player = if (p.mode == .foot and !p.dead and geo.dot(gap, gap) < 28 * 28) eyes(p, 1.6) else null;
+    return interest(&pop.registry, base, player, seed);
+}
+
 pub fn inputs(s: *const Sim, i: usize, base: art.Vec, yaw: f32, elapsed: f64, near: bool) rig.Input {
     const b = &s.population.?.herd;
     const p = &b.plans[i];
@@ -99,6 +172,7 @@ pub fn inputs(s: *const Sim, i: usize, base: art.Vec, yaw: f32, elapsed: f64, ne
         .map = map,
         .afloat = p.wild.water.bank >= 0 and !p.wild.water.wading and base[1] < map.water_level,
         .near = near,
+        .focus = focus(s, i, base, near),
     };
 }
 
@@ -178,4 +252,22 @@ pub fn sample(s: *Sim, i: usize) !struct { mesh: *skins.Mesh, world: Mat } {
     mesh.rig.?.sample(&state, input, skin);
     mesh.pose(skin);
     return .{ .mesh = mesh, .world = bounds.world(base, yaw, @splat(@floatCast(input.size))) };
+}
+
+test "target pose follows an aircraft, owner, moving vehicle then visible visitor" {
+    const t = std.testing;
+    var reg = Registry.init(t.allocator);
+    defer reg.deinit();
+    _ = try reg.create(.guest, .{ .x = 5 });
+    _ = try reg.create(.guest, .{ .x = 3, .visible = false });
+    const truck = try reg.create(.vehicle, .{ .x = 12, .role = .maintenance, .vx = 4 });
+    const heli = try reg.create(.vehicle, .{ .x = 80, .y = 18, .role = .helicopter });
+    const player: art.Vec = .{ 8, 1.6, 0 };
+    try t.expectEqual(@as(f32, 80), interest(&reg, @splat(0), player, 4).?[0]);
+    reg.get(heli).?.y = 0;
+    try t.expectEqual(player, interest(&reg, @splat(0), player, 4).?);
+    try t.expectEqual(@as(f32, 12), interest(&reg, @splat(0), null, 4).?[0]);
+    reg.get(truck).?.vx = 0;
+    try t.expectEqual(@as(f32, 5), interest(&reg, @splat(0), null, 4).?[0]);
+    try t.expectEqual(null, interest(&reg, @splat(100), null, 4));
 }

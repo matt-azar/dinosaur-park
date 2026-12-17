@@ -126,6 +126,42 @@ fn motion(rig: *const Rig, sp: Species, palette: []data.Mat4) !void {
     }
 }
 
+// Turning on the spot used to spin the feet around the pelvis without
+// lifting a sole. Check actual ankles, including young animals and yaw wrap.
+fn pivot(rig: *const Rig, sp: Species, palette: []data.Mat4) !void {
+    for ([_]f64{ 1, -1 }) |direction| {
+        const size = sp.scale * (if (direction > 0) @as(f64, 1) else 0.45);
+        const height = size * rig.hip;
+        var state: dino.State = .{};
+        var input: dino.Input = .{ .dt = dt, .near = true, .size = size, .scale = sp.scale, .walk = sp.walk_speed };
+        var prev: [4]data.Vec = undefined;
+        var high: [4]f64 = @splat(0);
+        var holds: [4]usize = @splat(0);
+        for (0..360) |i| {
+            input.heading = park.map.wrapPi(direction * (2 + 0.7 * dt * @as(f64, @floatFromInt(i))));
+            rig.sample(&state, input, palette);
+            try checkBends(rig, palette, input);
+            if (i < 120) continue;
+            var resting: usize = 0;
+            for (rig.legs, 0..) |leg, k| {
+                const at = point(rig, palette, input, leg.foot);
+                const lift = at[1] - leg.sole * size;
+                high[k] = @max(lift, high[k]);
+                if (lift < 0.002 * height) {
+                    resting += 1;
+                    if (i > 120 and math.length(geo.sub(at, prev[k])) < 0.0001 * height) holds[k] += 1;
+                }
+                prev[k] = at;
+            }
+            try t.expect(resting > 0);
+        }
+        for (0..rig.legs.len) |k| {
+            try t.expect(high[k] > 0.045 * height);
+            try t.expect(holds[k] >= 80);
+        }
+    }
+}
+
 const Report = struct {
     cases: usize = 0,
     horizontal: f64 = 0,
@@ -388,6 +424,48 @@ fn collapse(rig: *const Rig, model: *const data.Model, sp: Species, palette: []d
     }
 }
 
+// Load actual models to verify that the pose kernel receives a moving
+// gaze target, tree browsing and opposing swimming strokes.
+fn attention(rig: *const Rig, sp: Species, palette: []data.Mat4) !void {
+    var row = park.animals.defaultDino();
+    row.walk = sp.walk_speed;
+    row.number = 3;
+    const ai = @import("../../game/dinosaurs/behavior.zig");
+    var plan = @import("../../game/dinosaurs/dinos.zig").Plan{};
+    var input = dino.Input{ .dt = dt, .dino = &row, .plan = &plan, .size = sp.scale, .scale = sp.scale };
+    var state = dino.State{};
+    row.state = @backingInt(ai.State.watch);
+    input.focus = .{ 5, 25, 8 };
+    rig.sample(&state, input, palette);
+    try t.expect(state.clock.head_yaw > 0.5 and state.clock.head_pitch < -0.5);
+    input.focus = .{ -5, 0, 8 };
+    for (0..180) |_| rig.sample(&state, input, palette);
+    try t.expect(state.clock.head_yaw < -0.5 and state.clock.head_pitch > -0.22);
+    input.focus = null;
+    row.state = @backingInt(ai.State.eat);
+    plan.wild.food = .tree;
+    for (0..160) |_| rig.sample(&state, input, palette);
+    try t.expect(state.clock.head_pitch < 0);
+    plan.wild.food = .grass;
+    for (0..160) |_| rig.sample(&state, input, palette);
+    try t.expect(state.clock.head_pitch > 0);
+    row.state = @backingInt(ai.State.swim);
+    input.afloat = true;
+    row.speed = 2.4;
+    const hip = sp.scale * rig.hip;
+    var ahead: [2]f64 = @splat(0);
+    for (0..320) |_| {
+        rig.sample(&state, input, palette);
+        try checkBends(rig, palette, input);
+        const r = point(rig, palette, input, rig.legs[0].foot);
+        const l = point(rig, palette, input, rig.legs[1].foot);
+        ahead[0] = @max(ahead[0], l[2] - r[2]);
+        ahead[1] = @max(ahead[1], r[2] - l[2]);
+    }
+    for (ahead) |gap| try t.expect(gap > 0.21 * hip);
+    try t.expectApproxEqAbs(ahead[0], ahead[1], 0.01 * hip);
+}
+
 fn actions(rig: *const Rig, sp: Species, palette: []data.Mat4) !void {
     var state: dino.State = .{};
     var input: dino.Input = .{ .dt = 1.0 / 60.0, .size = sp.scale, .scale = sp.scale, .walk = sp.walk_speed };
@@ -498,9 +576,11 @@ test "dinosaur rigs keep their footing on level ground and 10 and 35 percent gra
                 try soles(&rig, &model, palette);
         }
         try actions(&rig, sp, palette);
+        try attention(&rig, sp, palette);
         try collapse(&rig, &model, sp, palette);
         try freeStride(&rig, sp, palette);
         try motion(&rig, sp, palette);
+        try pivot(&rig, sp, palette);
         if (std.mem.eql(u8, sp.model, "raptor")) try bank(&rig, &model, palette);
 
         const walk = sp.walk_speed;

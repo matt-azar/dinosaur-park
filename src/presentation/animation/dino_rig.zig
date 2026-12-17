@@ -60,7 +60,9 @@ pub const Input = struct {
     tick: u64 = 0,
     map: ?*const park.map.Map = null,
     near: bool = false,
+    distant: bool = false, // beyond the full pose range (160 m)
     afloat: bool = false,
+    focus: ?Vec = null, // world-space point of interest, never kept across frames
     // For model inspection without a simulation row. Travel is signed m/s.
     speed: f64 = 0,
     walk: f64 = 1,
@@ -86,6 +88,20 @@ pub const Input = struct {
 
     fn floor(self: Input, x: f64, z: f64) f32 {
         return if (self.map) |m| @floatCast(m.roadY(x, z)) else self.position[1];
+    }
+
+    fn gaze(self: Input, head_height: f64) [2]f64 {
+        const aim = self.focus orelse return @splat(0);
+        const dx: f64 = aim[0] - self.position[0];
+        const dz: f64 = aim[2] - self.position[2];
+        const yaw = park.map.wrapPi(std.math.atan2(dx, dz) - self.heading);
+        const flat = @max(2, std.math.hypot(dx, dz));
+        const above = self.position[1] + head_height * self.size * 0.9 - aim[1];
+        // The pose kernel reserves |yaw| < .01 for random scanning.
+        return .{
+            if (@abs(yaw) < 0.01) 0.01 else yaw,
+            if (@abs(yaw) < 1.3) std.math.clamp(std.math.atan2(above, flat) * 0.8, -0.55, 0.4) else 0,
+        };
     }
 
     fn travel(self: Input) f64 {
@@ -476,19 +492,23 @@ pub const Rig = struct {
             }
         }
         const flinch = in.react(&state.clock, dt + settle);
+        const look = in.gaze(self.head_height);
+        const browse = action == .eat and in.plan != null and in.plan.?.wild.food == .tree;
+        const locked = if (in.dino) |d| d.state == @backingInt(Behavior.spar) and d.route_n == 0 else false;
         var p = pose.animate(&state.clock, .{
             .dt = dt + settle,
             .speed_factor = factor,
-            .grazing = if (fishing or action == .eat or action == .drink or action == .feed) 1 else 0,
-            .look_yaw = 0,
+            .grazing = if (fishing or locked or (action == .eat and !browse) or action == .drink or action == .feed) 1 else 0,
+            .look_yaw = look[0],
             .sleeping = if (sleep) 1 else 0,
             .attention = switch (action) {
                 .watch, .stalk => 1,
                 .investigate => 2,
+                .eat => if (browse) 3 else 0,
                 .swim => 4,
                 else => 0,
             },
-            .look_pitch = 0,
+            .look_pitch = look[1],
             .floor_valid = if (floor) 1 else 0,
             .turn_rate = state.turn_rate,
             .limp = if (in.dino) |d| d.lame else 0,
@@ -544,6 +564,27 @@ pub const Rig = struct {
         for (self.legs, 0..) |leg, k| {
             goals[k] = joints[leg.foot].position;
             goals[k][1] += (leg.sole - goals[k][1]) * tuck;
+            if (p.swim) {
+                // A deep power stroke and a tucked recovery. Opposite
+                // feet alternate with the tail wave. Slow to a small
+                // scull at rest and release the bank before paddling.
+                const beat = p.time * 2.7 + tau * leg.offset;
+                const push = @sin(beat);
+                const drive = @min(1, @abs(in.travel()) / 2);
+                const reach = self.hip * (0.05 + 0.14 * drive);
+                // A bind pose can be mid-step (notably the theropod).
+                // Scull about a common centre for each pair.
+                const center = (leg.rest[2] + self.legs[k ^ 1].rest[2]) * 0.5;
+                const target = Vec{
+                    leg.rest[0],
+                    @floatCast(leg.rest[1] + self.hip * 0.20 - reach * 0.55 * push),
+                    @floatCast(center - self.hip * 0.24 + reach * @cos(beat)),
+                };
+                const mix: f32 = @floatCast(p.awake * (1 - state.planted));
+                goals[k] = geo.add(goals[k], geo.mul(geo.sub(target, goals[k]), mix));
+                const foot = &joints[leg.foot];
+                foot.rotation = math.mul(math.pitch(mix * (0.35 + 0.22 * push)), foot.rotation);
+            }
         }
 
         // Fade through the near-range boundary, retaining the terrain
@@ -577,7 +618,11 @@ pub const Rig = struct {
                 var buf: [3]park.map.Shape = undefined;
                 const shapes = park.animals.Animals.bodyOf(d, &buf);
                 for (&want, [_]f64{ p.neck_at, p.tail_at }, 1..) |*v, aim, i| {
-                    const clear = if (in.map) |m|
+                    // As in Dinosaur._drawn_bend, the route already
+                    // supplies safe bends for the distant silhouette.
+                    const clear = if (in.distant and d.fence_seen > 1)
+                        shapes[i].angle
+                    else if (in.map) |m|
                         m.bodyBend(in.position[0], in.position[2], in.heading, shapes, i, aim, park.map.BODY_ALL)
                     else
                         shapes[i].angle;
@@ -713,13 +758,29 @@ pub const Rig = struct {
                 c.release = limit(.{ gap[0], 0, gap[2] }, 0.38 * height);
             }
             var goal = at;
+            var pivot_lift: f32 = 0;
             // Settle onto the widened rest stance. Breathing and shifting
             // weight move the body over the feet while the pads stay put.
             if (p.striding < 1 and !p.swim) {
                 const side: f32 = if (k % 2 == 1) 1 else -1;
                 const offset = @as(f32, @floatCast(self.hip)) * self.profile.gait[1] * side;
-                const planted = geo.local(pos, yaw, geo.mul(.{ leg.rest[0] + offset, 0, leg.rest[2] }, size));
                 const hold: f32 = @floatCast((1 - p.striding) * p.awake);
+                // At zero forward speed the distance clock stands still.
+                // Counter the body's turn through stance, then pick the
+                // foot up and reach into the turn. Equal angular velocity
+                // at both ends of the swing avoids a jerk at touchdown.
+                var twist: f32 = 0;
+                if (@abs(state.turn_rate) > 0.001 and hold > 0) {
+                    const cadence = std.math.clamp(2.2 - 0.3 * height, 1.6, 2.2);
+                    const beat = @mod(p.time * cadence + leg.offset, 1);
+                    const strength = smooth(0.02, 0.5, @abs(state.turn_rate));
+                    const turn = std.math.clamp(state.turn_rate / cadence, -0.6, 0.6);
+                    twist = @floatCast(turn * strength * (0.31 - beat + smooth(0.62, 1, beat)));
+                    const wave = @sin(std.math.pi * @max(0, beat - 0.62) / 0.38);
+                    pivot_lift = @floatCast(height * 0.085 * strength * wave * wave * hold);
+                    rotations[k] = math.mul(math.euler(@splat(0), twist * hold * fade), rotations[k]);
+                }
+                const planted = geo.local(pos, yaw + twist, geo.mul(.{ leg.rest[0] + offset, 0, leg.rest[2] }, size));
                 goal[0] += hold * (planted[0] - goal[0]);
                 goal[2] += hold * (planted[2] - goal[2]);
             }
@@ -776,7 +837,7 @@ pub const Rig = struct {
             }
             const sole = pos[1] + leg.sole * size;
             const lift = @max(0, at[1] + drop * size - sole - leg.clearance * size) * p.striding * (1 - p.striding * contact);
-            goal[1] = @floatCast(sole + rise + lift + extra);
+            goal[1] = @floatCast(sole + rise + lift + pivot_lift + extra);
             goal = geo.add(at, geo.mul(geo.sub(goal, at), @floatCast(fade)));
             goals[k] = geo.local(@splat(0), -yaw, geo.mul(geo.sub(goal, pos), 1 / size));
             // Keep the uphill toes clear through the swing, too.
@@ -866,4 +927,34 @@ test "dinosaur rigs match the catalog and hunter roster" {
         try t.expectEqual(s.diet == .carnivore, profile.hunt[0] > 0);
         try t.expect(profile.gait[0] > 0 and profile.graze > 0);
     }
+}
+
+test "dinosaur rigs keep safe neck and tail bends past the full pose range" {
+    var m: park.map.Map = undefined;
+    m.init();
+    defer m.deinit();
+    var row = park.animals.defaultDino();
+    row.fence_seen = 2;
+    row.trunk_front = 1;
+    row.head_front = 3;
+    row.tail_back = 4;
+    row.neck_bend = -0.35;
+    row.tail_bend = 0.26;
+    var state: State = .{};
+    var input: Input = .{ .map = &m, .dino = &row, .distant = true };
+    var p: pose.Pose = undefined;
+    p.neck_at = 0.24;
+    p.tail_at = -0.17;
+    Rig.bend(&state, input, &p, 1);
+    try std.testing.expectApproxEqAbs(@as(f32, -0.59), state.fence[0], 1e-5);
+    try std.testing.expectApproxEqAbs(@as(f32, 0.43), state.fence[1], 1e-5);
+    row.fence_seen = 1;
+    Rig.bend(&state, input, &p, 0.01);
+    try std.testing.expect(state.fence[0] < -0.4);
+    Rig.bend(&state, input, &p, 1);
+    try std.testing.expectEqual([2]f32{ 0, 0 }, state.fence);
+    input.distant = false;
+    row.fence_seen = 2;
+    Rig.bend(&state, input, &p, 1);
+    try std.testing.expectEqual([2]f32{ 0, 0 }, state.fence);
 }

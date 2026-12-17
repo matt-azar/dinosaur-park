@@ -924,8 +924,10 @@ pub const Library = struct {
         const shared = sim.survival.poses.start(@intFromFloat(d.number));
         if (shared) |initial| a.state = initial;
         const elapsed = if (shared != null) alpha * @import("../integration/clock.zig").TICK else @max(0, self.seconds - a.last);
-        const near = shared != null or (self.view.distance2(base) < 70 * 70 and !(self.view.quality < 1 and diameter < 0.1));
-        const input = @import("wild_pose.zig").inputs(sim, i, base, yaw, elapsed, near);
+        const range2 = self.view.distance2(base);
+        const near = shared != null or (range2 < 70 * 70 and !(self.view.quality < 1 and diameter < 0.1));
+        var input = @import("wild_pose.zig").inputs(sim, i, base, yaw, elapsed, near);
+        input.distant = !near and range2 > 160 * 160;
         var palette: [data.max_bones]Mat = undefined;
         const skin = palette[0..rig.bones.len];
         rig.sample(&a.state, input, skin);
