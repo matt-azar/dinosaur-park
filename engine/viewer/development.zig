@@ -140,7 +140,9 @@ pub fn activate(scene: anytype, action: Action) !void {
         .place => |i| {
             if (i >= data.species.len or s.buildings.waiting[i] == 0) return error.NoHatchlingReady;
             _ = try scene.activate(.{ .select = .{ .kind = .egg, .index = i } });
-            scene.tools.?.release_only = true;
+            // A player in a moving vehicle can be refused the map transition.
+            const tool = if (scene.tools) |*t| t else return;
+            tool.release_only = true;
             ui.message("Choose a clear spot in a fenced exhibit.");
         },
         .sell => |who| {

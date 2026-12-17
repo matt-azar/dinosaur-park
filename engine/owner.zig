@@ -136,7 +136,7 @@ pub const State = struct {
         return p.mode != .map;
     }
     pub fn exposed(p: *const State) bool {
-        return (p.mode == .foot or p.mode == .sitting) and !p.dead;
+        return (p.mode == .foot or p.mode == .sitting) and !p.dead and p.until_morning == 0;
     }
     pub fn eye(p: *const State) f64 {
         if (p.vehicle != null or p.mode == .sitting) return 1.27;
@@ -168,7 +168,11 @@ pub const State = struct {
         const m = &park.world.get().map;
         const edge = @as(f64, @floatFromInt(m.n)) * m.cellSize();
         if (reader.bufferedLen() != 0 or !p.input.valid() or @abs(p.yaw) > 100000 or @abs(p.pitch) > 1.571 or p.entered > s.time.tick or p.hurt > s.time.tick) return error.InvalidOwner;
-        if (p.until_morning != 0 and (p.mode != .room or p.until_morning <= s.time.tick or p.until_morning - s.time.tick > 144000)) return error.InvalidOwner;
+        if (p.until_morning != 0) {
+            const data = if (s.catalog) |*catalog| catalog.data() else return error.InvalidOwner;
+            const day = @import("economy.zig").dayTicks(data);
+            if (p.mode != .foot or p.lot != 0 or p.dead or s.isReserve() or p.until_morning != (s.time.tick / day + 1) * day) return error.InvalidOwner;
+        }
         if (p.mode == .sitting and (s.isReserve() or p.lot != 0 or (!p.dead and s.time.tick - p.entered > needs.sit_ticks))) return error.InvalidOwner;
         if (p.mode == .foot and p.lot != 0 and !@import("vehicle_passenger.zig").validStop(s, &p)) return error.InvalidOwnerLot;
         if (p.mode == .room) {
@@ -342,6 +346,10 @@ pub fn apply(s: *Simulation, act: Action, id: u64, event: *events.Event) !void {
     const p = &s.owner;
     if (s.catalog == null) return error.GeneratedParkRequired;
     if (!p.active() and act != .place and act != .take and act != .board) return error.WalkModeRequired;
+    if (p.until_morning != 0) switch (act) {
+        .use, .view, .move => {},
+        else => return error.WakeFirst,
+    };
     event.kind = .owner;
     event.detail = @tagName(act);
     switch (act) {
@@ -353,6 +361,11 @@ pub fn apply(s: *Simulation, act: Action, id: u64, event: *events.Event) !void {
         .map => {
             if (p.dead) return error.RespawnFirst;
             if (p.vehicle != null) try rides.leave(s);
+            // Return to the park above the same door used to enter the room.
+            if (p.mode == .room and !s.survival.life.asleep and s.story.talk == null) {
+                leaveLot(s);
+                if (!p.active()) return;
+            }
             if (p.mode != .foot and p.mode != .deck and p.mode != .sitting) return error.ExitFirst;
             p.mode = .map;
             p.stop();
@@ -371,6 +384,7 @@ pub fn steer(s: *Simulation, i: Input) !void {
     if (!i.valid()) return error.InvalidOwnerMotion;
     const p = &s.owner;
     if (!p.active() or p.dead) return error.WalkModeRequired;
+    if (p.until_morning != 0) return;
     if ((i.ticks != 0 and (i.forward != 0 or i.side != 0)) or i.jump) {
         if (p.mode == .sitting) p.mode = .foot;
         if (p.mode == .foot) p.lot = 0;
@@ -398,7 +412,10 @@ pub fn advance(s: *Simulation) !void {
         return;
     }
     if (p.until_morning > 0) {
-        if (s.time.tick >= p.until_morning) p.until_morning = 0;
+        if (s.time.tick >= p.until_morning) {
+            p.until_morning = 0;
+            p.energy = 1;
+        }
         p.stop();
         return;
     }

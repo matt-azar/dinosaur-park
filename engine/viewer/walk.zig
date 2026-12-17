@@ -232,7 +232,7 @@ pub fn draw(mesh: *geo.Mesh, models: ?*Library, w: *const Simulation, orbit: Orb
     const p = &w.owner;
     if (p.mode != .room and w.catalog != null and w.progress.mode == .park) try clues(mesh, models, w);
     try @import("animal_tracks.zig").draw(mesh, w);
-    if (p.active() and !p.first and orbit.distance >= 0.64) {
+    if (p.active() and p.until_morning == 0 and !p.first and orbit.distance >= 0.64) {
         var base = point(p.position(w.time.alpha()));
         if (p.vehicle) |h| if (w.population.?.registry.read(h)) |e| {
             const body = @import("residents.zig").dutyPosition(e, w.time.alpha());
@@ -252,6 +252,14 @@ pub fn hint(c: hud.Canvas) !void {
     try c.centered(x, c.height - 95, width, text, 13, if (c.ui.walk_valid) ink else red);
 }
 
+pub fn moveKey(code: u32) bool {
+    const sdl = @import("gpu.zig").sdl;
+    return switch (code) {
+        sdl.SDLK_W, sdl.SDLK_A, sdl.SDLK_S, sdl.SDLK_D, sdl.SDLK_LEFT, sdl.SDLK_RIGHT, sdl.SDLK_UP, sdl.SDLK_DOWN => true,
+        else => false,
+    };
+}
+
 pub fn panel(c: hud.Canvas, w: *Simulation) !void {
     const p = &w.owner;
     try c.plate(10, 10, 342, 48);
@@ -259,15 +267,24 @@ pub fn panel(c: hud.Canvas, w: *Simulation) !void {
     try @import("report.zig").clock(c, w, 86, 21, 256);
     try c.plate(c.width - 174, 10, 164, 48);
     try c.button(c.width - 166, 18, 76, 32, if (p.first) "First" else "Third", .walk_view, p.first);
-    try c.button(c.width - 86, 18, 68, 32, "Map", .walk, false);
+    try c.button(c.width - 86, 18, 68, 32, "Park view", .walk, false);
+    if (c.ui.at_desk) {
+        if (c.ui.panel != .office) {
+            const x = @max(362, c.width * 0.5 - 96);
+            try c.plate(x, 10, 192, 48);
+            try c.button(x + 8, 18, 176, 32, "Back to the computer", .office, true);
+        }
+        return;
+    }
     if (p.vehicle) |h| {
         if (w.survival.outpost.truck) |truck| if (h.eql(truck)) return @import("survival.zig").draw(c, w);
         return vehiclePanel(c, w);
     }
     if (rooms.current(w)) |_| {
         const e = w.buildings.get(p.lot).?;
-        try c.plate(c.width * 0.5 - 155, 10, 310, 42);
-        try c.centered(c.width * 0.5 - 155, 24, 310, e.definition(w.catalog.?.data()).name, 15, ink);
+        const x = @max(362, c.width * 0.5 - 155);
+        try c.plate(x, 10, 310, 42);
+        try c.centered(x, 24, 310, e.definition(w.catalog.?.data()).name, 15, ink);
     }
     // Survival combines the nearby object and the hands action into a
     // single prompt so the key always names the action it will perform.
@@ -285,7 +302,7 @@ pub fn panel(c: hud.Canvas, w: *Simulation) !void {
     if (w.isReserve() and !w.scenario.mission()) return @import("survival.zig").draw(c, w);
     try needs(c, p);
     var help_buf: [240]u8 = undefined;
-    const help = try std.fmt.bufPrint(&help_buf, "{s}{s}{s}{s} move   •   {s} view   •   {s} interact   •   {s} map   •   Hold {s} for pointer", .{ key(c, 'w'), key(c, 'a'), key(c, 's'), key(c, 'd'), key(c, 'v'), key(c, 'f'), key(c, '\t'), key(c, @import("gpu.zig").sdl.SDLK_LALT) });
+    const help = try std.fmt.bufPrint(&help_buf, "{s}{s}{s}{s} move   •   {s} view   •   {s} interact   •   {s} map   •   {s} park view   •   Hold {s} for pointer", .{ key(c, 'w'), key(c, 'a'), key(c, 's'), key(c, 'd'), key(c, 'v'), key(c, 'f'), key(c, 'm'), key(c, '\t'), key(c, @import("gpu.zig").sdl.SDLK_LALT) });
     const width: f32 = @min(c.width - 24, @max(468, @import("font.zig").measure(help, 12, .sans) + 20));
     const x = (c.width - width) * 0.5;
     try c.box(x, c.height - 48, width, 38, 9, ink);
@@ -298,9 +315,9 @@ pub fn panel(c: hud.Canvas, w: *Simulation) !void {
 /// The shipping walk meters all fill in the same direction. Show
 /// health only after an injury so the everyday needs stay in view.
 fn needs(c: hud.Canvas, p: *const owner.State) !void {
-    const label: []const u8 = switch (p.mode) {
+    const label: []const u8 = if (p.until_morning > 0) "Sleeping" else switch (p.mode) {
         .sitting => "Resting",
-        .room => if (p.until_morning > 0) "Sleeping" else "Inside",
+        .room => "Inside",
         .balloon => "In flight",
         .deck => "Viewing deck",
         else => if (p.swimming) "Swimming" else if (p.stance == .prone) "Prone" else if (p.stance == .crouch) "Crouching" else if (p.running) "Running" else "Walking",

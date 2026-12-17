@@ -185,10 +185,20 @@ pub fn navigation(c: Canvas, w: *Simulation, orbit: Orbit, editing: bool) !void 
     _ = try icon(c, x + 44, y + 8, 33, 30, "ui_ruler", "", .ruler, c.ui.measuring);
     _ = try icon(c, x + 80, y + 8, 33, 30, "ui_map", "", .minimap, c.ui.settings.minimap);
     if (try icon(c, x + 116, y + 8, 33, 30, "ui_walk", "", .walk, c.ui.placing_owner)) try tip(c, x, y - 32, "Walk the park");
+    try map(c, w, orbit, editing);
+}
+
+pub fn map(c: Canvas, w: *Simulation, orbit: Orbit, editing: bool) !void {
     if (!c.ui.settings.minimap) return;
     const layer = @import("overlay.zig");
     c.ui.map.layers.following = orbit.follow != null or c.ui.range.tracking != null;
-    const box = layer.bounds(c, editing);
+    var box = layer.bounds(c, editing);
+    if (w.owner.active()) {
+        // Leave room below for the walk meters and the interaction prompt.
+        box.side = @min(box.side, c.height - 270 - box.footer);
+        box.left = c.width - box.side - 26;
+        box.top = c.height - 161 - box.side - box.footer;
+    }
     const width = box.side + 16;
     try c.plate(box.left, box.top, width, width + box.footer);
     try c.ui.map.parkView(c, box.left + 8, box.top + 8, box.side, orbit, w);

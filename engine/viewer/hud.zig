@@ -53,7 +53,7 @@ const print = std.fmt.bufPrint;
 
 pub const Page = enum { game, graphics, settings, sound, controls, sandbox };
 pub const Level = enum { master, effects, ambience, ui, music, speech };
-pub const Panel = enum { none, inventory, journal, notices, advice, marketing, reserve, paleo, engineering, goals, inspection, report, dinosaurs, feedback };
+pub const Panel = enum { none, office, inventory, journal, notices, advice, marketing, reserve, paleo, engineering, goals, inspection, report, dinosaurs, feedback };
 pub const TitleAction = enum { new, starter, showcase, resume_park, settings, credits, next, previous };
 pub const Action = union(enum) {
     title: TitleAction,
@@ -89,6 +89,7 @@ pub const Action = union(enum) {
     home,
     walk,
     walk_view,
+    office,
     survival: @import("survival.zig").Action,
     story: @import("../story.zig").Request,
     challenge: @import("scenario.zig").Action,
@@ -179,6 +180,7 @@ pub const Ui = struct {
     mouse: Point = .{ -1, -1 },
     pressed: ?Action = null,
     panel: Panel = .none,
+    at_desk: bool = false,
     survival: @import("survival.zig").Ui = .{},
     park_control: @import("report.zig").Ui = .{},
     challenge: @import("scenario.zig").Ui = .{},
@@ -218,6 +220,9 @@ pub const Ui = struct {
     unread: usize = 0,
     notice: [128]u8 = undefined,
     notice_len: usize = 0,
+    attendant: ?Text = null,
+    observation: [176]u8 = undefined,
+    observation_len: usize = 0,
     remaining: f32 = 0,
 
     pub fn modal(self: *const Ui, world: *const Simulation) bool {
@@ -225,6 +230,7 @@ pub const Ui = struct {
     }
 
     pub fn message(self: *Ui, text: Text) void {
+        self.attendant = null;
         const n = @min(self.notice.len, text.len);
         @memcpy(self.notice[0..n], text[0..n]);
         self.notice_len = n;
@@ -869,8 +875,17 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
     } else if (world != null and world.?.scenario.mission() and world.?.scenario.status == .running) {
         try @import("mission.zig").draw(c, world.?);
     } else if (world != null and world.?.owner.active()) {
-        try @import("walk.zig").panel(c, world.?);
-        try panels(c, world.?);
+        const w = world.?;
+        if (!w.isReserve() and ui.panel == .none and info.finances == null and info.visitors == null and info.roster == null and w.story.talk == null)
+            try park_hud.map(c, w, orbit, false);
+        try @import("walk.zig").panel(c, w);
+        if (info.finances) |r| {
+            try @import("accounts.zig").draw(c, r, w);
+        } else if (info.visitors) |v| {
+            try @import("guests.zig").draw(c, w, v);
+        } else if (info.roster) |r| {
+            try staff.draw(c, r, w);
+        } else try panels(c, w);
     } else {
         try park_hud.status(c, info, world);
         if (world) |w| if (info.finances == null and info.roster == null and info.visitors == null) try @import("scenario.zig").objective(c, w);
@@ -921,7 +936,14 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
         } else try @import("story.zig").encounter(c, w);
     };
     if (ui.welcome) if (world) |w| try @import("welcome.zig").draw(c, w);
-    if (ui.remaining > 0) {
+    if (ui.remaining > 0 and ui.attendant != null and ui.panel == .none and ui.menu == null) {
+        const message_width = 654;
+        const x = (c.width - message_width) / 2;
+        try c.plate(x, 68, message_width, if (ui.observation_len != 0) 84 else 61);
+        try c.title(x + 15, 78, ui.attendant.?, 15, teal);
+        try c.text(x + 15, 103, ui.notice[0..ui.notice_len], 12, ink);
+        if (ui.observation_len != 0) try c.text(x + 15, 126, ui.observation[0..ui.observation_len], 11, teal);
+    } else if (ui.remaining > 0 and ui.attendant == null) {
         const y = if (ui.menu != null) c.height - 39 else if (ui.panel != .none) c.height - 101 else if (world != null and world.?.story.moby.active()) @as(f32, 157) else 85;
         const x = if (ui.panel != .none and c.width > 1050) c.width - 417 else (c.width - 400) * 0.5;
         try c.box(x, y, 400, 34, 8, teal);
@@ -947,6 +969,7 @@ test "overlapping panels own pointer events, preserving press identity" {
 fn panels(c: Canvas, w: *Simulation) !void {
     switch (c.ui.panel) {
         .none, .inventory => {},
+        .office => try @import("office.zig").draw(c, w),
         .reserve => try @import("reserve.zig").draw(c.besideDock(), w),
         .dinosaurs => try @import("hatchery.zig").draw(c.besideDock(), w),
         .feedback => try @import("report.zig").feedback(c, w),

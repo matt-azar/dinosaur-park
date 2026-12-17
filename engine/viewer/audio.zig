@@ -341,6 +341,20 @@ pub const Audio = struct {
         _ = ctx.play(.conversation, index.exact(voice, id) orelse return, where, null);
     }
 
+    /// Non-story employees have recorded greetings. Use a turn per counter
+    /// and post, just as we do for staff on the paths. The extra fact is text only.
+    pub fn greeting(self: Audio, who: @import("../rooms.zig").Attendant) ?Text {
+        const ctx = self.ctx orelse return null;
+        const index = if (ctx.index) |*i| i else return null;
+        const turn = ctx.turn(.{ .kind = .staff, .index = 0x100000 + who.slot, .generation = who.lot }, who.lot);
+        const number = @as(u64, who.lot) + who.slot;
+        var key: [64]u8 = undefined;
+        const id = std.fmt.bufPrint(&key, "desk_{s}", .{who.role}) catch return null;
+        const line = index.pick(if (number % 2 == 0) "m2" else "f1", id, turn + number % 5) orelse return null;
+        _ = ctx.play(.conversation, line, who.pos, null);
+        return line.text;
+    }
+
     /// The words are available even when the device is muted or absent.
     /// Copy the returned subtitle before requesting the next reply.
     pub fn reply(self: Audio, s: *Simulation, h: Handle, detail: Text) ?Text {

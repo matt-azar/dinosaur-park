@@ -489,7 +489,12 @@ pub fn inspect(s: *const Sim, out: *std.Io.Writer) !void {
 pub fn fact(s: *const Sim, buf: []u8) !Text {
     const talk = s.story.talk orelse return "";
     const role = (dialog.get(talk.person) orelse return "").role;
-    const lot = s.buildings.get(talk.lot) orelse return "";
+    return factAt(s, talk.lot, role, buf);
+}
+
+/// Unassigned counters share the same live observations as story characters.
+pub fn factAt(s: *const Sim, id: u32, role: Text, buf: []u8) !Text {
+    const lot = s.buildings.get(id) orelse return "";
     const data = s.catalog.?.data();
     const prices = &s.economy.?.prices;
     const print = std.fmt.bufPrint;

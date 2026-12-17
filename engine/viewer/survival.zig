@@ -614,7 +614,7 @@ pub fn draw(c: Canvas, s: *Sim) !void {
     const l = &s.survival.life;
     try status(c, s);
     if (s.owner.mode != .room) try direction(c, s);
-    if (c.ui.panel != .inventory) try map(c, s);
+    if (c.ui.settings.minimap and c.ui.panel != .inventory) try map(c, s);
     if (s.owner.dead) {
         const box = (c.width - 392) / 2;
         const y = c.height * 0.5 - 74;

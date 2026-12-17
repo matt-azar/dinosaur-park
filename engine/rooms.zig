@@ -111,6 +111,46 @@ pub fn move(s: *Sim, dx: f64, dz: f64) void {
     if (f.passable(p.x, p.z + dz)) p.z += dz;
 }
 
+// Both dining staff in the resort speak and serve as restaurant staff.
+fn hotelDining(layout: *const Layout, slot: usize) bool {
+    return slot != 0 and eq(u8, layout.key, "lobby");
+}
+
+pub const Attendant = struct {
+    lot: u32,
+    slot: u32,
+    role: Text,
+    title: Text,
+    pos: [3]f32,
+};
+
+/// Owner events identify indoor posts by their index and outdoor counters
+/// by the lot ID. Neither kind needs an invented staff member in the registry.
+pub fn attendant(s: *const Sim, event: @import("events.zig").Event) ?Attendant {
+    const index = std.math.cast(u32, event.value) orelse return null;
+    if (current(s)) |f| {
+        if (index >= f.layout.posts.len) return null;
+        const post = f.layout.posts[index];
+        return .{
+            .lot = s.owner.lot,
+            .slot = index,
+            .role = if (hotelDining(f.layout, index)) "restaurant" else f.layout.key,
+            .title = post.title,
+            .pos = .{ @floatCast(f.origin[0] + post.x), @floatCast(f.origin[1] + 1.5), @floatCast(f.origin[2] + post.z) },
+        };
+    }
+    const entry = s.buildings.get(index) orelse return null;
+    const def = entry.definition(s.catalog.?.data());
+    const at = @import("decks.zig").Frame.init(s, entry).origin;
+    return .{
+        .lot = entry.id,
+        .slot = 0,
+        .role = if (def.serves == .thirst) "drinks" else "food",
+        .title = def.name,
+        .pos = .{ @floatCast(at[0]), @floatCast(at[1] + 1.5), @floatCast(at[2]) },
+    };
+}
+
 pub fn use(s: *Sim, id: u64, event: *@import("events.zig").Event) !void {
     const f = current(s) orelse return error.NoInterior;
     const nearby = f.target(s) orelse return error.MoveCloser;
@@ -119,12 +159,16 @@ pub fn use(s: *Sim, id: u64, event: *@import("events.zig").Event) !void {
     switch (nearby.use) {
         .leave => owner.leaveLot(s),
         .speak => {
-            const main = nearby.post == 0;
+            const slot = nearby.post.?;
+            const main = slot == 0;
             if (main and @import("story.zig").speaker(s, p.lot) != null) {
                 event.detail = try @import("story.zig").apply(s, .{ .talk = p.lot }, id);
                 event.kind = .story;
-            } else event.detail = "welcome";
-            const host = eq(u8, nearby.label, "Restaurant host");
+            } else {
+                event.detail = "welcome";
+                event.value = @intCast(slot);
+            }
+            const host = hotelDining(f.layout, slot);
             needs.serve(s, p.lot, main, host);
             if (host) event.detail = "meal";
             p.talks += 1;
@@ -135,12 +179,28 @@ pub fn use(s: *Sim, id: u64, event: *@import("events.zig").Event) !void {
             p.stop();
         },
         .sleep => {
-            p.energy = 1;
-            p.stop();
-            p.until_morning = (s.time.tick / @import("economy.zig").dayTicks(s.catalog.?.data()) + 1) * @import("economy.zig").dayTicks(s.catalog.?.data());
+            // Leave the lobby through its entrance. The room is no longer
+            // active while the owner rests safely out of sight until dawn.
+            owner.leaveLot(s);
+            if (!p.active()) return;
+            const day = @import("economy.zig").dayTicks(s.catalog.?.data());
+            p.until_morning = (s.time.tick / day + 1) * day;
+            if (s.time.paused) try s.time.setSpeed(1);
         },
         .bladder => needs.refresh(p, .bladder),
-        .locker, .computer, .advice, .journal, .awards => p.stop(),
+        .computer => {
+            // The interaction marker is the chair, on the right of the desk.
+            for (f.layout.uses) |seat| if (eq(u8, seat.action, "computer")) {
+                p.x = f.origin[0] + seat.x;
+                p.z = f.origin[2] + seat.z;
+                p.yaw = 1.5 * std.math.pi;
+                p.pitch = if (p.first) -0.5 else -0.18;
+                p.sync();
+                break;
+            };
+            p.stop();
+        },
+        .locker, .advice, .journal, .awards => p.stop(),
     }
 }
 

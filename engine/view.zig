@@ -242,6 +242,7 @@ const Scene = struct {
                 try self.backToMenu();
             } else {
                 ui.show_awards = false;
+                if (ui.at_desk) self.office();
             },
             .next, .previous => ui.challenge.shift(a == .next),
             .design => |act| try ui.challenge.design(self.profile, self.io, act),
@@ -947,6 +948,25 @@ const Scene = struct {
         } else if (ui.panel != .none) ui.panel = .none else self.orbit.follow = null;
     }
 
+    fn managementOpen(self: *const Scene) bool {
+        return self.ui.panel != .none or self.finances != null or self.inspector != null or self.roster != null or self.ui.show_awards;
+    }
+
+    fn office(self: *Scene) void {
+        self.overviewMode();
+        self.ui.at_desk = true;
+        self.ui.panel = .office;
+        self.ui.scroll = 0;
+        self.overlay = true;
+    }
+
+    fn leaveDesk(self: *Scene) void {
+        self.ui.at_desk = false;
+        self.ui.show_awards = false;
+        self.ui.used = 0;
+        self.overviewMode();
+    }
+
     fn overviewMode(self: *Scene) void {
         self.ui.placing_owner = false;
         self.ui.relocating = null;
@@ -955,6 +975,22 @@ const Scene = struct {
         while (self.finances != null or self.inspector != null or self.roster != null or self.editor.active or self.ui.panel != .none) self.dismiss();
         self.orbit.follow = null;
         self.cursor = null;
+    }
+
+    fn greet(self: *Scene, event: @import("events.zig").Event) void {
+        const w = self.world;
+        const who = @import("rooms.zig").attendant(w, event) orelse return;
+        const ui = &self.ui;
+        ui.message(self.audio.greeting(who) orelse "Welcome!");
+        ui.attendant = who.title;
+        ui.remaining = 6;
+        ui.observation_len = 0;
+        if (w.owner.mode == .room and who.slot == 0) {
+            var buf: [176]u8 = undefined;
+            const fact = @import("story.zig").factAt(w, who.lot, who.role, &buf) catch return;
+            ui.observation_len = @min(fact.len, ui.observation.len);
+            @memcpy(ui.observation[0..ui.observation_len], fact[0..ui.observation_len]);
+        }
     }
 
     fn issueOwner(self: *Scene, act: owner.Action) bool {
@@ -975,6 +1011,7 @@ const Scene = struct {
                 error.VehicleUnavailable => "Wait for a vehicle to return to its post.",
                 error.NoWorkHere => "Move closer to the job or stop first.",
                 error.ExitFirst => "Step outside or leave the vehicle first.",
+                error.WakeFirst => "Wake up before leaving the hotel.",
                 error.RespawnFirst => "Recover before returning to the map.",
                 else => @errorName(err),
             });
@@ -998,7 +1035,23 @@ const Scene = struct {
                         } else if (eq(u8, e.detail, "journal")) {
                             self.ui.panel = .journal;
                             w.submit(.{ .story = .read }) catch {};
-                        } else if (eq(u8, e.detail, "computer")) self.ui.panel = .report else if (eq(u8, e.detail, "awards")) self.levelList(.achievements) else if (eq(u8, e.detail, "rest")) self.ui.message("A comfortable seat. That's better.") else if (eq(u8, e.detail, "closed")) self.ui.message("Closed for repairs.") else if (eq(u8, e.detail, "shelter")) self.ui.message("Dry in here, at least.") else if (eq(u8, e.detail, "meal")) self.ui.message("That hit the spot.") else if (eq(u8, e.detail, "drink")) self.ui.message("Nice and cold.") else if (eq(u8, e.detail, "food")) self.ui.message("Fresh off the grill.") else if (eq(u8, e.detail, "bladder")) self.ui.message("Feeling comfortable again.") else if (eq(u8, e.detail, "welcome")) self.ui.message("Welcome! Enjoy your visit.");
+                        } else if (eq(u8, e.detail, "computer")) {
+                            self.office();
+                        } else if (eq(u8, e.detail, "awards")) {
+                            self.levelList(.achievements);
+                        } else if (eq(u8, e.detail, "rest")) {
+                            self.ui.message("A comfortable seat. That's better.");
+                        } else if (eq(u8, e.detail, "closed")) {
+                            self.ui.message("Closed for repairs.");
+                        } else if (eq(u8, e.detail, "shelter")) {
+                            self.ui.message("Dry in here, at least.");
+                        } else if (eq(u8, e.detail, "bladder")) {
+                            self.ui.message("Feeling comfortable again.");
+                        } else if (eq(u8, e.detail, "sleep")) {
+                            self.ui.message("Up to the room, and straight to sleep.");
+                        } else if (eq(u8, e.detail, "welcome") or eq(u8, e.detail, "meal") or eq(u8, e.detail, "drink") or eq(u8, e.detail, "food")) {
+                            self.greet(e);
+                        }
                     }
                 }
             },
@@ -1014,7 +1067,7 @@ const Scene = struct {
                 self.persist();
             },
             .map => {
-                self.ui.used = 0;
+                self.leaveDesk();
                 self.walk.orient(w, &self.orbit);
             },
             else => {},
@@ -1041,6 +1094,23 @@ const Scene = struct {
 
     fn ownerKey(self: *Scene, code: u32) !bool {
         if ((code == sdl.SDLK_LCTRL or code == sdl.SDLK_RCTRL) and self.ui.survival.aiming) return true;
+        const ui = &self.ui;
+        if (ui.at_desk and walking.moveKey(code)) {
+            self.leaveDesk();
+            return true;
+        }
+        if (code == sdl.SDLK_M and !self.world.scenario.mission()) return self.activate(.minimap);
+        if (!self.world.isReserve()) {
+            if (code >= sdl.SDLK_1 and code <= sdl.SDLK_3)
+                return self.key(if (code == sdl.SDLK_3) sdl.SDLK_4 else code);
+            if (self.finances != null or self.inspector != null or self.roster != null) {
+                if (code == sdl.SDLK_ESCAPE) return self.activate(.close);
+                if (code == sdl.SDLK_SPACE or code == sdl.SDLK_PERIOD) return true;
+                return self.activate(.{ .key = code });
+            }
+            if (code == sdl.SDLK_N) return self.activate(.advice);
+            if (code == sdl.SDLK_TAB) return self.activate(.walk);
+        }
         if (code == sdl.SDLK_F and self.ui.panel == .none and self.world.owner.mode == .room and !self.world.survival.life.asleep and self.world.story.talk == null) {
             _ = self.issueOwner(.use);
             return true;
@@ -1053,20 +1123,10 @@ const Scene = struct {
             return true;
         }
         if (self.ui.panel != .none) {
-            if (code == sdl.SDLK_ESCAPE) self.ui.panel = .none;
+            if (code == sdl.SDLK_ESCAPE) return self.activate(.close);
             return true;
         }
         const p = &self.world.owner;
-        if (self.world.story.talk != null) {
-            if (code == sdl.SDLK_ESCAPE or code == sdl.SDLK_F) return self.activate(.{ .story = .leave });
-            if (code >= '1' and code <= '9') {
-                const choices = @import("story.zig").choices(self.world);
-                const i = code - '1';
-                if (i == choices.len) return self.activate(.{ .story = .leave });
-                if (i < choices.len) return self.activate(.{ .story = .{ .reply = choices.rows[i] } });
-            }
-            return true;
-        }
         switch (code) {
             sdl.SDLK_ESCAPE => return self.activate(.menu),
             sdl.SDLK_F1 => self.overlay = !self.overlay,
@@ -1090,7 +1150,7 @@ const Scene = struct {
     }
 
     fn freePointer(self: *Scene) bool {
-        return self.ui.at_title or !self.active or self.ui.show_awards or self.ui.modal(self.world) or (!self.world.owner.active() and !self.world.scenario.playingAnimal()) or self.world.story.talk != null or self.world.owner.dead or self.ui.panel != .none or self.world.survival.life.asleep or self.ui.menu != null or self.held(sdl.SDLK_LALT) or self.held(sdl.SDLK_RALT);
+        return self.ui.at_title or !self.active or self.ui.modal(self.world) or (!self.world.owner.active() and !self.world.scenario.playingAnimal()) or self.world.story.talk != null or self.world.owner.dead or self.managementOpen() or self.world.survival.life.asleep or self.ui.menu != null or self.held(sdl.SDLK_LALT) or self.held(sdl.SDLK_RALT);
     }
 
     fn pressedWalk(self: *Scene, button: u8, mod: u32) bool {
@@ -1127,6 +1187,15 @@ const Scene = struct {
             },
             else => {},
         };
+        // The desk links to the same management windows as the park
+        // dock. Explicit map actions leave through the door.
+        defer if (ui.at_desk and !self.managementOpen()) {
+            ui.at_desk = false;
+        };
+        if (!ui.at_title and self.active and w.owner.active()) switch (a) {
+            .take_vehicle, .animal, .animals, .select, .advice_action, .build, .hatch, .terrain, .home => if (!self.issueOwner(.map)) return true,
+            else => {},
+        };
         switch (a) {
             .close, .to_title => self.audio.ui(.close),
             .report, .advice, .marketing, .paleo, .engineering, .goals, .journal, .notices, .feedback, .dinosaurs, .menu, .page => self.audio.ui(.open),
@@ -1152,6 +1221,7 @@ const Scene = struct {
                 }
             },
             .walk_view => _ = self.issueOwner(.view),
+            .office => if (ui.at_desk) self.office(),
             .survival => |r| self.campCommand(camp_ui.click(ui, w, r) catch |err| {
                 ui.message(camp_ui.problem(err));
                 return true;
@@ -1183,6 +1253,7 @@ const Scene = struct {
             },
             .story_ui => |r| {
                 if (try @import("viewer/story.zig").click(ui, w, r)) |at| {
+                    if (w.owner.active() and !self.issueOwner(.map)) return true;
                     self.overviewMode();
                     self.orbit.target = .{ @floatCast(at[0]), @floatCast(park.world.get().map.groundY(at[0], at[1]) + 1.4), @floatCast(at[1]) };
                     self.orbit.distance = 38;
@@ -1634,6 +1705,7 @@ const Scene = struct {
                 ui.scroll = 0;
             },
             .go => |pos| {
+                if (w.owner.active() and !self.issueOwner(.map)) return;
                 self.overviewMode();
                 self.orbit.target = .{ @floatCast(pos[0]), @floatCast(@import("park").world.get().map.groundY(pos[0], pos[1]) + 1.4), @floatCast(pos[1]) };
                 self.orbit.distance = 34;
@@ -1678,6 +1750,10 @@ const Scene = struct {
             return true;
         }
         if (ui.show_awards or (ui.at_title and self.lobby.page == .challenge)) {
+            if (ui.at_desk and walking.moveKey(ui.settings.canonical(physical))) {
+                self.leaveDesk();
+                return true;
+            }
             if (ui.at_title and ui.challenge.editKey(physical)) return true;
             switch (physical) {
                 sdl.SDLK_ESCAPE => return self.challengeAction(.back),
@@ -1727,8 +1803,17 @@ const Scene = struct {
             }
             return true;
         }
-        if (self.world.story.talk != null and ui.menu == null) return self.ownerKey(physical);
         const code = ui.settings.canonical(physical);
+        // Dialogue numbers are literal, but the interaction key can be rebound.
+        if (self.world.story.talk != null and ui.menu == null) {
+            if (physical >= '1' and physical <= '9') {
+                const choices = @import("story.zig").choices(self.world);
+                const i = physical - '1';
+                if (i == choices.len) return self.activate(.{ .story = .leave });
+                if (i < choices.len) return self.activate(.{ .story = .{ .reply = choices.rows[i] } });
+            } else if (code == sdl.SDLK_ESCAPE or code == sdl.SDLK_F) return self.activate(.{ .story = .leave });
+            return true;
+        }
         const st = &self.world.scenario;
         if (ui.welcome) {
             switch (physical) {
@@ -2019,6 +2104,7 @@ const Scene = struct {
             }
             if (button != sdl.SDL_BUTTON_LEFT) return true;
             if (hit.action == .jump) {
+                if (self.world.owner.active() and !self.issueOwner(.map)) return true;
                 const r = hit.rect;
                 const target = &self.orbit.target;
                 self.orbit.follow = null;
@@ -2394,9 +2480,14 @@ const Scene = struct {
                 const day = if (self.world.isReserve()) @import("reserve.zig").dayTicks(self.world) else if (self.world.catalog) |*cat| @import("economy.zig").dayTicks(cat.data()) else 7200;
                 const before = self.world.time.tick;
                 if (self.world.owner.until_morning > before and !self.world.time.paused) {
-                    // Keep feeding the usual economy and actor ticks while
-                    // resting. Stop exactly at dawn and keep the UI responsive.
-                    for (0..@min(32, self.world.owner.until_morning - before)) |_| try self.world.step();
+                    // Hotel sleep borrows 4x speed. Keep the selected speed
+                    // for waking, and never step past dawn while asleep.
+                    const speed = self.world.time.speed;
+                    defer self.world.time.speed = speed;
+                    self.world.time.speed = 4;
+                    const due = try self.world.time.frame(elapsed);
+                    for (0..@min(due, self.world.owner.until_morning - before)) |_| try self.world.step();
+                    if (self.world.owner.until_morning == 0) self.ui.message("Slept well. Good morning!");
                 } else try self.world.frame(if (mode == .window_test) sim.frameDuration(frames, 30) else elapsed);
                 if (mode == .interactive and self.ui.settings.autosave and before / day != self.world.time.tick / day) files.save(self, .auto, null, "") catch |err| files.report(self, err);
             }

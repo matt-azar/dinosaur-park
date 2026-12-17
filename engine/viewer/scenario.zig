@@ -161,7 +161,7 @@ pub fn browse(c: Canvas) !void {
             }
         },
     }
-    try c.button(x + 14, y + 501, 139, 32, "Back", .{ .challenge = .back }, true);
+    try c.button(x + 14, y + 501, 139, 32, if (c.ui.at_desk) "Back to the computer" else "Back", .{ .challenge = .back }, true);
     if (u.offset > 0) try c.button(x + width - 229, y + 501, 101, 32, "Previous", .{ .challenge = .previous }, false);
     if (u.offset < u.last()) try c.button(x + width - 119, y + 501, 105, 32, "Next", .{ .challenge = .next }, false);
 }
