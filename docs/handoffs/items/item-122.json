@@ -41,7 +41,9 @@
     "src/saves/slot_test.zig",
     "src/ui/management/filing.zig",
     "src/ui/management/menu_frame.zig",
-    "src/ui/management/menu.zig"
+    "src/ui/management/menu.zig",
+    "src/ui/management/browser.zig",
+    "src/ui/management/title.zig"
   ],
   "risk": "graphics"
 }
