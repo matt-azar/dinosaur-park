@@ -311,6 +311,11 @@ State: claimed 2026-12-17 · Codex@dellpc
 
 Matt requested the remaining standalone milestones on December 17. Replace GDScript as the source of the standalone catalog, generate a native playable showcase with the Zig simulation, and provide a clean build including assets, notices and checks. Prove independence from a fresh checkout. Keep shipping inputs and Geonomos boundaries intact. Record in engine-independent.md.
 
+### item-108 · office pinball on the HQ computer
+State: claimed 2026-12-17 · Codex@dellpc
+
+Matt asked to add pinball to the early-2000s office computer. Add an original table with familiar flippers, bumpers, missions, scoring and keyboard play alongside Solitaire, inside the monitor. Keep the desktop plain and use the existing park controls and profile.
+
 ### item-96 · engine: import existing player parks
 State: waiting on a separate decision to pursue optional legacy conversion (no release dependency, see [roadmap](../standalone-roadmap.md))
 
