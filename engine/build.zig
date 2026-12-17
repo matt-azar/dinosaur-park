@@ -3,6 +3,15 @@ const std = @import("std");
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
+    // Compile the core as its own module. Relative imports cannot leave
+    // this directory, and no host or game dependencies are provided.
+    const core = b.createModule(.{
+        .root_source_file = b.path("src/core/root.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    const core_tests = b.addRunArtifact(b.addTest(.{ .root_module = core }));
+    b.step("test-core", "Test the local core in isolation").dependOn(&core_tests.step);
     const park = b.createModule(.{
         .root_source_file = b.path("../native/src/standalone.zig"),
         .target = target,
@@ -20,6 +29,7 @@ pub fn build(b: *std.Build) void {
     run.addPassthruArgs();
     b.step("run", "Run a captured park").dependOn(&run.step);
     const tests = b.step("test", "Test the standalone world and its kernels");
+    tests.dependOn(&core_tests.step);
     // Exercise UI input with the portable key and event code. No SDL
     // headers or graphics driver are required to run these tests.
     const unit = b.createModule(.{

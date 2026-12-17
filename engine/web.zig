@@ -4,10 +4,10 @@ const std = @import("std");
 const edition = @import("web/edition.zig");
 const sdl = @import("sdl");
 const Scene = @import("view.zig").Scene;
-const Session = @import("viewer/session.zig").Session;
-const title = @import("viewer/title.zig");
-const files = @import("viewer/filing.zig");
-const models = @import("viewer/models.zig");
+const Session = @import("src/presentation/platform/session.zig").Session;
+const title = @import("src/ui/management/title.zig");
+const files = @import("src/ui/management/filing.zig");
+const models = @import("src/presentation/models.zig");
 const gpu = @import("web/gpu.zig");
 const alloc = std.heap.wasm_allocator;
 const directory = std.Io.Dir{ .handle = 4 };
@@ -17,7 +17,7 @@ var renderer: gpu.Renderer = .{};
 var last: f64 = 0;
 var sample: f64 = 0;
 var frames: u32 = 0;
-var text: [@import("viewer/designs_data.zig").raw_limit]u8 = undefined;
+var text: [@import("src/ui/management/designs_data.zig").raw_limit]u8 = undefined;
 extern "browser" fn problem(ptr: [*]const u8, len: usize) void;
 fn fail(err: anyerror) bool {
     const name = @errorName(err);
@@ -33,10 +33,10 @@ fn initialize(width: u32, height: u32, starter: bool, showcase: bool) !void {
     const io = std.Io.Threaded.global_single_threaded.io();
     var staff = try std.Io.Dir.cwd().openDir(io, "assets/staff", .{});
     defer staff.close(io);
-    try @import("story.zig").load(alloc, io, staff);
+    try @import("src/game/missions/story.zig").load(alloc, io, staff);
     var advice = try std.Io.Dir.cwd().openDir(io, "assets/dave", .{});
     defer advice.close(io);
-    try @import("advisers.zig").load(alloc, io, advice);
+    try @import("src/game/advisers/advisers.zig").load(alloc, io, advice);
     scene = .{
         .world = &session.world,
         .session = &session,
@@ -45,7 +45,7 @@ fn initialize(width: u32, height: u32, starter: bool, showcase: bool) !void {
         .profile = directory,
         .width = width,
         .height = height,
-        .mesh = @import("viewer/mesh.zig").Mesh.init(alloc),
+        .mesh = @import("src/presentation/rendering/mesh.zig").Mesh.init(alloc),
         .orbit = .{ .target = @splat(0), .distance = 12, .extent = 32 },
         .renderer = &renderer,
     };
@@ -53,14 +53,14 @@ fn initialize(width: u32, height: u32, starter: bool, showcase: bool) !void {
     scene.ui.at_title = true;
     if (starter) scene.lobby.starter = "starter.save";
     if (showcase) scene.lobby.showcase = "showcase.save";
-    scene.ui.settings = @import("viewer/preferences.zig").Preferences.load(io, directory) catch .{};
+    scene.ui.settings = @import("src/ui/management/preferences.zig").Preferences.load(io, directory) catch .{};
     scene.ui.settings.island_size = edition.selected(scene.ui.settings.island_size);
     // Keep conversations and guest replies while omitting voice audio.
     scene.ui.settings.audio.vol_speech = 0;
     scene.ui.settings.audio.manager_voice = false;
     scene.ui.settings.audio.guest_remarks = false;
     scene.records_active = true;
-    scene.ui.awards = @import("achievements.zig").State.load(alloc, io, directory) catch blk: {
+    scene.ui.awards = @import("src/game/progression/achievements.zig").State.load(alloc, io, directory) catch blk: {
         scene.records_active = false;
         scene.ui.message("Achievement file unavailable. Records are read only.");
         break :blk .{};

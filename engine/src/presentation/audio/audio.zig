@@ -1,0 +1,376 @@
+//! Public viewer bridge. No device, file or worker exists until the
+//! interactive host calls init. The callback never touches a Simulation.
+const std = @import("std");
+const sound = @import("sound.zig");
+const speech = @import("../../game/advisers/speech.zig");
+const files = @import("library.zig");
+const scene = @import("scene.zig");
+const mix = @import("mixer.zig");
+const sdl = if (@import("builtin").cpu.arch.isWasm()) @import("../../../web/audio.zig") else @import("../platform/audio_device.zig");
+const events = @import("../../game/simulation/events.zig");
+const tips = @import("../../game/advisers/advisers.zig");
+const notices = @import("../../game/simulation/park_log.zig");
+const Simulation = @import("../../game/simulation/simulation.zig").Simulation;
+const Handle = @import("../../game/simulation/entities.zig").Handle;
+const Text = []const u8;
+const Allocator = std.mem.Allocator;
+
+const Recent = struct { base: Text, day: u64 };
+const Conversation = struct { generation: u32, number: u32, turn: u32 = 0 };
+const Context = struct {
+    decoder: files.Decoder,
+    index: ?speech.Index = null,
+    device: sdl.Device = undefined,
+    active: bool = false,
+    bank: files.Bank = .{},
+    observer: scene.Observer = .{},
+    queue: mix.Queue = .{},
+    settings: sound.Settings = .{},
+    previous: u64 = 0,
+    speech_buffers: [3]files.Clip = @splat(.{}),
+    speakers: [3]?Handle = @splat(null),
+    advice_queue: [2]speech.Phrase = undefined,
+    advice_count: usize = 0,
+    last: [64]?Recent = @splat(null),
+    index_last: usize = 0,
+    next_advice: f64 = 0,
+    next_remark: f32 = 3,
+    turns: std.AutoHashMapUnmanaged(u64, Conversation) = .empty,
+    subtitle: [128]u8 = undefined,
+    next_message: [4]f64 = @splat(0),
+    hello: [2]bool = @splat(false),
+    reviewed: ?u64 = null,
+    important: [2][7]u64 = @splat(@splat(0)),
+    missing: usize = 0,
+
+    fn create(a: Allocator, io: std.Io, root: Text, play_sound: bool) !*Context {
+        const self = try a.create(Context);
+        errdefer a.destroy(self);
+        self.* = .{ .decoder = if (play_sound) try files.Decoder.init(a, io, root) else try files.Decoder.textOnly(a, io, root) };
+        self.index = speech.Index.init(&self.decoder) catch null;
+        if (!play_sound) return self;
+        const count = self.bank.load(&self.decoder);
+        self.missing = self.bank.cues.len - count;
+        if (count == 0 and self.index == null) return self;
+        self.device.open(&self.bank) catch return self;
+        self.active = true;
+        return self;
+    }
+
+    fn destroy(self: *Context) void {
+        if (self.active) self.device.close();
+        const a = self.decoder.allocator;
+        if (self.index) |*index| index.deinit();
+        self.turns.deinit(a);
+        for (self.speech_buffers) |clip| clip.free(a);
+        self.bank.deinit(a);
+        self.decoder.deinit();
+        a.destroy(self);
+    }
+
+    fn schedule(self: *Context, phrase: speech.Phrase, day: u64) void {
+        if (!self.active or !self.settings.manager_voice or self.settings.mute or self.advice_count == self.advice_queue.len) return;
+        const base = phrase.base();
+        for (self.last) |entry| if (entry) |prev| {
+            if (day >= prev.day and day - prev.day < 2 and std.mem.eql(u8, base, prev.base)) return;
+        };
+        self.advice_queue[self.advice_count] = phrase;
+        self.advice_count += 1;
+        self.last[self.index_last] = .{ .base = base, .day = day };
+        self.index_last = (self.index_last + 1) % self.last.len;
+    }
+
+    fn turn(self: *Context, h: Handle, number: u32) u32 {
+        const id = @as(u64, @backingInt(h.kind)) << 32 | h.index;
+        const slot = self.turns.getOrPut(self.decoder.allocator, id) catch return 0;
+        const row = slot.value_ptr;
+        if (!slot.found_existing or row.generation != h.generation or row.number != number)
+            row.* = .{ .generation = h.generation, .number = number };
+        defer row.turn +|= 1;
+        return row.turn;
+    }
+
+    fn speakCard(self: *Context, s: *const Simulation, card: *const tips.Card) void {
+        const index = if (self.index) |*i| i else return;
+        const line = index.card(s, card) orelse return;
+        self.schedule(line, s.economy.?.day);
+    }
+
+    // Suppress a burst from a loaded history. When the advisers review the
+    // park, voice only a newly raised issue, once per adviser per review.
+    fn headlines(self: *Context, s: *const Simulation) void {
+        const index = if (self.index) |*i| i else return;
+        const book = if (s.economy) |*b| b else return;
+        const notes = &s.advisers;
+        for ([_]Text{ "dave", "paula" }, [_]Text{ "dave_hello", "paula_hello" }, &self.hello) |voice, greeting, *hired| {
+            if (!hired.*) continue;
+            hired.* = false;
+            if (index.exact(voice, greeting)) |line| self.schedule(line, book.day);
+        }
+        if (self.reviewed == notes.reviewed) return;
+        defer {
+            self.reviewed = notes.reviewed;
+            self.important = notes.important;
+        }
+        if (self.reviewed == null or !self.settings.manager_voice or self.settings.mute or s.story.talk != null or s.scenario.mission()) return;
+        for (std.enums.values(tips.Role), self.important, notes.important, notes.viewed) |role, prior, now, seen| {
+            if (self.advice_count == self.advice_queue.len) break;
+            const id = for (now) |candidate| {
+                if (candidate != 0 and std.mem.findScalar(u64, &prior, candidate) == null and std.mem.findScalar(u64, &seen, candidate) == null) break candidate;
+            } else continue;
+            const list = tips.list(s, role);
+            for (list.items()) |*item| if (item.id() == id) {
+                self.speakCard(s, item);
+                break;
+            };
+        }
+    }
+
+    fn play(self: *Context, slot: mix.Speech, phrase: speech.Phrase, pos: ?mix.Vec, speaker: ?Handle) bool {
+        return self.playReply(slot, .{ .first = phrase }, pos, speaker);
+    }
+
+    fn playReply(self: *Context, slot: mix.Speech, reply: speech.Reply, pos: ?mix.Vec, speaker: ?Handle) bool {
+        if (!self.active or self.settings.gain(.speech) == 0) return false;
+        // Decode before taking the lock. Exchanging a slot takes constant
+        // time and frees the retired sample only after the callback lets go.
+        const clip = reply.read(&self.decoder) catch {
+            self.missing += 1;
+            return false;
+        };
+        const i = @backingInt(slot);
+        const old = self.speech_buffers[i];
+        if (!self.device.lock()) {
+            clip.free(self.decoder.allocator);
+            return false;
+        }
+        self.device.mixer.say(slot, clip, pos, reply.first.pitch);
+        self.device.unlock();
+        self.speech_buffers[i] = clip;
+        self.speakers[i] = speaker;
+        old.free(self.decoder.allocator);
+        return true;
+    }
+
+    fn speakerPosition(s: *Simulation, h: Handle) ?mix.Vec {
+        const pop = if (s.population) |*p| p else return null;
+        const e = pop.registry.get(h) orelse return null;
+        var p = scene.point(e);
+        p[1] += 1.5;
+        return p;
+    }
+
+    // Called with the stream locked. Sampling a handle is a bounds check,
+    // generation check and row access. Detached speakers fall silent.
+    fn follow(self: *Context, sim: ?*Simulation) void {
+        for (&self.device.mixer.voices, &self.speakers) |*v, *speaker| {
+            const h = speaker.* orelse continue;
+            v.pos = if (sim) |s| speakerPosition(s, h) else null;
+            if (v.pos == null or v.clip.samples.len == 0) {
+                v.* = .{};
+                speaker.* = null;
+            }
+        }
+    }
+
+    fn remark(self: *Context, s: *Simulation, where: mix.Vec, dt: f32, busy: bool) void {
+        if (!self.settings.guest_remarks or !self.observer.on_foot or s.time.paused or s.time.speed > 2) return;
+        const index = if (self.index) |*idx| idx else return;
+        self.next_remark -= dt;
+        if (self.next_remark > 0) return;
+        self.next_remark = 3;
+        if (busy or self.advice_count != 0) return;
+        // Reservoir sampling avoids allocating a list of nearby guests.
+        var n: u32 = 0;
+        var selected: ?Handle = null;
+        const pop = if (s.population) |*p| p else return;
+        for (s.visits.parties.items) |*party| for (party.members[0..party.size]) |person| {
+            const e = pop.registry.get(person.handle) orelse continue;
+            if (!e.visible or @abs(e.x - where[0]) >= 7 or @abs(e.z - where[2]) >= 7) continue;
+            n += 1;
+            if (self.observer.random.random().uintLessThan(u32, n) == 0) selected = person.handle;
+        };
+        const h = selected orelse return;
+        const line = index.talk(s, h, 0, true) orelse return;
+        if (self.play(.remark, line, speakerPosition(s, h), h)) self.next_remark = self.observer.varying(22, 45);
+    }
+
+    fn advance(self: *Context, settings: sound.Settings, sim: ?*Simulation, orbit: anytype) void {
+        if (self.observer.park_id != null and (sim == null or self.observer.park_id != sim.?.input.seed or self.observer.tick > sim.?.time.tick)) {
+            self.turns.clearRetainingCapacity();
+            self.last = @splat(null);
+            self.reviewed = null;
+            self.next_message = @splat(0);
+            self.next_remark = 3;
+            self.next_advice = 0;
+            self.advice_count = 0;
+        }
+        if (!self.active) {
+            // Text still has per-person turns when no stream exists.
+            self.observer.park_id = if (sim) |s| s.input.seed else null;
+            self.observer.tick = if (sim) |s| s.time.tick else 0;
+            return;
+        }
+        self.settings = settings;
+        const now = sdl.SDL_GetTicksNS();
+        const dt: f32 = if (self.previous == 0) 0 else @min(1, @as(f32, @floatFromInt(now -| self.previous)) / std.time.ns_per_s);
+        self.previous = now;
+        const f = self.observer.observe(&self.queue, settings, sim, orbit, dt);
+        if (sim) |s| self.headlines(s);
+        if (sim == null or !settings.manager_voice or settings.mute) self.advice_count = 0;
+        if (sim == null) self.hello = @splat(false);
+        if (!self.device.lock()) return;
+        const mixer = &self.device.mixer;
+        mixer.apply(&self.bank, f, &self.queue);
+        for (mixer.roars) |roar| if (roar) |i| {
+            self.observer.animals[i].roar = self.observer.now + 0.15;
+        };
+        self.follow(sim);
+        const manager = mixer.speaking(.adviser);
+        const chatting = mixer.speaking(.conversation) or mixer.speaking(.remark);
+        self.device.unlock();
+        self.queue = .{};
+        if (manager) self.next_advice = self.observer.now + 1.2;
+        if (sim == null or settings.gain(.speech) == 0) return;
+        if (self.advice_count != 0 and self.observer.now >= self.next_advice) {
+            const line = self.advice_queue[0];
+            self.advice_count -= 1;
+            if (self.advice_count != 0) self.advice_queue[0] = self.advice_queue[1];
+            _ = self.play(.adviser, line, null, null);
+        } else self.remark(sim.?, f.listener.pos, dt, manager or chatting);
+    }
+};
+
+pub const Audio = struct {
+    ctx: ?*Context = null,
+
+    pub fn init(self: *Audio, a: Allocator, io: std.Io, root: Text) void {
+        if (self.ctx != null) return;
+        self.ctx = Context.create(a, io, root, true) catch return;
+    }
+
+    /// --mute keeps the dialogue catalog without loading a codec, a sound
+    /// clip, the music bank or opening a device.
+    pub fn initText(self: *Audio, a: Allocator, io: std.Io, root: Text) void {
+        if (self.ctx != null) return;
+        self.ctx = Context.create(a, io, root, false) catch return;
+    }
+
+    pub fn deinit(self: *Audio) void {
+        if (self.ctx) |ctx| ctx.destroy();
+        self.ctx = null;
+    }
+
+    pub fn enabled(self: Audio) bool {
+        return if (self.ctx) |ctx| ctx.active else false;
+    }
+
+    pub fn missing(self: Audio) usize {
+        return if (self.ctx) |ctx| ctx.missing else 0;
+    }
+
+    pub fn frame(self: Audio, settings: sound.Settings, sim: ?*Simulation, orbit: anytype) void {
+        if (self.ctx) |ctx| ctx.advance(settings, sim, orbit);
+    }
+
+    pub fn poses(self: Audio, models: anytype) void {
+        if (self.ctx) |ctx| if (ctx.active) ctx.observer.poses(models);
+    }
+
+    pub fn event(self: Audio, e: events.Event) void {
+        const ctx = self.ctx orelse return;
+        if (!ctx.active) return;
+        ctx.observer.event(e);
+        if (e.kind == .hired) {
+            if (std.mem.eql(u8, e.detail, "manager")) ctx.hello[0] = true;
+            if (std.mem.eql(u8, e.detail, "paleontologist")) ctx.hello[1] = true;
+        }
+        if (e.kind == .objective or e.kind == .scenario_won) return self.ui(.objective);
+        if (e.kind == .building_started) return;
+        const style = notices.style(e.kind, e.detail) orelse return;
+        if (style.minor) return;
+        const at = &ctx.next_message[@backingInt(style.level)];
+        if (ctx.observer.now < at.*) return;
+        at.* = ctx.observer.now + switch (style.level) {
+            .alert => @as(f64, 3),
+            .info => 2,
+            .good, .warning => 1,
+        };
+        self.ui(switch (style.level) {
+            .alert => .alert,
+            .warning => if (e.kind == .rejected) .deny else .warn,
+            .good => .good,
+            .info => .info,
+        });
+    }
+
+    pub fn ui(self: Audio, cue: sound.Ui) void {
+        if (self.ctx) |ctx| ctx.queue.request(cue);
+    }
+
+    pub fn preview(self: Audio, bus: sound.Bus) void {
+        const ctx = self.ctx orelse return;
+        ctx.queue.preview = switch (bus) {
+            .effects => .honk_hadrosaur,
+            .ambience => .thunder_far,
+            .music => .music_loop,
+            .ui => .msg_good,
+            .speech => {
+                self.say("f1", "greet", null);
+                return;
+            },
+        };
+    }
+
+    pub fn card(self: Audio, s: *const Simulation, chosen: *const tips.Card) void {
+        const ctx = self.ctx orelse return;
+        ctx.speakCard(s, chosen);
+    }
+
+    pub fn advice(self: Audio, key: Text, day: u64) void {
+        const ctx = self.ctx orelse return;
+        const index = if (ctx.index) |*i| i else return;
+        ctx.schedule(index.advice(key, day) orelse return, day);
+    }
+
+    /// Explicit strings from the cast or story are checked against the
+    /// recording index before attempting to build a file path.
+    pub fn say(self: Audio, voice: Text, id: Text, where: ?mix.Vec) void {
+        const ctx = self.ctx orelse return;
+        const index = if (ctx.index) |*i| i else return;
+        _ = ctx.play(.conversation, index.exact(voice, id) orelse return, where, null);
+    }
+
+    /// Non-story employees have recorded greetings. Use a turn per counter
+    /// and post, just as we do for staff on the paths. The extra fact is text only.
+    pub fn greeting(self: Audio, who: @import("../../game/buildings/rooms.zig").Attendant) ?Text {
+        const ctx = self.ctx orelse return null;
+        const index = if (ctx.index) |*i| i else return null;
+        const turn = ctx.turn(.{ .kind = .staff, .index = 0x100000 + who.slot, .generation = who.lot }, who.lot);
+        const number = @as(u64, who.lot) + who.slot;
+        var key: [64]u8 = undefined;
+        const id = std.fmt.bufPrint(&key, "desk_{s}", .{who.role}) catch return null;
+        const line = index.pick(if (who.female) "f1" else "m2", id, turn + number % 5) orelse return null;
+        _ = ctx.play(.conversation, line, who.pos, null);
+        return line.text;
+    }
+
+    /// The words are available even when the device is muted or absent.
+    /// Copy the returned subtitle before requesting the next reply.
+    pub fn reply(self: Audio, s: *Simulation, h: Handle, detail: Text) ?Text {
+        const ctx = self.ctx orelse return null;
+        const index = if (ctx.index) |*i| i else return null;
+        const e = (if (s.population) |*pop| pop.registry.get(h) else null) orelse return null;
+        const line = index.reply(s, h, ctx.turn(h, e.number), detail) orelse return null;
+        _ = ctx.playReply(.conversation, line, Context.speakerPosition(s, h), h);
+        return line.subtitle(&ctx.subtitle);
+    }
+
+    pub fn hush(self: Audio) void {
+        const ctx = self.ctx orelse return;
+        if (!ctx.active or !ctx.device.lock()) return;
+        ctx.device.mixer.voices[@backingInt(mix.Speech.conversation)] = .{};
+        ctx.speakers[@backingInt(mix.Speech.conversation)] = null;
+        ctx.device.unlock();
+    }
+};

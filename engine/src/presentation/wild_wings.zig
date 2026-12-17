@@ -1,0 +1,210 @@
+//! Flight and carrion birds use the original UV2 wing distances. Blend the
+//! body with a joint at each shoulder. At the tip the rotation provides the
+//! full stroke. At half span it gives the quadratic falloff of the artwork.
+const std = @import("std");
+const park = @import("park");
+const geo = @import("rendering/mesh.zig");
+const data = @import("../core/assets/model_data.zig");
+const bounds = @import("rendering/bounds.zig");
+const Batch = @import("../game/dinosaurs/dinos.zig").DinoBatch;
+const Mat = data.Mat4;
+const Mesh = geo.Mesh;
+const Vec = geo.Vec;
+const pi = std.math.pi;
+
+fn f(v: f64) f32 {
+    return @floatCast(v);
+}
+
+pub fn fit(upload: std.mem.Allocator, model: *data.Model) !void {
+    const copy = try upload.dupe(data.Vertex, model.vertices);
+    for (copy) |*v| {
+        const blend = std.math.clamp(v.uv2[0], 0, 1);
+        v.joints = .{ 0, if (v.position[0] < 0) 1 else 2, 0, 0 };
+        v.weights = .{ 1 - blend, blend, 0, 0 };
+    }
+    model.vertices = copy;
+}
+
+pub const Flight = struct {
+    kind: enum { quetzalcoatlus, vulture },
+    position: Vec,
+    yaw: f32,
+    pitch: f32,
+    roll: f32 = 0,
+    scale: f32,
+    stroke: f32,
+
+    fn halfSpan(a: Flight) f32 {
+        return if (a.kind == .vulture) 1.2 else 5;
+    }
+    pub fn transform(a: Flight) Mat {
+        var matrix = bounds.world(a.position, a.yaw, @splat(a.scale));
+        const c = @cos(a.pitch);
+        const s = @sin(a.pitch);
+        for (0..3) |i| {
+            const y = matrix[4 + i];
+            const z = matrix[8 + i];
+            matrix[4 + i] = c * y + s * z;
+            matrix[8 + i] = c * z - s * y;
+        }
+        if (a.roll != 0) {
+            const r = @cos(a.roll);
+            const t = @sin(a.roll);
+            for (0..3) |i| {
+                const x = matrix[i];
+                const y = matrix[4 + i];
+                matrix[i] = r * x + t * y;
+                matrix[4 + i] = r * y - t * x;
+            }
+        }
+        return matrix;
+    }
+    pub fn joints(a: Flight) [3]Mat {
+        const length = a.halfSpan();
+        var skin = [3]Mat{ data.identity, data.identity, data.identity };
+        for ([_]f32{ -1, 1 }, 1..) |side, i| {
+            const s = side * a.stroke / (0.86 * length);
+            const c = @sqrt(@max(0, 1 - s * s));
+            const pivot = side * length * 0.14;
+            skin[i][0] = c;
+            skin[i][1] = s;
+            skin[i][4] = -s;
+            skin[i][5] = c;
+            skin[i][12] = pivot * (1 - c);
+            skin[i][13] = -pivot * s;
+        }
+        return skin;
+    }
+    pub fn draw(a: Flight, mesh: *Mesh, models: anytype) !void {
+        if (models != null and try models.?.flight(a)) return;
+        const large = a.kind == .quetzalcoatlus;
+        const body: u32 = if (large) 0x655143 else 0x3c3631;
+        const wing: u32 = if (large) 0xb3744c else 0x55473c;
+        const mat = a.transform();
+        const size = a.halfSpan();
+        const scale = size * a.scale;
+        const throat = bounds.point(mat, .{ 0, 0.015 * size, 0.11 * size });
+        const head = bounds.point(mat, .{ 0, 0.034 * size, 0.31 * size });
+        const bill = bounds.point(mat, .{ 0, 0.02 * size, (if (large) @as(f32, 0.56) else 0.4) * size });
+        try mesh.ellipsoid(a.position, geo.mul(.{ 0.17, 0.14, 0.48 }, scale), a.yaw, 7, 4, body);
+        try mesh.tube(throat, head, 0.062 * scale, 0.038 * scale, 6, if (large) 0xb77743 else 0x955047);
+        try mesh.tube(head, bill, 0.044 * scale, 0.002 * scale, 6, 0xc6975a);
+        try mesh.ellipsoid(head, geo.mul(.{ 0.11, 0.1, 0.15 }, scale), a.yaw, 6, 3, body);
+        const bones = a.joints();
+        for ([_]f32{ -1, 1 }, 1..) |side, i| {
+            const shoulder = bounds.point(mat, .{ 0.04 * side * size, 0, 0.16 * size });
+            const tail = bounds.point(mat, .{ 0.05 * side * size, 0, -0.19 * size });
+            const elbow = bounds.point(mat, .{ 0.46 * side * size, a.stroke * 0.14, 0.15 * size });
+            const back = bounds.point(mat, .{ 0.5 * side * size, a.stroke * 0.18, -0.1 * size });
+            const tip = bounds.point(mat, bounds.point(bones[i], .{ side * size, 0, -0.08 * size }));
+            try mesh.tube(shoulder, elbow, 0.034 * scale, 0.018 * scale, 5, body);
+            try mesh.tube(elbow, tip, 0.018 * scale, 0.002 * scale, 4, body);
+            for ([3][3]Vec{ .{ shoulder, elbow, tail }, .{ tail, elbow, back }, .{ back, elbow, tip } }) |triangle| {
+                try mesh.tri(triangle[0], triangle[1], triangle[2], wing);
+                try mesh.tri(triangle[2], triangle[1], triangle[0], wing);
+            }
+            const foot = bounds.point(mat, .{ side * 0.08 * size, -0.047 * size, -0.31 * size });
+            try mesh.tube(tail, foot, 0.023 * scale, 0.012 * scale, 5, body);
+        }
+    }
+};
+
+fn smooth(t: f64) f64 {
+    const w = std.math.clamp(t, 0, 1);
+    return w * w * (3 - 2 * w);
+}
+fn wingTime(t: f64) f64 {
+    // Integral of the extra effort at takeoff. Keep the phase continuous
+    // when wingbeats slow for the glide or when a checkpoint is restored.
+    if (t < 1.8) return t;
+    const x = std.math.clamp((t - 1.8) / 3, 0, 1);
+    return 1.8 + 3 * x * (1 - x * x + 0.5 * x * x * x);
+}
+
+pub fn airborne(b: *const Batch, i: usize, base: Vec, yaw: f32, alpha: f64) Flight {
+    const p = &b.plans[i];
+    const d = b.kernel.dinoRow(i);
+    const a = &p.wild.air;
+    const fall = &p.impact;
+    const lag = (alpha - 1) * @import("../integration/clock.zig").TICK;
+    const t = @max(0, a.elapsed + lag);
+    const left = @max(0, a.span - t);
+    const scale = p.growth.build * (0.4 + 0.6 * d.growth);
+    if (fall.fall != .none) {
+        const seconds = @max(0, fall.elapsed + lag);
+        const limp = fall.fall == .drop;
+        const r = @mod(d.number, 5) - 2;
+        const flap = t + seconds;
+        // Flight._fall. The struggling glide tips nose-down. A limp bird
+        // tumbles at a stable individual rate with its wings still.
+        return .{
+            .kind = .quetzalcoatlus,
+            .position = base,
+            .yaw = yaw,
+            .pitch = if (limp) f((2.2 + @abs(r) * 0.4) * seconds) else f(0.5 * (1 - @exp(-4 * seconds))),
+            .roll = if (limp) f(if (r >= 0) 1.6 * seconds else -1.6 * seconds) else f(@sin(flap * 9) * 0.12),
+            .scale = f(scale),
+            .stroke = if (limp) 0 else f(0.45 + 0.35 * @sin(flap * 5)),
+        };
+    }
+    const lift = 1 - smooth((t - 1.8) / 3) + 1 - smooth((left - 1.8) / 3);
+    const effort = @min(1, lift);
+    const beat = @sin(0.9 * t + 1.4 * (wingTime(t) + wingTime(a.span) - wingTime(left)) + @mod(d.number, 7));
+    const ground = 1 - smooth(@min(t, left) / 1.5);
+    const offset = scale * ground * @max(0.85, 0.25 - beat * 2.2);
+    return .{
+        .kind = .quetzalcoatlus,
+        .position = geo.add(base, .{ 0, f(offset), 0 }),
+        .yaw = yaw,
+        .pitch = f(-0.25 * (1 - smooth(left / 3.6)) - 0.12 * (1 - smooth(t / 2.4))),
+        .scale = f(scale),
+        .stroke = f(beat * (0.18 + 2.02 * effort)),
+    };
+}
+
+/// A second bird, when present, glides down four seconds after the first.
+pub fn scavengers(mesh: *Mesh, models: anytype, budget: *usize, at: Vec, timer: f64, number: f64, perch: Vec, radius: f32, seconds: f64) !void {
+    if (timer <= 20 or budget.* == 0) return;
+    const since = timer - @import("../game/dinosaurs/animal_carrion.zig").wait(number) + 10;
+    if (since <= 0) return;
+    const count = 1 + @as(usize, @intFromFloat(@mod(@floor(number / 2), 2)));
+    for (0..@min(budget.*, count)) |j| {
+        const index: f64 = @floatFromInt(j);
+        const down = f(std.math.clamp((since - index * 4) / 10, 0, 1));
+        if (down == 0) return;
+        const side = f(index * pi + @mod(number, 2 * pi));
+        const turn = f(@mod(seconds * 0.5, 2 * pi)) + side;
+        const r = 9 - 7.5 * down;
+        const flying = down < 1;
+        const position = if (flying)
+            geo.add(at, .{ down * perch[0] + @cos(turn) * r, 18 + down * (perch[1] - 17.75), down * perch[2] + @sin(turn) * r })
+        else
+            geo.local(geo.add(at, perch), side, .{ 0, 0, radius });
+        const bird = Flight{
+            .kind = .vulture,
+            .position = position,
+            .yaw = if (flying) -turn else side + pi,
+            .pitch = if (flying) 0 else -0.9,
+            .scale = 1,
+            .stroke = f(@sin(seconds * 2.6 + index * 1.7 + number) * 0.32),
+        };
+        try bird.draw(mesh, models);
+        budget.* -= 1;
+    }
+}
+
+test "a wing rotates at the shoulder, keeping its full reach and intended vertical stroke" {
+    var bird = Flight{ .kind = .quetzalcoatlus, .position = @splat(0), .yaw = 0, .pitch = 0, .scale = 1, .stroke = 0 };
+    for ([_]f32{ -2.2, 0.18, 2.2 }) |height| {
+        bird.stroke = height;
+        const bones = bird.joints();
+        for ([_]f32{ -1, 1 }, 1..) |side, i| {
+            const root: Vec = .{ 0.7 * side, 0, 0 };
+            const tip = bounds.point(bones[i], .{ 5 * side, 0, 0 });
+            const reach = geo.sub(tip, root);
+            try std.testing.expectApproxEqAbs(height, tip[1], 1e-5);
+            try std.testing.expectApproxEqAbs(@as(f32, 4.3), @sqrt(geo.dot(reach, reach)), 1e-5);
+        }
+    }
+}

@@ -1,0 +1,888 @@
+//! Viewer-owned model cache. A failed asset is remembered like a good one,
+//! so a missing tree or an unreadable material warns once across all frames.
+const std = @import("std");
+const park = @import("park");
+const resources = @import("../integration/resources.zig");
+const Entities = @import("../game/simulation/entities.zig");
+const Simulation = @import("../game/simulation/simulation.zig").Simulation;
+const bounds = @import("rendering/bounds.zig");
+const dino = @import("animation/dino_rig.zig");
+const player = @import("animation/owner_rig.zig");
+const Owner = @import("../game/player/owner.zig").State;
+const people = @import("people.zig");
+const places = @import("places.zig");
+const scenery = @import("scenery.zig");
+const landmarks = @import("landmarks.zig");
+const geo = @import("rendering/mesh.zig");
+const gpu = @import("rendering/gpu.zig");
+const draw = @import("rendering/model_gpu.zig");
+const data = @import("../core/assets/model_data.zig");
+const png = @import("../core/assets/png.zig");
+const glb = @import("../core/assets/glb.zig");
+const Allocator = std.mem.Allocator;
+const Text = []const u8;
+const Vec = data.Vec;
+const Mat = data.Mat4;
+const g = park.guests;
+const dinosaur_dir = "assets/models/";
+
+const Asset = struct {
+    extent: data.Bounds,
+    group: *draw.Group,
+    distant_tree: ?*draw.Group = null,
+    rig: ?*const dino.Rig = null,
+    owner_rig: ?*const player.Rig = null,
+    person: people.Rig = .{},
+};
+
+const Fixed = struct {
+    asset: *const Asset,
+    distant: bool = false,
+    instance: draw.Instance,
+    sphere: bounds.Sphere,
+    foliage: ?bounds.Foliage,
+
+    fn group(self: *Fixed, view: *const bounds.View) *draw.Group {
+        if (self.foliage) |tree| {
+            if (self.asset.distant_tree) |far| {
+                self.distant = tree.distant(view, self.sphere.center, self.distant);
+                if (self.distant) return far;
+            }
+        }
+        return self.asset.group;
+    }
+};
+
+const Person = struct {
+    generation: u32,
+    base: Vec,
+    motion: people.Motion = .{},
+};
+const Animal = struct {
+    generation: u32,
+    state: dino.State = .{},
+    distant: bool = false,
+    last: f64,
+};
+const Stock = struct {
+    id: f64,
+    head: f64,
+    lie: f64,
+    last: f64,
+};
+
+pub const Library = struct {
+    a: Allocator,
+    arena: std.heap.ArenaAllocator,
+    store: resources.Store,
+    interiors: ?resources.Store = null,
+    wildlife: ?resources.Store = null,
+    outpost: ?resources.Store = null,
+    camp_pack: ?resources.Store = null,
+    batch: draw.Batch,
+    index: places.Index = .{},
+    cache: std.StringHashMapUnmanaged(?*Asset) = .empty,
+    textures: std.StringHashMapUnmanaged(*draw.Texture) = .empty,
+    fixed: std.ArrayList(Fixed) = .empty,
+    snag: ?*draw.Group = null,
+    bridges: @import("terrain.zig").BridgeShadows = .{},
+    beam: ?*draw.Group = null,
+    foot_shadow: ?*draw.Group = null,
+    sliding: std.ArrayList(Leaf) = .empty,
+    cabins: std.AutoHashMapUnmanaged(u32, @import("occupants.zig").Cabin) = .empty,
+    crowd: std.AutoHashMapUnmanaged(u32, Person) = .empty,
+    herd: std.AutoHashMapUnmanaged(u32, Animal) = .empty,
+    titan: Animal = .{ .generation = 0, .last = 0 },
+    stock: std.AutoHashMapUnmanaged(usize, Stock) = .empty,
+    view: bounds.View = undefined,
+    seconds: f64 = 0,
+    owner_motion: player.State = .{},
+    owner_palette: [data.max_bones]Mat = undefined,
+    owner_frame: ?struct { asset: *Asset, transform: Mat, equipment: player.Equipment } = null,
+    room_staff: @import("room_staff.zig").State = .{},
+    room_guests: @import("room_guests.zig").State = .{},
+    room_dt: f32 = 0,
+    failures: usize = 0,
+    actor_start: u64 = 0,
+    scenery_models: usize = 0,
+    residents: [5]usize = @splat(0),
+
+    const Leaf = struct { asset: *Asset, x: u16, z: u16, vertical: bool, shut: Mat, raised: Mat };
+
+    pub fn open(a: Allocator, io: std.Io, path: Text, renderer: *gpu.Renderer) !*Library {
+        var store = try resources.Store.open(a, io, path);
+        errdefer store.deinit();
+        const lib = try a.create(Library);
+        errdefer a.destroy(lib);
+        lib.* = .{
+            .a = a,
+            .arena = std.heap.ArenaAllocator.init(a),
+            .store = store,
+            .batch = try draw.Batch.init(a, renderer.device, renderer.color_format, renderer.depth_format),
+        };
+        lib.index = lib.readIndex() catch |err| blk: {
+            std.log.warn("buildings/index.json ({s}), using building stand-ins", .{@errorName(err)});
+            lib.failures += 1;
+            break :blk .{};
+        };
+        renderer.models = &lib.batch;
+        return lib;
+    }
+
+    pub fn deinit(self: *Library) void {
+        const a = self.a;
+        self.batch.deinit();
+        self.stock.deinit(a);
+        self.herd.deinit(a);
+        self.crowd.deinit(a);
+        self.cabins.deinit(a);
+        self.bridges.shapes.deinit(a);
+        self.fixed.deinit(a);
+        self.sliding.deinit(a);
+        self.cache.deinit(a);
+        self.textures.deinit(a);
+        self.arena.deinit();
+        if (self.interiors) |*store| store.deinit();
+        if (self.wildlife) |*store| store.deinit();
+        if (self.outpost) |*store| store.deinit();
+        if (self.camp_pack) |*store| store.deinit();
+        self.store.deinit();
+        a.destroy(self);
+    }
+
+    fn readIndex(self: *Library) !places.Index {
+        return places.Index.parse(self.arena.allocator(), try self.store.get("buildings/index.json", .data));
+    }
+
+    // Neutral asset packs are inflated and verified on first use. Their
+    // relative paths participate in the ordinary model and texture caches.
+    fn embedded(self: *Library, slot: *?resources.Store, bytes: Text) !*const resources.Store {
+        if (slot.* == null) {
+            const size = std.mem.readInt(u32, bytes[0..4], .little);
+            var stream = std.Io.Reader.fixed(bytes[4..]);
+            var window: [std.compress.flate.max_window_len]u8 = undefined;
+            var deflate = std.compress.flate.Decompress.init(&stream, .zlib, &window);
+            const plain = try self.a.alloc(u8, size);
+            deflate.reader.readSliceAll(plain) catch {
+                self.a.free(plain);
+                return error.CorruptModelPack;
+            };
+            slot.* = try resources.Store.initOwned(self.a, plain);
+        }
+        return &slot.*.?;
+    }
+
+    fn files(self: *Library, path: Text) !*const resources.Store {
+        if (std.mem.startsWith(u8, path, "art/")) return self.embedded(&self.interiors, @embedFile("../../data/rooms.dpz"));
+        if (std.mem.startsWith(u8, path, "camp/")) return self.embedded(&self.camp_pack, @embedFile("../../data/camp.dpz"));
+        if (std.mem.startsWith(u8, path, "outpost/")) return self.embedded(&self.outpost, @embedFile("../../data/outpost.dpz"));
+        if (std.mem.startsWith(u8, path, "wildlife/")) return self.embedded(&self.wildlife, @embedFile("../../data/wildlife.dpz"));
+        return &self.store;
+    }
+
+    fn image(self: *Library, name: Text) !*draw.Texture {
+        if (self.textures.get(name)) |tex| return tex;
+        const entry = try (try self.files(name)).lookup(name);
+        if (entry.kind != .image) return error.InvalidTexture;
+        var raw = try png.decode(self.a, entry.data);
+        defer raw.deinit(self.a);
+        // Keep the standalone viewer's texture set usable on integrated GPUs.
+        // Generate the remaining mip levels once on upload.
+        const limit = 1024;
+        if (@max(raw.width, raw.height) > limit) {
+            const small = try png.resize(self.a, raw, limit);
+            raw.deinit(self.a);
+            raw = small;
+        }
+        const tex = try self.batch.texture(raw.width, raw.height, raw.pixels);
+        try self.textures.put(self.a, entry.name, tex);
+        return tex;
+    }
+
+    fn sibling(self: *Library, key: Text, uri: ?Text) !?*draw.Texture {
+        const path = uri orelse return null;
+        const dir = std.fs.path.dirname(key) orelse return error.InvalidModelName;
+        var temp: [resources.max_name]u8 = undefined;
+        return try self.image(try std.fmt.bufPrint(&temp, "{s}/{s}", .{ dir, path }));
+    }
+
+    fn load(self: *Library, key: Text) !*Asset {
+        var buf: [resources.max_name]u8 = undefined;
+        const path = try std.fmt.bufPrint(&buf, "{s}.glb", .{key});
+        const blob = try (try self.files(path)).get(path, .model);
+        const arena = self.arena.allocator();
+        var upload = std.heap.ArenaAllocator.init(self.a);
+        defer upload.deinit();
+        var model = try glb.parseForUpload(arena, upload.allocator(), blob);
+        if (std.mem.startsWith(u8, key, "wildlife/")) try @import("wild_wings.zig").fit(upload.allocator(), &model);
+        if (std.mem.eql(u8, key, "environment/helicopter")) try model.bindRigid(upload.allocator(), &.{ 0, 1, 2 });
+        if (std.mem.eql(u8, key, "environment/bus")) try model.bindRigid(upload.allocator(), &.{ 0, 0, 0, 1, 1, 2, 2 });
+        const is_person = std.mem.startsWith(u8, key, "people/");
+        const rig = if (std.mem.startsWith(u8, key, dinosaur_dir)) blk: {
+            const r = try arena.create(dino.Rig);
+            r.* = try dino.Rig.init(arena, &model, key[dinosaur_dir.len..]);
+            try r.fitSkin(upload.allocator(), &model);
+            break :blk r;
+        } else null;
+        const owner_rig = if (std.mem.startsWith(u8, key, "assets/people/owner")) blk: {
+            const r = try arena.create(player.Rig);
+            r.* = try player.Rig.init(&model);
+            break :blk r;
+        } else null;
+        const skin = if (is_person) try self.image(try std.fmt.bufPrint(&buf, "{s}_mask.png", .{key})) else null;
+        const maps = try self.a.alloc(draw.Material, model.surfaces.len);
+        defer self.a.free(maps);
+        for (maps, model.surfaces) |*mat, s| {
+            if ((rig != null or owner_rig != null or is_person) and s.albedo == null) return error.MissingAlbedo;
+            if ((rig != null or owner_rig != null) and (s.normal == null or s.orm == null)) return error.MissingDetail;
+            mat.* = .{
+                .albedo = try self.sibling(key, s.albedo),
+                .normal = try self.sibling(key, s.normal),
+                .orm = try self.sibling(key, s.orm),
+                .skin = skin,
+            };
+        }
+        const asset = try arena.create(Asset);
+        asset.* = .{
+            .group = try self.batch.model(&model, maps),
+            .extent = .{ .min = model.min, .max = model.max },
+            .rig = rig,
+            .owner_rig = owner_rig,
+            .person = if (is_person) people.Rig.init(&model) else .{},
+        };
+        if (std.mem.startsWith(u8, key, "environment/")) {
+            if (try @import("distant_trees.zig").reduce(upload.allocator(), model)) |far| {
+                asset.distant_tree = try self.batch.model(&far, maps);
+            }
+        }
+        return asset;
+    }
+
+    fn get(self: *Library, key: Text) !?*Asset {
+        if (self.cache.get(key)) |hit| return hit;
+        const name = try self.arena.allocator().dupe(u8, key);
+        const found = self.load(name) catch |err| blk: {
+            if (err == error.OutOfMemory) return error.OutOfMemory;
+            self.failures += 1;
+            std.log.warn("{s}.glb ({s}), using stand-in", .{ name, @errorName(err) });
+            break :blk null;
+        };
+        try self.cache.put(self.a, name, found);
+        return found;
+    }
+
+    fn permanent(self: *Library, asset: *Asset, instance: draw.Instance, foliage: ?bounds.Foliage) !void {
+        try self.fixed.append(self.a, .{
+            .asset = asset,
+            .instance = instance,
+            .sphere = bounds.Sphere.transformed(asset.extent, instance.world),
+            .foliage = foliage,
+        });
+    }
+
+    pub fn slidingGate(self: *Library, key: Text, x: u16, z: u16, vertical: bool, shut: Mat, raised: Mat) !void {
+        try self.sliding.append(self.a, .{ .asset = (try self.get(key)) orelse return error.MissingFence, .x = x, .z = z, .vertical = vertical, .shut = shut, .raised = raised });
+    }
+
+    pub fn gates(self: *Library, sim: *const Simulation) !void {
+        for (self.sliding.items) |leaf| {
+            var matrix = leaf.shut;
+            const fraction = sim.gates.amount(leaf.x, leaf.z, leaf.vertical);
+            for (12..15) |i| matrix[i] += fraction * (leaf.raised[i] - leaf.shut[i]);
+            const sphere = bounds.Sphere.transformed(leaf.asset.extent, matrix);
+            if (self.view.sees(sphere)) try self.batch.place(leaf.asset.group, .{ .world = matrix }, sphere, false);
+        }
+    }
+
+    pub fn fence(self: *Library, key: Text, transform: Mat) !void {
+        const asset = (try self.get(key)) orelse return error.MissingFence;
+        try self.permanent(asset, .{ .world = transform }, null);
+    }
+
+    pub fn previewLot(self: *Library, row: scenery.Row) !void {
+        const key = places.key(&self.index, row) orelse return;
+        const asset = try self.get(key) orelse return;
+        const p = places.place(row, asset.extent);
+        const transform = bounds.world(p.position, p.yaw, p.scale);
+        const sphere = bounds.Sphere.transformed(asset.extent, transform);
+        if (self.view.sees(sphere)) try self.batch.place(asset.group, .{ .world = transform }, sphere, false);
+    }
+
+    fn landmark(self: *Library, row: scenery.Row, live: bool) !bool {
+        const key = places.key(&self.index, row) orelse return false;
+        const asset = (try self.get(key)) orelse return false;
+        const p = places.place(row, asset.extent);
+        const foliage = bounds.Foliage.from(row);
+        try self.permanent(asset, .{
+            .world = bounds.world(p.position, p.yaw, p.scale),
+            .kind = if (foliage != null) .tree else .rigid,
+        }, foliage);
+        if (live and (std.mem.eql(u8, key, "buildings/helipad") or std.mem.eql(u8, key, "buildings/balloon_field"))) return true;
+        if (places.docked(row, key)) |dock| {
+            if (try self.get(dock.name)) |craft| {
+                const dp = dock.placement;
+                try self.permanent(craft, .{ .world = bounds.world(dp.position, dp.yaw, dp.scale) }, null);
+            }
+        }
+        return true;
+    }
+
+    pub fn roomTime(self: *Library, inside: bool, seconds: f32) void {
+        // Forget the old cast when leaving, even if no simulation tick
+        // elapses between walking out and going back through the same door.
+        if (!inside and self.room_staff.lot != null) {
+            self.room_staff = .{};
+            self.room_guests.clear();
+        }
+        self.room_dt = if (inside) seconds else 0;
+    }
+
+    /// Entity handles can repeat when a new park takes over the same renderer.
+    /// Retain the uploaded models and discard all park-specific state.
+    pub fn resetPark(self: *Library) void {
+        self.roomTime(false, 0);
+        self.bridges.ready = false;
+        self.fixed.clearRetainingCapacity();
+        self.sliding.clearRetainingCapacity();
+        self.cabins.clearRetainingCapacity();
+        self.scenery_models = 0;
+        self.titan = .{ .generation = 0, .last = 0 };
+        if (self.herd.count() != 0) self.herd.clearRetainingCapacity();
+        if (self.crowd.count() != 0) self.crowd.clearRetainingCapacity();
+        if (self.stock.count() != 0) self.stock.clearRetainingCapacity();
+    }
+
+    /// Rebuild only placements when the world changes. Return true when the
+    /// terrain mesh needs to provide fallback fence sections and gates.
+    pub fn rebuild(self: *Library, mesh: *geo.Mesh, sim: *const Simulation) !bool {
+        self.bridges.ready = false;
+        self.fixed.clearRetainingCapacity();
+        self.sliding.clearRetainingCapacity();
+        self.scenery_models = 0;
+        for (sim.scenery.rows) |row| {
+            if (try self.landmark(row, sim.catalog != null)) {
+                self.scenery_models += 1;
+            } else if (sim.catalog != null) {
+                try landmarks.addPark(mesh, &.{row});
+            } else try landmarks.add(mesh, &.{row});
+        }
+        for (places.fence_keys) |key| {
+            if (try self.get(key) == null) return true;
+        }
+        try places.fences(&park.world.get().map, self, mesh);
+        return false;
+    }
+
+    /// The next color and shadow passes will share the same leaf cover.
+    /// Update only instance fields on the pasture clock, leaving uploaded
+    /// geometry and every other placement intact.
+    pub fn browse(self: *Library, sim: *const Simulation) void {
+        const pop = if (sim.population) |*p| p else return;
+        const m = &park.world.get().map;
+        for (self.fixed.items) |*obj| {
+            const tree = obj.foliage orelse continue;
+            const c = m.cellOf(tree.base[0], tree.base[2]);
+            if (!m.inBounds(c.x, c.z)) continue;
+            const state = @import("../game/wildlife/wild_plants.zig").damage(&pop.herd, @intCast(m.index(c.x, c.z)));
+            obj.instance.look = .{ state[0], state[1], 1 / tree.height, 0 };
+        }
+    }
+
+    pub fn begin(self: *Library, cam: gpu.Camera, focus: Vec, distance: f32, seconds: f64, tracking: bool) !void {
+        const quality = cam.details[1];
+        const direction = cam.sunlight[0..3].*;
+        self.batch.light = @import("sun.zig").Light.directed(cam.eye, focus, distance, direction, cam.graphics[0]);
+        if (cam.sunlight[3] == 0) self.batch.light.bias = 0;
+        self.seconds = seconds;
+        self.owner_frame = null;
+        self.view = bounds.View.from(cam);
+        self.residents = @splat(0);
+        self.batch.reset(@floatCast(seconds));
+        if (focus[1] < -60) return;
+        if (cam.fog_start < cam.fog_end) try self.castBridges(); // Exclude the title stage.
+        for (self.fixed.items) |*obj| {
+            const visible = self.view.sees(obj.sphere);
+            if (!visible) {
+                // A crown just behind the camera can still shade the path
+                // ahead. Bound the reach toward the ground by the sun angle.
+                if (!self.batch.light.covers(obj.sphere)) continue;
+                const r = obj.sphere.radius;
+                const half = @min(48, (r + 2) / @max(0.12, direction[1]));
+                const center = geo.sub(obj.sphere.center, geo.mul(direction, half));
+                if (!self.view.sees(.{ .center = center, .radius = r + half })) continue;
+            } else if (quality < 1 and self.view.coverage(obj.sphere) < 0.002) continue;
+            var instance = obj.instance;
+            const group = if (obj.foliage != null and instance.look[1] == 1) blk: {
+                if (self.snag == null) self.snag = try @import("wild_cover.zig").snag(&self.batch);
+                const size = geo.sub(obj.asset.extent.max, obj.asset.extent.min);
+                for (size, 0..) |scale, axis| {
+                    for (0..3) |k| instance.world[axis * 4 + k] *= scale;
+                }
+                instance.look = @splat(0);
+                break :blk self.snag.?;
+            } else obj.group(&self.view);
+            if (!visible) {
+                try group.offscreen.append(self.a, instance);
+                continue;
+            }
+            if (obj.foliage) |fo| instance.look[3] = fo.fadeTo(cam.eye, focus, distance, tracking);
+            try self.batch.place(group, instance, obj.sphere, false);
+        }
+        self.actor_start = self.batch.triangles;
+    }
+
+    pub fn counts(self: *const Library) void {
+        std.debug.print("MODELS loaded={d} textures={d} failed={d} scenery={d} fixed={d} guests={d} staff={d} dinos={d} stock={d} vehicles={d} visible={d} triangles={d} draws={d} shadow_only={d} shadow_size={d}\n", .{
+            self.batch.groups.items.len,                           self.textures.count(), self.failures,     self.scenery_models,    self.fixed.items.len,
+            self.residents[0],                                     self.residents[1],     self.residents[2], self.residents[3],      self.residents[4],
+            self.batch.visible.items.len - self.batch.shadow_only, self.batch.triangles,  self.batch.calls,  self.batch.shadow_only, self.batch.shadow_size,
+        });
+    }
+
+    // Key motion by the slot, reset on a new lifetime and bound the cache by
+    // pool capacity. A park with many years of admissions never retains old
+    // visitors. Motion continues off camera but skinning is visible-only.
+    pub fn passenger(self: *Library, h: Entities.Handle, style: people.Style, base: Vec, yaw: f32) !bool {
+        return self.drawPerson(h, style, base, yaw, 0, true);
+    }
+    pub fn person(self: *Library, h: Entities.Handle, style: people.Style, base: Vec, yaw: f32, speed: f32) !bool {
+        return self.drawPerson(h, style, base, yaw, speed, false);
+    }
+    fn drawPerson(self: *Library, h: Entities.Handle, style: people.Style, base: Vec, yaw: f32, speed: f32, fixed: bool) !bool {
+        var name: [32]u8 = undefined;
+        const asset = (try self.get(try std.fmt.bufPrint(&name, "people/{d}", .{style.type_id}))) orelse return false;
+        const staff = h.kind == .staff;
+        self.residents[@intFromBool(staff)] += 1;
+        const key = h.index * 2 + @as(u32, @intFromBool(staff));
+        const entry = try self.crowd.getOrPut(self.a, key);
+        const p = entry.value_ptr;
+        if (!entry.found_existing or p.generation != h.generation) p.* = .{ .generation = h.generation, .base = base };
+        const moved = std.math.hypot(base[0] - p.base[0], base[2] - p.base[2]);
+        if (fixed) p.motion = .{};
+        const gait = p.motion.gait(asset.person, style, speed, if (fixed) 0 else moved, @floatCast(self.seconds));
+        p.base = base;
+        try self.placePerson(asset, style, base, bounds.world(base, yaw, style.scale), gait);
+        return true;
+    }
+
+    fn placePerson(self: *Library, asset: *const Asset, style: people.Style, base: Vec, transform: Mat, gait: data.Vec4) !void {
+        const sphere = bounds.Sphere{ .center = base, .radius = 3 };
+        if (self.view.sees(sphere)) {
+            try self.batch.place(asset.group, .{
+                .world = transform,
+                .kind = .person,
+                .gait = gait,
+                .look = style.look,
+            }, sphere, false);
+        }
+    }
+
+    // The reserve draws equipment before the player. Sample once and hand
+    // exactly the same pose to the tool attachments and the shadow pass.
+    pub fn prepareOwner(self: *Library, base: Vec, yaw: f32, p: *const Owner, reserve: bool, task: player.Action) !?player.Equipment {
+        if (self.owner_frame) |frame| return frame.equipment;
+        const asset = try self.get(if (reserve) "assets/people/owner" else "assets/people/owner_park") orelse return null;
+        const rig = asset.owner_rig orelse return null;
+        const terrain = if (p.mode == .foot and !p.swimming and !p.under_deck) &park.world.get().map else null;
+        var preview = player.State{};
+        const state = if (p.active()) &self.owner_motion else &preview;
+        const skin = self.owner_palette[0..rig.bones.len];
+        const gear = rig.sample(state, p, base, yaw, self.seconds, task, terrain, skin);
+        self.owner_frame = .{
+            .asset = asset,
+            .transform = bounds.world(base, state.heading, @splat(1)),
+            .equipment = gear,
+        };
+        return gear;
+    }
+
+    pub fn owner(self: *Library, base: Vec, yaw: f32, p: *const Owner, reserve: bool) !bool {
+        defer self.owner_frame = null;
+        const sphere = bounds.Sphere{ .center = base, .radius = 3 };
+        if (!self.view.sees(sphere)) return true;
+        _ = try self.prepareOwner(base, yaw, p, reserve, .{}) orelse return false;
+        const frame = self.owner_frame.?;
+        const skin = self.owner_palette[0..frame.asset.owner_rig.?.bones.len];
+        try self.batch.pose(frame.asset.group, .{ .world = frame.transform }, skin, sphere, false);
+        return true;
+    }
+
+    pub fn furnishing(self: *Library, key: Text, transform: Mat) !bool {
+        const asset = try self.get(key) orelse return false;
+        const sphere = bounds.Sphere.transformed(asset.extent, transform);
+        if (self.view.sees(sphere)) try self.batch.place(asset.group, .{ .world = transform }, sphere, false);
+        return true;
+    }
+
+    pub fn room(self: *Library, sim: *const Simulation, layout: *const @import("../game/buildings/rooms.zig").Layout, origin: Vec) !bool {
+        var name: [resources.max_name]u8 = undefined;
+        // A venue's theme changes its room art. Doors, seating, fixtures
+        // and routes use the same floor plan in all three designs.
+        const suffix: Text = switch (sim.buildings.get(sim.owner.lot).?.food_theme) {
+            .juniper => "",
+            .tidewater => "_tidewater",
+            .orchard => "_orchard",
+        };
+        if (!try self.furnishing(try std.fmt.bufPrint(&name, "art/room_{s}{s}", .{ layout.key, suffix }), bounds.world(origin, 0, @splat(1)))) return false;
+        for (layout.fixtures) |fixture| {
+            const t = fixture.xf;
+            const transform: Mat = .{
+                t[0],             t[1],              t[2],              0,
+                t[3],             t[4],              t[5],              0,
+                t[6],             t[7],              t[8],              0,
+                t[9] + origin[0], t[10] + origin[1], t[11] + origin[2], 1,
+            };
+            _ = try self.furnishing(try std.fmt.bufPrint(&name, "art/{s}", .{fixture.key}), transform);
+        }
+        try self.room_staff.draw(self, sim, layout, origin, self.room_dt);
+        for (self.room_guests.frame(sim, layout, self.room_dt)) |guy| {
+            const style = guy.style;
+            const asset = (try self.get(try std.fmt.bufPrint(&name, "people/{d}", .{style.type_id}))) orelse continue;
+            self.residents[0] += 1;
+            const base = geo.add(origin, guy.at);
+            var scale = style.scale;
+            if (guy.sleeping) std.mem.swap(f32, &scale[1], &scale[2]);
+            var transform = bounds.world(base, guy.yaw, scale);
+            if (guy.sleeping) {
+                // Lie back on the clinic bed, head toward local -Z. Keep
+                // the patient's height along the bed and depth vertical.
+                for (0..3) |i| {
+                    const z = transform[8 + i];
+                    transform[8 + i] = transform[4 + i];
+                    transform[4 + i] = -z;
+                }
+            }
+            try self.placePerson(asset, style, base, transform, .{ guy.gait[0], guy.gait[1], asset.person.mid_z, asset.person.arm_x });
+        }
+        return true;
+    }
+
+    pub fn crate(self: *Library, base: Vec, yaw: f32) !bool {
+        if (self.view.distance2(base) > 160 * 160) return true;
+        return self.furnishing("outpost/supply_crate", bounds.world(base, yaw, @splat(1)));
+    }
+
+    pub fn balloon(self: *Library, base: Vec) !bool {
+        const asset = (try self.get("environment/balloon")) orelse return false;
+        const transform = bounds.world(base, 0, .{ 1, 1, 1 });
+        const sphere = bounds.Sphere.transformed(asset.extent, transform);
+        if (self.view.sees(sphere)) try self.batch.place(asset.group, .{ .world = transform }, sphere, false);
+        self.residents[4] += 1;
+        return true;
+    }
+
+    pub fn guestAt(self: *Library, sim: *const Simulation, i: usize, base: Vec, yaw: f32, speed: f32) !bool {
+        const h = sim.population.?.registry.handle(.guest, i) orelse return false;
+        return self.person(h, people.guest(sim, i), base, yaw, speed);
+    }
+
+    // VisitorRenderer.blob_mesh and PersonBatch._blob_at. Keep the same
+    // soft contact on Low, where there is no directional shadow map.
+    // Only pedestrians use these. Riders and room occupants have their
+    // own supports and are drawn separately.
+    fn contact(self: *Library, base: Vec, scale: f32) !void {
+        const radius = 0.45 * scale;
+        const center = geo.add(base, .{ 0, 0.05, 0 });
+        const sphere = bounds.Sphere{ .center = center, .radius = radius };
+        if (!self.view.sees(sphere)) return;
+        if (self.foot_shadow == null) self.foot_shadow = try contactMesh(&self.batch);
+        try self.batch.place(self.foot_shadow.?, .{
+            .world = bounds.world(center, 0, .{ radius, 1, radius }),
+            .kind = .contact,
+        }, sphere, false);
+    }
+
+    // A map edit invalidates the whole static deck. Build the small
+    // caster list only on demand, including when enabling shadows while
+    // paused. Low, indoor views and night skip all geometry and GPU work.
+    fn castBridges(self: *Library) !void {
+        if (self.batch.light.bias == 0) return;
+        if (!self.bridges.ready) try self.bridges.rebuild(self.a, &park.world.get().map);
+        for (self.bridges.shapes.items) |shape| {
+            if (!self.batch.light.covers(shape.sphere)) continue;
+            if (self.beam == null) self.beam = try beamMesh(&self.batch);
+            try self.beam.?.offscreen.append(self.a, .{ .world = shape.world });
+        }
+    }
+
+    fn beamMesh(batch: *draw.Batch) !*draw.Group {
+        var verts: [8]data.Vertex = undefined;
+        for (&verts, 0..) |*v, i| {
+            const p = Vec{ if (i & 1 == 0) -0.5 else 0.5, if (i & 2 == 0) -0.5 else 0.5, if (i & 4 == 0) -0.5 else 0.5 };
+            v.* = .{ .position = p, .normal = geo.unit(p) };
+        }
+        // The sun is above the deck. With two-sided depth writes the
+        // sides and underside cover its silhouette. Leave out the top
+        // to keep the filtered shadow map off the walking surface.
+        const indices = [_]u32{
+            0, 1, 5, 0, 5, 4,
+            0, 2, 3, 0, 3, 1,
+            4, 5, 7, 4, 7, 6,
+            0, 4, 6, 0, 6, 2,
+            1, 3, 7, 1, 7, 5,
+        };
+        return batch.model(&.{
+            .vertices = &verts,
+            .indices = &indices,
+            .surfaces = &.{.{ .first = 0, .count = indices.len }},
+            .min = @splat(-0.5),
+            .max = @splat(0.5),
+        }, &.{.{}});
+    }
+
+    fn contactMesh(batch: *draw.Batch) !*draw.Group {
+        const segments = 10;
+        var verts: [segments + 1]data.Vertex = @splat(.{ .position = @splat(0), .normal = .{ 0, 1, 0 } });
+        var indices: [segments * 3]u32 = undefined;
+        verts[0].color[3] = 0.38;
+        for (0..segments) |i| {
+            const angle = @as(f32, @floatFromInt(i)) * (2.0 * std.math.pi / 10.0);
+            verts[i + 1].position = .{ @cos(angle), 0, @sin(angle) };
+            verts[i + 1].color[3] = 0;
+            indices[i * 3 ..][0..3].* = .{ 0, @intCast(i + 1), @intCast((i + 1) % segments + 1) };
+        }
+        return batch.model(&.{
+            .vertices = &verts,
+            .indices = &indices,
+            .surfaces = &.{.{ .first = 0, .count = indices.len, .alpha_mode = .BLEND }},
+            .min = .{ -1, 0, -1 },
+            .max = .{ 1, 0, 1 },
+        }, &.{.{}});
+    }
+
+    pub fn guest(self: *Library, sim: *const Simulation, i: usize, base: Vec, row: []const f64) !bool {
+        const h = sim.population.?.registry.handle(.guest, i) orelse return false;
+        const speed = std.math.hypot(row[g.SX] - row[g.PX], row[g.SZ] - row[g.PZ]) * 15;
+        const style = people.guest(sim, i);
+        if (!try self.person(h, style, base, @floatCast(row[g.SYAW]), if (speed > 12) 0 else @floatCast(speed))) return false;
+        try self.contact(base, style.scale[1]);
+        return true;
+    }
+
+    pub fn worker(self: *Library, h: Entities.Handle, e: *const Entities.Entity, base: Vec, yaw: f32, moving: bool) !bool {
+        const style = people.worker(e.role, if (e.number == 0) h.index else e.number);
+        if (!try self.person(h, style, base, yaw, if (moving) @floatCast(std.math.hypot(e.vx, e.vz)) else 0)) return false;
+        try self.contact(base, style.scale[0]);
+        return true;
+    }
+
+    /// The story giant is outside the ordinary population. Keep a separate
+    /// pose clock per visit so it cannot inherit a living tyrannosaur's stride.
+    pub fn moby(self: *Library, m: *const @import("../game/missions/moby.zig").Moby, base: Vec) !bool {
+        const asset = (try self.get(dinosaur_dir ++ "tyrannosaur")) orelse return false;
+        const rig = asset.rig orelse return false;
+        const size = 10.2 / @max(0.1, rig.head_height);
+        const transform = bounds.world(base, @floatCast(m.yaw), @splat(@floatCast(size)));
+        var sphere = bounds.Sphere.transformed(asset.extent, transform);
+        sphere.radius *= 1.6;
+        self.residents[2] += 1;
+        if (!self.view.sees(sphere)) return true;
+
+        const a = &self.titan;
+        if (a.generation != m.visits or self.seconds < a.last or self.seconds - a.last > 1) {
+            a.* = .{ .generation = m.visits, .last = self.seconds };
+            if (m.mode == .dying) a.state.fall = @min(1, @as(f64, @floatFromInt(m.age)) / 15 * 1.2);
+        }
+        var palette: [data.max_bones]Mat = undefined;
+        const skin = palette[0..rig.bones.len];
+        rig.sample(&a.state, .{
+            .dt = self.seconds - a.last,
+            .position = base,
+            .heading = m.yaw,
+            .size = size,
+            .walk = 4.5,
+            .speed = m.speed,
+            .action = if (m.mode == .dying) .dead else .idle,
+            .map = &park.world.get().map,
+            .near = self.view.distance2(base) < 150 * 150,
+        }, skin);
+        a.last = self.seconds;
+        try self.batch.pose(asset.group, .{ .world = transform, .tint = .{ 2.3, 2.5, 3, 1 } }, skin, sphere, false);
+        return true;
+    }
+
+    pub fn flight(self: *Library, bird: @import("wild_wings.zig").Flight) !bool {
+        const key: Text = if (bird.kind == .vulture) "wildlife/vulture" else "wildlife/pterosaur_flight";
+        const transform = bird.transform();
+        const radius: f32 = if (bird.kind == .vulture) 1.6 else 6.2;
+        const sphere = bounds.Sphere{ .center = bird.position, .radius = radius * bird.scale };
+        if (bird.kind == .quetzalcoatlus) self.residents[2] += 1;
+        if (!self.view.sees(sphere)) return true;
+        const asset = (try self.get(key)) orelse return false;
+        const palette = bird.joints();
+        try self.batch.pose(asset.group, .{ .world = transform }, &palette, sphere, false);
+        return true;
+    }
+
+    pub fn dinosaur(self: *Library, mesh: *geo.Mesh, sim: *const Simulation, i: usize, form: Text, base: Vec, yaw: f32, alpha: f64) !bool {
+        var name: [64]u8 = undefined;
+        const key = try std.fmt.bufPrint(&name, dinosaur_dir ++ "{s}", .{form});
+        const asset = (try self.get(key)) orelse return false;
+        const rig = asset.rig.?;
+        const population = &sim.population.?;
+        const h = population.registry.handle(.dinosaur, i) orelse return false;
+        const d = population.herd.kernel.dinoRow(i);
+        const growth = population.herd.plans[i].growth;
+        const size = dino.sizeOf(d, growth);
+        if (!(size > 0 and growth.scale > 0 and d.walk > 0)) return false;
+        self.residents[2] += 1;
+        const transform = bounds.world(base, yaw, @splat(@floatCast(size)));
+        var sphere = bounds.Sphere.transformed(asset.extent, transform);
+        // Use rest-pose length for detail selection so turning the same
+        // animal through its widest world-space box cannot switch levels.
+        const diagonal = geo.sub(asset.extent.max, asset.extent.min);
+        const radius = 0.5 * @sqrt(geo.dot(diagonal, diagonal)) * @as(f32, @floatCast(size));
+        const diameter = self.view.coverage(.{ .center = sphere.center, .radius = radius });
+        sphere.radius *= 1.6;
+        if (!self.view.sees(sphere)) return true;
+        const entry = try self.herd.getOrPut(self.a, h.index);
+        const a = entry.value_ptr;
+        if (!entry.found_existing or a.generation != h.generation or self.seconds - a.last > 1) {
+            a.* = .{ .generation = h.generation, .last = self.seconds };
+        }
+        // The color and shadow passes share the same mesh and animated pose.
+        a.distant = self.view.distant(diameter, a.distant);
+        // Use the fixed-step clock where a changing pose affects a shot.
+        // Only this frame's interpolation lives on the rendering side.
+        const shared = sim.survival.poses.start(@intFromFloat(d.number));
+        if (shared) |initial| a.state = initial;
+        const elapsed = if (shared != null) alpha * @import("../integration/clock.zig").TICK else @max(0, self.seconds - a.last);
+        const near = shared != null or (self.view.distance2(base) < 70 * 70 and !(self.view.quality < 1 and diameter < 0.1));
+        const input = @import("wild_pose.zig").inputs(sim, i, base, yaw, elapsed, near);
+        var palette: [data.max_bones]Mat = undefined;
+        const skin = palette[0..rig.bones.len];
+        rig.sample(&a.state, input, skin);
+        if (input.near and sim.catalog != null) try @import("wild_splash.zig").animal(mesh, sim, i, base, yaw, a.state.jaw, self.seconds);
+        a.last = self.seconds;
+        try self.batch.pose(asset.group, .{ .world = transform }, skin, sphere, a.distant);
+        return true;
+    }
+
+    pub fn livestock(self: *Library, sim: *const Simulation, i: usize, row: *const park.animals.Stock, alpha: f64) !bool {
+        const goat = row.kind == park.spatial.GOAT;
+        const asset = (try self.get(if (goat) "environment/goat" else "environment/pig")) orelse return false;
+        self.residents[3] += 1;
+        const entry = try self.stock.getOrPut(self.a, i);
+        const prev = entry.value_ptr;
+        if (!entry.found_existing or prev.id != row.number)
+            prev.* = .{ .id = row.number, .head = row.head, .lie = row.lie, .last = self.seconds };
+        var copy = row.*;
+        if (!copy.has(park.animals.SF.SF_CONTROLLED)) copy.head = prev.head;
+        copy.lie = prev.lie;
+        var o: [park.animals.Animals.INSTANCE]f32 = undefined;
+        sim.population.?.herd.kernel.stockPose(&copy, alpha, @max(0, self.seconds - prev.last), &o);
+        prev.* = .{ .id = row.number, .head = copy.head, .lie = copy.lie, .last = self.seconds };
+        const sphere = bounds.Sphere{ .center = .{ o[3], o[7], o[11] }, .radius = 2 };
+        if (!self.view.sees(sphere)) return true;
+        // Convert Godot's row-major Transform3D to a column-major mat4.
+        try self.batch.place(asset.group, .{
+            .world = .{ o[0], o[4], o[8], 0, o[1], o[5], o[9], 0, o[2], o[6], o[10], 0, o[3], o[7], o[11], 1 },
+            .kind = .livestock,
+            .gait = o[16..20].*,
+            .look = if (goat) .{ 0.3501, 0.5951, 0.2468, 0 } else .{ 0.4082, 0.6123, 0.3623, 0 },
+        }, sphere, false);
+        return true;
+    }
+
+    pub fn vehicle(self: *Library, e: *const Entities.Entity, base: Vec, yaw: f32) !bool {
+        return self.vehicleAt(e, base, yaw, .{});
+    }
+
+    pub fn vehicleAt(self: *Library, e: *const Entities.Entity, base: Vec, yaw: f32, motion: struct { spin: f64 = 0, doors: f64 = 0 }) !bool {
+        const key = places.vehicleKey(e.role) orelse return false;
+        const asset = (try self.get(key)) orelse return false;
+        self.residents[4] += 1;
+        const p = places.vehicle(base, yaw);
+        const transform = bounds.world(p.position, p.yaw, p.scale);
+        const sphere = bounds.Sphere.transformed(asset.extent, transform);
+        if (!self.view.sees(sphere)) return true;
+        const palette: ?[3]data.Mat4 = switch (e.role) {
+            .helicopter => if (motion.spin > 0) @import("survival_rotor.zig").joints(motion.spin) else null,
+            .bus => if (motion.doors > 0) @import("shuttle_doors.zig").joints(motion.doors) else null,
+            else => null,
+        };
+        if (palette) |*skin| {
+            try self.batch.pose(asset.group, .{ .world = transform }, skin, sphere, false);
+        } else try self.batch.place(asset.group, .{ .world = transform }, sphere, false);
+        return true;
+    }
+};
+
+/// One live rig on a turntable. Its clock and feet never enter the park's
+/// actor cache, and turning the table does not steer the animal's pose.
+pub const Exhibit = struct {
+    const Species = struct { name: Text, key: Text };
+    const species = [_]Species{
+        .{ .name = "Tyrannosaurus", .key = dinosaur_dir ++ "tyrannosaur" },
+        .{ .name = "Triceratops", .key = dinosaur_dir ++ "ceratopsian" },
+        .{ .name = "Spinosaurus", .key = dinosaur_dir ++ "spinosaur" },
+        .{ .name = "Stegosaurus", .key = dinosaur_dir ++ "stegosaur" },
+        .{ .name = "Brachiosaurus", .key = dinosaur_dir ++ "sauropod" },
+        .{ .name = "Ankylosaurus", .key = dinosaur_dir ++ "ankylosaur" },
+    };
+
+    pub const count = species.len;
+    index: usize = 0,
+    yaw: f32 = -1.05,
+    spin: f32 = 0,
+    state: dino.State = .{},
+    last: ?f32 = null,
+
+    pub fn label(self: *const Exhibit) Text {
+        return species[self.index].name;
+    }
+
+    pub fn cycle(self: *Exhibit, forward: bool) void {
+        const step: usize = if (forward) 1 else species.len - 1;
+        self.* = .{ .index = (self.index + step) % species.len };
+    }
+
+    pub fn draw(self: *Exhibit, lib: *Library, aspect: f32, seconds: f32, shadow: u8) !?gpu.Camera {
+        lib.resetPark();
+        const asset = (try lib.get(species[self.index].key)) orelse {
+            lib.batch.reset(seconds);
+            return null;
+        };
+        const extent = asset.extent;
+        const size = geo.sub(extent.max, extent.min);
+        const scale = 11 / size[2];
+        const height = scale * size[1];
+        const focus: Vec = .{ 0, height * 0.5, 0 };
+        // Use the title scene's rotating, off-centre eye. Keep the distance
+        // fixed through a turn so the model doesn't change size as it spins.
+        const reach = @max(1.15 * height, 0.7 * size[2] * scale);
+        const yaw = 0.12 * @sin(seconds * 0.16);
+        const right: Vec = .{ @cos(yaw), 0, -@sin(yaw) };
+        const offset = reach * 0.55 * std.math.clamp(aspect / 1.78, 0.4, 1.2);
+        const orbit = @import("rendering/camera.zig").Orbit{
+            .target = geo.sub(focus, geo.mul(right, offset)),
+            .distance = reach * 2.1 * @max(1, 1.6 / @max(0.5, aspect)),
+            .extent = 40,
+            .yaw = yaw,
+            .pitch = 0.07,
+            .vertical_fov = 38,
+        };
+        var cam = orbit.camera(aspect);
+        cam.sky = .{ 0.06, 0.14, 0.13 };
+        cam.fog_start = cam.fog_end; // The studio stage has no outdoor haze.
+        cam.details = .{ seconds, 3, 2, 0.22 };
+        cam.graphics[0] = @floatFromInt(shadow);
+        cam.sunlight = .{ -0.48, 0.64, 0.60, 1 };
+        // The stage only needs shadows within a few meters of the animal.
+        try lib.begin(cam, focus, 5, seconds, false);
+        const rig = asset.rig orelse return null;
+        var palette: [data.max_bones]Mat = undefined;
+        const skin = palette[0..rig.bones.len];
+        const dt = std.math.clamp(seconds - (self.last orelse seconds), 0, 0.1);
+        self.last = seconds;
+        rig.sample(&self.state, .{ .dt = dt, .near = true }, skin);
+
+        const mid = geo.mul(geo.add(extent.min, extent.max), 0.5);
+        var world = bounds.world(@splat(0), self.yaw, @splat(scale));
+        world[12..15].* = geo.sub(focus, bounds.point(world, mid));
+        const sphere = bounds.Sphere.transformed(extent, world);
+        try lib.batch.pose(asset.group, .{ .world = world }, skin, sphere, false);
+        lib.residents[2] = 1;
+        return cam;
+    }
+};

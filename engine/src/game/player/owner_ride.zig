@@ -1,0 +1,266 @@
+//! The vehicle stays in its regular slot while the player is aboard. A
+//! rider uses the spare crew seat. The driver moves there on a takeover.
+const std = @import("std");
+const park = @import("park");
+const owner = @import("owner.zig");
+const entities = @import("../simulation/entities.zig");
+const pool = @import("../survival/survival_truck.zig");
+const manual = @import("../vehicles/vehicle_manual.zig");
+const Sim = @import("../simulation/simulation.zig").Simulation;
+const Point = @import("../buildings/decks.zig").Point;
+const Event = @import("../simulation/events.zig").Event;
+const Handle = entities.Handle;
+const Role = entities.Role;
+const Entity = entities.Entity;
+const step = @import("../../integration/clock.zig").TICK;
+const HZ = @import("../../integration/clock.zig").HZ;
+const pi = std.math.pi;
+const Text = []const u8;
+const motor = @import("owner_motor.zig");
+const eq = std.mem.eql;
+pub fn label(role: Role) Text {
+    return switch (role) {
+        .bus => "Shuttle bus",
+        .tour => "Safari jeep",
+        .helicopter => "Helicopter",
+        .medic => "Medical buggy",
+        .security => "Security buggy",
+        .ranger => "Ranger jeep",
+        .old_truck => "Station truck",
+        .maintenance => "Maintenance truck",
+        else => "Park vehicle",
+    };
+}
+pub fn canRide(role: Role) bool {
+    return role == .tour or role == .bus;
+}
+pub fn boardable(e: *const Entity) bool {
+    return canRide(e.role) and e.visible and std.math.hypot(e.vx, e.vz) <= 0.6;
+}
+pub fn name(s: *const Sim) Text {
+    const h = s.owner.vehicle orelse return "";
+    const e = s.population.?.registry.read(h) orelse return "";
+    return label(e.role);
+}
+pub const Seat = struct { offset: Point, standing: bool = false };
+// Interior measurements come from Seating.plan and RideModels. The
+// people vertex shader takes 38 cm off the standing pose when seated.
+pub fn driver(role: Role, crew: bool) Seat {
+    var p: Point = switch (role) {
+        .bus => if (crew) .{ 0.78, 1.33, 1.29 } else .{ 0.53, 1.30, 2.52 },
+        .tour => .{ 0.45, 1.22, 0.29 },
+        .maintenance => .{ 0.42, 1.30, 0.72 },
+        .medic, .security => .{ 0.33, 0.82, -0.15 },
+        // The nose slopes below head height by the cockpit camera.
+        // Both seat backs sit behind the glass under the cabin roof.
+        .helicopter => .{ 0.31, 0.91, 0.22 },
+        else => .{ 0.40, 1.12, 0.05 },
+    };
+    if (crew and role != .bus) p[0] = -p[0];
+    p[1] -= 0.49;
+    p[2] -= 0.01;
+    return .{ .offset = p };
+}
+pub fn passenger(role: Role, i: usize) ?Seat {
+    switch (role) {
+        .tour => {
+            if (i >= 6) return null;
+            return .{ .offset = .{ @as(f64, @floatFromInt(i % 3)) * 0.5 - 0.5, 0.73, if (i < 3) -0.94 else -2.07 } };
+        },
+        .bus => {
+            const across = [_]f64{ -0.76, 0.27, 0.78 };
+            if (i < 15) return .{ .offset = .{ across[i % 3], 0.84, 0.4 - @as(f64, @floatFromInt(i / 3)) * 0.88 } };
+            if (i == 15) return .{ .offset = .{ 0.27, 0.84, 1.28 } };
+            const aisle = [_]f64{ 0.85, -0.03, -0.91, -1.79, -2.67, 0.2 };
+            if (i < 22) return .{ .offset = .{ -0.235, 0.95, aisle[i - 16] }, .standing = true };
+        },
+        else => {},
+    }
+    return null;
+}
+pub fn yaw(s: *const Sim, h: Handle, e: *const Entity) f64 {
+    if (e.role == .old_truck) return s.survival.outpost.heading;
+    if (s.ops.find(h)) |a| if (a.duty.motor.oriented) return a.duty.motor.yaw;
+    return if (e.vx != 0 or e.vz != 0) std.math.atan2(e.vx, e.vz) else 0;
+}
+fn at(e: *const Entity, heading: f64, off: Point) Point {
+    const sn = @sin(heading);
+    const cs = @cos(heading);
+    return .{ e.x + off[0] * cs + off[2] * sn, e.y + off[1], e.z + off[2] * cs - off[0] * sn };
+}
+pub const Nearby = struct { h: Handle, role: Role, d: f64 };
+pub fn nearby(s: *const Sim) ?Nearby {
+    const p = &s.owner;
+    if (p.mode != .foot or p.dead or p.swimming or s.isReserve()) return null;
+    var hit: ?Nearby = null;
+    for (s.ops.actors.items) |*a| {
+        const h = a.duty.person;
+        if (h.kind != .vehicle or !manual.canTake(s, h)) continue;
+        const e = s.population.?.registry.read(h) orelse continue;
+        const x = e.x - p.x;
+        const z = e.z - p.z;
+        if (@abs(e.y - p.y) > 3.5 or @abs(x) > 7 or @abs(z) > 7) continue;
+        const angle = yaw(s, h, e);
+        const local_x = x * @cos(angle) - z * @sin(angle);
+        const local_z = x * @sin(angle) + z * @cos(angle);
+        const length: f64 = switch (e.role) {
+            .bus => 4,
+            .tour => 2.8,
+            .helicopter => 3.5,
+            else => 2.1,
+        };
+        const gap = std.math.hypot(@max(0, @abs(local_x) - @max(e.half_width, 1)), @max(0, @abs(local_z) - length));
+        if (gap > 2.6 or (gap > 0.9 and x * @sin(p.yaw) + z * @cos(p.yaw) < 0)) continue;
+        if (hit == null or hit.?.d > gap) hit = .{ .h = h, .role = e.role, .d = gap };
+    }
+    return hit;
+}
+pub fn enter(s: *Sim, h: Handle, ride: bool, event: *Event) !void {
+    const p = &s.owner;
+    const private = !ride and pool.canEnter(s, h);
+    if ((p.mode != .foot and p.mode != .map) or p.dead or (s.isReserve() and !private)) return error.StepOutside;
+    if (!private and !manual.canTake(s, h)) return error.VehicleUnavailable;
+    const e = s.population.?.registry.get(h) orelse return error.VehicleUnavailable;
+    const lot = if (private) pool.garage(s).?.id else (s.ops.find(h) orelse return error.VehicleUnavailable).duty.post.lot;
+    if (ride and !boardable(e)) return error.WaitForStop;
+    const heading = yaw(s, h, e);
+    const speed = e.vx * @sin(heading) + e.vz * @cos(heading);
+    if (!ride and !private) try manual.take(s, h);
+    p.mode = if (ride) .ride else if (e.role == .helicopter) .fly else .drive;
+    p.vehicle = h;
+    p.lot = lot;
+    p.entrance_x = p.x;
+    p.entrance_z = p.z;
+    p.entered = s.time.tick;
+    p.yaw = heading;
+    p.driver_yaw = heading;
+    p.pitch = -0.04;
+    p.stance = .stand;
+    p.falling = 0;
+    p.jump = 0;
+    p.swimming = false;
+    p.under_deck = false;
+    p.velocity = speed;
+    p.steering = 0;
+    p.climb = 0;
+    p.stop();
+    position(s, e, heading);
+    p.sync();
+    event.subject = h;
+    event.detail = @tagName(p.mode);
+}
+fn position(s: *Sim, e: *const Entity, heading: f64) void {
+    const p = &s.owner;
+    const pos = at(e, heading, driver(e.role, p.mode == .ride).offset);
+    p.x = pos[0];
+    p.y = pos[1];
+    p.z = pos[2];
+}
+pub fn leave(s: *Sim) !void {
+    const p = &s.owner;
+    const h = p.vehicle orelse return error.NoVehicle;
+    const e = s.population.?.registry.read(h) orelse return error.VehicleUnavailable;
+    if (p.mode == .ride and e.role == .helicopter) return error.PilotBusy;
+    if (p.mode == .fly) {
+        if (!motor.canLand(s, e)) return error.LandFirst;
+    } else if (!manual.stopped(s) or std.math.hypot(e.vx, e.vz) > 0.6) return error.StopFirst;
+    if (p.mode == .ride and e.role == .bus) {
+        const a = s.ops.find(h) orelse return error.VehicleUnavailable;
+        if (a.duty.phase == .calling) {
+            try @import("../staff/staff_roster.zig").ensureRoutes(s);
+            if (s.network.stop(a.duty.stop)) |stop| return @import("../vehicles/vehicle_passenger.zig").alight(s, h, stop.walk);
+        }
+    }
+    const gap = @max(1.7, e.half_width + 0.95);
+    var destination: ?Point = null;
+    for ([_]f64{ -gap, gap }) |side| {
+        const where = at(e, p.driver_yaw, .{ side, 0, 0 });
+        if (owner.startSpot(where[0], where[2], false)) |pos| {
+            destination = pos;
+            break;
+        }
+    }
+    const out = destination orelse owner.startSpot(e.x, e.z, true) orelse return error.FindOpenGround;
+    if (e.role == .old_truck) {
+        pool.stop(s);
+    } else if (p.mode != .ride) try manual.handBack(s, h);
+    try owner.place(s, out[0], out[2], p.yaw);
+    p.velocity = 0;
+    p.steering = 0;
+    p.climb = 0;
+}
+pub fn use(s: *Sim, drive: bool, event: *Event) !void {
+    const p = &s.owner;
+    if (p.vehicle) |h| {
+        if (drive and p.mode != .ride) {
+            try manual.work(s, h);
+            event.detail = "crew";
+        } else {
+            try leave(s);
+            event.detail = "dismount";
+        }
+    } else {
+        const t = nearby(s) orelse return error.NoVehicle;
+        try enter(s, t.h, !drive, event);
+    }
+}
+pub fn pilot(s: *Sim, event: *Event) !void {
+    const p = &s.owner;
+    if (p.mode != .fly) return error.NoVehicle;
+    const h = p.vehicle orelse return error.NoVehicle;
+    try manual.yieldCall(s, h);
+    p.mode = .ride;
+    p.stop();
+    p.climb = 0;
+    p.steering = 0;
+    try follow(s);
+    p.sync();
+    event.subject = h;
+}
+
+pub fn follow(s: *Sim) !void {
+    const p = &s.owner;
+    const h = p.vehicle orelse return;
+    const e = s.population.?.registry.read(h) orelse return owner.leaveLot(s);
+    if (p.mode == .ride) {
+        const heading = yaw(s, h, e);
+        p.yaw = @mod(p.yaw + heading - p.driver_yaw, 2 * pi);
+        p.driver_yaw = heading;
+        p.velocity = std.math.hypot(e.vx, e.vz);
+        p.speed = p.velocity;
+        if (e.role == .helicopter and manual.canTake(s, h)) {
+            try manual.take(s, h);
+            p.mode = .fly;
+            p.stop();
+            p.velocity = 0;
+            position(s, e, heading);
+            p.sync();
+        }
+    }
+    position(s, e, p.driver_yaw);
+}
+pub fn advance(s: *Sim) void {
+    const p = &s.owner;
+    const h = p.vehicle orelse return;
+    if (p.mode == .ride) return;
+    const a = s.ops.find(h);
+    const e = s.population.?.registry.get(h) orelse return owner.leaveLot(s);
+    if (a == null and e.role != .old_truck) return owner.leaveLot(s);
+    const old = p.driver_yaw;
+    const i = if (p.input.ticks == 0) owner.Input{} else p.input;
+    const x = e.x;
+    const y = e.y;
+    const z = e.z;
+    if (p.mode == .fly) motor.fly(s, e, i) else motor.drive(s, e, i);
+    const distance = std.math.hypot(e.x - x, e.z - z);
+    if (p.mode == .fly) p.flown += std.math.hypot(distance, e.y - y) else p.travelled += distance;
+    p.speed = distance / step;
+    p.yaw = @mod(p.yaw + (p.driver_yaw - old), 2 * pi);
+    if (a) |actor| {
+        actor.duty.distance += distance;
+        actor.duty.motor.oriented = true;
+        actor.duty.motor.yaw = p.driver_yaw;
+        manual.follow(s, h);
+    } else s.survival.outpost.heading = p.driver_yaw;
+    position(s, e, p.driver_yaw);
+}

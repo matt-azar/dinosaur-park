@@ -1,7 +1,7 @@
 //! The shared mixer produces short interleaved stereo blocks. The host
 //! schedules them on the browser's clock after the first user gesture.
-const mix = @import("../sound/mixer.zig");
-const Bank = @import("../sound/library.zig").Bank;
+const mix = @import("../src/presentation/audio/mixer.zig");
+const Bank = @import("../src/presentation/audio/library.zig").Bank;
 pub const SDL_GetTicksNS = @import("sdl").SDL_GetTicksNS;
 var current: ?*Device = null;
 var block: [4096 * 2]f32 = undefined;

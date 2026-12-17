@@ -1,41 +1,41 @@
 //! SDL3 GPU client for the same standalone world used by the park CLI.
 const std = @import("std");
 const park = @import("park");
-const sim = @import("simulation.zig");
-const challenge = @import("viewer/scenario.zig");
-const mission = @import("viewer/mission.zig");
-const workstation = @import("viewer/workstation.zig");
-const walking = @import("viewer/walk.zig");
-const bindings = @import("viewer/bindings.zig");
-const camp_ui = @import("viewer/survival.zig");
-const owner = @import("owner.zig");
-const counsel = @import("viewer/counsel.zig");
-const typing = @import("viewer/typing.zig");
-const palette = @import("viewer/palette.zig");
-const Selection = @import("viewer/edit.zig").Selection;
-const Editor = @import("viewer/edit.zig").Editor;
-const Tools = @import("viewer/build_tools.zig").Tools;
-const finance = @import("viewer/finance.zig");
-const visits = @import("viewer/visits.zig");
-const staff = @import("viewer/staff.zig");
-const format = @import("format.zig");
-const gpu = @import("viewer/gpu.zig");
-const Library = @import("viewer/models.zig").Library;
-const terrain = @import("viewer/terrain.zig");
-const landmarks = @import("viewer/landmarks.zig");
-const residents = @import("viewer/residents.zig");
-const hud = @import("viewer/hud.zig");
-const Mesh = @import("viewer/mesh.zig").Mesh;
-const Orbit = @import("viewer/camera.zig").Orbit;
+const sim = @import("src/game/simulation/simulation.zig");
+const challenge = @import("src/ui/management/scenario.zig");
+const mission = @import("src/presentation/mission.zig");
+const workstation = @import("src/ui/office/workstation.zig");
+const walking = @import("src/presentation/walk.zig");
+const bindings = @import("src/ui/bindings.zig");
+const camp_ui = @import("src/presentation/survival.zig");
+const owner = @import("src/game/player/owner.zig");
+const counsel = @import("src/ui/management/counsel.zig");
+const typing = @import("src/ui/typing.zig");
+const palette = @import("src/ui/palette.zig");
+const Selection = @import("src/presentation/edit.zig").Selection;
+const Editor = @import("src/presentation/edit.zig").Editor;
+const Tools = @import("src/ui/management/build_tools.zig").Tools;
+const finance = @import("src/ui/management/finance.zig");
+const visits = @import("src/presentation/visits.zig");
+const staff = @import("src/presentation/staff.zig");
+const format = @import("src/saves/format.zig");
+const gpu = @import("src/presentation/rendering/gpu.zig");
+const Library = @import("src/presentation/models.zig").Library;
+const terrain = @import("src/presentation/terrain.zig");
+const landmarks = @import("src/presentation/landmarks.zig");
+const residents = @import("src/presentation/residents.zig");
+const hud = @import("src/ui/hud/hud.zig");
+const Mesh = @import("src/presentation/rendering/mesh.zig").Mesh;
+const Orbit = @import("src/presentation/rendering/camera.zig").Orbit;
 const sdl = gpu.sdl;
 pub const compact_audio = @hasDecl(sdl, "park_compact_audio");
 const Allocator = std.mem.Allocator;
-const Shot = @import("viewer/shot.zig").Shot;
-const slots = @import("slots.zig");
-const files = @import("viewer/filing.zig");
-const Session = @import("viewer/session.zig").Session;
-const title = @import("viewer/title.zig");
-const Browser = @import("viewer/browser.zig").Browser;
+const Shot = @import("src/presentation/shot.zig").Shot;
+const slots = @import("src/saves/slots.zig");
+const files = @import("src/ui/management/filing.zig");
+const Session = @import("src/presentation/platform/session.zig").Session;
+const title = @import("src/ui/management/title.zig");
+const Browser = @import("src/ui/management/browser.zig").Browser;
 const Mode = enum { interactive, title_test, benchmark, ui_test, check, shot, edit_test, build_test, finance_test, visitors_test, staff_test, window_test };
 
 const Options = struct {
@@ -45,7 +45,7 @@ const Options = struct {
     save: ?[]const u8 = null,
     models: ?[]const u8 = null,
     shot: Shot = .{},
-    benchmark: @import("viewer/benchmark.zig").Options = .{},
+    benchmark: @import("src/presentation/benchmark.zig").Options = .{},
     mute: bool = false,
     challenges: bool = false,
     play_test: bool = false,
@@ -115,7 +115,7 @@ const Options = struct {
                 opts.threads = std.fmt.parseInt(usize, args[i + 1], 10) catch return error.InvalidArguments;
                 if (opts.threads == 0 or opts.threads > park.jobs.MOST) return error.InvalidThreadCount;
             } else if (std.mem.eql(u8, args[i], "--quality")) {
-                for (@import("viewer/preferences.zig").presets, 0..) |preset, index| {
+                for (@import("src/ui/management/preferences.zig").presets, 0..) |preset, index| {
                     if (std.ascii.eqlIgnoreCase(preset, args[i + 1])) {
                         opts.quality = @intCast(index);
                         break;
@@ -174,7 +174,7 @@ pub const Scene = struct {
     active: bool = false,
     io: std.Io,
     profile: ?std.Io.Dir = null,
-    audio: @import("viewer/audio.zig").Audio = .{},
+    audio: @import("src/presentation/audio/audio.zig").Audio = .{},
     walk: walking.Controls = .{},
     animal_keys: mission.Controls = .{},
     down: u8 = 0,
@@ -249,7 +249,7 @@ pub const Scene = struct {
             self.ui.challenge.new_best = true;
         }
         var b: [154]u8 = undefined;
-        for (@import("achievements.zig").catalog) |entry| {
+        for (@import("src/game/progression/achievements.zig").catalog) |entry| {
             if (prior.earned(entry.id) == 0 and profile.earned(entry.id) != 0) {
                 if (w.scenario.mission() or (w.isReserve() and w.owner.active())) {
                     const text = std.fmt.bufPrint(&b, "Achievement   •   {s}", .{entry.title}) catch entry.title;
@@ -399,7 +399,7 @@ pub const Scene = struct {
 
     fn staffIsland(self: *Scene) !void {
         // Use the command queue shared with the player and the headless examples.
-        try @import("command.zig").load(self.world, @embedFile("examples/operations.json"));
+        try @import("src/game/simulation/command.zig").load(self.world, @embedFile("examples/operations.json"));
         for (0..3320) |i| {
             if (i % 500 == 0) try title.loading(self, 0.3 + @as(f32, @floatFromInt(i)) * 0.00012, "Opening the gate and welcoming guests");
             try self.world.step();
@@ -457,7 +457,7 @@ pub const Scene = struct {
         if (starting or (self.world.catalog != null and self.world.progress.mode == .park and self.world.population.?.registry.count(.dinosaur) == 0)) {
             self.editor.landing(m, &self.orbit);
             // CameraRig starts sixteen cells inland from the landing.
-            const shore = @import("island.zig").landingCell(@intCast(m.n));
+            const shore = @import("src/world/island.zig").landingCell(@intCast(m.n));
             const target = m.cellCenter(@mod(shore, m.n), @min(m.n - 1, @divTrunc(shore, m.n) + 16));
             self.orbit.target = .{ @floatCast(target.x), @floatCast(target.y), @floatCast(target.z) };
             self.orbit.distance = 70;
@@ -529,7 +529,7 @@ pub const Scene = struct {
             });
         }
         const cover_start: u32 = @intCast(land.vertices.items.len);
-        try @import("viewer/meadow.zig").build(&land, m, self.world.input.seed);
+        try @import("src/presentation/meadow.zig").build(&land, m, self.world.input.seed);
         const water_start: u32 = @intCast(land.vertices.items.len);
         try land.vertices.appendSlice(land.allocator, lakes.vertices.items);
         try self.renderer.uploadStatic(land.vertices.items, cover_start, water_start);
@@ -547,7 +547,7 @@ pub const Scene = struct {
         var current = self.editor.selection(m, self.targets());
         if (self.tools == null) current.point(self.world, if (self.anchor) |*first| first else null);
         if (self.tools == null and current.brush.planting()) {
-            current.plants = @import("viewer/tree_brush.zig").plan(m, self.world, current.action(), current.settings.paint, current.settings.stroke);
+            current.plants = @import("src/presentation/tree_brush.zig").plan(m, self.world, current.action(), current.settings.paint, current.settings.stroke);
             return current;
         }
         if (self.anchor) |start| {
@@ -557,7 +557,7 @@ pub const Scene = struct {
             if (start.brush.extra == .bulldoze and current.brush.extra == .bulldoze) current = start;
         }
         if (self.tools == null and current.brush.extra == .bulldoze and current.settings.area == 1)
-            current.removal = @import("viewer/bulldozer.zig").Target.pick(self.world, current.contact);
+            current.removal = @import("src/ui/management/bulldozer.zig").Target.pick(self.world, current.contact);
         return current;
     }
 
@@ -634,7 +634,7 @@ pub const Scene = struct {
         }
         stream.clear();
         self.ui.unread = stream.log.unread;
-        @import("viewer/advice.zig").notify(&self.ui, self.world);
+        @import("src/ui/management/advice.zig").notify(&self.ui, self.world);
     }
 
     pub fn draw(self: *Scene, actors: bool) !void {
@@ -661,7 +661,7 @@ pub const Scene = struct {
         self.walk.orient(self.world, &self.orbit);
         camp_ui.sight(&self.ui, self.world, &self.orbit);
         if (self.world.scenario.playingAnimal()) mission.camera(&self.orbit, self.world);
-        const indoors = @import("rooms.zig").current(self.world);
+        const indoors = @import("src/game/buildings/rooms.zig").current(self.world);
         if (self.ui.at_desk and indoors != null) {
             workstation.focus(&self.orbit, self.world, aspect);
             const t = 1 - self.ui.desktop.approach;
@@ -679,16 +679,16 @@ pub const Scene = struct {
         // visitors or changing the weather in the saved simulation.
         const fixed_sun = if (self.capture) |shot| shot.light_time else null;
         if (fixed_sun) |phase| {
-            @import("viewer/sun.zig").illuminate(&camera, phase);
+            @import("src/presentation/sun.zig").illuminate(&camera, phase);
         } else if (self.world.catalog) |*cat| {
-            const day = @import("economy.zig").dayTicks(cat.data());
-            const reserve = @import("reserve.zig");
+            const day = @import("src/game/economy/economy.zig").dayTicks(cat.data());
+            const reserve = @import("src/game/survival/reserve.zig");
             const wild = self.world.isReserve();
             const t = sim_time.tick % (if (wild) reserve.dayTicks(self.world) else day);
             const phase = (@as(f64, @floatFromInt(t)) + sim_time.alpha()) / @as(f64, @floatFromInt(day));
-            if (t >= day) @import("viewer/sun.zig").night(&camera, @floatCast((phase - 1) * 2)) else @import("viewer/sun.zig").illuminate(&camera, @floatCast(phase));
-            const state = if (wild) reserve.season(self.world) else @import("scenario.zig").forecast(self.world, sim_time.tick, sim_time.alpha());
-            @import("viewer/sun.zig").weather(&camera, state);
+            if (t >= day) @import("src/presentation/sun.zig").night(&camera, @floatCast((phase - 1) * 2)) else @import("src/presentation/sun.zig").illuminate(&camera, @floatCast(phase));
+            const state = if (wild) reserve.season(self.world) else @import("src/game/missions/scenario.zig").forecast(self.world, sim_time.tick, sim_time.alpha());
+            @import("src/presentation/sun.zig").weather(&camera, state);
         }
         if (indoors != null) {
             camera.graphics[0] = 0;
@@ -698,7 +698,7 @@ pub const Scene = struct {
             camera.fog_start = 34;
             camera.fog_end = 44;
         }
-        @import("viewer/lamps.zig").collect(&camera, self.world, indoors);
+        @import("src/presentation/lamps.zig").collect(&camera, self.world, indoors);
         const range = [_]f32{ 0.70, 1, 1.24, 1.55 };
         camera.fog_end = camera.fog_start + (camera.fog_end - camera.fog_start) * range[settings.view_range];
         const graze = try self.renderer.pasture.refresh(self.world);
@@ -717,10 +717,10 @@ pub const Scene = struct {
             if (self.models) |models| self.audio.poses(models);
             if (self.ui.placing_owner and self.overlay) try walking.marker(&self.ui, &self.mesh, self.models, self.world, self.orbit, if (self.underMouse() == null) self.terrainPoint() else null);
             if (self.world.scenario.mission()) try mission.world(&self.mesh, self.world, self.models);
-            if (indoors == null and self.world.catalog != null) try @import("viewer/animal.zig").world(&self.mesh, self.world);
+            if (indoors == null and self.world.catalog != null) try @import("src/presentation/animal.zig").world(&self.mesh, self.world);
             if (indoors == null and self.world.isReserve() and !self.world.scenario.playingAnimal()) try camp_ui.world(&self.mesh, self.models, &self.ui, self.world, self.orbit);
             try walking.draw(&self.mesh, self.models, self.world, self.orbit);
-            if (self.world.owner.mode == .fly) try @import("viewer/story_gun.zig").world(&self.mesh, self.world, self.orbit);
+            if (self.world.owner.mode == .fly) try @import("src/presentation/story_gun.zig").world(&self.mesh, self.world, self.orbit);
         }
         if (info.editing) |sel| {
             const map = &park.world.get().map;
@@ -733,7 +733,7 @@ pub const Scene = struct {
                 try preview.draw(&self.mesh, map, shown.feedback == .rejected);
             } else {
                 if (shown.brush.tool == .rock)
-                    try @import("viewer/landscape.zig").previewRock(&self.mesh, self.models, self.world, &shown);
+                    try @import("src/presentation/landscape.zig").previewRock(&self.mesh, self.models, self.world, &shown);
                 try shown.draw(&self.mesh, map);
             }
         }
@@ -741,7 +741,7 @@ pub const Scene = struct {
             self.ui.hover_point = self.terrainPoint();
             if (self.ui.from) |a| {
                 if (self.ui.to orelse self.ui.hover_point) |b| {
-                    const geo = @import("viewer/mesh.zig");
+                    const geo = @import("src/presentation/rendering/mesh.zig");
                     const lift: geo.Vec = .{ 0, 0.24, 0 };
                     const r = self.orbit.distance * 0.0016;
                     try self.mesh.tube(geo.add(a, lift), geo.add(b, lift), r, r, 5, 0xffedaa);
@@ -750,7 +750,7 @@ pub const Scene = struct {
             }
         }
         self.ui.has_cursor = self.cursor != null;
-        try @import("viewer/rain.zig").draw(&self.mesh, camera);
+        try @import("src/presentation/rain.zig").draw(&self.mesh, camera);
         const hud_start: u32 = @intCast(self.mesh.vertices.items.len);
         if (!self.overlay) self.ui.used = 0;
         if (self.overlay) try hud.render(&self.ui, &self.mesh, self.width, self.height, info, self.world, self.orbit, if (self.tools) |*t| t else null);
@@ -832,7 +832,7 @@ pub const Scene = struct {
             const action = sel.action();
             const command = sel.route;
             if (sel.plants) |*plan| {
-                var batch: @import("viewer/tree_brush.zig").Batch = undefined;
+                var batch: @import("src/presentation/tree_brush.zig").Batch = undefined;
                 if (self.anchor == null) self.editor.settings.stroke +%= 1;
                 const actions = plan.actions(action.tool, &batch) catch |err| return self.refuse(err);
                 self.world.submit(.{ .edit = actions }) catch |err| return self.refuse(err);
@@ -1070,7 +1070,7 @@ pub const Scene = struct {
             g.save_failed = true;
             return;
         };
-        @import("viewer/pinball_scores.zig").sync(g, self.io, dir) catch {
+        @import("src/ui/office/pinball_scores.zig").sync(g, self.io, dir) catch {
             g.save_failed = true;
         };
     }
@@ -1116,9 +1116,9 @@ pub const Scene = struct {
         self.cursor = null;
     }
 
-    fn greet(self: *Scene, event: @import("events.zig").Event) void {
+    fn greet(self: *Scene, event: @import("src/game/simulation/events.zig").Event) void {
         const w = self.world;
-        const who = @import("rooms.zig").attendant(w, event) orelse return;
+        const who = @import("src/game/buildings/rooms.zig").attendant(w, event) orelse return;
         const ui = &self.ui;
         ui.message(self.audio.greeting(who) orelse "Welcome!");
         ui.attendant = who.title;
@@ -1126,7 +1126,7 @@ pub const Scene = struct {
         ui.observation_len = 0;
         if (w.owner.mode == .room and who.slot == 0) {
             var buf: [176]u8 = undefined;
-            const fact = @import("story.zig").factAt(w, who.lot, who.role, &buf) catch return;
+            const fact = @import("src/game/missions/story.zig").factAt(w, who.lot, who.role, &buf) catch return;
             ui.observation_len = @min(fact.len, ui.observation.len);
             @memcpy(ui.observation[0..ui.observation_len], fact[0..ui.observation_len]);
         }
@@ -1159,7 +1159,7 @@ pub const Scene = struct {
         self.ui.remaining = 0;
         switch (act) {
             .use, .drive => {
-                if (@import("story.zig").current(w)) |line| self.audio.say(line.voice, line.clip, null);
+                if (@import("src/game/missions/story.zig").current(w)) |line| self.audio.say(line.voice, line.clip, null);
                 const stream = &w.events;
                 if (stream.len != 0) {
                     const e = stream.rows[(stream.head + stream.len - 1) % stream.rows.len];
@@ -1223,7 +1223,7 @@ pub const Scene = struct {
         _ = self.issueOwner(.{ .place = .{ .x = pick[0], .z = pick[2], .yaw = walking.facing(self.orbit) } });
     }
 
-    fn campCommand(self: *Scene, cmd: ?@import("survival.zig").Action) void {
+    fn campCommand(self: *Scene, cmd: ?@import("src/game/survival/survival.zig").Action) void {
         const action = cmd orelse return;
         self.world.submit(.{ .survival = action }) catch |err| {
             self.ui.message(camp_ui.problem(err));
@@ -1300,9 +1300,9 @@ pub const Scene = struct {
         return true;
     }
 
-    fn speakCard(self: *Scene, role: @import("advisers.zig").Role) void {
+    fn speakCard(self: *Scene, role: @import("src/game/advisers/advisers.zig").Role) void {
         if (!self.audio.enabled() or !self.ui.settings.audio.manager_voice) return;
-        const list = @import("advisers.zig").list(self.world, role);
+        const list = @import("src/game/advisers/advisers.zig").list(self.world, role);
         if (list.items().len == 0) return;
         const card = list.items()[0];
         self.audio.card(self.world, &card);
@@ -1436,10 +1436,10 @@ pub const Scene = struct {
                     }
                 }
                 ui.scroll = 0;
-                if (r == .leave) self.audio.hush() else if (@import("story.zig").current(w)) |line| self.audio.say(line.voice, line.clip, null);
+                if (r == .leave) self.audio.hush() else if (@import("src/game/missions/story.zig").current(w)) |line| self.audio.say(line.voice, line.clip, null);
             },
             .story_ui => |r| {
-                if (try @import("viewer/story.zig").click(ui, w, r)) |at| {
+                if (try @import("src/presentation/story.zig").click(ui, w, r)) |at| {
                     if (w.owner.active() and !self.issueOwner(.map)) return true;
                     self.overviewMode();
                     self.orbit.target = .{ @floatCast(at[0]), @floatCast(park.world.get().map.groundY(at[0], at[1]) + 1.4), @floatCast(at[1]) };
@@ -1453,10 +1453,10 @@ pub const Scene = struct {
                 if (open) ui.panel = .reserve;
                 ui.scroll = 0;
             },
-            .livestock => |action| @import("viewer/livestock.zig").click(ui, w, action, &self.orbit),
+            .livestock => |action| @import("src/presentation/livestock.zig").click(ui, w, action, &self.orbit),
             .reserve => |action| {
-                const selected: @import("viewer/reserve.zig").Action = if (action == .stock and sdl.SDL_GetModState() & sdl.SDL_KMOD_SHIFT != 0) .full else action;
-                const result = @import("viewer/reserve.zig").click(&ui.reserve, w, selected) catch |err| {
+                const selected: @import("src/presentation/reserve.zig").Action = if (action == .stock and sdl.SDL_GetModState() & sdl.SDL_KMOD_SHIFT != 0) .full else action;
+                const result = @import("src/presentation/reserve.zig").click(&ui.reserve, w, selected) catch |err| {
                     ui.message(@errorName(err));
                     return true;
                 };
@@ -1493,7 +1493,7 @@ pub const Scene = struct {
                 if (ui.at_title and action == .back) try self.backToMenu();
             },
             .welcome => |choice| {
-                try @import("viewer/welcome.zig").accept(ui, w, choice);
+                try @import("src/ui/management/welcome.zig").accept(ui, w, choice);
                 self.just_loaded = true;
             },
             .challenge => |action| return self.challengeAction(action),
@@ -1600,7 +1600,7 @@ pub const Scene = struct {
                     inline else => |bus| {
                         @field(settings.audio, "vol_" ++ @tagName(bus)) = level.value;
                         self.audio.frame(settings.audio, if (self.active) self.world else null, self.orbit);
-                        self.audio.preview(if (bus == .master) .ui else @field(@import("sound.zig").Bus, @tagName(bus)));
+                        self.audio.preview(if (bus == .master) .ui else @field(@import("src/presentation/audio/sound.zig").Bus, @tagName(bus)));
                     },
                 }
                 self.persist();
@@ -1713,7 +1713,7 @@ pub const Scene = struct {
             },
             .variant => |by| self.editor.variant(by),
             .dev => |action| {
-                @import("viewer/development.zig").activate(self, action) catch |err| ui.message(@import("viewer/development.zig").reason(err));
+                @import("src/ui/management/development.zig").activate(self, action) catch |err| ui.message(@import("src/ui/management/development.zig").reason(err));
                 if (action == .tab and action.tab == .advice) self.speakCard(.paula);
             },
             .report, .advice, .marketing, .paleo, .engineering, .goals, .journal, .notices, .feedback, .dinosaurs => {
@@ -1815,7 +1815,7 @@ pub const Scene = struct {
                             tools.second = choice.second;
                         }
                     }
-                } else if (idx < @import("viewer/edit.zig").brushes.len) self.editor.index = idx;
+                } else if (idx < @import("src/presentation/edit.zig").brushes.len) self.editor.index = idx;
                 if (w.isReserve()) {
                     ui.range.selected = null;
                     ui.range.shelf = if (construct) .carnivores else if (choice.group(null, null) == .bulldoze) .clear else .terrain;
@@ -1824,32 +1824,32 @@ pub const Scene = struct {
             },
             .map_control => |request| {
                 if (ui.at_desk and request == .choose and !self.issueOwner(.map)) return true;
-                @import("viewer/overlay.zig").click(ui, w, request);
+                @import("src/ui/hud/overlay.zig").click(ui, w, request);
             },
-            .fence_control => |request| if (try @import("viewer/inspection.zig").fenceClick(ui, w, request)) |next| return self.activate(next),
-            .notice_action => |request| if (@import("viewer/advice.zig").click(ui, w, request)) |next| return self.activate(next),
+            .fence_control => |request| if (try @import("src/ui/management/inspection.zig").fenceClick(ui, w, request)) |next| return self.activate(next),
+            .notice_action => |request| if (@import("src/ui/management/advice.zig").click(ui, w, request)) |next| return self.activate(next),
             .take_vehicle => |h| {
                 _ = self.issueOwner(.{ .take = h });
             },
             .staff => |request| if (self.roster) |*panel| panel.click(ui, w, request) catch |err| ui.message(@errorName(err)),
             .park_control => |request| {
-                const next = @import("viewer/report.zig").click(ui, w, request) catch |err| {
-                    ui.message(@import("viewer/development.zig").reason(err));
+                const next = @import("src/ui/management/report.zig").click(ui, w, request) catch |err| {
+                    ui.message(@import("src/ui/management/development.zig").reason(err));
                     return true;
                 };
                 if (next) |item| return self.activate(item);
             },
             .editor => |request| return self.editDesign(request),
-            .guests => |item| if (self.inspector) |*panel| @import("viewer/guests.zig").click(ui, w, panel, item),
+            .guests => |item| if (self.inspector) |*panel| @import("src/ui/management/guests.zig").click(ui, w, panel, item),
             .animal_action => |request| {
-                const effect = @import("viewer/animal.zig").click(ui, w, request) catch |err| {
-                    ui.message(@import("viewer/development.zig").reason(err));
+                const effect = @import("src/presentation/animal.zig").click(ui, w, request) catch |err| {
+                    ui.message(@import("src/ui/management/development.zig").reason(err));
                     return true;
                 };
                 switch (effect) {
                     .none => {},
                     .follow => |i| return self.activate(.{ .animal = i }),
-                    .command => |action| w.submit(action) catch |err| ui.message(@import("viewer/development.zig").reason(err)),
+                    .command => |action| w.submit(action) catch |err| ui.message(@import("src/ui/management/development.zig").reason(err)),
                     .place => |which| {
                         self.overviewMode();
                         ui.relocating = which;
@@ -1894,9 +1894,9 @@ pub const Scene = struct {
         return true;
     }
 
-    fn editDesign(self: *Scene, action: @import("viewer/mission_editor.zig").Action) !bool {
+    fn editDesign(self: *Scene, action: @import("src/ui/management/mission_editor.zig").Action) !bool {
         const w = self.world;
-        const effect = @import("viewer/mission_editor.zig").click(&self.ui, w, self.orbit, action) catch |err| {
+        const effect = @import("src/ui/management/mission_editor.zig").click(&self.ui, w, self.orbit, action) catch |err| {
             self.ui.message(@errorName(err));
             return true;
         };
@@ -1916,7 +1916,7 @@ pub const Scene = struct {
                     self.ui.message("A profile is required to save an island.");
                     return true;
                 };
-                @import("viewer/designs.zig").store(dir, self.io, w) catch |err| {
+                @import("src/ui/management/designs.zig").store(dir, self.io, w) catch |err| {
                     files.report(self, err);
                     return true;
                 };
@@ -2088,7 +2088,7 @@ pub const Scene = struct {
         // Dialogue numbers are literal, but the interaction key can be rebound.
         if (self.world.story.talk != null and ui.menu == null) {
             if (physical >= '1' and physical <= '9') {
-                const choices = @import("story.zig").choices(self.world);
+                const choices = @import("src/game/missions/story.zig").choices(self.world);
                 const i = physical - '1';
                 if (i == choices.len) return self.activate(.{ .story = .leave });
                 if (i < choices.len) return self.activate(.{ .story = .{ .reply = choices.rows[i] } });
@@ -2114,7 +2114,7 @@ pub const Scene = struct {
         // (including walking and quick save) assigned to the same key.
         if (ui.menu == null and !ui.desktop.start) {
             if (ui.panel == .pinball) {
-                if (@import("viewer/pinball_table.zig").key(physical, &ui.pinball)) |request| {
+                if (@import("src/ui/office/pinball_table.zig").key(physical, &ui.pinball)) |request| {
                     ui.pinball.act(request);
                     return true;
                 }
@@ -2123,7 +2123,7 @@ pub const Scene = struct {
             if (ui.panel == .solitaire) {
                 if (physical == sdl.SDLK_ESCAPE and ui.cards.dialog == .none and ui.cards.selected == null and ui.cards.dragging == null)
                     return self.activate(.close);
-                if (@import("viewer/card_table.zig").key(physical, ui.cards.dialog != .none)) |a|
+                if (@import("src/ui/office/card_table.zig").key(physical, ui.cards.dialog != .none)) |a|
                     return self.activate(.{ .cards = a });
             }
         }
@@ -2187,7 +2187,7 @@ pub const Scene = struct {
             else => {},
         };
         if (self.editor.active and self.finances == null and self.inspector == null and self.roster == null and ui.settings.shortcuts.hit(.rotate, physical)) {
-            const brush = @import("viewer/edit.zig").brushes[self.editor.index];
+            const brush = @import("src/presentation/edit.zig").brushes[self.editor.index];
             if (self.tools != null or brush.tool == .rock or brush.bridge()) return self.activate(.rotate);
             if (brush.grading() and brush.extra == .regular) return self.activate(.brush_shape);
         }
@@ -2259,7 +2259,7 @@ pub const Scene = struct {
 
     pub fn terrainPoint(self: *Scene) ?[3]f32 {
         const p = self.ui.mouse;
-        return @import("viewer/minimap.zig").pick(&park.world.get().map, self.orbit, @floatFromInt(self.width), @floatFromInt(self.height), p[0] * self.ui.scale, p[1] * self.ui.scale);
+        return @import("src/ui/hud/minimap.zig").pick(&park.world.get().map, self.orbit, @floatFromInt(self.width), @floatFromInt(self.height), p[0] * self.ui.scale, p[1] * self.ui.scale);
     }
 
     fn inspect(self: *Scene, pos: [3]f32) void {
@@ -2267,7 +2267,7 @@ pub const Scene = struct {
         const m = &park.world.get().map;
         const cell = m.cellOf(pos[0], pos[2]);
         self.overviewMode();
-        if (w.catalog != null) if (@import("viewer/animal.zig").pick(w, pos[0], pos[2])) |id| {
+        if (w.catalog != null) if (@import("src/presentation/animal.zig").pick(w, pos[0], pos[2])) |id| {
             _ = self.activate(.{ .animal_action = .{ .open_nests = id } }) catch false;
             return;
         };
@@ -2288,7 +2288,7 @@ pub const Scene = struct {
             }
         }
         if (w.catalog != null) {
-            const livestock = @import("viewer/livestock.zig");
+            const livestock = @import("src/presentation/livestock.zig");
             if (livestock.pick(w, pos[0], pos[2], self.orbit.distance)) |number| {
                 const target = livestock.position(w, number).?;
                 if (std.math.hypot(target[0] - pos[0], target[2] - pos[2]) < nearest) {
@@ -2309,8 +2309,8 @@ pub const Scene = struct {
                 return self.inspectLot(id);
             }
             var best: f64 = @max(1.4, self.orbit.distance * 0.013);
-            var chosen: ?@import("entities.zig").Handle = null;
-            for ([_]@import("entities.zig").Kind{ .vehicle, .staff }) |k| {
+            var chosen: ?@import("src/game/simulation/entities.zig").Handle = null;
+            for ([_]@import("src/game/simulation/entities.zig").Kind{ .vehicle, .staff }) |k| {
                 for (0..reg.slots(k)) |i| {
                     const h = reg.handle(k, i) orelse continue;
                     const e = reg.read(h) orelse continue;
@@ -2343,7 +2343,7 @@ pub const Scene = struct {
                 self.roster = staff.Panel.inspect(&self.orbit, w, h) catch return;
                 return;
             };
-            if (self.inspector == null) if (@import("viewer/inspection.zig").pickFence(w, pos[0], pos[2])) |edge| {
+            if (self.inspector == null) if (@import("src/ui/management/inspection.zig").pickFence(w, pos[0], pos[2])) |edge| {
                 self.ui.inspected = null;
                 self.ui.inspected_fence = edge;
                 self.ui.panel = .inspection;
@@ -2449,7 +2449,7 @@ pub const Scene = struct {
             const at = m.cellOf(pos[0], pos[2]);
             if (!m.inBounds(at.x, at.z)) return true;
             self.world.submit(which.command(@intCast(at.x), @intCast(at.z))) catch |err| {
-                ui.message(@import("viewer/development.zig").reason(err));
+                ui.message(@import("src/ui/management/development.zig").reason(err));
                 return true;
             };
             ui.relocating = null;
@@ -2574,7 +2574,7 @@ pub const Scene = struct {
                         } else if (build_wheel and self.tools.?.themed(self.world.catalog.?.data())) {
                             _ = try self.activate(.{ .venue_style = ui.food_theme.cycle(y > 0) });
                         } else {
-                            const brush = @import("viewer/edit.zig").brushes[self.editor.index];
+                            const brush = @import("src/presentation/edit.zig").brushes[self.editor.index];
                             const mods = sdl.SDL_GetModState();
                             const editing = self.editor.active and self.tools == null and mods & sdl.SDL_KMOD_CTRL == 0;
                             if (editing and mods & sdl.SDL_KMOD_SHIFT != 0) {
@@ -2712,7 +2712,7 @@ pub const Scene = struct {
         }
         if (self.active and self.world.story.gun.armed) {
             const held_fire = !self.freePointer() and !self.just_loaded and sdl.SDL_GetWindowRelativeMouseMode(window) and sdl.SDL_GetMouseState(null, null) & sdl.SDL_BUTTON_LMASK != 0;
-            @import("moby_gun.zig").controls(self.world, held_fire, self.orbit.distance);
+            @import("src/game/missions/moby_gun.zig").controls(self.world, held_fire, self.orbit.distance);
         }
         if (!ui.at_title and !self.just_loaded and !ui.show_awards) self.holdBrush(seconds);
         if (self.asking() or self.naming() or self.anchor != null or ui.at_title or self.finances != null or ui.menu != null or self.just_loaded) return true;
@@ -2739,7 +2739,7 @@ pub const Scene = struct {
             if (p.dead or self.world.story.talk != null) return true;
             const shift = self.held(.crouch_hold);
             const free = self.freePointer();
-            if (self.world.isReserve() and (p.mode == .foot or @import("survival_gear.zig").lookout(self.world)) and !p.swimming and !self.world.survival.life.asleep) {
+            if (self.world.isReserve() and (p.mode == .foot or @import("src/game/survival/survival_gear.zig").lookout(self.world)) and !p.swimming and !self.world.survival.life.asleep) {
                 const steady = !free and ui.survival.aiming and self.held(.breath);
                 if (steady != self.world.survival.gear.steady) self.campCommand(.{ .steady = steady });
             }
@@ -2781,7 +2781,7 @@ pub const Scene = struct {
             const g = &self.ui.pinball;
             if (self.ui.menu == null and !self.ui.desktop.start and !self.ui.show_awards) {
                 const phase = g.phase;
-                g.advance(dt, @import("viewer/pinball_table.zig").held(&self.ui));
+                g.advance(dt, @import("src/ui/office/pinball_table.zig").held(&self.ui));
                 if (g.sound) |fx| self.audio.ui(switch (fx) {
                     .fire => .open,
                     .flipper => .click,
@@ -2797,7 +2797,7 @@ pub const Scene = struct {
                 if (phase != g.phase) self.pinballRecord(false);
             }
         } else if (self.ui.menu == null and !self.ui.show_awards and self.ui.panel != .solitaire and !self.ui.modal(self.world) and self.world.scenario.status != .editing) {
-            const day = if (self.world.isReserve()) @import("reserve.zig").dayTicks(self.world) else if (self.world.catalog) |*cat| @import("economy.zig").dayTicks(cat.data()) else 7200;
+            const day = if (self.world.isReserve()) @import("src/game/survival/reserve.zig").dayTicks(self.world) else if (self.world.catalog) |*cat| @import("src/game/economy/economy.zig").dayTicks(cat.data()) else 7200;
             const before = self.world.time.tick;
             // Visitor and employee gestures run in real seconds at any
             // game speed. Screenshots and paused menus remain still.
@@ -3147,9 +3147,9 @@ pub const Scene = struct {
         defer a.free(repeat);
         try self.renderer.readback(repeat);
         if (!std.mem.eql(u8, pixels, repeat)) return error.PausedPoseChanged;
-        const bytes = try @import("viewer/snapshot.zig").encode(a, self.width, self.height, pixels);
+        const bytes = try @import("src/presentation/platform/snapshot.zig").encode(a, self.width, self.height, pixels);
         defer a.free(bytes);
-        try @import("save.zig").create(.cwd(), io, shot.output.?, bytes);
+        try @import("src/saves/save.zig").create(.cwd(), io, shot.output.?, bytes);
         const load_ms = @as(f64, @floatFromInt(loaded - start_ns)) / 1e6;
         const draw_ms = @as(f64, @floatFromInt(end - begin)) / 1e6 / @as(f64, @floatFromInt(shot.frames));
         const p = self.orbit;
@@ -3167,11 +3167,11 @@ pub const Scene = struct {
         try self.renderer.readback(pixels);
         if (distinct(pixels) < 40) return error.RenderCheckFailed;
         if (shot.output) |prefix| {
-            const png = try @import("viewer/snapshot.zig").encode(alloc, self.width, self.height, pixels);
+            const png = try @import("src/presentation/platform/snapshot.zig").encode(alloc, self.width, self.height, pixels);
             defer alloc.free(png);
             const path = try std.fmt.allocPrint(alloc, "{s}-{s}.png", .{ prefix, name });
             defer alloc.free(path);
-            try @import("save.zig").create(.cwd(), self.io, path, png);
+            try @import("src/saves/save.zig").create(.cwd(), self.io, path, png);
         }
     }
 
@@ -3182,7 +3182,7 @@ pub const Scene = struct {
         const l = &self.lobby;
         const original = if (l.latest) |save| save.id else 0;
         const saved = self.ui.awards;
-        for (@import("scenario.zig").list, 0..) |def, i| {
+        for (@import("src/game/missions/scenario.zig").list, 0..) |def, i| {
             const id = def.id;
             const is_mission = id.mission();
             try l.draw(self, 0);
@@ -3225,7 +3225,7 @@ pub const Scene = struct {
             try self.draw(true);
             try self.screen(shot, @tagName(id));
             if (id == .rex) {
-                @import("scenario.zig").finish(self.world, .animal_died);
+                @import("src/game/missions/scenario.zig").finish(self.world, .animal_died);
                 try self.draw(true);
                 try self.screen(shot, "failed");
                 try self.pressButton(.{ .challenge = .retry });
@@ -3255,11 +3255,11 @@ pub const Scene = struct {
         try self.draw(true);
         try self.pressButton(.{ .challenge = .begin });
         try self.world.step();
-        @import("scenario.zig").finish(self.world, .none);
+        @import("src/game/missions/scenario.zig").finish(self.world, .none);
         try self.draw(true);
         try self.screen(shot, "practice");
         try self.leave();
-        const fresh = try @import("achievements.zig").State.load(init.gpa, init.io, self.profile.?);
+        const fresh = try @import("src/game/progression/achievements.zig").State.load(init.gpa, init.io, self.profile.?);
         if (!std.meta.eql(fresh, saved)) return error.AwardFromPractice;
         try l.draw(self, 0);
         try self.pressButton(.{ .challenge = .{ .browse = .exercises } });
@@ -3340,7 +3340,7 @@ pub const Scene = struct {
         try self.pressButton(.{ .sound = .music });
         try l.draw(self, 0);
         try self.screen(shot, "sound");
-        const saved_prefs = try @import("viewer/preferences.zig").Preferences.load(self.io, self.profile.?);
+        const saved_prefs = try @import("src/ui/management/preferences.zig").Preferences.load(self.io, self.profile.?);
         if (saved_prefs.audio.vol_master != 65 or !saved_prefs.audio.music) return error.SoundPreferenceFailed;
         try self.pressButton(.close);
         try l.draw(self, 0);
@@ -3373,10 +3373,10 @@ pub const Scene = struct {
         _ = try self.keyboard(sdl.SDLK_F5);
         if (!self.ui.welcome or self.ui.browser.current != 0) return error.InputBehindWelcome;
         try self.pressButton(.{ .welcome = .park });
-        if (self.ui.welcome or self.editor.active or self.world.time.tick != @import("island.zig").openingTick(&self.world.catalog.?)) return error.UnexpectedFirstTool;
-        if (opts.play_test) return @import("viewer/park_play_test.zig").run(self, init, opts);
+        if (self.ui.welcome or self.editor.active or self.world.time.tick != @import("src/world/island.zig").openingTick(&self.world.catalog.?)) return error.UnexpectedFirstTool;
+        if (opts.play_test) return @import("src/tests/park_play_test.zig").run(self, init, opts);
         // The example schedule is relative to the start of play.
-        const fixture = try std.json.parseFromSlice([]@import("command.zig").Request, init.gpa, @embedFile("examples/park.json"), .{});
+        const fixture = try std.json.parseFromSlice([]@import("src/game/simulation/command.zig").Request, init.gpa, @embedFile("examples/park.json"), .{});
         defer fixture.deinit();
         for (fixture.value) |*order| order.tick += self.world.time.tick;
         try self.world.commands.schedule(init.gpa, self.world.time.tick, fixture.value);
@@ -3470,12 +3470,12 @@ pub const Scene = struct {
         try self.draw(true);
         try self.pressButton(.dinosaurs);
         try self.draw(true);
-        const ix = @import("viewer/development.zig").nameOf(self.world.catalog.?.data().species, "edmontosaurus").?;
+        const ix = @import("src/ui/management/development.zig").nameOf(self.world.catalog.?.data().species, "edmontosaurus").?;
         for (0..2) |_| {
             try self.pressButton(.{ .dev = .{ .incubate = ix } });
             try self.draw(true);
         }
-        for (0..@import("building_records.zig").incubation(self.world.catalog.?.data())) |_| try self.world.step();
+        for (0..@import("src/game/buildings/building_records.zig").incubation(self.world.catalog.?.data())) |_| try self.world.step();
         if (self.world.buildings.waiting[ix] != 2) return error.IncubationFailed;
         try self.draw(true);
         const offer = hud.Action{ .dev = .{ .sell = .{ .baby = ix } } };
@@ -3523,14 +3523,14 @@ pub const Scene = struct {
         if (!self.issueOwner(.{ .place = .{ .x = 55.5 * unit, .z = outside, .yaw = std.math.pi } })) return error.NoDoor;
         _ = try self.keyboard(sdl.SDLK_F);
         if (self.world.owner.mode != .room) {
-            if (@import("interaction.zig").target(self.world)) |t| std.debug.print("Door pick reached {s} ({s})\n", .{ @tagName(t.kind), t.label });
+            if (@import("src/game/player/interaction.zig").target(self.world)) |t| std.debug.print("Door pick reached {s} ({s})\n", .{ @tagName(t.kind), t.label });
             return error.EnterFailed;
         }
         try self.draw(true);
         try self.screen(shot, "office");
         _ = try self.keyboard(sdl.SDLK_F);
         if (self.world.owner.talks == 0) return error.NoDesk;
-        if (@import("story.zig").loaded()) {
+        if (@import("src/game/missions/story.zig").loaded()) {
             if (self.world.story.talk == null) return error.NoConversation;
             try self.draw(true);
             try self.screen(shot, "meeting");
@@ -3542,7 +3542,7 @@ pub const Scene = struct {
             try self.enter(init, opts);
             const resumed = try self.world.digest(init.gpa);
             if (!std.mem.eql(u8, &at_desk, &resumed) or self.world.story.talk == null) return error.MeetingLost;
-            if (@import("story.zig").choices(self.world).len != 0) _ = try self.keyboard(sdl.SDLK_1);
+            if (@import("src/game/missions/story.zig").choices(self.world).len != 0) _ = try self.keyboard(sdl.SDLK_1);
             if (self.world.story.talk != null) _ = try self.keyboard(sdl.SDLK_ESCAPE);
         }
         try owner.steer(self.world, .{ .forward = 1, .ticks = 3, .yaw = 0, .running = true });
@@ -3551,7 +3551,7 @@ pub const Scene = struct {
         if (self.world.owner.mode != .foot or @abs(self.world.owner.z - outside) > 0.01) return error.ExitFailed;
         _ = try self.keyboard(sdl.SDLK_TAB);
         std.debug.print("PASS walk into HQ, meet secretary, return to the same path\n", .{});
-        const medals = try @import("achievements.zig").State.load(init.gpa, init.io, self.profile.?);
+        const medals = try @import("src/game/progression/achievements.zig").State.load(init.gpa, init.io, self.profile.?);
         if (medals.earned(.hq) == 0 or medals.earned(.open) == 0 or medals.earned(.exhibit) == 0 or medals.earned(.edmontosaurus) == 0 or !std.meta.eql(medals, self.ui.awards)) return error.MissingAwards;
         std.debug.print("PASS title seed=12345 tick={d} guests={d} animals={d} staff={d} cash={d} before=continue=load {x}\n", .{ saved_tick, summary.guests, summary.animals, workers, saved_cash, &before });
 
@@ -3614,11 +3614,11 @@ pub const Scene = struct {
         try self.screen(shot, "wild-island");
         try self.pressButton(.{ .island = .start });
         try self.enter(init, opts);
-        if (!self.ui.welcome or @import("stock_birth.zig").census(&self.world.population.?.herd).dinosaurs != 0) return error.StartedBeforeChoice;
+        if (!self.ui.welcome or @import("src/game/wildlife/stock_birth.zig").census(&self.world.population.?.herd).dinosaurs != 0) return error.StartedBeforeChoice;
         try self.draw(true);
         try self.screen(shot, "wildarrival");
         try self.pressButton(.{ .welcome = .stock });
-        const census = @import("stock_birth.zig").census(&self.world.population.?.herd);
+        const census = @import("src/game/wildlife/stock_birth.zig").census(&self.world.population.?.herd);
         if (!self.world.isReserve() or census.dinosaurs == 0 or census.stock == 0) return error.EmptyReserve;
         self.ui.remaining = 0;
         try self.draw(true);
@@ -3789,7 +3789,7 @@ pub const Scene = struct {
                 _ = try self.keyboard(sdl.SDLK_F8);
                 if (self.inspector == null) return error.VisitorsNotOpened;
             } else if (step.action != .block) {
-                if (@import("viewer/menu.zig").choiceFor(step.action)) |choice| {
+                if (@import("src/ui/management/menu.zig").choiceFor(step.action)) |choice| {
                     try self.pressButton(.{ .menu_action = .{ .open = choice } });
                     try self.draw(true);
                 }
@@ -3955,18 +3955,18 @@ fn startSession(init: std.process.Init, request: title.Request, profile: ?std.Io
     } else if (should_resume) return error.ProfileUnavailable;
     if (request == .challenge) {
         const level = request.challenge;
-        if (level.custom) return @import("viewer/designs.zig").openVariant(init.gpa, profile orelse return error.ProfileUnavailable, init.io, level.id, level.edit, level.variant);
-        var catalog = try @import("catalog.zig").Catalog.defaults(init.gpa);
+        if (level.custom) return @import("src/ui/management/designs.zig").openVariant(init.gpa, profile orelse return error.ProfileUnavailable, init.io, level.id, level.edit, level.variant);
+        var catalog = try @import("src/integration/catalog.zig").Catalog.defaults(init.gpa);
         defer catalog.deinit();
-        const land = try @import("scenario.zig").start(init.gpa, &catalog, level.id, level.edit);
+        const land = try @import("src/game/missions/scenario.zig").start(init.gpa, &catalog, level.id, level.edit);
         errdefer init.gpa.free(land.bytes);
         return .{ .source = land.bytes, .world = try sim.Simulation.init(try format.Capture.parse(land.bytes), init.gpa) };
     }
     if (request == .fresh) {
         const plan = request.fresh;
-        var catalog = try @import("catalog.zig").Catalog.defaults(init.gpa);
+        var catalog = try @import("src/integration/catalog.zig").Catalog.defaults(init.gpa);
         defer catalog.deinit();
-        const island = @import("island.zig");
+        const island = @import("src/world/island.zig");
         const start = if (plan.staffed) 0 else island.openingTick(&catalog);
         const land = try island.startAt(init.gpa, &catalog, plan.seed, plan.size, plan.mode, if (plan.mode == .reserve) .empty else .normal, start);
         errdefer init.gpa.free(land.bytes);
@@ -3979,12 +3979,12 @@ fn startSession(init: std.process.Init, request: title.Request, profile: ?std.Io
 }
 
 fn run(init: std.process.Init) !void {
-    const platform = @import("viewer/platform.zig");
+    const platform = @import("src/presentation/platform/platform.zig");
     try platform.prepare(init);
-    @import("park_assets.zig").staff(init);
-    defer @import("story.zig").unload();
-    @import("adviser_assets.zig").load(init);
-    defer @import("advisers.zig").unload();
+    @import("src/integration/park_assets.zig").staff(init);
+    defer @import("src/game/missions/story.zig").unload();
+    @import("src/game/advisers/adviser_assets.zig").load(init);
+    defer @import("src/game/advisers/advisers.zig").unload();
     const opts = try Options.parse(try init.minimal.args.toSlice(init.arena.allocator()));
     var profile: ?std.Io.Dir = null;
     if (opts.mode == .interactive) {
@@ -4044,7 +4044,7 @@ fn run(init: std.process.Init) !void {
     scene.lobby.starter = init.environ_map.get("PARK_STARTER");
     scene.lobby.showcase = init.environ_map.get("PARK_SHOWCASE");
     if (profile) |dir| {
-        scene.ui.settings = @import("viewer/preferences.zig").Preferences.load(init.io, dir) catch blk: {
+        scene.ui.settings = @import("src/ui/management/preferences.zig").Preferences.load(init.io, dir) catch blk: {
             scene.ui.message("Could not read preferences. Using defaults.");
             break :blk .{};
         };
@@ -4058,7 +4058,7 @@ fn run(init: std.process.Init) !void {
     if (opts.quality) |quality| scene.ui.settings.preset(quality);
     if (profile) |dir| {
         scene.records_active = true;
-        scene.ui.awards = @import("achievements.zig").State.load(init.gpa, init.io, dir) catch |err| blk: {
+        scene.ui.awards = @import("src/game/progression/achievements.zig").State.load(init.gpa, init.io, dir) catch |err| blk: {
             scene.records_active = false;
             std.log.warn("Profile records are unreadable ({s}). Preserving the original file.", .{@errorName(err)});
             scene.ui.message("Achievement file unavailable. Records are read only.");
@@ -4083,7 +4083,7 @@ fn run(init: std.process.Init) !void {
         try scene.backToMenu();
         if (opts.challenges) return scene.challengeTest(init, opts);
         if (opts.mode == .title_test) return scene.titleTest(init, opts);
-        const turns = scene.randomSeed() % @import("viewer/models.zig").Exhibit.count;
+        const turns = scene.randomSeed() % @import("src/presentation/models.zig").Exhibit.count;
         for (0..turns) |_| scene.lobby.exhibit.cycle(true);
     }
     while (true) {
@@ -4122,7 +4122,7 @@ fn run(init: std.process.Init) !void {
                     break;
                 }
             },
-            .benchmark => try @import("viewer/benchmark.zig").run(&scene, window.?, opts.benchmark, start),
+            .benchmark => try @import("src/presentation/benchmark.zig").run(&scene, window.?, opts.benchmark, start),
             .check => try scene.check(init.gpa),
             .ui_test => try scene.uiTest(init.gpa, opts.shot),
             .shot => try scene.photograph(init.gpa, init.io, opts.shot, start),

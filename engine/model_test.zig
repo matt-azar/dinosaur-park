@@ -1,18 +1,18 @@
 //! Source-art integration tests. Run from the repository root via models.sh.
 test {
     // Keep these checks reachable without pulling in unrelated world tests.
-    _ = @import("pack.zig");
-    _ = @import("wild_skin.zig");
-    _ = @import("viewer/wild_wings.zig");
-    _ = @import("viewer/dino_rig_test.zig");
+    _ = @import("src/integration/pack.zig");
+    _ = @import("src/presentation/wild_skin.zig");
+    _ = @import("src/presentation/wild_wings.zig");
+    _ = @import("src/presentation/animation/dino_rig_test.zig");
 }
 
 const std = @import("std");
 const t = std.testing;
-const resources = @import("resources.zig");
-const places = @import("viewer/places.zig");
-const design = @import("venue_design.zig");
-const Catalog = @import("catalog.zig").Catalog;
+const resources = @import("src/integration/resources.zig");
+const places = @import("src/presentation/places.zig");
+const design = @import("src/game/buildings/venue_design.zig");
+const Catalog = @import("src/integration/catalog.zig").Catalog;
 const Text = []const u8;
 
 test "every exported material and rig is complete, even when the current park never spawns it" {
@@ -34,7 +34,7 @@ test "every exported material and rig is complete, even when the current park ne
     for (tables.buildings) |*b| {
         for (std.enums.values(design.Style)) |style| {
             if (style != .juniper and !design.themed(b.id)) continue;
-            const row = @import("building_visual.zig").styled(b, 1, 1, 0, tables.settings.cell, 0, true, style);
+            const row = @import("src/presentation/building_visual.zig").styled(b, 1, 1, 0, tables.settings.cell, 0, true, style);
             var buf: [resources.max_name]u8 = undefined;
             const suffix = if (style == .juniper) "" else "_";
             const theme = if (style == .juniper) "" else @tagName(style);
@@ -67,7 +67,7 @@ fn verify(store: *const resources.Store, main: bool) !void {
     var textures: usize = 0;
     for (store.entries) |e| {
         if (e.kind == .image) {
-            var image = try @import("viewer/png.zig").decode(a, e.data);
+            var image = try @import("src/core/assets/png.zig").decode(a, e.data);
             image.deinit(a);
             textures += 1;
             continue;
@@ -76,11 +76,11 @@ fn verify(store: *const resources.Store, main: bool) !void {
         var storage = std.heap.ArenaAllocator.init(a);
         defer storage.deinit();
         const arena = storage.allocator();
-        const model = try @import("viewer/glb.zig").parse(arena, e.data);
+        const model = try @import("src/core/assets/glb.zig").parse(arena, e.data);
         const dino = std.mem.startsWith(u8, e.name, "assets/models/");
         const key = std.fs.path.stem(e.name);
         if (dino) {
-            _ = try @import("viewer/dino_rig.zig").Rig.init(arena, &model, key);
+            _ = try @import("src/presentation/animation/dino_rig.zig").Rig.init(arena, &model, key);
             skins += 1;
         }
         const person = std.mem.startsWith(u8, e.name, "people/");
@@ -153,19 +153,19 @@ test "both owner outfits have articulated walking, crouching, crawling, sitting 
     var store = try resources.Store.open(a, t.io, path);
     defer store.deinit();
 
-    const owner = @import("viewer/owner_rig.zig");
-    const data = @import("viewer/model_data.zig");
-    const geo = @import("viewer/mesh.zig");
+    const owner = @import("src/presentation/animation/owner_rig.zig");
+    const data = @import("src/core/assets/model_data.zig");
+    const geo = @import("src/presentation/rendering/mesh.zig");
     for ([_]Text{ "assets/people/owner_park.glb", "assets/people/owner.glb" }) |model_name| {
         var storage = std.heap.ArenaAllocator.init(a);
         defer storage.deinit();
-        const model = try @import("viewer/glb.zig").parse(storage.allocator(), try store.get(model_name, .model));
+        const model = try @import("src/core/assets/glb.zig").parse(storage.allocator(), try store.get(model_name, .model));
         const rig = try owner.Rig.init(&model);
         const surface = model.surfaces[0];
         try t.expect(surface.albedo != null and surface.orm != null and surface.normal != null);
         var palette: [data.max_bones]data.Mat4 = undefined;
         const skin = palette[0..model.bones.len];
-        for ([_]@import("owner.zig").State{
+        for ([_]@import("src/game/player/owner.zig").State{
             .{ .mode = .foot },
             .{ .mode = .foot, .speed = 1.6 },
             .{ .mode = .foot, .speed = 3.01 },
@@ -189,7 +189,7 @@ test "both owner outfits have articulated walking, crouching, crawling, sitting 
                 var pos: data.Vec = @splat(0);
                 for (vertex.joints, vertex.weights) |i, weight| {
                     if (weight == 0) continue;
-                    pos = geo.add(pos, geo.mul(@import("viewer/bounds.zig").point(skin[i], vertex.position), weight));
+                    pos = geo.add(pos, geo.mul(@import("src/presentation/rendering/bounds.zig").point(skin[i], vertex.position), weight));
                 }
                 for (pos) |v| try t.expect(@abs(v) < 3);
                 floor = @min(floor, pos[1]);

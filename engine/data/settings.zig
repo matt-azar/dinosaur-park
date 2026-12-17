@@ -59,7 +59,7 @@ pub const Settings = struct {
             if (size < 64 or size > 1024 or size <= last or s.entrance_gap >= size) return error.InvalidMapSettings;
             last = size;
         }
-        if (!(s.day_length >= 1 and s.day_length <= 86400) or @floor(s.day_length * @import("../clock.zig").HZ) != s.day_length * @import("../clock.zig").HZ or
+        if (!(s.day_length >= 1 and s.day_length <= 86400) or @floor(s.day_length * @import("../src/integration/clock.zig").HZ) != s.day_length * @import("../src/integration/clock.zig").HZ or
             !(s.old_day_length >= 1 and s.old_day_length <= 86400)) return error.InvalidDayLength;
         if (!(s.fee_anchor > 0 and s.fee_anchor <= 1e6) or s.start_fee > 1_000_000 or
             s.concession_shares.len < 2 or s.concession_shares.len > 32 or

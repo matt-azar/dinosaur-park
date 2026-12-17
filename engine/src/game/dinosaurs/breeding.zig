@@ -1,0 +1,401 @@
+//! One-second wildlife census. Count a region or band once, then use its
+//! members for courtship, social comfort, herd movement and nest capacity.
+const std = @import("std");
+const park = @import("park");
+const alloc = park.storage.host.allocator;
+const sp = park.spatial;
+const an = park.animals;
+const Simulation = @import("../simulation/simulation.zig").Simulation;
+const Species = @import("../../integration/catalog.zig").Species;
+const eco = @import("ecology.zig");
+const wildlife = @import("../wildlife/wildlife.zig");
+const hatch = @import("hatch.zig");
+const Batch = @import("dinos.zig").DinoBatch;
+const stock = @import("../wildlife/stock_birth.zig");
+const Hz = @import("../../integration/clock.zig").HZ;
+const DS = an.DS;
+
+fn float(n: anytype) f64 {
+    return @floatFromInt(n);
+}
+
+const Island = struct {
+    living: [256]u16 = @splat(0),
+    young: [256]u16 = @splat(0),
+    meat: f64 = 0,
+    need: f64 = 0,
+    free: usize = 0,
+};
+
+fn regionOf(b: *const Batch, i: usize) i32 {
+    const d = b.kernel.dinoRow(i);
+    const p = &b.plans[i];
+    const m = &park.world.get().map;
+    const c = m.cellOf(d.x, d.z);
+    if (p.home >= 0 and (p.wild.airborne or p.wild.foray >= 0 or m.isWater(c.x, c.z))) return m.region[@intCast(p.home)];
+    return m.regionAt(c.x, c.z);
+}
+
+/// The most recent completed ecological census. Freshly loaded games
+/// rebuild these scratch records on the next census.
+pub fn currentPen(b: *const Batch, i: usize) ?eco.Pen {
+    return b.ecology.pens.get(regionOf(b, i));
+}
+
+pub fn bandFor(b: *const Batch, i: usize) ?eco.Band {
+    return b.ecology.bands.get(groupOf(b, i));
+}
+
+fn key(group: u32, species: u8) u64 {
+    return (@as(u64, group) << 8) | species;
+}
+
+fn groupOf(b: *const Batch, i: usize) u64 {
+    const w = &b.plans[i].wild;
+    return key(if (b.kernel.env.reserve) w.band else @bitCast(regionOf(b, i)), w.species);
+}
+
+fn canJoin(band: *const eco.Band, d: *const an.Dino, profile: eco.Profile) bool {
+    return d.growth < 1 or (band.adults < profile.herd and (!d.has(sp.MALE) or band.males < profile.males));
+}
+
+// Keep young in their mother's band. A grown male can be pushed out of
+// an established pair. Give him the nearest compatible group or a new one.
+fn assign(b: *Batch, i: usize) !void {
+    const d = b.kernel.dinoRow(i);
+    const w = &b.plans[i].wild;
+    const e = &b.ecology;
+    const profile = w.kind.profile();
+    if (w.band != 0) {
+        if (e.bands.getPtr(key(w.band, w.species))) |band| {
+            if (canJoin(band, d, profile)) return;
+            w.band = 0;
+        } else return;
+    }
+    var near = b.kernel.index.near(d.x, d.z, 60);
+    var nearest: f64 = 60;
+    const r = regionOf(b, i);
+    while (near.next()) |other| {
+        if (other.kind() != sp.DINO or other.row() == i or other.flags & (sp.DEAD | sp.CARRIED) != 0) continue;
+        const oi = other.row();
+        const kin = &b.plans[oi].wild;
+        if (kin.species != w.species or kin.band == 0 or regionOf(b, oi) != r) continue;
+        const band = e.bands.getPtr(key(kin.band, w.species)) orelse continue;
+        if (!canJoin(band, d, profile)) continue;
+        const distance = an.hyp(d.x - other.x, d.z - other.z);
+        if (distance < nearest) {
+            w.band = kin.band;
+            nearest = distance;
+        }
+    }
+    if (w.band == 0) {
+        w.band = e.next_band;
+        e.next_band = try std.math.add(u32, e.next_band, 1);
+    }
+}
+
+fn include(b: *Batch, i: usize) !void {
+    const k = b.kernel;
+    const e = &b.ecology;
+    const d = k.dinoRow(i);
+    const w = &b.plans[i].wild;
+    if (k.env.reserve) try assign(b, i);
+    const entry = try e.bands.getOrPut(alloc, groupOf(b, i));
+    const band = entry.value_ptr;
+    if (!entry.found_existing) band.* = .{};
+    e.next.items[i] = band.first;
+    band.first = i;
+    band.size += 1;
+    band.x += d.x;
+    band.z += d.z;
+    if (d.growth >= 1) {
+        band.adults += 1;
+        if (d.has(sp.MALE)) band.males += 1 else if (!w.sterile and d.age <= d.life * 0.9 and
+            (band.eldest == null or d.age > k.dinoRow(band.eldest.?).age)) band.eldest = i;
+    }
+    if (band.lead == null or d.growth > k.dinoRow(band.lead.?).growth or
+        (d.growth == k.dinoRow(band.lead.?).growth and w.wins > b.plans[band.lead.?].wild.wins)) band.lead = i;
+}
+
+fn penFor(b: *Batch, r: i32) !*eco.Pen {
+    const item = try b.ecology.pens.getOrPut(alloc, r);
+    const pen = item.value_ptr;
+    if (item.found_existing) return pen;
+    pen.* = .{};
+    const m = &park.world.get().map;
+    const info = m.regionInfo(r) orelse return pen;
+    pen.cells = info.cells.len;
+    pen.weak = info.weak;
+    pen.water = info.shore.len > 0;
+    if (m.isExhibit(r)) {
+        var land: usize = 0;
+        var trees: usize = 0;
+        for (info.cells) |cell| {
+            const x = @rem(cell, m.n);
+            const z = @divTrunc(cell, m.n);
+            if (m.isWater(x, z)) continue;
+            land += 1;
+            trees += @intFromBool(m.treeAt(x, z) != 0);
+        }
+        pen.forest = float(trees) / float(@max(1, land));
+    }
+    return pen;
+}
+
+fn survey(s: *Simulation) !Island {
+    const p = &s.population.?;
+    const b = &p.herd;
+    const k = b.kernel;
+    const e = &b.ecology;
+    const m = &park.world.get().map;
+    m.settle();
+    e.bands.clearRetainingCapacity();
+    e.pens.clearRetainingCapacity();
+    try e.next.resize(alloc, b.slots);
+    var counts = Island{ .free = stock.census(b).room() };
+    for (k.d_live, 0..) |live, i| {
+        if (live == 0) continue;
+        const d = k.dinoRow(i);
+        if (d.has(sp.DEAD | sp.CARRIED)) continue;
+        const plan = &b.plans[i];
+        const w = &plan.wild;
+        const def = &e.species[w.species];
+        const here = m.cellOf(d.x, d.z);
+        if (!w.airborne and w.foray < 0 and m.isWalkable(here.x, here.z) and !m.isWater(here.x, here.z) and
+            (k.env.reserve or m.isExhibit(m.regionAt(here.x, here.z)))) plan.home = @intCast(m.index(here.x, here.z));
+        counts.living[w.species] += 1;
+        counts.young[w.species] += @intFromBool(d.growth < 1);
+        try include(b, i);
+        if (k.env.reserve) {
+            const factor = 0.4 + 0.6 * d.growth;
+            if (d.has(sp.CARNIVORE)) counts.need += plan.food_kg * (0.25 + 0.75 * d.growth) else if (!w.kind.profile().safe or d.growth < 0.8) counts.meat += plan.mass_kg * factor * factor * factor;
+        } else {
+            const region = regionOf(b, i);
+            const pen = try penFor(b, region);
+            if (def.aquatic and pen.pool == 0) pen.pool = (try @import("../wildlife/fishery.zig").pool(b, region)).cells.items.len;
+            pen.count += 1;
+            pen.predators += @intFromBool(d.has(sp.CARNIVORE));
+            pen.space += def.space;
+            if (!d.has(sp.CARNIVORE)) pen.herbivore_kg += plan.food_kg * (0.25 + 0.75 * d.growth);
+        }
+    }
+    if (!k.env.reserve) {
+        var previous: i32 = -1;
+        for (b.feeders) |f| {
+            const r = m.region[@intCast(f.access)];
+            const pen = e.pens.getPtr(r) orelse continue;
+            if (f.inside != previous) pen.feeders += 1;
+            previous = f.inside;
+        }
+    }
+    for (e.nests.items) |n| {
+        counts.young[n.species] += n.count;
+        if (!k.env.reserve) {
+            const pen = try penFor(b, m.region[n.cell]);
+            pen.space += @as(usize, n.count) * e.species[n.species].space;
+        }
+    }
+    if (k.env.reserve) {
+        for (k.s_live, 0..) |live, i| {
+            if (live == 0) continue;
+            const a = k.stockRow(i);
+            if (!a.has(an.SF.SF_DEAD)) counts.meat += b.stock.kinds[@intFromFloat(a.kind)].meat_kg;
+        }
+    }
+    return counts;
+}
+
+fn comfort(b: *const Batch, i: usize, pen: ?*eco.Pen) f64 {
+    const d = b.kernel.dinoRow(i);
+    const w = &b.plans[i].wild;
+    const def = &b.ecology.species[w.species];
+    const m = &park.world.get().map;
+    const c = m.cellOf(d.x, d.z);
+    var cover = m.treeFraction(c.x, c.z, 6);
+    var value: f64 = 1;
+    if (pen) |room| {
+        const need = @as(usize, room.count) * def.space;
+        const space = room.cells + if (def.aquatic) room.pool else 0;
+        if (space < need) value -= 0.45 * (1 - float(space) / float(need));
+        if (w.group_size > def.social[1]) value -= @min(0.3, 0.1 * float(w.group_size - def.social[1]));
+        cover = @max(cover, room.forest);
+        if (def.security == 1 and room.weak) value -= 0.15;
+        if (room.predators > 0 and !d.has(sp.CARNIVORE)) value -= 0.35;
+        if (def.aquatic) {
+            if (room.pool < 48) value -= 0.75 * (1 - float(room.pool) / 48) else if (room.pool < 120) value -= 0.15 * (1 - float(room.pool - 48) / 72);
+        } else if (!room.water) value -= 0.1;
+        if (@as(u32, @intFromFloat(d.dflags)) & an.DF.DF_SICK != 0) value -= 0.2;
+    } else if (d.beaten > 0) value -= 0.15;
+    if (w.group_size < def.social[0]) value -= @min(0.3, 0.15 * float(def.social[0] - w.group_size));
+    const want: f64 = def.forest;
+    if (cover < 0.9 * want) value -= @as(f64, if (pen == null) 0.2 else 0.3) * (1 - cover / want);
+    value -= 0.6 * (@max(0, d.hunger - 0.6) + @max(0, d.thirst - 0.6));
+    if (b.ecology.storm) value -= 0.15;
+    return std.math.clamp(value + 0.06 * w.ease, 0, 1);
+}
+
+fn sire(b: *const Batch, f: *const an.Dino, band: *const eco.Band) ?usize {
+    const reach: f64 = if (f.has(sp.CARNIVORE)) 250 else 45;
+    var best: ?usize = null;
+    var cursor = band.first;
+    while (cursor) |i| : (cursor = b.ecology.next.items[i]) {
+        const d = b.kernel.dinoRow(i);
+        const w = &b.plans[i].wild;
+        if (!d.has(sp.MALE) or d.growth < 1 or d.beaten > 0 or w.sterile or an.hyp(d.x - f.x, d.z - f.z) >= reach) continue;
+        if (best == null or w.wins >= b.plans[best.?].wild.wins) best = i;
+    }
+    return best;
+}
+
+fn roomFor(pen: *const eco.Pen, def: *const Species) usize {
+    const room = pen.cells + if (def.aquatic) pen.pool else 0;
+    return (room -| pen.space) / def.space;
+}
+
+fn lay(s: *Simulation, i: usize, band: *const eco.Band, pen: ?*eco.Pen, counts: *Island, days: f64) !eco.Block {
+    const b = &s.population.?.herd;
+    const k = b.kernel;
+    const e = &b.ecology;
+    const d = k.dinoRow(i);
+    const p = &b.plans[i];
+    const w = &p.wild;
+    const def = &e.species[w.species];
+    const profile = w.kind.profile();
+    if (w.sterile) return .sterile;
+    if (d.has(sp.MALE)) return .male;
+    if (d.growth < 1) return .immature;
+    if (pen != null and !park.world.get().map.isExhibit(regionOf(b, i))) return .outside;
+    if (d.age > d.life * 0.9) return .old;
+    const hunter = d.has(sp.CARNIVORE);
+    const max_hunger: f64 = if (!hunter) 0.7 else if (def.mass < 1000) 0.65 else 0.85;
+    if (d.hunger > max_hunger or d.thirst > 0.7) return .hungry;
+    if (d.health < 0.5) return .injured;
+    if (pen != null and w.comfort < 0.35) return .comfort;
+    if (hunter and profile.herd >= 4 and band.eldest != i) return .subordinate;
+    const father = sire(b, d, band) orelse return .unmated;
+    if (k.env.reserve and hunter and counts.meat < 300 * @max(counts.need, 1) and
+        counts.living[w.species] >= 6 and counts.young[w.species] > 0) return .prey;
+    if (counts.free == 0) return .capacity;
+    const room = if (pen) |space| @min(counts.free, roomFor(space, def)) else counts.free;
+    if (room == 0) return .crowded;
+    w.breed_days = @min(profile.every, w.breed_days + days);
+    if (w.breed_days + 1e-10 < profile.every) return .ready;
+    const m = &park.world.get().map;
+    const c = m.cellOf(d.x, d.z);
+    if (w.airborne or w.foray >= 0 or d.state == DS.DS_SLEEP or m.isWater(c.x, c.z) or !m.isWalkable(c.x, c.z)) return .asleep;
+    var rng = park.rng.at(park.world.get().seed, @intFromFloat(d.number), s.time.tick, 0x62726f6f64);
+    const eggs: u8 = @intCast(@min(room, profile.brood[0] + rng.below(profile.brood[1] - profile.brood[0] + 1)));
+    if (e.next_nest == std.math.maxInt(u32)) return error.AnimalLimit;
+    const father_plan = &b.plans[father];
+    try e.nests.append(alloc, .{
+        .id = e.next_nest,
+        .cell = @intCast(m.index(c.x, c.z)),
+        .species = w.species,
+        .count = eggs,
+        .days = profile.incubate,
+        .band = w.band,
+        .mother = @intFromFloat(d.number),
+        .sire = @intFromFloat(k.dinoRow(father).number),
+        .genes = .{ w.gene(p.growth.build), father_plan.wild.gene(father_plan.growth.build) },
+    });
+    w.breed_days = 0;
+    e.next_nest += 1;
+    counts.free -= eggs;
+    counts.young[w.species] += eggs;
+    if (pen) |where| where.space += @as(usize, eggs) * def.space;
+    s.events.emit(.{ .kind = .nest_laid, .tick = s.time.tick, .subject = s.population.?.registry.handle(.dinosaur, i), .detail = def.id, .value = eggs });
+    return .ready;
+}
+
+fn birth(s: *Simulation, nest: eco.Nest, home: park.map.Cell, genome: f64) !?@import("../simulation/entities.zig").Handle {
+    const p = &s.population.?;
+    const data = s.catalog.?.data();
+    const m = &park.world.get().map;
+    const region = m.regionOf(home.x, home.z);
+    if (!s.isReserve() and !m.isExhibit(region)) return null;
+    // A twig, building entrance or visitor may have appeared after laying.
+    // Stay on the same side of the fence and search outward from the nest.
+    for (0..13) |radius| {
+        const r: i64 = @intCast(radius);
+        var dz: i64 = -r;
+        while (dz <= r) : (dz += 1) {
+            var dx: i64 = -r;
+            while (dx <= r) : (dx += 1) {
+                if (@abs(dx) != radius and @abs(dz) != radius) continue;
+                const x = home.x + dx;
+                const z = home.z + dz;
+                if (m.regionOf(x, z) != region or !m.isWalkable(x, z)) continue;
+                const req = hatch.Request{ .x = @intCast(x), .z = @intCast(z), .species = data.species[nest.species].id };
+                return hatch.hatchNest(p, data, req, nest, genome) catch |err| switch (err) {
+                    error.HatchSiteBlocked, error.HatchSiteOccupied, error.NoRoomForHatchling => continue,
+                    error.AnimalLimit => return null,
+                    else => return err,
+                };
+            }
+        }
+    }
+    return null;
+}
+
+fn incubate(s: *Simulation, days: f64) !void {
+    const m = &park.world.get().map;
+    const b = &s.population.?.herd;
+    const nests = &b.ecology.nests;
+    const data = s.catalog.?.data();
+    var refresh = false;
+    var i: usize = 0;
+    while (i < nests.items.len) {
+        nests.items[i].days -= days;
+        if (nests.items[i].days > 1e-10) {
+            i += 1;
+            continue;
+        }
+        const n = nests.orderedRemove(i);
+        const home = m.nearestWalkable(@rem(n.cell, m.n), @divTrunc(n.cell, m.n), 12);
+        const genome = if (s.research) |*r| r.r.species[n.species].genome else 1;
+        var born: u8 = 0;
+        var last: ?@import("../simulation/entities.zig").Handle = null;
+        if (m.inBounds(home.x, home.z)) {
+            for (0..n.count) |_| {
+                const h = try birth(s, n, home, genome) orelse break;
+                last = h;
+                born += 1;
+                refresh = true;
+            }
+        }
+        const id = data.species[n.species].id;
+        @import("../survival/reserve_records.zig").birth(b, born);
+        if (born > 0) s.events.emit(.{ .kind = .nest_hatched, .tick = s.time.tick, .subject = last, .value = born, .detail = id });
+        if (born == n.count) continue;
+        if (!s.isReserve() and m.inBounds(home.x, home.z)) {
+            const waiting = &s.buildings.waiting[n.species];
+            waiting.* = try std.math.add(u64, waiting.*, n.count - born);
+            s.events.emit(.{ .kind = .hatchling_ready, .tick = s.time.tick, .value = n.count - born, .detail = id });
+        } else s.events.emit(.{ .kind = .hatch_failed, .tick = s.time.tick, .value = n.count - born, .detail = id });
+    }
+    if (refresh) @import("../buildings/construction.zig").refreshStock(s);
+}
+
+pub fn advance(s: *Simulation) !void {
+    if (s.time.tick % Hz != 0) return;
+    const b = &s.population.?.herd;
+    const k = b.kernel;
+    const e = &b.ecology;
+    const days = 1 / k.tune.Game_DAY_LENGTH;
+    try incubate(s, days);
+    if (k.dinos.used == 0) return;
+    var counts = try survey(s);
+    for (k.d_live, 0..) |live, i| {
+        if (live == 0 or k.dinoRow(i).has(sp.DEAD | sp.CARRIED)) continue;
+        const w = &b.plans[i].wild;
+        const band = e.bands.getPtr(groupOf(b, i)).?;
+        w.group_size = band.size;
+        w.center_x = band.x / float(band.size);
+        w.center_z = band.z / float(band.size);
+        w.leader = @intFromFloat(k.dinoRow(band.lead.?).number);
+        const pen = if (k.env.reserve) null else e.pens.getPtr(regionOf(b, i));
+        if (pen) |room| w.feeder_coverage = @min(1.0, float(room.feeders) * 400 / @max(1.0, room.herbivore_kg));
+        w.comfort = comfort(b, i, pen);
+        w.breeding = try lay(s, i, band, pen, &counts, days);
+    }
+}

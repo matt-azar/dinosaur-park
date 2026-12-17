@@ -1,18 +1,18 @@
 //! Headless Dinosaur Park. A process owns one park from load to shutdown.
 const std = @import("std");
 const park = @import("park");
-const resources = @import("resources.zig");
-const pack = @import("pack.zig");
-const commands = @import("command.zig");
-const edit = @import("edit.zig");
-const island = @import("island.zig");
-const catalog = @import("catalog.zig");
-const format = @import("format.zig");
-const routes = @import("routes.zig");
-const guests = @import("guests.zig");
-const dinos = @import("dinos.zig");
-const entities = @import("entities.zig");
-const sim = @import("simulation.zig");
+const resources = @import("src/integration/resources.zig");
+const pack = @import("src/integration/pack.zig");
+const commands = @import("src/game/simulation/command.zig");
+const edit = @import("src/world/edit.zig");
+const island = @import("src/world/island.zig");
+const catalog = @import("src/integration/catalog.zig");
+const format = @import("src/saves/format.zig");
+const routes = @import("src/world/routes.zig");
+const guests = @import("src/game/visitors/guests.zig");
+const dinos = @import("src/game/dinosaurs/dinos.zig");
+const entities = @import("src/game/simulation/entities.zig");
+const sim = @import("src/game/simulation/simulation.zig");
 const Simulation = sim.Simulation;
 const Writer = std.Io.Writer;
 
@@ -172,7 +172,7 @@ fn packAssets(init: std.process.Init, args: Args, out: *Writer) !void {
     for (names, args[4..]) |*name, arg| name.* = arg;
     const bytes = try pack.build(init.gpa, init.io, dir, names);
     defer init.gpa.free(bytes);
-    try @import("save.zig").create(.cwd(), init.io, args[2], bytes);
+    try @import("src/saves/save.zig").create(.cwd(), init.io, args[2], bytes);
     try out.print("PACK entries={d} bytes={d} sha256={x}\n", .{ names.len, bytes.len, bytes[bytes.len - 32 ..] });
 }
 
@@ -238,7 +238,7 @@ fn newPark(init: std.process.Init, args: Args, out: *Writer) !void {
     defer park.world.shutdown();
     const created = try island.start(init.gpa, &game, seed, size, mode orelse .park, founders orelse .normal);
     defer init.gpa.free(created.bytes);
-    try @import("save.zig").create(.cwd(), init.io, dest, created.bytes);
+    try @import("src/saves/save.zig").create(.cwd(), init.io, dest, created.bytes);
     try out.print("ISLAND seed={d} size={d} landing={d} land={d} freshwater={d} ocean={d} peak={d:.2} trees={d} rocks={d} sha256={x}\n", .{
         seed,          size,          created.landing,                          created.land, created.freshwater, created.ocean, created.peak,
         created.trees, created.rocks, created.bytes[created.bytes.len - 32 ..],
@@ -249,18 +249,18 @@ fn run(init: std.process.Init, out: *Writer) !void {
     const args = try init.minimal.args.toSlice(init.arena.allocator());
     if (args.len == 2 and std.mem.eql(u8, args[1], "--help")) return out.writeAll(usage);
     if (args.len < 3) return error.InvalidArguments;
-    if (std.mem.eql(u8, args[1], "challenge")) return @import("scenario_cli.zig").create(init, args, out);
-    if (std.mem.eql(u8, args[1], "showcase") or std.mem.eql(u8, args[1], "starter")) return @import("showcase.zig").create(init, args, out);
+    if (std.mem.eql(u8, args[1], "challenge")) return @import("src/game/missions/scenario_cli.zig").create(init, args, out);
+    if (std.mem.eql(u8, args[1], "showcase") or std.mem.eql(u8, args[1], "starter")) return @import("src/game/openings/showcase.zig").create(init, args, out);
     if (std.mem.eql(u8, args[1], "new")) return newPark(init, args, out);
     if (std.mem.eql(u8, args[1], "catalog")) return showCatalog(init, args, out);
     if (std.mem.eql(u8, args[1], "pack")) return packAssets(init, args, out);
     if (std.mem.eql(u8, args[1], "assets")) return listAssets(init, args, out);
     const cmd = std.meta.stringToEnum(Command, args[1]) orelse return error.InvalidArguments;
     const opts = try options(cmd, args[3..]);
-    @import("park_assets.zig").staff(init);
-    defer @import("story.zig").unload();
-    @import("adviser_assets.zig").load(init);
-    defer @import("advisers.zig").unload();
+    @import("src/integration/park_assets.zig").staff(init);
+    defer @import("src/game/missions/story.zig").unload();
+    @import("src/game/advisers/adviser_assets.zig").load(init);
+    defer @import("src/game/advisers/advisers.zig").unload();
     const rest = opts.args;
     const bytes = try std.Io.Dir.cwd().readFileAlloc(init.io, args[2], init.gpa, .limited(format.max_bytes));
     defer init.gpa.free(bytes);
@@ -309,23 +309,23 @@ fn run(init: std.process.Init, out: *Writer) !void {
                 var s = try Simulation.init(input, init.gpa);
                 defer s.deinit();
                 switch (cmd) {
-                    .goals => return @import("progress.zig").inspect(&s, out),
-                    .advice => return @import("advisers.zig").inspect(&s, out),
-                    .reserve => return @import("reserve.zig").inspect(&s, out),
-                    .owner => return @import("owner.zig").inspect(&s, out),
-                    .story => return @import("story.zig").inspect(&s, out),
-                    .survival => return @import("survival.zig").inspect(&s, out),
-                    .scenario => return @import("scenario_cli.zig").inspect(&s, out),
-                    .wildlife => return @import("wildlife.zig").inspect(&s, out),
-                    .research => return @import("research.zig").inspect(&s, out),
-                    .finance => return @import("economy.zig").inspect(&s, out),
-                    .visitors => return @import("visitors.zig").inspect(&s, out),
-                    .operations => return @import("operations.zig").inspect(&s, out),
+                    .goals => return @import("src/game/progression/progress.zig").inspect(&s, out),
+                    .advice => return @import("src/game/advisers/advisers.zig").inspect(&s, out),
+                    .reserve => return @import("src/game/survival/reserve.zig").inspect(&s, out),
+                    .owner => return @import("src/game/player/owner.zig").inspect(&s, out),
+                    .story => return @import("src/game/missions/story.zig").inspect(&s, out),
+                    .survival => return @import("src/game/survival/survival.zig").inspect(&s, out),
+                    .scenario => return @import("src/game/missions/scenario_cli.zig").inspect(&s, out),
+                    .wildlife => return @import("src/game/wildlife/wildlife.zig").inspect(&s, out),
+                    .research => return @import("src/game/research/research.zig").inspect(&s, out),
+                    .finance => return @import("src/game/economy/economy.zig").inspect(&s, out),
+                    .visitors => return @import("src/game/visitors/visitors.zig").inspect(&s, out),
+                    .operations => return @import("src/game/staff/operations.zig").inspect(&s, out),
                     .prices => {
                         if (s.economy) |*e| return e.prices.inspect(s.catalog.?.data(), out);
                         return error.GeneratedParkRequired;
                     },
-                    .buildings => return @import("construction.zig").inspect(&s, out),
+                    .buildings => return @import("src/game/buildings/construction.zig").inspect(&s, out),
                     .commands, .events => {
                         if (s.population == null) return error.CaptureRequired;
                         const count = try int(u32, rest[rest.len - 1]);
@@ -399,7 +399,7 @@ pub fn main(init: std.process.Init) u8 {
 }
 
 test {
-    _ = @import("viewer/pinball_scores.zig");
+    _ = @import("src/ui/office/pinball_scores.zig");
     _ = commands;
     _ = edit;
     _ = island;
@@ -408,14 +408,14 @@ test {
     _ = resources;
     _ = format;
     _ = sim;
-    _ = @import("world.zig");
+    _ = @import("src/world/world.zig");
     _ = routes;
     _ = guests;
     _ = dinos;
     _ = entities;
-    _ = @import("population.zig");
-    _ = @import("guest_routes.zig");
-    _ = @import("behavior.zig");
-    _ = @import("save.zig");
-    _ = @import("clock_test.zig");
+    _ = @import("src/game/simulation/population.zig");
+    _ = @import("src/game/visitors/guest_routes.zig");
+    _ = @import("src/game/dinosaurs/behavior.zig");
+    _ = @import("src/saves/save.zig");
+    _ = @import("src/integration/clock_test.zig");
 }

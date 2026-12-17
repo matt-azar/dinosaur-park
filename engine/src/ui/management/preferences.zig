@@ -1,0 +1,325 @@
+//! Local viewer preferences. Bindings use SDL3 keycodes, not scancodes, so
+//! both window events and translated held keys respect the keyboard layout.
+//! The headless build can read these records without SDL installed.
+const std = @import("std");
+
+pub const Distance = enum { meters, yards, feet };
+pub const Height = enum { meters, feet };
+fn distance(meters: f64, unit: anytype) struct { value: f64, label: []const u8 } {
+    const feet = unit == .feet;
+    const yards = if (comptime @TypeOf(unit) == Distance) unit == .yards else false;
+    const factor: f64 = if (feet) 1.0 / 0.3048 else if (yards) 1.0 / 0.9144 else 1;
+    const label: []const u8 = if (feet) "ft" else if (yards) "yd" else "m";
+    return .{ .value = meters * factor, .label = label };
+}
+
+pub fn length(buf: []u8, meters: f64, unit: anytype) []const u8 {
+    const d = distance(meters, unit);
+    return std.fmt.bufPrint(buf, "{d:.1} {s}", .{ d.value, d.label }) catch "";
+}
+
+/// Units.dist rounds to the selected display unit. This matters for the
+/// collar signal, which deliberately gives only a rough distance.
+pub fn steppedDistance(buf: []u8, meters: f64, unit: Distance, step: u16) []const u8 {
+    const d = distance(meters, unit);
+    const size: f64 = @floatFromInt(@max(step, 1));
+    const n: u64 = @intFromFloat(@round(@abs(d.value) / size) * size);
+    const sign: []const u8 = if (d.value < 0 and n != 0) "-" else "";
+    if (n >= 1000) return std.fmt.bufPrint(buf, "{s}{d},{d:0>3} {s}", .{ sign, n / 1000, n % 1000, d.label }) catch "";
+    return std.fmt.bufPrint(buf, "{s}{d} {s}", .{ sign, n, d.label }) catch "";
+}
+
+test "collar distance rounds after converting to the selected units" {
+    const t = std.testing;
+    var buf: [32]u8 = undefined;
+    try t.expectEqualStrings("150 m", steppedDistance(&buf, 173, .meters, 50));
+    try t.expectEqualStrings("200 yd", steppedDistance(&buf, 173, .yards, 50));
+    try t.expectEqualStrings("550 ft", steppedDistance(&buf, 173, .feet, 50));
+    try t.expectEqualStrings("190 ft", steppedDistance(&buf, 58, .feet, 5));
+    try t.expectEqualStrings("1,050 ft", steppedDistance(&buf, 320, .feet, 1));
+}
+const keys = @import("../bindings.zig");
+const filename = "preferences.json";
+const max_bytes = 8192;
+
+pub const presets = [_][]const u8{ "Low", "Medium", "High", "Ultra" };
+
+const File = struct {
+    version: u8,
+    scale: f32,
+    minimap: bool,
+    autosave: bool,
+    labels: bool,
+    island_size: u32 = 256,
+    quality: u8 = 1,
+    custom: bool = false,
+    render_scale: u8 = 2,
+    msaa: u8 = 0,
+    glow: bool = false,
+    shadow: u8 = 1,
+    clutter: u8 = 1,
+    view_range: u8 = 1,
+    surface: u8 = 1,
+    night: u8 = 1,
+    first: bool = false,
+    audio: @import("../../presentation/audio/sound.zig").Settings = .{},
+    dist_unit: Distance = .meters,
+    height_unit: Height = .meters,
+    stats: bool = false,
+    bindings: []const keys.Legacy = &.{},
+    shortcuts: []const keys.Entry = &.{},
+};
+
+pub const Preferences = struct {
+    scale: f32 = 1,
+    minimap: bool = true,
+    autosave: bool = true,
+    labels: bool = false,
+    island_size: u32 = 256,
+    quality: u8 = 1,
+    custom: bool = false,
+    render_scale: u8 = 2,
+    msaa: u8 = 0,
+    glow: bool = false,
+    shadow: u8 = 1,
+    clutter: u8 = 1,
+    view_range: u8 = 1,
+    surface: u8 = 1,
+    night: u8 = 1,
+    first: bool = false,
+    audio: @import("../../presentation/audio/sound.zig").Settings = .{},
+    dist_unit: Distance = .meters,
+    height_unit: Height = .meters,
+    stats: bool = false,
+    shortcuts: keys.Set = .{},
+
+    pub fn label(self: *const Preferences, action: keys.Id) []const u8 {
+        return self.shortcuts.label(action);
+    }
+
+    /// Forage and station targets share the default interact prefix.
+    /// Keep non-interactive messages such as a seawater warning intact.
+    pub fn useHint(self: *const Preferences, buf: []u8, hint: []const u8) []const u8 {
+        if (!std.mem.startsWith(u8, hint, "F   ")) return hint;
+        return std.fmt.bufPrint(buf, "{s}{s}", .{ self.label(.use), hint[1..] }) catch hint;
+    }
+
+    /// Night brightness and the FPS display are independent of the preset.
+    pub fn preset(self: *Preferences, index: u8) void {
+        std.debug.assert(index < presets.len);
+        self.quality = index;
+        self.custom = false;
+        self.render_scale = if (index == 0) 1 else 2;
+        self.msaa = index -| 1;
+        self.glow = index >= 2;
+        self.shadow = index;
+        self.clutter = index;
+        self.view_range = index;
+        self.surface = index;
+    }
+
+    fn validate(self: *const Preferences) !void {
+        if (!self.audio.valid()) return error.InvalidVolume;
+        if (@max(self.quality, self.shadow, self.clutter, self.view_range, self.surface, self.night) >= presets.len)
+            return error.InvalidQuality;
+        if (self.render_scale > 3 or self.msaa > 2) return error.InvalidQuality;
+        switch (self.island_size) {
+            128, 192, 256, 384 => {},
+            else => return error.InvalidIslandSize,
+        }
+        if (!(self.scale >= 0.5 and self.scale <= 2.0)) return error.InvalidScale;
+        try self.shortcuts.validate();
+    }
+
+    pub fn load(io: std.Io, dir: std.Io.Dir) !Preferences {
+        var bytes: [max_bytes + 1]u8 = undefined;
+        const src = dir.readFile(io, filename, &bytes) catch |err| switch (err) {
+            error.FileNotFound => return .{},
+            else => return err,
+        };
+        if (src.len > max_bytes) return error.PreferencesTooLarge;
+        var scratch: [32768]u8 = undefined;
+        var allocator = std.heap.FixedBufferAllocator.init(&scratch);
+        const file = try std.json.parseFromSliceLeaky(File, allocator.allocator(), src, .{});
+        if (file.version != 1 and file.version != 2) return error.UnknownPreferencesVersion;
+        var result: Preferences = .{
+            .scale = file.scale,
+            .minimap = file.minimap,
+            .autosave = file.autosave,
+            .labels = file.labels,
+            .island_size = file.island_size,
+            .quality = file.quality,
+            .custom = file.custom,
+            .render_scale = file.render_scale,
+            .msaa = file.msaa,
+            .glow = file.glow,
+            .shadow = file.shadow,
+            .clutter = file.clutter,
+            .view_range = file.view_range,
+            .surface = file.surface,
+            .night = file.night,
+            .first = file.first,
+            .audio = file.audio,
+            .dist_unit = file.dist_unit,
+            .height_unit = file.height_unit,
+            .stats = file.stats,
+        };
+        if (file.version == 1) {
+            try result.shortcuts.migrate(file.bindings);
+        } else {
+            var seen: [keys.ids.len]bool = @splat(false);
+            for (file.shortcuts) |entry| {
+                const i = @backingInt(entry.action);
+                if (seen[i]) return error.DuplicateAction;
+                seen[i] = true;
+                result.shortcuts.entries[i] = entry.keys;
+            }
+        }
+        try result.validate();
+        // Profiles saved before individual controls stored only quality.
+        if (!result.custom) result.preset(result.quality);
+        return result;
+    }
+
+    pub fn save(self: *const Preferences, io: std.Io, dir: std.Io.Dir) !void {
+        try self.validate();
+        var changed: [keys.ids.len]keys.Entry = undefined;
+        var n: usize = 0;
+        for (keys.ids, self.shortcuts.entries) |id, bindings| {
+            if (!self.shortcuts.changed(id)) continue;
+            changed[n] = .{ .action = id, .keys = bindings };
+            n += 1;
+        }
+        var bytes: [max_bytes]u8 = undefined;
+        var out: std.Io.Writer = .fixed(&bytes);
+        try std.json.Stringify.value(File{
+            .version = 2,
+            .scale = self.scale,
+            .minimap = self.minimap,
+            .autosave = self.autosave,
+            .labels = self.labels,
+            .island_size = self.island_size,
+            .quality = self.quality,
+            .custom = self.custom,
+            .render_scale = self.render_scale,
+            .msaa = self.msaa,
+            .glow = self.glow,
+            .shadow = self.shadow,
+            .clutter = self.clutter,
+            .view_range = self.view_range,
+            .surface = self.surface,
+            .night = self.night,
+            .first = self.first,
+            .audio = self.audio,
+            .dist_unit = self.dist_unit,
+            .height_unit = self.height_unit,
+            .stats = self.stats,
+            .shortcuts = changed[0..n],
+        }, .{}, &out);
+        var file = try dir.createFileAtomic(io, filename, .{ .replace = true });
+        defer file.deinit(io);
+        try file.file.writeStreamingAll(io, out.buffered());
+        try file.file.sync(io);
+        try file.replace(io);
+    }
+};
+
+test "old key substitutions become independent actions after migration" {
+    const t = std.testing;
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.writeFile(t.io, .{
+        .sub_path = filename,
+        .data =
+        \\{"version":1,"scale":1,"minimap":true,"autosave":true,"labels":true,"bindings":[{"action":103,"key":107},{"action":107,"key":103}]}
+        ,
+    });
+    var p = try Preferences.load(t.io, tmp.dir);
+    try t.expect(p.shortcuts.hit(.gun, 'k') and p.shortcuts.hit(.tool_rock, 'k') and p.shortcuts.hit(.bite, 'k'));
+    try p.shortcuts.bind(.gun, ';');
+    try t.expect(p.shortcuts.hit(.bite, 'k') and p.shortcuts.hit(.gun, ';'));
+    p.shortcuts.reset(.gun);
+    try p.save(t.io, tmp.dir);
+    try t.expectEqualDeep(p, try Preferences.load(t.io, tmp.dir));
+    p.shortcuts = .{};
+    try t.expect(p.labels and p.shortcuts.hit(.bite, 'g'));
+}
+
+test "a full remap survives a restart, bad settings cannot replace the profile" {
+    const t = std.testing;
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    try t.expectEqualDeep(Preferences{}, try Preferences.load(t.io, tmp.dir));
+    try tmp.dir.writeFile(t.io, .{
+        .sub_path = filename,
+        .data =
+        \\{"version":1,"scale":1.15,"minimap":false,"autosave":false,"labels":true,"bindings":[]}
+        ,
+    });
+    var p = try Preferences.load(t.io, tmp.dir);
+    try t.expectEqualDeep(Preferences{ .scale = 1.15, .minimap = false, .autosave = false, .labels = true }, p);
+    p.island_size = 384;
+    p.preset(3);
+    p.stats = true;
+    for (keys.ids) |id| try p.shortcuts.bind(id, ';');
+    try p.save(t.io, tmp.dir);
+    try t.expectEqualDeep(p, try Preferences.load(t.io, tmp.dir));
+    p.shortcuts = .{};
+    try p.save(t.io, tmp.dir);
+    try t.expectEqualDeep(p, try Preferences.load(t.io, tmp.dir));
+    var bad = p;
+    bad.quality = presets.len;
+    try t.expectError(error.InvalidQuality, bad.save(t.io, tmp.dir));
+    bad = p;
+    bad.scale = std.math.nan(f32);
+    try t.expectError(error.InvalidScale, bad.save(t.io, tmp.dir));
+    try t.expectEqualDeep(p, try Preferences.load(t.io, tmp.dir));
+    try tmp.dir.writeFile(t.io, .{ .sub_path = filename, .data = "{" });
+    try t.expectError(error.UnexpectedEndOfInput, Preferences.load(t.io, tmp.dir));
+}
+
+test "older presets populate detail controls and custom graphics survive restart" {
+    const t = std.testing;
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.writeFile(t.io, .{
+        .sub_path = filename,
+        .data =
+        \\{"version":1,"scale":1,"minimap":true,"autosave":true,"labels":true,"quality":2,"stats":true,"bindings":[]}
+        ,
+    });
+    var p = try Preferences.load(t.io, tmp.dir);
+    try t.expectEqualDeep(Preferences{
+        .quality = 2,
+        .glow = true,
+        .msaa = 1,
+        .shadow = 2,
+        .clutter = 2,
+        .view_range = 2,
+        .surface = 2,
+        .stats = true,
+        .labels = true,
+    }, p);
+    p.custom = true;
+    p.quality = 0;
+    p.render_scale = 3;
+    p.msaa = 2;
+    p.shadow = 0;
+    p.clutter = 1;
+    p.view_range = 3;
+    p.night = 3;
+    try p.save(t.io, tmp.dir);
+    try t.expectEqualDeep(p, try Preferences.load(t.io, tmp.dir));
+    p.msaa = 3;
+    try t.expectError(error.InvalidQuality, p.save(t.io, tmp.dir));
+    p.preset(0);
+    try t.expect(p.render_scale == 1 and p.msaa == 0 and !p.glow);
+    p.render_scale = 4;
+    try t.expectError(error.InvalidQuality, p.save(t.io, tmp.dir));
+    p.preset(3);
+    try t.expect(p.render_scale == 2 and p.msaa == 2 and p.glow);
+    p.surface = 4;
+    try t.expectError(error.InvalidQuality, p.save(t.io, tmp.dir));
+    p.preset(1);
+    try t.expectEqualDeep(Preferences{ .night = 3, .stats = true, .labels = true }, p);
+}

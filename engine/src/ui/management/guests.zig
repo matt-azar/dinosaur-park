@@ -1,0 +1,374 @@
+//! Guest inspection uses live generation-checked party members. Survey
+//! windows use the Guest Services Office's last published report.
+const std = @import("std");
+const park = @import("park");
+const hud = @import("../hud/hud.zig");
+const visits = @import("../../presentation/visits.zig");
+const Sim = @import("../../game/simulation/simulation.zig").Simulation;
+const Handle = @import("../../game/simulation/entities.zig").Handle;
+const records = @import("../../game/visitors/visitor_records.zig");
+const Body = @import("counsel.zig").Body;
+const Canvas = hud.Canvas;
+const Text = []const u8;
+const print = std.fmt.bufPrint;
+const paper = 0xf3e7cb;
+const ink = 0x2b231d;
+const dim = 0x635948;
+const teal = 0x1e4a48;
+const jade = 0x347568;
+const alert = 0x993f2c;
+const faint = 0xe8d9b9;
+pub const Ui = struct {
+    page: enum { guest, list, thoughts } = .guest,
+    filter: Filter = .all,
+};
+pub const Filter = enum { all, unhappy, tourists, staying, leaving };
+pub const Action = union(enum) {
+    list,
+    guest,
+    thoughts,
+    filter: Filter,
+    select: struct { party: u32, person: Handle },
+};
+pub fn click(ui: *hud.Ui, s: *const Sim, inspector: *visits.Inspector, a: Action) void {
+    switch (a) {
+        .guest => ui.guests.page = .guest,
+        .list => ui.guests.page = .list,
+        .thoughts => ui.guests.page = .thoughts,
+        .filter => |pick| ui.guests.filter = pick,
+        .select => |target| {
+            for (s.visits.parties.items) |*p| {
+                if (p.id != target.party) continue;
+                if (p.idAt(target.person) == null) return;
+                if (ui.guests.page == .list) inspector.in_place = false;
+                inspector.following = false;
+                inspector.party_id = p.id;
+                inspector.handle = target.person;
+                ui.guests.page = .guest;
+                break;
+            }
+        },
+    }
+    ui.scroll = 0;
+}
+
+fn f(n: anytype) f32 {
+    return @floatFromInt(n);
+}
+pub fn frame(c: Canvas, x: f32, y: f32, w: f32, h: f32, name: Text) !void {
+    try c.plate(x, y, w, h);
+    try c.title(x + 8, y + 15, name, 15, teal);
+    try c.button(x + w - 42, y + 8, 34, 30, "", .close, false);
+    const hot = c.ui.hits[c.ui.used - 1].rect.contains(c.ui.mouse[0], c.ui.mouse[1]);
+    try @import("../font.zig").symbol(c.mesh, c.width, c.height, c.inset + x + w - 34, y + 14, 18, "ui_close", if (hot) paper else teal);
+}
+
+const labels = @import("guests_labels.zig");
+const review = @import("guests_feedback.zig");
+const mood = @import("../../game/visitors/visitor_mood.zig");
+const people = @import("../../game/visitors/visitor_people.zig");
+const dev = @import("development.zig");
+const inspection = @import("inspection.zig");
+const HZ = @import("../../integration/clock.zig").HZ;
+const Selection = struct {
+    party: *const records.Party,
+    person: *const records.Person,
+    opinion: people.Opinion,
+    readout: visits.Guest,
+    fn capture(s: *Sim, guest: visits.Guest) ?Selection {
+        if (guest.party_index >= s.visits.parties.items.len) return null;
+        const party = &s.visits.parties.items[guest.party_index];
+        if (party.id != guest.party or guest.member >= party.size) return null;
+        const person = &party.members[guest.member];
+        if (guest.handle) |handle| if (!handle.eql(person.handle)) return null;
+        return .{ .party = party, .person = person, .readout = guest, .opinion = people.opinion(s, party, person) };
+    }
+};
+fn duration(s: *const Sim, p: *const records.Party, buf: []u8) !Text {
+    if (p.exiting()) return "Now";
+    const day = @import("../../game/economy/economy.zig").dayTicks(s.catalog.?.data());
+    const time = p.through -| s.time.tick;
+    if (p.lodging != 0 and p.through / day > s.time.tick / day) {
+        const nights = p.through / day - s.time.tick / day;
+        return print(buf, "{d} night{s}", .{ nights, if (nights == 1) @as(Text, "") else "s" });
+    }
+    const hours = 16 * @as(f64, @floatFromInt(time)) / @as(f64, @floatFromInt(day));
+    if (hours < 1) return print(buf, "{d:.0} min", .{5 * @max(1, @round(hours * 12))});
+    if (hours >= 16) return print(buf, "{d:.1} days", .{hours / 16});
+    return print(buf, "{d:.0} h", .{hours});
+}
+fn stat(c: Canvas, x: f32, y: f32, w: f32, caption: Text, value: Text, col: u32) !void {
+    try c.box(x, y, w, 43, 4, faint);
+    try c.centered(x, y + 6, w, caption, 9, dim);
+    try c.centered(x, y + 23, w, value, 12, col);
+}
+fn stats(b: *Body, s: *const Sim, o: Selection) !void {
+    if (b.visible(b.y, 43)) {
+        const c = b.c.?;
+        const step = (b.w + 3) / 4;
+        const w = step - 3;
+        var buf: [40]u8 = undefined;
+        var money: [28]u8 = undefined;
+        try stat(c, b.x, b.y, w, "Stars", try print(&buf, "{d:.1}", .{o.opinion.rating * 5}), review.color(o.opinion.rating));
+        try stat(c, b.x + step, b.y, w, "Cash", hud.dollars(&money, o.party.purse, w), ink);
+        try stat(c, b.x + 2 * step, b.y, w, "Spent", hud.dollars(&money, @as(i64, o.person.ticket) + o.person.spent, w), ink);
+        try stat(c, b.x + 3 * step, b.y, w, "Leaves in", try duration(s, o.party, &buf), ink);
+    }
+    b.y += 50;
+}
+fn needs(b: *Body, o: Selection) !void {
+    const g = o.readout;
+    const tags = [_]Text{ "Happiness", "Excitement", "Fed", "Hydrated", "Energy", "Comfort" };
+    const values = [_]f64{ o.opinion.rating, @min(1, o.person.mood.excitement), 1 - g.hunger, 1 - g.thirst, g.energy, 1 - g.bladder };
+    for (tags, values) |tag, v| {
+        if (b.visible(b.y, 19)) {
+            const c = b.c.?;
+            const value = std.math.clamp(v, 0, 1);
+            var buf: [16]u8 = undefined;
+            try b.label(0, b.y, tag, 10, ink);
+            try dev.progress(c, b.x + 95, b.y + 4, b.w - 143, 9, value, review.color(value));
+            try c.centered(b.x + b.w - 41, b.y + 3, 41, try print(&buf, "{d:.0}%", .{value * 100}), 10, teal);
+        }
+        b.y += 21;
+    }
+}
+fn companions(b: *Body, s: *Sim, o: Selection) !void {
+    const p = o.party;
+    if (p.size <= 1) return;
+    var buf: [92]u8 = undefined;
+    const leading: Text = if (p.leader().eql(o.person.handle)) ", leading the way" else "";
+    try b.paragraph(0, b.w, try print(&buf, "{s} of {d}{s}", .{ labels.party(p), p.size, leading }), 10, 21, dim);
+    const step = @min(100, (b.w + 4) / f(p.size - 1));
+    var x = b.x;
+    for (p.members[0..p.size]) |*m| {
+        if (m.handle.eql(o.person.handle)) continue;
+        if (b.visible(b.y, 29)) try b.c.?.button(x, b.y, step - 4, 29, labels.name(s, p, m).first, .{ .guests = .{ .select = .{ .party = p.id, .person = m.handle } } }, false);
+        x += step;
+    }
+    b.y += 35;
+}
+fn impressions(b: *Body, o: Selection) !void {
+    try review.heading(b, "Thinking");
+    const main = labels.remark(o.opinion.primary);
+    try b.paragraph(0, b.w, main.text, 10, 21, if (main.good) jade else alert);
+    for (std.enums.values(mood.Thought)) |tag| {
+        if (tag == o.opinion.primary or o.opinion.parts.reasons & mood.flag(tag) == 0) continue;
+        const r = labels.remark(tag);
+        try b.paragraph(0, b.w, r.text, 10, 21, if (r.good) jade else alert);
+    }
+}
+fn observation(b: *Body, s: *const Sim, o: Selection) !void {
+    const p = o.party;
+    if (p.lodging != 0) if (s.buildings.get(p.lodging)) |lot| {
+        var buf: [184]u8 = undefined;
+        try b.paragraph(0, b.w, try print(&buf, "Staying at {s}.", .{lot.definition(s.catalog.?.data()).name}), 10, 21, jade);
+    };
+    if (p.observed() == 0) {
+        try b.paragraph(0, b.w, "No dinosaurs seen yet.", 10, 21, dim);
+    } else {
+        var buf: [512]u8 = undefined;
+        var out = std.Io.Writer.fixed(&buf);
+        try out.writeAll("Seen ");
+        var n: usize = 0;
+        for (s.catalog.?.data().species, 0..) |sp, i| {
+            if (!p.hasSeen(@intCast(i))) continue;
+            if (out.buffered().len + sp.name.len + 4 > buf.len) {
+                try b.paragraph(0, b.w, out.buffered(), 10, 21, dim);
+                out = std.Io.Writer.fixed(&buf);
+                n = 0;
+            }
+            if (n > 0) try out.writeAll(", ");
+            try out.writeAll(sp.name);
+            n += 1;
+        }
+        try b.paragraph(0, b.w, out.buffered(), 10, 21, dim);
+    }
+}
+fn activeCase(b: *Body, s: *const Sim, o: Selection) !void {
+    for (s.ops.orders.items) |order| {
+        if (order.work.task != .medical) continue;
+        const handle = order.work.subject orelse continue;
+        if (!handle.eql(o.person.handle)) continue;
+        var buf: [122]u8 = undefined;
+        const title: Text = if (order.worker != null) "Medical help is on the way." else "Waiting for a first aider.";
+        try b.paragraph(0, b.w, try print(&buf, "{s} {d} seconds left.", .{ title, (order.deadline -| s.time.tick) / HZ }), 10, 21, alert);
+        break;
+    }
+}
+fn body(b: *Body, s: *Sim, o: Selection, thoughts: bool) !void {
+    const p = o.party;
+    const m = o.person;
+    const mem = s.visits.feedback.note(m.handle.index);
+    var buf: [256]u8 = undefined;
+    if (thoughts) {
+        try b.paragraph(0, b.w, labels.aim(m.taste), 10, 21, dim);
+        try review.heading(b, try print(&buf, "Where the {d:.1} stars come from", .{o.opinion.rating * 5}));
+        try review.parts(b, o.opinion.parts);
+        try impressions(b, o);
+        try review.heading(b, "Visit");
+        try b.paragraph(0, b.w, try print(&buf, "Paid ${d} at the gate and ${d} in the park. The party has ${d} of its ${d} budget left.", .{ m.ticket, m.spent, p.purse, p.budget }), 10, 21, ink);
+        const joined = 1 + p.joined / @import("../../game/economy/economy.zig").dayTicks(s.catalog.?.data());
+        var distance: [32]u8 = undefined;
+        try b.paragraph(0, b.w, try print(&buf, "Arrived on Day {d}. Farthest walk from the gate was {s}.", .{ joined, @import("preferences.zig").length(&distance, mem.reach, if (b.c) |c| c.ui.settings.dist_unit else @as(@import("preferences.zig").Distance, .meters)) }), 10, 21, dim);
+        return;
+    }
+    const origin: Text = if (p.tourist) "tourist" else "local";
+    try b.paragraph(0, b.w, try print(&buf, "{s}, {s}, {s}", .{ labels.age(m), origin, labels.taste(m.taste) }), 10, 22, dim);
+    try stats(b, s, o);
+    try b.paragraph(0, b.w, try labels.state(s, p, &buf), 11, 23, teal);
+    try activeCase(b, s, o);
+    if (mem.saw(.met_owner)) try b.paragraph(0, b.w, "Has met you, the park owner.", 10, 21, jade);
+    try needs(b, o);
+    b.y += 4;
+    try companions(b, s, o);
+    try observation(b, s, o);
+    try impressions(b, o);
+}
+pub fn draw(c: Canvas, s: *Sim, r: visits.Report) !void {
+    if (c.ui.guests.page == .list or r.guest == null) return @import("guests_list.zig").draw(c.besideDock(), s);
+    const o = Selection.capture(s, r.guest.?) orelse return @import("guests_list.zig").draw(c.besideDock(), s);
+    if (c.window == null) return inspectGuest(c, s, o);
+    const thoughts = c.ui.guests.page == .thoughts;
+    const w = @min(368, c.width - 24);
+    const x = c.width - w - 10;
+    const y: f32 = 64;
+    var measure = Body{ .w = w - 36 };
+    try body(&measure, s, o, thoughts);
+    const h = @min(534, @max(225, c.height - 106), measure.y + 127);
+    var name: [112]u8 = undefined;
+    try frame(c, x, y, w, h, try labels.name(s, o.party, o.person).full(&name));
+    const step = (w - 16) / 3;
+    const left = x + 10;
+    try c.button(left, y + 42, step - 4, 30, "Guest", .{ .guests = .guest }, !thoughts);
+    try c.button(left + step, y + 42, step - 4, 30, "Star rating", .{ .guests = .thoughts }, thoughts);
+    try c.button(left + 2 * step, y + 42, step - 4, 30, "All guests", .{ .guests = .list }, false);
+    var b = try Body.scroll(c, left, y + 80, w - 20, h - 127, measure.y);
+    try body(&b, s, o, thoughts);
+    try c.button(left, y + h - 39, step - 4, 30, "Previous party", .previous, false);
+    try c.button(left + step, y + h - 39, step - 4, 30, "Next party", .next, false);
+    try c.button(left + 2 * step, y + h - 39, step - 4, 30, "Next guest", .member, false);
+}
+
+fn inspectGuest(c: Canvas, s: *Sim, o: Selection) !void {
+    const thoughts = c.ui.guests.page == .thoughts;
+    const w = @min(336, c.width - 20);
+    const overlay = @import("../hud/overlay.zig");
+    const map = overlay.bounds(c, false);
+    const beside = c.ui.settings.minimap and map.top < 64 + 168 + 44;
+    const x = (if (beside) map.left else c.width) - w - 10 - c.inset;
+    var measure = Body{ .c = c, .w = w - 16 };
+    try inspectorBody(&measure, s, o, thoughts);
+    const maxH = @min(490, if (beside) c.height - 134 else overlay.inspectorHeight(c));
+    if (measure.y + 50 > maxH) {
+        measure.y = 0;
+        measure.w -= 16;
+        try inspectorBody(&measure, s, o, thoughts);
+    }
+    const h = @min(maxH, measure.y + 50);
+    var buf: [112]u8 = undefined;
+    const name = try labels.name(s, o.party, o.person).full(&buf);
+    try inspection.inspectorFrame(c, x, w, h, name);
+    const back = c.area(x + 8, 72, w - 56, 30, .{ .guests = if (thoughts) .guest else .list });
+    if (back) dev.hint(c, if (thoughts) "Return to this guest." else "Return to the guest list.");
+    var b = try Body.scroll(c, x + 8, 106, w - 16, h - 50, measure.y);
+    try inspectorBody(&b, s, o, thoughts);
+}
+
+fn inspectorBody(b: *Body, s: *Sim, o: Selection, thoughts: bool) !void {
+    const c = b.c.?;
+    if (thoughts) {
+        if (b.visible(b.y, 26)) {
+            const hot = c.area(b.x, b.y, b.w, 26, .{ .guests = .guest });
+            try c.text(b.x, b.y + 5, "Return to guest", 10, if (hot) ink else teal);
+        }
+        b.y += 26;
+        return body(b, s, o, true);
+    }
+    const p = o.party;
+    const m = o.person;
+    var buf: [700]u8 = undefined;
+    if (b.visible(b.y, 26)) {
+        const origin: Text = if (p.tourist) "tourist" else "local";
+        try dev.line(c, b.x, b.y + 5, b.w - 16, try print(&buf, "{s}, {s}, {s}", .{ labels.age(m), origin, labels.taste(m.taste) }), 10, dev.dim);
+        try dev.info(c, b.x + b.w - 12, b.y + 1, labels.aim(m.taste));
+    }
+    b.y += 26;
+    if (b.visible(b.y, 44)) {
+        const step = (b.w + 4) / 4;
+        const stars = o.opinion.rating * 5;
+        const active = c.area(b.x, b.y, step - 4, 42, .{ .guests = .thoughts });
+        if (active) dev.hint(c, "See how this guest rated the park.");
+        try inspection.chip(b, 0, 4, "Stars", try print(&buf, "{d:.1}", .{stars}), review.color(o.opinion.rating));
+        if (active) try c.shade(b.x, b.y, step - 4, 42, 4, teal, 0.09);
+        try inspection.chip(b, 1, 4, "Cash", try print(&buf, "${d}", .{p.purse}), ink);
+        if (c.area(b.x + step, b.y, step - 4, 42, .block)) dev.hint(c, try print(&buf, "${d} left of ${d} brought.", .{ p.purse, p.budget }));
+        try inspection.chip(b, 2, 4, "Spent", try print(&buf, "${d}", .{@as(i64, m.ticket) + m.spent}), ink);
+        if (c.area(b.x + step * 2, b.y, step - 4, 42, .block)) dev.hint(c, try print(&buf, "${d} at the gate and ${d} in the park.", .{ m.ticket, m.spent }));
+        try inspection.chip(b, 3, 4, "Leaves in", try duration(s, p, &buf), ink);
+        if (c.area(b.x + step * 3, b.y, step - 4, 42, .block)) dev.hint(c, if (p.lodging != 0) "Booked at the resort." else "When this guest plans to head home.");
+    }
+    b.y += 46;
+    if (b.visible(b.y, 26)) {
+        try dev.line(c, b.x, b.y + 6, b.w, try labels.state(s, p, &buf), 10, ink);
+    }
+    b.y += 26;
+    try activeCase(b, s, o);
+    if (s.visits.feedback.note(m.handle.index).saw(.met_owner)) try dev.bodyText(b, "Has met you, the park owner.", 10, 24, jade);
+    const g = o.readout;
+    const tags = [_]Text{ "Happiness", "Excitement", "Fed", "Hydrated", "Energy", "Comfort" };
+    const levels = [_]f64{ o.opinion.rating, m.mood.excitement, 1 - g.hunger, 1 - g.thirst, g.energy, 1 - g.bladder };
+    const col = (b.w - 4) / 2;
+    for (tags, levels, 0..) |tag, v, i| {
+        const y = b.y + f(i / 2) * 29;
+        if (!b.visible(y, 25)) continue;
+        const x = b.x + f(i % 2) * (col + 4);
+        const value = std.math.clamp(v, 0, 1);
+        const amount = try print(&buf, "{d:.0}%", .{@round(value * 100)});
+        try inspection.meter(c, x, y, col, tag, amount, value);
+    }
+    b.y += 87;
+    if (p.size > 1) {
+        const leader: Text = if (p.leader().eql(m.handle)) ", leading the way" else "";
+        try dev.bodyText(b, try print(&buf, "With {s} of {d}{s}", .{ labels.party(p), p.size, leader }), 9, 22, dev.dim);
+        var x = b.x;
+        for (p.members[0..p.size]) |*member| {
+            if (member.handle.eql(m.handle)) continue;
+            const name = labels.name(s, p, member).first;
+            const bw = c.bodyWidth(name, 10) + 18;
+            if (x + bw > b.x + b.w) {
+                x = b.x;
+                b.y += 34;
+            }
+            if (b.visible(b.y, 30)) try c.button(x, b.y, bw, 30, name, .{ .guests = .{ .select = .{ .party = p.id, .person = member.handle } } }, false);
+            x += bw + 4;
+        }
+        b.y += 34;
+    }
+    if (p.lodging != 0) if (s.buildings.get(p.lodging)) |lot| {
+        try dev.bodyText(b, try print(&buf, "Staying at the {s}", .{lot.definition(s.catalog.?.data()).name}), 9, 22, jade);
+    };
+    var seen = std.Io.Writer.fixed(&buf);
+    try seen.writeAll("Seen: ");
+    for (s.catalog.?.data().species, 0..) |sp, i| {
+        if (!p.hasSeen(@intCast(i))) continue;
+        if (seen.end + sp.name.len + 2 > buf.len) {
+            try dev.bodyText(b, seen.buffered(), 9, 22, dev.dim);
+            seen = std.Io.Writer.fixed(&buf);
+        }
+        if (seen.end > "Seen: ".len) try seen.writeAll(", ");
+        try seen.writeAll(sp.name);
+    }
+    if (p.observed() == 0) try seen.writeAll("no dinosaurs yet");
+    try dev.bodyText(b, seen.buffered(), 9, 19, dev.dim);
+    var first = true;
+    for (std.enums.values(mood.Thought)) |key| {
+        if (key == .welcome or (o.opinion.parts.reasons & mood.flag(key) == 0 and key != o.opinion.primary)) continue;
+        if (first) {
+            if (b.visible(b.y, 22)) try c.text(b.x, b.y + 6, "THINKING", 8, teal);
+            b.y += 22;
+            first = false;
+        }
+        const msg = labels.remark(key);
+        try dev.bodyText(b, try print(&buf, "\"{s}\"", .{msg.text}), 9, 22, if (msg.good) jade else alert);
+    }
+}

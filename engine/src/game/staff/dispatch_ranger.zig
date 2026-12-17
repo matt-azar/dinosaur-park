@@ -1,0 +1,175 @@
+//! A ranger can only reach stock and dinosaurs in the jeep's drive zone.
+//! Keep one reservation per animal, including while it waits for a gate
+//! or for its home enclosure to be repaired.
+const std = @import("std");
+const park = @import("park");
+const wildlife = @import("../wildlife/wildlife.zig");
+const records = @import("operation_records.zig");
+const operations = @import("operations.zig");
+const walk = @import("staff_walk.zig");
+const Handle = records.Handle;
+const Actor = records.Actor;
+const Simulation = @import("../simulation/simulation.zig").Simulation;
+const HZ = @import("../../integration/clock.zig").HZ;
+
+pub fn animal(task: records.Task) bool {
+    return task == .care or task == .spay or task == .rescue or task == .settle;
+}
+
+pub fn ready(s: *const Simulation, h: Handle) bool {
+    if (h.kind != .dinosaur or !s.population.?.registry.contains(h)) return false;
+    const herd = &s.population.?.herd;
+    const d = herd.kernel.dinoRow(h.index);
+    return !herd.plans[h.index].wild.airborne and !d.has(park.spatial.DEAD | park.spatial.GONE | park.spatial.CARRIED);
+}
+
+pub fn reachable(from: i32, to: i32) bool {
+    const m = &park.world.get().map;
+    const zone = park.route.zoneOf(m, from);
+    return zone >= 0 and zone == park.route.zoneOf(m, to);
+}
+
+pub fn reserved(s: *const Simulation, h: Handle) bool {
+    for (s.ops.orders.items) |o| {
+        if (o.work.subject) |subject| if (subject.eql(h)) return true;
+    }
+    return false;
+}
+
+const Priority = enum { danger, loose, sick, requested };
+
+fn priority(s: *const Simulation, h: Handle) ?Priority {
+    if (!ready(s, h)) return null;
+    const b = &s.population.?.herd;
+    const d = b.kernel.dinoRow(h.index);
+    if (wildlife.escaped(s, h)) {
+        if (d.state == park.animals.DS.DS_SLEEP and b.plans[h.index].home < 0) return null;
+        return if (d.has(park.spatial.CARNIVORE)) .danger else .loose;
+    }
+    if (@as(u32, @intFromFloat(d.dflags)) & park.animals.DF.DF_SICK != 0) return .sick;
+    if (wildlife.canSpay(s, h)) return .requested;
+    return null;
+}
+
+pub fn next(s: *Simulation, a: *Actor) !?u32 {
+    const air = a.duty.post.role == .helicopter;
+    const b = &s.population.?.herd;
+    const m = &park.world.get().map;
+    const e = s.population.?.registry.get(a.duty.person).?;
+    const from = a.duty.base;
+    var preferred: ?Priority = null;
+    var best: f64 = std.math.inf(f64);
+    var target: ?Handle = null;
+    for (b.kernel.d_live, 0..) |live, i| {
+        if (live == 0) continue;
+        const h = s.population.?.registry.handle(.dinosaur, i) orelse continue;
+        const rank = priority(s, h) orelse continue;
+        if (air and rank != .danger and rank != .loose) continue;
+        if (preferred) |ranked| if (@backingInt(rank) > @backingInt(ranked)) continue;
+        if (reserved(s, h)) continue;
+        const d = b.kernel.dinoRow(i);
+        const cell = m.cellOf(d.x, d.z);
+        if (!m.inBounds(cell.x, cell.z)) continue;
+        const tile: i32 = @intCast(m.index(cell.x, cell.z));
+        if (!air and !reachable(from, tile)) continue;
+        const dx = d.x - e.x;
+        const dz = d.z - e.z;
+        const distance = dx * dx + dz * dz;
+        if (rank == preferred and distance >= best) continue;
+        preferred = rank;
+        best = distance;
+        target = h;
+    }
+    if (target) |h| {
+        const task: records.Task = switch (preferred.?) {
+            .danger, .loose => .rescue,
+            .sick => .care,
+            .requested => .spay,
+        };
+        const id = try operations.request(s, .{ .task = task, .subject = h });
+        s.events.emit(.{ .kind = .urgent, .tick = s.time.tick, .subject = h, .value = id, .detail = @tagName(task) });
+        return id;
+    }
+    if (air) return null;
+    const job = wildlife.catchJob(s, from) orelse return null;
+    if (!reachable(from, job.pickup) or !reachable(from, job.destination)) return null;
+    const now = s.time.tick;
+    const id = s.ops.stats.next_order;
+    try s.ops.orders.append(s.allocator, .{
+        .id = id,
+        .opened = now,
+        .deadline = now + @import("../economy/economy.zig").dayTicks(s.catalog.?.data()),
+        .work = .{ .task = .collect, .order = id, .lot = job.number, .cell = job.destination },
+    });
+    s.ops.stats.next_order += 1;
+    return id;
+}
+
+pub fn targetCell(s: *Simulation, work: records.Assignment) ?i32 {
+    if (work.task == .collect) return wildlife.catchCell(s, work.lot, work.cell);
+    const h = work.subject orelse return null;
+    if (!ready(s, h)) return null;
+    if (work.task == .settle and s.population.?.herd.kernel.dinoRow(h.index).state == park.animals.DS.DS_SLEEP) return null;
+    if (work.task == .spay and !wildlife.canSpay(s, h)) return null;
+    if (work.task == .rescue and !wildlife.escaped(s, h)) return null;
+    const at = walk.cell(&park.world.get().map, s.population.?.registry.get(h).?);
+    return if (at >= 0) at else null;
+}
+
+// Stay with the sleeping animal until a safe return is possible.
+pub fn settle(s: *Simulation, a: *Actor) !bool {
+    const d = &a.duty;
+    if (!try sleep(s, d.job.subject.?, d.job.order, d.job.task == .settle)) return false;
+    d.until = s.time.tick + HZ;
+    return true;
+}
+
+/// All crews, including a ranger or pilot directed by the owner, share
+/// one charge and one sleep transition.
+pub fn sleep(s: *Simulation, h: Handle, order: u32, awake_only: bool) !bool {
+    if (!ready(s, h)) return false;
+    const b = &s.population.?.herd;
+    const animal_row = b.kernel.dinoRow(h.index);
+    if (animal_row.state == park.animals.DS.DS_SLEEP) {
+        if (awake_only) return false;
+        // Jobs.TOP_UP while guarding a broken enclosure is free.
+        if (b.plans[h.index].timer < 20) b.plans[h.index].timer = 60;
+    } else {
+        const amount = s.catalog.?.data().settings.tranq_cost;
+        try s.economy.?.lifetime.check(.{ .category = .staff_work, .amount = amount });
+        if (!wildlife.sedate(s, h)) return false;
+        try @import("dispatch.zig").charge(s, amount, false);
+        s.ops.services.rangers.billed += 1;
+        s.events.emit(.{ .kind = .rescued, .tick = s.time.tick, .subject = h, .value = order, .detail = "asleep" });
+    }
+    return true;
+}
+
+pub fn carry(s: *Simulation, a: *const Actor) void {
+    const d = &a.duty;
+    if (d.job.task == .collect) return; // A goat or pig rides inside the jeep.
+    const e = s.population.?.registry.get(d.person).?;
+    wildlife.convey(s, d.job.subject.?, .{ .x = e.x, .y = if (d.post.role == .helicopter) e.y - 8 else e.y + 1.2, .z = e.z });
+}
+
+pub fn drop(s: *Simulation, a: *const Actor) !void {
+    const d = &a.duty;
+    const e = s.population.?.registry.get(d.person).?;
+    const h = d.job.subject.?;
+    const m = &park.world.get().map;
+    if (wildlife.unload(s, h, walk.cell(m, e))) return;
+    const o = s.ops.request(d.job.order) orelse return error.InvalidDispatch;
+    if (wildlife.unload(s, h, o.work.cell) or wildlife.unload(s, h, d.job.cell) or wildlife.unload(s, h, d.base)) return;
+    // A landscape edit may have flooded the pickup spot while the animal
+    // was in the air. Cover the remaining island with the same 12-cell
+    // landing search, preserving its clearance and ground checks.
+    var z: i64 = 0;
+    while (z < m.n) : (z += 24) {
+        var x: i64 = 0;
+        while (x < m.n) : (x += 24) {
+            const tile = m.index(@min(x + 12, m.n - 1), @min(z + 12, m.n - 1));
+            if (wildlife.unload(s, h, @intCast(tile))) return;
+        }
+    }
+    return error.NoSafeLanding;
+}

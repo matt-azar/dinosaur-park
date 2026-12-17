@@ -2,5 +2,5 @@
 //! interfaces out of the command-line simulator.
 test {
     _ = @import("main.zig");
-    _ = @import("view_test.zig");
+    _ = @import("src/tests/view_test.zig");
 }

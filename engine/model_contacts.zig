@@ -3,17 +3,17 @@
 //! It needs the same GLBs as the viewer, but no window or graphics driver.
 const std = @import("std");
 const park = @import("park");
-const sim = @import("simulation.zig");
-const format = @import("format.zig");
-const Store = @import("resources.zig").Store;
-const Handle = @import("entities.zig").Handle;
-const data = @import("viewer/model_data.zig");
-const bounds = @import("viewer/bounds.zig");
-const residents = @import("viewer/residents.zig");
-const dino = @import("viewer/dino_rig.zig");
+const sim = @import("src/game/simulation/simulation.zig");
+const format = @import("src/saves/format.zig");
+const Store = @import("src/integration/resources.zig").Store;
+const Handle = @import("src/game/simulation/entities.zig").Handle;
+const data = @import("src/core/assets/model_data.zig");
+const bounds = @import("src/presentation/rendering/bounds.zig");
+const residents = @import("src/presentation/residents.zig");
+const dino = @import("src/presentation/animation/dino_rig.zig");
 const Allocator = std.mem.Allocator;
 const fps = 60;
-const per_tick = fps / @import("clock.zig").HZ;
+const per_tick = fps / @import("src/integration/clock.zig").HZ;
 const FootPoint = struct {
     leg: usize,
     position: data.Vec,
@@ -40,7 +40,7 @@ const Asset = struct {
         const tmp = upload.allocator();
         const path = try std.fmt.allocPrint(tmp, "assets/models/{s}.glb", .{name});
         const bytes = if (store) |s| try s.get(path, .model) else try std.Io.Dir.cwd().readFileAlloc(io, path, tmp, .limited(16 * 1024 * 1024));
-        var model = try @import("viewer/glb.zig").parseForUpload(a, tmp, bytes);
+        var model = try @import("src/core/assets/glb.zig").parseForUpload(a, tmp, bytes);
         const rig = try dino.Rig.init(a, &model, name);
         try rig.fitSkin(tmp, &model);
         var feet: std.ArrayList(FootPoint) = .empty;
@@ -137,7 +137,7 @@ pub fn main(init: std.process.Init) !void {
     var models: std.StringHashMapUnmanaged(*Asset) = .empty;
     for (0..p.registry.slots(.dinosaur)) |i| {
         const h = p.registry.handle(.dinosaur, i) orelse continue;
-        const name = @import("hatch.zig").modelOf(p.herd.plans[i].growth) orelse return error.UnknownDinosaurRig;
+        const name = @import("src/game/dinosaurs/hatch.zig").modelOf(p.herd.plans[i].growth) orelse return error.UnknownDinosaurRig;
         const slot = try models.getOrPut(a, name);
         if (!slot.found_existing) {
             slot.value_ptr.* = try a.create(Asset);

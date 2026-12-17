@@ -1,0 +1,610 @@
+//! Two advisers share the current park's records. Suggestions prepare the
+//! ordinary tools. Only the player's placement commits a construction cost.
+const std = @import("std");
+const park = @import("park");
+const hud = @import("../hud/hud.zig");
+const Sim = @import("../../game/simulation/simulation.zig").Simulation;
+pub const Action = union(enum) { toggle: u64, show: u64 };
+pub const Ui = struct {
+    expanded: ?u64 = null,
+    observed: ?u64 = null,
+    pending: ?u64 = null,
+};
+
+const Tools = @import("build_tools.zig").Tools;
+const Data = @import("../../integration/catalog.zig").Data;
+const HZ = @import("../../integration/clock.zig").HZ;
+const print = std.fmt.bufPrint;
+const Text = []const u8;
+const teal = 0x1e4a48;
+const ink = 0x2b231d;
+const sand = 0xd8c49a;
+const madder = 0xa8432f;
+
+const Tip = struct { message: Text, label: Text, action: hud.Action };
+
+fn tip(message: Text, label: Text, action: hud.Action) Tip {
+    return .{ .message = message, .label = label, .action = action };
+}
+
+fn suggest(data: *const Data, id: Text, message: Text) Tip {
+    const tools = Tools.init(data);
+    for (tools.choices[0..tools.count], 0..) |idx, i| {
+        const b = &data.buildings[idx];
+        if (std.mem.eql(u8, b.id, id)) return tip(message, b.name, .{ .advice_action = i });
+    }
+    return tip("Check the building list for this island.", "Buildings", .build);
+}
+
+pub const Survey = struct {
+    hq: bool = false,
+    hq_ready: bool = false,
+    gate: bool = false,
+    gate_ready: bool = false,
+    hatchery: bool = false,
+    lab_ready: bool = false,
+    feeder: bool = false,
+    viewing: bool = false,
+    ranger: bool = false,
+    egg: ?u64 = null,
+    exhibited: usize = 0,
+    hungry: usize = 0,
+    thirsty: usize = 0,
+    sick: usize = 0,
+
+    pub fn read(world: anytype, data: *const Data) Survey {
+        var s: Survey = .{};
+        for (world.buildings.rows.items) |row| {
+            const b = row.definition(data);
+            const ready = row.ready <= world.time.tick;
+            if (row.eggs[0]) |egg| s.egg = @min(s.egg orelse egg.due, egg.due);
+            if (b.supports(.view)) s.viewing = true;
+            switch (b.kind) {
+                .hq => {
+                    s.hq = true;
+                    s.hq_ready = s.hq_ready or ready;
+                },
+                .entrance => {
+                    s.gate = true;
+                    s.gate_ready = s.gate_ready or ready;
+                },
+                .hatchery => {
+                    s.hatchery = true;
+                    s.lab_ready = s.lab_ready or ready;
+                },
+                .ranger => s.ranger = true,
+                .feeder => if (b.diet == .herbivore) {
+                    s.feeder = true;
+                },
+                else => {},
+            }
+        }
+        if (world.population) |*p| {
+            const k = p.herd.kernel;
+            for (k.d_live, 0..) |live, i| {
+                if (live == 0) continue;
+                const d = k.dinoRow(i);
+                if (d.has(park.spatial.DEAD)) continue;
+                s.exhibited += @intFromBool(@import("../../game/buildings/construction.zig").exhibited(world, i));
+                s.hungry += @intFromBool(d.hunger >= 0.8);
+                s.thirsty += @intFromBool(d.thirst >= 0.8);
+                s.sick += @intFromBool(d.health < 0.6);
+            }
+        }
+        return s;
+    }
+};
+
+pub fn dave(world: anytype, s: Survey, topic: u8, buf: []u8) !Tip {
+    const books = if (world.economy) |*e| e else return tip("This is a snapshot. Start a new island to build and manage a park.", "Park journal", .journal);
+    const data = world.catalog.?.data();
+    if (topic == 1) return tip(try print(buf, "We have ${d} in cash and ${d} in debt. Check wages before we expand.", .{ books.cash, books.debt }), "Finances", .{ .key = 'f' });
+    if (topic == 2 and world.visits.count() != 0)
+        return tip(try print(buf, "We have {d} guests. Follow a party to see what they need next.", .{world.visits.count()}), "Meet guests", .{ .key = 'g' });
+    if (books.cash < 0) return tip("We're overdrawn. Check our costs and credit before we build.", "Finances", .{ .key = 'f' });
+    if (!s.hq) return suggest(data, "park_hq", "Let's put my office near the landing. Our first headquarters is free.");
+    if (!s.hq_ready) return tip("My office is going up. Let's lay out a path to the first exhibit.", "Lay paths", .terrain);
+    if (s.exhibited == 0) return tip("We need a dinosaur on exhibit. Fence a pen and keep public paths outside.", "Shape a pen", .terrain);
+    if (!s.gate) return suggest(data, "entrance", "We're ready for guests. Face the entrance toward a path to the exhibit.");
+    if (!s.gate_ready) return tip("While the entrance goes up, check that the path reaches our exhibit.", "Check paths", .terrain);
+    if (!world.buildings.open) return tip("Our gates are closed. Open them when you're ready to welcome guests.", "Open gates", .gate);
+    if (!s.viewing) return suggest(data, "viewing_platform", "Give guests a better look. Put a platform by the fence with a clear view.");
+    if (world.visits.count() == 0) return tip("The park is open. Check our ticket price while we wait for visitors.", "Ticket prices", .{ .key = 'f' });
+    return tip("Follow a family to find long lines and see where a new stand could help.", "Meet guests", .{ .key = 'g' });
+}
+
+pub fn paula(world: anytype, s: Survey, topic: u8, buf: []u8) !Tip {
+    const data = if (world.catalog) |*catalog| catalog.data() else return tip("Follow an animal and watch its hunger and thirst change as it moves.", "Find animals", .animals);
+    if (topic == 2) return tip(try print(buf, "Dinosaurs on exhibit: {d}. Leave gaps in the trees so guests can see in.", .{s.exhibited}), "Edit terrain", .terrain);
+    if (s.sick != 0 and !s.ranger) return suggest(data, "ranger_station", "An animal is in poor health. We need a ranger crew and a route into the pen.");
+    if (s.sick != 0) return tip("An animal is in poor health. Check our ranger shifts and vehicle access.", "Check staff", .{ .key = 'j' });
+    if (s.thirsty != 0) return tip("I see signs of thirst. Check for an open bank the herd can reach.", "Find animals", .animals);
+    if (s.hungry != 0) return tip("An animal is hungry. Check its diet and leave room to reach the feeder.", "Find animals", .animals);
+    if (topic == 1 and s.exhibited != 0) return tip("Check the herd after feeding. A crowded pen can block a route to water.", "Find animals", .animals);
+    if (!s.hatchery) return suggest(data, "hatchery", "We'll need a hatchery for eggs. Save room nearby for a fenced pen.");
+    if (!s.lab_ready) return tip("While we build, fence a pen with open ground and water for the hatchling.", "Build a pen", .terrain);
+    if (s.egg) |due| return tip(try print(buf, "Our next egg is due in {d} game seconds. Keep the release site clear.", .{(due -| world.time.tick + HZ - 1) / HZ}), "Park journal", .journal);
+    if (!s.feeder and s.exhibited == 0) return suggest(data, "herbivore_feeder", "For a plant eater, place a feeder with one side open inside the pen.");
+    const map = &park.world.get().map;
+    for (0..map.regionCount()) |i| {
+        if (map.isExhibit(@intCast(i))) return tip("Choose a species and mark a clear patch inside a fenced exhibit for release.", "Choose egg", .hatch);
+    }
+    return tip("Enclose a patch of land with fences. Keep guest paths outside the pen.", "Build a pen", .terrain);
+}
+
+fn card(c: anytype, y: f32, id: Text, name: Text, t: Tip) !void {
+    try c.picture(32, y, 62, id);
+    try c.title(104, y + 2, name, 14, teal);
+    try c.paragraph(104, y + 26, 247, t.message, 4);
+    try c.button(104, y + 109, 246, 27, t.label, t.action, true);
+}
+
+const notices = @import("../../game/simulation/park_log.zig");
+const Entry = notices.Entry;
+const Body = @import("counsel.zig").Body;
+const Canvas = hud.Canvas;
+const dim = 0x675b4b;
+const gold = 0x8c581c;
+const green = 0x27685d;
+const intro_menu = std.math.maxInt(u64);
+const intro_park = intro_menu - 1;
+const Destination = struct { label: Text, action: hud.Action };
+fn go(label: Text, action: hud.Action) Destination {
+    return .{ .label = label, .action = action };
+}
+fn same(a: Text, b: Text) bool {
+    return std.mem.eql(u8, a, b);
+}
+
+fn subject(s: *const Sim, h: @import("../../game/simulation/entities.zig").Handle) ?Destination {
+    const pop = if (s.population) |*p| p else return null;
+    const e = pop.registry.read(h) orelse return null;
+    if (h.kind == .dinosaur) {
+        if (pop.herd.kernel.dinoRow(h.index).has(park.spatial.DEAD | park.spatial.GONE)) return null;
+        return go("Follow dinosaur", .{ .animal = h.index });
+    }
+    if (h.kind == .guest) return go("Find guest", .{ .counsel = .{ .show = .{ .kind = .guest, .id = h.index } } });
+    if (h.kind == .staff) return go("Find staff member", .{ .counsel = .{ .show = .{ .kind = .staff, .id = h.index } } });
+    const map = &park.world.get().map;
+    const spot = map.cellOf(e.x, e.z);
+    if (spot.x < 0 or spot.z < 0 or spot.x >= map.n or spot.z >= map.n) return null;
+    return go("Find vehicle", .{ .counsel = .{ .show = .{ .kind = .cell, .id = @intCast(map.index(spot.x, spot.z)) } } });
+}
+
+fn building(s: *const Sim, id: u32) ?Destination {
+    if (s.buildings.get(id) == null) return null;
+    return go("Show building", .{ .counsel = .{ .show = .{ .kind = .building, .id = id } } });
+}
+fn fence(id: u32) ?Destination {
+    const n: usize = @intCast(park.world.get().map.n);
+    const cell = @import("../../game/staff/operation_fence.zig").cell(id, n) orelse return null;
+    return go("Show fence", .{ .counsel = .{ .show = .{ .kind = .cell, .id = @intCast(cell) } } });
+}
+fn destination(s: *const Sim, id: u64) ?Destination {
+    if (id == intro_menu) return go("Open menu", .menu);
+    if (id == intro_park) return go("Dinosaurs", .dinosaurs);
+    const entry = s.events.log.find(id) orelse return null;
+    const key = std.math.cast(u32, entry.value);
+    switch (entry.kind) {
+        .building_started, .completed, .breakdown, .feeder_changed, .relocated, .theft, .theft_prevented, .trip_blocked, .incubating => if (key) |lot| {
+            if (building(s, lot)) |show| return show;
+        },
+        .fence_damaged, .fence_broken => if (key) |edge| return fence(edge),
+        .urgent, .emergency, .requested, .dispatched => if (key) |order| {
+            if (s.ops.request(order)) |job| {
+                if (job.work.subject) |h| if (subject(s, h)) |show| return show;
+                if (job.work.task == .mend) return fence(job.work.lot);
+                if (job.work.task != .collect and job.work.lot != 0) if (building(s, job.work.lot)) |show| return show;
+                if (job.work.cell >= 0) return go("Show incident", .{ .counsel = .{ .show = .{ .kind = .cell, .id = @intCast(job.work.cell) } } });
+            }
+        },
+        else => {},
+    }
+    // Revalidate a generation at click time. A slot may already have a
+    // different patient, employee or hatchling by the time the row opens.
+    if (entry.subject) |who| if (subject(s, who)) |show| return show;
+    if (s.catalog == null) return null;
+    if (s.isReserve()) return switch (entry.kind) {
+        .survival_death, .survival_hurt, .survival_respawn => null,
+        else => go("Island census", .census),
+    };
+    return switch (entry.kind) {
+        .borrowed, .repaid, .overdrawn, .granted, .sold => go("Finances", .{ .key = 'f' }),
+        .park_opened, .park_closed, .day => go("Park & Tickets", .report),
+        .fossil_decoded, .fossils_found, .dig_started, .dig_returned, .study_started, .study_completed, .genome_complete => go("Paleontology", .paleo),
+        .project_started, .project_completed => go("Engineering", .engineering),
+        .nest_moved, .nest_hatched, .nest_laid, .hatched, .hatch_failed, .incubating, .hatchling_ready, .hatchling_released, .genome_ready, .animal_fled, .animal_sick, .spay_requested, .sterilized, .wildlife_moved, .wildlife_released => go("Dinosaurs", .dinosaurs),
+        .objective => go("Goals", .goals),
+        .journal, .removed => if (s.progress.mode == .park) go("Journal", .journal) else null,
+        .campaign_ended, .headline, .marketing => go("Marketing", .marketing),
+        .theft, .theft_prevented, .staff_changed, .rescued, .emergency, .requested, .urgent, .expired, .dispatched, .work_done, .contracted, .trip_blocked, .tour_refunded, .breakdown => go("Staff", .{ .key = 'j' }),
+        .story => if (same(entry.detail(), "kitchen_rebate")) go("Finances", .{ .key = 'f' }) else if (s.progress.mode == .park) go("Journal", .journal) else null,
+        .death => if (entry.subject != null and entry.subject.?.kind == .staff) go("Staff", .{ .key = 'j' }) else if (entry.subject != null and entry.subject.?.kind == .guest) go("Guest Feedback", .feedback) else go("Dinosaurs", .dinosaurs),
+        .escorted => go("Guest Feedback", .feedback),
+        .storm_started, .storm_warning, .lightning, .season, .storm_passed => go("Park & Tickets", .report),
+        else => null,
+    };
+}
+
+pub fn click(ui: *hud.Ui, s: *Sim, a: Action) ?hud.Action {
+    switch (a) {
+        .toggle => |id| {
+            if (id != intro_park and id != intro_menu and s.events.log.find(id) == null) return null;
+            ui.notice_ui.expanded = if (ui.notice_ui.expanded == id) null else id;
+        },
+        .show => |id| {
+            if (destination(s, id)) |target| return target.action;
+            ui.message("That location is no longer available.");
+        },
+    }
+    return null;
+}
+
+fn human(detail: Text, buf: []u8) Text {
+    var n: usize = 0;
+    for (detail) |ch| {
+        if (n + 2 >= buf.len) break;
+        if (n != 0 and std.ascii.isUpper(ch) and buf[n - 1] != ' ') {
+            buf[n] = ' ';
+            n += 1;
+        }
+        buf[n] = if (ch == '_') ' ' else if (n == 0) std.ascii.toUpper(ch) else std.ascii.toLower(ch);
+        n += 1;
+    }
+    return buf[0..n];
+}
+fn entryName(entry: *const Entry, data: ?*const Data, buf: []u8) Text {
+    const detail = entry.detail();
+    if (entry.kind == .journal) return detail;
+    if (data) |d| switch (entry.kind) {
+        .building_started, .completed, .theft, .theft_prevented, .breakdown => if (d.buildingById(detail)) |b| return b.name,
+        .animal_fled, .animal_sick, .survival_hurt, .incubating, .hatchling_ready, .hatchling_released, .hatched, .fossil_decoded, .fossils_found, .genome_ready, .genome_complete, .nest_laid, .nest_moved, .nest_hatched, .wildlife_released => if (d.speciesById(detail)) |sp| return sp.name,
+        .dig_started, .dig_returned => for (d.dig_sites) |row| {
+            if (same(row.id, detail)) return row.name;
+        },
+        .study_started, .study_completed => for (d.paleo) |row| {
+            if (same(row.id, detail)) return row.name;
+        },
+        .project_started, .project_completed => for (d.tech) |row| {
+            if (same(row.id, detail)) return row.name;
+        },
+        .objective => for (d.objectives) |row| {
+            if (same(row.id, detail)) return row.text;
+        },
+        .scenario_won, .scenario_lost => if (std.meta.stringToEnum(@import("../../game/missions/scenario.zig").Id, detail)) |id| {
+            if (id != .none) return id.definition().title;
+        },
+        .campaign_ended, .marketing => {
+            for (@import("../../game/economy/marketing.zig").audiences) |row| if (same(@tagName(row.id), detail)) return row.name;
+            if (d.buildingById(detail)) |b| return b.name;
+            if (d.speciesById(detail)) |sp| return sp.name;
+        },
+        else => {},
+    };
+    return human(detail, buf);
+}
+
+fn task(id: Text) Text {
+    const work = std.meta.stringToEnum(@import("../../game/staff/operation_records.zig").Task, id) orelse return "staff assignment";
+    return switch (work) {
+        .repair => "building repair",
+        .mend => "fence repair",
+        .medical => "medical emergency",
+        .rescue => "escaped animal",
+        .spay => "sterilization",
+        .settle => "animal sedation",
+        .security => "security incident",
+        .shield => "guest protection",
+        .collect => "livestock recovery",
+        .care => "sick dinosaur",
+        .assist => "guest assistance",
+        .inspect => "inspection",
+        .patrol => "patrol",
+        .survey => "guest survey",
+        .sweep => "cleaning",
+        .tend, .mow => "garden maintenance",
+    };
+}
+fn emergency(id: Text) Text {
+    const cause = std.meta.stringToEnum(@import("../../game/staff/dispatch_medical.zig").Cause, id) orelse return "A guest needs medical attention.";
+    return switch (cause) {
+        .faint => "A guest has fainted.",
+        .fall => "A guest is injured after a fall.",
+        .allergy => "A guest has had an allergic reaction.",
+        .asthma => "A guest is struggling to breathe.",
+        .heart => "A guest has a heart emergency.",
+        .panic => "A guest is having a panic attack.",
+        .fright_fall => "A guest fell while fleeing a dinosaur.",
+        .mauled => "A dinosaur has seriously injured a guest.",
+        .dispatch => "A guest needs an ambulance.",
+    };
+}
+fn headline(id: Text) Text {
+    const kind = std.meta.stringToEnum(@import("../../game/economy/marketing.zig").Headline, id) orelse return "Park news";
+    return switch (kind) {
+        .death => "A guest has died.",
+        .mauled => "A dinosaur attacked a guest.",
+        .loose_carnivore => "A carnivore is loose.",
+        .loose => "A dinosaur has escaped.",
+        .giant => "Moby is on the island.",
+        .giant_down => "Moby has fallen.",
+        .species => "A new species is attracting attention.",
+        .attraction => "A new attraction is drawing visitors.",
+        .launch => "The launch was a success.",
+        .flop => "The launch disappointed visitors.",
+    };
+}
+
+fn storyNotice(raw: Text, n: i64, buf: []u8) !Text {
+    if (same(raw, "kitchen_rebate")) {
+        if (n == 0) return "No open restaurant could take today’s livestock.";
+        return print(buf, "Meat delivered by helicopter saved the restaurants ${d} on upkeep.", .{n});
+    }
+    if (same(raw, "incoming")) {
+        if (n == 0) return "Moby, the white rex, has appeared on the island.";
+        return print(buf, "The Chase, day {d}. Take the helicopter up and use the gun against Moby.", .{n});
+    }
+    if (same(raw, "harmed")) return "Moby has turned back. He will return at dawn.";
+    if (same(raw, "retreat")) return "Moby is returning to the wilds.";
+    if (same(raw, "beaten")) return "Moby is still on his feet and heading for the headquarters.";
+    if (same(raw, "wrecked")) return "Moby destroyed Park HQ. Rebuild it before reopening.";
+    if (same(raw, "down")) return "Moby is down. The old stories say he never stays dead.";
+    if (same(raw, "gone")) return "Moby has gone back into the wilds.";
+    if (same(raw, "escaped")) return "Moby survived all three mornings. The Chase is over.";
+    return "Moby is slowing. Keep the gun on him.";
+}
+
+fn deathNotice(entry: *const Entry, buf: []u8) !Text {
+    if (entry.subject) |h| switch (h.kind) {
+        .staff => return "A staff member died in the helicopter shooting. Compensation was paid. Hire a replacement in Staff.",
+        .guest => return if (same(entry.detail(), "helicopter")) "A guest died in the helicopter shooting. Compensation was paid." else "A guest has died. Inspect safety and medical coverage.",
+        else => {},
+    };
+    if (entry.value == 1) return "A dinosaur has died.";
+    return print(buf, "{d} dinosaurs have died.", .{entry.value});
+}
+
+fn entryText(entry: *const Entry, data: ?*const Data, buf: []u8) !Text {
+    const n = entry.value;
+    const raw = entry.detail();
+    var label_buf: [210]u8 = undefined;
+    const label = entryName(entry, data, &label_buf);
+    return switch (entry.kind) {
+        .day => try print(buf, "Day {d} begins.", .{n}),
+        .season => try print(buf, "{s} season has begun.", .{label}),
+        .building_started => try print(buf, "Construction started on {s}. Lot {d}.", .{ label, n }),
+        .completed => try print(buf, "{s} is ready. Lot {d}.", .{ label, n }),
+        .feeder_changed => try print(buf, "Livestock feeder switched {s}. Lot {d}.", .{ raw, n }),
+        .incubating => try print(buf, "An egg is incubating. {s} is in Hatchery {d}.", .{ label, n }),
+        .hatched => try print(buf, "{s} has hatched. It is now on the island.", .{label}),
+        .hatch_failed => try print(buf, "Hatching failed. {s}.", .{label}),
+        .hatchling_ready => try print(buf, "{s} is ready to leave the hatchery. Choose a release site in Dinosaurs.", .{label}),
+        .hatchling_released, .wildlife_released => if (same(raw, "island")) try print(buf, "{d} animals released across the island.", .{n}) else try print(buf, "{s} was released.", .{label}),
+        .nest_laid => try print(buf, "{s} has laid a clutch. Eggs in the nest  {d}.", .{ label, n }),
+        .nest_hatched => try print(buf, "A {s} nest has hatched. Young born  {d}.", .{ label, n }),
+        .nest_moved => try print(buf, "A {s} nest has been moved.", .{label}),
+        .spay_requested => try print(buf, "Sterilization requested. The procedure costs ${d}.", .{n}),
+        .sterilized => try print(buf, "A dinosaur has been sterilized. The procedure cost ${d}.", .{n}),
+        .wildlife_moved => "An animal was relocated.",
+        .animal_fled => try print(buf, "{s} has escaped. Check the enclosure and make sure rangers can reach the animal.", .{label}),
+        .animal_sick => try print(buf, "{s} is ill. Rangers need a clear route to treat it.", .{label}),
+        .rejected => try print(buf, "Action declined. {s}.", .{label}),
+        .park_opened => "The park is open. Guests can now enter.",
+        .park_closed => if (raw.len != 0) try print(buf, "The park is closed. {s}.", .{label}) else "The park is closed. Day guests are heading home.",
+        .demolished => try print(buf, "Building {d} was removed.", .{n}),
+        .relocated => try print(buf, "Building {d} was moved.", .{n}),
+        .sold => try print(buf, "An animal was sold for ${d}.", .{n}),
+        .borrowed => try print(buf, "Borrowed ${d}.", .{n}),
+        .repaid => try print(buf, "Repaid ${d}.", .{n}),
+        .granted => try print(buf, "Received a grant of ${d}.", .{n}),
+        .overdrawn => try print(buf, "Overdrawn by ${d}. Review expenses and loan options in Finances.", .{@abs(n)}),
+        .urgent => try print(buf, "Urgent call    •    {s}. Request {d}.", .{ task(raw), n }),
+        .requested => try print(buf, "Help requested    •    {s}. Request {d}.", .{ task(raw), n }),
+        .dispatched => try print(buf, "Staff assigned    •    {s}. Request {d}.", .{ task(raw), n }),
+        .work_done => try print(buf, "Staff finished the job    •    {s}. Request {d}.", .{ task(raw), n }),
+        .expired => try print(buf, "Call expired    •    {s}. Staff could not finish request {d}. Check staffing and access.", .{ task(raw), n }),
+        .staff_changed => try print(buf, "{s} staffing changed. Employees  {d}.", .{ label, n }),
+        .theft => try print(buf, "Theft reported at {s}. Check guard coverage near lot {d}.", .{ label, n }),
+        .theft_prevented => try print(buf, "A guard prevented a theft at {s}. Lot {d}.", .{ label, n }),
+        .emergency => try print(buf, "{s} Medical help requested under call {d}.", .{ emergency(raw), n }),
+        .rescued => if (same(raw, "asleep")) "A ranger has calmed the animal." else if (same(raw, "air")) "A helicopter reached the patient." else "A guest received medical attention.",
+        .escorted => try print(buf, "A group needed an escort to the gate. Guests  {d}. Check that paths lead all the way back.", .{n}),
+        .story => try storyNotice(raw, n, buf),
+        .death => try deathNotice(entry, buf),
+        .trip_blocked => try print(buf, "A staff route is blocked. Check the paths and roads at lot {d}.", .{n}),
+        .tour_refunded => try print(buf, "An interrupted tour was refunded. Guests received ${d}.", .{n}),
+        .storm_warning => try print(buf, "Storm warning. {s} weather is approaching. Check shelters and fences.", .{label}),
+        .storm_started => try print(buf, "The storm has arrived. Conditions are now {s}.", .{raw}),
+        .storm_passed => "The storm has passed.",
+        .lightning => "Lightning struck the island. Inspect fences and buildings for damage.",
+        .fence_damaged => "A fence was damaged. A mechanic can patch the section.",
+        .fence_broken => "A fence has broken. Check for escaped animals and give the repair crew access.",
+        .breakdown => try print(buf, "{s} has broken down. Have a mechanic repair lot {d} or call a contractor.", .{ label, n }),
+        .contracted => if (n == 1) "A contractor repaired a building." else try print(buf, "A contractor repaired {d} buildings.", .{n}),
+        .objective => try print(buf, "Goal reached. {s}   •   Reward ${d}", .{ label, n }),
+        .dig_started => try print(buf, "An expedition has set out. Destination    {s}.", .{label}),
+        .dig_returned => try print(buf, "The expedition returned from {s}. Fossils found    {d}.", .{ label, n }),
+        .fossils_found => try print(buf, "Fossils found for {s}. Samples    {d}.", .{ label, n }),
+        .fossil_decoded => try print(buf, "{s} genome reached {d}%.", .{ label, n }),
+        .genome_ready => try print(buf, "{s} can now be hatched. Choose it in Dinosaurs.", .{label}),
+        .genome_complete => try print(buf, "The {s} genome is complete.", .{label}),
+        .study_started => try print(buf, "Study started. {s}.", .{label}),
+        .study_completed => try print(buf, "Study complete. {s}.", .{label}),
+        .project_started => try print(buf, "Engineering started on {s}.", .{label}),
+        .project_completed => try print(buf, "Engineering finished. {s} is available.", .{label}),
+        .scenario_won => try print(buf, "{s} completed.", .{label}),
+        .scenario_lost => try print(buf, "{s} ended before the objective was met.", .{label}),
+        .survival_hurt => try print(buf, "A {s} injured you. Health lost    {d:.1}%.", .{ label, @as(f64, @floatFromInt(n)) / 100 }),
+        .survival_death => try print(buf, "You died on the island. {s}.", .{label}),
+        .survival_respawn => "You have returned to camp.",
+        .journal => try print(buf, "New journal entry. {s}", .{label}),
+        .removed => "An animal went missing in the night. Read the journal.",
+        .campaign_ended => try print(buf, "Campaign ended. Audience    {s}.", .{label}),
+        .headline => try print(buf, "{s} Reputation {s}{d}.", .{ headline(raw), if (n > 0) @as(Text, "+") else "", n }),
+        .marketing => try print(buf, "Marketing changed. {s}.", .{label}),
+        else => "There is a new park report.",
+    };
+}
+
+const Stamp = struct { day: u64, minutes: u64 };
+fn when(s: *const Sim, tick: u64) Stamp {
+    const sunlight = if (s.catalog) |*cat| @import("../../game/economy/economy.zig").dayTicks(cat.data()) else 480 * HZ;
+    const cycle = if (s.catalog != null and s.isReserve()) @import("../../game/survival/reserve.zig").dayTicks(s) else sunlight;
+    const at = tick % cycle;
+    return .{ .day = 1 + tick / cycle, .minutes = if (at < sunlight) 360 + 960 * at / sunlight else (1320 + 480 * (at - sunlight) / (cycle - sunlight)) % 1440 };
+}
+
+fn glyph(c: Canvas, x: f32, y: f32, color: u32, level: notices.Severity) !void {
+    if (level == .good) {
+        try c.box(x, y, 14, 14, 7, 0xc8d3b5);
+        try c.quad(.{ x + 2, y + 7 }, .{ x + 4, y + 6 }, .{ x + 7, y + 10 }, .{ x + 6, y + 12 }, color);
+        try c.quad(.{ x + 5, y + 10 }, .{ x + 7, y + 12 }, .{ x + 13, y + 3 }, .{ x + 11, y + 2 }, color);
+    } else {
+        try c.box(x, y, 14, 14, 7, color);
+        try c.centered(x, y + 1, 14, if (level == .info) "i" else "!", 9, 0xf8edd5);
+    }
+}
+fn notification(b: *Body, s: *const Sim, stamp: Stamp, serial: u64, index: usize, appearance: notices.Style, text: Text, day: *u64, expanded: ?u64) !void {
+    const open = expanded == serial;
+    const next = if (open) destination(s, serial) else null;
+    const level = appearance.level;
+    const color: u32 = if (appearance.minor) dim else switch (level) {
+        .good => green,
+        .info => ink,
+        .warning => gold,
+        .alert => madder,
+    };
+    const split = @min(146, b.w * 0.39);
+    const view = b.w - split - 7;
+    var buf: [1200]u8 = undefined;
+    const shown = if (!open and std.mem.find(u8, text, ". ") != null) try print(&buf, "{s}  ...", .{text[0 .. std.mem.find(u8, text, ". ").? + 1]}) else text;
+    var measure = Body{};
+    try measure.paragraph(split, view, shown, 10, 23, color);
+    const height = measure.y + 9;
+    const new_day = day.* != stamp.day;
+    day.* = stamp.day;
+    if (b.c) |c| {
+        const top = @max(b.y, b.lo);
+        const bottom = @min(b.y + height, b.hi);
+        if (top < bottom) {
+            const hot = c.area(b.x, top, b.w, bottom - top, .{ .notice_action = .{ .toggle = serial } });
+            if (hot or open or index % 2 == 0) try c.rect(b.x, top, b.w, bottom - top, if (hot or open) 0xded0ac else 0xeadebf);
+            if (level == .warning or level == .alert) try c.rect(b.x, top, 3, bottom - top, color);
+            const mid = b.y + height / 2;
+            if (b.visible(mid - 8, 17)) {
+                var date: [65]u8 = undefined;
+                const clock = if (new_day) try print(&date, "Day {d}  {d:0>2}:{d:0>2}", .{ stamp.day, stamp.minutes / 60, stamp.minutes % 60 }) else try print(&date, "{d:0>2}:{d:0>2}", .{ stamp.minutes / 60, stamp.minutes % 60 });
+                try glyph(c, b.x + 9, mid - 7, if (level == .info) dim else color, level);
+                try c.centered(b.x + 26, mid - 6, split - 30, clock, 9, dim);
+            }
+            var words = b.*;
+            words.y += 4;
+            try words.paragraph(split, view, shown, 10, 23, color);
+        }
+    }
+    b.y += height;
+    if (next) |dest| {
+        if (b.visible(b.y, 28)) try b.c.?.button(b.x + split, b.y, @min(175, view), 28, dest.label, .{ .notice_action = .{ .show = serial } }, false);
+        b.y += 33;
+    }
+}
+
+fn stream(b: *Body, s: *const Sim, expanded: ?u64) !void {
+    const log = &s.events.log;
+    var day: u64 = 0;
+    var index: usize = 0;
+    var message_buf: [1024]u8 = undefined;
+    const data = if (s.catalog) |*cat| cat.data() else null;
+    for (0..log.count()) |i| {
+        const serial = log.total - i;
+        const entry = log.find(serial).?;
+        const text = try entryText(entry, data, &message_buf);
+        try notification(b, s, when(s, entry.tick), serial, index, entry.display(), text, &day, expanded);
+        index += 1;
+    }
+    if (data != null and !s.isReserve() and s.scenario.id == .none and index < notices.capacity) {
+        try notification(b, s, when(s, 0), intro_menu, index, .{}, "Esc or the menu at the top left opens saves, loading and settings. The Controls tab lists every key.", &day, expanded);
+        index += 1;
+        if (index < notices.capacity) try notification(b, s, when(s, 0), intro_park, index, .{ .level = .good }, "Welcome! Fence an enclosure, then hatch your first dinosaurs in the Dinosaurs window.", &day, expanded);
+    } else if (index == 0) return b.text("Nothing has been reported yet.", dim);
+    b.y += 6;
+    try b.paragraph(0, b.w, "Newest first. Dimmed messages were handled by staff. Click a row to read it in full.", 9, 19, dim);
+}
+fn journal(c: Canvas, s: *Sim) !void {
+    const width = @min(576, @max(326, c.width - c.inset - 32));
+    const expanded = c.ui.notice_ui.expanded;
+    var measure = Body{ .w = width - 32 };
+    try stream(&measure, s, expanded);
+    const height = @min(490, @max(172, c.height - 132), measure.y + 62);
+    try @import("guests.zig").frame(c, 16, 64, width, height, "Notifications");
+    var body = try Body.scroll(c, 24, 108, width - 16, height - 52, measure.y);
+    try stream(&body, s, expanded);
+}
+
+pub fn draw(c: anytype, world: anytype) !void {
+    const news = c.ui.panel == .journal or c.ui.panel == .notices;
+    if (news) return journal(c, world);
+    try c.plate(16, 90, 354, 384);
+    try c.title(34, 109, switch (c.ui.panel) {
+        .journal => "Park journal",
+        .notices => "Notifications",
+        .paleo => "Paleontology",
+        else => "Manager",
+    }, 19, teal);
+    try c.button(288, 103, 65, 29, "Close", .close, false);
+    try c.rect(34, 140, 317, 1, sand);
+    const topic = c.ui.topic;
+    for ([_]Text{ "Next steps", "Money & care", "Visitors" }, 0..) |name, i| {
+        const index: u8 = @intCast(i);
+        try c.button(34 + @as(f32, @floatFromInt(i)) * 107, 150, 102, 26, name, .{ .topic = index }, topic == index);
+    }
+    const survey = if (world.catalog) |*cat| Survey.read(world, cat.data()) else Survey{};
+    var buf: [200]u8 = undefined;
+    const paleo = c.ui.panel == .paleo;
+    for ([_]f32{ 184, 331 }, [_]bool{ paleo, !paleo }) |y, show_paula| {
+        if (show_paula) {
+            try card(c, y, "paula", "Paula • Paleontologist", try paula(world, survey, topic, &buf));
+        } else try card(c, y, "dave", "Dave • Manager", try dave(world, survey, topic, &buf));
+    }
+    try c.rect(34, 325, 317, 1, sand);
+}
+
+/// A freshly loaded history is for reading, never for replay as a burst
+/// of alerts. Hold one message while a direct response to a click is up.
+pub fn notify(ui: *hud.Ui, s: *const Sim) void {
+    const log = &s.events.log;
+    const state = &ui.notice_ui;
+    const before = state.observed orelse log.total;
+    state.observed = log.total;
+    if (before > log.total or ui.at_title or ui.panel == .notices or (ui.panel == .journal and s.progress.mode != .park)) {
+        state.pending = null;
+        return;
+    }
+    const oldest = @max(before, log.total - log.count(), log.read_at);
+    var i = oldest;
+    while (i < log.total) {
+        i += 1;
+        const entry = log.find(i).?;
+        const appearance = entry.display();
+        if (appearance.minor or entry.kind == .rejected or entry.kind == .building_started) continue;
+        if (state.pending) |prior| if (log.find(prior)) |older| {
+            if (@backingInt(older.display().level) > @backingInt(appearance.level)) continue;
+        };
+        state.pending = i;
+    }
+    if (ui.remaining > 0 or ui.menu != null or s.story.talk != null) return;
+    const serial = state.pending orelse return;
+    state.pending = null;
+    if (serial <= log.read_at) return;
+    const entry = log.find(serial) orelse return;
+    var buf: [1024]u8 = undefined;
+    const data = if (s.catalog) |*cat| cat.data() else null;
+    const full = entryText(entry, data, &buf) catch return;
+    const text = if (std.mem.find(u8, full, ". ")) |end| full[0 .. end + 1] else full;
+    if (text.len <= ui.notice.len) ui.message(text) else {
+        var n = ui.notice.len - 3;
+        while (n > 0 and !std.unicode.utf8ValidateSlice(text[0..n])) n -= 1;
+        var short: [128]u8 = undefined;
+        ui.message(print(&short, "{s}...", .{text[0..n]}) catch return);
+    }
+}

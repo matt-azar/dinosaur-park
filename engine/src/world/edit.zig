@@ -1,0 +1,339 @@
+//! An edit is a transaction at a tick boundary. Work on the source layers,
+//! settle and validate a replacement, then publish without any fallible work.
+const std = @import("std");
+const park = @import("park");
+const Simulation = @import("../game/simulation/simulation.zig").Simulation;
+const Grid = @import("world_grid.zig").Grid;
+const Kind = @import("../game/simulation/entities.zig").Kind;
+const terrain = @import("edit_ground.zig");
+const decor = @import("edit_scenery.zig");
+const transport = @import("edit_transport.zig");
+const fence = @import("edit_fence.zig");
+const routes = @import("edit_routes.zig");
+const Scenery = @import("../presentation/scenery.zig").Scenery;
+const lots = @import("../game/buildings/building_world.zig");
+const feed = @import("../game/buildings/building_feed.zig");
+const Table = @import("../game/buildings/building_records.zig").Table;
+const Map = park.map.Map;
+const Allocator = std.mem.Allocator;
+
+pub const max_actions = 4096;
+pub const max_bytes = 1024 * 1024;
+pub const Invoice = @import("../game/economy/economy_land.zig").Invoice;
+pub const Line = @import("edit_line.zig").Line;
+pub const Bulldoze = @import("edit_bulldoze.zig").Bulldoze;
+pub const Axis = fence.Axis;
+pub const Tool = enum {
+    raise,
+    lower,
+    level,
+    smooth,
+    path,
+    road,
+    track,
+    bollard,
+    remove_bollard,
+    remove_path,
+    remove_road,
+    remove_track,
+    bridge_foot,
+    bridge_road,
+    bridge_track,
+    remove_bridge,
+    tree,
+    giant_tree,
+    rock,
+    clear,
+    fence,
+    high_fence,
+    gate,
+    open_gate,
+    close_gate,
+    ungate,
+    remove_fence,
+};
+
+pub const Action = struct {
+    tool: Tool,
+    x: u16,
+    z: u16,
+    width: u16 = 1,
+    depth: u16 = 1,
+    amount: f64 = 1,
+    axis: Axis = .x,
+    length: u16 = 1,
+    shape: u8 = 0,
+    size: u8 = 0,
+};
+
+pub fn apply(s: *Simulation, actions: []const Action) !void {
+    const cost = try purchase(s, actions);
+    cost.pay(s, 0);
+}
+
+/// Validate the price of the final draft. The caller records the payment
+/// directly after successful publication, alongside the command result.
+pub fn purchase(s: *Simulation, actions: []const Action) !Invoice {
+    return batch(s, actions, true);
+}
+
+/// The brush preview follows the same bank, patch and connected-bridge
+/// rules as a purchase. Only the final click publishes and checks funds.
+pub fn quote(s: *Simulation, action: Action, route: ?Line) !Invoice {
+    if (route) |req| return stroke(s, req, false);
+    return quoteBatch(s, &.{action});
+}
+
+pub fn quoteBatch(s: *Simulation, actions: []const Action) !Invoice {
+    return batch(s, actions, false);
+}
+
+fn batch(s: *Simulation, actions: []const Action, submit: bool) !Invoice {
+    if (actions.len == 0 or actions.len > max_actions) return error.InvalidEditCount;
+    var draft = try Draft.init(s);
+    defer draft.deinit();
+    for (actions) |action| {
+        if (s.research) |*state| try state.checkUnlock(s.catalog.?.data(), if (action.tool == .bridge_track) "track" else @tagName(action.tool));
+        try draft.paint(action);
+    }
+    return finish(s, &draft, 0, submit);
+}
+
+pub fn line(s: *Simulation, req: Line) !Invoice {
+    return stroke(s, req, true);
+}
+
+fn stroke(s: *Simulation, req: Line, submit: bool) !Invoice {
+    var draft = try Draft.init(s);
+    defer draft.deinit();
+    if (s.research) |*state| try state.checkUnlock(s.catalog.?.data(), @tagName(req.tool));
+    const road_banks = try req.lay(&draft.grid);
+    if (s.research) |*state| {
+        for (draft.grid.bridge, park.world.get().map.bridge) |new, old| {
+            if (new != old and (new & 3) == park.map.BRIDGE_FOOT) {
+                try state.checkUnlock(s.catalog.?.data(), "bridge_foot");
+                break;
+            }
+        }
+    }
+    return finish(s, &draft, road_banks, submit);
+}
+
+fn finish(s: *Simulation, draft: *Draft, road_banks: u64, submit: bool) !Invoice {
+    var cost: Invoice = .{};
+    if (s.isReserve()) {
+        if (submit) try draft.publish(s);
+        return .{};
+    }
+    if (s.economy) |*e| {
+        var original = try Grid.restore(s.allocator, s.input.map);
+        defer original.deinit();
+        cost = try @import("../game/economy/economy_land.zig").invoice(&original, &draft.grid, draft.changed, &s.catalog.?.data().settings, s.scenery.rows);
+        // BuildTool._road_cells excludes the new banks in the bridge plan.
+        cost.construction -= road_banks * s.catalog.?.data().settings.cost_road;
+        if (!submit) return cost;
+        try e.check(.{ .category = .construction, .amount = cost.construction });
+        try e.check(.{ .category = .staff_work, .amount = cost.repairs });
+        if (cost.patches > std.math.maxInt(u64) - s.ops.billed.patches) return error.AccountLimit;
+        if (cost.repairs != 0 and cost.construction + cost.repairs > e.cash) return error.InsufficientFunds;
+    }
+    if (submit) try draft.publish(s);
+    return cost;
+}
+
+pub const Draft = struct {
+    grid: Grid,
+    changed: []decor.Change,
+    version: u64,
+    natural: bool = false,
+
+    pub fn init(s: *Simulation) !Draft {
+        if (s.population == null) return error.CaptureRequired;
+        if (s.input.graph_version >= 1 << 53) return error.GraphVersionOverflow;
+        var g = try Grid.restore(s.allocator, s.input.map);
+        errdefer g.deinit();
+        const changed = try g.arena.allocator().alloc(decor.Change, g.water.len);
+        decor.initChanges(&g, changed, s.scenery.rows);
+        return .{ .grid = g, .changed = changed, .version = s.input.graph_version };
+    }
+
+    pub fn deinit(self: *Draft) void {
+        self.grid.deinit();
+        self.* = undefined;
+    }
+
+    pub fn paint(self: *Draft, a: Action) !void {
+        const g = &self.grid;
+        if (a.width == 0 or a.depth == 0 or a.length == 0 or !std.math.isFinite(a.amount)) return error.InvalidEditBounds;
+        switch (a.tool) {
+            inline .raise, .lower, .level, .smooth => |tool| try terrain.apply(g, @field(terrain.Tool, @tagName(tool)), a.x, a.z, a.width, a.depth, a.amount),
+            inline .tree, .giant_tree, .rock, .clear => |tool| try decor.apply(g, self.changed, @field(decor.Tool, @tagName(tool)), a.x, a.z, a.width, a.depth, a.shape, a.size),
+            inline .fence, .high_fence, .gate, .open_gate, .close_gate, .ungate, .remove_fence => |tool| try fence.apply(g, @field(fence.Tool, @tagName(tool)), a.axis, a.x, a.z, a.length),
+            inline else => |tool| try transport.apply(g, @field(transport.Tool, @tagName(tool)), a.x, a.z, a.width, a.depth),
+        }
+    }
+
+    pub fn publish(self: *Draft, s: *Simulation) !void {
+        return self.publishWith(s, &s.buildings);
+    }
+
+    /// The caller owns any pending table until the new map, feeders and
+    /// visual rows are fully validated. Nothing here changes the table.
+    pub fn publishWith(self: *Draft, s: *Simulation, buildings: *const Table) !void {
+        return self.install(s, buildings, false);
+    }
+
+    /// Natural damage can only knock down obstacles. An animal already
+    /// walking by a tree or fence must not block its removal.
+    pub fn breach(self: *Draft, s: *Simulation) !void {
+        return self.install(s, &s.buildings, true);
+    }
+
+    fn install(self: *Draft, s: *Simulation, buildings: *const Table, breach_only: bool) !void {
+        const a = s.allocator;
+        const old = &park.world.get().map;
+        const g = &self.grid;
+        if (s.input.graph_version != self.version or old.n != g.h.n) return error.StaleEdit;
+        try fence.pruneOpen(g);
+        decor.clearObstructions(g, self.changed, old);
+        const data = if (s.catalog) |*c| c.data() else null;
+        const projected = if (data) |d| try lots.project(g, buildings, d, s.time.tick) else null;
+        var next: Map = undefined;
+        next.init();
+        errdefer next.deinit();
+        const section = try g.bake(a, &next);
+        errdefer a.free(section);
+        if (!breach_only) try visitResidents(s, MapChange{ .old = old, .next = &next }, protect);
+        if (data) |d| try lots.checkDoors(&next, buildings, d);
+        const herd = &s.population.?.herd;
+        var feeders = if (data) |d| try feed.Update.prepare(&next, herd, d, s.buildings.rows.items, buildings.rows.items, s.time.tick) else null;
+        defer if (feeders) |*f| f.deinit();
+        var placements = Scenery{ .allocator = a, .rows = try decor.rebuild(a, g, self.changed, s.input.seed, s.scenery.rows, old, &next, projected) };
+        errdefer placements.deinit();
+        const scene = try Scenery.encode(a, placements.rows);
+        errdefer a.free(scene);
+        // An imported capture can have a different sample layout. The
+        // comparison excludes just the probes, never the authoritative data.
+        const samples = g.h.probes * @sizeOf(@import("world.zig").Probe);
+        if (std.mem.eql(u8, section[0 .. section.len - samples], s.input.map[0 .. s.input.map.len - samples]) and
+            std.mem.eql(u8, s.input.scenery, scene)) return error.NoChange;
+        // Caches may key on the address of the native map and a revision.
+        // This replacement reuses the address, so all revisions must advance.
+        inline for (.{ "rev", "ground_rev", "cells_rev", "tree_rev", "fence_rev", "region_rev", "road_rev" }) |name|
+            @field(next, name) = @field(old, name) + 1;
+        @import("../game/wildlife/wild_trees.zig").edited(s, self.changed, self.natural);
+        old.deinit();
+        old.* = next;
+        s.gates.reapply(old);
+        s.scenery.deinit();
+        s.scenery = placements;
+        if (s.landscape) |prev| prev.deinit(a);
+        s.landscape = .{ .map = section, .scenery = scene };
+        s.input.map = section;
+        s.input.scenery = scene;
+        s.input.graph_version += 1;
+        if (feeders) |*f| f.install(herd);
+        routes.refresh(&s.population.?, &s.visitors, s.input.graph_version);
+    }
+};
+
+/// A brush must omit the same people, vehicles and animals protected at commit.
+pub fn visitResidents(s: *Simulation, context: anytype, comptime visit: anytype) !void {
+    const p = &s.population.?;
+    for (std.enums.values(Kind)) |kind| {
+        for (0..p.registry.slots(kind)) |i| {
+            const h = p.registry.handle(kind, i) orelse continue;
+            const e = p.registry.get(h).?;
+            if (kind == .vehicle and @import("../game/vehicles/vehicle_garage.zig").parkedAtPost(s, h, e)) continue;
+            if (e.visible) try visit(context, e.x, e.z);
+        }
+    }
+    const k = p.herd.kernel;
+    for (k.s_live, 0..) |active, i| {
+        if (active == 0) continue;
+        const stock = k.stockRow(i);
+        try visit(context, stock.x, stock.z);
+    }
+}
+
+const MapChange = struct { old: *const Map, next: *const Map };
+
+fn protect(maps: MapChange, x: f64, z: f64) !void {
+    const old = maps.old;
+    const next = maps.next;
+    const extent = old.field.cell * @as(f64, @floatFromInt(old.n));
+    if (!(x >= 0 and x < extent and z >= 0 and z < extent)) return;
+    const n: usize = @intCast(old.n);
+    const cx: usize = @intFromFloat(x / old.field.cell);
+    const cz: usize = @intFromFloat(z / old.field.cell);
+    const i = cz * n + cx;
+    const v = cz * (n + 1) + cx;
+    if (old.flags[i] != next.flags[i] or old.tree[i] != next.tree[i] or old.bridge[i] != next.bridge[i] or
+        old.deck[i] != next.deck[i] or old.groundY(x, z) != next.groundY(x, z) or
+        old.fence_h[i] != next.fence_h[i] or old.fence_h[i + n] != next.fence_h[i + n] or
+        old.fence_v[v] != next.fence_v[v] or old.fence_v[v + 1] != next.fence_v[v + 1])
+        return error.OccupiedByResident;
+}
+
+test {
+    _ = @import("edit_test.zig");
+}
+
+/// Select one standing section in stable plane order. Damage above zero
+/// lives only in MAP1, with no graph or mesh rebuild until a breach.
+pub fn strike(s: *Simulation, rng: *park.rng.Rng, damage: f32) !void {
+    const m = &park.world.get().map;
+    const n: usize = @intCast(m.n);
+    const standing = m.fence_h.len + m.fence_v.len -
+        std.mem.countScalar(u8, m.fence_h, 0) - std.mem.countScalar(u8, m.fence_v, 0);
+    if (standing == 0) return;
+    var pick = rng.below(standing);
+    for ([_][]const u8{ m.fence_h, m.fence_v }, [_]Axis{ .x, .z }) |plane, axis| {
+        const stride = if (axis == .x) n else n + 1;
+        for (plane, 0..) |kind, i| {
+            if (kind == 0) continue;
+            if (pick != 0) {
+                pick -= 1;
+                continue;
+            }
+            return damageFence(s, .{ .x = i % stride, .z = i / stride, .axis = axis }, damage);
+        }
+    }
+    unreachable;
+}
+
+pub fn damageFence(s: *Simulation, edge: fence.Edge, damage: f32) !void {
+    var in = std.Io.Reader.fixed(s.input.map);
+    const h = try in.takeStruct(@import("world.zig").Header, .little);
+    const plane: usize = if (edge.axis == .x) 0 else h.n * (h.n + 1);
+    const at = h.fenceOffset() + 4 * (plane + edge.index(h.n));
+    const hp: f32 = @bitCast(std.mem.readInt(u32, s.input.map[at..][0..4], .little));
+    if (hp > damage) {
+        std.mem.writeInt(u32, (try writableMap(s))[at..][0..4], @bitCast(hp - damage), .little);
+    } else {
+        var draft = try Draft.init(s);
+        defer draft.deinit();
+        edge.hp(&draft.grid).* = @import("../game/staff/operation_fence.zig").destroyed;
+        try draft.breach(s);
+    }
+    s.ops.fences.graph = null;
+    s.events.emit(.{
+        .tick = s.time.tick,
+        .kind = if (hp > damage) .fence_damaged else .fence_broken,
+        .value = edge.id(),
+        .detail = @tagName(edge.axis),
+    });
+}
+
+/// Copy borrowed checkpoint bytes before an in-place maintenance update.
+pub fn writableMap(s: *Simulation) ![]u8 {
+    if (s.landscape == null) {
+        const bytes = try s.allocator.dupe(u8, s.input.map);
+        errdefer s.allocator.free(bytes);
+        const scene = try s.allocator.dupe(u8, s.input.scenery);
+        s.landscape = .{ .map = bytes, .scenery = scene };
+        s.input.map = bytes;
+        s.input.scenery = scene;
+    }
+    return s.landscape.?.map;
+}

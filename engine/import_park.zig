@@ -1,19 +1,19 @@
 //! Offline bridge. Only import_park.py supplies the bounded intermediate document.
 const std = @import("std");
 const park = @import("park");
-const layout = @import("showcase_layout.zig");
-const animals = @import("showcase_animals.zig");
-const station = @import("survival_outpost.zig");
-const Simulation = @import("simulation.zig").Simulation;
-const Capture = @import("format.zig").Capture;
+const layout = @import("src/game/openings/showcase_layout.zig");
+const animals = @import("src/game/openings/showcase_animals.zig");
+const station = @import("src/game/survival/survival_outpost.zig");
+const Simulation = @import("src/game/simulation/simulation.zig").Simulation;
+const Capture = @import("src/saves/format.zig").Capture;
 const Text = []const u8;
 const Job = struct { id: Text, left: f64 };
 const Input = struct {
     before_tech: bool,
     before_studies: bool,
     visits: u32,
-    reviews: []struct { rating: f64, taste: @import("visitor_arrivals.zig").Taste, thoughts: []Text, parts: @import("visitor_mood.zig").Parts },
-    nests: []struct { species: Text, cell: u32, days: f64, count: u8, mother: u32, sire: u32, band: u32, genes: [2]@import("ecology.zig").Gene },
+    reviews: []struct { rating: f64, taste: @import("src/game/visitors/visitor_arrivals.zig").Taste, thoughts: []Text, parts: @import("src/game/visitors/visitor_mood.zig").Parts },
+    nests: []struct { species: Text, cell: u32, days: f64, count: u8, mother: u32, sire: u32, band: u32, genes: [2]@import("src/game/dinosaurs/ecology.zig").Gene },
     garage_read: bool,
     mascot: Text,
     reputation: f64,
@@ -53,7 +53,7 @@ const Input = struct {
     fee: u32,
     child: f64,
     senior: f64,
-    prices: []@import("prices.zig").Set,
+    prices: []@import("src/game/economy/prices.zig").Set,
     completed: u64,
     goals: []Text,
     studied: []Text,
@@ -72,7 +72,7 @@ fn find(rows: anytype, id: Text) !usize {
     for (rows, 0..) |r, i| if (std.mem.eql(u8, r.id, id)) return i;
     return error.UnknownIdentifier;
 }
-const Grid = @import("world_grid.zig").Grid;
+const Grid = @import("src/world/world_grid.zig").Grid;
 fn planes(g: *Grid, in: Input) !void {
     inline for (.{ "path", "road", "track", "mid", "tree", "bollard", "bridge", "deck", "litter", "heights", "hp_h", "hp_v", "kind_h", "kind_v" }) |field| try decode(std.mem.sliceAsBytes(@field(g, field)), @field(in, field));
     g.updateWater();
@@ -80,8 +80,8 @@ fn planes(g: *Grid, in: Input) !void {
 
 // Grow away from the front, nearest to the old center first, as in
 // BuildTool.grown_origins. Keep roads, planted scenery and animals intact.
-fn grow(a: std.mem.Allocator, in: Input, data: *const @import("catalog.zig").Data) !void {
-    const site = @import("building_site.zig");
+fn grow(a: std.mem.Allocator, in: Input, data: *const @import("src/integration/catalog.zig").Data) !void {
+    const site = @import("src/game/buildings/building_site.zig");
     const n: usize = in.n;
     var g = try Grid.init(a, in.n, data.settings.cell, data.settings.water_level);
     defer g.deinit();
@@ -142,7 +142,7 @@ fn grow(a: std.mem.Allocator, in: Input, data: *const @import("catalog.zig").Dat
 }
 
 fn terrain(s: *Simulation, in: Input) !void {
-    var draft = try @import("edit.zig").Draft.init(s);
+    var draft = try @import("src/world/edit.zig").Draft.init(s);
     defer draft.deinit();
     const g = &draft.grid;
     try planes(g, in);
@@ -164,7 +164,7 @@ fn terrain(s: *Simulation, in: Input) !void {
             if (site.lot == 0 or site.lot > in.lots.len) return error.InvalidOutpostLot;
             if (site.crate != null) {
                 const lot = s.buildings.get(site.lot) orelse return error.InvalidOutpostLot;
-                const door = @import("building_site.zig").front(in.n, lot.definition(s.catalog.?.data()), lot.site);
+                const door = @import("src/game/buildings/building_site.zig").front(in.n, lot.definition(s.catalog.?.data()), lot.site);
                 if (door < 0) return error.InvalidOutpostCrate;
                 site.crate = @intCast(door);
             }
@@ -179,7 +179,7 @@ fn terrain(s: *Simulation, in: Input) !void {
             st.read[0] = station.garage_note;
             st.written = 1;
         }
-        try @import("survival_truck.zig").install(s);
+        try @import("src/game/survival/survival_truck.zig").install(s);
     }
 }
 fn progress(s: *Simulation, in: Input) !void {
@@ -187,7 +187,7 @@ fn progress(s: *Simulation, in: Input) !void {
     const book = &s.economy.?;
     const delta = try std.math.sub(i64, in.money, book.cash);
     if (delta != 0) {
-        const line = @import("economy.zig").Line{ .category = if (delta > 0) .grants else .construction, .amount = @abs(delta) };
+        const line = @import("src/game/economy/economy.zig").Line{ .category = if (delta > 0) .grants else .construction, .amount = @abs(delta) };
         try book.check(line);
         book.record(line, &s.events, s.time.tick, 0);
     }
@@ -203,7 +203,7 @@ fn progress(s: *Simulation, in: Input) !void {
     };
     if (in.reserve) return;
     for (in.goals) |id| {
-        const goal = std.meta.stringToEnum(@import("progress.zig").Goal, id) orelse return error.UnknownGoal;
+        const goal = std.meta.stringToEnum(@import("src/game/progression/progress.zig").Goal, id) orelse return error.UnknownGoal;
         s.progress.completed |= @as(u16, 1) << @intCast(@backingInt(goal));
     }
     const market = &s.visits.market;
@@ -218,7 +218,7 @@ fn progress(s: *Simulation, in: Input) !void {
     s.visits.stats.admissions = in.visits;
     s.visits.stats.departures = in.visits;
     s.visits.stats.sequence = in.visits;
-    const mood = @import("visitor_mood.zig");
+    const mood = @import("src/game/visitors/visitor_mood.zig");
     const fb = &s.visits.feedback;
     if (in.reviews.len > fb.reviews.len) return error.InvalidFeedback;
     for (in.reviews) |review| {
@@ -245,7 +245,7 @@ fn progress(s: *Simulation, in: Input) !void {
     for (in.ready) |id| s.buildings.waiting[try find(data.species, id)] += 1;
     for (in.eggs) |j| {
         if (!(j.left > 0 and j.left <= 30)) return error.InvalidEgg;
-        const ticks: u64 = @intFromFloat(@ceil(j.left * @import("clock.zig").HZ));
+        const ticks: u64 = @intFromFloat(@ceil(j.left * @import("src/integration/clock.zig").HZ));
         incubator: for (s.buildings.rows.items) |*entry| {
             if (entry.definition(data).kind != .hatchery) continue;
             for (&entry.eggs) |*slot| if (slot.* == null) {
@@ -301,7 +301,7 @@ fn populate(s: *Simulation, in: Input) !void {
                     const x = v.x + dx;
                     const z = v.z + dz;
                     if (!m.inBounds(x, z)) continue;
-                    _ = @import("stock_birth.zig").grown(&s.population.?.herd, if (v.pig) park.spatial.PIG else park.spatial.GOAT, @intCast(x), @intCast(z)) catch |err| switch (err) {
+                    _ = @import("src/game/wildlife/stock_birth.zig").grown(&s.population.?.herd, if (v.pig) park.spatial.PIG else park.spatial.GOAT, @intCast(x), @intCast(z)) catch |err| switch (err) {
                         error.HatchSiteBlocked => continue,
                         else => return err,
                     };
@@ -321,7 +321,7 @@ pub fn main(init: std.process.Init) !void {
     const dir = std.Io.Dir.cwd();
     const input = try dir.readFileAlloc(init.io, args[1], a, .limited(64 * 1024 * 1024));
     const in = try std.json.parseFromSliceLeaky(Input, a, input, .{});
-    const cat = @import("catalog.zig");
+    const cat = @import("src/integration/catalog.zig");
     const original = try cat.Catalog.defaults(a);
     for (in.lots) |lot| if (std.mem.endsWith(u8, lot.kind, "_small")) {
         try grow(a, in, original.data());
@@ -340,7 +340,7 @@ pub fn main(init: std.process.Init) !void {
     }
     var catalog = try cat.Catalog.parse(a, try std.json.Stringify.valueAlloc(a, doc, .{}));
     defer park.world.shutdown();
-    const land = try @import("island.zig").createAt(a, &catalog, in.seed, in.n, if (in.reserve) .reserve else .park, in.tick);
+    const land = try @import("src/world/island.zig").createAt(a, &catalog, in.seed, in.n, if (in.reserve) .reserve else .park, in.tick);
     const bytes = blk: {
         var s = try Simulation.init(try Capture.parse(land.bytes), a);
         defer s.deinit();
@@ -351,13 +351,13 @@ pub fn main(init: std.process.Init) !void {
     };
     park.world.shutdown();
     const capture = try Capture.parse(bytes);
-    try @import("simulation.zig").loadMap(capture, a);
+    try @import("src/game/simulation/simulation.zig").loadMap(capture, a);
     var check = try Simulation.init(capture, a);
     defer check.deinit();
     if (check.economy.?.cash != in.money or check.buildings.rows.items.len != in.lots.len or check.population.?.registry.count(.dinosaur) != in.dinos.len) return error.IncompleteImport;
     try check.step();
     if (args.len == 4) {
-        const slots = @import("slots.zig");
+        const slots = @import("src/saves/slots.zig");
         var profile = try dir.openDir(init.io, args[2], .{ .iterate = true });
         defer profile.close(init.io);
         const store = slots.Store{ .io = init.io, .alloc = a, .dir = profile };

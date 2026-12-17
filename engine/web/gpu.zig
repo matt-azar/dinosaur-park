@@ -3,13 +3,13 @@
 const std = @import("std");
 const park = @import("park");
 const sdl = @import("sdl");
-const device_api = @import("../viewer/gpu.zig");
-const gpu = @import("../viewer/model_gpu.zig");
+const device_api = @import("../src/presentation/rendering/gpu.zig");
+const gpu = @import("../src/presentation/rendering/model_gpu.zig");
 const Patch = device_api.Patch;
 const Camera = device_api.Camera;
 const Vertex = device_api.Vertex;
-const types = @import("../viewer/model_data.zig");
-const sun = @import("../viewer/sun.zig");
+const types = @import("../src/core/assets/model_data.zig");
+const sun = @import("../src/presentation/sun.zig");
 const alloc = std.heap.wasm_allocator;
 
 extern "browser" fn atlasImage(width: u32, height: u32, pixels: [*]const u8, rows: u32, office: [*]const u8, ox: u32, oy: u32, oh: u32) void;
@@ -35,9 +35,9 @@ comptime {
 }
 
 pub fn uploadAtlas() !void {
-    const font = @import("../viewer/font.zig");
+    const font = @import("../src/ui/font.zig");
     const atlas = @import("../viewer/atlas.zig");
-    const png = @import("../viewer/png.zig");
+    const png = @import("../src/core/assets/png.zig");
     var ui = try png.decode(alloc, @embedFile("../viewer/atlas.rgba"));
     defer ui.deinit(alloc);
     var office = try png.decode(alloc, @embedFile("../viewer/office.rgba"));
@@ -99,19 +99,19 @@ pub const Renderer = struct {
     color_format: u32 = 0,
     depth_format: u32 = 0,
     models: ?*gpu.Batch = null,
-    pasture: @import("../viewer/wild_cover.zig").Pasture = .{},
+    pasture: @import("../src/presentation/wild_cover.zig").Pasture = .{},
     patches: []const Patch = &.{},
     total: u32 = 0,
     cover_start: u32 = 0,
     water_start: u32 = 0,
 
     pub fn uploadMap(self: *Renderer, m: *const park.map.Map) !void {
-        const font = @import("../viewer/font.zig");
+        const font = @import("../src/ui/font.zig");
         if (m.n <= 0 or m.n > font.max_cells) return error.InvalidMapSize;
         const n: u32 = @intCast(m.n);
         const pixels = try alloc.alloc(u8, n * n * 4);
         defer alloc.free(pixels);
-        @import("../viewer/minimap.zig").paint(m, pixels);
+        @import("../src/ui/hud/minimap.zig").paint(m, pixels);
         minimap(font.map_y, n, pixels.ptr);
         self.pasture.invalidate();
     }
@@ -125,7 +125,7 @@ pub const Renderer = struct {
         self.water_start = water_start;
         self.total = vertices.len;
     }
-    pub fn draw(self: *Renderer, moving: []const Vertex, camera: Camera, hud_start: u32, settings: *const @import("../viewer/preferences.zig").Preferences) !void {
+    pub fn draw(self: *Renderer, moving: []const Vertex, camera: Camera, hud_start: u32, settings: *const @import("../src/ui/management/preferences.zig").Preferences) !void {
         const p = &self.pasture;
         if (p.pending and p.pixels.len > 0) {
             graze(p.side, p.pixels.ptr);
@@ -140,7 +140,7 @@ pub const Renderer = struct {
         }
         landscape(0, self.cover_start);
         if (camera.graphics[1] > 0) {
-            var view = @import("../viewer/bounds.zig").View.from(camera);
+            var view = @import("../src/presentation/rendering/bounds.zig").View.from(camera);
             view.fog_end = 24 + 24 * camera.graphics[1];
             var first: u32 = 0;
             var count: u32 = 0;

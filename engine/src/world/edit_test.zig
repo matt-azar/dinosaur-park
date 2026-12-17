@@ -1,0 +1,276 @@
+const std = @import("std");
+const t = std.testing;
+const park = @import("park");
+const edit = @import("edit.zig");
+const island = @import("island.zig");
+const Catalog = @import("../integration/catalog.zig").Catalog;
+const sim = @import("../game/simulation/simulation.zig");
+const Capture = @import("../saves/format.zig").Capture;
+const Search = @import("routes.zig").Search;
+
+fn make() ![]u8 {
+    var game = try Catalog.defaults(t.allocator);
+    defer game.deinit();
+    defer park.world.shutdown();
+    return (try island.create(t.allocator, &game, 12345, 128)).bytes;
+}
+
+fn load(bytes: []const u8) !sim.Simulation {
+    const input = try Capture.parse(bytes);
+    try sim.loadMap(input, t.allocator);
+    return sim.Simulation.init(input, t.allocator);
+}
+
+fn checkEdit(bytes: []const u8) ![]u8 {
+    defer park.world.shutdown();
+    var s = try load(bytes);
+    defer s.deinit();
+    const m = &park.world.get().map;
+    const rev = m.rev;
+    const old_version = s.input.graph_version;
+    const rows = s.scenery.rows.len;
+    try edit.apply(&s, &.{
+        .{ .tool = .tree, .x = 62, .z = 10 },
+        .{ .tool = .rock, .x = 66, .z = 10, .shape = 2, .size = 4 },
+        .{ .tool = .path, .x = 64, .z = 7, .depth = 7 },
+        .{ .tool = .raise, .x = 63, .z = 16, .amount = 0.25 },
+    });
+    try t.expectEqual(old_version + 1, s.input.graph_version);
+    try t.expectEqual(@as(f64, @floatFromInt(old_version + 1)), s.visitors.version);
+    try t.expect(m.rev > rev and !m.regions_dirty);
+    try t.expectEqual(park.map.TREE, m.tree[10 * 128 + 62]);
+    try t.expectEqual(rows + 2, s.scenery.rows.len);
+    try t.expect(m.flags[7 * 128 + 64] & park.map.PATH != 0);
+    var search: Search = .{};
+    defer search.deinit();
+    const inside = 12 * 128 + 61;
+    const outside = 12 * 128 + 60;
+    try t.expect((try search.find(m, .dinosaur, inside, outside, 1)).len == 2);
+    try edit.apply(&s, &.{
+        .{ .tool = .fence, .x = 61, .z = 12 },
+        .{ .tool = .fence, .x = 61, .z = 13 },
+        .{ .tool = .fence, .axis = .z, .x = 61, .z = 12 },
+        .{ .tool = .high_fence, .axis = .z, .x = 62, .z = 12 },
+    });
+    try t.expect((try search.find(m, .dinosaur, inside, outside, 1)).len == 0);
+    try t.expect(m.region[inside] != m.region[outside]);
+    for (0..31) |_| try s.step();
+    return s.checkpoint(t.allocator);
+}
+
+test "an edited park changes reachability, keeps placements and resumes from its new landscape" {
+    const bytes = try make();
+    defer t.allocator.free(bytes);
+    const saved = try checkEdit(bytes);
+    defer t.allocator.free(saved);
+    defer park.world.shutdown();
+    var s = try load(saved);
+    defer s.deinit();
+    const map = &park.world.get().map;
+    try t.expect(map.region[12 * 128 + 61] != map.region[12 * 128 + 60]);
+    try t.expectEqual(31, s.time.tick);
+    const copy = try s.checkpoint(t.allocator);
+    defer t.allocator.free(copy);
+    try t.expectEqualSlices(u8, saved, copy);
+    try edit.apply(&s, &.{
+        .{ .tool = .remove_fence, .axis = .z, .x = 61, .z = 12 },
+        .{ .tool = .clear, .x = 62, .z = 10, .width = 5 },
+    });
+    try t.expectEqual(0, map.tree[10 * 128 + 62]);
+    try t.expectEqual(map.region[12 * 128 + 61], map.region[12 * 128 + 60]);
+}
+
+test "a refused edit never replaces a plane, advances the graph or publishes a partial checkpoint" {
+    const bytes = try make();
+    defer t.allocator.free(bytes);
+    defer park.world.shutdown();
+    var s = try load(bytes);
+    defer s.deinit();
+    const m = &park.world.get().map;
+    const rev = m.rev;
+    try t.expectError(error.InvalidEditCount, edit.apply(&s, &.{}));
+    try t.expectError(error.InvalidEditBounds, edit.apply(&s, &.{
+        .{ .tool = .path, .x = 64, .z = 7 },
+        .{ .tool = .smooth, .x = 128, .z = 10 },
+    }));
+    try t.expectError(error.NoChange, edit.apply(&s, &.{.{ .tool = .clear, .x = 64, .z = 7 }}));
+    try t.expectEqual(rev, m.rev);
+    try t.expect(s.landscape == null);
+    const after = try s.checkpoint(t.allocator);
+    defer t.allocator.free(after);
+    try t.expectEqualSlices(u8, bytes, after);
+    var stale = try edit.Draft.init(&s);
+    defer stale.deinit();
+    try edit.apply(&s, &.{.{ .tool = .path, .x = 64, .z = 7 }});
+    try t.expectError(error.StaleEdit, stale.publish(&s));
+}
+
+test "cannot pave under a resident" {
+    const bytes = try make();
+    defer t.allocator.free(bytes);
+    defer park.world.shutdown();
+    var s = try load(bytes);
+    defer s.deinit();
+    _ = try s.population.?.registry.create(.staff, .{ .role = .cleaner, .x = 129, .z = 15 });
+    try t.expectError(error.OccupiedByResident, edit.apply(&s, &.{.{ .tool = .path, .x = 64, .z = 7 }}));
+    try t.expect(s.landscape == null);
+}
+
+test "drag charges a road deck and the dry approach once, with no work on a declined purchase" {
+    const bytes = try make();
+    defer t.allocator.free(bytes);
+    defer park.world.shutdown();
+    var s = try load(bytes);
+    defer s.deinit();
+    try edit.apply(&s, &.{
+        .{ .tool = .level, .x = 40, .z = 5, .width = 40, .depth = 14, .amount = 1 },
+        .{ .tool = .level, .x = 55, .z = 7, .width = 3, .depth = 9, .amount = -4 },
+    });
+    const req = @import("edit_line.zig").fromDrag(.{ .tool = .road, .x = 46, .z = 10, .width = 26, .depth = 4 }).?;
+    const e = &s.economy.?;
+    const cash = e.cash;
+    const version = s.input.graph_version;
+    e.cash = 100;
+    try t.expectError(error.InsufficientFunds, s.submit(.{ .line = req }));
+    try t.expectEqual(version, s.input.graph_version);
+    try t.expectEqual(0, park.world.get().map.bridge[11 * 128 + 56]);
+    e.cash = cash;
+    try s.submit(.{ .line = req });
+    try t.expectEqual(version + 1, s.input.graph_version);
+    try t.expectEqual(park.map.BRIDGE_ROAD, park.world.get().map.bridge[11 * 128 + 56]);
+    try t.expectEqual(4 * (5 * 200 + (26 - 5 - 2) * 25), cash - e.cash);
+}
+
+test "bulldozer removes bollards first, protects a road below a bridge and drops manual gates" {
+    const bytes = try make();
+    defer t.allocator.free(bytes);
+    defer park.world.shutdown();
+    var s = try load(bytes);
+    defer s.deinit();
+    try edit.apply(&s, &.{
+        .{ .tool = .level, .x = 44, .z = 5, .width = 34, .depth = 23, .amount = 1 },
+        .{ .tool = .path, .x = 50, .z = 6, .width = 6 },
+        .{ .tool = .bollard, .x = 51, .z = 6 },
+        .{ .tool = .fence, .x = 55, .z = 9, .length = 4 },
+        .{ .tool = .gate, .x = 56, .z = 9, .length = 2 },
+        .{ .tool = .open_gate, .x = 56, .z = 9, .length = 2 },
+        .{ .tool = .road, .x = 45, .z = 14, .width = 30, .depth = 4 },
+    });
+    const m = &park.world.get().map;
+    try s.submit(.{ .line = .{ .tool = .path, .x = 60, .z = 6, .to_x = 60, .to_z = 22 } });
+    try t.expect(m.bridge[14 * 128 + 60] != 0);
+    const cash = s.economy.?.cash;
+    try s.submit(.{ .bulldoze = .{ .x = 51, .z = 6 } });
+    try t.expect(m.isPath(51, 6));
+    try s.submit(.{ .bulldoze = .{ .x = 51, .z = 6 } });
+    try t.expect(!m.isPath(51, 6));
+    try s.submit(.{ .bulldoze = .{ .x = 60, .z = 15, .depth = 2 } });
+    try t.expectEqual(0, m.bridge[14 * 128 + 60]);
+    try t.expect(m.flags[15 * 128 + 60] & park.map.ROAD != 0);
+    try s.submit(.{ .bulldoze = .{ .x = 55, .z = 8, .width = 4, .depth = 2 } });
+    try t.expectEqual(0, m.open_h[9 * 128 + 56]);
+    try t.expect(!m.gateBetween(56, 8, 56, 9));
+    try t.expectEqual(cash, s.economy.?.cash);
+}
+
+test "new turf charges once per worn patch and pauses at the cash limit" {
+    const bytes = try make();
+    defer t.allocator.free(bytes);
+    defer park.world.shutdown();
+    var s = try load(bytes);
+    defer s.deinit();
+    const k = s.population.?.herd.kernel;
+    const grass = k.grass();
+    const ground = park.animals.Ground.now();
+    const e = &s.economy.?;
+    const patch: u16 = @intCast(grass.patch);
+    const req = @import("../game/simulation/command.zig").Action{ .grass = .{ .x = 60, .z = 8, .width = 2 * patch, .depth = patch } };
+    try t.expectError(error.NoChange, s.submit(req));
+    _ = grass.graze(ground, 60, 8, 0.5);
+    _ = grass.graze(ground, 64, 8, 0.5);
+    const graph = s.input.graph_version;
+    const cash = e.cash;
+    e.cash = 20;
+    try s.submit(req);
+    try t.expectEqual(0, e.cash);
+    try t.expectEqual(1, grass.at(ground, 60, 8));
+    try t.expectEqual(0.5, grass.at(ground, 64, 8));
+    try t.expectError(error.InsufficientFunds, s.submit(req));
+    e.cash = cash - 20;
+    try s.submit(req);
+    try t.expectEqual(cash - 40, e.cash);
+    try t.expectEqual(graph, s.input.graph_version);
+    const day = 480 * @import("../integration/clock.zig").HZ;
+    const rate = @import("weather.zig").growthRate;
+    try t.expectApproxEqAbs(1.6, rate(6 * day, day), 1e-9);
+    try t.expectApproxEqAbs(0.4, rate(18 * day, day), 1e-9);
+}
+
+test "storm fence damage survives a save, repairs bill staff and a breach reopens the region" {
+    const bytes = try make();
+    defer t.allocator.free(bytes);
+    defer park.world.shutdown();
+    var rng = park.rng.at(42, 1, 0, 0);
+    var s = try load(bytes);
+    defer s.deinit();
+    try s.submit(.{ .edit = &.{.{ .tool = .fence, .x = 63, .z = 9 }} });
+    const graph = s.input.graph_version;
+    try edit.strike(&s, &rng, 190);
+    try t.expectEqual(graph, s.input.graph_version);
+    const saved = try s.checkpoint(t.allocator);
+    defer t.allocator.free(saved);
+    var snap = try @import("world_grid.zig").Grid.restore(t.allocator, (try Capture.parse(saved)).map);
+    defer snap.deinit();
+    try t.expectEqual(210, snap.hp_h[9 * 128 + 63]);
+    const cash = s.economy.?.cash;
+    try s.submit(.{ .edit = &.{.{ .tool = .fence, .x = 63, .z = 9 }} });
+    try t.expectEqual(30, cash - s.economy.?.cash);
+    try t.expectEqual(30, s.economy.?.lifetime.get(.staff_work));
+    try @import("../game/staff/operations.zig").validate(&s);
+    try edit.strike(&s, &rng, 260);
+    try t.expect(park.world.get().map.fenceBetween(63, 8, 63, 9) != 0);
+    const before = s.input.graph_version;
+    try edit.strike(&s, &rng, 150);
+    try t.expectEqual(before + 1, s.input.graph_version);
+    try t.expectEqual(0, park.world.get().map.fenceBetween(63, 8, 63, 9));
+    try t.expectEqual(cash - 30, s.economy.?.cash);
+}
+
+test "flooded trees drown, rocks follow the bed and new submerged boulders cost the listed price" {
+    const bytes = try make();
+    defer t.allocator.free(bytes);
+    defer park.world.shutdown();
+    var s = try load(bytes);
+    defer s.deinit();
+
+    const e = &s.economy.?;
+    const m = &park.world.get().map;
+    const level = edit.Action{ .tool = .level, .x = 60, .z = 8, .width = 10, .depth = 5, .amount = 2 };
+    try edit.apply(&s, &.{level});
+    const rows = s.scenery.rows.len;
+    const big = edit.Action{ .tool = .rock, .x = 66, .z = 10, .shape = 4, .size = 7 };
+    try edit.apply(&s, &.{ .{ .tool = .tree, .x = 62, .z = 10 }, big });
+    try t.expectEqual(rows + 2, s.scenery.rows.len);
+    const old = s.scenery.rows[rows + 1];
+    var lake = level;
+    lake.amount = -1;
+    try edit.apply(&s, &.{lake});
+    try t.expectEqual(0, m.tree[m.index(62, 10)]);
+    try t.expect(m.flags[m.index(66, 10)] & park.map.WATER != 0);
+    try t.expectEqual(rows + 1, s.scenery.rows.len);
+    const wet = s.scenery.rows[rows];
+    try t.expect(wet.kind == .rock and wet.variant == 4);
+    try t.expectApproxEqAbs(old.y - 3, wet.y, 0.001);
+
+    const cash = e.cash;
+    const revision = s.input.graph_version;
+    try t.expectError(error.SceneryBlocked, edit.apply(&s, &.{big}));
+    try t.expectEqual(revision, s.input.graph_version);
+    const small = edit.Action{ .tool = .rock, .x = 62, .z = 10 };
+    try t.expectEqual(20, (try edit.quote(&s, small, null)).construction);
+    try edit.apply(&s, &.{small});
+    try t.expectEqual(cash - 20, e.cash);
+    try s.submit(.{ .bulldoze = .{ .x = 62, .z = 10, .width = 5 } });
+    try t.expectEqual(rows, s.scenery.rows.len);
+    try t.expectEqual(cash - 20, e.cash);
+}
