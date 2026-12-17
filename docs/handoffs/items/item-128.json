@@ -1,7 +1,7 @@
 {
   "title": "Clear shared paths for staff traffic and reserve warnings for unresolved calls",
-  "goal": "Give staff vehicles room past guests and opposing trucks. Keep routine illness treatment and recoverable waits out of player alerts.",
-  "accept": "Exercise guests, head-on traffic and actual blocked routes, plus staffed and uncovered illness. Verify integrated deterministic simulation and restarts.",
+  "goal": "Give staff vehicles room past guests and opposing trucks. Keep routine illness treatment and recoverable waits out of player alerts. Restore the 0.3.1 adviser cards.",
+  "accept": "Exercise guests, head-on traffic and actual blocked routes, plus staffed and uncovered illness. Verify integrated deterministic simulation and restarts. Check the timed headlines, details and actions for Dave and Paula.",
   "rank": 100,
   "state": "claimed",
   "needs": [],
@@ -17,7 +17,12 @@
     "src/game/wildlife/",
     "src/game/simulation/",
     "src/ui/management/advice.zig",
-    "docs/engine-changes.md"
+    "docs/engine-changes.md",
+    "src/ui/hud/park_hud.zig",
+    "src/ui/hud/adviser_cards.zig",
+    "src/ui/management/counsel.zig",
+    "src/game/advisers/adviser_review.zig",
+    "src/game/advisers/advisers.zig"
   ],
   "risk": "simulation"
 }
