@@ -42,7 +42,12 @@ void main() {
         return;
     }
     if (start == -2.0) {
-        pixel = texture(hudAtlas, to_eye.xy) * vec4(paint, 1.0);
+        // Tighten the edge on small glyphs while keeping premultiplied
+        // coverage. Artwork and minimaps keep their usual mip filtering.
+        bool text = to_eye.z > 1.5;
+        vec4 ink = texture(hudAtlas, to_eye.xy, text ? -0.38 : 0.0);
+        if (text) ink = vec4(clamp(1.16 * ink.a - 0.055, 0.0, 1.0));
+        pixel = ink * vec4(paint, 1.0);
         return;
     }
 #endif

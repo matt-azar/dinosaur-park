@@ -54,6 +54,12 @@ void main() {
 #ifndef GL_ES
     gl_SampleMask[0] = -1;
 #endif
+    // A walker can pass through the lens in a crowd. Clear only
+    // fragments at arm's length, leaving the rest of the figure lit.
+    if (kind == 2u && dot(toEye,toEye) < 1.21) {
+        float keep = smoothstep(0.24,1.21,dot(toEye,toEye));
+        if (fract(52.9829189 * fract(dot(gl_FragCoord.xy,vec2(0.06711056,0.00583715)))) >= keep) discard;
+    }
     // The two utility trucks have painted glass welded to the shell.
     // Open the windscreen and side lights only for the onboard camera.
     // The shadow pass and every exterior view keep the original hull.

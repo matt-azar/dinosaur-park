@@ -465,7 +465,8 @@ pub const Canvas = struct {
         const solid = on or down;
         try c.box(x, y, w, h, 3, teal);
         if (!solid) try c.box(x + 1, y + 1, w - 2, h - 2, 2, if (hot) 0xe6d6b2 else paper);
-        try c.centered(x, y + (h - 10) / 2, w, s, 10, if (solid) paper else teal);
+        const size: f32 = if (h >= 30) 11 else 10;
+        try c.centered(x, y + (h - size) / 2, w, s, size, if (solid) paper else teal);
     }
 
     pub fn paragraph(c: Canvas, x: f32, y: f32, w: f32, s: Text, max_lines: usize) !void {
@@ -707,7 +708,7 @@ test "plates append unlit clip-space triangles and leave the world untouched" {
                 try t.expect(@abs(v.pos[0]) <= 1 and @abs(v.pos[1]) <= 1);
                 if (v.normal[2] == -1) {
                     try t.expect(v.normal[0] >= 0 and v.normal[0] <= 1);
-                } else try t.expect(v.normal[2] == 0 or v.normal[2] == 1);
+                } else try t.expect(v.normal[2] == 0 or v.normal[2] == 1 or v.normal[2] == 2);
             }
         }
     }
@@ -996,7 +997,9 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
     ui.scroll_travel = 0;
     ui.tip_len = 0;
     if (width < 160 or height < 90) return;
-    ui.scale = @min(ui.settings.scale, f(width) / 900, f(height) / 580);
+    const menu = ui.show_awards or ui.menu != null;
+    const density = @max(1, @min(2, f(height) / 860));
+    ui.scale = @min(ui.settings.scale * density, f(width) / 900, f(height) / @as(f32, if (menu) 622 else 580));
     const c = Canvas{ .mesh = mesh, .width = f(width) / ui.scale, .height = f(height) / ui.scale, .ui = ui };
     ui.map.layers.following = orbit.follow != null or ui.range.tracking != null or (info.roster != null and info.roster.?.on_map) or
         (info.visitors != null and info.visitors.?.guest != null and ui.guests.page != .list);

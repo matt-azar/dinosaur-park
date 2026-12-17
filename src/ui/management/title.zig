@@ -116,7 +116,7 @@ pub const State = struct {
         if (modal) {
             ui.used = 0;
             _ = c.area(0, 0, c.width, c.height, .block);
-            try c.shade(0, 0, c.width, c.height, 0, 0, 0.45);
+            try c.shade(0, 0, c.width, c.height, 0, 0x04130b, 0.62);
             if (ui.menu != null) {
                 try @import("menu.zig").draw(c, null);
             } else if (self.page == .challenge) {
@@ -178,8 +178,8 @@ pub const State = struct {
             const both = self.showcase != null and self.starter != null;
             const alt = both and c.ui.mouse[0] >= x and c.ui.mouse[0] < x + width and c.ui.mouse[1] >= y and c.ui.mouse[1] < y + 46;
             try row(c, x, y, width, if (self.showcase != null) "Showcase park" else "Staffed park", .{ .title = if (self.showcase != null) .showcase else .starter });
-            try about(c, x + width - 14, y + 9, if (alt) "Click for the full showcase." else "A good place to start if you're trying the");
-            try about(c, x + width - 14, y + 28, if (alt) "Shift-click for the smaller staffed park." else "game for the first time.");
+            try about(c, x + width - 14, y + 9, if (alt) "Click for the full showcase." else "Explore a working park");
+            try about(c, x + width - 14, y + 28, if (alt) "Shift-click for a smaller park." else "with guests and dinosaurs.");
             y += stride;
         }
         try row(c, x, y, width, "Load park", .{ .file = .open });
@@ -212,7 +212,7 @@ fn wordmark(c: hud.Canvas, x: f32, y: f32, line: Text) !void {
 }
 
 fn about(c: hud.Canvas, right: f32, y: f32, description: Text) !void {
-    const size = 9.2;
+    const size = 10.2;
     const color = 0xe9dcc0;
     var text = description;
     const clipped = c.bodyWidth(text, size) > 250;
@@ -229,9 +229,10 @@ fn about(c: hud.Canvas, right: f32, y: f32, description: Text) !void {
 fn row(c: hud.Canvas, x: f32, y: f32, w: f32, name: Text, action: hud.Action) !void {
     const hot = c.area(x, y, w, 46, action);
     const pressed = hot and c.ui.pressed != null and std.meta.eql(c.ui.pressed.?, action);
-    try c.box(x, y, w, 46, 5, if (hot) 0xc68a2e else 0x356947);
-    try c.box(x + 1, y + 1, w - 2, 44, 4, if (pressed) 0x1e4a48 else if (hot) 0x356947 else 0x285638);
-    try c.text(x + 9, y + 15, name, 13.5, 0xf3e7cb);
+    try c.box(x, y, w, 46, 5, if (hot) gold else 0x35604a);
+    try c.box(x + 1, y + 1, w - 2, 44, 4, if (pressed) 0x1e4a48 else if (hot) 0x356947 else 0x193e30);
+    if (hot) try c.box(x + 1, y + 5, 4, 36, 2, gold);
+    try c.text(x + 16, y + 15, name, 14, if (hot) gold else 0xfff4db);
 }
 
 /// Install the stage once per visit, replacing any previous park's geometry.
@@ -254,7 +255,7 @@ fn canvas(scene: anytype) hud.Canvas {
     ui.max_scroll = null;
     ui.scroll_area = null;
     ui.scroll_travel = 0;
-    ui.scale = @min(ui.settings.scale, w / 900, h / 600);
+    ui.scale = @min(@max(1, @min(1.65, h / 760)) * ui.settings.scale, w / 716, h / 660);
     return .{ .ui = ui, .mesh = &scene.mesh, .width = w / ui.scale, .height = h / ui.scale };
 }
 
@@ -269,12 +270,17 @@ fn submit(scene: anytype, cam: ?gpu.Camera) !void {
 pub fn loading(scene: anytype, progress: f32, message: Text) !void {
     const c = canvas(scene);
     const x = c.width / 2;
-    const y = c.height / 2;
-    try c.box(0, 0, c.width, c.height, 0, 0x0b100e);
-    const label = "Dinosaur Park";
-    try c.title(x - font.measure(label, 46, .heading) / 2, y - 68, label, 46, bone);
-    try c.box(x - 210, y + 28, 420, 6, 3, 0x34625a);
-    try c.box(x - 210, y + 28, 420 * progress, 6, 3, gold);
-    try c.centered(x - 240, y + 58, 480, message, 14, mint);
+    const art = @import("../../viewer/atlas.zig").boot;
+    const ratio = @min(c.width / art[2], c.height / art[3]);
+    const w = art[2] * ratio;
+    const h = art[3] * ratio;
+    const top = (c.height - h) / 2;
+    try c.box(0, 0, c.width, c.height, 0, 0x090d0b);
+    try font.quad(c.mesh, c.width, c.height, .{ x - w / 2, top, w, h }, art, 0xffffff);
+    const y = top + h * 0.87;
+    const bar = @min(420, w * 0.54);
+    try c.box(x - bar / 2, y, bar, 5, 2, 0x34625a);
+    try c.box(x - bar / 2, y, bar * progress, 5, 2, gold);
+    try c.centered(x - 300, y + 21, 600, message, 13, mint);
     try submit(scene, null);
 }

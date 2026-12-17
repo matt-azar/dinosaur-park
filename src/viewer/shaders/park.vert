@@ -136,7 +136,7 @@ void main() {
         haze = vec4(0.0);
         return;
     }
-    if (hud && normal.z == 1.0) {
+    if (hud && (normal.z == 1.0 || normal.z == 2.0)) {
         // HUD rectangles and glyphs share one ordered stream. For an
         // atlas quad the normal field carries its UV coordinates.
         to_eye = normal;

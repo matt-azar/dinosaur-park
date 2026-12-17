@@ -168,7 +168,17 @@ pub const Foliage = struct {
         const limit: f32 = if (tracking) 76 else 36;
         // First-person cameras have no boom to clear. Only the leaves
         // touching the eye should yield, never an entire surrounding tree.
-        if (distance <= 0 or distance >= limit) return 0;
+        if (distance <= 0) return 0;
+        // Even on a long orbit the lens can back into the canopy at
+        // the top of a hill. Clear the first few metres of that ray,
+        // tapering off before a distant tree of interest.
+        const near = @min(0.48, 11 / distance);
+        const lens = if (distance > 18)
+            @max(self.intersection(eye, target, 0.64, self.radius + 1.2, 0.46 * self.height + 1.2, near), self.intersection(eye, target, 0.36, 0.15 * self.radius + 1, 0.44 * self.height, near)) *
+                smooth(18, 25, distance)
+        else
+            0;
+        if (distance >= limit) return lens;
         const last: f32 = if (tracking) 0.985 else 0.84;
         const margin = std.math.clamp(0.15 * distance, 0.55, 1.9);
         const crown = self.intersection(eye, target, 0.64, self.radius + margin, 0.42 * self.height + margin, last);
@@ -177,7 +187,7 @@ pub const Foliage = struct {
         // Do not erase the crown above the pivot and leave a lone shadow.
         const gap = std.math.hypot(target[0] - self.base[0], target[2] - self.base[2]);
         const foreground = if (tracking) 1 else smooth(0.25, 1.0, gap / @max(0.5, self.radius));
-        return foreground * @max(crown, trunk) * (1 - smooth(limit - 12, limit, distance));
+        return @max(lens, foreground * @max(crown, trunk) * (1 - smooth(limit - 12, limit, distance)));
     }
 
     // Transform the ellipsoid into a unit sphere. Only test the segment
@@ -211,6 +221,7 @@ test "a foreground tree yields at close range and returns for overviews and clea
     try t.expectEqual(@as(f32, 1), oak.fade(.{ 0, 5, 0 }, .{ 0, 4, 5 }, 5.1));
     try t.expectEqual(@as(f32, 0), oak.fade(.{ 7, 6, -5 }, .{ 7, 3, 6 }, 11.4));
     try t.expectEqual(@as(f32, 0), oak.fade(.{ 0, 6, -12 }, .{ 0, 3, -6 }, 6.7));
+    try t.expectEqual(@as(f32, 1), oak.fade(.{ 0, 6, -2 }, .{ 0, 3, 43 }, 45));
     try t.expectEqual(@as(f32, 0), oak.fade(.{ 0, 24, -32 }, .{ 0, 3, 6 }, 43.4));
     try t.expectApproxEqAbs(@as(f32, 0.5), oak.fade(.{ 0, 6, -20 }, .{ 0, 4, 10 }, 30), 1e-5);
 }

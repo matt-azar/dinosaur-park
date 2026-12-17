@@ -92,16 +92,16 @@ fn tile(c: anytype, x: f32, y: f32, w: f32, i: Choice, it: Item, cost: u64, acti
     const hot = c.area(x, y, w, tile_h, if (locked) .block else .{ .select = i });
     const fg: u32 = if (locked) 0x766c58 else if (active) paper else teal;
     const fill: u32 = if (locked) 0xe2d7bc else if (active) teal else if (hot) 0xe6d6b2 else paper;
-    try c.box(x, y, w, tile_h, 3, if (locked) 0xb9a77a else teal);
-    try c.box(x + 1, y + 1, w - 2, tile_h - 2, 2, fill);
+    try c.box(x, y, w, tile_h, 5, if (active or hot) teal else 0xcab88f);
+    try c.box(x + 1, y + 1, w - 2, tile_h - 2, 4, fill);
     const icon = for (@import("../viewer/atlas.zig").icons) |id| {
         if (std.mem.eql(u8, id, it.icon)) break id;
     } else "g_select";
     try c.picture(x + (w - 60) / 2, y + 4, 60, icon);
-    try c.centered(x, y + 70, w, it.name, 9.25, fg);
+    try c.centered(x, y + 70, w, it.name, 10.5, fg);
     if (cost != 0) {
         var money: [28]u8 = undefined;
-        try c.centered(x, y + 87, w, @import("hud/hud.zig").dollars(&money, @intCast(cost)), 9.25, fg);
+        try c.centered(x, y + 87, w, @import("hud/hud.zig").dollars(&money, @intCast(cost)), 10, fg);
     }
     return hot;
 }

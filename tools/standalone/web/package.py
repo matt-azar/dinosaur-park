@@ -21,7 +21,7 @@ WEB = ROOT / 'src/web'
 NOTICES = ROOT / 'tools/standalone/notices.py'
 ARCHIVE = 'DinosaurPark-web.zip'
 SITE = ('index.html', 'game.mjs', 'files.mjs', 'input.mjs', 'audio.mjs', 'renderer.mjs')
-REQUIRED = (*SITE, 'park.wasm', 'models.dpk', 'shaders.json', 'assets.json',
+REQUIRED = (*SITE, 'boot.png', 'park.wasm', 'models.dpk', 'shaders.json', 'assets.json',
             'credits.txt', 'LICENSES.txt', 'assets/speech/index.json',
             'assets/dave/head.bin', 'assets/dave/words.bin')
 
@@ -75,6 +75,7 @@ def save(name, data):
 
 
 def content(args, site):
+    shutil.copyfile(ROOT / 'assets/boot.png', site / 'boot.png')
     for name in SITE:
         shutil.copyfile(WEB / name, site / name)
     if args.notices:

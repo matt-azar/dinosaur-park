@@ -2,7 +2,6 @@
 //! Coordinates in Body are the usable area inside the tab's paper.
 const std = @import("std");
 const hud = @import("../hud/hud.zig");
-const font = @import("../font.zig");
 const Canvas = hud.Canvas;
 const Text = []const u8;
 pub const teal = 0x1e4a48;
@@ -16,22 +15,16 @@ pub const height = 450;
 
 pub const Tab = enum { game, load, exercises, missions, graphics, settings, sound, controls, sandbox, achievements, credits, developer };
 pub const Choice = enum { autosave, quality, view_range, model_detail, shadow, clutter, surface, glow, night, msaa, render_scale, scale, dist_unit, height_unit, stats, labels, minimap, mute, music, manager_voice, guest_remarks, licenses };
-pub const Action = union(enum) { left, right, open: Choice, cancel, confirm_quit };
+pub const Action = union(enum) { open: Choice, cancel, confirm_quit };
 
 pub const Navigation = struct {
     tab: ?Tab = null,
-    first: usize = 0,
     popup: ?Choice = null,
     quitting: bool = false,
 
     pub fn act(self: *Navigation, a: Action) void {
         self.popup = if (a == .open) a.open else null;
         self.quitting = a == .confirm_quit;
-        switch (a) {
-            .left => self.first -|= 1,
-            .right => self.first += 1,
-            else => {},
-        }
     }
 
     pub fn cancel(self: *Navigation) bool {
@@ -88,57 +81,63 @@ fn tabAction(t: Tab) hud.Action {
     };
 }
 
-fn arrow(c: Canvas, x: f32, y: f32, right: bool, enabled: bool) !void {
-    const hot = enabled and c.area(x - 2, y, 16, 30, .{ .menu_action = if (right) .right else .left });
-    try c.box(x, y + 9, 12, 12, 6, if (hot) teal else 0xfff7e6);
-    const d: f32 = if (right) 1 else -1;
-    const rgb: u32 = if (hot) paper else if (enabled) ink else 0xac9f8a;
-    try c.quad(.{ x + 6 - 2 * d, y + 11 }, .{ x + 6, y + 11 }, .{ x + 6 + 3 * d, y + 15 }, .{ x + 6, y + 15 }, rgb);
-    try c.quad(.{ x + 6 - 2 * d, y + 19 }, .{ x + 6, y + 19 }, .{ x + 6 + 3 * d, y + 15 }, .{ x + 6, y + 15 }, rgb);
+/// All tabs are targets in the same place on every page. Use two
+/// permanent rows at the title instead of an automatically scrolled strip.
+fn tabRect(i: usize, count: usize) [4]f32 {
+    const layout = @import("tab_layout.zig");
+    return switch (count) {
+        6 => layout.tabs6[i],
+        7 => layout.tabs7[i],
+        10 => layout.tabs10[i],
+        else => unreachable,
+    };
 }
 
 pub fn begin(c: Canvas, active: Tab, allow_sandbox: bool, close: hud.Action) !Body {
     const ui = c.ui;
     const nav = &ui.menu_nav;
     const tabs: []const Tab = if (ui.at_title) &title_tabs else if (allow_sandbox) &game_tabs else &reserve_tabs;
-    const x = @round(@min(c.width - 662, c.width * @as(f32, if (ui.at_title) 0.65 else 0.5) - 328));
-    const y = @round((c.height - 592) / 2);
-    if (!ui.at_title) try c.shade(0, 0, c.width, c.height, 0, 0, 0.45);
+    const top: f32 = if (ui.at_title) 106 else 68;
+    const h = top + height + 78;
+    const x = @round((c.width - 684) / 2);
+    const y = @round((c.height - h) / 2);
+    if (!ui.at_title) try c.shade(0, 0, c.width, c.height, 0, 0x071811, 0.58);
     _ = c.area(0, 0, c.width, c.height, .block);
-    try c.plate(x, y, 656, 592);
-    const label = "Dinosaur Park";
-    try c.title(x + 328 - font.measure(label, 17, .heading) / 2, y + 14, label, 17, teal);
+    try c.shade(x + 3, y + 6, 684, h, 10, 0x04140c, 0.36);
+    try c.box(x, y, 684, h, 9, 0xcda966);
+    try c.box(x + 1, y + 1, 682, h - 2, 8, 0x183e35);
     if (nav.tab != active) {
         nav.* = .{ .tab = active };
-        if (ui.at_title) nav.first = switch (active) {
-            .missions => 2,
-            .credits, .developer => 3,
-            else => 0,
-        };
         ui.scroll = 0;
     }
-    var left = x + 16;
-    var end = @min(nav.first, tabs.len - 1);
-    while (end < tabs.len) : (end += 1) {
-        const tab = tabs[end];
-        const title = tabTitle(tab);
-        const w = @round(c.bodyWidth(title, 10)) + 18;
-        if (left + w > x + 616 and ui.at_title) break;
-        const hot = c.area(left, y + 46, w, 30, tabAction(tab));
-        try c.box(left, y + 46, w, 30, 4, if (active == tab) teal else 0xbca574);
-        if (active != tab) try c.box(left + 1, y + 47, w - 2, 28, 3, if (hot) paper else 0xe9dcc0);
-        try c.centered(left, y + 56, w, title, 10, if (active == tab) paper else teal);
-        left += w;
+    const left = x + 32;
+    for (tabs, 0..) |tab, i| {
+        const r = tabRect(i, tabs.len);
+        const tx = left + r[0];
+        const ty = y + 16 + r[1];
+        const hot = c.area(tx, ty, r[2], r[3], tabAction(tab));
+        const selected = active == tab;
+        try c.box(tx, ty, r[2], r[3], 5, if (selected) 0xf6d591 else if (hot) 0x477864 else 0x285347);
+        try c.centered(tx, ty + 11, r[2], tabTitle(tab), 10.5, if (selected) 0x102f28 else 0xfff5dd);
     }
-    if (ui.at_title) {
-        try arrow(c, x + 618, y + 46, false, nav.first != 0);
-        try arrow(c, x + 634, y + 46, true, end < tabs.len);
+    try c.box(x + 12, y + top - 6, 660, height + 24, 6, 0xf7eed9);
+    _ = c.area(x + 12, y + top - 6, 660, height + 24, .block);
+    try c.button(x + 12, y + h - 47, 660, 35, if (ui.at_title or ui.at_desk) "Back" else "Resume", close, false);
+    return .{ .x = left, .y = y + top + 6 };
+}
+
+test "all menu tabs fit without paging or overlapping" {
+    for ([_][]const Tab{ &title_tabs, &game_tabs, &reserve_tabs }) |tabs| {
+        for (tabs, 0..) |_, i| {
+            const r = tabRect(i, tabs.len);
+            try std.testing.expect(r[0] >= 0 and r[0] + r[2] <= width);
+            try std.testing.expect(r[1] >= 0 and r[1] + r[3] <= 71);
+            for (0..i) |j| {
+                const prior = tabRect(j, tabs.len);
+                try std.testing.expect(prior[0] + prior[2] < r[0] or prior[1] + prior[3] < r[1]);
+            }
+        }
     }
-    try c.box(x + 8, y + 76, 640, 470, 4, sand);
-    try c.box(x + 9, y + 77, 638, 468, 3, paper);
-    _ = c.area(x + 8, y + 76, 640, 470, .block);
-    try c.button(x + 8, y + 554, 640, 30, if (ui.at_title or ui.at_desk) "Back" else "Resume", close, true);
-    return .{ .x = x + 18, .y = y + 86 };
 }
 
 pub fn selectBox(c: Canvas, x: f32, y: f32, w: f32, label: Text, action: hud.Action, open: bool) !void {

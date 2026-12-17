@@ -1,6 +1,8 @@
 ## Dinosaur Park
 
-We wrote the stories and music and made the sound effects for Dinosaur Park.
+We wrote the stories and made the sound effects for Dinosaur Park.
+
+We created the music for Dinosaur Park with Riff.
 
 We created the park scenery, the owner's model and other original art with fal.
 

@@ -3384,6 +3384,8 @@ pub const Scene = struct {
         const shot = opts.shot;
         const l = &self.lobby;
         if (l.latest != null) return error.ExpectedCleanProfile;
+        try title.loading(self, 0.4, "Preparing the collection");
+        try self.screen(shot, "opening");
         try l.draw(self, 0);
         try self.screen(shot, "title");
         if (self.models != null) {
@@ -3757,16 +3759,14 @@ pub const Scene = struct {
         std.debug.print("PASS damaged Last visit recovered through Continue and Load as independent parks\n", .{});
     }
 
-    // Reveal an offscreen tab or row through the same inputs as the player.
+    // Reveal an offscreen row through the same inputs as the player.
     fn pressTitleItem(self: *Scene, action: hud.Action) !void {
         const ui = &self.ui;
         while (true) {
             for (ui.hits[0..ui.used]) |hit| {
                 if (std.meta.eql(action, hit.action)) return self.pressButton(action);
             }
-            if (action.challenge == .browse) {
-                try self.pressButton(.{ .menu_action = .right });
-            } else if (ui.scroll < (ui.max_scroll orelse 0)) {
+            if (action.challenge != .browse and ui.scroll < (ui.max_scroll orelse 0)) {
                 ui.scrollBy(1);
             } else return error.MissingControl;
             try self.lobby.draw(self, 0);

@@ -696,6 +696,12 @@ pub const Library = struct {
     }
 
     fn placePerson(self: *Library, asset: *const Asset, style: people.Style, base: Vec, transform: Mat, gait: data.Vec4) !void {
+        // A guest can step right into a ground-level camera. Exclude
+        // the whole body at that range, including the hands and hat.
+        const eye = self.view.eye;
+        const dx = eye[0] - base[0];
+        const dz = eye[2] - base[2];
+        if (dx * dx + dz * dz < 0.85 * 0.85 and eye[1] >= base[1] - 0.15 and eye[1] < base[1] + 2.15 * style.scale[1]) return;
         const sphere = bounds.Sphere{ .center = base, .radius = 3 };
         if (self.view.sees(sphere)) {
             try self.batch.place(asset.group, .{

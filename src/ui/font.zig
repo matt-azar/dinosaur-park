@@ -78,7 +78,7 @@ pub fn quad(mesh: *geo.Mesh, w: f32, h: f32, screen: [4]f32, tex: [4]f32, rgb: u
     for (verts, [_]f32{ 0, 1, 1, 0, 1, 0 }, [_]f32{ 0, 0, 1, 0, 1, 1 }) |*v, dx, dy| {
         v.* = .{
             .pos = .{ 2 * (screen[0] + dx * screen[2]) / w - 1, 1 - 2 * (screen[1] + dy * screen[3]) / h, 0 },
-            .normal = .{ (tex[0] + dx * tex[2]) / atlas.width, (tex[1] + dy * tex[3]) / texture_height, 1 },
+            .normal = .{ (tex[0] + dx * tex[2]) / atlas.width, (tex[1] + dy * tex[3]) / texture_height, if (tex[1] < atlas.row) 2 else 1 },
             .color = rgba,
         };
     }
@@ -123,8 +123,8 @@ test "HUD faces, kerning, clear spaces and named artwork" {
     try picture(&mesh, 640, 480, 42, 8, 32, "dave");
     try picture(&mesh, 640, 480, 42, 8, 32, "unknown");
     try t.expectEqual(@as(usize, 18), mesh.vertices.items.len);
-    for (mesh.vertices.items) |v| {
-        try t.expect(v.normal[2] == 1);
+    for (mesh.vertices.items, 0..) |v, i| {
+        try t.expectEqual(@as(f32, if (i < 12) 2 else 1), v.normal[2]);
         for (v.normal[0..2]) |uv| try t.expect(uv >= 0 and uv <= 1);
     }
 }
