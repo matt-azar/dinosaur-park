@@ -10,7 +10,6 @@
   "owner": "Codex@dellpc-parity",
   "paths": [
     "src/game/vehicles/",
-    "src/game/staff/",
     "src/game/visitors/",
     "src/kernels/guests.zig",
     "src/kernels/guest_kernel.zig",
@@ -19,7 +18,6 @@
     "docs/engine-changes.md",
     "src/game/advisers/adviser_review.zig",
     "src/view.zig",
-    "src/ui/",
     "src/presentation/walk.zig",
     "src/presentation/survival.zig",
     "src/presentation/story_gun.zig",
@@ -42,7 +40,15 @@
     "src/presentation/rendering/gpu.zig",
     "src/web/gpu.zig",
     "tools/standalone/release.py",
-    "tools/standalone/test_release.py"
+    "tools/standalone/test_release.py",
+    "src/game/staff/dispatch.zig",
+    "src/game/staff/dispatch_ranger.zig",
+    "src/ui/clay.zig",
+    "src/ui/clay/",
+    "src/ui/palette.zig",
+    "src/ui/hud/",
+    "src/ui/management/",
+    "src/ui/office/"
   ],
   "risk": "architecture"
 }
