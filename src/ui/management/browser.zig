@@ -83,6 +83,13 @@ const frame = @import("menu_frame.zig");
 const teal = frame.teal;
 const madder = 0xa8432f;
 
+pub fn population(buffer: []u8, row: *const slots.Info) ![]const u8 {
+    return std.fmt.bufPrint(buffer, "{d} {s}, {d} {s}", .{
+        row.animals, if (row.animals == 1) "dinosaur" else "dinosaurs",
+        row.guests,  if (row.guests == 1) "guest" else "guests",
+    });
+}
+
 fn timestamp(buffer: []u8, seconds: i64) ![]const u8 {
     // Keep corrupt dates out of the calendar's year loop.
     if (seconds <= 0 or seconds > 253402300799) return "Date unavailable";
@@ -147,10 +154,9 @@ fn entry(c: hud.Canvas, b: *const Browser, row: *const slots.Info, i: usize, x: 
         try c.text(x + 8, y + 33, "Damaged save", 9, madder);
     } else {
         var stamp: [48]u8 = undefined;
-        const summary = try std.fmt.bufPrint(&buf, "{d} {s}, {d} {s}, {d} cells  -  {s}", .{
-            row.animals, if (row.animals == 1) "dinosaur" else "dinosaurs",
-            row.guests,  if (row.guests == 1) "guest" else "guests",
-            row.cells,   try timestamp(&stamp, row.saved_at),
+        var counts: [48]u8 = undefined;
+        const summary = try std.fmt.bufPrint(&buf, "{s}, {d} cells  -  {s}", .{
+            try population(&counts, row), row.cells, try timestamp(&stamp, row.saved_at),
         });
         try c.text(x + 8, y + 33, summary, @min(9, room / c.bodyWidth(summary, 1)), frame.dim);
     }

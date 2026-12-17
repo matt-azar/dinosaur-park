@@ -183,7 +183,7 @@ pub const State = struct {
             };
             const name = if (save.kind != .manual and save.current == 0) "unsaved park" else save.name();
             try about(c, x + width - 14, y + 9, try std.fmt.bufPrint(&buf, "{s}{s}", .{ prefix, name }));
-            try about(c, x + width - 14, y + 28, try std.fmt.bufPrint(&buf, "{d} dinosaurs, {d} guests", .{ save.animals, save.guests }));
+            try about(c, x + width - 14, y + 28, try @import("browser.zig").population(&buf, &save));
             y += stride;
         }
         try row(c, x, y, width, "New park", .{ .title = .new });
