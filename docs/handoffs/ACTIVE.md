@@ -10,4 +10,3 @@ Who is working on what, so two agents never edit the same files at once. Every a
 Line format: `- YYYY-MM-DD · name · item and area · files · handoff`
 
 ## Claimed
-- 2026-12-17 · Codex@dellpc · item-113 standalone-only dev · scripts/, shaders/, scenes/, assets/, native/, engine/, tools/, docs/, .github/, .gitignore, play, README.md, CLAUDE.md, AGENTS.md, DEVLOG.md, project.godot, export_presets.cfg · docs/handoffs/retirement.md
