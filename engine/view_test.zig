@@ -1,5 +1,6 @@
 //! CPU checks for the optional viewer. Input uses the portable adapter in unit.zig.
 test {
+    _ = @import("view.zig");
     _ = @import("weather.zig");
     _ = @import("slot_test.zig");
     _ = @import("viewer/islands.zig");
