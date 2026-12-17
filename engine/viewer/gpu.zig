@@ -1,6 +1,7 @@
 //! Persistent park geometry, instanced models, streamed overlays and HUD. The screen and the readback test share the same frame path.
 const std = @import("std");
 pub const sdl = @import("sdl");
+const platform = @import("platform.zig");
 pub const Camera = @import("types.zig").Camera;
 pub const Vertex = @import("types.zig").Vertex;
 
@@ -25,8 +26,8 @@ fn makePipeline(device: *Device, color: Format, depth: ?Format, shadows: bool, s
     const vs = sdl.SDL_CreateGPUShader(device, &.{
         .code = &sdl.park_vertex,
         .code_size = sdl.park_vertex.len,
-        .entrypoint = "main",
-        .format = sdl.SDL_GPU_SHADERFORMAT_SPIRV,
+        .entrypoint = platform.entrypoint,
+        .format = platform.shader_format,
         .stage = sdl.SDL_GPU_SHADERSTAGE_VERTEX,
         .num_samplers = 1,
         .num_uniform_buffers = 2,
@@ -37,8 +38,8 @@ fn makePipeline(device: *Device, color: Format, depth: ?Format, shadows: bool, s
         .code_size = fragment.len,
         .num_samplers = 1,
         .num_uniform_buffers = if (shadows) 2 else 1,
-        .entrypoint = "main",
-        .format = sdl.SDL_GPU_SHADERFORMAT_SPIRV,
+        .entrypoint = platform.entrypoint,
+        .format = platform.shader_format,
         .stage = sdl.SDL_GPU_SHADERSTAGE_FRAGMENT,
     }) orelse return failure("Fragment shader creation failed");
     defer sdl.SDL_ReleaseGPUShader(device, fs);
@@ -311,7 +312,7 @@ pub const Renderer = struct {
 
     /// Pass null to draw to a fixed-size RGBA texture with no window.
     pub fn init(window: ?*sdl.SDL_Window, width: u32, height: u32) !Renderer {
-        const device = sdl.SDL_CreateGPUDevice(sdl.SDL_GPU_SHADERFORMAT_SPIRV, false, "vulkan") orelse return failure("SDL Vulkan device creation failed");
+        const device = sdl.SDL_CreateGPUDevice(platform.shader_format, false, platform.driver) orelse return failure("SDL " ++ platform.driver ++ " device creation failed");
         errdefer sdl.SDL_DestroyGPUDevice(device);
         if (window != null and !sdl.SDL_ClaimWindowForGPUDevice(device, window)) return failure("Claiming window failed");
         errdefer if (window != null) sdl.SDL_ReleaseWindowFromGPUDevice(device, window);

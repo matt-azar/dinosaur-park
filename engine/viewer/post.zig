@@ -1,5 +1,6 @@
 //! Scale the resolved scene and apply optional effects before the HUD.
 const sdl = @import("sdl");
+const platform = @import("platform.zig");
 const failure = @import("gpu_buffer.zig").failure;
 const Device = sdl.SDL_GPUDevice;
 
@@ -12,16 +13,16 @@ pub const Post = struct {
         const vs = sdl.SDL_CreateGPUShader(device, &.{
             .code = &sdl.post_vertex,
             .code_size = sdl.post_vertex.len,
-            .entrypoint = "main",
-            .format = sdl.SDL_GPU_SHADERFORMAT_SPIRV,
+            .entrypoint = platform.entrypoint,
+            .format = platform.shader_format,
             .stage = sdl.SDL_GPU_SHADERSTAGE_VERTEX,
         }) orelse return failure("Post vertex shader creation failed");
         defer sdl.SDL_ReleaseGPUShader(device, vs);
         const fs = sdl.SDL_CreateGPUShader(device, &.{
             .code = &sdl.post_fragment,
             .code_size = sdl.post_fragment.len,
-            .entrypoint = "main",
-            .format = sdl.SDL_GPU_SHADERFORMAT_SPIRV,
+            .entrypoint = platform.entrypoint,
+            .format = platform.shader_format,
             .stage = sdl.SDL_GPU_SHADERSTAGE_FRAGMENT,
             .num_samplers = 1,
             .num_uniform_buffers = 1,

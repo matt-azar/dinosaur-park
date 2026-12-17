@@ -9,8 +9,15 @@ struct Placed {
     vec4 look;
     uvec4 info;
 };
-layout(std430, set = 0, binding = 0) readonly buffer Placements { Placed items[]; };
-layout(std430, set = 0, binding = 1) readonly buffer Poses { mat4 joints[]; };
+// SDL Metal uses one buffer namespace. Uniform buffers occupy 0 and 1.
+// Vulkan's descriptor sets separate uniform and storage bindings.
+#ifdef PARK_METAL
+#define STORAGE_BASE 2
+#else
+#define STORAGE_BASE 0
+#endif
+layout(std430, set = 0, binding = STORAGE_BASE) readonly buffer Placements { Placed items[]; };
+layout(std430, set = 0, binding = STORAGE_BASE + 1) readonly buffer Poses { mat4 joints[]; };
 layout(std140, set = 1, binding = 0) uniform Camera {
     mat4 mvp;
     vec4 eye_start;

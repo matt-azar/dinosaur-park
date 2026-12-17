@@ -2,6 +2,7 @@
 //! draw per surface. Only placement and joint matrices change every frame.
 const std = @import("std");
 const sdl = @import("sdl");
+const platform = @import("platform.zig");
 const buffer = @import("gpu_buffer.zig");
 const Buffer = buffer.Buffer;
 const failure = buffer.failure;
@@ -50,8 +51,8 @@ fn pipeline(device: *Device, color: Format, depth: Format, pass: Pass, samples: 
     const vs = sdl.SDL_CreateGPUShader(device, &.{
         .code = &sdl.model_vertex,
         .code_size = sdl.model_vertex.len,
-        .entrypoint = "main",
-        .format = sdl.SDL_GPU_SHADERFORMAT_SPIRV,
+        .entrypoint = platform.entrypoint,
+        .format = platform.shader_format,
         .stage = sdl.SDL_GPU_SHADERSTAGE_VERTEX,
         .num_storage_buffers = 2,
         .num_uniform_buffers = 2,
@@ -60,8 +61,8 @@ fn pipeline(device: *Device, color: Format, depth: Format, pass: Pass, samples: 
     const fs = sdl.SDL_CreateGPUShader(device, &.{
         .code = fragment.ptr,
         .code_size = fragment.len,
-        .entrypoint = "main",
-        .format = sdl.SDL_GPU_SHADERFORMAT_SPIRV,
+        .entrypoint = platform.entrypoint,
+        .format = platform.shader_format,
         .stage = sdl.SDL_GPU_SHADERSTAGE_FRAGMENT,
         .num_samplers = if (depth_only) 1 else 4,
         .num_uniform_buffers = if (depth_only) 1 else 3,

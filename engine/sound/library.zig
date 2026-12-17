@@ -30,6 +30,9 @@ const Info = extern struct {
     seekable: c_int = 0,
 };
 
+// The Windows and web targets have no std.DynLib loader in this Zig
+// version. Their prepared WAVs use the same PCM reader as the other builds.
+const can_load = builtin.link_libc and builtin.os.tag != .windows and !builtin.cpu.arch.isWasm();
 const Source = opaque {};
 const Sndfile = struct {
     lib: std.DynLib,
@@ -38,10 +41,9 @@ const Sndfile = struct {
     close: *const fn (*Source) callconv(.c) c_int,
 
     fn init() ?Sndfile {
-        if (!builtin.link_libc) return null;
+        if (!can_load) return null;
         const name = switch (builtin.os.tag) {
             .macos => "libsndfile.1.dylib",
-            .windows => "libsndfile-1.dll",
             else => "libsndfile.so.1",
         };
         var lib = std.DynLib.open(name) catch return null;
@@ -101,7 +103,9 @@ pub const Decoder = struct {
     }
 
     pub fn deinit(self: *Decoder) void {
-        if (self.snd) |*reader| reader.lib.close();
+        if (can_load) {
+            if (self.snd) |*reader| reader.lib.close();
+        }
         self.allocator.free(self.root);
         self.* = undefined;
     }
