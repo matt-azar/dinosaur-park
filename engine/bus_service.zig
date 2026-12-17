@@ -66,7 +66,7 @@ pub fn runner(s: *const Simulation, h: records.Handle) ?*Actor {
     return null;
 }
 
-fn groupSize(s: *const Simulation, ride: Trip) u16 {
+pub fn groupSize(s: *const Simulation, ride: Trip) u16 {
     return if (ride.commuter != null) 1 else if (s.visits.party(ride.party)) |p| p.size else 0;
 }
 

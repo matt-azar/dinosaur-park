@@ -9,6 +9,8 @@ const Manual = @import("ecology.zig").Manual;
 const hunting = @import("hunting.zig");
 const damage = @import("dino_damage.zig");
 const plants = @import("wild_plants.zig");
+const forage = @import("forage.zig");
+const stock_food = @import("stock_routine.zig");
 const an = park.animals;
 const sp = park.spatial;
 const SF = an.SF;
@@ -27,7 +29,7 @@ pub fn controllable(s: *const Sim, h: Handle) bool {
     return !d.has(sp.CARRIED | sp.DEAD | sp.GONE) and d.state != DS.DS_SLEEP and !p.herd.plans[h.index].wild.airborne;
 }
 
-fn stockRow(s: *const Sim, number: u32) ?usize {
+pub fn stockRow(s: *const Sim, number: u32) ?usize {
     if (s.population == null or number == 0) return null;
     const k = s.population.?.herd.kernel;
     for (k.s_live, 0..) |live, i| {
@@ -111,7 +113,20 @@ pub fn releaseStock(s: *Sim, n: u32) void {
     const b = &s.population.?.herd;
     const a = b.kernel.stockRow(i);
     if (!a.has(SF.SF_CONTROLLED)) return;
-    a.put(SF.SF_CONTROLLED, false);
+    if (swimming(a)) {
+        // The herd resumes on land. Otherwise its next off-map report
+        // would retire the animal before it could reach a bank.
+        const m = &park.world.get().map;
+        const here = m.cellOf(a.x, a.z);
+        const bank = m.nearestWalkable(here.x, here.z, m.n);
+        if (!m.inBounds(bank.x, bank.z)) return;
+        const pt = m.cellCenter(bank.x, bank.z);
+        a.x, a.y, a.z = .{ pt.x, pt.y, pt.z };
+        a.px, a.py, a.pz = .{ pt.x, pt.y, pt.z };
+        a.region = @floatFromInt(m.regionOf(bank.x, bank.z));
+    }
+    a.put(SF.SF_CONTROLLED | SF.SF_HEAD_DOWN, false);
+    a.speed = 0;
     b.kernel.giveUp(i, a);
     a.state = ST.ST_GRAZE;
     a.think = 0;
@@ -150,9 +165,13 @@ pub fn steer(s: *Sim, h: Handle, dx: f64, dz: f64, run: bool) !void {
     const p = &b.plans[h.index];
     const a = &p.wild.manual;
     direction(a, dx, dz, run);
-    const d = b.kernel.dinoRow(h.index);
     p.route.clear();
-    if (a.action != .none) return;
+}
+
+/// PlayedDinosaur renews the single steering point every fixed step, even
+/// when a scripted input is held longer than one point's travel time.
+fn walk(d: *an.Dino, p: *@import("dinos.zig").Plan, a: *const Manual) !void {
+    p.route.clear();
     d.state = DS.DS_IDLE;
     if (aim(an.Ground.now(), d.x, d.z, a.dx, a.dz)) |goal| {
         p.route.pts.push(goal);
@@ -170,12 +189,48 @@ pub fn steerStock(s: *Sim, n: u32, dx: f64, dz: f64, run: bool) !void {
     const manual = &b.stock.social[i].manual;
     direction(manual, dx, dz, run);
     k.giveUp(i, a);
-    if (manual.action != .none) return;
-    a.state = ST.ST_WATCH;
-    const g = an.Ground.now();
-    a.region = @floatFromInt(g.regionOf(a.x, a.z));
-    if (aim(g, a.x, a.z, manual.dx, manual.dz)) |goal| {
-        if (k.headFor(i, a, goal.x, goal.z, run) != 0) a.state = ST.ST_MOVE;
+    if (manual.action == .none) a.put(SF.SF_HEAD_DOWN, false);
+}
+
+pub fn swimming(a: *const an.Stock) bool {
+    const m = &park.world.get().map;
+    const at = m.cellOf(a.x, a.z);
+    return m.inBounds(at.x, at.z) and m.isWater(at.x, at.z) and !m.isBridge(at.x, at.z);
+}
+
+/// The land-only stock walker stands still for a played animal. Publish
+/// the player's actual displacement and stride after that pass, including
+/// the slower stroke and body height in water.
+pub fn moveStock(s: *Sim, dt: f64) void {
+    if (!s.isReserve()) return;
+    const b = &s.population.?.herd;
+    const k = b.kernel;
+    const m = &park.world.get().map;
+    for (k.s_live, 0..) |live, i| {
+        if (live == 0) continue;
+        const a = k.stockRow(i);
+        if (!a.has(SF.SF_CONTROLLED) or a.has(SF.SF_DEAD | SF.SF_GONE)) continue;
+        const input = &b.stock.social[i].manual;
+        if (input.action != .none) continue;
+        const kind = k.kinds[@intFromFloat(a.kind)];
+        const speed = if (input.run) kind.run else kind.walk;
+        const pace = if (swimming(a)) @min(speed, 2.0) else speed;
+        const canStep = @import("owner.zig").canStep;
+        const x = a.x;
+        const z = a.z;
+        const nx = x + input.dx * pace * dt;
+        const nz = z + input.dz * pace * dt;
+        if (nx != x and canStep(s, x, z, false, nx, z)) a.x = nx;
+        if (nz != z and canStep(s, a.x, z, false, a.x, nz)) a.z = nz;
+        const distance = an.hyp(a.x - x, a.z - z);
+        a.speed = distance / dt;
+        if (distance > 0) {
+            a.heading = std.math.atan2(input.dx, input.dz);
+            a.phase += distance / @as(f64, if (pace > 2) 0.9 else 0.55);
+        }
+        a.state = if (distance > 0) ST.ST_MOVE else ST.ST_WATCH;
+        a.region = @floatFromInt(an.Ground.now().regionOf(a.x, a.z));
+        a.y = if (swimming(a)) @max(m.heightAt(a.x, a.z), m.water_level - 0.4) else m.roadY(a.x, a.z);
     }
 }
 
@@ -246,9 +301,24 @@ pub fn feedStock(s: *Sim, n: u32) !bool {
     const g = an.Ground.now();
     const cx = g.cellOf(a.x);
     const cz = g.cellOf(a.z);
-    if (g.m.isWater(cx, cz) or b.kernel.grass().at(g, cx, cz) <= 0.001) return false;
+    if (swimming(a)) return false;
+    var state: u32 = ST.ST_GRAZE;
+    if (a.kind == sp.PIG) {
+        const yaw = if (s.scenario.id == .pig) s.scenario.input.yaw else a.heading;
+        if (forage.tree(a.x, a.z, yaw)) |cell| {
+            if (plants.forageLeft(s, cell) >= 0.199) {
+                a.hunger = @max(0, a.hunger - try forage.handful(s, cell));
+                state = ST.ST_FORAGE;
+            }
+        }
+        if (state == ST.ST_GRAZE) {
+            b.kernel.buildIndex();
+            if (stock_food.carrion(b, a, true) != null) state = ST.ST_SCAVENGE;
+        }
+    }
+    if (state == ST.ST_GRAZE and b.kernel.grass().at(g, cx, cz) <= 0.001) return false;
     action.* = .{ .action = .eat, .remaining = mouthful };
-    a.state = ST.ST_GRAZE;
+    a.state = @floatFromInt(state);
     return true;
 }
 
@@ -326,7 +396,7 @@ pub fn dinoTick(b: *Batch, i: usize, dt: f64) !void {
     const before = a.remaining;
     a.remaining = @max(0, before - dt);
     switch (a.action) {
-        .none => {},
+        .none => try walk(d, p, a),
         .drink => if (a.remaining <= 1e-8 and fresh(d.x, d.z)) {
             d.thirst = 0;
         },
@@ -354,8 +424,17 @@ fn stockTick(b: *Batch, i: usize, dt: f64) void {
     const k = b.kernel;
     const a = k.stockRow(i);
     const manual = &b.stock.social[i].manual;
+    // Avoid a second step from the native land-only steering pass.
+    a.speed = 0;
     const before = manual.remaining;
     manual.remaining = @max(0, before - dt);
+    const head: f64 = switch (manual.action) {
+        .none => 0,
+        .drink => 0.88 + 0.05 * @sin(manual.remaining * 14),
+        .eat => 0.82 + 0.13 * @sin(manual.remaining * 11),
+        .strike => std.math.clamp(0.78 * @sin((0.8 - manual.remaining) * 7), 0, 1),
+    };
+    a.head += std.math.clamp(head - a.head, -3 * dt, 3 * dt);
     switch (manual.action) {
         .none => {},
         .drink => if (manual.remaining <= 1e-8 and fresh(a.x, a.z)) {
@@ -363,7 +442,9 @@ fn stockTick(b: *Batch, i: usize, dt: f64) void {
         },
         .eat => {
             a.put(SF.SF_HEAD_DOWN, true);
-            if (k.eat(a, dt / k.tune.Game_DAY_LENGTH) >= 2) manual.remaining = 0;
+            if (a.state == ST.ST_SCAVENGE) {
+                if (stock_food.carrion(b, a, true)) |meal| stock_food.takeMeat(b, a, meal, dt) else manual.remaining = 0;
+            } else if (a.state == ST.ST_GRAZE and k.eat(a, dt / k.tune.Game_DAY_LENGTH) >= 2) manual.remaining = 0;
         },
         .strike => if (atImpact(before, manual.remaining)) contact(b, i, true, manual.*, a.x, a.z),
     }

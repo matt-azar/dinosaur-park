@@ -49,6 +49,7 @@ fn post(s: *Simulation, d: *const records.Duty) !void {
             switch (d.phase) {
                 .idle => if (d.seats != 0) return error.InvalidBoarding,
                 .boarding, .touring => if (d.seats == 0) return error.InvalidBoarding,
+                .returning => if (d.job.cell < 0) return error.InvalidBoarding,
                 else => return error.InvalidBoarding,
             }
         },

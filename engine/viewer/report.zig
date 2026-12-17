@@ -48,6 +48,7 @@ pub fn feedback(c: hud.Canvas, w: *Simulation) !void {
 pub const Choice = @import("finance.zig").Choice;
 pub const Ui = struct {
     books: ?u32 = null,
+    fence: @import("../visitor_fence.zig").Snapshot = .{},
 };
 pub const Action = union(enum) {
     price: struct { choice: Choice, raise: bool },

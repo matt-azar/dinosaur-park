@@ -72,7 +72,7 @@ pub fn employ(s: *Simulation, change: Staffing) !void {
     defer s.allocator.free(positions);
     for (s.ops.actors.items) |*old| {
         const d = &old.duty;
-        if (d.post.job == change.role and d.occupied() and !active(positions, d.key())) return error.PositionInUse;
+        if (d.post.job == change.role and (d.occupied() or @import("vehicle_manual.zig").aboard(s, d.person)) and !active(positions, d.key())) return error.PositionInUse;
     }
     s.ops.vacancies = vacancies;
     s.ops.built_for = null;
@@ -276,7 +276,7 @@ pub fn synchronize(s: *Simulation) !void {
         const d = &worker.duty;
         if (office.at(d.post.lot, d.post.slot)) |old| {
             d.seats = old.duty.seats;
-            if (old.duty.base != d.base and d.phase == .idle) parkAt(s, d, reg.get(d.person).?);
+            if (old.duty.base != d.base and d.phase == .idle and !@import("vehicle_manual.zig").active(s, d.person)) parkAt(s, d, reg.get(d.person).?);
         } else {
             office.stats.hired += 1;
             s.events.emit(.{ .kind = .hired, .tick = s.time.tick, .subject = d.person, .value = d.post.lot, .detail = @tagName(d.post.role) });

@@ -4,6 +4,10 @@ const std = @import("std");
 const park = @import("park");
 const rooms = @import("../rooms.zig");
 const interaction = @import("../interaction.zig");
+const prefs = @import("preferences.zig");
+const ride = @import("../owner_ride.zig");
+const motor = @import("../owner_motor.zig");
+const manual = @import("../vehicle_manual.zig");
 const owner = @import("../owner.zig");
 const Simulation = @import("../simulation.zig").Simulation;
 const Orbit = @import("camera.zig").Orbit;
@@ -57,6 +61,19 @@ pub const Controls = struct {
         orbit.* = .{ .extent = orbit.extent, .distance = 0, .target = eye, .yaw = yaw, .pitch = pitch, .vertical_fov = 70 };
         if (p.first) return;
         eye[1] -= if (p.swimming) @as(f32, 0.12) else 0.22;
+        var boom = ctrl.width;
+        if (p.vehicle) |h| if (s.population.?.registry.read(h)) |e| {
+            // Centre the chase camera on the body, even when seated to one side.
+            const body = @import("residents.zig").dutyPosition(e, s.time.alpha());
+            eye[0] = body[0];
+            eye[2] = body[2];
+            boom *= switch (e.role) {
+                .bus => @as(f32, 2.75),
+                .helicopter => 3.6,
+                .tour => 2.2,
+                else => 1.7,
+            };
+        };
         orbit.target = eye;
         orbit.pitch = std.math.clamp(pitch + 0.22, -1.32, 1.47);
         orbit.vertical_fov = 58;
@@ -67,7 +84,7 @@ pub const Controls = struct {
         const start = m.cellOf(eye[0], eye[2]);
         const inside = rooms.current(s);
         var d: f32 = 0.2;
-        while (d <= ctrl.width + 0.125) : (d += 0.125) {
+        while (d <= boom + 0.125) : (d += 0.125) {
             const at = geo.add(eye, geo.mul(ray, d));
             if (inside) |room| {
                 if (!room.contains(at[0], at[2], 0.24) or at[1] < room.origin[1] + 0.2 or at[1] > room.origin[1] + room.layout.height - 0.23) break;
@@ -80,7 +97,7 @@ pub const Controls = struct {
                 if (p.mode == .foot and (cell.x != start.x or cell.z != start.z) and m.isBuilt(cell.x, cell.z) and !m.isVisitorCell(cell.x, cell.z)) break;
             }
         }
-        orbit.distance = @min(d - 0.2, ctrl.width);
+        orbit.distance = @min(d - 0.2, boom);
         if (orbit.distance < 0.64) {
             orbit.target = geo.add(base, .{ 0, @floatCast(p.eye()), 0 });
             orbit.distance = 0;
@@ -159,7 +176,8 @@ pub fn interior(mesh: *geo.Mesh, models: ?*Library, w: *const Simulation, f: roo
 
 pub fn draw(mesh: *geo.Mesh, models: ?*Library, w: *const Simulation, orbit: Orbit) !void {
     const p = &w.owner;
-    if (p.active() and !p.first and orbit.distance >= 0.64) try figure(mesh, models, w, point(p.position(w.time.alpha())), @floatCast(p.yaw), p);
+    if (p.mode != .room and w.catalog != null and w.progress.mode == .park) try clues(mesh, models, w);
+    if (p.active() and !p.first and orbit.distance >= 0.64) try figure(mesh, models, w, point(p.position(w.time.alpha())), @floatCast(if (p.vehicle != null) p.driver_yaw else p.yaw), p);
 }
 
 pub fn hint(c: hud.Canvas) !void {
@@ -177,6 +195,7 @@ pub fn panel(c: hud.Canvas, w: *Simulation) !void {
     try c.plate(c.width - 174, 10, 164, 48);
     try c.button(c.width - 166, 18, 76, 32, if (p.first) "First" else "Third", .walk_view, p.first);
     try c.button(c.width - 86, 18, 68, 32, "Map", .walk, false);
+    if (p.vehicle != null) return vehiclePanel(c, w);
     if (rooms.current(w)) |_| {
         const e = w.buildings.get(p.lot).?;
         try c.plate(c.width * 0.5 - 155, 10, 310, 42);
@@ -204,5 +223,76 @@ pub fn panel(c: hud.Canvas, w: *Simulation) !void {
     try c.centered(x, c.height - 36, width, "WASD move   •   V view   •   F interact   •   Tab map   •   Hold Alt for pointer", 12, paper);
     if (p.first) {
         try c.box(c.width * 0.5 - 2, c.height * 0.5 - 2, 4, 4, 2, paper);
+    }
+}
+
+fn key(c: hud.Canvas, code: u32) []const u8 {
+    return prefs.keyName(c.ui.settings.physical(code));
+}
+
+fn vehiclePanel(c: hud.Canvas, w: *const Simulation) !void {
+    if (c.ui.panel != .none) return;
+    const p = &w.owner;
+    const h = p.vehicle.?;
+    const a = w.ops.find(h) orelse return;
+    const e = w.population.?.registry.read(h) orelse return;
+    const pilot = e.role == .helicopter;
+    const passenger = p.mode == .ride;
+    const stopped = manual.stopped(w);
+    const width = @min(590, c.width - 20);
+    const x = (c.width - width) * 0.5;
+    const y = c.height - 101;
+    const print = std.fmt.bufPrint;
+    var line: [280]u8 = undefined;
+    var altitude: [32]u8 = undefined;
+    var speed: [32]u8 = undefined;
+    var details: [90]u8 = undefined;
+    const m = &park.world.get().map;
+    const where = if (pilot)
+        try print(&details, "{s} above ground", .{prefs.length(&altitude, @max(0, e.y - @max(m.water_level, m.groundY(e.x, e.z))), c.ui.settings.height_unit)})
+    else if (ride.canRide(e.role)) try print(&details, "{d} aboard", .{a.duty.seats}) else if (a.duty.job.order != 0) try print(&details, "Job #{d}", .{a.duty.job.order}) else "On duty";
+    try c.plate(x, y, width, 91);
+    try c.centered(x + 7, y + 10, width - 14, try print(&line, "{s}   •   {s}/s   •   {s}", .{ ride.label(e.role), prefs.length(&speed, p.velocity, c.ui.settings.dist_unit), where }), 14, ink);
+    const job = manual.prompt(w, h, &line);
+    const note: []const u8 = if (passenger)
+        (if (pilot) "The pilot has control until the rescue is complete." else if (stopped) "The driver is waiting at the stop." else "Riding    •    Wait for a stop to get off.")
+    else if (pilot and w.time.tick - p.entered < motor.spool) "Starting the rotor …" else if (job.len != 0) job else if (pilot) if (motor.canLand(w, e)) "Ready to lift off" else "Land on open ground or a pad to step out" else if (stopped) "Stopped    •    The crew will take over when you leave." else "Come to a stop to get out.";
+    var remap: [320]u8 = undefined;
+    const prompt = if (note.len >= 3 and (note[0] == 'H' or note[0] == 'E') and note[1] == ' ' and note[2] == ' ')
+        try print(&remap, "{s}  {s}", .{ key(c, std.ascii.toLower(note[0])), note[3..] })
+    else
+        note;
+    try c.centered(x + 8, y + 33, width - 16, prompt, 13, ink);
+    try c.box(x + 6, y + 56, width - 12, 29, 6, ink);
+    const help = if (passenger) try print(&line, "{s} view    •    Mouse to look around    •    {s}", .{ key(c, 'v'), if (pilot) "Back to the controls after the call" else try print(&details, "{s} get out at a stop", .{key(c, 'f')}) }) else try print(&line, "{s}{s} {s}{s} steer    •    {s}    •    {s} view    •    {s} get out", .{ key(c, 'w'), key(c, 's'), key(c, 'a'), key(c, 'd'), if (pilot) try print(&details, "{s} rise    •    {s} descend", .{ key(c, ' '), key(c, 'c') }) else try print(&details, "{s} brake or reverse", .{key(c, 's')}), key(c, 'v'), key(c, 'f') });
+    try c.centered(x + 10, y + 64, width - 20, help, 12, paper);
+}
+
+// Both landmarks come from the same story state as the interaction prompt.
+// A lone man looking away from the gate and a curved, half-buried tooth.
+fn clues(mesh: *geo.Mesh, models: ?*Library, w: *const Simulation) !void {
+    const tale = @import("../story.zig");
+    const m = &park.world.get().map;
+    if (tale.stranger(w)) |pos| {
+        const at = point(.{ pos[0], m.groundY(pos[0], pos[1]), pos[1] });
+        const gate = tale.pos(m.gate[0]).?;
+        const near = w.owner.exposed() and std.math.hypot(w.owner.x - pos[0], w.owner.z - pos[1]) < 4;
+        const yaw: f32 = @floatCast(if (near) std.math.atan2(w.owner.x - pos[0], w.owner.z - pos[1]) else std.math.atan2(pos[0] - gate[0], pos[1] - gate[1]));
+        const shown = if (models) |lib| try lib.passenger(.{ .kind = .staff, .index = 0x108001, .generation = 1 }, .{ .type_id = 10, .look = .{ 0, 1 + 6 * 8, 0, 0 }, .scale = .{ 0.94, 1.02, 0.94 } }, at, yaw) else false;
+        if (!shown) try figure(mesh, null, w, at, yaw, &.{});
+    }
+    if (tale.tooth(w)) |pos| {
+        var at = point(.{ pos[0], m.groundY(pos[0], pos[1]) - 0.15, pos[1] });
+        const yaw = @as(f32, @floatFromInt(@mod(w.story.fang *% 7919, 628))) / 100;
+        var radius: f32 = 0.2;
+        for (0..5) |k| {
+            const i: f32 = @floatFromInt(k);
+            const lean = 0.35 + 0.16 * i;
+            const top = radius * if (k == 4) @as(f32, 0.05) else 0.78;
+            const end = geo.local(at, yaw, .{ 0, 0.3 * @cos(lean), 0.3 * @sin(lean) });
+            try mesh.tube(at, end, radius, top, 8, geo.tint(0xede6cc, 0.84 + 0.04 * i));
+            at = end;
+            radius = top;
+        }
     }
 }

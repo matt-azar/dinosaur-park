@@ -11,6 +11,7 @@ const events = @import("events.zig");
 const Handle = @import("entities.zig").Handle;
 const Point = decks.Point;
 const dt = clock.TICK;
+const rides = @import("owner_ride.zig");
 const pi = std.math.pi;
 pub const Mode = enum { map, foot, room, deck, ride, drive, fly, balloon };
 pub const Stance = enum { stand, crouch, prone };
@@ -36,10 +37,14 @@ pub const Action = union(enum) {
     move: Input,
     use,
     drive,
+    pilot,
+    take: Handle,
+    board: Handle,
     view,
     pub fn validate(action: Action) !void {
         switch (action) {
             .place => |p| if (!(@abs(p.x) <= 8192 and @abs(p.z) <= 8192 and @abs(p.yaw) <= 100000)) return error.InvalidOwnerPosition,
+            .take, .board => |h| if (h.kind != .vehicle or h.generation == 0) return error.NoVehicle,
             .move => |i| if (!i.valid()) return error.InvalidOwnerMotion,
             else => {},
         }
@@ -79,6 +84,7 @@ pub const State = struct {
     driver_yaw: f64 = 0,
     steering: f64 = 0,
     velocity: f64 = 0,
+    climb: f64 = 0,
     deck_dist: f64 = 0,
     entrance_x: f64 = 0,
     entrance_z: f64 = 0,
@@ -117,6 +123,7 @@ pub const State = struct {
         return p.mode == .foot and !p.dead;
     }
     pub fn eye(p: *const State) f64 {
+        if (p.vehicle != null) return 1.27;
         return if (p.swimming) 1.42 else switch (p.stance) {
             .stand => 1.65,
             .crouch => 1.05,
@@ -151,12 +158,22 @@ pub const State = struct {
             if (!room.contains(p.x, p.z, 0.10) or p.y != room.origin[1]) return error.InvalidOwnerPosition;
         }
         for ([_]f64{ p.bladder, p.health, p.energy, p.hunger, p.thirst }) |v| if (v < 0 or v > 1) return error.InvalidOwnerVitals;
-        for ([_]f64{ p.x, p.z, p.px, p.pz, p.entrance_x, p.entrance_z }) |v| if (v < 0 or v > edge) return error.InvalidOwnerPosition;
+        const extent: f64 = if (p.mode == .fly or p.mode == .ride) 123 else if (p.mode == .drive) 4 else 0;
+        for ([_]f64{ p.x, p.z, p.px, p.pz, p.entrance_x, p.entrance_z }) |v| if (v < -extent or v > edge + extent) return error.InvalidOwnerPosition;
+        if (@abs(p.climb) > 7.01) return error.InvalidOwnerPosition;
         if (@abs(p.y) > 1024 or @abs(p.py) > 1024 or p.jump < 0 or p.jump > 1 or @abs(p.falling) > 40 or @abs(p.speed) > 150 or @abs(p.velocity) > 150 or @abs(p.steering) > 10 or @abs(p.driver_yaw) > 100000 or p.deck_dist < 0 or p.deck_dist > 8192) return error.InvalidOwnerPosition;
         if ((p.mode == .room or p.mode == .deck or p.mode == .balloon) and s.buildings.get(p.lot) == null) return error.InvalidOwnerLot;
         if (p.mode == .drive or p.mode == .ride or p.mode == .fly) {
             const h = p.vehicle orelse return error.InvalidOwnerVehicle;
             if (h.kind != .vehicle or !s.population.?.registry.contains(h)) return error.InvalidOwnerVehicle;
+            const duty = (s.ops.find(h) orelse return error.InvalidOwnerVehicle).duty;
+            if (duty.post.lot != p.lot) return error.InvalidOwnerVehicle;
+            if (duty.post.role == .helicopter) {
+                if (p.mode != .fly and p.mode != .ride) return error.InvalidOwnerVehicle;
+            } else {
+                if (p.mode == .fly or (p.mode == .ride and !rides.canRide(duty.post.role))) return error.InvalidOwnerVehicle;
+                for ([_]f64{ p.x, p.z, p.px, p.pz }) |v| if (v < -4 or v > edge + 4) return error.InvalidOwnerPosition;
+            }
         } else if (p.vehicle != null) return error.InvalidOwnerVehicle;
         return p;
     }
@@ -200,6 +217,10 @@ pub fn place(s: *Simulation, x: f64, z: f64, yaw: f64) !void {
     p.mode = .foot;
     p.lot = 0;
     p.vehicle = null;
+    p.velocity = 0;
+    p.climb = 0;
+    p.steering = 0;
+    p.until_morning = 0;
     p.x = pos[0];
     p.y = pos[1];
     p.z = pos[2];
@@ -237,8 +258,14 @@ fn tilt(p: *State, x: f64, z: f64) void {
 
 fn canMove(s: *const Simulation, x: f64, z: f64) bool {
     const p = &s.owner;
+    return canStep(s, p.x, p.z, p.under_deck, x, z);
+}
+
+/// One axis at a time, so a diagonal cannot clip through a fence corner.
+pub fn canStep(s: *const Simulation, from_x: f64, from_z: f64, under_deck: bool, x: f64, z: f64) bool {
     const m = &park.world.get().map;
-    const a = m.cellOf(p.x, p.z);
+    const a = m.cellOf(from_x, from_z);
+    if (!m.inBounds(a.x, a.z)) return false;
     const b = m.cellOf(x, z);
     if (!m.inBounds(b.x, b.z)) return false;
     if (a.x == b.x and a.z == b.z) return true;
@@ -256,7 +283,7 @@ fn canMove(s: *const Simulation, x: f64, z: f64) bool {
     if (m.isBridge(a.x, a.z)) {
         const along = m.bridge[m.index(a.x, a.z)] & park.map.BRIDGE_ALONG_Z != 0;
         const side = if (along) a.x != b.x else a.z != b.z;
-        if (p.under_deck) return side or m.isRoad(b.x, b.z);
+        if (under_deck) return side or m.isRoad(b.x, b.z);
         if (side and !m.isBridge(b.x, b.z)) return false;
     }
     return true;
@@ -336,7 +363,7 @@ pub fn apply(s: *Simulation, act: Action, id: u64, event: *events.Event) !void {
     try act.validate();
     const p = &s.owner;
     if (s.catalog == null) return error.GeneratedParkRequired;
-    if (!p.active() and act != .place) return error.WalkModeRequired;
+    if (!p.active() and act != .place and act != .take and act != .board) return error.WalkModeRequired;
     event.kind = .owner;
     event.detail = @tagName(act);
     switch (act) {
@@ -347,13 +374,18 @@ pub fn apply(s: *Simulation, act: Action, id: u64, event: *events.Event) !void {
         .view => p.first = !p.first,
         .map => {
             if (p.dead) return error.RespawnFirst;
+            if (p.vehicle != null) try rides.leave(s);
             if (p.mode != .foot and p.mode != .deck) return error.ExitFirst;
             p.mode = .map;
             p.stop();
             p.lot = 0;
         },
         .move => |input| try steer(s, input),
-        .use, .drive => try @import("interaction.zig").apply(s, id, event),
+        .take => |h| try rides.enter(s, h, false, event),
+        .board => |h| try rides.enter(s, h, true, event),
+        .drive => try rides.use(s, true, event),
+        .pilot => try rides.pilot(s, event),
+        .use => if (p.vehicle != null) try rides.use(s, false, event) else try @import("interaction.zig").apply(s, id, event),
     }
 }
 
@@ -365,7 +397,7 @@ pub fn steer(s: *Simulation, i: Input) !void {
     p.yaw = @mod(i.yaw, 2 * pi);
     p.pitch = i.pitch;
     p.running = i.running and @import("survival.zig").canRun(s);
-    p.stance = if (p.swimming) .stand else i.stance;
+    p.stance = if (p.swimming or p.vehicle != null) .stand else i.stance;
     if (i.jump and p.mode == .foot and p.stance == .stand and !p.swimming and p.jump == 0) p.falling = 4.2;
 }
 
@@ -391,6 +423,11 @@ pub fn advance(s: *Simulation) !void {
         p.thirst = @min(1, p.thirst + dt / 480);
         p.energy = @max(0, p.energy - dt / 1050);
         p.bladder = @min(1, p.bladder + dt / 600);
+    }
+    if (p.vehicle != null) {
+        rides.advance(s);
+        p.input.ticks -|= 1;
+        return;
     }
     p.stood += 1;
     const i = p.input;

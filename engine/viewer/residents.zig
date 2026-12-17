@@ -857,7 +857,12 @@ pub fn addWithModels(mesh: *Mesh, sim: anytype, models: anytype) !void {
             const e = r.get(d.person) orelse continue;
             if (!e.visible) continue;
             const p = Pose{ .mesh = mesh, .base = dutyPosition(e, alpha), .yaw = dutyYaw(e, d) };
-            if (models != null and try models.?.vehicle(e, p.base, p.yaw)) continue;
+            if (models) |lib| {
+                if (try lib.vehicle(e, p.base, p.yaw)) {
+                    try @import("occupants.zig").draw(lib, sim, e, d, p.base, p.yaw);
+                    continue;
+                }
+            }
             try vehicle(p, e, d.seats);
         }
         return;

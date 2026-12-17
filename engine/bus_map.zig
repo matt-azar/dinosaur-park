@@ -538,6 +538,24 @@ pub const Network = struct {
         return null;
     }
 
+    /// Find the closest paved cell on this component, only on manual
+    /// hand-back. A disconnected road cannot substitute for this line.
+    pub fn reconnect(self: *const Network, start: i32, to: i32) ?i32 {
+        const m = &park.world.get().map;
+        if (start < 0 or to < 0 or m.isRoad(@mod(start, m.n), @divTrunc(start, m.n))) return null;
+        var best: ?i32 = null;
+        var minimum: i64 = std.math.maxInt(i64);
+        for (0..self.roads.links.len) |i| {
+            const id: i32 = @intCast(i);
+            if (!self.roads.area.linked(to, id)) continue;
+            const gap = squared(@intCast(m.n), start, id);
+            if (gap >= minimum) continue;
+            minimum = gap;
+            best = id;
+        }
+        return best;
+    }
+
     /// Both endpoints included. Caller frees the result with a.free(),
     /// including the empty slice on invalid or disconnected endpoints.
     pub fn route(self: *const Network, a: Allocator, from: i32, to: i32) ![]i32 {

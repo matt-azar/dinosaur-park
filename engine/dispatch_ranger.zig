@@ -119,12 +119,19 @@ pub fn targetCell(s: *Simulation, work: records.Assignment) ?i32 {
 // Stay with the sleeping animal until a safe return is possible.
 pub fn settle(s: *Simulation, a: *Actor) !bool {
     const d = &a.duty;
-    const h = d.job.subject.?;
+    if (!try sleep(s, d.job.subject.?, d.job.order, d.job.task == .settle)) return false;
+    d.until = s.time.tick + HZ;
+    return true;
+}
+
+/// All crews, including a ranger or pilot directed by the owner, share
+/// one charge and one sleep transition.
+pub fn sleep(s: *Simulation, h: Handle, order: u32, awake_only: bool) !bool {
     if (!ready(s, h)) return false;
     const b = &s.population.?.herd;
     const animal_row = b.kernel.dinoRow(h.index);
     if (animal_row.state == park.animals.DS.DS_SLEEP) {
-        if (d.job.task == .settle) return false;
+        if (awake_only) return false;
         // Jobs.TOP_UP while guarding a broken enclosure is free.
         if (b.plans[h.index].timer < 20) b.plans[h.index].timer = 60;
     } else {
@@ -133,9 +140,8 @@ pub fn settle(s: *Simulation, a: *Actor) !bool {
         if (!wildlife.sedate(s, h)) return false;
         try @import("dispatch.zig").charge(s, amount, false);
         s.ops.services.rangers.billed += 1;
-        s.events.emit(.{ .kind = .rescued, .tick = s.time.tick, .subject = h, .value = d.job.order, .detail = "asleep" });
+        s.events.emit(.{ .kind = .rescued, .tick = s.time.tick, .subject = h, .value = order, .detail = "asleep" });
     }
-    d.until = s.time.tick + HZ;
     return true;
 }
 

@@ -49,6 +49,12 @@ pub fn tree(x: f64, z: f64, yaw: f64) ?i32 {
     return picked;
 }
 
+/// A handful is the same size for a foraging pig and the owner.
+pub fn handful(s: *Sim, cell: i32) !f64 {
+    const got = try wildlife.takeForage(s, cell, 0.2);
+    return 0.07 * (got / 0.2) * @as(f64, if (@import("reserve.zig").season(s).wet) 1 else 0.5);
+}
+
 const Source = struct {
     slot: usize,
     stock: bool,
@@ -182,9 +188,7 @@ pub fn use(s: *Sim, event: *Event) !void {
             event.value = n;
         },
         .fruit => |cell| {
-            const meal = try wildlife.takeForage(s, cell, 0.2);
-            const season = @import("reserve.zig").season(s);
-            p.hunger = @max(0, p.hunger - 0.07 * (meal / 0.2) * @as(f64, if (season.wet) 1 else 0.5));
+            p.hunger = @max(0, p.hunger - try handful(s, cell));
             st.records.foraged +|= 1;
             event.value = cell;
         },

@@ -1,0 +1,248 @@
+//! The fence section and exhibit breakdown in Hud._fill_fence, including
+//! the two separate upgrade choices on a shared divider.
+const std = @import("std");
+const park = @import("park");
+const fences = @import("../visitor_fence.zig");
+const exhibits = @import("../exhibits.zig");
+const Sim = @import("../simulation.zig").Simulation;
+const hud = @import("hud.zig");
+const Body = @import("counsel.zig").Body;
+const chart = @import("guests_feedback.zig");
+const print = std.fmt.bufPrint;
+const Text = []const u8;
+const ink = 0x2b231d;
+const teal = 0x1e4a48;
+const rust = 0xa8432f;
+const dim = 0x63584a;
+const ochre = 0xa06417;
+pub const pick = fences.pick;
+
+pub const Action = union(enum) {
+    mend: u32,
+    upgrade: fences.Quote,
+};
+
+fn apply(ui: *hud.Ui, s: *Sim, a: Action) !void {
+    if (ui.inspected != null or ui.inspected_fence != switch (a) {
+        .mend => |id| id,
+        .upgrade => |q| q.edge,
+    }) return error.NoFence;
+    switch (a) {
+        .mend => |id| {
+            try s.submit(.{ .dispatch = .{ .task = .mend, .lot = id } });
+            ui.message("Fence repair added to the workshop list.");
+        },
+        .upgrade => |quote| {
+            try fences.upgrade(s, quote);
+            var buf: [96]u8 = undefined;
+            var dollars: [28]u8 = undefined;
+            ui.message(try print(&buf, "Upgraded to high-security fence for {s}.", .{hud.dollars(&dollars, @intCast(quote.cost), 150)}));
+        },
+    }
+    ui.park_control.fence = .{};
+}
+
+pub fn click(ui: *hud.Ui, s: *Sim, a: Action) !?hud.Action {
+    apply(ui, s, a) catch |err| switch (err) {
+        error.OutOfMemory => return err,
+        error.InsufficientFunds => ui.message("There isn't enough cash for this upgrade."),
+        error.NoFence, error.NoChange, error.QuoteChanged, error.NoExhibit => ui.message("The fence changed. Check the new price and sections."),
+        error.InvalidDispatch, error.AlreadyDispatched => ui.message("Repairs are already under way or complete."),
+        error.DispatchLimit => ui.message("The workshop list is full. Try again after a repair."),
+        error.DevelopmentRequired => ui.message("Develop high-security fencing in Engineering first."),
+        error.InvalidEditCount => ui.message("This line is too long. Upgrade a smaller part first."),
+        error.OccupiedByResident => ui.message("Wait for the animal or person in the gap to move clear."),
+        error.FenceOnBridge, error.BlockedGate, error.FenceAcrossPath, error.FenceThroughBuilding, error.InvalidEntranceFront => ui.message("Clear the obstruction in the gap before rebuilding."),
+        else => ui.message(@errorName(err)),
+    };
+    return null;
+}
+
+fn note(b: *Body, text: Text, color: u32) !void {
+    try b.paragraph(0, b.w, text, 10, 20, color);
+    b.y += 3;
+}
+
+fn button(b: *Body, label: Text, action: hud.Action, enabled: bool) !void {
+    if (b.visible(b.y, 30)) {
+        const c = b.c.?;
+        if (enabled) try c.button(b.x, b.y, b.w, 30, label, action, false) else {
+            try c.box(b.x, b.y, b.w, 30, 4, 0xe5d6b4);
+            try c.centered(b.x, b.y + 8, b.w, label, 10, dim);
+        }
+    }
+    b.y += 35;
+}
+
+fn status(b: *Body, s: *const Sim, id: u32, part: fences.Section) !void {
+    var buf: [120]u8 = undefined;
+    if (part.hp > 0) {
+        const fraction = part.hp / part.full;
+        try chart.bar(b, "Health", 79, fraction, try print(&buf, "{d:.0}%", .{100 * fraction}), chart.color(fraction));
+        try note(b, try print(&buf, "{d:.0} of {d:.0}   •   {s}", .{ part.hp, part.full, if (part.gate) @as(Text, if (part.open) "Gate open" else "Gate closed") else if (part.high) "High-security section" else "Ordinary section" }), dim);
+    } else try note(b, "Destroyed. This gap is open until the section is rebuilt.", rust);
+    if (part.hp == part.full) return;
+    if (part.hp > 0) try note(b, "Damaged. A mechanic can patch this section.", ochre);
+    const cost = s.catalog.?.data().settings.repair_cost;
+    const staffed = @import("../economy.zig").projected(s).filled.get(.maintenance) > 0;
+    const order = for (s.ops.orders.items) |*o| {
+        if (o.work.task == .mend and o.work.lot == id) break o;
+    } else null;
+    if (order) |o| {
+        try note(b, try print(&buf, "{s}    •    Parts ${d}", .{ if (o.worker != null) @as(Text, "Mechanic assigned") else "On the repair list", cost }), teal);
+    }
+    if (!staffed) {
+        try note(b, "Staff a Maintenance Workshop to repair fences.", dim);
+        try button(b, "View staff", .{ .key = 'j' }, true);
+    } else if (order == null) {
+        try button(b, try print(&buf, "Request a mechanic    ${d}", .{cost}), .{ .fence_control = .{ .mend = id } }, true);
+    }
+}
+
+fn total(b: *Body, v: fences.Survey) !void {
+    var buf: [145]u8 = undefined;
+    try note(b, try print(&buf, "{d}{s} section{s}   •   {d} high-security   •   {d} ordinary", .{ v.sections, if (v.partial) @as(Text, "+") else "", if (v.sections == 1) @as(Text, "") else "s", v.high, v.ordinary() }), dim);
+    if (v.damaged != 0 or v.destroyed != 0) try note(b, try print(&buf, "{d} damaged   •   {d} destroyed", .{ v.damaged, v.destroyed }), if (v.destroyed != 0) rust else ochre);
+}
+
+fn options(b: *Body, s: *const Sim, pic: *const fences.Snapshot, v: fences.Survey, region: i32) !void {
+    if (v.ordinary() == 0) return;
+    if (v.partial) return note(b, "Only the first 20,000 sections are shown. Upgrade a shorter run.", ochre);
+    var buf: [192]u8 = undefined;
+    const data = s.catalog.?.data();
+    if (s.research) |*r| {
+        if (r.required(data, "high_fence")) |project| {
+            try note(b, try print(&buf, "High-security fence requires the {s} project.", .{data.tech[project].name}), dim);
+            return button(b, "Open Engineering", .engineering, true);
+        }
+    }
+    const price = v.price(s);
+    const quote: fences.Quote = .{ .edge = pic.edge.?, .region = region, .stamp = pic.stamp, .cost = price };
+    var dollars: [28]u8 = undefined;
+    const amount = hud.dollars(&dollars, @intCast(price), 140);
+    const title = if (region == fences.one_section)
+        try print(&buf, "Upgrade this section    {s}", .{amount})
+    else
+        try print(&buf, "Upgrade {d} section{s}    {s}", .{ v.ordinary(), if (v.ordinary() == 1) @as(Text, "") else "s", amount });
+    const afford = s.economy.?.cash >= price;
+    if (region != fences.one_section) try note(b, try print(buf[96..], "High-security upgrade    ${d} per ordinary section", .{price / v.ordinary()}), ink);
+    try button(b, title, .{ .fence_control = .{ .upgrade = quote } }, afford);
+    if (!afford) try note(b, "There isn't enough cash for this upgrade.", rust);
+}
+
+const Herd = struct {
+    count: usize = 0,
+    names: [2]?u16 = @splat(null),
+    mixed: bool = false,
+    strong: bool = false,
+
+    fn census(s: *const Sim, r: i32) Herd {
+        var out: Herd = .{};
+        const data = s.catalog.?.data();
+        const herd = if (s.population) |*p| &p.herd else return out;
+        for (0..herd.slots) |i| {
+            if (herd.kernel.d_live[i] == 0) continue;
+            const d = herd.kernel.dinoRow(i);
+            if (d.has(park.spatial.DEAD | park.spatial.CARRIED | park.spatial.GONE) or exhibits.regionOf(herd, i) != r) continue;
+            out.count += 1;
+            const k = @import("../visitor_arrivals.zig").speciesIndex(data, herd.plans[i].growth) orelse continue;
+            out.strong = out.strong or data.species[k].security > 0;
+            if (out.names[0] == k or out.names[1] == k) continue;
+            if (out.names[0] == null) out.names[0] = k else if (out.names[1] == null) out.names[1] = k else out.mixed = true;
+        }
+        return out;
+    }
+
+    fn name(self: Herd, s: *const Sim, buf: []u8) !Text {
+        const species = s.catalog.?.data().species;
+        if (self.mixed) return "Mixed exhibit";
+        const first = self.names[0] orelse return if (self.count == 0) "Empty exhibit" else "Dinosaur exhibit";
+        if (self.names[1]) |second| return print(buf, "{s} and {s} exhibit", .{ species[first].name, species[second].name });
+        return print(buf, "{s} exhibit", .{species[first].name});
+    }
+};
+
+fn score(b: *Body, label: Text, value: f64) !void {
+    var buf: [12]u8 = undefined;
+    try chart.bar(b, label, 95, value, try print(&buf, "{d:.0}%", .{100 * value}), chart.color(value));
+}
+
+fn card(b: *Body, c: *const exhibits.Card) !void {
+    var buf: [140]u8 = undefined;
+    if (!c.on_display) {
+        try note(b, c.cause(), dim);
+        return score(b, "Welfare", c.welfare);
+    }
+    const delta: i32 = @intFromFloat(@round((c.draw() - 1) * 100));
+    const status_text = if (delta == 0) try print(&buf, "Exhibit rating   {d:.1} / 10", .{c.mark}) else try print(&buf, "{d:.1} / 10   •   {s}{d}% guest draw", .{ c.mark, if (delta > 0) @as(Text, "+") else "", delta });
+    try note(b, status_text, if (c.mark >= 8.8) teal else if (c.mark < 6) ochre else ink);
+    try score(b, "Welfare", c.welfare);
+    try score(b, "Visibility", c.visibility);
+    try score(b, "Show", c.showing);
+    try score(b, "Access", c.access);
+    if (!c.watched) try note(b, "Visibility is estimated from the paths until guests look in.", dim);
+    const weak = switch (c.weakest()) {
+        .welfare => c.welfare,
+        .visibility => c.visibility,
+        .showing => c.showing,
+        .access => c.access,
+    };
+    if (weak < 0.75) try note(b, c.cause(), ochre);
+}
+
+fn report(b: *Body, s: *const Sim, pic: *const fences.Snapshot, area: fences.Exhibit, residents: Herd) !void {
+    var buf: [280]u8 = undefined;
+    const name = try residents.name(s, &buf);
+    if (@import("font.zig").measure(name, 10, .sans) <= b.w - 15) try chart.heading(b, name) else {
+        b.y += 5;
+        try note(b, name, teal);
+    }
+    try note(b, try print(&buf, "{d} animal{s}    •    {d} tiles", .{ residents.count, if (residents.count == 1) @as(Text, "") else "s", area.tiles }), ink);
+    try total(b, area.survey);
+    if (residents.count != 0 and s.visits.exhibits.revision == s.input.graph_version) {
+        if (s.visits.exhibits.card(area.id)) |value| try card(b, value);
+    }
+    if (residents.strong and area.survey.ordinary() != 0) try note(b, "Animals in this exhibit can break ordinary fence. Upgrade it to high-security.", rust);
+    try options(b, s, pic, area.survey, area.id);
+}
+
+fn content(b: *Body, s: *const Sim, pic: *const fences.Snapshot, part: fences.Section, animals: [2]Herd) !void {
+    try status(b, s, pic.edge.?, part);
+    const first = pic.exhibits[0];
+    if (part.hp > 0) {
+        if (pic.exhibits[1] != null) try note(b, "This divider belongs to both exhibits. Shared upgrades are paid for once.", teal) else if (first != null) try note(b, "Part of an exhibit’s fence.", teal) else if (part.regions[0] < 0 or part.regions[1] < 0) try note(b, "Water or a building blocks one side. This section alone cannot enclose an exhibit.", dim) else if (part.regions[0] == part.regions[1]) try note(b, "Incomplete. Animals can walk around this fence. Close the gap to make an exhibit.", ochre) else try note(b, "Separates two open areas.", dim);
+    }
+    for (pic.exhibits, animals) |maybe, residents| if (maybe) |area| try report(b, s, pic, area, residents);
+    try chart.heading(b, "Connected fence line");
+    try total(b, pic.run);
+    if (first == null) try options(b, s, pic, pic.run, fences.whole_line);
+    if (!part.high and pic.run.ordinary() > 1 and (s.research == null or s.research.?.required(s.catalog.?.data(), "high_fence") == null)) {
+        try options(b, s, pic, .{ .sections = 1 }, fences.one_section);
+    }
+}
+
+pub fn draw(c: hud.Canvas, s: *Sim) !void {
+    const id = c.ui.inspected_fence orelse {
+        c.ui.panel = .none;
+        return;
+    };
+    const part = fences.section(s, id) orelse {
+        c.ui.inspected_fence = null;
+        c.ui.panel = .none;
+        return;
+    };
+    const pic = &c.ui.park_control.fence;
+    try pic.refresh(s, id);
+    var animals: [2]Herd = @splat(.{});
+    for (pic.exhibits, 0..) |maybe, i| if (maybe) |area| {
+        animals[i] = Herd.census(s, area.id);
+    };
+    const width = @min(360, c.width - 32);
+    const x = c.width - width - 10;
+    var measure = Body{ .w = width - 32 };
+    try content(&measure, s, pic, part, animals);
+    const h = @min(@max(168, c.height - 134), measure.y + 54);
+    try @import("guests.zig").frame(c, x, 64, width, h, if (part.high) "High-security fence" else "Fence");
+    var body = try Body.scroll(c, x + 8, 108, width - 16, h - 52, measure.y);
+    try content(&body, s, pic, part, animals);
+}

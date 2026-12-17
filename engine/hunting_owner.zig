@@ -36,6 +36,7 @@ pub const Traveler = struct {
     eye: f64 = 0,
     z: f64 = 0,
     swimming: bool = false,
+    stock: ?usize = null,
     fire: bool = false,
     seen: f64 = 1,
     breeze: Wind = .{ .x = 0, .z = 0, .strength = 0 },
@@ -72,8 +73,19 @@ pub fn prepare(s: *Sim) void {
     const t = &b.ecology.traveler;
     t.* = .{};
     const p = &s.owner;
-    if (!p.exposed() or p.spared_until > s.time.tick) return;
     const m = &park.world.get().map;
+    // On land, normal livestock selection applies. In water only the
+    // played stock can leave the land graph and be pursued by swimmers.
+    if (s.scenario.id == .pig) {
+        const control = @import("animal_control.zig");
+        const i = control.stockRow(s, s.scenario.stock) orelse return;
+        const a = b.kernel.stockRow(i);
+        if (!a.has(an.SF.SF_CONTROLLED) or a.has(an.SF.SF_DEAD | an.SF.SF_GONE) or !control.swimming(a)) return;
+        const cell = m.cellOf(a.x, a.z);
+        t.* = .{ .active = true, .cell = @intCast(m.index(cell.x, cell.z)), .swimming = true, .stock = i, .x = a.x, .z = a.z, .eye = a.y + 0.7 };
+        return;
+    }
+    if (!p.exposed() or p.spared_until > s.time.tick) return;
     const at = m.cellOf(p.x, p.z);
     if (!m.inBounds(at.x, at.z)) return;
     t.* = .{
@@ -223,7 +235,7 @@ pub fn contact(s: *Sim) void {
     const b = &s.population.?.herd;
     const t = &b.ecology.traveler;
     if (!t.active) return;
-    if (s.isReserve()) {
+    if (s.isReserve() and t.stock == null) {
         const l = &s.survival.life;
         if (t.hunter != 0) {
             l.hunter = t.hunter;
@@ -235,6 +247,19 @@ pub fn contact(s: *Sim) void {
         const d = b.kernel.dinoRow(i);
         const p = &b.plans[i];
         if ((!d.has(sp.CARNIVORE)) or t.gap(d) > 12 or !inReach(d, p, t) or !interested(d, p, t, b.kernel.env.dark)) continue;
+        if (t.stock) |row| {
+            const prey = b.kernel.stockRow(row);
+            if (prey.has(an.SF.SF_DEAD | an.SF.SF_GONE)) return;
+            if (p.wild.pursuit < 0) continue;
+            const target = hunting.Target{ .kind = .alive, .row = row, .cell = t.cell, .x = t.x, .z = t.z, .fleeing = false };
+            if (target.bite(b, d, p, clock.TICK)) {
+                b.ecology.kills += 1;
+                p.wild.kills +|= 1;
+                d.hunt_rest = 5;
+                return;
+            }
+            continue;
+        }
         @import("survival_health.zig").bite(s, i, p.attack * (0.4 + 0.6 * d.growth) * clock.TICK / 60);
         if (s.owner.dead) {
             d.hunger = @max(0, d.hunger - 0.25);

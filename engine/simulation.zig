@@ -167,6 +167,7 @@ pub const Simulation = struct {
         if (instance.research) |*state| {
             if (state.r.sponsored != null and instance.scenario.id != .apex) return error.InvalidSponsoredStudy;
         }
+        instance.events.log = try @import("park_log.zig").Log.restore(input.park_log, input.tick);
         try instance.gates.restore(alloc, input.gates);
         return instance;
     }
@@ -278,6 +279,7 @@ pub const Simulation = struct {
             try @import("construction.zig").tick(self);
             if (self.research != null) try @import("research.zig").advance(self);
             if (self.catalog != null) try operations.after(self);
+            if (self.owner.mode == .ride) try @import("owner_ride.zig").follow(self);
             try books.advance(self);
             if (self.catalog != null) {
                 try @import("marketing.zig").advance(self);
@@ -345,6 +347,10 @@ pub const Simulation = struct {
         defer scenario_out.deinit();
         try self.scenario.write(&scenario_out.writer);
         input.scenario = scenario_out.written();
+        var park_log_out = std.Io.Writer.Allocating.init(alloc);
+        defer park_log_out.deinit();
+        try self.events.log.write(&park_log_out.writer);
+        input.park_log = park_log_out.written();
         var gates = std.Io.Writer.Allocating.init(alloc);
         defer gates.deinit();
         try self.gates.write(&gates.writer);
@@ -414,6 +420,7 @@ pub const Simulation = struct {
         hash.update(snapshot.story);
         hash.update(snapshot.survival);
         hash.update(snapshot.scenario);
+        hash.update(snapshot.park_log);
         hash.update(snapshot.gates);
         hash.final(&output);
         return output;

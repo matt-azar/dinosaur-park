@@ -465,6 +465,7 @@ fn illness(s: *Simulation) void {
 
 pub fn advance(s: *Simulation) !void {
     if (s.catalog == null or s.population == null) return;
+    @import("animal_control.zig").moveStock(s, clock.TICK);
     @import("wild_plants.zig").tend(s);
     try @import("stock_birth.zig").advance(s);
     try @import("breeding.zig").advance(s);
@@ -963,4 +964,87 @@ test "survival nearby carnivores notice an exposed owner and leave a treatable w
     const hp = s.owner.health;
     for (0..30) |_| try s.step();
     try t.expectEqual(hp, s.owner.health);
+}
+
+test "wildlife played pig swims after reload and an island Deinosuchus can follow" {
+    const scene = @import("scenario.zig");
+    const Capture = @import("format.zig").Capture;
+    var data = try @import("catalog.zig").Catalog.defaults(t.allocator);
+    defer data.deinit();
+    defer park.world.shutdown();
+    const island = try scene.start(t.allocator, &data, .pig, false);
+    defer t.allocator.free(island.bytes);
+    const mid = blk: {
+        var s = try Simulation.init(try Capture.parse(island.bytes), t.allocator);
+        defer s.deinit();
+        try s.submit(.{ .scenario = .begin });
+        try s.step();
+        // Like the shipping mission check, put the player in a lake just
+        // outside ambush range. Leave all 32 hunters at their start sites.
+        const m = &park.world.get().map;
+        const pt = m.cellCenter(40, 32);
+        const pig = stockAt(&s, s.scenario.stock).?;
+        pig.x, pig.y, pig.z = .{ pt.x, pt.y, pt.z };
+        pig.hunger = 0.45;
+        try t.expect(control.swimming(pig) and !m.isSea(40, 32));
+        try t.expect(!try feedStock(&s, s.scenario.stock));
+        try s.submit(.{ .scenario = .{ .input = .{ .yaw = std.math.pi / 2.0, .forward = 1, .running = true, .ticks = 6 } } });
+        for (0..4) |_| try s.step();
+        try t.expect(pig.x > pt.x and pig.speed <= 2.001 and control.swimming(pig));
+        break :blk try s.checkpoint(t.allocator);
+    };
+    defer t.allocator.free(mid);
+    var s = try Simulation.init(try Capture.parse(mid), t.allocator);
+    defer s.deinit();
+    const b = &s.population.?.herd;
+    const pig = stockAt(&s, s.scenario.stock).?;
+    var pursued = false;
+    for (0..125) |_| {
+        try s.step();
+        if (s.scenario.status == .lost) break;
+        for (b.kernel.d_live, 0..) |live, i| {
+            if (live == 0 or b.plans[i].wild.kind != .deinosuchus or b.plans[i].wild.pursuit < 0) continue;
+            const d = b.kernel.dinoRow(i);
+            if (d.state == DS.DS_SWIM and an.hyp(d.x - pig.x, d.z - pig.z) < 8) pursued = true;
+        }
+    }
+    try t.expect(pursued and control.swimming(pig) and pig.health < 1);
+    try t.expectEqual(.lost, s.scenario.status);
+}
+
+test "wildlife played pig takes seasonal fruit then eats goat carrion instead of grass" {
+    const start = try testIsland();
+    defer t.allocator.free(start);
+    defer park.world.shutdown();
+    var s = try testOpen(start);
+    defer s.deinit();
+    const b = &s.population.?.herd;
+    const m = &park.world.get().map;
+    const n = try @import("stock_birth.zig").grown(b, sp.PIG, 64, 9);
+    _ = try @import("stock_birth.zig").grown(b, sp.GOAT, 64, 7);
+    const pig = stockAt(&s, n).?;
+    const old = pig.*;
+    const cell = for (0..m.flags.len) |j| {
+        const c: i32 = @intCast(j);
+        if (forageLeft(&s, c) < 0.2) continue;
+        const pt = m.cellCenter(@rem(c, m.n), @divTrunc(c, m.n));
+        pig.x, pig.y, pig.z = .{ pt.x, pt.y, pt.z };
+        break c;
+    } else return error.MissingFruit;
+    pig.hunger = 0.7;
+    try t.expect(try feedStock(&s, n));
+    try t.expectEqual(an.ST.ST_FORAGE, pig.state);
+    try t.expectApproxEqAbs(@as(f64, 0.8), forageLeft(&s, cell), 1e-7);
+    try t.expect(pig.hunger < 0.69);
+    releaseStock(&s, n);
+    pig.* = old;
+    pig.hunger = 0.65;
+    const goat = b.kernel.stockRow(1);
+    goat.x, goat.z = .{ pig.x, pig.z + 1 };
+    @import("hunting.zig").perish(b, 1, goat, false);
+    const meat = b.stock.extra[1].meat_kg;
+    try t.expect(try feedStock(&s, n));
+    try t.expectEqual(an.ST.ST_SCAVENGE, pig.state);
+    for (0..clock.HZ) |_| try s.step();
+    try t.expect(b.stock.extra[1].meat_kg < meat and pig.hunger < 0.65);
 }

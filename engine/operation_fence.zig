@@ -39,13 +39,13 @@ pub const Cache = struct {
     }
 };
 
-const Planes = struct {
+pub const Planes = struct {
     n: usize,
     len: usize,
     hp: []const u8,
     kinds: []const u8,
 
-    fn read(bytes: []const u8) Planes {
+    pub fn read(bytes: []const u8) Planes {
         // world.load has checked the dimensions and both planes.
         var r = std.Io.Reader.fixed(bytes);
         const h = r.takeStruct(Header, .little) catch unreachable;
@@ -53,7 +53,7 @@ const Planes = struct {
         const hp = bytes[h.fenceOffset()..][0 .. len * 8];
         return .{ .n = h.n, .len = len, .hp = hp, .kinds = bytes[h.fenceOffset() + hp.len ..][0 .. len * 2] };
     }
-    fn health(self: Planes, i: usize) f32 {
+    pub fn health(self: Planes, i: usize) f32 {
         return @bitCast(std.mem.readInt(u32, self.hp[4 * i ..][0..4], .little));
     }
 };

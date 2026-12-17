@@ -8,6 +8,7 @@ const walk = @import("staff_walk.zig");
 const motor = @import("vehicle_motion.zig");
 const clock = @import("clock.zig");
 const g = park.guests;
+const manual = @import("vehicle_manual.zig");
 const Simulation = sim.Simulation;
 const Actor = records.Actor;
 
@@ -24,7 +25,7 @@ pub fn drive(s: *Simulation, a: *Actor) motor.Outcome {
         walk.halt(e);
         return .waiting;
     }
-    const status = d.motor.advance(&park.world.get().map, reg, d.person, a.path.cells.items, d.post.role, clock.TICK);
+    const status = d.motor.advancePath(&park.world.get().map, reg, d.person, a.path.cells.items, d.post.role, clock.TICK, d.phase == .returning);
     const dx = e.x - x;
     const dz = e.z - z;
     const distance = @sqrt(dx * dx + dz * dz);
@@ -45,6 +46,11 @@ pub fn drive(s: *Simulation, a: *Actor) motor.Outcome {
 pub fn place(s: *Simulation, p: *Party, point: park.map.Point, vehicle: ?records.Handle) void {
     for (p.people()) |m| {
         const e = s.population.?.registry.get(m.handle).?;
+        // Owner actions can be saved between ticks. Keep the affected
+        // registry rows coherent without resetting other guests' velocities.
+        if (vehicle orelse e.vehicle) |carrier| {
+            if (manual.active(s, carrier)) walk.place(e, point);
+        }
         e.vehicle = vehicle;
         const r = m.row(&s.visitors);
         r[g.SX] = point.x;
@@ -69,6 +75,10 @@ pub fn aboard(s: *Simulation, p: *const Party, h: records.Handle) bool {
 pub fn canBoard(s: *Simulation, lot: u32, n: u8) bool {
     const controller = s.ops.at(lot, 0) orelse return false;
     const d = &controller.duty;
+    if (manual.active(s, d.person)) {
+        // Only the owner's explicit boarding action opens this queue.
+        return d.post.role == .tour and d.phase == .boarding and d.seats + n <= 6;
+    }
     if (@import("staff_shifts.zig").reliefDue(s, controller)) return false;
     return d.post.role == .tour and d.base >= 0 and (d.phase == .idle or d.phase == .boarding) and d.seats + n <= 6;
 }
@@ -113,7 +123,7 @@ fn settle(s: *Simulation, p: *Party, complete: bool) !void {
     }
 }
 
-fn endTour(s: *Simulation, a: *Actor, complete: bool) !void {
+pub fn endTour(s: *Simulation, a: *Actor, complete: bool) !void {
     const d = &a.duty;
     const m = &park.world.get().map;
     for (s.visits.parties.items) |*p| {
@@ -139,12 +149,21 @@ fn endTour(s: *Simulation, a: *Actor, complete: bool) !void {
     s.events.emit(.{ .kind = .tour_ended, .tick = s.time.tick, .subject = d.person, .value = d.seats, .detail = if (complete) "station" else "interrupted" });
     a.stop();
     d.phase = .idle;
+    d.job = .{};
     d.seats = 0;
-    @import("staff_roster.zig").parkAt(s, d, s.population.?.registry.get(d.person).?);
+    if (!manual.active(s, d.person)) @import("staff_roster.zig").parkAt(s, d, s.population.?.registry.get(d.person).?);
 }
 
 pub fn tour(s: *Simulation, a: *Actor) !void {
     const d = &a.duty;
+    if (d.phase == .returning) {
+        if (d.version != s.input.graph_version) return rejoin(s, a);
+        return switch (drive(s, a)) {
+            .moving, .waiting => followTour(s, d.person),
+            .blocked => parkAtStation(s, a),
+            .arrived => joinLoop(s, a),
+        };
+    }
     d.version = s.input.graph_version;
     if (d.phase == .idle) return;
     const station = s.ops.station(d.post.lot) orelse return endTour(s, a, false);
@@ -161,12 +180,83 @@ pub fn tour(s: *Simulation, a: *Actor) !void {
     }
     if (!sameTrip(a, route)) return endTour(s, a, false);
     switch (drive(s, a)) {
-        .moving, .waiting => {
-            for (s.visits.parties.items) |*p| {
-                if (p.phase == .riding and aboard(s, p, d.person)) carry(s, p, d.person);
-            }
-        },
+        .moving, .waiting => followTour(s, d.person),
         .arrived => try endTour(s, a, true),
         .blocked => try endTour(s, a, false),
     }
+}
+
+pub fn followTour(s: *Simulation, h: records.Handle) void {
+    for (s.visits.parties.items) |*p| {
+        if (p.phase == .riding and aboard(s, p, h)) carry(s, p, h);
+    }
+}
+
+/// Keep admission order, prices, receipts and household seat limits common
+/// with automatic service. Opening this gate lasts for one command.
+pub fn takeQueue(s: *Simulation, a: *Actor) !void {
+    const d = &a.duty;
+    if (d.seats != 0) return error.VehicleOccupied;
+    const station = s.buildings.index(d.post.lot) orelse return error.NoSuchBuilding;
+    d.phase = .boarding;
+    defer d.phase = if (d.seats == 0) .idle else .touring;
+    const prepare = @import("visitor_decisions.zig").prepare;
+    try prepare(s);
+    while (s.visits.loads.items[station].first) |i| {
+        const p = &s.visits.parties.items[i];
+        if (p.goal.service != .tour or d.seats + p.size > 6) break;
+        try @import("visitor_service.zig").serve(s, p, i);
+        if (p.phase == .queuing) break;
+        if (d.seats == 6) break;
+        try prepare(s);
+    }
+    if (d.seats == 0) return error.NoPassengers;
+    s.events.emit(.{ .kind = .tour_started, .tick = s.time.tick, .subject = d.person, .value = d.seats });
+}
+
+fn parkAtStation(s: *Simulation, a: *Actor) !void {
+    const d = &a.duty;
+    if (d.seats != 0) try endTour(s, a, false);
+    a.stop();
+    d.phase = .idle;
+    d.job = .{};
+    @import("staff_roster.zig").parkAt(s, d, s.population.?.registry.get(d.person).?);
+}
+
+fn joinLoop(s: *Simulation, a: *Actor) !void {
+    const d = &a.duty;
+    const station = s.ops.station(d.post.lot) orelse return parkAtStation(s, a);
+    if (d.seats == 0) return parkAtStation(s, a);
+    const route = station.route;
+    const index = std.mem.findScalar(i32, route, d.job.cell) orelse return parkAtStation(s, a);
+    const cells = &a.path.cells;
+    try cells.ensureTotalCapacity(s.allocator, route.len);
+    a.stop();
+    cells.appendSliceAssumeCapacity(route[1..]);
+    cells.appendAssumeCapacity(route[0]);
+    d.phase = .touring;
+    d.motor.index = @intCast(index);
+    d.job = .{};
+}
+
+pub fn rejoin(s: *Simulation, a: *Actor) !void {
+    const d = &a.duty;
+    const e = s.population.?.registry.read(d.person).?;
+    const station = s.ops.station(d.post.lot) orelse return parkAtStation(s, a);
+    a.stop();
+    d.version = s.input.graph_version;
+    d.job = .{ .cell = station.access };
+    var best = std.math.inf(f64);
+    const m = &park.world.get().map;
+    const candidates: []const i32 = if (d.seats == 0) &.{station.access} else station.route;
+    for (candidates) |id| {
+        const p = motor.trackPoint(m, id) orelse continue;
+        const gap = (p.x - e.x) * (p.x - e.x) + (p.z - e.z) * (p.z - e.z);
+        if (gap >= best) continue;
+        best = gap;
+        d.job.cell = id;
+    }
+    if (best <= m.cellSize() * m.cellSize() * 2.25) return joinLoop(s, a);
+    if (!try @import("vehicle_route.zig").reconnect(s, a, d.job.cell)) return parkAtStation(s, a);
+    d.phase = .returning;
 }

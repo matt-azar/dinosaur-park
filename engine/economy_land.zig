@@ -17,14 +17,20 @@ const rock_step = 20;
 const gate_rate = [_]u64{ 400, 1200 };
 const high_ratio = 3;
 
+pub fn upgradeCost(rate: u64) u64 {
+    return (high_ratio - 1) * rate;
+}
+
 fn fenceCost(before_hp: []const f32, before_kind: []const u8, after_hp: []const f32, after_kind: []const u8, rate: u64, patches: *u64) u64 {
     var total: u64 = 0;
     for (before_hp, before_kind, after_hp, after_kind) |old, from, new, to| {
         if (new <= 0) continue;
-        if (old <= 0) {
+        if (old != 0 and from == 0 and to == 1) {
+            // FencePart.upgrade counts a destroyed ordinary section as
+            // already paid for. The upgraded fence closes the gap now.
+            total += upgradeCost(rate);
+        } else if (old <= 0) {
             total += if (to == 0) rate else high_ratio * rate;
-        } else if (from == 0 and to == 1) {
-            total += (high_ratio - 1) * rate;
         } else if (old < new and from == to) {
             patches.* += 1;
         }

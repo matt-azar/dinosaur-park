@@ -201,7 +201,7 @@ pub fn advance(s: *Sim) !void {
     if (s.owner.active() and !s.owner.dead) {
         health.tick(s);
         if (s.owner.exposed()) hunting.contact(s);
-    }
+    } else if (s.scenario.id == .pig) hunting.contact(s);
 }
 
 pub fn inspect(s: *const Sim, out: *std.Io.Writer) !void {

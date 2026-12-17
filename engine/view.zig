@@ -83,6 +83,11 @@ const Options = struct {
             i += 1;
         }
         while (i < args.len) {
+            if (opts.mode == .shot and std.mem.eql(u8, args[i], "--hud")) {
+                opts.shot.hud = true;
+                i += 1;
+                continue;
+            }
             if (std.mem.eql(u8, args[i], "--mute")) {
                 opts.mute = true;
                 i += 1;
@@ -367,7 +372,10 @@ const Scene = struct {
         self.session.* = try startSession(init, request, self.profile, &identity, &skipped);
         errdefer self.session.deinit();
         try park.jobs.start(init.io, opts.threads);
-        if (request == .fresh and request.fresh.staffed) try self.staffIsland();
+        if (request == .fresh and request.fresh.staffed) {
+            try self.staffIsland();
+            self.world.events.log.clear();
+        }
         if (opts.mode == .shot or opts.mode == .ui_test) for (0..opts.shot.ticks) |_| try self.world.step();
         const m = &park.world.get().map;
         self.orbit = Orbit.home(self.world, @floatCast(m.cellSize() * @as(f64, @floatFromInt(m.n))));
@@ -524,9 +532,8 @@ const Scene = struct {
         const stream = &self.world.events;
         if (stream.dropped != 0) std.debug.print("Viewer missed {d} events\n", .{stream.dropped});
         while (stream.pop()) |event| {
-            self.ui.record(event);
             self.audio.event(event);
-            if (event.kind == .owner and event.subject != null) {
+            if (event.kind == .owner and event.subject != null and (event.subject.?.kind != .vehicle or std.mem.eql(u8, event.detail, "crew_talk"))) {
                 if (self.audio.talk(self.world, event.subject.?, self.world.owner.spoken)) |line| self.ui.message(line) else self.ui.message(if (event.subject.?.kind == .staff) "Encouraged • working 30% faster for two minutes" else "The party is happy to have met you.");
             }
             if (event.kind == .rejected) {
@@ -542,6 +549,8 @@ const Scene = struct {
             } else if (self.editor.active) self.editor.feedback = .{ .rejected = event.detail };
         }
         stream.clear();
+        self.ui.unread = stream.log.unread;
+        @import("viewer/advice.zig").notify(&self.ui, self.world);
     }
 
     fn draw(self: *Scene, actors: bool) !void {
@@ -896,6 +905,14 @@ const Scene = struct {
             self.ui.message(switch (err) {
                 error.FindOpenGround, error.InvalidOwnerPosition => "Choose open ground closer to shore.",
                 error.MoveCloser => "Move closer to a person, door or vehicle.",
+                error.NoCall, error.NoWaitingCall => "The pilot has no calls waiting.",
+                error.PilotBusy => "Wait for the pilot to finish the call.",
+                error.LandFirst => "Land on a clear patch or helipad and come to a stop.",
+                error.WaitForStop => "Wait for the bus or jeep to stop before boarding.",
+                error.StopFirst => "Come to a stop before getting out.",
+                error.NoVehicle => "Stand beside a vehicle to take the controls.",
+                error.VehicleUnavailable => "Wait for a vehicle to return to its post.",
+                error.NoWorkHere => "Move closer to the job or stop first.",
                 error.ExitFirst => "Step outside or leave the vehicle first.",
                 error.RespawnFirst => "Recover before returning to the map.",
                 else => @errorName(err),
@@ -924,7 +941,7 @@ const Scene = struct {
                     }
                 }
             },
-            .place => {
+            .place, .take, .board => {
                 self.overviewMode();
                 self.walk = .{ .from = self.orbit };
                 w.owner.first = self.ui.settings.first;
@@ -997,9 +1014,14 @@ const Scene = struct {
             sdl.SDLK_V => return self.activate(.walk_view),
             sdl.SDLK_F => _ = self.issueOwner(.use),
             sdl.SDLK_E => _ = self.issueOwner(.drive),
-            sdl.SDLK_SPACE => self.walk.jumping = true,
+            sdl.SDLK_H => if (p.mode == .fly) {
+                _ = self.issueOwner(.pilot);
+            },
+            sdl.SDLK_SPACE => if (p.vehicle == null) {
+                self.walk.jumping = true;
+            },
             sdl.SDLK_CAPSLOCK => self.walk.run = !self.walk.run,
-            sdl.SDLK_C => if (!p.swimming) {
+            sdl.SDLK_C => if (!p.swimming and p.vehicle == null) {
                 self.walk.stance = switch (self.walk.stance) {
                     .stand => .crouch,
                     .crouch => .prone,
@@ -1324,7 +1346,10 @@ const Scene = struct {
                 if (toggle and a == .advice) self.speakCard(.dave);
                 if (toggle and a == .advice and w.advisers.unseen(.dave) > 0) try w.submit(.{ .adviser = .{ .seen = .dave } });
                 if (a == .journal and toggle and w.progress.mode == .park) try w.submit(.{ .story = .read });
-                if (a == .notices or (a == .journal and w.progress.mode != .park)) ui.unread = 0;
+                if (toggle and (a == .notices or (a == .journal and w.progress.mode != .park)) and w.events.log.unread != 0) {
+                    w.submit(.read_notices) catch |err| ui.message(@errorName(err));
+                    ui.unread = w.events.log.unread;
+                }
             },
             .animals => {
                 if (self.editor.active or self.inspector != null or self.roster != null or self.finances != null) self.overviewMode();
@@ -1375,6 +1400,11 @@ const Scene = struct {
                 }
                 self.editor.feedback = .ready;
             },
+            .fence_control => |request| if (try @import("viewer/inspection.zig").fenceClick(ui, w, request)) |next| return self.activate(next),
+            .notice_action => |request| if (@import("viewer/advice.zig").click(ui, w, request)) |next| return self.activate(next),
+            .take_vehicle => |h| {
+                _ = self.issueOwner(.{ .take = h });
+            },
             .staff => |request| if (self.roster) |*panel| panel.click(ui, w, request) catch |err| ui.message(@errorName(err)),
             .park_control => |request| {
                 const next = @import("viewer/report.zig").click(ui, w, request) catch |err| {
@@ -1420,7 +1450,7 @@ const Scene = struct {
             },
             .move, .remove => {
                 if (ui.panel == .inspection) {
-                    const b = w.buildings.get(ui.inspected.?) orelse return true;
+                    const b = w.buildings.get(ui.inspected orelse return true) orelse return true;
                     self.overviewMode();
                     self.toggleEditor(true);
                     const data = w.catalog.?.data();
@@ -1639,7 +1669,10 @@ const Scene = struct {
         }
         if (code == sdl.SDLK_ESCAPE and self.finances == null and self.inspector == null and self.roster == null and self.tools == null) {
             if (ui.measuring) {
-                ui.measuring = false;
+                if (ui.from != null) {
+                    ui.from = null;
+                    ui.to = null;
+                } else ui.measuring = false;
                 return true;
             }
             if (self.editor.active or ui.panel != .none or self.orbit.follow != null or ui.range.tracking != null or ui.range.shelf != .inspect) self.dismiss() else return self.activate(.menu);
@@ -1757,6 +1790,7 @@ const Scene = struct {
             if (cell.x < 0 or cell.z < 0 or cell.x >= m.n or cell.z >= m.n) return;
             if (w.buildings.at(catalog.data(), @intCast(cell.x), @intCast(cell.z))) |id| {
                 self.ui.inspected = id;
+                self.ui.inspected_fence = null;
                 self.ui.panel = .inspection;
                 return;
             }
@@ -1792,6 +1826,13 @@ const Scene = struct {
             if (self.inspector == null) if (chosen) |h| {
                 self.ui.scroll = 0;
                 self.roster = staff.Panel.inspect(&self.orbit, w, h) catch return;
+                return;
+            };
+            if (self.inspector == null) if (@import("viewer/inspection.zig").pickFence(w, pos[0], pos[2])) |edge| {
+                self.ui.inspected = null;
+                self.ui.inspected_fence = edge;
+                self.ui.panel = .inspection;
+                self.ui.scroll = 0;
             };
         }
     }
@@ -1850,8 +1891,7 @@ const Scene = struct {
             return true;
         }
         if (ui.measuring) {
-            if (button == sdl.SDL_BUTTON_RIGHT) return self.activate(.ruler);
-            if (button == sdl.SDL_BUTTON_LEFT) {
+            if (button == sdl.SDL_BUTTON_RIGHT or button == sdl.SDL_BUTTON_LEFT) {
                 if (ui.from == null or ui.to != null) {
                     ui.from = pos;
                     ui.to = null;
@@ -2043,7 +2083,7 @@ const Scene = struct {
             try owner.steer(self.world, .{
                 .forward = if (free) 0 else -dz,
                 .side = if (free) 0 else dx,
-                .lift = signed(self.held(sdl.SDLK_SPACE), ctrl),
+                .lift = if (free) 0 else signed(self.held(sdl.SDLK_SPACE), ctrl or self.held(sdl.SDLK_C)),
                 .yaw = p.yaw,
                 .pitch = p.pitch,
                 .running = self.walk.run != ctrl,
@@ -2447,7 +2487,7 @@ const Scene = struct {
     /// distinguish the residents' pixels from changes to the HUD or viewpoint.
     fn photograph(self: *Scene, a: Allocator, io: std.Io, shot: Shot, start_ns: u64) !void {
         shot.apply(&self.orbit);
-        self.overlay = false;
+        self.overlay = shot.hud;
         const before = try self.world.digest(a);
         const pixels = try a.alloc(u8, @as(usize, self.width) * self.height * 4);
         defer a.free(pixels);
@@ -2904,7 +2944,7 @@ const Scene = struct {
             .{ .action = .block, .name = "park" },                            .{ .action = .report, .name = "report" },                   .{ .action = .close },                           .{ .action = .jump },                                      .{ .action = .{ .category = .operations }, .name = "build" },
             .{ .action = .{ .select = .{ .kind = .building, .index = 1 } } }, .{ .action = .dinosaurs, .name = "herd" },                  .{ .action = .hatch, .name = "hatch" },          .{ .action = .{ .category = .terrain }, .name = "land" },  .{ .action = .close },
             .{ .action = .advice, .name = "advice" },                         .{ .action = .close },                                      .{ .action = .journal },                         .{ .action = .close },                                     .{ .action = .feedback, .name = "feedback" },
-            .{ .action = .{ .key = 'g' }, .name = "visitors" },               .{ .action = .close },                                      .{ .action = .{ .key = 'j' }, .name = "staff" }, .{ .action = .close },                                     .{ .action = .{ .key = 'f' }, .name = "finance" },
+            .{ .action = .{ .key = 'g' }, .name = "visitors" },               .{ .action = .close },                                      .{ .action = .{ .key = 'j' }, .name = "staff" }, .{ .action = .{ .key = 'j' } },                            .{ .action = .{ .key = 'f' }, .name = "finance" },
             .{ .action = .{ .account = .ledger }, .name = "ledger" },         .{ .action = .{ .account = .history }, .name = "history" }, .{ .action = .close },                           .{ .action = .menu, .name = "pause" },                     .{ .action = .{ .page = .controls }, .name = "keys" },
             .{ .action = .{ .rebind = 0 } },                                  .{ .action = .reset },                                      .{ .action = .{ .page = .settings } },           .{ .action = .{ .page = .graphics }, .name = "graphics" }, .{ .action = .{ .quality = 0 } },
             .{ .action = .stats },                                            .{ .action = .{ .render_scale = 3 } },                      .{ .action = .{ .msaa = 1 } },                   .{ .action = .glow },                                      .{ .action = .{ .model_detail = 1 } },
@@ -3243,7 +3283,7 @@ pub fn main(init: std.process.Init) u8 {
     run(init) catch |err| {
         std.debug.print("park-view: {s}\n", .{@errorName(err)});
         if (err == error.InvalidArguments)
-            std.debug.print("park-view [--title | --title-test | --challenge-test] or [--benchmark | --ui-test | --shot | --check | --edit-test | --build-test | --finance-test | --visitors-test | --staff-test | --window-test] FILE|--continue [--save-on-exit] [--threads N] [--save NEW_FILE] [--models PACK|none] [--quality low|medium|high|ultra]\n  --shot requires --output NEW.png [--camera X,Y,Z,DIST,YAW,PITCH] [--ticks N] [--size WxH] [--frames N]\n", .{});
+            std.debug.print("park-view [--title | --title-test | --challenge-test] or [--benchmark | --ui-test | --shot | --check | --edit-test | --build-test | --finance-test | --visitors-test | --staff-test | --window-test] FILE|--continue [--save-on-exit] [--threads N] [--save NEW_FILE] [--models PACK|none] [--quality low|medium|high|ultra]\n  --shot requires --output NEW.png [--hud] [--camera X,Y,Z,DIST,YAW,PITCH] [--ticks N] [--size WxH] [--frames N]\n", .{});
         if (err == error.VideoFailed or err == error.WindowFailed) std.debug.print("{s}\n", .{sdl.SDL_GetError()});
         return 1;
     };

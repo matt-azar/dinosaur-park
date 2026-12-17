@@ -64,33 +64,49 @@ pub fn follow(self: *Herd, i: usize, a: *an.Stock) !bool {
         try self.go(i, a, adult.x, adult.z, gap > 5, ST.ST_FOLLOW);
 }
 
-fn scavenge(self: *Herd, i: usize, a: *an.Stock, dt: f64) !bool {
-    const b = self.batch;
+const Batch = @import("dinos.zig").DinoBatch;
+const Target = @import("hunting.zig").Target;
+
+/// Carcass.nearest. Pigs eat goat and dinosaur carrion, never other pigs.
+/// They leave the latter's larger meals alone while dinosaurs are nearby.
+pub fn carrion(b: *Batch, a: *const an.Stock, player: bool) ?Target {
     const k = b.kernel;
     const g = an.Ground.now();
-    var near = k.index.near(a.x, a.z, 16);
-    var best: f64 = 16;
-    var found: ?usize = null;
+    const region = g.regionOf(a.x, a.z);
+    var best: f64 = if (player) 2 else k.tune.Stock_SENSE;
+    var near = k.index.near(a.x, a.z, best + 8);
+    var found: ?Target = null;
     while (near.next()) |entry| {
-        if (entry.kind() != sp.GOAT or entry.flags & sp.DEAD == 0) continue;
-        const goat = k.stockRow(entry.row());
-        if (goat.region != a.region or b.stock.extra[entry.row()].meat_kg <= 0.05) continue;
-        const gap = an.hyp(goat.x - a.x, goat.z - a.z);
-        if (gap < best) {
-            best = gap;
-            found = entry.row();
-        }
+        if (entry.flags & sp.DEAD == 0 or entry.kind() == sp.PIG) continue;
+        const stock = entry.kind() == sp.GOAT;
+        const target = @import("hunting.zig").lookup(b, entry.row(), stock, region) orelse continue;
+        if (target.living()) continue;
+        const gap = an.hyp(target.x - a.x, target.z - a.z);
+        const edge = if (player and !stock) @max(0, gap - k.dinoRow(target.row).girth) else gap;
+        if (edge >= best) continue;
+        if (!stock and k.countNear(target.x, target.z, 10, 1 << sp.DINO, 0, sp.DEAD | sp.CARRIED) != 0) continue;
+        if (player and !g.clear(a.x, a.z, target.x, target.z)) continue;
+        best = edge;
+        found = target;
     }
-    const row = found orelse return false;
-    const goat = k.stockRow(row);
-    if (best > 2 or !g.clear(a.x, a.z, goat.x, goat.z)) return self.go(i, a, goat.x, goat.z, false, ST.ST_SCAVENGE);
-    k.giveUp(i, a);
-    a.put(SF.SF_HEAD_DOWN, true);
-    a.state = ST.ST_SCAVENGE;
-    const meat = &b.stock.extra[row].meat_kg;
-    const kg = @min(meat.*, @min(a.hunger, dt / k.tune.Game_DAY_LENGTH / k.tune.Stock_MEAL_DAYS) * 8);
+    return found;
+}
+
+pub fn takeMeat(b: *Batch, a: *an.Stock, target: Target, dt: f64) void {
+    const meat = if (target.kind == .dinosaur) &b.plans[target.row].meat_kg else &b.stock.extra[target.row].meat_kg;
+    const kg = @min(meat.*, @min(a.hunger, dt / b.kernel.tune.Game_DAY_LENGTH / b.kernel.tune.Stock_MEAL_DAYS) * 8);
     meat.* -= kg;
     a.hunger = @max(0, a.hunger - kg / 8);
+}
+
+fn scavenge(self: *Herd, i: usize, a: *an.Stock, dt: f64) !bool {
+    const target = carrion(self.batch, a, false) orelse return false;
+    if (an.hyp(target.x - a.x, target.z - a.z) > 2 or !an.Ground.now().clear(a.x, a.z, target.x, target.z))
+        return self.go(i, a, target.x, target.z, false, ST.ST_SCAVENGE);
+    self.batch.kernel.giveUp(i, a);
+    a.put(SF.SF_HEAD_DOWN, true);
+    a.state = ST.ST_SCAVENGE;
+    takeMeat(self.batch, a, target, dt);
     return true;
 }
 

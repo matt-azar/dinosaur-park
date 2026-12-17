@@ -144,7 +144,7 @@ pub fn dock(c: Canvas, info: hud.Info, world: ?*const Simulation) !void {
         } else 0;
         if (count > 0) {
             try c.box(w + 7, top - 3, 18, 18, 9, rust);
-            try c.centered(w + 7, top + 1, 18, try print(&buf, "{d}", .{count}), 10, paper);
+            try c.centered(w + 7, top + 1, 18, if (count > 99) "99+" else try print(&buf, "{d}", .{count}), 10, paper);
         }
     }
     if (info.editing == null and ui.panel == .none and info.following == null) {
@@ -186,20 +186,4 @@ pub fn navigation(c: Canvas, w: *Simulation, orbit: Orbit, editing: bool) !void 
         try c.button(left + 7, top - 31, size * 0.5 - 1, 30, if (c.ui.large_map) "Smaller" else "Larger", .map_size, false);
         try c.button(left + 10 + size * 0.5, top - 31, size * 0.5 - 2, 30, "Home", .home, false);
     }
-}
-
-pub fn measure(c: Canvas) !void {
-    const x = (c.width - 446) * 0.5;
-    const y = c.height - 108;
-    try c.plate(x, y, 446, 45);
-    const a = c.ui.from orelse return c.centered(x, y + 16, 446, "Click the start point. Right-click to put the ruler away.", 12, teal);
-    const b = c.ui.to orelse c.ui.hover_point orelse return;
-    const dx = b[0] - a[0];
-    const dz = b[2] - a[2];
-    const bearing = @mod(std.math.radiansToDegrees(std.math.atan2(-dx, dz)), 360);
-    var buf: [110]u8 = undefined;
-    const prefs = @import("preferences.zig");
-    var distance: [32]u8 = undefined;
-    var height: [32]u8 = undefined;
-    try c.centered(x, y + 16, 446, try print(&buf, "{s}   •   Bearing {d:.0}°   •   Height change {s}", .{ prefs.length(&distance, std.math.hypot(dx, dz), c.ui.settings.dist_unit), bearing, prefs.length(&height, b[1] - a[1], c.ui.settings.height_unit) }), 13, teal);
 }

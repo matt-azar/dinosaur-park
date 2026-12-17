@@ -46,7 +46,7 @@ pub const actions = [_]Action{
     .{ .title = "Path", .key = 'p' },
     .{ .title = "Road or rotate placement", .key = 'r' },
     .{ .title = "Fence or interact", .key = 'f' },
-    .{ .title = "High fence", .key = 'h' },
+    .{ .title = "High fence or call pilot", .key = 'h' },
     .{ .title = "Tour track", .key = 'k' },
     .{ .title = "Trees", .key = 't' },
     .{ .title = "Rocks", .key = 'g' },

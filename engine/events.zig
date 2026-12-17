@@ -9,6 +9,7 @@ pub const Kind = enum {
     rejected,
     marker,
     transaction,
+    notices_read,
     price_changed,
     feeder_changed,
     borrowed,
@@ -139,6 +140,7 @@ pub const Event = struct {
 pub const capacity = 256;
 
 pub const Stream = struct {
+    log: @import("park_log.zig").Log = .{},
     rows: [capacity]Event = undefined,
     head: usize = 0,
     len: usize = 0,
@@ -147,6 +149,7 @@ pub const Stream = struct {
     /// Preserve emission order, including multiple events at the same tick.
     /// When the host falls behind, keep the latest events and count losses.
     pub fn emit(self: *Stream, event: Event) void {
+        self.log.record(event);
         if (self.len == capacity) {
             _ = self.pop();
             self.dropped +|= 1;

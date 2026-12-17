@@ -139,7 +139,7 @@ pub fn lookup(batch: *Batch, row: usize, stock: bool, region: i32) ?Target {
     var fleeing = false;
     if (stock) {
         const a = k.stockAt(@intCast(row)) orelse return null;
-        if (a.has(SF.SF_CONTROLLED) or @import("wild_flight.zig").aloft(batch, row)) return null;
+        if (a.has(SF.SF_GONE) or @import("wild_flight.zig").aloft(batch, row)) return null;
         kind = if (a.has(SF.SF_DEAD)) .livestock else .alive;
         if (kind == .livestock and batch.stock.extra[row].meat_kg <= gone) return null;
         x = a.x;
@@ -320,6 +320,8 @@ pub const Herd = struct {
         const k = self.batch.kernel;
         const a = k.stockRow(id);
         if (flags & RF.RF_OFF_MAP != 0) {
+            // The land herd cannot navigate water. A played pig can swim.
+            if (a.has(SF.SF_CONTROLLED) and @import("animal_control.zig").swimming(a)) return;
             // Retire it on the next index rebuild. No meat off the map.
             @import("reserve_records.zig").death(self.batch, .other);
             perish(self.batch, id, a, false);

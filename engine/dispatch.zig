@@ -20,6 +20,7 @@ const wildlife = @import("wildlife.zig");
 const air = @import("dispatch_air.zig");
 const medical = @import("dispatch_medical.zig");
 const security = @import("staff_security.zig");
+const manual = @import("vehicle_manual.zig");
 const HZ = @import("clock.zig").HZ;
 
 pub fn team(task: records.Task) ?Role {
@@ -53,9 +54,10 @@ fn patient(s: *Simulation, o: *const Order) ?*@import("visitor_records.zig").Par
 }
 
 fn target(s: *Simulation, o: *const Order) ?i32 {
-    if (o.work.task == .rescue and o.worker != null) {
+    if ((o.work.task == .rescue or o.work.task == .medical) and o.worker != null) {
         const d = &s.ops.find(o.worker.?).?.duty;
-        if (d.phase == .delivering) return d.job.cell;
+        // A party aboard the owner's flight may be crossing the sea edge.
+        if (d.phase == .delivering or d.seats != 0) return d.job.cell;
     }
     if (ranger.animal(o.work.task) or o.work.task == .collect) return ranger.targetCell(s, o.work);
     if (o.work.task == .mend and !@import("operation_fence.zig").needed(s, o.work.lot)) return null;
@@ -100,6 +102,7 @@ fn send(s: *Simulation, o: *Order) !void {
     var best: f64 = if (o.work.task == .medical) 180 else if (o.work.task == .security) 240 else std.math.inf(f64);
     for (s.ops.actors.items) |*a| {
         const d = &a.duty;
+        if (manual.active(s, d.person)) continue;
         if (d.post.role != role or d.phase != .idle or d.base < 0 or d.until > s.time.tick or shifts.reliefDue(s, a)) continue;
         if (role == .ranger and (!ranger.reachable(d.base, tile) or (o.work.task == .collect and !ranger.reachable(d.base, o.work.cell)))) continue;
         const e = s.population.?.registry.get(d.person).?;
@@ -153,7 +156,7 @@ fn returnHome(s: *Simulation, a: *Actor) !void {
     @import("staff_roster.zig").parkAt(s, d, e);
 }
 
-fn conclude(s: *Simulation, id: u32, success: bool) !void {
+pub fn conclude(s: *Simulation, id: u32, success: bool) !void {
     try concludeAs(s, id, success, null);
 }
 
@@ -235,9 +238,16 @@ fn concludeAs(s: *Simulation, id: u32, success: bool, guard: ?records.Handle) !v
         _ = s.ops.orders.orderedRemove(i);
         if (h) |worker| {
             const a = s.ops.find(worker).?;
-            if (success) a.duty.finished +|= 1;
+            if (success and (guard == null or guard.?.eql(worker))) a.duty.finished +|= 1;
             a.duty.seats = 0;
-            if (a.duty.post.role == .medic and success and a.duty.phase == .returning) idle(s, a) else try returnHome(s, a);
+            if (manual.active(s, worker)) {
+                // The owner keeps the wheel wherever the job finished.
+                a.duty.phase = .idle;
+                a.duty.job = .{};
+                a.duty.until = 0;
+                a.flight = .{};
+                s.population.?.registry.get(worker).?.target = null;
+            } else if (a.duty.post.role == .medic and success and a.duty.phase == .returning) idle(s, a) else try returnHome(s, a);
         }
         return;
     }
@@ -278,13 +288,7 @@ fn transportPatient(s: *Simulation, a: *Actor) !void {
     const case = s.ops.cases.get(o.id).?;
     if (medical.critical(s, o) and !case.visit.on_foot) {
         if (try path(s, a, d.base)) {
-            const p = patient(s, o).?;
-            d.phase = .returning;
-            d.seats = p.size;
-            people.mode(s, p, park.guests.S_RIDE, 0, true);
-            travel.carry(s, p, d.person);
-            s.events.emit(.{ .kind = .boarded, .tick = s.time.tick, .subject = d.person, .value = p.size, .detail = "medic" });
-            return;
+            return boardPatient(s, a, o);
         }
         case.visit.on_foot = true;
     }
@@ -545,6 +549,7 @@ fn rangers(s: *Simulation) !void {
     const office = &s.ops;
     for (office.actors.items) |*a| {
         const d = &a.duty;
+        if (manual.active(s, d.person) or (d.post.role == .helicopter and manual.aboard(s, d.person))) continue;
         if (d.phase != .idle or d.base < 0 or d.until > s.time.tick or shifts.reliefDue(s, a)) continue;
         if (d.post.role == .security) {
             const job = security.ward(s, d) orelse continue;
@@ -612,4 +617,186 @@ pub fn update(s: *Simulation) !void {
         i += 1;
     }
     if (now % HZ == 0) try rangers(s);
+}
+
+/// The crew resumes unfinished work where the owner left them. A missing
+/// route has the same outcome here as an interruption during automatic work.
+pub fn rejoin(s: *Simulation, a: *Actor) !void {
+    const d = &a.duty;
+    d.until = 0;
+    const o = s.ops.request(d.job.order) orelse return returnHome(s, a);
+    if (d.post.role == .helicopter) {
+        if (d.seats != 0) {
+            air.divert(s, a, s.population.?.registry.get(d.person).?);
+            return;
+        }
+        if (d.phase == .delivering) {
+            if (wildlife.homeCell(s, d.job.subject.?)) |home| {
+                d.job.cell = home;
+                a.flight = .{ .stage = .rising, .landing = .home, .goal = home };
+                return;
+            }
+            try conclude(s, o.id, false);
+            return returnHome(s, a);
+        }
+        air.begin(s, a, o, o.work.cell);
+        assign(s, o, a, o.work.cell);
+        return;
+    }
+    if (d.phase == .delivering) {
+        if (wildlife.homeCell(s, d.job.subject.?)) |home| {
+            d.job.cell = home;
+            if (try path(s, a, home)) return;
+        }
+        try conclude(s, o.id, false);
+        return returnHome(s, a);
+    }
+    if (d.seats != 0) {
+        if (!try path(s, a, d.base)) {
+            try interrupted(s, a);
+            try returnHome(s, a);
+        }
+        return;
+    }
+    if (target(s, o)) |tile| {
+        if (try path(s, a, tile)) {
+            o.helped = false;
+            d.phase = .outbound;
+            d.job.cell = tile;
+            return;
+        }
+    }
+    if (d.phase == .working) o.helped = false;
+    if (s.ops.cases.get(o.id)) |case| case.visit.on_foot = false;
+    o.worker = null;
+    try returnHome(s, a);
+}
+
+fn boardPatient(s: *Simulation, a: *Actor, o: *const Order) void {
+    const d = &a.duty;
+    const p = s.visits.party(o.party).?;
+    d.phase = .returning;
+    d.seats = p.size;
+    people.mode(s, p, park.guests.S_RIDE, 0, true);
+    travel.carry(s, p, d.person);
+    s.events.emit(.{ .kind = .boarded, .tick = s.time.tick, .subject = d.person, .value = p.size, .detail = "medic" });
+}
+
+/// Owner jobs can be done on the spot with no route from a garage. Reuse
+/// a reservation when one exists, otherwise issue a numbered work record
+/// here. Both paths pass through the same accounting as automatic crews.
+fn manualOrder(s: *Simulation, work: records.Assignment) !*Order {
+    const office = &s.ops;
+    for (office.orders.items) |*o| {
+        if (o.work.task == work.task and o.work.lot == work.lot and std.meta.eql(o.work.subject, work.subject)) return o;
+    }
+    if (work.task == .security or work.task == .medical or work.cell < 0) return error.InvalidDispatch;
+    if (office.orders.items.len >= records.max_orders or office.stats.next_order == std.math.maxInt(u32)) return error.DispatchLimit;
+    const id = office.stats.next_order;
+    try office.orders.append(s.allocator, .{
+        .id = id,
+        .work = work,
+        .opened = s.time.tick,
+        .deadline = s.time.tick + economy.dayTicks(s.catalog.?.data()),
+    });
+    office.stats.next_order += 1;
+    const o = &office.orders.items[office.orders.items.len - 1];
+    o.work.order = id;
+    return o;
+}
+
+pub fn finishHere(s: *Simulation, a: *Actor, work: records.Assignment) !void {
+    const o = try manualOrder(s, work);
+    const own = if (o.worker) |h| h.eql(a.duty.person) else false;
+    if (work.task == .settle and !try ranger.sleep(s, work.subject.?, o.id, true))
+        return conclude(s, o.id, false);
+    try concludeAs(s, o.id, true, a.duty.person);
+    if (!own) a.duty.finished +|= 1;
+}
+
+// Take over a call from another crew without duplicating a patient, a
+// charge, or a waiting order. Unfinished work returns to the dispatcher.
+fn claim(s: *Simulation, a: *Actor, o: *Order) !void {
+    const d = &a.duty;
+    if (d.seats != 0 or d.phase == .delivering) return error.VehicleOccupied;
+    if (o.worker) |h| {
+        if (!h.eql(d.person)) {
+            const old = s.ops.find(h) orelse return error.InvalidDispatch;
+            if (old.duty.seats != 0 or old.duty.phase == .delivering) return error.VehicleOccupied;
+            try returnHome(s, old);
+        }
+    }
+    if (s.ops.request(d.job.order)) |prior| {
+        prior.worker = null;
+        prior.helped = false;
+        if (s.ops.cases.get(prior.id)) |case| case.visit.on_foot = false;
+    }
+    assign(s, o, a, o.work.cell);
+    o.helped = true;
+    d.until = 0;
+}
+pub fn helpHere(s: *Simulation, a: *Actor, id: u32) !void {
+    const o = s.ops.request(id) orelse return error.InvalidDispatch;
+    const case = s.ops.cases.get(o.id) orelse return error.InvalidDispatch;
+    if (case.visit.clinic != 0) return error.PatientUnavailable;
+    try claim(s, a, o);
+    case.visit.on_foot = false;
+    if (a.duty.post.role == .helicopter)
+        return air.carryPatient(s, a, o, s.population.?.registry.get(a.duty.person).?);
+    if (medical.critical(s, o)) return boardPatient(s, a, o);
+    try conclude(s, id, true);
+}
+pub fn liftHere(s: *Simulation, a: *Actor, h: records.Handle) !void {
+    const d = &a.duty;
+    const m = &park.world.get().map;
+    const tile = walk.cell(m, s.population.?.registry.get(h) orelse return error.StaleHandle);
+    const o = try manualOrder(s, .{ .task = .rescue, .subject = h, .cell = tile });
+    try claim(s, a, o);
+    if (!wildlife.load(s, h)) return conclude(s, o.id, false);
+    d.phase = .delivering;
+    d.job.cell = wildlife.homeCell(s, h) orelse tile;
+    if (d.post.role == .helicopter) a.flight = .{ .stage = .rising, .landing = .home, .goal = d.job.cell };
+    ranger.carry(s, a);
+    try lostTargets(s);
+}
+pub fn releaseHere(s: *Simulation, a: *Actor, cell: i32) !void {
+    const d = &a.duty;
+    const h = d.job.subject orelse return error.InvalidDispatch;
+    if (!wildlife.unload(s, h, cell)) return error.NoSafeLanding;
+    // The destination is the owner's choice, so skip the crew's automatic
+    // unload at the old exhibit.
+    d.phase = .working;
+    const at = walk.cell(&park.world.get().map, s.population.?.registry.read(h).?);
+    s.events.emit(.{ .kind = .wildlife_moved, .tick = s.time.tick, .subject = h, .value = at });
+    try conclude(s, d.job.order, true);
+}
+
+pub fn waitingCall(s: *const Simulation) ?*Order {
+    var best: ?*Order = null;
+    var priority: u8 = 3;
+    for (s.ops.orders.items) |*o| {
+        if (o.worker != null or o.helped or o.deadline <= s.time.tick) continue;
+        const rank: u8 = switch (o.work.task) {
+            .medical => blk: {
+                const case = s.ops.cases.get(o.id) orelse continue;
+                if (case.visit.clinic != 0) continue;
+                break :blk @intFromBool(!case.visit.cause.critical());
+            },
+            .rescue => if (wildlife.escaped(s, o.work.subject.?)) 2 else continue,
+            else => continue,
+        };
+        if (rank >= priority) continue;
+        best = o;
+        priority = rank;
+    }
+    return best;
+}
+
+pub fn pilot(s: *Simulation, a: *Actor) !void {
+    const o = waitingCall(s) orelse return error.NoWaitingCall;
+    const tile = target(s, o) orelse return error.NoWaitingCall;
+    air.begin(s, a, o, tile);
+    assign(s, o, a, tile);
+    // The rotor is already turning when the owner hands over.
+    a.duty.until = 0;
 }

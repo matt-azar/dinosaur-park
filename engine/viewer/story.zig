@@ -154,7 +154,7 @@ fn objectiveRows(b: *Body, s: *const Sim, report: pg.Report) !void {
 }
 fn direction(dx: f64, dz: f64) Text {
     const names = [_]Text{ "north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest" };
-    const index: i32 = @intFromFloat(@round(std.math.atan2(dx, dz) * (4.0 / std.math.pi)));
+    const index: i32 = @intFromFloat(@round(std.math.atan2(-dx, dz) * (4.0 / std.math.pi)));
     return names[@intCast(@mod(index, 8))];
 }
 fn toothHint(s: *const Sim, unit: prefs.Distance, buf: []u8) !Text {

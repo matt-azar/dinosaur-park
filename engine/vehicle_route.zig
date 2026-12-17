@@ -199,7 +199,8 @@ fn solve(a: Allocator, m: *const Map, e: *const entities.Entity, to: i32, home: 
 
         const flags = park.route.vehicleSteps(m, @intCast(c.x), @intCast(c.z));
         var near = park.map.Fences{};
-        m.gatherFences(p.x, p.z, p.x, p.z, shape.reach() + m.cellSize() * 2.2, mode, &near);
+        const obstacles = if (e.role == .bus) park.map.BODY_ALL | park.map.BODY_WALLS else mode;
+        m.gatherFences(p.x, p.z, p.x, p.z, shape.reach() + m.cellSize() * 2.2, obstacles, &near);
         for (0..8) |k| {
             const dir: u8 = @intCast(k);
             if (flags & (@as(u8, 1) << @intCast(k)) == 0) continue;
@@ -373,4 +374,11 @@ fn allocate(a: Allocator, m: *const Map) !void {
 test "planning and path publication release all storage on allocation failure" {
     defer park.world.shutdown();
     try t.checkAllAllocationFailures(t.allocator, allocate, .{try fixture()});
+}
+
+/// The owner can leave the road or the safari track. Only this short
+/// approach to the nearest service lane uses a free-driving route.
+pub fn reconnect(s: *Simulation, a: *Actor, to: i32) !bool {
+    const e = s.population.?.registry.read(a.duty.person) orelse return false;
+    return solve(s.allocator, &park.world.get().map, e, to, true, &a.path, max_expansions, &.{});
 }

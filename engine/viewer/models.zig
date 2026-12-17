@@ -80,6 +80,7 @@ pub const Library = struct {
     textures: std.StringHashMapUnmanaged(*draw.Texture) = .empty,
     fixed: std.ArrayList(Fixed) = .empty,
     sliding: std.ArrayList(Leaf) = .empty,
+    cabins: std.AutoHashMapUnmanaged(u32, @import("occupants.zig").Cabin) = .empty,
     crowd: std.AutoHashMapUnmanaged(u32, Person) = .empty,
     herd: std.AutoHashMapUnmanaged(u32, Animal) = .empty,
     titan: Animal = .{ .generation = 0, .last = 0 },
@@ -119,6 +120,7 @@ pub const Library = struct {
         self.stock.deinit(a);
         self.herd.deinit(a);
         self.crowd.deinit(a);
+        self.cabins.deinit(a);
         self.fixed.deinit(a);
         self.sliding.deinit(a);
         self.cache.deinit(a);
@@ -293,6 +295,7 @@ pub const Library = struct {
     pub fn resetPark(self: *Library) void {
         self.fixed.clearRetainingCapacity();
         self.sliding.clearRetainingCapacity();
+        self.cabins.clearRetainingCapacity();
         self.scenery_models = 0;
         self.titan = .{ .generation = 0, .last = 0 };
         if (self.herd.count() != 0) self.herd.clearRetainingCapacity();
@@ -361,7 +364,13 @@ pub const Library = struct {
     // Key motion by the slot, reset on a new lifetime and bound the cache by
     // pool capacity. A park with many years of admissions never retains old
     // visitors. Motion continues off camera but skinning is visible-only.
+    pub fn passenger(self: *Library, h: Entities.Handle, style: people.Style, base: Vec, yaw: f32) !bool {
+        return self.drawPerson(h, style, base, yaw, 0, true);
+    }
     fn person(self: *Library, h: Entities.Handle, style: people.Style, base: Vec, yaw: f32, speed: f32) !bool {
+        return self.drawPerson(h, style, base, yaw, speed, false);
+    }
+    fn drawPerson(self: *Library, h: Entities.Handle, style: people.Style, base: Vec, yaw: f32, speed: f32, fixed: bool) !bool {
         var name: [32]u8 = undefined;
         const asset = (try self.get(try std.fmt.bufPrint(&name, "people/{d}", .{style.type_id}))) orelse return false;
         const staff = h.kind == .staff;
@@ -371,7 +380,8 @@ pub const Library = struct {
         const p = entry.value_ptr;
         if (!entry.found_existing or p.generation != h.generation) p.* = .{ .generation = h.generation, .base = base };
         const moved = std.math.hypot(base[0] - p.base[0], base[2] - p.base[2]);
-        const gait = p.motion.gait(asset.person, style, speed, moved, @floatCast(self.seconds));
+        if (fixed) p.motion = .{};
+        const gait = p.motion.gait(asset.person, style, speed, if (fixed) 0 else moved, @floatCast(self.seconds));
         p.base = base;
         const sphere = bounds.Sphere{ .center = base, .radius = 3 };
         if (self.view.sees(sphere)) {

@@ -199,6 +199,7 @@ test "the apron rotates with the garage and a fence at the door blocks a bay" {
 // The map may be edited underneath vehicles that move with a building.
 // Never exempt a working crew, a passenger or a vehicle left in the yard.
 pub fn parkedAtPost(s: *const Simulation, h: records.Handle, e: *const Entity) bool {
+    if (@import("vehicle_manual.zig").aboard(s, h)) return false;
     const a = s.ops.find(h) orelse return false;
     const d = &a.duty;
     if (d.phase != .idle or d.occupied() or e.vehicle != null or e.vx != 0 or e.vz != 0) return false;

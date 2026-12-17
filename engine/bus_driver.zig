@@ -161,3 +161,83 @@ pub fn tick(s: *Simulation, a: *Actor, relief: bool) !void {
         },
     }
 }
+
+/// OwnerJobs: the doors open at a served stop after half a second still.
+/// A family stays together, even when an earlier group fills the bus.
+pub const Exchange = struct {
+    stop: map.Stop,
+    on: u32 = 0,
+    off: u32 = 0,
+};
+pub fn exchange(s: *const Simulation, a: *const Actor) ?Exchange {
+    const d = &a.duty;
+    const line = s.network.line(d.post.lot) orelse return null;
+    const e = s.population.?.registry.read(d.person) orelse return null;
+    var nearest: ?map.Stop = null;
+    var best: f64 = 14 * 14;
+    for (line.stops) |id| {
+        const stop = s.network.stop(id) orelse continue;
+        const p = walk.center(&park.world.get().map, stop.road);
+        const gap = (p.x - e.x) * (p.x - e.x) + (p.z - e.z) * (p.z - e.z);
+        if (gap >= best) continue;
+        best = gap;
+        nearest = stop;
+    }
+    var request = Exchange{ .stop = nearest orelse return null };
+    for (s.ops.rides.items) |ride| {
+        if (ride.phase == .walking) continue;
+        if (ride.phase == .waiting) {
+            if (ride.line == line.id and ride.board == request.stop.id) request.on += service.groupSize(s, ride);
+        } else if (ride.carrier.?.eql(d.person)) {
+            const leg_to = s.network.transfer(request.stop.id, ride.final);
+            if (leg_to == null or leg_to.?.line != line.id) request.off += service.groupSize(s, ride);
+        }
+    }
+    if (d.seats >= 22 and request.off == 0) request.on = 0;
+    return request;
+}
+pub fn manual(s: *Simulation, a: *Actor) !void {
+    const d = &a.duty;
+    const here = if (@import("vehicle_manual.zig").stopped(s)) exchange(s, a) else null;
+    if (here == null) {
+        d.until = 0;
+        return;
+    }
+    const call = here.?;
+    if (call.on + call.off == 0) return;
+    if (d.until == 0) {
+        d.until = s.time.tick + HZ / 2;
+        return;
+    }
+    if (s.time.tick < d.until) return;
+    if (d.phase != .calling or d.stop != call.stop.id or s.time.tick == d.until) {
+        d.phase = .calling;
+        d.stop = call.stop.id;
+        d.next_stop = 0;
+        d.trips +|= 1;
+        s.ops.stats.stops += 1;
+        s.events.emit(.{ .kind = .bus_arrival, .tick = s.time.tick, .subject = d.person, .value = d.stop });
+    }
+    try service.unload(s, d, call.stop, false);
+    service.embark(s, d, s.network.line(d.post.lot).?.id);
+}
+
+pub fn rejoin(s: *Simulation, a: *Actor) !void {
+    const d = &a.duty;
+    const line = s.network.line(d.post.lot) orelse return cancel(s, a);
+    if (line.stops.len == 0) return cancel(s, a);
+    const to = if (d.next_stop != 0 and line.index(d.next_stop) != null) d.next_stop else line.next(d.stop) orelse line.stops[0];
+    if (try leg(s, a, to)) return;
+    const goal = (s.network.stop(to) orelse return cancel(s, a)).road;
+    const start = walk.cell(&park.world.get().map, s.population.?.registry.read(d.person).?);
+    const curb = s.network.reconnect(start, goal) orelse return cancel(s, a);
+    if (!try @import("vehicle_route.zig").reconnect(s, a, curb)) return cancel(s, a);
+    const rest = try s.network.route(s.allocator, curb, goal);
+    defer s.allocator.free(rest);
+    if (rest.len == 0) return cancel(s, a);
+    try a.path.cells.appendSlice(s.allocator, rest[1..]);
+    d.motor = .{};
+    d.next_stop = to;
+    d.phase = .driving;
+    d.version = s.input.graph_version;
+}

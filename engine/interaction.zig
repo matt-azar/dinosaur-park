@@ -32,8 +32,9 @@ pub const Target = struct {
             .counter, .stranger => "Speak to ",
             .tooth => "Examine the tooth",
             .back => "Return to the path",
-            .ride => "Ride in ",
-            .drive, .fly => "Drive ",
+            .ride => "Ride  /  E  Drive  •  ",
+            .drive => "Drive ",
+            .fly => "Fly ",
         };
         return std.fmt.bufPrint(buf, "{s}   {s}{s}", .{ if (t.kind == .drive or t.kind == .fly) @as(Text, "E") else "F", verb, t.label }) catch t.label;
     }
@@ -95,6 +96,12 @@ pub fn target(s: *const Sim) ?Target {
             t = .{ .kind = if (k == .staff) .worker else .guest, .h = h, .label = if (k == .staff) @tagName(e.role) else "", .distance = d };
         }
     }
+    const fleet = @import("owner_ride.zig");
+    if (fleet.nearby(s)) |v| {
+        if (v.d <= t.distance or (t.kind == .worker and t.h == null)) {
+            return .{ .kind = if (fleet.canRide(v.role)) .ride else if (v.role == .helicopter) .fly else .drive, .h = v.h, .label = fleet.label(v.role), .distance = v.d };
+        }
+    }
     return if (t.lot != 0 or t.h != null) t else null;
 }
 
@@ -145,7 +152,11 @@ pub fn apply(s: *Sim, id: u64, event: *events.Event) !void {
             float(s);
             p.sync();
         },
-        .ride, .drive, .fly => return error.NoVehicle,
+        .ride => try @import("owner_ride.zig").enter(s, t.h.?, true, event),
+        .drive, .fly => {
+            p.spoken +|= 1;
+            event.detail = "crew_talk";
+        },
     }
 }
 

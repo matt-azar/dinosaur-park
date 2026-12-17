@@ -10,6 +10,7 @@ pub const Shot = struct {
     height: u32 = 810,
     ticks: u32 = 0,
     frames: u32 = 1,
+    hud: bool = false,
 
     pub fn option(self: *Shot, name: []const u8, value: []const u8) !void {
         const eq = std.mem.eql;

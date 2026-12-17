@@ -662,3 +662,158 @@ test "a garage crew backs out, completes its job and docks nose first through tw
     try t.expectApproxEqAbs(bay.heading, s.ops.find(h).?.duty.motor.yaw, 1e-6);
     try ops.validate(s);
 }
+
+test "owner manual control keeps the post, freezes its automatic assignment and resumes after handback" {
+    var f = try Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    const manual = @import("vehicle_manual.zig");
+    try s.submit(.{ .dispatch = .{ .task = .repair, .lot = 6 } });
+    while (s.time.tick < 1700 and s.ops.orders.items[0].worker == null) try s.step();
+    const h = s.ops.orders.items[0].worker.?;
+    try manual.take(s, h);
+    s.owner.mode = .drive;
+    s.owner.vehicle = h;
+    const body = s.population.?.registry.get(h).?;
+    const x = body.x;
+    const z = body.z;
+    var buf: [128]u8 = undefined;
+    _ = manual.prompt(s, h, &buf);
+    try t.expect(!manual.canTake(s, h));
+    try t.expectError(error.NoWorkHere, manual.work(s, h));
+    try ops.before(s);
+    try t.expectEqual(x, body.x);
+    try t.expectEqual(z, body.z);
+    try t.expect(s.ops.orders.items[0].worker.?.eql(h));
+    try ops.validate(s);
+    try manual.handBack(s, h);
+    s.owner = .{};
+    while (s.time.tick < 2000 and s.ops.orders.items.len != 0) try s.step();
+    try t.expectEqual(1, s.ops.stats.repaired);
+    try ops.validate(s);
+}
+
+test "owner manual airlift carries a critical case beyond the coast through a save" {
+    var f = try Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    const manual = @import("vehicle_manual.zig");
+    const id = try helipad(s);
+    try s.submit(.{ .demolish = 19 });
+    const h = s.ops.at(id, 0).?.duty.person;
+    const guest = try firstCouple(s);
+    const patient = s.population.?.registry.read(guest).?;
+    try manual.take(s, h);
+    s.owner = .{ .mode = .fly, .lot = id, .vehicle = h };
+    const e = s.population.?.registry.get(h).?;
+    e.x = patient.x;
+    e.z = patient.z;
+    e.y = park.world.get().map.groundY(e.x, e.z);
+    try t.expect(try ops.emergency(s, guest, .heart));
+    try manual.work(s, h);
+    try t.expectEqual(2, s.ops.find(h).?.duty.seats);
+    e.x = -75;
+    e.z = -80;
+    e.y = 30;
+    s.owner.x = e.x;
+    s.owner.y = e.y;
+    s.owner.z = e.z;
+    manual.follow(s, h);
+    try s.step();
+    try t.expectEqual(2, s.ops.find(h).?.duty.seats);
+    try ops.validate(s);
+    const saved = try s.checkpoint(t.allocator);
+    defer t.allocator.free(saved);
+    try resumePark(s, saved);
+    try manual.work(s, h);
+    try t.expectEqual(1, s.ops.stats.treated);
+    try t.expectEqual(1, s.ops.services.totals.flown);
+    try t.expectEqual(0, s.ops.find(h).?.duty.seats);
+    try manual.handBack(s, h);
+    s.owner = .{};
+    try ops.validate(s);
+}
+
+test "owner manual care, sterilization, transport and repairs use automatic prices once" {
+    var f = try Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    const manual = @import("vehicle_manual.zig");
+    const wild = @import("wildlife.zig");
+    const h = s.population.?.registry.handle(.dinosaur, 0).?;
+    const row = s.population.?.herd.kernel.dinoRow(h.index);
+    row.dflags = @floatFromInt(@as(u32, @intFromFloat(row.dflags)) | park.animals.DF.DF_SICK);
+    s.population.?.herd.plans[h.index].wild.spay_wanted = true;
+    const fee = wild.spayCost(s, h);
+    const rates = &s.catalog.?.data().settings;
+    const initial = s.ops.stats.work_cost;
+    const ranger = for (s.ops.actors.items) |*a| {
+        if (a.duty.post.role == .ranger) break a.duty;
+    } else return error.NoRangers;
+    try manual.take(s, ranger.person);
+    s.owner = .{ .mode = .drive, .lot = ranger.post.lot, .vehicle = ranger.person };
+    const e = s.population.?.registry.get(ranger.person).?;
+    e.x = row.x;
+    e.y = row.y;
+    e.z = row.z;
+    try manual.work(s, ranger.person);
+    try t.expectEqual(1, s.ops.stats.care);
+    try manual.work(s, ranger.person);
+    try t.expectEqual(1, s.ops.services.totals.sterilized);
+    try manual.work(s, ranger.person);
+    try t.expectEqual(1, s.ops.services.rangers.settled);
+    try manual.work(s, ranger.person);
+    try t.expect(row.has(park.spatial.CARRIED));
+    try ops.validate(s);
+    const saved = try s.checkpoint(t.allocator);
+    defer t.allocator.free(saved);
+    const expected = initial + fee + rates.treat_cost + rates.tranq_cost + rates.fix_cost;
+    try resumePark(s, saved);
+    try manual.work(s, ranger.person);
+    try t.expect(!s.population.?.herd.kernel.dinoRow(h.index).has(park.spatial.CARRIED));
+    try manual.handBack(s, ranger.person);
+    s.owner = .{};
+    const mechanic = for (s.ops.actors.items) |*a| {
+        if (a.duty.post.role == .maintenance) break a.duty;
+    } else return error.NoMechanics;
+    try manual.take(s, mechanic.person);
+    s.owner = .{ .mode = .drive, .lot = mechanic.post.lot, .vehicle = mechanic.person };
+    const shop = &s.buildings.rows.items[s.buildings.index(6).?];
+    shop.broken = true;
+    const center = @import("dispatch_air.zig").pad(s, shop.id);
+    @import("staff_walk.zig").place(s.population.?.registry.get(mechanic.person).?, center);
+    try manual.work(s, mechanic.person);
+    try t.expect(!shop.broken);
+    try t.expectEqual(1, s.ops.stats.repaired);
+    try t.expectEqual(expected, s.ops.stats.work_cost);
+    try ops.validate(s);
+}
+
+test "owner manual safari loads the live queue and rejoins the track on a handback immediately after reload" {
+    var f = try Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    _ = try firstCouple(s);
+    const station = s.ops.stations.items[0];
+    const h = s.ops.at(station.lot, 0).?.duty.person;
+    try s.submit(.{ .owner = .{ .take = h } });
+    const p = &s.visits.parties.items[0];
+    try @import("visitor_decisions.zig").prepare(s);
+    p.goal = .{ .service = .tour, .lot = station.lot, .cell = s.visits.loads.items[s.buildings.index(station.lot).?].door };
+    try @import("visitor_service.zig").arrived(s, p);
+    try s.submit(.{ .owner = .drive });
+    try t.expectEqual(2, s.ops.find(h).?.duty.seats);
+    try ops.validate(s);
+    const initial = try s.checkpoint(t.allocator);
+    defer t.allocator.free(initial);
+    try s.submit(.{ .owner = .drive });
+    try t.expectEqual(0, s.ops.find(h).?.duty.seats);
+    try ops.validate(s);
+    try resumePark(s, initial);
+    try s.submit(.{ .owner = .use });
+    try t.expectEqual(.foot, s.owner.mode);
+    while (s.time.tick < 3150 and s.ops.find(h).?.duty.seats != 0) try s.step();
+    try t.expectEqual(0, s.ops.find(h).?.duty.seats);
+    try t.expectEqual(1, s.ops.stats.tours);
+    try ops.validate(s);
+}

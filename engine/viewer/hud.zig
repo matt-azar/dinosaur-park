@@ -44,7 +44,6 @@ const bar_height = 64;
 const prefs = @import("preferences.zig");
 const minimap = @import("minimap.zig");
 const Simulation = @import("../simulation.zig").Simulation;
-const events = @import("../events.zig");
 const Orbit = @import("camera.zig").Orbit;
 const Tools = @import("build_tools.zig").Tools;
 const brushes = @import("edit.zig").brushes;
@@ -91,6 +90,9 @@ pub const Action = union(enum) {
     survival: @import("survival.zig").Action,
     story: @import("../story.zig").Request,
     challenge: @import("scenario.zig").Action,
+    take_vehicle: @import("../entities.zig").Handle,
+    fence_control: @import("inspection.zig").FenceAction,
+    notice_action: @import("advice.zig").Action,
     staff: staff.Action,
     park_control: @import("report.zig").Action,
     editor: @import("mission_editor.zig").Action,
@@ -173,6 +175,7 @@ pub const Ui = struct {
     awards: @import("../achievements.zig").State = .{},
     show_awards: bool = false,
     mode: @import("../progress.zig").Mode = .park,
+    notice_ui: @import("advice.zig").Ui = .{},
     mission_best: u64 = 0,
     guests: @import("guests.zig").Ui = .{},
     animal: @import("animal.zig").Ui = .{},
@@ -188,6 +191,7 @@ pub const Ui = struct {
     rebinding: ?usize = null,
     scroll: usize = 0,
     inspected: ?u32 = null,
+    inspected_fence: ?u32 = null,
     has_cursor: bool = false,
     placing_owner: bool = false,
     walk_valid: bool = false,
@@ -200,8 +204,6 @@ pub const Ui = struct {
     hits: [384]Hit = undefined,
     used: usize = 0,
     map: minimap.Map = .{},
-    journal: [48]events.Event = undefined,
-    entries: usize = 0,
     unread: usize = 0,
     notice: [128]u8 = undefined,
     notice_len: usize = 0,
@@ -213,15 +215,6 @@ pub const Ui = struct {
         self.notice_len = n;
         self.remaining = 3;
     }
-    pub fn record(self: *Ui, event: events.Event) void {
-        switch (event.kind) {
-            .dig_started, .dig_returned, .study_completed, .project_completed, .objective, .fossils_found, .genome_ready, .hatchling_ready, .hatchling_released, .campaign_ended, .storm_warning, .storm_started, .storm_passed, .lightning, .fence_damaged, .fence_broken, .breakdown, .animal_sick, .theft, .rescued, .emergency, .rejected, .day, .completed, .hatched, .hatch_failed, .park_opened, .park_closed, .demolished, .urgent, .death, .overdrawn, .borrowed, .repaid, .staff_changed, .incubating, .relocated, .sold, .building_started, .work_done, .trip_blocked => {},
-            else => return,
-        }
-        self.journal[self.entries % self.journal.len] = event;
-        self.entries += 1;
-        if (self.panel != .journal and self.panel != .notices) self.unread = @min(99, self.unread + 1);
-    }
     pub fn hit(self: *const Ui, x: f32, y: f32) ?Hit {
         var i = self.used;
         while (i > 0) {
@@ -232,7 +225,7 @@ pub const Ui = struct {
         return null;
     }
     pub fn scrollBy(self: *Ui, delta: i32) void {
-        const rows = if (self.menu == .controls) prefs.actions.len else if (self.panel == .dinosaurs) self.animal_count else @min(self.entries, self.journal.len);
+        const rows = if (self.menu == .controls) prefs.actions.len else if (self.panel == .dinosaurs) self.animal_count else 0;
         const visible: usize = if (self.menu == .controls) 8 else 7;
         self.scroll = @intCast(std.math.clamp(@as(i64, @intCast(self.scroll)) + delta, 0, @as(i64, @intCast(self.max_scroll orelse (rows -| visible)))));
     }
@@ -890,7 +883,7 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
                 }
                 if (w.isReserve()) try @import("range.zig").draw(c, info, w, tools) else try @import("palette.zig").draw(c, info, w, tools);
                 if (ui.placing_owner) try @import("walk.zig").hint(c);
-                if (ui.measuring) try park_hud.measure(c);
+                if (ui.measuring) try @import("ruler.zig").draw(c,orbit);
                 try panels(c, w);
             }
             if (info.following) |id| if (ui.panel == .none) {

@@ -183,6 +183,11 @@ pub fn before(s: *Simulation) !void {
     try @import("dispatch.zig").update(s);
     try @import("staff_outings.zig").fromLodge(s);
     for (s.ops.actors.items) |*actor| {
+        const manual = @import("vehicle_manual.zig");
+        if (manual.active(s, actor.duty.person)) {
+            try manual.tick(s, actor);
+            continue;
+        }
         const shifts = @import("staff_shifts.zig");
         if (actor.duty.post.rotates()) try shifts.tick(s, actor);
         if (actor.duty.person.kind == .staff) try @import("staff_duties.zig").tick(s, actor);

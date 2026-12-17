@@ -38,6 +38,7 @@ pub const Action = union(enum) {
     sell_hatchling: BySpecies,
     staff: @import("operations.zig").Staffing,
     dispatch: @import("operations.zig").Dispatch,
+    read_notices,
     open: bool,
     feeder: struct { id: u32, on: bool },
     price: @import("prices.zig").Set,
@@ -74,7 +75,7 @@ pub const Action = union(enum) {
             },
             .borrow, .repay => |amount| if (amount == 0) return error.InvalidLoanAmount,
             .feeder => |req| if (req.id == 0) return error.NoSuchBuilding,
-            .line, .bulldoze, .grass, .staff, .dispatch, .contract, .marker, .open => {},
+            .line, .bulldoze, .grass, .staff, .dispatch, .contract, .marker, .read_notices, .open => {},
         }
     }
 };
@@ -149,13 +150,17 @@ pub fn apply(s: *Simulation, record: Queue.Record) !void {
             .tree, .giant_tree, .rock, .clear, .raise, .lower, .level, .smooth => {},
             else => return error.ParkRequired,
         },
-        .bulldoze, .grass, .demolish, .relocate, .feeder, .scenario, .owner, .survival, .wildlife, .marker => {},
+        .bulldoze, .grass, .demolish, .relocate, .read_notices, .feeder, .scenario, .owner, .survival, .wildlife, .marker => {},
         else => return error.ParkRequired,
     };
     const payment = if (s.isReserve()) null else try quote(s, action);
     var landscape: edit.Invoice = .{};
     var event: events.Event = .{ .tick = s.time.tick, .kind = undefined, .id = record.id };
     switch (action) {
+        .read_notices => {
+            s.events.log.read();
+            event.kind = .notices_read;
+        },
         .feeder => |req| {
             const e = &s.buildings.rows.items[s.buildings.index(req.id) orelse return error.NoSuchBuilding];
             if (e.definition(s.catalog.?.data()).diet != .carnivore) return error.InvalidFeederBuilding;

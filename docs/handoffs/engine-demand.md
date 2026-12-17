@@ -61,3 +61,13 @@ The Guest list filters live parties by rating, tourism, lodging, and departure s
 Guest Feedback shows the rating and five-bin departure histogram from the most recent 50 reviews. Guest Services survey results stay at the previous publication until the next sampling interval. The survey includes the ratings by interest, losses, component chart and, at two or more staff, the frequency of every recorded comment. An empty park and an unstaffed office have separate explanations.
 
 A focused render check covered filter changes, selection and live ratings at 1280 × 720, 768 × 480 and 480 × 480. It verified that selecting a guest left the guest's simulation memory unchanged, and exercised reports with zero, one and two surveyors.
+
+## Tickets, business records and notifications
+
+Park & Tickets follows the shipping gate control and ticket rows. It adds the opening requirement and a route to the missing facility while the park is closed. Prices use the same choices and caps as Finances. The chart joins each of the last 60 days of peak attendance and ticket changes to its end-of-day guest rating. The building inspector uses seven completed days of receipts and actual running costs, including the building's share of role wages. A shopper is counted once even when buying several items. Item sales, customers and refusals are tracked separately, and sales history follows a moved lot.
+
+The inspector shows live occupancy, repair jobs, contractor and relocation prices, reasons a control is unavailable, staffed roles, access and route status. Livestock feeders report current stock, release time, pause thresholds, meat demand and any offering to Moby. The live count released by a feeder follows its lot ID across a move or reload.
+
+The notification log has its own 200-entry ring, matching the shipping count. Saving keeps the compact event fields and owned detail text, independent of rendering or draining the event stream. Staff resolutions appear dimmed. The read command acknowledges the log. Click a row to expand details and jump to the incident, subject or relevant panel. A jump checks the subject generation again and never follows a later occupant of a reused slot.
+
+Focused checks covered a three-item purchase by two guests, a daily rollover, ticket changes, the save round trip and all building types at three window sizes. An open-park run switched a real feeder off and on, paid for a contractor, followed a notification link and reloaded the log and feeder identity. The ring check covers wrap, copies of borrowed event text, duplicate medical calls, unread counts and invalid dates.

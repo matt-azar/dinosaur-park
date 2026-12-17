@@ -390,13 +390,21 @@ pub const Motor = struct {
     /// the entire same leg until .arrived or .blocked. Replace the motor
     /// with .{} when replacing that leg. Waiting preserves progress.
     pub fn advance(self: *Motor, m: *const Map, registry: *Registry, handle: Handle, cells: []const i32, kind: Role, dt: f64) Outcome {
+        return self.advancePath(m, registry, handle, cells, kind, dt, false);
+    }
+
+    /// A safari jeep leaves the track only while taking the shortest
+    /// viable route back from where the owner parked it. Keep its own
+    /// body, turning envelope and speed profile throughout.
+    pub fn advancePath(self: *Motor, m: *const Map, registry: *Registry, handle: Handle, cells: []const i32, kind: Role, dt: f64, rejoining: bool) Outcome {
+        const route_kind: Role = if (rejoining and kind == .tour) .ranger else kind;
         if (handle.kind != .vehicle) return .blocked;
         const e = registry.get(handle) orelse return .blocked;
         if (!self.valid(cells.len) or !std.math.isFinite(dt) or dt < 0 or dt > 1 or !m.hasCells() or !(m.cellSize() > 0) or
             !std.math.isFinite(e.x) or !std.math.isFinite(e.z) or !m.inBounds(m.cellOf(e.x, e.z).x, m.cellOf(e.x, e.z).z)) return self.stopped(e, .blocked);
         if (self.index == cells.len) return self.stopped(e, .arrived);
         if (dt == 0) return .waiting;
-        const goal = center(m, cells[cells.len - 1], kind) orelse return self.stopped(e, .blocked);
+        const goal = center(m, cells[cells.len - 1], route_kind) orelse return self.stopped(e, .blocked);
         const p = Profile.of(kind);
         const shape = p.shape();
         const mode: u64 = park.map.BODY_WALLS | if (kind == .bus) park.map.BODY_ALL else park.map.BODY_GATES;
@@ -405,7 +413,7 @@ pub const Motor = struct {
         var left = dt;
         while (left > tiny) {
             if (self.index == cells.len) break;
-            const target = self.aim(m, cells, kind) orelse return self.stopped(e, .blocked);
+            const target = self.aim(m, cells, route_kind) orelse return self.stopped(e, .blocked);
             const delta = target.at.delta(Vec.here(e));
             const length = delta.len();
             var reached = length < tiny;
@@ -417,7 +425,7 @@ pub const Motor = struct {
                     self.oriented = true;
                 }
                 const time = @min(left, 1.0 / 15.0);
-                const limit_speed = self.limit(m, e, cells, p, kind, time) orelse return self.stopped(e, .blocked);
+                const limit_speed = self.limit(m, e, cells, p, route_kind, time) orelse return self.stopped(e, .blocked);
                 const traffic = Traffic.scan(e, registry, handle, dir, p, limit_speed, self.crowd_wait, goal, self.speed, time);
                 const speed = std.math.clamp(traffic.speed, @max(0, self.speed - p.brake * time), self.speed + p.accel * time);
                 const distance = @min(length, traffic.gap, (self.speed + speed) * time * 0.5);

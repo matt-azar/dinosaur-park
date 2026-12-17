@@ -75,16 +75,15 @@ fn repair(b: *Body, s: *const Sim, e: Entry, bill: *const payroll.Bill) !void {
     if (!e.broken and e.wear == 0) return;
     const mechanics = bill.filled.get(.maintenance) > 0;
     const busy = !e.broken and (s.visits.activeAt(e.id) or s.ops.held(e.id));
-    const money_for_fix = s.economy.?.cash >= rates.fix_cost;
     const money_for_contractor = s.economy.?.cash >= rates.contractor_cost;
     if (!e.broken) {
         try b.text(try print(&buf, "Wear since last repair    {d}%", .{e.wear}), if (e.wear >= 80) ochre else dim);
         if (busy) return b.text("Wait until this building is free to request service.", dim);
         if (!mechanics) return b.text("A staffed Maintenance Workshop can service this building.", dim);
     }
-    if (mechanics) try control(b, try print(&buf, "Request a mechanic   ${d}", .{rates.fix_cost}), .{ .park_control = .{ .repair = e.id } }, money_for_fix);
+    if (mechanics) try control(b, try print(&buf, "Request a mechanic   ${d}", .{rates.fix_cost}), .{ .park_control = .{ .repair = e.id } }, true);
     if (e.broken) try control(b, try print(&buf, "Call a contractor   ${d}", .{rates.contractor_cost}), .{ .park_control = .{ .contract = e.id } }, money_for_contractor);
-    if ((mechanics and !money_for_fix) or (e.broken and !money_for_contractor)) try b.text("There isn't enough cash for the shaded repair.", rust);
+    if (e.broken and !money_for_contractor) try b.text("There isn't enough cash for the shaded repair.", rust);
 }
 
 fn control(b: *Body, label: Text, a: hud.Action, enabled: bool) !void {
@@ -145,7 +144,7 @@ fn prices(b: *Body, s: *Sim, e: Entry, v: *const books.Venue, expanded: bool) !v
     try fees.prices(b, s, e.kind, count, e.id);
     const today = v.today();
     if (e.definition(data).items.len != 0) {
-        try b.paragraph(0, b.w, try print(&buf, "Today {d} looked around and bought nothing. Prices deterred {d}.", .{ today.looked, today.refused }), 9, 18, dim);
+        try b.paragraph(0, b.w, try print(&buf, "Browsed without buying    {d}    •    Put off by prices    {d}", .{ today.looked, today.refused }), 9, 18, dim);
     } else if (today.refused > 0) try b.paragraph(0, b.w, try print(&buf, "{d} turned away by the price today.", .{today.refused}), 10, 20, ochre);
     if (count > 1) try b.paragraph(0, b.w, try print(&buf, "Prices apply to all {d} buildings of this type.", .{count}), 9, 18, dim);
     b.y += 4;
@@ -219,7 +218,7 @@ fn content(b: *Body, s: *Sim, e: Entry, v: *const books.Venue, bill: *const payr
 }
 
 pub fn draw(c: Canvas, s: *Sim) !void {
-    const id = c.ui.inspected orelse return;
+    const id = c.ui.inspected orelse return fences.draw(c, s);
     const e = s.buildings.get(id) orelse {
         c.ui.panel = .none;
         return;
@@ -237,3 +236,8 @@ pub fn draw(c: Canvas, s: *Sim) !void {
     var body = try Body.scroll(c, x + 8, 108, width - 16, h - 52, measure.y);
     try content(&body, s, e, v, &bill, expanded);
 }
+
+const fences = @import("inspection_fence.zig");
+pub const FenceAction = fences.Action;
+pub const pickFence = fences.pick;
+pub const fenceClick = fences.click;

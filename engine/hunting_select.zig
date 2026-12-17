@@ -156,7 +156,9 @@ pub fn pick(b: *Batch, d: *const an.Dino, p: *const dinos.Plan, r: i32) ?Target 
                     score *= std.math.clamp(16 / @as(f64, @floatFromInt(@max(1, b.ecology.totals[vw.species]))), 1, 3);
                 } else rank = 3;
             } else if (reserve) {
-                if (!desperate and b.ecology.stock_total < 10) continue;
+                // Protect small breeding herds. The pig mission's lone
+                // player is deliberately among 32 hungry carnivores.
+                if (!desperate and b.ecology.stock_total < 10 and !k.stockRow(t.row).has(an.SF.SF_CONTROLLED)) continue;
                 score *= @as(f64, if (small) 0.6 else 1.6);
             }
             if (pack.assisting) |ally| {

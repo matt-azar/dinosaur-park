@@ -1,0 +1,178 @@
+//! The most recent player-facing notifications survive a save, independently
+//! of whether a renderer, script or event writer drained the transient queue.
+const std = @import("std");
+const Kind = @import("events.zig").Kind;
+const Event = @import("events.zig").Event;
+const Handle = @import("entities.zig").Handle;
+const codec = @import("visitor_codec.zig");
+const Text = []const u8;
+
+pub const capacity = 200; // Game.NOTICES_KEPT
+pub const Severity = enum { info, good, warning, alert };
+pub const Style = struct {
+    level: Severity = .info,
+    minor: bool = false,
+};
+
+fn same(a: Text, b: Text) bool {
+    return std.mem.eql(u8, a, b);
+}
+
+/// Keep staff resolutions in the list without turning a routine patrol,
+/// handover, meal or guest step into an alert.
+pub fn style(kind: Kind, detail: Text) ?Style {
+    return switch (kind) {
+        .overdrawn, .death, .fence_broken, .animal_sick, .theft, .emergency, .survival_death, .scenario_lost, .expired => .{ .level = .alert },
+        .urgent, .rejected, .hatch_failed, .trip_blocked, .fence_damaged, .breakdown, .storm_warning, .storm_started, .lightning, .park_closed, .tour_refunded, .survival_hurt, .animal_fled => .{ .level = .warning },
+        .completed, .dig_returned, .fossils_found, .genome_ready, .genome_complete, .study_completed, .project_completed, .hatched, .hatchling_ready, .hatchling_released, .park_opened, .objective, .scenario_won, .nest_hatched, .wildlife_released, .survival_respawn => .{ .level = .good },
+        .work_done => if (same(detail, "repair") or same(detail, "mend") or same(detail, "medical") or same(detail, "rescue") or same(detail, "care") or same(detail, "security") or same(detail, "spay") or same(detail, "settle") or same(detail, "collect")) .{ .level = .good, .minor = true } else null,
+        .rescued, .sterilized, .theft_prevented, .storm_passed, .contracted => .{ .level = .good, .minor = true },
+        .dispatched, .escorted, .fossil_decoded, .requested, .feeder_changed, .nest_moved, .wildlife_moved, .spay_requested, .nest_laid => .{ .minor = true },
+        .building_started, .demolished, .relocated, .incubating, .dig_started, .study_started, .project_started, .repaid, .borrowed, .granted, .sold, .staff_changed, .day, .season, .journal, .campaign_ended, .marketing, .headline => .{},
+        .removed => if (same(detail, "gone_in_the_night")) .{ .level = .alert } else null,
+        else => null,
+    };
+}
+
+pub const Entry = struct {
+    tick: u64,
+    kind: Kind,
+    subject: ?Handle = null,
+    value: i64 = 0,
+    size: u8 = 0,
+    text: [96]u8 = @splat(0),
+
+    pub fn detail(e: *const Entry) Text {
+        return e.text[0..e.size];
+    }
+    pub fn display(e: *const Entry) Style {
+        return style(e.kind, e.detail()).?;
+    }
+    fn copy(event: Event) Entry {
+        var result = Entry{ .tick = event.tick, .kind = event.kind, .subject = event.subject, .value = event.value };
+        var n = @min(result.text.len, event.detail.len);
+        while (n > 0 and !std.unicode.utf8ValidateSlice(event.detail[0..n])) n -= 1;
+        result.size = @intCast(n);
+        for (event.detail[0..n], 0..) |ch, i| result.text[i] = if (std.ascii.isControl(ch)) ' ' else ch;
+        return result;
+    }
+    fn write(e: *const Entry, w: *std.Io.Writer) !void {
+        try codec.put(w, e.tick);
+        try codec.put(w, e.kind);
+        try codec.put(w, e.subject);
+        try codec.put(w, e.value);
+        try codec.put(w, e.size);
+        try w.writeAll(e.detail());
+    }
+    fn take(r: *std.Io.Reader, earliest: u64, now: u64) !Entry {
+        var e = Entry{
+            .tick = try codec.take(u64, r),
+            .kind = try codec.take(Kind, r),
+            .subject = try codec.take(?Handle, r),
+            .value = try codec.take(i64, r),
+            .size = try r.takeByte(),
+        };
+        if (e.tick < earliest or e.tick > now or e.size > e.text.len) return error.InvalidParkLog;
+        if (e.subject) |h| if (h.generation == 0) return error.InvalidParkLog;
+        @memcpy(e.text[0..e.size], try r.take(e.size));
+        if (!std.unicode.utf8ValidateSlice(e.detail()) or style(e.kind, e.detail()) == null) return error.InvalidParkLog;
+        for (e.detail()) |ch| if (std.ascii.isControl(ch)) return error.InvalidParkLog;
+        return e;
+    }
+};
+
+pub const Log = struct {
+    rows: [capacity]Entry = undefined,
+    total: u64 = 0,
+    unread: u8 = 0,
+    read_at: u64 = 0,
+
+    pub fn count(self: *const Log) usize {
+        return @intCast(@min(capacity, self.total));
+    }
+    pub fn clear(self: *Log) void {
+        self.total = 0;
+        self.read();
+    }
+    pub fn read(self: *Log) void {
+        self.read_at = self.total;
+        self.unread = 0;
+    }
+
+    /// Serial numbers survive wrap, save/load and new arrivals between a
+    /// pointer-down and pointer-up. Zero never names a real message.
+    pub fn find(self: *const Log, serial: u64) ?*const Entry {
+        if (serial == 0 or serial > self.total or self.total - serial >= capacity) return null;
+        return &self.rows[(serial - 1) % capacity];
+    }
+
+    pub fn record(self: *Log, event: Event) void {
+        const appearance = style(event.kind, event.detail) orelse return;
+        if (event.kind == .urgent and same(event.detail, "medical")) {
+            if (self.find(self.total)) |last| if (last.kind == .emergency and last.value == event.value and last.tick == event.tick) return;
+        }
+        const slot = &self.rows[self.total % capacity];
+        if (self.total - self.read_at >= capacity and !slot.display().minor) self.unread -= 1;
+        slot.* = Entry.copy(event);
+        self.total += 1;
+        if (!appearance.minor) self.unread += 1;
+    }
+    pub fn write(self: *const Log, w: *std.Io.Writer) !void {
+        if (self.total == 0) return;
+        try codec.put(w, self.total);
+        try codec.put(w, @as(u8, @intCast(@min(capacity, self.total - self.read_at))));
+        const offset = self.total - self.count();
+        for (0..self.count()) |i| try self.find(offset + i + 1).?.write(w);
+    }
+    pub fn restore(bytes: Text, now: u64) !Log {
+        if (bytes.len == 0) return .{};
+        var r = std.Io.Reader.fixed(bytes);
+        var log = Log{ .total = try codec.take(u64, &r) };
+        const recent = try r.takeByte();
+        if (log.total == 0 or log.total > std.math.maxInt(i64) or recent > log.count()) return error.InvalidParkLog;
+        log.read_at = log.total - recent;
+        const offset = log.total - log.count();
+        var last: u64 = 0;
+        for (0..log.count()) |i| {
+            const row = try Entry.take(&r, last, now);
+            log.rows[(offset + i) % capacity] = row;
+            if (offset + i >= log.read_at and !row.display().minor) log.unread += 1;
+            last = row.tick;
+        }
+        if (r.bufferedLen() != 0) return error.InvalidParkLog;
+        return log;
+    }
+};
+
+test "the notice ring owns its content, tracks unread through wrap and survives a drain" {
+    const t = std.testing;
+    var stream = @import("events.zig").Stream{};
+    const log = &stream.log;
+    stream.emit(.{ .kind = .applied, .tick = 0 });
+    try t.expectEqual(0, log.count());
+    for (0..capacity + 23) |tick| {
+        var id = "food_stand".*;
+        stream.emit(.{ .kind = .breakdown, .tick = tick, .detail = &id, .value = 10 });
+        id[0] = 'H';
+    }
+    stream.clear();
+    try t.expectEqual(capacity, log.count());
+    try t.expectEqual(capacity, log.unread);
+    try t.expect(log.find(23) == null);
+    try t.expectEqualStrings("food_stand", log.find(24).?.detail());
+    log.read();
+    stream.emit(.{ .kind = .emergency, .tick = 400, .subject = .{ .kind = .guest, .index = 12, .generation = 3 }, .value = 44, .detail = "fall" });
+    stream.emit(.{ .kind = .urgent, .tick = 400, .value = 44, .detail = "medical" });
+    stream.emit(.{ .kind = .rescued, .tick = 402, .detail = "medic" });
+    try t.expectEqual(1, log.unread);
+    var out = std.Io.Writer.Allocating.init(t.allocator);
+    defer out.deinit();
+    try log.write(&out.writer);
+    var restored = try Log.restore(out.written(), 403);
+    try t.expectEqual(log.total, restored.total);
+    try t.expectEqual(1, restored.unread);
+    try t.expectEqualDeep(log.find(log.total - 1).?.*, restored.find(restored.total - 1).?.*);
+    try t.expectError(error.InvalidParkLog, Log.restore(out.written(), 401));
+    for (0..capacity) |i| restored.record(.{ .kind = .work_done, .tick = 403 + i, .detail = "repair" });
+    try t.expectEqual(0, restored.unread);
+}

@@ -96,7 +96,7 @@ fn landing(near: i32) i32 {
     return best;
 }
 
-fn nearestClinic(s: *const Simulation, e: *const Entity) ?u32 {
+pub fn nearestClinic(s: *const Simulation, e: *const Entity) ?u32 {
     var best: ?u32 = null;
     var minimum = std.math.inf(f64);
     const data = s.catalog.?.data();
@@ -116,7 +116,9 @@ fn nearestClinic(s: *const Simulation, e: *const Entity) ?u32 {
 // well-defined if the player saves halfway through the handoff.
 fn coast(e: *const Entity) i32 {
     const m = &park.world.get().map;
-    const c = m.cellOf(e.x, e.z);
+    var c = m.cellOf(e.x, e.z);
+    c.x = std.math.clamp(c.x, 0, m.n - 1);
+    c.z = std.math.clamp(c.z, 0, m.n - 1);
     const lo = @min(c.x, c.z);
     const hi = m.n - 1 - @max(c.x, c.z);
     const edge = @min(lo, hi);
@@ -135,6 +137,7 @@ pub fn nearest(s: *Simulation, o: *const Order, at: Point, road_distance: ?f64) 
     var best_distance = std.math.inf(f64);
     for (s.ops.actors.items) |*a| {
         const d = &a.duty;
+        if (@import("vehicle_manual.zig").aboard(s, d.person)) continue;
         if (d.post.role != .helicopter or d.base < 0 or d.seats != 0 or d.phase == .delivering) continue;
         if (d.job.order != 0 and (!emergency or d.job.task != .rescue)) continue;
         const craft = s.population.?.registry.get(d.person).?;
@@ -241,7 +244,7 @@ fn fly(s: *Simulation, a: *Actor, e: *Entity) bool {
     return true;
 }
 
-fn divert(s: *Simulation, a: *Actor, e: *const Entity) void {
+pub fn divert(s: *Simulation, a: *Actor, e: *const Entity) void {
     a.duty.version = s.input.graph_version;
     a.duty.until = 0;
     a.flight = if (nearestClinic(s, e)) |clinic|
@@ -250,7 +253,7 @@ fn divert(s: *Simulation, a: *Actor, e: *const Entity) void {
         .{ .stage = .rising, .landing = .coast, .goal = coast(e) };
 }
 
-fn carryPatient(s: *Simulation, a: *Actor, o: *const Order, e: *const Entity) !void {
+pub fn carryPatient(s: *Simulation, a: *Actor, o: *const Order, e: *const Entity) !void {
     const d = &a.duty;
     const p = s.visits.party(o.party) orelse return error.InvalidDispatch;
     d.phase = .returning;
