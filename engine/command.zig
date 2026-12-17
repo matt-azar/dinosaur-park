@@ -123,6 +123,17 @@ fn quote(s: *const Simulation, action: Action) !?economy.Line {
 pub fn apply(s: *Simulation, record: Queue.Record) !void {
     const action = record.action;
     if (action == .grant and s.progress.mode != .sandbox) return error.SandboxRequired;
+    if (s.isSurvival()) {
+        const lot = switch (action) {
+            .demolish => |id| id,
+            .relocate => |req| req.id,
+            else => 0,
+        };
+        if (lot != 0) if (s.buildings.get(lot)) |e| switch (e.definition(s.catalog.?.data()).kind) {
+            .hut, .lookout => return error.RemoveAtCamp,
+            else => {},
+        };
+    }
     if (s.isReserve()) switch (action) {
         .build => |b| if (!std.mem.eql(u8, b.type, "carnivore_feeder")) return error.ParkRequired,
         .edit => |batch| for (batch) |a| switch (a.tool) {

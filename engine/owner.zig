@@ -322,6 +322,7 @@ pub fn apply(s: *Simulation, act: Action, id: u64, event: *events.Event) !void {
         },
         .view => p.first = !p.first,
         .map => {
+            if (p.dead) return error.RespawnFirst;
             if (p.mode != .foot and p.mode != .deck) return error.ExitFirst;
             p.mode = .map;
             p.stop();

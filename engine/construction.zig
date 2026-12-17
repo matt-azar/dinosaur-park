@@ -112,6 +112,7 @@ pub fn relocate(s: *Simulation, req: Move) !void {
     const loc = Site{ .x = req.x, .z = req.z, .rotation = req.rotation };
     if (std.meta.eql(e.site, loc)) return error.NoChange;
     if (e.eggs[0] != null) return error.HatcheryBusy;
+    if (s.owner.lot == e.id or (e.pair != 0 and s.owner.lot == e.pair)) return error.BuildingInUse;
     if (s.ops.held(e.id)) return error.BuildingInUse;
     if (e.flight != null or s.visits.activeAt(e.id) or (e.pair != 0 and s.visits.activeAt(e.pair))) return error.BuildingInUse;
     if (b.kind == .dome and !e.contains(data, loc.x, loc.z)) {
@@ -136,6 +137,16 @@ pub fn relocate(s: *Simulation, req: Move) !void {
 }
 
 pub fn demolish(s: *Simulation, id: u32) !void {
+    return erase(s, id, false);
+}
+
+/// Story destruction grants no refund. A closed park can lose its HQ
+/// and must rebuild it before reopening. Occupancy checks still apply.
+pub fn wreck(s: *Simulation, id: u32) !void {
+    return erase(s, id, true);
+}
+
+fn erase(s: *Simulation, id: u32, emergency: bool) !void {
     const data = try definitions(s);
     const i = s.buildings.index(id) orelse return error.NoSuchBuilding;
     const e = s.buildings.rows.items[i];
@@ -143,6 +154,7 @@ pub fn demolish(s: *Simulation, id: u32) !void {
     // BuildTool only allows the entrance to be relocated, even when closed.
     if (b.kind == .entrance) return error.MoveEntranceInstead;
     if (e.eggs[0] != null) return error.HatcheryBusy;
+    if (s.owner.lot == e.id or (e.pair != 0 and s.owner.lot == e.pair)) return error.BuildingInUse;
     if (s.ops.held(e.id)) return error.BuildingInUse;
     if (e.flight != null or s.visits.activeAt(e.id) or (e.pair != 0 and s.visits.activeAt(e.pair))) return error.BuildingInUse;
     var draft = try Draft.init(s);
@@ -155,7 +167,7 @@ pub fn demolish(s: *Simulation, id: u32) !void {
         const pair = next.rows.orderedRemove(next.index(e.pair) orelse return error.InvalidDomePair);
         site.erase(&draft.grid, pair.definition(data), pair.site);
     }
-    if (b.kind == .hq and next.count(data, .entrance, records.never) != 0) return error.HeadquartersRequired;
+    if (b.kind == .hq and (!emergency or next.open) and next.count(data, .entrance, records.never) != 0) return error.HeadquartersRequired;
     try commit(s, &draft, &next);
     if (e.ready <= s.time.tick) @import("staff_roster.zig").closed(s, e.id, b.kind);
     s.visits.eraseLot(e.id);
