@@ -96,6 +96,8 @@ pub fn answer(s: *const Simulation, q: advice.Ask) !Exchange {
     a.read(q.text);
     var e = Exchange{ .tick = s.time.tick, .intent = if (!questions.loaded()) rules(&a) else if (a.confidence < a.threshold or a.known == 0) .other else a.intent, .confidence = a.confidence };
     e.question.set(q.text);
+    const guide = @import("dave_guide.zig");
+    if (guide.quip(s, &a, &e)) return e;
     subject(s, &a, &e);
     const animals = @import("dave_animals.zig");
     if (animals.identify(s, &a, &e)) return e;
@@ -103,10 +105,13 @@ pub fn answer(s: *const Simulation, q: advice.Ask) !Exchange {
         if (a.any("sick ill thirsty hungry injured loose unhappy sleeping")) e.intent = .dino_health else if (a.any("breed breeding nest nests laying")) e.intent = .breeding else if (a.any("dig digs fossils site sites")) e.intent = .digs else if (a.any("hatch incubate genome dna egg eggs afford unlock")) e.intent = .genome else if (a.any("compare share together eat diet food feeds feed lifespan group pen fencing") or (a.any("long live") and a.has("how"))) e.intent = .species_info else if (e.intent == .other) e.intent = .dinos;
     }
     if (e.topic(.building) != null and e.topic(.species) == null) {
-        if (a.any("afford costs cost price upkeep buy") and !a.any("ticket charge worth unlock")) e.intent = .building_info else if (a.any("unlock research")) e.intent = .unlock else if (a.any("nearest where have closest find built")) e.intent = .buildings else if (a.any("patrol theft guarded guarded")) e.intent = .security else if (a.any("interior inside enter")) e.intent = .interiors else if (e.intent == .other) e.intent = .building_info;
+        if (a.any("afford costs cost price upkeep buy") and !a.any("ticket charge worth unlock")) e.intent = .building_info else if (a.any("unlock research")) e.intent = .unlock else if (a.any("nearest where have closest find built")) e.intent = .buildings else if (a.any("patrol theft guarded protected")) e.intent = .security else if (a.any("interior inside enter")) e.intent = .interiors else if (e.intent == .other) e.intent = .building_info;
     }
     if (a.any("campaign campaigns mascot billboards billboard publicity marketing headlines launch announcement")) e.intent = .marketing;
     if (a.any("guests visitors") and a.any("see hidden viewing") and a.any("animals dinosaurs dinos")) e.intent = .how_excite;
+    if (a.any("mission missions") or (a.any("as") and a.any("pig play")) or (a.has("tables") and a.has("turn"))) e.intent = .missions;
+    if (a.any("sell selling sale") and e.topic(.building) == null) e.intent = .how_sell;
+
     switch (e.intent) {
         .hello, .who => e.add("Hello, I'm Dave, your park manager. Ask about guests, money, animals or a building. Paula handles the science.", .{}),
         .thanks => e.add("You're welcome. I'll keep an eye on the park.", .{}),
@@ -115,7 +120,7 @@ pub fn answer(s: *const Simulation, q: advice.Ask) !Exchange {
         .money, .costs, .income, .how_money, .fee, .prices, .buildings, .building_info, .broken, .security, .interiors, .fences, .gates, .how_fences, .buses, .staff, .how_staff, .lodges => @import("dave_park.zig").answer(s, q, &a, &e),
         .guests, .rating, .complaints, .praise, .needs, .how_needs, .how_rating, .how_excite, .scenery, .safety, .how_medical, .litter, .crowding, .marketing => @import("dave_guests.zig").answer(s, &a, &e),
         .genome, .research, .digs, .how_newdinos, .unlock => @import("paula.zig").answer(s, &a, &e),
-        else => e.add("Try asking what we earned yesterday, how many guests are here or what needs attention first.", .{}),
+        .goals, .weather, .seasons, .how_storms, .how_sell, .how_controls, .how_save, .reserve, .survival, .missions, .help, .other => guide.answer(s, &a, &e),
     }
     return e;
 }

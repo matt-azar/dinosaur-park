@@ -15,6 +15,7 @@ const List = advice.List;
 const Text = []const u8;
 const Target = advice.Target;
 const Action = advice.Recommendation;
+const trees = @import("adviser_exhibits.zig");
 
 pub fn building(s: *const Simulation, key: Text) ?buildings.Entry {
     const data = s.catalog.?.data();
@@ -32,6 +33,7 @@ fn suggest(s: *const Simulation, l: *List, issue: advice.Issue, key: Text, prior
         l.add(issue, kind, priority, .{}, .{ .panel = .research }, 0, "{s} Research the {s} first.", .{ reason, b.name });
         return;
     };
+    if (cost == 0) return l.add(issue, kind, priority, .{}, .{ .build = kind }, 0, "{s} The investors cover the {s} construction cost.", .{ reason, b.name });
     l.add(issue, kind, priority, .{}, .{ .build = kind }, @intCast(@min(cost, std.math.maxInt(u32))), "{s} A {s} costs ${d}.", .{ reason, b.name, cost });
 }
 
@@ -41,6 +43,7 @@ fn setup(s: *const Simulation, l: *List) void {
     const data = s.catalog.?.data();
     var slots: usize = 0;
     var occupied: usize = 0;
+    for (s.buildings.waiting) |n| occupied += @intFromBool(n > 0);
     for (s.buildings.rows.items) |e| {
         if (e.definition(data).kind != .hatchery or e.ready > s.time.tick) continue;
         for (e.eggs) |egg| if (egg != null) {
@@ -104,7 +107,7 @@ fn demand(s: *const Simulation, l: *List) void {
         const i = buildings.typeIndex(data, "staff_lodge") catch return;
         const cost = economy.buildCost(data, &s.buildings, i);
         const saving = @min(bill.commuters, data.buildings[i].beds) * bill.transport / bill.commuters;
-        if (saving > 0) l.add(.staff_housing, i, if (cost <= 10 * saving) 2 else 0, .{}, .{ .build = i }, @intCast(cost), "{d} commuters cost ${d} each day. A lodge could save up to ${d} daily in fares.", .{ bill.commuters, bill.transport, saving });
+        if (saving > 0) l.add(.staff_housing, i, if (cost <= 10 * saving) 2 else 0, .{}, .{ .build = i }, @intCast(cost), "Commuting costs ${d} a day for {d} staff. A lodge could save up to ${d} daily in fares.", .{ bill.transport, bill.commuters, saving });
     }
     if (totals.recent_count >= 10) {
         const stats = s.visits.feedback.summary();
@@ -149,7 +152,11 @@ fn animals(s: *const Simulation, l: *List) void {
             l.add(if (thirsty) .thirst else .hunger, serial, 2, target, .{ .panel = .dinosaurs }, 0, "{s} #{d} needs {s}. Check that it can reach {s}.", .{ species.name, serial, if (thirsty) @as(Text, "water") else "food", if (thirsty) @as(Text, "the fresh water") else "a working feeder" });
         }
     }
-    if (l.role != .dave) return;
+    if (s.isReserve()) return;
+    if (l.role == .paula) {
+        for (s.visits.exhibits.cards.items) |*card| trees.coverAdvice(s, l, card.region);
+        return;
+    }
     for (s.visits.exhibits.cards.items) |*card| {
         if (!card.on_display) continue;
         var who = Target{};
@@ -162,7 +169,10 @@ fn animals(s: *const Simulation, l: *List) void {
                 lowest = share;
             };
         }
-        if (lowest < 0.55) l.add(.hidden, who.id, 1, who, .{ .panel = .dinosaurs }, 0, "Guests see only {d:.0}% of dinosaur #{d}. A tower or a gap in the trees gives a clearer view.", .{ 100 * lowest, who.id });
+        if (lowest < 0.55 and s.buildings.open) {
+            const p = trees.clear(s, card.region);
+            if (p.len > 0) l.add(.hidden, who.id, 1, p.target(), .{ .clear = card.region }, 0, "Guests see dinosaur #{d} clearly only {d:.0}% of the time. Clearing {d} obstructing trees is free and keeps the exhibit's required cover.", .{ who.id, 100 * lowest, p.len }) else l.add(.hidden, who.id, 1, who, .{ .panel = .dinosaurs }, 0, "Guests see dinosaur #{d} clearly only {d:.0}% of the time. Run a path closer or add a viewing tower.", .{ who.id, 100 * lowest });
+        }
         if (card.mark < 7.5 and card.weakest() != .welfare and !(lowest < 0.55 and card.weakest() == .visibility))
             l.add(.exhibit, @intCast(card.region), if (card.mark < 6) 2 else 0, who, .{ .panel = .dinosaurs }, 0, "Exhibit {d} scores {d:.1}/10. {s}", .{ card.region, card.mark, card.cause() });
     }
@@ -210,6 +220,7 @@ pub fn survey(s: *const Simulation, l: *List) void {
 
 pub fn execute(s: *Simulation, item: *const advice.Card, id: u64) anyerror!void {
     const data = s.catalog.?.data();
+    var planting: trees.Plan = undefined;
     const action: command.Action = switch (item.action) {
         .none, .panel, .build => return error.NoDirectAction,
         .open => .{ .open = true },
@@ -221,7 +232,11 @@ pub fn execute(s: *Simulation, item: *const advice.Card, id: u64) anyerror!void 
         .incubate => |i| .{ .incubate = .{ .species = data.species[i].id } },
         .repair => |lot| .{ .contract = lot },
         .dispatch => |work| .{ .dispatch = work },
-        .plant, .clear => return error.NoDirectAction,
+        .plant, .clear => |region| blk: {
+            planting = if (item.action == .plant) trees.plant(s, region) else trees.clear(s, region);
+            if (planting.len == 0) return error.AdviceExpired;
+            break :blk .{ .edit = planting.rows[0..planting.len] };
+        },
     };
     try action.validate();
     try command.apply(s, .{ .id = id, .tick = s.time.tick, .action = action });

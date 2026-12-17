@@ -407,3 +407,10 @@ test "every question in Dave's shipped model matches the reference classificatio
         try t.expectApproxEqAbs(row.conf, result.confidence, 0.0002);
     }
 }
+
+/// Reference questions belong to the loaded model. Used by the headless
+/// smoke check to exercise live lookups without training or touching RNG.
+pub fn reference(index: usize) ?Text {
+    const model = if (brain) |*m| m else return null;
+    return if (index < model.head.tests.len) model.head.tests[index].q else null;
+}

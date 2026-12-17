@@ -185,7 +185,7 @@ fn pen(s: *const Sim, e: *Exchange, i: usize, species: *const Species) void {
         residents += 1;
         needs_fence = needs_fence or def.security == 1;
     }
-    e.add(" shares a {d}-tile pen with {d} residents needing about {d} tiles. Its group has {d}, ideally {d} to {d}. Cover is {d}% against a target of {d:.0}%. {s} {s}", .{ area.cells.len, residents, room, herd.plans[i].wild.group_size, species.social[0], species.social[1], trees * 100 / @max(1, land), 100 * species.forest, if (area.shore.len > 0) @as(Text, "Water is accessible.") else "Provide a reachable pond.", if (area.weak and needs_fence) @as(Text, "Upgrade the weak sections to high-security fencing.") else "The fence meets its security needs." });
+    e.add(" lives in a {d}-tile pen. The space needed for {d} animal{s} is about {d} tiles. Its group has {d}, ideally {d} to {d}. Cover is {d}% against a target of {d:.0}%. {s} {s}", .{ area.cells.len, residents, if (residents == 1) @as(Text, "") else "s", room, herd.plans[i].wild.group_size, species.social[0], species.social[1], (trees * 100 + land / 2) / @max(1, land), 100 * species.forest, if (area.shore.len > 0) @as(Text, "Water is accessible.") else "Provide a reachable pond.", if (area.weak and needs_fence) @as(Text, "Upgrade the weak sections to high-security fencing.") else "The fence meets its security needs." });
 }
 
 fn individual(s: *const Sim, a: *const Analysis, e: *Exchange) bool {
@@ -205,6 +205,7 @@ fn individual(s: *const Sim, a: *const Analysis, e: *Exchange) bool {
         if (d.has(sp.DEAD)) {
             e.add(" has died.", .{});
         } else if (a.any("pen enclosure space fencing fence cover habitat")) {
+            e.intent = .how_care;
             pen(s, e, i, species);
         } else if (a.any("breed breeding babies mate nest eggs laying mother father parents")) {
             e.intent = .breeding;

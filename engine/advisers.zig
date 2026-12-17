@@ -471,3 +471,54 @@ test {
     _ = questions;
     _ = @import("dave.zig");
 }
+
+test "Dave reads every reference prompt without changing the world and rechecks orders" {
+    const t = std.testing;
+    var dir = std.Io.Dir.cwd().openDir(t.io, "assets/dave", .{}) catch std.Io.Dir.cwd().openDir(t.io, "../assets/dave", .{}) catch return error.SkipZigTest;
+    defer dir.close(t.io);
+    try load(t.allocator, t.io, dir);
+    defer unload();
+    var catalog = try @import("catalog.zig").Catalog.defaults(t.allocator);
+    defer catalog.deinit();
+    defer park.world.shutdown();
+    const bytes = (try @import("island.zig").createMode(t.allocator, &catalog, 12345, 128, .park)).bytes;
+    defer t.allocator.free(bytes);
+    var s = try Simulation.init(try @import("format.zig").Capture.parse(bytes), t.allocator);
+    defer s.deinit();
+    const ask = @import("dave.zig").answer;
+    const initial = try s.digest(t.allocator);
+    var j: usize = 0;
+    while (questions.reference(j)) |prompt| : (j += 1) {
+        errdefer std.debug.print("Dave prompt {s}\n", .{prompt});
+        const reply = try ask(&s, .{ .text = prompt });
+        try reply.validate(s.time.tick);
+        _ = reply.target.position(&s);
+    }
+    try t.expect(j > 0);
+    try t.expectEqual(initial, try s.digest(t.allocator));
+    try s.submit(.{ .adviser = .{ .ask = .{ .text = "Can we afford two more viewing towers and a hatchery?" } } });
+    const last = &s.advisers.replies[0].?;
+    try t.expectEqual(2, last.topic(.building).?.qty);
+    const balance = s.economy.?.cash;
+    const repeated = try ask(&s, .{ .text = "Can we afford them?" });
+    try t.expectEqualStrings(last.answer.text(), repeated.answer.text());
+    const cards = list(&s, .paula);
+    for (cards.items()) |*c| {
+        if (c.issue != .expedition) continue;
+        try s.submit(.{ .adviser = .{ .accept = c.id() } });
+        try t.expectEqual(balance - c.cost, s.economy.?.cash);
+        try t.expectError(error.AdviceExpired, s.submit(.{ .adviser = .{ .accept = c.id() } }));
+        break;
+    } else return error.NoExpeditionRecommendation;
+    const dave = list(&s, .dave);
+    const key = dave.cards[0].id();
+    try s.submit(.{ .adviser = .{ .dismiss = key } });
+    try t.expect(find(&s, key) == null);
+    var output = std.Io.Writer.Allocating.init(t.allocator);
+    defer output.deinit();
+    try s.advisers.write(&output.writer);
+    const restored = try State.restore(output.written(), s.catalog.?.data(), s.time.tick);
+    try t.expectEqual(1, restored.accepted);
+    try t.expectEqual(1, restored.dismissed);
+    try t.expectEqualStrings(last.question.text(), restored.replies[0].?.question.text());
+}
