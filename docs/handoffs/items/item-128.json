@@ -40,7 +40,9 @@
     "docs/zig-engine.md",
     "docs/handoffs/geonomos.md",
     "src/presentation/rendering/gpu.zig",
-    "src/web/gpu.zig"
+    "src/web/gpu.zig",
+    "tools/standalone/release.py",
+    "tools/standalone/test_release.py"
   ],
   "risk": "architecture"
 }
