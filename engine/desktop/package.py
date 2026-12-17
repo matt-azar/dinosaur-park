@@ -37,7 +37,7 @@ def compile_game(target, include, work, binary, jobs, *libraries, audio=()):
     sdk.run("zig", "build-exe", f"-j{jobs}", "-target", target, "-O", "ReleaseFast",
             "-fllvm", "-fstrip", "-fno-each-lib-rpath", "--stack", "16777216",
             *audio, "--dep", "park", "--dep", "sdl", "-Mroot=engine/view.zig",
-            "-Mpark=native/src/standalone.zig", f"-Msdl={work / 'sdl.zig'}",
+            "-Mpark=engine/src/kernels/standalone.zig", f"-Msdl={work / 'sdl.zig'}",
             "-lc", *libraries, f"-femit-bin={binary}", cwd=ROOT)
 
 
@@ -74,7 +74,7 @@ def content(args, base):
     backend = "-fno-llvm" if platform.machine() == "x86_64" else "-fllvm"
     sdk.run("zig", "test", f"-j{args.jobs}", "-O", "ReleaseSafe", backend,
             "--dep", "park", "-Mroot=engine/model_test.zig",
-            "-Mpark=native/src/standalone.zig", "--test-filter", "every exported material",
+            "-Mpark=engine/src/kernels/standalone.zig", "--test-filter", "every exported material",
             cwd=ROOT, env=dict(os.environ, PARK_TEST_MODELS=str(base / "models.dp")))
     for folder, suffix in (("dave", "bin"), ("staff", "json")):
         dest = base / "assets" / folder

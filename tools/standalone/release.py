@@ -22,10 +22,6 @@ GENERATED = (
     "engine/viewer/atlas.rgba", "engine/viewer/atlas.kern", "engine/viewer/atlas.zig",
     "engine/viewer/office.rgba",
 )
-# The standalone compilation root and exactly the Zig sources it reaches.
-# Nothing needs to be copied or removed from the native extension.
-NATIVE = frozenset("""animals body_route check ground guest_kernel guests height_field jobs
-    map owned pose pose_apply rng route rows spatial standalone storage upkeep world""".split())
 ASSETS = {
     "dave": {"bin", "md"}, "fonts": {"ttf", "txt"}, "icons/build": {"png"},
     "licenses": {"txt"}, "models": {"glb", "hits", "md", "png"},
@@ -33,7 +29,7 @@ ASSETS = {
     "speech": {"ogg", "json"}, "staff": {"json"},
     "standalone": {"glb", "png", "svg", "md", "json"},
 }
-PREFIXES = ("engine", "native/src", "tools/standalone", "tools/desktop/pick_gpu.sh",
+PREFIXES = ("engine", "tools/standalone", "tools/desktop/pick_gpu.sh",
             *(f"assets/{name}" for name in ASSETS))
 SOURCE_EXT = frozenset("""zig sh py h html mjs md vert frag glsl svg json csv txt land""".split())
 CHANNELS = ("linux", "windows", "macos", "web")
@@ -46,8 +42,6 @@ def source_file(name):
     if name in GENERATED or name == "engine/scenarios/bake_summit.py":
         return False
     suffix = path.suffix[1:]
-    if name.startswith("native/"):
-        return path.parent.as_posix() == "native/src" and suffix == "zig" and path.stem in NATIVE
     if name.startswith("assets/"):
         return any(name.startswith(f"assets/{key}/") and suffix in exts for key, exts in ASSETS.items())
     return name.startswith(("engine/", "tools/standalone/")) and suffix in SOURCE_EXT or name in (
@@ -90,12 +84,11 @@ def export_source(src):
             proc.stdout.close()
         if proc.wait():
             raise ValueError("git archive could not read the declared sources")
-    for name in NATIVE:
-        if f"native/src/{name}.zig" not in files:
-            raise ValueError(f"Missing native source {name}")
+    if "engine/src/kernels/standalone.zig" not in files:
+        raise ValueError("Missing park module root")
     report = {"commit": commit, "timestamp": int(timestamp), "version": label(commit, timestamp), "zig": ZIG, "files": files}
     write_json(src / "SOURCE.json", report)
-    print(f"Exported {len(files):,} source files. No editor project, native binding or prior packs.")
+    print(f"Exported {len(files):,} source files. Generated packs are rebuilt from source.")
     return report
 
 
@@ -176,7 +169,7 @@ def build(args, src, report):
     # All intermediate files, installed tools, profiles, saves and caches for
     # this invocation are outside the caller's checkout and profile.
     env = {k: v for k, v in os.environ.items()
-           if not k.startswith(("PARK_", "GODOT", "ZIG_", "UV_PROJECT"))}
+           if not k.startswith(("PARK_", "ZIG_", "UV_PROJECT"))}
     env.update({
         "PARK_BUILD_DIR": str(out / "build"), "PARK_PROFILE": str(out / "profile"),
         "PARK_STAFF": str(src / "assets/staff"), "PARK_ADVICE": str(src / "assets/dave"),

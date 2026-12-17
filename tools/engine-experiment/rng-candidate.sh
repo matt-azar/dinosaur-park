@@ -17,20 +17,25 @@ mkdir control candidate geonomos
 export XDG_DATA_HOME=$PWD/data XDG_CONFIG_HOME=$PWD/config XDG_CACHE_HOME=$PWD/cache
 export ZIG_GLOBAL_CACHE_DIR=$PWD/cache/zig
 printf 'game=%s\ngeonomos=%s\nzig=%s\n' "$game" "$candidate" "$(zig version)" | tee versions
-paths=(engine native/src)
+paths=(engine)
+kernels=engine/src/kernels
+if git -C "$root" cat-file -e "$game:native/src/standalone.zig" 2>/dev/null; then
+    paths+=(native/src)
+    kernels=native/src
+fi
 git -C "$root" archive "$game" -- "${paths[@]}" | tar -x -C control
-git -C "$root" archive "$game" -- "${paths[@]}" ':(exclude)native/src/rng.zig' | tar -x -C candidate
+git -C "$root" archive "$game" -- "${paths[@]}" ":(exclude)$kernels/rng.zig" | tar -x -C candidate
 git -C "$geo" archive "$candidate" src | tar -x -C geonomos
-test ! -e candidate/native/src/rng.zig
-sha256sum control/native/src/rng.zig geonomos/src/rng.zig >>versions
-for file in candidate/native/src/{standalone,world,animals}.zig; do
+test ! -e candidate/"$kernels"/rng.zig
+sha256sum control/"$kernels"/rng.zig geonomos/src/rng.zig >>versions
+for file in candidate/"$kernels"/{standalone,world,animals}.zig; do
     grep -q '@import("rng.zig")' "$file"
     sed -i 's/@import("rng.zig")/@import("geonomos").rng/g' "$file"
 done
-# Expose the public Geonomos module only to the native module of each
+# Expose the public Geonomos module only to the park module of each
 # disposable host. Keep the game's existing "park" interface.
 sed -i '/const park = b.createModule/i\    const geo = b.createModule(.{ .root_source_file = b.path("../../geonomos/src/root.zig"), .target = target, .optimize = optimize });' candidate/engine/build.zig
-sed -i '/root_source_file = b.path("..\/native\/src\/standalone.zig"),/a\        .imports = \&.{.{ .name = "geonomos", .module = geo }},' candidate/engine/build.zig
+sed -i '/root_source_file = .*standalone[.]zig/a\        .imports = \&.{.{ .name = "geonomos", .module = geo }},' candidate/engine/build.zig
 grep -q 'module = geo' candidate/engine/build.zig
 for name in control candidate; do
     sdk=$("$name/engine/viewer/setup.sh")

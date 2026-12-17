@@ -44,7 +44,7 @@ def compile_game(args, dest):
     run('zig', 'build-exe', f'-j{args.jobs}', '-target', 'wasm32-wasi',
         '-OReleaseSmall', '-fsingle-threaded', '-fno-entry', '-rdynamic',
         '--stack', '12582912', '--dep', 'park', '--dep', 'sdl',
-        '-Mroot=engine/web.zig', '-Mpark=native/src/standalone.zig',
+        '-Mroot=engine/web.zig', '-Mpark=engine/src/kernels/standalone.zig',
         '-Msdl=engine/web/sdl.zig', f'-femit-bin={dest}')
 
 
@@ -57,7 +57,7 @@ def models(args, work, site):
     if 'PARK_EXE' not in env:
         writer = work / 'park'
         run('zig', 'build-exe', f'-j{args.jobs}', '-OReleaseSmall', '--dep', 'park',
-            '-Mroot=engine/main.zig', '-Mpark=native/src/standalone.zig', f'-femit-bin={writer}')
+            '-Mroot=engine/main.zig', '-Mpark=engine/src/kernels/standalone.zig', f'-femit-bin={writer}')
         env['PARK_EXE'] = str(writer)
     run('engine/models.sh', path, env=env)
 

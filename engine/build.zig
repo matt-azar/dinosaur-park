@@ -13,7 +13,7 @@ pub fn build(b: *std.Build) void {
     const core_tests = b.addRunArtifact(b.addTest(.{ .root_module = core }));
     b.step("test-core", "Test the local core in isolation").dependOn(&core_tests.step);
     const park = b.createModule(.{
-        .root_source_file = b.path("../native/src/standalone.zig"),
+        .root_source_file = b.path("src/kernels/standalone.zig"),
         .target = target,
         .optimize = optimize,
     });

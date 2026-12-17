@@ -17,7 +17,7 @@ if [[ $1 == --footing ]]; then
     fi
     cd "$root"
     exec zig run -O ReleaseSafe --dep park -Mroot=engine/model_contacts.zig \
-        -Mpark=native/src/standalone.zig -- "$park"
+        -Mpark=engine/src/kernels/standalone.zig -- "$park"
 fi
 exe=${PARK_EXE:-$here/run.sh}
 if [[ $exe != /* && ( $exe == */* || -x $exe ) ]]; then exe="$PWD/$exe"; fi
@@ -59,7 +59,7 @@ echo "PASS two independent model builds matched ($(wc -l < "$work/list") files)"
 # engine/run.sh test owns the full simulation suite. Retain pack validation,
 # all imported viewer tests and the matching placement and hit-geometry tests.
 PARK_TEST_MODELS="$work/a.dp" zig test -O ReleaseSafe --cache-dir "${PARK_BUILD_DIR:-$work}/cache" --dep park \
-    -Mroot=engine/model_test.zig -Mpark=native/src/standalone.zig \
+    -Mroot=engine/model_test.zig -Mpark=engine/src/kernels/standalone.zig \
     --test-filter 'model_test.' --test-filter 'viewer.' --test-filter 'building_visual.' \
     --test-filter 'wild_skin.' --test-filter 'resource_test.' --test-filter 'pack.'
 

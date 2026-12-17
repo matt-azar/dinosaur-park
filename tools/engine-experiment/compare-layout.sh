@@ -9,7 +9,11 @@ candidate=7fd71a989d9c5758fee665644a66f7946366cf73
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 mkdir "$work/game" "$work/geo"
-git -C "$root" archive "$game" engine native/src | tar -x -C "$work/game"
+paths=(engine)
+if git -C "$root" cat-file -e "$game:native/src/standalone.zig" 2>/dev/null; then
+    paths+=(native/src)
+fi
+git -C "$root" archive "$game" -- "${paths[@]}" | tar -x -C "$work/game"
 git -C "$geo" archive "$candidate" src tools | tar -x -C "$work/geo"
 printf 'DP-Zig %s Geonomos %s Zig %s\n' "$game" "$candidate" "$(zig version)"
 python3 - "$work/geo/tools/standalone.py" <<'PY'
@@ -21,6 +25,9 @@ code = driver.read_text()
 # Only the archived host has a fourth RNG consumer in native/src/main.zig.
 if not (driver.parents[2] / "game/native/src/main.zig").exists():
     code = code.replace('("standalone", "world", "animals", "main")', '("standalone", "world", "animals")')
+if (driver.parents[2] / "game/engine/src/kernels/standalone.zig").is_file():
+    code = code.replace('for folder in ("engine", "native/src"):', 'for folder in ("engine",):')
+    code = code.replace("native/src", "engine/src/kernels")
 for old, new in {
     "command_queue": "core/simulation",
     "events": "game/simulation",

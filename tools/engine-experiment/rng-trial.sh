@@ -16,17 +16,23 @@ trap 'rm -rf -- "$work"' EXIT
 cd "$work"
 mkdir geo control observed
 git -C "$geo" archive "$candidate" src tools/compare.zig | tar -x -C geo
-git -C "$root" archive "$game" engine native/src | tar -x -C control
+paths=(engine)
+kernels=engine/src/kernels
+if git -C "$root" cat-file -e "$game:native/src/standalone.zig" 2>/dev/null; then
+    paths+=(native/src)
+    kernels=native/src
+fi
+git -C "$root" archive "$game" -- "${paths[@]}" | tar -x -C control
 cp -R control/. observed/
 echo "game=$game geonomos=$candidate zig=$(zig version)"
-sha256sum control/native/src/rng.zig geo/src/rng.zig
+sha256sum control/"$kernels"/rng.zig geo/src/rng.zig
 zig test --dep geonomos --dep reference -Mroot=geo/tools/compare.zig \
-    -Mgeonomos=geo/src/root.zig -Mreference=control/native/src/rng.zig
+    -Mgeonomos=geo/src/root.zig -Mreference=control/"$kernels"/rng.zig
 
 # Interpose only in this temporary archive. The observer uses the original
 # RNG for each draw and fails immediately on different bits or stream state.
-cp "$here/rng-trial.zig" observed/native/src/
-for file in observed/native/src/{standalone,world,animals}.zig; do
+cp "$here/rng-trial.zig" observed/"$kernels"/
+for file in observed/"$kernels"/{standalone,world,animals}.zig; do
     grep -q '@import("rng.zig")' "$file"
     sed -i 's/@import("rng.zig")/@import("rng-trial.zig")/g' "$file"
 done
@@ -35,10 +41,10 @@ build() {
     shift
     zig build-exe -OReleaseSafe --dep park -Mroot="$name/engine/main.zig" "$@" -femit-bin="$name/park"
 }
-build control -Mpark=control/native/src/standalone.zig &
+build control -Mpark=control/"$kernels"/standalone.zig &
 pid=$!
 status=0
-build observed --dep geonomos -Mpark=observed/native/src/standalone.zig -Mgeonomos=geo/src/root.zig || status=$?
+build observed --dep geonomos -Mpark=observed/"$kernels"/standalone.zig -Mgeonomos=geo/src/root.zig || status=$?
 wait "$pid" || status=$?
 if (( status != 0 )); then exit "$status"; fi
 
