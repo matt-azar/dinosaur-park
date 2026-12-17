@@ -18,7 +18,8 @@
     "src/view.zig",
     "src/model_test.zig",
     "docs/engine-changes.md",
-    "docs/game-guide.md"
+    "docs/game-guide.md",
+    "src/viewer/shaders/model.vert"
   ],
   "risk": "graphics"
 }
