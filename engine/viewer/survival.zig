@@ -9,6 +9,8 @@ const Sim = @import("../simulation.zig").Simulation;
 const play = @import("../survival.zig");
 const camp = @import("../camp.zig");
 const forage = @import("../forage.zig");
+const contact = @import("../interaction.zig");
+const station = @import("survival_outpost.zig");
 const inventory = @import("camp_inventory.zig");
 const dev = @import("development.zig");
 const Canvas = hud.Canvas;
@@ -83,7 +85,7 @@ pub fn handles(ui: *const hud.Ui, s: *const Sim, code: u32) bool {
         sdl.SDLK_E, sdl.SDLK_I => s.owner.mode == .foot or s.owner.mode == .deck or s.owner.mode == .room,
         sdl.SDLK_X, sdl.SDLK_T, sdl.SDLK_B, sdl.SDLK_H, sdl.SDLK_L => true,
         sdl.SDLK_Q, sdl.SDLK_1, sdl.SDLK_2, sdl.SDLK_3, sdl.SDLK_4, sdl.SDLK_5, sdl.SDLK_6, sdl.SDLK_7, sdl.SDLK_8 => s.owner.exposed(),
-        sdl.SDLK_F => play.actionAt(s) != null,
+        sdl.SDLK_F => ui.panel == .none and contact.target(s) == null and play.actionAt(s) != null,
         else => false,
     };
 }
@@ -131,7 +133,7 @@ pub fn status(c: Canvas, s: *const Sim) !void {
     const values = [_]f64{ p.health, 1 - p.hunger, 1 - p.thirst, p.energy };
     const y = c.height - 130;
     try c.box(12, y, 240, 118, 4, dark);
-    const motion: Text = if (p.dead) "Fallen" else if (l.asleep) "Asleep" else if (p.mode == .room) "Indoors" else if (p.mode == .deck) "Lookout" else if (p.swimming) "Swimming" else if (p.stance == .prone) "Prone" else if (p.stance == .crouch) "Crouching" else if (p.running) "Running" else "Walking";
+    const motion: Text = if (p.dead) "Fallen" else if (l.asleep) "Asleep" else if (p.mode == .drive) "Driving" else if (p.mode == .room) "Indoors" else if (p.mode == .deck) "Lookout" else if (p.swimming) "Swimming" else if (p.stance == .prone) "Prone" else if (p.stance == .crouch) "Crouching" else if (p.running) "Running" else "Walking";
     try c.text(22, y + 10, motion, 10, gold);
     const condition: Text = if (l.bleed > 0) "Bleeding" else if (l.cold >= 1) "Chilled through" else if (l.sprain > 0) (if (l.bound) "Leg bound" else "Sprain") else if (l.sick > 0) "Sick" else if (l.cold > 0.3) "Wet and cold" else if (l.wet > 0.3) "Wet" else if (p.energy < 0.15) "Weary" else if (l.torch) "Torch on" else "";
     if (condition.len != 0) try c.centered(108, y + 10, 134, condition, 10, if (l.bleed > 0 or l.cold >= 1) orange else sage);
@@ -159,6 +161,12 @@ fn tools(c: Canvas, s: *const Sim) !void {
     const bag = &l.pack;
     var buf: [184]u8 = undefined;
     const top = c.height - 66;
+    if (s.owner.mode == .drive) {
+        const speed = @abs(s.owner.velocity) * 3.6;
+        const action: Text = if (speed < 2.16) "F   Get out" else "Stop to get out";
+        try ribbon(c, c.height - 64, try print(&buf, "Old station truck    •    {d:.0} km/h", .{speed}), gold);
+        return ribbon(c, c.height - 40, try print(&buf, "W S   Drive     A D   Turn     {s}", .{action}), warm);
+    }
     if (s.owner.mode == .foot) {
         const chosen = control.build;
         const titles = [_]Text{ "Hands", "Gather", chosen.name() };
@@ -195,7 +203,7 @@ fn tools(c: Canvas, s: *const Sim) !void {
     if (s.owner.mode == .deck) {
         try ribbon(c, low - 48, "W  Climb    S  Descend    F  Leave", warm);
     } else if (s.owner.exposed()) {
-        const hint: Text = switch (control.held) {
+        const hand: Text = switch (control.held) {
             .hands => forage.target(s).prompt(),
             .timber => if (camp.workLeft(s)) |n| try print(&buf, "Click to gather timber    {d} more", .{n}) else "Face a tree, fence or camp building",
             .build => blk: {
@@ -208,6 +216,16 @@ fn tools(c: Canvas, s: *const Sim) !void {
                 break :blk try print(&buf, "Click to build    {s}", .{control.build.name()});
             },
         };
+        var object_buf: [128]u8 = undefined;
+        var joined: [320]u8 = undefined;
+        const hint = if (contact.target(s)) |obj| formatted: {
+            const primary_action = obj.prompt(&object_buf);
+            if (hand.len == 0) break :formatted primary_action;
+            break :formatted if (control.held == .hands and std.mem.startsWith(u8, hand, "F   "))
+                try print(&joined, "{s}    •    Click   {s}", .{ primary_action, hand[4..] })
+            else
+                try print(&joined, "{s}    •    {s}", .{ primary_action, hand });
+        } else hand;
         if (hint.len != 0) {
             const width = @min(c.width - 520, @import("font.zig").measure(hint, 11, .sans) + 25);
             const x = (c.width - width) / 2;
@@ -232,6 +250,7 @@ fn map(c: Canvas, s: *Sim) !void {
     };
     try c.plate(x - 7, y - 7, side + 14, side + 14);
     try c.ui.map.draw(c, x, y, side, orbit, s);
+    try station.mapMarks(c, s, x, y, side, orbit.extent);
 }
 
 fn direction(c: Canvas, s: *const Sim) !void {
@@ -241,7 +260,7 @@ fn direction(c: Canvas, s: *const Sim) !void {
     const yaw: f32 = @floatCast(-s.owner.yaw);
     const pi = std.math.pi;
     const span: f32 = pi * 2 / 3.0;
-    const bearing = @mod(yaw, 2 * pi);
+    const bearing = if (yaw == 0) @as(f32, 0) else @mod(yaw, 2 * pi);
     try c.box(x, 10, width, 29, 4, dark);
     try c.rect(center - 1, 9, 2, 7, gold);
     for ([_]Text{ "N", "NE", "E", "SE", "S", "SW", "W", "NW" }, 0..) |label, i| {
@@ -252,7 +271,8 @@ fn direction(c: Canvas, s: *const Sim) !void {
     const w = @import("../hunting_owner.zig").wind(s);
     const angle: f32 = @floatCast(std.math.atan2(-w.x, w.z));
     const rel = angle - yaw;
-    const x0 = center - 49;
+    const tracking = s.survival.outpost.count != 0 and c.ui.panel != .inventory;
+    const x0 = center - if (tracking) @as(f32, 124) else 49;
     const y0: f32 = 53;
     const dx = @sin(rel);
     const dy = -@cos(rel);
@@ -260,6 +280,7 @@ fn direction(c: Canvas, s: *const Sim) !void {
     try c.tri(.{ x0 + dx * 8, y0 + dy * 8 }, .{ x0 - dx * 5 - dy * 4, y0 - dy * 5 + dx * 4 }, .{ x0 - dx * 5 + dy * 4, y0 - dy * 5 - dx * 4 }, gold);
     try c.text(x0 + 12, y0 - 5, "Scent", 9.5, warm);
     try c.centered(x0 + 67, y0 - 5, 36, try print(&buf, "{d:.0}", .{bearing * (180.0 / pi)}), 9.5, gold);
+    if (tracking) try station.bearing(c, s, center - 9);
     if (c.ui.panel == .inventory and c.height < 690) return;
     const p = &s.owner;
     if (s.survival.drop) |pack| {
@@ -274,7 +295,7 @@ pub fn draw(c: Canvas, s: *Sim) !void {
     if (!s.isReserve() or !s.owner.active()) return;
     const l = &s.survival.life;
     try status(c, s);
-    try direction(c, s);
+    if (s.owner.mode != .room) try direction(c, s);
     if (c.ui.panel != .inventory) try map(c, s);
     if (s.owner.dead) {
         const box = (c.width - 392) / 2;
@@ -299,6 +320,7 @@ pub fn draw(c: Canvas, s: *Sim) !void {
         try inventory.draw(c, s);
     } else {
         try tools(c, s);
-        if (s.owner.first) try c.box(c.width * 0.5 - 2, c.height * 0.5 - 2, 4, 4, 2, warm);
+        try station.draw(c, s);
+        if (s.owner.first and s.survival.outpost.card == null) try c.box(c.width * 0.5 - 2, c.height * 0.5 - 2, 4, 4, 2, warm);
     }
 }

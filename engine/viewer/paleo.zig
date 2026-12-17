@@ -115,7 +115,7 @@ fn species(c: Canvas, s: *const Sim) !void {
     try c.picture(27, 140, 40, "paula");
     const labs = research.labs(s);
     const fossils = waiting(s);
-    const line = if (r == null) @as(Text, "All species are available in Sandbox.") else if (labs == 0 and fossils > 0) "Build a Fossil Lab to decode your finds." else if (fossils != 0) try print(&buf, "{d} fossils waiting   •   {d} labs   •   Decoding {d:.0}%", .{ fossils, labs, r.?.lab_progress * 100 }) else if (r.?.study) |job| try print(&buf, "Studying {s}   •   {d:.0} s left", .{ data.paleo[job.index].name, @ceil(job.left) }) else "Send a team to a dig site to find more fossils.";
+    const line = if (r == null) @as(Text, "All species are available in Sandbox.") else if (labs == 0 and fossils > 0) "Build a Fossil Lab to decode your finds." else if (fossils != 0) try print(&buf, "{d} fossil{s} waiting   •   {d} lab{s}   •   Decoding {d:.0}%", .{ fossils, if (fossils == 1) @as(Text, "") else "s", labs, if (labs == 1) @as(Text, "") else "s", r.?.lab_progress * 100 }) else if (r.?.study) |job| try print(&buf, "Studying {s}   •   {d:.0} s left", .{ data.paleo[job.index].name, @ceil(job.left) }) else "Send a team to a dig site to find more fossils.";
     try c.text(76, 152, line, 13, ink);
     if (labs == 0 and r != null) try dev.tipFor(c, data, "fossil_lab", 456, 143, 124, "Build Fossil Lab");
     try c.text(28, 188, "SPECIES IN RESEARCH ORDER", 11, teal);

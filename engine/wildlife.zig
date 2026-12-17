@@ -1048,3 +1048,83 @@ test "wildlife played pig takes seasonal fruit then eats goat carrion instead of
     for (0..clock.HZ) |_| try s.step();
     try t.expect(b.stock.extra[1].meat_kg < meat and pig.hunger < 0.65);
 }
+
+test "survival reserve searches, saves a radio call, retries a missed pickup and retains the journal" {
+    const station = @import("survival_outpost.zig");
+    const owner = @import("owner.zig");
+    const entry = @import("building_site.zig");
+    const data = @import("catalog.zig");
+    const archive = blk: {
+        var catalog = try data.Catalog.defaults(t.allocator);
+        defer catalog.deinit();
+        defer park.world.shutdown();
+        break :blk (try @import("island.zig").start(t.allocator, &catalog, 1002, 128, .reserve, .empty)).bytes;
+    };
+    defer t.allocator.free(archive);
+    const called = blk: {
+        defer park.world.shutdown();
+        var s = try testOpen(archive);
+        defer s.deinit();
+        const m = &park.world.get().map;
+        const st = &s.survival.outpost;
+        try t.expect(st.truck != null and st.count > 5);
+        try t.expectError(error.HiddenBuilding, @import("construction.zig").demolish(&s, st.sites[0].lot));
+        // All radio sites connect to the same landing, even after the
+        // other lots have been installed and the region graph rebuilt.
+        var relay: park.map.Point = undefined;
+        for (st.list()) |site| {
+            const lot = s.buildings.get(site.lot).?;
+            const front = entry.front(128, lot.definition(s.catalog.?.data()), lot.site);
+            const where = station.point(@intCast(front));
+            const cell = m.cellOf(where.x, where.z);
+            try t.expectEqual(m.regionAt(64, 7), m.regionAt(cell.x, cell.z));
+            if (site.kind == .relay) relay = where;
+            if (!site.kind.searchable()) continue;
+            try owner.place(&s, where.x, where.z, 0);
+            if (site.crate != null) try s.submit(.{ .survival = .use });
+            try s.submit(.{ .survival = .use });
+            try t.expect(station.target(&s) == null);
+        }
+        try t.expectEqual(station.parts.len, st.found());
+        try owner.place(&s, relay.x, relay.z, 0);
+        try s.submit(.{ .survival = .use });
+        try s.step();
+        try t.expectEqual(station.Evacuation.called, st.flight);
+        try t.expectEqual(station.radio_wait - 1, st.timer);
+        try t.expectEqual(st.written, s.story.written);
+        try t.expectEqual(station.relay_note, st.card.?.index);
+        break :blk try s.checkpoint(t.allocator);
+    };
+    defer t.allocator.free(called);
+    defer park.world.shutdown();
+    var s = try testOpen(called);
+    defer s.deinit();
+    const st = &s.survival.outpost;
+    const read = st.written;
+    try s.submit(.{ .survival = .notes });
+    try t.expect(st.card == null);
+    try s.submit(.{ .survival = .notes });
+    try t.expectEqual(st.read[0], st.card.?.index);
+    // Exercise each exact phase boundary without playing the clock out.
+    for ([_]station.Evacuation{ .approaching, .landed, .leaving, .idle }) |next| {
+        st.timer = 1;
+        try s.step();
+        try t.expectEqual(next, st.flight);
+    }
+    try t.expect(st.missed);
+    try s.submit(.{ .survival = .use });
+    for (0..2) |_| {
+        st.timer = 1;
+        try s.step();
+    }
+    try t.expectEqual(station.stay, st.timer);
+    const pad = station.point(st.pad);
+    try owner.place(&s, pad.x, pad.z, 0);
+    try s.submit(.{ .survival = .use });
+    try t.expect(!s.owner.active() and st.rescues == 1 and st.best == s.time.tick and st.found() == 0);
+    for (st.list()) |site| try t.expect(!site.searched and !site.opened);
+    try t.expectEqual(read, s.story.written);
+    try @import("survival.zig").validate(&s);
+    st.read[0] = 255;
+    try t.expectError(error.InvalidOutpostNote, @import("survival.zig").validate(&s));
+}

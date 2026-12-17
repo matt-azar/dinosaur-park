@@ -224,6 +224,61 @@ pub fn run(s: anytype, init: std.process.Init, opts: anytype) !void {
     try s.draw(true);
     if (!eq(u8, &before, &try s.world.digest(init.gpa))) return error.ResumeMismatch;
     try s.screen(shot, "resumed");
-    if (opts.save) |path| try s.world.saveTo(init.gpa, init.io, path);
     print("PASS player-built park, tick {d}, {d} guests, cash {d}, dig dispatched, identical Continue\n", .{ s.world.time.tick, s.world.visits.count(), s.world.economy.?.cash });
+    try secondSpecies(s, shot);
+    if (opts.save) |path| try s.world.saveTo(init.gpa, init.io, path);
+}
+
+// Follow the blocker from Dinosaurs back through Paleontology. This starts
+// with the first visitor's save, after returning to the title and continuing.
+fn secondSpecies(s: anytype, shot: anytype) !void {
+    const w = s.world;
+    const data = w.catalog.?.data();
+    const r = &w.research.?.r;
+    const id = dev.nameOf(data.species, "deinonychus").?;
+    const embryo = dev.nameOf(data.paleo, "embryo_deinonychus").?;
+    const site = dev.nameOf(data.dig_sites, "ashfall").?;
+    const day = @import("../economy.zig").dayTicks(data);
+    const send = Action{ .dev = .{ .order = .{ .kind = .expedition, .index = site } } };
+    try press(s, .dinosaurs);
+    try press(s, .{ .dev = .{ .hatchery = id } });
+    if (visible(s, .{ .dev = .{ .incubate = id } })) return error.LockIgnored;
+    try s.screen(shot, "locked");
+    try press(s, .{ .dev = .{ .select = id } });
+    try s.screen(shot, "finds");
+    for (0..3) |_| {
+        if (r.species[id].genome >= data.settings.hatch_genome) break;
+        try press(s, send);
+        try press(s, send);
+        if (visible(s, send)) return error.ExcessDigTeam;
+        try press(s, .close);
+        try tick(s, @intCast(day * 3 / 5));
+        try press(s, .paleo);
+        try press(s, .{ .dev = .{ .select = id } });
+    }
+    if (r.species[id].genome < data.settings.hatch_genome) return error.MissingGenome;
+    try s.screen(shot, "decoded");
+    try press(s, .{ .dev = .{ .study = embryo } });
+    if (r.study != null) try tick(s, @intCast(day / 2));
+    try press(s, .{ .dev = .{ .order = .{ .kind = .study, .index = embryo } } });
+    try s.screen(shot, "studying");
+    try press(s, .close);
+    try place(s, "carnivore_feeder", 74, 36, 0);
+    try press(s, .close);
+    try tick(s, @intCast(day));
+    if (!r.studied[embryo]) return error.MissingStudy;
+    try press(s, .paleo);
+    try press(s, .{ .dev = .{ .tab = .species } });
+    try press(s, .{ .dev = .{ .select = id } });
+    try press(s, .{ .dev = .{ .hatchery = id } });
+    try press(s, .{ .dev = .{ .incubate = id } });
+    try tick(s, @intCast(@import("../building_records.zig").incubation(data) + 1));
+    try s.screen(shot, "ready");
+    try press(s, .{ .dev = .{ .place = id } });
+    try stroke(s, .{ 68, 32 }, null);
+    if (w.population.?.registry.count(.dinosaur) != 2 or w.buildings.waiting[id] != 0) return error.NoRaptor;
+    try s.draw(true);
+    try s.screen(shot, "raptor");
+    try press(s, .close);
+    print("PASS genome {d:.2}%, paid embryology, two species at tick {d}, cash {d}\n", .{ 100 * r.species[id].genome, w.time.tick, w.economy.?.cash });
 }

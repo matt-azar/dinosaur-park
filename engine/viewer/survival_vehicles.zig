@@ -64,11 +64,26 @@ pub fn draw(mesh: *geo.Mesh, s: *const Sim, models: anytype, alpha: f64, comptim
     const st = &s.survival.outpost;
     if (st.count == 0) return;
     try rescue(mesh, st, models, alpha);
+    for (st.list()) |site| {
+        const cell = site.crate orelse continue;
+        const loc = s.buildings.get(site.lot).?.site;
+        const at = station.point(cell);
+        const base = geo.Vec{ f(at.x), f(at.y), f(at.z) };
+        const yaw = @as(f32, @floatFromInt(loc.rotation)) * (std.math.pi / 2.0) + 0.3;
+        if (models != null and try models.?.crate(base, yaw)) continue;
+        try mesh.box(geo.add(base, .{ 0, 0.25, 0 }), .{ 1, 0.5, 0.6 }, yaw, 0x515737);
+        for ([_]f32{ -0.31, 0.31 }) |x| try mesh.box(geo.local(base, yaw, .{ x, 0.26, 0 }), .{ 0.06, 0.52, 0.62 }, yaw, 0x353b2b);
+    }
     const h = st.truck orelse return;
     const e = s.population.?.registry.read(h) orelse return;
     const dt = (1 - alpha) * tick;
     const base = geo.Vec{ f(e.x - e.vx * dt), f(e.y), f(e.z - e.vz * dt) };
     const yaw = f(st.heading);
+    // The baked windows on this truck are opaque. Keep the road visible
+    // in first person and when the camera backs into the garage roof.
+    if (s.owner.vehicle) |driving| if (driving.eql(h)) {
+        if (s.owner.first or (models != null and models.?.view.distance2(base) < 3.2 * 3.2)) return;
+    };
     if (models != null and try models.?.vehicle(e, base, yaw)) return;
     try fallback(.{ .mesh = mesh, .base = base, .yaw = yaw }, e, 0);
 }

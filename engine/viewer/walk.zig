@@ -63,14 +63,19 @@ pub const Controls = struct {
                 // the hull while it descends between two owner ticks.
                 const body = @import("residents.zig").dutyPosition(e, s.time.alpha());
                 eye = geo.local(body, @floatCast(p.driver_yaw), .{ 0, 1.72, 1.35 });
+            } else if (e.role == .old_truck) {
+                const body = @import("residents.zig").dutyPosition(e, s.time.alpha());
+                eye = geo.local(body, @floatCast(p.driver_yaw), .{ 0.40, 1.83, 0.84 });
             }
         };
+        const first_eye = eye;
         const yaw: f32 = @floatCast(p.yaw + pi);
         const pitch: f32 = @floatCast(-p.pitch);
         orbit.* = .{ .extent = orbit.extent, .distance = 0, .target = eye, .yaw = yaw, .pitch = pitch, .vertical_fov = 70 };
         if (p.first) return;
         eye[1] -= if (p.swimming) @as(f32, 0.12) else 0.22;
         var boom = ctrl.width;
+        const truck = p.vehicle != null and s.survival.outpost.truck != null and s.survival.outpost.truck.?.eql(p.vehicle.?);
         if (p.vehicle) |h| if (s.population.?.registry.read(h)) |e| {
             // Centre the chase camera on the body, even when seated to one side.
             const body = @import("residents.zig").dutyPosition(e, s.time.alpha());
@@ -103,12 +108,12 @@ pub const Controls = struct {
             const cell = m.cellOf(at[0], at[2]);
             if (m.inBounds(cell.x, cell.z)) {
                 if (@max(m.groundY(at[0], at[2]), m.water_level) + 0.16 > at[1]) break;
-                if (p.mode == .foot and (cell.x != start.x or cell.z != start.z) and m.isBuilt(cell.x, cell.z) and !m.isVisitorCell(cell.x, cell.z)) break;
+                if ((truck or (p.mode == .foot and (cell.x != start.x or cell.z != start.z))) and m.isBuilt(cell.x, cell.z) and !m.isVisitorCell(cell.x, cell.z)) break;
             }
         }
         orbit.distance = @min(d - 0.2, boom);
-        if (orbit.distance < 0.64) {
-            orbit.target = geo.add(base, .{ 0, @floatCast(p.eye()), 0 });
+        if (orbit.distance < (if (truck) @as(f32, 3.9) else 0.64)) {
+            orbit.target = first_eye;
             orbit.distance = 0;
             orbit.pitch = pitch;
         }
@@ -212,13 +217,19 @@ pub fn panel(c: hud.Canvas, w: *Simulation) !void {
     try c.plate(c.width - 174, 10, 164, 48);
     try c.button(c.width - 166, 18, 76, 32, if (p.first) "First" else "Third", .walk_view, p.first);
     try c.button(c.width - 86, 18, 68, 32, "Map", .walk, false);
-    if (p.vehicle != null) return vehiclePanel(c, w);
+    if (p.vehicle) |h| {
+        if (w.survival.outpost.truck) |truck| if (h.eql(truck)) return @import("survival.zig").draw(c, w);
+        return vehiclePanel(c, w);
+    }
     if (rooms.current(w)) |_| {
         const e = w.buildings.get(p.lot).?;
         try c.plate(c.width * 0.5 - 155, 10, 310, 42);
         try c.centered(c.width * 0.5 - 155, 24, 310, e.definition(w.catalog.?.data()).name, 15, ink);
     }
-    if (c.ui.panel == .none and w.story.talk == null and !w.survival.life.asleep) {
+    // Survival combines the nearby object and the hands action into a
+    // single prompt so the key always names the action it will perform.
+    const outdoor = w.isReserve() and !w.scenario.mission() and (p.mode == .foot or p.mode == .deck);
+    if (!outdoor and c.ui.panel == .none and w.story.talk == null and !w.survival.life.asleep) {
         var hint_buf: [140]u8 = undefined;
         const text: ?[]const u8 = if (p.until_morning != 0) "Sleeping until morning    •    F to wake" else if (p.mode == .deck) "W to climb    •    S to descend    •    F to leave" else if (p.mode == .balloon) "Balloon ride    •    Returning after the circuit" else if (interaction.target(w)) |action| action.prompt(&hint_buf) else null;
         if (text) |label| {

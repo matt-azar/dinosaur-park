@@ -74,6 +74,7 @@ pub const Library = struct {
     store: resources.Store,
     interiors: ?resources.Store = null,
     wildlife: ?resources.Store = null,
+    outpost: ?resources.Store = null,
     batch: draw.Batch,
     index: places.Index = .{},
     cache: std.StringHashMapUnmanaged(?*Asset) = .empty,
@@ -128,6 +129,7 @@ pub const Library = struct {
         self.arena.deinit();
         if (self.interiors) |*store| store.deinit();
         if (self.wildlife) |*store| store.deinit();
+        if (self.outpost) |*store| store.deinit();
         self.store.deinit();
         a.destroy(self);
     }
@@ -156,6 +158,7 @@ pub const Library = struct {
 
     fn files(self: *Library, path: Text) !*const resources.Store {
         if (std.mem.startsWith(u8, path, "art/")) return self.embedded(&self.interiors, @embedFile("../data/rooms.dpz"));
+        if (std.mem.startsWith(u8, path, "outpost/")) return self.embedded(&self.outpost, @embedFile("../data/outpost.dpz"));
         if (std.mem.startsWith(u8, path, "wildlife/")) return self.embedded(&self.wildlife, @embedFile("../data/wildlife.dpz"));
         return &self.store;
     }
@@ -471,6 +474,11 @@ pub const Library = struct {
             }
         }
         return true;
+    }
+
+    pub fn crate(self: *Library, base: Vec, yaw: f32) !bool {
+        if (self.view.distance2(base) > 160 * 160) return true;
+        return self.furnishing("outpost/supply_crate", bounds.world(base, yaw, @splat(1)));
     }
 
     pub fn balloon(self: *Library, base: Vec) !bool {
