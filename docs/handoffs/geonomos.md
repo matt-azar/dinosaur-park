@@ -1,15 +1,15 @@
 # Geonomos integration ledger · item 100
 Status: open
 
-**Live dependency count: zero.** Matt authorized isolated comparisons on December 16, 2026. The target is a standalone Zig game. Keep production on the local native code. No dependency switch, shared-code removal or publication of game code is authorized by passing a check.
+**Live Geonomos dependencies — zero.** Production uses the [local kernels](../kernels.md). Matt authorized isolated comparisons only. A successful comparison leaves dependency adoption, removal of local code and publication subject to separate approval.
 
 ## Choices made
 
 Keep this ledger on [Dinosaur Park dev](https://github.com/matt-azar/dinosaur-park/blob/dev/docs/handoffs/geonomos.md). Link evidence here from both projects. See the [Geonomos separation plan](https://github.com/matt-azar/Geonomos/blob/dev/docs/separation.md).
 
 - Geonomos maintains reusable primitives, their public interfaces, isolated comparisons and benchmarks. It can advance independently without importing game code.
-- Dinosaur Park maintains both host adapters, the shipping rules, data, interfaces and save format. The game integrator records candidate and consumer revisions, checks behavior against the shipping game and owns any eventual rollout and rollback.
-- Flag changes to `native/src/rng.zig`, Zig 0.17.1, native module imports or either host's entry point before integration. Mark affected evidence stale and rerun against the new pair. Normal gameplay work continues independently.
+- Dinosaur Park owns the production hosts, game rules, data, interfaces and save formats. Record consumer and candidate revisions together.
+- Flag changes to `engine/src/kernels/rng.zig`, Zig 0.17.1, the `park` module mapping or host entry points before integration. Rerun affected comparisons on the exact revisions. Earlier reports retain the paths that existed then.
 - Append dated results with both commit IDs, compiler, host, command, outcome and remaining gaps. A pass applies to that pair and scope only. Record an adopted dependency and its rollback revision separately after coordinated approval. Never track a moving branch as a game dependency.
 
 ## Done
@@ -26,6 +26,15 @@ Keep this ledger on [Dinosaur Park dev](https://github.com/matt-azar/dinosaur-pa
 | Presentation | Rendering, input, UI framework and audio | Layout, assets, controls and content | Untested here | Separate interface and performance pass |
 
 ## Measured
+
+### DP-Zig v2026.12.17+g4b3f52c5 × Geonomos v2026.12.17+g7fd71a98
+
+December 17, 2026 · Codex@dellpc · Linux x86-64 · Zig 0.17.1 · ReleaseSafe
+
+- The game moved `native/src/` to `engine/src/kernels/`. The build and direct compiler commands now resolve `park` to `engine/src/kernels/standalone.zig`. Gameplay imports remain `@import("park")`. The RNG still has SHA-256 `55ccf67df99cf56ed001f582d2bc6df1c24da82a265112ff56ada0e89aae1f99`.
+- Compared game `4b3f52c5cd8bc1642a6db5ccf452f7f55149623c` and candidate `7fd71a989d9c5758fee665644a66f7946366cf73` with `tools/engine-experiment/compare-layout.sh "$geo" 4b3f52c5cd8bc1642a6db5ccf452f7f55149623c`. The adapter updated the archived driver's source paths and omitted the retired extension entry point. Both source checkouts stayed intact.
+- The simulator passed all three gate checks, pack and pacing comparisons, cross-implementation restarts, the 1,771-event opening, 1,025-animal herd and full year. The 8,341-event year log matched the previous comparison. Its checkpoint SHA-256 was `669a11b9380e17231a4ca558ef94c7ef9fd2901af6f79952ca100fbeaf89c6e1`.
+- This result covers the disposable simulator comparison. The desktop and browser production builds keep using the local implementation.
 
 ### DP-Zig v2026.12.17+gd853c033 × Geonomos v2026.12.17+g7fd71a98
 
@@ -93,4 +102,4 @@ For the additional systems checks use clean checkouts at the two revisions above
 
 ## Left
 
-Before any switch, coordinate with Matt and Geonomos, confirm the exact revision pair and repeat the comparison on current game code. Use standalone replay and viewer checks for further engine work. Check the shipping extension separately if a future change affects its shared code. Keep the existing provider and build wiring in place. Item 100 remains open for the remaining mixed game and core components, the full third-party license inventory and a viewer comparison at the current pair. The local queue and image and model loaders already have an independent test root.
+Coordinate any dependency change with Matt and Geonomos first. Pin both revisions, repeat the candidate comparison and exercise the target hosts before switching. For the old two-host and observer experiments use the historical revisions named above.

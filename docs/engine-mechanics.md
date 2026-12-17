@@ -10,7 +10,7 @@
 
 ## Rules that differ
 
-| Area | Godot on dev | Zig and player impact | Evidence |
+| Area | Archived DP-Godot | Zig and player impact | Evidence |
 |---|---|---|---|
 | Credit | No equivalent credit line in normal management | The panel offers $10,000 steps up to $250,000, with daily interest rounded up to 1%. Principal is excluded from operating profit. Exercise debt checks use cash. | engine/finance.zig 7, 192, engine/viewer/finance.zig 9, 175, engine/scenario.zig 339–341, engine/exercise.zig 158, 215 |
 | Building | Ordinary placement takes effect immediately | One second plus a second per four cells, capped at ten. Dome entrance takes three seconds. Hut and lookout are instant. | scripts/build_tool.gd 1371, 1709, engine/building_records.zig 76–81 |

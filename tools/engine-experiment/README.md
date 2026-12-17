@@ -5,7 +5,7 @@
 Run the pinned [candidate comparison](compare-layout.sh) from the game checkout with a local Geonomos checkout and the full DP-Zig revision. The script compiles trusted code from both revisions in disposable archives and leaves both working trees alone. It expects Zig 0.17.1, Python 3, Bash, Git and tar.
 
 ```bash
-tools/engine-experiment/compare-layout.sh /path/to/Geonomos d853c0332fab15e27267a1f6f6929d6be8c0495b
+tools/engine-experiment/compare-layout.sh /path/to/Geonomos 4b3f52c5cd8bc1642a6db5ccf452f7f55149623c
 ```
 
 See the [integration ledger](../../docs/handoffs/geonomos.md) for scope and exact results. This is an optional simulator comparison. Ordinary builds and tests require only the local provider.
@@ -14,7 +14,7 @@ See the [integration ledger](../../docs/handoffs/geonomos.md) for scope and exac
 
 For the full park capture, shared map, routes and guest simulation, see [the standalone executable](../../engine/README.md). The tools below exercise individual calculations.
 
-Build from the project root with Zig 0.17.1. Only [replay.zig](replay.zig), [edges.zig](edges.zig) and the game's [height_field.zig](../../native/src/height_field.zig) enter the executable. These commands use Bash on Linux x86-64 and keep outputs outside the project.
+Build from the project root with Zig 0.17.1. Only [replay.zig](replay.zig), [edges.zig](edges.zig) and the game's [height_field.zig](../../engine/src/kernels/height_field.zig) enter the executable. These commands use Bash on Linux x86-64 and keep outputs outside the project.
 
 ```bash
 set -eu
@@ -23,23 +23,12 @@ echo "$out"
 mkdir "$out/run"
 ZIG_LOCAL_CACHE_DIR="$out/zig-cache" zig build-exe -O ReleaseSafe -fstrip -target x86_64-linux \
   --dep height_field -Mroot=tools/engine-experiment/replay.zig \
-  -Mheight_field=native/src/height_field.zig -femit-bin="$out/run/terrain-replay"
+  -Mheight_field=engine/src/kernels/height_field.zig -femit-bin="$out/run/terrain-replay"
 ```
 
-## Capture
+## Reference fixtures
 
-Only this step needs the game. Run `tools/setup.sh` first on a fresh checkout or after a native change. Finish the build before capturing. Godot generates the island in memory and records [Terrain.height_at_gd](../../scripts/world/terrain.gd) for each position. The optional brush raises three spots on a fresh copy to test sloped edges.
-
-```bash
-capture_island() {
-  XDG_DATA_HOME="$out/data" XDG_CONFIG_HOME="$out/config" XDG_CACHE_HOME="$out/cache" \
-    godot --headless --path . --fixed-fps 60 -s tools/engine-experiment/capture.gd -- "$@"
-}
-capture_island "$out/run/island.bin"
-capture_island "$out/repeat.bin"
-cmp "$out/run/island.bin" "$out/repeat.bin"
-capture_island "$out/brush.bin" --edge-brush
-```
+These optional checks use archived fixtures. The [shipping experiment](https://github.com/matt-azar/dinosaur-park/blob/0ac406c5/tools/engine-experiment/README.md) describes the original capture procedure. Put the trusted island fixture at `$out/run/island.bin` and the brush fixture at `$out/brush.bin`.
 
 ## Replay and ask a new question
 
@@ -67,7 +56,7 @@ The reader checks the exact byte length, 1–4,096 cells per side, 1–16,777,21
 Both versions of `vh` already clamp the corner indices. Try allowing positions all the way to the last corner by removing the 0.001-cell margin in a temporary copy of the kernel. Use the same `out` as above.
 
 ```bash
-sed 's/ - 0\.001;$/;/' native/src/height_field.zig > "$out/height_field.zig"
+sed 's/ - 0\.001;$/;/' engine/src/kernels/height_field.zig > "$out/height_field.zig"
 ZIG_LOCAL_CACHE_DIR="$out/zig-cache" zig build-exe -O ReleaseSafe -fstrip -target x86_64-linux \
   --dep height_field -Mroot=tools/engine-experiment/replay.zig \
   -Mheight_field="$out/height_field.zig" -femit-bin="$out/edge-replay"
@@ -79,18 +68,11 @@ The test checks the original answers first. In a private copy, it substitutes in
 
 ## Optional guest walk
 
-Capture both parks at frame 240. Each live guest's row and remaining route go into a private `GuestKernel` with empty traffic. The expected result comes from one `walk_one` call at 1/15 second on the copy. This isolates walking on terrain and bridge decks. The live guests keep their original state.
+Use a temporary directory containing trusted `demo.bin` and `showcase.bin` guest captures from the same reference revision.
 
 ```bash
-set -eu
-walk=$(mktemp -d)
-echo "$walk"
-for park in demo showcase; do
-  XDG_DATA_HOME="$walk/data" XDG_CONFIG_HOME="$walk/config" XDG_CACHE_HOME="$walk/cache" \
-    godot --headless --path . --fixed-fps 60 -s tools/engine-experiment/capture_walk.gd \
-    -- "--$park" --deterministic --crowd=350 --speed=4 "--walk-out=$walk/$park.bin"
-done
-ln -s "$PWD/native/src" "$walk/native"
+walk=/path/to/temporary-directory
+ln -s "$PWD/engine/src/kernels" "$walk/kernels"
 cp tools/engine-experiment/walk.zig "$walk/"
 (
   cd "$walk"

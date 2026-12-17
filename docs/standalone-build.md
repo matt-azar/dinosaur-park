@@ -1,6 +1,6 @@
 # Building Dinosaur Park without Godot
 
-For a normal local game run `engine/view.sh` from a checkout. For independent builds use [`engine/standalone.sh`](../engine/standalone.sh). It builds the committed revision of the game in a new directory. It never uploads a package, changes an existing output directory or opens a player's profile.
+For a normal local game run `./play` from a checkout. For independent builds use [`engine/standalone.sh`](../engine/standalone.sh). It builds the committed revision of the game in a new directory. It never uploads a package, changes an existing output directory or opens a player's profile.
 
 ## Identifying a build
 
@@ -55,7 +55,7 @@ Use a fresh destination outside the source directory for each build. The `source
 - [`engine/data/source.json`](../engine/data/source.json) and the dinosaur rigs generate the game catalog and Zig rules. Use `python3 -B engine/data/export.py`. A park embeds its catalog. Changing a default affects a new park.
 - [Art sources](handoffs/engine-art.md) include the original rigs, editable neutral meshes, maps and material metadata. Use `python3 -B engine/data/models.py rebuild` for embedded models and targets, `uv run --script tools/standalone/art/hud.py` for fonts, icons and office games, and `engine/models.sh NEW_FILE` for the runtime pack.
 - `python3 -B tools/standalone/notices.py NEW_DIR` builds credits and license text. Packagers include the applicable platform notices. Desktop prepares sounds and recorded speech as PCM. Browser uses Ogg effects and music with text for dialogue.
-- The simulator, viewer and WebAssembly host use the local `park` module rooted at `native/src/standalone.zig`. The [input list](../tools/standalone/release.py) declares the Zig files needed by that root. Keep the [integration ledger](handoffs/geonomos.md) current before changing the module boundary. The current builds do not fetch Geonomos.
+- The simulator, viewer and WebAssembly host use the local `park` module rooted at `engine/src/kernels/standalone.zig`. The [input list](../tools/standalone/release.py) exports it with the rest of `engine/`. See the [kernel guide](kernels.md). Keep the [integration ledger](handoffs/geonomos.md) current before changing the module boundary. The current builds do not fetch Geonomos.
 - The [manual workflow](../.github/workflows/standalone.yml) runs the clean headless and software-viewer checks independently. The existing shipping suite still compares the previous host's captures while it ships. Neither standalone job installs that host.
 
 ## Last complete local build

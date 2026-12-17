@@ -10,6 +10,8 @@ Development roadmap · Updated December 17, 2026 · Starting point [98cbf0f](htt
 
 ## Where we are
 
+**Development cleanup is complete.** The old host was removed from dev at Matt’s request on December 17. Release qualification and publication remain separate. No player channel changed during cleanup.
+
 The shipping reference is [DP-Godot v2026.12.17+g0ac406c5](versions.md). DP-Zig development continues on dev. The standalone [source layout](zig-engine.md#standalone-source-layout) began at DP-Zig v2026.12.17+gd853c033.
 
 | Milestone | Demonstration | What the result establishes |
@@ -38,7 +40,7 @@ The [feature inventory](engine-parity.md) owns the detailed coverage list. The [
 | 4 · Explore and play every mode | Walk the park, play the reserve, story, survival, exercises and missions. | Wildlife and access rules from 2, player controls from 3 |
 | 5 · Reliable standalone saves | Native progress survives a restart and an interrupted write. | Saved state for every relevant system |
 | 6 · Qualify the standalone release | Independent packages meet the hardware and platform targets. | 3–5 and the independent toolchain |
-| 7 · Retire Godot | The supported game and its entire development process work from a clean checkout. | Accepted replacement, protected saves and a rollback path |
+| 7 · Release transition | The standalone game is accepted on each player channel. The old host has already been removed from dev. | Release approval and completed qualification |
 
 Continue content independence, native save recovery and platform experiments in parallel. The milestones describe acceptance order. The next estimates depend on the clean art rebuild and the first playable browser build.
 
@@ -110,11 +112,11 @@ Continue content independence, native save recovery and platform experiments in 
 
 **Pass when** each target has a reproducible package, a recorded result and no unresolved blocker involving progress loss, missing features, performance or distribution rights. A Linux preview alone leaves this milestone open.
 
-## 7 · Switch releases and retire Godot
+## 7 · Release transition
 
-1. Freeze a known-good shipping revision, packages, save examples and the last reference results. Preserve rollback outside the active build. Review every remaining difference against the inventory. Any feature cut or reduced platform support needs Matt's decision.
+1. **Complete on dev.** The full shipping source is preserved on [shipping/godot](versions.md). DP-Zig v2026.12.17+gaf78a923 removed the old project, extension bindings, scripts, resource metadata and build steps. DP-Zig v2026.12.17+g4b3f52c5 moved the [local kernels](kernels.md) into the game tree.
 2. With release approval, promote the standalone candidate, verify launch, native saves and continued play on each channel, then check reported regressions. Stop rollout for save loss, repeatable crashes or missing critical gameplay. Restore the previous package where necessary and keep new progress separately for recovery.
-3. After acceptance and explicit cleanup approval, remove the obsolete Godot project, extension bindings, GDScript sources, imports, exporters and tooling from the active tree. Preserve the Zig code still used by the game, content sources, notices and useful reference fixtures. Update setup, launchers, build instructions and CI.
+3. Keep the previous packages, representative saves and reference results available for comparison and rollback outside the development build.
 4. Repeat the clean checkout exercise below. Confirm the packaged game has no hidden dependency on editor caches, export templates, Godot binaries or resources that only Godot can regenerate.
 
 **Done when** a new developer and a standalone player can both complete their workflows without Godot. Historical references can stay in documentation and version control.

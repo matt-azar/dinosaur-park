@@ -9,7 +9,7 @@ The [simulation](../../engine/src/game/research/research.zig) advances paid expe
 
 ## Measured
 
-I compared seed 12345 with the shipping [Research.advance](../../scripts/research.gd) at d26609d using its 15 Hz tick, a lab and workshop, $250,000 starting cash, and the example's expedition, study and project schedule. The reference ran the research subsystem alone. I compared the saved Zig counts for completed expeditions, fossils and genome fractions for Deinonychus, Thescelosaurus and Deinosuchus, and starting cash plus research transactions at each team return or genome change. All 18 snapshots matched to six decimal places. This comparison excludes construction, payroll and egg payments.
+I compared seed 12345 with the shipping [Research.advance](https://github.com/matt-azar/dinosaur-park/blob/0ac406c5bd0d88c787d1358f7cb7009fa8d166b1/scripts/research.gd) at d26609d using its 15 Hz tick, a lab and workshop, $250,000 starting cash, and the example's expedition, study and project schedule. The reference ran the research subsystem alone. I compared the saved Zig counts for completed expeditions, fossils and genome fractions for Deinonychus, Thescelosaurus and Deinosuchus, and starting cash plus research transactions at each team return or genome change. All 18 snapshots matched to six decimal places. This comparison excludes construction, payroll and egg payments.
 
 Ten Ashfall trips cost $40,000. Development and studies brought the total to $58,000. Surplus fossils sold for $11,100. Deinonychus reached 50.05% at tick 6232 and 100% at 9936. The survey finished at 9420 and embryology at 21481. The standalone park incubated the egg at 21500 and released it at 21950.
 

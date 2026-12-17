@@ -6,7 +6,7 @@
 |---|---|
 | Pick work, check prerequisites and find the handoff for each open item | [Ranked backlog](assignments.md#backlog) |
 | Check ownership before editing and release a claim | [Active work](ACTIVE.md) |
-| Check the installation, dispatch and test results | [Orientation](../orientation.md#12-tools-assets-and-builds) |
+| Check the installation, dispatch and test results | [Orientation](../orientation.md#builds-and-coordination) |
 | Review earlier work by commit | [Parallel review](../perf/parallel-review.md), [test reliability](../perf/test-reliability.md), [route measurements](../perf/route-keys/masks.md) and [test recipes](../testing-flags.md) |
 | Find the simulation decisions and regression checks | [Saved parks](../concepts/saves.md), [vehicle clearance](../testing-flags.md#vehicle-overlap-checks), [guest simulation](../perf/guests.md#guest-views-and-placement-december-16) and [herd formation](../perf/animals.md#forming-herds-after-a-crowded-release) |
 | Plan art work, check the budget or continue the hardware review | [Living Paleoart](living-paleoart.md) and [animation overhaul](animation-overhaul.md#left) |

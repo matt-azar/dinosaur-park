@@ -12,7 +12,7 @@ Budget half a day. Deliver a baseline report and start the terrain fixture in st
 
 1. Pin one clean `dev` commit and use its game, assets and tools for both runs. Record the showcase file hash, GPU, driver, build options, actual window and internal render sizes. Use the shipped showcase read-only. Keep captures, builds and caches outside the project.
 2. On `dellpc`, run the commands below from the project root, one at a time with no other GPU work or test suite running. Follow [local run rules](handoffs/assignments.md). Check the report names the NVIDIA GPU. Leave the Low check on `mjapc` to Matt.
-3. From [the benchmark](../scripts/benchmark.gd), keep the per-frame CSV, report and pictures for all six shots. Highlight **walk** (first person) and **overview** (strategy). From [render counts](perf/rendering.md), keep the terrain, merged trees, far trees and empty control timings, including spread. Repeat noisy readings. These removal tests estimate where time goes. Their differences can overlap.
+3. From [the benchmark](https://github.com/matt-azar/dinosaur-park/blob/0ac406c5bd0d88c787d1358f7cb7009fa8d166b1/scripts/benchmark.gd), keep the per-frame CSV, report and pictures for all six shots. Highlight **walk** (first person) and **overview** (strategy). From [render counts](perf/rendering.md), keep the terrain, merged trees, far trees and empty control timings, including spread. Repeat noisy readings. These removal tests estimate where time goes. Their differences can overlap.
 4. If terrain and trees together offer little room to save time relative to noise, stop the forest test here. Use the report to choose a more expensive workload or tune the current game. The standalone calculation is still useful.
 
 ```bash
@@ -29,9 +29,9 @@ The benchmark measures a running park. Render counts freeze it. Neither is the c
 
 ## 1. Run one park calculation outside Godot
 
-**Passed on Linux x86-64.** [Build, capture and replay](../tools/engine-experiment/README.md) with Zig 0.17.1. The executable owns a float32 corner grid and streams float64 queries through the game's [HeightField.heightAt](../native/src/height_field.zig). A file trace of a run with an empty environment showed only the fixture opened. This tool is separate from setup, exports, `./play` and the shipping extension.
+**Passed on Linux x86-64.** [Build, capture and replay](../tools/engine-experiment/README.md) with Zig 0.17.1. The executable owns a float32 corner grid and streams float64 queries through the game's [HeightField.heightAt](../engine/src/kernels/height_field.zig). A file trace of a run with an empty environment showed only the fixture opened. This tool is separate from setup, exports, `./play` and the shipping extension.
 
-**Compatibility.** In the cloud, Godot 4.7.2 and the game at `8327950c` generated a 256-cell island from seed 7. [Terrain.height_at_gd](../scripts/world/terrain.gd) supplied the reference heights. Each capture covers all 66,049 corners, both halves of every cell, diagonal ties, non-binary fractions and probes across both limits. There were 2,371 shoreline cells and 8,503 cells with at least a meter between their highest and lowest corners. Two captures were byte-identical. With only the executable and one fixture present, two runs each matched all 333,313 answers to the bit.
+**Compatibility.** In the cloud, Godot 4.7.2 and the game at `8327950c` generated a 256-cell island from seed 7. [Terrain.height_at_gd](https://github.com/matt-azar/dinosaur-park/blob/0ac406c5bd0d88c787d1358f7cb7009fa8d166b1/scripts/world/terrain.gd) supplied the reference heights. Each capture covers all 66,049 corners, both halves of every cell, diagonal ties, non-binary fractions and probes across both limits. There were 2,371 shoreline cells and 8,503 cells with at least a meter between their highest and lowest corners. Two captures were byte-identical. With only the executable and one fixture present, two runs each matched all 333,313 answers to the bit.
 
 **Can we improve on it?** The park clamps the high end of each axis 0.001 cell (2 mm) inside the map. On this island the seabed is flat there. To test slopes, we used the park's raise brush on a fresh copy at both far edges and their shared corner. Repeating the final row and column puts the clamp outside the original map. This uses the same kernel and adds 2,060 bytes to a 264,196-byte grid. The comparison holds both grids at once.
 
@@ -48,20 +48,20 @@ For a straight port, exact replay catches accidental changes. For a proposed imp
 
 ### One guest walking step
 
-The terrain result earned a [second portability check](../tools/engine-experiment/README.md#optional-guest-walk). At game revision `47456ded`, the capture copied the guests and their remaining routes from the demo and the showcase at frame 240. It asked [GuestKernel.walkOne](../native/src/guest_kernel.zig) for one step per copy, with no traffic. The standalone executable embeds those inputs and expected outputs. It passes owned slices to [guests.move and turnHead](../native/src/guests.zig) on a single thread.
+The terrain result earned a [second portability check](../tools/engine-experiment/README.md#optional-guest-walk). At game revision `47456ded`, the capture copied the guests and their remaining routes from the demo and the showcase at frame 240. It asked [GuestKernel.walkOne](../engine/src/kernels/guest_kernel.zig) for one step per copy, with no traffic. The standalone executable embeds those inputs and expected outputs. It passes owned slices to [guests.move and turnHead](../engine/src/kernels/guests.zig) on a single thread.
 
 | Park | Rows | Route points | Guests who moved | Guests past a waypoint | Fields with different bits |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Demo, 256 cells | 351 | 1,681 | 105 | 10 | 0 |
 | Showcase, 192 cells | 351 | 4,516 | 134 | 7 | 0 |
 
-Both replays agreed on all return codes and route cursors. Nine showcase walkers ended their step on a bridge. Each row has 58 fields. The check tolerates the same small math-library differences as [the guest test](../scripts/guest_test.gd), including matching NaN sentinels. A trace of the standalone executable showed no file opens.
+Both replays agreed on all return codes and route cursors. Nine showcase walkers ended their step on a bridge. Each row has 58 fields. The check tolerates the same small math-library differences as [the guest test](https://github.com/matt-azar/dinosaur-park/blob/0ac406c5bd0d88c787d1358f7cb7009fa8d166b1/scripts/guest_test.gd), including matching NaN sentinels. A trace of the standalone executable showed no file opens.
 
 **Checking a later game revision.** At `eac0a68f` the showcase supplied 4,546 route points. Now 135 guests moved and 6 passed a waypoint. Both versions of the standalone code reproduced both sets of captures exactly, including the old code with the new inputs. This separates a change in the starting park from a change in the walking calculation. The terrain files stayed byte-identical.
 
 The terrain prototype and its focused tests took about 25 minutes. The walking check took about another 20 minutes. Those figures exclude full game suites and packaging.
 
-**Standalone storage.** The original replay constructed a partial map that could only answer ground queries. The [standalone backend](../native/src/owned.zig) now owns its terrain, cell layers and rows. The [extension root](../native/src/main.zig) continues to use Godot packed arrays. Both paths use the same map and walking calculations. The old walk fixtures fill missing layers with empty cells. Replay results stayed identical. The [15 Hz tick](../scripts/sim.gd) and [worker pool](perf/threads.md) still drive the shipping game.
+**Standalone storage.** The original replay constructed a partial map that could only answer ground queries. The [standalone backend](../engine/src/kernels/owned.zig) now owns its terrain, cell layers and rows. The [extension root](https://github.com/matt-azar/dinosaur-park/blob/0ac406c5bd0d88c787d1358f7cb7009fa8d166b1/native/src/main.zig) continues to use Godot packed arrays. Both paths use the same map and walking calculations. The old walk fixtures fill missing layers with empty cells. Replay results stayed identical. The [15 Hz tick](https://github.com/matt-azar/dinosaur-park/blob/0ac406c5bd0d88c787d1358f7cb7009fa8d166b1/scripts/sim.gd) and [worker pool](perf/threads.md) still drive the shipping game.
 
 ### Replay controls
 
@@ -79,7 +79,7 @@ Both new terrain captures matched the hashes above. The repeated unmodified capt
 
 Budget two days for capture and a matched Godot replay, then five days for a Linux viewer. Stop at each limit and record missing work before extending the budget.
 
-**Capture once.** Freeze the showcase at the render-count time of day. Export a versioned manifest and binary buffers for terrain, merged near trees and distant forest across both paths. Include chunk bounds, transforms, mesh attributes, indices, material parameters, texture layers, color spaces, mip levels, atlas selection and instance data. Record units, axis conventions, byte order, lengths and hashes. Use [the tree exporter](../tools/landscape/export_trees.gd) as an example of reading Godot mesh resources. Keep the viewer independent of Godot's resource and save formats.
+**Capture once.** Freeze the showcase at the render-count time of day. Export a versioned manifest and binary buffers for terrain, merged near trees and distant forest across both paths. Include chunk bounds, transforms, mesh attributes, indices, material parameters, texture layers, color spaces, mip levels, atlas selection and instance data. Record units, axis conventions, byte order, lengths and hashes. Use [the tree exporter](https://github.com/matt-azar/dinosaur-park/blob/0ac406c5bd0d88c787d1358f7cb7009fa8d166b1/tools/landscape/export_trees.gd) as an example of reading Godot mesh resources. Keep the viewer independent of Godot's resource and save formats.
 
 **Make the control first.** Replay that capture in a minimal Godot scene with the game's materials and chunk visibility rules. Export the benchmark camera transforms and projections at fixed sample indices along each 12-second path. Include enough chunks for shadows and changes in distance. Compare reference frames against the same layers in the original park. Fix missing chunks, incorrect bounds or changes in detail before timing.
 

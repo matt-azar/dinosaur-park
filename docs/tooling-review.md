@@ -67,7 +67,7 @@ I compared that output to the installed model with `rig.read_mesh`. All three PN
 
 ## 3. Show what moves on the skin during a pose
 
-**Pose sheets completed in codex-42, 2026-12-15.** The [rig scene](../tools/rigging/check.tscn)
+**Pose sheets completed in codex-42, 2026-12-15.** The [rig scene](https://github.com/matt-azar/dinosaur-park/blob/0ac406c5bd0d88c787d1358f7cb7009fa8d166b1/tools/rigging/check.tscn)
 can now record the six hunting poses during the same sequence it tests.
 See [the capture command and measurement method](models.md#hunting-pose-sheets).
 Two runs on the GTX 1660 Ti produced identical PNGs and logs across six 2880 × 1080 sheets (36 samples, 108 views).
@@ -188,7 +188,7 @@ The isolated 484-triangle bollard bake also reproduced the installed
 JPEG and mesh. Run
 `uv run --offline --with numpy --with scipy --with pillow python tools/environment/test_pack.py`.
 
-Original finding follows. [prepare.py](../tools/environment/prepare.py) and [office_props.py](../tools/environment/office_props.py) both use [rebake.py](../tools/environment/rebake.py) for detailed meshes. The latter prints triangles, chart count and texture density in source units. The fitters then scale the geometry. [pack.gd](../tools/environment/pack.gd) checks the texture and save result but has no per-model budget check. Report final dimensions in meters, triangles at each distance, texture size and invalid indices before saving. Flag budget misses separately from invalid geometry. The helipad markings lost in reduction and rebuilt in code ([building art](concepts/building-art.md)) are a good reason to keep a visual comparison too.
+Original finding follows. [prepare.py](../tools/environment/prepare.py) and [office_props.py](../tools/environment/office_props.py) both use [rebake.py](../tools/environment/rebake.py) for detailed meshes. The latter prints triangles, chart count and texture density in source units. The fitters then scale the geometry. [pack.gd](https://github.com/matt-azar/dinosaur-park/blob/0ac406c5bd0d88c787d1358f7cb7009fa8d166b1/tools/environment/pack.gd) checks the texture and save result but has no per-model budget check. Report final dimensions in meters, triangles at each distance, texture size and invalid indices before saving. Flag budget misses separately from invalid geometry. The helipad markings lost in reduction and rebuilt in code ([building art](concepts/building-art.md)) are a good reason to keep a visual comparison too.
 
 [foliage.py](../tools/environment/foliage.py) also needs the reference JPEG for painted crown strokes. Check leaf coverage before taking the crop bounds and show the crown against the path clearance. Codex-26 narrowed the willow and lifted its lowest sprays. Keep the existing tree baker and rebuild the shared atlas once after all selected trees pack. This dry run printed two `forest.py` calls for two trees. The README already works around that by selecting one name for the atlas.
 
@@ -212,7 +212,7 @@ the filtered result on seated and walking guests on a graphics machine
 before changing any artwork. The Blender header now identifies the
 experimental path and points to the production binder.
 
-Original finding follows. The [people recipe](../tools/people/README.md) goes from Blender reduction through [pack.py](../tools/people/pack.py) to Godot. The reducer and packer already enforce crowd budgets. [faces.gd](../tools/people/faces.gd) expects original masks and writes painted masks into the project. Repainting from those outputs compounds the strokes. The recipe recovers inputs from `d6b17dd`. Codex-33 reported stretching at the hiker’s brow and the girl’s lip.
+Original finding follows. The [people recipe](../tools/people/README.md) goes from Blender reduction through [pack.py](../tools/people/pack.py) to Godot. The reducer and packer already enforce crowd budgets. [faces.gd](https://github.com/matt-azar/dinosaur-park/blob/0ac406c5bd0d88c787d1358f7cb7009fa8d166b1/tools/people/faces.gd) expects original masks and writes painted masks into the project. Repainting from those outputs compounds the strokes. The recipe recovers inputs from `d6b17dd`. Codex-33 reported stretching at the hiker’s brow and the girl’s lip.
 
 Check all twelve source masks and mesh identities before writing any output, reject the destination as a source and show marked eye positions on a front portrait. Rebuild twice from clean inputs, compare PNGs and run `tools/test/run_all.sh -j 4 -k peopletest`. Check seated and walking faces at conversation distance.
 

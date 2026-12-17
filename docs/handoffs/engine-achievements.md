@@ -3,7 +3,7 @@ Status: done
 
 ## Done
 
-The [medal list and checks](../../engine/src/game/progression/achievements.zig) follow [the shipping achievements](../../scripts/achievements.gd). The 30 entries include the 12 hatching awards, collection, exhibit and park progress, guest counts, profit, ratings, park age, goals, piloting and the secret. Browse them from the title or the owner's office. The last medal stays hidden until earned.
+The [medal list and checks](../../engine/src/game/progression/achievements.zig) follow [the shipping achievements](https://github.com/matt-azar/dinosaur-park/blob/0ac406c5bd0d88c787d1358f7cb7009fa8d166b1/scripts/achievements.gd). The 30 entries include the 12 hatching awards, collection, exhibit and park progress, guest counts, profit, ratings, park age, goals, piloting and the secret. Browse them from the title or the owner's office. The last medal stays hidden until earned.
 
 Official exercises can earn Passed with Honors. Each official mission has its own fastest time. Practice copies, edited layouts, sandbox, reserve and survival cannot set official scores or award ordinary park medals. Mission saves stay out of the park slots. The editor permits removing an ordinary dinosaur while retaining the mission subject. That removal is unavailable in the running challenge.
 

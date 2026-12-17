@@ -1,8 +1,8 @@
 //! Single-threaded smoke test on two trusted, build-time snapshots. See README.
 //! No extension, vehicle index, worker pool or live park state at run time.
 const std = @import("std");
-const guests = @import("native/guests.zig");
-const map = @import("native/map.zig");
+const guests = @import("kernels/guests.zig");
+const map = @import("kernels/map.zig");
 
 const Header = extern struct {
     magic: [8]u8,
@@ -39,7 +39,7 @@ fn replay(allocator: std.mem.Allocator, label: []const u8, bytes: []const u8, ou
     var ground: map.Map = undefined;
     ground.init();
     defer ground.deinit();
-    var heights = @import("native/storage.zig").host.PackedFloat32Array.init();
+    var heights = @import("kernels/storage.zig").host.PackedFloat32Array.init();
     defer heights.deinit();
     heights.resize(corners);
     try in.readSliceEndian(f32, heights.itemsMut(), .little);

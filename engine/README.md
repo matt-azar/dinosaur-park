@@ -2,7 +2,7 @@
 
 A headless park simulator and an optional SDL3 GPU viewer share one world, one 15 Hz clock and one save format. Both build with Zig 0.17.1. Run `engine/standalone.sh version` to identify the [DP-Zig revision](../docs/versions.md). Use the [offline importer](../docs/handoffs/engine-import.md) to convert copies of DP-Godot saves. See [what runs in Zig](../docs/zig-engine.md) and the [clean build and packaging guide](../docs/standalone-build.md).
 
-## Start an island without Godot
+## Start an island
 
 From the project root, choose a 64-bit unsigned seed and a size in cells. Use 128, 192, 256 (the default) or 384. The park starts at tick zero with no buildings or residents. The landing is near the middle of the south shore, at column half the map size and row 7.
 
@@ -199,7 +199,7 @@ Ground coordinates are meters. Route endpoints are cell IDs in row order (`z * n
 
 ## Start at the title
 
-Run `engine/view.sh` or `engine/view.sh --title --threads 4`. Drag the animal to turn it. Use the arrows to choose another. **New park** shows the real terrain without trees. Pick a size, click the seed to type or paste a number, or try **Previous**, **Next** and **Random**. The red dot marks the landing where the camera starts. Choose **Park**, **Sandbox** or **Reserve**. **Start park** begins at tick zero. Listen to Dave and Paula, then decide where to build. A reserve waits for your choice of population. **Staffed park** opens a playable example at tick 3,320 with guests, staff and seven dinosaurs. The first visit has no Continue button.
+Run `./play` or `engine/view.sh --title --threads 4`. Drag the animal to turn it. Use the arrows to choose another. **New park** shows the real terrain without trees. Pick a size, click the seed to type or paste a number, or try **Previous**, **Next** and **Random**. The red dot marks the landing where the camera starts. Choose **Park**, **Sandbox** or **Reserve**. **Start park** begins at tick zero. Listen to Dave and Paula, then decide where to build. A reserve waits for your choice of population. **Staffed park** opens a playable example at tick 3,320 with guests, staff and seven dinosaurs. The first visit has no Continue button.
 
 Both parks inherit the [shipping catalog](data/game.json) prices. The [staffed park setup](examples/operations.json) leaves prices alone and pays for its extra facilities with two $100,000 sandbox grants and one $10,000 grant. It starts debt-free. Saved parks keep the prices the player set.
 
@@ -310,7 +310,7 @@ The viewer reads GLB geometry, skin weights, inverse bind matrices and animation
 
 The check builds two packs, compares all their bytes and tests the actual models and the feet of all twelve species. Supplying the optional demo also exercises the viewer with intact, partly damaged and absent packs.
 
-The headless `--footing` check follows the current dinosaurs for eight seconds at 60 Hz. For each planted foot it measures the lowest skinned point against the local ground. The CSV reports absolute height errors, including a count above 10 cm, for each animal, the opening frame and the full run. It reads the original GLBs from the project or uses the pack named by `PARK_MODELS`. Neither mode needs Godot or a GPU. Compare the results with the [demo](../docs/handoffs/engine-models/footing-demo.csv) and [showcase](../docs/handoffs/engine-models/footing.csv) at tick 239. These measure contact height. The separate gait tests in `--check` measure movement while a foot is planted.
+The headless `--footing` check follows the current dinosaurs for eight seconds at 60 Hz. For each planted foot it measures the lowest skinned point against the local ground. The CSV reports absolute height errors, including a count above 10 cm, for each animal, the opening frame and the full run. It reads the original GLBs from the project or uses the pack named by `PARK_MODELS`. Both modes run on the CPU. Compare the results with the [demo](../docs/handoffs/engine-models/footing-demo.csv) and [showcase](../docs/handoffs/engine-models/footing.csv) at tick 239. These measure contact height. The separate gait tests in `--check` measure movement while a foot is planted.
 
 ### Measure live frame rates
 
@@ -327,28 +327,15 @@ engine/view.sh --shot showcase.park --models models.dp --output horns.png \
 
 The camera takes a target X, Y and Z and a distance in meters, followed by yaw and pitch in radians. Omit it for the opening view. `--ticks` advances the loaded park by that many 15 Hz steps before drawing. The default is zero. The viewer writes a new PNG without the HUD and checks that repeated draws produce identical pixels and leave the simulation unchanged. `first_ms` measures graphics startup through the first readback. `frame_ms` averages the requested number of subsequent draws with a GPU wait per frame. See the [comparison pictures and camera positions](../docs/handoffs/engine-models.md).
 
-## Capture fresh inputs
+## Historical comparison inputs
 
-This optional shipping comparison is independent of the standalone builds. Making a fresh capture uses the shipping game. Use a checkout prepared with `tools/setup.sh`, the current native extension and a clean Godot import. Each invocation runs in a disposable profile. This is important because the last section of the exporter reuses the live animal kernel to record a detached reference. Keep captures outside the checkout.
-
-```bash
-set -eu
-out=$(mktemp -d)
-echo "$out"
-for park in demo showcase; do
-    mkdir -p "$out/$park"/{data,config,cache,tmp}
-    XDG_DATA_HOME="$out/$park/data" XDG_CONFIG_HOME="$out/$park/config" \
-    XDG_CACHE_HOME="$out/$park/cache" TMPDIR="$out/$park/tmp" \
-    godot --headless --path . --fixed-fps 60 \
-      -s tools/engine-experiment/capture_park.gd -- \
-      "--$park" --deterministic --crowd=350 --speed=4 "--park-out=$out/$park.park"
-    engine/run.sh verify "$out/$park.park"
-done
-```
+Use the [built-in starter and showcase](#run-a-park) for current work. The archived [shipping capture instructions](https://github.com/matt-azar/dinosaur-park/blob/0ac406c5/engine/README.md#capture-fresh-inputs) apply to the DP-Godot checkout only. If you already have trusted captures, set `out` to their directory before running the optional checks below.
 
 Use trusted captures. SHA-256 detects accidental damage and does not authenticate the sender. First-generation `DPARK001` files still support terrain, routes and guest replay. Capture again for animals, independent saves and rendering.
 
 ## Regression checks
+
+Run `tools/test/run_all.sh -q` from a Git checkout for the standalone suite. The [test guide](../docs/testing-flags.md) shows how to verify a restart on a freshly seeded island. For archived capture pairs the extended checks are
 
 ```bash
 engine/check.sh "$out/demo.park" "$out/showcase.park"

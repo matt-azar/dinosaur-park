@@ -6,7 +6,7 @@ Codex@dellpc · December 17, 2026 · `39c53afa`
 
 ## Done
 
-[Settings → Controls](../../engine/src/ui/management/menu.zig) follows the six pages in [the shipping menu](../../scripts/ui/menu.gd). The [action catalogue](../../engine/src/ui/bindings.zig) includes all 66 IDs from [Keys](../../scripts/keys.gd), plus 14 standalone shortcuts for reports, construction, single stepping, animal selection and pack projects. Actions repeated on different pages share one assignment. For example, changing Forward applies while walking and while driving. Changing Climb leaves Jump and Pause alone.
+[Settings → Controls](../../engine/src/ui/management/menu.zig) follows the six pages in [the shipping menu](https://github.com/matt-azar/dinosaur-park/blob/0ac406c5bd0d88c787d1358f7cb7009fa8d166b1/scripts/ui/menu.gd). The [action catalogue](../../engine/src/ui/bindings.zig) includes all 66 IDs from [Keys](https://github.com/matt-azar/dinosaur-park/blob/0ac406c5bd0d88c787d1358f7cb7009fa8d166b1/scripts/keys.gd), plus 14 standalone shortcuts for reports, construction, single stepping, animal selection and pack projects. Actions repeated on different pages share one assignment. For example, changing Forward applies while walking and while driving. Changing Climb leaves Jump and Pause alone.
 
 ## Measured
 
