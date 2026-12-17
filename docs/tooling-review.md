@@ -198,7 +198,7 @@ Original finding follows. [prepare.py](../tools/environment/prepare.py) and [off
 uv run --offline python tools/environment/model.py --stage "$stage" --dry-run --only atlas conifer_c broadleaf_c
 ```
 
-Compare all eleven installed trees in atlas order and run `tools/test/run_all.sh -j 4 -k treetest`. Count atlas passes separately from elapsed time. No timing estimate was made here.
+Compare all eleven installed trees in atlas order and run `tests/run_all.sh -j 4 -k treetest`. Count atlas passes separately from elapsed time. No timing estimate was made here.
 
 ## 6. Make face painting repeatable and separate Blender experiments
 
@@ -216,7 +216,7 @@ experimental path and points to the production binder.
 
 Original finding follows. The [people recipe](../tools/people/README.md) goes from Blender reduction through [pack.py](../tools/people/pack.py) to Godot. The reducer and packer already enforce crowd budgets. [faces.gd](https://github.com/matt-azar/dinosaur-park/blob/0ac406c5bd0d88c787d1358f7cb7009fa8d166b1/tools/people/faces.gd) expects original masks and writes painted masks into the project. Repainting from those outputs compounds the strokes. The recipe recovers inputs from `d6b17dd`. Codex-33 reported stretching at the hiker’s brow and the girl’s lip.
 
-Check all twelve source masks and mesh identities before writing any output, reject the destination as a source and show marked eye positions on a front portrait. Rebuild twice from clean inputs, compare PNGs and run `tools/test/run_all.sh -j 4 -k peopletest`. Check seated and walking faces at conversation distance.
+Check all twelve source masks and mesh identities before writing any output, reject the destination as a source and show marked eye positions on a front portrait. Rebuild twice from clean inputs, compare PNGs and run `tests/run_all.sh -j 4 -k peopletest`. Check seated and walking faces at conversation distance.
 
 [tools/blender/build.py](../tools/blender/build.py) describes production paths in its header but writes to `export/procedural-models`. Its [species definitions](../tools/blender/dinos.py) and [sculpting helpers](../tools/blender/lib.py) serve experiments. Correct the header and direct production work to [the model notes](models.md). Keep one production rig builder.
 
@@ -224,6 +224,6 @@ Check all twelve source masks and mesh identities before writing any output, rej
 
 Codex on dellpc (codex-44, 2026-12-15) made RenderCount free its off-tree Benchmark on exit. Check all six views with `./play --verbose -- --rendercount --rcquick --preset=1 --nohud` under the GPU lock. The suite rejects ObjectDB leaks and resources still in use even after PASS. Codex@mjapc (item-12) also made the first test view share the clone's `.godot` cache. A private import had stranded 295 MiB and left the clone without its class cache.
 
-`dinotest` measures both ReleaseFast livestock loops on the calling thread, then restores the thread count. It checks mean thread CPU time below 20 ms crowded and 8 ms in normal play, using elapsed time if the counter is unavailable or stalls. With `FAST=1 taskset -c 0 tools/test/run_all.sh -j 3 -k '^(dinotest|nativetest|nativeshow) '`, 1,000 animals took 11.663 and 0.724 ms CPU per step against 35.524 and 1.924 ms elapsed. Alone the CPU means were 10.527 and 0.654 ms. Check individual hitches separately. At that revision releasing all animals at one spot still produced a 1.19 s step even alone.
+`dinotest` measures both ReleaseFast livestock loops on the calling thread, then restores the thread count. It checks mean thread CPU time below 20 ms crowded and 8 ms in normal play, using elapsed time if the counter is unavailable or stalls. With `FAST=1 taskset -c 0 tests/run_all.sh -j 3 -k '^(dinotest|nativetest|nativeshow) '`, 1,000 animals took 11.663 and 0.724 ms CPU per step against 35.524 and 1.924 ms elapsed. Alone the CPU means were 10.527 and 0.654 ms. Check individual hitches separately. At that revision releasing all animals at one spot still produced a 1.19 s step even alone.
 
 On December 16 the [loaded checks](perf/test-reliability.md) reproduced the stall in herd formation. `82525a10` filters out ineligible rows before calculating distances. In the traced pair that update took 1,095 ms before and 41 ms after. The [herd assignment comparison](perf/animals.md#forming-herds-after-a-crowded-release) matched on all 1,442 calls.

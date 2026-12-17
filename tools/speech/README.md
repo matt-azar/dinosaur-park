@@ -10,7 +10,7 @@ network.
   lines (`id`, `group`, `text`; an optional `say` gives a different spelling
   to the model when it mispronounces something).
 - `build.py`: speaks, trims, levels and encodes the clips, and writes
-  `assets/speech/index.json`, the list the game reads (`engine/src/game/advisers/speech.zig`).
+  `assets/speech/index.json`, the list the game reads (`src/game/advisers/speech.zig`).
 - `manifest.json`: a hash per clip (text, voice, model, processing), so a
   rebuild only makes what changed.
 - `cache/`: the model files. Not in git (see `.gitignore`).
@@ -31,7 +31,7 @@ network.
     ... python tools/speech/build.py old_m/
 
 `--force` rebuilds even unchanged clips. A full build also removes unused
-clips and their manifest entries. After rebuilding, run `engine/run.sh test`
+clips and their manifest entries. After rebuilding, run `tools/run.sh test`
 and play the revised lines through `./play`. Check the clip selection, speaker
 and subtitle together.
 

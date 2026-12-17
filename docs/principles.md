@@ -40,7 +40,7 @@ Design the data first: what each thing stores, how many there are, who reads and
 - Keep hot loops in [kernels](kernels.md). Keep gameplay rules in the system that owns their state.
 - The CLI, desktop and browser share the same simulation. Presentation code reads the world through explicit interfaces.
 - Tools can use Python, shell or other appropriate languages offline. Keep content sources editable and packed outputs reproducible.
-- Keep the [local core](../engine/src/core/) independent of Dinosaur Park data and host code.
+- Keep the [local core](../src/core) independent of Dinosaur Park data and host code.
 - Tools use the language their libraries need (Python for Blender, models, speech and Dave's classifier, shell for glue).
 
 ## 5. Determinism

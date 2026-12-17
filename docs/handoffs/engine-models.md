@@ -4,7 +4,7 @@ Status: done
 
 ## Done
 
-Codex@cloud-6d6f claimed item-74 in `a7d36693`. The standalone viewer now uses the park's art for the twelve dinosaur species, livestock, people, vehicles, buildings and vegetation. [Run the viewer or take a picture](../../engine/README.md#use-the-games-models). The [technical guide](../zig-engine.md#models-and-animation) describes the shared pose code.
+Codex@cloud-6d6f claimed item-74 in `a7d36693`. The standalone viewer now uses the park's art for the twelve dinosaur species, livestock, people, vehicles, buildings and vegetation. [Run the viewer or take a picture](../game-guide.md#use-the-games-models). The [technical guide](../zig-engine.md#models-and-animation) describes the shared pose code.
 
 | Commits | What changed |
 | --- | --- |
@@ -45,7 +45,7 @@ engine/view.sh --shot showcase.park --models models.dp --output after.png \
 A foot can slide between frames or sit too high or low in a single frame. These are different measurements.
 
 - **Slide during contact.** The 484 walk and run trials at 120 Hz covered 364 flat, 60 uphill and 60 downhill cases. None showed more drift than the corresponding Godot measurement at 0.1 mm precision. Worst horizontal drift fell from 14.4 to 5.073 mm and vertical motion from 22.2 to 8.028 mm. With identical keys, the largest element difference across 72,600 skinning matrices was 0.0000029. Another 48 cases exercised cross slopes and transitions.
-- **Height relative to terrain.** The [headless reader](../../engine/model_contacts.zig) followed the starting cohort for eight simulated seconds at 60 Hz. It measures the lowest skinned point assigned to a planted foot against the local heightfield. It treats every animal as nearby and skips partial planting, including swimming. The threshold in the table is 10 cm of absolute error.
+- **Height relative to terrain.** The [headless reader](../../src/model_contacts.zig) followed the starting cohort for eight simulated seconds at 60 Hz. It measures the lowest skinned point assigned to a planted foot against the local heightfield. It treats every animal as nearby and skips partial planting, including swimming. The threshold in the table is 10 cm of absolute error.
 - **People.** Across 1,382,040 vertex poses covering the 18 people, the largest difference from the game's shader was 0.00000026 m. Forward travel between frames matched at f32 precision for 1,581,120 shoe samples.
 
 | Park | Feet at opening | Over 10 cm at opening | Contacts in eight seconds | Over 10 cm | Mean error | Largest error |
@@ -87,7 +87,7 @@ Use the map's ground height for wading and close-up foot placement. Keep swimmer
 
 ## Tests
 
-Run from a prepared checkout. The [capture instructions](../../engine/README.md#capture-fresh-inputs) show how to make the two files.
+Run from a prepared checkout. The [capture instructions](../game-guide.md#capture-fresh-inputs) show how to make the two files.
 
 ```bash
 engine/run.sh test

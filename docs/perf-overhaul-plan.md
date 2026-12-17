@@ -122,7 +122,7 @@ The list a phase 1 thread starts from. Details are in the contracts above, `scri
 | `rows.Table`, `rows.names(F)`, `fields()`, `Native.fields_differ` | `native/src/rows.zig` | C, D |
 | `jobs.each`, `jobs.CHUNK`, `jobs.threads` | `native/src/jobs.zig` | C, D now, H in phase 2 |
 | `gd.allocator`, `gd.Object`, `gd.PackedInt64Array`, `gd.PackedVector3Array`, `gd.methodBind` | `native/src/gdext.zig` | C, D, F |
-| Tests `refuse`, `ticktest`, `tickrates`, `tickreserve`; the suite builds the library first | `tools/test/run_all.sh` | all |
+| Tests `refuse`, `ticktest`, `tickrates`, `tickreserve`; the suite builds the library first | `tests/run_all.sh` | all |
 
 What phase 0 did not do, on purpose: no system was converted. Every `_process` still stepped as before, and the `COST` lines came from the node groups.
 
@@ -162,7 +162,7 @@ Files owned are exclusive: no other workstream edits them. Shared files are list
 ### A. Foundation (phase 0, then integrator)
 
 - **Goal:** the tick, the measuring tools, the deterministic mode and the native core that the others build on. Afterward: integrate, keep the suite green, measure the whole.
-- **Owns:** `scripts/sim.gd` (new), `scripts/util/native.gd`, `scripts/benchmark.gd`, `native/src/main.zig`, `native/src/gdext.zig`, `native/src/world.zig` (new), `native/src/jobs.zig` (new, phase 2 with H), `native/build.sh`, `tools/test/run_all.sh`, `tools/setup.sh`, `.github/workflows/tests.yml`, `tools/profile/`, `docs/perf-overhaul-plan.md`, `docs/native.md`.
+- **Owns:** `scripts/sim.gd` (new), `scripts/util/native.gd`, `scripts/benchmark.gd`, `native/src/main.zig`, `native/src/gdext.zig`, `native/src/world.zig` (new), `native/src/jobs.zig` (new, phase 2 with H), `native/build.sh`, `tests/run_all.sh`, `tools/setup.sh`, `.github/workflows/tests.yml`, `tools/profile/`, `docs/perf-overhaul-plan.md`, `docs/native.md`.
 - **Delivers in phase 0 (done, see "What phase 0 built"):** `Sim` with the tick loop driving a list of systems (at first one system that calls the old per-frame code, so nothing changes yet); `--ticks`, `--deterministic`; per-system timers and the new `--framecost` lines; per-class versions in `Native`; `World` with the height field moved into it and `MapKernel` reading it; binding support for passing an engine object and for 64-bit integer arrays if a workstream needs them; the benchmark writing a logic breakdown; a baseline table in this file (cloud logic figures per system, and Matt's benchmark on the mid-range machine).
 - **Library required:** A also makes the library required. The game stops at startup with a clear message when the library is missing or a class's version does not match. `--nonative`, `DINOPARK_NONATIVE` and the `guestoff` line of `run_all.sh` go. The GDScript twins that exist (`height_at_gd`, `present_gd`, `follow_gd`, `render_gd`) are no longer called by the game and stay only as references for `--nativetest` and `--guesttest`. `docs/native.md` is updated to say so.
 - **Acceptance:** suite green; the game refuses to start without the library, with the message naming `native/build.sh`; `--framecost` lines add up to the frame; a tick-count run prints the same checksum at `--fixed-fps 30` and `60`.
@@ -192,7 +192,7 @@ Files owned are exclusive: no other workstream edits them. Shared files are list
 - **Owns:** `scripts/entities/dinosaur.gd`, `stock.gd`, `water_habitat.gd`, `dino_routine.gd`, `scripts/livestock.gd`, `scripts/wildlife.gd`, `scripts/reserve_test.gd`, `scripts/behavior_test.gd`, `native/src/spatial.zig`, `animals.zig`, `animal_kernel.zig` (new), `docs/perf/animals.md` (new).
 - **Steps:** (1) `SpatialIndex` in `World`: a grid rebuilt each tick from the rows, with queries by radius, kind and a filter mask; replace `_look_out`, `Livestock.near`, `dinos_near`, `_nearest_threat`, `_keep_clear`, `_warn_herd`. (2) Livestock rows and kernels (the simplest animal, over a thousand of them): needs, grazing draw-down, movement and separation. (3) Dinosaur rows for place, needs and timers; movement and steering kernels. Decisions (`_decide`, hunting choices, breeding) stay GDScript. (4) Convert to `sim_tick` and `draw_frame`; `DinoModel` draws from eased state.
 - **Contracts:** dinosaurs stay nodes (they have models and skeletons), so their place is mirrored: the row is the truth during a tick and the node is set in `draw_frame`. Uses F's cell grids through `World`. Offers the spatial index to C (guests near an animal) and G.
-- **Acceptance:** kernel-against-reference tests in `--nativetest`; `--reservetest` and `--behaviortest` green; 40-day reserve runs on four seeds keep every species alive as today (`tools/test/reserve_runs.py`); animals line at 1,416 animals and 4x from 17.3 ms (the Baseline) toward 5.
+- **Acceptance:** kernel-against-reference tests in `--nativetest`; `--reservetest` and `--behaviortest` green; 40-day reserve runs on four seeds keep every species alive as today (`tests/reserve_runs.py`); animals line at 1,416 animals and 4x from 17.3 ms (the Baseline) toward 5.
 - **Risks:** reserve balance is sensitive to order and timing. Budget time for re-tuning after the tick lands, and compare populations, not exact lines.
 
 ### E. Geometry, draw calls, LOD and presets
@@ -237,7 +237,7 @@ Files owned are exclusive: no other workstream edits them. Shared files are list
 | `scripts/game.gd` | Constants and data may be added. `sim_dt` and the list of live entities are A's. |
 | `project.godot` | B owns `[rendering]`, A owns autoloads. One line a change. |
 | `native/src/main.zig` | One `register()` line a class, added by the class's owner, in alphabetical order. |
-| `tools/test/run_all.sh` | One line a test, added by its owner at the end of its group. |
+| `tests/run_all.sh` | One line a test, added by its owner at the end of its group. |
 | `CLAUDE.md` | A only, at the end. Each workstream writes its own file in `docs/perf/`. |
 | `docs/testing-flags.md` | Append only. |
 
@@ -245,7 +245,7 @@ Files owned are exclusive: no other workstream edits them. Shared files are list
 
 - All work on `dev`, as always: pull before starting, rebase right before each push, no other branches.
 - Push small and often (a step that leaves the suite green), so others rebase over little. Never hold a large change for hours.
-- Before each push: `godot --headless --path . --import`, then `tools/test/run_all.sh -q` and the workstream's own tests (`-k`); the whole `tools/test/run_all.sh` before the push that ends a step (2026-12-13, see "Testing" in `CLAUDE.md`). The library is required, so there is no second run without it. A pure kernel (numbers in, numbers out) still gets a GDScript reference in its test. Rows, batches and anything threaded are written once, in Zig.
+- Before each push: `godot --headless --path . --import`, then `tests/run_all.sh -q` and the workstream's own tests (`-k`); the whole `tests/run_all.sh` before the push that ends a step (2026-12-13, see "Testing" in `CLAUDE.md`). The library is required, so there is no second run without it. A pure kernel (numbers in, numbers out) still gets a GDScript reference in its test. Rows, batches and anything threaded are written once, in Zig.
 - A rebase conflict in a file you do not own: take theirs, then re-apply your one line. Never resolve by rewriting another workstream's code.
 - A need from another workstream (a field, a function, a rule change) goes to that thread as a message, and to A if it changes a contract. Do not edit their file.
 - Guest code is frozen for every thread but C while C runs (Matt, 20:41 UTC): `scripts/entities/visitor.gd`, `guest_draw.gd`, `party.gd` and `scripts/world/visitor_renderer.gd`. A thread that needs a change there sends it to C.

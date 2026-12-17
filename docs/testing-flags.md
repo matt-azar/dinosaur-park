@@ -1,6 +1,6 @@
 # Testing DP-Zig
 
-Run commands from the repository root. The [game guide](../engine/README.md) covers the CLI, viewer and controls. Use per-agent folders so test runs leave player settings and parks untouched.
+Run commands from the repository root. The [game guide](game-guide.md) covers the CLI, viewer and controls. Use per-agent folders so test runs leave player settings and parks untouched.
 
 ```bash
 U="$HOME/.cache/dinopark/agent-user/codex"    # use your clone's suffix
@@ -9,34 +9,34 @@ export XDG_DATA_HOME="$U/data" XDG_CONFIG_HOME="$U/config" XDG_CACHE_HOME="$U/ca
 export TMPDIR="$U/tmp" PARK_PROFILE="$U/profile"
 tools/setup.sh
 export PATH="$HOME/.local/bin:$PATH"
-engine/standalone.sh version
+tools/standalone.sh version
 ```
 
 ## Pick a check
 
 | Change | Check |
 | --- | --- |
-| Core | `(cd engine && zig build test-core)` |
-| Simulation, save formats, kernels or shared viewer logic | `engine/run.sh test` |
-| Catalog | `python3 -B engine/data/export.py --check` |
-| Embedded models | `python3 -B engine/data/models.py rebuild --check` |
-| Main model pack | `engine/models.sh --check` |
-| Whole headless suite from a Git checkout | `tools/test/run_all.sh -q` |
+| Core | `zig build test-core` |
+| Simulation, save formats, kernels or shared viewer logic | `zig build test` or `tools/run.sh test` for ReleaseSafe |
+| Catalog | `python3 -B data/export.py --check` |
+| Embedded models | `python3 -B data/models.py rebuild --check` |
+| Main model pack | `tools/models.sh --check` |
+| Whole headless suite from a Git checkout | `tests/run_all.sh -q` |
 | Claims | `tools/agents/status.sh --check-claims` |
 | Packaging | [Clean source build and verification](standalone-build.md) |
 
-On a shared dellpc run the full suite under `flock "$HOME/.cache/dinopark-agents/suite.lock" tools/test/run_all.sh -q`. Omit `-q` for detailed results. Use one GPU run at a time under `gpu.lock` and avoid concurrent load when measuring frame rates.
+On a shared dellpc run the full suite under `flock "$HOME/.cache/dinopark-agents/suite.lock" tests/run_all.sh -q`. Omit `-q` for detailed results. Use one GPU run at a time under `gpu.lock` and avoid concurrent load when measuring frame rates.
 
 ## Deterministic run
 
 ```bash
 out=$(mktemp -d)
-engine/run.sh new 12345 128 --mode sandbox --save "$out/start.save"
-engine/run.sh run "$out/start.save" 900 --threads 1 --save "$out/one.save"
-engine/run.sh run "$out/start.save" 450 --threads 4 --save "$out/half.save"
-engine/run.sh run "$out/half.save" 450 --threads 4 --save "$out/four.save"
+tools/run.sh new 12345 128 --mode sandbox --save "$out/start.save"
+tools/run.sh run "$out/start.save" 900 --threads 1 --save "$out/one.save"
+tools/run.sh run "$out/start.save" 450 --threads 4 --save "$out/half.save"
+tools/run.sh run "$out/half.save" 450 --threads 4 --save "$out/four.save"
 cmp "$out/one.save" "$out/four.save"
-engine/run.sh verify "$out/four.save"
+tools/run.sh verify "$out/four.save"
 ```
 
 Use the same seed, game mode, commands and number of ticks before and after a refactor. Compare event output and checkpoint bytes. For changed rules document the first expected difference.
@@ -51,4 +51,4 @@ timeout 20m flock "$lock" ./play --check "$out/four.save"
 timeout 20m flock "$lock" ./play --shot "$out/four.save" --output "$out/island.png" --size 1440x810 --ticks 0 --frames 5
 ```
 
-For a real playthrough use `./play --play-test --threads 4 --size 1280x720 --output "$out/opening"` under the same lock. For performance use `./play --benchmark PATH_TO_POPULATED_SAVE --threads 4`. Record version, hardware, preset, window size and scene. Software rendering checks correctness only. See [viewer checks](../engine/README.md#regression-checks).
+For a real playthrough use `./play --play-test --threads 4 --size 1280x720 --output "$out/opening"` under the same lock. For performance use `./play --benchmark PATH_TO_POPULATED_SAVE --threads 4`. Record version, hardware, preset, window size and scene. Software rendering checks correctness only. See [viewer checks](game-guide.md#regression-checks).

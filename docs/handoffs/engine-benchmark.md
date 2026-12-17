@@ -4,7 +4,7 @@ Status: done
 
 ## Done
 
-Codex@dellpc, December 16. Added the [windowed benchmark](../../engine/README.md#measure-live-frame-rates) and ran the original scene with the model pack, Vulkan, SDL 3.4.22 and NVIDIA 620.85.02. The two close cameras use the showcase coordinates, so use that park when comparing builds.
+Codex@dellpc, December 16. Added the [windowed benchmark](../game-guide.md#measure-live-frame-rates) and ran the original scene with the model pack, Vulkan, SDL 3.4.22 and NVIDIA 620.85.02. The two close cameras use the showcase coordinates, so use that park when comparing builds.
 
 ## Measured
 

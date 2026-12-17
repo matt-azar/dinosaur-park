@@ -17,8 +17,8 @@ Use the project's pinned Zig and Python 3.11 or later. The source checkout conta
 From the repository root, choose a new output directory.
 
 ```sh
-engine/web.sh build --output /tmp/dinosaur-park-web
-engine/web.sh check /tmp/dinosaur-park-web
+tools/web.sh build --output /tmp/dinosaur-park-web
+tools/web.sh check /tmp/dinosaur-park-web
 python3 -m http.server 8000 --bind 127.0.0.1 --directory /tmp/dinosaur-park-web/site
 ```
 
@@ -30,17 +30,17 @@ To include both ready-made parks, generate them once with the standalone game or
 
 ```sh
 GAMES=$(mktemp -d)
-engine/run.sh starter --save "$GAMES/starter.save"
-engine/run.sh showcase --save "$GAMES/showcase.save"
-engine/web.sh build --output "$GAMES/web" \
+tools/run.sh starter --save "$GAMES/starter.save"
+tools/run.sh showcase --save "$GAMES/showcase.save"
+tools/web.sh build --output "$GAMES/web" \
   --starter "$GAMES/starter.save" --showcase "$GAMES/showcase.save"
-engine/web.sh check "$GAMES/web"
+tools/web.sh check "$GAMES/web"
 ```
 
 Without a starter file the title builds Staffed park using the engine's operations script. Without a showcase file that entry is omitted. Omitting the model pack builds it locally. A prebuilt native pack writer can be supplied through `PARK_EXE`. Omitting notices regenerates the shared credits and license text. To reuse a prepared pack and notices, pass their paths explicitly.
 
 ```sh
-engine/web.sh build --output "$NEW_DIRECTORY" \
+tools/web.sh build --output "$NEW_DIRECTORY" \
   --starter "$GAMES/starter.save" --showcase "$GAMES/showcase.save" \
   --models "$MODELS" --notices "$NOTICES_DIRECTORY" --jobs 2
 ```
@@ -66,7 +66,7 @@ Open **Developer tools → Details → Data**. Choose a [section](handoffs/engin
 The opt-in browser check needs Chromium and a recent Node.js. Set `CHROMIUM` to override the executable path. The check runs a local server with a temporary profile, opens Staffed park, samples rendered pixels, quick saves, reloads the page, uses Continue and checks that another save creates the expected backup.
 
 ```sh
-engine/web.sh check /tmp/dinosaur-park-web --play
+tools/web.sh check /tmp/dinosaur-park-web --play
 ```
 
 The default uses software WebGL. On a Linux host with suitable Vulkan drivers, set `PARK_WEB_VULKAN=1` to exercise ANGLE's Vulkan path. Follow the shared-machine GPU lock convention when running a graphics check there. Only run `--play` on trusted local output.
@@ -75,6 +75,6 @@ For release acceptance, also open the showcase, create a Medium reserve and stoc
 
 ## Implementation
 
-`engine/web.zig` drives the viewer from requestAnimationFrame. It uses the same simulation, catalog, staffing, conversations, adviser model, input handlers, saves, mesh generation and mixer. The adapter in `engine/web/` maps browser events to the viewer's input interface, uses the shared render layouts with WebGL 2, schedules stereo from the game mixer on Web Audio, and exposes a private in-memory WASI directory for assets and a separate directory for the local profile. The JavaScript file layer commits changes from a frame together and checks a revision before writing to protect another open tab.
+`src/web.zig` drives the viewer from requestAnimationFrame. It uses the same simulation, catalog, staffing, conversations, adviser model, input handlers, saves, mesh generation and mixer. The adapter in `src/web/` maps browser events to the viewer's input interface, uses the shared render layouts with WebGL 2, schedules stereo from the game mixer on Web Audio, and exposes a private in-memory WASI directory for assets and a separate directory for the local profile. The JavaScript file layer commits changes from a frame together and checks a revision before writing to protect another open tab.
 
-The shader pack is built from `engine/viewer/shaders/`. WebGL 2 reads the same placement and skinning data through integer textures. `tools/standalone/web/shaders.py` also handles the difference in clip depth and render-target orientation. Keep changes to uniforms, vertex layouts, camera fields and placement storage in sync with both backends.
+The shader pack is built from `src/viewer/shaders/`. WebGL 2 reads the same placement and skinning data through integer textures. `tools/standalone/web/shaders.py` also handles the difference in clip depth and render-target orientation. Keep changes to uniforms, vertex layouts, camera fields and placement storage in sync with both backends.

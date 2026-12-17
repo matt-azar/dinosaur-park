@@ -103,7 +103,7 @@ Where you run decides what you may do.
   ```
 
   Keep this environment active for all development runs. Save benchmark output beside the test build.
-- **Tests on dellpc.** Use an on-disk TMPDIR per clone. For a full headless suite run `flock ~/.cache/dinopark-agents/suite.lock tools/test/run_all.sh -q` in the foreground. Leave the lock free for focused checks.
+- **Tests on dellpc.** Use an on-disk TMPDIR per clone. For a full headless suite run `flock ~/.cache/dinopark-agents/suite.lock tests/run_all.sh -q` in the foreground. Leave the lock free for focused checks.
 - **Cloud.** Choose code, headless checks and documentation. Leave GPU and specific hardware assignments to those machines. Use fal only within the authorized scope and budget. Software frame rates cannot qualify GPU performance.
 
 ## Areas and strengths

@@ -61,7 +61,7 @@ Run these from the project root with NumPy and scikit-learn. The first two comma
 python3 tools/dave/ask.py "how many raptors do we have"
 python3 tools/dave/ask.py --score
 python3 tools/dave/build.py --report
-tools/test/run_all.sh -j 2 -k asktest
+tests/run_all.sh -j 2 -k asktest
 ```
 
 With uv, the training command is `uv run --with numpy --with scikit-learn python tools/dave/build.py --report`. For an actual answer use `./play --demo --ask="How much did we make yesterday?"`.

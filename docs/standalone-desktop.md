@@ -1,8 +1,8 @@
 # Standalone desktop builds
 
-Run `engine/desktop.sh` from a checkout to assemble local packages. The builder compiles the Zig viewer and its shaders from source, prepares the sound library, checks the game resources and writes a ZIP with a separate SHA-256 file. It has no upload or publishing step.
+Run `tools/desktop.sh` from a checkout to assemble local packages. The builder compiles the Zig viewer and its shaders from source, prepares the sound library, checks the game resources and writes a ZIP with a separate SHA-256 file. It has no upload or publishing step.
 
-The simplest build is `engine/standalone.sh linux NEW_DIRECTORY` or the same command with `windows` or `macos`. The [independent builder](standalone-build.md) prepares its own model pack, two parks, licenses and archive. The steps below allow sharing a prepared set of inputs.
+The simplest build is `tools/standalone.sh linux NEW_DIRECTORY` or the same command with `windows` or `macos`. The [independent builder](standalone-build.md) prepares its own model pack, two parks, licenses and archive. The steps below allow sharing a prepared set of inputs.
 
 ## Prepare inputs
 
@@ -13,16 +13,16 @@ work=$(mktemp -d)
 export PARK_BUILD_DIR="$work/build"
 starter=$work/starter.save
 showcase=$work/showcase.save
-engine/run.sh starter --save "$starter"
-engine/run.sh showcase --save "$showcase"
+tools/run.sh starter --save "$starter"
+tools/run.sh showcase --save "$showcase"
 python3 -B tools/standalone/notices.py "$work/notices"
-PARK_CREDITS="$work/notices/credits.txt" engine/models.sh "$work/models.dp"
+PARK_CREDITS="$work/notices/credits.txt" tools/models.sh "$work/models.dp"
 
-engine/desktop.sh linux --jobs 2 \
+tools/desktop.sh linux --jobs 2 \
   --models "$work/models.dp" --notices "$work/notices" \
   --starter "$starter" --showcase "$showcase" --output "$work/packages"
 
-engine/desktop.sh check "$work/packages/DinosaurPark-linux.zip"
+tools/desktop.sh check "$work/packages/DinosaurPark-linux.zip"
 ```
 
 The output directory can hold one ZIP per channel. To rebuild a channel choose a fresh directory. The builder uses UTC for the date in `BUILD.txt` and honors `SOURCE_DATE_EPOCH`. It checks SHA-256 before using any downloaded SDK. A matching cached download under `$PARK_BUILD_DIR/desktop/downloads` works offline. The first run needs network access to fetch the pinned SDL 3.4.22 archives if the cache is empty.
@@ -37,7 +37,7 @@ Extract and run `DinosaurPark.sh`. The launcher applies the existing hybrid grap
 
 Use `windows` in place of `linux` in the build command. Cross-build on the same Linux host with `rsvg-convert` from librsvg. The builder uses the pinned SDL MinGW kit, Zig's resource compiler and the game's own Start artwork. It verifies x64 PE headers, GUI mode and DLL imports, and includes the MinGW runtime notice. The release needs a Windows Vulkan driver.
 
-Extract `DinosaurPark-windows.zip` into its own directory and run `DinosaurPark.exe`. Keep `SDL3.dll` beside it. The executable is unsigned. For a native check on Windows, use the same Python version and run `py -3 -B engine/desktop/package.py check PATH_TO_ZIP --play` from the source checkout. The game itself does not require Python.
+Extract `DinosaurPark-windows.zip` into its own directory and run `DinosaurPark.exe`. Keep `SDL3.dll` beside it. The executable is unsigned. For a native check on Windows, use the same Python version and run `py -3 -B tools/desktop/package.py check PATH_TO_ZIP --play` from the source checkout. The game itself does not require Python.
 
 Linux builders with Wine can choose `--wine` in place of `--play` to run the Windows checks in a temporary Wine prefix. Use a private display and the same GPU lock as for Linux, omitting `SDL_VIDEO_DRIVER=x11` so the application selects the Windows driver. This provides a compatibility test. Native Windows acceptance still requires a Windows machine.
 
@@ -47,11 +47,11 @@ Use `macos` in the build command. A Linux x86-64 host needs `7zz` or `7z` with D
 
 The macOS host build path instead uses `hdiutil` and `codesign` with the local development tools. That path also needs `spirv-cross`, `rsvg-convert` and the common prerequisites. The bundle targets macOS 11 on Intel and macOS 13 on Apple Silicon, with Metal-capable graphics. It retains the identifier `com.squigg-game.dinosaur-park`. The standalone profile has a separate directory.
 
-Use an extractor that preserves symlinks, such as Archive Utility on macOS. Open `Dinosaur Park.app`. The build has an ad hoc signature and has not been notarized. Downloaded copies may face Gatekeeper restrictions. For native validation run `engine/desktop.sh check PATH_TO_ZIP --play` on each architecture. This adds Apple's `codesign --verify --strict --deep` and a real Metal run to the static universal binary, code page and resource seal checks.
+Use an extractor that preserves symlinks, such as Archive Utility on macOS. Open `Dinosaur Park.app`. The build has an ad hoc signature and has not been notarized. Downloaded copies may face Gatekeeper restrictions. For native validation run `tools/desktop.sh check PATH_TO_ZIP --play` on each architecture. This adds Apple's `codesign --verify --strict --deep` and a real Metal run to the static universal binary, code page and resource seal checks.
 
 ## Compact audio trial
 
-To try the smaller desktop download, use `engine/standalone.sh linux NEW_DIRECTORY --compact-audio` or add `--compact-audio` to the manual `engine/desktop.sh` package command. Substitute `windows` or `macos` for that channel. This option builds pinned libogg 1.3.6 and libvorbis 1.3.7 sources, includes their notices and packages the original recordings. The viewer decodes music and effects when it opens the bank and reads individual voices on demand. The build requires the two source downloads on a cold cache. The player needs no additional decoder.
+To try the smaller desktop download, use `tools/standalone.sh linux NEW_DIRECTORY --compact-audio` or add `--compact-audio` to the manual `tools/desktop.sh` package command. Substitute `windows` or `macos` for that channel. This option builds pinned libogg 1.3.6 and libvorbis 1.3.7 sources, includes their notices and packages the original recordings. The viewer decodes music and effects when it opens the bank and reads individual voices on demand. The build requires the two source downloads on a cold cache. The player needs no additional decoder.
 
 Compare each build in a separate directory. `BUILD.txt` identifies the candidate by its **Audio Ogg Vorbis** line. The default keeps the existing PCM export. See the [audio checks](handoffs/engine-compact-audio.md) for size and playback measurements.
 
@@ -62,7 +62,7 @@ Compare each build in a separate directory. `BUILD.txt` identifies the candidate
 On a machine with graphics support, add `--play` **only for a trusted local build**. This unpacks into a temporary path with spaces and a non-ASCII character. It opens the starter, exercises the window and resize, writes and reopens a save, renders the showcase, then drives the title and profile checks. It uses a temporary `PARK_PROFILE` and starts outside the installation. A matching checksum alone cannot authenticate a downloaded binary.
 
 ```sh
-engine/desktop.sh check "$work/packages/DinosaurPark-linux.zip" --play
+tools/desktop.sh check "$work/packages/DinosaurPark-linux.zip" --play
 ```
 
 On a shared development PC, take the GPU lock and use an isolated display for the visible window test. For example, on Linux with Xvfb and an X11 Vulkan driver available, run the following from the project root.
@@ -70,12 +70,12 @@ On a shared development PC, take the GPU lock and use an isolated display for th
 ```sh
 flock "$HOME/.cache/dinopark-agents/gpu.lock" env -u WAYLAND_DISPLAY \
   SDL_VIDEO_DRIVER=x11 xvfb-run -a -s "-screen 0 1280x720x24" \
-  engine/desktop.sh check "$work/packages/DinosaurPark-linux.zip" --play
+  tools/desktop.sh check "$work/packages/DinosaurPark-linux.zip" --play
 ```
 
 ### Check the same park on another computer
 
-`engine/desktop.sh checker "$work/DinosaurPark-check.pyz"` creates a portable checker. Take that file, the target ZIP and its matching `.zip.sha256` to the test computer. This check needs Python 3.12 or newer and no checkout, compiler or build tools. On Windows use `py -3.12` in place of `python3`. Run the package for the machine you are testing.
+`tools/desktop.sh checker "$work/DinosaurPark-check.pyz"` creates a portable checker. Take that file, the target ZIP and its matching `.zip.sha256` to the test computer. This check needs Python 3.12 or newer and no checkout, compiler or build tools. On Windows use `py -3.12` in place of `python3`. Run the package for the machine you are testing.
 
 ```sh
 python3 DinosaurPark-check.pyz DinosaurPark-linux.zip --play --report first

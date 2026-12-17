@@ -9,18 +9,19 @@ Use **edition + UTC commit date + short commit ID** for a specific build. For ex
 | First organized standalone source tree | **DP-Zig v2026.12.17+gd853c033** | [d853c033](https://github.com/matt-azar/dinosaur-park/commit/d853c0332fab15e27267a1f6f6929d6be8c0495b) on [dev](https://github.com/matt-azar/dinosaur-park/tree/dev) |
 | First dev snapshot without the old host | DP-Zig v2026.12.17+gaf78a923 | [af78a923](https://github.com/matt-azar/dinosaur-park/commit/af78a923) |
 | First build with [park kernels](kernels.md) inside `engine/src/` | **DP-Zig v2026.12.17+g4b3f52c5** | [4b3f52c5](https://github.com/matt-azar/dinosaur-park/commit/4b3f52c5) |
+| First root-level package | **DP-Zig v2026.12.17+g0e8b862f** | [0e8b862f](https://github.com/matt-azar/dinosaur-park/commit/0e8b862f) |
 | External engine under comparison | Geonomos v2026.12.17+g7fd71a98 | [7fd71a98](https://github.com/matt-azar/Geonomos/commit/7fd71a989d9c5758fee665644a66f7946366cf73) in its own repository |
 
-These labels identify source snapshots. A release announcement, Git tag and package publication are separate actions. The shipping branch preserves the full pre-move tree, including the parallel standalone work. Keep ordinary work on dev.
+These labels identify source snapshots. The `0.0.0` in `build.zig.zon` is package metadata. Use the edition and commit label to identify a game build. A release announcement, Git tag and package publication are separate actions. The shipping branch preserves the full pre-move tree, including the parallel standalone work. Keep ordinary work on dev.
 
 ## Find the version
 
 Run these commands at the root of a current development checkout.
 
 ```sh
-engine/standalone.sh version
-engine/standalone.sh version --edition DP-Godot 0ac406c5
-engine/standalone.sh version --edition Geonomos --repo /path/to/Geonomos
+tools/standalone.sh version
+tools/standalone.sh version --edition DP-Godot 0ac406c5
+tools/standalone.sh version --edition Geonomos --repo /path/to/Geonomos
 ```
 
 The first command names the committed HEAD. Mention any uncommitted changes separately. In an exported source tree the command reads SOURCE.json without requiring Git. Standalone exports and build reports carry a version field and the full commit. Use the full commit for comparisons, dependency pins and rollback. For a local archive also record platform, build settings and artifact checksum.

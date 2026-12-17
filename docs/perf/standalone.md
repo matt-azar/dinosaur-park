@@ -2,7 +2,7 @@
 
 ## Live populations
 
-The [fixture writer](../../engine/src/tests/benchmark_fixture.zig) creates two ordinary, reloadable checkpoints. Run from the project root. Choose a new destination for each save.
+The [fixture writer](../../src/tests/benchmark_fixture.zig) creates two ordinary, reloadable checkpoints. Run from the project root. Choose a new destination for each save.
 
 ```sh
 work=$(mktemp -d)

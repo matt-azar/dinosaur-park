@@ -6,11 +6,11 @@ December 17, 2026 · Codex@dellpc · [DP-Godot v2026.12.17+g0ac406c5 and DP-Zig]
 ## Done
 
 - `af78a923` retired the editor project, extension, bindings, imported resources, obsolete scripts and CI on dev. `./play` launches the standalone game.
-- `4b3f52c5` moved all 21 retained local Zig files to [engine/src/kernels](../../engine/src/kernels/). Updated the module mapping, host builders, clean export and disposable comparisons together.
+- `4b3f52c5` moved all 21 retained local Zig files to [engine/src/kernels](../../src/kernels). Updated the module mapping, host builders, clean export and disposable comparisons together.
 - `f76c0c51` switched Dave's vocabulary input to the game catalog and staff JSON. Removed the old editor-dependent art stages and their tests.
 - `d033989d` updated operating rules, setup, [navigation](../orientation.md), [kernel ownership](../kernels.md) and [checks](../testing-flags.md).
 - `be1100ee` recorded the [candidate result](geonomos.md), versions, build procedures and historical comparison inputs.
-- `e1299c49` updated the art guides and documented the [proposed repository layout](../zig-engine.md#proposed-repository-layout).
+- `e1299c49` updated the art guides and documented the [proposed repository layout](../zig-engine.md#repository-layout).
 - `f9d5bc4e` updated kernel comments and archived test links. The final committed source export contains 4,735 files.
 
 ## Measured
@@ -36,4 +36,4 @@ The optional guest walk comparison requires two external reference captures. Wit
 
 ## Left
 
-The proposed root-level package remains a separate change. The [roadmap](../standalone-roadmap.md) tracks hardware and release qualification. This cleanup made no release, changed no player channel and did not certify native Windows or macOS play.
+The [root package](../zig-engine.md#repository-layout) followed in item 114. The [roadmap](../standalone-roadmap.md) tracks hardware and release qualification. This cleanup made no release, changed no player channel and did not certify native Windows or macOS play.

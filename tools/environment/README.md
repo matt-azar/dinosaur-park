@@ -18,15 +18,15 @@ The original coordinate system is converted to +Z forward. Dimensions in `prepar
 
 ## Integrate and verify
 
-For embedded art run `python3 engine/data/models.py rebuild`. For a fresh main pack choose a new destination and launch with that pack explicitly to avoid an old cached model.
+For embedded art run `python3 data/models.py rebuild`. For a fresh main pack choose a new destination and launch with that pack explicitly to avoid an old cached model.
 
 ```sh
 out=$(mktemp -d)
-engine/models.sh "$out/review.dp"
+tools/models.sh "$out/review.dp"
 PARK_MODELS="$out/review.dp" ./play
 ```
 
-Check a normal approach, a close view on foot and a far view. Review interactions and collision when props have moving pieces. Run `engine/models.sh --check` for the model checks.
+Check a normal approach, a close view on foot and a far view. Review interactions and collision when props have moving pieces. Run `tools/models.sh --check` for the model checks.
 
 ## Recovering from failed generation
 

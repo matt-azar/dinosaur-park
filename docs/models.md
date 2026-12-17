@@ -37,7 +37,7 @@ command below writes only the selected model and its three maps.
 uv run python tools/environment/model.py --stage "$stage" --only fit ankylosaurus
 uv run --with numpy --with scipy --with pillow python tools/rigging/rig.py "$stage/rig-sources" assets/models ankylosaur
 godot --headless --path . --import
-tools/test/run_all.sh -j 3 -k rigtest
+tests/run_all.sh -j 3 -k rigtest
 ```
 
 Omitting the keys binds all twelve. A bad name anywhere in the list stops
@@ -149,7 +149,7 @@ nose and Y above the ground in meters, so the same stroke continues on
 both sides of a UV cut. Check the landmarks again if the mesh changes.
 Compare `--demo --models=walk --turn=1.42` at eye height and from above
 on Low and Medium. Look for breaks over a moving thigh and at the base
-of the neck. Run `tools/test/run_all.sh -k 'rigtest|icontest'`.
+of the neck. Run `tests/run_all.sh -k 'rigtest|icontest'`.
 
 Codex@dellpc, 2026-12-15, item-17. The same archive supplies all seven
 unpainted textures. For Deinonychus (`raptor`) group the feathers above
@@ -243,7 +243,7 @@ The phase stays continuous through a turn or stop. Near the camera
 `DinoFeet` fades the ankle correction past either end of stance, even
 when the foot lifts through phase zero.
 
-Run `tools/test/run_all.sh -k 'rigtest|posetest|animaltest|containtest'`.
+Run `tests/run_all.sh -k 'rigtest|posetest|animaltest|containtest'`.
 Look for six `back` lines per rig. The body planner backs up at half
 its pace. Test half walk speed and the earlier clip speed (35% of walk
 speed or 0.6 m/s, whichever is faster) over flat ground and both 10% grades. It also checks the direction of swing and stance without

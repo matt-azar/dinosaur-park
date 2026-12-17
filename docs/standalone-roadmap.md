@@ -6,18 +6,18 @@ Development roadmap · Updated December 17, 2026 · Starting point [98cbf0f](htt
 
 **Design principle.** Use the shipping game as the baseline for gameplay, prices, layout and quality. Backward compatibility with it must never constrain the standalone architecture, data formats, mechanics, performance or release schedule.
 
-**Five milestones are complete. Release qualification is underway.** A regular island can earn admission, fund research and survive a full year. The same two Zig programs run a park from the command line or through the player interface. The viewer supports reserve, survival, story, exercises and missions. Start with the [play guide](../engine/README.md#view-the-simulation).
+**Five milestones are complete. Release qualification is underway.** A regular island can earn admission, fund research and survive a full year. The same two Zig programs run a park from the command line or through the player interface. The viewer supports reserve, survival, story, exercises and missions. Start with the [play guide](game-guide.md#view-the-simulation).
 
 ## Where we are
 
-**Development cleanup is complete.** The old host was removed from dev at Matt’s request on December 17. Release qualification and publication remain separate. No player channel changed during cleanup.
+**Development cleanup is complete.** [DP-Zig v2026.12.17+g0e8b862f](versions.md) builds at the [repository root](zig-engine.md#repository-layout). The old host was removed from dev at Matt’s request on December 17. Release qualification and publication remain separate. No player channel changed during cleanup.
 
 The shipping reference is [DP-Godot v2026.12.17+g0ac406c5](versions.md). DP-Zig development continues on dev. The standalone [source layout](zig-engine.md#standalone-source-layout) began at DP-Zig v2026.12.17+gd853c033.
 
 | Milestone | Demonstration | What the result establishes |
 |---|---|---|
-| 1 · Normal economy | [Open a park](../engine/park.sh) on seed 12345 with the normal budget, locks and prices. | Paying guests, active service, ten expeditions, Edmontosaurus, Deinonychus and a partial-genome Thescelosaurus. A one-worker run matches a four-worker restart during research. |
-| 2 · A living park | [Continue for a year](../engine/year.sh) through both seasons with a campaign comparison, closure, road cut and lightning strike. | 219 admissions, 44 repairs and seven treatments. Reloading during storm damage reproduced the events and final save. The park finished with $46,936 cash, $220,000 debt and a $112,769 operating loss. Balance is open. |
+| 1 · Normal economy | [Open a park](../tests/park.sh) on seed 12345 with the normal budget, locks and prices. | Paying guests, active service, ten expeditions, Edmontosaurus, Deinonychus and a partial-genome Thescelosaurus. A one-worker run matches a four-worker restart during research. |
+| 2 · A living park | [Continue for a year](../tests/year.sh) through both seasons with a campaign comparison, closure, road cut and lightning strike. | 219 admissions, 44 repairs and seven treatments. Reloading during storm damage reproduced the events and final save. The park finished with $46,936 cash, $220,000 debt and a $112,769 operating loss. Balance is open. |
 | 3 · Viewer | [Start at the title](handoffs/engine-management.md), use the mouse and keyboard to build, save, continue, inspect a locked egg, fund its prerequisites and release a second species. | A clean-profile SDL exercise used visible controls and no grants. Side-by-side captures compare the shipping workflows. An additional interface check visits the populated park. These are automated checks. The full year used commands and the broad design pass is still ahead. |
 | 4 · Other modes | [Walk, drive and fly](handoffs/engine-owner.md), [follow the story](handoffs/engine-story.md), [survive a night](handoffs/engine-survival.md), [run a full reserve](handoffs/engine-reserve.md) and [finish the challenges](handoffs/engine-scenarios.md). | All six exercises and five missions have wins using ordinary game actions, including the original equipment. Both endings of The Chase work. [Profile records](handoffs/engine-achievements.md) survived restart. Human difficulty and audio playback on speakers still need review. |
 | 5 · Saves | Continue a [working Day 13 park](handoffs/engine-showcase.md) and [recover a damaged save](handoffs/engine-recovery.md). | The interrupted writer kept its previous slot. Five recovered parks matched uninterrupted runs. Reinstalling the previous Linux preview with its matching profile left newer progress intact. |
@@ -50,7 +50,7 @@ Continue content independence, native save recovery and platform experiments in 
 
 **First implementation sequence · items 88, 89 and 90**
 
-1. Start from [the research example](../engine/examples/research.json) and reuse the [opening example](../engine/examples/open.json) for layout. Begin with seed 12345, a 128-cell island, $250,000, the $300 starting fee and shipping prices. Use normal locks, the free headquarters and first entrance, and Edmontosaurus as the starting species. Open only after a living animal is exhibited. No example grants or unlock-all shortcut.
+1. Start from [the research example](../data/examples/research.json) and reuse the [opening example](../data/examples/open.json) for layout. Begin with seed 12345, a 128-cell island, $250,000, the $300 starting fee and shipping prices. Use normal locks, the free headquarters and first entrance, and Edmontosaurus as the starting species. Open only after a living animal is exhibited. No example grants or unlock-all shortcut.
 2. Admit paying guests, cover basic needs, run a staffed service and close a day. Separate ticket and service income from construction, paid research, egg costs, surplus fossil sales, borrowing and operating profit. Show what the player can afford next. A loss is a valid finding. Compare it with the same shipping park before changing balance.
 3. Send teams to Ashfall, run a survey and development together, complete embryology and release Deinonychus. Continue through Kestrel and Field Camp to a later species. Exercise a partial genome release, a missing lab or workshop, a blocked purchase and recovery. Use the catalog for dependencies, prices and durations.
 4. Keep one playable save, one short event summary and a comparison of money, guests, unlocks and animals. Resume during active work and finish with a different worker count. Load that same save in the viewer.
@@ -129,7 +129,7 @@ This work spans several backlog items. Give the content pipeline its own deliver
 
 | Starting dependency | Replacement | Evidence |
 |---|---|---|
-| GDScript tables | [Neutral catalog](../engine/data/source.json), rig data and [compiler](../engine/data/export.py). | Matched shipping values and order. A disposable $321 ticket price affected a new park. A saved park kept $300. |
+| GDScript tables | [Neutral catalog](../data/source.json), rig data and [compiler](../data/export.py). | Matched shipping values and order. A disposable $321 ticket price affected a new park. A saved park kept $300. |
 | Scene and HUD exporters | [Editable sources and independent art tools](handoffs/engine-art.md) regenerate 299 entries, room contents, geometry, target meshes and font and office art. | Two identical camera views through both packs matched byte for byte. Desktop package checks reject missing art. |
 | Host-captured tests | [Manual clean build jobs](../.github/workflows/standalone.yml) start with the committed inputs. The shipping suite keeps the old comparison isolated. | The CLI builds without SDL or the HUD. The separate viewer run checks the normal paying park and Day 13 with the private software driver. |
 | Platform exports, credits and captures | [Desktop](standalone-desktop.md) and [browser](standalone-web.md) have local packaging commands. Use the shared notices tool and the viewer’s own photo options. | Windows builds launched under Wine. Browser and Linux exchanged actual playable saves. Native Windows and Mac checks are outstanding. |

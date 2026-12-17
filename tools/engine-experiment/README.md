@@ -12,9 +12,9 @@ See the [integration ledger](../../docs/handoffs/geonomos.md) for scope and exac
 
 ## Standalone terrain replay
 
-For the full park capture, shared map, routes and guest simulation, see [the standalone executable](../../engine/README.md). The tools below exercise individual calculations.
+For the full park capture, shared map, routes and guest simulation, see [the standalone executable](../../docs/game-guide.md). The tools below exercise individual calculations.
 
-Build from the project root with Zig 0.17.1. Only [replay.zig](replay.zig), [edges.zig](edges.zig) and the game's [height_field.zig](../../engine/src/kernels/height_field.zig) enter the executable. These commands use Bash on Linux x86-64 and keep outputs outside the project.
+Build from the project root with Zig 0.17.1. Only [replay.zig](replay.zig), [edges.zig](edges.zig) and the game's [height_field.zig](../../src/kernels/height_field.zig) enter the executable. These commands use Bash on Linux x86-64 and keep outputs outside the project.
 
 ```bash
 set -eu
@@ -23,7 +23,7 @@ echo "$out"
 mkdir "$out/run"
 ZIG_LOCAL_CACHE_DIR="$out/zig-cache" zig build-exe -O ReleaseSafe -fstrip -target x86_64-linux \
   --dep height_field -Mroot=tools/engine-experiment/replay.zig \
-  -Mheight_field=engine/src/kernels/height_field.zig -femit-bin="$out/run/terrain-replay"
+  -Mheight_field=src/kernels/height_field.zig -femit-bin="$out/run/terrain-replay"
 ```
 
 ## Reference fixtures
@@ -56,7 +56,7 @@ The reader checks the exact byte length, 1–4,096 cells per side, 1–16,777,21
 Both versions of `vh` already clamp the corner indices. Try allowing positions all the way to the last corner by removing the 0.001-cell margin in a temporary copy of the kernel. Use the same `out` as above.
 
 ```bash
-sed 's/ - 0\.001;$/;/' engine/src/kernels/height_field.zig > "$out/height_field.zig"
+sed 's/ - 0\.001;$/;/' src/kernels/height_field.zig > "$out/height_field.zig"
 ZIG_LOCAL_CACHE_DIR="$out/zig-cache" zig build-exe -O ReleaseSafe -fstrip -target x86_64-linux \
   --dep height_field -Mroot=tools/engine-experiment/replay.zig \
   -Mheight_field="$out/height_field.zig" -femit-bin="$out/edge-replay"

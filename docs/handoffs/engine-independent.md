@@ -3,7 +3,7 @@ Status: done
 
 ## Done
 
-Codex@dellpc · December 17, 2026. Commit 97bec7d produces the standalone game credits and package notices. [The catalog compiler](../../engine/data/export.py) now takes [a single editable source](../../engine/data/source.json) and the twelve rig files. The old table reader lives with the [shipping comparison tools](https://github.com/matt-azar/dinosaur-park/blob/0ac406c5bd0d88c787d1358f7cb7009fa8d166b1/tools/engine-experiment/compare_catalog.py) and only reads data.
+Codex@dellpc · December 17, 2026. Commit 97bec7d produces the standalone game credits and package notices. [The catalog compiler](../../data/export.py) now takes [a single editable source](../../data/source.json) and the twelve rig files. The old table reader lives with the [shipping comparison tools](https://github.com/matt-azar/dinosaur-park/blob/0ac406c5bd0d88c787d1358f7cb7009fa8d166b1/tools/engine-experiment/compare_catalog.py) and only reads data.
 
 - `d943c5c9` compiles the neutral catalog. `f9448756` gives the source viewer the same model pack and `3cc0e737` supplies both [playable starts](engine-showcase.md).
 - `54a92651` exports committed, declared inputs and starts a clean local build. `f6206a5f` isolates CPU tests from the SDL installation and the CLI from the font atlas. `60f06bec` keeps the Vulkan software runtime private.

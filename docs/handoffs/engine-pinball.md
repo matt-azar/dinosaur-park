@@ -4,8 +4,8 @@ Status: done
 ## Done
 
 - `f8e280b3` adds the original Orbit Rex table. The ball collides with rails, posts, bumpers, kickers, moving flippers and other balls. Three sets of lights release multiball. Each new ball has one early drain save.
-- `7fae0883` adds the [original artwork](../../engine/viewer/pinball.svg) beside the existing cards and minimap in the viewer atlas. Use `engine/viewer/bake_office.sh` to rebuild the office sprites.
-- `e359b165` adds desktop and Start shortcuts, taskbar switching with Solitaire, the cabinet display, keyboard and mouse controls, sound and a profile high score. Window focus loss pauses a live ball and releases the park's aim control. [Playing guide](../../engine/README.md).
+- `7fae0883` adds the [original artwork](../../src/viewer/pinball.svg) beside the existing cards and minimap in the viewer atlas. Use `engine/viewer/bake_office.sh` to rebuild the office sprites.
+- `e359b165` adds desktop and Start shortcuts, taskbar switching with Solitaire, the cabinet display, keyboard and mouse controls, sound and a profile high score. Window focus loss pauses a live ball and releases the park's aim control. [Playing guide](../game-guide.md).
 
 ## Measured
 

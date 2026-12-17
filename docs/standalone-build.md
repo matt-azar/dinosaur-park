@@ -1,10 +1,14 @@
 # Building Dinosaur Park without Godot
 
-For a normal local game run `./play` from a checkout. For independent builds use [`engine/standalone.sh`](../engine/standalone.sh). It builds the committed revision of the game in a new directory. It never uploads a package, changes an existing output directory or opens a player's profile.
+For a normal local game run `./play` from a checkout. For independent builds use [`tools/standalone.sh`](../tools/standalone.sh). It builds the committed revision of the game in a new directory. It never uploads a package, changes an existing output directory or opens a player's profile.
+
+## Local package
+
+Run `zig build` and `zig build test` from the repository root. The desktop launcher supplies the SDL3 SDK to the viewer step. The CLI uses [src/main.zig](../src/main.zig), the desktop uses [src/view.zig](../src/view.zig), and the web builder compiles [src/web.zig](../src/web.zig). Each declares the same local `park` and [content](../data/root.zig) modules. Use the source export below for an independent build with regenerated assets.
 
 ## Identifying a build
 
-Run `engine/standalone.sh version` in a checkout or a source export. Starting with the [versioned layout](versions.md), SOURCE.json and build.json include the DP-Zig label, with the full source commit and Zig compiler version recorded separately. Compare exact revisions when reproducing a result.
+Run `tools/standalone.sh version` in a checkout or a source export. Starting with the [versioned layout](versions.md), SOURCE.json and build.json include the DP-Zig label, with the full source commit and Zig compiler version recorded separately. Compare exact revisions when reproducing a result.
 
 ## Quick start
 
@@ -12,8 +16,8 @@ Start in the repository root on x86-64 Linux with Bash, Git, Python 3.12 or newe
 
 ```sh
 work=$(mktemp -d)
-engine/standalone.sh headless "$work/simulator"
-engine/standalone.sh verify "$work/simulator"
+tools/standalone.sh headless "$work/simulator"
+tools/standalone.sh verify "$work/simulator"
 "$work/simulator/build/bin/park" inspect "$work/simulator/showcase.save"
 ```
 
@@ -23,15 +27,15 @@ The simulator opens a paying park with research locks and checks its earnings, t
 
 ```sh
 # Export the inputs once. All the following commands work from this directory.
-engine/standalone.sh source "$work/independent"
+tools/standalone.sh source "$work/independent"
 cd "$work/independent"
-engine/standalone.sh viewer "$work/viewer" --software --tests
-engine/standalone.sh verify "$work/viewer"
+tools/standalone.sh viewer "$work/viewer" --software --tests
+tools/standalone.sh verify "$work/viewer"
 
 # Choose one channel, or build all four together.
-engine/standalone.sh web "$work/browser"
-engine/standalone.sh all "$work/release" --software
-engine/standalone.sh verify "$work/release"
+tools/standalone.sh web "$work/browser"
+tools/standalone.sh all "$work/release" --software
+tools/standalone.sh verify "$work/release"
 ```
 
 Use a fresh destination outside the source directory for each build. The `source` command selects files from Git HEAD, excluding uncommitted changes. Its `SOURCE.json` includes the revision and a SHA-256 for each selected file. Run the next command from the export to prove the build is independent of Git, the parent repository, previous packs and other build caches. An edited export will fail verification. To develop, edit the original checkout and use the regular launchers, then commit the intended changes before taking another export.
@@ -46,16 +50,16 @@ Use a fresh destination outside the source directory for each build. The `source
 
 - Use `--jobs 1` when memory is limited. The default is two build jobs.
 - `--compact-audio` on a desktop target or `all` builds an optional [Vorbis candidate](standalone-desktop.md#compact-audio-trial) for each desktop platform. `verify` checks the selected format against the packaged build note. The default continues to export PCM. The web build is unchanged.
-- `--tests` adds the simulator, shared kernel and CPU interface suites. It requires the HUD build tools even with `headless`. The normal source command is `engine/run.sh test`.
+- `--tests` adds the simulator, shared kernel and CPU interface suites. It requires the HUD build tools even with `headless`. The normal source command is `tools/run.sh test`.
 - `--play` also starts trusted matching local builds. A Windows cross-build on Linux still requires a Windows acceptance run. See [desktop validation](standalone-desktop.md) and [browser checks](standalone-web.md) for the individual commands. Use the shared GPU lock on dellpc and a separate test profile. Run timed benchmarks on their own.
 - Network access is required for missing compiler, SDK and helper downloads. The source export contains the game content. The isolated builds use local output folders for compiler caches, profiles, notices and intermediate assets.
 
 ## Inputs and ownership
 
-- [`engine/data/source.json`](../engine/data/source.json) and the dinosaur rigs generate the game catalog and Zig rules. Use `python3 -B engine/data/export.py`. A park embeds its catalog. Changing a default affects a new park.
-- [Art sources](handoffs/engine-art.md) include the original rigs, editable neutral meshes, maps and material metadata. Use `python3 -B engine/data/models.py rebuild` for embedded models and targets, `uv run --script tools/standalone/art/hud.py` for fonts, icons and office games, and `engine/models.sh NEW_FILE` for the runtime pack.
+- [`data/source.json`](../data/source.json) and the dinosaur rigs generate the game catalog and Zig rules. Use `python3 -B data/export.py`. A park embeds its catalog. Changing a default affects a new park.
+- [Art sources](handoffs/engine-art.md) include the original rigs, editable neutral meshes, maps and material metadata. Use `python3 -B data/models.py rebuild` for embedded models and targets, `uv run --script tools/standalone/art/hud.py` for fonts, icons and office games, and `tools/models.sh NEW_FILE` for the runtime pack.
 - `python3 -B tools/standalone/notices.py NEW_DIR` builds credits and license text. Packagers include the applicable platform notices. Desktop prepares sounds and recorded speech as PCM. Browser uses Ogg effects and music with text for dialogue.
-- The simulator, viewer and WebAssembly host use the local `park` module rooted at `engine/src/kernels/standalone.zig`. The [input list](../tools/standalone/release.py) exports it with the rest of `engine/`. See the [kernel guide](kernels.md). Keep the [integration ledger](handoffs/geonomos.md) current before changing the module boundary. The current builds do not fetch Geonomos.
+- The simulator, viewer and WebAssembly host use the local `park` module rooted at `src/kernels/standalone.zig`. The [input list](../tools/standalone/release.py) exports it with the rest of `engine/`. See the [kernel guide](kernels.md). Keep the [integration ledger](handoffs/geonomos.md) current before changing the module boundary. The current builds do not fetch Geonomos.
 - The [manual workflow](../.github/workflows/standalone.yml) runs the clean headless and software-viewer checks independently. The existing shipping suite still compares the previous host's captures while it ships. Neither standalone job installs that host.
 
 ## Last complete local build

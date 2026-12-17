@@ -2,7 +2,7 @@
 
 > **Shipping reference.** This note records work on earlier revisions. Use the [DP-Zig source map](orientation.md) and [current checks](testing-flags.md) for dev. Older paths and commands refer to the [archived game](versions.md).
 
-**Update, December 16, 2026.** The [standalone executable](zig-engine.md) now loads a settled park, rebuilds the native map, runs new A* searches and advances guest batches at 15 Hz. [Build and capture instructions](../engine/README.md) cover the current tool. The smaller programs below remain useful to isolate a single calculation.
+**Update, December 16, 2026.** The [standalone executable](zig-engine.md) now loads a settled park, rebuilds the native map, runs new A* searches and advances guest batches at 15 Hz. [Build and capture instructions](game-guide.md) cover the current tool. The smaller programs below remain useful to isolate a single calculation.
 
 Matt asked for a starting plan on 2026-12-14. The time limits and decision thresholds below are suggestions. [Terrain queries now run in standalone Zig](#1-run-one-park-calculation-outside-godot). The [GPU measurements](#is-the-forest-test-worth-running) found too little time in the forest to justify building a viewer for it.
 
@@ -31,7 +31,7 @@ The benchmark measures a running park. Render counts freeze it. Neither is the c
 
 ## 1. Run one park calculation outside Godot
 
-**Passed on Linux x86-64.** [Build, capture and replay](../tools/engine-experiment/README.md) with Zig 0.17.1. The executable owns a float32 corner grid and streams float64 queries through the game's [HeightField.heightAt](../engine/src/kernels/height_field.zig). A file trace of a run with an empty environment showed only the fixture opened. This tool is separate from setup, exports, `./play` and the shipping extension.
+**Passed on Linux x86-64.** [Build, capture and replay](../tools/engine-experiment/README.md) with Zig 0.17.1. The executable owns a float32 corner grid and streams float64 queries through the game's [HeightField.heightAt](../src/kernels/height_field.zig). A file trace of a run with an empty environment showed only the fixture opened. This tool is separate from setup, exports, `./play` and the shipping extension.
 
 **Compatibility.** In the cloud, Godot 4.7.2 and the game at `8327950c` generated a 256-cell island from seed 7. [Terrain.height_at_gd](https://github.com/matt-azar/dinosaur-park/blob/0ac406c5bd0d88c787d1358f7cb7009fa8d166b1/scripts/world/terrain.gd) supplied the reference heights. Each capture covers all 66,049 corners, both halves of every cell, diagonal ties, non-binary fractions and probes across both limits. There were 2,371 shoreline cells and 8,503 cells with at least a meter between their highest and lowest corners. Two captures were byte-identical. With only the executable and one fixture present, two runs each matched all 333,313 answers to the bit.
 
@@ -50,7 +50,7 @@ For a straight port, exact replay catches accidental changes. For a proposed imp
 
 ### One guest walking step
 
-The terrain result earned a [second portability check](../tools/engine-experiment/README.md#optional-guest-walk). At game revision `47456ded`, the capture copied the guests and their remaining routes from the demo and the showcase at frame 240. It asked [GuestKernel.walkOne](../engine/src/kernels/guest_kernel.zig) for one step per copy, with no traffic. The standalone executable embeds those inputs and expected outputs. It passes owned slices to [guests.move and turnHead](../engine/src/kernels/guests.zig) on a single thread.
+The terrain result earned a [second portability check](../tools/engine-experiment/README.md#optional-guest-walk). At game revision `47456ded`, the capture copied the guests and their remaining routes from the demo and the showcase at frame 240. It asked [GuestKernel.walkOne](../src/kernels/guest_kernel.zig) for one step per copy, with no traffic. The standalone executable embeds those inputs and expected outputs. It passes owned slices to [guests.move and turnHead](../src/kernels/guests.zig) on a single thread.
 
 | Park | Rows | Route points | Guests who moved | Guests past a waypoint | Fields with different bits |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -63,13 +63,13 @@ Both replays agreed on all return codes and route cursors. Nine showcase walkers
 
 The terrain prototype and its focused tests took about 25 minutes. The walking check took about another 20 minutes. Those figures exclude full game suites and packaging.
 
-**Standalone storage.** The original replay constructed a partial map that could only answer ground queries. The [standalone backend](../engine/src/kernels/owned.zig) now owns its terrain, cell layers and rows. The [extension root](https://github.com/matt-azar/dinosaur-park/blob/0ac406c5bd0d88c787d1358f7cb7009fa8d166b1/native/src/main.zig) continues to use Godot packed arrays. Both paths use the same map and walking calculations. The old walk fixtures fill missing layers with empty cells. Replay results stayed identical. The [15 Hz tick](https://github.com/matt-azar/dinosaur-park/blob/0ac406c5bd0d88c787d1358f7cb7009fa8d166b1/scripts/sim.gd) and [worker pool](perf/threads.md) still drive the shipping game.
+**Standalone storage.** The original replay constructed a partial map that could only answer ground queries. The [standalone backend](../src/kernels/owned.zig) now owns its terrain, cell layers and rows. The [extension root](https://github.com/matt-azar/dinosaur-park/blob/0ac406c5bd0d88c787d1358f7cb7009fa8d166b1/native/src/main.zig) continues to use Godot packed arrays. Both paths use the same map and walking calculations. The old walk fixtures fill missing layers with empty cells. Replay results stayed identical. The [15 Hz tick](https://github.com/matt-azar/dinosaur-park/blob/0ac406c5bd0d88c787d1358f7cb7009fa8d166b1/scripts/sim.gd) and [worker pool](perf/threads.md) still drive the shipping game.
 
 ### Replay controls
 
 Codex@cloud-35d9, December 16, 2026, item-52 (`97adcd4d` through `00e74146`). The two seed-7 captures measured 8,263,740 bytes each. Their SHA-256 digests are `d03408724cd5ba6404bbdae4a541ab7b93268fffdf417f3e923843d285081ce2` for the original and `9e091c4d774e9aedd22c4575a582972342f642c22c08c136049aa8826ddf3d5c` for the raised edges. At `4d990706` the terrain and demo inputs still matched. Five drawing fields on showcase guest 30 differed between captures of the two game revisions. Both replays matched their own inputs to the bit, including all 40,716 guest fields, return values and remaining route lengths.
 
-Use the [replay commands](../tools/engine-experiment/README.md) after building the library and importing the game. The 12 Python checks passed. A one-bit change to sample 199,999 identified its index and coordinates. The edge variant passed 45,765 more exact triangle probes on 27 synthetic grids. The walking test rejects a truncated recording, bad route cursor or changed position. `tools/test/run_all.sh -k 'terraintest|nativeshow|guesttest'` exercises the game side. A serial suite passed 127/127 at `aa48e533`. A later run on `eac0a68f` stopped after nine passes at Matt’s request. These tools changed neither the shipped simulation nor its save format.
+Use the [replay commands](../tools/engine-experiment/README.md) after building the library and importing the game. The 12 Python checks passed. A one-bit change to sample 199,999 identified its index and coordinates. The edge variant passed 45,765 more exact triangle probes on 27 synthetic grids. The walking test rejects a truncated recording, bad route cursor or changed position. `tests/run_all.sh -k 'terraintest|nativeshow|guesttest'` exercises the game side. A serial suite passed 127/127 at `aa48e533`. A later run on `eac0a68f` stopped after nine passes at Matt’s request. These tools changed neither the shipped simulation nor its save format.
 
 ### Recheck after the guest and vehicle changes
 

@@ -9,7 +9,7 @@ Keep this ledger on [Dinosaur Park dev](https://github.com/matt-azar/dinosaur-pa
 
 - Geonomos maintains reusable primitives, their public interfaces, isolated comparisons and benchmarks. It can advance independently without importing game code.
 - Dinosaur Park owns the production hosts, game rules, data, interfaces and save formats. Record consumer and candidate revisions together.
-- Flag changes to `engine/src/kernels/rng.zig`, Zig 0.17.1, the `park` module mapping or host entry points before integration. Rerun affected comparisons on the exact revisions. Earlier reports retain the paths that existed then.
+- Flag changes to `src/kernels/rng.zig`, Zig 0.17.1, the `park` module mapping or host entry points before integration. Rerun affected comparisons on the exact revisions. Earlier reports retain the paths that existed then.
 - Append dated results with both commit IDs, compiler, host, command, outcome and remaining gaps. A pass applies to that pair and scope only. Record an adopted dependency and its rollback revision separately after coordinated approval. Never track a moving branch as a game dependency.
 
 ## Done

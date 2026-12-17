@@ -12,7 +12,7 @@
 
 | Area | Archived DP-Godot | Zig and player impact | Evidence |
 |---|---|---|---|
-| Credit | No equivalent credit line in normal management | The panel offers $10,000 steps up to $250,000, with daily interest rounded up to 1%. Principal is excluded from operating profit. Exercise debt checks use cash. | engine/finance.zig 7, 192, engine/viewer/finance.zig 9, 175, engine/scenario.zig 339–341, engine/exercise.zig 158, 215 |
+| Credit | No equivalent credit line in normal management | The panel offers $10,000 steps up to $250,000, with daily interest rounded up to 1%. Principal is excluded from operating profit. Exercise debt checks use cash. | engine/finance.zig 7, 192, src/viewer/finance.zig 9, 175, engine/scenario.zig 339–341, engine/exercise.zig 158, 215 |
 | Building | Ordinary placement takes effect immediately | One second plus a second per four cells, capped at ten. Dome entrance takes three seconds. Hut and lookout are instant. | scripts/build_tool.gd 1371, 1709, engine/building_records.zig 76–81 |
 | Moving and removal | Some changes force the player out. An entrance has special restrictions. | Occupied lots and busy hatcheries can block edits. HQ removal is restricted while an entrance remains. This protects in-progress interactions. | scripts/build_tool.gd 1070–1117, 1258–1269, engine/construction.zig 140–143, 189–202, 229 |
 | Departing guests | Guests with no route out can leave immediately | Zig retries a disconnected route for up to 15 seconds before escorting the party. A path demolition can temporarily change guest count and congestion. | scripts/entities/visitor.gd 3348–3377, engine/visitors.zig 38–62, 101 |
@@ -21,11 +21,11 @@
 | Dinosaurs | The routine stores bed and patrol anchors, familiarity and cooldowns. | Fatigue and companion behavior exist, but the same bed and patrol anchors are absent. Carried animals skip Zig's illness roll. | scripts/entities/dino_routine.gd 61–78, 492, 685, scripts/events.gd 259, engine/behavior.zig 311–326, engine/herd.zig 374–397, engine/wildlife.zig 456 |
 | Terrain and weather | Terrain erosion and event scheduling follow the old generation path. | Separate island generation and weather calendar. Reusing a seed can change buildable shores, routes and storm timing. The converter reads stored terrain. | scripts/world/terrain.gd, scripts/events.gd 176–200, engine/island.zig 99, engine/weather.zig 86, 131 |
 | Incubation | Hatch, then choose where to release. | The same workflow exists. A separate targeted order can reserve a spot up front. The engine checks again when due and refunds an invalidated order. | scripts/research.gd, engine/construction.zig 243, 276–320 |
-| Persistence | JSON park snapshots | Native saves include a catalog and simulation state. A separate [one-way importer](handoffs/engine-import.md) reconstructs supported records. | scripts/save_system.gd, engine/format.zig, engine/import_park.py |
+| Persistence | JSON park snapshots | Native saves include a catalog and simulation state. A separate [one-way importer](handoffs/engine-import.md) reconstructs supported records. | scripts/save_system.gd, engine/format.zig, tools/import_park.py |
 
 ## Matches and important qualifications
 
-The field comparison found **770 matches and zero differences** across the selected values in scripts/game.gd and engine/data/game.json. IDs joined records. Display strings, colors and models were excluded. Vector sizes and dig weights were normalized. This checks data, including prices, independently of the code applying it.
+The field comparison found **770 matches and zero differences** across the selected values in scripts/game.gd and data/game.json. IDs joined records. Display strings, colors and models were excluded. Vector sizes and dig weights were normalized. This checks data, including prices, independently of the code applying it.
 
 | Data set | Records | Compared values |
 |---|---:|---:|

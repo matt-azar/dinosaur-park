@@ -181,7 +181,7 @@ Codex@dellpc, 2026-12-15, GTX 1660 Ti. Compare Low and Medium at walking height 
 
 The seven 1,536 px albedos grew by 547,691 bytes in total. The folded crest texture shrank by 6,139 bytes. On Medium with `--showcase --speed=0 --nohud --rendercount --rckinds=dinosaurs`, dinosaur draws held at 13/22/17/28/32/18 on repeat. Goat and pig grew from 700 to 796 and 682 to 772 triangles respectively (+4,027 bytes together). With `--rckinds=dinosaurs,livestock`, total draws stayed at 183/256/260/307/218/204 and whole-frame triangles rose by at most 0.17%. Use totals because isolated shots drifted.
 
-Headless at fixed 60 fps with `--showcase --preset=1 --crowd=1000 --framecost=900`, mean frame times in ms were 7.10 → 6.18 (item-16), 6.07 → 5.57 (item-17) and 5.81 → 5.96 (item-19). Treat the differences as run variation. The livestock tick stayed at 0.03 ms. Run `tools/test/run_all.sh -k 'rigtest|icontest|dinotest|pigtest|preytest'`.
+Headless at fixed 60 fps with `--showcase --preset=1 --crowd=1000 --framecost=900`, mean frame times in ms were 7.10 → 6.18 (item-16), 6.07 → 5.57 (item-17) and 5.81 → 5.96 (item-19). Treat the differences as run variation. The livestock tick stayed at 0.03 ms. Run `tests/run_all.sh -k 'rigtest|icontest|dinotest|pigtest|preytest'`.
 
 ## Where the look stood on 2026-12-14 (dev aacbec5)
 

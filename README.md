@@ -12,21 +12,23 @@ export PATH="$HOME/.local/bin:$PATH"
 ./play
 ```
 
-The first launch prepares the viewer SDK, compiles the game with Zig 0.17.1 and builds the local art pack and two starter parks. Allow time for downloads and compilation. See the [play guide](engine/README.md#start-at-the-title) for controls, graphics, saving and missions.
+The first launch prepares the viewer SDK, compiles the game with Zig 0.17.1 and builds the local art pack and two starter parks. Allow time for downloads and compilation. See the [play guide](docs/game-guide.md#start-at-the-title) for controls, graphics, saving and missions.
 
 ## Run a park without a window
 
 ```sh
 out=$(mktemp -d)
-engine/run.sh new 12345 128 --mode sandbox --save "$out/island.save"
-engine/run.sh run "$out/island.save" 900 --save "$out/later.save"
-engine/run.sh inspect "$out/later.save"
+tools/run.sh new 12345 128 --mode sandbox --save "$out/island.save"
+tools/run.sh run "$out/island.save" 900 --save "$out/later.save"
+tools/run.sh inspect "$out/later.save"
 ```
 
 ## Development
+
+Run `zig build` from the repository root for the simulator at `zig-out/bin/park`. Run `zig build test` for Zig checks or `tests/run_all.sh -q` for headless regression scenarios. The [package layout](docs/zig-engine.md#repository-layout) maps source, data, assets, tools and tests.
 
 - [Code map and documentation](docs/orientation.md) · [Simulation kernels](docs/kernels.md) · [Tests](docs/testing-flags.md)
 - [Clean builds](docs/standalone-build.md) · [Desktop](docs/standalone-desktop.md) · [Browser](docs/standalone-web.md)
 - [Versions and shipping reference](docs/versions.md) · [Game design](docs/principles.md) · [Art direction](docs/art-direction.md) · [Development log](DEVLOG.md)
 
-Use `engine/standalone.sh version` to name a build. The [shipping game](https://github.com/matt-azar/dinosaur-park/tree/shipping/godot) is preserved separately. All sources for the current game, including the local kernels, are here on `dev`.
+Use `tools/standalone.sh version` to name a build. The [shipping game](https://github.com/matt-azar/dinosaur-park/tree/shipping/godot) is preserved separately. All sources for the current game, including the local kernels, are here on `dev`.

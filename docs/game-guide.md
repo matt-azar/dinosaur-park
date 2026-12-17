@@ -1,63 +1,63 @@
 # Dinosaur Park in standalone Zig
 
-A headless park simulator and an optional SDL3 GPU viewer share one world, one 15 Hz clock and one save format. Both build with Zig 0.17.1. Run `engine/standalone.sh version` to identify the [DP-Zig revision](../docs/versions.md). Use the [offline importer](../docs/handoffs/engine-import.md) to convert copies of DP-Godot saves. See [what runs in Zig](../docs/zig-engine.md) and the [clean build and packaging guide](../docs/standalone-build.md).
+A headless park simulator and an optional SDL3 GPU viewer share one world, one 15 Hz clock and one save format. Both build with Zig 0.17.1. Run `tools/standalone.sh version` to identify the [DP-Zig revision](versions.md). Use the [offline importer](handoffs/engine-import.md) to convert copies of DP-Godot saves. See [what runs in Zig](zig-engine.md) and the [clean build and packaging guide](standalone-build.md).
 
 ## Start an island
 
 From the project root, choose a 64-bit unsigned seed and a size in cells. Use 128, 192, 256 (the default) or 384. The park starts at tick zero with no buildings or residents. The landing is near the middle of the south shore, at column half the map size and row 7.
 
 ```bash
-engine/run.sh new 12345 128 --mode sandbox --save island.save
-engine/run.sh inspect island.save
-engine/run.sh route island.save dinosaur 960 2496
-engine/run.sh run island.save 7200 --save tomorrow.save
-engine/run.sh verify tomorrow.save
-engine/island.sh --viewer
+tools/run.sh new 12345 128 --mode sandbox --save island.save
+tools/run.sh inspect island.save
+tools/run.sh route island.save dinosaur 960 2496
+tools/run.sh run island.save 7200 --save tomorrow.save
+tools/run.sh verify tomorrow.save
+tests/island.sh --viewer
 ```
 
-`new` accepts `--catalog FILE.json` or `--catalog PACK` to override the built-in game data. The save includes its definitions, so it can resume after that input is gone. A catalog may supply its own map sizes. Use `engine/island.sh` without the viewer to test all four standard sizes headlessly.
+`new` accepts `--catalog FILE.json` or `--catalog PACK` to override the built-in game data. The save includes its definitions, so it can resume after that input is gone. A catalog may supply its own map sizes. Use `tests/island.sh` without the viewer to test all four standard sizes headlessly.
 
 The opening and operations examples use `--mode sandbox` so they can place every building and species immediately. Omit the option for normal research rules. The viewer starts a regular park by default. For a nature reserve, use `--mode reserve` with `--stock normal`, `--stock empty` or `--stock full`.
 
 ## Open a normal paying park
 
-Run `engine/park.sh park-run` from the project root with a new directory name. It writes a playable park and the records of its first five days. No shipping game installation, marketing, grants, borrowing or unlocked start are required. The [schedule](examples/park.json) opens two habitats with separate pools. It pays for day-to-day services and maintenance, sends teams to Ashfall, releases a partially decoded Deinonychus, surveys Kestrel, expands to three teams and releases Thescelosaurus.
+Run `tests/park.sh park-run` from the project root with a new directory name. It writes a playable park and the records of its first five days. No shipping game installation, marketing, grants, borrowing or unlocked start are required. The [schedule](../data/examples/park.json) opens two habitats with separate pools. It pays for day-to-day services and maintenance, sends teams to Ashfall, releases a partially decoded Deinonychus, surveys Kestrel, expands to three teams and releases Thescelosaurus.
 
 ```bash
-engine/run.sh goals park-run/park.save
-engine/run.sh finance park-run/park.save
-engine/run.sh research park-run/park.save
-engine/run.sh visitors park-run/park.save
-engine/view.sh park-run/park.save
+tools/run.sh goals park-run/park.save
+tools/run.sh finance park-run/park.save
+tools/run.sh research park-run/park.save
+tools/run.sh visitors park-run/park.save
+tools/view.sh park-run/park.save
 ```
 
 `digs.save` and `raptor.save` contain the remaining orders. `park.save` is yours to manage at tick 41200 with no scheduled actions. Objectives pay once. Rewards affect cash and stay outside operating profit. The example spends heavily on early research, so inspect the daily statements before expanding.
 
-Continue the same plan through a full wet and dry year with `engine/year.sh year-run`. It plays the opening again, compares an advertised park with one without the campaign, closes and reopens the gates, cuts and restores a road, and restarts after a lightning strike. `year-run/result` summarizes the year. Open `year-run/storm.save` to see the pending repair or `year-run/year.save` to keep managing the park.
+Continue the same plan through a full wet and dry year with `tests/year.sh year-run`. It plays the opening again, compares an advertised park with one without the campaign, closes and reopens the gates, cuts and restores a road, and restarts after a lightning strike. `year-run/result` summarizes the year. Open `year-run/storm.save` to see the pending repair or `year-run/year.save` to keep managing the park.
 
 ## Research and release a dinosaur
 
-The [research example](examples/research.json) builds a lab, workshop, hatchery and enclosure. Two teams dig at Ashfall while the lab surveys Kestrel and two projects run. The lab decodes fossils automatically. Once the Deinonychus genome reaches 50%, its embryology study becomes available. The example pays for that study, incubates an egg and releases the hatchling.
+The [research example](../data/examples/research.json) builds a lab, workshop, hatchery and enclosure. Two teams dig at Ashfall while the lab surveys Kestrel and two projects run. The lab decodes fossils automatically. Once the Deinonychus genome reaches 50%, its embryology study becomes available. The example pays for that study, incubates an egg and releases the hatchling.
 
 ```bash
-engine/run.sh new 12345 128 --save research-start.save
-engine/run.sh commands research-start.save engine/examples/research.json 21951 --save release.save > research.jsonl
-engine/run.sh research release.save
-engine/run.sh finance release.save
-engine/research.sh
+tools/run.sh new 12345 128 --save research-start.save
+tools/run.sh commands research-start.save data/examples/research.json 21951 --save release.save > research.jsonl
+tools/run.sh research release.save
+tools/run.sh finance release.save
+tests/research.sh
 ```
 
 Use `{"expedition":"ashfall"}`, `{"study":"survey_kestrel"}` and `{"project":"engineering"}` as command actions. The research report lists IDs, prices, active jobs, lab progress, fossil inventory, genomes and the reason each species can or cannot hatch. In the viewer, open **Paleontology** to send teams out, review genomes and start studies. The locked hatchery row links to the missing genome. Open **Engineering** for development. Both panels show the requirements and prices before purchase. A saved park can continue in either standalone executable.
 
 ## Build and open a park
 
-Use the fresh island from the first example. The [opening script](examples/open.json) levels a site, makes a freshwater pool, fences a habitat, builds a headquarters and hatchery, releases two dinosaurs and connects visitor facilities.
+Use the fresh island from the first example. The [opening script](../data/examples/open.json) levels a site, makes a freshwater pool, fences a habitat, builds a headquarters and hatchery, releases two dinosaurs and connects visitor facilities.
 
 ```bash
-engine/run.sh commands island.save engine/examples/open.json 1000 --save open.save
-engine/run.sh buildings open.save
-engine/view.sh open.save --save visit.save
-engine/construction.sh --viewer
+tools/run.sh commands island.save data/examples/open.json 1000 --save open.save
+tools/run.sh buildings open.save
+tools/view.sh open.save --save visit.save
+tests/construction.sh --viewer
 ```
 
 Assembly takes one to ten game seconds. Each finished hatchery incubates two eggs at once, normally for 30 seconds each. **Hatch on map** and the original `hatch` action reserve a site at purchase. Select clear, dry ground inside an exhibit. The hatchery checks again when releasing the animal. Removing a fence or blocking the spot can cause a `hatch_failed` event. The first entrance requires a finished headquarters and a living dinosaur in an exhibit. It opens on completion if both conditions still hold. Put a path from the entrance to the front of each guest service. The inspector shows the access cell, gate connection, service, completion time and any egg.
@@ -90,9 +90,9 @@ Lightning can damage a fence and repeated damage can open a breach. Drag a fence
 ## Run the park's finances
 
 ```bash
-engine/run.sh finance open.save
-engine/run.sh prices open.save
-engine/economy.sh --viewer
+tools/run.sh finance open.save
+tools/run.sh prices open.save
+tests/economy.sh --viewer
 ```
 
 A `line` command follows the shipping path, road or tour track drag. For example, `{"line":{"tool":"path","x":60,"z":8,"to_x":60,"to_z":27,"width":2}}` plans the crossing before charging for the work. It goes along X then Z if both coordinates change. Paths can pass over roads or cross at street level when stairs do not fit. The drag builds usable portions on dry land even when an entire gap cannot be bridged. Raw `edit` rectangles still require the exact footprint.
@@ -116,14 +116,14 @@ The `finance` report shows projected end-of-day charges, current activity, lifet
 
 ## Follow visitors
 
-The [larger example](examples/attractions.json) builds a park on the same fresh island as the first example. A $100,000 sandbox grant helps pay for nine dinosaurs, a resort, a maintenance workshop, two ponds, shops, a museum, raised viewing areas and a safari circuit. Allow time for word of mouth and arrivals. The first entrance opens before the first family is due.
+The [larger example](../data/examples/attractions.json) builds a park on the same fresh island as the first example. A $100,000 sandbox grant helps pay for nine dinosaurs, a resort, a maintenance workshop, two ponds, shops, a museum, raised viewing areas and a safari circuit. Allow time for word of mouth and arrivals. The first entrance opens before the first family is due.
 
 ```bash
-engine/run.sh commands island.save engine/examples/attractions.json 7405 --save busy.save > visits.jsonl
-engine/run.sh visitors busy.save
-engine/run.sh finance busy.save
-engine/view.sh busy.save --save evening.save
-engine/visitors.sh --viewer
+tools/run.sh commands island.save data/examples/attractions.json 7405 --save busy.save > visits.jsonl
+tools/run.sh visitors busy.save
+tools/run.sh finance busy.save
+tools/view.sh busy.save --save evening.save
+tests/visitors.sh --viewer
 ```
 
 Press **F8** and choose a guest to follow. **Tab** and **Backspace** cycle through parties. **N** changes the selected person in a party. **F8** or **Escape** restores the previous camera. The panel shows their current plan, admission, spending, needs, opinion and remaining shared budget. An amber ring marks them when visible.
@@ -134,16 +134,16 @@ Closing the gates stops arrivals immediately. Day guests finish any service in p
 
 ## Run staff and vehicles
 
-Start again from the fresh island above. The [operations park](examples/operations.json) includes staff housing, a bus depot, two stops, a tour station and a clinic. The [dispatch example](examples/dispatch.json) applies to this layout after the first 1,100 ticks. The park keeps the remaining hatchery orders.
+Start again from the fresh island above. The [operations park](../data/examples/operations.json) includes staff housing, a bus depot, two stops, a tour station and a clinic. The [dispatch example](../data/examples/dispatch.json) applies to this layout after the first 1,100 ticks. The park keeps the remaining hatchery orders.
 
 ```bash
-engine/run.sh commands island.save engine/examples/operations.json 1100 --save staffed.save > setup.jsonl
-engine/run.sh commands staffed.save engine/examples/dispatch.json 1210 --save patrol.save > calls.jsonl
-engine/run.sh operations patrol.save
-engine/view.sh patrol.save --save shift.save
-engine/run.sh events patrol.save 9790 --save rounds.save > rounds.jsonl
-engine/run.sh operations rounds.save
-engine/operations.sh --viewer
+tools/run.sh commands island.save data/examples/operations.json 1100 --save staffed.save > setup.jsonl
+tools/run.sh commands staffed.save data/examples/dispatch.json 1210 --save patrol.save > calls.jsonl
+tools/run.sh operations patrol.save
+tools/view.sh patrol.save --save shift.save
+tools/run.sh events patrol.save 9790 --save rounds.save > rounds.jsonl
+tools/run.sh operations rounds.save
+tests/operations.sh --viewer
 ```
 
 Press **F7** in a generated park. **Tab** and **Backspace** change departments. **N** follows the next worker. **+** fills a vacancy and **–** dismisses one worker. **F7** or **Escape** returns to the previous camera. The operations report lists wages, occupancy, shifts, work orders, seats and distances traveled. Headquarters and laboratory appointments are permanent. Clinics pay their own medics. Busy crews and occupied vehicles finish their work before you can remove their post.
@@ -169,20 +169,20 @@ Shops, attractions, resorts and safari stations can break down. The simulation c
 Use Bash from the project root. The two built-in parks start as real standalone saves. Staffed park is a small sandbox. Showcase park opens the hand-built Day 13 island with live research, admissions and transit. Use new output names for each run.
 
 ```bash
-engine/run.sh test
-engine/run.sh starter --save starter.save
-engine/run.sh showcase --save showcase.save
-engine/run.sh verify showcase.save --threads 8
-engine/run.sh run showcase.save 3000 --threads 8 --stats --save evening.save
-engine/run.sh verify evening.save
-engine/run.sh run evening.save 1500 --save later.save
-engine/run.sh inspect later.save dinosaur 0
+tools/run.sh test
+tools/run.sh starter --save starter.save
+tools/run.sh showcase --save showcase.save
+tools/run.sh verify showcase.save --threads 8
+tools/run.sh run showcase.save 3000 --threads 8 --stats --save evening.save
+tools/run.sh verify evening.save
+tools/run.sh run evening.save 1500 --save later.save
+tools/run.sh inspect later.save dinosaur 0
 ```
 
 The launcher keeps build output in `$PARK_BUILD_DIR` or `${XDG_CACHE_HOME:-$HOME/.cache}/dinopark/engine`. The CLI is `bin/park` in that directory. Copy just this executable and a capture or save to a compatible machine. No compiler, project assets, SDL or Godot are needed to run it.
 
 - `verify` on a capture checks map probes, 216 fresh route searches and 60 ticks of guest and dinosaur reference data. On a save, it checks that loading and writing the whole state again reproduces every byte.
-- `run` advances exactly the requested number of ticks, even from pause. `pace FILE FPS SECONDS SPEED` supplies synthetic frames and sets a speed of 0 (pause), 1, 2 or 4. For example, `engine/run.sh pace demo.park 60 5 4` advances 300 ticks.
+- `run` advances exactly the requested number of ticks, even from pause. `pace FILE FPS SECONDS SPEED` supplies synthetic frames and sets a speed of 0 (pause), 1, 2 or 4. For example, `tools/run.sh pace demo.park 60 5 4` advances 300 ticks.
 - `--threads N` selects 1 through 64 threads including the caller. The default is 1. `--stats` reports activity during the current invocation and work sent to helpers. The printed state digest is independent of speed and frame timing. The actual save retains both.
 - `--save NEW_FILE` publishes a finished file without overwriting an existing one. Every save contains its map and scenery. It can replace the input in any of the read commands.
 - `inspect FILE [KIND SLOT]` shows a summary or a specific guest, dinosaur, staff member or vehicle. `remove FILE KIND SLOT GENERATION --save NEW_FILE` requires a current handle. In generated parks, change staffing through the department controls. In a capture, removing a tour returns passengers to the entrance. Removing a bus needs a safe stop. Medical passengers or dinosaur cargo block carrier removal.
@@ -190,32 +190,32 @@ The launcher keeps build output in `$PARK_BUILD_DIR` or `${XDG_CACHE_HOME:-$HOME
 ## Query the ground or find a path
 
 ```bash
-engine/run.sh ground demo.park 111.3 112.7
-engine/run.sh route demo.park dinosaur 376 381
-engine/run.sh route demo.park bus 376 381 12
+tools/run.sh ground demo.park 111.3 112.7
+tools/run.sh route demo.park dinosaur 376 381
+tools/run.sh route demo.park bus 376 381 12
 ```
 
 Ground coordinates are meters. Route endpoints are cell IDs in row order (`z * n + x`). Dinosaurs use weight 1. Vehicle and bus off-road weights range from 1 to 1,000. An empty path means no route.
 
 ## Start at the title
 
-Run `./play` or `engine/view.sh --title --threads 4`. Drag the animal to turn it. Use the arrows to choose another. **New park** shows the real terrain without trees. Pick a size, click the seed to type or paste a number, or try **Previous**, **Next** and **Random**. The red dot marks the landing where the camera starts. Choose **Park**, **Sandbox** or **Reserve**. **Start park** begins at tick zero. Listen to Dave and Paula, then decide where to build. A reserve waits for your choice of population. **Staffed park** opens a playable example at tick 3,320 with guests, staff and seven dinosaurs. The first visit has no Continue button.
+Run `./play` or `tools/view.sh --title --threads 4`. Drag the animal to turn it. Use the arrows to choose another. **New park** shows the real terrain without trees. Pick a size, click the seed to type or paste a number, or try **Previous**, **Next** and **Random**. The red dot marks the landing where the camera starts. Choose **Park**, **Sandbox** or **Reserve**. **Start park** begins at tick zero. Listen to Dave and Paula, then decide where to build. A reserve waits for your choice of population. **Staffed park** opens a playable example at tick 3,320 with guests, staff and seven dinosaurs. The first visit has no Continue button.
 
-Both parks inherit the [shipping catalog](data/game.json) prices. The [staffed park setup](examples/operations.json) leaves prices alone and pays for its extra facilities with two $100,000 sandbox grants and one $10,000 grant. It starts debt-free. Saved parks keep the prices the player set.
+Both parks inherit the [shipping catalog](../data/game.json) prices. The [staffed park setup](../data/examples/operations.json) leaves prices alone and pays for its extra facilities with two $100,000 sandbox grants and one $10,000 grant. It starts debt-free. Saved parks keep the prices the player set.
 
 **Menu → Return to title** saves visits that permit saving. **Continue** opens the newest usable save. **Load park** can also import a portable Zig checkpoint. **Settings** and **Credits** work before entering a park. A title launch keeps a last-visit slot on normal exit.
 
-The source launcher caches both starter files by the hash of the simulator. The desktop and browser packages carry their own copies. Use `PARK_STARTER`, `PARK_SHOWCASE` and `PARK_CREDITS` for local overrides. To create a separate playable showcase use `engine/run.sh showcase --save showcase.save`. Its [survey and opening settings](examples/showcase/README.md) are editable.
+The source launcher caches both starter files by the hash of the simulator. The desktop and browser packages carry their own copies. Use `PARK_STARTER`, `PARK_SHOWCASE` and `PARK_CREDITS` for local overrides. To create a separate playable showcase use `tools/run.sh showcase --save showcase.save`. Its [survey and opening settings](../data/examples/showcase/README.md) are editable.
 
-To exercise the controls from a fresh profile, run `engine/view.sh --play-test --threads 4 --size 1280x720 --output /tmp/opening`. It builds a normal park, admits a customer, returns to the title, continues and releases a researched animal. `--challenge-test` checks the eleven scenarios, editing, retry and profile boundaries. Use a fresh output prefix each time.
+To exercise the controls from a fresh profile, run `tools/view.sh --play-test --threads 4 --size 1280x720 --output /tmp/opening`. It builds a normal park, admits a customer, returns to the title, continues and releases a researched animal. `--challenge-test` checks the eleven scenarios, editing, retry and profile boundaries. Use a fresh output prefix each time.
 
-For a temporary playthrough, `engine/view.sh --title-test --threads 4 --size 1280x720 --output /tmp/visit` starts with a clean profile, builds the example from its commands, saves, continues and checks a manual reload. Use a fresh output prefix or omit `--output` to skip writing pictures.
+For a temporary playthrough, `tools/view.sh --title-test --threads 4 --size 1280x720 --output /tmp/visit` starts with a clean profile, builds the example from its commands, saves, continues and checks a manual reload. Use a fresh output prefix or omit `--output` to skip writing pictures.
 
 ## View the simulation
 
 ```bash
-engine/view.sh showcase.save --threads 4
-engine/view.sh evening.save --save sunset.save
+tools/view.sh showcase.save --threads 4
+tools/view.sh evening.save --save sunset.save
 ```
 
 The viewer needs a Vulkan driver. The launcher uses the installed SDL3 development package, `pkg-config` and `glslc` when available. On x86-64 Linux it can fetch verified Debian 13 packages with `curl` and extract them with `dpkg-deb` or `bsdtar` into the build cache. The software checks include a private Vulkan loader, CPU driver and LLVM runtime and require the usual desktop libraries. The launcher makes no system changes. A requested save is written on normal exit.
@@ -259,19 +259,19 @@ At Park HQ, press **F** at the desk in the right-hand office. The monitor shows 
 
 **Solitaire** uses draw-one Klondike. Click the deck or press **Space** to draw. Drag cards or click a card and its destination. Right-click a card to send it to the top row. **H** hints, **U** undoes and **F1** explains the rules. **F2** opens New Deal. Press **Enter** to confirm or **Escape** to keep the current hand. Park time stops while Solitaire is in front. Switching tools or walking away keeps your hand until you reload the island or leave the session.
 
-Use **E** for the controls or a job, **F** to board or get out when stopped. In a helicopter, **Space** climbs and **Ctrl** or **C** descends. **H** hands a call to the pilot. **G** arms the mounted gun. Point with the mouse and hold the left button to fire. **G** makes the gun safe again. See [the owner](../docs/handoffs/engine-owner.md) and [The Chase](../docs/handoffs/engine-story.md).
+Use **E** for the controls or a job, **F** to board or get out when stopped. In a helicopter, **Space** climbs and **Ctrl** or **C** descends. **H** hands a call to the pilot. **G** arms the mounted gun. Point with the mouse and hold the left button to fire. **G** makes the gun safe again. See [the owner](handoffs/engine-owner.md) and [The Chase](handoffs/engine-story.md).
 
 ### Reserve and survival
 
 Choose **Reserve** on the island screen. Start with wild groups, an empty island or a full population. **F4** opens the census, release controls and ecosystem history. Go on foot to survive through the night. The reserve day includes a further four minutes of darkness. Use **F** to gather, drink from fresh water, cook or refill the canteen. **X** eats, **T** drinks, **H** bandages, **L** lights the torch, **B** rests and **J** turns the page in the field notes.
 
-**1** selects the rifle and **2** the axe. Hold the right button to aim, hold **Ctrl** to steady, click left to fire and press **R** to reload. **E** or **I** opens the pack. Craft a spear with two wood and one fiber. With the pack closed, **3** equips it. Throw with right-click and retrieve with **F**. For a building project, use **3–8** inside the pack and right-click to place it. At the cabin, right-click a supply stack or transfer everything that fits. See [survival](../docs/handoffs/engine-survival.md) and [the reserve](../docs/handoffs/engine-reserve.md).
+**1** selects the rifle and **2** the axe. Hold the right button to aim, hold **Ctrl** to steady, click left to fire and press **R** to reload. **E** or **I** opens the pack. Craft a spear with two wood and one fiber. With the pack closed, **3** equips it. Throw with right-click and retrieve with **F**. For a building project, use **3–8** inside the pack and right-click to place it. At the cabin, right-click a supply stack or transfer everything that fits. See [survival](handoffs/engine-survival.md) and [the reserve](handoffs/engine-reserve.md).
 
 ### Exercises, missions and records
 
 Choose an exercise or mission at the title and read its objectives before starting the clock. Human missions use the same equipment as survival. In **Bring Home the Stray**, **4** selects the four darts. Wait for the chamber to cycle and keep clear of Jessica while the dart takes effect. As the rex or pig, click or press **G** to attack, stop and hold **X** to eat, and drink with **F** or **T**. **V** changes view.
 
-Exercises can be saved. Missions restart from the briefing and do not create park saves. Developer tools can edit the island and make a practice copy. The profile keeps achievements and the fastest times on official missions. [Exercise and mission guide](../docs/handoffs/engine-scenarios.md) · [Records](../docs/handoffs/engine-achievements.md).
+Exercises can be saved. Missions restart from the briefing and do not create park saves. Developer tools can edit the island and make a practice copy. The profile keeps achievements and the fastest times on official missions. [Exercise and mission guide](handoffs/engine-scenarios.md) · [Records](handoffs/engine-achievements.md).
 
 ### Graphics
 
@@ -284,8 +284,8 @@ On generated islands the trading day changes the sunlight from cool twilight thr
 Open **Menu → Game**. **Save** updates the active manual slot or creates one on first use. **Save as** lets you type a name or replace another manual save for this park. Duplicate names get numbers. **Load** lists your parks newest first. Loading, replacing and deleting a row require a second click. A quick save, automatic end-of-day save and optional save on exit each have a separate slot per park. Loading any of them remembers which manual slot belongs to the park.
 
 ```bash
-engine/view.sh island.save --save-on-exit
-engine/view.sh --continue --save-on-exit
+tools/view.sh island.save --save-on-exit
+tools/view.sh --continue --save-on-exit
 ```
 
 Opening a standalone file starts a separate visit with a fresh park ID. `--continue` resumes the newest usable profile slot. `--save-on-exit` updates **Last visit** on normal exit. The original `--save NEW_FILE` still writes a new portable checkpoint. Only interactive play uses your profile. Automatic saving is configurable under **Interface**.
@@ -294,14 +294,14 @@ Use **Load → Export** to make a portable `.save` copy under the profile's `exp
 
 ### Use the game's models
 
-The [model builder](../docs/handoffs/engine-art.md) combines original dinosaur rigs and neutral scene art directly. Use the same pack with any number of parks. In a normal checkout, start with the following commands after creating `showcase.save`.
+The [model builder](handoffs/engine-art.md) combines original dinosaur rigs and neutral scene art directly. Use the same pack with any number of parks. In a normal checkout, start with the following commands after creating `showcase.save`.
 
 ```bash
-engine/models.sh models.dp
-engine/view.sh showcase.save --models models.dp
-engine/view.sh starter.save --models none
-engine/models.sh --check showcase.save
-engine/models.sh --footing showcase.save > feet.csv
+tools/models.sh models.dp
+tools/view.sh showcase.save --models models.dp
+tools/view.sh starter.save --models none
+tools/models.sh --check showcase.save
+tools/models.sh --footing showcase.save > feet.csv
 ```
 
 `--models` takes precedence over `PARK_MODELS`. With neither set, `view.sh` looks for `models.dp` in `PARK_BUILD_DIR` (by default `$XDG_CACHE_HOME/dinopark/engine` or `~/.cache/dinopark/engine`). The launcher builds a missing pack on the first non-stand-in run. To pick up new art, export to a fresh filename and select it explicitly. A standalone `park-view` binary accepts the same option and environment variable. A release binary looks beside its own resources. A development binary run directly without a pack uses stand-ins.
@@ -310,22 +310,22 @@ The viewer reads GLB geometry, skin weights, inverse bind matrices and animation
 
 The check builds two packs, compares all their bytes and tests the actual models and the feet of all twelve species. Supplying the optional demo also exercises the viewer with intact, partly damaged and absent packs.
 
-The headless `--footing` check follows the current dinosaurs for eight seconds at 60 Hz. For each planted foot it measures the lowest skinned point against the local ground. The CSV reports absolute height errors, including a count above 10 cm, for each animal, the opening frame and the full run. It reads the original GLBs from the project or uses the pack named by `PARK_MODELS`. Both modes run on the CPU. Compare the results with the [demo](../docs/handoffs/engine-models/footing-demo.csv) and [showcase](../docs/handoffs/engine-models/footing.csv) at tick 239. These measure contact height. The separate gait tests in `--check` measure movement while a foot is planted.
+The headless `--footing` check follows the current dinosaurs for eight seconds at 60 Hz. For each planted foot it measures the lowest skinned point against the local ground. The CSV reports absolute height errors, including a count above 10 cm, for each animal, the opening frame and the full run. It reads the original GLBs from the project or uses the pack named by `PARK_MODELS`. Both modes run on the CPU. Compare the results with the [demo](handoffs/engine-models/footing-demo.csv) and [showcase](handoffs/engine-models/footing.csv) at tick 239. These measure contact height. The separate gait tests in `--check` measure movement while a foot is planted.
 
 ### Measure live frame rates
 
-Run `engine/view.sh --benchmark showcase.park --threads 4 --models models.dp` with a fresh showcase capture and the model pack above. This opens a real Vulkan window. Leave the window visible and at the same size throughout. Esc cancels. The two close cameras are specific to the showcase layout.
+Run `tools/view.sh --benchmark showcase.park --threads 4 --models models.dp` with a fresh showcase capture and the model pack above. This opens a real Vulkan window. Leave the window visible and at the same size throughout. Esc cancels. The two close cameras are specific to the showcase layout.
 
 Each of three views warms for two seconds, then pans through 0.6 radians for five seconds at 1× simulation speed. The HUD, residents, model animation and shadows stay on. The report prints the actual pixel size, presentation mode, tick count, frames per second including the final GPU drain, frame interval percentiles and worst interval in microseconds, and count over 33 ms. Intervals are measured between submissions, not GPU-only timings. Compare like sizes and presentation modes. Vsync can cap the result if neither immediate nor mailbox presentation is available.
 
 ### Take a picture at a fixed tick
 
 ```bash
-engine/view.sh --shot showcase.park --models models.dp --output horns.png \
+tools/view.sh --shot showcase.park --models models.dp --output horns.png \
   --camera 107.5,2.55,123.31,10,-0.52,0.22 --size 1440x810 --ticks 0 --frames 5
 ```
 
-The camera takes a target X, Y and Z and a distance in meters, followed by yaw and pitch in radians. Omit it for the opening view. `--ticks` advances the loaded park by that many 15 Hz steps before drawing. The default is zero. The viewer writes a new PNG without the HUD and checks that repeated draws produce identical pixels and leave the simulation unchanged. `first_ms` measures graphics startup through the first readback. `frame_ms` averages the requested number of subsequent draws with a GPU wait per frame. See the [comparison pictures and camera positions](../docs/handoffs/engine-models.md).
+The camera takes a target X, Y and Z and a distance in meters, followed by yaw and pitch in radians. Omit it for the opening view. `--ticks` advances the loaded park by that many 15 Hz steps before drawing. The default is zero. The viewer writes a new PNG without the HUD and checks that repeated draws produce identical pixels and leave the simulation unchanged. `first_ms` measures graphics startup through the first readback. `frame_ms` averages the requested number of subsequent draws with a GPU wait per frame. See the [comparison pictures and camera positions](handoffs/engine-models.md).
 
 ## Historical comparison inputs
 
@@ -335,13 +335,13 @@ Use trusted captures. SHA-256 detects accidental damage and does not authenticat
 
 ## Regression checks
 
-Run `tools/test/run_all.sh -q` from a Git checkout for the standalone suite. The [test guide](../docs/testing-flags.md) shows how to verify a restart on a freshly seeded island. For archived capture pairs the extended checks are
+Run `tests/run_all.sh -q` from a Git checkout for the standalone suite. The [test guide](testing-flags.md) shows how to verify a restart on a freshly seeded island. For archived capture pairs the extended checks are
 
 ```bash
-engine/check.sh "$out/demo.park" "$out/showcase.park"
-engine/check.sh --viewer "$out/demo.park" "$out/showcase.park"
-engine/view.sh --check "$out/showcase.park"
-engine/view.sh --window-test "$out/demo.park"
+tests/check.sh "$out/demo.park" "$out/showcase.park"
+tests/check.sh --viewer "$out/demo.park" "$out/showcase.park"
+tools/view.sh --check "$out/showcase.park"
+tools/view.sh --window-test "$out/demo.park"
 ```
 
 The first command compares complete 12,500-tick saves before and after a restart with different thread counts. It also exercises pacing, pause, corruption, stale entity IDs and file protection. Set `PARK_EXE` to test a prebuilt CLI.
@@ -353,27 +353,27 @@ Add `--viewer` to check that opening a paused save in the viewer, advancing one 
 Build a pack of game data, project models, textures, hit volumes, fonts, audio and credits. For the full viewer pack including converted art, use [the model exporter](#use-the-games-models). A pack can travel alongside a park. Its paths stay the same on different machines.
 
 ```bash
-engine/resources.sh content.dp
-engine/run.sh assets content.dp assets/models/raptor.glb
-engine/run.sh assets content.dp
-engine/resources.sh --check
+tools/resources.sh content.dp
+tools/run.sh assets content.dp assets/models/raptor.glb
+tools/run.sh assets content.dp
+tools/resources.sh --check
 ```
 
-The last command uses Python 3.10+ to compare every payload to the original on disk and verifies that changing input order produces identical packs. For a custom selection use `engine/run.sh pack custom.dp . assets/models/raptor.glb assets/models/raptor_albedo.png`. Keep the root directory stable while packing. Output names must be new. Use trusted packs and keep the relevant license files with distributed assets.
+The last command uses Python 3.10+ to compare every payload to the original on disk and verifies that changing input order produces identical packs. For a custom selection use `tools/run.sh pack custom.dp . assets/models/raptor.glb assets/models/raptor_albedo.png`. Keep the root directory stable while packing. Output names must be new. Use trusted packs and keep the relevant license files with distributed assets.
 
 ## Inspect and update game data
 
 The executable includes a validated snapshot of the game tables. You can inspect the same data in a JSON file or a complete content pack. Pack loading also checks every species' model and three textures.
 
 ```bash
-engine/run.sh catalog default
-engine/run.sh catalog default settings
-engine/run.sh catalog engine/data/game.json building restaurant
-engine/run.sh catalog content.dp species deinonychus
-engine/run.sh catalog default tech engineering
+tools/run.sh catalog default
+tools/run.sh catalog default settings
+tools/run.sh catalog data/game.json building restaurant
+tools/run.sh catalog content.dp species deinonychus
+tools/run.sh catalog default tech engineering
 ```
 
-Row lookups accept `species`, `building`, `site`, `paleo`, `tech`, `objective` or `rule` and an exact ID. Use a separate file ending in `.json` to check edited values. Edit [source.json](data/source.json) to change the game catalog or simulation constants. Run `python3 -B engine/data/export.py` after changing the data or dinosaur rigs. This refreshes `game.json` and [the generated simulation rules](data/rules.zig). Use `--source FILE --output DIRECTORY` to test a variation in isolation. Run `python3 -B engine/data/test_export.py` and `engine/resources.sh --check` to verify the data and compare the embedded, file and packed catalogs. Python is only used for development.
+Row lookups accept `species`, `building`, `site`, `paleo`, `tech`, `objective` or `rule` and an exact ID. Use a separate file ending in `.json` to check edited values. Edit [source.json](../data/source.json) to change the game catalog or simulation constants. Run `python3 -B data/export.py` after changing the data or dinosaur rigs. This refreshes `game.json` and [the generated simulation rules](../data/rules.zig). Use `--source FILE --output DIRECTORY` to test a variation in isolation. Run `python3 -B data/test_export.py` and `tools/resources.sh --check` to verify the data and compare the embedded, file and packed catalogs. Python is only used for development.
 
 ## Edit a running park
 
@@ -388,9 +388,9 @@ cat > site.json <<'JSON'
   {"tool":"gate","x":66,"z":10,"axis":"z","length":2}
 ]
 JSON
-engine/run.sh edit island.save site.json --save site.save
-engine/run.sh cell site.save 64 7
-engine/edit.sh --viewer
+tools/run.sh edit island.save site.json --save site.save
+tools/run.sh cell site.save 64 7
+tests/edit.sh --viewer
 ```
 
 The example starts on the 128-cell island above. Coordinates are zero-based. Rectangles extend from `x,z` toward increasing coordinates, with `width` along X and `depth` along Z. Dimensions default to one. All actions in an array apply together or fail together. Each file can contain up to 4,096 actions and 1 MiB of JSON.
@@ -422,10 +422,10 @@ cat > orders.json <<'JSON'
   {"tick":15, "action":{"edit":[{"tool":"path","x":64,"z":7}]}}
 ]
 JSON
-engine/run.sh commands island.save orders.json 20 --save pending.save
-engine/run.sh inspect pending.save
-engine/run.sh events pending.save 20 --save completed.save
-engine/commands.sh --viewer
+tools/run.sh commands island.save orders.json 20 --save pending.save
+tools/run.sh inspect pending.save
+tools/run.sh events pending.save 20 --save completed.save
+tests/commands.sh --viewer
 ```
 
 `commands` loads a script and advances by the specified number of ticks. Use zero for immediate actions or to save a queue for later. `events` advances a park while printing events without adding actions. `run`, `pace` and the viewer also honor pending commands. IDs follow submission order. Earlier ticks execute first, with ties in ID order.

@@ -2,7 +2,7 @@
 
 ## Reference views
 
-Use the [art direction](../art-direction.md) and the five views from the [shipping capture recipe](../../tools/store/art_direction.json). The archived art review on dellpc repeats each view at trading-day fractions 0.30 and 0.79, with 350 visitors, extra crowds near the street and exhibit, and two staged dinosaurs. The [standalone showcase](../../engine/examples/showcase/README.md) starts with 215 paying visitors, 30 animals and 161 buildings at tick 90,226. No one is moved to fit the pictures. Compare the position of the eaves, shadow direction, materials, silhouettes and horizon. Expect different subjects in the foreground.
+Use the [art direction](../art-direction.md) and the five views from the [shipping capture recipe](../../tools/store/art_direction.json). The archived art review on dellpc repeats each view at trading-day fractions 0.30 and 0.79, with 350 visitors, extra crowds near the street and exhibit, and two staged dinosaurs. The [standalone showcase](../../data/examples/showcase/README.md) starts with 215 paying visitors, 30 animals and 161 buildings at tick 90,226. No one is moved to fit the pictures. Compare the position of the eaves, shadow direction, materials, silhouettes and horizon. Expect different subjects in the foreground.
 
 Generate the park with `engine/run.sh showcase --save "$work/showcase.save"` or use the installed Showcase starting file. Use the [full model pack and an isolated profile](standalone.md#reproduce-a-run). This example captures one still using the software launcher. Use the installed `park-view` with the same flags for hardware comparisons. The output directory must exist. Choose a fresh filename each time. Use the [GPU lock](../handoffs/assignments.md) when sharing hardware.
 
@@ -77,7 +77,7 @@ Use the Linux build at 1280 × 720 and Medium. Supply `--frames 2 --ticks 0 --fo
 
 | Scene | Starting point | Observed |
 | --- | --- | --- |
-| Construction | Sandbox seed 12345, 128 cells, [opening commands](../../engine/examples/open.json). Advance one tick, then 45 more. Camera `113.5,3.2,24.5,18,0.80,0.55`. | Both sites start with barriers, footings and posts. The hatchery is ready at tick 30 and HQ at 45. Both buildings are in place in the tick 46 view. |
+| Construction | Sandbox seed 12345, 128 cells, [opening commands](../../data/examples/open.json). Advance one tick, then 45 more. Camera `113.5,3.2,24.5,18,0.80,0.55`. | Both sites start with barriers, footings and posts. The hatchery is ready at tick 30 and HQ at 45. Both buildings are in place in the tick 46 view. |
 | Shuttle | `shuttle.save`, tick 1,619, camera `161.137,4.02,29.35,4.5,1.78,0.14`. | The side angle shows the driver and seated riders. The live HUD reports three riders and stop 33, 110 m north. Press V for the dashboard. |
 | The Chase | `chase.save`, first morning. Press V to switch views. | The pilot sees the encounter timer and the gun prompt. The exterior view shows the helicopter over the fence. Moby moves during the visit. |
 | Restaurant | `dinner.save` in Tidewater Café. | Occupied tables, hanging lamps, bar stools, service counter and staff are visible from walking height. Counter-only food stands stay outdoors. |

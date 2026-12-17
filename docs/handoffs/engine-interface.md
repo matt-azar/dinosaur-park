@@ -2,7 +2,7 @@
 Status: done
 
 ## Done
-Codex@dellpc · 2026-12-16. Claimed in b1c4546. 364c85d added the illustrated dock, terrain and building tools, live reports, inspector, minimap, adviser and journal cards, preferences and keyboard editor. [Controls](../../engine/README.md#view-the-simulation) and [implementation](../zig-engine.md#playing-the-standalone-build).
+Codex@dellpc · 2026-12-16. Claimed in b1c4546. 364c85d added the illustrated dock, terrain and building tools, live reports, inspector, minimap, adviser and journal cards, preferences and keyboard editor. [Controls](../game-guide.md#view-the-simulation) and [implementation](../zig-engine.md#playing-the-standalone-build).
 
 ## Measured
 GTX 1660 Ti, 932 × 1005 immediate, showcase with models, four workers, 75 ticks per view. Overview 139.4, lakeside 220.1, shops 347.5 fps with the new HUD. Item 98 measured 136.0, 224.5, 375.5. No intervals over 33 ms. These are single passes. The last adjustment to construction and map-jump camera height does not affect the benchmark.
