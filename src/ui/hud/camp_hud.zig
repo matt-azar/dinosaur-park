@@ -30,60 +30,14 @@ pub fn slot(c: Canvas, x: f32, y: f32, active: bool, key: Text, title: Text, sub
     for ([_]f32{ 0, 54 - width }) |dy| try c.shade(x, y + dy, 78, width, 0, rgb, opacity);
     for ([_]f32{ 0, 78 - width }) |dx| try c.shade(x + dx, y + width, width, 54 - 2 * width, 0, rgb, opacity);
     try c.text(x + 5, y + 5, key, 8.5, if (active) gold else dim);
-    try label(c, x, y + 14, 78, title, 10.5, if (active) ink else dim);
-    try label(c, x, y + 35, 78, sub, 9.25, if (low) 0xff9973 else dim);
+    try label(c, x, y + if (sub.len == 0) @as(f32, 22) else 14, 78, title, 10.5, if (active) ink else dim);
+    if (sub.len != 0) try label(c, x, y + 35, 78, sub, 9.25, if (low) 0xff9973 else dim);
 }
 
 pub fn rightEdge(c: Canvas, s: *const Sim) f32 {
     if (s.scenario.mission()) return c.width - 250;
     if (c.ui.settings.minimap) return @min(c.width - 250, @import("overlay.zig").bounds(c, false).left - 12);
     return c.width - 250;
-}
-
-// Keep each key with its count. Wrap upward from the slots so the prompt
-// and the supply rows never overlap, even with long rebound key names.
-pub fn supplies(c: Canvas, s: *const Sim, bottom: f32) !f32 {
-    const bag = &s.survival.life.pack;
-    const keys = &c.ui.settings;
-    var b: [6][96]u8 = undefined;
-    const parts = [_]Text{
-        try print(&b[0], "{s} eat  {d} cooked, {d} raw", .{ keys.label(.eat), bag.cooked, bag.raw }),
-        try print(&b[1], "{s} drink  {d} / 4", .{ keys.label(.sip), s.survival.life.water }),
-        try print(&b[2], "Wood {d} / 40", .{bag.wood}),
-        try print(&b[3], "{s} bandage  {d}", .{ keys.label(.bandage), bag.bandage }),
-        try print(&b[4], "{s} inventory", .{keys.label(.inventory)}),
-        try print(&b[5], "{s} use", .{keys.label(.use)}),
-    };
-    const left: f32 = 268;
-    const right = @max(left + 72, rightEdge(c, s));
-    var full_width = c.bodyWidth("      ", 9.25) * (parts.len - 1);
-    for (parts) |part| full_width += c.bodyWidth(part, 9.25);
-    const gap: Text = if (full_width <= right - left) "      " else "   ";
-    var top = bottom - 24;
-    var end: usize = parts.len;
-    while (end > 0) {
-        var start = end - 1;
-        var width = c.bodyWidth(parts[start], 9.25);
-        while (start > 0) {
-            const add = c.bodyWidth(parts[start - 1], 9.25) + c.bodyWidth(gap, 9.25);
-            if (width + add > right - left) break;
-            width += add;
-            start -= 1;
-        }
-        var buf: [640]u8 = undefined;
-        var line = std.Io.Writer.fixed(&buf);
-        for (parts[start..end], 0..) |part, i| {
-            if (i > 0) try line.writeAll(gap);
-            try line.writeAll(part);
-        }
-        const tw = @min(right - left, width);
-        const x = std.math.clamp((c.width - tw) / 2, left, right - tw);
-        try plate(c, x - 8, top, tw + 16, 20);
-        try label(c, x - 4, top + 5, tw + 8, line.buffered(), 9.25, dim);
-        if (start != 0) top -= 21;
-        end = start;
-    }
-    return top;
 }
 
 pub const Compass = struct {

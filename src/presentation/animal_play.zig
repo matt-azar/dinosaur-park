@@ -25,7 +25,7 @@ pub const View = struct {
             .strike => if (v.pig) "Defending" else "Biting",
             .drink => "Drinking",
             .eat => if (v.roots) "Rooting" else if (v.fruit) "Picking fruit" else if (v.scavenging) "Scavenging" else "Eating",
-            .none => if (v.water) "Swimming" else if (v.input.dx == 0 and v.input.dz == 0) "" else if (v.input.run) "Running" else "Walking",
+            .none => if (v.water) "Swimming" else "",
         };
     }
 

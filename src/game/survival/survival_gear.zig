@@ -14,6 +14,7 @@ const dt = @import("../../integration/clock.zig").TICK;
 pub const capacity = 40;
 pub const full = 5;
 pub const cycle_ticks = 18;
+pub const dart_cycle_ticks = 38;
 pub const refill_ticks = 45;
 pub const swing_ticks = 5;
 pub const axe_ticks = 11;
@@ -61,7 +62,7 @@ pub const State = struct {
 
     pub fn validate(g: *const State, s: *const Sim) !void {
         if (g.lungs > 225 or g.gasp > 23) return error.InvalidBreath;
-        if (g.dart_cycle > 38 or (g.dart_cycle > 0 and !g.dart_mode) or (g.dart_mode and g.cycle != 0)) return error.InvalidGear;
+        if (g.dart_cycle > dart_cycle_ticks or (g.dart_cycle > 0 and !g.dart_mode) or (g.dart_mode and g.cycle != 0)) return error.InvalidGear;
         if (s.scenario.id != .stray and (g.dart_mode or g.air[1] != null)) return error.InvalidGear;
         for (g.air, 0..) |shot, n| {
             if (shot) |v| if (!v.valid(n == 1)) return error.InvalidShot;
@@ -158,7 +159,7 @@ pub fn use(s: *Sim, action: @import("survival.zig").Action, e: *Event) !void {
             if (dart == g.dart_mode) return;
             g.dart_mode = dart;
             if (g.reload == 0) {
-                g.dart_cycle = if (dart) 38 else 0;
+                g.dart_cycle = if (dart) dart_cycle_ticks else 0;
                 g.cycle = if (dart) 0 else cycle_ticks;
             }
         },
@@ -306,7 +307,7 @@ fn sendDart(s: *Sim, aim: Aim, e: *Event) !void {
     if (st.id != .stray or st.status != .running or st.attempts == 0) return error.NoDarts;
     if (!g.dart_mode or g.air[1] != null or g.dart_cycle > 0 or g.reload != 0 or g.cycle != 0) return error.GearBusy;
     st.attempts -= 1;
-    g.dart_cycle = 38;
+    g.dart_cycle = dart_cycle_ticks;
     e.value = st.attempts;
     e.detail = "dart";
     g.current.shots +|= 1;

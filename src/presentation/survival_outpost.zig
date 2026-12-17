@@ -99,19 +99,21 @@ pub fn draw(c: Canvas, s: *const Sim) !void {
             if (truck.target(s) != null and !st.fixed) {
                 const count = @popCount(st.tools);
                 try status(c, if (st.tools == truck.complete) "All three parts found. Return to the truck." else try print(&buf, "Truck parts {d} of 3   •   Search the garage", .{count}), gold);
-            } else if (st.found() == station.parts.len) {
-                try status(c, "Radio parts 4 of 4   •   Call from the summit relay", beacon);
-            } else if (st.found() > 0 or st.written > 0) {
-                var row = std.Io.Writer.fixed(&buf);
-                try row.print("Radio parts {d} of 4    •    Missing ", .{st.found()});
-                var first = true;
-                for (station.parts) |part| if (!st.has(part)) {
-                    if (!first) try row.writeAll(", ");
-                    try row.writeAll(part.name());
-                    first = false;
-                };
-                if (st.written != 0 and st.card == null) try row.print("     {s}  Notes", .{key(c)});
-                try status(c, row.buffered(), warm);
+            } else if (st.card != null) {
+                // The parts list belongs with the player's field notes.
+                if (st.found() == station.parts.len) {
+                    try status(c, "Radio complete   •   Summit relay", beacon);
+                } else {
+                    var row = std.Io.Writer.fixed(&buf);
+                    try row.print("Radio parts {d} of 4    •    Missing ", .{st.found()});
+                    var first = true;
+                    for (station.parts) |part| if (!st.has(part)) {
+                        if (!first) try row.writeAll(", ");
+                        try row.writeAll(part.name());
+                        first = false;
+                    };
+                    try status(c, row.buffered(), warm);
+                }
             }
         },
     }
@@ -137,7 +139,7 @@ pub fn feedback(ui: *@import("../ui/hud/hud.zig").Ui, s: *const Sim) void {
         return;
     }
     for (station.parts) |part| if (eq(u8, e.detail, part.name())) {
-        ui.message(print(&buf, "Found the radio's {s} ({d} of 4).", .{ e.detail, e.value }) catch "Radio part found.");
+        ui.message(if (e.value == station.parts.len) "All four radio parts found. Return to the summit relay." else print(&buf, "Found the radio's {s} ({d} of 4).", .{ e.detail, e.value }) catch "Radio part found.");
         return;
     };
     for (truck.spots) |spot| if (eq(u8, e.detail, spot.part())) {

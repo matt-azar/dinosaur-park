@@ -46,6 +46,12 @@ fn caption(buf: []u8, unit: prefs.Distance, st: *const scenario.State, d: play.B
     return print(buf, "{s} {s}{s}", .{ mark.label, if (mark.approximate) @as(Text, "about ") else "", far });
 }
 
+// Keep range visible when the destination is behind the player. If the
+// timer has its own objective count or countdown, use the compass instead.
+fn rangeByClock(st: *const scenario.State) bool {
+    return st.id == .summit or st.id == .rex or (st.id == .stray and st.phase == .find);
+}
+
 fn clock(c: Canvas, s: *const Simulation, d: play.Body, target: ?play.Mark) !void {
     var buf: [128]u8 = undefined;
     const st = &s.scenario;
@@ -57,8 +63,7 @@ fn clock(c: Canvas, s: *const Simulation, d: play.Body, target: ?play.Mark) !voi
     const deadline = st.rules().deadline;
     try c.box(10, 60, w, if (best > 0 or deadline != 0) 69 else 50, 4, dark);
     try c.centered(10, 64, w, scenario.timeText(&buf, st.elapsed), 23, warm);
-    const show_distance = st.id == .summit or st.id == .rex or (st.id == .stray and st.phase == .find);
-    const line = if (show_distance and target != null)
+    const line = if (rangeByClock(st) and target != null)
         try caption(&buf, c.ui.settings.dist_unit, st, d, target.?, .clock)
     else
         scenario.line(s, &buf);
@@ -104,6 +109,7 @@ fn compass(c: Canvas, s: *const Simulation, d: play.Body, target: ?play.Mark) !v
         try c.tri(.{ u - 2 * dx, 49 }, .{ u - 11 * dx, 43 }, .{ u - 11 * dx, 55 }, rgb);
     } else {
         try c.tri(.{ u, 39 }, .{ u - 6, 48 }, .{ u + 6, 48 }, rgb);
+        if (rangeByClock(&s.scenario)) return;
         const left = std.math.clamp(u - 68, x, x + wide - 136);
         try c.box(left, 50, 136, 20, 3, dark);
         try c.centered(left, 54, 136, try caption(&buf, c.ui.settings.dist_unit, &s.scenario, d, mark, .compass), 11, rgb);
@@ -177,34 +183,7 @@ fn animal(c: Canvas, s: *const Simulation, d: play.Body) !void {
         if (v > 0) try c.rect(76, top + 1, 130 * v, 10, rgb);
         try c.centered(210, top, 32, try print(&buf, "{d:.0}", .{v * 100}), 9.5, if (v < 0.16) orange else sage);
     }
-}
-
-fn prompts(c: Canvas, s: *const Simulation) !void {
-    const st = &s.scenario;
-    const ui = @import("../../presentation/survival.zig");
-    const width = @min(c.width - 460, 410);
-    if (width < 135) return;
-    const x = @max(264, (c.width - width) / 2);
-    const y = c.height - 68;
-    const interactive = st.id == .rex and @import("../../game/dinosaurs/animal_control.zig").canCatch(s);
-    const k = &c.ui.settings;
-    var b: [200]u8 = undefined;
-    if (st.playingAnimal()) {
-        const primary = if (width < 300)
-            try print(&b, "{s} {s}   {s} Eat   {s}/{s} Drink", .{ k.label(.bite), if (st.id == .pig) @as(Text, "Defend") else "Bite", k.label(.eat), k.label(.use), k.label(.sip) })
-        else
-            try print(&b, "Click or {s}  {s}    Hold {s}  Eat    {s}/{s}  Drink", .{ k.label(.bite), if (st.id == .pig) @as(Text, "Defend") else "Bite", k.label(.eat), k.label(.use), k.label(.sip) });
-        try c.box(x, y, width, 56, 4, dark);
-        try c.centered(x + 4, y + 9, width - 8, primary, 12, if (interactive) signal else warm);
-        var walk: [40]u8 = undefined;
-        const controls = try print(&b, "{s}{s}{s}{s}   Move   {s}   {s}   View", .{ k.label(.forward), k.label(.left), k.label(.back), k.label(.right), if (width < 270) @as(Text, "") else try print(&walk, "{s}  {s}", .{ k.label(.run), if (st.input.running) @as(Text, "Walk") else "Run" }), k.label(.view) });
-        try c.centered(x + 4, y + 32, width - 8, controls, 11, sage);
-    } else {
-        try ui.tools(c, s);
-        try ui.reticle(c, s);
-        try @import("../../presentation/animal_tracks.zig").hint(c, s, c.height - 202);
-        return;
-    }
+    const interactive = @import("../../game/dinosaurs/animal_control.zig").canCatch(s);
     const cx = c.width / 2;
     const cy = c.height / 2;
     try c.box(cx - 3, cy - 3, 6, 6, 3, dark);
@@ -217,8 +196,12 @@ pub fn draw(c: Canvas, s: *const Simulation) !void {
     const mark = scenario.marker(s);
     try clock(c, s, d, mark);
     try compass(c, s, d, mark);
-    if (s.scenario.playingAnimal()) try animal(c, s, d) else try @import("../../presentation/survival.zig").status(c, s);
     try map(c, s, d, mark);
-    if (c.ui.panel == .inventory and !s.scenario.playingAnimal()) return @import("../management/camp_inventory.zig").draw(c, s);
-    try prompts(c, s);
+    if (s.scenario.playingAnimal()) return animal(c, s, d);
+    const ui = @import("../../presentation/survival.zig");
+    try ui.status(c, s);
+    if (c.ui.panel == .inventory) return @import("../management/camp_inventory.zig").draw(c, s);
+    try ui.tools(c, s);
+    try ui.reticle(c, s);
+    try @import("../../presentation/animal_tracks.zig").hint(c, s, c.height - 202);
 }

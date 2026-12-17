@@ -143,7 +143,7 @@ pub fn problem(err: anyerror) Text {
         error.SpearAlreadyMade => "You already have a spear.",
         error.NeedSpear => "Recover your spear or make one in the inventory.",
         error.NoDarts => "No darts left. Switch to rifle rounds.",
-        error.NoSpareRounds => "Search the supply crates at abandoned buildings.",
+        error.NoSpareRounds => "No spare rounds.",
         error.GearBusy => "Wait for the current action to finish.",
         error.AlreadyLoaded => "Your rifle is already full.",
         error.NeedTwoFiber => "You need two fiber to make a bandage.",
@@ -178,8 +178,8 @@ pub fn problem(err: anyerror) Text {
 
 // Match Player.target. Nearby supplies, meat and fire come before a
 // doorway, while a thirsty player's seawater hint must never block entry.
-fn priority(s: *const Sim) bool {
-    return switch (forage.target(s)) {
+fn priority(target: forage.Target) bool {
+    return switch (target) {
         .pack, .spear, .cook, .fuel, .collect, .cut, .outpost => true,
         else => false,
     };
@@ -199,7 +199,7 @@ pub fn handles(ui: *const hud.Ui, s: *const Sim, code: u32) bool {
         sdl.SDLK_3 => s.owner.exposed() and (ui.panel == .inventory or s.survival.gear.spear == .carried),
         sdl.SDLK_4 => s.owner.exposed() and (ui.panel == .inventory or s.scenario.darts() != 0),
         sdl.SDLK_5, sdl.SDLK_6, sdl.SDLK_7, sdl.SDLK_8 => ui.panel == .inventory and s.owner.exposed(),
-        sdl.SDLK_F => ui.panel == .none and s.owner.mode == .foot and (priority(s) or contact.target(s) == null) and play.actionAt(s) != null,
+        sdl.SDLK_F => ui.panel == .none and s.owner.mode == .foot and (priority(forage.target(s)) or contact.target(s) == null) and play.actionAt(s) != null,
         else => false,
     };
 }
@@ -322,31 +322,13 @@ pub fn notify(ui: *hud.Ui, s: *const Sim, e: @import("../game/simulation/events.
     if (!s.isReserve() and e.kind != .survival_hurt) return;
     ui.survival.fx.onEvent(s, e);
     if (s.scenario.playingAnimal() or e.kind != .survival_action) return;
-    const eq = std.mem.eql;
-    const head = eq(u8, e.detail, "game_head");
-    const down = head or eq(u8, e.detail, "game_down");
-    const darted = eq(u8, e.detail, "darted");
+    // Hit markers already distinguish hits, kills and head shots. Reserve
+    // text for a change of objective that the player might not see.
     var note: [160]u8 = undefined;
-    if (eq(u8, e.detail, "stray_asleep"))
-        return ui.message(print(&note, "{s} is asleep. Keep watch until the rangers arrive.", .{s.scenario.strayName()}) catch return);
-    if (eq(u8, e.detail, "stray_awake"))
-        return ui.message(print(&note, "{s} woke up. Use another dart.", .{s.scenario.strayName()}) catch return);
-    if (e.subject) |h| {
-        const hit = eq(u8, e.detail, "game_hit");
-        if ((!down and !darted and !hit) or h.kind != .dinosaur or !s.population.?.registry.contains(h)) return;
-        const animal = &s.population.?.herd.plans[h.index].wild;
-        const data = s.catalog.?.data();
-        if (animal.species >= data.species.len) return;
-        const name = if (animal.name_len != 0) animal.label() else data.species[animal.species].name;
-        ui.message(print(&note, "{s} {s}{s}.", .{ if (darted) @as(Text, "Darted") else if (hit) "Hit" else "Killed", name, if (head) @as(Text, " with a head shot") else "" }) catch return);
-    } else if (down or eq(u8, e.detail, "shot_ground")) {
-        const stock: Text = switch (e.value) {
-            park.spatial.GOAT => "goat",
-            park.spatial.PIG => "pig",
-            else => return,
-        };
-        ui.message(print(&note, "{s} {s}.", .{ if (down) @as(Text, "Killed the") else "The dart hit a", stock }) catch return);
-    }
+    if (std.mem.eql(u8, e.detail, "stray_asleep"))
+        ui.message(print(&note, "{s} is asleep. Keep watch until the rangers arrive.", .{s.scenario.strayName()}) catch return);
+    if (std.mem.eql(u8, e.detail, "stray_awake"))
+        ui.message(print(&note, "{s} woke up. Use another dart.", .{s.scenario.strayName()}) catch return);
 }
 
 fn feedback(c: Canvas, s: *const Sim) !void {
@@ -357,12 +339,10 @@ fn feedback(c: Canvas, s: *const Sim) !void {
     try @import("../ui/hud/hit_marker.zig").bite(c, @floatCast(s.owner.yaw - q.fx.source), q.fx.danger);
     const g = &s.survival.gear;
     if (!q.aiming or q.fx.raised <= 0.85 or g.reload > 0) return;
-    var buf: [64]u8 = undefined;
-    const label: Text = if (g.gasp > 0) "Catching your breath" else if (play.gear.holding(g)) "Holding your breath" else try print(&buf, "Hold {s} to steady", .{c.ui.settings.label(.breath)});
+    if (g.gasp == 0 and !play.gear.holding(g) and g.lungs == 225) return;
     const yy = @min(c.height - 195, y + @min(c.width, c.height) * 0.27);
     try c.shade(x - 60, yy, 120, 5, 0, 0, 0.6);
     if (g.lungs > 0) try c.shade(x - 60, yy, 120 * f(g.lungs) / 225, 5, 0, if (g.gasp > 0) orange else 0xd9e6f2, 0.85);
-    try overlay.label(c, x - 100, yy + 10, 200, label, 9.25, warm);
 }
 
 pub fn applied(ui: *hud.Ui, s: *const Sim, action: play.Action) void {
@@ -374,7 +354,6 @@ pub fn applied(ui: *hud.Ui, s: *const Sim, action: play.Action) void {
             const event = stream.rows[(stream.head + stream.len - 1) % stream.rows.len];
             if (std.mem.eql(u8, event.detail, "spear")) {
                 choose(ui, .spear);
-                ui.message("Spear recovered.");
             } else station.feedback(ui, s);
         },
         .throw_spear => _ = ready(ui, s),
@@ -431,14 +410,14 @@ pub fn status(c: Canvas, s: *const Sim) !void {
     const values = [_]f64{ p.health, 1 - p.hunger, 1 - p.thirst, p.energy };
     const y = c.height - 130;
     try overlay.plate(c, 12, y, 240, 118);
-    const motion: Text = if (p.dead) "Fallen" else if (l.asleep) "Asleep" else if (p.mode == .drive) "Driving" else if (p.mode == .room) "Indoors" else if (p.mode == .deck) "Lookout" else if (p.swimming) "Swimming" else if (p.stance == .prone) "Prone" else if (p.stance == .crouch) "Crouching" else if (p.speed < 0.05) "Standing" else if (p.running) "Running" else "Walking";
     if (p.exposed() and !l.asleep) {
         const reach = @import("../game/dinosaurs/hunting_owner.zig").seenFrom(s);
         var distance: [30]u8 = undefined;
         const label = @import("../ui/management/preferences.zig").steppedDistance(&distance, reach, c.ui.settings.dist_unit, 1);
         var line: [80]u8 = undefined;
-        try c.text(22, y + 10, try print(&line, "{s}, visible from {s}", .{ motion, label }), 10, reachColor(reach));
-    } else try c.text(22, y + 10, motion, 10, sage);
+        const visibility: Text = if (p.stance == .prone) "Prone, visible" else if (p.stance == .crouch) "Crouching, visible" else "Visible";
+        try c.text(22, y + 10, try print(&line, "{s} from {s}", .{ visibility, label }), 10, reachColor(reach));
+    } else try c.text(22, y + 10, if (p.dead) "Fallen" else if (l.asleep) "Asleep" else if (p.mode == .drive) "Driving" else if (p.mode == .deck) "Lookout" else "Indoors", 10, sage);
     if (!p.dead) try conditions(c, s, y);
     var buf: [28]u8 = undefined;
     for (labels, values, colors, 0..) |label, value, color, i| {
@@ -465,6 +444,31 @@ fn ribbon(c: Canvas, y: f32, text: Text, color: u32) !void {
     try overlay.label(c, x, y + 5, width, text, 9.75, color);
 }
 
+// The equipment and supply controls are available in the inventory and
+// Controls menu. Only show a prompt for something usable here and now.
+fn fieldHint(ui: *const hud.Ui, s: *const Sim, buf: []u8) !Text {
+    const control = &ui.survival;
+    if (control.aiming or s.survival.outpost.card != null) return "";
+    const keys = &ui.settings;
+    if (s.owner.mode == .deck) return keys.useHint(buf, "F   Leave");
+    if (s.owner.mode != .foot) return "";
+    const nearby = forage.target(s);
+    if (priority(nearby)) return keys.useHint(buf, nearby.prompt());
+    if (contact.target(s)) |obj| return obj.promptKeys(buf, keys.label(.use), keys.label(.drive));
+    if (control.held != .build) return keys.useHint(buf, nearby.prompt());
+
+    const kind = control.build;
+    const name = kind.name();
+    const site = camp.preview(s, kind) orelse return print(buf, "{s}    Find dry ground", .{name});
+    camp.check(s, kind, site) catch |err| return switch (err) {
+        error.MoreWoodRequired => print(buf, "{s}    Needs {d} wood", .{ name, kind.wood() }),
+        error.MoreFiberRequired => print(buf, "{s}    Needs {d} fiber", .{ name, kind.fiber() }),
+        else => problem(err),
+    };
+    if (kind.fiber() != 0) return print(buf, "{s}    {d} wood, {d} fiber", .{ name, kind.wood(), kind.fiber() });
+    return print(buf, "{s}    {d} wood", .{ name, kind.wood() });
+}
+
 pub fn tools(c: Canvas, s: *const Sim) !void {
     try feedback(c, s);
     const control = &c.ui.survival;
@@ -475,14 +479,8 @@ pub fn tools(c: Canvas, s: *const Sim) !void {
     if (s.owner.mode == .drive) {
         const speed = @abs(s.owner.velocity) * 3.6;
         var getout: [48]u8 = undefined;
-        const action: Text = if (speed < 2.16) keys.useHint(&getout, "F   Get out") else "Stop to get out";
-        const p = &s.owner;
-        const needs = try print(&buf, "Driving   |   Health {d:.0}%   Hunger {d:.0}%   Thirst {d:.0}%   Rest {d:.0}%", .{ p.health * 100, p.hunger * 100, p.thirst * 100, p.energy * 100 });
-        const width = @min(c.width - 360, c.bodyWidth(needs, 10) + 28);
-        const x = (c.width - width) / 2;
-        try c.plate(x, c.height - 48, width, 34);
-        try c.centered(x + 4, c.height - 37, width - 8, needs, 10, dev.ink);
-        return ribbon(c, c.height - 74, try print(&buf, "Old station truck   {d:.0} km/h    {s}/{s} drive    {s}/{s} turn    {s}", .{ speed, keys.label(.forward), keys.label(.back), keys.label(.left), keys.label(.right), action }), warm);
+        const action: Text = if (speed < 2.16) try print(&getout, "    {s}   Get out", .{keys.label(.use)}) else "";
+        return ribbon(c, c.height - 40, try print(&buf, "{d:.0} km/h{s}", .{ speed, action }), warm);
     }
     const platform = play.gear.lookout(s);
     if (s.owner.mode == .foot or platform) {
@@ -497,17 +495,24 @@ pub fn tools(c: Canvas, s: *const Sim) !void {
             const slots = [_]@import("../ui/bindings.zig").Id{ .slot_1, .slot_2, .slot_3, .slot_4 };
             const caption: Text = switch (tool) {
                 .rifle => try rounds(&buf, g),
-                .timber => "Swing",
-                .spear => "Thrust",
-                .darts => if (active and s.scenario.attempts > 0 and (g.dart_cycle > 0 or g.reload > 0)) "Loading" else try print(&buf, "{d} left", .{s.scenario.attempts}),
+                .timber => blk: {
+                    if (!active or s.owner.swimming or platform) break :blk "";
+                    const n = camp.workLeft(s) orelse break :blk "";
+                    break :blk try print(&buf, "{d} left", .{n});
+                },
+                .spear => "",
+                .darts => try print(&buf, "{d} left", .{s.scenario.attempts}),
                 .build => unreachable,
             };
             const scarce = (tool == .rifle and g.loaded <= 1) or (tool == .darts and s.scenario.attempts <= 1);
             try overlay.slot(c, x, top, active or hot, keys.label(slots[@backingInt(tool)]), title, caption, scarce);
+            if (cycleProgress(tool, g)) |progress| {
+                try c.shade(x + 6, top + 48, 66, 2, 0, 0xffffff, 0.22);
+                if (progress > 0) try c.rect(x + 6, top + 48, 66 * progress, 2, gold);
+            }
         }
     }
-    const supply_top = try overlay.supplies(c, s, if (s.owner.mode == .foot or platform) top else c.height - 12);
-    const low = supply_top - 8; // bottom of the interaction prompt
+    const low = top - 8;
     if (l.hunter != 0 and s.owner.exposed()) {
         const b = &s.population.?.herd;
         for (b.kernel.d_live, 0..) |v, i| {
@@ -520,52 +525,13 @@ pub fn tools(c: Canvas, s: *const Sim) !void {
             break;
         }
     }
-    if (platform) {
-        try ribbon(c, low - 24, try print(&buf, "{s}  Rifle     Right mouse  Aim     {s}  Descend     {s}  Leave", .{ keys.label(.slot_1), keys.label(.back), keys.label(.use) }), warm);
-    } else if (s.owner.mode == .deck) {
-        try ribbon(c, low - 24, try print(&buf, "{s}  Climb    {s}  Descend    {s}  Leave", .{ keys.label(.forward), keys.label(.back), keys.label(.use) }), warm);
-    } else if (s.owner.exposed()) {
-        const hand: Text = switch (control.held) {
-            .rifle => blk: {
-                const prompt = forage.target(s).prompt();
-                if (prompt.len != 0) break :blk prompt;
-                if (s.owner.swimming) break :blk "";
-                const gear = &s.survival.gear;
-                if (gear.reload > 0) break :blk "Reloading";
-                if (gear.cycle > 0) break :blk "Working the bolt";
-                if (gear.loaded == 0 and gear.spare == 0) break :blk if (s.scenario.mission()) "Out of rounds. Make a spear in the inventory." else "Out of rounds. Search the outposts.";
-                break :blk if (control.aiming)
-                    try print(&buf, "Hold {s} to steady", .{keys.label(.breath)})
-                else
-                    try print(&buf, "Right mouse to aim     Left mouse to fire     {s} to reload", .{keys.label(.reload)});
-            },
-            .darts => switch (s.scenario.phase) {
-                .find => if (s.scenario.attempts == 0) "No darts left" else if (s.survival.gear.dart_cycle > 0) "Loading a dart" else try print(&buf, "Aim with right mouse    Click to dart {s}", .{s.scenario.strayName()}),
-                .settling => try print(&buf, "{s} is settling", .{s.scenario.strayName()}),
-                .waiting => try print(&buf, "Protect {s} until the rangers arrive", .{s.scenario.strayName()}),
-            },
-            .spear => "Click to thrust    Right-click to throw",
-            .timber => if (camp.workLeft(s)) |n| try print(&buf, "Click to gather timber    {d} more", .{n}) else "Click to strike an animal or chop wood",
-            .build => blk: {
-                const name = control.build.name();
-                const site = camp.preview(s, control.build) orelse break :blk try print(&buf, "{s}    Find dry ground", .{name});
-                camp.check(s, control.build, site) catch |err| switch (err) {
-                    error.MoreWoodRequired => break :blk try print(&buf, "{s}    Needs {d} wood", .{ name, control.build.wood() }),
-                    error.MoreFiberRequired => break :blk try print(&buf, "{s}    Needs {d} fiber", .{ name, control.build.fiber() }),
-                    else => break :blk problem(err),
-                };
-                break :blk try print(&buf, "Right-click to build {s} ({d} wood)     Wheel for tools     {s} to choose", .{ name, control.build.wood(), keys.label(.inventory) });
-            },
-        };
-        var object_buf: [128]u8 = undefined;
-        const hint = if (priority(s)) keys.useHint(&object_buf, forage.target(s).prompt()) else if (contact.target(s)) |obj| obj.promptKeys(&object_buf, keys.label(.use), keys.label(.drive)) else keys.useHint(&object_buf, hand);
-        if (hint.len != 0) {
-            const right = overlay.rightEdge(c, s);
-            const width = @min(@max(130, right - 260), c.bodyWidth(hint, 11) + 28);
-            const x = @max(260, @min(right - width, (c.width - width) / 2));
-            try c.plate(x, low - 34, width, 34);
-            try c.centered(x + 4, low - 23, width - 8, hint, 11, dev.ink);
-        }
+    const hint = try fieldHint(c.ui, s, &buf);
+    if (hint.len != 0) {
+        const right = overlay.rightEdge(c, s);
+        const width = @min(@max(130, right - 260), c.bodyWidth(hint, 11) + 28);
+        const x = @max(260, @min(right - width, (c.width - width) / 2));
+        try c.plate(x, low - 34, width, 34);
+        try c.centered(x + 4, low - 23, width - 8, hint, 11, dev.ink);
     }
 }
 
@@ -587,7 +553,7 @@ fn map(c: Canvas, s: *Sim) !void {
 pub fn draw(c: Canvas, s: *Sim) !void {
     if (!s.isReserve() or !s.owner.active()) return;
     const l = &s.survival.life;
-    if (s.owner.mode != .drive) try status(c, s);
+    try status(c, s);
     if (s.owner.mode == .foot or play.gear.lookout(s)) try overlay.direction(c, s);
     if (c.ui.settings.minimap and c.ui.panel == .none) try map(c, s);
     if (s.owner.dead) {
@@ -633,22 +599,79 @@ pub fn reticle(c: Canvas, s: *const Sim) !void {
 
 fn rounds(buf: []u8, g: *const play.gear.State) !Text {
     if (g.dart_mode) return print(buf, "{d} / {d}", .{ g.loaded, play.gear.full });
-    if (g.reload > 0) return "Reloading";
-    if (g.cycle > 0) return "Bolt";
     return print(buf, "{d} of {d}", .{ g.loaded, g.spare });
 }
 
-test "rifle slot shows the magazine and the actual reserve" {
+// Reading these timers directly also handles switching weapons or opening
+// a save partway through a reload, without a second UI clock.
+fn cycleProgress(tool: Tool, g: *const play.gear.State) ?f32 {
+    if (tool == .rifle and g.reload > 0) return 1 - f(g.reload) / play.gear.refill_ticks;
+    if (tool == .rifle and g.cycle > 0) return 1 - f(g.cycle) / play.gear.cycle_ticks;
+    if (tool == .darts and g.dart_cycle > 0) return 1 - f(g.dart_cycle) / play.gear.dart_cycle_ticks;
+    return null;
+}
+
+test "rifle slot keeps ammunition visible through bolt, reload and chamber cycles" {
+    const t = std.testing;
     var buf: [24]u8 = undefined;
     var g = play.gear.State{ .loaded = 3, .spare = 17 };
-    try std.testing.expectEqualStrings("3 of 17", try rounds(&buf, &g));
+    try t.expectEqualStrings("3 of 17", try rounds(&buf, &g));
+    try t.expect(cycleProgress(.rifle, &g) == null);
+    g.reload = play.gear.refill_ticks;
+    try t.expectEqualStrings("3 of 17", try rounds(&buf, &g));
+    try t.expectEqual(0, cycleProgress(.rifle, &g).?);
+    try t.expect(cycleProgress(.timber, &g) == null);
+    g.reload = 0;
     g.spare = 0;
-    try std.testing.expectEqualStrings("3 of 0", try rounds(&buf, &g));
-    g.cycle = 1;
-    try std.testing.expectEqualStrings("Bolt", try rounds(&buf, &g));
+    g.cycle = play.gear.cycle_ticks / 2;
+    try t.expectEqualStrings("3 of 0", try rounds(&buf, &g));
+    try t.expectEqual(0.5, cycleProgress(.rifle, &g).?);
     g.cycle = 0;
     g.dart_mode = true;
-    try std.testing.expectEqualStrings("3 / 5", try rounds(&buf, &g));
+    g.dart_cycle = play.gear.dart_cycle_ticks / 2;
+    try t.expectEqual(0.5, cycleProgress(.darts, &g).?);
+    try t.expect(cycleProgress(.rifle, &g) == null);
+    try t.expectEqualStrings("3 / 5", try rounds(&buf, &g));
+}
+
+test "field tools show no default instructions or action popups while keeping interactions and hits" {
+    const t = std.testing;
+    var s = Sim{ .allocator = t.allocator, .input = undefined, .time = undefined, .visitors = undefined, .population = null, .scenery = undefined };
+    var ui = hud.Ui{};
+    var buf: [240]u8 = undefined;
+    var mesh = geo.Mesh.init(t.allocator);
+    defer mesh.deinit();
+    const canvas = Canvas{ .mesh = &mesh, .ui = &ui, .width = 900, .height = 580 };
+    s.owner.mode = .foot;
+    for ([_]@TypeOf(s.progress.mode){ .reserve, .survival, .mission }) |mode| {
+        s.progress.mode = mode;
+        if (mode == .mission) s.scenario.id = .stray;
+        for ([_]Tool{ .rifle, .timber, .spear, .darts }) |tool| {
+            ui.survival.held = tool;
+            try t.expectEqualStrings("", try fieldHint(&ui, &s, &buf));
+        }
+        ui.survival.held = .rifle;
+        s.survival.gear.loaded = 4;
+        s.survival.gear.reload = 30;
+        try t.expectEqualStrings("", try fieldHint(&ui, &s, &buf));
+        mesh.clear();
+        ui.used = 0;
+        try tools(canvas, &s);
+        try t.expectEqual(belt(&s).len, ui.used);
+        s.survival.gear.reload = 0;
+    }
+    try ui.settings.shortcuts.bind(.use, 'k');
+    s.owner.mode = .deck;
+    try t.expectEqualStrings("K   Leave", try fieldHint(&ui, &s, &buf));
+    ui.survival.aiming = true;
+    try t.expectEqualStrings("", try fieldHint(&ui, &s, &buf));
+    for ([_]Text{ "reload", "darted", "game_hit", "game_down", "game_head" }) |detail|
+        notify(&ui, &s, .{ .kind = .survival_action, .detail = detail, .tick = 1, .value = park.spatial.PIG });
+    try t.expect(!ui.fresh_notice);
+    const hit = ui.survival.fx.contact;
+    try t.expect(hit.kill and hit.head and hit.left > 0);
+    notify(&ui, &s, .{ .kind = .survival_action, .detail = "stray_awake", .tick = 2 });
+    try t.expect(ui.fresh_notice);
 }
 
 // Survival.span counts full hours, including the night.

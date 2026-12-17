@@ -1311,6 +1311,9 @@ pub const Scene = struct {
     fn campCommand(self: *Scene, cmd: ?@import("game/survival/survival.zig").Action) void {
         const action = cmd orelse return;
         self.world.submit(.{ .survival = action }) catch |err| {
+            // A repeated trigger or reload press during the visible cycle
+            // must not cover the player's view or displace an alert.
+            if (err == error.GearBusy and (action == .fire or action == .dart or action == .reload)) return;
             self.ui.message(camp_ui.problem(err));
             return;
         };
