@@ -19,6 +19,8 @@ test {
     _ = @import("../presentation/shot.zig");
     _ = @import("../presentation/platform/snapshot.zig");
     _ = @import("../presentation/people.zig");
+    _ = @import("../presentation/models.zig");
+    _ = @import("../presentation/shoals.zig");
     _ = @import("../presentation/animation/dino_rig.zig");
     _ = @import("../presentation/places.zig");
     _ = @import("../presentation/rendering/camera.zig");

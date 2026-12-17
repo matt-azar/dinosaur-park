@@ -20,6 +20,12 @@ Written 2026-12-14 from Matt's pick. The six core colors are the options page's,
 4. **One palette.** Every color comes from the families below. Strong color is a small accent, never a large surface.
 5. **Depth by haze.** Distance steps back in bands of haze, lighter, cooler and simpler, like a diorama backdrop.
 
+### Checking the standalone renderer
+
+Use the [camera survey and gait comparison](handoffs/graphics-pass.md) to review changes against the same saved park. Check the seller and the path at eye height, the width and brightness of the shore from above, and the change from jade to straw in the meadows. A shadow should still show the animal’s markings. Look for a soft contact beneath the planted foot and daylight under the lifted one.
+
+On the dinosaur rigs, knees lead and elbows trail in the animal’s own frame. Check both sides through an entire stride and at rest, including across a slope. Goats and pigs have a different visible hinge below the belly. Their wrists fold forward and their hocks fold back.
+
 ### Palette
 
 Colors are sRGB. Large surfaces (ground, walls, roofs, foliage, hides, clothes) stay at or under 0.6 saturation and between 0.12 and 0.92 value in HSV. Small accents may reach 0.8 saturation. Nothing in the world is pure white, pure black or a pure primary.

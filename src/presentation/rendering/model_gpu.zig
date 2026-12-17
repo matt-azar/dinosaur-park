@@ -21,7 +21,7 @@ const Pipeline = sdl.SDL_GPUGraphicsPipeline;
 const Commands = sdl.SDL_GPUCommandBuffer;
 pub const Texture = sdl.SDL_GPUTexture;
 
-pub const Kind = enum(u32) { rigid, dinosaur, person, tree, livestock, contact };
+pub const Kind = enum(u32) { rigid, dinosaur, person, tree, livestock, contact, fish };
 pub const Instance = extern struct {
     world: Mat4,
     tint: Vec4 = @splat(1),
@@ -36,7 +36,7 @@ const Params = extern struct {
     cutoff: f32,
     normal_amount: f32,
     orm_amount: f32,
-    glazing: f32,
+    finish: enum(u32) { plain, glass, mineral },
 };
 const Draw = extern struct { start: u32, seconds: f32, spare: [2]f32 = .{ 0, 0 } };
 comptime {
@@ -201,6 +201,9 @@ pub const Batch = struct {
             .address_mode_v = sdl.SDL_GPU_SAMPLERADDRESSMODE_REPEAT,
             .address_mode_w = sdl.SDL_GPU_SAMPLERADDRESSMODE_REPEAT,
             .max_lod = 16,
+            // Preserve signs, frills and fabric at grazing angles.
+            .enable_anisotropy = true,
+            .max_anisotropy = 4,
         };
         const sampler = sdl.SDL_CreateGPUSampler(device, &sampling) orelse return failure("Model sampler allocation failed");
         errdefer sdl.SDL_ReleaseGPUSampler(device, sampler);
@@ -208,6 +211,7 @@ pub const Batch = struct {
         sampling.address_mode_v = sdl.SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
         const clamped = sdl.SDL_CreateGPUSampler(device, &sampling) orelse return failure("Clamped sampler allocation failed");
         errdefer sdl.SDL_ReleaseGPUSampler(device, clamped);
+        sampling.enable_anisotropy = false;
         sampling.enable_compare = true;
         sampling.compare_op = sdl.SDL_GPU_COMPAREOP_LESS_OR_EQUAL;
         const compare = sdl.SDL_CreateGPUSampler(device, &sampling) orelse return failure("Shadow sampler allocation failed");
@@ -321,7 +325,7 @@ pub const Batch = struct {
                     .cutoff = if (src.alpha_mode == .MASK) src.cutoff else 0,
                     .normal_amount = if (images.normal != null) 0.85 else 0,
                     .orm_amount = if (images.orm != null) 1 else 0,
-                    .glazing = if (src.alpha_mode == .BLEND) 1 else 0,
+                    .finish = if (src.alpha_mode == .BLEND) .glass else if (src.property("park_finish") == 1) .mineral else .plain,
                 },
                 .textures = .{
                     .{ .texture = images.albedo orelse self.white, .sampler = sampler },
@@ -374,7 +378,7 @@ pub const Batch = struct {
         const coarse = distant and g.coarse != 0;
         const range = &g.ranges[@intFromBool(coarse)];
         try range.placements.append(self.allocator, item);
-        if (item.kind != .contact and self.light.covers(sphere)) {
+        if (item.kind != .contact and item.kind != .fish and self.light.covers(sphere)) {
             const items = range.placements.items;
             if (range.casters < items.len - 1) std.mem.swap(Instance, &items[range.casters], &items[items.len - 1]);
             range.casters += 1;
@@ -476,7 +480,7 @@ pub const Batch = struct {
             if (count == 0) continue;
             var bound = false;
             for (g.surfaces) |*surface| {
-                if ((surface.params.glazing > 0) != glass) continue;
+                if ((surface.params.finish == .glass) != glass) continue;
                 if (!bound) {
                     const info = Draw{ .start = range.start - extra, .seconds = self.seconds };
                     sdl.SDL_PushGPUVertexUniformData(cmd, 1, &info, @sizeOf(Draw));

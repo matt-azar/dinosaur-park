@@ -24,7 +24,7 @@ const common =
     \\"textures":[{"source":0,"sampler":0},{"source":2,"sampler":0},{"source":1,"sampler":0}],
     \\"samplers":[{"wrapS":33071,"wrapT":33071}],
     \\"materials":[{"pbrMetallicRoughness":{"baseColorTexture":{"index":0},"metallicRoughnessTexture":{"index":1}},
-    \\"normalTexture":{"index":2},"alphaMode":"MASK","alphaCutoff":0.42},
+    \\"normalTexture":{"index":2},"alphaMode":"MASK","alphaCutoff":0.42,"extras":{"finish":1.0,"index":2,"unset":null,"author":"test"}},
     \\{"pbrMetallicRoughness":{"baseColorFactor":[0.4,0.55,0.57,0.1]},"alphaMode":"BLEND"}],
 ;
 
@@ -92,6 +92,10 @@ test "multiple surfaces own their textures, UVs and colors after the source goes
     try t.expectEqualStrings("orm.png", masked.orm.?);
     try t.expect(!masked.repeat and masked.alpha_mode == .MASK and masked.cutoff == 0.42);
     const glass = model.surfaces[1];
+    try t.expectEqual(1, masked.property("finish").?);
+    try t.expectEqual(2, masked.property("index").?);
+    try t.expectEqual(2, masked.properties.len);
+    try t.expectEqual(null, glass.property("finish"));
     try t.expectEqual(3, glass.first);
     try t.expectEqual(3, glass.count);
     try t.expect(glass.albedo == null and glass.alpha_mode == .BLEND);

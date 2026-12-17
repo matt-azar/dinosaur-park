@@ -727,6 +727,8 @@ pub const Scene = struct {
                 (self.inspector != null and self.inspector.?.following and self.ui.guests.page != .list) or
                 (self.roster != null and self.roster.?.following);
             try models.begin(camera, self.orbit.target, self.orbit.distance, (@as(f64, @floatFromInt(time.tick)) + time.alpha()) / 15, following);
+            if (actors and indoors == null)
+                try models.shoals.draw(self.world, &models.view, &models.batch);
         }
         if (actors) {
             if (indoors) |frame| try walking.interior(&self.mesh, self.models, self.world, frame) else try residents.addWithModels(&self.mesh, self.world, self.models);

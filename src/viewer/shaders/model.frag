@@ -11,6 +11,7 @@ layout(location = 9) flat in vec4 solar;
 layout(location = 10) flat in float warmth;
 layout(location = 11) flat in vec4 climate;
 #include "sky.glsl"
+#include "surfaces.glsl"
 
 layout(location = 13) in vec4 field;
 layout(location = 0) in vec3 toEye;
@@ -32,7 +33,7 @@ layout(set = 3, binding = 0, std140) uniform Material {
     float cutoff;
     float normalAmount;
     float ormAmount;
-    float glazing;
+    uint finish; // 0 plain, 1 transparent glass, 2 park architecture
 } material;
 
 // Recover the texture tangent frame after skinning. Keep the handedness
@@ -50,13 +51,24 @@ vec3 relief(vec3 n, vec3 tangentNormal) {
 }
 
 void main() {
+#ifndef GL_ES
+    gl_SampleMask[0] = -1;
+#endif
     if (kind == 5u) {
-        // Soft shadow under a pedestrian. It shares the transparent
+        // Soft contact under feet, roots and furniture. It shares the transparent
         // pass with glass, but has no reflections or hard outer edge.
         float visibility = fogStart < haze.w ? 1.0 - smoothstep(fogStart, haze.w, length(toEye)) : 1.0;
-        pixel = vec4(0.042, 0.055, 0.074, paint.a * visibility);
+        float fade;
+        if (look.x > 0.0) {
+            vec2 distanceM = (abs(uv)-1.0)*look.xy + 0.24;
+            fade = 1.0-smoothstep(0.0,0.24,length(max(vec2(0.0),distanceM)));
+        } else {
+            fade = 1.0-smoothstep(0.0,1.0,length(uv));
+        }
+        pixel = vec4(0.042, 0.055, 0.074, paint.a * visibility * fade);
         return;
     }
+    vec2 footprint = fwidth(uv);
     vec4 dye = texture(albedoTex, uv);
     vec4 detail = texture(detailTex, uv);
     vec3 orm = mix(vec3(1.0, 0.84, 0.0), texture(ormTex, uv).rgb, material.ormAmount);
@@ -71,17 +83,47 @@ void main() {
             fade = max(fade, 1.0 - keep);
         }
         float threshold = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+#ifdef GL_ES
         if (threshold < fade) discard;
+#else
+        // Thin the canopy a sample at a time. The first bit retains
+        // the single-sample pattern, two samples split it in half,
+        // and four give four distinct thresholds inside the pixel.
+        if (fade > 0.0) {
+            vec4 d = fract(threshold + vec4(0.0,0.5,0.25,0.75));
+            ivec4 keep = ivec4(step(vec4(fade),d));
+            int coverage = keep.x + 2*keep.y + 4*keep.z + 8*keep.w;
+            if (coverage == 0) discard;
+            gl_SampleMask[0] = coverage;
+        }
+#endif
     }
     vec3 base = dye.rgb;
-    if (kind == 3u) browseTree(base, mask, look.xyz);
+    if (kind == 3u) {
+        browseTree(base, mask, look.xyz);
+        if (field.w > 0.5)
+            base = treePaint(base, mask, dot(toEye,toEye), dye.g > max(dye.r,dye.b)+0.01);
+    }
     if (kind == 2u) base = paintPerson(base, mask, detail.rga, look);
-    base *= paint.rgb * material.base.rgb;
+    bool indoors = eyeHeight <= -60.0;
+    vec3 pigment = paint.rgb * material.base.rgb;
+    int layer = kind == 0u ? int(mask.x+0.5) : 0;
+    if (layer != 0) base = surfacePaint(pigment,dye.rgb,layer,uv,footprint,indoors,field.w);
+    else base *= pigment;
+    if (material.finish == 2u) {
+        // Use the artist's park_finish flag. Neutralize only the painted
+        // architecture, leaving the neighboring furniture and signs alone.
+        float value = dot(base, vec3(0.299,0.587,0.114));
+        base = mix(vec3(value),base,0.78)*vec3(1.02,1.0,0.95);
+    }
     vec3 n = normalize(worldNormal);
     vec3 v = normalize(toEye);
-    if (kind == 3u && dot(v,n) < 0.0) n = -n;
+    if ((kind == 3u || kind == 6u) && dot(v,n) < 0.0) n = -n;
     if (material.normalAmount > 0.0) {
-        n = relief(n, mix(vec3(0,0,1), detail.rgb * 2.0 - 1.0, material.normalAmount));
+        vec3 tangent = mix(vec3(0,0,1), detail.rgb * 2.0 - 1.0, material.normalAmount);
+        if (kind == 1u && look.x > 0.0 && field.w > 0.5)
+            hideScales(base,tangent,uv*look.x,footprint*look.x,orm.g);
+        n = relief(n,tangent);
     }
     vec3 sun = solar.xyz;
     float facing = max(dot(n, sun), 0.0);
@@ -96,25 +138,42 @@ void main() {
         bounce = hemisphere(n);
         key = sunlight()*facing*exposure;
         passing = cloudShade(field.xy,field.z,field.w);
-        if (kind == 3u) {
-            // Backlit crowns catch warm light between leaf cards.
-            key += vec3(0.42,0.45,0.16)*max(-dot(n,sun),0.0)*lit;
-            bounce += skyFill()*0.15;
+        if (kind == 3u && dye.g > max(dye.r,dye.b)+0.01) {
+            // Hold the crown together even when two intersecting sprays
+            // face opposite ways. Let low branches keep their cool shade.
+            float crown = smoothstep(0.15,0.90,mask.y*look.z);
+            float leaf = mix(abs(dot(n,sun)),solar.y,0.54);
+            key = sunlight()*leaf*exposure*vec3(0.92,0.96,0.69);
+            bounce = mix(bounce,skyFill(),0.42)*(0.96+0.40*crown);
+            base *= mix(vec3(0.83,0.98,0.98),vec3(1.08,1.04,0.96),crown);
+        } else if (kind == 2u || (kind == 1u && look.x > 0.0)) {
+            // Soft fill on the shaded side of faces, frills and flanks.
+            float fill = (kind == 1u ? 0.32 : 0.16) * solar.w;
+            bounce += vec3(1.0,0.87,0.78)*fill*(1.0-facing*exposure);
         }
+    } else if (indoors) {
+        bounce = mix(vec3(0.43,0.35,0.27),vec3(0.68,0.62,0.53),0.5+0.5*n.y);
+        key *= 0.52;
     }
-    float roughness = max(0.2, orm.g);
+    float roughness = layer == 4 ? 0.46 : max(0.2, orm.g);
     float spec = pow(max(dot(n,normalize(v+sun)),0.0), mix(160.0, 8.0, roughness * roughness));
     vec3 light = (bounce*occlusion + key)*passing + localLight(toEye,n)*occlusion;
     vec3 rgb = base * sqrt(light) + vec3(1.0,0.94,0.77) * lit * spec * (0.015 + 0.18*(1.0-roughness) + orm.b * 0.12);
     if (exterior) {
         rgb = shadeColor(rgb,exposure);
         float rim = pow(1.0-clamp(dot(n,v),0.0,1.0),3.0);
-        rgb += skyFill()*rim*(0.5+0.5*n.y)*roughness*(kind == 3u ? 0.14 : 0.20);
+        rgb += skyFill()*rim*(0.5+0.5*n.y)*roughness*(kind == 3u ? 0.14 : (kind == 1u ? 0.35 : 0.20));
     }
-    if (material.glazing > 0.0) {
-        float fresnel = pow(1.0 - abs(dot(n,v)), 4.0);
-        rgb = mix(rgb,haze.rgb,0.27 + 0.50*fresnel);
-        alpha = clamp(alpha + 0.44*fresnel, 0.0, 1.0);
+    if (layer == 7 && exterior) {
+        float sky = smoothstep(-0.25,0.7,reflect(-v,n).y);
+        float streak = smoothstep(0.79,1.0,sin(dot(uv, vec2(4.4,5.6))));
+        rgb += skyFill()*(0.16+sky*(0.46+0.16*streak))*passing;
+    }
+    if (material.finish == 1u) {
+        float fresnel = pow(1.0 - min(1.0,abs(dot(n,v))), 3.0);
+        vec3 reflection = exterior ? skyGradient(reflect(-v,n),haze.rgb) : haze.rgb;
+        rgb = mix(rgb,reflection,0.27+0.5*fresnel);
+        alpha = clamp(alpha*0.65 + 0.21*fresnel, 0.0, 1.0);
     } else alpha = 1.0;
     // Roll off the highest highlights before conversion to the SDR target.
     // This preserves the painted skin and fabric detail in direct sunlight.

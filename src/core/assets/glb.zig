@@ -27,6 +27,7 @@ const Material = struct {
     normalTexture: ?Texture = null,
     alphaMode: Text = "OPAQUE",
     alphaCutoff: f32 = 0.5,
+    extras: ?std.json.Value = null,
 };
 const Primitive = struct {
     mode: u32 = 4,
@@ -265,6 +266,22 @@ const Source = struct {
         result.normal = try self.imageName(arena, material.normalTexture, &repeat);
         result.orm = try self.imageName(arena, pbr.metallicRoughnessTexture, &repeat);
         result.repeat = repeat orelse true;
+        if (material.extras) |extras| {
+            if (extras == .object) {
+                var properties: std.ArrayList(data.Surface.Property) = .empty;
+                var it = extras.object.iterator();
+                while (it.next()) |item| {
+                    const value: f32 = switch (item.value_ptr.*) {
+                        .float => |x| @floatCast(x),
+                        .integer => |x| @floatFromInt(x),
+                        else => continue,
+                    };
+                    if (!std.math.isFinite(value)) continue;
+                    try properties.append(arena, .{ .name = try arena.dupe(u8, item.key_ptr.*), .value = value });
+                }
+                result.properties = properties.items;
+            }
+        }
         return result;
     }
 

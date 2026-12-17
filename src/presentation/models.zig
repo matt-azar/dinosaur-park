@@ -26,6 +26,26 @@ const Mat = data.Mat4;
 const g = park.guests;
 const dinosaur_dir = "assets/models/";
 
+// DinoModel's per-animal value steps and species warmth are linear
+// multipliers. Convert once for the same SDR space as the shader.
+fn hideTint(form: Text, number: u32) data.Vec4 {
+    const variants = [_]Vec{ @splat(1), .{ 0.84, 0.82, 0.80 }, .{ 1.10, 1.08, 1.04 } };
+    const warmth: Vec = if (std.mem.eql(u8, form, "hadrosaur")) .{ 1.08, 1, 0.82 } else if (std.mem.eql(u8, form, "sauropod")) .{ 1.07, 1, 0.84 } else if (std.mem.eql(u8, form, "ceratopsian")) .{ 1.04, 1, 0.90 } else if (std.mem.eql(u8, form, "stegosaur")) .{ 1.05, 1, 0.86 } else @splat(1);
+    var result: data.Vec4 = @splat(1);
+    for (warmth, variants[number % variants.len], 0..) |t, v, i| result[i] = @sqrt(t * v);
+    return result;
+}
+
+test "herd painting follows animal number independently of the camera" {
+    const t = std.testing;
+    const plain = hideTint("raptor", 0);
+    try t.expectEqual(@as(data.Vec4, @splat(1)), plain);
+    try t.expectEqual(hideTint("sauropod", 1), hideTint("sauropod", 4));
+    const warm = hideTint("ceratopsian", 0);
+    try t.expect(warm[0] > 1 and warm[2] < 1 and warm[3] == 1);
+    try t.expect(hideTint("raptor", 1)[0] < plain[0] and hideTint("raptor", 2)[0] > plain[0]);
+}
+
 const Asset = struct {
     extent: data.Bounds,
     group: *draw.Group,
@@ -64,6 +84,32 @@ const Animal = struct {
     distant: bool = false,
     last: f64,
 };
+// stockPose already interpolates position. Rewind the phase by the
+// undrawn part of the same step so hooves move between simulation ticks.
+// Manual stock use full-length steps even on a young animal.
+fn stockPhase(row: *const park.animals.Stock, young: f64, alpha: f64) f64 {
+    if (row.speed <= 0 or row.has(park.animals.SF.SF_DEAD)) return row.phase;
+    const distance = std.math.hypot(row.x - row.px, row.z - row.pz);
+    const step: f64 = if (row.speed > 2) 0.9 else 0.55;
+    const size = if (row.has(park.animals.SF.SF_CONTROLLED)) 1 else std.math.lerp(young, 1.0, row.growth);
+    if (distance > 1.5 * step * size or size <= 0) return row.phase; // relocated
+    return row.phase - (1 - alpha) * distance / (step * size);
+}
+
+test "livestock hooves interpolate with the body across a gait wrap" {
+    var row = std.mem.zeroes(park.animals.Stock);
+    row.speed = 1;
+    row.phase = 2.1;
+    row.x = 0.055;
+    try std.testing.expectApproxEqAbs(1.9, stockPhase(&row, 0.5, 0), 1e-6);
+    try std.testing.expectApproxEqAbs(2.0, stockPhase(&row, 0.5, 0.5), 1e-6);
+    try std.testing.expectEqual(row.phase, stockPhase(&row, 0.5, 1));
+    row.flags = park.animals.SF.SF_CONTROLLED;
+    try std.testing.expectApproxEqAbs(2.0, stockPhase(&row, 0.5, 0), 1e-6);
+    row.x = 9;
+    try std.testing.expectEqual(row.phase, stockPhase(&row, 0.5, 0));
+}
+
 const Stock = struct {
     id: f64,
     head: f64,
@@ -80,6 +126,7 @@ pub const Library = struct {
     outpost: ?resources.Store = null,
     camp_pack: ?resources.Store = null,
     batch: draw.Batch,
+    shoals: @import("shoals.zig").Shoals = .{},
     index: places.Index = .{},
     cache: std.StringHashMapUnmanaged(?*Asset) = .empty,
     textures: std.StringHashMapUnmanaged(*draw.Texture) = .empty,
@@ -186,9 +233,10 @@ pub const Library = struct {
         if (entry.kind != .image) return error.InvalidTexture;
         var raw = try png.decode(self.a, entry.data);
         defer raw.deinit(self.a);
-        // Keep the standalone viewer's texture set usable on integrated GPUs.
-        // Generate the remaining mip levels once on upload.
-        const limit = 1024;
+        // Preserve the authored hide painting on desktop. Keep the browser
+        // and the two auxiliary maps within the original upload budget.
+        const hide = std.mem.startsWith(u8, name, dinosaur_dir) and std.mem.endsWith(u8, name, "_albedo.png");
+        const limit: u32 = if (!@import("builtin").cpu.arch.isWasm() and hide) 1536 else 1024;
         if (@max(raw.width, raw.height) > limit) {
             const small = try png.resize(self.a, raw, limit);
             raw.deinit(self.a);
@@ -433,7 +481,11 @@ pub const Library = struct {
                 try group.offscreen.append(self.a, instance);
                 continue;
             }
-            if (obj.foliage) |fo| instance.look[3] = fo.fadeTo(cam.eye, focus, distance, tracking);
+            if (obj.foliage) |fo| {
+                instance.look[3] = fo.fadeTo(cam.eye, focus, distance, tracking);
+                const radius = std.math.clamp(fo.height * 0.105, 0.28, 1.2);
+                try self.groundContact(fo.base, radius, 0.48 * (1 - instance.look[3]));
+            }
             try self.batch.place(group, instance, obj.sphere, false);
         }
         self.actor_start = self.batch.triangles;
@@ -542,6 +594,15 @@ pub const Library = struct {
             };
             _ = try self.furnishing(try std.fmt.bufPrint(&name, "art/{s}", .{fixture.key}), transform);
         }
+        // Each block includes the 22 cm walking margin on all four sides.
+        // Restore the soft floor contacts of the shipping room renderer.
+        for (layout.blocks) |block| {
+            const center = geo.add(origin, .{ @floatCast((block[0] + block[2]) * 0.5), 0.026, @floatCast((block[1] + block[3]) * 0.5) });
+            const x: f32 = @floatCast(@max(0, block[2] - block[0] - 0.44) * 0.42 + 0.24);
+            const z: f32 = @floatCast(@max(0, block[3] - block[1] - 0.44) * 0.42 + 0.24);
+            try self.shade(bounds.world(center, 0, .{ x, 1, z }), @sqrt(x * x + z * z), 0.45, .{ x, z, 0, 0 });
+        }
+        for (layout.posts) |post| try self.contact(geo.add(origin, .{ @floatCast(post.x), 0, @floatCast(post.z) }), 1);
         try self.room_staff.draw(self, sim, layout, origin, self.room_dt);
         for (self.room_guests.frame(sim, layout, self.room_dt)) |guy| {
             const style = guy.style;
@@ -549,6 +610,7 @@ pub const Library = struct {
             self.residents[0] += 1;
             const base = geo.add(origin, guy.at);
             var scale = style.scale;
+            if (!guy.sleeping and @abs(guy.at[1]) < 0.1) try self.contact(base, scale[1]);
             if (guy.sleeping) std.mem.swap(f32, &scale[1], &scale[2]);
             var transform = bounds.world(base, guy.yaw, scale);
             if (guy.sleeping) {
@@ -584,20 +646,42 @@ pub const Library = struct {
         return self.person(h, people.guest(sim, i), base, yaw, speed);
     }
 
-    // VisitorRenderer.blob_mesh and PersonBatch._blob_at. Keep the same
-    // soft contact on Low, where there is no directional shadow map.
-    // Only pedestrians use these. Riders and room occupants have their
-    // own supports and are drawn separately.
-    fn contact(self: *Library, base: Vec, scale: f32) !void {
-        const radius = 0.45 * scale;
-        const center = geo.add(base, .{ 0, 0.05, 0 });
-        const sphere = bounds.Sphere{ .center = center, .radius = radius };
-        if (!self.view.sees(sphere)) return;
+    // Contact is independent of direct sunlight, including on Low. One
+    // instanced translucent quad serves feet, tree roots and furniture.
+    fn shade(self: *Library, matrix: Mat, radius: f32, opacity: f32, box: data.Vec4) !void {
+        const sphere = bounds.Sphere{ .center = matrix[12..15].*, .radius = radius };
+        if (!self.view.sees(sphere) or opacity < 0.01) return;
         if (self.foot_shadow == null) self.foot_shadow = try contactMesh(&self.batch);
         try self.batch.place(self.foot_shadow.?, .{
-            .world = bounds.world(center, 0, .{ radius, 1, radius }),
+            .world = matrix,
             .kind = .contact,
+            .tint = .{ 1, 1, 1, opacity },
+            .look = box,
         }, sphere, false);
+    }
+
+    fn contact(self: *Library, base: Vec, scale: f32) !void {
+        const radius = 0.45 * scale;
+        const center = geo.add(base, .{ 0, 0.035, 0 });
+        try self.shade(bounds.world(center, 0, .{ radius, 1, radius }), radius, 0.38, @splat(0));
+    }
+
+    // Match the ground tangent under each contact. Bound height queries
+    // to nearby objects and taper out before the far pose takes over.
+    fn groundContact(self: *Library, base: Vec, radius: f32, strength: f32) !void {
+        const distance2 = self.view.distance2(base);
+        if (distance2 >= 60 * 60 or strength < 0.01) return;
+        const fade = std.math.clamp((60 * 60 - distance2) / (60 * 60 - 40 * 40), 0, 1);
+        const m = &park.world.get().map;
+        const x = base[0];
+        const z = base[2];
+        const y: f32 = @floatCast(m.roadY(x, z));
+        const lift = std.math.clamp(1 - (base[1] - y - 0.03) / radius, 0, 1);
+        if (lift == 0) return;
+        var matrix = bounds.world(.{ x, y + 0.026, z }, 0, .{ radius, 1, radius });
+        matrix[1] = @floatCast((m.roadY(x + radius, z) - m.roadY(x - radius, z)) * 0.5);
+        matrix[9] = @floatCast((m.roadY(x, z + radius) - m.roadY(x, z - radius)) * 0.5);
+        try self.shade(matrix, radius * 1.5, strength * lift * fade, @splat(0));
     }
 
     // A map edit invalidates the whole static deck. Build the small
@@ -639,16 +723,13 @@ pub const Library = struct {
     }
 
     fn contactMesh(batch: *draw.Batch) !*draw.Group {
-        const segments = 10;
-        var verts: [segments + 1]data.Vertex = @splat(.{ .position = @splat(0), .normal = .{ 0, 1, 0 } });
-        var indices: [segments * 3]u32 = undefined;
-        verts[0].color[3] = 0.38;
-        for (0..segments) |i| {
-            const angle = @as(f32, @floatFromInt(i)) * (2.0 * std.math.pi / 10.0);
-            verts[i + 1].position = .{ @cos(angle), 0, @sin(angle) };
-            verts[i + 1].color[3] = 0;
-            indices[i * 3 ..][0..3].* = .{ 0, @intCast(i + 1), @intCast((i + 1) % segments + 1) };
+        var verts: [4]data.Vertex = undefined;
+        for (&verts, 0..) |*v, i| {
+            const x: f32 = if (i & 1 == 0) -1 else 1;
+            const z: f32 = if (i & 2 == 0) -1 else 1;
+            v.* = .{ .position = .{ x, 0, z }, .normal = .{ 0, 1, 0 }, .uv = .{ x, z } };
         }
+        const indices = [_]u32{ 0, 2, 1, 1, 2, 3 };
         return batch.model(&.{
             .vertices = &verts,
             .indices = &indices,
@@ -762,7 +843,22 @@ pub const Library = struct {
         rig.sample(&a.state, input, skin);
         if (input.near and sim.catalog != null) try @import("wild_splash.zig").animal(mesh, sim, i, base, yaw, a.state.jaw, self.seconds);
         a.last = self.seconds;
-        try self.batch.pose(asset.group, .{ .world = transform }, skin, sphere, a.distant);
+        if (input.near and !input.afloat and a.state.planted > 0 and a.state.fall == 0) {
+            const scale: f32 = @floatCast(size);
+            const pad_radius = std.math.clamp(@as(f32, @floatCast(rig.hip)) * scale * 0.23, 0.13, 0.75);
+            for (rig.legs) |leg| {
+                var pad = bounds.point(transform, bounds.point(skin[leg.foot], leg.rest));
+                pad[1] -= scale * leg.sole;
+                try self.groundContact(pad, pad_radius, @floatCast(0.56 * a.state.planted));
+            }
+        }
+        try self.batch.pose(asset.group, .{
+            .world = transform,
+            .tint = hideTint(form, @intFromFloat(d.number)),
+            // Identify a hide independently of the general skinned path
+            // used by the ranger, vehicles and birds.
+            .look = .{ std.math.clamp(28 * diagonal[2], 110, 500), 0, 0, 0 },
+        }, skin, sphere, a.distant);
         return true;
     }
 
@@ -777,11 +873,14 @@ pub const Library = struct {
         var copy = row.*;
         if (!copy.has(park.animals.SF.SF_CONTROLLED)) copy.head = prev.head;
         copy.lie = prev.lie;
+        copy.phase = stockPhase(row, sim.population.?.herd.kernel.tune.Stock_YOUNG_SIZE, alpha);
         var o: [park.animals.Animals.INSTANCE]f32 = undefined;
         sim.population.?.herd.kernel.stockPose(&copy, alpha, @max(0, self.seconds - prev.last), &o);
         prev.* = .{ .id = row.number, .head = copy.head, .lie = copy.lie, .last = self.seconds };
         const sphere = bounds.Sphere{ .center = .{ o[3], o[7], o[11] }, .radius = 2 };
         if (!self.view.sees(sphere)) return true;
+        const scale = std.math.hypot(o[0], o[2]);
+        if (scale > 0) try self.groundContact(sphere.center, 0.5 * scale, 0.39);
         // Convert Godot's row-major Transform3D to a column-major mat4.
         try self.batch.place(asset.group, .{
             .world = .{ o[0], o[4], o[8], 0, o[1], o[5], o[9], 0, o[2], o[6], o[10], 0, o[3], o[7], o[11], 1 },

@@ -26,6 +26,16 @@ pub const Surface = struct {
     alpha_mode: enum { OPAQUE, MASK, BLEND } = .OPAQUE,
     cutoff: f32 = 0.5,
     repeat: bool = true,
+    properties: []const Property = &.{},
+
+    // Numeric material extras are exporter-defined. Keep their names and
+    // values independent of the parser's temporary JSON storage.
+    pub const Property = struct { name: []const u8, value: f32 };
+
+    pub fn property(self: Surface, name: []const u8) ?f32 {
+        for (self.properties) |p| if (@import("std").mem.eql(u8, p.name, name)) return p.value;
+        return null;
+    }
 };
 
 pub const Bone = struct {
