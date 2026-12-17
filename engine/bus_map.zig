@@ -640,7 +640,9 @@ pub const Network = struct {
         if (self.lines.len == 0 or origin < 0 or destination == origin or !std.math.isFinite(speed) or speed <= 0) return null;
         const direct = graph.distance(destination);
         const per_cell = self.cell / speed;
-        const limit: u32 = if (direct != null) stop_walk else std.math.maxInt(u32);
+        // Staff trips count both end cells in the 40-cell walk, even when
+        // the lodging paths and workplace paths are separate islands.
+        const limit: u32 = if (graph.mode == .staff) stop_walk - 1 else if (direct != null) stop_walk else std.math.maxInt(u32);
         const starts = self.near(graph, limit);
         if (starts[0].id == 0) return null;
         const mode = graph.mode;

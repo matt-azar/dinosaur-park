@@ -92,6 +92,14 @@ Staff keep a place reserved between the curb and the interior. The saved trip re
 
 The occupied shuttle test resumes a worker halfway to the door with a paying party already aboard, tests an immediate owner takeover, then checks a second resume on the way off against the uninterrupted digest. Additional checks cover lost stops, staff priority, an interrupted vehicle, transfers after staffing changes, the ride timeout and the owner as a passenger.
 
+## Getting to work
+
+Staff on a break or changing shifts use the building's actual perimeter. A paved approach wins. Otherwise the worker uses dry ground near the paths, adding three cells to the distance score for road tiles as in `Shifts.door`. The per-building cache is rebuilt with the roster and stays out of saves. Paths include staff bollards. Short ground sections join and leave the nearest path on the same side of the fences. A worker with no paved connection considers a shuttle before walking the dry route. The bus planner uses 1.8 m/s for staff and a maximum 40-cell approach at either end. Gardeners prefer paths unless they would travel more than 1.5 times the direct route plus eight cells.
+
+The staff tests now separate a missing patch of pavement from an actual fence. A dry gap allows an on-time handover. A barrier makes the employee wait for a repair or record a late change. Tests also cover reaching the path from the grass, short and long landscaping detours, changed destinations, repair, saved commutes and hotel staff.
+
+The operations replay exercises a real automatic fence repair as well as scheduled work. The bill check counts completed patches independently and applies the catalog repair rate to each. All 29 focused checks passed for shifts, landscaping, outings and an occupied shuttle. The complete operations replay matched after eight-thread restarts through tick 18561. It reached 74 handovers, seven tours, 309 boardings, five manual orders, $1,030 of staff work and a $250 interrupted tour refund.
+
 ## Left
 
 The combined viewer owns manual movement, controls and seating. Guest groups still board as a unit. A future appearance pass can add individual guest aisle walks, seating transitions and relief gestures.

@@ -8,6 +8,7 @@ const records = @import("operation_records.zig");
 const Actor = records.Actor;
 const Trip = records.Trip;
 const walk = @import("staff_walk.zig");
+const paths = @import("staff_paths.zig");
 const travel = @import("vehicle_travel.zig");
 const people = @import("visitor_people.zig");
 const visits = @import("visitor_records.zig");
@@ -29,13 +30,16 @@ pub fn takeStaff(s: *Simulation, a: *Actor, to: i32) !bool {
     const e = s.population.?.registry.get(c.person) orelse return false;
     const start = walk.cell(&park.world.get().map, e);
     const graph = &s.visits.graph;
-    graph.search(start, .staff);
-    const route = s.network.plan(graph, to, 1.6) orelse return false;
+    graph.search(paths.anchor(s, start), .staff);
+    const route = s.network.plan(graph, paths.anchor(s, to), paths.speed) orelse return false;
     const stop = s.network.stop(route.board) orelse return false;
     var trip = make(s, route);
     trip.commuter = c.person;
-    if (!try a.commute.plan(s.allocator, graph, start, stop.walk)) return false;
+    var approach_path = walk.Path{};
+    defer approach_path.deinit(s.allocator);
+    if (try paths.plan(s, &approach_path, start, stop.walk, .commute) == .blocked) return false;
     try s.ops.rides.append(s.allocator, trip);
+    std.mem.swap(walk.Path, &a.commute, &approach_path);
     return true;
 }
 
@@ -82,7 +86,7 @@ fn resumeWalk(s: *Simulation, ride: Trip) !void {
         const start = walk.cell(m, e);
         const c = &a.duty.change.?;
         a.commute.finish();
-        c.version = if (try a.commute.plan(s.allocator, graph, start, c.target)) s.input.graph_version else 0;
+        c.version = if (try paths.plan(s, &a.commute, start, c.target, .commute) != .blocked) s.input.graph_version else 0;
     } else {
         const p = s.visits.party(ride.party) orelse return;
         graph.search(people.cell(s, p), .guest);
@@ -124,8 +128,8 @@ fn approach(s: *Simulation, ride: *Trip, board: map.Stop) !bool {
     if (ride.commuter) |h| {
         const a = runner(s, h) orelse return false;
         const e = s.population.?.registry.get(h) orelse return false;
-        if (ride.version != s.input.graph_version and !try a.commute.plan(s.allocator, graph, walk.cell(m, e), board.walk)) return false;
-        if (a.commute.advance(m, e, 1.6)) waitAtStop(s, ride);
+        if (ride.version != s.input.graph_version and try paths.plan(s, &a.commute, walk.cell(m, e), board.walk, .commute) == .blocked) return false;
+        if (a.commute.advance(m, e, paths.speed)) waitAtStop(s, ride);
     } else {
         const p = s.visits.party(ride.party) orelse return false;
         if (ride.version != s.input.graph_version) {

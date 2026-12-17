@@ -122,7 +122,13 @@ assert int(services["mowed"]) > 0
 assert int(services["outings"]) == sum(e["kind"] == "staff_outing" and e["detail"] in {"visit", "stroll"} for e in run) > 0
 assert 0 < int(services["outing_sales"]) <= int(next(rows("visits", "TOTAL"))["spent"])
 rates = json.loads(Path(sys.argv[3]).read_text())["settings"]
-charges = int(totals["repaired"]) * rates["fix_cost"] + int(totals["care"]) * rates["treat_cost"]
+# When wildlife damages an enclosure, the workshop also bills the
+# catalog fence rate. Count completed patches independently of the ledger.
+maintenance = next(rows("work", "MAINTENANCE"))
+mended = sum(e["kind"] == "work_done" and e["detail"] == "mend" for e in run)
+assert int(maintenance["mended"]) == mended
+charges = (int(totals["repaired"]) * rates["fix_cost"] +
+           int(totals["care"]) * rates["treat_cost"] + mended * rates["repair_cost"])
 assert int(totals["work_cost"]) == -int(next(rows("accounts", "LIFETIME"))["staff_work"]) == charges
 orders = {e["value"]: e["detail"] for e in run if e["kind"] == "requested"}
 assert set(orders.values()) == {"repair", "inspect", "care", "medical", "security"}

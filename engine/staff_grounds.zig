@@ -49,17 +49,8 @@ pub const Cache = struct {
     }
 };
 
-/// The native open-ground path follows continuous dry land, including
-/// fences and the corner checks on a diagonal. This also lets a relief
-/// worker find a gardener who is already out on the grass.
 pub fn plan(s: *Simulation, path: *walk.Path, from: i32, to: i32) !bool {
-    if (from < 0 or to < 0) return false;
-    const m = &park.world.get().map;
-    const route = &s.ops.services.grounds.route;
-    const cells = try route.find(m, .dinosaur, from, to, 1);
-    if (cells.len == 0) return false;
-    try path.set(s.allocator, cells);
-    return true;
+    return try @import("staff_paths.zig").plan(s, path, from, to, .gardening) != .blocked;
 }
 
 fn safe(s: *const Simulation, region: i32) bool {

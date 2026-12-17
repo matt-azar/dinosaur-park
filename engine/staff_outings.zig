@@ -61,7 +61,7 @@ fn choose(s: *Simulation, a: *const Actor, from: i32) ?Outing {
             const dz = lot.site.z - z;
             const square = dx * dx + dz * dz;
             if (square > 90 * 90 or (count == nearest.len and square >= nearest[count - 1].distance)) continue;
-            const door = roster.door(s, lot.id);
+            const door = @import("staff_paths.zig").door(s, lot.id);
             if (door < 0) continue;
             var i = @min(count, nearest.len - 1);
             while (i > 0 and nearest[i - 1].distance > square) : (i -= 1) nearest[i] = nearest[i - 1];
@@ -119,7 +119,7 @@ pub fn fromLodge(s: *Simulation) !void {
         }
         const d = &a.duty;
         if (d.next_shift <= now + 90 * HZ) return;
-        const door = roster.door(s, d.post.home);
+        const door = @import("staff_paths.zig").door(s, d.post.home);
         const trip = choose(s, a, door) orelse return;
         var e = Entity{ .role = .commuter, .number = roster.number(d.post, d.shift ^ 1) };
         walk.place(&e, walk.center(&park.world.get().map, door));
@@ -136,7 +136,7 @@ pub fn current(s: *const Simulation, a: *Actor) bool {
     const lot = s.buildings.get(a.outing.venue) orelse return false;
     if (lot.ready > s.time.tick) return false;
     if (a.duty.change.?.version == s.input.graph_version) return true;
-    const next = roster.door(s, lot.id);
+    const next = @import("staff_paths.zig").door(s, lot.id);
     if (next < 0 or (a.outing.until != 0 and next != a.outing.goal)) return false;
     a.outing.goal = next;
     return true;

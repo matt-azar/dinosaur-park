@@ -59,6 +59,7 @@ pub const State = struct {
     cleaning: u32 = 0,
     side: usize = 0,
     bins: []i32 = &.{},
+    doors: []i32 = &.{},
     patrols: std.ArrayList(Patrol) = .empty,
 
     pub fn deinit(self: *State, a: Allocator) void {
@@ -66,6 +67,7 @@ pub const State = struct {
         self.grounds.deinit(a);
         self.patrols.deinit(a);
         a.free(self.bins);
+        a.free(self.doors);
         self.* = .{};
     }
 
@@ -166,6 +168,8 @@ pub fn refresh(s: *Simulation) !void {
         n += 1;
     }
     state.results.shrinkRetainingCapacity(n);
+    state.doors = try s.allocator.realloc(state.doors, s.buildings.rows.items.len);
+    @memset(state.doors, @import("staff_paths.zig").empty);
     state.surveying = 0;
     state.cleaning = 0;
     var guards: usize = 0;

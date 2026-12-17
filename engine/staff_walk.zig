@@ -34,6 +34,10 @@ pub fn place(e: *Entity, at: park.map.Point) void {
 /// Select a nearby path by actual squared distance. Used only for an
 /// entrance to an off-path building. Never use this to cross a gap in a walk.
 pub fn access(m: *const Map, tile: i32, radius: u16) i32 {
+    return nearby(m, tile, radius, null);
+}
+
+pub fn nearby(m: *const Map, tile: i32, radius: u16, region: ?i32) i32 {
     if (tile < 0 or tile >= m.n * m.n) return -1;
     const x = @mod(tile, m.n);
     const z = @divTrunc(tile, m.n);
@@ -45,6 +49,7 @@ pub fn access(m: *const Map, tile: i32, radius: u16) i32 {
         while (cx <= @min(m.n - 1, x + radius)) : (cx += 1) {
             const d = (cx - x) * (cx - x) + (cz - z) * (cz - z);
             if (d > threshold or (best >= 0 and d == threshold) or !m.isStaffCell(cx, cz)) continue;
+            if (region) |r| if (m.regionAt(cx, cz) != r) continue;
             threshold = d;
             best = @intCast(m.index(cx, cz));
         }

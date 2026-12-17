@@ -14,7 +14,8 @@ const Entity = @import("entities.zig").Entity;
 const Actor = records.Actor;
 const Duty = records.Duty;
 const HZ = @import("clock.zig").HZ;
-const speed = 1.8; // Commuter.WALK, meters per game second
+const paths = @import("staff_paths.zig");
+const speed = paths.speed;
 
 fn inTransit(s: *const Simulation, person: records.Handle) bool {
     for (s.ops.rides.items) |trip| {
@@ -31,7 +32,7 @@ pub fn reliefDue(s: *const Simulation, a: *const Actor) bool {
 }
 
 fn home(s: *const Simulation, d: *const Duty) i32 {
-    const at = roster.door(s, d.post.home);
+    const at = paths.door(s, d.post.home);
     if (at >= 0 or d.post.home != 0) return at;
     const m = &park.world.get().map;
     const landing = @import("island.zig").landingCell(@intCast(m.n));
@@ -39,7 +40,7 @@ fn home(s: *const Simulation, d: *const Duty) i32 {
 }
 
 fn workplace(s: *Simulation, d: *const Duty) i32 {
-    if (d.person.kind == .vehicle) return roster.door(s, d.post.lot);
+    if (d.person.kind == .vehicle) return paths.door(s, d.post.lot);
     const employee = s.population.?.registry.get(d.person).?;
     return if (employee.visible) walk.cell(&park.world.get().map, employee) else -1;
 }
@@ -113,17 +114,11 @@ fn travel(s: *Simulation, a: *Actor, runner: *Entity) !bool {
         }
         if (runner.visible and target >= 0 and a.commute.done()) {
             const from = walk.cell(m, runner);
-            const graph = &s.visits.graph;
-            graph.search(from, .staff);
-            const length = graph.distance(target);
-            // Ask once per departure. On alighting the bus supplies the
-            // last walk. A timeout cannot immediately put us back in line.
-            if (first and (length == null or length.? > 60) and try bus.takeStaff(s, a, target)) return true;
-            if (length != null) {
-                _ = try a.commute.plan(s.allocator, graph, from, target);
-            } else if (d.post.role == .gardener) {
-                _ = try @import("staff_grounds.zig").plan(s, &a.commute, from, target);
-            }
+            const mode = try paths.plan(s, &a.commute, from, target, .commute);
+            // Ask once per departure. Prefer a real bus to a walk over
+            // open land, and consider it for paved trips over 60 cells.
+            // Alighting and timing out resume the walk with no new wait.
+            if (first and (mode != .paved or a.commute.cells.items.len >= 60) and try bus.takeStaff(s, a, target)) return true;
         }
     }
     if (!a.commute.done()) {
@@ -297,6 +292,7 @@ const Fixture = struct {
         const s = &self.s;
         const m = &park.world.get().map;
         _ = m.setCell(gap, if (blocked) 0 else park.map.PATH, 0, 0, 0, false);
+        for (0..128) |z| _ = m.setEdge(1, @intCast(z * 129 + 63), if (blocked) park.map.FENCE_BASIC else park.map.FENCE_NONE);
         s.input.graph_version += 1;
         try s.visits.graph.ensure(s.allocator, m, s.input.graph_version);
     }
@@ -355,7 +351,46 @@ test "an incoming worker resumes mid-leg and the old worker returns on a separat
     try t.expectEqualSlices(u8, expected.written(), replay.written());
 }
 
-test "a mid-walk path cut waits for repair or records a late handover at the deadline" {
+test "a dry gap permits a relief walk, a distant path detour is for commuters only" {
+    var f = try Fixture.init(.mainland, false);
+    defer f.deinit();
+    const s = &f.s;
+    const m = &park.world.get().map;
+    try f.run(1220);
+    // A handover on grass starts with a short walk to the nearest path
+    // and follows the pavement for the long leg, including bollards.
+    var path = walk.Path{};
+    defer path.deinit(s.allocator);
+    for (29..32) |z| _ = m.setCell(@intCast(z * 128 + 52), 0, 0, 0, 0, false);
+    s.input.graph_version += 1;
+    try s.visits.graph.ensure(s.allocator, m, s.input.graph_version);
+    try t.expectEqual(.paved, try paths.plan(s, &path, 31 * 128 + 52, 28 * 128 + 72, .commute));
+    try t.expectEqual(28 * 128 + 52, path.cells.items[2]);
+    for (path.cells.items[2..]) |id| try t.expect(m.isStaffCell(@mod(id, 128), @divTrunc(id, 128)));
+    _ = m.setCell(Fixture.gap, 0, 0, 0, 0, false);
+    s.input.graph_version += 1;
+    try s.visits.graph.ensure(s.allocator, m, s.input.graph_version);
+    try f.run(Fixture.due);
+    try t.expectEqual(1, s.ops.stats.changes);
+    try t.expectEqual(0, s.ops.stats.late);
+    for ([_]usize{ 3, 7 }) |detour| {
+        for (0..detour) |k| {
+            for ([_]usize{ 60, 66 }) |x| _ = m.setCell(@intCast((28 + k) * 128 + x), park.map.PATH, 0, 0, 0, false);
+        }
+        for (60..67) |x| _ = m.setCell(@intCast((28 + detour) * 128 + x), park.map.PATH, 0, 0, 0, false);
+        s.input.graph_version += 1;
+        try s.visits.graph.ensure(s.allocator, m, s.input.graph_version);
+        const from = Fixture.gap - 3;
+        const to = Fixture.gap + 3;
+        try t.expectEqual(.paved, try paths.plan(s, &path, from, to, .commute));
+        for (path.cells.items) |id| try t.expect(m.isStaffCell(@mod(id, 128), @divTrunc(id, 128)));
+        try t.expectEqual(if (detour == 3) paths.Mode.paved else .ground, try paths.plan(s, &path, from, to, .gardening));
+        // Keep the ground dry and remove only the top of this detour.
+        for (61..66) |x| _ = m.setCell(@intCast((28 + detour) * 128 + x), 0, 0, 0, 0, false);
+    }
+}
+
+test "a mid-walk fence waits for repair or records a late handover at the deadline" {
     for ([_]bool{ true, false }) |repair| {
         var f = try Fixture.init(.mainland, false);
         defer f.deinit();
