@@ -265,7 +265,7 @@ pub fn restrict(s: *const Simulation, action: @import("command.zig").Action) !vo
         // Running a loan, a campaign or a work order here would leave its
         // invoice in the authored island after the budget is reset.
         switch (action) {
-            .edit, .line, .bulldoze, .grass => return,
+            .edit, .line, .bulldoze, .grass, .sculpt => return,
             .remove => |h| {
                 if (h.kind != .dinosaur) return error.SelectAnAnimal;
                 if (st.subject != null and st.subject.?.eql(h)) return error.MissionAnimalRequired;

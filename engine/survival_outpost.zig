@@ -253,7 +253,10 @@ pub fn target(s: *const Sim) ?Interaction {
     for (st.list(), 0..) |site, i| {
         const lot = s.buildings.get(site.lot) orelse continue;
         if (site.crate) |cell| {
-            if (!site.opened and distance(s, cell) < 2.2) return .{ .act = .crate, .index = @intCast(i) };
+            // A full pack must not hide the search of the ruin behind it.
+            const bag = &s.survival.life.pack;
+            if (!site.opened and distance(s, cell) < 2.2 and (bag.room(.bandage) != 0 or bag.room(.fiber) != 0))
+                return .{ .act = .crate, .index = @intCast(i) };
         }
         if (site.searched or gap(s, lot) > 2.2) continue;
         if (site.kind == .relay) {

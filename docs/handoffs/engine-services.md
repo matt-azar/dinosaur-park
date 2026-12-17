@@ -80,6 +80,10 @@ A tour station now offers the same action as the stopped jeep. Following `Vehicl
 
 The focused `owner passenger` checks include cancelled and saved waits, demolition and relocation while occupied, the subsequent bus ride, disembarking from a paused reload and a solo safari before and after a checkpoint. The interrupted road, live guest queue, manual handback and crew encouragement checks passed alongside them.
 
+## Guard patrols
+
+The guard and cart now include loose, awake high-security herbivores and the active story giant in their rounds. The shipping reference is `Staff.threat_for`. Guest fright has a narrower animal check. Foot patrols choose distinct visible guests, recheck every second and stay within four metres. The cart checks every three seconds and can help a guard at the same scene. Both drop the assignment when the threat ends. The two focused guard checks exercise an ordinary herbivore, a loose and then sleeping brachiosaur, the giant, moving and hidden guests and a separate scene resolved by a foot officer.
+
 ## Left
 
 The combined viewer owns manual movement, controls and seating. Future appearance work can refine visual boarding and relief animations using the actual occupant links and trip records.

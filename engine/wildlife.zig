@@ -103,10 +103,11 @@ pub fn escaped(s: *const Simulation, h: Handle) bool {
     return (m.regionInfo(region) orelse return false).public;
 }
 
-pub fn threatening(s: *const Simulation, h: Handle) bool {
+/// Visitors flee loose, awake carnivores. Guards also attend other
+/// escapees, but a rampage inside an intact exhibit is not a guest scare.
+pub fn frightens(s: *const Simulation, h: Handle) bool {
     const d = living(s, h) orelse return false;
-    if (d.state == DS.DS_SLEEP) return false;
-    return d.state == DS.DS_RAMPAGE or (d.has(sp.CARNIVORE) and escaped(s, h));
+    return d.state != DS.DS_SLEEP and d.has(sp.CARNIVORE) and escaped(s, h);
 }
 
 pub fn canSpay(s: *const Simulation, h: Handle) bool {
@@ -549,7 +550,7 @@ test "wildlife office validates orders, protects handles and keeps names and ani
     try apply(&s, .{ .rename = .{ .subject = h, .name = "Hazel 🦕" } }, 2, &event);
     try t.expectError(error.InvalidAnimalName, apply(&s, .{ .rename = .{ .subject = h, .name = "bad\nname" } }, 3, &event));
     try t.expectError(error.ParkRequired, apply(&s, .{ .spay = h }, 4, &event));
-    try t.expect(!threatening(&s, h));
+    try t.expect(!frightens(&s, h));
     try t.expect(!canReturnHome(&s, h) and !returnHome(&s, h) and homeCell(&s, h) == null);
     try t.expect(sedate(&s, h));
     try t.expect(load(&s, h));
@@ -826,7 +827,7 @@ test "wildlife applies persistent pressure to the occupied fence edge" {
     plan.wild.edge = e.id();
     d.state = DS.DS_RAMPAGE;
     plan.timer = 40;
-    try t.expect(threatening(&s, h));
+    try t.expectEqual(escaped(&s, h), frightens(&s, h));
     const revision = s.input.graph_version;
     try @import("wild_fence.zig").advance(&s, h.index);
     try t.expectEqual(revision, s.input.graph_version);
@@ -1081,7 +1082,16 @@ test "survival reserve searches, saves a radio call, retries a missed pickup and
             if (site.kind == .relay) relay = where;
             if (!site.kind.searchable()) continue;
             try owner.place(&s, where.x, where.z, 0);
-            if (site.crate != null) try s.submit(.{ .survival = .use });
+            if (site.crate != null) {
+                // Pickups that no longer fit cannot block the radio.
+                const carried = s.survival.life.pack;
+                s.survival.life.pack = .{ .fiber = @import("camp_supplies.zig").fiber_max, .bandage = std.math.maxInt(u16), .wood = @import("camp_supplies.zig").wood_max };
+                s.survival.drop = .{ .x = where.x, .z = where.z, .bag = .{ .wood = 1 } };
+                try t.expect(@import("forage.zig").target(&s).outpost.act == .search);
+                s.survival.life.pack = carried;
+                s.survival.drop = null;
+                try s.submit(.{ .survival = .use });
+            }
             try s.submit(.{ .survival = .use });
             try t.expect(station.target(&s) == null);
         }

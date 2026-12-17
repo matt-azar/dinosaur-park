@@ -137,7 +137,13 @@ pub fn target(s: *const Sim) Target {
     const st = &s.survival;
     const l = &st.life;
     const bag = &l.pack;
-    if (st.drop) |d| if (park.animals.hyp(d.x - p.x, d.z - p.z) <= 2.5) return .pack;
+    // A partially recovered pack beside a fire or doorway can still
+    // contain more wood or meat than will fit. Keep the other use live.
+    const near_drop = if (st.drop) |d| park.animals.hyp(d.x - p.x, d.z - p.z) <= 2.5 else false;
+    if (near_drop) {
+        const remains = &st.drop.?.bag;
+        if ((remains.wood != 0 and bag.room(.wood) != 0) or (remains.meat() != 0 and bag.room(.raw) != 0)) return .pack;
+    }
     if (station.target(s)) |item| return .{ .outpost = item };
     if (camp.nearFire(s, 2.6)) |i| {
         if (bag.raw != 0) return .{ .cook = i };
@@ -152,6 +158,7 @@ pub fn target(s: *const Sim) Target {
     if (p.hunger > 0.05) {
         if (tree(p.x, p.z, p.yaw)) |cell| if (wildlife.forageLeft(s, cell) >= 0.199) return .{ .fruit = cell };
     }
+    if (near_drop) return .pack;
     return if (here == .sea and p.thirst > 0.25) .sea else .none;
 }
 

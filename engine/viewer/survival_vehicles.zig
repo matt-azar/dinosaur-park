@@ -11,38 +11,55 @@ const tick = @import("../clock.zig").TICK;
 fn f(x: f64) f32 {
     return @floatCast(x);
 }
-fn rescue(mesh: *geo.Mesh, st: *const station.State, models: anytype, alpha: f64) !void {
+// The integral of a linear acceleration to unit speed. Working from
+// flight time keeps the pose reproducible after a save or a missed pickup.
+fn ramp(seconds: f64, duration: f64) f64 {
+    const t = @max(0, seconds);
+    return if (t < duration) t * t / (2 * duration) else t - duration / 2;
+}
+
+fn rescue(mesh: *geo.Mesh, s: *const Sim, models: anytype, alpha: f64) !void {
+    const st = &s.survival.outpost;
     if (st.flight == .idle or st.flight == .called) return;
     const at = station.point(st.pad);
     const map = &park.world.get().map;
     const mid = map.cellCenter(@divTrunc(map.n, 2), @divTrunc(map.n, 2));
     const heading = if (std.math.hypot(mid.x - at.x, mid.z - at.z) > 1) std.math.atan2(mid.x - at.x, mid.z - at.z) else 0;
+    // Anchor both legs to the same idle rotation. The integral of the
+    // extra rotor speed is zero at touchdown and at any departure time.
+    const idle = 0.55;
+    const spool = 3 * (1 - idle);
+    const speed: f64 = 28;
+    const brake = speed / 7.0;
+    var spin = (@as(f64, @floatFromInt(s.time.tick)) + alpha) * tick * idle;
     var height: f64 = 0;
     var distance: f64 = 0;
+    var turn: f64 = 0;
     switch (st.flight) {
         .leaving => {
             const elapsed = (@as(f64, @floatFromInt(station.departure - st.timer)) + alpha) * tick;
-            height = elapsed * 8;
-            distance = @max(0, elapsed - 5) * 28;
+            spin += (1 - idle) * ramp(elapsed, spool);
+            const air = elapsed - spool;
+            height = ramp(air, 0.75) * 8;
+            distance = ramp(air - 2, brake) * speed;
+            const u = std.math.clamp(air / 3, 0, 1);
+            turn = u * u * (3 - 2 * u) * std.math.pi;
         },
         .approaching => {
-            const elapsed = (@as(f64, @floatFromInt(station.arrival - st.timer)) + alpha) * tick;
-            distance = @max(0, 600 - elapsed * 28);
-            height = @min(45, @max(0, 31 - elapsed) * 4.8);
+            const left = (@as(f64, @floatFromInt(st.timer)) - alpha) * tick;
+            const elapsed = @as(f64, station.arrival) * tick - left;
+            spin -= (1 - idle) * ramp(left, 2 * spool);
+            distance = speed * ramp(600.0 / speed + brake * 0.5 - elapsed, brake);
+            height = @min(45, ramp(left, 1) * 4.8);
         },
         else => {},
     }
     const x = at.x - @sin(heading) * distance;
     const z = at.z - @cos(heading) * distance;
-    const y = @max(at.y, map.groundY(x, z)) + height;
-    const yaw = f(heading + if (st.flight == .leaving) @as(f64, std.math.pi) else 0);
+    const y = @max(at.y + height, map.groundY(x, z) + @min(height, 6));
+    const yaw = f(heading + turn);
     const base = geo.Vec{ f(x), f(y), f(z) };
     const e = Entity{ .role = .helicopter, .x = x, .y = y, .z = z };
-    const spin: f64 = switch (st.flight) {
-        .approaching => (@as(f64, @floatFromInt(station.arrival - st.timer)) + alpha) * tick,
-        .landed => 31 + 0.55 * (@as(f64, @floatFromInt(station.stay - st.timer)) + alpha) * tick,
-        else => (@as(f64, @floatFromInt(station.departure - st.timer)) + alpha) * tick,
-    };
     if (models != null and try models.?.vehicleAt(&e, base, yaw, spin)) return;
     // Model-free builds have the same boarding point and a moving rotor.
     try mesh.ellipsoid(geo.local(base, yaw, .{ 0, 1.3, 0 }), .{ 2.1, 2.3, 4.5 }, yaw, 12, 6, 0xa34537);
@@ -56,14 +73,14 @@ fn rescue(mesh: *geo.Mesh, st: *const station.State, models: anytype, alpha: f64
     }
     const hub = geo.local(base, yaw, .{ 0, 3.1, -0.64 });
     try mesh.tube(geo.local(base, yaw, .{ 0, 2, -0.64 }), hub, 0.16, 0.11, 6, 0x353d3f);
-    const phase = f(@as(f64, @floatFromInt(st.timer)) + alpha) * 0.9;
-    for ([_]f32{ phase, phase + @as(f32, std.math.pi) / 2 }) |turn| try mesh.box(hub, .{ 8.6, 0.05, 0.16 }, turn, 0x383a37);
+    const phase = yaw + f(@mod(spin * 38, std.math.tau));
+    for ([_]f32{ phase, phase + @as(f32, std.math.pi) / 2 }) |heading_angle| try mesh.box(hub, .{ 8.6, 0.05, 0.16 }, heading_angle, 0x383a37);
 }
 
 pub fn draw(mesh: *geo.Mesh, s: *const Sim, models: anytype, alpha: f64, comptime fallback: anytype) !void {
     const st = &s.survival.outpost;
     if (st.count == 0) return;
-    try rescue(mesh, st, models, alpha);
+    try rescue(mesh, s, models, alpha);
     for (st.list()) |site| {
         const cell = site.crate orelse continue;
         const loc = s.buildings.get(site.lot).?.site;

@@ -112,6 +112,7 @@ pub const Action = union(enum) {
     animals,
     account: finance.Action,
     brush_size: i8,
+    brush_shape,
     variant: i8,
     report,
     advice,

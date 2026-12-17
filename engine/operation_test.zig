@@ -962,3 +962,75 @@ test "owner passenger starts a solo safari through the office, reloads and retur
     try t.expectApproxEqAbs(here.z, s.owner.z, 0.01);
     try ops.validate(s);
 }
+
+test "security escorts track distinct guests near a loose brachiosaur or the giant and stand down" {
+    var f = try Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    const first = try firstCouple(s);
+    const second = s.visits.parties.items[0].members[1].handle;
+    const walk = @import("staff_walk.zig");
+    const security = @import("staff_security.zig");
+    const duty = @import("staff_duties.zig");
+    const dispatch = @import("dispatch.zig");
+    const HZ = @import("clock.zig").HZ;
+    const m = &park.world.get().map;
+    const pop = &s.population.?;
+    const herd = &pop.herd;
+    const reg = &pop.registry;
+    const post = for (s.ops.actors.items) |a| {
+        if (a.duty.post.role == .guard) break a.duty.post.lot;
+    } else return error.NoGuard;
+    const one = s.ops.at(post, 0).?;
+    const two = s.ops.at(post, 1).?;
+    const cart = s.ops.at(post, 2).?;
+    for ([_]*@import("operation_records.zig").Actor{ one, two, cart }) |a| {
+        a.stop();
+        a.duty.job = .{};
+        a.duty.phase = .idle;
+        a.duty.until = 0;
+        @import("staff_roster.zig").parkAt(s, &a.duty, reg.get(a.duty.person).?);
+    }
+    const leader = reg.get(first).?;
+    const partner = reg.get(second).?;
+    const at = walk.center(m, @intCast(m.index(60, 18)));
+    const next = walk.center(m, @intCast(m.index(56, 18)));
+    leader.visible = true;
+    partner.visible = true;
+    walk.place(leader, at);
+    walk.place(partner, next);
+    s.visits.graph.search(one.duty.base, .staff);
+    try t.expect(security.ward(s, &one.duty) == null);
+    const d = herd.kernel.dinoRow(0);
+    d.x = at.x;
+    d.z = at.z;
+    try t.expect(@import("wildlife.zig").escaped(s, reg.handle(.dinosaur, 0).?));
+    // This ordinary loose herbivore does not call out a patrol.
+    try t.expect(security.ward(s, &one.duty) == null);
+    for (herd.ecology.species, 0..) |def, i| {
+        if (std.mem.eql(u8, def.id, "brachiosaurus")) herd.plans[0].wild.species = @intCast(i);
+    }
+    try t.expect(security.ward(s, &one.duty).?.subject.?.eql(first));
+    d.state = park.animals.DS.DS_SLEEP;
+    try t.expect(security.ward(s, &one.duty) == null);
+    s.story.moby = .{ .mode = .rage, .x = at.x, .z = at.z };
+    try duty.tick(s, one);
+    try duty.tick(s, two);
+    try t.expect(one.duty.job.subject.?.eql(first));
+    try t.expect(two.duty.job.subject.?.eql(second));
+    try dispatch.update(s);
+    try t.expect(cart.duty.job.subject.?.eql(first));
+    // The cart can coordinate with a walker, the two walkers split up.
+    partner.visible = false;
+    walk.place(leader, next);
+    s.time.tick += 3 * HZ;
+    try duty.tick(s, one);
+    try dispatch.tick(s, cart);
+    try t.expectEqual(walk.cell(m, leader), one.duty.job.cell);
+    try t.expectEqual(walk.cell(m, leader), cart.duty.job.cell);
+    s.story.moby.mode = .away;
+    s.time.tick += 3 * HZ;
+    try duty.tick(s, one);
+    try dispatch.tick(s, cart);
+    try t.expect(one.duty.job.task != .shield and cart.duty.job.task != .shield);
+}

@@ -148,6 +148,8 @@ const Scene = struct {
     down: u8 = 0,
     drag: f32 = 0,
     anchor: ?Selection = null,
+    stamp_delay: f32 = 0,
+    stamped: bool = false,
     rotating: bool = false,
     cursor: ?[3]f32 = null,
     orbit: Orbit,
@@ -481,7 +483,7 @@ const Scene = struct {
     fn brushSelection(self: *Scene) Selection {
         const current = self.editor.selection(&park.world.get().map, self.targets());
         if (self.anchor) |start| {
-            if (self.drag >= 5) return current.withDrag(start);
+            if (self.drag >= 5 or start.round != null) return current.withDrag(start);
         }
         return current;
     }
@@ -700,7 +702,9 @@ const Scene = struct {
         } else {
             const action = sel.action();
             const command = sel.route;
-            if (sel.brush.extra == .bulldoze) {
+            if (sel.round) |st| {
+                self.world.submit(.{ .sculpt = st }) catch |err| return self.refuse(err);
+            } else if (sel.brush.extra == .bulldoze) {
                 self.world.submit(.{ .bulldoze = .{ .x = action.x, .z = action.z, .width = action.width, .depth = action.depth } }) catch |err| return self.refuse(err);
             } else if (sel.brush.extra == .grass) {
                 self.world.submit(.{ .grass = .{ .x = action.x, .z = action.z, .width = action.width, .depth = action.depth } }) catch |err| return self.refuse(err);
@@ -1363,6 +1367,11 @@ const Scene = struct {
             .inspect => self.overviewMode(),
             .account => |action| if (self.finances) |*panel| panel.act(action),
             .brush_size => |by| self.editor.adjust(by),
+            .brush_shape => {
+                self.editor.settings.rectangular = !self.editor.settings.rectangular;
+                self.editor.feedback = .ready;
+                self.anchor = null;
+            },
             .variant => |by| self.editor.variant(by),
             .dev => |action| {
                 @import("viewer/development.zig").activate(self, action) catch |err| ui.message(@import("viewer/development.zig").reason(err));
@@ -1892,6 +1901,36 @@ const Scene = struct {
         if (!sel.draggable()) return;
         self.cursor = pos;
         self.anchor = sel;
+        self.stamp_delay = 0;
+        self.stamped = false;
+    }
+
+    /// Repeat the shipping 80 ms brush only over the landscape. A slow
+    /// frame cannot spend a backlog of steps at the newest mouse position.
+    pub fn holdBrush(self: *Scene, seconds: f32) void {
+        const start = self.anchor orelse return;
+        if (start.round == null or self.down != sdl.SDL_BUTTON_RIGHT or self.ui.menu != null or self.tools != null or !self.editor.active) return;
+        if (self.underMouse() != null or self.cursor == null) return;
+        self.stamp_delay -= seconds;
+        if (self.stamp_delay > 0) return;
+        const pick = self.brushSelection();
+        if (pick.round == null or pick.brush.tool != start.brush.tool or pick.brush.extra != start.brush.extra) {
+            self.anchor = null;
+            return;
+        }
+        self.stamp_delay = 0.08;
+        self.stamped = true;
+        // Keep a held flatten over level ground silent and free.
+        if (!self.world.isReserve() and self.world.economy != null and self.world.catalog != null) {
+            const estimate = self.ui.quote.query(self.world, pick, null, null);
+            if (estimate.reason) |err| {
+                if (err == error.InsufficientFunds) self.stamp_delay = std.math.inf(f32);
+                if (err != error.NoChange) self.refuse(err);
+                return;
+            }
+        }
+        self.applyBrush();
+        self.cursor = self.terrainPoint();
     }
 
     pub fn click(self: *Scene, button: u8) !bool {
@@ -2065,6 +2104,7 @@ const Scene = struct {
                         self.down = 0;
                         self.anchor = null;
                     }
+                    if (self.down == sdl.SDL_BUTTON_RIGHT and self.anchor != null and self.anchor.?.round != null and self.stamped) continue;
                     if (self.down == ev.button.button and (self.drag < 5 or self.anchor != null) and !try self.click(self.down)) return false;
                 },
                 sdl.SDL_EVENT_MOUSE_MOTION => {
@@ -2105,6 +2145,7 @@ const Scene = struct {
                 else => {},
             }
         }
+        if (!ui.at_title and !self.just_loaded and !ui.show_awards) self.holdBrush(seconds);
         if (self.asking() or self.naming() or self.anchor != null or ui.at_title or self.finances != null or ui.menu != null or self.just_loaded) return true;
         const dx = signed(self.held(sdl.SDLK_D) or self.held(sdl.SDLK_RIGHT), self.held(sdl.SDLK_A) or self.held(sdl.SDLK_LEFT));
         const dz = signed(self.held(sdl.SDLK_S) or self.held(sdl.SDLK_DOWN), self.held(sdl.SDLK_W) or self.held(sdl.SDLK_UP));

@@ -16,6 +16,7 @@ pub const Action = union(enum) {
     line: edit.Line,
     bulldoze: edit.Bulldoze,
     grass: @import("edit_turf.zig").Brush,
+    sculpt: @import("edit_sculpt.zig").Stroke,
     remove: entities.Handle,
     sell: entities.Handle,
     marker: i64,
@@ -75,6 +76,7 @@ pub const Action = union(enum) {
             },
             .borrow, .repay => |amount| if (amount == 0) return error.InvalidLoanAmount,
             .feeder => |req| if (req.id == 0) return error.NoSuchBuilding,
+            .sculpt => |s| try s.validate(),
             .line, .bulldoze, .grass, .staff, .dispatch, .contract, .marker, .read_notices, .open => {},
         }
     }
@@ -151,7 +153,7 @@ pub fn apply(s: *Simulation, record: Queue.Record) !void {
             else => return error.ParkRequired,
         },
         .story => |q| if (q != .read) return error.ParkRequired,
-        .bulldoze, .grass, .demolish, .relocate, .read_notices, .feeder, .scenario, .owner, .survival, .wildlife, .marker => {},
+        .bulldoze, .grass, .sculpt, .demolish, .relocate, .read_notices, .feeder, .scenario, .owner, .survival, .wildlife, .marker => {},
         else => return error.ParkRequired,
     };
     const payment = if (s.isReserve()) null else try quote(s, action);
@@ -172,8 +174,9 @@ pub fn apply(s: *Simulation, record: Queue.Record) !void {
             event.value = e.id;
             event.detail = if (req.on) "on" else "off";
         },
-        .edit, .line, .bulldoze, .grass => {
+        .edit, .line, .bulldoze, .grass, .sculpt => {
             landscape = switch (action) {
+                .sculpt => |req| .{ .construction = try req.apply(s, true) },
                 .line => |req| try edit.line(s, req),
                 .grass => |req| .{ .construction = try req.lay(s) },
                 .edit => |batch| try edit.purchase(s, batch),

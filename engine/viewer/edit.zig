@@ -6,6 +6,7 @@ const geo = @import("mesh.zig");
 const Orbit = @import("camera.zig").Orbit;
 const Action = @import("../edit.zig").Action;
 const Route = @import("../edit.zig").Line;
+const sculpt = @import("../edit_sculpt.zig");
 const Map = park.map.Map;
 
 pub const Extra = enum { regular, pond, grass, bulldoze };
@@ -15,6 +16,10 @@ const Brush = struct {
     title: []const u8,
     edge: bool = false,
     width: u16 = 1,
+
+    pub fn grading(b: Brush) bool {
+        return b.tool == .raise or b.tool == .lower or b.tool == .level;
+    }
 
     pub fn bridge(b: Brush) bool {
         return switch (b.tool) {
@@ -74,6 +79,8 @@ pub const Feedback = union(enum) { ready, applied, rejected: []const u8 };
 const Settings = struct {
     width: u8 = 1,
     area: u8 = 1,
+    rectangular: bool = false,
+    radius: u8 = 2,
     length: u8 = 1,
     leaves: u8 = 2,
     span: u8 = 1,
@@ -101,6 +108,7 @@ pub const Selection = struct {
     level: f64 = 0,
     drag: ?Action = null,
     route: ?Route = null,
+    round: ?sculpt.Stroke = null,
 
     // The closest parallel edge may be the outside of the last cell.
     // Keep x,z on the cell for the building cursor and the drag endpoints.
@@ -173,6 +181,12 @@ pub const Selection = struct {
     /// of the first leg fits a single rectangular edit.
     pub fn withDrag(self: Selection, anchor: Selection) Selection {
         if (!self.draggable() or self.brush.tool != anchor.brush.tool or self.brush.extra != anchor.brush.extra) return self;
+        if (self.round != null and anchor.round != null) {
+            var moved = self;
+            moved.round.?.target = anchor.round.?.target;
+            moved.feedback = .ready;
+            return moved;
+        }
         const dx = @max(self.x, anchor.x) - @min(self.x, anchor.x);
         const dz = @max(self.z, anchor.z) - @min(self.z, anchor.z);
         if (dx == 0 and dz == 0) return anchor;
@@ -234,6 +248,20 @@ pub const Selection = struct {
             .applied => 0x3f7f6d,
             .rejected => 0xa8432f,
         };
+        if (self.round) |st| {
+            const cell = map.cellSize();
+            const edge = @as(f64, @floatFromInt(map.n)) * cell;
+            var last: geo.Vec = undefined;
+            for (0..65) |i| {
+                const angle: f64 = @as(f64, @floatFromInt(i)) * (2.0 * std.math.pi / 64.0);
+                const x = std.math.clamp((st.x + @cos(angle) * st.radius()) * cell, 0, edge);
+                const z = std.math.clamp((st.z + @sin(angle) * st.radius()) * cell, 0, edge);
+                const at: geo.Vec = .{ @floatCast(x), @floatCast(@max(map.heightAt(x, z), map.water_level) + 0.11), @floatCast(z) };
+                if (i != 0 and !std.meta.eql(at, last)) try mesh.tube(last, at, 0.055, 0.055, 5, color);
+                last = at;
+            }
+            return;
+        }
         if (a.tool == .remove_bridge and map.bridge[map.index(a.x, a.z)] != 0) {
             return deckOutline(mesh, map, a.x, a.z, color);
         }
@@ -328,7 +356,7 @@ pub const Editor = struct {
         const b = brushes[self.index];
         const s = &self.settings;
         switch (b.sizing()) {
-            .area => adjustStep(&s.area, by, 1, 16),
+            .area => if (b.grading() and !s.rectangular) adjustStep(&s.radius, by, 0, sculpt.max_size) else adjustStep(&s.area, by, 1, 16),
             .width => adjustStep(&s.width, by, 1, 4),
             .length => switch (b.tool) {
                 .open_gate, .close_gate, .ungate => adjustStep(&s.leaves, by, 1, 4),
@@ -357,7 +385,22 @@ pub const Editor = struct {
         const cell = map.cellOf(target[0], target[2]);
         const x: u16 = @intCast(std.math.clamp(cell.x, 0, map.n - 1));
         const z: u16 = @intCast(std.math.clamp(cell.z, 0, map.n - 1));
+        const b = brushes[self.index];
+        const n: f64 = @floatFromInt(map.n);
+        const cx = std.math.clamp(@as(f64, target[0]) / map.cellSize(), 0, n);
+        const cz = std.math.clamp(@as(f64, target[2]) / map.cellSize(), 0, n);
         return .{
+            .round = if (b.grading() and !self.settings.rectangular) .{
+                .mode = switch (b.tool) {
+                    .raise => .raise,
+                    .lower => .lower,
+                    else => if (b.extra == .pond) .pond else .level,
+                },
+                .size = self.settings.radius,
+                .x = cx,
+                .z = cz,
+                .target = if (b.tool == .level and b.extra != .pond) map.cornerHeight(@intFromFloat(@round(cx)), @intFromFloat(@round(cz))) else 0,
+            } else null,
             .x = x,
             .z = z,
             .settings = self.settings,
@@ -521,6 +564,12 @@ test "every landscape action is reachable and drags use the press, width and map
             seen.insert(b.tool);
         }
         var editor = Editor{ .index = index };
+        if (b.grading()) {
+            const round = editor.selection(&map, .{ 12.5, 0, 30.25 }).round.?;
+            try t.expectEqual(6.25, round.x);
+            try t.expectEqual(if (b.extra == .pond) @as(f64, 3) else 2.5, round.radius());
+            editor.settings.rectangular = true;
+        }
         editor.adjust(100);
         editor.variant(-1);
         const near: geo.Vec = .{ 3, 0, 13 };

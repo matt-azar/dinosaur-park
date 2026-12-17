@@ -127,7 +127,8 @@ fn landCost(data: *const Data, i: usize, sel: edit.Selection) u64 {
         .fence => s.cost_fence,
         .high_fence => 3 * @as(u64, s.cost_fence),
         .rock => 20 * (@as(u64, sel.settings.size) + 1),
-        .raise, .smooth, .lower, .level => s.cost_terrain,
+        .raise, .lower, .level => if (sel.settings.rectangular) s.cost_terrain else @import("../edit_sculpt.zig").cost(s.cost_terrain, sel.settings.radius),
+        .smooth => s.cost_terrain,
         else => 0,
     };
 }
@@ -136,6 +137,7 @@ fn landRate(data: ?*const Data, i: usize, sel: edit.Selection, buf: []u8) !Text 
     const d = data orelse return "Unpriced landscape edit";
     const rate = landCost(d, i, sel);
     const b = brushes[i];
+    if (b.grading() and !sel.settings.rectangular) return print(buf, "${d} per brush step", .{rate});
     if (b.extra == .grass) return print(buf, "${d} per worn patch", .{rate});
     switch (b.tool) {
         .gate => return "$400   •   High fence $1200",
@@ -256,6 +258,7 @@ fn message(info: anytype, buf: []u8) !Text {
         .demolish => "Confirm removal of the marked building.",
         .build => if (p.door != null) "Now place the viewing dome." else "Right-click to build. The arrow marks the front.",
     };
+    if (sel.round) |st| return if (st.mode == .level) try print(buf, "Hold to flatten to {d:.2} m. Wheel changes size.", .{st.target}) else "Hold right button to paint. Wheel changes size.";
     if (sel.route) |r| {
         const length = @max(r.x, r.to_x) - @min(r.x, r.to_x) + @max(r.z, r.to_z) - @min(r.z, r.to_z) + 1;
         return print(buf, "{s}   •   {d} long, {d} wide", .{ if (r.x != r.to_x and r.z != r.to_z) @as(Text, "Corner") else "Straight", length, r.width });
@@ -288,6 +291,13 @@ fn controls(c: anytype, x: f32, y: f32, sel: edit.Selection) !void {
     const width: f32 = if (rotate) 120 else 148;
     if (rotate) try c.button(x + 258, y, 64, 32, if (sel.vertical) "Axis Z" else "Axis X", .rotate, false);
     var buf: [48]u8 = undefined;
+    if (b.grading()) {
+        try c.button(x + width + 9, y, 107, 32, if (sel.round == null) "Rectangle" else "Round", .brush_shape, sel.round != null);
+        if (sel.round) |st| {
+            try stepper(c, x, y, width, try print(&buf, "Radius {d:.2}", .{st.radius()}), false);
+            return;
+        }
+    }
     const size: ?Text = switch (b.sizing()) {
         .fixed => null,
         .width => try print(&buf, "Width {d}", .{sel.settings.width}),
@@ -304,8 +314,9 @@ fn controls(c: anytype, x: f32, y: f32, sel: edit.Selection) !void {
         .bridge_foot => try print(&buf, "Width {d}", .{sel.settings.lanes}),
         else => null,
     };
-    if (secondary) |label| try stepper(c, x + width + 9, y, width, label, true);
-    if (b.tool == .level) try c.centered(x + width + 9, y + 10, width, try print(&buf, "Level {d:.2} m", .{a.amount}), 12, teal);
+    if (secondary) |label| {
+        if (!b.grading()) try stepper(c, x + width + 9, y, width, label, true);
+    }
 }
 
 pub const Group = enum { inspect, terrain, paths, roads, amenities, attractions, operations, staff, bulldoze, hatch };

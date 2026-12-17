@@ -12,6 +12,7 @@ const Job = records.Assignment;
 const Duty = records.Duty;
 const Entity = entities.Entity;
 const grounds = @import("staff_grounds.zig");
+const security = @import("staff_security.zig");
 const HZ = @import("clock.zig").HZ;
 
 fn inRange(a: i32, b: i32, radius: i64) bool {
@@ -206,7 +207,8 @@ fn arrived(s: *Simulation, a: *Actor, e: *Entity) !void {
             d.until = now + 6 * HZ;
         },
         .shield => {
-            d.until = now + 2 * HZ;
+            if (!security.close(s, d, d.job, 4)) return reset(a, e, now + 1);
+            d.until = now + HZ;
             s.ops.stats.guards += 1;
             report(s, d);
         },
@@ -252,13 +254,21 @@ fn choose(s: *Simulation, a: *Actor, e: *Entity) !void {
     d.blocked_since = 0;
     var next: ?Job = switch (d.post.role) {
         .cleaner => if (s.visits.litter.items.len != 0) sweep(s) else null,
-        .guard => @import("staff_security.zig").ward(s, d) orelse if (s.ops.orders.items.len != 0) assist(s, d) else null,
+        .guard => security.ward(s, d) orelse if (s.ops.orders.items.len != 0) assist(s, d) else null,
         else => null,
     };
+    if (next == null and d.job.task == .shield) return reset(a, e, now);
     if (next == null and !idle) return;
     if (next == null) next = rounds(s, d);
     if (next == null and at == d.base) return;
     const job = next orelse Job{ .cell = d.base };
+    if (job.task == .shield and security.close(s, d, job, 4)) {
+        const already = d.phase == .working and d.job.task == .shield and d.job.subject.?.eql(job.subject.?);
+        d.job = job;
+        e.target = job.subject;
+        if (!already) try arrived(s, a, e);
+        return;
+    }
     try a.path.set(s.allocator, graph.path(job.cell) orelse return error.InvalidStaffPath);
     d.job = job;
     d.phase = if (next == null) .returning else .outbound;
@@ -283,6 +293,9 @@ pub fn tick(s: *Simulation, a: *Actor) !void {
     if (d.job.task == .assist) {
         if (!activeCase(s, d.job)) reset(a, e, now) else if (d.phase == .working) return;
     }
+    // Visitors can run as the patrol approaches. Follow the current
+    // threat and re-evaluate which guest most needs help once a second.
+    if (d.job.task == .shield and now >= d.until) try choose(s, a, e);
     if (d.phase == .working) {
         if (now >= d.until) try finish(s, a, e);
         return;

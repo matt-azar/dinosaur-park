@@ -50,16 +50,29 @@ pub fn apply(grid: *Grid, tool: Tool, x: usize, z: usize, width: usize, depth: u
             if (value == grid.heights[i]) continue;
             if ((vx == 0 or vz == 0 or vx == n or vz == n) and old < sea and value >= sea)
                 return error.IslandBorder;
-            // Every adjacent cell owns this corner, just as in ParkMap.is_vertex_locked.
-            for (vz -| 1..@min(vz + 1, n)) |cz| {
-                for (vx -| 1..@min(vx + 1, n)) |cx| {
-                    const cell = cz * n + cx;
-                    if (grid.built[cell] != 0 or grid.bridge[cell] != 0) return error.TerrainLocked;
-                }
-            }
+            if (locked(grid, vx, vz)) return error.TerrainLocked;
         }
     }
+    try install(grid, brush, x, z, width, depth);
+}
 
+/// Every adjacent cell owns this corner, as in ParkMap.is_vertex_locked.
+pub fn locked(grid: *const Grid, vx: usize, vz: usize) bool {
+    const n: usize = grid.h.n;
+    for (vz -| 1..@min(vz + 1, n)) |cz| {
+        for (vx -| 1..@min(vx + 1, n)) |cx| {
+            const cell = cz * n + cx;
+            if (grid.built[cell] != 0 or grid.bridge[cell] != 0) return true;
+        }
+    }
+    return false;
+}
+
+/// Both tools update the same water mask and protect the same infrastructure.
+pub fn install(grid: *Grid, brush: []f32, x: usize, z: usize, width: usize, depth: usize) !void {
+    const n: usize = grid.h.n;
+    const sea = grid.h.level;
+    const stride = n + 1;
     // Temporarily install the new corners to use Grid.height's exact water
     // test. Keep the old corners in brush until every flooded cell is safe.
     swapBrush(grid, brush, x, z, width, depth);

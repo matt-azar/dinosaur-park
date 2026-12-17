@@ -199,7 +199,7 @@ pub fn notice(s: *Simulation, p: *Party) bool {
         if (item.flags & sp.WILD != 0 and d2 <= 16 * 16) wild += 1;
         if (item.kind() != sp.DINO) continue;
         const h = pop.registry.handle(.dinosaur, item.row()) orelse continue;
-        if (@import("wildlife.zig").threatening(s, h)) danger = true;
+        if (@import("wildlife.zig").frightens(s, h)) danger = true;
     }
     var dirt: f64 = 0;
     for (s.visits.litter.items) |item| {

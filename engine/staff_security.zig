@@ -89,31 +89,63 @@ pub fn responder(s: *const Simulation, lot: u32) ?*Actor {
     return null;
 }
 
+const rec = @import("operation_records.zig");
+const walk = @import("staff_walk.zig");
+const Point = struct { x: f64, z: f64 };
+
+// Staff.threat_for is broader than a guest's personal fright check.
+// A loose high-security herbivore also needs an escort. The giant has
+// no herd slot and counts only during its active story appearance.
+fn hazard(s: *const Simulation, post: park.map.Point) ?Point {
+    const pop = &s.population.?;
+    const herd = &pop.herd;
+    const range = 70 * park.world.get().map.cellSize() + 60;
+    var best = range * range;
+    var chosen: ?Point = null;
+    for (herd.kernel.d_live, 0..) |live, i| {
+        if (live == 0) continue;
+        const d = herd.kernel.dinoRow(i);
+        if (d.state == park.animals.DS.DS_SLEEP) continue;
+        const species = herd.plans[i].wild.species;
+        if (!d.has(park.spatial.CARNIVORE) and
+            (species >= herd.ecology.species.len or herd.ecology.species[species].security == 0)) continue;
+        const dx = d.x - post.x;
+        const dz = d.z - post.z;
+        const gap = dx * dx + dz * dz;
+        if (gap >= best) continue;
+        const h = pop.registry.handle(.dinosaur, i) orelse continue;
+        if (!@import("wildlife.zig").escaped(s, h)) continue;
+        best = gap;
+        chosen = .{ .x = d.x, .z = d.z };
+    }
+    const giant = &s.story.moby;
+    if (giant.scares(giant.x, giant.z)) {
+        const dx = giant.x - post.x;
+        const dz = giant.z - post.z;
+        if (dx * dx + dz * dz < best) return .{ .x = giant.x, .z = giant.z };
+    }
+    return chosen;
+}
+
+pub fn close(s: *const Simulation, d: *const rec.Duty, job: rec.Assignment, radius: f64) bool {
+    const reg = &s.population.?.registry;
+    const a = reg.read(d.person) orelse return false;
+    const b = reg.read(job.subject orelse return false) orelse return false;
+    if (!b.visible or b.vehicle != null) return false;
+    const dx = a.x - b.x;
+    const dz = a.z - b.z;
+    return dx * dx + dz * dz <= radius * radius;
+}
+
 // Guard._nearest_guest and SecurityCart._work. Send the patrol to guests
 // at risk. Keep the actual animal reservation available to the rangers.
-pub fn ward(s: *Simulation, d: *const @import("operation_records.zig").Duty) ?@import("operation_records.zig").Assignment {
+pub fn ward(s: *Simulation, d: *const rec.Duty) ?rec.Assignment {
     if (d.base < 0 or s.visits.parties.items.len == 0) return null;
-    const walk = @import("staff_walk.zig");
     const m = &park.world.get().map;
     const post = walk.center(m, d.base);
     const reg = &s.population.?.registry;
-    const range = 70 * m.cellSize() + 60;
-    var nearest_threat: f64 = range * range;
-    var hazard: ?*@import("entities.zig").Entity = null;
-    for (s.population.?.herd.kernel.d_live, 0..) |live, i| {
-        if (live == 0) continue;
-        const h = reg.handle(.dinosaur, i) orelse continue;
-        if (!@import("wildlife.zig").threatening(s, h)) continue;
-        const animal = reg.get(h).?;
-        const dx = animal.x - post.x;
-        const dz = animal.z - post.z;
-        const distance = dx * dx + dz * dz;
-        if (distance >= nearest_threat) continue;
-        nearest_threat = distance;
-        hazard = animal;
-    }
-    const threat = hazard orelse return null;
-    var best: ?@import("operation_records.zig").Assignment = null;
+    const threat = hazard(s, post) orelse return null;
+    var best: ?rec.Assignment = null;
     var nearest_guest: f64 = 60 * 60;
     for (s.visits.parties.items) |*p| {
         guests: for (p.people()) |member| {
@@ -131,8 +163,9 @@ pub fn ward(s: *Simulation, d: *const @import("operation_records.zig").Duty) ?@i
                 const z = guest.z - post.z;
                 if (x * x + z * z > r * r or s.visits.graph.distance(cell) == null) continue;
                 for (s.ops.actors.items) |*other| {
+                    if (other.duty.post.role != .guard or other.duty.person.eql(d.person)) continue;
                     const job = other.duty.job;
-                    if (job.task == .shield and job.subject != null and job.subject.?.eql(member.handle)) continue :guests;
+                    if ((job.task == .shield or job.task == .assist) and job.subject != null and job.subject.?.eql(member.handle)) continue :guests;
                 }
             }
             nearest_guest = distance;

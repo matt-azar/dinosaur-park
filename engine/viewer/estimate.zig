@@ -19,6 +19,7 @@ const Key = struct {
     action: edit.Action,
     extra: Extra,
     route: ?edit.Line,
+    round: ?@import("../edit_sculpt.zig").Stroke = null,
     mode: ?builds.Mode = null,
     id: u32 = 0,
     lot: u16 = 0,
@@ -46,7 +47,7 @@ pub const Cache = struct {
     last: Estimate = .{},
 
     pub fn query(self: *Cache, s: *Sim, sel: Selection, tools: ?*const builds.Tools, p: ?builds.Preview) Estimate {
-        var k = Key{ .version = s.input.graph_version, .period = s.time.tick / 15, .action = sel.action(), .extra = sel.brush.extra, .route = sel.route };
+        var k = Key{ .version = s.input.graph_version, .period = s.time.tick / 15, .action = sel.action(), .extra = sel.brush.extra, .route = sel.route, .round = if (p == null) sel.round else null };
         if (p) |b| {
             k.mode = b.mode;
             k.id = b.id;
@@ -87,6 +88,7 @@ fn estimate(s: *Sim, k: Key) !Estimate {
         }
         return .{ .cost = k.cost, .refund = mode == .demolish };
     }
+    if (k.round) |st| return .{ .cost = try st.apply(s, false) };
     const a = k.action;
     switch (k.extra) {
         .bulldoze => return .{},

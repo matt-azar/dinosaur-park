@@ -349,7 +349,7 @@ fn arrive(s: *Simulation, a: *Actor) !void {
     if (d.job.task == .shield) {
         d.phase = .working;
         d.until = s.time.tick + 3 * HZ;
-        s.ops.stats.guards += 1;
+        if (security.close(s, d, d.job, 6)) s.ops.stats.guards += 1;
         return;
     }
     if (d.job.order == 0) return idle(s, a);
@@ -387,6 +387,30 @@ fn arrive(s: *Simulation, a: *Actor) !void {
     o.helped = true;
 }
 
+// The officer follows the closest exposed visitor, rechecking their
+// position every three seconds as in SecurityCart._work.
+fn protect(s: *Simulation, a: *Actor) !bool {
+    const d = &a.duty;
+    const job = security.ward(s, d) orelse return false;
+    const e = s.population.?.registry.get(d.person).?;
+    const yaw = d.motor.yaw;
+    if (security.close(s, d, job, 6)) {
+        if (d.phase != .working or !d.job.subject.?.eql(job.subject.?)) s.ops.stats.guards += 1;
+        a.stop();
+        walk.halt(e);
+        d.motor.yaw = yaw;
+        d.phase = .working;
+    } else if (d.phase != .outbound or d.job.cell != job.cell) {
+        if (!try path(s, a, job.cell)) return false;
+        d.motor.yaw = yaw;
+        d.phase = .outbound;
+    }
+    d.job = job;
+    d.until = s.time.tick + 3 * HZ;
+    e.target = job.subject;
+    return true;
+}
+
 pub fn tick(s: *Simulation, a: *Actor) !void {
     const d = &a.duty;
     if (d.post.role == .helicopter) {
@@ -410,11 +434,11 @@ pub fn tick(s: *Simulation, a: *Actor) !void {
         }
         return;
     }
+    if (d.job.task == .shield and s.time.tick >= d.until and !try protect(s, a)) return returnHome(s, a);
     switch (d.phase) {
         .idle => return,
         .working => {
             if (s.time.tick < d.until) return;
-            if (d.job.task == .shield) return returnHome(s, a);
             if (d.job.task == .medical) return transportPatient(s, a);
             if (d.job.task == .rescue) return retrieve(s, a);
             if (d.job.task == .settle) return conclude(s, d.job.order, try ranger.settle(s, a));
@@ -552,12 +576,7 @@ fn rangers(s: *Simulation) !void {
         if (manual.active(s, d.person) or (d.post.role == .helicopter and manual.aboard(s, d.person))) continue;
         if (d.phase != .idle or d.base < 0 or d.until > s.time.tick or shifts.reliefDue(s, a)) continue;
         if (d.post.role == .security) {
-            const job = security.ward(s, d) orelse continue;
-            if (try path(s, a, job.cell)) {
-                d.job = job;
-                d.phase = .outbound;
-                s.population.?.registry.get(d.person).?.target = job.subject;
-            }
+            _ = try protect(s, a);
             continue;
         }
         if (d.post.role != .ranger and d.post.role != .helicopter) continue;

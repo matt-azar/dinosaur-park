@@ -120,6 +120,7 @@ pub fn run(s: anytype, init: std.process.Init, opts: anytype) !void {
     try s.screen(shot, "needs");
     try press(s, .close);
     try choose(s, palette.findTool(.level));
+    try press(s, .brush_shape);
     const land = park.world.get().map.cellHeight(64, 10);
     print("Landing grade {d:.2}\n", .{land});
     for ([_]Cell{ .{ 44, 5 }, .{ 83, 5 }, .{ 44, 53 }, .{ 83, 53 } }) |corner| try stroke(s, .{ 64, 10 }, corner);
@@ -227,6 +228,24 @@ pub fn run(s: anytype, init: std.process.Init, opts: anytype) !void {
     print("PASS player-built park, tick {d}, {d} guests, cash {d}, dig dispatched, identical Continue\n", .{ s.world.time.tick, s.world.visits.count(), s.world.economy.?.cash });
     try secondSpecies(s, shot);
     if (opts.save) |path| try s.world.saveTo(init.gpa, init.io, path);
+    try choose(s, palette.findTool(.raise));
+    if (s.editor.settings.rectangular) try press(s, .brush_shape);
+    try aim(s, .{ 81, 48 });
+    s.down = sdl.SDL_BUTTON_RIGHT;
+    s.beginStroke();
+    defer {
+        s.down = 0;
+        s.anchor = null;
+    }
+    try s.draw(true);
+    try s.screen(shot, "round");
+    const cash = s.world.economy.?.cash;
+    const step = s.world.catalog.?.data().settings.cost_terrain;
+    s.holdBrush(0.01);
+    s.holdBrush(0.04);
+    if (cash - s.world.economy.?.cash != step) return error.TerrainRate;
+    s.holdBrush(0.041);
+    if (cash - s.world.economy.?.cash != 2 * step) return error.TerrainRepeat;
 }
 
 // Follow the blocker from Dinosaurs back through Paleontology. This starts
