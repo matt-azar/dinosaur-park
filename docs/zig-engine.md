@@ -2,7 +2,7 @@
 
 [Build, capture, run and view a park](../engine/README.md). The headless executable can start an island from a seed, load a real demo or showcase, advance time, choose routes for guests and animals, query the ground and save the resulting world. The optional SDL3 viewer uses that same state. Godot still runs the shipping game.
 
-See the [standalone roadmap](standalone-roadmap.md) for the next playable milestone, the remaining Godot dependencies, player migration and the requirements for a standalone release.
+See the [standalone roadmap](standalone-roadmap.md) for the first four playable milestones, remaining content dependencies, save recovery and release requirements. The [feature inventory](engine-parity.md) links each system to its checks and limitations.
 
 ## Geonomos: the core apart from the game
 
@@ -29,6 +29,8 @@ For example, replaying both park checks after the model change showed that rende
 ## Launch into a park
 
 Run `engine/view.sh` for the [standalone title](handoffs/engine-title.md). A single window retains its art and device between visits. The title has a live animal exhibit and no simulation. The island picker samples the real terrain generator on one worker, discards superseded previews and passes the exact unsigned seed and size into creation. Once a park is chosen, the session owns the checkpoint storage and the simulation. Returning to the title releases that session, stops its workers and clears resident poses and scenery. Continue and Load share the player slot store.
+
+A normal park uses the research locks and opens with the adviser welcome. Sandbox is an explicit choice. A reserve starts paused for a choice of stocking. Select exercises and missions at the title. The [challenge controller](../engine/scenario.zig) owns the rules, briefing, clocks and results. Missions do not write in-progress park slots. The separate [profile](handoffs/engine-achievements.md) keeps achievements and fastest official times.
 
 ## Start from a seed
 
@@ -83,9 +85,9 @@ The [registry](../engine/entities.zig) uses kind, slot and generation. Guest and
 
 ## Boundaries
 
-- Generated parks have guest decisions, room bookings and payments. Captures lack the building and visit data to recover a full itinerary. Staff and vehicle positions and links persist in captures. Generated parks run staffed safari routes. Balloon flights use a timer. Captured vehicles retain their exported state without the dispatch and route records of a generated park.
-- Autonomous animals implement common land behavior. Prey searches are local to 240 meters. Pigs flee. Fishing, sustained flight, breeding and attacks on living dinosaurs or visitors are outside this slice. The initial export starts fresh private turns and livestock waypoints and uses the game's pasture reporting threshold. A Zig checkpoint retains the detailed state from then on.
-- The viewer uses the park's models when a model pack is available. Ground and water use the map mesh. Captures lack flight paths and many individual gestures. Aircraft stay at their docks and parked vehicle headings are approximate. Software Vulkan tests exercise the graphics path. For real hardware use the [live benchmark](../engine/README.md#measure-live-frame-rates) and compare against the [dellpc baseline](handoffs/engine-benchmark.md).
+- Generated parks run decisions, room bookings, paid service, dispatch, repairs, safari routes, bus trips and balloon flights. A historic capture can preserve positions and links without the booking, work and route records needed to reconstruct a whole visit. Use a generated park for gameplay checks.
+- [Wildlife](handoffs/engine-wildlife.md) shares movement, senses and growth between parks, [reserves](handoffs/engine-reserve.md) and playable animals. The standalone records also keep family, breeding, fishing, flight, injury, escape and hunting state. For aimed contact, the simulation owns the relevant animal poses and both executables use the prepared triangle data.
+- With the model pack, the viewer draws the island, vehicles, residents, equipment and furnished rooms. The diagnostic path without models is useful for geometry checks. Full graphics comparisons need the model pack and [live benchmark](../engine/README.md#measure-live-frame-rates). The [rendering handoff](handoffs/engine-rendering.md) records hardware results and remaining qualification.
 
 ## Running the engine regression tests
 
@@ -187,11 +189,13 @@ The optional [BLD1 section](../engine/building_records.zig) follows CAT1. It sto
 
 The standalone [research simulation](../engine/research.zig) uses the embedded catalog, [exported constants](../engine/data/rules.zig) and the tick order in [the shipping implementation](../scripts/research.gd). It resolves returning digs in reverse dispatch order, then eggs, the second and first projects, the study and finally lab work. The lab prioritizes the closest genome milestone. Field Camp adds capacity. A missing workshop pauses the second project until a slot opens or the workshop returns.
 
-New command-line parks start with Edmontosaurus and Ashfall. The optional `RSR1` section after `OPS1` stores the dedicated PCG state, active jobs, lab fraction, fossil counts, genomes and completed work. Indices refer to this park's saved catalog. The stream reproduces the shipping research draws independently of the native simulation RNG. Totals with research payments or surplus fossil revenue carry a `SCIENCE1` prefix inside `FIN1`. Neither affects operating profit. A file without `RSR1` retains unrestricted construction and incubation. See the [replay](../engine/README.md#research-and-release-a-dinosaur).
+Normal parks in both programs start with Edmontosaurus and Ashfall. Paleontology shares the lab and study requirements with the hatchery. Engineering lists development dependencies separately. A player can open the relevant genome from a locked egg. The optional `RSR1` section after `OPS1` stores the dedicated PCG state, active jobs, lab fraction, fossil counts, genomes and completed work. Indices refer to this park's saved catalog. The stream reproduces the shipping research draws independently of the native simulation RNG. Totals with research payments or surplus fossil revenue carry a `SCIENCE1` prefix inside `FIN1`. Neither affects operating profit. A file without `RSR1` retains unrestricted construction and incubation. See the [replay](../engine/README.md#research-and-release-a-dinosaur).
 
 ### A connected park
 
 [Park objectives](../engine/progress.zig) follow the shipping conditions and read rewards from the embedded catalog. Each completion is recorded once in PRG1, independently of current animal count or rating. Rewards and theft affect cash outside operating profit. Inspect with `park goals FILE`. Use the [normal park](../engine/README.md#open-a-normal-paying-park) to follow a single treasury through paid opening, research, services and a restart.
+
+[The year](../engine/year.sh) continues on the same island. It compares campaign and organic demand, borrows, closes and reopens, breaks and reconnects a road, then resumes after a strike. It compares event streams, saved bytes and the ledger. The [management handoff](handoffs/engine-management.md) includes the observed results and a separate playthrough starting at the title.
 
 ## Park finances
 
@@ -201,7 +205,7 @@ At day close, completed facilities and living animals incur upkeep. [Payroll](..
 
 Sandbox grants use the three amounts in [Menu.grant](../scripts/ui/menu.gd). The staffed example uses grants to cover its extra facilities. Historic borrowing and player balances remain intact. An optional GRANTS01 prefix on each affected group of totals separates grants from revenue and debt. Its high byte cannot occur in a valid ticket total.
 
-The optional FIN1 section follows the catalog and any building records. It holds cash, principal, day counters, peak guests, current and lifetime category totals, the last 60 daily statements and modified prices. The loader recomputes cash and principal, reconciles history backwards and checks dates against the world clock. A generated island saved before FIN1 starts its books on the day it loads, with the catalog grant. No past transactions are inferred from its layout. Captured parks have no standalone accounts.
+The public star history averages the rated part of each day. The AVG1 record preserves the running sum and number of rated ticks through a restart. The optional FIN1 section follows the catalog and any building records. It holds cash, principal, day counters, peak guests, current and lifetime category totals, the last 60 daily statements and modified prices. The loader recomputes cash and principal, reconciles history backwards and checks dates against the world clock. A generated island saved before FIN1 starts its books on the day it loads, with the catalog grant. No past transactions are inferred from its layout. Captured parks have no standalone accounts.
 
 ## Guest decisions
 
@@ -217,7 +221,7 @@ The VIS1 section follows FIN1. It stores admission credit, arrival order, IDs wi
 
 [Operations](../engine/operations.zig) runs before the guest movement kernel. In a generated park, [posts](../engine/staff_posts.zig) belong to completed buildings. Each rotating position has a wage and one bed shared by two shifts. A [replacement](../engine/staff_shifts.zig) walks or takes a bus from a lodge, a spare resort room or the entrance. The active worker continues the same job during the change. After two game minutes of delay a late handover keeps the post staffed. [Walking staff](../engine/staff_duties.zig) patrol, clear litter, tend grounds, help with incidents or survey guests.
 
-[Dispatch](../engine/dispatch.zig) matches open requests with available crews. The park checks for sick animals and security incidents on the simulation clock. It does not yet generate random illness. A medical cart takes the family together. A guard can help a patient while the cart travels. A service truck [plans around its full body](../engine/vehicle_route.zig), checking each heading, gate and final approach. Paths have a limit of 4,096 search expansions per attempt. The [driver](../engine/vehicle_motion.zig) steers and brakes, yielding to traffic. A blocked trip can be retried until the deadline. The dispatch commands and pay rates are in the [operator guide](../engine/README.md#run-staff-and-vehicles).
+[Dispatch](../engine/dispatch.zig) matches open requests with available crews. The park checks for sick animals and security incidents on the simulation clock. The wildlife controller rolls for illness using season and storm conditions. A medical cart takes the family together. A guard can help a patient while the cart travels. A service truck [plans around its full body](../engine/vehicle_route.zig), checking each heading, gate and final approach. Paths have a limit of 4,096 search expansions per attempt. The [driver](../engine/vehicle_motion.zig) steers and brakes, yielding to traffic. A blocked trip can be retried until the deadline. The dispatch commands and pay rates are in the [operator guide](../engine/README.md#run-staff-and-vehicles).
 
 Every ten seconds the [shipping breakdown rule](../scripts/events.gd) uses each eligible building’s customer count since repair. The optional WEAR records persist closures even without a workshop or active order. Maintenance follows [Staff](../scripts/staff.gd) and [Vehicle](../scripts/entities/vehicle.gd). A truck handles a breach before a venue breakdown or a weakened fence. MAP1 retains the original fence type and marks a destroyed edge with health −1. Removing a fence intentionally sets health to zero. The native map treats both as open. [Pending repairs](../engine/operation_fence.zig) rebuild from the fence planes on load. Staff invoices reconcile against the original rates on historic work and catalog rates for new work.
 
@@ -225,7 +229,13 @@ The [bus network](../engine/bus_map.zig) links stops and staffed depots on conne
 
 OPS1 follows the visit data. [Work records](../engine/operation_records.zig) keep each worker's identity, relief commute, paths, steering state, dispatch deadlines, passenger groups, paid fares and job totals. [Validation](../engine/operation_validation.zig) reconciles the roster with buildings and housing, checks seats against every rider and compares spending with the ledger. Routes and stop assignments are derived again after loading. Earlier generated parks acquire staff on their next tick. [The regression](../engine/operations.sh) saves during six stages of live work, switches from one to eight threads, compares every event and save byte, and disrupts a bus and a tour.
 
-The standalone controllers cover routine park work. Off-duty outings, the owner's manual driving, air rescue, theft, construction animations and the full range of maintenance jobs still belong to the game.
+[Operations](handoffs/engine-services.md) also covers shift relief, off-duty trips, guard patrols, theft, air rescue and repair jobs. The [owner](handoffs/engine-owner.md) can take and hand back vehicles with their current riders and work. The helicopter has a separate gun control. Its hits feed the same combat and [story state](handoffs/engine-story.md) as other commands.
+
+## On the ground
+
+A room uses local coordinates for walking, the camera and interaction. The [room table](../engine/data/rooms.zig) selects 20 floor plans for 23 building types. Three restaurant designs share a layout. Food and drinks stands serve over the counter from the path. Occupied rooms show the actual customers, and conversation and visit state stay with their park. Employee attention and indoor walking are viewer animation.
+
+[Survival](handoffs/engine-survival.md) uses the same island, inventory, collision, equipment and encounter rules as the applicable [missions](handoffs/engine-scenarios.md). Record checks use the official rules and exclude edited practice victories. [Audio](handoffs/engine-sound.md) follows the listener through room and vehicle changes.
 
 ## Playing the standalone build
 
@@ -235,7 +245,7 @@ The shipping interface is the baseline. Compare the same park task in both build
 
 [Weather](../engine/weather.zig) derives a 24-day calendar and weather spells from the seed, year, tick and sub-tick. It calls the existing park.rng.at with an independent stream. Pausing freezes the rain and reloading reproduces the forecast without save fields. The simulation reads that forecast at tick boundaries. Guest arrivals, hurried movement, shelter visits, exposure and rating penalties follow the rain intensity. VIS1 records individual exposure. Seasonal growth advances the grazing clock. Each storm has its own deterministic bolt sequence. A strike edits fence health and only a breach requires rebuilding routes.
 
-The [finance sheets](../engine/viewer/accounts.zig) read the simulation ledger and projected bills. The [park report](../engine/viewer/report.zig) uses the existing adviser survey. See the [management handoff](handoffs/engine-management.md) for gaps.
+The [finance sheets](../engine/viewer/accounts.zig) read the simulation ledger and projected bills. The [park report](../engine/viewer/report.zig) uses the existing adviser survey. See the [management handoff](handoffs/engine-management.md) for the measured park and UI checks.
 
 The icons, portraits and both fonts live in one baked texture. Rebuild the atlas using the command at the top of [bake_atlas.py](../tools/engine-experiment/bake_atlas.py) when source art changes. The binary needs no font library. Run `engine/view.sh --ui-test staffed.save --models models.dp --output /tmp/visit` with a fresh prefix to capture each panel without writing to the player's profile. See [interface handoff](handoffs/engine-interface.md).
 

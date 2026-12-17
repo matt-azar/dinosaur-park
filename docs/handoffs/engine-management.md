@@ -1,5 +1,5 @@
 # Island tools and park management · item-88
-Status: open
+Status: done
 
 ## Done
 Codex@dellpc · December 16, 2026. Claimed in e39d14d and extended the icon bake claim in d35fc9b.
@@ -46,7 +46,28 @@ Hatchery follow-up on dellpc. All 41 selected Zig checks, seven exporter tests a
 
 BLD1 keeps the original 0/1 count and coordinate encoding for existing eggs. A second egg increases that count to 2. Two maximum u16 coordinates mean release later. A sparse NURS section before optional WEAR stores waiting counts by catalog species. Older builds cannot read a park using these new states. The viewer only reads the earliest egg for advice and still sends the targeted hatch order.
 
-## Left
-Item 88 remains open. Continue with the unported mechanics in the map, buildings, decks and park rows. Compare gate motion, viewing decks, secondary building services, Welcome Center behavior and storm and illness effects against the shipping game. The viewer still offers the manual bridge and removal tools. The general bulldozer and two-leg line commands are available to scripts. The viewer keeps straight drags until the UI pass. Storm demand, shelter and guest exposure are active. Pasture regrowth, lightning and fence damage are active. Weather effects on illness and other plants remain. Compare the circular terrain brush and its per-stroke cost to the shipping controls when work resumes. The later UI pass should expose the waiting hatchlings and separate release and sale commands. Genome and embryology checks belong with item 90. The scriptable rectangular leveling command still bills changed corners.
+## Connected park · December 17
 
-Leave further interface work for later. The journal and notifications still share session events. Detailed guest feedback, map overlays and several management windows are missing. Disabled icons show work still to port. Do not count the reference layout or an icon as a finished feature.
+The earlier staffing experiments above used sandbox grants. The [normal opening](../../engine/park.sh) and [year](../../engine/year.sh) below keep the same island, shipping prices and research locks. Use new output directories. In a packaged build, point `PARK_EXE` at the standalone simulator.
+
+| Reproduce | Inspect | Outcome on dellpc |
+|---|---|---|
+| `engine/park.sh park-run` | `park-run/park.save`, `events.jsonl`, `books` and `research` | Seed 12345, 128 cells, $250,000, $300 adult admission. Opened with Edmontosaurus, served 25 paying guests, collected $6,750 in tickets and $3,840 in other sales. Reached tick 41,200 with four visitors and three species. No grants or loans. |
+| `engine/year.sh year-run` | `year-run/result`, `storm.save`, `year.save`, `year.finance`, `year.operations`, `year.visitors` and `year.wildlife` | 24 days with a new crossing, expansion, campaign, closure, road interruption and storm. Ended at tick 172,800 with 219 admissions, eight guests, four live dinosaurs across three species, seven treatments and 44 repairs. |
+| `engine/view.sh year-run/year.save --threads 4` | Inspect accounts, guest feedback, staff and work orders | The same checkpoint is playable. After 15 ticks the viewer's checkpoint matched the simulator running on one worker. |
+
+The advertised branch had 103 cumulative admissions and $39,074 income at the comparison, against 100 and $40,021 without advertising. The campaign cost $4,500. Long grass accounted for 15 reports versus 20, distant drinks for four versus three. Branches share their starting state, staffing, layout and prices. Do not infer a rate of return from this one island.
+
+The gates closed at 57,000 and reopened at 60,000. Removing the road at 82,400 and restoring it at 84,600 changed vehicle access. The strike at 147,943 was repaired at 148,065. Resuming at 148,000 kept the same repair, complete event stream and final bytes. The year produced $89,081 of income and $201,850 of operating expenses including $26,200 interest. Closing cash was $46,936 after borrowing $220,000. The $112,769 operating loss is a balance result. The opening and year both use the original prices.
+
+## Viewer and controls
+
+The normal title start pauses for the adviser welcome. Use the bottom row to build, the left dock to manage the park and the minimap and overlays to check access and coverage. The circular brush, two-leg lines, priced groves, garden footprints, selectable rock shapes, staff bollards and bulldozer share their previews with the command validators. Gates slide. A viewing dome can have several separate access tunnels. The hatchery supports two simultaneous eggs, a ready list, release and sale. The guest, finance, campaign, staff, research, journal and notification windows use live state.
+
+Run `engine/view.sh --play-test --threads 4 --size 1280x720 --output /tmp/opening` with a fresh prefix. The automated player uses the normal screens and no grants. At tick 4,380, the first paid admission had arrived and cash was $151,459. Continue recovered the identical park with a dig active. The player followed a locked egg to its missing research, completed the work and released Deinonychus at tick 19,951 with $117,095. The check also borrows and repays money, buys a campaign, closes and reopens and verifies the quoted cost of 11 trees and two giant trees.
+
+The separate 54-step interface run starts at `year-run/year.save`. The Linux preview includes a side-by-side comparison of 26 shipping and Zig views at 1280 × 720. The full year above was run through commands. No continuous human playthrough of all 24 days is claimed.
+
+## Left
+
+Keep the general interface and balance passes for later. Compare the actual shipping workflow before changing a screen. The [roadmap](../standalone-roadmap.md) separates healthy checkpoint replays from recovery after a failed or interrupted save. See [demand](engine-demand.md), [research](engine-research.md), [services](engine-services.md), [wildlife](engine-wildlife.md) and [rendering](engine-rendering.md) for their separate checks.

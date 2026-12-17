@@ -17,7 +17,7 @@ engine/island.sh --viewer
 
 `new` accepts `--catalog FILE.json` or `--catalog PACK` to override the built-in game data. The save includes its definitions, so it can resume after that input is gone. A catalog may supply its own map sizes. Use `engine/island.sh` without the viewer to test all four standard sizes headlessly.
 
-The opening and operations examples use `--mode sandbox` so they can place every building and species immediately. Existing saves and the viewer's New park keep that behavior. Omit the option for a park with research.
+The opening and operations examples use `--mode sandbox` so they can place every building and species immediately. Omit the option for normal research rules. The viewer starts a regular park by default. For a nature reserve, use `--mode reserve` with `--stock normal`, `--stock empty` or `--stock full`.
 
 ## Open a normal paying park
 
@@ -33,6 +33,8 @@ engine/view.sh park-run/park.save
 
 `digs.save` and `raptor.save` contain the remaining orders. `park.save` is yours to manage at tick 41200 with no scheduled actions. Objectives pay once. Rewards affect cash and stay outside operating profit. The example spends heavily on early research, so inspect the daily statements before expanding.
 
+Continue the same plan through a full wet and dry year with `engine/year.sh year-run`. It plays the opening again, compares an advertised park with one without the campaign, closes and reopens the gates, cuts and restores a road, and restarts after a lightning strike. `year-run/result` summarizes the year. Open `year-run/storm.save` to see the pending repair or `year-run/year.save` to keep managing the park.
+
 ## Research and release a dinosaur
 
 The [research example](examples/research.json) builds a lab, workshop, hatchery and enclosure. Two teams dig at Ashfall while the lab surveys Kestrel and two projects run. The lab decodes fossils automatically. Once the Deinonychus genome reaches 50%, its embryology study becomes available. The example pays for that study, incubates an egg and releases the hatchling.
@@ -45,7 +47,7 @@ engine/run.sh finance release.save
 engine/research.sh
 ```
 
-Use `{"expedition":"ashfall"}`, `{"study":"survey_kestrel"}` and `{"project":"engineering"}` as command actions. The research report lists IDs, prices, active jobs, lab progress, fossil inventory, genomes and the reason each species can or cannot hatch. Use the command line to start work until the management panels are available. A saved park can continue in either standalone executable.
+Use `{"expedition":"ashfall"}`, `{"study":"survey_kestrel"}` and `{"project":"engineering"}` as command actions. The research report lists IDs, prices, active jobs, lab progress, fossil inventory, genomes and the reason each species can or cannot hatch. In the viewer, open **Paleontology** to send teams out, review genomes and start studies. The locked hatchery row links to the missing genome. Open **Engineering** for development. Both panels show the requirements and prices before purchase. A saved park can continue in either standalone executable.
 
 ## Build and open a park
 
@@ -58,9 +60,9 @@ engine/view.sh open.save --save visit.save
 engine/construction.sh --viewer
 ```
 
-Assembly takes one to ten game seconds. Each finished hatchery incubates two eggs at once, normally for 30 seconds each. The viewer and the original `hatch` action reserve a site at purchase. Select clear, dry ground inside an exhibit. The hatchery checks again when releasing the animal. Removing a fence or blocking the spot can cause a `hatch_failed` event. The first entrance requires a finished headquarters and a living dinosaur in an exhibit. It opens on completion if both conditions still hold. Put a path from the entrance to the front of each guest service. The inspector shows the access cell, gate connection, service, completion time and any egg.
+Assembly takes one to ten game seconds. Each finished hatchery incubates two eggs at once, normally for 30 seconds each. **Hatch on map** and the original `hatch` action reserve a site at purchase. Select clear, dry ground inside an exhibit. The hatchery checks again when releasing the animal. Removing a fence or blocking the spot can cause a `hatch_failed` event. The first entrance requires a finished headquarters and a living dinosaur in an exhibit. It opens on completion if both conditions still hold. Put a path from the entrance to the front of each guest service. The inspector shows the access cell, gate connection, service, completion time and any egg.
 
-In the viewer use **C** for construction, **L** to jump to the landing and **Tab** or **Backspace** to select a building. The gold front turns to meet the path or road. **R** cycles through suitable turns. For a Food Stand or Restaurant use the kitchen buttons or wheel to change the design. **Ctrl + wheel** zooms. **Enter** confirms. For a viewing dome, place the entrance beside a path, then choose a new site or click a standing dome within 30 tiles to add just the entrance. **I** switches to species selection for the hatchery. **V** picks up an existing building, **X** selects it for demolition, **O** closes or reopens the park and **Escape** cancels. Use **B** to switch to terrain, fences, paths, roads and tour track.
+In the viewer choose a category at the bottom and select a building. The gold front turns to meet the path or road. **R** cycles through suitable turns. For a Food Stand or Restaurant use the kitchen buttons or wheel to change the design. **Ctrl + wheel** zooms. Confirm with right-click or **Enter**. For a viewing dome, place the entrance beside a path, then choose a new site or click a standing dome within 30 tiles to add just the entrance. Select a building to inspect or move it. **X** activates the bulldozer. Open **Park & Tickets** to close or reopen the gates. **Escape** backs out of the tool.
 
 The same actions work in scripts. Use absolute tick numbers and one action per request. Construction uses the minimum corner of the footprint. Rotation runs from 0 through 3 and turns the front from +Z through +X, −Z and −X.
 
@@ -75,7 +77,7 @@ The same actions work in scripts. Use absolute tick numbers and one action per r
 | `{"demolish":11}` | Remove one building for half its price. A dome and its entrances are separate lots. |
 | `{"open":false}` | Close the park. Set the value to `true` to reopen. |
 
-For the shipping game's two-step workflow use `incubate`, then look for `hatchling_ready` or the `READY` lines in `park buildings`. Waiting hatchlings free the incubators immediately, survive reloads and stay out of the world until released. The separate release and sale actions are available through commands. The viewer still needs release, sale and research controls.
+For the shipping game's two-step workflow use `incubate`, then look for `hatchling_ready` or the `READY` lines in `park buildings`. Waiting hatchlings free the incubators immediately, survive reloads and stay out of the world until released. Open **Dinosaurs** in the viewer to incubate, release or sell. Confirm a sale on the same animal. A released animal keeps the genome fraction that set its lifespan.
 
 Construction needs an island created with `new`. Captures from Godot lack building identities and incubation records.
 
@@ -97,7 +99,7 @@ A `line` command follows the shipping path, road or tour track drag. For example
 
 Use `{"bulldoze":{"x":50,"z":14,"width":4,"depth":2}}` to clear an area. A single cell removes a bollard before its path and a path before the road beneath. Add `"edge":"x"` or `"edge":"z"` for a particular fence. Buildings require a separate `demolish` command for the half-price refund. Entrances can only be moved.
 
-**F** opens the finance panel on a generated island. **Tab** or **Backspace** selects a ticket, concession, service or item. **+** and **−** adjust it. **L** borrows $10,000. **P** repays up to $10,000. Use **F** or **Escape** to return to your park.
+**F6** opens the finance panel on a generated island. **Tab** or **Backspace** selects a ticket, concession, service or item. **+** and **−** adjust it. **L** borrows $10,000. **P** repays up to $10,000. Use **F6** or **Escape** to return to your park. The daily `stars` in `finance` is the time-weighted public rating, omitted for an unrated day.
 
 | Script action | Effect |
 | --- | --- |
@@ -124,7 +126,7 @@ engine/view.sh busy.save --save evening.save
 engine/visitors.sh --viewer
 ```
 
-Press **G** to follow a guest. **Tab** and **Backspace** cycle through parties. **N** changes the selected person in a party. **G** or **Escape** restores the previous camera. The panel shows their current plan, admission, spending, needs, opinion and remaining shared budget. An amber ring marks them when visible.
+Press **F8** and choose a guest to follow. **Tab** and **Backspace** cycle through parties. **N** changes the selected person in a party. **F8** or **Escape** restores the previous camera. The panel shows their current plan, admission, spending, needs, opinion and remaining shared budget. An amber ring marks them when visible.
 
 `visitors` reports attendance, demand, room bookings, revenue by venue, active parties and each person's review. Admissions and departures count people. Queue, purchase, sighting and service counts refer to party decisions. A new sighting counts a species once per party. Price changes affect future purchases. The inspector, admission desk and ledger use the same prices.
 
@@ -144,7 +146,7 @@ engine/run.sh operations rounds.save
 engine/operations.sh --viewer
 ```
 
-Press **J** in a generated park. **Tab** and **Backspace** change departments. **N** follows the next worker. **+** fills a vacancy and **–** dismisses one worker. **J** or **Escape** returns to the previous camera. The operations report lists wages, occupancy, shifts, work orders, seats and distances traveled. Headquarters and laboratory appointments are permanent. Clinics pay their own medics. Busy crews and occupied vehicles finish their work before you can remove their post.
+Press **F7** in a generated park. **Tab** and **Backspace** change departments. **N** follows the next worker. **+** fills a vacancy and **–** dismisses one worker. **F7** or **Escape** returns to the previous camera. The operations report lists wages, occupancy, shifts, work orders, seats and distances traveled. Headquarters and laboratory appointments are permanent. Clinics pay their own medics. Busy crews and occupied vehicles finish their work before you can remove their post.
 
 Use an absolute tick and one of these actions in a command script. A staff count sets the total for that department across all completed buildings. Get lot numbers with `buildings` and current resident handles with `inspect`.
 
@@ -195,13 +197,15 @@ Ground coordinates are meters. Route endpoints are cell IDs in row order (`z * n
 
 ## Start at the title
 
-Run `engine/view.sh` or `engine/view.sh --title --threads 4`. Drag the animal to turn it. Use the arrows to choose another. **New park** shows the real terrain without trees. Pick a size, click the seed to type or paste a number, or try **Previous**, **Next** and **Random**. The red dot marks the landing where the camera starts. **Start park** opens an empty island. **Staffed park** opens a playable example at tick 3,320 with guests, staff and seven dinosaurs. The first visit has no Continue button.
+Run `engine/view.sh` or `engine/view.sh --title --threads 4`. Drag the animal to turn it. Use the arrows to choose another. **New park** shows the real terrain without trees. Pick a size, click the seed to type or paste a number, or try **Previous**, **Next** and **Random**. The red dot marks the landing where the camera starts. Choose **Park**, **Sandbox** or **Reserve**. **Start park** begins at tick zero. Listen to Dave and Paula, then decide where to build. A reserve waits for your choice of population. **Staffed park** opens a playable example at tick 3,320 with guests, staff and seven dinosaurs. The first visit has no Continue button.
 
 Both parks inherit the [shipping catalog](data/game.json) prices. The [staffed park setup](examples/operations.json) leaves prices alone and pays for its extra facilities with two $100,000 sandbox grants and one $10,000 grant. It starts debt-free. Saved parks keep the prices the player set.
 
-**Menu → Return to title** saves the visit. **Continue** opens the newest usable save. **Load park** can also import a portable Zig checkpoint. **Settings** and **Credits** work before entering a park. A title launch keeps a last-visit slot on normal exit.
+**Menu → Return to title** saves visits that permit saving. **Continue** opens the newest usable save. **Load park** can also import a portable Zig checkpoint. **Settings** and **Credits** work before entering a park. A title launch keeps a last-visit slot on normal exit.
 
 For an installed copy, use `PARK_STARTER` to supply a prepared starter checkpoint, `PARK_SHOWCASE` for a reference capture and `PARK_CREDITS` for the notices. The source launcher supplies the project credits. Without a prepared starter, the game builds the operations example. The showcase capture supports viewing. Management is available in the staffed or newly generated parks.
+
+To exercise the controls from a fresh profile, run `engine/view.sh --play-test --threads 4 --size 1280x720 --output /tmp/opening`. It builds a normal park, admits a customer, returns to the title, continues and releases a researched animal. `--challenge-test` checks the eleven scenarios, editing, retry and profile boundaries. Use a fresh output prefix each time.
 
 For a temporary playthrough, `engine/view.sh --title-test --threads 4 --size 1280x720 --output /tmp/visit` starts with a clean profile, builds the example from its commands, saves, continues and checks a manual reload. Use a fresh output prefix or omit `--output` to skip writing pictures.
 
@@ -219,24 +223,47 @@ The viewer needs a Vulkan driver. The launcher uses the installed SDL3 developme
 | WASD, arrows or left drag | Pan |
 | Ctrl or Alt + left drag, middle drag, Q or E | Orbit. Right drag also works outside editing |
 | Wheel | Size the active brush, zoom the map under the pointer or zoom the camera. Ctrl + wheel zooms the camera over land |
-| Tab | Follow the next visible dinosaur and show its needs |
-| M, Home | Map overview, return to the occupied park |
-| Space, 1 / 2 / 4 | Pause or resume, select speed |
+| **Tab** from the map, then click or press it again | Place the owner or return to the map |
+| M, Home, V | Show or hide the minimap, return to the occupied park, look straight down |
+| Space, 1 / 2 / 3 | Pause or resume, select 1× / 2× / 4× speed |
 | Period | Pause and step one tick |
-| B, C | Enter the landscape or construction controls |
-| G, J | Follow guests or staff in a generated park |
-| Left click | Select a panel, jump on the minimap, inspect a building or resident |
+| B, I, Y | Measure, inspect, follow the next animal |
+| P, R, K, F, H | Path, road, tour track, fence, high fence |
+| U, J, L, O, T, G | Raise, lower, level, pond, trees, rocks |
+| X or Delete | Bulldoze. A click can remove one building or fence section. Dragging clears land and leaves buildings standing. |
+| F4, F6, F7, F8, N | Dinosaurs or Reserve, Finances, Staff, Guests, Dave |
+| Left click | Select a tool, jump on the minimap, inspect a building or resident |
 | Right click | Place a building or apply a tool. Drag lines or areas and release to apply. Escape cancels the drag |
-| H, Escape | Hide the HUD, back out of a panel or open the pause menu |
+| F1, F3, Escape | Hide or show the interface, show frame rate, go back or open the menu |
 | F5, F9 | Quick save, confirm quick load for this park |
 
-Choose a construction category along the bottom. Start a new island with **Operations → Park HQ**. Hover for prices, click to select and use the gold marker to line up the front of a building. Demolition requires confirmation. Use **Paths**, **Roads** and **Attractions** for the three kinds of bridge. A normal path, road or track drag from bank to bank now builds the bridge automatically. For a manual bridge, mark just the crossing and leave clear ground on both banks. A footbridge over traffic also needs two clear cells per side for stairs.
+Choose a construction category along the bottom. Start a new island with **Operations → Park HQ**. Hover for prices, click to select and use the gold marker to line up the front of a building. A single click with the bulldozer removes the highlighted structure and applies the quoted refund. Use **Paths**, **Roads** and **Attractions** for the three kinds of bridge. A normal path, road or track drag from bank to bank now builds the bridge automatically. For a manual bridge, mark just the crossing and leave clear ground on both banks. A footbridge over traffic also needs two clear cells per side for stairs.
 
-The left strip expands with the double arrow. Open **Dinosaurs** to follow a resident or hatch an egg. **Park** shows opening requirements and controls admissions. **Finances** shows the current bills, daily accounts and 60 days of history. Cash after bills excludes future sales. **Manager** and **Paleontology** link to the relevant tools. The journal and notifications share the current visit’s events. Dimmed buttons mark features still pending in Zig.
+The left strip expands with the double arrow. Open **Dinosaurs** to follow a resident or hatch an egg. **Park** shows opening requirements and controls admissions. **Finances** shows the current bills, daily accounts and 60 days of history. Cash after bills excludes future sales. **Manager** accepts questions and recommends actions, including paid fence repairs. **Paleontology** puts Paula beside the dig and study controls. **Marketing** offers campaigns, launches and a mascot. The journal stores clues. Notifications list recent park events.
 
-Click the compass to face north. Click two points with the ruler for distance, bearing and height change. Right click to put it away. Enlarge the map from its top edge. The calendar runs from 06:00 to 22:00 each day. Each 24-day year begins with 12 wet days followed by 12 dry days. Weather is visual for now.
+Click the compass to face north. Click two points with the ruler for distance, bearing and height change. Right click to put it away. Enlarge the map from its top edge. The calendar runs from 06:00 to 22:00 each day. Each 24-day year begins with 12 wet days followed by 12 dry days. Storms affect admissions, shelter, animal illness and fence damage.
 
-**Menu** pauses play. Interface sets the scale, minimap, labels and automatic saving. Controls lists the bindings and lets you change or reset them. Small windows cap the scale so panels fit. Preferences live under `$XDG_DATA_HOME/dinosaur-park-zig` (by default `~/.local/share/dinosaur-park-zig`). Set `PARK_PROFILE` to use a separate folder.
+**Menu** pauses play. Settings include scale, units, minimap, labels, automatic saving, sound levels, music and speech. Controls lists the bindings and lets you change or reset them. Small windows cap the scale so panels fit. Preferences live under `$XDG_DATA_HOME/dinosaur-park-zig` (by default `~/.local/share/dinosaur-park-zig`). Set `PARK_PROFILE` to use a separate folder.
+
+### On foot and in vehicles
+
+Use **Tab** to place the owner. Hold **Alt** for the pointer. **V** switches between first and third person. **F** uses a door, person, seat or counter. Check **Objectives → Story** for the next clue. **Ctrl** or **Caps Lock** toggles running. **C** crouches, **Z** lies down, **Shift** crouches while held and **Space** gets up or jumps.
+
+Most buildings with a door open with **F**. Food and drinks stands serve from the path. Face the employee and press **F** to order. Restaurants have dining rooms. Try **F** at the desk in the right-hand office of Park HQ to open the computer. You can manage the park from there. Walk back to the door and press **F** to go out. In a hotel you can sleep through to morning.
+
+Use **E** for the controls or a job, **F** to board or get out when stopped. In a helicopter, **Space** climbs and **Ctrl** or **C** descends. **H** hands a call to the pilot. **G** arms the mounted gun. Point with the mouse and hold the left button to fire. **G** makes the gun safe again. See [the owner](../docs/handoffs/engine-owner.md) and [The Chase](../docs/handoffs/engine-story.md).
+
+### Reserve and survival
+
+Choose **Reserve** on the island screen. Start with wild groups, an empty island or a full population. **F4** opens the census, release controls and ecosystem history. Go on foot to survive through the night. The reserve day includes a further four minutes of darkness. Use **F** to gather, drink from fresh water, cook or refill the canteen. **X** eats, **T** drinks, **H** bandages, **L** lights the torch, **B** rests and **J** turns the page in the field notes.
+
+**1** selects the rifle and **2** the axe. Hold the right button to aim, hold **Ctrl** to steady, click left to fire and press **R** to reload. **E** or **I** opens the pack. Craft a spear with two wood and one fiber. With the pack closed, **3** equips it. Throw with right-click and retrieve with **F**. For a building project, use **3–8** inside the pack and right-click to place it. At the cabin, right-click a supply stack or transfer everything that fits. See [survival](../docs/handoffs/engine-survival.md) and [the reserve](../docs/handoffs/engine-reserve.md).
+
+### Exercises, missions and records
+
+Choose an exercise or mission at the title and read its objectives before starting the clock. Human missions use the same equipment as survival. In **Bring Home the Stray**, **4** selects the four darts. Wait for the chamber to cycle and keep clear of Jessica while the dart takes effect. As the rex or pig, click or press **G** to attack, stop and hold **X** to eat, and drink with **F** or **T**. **V** changes view.
+
+Exercises can be saved. Missions restart from the briefing and do not create park saves. Developer tools can edit the island and make a practice copy. The profile keeps achievements and the fastest times on official missions. [Exercise and mission guide](../docs/handoffs/engine-scenarios.md) · [Records](../docs/handoffs/engine-achievements.md).
 
 ### Graphics
 
@@ -355,7 +382,7 @@ Row lookups accept `species`, `building`, `site`, `paleo`, `tech`, `objective` o
 
 ## Edit a running park
 
-In the viewer, use **B** for editing, **L** for the landing and **Tab** or **Backspace** to cycle brushes. Pan the highlighted cell into position, switch fence direction with **R** and apply with **Enter**. Supply `--save NEW_FILE` when launching the viewer to keep your changes on exit. For larger operations the CLI accepts a JSON array.
+Choose a category and brush in the viewer. Use the wheel to change size or a tool variant. Hold the right button to preview a path, a fence, a grove or a graded area. Release to commit at the quoted price. **Escape** cancels a drag. Supply `--save NEW_FILE` when launching the viewer to keep your changes on exit. For larger operations the CLI accepts a JSON array.
 
 ```bash
 cat > site.json <<'JSON'

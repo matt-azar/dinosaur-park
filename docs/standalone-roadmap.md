@@ -1,22 +1,25 @@
 # Dinosaur Park without Godot
 
-Development roadmap · December 16, 2026 · Starting point [98cbf0f](https://github.com/matt-azar/dinosaur-park/commit/98cbf0f2426b2883242d60f10bd6d3948847869d)
+Development roadmap · Updated December 17, 2026 · Starting point [98cbf0f](https://github.com/matt-azar/dinosaur-park/commit/98cbf0f2426b2883242d60f10bd6d3948847869d)
 
 **The destination** is the same Dinosaur Park, built, played, maintained and released entirely without Godot. A developer on a clean machine can change a rule, rebuild the art, run the game and produce every supported package without installing Godot, reading GDScript or borrowing a previously exported pack.
 
 **Design principle.** Use the shipping game as the baseline for gameplay, prices, layout and quality. Backward compatibility with it must never constrain the standalone architecture, data formats, mechanics, performance or release schedule.
 
-**The next delivery** is one normal park that earns its first ticket revenue, funds research, releases a second species and survives a restart. Build it through the existing Zig commands first. In parallel, remove the remaining content build dependencies. Keep the interface pass for later.
+**The first four milestones are playable in the Linux preview.** A regular island can now earn admission, fund research and survive a full year. The same two Zig programs run a park from the command line or through the player interface. The viewer also supports reserve, survival, story, exercises and missions. Start with the [play guide](../engine/README.md#view-the-simulation).
 
 ## Where we are
 
-| Capability | Demonstrated in Zig | Gap that still matters |
+| Milestone | Demonstration | What the result establishes |
 |---|---|---|
-| Simulation | Seeded islands, a 15 Hz clock, workers, commands, events, terrain editing, construction and native saves | Several shipping rules, interactions and game modes still live only in the old game. |
-| Playable preview | The SDL3 viewer has a title, island selection, building, guests, staff, finances, saving and Continue. | New park in the viewer is unlocked. The staffed example uses grants. Neither proves normal progression. |
-| Research | Two teams, surveys, labs, studies, genes, development and hatching run from commands. The Ashfall example matched 18 shipping observations and survived five reloads. | The example ends with a released animal and no guests. It needs to connect to a paying park, later sites and player controls. |
-| Content and release | Both Zig programs run without Godot using prepared inputs. | Model generation, rule extraction, some fixtures, release scripts and notices still refer to the old project. |
-| Geonomos | The isolated RNG candidate passed in both Zig programs. At tick 21966 both viewers wrote the same save as the headless control. | Production still uses the local modules. Other candidate systems have narrower evidence. No switch is authorized. |
+| 1 · Normal economy | [Open a park](../engine/park.sh) on seed 12345 with the normal budget, locks and prices. | Paying guests, active service, ten expeditions, Edmontosaurus, Deinonychus and a partial-genome Thescelosaurus. A one-worker run matches a four-worker restart during research. |
+| 2 · A living park | [Continue for a year](../engine/year.sh) through both seasons with a campaign comparison, closure, road cut and lightning strike. | 219 admissions, 44 repairs and seven treatments. Reloading during storm damage reproduced the events and final save. The park finished with $46,936 cash, $220,000 debt and a $112,769 operating loss. Balance is open. |
+| 3 · Viewer | [Start at the title](handoffs/engine-management.md), use the mouse and keyboard to build, save, continue, inspect a locked egg, fund its prerequisites and release a second species. | A clean-profile SDL exercise used visible controls and no grants. Side-by-side captures compare the shipping workflows. An additional interface check visits the populated park. These are automated checks. The full year used commands and the broad design pass is still ahead. |
+| 4 · Other modes | [Walk, drive and fly](handoffs/engine-owner.md), [follow the story](handoffs/engine-story.md), [survive a night](handoffs/engine-survival.md), [run a full reserve](handoffs/engine-reserve.md) and [finish the challenges](handoffs/engine-scenarios.md). | All six exercises and five missions have wins using ordinary game actions, including the original equipment. Both endings of The Chase work. [Profile records](handoffs/engine-achievements.md) survived restart. Human difficulty and audio playback on speakers still need review. |
+
+**Next delivery · milestone 5.** Test recovery of standalone progress across modes. Today's deterministic replays show that healthy saves can resume work. They do not cover every interrupted write, corrupt file or platform. Keep the native showcase and the clean content rebuild in view. The prepared preview runs without Godot. Some source assets, catalog generation, CI and publishing still rely on it.
+
+The [Geonomos trial](handoffs/geonomos.md) passed with the isolated RNG candidate in both programs. Production still uses the local modules. A dependency switch and removal of shared code need a separate decision.
 
 The [feature inventory](engine-parity.md) owns the detailed coverage list. The [backlog](handoffs/assignments.md) owns assignments. This roadmap groups them by what a player or developer can do. An item marked done can supply a foundation while its player-facing feature remains partial.
 
@@ -32,9 +35,9 @@ The [feature inventory](engine-parity.md) owns the detailed coverage list. The [
 | 6 · Qualify the standalone release | Independent packages meet the hardware and platform targets. | 3–5 and the independent toolchain |
 | 7 · Retire Godot | The supported game and its entire development process work from a clean checkout. | Accepted replacement, protected saves and a rollback path |
 
-Run content independence, native save recovery and platform experiments alongside milestone 1. Start animal behavior, audio and transport independently where possible. The milestones describe acceptance order. Schedule by demonstrated results until the first connected park and clean art rebuild give us useful estimates.
+Continue content independence, native save recovery and platform experiments in parallel. The milestones describe acceptance order. The next estimates depend on the clean art rebuild and the first playable browser build.
 
-**First risks to check.** Check native saves during active research and service work. Run a browser build with one small island before committing to a graphics path for every platform. Rebuild representative art before expanding the asset pipeline. If a target fails, isolate the missing capability while desktop gameplay continues. Keep the shipping edition available until its replacement qualifies.
+**Risks to check.** Interrupt saves while research and service work are active. Run a browser build with one small island before committing to a graphics path for every platform. Rebuild representative art, including a furnished interior, before expanding the asset pipeline. If a target fails, isolate the missing capability while desktop gameplay continues. Keep the shipping edition available until its replacement qualifies.
 
 ## 1 · Connect research to a paying park
 
@@ -111,7 +114,7 @@ Run content independence, native save recovery and platform experiments alongsid
 
 **Done when** a new developer and a standalone player can both complete their workflows without Godot. Historical references can stay in documentation and version control.
 
-## Parallel work starting now
+## Parallel work toward the release
 
 ### Make the content and build process independent
 

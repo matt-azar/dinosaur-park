@@ -1,4 +1,5 @@
 # Survival on foot in the standalone engine · items 81 and 88
+Status: done
 
 ## What to try
 

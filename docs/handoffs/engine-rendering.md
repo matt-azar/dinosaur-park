@@ -35,5 +35,20 @@ The 41-step interface check passes at 1140 × 740 without models and at 1280 × 
 
 Compare classic and materials pictures in ~/.cache/dinopark-agents/shots/item-77. The three fixed cameras passed repeat-pixel and simulation-digest checks with the showcase model pack. No simulation changes. Check pictures in the same folder with prefixes lit (tuned surfaces), live (staffed park and menu), golden and sunset (trading day ticks 6790 and 7200), and ocean (horizon fix). The old and new showcase cameras were `234,4.19,260,19.8,1.02,0.18`, `234,2.5,260,54,1.28,0.64` and `193,4.4,53,27,-0.84,0.52`. Run the viewer with `--shot showcase.park --models models.dp --camera CAMERA --frames 2 --size 1280x720 --output NEW.png`. Keep these checks focused per Matt. The complete Godot suite was not run.
 
+## Playable preview · December 17
+
+Item 99 added the independent [graphics settings](engine-graphics.md). The current viewer connects weather and lighting to the active park, including storm flashes, interior lamps and reserve night lighting. Moving vehicles carry the actual riders. The [owner handoff](engine-owner.md) covers the 20 room layouts, kitchen designs, chairs, guests and outdoor servers. [Survival](engine-survival.md) covers the held equipment and [wildlife](engine-wildlife.md) covers the animals, water and contact animation.
+
+The ReleaseSafe preview at 123e94f used the same GTX 1660 Ti, four workers, Medium, 932 × 1005, immediate presentation and live showcase on dellpc. Each view advanced 75 ticks. No measured frame exceeded 33 ms. These are short warm runs.
+
+| View | FPS | p99 ms | Worst ms |
+|---|---:|---:|---:|
+| Overview | 128.6 | 13.649 | 14.203 |
+| Lakeside | 234.2 | 10.915 | 13.340 |
+| Shops | 286.8 | 10.093 | 11.598 |
+
+The 1280 × 720 populated-park interface run passed 54 steps. In the installed Linux preview, a clean test profile opened the HQ desk with F and showed all 13 windows. Closing wrote a separate exit slot. The food stand and drinks stand keep the customer outside. The restaurant retains its dining room.
+
 ## Left
-Connect storms to item 88 and interiors to the owner in 80. Finish the remaining art rows in docs/engine-parity.md, including moving residents, vehicles and shared building forms. Item 99 can proceed separately on render scale, effects and large maps. No mjapc measurements.
+
+Keep this item open for the final art comparison and measurements. Check the first-person route and overview on target hardware, especially joined decks, construction, terrain, water, foliage, animal and passenger poses and room lighting. See [release qualification](../standalone-roadmap.md#6--qualify-a-release-candidate) for stress runs and platform work. Matt runs or authorizes mjapc. No results from that machine are claimed here.

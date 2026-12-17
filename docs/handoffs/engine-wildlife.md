@@ -1,6 +1,6 @@
 # Wildlife in the standalone engine · item 92
 
-Status: implemented for milestone 2
+Status: done
 
 ## Done
 

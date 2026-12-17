@@ -1,5 +1,5 @@
 # Achievements and records · item 95
-Status: open
+Status: done
 
 ## Done
 

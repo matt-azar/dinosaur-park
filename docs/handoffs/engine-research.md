@@ -1,5 +1,5 @@
 # Standalone research · item 90
-Status: open
+Status: done
 
 ## Done
 
@@ -15,12 +15,20 @@ Ten Ashfall trips cost $40,000. Development and studies brought the total to $58
 
 ## Choices made
 
-The normal command-line start enables research. Older parks, viewer starts and explicit sandbox scenarios keep their unlocks. The saved catalog fixes the order of species and studies. Research has its own PCG sequence matching the shipping research stream. It does not consume native RNG draws. The [integration ledger](geonomos.md) tracks that separate comparison.
+Normal islands created at the title or on the command line enable research. Earlier unrestricted parks and explicit sandbox games keep their unlocks. The saved catalog fixes the order of species and studies. Research has its own PCG sequence matching the shipping research stream. It does not consume native RNG draws. The [integration ledger](geonomos.md) tracks that separate comparison.
 
 ## Tests
 
 Run `engine/research.sh` on Linux. The one-worker replay and four-worker replay interrupted at ticks 1100, 3175, 6200, 15001 and 21600 produced identical events and final bytes. This covers simultaneous development, active digs, a partially processed fossil, a study and incubation. Also checks locked actions and their charges. The existing island, construction, edit, economy, operations, commands and visitor scripts passed.
 
+## In a paying park · December 17
+
+The [normal opening](../../engine/park.sh) and [play guide](../../engine/README.md#open-a-normal-paying-park) build a regular park with multiple expeditions, surveys and engineering. Edmontosaurus arrived at tick 495. The park opened at 615. Released Deinonychus at 16,560 with 70.07% and Thescelosaurus at 40,500 with 50.02%. The former genome later reached 80.08%. A resident retains its own release fraction, shown on the animal card. Field Camp expanded the team count to three. At tick 41,200 ten expeditions were complete. The park had spent $90,000 on research and taken $1,000 in surplus sales.
+
+A one-worker run and a four-worker restart at 1,100 and 16,700 produced identical events and final bytes. In a separate branch the lab and workshop were demolished at 1,100. The early egg order was refused for insufficient genome. Kestrel survey and the second project stayed paused until the facilities were rebuilt.
+
+The [viewer check](../../engine/viewer/park_play_test.zig) builds its own island through the title, visits the locked egg, opens the genome, orders digs, pays for embryology and releases the second species at 60.06%. See [the management handoff](engine-management.md) for controls, the restart and the full year.
+
 ## Left
 
-The management panels and viewer start selection are deferred. Use the shipping Paleontology, Engineering and Dinosaurs windows as the baseline when that work resumes. The simulation fixes life at release but does not save a separate historic genome percentage on each resident for display. A wider campaign across later dig sites remains to be checked.
+Use active expeditions, both workshop slots and a waiting hatchling as recovery cases for milestone 5. The research system still uses the local modules documented in the integration ledger.
