@@ -170,9 +170,14 @@ pub fn messages(c: Canvas, w: *const Simulation) !void {
     if (news.medal_time > 0) if (news.medal) |name| {
         var buffer: [160]u8 = undefined;
         const label = try print(&buffer, "Achievement   •   {s}", .{name});
-        const right = c.width - 176;
-        const left: f32 = if (w.isReserve()) 362 else 530;
+        const right = c.width - 176 - @as(f32, if (ui.settings.stats and ui.fps != 0) 96 else 0);
+        var left: f32 = 10;
+        for (col.obstacles) |hit| {
+            const r = hit.rect;
+            if (hit.action == .block and r.y == 10 and r.x == 10) left = r.x + r.w + 10;
+        }
         const width = @min(360, right - left);
+        if (width < 218) return col.write(label, teal);
         const x = @max(left, @floor((c.width - width) / 2));
         try c.plate(x, 10, width, 46);
         try font.symbol(c.mesh, c.width, c.height, x + 9, 21, 24, "ui_awards", 0xa06417);
@@ -221,6 +226,110 @@ test "alert layout follows the left edge and avoids park and reserve docks" {
     }
 }
 
+// A fortnight stays legible in 48 points. Closed days use the same daily
+// averages as Park & Tickets. The dot at the right is the live rating.
+const rating_extra: f32 = 56;
+const feedback = @import("../management/guests_feedback.zig");
+
+fn ratingColor(score: f64) u32 {
+    // Keep Guest Feedback's 2 and 3.5 star bands, with darker inks for
+    // small type and thin lines on the cream and hover backgrounds.
+    return switch (feedback.color(score)) {
+        feedback.color(1) => 0x1e604c,
+        feedback.color(0) => 0x923624,
+        else => 0x824810,
+    };
+}
+
+fn ratingButton(c: Canvas, w: *const Simulation, x: f32) !void {
+    const live = w.visits.rating() orelse return c.button(x, 18, 80, 32, "Rating -", .feedback, false);
+    const width = 80 + rating_extra;
+    try c.button(x, 18, width, 32, "", .feedback, false);
+    const pressed = c.ui.pressed != null and c.ui.pressed.? == .feedback and c.ui.hits[c.ui.used - 1].rect.contains(c.ui.mouse[0], c.ui.mouse[1]);
+    var label: [24]u8 = undefined;
+    try c.centered(x, 28.5, 80, try print(&label, "Rating {d:.1}", .{5 * live}), 11, if (pressed) paper else ratingColor(live));
+
+    const days = w.economy.?.history.rows();
+    const recent = days[days.len -| 13..];
+    var low = live;
+    var high = live;
+    var first = recent.len;
+    for (recent, 0..) |*row, i| {
+        const score = w.visits.books.rating(row.day) orelse continue;
+        first = @min(first, i);
+        low = @min(low, score);
+        high = @max(high, score);
+    }
+    // Give small changes room to show, with a minimum one-star range so
+    // rounding noise can never turn a flat series into a steep climb.
+    const span = @max(0.2, high - low);
+    const floor = std.math.clamp((low + high - span) / 2, 0, 1 - span);
+    const history = recent[first..];
+    const left = x + 83;
+    const right = x + width - 7;
+    try c.box(left - 4, 22, right - left + 8, 24, 3, 0xfff5df);
+    var last: ?Point = null;
+    for (0..history.len + 1) |i| {
+        const now = i == history.len;
+        const score = if (now) live else w.visits.books.rating(history[i].day) orelse {
+            last = null;
+            continue;
+        };
+        const px = if (now) right else left + (right - left) * f(i) / f(history.len);
+        const next = Point{ px, 42 - 16 * @as(f32, @floatCast((score - floor) / span)) };
+        const color = ratingColor(score);
+        if (last) |prev| {
+            const d = next - prev;
+            const normal = Point{ -d[1], d[0] } * @as(Point, @splat(1 / @sqrt(@reduce(.Add, d * d))));
+            try c.quad(prev + normal, next + normal, next - normal, prev - normal, color);
+        }
+        if (now) try c.box(px - 2.5, next[1] - 2.5, 5, 5, 2.5, color) else try c.rect(px - 1, next[1] - 1, 2, 2, color);
+        last = next;
+    }
+}
+
+test "park rating shows live stars and actual daily changes in one Feedback target" {
+    const t = std.testing;
+    const geo = @import("../../presentation/rendering/mesh.zig");
+    var mesh = geo.Mesh.init(t.allocator);
+    defer mesh.deinit();
+    var ui = hud.Ui{};
+    const c = Canvas{ .ui = &ui, .mesh = &mesh, .width = 900, .height = 580 };
+    var world = Simulation{ .allocator = t.allocator, .input = undefined, .time = undefined, .visitors = undefined, .population = null, .scenery = undefined };
+    try ratingButton(c, &world, 432);
+    try t.expect(ui.hit(442, 32).?.action == .feedback);
+    try t.expect(ui.hit(515, 32) == null);
+
+    // Day one has only a dot. No line back to an imaginary zero.
+    world.economy = .{ .cash = 0, .first = 1, .day = 1, .prices = undefined };
+    world.visits.stats.recent_count = 1;
+    world.visits.stats.recent_rating = 0.9;
+    mesh.clear();
+    ui.used = 0;
+    try ratingButton(c, &world, 432);
+    const one = mesh.vertices.items.len;
+    try t.expect(ui.hit(442, 32).?.action == .feedback and ui.hit(562, 32).?.action == .feedback);
+    try t.expectEqual(1, ui.used);
+
+    const history = &world.economy.?.history;
+    for (58..61) |day| history.append(.{ .day = day, .cash = 0, .debt = 0, .fee = 0, .peak = 0, .totals = .{} });
+    world.economy.?.day = 61;
+    // A real zero is red. No rating on day 59 breaks the line. Day 60
+    // wraps to slot zero in the books and should connect to today.
+    world.visits.books.ratings[58] = 1;
+    world.visits.books.ratings[0] = 5001;
+    mesh.clear();
+    ui.used = 0;
+    try ratingButton(c, &world, 432);
+    try t.expectEqual(one + 18, mesh.vertices.items.len);
+    for ([_]f64{ 0, 0.4, 0.7 }) |score| {
+        const color = geo.color(ratingColor(score));
+        for (mesh.vertices.items) |v| {
+            if (std.mem.eql(f32, color[0..3], v.color[0..3])) break;
+        } else return error.MissingRatingBand;
+    }
+}
+
 pub fn status(c: Canvas, info: hud.Info, world: ?*Simulation) !void {
     var buf: [100]u8 = undefined;
     var money: [28]u8 = undefined;
@@ -228,7 +337,8 @@ pub fn status(c: Canvas, info: hud.Info, world: ?*Simulation) !void {
     const closed = if (world) |s| info.can_build and !s.isReserve() and !s.buildings.open and s.catalog != null and
         (s.buildings.count(s.catalog.?.data(), .entrance, s.time.tick) > 0 or @import("../../game/missions/story.zig").shut(s)) else false;
     const extra: f32 = if (closed) 58 else 0;
-    try c.plate(10, 10, if (world != null and world.?.isReserve()) 343 else if (info.can_build) 510 + extra else 337, 48);
+    const trend: f32 = if (world != null and world.?.visits.rating() != null) rating_extra else 0;
+    try c.plate(10, 10, if (world != null and world.?.isReserve()) 343 else if (info.can_build) 510 + extra + trend else 337, 48);
     _ = try icon(c, 18, 18, 34, 32, "ui_menu", "", .menu, false);
     if (world != null and world.?.isReserve()) {
         const s = world.?;
@@ -240,8 +350,7 @@ pub fn status(c: Canvas, info: hud.Info, world: ?*Simulation) !void {
         try c.button(56, 18, 91, 32, hud.dollars(&money, cash), .{ .key = 'f' }, false);
         if (world) |w| {
             try @import("../management/report.zig").clock(c, w, 149, 21, 197);
-            const rating = w.visits.rating();
-            try c.button(432 + extra, 18, 80, 32, if (rating) |v| try print(&buf, "Rating {d:.1}", .{5 * v}) else "Rating -", .feedback, false);
+            try ratingButton(c, w, 432 + extra);
         }
         const guests = try print(&buf, "Guests {d}{s}", .{ info.guests, if (closed) @as(Text, "  (closed)") else "" });
         try c.button(348, 18, 80 + extra, 32, guests, .report, false);

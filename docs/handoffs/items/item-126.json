@@ -12,7 +12,6 @@
   "owner": "Codex@dellpc-parity",
   "paths": [
     "src/presentation/",
-    "src/ui/hud/",
     "src/kernels/pose.zig",
     "src/kernels/pose_apply.zig",
     "src/view.zig",
@@ -20,7 +19,10 @@
     "docs/engine-changes.md",
     "docs/game-guide.md",
     "src/viewer/shaders/model.vert",
-    "src/game/survival/survival_gear.zig"
+    "src/game/survival/survival_gear.zig",
+    "src/ui/hud/camp_hud.zig",
+    "src/ui/hud/mission_hud.zig",
+    "src/ui/hud/park_hud.zig"
   ],
   "risk": "graphics"
 }
