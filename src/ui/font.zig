@@ -100,14 +100,35 @@ pub fn picture(mesh: *geo.Mesh, w: f32, h: f32, x: f32, y: f32, side: f32, id: [
     return symbol(mesh, w, h, x, y, side, id, 0xffffff);
 }
 
-pub fn symbol(mesh: *geo.Mesh, w: f32, h: f32, x: f32, y: f32, side: f32, id: []const u8, rgb: u32) !void {
+// Keep the packed atlas order even though the lookup groups keys by length.
+const icon_rects = blk: {
     const pitch = atlas.side + 2 * atlas.gap;
     const columns = atlas.width / pitch;
+    var entries: [atlas.icons.len]struct { []const u8, [4]f32 } = undefined;
     for (atlas.icons, 0..) |name, i| {
-        if (std.mem.eql(u8, name, id)) {
-            const u: f32 = @floatFromInt(atlas.gap + i % columns * pitch);
-            const v: f32 = @floatFromInt(atlas.row + i / columns * pitch);
-            return quad(mesh, w, h, .{ x, y, side, side }, .{ u, v, atlas.side, atlas.side }, rgb);
+        const u = atlas.gap + i % columns * pitch;
+        const v = atlas.row + i / columns * pitch;
+        entries[i] = .{ name, .{ @floatFromInt(u), @floatFromInt(v), atlas.side, atlas.side } };
+    }
+    break :blk std.StaticStringMap([4]f32).initComptime(entries);
+};
+
+pub fn symbol(mesh: *geo.Mesh, w: f32, h: f32, x: f32, y: f32, side: f32, id: []const u8, rgb: u32) !void {
+    const rect = icon_rects.get(id) orelse return;
+    return quad(mesh, w, h, .{ x, y, side, side }, rect, rgb);
+}
+
+test "every named HUD icon resolves to its original atlas cell" {
+    const pitch = atlas.side + 2 * atlas.gap;
+    var x: usize = atlas.gap;
+    var y: usize = atlas.row;
+    for (atlas.icons) |name| {
+        const expected = [4]f32{ @floatFromInt(x), @floatFromInt(y), atlas.side, atlas.side };
+        try std.testing.expectEqual(expected, icon_rects.get(name).?);
+        x += pitch;
+        if (x + atlas.side + atlas.gap > atlas.width) {
+            x = atlas.gap;
+            y += pitch;
         }
     }
 }

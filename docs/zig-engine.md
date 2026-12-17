@@ -38,6 +38,14 @@ Run `zig build`, `zig build test-core` or `zig build test` here. The [launcher](
 
 The simulator and hosts import `park` from [src/kernels/standalone.zig](../src/kernels/standalone.zig) and `content` from [data/root.zig](../data/root.zig). The latter provides the shared catalog types and embeds approved inputs from its own module directory. The game defines settings validation in [integration](../src/integration/settings.zig) because it depends on the simulation clock. The kernel and core modules stay independent of the hosts.
 
+## Compile-time checks and lookups
+
+On December 17, 2026, Codex implemented three changes at Matt's request. Run `zig build test` after editing these layouts.
+
+- [Player slots](../src/saves/slots.zig) use one ordered list of integer fields for reading and writing. Both DPSLOT versions retain the 264-byte header. The compiler checks its size and the tests check known checksums to catch swapped fields of the same width.
+- [Dinosaur growth](../src/game/dinosaurs/dinos.zig) reads and writes nine consecutive collision dimensions in the [animal row](../src/kernels/animals.zig). The compiler checks the type and position of each dimension before the code can use the row as an array.
+- [HUD icons](../src/ui/font.zig) use a static map from name to texture rectangle built from the [generated atlas](../src/viewer/atlas.zig). The test walks the original grid in order. Unknown names still draw nothing.
+
 ## Geonomos: the core apart from the game
 
 Production uses the [local kernels](kernels.md), [core](../src/core/) and game modules. The core must build and test without game code. Keep species, content, simulation rules, missions and presentation specific to Dinosaur Park here. Run `zig build test-core` for the independent core.

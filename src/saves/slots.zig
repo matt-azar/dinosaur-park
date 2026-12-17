@@ -146,11 +146,22 @@ fn slotId(file: Text) ?Id {
 
 // DPSLOT02 tells older builds to skip checkpoints that can contain ECO4
 // animal plans. The layout is still little endian, identical to DPSLOT01.
-// The last two fields are the checkpoint's
-// own digest and a SHA-256 of everything preceding the header checksum.
+// The checkpoint digest is followed by a SHA-256 of the preceding bytes.
 const Header = [264]u8;
 const original_magic = "DPSLOT01";
 const current_magic = "DPSLOT02";
+
+// Wire order differs from Info, which also has fields that never go to disk.
+const header_integers = .{ "id", "park", "current", "tick", "seed", "saved_at", "nanos", "cells", "guests", "animals", "length" };
+const checksum_offset = blk: {
+    var size: usize = current_magic.len;
+    for (header_integers) |name| size += @bitSizeOf(@FieldType(Info, name)) / 8;
+    // Kind, label length, label storage, reserved word and checkpoint digest.
+    size += 1 + 1 + @sizeOf(@FieldType(Info, "label")) + @sizeOf(u16) + @sizeOf(@FieldType(Info, "digest"));
+    if (original_magic.len != current_magic.len or size + Sha.digest_length != @sizeOf(Header))
+        @compileError("Check the DPSLOT header layout before changing its size");
+    break :blk size;
+};
 
 fn supported(prefix: []const u8) bool {
     return std.mem.eql(u8, prefix, original_magic) or std.mem.eql(u8, prefix, current_magic);
@@ -160,31 +171,32 @@ fn encode(info: Info) !Header {
     var bytes: Header = @splat(0);
     var w = Io.Writer.fixed(&bytes);
     try w.writeAll(if (info.original_format) original_magic else current_magic);
-    inline for (.{ info.id, info.park, info.current, info.tick, info.seed, info.saved_at, info.nanos, info.cells, info.guests, info.animals, info.length }) |field|
-        try w.writeInt(@TypeOf(field), field, .little);
+    inline for (header_integers) |name|
+        try w.writeInt(@FieldType(Info, name), @field(info, name), .little);
     try w.writeByte(@backingInt(info.kind));
     try w.writeByte(info.used);
     try w.writeAll(&info.label);
     try w.writeInt(u16, 0, .little);
     try w.writeAll(&info.digest);
-    std.debug.assert(w.buffered().len == bytes.len - 32);
-    Sha.hash(w.buffered(), bytes[232..], .{});
+    std.debug.assert(w.buffered().len == checksum_offset);
+    Sha.hash(w.buffered(), bytes[checksum_offset..], .{});
     return bytes;
 }
 
 fn decode(bytes: *const Header, id: Id) !Info {
-    var checksum: [32]u8 = undefined;
-    Sha.hash(bytes[0..232], &checksum, .{});
-    if (!std.mem.eql(u8, &checksum, bytes[232..]) or !supported(bytes[0..8])) return error.DamagedSlot;
-    var r = Io.Reader.fixed(bytes[8..232]);
-    var info: Info = .{ .id = id, .original_format = std.mem.eql(u8, bytes[0..8], original_magic) };
-    inline for (.{ "id", "park", "current", "tick", "seed", "saved_at", "nanos", "cells", "guests", "animals", "length" }) |field|
-        @field(info, field) = try r.takeInt(@FieldType(Info, field), .little);
+    const magic = bytes[0..current_magic.len];
+    var checksum: [Sha.digest_length]u8 = undefined;
+    Sha.hash(bytes[0..checksum_offset], &checksum, .{});
+    if (!std.mem.eql(u8, &checksum, bytes[checksum_offset..]) or !supported(magic)) return error.DamagedSlot;
+    var r = Io.Reader.fixed(bytes[magic.len..checksum_offset]);
+    var info: Info = .{ .id = id, .original_format = std.mem.eql(u8, magic, original_magic) };
+    inline for (header_integers) |name|
+        @field(info, name) = try r.takeInt(@FieldType(Info, name), .little);
     info.kind = std.enums.fromInt(Kind, try r.takeByte()) orelse return error.DamagedSlot;
     info.used = try r.takeByte();
-    @memcpy(&info.label, try r.take(name_limit));
+    @memcpy(&info.label, try r.take(info.label.len));
     if (try r.takeInt(u16, .little) != 0) return error.DamagedSlot;
-    @memcpy(&info.digest, try r.take(32));
+    @memcpy(&info.digest, try r.take(info.digest.len));
     if (info.id != id or info.park == 0 or (info.kind == .manual) != (info.current == id) or
         info.used == 0 or info.used > name_limit or info.length < 64 or info.length > format.max_bytes or
         info.nanos >= std.time.ns_per_s or info.tick > std.math.maxInt(i64) or !std.unicode.utf8ValidateSlice(info.name())) return error.DamagedSlot;
@@ -318,8 +330,8 @@ pub const Store = struct {
         const size = try file.readPositionalAll(self.io, &header, 0);
         // Never offer deletion or replacement of another version's slots.
         // Check the prefix even when its directory record has a different size.
-        if (size >= 8 and std.mem.eql(u8, header[0..6], "DPSLOT") and
-            !supported(header[0..8])) return error.UnsupportedSlotVersion;
+        if (size >= current_magic.len and std.mem.eql(u8, header[0..6], "DPSLOT") and
+            !supported(header[0..current_magic.len])) return error.UnsupportedSlotVersion;
         var row = if (size == header.len) decode(&header, id) catch null else null;
         if (row) |*info| {
             info.damaged = try file.length(self.io) != header.len + info.length;
@@ -604,6 +616,37 @@ fn fixture(tick: u8) [fixture_body.len + 32]u8 {
     bytes[16] = tick;
     Sha.hash(bytes[0..body.len], bytes[body.len..], .{});
     return bytes;
+}
+
+test "slot header checksums pin the field order and widths for both versions" {
+    // A round trip alone would miss an equal-width swap in the shared list.
+    const sums = [_][]const u8{
+        "ea8e46a50a0a9390470326ef4b238b8dbd6c79f55b374261ac14d83e3a449ba8",
+        "195668c925f54c6deb2ad6681aff646e9b87ddabccd9b3c13dabddb2d73b35de",
+    };
+    for (sums, [_]bool{ true, false }) |sum, original| {
+        var info: Info = .{
+            .id = (1 << 112) + 1,
+            .park = (1 << 71) + 2,
+            .current = 3,
+            .kind = .quick,
+            .tick = 1234,
+            .seed = 5678,
+            .saved_at = -20,
+            .nanos = 987654321,
+            .cells = 128,
+            .guests = 1000,
+            .animals = 17,
+            .length = 64000,
+            .original_format = original,
+            .digest = @splat(0xa5),
+            .used = 4,
+        };
+        @memcpy(info.label[0..4], "Park");
+        const bytes = try encode(info);
+        try std.testing.expectEqualStrings(sum, &std.fmt.bytesToHex(bytes[checksum_offset..].*, .lower));
+        try std.testing.expectEqualDeep(info, try decode(&bytes, info.id));
+    }
 }
 
 test "slot names survive UTF-8 truncation and protected or stale slots cannot be replaced" {

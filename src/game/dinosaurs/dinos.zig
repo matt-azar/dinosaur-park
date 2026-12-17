@@ -36,13 +36,26 @@ pub const Feeder = extern struct {
     }
 };
 
+// Growth and validation both treat the kernel's collision dimensions as
+// one array. Even swapping two widths would change how a body fits a gate.
+const body_fields = .{ "trunk_front", "trunk_back", "trunk_half", "head_front", "head_half", "tail_back", "tail_half", "neck_at", "tail_at" };
+const Body = [body_fields.len]f64;
+
+comptime {
+    const start = @offsetOf(an.Dino, "trunk_front");
+    for (body_fields, 0..) |name, i| {
+        if (@FieldType(an.Dino, name) != f64 or @offsetOf(an.Dino, name) != start + i * @sizeOf(f64))
+            @compileError("Dinosaur body layout changed at " ++ name);
+    }
+}
+
 /// The unscaled body that Dinosaur._resize uses on a growth event.
 pub const Growth = extern struct {
     scale: f64 = 1,
     build: f64 = 1,
     girth: f64 = 1,
     side_most: f64 = 0.75,
-    body: [9]f64 = @splat(0),
+    body: Body = @splat(0),
 
     fn check(g: Growth) !void {
         if (!(g.scale > 0 and g.scale <= 10 and g.build > 0 and g.build <= 2 and
@@ -54,7 +67,7 @@ pub const Growth = extern struct {
     pub fn resize(g: *const Growth, d: *an.Dino) void {
         const size = g.scale * (0.4 + 0.6 * d.growth) * g.build;
         d.girth = g.girth * size;
-        const body: *[9]f64 = @ptrCast(&d.trunk_front);
+        const body: *Body = @ptrCast(&d.trunk_front);
         for (body, g.body) |*part, base| part.* = base * size;
         for ([_]usize{ 2, 4, 6 }) |i| body[i] = @min(body[i], g.side_most);
     }
@@ -151,7 +164,7 @@ fn checkRow(d: *const an.Dino) !void {
         return error.InvalidDinoField;
     for ([_]f64{ d.growth, d.health, d.hunger, d.thirst, d.lame, d.shown }) |v|
         if (v < 0 or v > 1) return error.InvalidDinoField;
-    const body: *const [9]f64 = @ptrCast(&d.trunk_front);
+    const body: *const Body = @ptrCast(&d.trunk_front);
     for (body) |v| if (v < 0 or v > 64) return error.InvalidDinoField;
 }
 
@@ -309,7 +322,7 @@ const Turn = extern struct {
 
 comptime {
     std.debug.assert(@sizeOf(Header) == 64 and @sizeOf(Feeder) == 8 and @sizeOf(Record) == 312);
-    std.debug.assert(@sizeOf(Turn) == 168 and @offsetOf(an.Dino, "tail_at") - @offsetOf(an.Dino, "trunk_front") == 8 * 8);
+    std.debug.assert(@sizeOf(Turn) == 168);
 }
 
 fn checkpoint(tick: usize) bool {
