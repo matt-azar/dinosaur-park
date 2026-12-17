@@ -291,6 +291,11 @@ State: claimed 2026-12-17 · Codex@dellpc
 
 Matt requested the remaining standalone milestones on December 17. For milestone 5, take the native slots through interrupted writes, corrupted saves, unsupported versions, switching profiles and real restarts across supported modes. Verify in-flight work and mission restrictions. Keep shipping files separate. Record reproducible tests and results in engine-recovery.md.
 
+### item-104 · independent standalone art build
+State: claimed 2026-12-17 · Codex@dellpc
+
+Matt requested the remaining standalone milestones on December 17. Replace the active Godot export in the standalone model and room pipeline. Use editable neutral sources and source art, maintain provenance and fidelity, regenerate packs in an empty cache including a person, fence, furnished room, wildlife and buildings, check model integrity and compare with the shipping reference. Record in engine-art.md.
+
 ### item-96 · engine: import existing player parks
 State: waiting on a separate decision to pursue optional legacy conversion (no release dependency, see [roadmap](../standalone-roadmap.md))
 
