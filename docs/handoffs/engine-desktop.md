@@ -27,6 +27,20 @@ The universal Mac app measured 653,081,309 bytes packed and 778,060,000 installe
 
 The first portable transfer trial followed one staffed park across Linux, Windows under Wine and Linux. The input and output SHA-256 prefixes were `54ac1a0b39` → `a6a4969928` → `91d3924baf` → `8e8cf5c896`. The simulation advanced from tick 1100 to 1106, 1117 and 1128. Each leg received the exact previous output, rendered it after saving and passed independent CLI verification. The trial used the earlier two packages above.
 
+### Linux install and rollback · 20d6307b
+
+The default Linux ZIP measured 625,710,807 bytes, or 742,607,729 installed. SHA-256 starts with `63cc7a4cfe72`. The normal title opened the 192-cell showcase through the visible controls, saved with F5, quit and continued. The 128-cell office ran from a read-only install at a path containing a space, with a clean profile, no network and no checkout. The monitor, table, help, minimize and restore worked there. The exported park verified at tick 41,393. The office shortcut in a separate preview profile saved 7,060 points. SDL's PulseAudio driver delivered a stereo 44.1 kHz stream to a private PipeWire device. Its 48 kHz monitor returned 409,600 frames with peak −11.91 dBFS and RMS −33.97 dBFS.
+
+| Display check | Logical size | Renderer pixels |
+| --- | --- | --- |
+| X11, private Xvfb and NVIDIA Vulkan | 736 × 464 | 736 × 464 |
+| Wayland, private compositor at 150% and CPU Vulkan | 736 × 464 | 1,104 × 696 |
+| Wayland, private compositor at 200% and CPU Vulkan | 736 × 464 | 1,472 × 928 |
+
+The three windows rendered six test frames, changed speed and resized. All three produced the same 659,975-byte park, SHA-256 prefix `48a8dfe49b20`, at tick 3,326. These are virtual displays on Linux. Physical multi-monitor changes still need review.
+
+The [reinstall procedure](../standalone-build.md#before-changing-a-release) used the earlier packaged Linux ZIP `ab557c7bfdf1` and the default candidate. The old program saved at tick 1,135. Continue on a copy of its profile using the new installation reached 1,167. The original installation resumed its original profile to 1,172 and the newer installation resumed its own to 1,203. F5 and Last visit worked on all four legs. Each profile retained all its hashes while the other ran. The two current Last visit payloads and their two backups matched the four independent exports byte for byte.
+
 ## Choices made
 
 Use Vulkan on Linux and Windows, Metal on macOS. SPIRV-Cross retains explicit binding numbers. Metal uses one buffer namespace, so the model vertex shader's two storage slots follow the two uniforms. The builder checks for missing, duplicate and unexpected Metal bindings. Keep all 3,715 voices, effects and music recordings in PCM WAV format for playback without a codec install.
