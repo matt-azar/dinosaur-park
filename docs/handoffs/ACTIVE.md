@@ -10,3 +10,4 @@ Who is working on what, so two agents never edit the same files at once. Every a
 Line format: `- YYYY-MM-DD · name · item and area · files · handoff`
 
 ## Claimed
+- 2026-12-17 · Codex@dellpc · item-77 final rendering review and measurements · engine/viewer/{gpu,geometry,scene*,mesh*,shaders*,camera*,model*,water*,ground*,detail*,benchmark*}, engine/view.zig, engine/{benchmark*,render*,graphics*}, docs/perf/standalone* · docs/handoffs/engine-rendering.md
