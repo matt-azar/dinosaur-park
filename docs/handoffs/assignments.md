@@ -276,7 +276,7 @@ Suits: Codex
 Goal: survival as `docs/concepts/survival.md` describes, in the engine: the owner as prey, the rifle and stealth, hunger and thirst, injuries, living off the land (axe, fires, huts, the cabin, snares, fruit, meat), inventory slots, the survival HUD, nights and cold.
 
 ### item-82 · engine: missions and exercises
-State: waiting on item-87, item-88, item-89, item-90, item-91, item-80, item-83
+State: claimed 2026-12-16 · Codex@dellpc
 Suits: Codex
 
 Goal: every mission and exercise in `docs/concepts/game-modes.md` plays in the engine, the animal missions (playing as the rex and the pig) included.
