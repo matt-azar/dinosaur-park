@@ -10,7 +10,7 @@ import json
 import struct
 import zlib
 
-from models import entries
+from models import encode, glb, source
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -19,11 +19,8 @@ OUTPUT = HERE / "targets.dpt"
 
 def geometry(data):
     """Keep the normal GLB reader and skin weights, with no texture data."""
-    magic, version, total, size, tag = struct.unpack_from("<4sIII4s", data)
-    if (magic, version, total, tag) != (b"glTF", 2, len(data), b"JSON"):
-        raise ValueError("Expected a glTF 2.0 binary model")
-    meta = json.loads(bytes(data[20:20 + size]))
-    body = bytearray(data[28 + size:])
+    meta, binary = glb(data)
+    body = bytearray(binary)
     for name in ("images", "textures", "materials", "samplers"):
         meta.pop(name, None)
     for mesh in meta["meshes"]:
@@ -43,21 +40,17 @@ def geometry(data):
                 if start + len(blob) > len(body):
                     raise ValueError(f"Invalid {name} range")
                 body[start:start + len(blob)] = blob
-    header = json.dumps(meta, separators=(",", ":")).encode()
-    header += b" " * (-len(header) % 4)
-    return (struct.pack("<4sIII4s", b"glTF", 2, 28 + len(header) + len(body), len(header), b"JSON")
-            + header + struct.pack("<I4s", len(body), b"BIN\0") + body)
+    return encode(meta, body)
 
 
 def build():
     species = json.loads((HERE / "game.json").read_bytes())["species"]
     models = {s["model"] for s in species}
-    paths = {m: (ROOT / "assets/models" / (m + ".glb")).read_bytes() for m in models}
-    birds = zlib.decompress((HERE / "wildlife.dpz").read_bytes()[4:])
-    paths["flight"] = dict(entries(birds))["wildlife/pterosaur_flight.glb"]
+    paths = {m: ROOT / "assets/models" / (m + ".glb") for m in models}
+    paths["flight"] = ROOT / "assets/standalone/wildlife/pterosaur_flight.glb"
     out = bytearray(b"DPT1")
     for name in sorted(paths):
-        plain = geometry(paths[name])
+        plain = geometry(source(paths[name]))
         packed = zlib.compress(plain, 9)
         out += struct.pack("<BII", len(name), len(plain), len(packed)) + name.encode("ascii") + packed
     return out
