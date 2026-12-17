@@ -158,6 +158,7 @@ pub fn validate(s: *Simulation) !void {
         const d = &a.duty;
         try post(s, d);
         if (!a.flight.valid(s, d)) return error.InvalidFlight;
+        if (!a.garage.valid(a, reg.get(d.person).?)) return error.InvalidGarageTrip;
         if (!a.outing.valid(s, a)) return error.InvalidCommute;
         if (d.change) |c| {
             if (reg.get(c.person).?.vehicle) |h| {

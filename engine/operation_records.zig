@@ -112,6 +112,7 @@ pub const Duty = struct {
 pub const Actor = struct {
     duty: Duty,
     flight: @import("dispatch_air.zig").Flight = .{},
+    garage: @import("vehicle_dock.zig").Drive = .{},
     outing: @import("staff_outings.zig").Outing = .{},
     path: Path = .{},
     commute: Path = .{},
@@ -123,6 +124,7 @@ pub const Actor = struct {
     pub fn stop(self: *Actor) void {
         self.path.finish();
         self.duty.motor = .{};
+        self.garage = .{};
         self.duty.blocked_since = 0;
     }
 };
@@ -262,7 +264,7 @@ pub const Office = struct {
             if (case.visit.clinic == lot and case.visit.treated_at != 0) return true;
         for (self.actors.items) |*worker| {
             const d = &worker.duty;
-            if (d.post.lot == lot and d.occupied()) return true;
+            if (d.post.lot == lot and (d.occupied() or worker.garage.stage != .none)) return true;
         }
         for (self.orders.items) |work| if (work.work.task != .mend and work.work.task != .collect and work.work.lot == lot) return true;
         return false;
@@ -354,6 +356,7 @@ pub const Office = struct {
         try self.cases.write(w);
         try self.writeDetail(w, "AIR1", "flight");
         try self.writeDetail(w, "FREE", "outing");
+        try self.writeDetail(w, "BAYS", "garage");
     }
 
     pub fn restore(a: Allocator, bytes: []const u8, registry: *entities.Registry, table: *const buildings.Table, tick: u64, version: u64) !Office {
@@ -478,6 +481,7 @@ pub const Office = struct {
         }
         try self.readDetail(&r, "AIR1", "flight");
         try self.readDetail(&r, "FREE", "outing");
+        try self.readDetail(&r, "BAYS", "garage");
         if (r.bufferedLen() != 0) return error.InvalidOperationsLength;
         return self;
     }

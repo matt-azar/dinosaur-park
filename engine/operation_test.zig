@@ -599,3 +599,53 @@ test "an off-duty visit earns the posted price once across a save during the sta
     try t.expectEqual(paid + 47, s.ops.services.outing_sales);
     try ops.validate(s);
 }
+
+test "a garage crew backs out, completes its job and docks nose first through two restarts" {
+    var f = try Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    const garage = @import("vehicle_garage.zig");
+    const records = @import("operation_records.zig");
+    for ([_]u32{ 29, 30 }) |lot| {
+        for (0..2) |i| {
+            const d = &s.ops.at(lot, @intCast(i)).?.duty;
+            const e = s.population.?.registry.get(d.person).?;
+            const bay = garage.forPost(s, d.post).?;
+            try t.expect(e.visible and bay.parked(e));
+            try t.expectApproxEqAbs(bay.heading, d.motor.yaw, 1e-6);
+            try t.expect(garage.parkedAtPost(s, d.person, e));
+        }
+    }
+    try s.submit(.{ .dispatch = .{ .task = .repair, .lot = 6 } });
+    while (s.time.tick < 1800 and s.ops.orders.items[0].worker == null) try s.step();
+    const h: records.Handle = s.ops.orders.items[0].worker.?;
+    const bay = garage.forPost(s, s.ops.find(h).?.duty.post).?;
+    while (s.time.tick < 1800 and s.ops.find(h).?.garage.through < 2) try s.step();
+    const truck = s.population.?.registry.get(h).?;
+    try t.expectEqual(.reversing, s.ops.find(h).?.garage.stage);
+    try t.expect(truck.x < bay.spot.x and truck.vx < 0);
+    try t.expectApproxEqAbs(bay.spot.z, truck.z, 1e-6);
+    try t.expectApproxEqAbs(bay.heading, s.ops.find(h).?.duty.motor.yaw, 1e-6);
+    try t.expect(!garage.parkedAtPost(s, h, truck));
+    const reverse = try s.checkpoint(t.allocator);
+    defer t.allocator.free(reverse);
+    try resumePark(s, reverse);
+    while (s.time.tick < 2700 and s.ops.find(h).?.garage.stage != .docking) try s.step();
+    try t.expectEqual(.docking, s.ops.find(h).?.garage.stage);
+    try t.expectEqual(1, s.ops.stats.repaired);
+    try t.expect(s.ops.find(h).?.garage.alignment == null);
+    for (0..10) |_| try s.step();
+    const docking = try s.checkpoint(t.allocator);
+    defer t.allocator.free(docking);
+    const until = s.time.tick + 350;
+    while (s.time.tick < until) try s.step();
+    const digest = try s.digest(t.allocator);
+    try resumePark(s, docking);
+    while (s.time.tick < until) try s.step();
+    try t.expectEqualDeep(digest, try s.digest(t.allocator));
+    try t.expectEqual(.idle, s.ops.find(h).?.duty.phase);
+    const parked = s.population.?.registry.get(h).?;
+    try t.expect(garage.parkedAtPost(s, h, parked));
+    try t.expectApproxEqAbs(bay.heading, s.ops.find(h).?.duty.motor.yaw, 1e-6);
+    try ops.validate(s);
+}

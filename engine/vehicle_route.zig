@@ -146,7 +146,22 @@ fn laneCost(m: *const Map, at: Cell, k: usize) u32 {
     return if (right > left) 12 else 1;
 }
 
-fn solve(a: Allocator, m: *const Map, e: *const entities.Entity, to: i32, home: bool, path: *walk.Path, budget: usize) !bool {
+// A ranger can drive through a breach but must stand clear while
+// watching the escapee. Otherwise the mechanic cannot close the gap,
+// and the jeep waits for that very repair before bringing it home.
+fn clearOfGaps(m: *const Map, p: Point, radius: f64, gaps: []const u32) bool {
+    for (gaps) |id| {
+        const e = @import("edit_fence.zig").Edge.decode(id);
+        const dx = p.x - @as(f64, @floatFromInt(e.x)) * m.cellSize();
+        const dz = p.z - @as(f64, @floatFromInt(e.z)) * m.cellSize();
+        const x = if (e.axis == .x) dx - std.math.clamp(dx, 0, m.cellSize()) else dx;
+        const z = if (e.axis == .z) dz - std.math.clamp(dz, 0, m.cellSize()) else dz;
+        if (x * x + z * z < radius * radius) return false;
+    }
+    return true;
+}
+
+fn solve(a: Allocator, m: *const Map, e: *const entities.Entity, to: i32, home: bool, path: *walk.Path, budget: usize, gaps: []const u32) !bool {
     const from = walk.cell(m, e);
     if (from < 0 or to < 0 or to >= m.n * m.n or !m.hasCells()) return false;
     const goal = cell(m, to);
@@ -177,7 +192,7 @@ fn solve(a: Allocator, m: *const Map, e: *const entities.Entity, to: i32, home: 
         const p = if (here.id == origin) Point{ .x = e.x, .y = e.y, .z = e.z } else walk.center(m, id);
         const dx = target.x - p.x;
         const dz = target.z - p.z;
-        if (if (home) id == to else dx * dx + dz * dz <= reach * reach and atJob(m, c, goal)) {
+        if (if (home) id == to else dx * dx + dz * dz <= reach * reach and atJob(m, c, goal) and clearOfGaps(m, p, shape.reach() + 0.25, gaps)) {
             try rebuild(a, &seen, origin, here.id, path);
             return true;
         }
@@ -212,10 +227,17 @@ fn solve(a: Allocator, m: *const Map, e: *const entities.Entity, to: i32, home: 
 }
 
 pub fn plan(s: *Simulation, a: *Actor, to: i32) !bool {
+    const e = s.population.?.registry.get(a.duty.person) orelse return false;
+    return planFrom(s, a, e, to);
+}
+
+// A vehicle backing out must have a viable route from the end of its
+// maneuver before the dispatcher reserves a case.
+pub fn planFrom(s: *Simulation, a: *Actor, e: *const entities.Entity, to: i32) !bool {
     const d = &a.duty;
-    const e = s.population.?.registry.get(d.person) orelse return false;
     if (d.post.role != .ranger and d.post.role != .maintenance and d.post.role != .medic and d.post.role != .security) return false;
-    return solve(s.allocator, &park.world.get().map, e, to, to == d.base, &a.path, max_expansions);
+    try s.ops.fences.refresh(s);
+    return solve(s.allocator, &park.world.get().map, e, to, to == d.base, &a.path, max_expansions, s.ops.fences.gaps.items);
 }
 
 const t = std.testing;
@@ -258,6 +280,9 @@ test "repair, inspection and care crews drive both ways in the operations exampl
         const e = reg.get(a.duty.person).?;
         const home = a.duty.base;
         try t.expect(home >= 0);
+        // This exercises the road planner. The garage controller covers
+        // the reverse and final alignment inside the building itself.
+        walk.place(e, walk.center(m, home));
         const to = if (lot == 0)
             walk.cell(m, reg.get(reg.handle(.dinosaur, 0).?).?)
         else blk: {
@@ -298,10 +323,10 @@ test "a nearby job behind a fence needs a real gate and a straight crossing" {
     var path = walk.Path{};
     defer path.deinit(t.allocator);
     try t.expect(!atJob(m, cell(m, from), cell(m, goal)));
-    try t.expect(!try solve(t.allocator, m, &e, goal, false, &path, max_expansions));
+    try t.expect(!try solve(t.allocator, m, &e, goal, false, &path, max_expansions, &.{}));
     // Install a one-section gate well away from the direct route.
     m.setGates(&.{10 | (13 << 12) | (1 << 24)});
-    try t.expect(try solve(t.allocator, m, &e, goal, false, &path, max_expansions));
+    try t.expect(try solve(t.allocator, m, &e, goal, false, &path, max_expansions, &.{}));
     const gate = std.mem.findScalar(i32, path.cells.items, 13 * side + 10) orelse return error.MissingGate;
     try t.expect(gate > 0);
     try t.expectEqual(13 * side + 9, path.cells.items[gate - 1]);
@@ -317,7 +342,7 @@ test "a nearby job behind a fence needs a real gate and a straight crossing" {
     } else return error.Stalled;
     try t.expect(@mod(walk.cell(m, reg.get(h).?), side) >= 10);
     m.setGates(&.{});
-    try t.expect(!try solve(t.allocator, m, reg.get(h).?, from, true, &path, max_expansions));
+    try t.expect(!try solve(t.allocator, m, reg.get(h).?, from, true, &path, max_expansions, &.{}));
 }
 
 test "an exhausted budget, a stale target and an impassable building leave the old leg alone" {
@@ -328,11 +353,11 @@ test "an exhausted budget, a stale target and an impassable building leave the o
     defer path.deinit(t.allocator);
     try path.set(t.allocator, &.{ 85, 86 });
     path.cursor = 1;
-    try t.expect(!try solve(t.allocator, m, &e, 4 * side + 17, false, &path, 1));
-    try t.expect(!try solve(t.allocator, m, &e, -1, false, &path, max_expansions));
-    try t.expect(!try solve(t.allocator, m, &e, side * side, false, &path, max_expansions));
+    try t.expect(!try solve(t.allocator, m, &e, 4 * side + 17, false, &path, 1, &.{}));
+    try t.expect(!try solve(t.allocator, m, &e, -1, false, &path, max_expansions, &.{}));
+    try t.expect(!try solve(t.allocator, m, &e, side * side, false, &path, max_expansions, &.{}));
     for (0..side) |z| _ = m.setCell(@intCast(z * side + 10), park.map.BUILT, 0, 0, 0, false);
-    try t.expect(!try solve(t.allocator, m, &e, 4 * side + 11, false, &path, max_expansions));
+    try t.expect(!try solve(t.allocator, m, &e, 4 * side + 11, false, &path, max_expansions, &.{}));
     try t.expectEqualSlices(i32, &.{ 85, 86 }, path.cells.items);
     try t.expectEqual(1, path.cursor);
 }
@@ -341,7 +366,7 @@ fn allocate(a: Allocator, m: *const Map) !void {
     const e = driver(m, 4 * side + 5);
     var path = walk.Path{};
     defer path.deinit(a);
-    try t.expect(try solve(a, m, &e, 11 * side + 15, true, &path, max_expansions));
+    try t.expect(try solve(a, m, &e, 11 * side + 15, true, &path, max_expansions, &.{}));
     try t.expectEqual(11 * side + 15, path.cells.items[path.cells.items.len - 1]);
 }
 

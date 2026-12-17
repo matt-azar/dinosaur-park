@@ -112,6 +112,7 @@ fn base(s: *const Simulation, p: posts.Post) i32 {
         .gardener => return site.access(m, b, e.site),
         .helicopter => return @import("dispatch_air.zig").base(s, p.lot),
         .ranger, .maintenance => {
+            if (@import("vehicle_garage.zig").forPost(s, p)) |bay| return bay.approach(m);
             const road = site.roadAccess(m, b, e.site);
             if (road >= 0) return road;
             return site.access(m, b, e.site);
@@ -125,6 +126,12 @@ pub fn parkAt(s: *Simulation, d: *records.Duty, e: *entities.Entity) void {
         walk.place(e, @import("dispatch_air.zig").pad(s, d.post.lot));
         e.visible = true;
         d.motor.yaw = std.math.pi;
+        return;
+    }
+    if (@import("vehicle_garage.zig").forPost(s, d.post)) |bay| {
+        walk.place(e, bay.spot);
+        e.visible = true;
+        d.motor.yaw = bay.heading;
         return;
     }
     const m = &park.world.get().map;

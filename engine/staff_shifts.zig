@@ -145,9 +145,10 @@ fn nearWorker(s: *Simulation, runner: *const Entity, employee: *const Entity) bo
     return graph.distance(to) == 1;
 }
 
-fn atBase(d: *const Duty, e: *const Entity) bool {
+fn atBase(s: *const Simulation, d: *const Duty, e: *const Entity) bool {
     if (d.phase != .idle or d.occupied()) return false;
     if (d.base < 0) return !e.visible;
+    if (@import("vehicle_garage.zig").parkedAtPost(s, d.person, e)) return true;
     const at = walk.center(&park.world.get().map, d.base);
     return distanceSquared(at.x - e.x, at.z - e.z) <= 9;
 }
@@ -237,7 +238,7 @@ pub fn tick(s: *Simulation, a: *Actor) !void {
     }
     if (now < d.next_shift) return;
     const employee = reg.get(d.person) orelse return error.MissingEmployee;
-    if (d.person.kind == .vehicle and !atBase(d, employee)) return;
+    if (d.person.kind == .vehicle and !atBase(s, d, employee)) return;
     const met = if (d.person.kind == .vehicle) arrived(a, runner) else nearWorker(s, runner, employee);
     if (met or now - d.next_shift >= posts.patience_ticks) try handover(s, a, !met, day);
 }

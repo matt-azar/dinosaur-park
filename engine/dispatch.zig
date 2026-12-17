@@ -2,6 +2,7 @@
 //! runs out. A crew may be reassigned after a disruption without losing
 //! the case, duplicating payment or abandoning a family inside a clinic.
 const std = @import("std");
+const garage = @import("vehicle_dock.zig");
 const park = @import("park");
 const records = @import("operation_records.zig");
 const Actor = records.Actor;
@@ -68,6 +69,7 @@ fn target(s: *Simulation, o: *const Order) ?i32 {
 }
 
 fn path(s: *Simulation, a: *Actor, to: i32) !bool {
+    if (try garage.launch(s, a, to)) |ready| return ready;
     const d = &a.duty;
     const e = s.population.?.registry.get(d.person).?;
     const m = &park.world.get().map;
@@ -101,7 +103,7 @@ fn send(s: *Simulation, o: *Order) !void {
         if (d.post.role != role or d.phase != .idle or d.base < 0 or d.until > s.time.tick or shifts.reliefDue(s, a)) continue;
         if (role == .ranger and (!ranger.reachable(d.base, tile) or (o.work.task == .collect and !ranger.reachable(d.base, o.work.cell)))) continue;
         const e = s.population.?.registry.get(d.person).?;
-        if (!@import("vehicle_motion.zig").canPullOut(&s.population.?.registry, d.person)) continue;
+        if (!garage.canLeave(s, a)) continue;
         const distance = separation(e.x, e.z, at.x, at.z);
         if (distance < best) {
             best = distance;
@@ -334,6 +336,7 @@ fn retrieve(s: *Simulation, a: *Actor) !void {
 }
 
 fn arrive(s: *Simulation, a: *Actor) !void {
+    if (garage.dock(s, a)) return;
     a.stop();
     const d = &a.duty;
     const e = s.population.?.registry.get(d.person).?;
@@ -394,6 +397,14 @@ pub fn tick(s: *Simulation, a: *Actor) !void {
         }
         return;
     }
+    if (a.garage.stage != .none) {
+        switch (garage.advance(s, a)) {
+            .launched, .moving => {},
+            .parked => idle(s, a),
+            .blocked => try interrupted(s, a),
+        }
+        return;
+    }
     switch (d.phase) {
         .idle => return,
         .working => {
@@ -409,6 +420,7 @@ pub fn tick(s: *Simulation, a: *Actor) !void {
                     return interrupted(s, a);
                 }
             }
+            if (d.phase == .returning and a.path.cells.items.len -| d.motor.index <= 2 and garage.dock(s, a)) return;
             const outcome = travel.drive(s, a);
             if (d.phase == .delivering) ranger.carry(s, a);
             if (d.seats != 0) {
@@ -487,7 +499,7 @@ fn maintenance(s: *Simulation) !void {
         if (d.post.role != .maintenance or d.phase != .idle or d.base < 0 or d.until > s.time.tick or shifts.reliefDue(s, a)) continue;
         if (office.orders.items.len >= records.max_orders or office.stats.next_order == std.math.maxInt(u32)) break;
         const req = try nextRepair(s) orelse break;
-        if (!@import("vehicle_motion.zig").canPullOut(&s.population.?.registry, d.person)) continue;
+        if (!garage.canLeave(s, a)) continue;
         const id = try operations.request(s, req);
         const o = office.request(id).?;
         const tile = o.work.cell;
@@ -543,7 +555,7 @@ fn rangers(s: *Simulation) !void {
         }
         if (d.post.role != .ranger and d.post.role != .helicopter) continue;
         if (office.orders.items.len >= records.max_orders or office.stats.next_order == std.math.maxInt(u32)) break;
-        if (!@import("vehicle_motion.zig").canPullOut(&s.population.?.registry, d.person)) continue;
+        if (!garage.canLeave(s, a)) continue;
         const id = try ranger.next(s, a) orelse continue;
         try send(s, office.request(id).?);
     }

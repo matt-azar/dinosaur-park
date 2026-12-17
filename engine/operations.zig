@@ -222,6 +222,9 @@ pub fn inspect(s: *const Simulation, out: *std.Io.Writer) !void {
     }
     for (office.actors.items) |*a| {
         const d = &a.duty;
+        if (d.post.role == .ranger or d.post.role == .maintenance) try out.print("GARAGE lot={d} position={d} stage={s} progress={d:.2}\n", .{
+            d.post.lot, d.post.slot, if (d.phase == .idle and @import("vehicle_garage.zig").forPost(s, d.post) != null) "parked" else @tagName(a.garage.stage), a.garage.through,
+        });
         if (a.outing.active()) try out.print("OUTING lot={d} position={d} venue={d} cell={d} until={d}\n", .{
             d.post.lot, d.post.slot, a.outing.venue, a.outing.goal, a.outing.until,
         });

@@ -45,11 +45,18 @@ const Profile = struct {
 pub fn canPullOut(reg: *Registry, h: Handle) bool {
     const e = reg.get(h) orelse return false;
     if (e.visible or (e.role != .maintenance and e.role != .ranger)) return true;
+    return clearanceAt(reg, h, e);
+}
+
+/// Time to get from the apron to the other side of a four-cell road.
+/// A visible vehicle inside its bay must check the lane it will enter.
+pub fn clearanceAt(reg: *Registry, h: Handle, e: *const Entity) bool {
     const us = Profile.of(e.role);
     // Time from rest to clear the width of a four-cell road plus the rear
     // of the truck. A bus can accelerate on the approach to the workshop.
     const seconds = @sqrt(2 * (4 * park.world.get().map.cellSize() + us.length) / us.accel);
     for (0..reg.slots(.vehicle)) |i| {
+        if (i == h.index) continue;
         const other = reg.get(reg.handle(.vehicle, i) orelse continue) orelse continue;
         if (!other.visible or other.role == .helicopter or other.role == .tour or @abs(other.y - e.y) > 2.5) continue;
         const them = Profile.of(other.role);
@@ -259,6 +266,20 @@ const Traffic = struct {
         return result;
     }
 };
+
+// Backing out and the final garage turn use the road driver's traffic
+// scan as well. Pass the actual direction of travel, not the bonnet yaw.
+pub fn apronClear(reg: *Registry, h: Handle, x: f64, z: f64, driver: *Motor) bool {
+    const e = reg.get(h) orelse return false;
+    const goal = Vec{ .x = x, .z = z };
+    const travel = goal.delta(Vec.here(e));
+    const distance = travel.len();
+    if (distance < tiny) return true;
+    const dt = @import("clock.zig").TICK;
+    const scan = Traffic.scan(e, reg, h, travel.scale(1 / distance), Profile.of(e.role), 3, driver.crowd_wait, goal, driver.speed, dt);
+    driver.crowd_wait = if (scan.crowd) @min(4, driver.crowd_wait + dt) else 0;
+    return scan.gap >= distance;
+}
 
 pub const Motor = struct {
     index: u32 = 0,
