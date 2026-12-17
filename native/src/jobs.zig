@@ -23,26 +23,6 @@
 //! `start` creates persistent Zig threads. Each active participant gets one
 //! chunk, then takes more until none remain. Each helper signals completion
 //! before the caller releases the context and can post another job.
-//!
-//! In the extension the helpers run on the engine's
-//! own thread pool (`WorkerThreadPool`, through
-//! `worker_thread_pool_add_native_group_task`). They and the caller all take
-//! chunks one at a time until none is left. The caller returns as soon
-//! as every chunk is done: it never waits for a helper to wake. A helper that
-//! finds nothing to do looks again for a short while (`IDLE_SPINS`), so the
-//! jobs of one tick, which follow each other closely, find helpers awake, and
-//! then ends. The pool's groups are let go later (`reap`), once they are done.
-//! Which thread runs which chunk varies from run to run; what a chunk writes
-//! does not, so neither does the result.
-//!
-//! Why the engine's pool and not threads of our own (2026-12-13, workstream H):
-//! a thread started by Zig's `std.Thread` in a library without libc sets up
-//! its thread-local block from the executable's start code, which a shared
-//! library never runs, and glibc's own code (the engine's allocator among it)
-//! cannot run on such a thread. The engine's threads are the platform's own,
-//! already started, already as many as the machine has. So the library starts
-//! no threads at all.
-//!
 //! A body must not call `each` itself: a job started from inside a job runs in
 //! order on the thread that asks.
 const std = @import("std");
@@ -76,30 +56,20 @@ const can_thread = !builtin.single_threaded and !builtin.target.cpu.arch.isWasm(
 pub fn each(ctx: anytype, n: usize, comptime body: fn (@TypeOf(ctx), usize, usize, usize) void) void {
     if (comptime !can_thread) return inOrder(ctx, n, body);
     const total = chunks(n);
-    const available = if (storage.is_godot) MOST else Workers.started + 1;
+    const available = Workers.started + 1;
     const helpers = @min(threads, available, total) -| 1;
     if (in_job) return inOrder(ctx, n, body);
     in_job = true;
     defer in_job = false;
     if (helpers == 0) return inOrder(ctx, n, body);
-    if (comptime storage.is_godot) {
-        if (!Pool.ready()) return inOrder(ctx, n, body);
-        Pool.reap(false);
-    }
     const Erased = struct {
         fn run(p: usize, c: usize, from: usize, to: usize) void {
             body(@ptrFromInt(p), c, from, to);
         }
     };
-    const reserved = if (storage.is_godot) 0 else helpers + 1;
+    const reserved = helpers + 1;
     Slot.post(&Erased.run, @intFromPtr(ctx), n, total, reserved);
-    if (comptime storage.is_godot) {
-        Pool.wake(helpers);
-        chunks_caller +%= Slot.work();
-        Slot.finish(total);
-    } else {
-        Workers.dispatch(helpers);
-    }
+    Workers.dispatch(helpers);
     jobs_run +%= 1;
 }
 
@@ -141,7 +111,6 @@ const Slot = struct {
     var ctx: std.atomic.Value(usize) = .init(0);
     var rows: std.atomic.Value(usize) = .init(0);
     var total: std.atomic.Value(usize) = .init(0);
-    var done: std.atomic.Value(usize) align(64) = .init(0);
     var number: u64 align(64) = 0; // the job's number (main thread only)
 
     /// A new job (main thread, the last one finished).
@@ -151,7 +120,6 @@ const Slot = struct {
         ctx.store(c, .release);
         rows.store(n, .release);
         total.store(t, .release);
-        done.store(0, .release);
         number = (number + 1) & 0xFFFF_FFFF;
         state.store((number << 32) | reserved, .seq_cst);
     }
@@ -167,7 +135,6 @@ const Slot = struct {
         const to = @min(n, from + CHUNK);
         check.holds(from < to and to <= n, "a job chunk stays inside its rows");
         f(c, chunk, from, to);
-        if (storage.is_godot) _ = done.fetchAdd(1, .acq_rel);
     }
     /// Takes and runs chunks of whatever job is in the slot until none is
     /// left. How many it ran.
@@ -186,10 +153,6 @@ const Slot = struct {
             execute(f, c, n, @intCast(next));
             ran += 1;
         }
-    }
-    /// Main thread: waits for the chunks still running on helpers.
-    fn finish(t: usize) void {
-        while (done.load(.acquire) < t) std.atomic.spinLoopHint();
     }
 };
 
@@ -245,7 +208,7 @@ pub fn Lists(comptime T: type) type {
 /// quiet() and world shutdown all join every worker and restore serial mode.
 pub fn start(io: std.Io, count: usize) !void {
     if (count == 0 or count > MOST) return error.InvalidThreadCount;
-    if (comptime storage.is_godot or !can_thread) {
+    if (comptime !can_thread) {
         if (count != 1) return error.ThreadsUnavailable;
         return;
     }
@@ -304,118 +267,17 @@ const Workers = struct {
     }
 };
 
-/// The engine's thread pool, looked up once on the main thread.
-const Pool = struct {
-    var asked = false;
-    var obj: ?*anyopaque = null;
-    var add_fn: gd.c.GDExtensionInterfaceWorkerThreadPoolAddNativeGroupTask = null;
-    var wait_bind: gd.c.GDExtensionMethodBindPtr = null;
-    var done_bind: gd.c.GDExtensionMethodBindPtr = null;
-    var no_text: gd.String = .{};
-    /// Helpers looking for work now (they count themselves out as they end).
-    var awake: std.atomic.Value(usize) = .init(0);
-    /// Set while the library lets go: helpers end at once.
-    var stop: std.atomic.Value(bool) = .init(false);
-    /// Groups handed to the pool and not yet let go (main thread only).
-    var groups: [MOST]i64 = undefined;
-    var groups_n: usize = 0;
-
-    /// How many times a helper with nothing to do looks again before it ends
-    /// (a pause hint each: some tens of microseconds in all, longer than the
-    /// gap between two jobs of a tick, far shorter than a frame).
-    const IDLE_SPINS: usize = 20_000;
-
-    fn ready() bool {
-        if (!asked) {
-            asked = true;
-            if (gd.get_proc == null) return false;
-            var n = gd.name("WorkerThreadPool");
-            obj = gd.proc(gd.c.GDExtensionInterfaceGlobalGetSingleton, "global_get_singleton").?(&n);
-            add_fn = gd.proc(gd.c.GDExtensionInterfaceWorkerThreadPoolAddNativeGroupTask, "worker_thread_pool_add_native_group_task");
-            // WorkerThreadPool.wait_for_group_task_completion(group_id: int) and
-            // is_group_task_completed(group_id: int) -> bool (extension_api.json).
-            wait_bind = gd.methodBind("WorkerThreadPool", "wait_for_group_task_completion", 1286410249);
-            done_bind = gd.methodBind("WorkerThreadPool", "is_group_task_completed", 1116898809);
-        }
-        return obj != null and add_fn != null and wait_bind != null and done_bind != null;
-    }
-
-    /// Enough helpers awake for a job that may use `want` besides the caller.
-    fn wake(want: usize) void {
-        const now = awake.load(.acquire);
-        if (now >= want) return;
-        if (groups_n == groups.len) reap(true);
-        const more = want - now;
-        wakes +%= 1;
-        _ = awake.fetchAdd(more, .acq_rel);
-        const t: i32 = @intCast(more);
-        groups[groups_n] = add_fn.?(obj, helper, null, t, t, 1, &no_text);
-        groups_n += 1;
-    }
-
-    /// One helper: takes chunks while there are any, looks again for a while,
-    /// then ends.
-    fn helper(_: ?*anyopaque, _: u32) callconv(.c) void {
-        var idle: usize = 0;
-        while (idle < IDLE_SPINS and !stop.load(.monotonic)) {
-            const got = Slot.work();
-            if (got > 0) {
-                _ = chunks_helpers.fetchAdd(got, .monotonic);
-                idle = 0;
-            } else {
-                idle += 1;
-                std.atomic.spinLoopHint();
-            }
-        }
-        _ = awake.fetchSub(1, .acq_rel);
-    }
-
-    /// Lets go of the groups that are done (`all`: waits for every one).
-    fn reap(all: bool) void {
-        var kept: usize = 0;
-        for (groups[0..groups_n]) |g| {
-            var finished: u8 = 0;
-            if (!all) {
-                const args = [_]gd.c.GDExtensionConstTypePtr{&g};
-                gd.callBind(done_bind, .{ .ptr = obj }, &args, &finished);
-            }
-            if (all or finished != 0) {
-                const args = [_]gd.c.GDExtensionConstTypePtr{&g};
-                gd.callBind(wait_bind, .{ .ptr = obj }, &args, null);
-            } else {
-                groups[kept] = g;
-                kept += 1;
-            }
-        }
-        groups_n = kept;
-    }
-};
-
-/// Every helper ended and every group let go (main thread): before the world
-/// is made anew.
+/// Join all helpers before resetting or releasing a world.
 pub fn quiet() void {
-    if (comptime !storage.is_godot) return halt();
-    if (!Pool.asked or Pool.obj == null) return;
-    Pool.stop.store(true, .release);
-    Pool.reap(true);
-    Pool.stop.store(false, .release);
+    halt();
 }
 
-/// The library is being unloaded: helpers end and none is left running our
-/// code. The engine is not called (its pool may be gone already): groups
-/// not let go by now are the engine's to drop.
 pub fn halt() void {
-    if (comptime !storage.is_godot) {
-        if (comptime can_thread) Workers.stop();
-        return;
-    }
-    Pool.stop.store(true, .release);
-    while (Pool.awake.load(.acquire) > 0) std.atomic.spinLoopHint();
-    Pool.stop.store(false, .release);
+    if (comptime can_thread) Workers.stop();
 }
 
 test "standalone workers meet the caller inside a job, persist, and run nested jobs locally" {
-    if (comptime storage.is_godot or !can_thread) return error.SkipZigTest;
+    if (comptime !can_thread) return error.SkipZigTest;
     const Probe = struct {
         ready: [2]std.Io.Semaphore = @splat(.{}),
         ids: [2]std.Thread.Id = undefined,
@@ -455,7 +317,7 @@ test "standalone workers meet the caller inside a job, persist, and run nested j
 }
 
 test "standalone dispatch visits each chunk once, with stable boundaries and counts" {
-    if (comptime storage.is_godot or !can_thread) return error.SkipZigTest;
+    if (comptime !can_thread) return error.SkipZigTest;
     const Probe = struct {
         n: usize,
         hits: [18]std.atomic.Value(u32) = @splat(.init(0)),
@@ -487,7 +349,7 @@ test "standalone dispatch visits each chunk once, with stable boundaries and cou
 test "standalone partial startup joins spawned workers and permits restart" {
     try std.testing.expectError(error.InvalidThreadCount, start(std.testing.io, 0));
     try std.testing.expectError(error.InvalidThreadCount, start(std.testing.io, MOST + 1));
-    if (comptime storage.is_godot or !can_thread) {
+    if (comptime !can_thread) {
         try std.testing.expectError(error.ThreadsUnavailable, start(std.testing.io, 2));
         return;
     }

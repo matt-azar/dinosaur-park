@@ -1,5 +1,4 @@
-//! The shared modules available to standalone programs. Native builds
-//! enter through main.zig and supply Godot's allocator and packed arrays.
+//! Native simulation modules for the CLI, desktop and browser.
 pub const storage = @import("storage.zig");
 pub const map = @import("map.zig");
 pub const world = @import("world.zig");
@@ -15,9 +14,8 @@ pub const pose = @import("pose.zig");
 pub const pose_apply = @import("pose_apply.zig");
 pub const rng = @import("rng.zig");
 
-test "a park and a guest batch can be created and released twice without a host" {
+test "a park and a guest batch can be created and released twice with owned storage" {
     const std = @import("std");
-    try std.testing.expect(!storage.is_godot);
     for (0..2) |_| {
         world.reset();
         defer world.shutdown();

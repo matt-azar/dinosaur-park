@@ -1,6 +1,6 @@
 ## Dinosaur Park
 
-We wrote the stories and music, made the sound effects and built the park in Godot.
+We wrote the stories and music and made the sound effects for Dinosaur Park.
 
 We created the park scenery, the owner's model and other original art with fal.
 
@@ -192,7 +192,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ## Native library
 
-We built the simulation with Zig. Our binding uses Godot's GDExtension interface (MIT).
+The park simulation and its viewer are written in Zig.
 
 Zig standard library and runtime
 https://ziglang.org/

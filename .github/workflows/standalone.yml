@@ -1,4 +1,4 @@
-# Manual qualification only. No uploads, schedules or changes to shipping CI.
+# Manual qualification only. No uploads. The nightly suite runs separately.
 name: standalone
 on:
   workflow_dispatch:

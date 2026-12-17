@@ -18,6 +18,9 @@ import sys
 
 driver = Path(sys.argv[1])
 code = driver.read_text()
+# Only the archived host has a fourth RNG consumer in native/src/main.zig.
+if not (driver.parents[2] / "game/native/src/main.zig").exists():
+    code = code.replace('("standalone", "world", "animals", "main")', '("standalone", "world", "animals")')
 for old, new in {
     "command_queue": "core/simulation",
     "events": "game/simulation",

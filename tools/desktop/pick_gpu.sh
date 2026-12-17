@@ -1,12 +1,4 @@
-# Sourced by ./play and the Linux export launcher before starting Godot.
-# Hybrid graphics (Matt, 2026-12-12: "ok fix it"). A laptop whose built-in chip
-# drives the screen, with an NVIDIA card beside it, starts OpenGL programs on
-# the chip. Godot looks for a better card itself, but only through the open
-# drivers' switch (DRI_PRIME), which NVIDIA's own driver does not answer, so on
-# such a laptop the game ran on the chip (measured on the Dell G5 with a GTX
-# 1660 Ti, Medium: 29 fps on the chip, 81 on the card). The two variables set
-# here are NVIDIA's switch (PRIME render offload), for X11 and for Wayland.
-#
+# Shared by the development and packaged Linux launchers.
 # They are set only on that one layout, read from /sys without waking the card:
 # the screen the machine boots on belongs to a chip of another make (with a
 # driver), and an NVIDIA card stands beside it on NVIDIA's driver, with its
@@ -15,9 +7,9 @@
 # cannot be used). The last condition is how the game reaches the screen: see
 # the end of pick_gpu. Anything else starts exactly as before: one graphics
 # chip of any make, an NVIDIA card that is the main one already, nouveau, a
-# card switched off. A dedicated AMD or Intel card is left to Godot's own
+# card switched off. A dedicated AMD or Intel card is left to the game's own
 # search, which finds an AMD card beside an Intel chip and no other pair. On
-# Windows Godot asks for the dedicated card itself.
+# Windows the game asks for the dedicated card itself.
 #
 # The player's own choice wins: nothing is set when DRI_PRIME or one of
 # NVIDIA's variables is already set (to anything), or with
