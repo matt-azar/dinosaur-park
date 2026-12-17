@@ -287,12 +287,12 @@ State: done 2026-12-17 (last work commit d2a75cf) · Codex@dellpc
 Port achievement predicates, unlock notices and profile storage from scripts to the menu. Check first unlock, duplicate suppression and isolation of scenarios and sandbox saves. Record in engine-achievements.md. See [the feature inventory](../engine-parity.md).
 
 ### item-103 · standalone saves across modes and recovery
-State: claimed 2026-12-17 · Codex@dellpc
+State: done 2026-12-17 (last work commit 14bfb6ce) · Codex@dellpc
 
 Matt requested the remaining standalone milestones on December 17. For milestone 5, take the native slots through interrupted writes, corrupted saves, unsupported versions, switching profiles and real restarts across supported modes. Verify in-flight work and mission restrictions. Keep shipping files separate. Record reproducible tests and results in engine-recovery.md.
 
 ### item-104 · independent standalone art build
-State: claimed 2026-12-17 · Codex@dellpc
+State: done 2026-12-17 (last work commit 14bfb6ce) · Codex@dellpc
 
 Matt requested the remaining standalone milestones on December 17. Replace the active Godot export in the standalone model and room pipeline. Use editable neutral sources and source art, maintain provenance and fidelity, regenerate packs in an empty cache including a person, fence, furnished room, wildlife and buildings, check model integrity and compare with the shipping reference. Record in engine-art.md.
 
@@ -317,12 +317,12 @@ State: claimed 2026-12-17 · Codex@dellpc
 Matt asked to add pinball to the early-2000s office computer. Add an original table with familiar flippers, bumpers, missions, scoring and keyboard play alongside Solitaire, inside the monitor. Keep the desktop plain and use the existing park controls and profile.
 
 ### item-109 · restore context-specific control binding
-State: claimed 2026-12-17 · Codex@dellpc
+State: done 2026-12-17 (last work commit 88418e72) · Codex@dellpc
 
 The shared global key swap cannot reproduce the controls offered by the shipping game. Preserve separate actions with shared defaults, working held keys and hints, conflict handling, reset and persistent settings. Check keyboard and pointer input for owner, transport, missions and animal play on both desktop and browser.
 
 ### item-110 · engine: complete the exercise editor
-State: claimed 2026-12-17 · Codex@dellpc
+State: done 2026-12-17 (last work commit edaa46d1) · Codex@dellpc
 
 Check the shipping developer tools against Zig, restore missing fields and runtime support for user exercises, validate designs, and confirm editing, saving and reopening through the native editor. Keep official scenarios intact.
 
