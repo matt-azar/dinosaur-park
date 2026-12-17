@@ -26,6 +26,7 @@ const usage =
     \\park story FILE
     \\park survival FILE
     \\park challenge ID [--edit] --save NEW_FILE
+    \\park {showcase|starter} --save NEW_FILE
     \\park scenario FILE
     \\park wildlife FILE
     \\park research FILE
@@ -249,6 +250,7 @@ fn run(init: std.process.Init, out: *Writer) !void {
     if (args.len == 2 and std.mem.eql(u8, args[1], "--help")) return out.writeAll(usage);
     if (args.len < 3) return error.InvalidArguments;
     if (std.mem.eql(u8, args[1], "challenge")) return @import("scenario_cli.zig").create(init, args, out);
+    if (std.mem.eql(u8, args[1], "showcase") or std.mem.eql(u8, args[1], "starter")) return @import("showcase.zig").create(init, args, out);
     if (std.mem.eql(u8, args[1], "new")) return newPark(init, args, out);
     if (std.mem.eql(u8, args[1], "catalog")) return showCatalog(init, args, out);
     if (std.mem.eql(u8, args[1], "pack")) return packAssets(init, args, out);
