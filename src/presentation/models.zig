@@ -93,9 +93,83 @@ const Person = struct {
     base: Vec,
     motion: people.Motion = .{},
 };
+// The original engine refreshed distant skeletons every third frame.
+// Limit tiny silhouettes by elapsed simulation time and stagger by animal.
+// Translation and yaw are still evaluated every frame. Large silhouettes,
+// contacts, action changes and saved gameplay poses always sample live.
+const FarPose = struct {
+    skin: []Mat = &.{},
+    action: ?f64 = null,
+
+    fn reset(self: *FarPose, alloc: Allocator) void {
+        alloc.free(self.skin);
+        self.* = .{};
+    }
+
+    fn due(self: *FarPose, alloc: Allocator, row: *const park.animals.Dino, count: usize, quality: f32, diameter: f32, last: f64, now: f64) !bool {
+        const limit: f32 = if (quality >= 3) 0.04 else if (quality >= 2) 0.05 else 0.07;
+        if (diameter >= limit or row.has(park.spatial.DEAD | park.spatial.CARRIED)) {
+            self.action = null;
+            return true;
+        }
+        const hz: f64 = if (quality >= 2) 30 else 20;
+        const offset = @mod(row.number, 17) / 17;
+        if (self.skin.len != count) {
+            self.reset(alloc);
+            self.skin = try alloc.alloc(Mat, count);
+        }
+        if (self.action == row.state and now >= last and @floor(now * hz + offset) == @floor(last * hz + offset)) return false;
+        self.action = row.state;
+        return true;
+    }
+};
+
+test "distant poses stagger updates and resume full cadence at a change of action or scale" {
+    const t = std.testing;
+    var cache = FarPose{};
+    defer cache.reset(t.allocator);
+    var d = park.animals.defaultDino();
+    d.number = 4;
+    var last: f64 = 0;
+    var count: usize = 0;
+    for (0..120) |i| {
+        const now = @as(f64, @floatFromInt(i)) / 60;
+        if (try cache.due(t.allocator, &d, 16, 3, 0.022, last, now)) {
+            last = now;
+            count += 1;
+        }
+    }
+    try t.expectEqual(60, count);
+    try t.expect(!try cache.due(t.allocator, &d, 16, 3, 0.022, last, last));
+    d.state = park.animals.DS.DS_HUNT;
+    try t.expect(try cache.due(t.allocator, &d, 16, 3, 0.022, last, last));
+    try t.expect(try cache.due(t.allocator, &d, 24, 3, 0.022, last, last));
+    try t.expect(try cache.due(t.allocator, &d, 24, 3, 0.20, last, last));
+    try t.expect(try cache.due(t.allocator, &d, 24, 3, 0.022, last, last));
+    d.flags = park.spatial.DEAD;
+    try t.expect(try cache.due(t.allocator, &d, 24, 3, 0.022, last, last));
+}
+
+test "distant poses release palettes on camera or park reset" {
+    const t = std.testing;
+    var lib: Library = undefined;
+    lib.a = t.allocator;
+    lib.herd = .empty;
+    defer lib.herd.deinit(lib.a);
+    const d = park.animals.defaultDino();
+    for (0..40) |i| {
+        const a = try lib.herd.getOrPut(lib.a, @intCast(i));
+        a.value_ptr.* = .{ .generation = 0, .last = 0 };
+        try t.expect(try a.value_ptr.far.due(lib.a, &d, 16, 3, 0.022, 0, 0));
+    }
+    lib.clearHerd();
+    try t.expectEqual(0, lib.herd.count());
+}
+
 const Animal = struct {
     generation: u32,
     state: dino.State = .{},
+    far: FarPose = .{},
     distant: bool = false,
     last: f64,
 };
@@ -258,6 +332,7 @@ pub const Library = struct {
         const a = self.a;
         self.batch.deinit();
         self.stock.deinit(a);
+        self.clearHerd();
         self.herd.deinit(a);
         self.crowd.deinit(a);
         self.cabins.deinit(a);
@@ -482,6 +557,13 @@ pub const Library = struct {
         self.resetView();
     }
 
+    fn clearHerd(self: *Library) void {
+        if (self.herd.count() == 0) return;
+        var animals = self.herd.valueIterator();
+        while (animals.next()) |a| a.far.reset(self.a);
+        self.herd.clearRetainingCapacity();
+    }
+
     /// A camera survey starts each still from the same pose and LOD history
     /// as a fresh visit, retaining static objects and uploaded art.
     pub fn resetView(self: *Library) void {
@@ -489,7 +571,7 @@ pub const Library = struct {
         self.owner_motion = .{};
         for (self.fixed.items) |*obj| obj.distant = false;
         self.titan = .{ .generation = 0, .last = 0 };
-        if (self.herd.count() != 0) self.herd.clearRetainingCapacity();
+        self.clearHerd();
         if (self.crowd.count() != 0) self.crowd.clearRetainingCapacity();
         if (self.stock.count() != 0) self.stock.clearRetainingCapacity();
         self.axles.clearRetainingCapacity();
@@ -589,7 +671,7 @@ pub const Library = struct {
 
     // Key motion by the slot, reset on a new lifetime and bound the cache by
     // pool capacity. A park with many years of admissions never retains old
-    // visitors. Motion continues off camera but skinning is visible-only.
+    // visitors. The margin at the frame edge warms gait before drawing.
     pub fn passenger(self: *Library, h: Entities.Handle, style: people.Style, base: Vec, yaw: f32) !bool {
         return self.drawPerson(h, style, base, yaw, 0, true);
     }
@@ -606,7 +688,7 @@ pub const Library = struct {
         const p = entry.value_ptr;
         if (!entry.found_existing or p.generation != h.generation) p.* = .{ .generation = h.generation, .base = base };
         const moved = std.math.hypot(base[0] - p.base[0], base[2] - p.base[2]);
-        if (fixed) p.motion = .{};
+        if (fixed or self.seconds - p.motion.last_s > 0.5) p.motion = .{};
         const gait = p.motion.gait(asset.person, style, speed, if (fixed) 0 else moved, @floatCast(self.seconds));
         p.base = base;
         try self.placePerson(asset, style, base, bounds.world(base, yaw, style.scale), gait);
@@ -828,6 +910,12 @@ pub const Library = struct {
     }
 
     pub fn guest(self: *Library, sim: *const Simulation, i: usize, base: Vec, row: []const f64) !bool {
+        // Warm the gait just outside the existing three-metre draw bound.
+        // Distant visitors need no style, model, animation or contact work.
+        if (!self.view.sees(.{ .center = base, .radius = 6 })) {
+            self.residents[0] += 1;
+            return true;
+        }
         const h = sim.population.?.registry.handle(.guest, i) orelse return false;
         const speed = std.math.hypot(row[g.SX] - row[g.PX], row[g.SZ] - row[g.PZ]) * 15;
         const style = people.guest(sim, i);
@@ -914,7 +1002,8 @@ pub const Library = struct {
         if (!self.view.sees(sphere)) return true;
         const entry = try self.herd.getOrPut(self.a, h.index);
         const a = entry.value_ptr;
-        if (!entry.found_existing or a.generation != h.generation or self.seconds - a.last > 1) {
+        if (!entry.found_existing or a.generation != h.generation or self.seconds < a.last or self.seconds - a.last > 1) {
+            if (entry.found_existing) a.far.reset(self.a);
             a.* = .{ .generation = h.generation, .last = self.seconds };
         }
         // The color and shadow passes share the same mesh and animated pose.
@@ -929,10 +1018,18 @@ pub const Library = struct {
         var input = @import("wild_pose.zig").inputs(sim, i, base, yaw, elapsed, near);
         input.distant = !near and range2 > 160 * 160;
         var palette: [data.max_bones]Mat = undefined;
-        const skin = palette[0..rig.bones.len];
-        rig.sample(&a.state, input, skin);
+        const due = if (input.distant and population.herd.plans[i].impact.flinch == 0)
+            try a.far.due(self.a, d, rig.bones.len, self.view.quality, diameter, a.last, self.seconds)
+        else blk: {
+            a.far.action = null;
+            break :blk true;
+        };
+        const skin = if (a.far.action == null) palette[0..rig.bones.len] else a.far.skin;
+        if (due) {
+            rig.sample(&a.state, input, skin);
+            a.last = self.seconds;
+        }
         if (input.near and sim.catalog != null) try @import("wild_splash.zig").animal(mesh, sim, i, base, yaw, a.state.jaw, self.seconds);
-        a.last = self.seconds;
         if (input.near and !input.afloat and a.state.fall > 0.45) {
             // The flank and shoulders take over from the feet. Follow
             // the posed body so the contact slides with the collapse.
@@ -963,6 +1060,12 @@ pub const Library = struct {
     }
 
     pub fn livestock(self: *Library, sim: *const Simulation, i: usize, row: *const park.animals.Stock, alpha: f64) !bool {
+        // stockPose uses linear interpolation, even across a relocation.
+        const at = Vec{ @floatCast(std.math.lerp(row.px, row.x, alpha)), @floatCast(std.math.lerp(row.py, row.y, alpha)), @floatCast(std.math.lerp(row.pz, row.z, alpha)) };
+        if (!self.view.sees(.{ .center = at, .radius = 4 })) {
+            self.residents[3] += 1;
+            return true;
+        }
         const goat = row.kind == park.spatial.GOAT;
         const asset = (try self.get(if (goat) "environment/goat" else "environment/pig")) orelse return false;
         self.residents[3] += 1;

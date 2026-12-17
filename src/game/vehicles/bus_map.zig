@@ -450,6 +450,7 @@ pub const Network = struct {
     arena: ?std.heap.ArenaAllocator = null,
     lines: []const Line = &.{},
     stops: []const Stop = &.{},
+    arrivals: []Arrival = &.{},
     guest_reach: []const u8 = &.{},
     paths: Paths = .{},
     roads: Roads = .{},
@@ -520,7 +521,9 @@ pub const Network = struct {
             served += 1;
         }
         const points = try memory.dupe(Stop, candidates.items[0..served]);
-        return .{ .arena = arena, .lines = routes, .stops = points, .guest_reach = reach, .roads = roads, .paths = foot, .cell = m.cellSize() };
+        const arrivals = try memory.alloc(Arrival, 257);
+        @memset(arrivals, .{});
+        return .{ .arena = arena, .lines = routes, .stops = points, .arrivals = arrivals, .guest_reach = reach, .roads = roads, .paths = foot, .cell = m.cellSize() };
     }
 
     pub fn deinit(self: *Network, _: Allocator) void {
@@ -633,11 +636,43 @@ pub const Network = struct {
         return result;
     }
 
+    // Many parties compare the same doors. Remember the three nearest stops
+    // per destination, independent of origin, speed and fare. A new network
+    // owns fresh scratch, and a path edit invalidates old search distances.
+    // A collision only costs another search. No cache state enters saves.
+    const Arrival = struct {
+        destination: i32 = -1,
+        mode: @import("../visitors/visitor_path.zig").Mode = .guest,
+        version: u64 = 0,
+        cells_rev: i64 = 0,
+        fence_rev: i64 = 0,
+        stops: [3]Near = @splat(.{}),
+    };
+
+    fn alighting(self: *Network, graph: *Graph, destination: i32) [3]Near {
+        const mode = graph.mode;
+        const slot = &self.arrivals[@as(usize, @intCast(destination)) % self.arrivals.len];
+        if (slot.destination == destination and slot.mode == mode and slot.version == graph.version and
+            slot.cells_rev == graph.cells_rev and slot.fence_rev == graph.fence_rev) return slot.stops;
+        const origin = graph.origin;
+        graph.search(destination, mode);
+        defer graph.search(origin, mode);
+        slot.* = .{
+            .destination = destination,
+            .mode = mode,
+            .version = graph.version,
+            .cells_rev = graph.cells_rev,
+            .fence_rev = graph.fence_rev,
+            .stops = self.near(graph, std.math.maxInt(u32)),
+        };
+        return slot.stops;
+    }
+
     /// Start from graph.origin. Preserve that search so the caller can
     /// immediately request a path to the boarding stop (or walk directly).
-    pub fn plan(self: *const Network, graph: *Graph, destination: i32, speed: f64) ?Trip {
+    pub fn plan(self: *Network, graph: *Graph, destination: i32, speed: f64) ?Trip {
         const origin = graph.origin;
-        if (self.lines.len == 0 or origin < 0 or destination == origin or !std.math.isFinite(speed) or speed <= 0) return null;
+        if (self.lines.len == 0 or origin < 0 or destination < 0 or destination == origin or !std.math.isFinite(speed) or speed <= 0) return null;
         const direct = graph.distance(destination);
         const per_cell = self.cell / speed;
         // Staff trips count both end cells in the 40-cell walk, even when
@@ -645,16 +680,14 @@ pub const Network = struct {
         const limit: u32 = if (graph.mode == .staff) stop_walk - 1 else if (direct != null) stop_walk else std.math.maxInt(u32);
         const starts = self.near(graph, limit);
         if (starts[0].id == 0) return null;
-        const mode = graph.mode;
-        graph.search(destination, mode);
-        defer graph.search(origin, mode);
-        const ends = self.near(graph, limit);
+        const ends = self.alighting(graph, destination);
         var best: ?Trip = null;
         var score = if (direct) |walk| @as(f64, @floatFromInt(walk)) * per_cell * 1.05 else std.math.inf(f64);
         for (starts) |start| {
             if (start.id == 0) break;
             for (ends) |end| {
-                if (end.id == 0) break;
+                // near() is sorted, so each origin can apply its own walk limit.
+                if (end.id == 0 or end.steps > limit) break;
                 var trip = self.transfer(start.id, end.id) orelse continue;
                 const walk = @as(f64, @floatFromInt(start.steps + end.steps)) * per_cell;
                 trip.cost += walk;
@@ -736,6 +769,9 @@ test "the first staffed bus connects two isolated pavements without changing the
         try t.expect(graph.distance(end) == null);
         try t.expect(net.reachable(&graph, start, end));
         const trip = net.plan(&graph, end, 1.4).?;
+        const serial = graph.serial;
+        try t.expectEqualDeep(trip, net.plan(&graph, end, 1.4).?);
+        try t.expectEqual(serial, graph.serial);
         try t.expectEqual(1, trip.line);
         try t.expectEqual(2, trip.board);
         try t.expectEqual(3, trip.alight);
@@ -920,4 +956,13 @@ test "staff may walk through a bollard after their ride and partial network allo
     try t.expect(net.reachable(&graph, start, end));
     try t.expectEqual(3, net.plan(&graph, end, 1.6).?.alight);
     try t.checkAllAllocationFailures(t.allocator, allocation, .{ m, data, &rows });
+
+    // Returning to guest mode must not reuse staff-only access. Removing
+    // the bollard then invalidates that guest's cached failed approach.
+    graph.search(start, .guest);
+    try t.expect(net.plan(&graph, end, 1.4) == null);
+    try t.expect(m.setCell(tile(93, z_path), park.map.PATH, 0, 0, 0, false));
+    try graph.ensure(t.allocator, m, 1);
+    graph.search(start, .guest);
+    try t.expectEqual(3, net.plan(&graph, end, 1.4).?.alight);
 }
