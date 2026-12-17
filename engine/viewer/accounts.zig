@@ -23,6 +23,11 @@ fn tab(c: hud.Canvas, x: f32, y: f32, w: f32, title: Text, action: Action, selec
 }
 
 pub fn draw(c: anytype, report: finance.Report, world: ?*Simulation) !void {
+    if (c.window == null and world != null and world.?.economy != null and world.?.catalog != null) {
+        const page = if (report.feedback != .ready and (report.last_action == .borrow or report.last_action == .repay or report.feedback == .rejected)) Action.ledger else report.view.tab;
+        if (page == .overview) return summary(c.besideDock(), world.?, report);
+        return details(c.besideDock(), world.?, report, page);
+    }
     const x = @floor((c.width - 844) / 2) + 22;
     // Leave the FPS badge and transient notice above the tab buttons.
     const y = @max(110, @floor((c.height - 460) / 2));
@@ -373,7 +378,366 @@ test "accounts chart handles empty, single-day, flat and full history at minimum
             ui.used = 0;
             ui.mouse = .{ 839, 355 };
             try history(c, 50, 110, pair, records.rows());
+            try chart(c.besideDock(), 208, 560, records.rows(), pair);
             for (mesh.vertices.items) |v| try t.expect(@abs(v.pos[0]) <= 1 and @abs(v.pos[1]) <= 1);
         }
+    }
+}
+
+const dev = @import("development.zig");
+const Canvas = hud.Canvas;
+const dim = dev.dim;
+const good = 0x1d5946;
+const f = dev.f;
+const line_a = 0x1f6e69;
+const line_b = 0xa8681c;
+const Venue = @import("../visitor_books.zig").Venue;
+
+const Posting = struct {
+    category: book.Category,
+    today: i64,
+    yesterday: i64,
+
+    fn greater(_: void, a: Posting, b: Posting) bool {
+        return a.today + a.yesterday > b.today + b.yesterday;
+    }
+    fn amount(t: *const book.Totals, field: book.Category) i64 {
+        const n = (book.Line{ .category = field, .amount = t.get(field) }).delta();
+        return if (field == .research) n + @as(i64, @intCast(t.get(.fossil_sales))) else n;
+    }
+};
+
+const Site = struct {
+    venue: *const Venue,
+    name: Text,
+    fn less(_: void, a: Site, b: Site) bool {
+        return a.venue.days[0].?.profit() < b.venue.days[0].?.profit();
+    }
+};
+
+fn categoryColor(field: book.Category) u32 {
+    return switch (field) {
+        .tickets => 0x3f7f6d,
+        .resort => 0x317572,
+        .food => 0xc68a2e,
+        .souvenirs => 0x6a6590,
+        .tours => 0x5c9896,
+        .museum => 0x8f6e4e,
+        .staff_rent => 0xb9a77a,
+        .upkeep => 0xa8432f,
+        .salaries => 0xad6a26,
+        .staff_work => 0x725582,
+        .staff_transport => 0xb67a6e,
+        .compensation => 0x684c37,
+        .marketing => 0x4f6a86,
+        else => 0x999999,
+    };
+}
+
+fn right(c: Canvas, x: f32, y: f32, w: f32, text: Text, size: f32, color: u32) !void {
+    try dev.line(c, x - @min(w, c.bodyWidth(text, size)), y, w, text, size, color);
+}
+
+fn signed(c: Canvas, x: f32, y: f32, w: f32, n: i64) !void {
+    var buf: [28]u8 = undefined;
+    var sign: [32]u8 = undefined;
+    const amount = hud.dollars(&buf, n, w * 1.5);
+    const text = if (n > 0) try print(&sign, "+{s}", .{amount}) else if (n < 0) amount else "-";
+    try right(c, x, y, w, text, 10, if (n > 0) good else if (n < 0) rust else dim);
+}
+
+fn categoryRow(c: Canvas, y: f32, w: f32, idx: usize, field: ?book.Category, today: i64, yesterday: i64) !void {
+    const hot = c.area(24, y, w, 26, .{ .account = .ledger });
+    if (hot or idx % 2 == 0) try c.shade(24, y, w, 26, 4, ink, if (hot) 0.11 else 0.05);
+    if (field) |key| try c.box(36, y + 9, 8, 8, 4, categoryColor(key));
+    const name: Text = if (field) |key| (if (key == .food) "Food & drink" else categoryName(key)) else "Total";
+    try c.text(58, y + 8, name, 10, if (hot or field == null) teal else ink);
+    try signed(c, 24 + w - 132, y + 8, 120, today);
+    try signed(c, 24 + w - 6, y + 8, 120, yesterday);
+}
+
+fn operatingBar(c: Canvas, y: f32, w: f32, totals: *const book.Totals, categories: []const book.Category, label: Text, sum: i64, largest: i64) !void {
+    var buf: [28]u8 = undefined;
+    var x: f32 = 142;
+    var hover: ?book.Category = null;
+    for (categories) |field| {
+        const value = totals.get(field);
+        if (value == 0) continue;
+        const part = (w - 216) * f(value) / f(largest);
+        try c.rect(x, y + 5, part, 16, categoryColor(field));
+        if (c.area(x, y + 4, part, 18, .{ .account = .ledger })) hover = field;
+        x += part;
+    }
+    try dev.line(c, 24, y + 8, 110, if (hover) |key| categoryName(key) else label, 10, ink);
+    const amount = if (hover) |key| @as(i64, @intCast(totals.get(key))) else sum;
+    try right(c, 24 + w, y + 8, 90, hud.dollars(&buf, amount, 130), 10, dim);
+}
+
+fn operating(c: Canvas, b: *dev.Sheet, t: *const book.Totals) !void {
+    var buf: [28]u8 = undefined;
+    if (b.take(23)) |y| try c.text(24, y + 5, "YESTERDAY'S OPERATING PROFIT", 8, teal);
+    if (b.take(34)) |y| try c.text(24, y + 6, hud.dollars(&buf, t.profit(), 430), 16, if (t.profit() < 0) rust else good);
+    const most = @max(t.income(), t.expenses());
+    if (b.take(26)) |y| try operatingBar(c, y, b.w, t, &.{ .tickets, .food, .souvenirs, .tours, .museum, .resort, .staff_rent }, "Income", t.income(), most);
+    if (b.take(26)) |y| try operatingBar(c, y, b.w, t, &.{ .upkeep, .salaries, .staff_work, .staff_transport, .compensation, .marketing }, "Running costs", t.expenses(), most);
+    var text: Text = "Income minus running costs: building and research are left out. Upkeep and salaries are charged at the end of each day. Point at a bar for its parts.";
+    const first = dev.wrap(c, &text, b.w, 9);
+    if (b.take(24)) |y| try c.text(24, y + 6, first, 9, dim);
+    if (b.take(26)) |y| try dev.line(c, 24, y + 6, b.w, text, 9, dim);
+}
+
+fn trend(c: Canvas, x: f32, y: f32, w: f32, days: []const book.Day, m: Metric, color: u32, selected: usize, second: bool) !void {
+    var high: i64 = 0;
+    var low: i64 = 0;
+    for (days) |*day| {
+        high = @max(high, m.value(day));
+        low = @min(low, m.value(day));
+    }
+    if (high == low) high += 1;
+    var buf: [28]u8 = undefined;
+    const axis = if (second) x + w + 4 else x - 57;
+    try c.centered(axis, y - 4, 53, m.formatValue(&buf, high, 62), 8, color);
+    try c.centered(axis, y + 66, 53, m.formatValue(&buf, low, 62), 8, color);
+    var prev: Point = undefined;
+    for (days, 0..) |*day, i| {
+        const t = if (days.len == 1) @as(f32, 0.5) else f(i) / f(days.len - 1);
+        const v = f(@as(i128, high) - m.value(day)) / f(@as(i128, high) - low);
+        const p = Point{ x + w * t, y + 70 * v };
+        if (i > 0) {
+            const d = p - prev;
+            const n = Point{ -d[1], d[0] } * @as(Point, @splat(1.05 / @sqrt(@reduce(.Add, d * d))));
+            try c.quad(prev + n, p + n, p - n, prev - n, color);
+        }
+        if (i == selected) try c.box(p[0] - 3, p[1] - 3, 6, 6, 3, color) else if (days.len <= 18) try c.box(p[0] - 1.5, p[1] - 1.5, 3, 3, 1.5, color);
+        prev = p;
+    }
+}
+
+fn chart(c: Canvas, y: f32, w: f32, days: []const book.Day, pair: Action) !void {
+    const metrics: [2]Metric = switch (pair) {
+        .cash_profit => .{ .profit, .cash },
+        .income_expenses => .{ .income, .costs },
+        .attendance_fee => .{ .guests, .fee },
+        else => unreachable,
+    };
+    var x: f32 = 30;
+    for (metrics, [_]u32{ line_a, line_b }) |m, color| {
+        const name = if (m == .cash) @as(Text, "Money at the day's end") else m.name();
+        try c.rect(x, y + 5, 10, 10, color);
+        try c.text(x + 14, y + 5, name, 9, ink);
+        x += c.bodyWidth(name, 9) + 31;
+    }
+    const top = y + 17;
+    try c.shade(24, top, w, 118, 0, ink, 0.05);
+    if (days.len == 0) return c.text(34, top + 54, "Nothing yet: the first day's figures appear when it ends.", 9, ink);
+    const left: f32 = 84;
+    const plot = w - 120;
+    const mx = c.ui.mouse[0] - c.inset;
+    const hover = mx >= 24 and mx <= 24 + w and c.ui.mouse[1] >= top and c.ui.mouse[1] <= top + 118;
+    const selected: usize = if (hover) @intFromFloat(@round(std.math.clamp((mx - left) / plot, 0, 1) * f(days.len - 1))) else days.len - 1;
+    for (0..3) |i| try c.shade(left, top + 12 + 35 * f(i), plot, 1, 0, ink, 0.15);
+    const sx = left + plot * (if (days.len == 1) @as(f32, 0.5) else f(selected) / f(days.len - 1));
+    try c.shade(sx, top + 12, 1, 70, 0, ink, 0.25);
+    try trend(c, left, top + 12, plot, days, metrics[0], line_a, selected, false);
+    try trend(c, left, top + 12, plot, days, metrics[1], line_b, selected, true);
+    const d = &days[selected];
+    var buf: [170]u8 = undefined;
+    var a: [28]u8 = undefined;
+    var b: [28]u8 = undefined;
+    try c.centered(24, top + 98, w, try print(&buf, "Day {d}    {s} {s}    {s} {s}", .{ d.day, metrics[0].name(), metrics[0].formatValue(&a, metrics[0].value(d), 130), metrics[1].name(), metrics[1].formatValue(&b, metrics[1].value(d), 130) }), 9, ink);
+}
+
+fn siteTable(c: Canvas, b: *dev.Sheet, sites: []const Site) !void {
+    b.y += 20;
+    if (b.take(26)) |y| try c.text(24, y + 6, "Buildings, yesterday", 10, teal);
+    if (sites.len == 0) {
+        if (b.take(23)) |y| try dev.line(c, 24, y + 6, b.w, "Each building's income, cost and profit appear here after its first full day.", 10, dim);
+        return;
+    }
+    const end = 24 + b.w;
+    if (b.take(24)) |y| {
+        for ([_]Text{ "Income", "Cost", "Profit", "7-day income", "Sold", "Refused" }, [_]f32{ 349, 281, 213, 112, 66, 4 }) |label, dx| try right(c, end - dx, y + 6, 96, label, 9, dim);
+    }
+    var buf: [42]u8 = undefined;
+    var money: [28]u8 = undefined;
+    for (sites, 0..) |site, i| {
+        const y = b.take(30) orelse continue;
+        const venue = site.venue;
+        const d = venue.days[0].?;
+        const hot = c.area(24, y, b.w, 29, .{ .counsel = .{ .show = .{ .kind = .building, .id = venue.id } } });
+        if (hot or i % 2 == 0) try c.shade(24, y, b.w, 29, 4, ink, if (hot) 0.11 else 0.05);
+        try dev.line(c, 32, y + 10, b.w - 424, site.name, 10, if (hot) good else teal);
+        try signed(c, end - 349, y + 10, 63, @intCast(d.total.income));
+        try signed(c, end - 281, y + 10, 62, -@as(i64, @intCast(d.cost)));
+        try signed(c, end - 213, y + 10, 62, d.profit());
+        var sum: u64 = 0;
+        var n: u64 = 0;
+        for (venue.days) |maybe| {
+            const value = maybe orelse break;
+            sum += value.total.income;
+            n += 1;
+        }
+        try right(c, end - 112, y + 10, 95, hud.dollars(&money, @intCast((sum + n / 2) / n), 135), 10, dim);
+        try right(c, end - 66, y + 10, 41, try print(&buf, "{d}", .{d.total.customers}), 10, ink);
+        const refused = d.total.refused;
+        try right(c, end - 4, y + 10, 56, if (refused == 0) "-" else try print(&buf, "{d}", .{refused}), 10, if (refused > 2 and refused > d.total.customers / 3) 0x986419 else dim);
+    }
+    var text: Text = "Worst first. Cost is upkeep plus the wages of those who work there. The map's Takings view shows where the money is made.";
+    const first = dev.wrap(c, &text, b.w, 10);
+    if (b.take(24)) |y| try c.text(24, y + 5, first, 10, dim);
+    if (b.take(24)) |y| try dev.line(c, 24, y + 5, b.w, text, 10, dim);
+}
+
+fn summary(c: Canvas, s: *const Simulation, r: finance.Report) !void {
+    const accounts = &s.economy.?;
+    const days = accounts.history.rows();
+    const today = &accounts.today;
+    const zero = book.Totals{};
+    const previous = if (days.len == 0) &zero else &days[days.len - 1].totals;
+    const showProfit = previous.income() != 0 or previous.expenses() != 0;
+    var fields: [std.enums.values(book.Category).len]Posting = undefined;
+    var count: usize = 0;
+    for (std.enums.values(book.Category)) |key| {
+        if (key == .fossil_sales) continue;
+        const t = Posting.amount(today, key);
+        const p = Posting.amount(previous, key);
+        if (t == 0 and p == 0) continue;
+        fields[count] = .{ .category = key, .today = t, .yesterday = p };
+        count += 1;
+    }
+    std.mem.sort(Posting, fields[0..count], {}, Posting.greater);
+    var sites: std.ArrayList(Site) = .empty;
+    defer sites.deinit(s.allocator);
+    var sells = false;
+    for (s.buildings.rows.items) |*e| {
+        const def = e.definition(s.catalog.?.data());
+        if (def.price == 0 and def.meal_price == 0 and def.items.len == 0) continue;
+        sells = true;
+        const v = s.visits.receipts(e.id) orelse continue;
+        if (v.days[0] != null) try sites.append(s.allocator, .{ .name = def.name, .venue = v });
+    }
+    std.mem.sort(Site, sites.items, {}, Site.less);
+    const price = !std.mem.eql(u8, r.quote.name, "Adult ticket") or (r.feedback != .ready and (r.last_action == .increase or r.last_action == .decrease));
+    var total: f32 = 41 + 27 * f(count + 1) + 10 + 24 + 135 + 20 + 26;
+    if (showProfit) total += 159;
+    if (price) total += 26;
+    if (sells) total += if (sites.items.len == 0) @as(f32, 69) else 118 + 30 * f(sites.items.len);
+    var b = try dev.Sheet.init(c, "Finances", 576, 106, total);
+    if (price) {
+        if (b.take(26)) |y| {
+            var buf: [130]u8 = undefined;
+            var m: [28]u8 = undefined;
+            _ = c.area(24, y, b.w, 26, .report);
+            try c.text(24, y + 6, try print(&buf, "{s}  {s}", .{ r.quote.name, hud.dollars(&m, r.quote.price, 140) }), 10, teal);
+        }
+    }
+    if (showProfit) try operating(c, &b, previous);
+    if (b.take(22)) |y| {
+        const hot = c.area(24, y, b.w, 22, .{ .account = .ledger });
+        try c.text(24, y + 5, "BY CATEGORY", 8, teal);
+        if (hot) try right(c, 24 + b.w, y + 5, 220, "Bank and detailed ledger", 9, teal);
+    }
+    if (b.take(19)) |y| {
+        try c.text(55, y + 5, "CATEGORY", 8, teal);
+        try right(c, 24 + b.w - 132, y + 5, 120, "TODAY", 8, teal);
+        try right(c, 24 + b.w - 6, y + 5, 120, "YESTERDAY", 8, teal);
+    }
+    for (fields[0..count], 0..) |p, i| {
+        if (b.take(27)) |y| try categoryRow(c, y, b.w, i, p.category, p.today, p.yesterday);
+    }
+    if (b.take(27)) |y| try categoryRow(c, y, b.w, count, null, today.net(), previous.net());
+    b.y += 10;
+    if (b.take(24)) |y| {
+        const hot = c.area(24, y, b.w, 24, .{ .account = .history });
+        try c.text(24, y + 5, "PROFIT AND MONEY, DAY BY DAY", 8, teal);
+        if (hot) try right(c, 24 + b.w, y + 5, 210, "Compare other figures", 9, teal);
+    }
+    if (b.take(135)) |y| {
+        _ = c.area(24, y, b.w, 135, .{ .account = .history });
+        try chart(c, y, b.w, days, .cash_profit);
+    }
+    b.y += 20;
+    if (b.take(26)) |y| try dev.line(c, 24, y + 6, b.w, "The left scale is the day's operating profit, the right is money in hand. Point at a day for its figures.", 9, dim);
+    if (sells) try siteTable(c, &b, sites.items);
+}
+
+fn detailCash(c: Canvas, b: *dev.Sheet, name: Text, amount: i64) !void {
+    const y = b.take(24) orelse return;
+    var buf: [28]u8 = undefined;
+    try c.text(24, y + 6, name, 10, dim);
+    try right(c, 24 + b.w, y + 6, 200, hud.dollars(&buf, amount, 190), 10, if (amount < 0) rust else teal);
+}
+
+// The report itself stays a single scroll. Select a category for the bank,
+// lifetime figures and upcoming bills, or the graph for the other series.
+fn details(c: Canvas, s: *const Simulation, r: finance.Report, page: Action) !void {
+    const accounts = &s.economy.?;
+    const days = accounts.history.rows();
+    const zero = book.Totals{};
+    const totals = switch (r.view.period) {
+        .today => &accounts.today,
+        .yesterday => if (days.len == 0) &zero else &days[days.len - 1].totals,
+        .lifetime => &accounts.lifetime,
+        else => unreachable,
+    };
+    var count: usize = 0;
+    for (std.enums.values(book.Category)) |field| {
+        if (field != .fossil_sales and Posting.amount(totals, field) != 0) count += 1;
+    }
+    var b = try dev.Sheet.init(c, "Finances", 576, 140, if (page == .history) 208 else 388 + 24 * f(count));
+    try c.button(24, 106, 82, 30, "Summary", .{ .account = .overview }, false);
+    try c.button(110, 106, 120, 30, "Ledger & bank", .{ .account = .ledger }, page == .ledger);
+    try c.button(234, 106, 76, 30, "History", .{ .account = .history }, page == .history);
+    if (page == .history) {
+        var x: f32 = 24;
+        for ([_]Text{ "Cash & profit", "Guests & ticket", "Income & costs" }, [_]Action{ .cash_profit, .attendance_fee, .income_expenses }) |text, id| {
+            const w = c.bodyWidth(text, 10) + 18;
+            try c.button(x, 140, w, 30, text, .{ .account = id }, r.view.pair == id);
+            x += w + 4;
+        }
+        try chart(c, 178, b.w, days, r.view.pair);
+        try c.text(24, 326, "Point at a day to see its figures.", 9, dim);
+        return;
+    }
+    var buf: [144]u8 = undefined;
+    var money: [28]u8 = undefined;
+    if (b.take(24)) |y| try c.text(24, y + 6, "BANK", 8, teal);
+    if (b.take(34)) |y| {
+        try c.text(24, y + 10, try print(&buf, "Loan balance   {s}", .{hud.dollars(&money, r.debt, 175)}), 10, ink);
+        try c.button(24 + b.w - 246, y, 121, 30, try print(&buf, "Borrow {s}", .{hud.dollars(&money, finance.installment, 132)}), .{ .key = 'l' }, false);
+        const repay = if (r.debt == 0) "Repay loan" else try print(&buf, "Repay {s}", .{hud.dollars(&money, @min(r.debt, finance.installment), 132)});
+        try c.button(24 + b.w - 121, y, 121, 30, repay, .{ .key = 'p' }, false);
+    }
+    if (b.take(26)) |y| {
+        if (r.feedback == .rejected) try c.text(24, y + 5, rejection(r.feedback.rejected), 9, rust) else try c.text(24, y + 5, try print(&buf, "Available credit {s}. The bank charges 1% interest daily.", .{hud.dollars(&money, book.credit_limit -| r.debt, 160)}), 9, dim);
+    }
+    const bill = economy.projected(s);
+    const interest = book.interest(r.debt);
+    const close = r.cash -| @as(i64, @intCast(bill.upkeep + bill.salaries + bill.transport)) -| interest +| @as(i64, @intCast(bill.rent));
+    if (b.take(24)) |y| try c.text(24, y + 6, "EXPECTED AT CLOSE", 8, teal);
+    try detailCash(c, &b, "Cash on hand", r.cash);
+    try detailCash(c, &b, "Upkeep", -@as(i64, @intCast(bill.upkeep)));
+    try detailCash(c, &b, "Salaries", -@as(i64, @intCast(bill.salaries)));
+    try detailCash(c, &b, "Staff transport", -@as(i64, @intCast(bill.transport)));
+    try detailCash(c, &b, "Staff rent", @intCast(bill.rent));
+    try detailCash(c, &b, "Loan interest", -@as(i64, interest));
+    try detailCash(c, &b, "Cash after bills", close);
+    if (b.take(40)) |y| {
+        var x: f32 = 24;
+        for ([_]Text{ "Today", "Yesterday", "Lifetime" }, [_]Action{ .today, .yesterday, .lifetime }) |text, id| {
+            const w = c.bodyWidth(text, 10) + 18;
+            try c.button(x, y + 5, w, 30, text, .{ .account = id }, r.view.period == id);
+            x += w + 4;
+        }
+    }
+    for (std.enums.values(book.Category)) |field| {
+        const n = Posting.amount(totals, field);
+        if (field != .fossil_sales and n != 0) try detailCash(c, &b, categoryName(field), n);
+    }
+    try detailCash(c, &b, "Operating profit", totals.profit());
+    try detailCash(c, &b, "Change in cash", totals.net());
+    if (b.take(24)) |y| {
+        const hot = c.area(24, y, b.w, 24, .report);
+        try c.text(24, y + 6, "Manage prices in Park & Tickets", 9, if (hot) good else teal);
     }
 }

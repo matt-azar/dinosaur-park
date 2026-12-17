@@ -222,8 +222,9 @@ fn body(b: *Body, s: *Sim, o: Selection, thoughts: bool) !void {
     try impressions(b, o);
 }
 pub fn draw(c: Canvas, s: *Sim, r: visits.Report) !void {
-    if (c.ui.guests.page == .list or r.guest == null) return @import("guests_list.zig").draw(c, s);
-    const o = Selection.capture(s, r.guest.?) orelse return @import("guests_list.zig").draw(c, s);
+    if (c.ui.guests.page == .list or r.guest == null) return @import("guests_list.zig").draw(c.besideDock(), s);
+    const o = Selection.capture(s, r.guest.?) orelse return @import("guests_list.zig").draw(c.besideDock(), s);
+    if (c.window == null) return inspectGuest(c, s, o);
     const thoughts = c.ui.guests.page == .thoughts;
     const w = @min(368, c.width - 24);
     const x = c.width - w - 10;
@@ -243,4 +244,128 @@ pub fn draw(c: Canvas, s: *Sim, r: visits.Report) !void {
     try c.button(left, y + h - 39, step - 4, 30, "Previous party", .previous, false);
     try c.button(left + step, y + h - 39, step - 4, 30, "Next party", .next, false);
     try c.button(left + 2 * step, y + h - 39, step - 4, 30, "Next guest", .member, false);
+}
+
+fn inspectGuest(c: Canvas, s: *Sim, o: Selection) !void {
+    const thoughts = c.ui.guests.page == .thoughts;
+    const w = @min(336, c.width - 20);
+    const x = c.width - w - 10;
+    var measure = Body{ .c = c, .w = w - 16 };
+    try inspectorBody(&measure, s, o, thoughts);
+    const maxH = @min(490, @max(190, c.height - 130));
+    if (measure.y + 50 > maxH) {
+        measure.y = 0;
+        measure.w -= 16;
+        try inspectorBody(&measure, s, o, thoughts);
+    }
+    const h = @min(maxH, measure.y + 50);
+    var buf: [112]u8 = undefined;
+    const name = try labels.name(s, o.party, o.person).full(&buf);
+    try c.plate(x, 64, w, h);
+    const back = c.area(x + 8, 72, w - 56, 30, .{ .guests = if (thoughts) .guest else .list });
+    try c.title(x + 8, 80, name, 13, teal);
+    if (back) dev.hint(c, if (thoughts) "Return to this guest." else "Return to the guest list.");
+    try c.button(x + w - 42, 72, 34, 30, "", .close, false);
+    try @import("font.zig").symbol(c.mesh, c.width, c.height, x + w - 34, 78, 18, "ui_close", ink);
+    var b = try Body.scroll(c, x + 8, 106, w - 16, h - 50, measure.y);
+    try inspectorBody(&b, s, o, thoughts);
+}
+
+fn inspectorBody(b: *Body, s: *Sim, o: Selection, thoughts: bool) !void {
+    const c = b.c.?;
+    if (thoughts) {
+        if (b.visible(b.y, 26)) {
+            const hot = c.area(b.x, b.y, b.w, 26, .{ .guests = .guest });
+            try c.text(b.x, b.y + 5, "Return to guest", 10, if (hot) ink else teal);
+        }
+        b.y += 26;
+        return body(b, s, o, true);
+    }
+    const p = o.party;
+    const m = o.person;
+    var buf: [700]u8 = undefined;
+    if (b.visible(b.y, 26)) {
+        const origin: Text = if (p.tourist) "tourist" else "local";
+        try dev.line(c, b.x, b.y + 5, b.w - 16, try print(&buf, "{s}, {s}, {s}", .{ labels.age(m), origin, labels.taste(m.taste) }), 10, dev.dim);
+        try dev.info(c, b.x + b.w - 12, b.y + 1, labels.aim(m.taste));
+    }
+    b.y += 26;
+    if (b.visible(b.y, 42)) {
+        const step = (b.w + 4) / 4;
+        const stars = o.opinion.rating * 5;
+        const active = c.area(b.x, b.y, step - 4, 42, .{ .guests = .thoughts });
+        if (active) dev.hint(c, "See how this guest rated the park.");
+        try dev.stat(c, b.x, b.y, step - 4, "STARS", try print(&buf, "{d:.1}", .{stars}));
+        if (active) try c.shade(b.x, b.y, step - 4, 42, 4, teal, 0.09);
+        try dev.stat(c, b.x + step, b.y, step - 4, "CASH", try print(&buf, "${d}", .{p.purse}));
+        try dev.stat(c, b.x + step * 2, b.y, step - 4, "SPENT", try print(&buf, "${d}", .{@as(i64, m.ticket) + m.spent}));
+        try dev.stat(c, b.x + step * 3, b.y, step - 4, "LEAVES IN", try duration(s, p, &buf));
+    }
+    b.y += 46;
+    if (b.visible(b.y, 26)) {
+        try dev.line(c, b.x, b.y + 6, b.w, try labels.state(s, p, &buf), 10, ink);
+    }
+    b.y += 26;
+    try activeCase(b, s, o);
+    if (s.visits.feedback.note(m.handle.index).saw(.met_owner)) try dev.bodyText(b, "Has met you, the park owner.", 10, 24, jade);
+    const g = o.readout;
+    const tags = [_]Text{ "Happiness", "Excitement", "Fed", "Hydrated", "Energy", "Comfort" };
+    const levels = [_]f64{ o.opinion.rating, m.mood.excitement, 1 - g.hunger, 1 - g.thirst, g.energy, 1 - g.bladder };
+    const col = (b.w - 4) / 2;
+    for (tags, levels, 0..) |tag, v, i| {
+        const y = b.y + f(i / 2) * 29;
+        if (!b.visible(y, 25)) continue;
+        const x = b.x + f(i % 2) * (col + 4);
+        const value = std.math.clamp(v, 0, 1);
+        const amount = try print(&buf, "{d:.0}%", .{@round(value * 100)});
+        try c.text(x + 6, y + 4, tag, 9, ink);
+        try c.text(x + col - 6 - c.bodyWidth(amount, 9), y + 4, amount, 9, ink);
+        try c.rect(x, y + 20, col, 5, 0xd3c5a3);
+        if (value > 0) try c.rect(x, y + 20, col * @as(f32, @floatCast(value)), 5, review.needColor(value));
+    }
+    b.y += 87;
+    if (p.size > 1) {
+        const leader: Text = if (p.leader().eql(m.handle)) ", leading the way" else "";
+        try dev.bodyText(b, try print(&buf, "With {s} of {d}{s}", .{ labels.party(p), p.size, leader }), 9, 22, dev.dim);
+        var x = b.x;
+        for (p.members[0..p.size]) |*member| {
+            if (member.handle.eql(m.handle)) continue;
+            const name = labels.name(s, p, member).first;
+            const bw = c.bodyWidth(name, 10) + 18;
+            if (x + bw > b.x + b.w) {
+                x = b.x;
+                b.y += 34;
+            }
+            if (b.visible(b.y, 30)) try c.button(x, b.y, bw, 30, name, .{ .guests = .{ .select = .{ .party = p.id, .person = member.handle } } }, false);
+            x += bw + 4;
+        }
+        b.y += 34;
+    }
+    if (p.lodging != 0) if (s.buildings.get(p.lodging)) |lot| {
+        try dev.bodyText(b, try print(&buf, "Staying at the {s}", .{lot.definition(s.catalog.?.data()).name}), 9, 22, jade);
+    };
+    var seen = std.Io.Writer.fixed(&buf);
+    try seen.writeAll("Seen: ");
+    for (s.catalog.?.data().species, 0..) |sp, i| {
+        if (!p.hasSeen(@intCast(i))) continue;
+        if (seen.end + sp.name.len + 2 > buf.len) {
+            try dev.bodyText(b, seen.buffered(), 9, 22, dev.dim);
+            seen = std.Io.Writer.fixed(&buf);
+        }
+        if (seen.end > "Seen: ".len) try seen.writeAll(", ");
+        try seen.writeAll(sp.name);
+    }
+    if (p.observed() == 0) try seen.writeAll("no dinosaurs yet");
+    try dev.bodyText(b, seen.buffered(), 9, 19, dev.dim);
+    var first = true;
+    for (std.enums.values(mood.Thought)) |key| {
+        if (key == .welcome or (o.opinion.parts.reasons & mood.flag(key) == 0 and key != o.opinion.primary)) continue;
+        if (first) {
+            if (b.visible(b.y, 22)) try c.text(b.x, b.y + 6, "THINKING", 8, teal);
+            b.y += 22;
+            first = false;
+        }
+        const msg = labels.remark(key);
+        try dev.bodyText(b, try print(&buf, "\"{s}\"", .{msg.text}), 9, 22, if (msg.good) jade else alert);
+    }
 }

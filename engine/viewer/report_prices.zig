@@ -42,7 +42,7 @@ fn stepper(c: hud.Canvas, w: *const Sim, x: f32, y: f32, width: f32, choice: Cho
     const value = if (quote.share) |share| try print(&buf, "{s} (${d})", .{ try shareWord(share, &part), quote.price }) else try print(&buf, "${d}", .{quote.price});
     try button(c, x, y, choice, false, w);
     const size: f32 = if (choice.field == .entrance) 12 else 10;
-    try c.centered(x + 25, y + 8, width - 50, value, size, color);
+    try c.centered(x + 25, y + @as(f32, if (c.window == null) (30 - size) / 2 else 8), width - 50, value, size, color);
     try button(c, x + width - 25, y, choice, true, w);
 }
 
@@ -54,7 +54,7 @@ pub fn tickets(b: *Body, w: *const Sim) !void {
         if (b.visible(b.y, 30)) {
             const c = b.c.?;
             const choice = Choice.at(data, i);
-            try c.text(b.x, b.y + 8, label, 10, ink);
+            try c.text(b.x, b.y + @as(f32, if (c.window == null) 10 else 8), label, 10, ink);
             const width = @min(if (i == 0) @as(f32, 122) else 207, b.x + b.w - x);
             try stepper(c, w, x, b.y, width, choice, choice.quote(data, book), ink);
         }
@@ -64,7 +64,7 @@ pub fn tickets(b: *Body, w: *const Sim) !void {
 
 fn rowLabel(c: hud.Canvas, x: f32, y: f32, width: f32, value: Text, color: u32) !void {
     const size: f32 = 10;
-    const t = font.measure(value, size, .sans);
+    const t = c.bodyWidth(value, size);
     const scale = @min(1, width / @max(1, t));
     try c.text(x, y + 8 + 5 * (1 - scale), value, size * scale, color);
 }

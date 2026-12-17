@@ -210,6 +210,7 @@ pub fn run(s: anytype, init: std.process.Init, opts: anytype) !void {
     if (!eq(u8, &untouched, &before)) return error.InspectionChangedPark;
     try press(s, .menu);
     try press(s, .{ .file = .save });
+    try press(s, .{ .menu_action = .confirm_quit });
     try s.pressButton(.to_title);
     try @import("filing.zig").save(s, .exit, null, "");
     try s.leave();
@@ -311,6 +312,7 @@ fn management(s: anytype, shot: anytype) !void {
     const book = &w.economy.?;
     const before = book.cash;
     try press(s, .{ .key = 'f' });
+    try press(s, .{ .account = .ledger });
     try press(s, .{ .key = 'l' });
     const loan = @import("finance.zig").installment;
     if (book.cash - before != loan or book.debt != loan) return error.WrongBorrow;

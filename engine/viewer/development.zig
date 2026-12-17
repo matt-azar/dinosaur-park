@@ -110,6 +110,7 @@ pub fn activate(scene: anytype, action: Action) !void {
             ui.scroll = 0;
         },
         .select => |i| {
+            if (!ui.at_desk and (ui.panel != .paleo or state.tab != .species)) ui.scroll = 0;
             ui.panel = .paleo;
             state.tab = .species;
             state.species = i;
@@ -371,7 +372,7 @@ pub fn disabled(c: Canvas, x: f32, y: f32, w: f32, label: Text, why: Text) !void
     const hot = c.area(x, y, w, 30, .block);
     try c.shade(x, y, w, 30, 3, ink, 0.09);
     try c.centered(x, y + 10, w, label, 10, dim);
-    if (hot and why.len != 0) c.ui.message(why);
+    if (hot) hint(c, why);
 }
 
 pub fn duration(buf: []u8, days: f64) !Text {
@@ -409,7 +410,10 @@ fn projectDescription(buf: []u8, data: *const Data, project: anytype) !Text {
                 try out.writeAll(building.name);
                 break;
             }
-        } else try out.writeAll(id);
+        } else {
+            const label: Text = if (eq(u8, id, "track")) "Tour Track" else if (eq(u8, id, "road")) "Roads" else if (eq(u8, id, "bridge_foot")) "Footbridges" else if (eq(u8, id, "bridge_road")) "Road Bridges" else if (eq(u8, id, "high_fence")) "High-Security Fence" else id;
+            try out.writeAll(label);
+        }
     }
     try out.writeByte('.');
     return out.buffered();
@@ -482,4 +486,30 @@ pub fn chip(c: Canvas, x: f32, y: f32, w: f32, label: Text, col: u32) !void {
     try c.shade(x, y, w, 24, 11, col, 0.24);
     try c.shade(x + 1, y + 1, w - 2, 22, 10, bone, 0.73);
     try line(c, x + 7, y + 7, w - 14, label, 9, col);
+}
+
+pub fn hint(c: Canvas, message: Text) void {
+    if (message.len == 0 or c.ui.remaining > 0.16) return;
+    var len = @min(message.len, c.ui.notice.len);
+    while (len > 0 and len < message.len and message[len] & 0xc0 == 0x80) len -= 1;
+    c.ui.message(message[0..len]);
+    c.ui.remaining = 0.15;
+}
+
+pub fn info(c: Canvas, x: f32, y: f32, message: Text) !void {
+    const hot = c.area(x - 2, y - 2, 15, 15, .block);
+    try c.box(x, y, 11, 11, 5.5, if (hot) teal else dim);
+    try c.centered(x, y + 2, 11, "i", 7, bone);
+    if (hot) hint(c, message);
+}
+
+/// Measure and draw with the same face and available width.
+pub fn bodyText(b: anytype, text: Text, size: f32, leading: f32, color: u32) !void {
+    const c = b.c.?;
+    var rest = text;
+    while (rest.len > 0) {
+        const part = wrap(c, &rest, b.w, size);
+        if (b.visible(b.y, leading)) try line(c, b.x, b.y + (leading - size) / 2 - 2, b.w, part, size, color);
+        b.y += leading;
+    }
 }

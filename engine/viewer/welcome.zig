@@ -19,7 +19,6 @@ pub fn accept(ui: *hud.Ui, w: *Simulation, choice: Choice) !void {
         .empty => {},
     }
     ui.welcome = false;
-    if (w.isReserve()) ui.panel = .reserve;
 }
 
 pub fn draw(c: Canvas, w: *const Simulation) !void {
@@ -60,14 +59,14 @@ fn lines(c: Canvas, x: f32, top: f32, text: Text) !f32 {
 }
 
 fn reserve(c: Canvas) !void {
-    const x = @round((c.width - 560) / 2);
-    const y = @round((c.height - 267) / 2);
-    try c.plate(x, y, 560, 267);
-    try c.title(x + 14, y + 13, "A nature reserve", 22, teal);
-    try c.paragraph(x + 14, y + 55, 532, "No guests or money here. This island belongs to the animals.", 2);
-    try c.paragraph(x + 14, y + 92, 532, "Release dinosaurs from Herbivores and Carnivores. Watch them form herds and packs, feed, hunt, fight rivals and raise young. Use Terrain to shape their habitat and add goats and pigs with a Livestock Feeder.", 4);
-    try c.paragraph(x + 14, y + 179, 532, "Open Reserve to see how each population changes.", 2);
-    try c.button(x + 14, y + 219, 175, 34, "Stock the island for me", .{ .welcome = .stock }, true);
-    try c.button(x + 197, y + 219, 200, 34, "Start with an empty island", .{ .welcome = .empty }, false);
-    try c.button(x + 405, y + 219, 141, 34, "1,500 animals", .{ .welcome = .full }, false);
+    const x = @round((c.width - 536) / 2);
+    const y = @round((c.height - 266) / 2);
+    try c.plate(x, y, 536, 266);
+    try c.title(x + 8, y + 14, "A nature reserve", 15, teal);
+    try c.text(x + 8, y + 52, "No park, no guests and no money. The island belongs to the animals.", 9.8, 0x2b231d);
+    const text = "Release dinosaurs from the Herbivores and Carnivores tabs. They form herds and packs, graze, hunt, fight their rivals, breed, grow old and die. The Livestock Feeder adds goats and pigs. Terrain shapes the ground, the water and the forest.";
+    _ = try lines(c, x + 8, y + 102, text);
+    try c.text(x + 8, y + 202, "The Reserve window shows how the numbers go.", 9.8, 0x2b231d);
+    try c.button(x + 172, y + 228, 163, 30, "Stock the island for me", .{ .welcome = .stock }, false);
+    try c.button(x + 343, y + 228, 185, 30, "Start with an empty island", .{ .welcome = .empty }, false);
 }

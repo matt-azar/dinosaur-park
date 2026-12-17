@@ -286,16 +286,15 @@ pub const Picker = struct {
         try c.text(left, top + 82, "Seed", 10, ink);
         const field = left + 38;
         const hot = c.area(field, top + 72, 177, 30, .{ .island = .edit });
-        try c.box(field, top + 72, 177, 30, 4, if (hot or self.editing) 0xc68a2e else teal);
-        try c.box(field + 1, top + 73, 175, 28, 3, if (self.selected) teal else 0xf8edd3);
+        try fieldBox(c, field, top + 72, 177, if (hot or self.editing) 0xc68a2e else teal, if (self.selected) teal else 0xf8edd3);
         const number = try print(&buf, "{d}", .{self.seed});
         const cap = @min(10, 158 / c.bodyWidth(number, 1));
         try c.text(field + 7, top + 87 - cap / 2, number, cap, if (self.selected) paper else ink);
         if (self.editing and !self.selected) try c.rect(field + 9 + c.bodyWidth(number, cap), top + 79, 1.5, 16, teal);
-        try c.button(left, top + 108, 74, 30, "Previous", .{ .island = .previous }, false);
-        try c.button(left + 80, top + 108, 57, 30, "Next", .{ .island = .next }, false);
-        try c.button(left + 143, top + 108, 72, 30, "Random", .{ .island = .random }, false);
-        try c.button(left, top + 144, 215, 30, "Start", .{ .island = .start }, false);
+        try button(c, left, top + 108, 74, "Previous", .previous);
+        try button(c, left + 80, top + 108, 57, "Next", .next);
+        try button(c, left + 143, top + 108, 72, "Random", .random);
+        try button(c, left, top + 144, 215, "Start", .start);
         if (self.overflow) try c.centered(left, top + 182, 215, "Maximum seed is 18446744073709551615.", 10, 0xa8432f);
 
         const map = left + 225;
@@ -361,10 +360,31 @@ fn modeName(mode: Mode) []const u8 {
     };
 }
 
+// The title often scales below 1. Snap the outer edges to physical
+// pixels so a thin rule cannot disappear along the bottom or right.
+fn snap(c: anytype, value: f32) f32 {
+    return @round(value * c.ui.scale) / c.ui.scale;
+}
+
+fn fieldBox(c: anytype, x: f32, y: f32, w: f32, border: u32, fill: u32) !void {
+    const left = snap(c, x);
+    const top = snap(c, y);
+    const wide = snap(c, x + w) - left;
+    const high = snap(c, y + 30) - top;
+    const edge = @max(1, 1 / c.ui.scale);
+    try c.box(left, top, wide, high, 4, border);
+    try c.box(left + edge, top + edge, wide - edge * 2, high - edge * 2, 3, fill);
+}
+
+fn button(c: anytype, x: f32, y: f32, w: f32, label: []const u8, action: Action) !void {
+    const left = snap(c, x);
+    const top = snap(c, y);
+    try c.button(left, top, snap(c, x + w) - left, snap(c, y + 30) - top, label, .{ .island = action }, false);
+}
+
 fn selectBox(c: anytype, x: f32, y: f32, text: []const u8, action: Action, open: bool) !bool {
     const hot = c.area(x, y, 215, 30, .{ .island = action });
-    try c.box(x, y, 215, 30, 4, teal);
-    try c.box(x + 1, y + 1, 213, 28, 3, if (hot or open) 0xe6d6b2 else paper);
+    try fieldBox(c, x, y, 215, teal, if (hot or open) 0xe6d6b2 else paper);
     try c.text(x + 8, y + 10, text, 10, teal);
     try c.quad(.{ x + 200, y + 12 }, .{ x + 205, y + 16 }, .{ x + 205, y + 19 }, .{ x + 200, y + 15 }, teal);
     try c.quad(.{ x + 205, y + 16 }, .{ x + 210, y + 12 }, .{ x + 210, y + 15 }, .{ x + 205, y + 19 }, teal);

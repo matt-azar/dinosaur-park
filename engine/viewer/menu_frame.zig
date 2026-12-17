@@ -140,3 +140,13 @@ pub fn begin(c: Canvas, active: Tab, allow_sandbox: bool, close: hud.Action) !Bo
     try c.button(x + 8, y + 554, 640, 30, if (ui.at_title or ui.at_desk) "Back" else "Resume", close, true);
     return .{ .x = x + 18, .y = y + 86 };
 }
+
+pub fn selectBox(c: Canvas, x: f32, y: f32, w: f32, label: Text, action: hud.Action, open: bool) !void {
+    const hot = c.area(x, y, w, 30, action);
+    try c.box(x, y, w, 30, 4, teal);
+    try c.box(x + 1, y + 1, w - 2, 28, 3, if (hot or open) 0xe6d6b2 else paper);
+    try c.text(x + 8, y + 10, label, @min(10, (w - 28) / @max(1, c.bodyWidth(label, 1))), teal);
+    const tip = x + w - 10;
+    try c.quad(.{ tip - 5, y + 12 }, .{ tip, y + 16 }, .{ tip, y + 19 }, .{ tip - 5, y + 15 }, teal);
+    try c.quad(.{ tip, y + 16 }, .{ tip + 5, y + 12 }, .{ tip + 5, y + 15 }, .{ tip, y + 19 }, teal);
+}

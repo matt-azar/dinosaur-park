@@ -237,6 +237,7 @@ fn window(c: Canvas, s: *const Sim) !void {
             const h = @min(@max(172, c.height - 130), 490, 165 + f(tips.len) * 116);
             try dev.frame(c, "Paleontology", width, h);
             try @import("counsel.zig").paula(c, s, 24, 140, 560, h - 84);
+            if (c.ui.scroll == 0 and c.ui.max_scroll == 0) try dev.info(c, 467, 158, "Paula reviews fossils, field work and the hatchery. Ask Dave in the Manager window to hear her advice.");
         },
     }
     var buf: [24]u8 = undefined;
@@ -424,6 +425,8 @@ fn speciesCard(c: Canvas, s: *const Sim, id: u8, step: Step, count: usize, w: f3
     try card(c, 24, y, w, 109, if (step.action == .none) null else step.color);
     try c.text(32, y + 15, try print(&buf, "{s}, {s}", .{ sp.name, @tagName(sp.diet) }), 11, teal);
     try step.button(c, s, id, 24 + w - 8, y + 5);
+    const right = if (step.action == .none) 24 + w - 8 else c.ui.hits[c.ui.used - 1].rect.x - c.inset;
+    try dev.info(c, right - 19, y + 6, sp.desc);
     const stride = (w - 12) / 4;
     try dev.stat(c, 32, y + 38, stride - 4, "GENOME", try print(&buf, "{d:.0}%", .{@floor(genome * 100)}));
     try dev.stat(c, 32 + stride, y + 38, stride - 4, "FOSSILS TO GO", if (needed > 0) try print(&buf, "{d:.0}", .{needed}) else "none");
@@ -441,7 +444,9 @@ fn speciesCard(c: Canvas, s: *const Sim, id: u8, step: Step, count: usize, w: f3
     if (studyFor(data, sp.id, .species)) |study| {
         if (r != null and !r.?.studied[study]) out.print(" Needs {s} before its first egg.", .{data.paleo[study].name}) catch {};
     }
-    try dev.line(c, 32, y + 88, w - 24, out.buffered(), 9, dim);
+    try dev.line(c, 32, y + 88, w - 32, out.buffered(), 9, dim);
+    const message = try print(&buf, "An egg needs {d:.0}% genome. Each fossil adds about {d:.0}%.", .{ 100 * data.settings.hatch_genome, 100 / f(sp.fossils) });
+    try dev.info(c, 24 + w - 20, y + 84, message);
 }
 
 fn card(c: Canvas, x: f32, y: f32, w: f32, h: f32, accent: ?u32) !void {
@@ -461,7 +466,8 @@ fn studyRate(s: *const Sim) f64 {
     return 1 + @as(f64, @floatFromInt(@min(labs, rules.study_labs_max) - 1)) * rules.study_lab_gain;
 }
 
-fn slotLine(c: Canvas, s: *const Sim, y: f32) !void {
+fn slotLine(c: Canvas, s: *const Sim, y: f32, w: f32) !void {
+    try dev.info(c, 24 + w - 12, y + 1, "More Fossil Labs make studies and surveys faster, up to five.");
     const labs = research.labs(s);
     var buf: [104]u8 = undefined;
     if (labs == 0) {
@@ -575,7 +581,7 @@ fn studies(c: Canvas, s: *const Sim) !void {
     if (done > 0) total += 19;
     if (surveying != null) total += 23;
     var sheet = try dev.Sheet.init(c, "Paleontology", width, 140, total);
-    if (sheet.take(29)) |y| try slotLine(c, s, y);
+    if (sheet.take(29)) |y| try slotLine(c, s, y, sheet.w);
     if (surveying) |i| {
         if (sheet.take(23)) |y| {
             _ = c.area(24, y, sheet.w, 22, .{ .dev = .{ .tab = .sites } });
@@ -592,6 +598,12 @@ fn studies(c: Canvas, s: *const Sim) !void {
         if (j * 2 + 1 < count) try studyCard(c, s, pending[2 * j + 1], 30 + w, y, w);
     }
     if (done > 0) if (sheet.take(19)) |y| {
+        var names = std.Io.Writer.fixed(&buf);
+        for (data.paleo, 0..) |p, i| {
+            if (p.site != null or p.teams != null or (r != null and !r.?.studied[i])) continue;
+            names.print("{s}{s}", .{ if (names.end == 0) @as(Text, "") else ", ", p.name }) catch break;
+        }
+        try dev.info(c, 24 + sheet.w - 12, y, names.buffered());
         try c.text(24, y + 4, try print(&buf, "Done: {d} stud{s}", .{ done, if (done == 1) @as(Text, "y") else "ies" }), 9, good);
     };
 }
@@ -632,7 +644,7 @@ fn digs(c: Canvas, s: *const Sim) !void {
         try dev.stat(c, 24 + 3 * stride, y, stride - 4, "DIGS DONE", try print(&buf, "{d}", .{r.completed}));
     }
     if (needLab) {
-        if (sheet.take(24)) |y| try slotLine(c, s, y);
+        if (sheet.take(24)) |y| try slotLine(c, s, y, sheet.w);
     }
     for (data.dig_sites, 0..) |site, i| {
         const open = r.siteOpen(data, site.id);

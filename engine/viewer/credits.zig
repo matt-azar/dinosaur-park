@@ -6,11 +6,11 @@ const Allocator = std.mem.Allocator;
 const Text = []const u8;
 const teal = 0x1e4a48;
 const ink = 0x2b231d;
-const sand = 0xd8c49a;
-const cap = 12;
-const text_width = 562;
-const visible = 16;
-const section_count = 10;
+const frame = @import("menu_frame.zig");
+const cap = 10;
+const text_width = 596;
+const visible = 19;
+const section_count = 12;
 
 pub const Action = union(enum) { back, section: usize, previous, next, copy };
 
@@ -27,6 +27,8 @@ pub const Credits = struct {
     lines: std.ArrayList(Text) = .empty,
     selected: usize = 0,
     first: usize = 0,
+    synced: ?usize = null,
+    picking: bool = false,
 
     pub fn deinit(self: *Credits, alloc: Allocator) void {
         self.lines.deinit(alloc);
@@ -74,7 +76,7 @@ pub const Credits = struct {
             while (fit < hi) {
                 var mid = fit + (hi - fit + 1) / 2;
                 while (mid < rest.len and rest[mid] & 0xc0 == 0x80) mid += 1;
-                if (font.measure(rest[0..mid], cap, .sans) <= text_width) {
+                if (font.measure(rest[0..mid], cap, .body) <= text_width) {
                     fit = mid;
                 } else {
                     mid -= 1;
@@ -115,46 +117,46 @@ pub const Credits = struct {
     }
 
     pub fn draw(self: *Credits, c: anytype) !void {
-        const x = @round((c.width - 856) / 2);
-        const y = @round((c.height - 536) / 2);
-        try c.plate(x, y, 856, 536);
-        try c.title(x + 26, y + 24, "Credits and licenses", 23, teal);
-        try c.button(x + 714, y + 18, 118, 36, "Back", .{ .credit = .back }, true);
-        try c.rect(x + 22, y + 69, 812, 1, sand);
+        const body = try frame.begin(c, .credits, false, .{ .credit = .back });
+        const x = body.x;
+        const y = body.y;
         if (self.sections.items.len == 0) {
-            try c.centered(x, y + 246, 856, "Could not open the credits file.", 14, ink);
+            try c.text(x, y + 5, "Could not load the credits.", 10, ink);
             return;
         }
         const chapters = self.sections.items;
-        const base = self.selected / section_count * section_count;
-        const limit = @min(chapters.len, base + section_count);
-        for (chapters[base..limit], base..) |s, i| {
-            const top = y + 86 + 38 * @as(f32, @floatFromInt(i - base));
-            try c.button(x + 22, top, 190, 32, s.title, .{ .credit = .{ .section = i } }, self.selected == i);
-        }
-        if (base != 0) try c.button(x + 22, y + 481, 91, 34, "Earlier", .{ .credit = .{ .section = base - section_count } }, false);
-        if (limit < chapters.len) try c.button(x + 121, y + 481, 91, 34, "More", .{ .credit = .{ .section = limit } }, false);
-        try c.rect(x + 230, y + 86, 1, 428, sand);
-
         const s = chapters[self.selected];
-        const left = x + 250;
-        try c.title(left, y + 94, s.title, @min(17, 17 * 398 / @max(1, font.measure(s.title, 17, .serif))), teal);
-        try c.button(x + 674, y + 86, 158, 32, "Copy section", .{ .credit = .copy }, false);
+        const open = c.ui.menu_nav.popup == .licenses;
+        try c.title(x, y + 6, "Licenses", 15, teal);
+        try frame.selectBox(c, x + 105, y, 402, s.title, .{ .menu_action = .{ .open = .licenses } }, open);
+        try c.button(x + 513, y, 107, 30, "Copy section", .{ .credit = .copy }, false);
+
         const count = s.end - s.begin;
+        if (!open) {
+            if (self.picking or self.synced != self.first) c.ui.scroll = self.first;
+            self.first = try c.scrollbar(x + 608, y + 40, 410, visible, count);
+            self.synced = self.first;
+        }
         const end = @min(self.first + visible, count);
         for (self.lines.items[s.begin + self.first .. s.begin + end], 0..) |line, i| {
-            try c.text(left, y + 136 + 21 * @as(f32, @floatFromInt(i)), line, cap, ink);
+            try c.text(x, y + 45 + 21 * @as(f32, @floatFromInt(i)), line, cap, ink);
         }
-        if (count <= visible) return;
-        const h = 334 * @as(f32, visible) / @as(f32, @floatFromInt(count));
-        const offset = (334 - h) * @as(f32, @floatFromInt(self.first)) / @as(f32, @floatFromInt(count - visible));
-        try c.rect(x + 827, y + 131, 4, 334, sand);
-        try c.rect(x + 827, y + 131 + offset, 4, h, teal);
-        if (self.first > 0) try c.button(left, y + 481, 118, 34, "Page up", .{ .credit = .previous }, false);
-        var buf: [64]u8 = undefined;
-        const range = try std.fmt.bufPrint(&buf, "Lines {d} - {d} of {d}", .{ self.first + 1, end, count });
-        try c.centered(left + 118, y + 492, 346, range, 11, teal);
-        if (end < count) try c.button(x + 714, y + 481, 118, 34, "Page down", .{ .credit = .next }, false);
+        if (open) {
+            if (!self.picking) c.ui.scroll = self.selected;
+            _ = c.area(0, 0, c.width, c.height, .{ .menu_action = .cancel });
+            const h = 30 * @as(f32, @floatFromInt(@min(chapters.len, section_count)));
+            try c.box(x + 105, y + 30, 402, h + 2, 4, teal);
+            try c.box(x + 106, y + 31, 400, h, 3, frame.paper);
+            _ = c.area(x + 106, y + 31, 400, h, .block);
+            const first = try c.scrollbar(x + 494, y + 31, h, section_count, chapters.len);
+            for (chapters[first..@min(chapters.len, first + section_count)], first..) |section, i| {
+                const top = y + 31 + 30 * @as(f32, @floatFromInt(i - first));
+                const hot = c.area(x + 106, top, 388, 30, .{ .credit = .{ .section = i } });
+                if (hot or i == self.selected) try c.rect(x + 106, top, 388, 30, if (hot) teal else frame.sand);
+                try c.text(x + 114, top + 10, section.title, @min(10, 369 / @max(1, c.bodyWidth(section.title, 1))), if (hot) frame.paper else ink);
+            }
+        }
+        self.picking = open;
     }
 };
 
@@ -178,7 +180,7 @@ test "all credit sections remain intact, every wrapped URL fits and the last lin
         try t.expectEqual((section.end - section.begin) -| visible, credits.first);
         for (credits.lines.items[section.begin..section.end]) |line| {
             try t.expect(std.unicode.utf8ValidateSlice(line));
-            try t.expect(font.measure(line, cap, .sans) <= text_width);
+            try t.expect(font.measure(line, cap, .body) <= text_width);
         }
     }
     try t.expectEqual(credits.source.len, length);

@@ -317,7 +317,10 @@ const Layout = struct {
 };
 
 pub fn place(s: *Sim) !void {
-    if ((s.progress.mode != .reserve and !s.isSurvival()) or s.time.tick != 0 or s.buildings.rows.items.len != 0) return error.NewReserveRequired;
+    // Interactive reserves begin at 10:48. Generated scenarios begin at
+    // tick zero. Only a pristine island gets the initial outpost.
+    if ((s.progress.mode != .reserve and !s.isSurvival()) or s.time.tick != s.input.tick or s.buildings.rows.items.len != 0) return error.NewReserveRequired;
+    if (s.time.tick != 0 and s.time.tick != @import("island.zig").openingTick(&s.catalog.?)) return error.NewReserveRequired;
     const m = &park.world.get().map;
     const n = narrow(m.n);
     var draft = try Draft.init(s);

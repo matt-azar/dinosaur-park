@@ -77,8 +77,8 @@ pub fn status(c: Canvas, info: hud.Info, world: ?*Simulation) !void {
     if (world != null and world.?.isReserve()) {
         const s = world.?;
         const n = @import("../stock_birth.zig").census(&s.population.?.herd);
-        try c.button(56, 18, 151, 32, try print(&buf, "{d} animals", .{n.dinosaurs + n.stock}), .census, c.ui.panel == .reserve);
-        try @import("report.zig").clock(c, s, 213, 21, 215);
+        try @import("report.zig").clock(c, s, 56, 21, 215);
+        try c.button(274, 18, 150, 32, try print(&buf, "Dinosaurs {d}", .{n.dinosaurs}), .census, c.ui.panel == .reserve);
     } else if (info.can_build) {
         const cash = info.cash orelse 0;
         try c.button(56, 18, 91, 32, hud.dollars(&money, cash, 87), .{ .key = 'f' }, false);

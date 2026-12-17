@@ -39,6 +39,7 @@ pub const Action = union(enum) {
 pub const Ui = struct {
     page: Page = .exercises,
     offset: usize = 0,
+    focus_entry: ?usize = null,
     form: edits.Form = .{},
     library: designs.Index = .{},
     id: levels.Id = .none,
@@ -51,6 +52,7 @@ pub const Ui = struct {
 
     pub fn refresh(self: *Ui, profile: ?std.Io.Dir, io: std.Io) void {
         self.form = .{};
+        self.focus_entry = null;
         self.library.refresh(profile, io);
         self.offset = @min(self.offset, self.last());
     }
@@ -63,7 +65,7 @@ pub const Ui = struct {
         };
         if (target) |key| {
             self.refresh(profile, io);
-            self.offset = (self.library.find(key) orelse 0) / 8 * 8;
+            self.focus_entry = self.library.find(key);
         }
     }
 
@@ -108,91 +110,129 @@ pub const Ui = struct {
         return self.detail or st.status == .ready or ((st.status == .won or st.status == .lost) and (!self.dismissed or st.mission()));
     }
 };
+const frame = @import("menu_frame.zig");
+const font = @import("font.zig");
+
 pub fn browse(c: Canvas) !void {
     const u = &c.ui.challenge;
-    const x = if (c.ui.at_title) @round(c.width - @min(c.width * 0.59, 700)) else @round(c.width * 0.5 - 326);
-    const y = @round((c.height - 546) / 2);
-    const width = if (c.ui.at_title) @min(c.width - x - 18, 654) else 652;
-    const inner = width - 28;
-    var buf: [180]u8 = undefined;
-    _ = c.area(0, 0, c.width, c.height, .block);
-    try c.plate(x, y, width, 546);
-    if (u.page == .developer and u.form.key != null) return design_ui.draw(c, x + 14, y, inner);
-    try c.title(x + 17, y + 16, "Dinosaur Park", 21, dark);
-    try c.text(x + width - 165, y + 22, try print(&buf, "{d} / {d} achievements", .{ c.ui.awards.count(), records.catalog.len }), 12, green);
-    const tabs = [_]Page{ .exercises, .missions, .achievements, .developer };
-    const step = (inner + 4) / 4;
-    for (tabs, [_]Text{ "Exercises", "Missions", "Achievements", "Developer tools" }, 0..) |tag, label, i| {
-        if (c.ui.at_title) try c.button(x + 14 + f(i) * step, y + 49, step - 4, 30, label, .{ .challenge = .{ .browse = tag } }, tag == u.page) else if (i == 0) try c.title(x + 16, y + 53, "Achievements", 18, dark);
+    if (c.ui.at_desk and c.ui.menu == null) return officeAwards(c);
+    if (u.page == .developer and u.form.key != null) {
+        const x = @round(@min(c.width - 662, c.width * 0.65 - 328));
+        const y = @round((c.height - 546) / 2);
+        _ = c.area(0, 0, c.width, c.height, .block);
+        try c.plate(x, y, 656, 546);
+        return design_ui.draw(c, x + 14, y, 628);
     }
+    const active: frame.Tab = switch (u.page) {
+        inline else => |tag| @field(frame.Tab, @tagName(tag)),
+    };
+    const allow = (c.ui.mode == .sandbox or c.ui.mode == .park) and u.id == .none;
+    const body = try frame.begin(c, active, allow, if (c.ui.at_title or c.ui.menu == null) .{ .challenge = .back } else .close);
     switch (u.page) {
-        .achievements => try medals(c, x + 14, y + 88, inner),
-        .exercises, .missions => {
-            const start = if (u.page == .missions) @as(usize, 6) else 0;
-            const end = if (u.page == .missions) levels.list.len else 6;
-            var slot: usize = 0;
-            for (levels.list[start..end]) |*def| {
-                if (slot >= u.offset and slot < u.offset + 2) try card(c, def, null, x + 14, y + 88 + 204 * f(slot - u.offset), inner);
-                slot += 1;
-            }
-            for (u.library.rows[0..u.library.count]) |*row| {
-                if (slot >= u.offset + 2) break;
-                if (!row.saved or row.broken or row.key.id.mission() != (u.page == .missions)) continue;
-                if (slot >= u.offset) {
-                    const def = row.spec.definition(row.key.id);
-                    try card(c, &def, row, x + 14, y + 88 + 204 * f(slot - u.offset), inner);
-                }
-                slot += 1;
-            }
-        },
-        .developer => {
-            if (u.library.count == 0) u.library.reset();
-            try design_ui.fit(c, x + 16, y + 94, inner - 4, "Edit the briefing and rules or change the island itself.", 13, dark, .sans);
-            try design_ui.fit(c, x + 16, y + 114, inner - 4, if (u.library.truncated) "The design list is full." else "Saved practices leave official records unchanged.", 12, ink, .sans);
-            for (u.library.rows[u.offset..@min(u.library.count, u.offset + 8)], 0..) |*entry, i| {
-                const top = y + 142 + f(i) * 43;
-                const key = entry.key;
-                const saved = entry.saved;
-                try c.rect(x + 14, top - 4, inner, 1, rule);
-                const tag: Text = if (entry.broken) "Unreadable file" else if (key.variant != 0) try print(&buf, "Copy {d}   •   {s}", .{ key.variant, key.id.definition().title }) else if (entry.island) "Saved island" else if (saved) "Edited rules" else if (key.id.mission()) "Mission" else "Exercise";
-                try design_ui.fit(c, x + 17, top, inner - 300, entry.spec.text(.title), 14, ink, .sans);
-                try design_ui.fit(c, x + 17, top + 20, inner - 300, tag, 10, if (saved) amber else green, .sans);
-                try c.button(x + width - 299, top + 1, 82, 31, "Details", .{ .challenge = .{ .design = .{ .select = key } } }, false);
-                if (!edition.playable(entry.spec.size)) {
-                    try c.centered(x + width - 210, top + 10, 195, edition.label, 12, ink);
-                    continue;
-                }
-                if (entry.broken) continue;
-                try c.button(x + width - 210, top + 1, 91, 31, if (saved) "Play edit" else "Play", .{ .challenge = .{ .launch = .{ .id = key.id, .custom = saved, .variant = key.variant } } }, false);
-                try c.button(x + width - 111, top + 1, 96, 31, if (entry.island) "Edit again" else "Edit island", .{ .challenge = .{ .launch = .{ .id = key.id, .edit = true, .custom = saved, .variant = key.variant } } }, saved);
-            }
-        },
+        .achievements => try achievements(c, body),
+        .developer => try developer(c, body),
+        .exercises, .missions => try challenges(c, body),
     }
-    try c.button(x + 14, y + 501, 139, 32, if (c.ui.at_desk) "Back to the computer" else "Back", .{ .challenge = .back }, true);
-    if (u.offset > 0) try c.button(x + width - 229, y + 501, 101, 32, "Previous", .{ .challenge = .previous }, false);
-    if (u.offset < u.last()) try c.button(x + width - 119, y + 501, 105, 32, "Next", .{ .challenge = .next }, false);
 }
+
 fn f(n: anytype) f32 {
     return @floatFromInt(n);
 }
-// Show a sentence boundary or an ellipsis when a description needs
-// the full briefing. Never leave a clipped word at the bottom of a card.
-fn preview(c: Canvas, x: f32, y: f32, width: f32, text: Text) !void {
-    var rest = text;
-    var buf: [500]u8 = undefined;
-    for (0..4) |i| {
-        if (rest.len == 0) break;
-        var count: usize = 0;
-        var it = std.mem.tokenizeScalar(u8, rest, ' ');
-        while (it.next()) |word| {
-            const end = @intFromPtr(word.ptr) - @intFromPtr(rest.ptr) + word.len;
-            if (@import("font.zig").measure(rest[0..end], 12, .sans) > width - 13) break;
-            count = end;
+
+// The office window has its own dimensions, fonts and navigation.
+fn officeAwards(c: Canvas) !void {
+    const u = &c.ui.challenge;
+    const x = @round(c.width * 0.5 - 326);
+    const y = @round((c.height - 546) / 2);
+    var buf: [80]u8 = undefined;
+    _ = c.area(0, 0, c.width, c.height, .block);
+    try c.plate(x, y, 652, 546);
+    try c.title(x + 17, y + 16, "Dinosaur Park", 21, dark);
+    try c.text(x + 487, y + 22, try print(&buf, "{d} / {d} achievements", .{ c.ui.awards.count(), records.catalog.len }), 12, green);
+    try c.title(x + 16, y + 53, "Achievements", 18, dark);
+    try medals(c, x + 14, y + 88, 624);
+    try c.button(x + 14, y + 501, 139, 32, "Back to the computer", .{ .challenge = .back }, true);
+    if (u.offset > 0) try c.button(x + 423, y + 501, 101, 32, "Previous", .{ .challenge = .previous }, false);
+    if (u.offset < u.last()) try c.button(x + 533, y + 501, 105, 32, "Next", .{ .challenge = .next }, false);
+}
+
+fn developer(c: Canvas, b: frame.Body) !void {
+    const u = &c.ui.challenge;
+    if (u.library.count == 0) u.library.reset();
+    if (u.focus_entry) |index| {
+        c.ui.scroll = index;
+        u.focus_entry = null;
+    }
+    const first = try b.scroll(c, u.library.count, 8);
+    try c.text(b.x, b.y + 5, "Edit the briefing and rules or change the island itself.", 10, frame.ink);
+    try c.text(b.x, b.y + 30, if (u.library.truncated) "The design list is full." else "Saved practices leave official records unchanged.", 10, frame.dim);
+    for (u.library.rows[first..@min(u.library.count, first + 8)], 0..) |*entry, i| {
+        var buf: [180]u8 = undefined;
+        const y = b.y + 55 + f(i) * 49;
+        const key = entry.key;
+        const saved = entry.saved;
+        try c.rect(b.x, y - 4, 603, 1, rule);
+        const tag: Text = if (entry.broken) "Unreadable file" else if (key.variant != 0) try print(&buf, "Copy {d}   •   {s}", .{ key.variant, key.id.definition().title }) else if (entry.island) "Saved island" else if (saved) "Edited rules" else if (key.id.mission()) "Mission" else "Exercise";
+        try design_ui.fit(c, b.x + 3, y + 3, 324, entry.spec.text(.title), 12, frame.teal, .heading);
+        try design_ui.fit(c, b.x + 3, y + 24, 324, tag, 10, if (saved) amber else frame.dim, .body);
+        try c.button(b.x + 339, y + 4, 76, 30, "Details", .{ .challenge = .{ .design = .{ .select = key } } }, false);
+        if (!edition.playable(entry.spec.size)) {
+            try c.centered(b.x + 420, y + 14, 185, edition.label, 10, frame.dim);
+            continue;
         }
-        if (count == 0) break;
-        const line = if (i == 3 and count < rest.len) try print(&buf, "{s}...", .{rest[0..count]}) else rest[0..count];
-        try c.text(x, y + f(i) * 17, line, 12, ink);
-        rest = std.mem.trimStart(u8, rest[count..], " ");
+        if (entry.broken) continue;
+        try c.button(b.x + 420, y + 4, 83, 30, if (saved) "Play edit" else "Play", .{ .challenge = .{ .launch = .{ .id = key.id, .custom = saved, .variant = key.variant } } }, false);
+        try c.button(b.x + 508, y + 4, 95, 30, if (entry.island) "Edit again" else "Edit island", .{ .challenge = .{ .launch = .{ .id = key.id, .edit = true, .custom = saved, .variant = key.variant } } }, false);
+    }
+}
+
+fn achievements(c: Canvas, b: frame.Body) !void {
+    const first = try b.scroll(c, records.catalog.len, 8);
+    var buf: [80]u8 = undefined;
+    try c.text(b.x, b.y + 5, try print(&buf, "{d} of {d} earned.", .{ c.ui.awards.count(), records.catalog.len }), 10, frame.dim);
+    for (records.catalog[first..@min(records.catalog.len, first + 8)], 0..) |item, i| {
+        const top = b.y + 30 + f(i) * 52;
+        const days = c.ui.awards.earned(item.id);
+        const hidden = days == 0 and item.id == .moby;
+        try c.box(b.x + 2, top + 10, 22, 22, 11, if (days > 0) 0x8c661f else 0x8c917f);
+        try c.box(b.x + 4, top + 12, 18, 18, 9, if (days > 0) 0xfac75c else frame.paper);
+        if (days > 0) try c.box(b.x + 8, top + 16, 10, 10, 5, 0xffe699);
+        if (hidden) try c.centered(b.x, top + 15, 26, "?", 10, frame.dim);
+        const name = if (hidden) "Secret achievement" else item.title;
+        try c.text(b.x + 36, top + 5, name, 10, if (days > 0) amber else frame.ink);
+        if (days > 0) {
+            const epoch = std.time.epoch.EpochSeconds{ .secs = @as(u64, days) * 86400 };
+            const year = epoch.getEpochDay().calculateYearDay();
+            const month = year.calculateMonthDay();
+            const date = try print(&buf, "{d}-{d:0>2}-{d:0>2}", .{ year.year, month.month.numeric(), month.day_index + 1 });
+            try c.text(b.x + 49 + c.bodyWidth(name, 10), top + 5, date, 10, frame.dim);
+        }
+        const text = if (hidden) "Discover this achievement in the park." else item.text;
+        try c.text(b.x + 36, top + 27, text, @min(9, 567 / c.bodyWidth(text, 1)), frame.dim);
+    }
+}
+
+fn challenges(c: Canvas, b: frame.Body) !void {
+    const u = &c.ui.challenge;
+    const missions = u.page == .missions;
+    // A double pass keeps user-written goals and briefings intact. Only
+    // visible lines produce geometry. A wheel step is a single line.
+    for ([_]bool{ false, true }) |draw| {
+        var y = if (draw) b.y - f(c.ui.scroll) * 25 else b.y;
+        if (!missions) {
+            if (draw and b.inside(y, 20)) try c.text(b.x, y + 5, "Exercises are ready-made parks, each with one assignment.", 10, frame.dim);
+            y += 30;
+        }
+        for (&levels.list) |*def| {
+            if (def.id.mission() != missions) continue;
+            y += try card(c, b, y, def, null, draw);
+        }
+        for (u.library.rows[0..u.library.count]) |*entry| {
+            if (!entry.saved or entry.broken or entry.key.id.mission() != missions) continue;
+            const def = entry.spec.definition(entry.key.id);
+            y += try card(c, b, y, &def, entry, draw);
+        }
+        if (!draw) _ = try b.scroll(c, @intFromFloat(@ceil((y - b.y - 8) / 25)), 18);
     }
 }
 
@@ -250,31 +290,83 @@ fn practiceBrief(buf: []u8, def: *const levels.Definition, keys: *const Preferen
     return briefing(buf, def, keys, pickup, edited, count);
 }
 
-fn card(c: Canvas, def: *const levels.Definition, practice: ?*const designs.Entry, x: f32, y: f32, width: f32) !void {
+// A line may contain one long unbroken word in a custom scenario. Walk
+// forward to a complete UTF-8 boundary before deciding where to break.
+fn paragraph(c: Canvas, b: frame.Body, y: f32, text: Text, rgb: u32, draw: bool) !f32 {
+    var top = y;
+    var rest = text;
+    while (rest.len != 0) {
+        var end: usize = 0;
+        var words = std.mem.tokenizeScalar(u8, rest, ' ');
+        while (words.next()) |word| {
+            const after = @intFromPtr(word.ptr) - @intFromPtr(rest.ptr) + word.len;
+            if (c.bodyWidth(rest[0..after], 9.65) > 592) break;
+            end = after;
+        }
+        if (end == 0) {
+            while (end < rest.len) {
+                const next = @min(rest.len, end + (std.unicode.utf8ByteSequenceLength(rest[end]) catch 1));
+                if (end != 0 and c.bodyWidth(rest[0..next], 9.65) > 592) break;
+                end = next;
+            }
+        }
+        if (draw and b.inside(top - 1, 15)) try c.text(b.x + 8, top, rest[0..end], 9.65, rgb);
+        top += 25;
+        rest = std.mem.trimStart(u8, rest[end..], " ");
+    }
+    return top - y;
+}
+
+fn card(c: Canvas, b: frame.Body, y: f32, def: *const levels.Definition, practice: ?*const designs.Entry, draw: bool) !f32 {
     const variant = if (practice) |entry| entry.key.variant else null;
-    try c.box(x, y, width, 196, 6, rule);
-    try c.box(x + 1, y + 1, width - 2, 194, 5, 0xf8edcf);
-    try design_ui.fit(c, x + 10, y + 9, if (width > 543) width - 294 else width - 20, def.title, 17, dark, .serif);
-    const nickname = def.lesson;
-    if (width > 543) try c.centered(x + width - 273, y + 14, 267, nickname, 11, ink);
-    try design_ui.wrap(c, x + 11, y + 36, width - 22, def.goal, 2, 21, 12, ink);
-    var body: [680]u8 = undefined;
     const pickup = if (practice) |entry| entry.spec.rules.pickup else levels.custom.Rules.init(def.id).pickup;
     const edited = if (practice) |entry| entry.island or entry.spec.custom_herd else false;
-    try preview(c, x + 11, y + 80, width - 22, try practiceBrief(&body, def, &c.ui.settings, pickup, edited, null, if (practice) |v| v.spec.options else null));
-    var buf: [160]u8 = undefined;
-    var tmp: [48]u8 = undefined;
-    const ticks = c.ui.awards.record(def.id);
-    const size: Text = if (def.size <= 128) "Small" else if (def.size <= 192) "Medium" else if (def.size <= 256) "Large" else "Huge";
-    const data = if (variant != null) try print(&buf, "{s} island    •    Practice", .{size}) else if (def.id.mission()) try print(&buf, "{s} island    •    Best time   {s}", .{ size, if (ticks == 0) "none yet" else levels.timeText(&tmp, ticks) }) else try print(&buf, "{s} island    •    {s} to start", .{ size, hud.dollars(tmp[0..28], def.money, 140) });
-    try c.text(x + 10, y + 164, data, 12, green);
-    if (!edition.playable(def.size)) {
-        try c.box(x + width - 179, y + 152, 169, 33, 5, rule);
-        try c.centered(x + width - 179, y + 162, 169, edition.label, 12, ink);
-        return;
+    var body: [720]u8 = undefined;
+    var goal_buf: [280]u8 = undefined;
+    const goal = try print(&goal_buf, "Goal: {s}", .{def.goal});
+    const brief = try practiceBrief(&body, def, &c.ui.settings, pickup, edited, null, if (practice) |v| v.spec.options else null);
+    const goal_h = try paragraph(c, b, y + 40, goal, frame.ink, false);
+    const brief_h = try paragraph(c, b, y + 40 + goal_h, brief, frame.dim, false);
+    const h = 75 + goal_h + brief_h;
+    const bottom = y + h;
+    if (!draw or y >= b.y + frame.height or bottom <= b.y) return h + 8;
+    const start = @max(y, b.y);
+    const end = @min(bottom, b.y + frame.height);
+    // Each partially visible card keeps its side rules. The tab crops
+    // clipped edges and never exposes a button over another control.
+    if (end - start >= 16) {
+        const before: f32 = if (start == y) 0 else 8;
+        const after: f32 = if (end == bottom) 0 else 8;
+        try c.box(b.x, start - before, 608, end - start + before + after, 8, frame.ochre);
+        try c.box(b.x + 1, start - before + 1, 606, end - start + before + after - 2, 7, frame.paper);
+        if (before > 0) try c.rect(b.x, start - before, 608, before, frame.paper);
+        if (after > 0) try c.rect(b.x, end, 608, after, frame.paper);
     }
-    try c.button(x + width - 92, y + 152, 82, 33, if (variant != null) "Practice" else "Start", .{ .challenge = .{ .launch = .{ .id = def.id, .custom = variant != null, .variant = variant orelse 0 } } }, true);
+    if (b.inside(y + 10, 19)) {
+        const lesson: Text = if (def.id.mission()) "" else def.lesson;
+        const lw = @min(280, c.bodyWidth(lesson, 10));
+        if (lw > 0) try c.text(b.x + 600 - lw, y + 14, lesson, lw / c.bodyWidth(lesson, 1), frame.dim);
+        const cap = @min(13, (578 - lw) / @max(1, font.measure(def.title, 1, .heading)));
+        try c.title(b.x + 8, y + 12, def.title, cap, frame.teal);
+    }
+    _ = try paragraph(c, b, y + 40, goal, frame.ink, true);
+    _ = try paragraph(c, b, y + 40 + goal_h, brief, frame.dim, true);
+    if (b.inside(bottom - 38, 30)) {
+        var buf: [160]u8 = undefined;
+        var tmp: [48]u8 = undefined;
+        const ticks = c.ui.awards.record(def.id);
+        const size: Text = if (def.size <= 128) "Small" else if (def.size <= 192) "Medium" else if (def.size <= 256) "Large" else "Huge";
+        const data = if (variant != null) try print(&buf, "{s} island   Practice", .{size}) else if (def.id.mission()) try print(&buf, "{s} island   Best time: {s}", .{ size, if (ticks == 0) "none yet" else levels.timeText(&tmp, ticks) }) else try print(&buf, "{s} island, {s} to start", .{ size, hud.dollars(tmp[0..28], def.money, 140) });
+        const bw: f32 = if (!edition.playable(def.size)) 153 else if (variant != null) 73 else 49;
+        const bx = b.x + 600 - bw;
+        try c.text(bx - 10 - c.bodyWidth(data, 10), bottom - 28, data, 10, frame.dim);
+        if (edition.playable(def.size)) {
+            try c.button(bx, bottom - 38, bw, 30, if (variant != null) "Practice" else "Start", .{ .challenge = .{ .launch = .{ .id = def.id, .custom = variant != null, .variant = variant orelse 0 } } }, false);
+        } else try c.centered(bx, bottom - 28, bw, edition.label, 10, frame.dim);
+    }
+    return h + 8;
 }
+
 fn medals(c: Canvas, x: f32, y: f32, width: f32) !void {
     const start = c.ui.challenge.offset;
     for (records.catalog[start..@min(records.catalog.len, start + 7)], 0..) |item, i| {

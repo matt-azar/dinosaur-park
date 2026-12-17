@@ -251,6 +251,7 @@ const Section = struct {
     fn less(_: void, a: Section, b: Section) bool {
         const ar = a.rows[0].region;
         const br = b.rows[0].region;
+        if (ar == br) return false;
         if (ar == Entry.loose or br == Entry.dead) return true;
         if (ar == Entry.dead or br == Entry.loose) return false;
         return std.mem.lessThan(u8, a.name[0..a.len], b.name[0..b.len]);
@@ -445,10 +446,11 @@ pub fn hatch(c: Canvas, s: *const Simulation, i: u8, x: f32, y: f32, w: f32, pri
     var buf: [64]u8 = undefined;
     const label = try dev.costLabel(&buf, "Hatch ", sp.cost);
     _ = cons.incubator(s, sp.id) catch |err| {
+        try dev.disabled(c, x, y, w, label, dev.reason(err));
         if (err == error.HatcheryRequired) {
             if (dev.nameOf(data.buildings, "hatchery")) |b| _ = c.area(x, y, w, 30, .{ .dev = .{ .show = b } });
         }
-        return dev.disabled(c, x, y, w, label, dev.reason(err));
+        return;
     };
     try c.button(x, y, w, 30, label, .{ .dev = .{ .incubate = i } }, primary);
 }
@@ -492,7 +494,11 @@ fn animalRow(c: Canvas, s: *const Simulation, i: usize, y: f32, shift: f32) !voi
         if (bio.sterile or bio.spay_wanted) {
             const text: Text = if (bio.sterile) (if (male) "Neutered" else "Spayed") else if (male) "Neutering" else "Spaying";
             try c.text(529 - shift, y + 12, text, 10, dev.dim);
-        } else try c.button(529 - shift, y + 2, if (male) 62 else 50, 30, if (male) "Neuter" else "Spay", .{ .dev = .{ .spay = h } }, false);
+        } else {
+            const verb: Text = if (male) "Neuter" else "Spay";
+            try c.button(529 - shift, y + 2, if (male) 62 else 50, 30, verb, .{ .dev = .{ .spay = h } }, false);
+            if (c.ui.hits[c.ui.used - 1].rect.contains(c.ui.mouse[0], c.ui.mouse[1])) dev.hint(c, try dev.costLabel(&buf, verb, wildlife.spayCost(s, h)));
+        }
     }
     if (economy.sale(s, h)) |price| try sell(c, target, price, 607 - shift, y + 2, 42) else |_| try c.text(607 - shift, y + 12, "Held", 9, dev.dim);
 }

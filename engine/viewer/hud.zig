@@ -1005,26 +1005,22 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
             try c.box(x, 79, 105, 28, 7, teal);
             try c.centered(x, 87, 105, try print(&buf, "{d} FPS", .{ui.fps}), 12, paper);
         }
+        try park_hud.dock(c, info, world);
+        if (world) |w| {
+            try park_hud.navigation(c, w, orbit, info.editing != null);
+            if (info.editing) |sel| {
+                if (!ui.has_cursor) _ = try reticle(c, sel.feedback);
+            }
+            if (w.isReserve()) try @import("range.zig").draw(c, info, w, tools) else try @import("palette.zig").draw(c, info, w, tools);
+        }
         if (info.finances) |r| {
-            try park_hud.dock(c, info, world);
-            if (world) |w| try park_hud.navigation(c, w, orbit, false);
             try @import("accounts.zig").draw(c, r, world);
         } else if (info.visitors) |v| {
-            try park_hud.dock(c, info, world);
-            if (world) |w| try park_hud.navigation(c, w, orbit, false);
             if (world) |w| try @import("guests.zig").draw(c, w, v) else try visitorCards(c, v, info.paused);
         } else if (info.roster) |r| {
-            try park_hud.dock(c, info, world);
-            if (world) |w| try park_hud.navigation(c, w, orbit, false);
             try staff.draw(c, r, world);
         } else {
-            try park_hud.dock(c, info, world);
             if (world) |w| {
-                try park_hud.navigation(c, w, orbit, info.editing != null);
-                if (info.editing) |sel| {
-                    if (!ui.has_cursor) _ = try reticle(c, sel.feedback);
-                }
-                if (w.isReserve()) try @import("range.zig").draw(c, info, w, tools) else try @import("palette.zig").draw(c, info, w, tools);
                 if (ui.panel == .none and info.editing == null and info.following == null) {
                     if (ui.range.tracking) |n| try @import("livestock.zig").draw(c, w, n);
                 }

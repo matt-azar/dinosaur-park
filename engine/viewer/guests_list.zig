@@ -9,7 +9,6 @@ const records = @import("../visitor_records.zig");
 const Sim = @import("../simulation.zig").Simulation;
 const hud = @import("hud.zig");
 const Canvas = hud.Canvas;
-const font = @import("font.zig");
 const print = std.fmt.bufPrint;
 const Text = []const u8;
 const ink = 0x2b231d;
@@ -31,7 +30,7 @@ fn match(s: *const Sim, p: *const records.Party, m: *const records.Person, filte
     };
 }
 fn label(c: Canvas, x: f32, y: f32, w: f32, t: Text, color: u32) !void {
-    const scale = @min(1, w / @max(1, font.measure(t, 10, .sans)));
+    const scale = @min(1, w / @max(1, c.bodyWidth(t, 10)));
     try c.text(x, y + 5 * (1 - scale), t, scale * 10, color);
 }
 fn item(b: *Body, s: *Sim, p: *const records.Party, m: *const records.Person, odd: bool) !void {
@@ -40,7 +39,9 @@ fn item(b: *Body, s: *Sim, p: *const records.Party, m: *const records.Person, od
     const y = b.y;
     const w = b.w;
     const hot = c.area(x, y, w, 35, .{ .guests = .{ .select = .{ .party = p.id, .person = m.handle } } });
-    if (hot or odd) try c.box(x, y, w, 35, 4, if (hot) teal else sand);
+    if (hot or odd) {
+        if (!hot and c.window == null) try c.shade(x, y, w, 35, 4, ink, 0.05) else try c.box(x, y, w, 35, 4, if (hot) teal else sand);
+    }
     var who: [76]u8 = undefined;
     var state: [200]u8 = undefined;
     var buf: [88]u8 = undefined;
@@ -87,7 +88,7 @@ pub fn draw(c: Canvas, s: *Sim) !void {
         for (p.members[0..p.size]) |*m| count += @intFromBool(match(s, p, m, c.ui.guests.filter));
     }
     try guest.frame(c, x, top, w, h, "Guests");
-    try c.button(x + w - 189, top + 8, 143, 30, "Guest Feedback", .feedback, false);
+    if (c.window != null) try c.button(x + w - 189, top + 8, 143, 30, "Guest Feedback", .feedback, false);
     const demand = @import("../visitor_people.zig").report(s);
     const daily = all - staying;
     const total = try print(&buf, "{d} in the park    •    {d} of {d} day guests    •    {d} staying", .{ all, daily, demand.cap, staying });
