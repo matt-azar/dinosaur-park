@@ -67,7 +67,7 @@ void main() {
         haze = camera.sky_end;
         return;
     }
-    if (color.a == -7.0 || color.a == -8.0) material.x = color.a;
+    if (color.a == -7.0 || color.a == -8.0 || color.a == -11.0 || color.a == -12.0) material.x = color.a;
     if (color.a == -2.0) {
         // Camera rows are scaled right, scaled up and unit forward.
         mat4 rows = transpose(camera.mvp);

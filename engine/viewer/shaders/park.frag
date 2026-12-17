@@ -131,6 +131,8 @@ void main() {
         vec4 water = lake(worldXZ,paint.r,to_eye,haze.rgb,material.y,material.z);
         surface = water.rgb;
         opacity = water.a;
+    } else if (material.x == -11.0 || material.x == -12.0) {
+        surface = deckPlanks(paint, material.x == -11.0 ? worldXZ : worldXZ.yx);
     } else if (material.x >= 0.0) {
         surface = paintedGround(paint,worldXZ,material.x,cover,length(to_eye),material.z);
     }

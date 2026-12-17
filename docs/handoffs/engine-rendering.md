@@ -49,6 +49,12 @@ The ReleaseSafe preview at 123e94f used the same GTX 1660 Ti, four workers, Medi
 
 The 1280 × 720 populated-park interface run passed 54 steps. At 62d5589, pressing F at the HQ desk in the installed Linux preview displayed shortcuts for all 13 park tools and Solitaire on the CRT. The test profile opened Solitaire, switched to Finances and returned. The cards matched pixel for pixel. Closing the preview wrote an exit slot to that profile. The food stand and drinks stand keep the customer outside. The restaurant retains its dining room.
 
+## Shipping comparison and populated stress checks · December 17
+
+The [repeatable art views](../perf/standalone-visual.md) pair the live Day 13 showcase with the five shipping art cameras. b62afa69 added `--fov` and `--light-time` for this purpose. 41df90fb lets the nearest leaves yield to the camera and adds soft pedestrian contacts on Low. 58419b08 corrects the sun direction, guest clothes, sky, paving and exterior grade. The bridge pass restores plank decks, timber supports, outside rails, road markings, curbs and piers. All changes are confined to presentation. The visual notes record the original and standalone camera inputs, live rain sample, observed differences and shader checks.
+
+The [performance record](../perf/standalone.md) includes repeatable park and reserve checkpoints with 1,000 guests and 1,500 animals, plus 4× overview and walking routes, headless throughput and frame distributions. On the same Medium reserve overview, b5ef5e56 raised the sample from 39.2 to 83.4 FPS with a 52.1 FPS 1% low. That comparison isolates the distant animal geometry and predates the latest lighting and bridge pass.
+
 ## Left
 
-Keep this item open for the final art comparison and measurements. Check the first-person route and overview on target hardware, especially joined decks, construction, terrain, water, foliage, animal and passenger poses and room lighting. See [release qualification](../standalone-roadmap.md#6--qualify-a-release-candidate) for stress runs and platform work. Matt runs or authorizes mjapc. No results from that machine are claimed here.
+Keep item 77 open for the packaged hardware runs. Repeat the four routes, loading, resident memory and frame spikes on an idle dellpc at Medium and on mjapc at Low once Matt authorizes that host. Compare the visual reference cameras on macOS and in the browser. Review vegetation, distant terrain, close-up vehicle seating, interiors and active construction. See [release qualification](../standalone-roadmap.md#6--qualify-a-release-candidate).

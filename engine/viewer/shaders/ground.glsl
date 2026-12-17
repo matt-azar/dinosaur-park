@@ -113,6 +113,21 @@ vec3 pavedGround(vec3 base, vec2 p, int kind, vec3 cover, float pixel, float was
     return mix(road,curb,rim);
 }
 
+// Eight planks per 2 m tile. Cut across the span, with the wood
+// grain along each plank. Mute fine streaks at oblique distances.
+vec3 deckPlanks(vec3 base, vec2 p) {
+    float pixel = max(0.001, 0.5 * fwidth(p.y));
+    float plank = floor(p.y*4.0);
+    float seed = hashPoint(vec2(mod(plank,8.0), 3.0));
+    float edge = 0.25 * (0.5 - abs(fract(p.y*4.0) - 0.5));
+    float seam = groundStroke(edge, 0.009, pixel);
+    float bevel = groundStroke(edge, 0.024, pixel);
+    float grain = cloudNoise(vec2(p.x*1.6, p.y*73.0+seed));
+    float tone = (grain-0.5) * 0.22 * (1.0-smoothstep(0.004,0.02,pixel));
+    tone += 0.13*(seed-0.5) - 0.36*seam - 0.13*bevel;
+    return base * (1.0 + tone*(1.0-smoothstep(0.04,0.15,pixel))) * (1.0-0.15*climate.y);
+}
+
 vec3 paintedGround(vec3 base, vec2 p, float material, vec3 cover, float distanceM, float quality) {
     int kind = int(material+0.5);
     // Meters across a half pixel. Use the longer axis at grazing angles
