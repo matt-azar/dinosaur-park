@@ -333,3 +333,70 @@ pub fn eatEgg(self: *Routine, dt: f64) void {
     if (d.hunger < 0.1) return pause(p, d, .idle, 0);
     p.timer = 3;
 }
+
+/// Animals.gunfire and Dinosaur.heard_shot. Work directly from the
+/// current positions. Between ticks the spatial index may precede a release.
+/// A report can be heard beyond the usual sight range. Only an exposed
+/// owner on the same ground is available to an investigating hunter.
+pub fn gunfire(s: *@import("simulation.zig").Simulation, at: [3]f64, stock: f64, dinosaurs: f64) void {
+    const b = &s.population.?.herd;
+    const k = b.kernel;
+    k.scareNear(at[0], at[1], at[2], stock, 6);
+    if (dinosaurs <= 0) return;
+    const land = an.Ground.now();
+    const p = &s.owner;
+    const cell = land.m.cellOf(p.x, p.z);
+    const possible = p.exposed() and p.spared_until <= s.time.tick and land.m.inBounds(cell.x, cell.z) and
+        (s.isReserve() or !@import("operations.zig").guardNear(s, p.x, p.z, 12));
+    const region = if (possible) land.regionOf(p.x, p.z) else -1;
+    var turn = ai.Turn{ .batch = b };
+    var sources: [@import("dinos.zig").route_budget]usize = undefined;
+    var count: usize = 0;
+    for (0..2) |pass| {
+        if (pass == 1 and (count == 0 or turn.searches == 0)) break;
+        for (k.d_live, 0..) |alive, i| {
+            if (alive == 0) continue;
+            const d = k.dinoRow(i);
+            if (d.has(sp.DEAD | sp.CARRIED | sp.GONE) or b.plans[i].wild.airborne or
+                @as(u32, @intFromFloat(d.dflags)) & an.DF.DF_CONTROLLED != 0) continue;
+            const dist = an.hyp(d.x - at[0], d.z - at[2]);
+            if (dist >= dinosaurs + 12 or (dist < dinosaurs) != (pass == 0)) continue;
+            switch (state(d)) {
+                .sleep, .rampage, .fight, .hunt, .defend, .ambush, .to_swim, .swim, .fish, .return_bank, .wade, .flee => continue,
+                else => {},
+            }
+            const r = land.regionOf(d.x, d.z);
+            if (r < 0) continue;
+            var routine = ai.Routine.init(&turn, i, r, s.time.tick);
+            if (d.has(sp.CARNIVORE)) {
+                if (pass == 1 or dist >= 70 or d.hunger <= 0.3 or d.growth < 0.4 or r != region) continue;
+                const goal: i32 = @intCast(land.m.index(cell.x, cell.z));
+                if (routine.routeTo(goal, .hunt) catch false) {
+                    @import("hunting.zig").forget(d);
+                    d.lease = 0;
+                    routine.plan.wild.pursuit = goal;
+                    routine.plan.wild.called = s.time.tick;
+                    routine.plan.think = 0.4;
+                }
+                continue;
+            }
+            if (pass == 1) {
+                // Alarm travels one more hop within the same herd.
+                for (sources[0..count]) |index| {
+                    const other = k.dinoRow(index);
+                    if (b.plans[index].wild.species == routine.plan.wild.species and
+                        an.hyp(other.x - d.x, other.z - d.z) < 12 and land.regionOf(other.x, other.z) == r) break;
+                } else continue;
+            }
+            // Respect the regular path budget. An animal without a
+            // usable route stops and looks before its next decision.
+            if (fleeFrom(&routine, at[0], at[2]) catch false) {
+                d.lease = 0;
+                if (pass == 0 and count < sources.len) {
+                    sources[count] = i;
+                    count += 1;
+                }
+            } else pause(routine.plan, d, .watch, 0.8);
+        }
+    }
+}

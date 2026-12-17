@@ -70,7 +70,7 @@ pub const Stats = struct {
     }
 };
 
-const Turn = struct {
+pub const Turn = struct {
     batch: *dinos.DinoBatch,
     stats: Stats = .{},
     // Spread a simultaneous release over several ticks. The animals whose
@@ -115,15 +115,7 @@ pub fn step(batch: *dinos.DinoBatch, tick: u64, dt: f64) !Stats {
             if (kernel.env.reserve) try @import("animal_control.zig").dinoTick(batch, id, dt) else d.lease = 0;
             continue;
         }
-        var routine: Routine = .{
-            .turn = &turn,
-            .id = id,
-            .d = d,
-            .plan = &batch.plans[id],
-            .region = kernel.dino_region.items[id],
-            .g = Ground.now(),
-            .rng = park.rng.at(park.world.get().seed, @intFromFloat(d.number), tick, 0x64696e6f),
-        };
+        var routine = Routine.init(&turn, id, kernel.dino_region.items[id], tick);
         try routine.live(due[i + 1]);
         if (routine.plan.wild.airborne or water.moving(d)) {
             d.lease = 0;
@@ -215,6 +207,19 @@ pub const Routine = struct {
     region: i32,
     rng: park.rng.Rng,
     g: Ground,
+
+    pub fn init(turn: *Turn, id: usize, region: i32, tick: u64) Routine {
+        const d = turn.batch.kernel.dinoRow(id);
+        return .{
+            .turn = turn,
+            .id = id,
+            .d = d,
+            .plan = &turn.batch.plans[id],
+            .region = region,
+            .g = Ground.now(),
+            .rng = park.rng.at(park.world.get().seed, @intFromFloat(d.number), tick, 0x64696e6f),
+        };
+    }
 
     fn live(self: *Routine, dt: f64) !void {
         const d = self.d;

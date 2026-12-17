@@ -172,9 +172,13 @@ fn fire(s: *Sim, p: *const Owner, aimed: bool, e: *Event) !void {
     g.cycle = cycle_ticks;
     g.current.shots +|= 1;
     const line = sight(s, p, aimed);
-    s.population.?.herd.kernel.scareNear(p.x, p.y, p.z, 140, 6);
+    const herd = @import("herd.zig");
+    herd.gunfire(s, .{ p.x, p.y, p.z }, 98, 140);
     e.detail = "miss";
-    if (wild.strike(s, line, 700, .rifle, e) != null) g.current.hits +|= 1;
+    if (wild.strike(s, line, 700, .rifle, e)) |distance| {
+        g.current.hits +|= 1;
+        herd.gunfire(s, line.at(distance), 25, 25);
+    }
 }
 
 /// The Tables Turn gives the crouching owner the same kit, view cone,

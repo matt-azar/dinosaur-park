@@ -160,6 +160,11 @@ fn interested(d: *const an.Dino, p: *const Plan, t: *const Traveler, dark: bool)
         @as(u32, @intFromFloat(d.dflags)) & an.DF.DF_CONTROLLED != 0) return false;
     const pack = dark and p.wild.kind == .deinonychus;
     if (t.fire != null and d.hunger < 0.9 and !pack) return false;
+    // A hungry hunter can follow the report briefly beyond sight. Once
+    // it reaches ordinary range the same contact and shelter rules apply.
+    if (ai.state(d) == .hunt and d.skip < 0 and d.target < 0 and
+        p.wild.called != 0 and park.world.get().tick -| p.wild.called < 6 * clock.HZ and
+        t.gap(d) < 70 and d.hunger > 0.3) return true;
     if (pack and t.rally != 0 and p.wild.band == t.rally and an.hyp(d.x - t.lead_x, d.z - t.lead_z) < 60) return true;
     var reach: f64 = if (pack or d.hunger > 0.3) 45 else 22;
     if (ai.state(d) == .doze) reach *= 0.5;
