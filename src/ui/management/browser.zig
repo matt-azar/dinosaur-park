@@ -28,6 +28,7 @@ pub const Browser = struct {
     backups: bool = false,
     unsupported: bool = false,
     current: slots.Id = 0,
+    current_digest: [32]u8 = @splat(0),
     title: [slots.name_limit]u8 = undefined,
     title_len: usize = 0,
 
@@ -38,6 +39,7 @@ pub const Browser = struct {
 
     pub fn select(self: *Browser, row: ?*const slots.Info) void {
         self.current = if (row) |r| r.id else 0;
+        self.current_digest = if (row) |r| r.digest else @splat(0);
         self.title_len = if (row) |r| r.name().len else 0;
         if (row) |r| @memcpy(self.title[0..self.title_len], r.name());
     }
@@ -50,6 +52,12 @@ pub const Browser = struct {
         if (row.backup or row.current == 0) return;
         for (rows) |*parent| {
             if (!parent.backup and !parent.damaged and parent.kind == .manual and parent.id == row.current and parent.park == row.park) {
+                // A quick, automatic or exit save can predate the latest
+                // manual save. Loading it must not retarget Save to that file.
+                if (parent.newerThan(row) and !std.mem.eql(u8, &parent.digest, &row.digest)) {
+                    self.park = store.newId();
+                    return;
+                }
                 self.select(parent);
                 break;
             }

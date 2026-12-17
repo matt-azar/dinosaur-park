@@ -15,7 +15,7 @@ fn getStore(scene: anytype) !slots.Store {
 pub fn close(scene: anytype) void {
     const b = &scene.ui.browser;
     scene.mesh.allocator.free(b.rows);
-    b.* = .{ .park = b.park, .current = b.current, .title = b.title, .title_len = b.title_len };
+    b.* = .{ .park = b.park, .current = b.current, .current_digest = b.current_digest, .title = b.title, .title_len = b.title_len };
     scene.ui.used = 0;
 }
 
@@ -31,14 +31,6 @@ fn refresh(scene: anytype, backups: bool) !void {
     scene.ui.used = 0;
 }
 
-fn manual(b: *const browser.Browser, rows: []const slots.Info) ?*const slots.Info {
-    if (b.current == 0) return null;
-    for (rows) |*row| {
-        if (!row.backup and !row.damaged and row.kind == .manual and row.park == b.park and row.id == b.current) return row;
-    }
-    return null;
-}
-
 pub fn save(scene: anytype, kind: slots.Kind, replace: ?slots.Info, name: []const u8) !void {
     const store = try getStore(scene);
     const b = &scene.ui.browser;
@@ -48,10 +40,15 @@ pub fn save(scene: anytype, kind: slots.Kind, replace: ?slots.Info, name: []cons
     }
     const bytes = try scene.world.checkpoint(store.alloc);
     defer store.alloc.free(bytes);
-    const row = try store.put(b.park, b.current, kind, replace, name, scene.session.summary(), bytes);
+    const row = if (replace != null or name.len != 0)
+        try store.put(b.park, b.current, kind, replace, name, scene.session.summary(), bytes)
+    else
+        try store.saveVisit(b.park, b.current, b.current_digest, kind, scene.session.summary(), bytes);
+    const separate = row.park != b.park;
+    b.park = row.park;
     if (kind == .manual) b.select(&row) else if (row.current == 0) b.select(null);
     if (b.mode != .closed) close(scene);
-    scene.ui.message(switch (kind) {
+    scene.ui.message(if (separate) "The original save changed. Saved as a separate park." else switch (kind) {
         .auto => "Park autosaved",
         .quick => "Quick save complete",
         .manual, .exit => "Park saved",
@@ -85,7 +82,7 @@ fn load(scene: anytype, row: slots.Info) !void {
     const map = &@import("park").world.get().map;
     scene.orbit = Orbit.home(scene.world, @floatCast(map.cellSize() * @as(f64, @floatFromInt(map.n))));
     scene.just_loaded = true;
-    scene.ui.message(if (row.backup) "Opened a backup as a separate park." else "Park loaded");
+    scene.ui.message(if (row.backup) "Opened a backup as a separate park." else if (b.park != row.park) "Opened an earlier save as a separate park." else "Park loaded");
 }
 
 pub fn quickLoad(scene: anytype) !void {
@@ -135,15 +132,9 @@ pub fn act(scene: anytype, action: Action) !void {
             try refresh(scene, !b.backups);
             b.first = 0;
         },
-        .save_as, .open, .save => {
-            if (action == .save and b.current == 0)
-                return save(scene, .manual, null, "My park");
+        .save => return save(scene, .manual, null, ""),
+        .save_as, .open => {
             try refresh(scene, false);
-            if (action == .save) {
-                if (manual(b, b.rows)) |row| return save(scene, .manual, row.*, row.name());
-                b.select(null);
-                scene.ui.message("Original save unavailable. Choose a new name.");
-            }
             b.mode = if (action == .open) .open else .save;
             b.first = 0;
             b.len = 0;

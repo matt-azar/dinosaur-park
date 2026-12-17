@@ -48,9 +48,12 @@ pub const Info = struct {
         return std.ascii.orderIgnoreCase(key, row.name());
     }
 
+    pub fn newerThan(a: Info, b: Info) bool {
+        return a.saved_at > b.saved_at or (a.saved_at == b.saved_at and a.nanos > b.nanos);
+    }
+
     fn newest(_: void, a: Info, b: Info) bool {
-        if (a.saved_at != b.saved_at) return a.saved_at > b.saved_at;
-        if (a.nanos != b.nanos) return a.nanos > b.nanos;
+        if (a.saved_at != b.saved_at or a.nanos != b.nanos) return a.newerThan(b);
         if (a.backup != b.backup) return !a.backup;
         return a.id > b.id;
     }
@@ -282,6 +285,16 @@ pub const Store = struct {
     }
 
     pub fn put(self: Store, park: Id, current: Id, kind: Kind, overwrite: ?Info, name: Text, summary: Summary, data: Text) !Info {
+        return self.write(park, current, kind, overwrite, null, name, summary, data);
+    }
+
+    /// A one-click save follows the manual generation the player actually
+    /// opened. Compare under the same writer lock as the two renames.
+    pub fn saveVisit(self: Store, park: Id, current: Id, digest: [32]u8, kind: Kind, summary: Summary, data: Text) !Info {
+        return self.write(park, current, kind, null, digest, if (kind == .manual) "My park" else "", summary, data);
+    }
+
+    fn write(self: Store, park: Id, current: Id, kind: Kind, overwrite: ?Info, expected: ?[32]u8, name: Text, summary: Summary, data: Text) !Info {
         if (park == 0) return error.InvalidPark;
         const input = try validate(data);
         const writer = try self.lock();
@@ -303,6 +316,10 @@ pub const Store = struct {
         for (rows) |*row| {
             if (row.park != park) continue;
             if (row.kind == .manual and row.id == current and !row.damaged) {
+                if (expected) |digest| {
+                    if (!std.mem.eql(u8, &digest, &row.digest)) continue;
+                    if (kind == .manual) replace = row.*;
+                }
                 manual = current;
                 parent = row.name();
             }
@@ -312,6 +329,10 @@ pub const Store = struct {
                 if (replace == null or Info.newest({}, row.*, replace.?)) replace = row.*;
             }
         }
+        // Another visit advanced the manual slot, or it was lost. Give
+        // this visit its own automatic slots as well as its own manual save.
+        const separate = expected != null and current != 0 and manual == 0;
+        if (separate) replace = null;
         // A header alone cannot tell us that a checkpoint survived. Only
         // rotate verified bytes, and leave damaged originals in place.
         const previous = if (replace) |old| self.read(old) catch |err| switch (err) {
@@ -327,7 +348,7 @@ pub const Store = struct {
         const now = Io.Timestamp.now(self.io, .real);
         var info = Info{
             .id = id,
-            .park = park,
+            .park = if (separate) self.newId() else park,
             .current = if (kind == .manual) id else manual,
             .kind = kind,
             .tick = input.tick,
@@ -347,7 +368,7 @@ pub const Store = struct {
             .auto => "Autosave",
             .exit => "Last visit",
         };
-        const title = if (name.len == 0 and kind != .manual and parent.len != 0)
+        const title = if (separate and kind == .manual) "Recovered visit" else if (expected != null and kind == .manual and parent.len != 0) parent else if (name.len == 0 and kind != .manual and parent.len != 0)
             try std.fmt.bufPrint(&label, "{s} • {s}", .{ automatic, parent })
         else
             name;
@@ -557,4 +578,34 @@ test "a failed backup or unsupported checkpoint never replaces the playable prim
     const fresh = try store.put(id, 0, .auto, null, "", summary, &fixture(2));
     try t.expect(automatic.id != fresh.id);
     try t.expectError(error.UnsupportedSlotVersion, store.head(automatic.id));
+}
+
+test "saving from a stale visit preserves the other visit and its automatic saves" {
+    const t = std.testing;
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    const store = Store{ .alloc = t.allocator, .io = t.io, .dir = tmp.dir };
+    const summary = Summary{ .cells = 128, .guests = 0, .animals = 0 };
+    const first = try store.put(store.newId(), 0, .manual, null, "Brook Falls", summary, &fixture(1));
+    const next = try store.saveVisit(first.park, first.id, first.digest, .manual, summary, &fixture(9));
+    try t.expectEqual(first.id, next.id);
+    try t.expectEqualStrings(first.name(), next.name());
+    const quick = try store.saveVisit(next.park, next.id, next.digest, .quick, summary, &fixture(10));
+    for ([_]Kind{ .manual, .quick, .auto, .exit }) |kind| {
+        const other = try store.saveVisit(first.park, first.id, first.digest, kind, summary, &fixture(4));
+        try t.expect(other.park != first.park and other.id != first.id and other.id != quick.id);
+        try t.expectEqual(if (kind == .manual) other.id else 0, other.current);
+        const saved = try store.read(other);
+        defer t.allocator.free(saved);
+        try t.expectEqualSlices(u8, &fixture(4), saved);
+    }
+    const original = try store.read(next);
+    defer t.allocator.free(original);
+    try t.expectEqualSlices(u8, &fixture(9), original);
+    const automatic = try store.read(quick);
+    defer t.allocator.free(automatic);
+    try t.expectEqualSlices(u8, &fixture(10), automatic);
+    const previous = try store.read((try store.prior(next.id)).?);
+    defer t.allocator.free(previous);
+    try t.expectEqualSlices(u8, &fixture(1), previous);
 }

@@ -14,7 +14,9 @@
     "src/ui/management/filing.zig",
     "docs/game-guide.md",
     "docs/testing-flags.md",
-    "docs/engine-changes.md"
+    "docs/engine-changes.md",
+    "docs/zig-engine.md",
+    "docs/handoffs/gameplay-parity.md"
   ],
   "risk": "saves"
 }

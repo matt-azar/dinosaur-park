@@ -107,3 +107,96 @@ test "player slots resume a family walk and keep same-name parks independent" {
     }
     try t.expectError(error.CorruptPark, store.read(autosave));
 }
+
+// Replace just the sync or final publish operation in this temporary store.
+// Use the real lock, checkpoint writer, backup and cleanup path throughout.
+const Interrupt = struct {
+    fn full(_: ?*anyopaque, _: std.Io.File) std.Io.File.SyncError!void {
+        return error.NoSpaceLeft;
+    }
+
+    fn publish(ctx: ?*anyopaque, from: std.Io.Dir, a: []const u8, to: std.Io.Dir, b: []const u8) std.Io.Dir.RenameError!void {
+        if (std.mem.endsWith(u8, b, ".dps")) return error.AccessDenied;
+        return t.io.vtable.dirRename(ctx, from, a, to, b);
+    }
+};
+
+test "recover both paid digs after a full disk, interrupted publication and damaged primary" {
+    var tmp = t.tmpDir(.{ .iterate = true });
+    defer tmp.cleanup();
+    const store = slots.Store{ .alloc = t.allocator, .io = t.io, .dir = tmp.dir };
+    const summary = slots.Summary{ .cells = 128, .guests = 0, .animals = 0 };
+    const id = store.newId();
+    const expected = control: {
+        defer park.world.shutdown();
+        var catalog = try @import("../integration/catalog.zig").Catalog.defaults(t.allocator);
+        defer catalog.deinit();
+        const island = try @import("../world/island.zig").createMode(t.allocator, &catalog, 12345, 128, .park);
+        defer t.allocator.free(island.bytes);
+        var s = try sim.Simulation.init(try Capture.parse(island.bytes), t.allocator);
+        defer s.deinit();
+        try @import("../game/simulation/command.zig").load(&s, @import("content").file("examples/research.json"));
+        while (s.time.tick < 1100) try s.step();
+        try t.expect(s.research.?.r.digs[0] != null and s.research.?.r.digs[1] != null);
+        const active = try s.checkpoint(t.allocator);
+        defer t.allocator.free(active);
+        const initial = try store.put(id, 0, .auto, null, "", summary, active);
+        while (s.time.tick < 1350) try s.step();
+        const newer = try s.checkpoint(t.allocator);
+        defer t.allocator.free(newer);
+        var fault = t.io.vtable.*;
+        var interrupted = store;
+        interrupted.io.vtable = &fault;
+        fault.fileSync = Interrupt.full;
+        try t.expectError(error.NoSpaceLeft, interrupted.put(id, 0, .auto, null, "", summary, newer));
+        const after_full = try store.read(initial);
+        defer t.allocator.free(after_full);
+        try t.expectEqualSlices(u8, active, after_full);
+        fault = t.io.vtable.*;
+        fault.dirRename = Interrupt.publish;
+        try t.expectError(error.AccessDenied, interrupted.put(id, 0, .auto, null, "", summary, newer));
+        const after_failure = try store.read(initial);
+        defer t.allocator.free(after_failure);
+        try t.expectEqualSlices(u8, active, after_failure);
+        try tmp.dir.writeFile(t.io, .{ .sub_path = &slots.filename(initial.id), .data = "damaged" });
+        while (s.time.tick < 2999) try s.step();
+        try t.expectEqual(2, s.research.?.r.completed);
+        break :control try s.digest(t.allocator);
+    };
+
+    const rows = try store.browse(.both, null);
+    defer t.allocator.free(rows);
+    try t.expectEqual(2, rows.len);
+    const backup = if (rows[0].backup) rows[0] else rows[1];
+    try t.expect(backup.backup and backup.tick == 1100);
+    const bytes = try store.read(backup);
+    defer t.allocator.free(bytes);
+    defer park.world.shutdown();
+    const input = try Capture.parse(bytes);
+    try sim.loadMap(input, t.allocator);
+    var restored = try sim.Simulation.init(input, t.allocator);
+    defer restored.deinit();
+    while (restored.time.tick < 2999) try restored.step();
+    try t.expectEqual(2, restored.research.?.r.completed);
+    try t.expectEqual(expected, try restored.digest(t.allocator));
+}
+
+test "an older quick save cannot silently adopt a newer manual save" {
+    const Browser = @import("../ui/management/browser.zig").Browser;
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    const store = slots.Store{ .alloc = t.allocator, .io = t.io, .dir = tmp.dir };
+    var visit = Browser{};
+    const parent = slots.Info{ .park = 10, .id = 11, .current = 11, .saved_at = 400, .nanos = 1, .digest = @splat(1) };
+    var quick = slots.Info{ .park = 10, .id = 12, .current = 11, .kind = .quick, .saved_at = 400 };
+    visit.resumePark(store, quick, &.{parent});
+    try t.expect(visit.park != parent.park and visit.current == 0);
+    quick.nanos = 2;
+    visit.resumePark(store, quick, &.{parent});
+    try t.expectEqual(parent.park, visit.park);
+    try t.expectEqual(parent.id, visit.current);
+    try t.expectEqual(parent.digest, visit.current_digest);
+    quick.backup = true;
+    visit.resumePark(store, quick, &.{parent});
+    try t.expect(visit.park != parent.park and visit.current == 0);
+}
