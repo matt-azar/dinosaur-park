@@ -1,0 +1,206 @@
+//! A post is the stable payroll slot. Its two employees, any relief
+//! walking to work and the operating vehicle retain distinct lifetimes.
+const std = @import("std");
+const Sim = @import("../simulation.zig").Simulation;
+const rec = @import("../operation_records.zig");
+const entities = @import("../entities.zig");
+const manual = @import("../vehicle_manual.zig");
+const HZ = @import("../clock.zig").HZ;
+const staff = @import("staff.zig");
+const ro = @import("roster.zig");
+const Body = ro.Body;
+const Text = ro.Text;
+const print = std.fmt.bufPrint;
+
+pub fn role(id: entities.Role) Text {
+    return switch (id) {
+        .cleaner => "Cleaner",
+        .gardener => "Landscaper",
+        .surveyor => "Surveyor",
+        .guard => "Security guard",
+        .manager => "Dave",
+        .paleontologist => "Paula",
+        .commuter => "Off duty",
+        .none => "Staff",
+        .old_truck => "Truck",
+        else => @import("../owner_ride.zig").label(id),
+    };
+}
+pub fn task(id: rec.Task) Text {
+    return switch (id) {
+        .patrol => "Patrol",
+        .sweep => "Collect litter",
+        .tend => "Tend garden",
+        .survey => "Survey guests",
+        .assist => "First aid",
+        .inspect => "Inspect site",
+        .repair => "Repair building",
+        .care => "Treat animal",
+        .medical => "Medical call",
+        .security => "Disturbance",
+        .mend => "Mend fence",
+        .mow => "Mow grass",
+        .spay => "Sterilize",
+        .rescue => "Rescue animal",
+        .collect => "Return livestock",
+        .shield => "Protect guests",
+        .settle => "Sedate animal",
+    };
+}
+pub fn site(s: *const Sim, id: u32) Text {
+    const e = s.buildings.get(id) orelse return "Site";
+    return e.definition(s.catalog.?.data()).name;
+}
+pub fn activity(s: *const Sim, a: *const rec.Actor) Text {
+    const d = &a.duty;
+    if (manual.active(s, d.person)) return "Owner at the controls";
+    if (d.blocked_since != 0) return "Waiting for traffic";
+    if (a.garage.stage == .docking) return "Parking";
+    if (a.garage.stage == .reversing) return "Backing out";
+    if (d.phase == .idle and d.base < 0) return switch (d.post.role) {
+        .tour => "No track loop",
+        .bus => "No road access",
+        else => "No access",
+    };
+    return switch (d.phase) {
+        .idle => if (d.post.role == .tour) "At the station" else if (d.post.role == .bus and s.network.line(d.post.lot) == null) "No route" else "On standby",
+        .working => task(d.job.task),
+        .outbound => if (d.job.task == .patrol) "On patrol" else "On the way",
+        .boarding => "Taking passengers",
+        .touring => "On safari",
+        .calling => "At the stop",
+        .driving => "On route",
+        .delivering => "Carrying an animal",
+        .returning => if (d.seats > 0 and d.job.task == .medical) "Carrying a patient" else if (d.post.role == .tour) "Rejoining the track" else "Returning to base",
+    };
+}
+fn relief(a: *const rec.Actor) Text {
+    if (a.outing.active()) return if (a.outing.venue != 0) "Visiting a venue" else "Out for a walk";
+    return if (a.duty.change.?.coming) "Relief on the way" else "Going home";
+}
+
+fn detail(b: *Body, s: *const Sim, r: staff.Report, a: *const rec.Actor) !void {
+    const d = &a.duty;
+    const h = r.commuter orelse d.person;
+    const driving = h.kind == .vehicle;
+    const e = s.population.?.registry.read(h) orelse return;
+    const y = ro.row(b, 112) orelse return;
+    const c = b.c.?;
+    var text: [224]u8 = undefined;
+    var distance: [32]u8 = undefined;
+    const x: f32 = 114;
+    try c.box(b.x, y, b.w, 109, 6, ro.stripe);
+    try @import("roster_map.zig").draw(c, b.x + 8, y + 7, s, a, h);
+    const w = b.w - x - 10;
+    const name = if (r.commuter != null) relief(a) else role(d.post.role);
+    try ro.cell(b.*, x, y + 9, w - 100, try print(&text, "{s}    •    {s} #{d}", .{ name, site(s, d.post.lot), d.post.lot }), 13, ro.teal);
+    if (r.page == .vehicles or r.filled > 1) try ro.button(b.*, b.w - 91, y + 5, 84, "Next", .next, false);
+    const phase = if (r.commuter != null) (if (e.vehicle != null) "On the shuttle" else if (a.outing.until > s.time.tick) "Inside" else "Walking") else activity(s, a);
+    const tone: u32 = if (d.base < 0 or d.blocked_since > 0) ro.bad else ro.ink;
+    const live = if (d.job.order != 0 and r.commuter == null)
+        try print(&text, "{s}    •    Order #{d}    {s}", .{ phase, d.job.order, task(d.job.task) })
+    else if (driving and d.post.role == .bus)
+        try print(&text, "{s}    •    {d} / 22 aboard    •    {d} calls", .{ phase, d.seats, d.trips })
+    else if (driving and d.post.role == .tour)
+        try print(&text, "{s}    •    {d} / 6 aboard    •    {d} tours", .{ phase, d.seats, d.trips })
+    else if (r.commuter == null)
+        try print(&text, "{s}    •    {d} tasks finished    •    {s} travelled", .{ phase, d.finished, @import("preferences.zig").length(&distance, d.distance, c.ui.settings.dist_unit) })
+    else if (a.outing.venue != 0)
+        try print(&text, "{s}    •    {s} #{d}", .{ phase, site(s, a.outing.venue), a.outing.venue })
+    else
+        phase;
+    try ro.cell(b.*, x, y + 36, w, live, 11.5, tone);
+    const timing = if (d.post.rotates())
+        try print(&text, "{s} shift    •    {s}    •    {s}", .{
+            if ((d.shift ^ @as(u8, @intFromBool(r.commuter != null))) == 0) "Early" else "Late",
+            if (d.post.home == 0) "Mainland" else site(s, d.post.home),
+            if (d.change != null) relief(a) else if (d.next_shift <= s.time.tick) "Relief due" else "On duty",
+        })
+    else if (d.post.job == null) "Fixed crew salary" else "Permanent adviser";
+    try ro.cell(b.*, x, y + 56, w, timing, 11.5, ro.dim);
+    try ro.button(b.*, x, y + 76, 90, "Follow", .{ .inspect = h }, false);
+    if (driving and manual.canTake(s, h)) {
+        try c.button(b.x + x + 97, y + 76, 144, 28, if (d.post.role == .helicopter) "Fly it yourself" else "Drive it yourself", .{ .take_vehicle = h }, true);
+    } else if (r.commuter != null) {
+        try ro.button(b.*, x + 97, y + 76, 144, "On-duty crew", .{ .inspect = d.person }, false);
+    } else if (d.change) |change| {
+        try ro.button(b.*, x + 97, y + 76, 144, "Follow relief", .{ .inspect = change.person }, false);
+    }
+    if (d.post.rotates()) {
+        const sec = (d.next_shift -| s.time.tick + HZ - 1) / HZ;
+        const caption = if (sec != 0) try print(&text, "Change in {d}:{d:0>2}", .{ sec / 60, sec % 60 }) else "Change due";
+        try ro.cell(b.*, x + 251, y + 84, w - 251, caption, 11, ro.dim);
+    }
+}
+
+fn rosterRow(b: *Body, s: *const Sim, a: *const rec.Actor, r: staff.Report, n: usize, h: rec.Handle) !void {
+    const d = &a.duty;
+    const y = ro.row(b, 35) orelse return;
+    const highlighted = if (r.commuter orelse r.selected) |p| p.eql(h) else false;
+    const second = !h.eql(d.person);
+    const label = if (second) relief(a) else role(d.post.role);
+    const status = if (second) (if (d.change.?.coming) "Coming in" else "Off duty") else activity(s, a);
+    const c = b.c.?;
+    const hover = c.area(b.x, y, b.w - 82, 35, .{ .staff = .{ .inspect = h } });
+    if (hover or highlighted) try c.rect(b.x, y, b.w, 35, 0xdcd3b4) else try ro.band(b, y, 35, n);
+    var buf: [110]u8 = undefined;
+    try ro.cell(b.*, 8, y + 11, 127, label, 11.5, ro.ink);
+    const state = if (r.page == .vehicles and d.post.role == .bus and d.next_stop != 0)
+        try print(&buf, "Stop #{d} next", .{d.next_stop})
+    else if (r.page == .vehicles and d.job.order != 0)
+        try print(&buf, "{s} #{d}", .{ task(d.job.task), d.job.order })
+    else
+        status;
+    try ro.cell(b.*, 142, y + 11, 141, state, 11.5, if (d.blocked_since != 0 or d.base < 0) ro.bad else ro.dim);
+    const seat = @as(u16, d.post.slot) + 1;
+    const holder = if (r.page == .vehicles and d.post.job != null and d.post.job.?.crewSize() > 1)
+        try print(&buf, "{s} #{d} / {d}", .{ site(s, d.post.lot), d.post.lot, seat })
+    else if (r.page == .vehicles or !d.post.rotates())
+        try print(&buf, "{s} #{d}", .{ site(s, d.post.lot), d.post.lot })
+    else
+        try print(&buf, "{s}    •    Post #{d} / {d}", .{ if ((d.shift ^ @as(u8, @intFromBool(second))) == 0) "Early" else "Late", d.post.lot, seat });
+    try ro.cell(b.*, 288, y + 11, b.w - 371, holder, 11, ro.dim);
+    try ro.button(b.*, b.w - 79, y + 3.5, 75, "Inspect", .{ .inspect = h }, highlighted);
+}
+
+pub fn selected(b: *Body, s: *const Sim, r: staff.Report) !void {
+    var buf: [220]u8 = undefined;
+    if (r.page == .shifts) {
+        if (ro.row(b, 35)) |y| {
+            const department = if (r.role) |job| ro.title(job) else "Medical and air crews";
+            try ro.cell(b.*, 2, y + 10, 296, try print(&buf, "{s}    •    {d} of {d} post{s}", .{ department, r.filled, r.capacity, if (r.capacity == 1) "" else "s" }), 12, ro.teal);
+            if (!r.fixed() and r.capacity != 0) {
+                try ro.button(b.*, b.w - 165, y + 3, 83, "Dismiss", .{ .change = .{ .role = r.role.?, .hire = false } }, false);
+                try ro.button(b.*, b.w - 76, y + 3, 74, "Hire", .{ .change = .{ .role = r.role.?, .hire = true } }, false);
+                try ro.cash(b.*, b.w - 176, y + 10, 72, r.wage, ro.dim);
+            }
+        }
+    }
+    if (r.selected) |h| {
+        if (s.ops.find(h)) |a| try detail(b, s, r, a);
+    } else if (r.page == .shifts and r.role != null) try ro.note(b, ro.crew(r.role.?));
+}
+
+pub fn draw(b: *Body, s: *const Sim, r: staff.Report) !void {
+    var buf: [220]u8 = undefined;
+    const stats = s.ops.stats;
+    try ro.heading(b, if (r.page == .shifts) "STAFF ON DUTY AND IN TRANSIT" else "PARK VEHICLES");
+    var count: usize = 0;
+    for (s.ops.actors.items) |*a| {
+        if (r.page == .vehicles and a.duty.person.kind != .vehicle) continue;
+        try rosterRow(b, s, a, r, count, a.duty.person);
+        count += 1;
+        if (r.page == .shifts) {
+            if (a.duty.change) |other| {
+                try rosterRow(b, s, a, r, count, other.person);
+                count += 1;
+            }
+        }
+    }
+    if (count == 0) try ro.note(b, if (r.page == .vehicles) "Build a garage, clinic, helipad or staffed transport station to put a vehicle in service." else "No staffed posts yet. The Pay tab lists departments and their buildings.");
+    if (r.page == .shifts) {
+        try ro.heading(b, "HANDOVERS");
+        try ro.note(b, try print(&buf, "{d} changes of shift, {d} late. Staff have made {d} journeys between work and home.", .{ stats.changes, stats.late, stats.commuters }));
+        try ro.note(b, "Early crews start around 06:00. Late crews take over around 14:00. A driver keeps the wheel until the passengers or cargo are safe.");
+    }
+}

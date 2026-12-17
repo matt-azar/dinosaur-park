@@ -810,6 +810,12 @@ test "owner manual safari loads the live queue and rejoins the track on a handba
     try t.expectEqual(0, s.ops.find(h).?.duty.seats);
     try ops.validate(s);
     try resumePark(s, initial);
+    const before = try s.digest(t.allocator);
+    try @import("staff_roster.zig").ensureRoutes(s);
+    try t.expect(s.ops.station(station.lot) != null);
+    try t.expect(s.network.stop(33) != null);
+    try t.expectEqualDeep(before, try s.digest(t.allocator));
+    try resumePark(s, initial);
     try s.submit(.{ .owner = .use });
     try t.expectEqual(.foot, s.owner.mode);
     while (s.time.tick < 3150 and s.ops.find(h).?.duty.seats != 0) try s.step();

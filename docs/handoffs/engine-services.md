@@ -17,6 +17,8 @@ Compared the standalone roster, shifts, duties, dispatch, routes and OPS1 record
 
 `b9d8b8d` added rotated garage geometry and the placement and driveway checks. The motion pass put each workshop truck and ranger jeep in a separate bay, with a straight reverse onto the apron, a choice of swept turns on return and a nose-first final approach. Service routes now keep stopping crews clear of a breach. A ranger previously blocked a mechanic from repairing the very fence the ranger was waiting on.
 
+`d8bd33c` restored the Staff window around the shipping five-column table, the crew bars, the live wage bill and the lodge, hotel and commute totals. `c3c1822` added vehicle handoff, direct work, crew transfer and resumption under owner control. The follow-up links six roster pages, a live route inset, order controls, working repair quotes and inspection of paused, reloaded transit.
+
 ## Measured
 
 In the operations park, security prevented losses at both the souvenir shop and fossil museum. Removing the crew made those two losses cost $6,000 in total. The same park exposed a buggy stuck at a narrow path bend. The new dry-land route restored pickup.
@@ -54,8 +56,18 @@ A manual `.dispatch` with `.task = .settle` and a dinosaur handle sends an emplo
 
 The initial intervention now charges the catalog's $100 Staff work price on both manual and automatic assignments. Guarding a sleeping animal until the gap is repaired costs nothing extra. The optional VET1 record counts paid interventions separately from completed manual jobs, so an interrupted return still balances. The focused ranger and helicopter tests covered treatment, sterilization, a subsequent manual order, repeat refusal, rescue, billing and reload.
 
+## Owner driving, shifts and the staff window
+
+An owner occupies the existing vehicle, with no extra seat taken from a party. `vehicle_manual.take` hands over an active job, its cargo and rider links. Automatic assignments and handovers pause until release. The driver resumes from the actual vehicle position. If the owner drove off the route, a short connecting path takes the vehicle back to its own road or safari loop. A permanently blocked trip uses normal interruption handling and refunds. A helicopter can only be taken from its pad, apart from handing the controls back after a pilot call.
+
+`vehicle_jobs.pick` supplies both the prompt and the checked action. Staff and owners share treatment, handling, repairs and case outcomes. A bus opens the doors after half a second stopped at a served stop with an exchange. Safari boarding uses the existing ticketed queue. H passes an available medical call or rescue to the pilot while the player remains aboard, then restores the controls. A patient may cross the map boundary and reach mainland care. Flight, manifests and open orders survive saving there.
+
+The Pay page uses the current end-of-day projection. Shifts shows the two workers sharing each post, time to relief, housing and outings. Vehicles offers follow and take-over controls, with the remaining route highlighted on the live island. Dispatch separates emergency calls and real ranger requests. Repairs shows wear and the current rates, including instant contractors. Transport follows each connected depot, call sequence, passenger count and safari loop. The additional tabs and compact route map are implementation choices. The baseline is `scripts/ui/hud.gd` and the game staff, job and vehicle controllers.
+
+A paused save with a full route manifest initially showed zero bus lines and no safari loop because the operating graphs awaited the first tick. `staff_roster.ensureRoutes` derives only the omitted route tables. The regression checks stop 33 and the tour station before ticking, and requires an identical game digest before and after inspection.
+
+Run `zig test -fno-llvm -OReleaseSafe --dep park -Mroot=operation_test.zig -Mpark=../native/src/standalone.zig --test-filter "owner manual"` in `engine`. The focused checks passed for a live repair through takeover, care and full billing, guest transport beyond two sea edges, carrying an animal through reload, a live station queue and releasing the controls as the first command after loading. A separate command run covered a bus carrying three, arrival on the intended side of the route and a pending pilot transfer. The offscreen viewer `--staff-test` passed with 20 actors and 3 aboard. Live roster checks at 900 by 580 and 1280 by 720 covered all pages, scroll limits, dispatch, contractor charges, drive actions and a stable digest through navigation.
+
 ## Left
 
-Item 80 supplies owner controls. Use `s.ops.find(h)` with a generation-checked vehicle handle. Pause work, relief and dispatch for a player-controlled driver. A parked truck or jeep points into its bay. `vehicle_garage.forPost` supplies the spot, heading, apron and wall exception for that garage alone. Outside it use the vehicle body against ordinary walls and closed gates. `s.gates.waiting` is part of routed motion, and `vehicle_dock.dock` takes over near the final approach. Leave a vehicle on a real drivable tile and replan from that position when the employee resumes.
-
-For passengers use `bus_service.embark`, `unload` and `vehicle_travel.tour` as the points where capacity and stops change. `operation_validation` audits every occupied seat against its passenger handle. Count an owner seat explicitly if riding alongside visitors. Medical, animal and tour reservations belong to their original party or resident through interruption. A pilot must also account for `dispatch_air` flight status and a carried animal.
+The combined viewer owns manual movement, controls and seating. Future appearance work can refine visual boarding and relief animations using the actual occupant links and trip records.

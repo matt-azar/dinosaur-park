@@ -212,6 +212,25 @@ pub const Panel = struct {
         if (self.page != .vehicles) self.page = .shifts;
         self.following = true;
         self.commuter = null;
+        if (self.page == .vehicles) {
+            var first: ?*const records.Duty = null;
+            var seen = false;
+            for (actors) |*actor| {
+                const d = &actor.duty;
+                if (d.person.kind != .vehicle) continue;
+                if (first == null) first = d;
+                if (seen) {
+                    first = d;
+                    break;
+                }
+                seen = if (self.selected) |h| h.eql(d.person) else true;
+            }
+            if (first) |d| {
+                self.role = d.post.job;
+                self.selected = d.person;
+            } else self.selected = null;
+            return;
+        }
         // Handles a second key press before the next frame has been drawn.
         if (self.selected == null) _ = self.focus(actors, false);
         _ = self.focus(actors, true);

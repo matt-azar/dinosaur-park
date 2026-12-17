@@ -190,6 +190,7 @@ pub const Station = struct { lot: u32, access: i32, route: []i32 };
 pub const Office = struct {
     // Derived after loading or changing a map, a roster, or a booking.
     built_for: ?u64 = null,
+    routes_for: ?u64 = null,
     reserved_rooms: []u16 = &.{},
     guest_rooms: usize = 0,
     stations: std.ArrayList(Station) = .empty,
@@ -234,6 +235,7 @@ pub const Office = struct {
         self.* = .{};
     }
     pub fn clearStations(self: *Office, a: Allocator) void {
+        self.routes_for = null;
         for (self.stations.items) |row| a.free(row.route);
         self.stations.clearRetainingCapacity();
     }

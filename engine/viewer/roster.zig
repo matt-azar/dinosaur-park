@@ -50,9 +50,12 @@ pub fn draw(c: hud.Canvas, r: staff.Report, world: ?*Simulation) !void {
     const hot = c.ui.hits[c.ui.used - 1].rect.contains(c.ui.mouse[0], c.ui.mouse[1]);
     try font.symbol(c.mesh, c.width, c.height, c.inset + x + w - 34, y + 13, 18, "ui_close", if (hot) bone else teal);
     if (world) |s| {
+        if (r.page != .staff) try @import("../staff_roster.zig").ensureRoutes(s);
+        var top = Body{ .c = c, .x = x + 8, .y = y + 43, .lo = y + 43, .hi = y + h - 8, .w = w - 16 };
+        if (r.page == .vehicles or r.page == .shifts) try @import("roster_people.zig").selected(&top, s, r);
         var measure = Body{ .w = w - 32 };
         try contents(&measure, s, r);
-        var b = try Body.scroll(c, x + 8, y + 43, w - 16, h - 51, measure.y);
+        var b = try Body.scroll(c, top.x, top.y, top.w, top.hi - top.y, measure.y);
         try contents(&b, s, r);
     } else {
         var money: [28]u8 = undefined;
@@ -186,8 +189,8 @@ fn table(b: *Body, s: *const Simulation, r: staff.Report) !void {
             try button(b.*, base + 1, y + 3.5, 25, "-", .{ .change = .{ .role = job, .hire = false } }, false);
             try c.centered(b.x + base + 27, textY, 55, try print(&buf, "{d} / {d}", .{ n, cap }), 11.5, rgb);
             try button(b.*, base + 83, y + 3.5, 25, "+", .{ .change = .{ .role = job, .hire = true } }, false);
-            try c.box(b.x + base + 119, y + 11.5, 64, 8, 3, 0xcebc9b);
-            if (n > 0) try c.box(b.x + base + 119, y + 11.5, @max(2, 64 * f(n) / f(cap)), 8, 3, rgb);
+            try c.box(b.x + base + 119, y + 13.5, 64, 8, 3, 0xcebc9b);
+            if (n > 0) try c.box(b.x + base + 119, y + 13.5, @max(2, 64 * f(n) / f(cap)), 8, 3, rgb);
         }
         try cash(b.*, b.w - 83, textY, 68, wage, ink);
         try cash(b.*, b.w - 5, textY, 75, @as(u64, wage) * n, dim);
@@ -231,6 +234,9 @@ fn contents(b: *Body, s: *Simulation, r: staff.Report) !void {
     if (r.feedback == .rejected) try b.paragraph(0, b.w, r.feedback.rejected, 12, 22, bad);
     switch (r.page) {
         .staff => try table(b, s, r),
-        else => if (r.role) |role| try note(b, crew(role)),
+        .shifts, .vehicles => try @import("roster_people.zig").draw(b, s, r),
+        .dispatch => try @import("roster_work.zig").dispatch(b, s, r),
+        .repairs => try @import("roster_work.zig").repairs(b, s, r),
+        .transport => try @import("roster_routes.zig").draw(b, s),
     }
 }

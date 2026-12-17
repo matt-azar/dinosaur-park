@@ -217,6 +217,20 @@ fn transport(s: *Simulation, wanted: []const posts.Post) !void {
     const net = try Network.init(a, m, data, s.buildings.rows.items, s.time.tick, depots.items);
     s.network.deinit(a);
     s.network = net;
+    office.routes_for = s.input.graph_version;
+}
+
+/// Loading restores manifests and current travel legs, leaving the walking
+/// graph, line tables and safari tracks cold. A paused inspection can derive
+/// those tables directly from existing posts without moving people, filling
+/// any vacancies, touching payroll or advancing a single tick.
+pub fn ensureRoutes(s: *Simulation) !void {
+    const office = &s.ops;
+    if (s.catalog == null or office.routes_for == s.input.graph_version) return;
+    const current = try s.allocator.alloc(posts.Post, office.actors.items.len);
+    defer s.allocator.free(current);
+    for (current, office.actors.items) |*post, *a| post.* = a.duty.post;
+    try transport(s, current);
 }
 
 fn reserve(s: *Simulation, wanted: []const posts.Post) !void {
