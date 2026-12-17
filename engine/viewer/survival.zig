@@ -121,7 +121,7 @@ pub fn world(mesh: *geo.Mesh, ui: *const hud.Ui, s: *const Sim) !void {
     try @import("camp_world.zig").draw(mesh, ui, s);
 }
 
-fn status(c: Canvas, s: *const Sim) !void {
+pub fn status(c: Canvas, s: *const Sim) !void {
     const p = &s.owner;
     const l = &s.survival.life;
     const labels = [_]Text{ "Health", "Food", "Water", "Rest" };
@@ -256,12 +256,15 @@ fn direction(c: Canvas, s: *const Sim) !void {
     const dy = -@cos(rel);
     try c.box(x0 - 11, 41, 120, 24, 6, dark);
     try c.tri(.{ x0 + dx * 8, y0 + dy * 8 }, .{ x0 - dx * 5 - dy * 4, y0 - dy * 5 + dx * 4 }, .{ x0 - dx * 5 + dy * 4, y0 - dy * 5 - dx * 4 }, gold);
-    try c.text(x0 + 12, y0 - 5, try print(&buf, "Scent    {d:.0}", .{bearing * (180.0 / pi)}), 9.5, warm);
+    try c.text(x0 + 12, y0 - 5, "Scent", 9.5, warm);
+    try c.centered(x0 + 67, y0 - 5, 36, try print(&buf, "{d:.0}", .{bearing * (180.0 / pi)}), 9.5, gold);
+    if (c.ui.panel == .inventory and c.height < 690) return;
     const p = &s.owner;
     if (s.survival.drop) |pack| {
         try c.centered(x, 70, width, try print(&buf, "Pack {d:.0} m", .{park.animals.hyp(pack.x - p.x, pack.z - p.z)}), 10, gold);
     } else if (camp.homePosition(s)) |q| {
-        try c.centered(x, 70, width, try print(&buf, "Cabin {d:.0} m", .{park.animals.hyp(q.x - p.x, q.z - p.z)}), 10, gold);
+        const distance = park.animals.hyp(q.x - p.x, q.z - p.z);
+        try c.centered(x, 70, width, if (distance < 1) "Cabin entrance" else try print(&buf, "Cabin {d:.0} m", .{distance}), 10, gold);
     }
 }
 

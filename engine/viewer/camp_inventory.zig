@@ -123,11 +123,11 @@ fn store(c: Canvas, s: *const Sim, x: f32, y: f32, lot: u32) !void {
 }
 
 pub fn draw(c: Canvas, s: *const Sim) !void {
-    const short = c.height < 760;
-    const height: f32 = @min(c.height - 78, 810);
+    const short = c.height < 780;
+    const height: f32 = @min(c.height - 90, if (short) @as(f32, 540) else 690);
     const width: f32 = 430;
     const x = c.width - width - 24;
-    const y = @max(66, (c.height - height) / 2);
+    const y = @max(77, (c.height - height) / 2);
     const left = x + 19;
     const end = y + height - 20;
     const controls = &c.ui.survival;
@@ -165,7 +165,22 @@ pub fn draw(c: Canvas, s: *const Sim) !void {
     yy += row_h + gap;
     try c.text(left, yy, "Pack", 10.5, dev.teal);
     yy += 19;
-    const slots = [_]Slot{ .wood, .wood, .wood, .wood, .fiber, .empty, .cooked, .raw, .water, .bandage, .empty, .empty };
+    var slots: [12]Slot = @splat(.empty);
+    const stacks: usize = (bag.wood + 9) / 10;
+    @memset(slots[0..stacks], .wood);
+    var used = stacks;
+    for ([_]Slot{ .cooked, .raw, .water, .bandage, .fiber }) |item| {
+        switch (item) {
+            .cooked => if (bag.cooked == 0) continue,
+            .raw => if (bag.raw == 0) continue,
+            .fiber => if (bag.fiber == 0) continue,
+            .bandage => if (bag.bandage == 0) continue,
+            else => {},
+        }
+        slots[used] = item;
+        used += 1;
+    }
+    const columns: usize = if (short) 6 else 4;
     for (slots, 0..) |item, i| {
         const count: u16 = switch (item) {
             .wood => @min(10, bag.wood -| @as(u16, @intCast(10 * i))),
@@ -177,8 +192,8 @@ pub fn draw(c: Canvas, s: *const Sim) !void {
             else => 0,
         };
         const slot = if (count > 0 or item == .water) item else .empty;
-        const xx = left + 66 * f(i % 6);
-        const y0 = yy + (row_h + 5) * f(i / 6);
+        const xx = left + 66 * f(i % columns);
+        const y0 = yy + (row_h + 5) * f(i / columns);
         const shortcut: Text = switch (slot) {
             .cooked, .raw => "X",
             .bandage => "H",
@@ -207,7 +222,20 @@ pub fn draw(c: Canvas, s: *const Sim) !void {
             };
         }
     }
-    yy += row_h * 2 + 5 + gap;
+    if (!short) {
+        const right = left + 272;
+        try c.text(right, yy + 6, "Canteen", 10.5, dev.teal);
+        try c.text(right, yy + 27, try print(&buf, "{d} of 4 sips", .{l.water}), 10, dim);
+        try c.text(right, yy + 71, "Bandages", 10.5, dev.teal);
+        try c.text(right, yy + 92, try print(&buf, "{d} ready", .{bag.bandage}), 10, dim);
+        try c.text(right, yy + 113, "2 fiber each", 10, dim);
+        if (bag.meat() > 0) {
+            try c.text(right, yy + 147, "Eat within", 10.5, dev.teal);
+            const left_s = if (bag.raw == 0) bag.left(.cooked) else if (bag.cooked == 0) bag.left(.raw) else @min(bag.left(.raw), bag.left(.cooked));
+            try c.text(right, yy + 168, try print(&buf, "{d:.1} hours", .{left_s / 30}), 10, dim);
+        }
+    }
+    yy += (row_h + 5) * f(slots.len / columns) - 5 + gap;
     try c.text(left, yy, "Build", 10.5, dev.teal);
     yy += 19;
     for (std.enums.values(play.Build), 0..) |kind, i| {
@@ -234,6 +262,6 @@ pub fn draw(c: Canvas, s: *const Sim) !void {
     if (yy + 50 <= end - 34) {
         try c.text(left, yy, "Survival record", 11, dev.teal);
         try c.text(left, yy + 23, try print(&buf, "This life {d:.1} hours    •    Best {d:.1} hours    •    {d} deaths", .{ @as(f64, @floatFromInt(l.elapsed)) / 450, @as(f64, @floatFromInt(@max(l.elapsed, r.longest))) / 450, r.deaths }), 10, dev.ink);
-        if (yy + 79 <= end - 34) try c.text(left, yy + 45, try print(&buf, "{d} meals cooked    •    {d} handfuls picked    •    {d} fires built", .{ r.cooked, r.foraged, r.fires }), 10, dim);
+        if (yy + 79 <= end - 34) try c.text(left, yy + 45, try print(&buf, "Meals cooked  {d}    •    Handfuls picked  {d}    •    Fires built  {d}", .{ r.cooked, r.foraged, r.fires }), 10, dim);
     }
 }
