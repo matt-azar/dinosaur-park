@@ -184,6 +184,7 @@ void main() {
     }
     paint.rgb *= mix(0.80 + 0.20*camera.graphics.w, 1.0, solar.w + climate.w);
     vec4 world = item.world * vec4(p, 1.0);
+    if (kind == 7u) mask = position;
     if (kind == 0u) mask.x = floor(rig.x+0.5);
     if (kind == 3u) {
         // Deform both passes identically. Keep the browse mask in the

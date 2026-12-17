@@ -54,6 +54,13 @@ void main() {
 #ifndef GL_ES
     gl_SampleMask[0] = -1;
 #endif
+    // The two utility trucks have painted glass welded to the shell.
+    // Open the windscreen and side lights only for the onboard camera.
+    // The shadow pass and every exterior view keep the original hull.
+    if (kind == 7u && mask.y > look.x && mask.y < look.y && mask.z > look.z) {
+        float pillar = look.w - 0.38 * (mask.y - look.x);
+        if (abs(mask.x) < 0.68 || abs(mask.z - pillar) > 0.044) discard;
+    }
     if (kind == 5u) {
         // Soft contact under feet, roots and furniture. It shares the transparent
         // pass with glass, but has no reflections or hard outer edge.

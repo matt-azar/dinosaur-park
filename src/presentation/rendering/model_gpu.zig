@@ -21,7 +21,7 @@ const Pipeline = sdl.SDL_GPUGraphicsPipeline;
 const Commands = sdl.SDL_GPUCommandBuffer;
 pub const Texture = sdl.SDL_GPUTexture;
 
-pub const Kind = enum(u32) { rigid, dinosaur, person, tree, livestock, contact, fish };
+pub const Kind = enum(u32) { rigid, dinosaur, person, tree, livestock, contact, fish, cab };
 pub const Instance = extern struct {
     world: Mat4,
     tint: Vec4 = @splat(1),

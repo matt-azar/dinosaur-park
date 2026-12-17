@@ -11,6 +11,7 @@ const player = @import("animation/owner_rig.zig");
 const Owner = @import("../game/player/owner.zig").State;
 const people = @import("people.zig");
 const places = @import("places.zig");
+const wheels = @import("vehicle_wheels.zig");
 const scenery = @import("scenery.zig");
 const landmarks = @import("landmarks.zig");
 const geo = @import("rendering/mesh.zig");
@@ -25,6 +26,10 @@ const Vec = data.Vec;
 const Mat = data.Mat4;
 const g = park.guests;
 const dinosaur_dir = "assets/models/";
+
+test {
+    _ = wheels;
+}
 
 // DinoModel's per-animal value steps and species warmth are linear
 // multipliers. Convert once for the same SDR space as the shader.
@@ -49,6 +54,7 @@ test "herd painting follows animal number independently of the camera" {
 const Asset = struct {
     extent: data.Bounds,
     group: *draw.Group,
+    chassis: ?wheels.Fit = null,
     distant_tree: ?*draw.Group = null,
     rig: ?*const dino.Rig = null,
     owner_rig: ?*const player.Rig = null,
@@ -197,11 +203,14 @@ pub const Library = struct {
     foot_shadow: ?*draw.Group = null,
     sliding: std.ArrayList(Leaf) = .empty,
     cabins: std.AutoHashMapUnmanaged(u32, @import("occupants.zig").Cabin) = .empty,
+    axles: std.AutoHashMapUnmanaged(u32, wheels.State) = .empty,
+    tires: [2]?*draw.Group = @splat(null),
     crowd: std.AutoHashMapUnmanaged(u32, Person) = .empty,
     herd: std.AutoHashMapUnmanaged(u32, Animal) = .empty,
     titan: Animal = .{ .generation = 0, .last = 0 },
     stock: std.AutoHashMapUnmanaged(usize, Stock) = .empty,
     view: bounds.View = undefined,
+    in_cab: bool = false,
     seconds: f64 = 0,
     owner_motion: player.State = .{},
     owner_palette: [data.max_bones]Mat = undefined,
@@ -243,6 +252,7 @@ pub const Library = struct {
         self.herd.deinit(a);
         self.crowd.deinit(a);
         self.cabins.deinit(a);
+        self.axles.deinit(a);
         self.bridges.shapes.deinit(a);
         self.fixed.deinit(a);
         self.sliding.deinit(a);
@@ -325,6 +335,7 @@ pub const Library = struct {
         if (std.mem.startsWith(u8, key, "wildlife/")) try @import("wild_wings.zig").fit(upload.allocator(), &model);
         if (std.mem.eql(u8, key, "environment/helicopter")) try model.bindRigid(upload.allocator(), &.{ 0, 1, 2 });
         if (std.mem.eql(u8, key, "environment/bus")) try model.bindRigid(upload.allocator(), &.{ 0, 0, 0, 1, 1, 2, 2 });
+        const chassis = try wheels.prepare(upload.allocator(), key, &model);
         const is_person = std.mem.startsWith(u8, key, "people/");
         const rig = if (std.mem.startsWith(u8, key, dinosaur_dir)) blk: {
             const r = try arena.create(dino.Rig);
@@ -354,6 +365,7 @@ pub const Library = struct {
         asset.* = .{
             .group = try self.batch.model(&model, maps),
             .extent = .{ .min = model.min, .max = model.max },
+            .chassis = chassis,
             .rig = rig,
             .owner_rig = owner_rig,
             .person = if (is_person) people.Rig.init(&model) else .{},
@@ -466,6 +478,7 @@ pub const Library = struct {
         if (self.herd.count() != 0) self.herd.clearRetainingCapacity();
         if (self.crowd.count() != 0) self.crowd.clearRetainingCapacity();
         if (self.stock.count() != 0) self.stock.clearRetainingCapacity();
+        self.axles.clearRetainingCapacity();
     }
 
     /// Rebuild only placements when the world changes. Return true when the
@@ -505,6 +518,7 @@ pub const Library = struct {
     }
 
     pub fn begin(self: *Library, cam: gpu.Camera, focus: Vec, distance: f32, seconds: f64, tracking: bool) !void {
+        self.in_cab = distance == 0;
         const quality = cam.details[1];
         const direction = cam.sunlight[0..3].*;
         self.batch.light = @import("sun.zig").Light.directed(cam.eye, focus, distance, direction, cam.graphics[0]);
@@ -990,14 +1004,63 @@ pub const Library = struct {
         return self.vehicleAt(e, base, yaw, .{});
     }
 
-    pub fn vehicleAt(self: *Library, e: *const Entities.Entity, base: Vec, yaw: f32, motion: struct { spin: f64 = 0, doors: f64 = 0 }) !bool {
+    fn wheelSet(self: *Library, fit: wheels.Fit, chassis: Mat, yaw: f32, handle: ?Entities.Handle, steering: ?f64) !void {
+        const base = chassis[12..15].*;
+        const far = self.view.coverage(.{ .center = base, .radius = fit.radius }) < 0.012;
+        const tire = &self.tires[@intFromBool(far)];
+        if (tire.* == null) {
+            var upload = std.heap.ArenaAllocator.init(self.a);
+            defer upload.deinit();
+            const model = try wheels.mesh(upload.allocator(), far);
+            tire.* = try self.batch.model(&model, &.{.{}});
+        }
+        var pose = wheels.State{ .generation = 0, .previous = base, .heading = yaw };
+        if (!far) {
+            if (handle) |h| {
+                const entry = try self.axles.getOrPut(self.a, h.index);
+                if (entry.found_existing and entry.value_ptr.generation == h.generation) pose = entry.value_ptr.*;
+                pose.generation = h.generation;
+                pose.advance(fit, base, yaw, steering);
+                entry.value_ptr.* = pose;
+            }
+        }
+        for (0..4) |i| {
+            var matrix = pose.matrix(fit, chassis, i);
+            if (!far) {
+                // The body leans under acceleration. Allow a short stroke
+                // against the road without following a bank into the lake.
+                const m = &park.world.get().map;
+                var foot = geo.sub(matrix[12..15].*, geo.mul(chassis[4..7].*, fit.radius));
+                const c = m.cellOf(foot[0], foot[2]);
+                if (m.inBounds(c.x, c.z) and (!m.isWater(c.x, c.z) or m.isDrivable(c.x, c.z))) {
+                    const road: f32 = @floatCast(m.roadY(foot[0], foot[2]));
+                    const travel = std.math.clamp(road - foot[1], -0.33 * fit.radius, 0.33 * fit.radius);
+                    matrix[13] += travel;
+                    foot[1] += travel;
+                    try self.groundContact(foot, fit.radius * 0.91, 0.64);
+                }
+            }
+            try self.batch.place(tire.*.?, .{ .world = matrix }, .{ .center = matrix[12..15].*, .radius = 1.1 * fit.radius }, false);
+        }
+    }
+
+    pub fn vehicleAt(self: *Library, e: *const Entities.Entity, base: Vec, yaw: f32, motion: struct {
+        spin: f64 = 0,
+        doors: f64 = 0,
+        cab: bool = false,
+        handle: ?Entities.Handle = null,
+        steering: ?f64 = null,
+        pitch: f32 = 0,
+        roll: f32 = 0,
+    }) !bool {
         const key = places.vehicleKey(e.role) orelse return false;
         const asset = (try self.get(key)) orelse return false;
         self.residents[4] += 1;
         const p = places.vehicle(base, yaw);
-        const transform = bounds.world(p.position, p.yaw, p.scale);
+        const transform = wheels.body(p.position, p.yaw, motion.pitch, motion.roll);
         const sphere = bounds.Sphere.transformed(asset.extent, transform);
         if (!self.view.sees(sphere)) return true;
+        if (asset.chassis) |fit| try self.wheelSet(fit, transform, p.yaw, motion.handle, motion.steering);
         const palette: ?[3]data.Mat4 = switch (e.role) {
             .helicopter => if (motion.spin > 0) @import("survival_rotor.zig").joints(motion.spin) else null,
             .bus => if (motion.doors > 0) @import("shuttle_doors.zig").joints(motion.doors) else null,
@@ -1005,6 +1068,12 @@ pub const Library = struct {
         };
         if (palette) |*skin| {
             try self.batch.pose(asset.group, .{ .world = transform }, skin, sphere, false);
+        } else if (motion.cab and (e.role == .maintenance or e.role == .old_truck)) {
+            try self.batch.place(asset.group, .{
+                .kind = .cab,
+                .world = transform,
+                .look = @import("cockpit.zig").windows(e.role),
+            }, sphere, false);
         } else try self.batch.place(asset.group, .{ .world = transform }, sphere, false);
         return true;
     }

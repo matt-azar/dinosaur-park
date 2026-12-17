@@ -908,21 +908,34 @@ pub fn addWithModels(mesh: *Mesh, sim: anytype, models: anytype) !void {
             if (d.person.kind != .vehicle) continue;
             const e = r.get(d.person) orelse continue;
             if (!e.visible) continue;
-            // The helicopter uses a single opaque shell, including its
-            // windscreen. Do not mask the pilot's view from the inside.
-            if (e.role == .helicopter and sim.owner.first and sim.owner.vehicle != null and sim.owner.vehicle.?.eql(d.person)) continue;
-            const p = Pose{ .mesh = mesh, .base = dutyPosition(e, alpha), .yaw = dutyYaw(e, d) };
+            const aboard = sim.owner.vehicle != null and sim.owner.vehicle.?.eql(d.person);
+            const inside = aboard and (sim.owner.first or (models != null and models.?.in_cab));
+            if (inside and e.role == .helicopter) continue; // Opaque canopy.
+            var p = Pose{ .mesh = mesh, .base = dutyPosition(e, alpha), .yaw = dutyYaw(e, d) };
+            var tilt = @import("cockpit.zig").Tilt{};
+            if (aboard) {
+                const body = @import("../game/player/owner_ride.zig").pose(sim, e, alpha);
+                tilt = .of(body);
+                p.base = .{ f(body.base[0]), f(body.base[1]), f(body.base[2]) };
+                p.yaw = f(body.yaw);
+            }
             if (models) |lib| {
                 const turning = e.role == .helicopter and (actor.flight.stage != .docked or @import("../game/vehicles/vehicle_manual.zig").active(sim, d.person));
                 if (try lib.vehicleAt(e, p.base, p.yaw, .{
+                    .cab = inside,
+                    .pitch = tilt.pitch,
+                    .roll = tilt.roll,
+                    .handle = d.person,
+                    .steering = if (aboard and sim.owner.mode == .drive) sim.owner.steering else null,
                     .spin = if (turning) frame.seconds else 0,
                     .doors = if (e.role == .bus) @import("../game/vehicles/bus_doors.zig").openness(sim, d) else 0,
                 })) {
-                    try @import("occupants.zig").draw(lib, sim, e, actor, p.base, p.yaw);
+                    if (inside) try @import("cockpit.zig").draw(mesh, e.role, tilt.matrix(p.base, p.yaw), f(sim.owner.steering));
+                    try @import("occupants.zig").draw(lib, sim, e, actor, p.base, p.yaw, tilt);
                     continue;
                 }
             }
-            try vehicle(p, e, d.seats);
+            if (!inside) try vehicle(p, e, d.seats);
         }
         return;
     }

@@ -5,6 +5,7 @@ const park = @import("park");
 const rooms = @import("../game/buildings/rooms.zig");
 const interaction = @import("../game/player/interaction.zig");
 const prefs = @import("../ui/management/preferences.zig");
+const cab = @import("cockpit.zig");
 const ride = @import("../game/player/owner_ride.zig");
 const motor = @import("../game/player/owner_motor.zig");
 const manual = @import("../game/vehicles/vehicle_manual.zig");
@@ -89,22 +90,24 @@ pub const Controls = struct {
         }
         const base = point(p.position(s.time.alpha()));
         var eye = geo.add(base, .{ 0, @floatCast(p.eye()), 0 });
+        var look_yaw = p.yaw;
+        var slope: f32 = 0;
+        var centre = base;
         if (p.vehicle) |h| if (s.population.?.registry.read(h)) |e| {
-            if (e.role == .helicopter) {
-                // Helicopter.COCKPIT is a sight line through the canopy.
-                // The seats are farther aft. Track the same altitude as
-                // the hull while it descends between two owner ticks.
-                const body = @import("residents.zig").dutyPosition(e, s.time.alpha());
-                eye = geo.local(body, @floatCast(p.driver_yaw), .{ 0, 1.72, 1.35 });
-            } else if (e.role == .old_truck) {
-                const body = @import("residents.zig").dutyPosition(e, s.time.alpha());
-                eye = geo.local(body, @floatCast(p.driver_yaw), .{ 0.40, 1.83, 0.84 });
-            }
+            const body = ride.pose(s, e, s.time.alpha());
+            centre = point(body.base);
+            const tilt = cab.Tilt.of(body);
+            eye = tilt.offset(centre, @floatCast(body.yaw), cab.eye(e.role, p.mode == .ride));
+            // Keep the horizon stable when banking. Follow the road in
+            // the direction the player is looking, even through a side window.
+            const glance: f32 = @floatCast(p.yaw - p.driver_yaw);
+            slope = tilt.pitch * @cos(glance) - tilt.roll * @sin(glance);
+            look_yaw += body.yaw - p.driver_yaw;
         };
         const first_eye = eye;
-        const yaw: f32 = @floatCast(p.yaw + pi);
+        const yaw: f32 = @floatCast(look_yaw + pi);
         const pitch: f32 = @floatCast(-p.pitch);
-        orbit.* = .{ .extent = orbit.extent, .distance = 0, .target = eye, .yaw = yaw, .pitch = pitch, .vertical_fov = 70 };
+        orbit.* = .{ .extent = orbit.extent, .distance = 0, .target = eye, .yaw = yaw, .pitch = pitch + slope, .vertical_fov = 70 };
         if (ctrl.aim) {
             const offset = @import("../game/survival/survival_gear.zig").sway(s);
             orbit.yaw += @floatCast(offset.yaw);
@@ -118,9 +121,8 @@ pub const Controls = struct {
         const truck = p.vehicle != null and s.survival.outpost.truck != null and s.survival.outpost.truck.?.eql(p.vehicle.?);
         if (p.vehicle) |h| if (s.population.?.registry.read(h)) |e| {
             // Centre the chase camera on the body, even when seated to one side.
-            const body = @import("residents.zig").dutyPosition(e, s.time.alpha());
-            eye[0] = body[0];
-            eye[2] = body[2];
+            eye[0] = centre[0];
+            eye[2] = centre[2];
             boom *= switch (e.role) {
                 .bus => @as(f32, 2.75),
                 .helicopter => 3.6,
@@ -152,10 +154,10 @@ pub const Controls = struct {
             }
         }
         orbit.distance = @min(d - 0.2, boom);
-        if (orbit.distance < (if (truck) @as(f32, 3.9) else 0.64)) {
+        if (orbit.distance < (if (p.vehicle != null) @as(f32, 3.9) else 0.64)) {
             orbit.target = first_eye;
             orbit.distance = 0;
-            orbit.pitch = pitch;
+            orbit.pitch = pitch + slope;
         }
     }
 };
@@ -236,12 +238,14 @@ pub fn draw(mesh: *geo.Mesh, models: ?*Library, w: *const Simulation, orbit: Orb
     try @import("animal_tracks.zig").draw(mesh, w);
     if (p.active() and p.until_morning == 0 and !p.first and orbit.distance >= 0.64) {
         var base = point(p.position(w.time.alpha()));
+        var yaw = p.yaw;
         if (p.vehicle) |h| if (w.population.?.registry.read(h)) |e| {
-            const body = @import("residents.zig").dutyPosition(e, w.time.alpha());
+            const body = ride.pose(w, e, w.time.alpha());
             const seat = ride.driver(e.role, p.mode == .ride);
-            base = geo.local(body, @floatCast(p.driver_yaw), point(seat.offset));
+            yaw = body.yaw;
+            base = cab.Tilt.of(body).offset(point(body.base), @floatCast(yaw), point(seat.offset));
         };
-        try figure(mesh, models, w, base, @floatCast(if (p.vehicle != null) p.driver_yaw else p.yaw), p);
+        try figure(mesh, models, w, base, @floatCast(yaw), p);
     }
 }
 
@@ -420,9 +424,12 @@ fn vehiclePanel(c: hud.Canvas, w: *const Simulation) !void {
     try c.plate(x, y, width, 52);
     try c.centered(x + 7, y + 10, width - 14, try print(&line, "{s}   •   {s}/s   •   {s}", .{ ride.label(e.role), prefs.length(&speed, p.velocity, c.ui.settings.dist_unit), where }), 10.5, ink);
     const job = manual.prompt(w, h, &line);
+    var reverse: [128]u8 = undefined;
     const note: []const u8 = if (passenger)
         (if (pilot) "The pilot has control until the rescue is complete." else if (stopped) "The driver is waiting at the stop." else "Riding    •    Wait for a stop to get off.")
-    else if (pilot and w.time.tick - p.entered < motor.spool) "Starting the rotor …" else if (job.len != 0) job else if (pilot) if (motor.canLand(w, e)) "Ready to lift off" else "Land on open ground or a pad to step out" else if (stopped) "Stopped    •    The crew will take over when you leave." else "Come to a stop to get out.";
+    else if (pilot and w.time.tick - p.entered < motor.spool) "Starting the rotor …" else if (job.len != 0) job else if (pilot) if (motor.canLand(w, e)) "Ready to lift off" else "Land on open ground or a pad to step out" else if (motor.backingOut(w, e))
+        try print(&reverse, "Hold {s} to back out of the bay.", .{key(c, .back)})
+    else if (stopped) "Stopped    •    Crew ready to take over" else "Stop to get out.";
     var remap: [320]u8 = undefined;
     const message = if (note.len >= 3 and (note[0] == 'H' or note[0] == 'E') and note[1] == ' ' and note[2] == ' ')
         try print(&remap, "{s}  {s}", .{ key(c, if (note[0] == 'H') .hand_call else .drive), note[3..] })
@@ -432,7 +439,7 @@ fn vehiclePanel(c: hud.Canvas, w: *const Simulation) !void {
     const hint_text: []const u8 = if (passenger) try print(&control, "{s} view", .{key(c, .view)}) else if (pilot)
         try print(&control, "{s} climb    {s} descend", .{ key(c, .climb), key(c, .descend) })
     else
-        try print(&control, "{s}/{s} drive    {s}/{s} turn", .{ key(c, .forward), key(c, .back), key(c, .left), key(c, .right) });
+        try print(&control, "{s} forward    {s} brake/reverse    {s}/{s} turn", .{ key(c, .forward), key(c, .back), key(c, .left), key(c, .right) });
     var full: [512]u8 = undefined;
     try c.centered(x + 8, y + 30, width - 16, try print(&full, "{s}    {s}    {s} get out", .{ message, hint_text, key(c, .use) }), 10, ink);
 }

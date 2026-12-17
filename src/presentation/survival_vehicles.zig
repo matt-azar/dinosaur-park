@@ -94,13 +94,21 @@ pub fn draw(mesh: *geo.Mesh, s: *const Sim, models: anytype, alpha: f64, comptim
     const h = st.truck orelse return;
     const e = s.population.?.registry.read(h) orelse return;
     const dt = (1 - alpha) * tick;
-    const base = geo.Vec{ f(e.x - e.vx * dt), f(e.y), f(e.z - e.vz * dt) };
-    const yaw = f(st.heading);
-    // The baked windows on this truck are opaque. Keep the road visible
-    // in first person and when the camera backs into the garage roof.
-    if (s.owner.vehicle) |driving| if (driving.eql(h)) {
-        if (s.owner.first or (models != null and models.?.view.distance2(base) < 3.2 * 3.2)) return;
-    };
-    if (models != null and try models.?.vehicle(e, base, yaw)) return;
+    var base = geo.Vec{ f(e.x - e.vx * dt), f(e.y), f(e.z - e.vz * dt) };
+    var yaw = f(st.heading);
+    const aboard = s.owner.vehicle != null and s.owner.vehicle.?.eql(h);
+    var tilt = @import("cockpit.zig").Tilt{};
+    if (aboard) {
+        const body = @import("../game/player/owner_ride.zig").pose(s, e, alpha);
+        tilt = .of(body);
+        base = .{ f(body.base[0]), f(body.base[1]), f(body.base[2]) };
+        yaw = f(body.yaw);
+    }
+    const inside = aboard and (s.owner.first or (models != null and models.?.in_cab));
+    if (models != null and try models.?.vehicleAt(e, base, yaw, .{ .cab = inside, .pitch = tilt.pitch, .roll = tilt.roll, .handle = h, .steering = if (aboard) s.owner.steering else null })) {
+        if (inside) try @import("cockpit.zig").draw(mesh, e.role, tilt.matrix(base, yaw), f(s.owner.steering));
+        return;
+    }
+    if (inside) return;
     try fallback(.{ .mesh = mesh, .base = base, .yaw = yaw }, e, 0);
 }
