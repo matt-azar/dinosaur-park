@@ -56,6 +56,15 @@ pub const Controls = struct {
         }
         const base = point(p.position(s.time.alpha()));
         var eye = geo.add(base, .{ 0, @floatCast(p.eye()), 0 });
+        if (p.vehicle) |h| if (s.population.?.registry.read(h)) |e| {
+            if (e.role == .helicopter) {
+                // Helicopter.COCKPIT is a sight line through the canopy.
+                // The seats are farther aft. Track the same altitude as
+                // the hull while it descends between two owner ticks.
+                const body = @import("residents.zig").dutyPosition(e, s.time.alpha());
+                eye = geo.local(body, @floatCast(p.driver_yaw), .{ 0, 1.72, 1.35 });
+            }
+        };
         const yaw: f32 = @floatCast(p.yaw + pi);
         const pitch: f32 = @floatCast(-p.pitch);
         orbit.* = .{ .extent = orbit.extent, .distance = 0, .target = eye, .yaw = yaw, .pitch = pitch, .vertical_fov = 70 };
@@ -177,7 +186,15 @@ pub fn interior(mesh: *geo.Mesh, models: ?*Library, w: *const Simulation, f: roo
 pub fn draw(mesh: *geo.Mesh, models: ?*Library, w: *const Simulation, orbit: Orbit) !void {
     const p = &w.owner;
     if (p.mode != .room and w.catalog != null and w.progress.mode == .park) try clues(mesh, models, w);
-    if (p.active() and !p.first and orbit.distance >= 0.64) try figure(mesh, models, w, point(p.position(w.time.alpha())), @floatCast(if (p.vehicle != null) p.driver_yaw else p.yaw), p);
+    if (p.active() and !p.first and orbit.distance >= 0.64) {
+        var base = point(p.position(w.time.alpha()));
+        if (p.vehicle) |h| if (w.population.?.registry.read(h)) |e| {
+            const body = @import("residents.zig").dutyPosition(e, w.time.alpha());
+            const seat = ride.driver(e.role, p.mode == .ride);
+            base = geo.local(body, @floatCast(p.driver_yaw), point(seat.offset));
+        };
+        try figure(mesh, models, w, base, @floatCast(if (p.vehicle != null) p.driver_yaw else p.yaw), p);
+    }
 }
 
 pub fn hint(c: hud.Canvas) !void {

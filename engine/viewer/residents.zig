@@ -857,6 +857,9 @@ pub fn addWithModels(mesh: *Mesh, sim: anytype, models: anytype) !void {
             if (d.person.kind != .vehicle) continue;
             const e = r.get(d.person) orelse continue;
             if (!e.visible) continue;
+            // The helicopter uses a single opaque shell, including its
+            // windscreen. Do not mask the pilot's view from the inside.
+            if (e.role == .helicopter and sim.owner.first and sim.owner.vehicle != null and sim.owner.vehicle.?.eql(d.person)) continue;
             const p = Pose{ .mesh = mesh, .base = dutyPosition(e, alpha), .yaw = dutyYaw(e, d) };
             if (models) |lib| {
                 const turning = e.role == .helicopter and (actor.flight.stage != .docked or @import("../vehicle_manual.zig").active(sim, d.person));

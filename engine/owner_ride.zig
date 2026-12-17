@@ -48,7 +48,9 @@ pub fn driver(role: Role, crew: bool) Seat {
         .tour => .{ 0.45, 1.22, 0.29 },
         .maintenance => .{ 0.42, 1.30, 0.72 },
         .medic, .security => .{ 0.33, 0.82, -0.15 },
-        .helicopter => .{ 0.48, 1.13, 1.35 },
+        // The nose slopes below head height by the cockpit camera.
+        // Both seat backs sit behind the glass under the cabin roof.
+        .helicopter => .{ 0.31, 0.91, 0.22 },
         else => .{ 0.40, 1.12, 0.05 },
     };
     if (crew and role != .bus) p[0] = -p[0];
