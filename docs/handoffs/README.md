@@ -8,7 +8,7 @@
 | Check ownership before editing and release a claim | [Active work](ACTIVE.md) |
 | Check the installation, dispatch and test results | [Orientation](../orientation.md#builds-and-coordination) |
 | Review earlier work by commit | [Parallel review](../perf/parallel-review.md), [test reliability](../perf/test-reliability.md), [route measurements](../perf/route-keys/masks.md) and [test recipes](../testing-flags.md) |
-| Run current simulation and viewer checks | [DP-Zig test guide](../testing-flags.md) |
+| Run current simulation and viewer checks | [Dinosaur Park test guide](../testing-flags.md) |
 | Review shipping simulation decisions | [Saved parks](../concepts/saves.md), [vehicle clearance](https://github.com/matt-azar/dinosaur-park/blob/0ac406c5/docs/testing-flags.md#vehicle-overlap-checks), [guest simulation](../perf/guests.md#guest-views-and-placement-december-16) and [herd formation](../perf/animals.md#forming-herds-after-a-crowded-release) |
 | Plan art work, check the budget or continue the hardware review | [Living Paleoart](living-paleoart.md) and [animation overhaul](animation-overhaul.md#left) |
 

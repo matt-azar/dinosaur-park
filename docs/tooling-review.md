@@ -1,6 +1,6 @@
 # Model tooling review
 
-> **Shipping reference.** This note records work on earlier revisions. Use the [DP-Zig source map](orientation.md) and [current checks](testing-flags.md) for dev. Older paths and commands refer to the [archived game](versions.md).
+> **Shipping reference.** This note records work on earlier revisions. Use the [Dinosaur Park source map](orientation.md) and [current checks](testing-flags.md) for dev. Older paths and commands refer to the [archived game](versions.md).
 
 Codex, 2026-12-15, for Matt’s tooling request. Reviewed `dev` at `973a691`. The order below weighs silent failures and lost work first, then how often a problem slows an artist down. These are recommendations. The measurements come from offline checks in this clone or the named earlier work.
 

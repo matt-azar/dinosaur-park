@@ -8,7 +8,7 @@ Run `zig build` and `zig build test` from the repository root. The desktop launc
 
 ## Identifying a build
 
-Run `tools/standalone.sh version` in a checkout or a source export. Starting with the [versioned layout](versions.md), SOURCE.json and build.json include the DP-Zig label, with the full source commit and Zig compiler version recorded separately. Compare exact revisions when reproducing a result.
+Run `tools/standalone.sh version` in a checkout or a source export. Starting with the [versioned layout](versions.md), SOURCE.json and build.json include the Dinosaur Park label, with the full source commit and Zig compiler version recorded separately. Compare exact revisions when reproducing a result.
 
 ## Quick start
 

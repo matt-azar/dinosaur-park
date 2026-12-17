@@ -1,6 +1,6 @@
 # Dinosaur Park versions
 
-Use the release number for everyday discussion. For a reproducible report include the edition and Git revision, for example `DP-Zig v0.4.0-beta.1+g25672e6b`.
+Call the main game **Dinosaur Park**. Use **Dinosaur Park 0.4.0-beta.1** when the version matters. Mention Zig only for technical context or comparisons with Godot. For a reproducible report include the edition and Git revision, for example `Dinosaur Park v0.4.0-beta.1+g25672e6b`.
 
 | Version | Edition | Reference |
 | --- | --- | --- |
@@ -39,7 +39,7 @@ The first command names the committed HEAD. Mention any uncommitted changes sepa
 
 ## Keep the numbers separate
 
-- **Game build** identifies which code was used. DP-Godot and DP-Zig can share a commit.
+- **Game build** identifies which code was used. A historical commit can contain both the Godot game and the early Zig build.
 - **Compiler** is Zig 0.17.1 for the work above.
 - **Save format** identifies how to decode a file, for example Godot JSON v8 or a DPSAVE02 checkpoint. The converter does not turn a game build number into a save format.
 - **Milestone** identifies project progress. Milestone 6 covers release qualification.

@@ -1,6 +1,6 @@
 # Sound, music and speech
 
-> **Shipping reference.** This note records work on earlier revisions. Use the [DP-Zig source map](orientation.md) and [current checks](testing-flags.md) for dev. Older paths and commands refer to the [archived game](versions.md).
+> **Shipping reference.** This note records work on earlier revisions. Use the [Dinosaur Park source map](orientation.md) and [current checks](testing-flags.md) for dev. Older paths and commands refer to the [archived game](versions.md).
 
 Part of the project notes: `CLAUDE.md` is the core and its index says which file covers what. Moved here from CLAUDE.md's "Sound" section on 2026-12-12, unchanged.
 

@@ -11,7 +11,7 @@ import sys
 import tarfile
 import zipfile
 
-from build_version import source_label
+from build_version import GAME, source_label
 
 ROOT = Path(__file__).resolve().parents[2]
 ZIG = "0.17.1"
@@ -95,10 +95,16 @@ def export_source(src):
     return report
 
 
+def matches_version(record, expected):
+    # Early beta exports used the old name. Still require the exact version and commit.
+    actual = record.get("version", expected)
+    return actual == expected or actual == expected.replace(GAME + " v", "DP-Zig v", 1)
+
+
 def verify_source(src, generated=()):
     report = json.loads((src / "SOURCE.json").read_bytes())
     expected = source_label(src, report["commit"], report["timestamp"])
-    if report.get("version", expected) != expected:
+    if not matches_version(report, expected):
         raise ValueError("Source version does not match the committed revision")
     if report["zig"] != ZIG:
         raise ValueError(f"Source export requires Zig {report['zig']}")
@@ -126,7 +132,7 @@ def verify_build(out):
         raise ValueError("Incomplete generated source set")
     report = verify_source(src, generated)
     expected = source_label(src, report["commit"], report["timestamp"])
-    if info.get("version", expected) != expected:
+    if not matches_version(info, expected):
         raise ValueError("Build version does not match the source")
     if (report["commit"] != info["commit"] or report["zig"] != info["zig"]
             or len(report["files"]) != info["inputs"]):

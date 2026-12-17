@@ -2,7 +2,7 @@
 
 ## Geonomos candidate
 
-Run the pinned [candidate comparison](compare-layout.sh) from the game checkout with a local Geonomos checkout and the full DP-Zig revision. The script compiles trusted code from both revisions in disposable archives and leaves both working trees alone. It expects Zig 0.17.1, Python 3, Bash, Git and tar.
+Run the pinned [candidate comparison](compare-layout.sh) from the game checkout with a local Geonomos checkout and the full Dinosaur Park revision. The script compiles trusted code from both revisions in disposable archives and leaves both working trees alone. It expects Zig 0.17.1, Python 3, Bash, Git and tar.
 
 ```bash
 tools/engine-experiment/compare-layout.sh /path/to/Geonomos 50d13b87b4bed0b45d2318e3c79fb0cc94d0091f

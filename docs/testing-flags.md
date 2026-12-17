@@ -1,4 +1,4 @@
-# Testing DP-Zig
+# Testing Dinosaur Park
 
 Run commands from the repository root. The [game guide](game-guide.md) covers the CLI, viewer and controls. Use per-agent folders so test runs leave player settings and parks untouched.
 

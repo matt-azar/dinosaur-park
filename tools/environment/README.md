@@ -1,4 +1,4 @@
-# Environment art for DP-Zig
+# Environment art for Dinosaur Park
 
 The [editable model guide](../../assets/standalone/README.md) lists the GLBs, textures, axes, model IDs and manifests used by the game. Follow [Living Paleoart](../../docs/art-direction.md) and preserve the scale, origin and moving parts of existing models. The main model pack and embedded art are built from reviewed sources.
 

@@ -1,6 +1,6 @@
 # Performance overhaul plan
 
-> **Shipping reference.** This note records work on earlier revisions. Use the [DP-Zig source map](orientation.md) and [current checks](testing-flags.md) for dev. Older paths and commands refer to the [archived game](versions.md).
+> **Shipping reference.** This note records work on earlier revisions. Use the [Dinosaur Park source map](orientation.md) and [current checks](testing-flags.md) for dev. Older paths and commands refer to the [archived game](versions.md).
 
 Status (2026-12-14): the pass ended on 2026-12-13. This file is its record: the targets, the contracts, and what each workstream did. What is still open is in `docs/perf/handoff.md`.
 

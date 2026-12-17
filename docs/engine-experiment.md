@@ -1,6 +1,6 @@
 # Should Dinosaur Park have its own engine?
 
-> **Shipping reference.** This note records work on earlier revisions. Use the [DP-Zig source map](orientation.md) and [current checks](testing-flags.md) for dev. Older paths and commands refer to the [archived game](versions.md).
+> **Shipping reference.** This note records work on earlier revisions. Use the [Dinosaur Park source map](orientation.md) and [current checks](testing-flags.md) for dev. Older paths and commands refer to the [archived game](versions.md).
 
 **Update, December 16, 2026.** The [standalone executable](zig-engine.md) now loads a settled park, rebuilds the native map, runs new A* searches and advances guest batches at 15 Hz. [Build and capture instructions](game-guide.md) cover the current tool. The smaller programs below remain useful to isolate a single calculation.
 

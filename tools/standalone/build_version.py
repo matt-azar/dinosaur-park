@@ -7,6 +7,7 @@ import re
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[2]
+GAME = "Dinosaur Park"
 
 
 # Pin the release snapshots so future branch updates cannot relabel them.
@@ -23,8 +24,8 @@ def package_version(manifest):
     return match[1]
 
 
-def label(commit, timestamp, edition="DP-Zig", manifest=None):
-    package = package_version(manifest) if edition == "DP-Zig" and manifest else None
+def label(commit, timestamp, edition=GAME, manifest=None):
+    package = package_version(manifest) if edition == GAME and manifest else None
     if edition == "DP-Godot" and commit in GODOT_RELEASES:
         version = GODOT_RELEASES[commit]
     elif package and package != "0.0.0":
@@ -33,6 +34,8 @@ def label(commit, timestamp, edition="DP-Zig", manifest=None):
         # Preserve old build reports and the independent Geonomos numbering.
         date = datetime.fromtimestamp(int(timestamp), timezone.utc)
         version = f"{date:%Y.%m.%d}"
+        if edition == GAME:
+            edition = "DP-Zig"  # Match pre-versioning reports.
     return f"{edition} v{version}+g{commit[:8]}"
 
 
@@ -44,13 +47,14 @@ def source_label(src, commit, timestamp):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("revision", nargs="?")
-    parser.add_argument("--edition", choices=("DP-Zig", "DP-Godot", "Geonomos"))
+    parser.add_argument("--edition", choices=(GAME, "DP-Godot", "Geonomos"),
+                        type=lambda value: GAME if value == "DP-Zig" else value)
     parser.add_argument("--repo", type=Path, default=ROOT)
     args = parser.parse_args()
     manifest = args.repo / "SOURCE.json"
     if manifest.is_file():
-        if args.revision or args.edition not in (None, "DP-Zig"):
-            parser.error("A standalone export contains only its recorded DP-Zig revision")
+        if args.revision or args.edition not in (None, GAME):
+            parser.error("A standalone export contains only its recorded Dinosaur Park revision")
         source = json.loads(manifest.read_bytes())
         print(source_label(args.repo, source["commit"], source["timestamp"]))
         return
@@ -65,9 +69,9 @@ def main():
         commit, stamp = subprocess.check_output(
             ["git", "show", "-s", "--format=%H %ct", "--end-of-options", ref + "^{commit}"],
             cwd=args.repo, text=True).split()
-    edition = args.edition or ("DP-Godot" if commit in GODOT_RELEASES else "DP-Zig")
+    edition = args.edition or ("DP-Godot" if commit in GODOT_RELEASES else GAME)
     package = None
-    if edition == "DP-Zig":
+    if edition == GAME:
         package = subprocess.run(["git", "show", f"{commit}:build.zig.zon"], cwd=args.repo,
                                  stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True).stdout
     print(label(commit, stamp, edition, package))

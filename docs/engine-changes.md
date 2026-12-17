@@ -1,6 +1,6 @@
-# DP-Zig changes from the shipping game
+# Dinosaur Park changes from the shipping game
 
-DP-Zig is the game on `dev`. The [shipping reference](versions.md) remains available on `shipping/godot`. Use this log for deliberate changes to the player experience.
+Develop Dinosaur Park on `dev`. The [shipping reference](versions.md) remains available on `shipping/godot`. Use this log for deliberate changes to the player experience.
 
 **Baseline, clarified by Matt on December 16, 2026.** Start with the shipping game. Reuse the behavior, assets and layout already there. Check the existing implementation and compare the same workflow before changing it. A replacement needs a clear advantage. Record that advantage and the player-visible difference here in the same push, for Matt's review.
 
@@ -13,7 +13,7 @@ DP-Zig is the game on `dev`. The [shipping reference](versions.md) remains avail
 - Keep one local copy of the [park kernels](kernels.md) under `src/kernels/`. Check deterministic behavior across workers and restarts, and record any change to the Geonomos boundary in the [integration ledger](handoffs/geonomos.md).
 - The picks in the overlap map (`docs/handoffs/zig-overlap.md`) are Codex's to decide. Each pick that changes behavior from the Godot game gets a line here.
 - A fix of a plain bug, or making something work as its doc says, needs no line.
-- The previous game is preserved on `shipping/godot`. Keep development builds and tooling on DP-Zig.
+- The previous game is preserved on `shipping/godot`. Keep development builds and tooling on `dev`.
 
 ## How to add a change
 One line each, newest last, in the push that makes the change:

@@ -12,7 +12,7 @@ Development roadmap · Updated December 17, 2026 · Starting point [98cbf0f](htt
 
 **Development cleanup is complete.** [DP-Zig v2026.12.17+g0e8b862f](versions.md) builds at the [repository root](zig-engine.md#repository-layout). The old host was removed from dev at Matt’s request on December 17. Release qualification and publication remain separate. No player channel changed during cleanup.
 
-The shipping reference is [DP-Godot v0.3.1+g0ac406c5](versions.md). DP-Zig development continues on dev. The standalone [source layout](zig-engine.md#standalone-source-layout) began at DP-Zig v2026.12.17+gd853c033.
+The shipping reference is [DP-Godot v0.3.1+g0ac406c5](versions.md). Dinosaur Park development continues on dev. The standalone [source layout](zig-engine.md#standalone-source-layout) began at DP-Zig v2026.12.17+gd853c033.
 
 | Milestone | Demonstration | What the result establishes |
 |---|---|---|

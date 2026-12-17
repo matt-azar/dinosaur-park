@@ -48,7 +48,7 @@ A run the watcher started has nobody watching it and nobody to answer a question
    - fal spend past $25 in one item, or past $50 in all for the art identity. The running total is in `docs/handoffs/living-paleoart.md`.
    - Benchmarks and other runs on `mjapc`, unless he says otherwise.
    - Dropping an existing game feature, switching production to Geonomos or removing shared implementations. Flag RNG, Zig version and module wiring changes before making them.
-   - Agents may improve DP-Zig after checking the shipping reference. Record deliberate gameplay and presentation changes in [engine changes](../engine-changes.md).
+   - Agents may improve Dinosaur Park after checking the shipping reference. Record deliberate gameplay and presentation changes in [engine changes](../engine-changes.md).
 
    Everything else: decide, do it, and write the call under **Choices made**.
 6. **One branch, `dev`.** No other branches, no pull requests. Rebase onto the latest `dev` right before each push, and push each working stage, not one big push at the end.
@@ -114,7 +114,7 @@ Hints for `Suits:` and for the items you add, not assignments. The coordinator r
   - The intent: the game looks as good as it can while it holds 60 fps on `dellpc` (Medium, mainly in first person) and 30 fps on Low on `mjapc`, with one cohesive identity, Living Paleoart (`docs/art-direction.md`).
   - Matt, 2026-12-15 01:26 UTC: "I generally want a lot of attention to small details. There's a lot of variation in the quality of certain objects. For example fish and most building interiors look like they were drawn by children." So the bar is even quality: nothing the player can see may sit far below the best of it (the giant trees and the new buildings are his examples of good). After his named asks, the weakest visible things come first (the audit list).
   - Keep before and after pictures at the same angle and quality in `~/.cache/dinopark-agents/shots/<item id>/`. Use [the benchmark](../testing-flags.md#viewer) for timing.
-  - DP-Zig is the game on dev. Compare features and quality with the [shipping snapshot](../versions.md). Improvements are welcome under rule 5.
+  - Develop Dinosaur Park on `dev`. Compare features and quality with the [shipping snapshot](../versions.md). Improvements are welcome under rule 5.
   - Geonomos. The engine will become its own open-source project, Geonomos (Matt, 2026-12-16 21:25 UTC: https://github.com/matt-azar/Geonomos). Keep the general engine core (world and time, rendering, jobs, saves, assets, the UI framework, and the low-level kernels it needs) apart from Dinosaur Park's game rules and content, and the core never depends on game code: the game builds on the core, never the reverse. Third-party code and assets in `engine/` (and anything the core uses) carry licenses compatible with open source, recorded where the engine lists its credits. Nothing moves to the new repository until Matt says so (rule 5). Item-100 sets the boundary.
 - **Grok Build** has worked on simulation, saves, performance, Zig kernels, bugs, tests and supporting tools.
   - The intent: the game behaves as its docs say, runs the same on every machine and at every preset, and holds the frame-rate targets in `CLAUDE.md`. The 1% low counts as much as the mean.

@@ -1,6 +1,6 @@
 # Shared mechanics: one implementation per feature
 
-> **Shipping reference.** This note records work on earlier revisions. Use the [DP-Zig source map](orientation.md) and [current checks](testing-flags.md) for dev. Older paths and commands refer to the [archived game](versions.md).
+> **Shipping reference.** This note records work on earlier revisions. Use the [Dinosaur Park source map](orientation.md) and [current checks](testing-flags.md) for dev. Older paths and commands refer to the [archived game](versions.md).
 
 Matt's rule (2026-12-13): similar features must not have different implementations across modes (park, reserve, survival, missions, exercises), and code that governs a mechanic is shared wherever possible, without losing anything. A mechanic added to another mode reuses the same code and data, with the mode's differences as parameters. Before writing a mechanic, look for one that already does the job and extend it.
 

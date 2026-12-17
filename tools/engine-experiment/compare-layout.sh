@@ -17,7 +17,7 @@ elif git -C "$root" cat-file -e "$game:native/src/standalone.zig" 2>/dev/null; t
 fi
 git -C "$root" archive "$game" -- "${paths[@]}" | tar -x -C "$work/game"
 git -C "$geo" archive "$candidate" src tools | tar -x -C "$work/geo"
-printf 'DP-Zig %s Geonomos %s Zig %s\n' "$game" "$candidate" "$(zig version)"
+printf 'Dinosaur Park %s Geonomos %s Zig %s\n' "$game" "$candidate" "$(zig version)"
 python3 - "$work/geo/tools/standalone.py" <<'PY'
 from pathlib import Path
 import sys

@@ -1,4 +1,4 @@
-# Working on DP-Zig
+# Working on Dinosaur Park
 
 All current code lives on `dev`. Run `tools/standalone.sh version` before comparing builds. The [version guide](versions.md) identifies the frozen shipping game on `shipping/godot`. Use that branch to check a previous screen or rule. Older design notes and handoffs may name paths and commands from that snapshot.
 

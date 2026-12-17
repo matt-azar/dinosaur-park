@@ -1,6 +1,6 @@
 # Art direction
 
-Living Paleoart applies to DP-Zig. Use the [current model pipeline](../assets/standalone/README.md) and [viewer checks](testing-flags.md) for new art. Measurements and implementation notes below also cover the [shipping reference](versions.md).
+Living Paleoart applies to Dinosaur Park. Use the [current model pipeline](../assets/standalone/README.md) and [viewer checks](testing-flags.md) for new art. Measurements and implementation notes below also cover the [shipping reference](versions.md).
 
 ## The goal (Matt, 2026-12-14)
 
