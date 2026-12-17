@@ -3619,6 +3619,8 @@ fn startSession(init: std.process.Init, request: title.Request, profile: ?std.Io
 }
 
 fn run(init: std.process.Init) !void {
+    const platform = @import("viewer/platform.zig");
+    try platform.prepare(init);
     @import("park_assets.zig").staff(init);
     defer @import("story.zig").unload();
     @import("adviser_assets.zig").load(init);
@@ -3626,11 +3628,9 @@ fn run(init: std.process.Init) !void {
     const opts = try Options.parse(try init.minimal.args.toSlice(init.arena.allocator()));
     var profile: ?std.Io.Dir = null;
     if (opts.mode == .interactive) {
-        const folder = init.environ_map.get("PARK_PROFILE") orelse blk: {
-            const base = init.environ_map.get("XDG_DATA_HOME") orelse try std.fmt.allocPrint(init.arena.allocator(), "{s}/.local/share", .{init.environ_map.get("HOME") orelse "."});
-            break :blk try std.fmt.allocPrint(init.arena.allocator(), "{s}/dinosaur-park-zig", .{base});
-        };
-        profile = std.Io.Dir.cwd().createDirPathOpen(init.io, folder, .{ .open_options = .{ .iterate = true } }) catch null;
+        if (platform.profile(init)) |folder| {
+            profile = std.Io.Dir.cwd().createDirPathOpen(init.io, folder, .{ .open_options = .{ .iterate = true } }) catch null;
+        } else |err| std.log.warn("Profile folder unavailable ({s})", .{@errorName(err)});
     }
     var folder: [64]u8 = undefined;
     var temporary: ?[]const u8 = null;
@@ -3658,7 +3658,7 @@ fn run(init: std.process.Init) !void {
         .shot, .ui_test, .title_test => opts.shot.height,
         else => 450,
     };
-    const flags = sdl.SDL_WINDOW_VULKAN | sdl.SDL_WINDOW_RESIZABLE | sdl.SDL_WINDOW_HIGH_PIXEL_DENSITY;
+    const flags = platform.window_flag | sdl.SDL_WINDOW_RESIZABLE | sdl.SDL_WINDOW_HIGH_PIXEL_DENSITY;
     const window = if (opts.mode != .interactive and opts.mode != .benchmark and opts.mode != .window_test) null else sdl.SDL_CreateWindow("Dinosaur Park", @intCast(width), @intCast(height), flags | @as(u64, if (opts.mode == .window_test) sdl.SDL_WINDOW_HIDDEN else 0)) orelse return error.WindowFailed;
     defer if (window) |w| sdl.SDL_DestroyWindow(w);
     var renderer = try gpu.Renderer.init(window, width, height);
