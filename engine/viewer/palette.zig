@@ -256,9 +256,17 @@ fn message(info: anytype, buf: []u8) !Text {
         .demolish => "Confirm removal of the marked building.",
         .build => if (p.door != null) "Now place the viewing dome." else "Right-click to build. The arrow marks the front.",
     };
+    if (sel.route) |r| {
+        const length = @max(r.x, r.to_x) - @min(r.x, r.to_x) + @max(r.z, r.to_z) - @min(r.z, r.to_z) + 1;
+        return print(buf, "{s}   •   {d} long, {d} wide", .{ if (r.x != r.to_x and r.z != r.to_z) @as(Text, "Corner") else "Straight", length, r.width });
+    }
     if (sel.drag) |a| {
         if (sel.brush.edge) return print(buf, "Release to apply   •   {d} sections", .{a.length});
         return print(buf, "Release to apply   •   {d} × {d} cells", .{ a.width, a.depth });
+    }
+    switch (sel.brush.tool) {
+        .path, .road, .track => return "Right-drag to build. Routes run east–west first.",
+        else => {},
     }
     if (sel.draggable()) return if (sel.brush.sizing() == .area)
         "Right-click to apply or right-drag a rectangle."

@@ -257,7 +257,7 @@ pub fn target(s: *const Sim) ?Interaction {
         }
         if (site.searched or gap(s, lot) > 2.2) continue;
         if (site.kind == .relay) {
-            if (st.flight == .idle and st.found() == parts.len) return .{ .act = .call };
+            if ((st.flight == .idle or (st.flight == .leaving and st.missed)) and st.found() == parts.len) return .{ .act = .call };
             if (st.flight == .idle) return .{ .act = .radio };
         }
         if (site.kind.searchable()) return .{ .act = .search, .kind = site.kind, .index = @intCast(i) };

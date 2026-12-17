@@ -5,6 +5,7 @@ const park = @import("park");
 const geo = @import("mesh.zig");
 const Orbit = @import("camera.zig").Orbit;
 const Action = @import("../edit.zig").Action;
+const Route = @import("../edit.zig").Line;
 const Map = park.map.Map;
 
 pub const Extra = enum { regular, pond, grass, bulldoze };
@@ -99,6 +100,7 @@ pub const Selection = struct {
     bottom: bool = false,
     level: f64 = 0,
     drag: ?Action = null,
+    route: ?Route = null,
 
     // The closest parallel edge may be the outside of the last cell.
     // Keep x,z on the cell for the building cursor and the drag endpoints.
@@ -137,6 +139,13 @@ pub const Selection = struct {
         }
         a.width = @min(a.width, self.extent);
         a.depth = @min(a.depth, self.extent);
+        switch (b.tool) {
+            .path, .road, .track => {
+                a.x -|= (a.width - 1) / 2;
+                a.z -|= (a.depth - 1) / 2;
+            },
+            else => {},
+        }
         a.x = @min(a.x, self.extent - a.width);
         a.z = @min(a.z, self.extent - a.depth);
         switch (b.tool) {
@@ -159,8 +168,9 @@ pub const Selection = struct {
         };
     }
 
-    /// The press fixes the brush and grade. Roads sweep the full square
-    /// along the dominant axis. Fence and bridge endpoints are inclusive.
+    /// BuildTool._line_cells visits x before z. Retain direction even
+    /// when the second end is northwest of the press. Only the footprint
+    /// of the first leg fits a single rectangular edit.
     pub fn withDrag(self: Selection, anchor: Selection) Selection {
         if (!self.draggable() or self.brush.tool != anchor.brush.tool or self.brush.extra != anchor.brush.extra) return self;
         const dx = @max(self.x, anchor.x) - @min(self.x, anchor.x);
@@ -172,7 +182,17 @@ pub const Selection = struct {
         const b = anchor.brush;
         const vertical = dz > dx or (dx == dz and (b.edge or b.bridge()) and anchor.vertical);
         var a = anchor.action();
-        if (b.edge or b.bridge()) {
+        if (@import("../edit_line.zig").fromDrag(a)) |first| {
+            var finish = self;
+            finish.settings = anchor.settings;
+            const last = finish.action();
+            var route = first;
+            route.to_x = last.x + (a.width - 1) / 2;
+            route.to_z = last.z + (a.depth - 1) / 2;
+            out.route = route;
+            a.width += @max(a.x, last.x) - @min(a.x, last.x);
+            a.x = @min(a.x, last.x);
+        } else if (b.edge or b.bridge()) {
             out.vertical = vertical;
             const start = if (vertical) anchor.z else anchor.x;
             const end = if (vertical) self.z else self.x;
@@ -216,6 +236,16 @@ pub const Selection = struct {
         };
         if (a.tool == .remove_bridge and map.bridge[map.index(a.x, a.z)] != 0) {
             return deckOutline(mesh, map, a.x, a.z, color);
+        }
+        if (self.route) |r| {
+            if (r.z != r.to_z) {
+                const body = @import("build_tools.zig");
+                const start = @min(r.z, r.to_z) - (r.width - 1) / 2;
+                const length = @max(r.z, r.to_z) - @min(r.z, r.to_z);
+                if (r.x == r.to_x) return body.outline(mesh, map, .{ .x = a.x, .z = start }, .{ a.width, length + r.width }, color, .none);
+                const z = if (r.to_z < r.z) start else a.z + r.width;
+                try body.outline(mesh, map, .{ .x = r.to_x - (r.width - 1) / 2, .z = z }, .{ r.width, length }, color, .none);
+            }
         }
         if (!self.brush.edge) {
             return @import("build_tools.zig").outline(mesh, map, .{ .x = a.x, .z = a.z }, .{ a.width, a.depth }, color, .none);
@@ -486,8 +516,10 @@ test "every landscape action is reachable and drags use the press, width and map
     map.field.cell = 2;
     var seen: std.EnumSet(@FieldType(Action, "tool")) = .empty;
     for (brushes, 0..) |b, index| {
-        try t.expect(!seen.contains(b.tool));
-        seen.insert(b.tool);
+        if (b.extra == .regular) {
+            try t.expect(!seen.contains(b.tool));
+            seen.insert(b.tool);
+        }
         var editor = Editor{ .index = index };
         editor.adjust(100);
         editor.variant(-1);
@@ -498,10 +530,16 @@ test "every landscape action is reachable and drags use the press, width and map
         try t.expect(click.x + click.width <= map.n and click.z + click.depth <= map.n);
         if (b.edge) try t.expect(click.x + click.length <= map.n);
         anchor.level = 8.5;
-        const a = editor.selection(&map, near).withDrag(anchor).action();
+        const drag = editor.selection(&map, near).withDrag(anchor);
+        const a = drag.action();
+        if (drag.route) |r| {
+            try t.expect(r.x > r.to_x and r.z > r.to_z);
+            try t.expectEqual(9, r.z);
+            try t.expectEqual(6, r.to_z);
+        }
         try t.expect(a.x + a.width <= map.n and a.z + a.depth <= map.n);
         switch (b.tool) {
-            .road, .track => try t.expect(a.width == 127 and a.depth == b.width and a.z == 9),
+            .road, .track => try t.expect(a.width == (if (b.width == 4) @as(u16, 128) else 127) and a.depth == b.width and drag.route != null),
             .bridge_road, .bridge_track, .bridge_foot => try t.expect(a.x == 68 and a.width == 60 and a.depth == b.width),
             .fence, .high_fence, .remove_fence => try t.expect(a.length == 127 and a.axis == .x and a.x == 1 and a.z == 9),
             .gate => try t.expect(!anchor.draggable() and click.x == 126 and click.length == 2),

@@ -699,10 +699,7 @@ const Scene = struct {
             }
         } else {
             const action = sel.action();
-            const command = if (sel.drag != null)
-                @import("edit_line.zig").fromDrag(action)
-            else
-                null;
+            const command = sel.route;
             if (sel.brush.extra == .bulldoze) {
                 self.world.submit(.{ .bulldoze = .{ .x = action.x, .z = action.z, .width = action.width, .depth = action.depth } }) catch |err| return self.refuse(err);
             } else if (sel.brush.extra == .grass) {

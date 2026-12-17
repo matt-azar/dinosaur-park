@@ -233,6 +233,57 @@ const Layout = struct {
         };
     }
 
+    // Outpost._overgrow_site keeps the summit visible from a distance,
+    // then closes the woods around the other buildings. Never put a new
+    // trunk in the garage's exit, at a crate or over the helicopter pad.
+    fn overgrow(self: *Layout) !void {
+        const g = &self.draft.grid;
+        const m = &park.world.get().map;
+        const data = self.sim.catalog.?.data();
+        const n = self.n;
+        const summit = self.rows.rows.items[0].site;
+        const pad = Site{ .x = narrow(self.station.pad % n), .z = narrow(self.station.pad / n) };
+        var doors: [station.limit]Site = undefined;
+        var bay: ?@import("survival_truck.zig").Bay = null;
+        for (self.station.list(), 0..) |ruin, i| {
+            const row = self.rows.get(ruin.lot).?;
+            if (ruin.kind == .garage) bay = @import("survival_truck.zig").Bay.init(row.site);
+            const front: u32 = @intCast(site.front(n, row.definition(data), row.site));
+            doors[i] = .{ .x = narrow(front % n), .z = narrow(front / n) };
+        }
+        const mark = self.station.count;
+        for (self.station.list()) |ruin| {
+            const row = self.rows.get(ruin.lot).?;
+            const origin = row.site;
+            const w, const d = row.size(data);
+            for (origin.z -| 5..@min(n, origin.z + d + 5)) |z| tile: for (origin.x -| 5..@min(n, origin.x + w + 5)) |x| {
+                const cell = z * n + x;
+                if (g.water[cell] | g.built[cell] != 0) continue;
+                if (ruin.kind == .relay) {
+                    if (g.tree[cell] != 0) try self.clear(narrow(x), narrow(z), 1, 1);
+                    continue;
+                }
+                if (g.tree[cell] != 0) continue;
+                const gap = @max(origin.x -| x, x + 1 -| (origin.x + w), origin.z -| z, z + 1 -| (origin.z + d));
+                if (gap <= 1) continue;
+                if (self.rng.float() >= (if (gap <= 3) @as(f64, 0.30) else 0.18)) continue;
+                const loc = Site{ .x = narrow(x), .z = narrow(z) };
+                if (distance(loc, pad) < 16 or distance(loc, self.landing) < 100 or distance(loc, summit) < 64) continue;
+                for (doors[0..mark]) |door| if (distance(door, loc) <= 6) continue :tile;
+                if (bay) |b| {
+                    const p = m.cellCenter(@intCast(x), @intCast(z));
+                    const along = (p.x - b.x) * b.cs - (p.z - b.z) * b.sn;
+                    const side = (p.z - b.z) * b.cs + (p.x - b.x) * b.sn;
+                    if (along > 0 and along < 14 and @abs(side) < 5) continue;
+                }
+                self.draft.paint(.{ .tool = .tree, .x = loc.x, .z = loc.z }) catch |err| switch (err) {
+                    error.TreeSlope => continue,
+                    else => return err,
+                };
+            };
+        }
+    }
+
     fn assign(self: *Layout) bool {
         var order: [station.limit]u8 = undefined;
         var count: usize = 0;
@@ -280,6 +331,7 @@ pub fn place(s: *Sim) !void {
         const index = records.typeIndex(data, kind.id()) catch return;
         const def = &data.buildings[index];
         if (!def.hidden or def.kind != .ruin or def.size[0] > 10 or def.size[1] > 10) return;
+        if ((kind == .relay or kind == .garage) and (def.size[0] != 4 or def.size[1] != 4)) return;
         layout.catalog[@backingInt(kind)] = index;
     }
     if (!try layout.relay()) return;
@@ -287,6 +339,7 @@ pub fn place(s: *Sim) !void {
     try layout.motorPool();
     // Do not publish a partial quest on a map too small to play it.
     if (!layout.assign()) return;
+    try layout.overgrow();
     try @import("construction.zig").commit(s, &draft, &rows);
     s.survival.outpost = layout.station;
     try @import("survival_truck.zig").install(s);

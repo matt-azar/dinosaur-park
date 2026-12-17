@@ -21,6 +21,25 @@ pub const Island = struct {
     trees: usize = 0,
     rocks: usize = 0,
     peak: f32,
+
+    fn measure(self: *Island, rows: []const @import("viewer/scenery.zig").Row) void {
+        const map = &park.world.get().map;
+        self.trees = 0;
+        self.rocks = 0;
+        self.land = 0;
+        self.ocean = 0;
+        self.freshwater = 0;
+        self.peak = map.field.heights[0];
+        for (map.field.heights) |h| self.peak = @max(self.peak, h);
+        for (map.flags, map.sea) |flags, ocean| {
+            if (flags & park.map.WATER == 0) self.land += 1 else if (ocean != 0) self.ocean += 1 else self.freshwater += 1;
+        }
+        for (rows) |row| switch (row.kind) {
+            .conifer, .broadleaf, .cycad, .giant => self.trees += 1,
+            .rock => self.rocks += 1,
+            else => {},
+        };
+    }
 };
 
 pub fn landingCell(size: u32) u32 {
@@ -47,6 +66,9 @@ pub fn start(alloc: std.mem.Allocator, catalog: *const Catalog, seed: u64, size:
         var s = try @import("simulation.zig").Simulation.init(try Capture.parse(bytes), alloc);
         defer s.deinit();
         try @import("survival_sites.zig").place(&s);
+        // The outpost levels its foundations and grows trees around its
+        // buildings. Report the same landscape that the first save owns.
+        if (s.survival.outpost.count != 0) land.measure(s.scenery.rows);
         if (mode == .reserve and stock != .empty) try s.submit(.{ .wildlife = .{ .stock_island = if (stock == .full) @import("data/rules.zig").ceiling else 0 } });
         land.bytes = try s.checkpoint(alloc);
     }
@@ -72,17 +94,8 @@ pub fn createMode(alloc: std.mem.Allocator, catalog: *const Catalog, seed: u64, 
         world.map.deinit();
         world.map.init();
     }
-    var result: Island = .{ .bytes = undefined, .landing = landingCell(size), .peak = grid.heights[0] };
-    for (grid.heights) |height| result.peak = @max(result.peak, height);
-    for (grid.water, grid.tree, world.map.sea) |wet, tree, ocean| {
-        if (wet == 0) {
-            result.land += 1;
-        } else if (ocean != 0) {
-            result.ocean += 1;
-        } else result.freshwater += 1;
-        if (tree != 0) result.trees += 1;
-    }
-    result.rocks = rows.len - result.trees;
+    var result: Island = .{ .bytes = undefined, .landing = landingCell(size), .peak = undefined };
+    result.measure(rows);
     const beginning = world.map.regionAt(size / 2, 7);
     if (beginning < 0 or beginning != world.map.regionAt(size / 2, 19) or grid.tree[result.landing] != 0)
         return error.UnusableLanding;

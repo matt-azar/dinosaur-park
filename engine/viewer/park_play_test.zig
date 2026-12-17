@@ -126,7 +126,7 @@ pub fn run(s: anytype, init: std.process.Init, opts: anytype) !void {
     try choose(s, palette.findTool(.clear));
     try stroke(s, .{ 49, 30 }, .{ 78, 51 });
     try choose(s, palette.findTool(.path));
-    for ([_][4]u16{ .{ 64, 12, 64, 27 }, .{ 49, 28, 78, 28 }, .{ 54, 12, 63, 12 }, .{ 58, 16, 58, 17 }, .{ 49, 18, 77, 18 }, .{ 49, 19, 49, 27 }, .{ 77, 19, 77, 27 }, .{ 65, 13, 67, 13 } }) |p| try stroke(s, p[0..2].*, p[2..4].*);
+    for ([_][4]u16{ .{ 64, 12, 64, 27 }, .{ 49, 28, 78, 28 }, .{ 54, 12, 63, 12 }, .{ 58, 16, 58, 17 }, .{ 49, 18, 77, 27 }, .{ 49, 19, 49, 27 }, .{ 65, 13, 67, 13 } }) |p| try stroke(s, p[0..2].*, p[2..4].*);
     try choose(s, palette.findTool(.fence));
     for ([_][4]u16{ .{ 49, 30, 78, 30 }, .{ 49, 52, 78, 52 }, .{ 49, 30, 49, 51 }, .{ 79, 30, 79, 51 }, .{ 64, 30, 64, 51 } }) |p| try stroke(s, p[0..2].*, p[2..4].*);
     try choose(s, palette.extraChoice(.pond));

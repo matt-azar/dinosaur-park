@@ -79,8 +79,8 @@ pub fn purchase(s: *Simulation, actions: []const Action) !Invoice {
 
 /// The brush preview follows the same bank, patch and connected-bridge
 /// rules as a purchase. Only the final click publishes and checks funds.
-pub fn quote(s: *Simulation, action: Action, dragged: bool) !Invoice {
-    if (dragged) if (@import("edit_line.zig").fromDrag(action)) |req| return stroke(s, req, false);
+pub fn quote(s: *Simulation, action: Action, route: ?Line) !Invoice {
+    if (route) |req| return stroke(s, req, false);
     return batch(s, &.{action}, false);
 }
 

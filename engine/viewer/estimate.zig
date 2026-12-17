@@ -18,7 +18,7 @@ const Key = struct {
     period: u64,
     action: edit.Action,
     extra: Extra,
-    dragged: bool,
+    route: ?edit.Line,
     mode: ?builds.Mode = null,
     id: u32 = 0,
     lot: u16 = 0,
@@ -46,7 +46,7 @@ pub const Cache = struct {
     last: Estimate = .{},
 
     pub fn query(self: *Cache, s: *Sim, sel: Selection, tools: ?*const builds.Tools, p: ?builds.Preview) Estimate {
-        var k = Key{ .version = s.input.graph_version, .period = s.time.tick / 15, .action = sel.action(), .extra = sel.brush.extra, .dragged = sel.drag != null };
+        var k = Key{ .version = s.input.graph_version, .period = s.time.tick / 15, .action = sel.action(), .extra = sel.brush.extra, .route = sel.route };
         if (p) |b| {
             k.mode = b.mode;
             k.id = b.id;
@@ -96,7 +96,7 @@ fn estimate(s: *Sim, k: Key) !Estimate {
         },
         else => {},
     }
-    const invoice = try edit.quote(s, a, k.dragged);
+    const invoice = try edit.quote(s, a, k.route);
     return .{ .cost = invoice.construction + invoice.repairs, .repairs = invoice.repairs };
 }
 
