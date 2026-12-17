@@ -26,6 +26,17 @@ pub fn build(b: *std.Build) void {
     });
     const exe = b.addExecutable(.{ .name = "park", .root_module = root });
     b.installArtifact(exe);
+    // Keep migration out of the default game install.
+    const importer = b.addExecutable(.{
+        .name = "import-park",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("src/import_park.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{ .{ .name = "content", .module = content }, .{ .name = "park", .module = park } },
+        }),
+    });
+    b.step("importer", "Build the offline save converter").dependOn(&b.addInstallArtifact(importer, .{}).step);
     const run = b.addRunArtifact(exe);
     run.addPassthruArgs();
     b.step("run", "Run a captured park").dependOn(&run.step);

@@ -29,9 +29,11 @@ ASSETS = {
     "speech": {"ogg", "json"}, "staff": {"json"},
     "standalone": {"glb", "png", "svg", "md", "json"},
 }
-CODE = ("src", "data", "tests", "tools/standalone", "tools/desktop", "tools/sound")
-PREFIXES = (*CODE, "build.zig", "build.zig.zon", "tools/*.sh",
-            *(f"assets/{name}" for name in ASSETS))
+CODE = ("src", "data", "tests", "tools/standalone", "tools/desktop")
+EXTRA = ("build.zig", "build.zig.zon", "tools/sound/park_vorbis.c", "tools/sound/prepare.py",
+         "tools/standalone.sh", "tools/models.sh", "tools/run.sh", "tools/view.sh", "tools/import_park.py",
+         "tools/standalone-starts.sh", "tools/web.sh", "tools/desktop.sh")
+PREFIXES = (*CODE, *EXTRA, *(f"assets/{name}" for name in ASSETS))
 SOURCE_EXT = frozenset("""zig sh py h html mjs md vert frag glsl svg json csv txt land""".split())
 CHANNELS = ("linux", "windows", "macos", "web")
 
@@ -45,9 +47,8 @@ def source_file(name):
     suffix = path.suffix[1:]
     if name.startswith("assets/"):
         return any(name.startswith(f"assets/{key}/") and suffix in exts for key, exts in ASSETS.items())
-    return name.startswith(tuple(d + "/" for d in CODE)) and suffix in SOURCE_EXT or name in (
-        "build.zig", "build.zig.zon", "tools/sound/park_vorbis.c") or name in (
-        "tools/standalone.sh", "tools/models.sh", "tools/run.sh", "tools/view.sh", "tools/standalone-starts.sh", "tools/web.sh", "tools/desktop.sh")
+    return name in EXTRA or (suffix in SOURCE_EXT and
+                             any(name.startswith(folder + "/") for folder in CODE))
 
 
 def digest(path):

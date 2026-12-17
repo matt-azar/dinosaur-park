@@ -42,7 +42,7 @@ The simulator and hosts import `park` from [src/kernels/standalone.zig](../src/k
 
 See the [shared integration ledger](handoffs/geonomos.md) for ownership, tested revisions, compatibility evidence and the next check per subsystem. Both game hosts still use the local native modules. The comparison tools run separately.
 
-The engine will become its own open-source project, Geonomos (Matt, 2026-12-16 21:25 UTC: https://github.com/matt-azar/Geonomos). Keep the general engine core (world and time, rendering, jobs, saves, assets, the UI framework, and the low-level kernels it needs) apart from Dinosaur Park's game rules and content, and the core never depends on game code: the game builds on the core, never the reverse. Third-party code and assets in `engine/` (and anything the core uses) carry licenses compatible with open source, recorded where the engine lists its credits. Nothing moves to the new repository until Matt says so (rule 5). See item-100 in the [Backlog](handoffs/assignments.md).
+The engine will become its own open-source project, Geonomos (Matt, 2026-12-16 21:25 UTC: https://github.com/matt-azar/Geonomos). Keep the general engine core (world and time, rendering, jobs, saves, assets, the UI framework, and the low-level kernels it needs) apart from Dinosaur Park's game rules and content, and the core never depends on game code: the game builds on the core, never the reverse. Third-party code and assets in `src/` (and anything the core uses) carry licenses compatible with open source, recorded where the engine lists its credits. Nothing moves to the new repository until Matt says so (rule 5). See item-100 in the [Backlog](handoffs/assignments.md).
 
 ## Choosing which behavior to keep
 

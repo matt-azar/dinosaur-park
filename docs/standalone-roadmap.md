@@ -139,7 +139,7 @@ This work spans several backlog items. Give the content pipeline its own deliver
 ### Keep Geonomos independent of the release schedule
 
 - **Dinosaur Park** owns the world rules, prices, species, progression, content, screens, save schema, migrations and platform delivery. **Geonomos** can provide reusable primitives behind a one-way import boundary. It must build and test without game data or private assets.
-- Keep the [integration ledger](handoffs/geonomos.md) authoritative. The tested RNG revision is a candidate. Keep current production dependencies and shared code intact. Flag any proposed change to `native/src/rng.zig`, Zig 0.17.1 or native imports before integration.
+- Keep the [integration ledger](handoffs/geonomos.md) authoritative. The tested RNG revision is a candidate. Keep current production dependencies and shared code intact. Flag any proposed change to `src/kernels/rng.zig`, Zig 0.17.1 or native imports before integration.
 - Evaluate one module at a time. After RNG, compare storage ownership and job ordering, then spatial queries and navigation on edited maps, then terrain and rendering. Evaluate generic time, save containers, UI and audio separately as their interfaces stabilize. Audit licenses before moving anything into a distributable core.
 - For each candidate, pin both revisions, build without a fallback, compare a real standalone park across a save and worker change, check viewer agreement, measure cost and name the rollback revision. Recheck the old host only if shared production changes affect it. Record approval separately before any production switch or shared-code removal.
 

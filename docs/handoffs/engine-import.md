@@ -20,12 +20,10 @@ This is an offline utility. The engine, runtime dependency graph and normal save
 
 ```sh
 work=$(mktemp -d)
-zig build-exe -O ReleaseSafe -fno-llvm -j3 --dep park --dep content \
-    -Mroot=src/import_park.zig -Mpark=src/kernels/standalone.zig -Mcontent=data/root.zig \
-    -femit-bin="$work/import-park"
-python3 tools/import_park.py --helper "$work/import-park" assets/parks/showcase.json "$work/demo.save"
+zig build importer --prefix "$work"
+python3 tools/import_park.py --helper "$work/bin/import-park" assets/parks/showcase.json "$work/demo.save"
 mkdir "$work/profile"
-python3 tools/import_park.py --helper "$work/import-park" assets/parks/showcase.json "$work/profile" --slot "Converted showcase"
+python3 tools/import_park.py --helper "$work/bin/import-park" assets/parks/showcase.json "$work/profile" --slot "Converted showcase"
 ```
 
 Use the Python entry point for JSON. The helper reads a private intermediate document. A raw output uses a new filename and needs a filesystem supporting hard links. Slot mode uses the normal native slot writer and a fresh park identity. The title screen's Load park reads that profile through PARK_PROFILE. Original JSON files remain untouched. Zig recognizes DPSAVE01, DPSAVE02 and DPSAVE03 envelopes, subject to section and catalog validation.
