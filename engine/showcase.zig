@@ -125,8 +125,11 @@ fn check(s: *Simulation) !void {
         return error.ShowcaseStoryStarted;
     if (s.research.?.r.digs[0] == null or s.visits.market.mascot == null)
         return error.IncompleteShowcase;
-    if (s.network.lines.len != 1 or s.network.lines[0].stops.len != 5)
+    if (s.network.lines.len != 1 or s.network.lines[0].stops.len != 5 or
+        s.ops.stats.stops < 5 or s.ops.stats.boardings == 0)
         return error.BadShowcaseRoute;
+    if (s.ops.stations.items.len != 1 or s.ops.stations.items[0].route.len < 6)
+        return error.BadShowcaseTour;
     const pop = &s.population.?;
     for (pop.herd.kernel.d_live, 0..) |live, i| {
         if (live != 0 and !@import("construction.zig").exhibited(s, i)) return error.ShowcaseEscape;

@@ -86,6 +86,16 @@ pub fn halfWidth(kind: Role) f64 {
     return Profile.of(kind).width * 0.5;
 }
 
+pub fn fullBody(kind: Role) park.map.Shape {
+    var shape = body(kind);
+    shape.half = halfWidth(kind) + 0.15;
+    return shape;
+}
+
+pub fn bodyLength(kind: Role) f64 {
+    return Profile.of(kind).length;
+}
+
 fn cellAt(m: *const Map, id: i32) ?Cell {
     if (id < 0 or id >= m.n * m.n) return null;
     return .{ .x = @mod(id, m.n), .z = @divTrunc(id, m.n) };
@@ -174,7 +184,19 @@ fn center(m: *const Map, id: i32, kind: Role) ?Vec {
     const c = cellAt(m, id) orelse return null;
     if (!drivable(m, c, kind)) return null;
     if (kind == .tour) {
-        const p = trackPoint(m, id) orelse return null;
+        var p = trackPoint(m, id) orelse return null;
+        // At a platform the double track can narrow to a single lane.
+        // Hold that line until the rear bumper clears the building before
+        // returning to the center of the two-cell track.
+        const at = m.cellCenter(c.x, c.z);
+        if (p.x != at.x or p.z != at.z) {
+            const reach: i64 = @intFromFloat(@ceil(body(.tour).back / m.cellSize()) + 1);
+            var k = -reach;
+            while (k <= reach) : (k += 1) {
+                if (m.isTrack(c.x, c.z + k) and m.isBuilt(c.x + 1, c.z + k)) p.x = at.x;
+                if (m.isTrack(c.x + k, c.z) and m.isBuilt(c.x + k, c.z + 1)) p.z = at.z;
+            }
+        }
         return .{ .x = p.x, .z = p.z };
     }
     const w = m.cellSize();
@@ -320,7 +342,11 @@ pub const Motor = struct {
     // heaviest vehicle. Reduce the target speed before entering a bend.
     fn limit(self: *const Motor, m: *const Map, e: *const Entity, cells: []const i32, p: Profile, kind: Role, time: f64) ?f64 {
         const c = m.cellOf(e.x, e.z);
-        var speed = p.top;
+        // A cart can enter a one-cell passage between buildings. Slow
+        // before the first chord and hold through the bend so its nose
+        // turns with the route at the three-radian/second steering limit.
+        const cart_turn = 1.7;
+        var speed = if (cart(kind) and self.stage != 0) @min(p.top, cart_turn) else p.top;
         if (kind != .tour and !m.isRoad(c.x, c.z)) speed *= if (cart(kind)) @as(f64, 0.65) else 0.6;
         var prev = Vec.here(e);
         var d: f64 = 0;
@@ -332,7 +358,11 @@ pub const Motor = struct {
             const length = diff.len();
             if (length > tiny) {
                 const incoming = diff.scale(1 / length);
-                if (i > self.index and dir.dot(incoming) < 0.85) speed = @min(speed, @sqrt(2.5 * 2.5 + 2 * p.brake * d));
+                if (i > self.index and dir.dot(incoming) < 0.85) {
+                    const corner: f64 = if (cart(kind)) cart_turn else 2.5;
+                    const room = if (cart(kind)) @max(0, d - 0.45 * m.cellSize()) else d;
+                    speed = @min(speed, @sqrt(corner * corner + 2 * p.brake * room));
+                }
                 dir = incoming;
                 d += length;
             }
@@ -367,12 +397,14 @@ pub const Motor = struct {
         return outcome;
     }
 
-    /// Allow the bumper to touch the building at a service door. A fence
-    /// anywhere in the final approach still blocks the journey.
+    /// A bus bumper can reach the garage from three route samples away.
+    /// A returning jeep may stop within a metre of its station, like
+    /// Vehicle._tour. A fence on the approach still blocks the journey.
     fn curb(self: *Motor, m: *const Map, e: *Entity, cells: []const i32, kind: Role, shape: park.map.Shape) bool {
-        if (kind == .tour or self.index + 2 < cells.len) return false;
+        if (self.index + @as(u32, if (kind == .bus) 3 else 2) < cells.len) return false;
         const goal = center(m, cells[cells.len - 1], kind) orelse return false;
-        if (goal.delta(Vec.here(e)).len() > shape.front + 0.1) return false;
+        const reach = if (kind == .tour) 1.0 else shape.front + 0.1;
+        if (goal.delta(Vec.here(e)).len() > reach) return false;
         const mode: u64 = if (kind == .bus) park.map.BODY_ALL else park.map.BODY_GATES;
         if (m.bodySweep(e.x, e.z, self.yaw, goal.x, goal.z, self.yaw, &.{shape}, mode) < 1) return false;
         var prev = m.cellOf(e.x, e.z);

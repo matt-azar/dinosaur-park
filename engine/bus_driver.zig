@@ -1,6 +1,8 @@
 //! Depot service, from pulling out through each dwell and the return for
 //! relief. The route builder verifies road connectivity and uses both lanes.
+const std = @import("std");
 const park = @import("park");
+const motion = @import("vehicle_motion.zig");
 const Simulation = @import("simulation.zig").Simulation;
 const records = @import("operation_records.zig");
 const map = @import("bus_map.zig");
@@ -12,17 +14,85 @@ const walk = @import("staff_walk.zig");
 const HZ = @import("clock.zig").HZ;
 const Actor = records.Actor;
 
+// Drive.park_on_line: a depot may front a curb rather than a full
+// lane. Place a bus leaving storage on the first clear straight near it.
+// Never reposition an in-service bus, a boarded bus or a returning driver.
+fn pullOut(s: *Simulation, a: *Actor, route: []const i32) ?i32 {
+    const d = &a.duty;
+    const e = s.population.?.registry.get(d.person).?;
+    if (route.len < 2 or e.visible or d.phase != .idle or d.seats != 0) return null;
+    const m = &park.world.get().map;
+    const shape = motion.fullBody(.bus);
+    const mode = park.map.BODY_WALLS | park.map.BODY_ALL;
+    if (m.bodyFence(e.x, e.z, d.motor.yaw, &.{shape}, mode) <= 0.01) return null;
+    const length = motion.bodyLength(.bus);
+    for (route[0 .. route.len - 1], route[1..]) |start, next| {
+        const x = @mod(start, m.n);
+        const z = @divTrunc(start, m.n);
+        const dx = @mod(next, m.n) - x;
+        const dz = @divTrunc(next, m.n) - z;
+        const p = m.cellCenter(x, z);
+        const gap_x = p.x - e.x;
+        const gap_z = p.z - e.z;
+        if (gap_x * gap_x + gap_z * gap_z > 6.25 * length * length) break;
+        const yaw = std.math.atan2(@as(f64, @floatFromInt(dx)), @as(f64, @floatFromInt(dz)));
+        for ([_]i32{ 0, 1, -1 }) |side| {
+            const cx = x - dz * side;
+            const cz = z + dx * side;
+            if (!m.inBounds(cx, cz) or !m.inBounds(cx + dx, cz + dz) or
+                !m.isRoad(cx, cz) or !m.isRoad(cx + dx, cz + dz)) continue;
+            const at = m.cellCenter(cx, cz);
+            if (m.bodyFence(at.x, at.z, yaw, &.{shape}, mode) > 0) continue;
+            if (m.bodySweep(e.x, e.z, yaw, at.x, at.z, yaw, &.{shape}, park.map.BODY_ALL) < 1) continue;
+            if (m.bodySweep(at.x, at.z, yaw, at.x + length * @sin(yaw), at.z + length * @cos(yaw), yaw, &.{shape}, mode) < 1) continue;
+            return @intCast(m.index(cx, cz));
+        }
+    }
+    return null;
+}
+
+// Keep a full bus width off the platform on multi-lane roads. The
+// public stop still names the curb. Only the driver's centerline moves.
+fn laneAt(road: i32) i32 {
+    const m = &park.world.get().map;
+    const x = @mod(road, m.n);
+    const z = @divTrunc(road, m.n);
+    const shape = motion.fullBody(.bus);
+    for ([_]i32{ 1, -1, 0, 0 }, [_]i32{ 0, 0, 1, -1 }) |dx, dz| {
+        if (!m.isBuilt(x - dx, z - dz) or !m.isRoad(x + dx, z + dz) or !m.isRoad(x + 2 * dx, z + 2 * dz) or m.fenced(x, z, x + dx, z + dz)) continue;
+        const at = m.cellCenter(x + dx, z + dz);
+        const yaw: f64 = if (dx != 0) 0 else std.math.pi / 2.0;
+        if (m.bodyFits(at.x, at.z, yaw, &.{shape}, park.map.BODY_ALL | park.map.BODY_WALLS)) return @intCast(m.index(x + dx, z + dz));
+    }
+    return road;
+}
+
 fn leg(s: *Simulation, a: *Actor, id: u32) !bool {
     const d = &a.duty;
     const e = s.population.?.registry.get(d.person).?;
-    const to = if (id == 0) d.base else (s.network.stop(id) orelse return false).road;
+    const curb = if (id == 0) d.base else (s.network.stop(id) orelse return false).road;
+    var to = if (id == 0) curb else laneAt(curb);
     const start = walk.cell(&park.world.get().map, e);
-    const path = try s.network.route(s.allocator, start, to);
+    var path = try s.network.route(s.allocator, start, to);
     defer s.allocator.free(path);
+    if (path.len == 0 and to != curb) {
+        to = curb;
+        path = try s.network.route(s.allocator, start, to);
+    }
+    const lane = pullOut(s, a, path);
+    if (lane) |cell| {
+        var candidate = e.*;
+        walk.place(&candidate, walk.center(&park.world.get().map, cell));
+        if (!motion.clearanceAt(&s.population.?.registry, d.person, &candidate)) return true;
+        const aligned = try s.network.route(s.allocator, cell, to);
+        s.allocator.free(path);
+        path = aligned;
+    }
     if (path.len == 0) return false;
     try service.close(s, d);
     a.stop();
     try a.path.set(s.allocator, path[1..]);
+    if (lane) |cell| walk.place(e, walk.center(&park.world.get().map, cell));
     d.next_stop = id;
     d.phase = if (id == 0) .returning else .driving;
     d.version = s.input.graph_version;
@@ -57,7 +127,9 @@ fn intact(s: *Simulation, a: *const Actor) bool {
     const d = &a.duty;
     const goal = if (d.next_stop == 0) d.base else (s.network.stop(d.next_stop) orelse return false).road;
     const path = a.path.cells.items;
-    if (path.len == 0 or path[path.len - 1] != goal) return false;
+    if (path.len == 0) return false;
+    const last_cell = path[path.len - 1];
+    if (last_cell != goal and (d.next_stop == 0 or last_cell != laneAt(goal))) return false;
     var last: i32 = -1;
     for (path[d.motor.index -| 1..]) |cell| {
         const cx = @mod(cell, m.n);
