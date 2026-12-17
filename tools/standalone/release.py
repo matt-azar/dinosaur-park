@@ -30,7 +30,8 @@ ASSETS = {
     "standalone": {"glb", "png", "svg", "md", "json"},
 }
 CODE = ("src", "data", "tests", "tools/standalone", "tools/desktop")
-EXTRA = ("build.zig", "build.zig.zon", "tools/sound/park_vorbis.c", "tools/sound/prepare.py",
+EXTRA = ("build.zig", "build.zig.zon", "assets/boot.png", "tools/standalone/art/menu.c",
+         "tools/sound/park_vorbis.c", "tools/sound/prepare.py",
          "tools/standalone.sh", "tools/models.sh", "tools/run.sh", "tools/view.sh", "tools/import_park.py",
          "tools/standalone-starts.sh", "tools/web.sh", "tools/desktop.sh")
 PREFIXES = (*CODE, *EXTRA, *(f"assets/{name}" for name in ASSETS))
@@ -44,11 +45,12 @@ def source_file(name):
         raise ValueError(f"Unexpected source path {name}")
     if name in GENERATED or name == "data/scenarios/bake_summit.py":
         return False
+    if name in EXTRA:
+        return True
     suffix = path.suffix[1:]
     if name.startswith("assets/"):
         return any(name.startswith(f"assets/{key}/") and suffix in exts for key, exts in ASSETS.items())
-    return name in EXTRA or (suffix in SOURCE_EXT and
-                             any(name.startswith(folder + "/") for folder in CODE))
+    return suffix in SOURCE_EXT and any(name.startswith(folder + "/") for folder in CODE)
 
 
 def digest(path):
