@@ -191,11 +191,14 @@ test "an older quick save cannot silently adopt a newer manual save" {
     var quick = slots.Info{ .park = 10, .id = 12, .current = 11, .kind = .quick, .saved_at = 400 };
     visit.resumePark(store, quick, &.{parent});
     try t.expect(visit.park != parent.park and visit.current == 0);
+    quick.nanos = 1;
+    visit.resumePark(store, quick, &.{parent});
+    try t.expect(visit.park != parent.park and visit.current == 0);
     quick.nanos = 2;
     visit.resumePark(store, quick, &.{parent});
     try t.expectEqual(parent.park, visit.park);
     try t.expectEqual(parent.id, visit.current);
-    try t.expectEqual(parent.digest, visit.current_digest);
+    try t.expect(visit.known.matches(parent));
     quick.backup = true;
     visit.resumePark(store, quick, &.{parent});
     try t.expect(visit.park != parent.park and visit.current == 0);

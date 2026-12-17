@@ -175,6 +175,27 @@ fn validate(data: Text) !format.Capture {
     return input;
 }
 
+// Only a load or a successful save advances a visit's view. Browsing a
+// refreshed list must never authorize replacing someone else's progress.
+pub const Generations = struct {
+    seen: [std.enums.values(Kind).len]?[32]u8 = @splat(null),
+
+    pub fn from(row: Info) Generations {
+        var result = Generations{};
+        result.remember(row);
+        return result;
+    }
+
+    pub fn remember(self: *Generations, row: Info) void {
+        self.seen[@backingInt(row.kind)] = row.digest;
+    }
+
+    pub fn matches(self: *const Generations, row: Info) bool {
+        const known = self.seen[@backingInt(row.kind)] orelse return false;
+        return std.mem.eql(u8, &known, &row.digest);
+    }
+};
+
 pub const Store = struct {
     alloc: std.mem.Allocator,
     io: Io,
@@ -298,13 +319,13 @@ pub const Store = struct {
         return self.write(park, current, kind, overwrite, null, name, summary, data);
     }
 
-    /// A one-click save follows the manual generation the player actually
-    /// opened. Compare under the same writer lock as the two renames.
-    pub fn saveVisit(self: Store, park: Id, current: Id, digest: [32]u8, kind: Kind, summary: Summary, data: Text) !Info {
-        return self.write(park, current, kind, null, digest, if (kind == .manual) "My park" else "", summary, data);
+    /// Compare the selected manual and the destination under the same
+    /// writer lock as the two renames, even for parks with no manual save.
+    pub fn saveVisit(self: Store, park: Id, current: Id, known: *const Generations, kind: Kind, summary: Summary, data: Text) !Info {
+        return self.write(park, current, kind, null, known, if (kind == .manual) "My park" else "", summary, data);
     }
 
-    fn write(self: Store, park: Id, current: Id, kind: Kind, overwrite: ?Info, expected: ?[32]u8, name: Text, summary: Summary, data: Text) !Info {
+    fn write(self: Store, park: Id, current: Id, kind: Kind, overwrite: ?Info, expected: ?*const Generations, name: Text, summary: Summary, data: Text) !Info {
         if (park == 0) return error.InvalidPark;
         const input = try validate(data);
         const writer = try self.lock();
@@ -326,8 +347,8 @@ pub const Store = struct {
         for (rows) |*row| {
             if (row.park != park) continue;
             if (row.kind == .manual and row.id == current and !row.damaged) {
-                if (expected) |digest| {
-                    if (!std.mem.eql(u8, &digest, &row.digest)) continue;
+                if (expected) |known| {
+                    if (!known.matches(row.*)) continue;
                     if (kind == .manual) replace = row.*;
                 }
                 manual = current;
@@ -339,10 +360,15 @@ pub const Store = struct {
                 if (replace == null or Info.newest({}, row.*, replace.?)) replace = row.*;
             }
         }
-        // Another visit advanced the manual slot, or it was lost. Give
-        // this visit its own automatic slots as well as its own manual save.
-        const separate = expected != null and current != 0 and manual == 0;
-        if (separate) replace = null;
+        const separate = if (expected) |known|
+            (current != 0 and manual == 0) or (replace != null and !known.matches(replace.?))
+        else
+            false;
+        if (separate) {
+            replace = null;
+            manual = 0;
+            parent = "";
+        }
         // A header alone cannot tell us that a checkpoint survived. Only
         // rotate verified bytes, and leave damaged originals in place.
         const previous = if (replace) |old| self.read(old) catch |err| switch (err) {
@@ -601,12 +627,12 @@ test "saving from a stale visit preserves the other visit and its automatic save
     const store = Store{ .alloc = t.allocator, .io = t.io, .dir = tmp.dir };
     const summary = Summary{ .cells = 128, .guests = 0, .animals = 0 };
     const first = try store.put(store.newId(), 0, .manual, null, "Brook Falls", summary, &fixture(1));
-    const next = try store.saveVisit(first.park, first.id, first.digest, .manual, summary, &fixture(9));
+    const next = try store.saveVisit(first.park, first.id, &Generations.from(first), .manual, summary, &fixture(9));
     try t.expectEqual(first.id, next.id);
     try t.expectEqualStrings(first.name(), next.name());
-    const quick = try store.saveVisit(next.park, next.id, next.digest, .quick, summary, &fixture(10));
+    const quick = try store.saveVisit(next.park, next.id, &Generations.from(next), .quick, summary, &fixture(10));
     for ([_]Kind{ .manual, .quick, .auto, .exit }) |kind| {
-        const other = try store.saveVisit(first.park, first.id, first.digest, kind, summary, &fixture(4));
+        const other = try store.saveVisit(first.park, first.id, &Generations.from(first), kind, summary, &fixture(4));
         try t.expect(other.park != first.park and other.id != first.id and other.id != quick.id);
         try t.expectEqual(if (kind == .manual) other.id else 0, other.current);
         const saved = try store.read(other);
@@ -641,7 +667,7 @@ test "upgrading a profile keeps the previous generation readable by the older bu
     const bytes = try store.read(old);
     defer t.allocator.free(bytes);
     try t.expectEqualSlices(u8, &fixture(1), bytes);
-    const upgraded = try store.saveVisit(old.park, old.id, old.digest, .manual, summary, &fixture(2));
+    const upgraded = try store.saveVisit(old.park, old.id, &Generations.from(old), .manual, summary, &fixture(2));
     try t.expectEqual(old.id, upgraded.id);
     try t.expect(!(try store.head(old.id)).original_format);
     const backup = (try store.prior(old.id)).?;
@@ -656,4 +682,23 @@ test "upgrading a profile keeps the previous generation readable by the older bu
         try t.expectEqual(magic.len, try file.readPositionalAll(t.io, &magic, 0));
         try t.expectEqualStrings(if (previous) "DPSLOT01" else "DPSLOT02", &magic);
     }
+}
+
+test "two visits without a manual save cannot rotate away each other's autosaves" {
+    const t = std.testing;
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    const store = Store{ .alloc = t.allocator, .io = t.io, .dir = tmp.dir };
+    const summary = Summary{ .cells = 128, .guests = 0, .animals = 0 };
+    const id = store.newId();
+    const first = try store.saveVisit(id, 0, &.{}, .auto, summary, &fixture(1));
+    const old = Generations.from(first);
+    const a = try store.saveVisit(id, 0, &old, .auto, summary, &fixture(10));
+    const b = try store.saveVisit(id, 0, &old, .auto, summary, &fixture(3));
+    try t.expect(a.id == first.id and b.park != id and b.id != a.id);
+    const again = try store.saveVisit(b.park, 0, &Generations.from(b), .auto, summary, &fixture(4));
+    try t.expectEqual(b.id, again.id);
+    const saved = try store.read(a);
+    defer t.allocator.free(saved);
+    try t.expectEqualSlices(u8, &fixture(10), saved);
 }

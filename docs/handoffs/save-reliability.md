@@ -6,7 +6,9 @@ Status: open
 - Compared Godot 0.3.1 SaveSystem's manual slot, autosave, temporary write and backup path. Kept one-click saving and the independent park and slot identities. A visit remembers which manual checkpoint it opened. Saving after another visit replaces that checkpoint now branches automatically, including for quick, automatic and exit saves.
 - Loading a quick, daily or exit save older than its changed manual parent no longer targets the later manual generation. Backups still open independently.
 
-- `e0e183a7` preserves visits and covers interrupted writes. The follow-up adds DPSLOT02 so the older slot reader skips newer progress. DPSLOT01 remains readable and the first backup retains its original header.
+- `e0e183a7` preserves visits and covers interrupted writes. `521456d9` adds DPSLOT02 so the older slot reader skips newer progress. DPSLOT01 remains readable and the first backup retains its original header.
+
+- Review found that an unchanged manual file could still allow two visits to rotate each other’s automatic saves. Track the most recent loaded or written generation for each kind. Treat tied timestamps with differing content as separate visits. The backup list now uses singular nouns for a single animal or guest.
 
 ## Measured
 
@@ -23,6 +25,8 @@ Status: open
 ## Tests
 
 - Focused Zig checks in `src/saves/slot_test.zig` and `src/saves/slots.zig` passed for both paid digs, older quick saves and two stale visits.
+
+- `zig build test --summary all` passed 519 main checks at `521456d9`, with 35 others cached. The focused slot tests including the follow-up passed for competing autosaves without a manual parent, repeated writes on the separate branch, and tied timestamps.
 
 ## Left
 

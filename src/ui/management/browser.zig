@@ -28,7 +28,7 @@ pub const Browser = struct {
     backups: bool = false,
     unsupported: bool = false,
     current: slots.Id = 0,
-    current_digest: [32]u8 = @splat(0),
+    known: slots.Generations = .{},
     title: [slots.name_limit]u8 = undefined,
     title_len: usize = 0,
 
@@ -39,7 +39,7 @@ pub const Browser = struct {
 
     pub fn select(self: *Browser, row: ?*const slots.Info) void {
         self.current = if (row) |r| r.id else 0;
-        self.current_digest = if (row) |r| r.digest else @splat(0);
+        self.known.seen[@backingInt(slots.Kind.manual)] = if (row) |r| r.digest else null;
         self.title_len = if (row) |r| r.name().len else 0;
         if (row) |r| @memcpy(self.title[0..self.title_len], r.name());
     }
@@ -49,12 +49,20 @@ pub const Browser = struct {
     pub fn resumePark(self: *Browser, store: slots.Store, row: slots.Info, rows: []const slots.Info) void {
         self.select(null);
         self.park = if (row.backup) store.newId() else row.park;
-        if (row.backup or row.current == 0) return;
+        self.known = .{};
+        if (row.backup) return;
+        // Rows are newest first. Only observe saves already present at load.
+        for (rows) |candidate| {
+            if (candidate.park == row.park and candidate.kind != .manual and !candidate.backup and !candidate.damaged and
+                self.known.seen[@backingInt(candidate.kind)] == null) self.known.remember(candidate);
+        }
+        if (row.current == 0) return;
         for (rows) |*parent| {
             if (!parent.backup and !parent.damaged and parent.kind == .manual and parent.id == row.current and parent.park == row.park) {
                 // A quick, automatic or exit save can predate the latest
                 // manual save. Loading it must not retarget Save to that file.
-                if (parent.newerThan(row) and !std.mem.eql(u8, &parent.digest, &row.digest)) {
+                if (!row.newerThan(parent.*) and !std.mem.eql(u8, &parent.digest, &row.digest)) {
+                    self.known = .{};
                     self.park = store.newId();
                     return;
                 }
@@ -139,7 +147,11 @@ fn entry(c: hud.Canvas, b: *const Browser, row: *const slots.Info, i: usize, x: 
         try c.text(x + 8, y + 33, "Damaged save", 9, madder);
     } else {
         var stamp: [48]u8 = undefined;
-        const summary = try std.fmt.bufPrint(&buf, "{d} dinosaurs, {d} guests, {d} cells  -  {s}", .{ row.animals, row.guests, row.cells, try timestamp(&stamp, row.saved_at) });
+        const summary = try std.fmt.bufPrint(&buf, "{d} {s}, {d} {s}, {d} cells  -  {s}", .{
+            row.animals, if (row.animals == 1) "dinosaur" else "dinosaurs",
+            row.guests,  if (row.guests == 1) "guest" else "guests",
+            row.cells,   try timestamp(&stamp, row.saved_at),
+        });
         try c.text(x + 8, y + 33, summary, @min(9, room / c.bodyWidth(summary, 1)), frame.dim);
     }
 }

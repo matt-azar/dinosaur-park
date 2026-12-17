@@ -15,7 +15,7 @@ fn getStore(scene: anytype) !slots.Store {
 pub fn close(scene: anytype) void {
     const b = &scene.ui.browser;
     scene.mesh.allocator.free(b.rows);
-    b.* = .{ .park = b.park, .current = b.current, .current_digest = b.current_digest, .title = b.title, .title_len = b.title_len };
+    b.* = .{ .park = b.park, .current = b.current, .known = b.known, .title = b.title, .title_len = b.title_len };
     scene.ui.used = 0;
 }
 
@@ -43,9 +43,11 @@ pub fn save(scene: anytype, kind: slots.Kind, replace: ?slots.Info, name: []cons
     const row = if (replace != null or name.len != 0)
         try store.put(b.park, b.current, kind, replace, name, scene.session.summary(), bytes)
     else
-        try store.saveVisit(b.park, b.current, b.current_digest, kind, scene.session.summary(), bytes);
+        try store.saveVisit(b.park, b.current, &b.known, kind, scene.session.summary(), bytes);
     const separate = row.park != b.park;
+    if (separate) b.known = .{};
     b.park = row.park;
+    b.known.remember(row);
     if (kind == .manual) b.select(&row) else if (row.current == 0) b.select(null);
     if (b.mode != .closed) close(scene);
     scene.ui.message(if (separate) "The original save changed. Saved as a separate park." else switch (kind) {
@@ -269,6 +271,7 @@ pub fn sandboxCopy(scene: anytype) !void {
     const row = try store.put(store.newId(), 0, .manual, null, "Sandbox copy", summary, bytes);
     studies.deinit();
     b.park = row.park;
+    b.known = .{};
     b.select(&row);
     scene.ui.panel = .none;
     scene.ui.scroll = 0;

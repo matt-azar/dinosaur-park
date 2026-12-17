@@ -283,7 +283,7 @@ On generated islands the trading day changes the sunlight from cool twilight thr
 
 ### Save and return
 
-Open **Menu → Game**. **Save** updates the active manual slot or creates one on first use. **Save as** lets you type a name or replace another manual save for this park. Duplicate names get numbers. **Load** lists your parks newest first. Loading, replacing and deleting a row require a second click. A quick save, automatic end-of-day save and optional save on exit each have a separate slot per park. Loading one normally remembers its manual slot. If it predates a changed manual save, it opens as a separate park. If a second visit replaces your manual save while you play, your next one-click save also starts a separate park and preserves both visits.
+Open **Menu → Game**. **Save** updates the active manual slot or creates one on first use. **Save as** lets you type a name or replace another manual save for this park. Duplicate names get numbers. **Load** lists your parks newest first. Loading, replacing and deleting a row require a second click. A quick save, automatic end-of-day save and optional save on exit each have a separate slot per park. Loading one normally remembers its manual slot. If it predates a changed manual save, it opens as a separate park. If another visit changes your manual save or the quick, daily or exit slot you are about to use, the game saves your progress as a separate park. Both visits stay available.
 
 ```bash
 tools/view.sh island.save --save-on-exit
