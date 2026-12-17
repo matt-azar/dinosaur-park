@@ -20,6 +20,7 @@
     {"tool":"fence","x":49,"z":52,"axis":"x","length":30},
     {"tool":"fence","x":49,"z":30,"axis":"z","length":22},
     {"tool":"fence","x":79,"z":30,"axis":"z","length":22},
+    {"tool":"clear","x":43,"z":39},
     {"tool":"tree","x":50,"z":31,"width":3,"depth":3},
     {"tool":"tree","x":56,"z":31,"width":3,"depth":2},
     {"tool":"tree","x":65,"z":31,"width":2,"depth":2},

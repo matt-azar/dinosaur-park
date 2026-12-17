@@ -13,7 +13,6 @@ const forest = @import("generation/forest.zig");
 // scripts/world/bollards.gd, rocks.gd, gates.gd and ParkMap.FENCE_TYPES.
 // The high fence costs three ordinary sections, a gate spans two leaves.
 const bollard = 150;
-const rock_step = 20;
 const gate_rate = [_]u64{ 400, 1200 };
 const high_ratio = 3;
 
@@ -138,10 +137,8 @@ pub fn invoice(before: *const Grid, after: *const Grid, changes: []const decor.C
         if (deck != map.BRIDGE_ROAD and before.road[i] == 0 and after.road[i] != 0) total += settings.cost_road;
         if (deck != map.BRIDGE_TRACK and before.track[i] == 0 and after.track[i] != 0) total += settings.cost_track;
         if (before.bollard[i] == 0 and after.bollard[i] != 0) total += bollard;
-        // Flooding, bridges and paving clear earlier plant or rock actions
-        // even if the publisher has yet to prune obstructed scenery.
-        if (after.water[i] | after.path[i] | after.road[i] | after.track[i] | after.bridge[i] | after.built[i] != 0) continue;
-        if (before.tree[i] != after.tree[i]) {
+        if (decor.covered(after, i)) continue;
+        if (after.water[i] == 0 and before.tree[i] != after.tree[i]) {
             total += switch (after.tree[i]) {
                 0 => @as(u64, 0),
                 map.TREE => settings.cost_tree,
@@ -150,12 +147,12 @@ pub fn invoice(before: *const Grid, after: *const Grid, changes: []const decor.C
             };
         }
         if (change.op == .rock) {
-            if (change.size >= 8 or change.shape >= 5) return error.InvalidRock;
+            if (change.size >= decor.Rock.sizes or change.shape >= decor.Rock.names.len) return error.InvalidRock;
             if (rows.len != 0) {
                 if (old_rocks == null) old_rocks = try sameRocks(after, rows, changes);
                 if (old_rocks.?.isSet(i)) continue;
             }
-            total += rock_step * (@as(u64, change.size) + 1);
+            total += decor.Rock.cost(change.size);
         }
     }
     return .{ .construction = total, .patches = patches, .repairs = patches * settings.repair_cost };
@@ -280,8 +277,9 @@ test "only the final tree and rock survive overlapping placements, clearing and 
     defer g.deinit();
     old.tree[2 * side + 3] = map.TREE;
     try decor.apply(&g, &changes, .tree, 3, 2, 5, 1, 0, 0);
+    try decor.apply(&g, &changes, .clear, 4, 2, 4, 1, 0, 0);
     try decor.apply(&g, &changes, .giant_tree, 4, 2, 1, 1, 0, 0);
-    try decor.apply(&g, &changes, .clear, 5, 2, 1, 1, 0, 0);
+    g.water[2 * side + 6] = 1;
     try decor.apply(&g, &changes, .rock, 6, 2, 1, 1, 3, 7);
     try decor.apply(&g, &changes, .rock, 7, 2, 1, 1, 2, 1);
     try decor.apply(&g, &changes, .rock, 8, 2, 1, 1, 0, 2);

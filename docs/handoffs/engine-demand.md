@@ -109,3 +109,9 @@ Placement and Move now begin at the requested rotation, then turn clockwise to f
 Choose Viewing Dome, place the proposed entrance beside a path, then click an existing dome for a $2,500 additional entrance or place a new dome for $17,500 total. Every connected entrance must stay within 30 tiles when moving. Each building has its own 50% demolition refund. When a dome goes, an entrance can serve the nearest remaining dome in reach. A disconnected entrance waits for another dome. Visitors use the entrance they chose. The inspector lists all entrances and their access.
 
 A focused run of the open-park example started a dome and two entrances at tick 615 through the viewer tools. At the first entrance, a turn facing away from the path corrected from 2 to 0. Both deck journeys worked after reload. Removing the first entrance kept the second working. Removing the dome refunded $7,500 and left the second entrance disconnected after reload at tick 700. Building another dome reconnected that entrance. Its deck route survived a final reload at tick 800.
+
+## Bulldoze
+
+At brush size 1, right-click the lot marked in red to remove it. As in the shipping BuildTool an intact fence within 0.7 m takes priority. The refund and blocking reasons use the same rules as the inspector. Rectangles, including a drag that ends in the starting cell, leave buildings alone. The entrance must be moved. Damaged and breached sections remain available to the repair inspector.
+
+A focused viewer check built the standard play-test park, dragged over a Food Stand and removed two path tiles while the stand remained, then dragged across the same single cell. A deliberate click paid the displayed $1,250. Clicking one fence removed one of 126 sections. The model pack showed the marked roof and fence. A second run with simple models checked that the entrance could not be removed or refunded.

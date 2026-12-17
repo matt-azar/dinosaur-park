@@ -153,7 +153,7 @@ pub const Draft = struct {
         var g = try Grid.restore(s.allocator, s.input.map);
         errdefer g.deinit();
         const changed = try g.arena.allocator().alloc(decor.Change, g.water.len);
-        @memset(changed, .{});
+        decor.initChanges(&g, changed, s.scenery.rows);
         return .{ .grid = g, .changed = changed, .version = s.input.graph_version };
     }
 

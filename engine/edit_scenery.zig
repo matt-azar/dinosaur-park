@@ -13,7 +13,54 @@ pub const Change = struct {
     op: enum { keep, clear, plant, rock } = .keep,
     shape: u8 = 0,
     size: u8 = 0,
+    existing_rock: bool = false,
+
+    fn rock(self: Change) bool {
+        return self.existing_rock or self.op == .rock;
+    }
 };
+
+pub const Rock = struct {
+    pub const names = [_][]const u8{ "Boulder", "Slab", "Standing stone", "Outcrop", "Crag" };
+    pub const mixed = names.len;
+    pub const sizes = 8;
+
+    pub fn cost(size: u8) u64 {
+        return 20 * (@as(u64, size) + 1);
+    }
+
+    pub fn width(size: u8) f32 {
+        var meters: f32 = 0.6;
+        for (0..size) |_| meters *= 1.4;
+        return meters;
+    }
+
+    /// Rocks.mixed_shape uses Terrain._hash01. The preview and the final
+    /// command need the same shape, without advancing a random stream.
+    pub fn shapeAt(selected: u8, x: i64, z: i64) u8 {
+        if (selected != mixed) return selected;
+        const h = ((x * 11 + 5) *% 73856093) ^ ((z * 17 + 3) *% 19349663);
+        const bits = (h ^ (h >> 13)) *% 1274126177;
+        const fraction = @as(f64, @floatFromInt(bits & 0xffff)) / 65535;
+        return @intFromFloat(fraction * 4.999);
+    }
+};
+
+/// Rocks live in SCN1, outside the pathfinding map. Carry occupancy in
+/// the draft so repeated stamps and a later clear see prior changes.
+pub fn initChanges(g: *const Grid, changes: []Change, rows: []const Row) void {
+    @memset(changes, .{});
+    for (rows) |row| {
+        if (row.kind != .rock) continue;
+        const x: usize = @intFromFloat(row.x / g.h.cell);
+        const z: usize = @intFromFloat(row.z / g.h.cell);
+        if (x < g.h.n and z < g.h.n) changes[z * g.h.n + x].existing_rock = true;
+    }
+}
+
+pub fn covered(g: *const Grid, i: usize) bool {
+    return g.built[i] | g.bridge[i] | g.path[i] | g.road[i] | g.track[i] != 0;
+}
 
 /// Terrain shared by the tree tool and the exhibit adviser's planting
 /// plan. Scenery rocks and the gap around giant crowns are checked separately.
@@ -25,7 +72,7 @@ pub fn plantable(m: *const park.map.Map, x: i64, z: i64) bool {
 }
 
 pub fn apply(g: *Grid, changed: []Change, tool: Tool, x: usize, z: usize, width: usize, depth: usize, shape: u8, size: u8) !void {
-    if (tool == .rock and (shape >= 5 or size >= 8)) return error.InvalidRock;
+    if (tool == .rock and (shape >= Rock.names.len or size >= Rock.sizes)) return error.InvalidRock;
     const n = g.h.n;
     if (x >= n or z >= n or width == 0 or depth == 0 or width > n - x or depth > n - z) return error.InvalidEditBounds;
     for (z..z + depth) |row| {
@@ -36,13 +83,12 @@ pub fn apply(g: *Grid, changed: []Change, tool: Tool, x: usize, z: usize, width:
                 changed[i] = .{ .op = .clear };
                 continue;
             }
-            if (g.built[i] | g.bridge[i] | g.path[i] | g.road[i] | g.track[i] | g.water[i] != 0)
-                return error.SceneryBlocked;
+            if (covered(g, i) or g.tree[i] != 0 or changed[i].rock()) return error.SceneryBlocked;
             if (tool == .rock) {
-                g.tree[i] = 0;
                 changed[i] = .{ .op = .rock, .shape = shape, .size = size };
                 continue;
             }
+            if (g.water[i] != 0) return error.SceneryBlocked;
             const p = row * (n + 1) + col;
             const h = g.heights;
             const hi = @max(h[p], h[p + 1], h[p + n + 1], h[p + n + 2]);
@@ -66,10 +112,14 @@ pub fn apply(g: *Grid, changed: []Change, tool: Tool, x: usize, z: usize, width:
 /// those cells, and for trees flooded before a road or bridge was laid.
 pub fn clearObstructions(g: *Grid, changed: []Change, original: *const park.map.Map) void {
     for (g.water, 0..) |wet, i| {
-        const blocked = wet | g.built[i] | g.bridge[i] | g.path[i] | g.road[i] | g.track[i] != 0;
+        // A flooded tree drowns. A rock follows the bed as it rises and
+        // falls. Covering either with a bridge, lot or pavement clears it.
+        const submerged = wet != 0 and !changed[i].rock();
+        if (!submerged and !covered(g, i)) continue;
         const flags = original.flags[i];
-        const old = flags & (park.map.WATER | park.map.BUILT | park.map.PATH | park.map.ROAD | park.map.TRACK) != 0 or original.bridge[i] != 0;
-        if (blocked and (!old or changed[i].op != .keep)) {
+        const old = flags & (park.map.BUILT | park.map.PATH | park.map.ROAD | park.map.TRACK) != 0 or original.bridge[i] != 0 or
+            (submerged and flags & park.map.WATER != 0);
+        if (!old or changed[i].op != .keep or changed[i].existing_rock) {
             g.tree[i] = 0;
             changed[i] = .{ .op = .clear };
         }
@@ -112,18 +162,25 @@ pub fn rebuild(allocator: Allocator, grid: *const Grid, changes: []const Change,
     return result.toOwnedSlice(allocator);
 }
 
-test "a replacement updates the tree grid and checks shape, space, terrain and neighbors" {
+test "rocks and trees need separate cells and an explicit clear permits replanting" {
     const t = std.testing;
     var g = try Grid.init(t.allocator, 16, 2, 0);
     defer g.deinit();
     var changes: [16 * 16]Change = @splat(.{});
     try apply(&g, &changes, .giant_tree, 3, 3, 1, 1, 0, 0);
     try t.expectError(error.GiantTooClose, apply(&g, &changes, .giant_tree, 5, 3, 1, 1, 0, 0));
+    try t.expectError(error.SceneryBlocked, apply(&g, &changes, .rock, 3, 3, 1, 1, 4, 7));
+    try t.expectEqual(park.map.TREE_GIANT, g.tree[3 * 16 + 3]);
+    try apply(&g, &changes, .clear, 3, 3, 1, 1, 0, 0);
     try apply(&g, &changes, .rock, 3, 3, 1, 1, 4, 7);
+    try t.expectError(error.SceneryBlocked, apply(&g, &changes, .tree, 3, 3, 1, 1, 0, 0));
+    try t.expectError(error.SceneryBlocked, apply(&g, &changes, .rock, 3, 3, 1, 1, 1, 0));
     try t.expectEqual(0, g.tree[3 * 16 + 3]);
     try t.expectError(error.InvalidRock, apply(&g, &changes, .rock, 3, 3, 1, 1, 5, 0));
     g.water[0] = 1;
     try t.expectError(error.SceneryBlocked, apply(&g, &changes, .tree, 0, 0, 1, 1, 0, 0));
+    try apply(&g, &changes, .rock, 0, 0, 1, 1, 3, 7);
+    try t.expectEqual(.rock, changes[0].op);
     g.heights[2] = 5;
     try t.expectError(error.TreeSlope, apply(&g, &changes, .tree, 2, 0, 1, 1, 0, 0));
     try apply(&g, &changes, .clear, 0, 0, 16, 16, 0, 0);
