@@ -1,0 +1,23 @@
+{
+  "title": "Clear shared paths for staff traffic and reserve warnings for unresolved calls",
+  "goal": "Give staff vehicles room past guests and opposing trucks. Keep routine illness treatment and recoverable waits out of player alerts.",
+  "accept": "Exercise guests, head-on traffic and actual blocked routes, plus staffed and uncovered illness. Verify integrated deterministic simulation and restarts.",
+  "rank": 100,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/path-traffic.md",
+  "mode": "manual",
+  "owner": "Codex@dellpc-parity",
+  "paths": [
+    "src/game/vehicles/",
+    "src/game/staff/",
+    "src/game/visitors/",
+    "src/kernels/guests.zig",
+    "src/kernels/guest_kernel.zig",
+    "src/game/wildlife/",
+    "src/game/simulation/",
+    "src/ui/management/advice.zig",
+    "docs/engine-changes.md"
+  ],
+  "risk": "simulation"
+}
