@@ -6,6 +6,7 @@ const records = @import("operation_records.zig");
 const map = @import("bus_map.zig");
 const service = @import("bus_service.zig");
 const travel = @import("vehicle_travel.zig");
+const passenger = @import("vehicle_passenger.zig");
 const walk = @import("staff_walk.zig");
 const HZ = @import("clock.zig").HZ;
 const Actor = records.Actor;
@@ -30,6 +31,7 @@ fn leg(s: *Simulation, a: *Actor, id: u32) !bool {
 fn garage(s: *Simulation, a: *Actor) void {
     const d = &a.duty;
     a.stop();
+    passenger.alight(s, d.person, -1);
     d.phase = .idle;
     d.version = s.input.graph_version;
     d.next_stop = 0;
@@ -42,6 +44,7 @@ fn cancel(s: *Simulation, a: *Actor) !void {
     const d = &a.duty;
     const last = s.network.stop(d.stop);
     try service.unload(s, d, last, true);
+    passenger.alight(s, d.person, if (last) |stop| stop.walk else -1);
     s.ops.stats.reroutes += 1;
     garage(s, a);
     d.until += 5 * HZ;
@@ -137,6 +140,7 @@ pub fn tick(s: *Simulation, a: *Actor, relief: bool) !void {
                 if (peer.phase == .calling and peer.stop == next and peer.until > s.time.tick) return;
             }
         }
+        if (next == 0) passenger.alight(s, d.person, s.network.stop(d.stop).?.walk);
         if (!try leg(s, a, next)) try cancel(s, a);
         return;
     }

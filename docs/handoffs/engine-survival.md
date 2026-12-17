@@ -1,10 +1,20 @@
-# Survival on foot in the standalone engine · item 81
+# Survival on foot in the standalone engine · items 81 and 88
 
 ## What to try
 
-Enter the reserve or survival mode and walk to a stream or fruit tree. Use **F** at the prompt to drink and refill the canteen or collect food. **T** drinks from the canteen, **X** eats a cooked portion and **H** uses a bandage. The pack opens with **E** or **I**. The build row shows material costs and shortages. **1** selects empty hands, **2** gathers timber, **3–8** select camp projects and **Q** swaps to the last tool. The primary action gathers or places the preview. **L** lights the torch. **B** starts and ends rest.
+Enter the reserve or survival mode and walk to a stream or fruit tree. With the default controls, use **F** at the prompt to drink and refill the canteen or collect food. **T** drinks from the canteen, **X** eats a cooked portion and **H** uses a bandage. The pack opens with **E** or **I** and includes survival and rescue records. The build row shows material costs and shortages. **1** selects empty hands, **2** gathers timber, **3–8** select camp projects and **Q** swaps to the last tool. The primary action gathers or places the preview. **L** lights the torch. **B** starts and ends rest.
 
-Put a fire by the cabin, cook food before it spoils and leave supplies in the cabin locker. The cabin becomes a home marker and a place to recover after death. The fallen pack remains in the world. Without a cabin the player can return to the map. A mission ends on player death and has its own outcome.
+Put a fire by the cabin, cook food before it spoils and leave supplies in the cabin locker. At the cabin threshold **F** enters the cabin. If a fire is in reach too, click with empty hands to tend it. The cabin becomes a home marker and a place to recover after death. The fallen pack remains in the world. Without a cabin the player can return to the map. A mission ends on player death and has its own outcome.
+
+## The abandoned research station
+
+Start a fresh reserve or survival island to find the ruins. Follow the relay marker up the hill to read the wall card. Use **F** at a door to open a crate, then search the ruin. Labs, bunkhouses, sheds and wrecks can hold a battery, handset, tuning coil or antenna lead. A search reaches 2.2 m. The shipping stations, note order and rescue timings are the baseline. The crates here give dry supplies of bandages and fiber.
+
+Use **J** to page through papers in discovery order, then close the last one. A paper also closes after 40 simulated seconds or once you walk over 4 m away. The Journal saves each first discovery with its time. The 16 regular pages from `assets/outpost/notes.json` fill searchable sites from nearest to farthest from the original landing. Smaller islands have fewer sites and therefore a shorter story. The mechanic’s note on the workbench and the relay wall card are the two site-specific entries. `survival_notes.zig` holds all 18 variants, with the second supplies entry shortened to reflect the available supplies.
+
+At the garage, walk through the open bay. Search the workbench, the boxes by the back wall and the crate by the door. Approach within 3.2 m of the truck, press **F** to fit the three parts and press **F** again to drive. Use **WASD**, come to a stop and press **F** to get out. The saved truck uses a normal vehicle handle without a driver on payroll. Its collision checks allow passage through its own open bay and keep the side and rear walls solid. The first-person view hides the opaque truck body around the driver.
+
+Take the four radio parts to the relay. After the call, allow 120 simulated seconds for the coast station and 31 for the helicopter approach. The helicopter waits four minutes. Walk within 7 m of it and press **F** to board. A missed pickup leaves the parts in place for another call. Boarding returns you to the map, records the rescue time and resets the supplies, radio search and truck for the next attempt. The Journal and your camp stay on the island.
 
 ## Implementation
 
@@ -12,9 +22,30 @@ Put a fire by the cabin, cook food before it spoils and leave supplies in the ca
 * `survival_health.zig` follows the shipping survival rules for hunger, thirst, exertion, sleeping, illness, bleeding, sprains, cold, wetness and recovery. `hunting_owner.zig` shares one moving player target with the existing predators. A player can be bitten in a managed park too.
 * `forage.zig` resolves the prompt and action against the same source, including finite fruit and edible remains shared with wildlife. `camp_supplies.zig` uses the shipping carrying limits of 40 timber, 20 fiber, 10 meat and four drinks. Food transferred between containers keeps its age.
 * `camp.zig` uses ordinary map edits and construction for fence edges, gates, cabins and lookouts. Thermal and gathering sites use sparse camp records. `viewer/survival.zig`, `viewer/camp_inventory.zig` and `viewer/camp_world.zig` implement the on-foot bars, minimap, direction markers, tools, pack, locker, placement guides, camp models and torch. The survival notes and shipping survival and camp probes were the baseline.
+* `island.start` runs `survival_sites.zig` before founding herds on new reserve and survival maps. Existing islands and authored missions skip generation. The relay goes on high ground in the landing region, with a nearby level pad or the walkable rim on a narrow summit. A seeded pass targets 4 to 12 main ruins, optional neighboring tanks, sheds and wrecks, and a garage with a clear apron where it fits. Trees overgrow the sites while leaving entrances and the landing pad clear. One part goes in each quarter of the searchable sites ordered by distance. A single map draft commits only if all four parts fit.
+* `survival_outpost.zig` and `survival_truck.zig` use the optional POST extension of CMP1. Reload checks the linked lots, garage vehicle, journal order and flight timers. The viewer’s `survival_outpost.zig` supplies the paper, compass and map markers, radio feedback, crates and approaching aircraft.
+* The original supply crate is in `engine/data/outpost.dpz` with SHA-256 `eef2beaefd6012c1c4a9107706a89739ca43d5359d6369b3e67b93aa0c2f25a8`. Repeat the three [original art conversion steps](engine-wildlife.md#original-art-conversion) with `assets/environment/supply_crate.res` as the only source and `outpost` as both staging subdirectory and pack name. The uncompressed pack is 542,920 bytes. The prefixed compressed pack is 497,320 bytes.
 
-## Checks and limits
+## Quick checks
+
+```sh
+park new 1002 128 --mode reserve --stock empty --save reserve.save
+park survival reserve.save
+park verify reserve.save
+```
+
+On this seed the garage entrance is cell (56, 40), world (113, 81). Walk through the bay, recover all three parts and take the truck out. Save and reload while moving, then stop and exit. From the fresh save, visit the six searchable ruins, then the relay at cell (100, 103). Save after calling, reload, wait for the pickup at (90, 115) and board. Check for seven retained journal entries, one rescue and zero radio parts. The command trial used separate save branches for those two routes, moving the owner between search sites via the map.
+
+To check the missed flight and retry quickly, run this from `engine/`.
+
+```sh
+zig test -fno-llvm --dep park -Mroot=wildlife.zig -Mpark=../native/src/standalone.zig --test-filter 'survival reserve'
+```
+
+Fresh islands of sizes 128, 192, 256 and 384 survived checkpoint verification. The full 256 map (seed 1002) still had 1,104 dinosaurs and 396 livestock at tick 900. Views of the garage, cabin prompts, relay, helicopter and truck camera are under `~/.cache/dinopark-agents/shots/item-92/` as `garage1.png`, `nova1.png`, `relay1.png`, `radio1.png` and `truckmotion3.png`.
+
+## Other checks and limits
 
 Focused checks covered tree depletion and material credits, shared gate edges, cabin construction, food preparation and storage, sleep, a predator encounter, thirst, checkpoint recovery and retrieving a dropped pack. A separate command run harvested ten trees, built a cabin and a fire, saved and reloaded. HUD and inventory captures at 932 by 1005 and 930 by 600 are in `~/.cache/dinopark-agents/shots/item-81/`, alongside the shipping reference. The short layout uses six columns and hides the home direction while the pack is open.
 
-This pass covers the survival loop and shelter. It does not implement a separate rescue campaign or weapon controls. Rendering, lighting and audio quality remain part of the broader viewer work. No change to native RNG, Zig, module imports or dependencies.
+Weapon controls remain outside this pass. Rendering, lighting and audio quality remain part of the broader viewer work. No change to native RNG, Zig, module imports or dependencies.

@@ -79,7 +79,7 @@ pub const State = struct {
     stride: f64 = 0,
     jump: f64 = 0,
     falling: f64 = 0,
-    lot: u32 = 0,
+    lot: u32 = 0, // On foot, a nonzero lot reserves a stop while waiting for a bus.
     vehicle: ?Handle = null,
     driver_yaw: f64 = 0,
     steering: f64 = 0,
@@ -153,6 +153,7 @@ pub const State = struct {
         const edge = @as(f64, @floatFromInt(m.n)) * m.cellSize();
         if (reader.bufferedLen() != 0 or !p.input.valid() or @abs(p.yaw) > 100000 or @abs(p.pitch) > 1.571 or p.entered > s.time.tick or p.hurt > s.time.tick) return error.InvalidOwner;
         if (p.until_morning != 0 and (p.mode != .room or p.until_morning <= s.time.tick or p.until_morning - s.time.tick > 144000)) return error.InvalidOwner;
+        if (p.mode == .foot and p.lot != 0 and !@import("vehicle_passenger.zig").validStop(s, &p)) return error.InvalidOwnerLot;
         if (p.mode == .room) {
             const room = @import("rooms.zig").Frame.init(s, s.buildings.get(p.lot) orelse return error.InvalidOwnerLot) orelse return error.InvalidOwnerLot;
             if (!room.contains(p.x, p.z, 0.10) or p.y != room.origin[1]) return error.InvalidOwnerPosition;
@@ -399,6 +400,7 @@ pub fn steer(s: *Simulation, i: Input) !void {
     if (!i.valid()) return error.InvalidOwnerMotion;
     const p = &s.owner;
     if (!p.active() or p.dead) return error.WalkModeRequired;
+    if (p.mode == .foot and ((i.ticks != 0 and (i.forward != 0 or i.side != 0)) or i.jump)) p.lot = 0;
     p.input = i;
     p.yaw = @mod(i.yaw, 2 * pi);
     p.pitch = i.pitch;

@@ -282,7 +282,7 @@ fn vehiclePanel(c: hud.Canvas, w: *const Simulation) !void {
     const m = &park.world.get().map;
     const where = if (pilot)
         try print(&details, "{s} above ground", .{prefs.length(&altitude, @max(0, e.y - @max(m.water_level, m.groundY(e.x, e.z))), c.ui.settings.height_unit)})
-    else if (ride.canRide(e.role)) try print(&details, "{d} aboard", .{a.duty.seats}) else if (a.duty.job.order != 0) try print(&details, "Job #{d}", .{a.duty.job.order}) else "On duty";
+    else if (ride.canRide(e.role)) try print(&details, "Crew seat   •   {d} passenger{s}", .{ a.duty.seats, if (a.duty.seats == 1) @as([]const u8, "") else "s" }) else if (a.duty.job.order != 0) try print(&details, "Job #{d}", .{a.duty.job.order}) else "On duty";
     try c.plate(x, y, width, 91);
     try c.centered(x + 7, y + 10, width - 14, try print(&line, "{s}   •   {s}/s   •   {s}", .{ ride.label(e.role), prefs.length(&speed, p.velocity, c.ui.settings.dist_unit), where }), 14, ink);
     const job = manual.prompt(w, h, &line);

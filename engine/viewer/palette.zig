@@ -496,8 +496,10 @@ pub fn draw(c: anytype, info: anytype, world: anytype, tools: ?*const Tools) !vo
         var hint: Text = why orelse if (problem) |err| @import("estimate.zig").reason(err) else try message(info, &buf);
         if (problem == null and why == null and choice.kind == .egg and world.buildings.waiting[choice.index] > 0 and sel.feedback != .rejected) hint = "Release in an exhibit. This hatchling is already paid for.";
         const warn = why != null or problem != null or sel.feedback == .rejected;
+        const pact = if (!warn and preview != null) @import("story_pact.zig").warning(world, info, tools) else null;
+        if (pact) |warning| hint = warning;
         const left_edge = x + (width - 522) / 2;
-        try c.box(left_edge, y - 34, 522, 31, 6, if (warn) madder else teal);
+        try c.box(left_edge, y - 34, 522, 31, 6, if (warn) madder else if (pact != null) 0x87521e else teal);
         var offset: f32 = 0;
         if (preview) |quote| {
             if (quote.cost > 0 or (problem == null and why == null)) {

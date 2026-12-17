@@ -61,8 +61,8 @@ fn feeder(b: *Body, s: *const Sim, e: Entry) !void {
         const minutes = @max(1, @round(station.left_s * 960 / data.settings.day_length));
         try line(b, try print(&buf, "Next goat or pig in about {d:.0} park minutes.", .{minutes}), dim);
     }
-    if (station.on and s.story.wild >= 0 and world.region[@intCast(station.cell)] == @import("../plot_line.zig").wildRegion(s))
-        try line(b, "This feeder is on Moby's side. Removing his last active feeder breaks the peace.", rust);
+    if (@import("../plot_line.zig").offering(s, e.id))
+        try line(b, "This is Moby’s last working feeder. Removing it or switching it off breaks the peace.", rust);
     try button(b, if (e.feeding) "Switch off" else "Switch on", .{ .park_control = .{ .feeder = .{ .id = e.id, .on = !e.feeding } } });
     try line(b, try print(&buf, "Goats    {d}      Pigs    {d}      From here    {d}", .{ goats, pigs, released }), teal);
     if (station.high > 0) try line(b, try print(&buf, "Pauses at {d} animals in this enclosure and restarts at {d} or fewer.", .{ station.high, station.low }), dim);

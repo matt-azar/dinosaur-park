@@ -164,6 +164,13 @@ pub fn leave(s: *Sim) !void {
     if (p.mode == .fly) {
         if (!motor.canLand(s, e)) return error.LandFirst;
     } else if (!manual.stopped(s) or std.math.hypot(e.vx, e.vz) > 0.6) return error.StopFirst;
+    if (p.mode == .ride and e.role == .bus) {
+        const a = s.ops.find(h) orelse return error.VehicleUnavailable;
+        if (a.duty.phase == .calling) {
+            try @import("staff_roster.zig").ensureRoutes(s);
+            if (s.network.stop(a.duty.stop)) |stop| return @import("vehicle_passenger.zig").alight(s, h, stop.walk);
+        }
+    }
     const gap = @max(1.7, e.half_width + 0.95);
     var destination: ?Point = null;
     for ([_]f64{ -gap, gap }) |side| {

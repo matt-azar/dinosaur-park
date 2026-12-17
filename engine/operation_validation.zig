@@ -7,7 +7,8 @@ const entities = @import("entities.zig");
 const Handle = entities.Handle;
 const visits = @import("visitor_records.zig");
 
-fn post(s: *Simulation, d: *const records.Duty) !void {
+fn post(s: *Simulation, worker_actor: *const records.Actor) !void {
+    const d = &worker_actor.duty;
     const worker = s.population.?.registry.get(d.person) orelse return error.MissingEmployee;
     if (worker.vehicle != null or worker.number != @import("staff_roster.zig").number(d.post, d.shift)) return error.InvalidRoster;
     if (d.change) |c| {
@@ -48,7 +49,10 @@ fn post(s: *Simulation, d: *const records.Duty) !void {
             if (d.job.order != 0 or d.seats > 6) return error.InvalidBoarding;
             switch (d.phase) {
                 .idle => if (d.seats != 0) return error.InvalidBoarding,
-                .boarding, .touring => if (d.seats == 0) return error.InvalidBoarding,
+                .boarding => if (d.seats == 0) return error.InvalidBoarding,
+                // The owner can start a lap without a paying party. Such
+                // a jeep must have the actual circuit to drive.
+                .touring => if (d.seats == 0 and worker_actor.path.cells.items.len < 6) return error.InvalidBoarding,
                 .returning => if (d.job.cell < 0) return error.InvalidBoarding,
                 else => return error.InvalidBoarding,
             }
@@ -157,7 +161,7 @@ pub fn validate(s: *Simulation) !void {
     var trips: usize = 0;
     for (s.ops.actors.items) |*a| {
         const d = &a.duty;
-        try post(s, d);
+        try post(s, a);
         if (!a.flight.valid(s, d)) return error.InvalidFlight;
         if (!a.garage.valid(a, reg.get(d.person).?)) return error.InvalidGarageTrip;
         if (!a.outing.valid(s, a)) return error.InvalidCommute;

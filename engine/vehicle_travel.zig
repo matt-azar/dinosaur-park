@@ -11,6 +11,7 @@ const g = park.guests;
 const manual = @import("vehicle_manual.zig");
 const Simulation = sim.Simulation;
 const Actor = records.Actor;
+const passenger = @import("vehicle_passenger.zig");
 
 pub fn drive(s: *Simulation, a: *Actor) motor.Outcome {
     const reg = &s.population.?.registry;
@@ -89,7 +90,7 @@ pub fn board(s: *Simulation, p: *Party) void {
     std.debug.assert(canBoard(s, p.goal.lot, p.size));
     if (d.phase == .idle) {
         d.phase = .boarding;
-        d.until = s.time.tick + 4 * clock.HZ;
+        d.until = s.time.tick + 10 * clock.HZ;
     }
     d.seats += p.size;
     // The driver ends the ride. Boarded guests do not time out in transit.
@@ -151,6 +152,7 @@ pub fn endTour(s: *Simulation, a: *Actor, complete: bool) !void {
     d.phase = .idle;
     d.job = .{};
     d.seats = 0;
+    passenger.finishTour(s, d.person);
     if (!manual.active(s, d.person)) @import("staff_roster.zig").parkAt(s, d, s.population.?.registry.get(d.person).?);
 }
 
@@ -165,11 +167,15 @@ pub fn tour(s: *Simulation, a: *Actor) !void {
         };
     }
     d.version = s.input.graph_version;
-    if (d.phase == .idle) return;
+    const with_owner = passenger.riding(s, d.person);
+    if (d.phase == .idle and !with_owner) return;
     const station = s.ops.station(d.post.lot) orelse return endTour(s, a, false);
     const route = station.route;
-    if (d.phase == .boarding) {
-        if (d.until > s.time.tick and d.seats < 6) return;
+    if (d.phase == .idle or d.phase == .boarding) {
+        // Vehicle._tour waits up to ten seconds for paying parties, or
+        // four with the owner aboard. The owner can ride alone.
+        const owner_ready = with_owner and s.time.tick - s.owner.entered >= 4 * clock.HZ;
+        if (!owner_ready and (d.phase == .idle or (d.until > s.time.tick and d.seats < 6))) return;
         const cells = &a.path.cells;
         try cells.ensureTotalCapacity(s.allocator, route.len);
         a.stop();

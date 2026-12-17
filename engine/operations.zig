@@ -196,6 +196,7 @@ pub fn before(s: *Simulation) !void {
         if (actor.duty.post.role == .tour) try @import("vehicle_travel.zig").tour(s, actor);
         if (actor.duty.person.kind == .vehicle and actor.duty.post.role != .tour and actor.duty.post.role != .bus) try @import("dispatch.zig").tick(s, actor);
     }
+    try @import("vehicle_passenger.zig").tick(s);
     services.positions(s);
 }
 

@@ -866,3 +866,99 @@ test "owner encouragement accelerates a responding crew for two minutes through 
     try t.expect(!s.owner.boosted(h, start + 120 * clock.HZ));
     try ops.validate(s);
 }
+
+fn atEntrance(s: *sim.Simulation, lot: u32, cell: i32) !void {
+    const m = &park.world.get().map;
+    const here = @import("staff_walk.zig").center(m, cell);
+    const e = s.buildings.get(lot).?;
+    const width, const depth = e.size(s.catalog.?.data());
+    const x = m.cellSize() * (@as(f64, @floatFromInt(e.site.x)) + 0.5 * @as(f64, @floatFromInt(width)));
+    const z = m.cellSize() * (@as(f64, @floatFromInt(e.site.z)) + 0.5 * @as(f64, @floatFromInt(depth)));
+    try s.submit(.{ .owner = .{ .place = .{ .x = here.x, .z = here.z, .yaw = std.math.atan2(x - here.x, z - here.z) } } });
+}
+
+test "owner passenger waits at a real stop, looks around, saves, rides and gets off at a platform" {
+    var f = try Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    const interaction = @import("interaction.zig");
+    const stop = s.network.stop(33).?;
+    try atEntrance(s, stop.id, stop.walk);
+    try t.expectEqual(.stop, (interaction.target(s) orelse return error.MissedStop).kind);
+    try s.submit(.{ .owner = .use });
+    try t.expectEqual(stop.id, s.owner.lot);
+    const yaw = s.owner.yaw;
+    try s.submit(.{ .owner = .{ .move = .{ .yaw = 0.1, .pitch = 0.2 } } });
+    try s.step();
+    const hint = interaction.target(s).?;
+    try t.expectEqual(.waiting, hint.kind);
+    var line: [96]u8 = undefined;
+    try t.expectEqualStrings("Waiting for a bus    •    Move or press R to cancel", hint.promptKeys(&line, "R", "E"));
+    try t.expectError(error.BuildingInUse, s.submit(.{ .demolish = stop.id }));
+    try t.expectError(error.BuildingInUse, s.submit(.{ .relocate = .{ .id = stop.id, .x = 79, .z = 71, .rotation = 1 } }));
+    const saved = try s.checkpoint(t.allocator);
+    defer t.allocator.free(saved);
+    try s.submit(.{ .owner = .use });
+    try t.expectEqual(0, s.owner.lot);
+    try s.submit(.{ .owner = .{ .move = .{ .yaw = yaw } } });
+    try s.submit(.{ .owner = .use });
+    try t.expectEqual(stop.id, s.owner.lot);
+    try s.submit(.{ .owner = .{ .move = .{ .side = -1 } } });
+    try t.expectEqual(0, s.owner.lot);
+    try resumePark(s, saved);
+    try t.expectEqual(stop.id, s.owner.lot);
+    while (s.time.tick < 3500 and s.owner.mode != .ride) try s.step();
+    try t.expectEqual(.ride, s.owner.mode);
+    const h = s.owner.vehicle.?;
+    try t.expectEqual(stop.id, s.ops.find(h).?.duty.stop);
+    while (s.time.tick < 5200) {
+        const current = &s.ops.find(h).?.duty;
+        if (current.phase == .calling and current.stop != stop.id) break;
+        try s.step();
+    }
+    const d = &s.ops.find(h).?.duty;
+    try t.expectEqual(.calling, d.phase);
+    try t.expect(d.stop != stop.id);
+    const destination = s.network.stop(d.stop).?;
+    const aboard = try s.checkpoint(t.allocator);
+    defer t.allocator.free(aboard);
+    try resumePark(s, aboard);
+    try s.submit(.{ .owner = .use });
+    try t.expectEqual(.foot, s.owner.mode);
+    const here = @import("staff_walk.zig").center(&park.world.get().map, destination.walk);
+    try t.expectApproxEqAbs(here.x, s.owner.x, 0.01);
+    try t.expectApproxEqAbs(here.z, s.owner.z, 0.01);
+    try ops.validate(s);
+}
+
+test "owner passenger starts a solo safari through the office, reloads and returns to the path" {
+    var f = try Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    const station = s.ops.stations.items[0];
+    const h = s.ops.at(station.lot, 0).?.duty.person;
+    const door = @import("construction.zig").door(s.buildings.get(station.lot).?, s.catalog.?.data(), s.time.tick);
+    try t.expect(door >= 0);
+    try atEntrance(s, station.lot, door);
+    const interaction = @import("interaction.zig");
+    try t.expectEqual(.station, (interaction.target(s) orelse return error.MissedStation).kind);
+    try s.submit(.{ .owner = .use });
+    try t.expectEqual(.ride, s.owner.mode);
+    const start = s.time.tick;
+    while (s.time.tick < start + 4 * @import("clock.zig").HZ - 1) try s.step();
+    try t.expectEqual(.idle, s.ops.find(h).?.duty.phase);
+    try s.step();
+    try t.expectEqual(.touring, s.ops.find(h).?.duty.phase);
+    try t.expectEqual(0, s.ops.find(h).?.duty.seats);
+    const saved = try s.checkpoint(t.allocator);
+    defer t.allocator.free(saved);
+    try resumePark(s, saved);
+    while (s.time.tick < 3200 and s.owner.mode == .ride) try s.step();
+    try t.expectEqual(.foot, s.owner.mode);
+    try t.expectEqual(1, s.ops.stats.tours);
+    try t.expectEqual(0, s.ops.stats.safari_guests);
+    const here = @import("staff_walk.zig").center(&park.world.get().map, door);
+    try t.expectApproxEqAbs(here.x, s.owner.x, 0.01);
+    try t.expectApproxEqAbs(here.z, s.owner.z, 0.01);
+    try ops.validate(s);
+}

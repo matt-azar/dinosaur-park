@@ -81,6 +81,8 @@ fn status(b: *Body, s: *const Sim, id: u32, part: fences.Section) !void {
         try chart.bar(b, "Health", 79, fraction, try print(&buf, "{d:.0}%", .{100 * fraction}), chart.color(fraction));
         try note(b, try print(&buf, "{d:.0} of {d:.0}   •   {s}", .{ part.hp, part.full, if (part.gate) @as(Text, if (part.open) "Gate open" else "Gate closed") else if (part.high) "High-security section" else "Ordinary section" }), dim);
     } else try note(b, "Destroyed. This gap is open until the section is rebuilt.", rust);
+    if (@import("../plot_line.zig").boundary(s, @import("../edit_fence.zig").Edge.decode(id)))
+        try note(b, "This fence protects Moby’s side. Removing it breaks the peace.", rust);
     if (part.hp == part.full) return;
     if (part.hp > 0) try note(b, "Damaged. A mechanic can patch this section.", ochre);
     const cost = s.catalog.?.data().settings.repair_cost;

@@ -168,6 +168,22 @@ fn toothHint(s: *const Sim, unit: prefs.Distance, buf: []u8) !Text {
     var d: [32]u8 = undefined;
     return print(buf, "Search on foot about {s} {s} of {s}.", .{ prefs.length(&d, metres, unit), direction(dx, dz), if (map.gate[0] < 0) @as(Text, "the middle of the island") else "the gate" });
 }
+fn lineGoal(s: *const Sim, buf: []u8) !Text {
+    const st = &s.story;
+    const pact = @import("../plot_line.zig");
+    if (st.flags.final) return "The peace was broken. Another line cannot end The Chase.";
+    if (st.flags.line_down) return "Have the mechanics mend the damage. The peace still holds.";
+    if (st.flags.breach) {
+        if (pact.status(s).fed()) return "The line has been restored. Let time run to confirm the peace.";
+        var detail: [196]u8 = undefined;
+        const reason = try pact.breach(s).describe(&detail);
+        return print(buf, "{s} Put it right before dawn to keep the peace.", .{reason});
+    }
+    if (st.quests.done(.line)) return "The fence and feeder stand. Keep the park on your side.";
+    if (pact.status(s).split) return "The wild side is large enough. Put a working Livestock Feeder on it.";
+    return "Fence off at least a quarter of the island’s land. Leave the wild side empty except for a working Livestock Feeder.";
+}
+
 fn questText(s: *const Sim, q: tale.Quest, unit: prefs.Distance, buf: []u8) !Text {
     const st = &s.story;
     const mem = &st.memory;
@@ -183,9 +199,9 @@ fn questText(s: *const Sim, q: tale.Quest, unit: prefs.Distance, buf: []u8) !Tex
         .log => if (done) "Rupert has every night in his log." else "Ask Rupert at a Resort Hotel about these nights.",
         .counsel => if (done) "Starbuck offered peace or The Chase." else if (mem.job("starbuck") == null) "Build another Ranger Station for Starbuck." else "Take the log to Starbuck at his Ranger Station.",
         .choice => if (!done) "Make peace or choose The Chase below." else if (st.quests.has(.line)) "You chose the line." else "You chose The Chase.",
-        .line => if (st.flags.breach) "Restore the fence, remove new buildings and switch the feeder back on before dawn." else if (st.flags.line_down) "Have the mechanics repair the storm or animal damage. The peace still holds." else if (done) "Keep your side of the line. Build nothing past it." else if (@import("../plot_line.zig").status(s).split) "The wild side is large enough. Put a working Livestock Feeder on it." else "Fence off at least a quarter of the island's land. Leave the wild side empty except for a working Livestock Feeder.",
-        .rachel => if (!done) "Her boy is lost. Use the helicopter for the search or continue The Chase." else if (st.flags.gave_up) "You called off the search." else "Starbuck flies the search. Keep the line.",
-        .chase => if (done) if (st.flags.escaped) "Moby disappeared into the wilds." else "The Chase is over." else if (st.stage == 7) "Moby is keeping to the wilds." else if (st.moby.active()) "Fly close to Moby and keep pace with him." else "He comes at dawn. Have a helicopter ready on a Helipad.",
+        .line => try lineGoal(s, buf),
+        .rachel => if (!done) "Her boy is lost. Use the helicopter for the search or continue The Chase." else if (st.flags.gave_up) "You called off the search." else if (st.stage == 6) "Starbuck flies the search each day. Keep the line." else "The helicopter is searching. Finish the line before Moby returns.",
+        .chase => if (done) if (st.stage == 6) "You turned back after the first day." else if (st.flags.escaped) "Moby walked away unbeaten." else "The Chase is over." else if (st.stage == 7) "Moby is keeping to the wilds." else if (st.moby.active()) "Fly close to Moby and keep pace with him." else "He comes at dawn. Have a helicopter ready on a Helipad.",
     };
 }
 fn at(s: *const Sim, lot: u32) ?[2]f64 {
@@ -219,8 +235,8 @@ fn marks(b: *Body, s: *const Sim, q: tale.Quest) !void {
             }
         },
         .line => if (st.flags.breach) {
-            const obstacle = @import("../plot_line.zig").status(s).obstacle;
-            try show(b, &x, "Show me", if (obstacle == 0) tale.pos(st.wild) else at(s, obstacle));
+            const trouble = @import("../plot_line.zig").breach(s);
+            try show(b, &x, "Show me", if (trouble.lot == 0) tale.pos(trouble.cell) else at(s, trouble.lot));
         },
         .chase => if (st.stage == 4) {
             if (st.moby.active()) try show(b, &x, "Show me Moby", .{ st.moby.x, st.moby.z }) else for (s.buildings.rows.items) |e| {

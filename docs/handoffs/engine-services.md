@@ -72,6 +72,14 @@ Run `zig test -fno-llvm -OReleaseSafe --dep park -Mroot=operation_test.zig -Mpar
 
 On foot, F talks to a worker or a vehicle crew and E takes the controls. A stopped shuttle or safari jeep offers F to ride in the spare seat. The walking prompt uses the bound keys. Encouragement follows `Player.work_boost` and gives the selected crew 30% more work per game second for two minutes. It covers walking, driving, garage manoeuvres, flying and timed work. Driving manually, emergency deadlines, traffic holds and payroll stay on their own clocks. The roster shows the remaining bonus. A second chat renews it. The focused owner check starts a repair, talks twice, saves during work and confirms the repair takes 69 to 70 ticks instead of 90. The expiry remains unchanged through reload.
 
+## Passenger service
+
+At a served stop, use the interaction key to wait. Looking around leaves the owner in line. Walking, jumping, returning to the map or using the key again cancels. A waiting owner occupies the stop for construction checks. A driver taking riders picks the owner up at the curb in the spare seat, including on a loaded line. The interaction key at another stop returns the owner to that platform. An interrupted route or driver heading home disembarks the owner before parking. The walking prompt follows the player's controls.
+
+A tour station now offers the same action as the stopped jeep. Following `Vehicle._tour`, a station starts after ten seconds with paying guests, earlier if full or after four seconds with the owner. A solo lap uses no paying seat and automatically returns the owner to the path. Previously an owner travelling alone could wait forever. The longer wait for small guest-only groups can change replay digests in parks with safari tours.
+
+The focused `owner passenger` checks include cancelled and saved waits, demolition and relocation while occupied, the subsequent bus ride, disembarking from a paused reload and a solo safari before and after a checkpoint. The interrupted road, live guest queue, manual handback and crew encouragement checks passed alongside them.
+
 ## Left
 
 The combined viewer owns manual movement, controls and seating. Future appearance work can refine visual boarding and relief animations using the actual occupant links and trip records.

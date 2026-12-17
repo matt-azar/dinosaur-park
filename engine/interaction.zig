@@ -12,7 +12,7 @@ const Handle = @import("entities.zig").Handle;
 const events = @import("events.zig");
 const HZ = @import("clock.zig").HZ;
 const Text = []const u8;
-pub const Kind = enum { room, deck, back, balloon, enter, worker, guest, tooth, stranger, counter, ride, drive, fly };
+pub const Kind = enum { room, deck, back, balloon, enter, worker, guest, tooth, stranger, counter, stop, waiting, station, ride, drive, fly };
 pub const Target = struct {
     kind: Kind,
     lot: u32 = 0,
@@ -35,6 +35,9 @@ pub const Target = struct {
             .counter, .stranger => "Speak to ",
             .tooth => "Examine the tooth",
             .back => "Return to the path",
+            .stop => "Wait for a bus",
+            .station => "Ride the safari tour",
+            .waiting => return std.fmt.bufPrint(buf, "Waiting for a bus    •    Move or press {s} to cancel", .{use}) catch "Waiting for a bus",
             .ride, .drive, .fly => return std.fmt.bufPrint(buf, "{s}  {s}    •    {s}  {s} {s}", .{
                 use,     if (t.kind == .ride) @as(Text, "Ride along") else "Talk to crew",
                 drive,   if (t.kind == .fly) @as(Text, "Fly") else "Drive",
@@ -61,6 +64,7 @@ pub fn target(s: *const Sim) ?Target {
     }
     if (p.mode == .deck) return .{ .kind = .back };
     if (p.mode != .foot) return null;
+    if (p.lot != 0) return .{ .kind = .waiting, .lot = p.lot };
     if (story.nearTooth(s)) return .{ .kind = .tooth };
     if (story.nearStranger(s)) return .{ .kind = .stranger, .label = story.speaker(s, 0) orelse "The stranger" };
     const m = &park.world.get().map;
@@ -84,6 +88,10 @@ pub fn target(s: *const Sim) ?Target {
         }
         const d = distance(p, std.math.clamp(p.x, x0, x1), std.math.clamp(p.z, z0, z1));
         if (d >= t.distance) continue;
+        if (!s.isReserve() and !p.swimming and (b.kind == .bus_stop or b.kind == .tour)) {
+            t = .{ .kind = if (b.kind == .bus_stop) .stop else .station, .lot = e.id, .distance = d };
+            continue;
+        }
         const kind: Kind = if (b.balloon != null) .balloon else if (@import("data/rooms.zig").find(b.id) != null) .enter else if (story.speaker(s, e.id) != null or std.mem.eql(u8, b.id, "drinks_stand")) .counter else continue;
         t = .{ .kind = kind, .lot = e.id, .label = if (kind == .counter) story.speaker(s, e.id) orelse b.name else b.name, .distance = d };
     }
@@ -163,6 +171,9 @@ pub fn apply(s: *Sim, id: u64, event: *events.Event) !void {
             float(s);
             p.sync();
         },
+        .stop => try @import("vehicle_passenger.zig").wait(s, t.lot, event),
+        .waiting => p.lot = 0,
+        .station => try @import("vehicle_passenger.zig").station(s, t.lot, event),
         .ride => try @import("owner_ride.zig").enter(s, t.h.?, true, event),
         .drive, .fly => {
             const h = t.h.?;

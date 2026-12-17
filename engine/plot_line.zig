@@ -140,3 +140,123 @@ pub fn observe(s: *Sim) !void {
     st.quests.finished[@backingInt(story.Quest.line)] = false;
     story.journal(s, .breach, line.obstacle);
 }
+
+/// Nonblocking previews. A damaged line can merge the two floods. In
+/// that state the old side is ambiguous until the mechanics repair it.
+pub fn beyond(s: *const Sim, x: u16, z: u16, width: u16, depth: u16) bool {
+    if (s.story.stage != 6 or s.story.flags.line_down) return false;
+    const r = wildRegion(s);
+    if (r < 0) return false;
+    const m = &park.world.get().map;
+    const end_x = @min(m.n, @as(i64, x) + width);
+    const end_z = @min(m.n, @as(i64, z) + depth);
+    var j: i64 = z;
+    while (j < end_z) : (j += 1) {
+        var i: i64 = x;
+        while (i < end_x) : (i += 1) {
+            if (m.regionAt(i, j) == r) return true;
+        }
+    }
+    return false;
+}
+
+pub fn boundary(s: *const Sim, edge: Edge) bool {
+    if (s.story.stage != 6 or s.story.flags.line_down) return false;
+    const r = wildRegion(s);
+    if (r < 0) return false;
+    const map = &park.world.get().map;
+    const n: usize = @intCast(map.n);
+    if (edge.x >= n or edge.z >= n) return false;
+    const pair = edge.cells(n);
+    const a = pair[0] orelse return false;
+    const b = pair[1] orelse return false;
+    return (map.region[a] == r) != (map.region[b] == r);
+}
+
+pub fn offering(s: *const Sim, id: u32) bool {
+    if (s.story.stage != 6 or s.story.flags.line_down) return false;
+    const r = wildRegion(s);
+    if (r < 0) return false;
+    const map = &park.world.get().map;
+    const data = s.catalog.?.data();
+    var mine = false;
+    for (s.buildings.rows.items) |lot| {
+        if (!lot.feeding or lot.broken or lot.ready > s.time.tick) continue;
+        const b = lot.definition(data);
+        if (b.diet != .carnivore) continue;
+        var sides = Sides.start(b, lot.site);
+        while (sides.next(map)) |side| {
+            if (map.region[@intCast(side.access)] != r) continue;
+            if (lot.id != id) return false;
+            mine = true;
+            break;
+        }
+    }
+    return mine;
+}
+
+pub const Breach = struct {
+    cause: enum { covered, opened, building, animal, path, switched_off, missing, small },
+    cell: i32 = -1,
+    lot: u32 = 0,
+    name: []const u8 = "",
+
+    pub fn describe(b: Breach, buf: []u8) ![]const u8 {
+        return switch (b.cause) {
+            .covered => "A building or a pond covers the land we left to Moby.",
+            .opened => "There is a gap in the fence line.",
+            .building => try std.fmt.bufPrint(buf, "The {s} stands beyond the line.", .{b.name}),
+            .animal => try std.fmt.bufPrint(buf, "{s} is beyond the line.", .{b.name}),
+            .path => "A guest path reaches beyond the line.",
+            .switched_off => "The Livestock Feeder on Moby’s side is switched off.",
+            .missing => "Moby’s side has no working Livestock Feeder.",
+            .small => "Less than a quarter of the island’s land is left to Moby.",
+        };
+    }
+};
+
+/// Name the current obstruction. Never use a stored pointer or the old
+/// region number because the player can move the obstruction while paused.
+pub fn breach(s: *const Sim) Breach {
+    const r = wildRegion(s);
+    const m = &park.world.get().map;
+    const info = m.regionInfo(r) orelse return .{ .cause = .covered, .cell = s.story.wild };
+    const old: u64 = s.story.wild_size;
+    if (old > 0 and 100 * info.cells.len > 105 * old + 800) return .{ .cause = .opened, .cell = s.story.wild };
+    var on = false;
+    var off: u32 = 0;
+    const data = s.catalog.?.data();
+    for (s.buildings.rows.items) |lot| {
+        const b = lot.definition(data);
+        var sides = Sides.start(b, lot.site);
+        while (sides.next(m)) |side| {
+            if (m.region[@intCast(side.access)] != r) continue;
+            if (b.diet != .carnivore) return .{ .cause = .building, .lot = lot.id, .name = b.name };
+            if (lot.feeding and !lot.broken and lot.ready <= s.time.tick) {
+                on = true;
+            } else if (!lot.feeding) off = lot.id;
+            break;
+        }
+    }
+    const h = &s.population.?.herd;
+    for (h.kernel.d_live, 0..) |live, i| {
+        if (live == 0) continue;
+        const d = h.kernel.dinoRow(i);
+        if (d.has(park.spatial.DEAD | park.spatial.CARRIED)) continue;
+        const p = &h.plans[i];
+        const c = m.cellOf(d.x, d.z);
+        const region = if ((m.isWater(c.x, c.z) or p.wild.airborne or p.wild.foray >= 0) and p.home >= 0) m.region[@intCast(p.home)] else m.regionAt(c.x, c.z);
+        if (region != r) continue;
+        const at: i32 = if (m.inBounds(c.x, c.z)) @intCast(m.index(c.x, c.z)) else s.story.wild;
+        const name = if (p.wild.name_len != 0) p.wild.label() else data.species[p.wild.species].name;
+        return .{ .cause = .animal, .name = name, .cell = at };
+    }
+    if (info.public) {
+        for (info.cells) |cell| {
+            if (m.flags[@intCast(cell)] & park.map.PATH != 0) return .{ .cause = .path, .cell = @intCast(cell) };
+        }
+        return .{ .cause = .path, .cell = s.story.wild };
+    }
+    if (!on and off != 0) return .{ .cause = .switched_off, .lot = off };
+    return .{ .cause = if (on) .small else .missing, .cell = s.story.wild };
+}
