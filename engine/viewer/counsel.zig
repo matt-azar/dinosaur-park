@@ -119,7 +119,7 @@ const Body = struct {
         return b.c != null and y >= b.lo and y + h <= b.hi;
     }
     fn label(b: Body, x: f32, y: f32, t: Text, size: f32, color: u32) !void {
-        if (b.visible(y, size + 3)) try b.c.?.text(b.x + x, y, t, size, color);
+        if (b.visible(y, size + 3)) try b.c.?.text(b.x + x, y + 3, t, size, color);
     }
     fn paragraph(b: *Body, left: f32, width: f32, t: Text, size: f32, space: f32, color: u32) !void {
         var rest = t;
@@ -130,7 +130,7 @@ const Body = struct {
         }
     }
     fn text(b: *Body, t: Text, color: u32) !void {
-        try b.paragraph(0, b.w, t, 14, 26, color);
+        try b.paragraph(0, b.w, t, 10, 26, color);
     }
     fn button(b: Body, left: f32, y: f32, width: f32, t: Text, a: Action, on: bool) !void {
         if (b.visible(y, 30)) try b.c.?.button(b.x + left, y, width, 30, t, .{ .counsel = a }, on);
@@ -168,13 +168,13 @@ fn actions(b: *Body, target: advice.Target, panel: ?advice.Panel, item: ?*const 
     if (item) |card| {
         const label = card.action.label();
         if (label.len > 0) {
-            const width = font.measure(label, 14, .sans) + 20;
+            const width = font.measure(label, 11, .sans) + 20;
             try b.button(x, b.y, width, label, .{ .accept = card.id() }, true);
             x += width + 5;
         }
     } else if (panel) |p| {
         const label = (advice.Recommendation{ .panel = p }).label();
-        const width = font.measure(label, 14, .sans) + 20;
+        const width = font.measure(label, 11, .sans) + 20;
         try b.button(x, b.y, width, label, .{ .panel = p }, true);
         x += width + 5;
     }
@@ -193,9 +193,9 @@ fn tips(b: *Body, survey: *const advice.List) !void {
         const color = ([_]u32{ dim, 0x6c5082, 0x986419, red })[item.priority];
         const here = b.y;
         b.y += 6;
-        try b.label(10, b.y, priority, 14, color);
+        try b.label(10, b.y, priority, 10, color);
         b.y += 22;
-        try b.paragraph(10, b.w - 20, item.line.text(), 14, 22, ink);
+        try b.paragraph(10, b.w - 20, item.line.text(), 10, 22, ink);
         b.y += 5;
         try actions(b, item.target, null, item, true);
         if (b.c) |c| {
@@ -212,19 +212,19 @@ fn history(b: *Body, s: *const Sim, survey: *const advice.List) !void {
     try b.picture(b.y, 72, "dave");
     const start = b.y;
     b.y += 2;
-    try b.paragraph(82, b.w - 188, "Dave, park manager and chief adviser. He reviews the park every hour and a half and re-checks one-click changes before making them. Research questions go through him to Paula, the head paleontologist.", 14, 25, dim);
+    try b.paragraph(82, b.w - 188, "Dave, park manager and chief adviser. He reviews the park every hour and a half and re-checks one-click changes before making them. Research questions go through him to Paula, the head paleontologist.", 10, 25, dim);
     try b.button(b.w - 95, start + @max(21, (b.y - start) / 2 - 18), 95, "Review now", .review, false);
     b.y = @max(b.y, start + 72) + 25;
     if (s.advisers.replies[0] == null) {
-        try b.paragraph(0, b.w, "Type a question above. Try \"How much did we make yesterday?\", \"Are any dinosaurs sick?\", \"How do I unlock the viewing dome?\"", 13, 23, dim);
+        try b.paragraph(0, b.w, "Type a question above. Try \"How much did we make yesterday?\", \"Are any dinosaurs sick?\", \"How do I unlock the viewing dome?\"", 9, 23, dim);
         b.y += 27;
     }
     for (&s.advisers.replies, 0..) |*maybe, i| {
         const e = if (maybe.*) |*reply| reply else break;
-        try b.paragraph(0, b.w, e.question.text(), 14, 22, teal);
+        try b.paragraph(0, b.w, e.question.text(), 10, 22, teal);
         const name: Text = if (e.role == .dave) "Dave" else "Paula";
         var buf: [1610]u8 = undefined;
-        try b.paragraph(0, b.w, try print(&buf, "{s}   {s}", .{ name, e.answer.text() }), 14, 22, if (i == 0) ink else dim);
+        try b.paragraph(0, b.w, try print(&buf, "{s}   {s}", .{ name, e.answer.text() }), 10, 22, if (i == 0) ink else dim);
         if (i == 0) {
             var related: ?*const advice.Card = null;
             var extra: advice.List = undefined;
@@ -247,7 +247,7 @@ fn history(b: *Body, s: *const Sim, survey: *const advice.List) !void {
 
 fn paleo(b: *Body, survey: *const advice.List) !void {
     try b.picture(b.y, 56, "paula");
-    try b.label(66, b.y + 18, "Paula, head paleontologist", 14, teal);
+    try b.label(66, b.y + 18, "Paula, head paleontologist", 10, teal);
     try b.button(b.w - 95, b.y + 13, 95, "Review now", .review, false);
     b.y += 62;
     try tips(b, survey);
@@ -269,16 +269,16 @@ fn input(c: Canvas, w: f32) !void {
     _ = c.area(24, 106, width, 30, .{ .counsel = .field });
     if (ui.used == 0 and !ui.typing) {
         const hint = "Ask Dave about the park... (Dave is an AI chatbot and can make mistakes)";
-        const size = @min(14, (width - 14) * 14 / font.measure(hint, 14, .sans));
-        try c.text(30, 113, hint, size, dim);
+        const size = @min(10, (width - 14) * 14 / font.measure(hint, 14, .sans));
+        try c.text(30, 116, hint, size, dim);
     } else {
         var shown = ui.buffer[0..ui.used];
-        while (shown.len > 0 and font.measure(shown, 14, .sans) > width - 18) {
+        while (shown.len > 0 and font.measure(shown, 10, .sans) > width - 18) {
             shown = shown[1..];
             while (shown.len > 0 and shown[0] & 0xc0 == 0x80) shown = shown[1..];
         }
-        try c.text(30, 113, shown, 14, ink);
-        if (ui.typing) try c.rect(31 + font.measure(shown, 14, .sans), 112, 1, 17, teal);
+        try c.text(30, 116, shown, 10, ink);
+        if (ui.typing) try c.rect(31 + font.measure(shown, 10, .sans), 112, 1, 17, teal);
     }
     try c.button(24 + width + 4, 106, 41, 30, "Ask", .{ .counsel = .question }, true);
 }
@@ -293,8 +293,10 @@ pub fn draw(c: Canvas, s: *const Sim) !void {
     if (marketing) try promotion(&measure, s) else try history(&measure, s, &survey);
     const h = @min(490, @max(172, c.height - 130), measure.y + y - 64 + 8);
     try c.plate(16, 64, w, h);
-    try c.title(24, 72, if (marketing) "Marketing" else "Park Manager", 20, teal);
-    try c.button(16 + w - 42, 72, 34, 30, "X", .close, false);
+    try c.title(24, 79, if (marketing) "Marketing" else "Park Manager", 15, teal);
+    try c.button(16 + w - 42, 72, 34, 30, "", .close, false);
+    const hot = c.ui.hits[c.ui.used - 1].rect.contains(c.ui.mouse[0], c.ui.mouse[1]);
+    try font.symbol(c.mesh, c.width, c.height, c.inset + w - 18, 78, 18, "ui_close", if (hot) paper else teal);
     if (!marketing) try input(c, w - 16);
     var b = try Body.scroll(c, 24, y, w - 16, h + 64 - y - 8, measure.y);
     if (marketing) try promotion(&b, s) else try history(&b, s, &survey);
@@ -314,17 +316,17 @@ fn campaigns(b: *Body, s: *const Sim) !void {
         const narrow = b.w < 437;
         const power = m.strength(a.id, now, day);
         const running = m.running(a.id, now);
-        try b.label(0, b.y + 5, a.name, 14, ink);
-        try b.label(114, b.y + 5, try print(&buf, "{s} a day", .{hud.dollars(&money, a.cost, 100)}), 14, ink);
+        try b.label(0, b.y + 5, a.name, 10, ink);
+        try b.label(114, b.y + 5, try print(&buf, "{s} a day", .{hud.dollars(&money, a.cost, 100)}), 10, ink);
         if (narrow) b.y += 27;
         const offset: f32 = if (narrow) 0 else 218;
         if (running) {
             const left = m.daysLeft(a.id, now, day);
-            try b.label(offset, b.y + 5, try print(&buf, "{d} day{s} left, {d:.0}%", .{ left, if (left == 1) @as(Text, "") else "s", 100 * power }), 14, ink);
+            try b.label(offset, b.y + 5, try print(&buf, "{d} day{s} left, {d:.0}%", .{ left, if (left == 1) @as(Text, "") else "s", 100 * power }), 10, ink);
             try b.button(offset + 152, b.y, 55, "Stop", .{ .stop = a.id }, false);
         } else {
             const fade = power > 0 and b.w > offset + 295;
-            if (fade) try b.label(offset, b.y + 5, try print(&buf, "fading, {d:.0}%", .{power * 100}), 13, dim);
+            if (fade) try b.label(offset, b.y + 5, try print(&buf, "fading, {d:.0}%", .{power * 100}), 9, dim);
             var x = offset + if (fade) @as(f32, 94) else 0;
             for (market.durations) |days| {
                 const width: f32 = if (days == 14) 66 else 59;
@@ -344,7 +346,7 @@ fn campaigns(b: *Body, s: *const Sim) !void {
 }
 
 fn flow(b: *Body, x: *f32, label: Text, action: Action, available: bool) !void {
-    const width = @min(b.w, font.measure(label, 14, .sans) + 18);
+    const width = @min(b.w, font.measure(label, 11, .sans) + 18);
     if (x.* + width > b.w) {
         b.y += 34;
         x.* = 0;
@@ -412,8 +414,8 @@ fn promotion(b: *Body, s: *const Sim) !void {
     const m = &s.visits.market;
     const factor = market.drawFactor(s);
     var buf: [520]u8 = undefined;
-    try b.label(0, b.y, "Reputation", 14, ink);
-    try b.label(b.w - 26, b.y, try print(&buf, "{d:.0}", .{m.reputation}), 14, ink);
+    try b.label(0, b.y, "Reputation", 10, ink);
+    try b.label(b.w - 26, b.y, try print(&buf, "{d:.0}", .{m.reputation}), 10, ink);
     if (b.visible(b.y, 18)) {
         const w = b.w - 146;
         const len = w * @as(f32, @floatCast(m.reputation / 100));

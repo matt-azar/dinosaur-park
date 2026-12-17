@@ -462,6 +462,7 @@ pub fn advance(s: *Simulation) !void {
             if (w.called == s.time.tick and w.called != 0) s.events.emit(.{ .tick = s.time.tick, .kind = .animal_call, .subject = h });
             if (w.challenged == s.time.tick and w.challenged != 0) s.events.emit(.{ .tick = s.time.tick, .kind = .challenge, .subject = h });
             if (ecosystem(s)) continue;
+            try @import("wild_fence.zig").advance(s, i);
             const now = escaped(s, h);
             if (now and !w.loose) {
                 const def = &p.herd.ecology.species[w.species];
@@ -782,4 +783,55 @@ test "wildlife flyer resumes in the air and fishes from the bank" {
     const c = park.world.get().map.cellOf(d.x, d.z);
     try t.expect(!park.world.get().map.isWater(c.x, c.z));
     try t.expect(d.hunger < 0.8);
+}
+
+test "wildlife applies persistent pressure to the occupied fence edge" {
+    const start = try testIsland();
+    defer t.allocator.free(start);
+    defer park.world.shutdown();
+    var s = try testOpen(start);
+    defer s.deinit();
+    const p = &s.population.?;
+    const h = try hatch.founder(p, s.catalog.?.data(), .{ .species = "tyrannosaurus", .x = 64, .z = 7 }, true);
+    s.progress.mode = .park;
+    prepare(&s);
+    try @import("edit.zig").apply(&s, &.{.{ .tool = .fence, .x = 64, .z = 9 }});
+    const e = @import("edit_fence.zig").Edge{ .axis = .x, .x = 64, .z = 9 };
+    const m = &park.world.get().map;
+    const d = p.herd.kernel.dinoRow(h.index);
+    const plan = &p.herd.plans[h.index];
+    plan.wild.edge = e.id();
+    d.state = DS.DS_RAMPAGE;
+    plan.timer = 40;
+    try t.expect(threatening(&s, h));
+    const revision = s.input.graph_version;
+    try @import("wild_fence.zig").advance(&s, h.index);
+    try t.expectEqual(revision, s.input.graph_version);
+    for (0..600) |_| {
+        try @import("wild_fence.zig").advance(&s, h.index);
+        if (d.state != DS.DS_RAMPAGE) break;
+    }
+    try t.expectEqual(park.map.FENCE_NONE, m.fence_h[e.index(128)]);
+    try t.expectEqual(revision + 1, s.input.graph_version);
+}
+
+test "wildlife reserve action and records agree with a stocked island" {
+    const start = try testIsland();
+    defer t.allocator.free(start);
+    defer park.world.shutdown();
+    var s = try testOpen(start);
+    defer s.deinit();
+    var event: events.Event = .{ .tick = 0, .kind = undefined };
+    try apply(&s, .{ .stock_island = 0 }, 1, &event);
+    try t.expectEqual(130, event.value);
+    for (0..clock.HZ) |_| try s.step();
+    const r = @import("reserve.zig");
+    const c = r.census(&s);
+    try t.expectEqual(130, c.used());
+    try t.expectEqual(20, c.animals[r.goat].living());
+    try t.expectEqual(16, c.animals[r.pig].living());
+    var writer: std.Io.Writer.Allocating = .init(t.allocator);
+    defer writer.deinit();
+    try r.inspect(&s, &writer.writer);
+    try t.expect(std.mem.indexOf(u8, writer.written(), "species goat males 10 females 10") != null);
 }

@@ -86,7 +86,7 @@ fn demand(s: *const Simulation, l: *List) void {
         const price = @max(anchor, book.prices.fee * 9 / 10);
         l.add(.fee, price, 2, .{}, .{ .price = .{ .value = price } }, 0, "The ${d} ticket holds back demand. Try ${d} while there is space at the gate.", .{ book.prices.fee, price });
     }
-    if (draw.displayed > 0 and s.buildings.open and s.visits.count() < draw.cap and book.cash >= 4500 and s.visits.market.cost(s.time.tick) == 0)
+    if (draw.displayed > 0 and totals.admissions >= 10 and s.buildings.open and s.visits.count() < draw.cap and book.cash >= 4500 and s.visits.market.cost(s.time.tick) == 0)
         l.add(.demand, 0, 0, .{}, .{ .panel = .marketing }, 0, "We have {d} guests with room for about {d}. Consider a campaign once the exhibits are ready.", .{ s.visits.count(), draw.cap });
     for (s.buildings.rows.items) |e| {
         if (!e.broken or s.ops.repairing(e.id)) continue;
@@ -103,7 +103,7 @@ fn demand(s: *const Simulation, l: *List) void {
     if (bill.commuters > 0 and bill.transport > 0 and building(s, "staff_lodge") == null) {
         const i = buildings.typeIndex(data, "staff_lodge") catch return;
         const cost = economy.buildCost(data, &s.buildings, i);
-        const saving = @min(bill.commuters, data.buildings[i].rooms) * bill.transport / bill.commuters;
+        const saving = @min(bill.commuters, data.buildings[i].beds) * bill.transport / bill.commuters;
         if (saving > 0) l.add(.staff_housing, i, if (cost <= 10 * saving) 2 else 0, .{}, .{ .build = i }, @intCast(cost), "{d} commuters cost ${d} each day. A lodge could save up to ${d} daily in fares.", .{ bill.commuters, bill.transport, saving });
     }
     if (totals.recent_count >= 10) {

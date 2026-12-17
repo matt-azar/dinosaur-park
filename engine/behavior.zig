@@ -100,7 +100,7 @@ pub fn step(batch: *dinos.DinoBatch, tick: u64, dt: f64) !Stats {
         const id: usize = @intFromFloat(due[i]);
         const d = kernel.dinoRow(id);
         if (d.has(sp.DEAD)) {
-            hunting.spoil(&batch.plans[id], due[i + 1], kernel.tune.Game_DAY_LENGTH);
+            @import("animal_carrion.zig").dinosaur(batch, id, due[i + 1]);
             d.lease = 0;
             continue;
         }
@@ -163,6 +163,7 @@ pub fn pause(p: *dinos.Plan, d: *animal.Dino, next: State, seconds: f64) void {
     // handed this tick's route to the walker. Retire that lease together
     // with its waypoints so movement cannot pop a now-empty list.
     d.lease = 0;
+    p.wild.edge = -1;
     p.wild.water.bank = -1;
     p.wild.water.target = -1;
     p.wild.food = .none;
@@ -227,6 +228,7 @@ pub const Routine = struct {
             return;
         }
         if (flight.step(self, dt) or try water.live(self, dt)) return;
+        if (state(d) == .rampage and self.turn.batch.ecology.species.len != 0) return;
         if (state(d) != .fight and state(d) != .spar and state(d) != .defend and
             (!d.has(sp.CARNIVORE) or (state(d) != .hunt and state(d) != .to_food and state(d) != .eat))) hunting.forget(d);
         p.wild.ease = @max(0, p.wild.ease - dt / 120);
@@ -281,6 +283,7 @@ pub const Routine = struct {
             } else if (try self.goPlants()) return;
         }
         if (dry and !first and try self.goDrink()) return;
+        if (try @import("wild_fence.zig").testFence(self)) return;
         if (state(d) != .idle) return;
         if (self.plan.fatigue > 0.84) return self.rest();
         if (try water.idle(self) or try social.leisure(self)) return;
@@ -545,6 +548,7 @@ pub const Routine = struct {
         const p = self.plan;
         const d = self.d;
         const action = state(d);
+        if (action == .rampage) return;
         if (action == .hunt and d.skip < 0 and d.target < 0 and p.wild.pursuit >= 0) return;
         if (p.wild.food == .eggs and (action == .to_food or action == .eat)) return social.eatEgg(self, dt);
         if (d.has(sp.CARNIVORE) and (action == .hunt or action == .to_food or action == .eat))

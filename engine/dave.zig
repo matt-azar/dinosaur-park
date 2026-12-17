@@ -97,11 +97,17 @@ pub fn answer(s: *const Simulation, q: advice.Ask) !Exchange {
     var e = Exchange{ .tick = s.time.tick, .intent = if (!questions.loaded()) rules(&a) else if (a.confidence < a.threshold or a.known == 0) .other else a.intent, .confidence = a.confidence };
     e.question.set(q.text);
     subject(s, &a, &e);
+    const animals = @import("dave_animals.zig");
+    if (animals.identify(s, &a, &e)) return e;
+    if (e.topic(.species) != null) {
+        if (a.any("sick ill thirsty hungry injured loose unhappy sleeping")) e.intent = .dino_health else if (a.any("breed breeding nest nests laying")) e.intent = .breeding else if (a.any("dig digs fossils site sites")) e.intent = .digs else if (a.any("hatch incubate genome dna egg eggs afford unlock")) e.intent = .genome else if (a.any("compare share together eat diet food feeds feed lifespan group pen fencing") or (a.any("long live") and a.has("how"))) e.intent = .species_info else if (e.intent == .other) e.intent = .dinos;
+    }
     const ledger = &s.economy.?;
     switch (e.intent) {
         .hello, .who => e.add("Hello, I'm Dave, your park manager. Ask about guests, money, animals or a building. Paula handles the science.", .{}),
         .thanks => e.add("You're welcome. I'll keep an eye on the park.", .{}),
         .urgent => brief(s, &e),
+        .dinos, .species_info, .dino_health, .loose, .how_care, .breeding => animals.answer(s, &a, &e),
         .money, .costs, .income => {
             e.panel = .finance;
             const rows = ledger.history.rows();
@@ -121,11 +127,7 @@ pub fn answer(s: *const Simulation, q: advice.Ask) !Exchange {
             e.panel = .staff;
             e.add("We employ {d} people at ${d} a day. {d} live on the island and {d} commute for ${d} a day.", .{ bill.employees, bill.salaries, bill.lodged, bill.commuters, bill.transport });
         },
-        .genome, .research, .digs, .how_newdinos, .unlock => {
-            e.role = .paula;
-            e.panel = .paleo;
-            brief(s, &e);
-        },
+        .genome, .research, .digs, .how_newdinos, .unlock => @import("paula.zig").answer(s, &a, &e),
         else => e.add("Try asking what we earned yesterday, how many guests are here or what needs attention first.", .{}),
     }
     return e;

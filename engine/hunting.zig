@@ -222,9 +222,7 @@ pub fn supply(batch: *Batch, tick: u64, dt: f64) !u64 {
         if (k.s_live[id] == 0) continue;
         const a = k.stockRow(id);
         if (a.has(SF.SF_DEAD)) {
-            const extra = &stock.extra[id];
-            extra.dead_s += dt;
-            if (extra.meat_kg <= gone or extra.dead_s > 0.5 * k.tune.Game_DAY_LENGTH) try stock.remove(id);
+            if (@import("animal_carrion.zig").livestock(batch, id, dt, updating)) try stock.remove(id);
         } else if (count) {
             living += 1;
             const region = g.regionOf(a.x, a.z);
@@ -232,6 +230,7 @@ pub fn supply(batch: *Batch, tick: u64, dt: f64) !u64 {
         }
     }
     if (!count) return 0;
+    const limit = if (k.env.reserve) living + @as(u32, @intCast(@import("stock_birth.zig").census(batch).room())) else 1000;
     var released: u64 = 0;
     for (stock.feeders, 0..) |*f, i| {
         if (!f.on or f.cell < 0) {
@@ -248,7 +247,7 @@ pub fn supply(batch: *Batch, tick: u64, dt: f64) !u64 {
             f.left_s = @min(f.left_s, 8);
             continue;
         }
-        if (living >= 1000) continue;
+        if (living >= limit) continue;
         f.left_s -= elapsed;
         if (f.left_s > 0) continue;
         var rng = park.rng.at(park.world.get().seed, i, tick, 0x66656564);

@@ -157,6 +157,8 @@ pub const Bio = struct {
     center_x: f64 = 0,
     center_z: f64 = 0,
     loose: bool = false,
+    edge: i64 = -1,
+    vulture: f64 = 0,
     ease: f64 = 0,
     manual: Manual = .{},
     feeder_coverage: f64 = 0,
@@ -188,7 +190,7 @@ pub const Bio = struct {
         return .{ .build = build, .pace = self.pace, .life_factor = self.life_factor };
     }
     fn check(self: *const Bio, limit: usize) !void {
-        if (!self.water.valid(limit) or !self.air.valid(limit, self.airborne) or !self.manual.valid() or self.name_len > self.name.len or !validName(self.label()) or
+        if (self.vulture < 0 or self.vulture > 1e12 or self.edge < -1 or self.edge > 0x1ffffff or !self.water.valid(limit) or !self.air.valid(limit, self.airborne) or !self.manual.valid() or self.name_len > self.name.len or !validName(self.label()) or
             !self.gene(1).valid() or self.genome < 0 or self.genome > 1 or self.comfort < 0 or self.comfort > 1 or
             self.pursuit < -1 or self.pursuit >= limit or self.feeder_coverage < 0 or self.feeder_coverage > 1 or self.food_cell < -1 or self.food_cell >= limit or
             (self.food != .none and self.food_cell < 0) or self.group_size == 0 or self.ease < 0 or self.ease > 1 or @abs(self.center_x) > 8192 or @abs(self.center_z) > 8192 or

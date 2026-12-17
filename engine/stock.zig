@@ -23,10 +23,12 @@ pub const Social = struct {
     rest: f64 = 0,
     tussle_cool: f64 = 0,
     wallow_cool: f64 = 0,
+    lonely: bool = false,
+    vulture: f64 = 0,
     carrier: i32 = -1,
     defender: i32 = -1,
     pub fn check(self: Social) !void {
-        if (!self.manual.valid() or !(self.breed_days >= 0 and self.breed_days <= 3.001 and self.rest >= 0 and self.rest < 1e6 and
+        if (self.vulture < 0 or self.vulture > 1e12 or !self.manual.valid() or !(self.breed_days >= 0 and self.breed_days <= 3.001 and self.rest >= 0 and self.rest < 1e6 and
             self.tussle_cool >= 0 and self.tussle_cool < 1e6 and self.wallow_cool >= 0 and self.wallow_cool < 1e6 and
             self.carrier >= -1 and self.carrier < max_slots and self.defender >= -1 and self.defender < max_slots)) return error.InvalidStockField;
     }
