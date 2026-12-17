@@ -1,10 +1,11 @@
-// Person.palette() stores these four rows as RGB8. The guest row already
-// carries the same packed indices used by shaders/person_surface.gdshaderinc.
+// Palette.dress_guests replaces the first two rows of Person.palette()
+// at warm-up, capping cloth saturation at 0.6. Preserve the packed
+// indices, the two uniform shirts, skin tones and hair colors.
 const uint personShirts[16] = uint[](
-    0xd1332du, 0x3366d1u, 0xf2cc38u, 0x3f9e4cu, 0xefefe5u, 0x844cadu, 0xf27f28u, 0x2d9e9eu,
-    0xea8ca5u, 0x2d3860u, 0x8cbfeau, 0x7f8c47u, 0x8c8e93u, 0xf27266u, 0xa8996bu, 0x3d72c6u);
+    0x9e503fu, 0x4f6a86u, 0xc6974fu, 0x3f7f6du, 0xe9dcc0u, 0x6a6590u, 0xc6974fu, 0x3f7f6du,
+    0xb67a6eu, 0x3a3936u, 0x4f6a86u, 0xb9a77au, 0xb9a77au, 0x9e503fu, 0xa8996bu, 0x3d72c6u);
 const uint personPants[8] = uint[](
-    0x384466u, 0x9e8e66u, 0x3f3f44u, 0x6b84adu, 0x1e1e21u, 0x5b6642u, 0x6b4c33u, 0xd8d3c1u);
+    0x4f6a86u, 0xb9a77au, 0x3a3936u, 0x6a6590u, 0x3a3936u, 0x3f7f6du, 0x9e503fu, 0xe9dcc0u);
 const uint personSkin[6] = uint[](
     0xf4ccadu, 0xe5b28cu, 0xc6916bu, 0x9e6d4cu, 0x724c33u, 0x513526u);
 const uint personHair[8] = uint[](

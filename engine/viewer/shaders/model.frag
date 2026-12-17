@@ -87,6 +87,12 @@ void main() {
     float lit = solar.w * daylight(toEye, max(0.0, dot(normalize(worldNormal),sun)));
     float occlusion = mix(0.48, 1.0, orm.r);
     vec3 bounce = mix(vec3(0.35,0.32,0.40), vec3(0.52,0.65,0.82), 0.5 + 0.5*n.y);
+    // Hemi fill from the side facing away from the sun keeps shaded
+    // faces and walls legible. Interiors keep their local lamp model.
+    if (eyeHeight > -60.0 && fogStart < haze.w) {
+        vec2 away = -sun.xz / max(length(sun.xz), 0.01);
+        bounce += vec3(0.34,0.26,0.18) * max(dot(n.xz,away), 0.0) * solar.w;
+    }
     bounce *= mix(vec3(0.45,0.59,0.76),vec3(1),solar.w);
     vec3 key = mix(vec3(0.91,0.75,0.48),vec3(1.1,0.58,0.25),warmth) * facing;
     if (kind == 3u) key += vec3(0.16,0.19,0.05) * max(-dot(n,sun),0.0);

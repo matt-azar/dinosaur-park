@@ -45,7 +45,8 @@ float cloudNoise(vec2 p) {
 
 float cloudBank(vec2 p) {
     mat2 turn = mat2(1.6,1.2,-1.2,1.6);
-    return 0.58*cloudNoise(p) + 0.28*cloudNoise(turn*p) + 0.14*cloudNoise(turn*turn*p);
+    return 0.55*cloudNoise(p) + 0.27*cloudNoise(turn*p)
+         + 0.13*cloudNoise(turn*turn*p) + 0.05*cloudNoise(turn*turn*turn*p);
 }
 
 #include "ground.glsl"
@@ -57,11 +58,15 @@ vec3 daylightSky(vec3 ray, vec3 horizon) {
     vec3 sun = solar.w * (1.0-climate.x) * mix(vec3(1.0,0.941,0.847),vec3(1,0.66,0.34),warmth);
     sky += sun * (0.18*pow(s,6.0) + 0.35*pow(s,60.0) + smoothstep(0.9993,0.9998,s));
     if (ray.y <= 0.0) return sky;
-    vec2 p = ray.xz * (2.6 / (ray.y + 0.16));
+    // Sample higher in the same moving cloud for a shaded underside.
+    // Both samples share their drift so the crowns stay attached.
+    vec2 p = ray.xz * (1.05 / (ray.y + 0.16));
     float clock = material.y * (6.2831853/4096.0);
-    p += vec2(1.8*sin(3.0*clock), 1.1-1.1*cos(3.0*clock));
-    float coverage = smoothstep(0.51,0.65,cloudBank(p) + 0.33*climate.x) * smoothstep(0.0,0.18,ray.y);
-    float shade = 0.85 * smoothstep(0.50,0.76,cloudBank(0.90*p));
+    vec2 drift = vec2(1.8*sin(3.0*clock), 1.1-1.1*cos(3.0*clock));
+    float edge = max(0.05, 0.64 - 0.50*climate.x - 0.30*climate.y);
+    float coverage = smoothstep(edge-0.08, edge+0.07, cloudBank(p+drift)) * smoothstep(0.0,0.18,ray.y);
+    float base = max(edge, 0.36);
+    float shade = 0.85 * smoothstep(base-0.02,base+0.17,cloudBank(0.88*p+drift));
     vec3 cloud = mix(vec3(246,234,210), vec3(157,154,179), shade)/255.0;
     cloud = mix(cloud, mix(vec3(0.84,0.86,0.87),vec3(0.54,0.58,0.66),shade),climate.x);
     cloud *= mix(vec3(0.52,0.58,0.75),mix(vec3(1),vec3(1.08,0.9,0.75),warmth),solar.w);
@@ -98,7 +103,7 @@ void main() {
             pixel = vec4(applyHaze(sea, -delta, haze, cover.y), 1.0);
             return;
         }
-        pixel = vec4(daylightSky(ray, haze.rgb), 1.0);
+        pixel = vec4(worldGrade(daylightSky(ray, haze.rgb)), 1.0);
         return;
     }
     if (material.x == -8.0) {
@@ -131,7 +136,7 @@ void main() {
     }
 #ifdef RECEIVE_SHADOWS
     float lit = mix(1.0,daylight(to_eye, solar.y),solar.w);
-    surface *= mix(vec3(0.57,0.69,0.81), vec3(1.0), lit);
+    surface *= mix(vec3(0.345,0.39,0.54), vec3(1.0), lit);
 #endif
     if (lamps.count>0 && material.x>-7.0) {
         vec3 n = dot(surfaceNormal,surfaceNormal)>0.001 ? normalize(surfaceNormal) : vec3(0,1,0);

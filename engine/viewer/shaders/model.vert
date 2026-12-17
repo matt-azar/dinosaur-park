@@ -80,7 +80,10 @@ layout(location = 10) flat out float warmth;
 
 layout(location = 11) flat out vec4 climate;
 
+layout(location = 12) flat out float eyeHeight;
+
 void main() {
+    eyeHeight = camera.eye_start.y;
     climate = camera.weather;
     solar = camera.sunlight;
     warmth = camera.details.w;

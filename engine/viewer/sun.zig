@@ -28,7 +28,9 @@ pub fn illuminate(camera: *@import("types.zig").Camera, phase: f32) void {
     const arc = ramp(@sin(0.022 * std.math.pi), 1, @sin(phase * std.math.pi));
     const altitude = std.math.degreesToRadians(7 + daylight * (11 + 37 * arc));
     const yaw = std.math.degreesToRadians(-35 + phase * 180);
-    camera.sunlight = .{ -@sin(yaw) * @cos(altitude), @sin(altitude), @cos(yaw) * @cos(altitude), daylight };
+    // sun_rotation maps local +Z onto the direction to the light. For
+    // positive yaw the light comes from +X and shadows fall toward -X.
+    camera.sunlight = .{ @sin(yaw) * @cos(altitude), @sin(altitude), @cos(yaw) * @cos(altitude), daylight };
     camera.details[3] = warm;
     const sunset = Vec{ 0.98, 0.74, 0.50 };
     const twilight = Vec{ 0.46, 0.50, 0.62 };
@@ -138,6 +140,14 @@ test "clock changes solar direction only in full twilight" {
     try t.expectEqual(0, set.sunlight[3]);
     try t.expectApproxEqAbs(@as(f32, 0.81915), noon.sunlight[1], 1e-4);
     try t.expectEqual(1, noon.sunlight[3]);
+    // An observer looking down the entrance street (+Z) sees the left
+    // eaves cast across the path at both reference hours.
+    var street = rise;
+    for ([_]f32{ 0.30, 0.79 }) |phase| {
+        illuminate(&street, phase);
+        try t.expect(street.sunlight[0] > 0);
+        try t.expect((street.sunlight[2] > 0) == (phase == 0.30));
+    }
 }
 
 test "shadow presets expand coverage while sharpening the projected texel" {

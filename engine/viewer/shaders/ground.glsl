@@ -44,17 +44,22 @@ vec3 pavedGround(vec3 base, vec2 p, int kind, vec3 cover, float pixel, float was
     float rim = groundStroke(edge, 0.085, aa);
     float closeUp = 1.0 - smoothstep(0.065, 0.26, pixel);
     if (kind == 1) {
-        // Limestone flags in a running bond. The stagger carries across
-        // plazas. Only an edge open to the grass gets a dark border.
-        vec2 slab = q*vec2(2.0,3.0);
-        slab.x += 0.5*mod(floor(slab.y),2.0);
-        vec2 gap = (0.5 - abs(fract(slab)-0.5))*vec2(0.5, 1.0/3.0);
-        float joint = min(gap.x,gap.y);
-        float tint = hashPoint(floor(slab)) - 0.5;
-        float bevel = groundStroke(joint,0.030,aa) - groundStroke(joint,0.014,aa);
-        float seam = groundStroke(joint,0.009,aa);
-        float flags = closeUp*(0.085*tint + 0.05*bevel - 0.23*seam);
-        base *= vec3(0.97,1.0,1.05) * (1.0 + flags + 0.045*wash);
+        // Tex._paving lays six staggered courses every four meters,
+        // each 0.5 or 1 m deep. Offsets are _hash(row,7) % 64.
+        const float offset[6] = float[](35.0,44.0,25.0,33.0,26.0,12.0);
+        float z = mod(p.y, 2.0);
+        int course = int(step(0.5,z)) + int(step(1.5,z));
+        int row = course + 3 * int(mod(floor(p.y / 2.0), 2.0));
+        float depth = course == 1 ? 1.0 : 0.5;
+        float along = z - (course == 0 ? 0.0 : (course == 1 ? 0.5 : 1.5));
+        float x = p.x + offset[row] / 64.0;
+        float tint = hashPoint(vec2(mod(floor(x),4.0),float(row))) - 0.5;
+        // A joint is one pixel of the old 256 px tile. Break its edges
+        // with the same brush wash as the stone and fade it in a wide view.
+        float joint = min(0.5 - abs(fract(x)-0.5), min(along, depth-along));
+        float seam = groundStroke(joint, 0.5 / 64.0, pixel);
+        float flags = closeUp * (0.041*tint - 0.11*seam*clamp(0.84-wash,0.35,1.0));
+        base *= vec3(0.955,0.944,1.048) * (1.0 + flags + 0.045*wash);
         return base * mix(vec3(1.0),vec3(0.71,0.73,0.77),rim);
     }
 

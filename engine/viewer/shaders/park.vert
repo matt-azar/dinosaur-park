@@ -32,7 +32,10 @@ layout(location = 9) flat out vec4 climate;
 layout(location = 10) out vec3 surfaceNormal;
 layout(location = 11) out float worn;
 
+layout(location = 12) flat out float eyeHeight;
+
 void main() {
+    eyeHeight = camera.eye_start.y;
     surfaceNormal = normal;
     worn = 0.0;
     climate = camera.weather;

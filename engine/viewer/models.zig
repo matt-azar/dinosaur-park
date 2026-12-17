@@ -809,6 +809,7 @@ pub const Exhibit = struct {
             cam.mvp[col + 1] = cam.mvp[col + 1] * zoom + 0.02 * cam.mvp[col + 3];
         }
         cam.sky = .{ 0.06, 0.14, 0.13 };
+        cam.fog_start = cam.fog_end; // The studio stage has no outdoor haze.
         cam.details = .{ seconds, 3, 2, 0.22 };
         cam.graphics[0] = @floatFromInt(shadow);
         cam.sunlight = .{ -0.48, 0.64, 0.60, 1 };
