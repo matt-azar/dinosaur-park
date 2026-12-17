@@ -481,13 +481,24 @@ pub fn draw(c: anytype, info: anytype, world: anytype, tools: ?*const Tools) !vo
     try c.button(x + width - 45, row, 32, 32, "X", .close, false);
     if (hovered == null) {
         var buf: [128]u8 = undefined;
-        try c.box(x + (width - 422) / 2, y - 34, 422, 31, 6, if (sel.feedback == .rejected) madder else teal);
-        const reason = if (tools != null and tools.?.selected != null) null else blocked(world, choice, tools, &buf);
-        var hint: Text = reason orelse try message(info, &buf);
-        if (reason == null and info.building != null and info.building.?.mode == .build) {
-            if (!@import("../vehicle_garage.zig").siteClear(&@import("park").world.get().map, &data.?.buildings[tools.?.choices[choice.index]], info.building.?.site)) hint = "Garage exit blocked. Rotate or leave a clear driveway.";
+        const holding = tools != null and tools.?.selected != null;
+        const why = if (holding) null else blocked(world, choice, tools, &buf);
+        const preview = if (sel.feedback == .ready or sel.drag != null) info.estimate else null;
+        const problem = if (preview) |q| q.reason else null;
+        var hint: Text = why orelse if (problem) |err| @import("estimate.zig").reason(err) else try message(info, &buf);
+        if (problem == null and why == null and choice.kind == .egg and world.buildings.waiting[choice.index] > 0 and sel.feedback != .rejected) hint = "Release in an exhibit. This hatchling is already paid for.";
+        const warn = why != null or problem != null or sel.feedback == .rejected;
+        const left_edge = x + (width - 522) / 2;
+        try c.box(left_edge, y - 34, 522, 31, 6, if (warn) madder else teal);
+        var offset: f32 = 0;
+        if (preview) |quote| {
+            if (quote.cost > 0 or (problem == null and why == null)) {
+                var money: [80]u8 = undefined;
+                offset = if (quote.repairs > 0) 170 else if (quote.refund) 115 else 80;
+                try c.centered(left_edge + 4, y - 25, offset - 8, try quote.caption(&money), 13, 0xffde9d);
+                try c.box(left_edge + offset, y - 27, 1, 17, 0, sand);
+            }
         }
-        if (reason == null and choice.kind == .egg and world.buildings.waiting[choice.index] > 0 and sel.feedback != .rejected) hint = "Release in an exhibit. This hatchling is already paid for.";
-        try c.centered(x + (width - 412) / 2, y - 25, 412, hint, 12, paper);
+        try c.centered(left_edge + offset + 5, y - 25, 512 - offset, hint, 12, paper);
     }
 }

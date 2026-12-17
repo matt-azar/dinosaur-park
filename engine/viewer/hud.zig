@@ -23,6 +23,7 @@ pub const Info = struct {
     thirst: f32 = 0,
     editing: ?Selection = null,
     can_build: bool = false,
+    estimate: ?@import("estimate.zig").Estimate = null,
     building: ?Preview = null,
     cash: ?i64 = null,
     finances: ?finance.Report = null,
@@ -163,6 +164,7 @@ pub const Rect = struct {
 
 pub const Hit = struct { action: Action, rect: Rect };
 pub const Ui = struct {
+    quote: @import("estimate.zig").Cache = .{},
     at_title: bool = false,
     seed: ?u64 = null,
     browser: @import("browser.zig").Browser = .{},

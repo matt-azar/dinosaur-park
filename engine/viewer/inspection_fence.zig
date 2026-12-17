@@ -171,7 +171,9 @@ fn card(b: *Body, c: *const exhibits.Card) !void {
     var buf: [140]u8 = undefined;
     if (!c.on_display) {
         try note(b, c.cause(), dim);
-        return score(b, "Welfare", c.welfare);
+        try note(b, "A path along another side of the pen can keep the animals in view as they move.", ochre);
+        try score(b, "Welfare", c.welfare);
+        return button(b, "Check the viewing map", .{ .map_control = .{ .choose = .viewing } }, true);
     }
     const delta: i32 = @intFromFloat(@round((c.draw() - 1) * 100));
     const status_text = if (delta == 0) try print(&buf, "Exhibit rating   {d:.1} / 10", .{c.mark}) else try print(&buf, "{d:.1} / 10   •   {s}{d}% guest draw", .{ c.mark, if (delta > 0) @as(Text, "+") else "", delta });
@@ -188,6 +190,7 @@ fn card(b: *Body, c: *const exhibits.Card) !void {
         .access => c.access,
     };
     if (weak < 0.75) try note(b, c.cause(), ochre);
+    if (c.visibility < 0.75 or c.access < 0.75) try button(b, "Check the viewing map", .{ .map_control = .{ .choose = .viewing } }, true);
 }
 
 fn report(b: *Body, s: *const Sim, pic: *const fences.Snapshot, area: fences.Exhibit, residents: Herd) !void {

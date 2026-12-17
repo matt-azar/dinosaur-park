@@ -1,0 +1,240 @@
+//! One-time layout for a newly generated reserve. All foundations, trees
+//! and lots are published in one draft before any animals are introduced.
+const std = @import("std");
+const park = @import("park");
+const station = @import("survival_outpost.zig");
+const records = @import("building_records.zig");
+const site = @import("building_site.zig");
+const Kind = station.Kind;
+const Site = records.Site;
+const Draft = @import("edit.zig").Draft;
+const Sim = @import("simulation.zig").Simulation;
+const pi = std.math.pi;
+const mains = [_]Kind{ .lab, .bunkhouse, .shed };
+const extras = [_]Kind{ .tank, .truck, .shed };
+
+fn real(x: anytype) f64 {
+    return @floatFromInt(x);
+}
+fn square(x: i32) u32 {
+    return @intCast(x * x);
+}
+fn distance(a: Site, b: Site) u32 {
+    return square(@as(i32, a.x) - b.x) + square(@as(i32, a.z) - b.z);
+}
+fn narrow(i: anytype) u16 {
+    return @intCast(i);
+}
+
+const Layout = struct {
+    sim: *Sim,
+    n: u16,
+    home: i32,
+    landing: Site,
+    draft: *Draft,
+    rows: *records.Table,
+    rng: park.rng.Rng,
+    station: station.State = .{},
+    catalog: [std.enums.values(Kind).len]u16 = undefined,
+
+    fn random(self: *Layout, low: u16, high: u16) u16 {
+        return low + narrow(self.rng.below(high - low + 1));
+    }
+    fn rotation(self: *Layout) u8 {
+        return @intCast(self.rng.below(4));
+    }
+    fn randomSite(self: *Layout) Site {
+        return .{ .x = self.random(6, self.n - 12), .z = self.random(6, self.n - 12), .rotation = self.rotation() };
+    }
+
+    /// Keep a continuous dry ring around every foundation. This prevents
+    /// the ruin from cutting the only approach to it across a narrow ridge.
+    fn fits(self: *const Layout, origin: Site, w: u16, d: u16, max_grade: f64) bool {
+        const x = origin.x;
+        const z = origin.z;
+        const n = self.n;
+        if (x < 2 or z < 2 or x + w + 1 >= n or z + d + 1 >= n) return false;
+        const g = &self.draft.grid;
+        const m = &park.world.get().map;
+        var low = std.math.inf(f64);
+        var high = -std.math.inf(f64);
+        for (z - 1..z + d + 1) |row| for (x - 1..x + w + 1) |col| {
+            const i = row * n + col;
+            if (g.built[i] != 0 or g.water[i] != 0 or m.region[i] != self.home) return false;
+            if (self.station.pad != 0) {
+                const pad = self.station.pad;
+                if (@abs(@as(i32, @intCast(row)) - @as(i32, @intCast(pad / n))) <= 2 and
+                    @abs(@as(i32, @intCast(col)) - @as(i32, @intCast(pad % n))) <= 2) return false;
+            }
+            if (row < z or col < x or row >= z + d or col >= x + w) continue;
+            const h = g.height(i);
+            low = @min(low, h);
+            high = @max(high, h);
+            if (high - low >= max_grade) return false;
+        };
+        return true;
+    }
+
+    fn crowded(self: *const Layout, origin: Site, gap: f64) bool {
+        for (self.rows.rows.items) |row| if (real(distance(row.site, origin)) < gap * gap) return true;
+        return false;
+    }
+    fn put(self: *Layout, kind: Kind, origin: Site, crate: bool) !bool {
+        const kind_idx = self.catalog[@backingInt(kind)];
+        const b = &self.sim.catalog.?.data().buildings[kind_idx];
+        const w, const d = site.dimensions(b, origin.rotation);
+        if (!self.fits(origin, w, d, if (kind == .relay) 7 else 2.5)) return false;
+        const g = &self.draft.grid;
+        if (kind == .relay) {
+            var sum: f64 = 0;
+            for (origin.z..origin.z + d) |z| for (origin.x..origin.x + w) |x| {
+                sum += g.height(z * self.n + x);
+            };
+            try @import("edit_ground.zig").apply(g, .level, origin.x, origin.z, w, d, sum / real(w * d));
+        }
+        try site.place(g, b, origin);
+        const door: u32 = @intCast(site.front(self.n, b, origin));
+        try self.clear(narrow(door % self.n), narrow(door / self.n), 1, 1);
+        const lot = self.rows.next_id;
+        try self.rows.rows.append(self.sim.allocator, .{ .id = lot, .kind = kind_idx, .site = origin, .started = 0, .ready = 0 });
+        self.rows.next_id += 1;
+        const state = &self.station;
+        state.sites[state.count] = .{
+            .lot = lot,
+            .kind = kind,
+            .crate = if (crate) door else null,
+            .story = switch (kind) {
+                .relay => station.relay_note,
+                .garage => station.garage_note,
+                else => null,
+            },
+        };
+        state.count += 1;
+        return true;
+    }
+    fn clear(self: *Layout, x: u16, z: u16, w: u16, d: u16) !void {
+        try self.draft.paint(.{ .tool = .clear, .x = x, .z = z, .width = w, .depth = d });
+    }
+    fn relay(self: *Layout) !bool {
+        const g = &self.draft.grid;
+        var highest = -std.math.inf(f64);
+        var best: ?Site = null;
+        var z: u16 = 4;
+        while (z < self.n - 8) : (z += 2) {
+            var x: u16 = 4;
+            while (x < self.n - 8) : (x += 2) {
+                const h = g.height(@as(usize, z) * self.n + x);
+                const origin = Site{ .x = x, .z = z };
+                if (h <= highest or distance(origin, self.landing) < 100 or !self.fits(origin, 4, 4, 7)) continue;
+                highest = h;
+                best = origin;
+            }
+        }
+        var chosen = best orelse return false;
+        chosen.rotation = self.rotation();
+        if (!try self.put(.relay, chosen, false)) return false;
+        // A flat clearing near the summit, with a dry apron. Try the
+        // shipping grade before allowing steeper terrain on a sharp peak.
+        for ([_]f64{ 2.5, 7 }) |max_grade| for (6..30) |r| for (0..24) |i| {
+            const a = real(i) * 2 * pi / 24 + self.rng.range(0, 0.2);
+            const x = @as(i32, chosen.x) + @as(i32, @intFromFloat(@round(@cos(a) * real(r))));
+            const row = @as(i32, chosen.z) + @as(i32, @intFromFloat(@round(@sin(a) * real(r))));
+            if (x < 2 or row < 2 or x + 7 > self.n or row + 7 > self.n) continue;
+            const pad: Site = .{ .x = narrow(x), .z = narrow(row) };
+            if (!self.fits(pad, 5, 5, max_grade)) continue;
+            self.station.pad = (@as(u32, pad.z) + 2) * self.n + pad.x + 2;
+            const h = g.height(self.station.pad);
+            try @import("edit_ground.zig").apply(g, .level, pad.x, pad.z, 5, 5, h);
+            try self.clear(pad.x, pad.z, 5, 5);
+            return true;
+        };
+        // A very narrow peak still has the walkable rim guaranteed above.
+        const b = &self.sim.catalog.?.data().buildings[self.catalog[@backingInt(Kind.relay)]];
+        self.station.pad = @intCast(site.front(self.n, b, chosen));
+        return true;
+    }
+
+    fn scatter(self: *Layout) !void {
+        const want: u32 = std.math.clamp((@as(u32, self.n) * self.n + 4000) / 8000, 4, 12);
+        const spacing = real(self.n) * 0.6 / @sqrt(real(want + 1));
+        var placed: u32 = 0;
+        for (0..6000) |attempt| {
+            if (placed >= want) break;
+            const origin = self.randomSite();
+            // Use a looser spacing only when a small island would otherwise
+            // leave a radio part without a home.
+            if (distance(origin, self.landing) < 900 or self.crowded(origin, if (attempt < 3000) spacing else 9)) continue;
+            if (!try self.put(mains[placed % mains.len], origin, true)) continue;
+            placed += 1;
+            for (0..self.rng.below(3)) |_| {
+                const kind = extras[self.rng.below(extras.len)];
+                for (0..12) |_| {
+                    const dx = @as(i32, self.random(0, 20)) - 10;
+                    const dz = @as(i32, self.random(0, 20)) - 10;
+                    if (@abs(dx) < 6 and @abs(dz) < 6) continue;
+                    const x = @as(i32, origin.x) + dx;
+                    const z = @as(i32, origin.z) + dz;
+                    if (x < 2 or z < 2) continue;
+                    const extra = Site{ .x = narrow(x), .z = narrow(z), .rotation = self.rotation() };
+                    if (try self.put(kind, extra, false)) break;
+                }
+            }
+        }
+    }
+
+    fn assign(self: *Layout) bool {
+        var order: [station.limit]u8 = undefined;
+        var count: usize = 0;
+        for (self.station.list(), 0..) |ruin, i| {
+            if (!ruin.kind.searchable()) continue;
+            var j = count;
+            const here = distance(self.landing, self.rows.get(ruin.lot).?.site);
+            while (j > 0 and here < distance(self.landing, self.rows.get(self.station.sites[order[j - 1]].lot).?.site)) : (j -= 1) {
+                order[j] = order[j - 1];
+            }
+            order[j] = @intCast(i);
+            count += 1;
+        }
+        if (count < station.parts.len) return false;
+        for (order[0..@min(count, station.garage_note)], 0..) |index, i| self.station.sites[index].story = @intCast(i);
+        for (station.parts, 0..) |part, k| {
+            const lo = k * count / station.parts.len;
+            const hi = (k + 1) * count / station.parts.len;
+            const pick = lo + self.rng.below(hi - lo);
+            self.station.sites[order[pick]].part = part;
+        }
+        return true;
+    }
+};
+
+pub fn place(s: *Sim) !void {
+    if ((s.progress.mode != .reserve and !s.isSurvival()) or s.time.tick != 0 or s.buildings.rows.items.len != 0) return error.NewReserveRequired;
+    const m = &park.world.get().map;
+    const n = narrow(m.n);
+    var draft = try Draft.init(s);
+    defer draft.deinit();
+    var rows = try s.buildings.copy(s.allocator);
+    defer rows.deinit(s.allocator);
+    var layout = Layout{
+        .sim = s,
+        .draft = &draft,
+        .rows = &rows,
+        .n = n,
+        .home = m.regionAt(n / 2, 7),
+        .landing = .{ .x = n / 2, .z = 7 },
+        .rng = park.rng.at(s.input.seed, n, 0, 0x6f7574706f7374),
+    };
+    const data = s.catalog.?.data();
+    for (std.enums.values(Kind)) |kind| {
+        const index = records.typeIndex(data, kind.id()) catch return;
+        const def = &data.buildings[index];
+        if (!def.hidden or def.kind != .ruin or def.size[0] > 10 or def.size[1] > 10) return;
+        layout.catalog[@backingInt(kind)] = index;
+    }
+    if (!try layout.relay()) return;
+    try layout.scatter();
+    // Do not publish a partial quest on a map too small to play it.
+    if (!layout.assign()) return;
+    try @import("construction.zig").commit(s, &draft, &rows);
+    s.survival.outpost = layout.station;
+}

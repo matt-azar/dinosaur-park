@@ -74,6 +74,17 @@ pub fn apply(s: *Simulation, actions: []const Action) !void {
 /// Validate the price of the final draft. The caller records the payment
 /// directly after successful publication, alongside the command result.
 pub fn purchase(s: *Simulation, actions: []const Action) !Invoice {
+    return batch(s, actions, true);
+}
+
+/// The brush preview follows the same bank, patch and connected-bridge
+/// rules as a purchase. Only the final click publishes and checks funds.
+pub fn quote(s: *Simulation, action: Action, dragged: bool) !Invoice {
+    if (dragged) if (@import("edit_line.zig").fromDrag(action)) |req| return stroke(s, req, false);
+    return batch(s, &.{action}, false);
+}
+
+fn batch(s: *Simulation, actions: []const Action, submit: bool) !Invoice {
     if (actions.len == 0 or actions.len > max_actions) return error.InvalidEditCount;
     var draft = try Draft.init(s);
     defer draft.deinit();
@@ -81,10 +92,14 @@ pub fn purchase(s: *Simulation, actions: []const Action) !Invoice {
         if (s.research) |*state| try state.checkUnlock(s.catalog.?.data(), if (action.tool == .bridge_track) "track" else @tagName(action.tool));
         try draft.paint(action);
     }
-    return finish(s, &draft, 0);
+    return finish(s, &draft, 0, submit);
 }
 
 pub fn line(s: *Simulation, req: Line) !Invoice {
+    return stroke(s, req, true);
+}
+
+fn stroke(s: *Simulation, req: Line, submit: bool) !Invoice {
     var draft = try Draft.init(s);
     defer draft.deinit();
     if (s.research) |*state| try state.checkUnlock(s.catalog.?.data(), @tagName(req.tool));
@@ -97,13 +112,13 @@ pub fn line(s: *Simulation, req: Line) !Invoice {
             }
         }
     }
-    return finish(s, &draft, road_banks);
+    return finish(s, &draft, road_banks, submit);
 }
 
-fn finish(s: *Simulation, draft: *Draft, road_banks: u64) !Invoice {
+fn finish(s: *Simulation, draft: *Draft, road_banks: u64, submit: bool) !Invoice {
     var cost: Invoice = .{};
     if (s.isReserve()) {
-        try draft.publish(s);
+        if (submit) try draft.publish(s);
         return .{};
     }
     if (s.economy) |*e| {
@@ -112,12 +127,13 @@ fn finish(s: *Simulation, draft: *Draft, road_banks: u64) !Invoice {
         cost = try @import("economy_land.zig").invoice(&original, &draft.grid, draft.changed, &s.catalog.?.data().settings, s.scenery.rows);
         // BuildTool._road_cells excludes the new banks in the bridge plan.
         cost.construction -= road_banks * s.catalog.?.data().settings.cost_road;
+        if (!submit) return cost;
         try e.check(.{ .category = .construction, .amount = cost.construction });
         try e.check(.{ .category = .staff_work, .amount = cost.repairs });
         if (cost.patches > std.math.maxInt(u64) - s.ops.billed.patches) return error.AccountLimit;
         if (cost.repairs != 0 and cost.construction + cost.repairs > e.cash) return error.InsufficientFunds;
     }
-    try draft.publish(s);
+    if (submit) try draft.publish(s);
     return cost;
 }
 

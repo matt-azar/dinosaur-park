@@ -6,6 +6,7 @@ const sp = park.spatial;
 const SF = park.animals.SF;
 const Sim = @import("simulation.zig").Simulation;
 const Event = @import("events.zig").Event;
+const station = @import("survival_outpost.zig");
 const camp = @import("camp.zig");
 const wildlife = @import("wildlife.zig");
 const supplies = @import("camp_supplies.zig");
@@ -112,10 +113,12 @@ pub const Target = union(enum) {
     drink,
     sea,
     fruit: i32,
+    outpost: station.Interaction,
 
     pub fn prompt(t: Target) Text {
         return switch (t) {
             .none => "",
+            .outpost => |item| item.prompt(),
             .pack => "F   Pick up your pack",
             .cook => "F   Cook meat",
             .fuel => "F   Put wood on the fire",
@@ -135,6 +138,7 @@ pub fn target(s: *const Sim) Target {
     const l = &st.life;
     const bag = &l.pack;
     if (st.drop) |d| if (park.animals.hyp(d.x - p.x, d.z - p.z) <= 2.5) return .pack;
+    if (station.target(s)) |item| return .{ .outpost = item };
     if (camp.nearFire(s, 2.6)) |i| {
         if (bag.raw != 0) return .{ .cook = i };
         if (bag.wood != 0 and st.sites.items[i].remaining <= 480) return .{ .fuel = i };
@@ -160,6 +164,7 @@ pub fn use(s: *Sim, event: *Event) !void {
     event.detail = @tagName(t);
     switch (t) {
         .none => return error.NothingNearby,
+        .outpost => |item| try station.use(s, item, event),
         .sea => return error.FindFreshWater,
         .drink => {
             l.water = supplies.water_max;

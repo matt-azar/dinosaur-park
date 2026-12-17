@@ -251,8 +251,11 @@ pub const Table = struct {
             const w, const d = e.size(data);
             const scenario = mode == .exercise or mode == .mission;
             const camp = (mode == .reserve or mode == .survival or mode == .mission) and (b.kind == .hut or b.kind == .lookout);
-            const prebuilt = scenario and e.started == 0 and e.ready == 0;
-            if ((b.hidden and !camp) or (b.unique and seen[e.kind]) or @as(usize, e.site.x) + w > n or
+            // Only the island generator installs the station. No player
+            // construction or relocation path may create one of these rows.
+            const ruin = (mode == .reserve or mode == .survival) and b.kind == .ruin and b.hidden and e.started == 0 and e.ready == 0;
+            const prebuilt = ruin or (scenario and e.started == 0 and e.ready == 0);
+            if ((b.hidden and !camp and !ruin) or (b.unique and seen[e.kind]) or @as(usize, e.site.x) + w > n or
                 @as(usize, e.site.z) + d > n or (!prebuilt and e.ready != e.started + constructionTime(b))) return error.InvalidBuilding;
             seen[e.kind] = true;
             const used = try in.takeByte();

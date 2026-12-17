@@ -1,0 +1,132 @@
+//! Preview the transaction under the cursor. The quote contains no draft
+//! or borrowed map pointers. A click always repeats the actual validation.
+const std = @import("std");
+const park = @import("park");
+const edit = @import("../edit.zig");
+const lots = @import("../building_site.zig");
+const construction = @import("../construction.zig");
+const builds = @import("build_tools.zig");
+const Selection = @import("edit.zig").Selection;
+const Extra = @import("edit.zig").Extra;
+const Site = @import("../building_records.zig").Site;
+const Sim = @import("../simulation.zig").Simulation;
+const Text = []const u8;
+const print = std.fmt.bufPrint;
+
+const Key = struct {
+    version: u64,
+    period: u64,
+    action: edit.Action,
+    extra: Extra,
+    dragged: bool,
+    mode: ?builds.Mode = null,
+    id: u32 = 0,
+    lot: u16 = 0,
+    site: Site = .{ .x = 0, .z = 0 },
+    door: ?Site = null,
+    cost: u64 = 0,
+};
+
+pub const Estimate = struct {
+    cost: u64 = 0,
+    repairs: u64 = 0,
+    refund: bool = false,
+    reason: ?anyerror = null,
+
+    pub fn caption(self: Estimate, buffer: []u8) !Text {
+        if (self.refund) return print(buffer, "Refund ${d}", .{self.cost});
+        if (self.repairs > 0) return print(buffer, "${d} incl. ${d} repairs", .{ self.cost, self.repairs });
+        if (self.cost == 0) return "Free";
+        return print(buffer, "${d}", .{self.cost});
+    }
+};
+
+pub const Cache = struct {
+    key: ?Key = null,
+    last: Estimate = .{},
+
+    pub fn query(self: *Cache, s: *Sim, sel: Selection, tools: ?*const builds.Tools, p: ?builds.Preview) Estimate {
+        var k = Key{ .version = s.input.graph_version, .period = s.time.tick / 15, .action = sel.action(), .extra = sel.brush.extra, .dragged = sel.drag != null };
+        if (p) |b| {
+            k.mode = b.mode;
+            k.id = b.id;
+            k.lot = if (b.mode == .hatch) @intCast(tools.?.species) else tools.?.choices[tools.?.index];
+            k.site = b.site;
+            k.door = b.door;
+            k.cost = b.cost;
+            if (b.mode == .hatch) k.period = s.time.tick;
+        }
+        if (self.key == null or !std.meta.eql(k, self.key.?)) {
+            self.last = estimate(s, k) catch |err| .{ .reason = err, .cost = k.cost };
+            self.key = k;
+        }
+        var result = self.last;
+        const cash = s.economy.?.cash;
+        if (!result.refund and result.reason == null and result.cost > 0 and (cash < 0 or @as(u64, @intCast(cash)) < result.cost)) result.reason = error.InsufficientFunds;
+        return result;
+    }
+};
+
+fn estimate(s: *Sim, k: Key) !Estimate {
+    if (k.mode) |mode| {
+        const data = s.catalog.?.data();
+        switch (mode) {
+            .hatch => try @import("../hatch.zig").check(&s.population.?, data, .{ .species = data.species[k.lot].id, .x = k.site.x, .z = k.site.z }),
+            .door => {
+                var d = try edit.Draft.init(s);
+                defer d.deinit();
+                try lots.place(&d.grid, data.buildingById("dome_entrance").?, k.site);
+            },
+            .build => {
+                const b = &data.buildings[k.lot];
+                _ = try construction.planBuild(s, .{ .type = b.id, .x = k.site.x, .z = k.site.z, .rotation = k.site.rotation, .door = k.door }, false);
+                if (!@import("../vehicle_garage.zig").siteClear(&park.world.get().map, b, k.site)) return error.GarageBlocked;
+            },
+            .move => try construction.planMove(s, .{ .id = k.id, .x = k.site.x, .z = k.site.z, .rotation = k.site.rotation }, false),
+            .demolish => try construction.checkRemoval(s, k.id),
+        }
+        return .{ .cost = k.cost, .refund = mode == .demolish };
+    }
+    const a = k.action;
+    switch (k.extra) {
+        .bulldoze => return .{},
+        .grass => {
+            const brush = @import("../edit_turf.zig").Brush{ .x = a.x, .z = a.z, .width = a.width, .depth = a.depth };
+            return .{ .cost = try brush.quote(s) };
+        },
+        else => {},
+    }
+    const invoice = try edit.quote(s, a, k.dragged);
+    return .{ .cost = invoice.construction + invoice.repairs, .repairs = invoice.repairs };
+}
+
+pub fn reason(err: anyerror) Text {
+    return switch (err) {
+        error.GarageBlocked => "Leave a clear driveway or rotate the garage.",
+        error.HatchSiteOccupied => "Occupied. Choose a clear spot or wait for it to move.",
+        error.InvalidEntranceFront => "Face the entrance toward open ground.",
+        error.BuildingNeedsPath => "Rotate the front toward a path or add one.",
+        error.BuildingNeedsRoad => "Face a road or build a connecting road first.",
+        error.BuildingSiteBlocked => "Choose open land away from paths and other buildings.",
+        error.FenceThroughBuilding => "Move the site clear of the fence.",
+        error.BuildingSiteTooSteep => "Flatten the slope first.",
+        error.InvalidBuildingSite, error.InvalidEditBounds => "Keep the whole site on the island.",
+        error.BuildingInUse => "Wait for the occupants or vehicle to leave.",
+        error.MoveEntranceInstead => "Move the entrance to keep the park connected.",
+        error.TerrainLocked => "Move clear of buildings and crossings.",
+        error.WouldFloodInfrastructure => "Choose ground farther from roads or paths.",
+        error.InvalidTransportCell => "Leave open ground for the whole route.",
+        error.InvalidBridgeSpan => "Span water with a clear landing on both banks.",
+        error.FenceAcrossPath => "Keep the fence clear of paths and roads.",
+        error.IslandBorder, error.InvalidFenceBounds => "Stay inside the edge of the island.",
+        error.FenceOnBridge => "Move the fence off the crossing.",
+        error.MixedFenceKinds => "Use the same fence for the whole gate.",
+        error.InvalidGateWidth => "Choose a straight run of fence for this gate.",
+        error.GateAlreadyExists => "There is already a gate on this section.",
+        error.NoGate, error.NoManualGate => "Choose a gate that can be operated by hand.",
+        error.NoFence => "Aim at a fence section.",
+        error.OccupiedByResident => "Wait for the animal or person to move.",
+        error.NoChange => "Nothing to change here.",
+        else => @import("development.zig").reason(err),
+    };
+}

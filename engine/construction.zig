@@ -48,7 +48,7 @@ fn canOpen(s: *const Simulation, data: *const Data) !void {
     return error.ExhibitDinosaurRequired;
 }
 
-fn commit(s: *Simulation, draft: *Draft, next: *Table) !void {
+pub fn commit(s: *Simulation, draft: *Draft, next: *Table) !void {
     // A design is a starting layout. Its clock never runs while editing.
     if (s.scenario.status == .editing) for (next.rows.items) |*e| {
         e.ready = 0;
@@ -83,6 +83,12 @@ pub fn available(s: *const Simulation, index: u16) !void {
     if (!s.isReserve()) try s.economy.?.check(.{ .category = .construction, .amount = @import("economy.zig").buildCost(data, &s.buildings, index) });
 }
 pub fn build(s: *Simulation, req: Build) !u32 {
+    return planBuild(s, req, true);
+}
+
+/// Cursor estimates validate the same lot, door and foundation in a
+/// scratch map without installing it or changing IDs in the live park.
+pub fn planBuild(s: *Simulation, req: Build, submit: bool) !u32 {
     const data = try definitions(s);
     const index = try records.typeIndex(data, req.type);
     const b = &data.buildings[index];
@@ -105,15 +111,20 @@ pub fn build(s: *Simulation, req: Build) !u32 {
         next.rows.items[next.index(doorway).?].pair = id;
     }
     try foundation(&draft, b, loc);
-    try commit(s, &draft, &next);
+    if (submit) try commit(s, &draft, &next);
     return id;
 }
 
 pub fn relocate(s: *Simulation, req: Move) !void {
+    try planMove(s, req, true);
+}
+
+pub fn planMove(s: *Simulation, req: Move, submit: bool) !void {
     const data = try definitions(s);
     const i = s.buildings.index(req.id) orelse return error.NoSuchBuilding;
     const e = s.buildings.rows.items[i];
     const b = e.definition(data);
+    if (b.kind == .ruin) return error.HiddenBuilding;
     const loc = Site{ .x = req.x, .z = req.z, .rotation = req.rotation };
     if (std.meta.eql(e.site, loc)) return error.NoChange;
     if (e.eggs[0] != null) return error.HatcheryBusy;
@@ -135,6 +146,7 @@ pub fn relocate(s: *Simulation, req: Move) !void {
         if (moved.contains(data, @intCast(old % n), @intCast(old / n))) draft.grid.path[old] = 0;
     }
     try foundation(&draft, b, loc);
+    if (!submit) return;
     var next = try s.buildings.copy(s.allocator);
     defer next.deinit(s.allocator);
     next.rows.items[i].site = loc;
@@ -142,20 +154,25 @@ pub fn relocate(s: *Simulation, req: Move) !void {
 }
 
 pub fn demolish(s: *Simulation, id: u32) !void {
-    return erase(s, id, false);
+    return erase(s, id, false, true);
+}
+
+pub fn checkRemoval(s: *Simulation, id: u32) !void {
+    return erase(s, id, false, false);
 }
 
 /// Story destruction grants no refund. A closed park can lose its HQ
 /// and must rebuild it before reopening. Occupancy checks still apply.
 pub fn wreck(s: *Simulation, id: u32) !void {
-    return erase(s, id, true);
+    return erase(s, id, true, true);
 }
 
-fn erase(s: *Simulation, id: u32, emergency: bool) !void {
+fn erase(s: *Simulation, id: u32, emergency: bool, submit: bool) !void {
     const data = try definitions(s);
     const i = s.buildings.index(id) orelse return error.NoSuchBuilding;
     const e = s.buildings.rows.items[i];
     const b = e.definition(data);
+    if (b.kind == .ruin) return error.HiddenBuilding;
     // BuildTool only allows the entrance to be relocated, even when closed.
     if (b.kind == .entrance) return error.MoveEntranceInstead;
     if (e.eggs[0] != null) return error.HatcheryBusy;
@@ -173,6 +190,7 @@ fn erase(s: *Simulation, id: u32, emergency: bool) !void {
         site.erase(&draft.grid, pair.definition(data), pair.site);
     }
     if (b.kind == .hq and (!emergency or next.open) and next.count(data, .entrance, records.never) != 0) return error.HeadquartersRequired;
+    if (!submit) return;
     try commit(s, &draft, &next);
     if (e.ready <= s.time.tick) @import("staff_roster.zig").closed(s, e.id, b.kind);
     s.visits.eraseLot(e.id);

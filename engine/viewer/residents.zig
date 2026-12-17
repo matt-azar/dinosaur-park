@@ -851,6 +851,7 @@ pub fn addWithModels(mesh: *Mesh, sim: anytype, models: anytype) !void {
         }, unit(f(std.math.hypot(e.vx, e.vz) / 1.6)), frame.phase(5.6, id), reduced);
     }
     if (sim.catalog != null) {
+        try @import("survival_vehicles.zig").draw(mesh, sim, models, alpha, vehicle);
         for (sim.ops.actors.items) |*actor| {
             const d = &actor.duty;
             if (d.person.kind != .vehicle) continue;
@@ -858,7 +859,8 @@ pub fn addWithModels(mesh: *Mesh, sim: anytype, models: anytype) !void {
             if (!e.visible) continue;
             const p = Pose{ .mesh = mesh, .base = dutyPosition(e, alpha), .yaw = dutyYaw(e, d) };
             if (models) |lib| {
-                if (try lib.vehicle(e, p.base, p.yaw)) {
+                const turning = e.role == .helicopter and (actor.flight.stage != .docked or @import("../vehicle_manual.zig").active(sim, d.person));
+                if (try lib.vehicleAt(e, p.base, p.yaw, if (turning) frame.seconds else 0)) {
                     try @import("occupants.zig").draw(lib, sim, e, d, p.base, p.yaw);
                     continue;
                 }

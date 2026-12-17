@@ -70,10 +70,17 @@ fn stroke(s: anytype, at: Cell, end: ?Cell) !void {
         s.drag = 0;
         s.cursor = null;
     }
+    const before = s.world.economy.?.cash;
+    try s.draw(true);
+    const preview = s.ui.quote.last;
     _ = try s.click(sdl.SDL_BUTTON_RIGHT);
     if (s.editor.feedback == .rejected) {
         print("Stopped at {any} on {s}\n", .{ at, s.editor.feedback.rejected });
         return error.ToolRejected;
+    }
+    if ((preview.reason != null and preview.reason.? != error.GarageBlocked) or before - s.world.economy.?.cash != preview.cost) {
+        print("Brush at {any} quote {any} paid {d}\n", .{ at, preview, before - s.world.economy.?.cash });
+        return error.QuoteMismatch;
     }
 }
 fn place(s: anytype, id: []const u8, x: u16, z: u16, turn: u2) !void {
@@ -217,6 +224,6 @@ pub fn run(s: anytype, init: std.process.Init, opts: anytype) !void {
     try s.draw(true);
     if (!eq(u8, &before, &try s.world.digest(init.gpa))) return error.ResumeMismatch;
     try s.screen(shot, "resumed");
-    if (opts.save) |path| try s.world.saveTo(init.gpa,init.io,path);
+    if (opts.save) |path| try s.world.saveTo(init.gpa, init.io, path);
     print("PASS player-built park, tick {d}, {d} guests, cash {d}, dig dispatched, identical Continue\n", .{ s.world.time.tick, s.world.visits.count(), s.world.economy.?.cash });
 }

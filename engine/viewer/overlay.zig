@@ -162,6 +162,9 @@ pub fn bounds(c: Canvas, editing: bool) Layout {
         available = @min(available, c.width - 26 - 338 - left - 10);
     }
     if (c.ui.panel == .inspection) available = @min(available, c.height - 76 - footer - 44 - 64 - 168);
+    if (c.ui.panel == .report or c.ui.panel == .feedback or c.ui.panel == .advice) {
+        available = @min(available, c.width - 26 - c.besideDock().inset - 600);
+    }
     available = @max(146, available);
     const side: f32 = @min(available, if (c.ui.large_map and !editing) @as(f32, 520) else if (editing or (c.width < 1060 and mode == .terrain)) @as(f32, 146) else 208);
     return .{ .left = c.width - side - 26, .top = c.height - 76 - side - footer, .side = side, .footer = footer };
@@ -176,7 +179,16 @@ pub fn inspectorHeight(c: Canvas) f32 {
 fn legend(c: Canvas, box: Layout, mode: Mode) !void {
     const x = box.left + 8;
     const top = box.top + box.side + 13;
-    try c.centered(x, top, box.side, mode.caption(), 10, teal);
+    const layer = &c.ui.map.layers;
+    const title: Text = if (layer.drawn != 0) mode.caption() else switch (mode) {
+        .terrain => "",
+        .guests => "No guests on paths yet",
+        .needs => "No unmet needs in the last day",
+        .takings => "No priced venues yet",
+        .staff => "No staff posts on this map",
+        .viewing => if (layer.views.cursor != 0) "Checking views along paths" else "No paths near an animal (28 m)",
+    };
+    try c.centered(x, top, box.side, title, 10, teal);
     const w = box.side * 0.5;
     for (mode.legend(), 0..) |item, i| {
         const left = x + w * f(i % 2);

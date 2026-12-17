@@ -9,6 +9,7 @@ const Sim = @import("simulation.zig").Simulation;
 const stock = @import("camp_supplies.zig");
 const clock = @import("clock.zig");
 const camp = @import("camp.zig");
+const outpost = @import("survival_outpost.zig");
 const health = @import("survival_health.zig");
 const forage = @import("forage.zig");
 const hunting = @import("hunting_owner.zig");
@@ -32,6 +33,7 @@ pub const Action = union(enum) {
     take: Transfer,
     light,
     respawn,
+    notes,
 
     pub fn validate(action: Action) !void {
         switch (action) {
@@ -93,6 +95,7 @@ pub const Records = struct {
 pub const State = struct {
     life: Life = .{},
     records: Records = .{},
+    outpost: outpost.State = .{},
     drop: ?stock.Drop = null,
     sites: std.ArrayList(stock.Site) = .empty,
     lockers: std.ArrayList(stock.Locker) = .empty,
@@ -105,7 +108,7 @@ pub const State = struct {
         st.* = .{};
     }
     pub fn empty(st: *const State) bool {
-        return st.sites.items.len == 0 and st.lockers.items.len == 0 and st.work.items.len == 0 and st.drop == null and
+        return st.outpost.count == 0 and st.sites.items.len == 0 and st.lockers.items.len == 0 and st.work.items.len == 0 and st.drop == null and
             std.meta.eql(st.life, Life{}) and std.meta.eql(st.records, Records{});
     }
     pub fn write(st: *const State, out: *std.Io.Writer) !void {
@@ -117,6 +120,10 @@ pub const State = struct {
         inline for (.{ st.sites, st.lockers, st.work }) |list| {
             try out.writeInt(u32, @intCast(list.items.len), .little);
             for (list.items) |value| try codec.put(out, value);
+        }
+        if (st.outpost.count != 0) {
+            try out.writeAll("POST");
+            try codec.put(out, st.outpost);
         }
     }
     pub fn restore(bytes: []const u8) !State {
@@ -139,6 +146,11 @@ pub const State = struct {
             try list.ensureTotalCapacityPrecise(alloc, len);
             for (0..len) |_| list.appendAssumeCapacity(try codec.take(T, &in));
         }
+        if (in.bufferedLen() >= 4 and std.mem.eql(u8, try in.peek(4), "POST")) {
+            in.toss(4);
+            st.outpost = try codec.take(outpost.State, &in);
+            if (st.outpost.count == 0) return error.InvalidOutpost;
+        }
         if (in.bufferedLen() != 0) return error.InvalidCampLength;
         return st;
     }
@@ -146,6 +158,7 @@ pub const State = struct {
 
 pub fn validate(s: *const Sim) !void {
     const st = &s.survival;
+    try outpost.validate(s);
     if (st.empty()) return;
     if (s.catalog == null or s.population == null or !s.isReserve()) return error.InvalidSurvivalMode;
     const l = &st.life;
@@ -190,6 +203,7 @@ pub fn apply(s: *Sim, action: Action, id: u64, out: *events.Event) !void {
         .build => |kind| try camp.build(s, kind, out),
         .stash, .take => |transfer| try camp.transfer(s, action == .stash, transfer, out),
         .respawn => try health.revive(s, out),
+        .notes => try outpost.nextNote(s, out),
     }
 }
 
@@ -197,7 +211,10 @@ pub fn prepare(s: *Sim) void {
     hunting.prepare(s);
 }
 pub fn advance(s: *Sim) !void {
-    if (s.isReserve()) camp.tick(s);
+    if (s.isReserve()) {
+        camp.tick(s);
+        outpost.tick(s);
+    }
     if (s.owner.active() and !s.owner.dead) {
         health.tick(s);
         if (s.owner.exposed()) hunting.contact(s);
@@ -222,6 +239,7 @@ pub fn inspect(s: *const Sim, out: *std.Io.Writer) !void {
         try out.print("LOCKER lot={d} ", .{locker.lot});
         try printBag(out, "supplies", &locker.store);
     }
+    try outpost.inspect(s, out);
     try out.print("LIVES deaths={d} best={d:.2} last={d:.2} cause={s} foraged={d} cooked={d} spoiled={d} recovered={d}\n", .{ r.deaths, secs(r.longest), secs(r.last_life), @tagName(r.last_cause), r.foraged, r.cooked, r.spoiled, r.rescued_packs });
 }
 

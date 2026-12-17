@@ -79,6 +79,7 @@ pub fn handles(ui: *const hud.Ui, s: *const Sim, code: u32) bool {
     if (s.survival.life.asleep) return code == sdl.SDLK_B or code == sdl.SDLK_F;
     return switch (code) {
         sdl.SDLK_ESCAPE => ui.panel == .inventory,
+        sdl.SDLK_J => s.survival.outpost.count > 0 and ui.panel == .none,
         sdl.SDLK_E, sdl.SDLK_I => s.owner.mode == .foot or s.owner.mode == .deck or s.owner.mode == .room,
         sdl.SDLK_X, sdl.SDLK_T, sdl.SDLK_B, sdl.SDLK_H, sdl.SDLK_L => true,
         sdl.SDLK_Q, sdl.SDLK_1, sdl.SDLK_2, sdl.SDLK_3, sdl.SDLK_4, sdl.SDLK_5, sdl.SDLK_6, sdl.SDLK_7, sdl.SDLK_8 => s.owner.exposed(),
@@ -93,6 +94,7 @@ pub fn key(ui: *hud.Ui, s: *const Sim, code: u32) !?play.Action {
     return switch (code) {
         sdl.SDLK_ESCAPE => click(ui, s, .close),
         sdl.SDLK_E, sdl.SDLK_I => click(ui, s, .inventory),
+        sdl.SDLK_J => .notes,
         sdl.SDLK_T => .sip,
         sdl.SDLK_H => .bandage,
         sdl.SDLK_X => .eat,

@@ -41,12 +41,13 @@ pub const Stock = enum { normal, empty, full };
 pub fn start(alloc: std.mem.Allocator, catalog: *const Catalog, seed: u64, size: u32, mode: Mode, stock: Stock) !Island {
     if (stock != .normal and mode != .reserve) return error.ReserveRequired;
     var land = try createMode(alloc, catalog, seed, size, mode);
-    if (mode == .reserve and stock != .empty) {
+    if (mode == .reserve or mode == .survival) {
         const bytes = land.bytes;
         defer alloc.free(bytes);
         var s = try @import("simulation.zig").Simulation.init(try Capture.parse(bytes), alloc);
         defer s.deinit();
-        try s.submit(.{ .wildlife = .{ .stock_island = if (stock == .full) @import("data/rules.zig").ceiling else 0 } });
+        try @import("survival_sites.zig").place(&s);
+        if (mode == .reserve and stock != .empty) try s.submit(.{ .wildlife = .{ .stock_island = if (stock == .full) @import("data/rules.zig").ceiling else 0 } });
         land.bytes = try s.checkpoint(alloc);
     }
     return land;

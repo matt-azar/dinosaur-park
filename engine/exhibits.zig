@@ -54,7 +54,7 @@ pub const Card = struct {
     }
 
     pub fn cause(self: *const Card) []const u8 {
-        if (!self.on_display) return "Holding pen. No guest can see in. The animals still need food, water and company.";
+        if (!self.on_display) return "Holding pen for now. Guests have no view of the animals from their paths or rides. The animals draw no guests while out of sight but still need food, water and company.";
         if (self.mark >= 9.99) return "The animals are thriving and visitors get a good view.";
         return switch (self.weakest()) {
             .welfare => "Check how much space, cover, water and company the animals have.",
@@ -126,6 +126,7 @@ const Target = struct {
     slot: u16,
     region: i32,
     point: Vector3,
+    ground: f64,
     x: i64,
     z: i64,
 
@@ -182,20 +183,25 @@ fn inFront(s: *const Simulation, targets: []const Target, result: *Card) void {
         rows: while (z <= @min(map.n - 1, z1 + padding)) : (z += 1) {
             var x = @max(0, x0 - padding);
             while (x <= @min(map.n - 1, x1 + padding)) : (x += 1) {
-                if (far and x >= x0 - front_reach and x <= x1 + front_reach and z >= z0 - front_reach and z <= z1 + front_reach) continue;
                 const flags = map.flags[map.index(x, z)];
                 const ride: f64 = if (flags & m.PATH != 0) 0 else if (buses and flags & m.ROAD != 0) 0.25 else if (tours and flags & m.TRACK_MID != 0) 0.6 else continue;
                 const wx = step * (number(x) + 0.5);
                 const wz = step * (number(z) + 0.5);
                 var eye: Vector3 = undefined;
                 var best: f64 = -1;
+                // _seen_from_afar checks the whole expanded rectangle.
+                // A path inside the herd's bounds may be 30 m from the
+                // nearest animal, beyond the close scan around each one.
+                const floor = if (far) map.groundY(wx, wz) else 0;
                 for (targets) |t| {
                     const dx = wx - t.point.x;
                     const dz = wz - t.point.z;
                     if (far) {
-                        if (dx * dx + dz * dz > 40 * 40) continue;
+                        if (@abs(dx) <= reach and @abs(dz) <= reach) continue;
+                        const dy = t.ground - floor;
+                        if (dx * dx + dy * dy + dz * dz > 40 * 40) continue;
                     } else if (@abs(dx) > reach or @abs(dz) > reach) continue;
-                    if (best < 0) eye = viewing.point(wx, map.heightAt(wx, wz) + 1.6, wz);
+                    if (best < 0) eye = viewing.point(wx, (if (far) floor else map.groundY(wx, wz)) + 1.6, wz);
                     best = @max(best, map.sight(eye, t.point));
                     if (best >= 0.99) break;
                 }
@@ -341,7 +347,7 @@ pub const State = struct {
             const d = herd.kernel.dinoRow(i);
             const cell = map.cellOf(d.x, d.z);
             const head = viewing.headPoint(data, herd, i) orelse continue;
-            self.targets.appendAssumeCapacity(.{ .slot = @intCast(i), .region = row.region, .point = head, .x = cell.x, .z = cell.z });
+            self.targets.appendAssumeCapacity(.{ .slot = @intCast(i), .region = row.region, .point = head, .ground = d.y, .x = cell.x, .z = cell.z });
         }
         const targets = self.targets.items;
         std.mem.sortUnstable(Target, targets, {}, Target.earlier);

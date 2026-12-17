@@ -526,6 +526,7 @@ const Scene = struct {
             const sel = self.brushSelection();
             info.editing = sel;
             if (self.tools) |*tools| info.building = tools.preview(w.catalog.?.data(), sel.x, sel.z, &w.buildings);
+            if (w.economy != null and w.catalog != null and !w.isReserve()) info.estimate = self.ui.quote.query(w, sel, if (self.tools) |*t| t else null, info.building);
         }
         return info;
     }
@@ -625,9 +626,13 @@ const Scene = struct {
         }
         if (info.editing) |sel| {
             const map = &park.world.get().map;
+            var shown = sel;
+            if (info.estimate) |estimate| if (estimate.reason) |why| {
+                if (sel.feedback == .ready or sel.drag != null) shown.feedback = .{ .rejected = @errorName(why) };
+            };
             if (info.building) |preview| {
-                try preview.draw(&self.mesh, map, sel.feedback == .rejected);
-            } else try sel.draw(&self.mesh, map);
+                try preview.draw(&self.mesh, map, shown.feedback == .rejected);
+            } else try shown.draw(&self.mesh, map);
         }
         if (self.ui.measuring and self.overlay) {
             self.ui.hover_point = self.terrainPoint();
@@ -2073,6 +2078,7 @@ const Scene = struct {
                         continue;
                     }
                     if (self.world.owner.active()) continue;
+                    if (self.editor.active and self.underMouse() == null) self.editor.feedback = .ready;
                     if (self.anchor != null) {
                         self.cursor = if (self.underMouse() == null) self.terrainPoint() else null;
                         continue;

@@ -25,6 +25,12 @@ pub const Brush = struct {
     depth: u16 = 1,
 
     pub fn lay(self: Brush, s: *Simulation) !u64 {
+        return self.brush(s, true);
+    }
+    pub fn quote(self: Brush, s: *Simulation) !u64 {
+        return self.brush(s, false);
+    }
+    fn brush(self: Brush, s: *Simulation, submit: bool) !u64 {
         const economy = if (s.economy) |*book| book else return error.GeneratedParkRequired;
         const g = Ground.now();
         const n: usize = @intCast(g.n());
@@ -52,6 +58,7 @@ pub const Brush = struct {
             }
         }
         if (selected.items.len == 0) return error.NoChange;
+        if (!submit) return amount;
         try economy.check(.{ .category = .construction, .amount = amount });
         for (selected.items) |i| {
             grass.left[i] = 1;
