@@ -569,8 +569,15 @@ pub fn draw(c: anytype, world: anytype) !void {
     try c.rect(34, 325, 317, 1, sand);
 }
 
-/// A freshly loaded history is for reading, never for replay as a burst
-/// of alerts. Hold one message while a direct response to a click is up.
+fn post(ui: *hud.Ui, s: *const Sim, entry: *const Entry) void {
+    var buf: [1024]u8 = undefined;
+    const data = if (s.catalog) |*cat| cat.data() else null;
+    ui.news.post(entryText(entry, data, &buf) catch return, entry.display().level);
+}
+
+/// Start at the end of loaded history. Defer new messages behind modal
+/// dialogs, then deliver the whole unread batch to the park HUD. Only
+/// single-line displays need to choose one alert behind a click response.
 pub fn notify(ui: *hud.Ui, s: *const Sim) void {
     const log = &s.events.log;
     const state = &ui.notice_ui;
@@ -580,6 +587,18 @@ pub fn notify(ui: *hud.Ui, s: *const Sim) void {
         state.pending = null;
         return;
     }
+    const feed = ui.usesFeed(s);
+    if (feed) {
+        if (!ui.feedVisible(s)) {
+            state.observed = before;
+            return;
+        }
+        // A pending flash can outlive the return from the office to the park.
+        if (state.pending) |prior| {
+            if (prior > log.read_at) if (log.find(prior)) |entry| post(ui, s, entry);
+            state.pending = null;
+        }
+    }
     const oldest = @max(before, log.total - log.count(), log.read_at);
     var i = oldest;
     while (i < log.total) {
@@ -587,6 +606,10 @@ pub fn notify(ui: *hud.Ui, s: *const Sim) void {
         const entry = log.find(i).?;
         const appearance = entry.display();
         if (appearance.minor or entry.kind == .rejected or entry.kind == .building_started) continue;
+        if (feed) {
+            post(ui, s, entry);
+            continue;
+        }
         if (state.pending) |prior| if (log.find(prior)) |older| {
             if (@backingInt(older.display().level) > @backingInt(appearance.level)) continue;
         };

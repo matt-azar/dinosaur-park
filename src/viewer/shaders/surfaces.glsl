@@ -53,11 +53,23 @@ vec3 treePaint(vec3 base, vec3 branch, float d2, bool green) {
     float near = 1.0-smoothstep(144.0,1156.0,d2);
     if (near <= 0.0) return base;
     if (green) {
-        vec2 p = branch.xz + branch.y*vec2(0.79,-1.62);
-        float clump = cloudNoise(p*vec2(1.12,2.53));
-        float spray = cloudNoise(p*vec2(3.8,8.7)+clump);
-        float stroke = smoothstep(0.42,0.69,0.65*clump+0.35*spray);
-        return base * mix(vec3(1),mix(vec3(0.85,0.95,1.03),vec3(1.16,1.07,0.95),stroke),near);
+        // Two scales of broken, directional brushwork. Keep it in the
+        // resting crown frame so the small marks travel with their bough.
+        vec2 p = vec2(branch.x + branch.z * 0.71, branch.y - branch.z * 0.46);
+        float clump = cloudNoise(p*vec2(1.8,3.5));
+        p += vec2(clump * 0.22, clump * 0.12);
+        float spray = cloudNoise(vec2(p.x+0.48*p.y,p.y-0.32*p.x)*vec2(4.7,10.5));
+        float shade = smoothstep(0.33,0.72,0.54*clump+0.46*spray);
+        vec3 leaves = mix(vec3(0.67,0.82,0.98),vec3(1.23,1.16,0.89),shade);
+        float closeUp = 1.0-smoothstep(100.0,440.0,d2);
+        if (closeUp > 0.0) {
+            vec2 flank = vec2(p.x-0.52*p.y,p.y+0.35*p.x);
+            float fleck = cloudNoise(flank*vec2(8.9,18.5)+spray);
+            float lip = smoothstep(0.53,0.73,fleck) * smoothstep(0.27,0.68,spray);
+            leaves *= 0.85 + 0.30*fleck;
+            leaves += closeUp*lip*vec3(0.39,0.24,0.06);
+        }
+        return base * mix(vec3(1),leaves,near);
     }
     // Vertical bark furrows break up the low trunks. Spare pale flowers.
     near *= 1.0-smoothstep(0.5,0.78,base.g);
@@ -65,6 +77,8 @@ vec3 treePaint(vec3 base, vec3 branch, float d2, bool green) {
     float wash = cloudNoise(grain*0.32);
     float ridge = cloudNoise(grain+wash*1.6);
     float furrow = smoothstep(0.27,0.47,ridge);
+    float grainTip = cloudNoise(grain*2.8+wash+ridge);
+    base *= 1.0 + near * (0.35*(grainTip-0.5) - 0.18*(1.0-furrow));
     return base*(1.0 + near*(vec3(0.11,0.025,-0.06)+0.19*(wash-0.5)+0.27*(furrow-0.7)));
 }
 

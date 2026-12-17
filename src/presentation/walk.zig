@@ -236,6 +236,7 @@ pub fn draw(mesh: *geo.Mesh, models: ?*Library, w: *const Simulation, orbit: Orb
     const p = &w.owner;
     if (p.mode != .room and w.catalog != null and w.progress.mode == .park) try clues(mesh, models, w);
     try @import("animal_tracks.zig").draw(mesh, w);
+    if (p.mode != .room) try @import("wild_splash.zig").outdoor(mesh, w, orbit.camera(1).eye);
     if (p.active() and p.until_morning == 0 and !p.first and orbit.distance >= 0.64) {
         var base = point(p.position(w.time.alpha()));
         var yaw = p.yaw;

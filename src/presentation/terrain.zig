@@ -11,6 +11,23 @@ const Mesh = geo.Mesh;
 const Vec = geo.Vec;
 const limit = ground.CHUNK * ground.CHUNK * 6;
 
+/// After the HUD upload, reuse the minimap's pigments for low-detail
+/// reflections. Its origin is the far corner. Store bank height in eighths
+/// of a meter, including negative heights so filtering keeps the shore.
+pub fn shoreHeights(m: *const Map, pixels: []u8) void {
+    const n: usize = @intCast(m.n);
+    for (0..n) |z| for (0..n) |x| {
+        const i = z * n + x;
+        const extra: f64 = if (m.flags[i] & cells.BUILT != 0) 4 else switch (m.tree[i]) {
+            cells.TREE => cells.SIGHT_TREE_TOP,
+            cells.TREE_GIANT => cells.GIANT_TOP,
+            else => 0,
+        };
+        const y = if (m.bridge[i] != 0) m.deck[i] else m.cellHeight(@intCast(x), @intCast(z)) + extra;
+        pixels[(n * n - i) * 4 - 1] = @intFromFloat(std.math.clamp(@round(8 * (y - m.water_level + 3)), 0, 255));
+    };
+}
+
 pub const Counts = struct {
     cells: usize = 0,
     water: usize = 0,
@@ -517,6 +534,22 @@ test "terrain separates corner tint, dryness, shoreline and all four verge bits"
         try t.expectEqual(63, (data >> 14) & 63);
         try t.expectEqual(15, data >> 20);
     }
+}
+
+test "reflection map follows the minimap axes and keeps underwater banks below the surface" {
+    const t = std.testing;
+    var m: Map = undefined;
+    m.init();
+    defer m.deinit();
+    var heights = gd.PackedFloat32Array.fromSlice(&@as([9]f32, @splat(1)));
+    defer heights.deinit();
+    try t.expect(m.setHeights(&heights, 2, 2));
+    const empty: [4]u8 = @splat(0);
+    try t.expect(m.setCells(2, &empty, &empty, &empty, &empty, &empty, &.{ cells.BRIDGE_FOOT, 0, 0, 0 }, &.{ 0, cells.TREE, cells.TREE_GIANT, 0 }, &empty, &empty, &.{ 4, 0, 0, 0 }));
+    m.water_level = 2;
+    var pixels: [16]u8 = @splat(37);
+    shoreHeights(&m, &pixels);
+    try t.expectEqualSlices(u8, &.{ 37, 37, 37, 16, 37, 37, 37, 152, 37, 37, 37, 80, 37, 37, 37, 40 }, &pixels);
 }
 
 test "a partial chunk uses the shared terrain corners and a sloped bridge over water" {

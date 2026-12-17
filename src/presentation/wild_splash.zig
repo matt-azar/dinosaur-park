@@ -7,6 +7,10 @@ const geo = @import("rendering/mesh.zig");
 const ai = @import("../game/dinosaurs/behavior.zig");
 const Mesh = geo.Mesh;
 const Vec = geo.Vec;
+const Frame = @import("../game/buildings/decks.zig").Frame;
+const Owner = @import("../game/player/owner.zig").State;
+const terrain = @import("../game/player/owner_terrain.zig");
+const clock = @import("../integration/clock.zig");
 const tau = 2 * std.math.pi;
 
 fn f(x: f64) f32 {
@@ -41,6 +45,81 @@ fn spray(mesh: *Mesh, position: Vec, age: f32, power: f32, dust: bool) !void {
         const size = @min(0.12, 0.037 * power * (1 - t));
         const tint: u32 = if (dust) (if (i % 2 == 0) 0x99764d else 0x8f6646) else if (i % 2 == 0) 0xb3dfe2 else 0xe3f2e8;
         try mesh.box(pos, .{ size, size * 1.7, size }, seed, tint);
+    }
+}
+
+// Reconstruct the last footfall or stroke along the actual direction of
+// travel, including strafing. Keep an old ring behind as the next begins.
+fn ownerWake(mesh: *Mesh, p: *const Owner, alpha: f64, seconds: f64) !void {
+    if (p.mode != .foot or !p.exposed() or p.vehicle != null or p.jump > 0 or p.falling != 0 or p.under_deck or p.speed < 0.05) return;
+    const m = &park.world.get().map;
+    const pos = p.position(alpha);
+    const depth = terrain.depth(m, .{ .x = pos[0], .z = pos[2] });
+    if (depth <= 0) return;
+    const interval: f64 = if (depth > terrain.swim_depth) 0.5 else 0.7;
+    var age = @mod(seconds, interval);
+    while (age < 0.8 and age <= seconds) : (age += interval) {
+        const at = p.position(alpha - age * clock.HZ);
+        if (terrain.depth(m, .{ .x = at[0], .z = at[2] }) <= 0) continue;
+        try spray(mesh, .{ f(at[0]), f(m.water_level), f(at[2]) }, f(age), 0.35, false);
+    }
+}
+
+// A small glint aligned with the ballistic arc. Narrow the mark on return
+// and retire it at the bowl rim, before it can pass through the fountain.
+fn drop(mesh: *Mesh, top: Vec, view: Vec, velocity: Vec, age: f32, size: f32) !void {
+    const life = @min(0.6, velocity[1] / 4.9);
+    if (age >= life) return;
+    var center = geo.add(top, geo.mul(velocity, age));
+    center[1] -= 4.9 * age * age;
+    const motion = geo.add(velocity, .{ 0, -9.8 * age, 0 });
+    const width = size * @min(1, (life - age) * 10);
+    const side = geo.mul(geo.unit(geo.cross(view, motion)), width * 0.46);
+    const axis = geo.mul(geo.unit(geo.cross(side, view)), width * (0.66 + 0.19 * @abs(motion[1])));
+    const left = geo.sub(center, side);
+    const right = geo.add(center, side);
+    try mesh.tri(left, geo.add(center, axis), right, 0xeff4e3);
+    try mesh.tri(left, right, geo.sub(center, axis), 0xa3d7d5);
+}
+
+fn fountain(mesh: *Mesh, frame: Frame, eye: Vec, grand: bool, seconds: f64, seed: u64, id: u32) !void {
+    const center = Vec{ f(frame.origin[0]), f(frame.origin[1]), f(frame.origin[2]) };
+    const offset = geo.sub(eye, center);
+    if (geo.dot(offset, offset) > 160 * 160) return;
+    const nozzle = frame.world(if (grand) .{ 0, 2.9, 0 } else .{ -0.04, 1.02, 0.03 });
+    const top = Vec{ f(nozzle[0]), f(nozzle[1]), f(nozzle[2]) };
+    const view = geo.unit(geo.sub(eye, top));
+    const scale: f32 = if (grand) 1.5 else 1;
+    const count: usize = if (grand) 4 else 2;
+    // Five bursts cover the full 0.6 s lifespan. Key each by its birth
+    // time so pausing and returning the camera leave the spray intact.
+    const pulse: u64 = @intFromFloat(@floor(seconds / 0.12));
+    const since = seconds - @as(f64, @floatFromInt(pulse)) * 0.12;
+    for (0..5) |i| {
+        if (i > pulse) break;
+        const age = f(since + @as(f64, @floatFromInt(i)) * 0.12);
+        var rng = park.rng.at(seed, id, pulse - i, 0x7370726179);
+        for (0..count) |_| {
+            const angle = f(rng.float() * tau);
+            const v = Vec{ 0.7 * @cos(angle), f(rng.range(1.6, 2.1)), 0.6 * @sin(angle) };
+            try drop(mesh, top, view, geo.mul(v, scale), age, scale * 0.07);
+        }
+    }
+}
+
+pub fn outdoor(mesh: *Mesh, s: *const Sim, eye: Vec) !void {
+    const alpha = s.time.alpha();
+    const seconds = (@as(f64, @floatFromInt(s.time.tick)) + alpha) * clock.TICK;
+    try ownerWake(mesh, &s.owner, alpha, seconds);
+    const catalog = if (s.catalog) |*c| c.data() else return;
+    const limit = mesh.vertices.items.len + 500 * 6;
+    for (s.buildings.rows.items) |lot| {
+        if (lot.ready > s.time.tick or lot.broken) continue;
+        const id = lot.definition(catalog).id;
+        const grand = std.mem.eql(u8, id, "grand_garden");
+        if (!grand and !std.mem.eql(u8, id, "garden")) continue;
+        if (mesh.vertices.items.len + 20 * 6 > limit) break;
+        try fountain(mesh, Frame.init(s, lot), eye, grand, seconds, s.input.seed, lot.id);
     }
 }
 
@@ -118,5 +197,69 @@ pub fn animal(mesh: *Mesh, s: *const Sim, i: usize, base: Vec, yaw: f32, muzzle:
         } else {
             try spray(mesh, pos, age, bulk * 0.6, false);
         }
+    }
+}
+
+test "owner wakes recur at swim and wade intervals and stay off bridges and dry land" {
+    const t = std.testing;
+    const m = &park.world.get().map;
+    defer park.world.shutdown();
+    var heights = park.storage.host.PackedFloat32Array.fromSlice(&@as([81]f32, @splat(0)));
+    defer heights.deinit();
+    try t.expect(m.setHeights(&heights, 8, 2));
+    const empty: [64]u8 = @splat(0);
+    const water: [64]u8 = @splat(1);
+    const deck: [64]f32 = @splat(0);
+    try t.expect(m.setCells(8, &water, &empty, &empty, &empty, &empty, &empty, &empty, &empty, &empty, &deck));
+    var mesh = Mesh.init(t.allocator);
+    defer mesh.deinit();
+    var p: Owner = .{ .mode = .foot, .first = true, .x = 6.1, .px = 6, .z = 6.1, .pz = 6.1, .speed = 1.5 };
+    for ([_]f64{ 0.5, 1.5 }, [_]f64{ 0.7, 0.5 }) |depth, interval| {
+        mesh.clear();
+        m.water_level = depth;
+        try ownerWake(&mesh, &p, 0.5, 0.32);
+        const count = mesh.vertices.items.len;
+        try t.expect(count > 0);
+        try ownerWake(&mesh, &p, 0.5, 0.32 + interval);
+        try t.expectEqualSlices(@import("rendering/types.zig").Vertex, mesh.vertices.items[0..count], mesh.vertices.items[count..]);
+    }
+    mesh.clear();
+    p.jump = 0.2;
+    try ownerWake(&mesh, &p, 0.5, 0.1);
+    p.jump = 0;
+    p.under_deck = true;
+    try ownerWake(&mesh, &p, 0.5, 0.1);
+    p.under_deck = false;
+    p.speed = 0;
+    try ownerWake(&mesh, &p, 0.5, 0.1);
+    p.speed = 1.5;
+    m.bridge[m.index(3, 3)] = park.map.BRIDGE_FOOT;
+    try ownerWake(&mesh, &p, 0.5, 0.1);
+    m.bridge[m.index(3, 3)] = 0;
+    m.water_level = -0.1;
+    try ownerWake(&mesh, &p, 0.5, 0.1);
+    try t.expectEqual(0, mesh.vertices.items.len);
+}
+
+test "garden fountain spray follows the rotated bowl and repeats on pause" {
+    const t = std.testing;
+    var mesh = Mesh.init(t.allocator);
+    defer mesh.deinit();
+    const frame: Frame = .{ .origin = .{ 3, 1, 5 }, .turns = 1 };
+    for ([_]bool{ false, true }) |grand| {
+        mesh.clear();
+        try fountain(&mesh, frame, .{ 3, 1, 166 }, grand, 0.08, 23, 2);
+        try t.expectEqual(0, mesh.vertices.items.len);
+        const eye = Vec{ 0, 2, 8 };
+        try fountain(&mesh, frame, eye, grand, 0.08, 23, 2);
+        const count = mesh.vertices.items.len;
+        try t.expectEqual(@as(usize, if (grand) 24 else 12), count);
+        for (mesh.vertices.items) |v| {
+            try t.expect(v.pos[1] > @as(f32, if (grand) 3.9 else 2.02));
+            try t.expect(@abs(v.pos[0] - @as(f32, if (grand) 3 else 3.03)) < 0.16);
+            try t.expect(@abs(v.pos[2] - @as(f32, if (grand) 5 else 5.04)) < 0.16);
+        }
+        try fountain(&mesh, frame, eye, grand, 0.08, 23, 2);
+        try t.expectEqualSlices(@import("rendering/types.zig").Vertex, mesh.vertices.items[0..count], mesh.vertices.items[count..]);
     }
 }

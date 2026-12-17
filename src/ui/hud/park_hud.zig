@@ -5,6 +5,7 @@ const font = @import("../font.zig");
 const Simulation = @import("../../game/simulation/simulation.zig").Simulation;
 const Orbit = @import("../../presentation/rendering/camera.zig").Orbit;
 const Canvas = hud.Canvas;
+const Severity = @import("../../game/simulation/park_log.zig").Severity;
 const Text = []const u8;
 const print = std.fmt.bufPrint;
 const paper = 0xf3e7cb;
@@ -40,7 +41,8 @@ fn tip(c: Canvas, x: f32, y: f32, s: Text) !void {
 
 pub const Feed = struct {
     const Entry = struct {
-        bytes: [128]u8 = undefined,
+        bytes: [256]u8 = undefined,
+        level: Severity = .info,
         len: usize = 0,
         life: f32 = 0,
     };
@@ -48,15 +50,20 @@ pub const Feed = struct {
     medal: ?Text = null,
     medal_time: f32 = 0,
 
-    pub fn post(self: *Feed, text: Text) void {
+    pub fn post(self: *Feed, text: Text, level: Severity) void {
         if (text.len == 0) return;
-        const last = &self.lines[self.lines.len - 1];
-        if (!std.mem.eql(u8, last.bytes[0..last.len], text)) {
-            std.mem.copyForwards(Entry, self.lines[0..6], self.lines[1..]);
-            last.len = @min(last.bytes.len, text.len);
-            @memcpy(last.bytes[0..last.len], text[0..last.len]);
-        }
-        last.life = 10;
+        const last = self.lines.len - 1;
+        var n = @min(text.len, self.lines[last].bytes.len);
+        while (n > 0 and !std.unicode.utf8ValidateSlice(text[0..n])) n -= 1;
+        if (n == 0) return;
+        // A burst of identical reports (e.g. lightning and fence damage)
+        // refreshes one line per report. The log still keeps each event.
+        const remove = for (&self.lines, 0..) |*line, index| {
+            if (line.life > 0 and line.level == level and std.mem.eql(u8, line.bytes[0..line.len], text[0..n])) break index;
+        } else 0;
+        std.mem.copyForwards(Entry, self.lines[remove..last], self.lines[remove + 1 ..]);
+        self.lines[last] = .{ .len = n, .life = 10, .level = level };
+        @memcpy(self.lines[last].bytes[0..n], text[0..n]);
     }
 
     pub fn advance(self: *Feed, dt: f32) void {
@@ -71,6 +78,33 @@ const Column = struct {
     right: f32,
     y: f32 = 98,
     bottom: f32,
+    fn feed(col: *Column, news: *const Feed) !void {
+        const w = @min(700, col.right - col.left - 10);
+        if (w < 120) return;
+        // Budget actual wrapped lines from newest to oldest, then draw in
+        // chronological order. A narrow gap between panels can fit very few.
+        var start = news.lines.len;
+        var room = col.bottom - col.y;
+        while (start > 0 and room >= 16) {
+            const line = &news.lines[start - 1];
+            if (line.life <= 0) break;
+            var rest = line.bytes[0..line.len];
+            while (rest.len != 0 and room >= 16) : (room -= 22)
+                _ = @import("../management/development.zig").wrap(col.c, &rest, w, 10.25);
+            if (rest.len != 0 and start < news.lines.len) break;
+            room -= 3;
+            start -= 1;
+        }
+        for (news.lines[start..]) |*line| {
+            try col.write(line.bytes[0..line.len], switch (line.level) {
+                .info => ink,
+                .good => 0x205644,
+                .warning => 0x6b5139,
+                .alert => 0x913523,
+            });
+        }
+    }
+
     fn write(col: *Column, text: Text, outline: u32) !void {
         const c = col.c;
         const w = @min(700, col.right - col.left - 10);
@@ -111,18 +145,11 @@ pub fn messages(c: Canvas, w: *const Simulation) !void {
     }
     if (ui.walk_tips > 0 and w.owner.mode == .foot) {
         var buf: [224]u8 = undefined;
-        const use = ui.settings.label(.use);
-        try col.write(try print(&buf, "Walking. {s} talks to people and uses what is in front. {s} beside a vehicle drives it. {s} goes back to the park view.", .{ use, use, ui.settings.label(.walk_mode) }), ink);
+        try col.write(try print(&buf, "Walking. {s} talks to people and uses what is in front. {s} beside a vehicle drives it. {s} goes back to the park view.", .{ ui.settings.label(.use), ui.settings.label(.drive), ui.settings.label(.walk_mode) }), ink);
         try col.write("Carnivores hunt you on foot and in the water. Esc, then Controls, lists every key.", 0x693922);
     }
     const news = &ui.news;
-    // Keep the newest messages visible when the map or tray leaves
-    // fewer lines free, including on a 900 x 580 logical screen.
-    const room = @max(0, col.bottom - col.y);
-    const slots: usize = @intFromFloat(@min(7, @floor(room / 25)));
-    for (news.lines[news.lines.len - slots ..]) |*entry| {
-        if (entry.life > 0) try col.write(entry.bytes[0..entry.len], ink);
-    }
+    try col.feed(news);
     if (news.medal_time > 0) if (news.medal) |name| {
         var buffer: [160]u8 = undefined;
         const label = try print(&buffer, "Achievement   •   {s}", .{name});

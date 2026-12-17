@@ -102,24 +102,29 @@ void main() {
     bool hud = color.a == -1.0;
     if (hud) material.x = -9.0;
     vec3 world = position;
-    if (color.a == -4.0 || color.a == -5.0) {
+    bool blade = color.a == -4.0 || color.a == -5.0;
+    if (blade || color.a == -13.0) {
         float limit = 24.0 + 24.0*camera.graphics.y;
         float fade = smoothstep(0.68*limit,limit,distance(camera.eye_start.xyz,position));
-        // Wind and submergence use the simulation clock and fixed positions.
-        // Root vertices stay planted while the leaf tips follow the breeze.
-        if (color.a == -4.0) {
-            float phase = camera.details.x*(6.2831853/4096.0);
-            float wind = sin(dot(position.xz,vec2(0.55,0.37))+phase*1519.0)
-                       + 0.48*sin(dot(position.xz,vec2(1.46,-0.73))-phase*2371.0);
-            world.xz += wind * vec2(0.038,0.017) * (1.0-fade) * (1.0+climate.y);
+        world.y -= 1.65*fade;
+        if (blade) {
+            // Clump attributes carry the root XZ and height of each point.
+            // Draw each shoot at one stage of growth, including petals.
+            surfaceNormal = vec3(0,1,0);
+            vec2 cut = pasture.scale.x > 0.0 ? textureLod(pastureTex,normal.xz*pasture.scale.x,0.0).rg : vec2(0);
+            float scale = normal.y < 0.0 ? 1.0 : 1.0-0.57*cut.g;
+            world.y -= 0.75*cut.r + (1.0-scale)*normal.y;
+            if (color.a == -4.0) {
+                float phase = camera.details.x*(6.2831853/4096.0);
+                float wind = sin(dot(normal.xz,vec2(0.55,0.37))+phase*1519.0)
+                           + 0.48*sin(dot(normal.xz,vec2(1.46,-0.73))-phase*2371.0);
+                world.xz += wind * vec2(0.055,0.024) * scale * (1.0-fade) * (1.0+climate.y);
+            }
         }
-        // A grazed tuft recedes into the ground with its roots.
-        float eaten = pasture.scale.x > 0.0 ? textureLod(pastureTex, worldXZ * pasture.scale.x, 0.0).r : 0.0;
-        world.y -= 1.65*fade + 0.75*eaten;
     }
     gl_Position = hud ? vec4(position.xy, 0.0, 1.0) : camera.mvp * vec4(world, 1.0);
     paint = color.rgb;
-    if ((color.a == -4.0 || color.a == -5.0) && paint.g > paint.r && paint.g > paint.b) {
+    if (blade && paint.g > paint.r && paint.g > paint.b) {
         // Dry the blades and leave the flower heads intact.
         float lum = dot(paint, vec3(0.3,0.5,0.2));
         paint = mix(paint, lum*vec3(1.45,1.12,0.58), 0.65*climate.z);
@@ -148,9 +153,10 @@ void main() {
         paint = normal.z > 1.5 ? vec3(0.42,0.02,0.02) : vec3(0.08,0.06,0.04);
     } else if (color.a == -3.0) {
         material.x = -3.0;
-    } else if (!hud && dot(normal, normal) > 0.0) {
+        land.w = camera.details.z;
+    } else if (!hud && dot(surfaceNormal, surfaceNormal) > 0.0) {
         if (eyeHeight <= -60.0) {
-            vec3 n = normalize(normal);
+            vec3 n = normalize(surfaceNormal);
             vec3 sun = solar.xyz;
             vec3 bounce = mix(vec3(0.43, 0.42, 0.50), vec3(0.58, 0.70, 0.84), 0.5 + 0.5 * n.y);
             vec3 light = bounce * mix(vec3(0.45,0.59,0.76),vec3(1),solar.w)

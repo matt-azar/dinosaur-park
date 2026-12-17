@@ -6,7 +6,7 @@ export function renderer(canvas, files, shaders) {
   const target = gl.TEXTURE_2D
   const textureUnits = {
     hudAtlas: 0, albedoTex: 0, detailTex: 1, ormTex: 2, shadowMap: 3,
-    placementBytes: 4, poseBytes: 5, pastureTex: 6, scene: 7,
+    placementBytes: 4, poseBytes: 5, pastureTex: 6, scene: 7, landTex: 8, shoreTex: 9,
   }
   const sizes = { Camera: 160, Lamps: 288, Pasture: 16, Material: 32, Sun: 80, Draw: 16, Options: 16 }
   const blocks = Object.keys(sizes)
@@ -61,7 +61,9 @@ export function renderer(canvas, files, shaders) {
     }
   }
   gl.depthFunc(gl.LEQUAL)
-  gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
+  // Glass outputs straight RGB. Lakes, rain and the HUD already
+  // multiply their color by coverage, just as in the desktop shaders.
+  const blend = source => gl.blendFuncSeparate(source, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
   const on = (key, enabled) => enabled ? gl.enable(key) : gl.disable(key)
   const bind = (slot, texture, sampler = null) => {
@@ -87,8 +89,10 @@ export function renderer(canvas, files, shaders) {
     return sampler
   })
   const atlas = makeTexture(0)
+  const shore = makeTexture(9)
+  gl.texImage2D(target, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4))
   const pasture = makeTexture(6)
-  gl.texImage2D(target, 0, gl.R8, 1, 1, 0, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array(1))
+  gl.texImage2D(target, 0, gl.RG8, 1, 1, 0, gl.RG, gl.UNSIGNED_BYTE, new Uint8Array(2))
   const shadow = makeTexture(3)
   gl.texParameteri(target, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE)
   gl.texParameteri(target, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL)
@@ -199,12 +203,21 @@ export function renderer(canvas, files, shaders) {
   const turf = new Float32Array(4)
   let started = false, ground = false, withModels = false
   return {
+    landPaint(side, p) {
+      bind(8, gl.createTexture(), filters[0])
+      gl.texImage2D(target, 0, gl.RGBA8, side, side, 0, gl.RGBA, gl.UNSIGNED_BYTE, files.array(p, side * side * 4))
+      gl.generateMipmap(target)
+    },
     atlasImage(w, h, p, rows, other, ox, oy, oh) {
       bind(0, atlas)
       gl.texStorage2D(target, 3, gl.RGBA8, w, h)
       gl.texSubImage2D(target, 0, 0, 0, w, rows, gl.RGBA, gl.UNSIGNED_BYTE, files.array(p, w * rows * 4))
       gl.texSubImage2D(target, 0, ox, oy, 1024, oh, gl.RGBA, gl.UNSIGNED_BYTE, files.array(other, 1024 * oh * 4))
       gl.generateMipmap(target)
+    },
+    shoreMap(n, p) {
+      bind(9, shore)
+      gl.texImage2D(target, 0, gl.RGBA8, n, n, 0, gl.RGBA, gl.UNSIGNED_BYTE, files.array(p, n * n * 4))
     },
     minimap(y, size, pixels) {
       bind(0, atlas)
@@ -213,7 +226,7 @@ export function renderer(canvas, files, shaders) {
     },
     graze(n, p) {
       bind(6, pasture)
-      gl.texImage2D(target, 0, gl.R8, n, n, 0, gl.RED, gl.UNSIGNED_BYTE, files.array(p, n * n))
+      gl.texImage2D(target, 0, gl.RG8, n, n, 0, gl.RG, gl.UNSIGNED_BYTE, files.array(p, n * n * 2))
     },
     terrain(p, count) {
       gl.bindBuffer(gl.ARRAY_BUFFER, land.vertices)
@@ -266,6 +279,7 @@ export function renderer(canvas, files, shaders) {
       gl.useProgram(kind === 0 ? programs.shadow : programs.model)
       gl.depthMask(kind !== 2)
       on(gl.BLEND, kind === 2)
+      if (kind === 2) blend(gl.SRC_ALPHA)
     },
     drawModel(id, first, count, start, instances, material, a, b, c, clamp) {
       draw[0] = start
@@ -291,6 +305,7 @@ export function renderer(canvas, files, shaders) {
         ground = true
         gl.depthMask(true)
         gl.enable(gl.BLEND)
+        blend(gl.ONE)
         gl.useProgram(withModels ? programs.ground : programs.park)
         if (!withModels) bind(0, atlas, filters[1])
         gl.bindVertexArray(land.vao)
@@ -303,6 +318,7 @@ export function renderer(canvas, files, shaders) {
       gl.bufferData(gl.ARRAY_BUFFER, files.array(p, count * 40), gl.STREAM_DRAW)
       gl.depthMask(true)
       gl.enable(gl.BLEND)
+      blend(gl.ONE)
       gl.useProgram(programs.park)
       bind(0, atlas, filters[1])
       if (hud) gl.drawArrays(gl.TRIANGLES, 0, hud)

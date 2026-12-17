@@ -196,6 +196,7 @@ pub const Scene = struct {
     walk: walking.Controls = .{},
     animal_keys: mission.Controls = .{},
     down: u8 = 0,
+    map_drag: ?hud.Rect = null,
     drag: f32 = 0,
     anchor: ?Selection = null,
     stamp_delay: f32 = 0,
@@ -509,6 +510,7 @@ pub const Scene = struct {
         self.failed_exit = null;
         self.just_loaded = false;
         self.down = 0;
+        self.map_drag = null;
         self.drag = 0;
         self.anchor = null;
         self.lobby.picker_ready = false;
@@ -687,7 +689,11 @@ pub const Scene = struct {
             const t = 1 - self.ui.desktop.approach;
             self.orbit.target[0] += 0.38 * t * t;
         }
-        if (self.capture) |shot| shot.apply(&self.orbit);
+        if (self.capture) |shot| {
+            shot.apply(&self.orbit);
+        } else if (!self.world.owner.active() and !self.world.scenario.playingAnimal()) {
+            self.orbit.clearTerrain(&park.world.get().map);
+        }
         var camera = self.orbit.camera(aspect);
         const settings = &self.ui.settings;
         const quality = settings.quality;
@@ -1319,6 +1325,7 @@ pub const Scene = struct {
         if (!self.ui.placing_owner or self.ui.menu != null or self.ui.pressed != null or (button != sdl.SDL_BUTTON_LEFT and button != sdl.SDL_BUTTON_RIGHT)) return false;
         if (button == sdl.SDL_BUTTON_LEFT and mod & (sdl.SDL_KMOD_CTRL | sdl.SDL_KMOD_ALT) != 0) return false;
         self.down = 0;
+        self.map_drag = null;
         if (self.terrainPoint()) |where| self.placeOwner(where, false) else self.ui.message("Point to land inside the island.");
         return true;
     }
@@ -2020,6 +2027,7 @@ pub const Scene = struct {
             if (physical == sdl.SDLK_ESCAPE) {
                 self.anchor = null;
                 self.down = 0;
+                self.map_drag = null;
                 self.cursor = null;
             }
             return true;
@@ -2230,7 +2238,7 @@ pub const Scene = struct {
         if (self.world.catalog == null) return self.key(code);
         switch (code) {
             sdl.SDLK_V => {
-                self.orbit.pitch = 1.52;
+                self.orbit.topDown();
                 return true;
             },
             sdl.SDLK_N => return self.activate(.advice),
@@ -2423,6 +2431,20 @@ pub const Scene = struct {
         self.cursor = self.terrainPoint();
     }
 
+    fn jumpToMap(self: *Scene, r: hud.Rect) void {
+        if (self.world.owner.active() and !self.issueOwner(.map)) return;
+        const ui = &self.ui;
+        self.leaveInspection();
+        ui.range.tracking = null;
+        self.orbit.follow = null;
+        const spot = ui.map.at(std.math.clamp((ui.mouse[0] - r.x) / r.w, 0, 1), std.math.clamp((ui.mouse[1] - r.y) / r.h, 0, 1));
+        const target = &self.orbit.target;
+        target[0] = (1 - spot[0]) * self.orbit.extent;
+        target[2] = (1 - spot[1]) * self.orbit.extent;
+        const m = &park.world.get().map;
+        target[1] = @floatCast(@max(m.water_level, m.groundY(target[0], target[2])) + 1.4);
+    }
+
     pub fn click(self: *Scene, button: u8) !bool {
         const ui = &self.ui;
         if (self.underMouse()) |hit| {
@@ -2439,19 +2461,7 @@ pub const Scene = struct {
             }
             if (button != sdl.SDL_BUTTON_LEFT) return true;
             if (hit.action == .jump) {
-                if (self.world.owner.active() and !self.issueOwner(.map)) return true;
-                self.leaveInspection();
-                ui.range.tracking = null;
-                const r = hit.rect;
-                const target = &self.orbit.target;
-                self.orbit.follow = null;
-                const spot = ui.map.at((ui.mouse[0] - r.x) / r.w, (ui.mouse[1] - r.y) / r.h);
-                target[0] = (1 - spot[0]) * self.orbit.extent;
-                target[2] = (1 - spot[1]) * self.orbit.extent;
-                self.orbit.distance = std.math.clamp(self.orbit.distance, 56, 76);
-                self.orbit.pitch = @max(0.95, self.orbit.pitch);
-                const m = &park.world.get().map;
-                target[1] = @floatCast(@max(m.water_level, m.groundY(target[0], target[2])) + 1.4);
+                self.jumpToMap(hit.rect);
                 return true;
             }
             const keep_playing = try self.activate(hit.action);
@@ -2604,6 +2614,8 @@ pub const Scene = struct {
                                 self.editor.variant(if (y > 0) 1 else -1);
                             } else if (editing and !brush.edge and brush.sizing() != .fixed) {
                                 self.editor.adjust(if (y > 0) 1 else -1);
+                            } else if (!self.editor.active and mods & sdl.SDL_KMOD_SHIFT != 0) {
+                                self.orbit.turn(0, std.math.degreesToRadians(@as(f32, 4)) * y);
                             } else self.orbit.zoom(y * 0.12);
                         }
                     }
@@ -2630,12 +2642,19 @@ pub const Scene = struct {
                             _ = try self.activate(.{ .animal_action = .confirm_name });
                             if (self.naming()) {
                                 self.down = 0;
+                                self.map_drag = null;
                                 ui.pressed = null;
                                 continue;
                             }
                         }
                     }
                     ui.pressed = if (hovered) |hit| hit.action else null;
+                    self.map_drag = null;
+                    if (hovered) |hit| if (hit.action == .jump and self.down == sdl.SDL_BUTTON_LEFT and !self.world.owner.active()) {
+                        self.map_drag = hit.rect;
+                        self.jumpToMap(hit.rect);
+                        continue;
+                    };
                     ui.scroll_drag = null;
                     if (self.down == sdl.SDL_BUTTON_LEFT and ui.scroll_travel > 0) {
                         if (ui.pressed) |a| if (a == .scroll and a.scroll == 0) {
@@ -2656,10 +2675,15 @@ pub const Scene = struct {
                     defer {
                         ui.pressed = null;
                         self.down = 0;
+                        self.map_drag = null;
                         if (self.anchor) |start| {
                             if (start.brush.planting()) self.editor.settings.stroke +%= 1;
                         }
                         self.anchor = null;
+                    }
+                    if (self.map_drag) |r| {
+                        self.jumpToMap(r);
+                        continue;
                     }
                     if (ui.scroll_drag != null) {
                         ui.dragScroll();
@@ -2691,6 +2715,10 @@ pub const Scene = struct {
                     }
                     self.point(window, ev.motion.x, ev.motion.y);
                     if (self.down != 0) self.drag += @abs(ev.motion.xrel) + @abs(ev.motion.yrel);
+                    if (self.map_drag) |r| {
+                        self.jumpToMap(r);
+                        continue;
+                    }
                     if (ui.scroll_drag != null) {
                         ui.dragScroll();
                         continue;
@@ -2729,6 +2757,7 @@ pub const Scene = struct {
                     self.anchor = null;
                     ui.pressed = null;
                     self.down = 0;
+                    self.map_drag = null;
                 },
                 else => {},
             }
@@ -4081,11 +4110,15 @@ fn run(init: std.process.Init) !void {
     defer if (scene.active) session.deinit();
     scene.console.enabled = (opts.mode == .interactive or opts.mode == .window_test) and
         (if (init.environ_map.get("PARK_CONSOLE")) |flag| !std.mem.eql(u8, flag, "0") else @import("builtin").mode == .debug);
+    const adapter = if (@hasDecl(sdl, "SDL_PROP_GPU_DEVICE_NAME_STRING"))
+        std.mem.span(sdl.SDL_GetStringProperty(sdl.SDL_GetGPUDeviceProperties(renderer.device), sdl.SDL_PROP_GPU_DEVICE_NAME_STRING, "unknown"))
+    else
+        "unknown";
     scene.lobby.notices_path = init.environ_map.get("PARK_CREDITS") orelse "credits.txt";
     scene.lobby.starter = init.environ_map.get("PARK_STARTER");
     scene.lobby.showcase = init.environ_map.get("PARK_SHOWCASE");
     if (profile) |dir| {
-        scene.ui.settings = @import("ui/management/preferences.zig").Preferences.load(init.io, dir) catch blk: {
+        scene.ui.settings = @import("ui/management/preferences.zig").Preferences.loadForDevice(init.io, dir, if (opts.mode == .interactive) adapter else "") catch blk: {
             scene.ui.message("Could not read preferences. Using defaults.");
             break :blk .{};
         };
@@ -4121,6 +4154,10 @@ fn run(init: std.process.Init) !void {
     };
     defer if (models) |lib| lib.deinit();
     scene.models = models;
+    if (scene.console.enabled) {
+        const quality = scene.ui.settings.quality;
+        std.debug.print("[graphics] {s}  {s}  {d}x{d}\n", .{ adapter, if (scene.ui.settings.custom) "Custom" else @import("ui/management/preferences.zig").presets[quality], renderer.width, renderer.height });
+    }
     if (scene.ui.at_title) {
         try scene.backToMenu();
         if (opts.challenges) return scene.challengeTest(init, opts);

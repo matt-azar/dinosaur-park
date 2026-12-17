@@ -12,9 +12,11 @@ const types = @import("../core/assets/model_data.zig");
 const sun = @import("../presentation/sun.zig");
 const alloc = std.heap.wasm_allocator;
 
+extern "browser" fn landPaint(side: u32, rgba: [*]const u8) void;
 extern "browser" fn atlasImage(width: u32, height: u32, pixels: [*]const u8, rows: u32, office: [*]const u8, ox: u32, oy: u32, oh: u32) void;
 extern "browser" fn createTexture(w: u32, h: u32, rgba: [*]const u8) ?*gpu.Texture;
 extern "browser" fn createMesh(vertices: [*]const types.Vertex, count: usize, indices: [*]const u32, n: usize) ?*sdl.SDL_GPUBuffer;
+extern "browser" fn shoreMap(side: u32, rgba: [*]const u8) void;
 extern "browser" fn minimap(y: u32, size: u32, pixels: [*]const u8) void;
 extern "browser" fn terrain(vertices: [*]const Vertex, count: usize) bool;
 extern "browser" fn graze(size: u32, pixels: [*]const u8) void;
@@ -43,6 +45,10 @@ pub fn uploadAtlas() !void {
     var office = try png.decode(alloc, @embedFile("../viewer/office.rgba"));
     defer office.deinit(alloc);
     if (ui.width != atlas.width or ui.height != atlas.height or office.width != 1024 or office.height != font.office_h) return error.InvalidAtlas;
+    const tile = @import("../presentation/rendering/land_paint.zig");
+    const pixels = try tile.generate(alloc);
+    defer alloc.free(pixels);
+    landPaint(tile.side, pixels.ptr);
     atlasImage(ui.width, font.texture_height, ui.pixels.ptr, ui.height, office.pixels.ptr, font.office_x, font.office_y, office.height);
 }
 
@@ -113,6 +119,8 @@ pub const Renderer = struct {
         defer alloc.free(pixels);
         @import("../ui/hud/minimap.zig").paint(m, pixels);
         minimap(font.map_y, n, pixels.ptr);
+        @import("../presentation/terrain.zig").shoreHeights(m, pixels);
+        shoreMap(n, pixels.ptr);
         self.pasture.invalidate();
     }
     pub fn uploadStatic(self: *Renderer, vertices: []const Vertex, cover_start: u32, water_start: u32) !void {

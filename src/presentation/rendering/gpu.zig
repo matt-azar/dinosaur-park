@@ -36,7 +36,7 @@ fn makePipeline(device: *Device, color: Format, depth: ?Format, shadows: bool, s
     const fs = sdl.SDL_CreateGPUShader(device, &.{
         .code = fragment.ptr,
         .code_size = fragment.len,
-        .num_samplers = 1,
+        .num_samplers = 3,
         .num_uniform_buffers = if (shadows) 2 else 1,
         .entrypoint = platform.entrypoint,
         .format = platform.shader_format,
@@ -169,6 +169,34 @@ fn submit(cmd: *Commands) !void {
 // Two mip levels beyond the base keep samples inside the baked gutters.
 const Binding = sdl.SDL_GPUTextureSamplerBinding;
 
+fn uploadLandscape(device: *Device) !Binding {
+    const tile = @import("land_paint.zig");
+    const pixels = try tile.generate(std.heap.page_allocator);
+    defer std.heap.page_allocator.free(pixels);
+    const image = sdl.SDL_CreateGPUTexture(device, &.{
+        .format = color_format,
+        .usage = sdl.SDL_GPU_TEXTUREUSAGE_SAMPLER,
+        .width = tile.side,
+        .height = tile.side,
+        .layer_count_or_depth = 1,
+        .num_levels = tile.levels,
+    }) orelse return failure("Landscape texture allocation failed");
+    errdefer sdl.SDL_ReleaseGPUTexture(device, image);
+    const sampler = sdl.SDL_CreateGPUSampler(device, &.{
+        .min_filter = sdl.SDL_GPU_FILTER_LINEAR,
+        .mag_filter = sdl.SDL_GPU_FILTER_LINEAR,
+        .mipmap_mode = sdl.SDL_GPU_SAMPLERMIPMAPMODE_LINEAR,
+        .address_mode_u = sdl.SDL_GPU_SAMPLERADDRESSMODE_REPEAT,
+        .address_mode_v = sdl.SDL_GPU_SAMPLERADDRESSMODE_REPEAT,
+        .max_lod = tile.levels - 1,
+        .enable_anisotropy = true,
+        .max_anisotropy = 4,
+    }) orelse return failure("Landscape sampler allocation failed");
+    errdefer sdl.SDL_ReleaseGPUSampler(device, sampler);
+    try uploadPixels(device, image, tile.side, tile.side, 0, 0, pixels, true);
+    return .{ .texture = image, .sampler = sampler };
+}
+
 fn uploadAtlas(device: *Device) !Binding {
     const a = std.heap.page_allocator;
     var pixels = try @import("../../core/assets/png.zig").decode(a, @embedFile("../../viewer/atlas.rgba"));
@@ -193,34 +221,34 @@ fn uploadAtlas(device: *Device) !Binding {
         .max_lod = 2,
     }) orelse return failure("HUD sampler allocation failed");
     errdefer sdl.SDL_ReleaseGPUSampler(device, sampler);
-    try uploadPixels(device, image, pixels.width, pixels.height, 0, 0, pixels.pixels);
+    try uploadPixels(device, image, pixels.width, pixels.height, 0, 0, pixels.pixels, true);
     const font = @import("../../ui/font.zig");
     var office = try @import("../../core/assets/png.zig").decode(a, @embedFile("../../viewer/office.rgba"));
     defer office.deinit(a);
     if (office.width != 1024 or office.height != font.office_h) return error.InvalidAtlas;
-    try uploadPixels(device, image, office.width, office.height, font.office_x, font.office_y, office.pixels);
+    try uploadPixels(device, image, office.width, office.height, font.office_x, font.office_y, office.pixels, true);
     return .{ .texture = image, .sampler = sampler };
 }
 
-fn uploadPixels(device: *Device, image: *Texture, width: u32, height: u32, x: u32, y: u32, bytes: []const u8) !void {
+fn uploadPixels(device: *Device, image: *Texture, width: u32, height: u32, x: u32, y: u32, bytes: []const u8, mipmaps: bool) !void {
     const transfer = sdl.SDL_CreateGPUTransferBuffer(device, &.{
         .usage = sdl.SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD,
         .size = @intCast(bytes.len),
-    }) orelse return failure("HUD staging allocation failed");
+    }) orelse return failure("Texture staging allocation failed");
     defer sdl.SDL_ReleaseGPUTransferBuffer(device, transfer);
     try buffer.stage(device, transfer, bytes);
     const cmd = try begin(device);
     const copy = sdl.SDL_BeginGPUCopyPass(cmd) orelse {
         _ = sdl.SDL_CancelGPUCommandBuffer(cmd);
-        return failure("HUD texture copy pass failed");
+        return failure("Texture copy pass failed");
     };
     sdl.SDL_UploadToGPUTexture(copy, &.{ .transfer_buffer = transfer }, &.{ .texture = image, .x = x, .y = y, .w = width, .h = height, .d = 1 }, false);
     sdl.SDL_EndGPUCopyPass(copy);
-    sdl.SDL_GenerateMipmapsForGPUTexture(cmd, image);
+    if (mipmaps) sdl.SDL_GenerateMipmapsForGPUTexture(cmd, image);
     try submit(cmd);
 }
 
-fn releaseAtlas(device: *Device, atlas: Binding) void {
+fn releaseImage(device: *Device, atlas: Binding) void {
     sdl.SDL_ReleaseGPUTexture(device, atlas.texture);
     sdl.SDL_ReleaseGPUSampler(device, atlas.sampler);
 }
@@ -293,6 +321,8 @@ const Desktop = struct {
     window: ?*sdl.SDL_Window,
     pipeline: *Pipeline,
     hud: Binding,
+    landscape: Binding,
+    shore: ?*Texture = null,
     ground: ?*Pipeline = null,
     color_format: Format,
     models: ?*Batch = null,
@@ -326,12 +356,15 @@ const Desktop = struct {
         const pipeline = try makePipeline(device, color, depth, false, single);
         errdefer sdl.SDL_ReleaseGPUGraphicsPipeline(device, pipeline);
         const hud = try uploadAtlas(device);
-        errdefer releaseAtlas(device, hud);
+        errdefer releaseImage(device, hud);
+        const landscape = try uploadLandscape(device);
+        errdefer releaseImage(device, landscape);
         return .{
             .device = device,
             .window = window,
             .pipeline = pipeline,
             .hud = hud,
+            .landscape = landscape,
             .color_format = color,
             .width = width,
             .height = height,
@@ -343,7 +376,9 @@ const Desktop = struct {
 
     pub fn deinit(self: *Renderer) void {
         _ = sdl.SDL_WaitForGPUIdle(self.device);
-        releaseAtlas(self.device, self.hud);
+        releaseImage(self.device, self.hud);
+        releaseImage(self.device, self.landscape);
+        if (self.shore) |tex| sdl.SDL_ReleaseGPUTexture(self.device, tex);
         std.heap.page_allocator.free(self.patches);
         self.pasture.deinit(self.device);
         self.park.deinit(self.device);
@@ -358,6 +393,14 @@ const Desktop = struct {
         sdl.SDL_DestroyGPUDevice(self.device);
     }
 
+    // Rebind after switching from models. Before a park opens, use the
+    // existing HUD image for the title screen's unused shoreline slot.
+    fn bindLandscape(self: *Renderer, pass: *sdl.SDL_GPURenderPass, cmd: *Commands) void {
+        const layers = [_]Binding{ self.landscape, .{ .texture = self.shore orelse self.hud.texture, .sampler = self.hud.sampler } };
+        sdl.SDL_BindGPUFragmentSamplers(pass, 1, &layers, layers.len);
+        self.pasture.bind(pass, cmd, self.hud.sampler);
+    }
+
     /// Keep the old scenery until its replacement has been submitted.
     pub fn uploadMap(self: *Renderer, m: *const @import("park").map.Map) !void {
         const font = @import("../../ui/font.zig");
@@ -366,7 +409,20 @@ const Desktop = struct {
         const pixels = try std.heap.page_allocator.alloc(u8, n * n * 4);
         defer std.heap.page_allocator.free(pixels);
         @import("../../ui/hud/minimap.zig").paint(m, pixels);
-        try uploadPixels(self.device, self.hud.texture.?, n, n, 0, font.map_y, pixels);
+        try uploadPixels(self.device, self.hud.texture.?, n, n, 0, font.map_y, pixels, true);
+        @import("../terrain.zig").shoreHeights(m, pixels);
+        const shore = sdl.SDL_CreateGPUTexture(self.device, &.{
+            .format = color_format,
+            .usage = sdl.SDL_GPU_TEXTUREUSAGE_SAMPLER,
+            .width = n,
+            .height = n,
+            .layer_count_or_depth = 1,
+            .num_levels = 1,
+        }) orelse return failure("Shoreline texture allocation failed");
+        errdefer sdl.SDL_ReleaseGPUTexture(self.device, shore);
+        try uploadPixels(self.device, shore, n, n, 0, 0, pixels, false);
+        if (self.shore) |old| sdl.SDL_ReleaseGPUTexture(self.device, old);
+        self.shore = shore;
         self.pasture.invalidate();
     }
 
@@ -470,7 +526,7 @@ const Desktop = struct {
         }) orelse return failure("Render pass failed");
         sdl.SDL_BindGPUGraphicsPipeline(pass, if (self.models == null) self.pipeline else self.ground.?);
         if (self.models) |batch| batch.receive(cmd, pass, 0, 0) else sdl.SDL_BindGPUFragmentSamplers(pass, 0, &self.hud, 1);
-        self.pasture.bind(pass, cmd, self.hud.sampler);
+        self.bindLandscape(pass, cmd);
         sdl.SDL_PushGPUVertexUniformData(cmd, 0, &camera, @offsetOf(Camera, "lights"));
         sdl.SDL_PushGPUFragmentUniformData(cmd, @intFromBool(self.models != null), &camera.lights, @sizeOf(@import("types.zig").Lights));
         self.park.drawRange(pass, 0, self.cover_start);
@@ -496,14 +552,14 @@ const Desktop = struct {
             if (self.park.count > self.water_start) {
                 sdl.SDL_BindGPUGraphicsPipeline(pass, self.ground.?);
                 batch.receive(cmd, pass, 0, 0);
-                self.pasture.bind(pass, cmd, self.hud.sampler);
+                self.bindLandscape(pass, cmd);
                 sdl.SDL_PushGPUVertexUniformData(cmd, 0, &camera, @offsetOf(Camera, "lights"));
                 sdl.SDL_PushGPUFragmentUniformData(cmd, 1, &camera.lights, @sizeOf(@import("types.zig").Lights));
                 self.park.drawRange(pass, self.water_start, self.park.count - self.water_start);
             }
             sdl.SDL_BindGPUGraphicsPipeline(pass, self.pipeline);
             sdl.SDL_BindGPUFragmentSamplers(pass, 0, &self.hud, 1);
-            self.pasture.bind(pass, cmd, self.hud.sampler);
+            self.bindLandscape(pass, cmd);
             sdl.SDL_PushGPUVertexUniformData(cmd, 0, &camera, @offsetOf(Camera, "lights"));
             sdl.SDL_PushGPUFragmentUniformData(cmd, 0, &camera.lights, @sizeOf(@import("types.zig").Lights));
         } else self.park.drawRange(pass, self.water_start, self.park.count - self.water_start);
@@ -519,7 +575,7 @@ const Desktop = struct {
             if (hud_start != self.moving.count) {
                 sdl.SDL_BindGPUGraphicsPipeline(final, self.overlay.?);
                 sdl.SDL_BindGPUFragmentSamplers(final, 0, &self.hud, 1);
-                self.pasture.bind(final, cmd, self.hud.sampler);
+                self.bindLandscape(final, cmd);
                 sdl.SDL_PushGPUVertexUniformData(cmd, 0, &camera, @offsetOf(Camera, "lights"));
                 sdl.SDL_PushGPUFragmentUniformData(cmd, 0, &camera.lights, @sizeOf(@import("types.zig").Lights));
                 self.moving.drawRange(final, hud_start, self.moving.count - hud_start);

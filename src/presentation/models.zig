@@ -11,6 +11,7 @@ const player = @import("animation/owner_rig.zig");
 const Owner = @import("../game/player/owner.zig").State;
 const people = @import("people.zig");
 const places = @import("places.zig");
+const TreeBake = @import("near_trees.zig").Bake;
 const wheels = @import("vehicle_wheels.zig");
 const scenery = @import("scenery.zig");
 const landmarks = @import("landmarks.zig");
@@ -55,6 +56,7 @@ const Asset = struct {
     extent: data.Bounds,
     group: *draw.Group,
     chassis: ?wheels.Fit = null,
+    close_tree: ?*draw.Group = null,
     distant_tree: ?*draw.Group = null,
     rig: ?*const dino.Rig = null,
     owner_rig: ?*const player.Rig = null,
@@ -64,6 +66,7 @@ const Asset = struct {
 const Fixed = struct {
     asset: *const Asset,
     distant: bool = false,
+    close: bool = false,
     instance: draw.Instance,
     sphere: bounds.Sphere,
     foliage: ?bounds.Foliage,
@@ -73,6 +76,12 @@ const Fixed = struct {
             if (self.asset.distant_tree) |far| {
                 self.distant = tree.distant(view, self.sphere.center, self.distant);
                 if (self.distant) return far;
+                if (self.asset.close_tree) |near| {
+                    const range: f32 = (if (view.quality >= 3) @as(f32, 29) else 20) * tree.stagger;
+                    const limit = range * if (self.close) @as(f32, 1.12) else 1;
+                    self.close = view.quality >= 2 and view.distance2(self.sphere.center) < limit * limit;
+                    if (self.close) return near;
+                }
             }
         }
         return self.asset.group;
@@ -297,7 +306,7 @@ pub const Library = struct {
         return &self.store;
     }
 
-    fn image(self: *Library, name: Text) !*draw.Texture {
+    fn image(self: *Library, name: Text, tree: ?*TreeBake) !*draw.Texture {
         if (self.textures.get(name)) |tex| return tex;
         const entry = try (try self.files(name)).lookup(name);
         if (entry.kind != .image) return error.InvalidTexture;
@@ -312,16 +321,17 @@ pub const Library = struct {
             raw.deinit(self.a);
             raw = small;
         }
+        if (tree) |b| try b.build(raw);
         const tex = try self.batch.texture(raw.width, raw.height, raw.pixels);
         try self.textures.put(self.a, entry.name, tex);
         return tex;
     }
 
-    fn sibling(self: *Library, key: Text, uri: ?Text) !?*draw.Texture {
+    fn sibling(self: *Library, key: Text, uri: ?Text, tree: ?*TreeBake) !?*draw.Texture {
         const path = uri orelse return null;
         const dir = std.fs.path.dirname(key) orelse return error.InvalidModelName;
         var temp: [resources.max_name]u8 = undefined;
-        return try self.image(try std.fmt.bufPrint(&temp, "{s}/{s}", .{ dir, path }));
+        return try self.image(try std.fmt.bufPrint(&temp, "{s}/{s}", .{ dir, path }), tree);
     }
 
     fn load(self: *Library, key: Text) !*Asset {
@@ -348,16 +358,21 @@ pub const Library = struct {
             r.* = try player.Rig.init(&model);
             break :blk r;
         } else null;
-        const skin = if (is_person) try self.image(try std.fmt.bufPrint(&buf, "{s}_mask.png", .{key})) else null;
+        const skin = if (is_person) try self.image(try std.fmt.bufPrint(&buf, "{s}_mask.png", .{key}), null) else null;
+        const far = if (std.mem.startsWith(u8, key, "environment/"))
+            try @import("distant_trees.zig").reduce(upload.allocator(), model)
+        else
+            null;
+        var bake = TreeBake{ .arena = upload.allocator(), .name = key, .source = model };
         const maps = try self.a.alloc(draw.Material, model.surfaces.len);
         defer self.a.free(maps);
         for (maps, model.surfaces) |*mat, s| {
             if ((rig != null or owner_rig != null or is_person) and s.albedo == null) return error.MissingAlbedo;
             if ((rig != null or owner_rig != null) and (s.normal == null or s.orm == null)) return error.MissingDetail;
             mat.* = .{
-                .albedo = try self.sibling(key, s.albedo),
-                .normal = try self.sibling(key, s.normal),
-                .orm = try self.sibling(key, s.orm),
+                .albedo = try self.sibling(key, s.albedo, if (far != null) &bake else null),
+                .normal = try self.sibling(key, s.normal, null),
+                .orm = try self.sibling(key, s.orm, null),
                 .skin = skin,
             };
         }
@@ -370,11 +385,8 @@ pub const Library = struct {
             .owner_rig = owner_rig,
             .person = if (is_person) people.Rig.init(&model) else .{},
         };
-        if (std.mem.startsWith(u8, key, "environment/")) {
-            if (try @import("distant_trees.zig").reduce(upload.allocator(), model)) |far| {
-                asset.distant_tree = try self.batch.model(&far, maps);
-            }
-        }
+        if (far) |*low| asset.distant_tree = try self.batch.model(low, maps);
+        if (bake.close) |*near| asset.close_tree = try self.batch.model(near, maps);
         return asset;
     }
 
@@ -436,6 +448,8 @@ pub const Library = struct {
         try self.permanent(asset, .{
             .world = bounds.world(p.position, p.yaw, p.scale),
             .kind = if (foliage != null) .tree else .rigid,
+            .look = .{ 0, 1, if (foliage) |tree| 1 / tree.height else 0, 0 },
+            .gait = if (foliage) |tree| .{ @sin(row.yaw * 13), @cos(row.yaw * 29), tree.stagger - 1, if (row.kind == .giant) 0.24 else 1 } else @splat(0),
         }, foliage);
         if (live and (std.mem.eql(u8, key, "buildings/helipad") or std.mem.eql(u8, key, "buildings/balloon_field"))) return true;
         if (places.docked(row, key)) |dock| {

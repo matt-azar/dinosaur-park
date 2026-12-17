@@ -190,6 +190,11 @@ void main() {
         // Deform both passes identically. Keep the browse mask in the
         // resting frame so a moving spray never grows new holes.
         mask = vec3(world.x, world.y - item.world[3].y, world.z);
+        float crown = smoothstep(0.06,0.97,mask.y*look.z);
+        // Seed variation at planting, with less lean on the old giants.
+        world.xz += crown * (world.xz - item.world[3].xz) * item.gait.z;
+        world.xz += mask.y * crown * item.gait.xy * (0.054*item.gait.w);
+        paint.rgb *= vec3(1.0+item.gait.z,1.0+0.3*item.gait.z,1.0-0.8*item.gait.z);
         float flex = max(0.0,mask.y-0.9) * (0.34+0.66*climate.y);
         vec2 phase = camera.details.x*(6.2831853/4096.0)*vec2(652,587);
         vec2 gust = sin(phase + item.world[3].xz*vec2(0.21,0.17));

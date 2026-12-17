@@ -9,12 +9,12 @@ SOURCE = Path(__file__).resolve().parent
 # Zig name, source, uniforms plus storage buffers, texture/sampler pairs.
 STAGES = (
     ("park_vertex", "park.vert", 2, 1),
-    ("park_fragment", "park.frag", 1, 1),
+    ("park_fragment", "park.frag", 1, 3),
     ("model_vertex", "model.vert", 4, 0),
     ("model_fragment", "model.frag", 3, 4),
     ("post_vertex", "post.vert", 0, 0),
     ("post_fragment", "post.frag", 1, 1),
-    ("ground_fragment", "park.frag", 2, 1),
+    ("ground_fragment", "park.frag", 2, 3),
     ("shadow_fragment", "shadow.frag", 1, 1),
 )
 

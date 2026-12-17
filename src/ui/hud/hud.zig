@@ -261,6 +261,15 @@ pub const Ui = struct {
         return self.welcome or self.challenge.modal(world);
     }
 
+    pub fn usesFeed(self: *const Ui, world: *const Simulation) bool {
+        return !self.at_desk and !world.scenario.mission() and (!world.isReserve() or !world.owner.active());
+    }
+
+    pub fn feedVisible(self: *const Ui, world: *const Simulation) bool {
+        return self.menu == null and !self.welcome and !self.show_awards and world.story.talk == null and
+            (self.attendant == null or self.remaining <= 0);
+    }
+
     pub fn message(self: *Ui, text: Text) void {
         self.attendant = null;
         const n = @min(self.notice.len, text.len);
@@ -1092,12 +1101,12 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
             try @import("../../presentation/story.zig").dialog(c, w);
         } else try @import("../../presentation/story.zig").encounter(c, w);
     };
-    const use_feed = world != null and !world.?.scenario.mission() and (!world.?.isReserve() or !world.?.owner.active());
+    const use_feed = world != null and ui.usesFeed(world.?);
     if (ui.fresh_notice) {
-        if (use_feed and ui.remaining > 0 and ui.attendant == null) ui.news.post(ui.notice[0..ui.notice_len]);
+        if (use_feed and ui.remaining > 0 and ui.attendant == null) ui.news.post(ui.notice[0..ui.notice_len], .info);
         ui.fresh_notice = false;
     }
-    if (use_feed and ui.menu == null and !ui.show_awards and world.?.story.talk == null and ui.attendant == null)
+    if (use_feed and ui.feedVisible(world.?))
         try park_hud.messages(c, world.?);
     if (ui.welcome) if (world) |w| try @import("../management/welcome.zig").draw(c, w);
     if (ui.remaining > 0 and ui.attendant != null and ui.panel == .none and ui.menu == null) {
@@ -1159,4 +1168,89 @@ fn panels(c: Canvas, w: *Simulation) !void {
         .journal => if (w.progress.mode == .park or w.isReserve()) try @import("../../presentation/story.zig").journal(c.besideDock(), w) else try @import("../management/advice.zig").draw(c.besideDock(), w),
         .notices => try @import("../management/advice.zig").draw(c.besideDock(), w),
     }
+}
+
+fn noticeTestWorld() Simulation {
+    return .{ .allocator = std.testing.allocator, .input = undefined, .time = undefined, .visitors = undefined, .population = null, .scenery = undefined };
+}
+
+test "walking prompt follows the bound drive key independently of use" {
+    const t = std.testing;
+    var w = noticeTestWorld();
+    w.owner.mode = .foot;
+    var ui = Ui{ .walk_tips = 3 };
+    var mesh = geo.Mesh.init(t.allocator);
+    defer mesh.deinit();
+    const c = Canvas{ .ui = &ui, .mesh = &mesh, .width = 900, .height = 580 };
+    try park_hud.messages(c, &w);
+    const original = mesh.vertices.items.len;
+    mesh.clear();
+    try ui.settings.shortcuts.bind(.drive, ' ');
+    try park_hud.messages(c, &w);
+    // The drive label now contains five letters instead of one.
+    try t.expect(mesh.vertices.items.len > original);
+}
+
+test "park notices keep distinct alerts, severity and click feedback without replaying history" {
+    const t = std.testing;
+    const notify = @import("../management/advice.zig").notify;
+    var w = noticeTestWorld();
+    var ui = Ui{};
+    const log = &w.events.log;
+    log.record(.{ .kind = .park_closed, .tick = 0 });
+    notify(&ui, &w);
+    ui.message("Follow the ranger.");
+    log.record(.{ .kind = .lightning, .tick = 1 });
+    log.record(.{ .kind = .rescued, .tick = 1 });
+    log.record(.{ .kind = .fence_broken, .tick = 1 });
+    log.record(.{ .kind = .lightning, .tick = 1 });
+    log.record(.{ .kind = .park_opened, .tick = 1 });
+    notify(&ui, &w);
+    const lines = &ui.news.lines;
+    try t.expect(lines[3].life == 0 and lines[4].level == .alert and lines[5].level == .warning and lines[6].level == .good);
+    try t.expectEqualStrings("The park is open. Guests can now enter.", lines[6].bytes[0..lines[6].len]);
+    try t.expect(ui.fresh_notice);
+    try t.expectEqualStrings("Follow the ranger.", ui.notice[0..ui.notice_len]);
+    try t.expectEqual(5, log.unread);
+    ui.news.advance(2);
+    notify(&ui, &w);
+    try t.expectEqual(8, lines[6].life);
+    var mesh = geo.Mesh.init(t.allocator);
+    defer mesh.deinit();
+    try park_hud.messages(.{ .ui = &ui, .mesh = &mesh, .width = 900, .height = 580 }, &w);
+    for ([_]u32{ 0x913523, 0x6b5139, 0x205644 }) |rgb| {
+        const color = geo.color(rgb);
+        for (mesh.vertices.items) |v| {
+            if (std.mem.eql(f32, v.color[0..3], color[0..3])) break;
+        } else return error.MissingSeverityColor;
+    }
+}
+
+test "park notices wait behind conversations, ignore read entries and preserve single-line flashes" {
+    const t = std.testing;
+    const notify = @import("../management/advice.zig").notify;
+    var w = noticeTestWorld();
+    var ui = Ui{ .attendant = "Dave", .remaining = 2 };
+    const log = &w.events.log;
+    notify(&ui, &w);
+    log.record(.{ .kind = .day, .tick = 1 });
+    log.read();
+    log.record(.{ .kind = .park_opened, .tick = 2 });
+    notify(&ui, &w);
+    try t.expectEqual(0, ui.news.lines[6].life);
+    ui.remaining = 0;
+    notify(&ui, &w);
+    try t.expect(ui.news.lines[5].life == 0 and ui.news.lines[6].level == .good);
+    ui.news.advance(10);
+    w.progress.mode = .reserve;
+    w.owner.mode = .foot;
+    ui.message("Walking.");
+    log.record(.{ .kind = .fence_broken, .tick = 3 });
+    log.record(.{ .kind = .lightning, .tick = 3 });
+    notify(&ui, &w);
+    try t.expectEqualStrings("Walking.", ui.notice[0..ui.notice_len]);
+    ui.remaining = 0;
+    notify(&ui, &w);
+    try t.expectEqualStrings("A fence has broken.", ui.notice[0..ui.notice_len]);
+    try t.expectEqual(0, ui.news.lines[6].life);
 }

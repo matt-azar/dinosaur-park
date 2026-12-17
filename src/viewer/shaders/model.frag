@@ -57,7 +57,7 @@ void main() {
     // The two utility trucks have painted glass welded to the shell.
     // Open the windscreen and side lights only for the onboard camera.
     // The shadow pass and every exterior view keep the original hull.
-    if (kind == 7u && mask.y > look.x && mask.y < look.y && mask.z > look.z) {
+    if (kind == 7u && mask.y > look.x && mask.y < look.y && mask.z > look.z && mask.z < look.w + 0.16) {
         float pillar = look.w - 0.38 * (mask.y - look.x);
         if (abs(mask.x) < 0.68 || abs(mask.z - pillar) > 0.044) discard;
     }
@@ -80,11 +80,21 @@ void main() {
     vec4 detail = texture(detailTex, uv);
     vec3 orm = mix(vec3(1.0, 0.84, 0.0), texture(ormTex, uv).rgb, material.ormAmount);
     float alpha = dye.a * paint.a * material.base.a;
+    // Carry weak leaf edges across the multisample thresholds below
+    // instead of snapping all samples on and off at the cutout line.
+    float edge = 0.0;
+#ifndef GL_ES
+    if (kind == 3u && field.w >= 1.5) {
+        float band = clamp(fwidth(alpha)*0.53,0.045,0.29);
+        edge = 1.0-smoothstep(material.cutoff-band,material.cutoff+band,alpha);
+        if (edge >= 1.0) discard;
+    } else
+#endif
     if (alpha < material.cutoff) discard;
     if (kind == 3u) {
         // In first person only the nearest leaves yield to the camera.
         // Keep bark solid and leave the tree intact in the sun pass.
-        float fade = look.w;
+        float fade = max(edge,look.w);
         if (dye.g > max(dye.r, dye.b) + 0.01) {
             float keep = smoothstep(2.25 * 2.25, 3.25 * 3.25, dot(toEye, toEye));
             fade = max(fade, 1.0 - keep);
@@ -149,7 +159,9 @@ void main() {
             // Hold the crown together even when two intersecting sprays
             // face opposite ways. Let low branches keep their cool shade.
             float crown = smoothstep(0.15,0.90,mask.y*look.z);
-            float leaf = mix(abs(dot(n,sun)),solar.y,0.54);
+            float leaf = mix(abs(dot(n,sun)),solar.y,0.55);
+            float backLight = max(0.0,dot(-v,sun));
+            leaf += 0.24 * backLight * backLight * crown;
             key = sunlight()*leaf*exposure*vec3(0.92,0.96,0.69);
             bounce = mix(bounce,skyFill(),0.42)*(0.96+0.40*crown);
             base *= mix(vec3(0.83,0.98,0.98),vec3(1.08,1.04,0.96),crown);

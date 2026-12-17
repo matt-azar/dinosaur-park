@@ -42,7 +42,7 @@ vec2 openEdges(vec2 f, int joined) {
 // Curve coordinates are signed distance inside the route, distance
 // from the center line, progress through a quarter turn and curb radius.
 // Negative center or angle leaves the corresponding straight markings.
-vec3 pavedGround(vec3 base, vec2 p, int kind, vec3 cover, float pixel, float wash, vec4 curve) {
+vec3 pavedGround(vec3 base, vec2 p, int kind, vec3 cover, float pixel, float wash, vec4 curve, vec2 arcNormal, vec2 aggregate, inout vec3 normal) {
     float cell = max(1.0, cover.y);
     vec2 q = p/cell;
     vec2 f = fract(q);
@@ -71,10 +71,17 @@ vec3 pavedGround(vec3 base, vec2 p, int kind, vec3 cover, float pixel, float was
         float tint = hashPoint(vec2(floor(x),floor(p.y/2.0)*3.0+float(course))) - 0.5;
         // A joint is one pixel of the old 256 px tile. Break its edges
         // with the same brush wash as the stone and fade it in a wide view.
-        float joint = min(0.5 - abs(fract(x)-0.5), min(along, depth-along));
+        vec2 fromCenter = vec2(fract(x)-0.5,along-0.5*depth);
+        vec2 gap = vec2(0.5,0.5*depth)-abs(fromCenter);
+        float joint = min(gap.x,gap.y);
         float seam = groundStroke(joint, 0.5 / 64.0, pixel);
-        float bevel = groundStroke(joint,0.027,pixel);
-        float face = 0.052*tint + 0.038*bevel - 0.17*seam*clamp(0.84-wash,0.35,1.0);
+        float bevel = groundStroke(joint,0.026,pixel);
+        float face = 0.072*tint + 0.033*bevel - 0.23*seam*clamp(0.84-wash,0.35,1.0);
+        // Small pits chip the limestone. Round the two sides of each
+        // joint toward the gap and fade the relief before it can shimmer.
+        face += 0.080*aggregate.x + 0.096*aggregate.y;
+        vec2 toward = gap.x < gap.y ? vec2(sign(fromCenter.x),0) : vec2(0,sign(fromCenter.y));
+        normal.xz += toward * (0.22*bevel*(1.0-rim)*(1.0-smoothstep(0.006,0.049,pixel)));
         if (pixel < 0.052) {
             // Broken sweeps run along each flag, stopping at the joint.
             float rowY = along*12.0 + 0.72*wash + tint*fract(x)*1.7;
@@ -83,7 +90,7 @@ vec3 pavedGround(vec3 base, vec2 p, int kind, vec3 cover, float pixel, float was
         }
         float cut = groundStroke(abs(edge-0.08),0.006,aa);
         vec3 flags = vec3(0.906,0.925,0.943)*(1.0+closeUp*face);
-        vec3 border = vec3(0.68,0.71,0.73)*(1.0-0.17*blockEnd);
+        vec3 border = vec3(0.68,0.71,0.73)*(1.0-0.21*blockEnd+0.17*aggregate.y);
         return base * mix(flags,border,rim) * (1.0 + 0.054*wash - 0.12*cut);
     }
 
@@ -120,16 +127,24 @@ vec3 pavedGround(vec3 base, vec2 p, int kind, vec3 cover, float pixel, float was
             grass = groundStroke(center,0.13+0.035*wash,aa+0.055);
         }
         float fringe = groundStroke(edge,0.075+0.026*wash,aa+0.04);
-        base *= 0.94 + 0.16*wash - 0.31*groove;
+        base *= 0.94 + 0.16*wash + 0.42*aggregate.y + 0.13*aggregate.x - 0.31*groove;
         return base * mix(vec3(1.0),vec3(0.64,0.97,0.61),max(fringe,grass));
     }
 
     // A continuous concrete curb, a narrow gutter and warm cream paint.
     // Keep paint responsive to light by scaling the underlying gravel.
     float gutter = groundStroke(abs(edge-0.13),0.051,aa+0.015);
-    vec3 curb = base * vec3(1.41,1.38,1.27)*(1.0+0.08*wash-0.20*blockEnd-0.10*gutter);
+    vec3 curb = base * vec3(1.41,1.38,1.27)*(1.0+0.08*wash+0.16*aggregate.y-0.26*blockEnd-0.17*gutter);
     vec3 cream = base * vec3(1.78,1.72,1.56)*(0.96+0.058*wash);
-    base *= vec3(0.55,0.58,0.75)*(1.0 + 0.10*wash - 0.19*gutter);
+    base *= vec3(0.55,0.58,0.75)*(1.0 + 0.10*wash + 0.31*aggregate.y + 0.09*aggregate.x - 0.19*gutter);
+    // The road has a gently crowned cross section and a raised curb.
+    // Follow the normal of the painted arc on a broad turn.
+    vec2 outward = edges.x < edges.y ? vec2(sign(f.x-0.5),0) : vec2(0,sign(f.y-0.5));
+    if (curve.z >= 0.0 && curve.x <= min(edges.x,edges.y)) outward = arcNormal;
+    float lip = 1.0-smoothstep(0.0,0.14+aa,edge);
+    normal.xz += outward*(0.52*lip + (1.0-lip)*0.20*gutter);
+    if (!turn && single && other == 0 && kind == 5)
+        normal.xz += (north ? vec2(1,0) : vec2(0,1)) * ((across-0.5)*0.39);
     float paintLine;
     if (kind == 6) {
         bool vertical = ((code >> 8) & 15) == 5;
@@ -161,38 +176,44 @@ vec3 deckPlanks(vec3 base, vec2 p) {
     float edge = 0.25 * (0.5 - abs(fract(p.y*4.0) - 0.5));
     float seam = groundStroke(edge, 0.009, pixel);
     float bevel = groundStroke(edge, 0.024, pixel);
-    float grain = cloudNoise(vec2(p.x*1.6, p.y*43.0+seed));
-    float tone = (smoothstep(0.25,0.75,grain)-0.5) * 0.16 * (1.0-smoothstep(0.006,0.028,pixel));
+    vec2 timber = p*vec2(0.042,0.41);
+    float stain = textureGrad(landTex,timber+seed,dFdx(timber),dFdy(timber)).b-0.5;
+    float grain = cloudNoise(vec2(p.x*1.6, p.y*43.0+seed+stain*0.64));
+    float tone = (smoothstep(0.25,0.75,grain)-0.5) * 0.18 * (1.0-smoothstep(0.006,0.028,pixel));
+    tone += 0.22*stain;
     tone += 0.13*(seed-0.5) - 0.36*seam - 0.13*bevel;
     return base * (1.0 + tone*(1.0-smoothstep(0.04,0.15,pixel))) * (1.0-0.15*climate.y);
 }
 
-vec3 paintedGround(vec3 base, vec2 p, float material, vec3 cover, float distanceM, float quality) {
+vec3 paintedGround(vec3 base, vec2 p, float material, vec3 cover, float distanceM, float quality, float seconds, inout vec3 normal) {
     int kind = int(material+0.5);
     // Meters across a half pixel. Use the longer axis at grazing angles
     // so fine details vanish before the surface breaks into dots.
-    float pixel = max(0.001, 0.5*max(length(dFdx(p)),length(dFdy(p))));
-    float rise = max(0.001, 0.5*fwidth(land.x));
+    vec2 dx = dFdx(p), dy = dFdy(p);
+    float hx = dFdx(land.x), hy = dFdy(land.x);
+    float pixel = max(0.001, 0.5*max(length(dx),length(dy)));
+    float rise = max(0.001, 0.5*(abs(hx)+abs(hy)));
     // Broad patches of meadow break up the bare field. Change the
     // direction of the smaller dabs between patches to avoid diagonal rows.
     vec2 field = mat2(0.8,0.6,-0.6,0.8)*p;
     vec2 drift = vec2(cloudNoise(p*0.17),cloudNoise(p.yx*0.11+9.0))-0.5;
     float meadow = cloudNoise(field*vec2(0.139,0.177)+drift*0.49);
     float broad = smoothstep(0.24,0.76,meadow)-0.5;
-    float nearPaint = 1.0-smoothstep(0.05,0.24,pixel);
-    float stroke = 0.0;
-    float bristle = 0.0;
-    if (nearPaint > 0.0) {
-        vec2 brush = p+drift*1.43;
-        float light = cloudNoise(mat2(0.82,1.3,-0.33,3.25)*brush);
-        float dark = cloudNoise(mat2(1.83,-2.37,0.86,4.39)*brush);
-        stroke = (smoothstep(0.26,0.74,0.54*light+0.46*dark)-0.5)*nearPaint;
-        if (quality >= 1.0) {
-            float dab = cloudNoise(mat2(3.8,5.5,-1.2,13.7)*brush);
-            bristle = (smoothstep(0.28,0.72,dab)-0.5)*(1.0-smoothstep(0.011,0.052,pixel));
-        }
+    // Mipmapped strokes at approximately the two grass scales of the
+    // original ground material. The finer pass turns across the broad one.
+    const mat2 sweep = mat2(0.171,0.083,-0.083,0.171);
+    vec2 uv = p + drift*0.53;
+    vec4 coarse = textureGrad(landTex,uv*0.044,dx*0.044,dy*0.044)-0.5;
+    vec4 small = textureGrad(landTex,sweep*uv,sweep*dx,sweep*dy)-0.5;
+    float stroke = 0.75*coarse.b+0.19*coarse.a;
+    float bristle = 0.85*small.b+0.16*small.a;
+    vec2 aggregate = small.ba;
+    if (quality > 0.5) {
+        vec2 grit = textureGrad(landTex,p*0.51,dx*0.51,dy*0.51).ba-0.5;
+        aggregate = 0.60*aggregate + 0.80*grit;
+        bristle += 0.38*grit.x;
     }
-    float wash = 0.53*broad + 0.53*stroke + 0.19*bristle;
+    float wash = 0.55*broad + 0.58*stroke + 0.26*bristle;
     float damp = 1.0-0.15*climate.y;
 
     // Curved routes use the same road paint and turf as straight cells.
@@ -203,6 +224,7 @@ vec3 paintedGround(vec3 base, vec2 p, float material, vec3 cover, float distance
     int pavingKind = kind;
     vec3 pigment = base;
     vec3 marks = cover;
+    vec2 arcNormal = vec2(0.0);
     vec4 curve = vec4(1,-1,-1,1);
     if (kind == 1 || kind == 2 || kind == 5 || kind == 6) {
         coverage = 1.0;
@@ -237,6 +259,8 @@ vec3 paintedGround(vec3 base, vec2 p, float material, vec3 cover, float distance
             if (!track && r > 0.0) {
                 curve.z = atan(local.y,local.x)*0.63661977;
                 curve.w = r > mid ? 5.0 : 1.0;
+                vec2 direction = mix(vec2(1),vec2(-1),notEqual(ivec2(quadrant)&ivec2(1,2),ivec2(0)));
+                arcNormal = direction*local/r*(r > mid ? 1.0 : -1.0);
             }
             int towardX = (quadrant & 1) != 0 ? 2 : 1;
             int towardZ = (quadrant & 2) != 0 ? 8 : 4;
@@ -262,15 +286,24 @@ vec3 paintedGround(vec3 base, vec2 p, float material, vec3 cover, float distance
     }
     vec3 paving = vec3(0.0);
     if (coverage > 0.0) {
-        paving = pavedGround(pigment,p,pavingKind,marks,pixel,wash,curve) * damp;
+        vec3 pavedNormal = normal;
+        paving = pavedGround(pigment,p,pavingKind,marks,pixel,wash,curve,arcNormal,aggregate,pavedNormal) * damp;
+        normal = mix(normal,pavedNormal,coverage);
         if (coverage >= 1.0) return paving;
     }
     // Blend pigments here, after interpolation. The old vertex blend
     // smeared a sandy bank all the way to the dry corner of its triangle.
     float brightness = base.g;
     vec3 w = clamp(cover,0.0,1.0);
-    float stone = smoothstep(0.23,0.77,w.z+0.23*wash);
-    float sand = smoothstep(0.23,0.77,w.y+0.28*wash);
+    // Keep the mesher's exposed ridges, then break up long grassy slopes
+    // with smaller outcrops. Erosion overtakes the higher shelves first.
+    float jag = 0.45*wash + 0.20*coarse.r;
+    float highland = smoothstep(6.0,24.0,land.x);
+    float slope = smoothstep(0.072,0.25,1.0-normal.y);
+    float rock = max(w.z,slope*(0.62+0.28*highland));
+    float rubble = (jag*1.62+0.25*coarse.a)*smoothstep(0.0,0.21,rock);
+    float stone = smoothstep(0.23,0.82,rock+rubble);
+    float sand = smoothstep(0.27,0.73,w.y+jag);
     float wet = 1.0-smoothstep(-rise,0.36+rise,land.x+0.09*wash);
     sand = max(sand,wet);
     float grass = (1.0-stone)*(1.0-sand);
@@ -278,18 +311,23 @@ vec3 paintedGround(vec3 base, vec2 p, float material, vec3 cover, float distance
     vec3 moss = vec3(62,93,58)/255.0;
     vec3 straw = vec3(169,154,91)/255.0;
     vec3 earth = vec3(143,110,78)/255.0;
-    // Keep a moist lowland green, with straw gaining ground uphill.
-    float dry = mix(smoothstep(0.16,1.0,land.y),1.0,climate.z*(0.55+0.4*broad));
-    base = mix(mix(moss,leaf,0.60),straw,dry);
-    vec3 tint = vec3(0.24,0.17,0.06)*broad + vec3(0.13,0.11,0.08)*stroke + 0.073*bristle;
+    // Keep deep moss in the joints between tufts and carry straw onto
+    // the brighter tips. Dryness shifts hue without flattening the paint.
+    float dry = mix(land.y,1.0,climate.z*(0.55+0.40*broad));
+    float leafTone = 0.50 + 0.39*broad + 0.40*stroke + 0.59*bristle;
+    base = mix(moss,leaf,smoothstep(0.00,0.68,leafTone));
+    base = mix(base,mix(leaf,straw,0.54),smoothstep(0.58,1.0,leafTone));
+    base = mix(base,straw*(base.g/leaf.g),dry);
+    vec3 tint = vec3(0.13,0.14,0.11)*broad + vec3(0.10,0.14,0.12)*stroke + 0.19*bristle;
+    normal.xz += (0.12*coarse.rg + 0.07*small.rg) * (1.0-stone);
     float detail = (1.0-smoothstep(0.017,0.075,pixel)) *
                    (1.0-smoothstep(34.0,82.0,distanceM));
     if (quality >= 1.0 && detail > 0.0 && grass > 0.0 && w.x < 0.7) {
         vec2 clump = (p + drift)*vec2(2.08,2.28) + vec2(meadow, broad)*1.7;
-        vec2 sweep = vec2(0.71,0.0) + vec2(0.32,2.8)*drift;
-        float blades = leafFan(clump,sweep,pixel*2.0+0.011);
+        vec2 lean = vec2(0.71,0.0) + vec2(0.32,2.8)*drift;
+        float blades = leafFan(clump,lean,pixel*2.0+0.011);
         if (quality >= 2.0)
-            blades += 0.64*leafFan(mat2(1.41,-0.76,0.76,1.41)*clump+4.37,sweep,pixel*3.2+0.012);
+            blades += 0.64*leafFan(mat2(1.41,-0.76,0.76,1.41)*clump+4.37,lean,pixel*3.2+0.012);
         tint += vec3(0.33,0.27,0.11) * blades * detail;
     }
     // GrazeMarks. Thin grass first, then break through to trampled
@@ -297,7 +335,7 @@ vec3 paintedGround(vec3 base, vec2 p, float material, vec3 cover, float distance
     if (worn > 0.02 && grass > 0.0) {
         float ragged = meadow * 0.6 + 0.4 * cloudNoise(field * 0.43);
         float bare = smoothstep(0.42, 0.78, worn + (ragged - 0.5) * 0.8);
-        vec3 dirt = earth * (0.91 + wash * 0.13);
+        vec3 dirt = earth * (0.91 + wash * 0.13 + 0.41*aggregate.y);
         vec3 thin = mix(base, mix(straw, dirt, 0.12), smoothstep(0.05, 0.55, worn) * 0.7);
         base = mix(base, mix(thin, dirt, bare), grass);
         tint *= 1.0 - grass * bare * 0.68;
@@ -305,15 +343,27 @@ vec3 paintedGround(vec3 base, vec2 p, float material, vec3 cover, float distance
     base *= 1.0+tint;
 
     // Keep moss on the fringe of a wood and show litter at its center.
-    float forest = smoothstep(0.08,0.70,w.x+0.20*wash);
-    vec3 litter = mix(moss,earth*0.78,smoothstep(0.24,0.85,w.x+0.42*wash));
+    float forest = smoothstep(0.12,0.68,w.x+jag);
+    vec3 litter = mix(moss,earth*0.78,smoothstep(0.24,0.83,w.x+0.58*wash));
     if (kind == 4) litter = earth;
-    base = mix(base,litter*(1.0+0.17*wash),forest);
-    base = mix(base,vec3(216,196,154)/255.0*(0.97+0.10*wash),sand);
+    litter *= 1.0 + 0.22*wash + 0.45*aggregate.y + 0.16*bristle;
+    float leaves = smoothstep(0.13,0.41,bristle)*smoothstep(0.02,0.24,coarse.b);
+    base = mix(base,mix(litter,straw,0.51*leaves),forest);
+    vec3 beach = vec3(216,196,154)/255.0*(0.96+0.14*wash+0.13*aggregate.x+0.11*aggregate.y);
+    // Submerged sand catches the broken light of the same crossing ripples.
+    if (land.x < 0.0 && sand > 0.0 && quality > 1.5) {
+        vec2 bedUV = p - solar.xz*land.x;
+        float tick = seconds/4096.0;
+        vec2 a = textureGrad(landTex,bedUV*0.074+vec2(86,53)*tick,dx*0.074,dy*0.074).rg;
+        vec2 b = textureGrad(landTex,bedUV*0.19+vec2(-107,127)*tick,dx*0.19,dy*0.19).rg;
+        float lens = smoothstep(0.15,0.58,max(abs(a.x+b.y-1.0),abs(a.y+b.x-1.0)));
+        beach *= 1.0 + solar.w*(lens-0.46)*0.33*smoothstep(0.0,0.22,-land.x);
+    }
+    base = mix(base,beach,sand);
     if (stone > 0.0) {
         // Tilt the strata through the hillside in three dimensions. A bed
         // remains the same width on a cliff and across a chunk boundary.
-        float bed = 0.79*(land.x + dot(p,vec2(0.12,-0.07))) + 0.54*broad + 0.08*stroke;
+        float bed = 0.74*(land.x + dot(p,vec2(0.12,-0.07))) + 0.80*broad + 0.12*stroke;
         // Vary the thickness between beds and break each mineral seam
         // separately, including on steep faces where p barely changes.
         float slab = cloudNoise(vec2(p.x*0.37+p.y*0.26,bed*1.23));
@@ -322,9 +372,36 @@ vec3 paintedGround(vec3 base, vec2 p, float material, vec3 cover, float distance
         float aa = rise+0.19*pixel;
         float seam = groundStroke(abs(fract(bed)-0.5),0.044,aa+0.018);
         float lip = groundStroke(abs(fract(bed-0.083)-0.5),0.044,aa+0.022);
-        float strata = (0.16*lip - 0.33*seam)*smoothstep(0.26,0.63,0.28*meadow+0.72*slab);
-        float tone = clamp(0.70 + 0.38*wash + (slab-0.5)*0.41 + strata,0.0,1.0);
-        vec3 mineral = mix(vec3(98,93,110),vec3(163,154,136),tone)/255.0;
+        float strata = (0.12*lip - 0.26*seam)*smoothstep(0.33,0.69,0.24*meadow+0.76*slab);
+        // Project the chipped faces across the cliff, not down the wall.
+        // Favor the dominant plane around ridges to keep the joints crisp.
+        vec3 axes = normal*normal;
+        axes *= axes;
+        axes /= max(0.0001,dot(axes,vec3(1.0)));
+        vec2 tilt = vec2(0.12,-0.07);
+        float h = land.x+dot(p,tilt);
+        float alongX = hx+dot(dx,tilt), alongY = hy+dot(dy,tilt);
+        vec3 point = vec3(p,h);
+        vec3 ds = vec3(dx,alongX), dt = vec3(dy,alongY);
+        // Expose whole split faces at ~1.5 m, then scuff the faces with
+        // smaller chips. The larger facets break the strata into ledges.
+        vec4 face = textureGrad(landTex,0.022*p,0.022*dx,0.022*dy)*axes.y;
+        face += textureGrad(landTex,0.022*point.yz,0.022*ds.yz,0.022*dt.yz)*axes.x;
+        face += textureGrad(landTex,0.022*point.xz,0.022*ds.xz,0.022*dt.xz)*axes.z;
+        face -= 0.5;
+        float chip = 0.18*bristle;
+        if (quality >= 1.0) {
+            vec2 skin = textureGrad(landTex,0.10*p,0.10*dx,0.10*dy).ba*axes.y;
+            skin += textureGrad(landTex,0.10*point.yz,0.10*ds.yz,0.10*dt.yz).ba*axes.x;
+            skin += textureGrad(landTex,0.10*point.xz,0.10*ds.xz,0.10*dt.xz).ba*axes.z;
+            chip += dot(skin-0.5,vec2(0.26,0.48));
+        }
+        float ledge = strata*(0.56+1.35*abs(face.a));
+        float tone = clamp(0.50 + 0.46*wash + (slab-0.5)*0.55 + 0.86*face.a + 0.33*face.b + ledge + chip,0.0,1.0);
+        vec3 mineral = mix(vec3(81,75,88),vec3(181,172,150),tone)/255.0;
+        mineral *= 1.0 + ledge + 0.28*chip;
+        normal.y += (0.43*face.a + 0.37*face.b + ledge)*stone;
+        normal.xz += face.rg*0.24*stone;
         base = mix(base,mineral,stone);
     }
     if (verge > 0.5 || shoulder < 1.0) {
@@ -335,7 +412,7 @@ vec3 paintedGround(vec3 base, vec2 p, float material, vec3 cover, float distance
         float band = 1.0-smoothstep(0.02,0.31+wash*0.11,edge);
         vec3 gravel = mix(earth,vec3(140,133,119)/255.0,0.74);
         float seal = groundStroke(edge,0.037,pixel/land.w+0.019);
-        base = mix(base,gravel*(0.94 + 0.17*wash - 0.30*seal),band*(1.0-wet));
+        base = mix(base,gravel*(0.94 + 0.17*wash + 0.47*aggregate.y - 0.30*seal),band*(1.0-wet));
     }
     // Dark wet sand and a cooler submerged bed beneath translucent water.
     float depth = clamp(-land.x*0.35,0.0,1.0);

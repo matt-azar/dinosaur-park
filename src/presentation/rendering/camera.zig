@@ -132,6 +132,24 @@ pub const Orbit = struct {
         }
     }
 
+    pub fn topDown(self: *Orbit) void {
+        self.pitch = if (self.pitch > std.math.degreesToRadians(@as(f32, 80))) std.math.degreesToRadians(@as(f32, 48)) else 1.52;
+    }
+
+    /// Raise the map eye vertically over a ridge, keeping the same focus
+    /// and horizontal offset. Picking uses this corrected orbit too.
+    pub fn clearTerrain(self: *Orbit, m: anytype) void {
+        if (self.distance <= 0) return;
+        const horizontal = self.distance * @cos(self.pitch);
+        const x = self.target[0] + horizontal * @sin(self.yaw);
+        const z = self.target[2] + horizontal * @cos(self.yaw);
+        const floor: f32 = @floatCast(@max(m.water_level, m.heightAt(x, z)) + 2);
+        const rise = floor - self.target[1];
+        if (rise <= self.distance * @sin(self.pitch) + 0.001) return;
+        self.pitch = std.math.atan2(rise, horizontal);
+        self.distance = std.math.hypot(rise, horizontal);
+    }
+
     pub fn camera(self: Orbit, aspect: f32) Camera {
         const tilt = @cos(self.pitch);
         const ray: Vec = .{ -tilt * @sin(self.yaw), -@sin(self.pitch), -tilt * @cos(self.yaw) };
@@ -245,4 +263,26 @@ test "following tracks through fractional ticks and drops a hidden, carried or r
     try t.expectEqual(dinosaur.index, other.index);
     cam.track(&sim);
     try t.expect(cam.follow == null);
+}
+
+test "raising an orbit above a hill preserves its focus and footprint" {
+    const Hill = struct {
+        water_level: f64 = 2,
+        pub fn heightAt(_: @This(), _: f64, _: f64) f64 {
+            return 14;
+        }
+    };
+    var orbit = Orbit{ .extent = 400, .target = .{ 50, 3, 40 }, .pitch = 0.2, .distance = 18 };
+    const before = orbit.camera(1).eye;
+    orbit.clearTerrain(Hill{});
+    const after = orbit.camera(1).eye;
+    inline for (.{ 0, 2 }) |i| try std.testing.expectApproxEqAbs(before[i], after[i], 0.001);
+    try std.testing.expectApproxEqAbs(@as(f32, 16), after[1], 0.001);
+    const settled = orbit;
+    orbit.clearTerrain(Hill{});
+    try std.testing.expectEqualDeep(settled, orbit);
+    orbit.topDown();
+    try std.testing.expect(orbit.pitch > 1.5);
+    orbit.topDown();
+    try std.testing.expectApproxEqAbs(std.math.degreesToRadians(@as(f32, 48)), orbit.pitch, 0.001);
 }

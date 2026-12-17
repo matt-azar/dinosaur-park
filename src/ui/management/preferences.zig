@@ -132,9 +132,24 @@ pub const Preferences = struct {
     }
 
     pub fn load(io: std.Io, dir: std.Io.Dir) !Preferences {
+        return loadForDevice(io, dir, "");
+    }
+
+    /// Use the tested 1660 class and newer desktop graphics on first
+    /// run. Unknown and software adapters keep the portable preset.
+    pub fn loadForDevice(io: std.Io, dir: std.Io.Dir, gpu: []const u8) !Preferences {
         var bytes: [max_bytes + 1]u8 = undefined;
         const src = dir.readFile(io, filename, &bytes) catch |err| switch (err) {
-            error.FileNotFound => return .{},
+            error.FileNotFound => {
+                var p = Preferences{};
+                for ([_][]const u8{ "GeForce GTX 1660", "GeForce RTX", "Radeon RX 6", "Radeon RX 7", "Radeon RX 9" }) |name| {
+                    if (std.mem.indexOf(u8, gpu, name) != null) {
+                        p.preset(2);
+                        break;
+                    }
+                }
+                return p;
+            },
             else => return err,
         };
         if (src.len > max_bytes) return error.PreferencesTooLarge;
@@ -322,4 +337,18 @@ test "older presets populate detail controls and custom graphics survive restart
     try t.expectError(error.InvalidQuality, p.save(t.io, tmp.dir));
     p.preset(1);
     try t.expectEqualDeep(Preferences{ .night = 3, .stats = true, .labels = true }, p);
+}
+
+test "a known gaming GPU gets High once and always respects a saved preset" {
+    const t = std.testing;
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    const gpu = "NVIDIA GeForce GTX 1660 Ti";
+    var p = try Preferences.loadForDevice(t.io, tmp.dir, gpu);
+    try t.expectEqual(2, p.quality);
+    try t.expect(p.glow and p.shadow == 2 and p.surface == 2);
+    try t.expectEqual(1, (try Preferences.loadForDevice(t.io, tmp.dir, "llvmpipe")).quality);
+    p.preset(0);
+    try p.save(t.io, tmp.dir);
+    try t.expectEqualDeep(p, try Preferences.loadForDevice(t.io, tmp.dir, gpu));
 }

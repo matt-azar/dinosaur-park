@@ -1,5 +1,5 @@
 //! Static, two-sided foliage. The same seed and cell yield the same
-//! arrangement after an edit. Only the vertex shader moves the tips.
+//! arrangement after an edit. Wind, grazing and mowing run on the GPU.
 const std = @import("std");
 const park = @import("park");
 const geo = @import("rendering/mesh.zig");
@@ -8,12 +8,12 @@ const Vec = geo.Vec;
 const cells = park.map;
 const Rng = park.rng.Rng;
 const tau = 2 * std.math.pi;
+const patch_budget = 1152;
 const flowers = [_]u32{ 0xa8432f, 0xd2a03c, 0x7a6aa0, 0xefe2c4, 0xc27f7a };
 
 fn vertex(pos: Vec, rgb: u32, tip: bool) Vertex {
     var c = geo.color(rgb);
     c[3] = if (tip) -4 else -5;
-    // Both sides receive the same sky fill as the ground beneath them.
     return .{ .pos = pos, .normal = .{ 0, 1, 0 }, .color = c };
 }
 
@@ -39,10 +39,10 @@ fn clump(out: []Vertex, m: *const cells.Map, rng: *Rng, pos: Vec, reed: bool, fl
     // On open grass, trade the second arch for two more blades. Group
     // three of the seven into a shorter offset shoot. Each site still
     // costs nine triangles, with no extra draws or per-frame simulation.
-    const pair = !reed and flower == null and rng.float() < 0.68;
+    const pair = !reed and flower == null and rng.float() < 0.86;
     const blades: usize = if (pair) 7 else if (reed) 6 else 5;
     const yaw: f32 = @floatCast(rng.float() * tau);
-    const height: f32 = @floatCast(if (reed) rng.range(0.52, 0.90) else rng.range(0.19, 0.38));
+    const height: f32 = @floatCast(if (reed) rng.range(0.52, 0.90) else rng.range(0.30, 0.54));
     const cell: f32 = @floatCast(m.cellSize());
     const size = @min(1, cell * 0.69);
     var origin = pos;
@@ -58,7 +58,7 @@ fn clump(out: []Vertex, m: *const cells.Map, rng: *Rng, pos: Vec, reed: bool, fl
         const dz = @sin(turn);
         if (pair and i == 4) {
             const inset = size * 0.33;
-            const gap = @min(cell * 0.5 - inset, size * @as(f32, @floatCast(rng.range(0.29, 0.56))));
+            const gap = @min(cell * 0.5 - inset, size * @as(f32, @floatCast(rng.range(0.35, 0.65))));
             // Keep the new shoot in the vetted grass cell and follow
             // its actual slope rather than floating on the first root.
             inline for (.{ 0, 2 }, .{ dx, dz }) |k, dir| {
@@ -73,7 +73,7 @@ fn clump(out: []Vertex, m: *const cells.Map, rng: *Rng, pos: Vec, reed: bool, fl
         const lean: f32 = @floatCast(if (center) rng.range(0.036, 0.12) else if (reed) rng.range(0.08, 0.21) else rng.range(0.15, 0.29));
         const lift: f32 = if (stem) 1.12 else if (center) 1.0 else @floatCast(rng.range(0.52, 0.94));
         const radius: f32 = if (center) 0 else @floatCast(rng.range(0.035, 0.085));
-        const width = size * @as(f32, @floatCast(if (stem) 0.012 else if (reed) 0.029 else rng.range(0.026, 0.046)));
+        const width = size * @as(f32, @floatCast(if (stem) 0.012 else if (reed) 0.029 else rng.range(0.029, 0.053)));
         const x = origin[0] + dx * radius * size;
         const z = origin[2] + dz * radius * size;
         const tip = geo.add(origin, .{ dx * lean * size, height * lift * @as(f32, if (shoot) 0.63 else 1), dz * lean * size });
@@ -95,6 +95,43 @@ fn clump(out: []Vertex, m: *const cells.Map, rng: *Rng, pos: Vec, reed: bool, fl
         } else base.* = .{ a, b, end };
         if (stem) bloom(out[blades * 3 + 12 ..], tip, yaw, flower.?);
     }
+    // The shader supplies upright lighting for grass. Use these attributes
+    // for one pasture lookup point per shoot and each vertex's lift above
+    // its root. Reeds on the bank are above the reach of the lawn mower.
+    for (out, 0..) |*v, i| {
+        const anchor = if (pair and i >= 4 * 3 and i < blades * 3) origin else pos;
+        v.normal = .{ anchor[0], if (reed) -1 else @max(0, v.pos[1] - anchor[1]), anchor[2] };
+    }
+}
+
+// Low, chipped stones. Bury every rim point in the actual ground so the
+// downhill edge sits flush even at a change in slope.
+fn stone(out: []Vertex, m: *const cells.Map, rng: *Rng, pos: Vec, max_radius: f32) void {
+    const radius = max_radius * @as(f32, @floatCast(rng.range(0.47, 1.0)));
+    const lift = radius * @as(f32, @floatCast(rng.range(0.34, 0.63)));
+    const top = geo.add(pos, .{ radius * 0.12, lift, radius * 0.15 });
+    const turn: f32 = @floatCast(rng.float() * tau);
+    const shade: u32 = if (rng.float() < 0.5) 0xa69c86 else 0x8f8a8b;
+    var face = geo.color(shade);
+    var edge = geo.color(geo.tint(shade, 0.55));
+    face[3] = -13;
+    edge[3] = -13;
+    var rim: [6]Vec = undefined;
+    for (&rim, 0..) |*v, i| {
+        const span = radius * @as(f32, @floatCast(rng.range(0.72, 1.0)));
+        const angle = @as(f32, @floatFromInt(i)) * (tau / @as(f32, @floatFromInt(rim.len)));
+        v.* = geo.local(pos, turn, .{ @cos(angle) * span, 0, @sin(angle) * span * 0.72 });
+        v[1] = @as(f32, @floatCast(m.heightAt(v[0], v[2]))) - 0.028;
+    }
+    for (rim, 0..) |a, i| {
+        const b = rim[(i + 1) % rim.len];
+        const n = geo.unit(geo.cross(geo.sub(b, top), geo.sub(a, top)));
+        out[i * 3 ..][0..3].* = .{
+            .{ .pos = top, .normal = n, .color = face },
+            .{ .pos = b, .normal = n, .color = edge },
+            .{ .pos = a, .normal = n, .color = edge },
+        };
+    }
 }
 
 // Read alternate bits of a Morton index. The largest map has 128
@@ -115,7 +152,7 @@ pub fn build(mesh: *geo.Mesh, m: *const cells.Map, seed: u64) !void {
     // landing cannot exhaust the island's allowance. Step by an odd
     // number to examine each of its 64 sites once in a shuffled order.
     const side = (n + 7) / 8;
-    const budget = @min(684, 1_000_000 / (side * side));
+    const budget = @min(patch_budget, 1_000_000 / (side * side));
     try mesh.vertices.ensureUnusedCapacity(mesh.allocator, side * side * budget);
     const span = std.math.ceilPowerOfTwoAssert(usize, side);
     for (0..span * span) |code| {
@@ -126,7 +163,7 @@ pub fn build(mesh: *geo.Mesh, m: *const cells.Map, seed: u64) !void {
         const start: usize = @intCast(patch.below(64));
         const step: usize = @intCast(patch.below(64) | 1);
         const color = flowers[@intCast(patch.below(flowers.len))];
-        const density = patch.range(0.46, 0.96);
+        const density = patch.range(0.58, 1.0);
         const limit = mesh.vertices.items.len + budget;
         for (0..64) |j| {
             if (limit - mesh.vertices.items.len < 27) break;
@@ -136,7 +173,7 @@ pub fn build(mesh: *geo.Mesh, m: *const cells.Map, seed: u64) !void {
             if (x >= n or z >= n) continue;
             const at = z * n + x;
             if (m.flags[at] & (cells.PATH | cells.ROAD | cells.TRACK | cells.BUILT | cells.BOLLARD) != 0 or
-                m.bridge[at] != 0 or m.tree[at] != 0 or m.hole[at] != 0) continue;
+                m.bridge[at] != 0 or m.hole[at] != 0) continue;
             var rng = park.rng.at(seed, x, z, 0x626c616465);
             const wx: f32 = @floatCast(@as(f64, @floatFromInt(x)) * cell + rng.range(margin, cell - margin));
             const wz: f32 = @floatCast(@as(f64, @floatFromInt(z)) * cell + rng.range(margin, cell - margin));
@@ -144,10 +181,19 @@ pub fn build(mesh: *geo.Mesh, m: *const cells.Map, seed: u64) !void {
             const shore = ground - m.water_level;
             if (shore < -0.12 or shore > 35) continue;
             const reed = shore < 0.40;
-            if (m.cellSlope(@intCast(x), @intCast(z)) > cell * @as(f64, if (reed) 0.32 else 0.52)) continue;
-            if (rng.float() > density and !reed) continue;
+            const slope = m.cellSlope(@intCast(x), @intCast(z)) / cell;
+            if (slope > 0.97) continue;
+            const steep = slope > @as(f64, if (reed) 0.32 else 0.52);
+            const wood = m.tree[at] != 0;
+            if (wood and rng.float() > 0.49) continue;
+            if (rng.float() < @as(f64, if (steep) 0.30 else if (reed or wood) 0.13 else 0.045)) {
+                const out = try mesh.vertices.addManyAsSlice(mesh.allocator, 18);
+                stone(out, m, &rng, .{ wx, @floatCast(ground), wz }, @floatCast(margin));
+                continue;
+            }
+            if (steep or (rng.float() > density and !reed)) continue;
             const dry = rng.float() < std.math.clamp((shore - 4.0) * 0.049, 0.05, 0.8);
-            const flower: ?u32 = if (!reed and !dry and rng.float() < 0.12) color else null;
+            const flower: ?u32 = if (!reed and !wood and !dry and rng.float() < 0.12) color else null;
             const need: usize = if (reed) 30 else if (flower != null) 39 else 27;
             if (need > limit - mesh.vertices.items.len) continue;
             const out = try mesh.vertices.addManyAsSlice(mesh.allocator, need);
@@ -176,11 +222,20 @@ test "meadow repeats at a fixed seed and leaves the paved half of an island bare
     defer mesh.deinit();
     try build(&mesh, &m, 123);
     const count = mesh.vertices.items.len;
-    try t.expect(count > 684 and count <= 9 * 684);
+    try t.expect(count > patch_budget and count <= 9 * patch_budget);
+    var stones: usize = 0;
     for (mesh.vertices.items) |v| {
         try t.expect(v.pos[2] > n);
-        try t.expect(v.color[3] == -4 or v.color[3] == -5);
+        if (v.color[3] == -13) {
+            try t.expect(v.normal[1] > 0);
+            stones += 1;
+        } else {
+            try t.expect(v.color[3] == -4 or v.color[3] == -5);
+            try t.expect(v.normal[2] > n);
+            try t.expectEqual(@max(0, v.pos[1] - 2), v.normal[1]);
+        }
     }
+    try t.expect(stones > 0 and stones % 18 == 0);
     try build(&mesh, &m, 123);
     try t.expectEqualSlices(Vertex, mesh.vertices.items[0..count], mesh.vertices.items[count..]);
 }

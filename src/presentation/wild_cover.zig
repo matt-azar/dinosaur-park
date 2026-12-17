@@ -1,4 +1,4 @@
-//! GrazeMarks in the standalone viewer. One filtered byte per pasture
+//! GrazeMarks in the standalone viewer. Grazing and mowing per pasture
 //! patch, shared by terrain and meadow blades. Tree crowns have their own
 //! instance fields and use the same refresh interval. Neither rewrites the
 //! terrain nor changes a plant's simulated clock.
@@ -38,7 +38,11 @@ pub const Pasture = struct {
         if (s.population) |*p| {
             const grass = &p.herd.kernel.pasture;
             if (grass.side > 0) {
-                try self.sample(grass, park.world.get().map.cellSize());
+                const m = &park.world.get().map;
+                const managed = !s.isReserve() and s.catalog != null and
+                    m.upkeep.block_size == grass.patch and m.upkeep.blocks == grass.side;
+                const clock = if (managed) @import("../game/visitors/services.zig").growingClock(s) else null;
+                try self.sample(grass, m, clock);
                 self.second = second;
                 return true;
             }
@@ -48,23 +52,27 @@ pub const Pasture = struct {
         return true;
     }
 
-    fn sample(self: *Pasture, grass: *const park.animals.Pasture, cell: f64) !void {
-        if (self.pixels.len != grass.left.len) {
-            self.pixels = try alloc.realloc(self.pixels, grass.left.len);
+    fn sample(self: *Pasture, grass: *const park.animals.Pasture, m: *const park.map.Map, clock: ?f64) !void {
+        if (self.pixels.len != 2 * grass.left.len) {
+            self.pixels = try alloc.realloc(self.pixels, 2 * grass.left.len);
             self.side = @intCast(grass.side);
             self.pending = true;
         }
         // Do not sample the path flags at a corner. A patch can be partly
         // paved. The ground shader already knows which fragments are grass.
+        // Both grids use four cells per patch. The second channel only
+        // shortens grass in managed parks. Grazing can expose bare soil.
         var used = false;
-        for (self.pixels, grass.left, grass.then) |*dst, left, then| {
+        for (grass.left, grass.then, 0..) |left, then, i| {
             const quantity = @as(f64, left) + (grass.clock - then) / grass.regrow;
-            const value: u8 = @intFromFloat(@round(255 * std.math.clamp(1 - quantity, 0, 1)));
-            if (!self.pending and dst.* != value) self.pending = true;
-            dst.* = value;
-            used = used or value != 0;
+            const eaten: u8 = @intFromFloat(@round(255 * std.math.clamp(1 - quantity, 0, 1)));
+            const cut: u8 = if (clock) |c| @intFromFloat(@round(255 * (1 - m.upkeep.length(@intCast(i), c)))) else 0;
+            const dst = self.pixels[i * 2 ..][0..2];
+            if (!self.pending and (dst[0] != eaten or dst[1] != cut)) self.pending = true;
+            dst.* = .{ eaten, cut };
+            used = used or eaten != 0 or cut != 0;
         }
-        const width = cell * @as(f64, @floatFromInt(grass.patch)) * @as(f64, @floatFromInt(grass.side));
+        const width = m.cellSize() * @as(f64, @floatFromInt(grass.patch)) * @as(f64, @floatFromInt(grass.side));
         self.uv_scale = if (used) @floatCast(1 / width) else 0;
     }
 
@@ -78,7 +86,7 @@ pub const Pasture = struct {
         if (self.capacity != self.side) {
             const tex = sdl.SDL_CreateGPUTexture(device, &.{
                 .usage = sdl.SDL_GPU_TEXTUREUSAGE_SAMPLER,
-                .format = sdl.SDL_GPU_TEXTUREFORMAT_R8_UNORM,
+                .format = sdl.SDL_GPU_TEXTUREFORMAT_R8G8_UNORM,
                 .width = self.side,
                 .height = self.side,
                 .layer_count_or_depth = 1,
@@ -88,7 +96,7 @@ pub const Pasture = struct {
             const stage = sdl.SDL_CreateGPUTransferBuffer(device, &.{
                 .usage = sdl.SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD,
                 // SDL's upload minimum also applies to the title's 1×1 fallback.
-                .size = @max(4, self.side * self.side),
+                .size = @max(4, 2 * self.side * self.side),
             }) orelse return buffer.failure("Allocating pasture upload failed");
             self.release(device);
             self.texture = tex;
@@ -96,7 +104,7 @@ pub const Pasture = struct {
             self.capacity = self.side;
         }
         // The title and an island without a herd bind a neutral pixel.
-        try buffer.stage(device, self.staging.?, if (self.pixels.len == 0) &.{0} else self.pixels);
+        try buffer.stage(device, self.staging.?, if (self.pixels.len == 0) &.{ 0, 0 } else self.pixels);
         const copy = sdl.SDL_BeginGPUCopyPass(cmd) orelse return buffer.failure("Pasture texture copy failed");
         sdl.SDL_UploadToGPUTexture(copy, &.{ .transfer_buffer = self.staging }, &.{ .texture = self.texture, .w = self.side, .h = self.side, .d = 1 }, true);
         sdl.SDL_EndGPUCopyPass(copy);
@@ -109,6 +117,39 @@ pub const Pasture = struct {
         sdl.SDL_PushGPUVertexUniformData(cmd, 1, &scale, @sizeOf(@TypeOf(scale)));
     }
 };
+
+test "pasture keeps mowing separate from grazing and skips unchanged uploads" {
+    const t = std.testing;
+    const Packed = park.storage.host.PackedFloat32Array;
+    var m: park.map.Map = undefined;
+    m.init();
+    defer m.deinit();
+    var heights = Packed.fromSlice(&@as([81]f32, @splat(2)));
+    defer heights.deinit();
+    try t.expect(m.setHeights(&heights, 8, 2));
+    var cuts = Packed.fromSlice(&.{ 0, 0, 0, 0 });
+    defer cuts.deinit();
+    try t.expect(m.upkeep.setCuts(&cuts, 2, 4, 2, 0.5, 1));
+    m.upkeep.cut(2, 4);
+    var herd: park.animals.Pasture = .{};
+    defer herd.deinit();
+    herd.fit(8, 4);
+    herd.left[1] = 0.5;
+    var pasture: Pasture = .{};
+    defer alloc.free(pasture.pixels);
+    try pasture.sample(&herd, &m, 4);
+    try t.expectEqualSlices(u8, &.{ 0, 0, 128, 0, 0, 255, 0, 0 }, pasture.pixels);
+    try t.expectEqual(@as(f32, 1.0 / 16.0), pasture.uv_scale);
+    pasture.pending = false;
+    try pasture.sample(&herd, &m, 4);
+    try t.expect(!pasture.pending);
+    herd.clock = herd.regrow;
+    try pasture.sample(&herd, &m, 5);
+    try t.expect(pasture.pending);
+    try t.expectEqualSlices(u8, &.{ 0, 0, 0, 0, 0, 128, 0, 0 }, pasture.pixels);
+    try pasture.sample(&herd, &m, null);
+    try t.expectEqual(0, pasture.uv_scale);
+}
 
 const draw = @import("rendering/model_gpu.zig");
 const data = @import("../core/assets/model_data.zig");

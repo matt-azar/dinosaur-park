@@ -15,6 +15,8 @@ layout(location = 9) flat in vec4 climate;
 layout(set = 2, binding = 0) uniform sampler2D hudAtlas;
 #endif
 #include "lamps.glsl"
+layout(set = 2, binding = 1) uniform sampler2D landTex;
+layout(set = 2, binding = 2) uniform sampler2D shoreTex;
 layout(location = 10) in vec3 surfaceNormal;
 layout(location = 11) in float worn;
 
@@ -72,6 +74,7 @@ void main() {
     }
     // Do this per fragment so even large faces recede smoothly.
     vec3 surface = paint;
+    vec3 normal = surfaceNormal;
     float opacity = 1.0;
     if (material.x == -10.0) {
         opacity = printOpacity(cover) * material.z;
@@ -88,7 +91,7 @@ void main() {
     } else if (material.x == -11.0 || material.x == -12.0) {
         surface = deckPlanks(paint, material.x == -11.0 ? worldXZ : worldXZ.yx);
     } else if (material.x >= 0.0) {
-        surface = paintedGround(paint,worldXZ,material.x,cover,length(to_eye),material.z);
+        surface = paintedGround(paint,worldXZ,material.x,cover,length(to_eye),material.z,material.y,normal);
     }
 #ifdef RECEIVE_SHADOWS
     float exposure = daylight(to_eye, solar.y);
@@ -100,21 +103,21 @@ void main() {
     } else if (eyeHeight > -60.0 && material.x != -10.0) {
         // Only the sun disappears in a cast shadow. Skylight and
         // illumination from nearby slopes still reach the surface.
-        vec3 n = dot(surfaceNormal,surfaceNormal)>0.001 ? normalize(surfaceNormal) : vec3(0,1,0);
+        vec3 n = dot(normal,normal)>0.001 ? normalize(normal) : vec3(0,1,0);
         float passing = cloudShade(worldXZ, material.y, material.z);
         if (material.x == -3.0) {
             surface *= passing * mix(vec3(0.54,0.58,0.78),vec3(1.0),mix(1.0,exposure,solar.w));
-        } else if (dot(surfaceNormal,surfaceNormal)>0.001) {
+        } else if (dot(normal,normal)>0.001) {
             vec3 ambient = hemisphere(n);
             if (material.x == 0.0 || material.x == 3.0)
-                ambient += skyFill() * (0.42 * cover.z);
+                ambient += skyFill() * (0.21 * cover.z);
             vec3 beam = sunlight() * max(dot(n,solar.xyz),0.0) * exposure;
             surface *= sqrt((ambient + beam) * passing);
             surface = shadeColor(surface, exposure);
         }
     }
     if (lamps.count>0 && material.x>-7.0) {
-        vec3 n = dot(surfaceNormal,surfaceNormal)>0.001 ? normalize(surfaceNormal) : vec3(0,1,0);
+        vec3 n = dot(normal,normal)>0.001 ? normalize(normal) : vec3(0,1,0);
         vec3 glow = localLight(to_eye,n);
         // Terrain comes pre-lit from the vertex stage. Mix in the local
         // irradiance before fog, with extra headroom for low night light.

@@ -32,7 +32,13 @@ pub fn draw(lib: anytype, s: *const Sim, e: *const entities.Entity, a: *const Ac
     if (geo.dot(distance, distance) > 110 * 110 or !lib.view.sees(.{ .center = base, .radius = 8 })) return;
     const crew = @import("../game/vehicles/vehicle_manual.zig").active(s, d.person);
     const driver = Handle{ .kind = .staff, .index = 0x110000 + d.person.index, .generation = d.person.generation };
-    try person(lib, driver, people.worker(e.role, e.number), base, yaw, tilt, ride.driver(e.role, crew));
+    var seat = ride.driver(e.role, crew);
+    if (e.role == .maintenance) {
+        // Keep the passenger behind the dashboard and under the roof.
+        seat.offset[1] -= 0.12;
+        seat.offset[2] -= 0.38;
+    }
+    try person(lib, driver, people.worker(e.role, e.number), base, yaw, tilt, seat);
     if (!ride.canRide(e.role)) return;
     if (a.exiting.generation != 0) try drawCabin(lib, s, e, &a.exiting, base, yaw, tilt);
     if (d.seats == 0 or (a.exiting.generation != 0 and a.cabin.generation == 0)) return;
