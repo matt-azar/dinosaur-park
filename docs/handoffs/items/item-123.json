@@ -31,7 +31,8 @@
     "src/kernels/check.zig",
     "assets/licenses/credits.txt",
     "src/viewer/atlas.rgba",
-    "src/viewer/atlas.zig"
+    "src/viewer/atlas.zig",
+    "tools/models.sh"
   ],
   "risk": "simulation"
 }
