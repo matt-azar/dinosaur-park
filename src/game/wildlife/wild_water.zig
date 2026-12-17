@@ -231,10 +231,32 @@ fn lands(self: *Routine, cell: i32, heading: f64, body: []const park.map.Shape) 
     return m.bodyFits(at.x, at.z, heading, body, park.map.BODY_ALL);
 }
 
+const Swimmer = struct { x: f64, z: f64, space: f64 };
+
 // WaterHabitat._find_exit. Search from this side of the fence, not from
 // the first shore in the pool survey. Store only the resulting waypoints
 // in the ordinary saved route, including when a crossing was interrupted.
 pub fn findExit(self: *Routine, home: i32) !bool {
+    // A group caught along one fence should fan out. Try nearby routes
+    // clear of other swimmers first. Never let one close the only exit.
+    const d = self.d;
+    const k = self.turn.batch.kernel;
+    var nearby: [8]Swimmer = undefined;
+    var count: usize = 0;
+    for (k.d_live, 0..) |present, i| {
+        if (present == 0 or i == self.id) continue;
+        const other = k.dinoRow(i);
+        if (!moving(other) or an.hyp(other.x - d.x, other.z - d.z) > 10) continue;
+        const space = @min(1.5 * self.g.cell(), d.girth + other.girth + 1);
+        nearby[count] = .{ .x = other.x, .z = other.z, .space = space };
+        count += 1;
+        if (count == nearby.len) break;
+    }
+    if (count != 0 and try findBank(self, home, nearby[0..count])) return true;
+    return findBank(self, home, &.{});
+}
+
+fn findBank(self: *Routine, home: i32, nearby: []const Swimmer) !bool {
     const p = self.plan;
     const d = self.d;
     const g = self.g;
@@ -253,16 +275,22 @@ pub fn findExit(self: *Routine, home: i32) !bool {
     const Exit = struct { bank: i32, from: usize };
     var best: ?Exit = null;
     var i: usize = 0;
-    search: while (i < pool.count() and i < 20000) : (i += 1) {
+    const budget: usize = if (nearby.len == 0) 20000 else 256;
+    search: while (i < pool.count() and i < budget) : (i += 1) {
         const cell = pool.keys()[i];
         const x = @rem(cell, g.n());
         const z = @divTrunc(cell, g.n());
-        for (fish.dirs) |dir| {
+        step: for (fish.dirs) |dir| {
             const nx = x + dir[0];
             const nz = z + dir[1];
             if (!m.inBounds(nx, nz) or m.isBridge(nx, nz) or m.fenced(x, z, nx, nz)) continue;
             const next: i32 = @intCast(m.index(nx, nz));
             if (pool.contains(next)) continue;
+            for (nearby) |other| {
+                const dx = g.center(@intCast(nx)) - other.x;
+                const dz = g.center(@intCast(nz)) - other.z;
+                if (dx * dx + dz * dz < other.space * other.space) continue :step;
+            }
             // The closest bank can be on the far side of a bend. Do not
             // start every alternate route by pushing the nose into a wall.
             if (i == 0 and pose.len != 0) {

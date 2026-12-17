@@ -317,6 +317,35 @@ test "a long animal can back out of a fenced pond when it cannot pivot" {
     try equal(m.regionOf(13, 9), park.animals.Ground.now().regionOf(d.x, d.z));
 }
 
+test "returning swimmers give each other room without sealing a narrow exit" {
+    defer park.world.shutdown();
+    const m = try habitat(side);
+    for (5..12) |x| try expect(m.setCell(@intCast(8 * side + x), map.WATER, 0, 0, 0, false));
+    var batch = try Batch.empty(&.{});
+    defer batch.deinit();
+    var row = at(8, 8);
+    row.state = park.animals.DS.DS_RETURN_BANK;
+    const id = try batch.add(row, .{ .home = 7 * side + 8 });
+    var other = at(8, 8);
+    other.z += 0.9;
+    other.girth = 0.8;
+    other.number += 1;
+    other.state = park.animals.DS.DS_SWIM;
+    _ = try batch.add(other, .{});
+    var turn = ai.Turn{ .batch = &batch };
+    var routine = ai.Routine.init(&turn, id, -1, 1);
+    const home = m.regionOf(8, 7);
+    const water = @import("../wildlife/wild_water.zig");
+    try expect(try water.findExit(&routine, home));
+    // The first open bank is south, beside the other swimmer. Prefer north.
+    try equal(7 * side + 8, batch.plans[id].goal);
+    // Close all other edges of this cell. A neighbor is never a fence.
+    for ([_]usize{ 8, 9 }) |edge| try expect(m.setEdge(1, @intCast(8 * (side + 1) + edge), map.FENCE_HIGH));
+    try expect(m.setEdge(0, 8 * side + 8, map.FENCE_HIGH));
+    try expect(try water.findExit(&routine, m.regionOf(8, 7)));
+    try equal(9 * side + 8, batch.plans[id].goal);
+}
+
 test "a swimmer pinned nose first above a long narrow bank finds a side exit and resumes mid-turn" {
     defer park.world.shutdown();
     const width = 32;
