@@ -296,6 +296,11 @@ State: claimed 2026-12-17 · Codex@dellpc
 
 Matt requested the remaining standalone milestones on December 17. Replace the active Godot export in the standalone model and room pipeline. Use editable neutral sources and source art, maintain provenance and fidelity, regenerate packs in an empty cache including a person, fence, furnished room, wildlife and buildings, check model integrity and compare with the shipping reference. Record in engine-art.md.
 
+### item-105 · standalone browser build
+State: claimed 2026-12-17 · Codex@dellpc
+
+Matt requested the remaining standalone milestones on December 17. Prove a playable browser island using the real Zig game, then qualify the browser edition described in the roadmap with input, graphics, sound, text, local persistence and transfer. Exercise the built files in a browser and measure limits. No uploads. Use engine-browser.md.
+
 ### item-96 · engine: import existing player parks
 State: waiting on a separate decision to pursue optional legacy conversion (no release dependency, see [roadmap](../standalone-roadmap.md))
 
