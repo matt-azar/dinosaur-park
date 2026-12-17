@@ -244,6 +244,8 @@ pub const Ui = struct {
     observation: [176]u8 = undefined,
     observation_len: usize = 0,
     remaining: f32 = 0,
+    intro: f32 = 0,
+    walk_tips: f32 = 0,
 
     pub fn dragScroll(self: *Ui) void {
         const drag = self.scroll_drag orelse return;
@@ -456,7 +458,7 @@ pub const Canvas = struct {
             var it = std.mem.tokenizeScalar(u8, rest, ' ');
             while (it.next()) |word| {
                 const end = @intFromPtr(word.ptr) - @intFromPtr(rest.ptr) + word.len;
-                if (font.measure(rest[0..end], 12, .sans) > w) break;
+                if (c.bodyWidth(rest[0..end], 12) > w) break;
                 n = end;
             }
             if (n == 0) break;
@@ -1008,6 +1010,8 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
             if (world) |w| try park_hud.navigation(c, w, orbit, false);
             try @import("accounts.zig").draw(c, r, world);
         } else if (info.visitors) |v| {
+            try park_hud.dock(c, info, world);
+            if (world) |w| try park_hud.navigation(c, w, orbit, false);
             if (world) |w| try @import("guests.zig").draw(c, w, v) else try visitorCards(c, v, info.paused);
         } else if (info.roster) |r| {
             try park_hud.dock(c, info, world);
@@ -1044,6 +1048,12 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
             try @import("story.zig").dialog(c, w);
         } else try @import("story.zig").encounter(c, w);
     };
+    const clear = ui.panel == .none and info.finances == null and info.visitors == null and info.roster == null and info.following == null and !ui.show_awards and ui.menu == null;
+    if (clear) if (world) |w| {
+        if (!w.isReserve() and w.story.talk == null and !w.scenario.mission()) {
+            try park_hud.messages(c, w);
+        }
+    };
     if (ui.welcome) if (world) |w| try @import("welcome.zig").draw(c, w);
     if (ui.remaining > 0 and ui.attendant != null and ui.panel == .none and ui.menu == null) {
         const message_width = 654;
@@ -1052,7 +1062,7 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
         try c.title(x + 15, 78, ui.attendant.?, 15, teal);
         try c.text(x + 15, 103, ui.notice[0..ui.notice_len], 12, ink);
         if (ui.observation_len != 0) try c.text(x + 15, 126, ui.observation[0..ui.observation_len], 11, teal);
-    } else if (ui.remaining > 0 and ui.attendant == null) {
+    } else if (ui.remaining > 0 and ui.attendant == null and (!clear or world == null or world.?.isReserve() or world.?.scenario.mission())) {
         const y = if (ui.menu != null) c.height - 39 else if (ui.panel != .none) c.height - 101 else if (world != null and world.?.story.moby.active()) @as(f32, 157) else 85;
         // Keep the minimap and the reports' scroll tracks clear.
         const x = (c.width - 400) * 0.5;

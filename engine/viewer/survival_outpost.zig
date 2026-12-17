@@ -27,23 +27,12 @@ fn relay(s: *const Sim) Point {
     return station.center(s, lot);
 }
 
-pub fn bearing(c: Canvas, s: *const Sim, x: f32) !void {
+pub fn bearing(c: Canvas, s: *const Sim, strip: *@import("camp_hud.zig").Compass) !void {
     const st = &s.survival.outpost;
+    if (st.count == 0) return;
     const down = st.flight == .landed;
     const dest = if (down) station.point(st.pad) else relay(s);
-    const color: u32 = if (down) gold else beacon;
-    const dx = dest.x - s.owner.x;
-    const dz = dest.z - s.owner.z;
-    const angle: f32 = @floatCast(s.owner.yaw - std.math.atan2(dx, dz));
-    const u = @sin(angle);
-    const v = -@cos(angle);
-    const px = x + 14;
-    const py: f32 = 53;
-    var buf: [96]u8 = undefined;
-    try c.box(x, 41, 143, 24, 5, back);
-    try c.tri(.{ px + u * 8, py + v * 8 }, .{ px - u * 5 - v * 4, py - v * 5 + u * 4 }, .{ px - u * 5 + v * 4, py - v * 5 - u * 4 }, color);
-    const label: Text = if (down) "Helicopter" else "Radio relay";
-    try c.centered(x + 24, 48, 113, try print(&buf, "{s}   {d:.0} m", .{ label, std.math.hypot(dx, dz) }), 9.5, color);
+    try strip.mark(c, dest.x - s.owner.x, dest.z - s.owner.z, if (down) "Helicopter" else "Radio relay", if (down) gold else beacon, false);
 }
 
 fn mark(c: Canvas, x: f32, y: f32, side: f32, extent: f32, at: Point, color: u32) !void {

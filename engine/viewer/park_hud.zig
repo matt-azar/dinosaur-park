@@ -38,18 +38,47 @@ fn tip(c: Canvas, x: f32, y: f32, s: Text) !void {
     try c.centered(left, y + 9, w, s, 11, paper);
 }
 
+fn overprint(c: Canvas, left: f32, y: *f32, text: Text, color: u32) !void {
+    const size = @min(10.25, 10.25 * (c.width - left - 20) / @max(1, c.bodyWidth(text, 10.25)));
+    for ([_]Point{ .{ -1, 0 }, .{ 1, 0 }, .{ 0, -1 }, .{ 0, 1 } }) |d|
+        try c.text(left + d[0], y.* + d[1], text, size, 0x282220);
+    try c.text(left, y.*, text, size, color);
+    y.* += 25;
+}
+
+// The shipping log shares the scene, above the park and behind dialogs.
+// It never takes clicks or hides the terrain under the construction cursor.
+pub fn messages(c: Canvas, w: *const Simulation) !void {
+    const ui = c.ui;
+    const left: f32 = if (ui.settings.labels and !w.owner.active()) 168 else 66;
+    var y: f32 = 98;
+    const welcome = ui.intro > 0 and w.progress.mode == .park;
+    if (welcome) {
+        try overprint(c, left, &y, "Welcome! The park is not open yet. Dave, your park manager, will take you through it.", 0xa4e3ba);
+        try overprint(c, left, &y, "Esc or the menu button (top left) saves, loads and changes settings. Its Controls tab lists every key.", paper);
+    }
+    if (ui.walk_tips > 0 and w.owner.mode == .foot) {
+        var buf: [224]u8 = undefined;
+        const use = ui.settings.label(.use);
+        const line = try print(&buf, "Walking. {s} talks to people and uses what is in front. {s} beside a vehicle drives it. {s} goes back to the park view.", .{ use, use, ui.settings.label(.walk_mode) });
+        try overprint(c, left, &y, line, paper);
+        try overprint(c, left, &y, "Carnivores hunt you on foot and in the water. Esc, then Controls, lists every key.", 0xffdfb0);
+    }
+    if (ui.attendant == null and ui.remaining > 0)
+        try overprint(c, left, &y, ui.notice[0..ui.notice_len], paper);
+}
+
 pub fn status(c: Canvas, info: hud.Info, world: ?*Simulation) !void {
     var buf: [100]u8 = undefined;
     var money: [28]u8 = undefined;
     const x = c.width - 166;
-    try c.plate(10, 10, if (info.can_build) 510 else 337, 48);
+    try c.plate(10, 10, if (world != null and world.?.isReserve()) 422 else if (info.can_build) 510 else 337, 48);
     _ = try icon(c, 18, 18, 34, 32, "ui_menu", "", .menu, false);
     if (world != null and world.?.isReserve()) {
         const s = world.?;
         const n = @import("../stock_birth.zig").census(&s.population.?.herd);
         try c.button(56, 18, 151, 32, try print(&buf, "{d} animals", .{n.dinosaurs + n.stock}), .census, c.ui.panel == .reserve);
         try @import("report.zig").clock(c, s, 213, 21, 215);
-        try c.centered(430, 26, 81, try print(&buf, "{d} eggs", .{n.eggs}), 12, teal);
     } else if (info.can_build) {
         const cash = info.cash orelse 0;
         try c.button(56, 18, 91, 32, hud.dollars(&money, cash, 87), .{ .key = 'f' }, false);
@@ -144,10 +173,11 @@ pub fn dock(c: Canvas, info: hud.Info, world: ?*const Simulation) !void {
             .goals => ui.panel == .goals,
             .feedback => ui.panel == .feedback,
             .dinosaurs => ui.panel == .dinosaurs or info.following != null,
+            .key => |k| if (k == 'f') info.finances != null else k == 'j' and info.roster != null,
             else => false,
         };
         const hot = try icon(c, 18, top, w, stride - 2, item[0], if (labels) item[1] else "", item[2], active);
-        if (hot and !labels) try tip(c, w + 34, top, item[1]);
+        if (hot and !labels and !active and ui.panel == .none and info.finances == null and info.visitors == null and info.roster == null) try tip(c, w + 34, top, item[1]);
         const count: usize = switch (item[2]) {
             .key => |k| @intFromBool(k == 'f' and (info.cash orelse 0) < 0),
             .dinosaurs => if (world) |s| @import("hatchery.zig").alerts(s) else 0,
@@ -159,13 +189,16 @@ pub fn dock(c: Canvas, info: hud.Info, world: ?*const Simulation) !void {
         };
         try badge(c, w, top, count);
     }
-    if (info.editing == null and ui.panel == .none and info.following == null) {
+    if (world != null and !ui.welcome and info.editing == null and ui.panel == .none and info.following == null and info.finances == null and info.visitors == null and info.roster == null) {
+        var yy = c.height - 67;
         for ([_]Text{ "dave", "paula" }, [_]Text{ "Dave here", "Paula here" }, 0..) |id, name, i| {
-            const yy = c.height - 126 + 59 * f(i);
+            if (world.?.advisers.unseen(if (i == 0) .dave else .paula) == 0) continue;
+            if (yy < y + h + 6) break;
             try c.plate(10, yy, 130, 55);
             const hot = c.area(10, yy, 130, 55, if (i == 0) .advice else .paleo);
             try c.picture(18, yy + 7, 41, id);
             try c.centered(58, yy + 22, 77, name, 11, if (hot) rust else teal);
+            yy -= 59;
         }
     }
 }

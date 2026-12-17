@@ -16,9 +16,9 @@ const hud = @import("hud.zig");
 const Library = @import("models.zig").Library;
 const Vec = geo.Vec;
 const pi = std.math.pi;
-const ink = 0x244643;
-const paper = 0xf6edd7;
-const red = 0xb44830;
+const ink = 0x2b231d;
+const paper = 0xf3e7cb;
+const red = 0xa8432f;
 
 pub const Controls = struct {
     from: ?Orbit = null,
@@ -264,79 +264,129 @@ pub fn moveKey(code: u32) bool {
 
 pub fn panel(c: hud.Canvas, w: *Simulation) !void {
     const p = &w.owner;
-    try c.plate(10, 10, 342, 48);
-    try c.button(18, 18, 66, 32, "Menu", .menu, false);
-    try @import("report.zig").clock(c, w, 86, 21, 256);
-    try c.plate(c.width - 174, 10, 164, 48);
-    try c.button(c.width - 166, 18, 76, 32, if (p.first) "First" else "Third", .walk_view, p.first);
-    try c.button(c.width - 86, 18, 68, 32, "Park view", .walk, false);
+    const survival = w.isReserve() and !w.scenario.mission();
+    const fx = &c.ui.survival.fx;
+    const flash = std.math.clamp((fx.danger - 1.1) / 0.3, 0, 1) * 0.45;
+    const red_edge: f32 = @floatCast((0.5 - p.health) * 0.3);
+    if (!p.dead and @max(flash, red_edge) > 0.01)
+        try c.shade(0, 0, c.width, c.height, 0, 0xbf0d05, @max(flash, red_edge));
+    if (!survival) {
+        try @import("hit_marker.zig").bite(c, @floatCast(p.yaw - fx.source), fx.danger);
+        try needs(c, p);
+        if (p.first and p.until_morning == 0 and !(p.mode == .fly and w.story.gun.armed)) try crosshair(c, 0);
+    }
     if (p.vehicle) |h| {
         if (w.survival.outpost.truck) |truck| if (h.eql(truck)) return @import("survival.zig").draw(c, w);
         return vehiclePanel(c, w);
     }
-    if (rooms.current(w)) |_| {
-        const e = w.buildings.get(p.lot).?;
-        const x = @max(362, c.width * 0.5 - 155);
-        try c.plate(x, 10, 310, 42);
-        var buf: [160]u8 = undefined;
-        try c.centered(x, 24, 310, try e.displayName(w.catalog.?.data(), &buf), 15, ink);
-    }
-    // Survival combines the nearby object and the hands action into a
-    // single prompt so the key always names the action it will perform.
-    const outdoor = w.isReserve() and !w.scenario.mission() and (p.mode == .foot or p.mode == .deck);
+    // A single prompt directly above the need meters. Outdoors in a reserve
+    // the equipped tool and the nearby object share the survival prompt.
+    const outdoor = survival and (p.mode == .foot or p.mode == .deck);
     if (!outdoor and c.ui.panel == .none and w.story.talk == null and !w.survival.life.asleep) {
-        var hint_buf: [140]u8 = undefined;
-        const text: ?[]const u8 = if (p.until_morning != 0) try std.fmt.bufPrint(&hint_buf, "Sleeping until morning    •    {s} to wake", .{key(c, .use)}) else if (p.mode == .deck) try std.fmt.bufPrint(&hint_buf, "{s} to climb    •    {s} to descend    •    {s} to leave", .{ key(c, .forward), key(c, .back), key(c, .use) }) else if (p.mode == .balloon) "Balloon ride    •    Returning after the circuit" else if (interaction.target(w)) |action| action.promptKeys(&hint_buf, key(c, .use), key(c, .drive)) else null;
-        if (text) |label| {
-            const y = c.height - if (w.isReserve()) @as(f32, 188) else 139;
-            try c.plate(c.width * 0.5 - 221, y, 442, 38);
-            try c.centered(c.width * 0.5 - 221, y + 12, 442, label, 14, ink);
-        }
+        var buf: [180]u8 = undefined;
+        const text: ?[]const u8 = if (p.until_morning != 0)
+            try std.fmt.bufPrint(&buf, "Sleeping until morning    •    {s} to wake", .{key(c, .use)})
+        else if (p.mode == .deck)
+            try std.fmt.bufPrint(&buf, "{s} to climb    •    {s} to descend    •    {s} to leave", .{ key(c, .forward), key(c, .back), key(c, .use) })
+        else if (p.mode == .balloon)
+            "Balloon ride    •    Returning after the circuit"
+        else if (interaction.target(w)) |action|
+            action.promptKeys(&buf, key(c, .use), key(c, .drive))
+        else
+            null;
+        if (text) |label| try prompt(c, c.height - if (survival) @as(f32, 177) else 86, label);
     }
-    try @import("animal_tracks.zig").hint(c, w, c.height - if (outdoor) @as(f32, 202) else 166);
-    if (w.isReserve() and !w.scenario.mission()) return @import("survival.zig").draw(c, w);
-    try needs(c, p);
-    var help_buf: [240]u8 = undefined;
-    const help = try std.fmt.bufPrint(&help_buf, "{s}{s}{s}{s} move   •   {s} view   •   {s} interact   •   {s} map   •   {s} park view   •   Hold {s} for pointer", .{ key(c, .forward), key(c, .left), key(c, .back), key(c, .right), key(c, .view), key(c, .use), key(c, .map), key(c, .walk_mode), key(c, .free_mouse) });
-    const width: f32 = @min(c.width - 24, @max(468, @import("font.zig").measure(help, 12, .sans) + 20));
-    const x = (c.width - width) * 0.5;
-    try c.box(x, c.height - 48, width, 38, 9, ink);
-    try c.centered(x, c.height - 36, width, help, 12, paper);
-    if (p.first) {
-        try c.box(c.width * 0.5 - 2, c.height * 0.5 - 2, 4, 4, 2, paper);
+    try @import("animal_tracks.zig").hint(c, w, c.height - if (outdoor) @as(f32, 202) else 120);
+    if (survival) try @import("survival.zig").draw(c, w);
+}
+
+pub fn crosshair(c: hud.Canvas, gap: f32) !void {
+    if (c.ui.panel != .none or c.ui.at_desk) return;
+    const x = @floor(c.width * 0.5);
+    const y = @floor(c.height * 0.5);
+    const length: f32 = if (gap == 0) 6 else 9;
+    for ([_]f32{ 1, 0 }) |edge| {
+        const col: u32 = if (edge == 1) 0 else 0xffffff;
+        const alpha: f32 = if (edge == 1) 0.6 else 0.85;
+        for ([_]f32{ gap, -gap - length }) |offset| {
+            try c.shade(x + offset - edge, y - 1 - edge, length + 2 * edge, 2 + 2 * edge, 0, col, alpha);
+            try c.shade(x - 1 - edge, y + offset - edge, 2 + 2 * edge, length + 2 * edge, 0, col, alpha);
+        }
     }
 }
 
-/// The shipping walk meters all fill in the same direction. Show
-/// health only after an injury so the everyday needs stay in view.
+fn prompt(c: hud.Canvas, y: f32, label: []const u8) !void {
+    const right = if (c.ui.settings.minimap) @import("overlay.zig").bounds(c, false).left - 8 else c.width - 10;
+    const width = @min(right - 10, c.bodyWidth(label, 11) + 28);
+    const x = @min((c.width - width) * 0.5, right - width);
+    try c.plate(x, y, width, 34);
+    try c.centered(x + 6, y + 11, width - 12, label, 11, ink);
+}
+
+fn needColor(v: f32) u32 {
+    if (v < 0.25) return red;
+    const a: u32 = if (v < 0.6) 0x6b5139 else 0x1e4a48;
+    const b: u32 = if (v < 0.6) 0xc68a2e else 0x3f7f6d;
+    const amount = if (v < 0.6) (v - 0.25) / 0.35 else (v - 0.6) / 0.4;
+    var color: u32 = 0;
+    inline for ([_]u5{ 0, 8, 16 }) |shift| {
+        const from: f32 = @floatFromInt((a >> shift) & 255);
+        const to: f32 = @floatFromInt((b >> shift) & 255);
+        color |= @as(u32, @intFromFloat(@round(std.math.lerp(from, to, amount)))) << shift;
+    }
+    return color;
+}
+
+/// The shipping HUD keeps the labels and 54 by 8 meters on one line. Full
+/// is good for all five and health only takes up space after an injury.
 fn needs(c: hud.Canvas, p: *const owner.State) !void {
-    const label: []const u8 = if (p.until_morning > 0) "Sleeping" else switch (p.mode) {
-        .sitting => "Resting",
-        .room => "Inside",
-        .balloon => "In flight",
-        .deck => "Viewing deck",
-        else => if (p.swimming) "Swimming" else if (p.stance == .prone) "Prone" else if (p.stance == .crouch) "Crouching" else if (p.running) "Running" else "Walking",
+    var buf: [120]u8 = undefined;
+    const label: []const u8 = if (p.until_morning > 0) "Asleep" else switch (p.mode) {
+        .sitting => "Sitting",
+        .ride => "Riding",
+        .drive => "Driving",
+        .fly => "Flying the helicopter",
+        .balloon => "Taking in the view",
+        else => if (p.swimming) "Swimming" else if (p.mode == .foot and p.lot != 0) "Waiting for the bus" else try std.fmt.bufPrint(&buf, "{s} ({s} {s}){s}", .{
+            if (p.running) @as([]const u8, "Running") else "Walking",
+            key(c, .run),
+            if (p.running) @as([]const u8, "walks") else "runs",
+            switch (p.mode) {
+                .room => @as([]const u8, "   |   Indoors"),
+                .deck => "   |   On the viewing deck",
+                else => "",
+            },
+        }),
     };
     const values = [_]f64{ p.health, 1 - p.hunger, 1 - p.thirst, 1 - p.bladder, p.energy };
     const labels = [_][]const u8{ "Health", "Food", "Drink", "Restroom", "Energy" };
     const first: usize = @intFromBool(p.health >= 0.995);
     const n: f32 = @floatFromInt(values.len - first);
-    const step = @min(117, @floor((c.width - 146) / n));
-    const width = 112 + n * step;
-    const x = @floor((c.width - width) / 2);
-    const y = c.height - 95;
-    try c.plate(x, y, width, 42);
-    try c.centered(x + 5, y + 14, 95, label, 14, ink);
-    for (values[first..], labels[first..], 0..) |amount, name, i| {
-        const v: f32 = @floatCast(amount);
-        const left = x + 102 + step * @as(f32, @floatFromInt(i));
-        const col: u32 = if (v < 0.25) red else if (v < 0.6) 0xbc7727 else ink;
-        const w = step - 10;
-        var buf: [24]u8 = undefined;
-        const text = try std.fmt.bufPrint(&buf, "{s}  {d:.0}%", .{ name, 100 * v });
-        try c.centered(left, y + 6, w, text, 12, col);
-        try c.box(left, y + 24, w, 8, 4, 0xc3b58f);
-        if (v > 0) try c.box(left, y + 24, w * v, 8, @min(4, w * v / 2), col);
+    const description = c.bodyWidth(label, 10);
+    var width = 24 + description + 14 - 12;
+    for (labels[first..]) |name| width += c.bodyWidth(name, 9.5) + 5 + 12;
+    const bar = @min(54, (c.width - 188 - width) / n);
+    width += bar * n;
+    const x = @min(@floor((c.width - width) * 0.5), c.width - width - 176);
+    const y = c.height - 48;
+    try c.plate(x, y, width, 34);
+    try c.text(x + 12, y + 11, label, 10, ink);
+    var left = x + 12 + description + 14;
+    for (values[first..], labels[first..]) |amount, name| {
+        const v: f32 = @floatCast(std.math.clamp(amount, 0, 1));
+        const track = left + c.bodyWidth(name, 9.5) + 5;
+        try c.text(left, y + 12, name, 9.5, 0x554b3f);
+        try c.box(track, y + 13, bar, 8, 3, 0xd3c4a2);
+        if (v > 0) try c.box(track, y + 13, bar * v, 8, @min(3, bar * v / 2), needColor(v));
+        const mouse = c.ui.mouse;
+        if (mouse[0] >= left and mouse[0] < track + bar and mouse[1] >= y + 7 and mouse[1] < y + 27) {
+            var tip: [32]u8 = undefined;
+            const text = try std.fmt.bufPrint(&tip, "{s} {d:.0}%", .{ name, v * 100 });
+            const tw = c.bodyWidth(text, 9.5) + 20;
+            try c.box(left, y - 24, tw, 24, 4, 0x1e4a48);
+            try c.centered(left, y - 17, tw, text, 9.5, paper);
+        }
+        left = track + bar + 12;
     }
 }
 
@@ -366,9 +416,10 @@ fn vehiclePanel(c: hud.Canvas, w: *const Simulation) !void {
     const passenger = p.mode == .ride;
     const stopped = manual.stopped(w);
     const shuttle = e.role == .bus and !passenger;
-    const width = @min(if (shuttle) @as(f32, 670) else 590, c.width - 20);
-    const x = (c.width - width) * 0.5;
-    const y = c.height - 101;
+    const right = if (c.ui.settings.minimap) @import("overlay.zig").bounds(c, false).left - 8 else c.width - 10;
+    const width = @min(if (shuttle) @as(f32, 670) else 590, right - 10);
+    const x = @min((c.width - width) * 0.5, right - width);
+    const y = c.height - 104;
     const print = std.fmt.bufPrint;
     var line: [280]u8 = undefined;
     var altitude: [32]u8 = undefined;
@@ -380,21 +431,24 @@ fn vehiclePanel(c: hud.Canvas, w: *const Simulation) !void {
     else if (shuttle)
         try busRequests(&details, manual.requests(w, h), c.ui.settings.dist_unit)
     else if (ride.canRide(e.role)) try print(&details, "Crew seat   •   {d} passenger{s}", .{ a.duty.seats, if (a.duty.seats == 1) @as([]const u8, "") else "s" }) else if (a.duty.job.order != 0) try print(&details, "Job #{d}", .{a.duty.job.order}) else "On duty";
-    try c.plate(x, y, width, 91);
-    try c.centered(x + 7, y + 10, width - 14, try print(&line, "{s}   •   {s}/s   •   {s}", .{ ride.label(e.role), prefs.length(&speed, p.velocity, c.ui.settings.dist_unit), where }), 14, ink);
+    try c.plate(x, y, width, 52);
+    try c.centered(x + 7, y + 10, width - 14, try print(&line, "{s}   •   {s}/s   •   {s}", .{ ride.label(e.role), prefs.length(&speed, p.velocity, c.ui.settings.dist_unit), where }), 10.5, ink);
     const job = manual.prompt(w, h, &line);
     const note: []const u8 = if (passenger)
         (if (pilot) "The pilot has control until the rescue is complete." else if (stopped) "The driver is waiting at the stop." else "Riding    •    Wait for a stop to get off.")
     else if (pilot and w.time.tick - p.entered < motor.spool) "Starting the rotor …" else if (job.len != 0) job else if (pilot) if (motor.canLand(w, e)) "Ready to lift off" else "Land on open ground or a pad to step out" else if (stopped) "Stopped    •    The crew will take over when you leave." else "Come to a stop to get out.";
     var remap: [320]u8 = undefined;
-    const prompt = if (note.len >= 3 and (note[0] == 'H' or note[0] == 'E') and note[1] == ' ' and note[2] == ' ')
+    const message = if (note.len >= 3 and (note[0] == 'H' or note[0] == 'E') and note[1] == ' ' and note[2] == ' ')
         try print(&remap, "{s}  {s}", .{ key(c, if (note[0] == 'H') .hand_call else .drive), note[3..] })
     else
         note;
-    try c.centered(x + 8, y + 33, width - 16, prompt, 13, ink);
-    try c.box(x + 6, y + 56, width - 12, 29, 6, ink);
-    const help = if (passenger) try print(&line, "{s} view    •    Mouse to look around    •    {s}", .{ key(c, .view), if (pilot) "Back to the controls after the call" else try print(&details, "{s} get out at a stop", .{key(c, .use)}) }) else try print(&line, "{s}{s} {s}{s} steer    •    {s}    •    {s} view    •    {s} get out", .{ key(c, .forward), key(c, .back), key(c, .left), key(c, .right), if (pilot) try print(&details, "{s} rise    •    {s} descend", .{ key(c, .climb), key(c, .descend) }) else try print(&details, "{s} brake or reverse", .{key(c, .back)}), key(c, .view), key(c, .use) });
-    try c.centered(x + 10, y + 64, width - 20, help, 12, paper);
+    var control: [112]u8 = undefined;
+    const hint_text: []const u8 = if (passenger) try print(&control, "{s} view", .{key(c, .view)}) else if (pilot)
+        try print(&control, "{s} climb    {s} descend", .{ key(c, .climb), key(c, .descend) })
+    else
+        try print(&control, "{s}/{s} drive    {s}/{s} turn", .{ key(c, .forward), key(c, .back), key(c, .left), key(c, .right) });
+    var full: [512]u8 = undefined;
+    try c.centered(x + 8, y + 30, width - 16, try print(&full, "{s}    {s}    {s} get out", .{ message, hint_text, key(c, .use) }), 10, ink);
 }
 
 // Both landmarks come from the same story state as the interaction prompt.

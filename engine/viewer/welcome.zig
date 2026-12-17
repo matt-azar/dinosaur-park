@@ -25,30 +25,38 @@ pub fn accept(ui: *hud.Ui, w: *Simulation, choice: Choice) !void {
 pub fn draw(c: Canvas, w: *const Simulation) !void {
     _ = c.area(0, 0, c.width, c.height, .block);
     if (w.isReserve()) return reserve(c);
-    const x = @round((c.width - 660) / 2);
-    const y = @round((c.height - 407) / 2);
-    try c.plate(x, y, 660, 407);
-    try c.title(x + 14, y + 12, "Welcome to your island", 22, teal);
-
-    const text = x + 139;
-    try c.picture(x + 14, y + 51, 110, "dave");
-    try c.text(text, y + 51, "Dave, park manager", 12, dim);
-    var money: [28]u8 = undefined;
-    var buf: [400]u8 = undefined;
-    const greeting = try std.fmt.bufPrint(&buf, "Morning, boss. I'm Dave. The investors have paid for Park Headquarters and the first Park Entrance. You've got {s} in the bank for the rest.", .{hud.dollars(&money, w.economy.?.cash, 220)});
-    try c.paragraph(text, y + 74, 504, greeting, 4);
+    const x = @round((c.width - 662) / 2);
+    const y = @round((c.height - 474) / 2);
+    try c.plate(x, y, 662, 474);
+    try c.title(x + 9, y + 14, "Welcome to your island", 16, teal);
     const key = c.ui.settings.label(.advice);
-    const opening = try std.fmt.bufPrint(&buf, "Start with Park Headquarters under Operations. The gates stay shut until we have an office and at least one dinosaur in an exhibit. Then we can build the entrance. Open Manager ({s}) to ask me a question or see my next suggestion.", .{key});
-    try c.paragraph(text, y + 154, 504, opening, 4);
-
-    try c.picture(x + 14, y + 247, 110, "paula");
-    try c.text(text, y + 247, "Paula, head paleontologist", 12, dim);
+    var money: [28]u8 = undefined;
+    var buf: [480]u8 = undefined;
+    try c.picture(x + 8, y + 46, 112, "dave");
+    const text = x + 134;
+    try c.text(text, y + 51, "Dave, park manager", 8.75, dim);
+    const greeting = try std.fmt.bufPrint(&buf, "Morning, boss. I'm Dave. I'll run the park with you and tell you what I'd do next, from today until the place runs itself. The investors have already paid for the bare essentials: the Park Headquarters and the Park Entrance cost you nothing. The rest comes out of the {s} they have put in the bank.", .{hud.dollars(&money, w.economy.?.cash, 220)});
+    var next = try lines(c, text, y + 75, greeting);
+    const opening = try std.fmt.bufPrint(&buf, "They have one condition. The gates stay shut until there is something to see, so the entrance can't be built before we have an office and at least one dinosaur in an exhibit. Start with the Park Headquarters (Operations). I'll take you through it a step at a time, and you can ask me anything in the Manager window ({s}).", .{key});
+    next = try lines(c, text, next + 25, opening);
+    try c.picture(x + 8, next + 5, 112, "paula");
+    try c.text(text, next + 10, "Paula, head paleontologist", 8.75, dim);
     const study = if (w.progress.mode == .sandbox)
         "I'm Paula. All species and buildings are available in this sandbox. Give me a Hatchery and a fenced exhibit with fresh water. We'll choose the first egg in Dinosaurs."
     else
-        "I'm Paula. I look after digs, studies and hatching. I've brought a complete Edmontosaurus genome. Build a Hatchery and fence an exhibit with fresh water. We'll choose the first egg in Dinosaurs. Dave can pass your questions along to me.";
-    try c.paragraph(text, y + 270, 504, study, 4);
-    try c.button(x + 504, y + 362, 142, 32, "Let's build a park", .{ .welcome = .park }, true);
+        "And I'm Paula. The dinosaurs are my side of things: digs, studies and hatching. I've brought one complete genome with me, Edmontosaurus, so give me a Hatchery and an enclosure and I'll have your first animal ready. If you have a question for me, ask Dave. He knows where to find me.";
+    _ = try lines(c, text, next + 34, study);
+    try c.button(x + 526, y + 436, 128, 30, "Let's build a park", .{ .welcome = .park }, true);
+}
+
+fn lines(c: Canvas, x: f32, top: f32, text: Text) !f32 {
+    var rest = text;
+    var y = top;
+    while (rest.len > 0) : (y += 25) {
+        const row = @import("development.zig").wrap(c, &rest, 520, 9.8);
+        try c.text(x, y, row, 9.8, 0x2b231d);
+    }
+    return y;
 }
 
 fn reserve(c: Canvas) !void {
