@@ -1,5 +1,5 @@
 # Swimming, field views and the ocean boundary
-Status: open
+Status: done
 
 ## Done
 
@@ -18,6 +18,9 @@ Dinosaur Park 0.4.0-beta.1 on dev at 05c486dd. Compared with Godot 0.3.1 at 0ac4
 - Last Patrol at tick 41 had two simultaneous reload labels. Both disappeared, leaving the four rounds and reserve supply visible with a narrow progress bar. The first-person reserve and dart cycle had the same problem. The playable pig and rex no longer show key lists.
 - After 64,000 ticks of Showcase Park, 2,071 departures produced nine daily ratings from 2.595 to 4.334. The current 4.6 appeared beside the amber dip and green recovery. Checked 40 layout combinations at 900 to 1,690 logical points with guests, a medal and optional FPS.
 
+- Across 1,120 pixels of the southern sea, the adjacent row means at the exposed edge differed by 34.13 gray levels before and 0.21 after, out of 255. See seam.log. The camera looking at the entrance is north in the capture list.
+- With the park paused at tick 90,226, median draw times in the paired entrance captures were 12.65 ms before and 12.8 ms after on High, 15.5 ms before and 15.65 ms after on Ultra. These are medians of four 45-frame means for each setting, waiting for the GPU every frame. A separate 30-frame run under load gave 17.3 to 18.7 ms on High and 21.2 to 21.5 ms on Ultra. Compilation was running concurrently. Use `--shot-list` with frames/repeat.json, `--size 1564x1024 --hud --threads 4 --frames 45`. These isolated views do not measure live gameplay. See frames.log and paired.log.
+
 ## Choices made
 
 - The return route clears the fishing bank. Use activity and depth for swimming, with land animals continuing to wade until deeper water. Preserve saved pose layout, navigation and the simulation clock. Shooting can now hit the moving silhouette at a different location.
@@ -35,6 +38,13 @@ Evidence is under `~/.cache/dinopark-agents/shots/item-126` in the parent profil
 - See compare.jpg, old/ocean, checkgate/ocean and second/ocean. Run `--shot-list` on Showcase with old/sea.json, `--hud --size 1564x1024 --threads 4 --mute`. The graph appears in second/ocean from the same camera with fieldcases/ratings.save.
 - `tools/web.sh check DinosaurPark-web.zip --play` passed in Chromium with Vulkan, including a quick save, reload, Continue and backup.
 
+- `tests/run_all.sh` passed all 627 game tests, seven additional checks and the engine scenarios with ENGINE PASS. The packaged Linux and web builds contain the gameplay changes through d9f14607. The last commit 05c486dd changed tests and documents only.
+- `tools/desktop.sh check DinosaurPark-linux.zip` passed. The installed Linux game captured 18 matching simulation ticks from two angles per hunter, and 16 frames of the playable pig. The directional wake and lowered crocodilian forelimbs are visible in current/crocodile and the settled sail in current/sail. The live graph fit at both 960 by 600 and 1,564 by 1,024.
+- A second Chromium pass on the package created a manual slot and verified both cancellation and a confirmed overwrite. The initial probe attempted to read the old page during a reload. The rerun waited for the new page loader before checking both stored generations. See manual-browser2.log.
+- Codex@dellpc-field-review independently checked 05c486dd, including shot timing, landing, evidence from the rigs, field commands, rating and ocean coverage. No outstanding findings. Checked the final close-ups after review.
+
+- The installed package passed `--ui-test` at 1280 by 720 with 52 steps and `--challenge-test` with all six exercises and five missions. `--edit-test` and `--build-test` passed. Operations and Terrain matched over 299,520 pixels. The 16-frame shoreline replay used the original pre-recovery Showcase save. All five interactive comparisons passed frame and link checks.
+
 ## Left
 
-Verify the final Linux archive, optimized suite and independent review.
+Windows and macOS were not tested. The bank search still needs a connected way out. Long tails and necks can overlap in crowded groups.

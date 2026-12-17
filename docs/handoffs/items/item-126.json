@@ -3,36 +3,20 @@
   "goal": "Give swimming animals distinct water movement and clear instructional and routine action noise from field play",
   "accept": "Inspect rendered swim cycles in and out of the water and the field display in missions and reserve survival including reload feedback",
   "rank": 100,
-  "state": "claimed",
+  "state": "done",
   "needs": [
     "gpu"
   ],
   "handoff": "docs/handoffs/swimming.md",
-  "mode": "manual",
-  "owner": "Codex@dellpc-parity",
-  "paths": [
-    "src/presentation/",
-    "src/kernels/pose.zig",
-    "src/kernels/pose_apply.zig",
-    "src/view.zig",
-    "src/model_test.zig",
-    "docs/engine-changes.md",
-    "docs/game-guide.md",
-    "src/viewer/shaders/model.vert",
-    "src/game/survival/survival_gear.zig",
-    "src/ui/hud/camp_hud.zig",
-    "src/ui/hud/mission_hud.zig",
-    "src/ui/hud/park_hud.zig"
-  ],
   "risk": "graphics",
-  "next": "Check packaged Linux swim cycles and HUD, optimized tests and independent review.",
   "checkpoint": {
     "revision": "05c486dd3f665ba822b880308adcab11784915d5",
-    "checks": "627 Debug tests, 13 model checks, five matching coast cameras, 40 rating layouts, mission and reserve reload and browser restore passed."
+    "checks": "627 game tests in Debug and ReleaseSafe, ENGINE PASS, 13 model checks, Linux park and five missions with six exercises, verified two web save generations, compared five ocean views and matched swim cycles."
   },
   "review": {
     "by": "Codex@dellpc-field-review",
     "summary": "Independent review found no actionable defects in swimming and shot timing, field HUD, rating history or ocean coverage. Followed up on the remaining visual check with final Deinosuchus and Spinosaurus close-ups at water level and overhead.",
     "revision": "05c486dd3f665ba822b880308adcab11784915d5"
-  }
+  },
+  "completed_by": "Codex@dellpc-parity"
 }
