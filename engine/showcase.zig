@@ -34,13 +34,13 @@ pub fn create(init: std.process.Init, args: []const [:0]const u8, out: *std.Io.W
         s.time.tick = 12 * economy.dayTicks(data);
         park.world.get().tick = s.time.tick;
         s.economy = economy.Economy.init(data, s.time.tick);
+        const morning: usize = @intFromFloat(@round(0.53139 * @as(f64, @floatFromInt(economy.dayTicks(data)))));
         try @import("showcase_layout.zig").publish(&s);
-        try @import("showcase_animals.zig").install(&s);
+        try @import("showcase_animals.zig").install(&s, morning);
         try s.visits.exhibits.update(&s);
         _ = try @import("marketing.zig").apply(&s, .{ .mascot = "triceratops" }, 0);
         // Open for just over half a day. The authored park was saved
         // 0.53139 days into day 13. All visitors pay and navigate normally.
-        const morning: usize = @intFromFloat(@round(0.53139 * @as(f64, @floatFromInt(economy.dayTicks(data)))));
         for (0..morning) |i| {
             if (i % (2 * hz) == 0) try sendTeam(&s);
             try advance(&s, 1);

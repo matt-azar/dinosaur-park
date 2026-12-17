@@ -15,6 +15,7 @@ const Animal = struct {
     heading: f64,
     home: [2]u16,
     age: f64,
+    hatched: bool,
     life: f64,
     build: f64,
     pace: f64,
@@ -62,7 +63,7 @@ fn release(s: *Simulation, src: Animal, genome: f64) !Handle {
     return error.NoShowcaseHome;
 }
 
-fn restore(s: *Simulation, src: Animal, genome: f64, name: Text) !void {
+fn restore(s: *Simulation, src: Animal, genome: f64, name: Text, morning: u64) !void {
     const h = try release(s, src, genome);
     const herd = &s.population.?.herd;
     const d = herd.kernel.dinoRow(h.index);
@@ -79,8 +80,26 @@ fn restore(s: *Simulation, src: Animal, genome: f64, name: Text) !void {
     d.pz = d.z;
     d.heading = src.heading;
     d.pheading = src.heading;
-    d.age = src.age;
+    // Age is measured at the time the player takes over. Run this
+    // morning once. Adult founders predate the first hatchery release.
+    const data = s.catalog.?.data();
+    const day: f64 = @floatFromInt(@import("economy.zig").dayTicks(data));
+    const age: u64 = @intFromFloat(@round(src.age * day));
+    if (age < morning or age - morning > s.time.tick) return error.BadShowcaseAge;
+    d.age = @as(f64, @floatFromInt(age - morning)) / day;
+    plan.wild.birth_tick = if (src.hatched) @max(1, s.time.tick - (age - morning)) else 0;
     d.life = src.life;
+    // Offspring inherit their parents' unscaled lifespan factors. Undo
+    // the sampled genome adjustment used by hatch.born.
+    const rules = @import("data/rules.zig");
+    const threshold = data.settings.hatch_genome;
+    const factor = rules.genome_life_low + (1 - rules.genome_life_low) * (genome - threshold) / (1 - threshold);
+    for (rules.profiles) |pr| {
+        if (!std.mem.eql(u8, pr.model, kind.model)) continue;
+        const range = pr.life[1] - pr.life[0];
+        if (range > 0) plan.wild.life_factor = 0.85 + 0.3 * std.math.clamp((src.life / factor - pr.life[0]) / range, 0, 1);
+        break;
+    }
     d.growth = 1;
     d.shown = 1;
     d.hunger = src.hunger;
@@ -98,7 +117,7 @@ fn restore(s: *Simulation, src: Animal, genome: f64, name: Text) !void {
     }
 }
 
-pub fn install(s: *Simulation) !void {
+pub fn install(s: *Simulation, morning: u64) !void {
     const data = s.catalog.?.data();
     const research = &s.research.?.r;
     @memset(research.unlocked, true);
@@ -112,7 +131,7 @@ pub fn install(s: *Simulation) !void {
         errdefer std.log.err("Showcase {s} at {d},{d}", .{ src.species, src.home[0], src.home[1] });
         for (species, 0..) |row, i| {
             if (!std.mem.eql(u8, src.species, row[0])) continue;
-            try restore(s, src, row[1], if (seen[i]) "" else row[2]);
+            try restore(s, src, row[1], if (seen[i]) "" else row[2], morning);
             seen[i] = true;
             break;
         } else return error.UnknownSpecies;

@@ -6,7 +6,7 @@ These are the grounds, lots and residents of the hand-edited Day 13 park on seed
 - `layout.txt` has 192 rows of 192 cells. The same orientation applies to all the files.
 - `buildings.json` records the 161 lots in their original order. Coordinates are the low corner of the rotated footprint. Turns count quarter turns. Use the catalog for footprint sizes, the matching paved or occupied code and entrances. Pair the viewing dome with the nearby hut.
 - `structures.json` lists contiguous fences along x or z, individual manual gate edges, bridge deck levels, rocks and the five stop cells in route order. Derive automatic gates from the track. Openings for passing vehicles belong to the live game.
-- `residents.json` has 30 animals of 12 species in the four exhibits. Positions are metres, homes are cell pairs, headings are radians and age and life are park days. The new simulation owns their IDs, social groups, routes and decisions.
+- `residents.json` has 30 animals of 12 species in the four exhibits. Positions are metres, homes are cell pairs, headings are radians and age and life are park days. The new simulation owns their IDs, social groups, routes and decisions. `hatched` records whether a species medal applies. The three surviving young from the initial groups (last Triceratops, Brachiosaurus and Stegosaurus) and six subsequent births qualify. Adult founders count toward the full collection.
 
 | Symbol | Meaning |
 |---|---|
