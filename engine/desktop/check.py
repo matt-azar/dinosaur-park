@@ -82,10 +82,12 @@ def inspect(archive, play=False, wine=False, transfer=None):
         bad = data.testzip()
         if bad:
             raise ValueError(f"CRC failure in {bad}")
+        compact = "BUILD.txt" in names and b"\nAudio Ogg Vorbis (" in data.read("BUILD.txt")
+        ext = "ogg" if compact else "wav"
         expected = {"LICENSES.txt", "credits.txt", "models.dp",
                     "starter.save", "showcase.save", "assets/dave/head.bin",
-                    "assets/dave/words.bin", "assets/sounds/music_loop.wav",
-                    "assets/sounds/music_menu.wav", "assets/speech/index.json"}
+                    "assets/dave/words.bin", f"assets/sounds/music_loop.{ext}",
+                    f"assets/sounds/music_menu.{ext}", "assets/speech/index.json"}
         expected.update(f"assets/staff/{row}.json" for row in
                         ("front", "grounds", "story", "trade", "works"))
         is_windows = "DinosaurPark.exe" in names
@@ -121,17 +123,30 @@ def inspect(archive, play=False, wine=False, transfer=None):
                 raise ValueError(f"Missing execute permission: {exe}")
         for name in ("starter.save", "showcase.save"):
             check_park(data.read(base + name), name)
-        if b"Sam Lantinga" not in data.read("LICENSES.txt"):
+        licenses = data.read("LICENSES.txt")
+        if b"Sam Lantinga" not in licenses:
             raise ValueError("Missing SDL license")
+        if compact and any(term not in licenses for term in
+                           (b"## libogg-", b"## libvorbis-", b"Jutta Degener and Carsten Bormann")):
+            raise ValueError("Missing Vorbis decoder notices")
         index = json.loads(data.read(base + "assets/speech/index.json"))
-        clips = {f"{base}assets/speech/{voice}/{key}.wav"
+        clips = {f"{base}assets/speech/{voice}/{key}.{ext}"
                  for key, line in index["lines"].items() for voice in line["voices"]}
         if not clips or clips - names:
             raise ValueError(f"Missing speech recordings: {sorted(clips - names)[:5]}")
         cues = [name for name in names
-                if name.startswith(base + "assets/sounds/") and name.endswith(".wav")]
+                if name.startswith(base + "assets/sounds/") and name.endswith("." + ext)]
         if len(cues) < 53:
             raise ValueError("Incomplete music and effects library")
+        if any(name.endswith(".wav" if compact else ".ogg") for name in names):
+            raise ValueError("Mixed desktop audio formats")
+        if compact:
+            for name in clips.union(cues):
+                with data.open(name) as recording:
+                    head = recording.read(58)
+                if (data.getinfo(name).file_size > 4 << 20 or len(head) != 58 or
+                        head[:4] != b"OggS" or head[26:35] != b"\x01\x1e\x01vorbis"):
+                    raise ValueError(f"Invalid Vorbis recording: {name}")
         print(f"PASS {archive.name} | {len(cues)} cues, {len(clips)} voices, "
               f"{size:,} bytes installed, {archive.stat().st_size:,} bytes packed")
         if play or wine:

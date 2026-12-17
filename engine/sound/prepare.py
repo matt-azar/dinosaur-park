@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Export Dinosaur Park's recordings for systems without a Vorbis decoder.
+"""Export the game's sound effects, music and speech for desktop builds.
 
-Run on a machine with libsndfile. Only the output directory travels with
-the standalone viewer. Its WAV reader has no decoder dependency.
+Default output is 16-bit WAV prepared with libsndfile. The optional compact
+bundle keeps original Ogg files for the build with the Xiph decoder.
 """
 import argparse
 import ctypes as c
@@ -68,6 +68,8 @@ def main():
     parser.add_argument("destination", type=Path, help="Standalone audio bundle")
     parser.add_argument("--without-speech", action="store_true",
                         help="Retain speech index and subtitles, skip voice recordings")
+    parser.add_argument("--compact-audio", action="store_true",
+                        help="Copy the original Vorbis recordings without transcoding")
     args = parser.parse_args()
     source, dest = args.source.resolve(), args.destination.resolve()
     if source.is_relative_to(dest) or dest.is_relative_to(source):
@@ -83,11 +85,16 @@ def main():
                     if not (name.isascii() and name.replace("_", "").isalnum()):
                         parser.error(f"Unexpected speech identifier {name!r}")
                 paths.append(source / "speech" / voice / f"{key}.ogg")
-    snd = library()
+    snd = None if args.compact_audio else library()
     total = 0
     for path in paths:
-        out = dest / path.relative_to(source).with_suffix(".wav")
-        export(snd, path, out)
+        out = dest / path.relative_to(source)
+        if args.compact_audio:
+            out.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(path, out)
+        else:
+            out = out.with_suffix(".wav")
+            export(snd, path, out)
         total += out.stat().st_size
     (dest / "speech").mkdir(parents=True, exist_ok=True)
     shutil.copyfile(index, dest / "speech" / "index.json")

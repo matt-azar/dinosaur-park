@@ -1,6 +1,7 @@
 """Build an installable standalone desktop archive. There is no upload path."""
 import argparse
 from datetime import datetime, timezone
+from functools import partial
 import os
 import platform
 from pathlib import Path
@@ -13,6 +14,7 @@ import zipfile
 import check
 import macos
 import sdk
+import vorbis
 import windows
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -20,7 +22,7 @@ ENGINE = ROOT / "engine"
 VIEWER = ENGINE / "viewer"
 
 
-def compile_game(target, include, work, binary, jobs, *libraries):
+def compile_game(target, include, work, binary, jobs, *libraries, audio=()):
     """Translate the target's own headers. The viewer embeds shaders and fonts."""
     work.mkdir()
     bindings = subprocess.check_output(
@@ -28,15 +30,18 @@ def compile_game(target, include, work, binary, jobs, *libraries):
     shader_args = ["--metal"] if "-macos" in target else []
     shaders = subprocess.check_output(
         [sys.executable, VIEWER / "shaders/build.py", work, *shader_args])
-    (work / "sdl.zig").write_bytes(bindings + b"\n" + shaders + b"pub const park_package = true;\n")
+    flags = b"pub const park_package = true;\n"
+    if audio:
+        flags += b"pub const park_compact_audio = true;\n"
+    (work / "sdl.zig").write_bytes(bindings + b"\n" + shaders + flags)
     sdk.run("zig", "build-exe", f"-j{jobs}", "-target", target, "-O", "ReleaseFast",
             "-fllvm", "-fstrip", "-fno-each-lib-rpath", "--stack", "16777216",
-            "--dep", "park", "--dep", "sdl", "-Mroot=engine/view.zig",
+            *audio, "--dep", "park", "--dep", "sdl", "-Mroot=engine/view.zig",
             "-Mpark=native/src/standalone.zig", f"-Msdl={work / 'sdl.zig'}",
             "-lc", *libraries, f"-femit-bin={binary}", cwd=ROOT)
 
 
-def linux(args, work, install):
+def linux(args, work, install, compile_game):
     prefix = sdk.linux_sdl(args.jobs)
     binary = install / "DinosaurPark.x86_64"
     compile_game(sdk.LINUX, prefix / "include", work / "linux", binary,
@@ -76,7 +81,8 @@ def content(args, base):
         dest.mkdir(parents=True)
         for path in (ROOT / "assets" / folder).glob(f"*.{suffix}"):
             shutil.copyfile(path, dest / path.name)
-    sdk.run(sys.executable, ENGINE / "sound/prepare.py", ROOT / "assets", base / "assets")
+    audio = ["--compact-audio"] if args.compact_audio else []
+    sdk.run(sys.executable, ENGINE / "sound/prepare.py", ROOT / "assets", base / "assets", *audio)
 
 
 def archive(install, target):
@@ -114,18 +120,23 @@ def build(args):
         resources = install / macos.RESOURCES if args.target == "macos" else install
         resources.mkdir(parents=True, exist_ok=True)
         content(args, resources)
+        compiler = compile_game
+        audio_info = ""
+        if args.compact_audio:
+            compiler = partial(compile_game, audio=vorbis.prepare(work, resources / "LICENSES.txt"))
+            audio_info = f"Audio Ogg Vorbis ({vorbis.OGG}, {vorbis.VORBIS})\n"
         date = datetime.fromtimestamp(int(os.environ.get("SOURCE_DATE_EPOCH",
                                       datetime.now(timezone.utc).timestamp())), timezone.utc)
         if args.target == "macos":
-            launcher = macos.build(args, work, install, date, compile_game)
+            launcher = macos.build(args, work, install, date, compiler)
         elif args.target == "windows":
-            launcher = windows.build(args, work, install, date, compile_game)
+            launcher = windows.build(args, work, install, date, compiler)
         else:
-            linux(args, work, install)
+            linux(args, work, install, compiler)
             launcher = "DinosaurPark.sh"
         (install / "BUILD.txt").write_text(
             f"Dinosaur Park\n{args.target} {date:%Y-%m-%d}\nZig {sdk.ZIG}\nSDL {sdk.SDL}\n"
-            f"Keep these files together. Start {launcher}.\n", encoding="utf-8")
+            f"{audio_info}Keep these files together. Start {launcher}.\n", encoding="utf-8")
         candidate = work / name
         archive(install, candidate)
         check.inspect(candidate)
@@ -159,6 +170,8 @@ def main():
     for flag in ("models", "notices", "starter", "showcase", "output"):
         release.add_argument("--" + flag, type=Path, required=True)
     release.add_argument("--jobs", type=int, choices=(1, 2), default=2)
+    release.add_argument("--compact-audio", action="store_true",
+                         help="Package original recordings with a linked Vorbis decoder")
     commands.add_parser("linux", parents=[release], help="Build the x86-64 Linux Vulkan release")
     commands.add_parser("windows", parents=[release], help="Build the x86-64 Windows Vulkan release")
     commands.add_parser("macos", parents=[release], help="Build the universal macOS Metal app")

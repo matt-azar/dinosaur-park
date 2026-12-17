@@ -3,6 +3,8 @@
 //! on a machine without a Vorbis decoder.
 const std = @import("std");
 const builtin = @import("builtin");
+const executable = @import("root");
+const compact = @hasDecl(executable, "compact_audio") and executable.compact_audio;
 const Cue = @import("../sound.zig").Cue;
 const Allocator = std.mem.Allocator;
 const Text = []const u8;
@@ -32,7 +34,7 @@ const Info = extern struct {
 
 // The Windows and web targets have no std.DynLib loader in this Zig
 // version. Their prepared WAVs use the same PCM reader as the other builds.
-const can_load = builtin.link_libc and builtin.os.tag != .windows and !builtin.cpu.arch.isWasm();
+const can_load = !compact and builtin.link_libc and builtin.os.tag != .windows and !builtin.cpu.arch.isWasm();
 const Source = opaque {};
 const Sndfile = struct {
     lib: std.DynLib,
@@ -120,12 +122,15 @@ pub const Decoder = struct {
                 else => return err,
             }
         }
-        const file = try std.fmt.bufPrint(&path, "{s}/{s}.wav", .{ self.root, stem });
-        const raw = std.Io.Dir.cwd().readFileAlloc(self.io, file, self.allocator, .limited(44 + limit * 4)) catch |err| switch (err) {
+        const extension = if (compact) ".ogg" else ".wav";
+        const file = try std.fmt.bufPrint(&path, "{s}/{s}{s}", .{ self.root, stem, extension });
+        const max_bytes = if (compact) 4 << 20 else 44 + limit * 4;
+        const raw = std.Io.Dir.cwd().readFileAlloc(self.io, file, self.allocator, .limited(max_bytes)) catch |err| switch (err) {
             error.FileNotFound => return error.MissingClip,
             else => return err,
         };
         defer self.allocator.free(raw);
+        if (compact) return @import("vorbis.zig").decode(self.allocator, raw, limit);
         return pcm(self.allocator, raw, limit);
     }
 };
