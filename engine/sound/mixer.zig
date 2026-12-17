@@ -296,6 +296,12 @@ pub const Mixer = struct {
     }
 
     pub fn say(self: *Mixer, slot: Speech, clip: Clip, pos: ?Vec, pitch: f32) void {
+        // A player response and a headline outrank unsolicited speech.
+        // Even if both arrive during a remark, never mix a third voice.
+        if (slot == .remark and (self.speaking(.adviser) or self.speaking(.conversation))) return;
+        if ((slot == .adviser and self.speaking(.conversation)) or (slot == .conversation and self.speaking(.adviser))) {
+            self.voices[@backingInt(Speech.remark)] = .{};
+        }
         const v = sound.db(switch (slot) {
             .adviser => -1,
             .conversation => 1,

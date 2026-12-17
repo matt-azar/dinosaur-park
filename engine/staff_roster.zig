@@ -110,6 +110,7 @@ fn base(s: *const Simulation, p: posts.Post) i32 {
         .tour => return if (s.ops.station(p.lot)) |station| station.route[0] else -1,
         .bus => return site.roadAccess(m, b, e.site),
         .gardener => return site.access(m, b, e.site),
+        .manager, .paleontologist => return @import("staff_paths.zig").entrance(s, e),
         .helicopter => return @import("dispatch_air.zig").base(s, p.lot),
         .ranger, .maintenance => {
             if (@import("vehicle_garage.zig").forPost(s, p)) |bay| return bay.approach(m);
@@ -164,6 +165,8 @@ fn hire(s: *Simulation, p: posts.Post, at: i32) !records.Actor {
         .version = s.input.graph_version,
         .until = s.time.tick + (p.slot * 7),
     };
+    const adviser = @import("staff_adviser.zig");
+    if (adviser.role(p.role) != null) adviser.start(&d, s.time.tick);
     parkAt(s, &d, reg.get(h).?);
     return .{ .duty = d };
 }

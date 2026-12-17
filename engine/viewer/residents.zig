@@ -831,10 +831,16 @@ pub fn addWithModels(mesh: *Mesh, sim: anytype, models: anytype) !void {
         const e = r.get(h).?;
         if (!e.visible or e.vehicle != null) continue;
         const id: f64 = @floatFromInt(i);
+        var yaw = if (e.vx == 0 and e.vz == 0) f(id * 2.4) else f(std.math.atan2(e.vx, e.vz));
+        if (sim.catalog != null and (e.role == .manager or e.role == .paleontologist)) {
+            if (sim.ops.find(h)) |a| if (a.duty.motor.oriented) {
+                yaw = f(a.duty.motor.yaw);
+            };
+        }
         const p = Pose{
             .mesh = mesh,
             .base = if (sim.catalog == null) .{ f(e.x), f(e.y), f(e.z) } else dutyPosition(e, alpha),
-            .yaw = if (e.vx == 0 and e.vz == 0) f(id * 2.4) else f(std.math.atan2(e.vx, e.vz)),
+            .yaw = yaw,
         };
         if (models != null and try models.?.worker(h, e, p.base, p.yaw, sim.catalog != null)) continue;
         try person(p, .{

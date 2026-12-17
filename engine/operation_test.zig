@@ -1220,3 +1220,82 @@ test "owner shuttle books the opposite party during a live exit and restarts ear
     try t.expectEqual(paid, s.ops.stats.boardings);
     try ops.validate(s);
 }
+
+test "adviser rounds visit the report, answer on foot and return to the desk through a save" {
+    var f = try Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    const HZ = @import("clock.zig").HZ;
+    const walk = @import("staff_walk.zig");
+    const adviser = @import("staff_adviser.zig");
+    const dave = s.ops.at(1, 0).?.duty.person;
+    const paula = s.ops.at(28, 0).?.duty.person;
+    try t.expectEqual(.manager, s.population.?.registry.read(dave).?.role);
+    try t.expectEqual(.paleontologist, s.population.?.registry.read(paula).?.role);
+    while (s.time.tick < 3000 and s.ops.find(dave).?.duty.phase != .idle) try s.step();
+    const a = s.ops.find(dave).?;
+    try t.expectEqual(.idle, a.duty.phase);
+    try t.expectEqualStrings("dave_desk", adviser.line(&a.duty));
+    try t.expect(s.population.?.registry.read(dave).?.visible and s.population.?.registry.read(paula).?.visible);
+    const map = &park.world.get().map;
+    try t.expectEqual(a.duty.base, walk.cell(map, s.population.?.registry.read(dave).?));
+    // Trigger the next review before the mechanics have claimed this call.
+    const lot = &s.buildings.rows.items[s.buildings.index(6).?];
+    lot.broken = true;
+    a.duty.until = s.time.tick;
+    try adviser.tick(s, a, s.population.?.registry.get(dave).?);
+    try t.expectEqual(.outbound, a.duty.phase);
+    try t.expectEqual(.inspect, a.duty.job.task);
+    try t.expectEqualStrings("dave_out", adviser.line(&a.duty));
+    const at = a.duty.job.cell;
+    const dx = @mod(at, map.n) - lot.site.x;
+    const dz = @divTrunc(at, map.n) - lot.site.z;
+    try t.expect(dx * dx + dz * dz < 12 * 12);
+    const end = s.time.tick + 160 * HZ;
+    while (s.time.tick < end and s.ops.find(dave).?.duty.phase == .outbound) try s.step();
+    const duty = &s.ops.find(dave).?.duty;
+    try t.expectEqual(.working, duty.phase);
+    try t.expectEqual(8 * HZ, duty.until - s.time.tick);
+    const worker = s.population.?.registry.read(dave).?;
+    try t.expectEqual(at, walk.cell(map, worker));
+    try s.submit(.{ .owner = .{ .place = .{ .x = worker.x, .z = worker.z } } });
+    const target = @import("interaction.zig").target(s) orelse return error.NoAdviser;
+    try t.expectEqual(.adviser, target.kind);
+    try t.expectEqualStrings("Dave", target.label);
+    try s.submit(.{ .owner = .use });
+    try t.expect(!s.owner.boosted(dave, s.time.tick));
+    const prev = duty.motor.yaw;
+    for (0..HZ) |_| try s.step();
+    try t.expectApproxEqAbs(0.4, park.map.wrapPi(s.ops.find(dave).?.duty.motor.yaw - prev), 0.0001);
+    const saved = try s.checkpoint(t.allocator);
+    defer t.allocator.free(saved);
+    for (0..7 * HZ) |_| try s.step();
+    try t.expectEqualStrings("dave_back", adviser.line(&s.ops.find(dave).?.duty));
+    while (s.time.tick < end and s.ops.find(dave).?.duty.phase != .idle) try s.step();
+    const home = &s.ops.find(dave).?.duty;
+    try t.expectEqual(.idle, home.phase);
+    try t.expectEqual(25 * HZ, home.until - s.time.tick);
+    try t.expectEqual(home.base, walk.cell(map, s.population.?.registry.read(dave).?));
+    try t.expect(s.ops.find(paula).?.duty.distance > 0);
+    const arrived = s.time.tick;
+    const digest = try s.digest(t.allocator);
+    try resumePark(s, saved);
+    while (s.time.tick < arrived) try s.step();
+    try t.expectEqualDeep(digest, try s.digest(t.allocator));
+    try ops.validate(s);
+    // Cut only the path in front of the office while Dave is away.
+    // The other nearby paths should not serve as an invisible entrance.
+    try resumePark(s, saved);
+    try s.submit(.{ .edit = &.{.{ .tool = .remove_path, .x = 54, .z = 12, .width = 3 }} });
+    try s.step();
+    const waiting = &s.ops.find(dave).?.duty;
+    try t.expectEqual(-1, waiting.base);
+    try t.expect(waiting.blocked_since != 0);
+    try t.expectEqual(at, walk.cell(map, s.population.?.registry.read(dave).?));
+    try ops.validate(s);
+    try s.submit(.{ .edit = &.{.{ .tool = .path, .x = 54, .z = 12, .width = 3 }} });
+    try s.step();
+    try t.expectEqual(.returning, s.ops.find(dave).?.duty.phase);
+    try t.expectEqual(0, s.ops.find(dave).?.duty.blocked_since);
+    try ops.validate(s);
+}

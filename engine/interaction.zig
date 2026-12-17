@@ -13,7 +13,7 @@ const Handle = @import("entities.zig").Handle;
 const events = @import("events.zig");
 const HZ = @import("clock.zig").HZ;
 const Text = []const u8;
-pub const Kind = enum { room, deck, back, balloon, enter, worker, guest, tooth, stranger, counter, sit, stand_up, shelter, closed, stop, waiting, station, ride, drive, fly };
+pub const Kind = enum { room, deck, back, balloon, enter, worker, adviser, guest, tooth, stranger, counter, sit, stand_up, shelter, closed, stop, waiting, station, ride, drive, fly };
 pub const Target = struct {
     kind: Kind,
     lot: u32 = 0,
@@ -33,7 +33,7 @@ pub const Target = struct {
             .balloon => "Board ",
             .guest => "Greet the guest",
             .worker => "Encourage ",
-            .counter, .stranger => "Speak to ",
+            .counter, .stranger, .adviser => "Speak to ",
             .sit => "Rest at ",
             .stand_up => "Stand up",
             .shelter => "Take shelter",
@@ -132,7 +132,9 @@ pub fn target(s: *const Sim) ?Target {
             const a = m.cellOf(p.x, p.z);
             const b = m.cellOf(e.x, e.z);
             if (!m.inBounds(b.x, b.z) or m.fenceBetween(a.x, a.z, b.x, b.z) != 0) continue;
-            t = .{ .kind = if (k == .staff) .worker else .guest, .h = h, .label = if (k == .staff) @tagName(e.role) else "", .distance = d };
+            if (@import("staff_adviser.zig").role(e.role)) |who| {
+                t = .{ .kind = .adviser, .h = h, .label = if (who == .dave) "Dave" else "Paula", .distance = d };
+            } else t = .{ .kind = if (k == .staff) .worker else .guest, .h = h, .label = if (k == .staff) @tagName(e.role) else "", .distance = d };
         }
     }
     const fleet = @import("owner_ride.zig");
@@ -175,6 +177,7 @@ pub fn apply(s: *Sim, id: u64, event: *events.Event) !void {
             }
             p.spoken +|= 1;
         },
+        .adviser => p.spoken +|= 1,
         .worker => {
             if (!p.boosted(t.h.?, s.time.tick)) event.detail = "worker_fresh";
             p.encourage(t.h.?, s.time.tick);

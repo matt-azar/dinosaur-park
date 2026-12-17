@@ -191,7 +191,8 @@ pub const Index = struct {
                 else => if (e.number % 2 == 0) "m2" else "f1",
             };
             const hello = staff(s, h, e.role);
-            return self.pick(voice, hello, @as(u64, turn) + e.number % 5);
+            const n = if (@import("staff_adviser.zig").role(e.role) != null) turn else @as(u64, turn) + e.number % 5;
+            return self.pick(voice, hello, n);
         }
         // A registry number stays with the person through save/reload.
         const who: u64 = e.number;
@@ -330,22 +331,45 @@ const Topics = struct {
 };
 
 fn staff(s: *const Simulation, h: entities.Handle, role: entities.Role) Text {
-    if (role == .manager) return "dave_talk";
-    if (role == .paleontologist) return "paula_talk";
-    const actor = s.ops.find(h) orelse return "driver_hello";
-    const d = &actor.duty;
+    const a = s.ops.find(h) orelse return "driver_hello";
+    const d = &a.duty;
+    if (@import("staff_adviser.zig").role(role) != null) return @import("staff_adviser.zig").line(d);
     const working = d.phase == .working;
     const idle = d.phase == .idle;
     return switch (role) {
-        .cleaner => if (idle) "cleaner_clean" else if (working) "cleaner_sweep" else "cleaner_litter",
-        .gardener => if (idle) "landscaper_tidy" else if (d.job.task == .mow) "landscaper_mow" else "landscaper_garden",
-        .surveyor => if (idle) "services_wait" else if (working) "services_notes" else "services_ask",
-        .security, .guard => if (d.job.task == .security) "guard_scene" else if (d.job.task == .assist) "guard_aid" else "guard_patrol",
-        .medic => if (idle) "paramedic_hello" else if (working) "paramedic_treat" else if (d.phase == .outbound) "paramedic_rush" else "paramedic_drive",
-        .helicopter => if (idle) "paramedic_pad" else if (d.phase == .returning) "pilot_back" else if (d.job.task == .medical) "paramedic_drive" else if (d.job.task == .rescue) "pilot_sling" else "pilot_ranger",
-        .maintenance => if (idle) "mechanic_hello" else if (d.job.task == .mend) "mechanic_fence" else "mechanic_fix",
-        .ranger => if (idle) "ranger_hello" else if (d.job.task == .care) "ranger_treat" else "ranger_job",
-        .tour, .bus => if (idle) "driver_hello" else if (d.phase == .boarding) "driver_board" else if (d.phase == .touring) "driver_tour" else "driver_route",
+        .cleaner => if (idle) "cleaner_clean" else if (d.job.task != .sweep) "cleaner_hello" else if (working) "cleaner_sweep" else "cleaner_litter",
+        .gardener => switch (d.job.task) {
+            .mow => "landscaper_mow",
+            .tend => "landscaper_garden",
+            else => if (idle) "landscaper_tidy" else "landscaper_off",
+        },
+        .surveyor => if (idle) "services_wait" else if (d.job.task != .survey) "services_hello" else if (working) "services_notes" else "services_ask",
+        .security, .guard => switch (d.job.task) {
+            .shield => "guard_alert",
+            .security => "guard_scene",
+            .assist => if (d.job.subject != null) "guard_aid" else "guard_scene",
+            else => if (role == .security or idle) "guard_hello" else "guard_patrol",
+        },
+        .medic => if (d.seats != 0) "paramedic_drive" else if (working) "paramedic_treat" else if (d.phase == .outbound) "paramedic_rush" else "paramedic_hello",
+        .helicopter => switch (a.flight.landing) {
+            .pad => if (idle) "paramedic_pad" else "pilot_back",
+            .guest => "paramedic_rush",
+            .clinic, .coast => "paramedic_drive",
+            .animal => "pilot_ranger",
+            .home => "pilot_sling",
+        },
+        .maintenance => if (d.job.task == .mend and working) "mechanic_fence" else if (d.job.task == .repair and working) "mechanic_fix" else if (d.job.order != 0) "staff_busy" else "mechanic_hello",
+        .ranger => switch (d.job.task) {
+            .care => if (working) "ranger_treat" else "staff_busy",
+            .rescue, .collect => "ranger_job",
+            else => if (d.job.order != 0) "staff_busy" else "ranger_hello",
+        },
+        .tour, .bus => switch (d.phase) {
+            .boarding => "driver_board",
+            .touring => "driver_tour",
+            .calling, .driving => "driver_route",
+            else => "driver_hello",
+        },
         else => "driver_hello",
     };
 }

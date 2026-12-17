@@ -54,6 +54,8 @@ pub fn site(s: *const Sim, id: u32) Text {
 pub fn activity(s: *const Sim, a: *const rec.Actor) Text {
     const d = &a.duty;
     if (manual.active(s, d.person)) return "Owner at the controls";
+    const adviser = @import("../staff_adviser.zig");
+    if (adviser.role(d.post.role) != null) return if (d.base < 0) "No path to the office" else adviser.status(d);
     if (d.blocked_since != 0) return "Waiting for traffic";
     if (a.garage.stage == .docking) return "Parking";
     if (a.garage.stage == .reversing) return "Backing out";

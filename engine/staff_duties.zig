@@ -279,11 +279,8 @@ pub fn tick(s: *Simulation, a: *Actor) !void {
     const d = &a.duty;
     const now = s.time.tick;
     const e = s.population.?.registry.get(d.person) orelse return error.MissingEmployee;
-    if (d.post.role == .manager or d.post.role == .paleontologist) {
-        // Permanent advisers work at desks, outside the path simulation.
-        e.visible = false;
-        return;
-    }
+    const adviser = @import("staff_adviser.zig");
+    if (adviser.role(d.post.role) != null) return adviser.tick(s, a, e);
     if (d.version != s.input.graph_version) {
         if (!a.path.done()) s.ops.stats.reroutes += 1;
         d.version = s.input.graph_version;

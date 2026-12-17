@@ -110,6 +110,14 @@ The mixed-party regression checks a saved manifest and rejects an incorrect dire
 
 The driving regression uses the same park and real steering commands along the 124 m shuttle road. Two parties exchange at the second platform. A resumed wait yields the same digest as uninterrupted play. Leaving early from the same save releases the first group at the correct stop and carries the new group without an extra boarding. The steps close when everyone has finished. A commuter and a guest can start down separately, as in `Vehicle._call_at`.
 
+## Adviser rounds
+
+Dave at headquarters and Paula at the fossil lab follow `ParkManager.sim_tick` and `_go_out`. The first desk stay takes up to six seconds. Each adviser checks their current reports in priority order for a reachable path within ten cells of a reported location and less than 60 cells from the office. With no such report, the adviser samples reachable paths within 30 cells. Sampling just those paths avoids missing a small local network on the original eight random draws from the whole park.
+
+Advisers walk at 1.6 m/s, turn for eight seconds at 0.4 radians/s, return to the office and spend 25 seconds at the desk. A missing path leaves an adviser on site until it is repaired. A disconnected office keeps the adviser inside. These are permanent jobs, with no dispatch charge or short-term work bonus. The roster, walking prompt, visible model and spoken answer follow the current duty. The existing duty, path and heading records preserve the trip.
+
+The focused test sent Dave to a broken shop, spoke to him on the path, timed the inspection and desk stay and matched the park digest after a mid-inspection save. It also removed and replaced the office path while he was out. The operations replay passed through tick 18561 with 75 handovers, seven tours, 278 boardings, five manual orders and a $100 refund.
+
 ## Left
 
 The combined viewer owns manual movement and controls. The emergency command to let everyone off beside a path away from a bus stop still clears the bus at once. Staff walk to the doorstep and appear seated as they reach it, without a separate standing-to-sitting animation. Shift relief gestures are visual polish.

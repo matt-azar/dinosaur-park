@@ -71,12 +71,17 @@ test "sound: priorities, reach, stereo, phase continuity and independent speech"
     try t.expectEqual(1.0, out[1]);
     mixer.apply(&bank, frame, &.{});
     try t.expectEqual(3.0, mixer.engines[0].index);
-    for (std.enums.values(mix.Speech)) |slot| mixer.say(slot, bank.cues[0], null, 1);
+    mixer.say(.remark, bank.cues[0], null, 1);
+    mixer.say(.conversation, bank.cues[0], null, 1);
+    try t.expect(mixer.speaking(.conversation) and mixer.speaking(.remark));
+    mixer.say(.adviser, bank.cues[0], null, 1);
+    try t.expect(mixer.speaking(.adviser) and mixer.speaking(.conversation));
+    try t.expect(!mixer.speaking(.remark));
     frame.settings.manager_voice = false;
     frame.settings.mute = true;
     mixer.apply(&bank, frame, &.{});
     try t.expect(!mixer.speaking(.adviser));
-    try t.expect(mixer.speaking(.conversation) and mixer.speaking(.remark));
+    try t.expect(mixer.speaking(.conversation) and !mixer.speaking(.remark));
     mixer.render(&bank, &out);
     for (out) |sample| try t.expectEqual(0, sample);
 }
@@ -145,6 +150,25 @@ test "sound: listeners, weather and nearby animal calls do not advance simulatio
     const staff = s.ops.actors.items[0].duty.person;
     try t.expect(host.reply(&s, staff, "worker_fresh").?.len > 0);
     const index = &host.ctx.?.index.?;
+    var met: usize = 0;
+    for (s.ops.actors.items) |*a| {
+        const d = &a.duty;
+        const role = @import("staff_adviser.zig").role(d.post.role) orelse continue;
+        const saved_duty = d.*;
+        defer d.* = saved_duty;
+        const paula = role == .paula;
+        for ([_]@import("operation_records.zig").Phase{ .idle, .outbound, .working, .returning }, [_][]const u8{ "desk", "walk", "out", "back" }) |phase, part| {
+            d.phase = phase;
+            d.job = .{};
+            const answer = index.reply(&s, d.person, 0, "adviser").?;
+            var buf: [64]u8 = undefined;
+            try t.expect(answer.then == null);
+            try t.expectEqualStrings(if (paula) "paula" else "dave", answer.first.voice);
+            try t.expectEqualStrings(try std.fmt.bufPrint(&buf, "{s}_{s}", .{ @tagName(role), part }), answer.first.base());
+        }
+        met += 1;
+    }
+    try t.expectEqual(2, met);
     for (s.ops.actors.items) |*a| {
         if (a.duty.post.role != .cleaner) continue;
         const worker = a.duty.person;

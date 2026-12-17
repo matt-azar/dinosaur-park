@@ -19,6 +19,11 @@ fn post(s: *Simulation, worker_actor: *const records.Actor) !void {
         if (relief.number != @import("staff_roster.zig").number(d.post, d.shift ^ 1)) return error.InvalidCommute;
     }
     if (d.person.kind == .staff) {
+        const adviser = @import("staff_adviser.zig");
+        if (adviser.role(d.post.role) != null) {
+            if (!adviser.valid(worker_actor)) return error.InvalidStaffTask;
+            return;
+        }
         if (d.seats != 0 or d.job.order != 0) return error.InvalidRoster;
         switch (d.phase) {
             .idle, .returning => if (d.job.task != .patrol) return error.InvalidStaffTask,

@@ -34,7 +34,7 @@ pub fn anchor(s: *const Sim, tile: i32) i32 {
     return -1;
 }
 
-fn outside(s: *const Sim, entry: @import("building_records.zig").Entry) i32 {
+fn outside(s: *const Sim, entry: @import("building_records.zig").Entry, paths_only: bool) i32 {
     const m = &park.world.get().map;
     const width, const depth = entry.size(s.catalog.?.data());
     const x: i64 = entry.site.x;
@@ -44,6 +44,7 @@ fn outside(s: *const Sim, entry: @import("building_records.zig").Entry) i32 {
     // As in Shifts.door, any adjacent staff path wins, bollards included.
     // Otherwise prefer open ground on the side nearest the paths.
     for ([_]bool{ true, false }) |paved| {
+        if (!paved and paths_only) break;
         for ([_]u8{ 0, 1, 3, 2 }) |offset| {
             const side = (entry.site.rotation + offset) % 4;
             const length: i64 = if (side & 1 == 0) width else depth;
@@ -73,6 +74,11 @@ fn outside(s: *const Sim, entry: @import("building_records.zig").Entry) i32 {
     return best;
 }
 
+/// StaffWalker.home_cell for a walker who may not cross open ground.
+pub fn entrance(s: *const Sim, entry: @import("building_records.zig").Entry) i32 {
+    return outside(s, entry, true);
+}
+
 /// The roster's derived cache is discarded along with the old map graph.
 pub fn door(s: *const Sim, lot: u32) i32 {
     if (lot == 0) return park.world.get().map.gate[0];
@@ -80,7 +86,7 @@ pub fn door(s: *const Sim, lot: u32) i32 {
     const doors = s.ops.services.doors;
     const current = s.ops.built_for == s.input.graph_version and i < doors.len;
     if (current and doors[i] != empty) return doors[i];
-    const value = outside(s, s.buildings.rows.items[i]);
+    const value = outside(s, s.buildings.rows.items[i], false);
     if (current) doors[i] = value;
     return value;
 }
