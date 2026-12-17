@@ -10,14 +10,14 @@
 //!    `dinoMove` does of where the dinosaurs stand), never another row of its
 //!    own job;
 //!  - anything shared (a kill, a purchase, two rows meeting, an answer for the
-//!    script) goes to a list of the chunk's own (`Lists`, indexed by the
+//!    game) goes to a list of the chunk's own (`Lists`, indexed by the
 //!    chunk number) and is merged by the caller afterward, chunk by chunk, so
 //!    in row order; or to a slot a row, read in row order afterward;
 //!  - random numbers come from `rng.at(seed, id, tick, salt)` (world.random);
 //!  - nothing of the engine's is touched but its allocator (`gd.allocator`),
 //!    which any thread may use.
 //!
-//! How it runs. With `threads` 1 (also `--deterministic` and the browser),
+//! How it runs. With one thread (including the browser),
 //! or a job of a single chunk, the chunks run in order on the calling thread.
 //! Otherwise the job goes in one slot (`Slot`). In standalone executables,
 //! `start` creates persistent Zig threads. Each active participant gets one

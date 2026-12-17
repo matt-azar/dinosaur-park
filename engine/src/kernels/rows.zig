@@ -1,12 +1,6 @@
-//! Rows: the numbers of every entity of a kind, 64-bit, a fixed set of fields
-//! a row (docs/perf-overhaul-plan.md, "Rows and the thin object"). An id is a
-//! row's index: stable for the entity's life, reused after it is freed, and
-//! the row is wiped when it is taken.
-//!
-//! A kind declares its fields once as an enum (`pub const F = enum(usize) {
-//! X, Y, ... }`), keeps a `Table` in the World and offers `fields()` through
-//! its class (`names(F)`), which a test compares with the GDScript constants
-//! of the same names (`Native.fields_differ`).
+//! Fixed-width rows of 64-bit values. An entity's ID is its row index.
+//! Releasing a row makes its ID reusable. Allocation clears the contents.
+//! Each kind declares its field order once as an enum with usize tags.
 const std = @import("std");
 const check = @import("check.zig");
 const gd = @import("storage.zig").host;

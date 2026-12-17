@@ -4,8 +4,7 @@ const gd = @import("storage.zig").host;
 const map = @import("map.zig");
 const Floats = gd.PackedFloat32Array;
 
-// The extension shares packed storage with the renderer and saves.
-// Refresh the read slice on every write in case Godot detached the handle.
+// Refresh the read slice after a write that may detach shared storage.
 const Grid = struct {
     data: Floats,
     values: []const f32 = &.{},

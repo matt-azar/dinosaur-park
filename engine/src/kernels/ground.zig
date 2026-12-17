@@ -1,20 +1,9 @@
-//! The ground's mesh: `Terrain._build_chunk` in the library (2026-12-13).
-//! A chunk of up to `CHUNK` x `CHUNK` cells comes out as the five arrays the
-//! script hands to `ArrayMesh.add_surface_from_arrays`: two triangles a cell,
-//! six vertices each (not shared, as the script made them), with a smooth
-//! normal, a tint, the ground textures' weights in UV and UV2.x, and in
-//! UV2.y the code that tells the terrain shader what way (path, road, track,
-//! crossing, verge) is laid on the cell and how it joins its neighbors.
-//!
-//! What lies on each cell is read off the map (`surface`, `ParkMap._cell_surface`),
-//! and so are the bends of roads and tour track (`bendCode`, `ParkMap.bend_code`). The tint's
-//! noise is the engine's (`FastNoiseLite`, seed 5): the script fills a grid of
-//! it once a corner and passes it in.
-//!
-//! Every value is the script's to the bit: each step follows the GDScript
-//! (`MapRef.ground_chunk`, scripts/map_ref.gd), in doubles where GDScript
-//! computes in doubles and in 32-bit floats where it is a `Vector3`, `Vector2`
-//! or `Color`. `--nativetest` compares every chunk of a map byte for byte.
+//! Build the ground mesh for a chunk of up to CHUNK by CHUNK cells.
+//! Each cell contributes two triangles. The six vertices carry smooth
+//! normals, tint, ground texture weights and a code for the surface and its
+//! connections. Read the surface and curves from the map and tint noise
+//! from the supplied grid. Keep scalar calculations in f64 and the vertex
+//! attributes in f32.
 //!
 //! Threads: `build` only reads the map and writes its own output, so it may
 //! run on any thread, as long as nothing writes the map meanwhile.
@@ -74,8 +63,7 @@ pub fn surface(m: *const Map, cx: i64, cz: i64) u8 {
 // (notch, two cells of track, a bare shoulder). Codes:
 //   road whole  1 + q*36 + iu*6 + iv, fillet 201 + the same (unchanged)
 //   track whole 401 + q*16 + iu*4 + iv, fillet 601 + the same
-// A road answer is never replaced by a track answer. MapRef.find_bend is the
-// same rule in GDScript.
+// Road curves take precedence over track curves.
 
 /// ParkMap._bend_kind: 1 plain road, 0 ground a curve may be drawn on, 2 anything else.
 fn bendKind(m: *const Map, x: i64, z: i64) i64 {
@@ -413,7 +401,7 @@ const Chunk = struct {
     }
 };
 
-// --- Godot's math, as the script gets it -----------------------------------------
+// --- Scalar math -----------------------------------------
 
 /// Math::is_equal_approx for doubles.
 fn equalApprox(a: f64, b: f64) bool {
@@ -426,7 +414,7 @@ fn equalApprox(a: f64, b: f64) bool {
 inline fn clamp(v: f64, lo: f64, hi: f64) f64 {
     return if (v < lo) lo else if (v > hi) hi else v;
 }
-/// Math::smoothstep (GDScript's `smoothstep`).
+/// Smooth interpolation between the two edges.
 fn smoothstep(from: f64, to: f64, s: f64) f64 {
     if (equalApprox(from, to)) {
         if (from <= to) return if (s <= from) 0.0 else 1.0;

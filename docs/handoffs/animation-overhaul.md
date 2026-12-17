@@ -22,4 +22,4 @@ Use `tools/test/run_all.sh -k 'rigtest|posetest|animaltest|dinotest|walktest|dri
 
 1. In walk mode, check Edmontosaurus at the walk-to-run transition, Stegosaurus downhill, tight turns, stops and the 70 m transition. Check all wheels from oblique angles and in reverse.
 2. Compare close herds and moving vehicles on Medium on the mid-range laptop (60 fps target). Low on the old laptop (30 fps) awaits Matt’s approval.
-3. Authored activity clips, motion-captured guests and predictive crowd avoidance remain deferred. Vehicle clearance is tracked separately in [vehicle overlap checks](../testing-flags.md#vehicle-overlap-checks).
+3. Authored activity clips, motion-captured guests and predictive crowd avoidance remain deferred. Vehicle clearance is tracked separately in [vehicle overlap checks](https://github.com/matt-azar/dinosaur-park/blob/0ac406c5/docs/testing-flags.md#vehicle-overlap-checks).

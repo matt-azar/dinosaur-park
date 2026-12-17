@@ -1,24 +1,8 @@
-//! GuestKernel: every guest's row of numbers and the loops over them. The
-//! script's side is `GuestDraw` (scripts/entities/guest_draw.gd), which keeps
-//! the same field names and the GDScript references the tests compare each
-//! loop with, and `ParkSim` (scripts/park_sim.gd), which calls the loops:
-//!
-//!   a tick     `needs` (time, needs and timers of all), then `step` (waits,
-//!              routes, followers, a leader by one who is down), then `index`
-//!              (who stands in which cell, eased apart where they overlap)
-//!   a frame    `draw` (where each is drawn, between the last two ticks), then
-//!              `render` (the MultiMesh buffers of those in view)
-//!
-//! `needs`, `step` and `draw` answer short lists of (guest, what happened) for
-//! the script to act on: a thought that is due, a route walked, a wait over, a
-//! guest using a building. Decisions stay the script's. Each loop also has an entry
-//! for one guest (`needs_one`, `step_one`, `walk_one`, `follow_one`,
-//! `stand_by_one`, `draw_one`), which is what `Visitor._simulate`, `_move`,
-//! `_follow` and `_present` call when a test steps one guest by hand.
-//!
-//! The rows are the kernel's own (a `rows.Table`), not the World's: guests
-//! outlive a park's world by a frame, and the world is let go at each new park.
-//! The ground comes from the World's map (map.zig), always current.
+//! Guest row storage and batch operations over the world's map.
+//! A tick updates needs, advances routes and waits, and indexes the guests
+//! by cell. A frame interpolates their positions and fills instance buffers.
+//! The game handles events such as a completed wait or a building visit.
+//! Single-row operations share the same calculations as batch operations.
 const std = @import("std");
 const gd = @import("storage.zig").host;
 const g = @import("guests.zig");
@@ -47,7 +31,7 @@ fn drop(comptime T: type, held: *[]T) void {
     held.* = &.{};
 }
 
-/// GDScript's `clampi(int(v), 0, side - 1)`.
+/// Truncate the coordinate and clamp it to the grid.
 inline fn clampCell(v: f64, side: usize) usize {
     if (!(v > 0.0)) return 0;
     if (v >= @as(f64, @floatFromInt(side))) return side - 1;
@@ -917,8 +901,7 @@ pub const GuestKernel = struct {
         self.finishDraw(@intCast(id), code, targets.items());
     }
 
-    /// `guests.present` alone for guest `id`, simulated at (px, py, pz): for the
-    /// comparison with its GDScript reference.
+    /// Update one guest's presentation from a simulated position.
     pub fn present(self: *GuestKernel, id: i64, dt: f64, px: f64, py: f64, pz: f64) i64 {
         const r = self.rowOf(id) orelse return 0;
         if (self.frame.dt != dt) self.frame = g.Frame.of(dt);

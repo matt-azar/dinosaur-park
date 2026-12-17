@@ -1,4 +1,4 @@
-//! The kernel itself: plain Zig, no Godot types.
+//! Height queries over a square grid of corner samples.
 pub const HeightField = struct {
     heights: []const f32 = &.{}, // (n + 1) * (n + 1) corners
     n: i64 = 0,

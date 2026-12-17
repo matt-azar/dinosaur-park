@@ -36,7 +36,7 @@ Crowded means in ms, keyed to the handoff commits. The four-worker reports inclu
 - Recheck the tooling with `python3 -m unittest discover -s tools/test` and `python3 -m unittest discover -s tools/agents`. The first run with both changes passed 20 runner and 29 watcher and status tests.
 
 - The launcher hardware fixture now supplies the same native library entries as the host, including on the case that hides `xrandr`. Its stand-ins run without a GPU. `tools/test/play_gpu_test.sh` passed.
-- Two Linux ReleaseSafe builds produced different exact digests (`9f62193df340` and `3beb676dfb9e`). The differences were anonymous Zig symbols. Both gave `4e78a29d99dc` after stripping private copies. [Comparing runs](../testing-flags.md#comparing-runs) describes the distinction. The additional verification test passes and detects mid-run replacement.
+- Two Linux ReleaseSafe builds produced different exact digests (`9f62193df340` and `3beb676dfb9e`). The differences were anonymous Zig symbols. Both gave `4e78a29d99dc` after stripping private copies. [Comparing runs](https://github.com/matt-azar/dinosaur-park/blob/0ac406c5/docs/testing-flags.md#comparing-runs) describes the distinction. The additional verification test passes and detects mid-run replacement.
 
 ### Measuring time stuck at a fence
 
@@ -51,7 +51,7 @@ A pre-fix four-worker run (`n7lvY0`) running beside a separate suite missed the 
 
 Treat the concentration in one step as a game performance defect. Item-55 changed which neighbor rows need to be resolved in the actual game. It preserved the original sample, both limits, the first crowded tick and the single attempt. The herd assignments agreed with the control. Keep reporting the worst step alongside the mean.
 
-The vehicle tests also caught real regressions during integration. A combined sweep masked contact with a wall while a truck was still backing out of contact with a fence. A separate wall sweep and a regression at the same platform now catch that first contact. `staffbustest` found an impossible departure and `busfencetest` caught a lost route. The revised departure selects a clear berth once. `medtest` failed because the buggy wedged sideways 38 m from the patient. The control finished in 64 game seconds. Allowing the stalled buggy a swept turn cleared it in 94 seconds. See [vehicle checks](../testing-flags.md#vehicle-overlap-checks).
+The vehicle tests also caught real regressions during integration. A combined sweep masked contact with a wall while a truck was still backing out of contact with a fence. A separate wall sweep and a regression at the same platform now catch that first contact. `staffbustest` found an impossible departure and `busfencetest` caught a lost route. The revised departure selects a clear berth once. `medtest` failed because the buggy wedged sideways 38 m from the patient. The control finished in 64 game seconds. Allowing the stalled buggy a swept turn cleared it in 94 seconds. See [vehicle checks](https://github.com/matt-azar/dinosaur-park/blob/0ac406c5/docs/testing-flags.md#vehicle-overlap-checks).
 
 ### Repeated release tests
 

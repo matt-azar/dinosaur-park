@@ -1,7 +1,5 @@
-//! Guests: one row of 64-bit numbers a guest (the fields of `F`, the same
-//! names in the same order as the constants of `GuestDraw` in
-//! scripts/entities/guest_draw.gd) and what happens to a row. Plain functions
-//! over rows and the map: the class that keeps the rows is guest_kernel.zig.
+//! Guest simulation and drawing operations. Each row stores f64 fields
+//! in the order of `F`. The batch owner is guest_kernel.zig.
 //!
 //!   the tick    `needs` (time in the park, the needs, the timers), then one
 //!               of `stepSolo` (waiting, walking the route, a patient helped
@@ -10,13 +8,10 @@
 //!   the frame   `draw`: `present` (the drawn place follows the simulated one
 //!               a moment behind, the legs go by the ground covered) and
 //!               `stand` (the pose, the turn to an animal), then `shown`,
-//!               `instance` and `blob` for the buffers the MultiMeshes take
+//!               `instance` and `blob` for the instance buffers
 //!
-//! Each follows the GDScript it stands in for step for step (`Visitor`'s
-//! `_simulate`, `_move`, `_follow`, `_stand_by`, `_present` and `_stand` as
-//! they were before 2026-12-12; the references are `GuestDraw`'s `*_gd`), all
-//! in 64-bit numbers. `exp`, `sin` and `atan2` are Zig's own, not the engine's
-//! C library's, so results agree to about 1e-12, not to the bit.
+//! Use f64 for the row data. Transcendental functions can differ from
+//! historical capture values by around 1e-12.
 const std = @import("std");
 const spatial = @import("spatial.zig");
 const Map = @import("map.zig").Map;
@@ -201,7 +196,7 @@ pub const NEW: u16 = 4; // drawn here for the first time (or after a jump)
 pub const WALKED: u16 = 8; // striding out: the standing pose is to be chosen again
 pub const MOVING: u16 = 16; // (`follow`) walking to keep up, not standing in place
 
-// Visitor's and Crowd's constants (a comparison in --guesttest fails if they drift).
+// Shared movement and crowd constants.
 pub const LAG = 7.0; // Visitor.LAG
 pub const RUN_SPEED = 3.8; // Visitor.RUN_SPEED
 pub const RAIN_HURRY = 1.25; // Visitor.RAIN_HURRY
@@ -216,7 +211,7 @@ const LANE_ROOM_ALONE = 0.4;
 const LANE_AHEAD = 1.6;
 const PI = 3.141592653589793;
 
-/// Gait's constants (scripts/entities/gait.gd), handed over by the script.
+/// Gait parameters for guest presentation.
 pub const Gait = struct {
     leg: f64 = 0.9,
     walk_swing: f64 = 0.42,

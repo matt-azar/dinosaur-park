@@ -1,15 +1,6 @@
-//! Rain on a new island: `Erosion.run` (scripts/world/erosion.gd), step for
-//! step, so the island is the script's to the bit. Drops of water run
-//! downhill over the height field, pick up soil where they speed up and drop
-//! it where they slow down. The method and its figures are the script's
-//! (`Erosion.run_gd` is the reference, held to this in `--terraintest`): a
-//! change is made in both.
-//!
-//! Pure: numbers in, numbers out, no map, no engine call but the allocator.
-//! Safe on any thread (the loading screen raises a new island on a worker).
-//!
-//! As GDScript computes: every figure is a double, and a height is rounded
-//! to 32 bits each time it is written back into the field.
+//! Rain erosion for new islands. Drops carry soil downhill and deposit it
+//! as they slow down. The inputs supply the drop positions and jitter.
+//! Calculate in f64 and round to f32 on each write to the height field.
 const std = @import("std");
 
 const INERTIA: f64 = 0.06; // how much a drop keeps its way rather than turn downhill
@@ -32,7 +23,7 @@ inline fn wide(v: f32) f64 {
 inline fn narrow(v: f64) f32 {
     return @floatCast(v);
 }
-/// GDScript's maxf and minf (the engine's MAX and MIN).
+/// Scalar maximum and minimum.
 inline fn maxf(a: f64, b: f64) f64 {
     return if (a > b) a else b;
 }

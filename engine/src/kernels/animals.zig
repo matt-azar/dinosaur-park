@@ -1,18 +1,8 @@
-//! Animals: every goat, pig and dinosaur as a row of numbers, the ground they
-//! walk on, the grass they eat and the kernels that step them. Part of the one
-//! `World` (world.zig); the class the script calls is `AnimalKernel`
-//! (animal_kernel.zig). See docs/perf/animals.md.
-//!
-//! What lives here and what stays in the script: a row holds an animal's
-//! place, heading, needs and what it is doing in a few numbers, and the
-//! kernels do what every animal does every tick (move, steer round a fence,
-//! look about, get hungry). What an animal decides (where the herd goes, who
-//! is hunted, who breeds) stays in GDScript, which reads what the kernel
-//! sensed (`stockSense`'s records) and answers with a few calls (`headFor`,
-//! `keepClear`, ...).
-//!
-//! Nothing here touches the engine but the shared arrays the script hands
-//! over (copy on write: nothing is copied).
+//! Animal rows and the movement, sensing and needs kernels over them.
+//! Each row holds position, heading, needs and current activity. The shared
+//! world owns this table and its spatial index. Game systems read the sensed
+//! records and decide herd destinations, hunts and breeding.
+//! Keep decisions in game code and per-row work in these batch functions.
 const std = @import("std");
 const gd = @import("storage.zig").host;
 const rows = @import("rows.zig");
@@ -27,7 +17,7 @@ const List = sp.List;
 const PI: f64 = std.math.pi;
 const TAU: f64 = 2.0 * std.math.pi;
 
-// --- Small math, as GDScript has it -----------------------------------------
+// Scalar math for the motion kernels.
 
 inline fn clamp(v: f64, lo: f64, hi: f64) f64 {
     return @max(lo, @min(hi, v));
@@ -2213,12 +2203,9 @@ pub const Animals = struct {
         return if (d2 > t.Dinosaur_POSE_FULL * t.Dinosaur_POSE_FULL) 2.0 else 1.0;
     }
 
-    /// A reserve animal whose script must run this tick, not on the
-    /// third-tick walk. A hunt, a flee, a fight or a swim is decided in the
-    /// script, so a skipped tick is a skipped decision, not a continued walk.
-    /// Near the owner is a flat 40 m: the distances a dinosaur uses to notice
-    /// him on foot live only in GDScript (OWNER_NOTICE 22, OWNER_WARY and
-    /// OWNER_HUNGRY 45).
+    /// Reserve animals near the owner (40 m) or involved in a hunt, flight,
+    /// fight or swim need a decision every tick. Idle animals may update
+    /// every third tick.
     fn reserveBusy(self: *const Animals, d: *const Dino) bool {
         if (bits(d.dflags) & DF.DF_CONTROLLED != 0) return true;
         const near: f64 = 40.0;

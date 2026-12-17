@@ -5,8 +5,8 @@ const std = @import("std");
 const pi: f64 = std.math.pi;
 const tau = 2.0 * pi;
 
-// Keep the order of DinoModel's packed rows. GDScript scalars are doubles.
-// Vector2 lag and Vector4 hunt targets round at the same steps as in Godot.
+// Keep the order of DinoModel's packed rows. Scalar inputs use f64.
+// Round lag and hunt targets at the same steps as the reference poses.
 pub const State = extern struct {
     time: f64 = 0,
     phase: f64 = 0,

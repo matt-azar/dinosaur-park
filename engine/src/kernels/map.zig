@@ -1,18 +1,7 @@
-//! The park's map as the library holds it: what every kernel asks about the
-//! ground and what stands on it. Part of the one `World` (world.zig), so a
-//! kernel asks here in Zig and never through the script. The function list,
-//! with what each stands in for, is in docs/perf/map.md.
-//!
-//! The script (`ParkMap`, `Terrain`) stays the writer. It tells the map of
-//! every write when it makes it (`setCell`, `setEdge`, `patchHeights`, or
-//! everything at once after a load: `setCells`, `setFences`, `setHeights`),
-//! so the map is as current as the script's own arrays at any moment a kernel
-//! can run. Nothing here is lazy but the regions: they are flooded again the
-//! first time one is asked for after a change (`regionOf`), or by `settle()`.
-//!
-//! Every answer is the script's to the bit: each function names the GDScript
-//! it follows step for step, in doubles as GDScript computes, and
-//! `--nativetest` compares the two on a real park.
+//! Terrain, cells, fences and regions used by the simulation kernels.
+//! Apply edits through setCell, setEdge and patchHeights. Restore complete
+//! layers through setCells, setFences and setHeights. Edits invalidate the
+//! region cache. The next region query or settle() rebuilds it.
 //!
 //! Threads: every function that takes `*const Map` only reads, and may be
 //! called from any chunk of a job. The functions that take `*Map` may flood
@@ -337,7 +326,7 @@ inline fn lerp(a: f64, b: f64, t: f64) f64 {
     return a + (b - a) * t;
 }
 
-/// GDScript's `int(v)`: toward zero. What does not fit (a position that is
+/// Truncate toward zero. What does not fit (a position that is
 /// not a number) becomes the lowest integer, as on the machines the game
 /// runs on, so it is off the map and never an index.
 inline fn toInt(v: f64) i64 {
@@ -347,7 +336,7 @@ inline fn toInt(v: f64) i64 {
 
 pub const Map = struct {
     // --- The ground ---
-    heights: gd.PackedFloat32Array, // terrain snapshot, shared on the extension side until either writes
+    heights: gd.PackedFloat32Array, // terrain height snapshot until either writes
     field: HeightField,
     /// Game.WATER_LEVEL.
     water_level: f64,
