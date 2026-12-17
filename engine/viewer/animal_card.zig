@@ -46,6 +46,7 @@ fn breedingNote(buf: []u8, d: *const an.Dino, w: *const ecology.Bio) !Text {
     if (d.growth < 1) return "Still too young to breed.";
     if (male) {
         if (d.beaten > 0) return "Recently beaten by a rival.";
+        if (w.wins == 1) return "1 contest won.";
         if (w.wins > 0) return print(buf, "{d} contests won.", .{w.wins});
         return "Adult male.";
     }
@@ -71,7 +72,10 @@ fn group(buf: []u8, s: *const Sim, h: Handle) !Text {
     const word: Text = if (!b.kernel.dinoRow(h.index).has(sp.CARNIVORE)) "Herd" else if (w.kind.profile().herd > 2) "Pack" else "Pair";
     if (breeding.bandFor(b, h.index)) |v| {
         if (v.size == 1) return "Traveling alone.";
-        return print(buf, "{s} of {d}    •    {d} adult males, {d} adult females", .{ word, v.size, v.males, v.adults - v.males });
+        const females = v.adults - v.males;
+        return print(buf, "{s} of {d}    •    {d} adult male{s}, {d} adult female{s}", .{
+            word, v.size, v.males, if (v.males == 1) @as(Text, "") else "s", females, if (females == 1) @as(Text, "") else "s",
+        });
     }
     return print(buf, "{s} of {d}", .{ word, w.group_size });
 }
@@ -290,7 +294,7 @@ const Inspector = struct {
         try self.field(y, 2, "WEIGHT", weight, ink, traits);
         const food = plan.food_kg * (0.25 + 0.75 * d.growth);
         const diet: Text = if (kind.fisher) "fish and meat" else if (kind.diet == .carnivore) "meat" else "plants";
-        const food_tip = if (wild) try print(&tip, "{d:.0} kg of {s} a day.", .{ food, diet }) else try print(&tip, "{d:.0} kg of {s} a day. {d} kills. {s}", .{ food, diet, w.kills, try group(&extra[0], s, h) });
+        const food_tip = if (wild) try print(&tip, "{d:.0} kg of {s} a day.", .{ food, diet }) else try print(&tip, "{d:.0} kg of {s} a day. {d} kill{s}. {s}", .{ food, diet, w.kills, if (w.kills == 1) @as(Text, "") else "s", try group(&extra[0], s, h) });
         const value = if (wild) try print(&buf, "{d}", .{w.kills}) else try print(&buf, "{d:.0} kg", .{food});
         try self.field(y, 3, if (wild) "KILLS" else "EATS", value, ink, food_tip);
     }

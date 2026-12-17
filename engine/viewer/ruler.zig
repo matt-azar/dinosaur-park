@@ -40,10 +40,17 @@ fn round(center: Vec, r: f32, i: usize, n: usize) Vec {
 fn selected(c: Canvas, orbit: Orbit, at: Vec, radius: f32) !void {
     const cam = orbit.camera(c.width / c.height);
     const center = geo.add(at, .{ 0, -0.1, 0 });
+    const first = c.mesh.vertices.items.len;
+    defer c.opacity(first, 0.9);
     var prev: ?[2]Point = null;
     for (0..25) |i| {
         const p = screen(c, cam, round(center, radius, i, 24)) orelse return;
-        const q = screen(c, cam, round(center, radius * 0.88, i, 24)) orelse return;
+        const inner = screen(c, cam, round(center, radius * 0.88, i, 24)) orelse return;
+        // Keep the original proportions from above. At close range the
+        // rim of a sauropod's circle would cover its legs and neck.
+        const delta = inner - p;
+        const span = std.math.hypot(delta[0], delta[1]);
+        const q = if (span > 4) p + delta * @as(Point, @splat(4 / span)) else inner;
         if (prev) |last| try c.quad(last[0], p, q, last[1], 0xffe64d);
         prev = .{ p, q };
     }

@@ -346,6 +346,10 @@ pub const Canvas = struct {
     pub fn shade(c: Canvas, x: f32, y: f32, w: f32, h: f32, r: f32, rgb: u32, alpha: f32) !void {
         const first = c.mesh.vertices.items.len;
         if (r > 0) try c.box(x, y, w, h, r, rgb) else try c.rect(x, y, w, h, rgb);
+        c.opacity(first, alpha);
+    }
+
+    pub fn opacity(c: Canvas, first: usize, alpha: f32) void {
         for (c.mesh.vertices.items[first..]) |*v| v.normal = .{ alpha, 0, -1 };
     }
 
