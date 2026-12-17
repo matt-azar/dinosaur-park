@@ -3,22 +3,18 @@
   "goal": "Restore 0.3.1 animal habits, check ecology, then ordinary park rules before save recovery",
   "accept": "Multi-night behavior, representative reserve runs, normal park play, deterministic restarts",
   "rank": 20,
-  "state": "claimed",
+  "state": "done",
   "needs": [],
   "handoff": "docs/handoffs/gameplay-parity.md",
-  "mode": "manual",
-  "owner": "Codex@dellpc-2",
-  "paths": [
-    "src/game/dinosaurs/",
-    "src/game/wildlife/",
-    "src/game/progression/",
-    "docs/engine-changes.md",
-    "docs/engine-parity.md"
-  ],
   "risk": "simulation",
-  "next": "Independent review of simulation and park rules.",
   "checkpoint": {
-    "revision": "0fc5bd3fcdd7161b12e3f59f95fa40206322a3ca",
-    "checks": "All 14 species retained both sexes on seed 1002 at day 21 and seed 701 at day 10. Seed 987 matched across restart. 1500-animal sample verified."
-  }
+    "revision": "33888b7acdb7c3eb58334dd00da500312352cf4f",
+    "checks": "515 main tests passed, 35 cached. Paid opening passed across 41200 ticks. Nightfall restart at 7210 to 7450 matched workers 1 vs 4 and 2."
+  },
+  "review": {
+    "by": "simulation_review",
+    "summary": "Rechecked the three fixes for nighttime hunger, reserve bands and distant prey. Nightfall restart and straight run were identical, no open blockers.",
+    "revision": "33888b7acdb7c3eb58334dd00da500312352cf4f"
+  },
+  "completed_by": "Codex@dellpc-2"
 }

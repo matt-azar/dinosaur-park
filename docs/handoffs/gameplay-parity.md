@@ -1,13 +1,12 @@
 # Dinosaur Park 0.4.0-beta.1 gameplay review
-Status: open
+Status: done
 
 ## Done
 
 - Compared the ordinary routines in Godot 0.3.1 (`0ac406c5`, DinoRoutine and Dinosaur) with the current game. Restored remembered beds and patrol posts, shelter, banks, social bedding and individual daily rhythms. Both places use the real route budget and respect changed exhibits.
 - `0d13b371` restores routine memory. Compared 0.3.1 Predation, Wildlife and Dinosaur before changing hunt selection. Hunters can now choose healthy natural quarry over livestock and follow scent beyond sight. A prowl is an ordinary patrol. A new hunt still requires local detection.
 - `0fc5bd3f` restores natural quarry, distant patrols and protection for scarce livestock. Checked Godot 0.3.1 Achievements, Events and Game. A finished entrance counts for Open for Business and days 30 and 100 even during a closure. Objectives read species identities directly. Carried dinosaurs remain susceptible to illness while treatment waits for landing.
-
-- `7ed6478e` aligns entrance, species and illness rules. Independent review prompted the follow-up fixes for reserve bands, individual feeding windows, overnight appetite and thirst, and raptors choosing a nearby goat before a distant Thescelosaurus.
+- `7ed6478e` aligns entrance, species and illness rules. Independent review prompted the follow-up fixes for reserve bands, individual feeding windows, overnight appetite and thirst, and raptors choosing a nearby goat before a distant Thescelosaurus. The simulation reviewer verified these fixes at `33888b7a`.
 
 ## Measured
 
@@ -31,6 +30,8 @@ Status: open
 - `tools/run.sh new 987 128 --mode reserve --stock normal --save start`. Compared 21600 ticks on one worker with 8117 on four then 13483 on two via `run`, `verify` and `cmp`.
 - Focused `reserve hunters` check passed for quarry selection, a distant destination, rare stock, desperate hunters and carrion. Use `new 1002 256 --mode reserve --stock normal`, `run`, `verify` and `reserve` to repeat the census, or `--stock full` for the 1500-animal sample.
 
+- At `33888b7a`, `zig build test --summary all` passed 515 main checks with 35 cached. `tests/park.sh` passed again with the Debug binary. Normal reserve seed 987 at tick 7450 matched a checkpoint at 7210 plus 240 ticks with workers 1 vs 4 and 2. Verified the save and compared complete bytes.
+
 ## Left
 
-- Recheck the reviewed corrections with the longer runs. Matt excluded exercises. Save recovery follows separately.
+- Longer runs sample a few islands. Other seeds, player interventions and release performance remain outside these figures. Matt excluded exercises. Save recovery follows separately.
