@@ -1,0 +1,404 @@
+//! Host-side sampling follows the shipping Sound controller. All randomness
+//! here is private to the listener. Looking away or muting never advances the
+//! park's clock, consumes simulation events or changes an animal's behaviour.
+const std = @import("std");
+const park = @import("park");
+const Simulation = @import("../simulation.zig").Simulation;
+const events = @import("../events.zig");
+const entities = @import("../entities.zig");
+const Handle = entities.Handle;
+const HZ = @import("../clock.zig").HZ;
+const sound = @import("../sound.zig");
+const mix = @import("mixer.zig");
+const Cue = sound.Cue;
+const Vec = mix.Vec;
+const DS = park.animals.DS;
+const sp = park.spatial;
+const Text = []const u8;
+
+pub fn point(e: anytype) Vec {
+    return .{ @floatCast(e.x), @floatCast(e.y), @floatCast(e.z) };
+}
+
+const Call = struct {
+    model: Text,
+    idle: Cue,
+    alarm: ?Cue = null,
+    pitch: f32 = 1,
+    every: f64,
+};
+
+const calls = [_]Call{
+    .{ .model = "hadrosaur", .idle = .honk_hadrosaur, .every = 45 },
+    .{ .model = "ceratopsian", .idle = .grunt_ceratopsian, .every = 40 },
+    .{ .model = "stegosaur", .idle = .grunt_stegosaur, .every = 45 },
+    .{ .model = "sauropod", .idle = .bellow_sauropod, .every = 70 },
+    .{ .model = "raptor", .idle = .call_raptor, .alarm = .screech_raptor, .every = 30 },
+    .{ .model = "theropod", .idle = .roar_allosaurus, .every = 80 },
+    .{ .model = "spinosaur", .idle = .roar_spinosaurus, .every = 80 },
+    .{ .model = "crocodilian", .idle = .roar_spinosaurus, .pitch = 0.72, .every = 120 },
+    .{ .model = "ankylosaur", .idle = .grunt_ceratopsian, .pitch = 0.8, .every = 50 },
+    .{ .model = "thescelosaur", .idle = .honk_hadrosaur, .alarm = .call_raptor, .pitch = 1.45, .every = 40 },
+    .{ .model = "pterosaur", .idle = .screech_raptor, .pitch = 0.6, .every = 70 },
+    .{ .model = "tyrannosaur", .idle = .roar_tyrannosaurus, .every = 90 },
+};
+
+fn callFor(model: Text) ?Call {
+    for (calls) |info| if (std.mem.eql(u8, model, info.model)) return info;
+    return null;
+}
+
+const Resident = struct {
+    generation: u32 = 0,
+    state: f64 = 0,
+    loose: bool = false,
+    next: f64 = 0,
+    step_after: f64 = 0,
+    step_pos: ?Vec = null,
+    alternate: bool = false,
+};
+
+const Motor = struct { generation: u32 = 0, parked: u64 = 0, speed: f32 = 0 };
+const Walk = struct {
+    feet: Vec,
+    yaw: f32,
+    running: bool,
+    walking: bool,
+    wet: bool,
+
+    fn of(s: *const Simulation) ?Walk {
+        const o = &s.owner;
+        if (!o.active()) return null;
+        return .{ .feet = point(o), .yaw = @floatCast(o.yaw), .running = o.running, .walking = o.mode == .foot and o.speed > 0.1, .wet = o.swimming };
+    }
+};
+
+fn smooth(lo: f32, hi: f32, x: f32) f32 {
+    const k = std.math.clamp((x - lo) / (hi - lo), 0, 1);
+    return k * k * (3 - 2 * k);
+}
+
+const Sample = struct {
+    listener: mix.Listener,
+    eye: Vec,
+    walk: ?Walk,
+
+    fn at(s: *Simulation, orbit: anytype) Sample {
+        if (Walk.of(s)) |walk| {
+            var eye = walk.feet;
+            eye[1] += 1.65;
+            return .{ .listener = .{ .pos = eye, .right = .{ -@cos(walk.yaw), 0, @sin(walk.yaw) } }, .eye = eye, .walk = walk };
+        }
+        const tilt = @cos(orbit.pitch);
+        const ray = Vec{ tilt * @sin(orbit.yaw), @sin(orbit.pitch), tilt * @cos(orbit.yaw) };
+        var result = Sample{ .listener = .{ .right = .{ @cos(orbit.yaw), 0, -@sin(orbit.yaw) } }, .eye = undefined, .walk = null };
+        for (0..3) |i| {
+            result.eye[i] = orbit.target[i] + ray[i] * orbit.distance;
+            result.listener.pos[i] = orbit.target[i] + ray[i] * @min(30, orbit.distance);
+        }
+        return result;
+    }
+};
+
+const Terrain = struct {
+    gains: [mix.layers.len]f32 = @splat(0),
+    fountain: Vec = @splat(0),
+
+    fn scan(s: *Simulation, sample: Sample) Terrain {
+        const data = if (s.catalog) |*c| c.data() else return .{};
+        const map = &park.world.get().map;
+        const e = sample.eye;
+        const p = sample.listener.pos;
+        const alt: f32 = @floatCast(std.math.clamp((e[1] - map.groundY(e[0], e[2]) - 10) / 160, 0, 1));
+        const storm = if (s.forecast) |w| w.rain else 0;
+        const cloud = if (s.forecast) |w| w.cloud else 0;
+        const ticks = @import("../economy.zig").dayTicks(data);
+        const t = @as(f32, @floatFromInt(s.time.tick % ticks)) / @as(f32, @floatFromInt(ticks));
+        const dusk = 1 - smooth(0.04, 0.20, t) + smooth(0.80, 0.96, t);
+        const c = map.cellOf(p[0], p[2]);
+        var trees: f32 = 0;
+        for (0..9) |x| for (0..9) |z| {
+            if (map.treeAt(c.x + @as(i64, @intCast(x * 3)) - 12, c.z + @as(i64, @intCast(z * 3)) - 12) != 0) trees += 1;
+        };
+        const wooded = @min(1, trees / 27);
+        var sea: f32 = 0;
+        for ([_]f32{ 14, 28, 45 }) |r| for (0..12) |i| {
+            const angle = std.math.tau / 12.0 * @as(f32, @floatFromInt(i));
+            const o = map.cellOf(p[0] + @cos(angle) * r, p[2] + @sin(angle) * r);
+            if (!map.inBounds(o.x, o.z) or map.isWater(o.x, o.z)) sea += 1;
+        };
+        const shore = @min(1, sea / 36 * 2.2) * @as(f32, if (sea == 36) 0.4 else 1);
+        const near: f32 = if (sample.walk != null) 22 else 34;
+        const close: f32 = if (sample.walk != null) 1.25 else 1;
+        var guests: f32 = 0;
+        if (s.population) |*pop| {
+            const reg = &pop.registry;
+            for (0..reg.slots(.guest)) |i| {
+                const person = reg.get(reg.handle(.guest, i) orelse continue).?;
+                if (@abs(person.x - p[0]) < near and @abs(person.z - p[2]) < near) guests += 1;
+            }
+        }
+        const crowd = @min(1, @sqrt(guests / 30));
+        const forest = (1 - 0.9 * storm) * (1 - 0.6 * alt) * close;
+        var out = Terrain{ .gains = .{
+            @min(1.2, 0.3 + 0.45 * alt + 0.25 * cloud + 0.6 * storm),
+            (1 - dusk) * (0.25 + 0.75 * wooded) * forest,
+            (0.25 + 0.75 * dusk) * (0.3 + 0.7 * wooded) * forest * (0.6 + 0.4 * dusk),
+            (0.4 + 0.6 * wooded) * (1 - 0.8 * storm) * (1 - 0.4 * alt),
+            shore * (1 + 0.4 * storm) * (1 - 0.3 * alt),
+            @min(storm * 1.4, 1.2) * @as(f32, if (sample.walk != null) 1.15 else 1),
+            crowd * (1 - 0.5 * alt) * close * (1 - 0.5 * storm),
+            0,
+        } };
+        var best: f32 = 45 * 45;
+        for (s.buildings.rows.items) |lot| {
+            const id = lot.definition(data).id;
+            if (!std.mem.eql(u8, id, "garden") and !std.mem.eql(u8, id, "grand_garden")) continue;
+            const w, const h = lot.size(data);
+            const x = (@as(f64, @floatFromInt(lot.site.x)) + 0.5 * @as(f64, @floatFromInt(w))) * map.cellSize();
+            const z = (@as(f64, @floatFromInt(lot.site.z)) + 0.5 * @as(f64, @floatFromInt(h))) * map.cellSize();
+            const center = Vec{ @floatCast(x), @floatCast(map.groundY(x, z) + 1), @floatCast(z) };
+            const distance = mix.squared(center, p);
+            if (distance >= best) continue;
+            best = distance;
+            out.fountain = center;
+            out.gains[7] = 1 - 0.5 * storm;
+        }
+        return out;
+    }
+};
+
+pub const Observer = struct {
+    random: std.Random.DefaultPrng = .init(0x766f696365),
+    now: f64 = 0,
+    park_id: ?u64 = null,
+    tick: u64 = 0,
+    cash: ?i64 = null,
+    coins_in: f64 = 0,
+    coins_out: f64 = 0,
+    terrain: Terrain = .{},
+    scan: f64 = 0,
+    voices: f64 = 0,
+    idle: f64 = 0,
+    thunder: f64 = 0,
+    near: bool = false,
+    contact: [8]Handle = undefined,
+    n_contact: usize = 0,
+    foot: ?Vec = null,
+    on_foot: bool = false,
+    animals: [8192]Resident = @splat(.{}),
+    motors: [8192]Motor = @splat(.{}),
+
+    pub fn varying(self: *Observer, low: f32, high: f32) f32 {
+        return low + (high - low) * self.random.random().float(f32);
+    }
+
+    pub fn event(self: *Observer, e: events.Event) void {
+        switch (e.kind) {
+            .lightning => {
+                const delay = self.varying(0.2, 3.5);
+                self.thunder = self.now + delay;
+                self.near = delay < 1.2;
+            },
+            .animal_call => if (e.subject) |h| {
+                if (h.kind == .dinosaur and self.n_contact < self.contact.len) {
+                    self.contact[self.n_contact] = h;
+                    self.n_contact += 1;
+                }
+            },
+            else => {},
+        }
+    }
+
+    fn money(self: *Observer, s: *const Simulation, q: *mix.Queue) void {
+        const e = if (s.economy) |*v| v else return;
+        defer self.cash = e.cash;
+        const last = self.cash orelse return;
+        if (last < 0 or s.time.paused) return;
+        const diff = e.cash -| last;
+        if (diff >= 1500 and self.now >= self.coins_in) {
+            q.request(.coins_in);
+            self.coins_in = self.now + 2;
+        } else if (diff <= -1000 and self.now >= self.coins_out) {
+            q.request(.coins_out);
+            self.coins_out = self.now + 1;
+        }
+    }
+
+    fn engines(self: *Observer, s: *Simulation, f: *mix.Frame, dt: f32) void {
+        const pop = if (s.population) |*p| p else return;
+        const reg = &pop.registry;
+        for (0..reg.slots(.vehicle)) |i| {
+            const h = reg.handle(.vehicle, i) orelse continue;
+            const v = reg.get(h).?;
+            if (!v.visible) continue;
+            const rotor = v.role == .helicopter;
+            const motor = &self.motors[i];
+            if (motor.generation != h.generation) motor.* = .{ .generation = h.generation, .parked = s.time.tick };
+            const speed: f32 = @floatCast(@sqrt(v.vx * v.vx + v.vz * v.vz));
+            if (speed > 0.15 or (rotor and v.y > park.world.get().map.groundY(v.x, v.z) + 3)) motor.parked = s.time.tick;
+            if (s.time.tick -| motor.parked > 4 * HZ) continue;
+            motor.speed += (speed - motor.speed) * @min(1, dt * 4);
+            const k = @min(1.2, motor.speed / 11);
+            const pitch: f32 = if (v.role == .bus) 0.85 else 1;
+            var pos = point(v);
+            pos[1] += 1;
+            f.engines.add(f.listener, .{
+                .key = @as(u64, h.generation) << 32 | h.index,
+                .cue = switch (v.role) {
+                    .helicopter => .rotor,
+                    .bus, .maintenance => .engine_truck,
+                    else => .engine_jeep,
+                },
+                .pos = pos,
+                .volume = if (rotor) 1 else sound.db(-7 + 7 * @min(1, k * 1.5)),
+                .pitch = if (rotor) 1 else pitch * (0.75 + k * 0.75),
+            });
+        }
+    }
+
+    fn dinosaurs(self: *Observer, s: *Simulation, f: *const mix.Frame, q: *mix.Queue) void {
+        const pop = if (s.population) |*p| p else return;
+        const data = if (s.catalog) |*c| c.data() else return;
+        const listen = self.now >= self.voices or self.n_contact != 0;
+        if (listen) self.voices = self.now + 0.2;
+        defer self.n_contact = 0;
+        const steps = !s.time.paused and s.time.speed <= 2;
+        if (!listen and !steps) return;
+        var walkers: usize = 0;
+        const k = pop.herd.kernel;
+        for (k.d_live, 0..) |live, i| {
+            if (!listen and walkers >= 3) break;
+            if (live == 0) continue;
+            const d = k.dinoRow(i);
+            if (d.has(sp.DEAD | sp.GONE | sp.CARRIED)) continue;
+            const p = point(d);
+            const distance = mix.squared(p, f.listener.pos);
+            if (distance > 252 * 252 or (!listen and distance > 50 * 50)) continue;
+            const h = pop.registry.handle(.dinosaur, i) orelse continue;
+            const st = &self.animals[i];
+            const plan = &pop.herd.plans[i];
+            if (plan.wild.species >= data.species.len) continue;
+            const def = &data.species[plan.wild.species];
+            const size: f32 = @floatCast(plan.growth.scale * (0.4 + 0.6 * d.growth) * plan.growth.build);
+            const loose = @import("../wildlife.zig").escaped(s, h);
+            const info = callFor(def.model) orelse continue;
+            const speed: f64 = @floatFromInt(@min(3, s.time.speed));
+            if (st.generation != h.generation) st.* = .{
+                .generation = h.generation,
+                .state = d.state,
+                .loose = loose,
+                .next = self.now + self.varying(3, @floatCast(info.every)) / speed,
+            };
+            const heavy = def.bulk * size;
+            if (steps and walkers < 3 and heavy >= 0.8 and distance < 50 * 50) {
+                walkers += 1;
+                if (d.speed < 0.3 or st.step_pos == null) {
+                    st.step_pos = p;
+                } else if (self.now >= st.step_after and mix.squared(p, st.step_pos.?) >= @max(0.32, size * size * 1.2)) {
+                    q.add(.{
+                        .cue = if (st.alternate) .step_heavy2 else .step_heavy,
+                        .pos = p,
+                        .pitch = self.varying(0.85, 1.05) / @sqrt(@max(0.6, heavy)),
+                        .db = std.math.clamp(6.020599913 * @log2(heavy / 1.5), -10, 4),
+                    });
+                    st.alternate = !st.alternate;
+                    st.step_after = self.now + 0.3;
+                    st.step_pos = p;
+                }
+            }
+            if (!listen) continue;
+            const changed = st.state != d.state;
+            const rage = (changed and (d.state == DS.DS_RAMPAGE or d.state == DS.DS_FIGHT)) or (loose and !st.loose);
+            const alarm = changed and (d.state == DS.DS_FLEE or d.state == DS.DS_HUNT);
+            st.state = d.state;
+            st.loose = loose;
+            if (d.state == DS.DS_SLEEP or d.state == DS.DS_DOZE or d.state == DS.DS_GREET) continue;
+            const contact = for (self.contact[0..self.n_contact]) |peer| {
+                if (peer.eql(h)) break true;
+            } else false;
+            if (!rage and !alarm and !contact) {
+                if (s.time.paused or self.now < st.next) continue;
+                st.next = self.now + info.every * self.varying(0.6, 1.6) / speed;
+                if (self.now < self.idle) continue;
+                self.idle = self.now + 3;
+            }
+            const growth: f32 = @floatCast(std.math.clamp(d.growth, 0, 1));
+            var pitch = (1.7 - 0.7 * growth) * self.varying(0.92, 1.08) * info.pitch;
+            if (alarm and !d.has(sp.CARNIVORE)) pitch *= 1.15;
+            q.add(.{
+                .cue = if (rage or alarm) info.alarm orelse info.idle else info.idle,
+                .pitch = pitch,
+                .pos = .{ p[0], p[1] + 3 * size, p[2] },
+                .db = -8 + 8 * growth + @as(f32, if (rage) 3 else 0),
+            });
+        }
+    }
+
+    fn feet(self: *Observer, walk: ?Walk, q: *mix.Queue) void {
+        const w = walk orelse {
+            self.foot = null;
+            return;
+        };
+        if (!w.walking or w.wet) {
+            self.foot = null;
+            return;
+        }
+        if (self.foot) |last| {
+            const d = mix.squared(last, w.feet);
+            if (d < @as(f32, if (w.running) 1.44 else 0.64)) return;
+            const map = &park.world.get().map;
+            const c = map.cellOf(w.feet[0], w.feet[2]);
+            if (d < 16 and map.water_level - w.feet[1] <= 0.3) q.add(.{
+                .pos = w.feet,
+                .cue = if (map.isPath(c.x, c.z) or map.isRoad(c.x, c.z)) .step_path else .step_grass,
+                .db = if (w.running) 2 else 0,
+                .pitch = self.varying(0.9, 1.1),
+            });
+        }
+        self.foot = w.feet;
+    }
+
+    pub fn observe(self: *Observer, q: *mix.Queue, settings: sound.Settings, sim: ?*Simulation, orbit: anytype, dt: f32) mix.Frame {
+        self.now += dt;
+        var f = mix.Frame{ .settings = settings };
+        if (q.ui == .ui_click) q.clicks = self.varying(0.96, 1.04);
+        const s = sim orelse {
+            self.park_id = null;
+            self.on_foot = false;
+            self.n_contact = 0;
+            self.thunder = 0;
+            return f;
+        };
+        if (self.park_id != s.input.seed or self.tick > s.time.tick) {
+            self.park_id = s.input.seed;
+            self.scan = 0;
+            self.voices = 0;
+            self.cash = null;
+            self.foot = null;
+            @memset(&self.animals, .{});
+            @memset(&self.motors, .{});
+        }
+        self.tick = s.time.tick;
+        const sample = Sample.at(s, orbit);
+        self.on_foot = sample.walk != null;
+        f.listener = sample.listener;
+        f.menu = false;
+        self.money(s, q);
+        if (settings.mute) return f;
+        if (self.now >= self.scan) {
+            self.terrain = Terrain.scan(s, sample);
+            self.scan = self.now + 0.4;
+        }
+        f.ambient = self.terrain.gains;
+        f.fountain = self.terrain.fountain;
+        self.engines(s, &f, dt);
+        self.dinosaurs(s, &f, q);
+        self.feet(sample.walk, q);
+        if (self.thunder != 0 and self.now >= self.thunder) {
+            q.add(.{ .cue = if (self.near) .thunder_near else .thunder_far, .pos = f.listener.pos });
+            self.thunder = 0;
+        }
+        return f;
+    }
+};

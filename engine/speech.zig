@@ -1,0 +1,254 @@
+//! Read the shipped speech index once. A phrase refers to the exact same
+//! wording for subtitles and playback. Missing recordings leave text intact.
+const std = @import("std");
+const park = @import("park");
+const entities = @import("entities.zig");
+const Simulation = @import("simulation.zig").Simulation;
+const files = @import("sound/library.zig");
+const Text = []const u8;
+const Line = struct { text: Text, voices: []const Text };
+const Script = struct { lines: std.json.ArrayHashMap(Line) };
+const g = park.guests;
+const HZ = @import("clock.zig").HZ;
+
+fn eq(a: Text, b: Text) bool {
+    return std.mem.eql(u8, a, b);
+}
+fn starts(a: Text, prefix: Text) bool {
+    return std.mem.startsWith(u8, a, prefix);
+}
+
+fn component(key: Text) bool {
+    if (key.len == 0 or key.len > 96) return false;
+    for (key) |c| if (!std.ascii.isAlphanumeric(c) and c != '_') return false;
+    return true;
+}
+
+pub const Phrase = struct {
+    id: Text,
+    voice: Text,
+    text: Text,
+    pitch: f32 = 1,
+
+    pub fn base(self: Phrase) Text {
+        const at = std.mem.lastIndexOf(u8, self.id, "_v") orelse return self.id;
+        for (self.id[at + 2 ..]) |c| if (!std.ascii.isDigit(c)) return self.id;
+        return self.id[0..at];
+    }
+
+    pub fn read(self: Phrase, decoder: *const files.Decoder) !files.Clip {
+        if (!component(self.id) or !component(self.voice)) return error.BadSpeechKey;
+        var buf: [256]u8 = undefined;
+        const stem = try std.fmt.bufPrint(&buf, "speech/{s}/{s}", .{ self.voice, self.id });
+        return decoder.read(stem);
+    }
+};
+
+pub const Index = struct {
+    parsed: std.json.Parsed(Script),
+
+    pub fn init(decoder: *const files.Decoder) !Index {
+        const a = decoder.allocator;
+        var buf: [4096]u8 = undefined;
+        const path = try std.fmt.bufPrint(&buf, "{s}/speech/index.json", .{decoder.root});
+        const raw = try std.Io.Dir.cwd().readFileAlloc(decoder.io, path, a, .limited(4 << 20));
+        defer a.free(raw);
+        return .{ .parsed = try std.json.parseFromSlice(Script, a, raw, .{ .ignore_unknown_fields = true, .allocate = .alloc_always }) };
+    }
+
+    pub fn deinit(self: *Index) void {
+        self.parsed.deinit();
+        self.* = undefined;
+    }
+
+    pub fn exact(self: *const Index, speaker: Text, id: Text) ?Phrase {
+        const lines = &self.parsed.value.lines.map;
+        const entry = lines.get(id) orelse return null;
+        for (entry.voices) |voice| {
+            if (eq(voice, speaker)) return .{ .voice = voice, .id = lines.getKey(id).?, .text = entry.text };
+        }
+        return null;
+    }
+
+    pub fn pick(self: *const Index, speaker: Text, id: Text, turn: u64) ?Phrase {
+        const first = self.exact(speaker, id) orelse return null;
+        if (turn == 0) return first;
+        var variants: [16]Phrase = undefined;
+        variants[0] = first;
+        var count: usize = 1;
+        while (count < variants.len) : (count += 1) {
+            var buf: [128]u8 = undefined;
+            const key = std.fmt.bufPrint(&buf, "{s}_v{d}", .{ id, count + 1 }) catch break;
+            variants[count] = self.exact(speaker, key) orelse break;
+        }
+        return variants[turn % count];
+    }
+
+    pub fn advice(self: *const Index, key: Text, day: u64) ?Phrase {
+        if (starts(key, "dave_") or starts(key, "paula_")) return self.pick(if (starts(key, "paula")) "paula" else "dave", key, day);
+        if (starts(key, "paula:")) {
+            const id = key[6..];
+            const paleo: Text = if (starts(id, "study:embryo_")) "paula_embryo" else if (starts(id, "study:survey_")) "paula_survey" else if (starts(id, "study")) "paula_study" else if (starts(id, "dig") or eq(id, "expedition")) "paula_dig" else if (eq(id, "build:lab") or eq(id, "lab")) "paula_lab" else if (starts(id, "build") or eq(id, "hatchery")) "paula_hatchery" else if (starts(id, "hatch")) "paula_hatch" else if (starts(id, "release") or eq(id, "genome")) "paula_release" else if (eq(id, "welcome")) "paula_hello" else return null;
+            return self.pick("paula", paleo, day);
+        }
+        var ids = std.mem.splitScalar(u8, key, ':');
+        const id = ids.next() orelse return null;
+        const sub = ids.next() orelse "";
+        if (eq(id, "fee")) return self.pick("dave", if (eq(sub, "low")) "dave_fee_low" else "dave_fee_high", day);
+        if (eq(id, "start")) {
+            var buf: [80]u8 = undefined;
+            return self.pick("dave", std.fmt.bufPrint(&buf, "dave_start_{s}", .{sub}) catch return null, day);
+        }
+        if (eq(id, "build")) {
+            const line: Text = if (eq(sub, "hq")) "dave_start_hq" else if (eq(sub, "lab") or eq(sub, "hatchery")) "dave_dinos" else if (oneOf(sub, "cleaning landscaping guest_office bus_depot security_post")) "dave_staff" else "dave_build";
+            return self.pick("dave", line, day);
+        }
+        for ([_][2]Text{
+            .{ "welcome", "dave_hello" },                                                         .{ "headquarters", "dave_start_hq" },
+            .{ "gate", "dave_start_entrance" },                                                   .{ "hatchery", "dave_start_hatchery" },
+            .{ "viewing", "dave_start_path" },                                                    .{ "loose escape", "dave_loose" },
+            .{ "sick illness", "dave_sick" },                                                     .{ "weakfence fence", "dave_fence" },
+            .{ "repair repairs", "dave_repair" },                                                 .{ "contract contracts", "dave_broken" },
+            .{ "water food comfort hunger thirst group feeder", "dave_care" },                    .{ "exhibit release hatch dig few_dinos dinosaur empty", "dave_dinos" },
+            .{ "debt losing loss", "dave_money" },                                                .{ "price", "dave_price" },
+            .{ "staff staffing staff_housing cleaners grounds", "dave_staff" },                   .{ "research project", "dave_research" },
+            .{ "amenity medical crowding shelter queue cover needs crowd safety", "dave_build" },
+        }) |pair| if (oneOf(id, pair[0])) return self.pick("dave", pair[1], day);
+        return null;
+    }
+
+    pub fn talk(self: *const Index, s: *Simulation, h: entities.Handle, turn: u32, remark: bool) ?Phrase {
+        const pop = if (s.population) |*p| p else return null;
+        const e = pop.registry.get(h) orelse return null;
+        if (h.kind == .dinosaur) return null;
+        if (h.kind != .guest) {
+            if (remark) return null;
+            const voice: Text = switch (e.role) {
+                .manager => "dave",
+                .paleontologist => "paula",
+                else => if (e.number % 2 == 0) "m2" else "f1",
+            };
+            const hello = staff(s, h, e.role);
+            const choice: Text = if (e.role == .manager or e.role == .paleontologist or turn % 3 == 0) hello else if (turn % 3 == 1) "staff_thanks" else "staff_still";
+            return self.pick(voice, choice, @as(u64, turn) + e.number % 5);
+        }
+        // A registry number stays with the person through save/reload.
+        const who: u64 = e.number;
+        for (s.visits.parties.items) |*party| {
+            const member = &party.members[party.idAt(h) orelse continue];
+            const row = member.row(&s.visitors);
+            const variant = g.int(row[g.VARIANT]);
+            const male = variant < 4 or variant == 8 or variant == 10;
+            const voice: Text = switch (member.age) {
+                .child => if (male) "boy" else "girl",
+                .senior => if (who % 8 == 0) (if (male) "old_m" else "old_f") else adult(who, male),
+                .adult => adult(who, male),
+            };
+            const age = (s.time.tick -| party.joined) / HZ;
+            const n: u64 = if (remark) age / 20 else turn;
+            const memory = s.visits.feedback.note(h.index);
+            const urgent: ?Text = if (memory.fear > 0.5) "scared" else if (row[g.HUNGER] > 0.75) "hungry" else if (row[g.THIRST] > 0.75) "thirsty" else if (row[g.BLADDER] > 0.8) "restroom" else if (row[g.ENERGY] < 0.2) "tired" else null;
+            var options = Topics{};
+            if (urgent) |id| {
+                options.add(id);
+            } else {
+                const thought = thoughtFor(member.mood.primary());
+                if (thought) |id| options.add(id);
+                if (party.phase == .leaving) options.add("leaving") else if (age < 60 and thought == null) options.add("arrived");
+                if (s.forecast) |weather| if (weather.rain > 0.5) {
+                    options.add("rain");
+                };
+                if (row[g.HUNGER] > 0.5) options.add("peckish");
+                if (row[g.THIRST] > 0.5) options.add("parched");
+                if (row[g.ENERGY] < 0.4) options.add("weary");
+                if (member.age != .child) for (party.members[0..party.size]) |other| {
+                    if (other.age == .child) options.add("family");
+                };
+                var seen: usize = 0;
+                for (party.seen) |bits| seen += @popCount(bits);
+                if (seen > 0 and party.phase != .leaving and seen < pop.registry.count(.dinosaur)) options.add("want_more");
+                const day = @import("economy.zig").dayTicks(s.catalog.?.data());
+                if (party.lodging != 0) options.add("staying") else if (s.time.tick % day > day * 86 / 100 and party.phase != .leaving) options.add("evening");
+                options.add(if (party.tourist) "tourist" else "local");
+                options.add(if (member.mood.excitement > 0.6) "incredible" else if (member.rating < 0.4) "let_down" else "greet");
+                if (memory.saw_garden) options.add("garden");
+                if (memory.saw(.saw_guard)) options.add("saw_guard");
+                if (memory.saw(.treated)) options.add("treated");
+                for ([_]@import("catalog.zig").Service{ .tour, .museum, .souvenir, .meal, .thirst, .hunger, .rest }) |service| {
+                    if (member.mood.used(service)) options.add(switch (service) {
+                        .thirst => "drink",
+                        .hunger => "food",
+                        .rest => "rested",
+                        else => @tagName(service),
+                    });
+                }
+            }
+            const i = n % options.count;
+            var id = options.rows[i];
+            if (remark and oneOf(id, "greet arrived tourist local")) id = thoughtFor(member.mood.primary()) orelse return null;
+            var phrase = self.pick(voice, id, who + i + n / options.count) orelse self.pick(voice, "greet", who) orelse return null;
+            const wobble = @as(f32, @floatFromInt((who / 17) % 7)) - 3;
+            phrase.pitch = @as(f32, if (member.age == .senior) 0.96 else 1) + wobble * 0.012;
+            return phrase;
+        }
+        return null;
+    }
+};
+
+fn oneOf(key: Text, keys: Text) bool {
+    var it = std.mem.tokenizeScalar(u8, keys, ' ');
+    while (it.next()) |option| if (eq(key, option)) return true;
+    return false;
+}
+
+fn adult(who: u64, male: bool) Text {
+    const men = [_]Text{ "m1", "m2", "m3" };
+    const women = [_]Text{ "f1", "f2", "f3" };
+    if (male) return men[who % men.len];
+    return women[if (who % 16 == 0) 2 else who % 2];
+}
+
+fn thoughtFor(key: Text) ?Text {
+    if (oneOf(key, "welcome met_owner")) return null;
+    if (oneOf(key, "saw_wild dinosaurs saw_giant saw_newborn")) return "dinos";
+    if (oneOf(key, "unsafe robbed kill_upset")) return "scared";
+    if (oneOf(key, "long_grass wild_pests")) return "overgrown";
+    if (oneOf(key, "scenery played")) return "enjoyed";
+    if (eq(key, "too_dear")) return "expensive";
+    if (eq(key, "sent_home")) return "leaving";
+    if (eq(key, "saw_kill")) return "saw_hunt";
+    if (eq(key, "launch_flop")) return "balloon_queue";
+    return key;
+}
+
+const Topics = struct {
+    rows: [20]Text = undefined,
+    count: usize = 0,
+    fn add(self: *Topics, topic: Text) void {
+        if (self.count == self.rows.len) return;
+        for (self.rows[0..self.count]) |other| if (eq(topic, other)) return;
+        self.rows[self.count] = topic;
+        self.count += 1;
+    }
+};
+
+fn staff(s: *const Simulation, h: entities.Handle, role: entities.Role) Text {
+    if (role == .manager) return "dave_talk";
+    if (role == .paleontologist) return "paula_talk";
+    const actor = s.ops.find(h) orelse return "driver_hello";
+    const d = &actor.duty;
+    const working = d.phase == .working;
+    const idle = d.phase == .idle;
+    return switch (role) {
+        .cleaner => if (idle) "cleaner_clean" else if (working) "cleaner_sweep" else "cleaner_litter",
+        .gardener => if (idle) "landscaper_tidy" else if (d.job.task == .mow) "landscaper_mow" else "landscaper_garden",
+        .surveyor => if (idle) "services_wait" else if (working) "services_notes" else "services_ask",
+        .security, .guard => if (d.job.task == .security) "guard_scene" else if (d.job.task == .assist) "guard_aid" else "guard_patrol",
+        .medic => if (idle) "paramedic_hello" else if (working) "paramedic_treat" else if (d.phase == .outbound) "paramedic_rush" else "paramedic_drive",
+        .helicopter => if (idle) "paramedic_pad" else if (d.phase == .returning) "pilot_back" else if (d.job.task == .medical) "paramedic_drive" else if (d.job.task == .rescue) "pilot_sling" else "pilot_ranger",
+        .maintenance => if (idle) "mechanic_hello" else if (d.job.task == .mend) "mechanic_fence" else "mechanic_fix",
+        .ranger => if (idle) "ranger_hello" else if (d.job.task == .care) "ranger_treat" else "ranger_job",
+        .tour, .bus => if (idle) "driver_hello" else if (d.phase == .boarding) "driver_board" else if (d.phase == .touring) "driver_tour" else "driver_route",
+        else => "driver_hello",
+    };
+}
