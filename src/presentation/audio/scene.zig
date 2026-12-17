@@ -7,7 +7,8 @@ const Simulation = @import("../../game/simulation/simulation.zig").Simulation;
 const events = @import("../../game/simulation/events.zig");
 const entities = @import("../../game/simulation/entities.zig");
 const Handle = entities.Handle;
-const HZ = @import("../../integration/clock.zig").HZ;
+const clock = @import("../../integration/clock.zig");
+const HZ = clock.HZ;
 const sound = @import("sound.zig");
 const mix = @import("mixer.zig");
 const Cue = sound.Cue;
@@ -69,11 +70,16 @@ const Motor = struct {
 
     // A parked vehicle is scenery until it moves. In particular, loading
     // a park must not turn on the whole motor pool for the first few seconds.
-    fn running(self: *Motor, generation: u32, tick: u64, speed: f32, dt: f32) bool {
+    fn running(self: *Motor, generation: u32, time: clock.Clock, speed: f32, dt: f32) bool {
         if (self.generation != generation) self.* = .{ .generation = generation };
-        if (speed > 0.15) self.idle_until = tick +| 2 * HZ;
         self.speed += (speed - self.speed) * @min(1, dt * 4);
-        return tick < self.idle_until;
+        if (time.paused) {
+            // Do not leave a two-second idle queued for the next unpause.
+            self.idle_until = 0;
+            return speed > 0.15;
+        }
+        if (speed > 0.15) self.idle_until = time.tick +| 2 * HZ;
+        return time.tick < self.idle_until;
     }
 };
 const Walk = struct {
@@ -220,6 +226,8 @@ pub const Observer = struct {
     tick: u64 = 0,
     last_motion: f64 = 0,
     riding: ?Handle = null,
+    travelled: f64 = 0,
+    drive_until: f64 = 0,
     cash: ?i64 = null,
     coins_in: f64 = 0,
     coins_out: f64 = 0,
@@ -306,7 +314,9 @@ pub const Observer = struct {
     fn engines(self: *Observer, s: *Simulation, f: *mix.Frame, dt: f32) void {
         // Some modal overlays halt simulation ticks without changing the
         // pause flag. Do not sustain the last throttle input behind them.
-        if (s.time.paused or self.now - self.last_motion > 0.3) return;
+        if (s.time.paused) {
+            if (self.now >= self.drive_until) return;
+        } else if (self.now - self.last_motion > 0.3) return;
         const pop = if (s.population) |*p| p else return;
         const reg = &pop.registry;
         for (0..reg.slots(.vehicle)) |i| {
@@ -321,12 +331,13 @@ pub const Observer = struct {
             const cart = v.role == .medic or v.role == .security;
             const speed: f32 = @floatCast(@sqrt(v.vx * v.vx + v.vz * v.vz));
             const manual = s.owner.vehicle != null and s.owner.vehicle.?.eql(h) and (s.owner.mode == .fly or s.owner.mode == .drive);
+            if (s.time.paused and !manual) continue;
             if (rotor and !manual) {
                 const actor = s.ops.find(h) orelse continue;
                 if (actor.duty.phase == .idle) continue;
             }
             if (cart and speed <= 0.15) continue;
-            if (!rotor and !motor.running(h.generation, s.time.tick, speed, dt)) continue;
+            if (!rotor and !motor.running(h.generation, s.time, speed, dt)) continue;
             const k = @min(1.2, motor.speed / 11);
             const pitch: f32 = if (v.role == .bus) 0.85 else 1;
             const key = @as(u64, h.generation) << 32 | h.index;
@@ -528,6 +539,7 @@ pub const Observer = struct {
         if (self.park_id != s.input.seed or self.tick > s.time.tick) {
             if (self.park_id != null) self.equipment = .{};
             self.park_id = s.input.seed;
+            self.riding = null;
             self.last_motion = self.now;
             self.scan = 0;
             self.voices = 0;
@@ -539,7 +551,17 @@ pub const Observer = struct {
             @memset(&self.animals, .{});
             @memset(&self.motors, .{});
         }
-        if (self.tick != s.time.tick or !std.meta.eql(self.riding, s.owner.vehicle)) self.last_motion = self.now;
+        const changed_vehicle = !std.meta.eql(self.riding, s.owner.vehicle);
+        if (self.tick != s.time.tick or changed_vehicle) self.last_motion = self.now;
+        // PausedDrive advances only the driver's odometer, even in reverse.
+        // Bridge frames between its 60 Hz updates, but never sustain a loop
+        // from the frozen velocity behind a menu or in a loaded save.
+        if (changed_vehicle or !s.time.paused or s.owner.mode != .drive or settings.mute) {
+            self.drive_until = 0;
+        } else if (s.owner.travelled > self.travelled) {
+            self.drive_until = self.now + 2 * @import("../../game/player/owner_motor.zig").dt;
+        }
+        self.travelled = s.owner.travelled;
         self.riding = s.owner.vehicle;
         self.tick = s.time.tick;
         const sample = Sample.at(s, orbit);

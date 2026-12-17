@@ -1053,6 +1053,40 @@ test "survival axe swings through empty air and reaches low livestock without sp
     try t.expect(s.survival.life.pack.raw > 0);
 }
 
+test "survival axe cannot graze livestock just behind a fence" {
+    const target = @import("wild_target.zig");
+    const start = try testIsland();
+    defer t.allocator.free(start);
+    defer park.world.shutdown();
+    var s = try testOpen(start);
+    defer s.deinit();
+    const m = &park.world.get().map;
+    try tryMore(&s);
+    const goat = s.population.?.herd.kernel.stockRow(0);
+    const boundary = 8 * m.cellSize();
+    try @import("../player/owner.zig").place(&s, goat.x, boundary + 1.55, std.math.pi);
+    s.owner.pitch = 0;
+    goat.y = s.owner.y;
+    const edge = @as(i64, 8) * m.n + 64;
+    _ = m.setEdge(0, edge, park.map.FENCE_BASIC);
+
+    // The downward ray passes close enough to the torso on this side
+    // of the fence for the shared ranged picker to accept the goat.
+    var ray = target.Line.from(&s.owner, 0, -0.76);
+    ray.origin[1] -= 0.27;
+    var e: events.Event = .{ .tick = 0, .kind = undefined };
+    for ([_]f64{ 0.001, 0.30 }) |gap| {
+        goat.z = boundary - gap;
+        try t.expect(ray.livestock(&s, 2.15, 0.12) != null);
+        try t.expect(!try target.swing(&s, &e));
+        try t.expect(!goat.has(an.SF.SF_DEAD));
+        try t.expectEqual(0, s.survival.gear.current.stock);
+    }
+    _ = m.setEdge(0, edge, park.map.FENCE_NONE);
+    try t.expect(try target.swing(&s, &e));
+    try t.expect(goat.has(an.SF.SF_DEAD));
+}
+
 test "survival nearby carnivores notice an exposed owner and leave a treatable wound" {
     const start = try testIsland();
     defer t.allocator.free(start);

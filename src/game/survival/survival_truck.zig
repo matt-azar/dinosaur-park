@@ -190,7 +190,7 @@ pub fn drive(s: *Sim, e: *const entities.Entity, x: f64, z: f64, yaw: f64) f64 {
         };
     }
     if (!m.isDrivable(at.x, at.z) and !inside(s, lot, at) and !at.eql(m.cellOf(e.x, e.z))) return 0;
-    if (!s.footing.truckClear(s, x, z, sn, cs, e.half_width)) return 0;
+    if (!s.footing.truckClear(s, .{ .x = e.x, .z = e.z }, x, z, sn, cs, e.half_width)) return 0;
     return m.bodySweep(e.x, e.z, s.owner.driver_yaw, x, z, yaw, &.{shape}, mask);
 }
 

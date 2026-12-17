@@ -237,12 +237,31 @@ pub fn sway(s: *const Sim) Offset {
     };
 }
 
+pub fn spreadAngle(p: *const Owner, aimed: bool) f64 {
+    return @as(f64, if (aimed) 0.0012 else 0.05) * @as(f64, if (p.speed > 0.1) 2.5 else 1);
+}
+
+fn pitchAt(p: *const Owner, distance: f64) f64 {
+    const pitch = p.chasePitch();
+    return std.math.atan2(distance * @sin(pitch) - p.chaseDrop(), distance * @cos(pitch));
+}
+
+/// In third person the centre of the view runs through the shoulder,
+/// below the eye. Trace it beyond the owner, then fire from the eye
+/// toward the visible ground. The camera cannot shoot around cover.
+fn hipPitch(p: *const Owner) f64 {
+    if (p.first) return p.pitch;
+    var focus = wild.Line.from(p, 0, p.chasePitch() - p.pitch);
+    focus.origin[1] -= p.chaseDrop();
+    return pitchAt(p, focus.surface(400, 0.25, 0.25));
+}
+
 fn sight(s: *Sim, p: *const Owner, aimed: bool) wild.Line {
-    const spread = @as(f64, if (aimed) 0.0012 else 0.05) * @as(f64, if (p.speed > 0.1) 2.5 else 1);
+    const spread = spreadAngle(p, aimed);
     const life = &s.survival.life;
     const angle = 2 * std.math.pi * life.random(s.time.tick);
     const offset = spread * @sqrt(life.random(s.time.tick));
-    const motion = if (aimed) sway(s) else Offset{};
+    const motion = if (aimed) sway(s) else Offset{ .pitch = hipPitch(p) - p.pitch };
     return wild.Line.from(p, motion.yaw + @cos(angle) * offset, motion.pitch + @sin(angle) * offset);
 }
 
@@ -348,4 +367,18 @@ fn advanceDoses(s: *Sim, rows: []Dart) void {
         _ = wildlife.sedateFor(s, h, 240);
         v.* = .{};
     }
+}
+
+test "hip shot leaves the eye toward the chase reticle at the first ground hit" {
+    var p = Owner{ .pitch = -0.03 };
+    for ([_]f64{ 2, 6.5, 45, 400 }) |distance| {
+        const ground = p.eye() - p.chaseDrop() + distance * @sin(p.chasePitch());
+        const reach = distance * @cos(p.chasePitch());
+        try std.testing.expectApproxEqAbs(ground, p.eye() + reach * @tan(pitchAt(&p, distance)), 1e-7);
+    }
+    p.first = true;
+    try std.testing.expectEqual(p.pitch, hipPitch(&p));
+    try std.testing.expectEqual(0.05, spreadAngle(&p, false));
+    p.speed = 2;
+    try std.testing.expectEqual(0.125, spreadAngle(&p, false));
 }

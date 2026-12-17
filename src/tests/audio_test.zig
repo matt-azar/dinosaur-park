@@ -354,3 +354,60 @@ test "sound: camp, gear, weather and story follow accepted events and surviving 
     _ = try l.hear(&s, 0.1, &.{.hit_kill});
     try t.expect(l.loop(.rotor) and !l.loop(.minigun));
 }
+
+test "sound: paused driving follows only the moving owner through reverse, menus and braking" {
+    const park = @import("park");
+    const steer = @import("../game/player/owner.zig").steer;
+    defer park.world.shutdown();
+    var data = try @import("../integration/catalog.zig").Catalog.defaults(t.allocator);
+    defer data.deinit();
+    const island = try @import("../world/island.zig").create(t.allocator, &data, 12345, 128);
+    defer t.allocator.free(island.bytes);
+    var s = try Listening.Sim.init(try @import("../saves/format.zig").Capture.parse(island.bytes), t.allocator);
+    defer s.deinit();
+    try @import("../game/simulation/command.zig").load(&s, @import("content").file("examples/operations.json"));
+    while (s.time.tick < 1100) try s.step();
+    const h = s.ops.at(30, 0).?.duty.person;
+    try s.submit(.{ .owner = .{ .take = h } });
+    s.time.pause();
+    const tick = s.time.tick;
+    var paused = @import("../game/player/owner_ride.zig").PausedDrive{};
+    var l = Listening{};
+    _ = try l.hear(&s, 0.5, &.{});
+    try t.expectEqual(0, l.frame.engines.count);
+    // Leave a second engine within earshot, frozen in mid-trip.
+    const other = s.population.?.registry.get(s.ops.at(29, 0).?.duty.person).?;
+    other.vx = 4;
+    try steer(&s, .{ .forward = -1, .ticks = 900 });
+    for (0..10) |_| {
+        try paused.update(&s, 100_000_000, true);
+        _ = try l.hear(&s, 0.1, &.{});
+        try t.expectEqual(1, l.frame.engines.count);
+        try t.expect(l.loop(.engine_truck));
+    }
+    try t.expect(s.owner.velocity < -1);
+    const truck = l.frame.engines.rows[0].key;
+    // Rendering can run faster than the motor's 60 Hz. A menu, though,
+    // leaves the same velocity in memory with no further movement.
+    _ = try l.hear(&s, 0.006, &.{});
+    try t.expect(l.loop(.engine_truck));
+    try paused.update(&s, 100_000_000, false);
+    _ = try l.hear(&s, 0.1, &.{});
+    try t.expectEqual(0, l.frame.engines.count);
+    try steer(&s, .{ .forward = 1, .ticks = 900 });
+    try paused.update(&s, 100_000_000, true);
+    _ = try l.hear(&s, 0.1, &.{});
+    try t.expect(l.loop(.engine_truck));
+    try steer(&s, .{});
+    for (0..10) |_| try paused.update(&s, 100_000_000, true);
+    _ = try l.hear(&s, 1, &.{});
+    try t.expectEqual(0, s.owner.velocity);
+    try t.expectEqual(0, l.frame.engines.count);
+    try t.expectEqual(tick, s.time.tick);
+    other.vx = 0;
+    s.time.unpause();
+    s.time.tick += 1;
+    _ = try l.hear(&s, 0.067, &.{});
+    // Buses resume the same sound, but the parked truck must stay quiet.
+    for (l.frame.engines.rows[0..l.frame.engines.count]) |e| try t.expect(e.key != truck);
+}

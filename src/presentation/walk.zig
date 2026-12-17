@@ -116,9 +116,8 @@ pub const Controls = struct {
             return;
         }
         if (p.first) return;
-        eye[1] -= if (p.swimming) @as(f32, 0.12) else 0.22;
+        eye[1] -= @floatCast(p.chaseDrop());
         var boom = ctrl.width;
-        const truck = p.vehicle != null and s.survival.outpost.truck != null and s.survival.outpost.truck.?.eql(p.vehicle.?);
         if (p.vehicle) |h| if (s.population.?.registry.read(h)) |e| {
             // Centre the chase camera on the body, even when seated to one side.
             eye[0] = centre[0];
@@ -131,7 +130,7 @@ pub const Controls = struct {
             };
         };
         orbit.target = eye;
-        orbit.pitch = std.math.clamp(pitch + 0.22, -1.32, 1.47);
+        orbit.pitch = @floatCast(-p.chasePitch());
         orbit.vertical_fov = 58;
         // Shorten the boom against the ground, walls and slopes. Never
         // show the inside of the head when backed into a corner.
@@ -150,7 +149,10 @@ pub const Controls = struct {
             const cell = m.cellOf(at[0], at[2]);
             if (m.inBounds(cell.x, cell.z)) {
                 if (@max(m.groundY(at[0], at[2]), m.water_level) + 0.16 > at[1]) break;
-                if ((truck or (p.mode == .foot and (cell.x != start.x or cell.z != start.z))) and m.isBuilt(cell.x, cell.z) and !m.isVisitorCell(cell.x, cell.z)) break;
+                if ((p.vehicle != null or (p.mode == .foot and !cell.eql(start))) and m.isBuilt(cell.x, cell.z) and !m.isVisitorCell(cell.x, cell.z)) {
+                    // Above a roof the helicopter can still use its boom.
+                    if (p.mode != .fly or at[1] < m.heightAt(at[0], at[2]) + 9) break;
+                }
             }
         }
         orbit.distance = @min(d - 0.2, boom);

@@ -138,6 +138,14 @@ pub const State = struct {
     pub fn exposed(p: *const State) bool {
         return (p.mode == .foot or p.mode == .sitting) and !p.dead and p.until_morning == 0;
     }
+    // The chase camera and the unaimed rifle share this focus point
+    // and direction. Retracting the boom does not move the focus.
+    pub fn chaseDrop(p: *const State) f64 {
+        return if (p.swimming) 0.12 else 0.22;
+    }
+    pub fn chasePitch(p: *const State) f64 {
+        return std.math.clamp(p.pitch - 0.22, -1.47, 1.32);
+    }
     pub fn eye(p: *const State) f64 {
         if (p.vehicle != null or p.mode == .sitting) return 1.27;
         return if (p.swimming) 1.42 else switch (p.stance) {

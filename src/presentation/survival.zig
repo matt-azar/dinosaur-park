@@ -621,7 +621,8 @@ pub fn reticle(c: Canvas, s: *const Sim) !void {
         const armed = (q.held == .rifle or q.held == .darts) and (s.owner.mode == .foot or play.gear.lookout(s)) and !s.owner.swimming;
         if (armed) {
             // Project the unaimed angular spread from survival_gear.sight.
-            const spread: f32 = if (s.owner.speed > 0.1) 0.125 else 0.05;
+            const bloom = 1 + 0.6 * f(s.survival.gear.cycle) / play.gear.cycle_ticks;
+            const spread = @as(f32, @floatCast(play.gear.spreadAngle(&s.owner, false))) * bloom;
             const half_fov: f32 = if (s.owner.first) 35 else 29;
             const gap = @max(6, @tan(spread) / @tan(half_fov * std.math.pi / 180) * c.height * 0.5);
             try @import("walk.zig").crosshair(c, gap);

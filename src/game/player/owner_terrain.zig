@@ -102,7 +102,7 @@ pub const Footing = struct {
 
     // The reserve truck stops at the visible trunk or boulder, which can
     // be offset from the cell centre. Small loose stones are passable.
-    pub fn truckClear(self: *Footing, s: *const Sim, x: f64, z: f64, sn: f64, cs: f64, half: f64) bool {
+    pub fn truckClear(self: *Footing, s: *const Sim, from: Position, x: f64, z: f64, sn: f64, cs: f64, half: f64) bool {
         const m = &park.world.get().map;
         const c = m.cellOf(x, z);
         self.fill(m, s, c);
@@ -122,7 +122,7 @@ pub const Footing = struct {
                     if (width < 1) continue;
                     radius = width * 0.4;
                 }
-                if (@abs(dx * cs - dz * sn) < half + radius and @abs(dx * sn + dz * cs) < 2.2 + radius) return false;
+                if (!clearsObstacle(dx, dz, sn, cs, half, radius, x - from.x, z - from.z, s.owner.driver_yaw)) return false;
             }
         }
         return true;
@@ -235,4 +235,23 @@ test "terrain slows steep slopes and lets a player escape newly placed scenery" 
     try t.expectEqual(2.1, leave.x);
     keepOut(leave, &slide, slide.x, slide.z, 1.1);
     try t.expect(std.math.hypot(leave.x - slide.x, leave.z - slide.z) < 1e-8);
+}
+
+/// A boulder may have been added under a parked truck. Reject any
+/// new overlap, but let the driver back out of an existing one.
+fn clearsObstacle(dx: f64, dz: f64, sn: f64, cs: f64, half: f64, radius: f64, move_x: f64, move_z: f64, old_yaw: f64) bool {
+    if (@abs(dx * cs - dz * sn) >= half + radius or @abs(dx * sn + dz * cs) >= 2.2 + radius) return true;
+    const x = dx + move_x;
+    const z = dz + move_z;
+    if (@abs(x * @cos(old_yaw) - z * @sin(old_yaw)) >= half + radius or
+        @abs(x * @sin(old_yaw) + z * @cos(old_yaw)) >= 2.2 + radius) return false;
+    return dx * dx + dz * dz > x * x + z * z;
+}
+
+test "a station truck can retreat from an existing overlap without crossing a new one" {
+    const check = std.testing.expect;
+    try check(clearsObstacle(0, 2.01, 0, 1, 1, 0.5, 0, -0.01, 0));
+    try check(!clearsObstacle(0, 1.99, 0, 1, 1, 0.5, 0, 0.01, 0));
+    try check(!clearsObstacle(0, 2.69, 0, 1, 1, 0.5, 0, 0.02, 0));
+    try check(clearsObstacle(0, 2.72, 0, 1, 1, 0.5, 0, -0.02, 0));
 }

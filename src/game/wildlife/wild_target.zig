@@ -72,6 +72,7 @@ pub const Pick = struct {
 const Probe = struct {
     line: Line,
     limit: f64,
+    blade: bool = false,
 
     fn near(probe: Probe, origin: Vec, radius: f64) bool {
         const relative = origin - probe.line.origin;
@@ -107,7 +108,17 @@ fn nearest(s: *Sim, probes: []const Probe, spread: f64) Pick {
         }
     }
     for (probes) |probe| {
-        if (probe.line.livestock(s, @min(probe.limit, pick.distance), spread)) |stock| pick = stock;
+        const stock = probe.line.livestock(s, @min(probe.limit, pick.distance), spread) orelse continue;
+        if (probe.blade) {
+            // stockPick allows a glancing hit. Its projection can be on
+            // our side of a fence even when the whole animal is beyond it.
+            const a = b.kernel.stockRow(stock.row);
+            const young = b.kernel.tune.Stock_YOUNG_SIZE;
+            const size = young + (1 - young) * a.growth;
+            const torso = Vec{ a.x, a.y + 0.4 * size, a.z };
+            if (bladeBlock(s, probe.line.origin, torso) != null) continue;
+        }
+        pick = stock;
     }
     if (pick.zone == null) pick.distance = probes[0].limit;
     return pick;
@@ -126,21 +137,29 @@ pub fn strike(s: *Sim, line: Line, reach: f64, tool: Tool, e: *Event) ?f64 {
 
 // Stop the blade at a closed fence, building, or the ground. In particular,
 // chopping a pen should never kill a goat behind the section being removed.
-fn bladeReach(s: *const Sim, line: Line) f64 {
+fn bladeBlock(s: *const Sim, origin: Vec, end: Vec) ?f64 {
     const m = &park.world.get().map;
-    var from = m.cellOf(line.origin[0], line.origin[2]);
+    var from = m.cellOf(origin[0], origin[2]);
+    const span = end - origin;
+    const length = @sqrt(dot(span, span));
     var t: f64 = 0;
-    while (t < 2.4) : (t += 0.05) {
-        const at = line.at(t);
+    while (true) : (t = @min(t + 0.05, length)) {
+        // Include the exact endpoint, even a fraction past the edge.
+        const at = if (t >= length) end else origin + times(span, t / length);
         const c = m.cellOf(at[0], at[2]);
         if (!m.inBounds(c.x, c.z) or m.isBuilt(c.x, c.z) or at[1] <= floor(at)) return t;
         if (!c.eql(from) and m.fenced(from.x, from.z, c.x, c.z)) {
             if ((c.x != from.x and c.z != from.z) or !m.gateBetween(from.x, from.z, c.x, c.z) or
                 s.gates.amount(@intCast(@max(c.x, from.x)), @intCast(@max(c.z, from.z)), c.x != from.x) < 0.92) return t;
         }
+        if (t >= length) return null;
         from = c;
     }
-    return 2.4;
+}
+
+fn bladeProbe(s: *const Sim, line: Line) Probe {
+    const reach = 2.4;
+    return .{ .line = line, .limit = bladeBlock(s, line.origin, line.at(reach)) orelse reach, .blade = true };
 }
 
 /// The axe sweeps from eye level past the shoulder and down. Keep the
@@ -150,14 +169,14 @@ pub fn swing(s: *Sim, e: *Event) !bool {
     const p = &s.owner;
     const eye = Line.from(p, 0, 0);
     var sweep: [10]Probe = undefined;
-    sweep[0] = .{ .line = eye, .limit = bladeReach(s, eye) };
+    sweep[0] = bladeProbe(s, eye);
     var count: usize = 1;
     for ([_]f64{ 0, -0.38, -0.76 }) |drop| {
         if (p.pitch + drop < -std.math.pi / 2.0) break;
         for ([_]f64{ 0, -0.12, 0.12 }) |side| {
             var line = Line.from(p, side, drop);
             line.origin[1] -= @min(0.27, p.eye() * 0.22);
-            sweep[count] = .{ .line = line, .limit = bladeReach(s, line) };
+            sweep[count] = bladeProbe(s, line);
             count += 1;
         }
     }

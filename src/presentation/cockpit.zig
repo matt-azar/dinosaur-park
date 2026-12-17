@@ -43,7 +43,7 @@ pub fn eye(role: Role, passenger: bool) Vec {
 // Sill, lintel, rear edge, bottom of the front pillar. The end points
 // follow the slope used by the inside-only mask in model.frag.
 pub fn windows(role: Role) [4]f32 {
-    return if (role == .maintenance) .{ 1.55, 2.20, -0.37, 1.05 } else .{ 1.375, 2.02, -0.51, 0.86 };
+    return if (role == .maintenance) .{ 1.55, 2.20, -0.37, 1.05 } else .{ 1.465, 2.02, -0.51, 0.82 };
 }
 
 pub fn draw(mesh: *geo.Mesh, role: Role, chassis: Mat, steering: f32) !void {
