@@ -48,7 +48,14 @@
     "docs/parity-recovery.md",
     "docs/engine-parity.md",
     "tools/standalone/parity.py",
-    "tests/fixtures/parity.json"
+    "tests/fixtures/parity.json",
+    "src/game/missions/mission.zig",
+    "src/game/missions/scenario_test.zig"
   ],
-  "risk": "graphics"
+  "risk": "graphics",
+  "next": "Recheck earlier findings independently and record final performance on High and Ultra.",
+  "checkpoint": {
+    "revision": "eea6275490aa3dfbf5148cb468090cc1e6276956",
+    "checks": "556 Zig checks passed plus browser save and reload, packaged exercises and missions, 20 seat views, seven comparisons with Godot 0.3.1 and 66 reference scripts inventoried."
+  }
 }
