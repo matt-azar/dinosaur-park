@@ -980,11 +980,19 @@ pub const Scene = struct {
         const w = self.world;
         if (code == sdl.SDLK_L or code == sdl.SDLK_HOME or code == sdl.SDLK_M) self.cursor = null;
         if (code == sdl.SDLK_F or code == sdl.SDLK_G or code == sdl.SDLK_J) {
-            // Restore the previous camera before following another report.
-            if ((self.finances != null and code != sdl.SDLK_F) or
-                (self.inspector != null and code != sdl.SDLK_G) or
-                (self.roster != null and code != sdl.SDLK_J)) self.dismiss();
             self.ui.panel = .none;
+            // Finances temporarily covers the person being inspected.
+            // A shortcut to that same report should uncover it, while
+            // switching people restores the previous camera first.
+            if (code != sdl.SDLK_F) {
+                if (self.finances != null) {
+                    self.dismiss();
+                    if ((code == sdl.SDLK_G and self.inspector != null) or
+                        (code == sdl.SDLK_J and self.roster != null)) return true;
+                }
+                if ((self.inspector != null and code == sdl.SDLK_J) or
+                    (self.roster != null and code == sdl.SDLK_G)) self.dismiss();
+            }
         } else if (code == sdl.SDLK_TAB) self.ui.panel = .none;
         if (self.financeKey(code) or self.staffKey(code) or self.guestKey(code)) return true;
         switch (code) {
@@ -3122,6 +3130,9 @@ pub const Scene = struct {
         if (self.hudInfo().finances == null or self.hudInfo().visitors != null) return error.OverlappingPanels;
         _ = try self.key(sdl.SDLK_ESCAPE);
         if (self.hudInfo().visitors == null) return error.GuestInspectorLost;
+        _ = try self.key(sdl.SDLK_F);
+        _ = try self.key(sdl.SDLK_G);
+        if (self.hudInfo().visitors == null) return error.GuestInspectorLost;
         _ = try self.key(sdl.SDLK_ESCAPE);
         if (!std.meta.eql(orbit, self.orbit) or !std.meta.eql(cursor, self.hudInfo().building.?.site))
             return error.GuestCameraNotRestored;
@@ -3171,6 +3182,12 @@ pub const Scene = struct {
         if (self.hudInfo().finances == null or self.hudInfo().roster != null) return error.OverlappingPanels;
         _ = try self.key(sdl.SDLK_ESCAPE);
         if (self.hudInfo().roster == null) return error.StaffPanelLost;
+        _ = try self.key(sdl.SDLK_F);
+        _ = try self.key(sdl.SDLK_G);
+        if (self.hudInfo().visitors == null or self.roster != null) return error.GuestInspectorLost;
+        _ = try self.key(sdl.SDLK_F);
+        _ = try self.key(sdl.SDLK_J);
+        if (self.hudInfo().roster == null or self.inspector != null) return error.StaffPanelLost;
         _ = try self.key(sdl.SDLK_J);
         if (!std.meta.eql(orbit, self.orbit) or !std.meta.eql(cursor, self.hudInfo().building.?.site))
             return error.StaffCameraNotRestored;
