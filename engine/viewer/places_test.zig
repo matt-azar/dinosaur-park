@@ -113,7 +113,7 @@ test "local tree bounds preserve the trunk pivot and generated rocks recover the
     }
 }
 
-test "the fleet uses seven fitted shells at the simulation heading and ground contact" {
+test "the fleet uses eight fitted shells at the simulation heading and ground contact" {
     const Role = @import("../entities.zig").Role;
     var count: usize = 0;
     for (std.enums.values(Role)) |role| {
@@ -122,7 +122,8 @@ test "the fleet uses seven fitted shells at the simulation heading and ground co
         const p = places.vehicle(.{ 7, 3, 2 }, -0.42);
         try t.expectEqual(places.Placement{ .position = .{ 7, 3, 2 }, .yaw = -0.42 }, p);
     }
-    try t.expectEqual(7, count);
+    try t.expectEqual(8, count);
+    try t.expectEqualStrings("environment/old_truck", places.vehicleKey(.old_truck).?);
     try t.expectEqualStrings("environment/security_cart", places.vehicleKey(.security).?);
     try t.expectEqualStrings("environment/medic_buggy", places.vehicleKey(.medic).?);
     try t.expectEqual(null, places.vehicleKey(.guard));

@@ -1,5 +1,9 @@
 //! Source-art integration tests. Run from the repository root via models.sh.
 test {
+    // Keep these checks reachable without pulling in unrelated world tests.
+    _ = @import("pack.zig");
+    _ = @import("wild_skin.zig");
+    _ = @import("viewer/wild_wings.zig");
     _ = @import("viewer/dino_rig_test.zig");
 }
 
