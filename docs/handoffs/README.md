@@ -12,7 +12,7 @@
 | Check progress and remaining risks | [Roadmap](../standalone-roadmap.md), [feature coverage](../engine-parity.md) and [Geonomos ledger](geonomos.md) |
 | Plan art work and check the budget | [Living Paleoart](living-paleoart.md) and [animation review](animation-overhaul.md#left) |
 
-Keep current work here. Use the [archive index](../history.md) for completed items and `git log -- docs/handoffs/<topic>.md` for individual revisions. The project rules are in [CLAUDE.md](../../CLAUDE.md).
+Keep current work here. Use the [archive index](../history.md) for completed items and `git log -- docs/handoffs/<topic>.md` for individual revisions. The project rules are in [AGENTS.md](../../AGENTS.md).
 
 ## Writing one
 
@@ -27,7 +27,7 @@ A handoff is a working note, not a record: once its work is finished and checked
 
 1. When a handoff says `done`, it is reviewed: by the coordinator, or by whoever Matt asks.
 2. The reviewer moves what lasts into the `docs/` note of its area (the [documentation index](../orientation.md)): rules and decisions (who decided, when), figures and how to measure them again, test commands, choices still waiting on Matt. What only mattered while the work went on (the order of steps, who did which part, interim figures) is left out.
-3. In the same push the reviewer deletes the handoff and corrects anything that pointed at it (`grep -rn "<topic>.md" docs CLAUDE.md AGENTS.md`). Git keeps the file.
+3. In the same push the reviewer deletes the handoff and corrects anything that pointed at it (`grep -rn "<topic>.md" docs AGENTS.md`). Git keeps the file.
 4. Open handoffs stay until they are done.
 
 `tools/agents/handoffs.sh` lists every handoff with its status and the date of its last change, and marks those waiting to be folded in (`done`), those without a status line, and open ones unchanged for more than two days. `--done` prints only the paths of those waiting.

@@ -11,7 +11,7 @@ The previous comparison identified differences in terrain, routing, guest decisi
 
 ## Choices made
 
-Keep gameplay policy in [game](../../src/game/), map generation and edits in [world](../../src/world/) and reusable batch algorithms in [kernels](../../src/kernels/). Share behavior across modes. Preserve local implementations while Geonomos remains a candidate. Follow [the operating rules](../../CLAUDE.md) for any dependency or behavior change.
+Keep gameplay policy in [game](../../src/game/), map generation and edits in [world](../../src/world/) and reusable batch algorithms in [kernels](../../src/kernels/). Share behavior across modes. Preserve local implementations while Geonomos remains a candidate. Follow [the operating rules](../../AGENTS.md) for any dependency or behavior change.
 
 ## Tests
 

@@ -1,39 +1,5 @@
-# Dinosaur Park
+# Working on Dinosaur Park
 
-This is the shared rulebook for every agent. Read the [principles](docs/principles.md) and [assignment procedures](docs/handoffs/assignments.md) before starting. Keep area-specific details in the [documentation index](docs/orientation.md).
+Follow [AGENTS.md](AGENTS.md), the shared rulebook for all agents. Maintain the instructions there.
 
-## Rules
-
-- Call the main game **Dinosaur Park**. Develop it on `dev`. Use Zig as an engine description only when relevant. Use [DP-Godot on shipping/godot](docs/versions.md) as the reference for features, prices, layout, interactions and quality. Inspect the relevant reference before redesigning a feature. Keep every feature unless Matt approves its removal. Record deliberate differences and their benefits in [engine changes](docs/engine-changes.md). Backward compatibility never dictates architecture or release criteria. Keep legacy save conversion offline.
-- Retain the game's own characters, levels, text, art and sound. Track sources and licenses. Follow [Living Paleoart](docs/art-direction.md) for people, animals, buildings, terrain, plants, lighting and UI. Inspect changes in the views a player actually uses, including on foot.
-- Treat `dellpc` as a gaming laptop with a dedicated GPU. Start at High and measure Ultra in the same scenes, aiming for 60 fps. Medium is a comparison preset. Keep the 30 fps Low goal on `mjapc`. Pay attention to hitches and first person. Batch rendering, cull distant chunks and put expensive detail behind settings. Desktop quality takes priority over browser limitations.
-- Use American English for player text, identifiers, files, documentation and comments. Preserve third-party names. Keep player text short, use “carnivore” and “herbivore” and omit semicolons. Use the guest's own pronouns. Preserve dialog when correcting spelling. Update the speech index and manifest hash together for spelling-only changes so clips can be reused.
-- Use [version labels](docs/versions.md) in comparisons, handoffs and measurements. Work stays in this repository. Keep the local core independent of game and platform code. Geonomos is a separate candidate. Preserve local implementations until Matt approves a dependency switch and removal. Flag changes to `src/kernels/rng.zig`, Zig 0.17.1 or how builds expose `park` in advance. Record the versions and result in the [integration ledger](docs/handoffs/geonomos.md).
-
-## Package layout
-
-- Work from the repository root. [build.zig](build.zig) owns build steps and [build.zig.zon](build.zig.zon) owns package metadata. Use `tools/standalone.sh version` for the actual game revision. Read the Zig release number from `build.zig.zon`. Keep `0.4.0-beta.1` until stable release approval for `0.4.0`. Use Godot `0.3.1` on `shipping/godot` for comparisons. The Devlog 3 release on `master` is `0.3.0`.
-- Put application code in `src/`, authored content and generated catalog outputs in `data/`, assets in `assets/`, and operational scripts in `tools/`. Put end-to-end scenarios and fixtures in `tests/`. Keep focused Zig checks beside their owners. The [source map](docs/zig-engine.md#repository-layout) explains the entry points and internal viewer checks.
-- Use `@import("content")` for shared data types and embedded game files. Keep the content module independent of simulation, presentation and platform code. Preserve the isolated `src/core/` tests and the `park` interface. Keep direct compiler commands, packaging, source exports and candidate comparisons in sync with the build graph.
-
-## Conventions
-
-- Run the simulation at 15 fixed ticks per game second. Apply commands in deterministic order and keep simulation RNG streams seeded and separate from drawing. Use stable row ordering and deterministic merges across worker counts. Rendering reads snapshots and interpolates. Camera motion and UI timing stay independent of simulation speed.
-- Share one implementation per mechanic across park, reserve, survival, exercises and missions. Start with existing behavior and parameterize differences. Document any exception under [principle 7](docs/principles.md). Keep persistent state in the owning system and cover serialization, validation, restart and deterministic replay when relevant.
-- Keep park rules in `src/game/`, terrain and edits in `src/world/`, and batch algorithms in [kernels](docs/kernels.md). Use `@import("park")` outside that module. Maintain editable data in `data/source.json` and rebuild its generated outputs. Follow `zig fmt` on changed Zig code.
-- Keep controls rebindable and derive prompts from the active bindings. Respect contextual actions and scroll-wheel behavior. Keep the in-world office computer separate from management windows.
-
-## Working beside other agents
-
-1. Use your own clone on `dev`. Fetch and rebase before starting and before pushing. Keep ordinary work off other branches. Leave Matt's checkout, personal saves in `assets/parks/`, and real player profiles alone. Observe the [limits on spending, GPU use and outside actions](docs/handoffs/assignments.md#rules-for-every-task). Publishing and releases require explicit direction.
-2. Follow the ranked backlog and watcher dispatch in [assignments](docs/handoffs/assignments.md). A direct assignment from Matt takes priority. Check [ACTIVE](docs/handoffs/ACTIVE.md) and push a claim with your name, item, paths and handoff before editing. Extend it as needed. A one-commit fix in an unclaimed file is exempt. Coordinate overlapping changes using rule 13. Run `tools/agents/status.sh --check-claims` on staged claim changes.
-3. Commit and push working stages regularly. Preserve everyone else's edits. End each commit message with `Agent: <kind>@<machine>`, for example `Agent: Codex@dellpc`. Claude threads retain their attribution lines.
-4. **Handoff file.** For work beyond one commit keep `docs/handoffs/<topic>.md` current. Below its title write `Status: open` or `Status: done`. Include Done with commits, Measured, Choices made, Workarounds if any, Tests with commands, and Left. Finish by updating the item and releasing your claim in the same push. A reviewer can fold lasting findings into area documentation after completion. Simulation, save, tick and kernel contracts merit follow-up review.
-
-## Setting up and running
-
-On Linux run `tools/setup.sh`, ensure `~/.local/bin` is on PATH and check `zig version`. Use `./play` for the SDL3 viewer, `tools/run.sh --help` for the simulator and `tools/standalone.sh version` for the revision. Follow the [isolated profile instructions](docs/testing-flags.md) during development. See [orientation](docs/orientation.md) for the source tree and build guides.
-
-## Testing
-
-Run the smallest useful check for each change. Use `zig build test-core` for the independent core, `zig build test` for Zig tests and `tests/run_all.sh -q` for the headless suite. Compare identical seeded runs and checkpoints for simulation changes. Check visible work in the viewer. For build and packaging changes use the [clean source build](docs/standalone-build.md). Documentation-only edits need a link and command review. Keep testing proportionate. Record what ran, what differed and any unverified platforms.
+@AGENTS.md

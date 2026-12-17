@@ -1,6 +1,6 @@
 # Assignments: the backlog every agent works from
 
-Matt's coordinator (a Claude session) keeps this file. Read it at the start of every session, after `CLAUDE.md`. Matt, 2026-12-15: "I want agents to have fewer constraints where practical" (18:38 UTC), and one backlog that any number of agents can work from, with names that let several agents of one kind work at once (18:46 UTC: "have agents sign with a name that allows for multiple agents of the same type to work at the same time"). So there is one ranked Backlog below. Any agent, local or cloud, Codex, Grok Build or another, takes the top open item it can do, and its claim in `ACTIVE.md` is the only lock. What binds everyone is short: `dev` only, claims, the shared machines' locks and run limits, tests before each push, your name on your work, handoffs, and the few things that wait for Matt (rule 5). Earlier texts are in git (`git log -p docs/handoffs/assignments.md`).
+Read [AGENTS.md](../../AGENTS.md) first. This is the shared ranked backlog for local and cloud agents. Matt’s coordinator maintains the procedures. Direct assignments from Matt take priority. Otherwise take the first eligible open item and reserve it in [ACTIVE.md](ACTIVE.md). See [history](../history.md) for completed assignments.
 
 ## Your name
 
@@ -38,9 +38,9 @@ A run the watcher started has nobody watching it and nobody to answer a question
 
 ## Rules for every task
 
-1. **Set up and read.** In your own clone on `dev`, pull with rebase. Run `tools/setup.sh` on a new machine or when setup requirements change. Read `CLAUDE.md`, the [code map](../orientation.md) and the relevant area guide.
+1. **Set up and read.** In your own clone on `dev`, pull with rebase. Run `tools/setup.sh` on a new machine or when setup requirements change. Read [AGENTS.md](../../AGENTS.md), the [code map](../orientation.md) and the relevant area guide.
 2. **Claim, and grow the claim as you go.** Before your first change, push the `Claim: <id>` commit ("Taking an item" above). Your `ACTIVE.md` line has the date, your name, the area, the files and the handoff. Any file the work needs is yours to use if no other live line claims it: add it to your line, pushed, before you edit it. A one-commit fix in a file nobody claims needs no line. Files in another live line: rule 13 (a small, separate change is fine; never settle for a narrower fix because a file is claimed). If a rebase conflicts in `ACTIVE.md`, keep every line.
-3. **Out of bounds.** Matt's saves (`assets/parks/`). The rules in `CLAUDE.md`, `AGENTS.md` and this file are the coordinator's. You may correct a fact in `CLAUDE.md` (the layout, a stale line, the `docs/` index). In this file you may change the Backlog: `State:` lines, items you add, and an item's text when you take it and find it wrong (say so in the commit).
+3. **Out of bounds.** Matt's saves (`assets/parks/`). The rules in `AGENTS.md` and this file are the coordinator's. You may correct a fact in `AGENTS.md` (the layout, a stale line, the `docs/` index). In this file you may change the Backlog: `State:` lines, items you add, and an item's text when you take it and find it wrong (say so in the commit).
 4. **Fix what you find.** A small, clear bug outside your item, in a file nobody claims: fix it in a commit of its own (tests as rule 7) and name it in your handoff. Something larger, or a change of behavior, becomes a Backlog item or goes under **Left**.
 5. **What waits for Matt, and only this.**
    - Irreversible or outside actions, including publishing, uploads, deleting project files, messages or posts. Normal commits and pushes to `dev` are authorized.
@@ -51,11 +51,11 @@ A run the watcher started has nobody watching it and nobody to answer a question
 
    Everything else: decide, do it, and write the call under **Choices made**.
 6. **One branch, `dev`.** No other branches, no pull requests. Rebase onto the latest `dev` right before each push, and push each working stage, not one big push at the end.
-7. **Tests before each push.** Follow [Testing](../../CLAUDE.md#testing). Run focused checks for the change and the [headless suite](../testing-flags.md) when simulation, saves, ticking, kernel contracts or build wiring change. Inspect visible changes in the viewer. Review docs for working links and commands.
+7. **Tests before each push.** Follow [Testing](../../AGENTS.md#testing). Run focused checks for the change and the [headless suite](../testing-flags.md) when simulation, saves, ticking, kernel contracts or build wiring change. Inspect visible changes in the viewer. Review docs for working links and commands.
     - Rerun an unrelated failure once on the clean baseline. If it reproduces, follow “Shared test failures” above and continue independent work.
     - Keep tests deterministic. Fix, replace or remove obsolete tests when needed and record why. Preserve coverage of the behavior under test.
 8. **Sign each commit.** The last line of every commit message is `Agent: <your name>` ("Your name" above).
-9. **Handoff.** Follow [the shared handoff format](../../CLAUDE.md#working-beside-other-agents). Include your name and the build label. For changes to the simulation, saves, tick or kernels compare seeded results and explain differences. Leave the handoff for review.
+9. **Handoff.** Follow [the shared handoff format](../../AGENTS.md#working-beside-other-agents). Include your name and the build label. For changes to the simulation, saves, tick or kernels compare seeded results and explain differences. Leave the handoff for review.
 10. **Finish.** As "Ending an item" says, then take the next item or stop. In a session Matt started by hand, tell him in one line.
 11. **Review comes after, never before.** The coordinator reads your handoffs and diffs afterward and writes anything that needs changing into a new item. Never wait for a review.
 12. **Delegate to subagents at will** (Matt, 2026-12-15 16:39 UTC: "I want codex and grok to be able to work on more things at once. Empower them to delegate subagents at will.").
@@ -116,7 +116,7 @@ Hints for `Suits:` and for the items you add, not assignments. The coordinator r
   - Develop Dinosaur Park on `dev`. Compare features and quality with the [shipping snapshot](../versions.md). Improvements are welcome under rule 5.
   - Follow the [Geonomos integration ledger](geonomos.md) for isolated trials. Keep local implementations, production dependencies and publication decisions separate.
 - **Grok Build** has worked on simulation, saves, performance, Zig kernels, bugs, tests and supporting tools.
-  - The intent: the game behaves as its docs say, runs the same on every machine and at every preset, and holds the frame-rate targets in `CLAUDE.md`. The 1% low counts as much as the mean.
+  - The intent: the game behaves as its docs say, runs the same on every machine and at every preset, and holds the frame-rate targets in `AGENTS.md`. The 1% low counts as much as the mean.
   - Compare seeded replay and checkpoint bytes for simulation changes. Keep reproducible before and after figures for performance changes.
 - Any other agent: say your strengths in your first handoff, and take what suits you.
 
@@ -144,7 +144,7 @@ State: waiting on Matt's Low run or authorization for mjapc (see [packaged measu
 Suits: Codex
 Needs: gpu (for the frame-rate checks; the work itself runs in the cloud)
 
-Goal: the engine draws the park at the Living Paleoart standard (`docs/art-direction.md`) at least as well as the Godot game: painted terrain and surfaces, sky and sun, ambient and haze, shadows, water, foliage and grass, people and animals, buildings and their interiors, levels of detail and culling for the whole map, the graphics presets. It holds the targets in `CLAUDE.md` (60 fps on `dellpc` at High with a separate Ultra comparison, 30 on Low on `mjapc`; `mjapc` runs are Matt's, rule 5). fal spend follows rule 5.
+Goal: the engine draws the park at the Living Paleoart standard (`docs/art-direction.md`) at least as well as the Godot game: painted terrain and surfaces, sky and sun, ambient and haze, shadows, water, foliage and grass, people and animals, buildings and their interiors, levels of detail and culling for the whole map, the graphics presets. It holds the targets in `AGENTS.md` (60 fps on `dellpc` at High with a separate Ultra comparison, 30 on Low on `mjapc`; `mjapc` runs are Matt's, rule 5). fal spend follows rule 5.
 
 ### item-100 · engine: the core apart from the game (Geonomos)
 State: open (2026-12-17 · organized local source tree, isolated core and candidate trial through 50d13b87. See [remaining boundaries and license review](geonomos.md#left). No production dependency switch.)

@@ -19,5 +19,5 @@ Run `tools/setup.sh` on Linux, put `~/.local/bin` on PATH and run `./play`. The 
 - [Clean source build](standalone-build.md), [desktop packaging](standalone-desktop.md) and [web packaging](standalone-web.md)
 - [Graphics hardware](concepts/performance.md), [benchmark procedure](perf/standalone.md), [fixed cameras](perf/standalone-visual.md) and [worker rules](perf/threads.md)
 - [Development roadmap](standalone-roadmap.md) and [Geonomos ledger](handoffs/geonomos.md)
-- [Shared rules](../CLAUDE.md), [design principles](principles.md), [assignments and watcher](handoffs/assignments.md), [claims](handoffs/ACTIVE.md) and [handoffs](handoffs/README.md)
+- [Shared rules](../AGENTS.md), [design principles](principles.md), [assignments and watcher](handoffs/assignments.md), [claims](handoffs/ACTIVE.md) and [handoffs](handoffs/README.md)
 - Check agent status with `tools/agents/status.sh`. Use `tools/agents/handoffs.sh` to find current work. Every commit and play report should identify its author or build as described in the shared rules.
