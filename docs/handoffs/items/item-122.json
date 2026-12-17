@@ -25,7 +25,9 @@
     "src/game/staff/operation_test.zig",
     "docs/engine-changes.md",
     "src/core/assets/",
-    "tools/standalone/art/"
+    "tools/standalone/art/",
+    "src/web/renderer.mjs",
+    "tools/standalone/web/shaders.py"
   ],
   "risk": "graphics"
 }
