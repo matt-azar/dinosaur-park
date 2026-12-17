@@ -41,6 +41,10 @@ fn manual(b: *const browser.Browser, rows: []const slots.Info) ?*const slots.Inf
 pub fn save(scene: anytype, kind: slots.Kind, replace: ?slots.Info, name: []const u8) !void {
     const store = try getStore(scene);
     const b = &scene.ui.browser;
+    if (scene.world.scenario.mission() or scene.world.scenario.status == .editing) {
+        if (kind == .auto or kind == .exit) return;
+        return error.ScenarioSaveDisabled;
+    }
     const bytes = try scene.world.checkpoint(store.alloc);
     defer store.alloc.free(bytes);
     const row = try store.put(b.park, b.current, kind, replace, name, scene.session.summary(), bytes);

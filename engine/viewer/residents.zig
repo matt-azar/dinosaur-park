@@ -310,14 +310,14 @@ test "a land animal wades over the bed, floats in deep water and leaves swimmers
     try t.expectEqual(shallow, wade(&map, shallow, 1.1, .crocodilian));
 }
 
-fn dinosaur(mesh: *Mesh, frame: Frame, d: *const park.animals.Dino, nose: f64) !void {
+fn dinosaur(mesh: *Mesh, frame: Frame, d: *const park.animals.Dino, nose: f64, white: bool) !void {
     if (d.has(sp.GONE | sp.CARRIED)) return;
     const form = Form.of(nose, d.has(sp.CARNIVORE));
     var shape = form.shape();
-    const color = tint(shape.hide, 0.94 + 0.04 * f(@mod(d.number, 5)));
+    const color = if (white) @as(u32, 0xe5e4da) else tint(shape.hide, 0.94 + 0.04 * f(@mod(d.number, 5)));
     shape.hide = color;
     // Dinosaur._resize sets girth to 55% of the rig's hip height.
-    const hip = std.math.clamp(f(d.girth) / 0.55, 0.25, 6) * (if (form == .crocodilian) @as(f32, 0.54) else 1);
+    const hip = std.math.clamp(f(d.girth) / 0.55, 0.25, if (white) @as(f32, 9) else 6) * (if (form == .crocodilian) @as(f32, 0.54) else 1);
     const p = frame.animal(mesh, d, dinosaurPosition(d, nose, frame.alpha), hip);
     const down = d.has(sp.DEAD | sp.ASLEEP | sp.DOZING);
     const eating = d.state == park.animals.DS.DS_EAT or d.state == 5; // DRINK
@@ -701,6 +701,29 @@ fn rides(mesh: *Mesh, sim: *const @import("../simulation.zig").Simulation, model
     }
 }
 
+fn giant(mesh: *Mesh, frame: Frame, m: *const @import("../moby.zig").Moby, models: anytype) !void {
+    if (!m.active()) return;
+    const map = &park.world.get().map;
+    const y = map.groundY(m.x, m.z);
+    const base = Vec{ f(m.x), f(y), f(m.z) };
+    if (models != null and try models.?.moby(m, base)) return;
+    // Use the same procedural rig as the rest of the park when the model
+    // pack is unavailable. The authored head joint stands at 4.315 m.
+    var d = std.mem.zeroes(park.animals.Dino);
+    d.x, d.y, d.z = .{ m.x, y, m.z };
+    d.px, d.py, d.pz = .{ d.x, d.y, d.z };
+    d.heading, d.pheading = .{ m.yaw, m.yaw };
+    d.walk, d.speed, d.growth = .{ 4.5, m.speed, 1 };
+    d.flags = @floatFromInt(sp.CARNIVORE | if (m.mode == .dying) sp.DEAD else 0);
+    for (@import("../data/rules.zig").profiles) |profile| {
+        if (!std.mem.eql(u8, profile.model, "tyrannosaur")) continue;
+        const growth = @import("../dinos.zig").Growth{ .scale = 10.2 / 4.315084, .girth = 0.55 * profile.hip, .body = profile.body };
+        growth.resize(&d);
+        try dinosaur(mesh, frame, &d, profile.body[3], true);
+        return;
+    }
+}
+
 pub fn add(mesh: *Mesh, sim: anytype) !void {
     return addWithModels(mesh, sim, null);
 }
@@ -723,6 +746,7 @@ pub fn addWithModels(mesh: *Mesh, sim: anytype, models: anytype) !void {
     }
     const population = if (sim.population) |*p| p else return;
     if (sim.catalog != null) try rides(mesh, sim, models, frame, reduced);
+    try giant(mesh, frame, &sim.story.moby, models);
     const herd = &population.herd;
     const animals = herd.kernel;
     for (animals.d_live, 0..) |live, i| {
@@ -734,7 +758,7 @@ pub fn addWithModels(mesh: *Mesh, sim: anytype, models: anytype) !void {
             const p = frame.animal(mesh, d, dinosaurPosition(d, nose, alpha), 1);
             if (try models.?.dinosaur(sim, i, @tagName(Form.of(nose, d.has(sp.CARNIVORE))), p.base, p.yaw)) continue;
         }
-        try dinosaur(mesh, frame, d, nose);
+        try dinosaur(mesh, frame, d, nose, false);
     }
     for (animals.s_live, 0..) |live, i| {
         if (live == 0) continue;

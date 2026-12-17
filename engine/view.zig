@@ -439,7 +439,7 @@ const Scene = struct {
         }
         if (info.visitors) |report| {
             if (report.guest) |guest| {
-                self.inspector.?.track(&self.orbit, guest);
+                if (self.ui.guests.page != .list) self.inspector.?.track(&self.orbit, guest);
             }
         }
         const aspect = @as(f32, @floatFromInt(self.width)) / @as(f32, @floatFromInt(self.height));
@@ -482,12 +482,13 @@ const Scene = struct {
             if (indoors) |frame| try walking.interior(&self.mesh, self.models, self.world, frame) else try residents.addWithModels(&self.mesh, self.world, self.models);
             if (self.models) |models| self.audio.poses(models);
             if (self.ui.placing_owner and self.overlay) try walking.marker(&self.ui, &self.mesh, self.models, self.world, self.orbit, if (self.underMouse() == null) self.terrainPoint() else null);
+            if (indoors == null and self.world.catalog != null) try @import("viewer/animal.zig").world(&self.mesh, self.world);
             if (indoors == null and self.world.isReserve() and !self.world.scenario.mission()) try camp_ui.world(&self.mesh, &self.ui, self.world);
             try walking.draw(&self.mesh, self.models, self.world, self.orbit);
         }
         if (self.overlay and actors) {
             if (info.visitors) |report| {
-                if (report.guest) |guest| try guest.mark(&self.mesh);
+                if (report.guest) |guest| if (self.ui.guests.page != .list) try guest.mark(&self.mesh);
             }
         }
         if (info.editing) |sel| {
@@ -610,6 +611,10 @@ const Scene = struct {
         if (w.catalog == null) return false;
         if (self.inspector) |*panel| {
             const parties = w.visits.parties.items;
+            if (code == sdl.SDLK_TAB or code == sdl.SDLK_BACKSPACE or code == sdl.SDLK_N) {
+                self.ui.guests.page = .guest;
+                self.ui.scroll = 0;
+            }
             switch (code) {
                 sdl.SDLK_G, sdl.SDLK_ESCAPE => {
                     self.orbit = panel.return_to;
@@ -624,6 +629,8 @@ const Scene = struct {
         }
         if (code != sdl.SDLK_G) return false;
         self.inspector = visits.Inspector.init(&self.orbit);
+        self.ui.guests = .{ .page = .list };
+        self.ui.scroll = 0;
         self.overlay = true;
         return true;
     }
@@ -753,6 +760,7 @@ const Scene = struct {
 
     fn overviewMode(self: *Scene) void {
         self.ui.placing_owner = false;
+        self.ui.relocating = null;
         self.ui.range = .{};
         self.ui.measuring = false;
         while (self.finances != null or self.inspector != null or self.roster != null or self.editor.active or self.ui.panel != .none) self.dismiss();
@@ -930,6 +938,7 @@ const Scene = struct {
             .block, .scroll, .volume => {},
             else => self.audio.ui(.click),
         }
+        if (a != .animal_action and a != .scroll and a != .block) ui.animal.typing = false;
         if (a != .counsel and a != .scroll and a != .block) ui.counsel.typing = false;
         switch (a) {
             .walk => {
@@ -1243,6 +1252,31 @@ const Scene = struct {
                 }
                 self.editor.feedback = .ready;
             },
+            .editor => |request| return self.editDesign(request),
+            .guests => |item| if (self.inspector) |*panel| @import("viewer/guests.zig").click(ui, w, panel, item),
+            .animal_action => |request| {
+                const effect = @import("viewer/animal.zig").click(ui, w, request) catch |err| {
+                    ui.message(@import("viewer/development.zig").reason(err));
+                    return true;
+                };
+                switch (effect) {
+                    .none => {},
+                    .follow => |i| return self.activate(.{ .animal = i }),
+                    .command => |action| w.submit(action) catch |err| ui.message(@import("viewer/development.zig").reason(err)),
+                    .place => |which| {
+                        self.overviewMode();
+                        ui.relocating = which;
+                    },
+                    .locate => |id| {
+                        self.overviewMode();
+                        const m = &park.world.get().map;
+                        const cell: i64 = id;
+                        const pt = m.cellCenter(@mod(cell, m.n), @divTrunc(cell, m.n));
+                        self.orbit.target = .{ @floatCast(pt.x), @floatCast(pt.y), @floatCast(pt.z) };
+                        self.orbit.distance = 18;
+                    },
+                }
+            },
             .animal => |i| {
                 const reg = &w.population.?.registry;
                 const handle = reg.handle(.dinosaur, i) orelse return true;
@@ -1270,6 +1304,47 @@ const Scene = struct {
             },
         }
         return true;
+    }
+
+    fn editDesign(self: *Scene, action: @import("viewer/mission_editor.zig").Action) !bool {
+        const w = self.world;
+        const effect = @import("viewer/mission_editor.zig").click(&self.ui, w, self.orbit, action) catch |err| {
+            self.ui.message(@errorName(err));
+            return true;
+        };
+        switch (effect) {
+            .done => {
+                if (self.orbit.follow) |i| {
+                    const h = w.population.?.registry.handle(.dinosaur, i);
+                    if (h == null or h.?.generation != self.orbit.generation) self.orbit.follow = null;
+                }
+            },
+            .exit => return self.activate(.to_title),
+            .save, .save_play => {
+                const dir = self.profile orelse {
+                    self.ui.message("A profile is required to save an island.");
+                    return true;
+                };
+                @import("viewer/designs.zig").store(dir, self.io, w) catch |err| {
+                    files.report(self, err);
+                    return true;
+                };
+                if (effect == .save_play) {
+                    w.submit(.{ .scenario = .playtest }) catch |err| {
+                        self.ui.message(@errorName(err));
+                        return true;
+                    };
+                    self.overviewMode();
+                }
+                self.ui.message("Island saved in Developer Tools.");
+            },
+        }
+        return true;
+    }
+
+    fn naming(self: *const Scene) bool {
+        const ui = &self.ui;
+        return !ui.at_title and ui.menu == null and self.orbit.follow != null and ui.panel == .none and ui.animal.typing;
     }
 
     fn asking(self: *const Scene) bool {
@@ -1354,16 +1429,17 @@ const Scene = struct {
             };
             return true;
         }
-        if (self.asking()) {
-            const field = &ui.counsel;
+        if (self.asking() or self.naming()) {
+            const naming_animal = self.naming();
+            const field = if (naming_animal) &ui.animal.typing else &ui.counsel.typing;
             switch (physical) {
-                sdl.SDLK_ESCAPE => field.typing = false,
-                sdl.SDLK_BACKSPACE => typing.backspace(field),
-                sdl.SDLK_RETURN, sdl.SDLK_KP_ENTER => return self.activate(.{ .counsel = .question }),
+                sdl.SDLK_ESCAPE => field.* = false,
+                sdl.SDLK_BACKSPACE => if (naming_animal) typing.backspace(&ui.animal) else typing.backspace(&ui.counsel),
+                sdl.SDLK_RETURN, sdl.SDLK_KP_ENTER => return self.activate(if (naming_animal) .{ .animal_action = .confirm_name } else .{ .counsel = .question }),
                 sdl.SDLK_V => if (sdl.SDL_GetModState() & sdl.SDL_KMOD_CTRL != 0) {
                     if (sdl.SDL_GetClipboardText()) |text| {
                         defer sdl.SDL_free(text);
-                        typing.insert(field, std.mem.span(text));
+                        if (naming_animal) typing.insert(&ui.animal, std.mem.span(text)) else typing.insert(&ui.counsel, std.mem.span(text));
                     }
                 },
                 else => {},
@@ -1393,6 +1469,10 @@ const Scene = struct {
         }
         if (self.world.owner.active()) return self.ownerKey(code);
         if (code == sdl.SDLK_TAB and self.world.catalog != null) return self.activate(.walk);
+        if (code == sdl.SDLK_ESCAPE and ui.relocating != null) {
+            ui.relocating = null;
+            return true;
+        }
         if (code == sdl.SDLK_ESCAPE and ui.placing_owner) {
             ui.placing_owner = false;
             return true;
@@ -1487,6 +1567,10 @@ const Scene = struct {
         const m = &park.world.get().map;
         const cell = m.cellOf(pos[0], pos[2]);
         self.overviewMode();
+        if (w.catalog != null) if (@import("viewer/animal.zig").pick(w, pos[0], pos[2])) |id| {
+            _ = self.activate(.{ .animal_action = .{ .open_nests = id } }) catch false;
+            return;
+        };
         // Select the nearest visible animal within its projected body radius.
         const p = &w.population.?;
         const reg = &p.registry;
@@ -1525,6 +1609,8 @@ const Scene = struct {
                     if (dist < best) {
                         best = dist;
                         if (self.inspector == null) self.inspector = visits.Inspector.init(&self.orbit);
+                        self.ui.guests.page = .guest;
+                        self.ui.scroll = 0;
                         self.inspector.?.party_id = party.id;
                         self.inspector.?.handle = member.handle;
                     }
@@ -1556,6 +1642,19 @@ const Scene = struct {
         }
         if (ui.at_title or self.world.owner.active() or ui.pressed != null or ui.menu != null or self.finances != null or self.roster != null or self.inspector != null) return true;
         const pos = self.terrainPoint() orelse return true;
+        if (ui.relocating) |which| {
+            if (button != sdl.SDL_BUTTON_RIGHT) return true;
+            const m = &park.world.get().map;
+            const at = m.cellOf(pos[0], pos[2]);
+            if (!m.inBounds(at.x, at.z)) return true;
+            self.world.submit(which.command(@intCast(at.x), @intCast(at.z))) catch |err| {
+                ui.message(@import("viewer/development.zig").reason(err));
+                return true;
+            };
+            ui.relocating = null;
+            ui.message("Moved to the new site.");
+            return true;
+        }
         if (button == sdl.SDL_BUTTON_RIGHT and ui.range.selected != null) {
             const m = &park.world.get().map;
             const cell = m.cellOf(pos[0], pos[2]);
@@ -1606,7 +1705,7 @@ const Scene = struct {
     fn events(self: *Scene, window: *sdl.SDL_Window, seconds: f32) !bool {
         const ui = &self.ui;
         ui.remaining -= seconds;
-        if (self.asking() or ui.browser.mode == .save or (ui.at_title and self.lobby.page == .islands and self.lobby.picker.editing)) {
+        if (self.asking() or self.naming() or ui.browser.mode == .save or (ui.at_title and self.lobby.page == .islands and self.lobby.picker.editing)) {
             if (!sdl.SDL_TextInputActive(window)) _ = sdl.SDL_StartTextInput(window);
         } else if (sdl.SDL_TextInputActive(window)) _ = sdl.SDL_StopTextInput(window);
         const capture = !self.freePointer();
@@ -1618,10 +1717,10 @@ const Scene = struct {
         while (self.lobby.pending == null and sdl.SDL_PollEvent(&ev)) {
             switch (ev.type) {
                 sdl.SDL_EVENT_QUIT, sdl.SDL_EVENT_WINDOW_CLOSE_REQUESTED => return false,
-                sdl.SDL_EVENT_KEY_DOWN => if ((!ev.key.repeat or ((self.asking() or ui.browser.mode == .save or ui.at_title) and ev.key.key == sdl.SDLK_BACKSPACE)) and !try self.keyboard(ev.key.key)) return false,
+                sdl.SDL_EVENT_KEY_DOWN => if ((!ev.key.repeat or ((self.asking() or self.naming() or ui.browser.mode == .save or ui.at_title) and ev.key.key == sdl.SDLK_BACKSPACE)) and !try self.keyboard(ev.key.key)) return false,
                 sdl.SDL_EVENT_TEXT_INPUT => if (ev.text.text != null) {
                     const text = std.mem.span(ev.text.text);
-                    if (self.asking()) typing.insert(&ui.counsel, text) else if (ui.at_title and self.lobby.page == .islands) self.lobby.picker.typeSeed(text) else files.typeName(&ui.browser, text);
+                    if (self.naming()) typing.insert(&ui.animal, text) else if (self.asking()) typing.insert(&ui.counsel, text) else if (ui.at_title and self.lobby.page == .islands) self.lobby.picker.typeSeed(text) else files.typeName(&ui.browser, text);
                 },
                 sdl.SDL_EVENT_DROP_FILE => if (ev.drop.data != null) {
                     files.importSave(self, std.mem.span(ev.drop.data)) catch |err| files.report(self, err);
@@ -1733,7 +1832,7 @@ const Scene = struct {
                 else => {},
             }
         }
-        if (self.asking() or self.anchor != null or ui.at_title or self.finances != null or ui.menu != null or self.just_loaded) return true;
+        if (self.asking() or self.naming() or self.anchor != null or ui.at_title or self.finances != null or ui.menu != null or self.just_loaded) return true;
         const dx = signed(self.held(sdl.SDLK_D) or self.held(sdl.SDLK_RIGHT), self.held(sdl.SDLK_A) or self.held(sdl.SDLK_LEFT));
         const dz = signed(self.held(sdl.SDLK_S) or self.held(sdl.SDLK_DOWN), self.held(sdl.SDLK_W) or self.held(sdl.SDLK_UP));
         if (self.world.owner.active()) {

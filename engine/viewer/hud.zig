@@ -90,6 +90,9 @@ pub const Action = union(enum) {
     walk_view,
     survival: @import("survival.zig").Action,
     story: @import("../story.zig").Request,
+    editor: @import("mission_editor.zig").Action,
+    guests: @import("guests.zig").Action,
+    animal_action: @import("animal.zig").Action,
     story_ui: @import("story.zig").Action,
     map_size,
     north,
@@ -163,6 +166,9 @@ pub const Ui = struct {
     panel: Panel = .none,
     survival: @import("survival.zig").Ui = .{},
     mission_best: u64 = 0,
+    guests: @import("guests.zig").Ui = .{},
+    animal: @import("animal.zig").Ui = .{},
+    relocating: ?@import("animal.zig").Choice = null,
     story_ui: @import("story.zig").Ui = .{},
     counsel: @import("counsel.zig").Ui = .{},
     reserve: @import("reserve.zig").Ui = .{},
@@ -957,6 +963,7 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
         try panels(c, world.?);
     } else {
         try park_hud.status(c, info, world);
+        if (world) |w| if (w.scenario.status == .editing and ui.panel == .none and info.visitors == null and info.roster == null and info.finances == null) try @import("mission_editor.zig").draw(c, w, orbit);
         if (ui.settings.stats and ui.fps != 0) {
             const x = c.width - 121;
             var buf: [32]u8 = undefined;
@@ -966,7 +973,7 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
         if (info.finances) |r| {
             try @import("accounts.zig").draw(c, r, world);
         } else if (info.visitors) |v| {
-            try visitorCards(c, v, info.paused);
+            if (world) |w| try @import("guests.zig").draw(c, w, v) else try visitorCards(c, v, info.paused);
         } else if (info.roster) |r| {
             try staffCards(c, r, info.paused);
         } else {
@@ -981,7 +988,14 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
                 if (ui.measuring) try park_hud.measure(c);
                 try panels(c, w);
             }
-            if (info.following) |id| if (ui.panel == .none) try animalCard(c.besideDock(), info, id, world, orbit);
+            if (info.following) |id| if (ui.panel == .none) {
+                if (world != null and world.?.catalog != null) try @import("animal.zig").draw(c, info, world.?, orbit) else try animalCard(c.besideDock(), info, id, world, orbit);
+            };
+            if (ui.relocating != null) {
+                const x = c.width * 0.5 - 187;
+                try c.plate(x, c.height - 106, 374, 39);
+                try c.centered(x, c.height - 93, 374, "Right-click the destination   •   Esc to cancel", 13, teal);
+            }
         }
     }
     if (ui.menu == null) if (world) |w| {

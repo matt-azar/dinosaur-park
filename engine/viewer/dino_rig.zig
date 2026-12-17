@@ -168,6 +168,7 @@ pub const Rig = struct {
     local: []const Joint,
     legs: []const Leg,
     hip: f64,
+    head_height: f64,
     neck: Vec,
     muzzle: Vec, // in head coordinates
     tail_tip: Vec, // in the last tail bone's coordinates
@@ -321,6 +322,7 @@ pub const Rig = struct {
         }
         return .{
             .profile = profile,
+            .head_height = global[head].position[1],
             .muzzle = bounds.point(bones[head].inverse_bind, nose),
             .tail_tip = bounds.point(bones[end].inverse_bind, tip),
             .bones = bones,

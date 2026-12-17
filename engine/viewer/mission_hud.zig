@@ -157,7 +157,7 @@ fn prompts(c: Canvas, s: *const Simulation, mark: ?play.Mark) !void {
     if (width < 135) return;
     const x = @max(264, (c.width - width) / 2);
     const y = c.height - 68;
-    const interactive = if (mark) |t| switch (st.id) {
+    const interactive = if (mark) |t| play.facing(s, t.x, t.z) and switch (st.id) {
         .stray => st.phase == .find and t.meters <= 60,
         .cull => t.meters <= 45,
         .rex => t.meters <= 4.5,

@@ -52,6 +52,7 @@ const owner = @import("owner.zig");
 const Fixture = struct {
     bytes: []const u8,
     s: Simulation,
+    loaded: bool = true,
     fn init(id: scene.Id, editor: bool) !Fixture {
         var catalog = try Catalog.defaults(t.allocator);
         defer catalog.deinit();
@@ -61,7 +62,7 @@ const Fixture = struct {
         return .{ .bytes = island.bytes, .s = s };
     }
     fn deinit(self: *Fixture) void {
-        self.s.deinit();
+        if (self.loaded) self.s.deinit();
         t.allocator.free(self.bytes);
         park.world.shutdown();
     }
@@ -70,7 +71,9 @@ const Fixture = struct {
         self.s.deinit();
         t.allocator.free(self.bytes);
         self.bytes = bytes;
+        self.loaded = false;
         self.s = try Simulation.init(try Capture.parse(bytes), t.allocator);
+        self.loaded = true;
     }
 };
 
@@ -144,4 +147,118 @@ test "scenario mission objectives freeze the time trial and reject park actions"
         try s.step();
         try t.expectEqual(stop, s.time.tick);
     }
+}
+
+test "scenario exercises use the actual fences, forecasts, balance sheet and visitor lifetimes" {
+    for (scene.list) |def| {
+        if (def.id.mission()) continue;
+        var game = try Fixture.init(def.id, false);
+        defer game.deinit();
+        const s = &game.s;
+        try s.submit(.{ .scenario = .begin });
+        try exercise.evaluate(s);
+        try t.expectEqual(.running, s.scenario.status);
+        switch (def.id) {
+            .turnaround => {
+                var totals = @import("finance.zig").Totals{};
+                totals.record(.{ .category = .tickets, .amount = 5400 });
+                totals.record(.{ .category = .upkeep, .amount = 400 });
+                s.economy.?.history.append(.{ .day = 1, .cash = 14_000, .debt = 0, .fee = def.fee, .peak = 25, .totals = totals });
+                s.economy.?.day = 2;
+            },
+            .breakout => {
+                try t.expectEqual(8, exercise.progress(s).gaps);
+                for (s.ops.fences.gaps.items) |id| try t.expect(try @import("operation_fence.zig").mend(s, id));
+            },
+            .transit => {
+                for (0..39) |i| s.scenario.rider(.{ .kind = .guest, .index = @intCast(i), .generation = 1 });
+                try game.restart();
+                s.scenario.rider(.{ .kind = .guest, .index = 0, .generation = 1 });
+                try t.expectEqual(39, s.scenario.riders);
+                s.scenario.rider(.{ .kind = .guest, .index = 0, .generation = 2 });
+            },
+            .storm_season, .five_star => {
+                const ticks = @import("economy.zig").dayTicks(s.catalog.?.data());
+                for (def.storms) |storm| {
+                    const start = (storm.day - 1) * ticks + (ticks * storm.pct + 99) / 100;
+                    try t.expect(scene.forecast(s, start - HZ, 0).warning != null);
+                    try t.expectApproxEqAbs(storm.intensity, scene.forecast(s, start + 9 * HZ, 0).rain, 0.0001);
+                }
+                s.economy.?.day = 3;
+                s.visits.stats.recent_rating = @as(f64, @floatFromInt(def.stars)) / 5;
+                s.visits.stats.recent_count = def.reviews - 1;
+                try t.expect(!exercise.progress(s).met(s));
+                s.visits.stats.recent_count += 1;
+            },
+            .apex => {
+                _ = try @import("hatch.zig").spawn(&s.population.?, s.catalog.?.data(), .{ .species = "tyrannosaurus", .x = 84, .z = 32 });
+                try t.expectEqual(.weak, exercise.progress(s).security);
+                try s.submit(.{ .edit = &.{
+                    .{ .tool = .high_fence, .x = 78, .z = 18, .axis = .x, .length = 16 },
+                    .{ .tool = .high_fence, .x = 78, .z = 38, .axis = .x, .length = 16 },
+                    .{ .tool = .high_fence, .x = 78, .z = 18, .axis = .z, .length = 20 },
+                    .{ .tool = .high_fence, .x = 94, .z = 18, .axis = .z, .length = 20 },
+                } });
+                try t.expectEqual(.secure, exercise.progress(s).security);
+            },
+            else => unreachable,
+        }
+        for (0..@max(1, def.hold)) |_| {
+            try t.expectEqual(.running, s.scenario.status);
+            s.scenario.elapsed += HZ;
+            try exercise.evaluate(s);
+        }
+        try t.expectEqual(.won, s.scenario.status);
+        try t.expect(!s.scenario.locked());
+    }
+}
+
+test "scenario collar rescue lasts six seconds to settle and two minutes with the rangers" {
+    var game = try Fixture.init(.stray, false);
+    defer game.deinit();
+    const s = &game.s;
+    try s.submit(.{ .scenario = .begin });
+    try t.expect(scene.marker(s).?.approximate);
+    try t.expectError(error.MoveCloser, s.submit(.{ .scenario = .rescue }));
+    // Clear incidental predators so the timer test does not depend on
+    // which hunter notices the stationary owner first.
+    while (mission.hunters(s).nearest) |h| {
+        const d = s.population.?.herd.kernel.dinoRow(h.index);
+        s.owner.x = d.x;
+        s.owner.z = d.z;
+        try s.submit(.{ .scenario = .relocate });
+    }
+    const mark = scene.marker(s).?;
+    try owner.place(s, 125, 187, std.math.atan2(mark.x - 125, mark.z - 187));
+    try s.submit(.{ .scenario = .rescue });
+    for (0..6 * HZ) |_| try s.step();
+    try t.expectEqual(.waiting, s.scenario.phase);
+    try t.expectEqual(0, scene.marker(s).?.radius);
+    try t.expectEqual(120 * HZ, s.scenario.remaining);
+    try game.restart();
+    for (0..120 * HZ) |_| try s.step();
+    try t.expectEqual(.won, s.scenario.status);
+    try t.expect(scene.marker(s) == null);
+    try t.expectEqual(126 * HZ, s.time.tick);
+    try game.restart();
+    try t.expect(scene.marker(s) == null and s.scenario.locked());
+}
+
+test "scenario failure is reported once and a finished exercise remains playable" {
+    var game = try Fixture.init(.breakout, false);
+    defer game.deinit();
+    const s = &game.s;
+    try s.submit(.{ .scenario = .begin });
+    s.ops.services.totals.lost = 3;
+    for (0..2 * HZ) |_| try s.step();
+    try t.expectEqual(.deaths, s.scenario.reason);
+    try t.expectEqual(HZ, s.scenario.elapsed);
+    try t.expectEqual(2 * HZ, s.time.tick);
+    var results: u32 = 0;
+    while (s.events.pop()) |e| if (e.kind == .scenario_lost) {
+        try t.expectEqual(HZ, e.value);
+        try t.expectEqualStrings("breakout", e.detail);
+        results += 1;
+    };
+    try t.expectEqual(1, results);
 }

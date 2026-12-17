@@ -86,27 +86,5 @@ pub fn draw(c: hud.Canvas, w: *Simulation) !void {
 }
 
 pub fn feedback(c: hud.Canvas, w: *Simulation) !void {
-    const x = (c.width - 480) / 2;
-    const y = (c.height - 386) / 2;
-    var buf: [96]u8 = undefined;
-    try c.plate(x, y, 480, 386);
-    try c.title(x + 23, y + 20, "Guest feedback", 20, teal);
-    try c.button(x + 382, y + 16, 78, 32, "Close", .close, false);
-    const total = w.visits.count();
-    const rating = w.visits.rating();
-    try c.text(x + 25, y + 73, if (rating) |r| try print(&buf, "{s}    {d:.2} / 5", .{ if (total == 0) @as(Text, "Recent guests") else "Current guests", r * 5 }) else "Waiting for the first rating", 15, teal);
-    var histogram: [6]u32 = @splat(0);
-    for (w.visits.parties.items) |p| {
-        for (p.members[0..p.size]) |m| histogram[@intFromFloat(@round(5 * m.rating))] += 1;
-    }
-    for (0..6) |i| {
-        const count = histogram[5 - i];
-        const top = y + 118 + @as(f32, @floatFromInt(i)) * 32;
-        try c.text(x + 25, top, try print(&buf, "{d} / 5", .{5 - i}), 12, ink);
-        try c.box(x + 89, top, 289, 14, 5, sand);
-        if (count > 0) try c.rect(x + 89, top, 289 * @as(f32, @floatFromInt(count)) / @as(f32, @floatFromInt(total)), 14, if (i >= 4) rust else teal);
-        try c.centered(x + 382, top, 72, try print(&buf, "{d}", .{count}), 12, ink);
-    }
-    try c.text(x + 25, y + 339, try print(&buf, "{d} guests in the park", .{total}), 13, ink);
-    try c.button(x + 285, y + 327, 173, 37, "Meet guests", .{ .key = 'g' }, true);
+    try @import("guests_feedback.zig").draw(c.besideDock(), w);
 }

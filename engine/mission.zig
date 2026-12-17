@@ -97,11 +97,22 @@ fn move(s: *Simulation, i: scenario.Input) !void {
     st.input = i;
 }
 
+// Keep primary-click actions tied to the player's view. The compass leads
+// to a goal even when it is on the opposite side of the island.
+pub fn facing(s: *const Simulation, x: f64, z: f64) bool {
+    const actor = body(s) orelse return false;
+    const yaw = if (s.scenario.playingAnimal()) s.scenario.input.yaw else actor.heading;
+    const dx = x - actor.x;
+    const dz = z - actor.z;
+    const r = std.math.hypot(dx, dz);
+    return r < 1.5 or dx * @sin(yaw) + dz * @cos(yaw) >= r * 0.75;
+}
 fn rescue(s: *Simulation) !void {
     const st = &s.scenario;
     if (st.id != .stray or st.phase != .find or st.attempts == 0) return error.StrayUnavailable;
     const d = subject(s, st.subject.?) orelse return error.MissingMissionAnimal;
     if (distance(d, &s.owner) > 60) return error.MoveCloser;
+    if (!facing(s, d.x, d.z)) return error.FaceTheAnimal;
     st.attempts -= 1;
     st.phase = .settling;
     st.remaining = 6 * HZ;
@@ -113,6 +124,8 @@ fn relocate(s: *Simulation) !void {
     const nearby = hunters(s);
     const h = nearby.nearest orelse return error.NoCarnivores;
     if (nearby.meters > 45) return error.MoveCloser;
+    const target = subject(s, h) orelse return error.NoCarnivores;
+    if (!facing(s, target.x, target.z)) return error.FaceTheAnimal;
     if (!try s.population.?.remove(&s.visitors, h)) return error.NoCarnivores;
 }
 
@@ -132,6 +145,7 @@ pub fn control(s: *Simulation, action: scenario.Action) !void {
             if (!ok) return error.NoFoodOrWater;
         },
         .interact, .catch_owner => {
+            if (action == .catch_owner and st.id != .rex) return error.PlayableAnimalRequired;
             if (!st.playingAnimal()) {
                 if (st.id == .stray and st.phase == .find) return rescue(s);
                 return relocate(s);
@@ -143,7 +157,7 @@ pub fn control(s: *Simulation, action: scenario.Action) !void {
             } else {
                 const d = subject(s, st.subject.?) orelse return error.MissingMissionAnimal;
                 if (!try wildlife.strike(s, st.subject.?, x, z)) return error.AnimalBusy;
-                if (distance(d, &st.runner) <= 4.5) st.runner.caught = true;
+                if (distance(d, &st.runner) <= 4.5 and facing(s, st.runner.x, st.runner.z)) st.runner.caught = true;
             }
         },
         else => return error.InvalidMissionAction,
@@ -194,7 +208,7 @@ fn stray(s: *Simulation) void {
             }
             st.remaining -|= 1;
             if (st.remaining == 0) {
-                _ = wildlife.load(s, h);
+                if (!wildlife.load(s, h)) return finish(s, .stray_died);
                 finish(s, .none);
             }
         },
@@ -226,22 +240,48 @@ pub fn step(s: *Simulation) !void {
     }
 }
 
+// MissionOwner alternates between watching from cover and running.
+// Pressure on the controlled animal uses the same health pool as wildlife.
 fn evade(s: *Simulation, d: *const park.animals.Dino) void {
     const r = &s.scenario.runner;
     const m = &park.world.get().map;
+    const gap = distance(r, d);
     const direct = std.math.atan2(r.x - d.x, r.z - d.z);
-    r.speed = if (distance(r, d) < 50) 4.8 else 0;
-    for ([_]f64{ 0, 0.5, -0.5, 1, -1, 1.5, -1.5, 2, -2, 3 }) |angle| {
-        const yaw = direct + angle;
-        const x = r.x + @sin(yaw) * r.speed / HZ;
-        const z = r.z + @cos(yaw) * r.speed / HZ;
-        const c = m.cellOf(x, z);
-        if (!m.isWalkable(c.x, c.z) or m.isWater(c.x, c.z) or m.treeAt(c.x, c.z) != 0) continue;
-        r.yaw = yaw;
-        r.x = x;
-        r.z = z;
+    r.pressure = @max(0, r.pressure - @as(f64, 1) / HZ);
+    r.speed = 0;
+    if (gap >= 18 and (r.pressure == 0 or gap >= 34)) {
+        r.yaw = direct + std.math.pi;
+        if (gap < 40 and r.pressure == 0) {
+            const clear = m.sight(.{ .x = @floatCast(r.x), .y = @floatCast(m.groundY(r.x, r.z) + 1), .z = @floatCast(r.z) }, .{ .x = @floatCast(d.x), .y = @floatCast(d.y + 2), .z = @floatCast(d.z) });
+            if (clear > 0.1) {
+                r.pressure = 2.5;
+                const b = &s.population.?.herd;
+                const i = s.scenario.subject.?.index;
+                const species = b.ecology.species[b.plans[i].wild.species];
+                if (@import("dino_damage.zig").hurt(b, i, species.health * 0.12, null)) finish(s, .animal_died);
+            }
+        }
         return;
     }
+    // Consider eight directions with a bias toward tree cover. Recheck
+    // the immediate step too, including cells right beside the shore.
+    var best: f64 = -std.math.inf(f64);
+    for (0..8) |i| {
+        const yaw = direct + std.math.tau * @as(f64, @floatFromInt(i)) / 8;
+        const dx = @sin(yaw);
+        const dz = @cos(yaw);
+        const c = m.cellOf(r.x + dx * 3, r.z + dz * 3);
+        if (!m.isWalkable(c.x, c.z) or m.isWater(c.x, c.z)) continue;
+        const next_cell = m.cellOf(r.x + dx * 4.8 / HZ, r.z + dz * 4.8 / HZ);
+        if (!m.isWalkable(next_cell.x, next_cell.z) or m.isWater(next_cell.x, next_cell.z) or m.treeAt(next_cell.x, next_cell.z) != 0) continue;
+        const score = @cos(yaw - direct) + m.treeFraction(c.x, c.z, 2);
+        if (score <= best) continue;
+        best = score;
+        r.yaw = yaw;
+        r.speed = 4.8;
+    }
+    r.x += @sin(r.yaw) * r.speed / HZ;
+    r.z += @cos(r.yaw) * r.speed / HZ;
 }
 
 pub const Body = struct {

@@ -119,7 +119,9 @@ pub fn draw(c: Canvas, s: *Simulation) !void {
     const data = s.catalog.?.data();
     const reg = &pop.registry;
     const herd = &pop.herd;
+    if (try @import("animal.zig").nests(c, s)) return;
     try dev.frame(c, "Dinosaurs", width, 448);
+    try @import("animal.zig").nestButton(c, s);
     var count: usize = 0;
     var counts: [256]u16 = @splat(0);
     for (herd.kernel.d_live, 0..) |live, i| {

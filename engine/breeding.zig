@@ -36,6 +36,16 @@ fn regionOf(b: *const Batch, i: usize) i32 {
     return m.regionAt(c.x, c.z);
 }
 
+/// The most recent completed ecological census. Freshly loaded games
+/// rebuild these scratch records on the next census.
+pub fn currentPen(b: *const Batch, i: usize) ?eco.Pen {
+    return b.ecology.pens.get(regionOf(b, i));
+}
+
+pub fn bandFor(b: *const Batch, i: usize) ?eco.Band {
+    return b.ecology.bands.get(groupOf(b, i));
+}
+
 fn key(group: u32, species: u8) u64 {
     return (@as(u64, group) << 8) | species;
 }

@@ -40,7 +40,7 @@ pub fn key(s: *Simulation, code: u32) !void {
 
 pub fn hidden(s: *const Simulation, h: Handle) bool {
     const st = &s.scenario;
-    return st.id == .rex and st.playingAnimal() and st.first and st.subject != null and st.subject.?.eql(h);
+    return st.subject != null and st.subject.?.eql(h) and ((st.id == .rex and st.playingAnimal() and st.first) or (st.id == .stray and st.status == .won));
 }
 pub fn hiddenStock(s: *const Simulation, number: u32) bool {
     const st = &s.scenario;

@@ -81,6 +81,7 @@ pub const Library = struct {
     sliding: std.ArrayList(Leaf) = .empty,
     crowd: std.AutoHashMapUnmanaged(u32, Person) = .empty,
     herd: std.AutoHashMapUnmanaged(u32, Animal) = .empty,
+    titan: Animal = .{ .generation = 0, .last = 0 },
     stock: std.AutoHashMapUnmanaged(usize, Stock) = .empty,
     view: bounds.View = undefined,
     seconds: f64 = 0,
@@ -286,6 +287,7 @@ pub const Library = struct {
         self.fixed.clearRetainingCapacity();
         self.sliding.clearRetainingCapacity();
         self.scenery_models = 0;
+        self.titan = .{ .generation = 0, .last = 0 };
         if (self.herd.count() != 0) self.herd.clearRetainingCapacity();
         if (self.crowd.count() != 0) self.crowd.clearRetainingCapacity();
         if (self.stock.count() != 0) self.stock.clearRetainingCapacity();
@@ -476,6 +478,41 @@ pub const Library = struct {
     pub fn worker(self: *Library, h: Entities.Handle, e: *const Entities.Entity, base: Vec, yaw: f32, moving: bool) !bool {
         const style = people.worker(e.role, if (e.number == 0) h.index else e.number);
         return self.person(h, style, base, yaw, if (moving) @floatCast(std.math.hypot(e.vx, e.vz)) else 0);
+    }
+
+    /// The story giant is outside the ordinary population. Keep a separate
+    /// pose clock per visit so it cannot inherit a living tyrannosaur's stride.
+    pub fn moby(self: *Library, m: *const @import("../moby.zig").Moby, base: Vec) !bool {
+        const asset = (try self.get(dinosaur_dir ++ "tyrannosaur")) orelse return false;
+        const rig = asset.rig orelse return false;
+        const size = 10.2 / @max(0.1, rig.head_height);
+        const transform = bounds.world(base, @floatCast(m.yaw), @splat(@floatCast(size)));
+        var sphere = bounds.Sphere.transformed(asset.extent, transform);
+        sphere.radius *= 1.6;
+        self.residents[2] += 1;
+        if (!self.view.sees(sphere)) return true;
+
+        const a = &self.titan;
+        if (a.generation != m.visits or self.seconds < a.last or self.seconds - a.last > 1) {
+            a.* = .{ .generation = m.visits, .last = self.seconds };
+            if (m.mode == .dying) a.state.fall = @min(1, @as(f64, @floatFromInt(m.age)) / 15 * 1.2);
+        }
+        var palette: [data.max_bones]Mat = undefined;
+        const skin = palette[0..rig.bones.len];
+        rig.sample(&a.state, .{
+            .dt = self.seconds - a.last,
+            .position = base,
+            .heading = m.yaw,
+            .size = size,
+            .walk = 4.5,
+            .speed = m.speed,
+            .action = if (m.mode == .dying) .dead else .idle,
+            .map = &park.world.get().map,
+            .near = self.view.distance2(base) < 150 * 150,
+        }, skin);
+        a.last = self.seconds;
+        try self.batch.pose(asset.group, .{ .world = transform, .tint = .{ 2.3, 2.5, 3, 1 } }, skin, sphere, false);
+        return true;
     }
 
     pub fn dinosaur(self: *Library, sim: *const Simulation, i: usize, form: Text, base: Vec, yaw: f32) !bool {

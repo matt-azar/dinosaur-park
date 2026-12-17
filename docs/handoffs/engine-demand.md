@@ -53,3 +53,11 @@ ReleaseSafe visitor-root Zig filters cover pricing, restarts, invalid purchases 
 ## Left
 
 Adviser actions and full Manager and Marketing screens are tracked in item 93. No balance change was made from these two sample runs.
+
+## Guest and survey windows
+
+The Guest list filters live parties by rating, tourism, lodging, and departure state. A selection carries the party ID and the generation of the chosen person, so a reused visitor slot cannot hijack a selection. Each person has a stable display name drawn from the shipping NpcProfile name lists. The selected guest panel shows admission and purchases separately, party cash, departure plan, needs, travel or service, medical help, companions, species seen and comments. The Star rating tab shows the same eight factors used at departure. It calls the scoring routine on copies, so browsing cannot create a new complaint.
+
+Guest Feedback shows the rating and five-bin departure histogram from the most recent 50 reviews. Guest Services survey results stay at the previous publication until the next sampling interval. The survey includes the ratings by interest, losses, component chart and, at two or more staff, the frequency of every recorded comment. An empty park and an unstaffed office have separate explanations.
+
+A focused render check covered filter changes, selection and live ratings at 1280 × 720, 768 × 480 and 480 × 480. It verified that selecting a guest left the guest's simulation memory unchanged, and exercised reports with zero, one and two surveyors.

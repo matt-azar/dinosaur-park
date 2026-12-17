@@ -1,0 +1,190 @@
+//! Structured guest reviews. A fresh departure changes the rating and
+//! histogram immediately. Only a staffed survey updates the analysis.
+const std = @import("std");
+const hud = @import("hud.zig");
+const Canvas = hud.Canvas;
+const Body = @import("counsel.zig").Body;
+const Sim = @import("../simulation.zig").Simulation;
+const report = @import("../visitor_feedback.zig");
+const mood = @import("../visitor_mood.zig");
+const labels = @import("guests_labels.zig");
+const Taste = @import("../visitor_arrivals.zig").Taste;
+const dev = @import("development.zig");
+const Text = []const u8;
+const print = std.fmt.bufPrint;
+const ink = 0x2b231d;
+const dim = 0x635948;
+const teal = 0x1e4a48;
+const jade = 0x347568;
+const warn = 0x844f1d;
+const ochre = 0xb58031;
+const red = 0x993f2c;
+const sand = 0xd8c49a;
+
+fn f(n: anytype) f32 {
+    return @floatFromInt(n);
+}
+fn ratio(n: anytype, d: anytype) f64 {
+    return @as(f64, @floatFromInt(n)) / @as(f64, @floatFromInt(@max(1, d)));
+}
+pub fn color(share: f64) u32 {
+    return if (share >= 0.7) jade else if (share >= 0.4) ochre else red;
+}
+pub fn heading(b: *Body, msg: Text) !void {
+    b.y += 7;
+    if (b.visible(b.y, 26)) {
+        const c = b.c.?;
+        try c.box(b.x, b.y, b.w, 25, 4, 0xe7d8b5);
+        try c.text(b.x + 6, b.y + 7, msg, 10, teal);
+    }
+    b.y += 30;
+}
+fn star(c: Canvas, x: f32, y: f32, rgb: u32) !void {
+    const pi = std.math.pi;
+    for (0..10) |i| {
+        const a = pi * 0.2 * f(i);
+        const b = pi * 0.2 * f(i + 1);
+        const r: f32 = if (i % 2 == 0) 8.5 else 4.25;
+        const q: f32 = if (i % 2 == 0) 4.25 else 8.5;
+        try c.tri(.{ x, y }, .{ x + r * @sin(a), y - r * @cos(a) }, .{ x + q * @sin(b), y - q * @cos(b) }, rgb);
+    }
+}
+fn bar(b: *Body, msg: Text, split: f32, value: f64, caption: Text, rgb: u32) !void {
+    const y = b.y;
+    try b.paragraph(0, split - 7, msg, 10, 20, ink);
+    const mid = y + (b.y - y) / 2;
+    if (b.visible(mid - 8, 16)) {
+        const c = b.c.?;
+        const w = b.w - split - 55;
+        try dev.progress(c, b.x + split, mid - 5, w, 10, value, rgb);
+        const size: f32 = 10;
+        const text_width = @import("font.zig").measure(caption, size, .sans);
+        try c.text(b.x + b.w - text_width, mid - 6, caption, size, if (rgb == red) red else if (rgb == ochre) warn else teal);
+    }
+    b.y += 3;
+}
+pub fn parts(b: *Body, p: mood.Parts) !void {
+    const fields = [_]Text{ "Just being here", "Dinosaurs", "Amenities", "Value", "Safety", "Weather", "Crowding", "Cleanliness", "Scenery" };
+    const values = [_]f64{ 0.4, p.dinosaurs, p.amenities, p.value, p.safety, p.weather, p.crowding, p.cleanliness, p.scenery };
+    var scale: f64 = 0;
+    for (values) |v| scale = @max(scale, @abs(v));
+    for (fields, values) |field, v| {
+        var buf: [32]u8 = undefined;
+        const shown: Text = if (@abs(v * 5) < 0.005) "0.00" else try print(&buf, "{s}{d:.2}", .{ if (v > 0) @as(Text, "+") else "", v * 5 });
+        try bar(b, field, @min(150, b.w * 0.43), @abs(v) / scale, shown, if (v < 0) red else jade);
+    }
+}
+fn hist(b: *Body, summary: *const report.Summary, rating: f64) !void {
+    var buf: [192]u8 = undefined;
+    const stars = rating * 5;
+    if (b.visible(b.y, 36)) {
+        const c = b.c.?;
+        try c.title(b.x, b.y + 5, try print(&buf, "{d:.1}", .{stars}), 22, teal);
+        for (0..5) |i| try star(c, b.x + 72 + f(i) * 19, b.y + 9, if (f(i) < @round(stars)) ochre else sand);
+    }
+    b.y += 17;
+    try b.paragraph(63, b.w - 63, try print(&buf, "Park rating from the last {d} guests to leave.", .{@min(50, summary.count)}), 9, 18, dim);
+    b.y += 8;
+    const max = std.mem.max(u32, &summary.stars);
+    for (0..5) |i| {
+        const n = summary.stars[4 - i];
+        var num: [12]u8 = undefined;
+        try bar(b, try print(&buf, "{d} star{s}", .{ 5 - i, if (i == 4) @as(Text, "") else "s" }), 70, ratio(n, max), try print(&num, "{d}", .{n}), color(ratio(4 - i, 4)));
+    }
+}
+
+fn advice(b: *Body, rep: *const report.Report) !void {
+    const list = rep.advice();
+    try heading(b, if (rep.staff >= 2) "Where stars are lost" else "The biggest reasons stars are lost");
+    if (list.len == 0) {
+        try b.text("Guests have nothing to complain about.", jade);
+        return;
+    }
+    const count = if (rep.staff >= 2) list.len else @min(list.len, 2);
+    const maximum = list.rows[0].stars;
+    for (list.rows[0..count]) |item| {
+        var buf: [32]u8 = undefined;
+        try bar(b, item.problem.remedy(), b.w - @min(145, b.w * 0.36), item.stars / maximum, try print(&buf, "-{d:.1}", .{item.stars}), if (item.stars >= 0.4) red else ochre);
+    }
+}
+
+fn reasons(b: *Body, summary: *const report.Summary) !void {
+    try heading(b, "What guests are saying, by share of guests");
+    const Entry = struct {
+        thought: mood.Thought,
+        n: u32,
+        fn more(_: void, l: @This(), r: @This()) bool {
+            return l.n > r.n;
+        }
+    };
+    var rows: [std.enums.values(mood.Thought).len]Entry = undefined;
+    var n: usize = 0;
+    for (summary.thoughts, std.enums.values(mood.Thought)) |count, t| {
+        if (count == 0) continue;
+        rows[n] = .{ .thought = t, .n = count };
+        n += 1;
+    }
+    std.mem.sort(Entry, rows[0..n], {}, Entry.more);
+    for (rows[0..n]) |r| {
+        var buf: [28]u8 = undefined;
+        const msg = labels.remark(r.thought);
+        const share = ratio(r.n, summary.count);
+        try bar(b, msg.text, @min(318, b.w * 0.64), share, try print(&buf, "{d:.0}%", .{share * 100}), if (msg.good) jade else red);
+    }
+}
+
+fn analysis(b: *Body, s: *const Sim, summary: *const report.Summary, rating: f64) !void {
+    try hist(b, summary, rating);
+    const surveys = @import("../services.zig").surveyors(s);
+    const data = s.catalog.?.data();
+    const latest = s.visits.feedback.report;
+    if (surveys == 0 or latest == null) {
+        b.y += 8;
+        const office = s.buildings.count(data, .guest_services, s.time.tick) > 0;
+        try b.text(if (!office) "Build a Guest Services Office from the Staff menu. Its staff survey guests and explain their ratings here." else if (surveys == 0) "Employ someone at the Guest Services Office to find out why guests rate the park as they do." else "Guest Services is preparing its first report.", warn);
+        return;
+    }
+    const rep = &latest.?;
+    const stats = &rep.summary;
+    if (stats.count == 0) {
+        b.y += 8;
+        try b.text("The next Guest Services report will include these guests.", dim);
+        return;
+    }
+    try advice(b, rep);
+    var buf: [196]u8 = undefined;
+    if (stats.persons() > 0) {
+        try heading(b, "Stars by what guests came for");
+        for (stats.tastes, std.enums.values(Taste)) |t, kind| {
+            if (t.count == 0) continue;
+            var value: [30]u8 = undefined;
+            const stars = t.stars();
+            try bar(b, try print(&buf, "{s} ({d:.0}%)", .{ labels.many(kind), 100 * ratio(t.count, stats.persons()) }), @min(190, b.w * 0.5), stars / 5, try print(&value, "{d:.1}", .{stars}), color((stars - 1) / 4));
+        }
+    }
+    try heading(b, "What makes up the average guest's stars");
+    try parts(b, stats.parts);
+    if (rep.staff >= 2) try reasons(b, stats);
+    b.y += 8;
+    const day = @import("../economy.zig").dayTicks(data);
+    const minutes = 360 + rep.tick % day * 960 / day;
+    try b.text(try print(&buf, "Report from Day {d}, {d:0>2}:{d:0>2}, by {d} guest services staff. Updated about every {d:.1} park hours.", .{ 1 + rep.tick / day, minutes / 60, minutes % 60, rep.staff, 16 * ratio(rep.due - rep.tick, day) }), dim);
+    if (rep.staff < 2) try b.text("A second employee adds every comment and complaint.", dim);
+}
+pub fn draw(c: Canvas, s: *const Sim) !void {
+    const reviews = &s.visits.feedback;
+    const width = @min(576, @max(340, c.width - c.inset - 32));
+    const frame = @import("guests.zig").frame;
+    const rating = reviews.rating() orelse {
+        try frame(c, 16, 64, width, 110, "Guest Feedback");
+        try c.text(24, 111, "No guests have left yet. Their opinions will appear here.", 10, dim);
+        return;
+    };
+    const summary = reviews.summary();
+    var size = Body{ .w = width - 32 };
+    try analysis(&size, s, &summary, rating);
+    const height = @min(490, @max(166, c.height - 132), size.y + 54);
+    try frame(c, 16, 64, width, height, "Guest Feedback");
+    var b = try Body.scroll(c, 24, 108, width - 16, height - 52, size.y);
+    try analysis(&b, s, &summary, rating);
+}

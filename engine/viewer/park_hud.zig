@@ -58,7 +58,7 @@ pub fn status(c: Canvas, info: hud.Info, world: ?*Simulation) !void {
             const rating = w.visits.rating();
             try c.button(432, 18, 80, 32, if (rating) |v| try print(&buf, "Rating {d:.1}", .{5 * v}) else "Rating -", .feedback, false);
         }
-        try c.button(348, 18, 80, 32, try print(&buf, "Guests {d}", .{info.guests}), .report, false);
+        try c.button(348, 18, 80, 32, try print(&buf, "Guests {d}", .{info.guests}), .{ .key = 'g' }, false);
     } else {
         try c.centered(54, 28, 101, "Field study", 12, ink);
         try c.button(158, 18, 91, 32, try print(&buf, "Animals {d}", .{info.dinos}), .animals, false);

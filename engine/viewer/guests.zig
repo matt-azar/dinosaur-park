@@ -1,0 +1,246 @@
+//! Guest inspection uses live generation-checked party members. Survey
+//! windows use the Guest Services Office's last published report.
+const std = @import("std");
+const park = @import("park");
+const hud = @import("hud.zig");
+const visits = @import("visits.zig");
+const Sim = @import("../simulation.zig").Simulation;
+const Handle = @import("../entities.zig").Handle;
+const records = @import("../visitor_records.zig");
+const Body = @import("counsel.zig").Body;
+const Canvas = hud.Canvas;
+const Text = []const u8;
+const print = std.fmt.bufPrint;
+const paper = 0xf3e7cb;
+const ink = 0x2b231d;
+const dim = 0x635948;
+const teal = 0x1e4a48;
+const jade = 0x347568;
+const alert = 0x993f2c;
+const faint = 0xe8d9b9;
+pub const Ui = struct {
+    page: enum { guest, list, thoughts } = .guest,
+    filter: Filter = .all,
+};
+pub const Filter = enum { all, unhappy, tourists, staying, leaving };
+pub const Action = union(enum) {
+    list,
+    guest,
+    thoughts,
+    filter: Filter,
+    select: struct { party: u32, person: Handle },
+};
+pub fn click(ui: *hud.Ui, s: *const Sim, inspector: *visits.Inspector, a: Action) void {
+    switch (a) {
+        .guest => ui.guests.page = .guest,
+        .list => ui.guests.page = .list,
+        .thoughts => ui.guests.page = .thoughts,
+        .filter => |pick| ui.guests.filter = pick,
+        .select => |target| {
+            for (s.visits.parties.items) |*p| {
+                if (p.id != target.party) continue;
+                if (p.idAt(target.person) == null) return;
+                inspector.party_id = p.id;
+                inspector.handle = target.person;
+                ui.guests.page = .guest;
+                break;
+            }
+        },
+    }
+    ui.scroll = 0;
+}
+
+fn f(n: anytype) f32 {
+    return @floatFromInt(n);
+}
+pub fn frame(c: Canvas, x: f32, y: f32, w: f32, h: f32, name: Text) !void {
+    try c.plate(x, y, w, h);
+    try c.title(x + 8, y + 15, name, 15, teal);
+    try c.button(x + w - 42, y + 8, 34, 30, "", .close, false);
+    const hot = c.ui.hits[c.ui.used - 1].rect.contains(c.ui.mouse[0], c.ui.mouse[1]);
+    try @import("font.zig").symbol(c.mesh, c.width, c.height, c.inset + x + w - 34, y + 14, 18, "ui_close", if (hot) paper else teal);
+}
+
+const labels = @import("guests_labels.zig");
+const review = @import("guests_feedback.zig");
+const mood = @import("../visitor_mood.zig");
+const people = @import("../visitor_people.zig");
+const dev = @import("development.zig");
+const HZ = @import("../clock.zig").HZ;
+const Selection = struct {
+    party: *const records.Party,
+    person: *const records.Person,
+    opinion: people.Opinion,
+    readout: visits.Guest,
+    fn capture(s: *Sim, guest: visits.Guest) ?Selection {
+        if (guest.party_index >= s.visits.parties.items.len) return null;
+        const party = &s.visits.parties.items[guest.party_index];
+        if (party.id != guest.party or guest.member >= party.size) return null;
+        const person = &party.members[guest.member];
+        if (guest.handle) |handle| if (!handle.eql(person.handle)) return null;
+        return .{ .party = party, .person = person, .readout = guest, .opinion = people.opinion(s, party, person) };
+    }
+};
+fn duration(s: *const Sim, p: *const records.Party, buf: []u8) !Text {
+    if (p.exiting()) return "Now";
+    const day = @import("../economy.zig").dayTicks(s.catalog.?.data());
+    const time = p.through -| s.time.tick;
+    if (p.lodging != 0 and p.through / day > s.time.tick / day) {
+        const nights = p.through / day - s.time.tick / day;
+        return print(buf, "{d} night{s}", .{ nights, if (nights == 1) @as(Text, "") else "s" });
+    }
+    const hours = 16 * @as(f64, @floatFromInt(time)) / @as(f64, @floatFromInt(day));
+    if (hours < 1) return print(buf, "{d:.0} min", .{5 * @max(1, @round(hours * 12))});
+    if (hours >= 16) return print(buf, "{d:.1} days", .{hours / 16});
+    return print(buf, "{d:.0} h", .{hours});
+}
+fn stat(c: Canvas, x: f32, y: f32, w: f32, caption: Text, value: Text, col: u32) !void {
+    try c.box(x, y, w, 43, 4, faint);
+    try c.centered(x, y + 6, w, caption, 9, dim);
+    try c.centered(x, y + 23, w, value, 12, col);
+}
+fn stats(b: *Body, s: *const Sim, o: Selection) !void {
+    if (b.visible(b.y, 43)) {
+        const c = b.c.?;
+        const step = (b.w + 3) / 4;
+        const w = step - 3;
+        var buf: [40]u8 = undefined;
+        var money: [28]u8 = undefined;
+        try stat(c, b.x, b.y, w, "Stars", try print(&buf, "{d:.1}", .{o.opinion.rating * 5}), review.color(o.opinion.rating));
+        try stat(c, b.x + step, b.y, w, "Cash", hud.dollars(&money, o.party.purse, w), ink);
+        try stat(c, b.x + 2 * step, b.y, w, "Spent", hud.dollars(&money, @as(i64, o.person.ticket) + o.person.spent, w), ink);
+        try stat(c, b.x + 3 * step, b.y, w, "Leaves in", try duration(s, o.party, &buf), ink);
+    }
+    b.y += 50;
+}
+fn needs(b: *Body, o: Selection) !void {
+    const g = o.readout;
+    const tags = [_]Text{ "Happiness", "Excitement", "Fed", "Hydrated", "Energy", "Comfort" };
+    const values = [_]f64{ o.opinion.rating, @min(1, o.person.mood.excitement), 1 - g.hunger, 1 - g.thirst, g.energy, 1 - g.bladder };
+    for (tags, values) |tag, v| {
+        if (b.visible(b.y, 19)) {
+            const c = b.c.?;
+            const value = std.math.clamp(v, 0, 1);
+            var buf: [16]u8 = undefined;
+            try b.label(0, b.y, tag, 10, ink);
+            try dev.progress(c, b.x + 95, b.y + 4, b.w - 143, 9, value, review.color(value));
+            try c.centered(b.x + b.w - 41, b.y + 3, 41, try print(&buf, "{d:.0}%", .{value * 100}), 10, teal);
+        }
+        b.y += 21;
+    }
+}
+fn companions(b: *Body, s: *Sim, o: Selection) !void {
+    const p = o.party;
+    if (p.size <= 1) return;
+    var buf: [92]u8 = undefined;
+    const leading: Text = if (p.leader().eql(o.person.handle)) ", leading the way" else "";
+    try b.paragraph(0, b.w, try print(&buf, "{s} of {d}{s}", .{ labels.party(p), p.size, leading }), 10, 21, dim);
+    const step = @min(100, (b.w + 4) / f(p.size - 1));
+    var x = b.x;
+    for (p.members[0..p.size]) |*m| {
+        if (m.handle.eql(o.person.handle)) continue;
+        if (b.visible(b.y, 29)) try b.c.?.button(x, b.y, step - 4, 29, labels.name(s, p, m).first, .{ .guests = .{ .select = .{ .party = p.id, .person = m.handle } } }, false);
+        x += step;
+    }
+    b.y += 35;
+}
+fn impressions(b: *Body, o: Selection) !void {
+    try review.heading(b, "Thinking");
+    const main = labels.remark(o.opinion.primary);
+    try b.paragraph(0, b.w, main.text, 10, 21, if (main.good) jade else alert);
+    for (std.enums.values(mood.Thought)) |tag| {
+        if (tag == o.opinion.primary or o.opinion.parts.reasons & mood.flag(tag) == 0) continue;
+        const r = labels.remark(tag);
+        try b.paragraph(0, b.w, r.text, 10, 21, if (r.good) jade else alert);
+    }
+}
+fn observation(b: *Body, s: *const Sim, o: Selection) !void {
+    const p = o.party;
+    if (p.lodging != 0) if (s.buildings.get(p.lodging)) |lot| {
+        var buf: [184]u8 = undefined;
+        try b.paragraph(0, b.w, try print(&buf, "Staying at {s}.", .{lot.definition(s.catalog.?.data()).name}), 10, 21, jade);
+    };
+    if (p.observed() == 0) {
+        try b.paragraph(0, b.w, "No dinosaurs seen yet.", 10, 21, dim);
+    } else {
+        var buf: [512]u8 = undefined;
+        var out = std.Io.Writer.fixed(&buf);
+        try out.writeAll("Seen ");
+        var n: usize = 0;
+        for (s.catalog.?.data().species, 0..) |sp, i| {
+            if (!p.hasSeen(@intCast(i))) continue;
+            if (out.buffered().len + sp.name.len + 4 > buf.len) {
+                try b.paragraph(0, b.w, out.buffered(), 10, 21, dim);
+                out = std.Io.Writer.fixed(&buf);
+                n = 0;
+            }
+            if (n > 0) try out.writeAll(", ");
+            try out.writeAll(sp.name);
+            n += 1;
+        }
+        try b.paragraph(0, b.w, out.buffered(), 10, 21, dim);
+    }
+}
+fn activeCase(b: *Body, s: *const Sim, o: Selection) !void {
+    for (s.ops.orders.items) |order| {
+        if (order.work.task != .medical) continue;
+        const handle = order.work.subject orelse continue;
+        if (!handle.eql(o.person.handle)) continue;
+        var buf: [122]u8 = undefined;
+        const title: Text = if (order.worker != null) "Medical help is on the way." else "Waiting for a first aider.";
+        try b.paragraph(0, b.w, try print(&buf, "{s} {d} seconds left.", .{ title, (order.deadline -| s.time.tick) / HZ }), 10, 21, alert);
+        break;
+    }
+}
+fn body(b: *Body, s: *Sim, o: Selection, thoughts: bool) !void {
+    const p = o.party;
+    const m = o.person;
+    const mem = s.visits.feedback.note(m.handle.index);
+    var buf: [256]u8 = undefined;
+    if (thoughts) {
+        try b.paragraph(0, b.w, labels.aim(m.taste), 10, 21, dim);
+        try review.heading(b, try print(&buf, "Where the {d:.1} stars come from", .{o.opinion.rating * 5}));
+        try review.parts(b, o.opinion.parts);
+        try impressions(b, o);
+        try review.heading(b, "Visit");
+        try b.paragraph(0, b.w, try print(&buf, "Paid ${d} at the gate and ${d} in the park. The party has ${d} of its ${d} budget left.", .{ m.ticket, m.spent, p.purse, p.budget }), 10, 21, ink);
+        const joined = 1 + p.joined / @import("../economy.zig").dayTicks(s.catalog.?.data());
+        var distance: [32]u8 = undefined;
+        try b.paragraph(0, b.w, try print(&buf, "Arrived on Day {d}. Farthest walk from the gate was {s}.", .{ joined, @import("preferences.zig").length(&distance, mem.reach, if (b.c) |c| c.ui.settings.dist_unit else @as(@import("preferences.zig").Distance, .meters)) }), 10, 21, dim);
+        return;
+    }
+    const origin: Text = if (p.tourist) "tourist" else "local";
+    try b.paragraph(0, b.w, try print(&buf, "{s}, {s}, {s}", .{ labels.age(m), origin, labels.taste(m.taste) }), 10, 22, dim);
+    try stats(b, s, o);
+    try b.paragraph(0, b.w, try labels.state(s, p, &buf), 11, 23, teal);
+    try activeCase(b, s, o);
+    if (mem.saw(.met_owner)) try b.paragraph(0, b.w, "Has met you, the park owner.", 10, 21, jade);
+    try needs(b, o);
+    b.y += 4;
+    try companions(b, s, o);
+    try observation(b, s, o);
+    try impressions(b, o);
+}
+pub fn draw(c: Canvas, s: *Sim, r: visits.Report) !void {
+    if (c.ui.guests.page == .list or r.guest == null) return @import("guests_list.zig").draw(c, s);
+    const o = Selection.capture(s, r.guest.?) orelse return @import("guests_list.zig").draw(c, s);
+    const thoughts = c.ui.guests.page == .thoughts;
+    const w = @min(368, c.width - 24);
+    const x = c.width - w - 10;
+    const y: f32 = 64;
+    var measure = Body{ .w = w - 36 };
+    try body(&measure, s, o, thoughts);
+    const h = @min(534, @max(225, c.height - 106), measure.y + 127);
+    var name: [112]u8 = undefined;
+    try frame(c, x, y, w, h, try labels.name(s, o.party, o.person).full(&name));
+    const step = (w - 16) / 3;
+    const left = x + 10;
+    try c.button(left, y + 42, step - 4, 30, "Guest", .{ .guests = .guest }, !thoughts);
+    try c.button(left + step, y + 42, step - 4, 30, "Star rating", .{ .guests = .thoughts }, thoughts);
+    try c.button(left + 2 * step, y + 42, step - 4, 30, "All guests", .{ .guests = .list }, false);
+    var b = try Body.scroll(c, left, y + 80, w - 20, h - 127, measure.y);
+    try body(&b, s, o, thoughts);
+    try c.button(left, y + h - 39, step - 4, 30, "Previous party", .previous, false);
+    try c.button(left + step, y + h - 39, step - 4, 30, "Next party", .next, false);
+    try c.button(left + 2 * step, y + h - 39, step - 4, 30, "Next guest", .member, false);
+}

@@ -149,7 +149,7 @@ pub const State = struct {
     }
 };
 
-pub fn validate(s: *const Simulation) !void {
+pub fn validate(s: *Simulation) !void {
     const st = &s.scenario;
     if (st.id == .none) return;
     const required: island.Mode = if (st.mission()) .mission else .exercise;
@@ -157,10 +157,42 @@ pub fn validate(s: *const Simulation) !void {
     const map = &park.world.get().map;
     if (map.n != st.id.definition().size or st.spawn < 0 or st.spawn >= map.n * map.n) return error.InvalidScenario;
     if ((st.id == .summit or st.id == .stray) and (st.goal < 0 or st.goal >= map.n * map.n)) return error.InvalidScenarioCell;
+    if (st.id != .summit and st.id != .stray and st.goal != -1) return error.InvalidScenarioCell;
     if (st.id != .transit and st.riders != 0) return error.InvalidScenario;
-    if (st.subject) |h| if (h.kind != .dinosaur or h.generation == 0 or h.index >= 8192) return error.InvalidScenario;
-    if (st.id == .pig and st.stock == 0) return error.InvalidScenario;
-    if ((st.id == .stray or st.id == .rex) and st.subject == null) return error.InvalidScenario;
+    if ((st.status == .ready or st.status == .editing) and (st.elapsed != 0 or s.time.tick != 0)) return error.InvalidScenario;
+    if (st.status == .editing and !st.practice) return error.InvalidScenario;
+    if (st.mission() and st.elapsed != s.time.tick) return error.InvalidScenario;
+    if ((st.id == .stray or st.id == .rex) != (st.subject != null) or
+        (st.id == .pig) != (st.stock != 0) or
+        (st.first and !st.playingAnimal()) or
+        (!st.playingAnimal() and st.input.ticks != 0)) return error.InvalidScenario;
+    if (st.subject) |h| {
+        if (h.kind != .dinosaur or h.generation == 0 or h.index >= 8192) return error.InvalidScenario;
+        if (st.status != .lost) {
+            const p = &s.population.?;
+            if (!p.registry.contains(h)) return error.MissingMissionAnimal;
+            const i = p.herd.plans[h.index].wild.species;
+            const wanted: Text = if (st.id == .stray) "quetzalcoatlus" else "tyrannosaurus";
+            if (!std.mem.eql(u8, wanted, s.catalog.?.data().species[i].id)) return error.MissingMissionAnimal;
+        }
+    }
+    if (st.id == .pig and st.status != .lost) {
+        const row = @import("wildlife.zig").stockAt(s, st.stock) orelse return error.MissingMissionAnimal;
+        if (row.kind != park.spatial.PIG) return error.MissingMissionAnimal;
+    }
+    const extent = @as(f64, @floatFromInt(map.n)) * map.cellSize();
+    if (st.id == .rex) {
+        const r = st.runner;
+        if (r.x < 0 or r.z < 0 or r.x >= extent or r.z >= extent or @abs(r.yaw) > 4 * std.math.pi or
+            r.speed < 0 or r.speed > 4.8 or r.pressure < 0 or r.pressure > 2.5) return error.InvalidScenario;
+    }
+    if (st.id != .stray and (st.phase != .find or st.remaining != 0 or st.radius != 0 or st.attempts != 4 or st.next != 0)) return error.InvalidScenario;
+    if (st.phase == .find and st.remaining != 0 or st.phase == .settling and st.remaining > 6 * HZ or
+        st.phase == .waiting and st.radius != 0 or st.next > st.elapsed +| 6 * HZ or
+        @abs(st.fix_x) > extent + 90 or @abs(st.fix_z) > extent + 90) return error.InvalidScenario;
+    // A ready park is frozen at its briefing, so no dispatch cycle will
+    // have rebuilt the gap list for the first report after a load.
+    if (st.id == .breakout) try s.ops.fences.refresh(s);
 }
 
 pub fn forecast(s: *const Simulation, tick: u64, alpha: f64) weather.State {

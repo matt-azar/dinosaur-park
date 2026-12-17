@@ -174,49 +174,66 @@ pub fn rate(s: *Simulation, p: *Party) void {
     assess(s, p, null);
 }
 
+/// Both departure reviews and the selected guest's live readout use
+/// the same evidence. A preview works on copies, so opening a window
+/// can never add a complaint or change the eventual rating.
+pub const Opinion = struct { rating: f64, parts: mood.Parts, primary: mood.Thought };
+
+pub fn opinion(s: *const Simulation, p: *const Party, person: *const records.Person) Opinion {
+    var current = person.mood;
+    var n = s.visits.feedback.note(person.handle.index).*;
+    var parts = mood.Parts{};
+    const rating = current.rate(inputs(s, p, person, &n, &parts));
+    return .{ .rating = rating, .parts = parts, .primary = @fromBackingInt(current.feedback) };
+}
+
 fn assess(s: *Simulation, p: *Party, details: ?*[records.max_party]mood.Parts) void {
+    for (p.people(), 0..) |*person, i| {
+        const n = s.visits.feedback.note(person.handle.index);
+        person.rating = person.mood.rate(inputs(s, p, person, n, if (details) |d| &d[i] else null));
+    }
+}
+
+fn inputs(s: *const Simulation, p: *const Party, person: *const records.Person, n: *feedback.Memory, parts: ?*mood.Parts) mood.Input {
     const elapsed: f64 = @floatFromInt(s.time.tick - p.joined);
     const wait = if (p.phase == .queuing) s.time.tick - p.queued else 0;
     const path_count: f64 = @floatFromInt(@max(8, s.visits.reachable.items.len));
     const crowding = @as(f64, @floatFromInt(s.visits.count())) / path_count;
-    for (p.people(), 0..) |*person, i| {
-        const row = person.row(&s.visitors);
-        const n = s.visits.feedback.note(person.handle.index);
-        const reasons = &s.visits.outings;
-        const use = p.goal.service;
-        const seeking = [_]bool{ use == .meal or use == .hunger, use == .meal or use == .thirst, use == .bladder, use == .rest or use == .room };
-        const needs = [_]f64{ row[g.HUNGER], row[g.THIRST], row[g.BLADDER], 1 - row[g.ENERGY] };
-        const missing = [_]mood.Thought{ .no_food, .no_drink, .no_restroom, .no_seat };
-        const away = [_]mood.Thought{ .far_food, .far_drink, .far_restroom, .far_seat };
-        for (needs, 0..) |value, j| {
-            const mask = @as(u8, 1) << @intCast(j);
-            const exists = reasons.available & mask != 0;
-            const limit: f64 = if (exists)
-                (if (j == 3) @as(f64, 0.92) else if (seeking[j]) @as(f64, 0.99) else 0.9)
-            else if (j == 3) 0.8 else 0.78;
-            if (value <= limit) continue;
-            n.complaints |= mood.flag(if (exists) away[j] else missing[j]);
-            if (!exists and reasons.broken & mask != 0) n.complaints |= mood.flag(.broken);
-        }
-        person.rating = person.mood.rate(.{
-            .memory = n.*,
-            .taste = person.taste,
-            .parts = if (details) |d| &d[i] else null,
-            .hunger = row[g.HUNGER],
-            .thirst = row[g.THIRST],
-            .bladder = row[g.BLADDER],
-            .energy = row[g.ENERGY],
-            .paid = person.ticket,
-            .fair = s.catalog.?.data().settings.fee_anchor,
-            .elapsed_s = elapsed / HZ,
-            .litter = n.dirt,
-            .crowding = crowding,
-            .wait_s = @as(f64, @floatFromInt(@max(p.longest_wait, wait))) / HZ,
-            .closed = p.sent_home,
-            .soaked = s.visits.exposure.soaked(person.handle.index),
-            .child = person.age == .child,
-        });
+    const row = s.visitors.kernel.d[person.handle.index * g.ROW ..][0..g.ROW];
+    const reasons = &s.visits.outings;
+    const use = p.goal.service;
+    const seeking = [_]bool{ use == .meal or use == .hunger, use == .meal or use == .thirst, use == .bladder, use == .rest or use == .room };
+    const needs = [_]f64{ row[g.HUNGER], row[g.THIRST], row[g.BLADDER], 1 - row[g.ENERGY] };
+    const missing = [_]mood.Thought{ .no_food, .no_drink, .no_restroom, .no_seat };
+    const away = [_]mood.Thought{ .far_food, .far_drink, .far_restroom, .far_seat };
+    for (needs, 0..) |value, j| {
+        const mask = @as(u8, 1) << @intCast(j);
+        const exists = reasons.available & mask != 0;
+        const limit: f64 = if (exists)
+            (if (j == 3) @as(f64, 0.92) else if (seeking[j]) @as(f64, 0.99) else 0.9)
+        else if (j == 3) 0.8 else 0.78;
+        if (value <= limit) continue;
+        n.complaints |= mood.flag(if (exists) away[j] else missing[j]);
+        if (!exists and reasons.broken & mask != 0) n.complaints |= mood.flag(.broken);
     }
+    return .{
+        .memory = n.*,
+        .taste = person.taste,
+        .parts = parts,
+        .hunger = row[g.HUNGER],
+        .thirst = row[g.THIRST],
+        .bladder = row[g.BLADDER],
+        .energy = row[g.ENERGY],
+        .paid = person.ticket,
+        .fair = s.catalog.?.data().settings.fee_anchor,
+        .elapsed_s = elapsed / HZ,
+        .litter = n.dirt,
+        .crowding = crowding,
+        .wait_s = @as(f64, @floatFromInt(@max(p.longest_wait, wait))) / HZ,
+        .closed = p.sent_home,
+        .soaked = s.visits.exposure.soaked(person.handle.index),
+        .child = person.age == .child,
+    };
 }
 
 fn review(s: *Simulation, p: *const Party, m: *const records.Person, parts: mood.Parts) void {

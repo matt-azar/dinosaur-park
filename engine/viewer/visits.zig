@@ -19,6 +19,8 @@ pub const Report = struct {
 
 pub const Guest = struct {
     party: u32,
+    party_index: usize = 0,
+    handle: ?Handle = null,
     group: Text,
     tourist: bool,
     member: usize,
@@ -137,6 +139,8 @@ pub const Inspector = struct {
         const position = @import("residents.zig").guestPosition(row, world.time.alpha());
         result.guest = .{
             .party = p.id,
+            .party_index = focus.index,
+            .handle = person.handle,
             .group = @tagName(p.kind),
             .tourist = p.tourist,
             .member = focus.member,
