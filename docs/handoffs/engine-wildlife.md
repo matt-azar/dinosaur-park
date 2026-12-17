@@ -55,6 +55,10 @@ The models use the existing renderer and skin palette. In a glide the airborne Q
 
 Visual checks used a private viewer build with HUD output enabled for screenshots. The reference and captures are under `~/.cache/dinopark-agents/shots/four/standard/` and `~/.cache/dinopark-agents/shots/item-92/`. The park was played to tick 41,200 and the reserve to tick 50,000. The reserve had 220 dinosaurs, 50 livestock, eight nests and 23 eggs. Flight, carrion and the giant were staged temporarily in memory for the close views. The focused feeder check restored the source of a second release after reusing a stock slot. The wing check covers the shoulder pivot, span and upstroke and downstroke heights.
 
+Fishing uses the animated jaw as a prop socket. The brief catch, surface rings and droplets follow simulation time, as do swimming wakes, drinking splashes and dust at sparring contacts. Running stays dust-free as in the shipping game. A rescued sleeper rides in the helicopter sling eight meters below the vehicle or disappears inside a ranger jeep. The animal and sling use the same interpolated position and yaw as the helicopter.
+
+The private viewer caught a wild Quetzalcoatlus at tick 6,193 and rendered it three ticks later (`catch3.png`). The helicopter render (`sling1.png`) staged an airborne dispatch in memory over a paid park. These captures are alongside the inspector checks. The rig and procedural resident tests also passed.
+
 ### Original art conversion
 
 `engine/data/wildlife.dpz` contains the neutral meshes and textures. Only the converted pack is needed for the viewer. It is loaded on first use through the same code as the interior pack. The SHA-256 of the checked file is `d4db1c0010b7928bdb8b5d7128d5e03b47c8521dc1ef01f8fc7d818257d4a3b4`.

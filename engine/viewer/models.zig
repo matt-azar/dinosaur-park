@@ -535,7 +535,7 @@ pub const Library = struct {
         return true;
     }
 
-    pub fn dinosaur(self: *Library, sim: *const Simulation, i: usize, form: Text, base: Vec, yaw: f32) !bool {
+    pub fn dinosaur(self: *Library, mesh: *geo.Mesh, sim: *const Simulation, i: usize, form: Text, base: Vec, yaw: f32) !bool {
         var name: [64]u8 = undefined;
         const key = try std.fmt.bufPrint(&name, dinosaur_dir ++ "{s}", .{form});
         const asset = (try self.get(key)) orelse return false;
@@ -562,6 +562,8 @@ pub const Library = struct {
             a.* = .{ .generation = h.generation, .last = self.seconds };
         }
         a.distant = self.view.distant(if (a.distant) diameter * 0.9 else diameter);
+        const m = &park.world.get().map;
+        const water = &population.herd.plans[i].wild.water;
         const input = dino.Input{
             .dt = @max(0, self.seconds - a.last),
             .position = base,
@@ -569,12 +571,14 @@ pub const Library = struct {
             .size = size,
             .scale = growth.scale,
             .dino = d,
-            .map = &park.world.get().map,
+            .map = m,
+            .afloat = water.bank >= 0 and !water.wading and base[1] < m.water_level,
             .near = self.view.distance2(base) < 70 * 70 and !(self.view.quality < 1 and diameter < 0.1),
         };
         var palette: [data.max_bones]Mat = undefined;
         const skin = palette[0..rig.bones.len];
         rig.sample(&a.state, input, skin);
+        if (input.near and sim.catalog != null) try @import("wild_splash.zig").animal(mesh, sim, i, base, yaw, a.state.jaw, self.seconds);
         a.last = self.seconds;
         try self.batch.pose(asset.group, .{ .world = transform }, skin, sphere, a.distant);
         return true;

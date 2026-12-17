@@ -57,6 +57,7 @@ pub const Input = struct {
     dino: ?*const Dino = null,
     map: ?*const park.map.Map = null,
     near: bool = false,
+    afloat: bool = false,
     // For model inspection without a simulation row. Travel is signed m/s.
     speed: f64 = 0,
     walk: f64 = 1,
@@ -79,12 +80,16 @@ pub const Input = struct {
     fn activity(self: Input, state: *const State, bite_s: f64) Action {
         const d = self.dino orelse return self.action;
         if (d.has(park.spatial.DEAD)) return .dead;
+        if (d.has(park.spatial.CARRIED)) return .sleep;
         if (d.state == park.animals.DS.DS_SWIM) return .swim;
         if (d.state == park.animals.DS.DS_AMBUSH) return .rush;
         const action: Behavior = @fromBackingInt(@intFromFloat(d.state));
         return switch (action) {
             .sleep, .doze, .bask => .sleep,
             .drink => .drink,
+            .fish => if (self.afloat) .swim else .drink,
+            .return_bank => if (self.afloat) .swim else .idle,
+            .spar => .stalk,
             .watch => .watch,
             .investigate => .investigate,
             .hunt => blk: {
@@ -133,6 +138,8 @@ pub const State = struct {
     glance_s: f64 = 0,
     fence: [2]f32 = @splat(0),
     planted: f64 = 0,
+    /// World-space prop socket after slope, head and jaw animation.
+    jaw: Vec = @splat(0),
     bank: f32 = 0,
     slope: Vec = @splat(0), // local grades across and ahead (X, Z), blend weight (Y)
     contacts: [4]Contact = @splat(.{}),
@@ -365,6 +372,7 @@ pub const Rig = struct {
         const style = self.profile.hunt;
         const action = in.activity(state, style[0]);
         const sleep = action == .sleep;
+        const fishing = if (in.dino) |d| d.state == @backingInt(Behavior.fish) else false;
         const floor = in.near and action != .swim and action != .dead and !sleep;
         const dt = if (action == .dead) 0 else in.dt;
         const speed = if (sleep or action == .swim or action == .dead) 0 else in.travel();
@@ -410,7 +418,7 @@ pub const Rig = struct {
         const p = pose.animate(&state.clock, .{
             .dt = dt + settle,
             .speed_factor = factor,
-            .grazing = if (action == .eat or action == .drink or action == .feed) 1 else 0,
+            .grazing = if (fishing or action == .eat or action == .drink or action == .feed) 1 else 0,
             .look_yaw = 0,
             .sleeping = if (sleep) 1 else 0,
             .attention = switch (action) {
@@ -475,6 +483,8 @@ pub const Rig = struct {
             state.slope = @splat(0);
             state.bank = 0;
         }
+        const jaw = joints[@intCast(self.tracks.bones[4])].point(.{ 0, -0.08, 0.35 });
+        state.jaw = geo.local(in.position, @floatCast(in.heading), geo.mul(jaw, @floatCast(in.size)));
         for (self.bones, joints, out[0..self.bones.len]) |bone, j, *m| m.* = j.skin(bone.inverse_bind);
     }
 

@@ -310,17 +310,18 @@ test "a land animal wades over the bed, floats in deep water and leaves swimmers
     try t.expectEqual(shallow, wade(&map, shallow, 1.1, .crocodilian));
 }
 
-fn dinosaur(mesh: *Mesh, frame: Frame, d: *const park.animals.Dino, nose: f64, white: bool) !void {
-    if (d.has(sp.GONE | sp.CARRIED)) return;
+fn dinosaur(pose: Pose, frame: Frame, d: *const park.animals.Dino, nose: f64, white: bool) !void {
+    if (d.has(sp.GONE)) return;
     const form = Form.of(nose, d.has(sp.CARNIVORE));
     var shape = form.shape();
     const color = if (white) @as(u32, 0xe5e4da) else tint(shape.hide, 0.94 + 0.04 * f(@mod(d.number, 5)));
     shape.hide = color;
     // Dinosaur._resize sets girth to 55% of the rig's hip height.
     const hip = std.math.clamp(f(d.girth) / 0.55, 0.25, if (white) @as(f32, 9) else 6) * (if (form == .crocodilian) @as(f32, 0.54) else 1);
-    const p = frame.animal(mesh, d, dinosaurPosition(d, nose, frame.alpha), hip);
-    const down = d.has(sp.DEAD | sp.ASLEEP | sp.DOZING);
-    const eating = d.state == park.animals.DS.DS_EAT or d.state == 5; // DRINK
+    var p = pose;
+    p.scale = hip;
+    const down = d.has(sp.DEAD | sp.ASLEEP | sp.DOZING | sp.CARRIED);
+    const eating = d.state == park.animals.DS.DS_EAT or d.state == 20 or d.state == 5; // DRINK
     const moving = if (down) 0 else unit(f(@abs(d.speed) / @max(0.5, d.walk)));
     const phase = if (down) 0 else frame.phase(4.6 * @sqrt(2 / @as(f64, hip)), d.number);
     const idle = if (d.has(sp.DEAD)) 0 else frame.phase(1.52, d.number);
@@ -379,7 +380,7 @@ fn dinosaur(mesh: *Mesh, frame: Frame, d: *const park.animals.Dino, nose: f64, w
     try hide(p, &ribs, color);
     try dorsal(p, form, shape, center, neck, tail, point);
 
-    const skull = Pose{ .mesh = mesh, .base = p.at(ribs[12].center), .yaw = p.yaw + head_yaw, .scale = hip };
+    const skull = Pose{ .mesh = p.mesh, .base = p.at(ribs[12].center), .yaw = p.yaw + head_yaw, .scale = hip };
     for (sides) |s| {
         const eye: Vec = .{ s * jaw * 0.96, jaw * 0.22, head_len * 0.09 };
         try skull.oval(eye, .{ 0.044, 0.059, 0.065 }, 5, 2, ochre);
@@ -719,9 +720,40 @@ fn giant(mesh: *Mesh, frame: Frame, m: *const @import("../moby.zig").Moby, model
         if (!std.mem.eql(u8, profile.model, "tyrannosaur")) continue;
         const growth = @import("../dinos.zig").Growth{ .scale = 10.2 / 4.315084, .girth = 0.55 * profile.hip, .body = profile.body };
         growth.resize(&d);
-        try dinosaur(mesh, frame, &d, profile.body[3], true);
+        try dinosaur(frame.animal(mesh, &d, base, 1), frame, &d, profile.body[3], true);
         return;
     }
+}
+
+// Jobs.pick_up hides a passenger inside a jeep. A helicopter's sling is
+// visible, with both the load and its two straps following the interpolated
+// vehicle pose. Drawing never moves the rescued animal in the simulation.
+fn sling(mesh: *Mesh, sim: *const @import("../simulation.zig").Simulation, i: usize, d: *const park.animals.Dino, alpha: f64) !?Pose {
+    const reg = &sim.population.?.registry;
+    const passenger = reg.handle(.dinosaur, i) orelse return null;
+    for (sim.ops.actors.items) |*actor| {
+        const duty = &actor.duty;
+        if (duty.post.role != .helicopter or duty.phase != .delivering or duty.job.task != .rescue) continue;
+        if (!passenger.eql(duty.job.subject orelse continue)) continue;
+        const e = reg.read(duty.person) orelse continue;
+        if (!e.visible) continue;
+        const chopper = dutyPosition(e, alpha);
+        const p = Pose{ .mesh = mesh, .base = .{ chopper[0], chopper[1] - 8, chopper[2] }, .yaw = dutyYaw(e, duty) };
+        const width = std.math.clamp(f(d.girth), 0.28, 2.8);
+        const belt = std.math.clamp(width * 0.065, 0.03, 0.1);
+        try p.limb(.{ 0, 8.18, 0 }, .{ 0, 6.8, 0 }, 0.036, 0.036, 5, 0x454b48);
+        for ([_]f32{ -0.15 * f(d.tail_at), 0.66 * f(d.neck_at) }) |z| {
+            for (sides) |side| {
+                const anchor = Vec{ side * width, width * 0.86, z };
+                const under = Vec{ side * width * 0.65, 0.02, z };
+                try p.limb(.{ 0, 6.8, 0 }, anchor, 0.018, 0.026, 5, 0x3c4240);
+                try p.limb(anchor, under, belt, belt, 6, 0xbf8a36);
+                try p.limb(under, .{ 0, -0.035, z }, belt, belt, 6, 0xb27b28);
+            }
+        }
+        return p;
+    }
+    return null;
 }
 
 pub fn add(mesh: *Mesh, sim: anytype) !void {
@@ -757,11 +789,14 @@ pub fn addWithModels(mesh: *Mesh, sim: anytype, models: anytype) !void {
             if (@import("mission.zig").hidden(sim, h)) continue;
         };
         const d = animals.dinoRow(i);
-        if (d.has(sp.GONE | sp.CARRIED)) continue;
+        if (d.has(sp.GONE)) continue;
         const plan = &herd.plans[i];
         const nose = plan.growth.body[3];
-        const p = frame.animal(mesh, d, dinosaurPosition(d, nose, alpha), 1);
-        if (plan.wild.airborne) {
+        const p = if (d.has(sp.CARRIED))
+            try sling(mesh, sim, i, d, alpha) orelse continue
+        else
+            frame.animal(mesh, d, dinosaurPosition(d, nose, alpha), 1);
+        if (plan.wild.airborne and !d.has(sp.CARRIED)) {
             try wings.airborne(herd, i, p.base, p.yaw, alpha).draw(mesh, models);
             continue;
         }
@@ -771,9 +806,10 @@ pub fn addWithModels(mesh: *Mesh, sim: anytype, models: anytype) !void {
             try wings.scavengers(mesh, models, &birds, p.base, plan.wild.vulture, d.number, perch, f(d.girth * 0.35), frame.seconds);
         }
         if (models != null) {
-            if (try models.?.dinosaur(sim, i, @tagName(Form.of(nose, d.has(sp.CARNIVORE))), p.base, p.yaw)) continue;
+            if (try models.?.dinosaur(mesh, sim, i, @tagName(Form.of(nose, d.has(sp.CARNIVORE))), p.base, p.yaw)) continue;
         }
-        try dinosaur(mesh, frame, d, nose, false);
+        try dinosaur(p, frame, d, nose, false);
+        if (sim.catalog != null) try @import("wild_splash.zig").animal(mesh, sim, i, p.base, p.yaw, null, frame.seconds);
     }
     for (animals.s_live, 0..) |live, i| {
         if (live == 0) continue;
@@ -855,7 +891,7 @@ test "the twelve captured profiles produce finite limbs, outward hide normals an
         d.head_front = nose;
         const before = d;
         mesh.clear();
-        try dinosaur(&mesh, frame, &d, nose);
+        try dinosaur(frame.animal(&mesh, &d, dinosaurPosition(&d, nose, frame.alpha), 1), frame, &d, nose, false);
         try t.expectEqualDeep(before, d);
         var forward: f32 = 0;
         for (mesh.vertices.items) |v| {
