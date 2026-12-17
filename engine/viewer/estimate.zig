@@ -18,6 +18,7 @@ const Key = struct {
     stroke: u32 = 0,
     paint: u8 = 0,
     period: u64,
+    waiting: u64 = 0,
     action: edit.Action,
     extra: Extra,
     route: ?edit.Line,
@@ -74,7 +75,17 @@ pub const Cache = struct {
             k.door = b.door;
             k.food_theme = b.food_theme;
             k.cost = b.cost;
-            if (b.mode == .hatch) k.period = s.time.tick;
+            if (b.mode == .hatch) {
+                // Cash, incubators and the nursery can all change while
+                // paused. Check them before reusing a location quote.
+                k.period = s.time.tick;
+                k.waiting = s.buildings.waiting[k.lot];
+                if (k.waiting == 0) {
+                    if (tools.?.release_only) return .{ .reason = error.NoHatchlingReady };
+                    _ = construction.incubator(s, s.catalog.?.data().species[k.lot].id) catch |err|
+                        return .{ .reason = err, .cost = b.cost };
+                }
+            }
         }
         if (self.key == null or !std.meta.eql(k, self.key.?)) {
             self.last = estimate(s, k, &sel) catch |err| .{ .reason = err, .cost = if (k.mode == .demolish) 0 else k.cost };
@@ -136,6 +147,7 @@ pub fn reason(err: anyerror, removing: bool) Text {
         error.NoTreeSites => "No planting sites. Move to clear land or try a new stroke.",
         error.GarageBlocked => "Leave a clear driveway or rotate the garage.",
         error.HatchSiteOccupied => "Occupied. Choose a clear spot or wait for it to move.",
+        error.AnimalLimit => "The island has reached its animal limit.",
         error.InvalidEntranceFront => "Face the entrance toward open ground.",
         error.DomeTooFar => "The tunnel must be shorter than 30 tiles.",
         error.InvalidDomePair => "Choose the entrance first, then a viewing dome.",

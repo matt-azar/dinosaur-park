@@ -193,7 +193,7 @@ fn refuse(p: *dinos.Plan, d: *const animal.Dino) void {
     p.refuse_z[slot] = @floatCast(d.z);
 }
 
-fn straightBody(d: *const animal.Dino, shapes: *[3]Shape) []const Shape {
+pub fn straightBody(d: *const animal.Dino, shapes: *[3]Shape) []const Shape {
     const body = Animals.bodyOf(d, shapes);
     for (body) |*shape| shape.angle = 0;
     return body;

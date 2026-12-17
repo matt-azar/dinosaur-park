@@ -100,6 +100,13 @@ const windows = [_]Window{
     .{ "ui_awards", "Achievements", .{ .challenge = .{ .browse = .achievements } } },
 };
 
+fn badge(c: Canvas, w: f32, top: f32, count: usize) !void {
+    if (count == 0) return;
+    var buf: [8]u8 = undefined;
+    try c.box(w + 7, top - 3, 18, 18, 9, rust);
+    try c.centered(w + 7, top + 1, 18, if (count > 99) "99+" else try print(&buf, "{d}", .{count}), 10, paper);
+}
+
 pub fn dock(c: Canvas, info: hud.Info, world: ?*const Simulation) !void {
     const ui = c.ui;
     const labels = ui.settings.labels;
@@ -113,6 +120,7 @@ pub fn dock(c: Canvas, info: hud.Info, world: ?*const Simulation) !void {
         for ([_]Window{ .{ "ui_dinos", "Reserve", .census }, .{ "ui_journal", "Journal", .journal }, .{ "ui_notices", "Notifications", .notices } }, 0..) |item, i| {
             const top = 106 + f(i) * 34;
             if (try icon(c, 18, top, w, 30, item[0], if (labels) item[1] else "", item[2], false)) try tip(c, w + 34, top, item[1]);
+            if (item[2] == .journal) try badge(c, w, top, world.?.story.unread);
         }
         return;
     }
@@ -141,18 +149,16 @@ pub fn dock(c: Canvas, info: hud.Info, world: ?*const Simulation) !void {
         };
         const hot = try icon(c, 18, top, w, stride - 2, item[0], if (labels) item[1] else "", item[2], active);
         if (hot and !labels) try tip(c, w + 34, top, item[1]);
-        var buf: [96]u8 = undefined;
         const count: usize = switch (item[2]) {
+            .key => |k| @intFromBool(k == 'f' and (info.cash orelse 0) < 0),
+            .dinosaurs => if (world) |s| @import("hatchery.zig").alerts(s) else 0,
             .journal => if (world) |s| s.story.unread else 0,
             .notices => ui.unread,
             .advice => if (world) |s| s.advisers.unseen(.dave) else 0,
             .paleo => if (world) |s| s.advisers.unseen(.paula) else 0,
             else => 0,
         };
-        if (count > 0) {
-            try c.box(w + 7, top - 3, 18, 18, 9, rust);
-            try c.centered(w + 7, top + 1, 18, if (count > 99) "99+" else try print(&buf, "{d}", .{count}), 10, paper);
-        }
+        try badge(c, w, top, count);
     }
     if (info.editing == null and ui.panel == .none and info.following == null) {
         for ([_]Text{ "dave", "paula" }, [_]Text{ "Dave here", "Paula here" }, 0..) |id, name, i| {

@@ -17,6 +17,49 @@ const teal = dev.teal;
 const ink = dev.ink;
 const width = 658;
 
+/// Dinosaur.problems counts each living animal once. Use the same
+/// body clearance as drinking, even when someone else occupies a bank.
+fn trouble(s: *const Simulation, i: usize) ?Text {
+    const herd = &s.population.?.herd;
+    const d = herd.kernel.dinoRow(i);
+    const w = &herd.plans[i].wild;
+    if (w.loose) return "Loose";
+    if (d.state == DS.DS_SLEEP) return "Asleep";
+    if (@as(u32, @intFromFloat(d.dflags)) & park.animals.DF.DF_SICK != 0) return "Sick";
+    if (d.hunger > 0.75) return "Hungry";
+    if (d.thirst > 0.75) return "Thirsty";
+    if (d.health < 0.4) return "Injured";
+    if (w.comfort < 0.35) return "Unhappy";
+    if (d.age > d.life * 0.9) return "Old";
+    if (d.has(park.spatial.CARRIED)) return null;
+    const m = &park.world.get().map;
+    const cell = m.cellOf(d.x, d.z);
+    if (m.isWater(cell.x, cell.z) and !m.isBridge(cell.x, cell.z)) return null;
+    const region = m.regionOf(cell.x, cell.z);
+    var shapes: [3]park.map.Shape = undefined;
+    if (region < 0 or herd.kernel.bank(.{
+        .x = d.x,
+        .z = d.z,
+        .region = region,
+        .body = @import("../behavior.zig").straightBody(d, &shapes),
+        .any = true,
+    }) < 0) return "No water";
+    return null;
+}
+
+pub fn alerts(s: *const Simulation) usize {
+    var count: usize = 0;
+    for (s.buildings.waiting) |ready| count +|= @intCast(@min(ready, 100));
+    if (s.population == null) return count;
+    const herd = &s.population.?.herd;
+    for (herd.kernel.d_live, 0..) |live, i| {
+        if (count > 99) break;
+        if (live == 0 or herd.kernel.dinoRow(i).has(park.spatial.DEAD)) continue;
+        if (trouble(s, i) != null) count += 1;
+    }
+    return count;
+}
+
 pub fn activity(d: anytype) Text {
     return switch (@as(i32, @intFromFloat(d.state))) {
         DS.DS_EAT => "Eating",
@@ -79,7 +122,12 @@ fn order(c: Canvas, s: *Simulation, counts: []const u16) !void {
     try c.text(28, 108, "HATCHERY", 11, teal);
     try c.text(141, 108, try print(&buf, "{d} of {d} incubators in use", .{ busy, capacity }), 12, ink);
     try c.button(377, 72, 117, 28, "Paleontology", .paleo, false);
-    try c.button(501, 72, 112, 28, "Hatch on map", .hatch, false);
+    const ready = s.buildings.waiting[idx];
+    if (ready == 0) {
+        try c.button(501, 72, 112, 28, "Hatch on map", .{ .select = .{ .kind = .egg, .index = idx } }, false);
+    } else {
+        try c.button(501, 72, 112, 28, "View genome", .{ .dev = .{ .select = idx } }, false);
+    }
     try c.box(27, 129, 635, 73, 5, dev.tan);
     try c.button(33, 133, 30, 28, "<", .{ .dev = .{ .hatchery = @intCast((idx + n - 1) % n) } }, false);
     try c.centered(65, 140, 158, sp.name, 14, teal);
@@ -87,7 +135,6 @@ fn order(c: Canvas, s: *Simulation, counts: []const u16) !void {
     try c.centered(260, 141, 91, @tagName(sp.diet), 12, ink);
     try c.centered(352, 141, 84, try print(&buf, "{d} here", .{counts[idx]}), 12, ink);
     const button = try dev.costLabel(&extra, "Hatch", sp.cost);
-    const ready = s.buildings.waiting[idx];
     var problem: ?anyerror = null;
     if (cons.incubator(s, sp.id)) |_| {
         try c.button(500, 133, 153, 28, button, .{ .dev = .{ .incubate = idx } }, true);
@@ -157,7 +204,8 @@ pub fn draw(c: Canvas, s: *Simulation) !void {
         const name = if (bio.label().len > 0) bio.label() else try print(&buf, "{s} #{d:.0}", .{ species.name, d.number });
         try c.centered(28, y + 11, 158, name, 13, if (hot) dev.paper else ink);
         for ([_]f64{ d.health, 1 - d.hunger, 1 - d.thirst, bio.comfort }, 0..) |v, j| try dev.progress(c, 191 + f(j) * 53, y + 14, 44, 9, v, if (v < 0.25) dev.red else dev.jade);
-        try c.centered(397, y + 11, 80, if (bio.loose) "Loose" else activity(d), 12, if (bio.loose) dev.red else ink);
+        const issue = if (reserve) null else trouble(s, i);
+        try c.centered(397, y + 11, 80, issue orelse activity(d), 12, if (issue != null) dev.red else ink);
         if (reserve) {
             try c.centered(480, y + 11, 174, try print(&buf, "Group of {d}   •   {d} kills", .{ bio.group_size, bio.kills }), 12, teal);
             continue;
