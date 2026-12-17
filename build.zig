@@ -53,6 +53,7 @@ pub fn build(b: *std.Build) void {
             .{ .name = "sdl", .module = b.createModule(.{ .root_source_file = b.path("src/web/sdl.zig") }) },
         },
     });
+    unit.addCSourceFile(.{ .file = b.path("src/ui/clay/layout.c") });
     for ([_]*std.Build.Module{ park, content, unit }) |mod| {
         const artifact = b.addTest(.{ .root_module = mod });
         tests.dependOn(&b.addRunArtifact(artifact).step);
@@ -73,6 +74,7 @@ pub fn build(b: *std.Build) void {
             },
         });
         const lib = sdk.path(b, "lib");
+        view.addCSourceFile(.{ .file = b.path("src/ui/clay/layout.c") });
         view.addLibraryPath(lib);
         view.addRPath(lib);
         view.linkSystemLibrary("SDL3", .{ .use_pkg_config = .no });

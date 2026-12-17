@@ -4,6 +4,7 @@ const std = @import("std");
 const sdl = @import("sdl");
 const park = @import("park");
 const hud = @import("../ui/hud/hud.zig");
+const marker = @import("../ui/hud/hit_marker.zig");
 const geo = @import("rendering/mesh.zig");
 const Sim = @import("../game/simulation/simulation.zig").Simulation;
 const play = @import("../game/survival/survival.zig");
@@ -28,6 +29,9 @@ pub const Tool = enum { rifle, timber, spear, darts, build };
 pub const Ui = struct {
     held: Tool = .rifle,
     aiming: bool = false,
+    free_pointer: bool = false,
+    hip_gap: f32 = 0,
+    gap_blend: f32 = 1,
     fx: @import("aim_fx.zig").State = .{},
     previous: Tool = .timber,
     build: play.Build = .fence,
@@ -307,6 +311,7 @@ pub fn ready(ui: *hud.Ui, s: *const Sim) bool {
 pub fn frame(ui: *hud.Ui, s: *const Sim, seconds: f32) void {
     const q = &ui.survival;
     q.fx.step(seconds, q.aiming and s.survival.gear.reload == 0);
+    q.gap_blend = @min(1, 12 * seconds);
 }
 
 pub fn sight(ui: *hud.Ui, s: *const Sim, orbit: *@import("rendering/camera.zig").Orbit) void {
@@ -316,6 +321,12 @@ pub fn sight(ui: *hud.Ui, s: *const Sim, orbit: *@import("rendering/camera.zig")
     } else if (s.isReserve() and !s.scenario.playingAnimal() and (s.owner.mode == .foot or play.gear.lookout(s))) {
         fx.sight(orbit);
     }
+    // Follow the rendered view, even when a wall retracts the chase
+    // camera. Easing uses real frame time and never advances on redraw.
+    const q = &ui.survival;
+    const target = if (s.isReserve() and !q.free_pointer and ui.panel == .none and hip(q, s)) spread(q, s) else 0;
+    q.hip_gap = if (q.hip_gap <= 0 or target <= 0) target else q.hip_gap + q.gap_blend * (target - q.hip_gap);
+    q.gap_blend = 0;
 }
 
 pub fn notify(ui: *hud.Ui, s: *const Sim, e: @import("../game/simulation/events.zig").Event) void {
@@ -333,10 +344,11 @@ pub fn notify(ui: *hud.Ui, s: *const Sim, e: @import("../game/simulation/events.
 
 fn feedback(c: Canvas, s: *const Sim) !void {
     const q = &c.ui.survival;
-    const x = c.width * 0.5;
-    const y = c.height * 0.5;
-    try q.fx.contact.draw(c, x, y, false);
-    try @import("../ui/hud/hit_marker.zig").bite(c, @floatCast(s.owner.yaw - q.fx.source), q.fx.danger);
+    const aim = marker.center(c);
+    const x = aim.x;
+    const y = aim.y;
+    if (!q.free_pointer) try q.fx.contact.draw(c, x, y, false);
+    try marker.bite(c, @floatCast(s.owner.yaw - q.fx.source), q.fx.danger);
     const g = &s.survival.gear;
     if (!q.aiming or q.fx.raised <= 0.85 or g.reload > 0) return;
     if (g.gasp == 0 and !play.gear.holding(g) and g.lungs == 225) return;
@@ -580,21 +592,32 @@ pub fn draw(c: Canvas, s: *Sim) !void {
     }
 }
 
-/// Both reserve modes draw the same projected hip spread. The iron
-/// sights replace it at the same point the firing model switches aim.
+fn hip(q: *const Ui, s: *const Sim) bool {
+    return (q.held == .rifle or q.held == .darts) and (s.owner.mode == .foot or play.gear.lookout(s)) and
+        !s.owner.swimming and q.fx.trigger(q.aiming) != .sights;
+}
+
+/// Radius as a fraction of the viewport height. As in Rifle.spread_now
+/// movement widens the gap, raising the stock narrows it, and both
+/// rounds and darts kick it out briefly while working the bolt.
+fn spread(q: *const Ui, s: *const Sim) f32 {
+    const gear = &s.survival.gear;
+    const bolt = if (q.held == .darts) gear.dart_cycle else gear.cycle;
+    const bloom = 1 + 0.6 * @min(1, f(bolt) / play.gear.cycle_ticks);
+    const loose: f32 = @floatCast(play.gear.spreadAngle(&s.owner, false));
+    const tight: f32 = @floatCast(play.gear.spreadAngle(&s.owner, true));
+    const raised = if (q.fx.chasing) 0 else q.fx.raised;
+    const angle = (loose + raised * (tight - loose)) * bloom;
+    return 0.5 * @tan(angle) / @tan(q.fx.view_fov * std.math.pi / 360);
+}
+
 pub fn reticle(c: Canvas, s: *const Sim) !void {
     const q = &c.ui.survival;
-    if (q.fx.trigger(q.aiming) != .sights and s.survival.outpost.card == null) {
-        const armed = (q.held == .rifle or q.held == .darts) and (s.owner.mode == .foot or play.gear.lookout(s)) and !s.owner.swimming;
-        if (armed) {
-            // Project the unaimed angular spread from survival_gear.sight.
-            const bloom = 1 + 0.6 * f(s.survival.gear.cycle) / play.gear.cycle_ticks;
-            const spread = @as(f32, @floatCast(play.gear.spreadAngle(&s.owner, false))) * bloom;
-            const half_fov = q.fx.view_fov * 0.5;
-            const gap = @max(6, @tan(spread) / @tan(half_fov * std.math.pi / 180) * c.height * 0.5);
-            try @import("walk.zig").crosshair(c, gap);
-        } else if (s.owner.first) try @import("walk.zig").crosshair(c, 0);
-    }
+    if (q.free_pointer or s.owner.dead or s.survival.life.asleep or s.survival.outpost.card != null) return;
+    if (hip(q, s)) {
+        const gap = if (q.hip_gap > 0) q.hip_gap else spread(q, s);
+        try @import("walk.zig").crosshair(c, @max(6, gap * c.height));
+    } else if (s.owner.first and q.fx.trigger(q.aiming) != .sights) try @import("walk.zig").crosshair(c, 0);
 }
 
 fn rounds(buf: []u8, g: *const play.gear.State) !Text {
@@ -691,4 +714,87 @@ test "survival elapsed time matches full daylight and night hours" {
     try std.testing.expectEqualStrings("1 hour", try span(&buf, 450));
     try std.testing.expectEqualStrings("1 day 6 hours", try span(&buf, 30 * 450));
     try std.testing.expectEqualStrings("2 days 1 hour", try span(&buf, 49 * 450));
+}
+
+test "Clay centers the rifle reticle, preserves the light keyline and eases movement and bolt spread" {
+    const t = std.testing;
+    var s = Sim{ .allocator = t.allocator, .input = undefined, .time = undefined, .visitors = undefined, .population = null, .scenery = undefined };
+    s.progress.mode = .survival;
+    s.owner.mode = .foot;
+    s.owner.first = true;
+    var ui = hud.Ui{};
+    const q = &ui.survival;
+    var mesh = geo.Mesh.init(t.allocator);
+    defer mesh.deinit();
+    var orbit = @import("rendering/camera.zig").Orbit{ .target = @splat(0), .extent = 100, .distance = 0 };
+    frame(&ui, &s, 1.0 / 60.0);
+    sight(&ui, &s, &orbit);
+    const resting = q.hip_gap;
+    try t.expectApproxEqAbs(0.5 * @tan(@as(f32, 0.05)) / @tan(@as(f32, 35) * std.math.pi / 180), resting, 1e-6);
+    for ([_]f32{ 1, 1.5, 0.88 }) |scale| {
+        ui.scale = scale;
+        const c = Canvas{ .mesh = &mesh, .ui = &ui, .width = 1365 / scale, .height = 769 / scale };
+        mesh.clear();
+        try reticle(c, &s);
+        const vertices = mesh.vertices.items;
+        try t.expectEqual(60, vertices.len);
+        for ([_]usize{ 24, 54 }, 0..) |i, layer| {
+            const a = vertices[i];
+            const b = vertices[i + 2];
+            try t.expectApproxEqAbs(0, a.pos[0] + b.pos[0], 1e-6);
+            try t.expectApproxEqAbs(0, a.pos[1] + b.pos[1], 1e-6);
+            const dot = @round(2 * scale) + @as(f32, if (layer == 0) 2 else 0);
+            try t.expectApproxEqAbs(dot, (b.pos[0] - a.pos[0]) * 1365 * 0.5, 0.001);
+            try t.expectApproxEqAbs(@as(f32, if (layer == 0) 1 else 5.0 / 255.0), a.color[0], 1e-6);
+            try t.expectEqual(@as(f32, if (layer == 0) 0.28 else 0.95), a.normal[0]);
+        }
+        try t.expectApproxEqAbs(769 * resting, vertices[30].pos[0] * 1365 * 0.5, 0.001);
+    }
+    s.owner.speed = 2;
+    frame(&ui, &s, 1.0 / 60.0);
+    sight(&ui, &s, &orbit);
+    try t.expectApproxEqAbs(resting + 0.2 * (spread(q, &s) - resting), q.hip_gap, 1e-6);
+    try t.expect(q.hip_gap > resting and q.hip_gap < spread(q, &s));
+    s.owner.speed = 0;
+    s.survival.gear.cycle = play.gear.cycle_ticks;
+    const shot = spread(q, &s);
+    try t.expect(shot > resting * 1.5);
+    q.held = .darts;
+    s.survival.gear.cycle = 0;
+    s.survival.gear.dart_cycle = play.gear.dart_cycle_ticks;
+    try t.expectEqual(shot, spread(q, &s));
+    s.survival.gear.dart_cycle = 0;
+    q.aiming = true;
+    frame(&ui, &s, 0.1);
+    sight(&ui, &s, &orbit);
+    try t.expect(q.hip_gap > 0 and q.hip_gap < resting);
+    frame(&ui, &s, 0.1);
+    sight(&ui, &s, &orbit);
+    try t.expectEqual(0, q.hip_gap);
+    mesh.clear();
+    const c = Canvas{ .mesh = &mesh, .ui = &ui, .width = 900, .height = 580 };
+    try reticle(c, &s);
+    try t.expectEqual(0, mesh.vertices.items.len);
+    s.owner.first = false;
+    q.aiming = false;
+    orbit.distance = 4;
+    orbit.vertical_fov = 58;
+    frame(&ui, &s, 1.0 / 30.0);
+    sight(&ui, &s, &orbit);
+    try t.expect(q.hip_gap > resting);
+    q.free_pointer = true;
+    try reticle(c, &s);
+    try t.expectEqual(0, mesh.vertices.items.len);
+    q.free_pointer = false;
+    try reticle(c, &s);
+    try t.expectEqual(60, mesh.vertices.items.len);
+    mesh.clear();
+    try marker.gunSight(c, 450, 290);
+    var mark = marker.Mark{};
+    mark.hit(true, true, true);
+    mark.step(0.2);
+    mark.hit(false, false, true);
+    try t.expect(mark.kill and mark.head);
+    try mark.draw(c, 450, 290, true);
+    try t.expect(mesh.vertices.items.len > 60);
 }

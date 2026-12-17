@@ -14,6 +14,13 @@ def pages():
     names = [line[3:] for line in text.splitlines() if line.startswith("## ")]
     if tuple(names) != CHAPTERS:
         raise ValueError("Check the standalone credits against the source headings")
+    # Keep Clay's zlib license with the other runtime notices in the
+    # existing twelve-section viewer, including in the Web package.
+    clay = (Path(__file__).resolve().parents[2] / "src/ui/clay/LICENSE").read_text(encoding="utf-8")
+    if not clay.strip():
+        raise ValueError("Missing Clay license")
+    marker = "## CC BY 3.0"
+    text = text.replace(marker, f"Clay 0.14, UI layout\nhttps://github.com/nicbarker/clay\n\n{clay.rstrip()}\n\n{marker}", 1)
     for heading, source in (("Apache 2.0", "Apache-2.0.txt"), ("CC BY 4.0", "CC-BY-4.0.txt")):
         terms = (LICENSES / source).read_text(encoding="utf-8")
         if not terms.strip():

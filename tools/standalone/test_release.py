@@ -10,6 +10,7 @@ class SourceSelectionTest(unittest.TestCase):
         # git archive only sends declared paths to the file filter.
         for name in ("play", "tools/view.sh", "tests/launcher.sh", "assets/boot.png", "tools/standalone/art/menu.c",
                      "tools/standalone/art/hud.py", "src/viewer/pinball.svg",
+                     "src/ui/clay/layout.c", "src/ui/clay/clay.h", "src/ui/clay/LICENSE",
                      "assets/standalone/icons/atlas.json", "assets/fonts/sourcesans3/SourceSans3.ttf"):
             with self.subTest(name=name):
                 self.assertTrue(any(PurePosixPath(name).is_relative_to(p) for p in release.PREFIXES))

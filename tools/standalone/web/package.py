@@ -46,7 +46,7 @@ def generate():
 def compile_game(args, dest):
     run('zig', 'build-exe', f'-j{args.jobs}', '-target', 'wasm32-wasi',
         '-OReleaseSmall', '-fsingle-threaded', '-fno-entry', '-rdynamic',
-        '--stack', '12582912', '--dep', 'park', '--dep', 'content', '--dep', 'sdl',
+        '--stack', '12582912', 'src/ui/clay/layout.c', '--dep', 'park', '--dep', 'content', '--dep', 'sdl',
         '-Mroot=src/web.zig', '-Mcontent=data/root.zig', '-Mpark=src/kernels/standalone.zig',
         '-Msdl=src/web/sdl.zig', f'-femit-bin={dest}')
 

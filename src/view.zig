@@ -715,7 +715,8 @@ pub const Scene = struct {
         }
         self.orbit.frame(&park.world.get().map, self.world);
         const aspect = @as(f32, @floatFromInt(self.width)) / @as(f32, @floatFromInt(self.height));
-        if (self.freePointer()) self.ui.survival.aiming = false;
+        self.ui.survival.free_pointer = self.freePointer();
+        if (self.ui.survival.free_pointer) self.ui.survival.aiming = false;
         self.walk.aim = camp_ui.ready(&self.ui, self.world);
         self.walk.orient(self.world, &self.orbit);
         camp_ui.sight(&self.ui, self.world, &self.orbit);

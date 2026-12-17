@@ -38,7 +38,7 @@ def compile_game(target, include, work, binary, jobs, *libraries, audio=()):
     (work / "sdl.zig").write_bytes(bindings + b"\n" + shaders + flags)
     sdk.run("zig", "build-exe", f"-j{jobs}", "-target", target, "-O", "ReleaseFast",
             "-fllvm", "-fstrip", "-fno-each-lib-rpath", "--stack", "16777216",
-            *audio, "--dep", "park", "--dep", "content", "--dep", "sdl", "-Mroot=src/view.zig",
+            *audio, "src/ui/clay/layout.c", "--dep", "park", "--dep", "content", "--dep", "sdl", "-Mroot=src/view.zig",
             "-Mcontent=data/root.zig", "-Mpark=src/kernels/standalone.zig", f"-Msdl={work / 'sdl.zig'}",
             "-lc", *libraries, f"-femit-bin={binary}", cwd=ROOT)
 

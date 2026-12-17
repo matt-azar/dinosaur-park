@@ -73,37 +73,21 @@ pub fn world(mesh: *Mesh, s: *const Sim, orbit: Orbit) !void {
     }
 }
 
-fn stroke(c: Canvas, x: f32, y: f32, a: f32, b: f32, angle: f32, t: f32, color: u32) !void {
-    const dx = @cos(angle);
-    const dy = @sin(angle);
-    try c.quad(.{ x + dx * a - dy * t, y + dy * a + dx * t }, .{ x + dx * b - dy * t, y + dy * b + dx * t }, .{ x + dx * b + dy * t, y + dy * b - dx * t }, .{ x + dx * a + dy * t, y + dy * a - dx * t }, color);
-}
-
 fn marker(c: Canvas, s: *const Sim) !void {
-    const g = &s.story.gun;
-    const x = c.width * 0.5;
-    // Helicopter.gun_ray raises the view by 0.2 rad in chase view.
-    const y = c.height * 0.5 * if (s.owner.first or g.boom < 0.64) @as(f32, 1) else @as(f32, 1 - @tan(0.2) / @tan(@as(f32, 58) * pi / 360));
-    for ([_]f32{ 2, 1 }, 0..) |w, layer| {
-        const color: u32 = if (layer == 0) 0x171612 else 0xff5537;
-        for (0..40) |i| {
-            const theta = pi * @as(f32, @floatFromInt(i)) / 20;
-            const next = theta + pi / 20;
-            try c.quad(.{ x + (15 - w) * @cos(theta), y + (15 - w) * @sin(theta) }, .{ x + (15 + w) * @cos(theta), y + (15 + w) * @sin(theta) }, .{ x + (15 + w) * @cos(next), y + (15 + w) * @sin(next) }, .{ x + (15 - w) * @cos(next), y + (15 - w) * @sin(next) }, color);
-        }
-        for (0..4) |i| {
-            const theta = pi * @as(f32, @floatFromInt(i)) * 0.5;
-            try stroke(c, x, y, 9, 24, theta, w, color);
-        }
-        try c.box(x - w - 0.6, y - w - 0.6, 2 * w + 1.2, 2 * w + 1.2, w, color);
-    }
-    try c.ui.survival.fx.mounted.draw(c, x, y, true);
+    const sight = @import("../ui/hud/hit_marker.zig");
+    const p = sight.center(c);
+    // The helicopter's chase ray is elevated 0.2 radians. Keep the ring
+    // and each hit at the same projected point in both cameras.
+    const chase = !s.owner.first and s.story.gun.boom >= 0.64;
+    const y = if (chase) p.y * (1 - @tan(@as(f32, 0.2)) / @tan(58 * pi / 360)) else p.y;
+    try sight.gunSight(c, p.x, y);
+    try c.ui.survival.fx.mounted.draw(c, p.x, y, true);
 }
 
 pub fn pilot(c: Canvas, s: *const Sim) !void {
     if (gunner.pilot(s) == null or c.ui.panel != .none) return;
     const g = &s.story.gun;
-    if (g.armed) try marker(c, s);
+    if (g.armed and !c.ui.survival.free_pointer) try marker(c, s);
     var buf: [196]u8 = undefined;
     const key = c.ui.settings.label(.gun);
     const view = c.ui.settings.label(.view);

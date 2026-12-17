@@ -309,18 +309,37 @@ pub fn panel(c: hud.Canvas, w: *Simulation) !void {
     if (survival) try @import("survival.zig").draw(c, w);
 }
 
+/// The walking plus is white on a dark outline. The rifle at the hip
+/// uses fine near-black ticks and a square aim point, with a single
+/// physical pixel of light around them even at fractional UI scales.
 pub fn crosshair(c: hud.Canvas, gap: f32) !void {
-    if (c.ui.panel != .none or c.ui.at_desk) return;
-    const x = @floor(c.width * 0.5);
-    const y = @floor(c.height * 0.5);
-    const length: f32 = if (gap == 0) 6 else 9;
-    for ([_]f32{ 1, 0 }) |edge| {
-        const col: u32 = if (edge == 1) 0 else 0xffffff;
-        const alpha: f32 = if (edge == 1) 0.6 else 0.85;
-        for ([_]f32{ gap, -gap - length }) |offset| {
-            try c.shade(x + offset - edge, y - 1 - edge, length + 2 * edge, 2 + 2 * edge, 0, col, alpha);
-            try c.shade(x - 1 - edge, y + offset - edge, 2 + 2 * edge, length + 2 * edge, 0, col, alpha);
+    if (c.ui.panel != .none or c.ui.at_desk or c.ui.survival.free_pointer) return;
+    const point_at = @import("../ui/hud/hit_marker.zig").center(c);
+    const x = point_at.x;
+    const y = point_at.y;
+    const scale = c.ui.scale;
+    const weight = @max(1, @round(2 * scale)) / scale;
+    if (gap == 0) {
+        for ([_]f32{ 2, 0 }) |edge| {
+            const col: u32 = if (edge != 0) 0 else 0xffffff;
+            const alpha: f32 = if (edge != 0) 0.6 else 0.85;
+            const half = weight * 0.5 + edge;
+            try c.shade(x - 6 - edge, y - half, 12 + 2 * edge, 2 * half, 0, col, alpha);
+            const arm = 6 + edge - half;
+            try c.shade(x - half, y - 6 - edge, 2 * half, arm, 0, col, alpha);
+            try c.shade(x - half, y + half, 2 * half, arm, 0, col, alpha);
         }
+        return;
+    }
+    for ([_]f32{ 1 / scale, 0 }) |pad| {
+        const col: u32 = if (pad != 0) 0xffffff else 0x050505;
+        const alpha: f32 = if (pad != 0) 0.28 else 0.95;
+        const w = weight + 2 * pad;
+        for ([_]f32{ gap, -gap - 9 }) |offset| {
+            try c.shade(x + offset - pad, y - w * 0.5, 9 + 2 * pad, w, 0, col, alpha);
+            try c.shade(x - w * 0.5, y + offset - pad, w, 9 + 2 * pad, 0, col, alpha);
+        }
+        try c.shade(x - w * 0.5, y - w * 0.5, w, w, 0, col, alpha);
     }
 }
 
