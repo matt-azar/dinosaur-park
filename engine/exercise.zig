@@ -88,13 +88,13 @@ fn funding(s: *Simulation, edit: bool) !void {
     if (edit and def.money < 10_000_000) s.economy.?.record(.{ .category = .grants, .amount = @intCast(10_000_000 - def.money) }, &s.events, 0, 0);
 }
 
-pub fn setup(s: *Simulation) !void {
+pub fn setup(s: *Simulation, layout: []const @import("scenarios/list.zig").Step) !void {
     const def = s.scenario.definition();
     try funding(s, s.scenario.status == .editing);
-    try @import("exercise_layout.zig").install(s, def.layout);
+    try @import("exercise_layout.zig").install(s, layout);
     const stats = &s.visits.stats;
     const data = s.catalog.?.data();
-    while (s.visits.count() < def.guests) {
+    while (s.buildings.open and s.visits.count() < def.guests) {
         var group = arrival.roll(data, &s.economy.?.prices, stats.sequence + 1);
         // The guests in an authored park bought their tickets before the
         // challenge began. No initial sales count toward the profit goal.

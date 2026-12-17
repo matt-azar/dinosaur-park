@@ -38,7 +38,7 @@ fn building(s: *Simulation, d: *Draft, key: []const u8, x: u16, z: u16, near_pat
         while (dz <= ring) : (dz += 1) {
             var dx = -ring;
             while (dx <= ring) : (dx += 1) {
-                if (@max(@abs(dx), @abs(dz)) != ring or x + dx < 0 or z + dz < 0) continue;
+                if (@max(@abs(dx), @abs(dz)) != ring or x + dx < 0 or z + dz < 0 or x + dx >= d.grid.h.n or z + dz >= d.grid.h.n) continue;
                 for (0..4) |turn| {
                     const loc = records.Site{ .x = @intCast(x + dx), .z = @intCast(z + dz), .rotation = @intCast(turn) };
                     if (near_path) {
@@ -59,7 +59,7 @@ fn building(s: *Simulation, d: *Draft, key: []const u8, x: u16, z: u16, near_pat
     return error.ExerciseSiteBlocked;
 }
 
-fn adult(s: *Simulation, key: []const u8, x: u16, z: u16, hunger: ?f64) !void {
+fn resident(s: *Simulation, key: []const u8, x: u16, z: u16, growth: f64, hunger: ?f64) !void {
     const pop = &s.population.?;
     const data = s.catalog.?.data();
     var ring: i32 = 0;
@@ -68,15 +68,15 @@ fn adult(s: *Simulation, key: []const u8, x: u16, z: u16, hunger: ?f64) !void {
         while (dz <= ring) : (dz += 1) {
             var dx = -ring;
             while (dx <= ring) : (dx += 1) {
-                if (@max(@abs(dx), @abs(dz)) != ring) continue;
+                if (@max(@abs(dx), @abs(dz)) != ring or !park.world.get().map.inBounds(x + dx, z + dz)) continue;
                 const h = @import("hatch.zig").spawn(pop, data, .{ .species = key, .x = @intCast(x + dx), .z = @intCast(z + dz) }) catch |err| switch (err) {
                     error.HatchSiteBlocked, error.ExhibitRequired, error.HatchSiteOccupied => continue,
                     else => return err,
                 };
                 const row = pop.herd.kernel.dinoRow(h.index);
-                row.age = row.grow;
-                row.growth = 1;
-                row.shown = 1;
+                row.age = row.grow * growth;
+                row.growth = growth;
+                row.shown = growth;
                 if (hunger) |amount| row.hunger = amount;
                 pop.herd.plans[h.index].growth.resize(row);
                 return;
@@ -87,7 +87,8 @@ fn adult(s: *Simulation, key: []const u8, x: u16, z: u16, hunger: ?f64) !void {
 }
 
 pub fn install(s: *Simulation, steps: []const Step) !void {
-    const n = s.scenario.id.definition().size;
+    const n = s.scenario.definition().size;
+    try @import("scenarios/plan.zig").validate(steps, n);
     const half: i16 = @intCast(n / 2);
     const cx: u16 = @intCast(half);
     var draft = try Draft.init(s);
@@ -103,7 +104,29 @@ pub fn install(s: *Simulation, steps: []const Step) !void {
             try building(s, &draft, "entrance", cx - 2, 6, false);
             if (act == .street) try draft.paint(.{ .tool = .path, .x = cx, .z = 12, .depth = 30 });
         },
-        .path => |r| try draft.paint(.{ .tool = .path, .x = @intCast(half + r.x), .z = r.z, .width = @intCast(1 + r.east - r.x), .depth = 1 + r.north - r.z }),
+        .path, .road => |r| {
+            const route = @import("edit_line.zig").Line{
+                .tool = if (act == .path) .path else .road,
+                .x = @intCast(half + r.x),
+                .z = r.z,
+                .to_x = @intCast(half + r.east),
+                .to_z = r.north,
+            };
+            if (act == .path and (r.x == r.east or r.z == r.north)) {
+                try draft.paint(.{ .tool = .path, .x = @min(route.x, route.to_x), .z = @min(route.z, route.to_z), .width = 1 + @abs(r.east - r.x), .depth = 1 + @max(r.north, r.z) - @min(r.north, r.z) });
+            } else if (r.x != r.east and @abs(r.east - r.x) == @max(r.north, r.z) - @min(r.north, r.z)) {
+                // Main._line advances both axes together on a diagonal.
+                for (0..1 + @abs(r.east - r.x)) |i| {
+                    const k: u16 = @intCast(i);
+                    var point = route;
+                    point.x = if (r.east > r.x) route.x + k else route.x - k;
+                    point.z = if (r.north > r.z) route.z + k else route.z - k;
+                    point.to_x = point.x;
+                    point.to_z = point.z;
+                    _ = try point.lay(&draft.grid);
+                }
+            } else _ = try route.lay(&draft.grid);
+        },
         .fence => |r| {
             for ([_]u16{ r.z, r.north }) |z| try fence.apply(&draft.grid, .fence, .x, @intCast(half + r.x), z, @intCast(r.east - r.x));
             for ([_]i16{ r.x, r.east }) |x| try fence.apply(&draft.grid, .fence, .z, @intCast(half + x), r.z, r.north - r.z);
@@ -114,7 +137,10 @@ pub fn install(s: *Simulation, steps: []const Step) !void {
         const lot = act.lot;
         try building(s, &draft, lot.kind, @intCast(half + lot.x), lot.z, lot.near_path);
     };
-    s.buildings.open = true;
+    for (s.buildings.rows.items) |lot| if (s.catalog.?.data().buildings[lot.kind].kind == .entrance) {
+        s.buildings.open = true;
+        break;
+    };
     s.buildings.reschedule(0);
     {
         // Feeder installation needs both the old and new lot tables.
@@ -125,7 +151,7 @@ pub fn install(s: *Simulation, steps: []const Step) !void {
     }
     for (steps) |act| if (act == .group) {
         const g = act.group;
-        for (0..g.n) |i| try adult(s, g.species, @as(u16, @intCast(half + g.x)) + @as(u16, @intCast(i % 3)) * 2, g.z + @as(u16, @intCast(i / 3)) * 2, g.hunger);
+        for (0..g.n) |i| try resident(s, g.species, @as(u16, @intCast(half + g.x)) + @as(u16, @intCast(i % 3)) * 2, g.z + @as(u16, @intCast(i / 3)) * 2, g.growth, g.hunger);
     };
     // The escapees retain their original homes. Remove the side of the
     // enclosure only after placing the animals in the intact exhibit.
@@ -135,6 +161,7 @@ pub fn install(s: *Simulation, steps: []const Step) !void {
         defer breach.deinit();
         for (gap.z..gap.end) |z| {
             const edge = fence.Edge{ .axis = .z, .x = @intCast(half + gap.x), .z = z };
+            if (edge.hp(&breach.grid).* <= 0) return error.NoFenceAtGap;
             edge.hp(&breach.grid).* = @import("operation_fence.zig").destroyed;
         }
         try breach.publish(s);

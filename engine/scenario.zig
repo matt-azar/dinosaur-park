@@ -319,6 +319,11 @@ pub fn start(a: std.mem.Allocator, catalog: *const Catalog, id: Id, edit: bool) 
 }
 
 pub fn startVariant(a: std.mem.Allocator, catalog: *const Catalog, id: Id, edit: bool, variant: u32, spec: ?custom.Spec) !island.Island {
+    return startLayout(a, catalog, id, edit, variant, spec, null);
+}
+
+pub fn startLayout(a: std.mem.Allocator, catalog: *const Catalog, id: Id, edit: bool, variant: u32, spec: ?custom.Spec, layout: ?[]const @import("scenarios/list.zig").Step) !island.Island {
+    if (layout != null and (id.mission() or spec == null)) return error.InvalidScenario;
     var state = State{ .id = id, .status = if (edit) .editing else .ready, .practice = edit or spec != null, .variant = variant, .spec = spec };
     try state.validateSpec();
     const def = state.definition();
@@ -331,7 +336,7 @@ pub fn startVariant(a: std.mem.Allocator, catalog: *const Catalog, id: Id, edit:
     defer s.deinit();
     state.spawn = @intCast(result.landing);
     s.scenario = state;
-    if (id.mission()) try missions.setup(&s) else try exercise.setup(&s);
+    if (id.mission()) try missions.setup(&s) else try exercise.setup(&s, layout orelse def.layout);
     s.time.pause();
     s.events = .{};
     try validate(&s);
