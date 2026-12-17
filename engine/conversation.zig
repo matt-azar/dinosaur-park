@@ -285,5 +285,21 @@ pub const Memory = struct {
             for (tag) |byte| hash = hash *% 33 +% byte;
             mem.working[vacant[hash % n]] = lot.id;
         }
+        // A demolition can leave a story character without a desk while a
+        // newer branch has an employee the owner has never met. Keep every
+        // established working relationship. Prefer transferring a key
+        // character to an unvisited branch over requiring another building.
+        for (cast(), 0..) |*speaker, slot| {
+            if (!speaker.key or speaker.loose or mem.working[slot] != 0) continue;
+            for (s.buildings.rows.items) |lot| {
+                const other = mem.at(lot.id) orelse continue;
+                if (mem.heard[other] != 0) continue;
+                const present = get(other) orelse continue;
+                if (present.key or !eq(u8, present.role, speaker.role)) continue;
+                mem.working[other] = 0;
+                mem.working[slot] = lot.id;
+                break;
+            }
+        }
     }
 };

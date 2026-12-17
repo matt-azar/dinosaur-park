@@ -138,7 +138,8 @@ pub fn observe(s: *Sim) !void {
     st.flags.line_down = false;
     st.flags.breach = true;
     st.quests.finished[@backingInt(story.Quest.line)] = false;
-    story.journal(s, .breach, line.obstacle);
+    var buf: [196]u8 = undefined;
+    story.journalDetail(s, .breach, line.obstacle, 0, try breach(s).describe(&buf));
 }
 
 /// Nonblocking previews. A damaged line can merge the two floods. In

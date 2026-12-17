@@ -100,6 +100,7 @@ void main() {
     }
     paint.rgb *= mix(0.80 + 0.20*camera.graphics.w, 1.0, solar.w + climate.w);
     vec4 world = item.world * vec4(p, 1.0);
+    if (kind == 3u) mask = vec3(world.x, world.y - item.world[3].y, world.z);
     gl_Position = camera.mvp * world;
     worldNormal = normalize(transpose(inverse(mat3(item.world))) * n);
     toEye = camera.eye_start.xyz - world.xyz;

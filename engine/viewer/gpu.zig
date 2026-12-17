@@ -28,7 +28,8 @@ fn makePipeline(device: *Device, color: Format, depth: ?Format, shadows: bool, s
         .entrypoint = "main",
         .format = sdl.SDL_GPU_SHADERFORMAT_SPIRV,
         .stage = sdl.SDL_GPU_SHADERSTAGE_VERTEX,
-        .num_uniform_buffers = 1,
+        .num_samplers = 1,
+        .num_uniform_buffers = 2,
     }) orelse return failure("Vertex shader creation failed");
     defer sdl.SDL_ReleaseGPUShader(device, vs);
     const fs = sdl.SDL_CreateGPUShader(device, &.{
@@ -296,6 +297,7 @@ pub const Renderer = struct {
     width: u32,
     height: u32,
     park: Mesh = .{},
+    pasture: @import("wild_cover.zig").Pasture = .{},
     water_start: u32 = 0,
     cover_start: u32 = 0,
     patches: []const Patch = &.{},
@@ -335,6 +337,7 @@ pub const Renderer = struct {
         _ = sdl.SDL_WaitForGPUIdle(self.device);
         releaseAtlas(self.device, self.hud);
         std.heap.page_allocator.free(self.patches);
+        self.pasture.deinit(self.device);
         self.park.deinit(self.device);
         self.moving.deinit(self.device);
         if (self.offscreen) |image| sdl.SDL_ReleaseGPUTexture(self.device, image);
@@ -356,6 +359,7 @@ pub const Renderer = struct {
         defer std.heap.page_allocator.free(pixels);
         @import("minimap.zig").paint(m, pixels);
         try uploadPixels(self.device, self.hud.texture.?, n, n, font.map_y, pixels);
+        self.pasture.invalidate();
     }
 
     pub fn uploadStatic(self: *Renderer, vertices: []const Vertex, cover_start: u32, water_start: u32) !void {
@@ -430,6 +434,7 @@ pub const Renderer = struct {
             self.height = h;
         }
         const frame = try self.configure(settings);
+        try self.pasture.upload(self.device, cmd);
         try self.moving.upload(self.device, cmd, moving);
         if (self.models) |batch| {
             if (self.ground == null) self.ground = try makePipeline(self.device, self.color_format, self.depth_format, true, frame.view.samples);
@@ -457,6 +462,7 @@ pub const Renderer = struct {
         }) orelse return failure("Render pass failed");
         sdl.SDL_BindGPUGraphicsPipeline(pass, if (self.models == null) self.pipeline else self.ground.?);
         if (self.models) |batch| batch.receive(cmd, pass, 0, 0) else sdl.SDL_BindGPUFragmentSamplers(pass, 0, &self.hud, 1);
+        self.pasture.bind(pass, cmd, self.hud.sampler);
         sdl.SDL_PushGPUVertexUniformData(cmd, 0, &camera, @offsetOf(Camera, "lights"));
         sdl.SDL_PushGPUFragmentUniformData(cmd, @intFromBool(self.models != null), &camera.lights, @sizeOf(@import("types.zig").Lights));
         self.park.drawRange(pass, 0, self.cover_start);
@@ -482,12 +488,14 @@ pub const Renderer = struct {
             if (self.park.count > self.water_start) {
                 sdl.SDL_BindGPUGraphicsPipeline(pass, self.ground.?);
                 batch.receive(cmd, pass, 0, 0);
+                self.pasture.bind(pass, cmd, self.hud.sampler);
                 sdl.SDL_PushGPUVertexUniformData(cmd, 0, &camera, @offsetOf(Camera, "lights"));
                 sdl.SDL_PushGPUFragmentUniformData(cmd, 1, &camera.lights, @sizeOf(@import("types.zig").Lights));
                 self.park.drawRange(pass, self.water_start, self.park.count - self.water_start);
             }
             sdl.SDL_BindGPUGraphicsPipeline(pass, self.pipeline);
             sdl.SDL_BindGPUFragmentSamplers(pass, 0, &self.hud, 1);
+            self.pasture.bind(pass, cmd, self.hud.sampler);
             sdl.SDL_PushGPUVertexUniformData(cmd, 0, &camera, @offsetOf(Camera, "lights"));
             sdl.SDL_PushGPUFragmentUniformData(cmd, 0, &camera.lights, @sizeOf(@import("types.zig").Lights));
         } else self.park.drawRange(pass, self.water_start, self.park.count - self.water_start);
@@ -503,6 +511,7 @@ pub const Renderer = struct {
             if (hud_start != self.moving.count) {
                 sdl.SDL_BindGPUGraphicsPipeline(final, self.overlay.?);
                 sdl.SDL_BindGPUFragmentSamplers(final, 0, &self.hud, 1);
+                self.pasture.bind(final, cmd, self.hud.sampler);
                 sdl.SDL_PushGPUVertexUniformData(cmd, 0, &camera, @offsetOf(Camera, "lights"));
                 sdl.SDL_PushGPUFragmentUniformData(cmd, 0, &camera.lights, @sizeOf(@import("types.zig").Lights));
                 self.moving.drawRange(final, hud_start, self.moving.count - hud_start);

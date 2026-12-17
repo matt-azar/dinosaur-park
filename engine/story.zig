@@ -99,20 +99,23 @@ pub const Quests = struct {
     }
 };
 
+const Detail = @import("advisers.zig").Buffer(128);
+
 pub const Entry = struct {
     tick: u64,
     kind: plot.Page,
-    person: u8 = 0,
+    // Employee index for interviews, section count for night damage.
+    subject: u8 = 0,
     number: u32 = 0,
 
     pub fn title(e: Entry) Text {
         if (e.kind == .outpost) return @import("survival_outpost.zig").note(e.number).title;
-        if (e.kind == .employee) if (dialog.get(e.person)) |c| return c.name;
+        if (e.kind == .employee) if (dialog.get(e.subject)) |c| return c.name;
         return e.kind.title();
     }
     pub fn text(e: Entry) Text {
         if (e.kind == .outpost) return @import("survival_outpost.zig").note(e.number).text;
-        if (e.kind == .employee) if (dialog.get(e.person)) |c| return c.journal;
+        if (e.kind == .employee) if (dialog.get(e.subject)) |c| return c.journal;
         return e.kind.text();
     }
 };
@@ -141,6 +144,9 @@ pub const State = struct {
     talk: ?dialog.Talk = null,
     quests: Quests = .{},
     journal: [256]?Entry = @splat(null),
+    // Only names of lost animals and reasons for a broken pact need
+    // owned text. Other pages are reconstructed from the installed text.
+    details: [256]Detail = @splat(.{}),
     written: u16 = 0,
     unread: u16 = 0,
     flags: Flags = .{},
@@ -156,7 +162,35 @@ pub const State = struct {
     moby: giant.Moby = .{},
 
     pub fn modified(st: *const State) bool {
-        return st.memory.active() or st.talk != null or st.stage != 0 or st.quests.len != 0 or st.written != 0 or st.built != 0 or st.moby.visits != 0;
+        return st.memory.active() or st.talk != null or st.stage != 0 or st.quests.len != 0 or st.written != 0 or st.built != 0 or st.moby.visits != 0 or st.moby.due != 0;
+    }
+    pub fn recorded(st: *const State, page: plot.Page) bool {
+        for (st.journal[0..st.written]) |entry| if (entry.?.kind == page) return true;
+        return false;
+    }
+    pub fn caption(st: *const State, i: usize, buf: []u8) !Text {
+        const entry = st.journal[i].?;
+        const detail = st.details[i].text();
+        const print = std.fmt.bufPrint;
+        switch (entry.kind) {
+            .lost => if (detail.len != 0) return print(buf, "{s} was gone from its exhibit this morning. The fence is whole. There is no carcass and no blood, only flattened grass. I know what took it. I do not know how it got in and out.", .{detail}),
+            .lost_again => return print(buf, "{s} is gone the same way, with nothing left behind. That is {d} nights it has come, and the gaps are getting shorter.", .{ detail, entry.number }),
+            .fence, .fence_again => if (entry.subject != 0) {
+                const sections: Text = if (entry.subject > 1) "sections" else "section";
+                if (entry.kind == .fence_again)
+                    return print(buf, "More fence flattened in the night, {d} {s} this time. That is {d} nights it has come. Each time it picks a weaker stretch.", .{ entry.subject, sections, entry.number });
+                return print(buf, "I found {d} {s} of fence flat on the ground this morning, pushed over from outside, posts and all. The mechanics asked me what did it, and I said I did not know.", .{ entry.subject, sections });
+            },
+            .closer => return print(buf, "That is {d} nights now, and each one closer in. It is going round the park, not past it. Rupert has every one of those nights in his log. I should see what else is in it.", .{entry.number}),
+            .breach => if (detail.len != 0) return print(buf, "{s} I have until dawn to put things right.", .{detail}),
+            .quiet => return print(buf, "{s} {s}", .{ entry.text(), if (entry.number != 0) @as(Text, "I found it in what is left of my office.") else "It is on my desk at headquarters." }),
+            .reversal => if (entry.number != 0) return print(buf, "{s} He has brought the helicopter back from the search. I did not ask him to.", .{entry.text()}),
+            .evening => if (entry.number != 0) return "He turned and walked back into the trees. He is wounded. The park has damage to repair. I expect him back tomorrow.",
+            .second => if (entry.number != 0) return "He left on his own feet again. He is bleeding and he limps. A lot of fence is down.",
+            .escape => if (entry.number != 0) return print(buf, "{s} I am building the headquarters again, somewhere else.", .{entry.text()}),
+            else => {},
+        }
+        return entry.text();
     }
     pub fn holds(st: *const State, word: Text) bool {
         if (eq(u8, word, "tooth")) return st.flags.tooth;
@@ -177,14 +211,26 @@ pub const State = struct {
     pub fn write(st: *const State, w: *std.Io.Writer) !void {
         if (!st.modified()) return;
         try w.writeAll("STY1");
-        try codec.put(w, st.*);
+        inline for (@typeInfo(State).@"struct".field_names) |field| {
+            if (comptime !eq(u8, field, "details")) try codec.put(w, @field(st, field));
+        }
+        // A page index, a byte count and exactly the text once per note.
+        for (st.details[0..st.written], 0..) |*detail, i| {
+            if (detail.len == 0) continue;
+            try w.writeByte(@intCast(i));
+            try w.writeByte(@intCast(detail.len));
+            try w.writeAll(detail.text());
+        }
     }
     pub fn restore(bytes: Text, data: *const Data, now: u64) !State {
         if (bytes.len == 0) return .{};
         var input = std.Io.Reader.fixed(bytes);
         if (!eq(u8, try input.take(4), "STY1")) return error.InvalidStory;
-        const st = try codec.take(State, &input);
-        if (input.bufferedLen() != 0 or !st.modified() or st.stage > 7 or st.chase_day > 3 or st.quests.len > quest_count or st.written > st.journal.len or st.unread > st.written) return error.InvalidStory;
+        var st = State{};
+        inline for (@typeInfo(State).@"struct".field_names) |field| {
+            if (comptime !eq(u8, field, "details")) @field(st, field) = try codec.take(@TypeOf(@field(st, field)), &input);
+        }
+        if (!st.modified() or st.stage > 7 or st.chase_day > 3 or st.quests.len > quest_count or st.written > st.journal.len or st.unread > st.written) return error.InvalidStory;
         const m = &park.world.get().map;
         for ([_]i32{ st.wild, st.fang }) |cell| if (cell < -1 or cell >= m.n * m.n) return error.InvalidStory;
         for (st.quests.items(), 0..) |quest, i| if (std.mem.findScalar(Quest, st.quests.items()[0..i], quest) != null) return error.InvalidStory;
@@ -203,10 +249,21 @@ pub const State = struct {
         for (st.journal, 0..) |maybe, i| {
             if ((maybe != null) != (i < st.written)) return error.InvalidJournal;
             if (maybe) |entry| {
-                if (entry.tick < previous or entry.tick > now or entry.person >= dialog.max_cast) return error.InvalidJournal;
+                if (entry.tick < previous or entry.tick > now or entry.subject >= dialog.max_cast) return error.InvalidJournal;
                 if (entry.kind == .outpost and entry.number >= @import("survival_outpost.zig").note_count) return error.InvalidJournal;
                 previous = entry.tick;
             }
+        }
+        while (input.bufferedLen() != 0) {
+            const i = try input.takeByte();
+            const n = try input.takeByte();
+            if (i >= st.written or n == 0 or n > st.details[i].bytes.len or st.details[i].len != 0) return error.InvalidJournal;
+            const kind = st.journal[i].?.kind;
+            if (kind != .lost and kind != .lost_again and kind != .breach) return error.InvalidJournal;
+            const value = try input.take(n);
+            if (!std.unicode.utf8ValidateSlice(value)) return error.InvalidJournal;
+            for (value) |c| if (c < 32 or c == 127) return error.InvalidJournal;
+            st.details[i].set(value);
         }
         try st.moby.validate();
         return st;
@@ -225,12 +282,17 @@ pub fn roomBonus(s: *const Sim, lot: u32, amount: u32) u32 {
     return @intCast((@as(u64, amount) + 5) / 10);
 }
 pub fn journal(s: *Sim, kind: plot.Page, number: u32) void {
+    journalDetail(s, kind, number, if (kind == .employee) @intCast(number) else 0, "");
+}
+pub fn journalDetail(s: *Sim, kind: plot.Page, number: u32, subject: u8, detail: Text) void {
     const st = &s.story;
     if (st.written == st.journal.len) {
         std.mem.copyForwards(?Entry, st.journal[0 .. st.journal.len - 1], st.journal[1..]);
+        std.mem.copyForwards(Detail, st.details[0 .. st.details.len - 1], st.details[1..]);
         st.written -= 1;
     }
-    const entry = Entry{ .kind = kind, .tick = s.time.tick, .person = if (kind == .employee) @intCast(number) else 0, .number = number };
+    const entry = Entry{ .kind = kind, .tick = s.time.tick, .subject = subject, .number = number };
+    st.details[st.written].set(detail);
     st.journal[st.written] = entry;
     st.written += 1;
     st.unread = @min(st.written, st.unread + 1);
@@ -399,7 +461,8 @@ pub fn inspect(s: *const Sim, out: *std.Io.Writer) !void {
         const c = dialog.get(st.talk.?.person).?;
         for (opts.items()) |n| try out.print("REPLY index={d} key={s} heard={} ask={s}\n", .{ n, c.rows[n].key, st.memory.knows(st.talk.?.person, n), c.rows[n].ask });
     }
-    for (st.journal[0..st.written]) |item| try out.print("ENTRY tick={d} title={s} text={s}\n", .{ item.?.tick, item.?.title(), item.?.text() });
+    var note: [512]u8 = undefined;
+    for (st.journal[0..st.written], 0..) |item, i| try out.print("ENTRY tick={d} title={s} text={s}\n", .{ item.?.tick, item.?.title(), try st.caption(i, &note) });
 }
 
 /// A staff member's greeting includes a current observation about the
@@ -510,6 +573,17 @@ test "story cast, locked replies, quest clues, travel and interview resume" {
     }
     s.time.tick = 3000;
     s.story.memory.settle(&s);
+    const rupert = dialog.index("rupert").?;
+    const lucinda = dialog.index("lucinda").?;
+    const hotel = s.story.memory.job("rupert").?;
+    s.story.memory.working[rupert] = 0;
+    s.story.memory.working[lucinda] = hotel;
+    _ = s.story.memory.record(lucinda, 0, 1);
+    s.story.memory.settle(&s);
+    try t.expectEqual(lucinda, s.story.memory.at(hotel).?);
+    s.story.memory.heard[lucinda] = 0;
+    s.story.memory.settle(&s);
+    try t.expectEqual(rupert, s.story.memory.at(hotel).?);
     const interview = struct {
         fn start(game: *Sim, id: Text) !void {
             const lot = game.story.memory.job(id) orelse return error.Unassigned;
@@ -548,11 +622,14 @@ test "story cast, locked replies, quest clues, travel and interview resume" {
     try interview.start(&s, "starbuck");
     try interview.ask(&s, "m4");
     try t.expect(s.story.flags.warned);
+    journalDetail(&s, .lost, 1, 0, "Hazel 🦕");
     var saved = std.Io.Writer.Allocating.init(t.allocator);
     defer saved.deinit();
     try s.story.write(&saved.writer);
     const replay = try State.restore(saved.written(), data, s.time.tick);
     try t.expectEqualDeep(s.story, replay);
+    var note: [512]u8 = undefined;
+    try t.expect(std.mem.startsWith(u8, try replay.caption(replay.written - 1, &note), "Hazel 🦕 was gone"));
     try t.expectError(error.EndOfStream, State.restore(saved.written()[0 .. saved.written().len - 1], data, s.time.tick));
     s.story.stage = 2;
     try interview.start(&s, "rupert");
@@ -674,9 +751,14 @@ test "story physical line separates working livestock from park, forgives storm 
     try line.observe(&s);
     try t.expect(!s.story.flags.line_down and !s.story.flags.breach);
     try build.demolish(&s, id);
-    try line.observe(&s);
-    try t.expect(s.story.flags.breach);
-    s.time.tick = @import("economy.zig").dayTicks(s.catalog.?.data());
+    const day = @import("economy.zig").dayTicks(s.catalog.?.data());
+    s.time.tick = day;
+    try advance(&s);
+    try t.expect(s.story.flags.breach and s.story.stage == 6);
+    var note: [512]u8 = undefined;
+    const warning = try s.story.caption(s.story.written - 1, &note);
+    try t.expect(std.mem.find(u8, warning, "Feeder") != null);
+    s.time.tick = 2 * day;
     try advance(&s);
     try t.expectEqual(4, s.story.stage);
     try t.expect(s.story.flags.final and s.story.moby.active());

@@ -46,10 +46,16 @@ pub fn vanish(s: *Sim, rng: *Rng) !bool {
     }
     const i = picked orelse return false;
     const handle = pop.registry.handle(.dinosaur, i) orelse return false;
-    const species = h.plans[i].wild.species;
+    // Removal frees the occupied animal slot. Keep the name the player
+    // saw, including a unique number when they haven't given it one.
+    const wild = &h.plans[i].wild;
+    const species = s.catalog.?.data().species[wild.species].name;
+    var text: [128]u8 = undefined;
+    const name = if (wild.name_len != 0) try std.fmt.bufPrint(&text, "{s}", .{wild.label()}) else try std.fmt.bufPrint(&text, "{s} #{d:.0}", .{ species, k.dinoRow(i).number });
     if (!try pop.remove(&s.visitors, handle)) return false;
     @import("construction.zig").refreshStock(s);
-    story.journal(s, .lost, species);
+    const repeated = s.story.recorded(.lost) or s.story.recorded(.lost_again);
+    story.journalDetail(s, if (repeated) .lost_again else .lost, s.story.incidents +| 1, 0, name);
     s.events.emit(.{ .tick = s.time.tick, .kind = .removed, .subject = handle, .detail = "gone_in_the_night" });
     return true;
 }
@@ -160,7 +166,8 @@ pub fn flatten(s: *Sim, rng: *Rng) !bool {
     // A map change replaces the flood and its cell slices. Nothing
     // borrowed from the previous map survives into installation.
     for (edges[0..count]) |e| try @import("edit.zig").damageFence(s, e, 3000);
-    story.journal(s, .fence, @intCast(count));
+    const repeated = s.story.recorded(.fence) or s.story.recorded(.fence_again);
+    story.journalDetail(s, if (repeated) .fence_again else .fence, s.story.incidents +| 1, @intCast(count), "");
     return true;
 }
 pub fn roll(s: *Sim) !void {

@@ -1,5 +1,7 @@
 #version 450
 
+layout(set = 0, binding = 0) uniform sampler2D pastureTex;
+layout(set = 1, binding = 1, std140) uniform Pasture { vec4 scale; } pasture;
 layout(set = 1, binding = 0, std140) uniform Camera {
     mat4 mvp;
     vec4 eye_start;
@@ -28,9 +30,11 @@ layout(location = 8) flat out float warmth;
 
 layout(location = 9) flat out vec4 climate;
 layout(location = 10) out vec3 surfaceNormal;
+layout(location = 11) out float worn;
 
 void main() {
     surfaceNormal = normal;
+    worn = 0.0;
     climate = camera.weather;
     solar = camera.sunlight;
     warmth = camera.details.w;
@@ -42,6 +46,8 @@ void main() {
         uint type = data & 7u;
         data >>= 3u;
         material.x = float(type);
+        if ((type == 0u || type == 3u) && pasture.scale.x > 0.0)
+            worn = textureLod(pastureTex, worldXZ * pasture.scale.x, 0.0).r;
         if (type == 1u || type == 2u || type == 5u || type == 6u) {
             cover = vec3(float(data), camera.details.z, 0.0);
         } else {
@@ -88,7 +94,9 @@ void main() {
                        + 0.48*sin(dot(position.xz,vec2(1.46,-0.73))-phase*2371.0);
             world.xz += wind * vec2(0.038,0.017) * (1.0-fade) * (1.0+climate.y);
         }
-        world.y -= 1.65*fade;
+        // A grazed tuft recedes into the ground with its roots.
+        float eaten = pasture.scale.x > 0.0 ? textureLod(pastureTex, worldXZ * pasture.scale.x, 0.0).r : 0.0;
+        world.y -= 1.65*fade + 0.75*eaten;
     }
     gl_Position = hud ? vec4(position.xy, 0.0, 1.0) : camera.mvp * vec4(world, 1.0);
     paint = color.rgb;

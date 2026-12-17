@@ -614,7 +614,9 @@ const Scene = struct {
         @import("viewer/lamps.zig").collect(&camera, self.world, indoors);
         const range = [_]f32{ 0.70, 1, 1.24, 1.55 };
         camera.fog_end = camera.fog_start + (camera.fog_end - camera.fog_start) * range[settings.view_range];
+        const graze = try self.renderer.pasture.refresh(self.world);
         if (self.models) |models| {
+            if (graze) models.browse(self.world);
             const time = &self.world.time;
             try models.begin(camera, self.orbit.target, self.orbit.distance, (@as(f64, @floatFromInt(time.tick)) + time.alpha()) / 15);
         }
@@ -708,6 +710,7 @@ const Scene = struct {
                 self.world.submit(.{ .bulldoze = .{ .x = action.x, .z = action.z, .width = action.width, .depth = action.depth } }) catch |err| return self.refuse(err);
             } else if (sel.brush.extra == .grass) {
                 self.world.submit(.{ .grass = .{ .x = action.x, .z = action.z, .width = action.width, .depth = action.depth } }) catch |err| return self.refuse(err);
+                self.renderer.pasture.invalidate();
             } else if (command) |line| {
                 self.world.submit(.{ .line = line }) catch |err| return self.refuse(err);
             } else self.world.submit(.{ .edit = &.{action} }) catch |err| return self.refuse(err);

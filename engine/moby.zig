@@ -169,6 +169,7 @@ fn last(s: *Sim) !void {
     if (m.goal.distance(m) >= 25) return;
     if (build.wreck(s, m.goal.lot)) {
         m.wrecked_hq = true;
+        story.journal(s, .hq, 0);
     } else |err| switch (err) {
         error.HatcheryBusy, error.BuildingInUse, error.HeadquartersRequired => {},
         else => return err,

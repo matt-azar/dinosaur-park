@@ -80,6 +80,7 @@ pub const Library = struct {
     cache: std.StringHashMapUnmanaged(?*Asset) = .empty,
     textures: std.StringHashMapUnmanaged(*draw.Texture) = .empty,
     fixed: std.ArrayList(Fixed) = .empty,
+    snag: ?*draw.Group = null,
     sliding: std.ArrayList(Leaf) = .empty,
     cabins: std.AutoHashMapUnmanaged(u32, @import("occupants.zig").Cabin) = .empty,
     crowd: std.AutoHashMapUnmanaged(u32, Person) = .empty,
@@ -328,6 +329,21 @@ pub const Library = struct {
         return false;
     }
 
+    /// The next color and shadow passes will share the same leaf cover.
+    /// Update only instance fields on the pasture clock, leaving uploaded
+    /// geometry and every other placement intact.
+    pub fn browse(self: *Library, sim: *const Simulation) void {
+        const pop = if (sim.population) |*p| p else return;
+        const m = &park.world.get().map;
+        for (self.fixed.items) |*obj| {
+            const tree = obj.foliage orelse continue;
+            const c = m.cellOf(tree.base[0], tree.base[2]);
+            if (!m.inBounds(c.x, c.z)) continue;
+            const state = @import("../wild_plants.zig").damage(&pop.herd, @intCast(m.index(c.x, c.z)));
+            obj.instance.look = .{ state[0], state[1], 1 / tree.height, 0 };
+        }
+    }
+
     pub fn begin(self: *Library, cam: gpu.Camera, focus: Vec, distance: f32, seconds: f64) !void {
         const quality = cam.details[1];
         const direction = cam.sunlight[0..3].*;
@@ -339,21 +355,32 @@ pub const Library = struct {
         self.batch.reset(@floatCast(seconds));
         if (focus[1] < -60) return;
         for (self.fixed.items) |*obj| {
-            if (!self.view.sees(obj.sphere)) {
+            const visible = self.view.sees(obj.sphere);
+            if (!visible) {
                 // A crown just behind the camera can still shade the path
                 // ahead. Bound the reach toward the ground by the sun angle.
                 if (!self.batch.light.covers(obj.sphere)) continue;
                 const r = obj.sphere.radius;
                 const half = @min(48, (r + 2) / @max(0.12, direction[1]));
                 const center = geo.sub(obj.sphere.center, geo.mul(direction, half));
-                if (self.view.sees(.{ .center = center, .radius = r + half }))
-                    try obj.group(&self.view).offscreen.append(self.a, obj.instance);
+                if (!self.view.sees(.{ .center = center, .radius = r + half })) continue;
+            } else if (quality < 1 and self.view.coverage(obj.sphere) < 0.002) continue;
+            var instance = obj.instance;
+            const group = if (obj.foliage != null and instance.look[1] == 1) blk: {
+                if (self.snag == null) self.snag = try @import("wild_cover.zig").snag(&self.batch);
+                const size = geo.sub(obj.asset.extent.max, obj.asset.extent.min);
+                for (size, 0..) |scale, axis| {
+                    for (0..3) |k| instance.world[axis * 4 + k] *= scale;
+                }
+                instance.look = @splat(0);
+                break :blk self.snag.?;
+            } else obj.group(&self.view);
+            if (!visible) {
+                try group.offscreen.append(self.a, instance);
                 continue;
             }
-            var instance = obj.instance;
             if (obj.foliage) |fo| instance.look[3] = fo.fade(cam.eye, focus, distance);
-            if (quality < 1 and self.view.coverage(obj.sphere) < 0.002) continue;
-            try self.batch.place(obj.group(&self.view), instance, obj.sphere, false);
+            try self.batch.place(group, instance, obj.sphere, false);
         }
         self.actor_start = self.batch.triangles;
     }

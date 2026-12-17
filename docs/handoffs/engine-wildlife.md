@@ -11,7 +11,7 @@ Status: implemented for milestone 2
 
 * Reserve stocking matches Wildlife.stock_island's 15 groups of dinosaurs and four groups of goats and pigs. `stockIsland` takes optional goat/pig counts per herd and a list of mission cells to avoid. `fillIsland` can fill to a requested head count up to the ceiling.
 * A one-second census forms bands, checks social and habitat comfort, and decides breeding from food, health, age, available area, kin, pack leadership and prey availability. Families keep both parents' permanent numbers across growth and row reuse. Opened exhibits send due clutches to the hatchery. Livestock have their own litters, limited by pressure on pasture.
-* Herbivores use feeders according to coverage and share the land with goats and pigs. Pasture and leaves regrow on the season clock. Browsing stress can kill a tree and a returning sapling needs grass. The owner's forageable fruit is a separate resource. Tree condition is currently ecological only.
+* Herbivores use feeders according to coverage and share the land with goats and pigs. Pasture and leaves regrow on the season clock. Browsing stress can kill a tree and a returning sapling needs grass. The owner's forageable fruit is a separate resource. The model viewer shows the wear and regrowth in the terrain, grass, trees and their shadows.
 * Animal control shares the physical animal rows and ordinary movement. Controls include taking and releasing control, steering, drinking from fresh water, feeding and species-specific contact actions. Stock use their permanent numbers, dinosaurs use handles.
 * Roving wild livestock can supply exhibits through ranger dispatch. A rescued dinosaur travels with its carrier and the home exhibit must be repaired before it can return.
 
@@ -59,6 +59,14 @@ Fishing uses the animated jaw as a prop socket. The brief catch, surface rings a
 
 The private viewer caught a wild Quetzalcoatlus at tick 6,193 and rendered it three ticks later (`catch3.png`). The helicopter render (`sling1.png`) staged an airborne dispatch in memory over a paid park. These captures are alongside the inspector checks. The rig and procedural resident tests also passed.
 
+### Grazing and recovery
+
+The viewer follows `scripts/world/graze_marks.gd`. Once per game second, `viewer/wild_cover.zig` reads the shared pasture clock and computes one byte of missing grass per patch. The grass brush also invalidates the reading while paused. An R8 texture supplies the terrain and grass blades, with uploads only when the bytes change. Thin grass turns straw-colored before the dirt shows through. Paths, roads, tracks, stone and sand retain their own materials.
+
+On the same interval, `models.browse` reads the trees using `wild_plants.damage`. The color and shadow passes discard the same clumps from the lower crown first. Stressed leaves yellow. The imported leaf sheets omit much of the trunk behind the foliage, so a dead tree uses a shared bare trunk and branches fitted to its original dimensions. The material pass needs the model pack. These visual changes never republish the terrain.
+
+The daylight comparison under `~/.cache/dinopark-agents/shots/item-92/` uses a private fixture at seed 987, size 128, tick 3,600, camera `126,8.5,104,23,3.05,0.51`. It compares full vegetation (`browse3-leafy.png`), manually depleted plant records around cell (66, 52) (`browse3-eaten.png`) and the same scene after the normal grass brush at (51, 34), 31 by 42 cells (`browse3-reseed.png`). Replanting restored grass while leaving tree damage and shadows intact. The park paid $320 and reloaded with $249,680. All three saves passed the checkpoint check and all three views used 36 draws.
+
 ### Original art conversion
 
 `engine/data/wildlife.dpz` contains the neutral meshes and textures. Only the converted pack is needed for the viewer. It is loaded on first use through the same code as the interior pack. The SHA-256 of the checked file is `d4db1c0010b7928bdb8b5d7128d5e03b47c8521dc1ef01f8fc7d818257d4a3b4`.
@@ -71,7 +79,7 @@ To repeat the one-time conversion, make a fresh staging directory with a `wildli
 
 ## Limits
 
-The simulation keeps plant reserves and crop pressure separately from tree rendering. Individual bare branches are still a rendering task. See [the reserve handoff](engine-reserve.md) for population history and long-run balance.
+The primitive renderer used without model assets shows grass changes but only fixed tree silhouettes. See [the reserve handoff](engine-reserve.md) for population history and long-run balance.
 
 ## Played animals
 

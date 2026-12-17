@@ -83,7 +83,8 @@ fn entries(b: *Body, s: *const Sim) !void {
         var buf: [256]u8 = undefined;
         const heading = try print(&buf, "Day {d}, {d:0>2}:{d:0>2}.  {s}", .{ 1 + e.tick / day, minutes / 60, minutes % 60, e.title() });
         try b.paragraph(0, b.w, heading, 10, 22, teal);
-        try b.paragraph(0, b.w, e.text(), 11, 22, ink);
+        var note: [512]u8 = undefined;
+        try b.paragraph(0, b.w, try st.caption(i, &note), 11, 22, ink);
         b.y += 10;
     }
 }
@@ -172,6 +173,7 @@ fn lineGoal(s: *const Sim, buf: []u8) !Text {
     const st = &s.story;
     const pact = @import("../plot_line.zig");
     if (st.flags.final) return "The peace was broken. Another line cannot end The Chase.";
+    if (st.flags.final) return "Moby has crossed the broken line. Starbuck says there will be no second chance.";
     if (st.flags.line_down) return "Have the mechanics mend the damage. The peace still holds.";
     if (st.flags.breach) {
         if (pact.status(s).fed()) return "The line has been restored. Let time run to confirm the peace.";
@@ -195,13 +197,13 @@ fn questText(s: *const Sim, q: tale.Quest, unit: prefs.Distance, buf: []u8) !Tex
         .read => if (done) "Ansel read the tooth." else "Show the tooth to Ansel at a Fossil Lab.",
         .seen => if (done) "Silas and Horatio have told you what they saw." else try print(buf, "Hear all that Silas at a Ranger Station and Horatio at a Drinks Stand have to tell ({d} of 2).", .{@as(u8, @intFromBool(mem.heardLine("silas", "z"))) + @intFromBool(mem.heardLine("horatio", "z"))}),
         .starbuck => if (done) "Starbuck named him Moby. Building farther out provokes him." else if (mem.job("starbuck") == null) "Build another Ranger Station for Starbuck." else "Ask Starbuck what is out there.",
-        .nights => if (done) "Rupert has kept a record." else try print(buf, "Keep the park running and see what the nights bring ({d} of 3).", .{st.incidents}),
+        .nights => if (done) try print(buf, "It has come {d} nights.", .{st.incidents}) else try print(buf, "Keep the park running and see what the nights bring ({d} of 3).", .{st.incidents}),
         .log => if (done) "Rupert has every night in his log." else "Ask Rupert at a Resort Hotel about these nights.",
         .counsel => if (done) "Starbuck offered peace or The Chase." else if (mem.job("starbuck") == null) "Build another Ranger Station for Starbuck." else "Take the log to Starbuck at his Ranger Station.",
         .choice => if (!done) "Make peace or choose The Chase below." else if (st.quests.has(.line)) "You chose the line." else "You chose The Chase.",
         .line => try lineGoal(s, buf),
         .rachel => if (!done) "Her boy is lost. Use the helicopter for the search or continue The Chase." else if (st.flags.gave_up) "You called off the search." else if (st.stage == 6) "Starbuck flies the search each day. Keep the line." else "The helicopter is searching. Finish the line before Moby returns.",
-        .chase => if (done) if (st.stage == 6) "You turned back after the first day." else if (st.flags.escaped) "Moby walked away unbeaten." else "The Chase is over." else if (st.stage == 7) "Moby is keeping to the wilds." else if (st.moby.active()) "Fly close to Moby and keep pace with him." else "He comes at dawn. Have a helicopter ready on a Helipad.",
+        .chase => if (done) if (st.stage == 6) "You turned back after the first day." else if (st.flags.escaped) "Moby walked away unbeaten." else if (st.moby.wrecked_hq) "Moby tore down the headquarters and ran for the wilds." else "The Chase is over." else if (st.stage == 7 or (st.stage == 3 and st.flags.turned)) "Moby is keeping to the wilds, wounded." else if (st.moby.active()) try print(buf, "Day {d}. Fly close to Moby and keep pace with him.", .{st.chase_day}) else "He comes at dawn. Have a helicopter ready on a Helipad.",
     };
 }
 fn at(s: *const Sim, lot: u32) ?[2]f64 {
@@ -250,11 +252,51 @@ fn marks(b: *Body, s: *const Sim, q: tale.Quest) !void {
     }
     if (x > 0) b.y += 35;
 }
+fn flightAdvice(b: *Body, s: *const Sim) !void {
+    if (s.owner.mode == .fly or (s.story.stage == 4 and s.story.chase_day == 3 and s.story.moby.mode != .rage)) return;
+    const data = s.catalog.?.data();
+    const pad = data.buildingById("helipad") orelse return;
+    var exists = false;
+    var broken = false;
+    for (s.buildings.rows.items) |e| {
+        if (e.definition(data).kind != .helipad) continue;
+        if (!e.broken and e.ready <= s.time.tick) return;
+        exists = true;
+        if (e.broken) broken = true;
+    }
+    var buf: [256]u8 = undefined;
+    var cost: [28]u8 = undefined;
+    const price = hud.dollars(&cost, pad.cost, 90);
+    const project = if (s.research) |*research| research.required(data, pad.id) else null;
+    const message = if (exists)
+        if (broken) @as(Text, "Repair the Helipad before flying The Chase.") else "Your Helipad is under construction. You will need a helicopter for The Chase."
+    else if (project) |i|
+        try print(&buf, "The Chase needs a helicopter. Develop {s} in Engineering, then build a Helipad for {s}.", .{ data.tech[i].name, price })
+    else
+        try print(&buf, "Build a Helipad for {s} before The Chase. You will need its helicopter to follow Moby.", .{price});
+    try b.paragraph(0, b.w, message, 10, 22, alert);
+    if (project != null and !exists) {
+        if (b.visible(b.y, 30)) try b.c.?.button(b.x, b.y, 146, 30, "Engineering", .engineering, false);
+        b.y += 35;
+    }
+    b.y += 4;
+}
+
 fn questRows(b: *Body, c: Canvas, s: *const Sim) !void {
     const st = &s.story;
     if (st.quests.len == 0) {
         try b.text("No story goals yet. Walk into a building to talk with the people who work there.", dim);
         return;
+    }
+    if (st.flags.shut and (st.stage == 5 or st.stage == 6)) {
+        const data = s.catalog.?.data();
+        const issue: Text = if (s.buildings.count(data, .entrance, s.time.tick) == 0)
+            "The gate stays closed until there is a working entrance."
+        else if (s.buildings.count(data, .hq, s.time.tick) == 0)
+            "Rebuild Park Headquarters. The gate will reopen once the office and an exhibit are ready."
+        else
+            "Mend the fences and put a dinosaur on exhibit. The gate will reopen automatically.";
+        try b.text(issue, alert);
     }
     for (st.quests.items()) |q| {
         const done = st.quests.done(q);
@@ -266,6 +308,7 @@ fn questRows(b: *Body, c: Canvas, s: *const Sim) !void {
         if (!done) try marks(b, s, q);
         b.y += 7;
     }
+    if (st.stage == 3 or st.stage == 7 or st.stage == 4) try flightAdvice(b, s);
     if (st.stage == 3 or st.stage == 7) {
         const turn = st.stage == 7;
         const armed = c.ui.story_ui.until > s.time.tick;
@@ -367,7 +410,7 @@ pub fn encounter(c: Canvas, s: *const Sim) !void {
     }, prefs.length(&units, dist, c.ui.settings.dist_unit), direction(dx, dz) });
     const prompt: Text = switch (m.mode) {
         .rage => if (m.pursuit) "Keep pace with Moby until he turns away." else if (s.owner.mode != .fly) "Take a helicopter from a Helipad to follow him." else if (!ready) try print(&buf, "Approach within {s} to start pursuit.", .{prefs.length(&units, 50, c.ui.settings.dist_unit)}) else "Ready to follow Moby.",
-        .leaving => if (m.day == 1) "He is leaving. Open Goals to decide what to do." else if (m.day == 2) "He will return for the last time at dawn." else "He is heading back into the wilds.",
+        .leaving => if (m.day == 1 and !st.flags.final and !st.flags.rachel) "Once he has left, open Objectives to decide what to do." else if (m.day == 1) "He will return at dawn." else if (m.day == 2) "He will return for the last time at dawn." else "He is heading back into the wilds.",
         .final => "Moby has turned toward Park Headquarters.",
         .dying => "The Chase is over.",
         else => return,

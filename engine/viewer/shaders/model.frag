@@ -1,6 +1,7 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
 #include "people.frag.glsl"
+#include "browse.glsl"
 #define SHADOW_TEXTURE 3
 #define SHADOW_UNIFORM 1
 #include "sun.glsl"
@@ -60,6 +61,7 @@ void main() {
         if (threshold < look.w) discard;
     }
     vec3 base = dye.rgb;
+    if (kind == 3u) browseTree(base, mask, look.xyz);
     if (kind == 2u) base = paintPerson(base, mask, detail.rga, look);
     base *= paint.rgb * material.base.rgb;
     vec3 n = normalize(worldNormal);

@@ -160,5 +160,15 @@ vec3 paintedGround(vec3 base, vec2 p, float material, vec3 cover, float distance
     float luminance = dot(base, vec3(0.3,0.5,0.2));
     vec3 straw = luminance * vec3(1.45,1.12,0.58);
     base = mix(base, straw, climate.z * grass * (0.55+0.4*broad));
+    // GrazeMarks. Thin grass first, then break through to trampled
+    // soil. Keep the same lighting, strokes, coastline and exposed rock.
+    if (worn > 0.02 && grass > 0.0) {
+        float ragged = meadow * 0.6 + 0.4 * cloudNoise(field * 0.43);
+        float bare = smoothstep(0.42, 0.78, worn + (ragged - 0.5) * 0.8);
+        vec3 dirt = luminance * vec3(1.22, 0.92, 0.64) * (0.91 + wash * 0.13);
+        vec3 thin = mix(base, mix(straw, dirt, 0.12), smoothstep(0.05, 0.55, worn) * 0.7);
+        base = mix(base, mix(thin, dirt, bare), grass);
+        tint *= 1.0 - grass * bare * 0.68;
+    }
     return base * (1.0+tint);
 }

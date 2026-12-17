@@ -40,6 +40,14 @@ fn now(b: *const Batch, cell: i32) Plant {
     return row;
 }
 
+/// GrazeMarks uses lost foliage and vigor to draw a thinning tree.
+pub fn damage(b: *const Batch, cell: i32) [2]f32 {
+    if (b.ecology.plants.items.len == 0) return .{ 0, 0 };
+    const row = now(b, cell);
+    if (row.dead) return .{ 1, 1 };
+    return .{ @floatCast(1 - row.leaves), @floatCast(row.strain * 0.85) };
+}
+
 fn update(b: *Batch, row: Plant) !void {
     const at = index(b, row.cell);
     const rows = &b.ecology.plants;

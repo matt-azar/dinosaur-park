@@ -15,6 +15,7 @@ layout(set = 2, binding = 0) uniform sampler2D hudAtlas;
 #endif
 #include "lamps.glsl"
 layout(location = 10) in vec3 surfaceNormal;
+layout(location = 11) in float worn;
 
 layout(location = 0) in vec3 paint;
 layout(location = 1) in vec3 to_eye;

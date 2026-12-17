@@ -10,7 +10,7 @@
 
 ## Checks and limitations
 
-A 256-cell island created at seed 1002 ran for 226,800 ticks. Saves made on days 1, 5, 10, 15 and 21 all verified. All twelve dinosaur species and both livestock species survived. The first 21-day observation ended with 869 herbivores, 88 carnivores, 39 livestock and 220 eggs. Thescelosaurus grew unusually quickly and thirst deaths rose late in that run. This is a balance and movement issue worth following up. A separate full-capacity day and night is recorded in the wildlife handoff.
+A 256-cell island created at seed 1002 ran for 226,800 ticks. Saves made on days 1, 5, 10, 15 and 21 all verified. All twelve dinosaur species and both livestock species survived. The first 21-day observation ended with 869 herbivores, 88 carnivores, 39 livestock and 220 eggs. Thescelosaurus grew unusually quickly. A route scheduling correction eliminated the observed hunger and thirst losses in a replay of the next day, while the same 55 animals died of old age. See [the wildlife handoff](engine-wildlife.md#measured). Long-term species balance still deserves observation. A separate full-capacity day and night is recorded in the wildlife handoff.
 
 Both tabs were captured in the shipping game and the standalone viewer at 932 by 1005. The comparison sheet is in `~/.cache/dinopark-agents/shots/item-83/contact.png`. The viewer capture used a private build with the HUD shown in screenshot mode. Its upper clock predates the reserve clock hook. The focused wildlife checks passed with the game and ledger code included.
 
