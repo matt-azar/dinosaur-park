@@ -367,8 +367,12 @@ test "rangers wait for a gate, cure before sterilizing, and resume the procedure
     for (0..30) |_| try s.step();
     try t.expect(!@import("dispatch_ranger.zig").reserved(s, h));
     try s.submit(.{ .edit = &.{.{ .tool = .gate, .x = 79, .z = 43, .axis = .z, .length = 2 }} });
-    for (0..30) |_| try s.step();
-    try t.expect(@import("dispatch_ranger.zig").reserved(s, h));
+    // Dispatch polls once a second and a crew must wait for a clear
+    // garage apron. Keep the gate assertion independent of passing traffic.
+    const ranger = @import("dispatch_ranger.zig");
+    const deadline = s.time.tick + 4 * @import("clock.zig").HZ;
+    while (s.time.tick < deadline and !ranger.reserved(s, h)) try s.step();
+    try t.expect(ranger.reserved(s, h));
     try t.expectError(error.AlreadyDispatched, ops.request(s, .{ .task = .spay, .subject = h }));
     while (s.time.tick < 2400 and s.gates.active.items.len == 0) try s.step();
     try t.expect(s.gates.active.items.len != 0);

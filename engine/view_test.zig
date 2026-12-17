@@ -7,6 +7,9 @@ test {
     _ = @import("viewer/mesh.zig");
     _ = @import("viewer/minimap.zig");
     _ = @import("viewer/preferences.zig");
+    _ = @import("viewer/designs.zig");
+    _ = @import("viewer/designs_form.zig");
+    _ = @import("viewer/scenario.zig");
     _ = @import("viewer/png.zig");
     _ = @import("viewer/glb.zig");
     _ = @import("viewer/bounds.zig");

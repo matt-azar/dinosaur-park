@@ -493,6 +493,13 @@ test "brush selection clamps boundaries, rotates fences and wraps both ways" {
     try t.expectEqual(127, path.z);
     try t.expectEqual(.path, path.tool);
     editor.cycle(true);
+    try t.expectEqual(brushes.len - 1, editor.index);
+    editor.cycle(false);
+    try t.expectEqual(0, editor.index);
+    // Fence removal is followed by the pond, grass and bulldozer tools.
+    for (brushes, 0..) |brush, i| {
+        if (brush.tool == .remove_fence) editor.index = i;
+    }
     editor.rotate();
     const fence = editor.selection(&map, target).action();
     try t.expectEqual(.remove_fence, fence.tool);
@@ -504,11 +511,16 @@ test "brush selection clamps boundaries, rotates fences and wraps both ways" {
     editor.cycle(false);
     try t.expectEqual(.x, editor.selection(&map, target).action().axis);
     try t.expect(editor.feedback == .ready);
+    editor.index = 0;
     for (brushes) |brush| {
-        const action = editor.selection(&map, .{ 129, 0, 15 }).action();
+        const selected = editor.selection(&map, .{ 129, 0, 15 });
+        try t.expectEqual(64, selected.x);
+        try t.expectEqual(7, selected.z);
+        const action = selected.action();
         try t.expectEqual(brush.tool, action.tool);
-        try t.expectEqual(64, action.x);
-        try t.expectEqual(7, action.z);
+        // Four-cell roads start one tile before the cursor on each axis.
+        try t.expectEqual(if (brush.tool == .road) @as(u16, 63) else 64, action.x);
+        try t.expectEqual(if (brush.tool == .road) @as(u16, 6) else 7, action.z);
         editor.cycle(false);
     }
     try t.expectEqual(0, editor.index);
