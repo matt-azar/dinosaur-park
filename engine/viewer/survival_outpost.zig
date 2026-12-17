@@ -155,8 +155,8 @@ pub fn feedback(ui: *@import("hud.zig").Ui, s: *const Sim) void {
         ui.message(print(&buf, "Found the truck's {s} ({d} of 3).", .{ e.detail, e.value }) catch "Truck part found.");
         return;
     };
-    if (eq(u8, e.detail, "bandages_and_fiber")) {
-        ui.message(print(&buf, "Collected {d} supplies for your pack.", .{e.value}) catch "Supplies collected.");
+    if (eq(u8, e.detail, "rounds")) {
+        ui.message(print(&buf, "Picked up {d} rifle rounds.", .{e.value}) catch "Supplies collected.");
     } else if (eq(u8, e.detail, "truck_ready")) {
         ui.message("The engine turns over. You can drive the truck now.");
     } else if (eq(u8, e.detail, "search_the_garage")) {

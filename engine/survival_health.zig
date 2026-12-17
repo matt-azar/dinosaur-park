@@ -148,6 +148,7 @@ pub fn revive(s: *Sim, event: *Event) !void {
     if (s.progress.mode == .mission) return error.MissionOver;
     const l = &s.survival.life;
     const home = camp.homePosition(s);
+    s.survival.gear.finish(false);
     const old = l.*;
     l.* = .{ .pack = old.pack, .rolls = old.rolls, .home = if (home != null) old.home else 0 };
     l.pack.bandage = @max(2, l.pack.bandage);

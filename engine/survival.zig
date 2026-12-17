@@ -13,6 +13,7 @@ const outpost = @import("survival_outpost.zig");
 const health = @import("survival_health.zig");
 const forage = @import("forage.zig");
 const hunting = @import("hunting_owner.zig");
+pub const gear = @import("survival_gear.zig");
 pub const Pack = stock.Pack;
 pub const Item = stock.Item;
 pub const Transfer = stock.Transfer;
@@ -34,6 +35,11 @@ pub const Action = union(enum) {
     light,
     respawn,
     notes,
+    make_spear,
+    thrust,
+    throw_spear,
+    fire: bool,
+    reload,
 
     pub fn validate(action: Action) !void {
         switch (action) {
@@ -94,6 +100,7 @@ pub const Records = struct {
 
 pub const State = struct {
     life: Life = .{},
+    gear: @import("survival_gear.zig").State = .{},
     records: Records = .{},
     outpost: outpost.State = .{},
     drop: ?stock.Drop = null,
@@ -108,7 +115,7 @@ pub const State = struct {
         st.* = .{};
     }
     pub fn empty(st: *const State) bool {
-        return st.outpost.count == 0 and st.sites.items.len == 0 and st.lockers.items.len == 0 and st.work.items.len == 0 and st.drop == null and
+        return std.meta.eql(st.gear, gear.State{}) and st.outpost.count == 0 and st.sites.items.len == 0 and st.lockers.items.len == 0 and st.work.items.len == 0 and st.drop == null and
             std.meta.eql(st.life, Life{}) and std.meta.eql(st.records, Records{});
     }
     pub fn write(st: *const State, out: *std.Io.Writer) !void {
@@ -124,6 +131,10 @@ pub const State = struct {
         if (st.outpost.count != 0) {
             try out.writeAll("POST");
             try codec.put(out, st.outpost);
+        }
+        if (!std.meta.eql(st.gear, gear.State{})) {
+            try out.writeAll("GEAR");
+            try codec.put(out, st.gear);
         }
     }
     pub fn restore(bytes: []const u8) !State {
@@ -151,6 +162,10 @@ pub const State = struct {
             st.outpost = try codec.take(outpost.State, &in);
             if (st.outpost.count == 0) return error.InvalidOutpost;
         }
+        if (in.bufferedLen() >= 4 and std.mem.eql(u8, try in.peek(4), "GEAR")) {
+            in.toss(4);
+            st.gear = try codec.take(gear.State, &in);
+        }
         if (in.bufferedLen() != 0) return error.InvalidCampLength;
         return st;
     }
@@ -166,6 +181,7 @@ pub fn validate(s: *const Sim) !void {
     if (l.elapsed > s.time.tick or l.last_bite > s.time.tick or l.hunted > s.time.tick or r.died > s.time.tick or
         r.longest > s.time.tick or r.last_life > r.longest or (r.last_cause == .none) != (r.deaths == 0) or
         (l.asleep and (!s.owner.active() or s.owner.dead))) return error.InvalidLifeRecord;
+    try st.gear.validate(s);
     try camp.validate(s);
 }
 
@@ -199,7 +215,11 @@ pub fn apply(s: *Sim, action: Action, id: u64, out: *events.Event) !void {
     switch (action) {
         .use => try forage.use(s, out),
         .sip, .eat, .eat_raw, .bandage, .make_bandage, .rest, .wake, .light => try health.action(s, action, out),
-        .harvest => try camp.harvest(s, out),
+        .harvest => {
+            try camp.harvest(s, out);
+            s.survival.gear.axe = gear.swing_ticks;
+        },
+        .make_spear, .thrust, .throw_spear, .fire, .reload => try gear.use(s, action, out),
         .build => |kind| try camp.build(s, kind, out),
         .stash, .take => |transfer| try camp.transfer(s, action == .stash, transfer, out),
         .respawn => try health.revive(s, out),
@@ -212,6 +232,7 @@ pub fn prepare(s: *Sim) void {
 }
 pub fn advance(s: *Sim) !void {
     if (s.isReserve()) {
+        gear.advance(s);
         camp.tick(s);
         outpost.tick(s);
     }
@@ -229,6 +250,8 @@ pub fn inspect(s: *const Sim, out: *std.Io.Writer) !void {
     try out.print("SURVIVAL active={} dead={} health={d:.4} hunger={d:.4} thirst={d:.4} energy={d:.4} asleep={} torch={} lived={d:.2} hunter={d}\n", .{ p.active(), p.dead, p.health, p.hunger, p.thirst, p.energy, l.asleep, l.torch, secs(l.elapsed), l.hunter });
     try out.print("AILMENTS bleed={d:.4} sprain={d:.2} bound={} sick={d:.2} wet={d:.4} cold={d:.4}\n", .{ l.bleed, l.sprain, l.bound, l.sick, l.wet, l.cold });
     try printBag(out, "PACK", &l.pack);
+    const g = &st.gear;
+    try out.print("GEAR loaded={d} spare={d} reload={d} cycle={d} spear={s} x={d:.2} z={d:.2} shots={d} hits={d} game={d} stock={d} previous={d} best={d}\n", .{ g.loaded, g.spare, g.reload, g.cycle, @tagName(g.spear), g.shaft.x, g.shaft.z, g.current.shots, g.current.hits, g.current.quarry, g.current.stock, g.previous.total(), @max(g.current.total(), g.best) });
     try out.print("CAMP water={d} home={d} sites={d} lockers={d} work={d} drop={} timber={d} fires={d} built={d}\n", .{ l.water, l.home, st.sites.items.len, st.lockers.items.len, st.work.items.len, st.drop != null, r.timber, r.fires, r.builds });
     if (st.drop) |d| {
         try out.print("DROP x={d:.2} z={d:.2} ", .{ d.x, d.z });

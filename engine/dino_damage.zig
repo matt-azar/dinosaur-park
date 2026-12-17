@@ -19,6 +19,13 @@ fn health(b: *const Batch, i: usize) f64 {
     return @max(1, hp * (0.4 + 0.6 * b.kernel.dinoRow(i).growth) * build * build);
 }
 
+/// Player equipment reports a fraction of an animal's health.
+pub fn wound(b: *Batch, i: usize, fraction: f64) bool {
+    if (hurt(b, i, fraction * health(b, i), null)) return true;
+    @import("animal_tracks.zig").wound(b, i);
+    return false;
+}
+
 pub fn hurt(b: *Batch, i: usize, damage: f64, by: ?usize) bool {
     const d = b.kernel.dinoRow(i);
     if (d.has(sp.DEAD | sp.CARRIED)) return false;

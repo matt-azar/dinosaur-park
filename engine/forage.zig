@@ -106,6 +106,7 @@ fn carcass(s: *const Sim) ?Source {
 pub const Target = union(enum) {
     none,
     pack,
+    spear,
     cook: usize,
     fuel: usize,
     collect: usize,
@@ -119,6 +120,7 @@ pub const Target = union(enum) {
         return switch (t) {
             .none => "",
             .outpost => |item| item.prompt(),
+            .spear => "F   Take your spear",
             .pack => "F   Pick up your pack",
             .cook => "F   Cook meat",
             .fuel => "F   Put wood on the fire",
@@ -137,6 +139,7 @@ pub fn target(s: *const Sim) Target {
     const st = &s.survival;
     const l = &st.life;
     const bag = &l.pack;
+    if (st.gear.nearby(p.x, p.z)) return .spear;
     // A partially recovered pack beside a fire or doorway can still
     // contain more wood or meat than will fit. Keep the other use live.
     const near_drop = if (st.drop) |d| park.animals.hyp(d.x - p.x, d.z - p.z) <= 2.5 else false;
@@ -171,6 +174,7 @@ pub fn use(s: *Sim, event: *Event) !void {
     event.detail = @tagName(t);
     switch (t) {
         .none => return error.NothingNearby,
+        .spear => st.gear.collect(),
         .outpost => |item| try station.use(s, item, event),
         .sea => return error.FindFreshWater,
         .drink => {

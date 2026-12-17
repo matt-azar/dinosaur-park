@@ -1102,12 +1102,16 @@ test "survival reserve searches, saves a radio call, retries a missed pickup and
             if (site.crate != null) {
                 // Pickups that no longer fit cannot block the radio.
                 const carried = s.survival.life.pack;
+                s.survival.gear.spare = 40;
                 s.survival.life.pack = .{ .fiber = @import("camp_supplies.zig").fiber_max, .bandage = std.math.maxInt(u16), .wood = @import("camp_supplies.zig").wood_max };
                 s.survival.drop = .{ .x = where.x, .z = where.z, .bag = .{ .wood = 1 } };
                 try t.expect(@import("forage.zig").target(&s).outpost.act == .search);
                 s.survival.life.pack = carried;
                 s.survival.drop = null;
+                s.survival.gear.spare = 39;
                 try s.submit(.{ .survival = .use });
+                try t.expectEqual(40, s.survival.gear.spare);
+                try t.expect(station.target(&s).?.act == .search);
             }
             try s.submit(.{ .survival = .use });
             try t.expect(station.target(&s) == null);
@@ -1128,6 +1132,21 @@ test "survival reserve searches, saves a radio call, retries a missed pickup and
     defer s.deinit();
     const st = &s.survival.outpost;
     const read = st.written;
+    const original = s.owner;
+    for (st.list(), 0..) |site, i| {
+        if (site.crate == null) continue;
+        const left = s.survival.gear.left[i];
+        try t.expect(left >= 3 and left <= 8 and !site.opened);
+        const lot = s.buildings.get(site.lot).?;
+        const where = station.point(@intCast(entry.front(128, lot.definition(s.catalog.?.data()), lot.site)));
+        try owner.place(&s, where.x, where.z, 0);
+        s.survival.gear.spare = 0;
+        try s.submit(.{ .survival = .use });
+        try t.expectEqual(left, s.survival.gear.spare);
+        try t.expect(st.list()[i].opened);
+        try owner.place(&s, original.x, original.z, original.yaw);
+        break;
+    }
     try s.submit(.{ .survival = .notes });
     try t.expect(st.card == null);
     try s.submit(.{ .survival = .notes });
@@ -1273,4 +1292,53 @@ test "survival night pack circles a lit camp and leaves tracks that expire" {
     s.time.tick += tracks.lifetime + 5;
     try tracks.advance(&s);
     try t.expectEqual(0, st.len);
+}
+
+test "reserve equipment keeps one spear, a partial reload and a landed pickup through saves" {
+    const start = try testIsland();
+    defer t.allocator.free(start);
+    const flying = blk: {
+        defer park.world.shutdown();
+        var s = try testOpen(start);
+        defer s.deinit();
+        const where = park.world.get().map.cellCenter(64, 7);
+        try s.submit(.{ .owner = .{ .place = .{ .x = where.x, .z = where.z } } });
+        const l = &s.survival.life;
+        try t.expectError(error.MoreWoodRequired, s.submit(.{ .survival = .make_spear }));
+        l.pack.wood = 2;
+        l.pack.fiber = 1;
+        try s.submit(.{ .survival = .make_spear });
+        try t.expect(l.pack.wood == 0 and l.pack.fiber == 0);
+        try s.submit(.{ .survival = .{ .fire = false } });
+        try t.expectError(error.GearBusy, s.submit(.{ .survival = .{ .fire = false } }));
+        for (0..18) |_| try s.step();
+        try s.submit(.{ .survival = .reload });
+        s.owner.pitch = -0.5;
+        try s.submit(.{ .survival = .throw_spear });
+        try t.expectError(error.SpearAlreadyMade, s.submit(.{ .survival = .make_spear }));
+        try s.step();
+        try t.expect(s.survival.gear.spear == .flying);
+        break :blk try s.checkpoint(t.allocator);
+    };
+    defer t.allocator.free(flying);
+    defer park.world.shutdown();
+    var s = try testOpen(flying);
+    defer s.deinit();
+    const g = &s.survival.gear;
+    try t.expect(g.spear == .flying and g.loaded == 4 and g.reload == 44);
+    for (0..44) |_| try s.step();
+    try t.expect(g.spear == .down and g.loaded == 5 and g.spare == 9);
+    try @import("owner.zig").place(&s, g.shaft.x, g.shaft.z, 0);
+    try s.submit(.{ .survival = .use });
+    try t.expect(g.spear == .carried);
+    try tryMore(&s);
+    const b = &s.population.?.herd;
+    const a = b.kernel.stockRow(0);
+    const where = park.world.get().map.cellCenter(64, 8);
+    try @import("owner.zig").place(&s, where.x, where.z, std.math.atan2(a.x - where.x, a.z - where.z));
+    s.owner.pitch = std.math.atan2(a.y + 0.5 - s.owner.y - s.owner.eye(), park.animals.hyp(a.x - s.owner.x, a.z - s.owner.z));
+    try s.submit(.{ .survival = .{ .fire = true } });
+    try t.expect(g.current.shots == 2 and g.current.hits == 1 and g.current.stock == 1);
+    try t.expect(b.stock.extra[0].meat_kg > 0);
+    try g.validate(&s);
 }

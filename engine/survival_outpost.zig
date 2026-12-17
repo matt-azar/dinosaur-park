@@ -254,8 +254,7 @@ pub fn target(s: *const Sim) ?Interaction {
         const lot = s.buildings.get(site.lot) orelse continue;
         if (site.crate) |cell| {
             // A full pack must not hide the search of the ruin behind it.
-            const bag = &s.survival.life.pack;
-            if (!site.opened and distance(s, cell) < 2.2 and (bag.room(.bandage) != 0 or bag.room(.fiber) != 0))
+            if (!site.opened and distance(s, cell) < 2.2 and s.survival.gear.spare < @import("survival_gear.zig").capacity)
                 return .{ .act = .crate, .index = @intCast(i) };
         }
         if (site.searched or gap(s, lot) > 2.2) continue;
@@ -275,19 +274,10 @@ pub fn use(s: *Sim, t: Interaction, event: *Event) !void {
     switch (t.act) {
         .spot, .fix, .inspect, .drive => try pool.use(s, t, event),
         .crate => {
-            // Dry supplies survive the years in the old station's boxes.
-            // Half goes to hand wraps, the rest to cordage, up to pack capacity.
-            const p = &s.survival.life.pack;
-            var rng = park.rng.at(s.input.seed, site.lot, st.rescues, 0x6372617465);
-            const total: u16 = @intCast(4 + rng.below(6));
-            const bandages = @min(total / 2, p.room(.bandage));
-            const fiber = @min(total - bandages, p.room(.fiber));
-            if (bandages + fiber == 0) return error.PackFull;
-            p.bandage += bandages;
-            p.fiber += fiber;
-            site.opened = true;
-            event.value = bandages + fiber;
-            event.detail = "bandages_and_fiber";
+            const gear = &s.survival.gear;
+            event.value = try gear.crate(s, t.index);
+            site.opened = gear.left[t.index] == 0;
+            event.detail = "rounds";
         },
         .search => {
             site.searched = true;
@@ -322,6 +312,7 @@ pub fn use(s: *Sim, t: Interaction, event: *Event) !void {
                 row.opened = false;
             }
             pool.reset(s);
+            s.survival.gear.finish(true);
             s.survival.records.longest = @max(elapsed, s.survival.records.longest);
             s.survival.records.last_life = elapsed;
             life.* = .{ .home = life.home, .rolls = life.rolls };
