@@ -168,21 +168,24 @@ export function renderer(canvas, files, shaders) {
     gl.useProgram(programs.post)
     gl.drawArrays(gl.TRIANGLES, 0, 3)
   }
-  // Two vertex formats are shared by all draw calls. The offsets match
-  // viewer/types.zig and viewer/model_data.zig, including four u16 joints.
-  function vertexArray(model) {
+  // Keep these shader locations in sync with the compile-time checks in gpu.zig.
+  const terrainFormat = { stride: 40, attributes: [[3, 0], [3, 12], [4, 24]] }
+  const modelFormat = {
+    stride: 80,
+    attributes: [[3, 0], [3, 12], [2, 24], [2, 32], [4, 40], [4, 56, gl.UNSIGNED_SHORT], [4, 64]],
+  }
+  function vertexArray({ stride, attributes }) {
     const vao = gl.createVertexArray(), vertices = gl.createBuffer()
     gl.bindVertexArray(vao)
     gl.bindBuffer(gl.ARRAY_BUFFER, vertices)
-    const format = model ? [[3, 0], [3, 12], [2, 24], [2, 32], [4, 40], [4, 56], [4, 64]] : [[3, 0], [3, 12], [4, 24]]
-    format.forEach(([n, off], i) => {
+    attributes.forEach(([n, off, integerType], i) => {
       gl.enableVertexAttribArray(i)
-      if (i === 5) gl.vertexAttribIPointer(i, n, gl.UNSIGNED_SHORT, 80, off)
-      else gl.vertexAttribPointer(i, n, gl.FLOAT, false, model ? 80 : 40, off)
+      if (integerType) gl.vertexAttribIPointer(i, n, integerType, stride, off)
+      else gl.vertexAttribPointer(i, n, gl.FLOAT, false, stride, off)
     })
     return { vao, vertices }
   }
-  const land = vertexArray(false), overlay = vertexArray(false)
+  const land = vertexArray(terrainFormat), overlay = vertexArray(terrainFormat)
   const meshes = [null], textures = [null]
   const placements = { value: makeTexture(4, gl.NEAREST), height: 0 }
   const bones = { value: makeTexture(5, gl.NEAREST), height: 0 }
@@ -230,7 +233,7 @@ export function renderer(canvas, files, shaders) {
     },
     terrain(p, count) {
       gl.bindBuffer(gl.ARRAY_BUFFER, land.vertices)
-      gl.bufferData(gl.ARRAY_BUFFER, files.array(p, count * 40), gl.STATIC_DRAW)
+      gl.bufferData(gl.ARRAY_BUFFER, files.array(p, count * terrainFormat.stride), gl.STATIC_DRAW)
       return !gl.isContextLost()
     },
     createTexture(w, h, p) {
@@ -240,8 +243,8 @@ export function renderer(canvas, files, shaders) {
       return textures.push(tex) - 1
     },
     createMesh(p, count, ip, n) {
-      const mesh = vertexArray(true)
-      gl.bufferData(gl.ARRAY_BUFFER, files.array(p, count * 80), gl.STATIC_DRAW)
+      const mesh = vertexArray(modelFormat)
+      gl.bufferData(gl.ARRAY_BUFFER, files.array(p, count * modelFormat.stride), gl.STATIC_DRAW)
       mesh.indices = gl.createBuffer()
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.indices)
       gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, files.array(ip, n * 4), gl.STATIC_DRAW)
@@ -315,7 +318,7 @@ export function renderer(canvas, files, shaders) {
     endFrame(p, count, hud) {
       gl.bindVertexArray(overlay.vao)
       gl.bindBuffer(gl.ARRAY_BUFFER, overlay.vertices)
-      gl.bufferData(gl.ARRAY_BUFFER, files.array(p, count * 40), gl.STREAM_DRAW)
+      gl.bufferData(gl.ARRAY_BUFFER, files.array(p, count * terrainFormat.stride), gl.STREAM_DRAW)
       gl.depthMask(true)
       gl.enable(gl.BLEND)
       blend(gl.ONE)

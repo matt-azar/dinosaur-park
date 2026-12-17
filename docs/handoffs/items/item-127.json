@@ -19,5 +19,10 @@
     "src/game/economy/marketing.zig",
     "src/ui/hud/overlay_shapes.zig"
   ],
-  "risk": "saves"
+  "risk": "saves",
+  "next": "Verify integrated map geometry, WebGL, full tests, restart and independent review",
+  "checkpoint": {
+    "revision": "4929c1ff02af76e94105c8cf8e30a64601dd804c",
+    "checks": "49 focused tests passed. Matched all 16,384 optional checkpoint combinations against bd136fe0 and reproduced the original checksum."
+  }
 }

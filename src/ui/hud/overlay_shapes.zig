@@ -14,6 +14,23 @@ pub fn both(n: f32) Point {
     return @splat(n);
 }
 
+fn unitCircle(comptime count: usize) [count]Point {
+    var points: [count]Point = undefined;
+    for (&points, 0..) |*pt, i| {
+        const angle = std.math.tau * f(i) / f(count);
+        pt.* = .{ @cos(angle), @sin(angle) };
+    }
+    return points;
+}
+
+const small_circle = unitCircle(12);
+const medium_circle = unitCircle(20);
+const large_circle = unitCircle(40);
+
+fn circleDirections(radius: f32) []const Point {
+    return if (radius < 8) &small_circle else if (radius < 32) &medium_circle else &large_circle;
+}
+
 pub const Sheet = struct {
     c: Canvas,
     lo: Point,
@@ -105,14 +122,12 @@ pub const Sheet = struct {
 
     pub fn circle(self: Sheet, center: Point, r: f32, fill_alpha: f32, width: f32, rgb: u32, stroke_alpha: f32) !void {
         if (!self.visible(center, r + width)) return;
-        var points: [40]Point = undefined;
-        const count: usize = if (r < 8) 12 else if (r < 32) 20 else 40;
-        for (points[0..count], 0..) |*pt, i| {
-            const angle = std.math.tau * f(i) / f(count);
-            pt.* = center + Point{ @cos(angle), @sin(angle) } * both(r);
-        }
-        if (fill_alpha > 0) try self.polygon(points[0..count], rgb, fill_alpha);
-        if (width > 0) for (0..count) |i| try self.stroke(points[i], points[(i + 1) % count], width, rgb, stroke_alpha);
+        const directions = circleDirections(r);
+        var buffer: [large_circle.len]Point = undefined;
+        const points = buffer[0..directions.len];
+        for (points, directions) |*pt, direction| pt.* = center + direction * both(r);
+        if (fill_alpha > 0) try self.polygon(points, rgb, fill_alpha);
+        if (width > 0) for (points, 0..) |pt, i| try self.stroke(pt, points[(i + 1) % points.len], width, rgb, stroke_alpha);
     }
 
     pub fn camera(self: Sheet, orbit: Orbit) !void {
@@ -134,3 +149,15 @@ pub const Sheet = struct {
         try self.circle(at_eye, 2.75, 1, 0, white, 0);
     }
 };
+
+test "map circles keep their segment thresholds and winding" {
+    for ([_]f32{ 7.99, 8, 31.99, 32 }, [_]usize{ 12, 20, 20, 40 }) |radius, count| {
+        const directions = circleDirections(radius);
+        try std.testing.expectEqual(count, directions.len);
+        for (directions, 0..) |dir, i| {
+            const angle = std.math.tau * f(i) / f(count);
+            try std.testing.expectApproxEqAbs(@cos(angle), dir[0], 0.000001);
+            try std.testing.expectApproxEqAbs(@sin(angle), dir[1], 0.000001);
+        }
+    }
+}
