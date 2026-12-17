@@ -3,6 +3,8 @@
 #include "browse.glsl"
 // Same vertex stage as the color pass, including all skinning and joint
 // controls. A tree casts the shape of its leaves, not their entire card.
+layout(location = 0) in vec3 toEye;
+layout(location = 13) in vec4 field;
 layout(location = 2) in vec2 uv;
 layout(location = 4) in vec3 mask;
 layout(location = 5) flat in vec4 look;
@@ -16,5 +18,12 @@ void main() {
     if (material.cutoff <= 0.0 && kind != 3u) return;
     vec4 dye = texture(albedoTex, uv);
     if (dye.a * material.base.a < material.cutoff) discard;
-    if (kind == 3u) browseTree(dye.rgb, mask, look.xyz);
+    if (kind == 3u) {
+        bool green = dye.g > max(dye.r,dye.b)+0.01;
+        browseTree(dye.rgb, mask, look.xyz);
+        // The light pass shares the camera position. Only evaluate the
+        // cutouts where leaf gaps can still be seen from that position.
+        float d2 = dot(toEye,toEye);
+        if (green && field.w > 0.5 && d2 < 870.0) crownPaint(mask,d2);
+    }
 }

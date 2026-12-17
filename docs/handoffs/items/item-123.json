@@ -35,5 +35,10 @@
     "tools/models.sh",
     "tools/view.sh"
   ],
-  "risk": "simulation"
+  "risk": "simulation",
+  "next": "Verify revised packages, compare GPU samples, record independent review and close this pass with open route evidence.",
+  "checkpoint": {
+    "revision": "5061f2c3a587eee9b413567b471a0648264c22a3",
+    "checks": "115 shipping checks after fixture recovery, 606 portable Zig tests, 34 SDL audio checks, close and distant tree fixtures, 1568x1024 alert and brush repeat, 31 seat views and clean sources. Linux, web and season verification running."
+  }
 }
