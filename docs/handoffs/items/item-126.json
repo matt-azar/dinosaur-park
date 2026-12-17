@@ -24,5 +24,10 @@
     "src/ui/hud/mission_hud.zig",
     "src/ui/hud/park_hud.zig"
   ],
-  "risk": "graphics"
+  "risk": "graphics",
+  "next": "Check packaged Linux swim cycles and HUD, optimized tests and independent review.",
+  "checkpoint": {
+    "revision": "05c486dd3f665ba822b880308adcab11784915d5",
+    "checks": "627 Debug tests, 13 model checks, five matching coast cameras, 40 rating layouts, mission and reserve reload and browser restore passed."
+  }
 }
