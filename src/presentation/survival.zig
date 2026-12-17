@@ -279,7 +279,7 @@ pub fn use(ui: *hud.Ui, s: *const Sim, right: bool) ?play.Action {
     return switch (q.held) {
         .rifle => .{ .fire = q.aiming and q.fx.raised > 0.85 },
         .darts => .{ .dart = q.aiming and q.fx.raised > 0.85 },
-        .timber => if (right) null else .harvest,
+        .timber => if (right or s.survival.gear.axe > 0) null else .harvest,
         .spear => if (right) .throw_spear else .thrust,
         .build => if (right) .{ .build = q.build } else null,
     };
@@ -488,8 +488,8 @@ pub fn tools(c: Canvas, s: *const Sim) !void {
             const hot = c.area(x, top, 78, 54, .{ .survival = .{ .equip = tool } });
             const slots = [_]@import("../ui/bindings.zig").Id{ .slot_1, .slot_2, .slot_3, .slot_4 };
             const caption: Text = switch (tool) {
-                .rifle => if (g.reload > 0) "Reloading" else if (g.cycle > 0) "Bolt" else try print(&buf, "{d} / {d}", .{ g.loaded, play.gear.full }),
-                .timber => "Chop",
+                .rifle => try rounds(&buf, g),
+                .timber => "Swing",
                 .spear => "Thrust",
                 .darts => if (g.dart_cycle > 0) "Loading" else try print(&buf, "{d} left", .{s.scenario.attempts}),
                 .build => unreachable,
@@ -537,7 +537,7 @@ pub fn tools(c: Canvas, s: *const Sim) !void {
                 .waiting => try print(&buf, "Protect {s} until the rangers arrive", .{s.scenario.strayName()}),
             },
             .spear => "Click to thrust    Right-click to throw",
-            .timber => if (camp.workLeft(s)) |n| try print(&buf, "Click to gather timber    {d} more", .{n}) else "Face a tree, fence or camp building",
+            .timber => if (camp.workLeft(s)) |n| try print(&buf, "Click to gather timber    {d} more", .{n}) else "Click to strike an animal or chop wood",
             .build => blk: {
                 const name = control.build.name();
                 const site = camp.preview(s, control.build) orelse break :blk try print(&buf, "{s}    Find dry ground", .{name});
@@ -609,16 +609,38 @@ pub fn draw(c: Canvas, s: *Sim) !void {
     } else {
         try tools(c, s);
         try station.draw(c, s);
-        const q = &c.ui.survival;
-        if (q.fx.raised < 0.85 and s.survival.outpost.card == null) {
-            const armed = (q.held == .rifle or q.held == .darts) and (s.owner.mode == .foot or play.gear.lookout(s)) and !s.owner.swimming;
-            if (armed) {
-                // Project the unaimed angular spread from survival_gear.sight.
-                const spread: f32 = if (s.owner.speed > 0.1) 0.125 else 0.05;
-                const half_fov: f32 = if (s.owner.first) 35 else 29;
-                const gap = @max(6, @tan(spread) / @tan(half_fov * std.math.pi / 180) * c.height * 0.5);
-                try @import("walk.zig").crosshair(c, gap);
-            } else if (s.owner.first) try @import("walk.zig").crosshair(c, 0);
-        }
+        try reticle(c, s);
     }
+}
+
+/// Both reserve modes draw the same projected hip spread. The iron
+/// sights replace it at the same point the firing model switches aim.
+pub fn reticle(c: Canvas, s: *const Sim) !void {
+    const q = &c.ui.survival;
+    if (q.fx.raised <= 0.85 and s.survival.outpost.card == null) {
+        const armed = (q.held == .rifle or q.held == .darts) and (s.owner.mode == .foot or play.gear.lookout(s)) and !s.owner.swimming;
+        if (armed) {
+            // Project the unaimed angular spread from survival_gear.sight.
+            const spread: f32 = if (s.owner.speed > 0.1) 0.125 else 0.05;
+            const half_fov: f32 = if (s.owner.first) 35 else 29;
+            const gap = @max(6, @tan(spread) / @tan(half_fov * std.math.pi / 180) * c.height * 0.5);
+            try @import("walk.zig").crosshair(c, gap);
+        } else if (s.owner.first) try @import("walk.zig").crosshair(c, 0);
+    }
+}
+
+fn rounds(buf: []u8, g: *const play.gear.State) !Text {
+    if (g.reload > 0) return "Reloading";
+    if (g.cycle > 0) return "Bolt";
+    return print(buf, "{d} of {d}", .{ g.loaded, g.spare });
+}
+
+test "rifle slot shows the magazine and the actual reserve" {
+    var buf: [24]u8 = undefined;
+    var g = play.gear.State{ .loaded = 3, .spare = 17 };
+    try std.testing.expectEqualStrings("3 of 17", try rounds(&buf, &g));
+    g.spare = 0;
+    try std.testing.expectEqualStrings("3 of 0", try rounds(&buf, &g));
+    g.cycle = 1;
+    try std.testing.expectEqualStrings("Bolt", try rounds(&buf, &g));
 }

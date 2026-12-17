@@ -37,9 +37,10 @@ pub fn take(s: *Sim, h: Handle) !void {
     const d = &a.duty;
     const e = s.population.?.registry.get(h).?;
     if (d.post.role == .bus) try bus.close(s, d);
-    const yaw = d.motor.yaw;
+    const yaw = @import("../player/owner_ride.zig").yaw(s, h, e);
     a.stop();
     d.motor.yaw = yaw;
+    d.motor.oriented = true;
     e.visible = true;
     walk.halt(e);
     if (d.post.role == .tour and d.seats != 0) d.phase = .touring;

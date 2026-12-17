@@ -201,7 +201,9 @@ fn prompts(c: Canvas, s: *const Simulation) !void {
         try c.centered(x + 4, y + 32, width - 8, controls, 11, sage);
     } else {
         try ui.tools(c, s);
+        try ui.reticle(c, s);
         try @import("../../presentation/animal_tracks.zig").hint(c, s, c.height - 202);
+        return;
     }
     const cx = c.width / 2;
     const cy = c.height / 2;

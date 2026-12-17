@@ -69,41 +69,103 @@ pub const Pick = struct {
     zone: ?Zone = null,
 };
 
-fn nearest(s: *Sim, line: Line, max: f64, spread: f64) Pick {
+const Probe = struct {
+    line: Line,
+    limit: f64,
+
+    fn near(probe: Probe, origin: Vec, radius: f64) bool {
+        const relative = origin - probe.line.origin;
+        const mid = std.math.clamp(dot(probe.line.dir, relative), 0, probe.limit);
+        const offset = relative - times(probe.line.dir, mid);
+        return dot(offset, offset) <= radius * radius;
+    }
+};
+
+// One sample of the posed skin per candidate, even when sweeping a blade.
+// All parts of a swing compete for one nearest contact.
+fn nearest(s: *Sim, probes: []const Probe, spread: f64) Pick {
     const b = &s.population.?.herd;
-    var pick: Pick = .{ .distance = max };
+    var pick: Pick = .{ .distance = std.math.inf(f64) };
     for (b.kernel.d_live, 0..) |v, i| {
         if (v == 0) continue;
         const d = b.kernel.dinoRow(i);
-        if (d.has(sp.DEAD | sp.CARRIED | sp.GONE)) continue;
+        if (d.has(sp.DEAD | sp.CARRIED | sp.GONE) or d.walk <= 0) continue;
         const origin = Vec{ d.x, d.y, d.z };
         const size = @max(d.girth, 0.12);
-        const reach = @max(@max(d.head_front, d.tail_back), size * 3);
-        const relative = origin - line.origin;
-        const mid = std.math.clamp(dot(line.dir, relative), 0, pick.distance);
-        const offset = relative - times(line.dir, mid);
-        if (dot(offset, offset) > 4 * reach * reach) continue;
-        if (d.walk <= 0) continue;
-        // The coarse test rejects only distant rows. Resolve contact with
-        // the actual posed mesh, so the space under a neck or wing is air.
+        const radius = 2 * @max(@max(d.head_front, d.tail_back), size * 3);
+        for (probes) |probe| {
+            if (probe.near(origin, radius)) break;
+        } else continue;
         const model = @import("../../presentation/wild_pose.zig").sample(s, i) catch |err| {
             std.log.warn("Cannot sample dinosaur {d} for contact ({s})", .{ i, @errorName(err) });
             continue;
         };
-        model.mesh.cast(model.world, line, i, &pick);
+        for (probes) |probe| {
+            var hit: Pick = .{ .distance = @min(probe.limit, pick.distance) };
+            model.mesh.cast(model.world, probe.line, i, &hit);
+            if (hit.zone != null) pick = hit;
+        }
     }
-    return line.livestock(s, pick.distance, spread) orelse pick;
+    for (probes) |probe| {
+        if (probe.line.livestock(s, @min(probe.limit, pick.distance), spread)) |stock| pick = stock;
+    }
+    if (pick.zone == null) pick.distance = probes[0].limit;
+    return pick;
 }
 
 pub fn trace(s: *Sim, line: Line, reach: f64) Pick {
-    return nearest(s, line, line.ground(reach), 0.05);
+    return nearest(s, &.{.{ .line = line, .limit = line.ground(reach) }}, 0.05);
 }
 
 pub fn strike(s: *Sim, line: Line, reach: f64, tool: Tool, e: *Event) ?f64 {
-    const p = nearest(s, line, reach, 0.12);
+    const p = nearest(s, &.{.{ .line = line, .limit = reach }}, 0.12);
     if (p.zone == null) return null;
     apply(s, p, tool, .{ s.owner.x, s.owner.y, s.owner.z }, e);
     return p.distance;
+}
+
+// Stop the blade at a closed fence, building, or the ground. In particular,
+// chopping a pen should never kill a goat behind the section being removed.
+fn bladeReach(s: *const Sim, line: Line) f64 {
+    const m = &park.world.get().map;
+    var from = m.cellOf(line.origin[0], line.origin[2]);
+    var t: f64 = 0;
+    while (t < 2.4) : (t += 0.05) {
+        const at = line.at(t);
+        const c = m.cellOf(at[0], at[2]);
+        if (!m.inBounds(c.x, c.z) or m.isBuilt(c.x, c.z) or at[1] <= floor(at)) return t;
+        if (!c.eql(from) and m.fenced(from.x, from.z, c.x, c.z)) {
+            if ((c.x != from.x and c.z != from.z) or !m.gateBetween(from.x, from.z, c.x, c.z) or
+                s.gates.amount(@intCast(@max(c.x, from.x)), @intCast(@max(c.z, from.z)), c.x != from.x) < 0.92) return t;
+        }
+        from = c;
+    }
+    return 2.4;
+}
+
+/// The axe sweeps from eye level past the shoulder and down. Keep the
+/// reticle ray, then follow the head of the axe through a narrow arc so a
+/// close pig, low dinosaur or leg in front of the player can take the blow.
+pub fn swing(s: *Sim, e: *Event) !bool {
+    const p = &s.owner;
+    const eye = Line.from(p, 0, 0);
+    var sweep: [10]Probe = undefined;
+    sweep[0] = .{ .line = eye, .limit = bladeReach(s, eye) };
+    var count: usize = 1;
+    for ([_]f64{ 0, -0.38, -0.76 }) |drop| {
+        if (p.pitch + drop < -std.math.pi / 2.0) break;
+        for ([_]f64{ 0, -0.12, 0.12 }) |side| {
+            var line = Line.from(p, side, drop);
+            line.origin[1] -= @min(0.27, p.eye() * 0.22);
+            sweep[count] = .{ .line = line, .limit = bladeReach(s, line) };
+            count += 1;
+        }
+    }
+    const hit = nearest(s, sweep[0..count], 0.12);
+    if (hit.zone == null) return false;
+    if (s.survival.gear.axe != 0 or s.survival.gear.jab != 0) return error.GearBusy;
+    apply(s, hit, .axe, .{ p.x, p.y, p.z }, e);
+    return true;
 }
 
 // Survival.note_kill measures the two positions at the time of the kill,

@@ -415,7 +415,7 @@ pub fn steer(s: *Simulation, i: Input) !void {
     if (i.jump and p.mode == .foot and p.stance == .stand and !p.swimming and p.jump == 0) p.falling = 4.2;
 }
 
-pub fn advance(s: *Simulation) !void {
+pub fn advance(s: *Simulation, drive_rate: u8) !void {
     const p = &s.owner;
     if (!p.active()) return;
     if (p.dead) {
@@ -442,7 +442,7 @@ pub fn advance(s: *Simulation) !void {
         return;
     }
     if (p.vehicle != null) {
-        rides.advance(s);
+        rides.advance(s, drive_rate);
         p.input.ticks -|= 1;
         return;
     }

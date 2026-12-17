@@ -976,6 +976,83 @@ test "survival camp keeps material costs, completed work, perishable food and th
     try surv.validate(&s);
 }
 
+test "survival axe strikes the posed dinosaur once, reacts and saves its wound and recovery" {
+    const start = try testIsland();
+    defer t.allocator.free(start);
+    const surv = @import("../survival/survival.zig");
+    const bytes = blk: {
+        defer park.world.shutdown();
+        var s = try testOpen(start);
+        defer s.deinit();
+        const m = &park.world.get().map;
+        const at = m.cellCenter(64, 7);
+        const h = try hatch.founder(&s.population.?, s.catalog.?.data(), .{ .species = "allosaurus", .x = 64, .z = 8 }, true);
+        try s.submit(.{ .owner = .{ .place = .{ .x = at.x, .z = at.z } } });
+        const b = &s.population.?.herd;
+        const d = b.kernel.dinoRow(h.index);
+        d.heading = std.math.pi * 0.5;
+        const hp = d.health;
+        var e: events.Event = .{ .tick = 0, .kind = undefined };
+        try surv.apply(&s, .harvest, 1, &e);
+        try t.expectEqualStrings("game_hit", e.detail);
+        try t.expect(e.subject.?.eql(h));
+        try t.expect(d.health < hp and d.health > 0);
+        try t.expect(b.plans[h.index].impact.flinch > 0);
+        try t.expectEqual(surv.gear.axe_ticks, s.survival.gear.axe);
+        const wounded = d.health;
+        try t.expectError(error.GearBusy, s.submit(.{ .survival = .harvest }));
+        try t.expectEqual(wounded, d.health);
+        try t.expectEqual(0, s.survival.gear.current.shots);
+        break :blk try s.checkpoint(t.allocator);
+    };
+    defer t.allocator.free(bytes);
+    defer park.world.shutdown();
+    var s = try testOpen(bytes);
+    defer s.deinit();
+    try t.expect(s.population.?.herd.kernel.dinoRow(0).health < 1);
+    try t.expectEqual(surv.gear.axe_ticks, s.survival.gear.axe);
+}
+
+test "survival axe swings through empty air and reaches low livestock without spending rifle rounds" {
+    const start = try testIsland();
+    defer t.allocator.free(start);
+    defer park.world.shutdown();
+    var s = try testOpen(start);
+    defer s.deinit();
+    const surv = @import("../survival/survival.zig");
+    const m = &park.world.get().map;
+    const at = m.cellCenter(64, 8);
+    try tryMore(&s);
+    try s.submit(.{ .owner = .{ .place = .{ .x = at.x, .z = at.z } } });
+    const b = &s.population.?.herd;
+    const goat = b.kernel.stockRow(0);
+    const g = &s.survival.gear;
+    var e: events.Event = .{ .tick = 0, .kind = undefined };
+    try surv.apply(&s, .harvest, 1, &e);
+    try t.expectEqualStrings("axe_miss", e.detail);
+    try t.expectEqual(surv.gear.axe_ticks, g.axe);
+    try t.expect(!goat.has(an.SF.SF_DEAD));
+    for (0..surv.gear.axe_ticks) |_| surv.gear.advance(&s);
+    s.owner.yaw = std.math.atan2(goat.x - s.owner.x, goat.z - s.owner.z);
+    s.owner.pitch = 0;
+    const rounds = g.loaded;
+    // The blade must stop at the fence. Once removed, the same swing
+    // contacts the goat below the line of sight.
+    const edge = @as(i64, 8) * m.n + 64;
+    _ = m.setEdge(0, edge, park.map.FENCE_BASIC);
+    try t.expect(!try @import("wild_target.zig").swing(&s, &e));
+    try t.expect(!goat.has(an.SF.SF_DEAD));
+    _ = m.setEdge(0, edge, park.map.FENCE_NONE);
+    try surv.apply(&s, .harvest, 2, &e);
+    try t.expectEqualStrings("game_down", e.detail);
+    try t.expect(goat.has(an.SF.SF_DEAD));
+    try t.expectEqual(1, g.current.stock);
+    try t.expectEqual(rounds, g.loaded);
+    try t.expectEqual(0, g.current.shots);
+    try s.submit(.{ .survival = .use });
+    try t.expect(s.survival.life.pack.raw > 0);
+}
+
 test "survival nearby carnivores notice an exposed owner and leave a treatable wound" {
     const start = try testIsland();
     defer t.allocator.free(start);

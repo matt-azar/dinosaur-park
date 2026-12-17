@@ -8,25 +8,26 @@ const Entity = entities.Entity;
 const Role = entities.Role;
 const motion = @import("../vehicles/vehicle_motion.zig");
 const Input = @import("owner.zig").Input;
-const dt = @import("../../integration/clock.zig").TICK;
+pub const substeps = 4;
+pub const dt = @import("../../integration/clock.zig").TICK / substeps;
 pub const spool = 3 * @import("../../integration/clock.zig").HZ;
 const pi = std.math.pi;
 
 fn toward(value: f64, target: f64, amount: f64) f64 {
     return value + std.math.clamp(target - value, -amount, amount);
 }
-const Car = struct {
+pub const Car = struct {
     top: f64 = 21,
     wheelbase: f64 = 2.55,
     accel: f64 = 5,
     brake: f64 = 10,
     lock: f64 = 0.8,
     rough: f64 = 0.6,
-    fn of(role: Role) Car {
+    pub fn of(role: Role) Car {
         return switch (role) {
             .bus => .{ .wheelbase = 5, .top = 16.5, .accel = 3.2, .brake = 7, .lock = 0.85 },
             .tour => .{ .wheelbase = 3.3, .top = 13.5, .accel = 2.6, .lock = 0.9, .rough = 1 },
-            .old_truck => .{ .top = 11, .wheelbase = 2.75 },
+            .old_truck => .{ .top = 11, .rough = 1 },
             .maintenance => .{ .wheelbase = 3, .accel = 4, .brake = 8.5 },
             .medic, .security => .{ .wheelbase = 1.9, .top = 18, .accel = 6, .brake = 14, .rough = 0.65 },
             else => .{},
@@ -34,14 +35,17 @@ const Car = struct {
     }
 };
 // Look along the actual direction of travel, including when backing out.
-fn speedLimit(s: *const Sim, e: *const Entity, speed: f64, b: f64) f64 {
+// Someone at a door beside the cabin must not pin a vehicle in place.
+fn speedLimit(s: *const Sim, e: *const Entity, speed: f64, brake: f64) f64 {
+    if (@abs(speed) < 0.01) return 0;
     const reg = &s.population.?.registry;
+    const m = &park.world.get().map;
     const yaw = s.owner.driver_yaw;
-    const side = std.math.sign(speed);
-    const sn = @sin(yaw);
-    const cs = @cos(yaw);
-    const reach = motion.body(e.role).front;
-    const stop = reach + 1.2 + @abs(speed) * 0.6;
+    const sign = std.math.sign(speed);
+    const sn = @sin(yaw) * sign;
+    const cs = @cos(yaw) * sign;
+    const nose = motion.bodyLength(e.role) * 0.5;
+    const reach = nose + 1.2 + @abs(speed) * 0.6;
     var gap: f64 = std.math.inf(f64);
     for ([_]entities.Kind{ .guest, .staff, .vehicle }) |kind| {
         for (0..reg.slots(kind)) |i| {
@@ -51,37 +55,67 @@ fn speedLimit(s: *const Sim, e: *const Entity, speed: f64, b: f64) f64 {
             if (!other.visible or other.vehicle != null or @abs(other.y - e.y) > 2.2) continue;
             const dx = other.x - e.x;
             const dz = other.z - e.z;
-            const along = (dx * sn + dz * cs) * side;
-            if (along <= 0 or along > stop + 4 or @abs(dx * cs - dz * sn) > e.half_width + @max(0.28, other.half_width)) continue;
-            gap = @min(gap, along - reach - @max(0.4, other.half_width));
+            const along = dx * sn + dz * cs;
+            const side = @abs(dx * cs - dz * sn);
+            if (kind != .vehicle) {
+                if (along < nose - 0.5 or along > reach or side > e.half_width + 0.4) continue;
+                const c = m.cellOf(other.x, other.z);
+                if (m.isOver(c.x, c.z)) continue;
+                gap = @min(gap, along - nose - 0.7);
+            } else {
+                if (along <= 0 or along > reach + 5 or side > e.half_width + 5) continue;
+                const angle = @import("owner_ride.zig").yaw(s, h, other) - yaw;
+                const cs2 = @abs(@cos(angle));
+                const sn2 = @abs(@sin(angle));
+                const half = 0.5 * motion.bodyLength(other.role);
+                if (side > e.half_width + cs2 * other.half_width + sn2 * half + 0.1) continue;
+                gap = @min(gap, along - nose - cs2 * half - sn2 * other.half_width - 0.35);
+            }
         }
     }
-    return side * @min(@abs(speed), @sqrt(5 * b * @max(0, gap)));
+    const safe = @sqrt(5 * brake * @max(0, gap));
+    return sign * @min(@abs(speed), safe);
 }
-fn clear(s: *Sim, e: *const Entity, x: f64, z: f64, angle: f64) bool {
+
+const garage = @import("../vehicles/vehicle_garage.zig");
+
+// The crew parks nose-in. Only the assigned door is open, until the
+// front bumper has cleared it. The apron never exempts adjoining lots.
+fn inBay(s: *const Sim, e: *const Entity) ?garage.Bay {
+    if (e.role != .ranger and e.role != .maintenance) return null;
+    const lot = s.buildings.get(s.owner.lot) orelse return null;
+    const actor = s.ops.find(s.owner.vehicle.?) orelse return null;
+    const m = &park.world.get().map;
+    const bay = garage.geometry(m, lot.definition(s.catalog.?.data()), lot.site, actor.duty.post.slot) orelse return null;
+    const sn = @sin(bay.heading);
+    const cs = @cos(bay.heading);
+    const dx = e.x - bay.door.x;
+    const dz = e.z - bay.door.z;
+    const along = dx * sn + dz * cs;
+    if (along < -motion.body(e.role).front - 0.45 or along > 3.2 or @abs(dx * cs - dz * sn) > 0.32 or
+        @abs(park.map.wrapPi(s.owner.driver_yaw - bay.heading)) > 0.12) return null;
+    return bay;
+}
+
+pub fn backingOut(s: *const Sim, e: *const Entity) bool {
+    return inBay(s, e) != null;
+}
+
+fn clear(s: *Sim, e: *const Entity, x: f64, z: f64, angle: f64, bay: ?garage.Bay) f64 {
     const m = &park.world.get().map;
     const c = m.cellOf(x, z);
-    if (!m.inBounds(c.x, c.z) or (m.isWater(c.x, c.z) and !m.isBridge(c.x, c.z) and !m.isRoad(c.x, c.z))) return false;
+    if (!m.inBounds(c.x, c.z)) return 0;
     if (e.role == .old_truck) return @import("../survival/survival_truck.zig").drive(s, e, x, z, angle);
-    const home = s.buildings.get(s.owner.lot);
-    const footprint = motion.body(e.role);
-    var flags: u64 = if (e.role == .bus) park.map.BODY_ALL else park.map.BODY_GATES;
-    // Garage bays are part of the building footprint. Allow the driver's
-    // own apron and probes through that door, never through an adjoining lot.
-    var garage = false;
-    if (home) |lot| {
-        const b = lot.definition(s.catalog.?.data());
-        if (b.garage != null) {
-            const place = @import("../vehicles/vehicle_garage.zig");
-            const before = m.cellOf(e.x, e.z);
-            garage = place.driveway(m, b, lot.site, @intCast(m.index(c.x, c.z))) or place.driveway(m, b, lot.site, @intCast(m.index(before.x, before.z)));
-            if (garage and m.isBuilt(c.x, c.z) and !place.driveway(m, b, lot.site, @intCast(m.index(c.x, c.z)))) return false;
-        }
+    var flags: u64 = park.map.BODY_WALLS | (if (e.role == .bus) park.map.BODY_ALL else park.map.BODY_OPEN);
+    if (bay) |b| {
+        if ((x - b.spot.x) * @sin(b.heading) + (z - b.spot.z) * @cos(b.heading) > 1e-5) return 0;
+        flags = b.mode;
     }
-    if (!garage) flags |= park.map.BODY_WALLS;
-    if (m.bodySweep(e.x, e.z, s.owner.driver_yaw, x, z, angle, &.{footprint}, flags) < 1) return false;
-    return garage or !m.isBuilt(c.x, c.z) or m.isRoad(c.x, c.z) or m.isVisitorCell(c.x, c.z);
+    if (!m.isDrivable(c.x, c.z) and !(bay != null and bay.?.footprint.contains(c.x, c.z)) and
+        !c.eql(m.cellOf(e.x, e.z))) return 0;
+    return m.bodySweep(e.x, e.z, s.owner.driver_yaw, x, z, angle, &.{motion.fullBody(e.role)}, flags);
 }
+
 pub fn drive(s: *Sim, e: *Entity, i: Input) void {
     const m = &park.world.get().map;
     const p = &s.owner;
@@ -89,33 +123,32 @@ pub fn drive(s: *Sim, e: *Entity, i: Input) void {
     const c = m.cellOf(e.x, e.z);
     const fast = car.top * if (m.isRoad(c.x, c.z)) @as(f64, 1) else car.rough;
     const v = p.velocity;
-    var wanted = if (i.forward > 0) toward(v, i.forward * fast, (if (v < 0) car.brake else car.accel) * dt) else if (i.forward < 0) toward(v, i.forward * fast * 0.4, (if (v > 0) car.brake else car.accel * 0.6) * dt) else toward(v, 0, 2.5 * dt);
+    const braking = i.forward * v < 0;
+    const target = i.forward * fast * if (i.forward < 0) @as(f64, 0.4) else 1;
+    const power = if (braking) car.brake else if (i.forward < 0) car.accel * 0.6 else if (i.forward > 0) car.accel else 2.5;
+    var wanted = toward(v, if (braking) 0 else target, power * dt);
     if (v > fast) wanted = @min(wanted, @max(fast, v - car.brake * dt));
     wanted = speedLimit(s, e, wanted, car.brake);
+    const bay = inBay(s, e);
     const steer = -i.side * car.lock / (1 + @abs(wanted) * 0.1);
-    p.steering = toward(p.steering, steer, 2.2 * dt);
-    const heading = park.map.wrapPi(p.driver_yaw + wanted * @tan(p.steering) * dt / car.wheelbase);
+    p.steering = if (bay != null) 0 else toward(p.steering, steer, 2.2 * dt);
+    const turn = wanted * @tan(p.steering) * dt / car.wheelbase;
+    const heading = park.map.wrapPi(p.driver_yaw + turn);
     e.vx = 0;
     e.vz = 0;
     p.velocity = 0;
     if (@abs(wanted) < 0.01) return;
     const dx = @sin(heading) * wanted;
     const dz = @cos(heading) * wanted;
-    const x = e.x + dx * dt;
-    const z = e.z + dz * dt;
-    if (e.role != .bus) {
-        const f = motion.body(e.role).front * std.math.sign(wanted);
-        s.gates.onFoot(s, e.x + @sin(heading) * f, e.z + @cos(heading) * f);
-        s.gates.onFoot(s, x, z);
-    }
-    if (!clear(s, e, x, z, heading)) return;
-    const dest = m.cellOf(x, z);
-    e.x = x;
-    e.z = z;
+    const fraction = clear(s, e, e.x + dx * dt, e.z + dz * dt, heading, bay);
+    if (fraction == 0) return;
+    e.x += dx * dt * fraction;
+    e.z += dz * dt * fraction;
+    e.y = m.roadY(e.x, e.z);
+    p.driver_yaw = park.map.wrapPi(p.driver_yaw + turn * fraction);
+    if (fraction < 1) return;
     e.vx = dx;
     e.vz = dz;
-    e.y = if (m.isRoad(dest.x, dest.z)) m.roadY(x, z) else m.groundY(x, z);
-    p.driver_yaw = heading;
     p.velocity = wanted;
 }
 const Ground = struct { y: f64, landing: bool = false, obstacle: bool = false };
@@ -138,36 +171,36 @@ pub fn canLand(s: *const Sim, e: *const Entity) bool {
     const site = ground(s, e.x, e.z);
     return site.landing and e.y <= site.y + 0.1 and std.math.hypot(e.vx, e.vz) <= 0.5 and @abs(s.owner.climb) < 0.5;
 }
-pub fn fly(s: *Sim, e: *Entity, i: Input) void {
+pub fn fly(s: *Sim, e: *Entity, i: Input, duration: f64) void {
     const m = &park.world.get().map;
     const p = &s.owner;
     if (s.time.tick - p.entered < spool) return;
     const site = ground(s, e.x, e.z);
     const air = e.y > site.y + 0.4;
-    if (air) p.driver_yaw = park.map.wrapPi(p.driver_yaw - 1.5 * i.side * dt);
-    p.steering = toward(p.steering, if (air) -i.side * 0.25 else 0, dt);
+    if (air) p.driver_yaw = park.map.wrapPi(p.driver_yaw - 1.5 * i.side * duration);
+    p.steering = toward(p.steering, if (air) -i.side * 0.25 else 0, duration);
     const speed = if (!air) 0 else i.forward * if (i.forward < 0) @as(f64, 12.8) else 32;
     const dx = speed * @sin(p.driver_yaw) - e.vx;
     const dz = speed * @cos(p.driver_yaw) - e.vz;
-    const adjust = @min(1, (if (air) @as(f64, 10.5) else 42) * dt / @max(0.001, std.math.hypot(dx, dz)));
+    const adjust = @min(1, (if (air) @as(f64, 10.5) else 42) * duration / @max(0.001, std.math.hypot(dx, dz)));
     e.vx += dx * adjust;
     e.vz += dz * adjust;
-    p.climb = toward(p.climb, i.lift * 7, 16 * dt);
+    p.climb = toward(p.climb, i.lift * 7, 16 * duration);
     const edge = @as(f64, @floatFromInt(m.n)) * m.cellSize();
-    const x = std.math.clamp(e.x + dt * e.vx, -120, edge + 120);
-    const z = std.math.clamp(e.z + dt * e.vz, -120, edge + 120);
+    const x = std.math.clamp(e.x + duration * e.vx, -120, edge + 120);
+    const z = std.math.clamp(e.z + duration * e.vz, -120, edge + 120);
     var next = ground(s, x, z);
     if (next.obstacle and next.y > e.y + 0.6 and next.y > site.y + 1) {
         next = site;
         e.vx = 0;
         e.vz = 0;
     } else {
-        e.vx = (x - e.x) / dt;
-        e.vz = (z - e.z) / dt;
+        e.vx = (x - e.x) / duration;
+        e.vz = (z - e.z) / duration;
         e.x = x;
         e.z = z;
     }
-    const y = e.y + p.climb * dt;
+    const y = e.y + p.climb * duration;
     const sling = if (s.ops.find(p.vehicle.?)) |a| a.duty.phase == .delivering else false;
     e.y = std.math.clamp(y, next.y + if (sling) @as(f64, 8.5) else 0, m.water_level + 140);
     if (y != e.y) p.climb = 0;

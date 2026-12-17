@@ -669,6 +669,153 @@ test "a garage crew backs out, completes its job and docks nose first through tw
     try ops.validate(s);
 }
 
+test "owner driver backs out of both crew garages and can brake or turn once clear" {
+    var f = try Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    // Keep the road past the apron clear at different clock speeds.
+    try s.submit(.{ .staff = .{ .role = .bus_depot, .count = 0 } });
+    const ride = @import("../player/owner_ride.zig");
+    const garage = @import("../vehicles/vehicle_garage.zig");
+    const initial = try s.checkpoint(t.allocator);
+    defer t.allocator.free(initial);
+    for ([_]u32{ 29, 30 }) |lot| {
+        try resumePark(s, initial);
+        const d = s.ops.at(lot, 0).?.duty;
+        const h = d.person;
+        const bay = garage.forPost(s, d.post).?;
+        try s.submit(.{ .owner = .{ .take = h } });
+        try s.submit(.{ .owner = .{ .move = .{ .forward = 1, .ticks = 20 } } });
+        for (0..20) |_| try s.step();
+        const body = s.population.?.registry.get(h).?;
+        try t.expectApproxEqAbs(bay.heading, s.owner.driver_yaw, 1e-5);
+        try t.expectApproxEqAbs(bay.spot.x, body.x, 0.02);
+        try t.expectApproxEqAbs(bay.spot.z, body.z, 0.02);
+        try s.submit(.{ .owner = .{ .move = .{ .forward = -1, .ticks = 50 } } });
+        for (0..35) |_| try s.step();
+        try t.expect(s.owner.velocity < -3 and s.owner.travelled > 6.5);
+        try t.expectApproxEqAbs(bay.heading, s.owner.driver_yaw, 1e-5);
+        const previous = ride.pose(s, body, 0);
+        const halfway = ride.pose(s, body, 0.5);
+        try t.expectApproxEqAbs(0.5 * (body.x + previous.base[0]), halfway.base[0], 1e-6);
+        try t.expectApproxEqAbs(0.5 * (body.z + previous.base[2]), halfway.base[2], 1e-6);
+        const before = s.owner.velocity;
+        try s.submit(.{ .owner = .{ .move = .{ .forward = 1, .side = -1, .ticks = 20 } } });
+        for (0..4) |_| try s.step();
+        try t.expect(s.owner.velocity > before and s.owner.velocity < 0);
+        try t.expect(park.map.wrapPi(s.owner.driver_yaw - bay.heading) < -0.01);
+        const saved = try s.checkpoint(t.allocator);
+        defer t.allocator.free(saved);
+        for (0..10) |_| try s.step();
+        const digest = try s.digest(t.allocator);
+        try resumePark(s, saved);
+        for (0..10) |_| try s.step();
+        try t.expectEqualDeep(digest, try s.digest(t.allocator));
+    }
+}
+
+test "owner driver controls stay in real seconds at every park speed and while paused" {
+    var f = try Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    // Keep the road past the apron clear at different clock speeds.
+    try s.submit(.{ .staff = .{ .role = .bus_depot, .count = 0 } });
+    const h = s.ops.at(29, 0).?.duty.person;
+    try s.submit(.{ .owner = .{ .take = h } });
+    const initial = try s.checkpoint(t.allocator);
+    defer t.allocator.free(initial);
+    const tick = s.time.tick;
+    var distance: f64 = 0;
+    for ([_]u8{ 1, 2, 4, 0 }) |speed| {
+        try resumePark(s, initial);
+        try s.time.setSpeed(speed);
+        var paused: @import("../player/owner_ride.zig").PausedDrive = .{};
+        const steer = @import("../player/owner.zig").steer;
+        try steer(s, .{ .forward = -1, .ticks = 900, .yaw = s.owner.yaw });
+        try paused.update(s, 100_000_000, false);
+        try t.expectEqual(@as(f64, 0), s.owner.travelled);
+        const fps: u32 = if (speed == 4) 30 else if (speed == 2) 144 else 60;
+        for (0..fps * 2) |frame| {
+            const elapsed = sim.frameDuration(frame, fps);
+            try paused.update(s, elapsed, true);
+            try s.playerFrame(elapsed);
+        }
+        if (speed == 1) distance = s.owner.travelled;
+        try t.expect(distance > 4);
+        try t.expectApproxEqAbs(distance, s.owner.travelled, 1e-9);
+        try t.expectEqual(tick + 30 * speed, s.time.tick);
+        if (speed == 0) {
+            try steer(s, .{ .ticks = 8, .yaw = s.owner.yaw });
+            try paused.update(s, 50_000_000, false);
+            try paused.update(s, 50_000_000, true);
+            try t.expectApproxEqAbs(distance, s.owner.travelled, 1e-9);
+            const saved = try s.checkpoint(t.allocator);
+            defer t.allocator.free(saved);
+            try resumePark(s, saved);
+            try t.expect(s.time.paused);
+            try t.expectApproxEqAbs(distance, s.owner.travelled, 1e-9);
+        }
+    }
+}
+
+test "owner driver asks for a gate while reversing and stops at its leaves until clear" {
+    var f = try Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    try s.submit(.{ .staff = .{ .role = .bus_depot, .count = 0 } });
+    const h = s.ops.at(29, 0).?.duty.person;
+    const m = &park.world.get().map;
+    const body = s.population.?.registry.get(h).?;
+    const fence = 79 * m.cellSize();
+    const z = 44 * m.cellSize();
+    const x = fence + 6;
+    @import("staff_walk.zig").place(body, .{ .x = x, .z = z, .y = m.roadY(x, z) });
+    s.ops.find(h).?.duty.motor.yaw = std.math.pi / 2.0;
+    try s.submit(.{ .owner = .{ .take = h } });
+    s.owner.velocity = -8;
+    try s.submit(.{ .owner = .{ .move = .{ .forward = -1, .ticks = 75 } } });
+    for (0..15) |_| try s.step();
+    const amount = s.gates.amount(79, 43, true);
+    try t.expect(amount > 0 and amount < 0.92);
+    try t.expect(body.x > fence + 2.1 and body.x < fence + 2.6);
+    try t.expect(@abs(s.owner.velocity) < 0.5);
+    for (0..40) |_| try s.step();
+    try t.expect(s.gates.amount(79, 43, true) >= 0.92);
+    try t.expect(body.x < fence - 2.1);
+}
+
+test "owner driver sees people at either flank but can pull away from the cab door" {
+    var f = try Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    try s.submit(.{ .staff = .{ .role = .bus_depot, .count = 0 } });
+    const h = s.ops.at(30, 0).?.duty.person;
+    const reg = &s.population.?.registry;
+    const body = reg.get(h).?;
+    const walk = @import("staff_walk.zig");
+    const person = reg.get(reg.handle(.staff, 0).?).?;
+    const m = &park.world.get().map;
+    walk.place(body, .{ .x = 164, .z = 120, .y = m.roadY(164, 120) });
+    s.ops.find(h).?.duty.motor.yaw = 0;
+    try s.submit(.{ .owner = .{ .take = h } });
+    s.time.pause();
+    person.visible = true;
+    person.vehicle = null;
+    var paused: @import("../player/owner_ride.zig").PausedDrive = .{};
+    for ([_]f64{ 1, -1 }) |sign| {
+        const start = body.z;
+        walk.place(person, .{ .x = body.x + (body.half_width + 0.25) * sign, .z = start + 6 * sign, .y = body.y });
+        try @import("../player/owner.zig").steer(s, .{ .forward = sign, .ticks = 900 });
+        for (0..25) |_| try paused.update(s, 100_000_000, true);
+        try t.expect((body.z - start) * sign > 1);
+        try t.expect((person.z - body.z) * sign > 2.9);
+        try t.expect(@abs(s.owner.velocity) < 0.2);
+        person.z = body.z + sign;
+        for (0..5) |_| try paused.update(s, 100_000_000, true);
+        try t.expect(s.owner.velocity * sign > 1);
+    }
+}
+
 test "owner manual control keeps the post, freezes its automatic assignment and resumes after handback" {
     var f = try Park.init();
     defer f.deinit();
@@ -1178,7 +1325,9 @@ test "manual bus set-down walks guests and staff out beside a path and through h
     const party = try waitingGroup(s, 0, 32, 33);
     const staff = try queueRelief(s, s.ops.inTransit(party).?.*);
     const at = s.network.stop(32).?;
-    walk.place(s.population.?.registry.get(h).?, walk.center(m, at.road));
+    var departure = walk.center(m, at.road);
+    departure.x += 1;
+    walk.place(s.population.?.registry.get(h).?, departure);
     const a = s.ops.find(h).?;
     a.duty.motor.yaw = 0;
     a.duty.motor.oriented = true;
@@ -1318,7 +1467,11 @@ test "owner shuttle books the opposite party during a live exit and restarts ear
     const second_person = s.visits.party(back).?.leader();
     const walk = @import("staff_walk.zig");
     const bus = s.population.?.registry.get(h).?;
-    walk.place(bus, walk.center(&park.world.get().map, s.network.stop(32).?.road));
+    // Centre the 2.8 m bus in the 4 m lane. The first road cell alone
+    // puts its left flank across the kerb and into the buildings.
+    var departure = walk.center(&park.world.get().map, s.network.stop(32).?.road);
+    departure.x += 1;
+    walk.place(bus, departure);
     const a = s.ops.find(h).?;
     a.duty.motor.yaw = 0;
     a.duty.motor.oriented = true;

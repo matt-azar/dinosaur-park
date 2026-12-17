@@ -239,7 +239,12 @@ pub fn apply(s: *Sim, action: Action, id: u64, out: *events.Event) !void {
         .harvest => {
             if (s.owner.mode != .foot or s.owner.swimming) return error.FindDryGround;
             const target = @import("../wildlife/wild_target.zig");
-            if (target.strike(s, target.Line.from(&s.owner, 0, 0), 2.4, .axe, out) == null) try camp.harvest(s, out);
+            if (!try target.swing(s, out)) {
+                camp.harvest(s, out) catch |err| switch (err) {
+                    error.NoMaterialNearby => out.detail = "axe_miss",
+                    else => return err,
+                };
+            }
             s.survival.gear.axe = gear.axe_ticks;
         },
         .make_spear, .thrust, .throw_spear, .fire, .dart, .chamber, .steady, .reload => try gear.use(s, action, out),

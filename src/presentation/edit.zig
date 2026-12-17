@@ -275,6 +275,57 @@ pub const Selection = struct {
         return out;
     }
 
+    // A drag widens the first leg in action(). The remaining cells turn
+    // north or south at the far end, excluding the shared corner.
+    fn lastLeg(self: *const Selection, a: Action) ?Action {
+        const r = self.route orelse return null;
+        if (r.z == r.to_z) return null;
+        var leg = a;
+        leg.width = r.width;
+        leg.depth = @max(r.z, r.to_z) - @min(r.z, r.to_z);
+        const offset = (r.width - 1) / 2;
+        leg.x = r.to_x - offset;
+        leg.z = if (r.to_z < r.z) r.to_z - offset else a.z + r.width;
+        return leg;
+    }
+
+    /// Allow a drag to start on an existing path. Only a completely
+    /// covered footprint is redundant. Track can still add a midline.
+    pub fn alreadyPaved(self: *const Selection, map: *const Map) bool {
+        const a = self.action();
+        const flag: u8 = switch (a.tool) {
+            .path => park.map.PATH,
+            .road => park.map.ROAD,
+            else => return false,
+        };
+        for ([_]?Action{ a, self.lastLeg(a) }) |maybe| {
+            const piece = maybe orelse break;
+            for (piece.z..piece.z + piece.depth) |z| {
+                const start = map.index(piece.x, @intCast(z));
+                for (map.flags[start..][0..piece.width]) |bits| if (bits & flag == 0) return false;
+            }
+        }
+        return true;
+    }
+
+    /// A duplicate click and an empty lift are harmless. Show the same
+    /// explanation in the preview and after the command is checked.
+    pub fn transportHint(self: *const Selection, reason: []const u8) ?[]const u8 {
+        if (!std.mem.eql(u8, reason, "AlreadyPaved") and !std.mem.eql(u8, reason, "MissingTransport")) return null;
+        return switch (self.action().tool) {
+            .path => "Path already here. Drag from here to extend it.",
+            .road => "Road already here. Drag from here to extend it.",
+            .track => "Track already here. Drag from here to extend it.",
+            .bollard => "There is already a bollard here.",
+            .remove_path => "No path here to lift.",
+            .remove_road => "No road here to lift.",
+            .remove_track => "No track here to lift.",
+            .remove_bollard => "No bollard here to lift.",
+            .remove_bridge => "No bridge here to lift.",
+            else => null,
+        };
+    }
+
     /// Trace the submitted rectangle or every selected edge, including
     /// intermediate terrain corners on uneven slopes.
     pub fn draw(self: Selection, mesh: *geo.Mesh, map: *const Map) !void {
@@ -283,40 +334,25 @@ pub const Selection = struct {
         const color: u32 = switch (self.feedback) {
             .ready => 0xf3e7cb,
             .applied => 0x3f7f6d,
-            .rejected => 0xa8432f,
+            .rejected => |reason| if (self.transportHint(reason) != null) 0x579388 else 0xa8432f,
         };
         if (self.plants) |*p| {
             const body = @import("../ui/management/build_tools.zig");
-            if (p.count == 0) return body.outline(mesh, map, .{ .x = a.x, .z = a.z }, .{ 1, 1 }, 0xa8432f, .none);
+            const x = @as(f64, @floatFromInt(a.x)) + 0.5;
+            const z = @as(f64, @floatFromInt(a.z)) + 0.5;
+            try ring(mesh, map, x, z, tree_brush.outlineRadius(self.settings.paint), if (p.count == 0) 0xa8432f else 0xffbf56);
             for (p.trees[0..p.count]) |c| try body.outline(mesh, map, .{ .x = c.x, .z = c.z }, .{ 1, 1 }, color, .none);
             return;
         }
-        if (self.round) |st| {
-            const cell = map.cellSize();
-            const edge = @as(f64, @floatFromInt(map.n)) * cell;
-            var last: geo.Vec = undefined;
-            for (0..65) |i| {
-                const angle: f64 = @as(f64, @floatFromInt(i)) * (2.0 * std.math.pi / 64.0);
-                const x = std.math.clamp((st.x + @cos(angle) * st.radius()) * cell, 0, edge);
-                const z = std.math.clamp((st.z + @sin(angle) * st.radius()) * cell, 0, edge);
-                const at: geo.Vec = .{ @floatCast(x), @floatCast(@max(map.heightAt(x, z), map.water_level) + 0.11), @floatCast(z) };
-                if (i != 0 and !std.meta.eql(at, last)) try mesh.tube(last, at, 0.055, 0.055, 5, color);
-                last = at;
-            }
-            return;
-        }
+        if (self.round) |st| return ring(mesh, map, st.x, st.z, st.radius(), color);
         if (a.tool == .remove_bridge and map.bridge[map.index(a.x, a.z)] != 0) {
             return deckOutline(mesh, map, a.x, a.z, color);
         }
-        if (self.route) |r| {
-            if (r.z != r.to_z) {
-                const body = @import("../ui/management/build_tools.zig");
-                const start = @min(r.z, r.to_z) - (r.width - 1) / 2;
-                const length = @max(r.z, r.to_z) - @min(r.z, r.to_z);
-                if (r.x == r.to_x) return body.outline(mesh, map, .{ .x = a.x, .z = start }, .{ a.width, length + r.width }, color, .none);
-                const z = if (r.to_z < r.z) start else a.z + r.width;
-                try body.outline(mesh, map, .{ .x = r.to_x - (r.width - 1) / 2, .z = z }, .{ r.width, length }, color, .none);
-            }
+        if (self.lastLeg(a)) |leg| {
+            const body = @import("../ui/management/build_tools.zig");
+            if (self.route.?.x == self.route.?.to_x)
+                return body.outline(mesh, map, .{ .x = a.x, .z = @min(leg.z, a.z) }, .{ a.width, leg.depth + a.depth }, color, .none);
+            try body.outline(mesh, map, .{ .x = leg.x, .z = leg.z }, .{ leg.width, leg.depth }, color, .none);
         }
         if (!self.brush.edge) {
             return @import("../ui/management/build_tools.zig").outline(mesh, map, .{ .x = a.x, .z = a.z }, .{ a.width, a.depth }, color, .none);
@@ -335,6 +371,25 @@ pub const Selection = struct {
         }
     }
 };
+
+// Short chords follow steep banks and the waterline, even for the
+// widest grove. Clamp at the island perimeter just like the brush.
+fn ring(mesh: *geo.Mesh, map: *const Map, cx: f64, cz: f64, radius: f64, color: u32) !void {
+    const cell = map.cellSize();
+    const edge = @as(f64, @floatFromInt(map.n)) * cell;
+    const steps: usize = @intFromFloat(std.math.clamp(@ceil(radius * 28), 48, 216));
+    const stroke: f32 = @floatCast(cell * 0.036);
+    var last: geo.Vec = undefined;
+    for (0..steps + 1) |i| {
+        const angle = @as(f64, @floatFromInt(i)) * (std.math.tau / @as(f64, @floatFromInt(steps)));
+        const x = std.math.clamp((cx + @cos(angle) * radius) * cell, 0, edge);
+        const z = std.math.clamp((cz + @sin(angle) * radius) * cell, 0, edge);
+        const y = @max(map.groundY(x, z), map.water_level);
+        const at: geo.Vec = .{ @floatCast(x), @as(f32, @floatCast(y)) + stroke * 2, @floatCast(z) };
+        if (i != 0 and !std.meta.eql(at, last)) try mesh.tube(last, at, stroke, stroke, 5, color);
+        last = at;
+    }
+}
 
 /// A single lift removes the connected deck of this exact kind and
 /// direction. Trace just its outside edges, including stairs and junctions.
@@ -527,18 +582,80 @@ test "brush selection clamps boundaries, rotates fences and wraps both ways" {
     try t.expectEqual(0, editor.index);
 }
 
-test "jump to the landing stops following and puts the cursor above the selected surface" {
+fn flatIsland(map: *Map) !void {
     const t = std.testing;
     const n = 16;
-    var map: Map = undefined;
-    map.init();
-    defer map.deinit();
     const zeros: [n * n]u8 = @splat(0);
     const deck: [n * n]f32 = @splat(0);
     var hs = park.storage.host.PackedFloat32Array.fromSlice(&@as([(n + 1) * (n + 1)]f32, @splat(2.5)));
     defer hs.deinit();
     try t.expect(map.setHeights(&hs, n, 2));
     try t.expect(map.setCells(n, &zeros, &zeros, &zeros, &zeros, &zeros, &zeros, &zeros, &zeros, &zeros, &deck));
+}
+
+test "a tree brush surrounds the selected squares and keeps the ring on an empty stroke" {
+    const t = std.testing;
+    var map: Map = undefined;
+    map.init();
+    defer map.deinit();
+    try flatIsland(&map);
+    var mesh = geo.Mesh.init(t.allocator);
+    defer mesh.deinit();
+    for (brushes) |brush| {
+        if (!brush.planting()) continue;
+        var sel: Selection = .{ .x = 7, .z = 7, .brush = brush, .feedback = .ready, .vertical = false, .plants = .{}, .settings = .{ .paint = 1 } };
+        mesh.clear();
+        try sel.draw(&mesh, &map);
+        const circle = mesh.vertices.items.len;
+        try t.expect(circle > 0);
+        for (mesh.vertices.items) |v| {
+            const dx = v.pos[0] - 15;
+            const dz = v.pos[2] - 15;
+            try t.expect(@sqrt(dx * dx + dz * dz) > @sqrt(18.0));
+            try t.expect(v.pos[1] > 2.5);
+        }
+        sel.plants.?.trees[0] = .{ .x = 8, .z = 8 };
+        sel.plants.?.count = 1;
+        mesh.clear();
+        try sel.draw(&mesh, &map);
+        try t.expect(mesh.vertices.items.len > circle);
+    }
+}
+
+test "duplicate paving checks both legs of wide drags and still allows extensions" {
+    const t = std.testing;
+    var map: Map = undefined;
+    map.init();
+    defer map.deinit();
+    try flatIsland(&map);
+    var editor = Editor{};
+    var click = editor.selection(&map, .{ 21, 0, 21 });
+    try t.expect(!click.alreadyPaved(&map));
+    map.flags[map.index(10, 10)] = park.map.PATH;
+    try t.expect(click.alreadyPaved(&map));
+    try t.expect(std.mem.startsWith(u8, click.transportHint("MissingTransport").?, "Path already"));
+    try t.expect(click.transportHint("InvalidTransportCell") == null);
+    editor.settings.width = 3;
+    click = editor.selection(&map, .{ 21, 0, 21 });
+    try t.expect(!click.alreadyPaved(&map));
+    const drag = editor.selection(&map, .{ 9, 0, 9 }).withDrag(click);
+    for (9..12) |z| @memset(map.flags[z * 16 + 3 ..][0..9], park.map.PATH);
+    try t.expect(!drag.alreadyPaved(&map));
+    for (3..9) |z| @memset(map.flags[z * 16 + 3 ..][0..3], park.map.PATH);
+    try t.expect(drag.alreadyPaved(&map));
+    map.flags[map.index(3, 3)] = park.map.ROAD;
+    try t.expect(!drag.alreadyPaved(&map));
+    editor.cycle(false);
+    const lift = editor.selection(&map, .{ 1, 0, 1 });
+    try t.expectEqualStrings("No path here to lift.", lift.transportHint("MissingTransport").?);
+}
+
+test "jump to the landing stops following and puts the cursor above the selected surface" {
+    const t = std.testing;
+    var map: Map = undefined;
+    map.init();
+    defer map.deinit();
+    try flatIsland(&map);
     var orbit = Orbit{ .target = .{ 0, 0, 0 }, .distance = 50, .extent = 32, .follow = 123 };
     var editor = Editor{ .active = true };
     editor.landing(&map, &orbit);

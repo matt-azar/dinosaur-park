@@ -364,7 +364,7 @@ fn deathNotice(entry: *const Entry, buf: []u8) !Text {
     return print(buf, "{d} dinosaurs have died.", .{entry.value});
 }
 
-fn entryText(entry: *const Entry, data: ?*const Data, buf: []u8) !Text {
+pub fn entryText(entry: *const Entry, data: ?*const Data, buf: []u8) !Text {
     const n = entry.value;
     const raw = entry.detail();
     var label_buf: [210]u8 = undefined;

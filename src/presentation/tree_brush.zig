@@ -44,6 +44,17 @@ pub const Plan = struct {
     }
 };
 
+fn reachSquared(radius: i64) i64 {
+    return radius * (radius + 1);
+}
+
+/// The scatter test uses cell centers. Enclose even the far corner of
+/// an eligible square, with enough room to separate the two outlines.
+/// The circle keeps its size when a tree or resident blocks a site.
+pub fn outlineRadius(radius: u8) f64 {
+    return @sqrt(@as(f64, @floatFromInt(reachSquared(radius)))) + @sqrt(0.5) + 0.11;
+}
+
 fn keep(x: i64, z: i64, stroke: i64, radius: u8) bool {
     // Terrain._hash01 with the shipping coordinate offsets. Scatter
     // never advances the park's random streams, even during a preview.
@@ -69,7 +80,7 @@ pub fn plan(m: *const Map, s: *Simulation, a: edit.Action, radius: u8, stroke: u
     while (dz <= r) : (dz += 1) {
         var dx = -r;
         while (dx <= r) : (dx += 1) {
-            if (dx * dx + dz * dz > r * (r + 1)) continue;
+            if (dx * dx + dz * dz > reachSquared(r)) continue;
             const x = @as(i64, a.x) + dx;
             const z = @as(i64, a.z) + dz;
             if (!m.inBounds(x, z) or !keep(x, z, stroke, radius)) continue;

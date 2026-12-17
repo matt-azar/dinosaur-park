@@ -202,6 +202,44 @@ pub fn generate(allocator: std.mem.Allocator, seed: u64, n: usize, cell: f64, le
 
 const t = std.testing;
 
+test "giant tree planting gives new sites a seeded mix of araucaria, sequoia and redwood" {
+    const edit = @import("../edit_scenery.zig");
+    const places = @import("../../presentation/places.zig");
+    const n = 64;
+    const seed = 314159;
+    var grid = try @import("../world_grid.zig").Grid.init(t.allocator, n, 2, 0);
+    defer grid.deinit();
+    @memset(grid.heights, 2);
+    var changes: [n * n]edit.Change = @splat(.{});
+    // Legal, distinct planting sites spaced three cells apart. Reusing
+    // one site is deliberately repeatable and cannot measure the mix.
+    for (0..21) |z| for (0..21) |x| {
+        try edit.apply(&grid, &changes, .giant_tree, 3 * x + 1, 3 * z + 1, 1, 1, 0, 0);
+    };
+    const m = &park.world.get().map;
+    defer park.world.shutdown();
+    const data = try grid.bake(t.allocator, m);
+    defer t.allocator.free(data);
+    const planted = try edit.rebuild(t.allocator, &grid, &changes, seed, &.{}, m, m, null);
+    defer t.allocator.free(planted);
+    try t.expectEqual(21 * 21, planted.len);
+    const models = [_][]const u8{ "environment/giant_a", "environment/giant_c", "environment/giant_b" };
+    var counts: [models.len]usize = @splat(0);
+    var different: usize = 0;
+    for (planted) |row| {
+        try t.expectEqual(.giant, row.kind);
+        try t.expect(row.variant < models.len);
+        try t.expectEqualStrings(models[row.variant], places.key(&.{}, row).?);
+        counts[row.variant] += 1;
+        const cell = m.cellOf(row.x, row.z);
+        const i = m.index(cell.x, cell.z);
+        try t.expectEqual(row, treeRow(seed, n, 2, grid.heights, i, map.TREE_GIANT));
+        if (row.variant != treeRow(seed + 1, n, 2, grid.heights, i, map.TREE_GIANT).variant) different += 1;
+    }
+    for (counts) |count| try t.expect(count > planted.len / 4 and count < planted.len * 5 / 12);
+    try t.expect(different > planted.len / 2);
+}
+
 test "each generated placement is deterministic, grounded and backed by its own cell" {
     const n = 128;
     var corners: [(n + 1) * (n + 1)]f32 = undefined;

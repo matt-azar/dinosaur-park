@@ -169,6 +169,35 @@ pub const State = struct {
         }
     }
 
+    /// A manual driver has no route. Trace the body and the next second of
+    /// travel to ask for a gate in time, including while reversing. The gate
+    /// motor still decides when it is safe to cross.
+    pub fn driving(g: *State, s: *Simulation, vehicle: *const Entity, heading: f64, speed: f64) void {
+        if (vehicle.role == .bus) return;
+        const m = &park.world.get().map;
+        const half = @import("../game/vehicles/vehicle_motion.zig").bodyLength(vehicle.role) * 0.5;
+        const sign: f64 = if (speed < 0) -1 else 1;
+        const dx = @sin(heading) * sign;
+        const dz = @cos(heading) * sign;
+        var d = -half - 1.5;
+        var a = m.cellOf(vehicle.x + dx * d, vehicle.z + dz * d);
+        while (d < half + 6 + @abs(speed)) {
+            d += 0.5;
+            const b = m.cellOf(vehicle.x + dx * d, vehicle.z + dz * d);
+            if (b.eql(a)) continue;
+            defer a = b;
+            if (!m.inBounds(a.x, a.z) or !m.inBounds(b.x, b.z)) continue;
+            const x: u16 = @intCast(@max(a.x, b.x));
+            const z: u16 = @intCast(@max(a.z, b.z));
+            if (a.x != b.x) _ = g.call(s.allocator, m, .{ .x = x, .z = @intCast(a.z), .vertical = true });
+            if (a.z != b.z) _ = g.call(s.allocator, m, .{ .x = @intCast(a.x), .z = z, .vertical = false });
+            if (a.x != b.x and a.z != b.z) {
+                _ = g.call(s.allocator, m, .{ .x = x, .z = @intCast(b.z), .vertical = true });
+                _ = g.call(s.allocator, m, .{ .x = @intCast(b.x), .z = z, .vertical = false });
+            }
+        }
+    }
+
     pub fn waiting(g: *State, s: *Simulation, vehicle: *const Entity, cells: []const i32, index: usize) bool {
         if (index >= cells.len or vehicle.role == .bus or vehicle.role == .helicopter) return false;
         const m = &park.world.get().map;

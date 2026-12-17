@@ -78,6 +78,9 @@ pub const Simulation = struct {
     buildings: Buildings = .{},
     advisers: @import("../advisers/advisers.zig").State = .{},
     owner: @import("../player/owner.zig").State = .{},
+    // Render interpolation only. A restored vehicle starts at its saved pose.
+    previous_vehicle: ?@import("../player/owner_ride.zig").Pose = null,
+    suspension: @import("../player/owner_suspension.zig").Suspension = .{},
     footing: @import("../player/owner_terrain.zig").Footing = .{},
     story: @import("../missions/story.zig").State = .{},
     survival: @import("../survival/survival.zig").State = .{},
@@ -244,6 +247,10 @@ pub const Simulation = struct {
     }
 
     pub fn step(self: *Simulation) !void {
+        return self.stepWithDriver(1);
+    }
+
+    fn stepWithDriver(self: *Simulation, drive_rate: u8) !void {
         try self.flush();
         if (self.scenario.locked()) return;
         if (self.time.tick == std.math.maxInt(i64)) return error.TickOverflow;
@@ -254,7 +261,7 @@ pub const Simulation = struct {
             if (self.catalog != null) {
                 try @import("../../world/weather.zig").advance(self);
                 self.gates.advance();
-                try @import("../player/owner.zig").advance(self);
+                try @import("../player/owner.zig").advance(self, drive_rate);
                 try @import("../missions/story.zig").advance(self);
                 try operations.before(self);
             }
@@ -300,9 +307,19 @@ pub const Simulation = struct {
     }
 
     pub fn frame(self: *Simulation, ns: u64) !void {
+        return self.runFrame(ns, 1);
+    }
+
+    /// Live controls stay in real seconds at every park speed. Scripted inputs
+    /// keep their documented duration in simulation ticks, including replays.
+    pub fn playerFrame(self: *Simulation, ns: u64) !void {
+        return self.runFrame(ns, self.time.speed);
+    }
+
+    fn runFrame(self: *Simulation, ns: u64, drive_rate: u8) !void {
         if (self.scenario.locked()) return;
         const due = try self.time.frame(ns);
-        for (0..due) |_| try self.step();
+        for (0..due) |_| try self.stepWithDriver(drive_rate);
     }
 
     pub fn checkpoint(self: *Simulation, alloc: Allocator) ![]u8 {

@@ -135,6 +135,7 @@ fn estimate(s: *Sim, k: Key, selection: *const Selection) !Estimate {
         },
         else => {},
     }
+    if (selection.alreadyPaved(&park.world.get().map)) return error.AlreadyPaved;
     const invoice = try edit.quote(s, a, k.route);
     return .{ .cost = invoice.construction + invoice.repairs, .repairs = invoice.repairs };
 }
@@ -163,6 +164,8 @@ pub fn reason(err: anyerror, removing: bool) Text {
         error.MoveEntranceInstead => "Move the entrance to keep the park connected.",
         error.TerrainLocked => "Move clear of buildings and crossings.",
         error.WouldFloodInfrastructure => "Choose ground farther from roads or paths.",
+        error.AlreadyPaved => "Already built here. Drag to extend the route.",
+        error.MissingTransport => "Nothing to change on this route.",
         error.InvalidTransportCell => "Leave open ground for the whole route.",
         error.InvalidBridgeSpan => "Span water with a clear landing on both banks.",
         error.FenceAcrossPath => "Keep the fence clear of paths and roads.",

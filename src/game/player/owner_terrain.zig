@@ -100,6 +100,34 @@ pub const Footing = struct {
         return row != 0 and s.scenery.rows[row - 1].kind == .rock;
     }
 
+    // The reserve truck stops at the visible trunk or boulder, which can
+    // be offset from the cell centre. Small loose stones are passable.
+    pub fn truckClear(self: *Footing, s: *const Sim, x: f64, z: f64, sn: f64, cs: f64, half: f64) bool {
+        const m = &park.world.get().map;
+        const c = m.cellOf(x, z);
+        self.fill(m, s, c);
+        var cz = c.z - 2;
+        while (cz <= c.z + 2) : (cz += 1) {
+            var cx = c.x - 2;
+            while (cx <= c.x + 2) : (cx += 1) {
+                if (!m.inBounds(cx, cz)) continue;
+                const id = self.rows[self.index(cx, cz)];
+                if (id == 0 and m.treeAt(cx, cz) == 0) continue;
+                const center = m.cellCenter(cx, cz);
+                const dx = (if (id == 0) center.x else s.scenery.rows[id - 1].x) - x;
+                const dz = (if (id == 0) center.z else s.scenery.rows[id - 1].z) - z;
+                var radius: f64 = if (m.isGiant(cx, cz)) 0.95 else 0.32;
+                if (id != 0 and s.scenery.rows[id - 1].kind == .rock) {
+                    const width = forest.rockWidth(s.scenery.rows[id - 1]);
+                    if (width < 1) continue;
+                    radius = width * 0.4;
+                }
+                if (@abs(dx * cs - dz * sn) < half + radius and @abs(dx * sn + dz * cs) < 2.2 + radius) return false;
+            }
+        }
+        return true;
+    }
+
     fn clear(self: *Footing, s: *const Sim, a: Position, b: *Position) void {
         const m = &park.world.get().map;
         const c = m.cellOf(b.x, b.z);

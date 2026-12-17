@@ -141,7 +141,7 @@ test "sound: listeners, weather and nearby animal calls do not advance simulatio
     try t.expect(!captions.enabled());
     try t.expect(captions.ctx.?.decoder.snd == null);
     for (captions.ctx.?.bank.cues) |clip| try t.expectEqual(0, clip.samples.len);
-    host.event(.{ .kind = .objective, .tick = s.time.tick });
+    host.event(.{ .kind = .objective, .tick = s.time.tick }, false);
     host.advice("escape", 1);
     host.advice("loose", 2);
     try t.expectEqual(1, host.ctx.?.advice_count);
@@ -207,10 +207,13 @@ test "sound: listeners, weather and nearby animal calls do not advance simulatio
         }
     }
     if (!mixed) return error.MissingMixedParty;
-    host.event(.{ .kind = .theft, .tick = s.time.tick });
+    const loss = @import("../game/simulation/events.zig").Event{ .kind = .death, .tick = s.time.tick, .value = 1 };
+    host.event(loss, true);
+    try t.expect(host.ctx.?.queue.ui == null);
+    host.event(loss, false);
     try t.expectEqual(.msg_alert, host.ctx.?.queue.ui.?);
     host.frame(.{}, &s, orbit);
-    host.event(.{ .kind = .animal_sick, .tick = s.time.tick });
+    host.event(.{ .kind = .animal_sick, .tick = s.time.tick }, false);
     try t.expect(host.ctx.?.queue.ui == null);
     const research = s.catalog.?.data().paleo;
     for (research, 0..) |row, i| {

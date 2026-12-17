@@ -277,10 +277,14 @@ pub const Audio = struct {
         if (self.ctx) |ctx| if (ctx.active) ctx.observer.poses(models);
     }
 
-    pub fn event(self: Audio, e: events.Event) void {
+    pub fn event(self: Audio, e: events.Event, reserve: bool) void {
         const ctx = self.ctx orelse return;
         if (!ctx.active) return;
         ctx.observer.event(e);
+        // Hunting already has an impact cue. The per-tick death counter
+        // belongs to park management, including deaths with no shooter.
+        // Keep real casualties, a lost mission and the player's own death.
+        if (reserve and e.kind == .death and e.subject == null) return;
         if (e.kind == .hired) {
             if (std.mem.eql(u8, e.detail, "manager")) ctx.hello[0] = true;
             if (std.mem.eql(u8, e.detail, "paleontologist")) ctx.hello[1] = true;

@@ -506,9 +506,11 @@ pub fn draw(c: anytype, info: anytype, world: anytype, tools: ?*const Tools) !vo
     const preview = if (sel.feedback == .ready or sel.drag != null or sel.removal != null) info.estimate else null;
     const problem = if (preview) |q| q.reason else null;
     const removing = sel.removal != null or (info.building != null and info.building.?.mode == .demolish);
-    var hint: Text = why orelse if (problem) |err| @import("management/estimate.zig").reason(err, removing) else try message(info, &buf);
-    const warn = why != null or problem != null or sel.feedback == .rejected;
-    if (!warn) {
+    const issue = if (problem) |err| @errorName(err) else if (sel.feedback == .rejected) sel.feedback.rejected else null;
+    const notice = if (issue) |reason| sel.transportHint(reason) else null;
+    var hint: Text = why orelse notice orelse if (problem) |err| @import("management/estimate.zig").reason(err, removing) else try message(info, &buf);
+    const warn = why != null or (issue != null and notice == null);
+    if (!warn and notice == null) {
         if (sel.removal) |target| hint = try target.hint(world, &buf);
         if (choice.kind == .egg and world.buildings.waiting[choice.index] > 0) hint = "Right-click in a fenced exhibit to release this hatchling.";
         if (preview != null) if (@import("../presentation/story_pact.zig").warning(world, info, tools)) |warning| {

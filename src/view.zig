@@ -177,6 +177,8 @@ pub const Scene = struct {
     session: *Session,
     window: ?*sdl.SDL_Window,
     just_loaded: bool = false,
+    console: @import("presentation/dev_console.zig").Console = .{},
+    drive_clock: @import("game/player/owner_ride.zig").PausedDrive = .{},
     ui: hud.Ui = .{},
     lobby: title.State = .{},
     returning: bool = false,
@@ -626,7 +628,8 @@ pub const Scene = struct {
         const stream = &self.world.events;
         if (stream.dropped != 0) std.debug.print("Viewer missed {d} events\n", .{stream.dropped});
         while (stream.pop()) |event| {
-            self.audio.event(event);
+            self.console.event(event);
+            self.audio.event(event, self.world.isReserve());
             camp_ui.notify(&self.ui, self.world, event);
             if (event.kind == .owner and event.subject != null and (event.subject.?.kind != .vehicle or std.mem.eql(u8, event.detail, "crew_talk") or std.mem.eql(u8, event.detail, "crew_fresh"))) {
                 if (self.audio.reply(self.world, event.subject.?, event.detail)) |line| {
@@ -649,6 +652,7 @@ pub const Scene = struct {
             } else if (self.editor.active) self.editor.feedback = .{ .rejected = event.detail };
         }
         stream.clear();
+        self.console.notices(self.world);
         self.ui.unread = stream.log.unread;
         @import("ui/management/advice.zig").notify(&self.ui, self.world);
     }
@@ -723,7 +727,7 @@ pub const Scene = struct {
             const time = &self.world.time;
             models.roomTime(indoors != null, self.room_elapsed);
             self.room_elapsed = 0;
-            const following = (self.orbit.follow != null and self.orbit.tracking) or self.ui.range.following or
+            const following = self.world.owner.active() or (self.orbit.follow != null and self.orbit.tracking) or self.ui.range.following or
                 (self.inspector != null and self.inspector.?.following and self.ui.guests.page != .list) or
                 (self.roster != null and self.roster.?.following);
             try models.begin(camera, self.orbit.target, self.orbit.distance, (@as(f64, @floatFromInt(time.tick)) + time.alpha()) / 15, following);
@@ -812,6 +816,7 @@ pub const Scene = struct {
     fn applyBrush(self: *Scene) void {
         const m = &park.world.get().map;
         const sel = self.brushSelection();
+        if (self.tools == null and sel.alreadyPaved(m)) return self.refuse(error.AlreadyPaved);
         if (self.tools) |*tools| {
             const data = self.world.catalog.?.data();
             // A successful move or demolition clears the held building.
@@ -2793,6 +2798,8 @@ pub const Scene = struct {
         if (self.ui.menu != .game or self.just_loaded or self.ui.remaining <= 0 or
             !std.mem.eql(u8, self.ui.notice[0..self.ui.notice_len], exit_warning)) self.failed_exit = null;
         if (self.just_loaded) {
+            self.console.start(self);
+            self.drive_clock = .{};
             self.just_loaded = false;
             return true;
         } else if (self.ui.panel == .pinball and self.ui.at_desk) {
@@ -2820,6 +2827,7 @@ pub const Scene = struct {
             // Visitor and employee gestures run in real seconds at any
             // game speed. Screenshots and paused menus remain still.
             if (!self.world.time.paused) self.room_elapsed = if (mode == .window_test) 1.0 / 30.0 else dt;
+            if (mode == .interactive) try self.drive_clock.update(self.world, elapsed, !self.freePointer());
             if (self.world.owner.until_morning > before and !self.world.time.paused) {
                 // Hotel sleep borrows 4x speed. Keep the selected speed
                 // for waking, and never step past dawn while asleep.
@@ -2829,6 +2837,8 @@ pub const Scene = struct {
                 const due = try self.world.time.frame(elapsed);
                 for (0..@min(due, self.world.owner.until_morning - before)) |_| try self.world.step();
                 if (self.world.owner.until_morning == 0) self.ui.message("Slept well. Good morning!");
+            } else if (mode == .interactive) {
+                try self.world.playerFrame(elapsed);
             } else try self.world.frame(if (mode == .window_test) sim.frameDuration(frames, 30) else elapsed);
             if (mode == .interactive and self.ui.settings.autosave and before / day != self.world.time.tick / day) files.save(self, .auto, null, "") catch |err| files.report(self, err);
         }
@@ -2836,6 +2846,7 @@ pub const Scene = struct {
     }
 
     fn play(self: *Scene, window: *sdl.SDL_Window, mode: Mode) !void {
+        self.console.start(self);
         var previous = sdl.SDL_GetTicksNS();
         var frames: usize = 0;
         var sample_start = previous;
@@ -2843,6 +2854,7 @@ pub const Scene = struct {
         while (true) {
             const now = sdl.SDL_GetTicksNS();
             const elapsed = now - previous;
+            if (sample_frames != 0 or self.ui.fps > 0) self.console.frame(self, elapsed);
             previous = now;
             const dt = @min(0.1, @as(f32, @floatFromInt(elapsed)) * 1e-9);
             if (!try self.events(window, dt)) break;
@@ -4067,6 +4079,8 @@ fn run(init: std.process.Init) !void {
     defer files.close(&scene);
     defer scene.lobby.deinit(init.gpa);
     defer if (scene.active) session.deinit();
+    scene.console.enabled = (opts.mode == .interactive or opts.mode == .window_test) and
+        (if (init.environ_map.get("PARK_CONSOLE")) |flag| !std.mem.eql(u8, flag, "0") else @import("builtin").mode == .debug);
     scene.lobby.notices_path = init.environ_map.get("PARK_CREDITS") orelse "credits.txt";
     scene.lobby.starter = init.environ_map.get("PARK_STARTER");
     scene.lobby.showcase = init.environ_map.get("PARK_SHOWCASE");

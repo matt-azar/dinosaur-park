@@ -12,7 +12,6 @@ const Event = @import("../simulation/events.zig").Event;
 const Handle = entities.Handle;
 const Role = entities.Role;
 const Entity = entities.Entity;
-const step = @import("../../integration/clock.zig").TICK;
 const HZ = @import("../../integration/clock.zig").HZ;
 const pi = std.math.pi;
 const Text = []const u8;
@@ -80,7 +79,10 @@ pub fn passenger(role: Role, i: usize) ?Seat {
 }
 pub fn yaw(s: *const Sim, h: Handle, e: *const Entity) f64 {
     if (e.role == .old_truck) return s.survival.outpost.heading;
-    if (s.ops.find(h)) |a| if (a.duty.motor.oriented) return a.duty.motor.yaw;
+    // A docked vehicle has a bay heading before its first routed leg.
+    if (s.ops.find(h)) |a| {
+        if (a.duty.motor.oriented or (e.vx == 0 and e.vz == 0)) return a.duty.motor.yaw;
+    }
     return if (e.vx != 0 or e.vz != 0) std.math.atan2(e.vx, e.vz) else 0;
 }
 fn at(e: *const Entity, heading: f64, off: Point) Point {
@@ -127,6 +129,8 @@ pub fn enter(s: *Sim, h: Handle, ride: bool, event: *Event) !void {
     const speed = e.vx * @sin(heading) + e.vz * @cos(heading);
     if (!ride and !private) try manual.take(s, h);
     p.mode = if (ride) .ride else if (e.role == .helicopter) .fly else .drive;
+    s.previous_vehicle = null;
+    s.suspension = .{};
     p.vehicle = h;
     p.lot = lot;
     p.entrance_x = p.x;
@@ -209,6 +213,7 @@ pub fn pilot(s: *Sim, event: *Event) !void {
     if (p.mode != .fly) return error.NoVehicle;
     const h = p.vehicle orelse return error.NoVehicle;
     try manual.yieldCall(s, h);
+    s.previous_vehicle = null;
     p.mode = .ride;
     p.stop();
     p.climb = 0;
@@ -224,9 +229,12 @@ pub fn follow(s: *Sim) !void {
     const e = s.population.?.registry.read(h) orelse return owner.leaveLot(s);
     if (p.mode == .ride) {
         const heading = yaw(s, h, e);
+        const speed = std.math.hypot(e.vx, e.vz);
+        const distance = if (s.ops.find(h)) |a| a.duty.distance else 0;
+        s.suspension.settle(e, heading, park.map.wrapPi(heading - p.driver_yaw), speed, speed - p.velocity, distance, motor.substeps);
         p.yaw = @mod(p.yaw + heading - p.driver_yaw, 2 * pi);
         p.driver_yaw = heading;
-        p.velocity = std.math.hypot(e.vx, e.vz);
+        p.velocity = speed;
         p.speed = p.velocity;
         if (e.role == .helicopter and manual.canTake(s, h)) {
             try manual.take(s, h);
@@ -239,22 +247,73 @@ pub fn follow(s: *Sim) !void {
     }
     position(s, e, p.driver_yaw);
 }
-pub fn advance(s: *Sim) void {
+pub const Pose = struct {
+    base: Point,
+    yaw: f64,
+
+    // Radians. Positive pitch dips the nose and positive roll lifts
+    // the local +X side. The helicopter has no wheel suspension.
+    pitch: f64 = 0,
+    roll: f64 = 0,
+
+    fn current(s: *const Sim, e: *const Entity) Pose {
+        return .{
+            .base = .{ e.x, e.y + s.suspension.rise, e.z },
+            .yaw = s.owner.driver_yaw,
+            .pitch = s.suspension.pitch.angle,
+            .roll = s.suspension.roll.angle,
+        };
+    }
+};
+
+/// Use the same interpolated body for the vehicle, occupants and camera.
+pub fn pose(s: *const Sim, e: *const Entity, alpha: f64) Pose {
+    var now = Pose.current(s, e);
+    const prev = s.previous_vehicle orelse return now;
+    now.base = prev.base + (now.base - prev.base) * @as(Point, @splat(alpha));
+    now.yaw = prev.yaw + park.map.wrapPi(now.yaw - prev.yaw) * alpha;
+    now.pitch = prev.pitch + (now.pitch - prev.pitch) * alpha;
+    now.roll = prev.roll + (now.roll - prev.roll) * alpha;
+    return now;
+}
+
+pub fn advance(s: *Sim, drive_rate: u8) void {
     const p = &s.owner;
     const h = p.vehicle orelse return;
-    if (p.mode == .ride) return;
-    const a = s.ops.find(h);
     const e = s.population.?.registry.get(h) orelse return owner.leaveLot(s);
+    s.previous_vehicle = Pose.current(s, e);
+    if (p.mode != .ride) move(s, h, e, motor.substeps / drive_rate);
+}
+
+fn move(s: *Sim, h: Handle, e: *Entity, steps: u8) void {
+    const p = &s.owner;
+    const a = s.ops.find(h);
     if (a == null and e.role != .old_truck) return owner.leaveLot(s);
     const old = p.driver_yaw;
     const i = if (p.input.ticks == 0) owner.Input{} else p.input;
-    const x = e.x;
-    const y = e.y;
-    const z = e.z;
-    if (p.mode == .fly) motor.fly(s, e, i) else motor.drive(s, e, i);
-    const distance = std.math.hypot(e.x - x, e.z - z);
-    if (p.mode == .fly) p.flown += std.math.hypot(distance, e.y - y) else p.travelled += distance;
-    p.speed = distance / step;
+    const duration = motor.dt * @as(f64, @floatFromInt(steps));
+    var distance: f64 = 0;
+    if (p.mode == .fly) {
+        const x = e.x;
+        const y = e.y;
+        const z = e.z;
+        motor.fly(s, e, i, duration);
+        distance = std.math.hypot(e.x - x, e.z - z);
+        p.flown += std.math.hypot(distance, e.y - y);
+    } else {
+        s.gates.driving(s, e, p.driver_yaw, if (p.velocity != 0) p.velocity else i.forward);
+        for (0..steps) |_| {
+            const x = e.x;
+            const z = e.z;
+            const heading = p.driver_yaw;
+            const speed = p.velocity;
+            motor.drive(s, e, i);
+            distance += std.math.hypot(e.x - x, e.z - z);
+            s.suspension.settle(e, p.driver_yaw, park.map.wrapPi(p.driver_yaw - heading), p.velocity, p.velocity - speed, p.travelled + distance, 1);
+        }
+        p.travelled += distance;
+    }
+    p.speed = distance / duration;
     p.yaw = @mod(p.yaw + (p.driver_yaw - old), 2 * pi);
     if (a) |actor| {
         actor.duty.distance += distance;
@@ -264,3 +323,37 @@ pub fn advance(s: *Sim) void {
     } else s.survival.outpost.heading = p.driver_yaw;
     position(s, e, p.driver_yaw);
 }
+
+/// A paused park has no ticks. Arm only on deliberate controls, then coast
+/// and brake normally without running jobs, visitors or the economy.
+pub const PausedDrive = struct {
+    phase: u64 = 0,
+    armed: ?Handle = null,
+
+    pub fn update(self: *PausedDrive, s: *Sim, elapsed: u64, controls: bool) !void {
+        const p = &s.owner;
+        if (!controls or !s.time.paused or p.mode != .drive or p.dead or
+            s.story.talk != null or s.scenario.locked() or p.vehicle == null)
+        {
+            self.* = .{};
+            return;
+        }
+        const h = p.vehicle.?;
+        if (self.armed == null or !self.armed.?.eql(h)) {
+            if (p.input.ticks == 0 or (p.input.forward == 0 and p.input.side == 0)) return;
+            self.* = .{ .armed = h };
+        }
+        self.phase += @as(u64, @min(elapsed, std.time.ns_per_s / 10)) * HZ * motor.substeps;
+        const due: u8 = @intCast(self.phase / std.time.ns_per_s);
+        self.phase %= std.time.ns_per_s;
+        if (due == 0) return;
+        const e = s.population.?.registry.get(h) orelse return owner.leaveLot(s);
+        if (e.role == .bus and p.input.forward != 0) {
+            if (s.ops.find(h)) |a| try @import("../vehicles/bus_service.zig").close(s, &a.duty);
+        }
+        move(s, h, e, due);
+        p.sync();
+        s.previous_vehicle = null;
+        try s.population.?.traffic(&s.visitors);
+    }
+};

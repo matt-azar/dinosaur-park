@@ -170,12 +170,12 @@ pub fn canStep(s: *const Sim, from_x: f64, from_z: f64, x: f64, z: f64) ?bool {
 
 /// Native body sweeps cover fences and all other lots. For this garage
 /// test the four body corners against the open bay and nearby tree trunks.
-pub fn drive(s: *const Sim, e: *const entities.Entity, x: f64, z: f64, yaw: f64) bool {
-    const lot = garage(s) orelse return false;
+pub fn drive(s: *Sim, e: *const entities.Entity, x: f64, z: f64, yaw: f64) f64 {
+    const lot = garage(s) orelse return 0;
     const m = &park.world.get().map;
-    const mask = park.map.bodyWalls(park.map.BODY_GATES, lot.site.x, lot.site.z, lot.site.x + 4, lot.site.z + 4);
-    const shape = @import("../vehicles/vehicle_motion.zig").body(.old_truck);
-    if (m.bodySweep(e.x, e.z, s.owner.driver_yaw, x, z, yaw, &.{shape}, mask) < 1) return false;
+    const mask = park.map.bodyWalls(park.map.BODY_OPEN, lot.site.x, lot.site.z, lot.site.x + 4, lot.site.z + 4);
+    const shape = @import("../vehicles/vehicle_motion.zig").fullBody(.old_truck);
+
     const bay = Bay.init(lot.site);
     const sn = @sin(yaw);
     const cs = @cos(yaw);
@@ -186,20 +186,12 @@ pub fn drive(s: *const Sim, e: *const entities.Entity, x: f64, z: f64, yaw: f64)
             const px = x + side * cs * e.half_width + end * sn * 2.2;
             const pz = z - side * sn * e.half_width + end * cs * 2.2;
             const q = bay.local(px, pz);
-            if (@abs(q[0]) < 4 and @abs(q[1]) < 4 and !bay.allowed(px, pz)) return false;
+            if (@abs(q[0]) < 4 and @abs(q[1]) < 4 and !bay.allowed(px, pz)) return 0;
         };
     }
-    for (0..5) |j| for (0..5) |i| {
-        const cx = at.x + @as(i64, @intCast(i)) - 2;
-        const cz = at.z + @as(i64, @intCast(j)) - 2;
-        if (!m.inBounds(cx, cz) or m.treeAt(cx, cz) == 0) continue;
-        const point = m.cellCenter(cx, cz);
-        const dx = point.x - x;
-        const dz = point.z - z;
-        const radius: f64 = if (m.isGiant(cx, cz)) 0.95 else 0.32;
-        if (@abs(dx * cs - dz * sn) < e.half_width + radius and @abs(dx * sn + dz * cs) < 2.2 + radius) return false;
-    };
-    return true;
+    if (!m.isDrivable(at.x, at.z) and !inside(s, lot, at) and !at.eql(m.cellOf(e.x, e.z))) return 0;
+    if (!s.footing.truckClear(s, x, z, sn, cs, e.half_width)) return 0;
+    return m.bodySweep(e.x, e.z, s.owner.driver_yaw, x, z, yaw, &.{shape}, mask);
 }
 
 fn nearby(s: *const Sim) bool {
