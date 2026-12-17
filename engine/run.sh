@@ -12,6 +12,7 @@ if [[ ${1:-} == test ]]; then
     run_build test --summary all
 else
     run_build
+    export PARK_STAFF="${PARK_STAFF:-$here/../assets/staff}"
     export PARK_ADVICE="${PARK_ADVICE:-$here/../assets/dave}"
     exec "$out/bin/park" "$@"
 fi

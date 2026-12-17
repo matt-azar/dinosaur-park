@@ -1,4 +1,16 @@
-# Standalone terrain replay
+# Standalone comparisons
+
+## Geonomos candidate
+
+Run the pinned [candidate comparison](compare-layout.sh) from the game checkout with a local Geonomos checkout and the full DP-Zig revision. The script compiles trusted code from both revisions in disposable archives and leaves both working trees alone. It expects Zig 0.17.1, Python 3, Bash, Git and tar.
+
+```bash
+tools/engine-experiment/compare-layout.sh /path/to/Geonomos d853c0332fab15e27267a1f6f6929d6be8c0495b
+```
+
+See the [integration ledger](../../docs/handoffs/geonomos.md) for scope and exact results. This is an optional simulator comparison. Ordinary builds and tests require only the local provider.
+
+## Standalone terrain replay
 
 For the full park capture, shared map, routes and guest simulation, see [the standalone executable](../../engine/README.md). The tools below exercise individual calculations.
 
