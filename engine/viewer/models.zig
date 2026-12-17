@@ -82,6 +82,7 @@ pub const Library = struct {
     textures: std.StringHashMapUnmanaged(*draw.Texture) = .empty,
     fixed: std.ArrayList(Fixed) = .empty,
     snag: ?*draw.Group = null,
+    foot_shadow: ?*draw.Group = null,
     sliding: std.ArrayList(Leaf) = .empty,
     cabins: std.AutoHashMapUnmanaged(u32, @import("occupants.zig").Cabin) = .empty,
     crowd: std.AutoHashMapUnmanaged(u32, Person) = .empty,
@@ -556,15 +557,56 @@ pub const Library = struct {
         return self.person(h, people.guest(sim, i), base, yaw, speed);
     }
 
+    // VisitorRenderer.blob_mesh and PersonBatch._blob_at. Keep the same
+    // soft contact on Low, where there is no directional shadow map.
+    // Only pedestrians use these. Riders and room occupants have their
+    // own supports and are drawn separately.
+    fn contact(self: *Library, base: Vec, scale: f32) !void {
+        const radius = 0.45 * scale;
+        const center = geo.add(base, .{ 0, 0.05, 0 });
+        const sphere = bounds.Sphere{ .center = center, .radius = radius };
+        if (!self.view.sees(sphere)) return;
+        if (self.foot_shadow == null) self.foot_shadow = try contactMesh(&self.batch);
+        try self.batch.place(self.foot_shadow.?, .{
+            .world = bounds.world(center, 0, .{ radius, 1, radius }),
+            .kind = .contact,
+        }, sphere, false);
+    }
+
+    fn contactMesh(batch: *draw.Batch) !*draw.Group {
+        const segments = 10;
+        var verts: [segments + 1]data.Vertex = @splat(.{ .position = @splat(0), .normal = .{ 0, 1, 0 } });
+        var indices: [segments * 3]u32 = undefined;
+        verts[0].color[3] = 0.38;
+        for (0..segments) |i| {
+            const angle = @as(f32, @floatFromInt(i)) * (2.0 * std.math.pi / 10.0);
+            verts[i + 1].position = .{ @cos(angle), 0, @sin(angle) };
+            verts[i + 1].color[3] = 0;
+            indices[i * 3 ..][0..3].* = .{ 0, @intCast(i + 1), @intCast((i + 1) % segments + 1) };
+        }
+        return batch.model(&.{
+            .vertices = &verts,
+            .indices = &indices,
+            .surfaces = &.{.{ .first = 0, .count = indices.len, .alpha_mode = .BLEND }},
+            .min = .{ -1, 0, -1 },
+            .max = .{ 1, 0, 1 },
+        }, &.{.{}});
+    }
+
     pub fn guest(self: *Library, sim: *const Simulation, i: usize, base: Vec, row: []const f64) !bool {
         const h = sim.population.?.registry.handle(.guest, i) orelse return false;
         const speed = std.math.hypot(row[g.SX] - row[g.PX], row[g.SZ] - row[g.PZ]) * 15;
-        return self.person(h, people.guest(sim, i), base, @floatCast(row[g.SYAW]), if (speed > 12) 0 else @floatCast(speed));
+        const style = people.guest(sim, i);
+        if (!try self.person(h, style, base, @floatCast(row[g.SYAW]), if (speed > 12) 0 else @floatCast(speed))) return false;
+        try self.contact(base, style.scale[1]);
+        return true;
     }
 
     pub fn worker(self: *Library, h: Entities.Handle, e: *const Entities.Entity, base: Vec, yaw: f32, moving: bool) !bool {
         const style = people.worker(e.role, if (e.number == 0) h.index else e.number);
-        return self.person(h, style, base, yaw, if (moving) @floatCast(std.math.hypot(e.vx, e.vz)) else 0);
+        if (!try self.person(h, style, base, yaw, if (moving) @floatCast(std.math.hypot(e.vx, e.vz)) else 0)) return false;
+        try self.contact(base, style.scale[0]);
+        return true;
     }
 
     /// The story giant is outside the ordinary population. Keep a separate

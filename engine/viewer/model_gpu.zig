@@ -21,7 +21,7 @@ const Pipeline = sdl.SDL_GPUGraphicsPipeline;
 const Commands = sdl.SDL_GPUCommandBuffer;
 pub const Texture = sdl.SDL_GPUTexture;
 
-pub const Kind = enum(u32) { rigid, dinosaur, person, tree, livestock };
+pub const Kind = enum(u32) { rigid, dinosaur, person, tree, livestock, contact };
 pub const Instance = extern struct {
     world: Mat4,
     tint: Vec4 = @splat(1),
@@ -374,7 +374,7 @@ pub const Batch = struct {
         const coarse = distant and g.coarse != 0;
         const range = &g.ranges[@intFromBool(coarse)];
         try range.placements.append(self.allocator, item);
-        if (self.light.covers(sphere)) {
+        if (item.kind != .contact and self.light.covers(sphere)) {
             const items = range.placements.items;
             if (range.casters < items.len - 1) std.mem.swap(Instance, &items[range.casters], &items[items.len - 1]);
             range.casters += 1;

@@ -49,16 +49,28 @@ vec3 relief(vec3 n, vec3 tangentNormal) {
 }
 
 void main() {
+    if (kind == 5u) {
+        // Soft shadow under a pedestrian. It shares the transparent
+        // pass with glass, but has no reflections or hard outer edge.
+        float visibility = fogStart < haze.w ? 1.0 - smoothstep(fogStart, haze.w, length(toEye)) : 1.0;
+        pixel = vec4(0.042, 0.055, 0.074, paint.a * visibility);
+        return;
+    }
     vec4 dye = texture(albedoTex, uv);
     vec4 detail = texture(detailTex, uv);
     vec3 orm = mix(vec3(1.0, 0.84, 0.0), texture(ormTex, uv).rgb, material.ormAmount);
     float alpha = dye.a * paint.a * material.base.a;
     if (alpha < material.cutoff) discard;
-    if (kind == 3u && look.w > 0.0) {
-        // Stable screen-door fade needs no alpha sorting. The sun still
-        // sees every leaf when orbiting a resident through a canopy.
-        float threshold = fract(52.982 * fract(dot(gl_FragCoord.xy,vec2(0.06711056,0.00583715))));
-        if (threshold < look.w) discard;
+    if (kind == 3u) {
+        // In first person only the nearest leaves yield to the camera.
+        // Keep bark solid and leave the tree intact in the sun pass.
+        float fade = look.w;
+        if (dye.g > max(dye.r, dye.b) + 0.01) {
+            float keep = smoothstep(2.25 * 2.25, 3.25 * 3.25, dot(toEye, toEye));
+            fade = max(fade, 1.0 - keep);
+        }
+        float threshold = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+        if (threshold < fade) discard;
     }
     vec3 base = dye.rgb;
     if (kind == 3u) browseTree(base, mask, look.xyz);
