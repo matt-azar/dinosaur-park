@@ -27,6 +27,14 @@ Build on x86-64 Linux with CMake, a build executor, pkg-config, readelf, Wayland
 
 Extract and run `DinosaurPark.sh`. The launcher applies the existing hybrid graphics selection and locates the bundled SDL. Use `DINOPARK_GPU=report ./DinosaurPark.sh` to inspect the decision without starting the game. Players need a working X11 or Wayland display and a Vulkan driver. Their system supplies the display, audio and graphics drivers.
 
+### Windows x86-64
+
+Use `windows` in place of `linux` in the build command. Cross-build on the same Linux host with `rsvg-convert` from librsvg. The builder uses the pinned SDL MinGW kit, Zig's resource compiler and the game's own Start artwork. It verifies x64 PE headers, GUI mode and DLL imports, and includes the MinGW runtime notice. The release needs a Windows Vulkan driver.
+
+Extract `DinosaurPark-windows.zip` into its own directory and run `DinosaurPark.exe`. Keep `SDL3.dll` beside it. The executable is unsigned. For a native check on Windows, use the same Python version and run `py -3 -B engine/desktop/package.py check PATH_TO_ZIP --play` from the source checkout. The game itself does not require Python.
+
+Linux builders with Wine can choose `--wine` in place of `--play` to run the Windows checks in a temporary Wine prefix. Use a private display and the same GPU lock as for Linux, omitting `SDL_VIDEO_DRIVER=x11` so the application selects the Windows driver. This provides a compatibility test. Native Windows acceptance still requires a Windows machine.
+
 ## Verify a local package
 
 `check` validates the closed archive against its SHA-256 sidecar. It rejects unsafe paths, duplicate names, missing content, bad CRCs and packages at or above 1 GB installed or packed. The build also checks the full model library, save digests, credits and shader compilation. The archive includes the training data, staff dialogue, speech index, PCM recordings and platform notices.

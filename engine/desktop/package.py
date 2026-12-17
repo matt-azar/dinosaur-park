@@ -11,6 +11,7 @@ import zipfile
 
 import check
 import sdk
+import windows
 
 ROOT = Path(__file__).resolve().parents[2]
 ENGINE = ROOT / "engine"
@@ -102,12 +103,16 @@ def build(args):
         install = work / "install"
         install.mkdir()
         content(args, install)
-        linux(args, work, install)
         date = datetime.fromtimestamp(int(os.environ.get("SOURCE_DATE_EPOCH",
                                       datetime.now(timezone.utc).timestamp())), timezone.utc)
+        if args.target == "windows":
+            launcher = windows.build(args, work, install, date, compile_game)
+        else:
+            linux(args, work, install)
+            launcher = "DinosaurPark.sh"
         (install / "BUILD.txt").write_text(
             f"Dinosaur Park\n{args.target} {date:%Y-%m-%d}\nZig {sdk.ZIG}\nSDL {sdk.SDL}\n"
-            "Keep these files together. Start DinosaurPark.sh.\n", encoding="utf-8")
+            f"Keep these files together. Start {launcher}.\n", encoding="utf-8")
         candidate = work / name
         archive(install, candidate)
         check.inspect(candidate)
@@ -122,14 +127,18 @@ def main():
     commands = parser.add_subparsers(dest="target", required=True)
     verify = commands.add_parser("check", help="Verify an archive and optionally launch it")
     verify.add_argument("archive", type=Path)
-    verify.add_argument("--play", action="store_true", help="Run a trusted local build")
-    release = commands.add_parser("linux", help="Build the x86-64 Linux Vulkan release")
+    play = verify.add_mutually_exclusive_group()
+    play.add_argument("--play", action="store_true", help="Run the trusted build on its native OS")
+    play.add_argument("--wine", action="store_true", help="Run a trusted Windows build on Linux")
+    release = argparse.ArgumentParser(add_help=False)
     for flag in ("models", "notices", "starter", "showcase", "output"):
         release.add_argument("--" + flag, type=Path, required=True)
     release.add_argument("--jobs", type=int, choices=(1, 2), default=2)
+    commands.add_parser("linux", parents=[release], help="Build the x86-64 Linux Vulkan release")
+    commands.add_parser("windows", parents=[release], help="Build the x86-64 Windows Vulkan release")
     args = parser.parse_args()
     if args.target == "check":
-        check.verify(args.archive.resolve(), args.play)
+        check.verify(args.archive.resolve(), args.play, args.wine)
     else:
         build(args)
 
