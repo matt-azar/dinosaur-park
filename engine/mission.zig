@@ -7,6 +7,7 @@ const Handle = @import("entities.zig").Handle;
 const wildlife = @import("wildlife.zig");
 const scenario = @import("scenario.zig");
 const HZ = @import("clock.zig").HZ;
+const terrain = @import("owner_terrain.zig");
 const sp = park.spatial;
 const DS = park.animals.DS;
 const finish = scenario.finish;
@@ -39,7 +40,7 @@ pub fn hunters(s: *const Simulation) Census {
         if (!d.has(sp.CARNIVORE) or d.has(sp.DEAD | sp.GONE | sp.CARRIED)) continue;
         if (s.scenario.id == .stray and i == s.scenario.subject.?.index) continue;
         result.count += 1;
-        const meters = distance(d, &s.owner);
+        const meters = std.math.hypot(distance(d, &s.owner), d.y - s.owner.y);
         if (meters >= result.meters) continue;
         result.nearest = p.registry.handle(.dinosaur, i);
         result.meters = meters;
@@ -230,11 +231,13 @@ pub fn step(s: *Simulation) !void {
 fn evade(s: *Simulation, d: *const park.animals.Dino) void {
     const r = &s.scenario.runner;
     const m = &park.world.get().map;
-    const gap = distance(r, d);
+    const flat = distance(r, d);
+    const gap = std.math.hypot(flat, d.y - m.groundY(r.x, r.z));
     const direct = std.math.atan2(r.x - d.x, r.z - d.z);
     r.pressure = @max(0, r.pressure - @as(f64, 1) / HZ);
     r.speed = 0;
     if (gap >= 18 and (r.pressure == 0 or gap >= 34)) {
+        s.scenario.next = 0;
         r.yaw = direct + std.math.pi;
         if (gap < 40 and r.pressure == 0) {
             const clear = m.sight(.{ .x = @floatCast(r.x), .y = @floatCast(m.groundY(r.x, r.z) + 1), .z = @floatCast(r.z) }, .{ .x = @floatCast(d.x), .y = @floatCast(d.y + 2), .z = @floatCast(d.z) });
@@ -246,7 +249,7 @@ fn evade(s: *Simulation, d: *const park.animals.Dino) void {
                     .z = r.z,
                     .y = m.groundY(r.x, r.z),
                     .yaw = r.yaw,
-                    .pitch = std.math.atan2(d.y + 1.8 * d.girth - m.groundY(r.x, r.z) - 1.05, gap),
+                    .pitch = std.math.atan2(d.y + 1.8 * d.girth - m.groundY(r.x, r.z) - 1.05, flat),
                 };
                 if (@import("survival_gear.zig").evade(s, &who)) r.pressure = 2.5;
                 if (d.has(sp.DEAD)) finish(s, .animal_died);
@@ -254,25 +257,28 @@ fn evade(s: *Simulation, d: *const park.animals.Dino) void {
         }
         return;
     }
-    // Consider eight directions with a bias toward tree cover. Recheck
-    // the immediate step too, including cells right beside the shore.
-    var best: f64 = -std.math.inf(f64);
-    for (0..8) |i| {
-        const yaw = direct + std.math.tau * @as(f64, @floatFromInt(i)) / 8;
-        const dx = @sin(yaw);
-        const dz = @cos(yaw);
-        const c = m.cellOf(r.x + dx * 3, r.z + dz * 3);
-        if (!m.isWalkable(c.x, c.z) or m.isWater(c.x, c.z)) continue;
-        const next_cell = m.cellOf(r.x + dx * 4.8 / HZ, r.z + dz * 4.8 / HZ);
-        if (!m.isWalkable(next_cell.x, next_cell.z) or m.isWater(next_cell.x, next_cell.z) or m.treeAt(next_cell.x, next_cell.z) != 0) continue;
-        const score = @cos(yaw - direct) + m.treeFraction(c.x, c.z, 2);
-        if (score <= best) continue;
-        best = score;
-        r.yaw = yaw;
-        r.speed = 4.8;
+    // MissionOwner holds a chosen escape heading for 0.4 seconds. A
+    // blocked step triggers a fresh choice on the very next tick.
+    if (s.scenario.elapsed >= s.scenario.next) {
+        var best: f64 = -std.math.inf(f64);
+        for (0..8) |i| {
+            const yaw = direct + std.math.tau * @as(f64, @floatFromInt(i)) / 8;
+            const c = m.cellOf(r.x + @sin(yaw) * 3, r.z + @cos(yaw) * 3);
+            if (!m.isWalkable(c.x, c.z) or m.isWater(c.x, c.z)) continue;
+            const score = @cos(yaw - direct) + m.treeFraction(c.x, c.z, 2);
+            if (score <= best) continue;
+            best = score;
+            r.yaw = yaw;
+        }
+        if (!std.math.isFinite(best)) return;
+        s.scenario.next = s.scenario.elapsed + 6;
     }
-    r.x += @sin(r.yaw) * r.speed / HZ;
-    r.z += @cos(r.yaw) * r.speed / HZ;
+    const stride = terrain.run_speed / @as(f64, HZ);
+    const to = terrain.walk(s, .{ .x = r.x, .z = r.z }, @sin(r.yaw) * stride, @cos(r.yaw) * stride, true);
+    r.speed = @min(terrain.run_speed, distance(r, to) * HZ);
+    if (r.speed < 0.001) s.scenario.next = 0;
+    r.x = to.x;
+    r.z = to.z;
 }
 
 pub const Body = struct {
@@ -324,7 +330,7 @@ pub fn moveSubject(s: *Simulation, cell: i32) !void {
 pub fn respawn(s: *Simulation, cell: i32) !void {
     const st = &s.scenario;
     if (st.id == .rex) {
-        st.runner = try @import("mission_layout.zig").hide(cell);
+        st.runner = try @import("mission_layout.zig").hide(s, cell);
         try moveSubject(s, cell);
     } else if (st.id == .pig) {
         const d = wildlife.stockAt(s, st.stock) orelse return error.MissingMissionAnimal;

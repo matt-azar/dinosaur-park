@@ -49,7 +49,7 @@ fn findStray(land: park.map.Region, spawn: i32) !i32 {
     return error.NoStraySite;
 }
 
-pub fn hide(spawn: i32) !Runner {
+pub fn hide(s: *Simulation, spawn: i32) !Runner {
     const m = &park.world.get().map;
     const origin = center(spawn);
     const region = m.regionOf(@rem(spawn, m.n), @divTrunc(spawn, m.n));
@@ -61,7 +61,7 @@ pub fn hide(spawn: i32) !Runner {
             const c = m.cellOf(origin.x + meters * @cos(angle), origin.z + meters * @sin(angle));
             if (!m.inBounds(c.x, c.z) or m.regionOf(c.x, c.z) != region) continue;
             const cell: i32 = @intCast(m.index(c.x, c.z));
-            if (!site(cell)) continue;
+            if (!site(cell) or s.footing.rockAt(s, c)) continue;
             const shade = m.treeFraction(c.x, c.z, 3);
             if (shade <= cover) continue;
             chosen = cell;
@@ -118,7 +118,7 @@ pub fn install(s: *Simulation) !void {
     if (st.id == .pig) st.stock = try @import("stock_birth.zig").grown(&s.population.?.herd, park.spatial.PIG, @intCast(x), @intCast(z));
     if (st.id == .rex) {
         st.subject = try founder(s, "tyrannosaurus", st.spawn, true);
-        st.runner = try hide(st.spawn);
+        st.runner = try hide(s, st.spawn);
     }
     if (st.id == .stray) {
         const spot = try findStray(land, st.spawn);

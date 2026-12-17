@@ -59,6 +59,12 @@ const stones = [_][3]f32{
     .{ 1, 0.6, 0.88 }, .{ 1.22, 0.2, 0.82 }, .{ 0.43, 1.27, 0.36 }, .{ 1.08, 0.52, 0.8 }, .{ 0.81, 0.87, 0.65 },
 };
 
+/// The nominal width of a rock before its silhouette stretches the mesh.
+pub fn rockWidth(row: Row) f64 {
+    std.debug.assert(row.kind == .rock and row.variant < stones.len);
+    return row.width / stones[row.variant][0];
+}
+
 fn place(field: HeightField, x: usize, z: usize, rng: *Rng, kind: scenery.Kind, variant: u8, rgb: u32, size: [3]f32, scale: f32) Row {
     const spread: f64 = if (kind == .rock) 0.15 else 0.25;
     const wx: f32 = @floatCast((@as(f64, @floatFromInt(x)) + 0.5 + rng.range(-spread, spread)) * field.cell);

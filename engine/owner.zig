@@ -13,6 +13,7 @@ const Point = decks.Point;
 const dt = clock.TICK;
 const needs = @import("owner_needs.zig");
 const rides = @import("owner_ride.zig");
+const terrain = @import("owner_terrain.zig");
 const pi = std.math.pi;
 pub const Mode = enum { map, foot, room, deck, ride, drive, fly, balloon, sitting };
 pub const Stance = enum { stand, crouch, prone };
@@ -253,51 +254,7 @@ pub fn leaveLot(s: *Simulation) void {
     place(s, spot[0], spot[2], p.yaw) catch unreachable;
 }
 
-fn tilt(p: *State, x: f64, z: f64) void {
-    const m = &park.world.get().map;
-    const c = m.cellOf(x, z);
-    const along = m.bridge[m.index(c.x, c.z)] & park.map.BRIDGE_ALONG_Z != 0;
-    const here = m.cellOf(p.x, p.z);
-    const over = m.isOver(c.x, c.z);
-    const road_entry = (if (along) c.x != here.x else c.z != here.z) and m.isRoad(c.x, c.z);
-    p.under_deck = over and (p.under_deck or (road_entry and !m.isBridge(here.x, here.z)));
-}
-
-fn canMove(s: *const Simulation, x: f64, z: f64) bool {
-    const p = &s.owner;
-    return canStep(s, p.x, p.z, p.under_deck, x, z);
-}
-
-/// One axis at a time, so a diagonal cannot clip through a fence corner.
-pub fn canStep(s: *const Simulation, from_x: f64, from_z: f64, under_deck: bool, x: f64, z: f64) bool {
-    const m = &park.world.get().map;
-    const a = m.cellOf(from_x, from_z);
-    if (!m.inBounds(a.x, a.z)) return false;
-    const b = m.cellOf(x, z);
-    if (!m.inBounds(b.x, b.z)) return false;
-    if (s.survival.outpost.truck != null and (m.isBuilt(a.x, a.z) or m.isBuilt(b.x, b.z))) {
-        if (@import("survival_truck.zig").canStep(s, from_x, from_z, x, z)) |ok| return ok;
-    }
-    if (a.x == b.x and a.z == b.z) return true;
-    if (m.isBuilt(b.x, b.z) and !m.isVisitorCell(b.x, b.z)) return false;
-    if (m.isGiant(b.x, b.z)) return false;
-    if (m.fenceBetween(a.x, a.z, b.x, b.z) != 0) {
-        const vertical = a.x != b.x;
-        if (!m.gateBetween(a.x, a.z, b.x, b.z) or s.gates.amount(@intCast(@max(a.x, b.x)), @intCast(@max(a.z, b.z)), vertical) < 0.92) return false;
-    }
-    if (m.isBridge(b.x, b.z) and !m.isBridge(a.x, a.z)) {
-        if (m.isWater(a.x, a.z)) return false;
-        const along = m.bridge[m.index(b.x, b.z)] & park.map.BRIDGE_ALONG_Z != 0;
-        if (if (along) a.x != b.x else a.z != b.z) return m.isOver(b.x, b.z) and m.isRoad(b.x, b.z);
-    }
-    if (m.isBridge(a.x, a.z)) {
-        const along = m.bridge[m.index(a.x, a.z)] & park.map.BRIDGE_ALONG_Z != 0;
-        const side = if (along) a.x != b.x else a.z != b.z;
-        if (under_deck) return side or m.isRoad(b.x, b.z);
-        if (side and !m.isBridge(b.x, b.z)) return false;
-    }
-    return true;
-}
+pub const canStep = terrain.stockStep;
 
 fn stride(p: *State, d: f64) void {
     p.speed = d / dt;
@@ -309,20 +266,17 @@ fn foot(s: *Simulation, dx: f64, dz: f64) void {
     const p = &s.owner;
     const m = &park.world.get().map;
     s.gates.onFoot(s, p.x, p.z);
-    if (dx != 0 and canMove(s, p.x + dx, p.z)) {
-        tilt(p, p.x + dx, p.z);
-        p.x += dx;
-    }
-    if (dz != 0 and canMove(s, p.x, p.z + dz)) {
-        tilt(p, p.x, p.z + dz);
-        p.z += dz;
-    }
+    const to = terrain.walk(s, .{ .x = p.x, .z = p.z, .under_deck = p.under_deck }, dx, dz, false);
+    p.x = to.x;
+    p.z = to.z;
+    p.under_deck = to.under_deck;
     const floor = if (p.under_deck) m.heightAt(p.x, p.z) else m.groundY(p.x, p.z);
-    p.swimming = m.water_level - floor > 1.15;
+    const water = terrain.depth(m, to);
+    p.swimming = water > terrain.swim_depth;
+    if (water > 0.3) p.stance = .stand;
     if (p.swimming) {
         p.jump = 0;
         p.falling = 0;
-        p.stance = .stand;
     }
     if (p.jump > 0 or p.falling > 0) {
         p.jump = @max(0, p.jump + p.falling * dt - 6.5 * dt * dt);
@@ -449,7 +403,7 @@ pub fn advance(s: *Simulation) !void {
     const side = if (i.ticks > 0) i.side else 0;
     p.input.ticks -|= 1;
     const speed: f64 = if (p.swimming) (if (p.running) @as(f64, 2) else 1.3) else switch (p.stance) {
-        .stand => if (p.running) @as(f64, 5.5) else 1.6,
+        .stand => if (p.running) @as(f64, terrain.run_speed) else 1.6,
         .crouch => 1.1,
         .prone => 0.45,
     };

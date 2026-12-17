@@ -50,7 +50,7 @@ pub fn prepare(s: *Simulation) !void {
     // automatic only for the authored objectives, never for normal reserves.
     const n = @import("stock_birth.zig").census(&s.population.?.herd);
     const hero: usize = if (st.subject != null or st.stock != 0) 1 else 0;
-    if (st.id == .rex) st.runner = try layout.hide(st.spawn);
+    if (st.id == .rex) st.runner = try layout.hide(s, st.spawn);
     if (n.dinosaurs + n.stock > hero) return;
     if (st.id.definition().stock) return stock(s);
     const region = m.regionOf(@rem(st.spawn, m.n), @divTrunc(st.spawn, m.n));

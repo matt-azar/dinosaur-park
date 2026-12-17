@@ -78,6 +78,7 @@ pub const Simulation = struct {
     buildings: Buildings = .{},
     advisers: @import("advisers.zig").State = .{},
     owner: @import("owner.zig").State = .{},
+    footing: @import("owner_terrain.zig").Footing = .{},
     story: @import("story.zig").State = .{},
     survival: @import("survival.zig").State = .{},
     scenario: @import("scenario.zig").State = .{},

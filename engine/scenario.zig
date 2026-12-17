@@ -96,7 +96,7 @@ pub const State = struct {
     fix_x: f64 = 0,
     fix_z: f64 = 0,
     radius: f64 = 0,
-    next: u64 = 0,
+    next: u64 = 0, // Next collar fix or hunter heading decision.
     runner: Runner = .{},
 
     pub const Runner = struct {
@@ -210,9 +210,9 @@ pub fn validate(s: *Simulation) !void {
     if (st.id == .rex) {
         const r = st.runner;
         if (r.x < 0 or r.z < 0 or r.x >= extent or r.z >= extent or @abs(r.yaw) > 4 * std.math.pi or
-            r.speed < 0 or r.speed > 4.8 or r.pressure < 0 or r.pressure > 2.5) return error.InvalidScenario;
+            r.speed < 0 or r.speed > @import("owner_terrain.zig").run_speed or r.pressure < 0 or r.pressure > 2.5 or st.next > st.elapsed +| 6) return error.InvalidScenario;
     }
-    if (st.id != .stray and (st.phase != .find or st.remaining != 0 or st.radius != 0 or st.attempts != 4 or st.next != 0)) return error.InvalidScenario;
+    if (st.id != .stray and (st.phase != .find or st.remaining != 0 or st.radius != 0 or st.attempts != 4 or (st.id != .rex and st.next != 0))) return error.InvalidScenario;
     if (st.phase == .find and st.remaining != 0 or st.phase == .settling and st.remaining > 6 * HZ or
         st.phase == .waiting and st.radius != 0 or st.next > st.elapsed +| 6 * HZ or
         @abs(st.fix_x) > extent + 90 or @abs(st.fix_z) > extent + 90) return error.InvalidScenario;
