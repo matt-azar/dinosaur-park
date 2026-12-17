@@ -306,6 +306,11 @@ State: claimed 2026-12-17 · Codex@dellpc
 
 Matt requested the remaining standalone milestones on December 17. Build standalone Linux, Windows and macOS packages with release shaders, library and profile paths, notices and content. Test locally and record target-specific evidence and missing tests in engine-desktop.md. No publication.
 
+### item-107 · build and check an independent game
+State: claimed 2026-12-17 · Codex@dellpc
+
+Matt requested the remaining standalone milestones on December 17. Replace GDScript as the source of the standalone catalog, generate a native playable showcase with the Zig simulation, and provide a clean build including assets, notices and checks. Prove independence from a fresh checkout. Keep shipping inputs and Geonomos boundaries intact. Record in engine-independent.md.
+
 ### item-96 · engine: import existing player parks
 State: waiting on a separate decision to pursue optional legacy conversion (no release dependency, see [roadmap](../standalone-roadmap.md))
 
