@@ -57,6 +57,7 @@ pub const Panel = enum { none, inventory, journal, notices, advice, marketing, r
 pub const TitleAction = enum { new, starter, showcase, resume_park, settings, credits, next, previous };
 pub const Action = union(enum) {
     title: TitleAction,
+    welcome: @import("welcome.zig").Choice,
     island: @import("islands.zig").Action,
     credit: @import("credits.zig").Action,
     to_title,
@@ -183,6 +184,7 @@ pub const Ui = struct {
     challenge: @import("scenario.zig").Ui = .{},
     awards: @import("../achievements.zig").State = .{},
     show_awards: bool = false,
+    welcome: bool = false,
     mode: @import("../progress.zig").Mode = .park,
     notice_ui: @import("advice.zig").Ui = .{},
     mission_best: u64 = 0,
@@ -217,6 +219,10 @@ pub const Ui = struct {
     notice: [128]u8 = undefined,
     notice_len: usize = 0,
     remaining: f32 = 0,
+
+    pub fn modal(self: *const Ui, world: *const Simulation) bool {
+        return self.welcome or self.challenge.modal(world);
+    }
 
     pub fn message(self: *Ui, text: Text) void {
         const n = @min(self.notice.len, text.len);
@@ -914,6 +920,7 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
             try @import("story.zig").dialog(c, w);
         } else try @import("story.zig").encounter(c, w);
     };
+    if (ui.welcome) if (world) |w| try @import("welcome.zig").draw(c, w);
     if (ui.remaining > 0) {
         const y = if (ui.menu != null) c.height - 39 else if (ui.panel != .none) c.height - 101 else if (world != null and world.?.story.moby.active()) @as(f32, 157) else 85;
         const x = if (ui.panel != .none and c.width > 1050) c.width - 417 else (c.width - 400) * 0.5;

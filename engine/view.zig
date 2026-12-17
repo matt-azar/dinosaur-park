@@ -408,12 +408,8 @@ const Scene = struct {
         if (request == .fresh and !request.fresh.staffed) {
             self.editor.landing(m, &self.orbit);
             self.orbit.distance = 54;
-            if (self.world.isReserve()) {
-                self.orbit.overview();
-                self.ui.panel = .reserve;
-                self.ui.message("Choose an animal to follow or add wildlife to the reserve.");
-            } else self.ui.message("Start with Park HQ under Operations.");
-            self.ui.remaining = 6;
+            if (self.world.isReserve()) self.orbit.overview();
+            self.ui.welcome = true;
         }
     }
 
@@ -586,7 +582,7 @@ const Scene = struct {
     pub fn draw(self: *Scene, actors: bool) !void {
         self.observe();
         self.updateAwards();
-        if (self.ui.challenge.modal(self.world)) self.overlay = true;
+        if (self.ui.modal(self.world)) self.overlay = true;
         if (self.graph_version != self.world.input.graph_version) try self.load();
         self.mesh.clear();
         self.orbit.track(self.world);
@@ -1094,7 +1090,7 @@ const Scene = struct {
     }
 
     fn freePointer(self: *Scene) bool {
-        return self.ui.at_title or !self.active or self.ui.show_awards or self.ui.challenge.modal(self.world) or (!self.world.owner.active() and !self.world.scenario.playingAnimal()) or self.world.story.talk != null or self.world.owner.dead or self.ui.panel != .none or self.world.survival.life.asleep or self.ui.menu != null or self.held(sdl.SDLK_LALT) or self.held(sdl.SDLK_RALT);
+        return self.ui.at_title or !self.active or self.ui.show_awards or self.ui.modal(self.world) or (!self.world.owner.active() and !self.world.scenario.playingAnimal()) or self.world.story.talk != null or self.world.owner.dead or self.ui.panel != .none or self.world.survival.life.asleep or self.ui.menu != null or self.held(sdl.SDLK_LALT) or self.held(sdl.SDLK_RALT);
     }
 
     fn pressedWalk(self: *Scene, button: u8, mod: u32) bool {
@@ -1237,6 +1233,10 @@ const Scene = struct {
                 files.act(self, action) catch |err| files.report(self, err);
                 if (ui.at_title and action == .back) try self.backToMenu();
             },
+            .welcome => |choice| {
+                try @import("viewer/welcome.zig").accept(ui, w, choice);
+                self.just_loaded = true;
+            },
             .challenge => |action| return self.challengeAction(action),
             .title => |action| try self.titleAction(action),
             .island => |action| {
@@ -1248,7 +1248,7 @@ const Scene = struct {
                             ui.message("Choose a seed in range.");
                             return true;
                         }
-                        self.lobby.pending = .{ .fresh = .{ .seed = picker.seed, .size = picker.size, .mode = picker.mode, .stock = if (picker.mode == .reserve) picker.stock else .normal } };
+                        self.lobby.pending = .{ .fresh = .{ .seed = picker.seed, .size = picker.size, .mode = picker.mode } };
                         ui.settings.island_size = picker.size;
                         self.persist();
                     },
@@ -1730,6 +1730,12 @@ const Scene = struct {
         if (self.world.story.talk != null and ui.menu == null) return self.ownerKey(physical);
         const code = ui.settings.canonical(physical);
         const st = &self.world.scenario;
+        if (ui.welcome) {
+            switch (physical) {
+                sdl.SDLK_RETURN, sdl.SDLK_KP_ENTER, sdl.SDLK_SPACE, sdl.SDLK_ESCAPE => return self.activate(.{ .welcome = if (!self.world.isReserve()) .park else if (physical == sdl.SDLK_ESCAPE) .empty else .stock }),
+                else => return true,
+            }
+        }
         if (ui.menu == null and ui.challenge.modal(self.world)) {
             if (physical == sdl.SDLK_RETURN or physical == sdl.SDLK_KP_ENTER) return self.challengeAction(if (st.status == .ready) .begin else if (st.mission()) .retry else .keep_playing);
             if (physical == sdl.SDLK_ESCAPE) {
@@ -2120,7 +2126,7 @@ const Scene = struct {
                 } else ui.message("Drop a .save file here to import it."),
                 sdl.SDL_EVENT_MOUSE_WHEEL => {
                     const y = ev.wheel.y * @as(f32, if (ev.wheel.direction == sdl.SDL_MOUSEWHEEL_FLIPPED) -1 else 1);
-                    if (self.anchor != null or y == 0) continue;
+                    if (self.anchor != null or ui.welcome or y == 0) continue;
                     if (!self.freePointer()) {
                         if (camp_ui.wheel(ui, self.world, y)) self.campCommand(camp_ui.chamber(ui, self.world)) else self.walk.zoom(y);
                         continue;
@@ -2240,7 +2246,7 @@ const Scene = struct {
         if (self.asking() or self.naming() or self.anchor != null or ui.at_title or self.finances != null or ui.menu != null or self.just_loaded) return true;
         const dx = signed(self.held(sdl.SDLK_D) or self.held(sdl.SDLK_RIGHT), self.held(sdl.SDLK_A) or self.held(sdl.SDLK_LEFT));
         const dz = signed(self.held(sdl.SDLK_S) or self.held(sdl.SDLK_DOWN), self.held(sdl.SDLK_W) or self.held(sdl.SDLK_UP));
-        if (ui.show_awards or ui.challenge.modal(self.world)) return true;
+        if (ui.show_awards or ui.modal(self.world)) return true;
         if (self.world.scenario.playingAnimal()) {
             const free = self.freePointer();
             const view = self.world.scenario.input;
@@ -2384,7 +2390,7 @@ const Scene = struct {
             if (self.just_loaded) {
                 previous = sdl.SDL_GetTicksNS();
                 self.just_loaded = false;
-            } else if (self.ui.menu == null and !self.ui.show_awards and !self.ui.challenge.modal(self.world) and self.world.scenario.status != .editing) {
+            } else if (self.ui.menu == null and !self.ui.show_awards and !self.ui.modal(self.world) and self.world.scenario.status != .editing) {
                 const day = if (self.world.isReserve()) @import("reserve.zig").dayTicks(self.world) else if (self.world.catalog) |*cat| @import("economy.zig").dayTicks(cat.data()) else 7200;
                 const before = self.world.time.tick;
                 if (self.world.owner.until_morning > before and !self.world.time.paused) {
@@ -2896,6 +2902,12 @@ const Scene = struct {
         try self.enter(init, opts);
         if (self.world.input.seed != 12345 or self.session.summary().cells != 128) return error.WrongIsland;
         if (self.world.progress.mode != .park or self.world.research == null) return error.ExpectedNormalPark;
+        try self.draw(true);
+        try self.screen(shot, "welcome");
+        _ = try self.keyboard(sdl.SDLK_F5);
+        if (!self.ui.welcome or self.ui.browser.current != 0) return error.InputBehindWelcome;
+        try self.pressButton(.{ .welcome = .park });
+        if (self.ui.welcome or self.editor.active or self.world.time.tick != 0) return error.UnexpectedFirstTool;
         if (opts.play_test) return @import("viewer/park_play_test.zig").run(self, init, opts);
         try @import("command.zig").load(self.world, @embedFile("examples/park.json"));
         for (0..1100) |_| {
@@ -3123,6 +3135,10 @@ const Scene = struct {
         try self.screen(shot, "wild-island");
         try self.pressButton(.{ .island = .start });
         try self.enter(init, opts);
+        if (!self.ui.welcome or @import("stock_birth.zig").census(&self.world.population.?.herd).dinosaurs != 0) return error.StartedBeforeChoice;
+        try self.draw(true);
+        try self.screen(shot, "wildarrival");
+        try self.pressButton(.{ .welcome = .stock });
         const census = @import("stock_birth.zig").census(&self.world.population.?.herd);
         if (!self.world.isReserve() or census.dinosaurs == 0 or census.stock == 0) return error.EmptyReserve;
         self.ui.remaining = 0;
@@ -3398,7 +3414,7 @@ fn startSession(init: std.process.Init, request: title.Request, profile: ?std.Io
         const plan = request.fresh;
         var catalog = try @import("catalog.zig").Catalog.defaults(init.gpa);
         defer catalog.deinit();
-        const land = try @import("island.zig").start(init.gpa, &catalog, plan.seed, plan.size, plan.mode, plan.stock);
+        const land = try @import("island.zig").start(init.gpa, &catalog, plan.seed, plan.size, plan.mode, if (plan.mode == .reserve) .empty else .normal);
         errdefer init.gpa.free(land.bytes);
         // create already installed the map. The simulation borrows the remaining sections.
         return .{ .source = land.bytes, .world = try sim.Simulation.init(try format.Capture.parse(land.bytes), init.gpa) };

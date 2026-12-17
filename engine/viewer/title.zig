@@ -19,7 +19,7 @@ pub const Request = union(enum) {
     path: Text,
     slot: slots.Info,
     challenge: @import("scenario.zig").Launch,
-    fresh: struct { seed: u64, size: u32, staffed: bool = false, stock: @import("../island.zig").Stock = .normal, mode: @import("../island.zig").Mode = .park },
+    fresh: struct { seed: u64, size: u32, staffed: bool = false, mode: @import("../island.zig").Mode = .park },
 };
 
 pub const State = struct {
