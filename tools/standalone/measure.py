@@ -71,7 +71,7 @@ def main():
     cli.add_argument("scenes", type=Path, help="Directory containing park.save and reserve.save")
     cli.add_argument("output", type=Path, help="New directory for logs, frames and summary.csv")
     cli.add_argument("--quality", required=True, choices=["low", "medium", "high", "ultra"])
-    cli.add_argument("--size", default="1280x720", help="Requested size. Check actual pixels in the results.")
+    cli.add_argument("--size", help="Optional window size (default 1280x720). Check actual pixels in the results.")
     args = cli.parse_args()
     launcher = args.game.resolve() / "DinosaurPark.sh"
     binary = digest(launcher.with_name("DinosaurPark.x86_64"))
@@ -92,7 +92,8 @@ def main():
                 with lock.open("a") as gpu, stem.with_suffix(".log").open("xb") as out:
                     fcntl.flock(gpu, fcntl.LOCK_EX)
                     subprocess.run([launcher, "--benchmark", path, "--quality", args.quality,
-                                    "--size", args.size, "--threads", "4", "--speed", "4",
+                                    *(["--size", args.size] if args.size else []),
+                                    "--threads", "4", "--speed", "4",
                                     "--route", route, "--warmup", "4", "--seconds", "12",
                                     "--output", stem.with_suffix(".csv")], cwd=tmp, env=env,
                                    stdout=out, stderr=subprocess.STDOUT, check=True, timeout=240)

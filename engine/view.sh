@@ -5,7 +5,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 if [[ ${1:-} == --help ]]; then
     echo 'Run engine/view.sh with no arguments for the title, or --title-test [--output PREFIX] for a temporary visit.'
     echo 'Usage: engine/view.sh [--title | --title-test | --play-test | --challenge-test]'
-    echo '       engine/view.sh [--benchmark | --ui-test | --shot | --check | --edit-test | --build-test | --finance-test | --visitors-test | --staff-test | --window-test] PARK|--continue [--mute] [--save-on-exit] [--threads N] [--save NEW_FILE] [--models PACK|none] [--quality low|medium|high|ultra]'
+    echo '       engine/view.sh [--benchmark | --ui-test | --shot | --check | --edit-test | --build-test | --finance-test | --visitors-test | --staff-test | --window-test] PARK|--continue [--mute] [--save-on-exit] [--size WxH] [--threads N] [--save NEW_FILE] [--models PACK|none] [--quality low|medium|high|ultra]'
     echo 'Use --shot with --output NEW.png [--hud] [--camera X,Y,Z,DIST,YAW,PITCH] [--fov DEG] [--light-time DAY_FRACTION] [--ticks N] [--size WxH] [--frames N].'
     echo 'Use --benchmark with [--route showcase|overview|walk] [--speed 1|2|4] [--warmup S] [--seconds S] [--output NEW.csv].'
     echo 'Use --check for offscreen software rendering. See engine/README.md for controls.'

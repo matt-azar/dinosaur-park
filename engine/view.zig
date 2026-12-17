@@ -88,6 +88,11 @@ const Options = struct {
             opts.file = args[i];
             i += 1;
         }
+        const windowed = opts.mode == .interactive or opts.mode == .benchmark;
+        if (windowed) {
+            opts.shot.width = 1280;
+            opts.shot.height = 720;
+        }
         while (i < args.len) {
             if (opts.mode == .shot and std.mem.eql(u8, args[i], "--hud")) {
                 opts.shot.hud = true;
@@ -120,6 +125,8 @@ const Options = struct {
                 opts.models = args[i + 1];
             } else if (std.mem.eql(u8, args[i], "--save") and opts.save == null) {
                 opts.save = args[i + 1];
+            } else if (windowed and std.mem.eql(u8, args[i], "--size")) {
+                try opts.shot.option(args[i], args[i + 1]);
             } else if (opts.mode == .benchmark) {
                 try opts.benchmark.option(args[i], args[i + 1]);
             } else if (opts.mode == .shot or opts.mode == .ui_test or opts.mode == .title_test) {
@@ -131,6 +138,23 @@ const Options = struct {
         return opts;
     }
 };
+
+test "window and benchmark share a requested size without changing offscreen defaults" {
+    const t = std.testing;
+    const menu_args = try Options.parse(&.{ "view", "--title" });
+    try t.expectEqual(1280, menu_args.shot.width);
+    try t.expectEqual(720, menu_args.shot.height);
+    const play = try Options.parse(&.{ "view", "island.save", "--size", "1440x1080" });
+    try t.expectEqual(1080, play.shot.height);
+    const route_args = try Options.parse(&.{ "view", "--benchmark", "park.save", "--size", "932x1005", "--speed", "4", "--route", "walk" });
+    try t.expectEqual(932, route_args.shot.width);
+    try t.expectEqual(1005, route_args.shot.height);
+    try t.expectEqual(.walk, route_args.benchmark.route);
+    try t.expectEqual(4, route_args.benchmark.speed);
+    const capture = try Options.parse(&.{ "view", "--shot", "park.save", "--output", "new.png" });
+    try t.expectEqual(1440, capture.shot.width);
+    try t.expectError(error.InvalidArguments, Options.parse(&.{ "view", "--title", "--size", "1280,720" }));
+}
 
 pub const Scene = struct {
     world: *sim.Simulation,
@@ -3741,13 +3765,11 @@ fn run(init: std.process.Init) !void {
     defer sdl.SDL_Quit();
     const start = sdl.SDL_GetTicksNS();
     const width: u32 = switch (opts.mode) {
-        .interactive, .benchmark => 1280,
-        .shot, .ui_test, .title_test => opts.shot.width,
+        .interactive, .benchmark, .shot, .ui_test, .title_test => opts.shot.width,
         else => 800,
     };
     const height: u32 = switch (opts.mode) {
-        .interactive, .benchmark => 720,
-        .shot, .ui_test, .title_test => opts.shot.height,
+        .interactive, .benchmark, .shot, .ui_test, .title_test => opts.shot.height,
         else => 450,
     };
     const flags = platform.window_flag | sdl.SDL_WINDOW_RESIZABLE | sdl.SDL_WINDOW_HIGH_PIXEL_DENSITY;
@@ -3877,7 +3899,7 @@ pub fn main(init: std.process.Init) u8 {
     run(init) catch |err| {
         std.debug.print("park-view: {s}\n", .{@errorName(err)});
         if (err == error.InvalidArguments)
-            std.debug.print("park-view [--title | --title-test | --play-test | --challenge-test] or [--benchmark | --ui-test | --shot | --check | --edit-test | --build-test | --finance-test | --visitors-test | --staff-test | --window-test] FILE|--continue [--save-on-exit] [--threads N] [--save NEW_FILE] [--models PACK|none] [--quality low|medium|high|ultra]\n  --benchmark accepts [--route showcase|overview|walk] [--speed 1|2|4] [--warmup S] [--seconds S] [--output NEW.csv]\n  --shot requires --output NEW.png [--hud] [--camera X,Y,Z,DIST,YAW,PITCH] [--fov DEG (5..120)] [--light-time DAY_FRACTION (0..1)] [--ticks N] [--size WxH] [--frames N]\n", .{});
+            std.debug.print("park-view [--title | --title-test | --play-test | --challenge-test] or [--benchmark | --ui-test | --shot | --check | --edit-test | --build-test | --finance-test | --visitors-test | --staff-test | --window-test] FILE|--continue [--save-on-exit] [--size WxH] [--threads N] [--save NEW_FILE] [--models PACK|none] [--quality low|medium|high|ultra]\n  --benchmark accepts [--route showcase|overview|walk] [--speed 1|2|4] [--warmup S] [--seconds S] [--output NEW.csv]\n  --shot requires --output NEW.png [--hud] [--camera X,Y,Z,DIST,YAW,PITCH] [--fov DEG (5..120)] [--light-time DAY_FRACTION (0..1)] [--ticks N] [--size WxH] [--frames N]\n", .{});
         if (err == error.VideoFailed or err == error.WindowFailed) std.debug.print("{s}\n", .{sdl.SDL_GetError()});
         return 1;
     };
