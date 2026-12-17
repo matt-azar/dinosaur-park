@@ -2,7 +2,7 @@
 
 [Build, capture, run and view a park](../engine/README.md). The headless executable can start an island from a seed, load a real demo or showcase, advance time, choose routes for guests and animals, query the ground and save the resulting world. The optional SDL3 viewer uses that same state. Godot still runs the shipping game.
 
-See the [standalone roadmap](standalone-roadmap.md) for the first four playable milestones, remaining content dependencies, save recovery and release requirements. The [feature inventory](engine-parity.md) links each system to its checks and limitations.
+See the [standalone roadmap](standalone-roadmap.md) for the five completed milestones and release qualification. The [clean build guide](standalone-build.md) covers source-only builds, the title parks, packaging and reinstallation. The [feature inventory](engine-parity.md) links each system to its checks and limitations.
 
 ## Geonomos: the core apart from the game
 
@@ -91,7 +91,7 @@ The [registry](../engine/entities.zig) uses kind, slot and generation. Guest and
 
 ## Running the engine regression tests
 
-Run `tools/test/run_all.sh -k "^engine "` from the repository root. The full suite and its nightly CI job run this same entry. It builds the checked CLI once, checks that `engine/data/game.json` and `rules.zig` match `engine/data/source.json` and the rigs and that the resource pack is reproducible (`engine/resources.sh --check`), runs the headless scenarios (`engine/{economy,visitors,operations,construction,commands,edit,island}.sh`, a few seconds together), captures both parks in isolated profiles with the selected Godot binary, checks replay, thread counts, pacing and restarts with `engine/check.sh`, then verifies reproducible art exports and rigs with `engine/models.sh --check`. No window or GPU is required. Use `engine/run.sh test` for fast local iteration with a warm compiler cache.
+Run `engine/standalone.sh headless NEW_DIRECTORY` for a clean simulator. `engine/standalone.sh viewer ANOTHER_DIRECTORY --software --tests` adds the renderer and the CPU suites using the portable input adapter. For historical host comparisons run `tools/test/run_all.sh -k "^engine "` from the repository root. The full suite and its nightly CI job run this same entry. It builds the checked CLI once, checks that `engine/data/game.json` and `rules.zig` match `engine/data/source.json` and the rigs and that the resource pack is reproducible (`engine/resources.sh --check`), runs the headless scenarios (`engine/{economy,visitors,operations,construction,commands,edit,island}.sh`, a few seconds together), captures both parks in isolated profiles with the selected Godot binary, checks replay, thread counts, pacing and restarts with `engine/check.sh`, then verifies reproducible art exports and rigs with `engine/models.sh --check`. No window or GPU is required. Use `engine/run.sh test` for fast local iteration with a warm compiler cache.
 
 ## December 16 checks
 
@@ -145,7 +145,7 @@ The default Medium path draws directly to the native target. For scaling, glow o
 
 ## Models and animation
 
-A portable model pack uses the same `DPASSET1` container as the source resources. [Build it once](../engine/README.md#use-the-games-models) with `engine/models.sh`. The [exporter](../tools/engine-experiment/export_models.gd) converts the Godot-only meshes to GLB and writes a building lookup. It retains the people's weighted part identifiers, the clothing masks and the game's color data. The pack also carries the original dinosaur GLBs and their albedo, normal and occlusion/roughness/metallic maps. A standalone viewer reads the chosen pack from `--models` or `PARK_MODELS`. The source launcher also checks the build cache and can run the export. The headless simulator never loads a renderer or art pack.
+A portable model pack uses the same `DPASSET1` container as the source resources. [Build it once](../engine/README.md#use-the-games-models) with `engine/models.sh`. The [builder](../engine/data/models.py) stages editable GLBs and maps and writes the building lookup. The [HUD tool](../tools/standalone/art/hud.py) builds the font atlas, office, Solitaire and pinball artwork. It retains the people's weighted part identifiers, the clothing masks and the game's color data. The pack also carries the original dinosaur GLBs and their albedo, normal and occlusion/roughness/metallic maps. A standalone viewer reads the chosen pack from `--models` or `PARK_MODELS`. The source launcher also checks the build cache and can run the export. The headless simulator never loads a renderer or art pack.
 
 [The viewer's library](../engine/viewer/models.zig) keeps a cache keyed by logical model path, including failures. It decodes the [GLB](../engine/viewer/glb.zig) and [PNG](../engine/viewer/png.zig) data on first use. Indices and vertices go to the GPU, then the temporary geometry is released. Textures share uploads and mipmaps. The scene builds fixed placements from scenery, buildings and the fence grid. Editing rebuilds the placement list. Each draw selects the visible instances, transforms joints and batches the surfaces for the sunlight and color passes. A missing model warns once and uses procedural geometry. The [comparison pictures](handoffs/engine-models.md) use the same park, tick and camera with the pack enabled and disabled.
 

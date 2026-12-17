@@ -1,6 +1,6 @@
 # Dinosaur Park in standalone Zig
 
-A headless park simulator and an optional SDL3 GPU viewer share one world, one 15 Hz clock and one save format. Both build with Zig 0.17.1. The shipping game and its save files stay in Godot. See [what runs in Zig](../docs/zig-engine.md).
+A headless park simulator and an optional SDL3 GPU viewer share one world, one 15 Hz clock and one save format. Both build with Zig 0.17.1. The shipping game and its save files stay in Godot. See [what runs in Zig](../docs/zig-engine.md) and the [clean build and packaging guide](../docs/standalone-build.md).
 
 ## Start an island without Godot
 
@@ -166,12 +166,14 @@ Shops, attractions, resorts and safari stations can break down. The simulation c
 
 ## Run a park
 
-Use Bash from the project root. The commands below assume you have a capture in the working directory. To create one, see [Capture fresh inputs](#capture-fresh-inputs). Choose new output names every time.
+Use Bash from the project root. The two built-in parks start as real standalone saves. Staffed park is a small sandbox. Showcase park opens the hand-built Day 13 island with live research, admissions and transit. Use new output names for each run.
 
 ```bash
 engine/run.sh test
-engine/run.sh verify showcase.park --threads 8
-engine/run.sh run showcase.park 3000 --threads 8 --stats --save evening.save
+engine/run.sh starter --save starter.save
+engine/run.sh showcase --save showcase.save
+engine/run.sh verify showcase.save --threads 8
+engine/run.sh run showcase.save 3000 --threads 8 --stats --save evening.save
 engine/run.sh verify evening.save
 engine/run.sh run evening.save 1500 --save later.save
 engine/run.sh inspect later.save dinosaur 0
@@ -203,7 +205,7 @@ Both parks inherit the [shipping catalog](data/game.json) prices. The [staffed p
 
 **Menu → Return to title** saves visits that permit saving. **Continue** opens the newest usable save. **Load park** can also import a portable Zig checkpoint. **Settings** and **Credits** work before entering a park. A title launch keeps a last-visit slot on normal exit.
 
-For an installed copy, use `PARK_STARTER` to supply a prepared starter checkpoint, `PARK_SHOWCASE` for a reference capture and `PARK_CREDITS` for the notices. The source launcher supplies the project credits. Without a prepared starter, the game builds the operations example. The showcase capture supports viewing. Management is available in the staffed or newly generated parks.
+The source launcher caches both starter files by the hash of the simulator. The desktop and browser packages carry their own copies. Use `PARK_STARTER`, `PARK_SHOWCASE` and `PARK_CREDITS` for local overrides. To create a separate playable showcase use `engine/run.sh showcase --save showcase.save`. Its [survey and opening settings](examples/showcase/README.md) are editable.
 
 To exercise the controls from a fresh profile, run `engine/view.sh --play-test --threads 4 --size 1280x720 --output /tmp/opening`. It builds a normal park, admits a customer, returns to the title, continues and releases a researched animal. `--challenge-test` checks the eleven scenarios, editing, retry and profile boundaries. Use a fresh output prefix each time.
 
@@ -212,11 +214,11 @@ For a temporary playthrough, `engine/view.sh --title-test --threads 4 --size 128
 ## View the simulation
 
 ```bash
-engine/view.sh showcase.park --threads 4
+engine/view.sh showcase.save --threads 4
 engine/view.sh evening.save --save sunset.save
 ```
 
-The viewer needs a Vulkan driver. The launcher uses the installed SDL3 development package, `pkg-config` and `glslc` when available. On x86-64 Linux it can fetch verified Debian 13 packages with `curl` and extract them with `dpkg-deb` into the build cache. The optional software checks also require the Vulkan loader, LLVM 19 and the usual desktop runtime libraries. The launcher makes no system changes. A requested save is written on normal exit.
+The viewer needs a Vulkan driver. The launcher uses the installed SDL3 development package, `pkg-config` and `glslc` when available. On x86-64 Linux it can fetch verified Debian 13 packages with `curl` and extract them with `dpkg-deb` or `bsdtar` into the build cache. The software checks include a private Vulkan loader, CPU driver and LLVM runtime and require the usual desktop libraries. The launcher makes no system changes. A requested save is written on normal exit.
 
 | Control | Action |
 | --- | --- |
@@ -243,7 +245,7 @@ The left strip expands with the double arrow. Open **Dinosaurs** to follow a res
 
 Click the compass to face north. Click two points with the ruler for distance, bearing and height change. Right click to put it away. Enlarge the map from its top edge. The calendar runs from 06:00 to 22:00 each day. Each 24-day year begins with 12 wet days followed by 12 dry days. Storms affect admissions, shelter, animal illness and fence damage.
 
-**Menu** pauses play. Settings include scale, units, minimap, labels, automatic saving, sound levels, music and speech. Controls lists the bindings and lets you change or reset them. Small windows cap the scale so panels fit. Preferences live under `$XDG_DATA_HOME/dinosaur-park-zig` (by default `~/.local/share/dinosaur-park-zig`). Set `PARK_PROFILE` to use a separate folder.
+**Menu** pauses play. Settings include scale, units, minimap, labels, automatic saving, sound levels, music and speech. Controls groups bindings by activity. You can assign different keys to actions that share a default, cancel with Escape or reset a binding. Small windows cap the scale so panels fit. Preferences live under `$XDG_DATA_HOME/dinosaur-park-zig` (by default `~/.local/share/dinosaur-park-zig`). Set `PARK_PROFILE` to use a separate folder.
 
 ### On foot and in vehicles
 
@@ -288,21 +290,21 @@ engine/view.sh --continue --save-on-exit
 
 Opening a standalone file starts a separate visit with a fresh park ID. `--continue` resumes the newest usable profile slot. `--save-on-exit` updates **Last visit** on normal exit. The original `--save NEW_FILE` still writes a new portable checkpoint. Only interactive play uses your profile. Automatic saving is configurable under **Interface**.
 
-Use **Load → Export** to make a portable `.save` copy under the profile's `exports/` folder. Import a trusted Zig checkpoint with **Import a save** or drop it into the Load window. This creates a new park without changing the original. The CLI accepts the exported file. Godot JSON conversion is still pending.
+Use **Load → Export** to make a portable `.save` copy under the profile's `exports/` folder. Import a trusted Zig checkpoint with **Import a save** or drop it into the Load window. This creates a new park without changing the original. The CLI accepts the exported file. **Backups** shows earlier versions. Opening one creates a separate park. Files in an unsupported format stay untouched.
 
 ### Use the game's models
 
-The viewer can use a single portable pack. To make one from a game checkout, first prepare the game with `tools/setup.sh`, the native extension and a clean Godot import. The export reads the original dinosaur files and converts the game's other meshes. Keep the pack and use it with any number of parks. Opening it in Zig needs no Godot installation.
+The [model builder](../docs/handoffs/engine-art.md) combines original dinosaur rigs and neutral scene art directly. Use the same pack with any number of parks. In a normal checkout, start with the following commands after creating `showcase.save`.
 
 ```bash
 engine/models.sh models.dp
-engine/view.sh showcase.park --models models.dp
-engine/view.sh demo.park --models none
-engine/models.sh --check demo.park
-engine/models.sh --footing showcase.park > feet.csv
+engine/view.sh showcase.save --models models.dp
+engine/view.sh starter.save --models none
+engine/models.sh --check showcase.save
+engine/models.sh --footing showcase.save > feet.csv
 ```
 
-`--models` takes precedence over `PARK_MODELS`. With neither set, `view.sh` looks for `models.dp` in `PARK_BUILD_DIR` (by default `$XDG_CACHE_HOME/dinopark/engine` or `~/.cache/dinopark/engine`). When that file is absent and Godot is available, the launcher exports it once. To pick up new art, export to a fresh filename and select it explicitly. A standalone `park-view` binary accepts the same option and environment variable. Without either, the binary uses stand-ins.
+`--models` takes precedence over `PARK_MODELS`. With neither set, `view.sh` looks for `models.dp` in `PARK_BUILD_DIR` (by default `$XDG_CACHE_HOME/dinopark/engine` or `~/.cache/dinopark/engine`). The launcher builds a missing pack on the first non-stand-in run. To pick up new art, export to a fresh filename and select it explicitly. A standalone `park-view` binary accepts the same option and environment variable. A release binary looks beside its own resources. A development binary run directly without a pack uses stand-ins.
 
 The viewer reads GLB geometry, skin weights, inverse bind matrices and animation tracks, plus PNG color, normal, material and clothing maps. It uploads each model once. Dinosaur walking, running, grazing, drinking and biting use the game's Zig pose code. Guests and staff use the game's weighted body parts and advance their stride by distance moved. Pausing holds the pose. A missing or damaged model gives one warning and draws its stand-in. A damaged pack falls back as a whole. `--models none` requests the stand-ins directly.
 
@@ -327,7 +329,7 @@ The camera takes a target X, Y and Z and a distance in meters, followed by yaw a
 
 ## Capture fresh inputs
 
-Making a fresh capture uses the game. Use a checkout prepared with `tools/setup.sh`, the current native extension and a clean Godot import. Each invocation runs in a disposable profile. This is important because the last section of the exporter reuses the live animal kernel to record a detached reference. Keep captures outside the checkout.
+This optional shipping comparison is independent of the standalone builds. Making a fresh capture uses the shipping game. Use a checkout prepared with `tools/setup.sh`, the current native extension and a clean Godot import. Each invocation runs in a disposable profile. This is important because the last section of the exporter reuses the live animal kernel to record a detached reference. Keep captures outside the checkout.
 
 ```bash
 set -eu

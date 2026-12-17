@@ -2,13 +2,19 @@
 
 Run `engine/desktop.sh` from a checkout to assemble local packages. The builder compiles the Zig viewer and its shaders from source, prepares the sound library, checks the game resources and writes a ZIP with a separate SHA-256 file. It has no upload or publishing step.
 
+The simplest build is `engine/standalone.sh linux NEW_DIRECTORY` or the same command with `windows` or `macos`. The [independent builder](standalone-build.md) prepares its own model pack, two parks, licenses and archive. The steps below allow sharing a prepared set of inputs.
+
 ## Prepare inputs
 
-Use Zig 0.17.1, Python 3.12 or newer, curl, glslc and libsndfile. Use the model builder's source-art prerequisites in addition to these tools. Provide two intact standalone saves from the same revision. The staffed starter is the playable first park. The showcase supplies the title scene. Keep both outside the checkout and out of any player's profile.
+Use Zig 0.17.1, Python 3.12 or newer, curl, glslc and libsndfile. Use the model builder's source-art prerequisites in addition to these tools. Provide two intact standalone saves from the same revision. The staffed starter is the playable first park. The showcase opens a playable business on Day 13. Keep both outside the checkout and out of any player's profile.
 
 ```sh
 work=$(mktemp -d)
 export PARK_BUILD_DIR="$work/build"
+starter=$work/starter.save
+showcase=$work/showcase.save
+engine/run.sh starter --save "$starter"
+engine/run.sh showcase --save "$showcase"
 python3 -B tools/standalone/notices.py "$work/notices"
 PARK_CREDITS="$work/notices/credits.txt" engine/models.sh "$work/models.dp"
 
@@ -19,7 +25,7 @@ engine/desktop.sh linux --jobs 2 \
 engine/desktop.sh check "$work/packages/DinosaurPark-linux.zip"
 ```
 
-Set `starter` and `showcase` to absolute paths. The output directory can hold one ZIP per channel. To rebuild a channel choose a fresh directory. The builder uses UTC for the date in `BUILD.txt` and honors `SOURCE_DATE_EPOCH`. It checks SHA-256 before using any downloaded SDK. A matching cached download under `$PARK_BUILD_DIR/desktop/downloads` works offline. The first run needs network access to fetch the pinned SDL 3.4.22 archives if the cache is empty.
+The output directory can hold one ZIP per channel. To rebuild a channel choose a fresh directory. The builder uses UTC for the date in `BUILD.txt` and honors `SOURCE_DATE_EPOCH`. It checks SHA-256 before using any downloaded SDK. A matching cached download under `$PARK_BUILD_DIR/desktop/downloads` works offline. The first run needs network access to fetch the pinned SDL 3.4.22 archives if the cache is empty.
 
 ### Linux x86-64
 

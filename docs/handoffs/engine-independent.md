@@ -5,9 +5,15 @@ Status: open
 
 Codex@dellpc · December 17, 2026. Commit 97bec7d produces the standalone game credits and package notices. [The catalog compiler](../../engine/data/export.py) now takes [a single editable source](../../engine/data/source.json) and the twelve rig files. The old table reader lives with the [shipping comparison tools](../../tools/engine-experiment/compare_catalog.py) and only reads data.
 
+- `d943c5c9` compiles the neutral catalog. `f9448756` gives the source viewer the same model pack and `3cc0e737` supplies both [playable starts](engine-showcase.md).
+- `54a92651` exports committed, declared inputs and starts a clean local build. `f6206a5f` isolates CPU tests from the SDL installation and the CLI from the font atlas. `60f06bec` keeps the Vulkan software runtime private.
+- `248f76c1` covers the expanded tool palette and waits for a ranger to clear the garage apron. `f8ab8535` verifies completed build directories. `18681d6d` adds a manual simulator job and a separate viewer job. No workflow was dispatched.
+
 ## Measured
 
 The source matches every original table, staff and simulation constant, species body and lifespan, in order. The 54,147-byte generated catalog keeps SHA-256 `5f4bfc71441e1bc8c2fe3ef8c2d77b26d8d416fdbc7da7a2b95af4983a76bd56`. The generated Zig constants differ from the previous file only in their source comment. The twelve credit chapters and notices are 99,404 bytes before platform additions.
+
+A clean headless export of `88418e72` had 4,707 source inputs, eight generated files and seven measured outputs. The later source-only build at `f8ab8535` used 4,709 files and no project scripts, art caches or installed editor. All 508 tests passed, including seven shared kernel tests. The 299-entry model pack had 170,649,742 bytes and SHA-256 `a86ff20eb03d60b9f780ea2b4d64de29efb240305fd59d132fc9413370ad3631`. The starter opened with 11 guests and $42,230, the showcase with 215 guests and $960,940.
 
 ## Choices made
 
@@ -20,6 +26,8 @@ Separate per-park data from program constants. An ordinary new game starts with 
 - A copy of the source with a $321 starting fee produced a separate catalog. A new island started at $321 and retained that price after advancing 30 ticks and reloading. The original save on the same seed still charged $300.
 - Run `python3 -B tools/standalone/notices.py OUT` and repeat with `--check`.
 
+Run the [clean build](../standalone-build.md) with `--software --tests` for local qualification, then run `engine/standalone.sh verify OUT`. The archived source command can repeat this with no repository access.
+
 ## Left
 
-Recreate the edited showcase layout, test fresh builds without old tools, check packaging on the target platforms and record qualification.
+Finish package checks on each native target. Confirm the exact deployment revisions before switching channels. The local December 15 reference includes the four verified exports, source `536b4f67` excluding personal parks, the `afa2d2f6` test record and isolated captures. Its Linux and Windows packs both hash to `e96cbc5f457a411c36db4a03cf71d84210d8066ba7dd69fa83d80f3ae9c5e07d`. The reference is outside the checkout. No upload was made.

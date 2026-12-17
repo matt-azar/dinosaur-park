@@ -1,0 +1,62 @@
+# Building Dinosaur Park without Godot
+
+For a normal local game run `engine/view.sh` from a checkout. For independent builds use [`engine/standalone.sh`](../engine/standalone.sh). It builds the committed revision of the game in a new directory. It never uploads a package, changes an existing output directory or opens a player's profile.
+
+## Quick start
+
+Start in the repository root on x86-64 Linux with Bash, Git, Python 3.12 or newer and Zig **0.17.1** on PATH. The headless build uses the Python standard library. There is no graphics SDK or font generation in this step.
+
+```sh
+work=$(mktemp -d)
+engine/standalone.sh headless "$work/simulator"
+engine/standalone.sh verify "$work/simulator"
+"$work/simulator/build/bin/park" inspect "$work/simulator/showcase.save"
+```
+
+The simulator opens a paying park with research locks and checks its earnings, two releases and interrupted research. It also generates and verifies independent [Staffed park and Showcase park](handoffs/engine-showcase.md) saves. The showcase is a live Day 13 business seeded from the original park survey, with 161 buildings, 30 animals, paying visitors, ongoing expeditions and operating vehicles. The last step advances that park with four workers and verifies the next checkpoint.
+
+## Clean viewer and packages
+
+```sh
+# Export the inputs once. All the following commands work from this directory.
+engine/standalone.sh source "$work/independent"
+cd "$work/independent"
+engine/standalone.sh viewer "$work/viewer" --software --tests
+engine/standalone.sh verify "$work/viewer"
+
+# Choose one channel, or build all four together.
+engine/standalone.sh web "$work/browser"
+engine/standalone.sh all "$work/release" --software
+engine/standalone.sh verify "$work/release"
+```
+
+Use a fresh destination outside the source directory for each build. The `source` command selects files from Git HEAD, excluding uncommitted changes. Its `SOURCE.json` includes the revision and a SHA-256 for each selected file. Run the next command from the export to prove the build is independent of Git, the parent repository, previous packs and other build caches. An edited export will fail verification. To develop, edit the original checkout and use the regular launchers, then commit the intended changes before taking another export.
+
+| Target | Additional requirements and result |
+| --- | --- |
+| `viewer` | Install `uv` and `rsvg-convert` for the HUD, then SDL3 headers, pkg-config and glslc for a system build. The separate `--software` path uses a private SDL3, shader compiler and CPU Vulkan runtime on x86-64 Linux. It needs curl, dpkg-deb or bsdtar and the usual desktop runtime libraries. It renders both the opening and showcase and checks for missing assets. |
+| `linux`, `windows`, `macos` | Use the [desktop prerequisites](standalone-desktop.md), including libsndfile, the shader tools and the selected channel's SDK prerequisites. Each writes `packages/CHANNEL/DinosaurPark-CHANNEL.zip` and a separate SHA-256. The Mac package includes Intel and Apple Silicon builds. |
+| `web` | The [browser builder](standalone-web.md) compiles the same game for WebAssembly and translates the shaders for WebGL 2. The output includes both the playable site and `packages/web/DinosaurPark-web.zip`. |
+| `all` | Build the viewer and each channel from one source export, one model pack, one pair of parks and the same notice text. |
+| `verify` | Re-hash the source inputs, generated files and products recorded in `build.json`. Run this on a completed build directory. Checksums detect changes relative to the recorded build, so keep a trusted copy of the manifest. |
+
+- Use `--jobs 1` when memory is limited. The default is two build jobs.
+- `--tests` adds the simulator, shared kernel and CPU interface suites. It requires the HUD build tools even with `headless`. The normal source command is `engine/run.sh test`.
+- `--play` also starts trusted matching local builds. A Windows cross-build on Linux still requires a Windows acceptance run. See [desktop validation](standalone-desktop.md) and [browser checks](standalone-web.md) for the individual commands. Use the shared GPU lock on dellpc and a separate test profile. Run timed benchmarks on their own.
+- Network access is required for missing compiler, SDK and helper downloads. The source export contains the game content. The isolated builds use local output folders for compiler caches, profiles, notices and intermediate assets.
+
+## Inputs and ownership
+
+- [`engine/data/source.json`](../engine/data/source.json) and the dinosaur rigs generate the game catalog and Zig rules. Use `python3 -B engine/data/export.py`. A park embeds its catalog. Changing a default affects a new park.
+- [Art sources](handoffs/engine-art.md) include the original rigs, editable neutral meshes, maps and material metadata. Use `python3 -B engine/data/models.py rebuild` for embedded models and targets, `uv run --script tools/standalone/art/hud.py` for fonts, icons and office games, and `engine/models.sh NEW_FILE` for the runtime pack.
+- `python3 -B tools/standalone/notices.py NEW_DIR` builds credits and license text. Packagers include the applicable platform notices. Desktop prepares sounds and recorded speech as PCM. Browser uses Ogg effects and music with text for dialogue.
+- The simulator, viewer and WebAssembly host use the local `park` module rooted at `native/src/standalone.zig`. The [input list](../tools/standalone/release.py) declares the Zig files needed by that root. Keep the [integration ledger](handoffs/geonomos.md) current before changing the module boundary. The current builds do not fetch Geonomos.
+- The [manual workflow](../.github/workflows/standalone.yml) runs the clean headless and software-viewer checks independently. The existing shipping suite still compares the previous host's captures while it ships. Neither standalone job installs that host.
+
+## Before changing a release
+
+Keep the previous verified packages, their source revision, representative isolated saves and the last acceptance results. Check the actual deployed revisions before replacing any channel. A local reference export can differ from a public release.
+
+For a local upgrade, quit both builds and copy the entire standalone profile to a new directory. Keep its slots, backups, awards, preferences and custom designs together. Set `PARK_PROFILE` to the copy for the candidate, and keep the previous installation paired with its original profile. Save, quit, relaunch and Continue. For rollback, quit first, retain the newer profile intact, restore the older installation and return to its own profile. The [Linux preview rehearsal](handoffs/engine-recovery.md) checked both sets of progress by hash. Browser saves belong to the browser origin. Use the in-game export before moving the site.
+
+The [roadmap](standalone-roadmap.md) lists the remaining target checks, release approval and separate cleanup decision.

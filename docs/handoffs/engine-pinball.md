@@ -1,4 +1,5 @@
 # Office pinball · item 108
+Status: open
 
 ## Done
 
@@ -18,7 +19,7 @@ Orbit Rex is a new space-themed table. No Windows game code or artwork is includ
 
 ## Tests
 
-Three table tests cover frame-rate independence, pause, contact with a moving bat, multiball, early saves, tilt and game over. A profile test covers an older open window attempting to overwrite a higher score. Desktop and WebAssembly both compile through the regular viewer path.
+Three table tests cover frame-rate independence, pause, contact with a moving bat, multiball, early saves, tilt and game over. A profile test covers an older open window attempting to overwrite a higher score. Desktop and WebAssembly both compile through the regular viewer path. The real Chromium and Linux visits opened the table from the desk. A 42-second, 1440 × 1080 capture of the Linux game includes the plunger, flippers, scoring and multiball. It used X11 input and the game’s stereo mixer. `39c53afa` also keeps park remapping from intercepting the table's shortcuts.
 
 ## Left
 

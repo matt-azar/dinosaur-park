@@ -1,6 +1,6 @@
 # Independent art build
 
-Status: open
+Status: done
 
 ## Done
 
@@ -46,4 +46,5 @@ A clean input tree omitted the project, scripts, caches and all earlier packs. I
 
 ## Left
 
-- Capture the same camera through the rebuilt and reference packs during release integration.
+- Completed both comparisons during integration. The original and independent packs rendered byte-identical PNGs of the animals at `107.5,2.55,123.31,10,-0.52,0.22` and the town at `187,3,156,268,-0.16,1.22`. Both used the same captured state and 1280 × 720 Ultra settings for six frames. The live [standalone park](engine-showcase.md) advances its own animals and visitors.
+- Item 77 tracks the final lighting and material review separately.
