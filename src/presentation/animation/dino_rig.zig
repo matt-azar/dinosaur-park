@@ -223,6 +223,7 @@ pub const Rig = struct {
     walk: *const data.Clip,
     run: *const data.Clip,
     tracks: shared.Rig,
+    fallen: @import("dino_fall.zig").Rest,
 
     /// As in DinoModel.build, bind by name and pair tracks by path. All
     /// references are to arena storage, never to the caller's Model variable.
@@ -368,7 +369,8 @@ pub const Rig = struct {
             };
             if (influence >= 0.5) nose = v.position;
         }
-        return .{
+        var rig = Rig{
+            .fallen = undefined,
             .profile = profile,
             .head_height = global[head].position[1],
             .muzzle = bounds.point(bones[head].inverse_bind, nose),
@@ -383,6 +385,8 @@ pub const Rig = struct {
             .run = run,
             .tracks = tracks,
         };
+        rig.fallen = try .init(arena, &rig, model.vertices);
+        return rig;
     }
 
     /// The pterosaur's second tail joint sits among its toes. In the
@@ -419,7 +423,7 @@ pub const Rig = struct {
         const dt = if (action == .dead) 0 else in.dt;
         const speed = if (sleep or action == .swim or action == .dead) 0 else in.travel();
         const walk = if (in.dino) |d| d.walk else in.walk;
-        const factor = speed * in.scale / (walk * in.size);
+        const factor = if (action == .dead) state.clock.pace else speed * in.scale / (walk * in.size);
 
         // A row first seen in a paused park can already be in mid-stride,
         // drinking or asleep. Settle the pose once before the first draw.
@@ -432,9 +436,21 @@ pub const Rig = struct {
             state.clock.time = state.rng.float() * 10 - settle;
             state.clock.phase = state.rng.float() * tau;
             state.glance_s = state.rng.float() * 3;
-            if (action == .dead) state.fall = 1;
+            if (action == .dead) state.fall = if (in.plan) |plan| @min(1, plan.dead_s * 1.2) else 1;
         }
         state.heading = in.heading;
+        var scratch: [data.max_bones]Joint = undefined;
+        const joints = scratch[0..self.bones.len];
+        if (action == .dead) {
+            state.fall = @min(1, state.fall + in.dt * 1.2);
+            state.contacts = @splat(.{});
+            state.planted = 0;
+            if (state.fall == 1) {
+                @memcpy(joints, self.fallen.local);
+                self.fallen.collapse(self, in, joints, 1);
+                return self.finish(state, in, joints, out);
+            }
+        }
         state.glance_s -= dt;
         if (in.dino != null and state.glance_s <= 0) {
             state.glance_s = state.rng.range(1.5, 5);
@@ -458,7 +474,7 @@ pub const Rig = struct {
             }
         }
         const flinch = in.react(&state.clock, dt + settle);
-        const p = pose.animate(&state.clock, .{
+        var p = pose.animate(&state.clock, .{
             .dt = dt + settle,
             .speed_factor = factor,
             .grazing = if (fishing or action == .eat or action == .drink or action == .feed) 1 else 0,
@@ -495,20 +511,22 @@ pub const Rig = struct {
             .neck_w_y = weights[0],
             .neck_w_z = weights[1],
         });
+        if (action != .dead) @import("dino_motion.zig").articulate(self, &state.clock, &p, factor, weights);
         bend(state, in, &p, dt + settle);
 
-        var scratch: [data.max_bones]Joint = undefined;
-        const joints = scratch[0..self.bones.len];
         @memcpy(joints, self.local);
         const walk_frame = math.Frame.at(self.walk, p.cycle);
         const run_frame = math.Frame.at(self.run, p.cycle);
         self.tracks.apply(math, joints, walk_frame, run_frame, &p, state.fence[0], state.fence[1]);
         if (action == .dead) {
-            state.fall = @min(1, state.fall + in.dt * 1.2);
-            const amount = state.fall * state.fall;
-            const roll: Joint = .{ .rotation = math.euler(.{ 0, 0, tau * 0.25 * amount }, 0), .position = .{ 0, @floatCast(0.8 * amount), 0 } };
-            joints[0] = roll.child(joints[0]);
-            joints[@intCast(self.tracks.bones[4])].rotation = math.pitch(0.25 * amount);
+            self.fallen.collapse(self, in, joints, state.fall);
+            for (self.legs, 0..) |leg, k| {
+                var goal = joints[leg.foot].position;
+                const weight: f32 = @floatCast(1 - smooth(0.38, 0.82, state.fall));
+                goal[1] += @max(0, leg.sole - goal[1]) * weight;
+                math.reachLimb(&joints[leg.thigh], &joints[leg.shin], &joints[leg.foot], goal, joints[0].rotation, k >= 2, 1);
+            }
+            return self.finish(state, in, joints, out);
         }
         var extension: [4]f32 = undefined;
         for (self.legs, 0..) |leg, k| extension[k] = leg.extension(joints, &p);
@@ -520,7 +538,7 @@ pub const Rig = struct {
         // limbs. During a tuck the torso lowers by 45% of hip height, so
         // settle each pad on its sole instead of burying the folded leg.
         var goals: [4]Vec = undefined;
-        const tuck: f32 = if (action == .dead or carried) 0 else @floatCast(smooth(0, 0.25, p.crouch));
+        const tuck: f32 = if (carried) 0 else @floatCast(smooth(0, 0.25, p.crouch));
         for (self.legs, 0..) |leg, k| {
             goals[k] = joints[leg.foot].position;
             goals[k][1] += (leg.sole - goals[k][1]) * tuck;
@@ -531,7 +549,7 @@ pub const Rig = struct {
         const contact: f64 = if (floor) 1 else 0;
         const fade = (dt + settle) / 0.4;
         state.planted += std.math.clamp(contact - state.planted, -fade, fade);
-        if (state.planted > 0 and action != .dead) {
+        if (state.planted > 0) {
             self.plant(state, in, &p, joints, &goals, dt + settle);
         } else {
             state.contacts = @splat(.{});
@@ -541,6 +559,10 @@ pub const Rig = struct {
         for (self.legs, 0..) |leg, k| {
             math.reachLimb(&joints[leg.thigh], &joints[leg.shin], &joints[leg.foot], goals[k], joints[0].rotation, k >= 2, extension[k]);
         }
+        self.finish(state, in, joints, out);
+    }
+
+    fn finish(self: *const Rig, state: *State, in: Input, joints: []const Joint, out: []data.Mat4) void {
         const jaw = joints[@intCast(self.tracks.bones[4])].point(.{ 0, -0.08, 0.35 });
         state.jaw = geo.local(in.position, @floatCast(in.heading), geo.mul(jaw, @floatCast(in.size)));
         for (self.bones, joints, out[0..self.bones.len]) |bone, j, *m| m.* = j.skin(bone.inverse_bind);
@@ -640,7 +662,13 @@ pub const Rig = struct {
         // On very steep cross-slopes the raptor's outstretched toes
         // land well uphill of the ankle. Keep room under the raised knee.
         const bank = state.bank;
-        const drop: f32 = @floatCast(@min(0.12, math.length(grade) * 0.9) * self.hip * fade * (1 - amount * 0.4) * (1 - bank) * (1 - p.crouch));
+        // Lower into a descent before a foot reaches over the edge.
+        // Follow the filtered torso slope so individual footfalls cannot
+        // jerk the hips down. Four-footed animals can settle farther.
+        const descent = smooth(0.14, 0.66, -state.slope[2]);
+        const ease: f32 = if (self.legs.len == 4) 0.1 else 0.4;
+        const lower = @min(0.12, math.length(grade) * 0.9) * (1 - amount * ease) + 0.13 * descent;
+        const drop: f32 = @floatCast(lower * self.hip * fade * (1 - bank) * (1 - p.crouch));
         // Keep the clip's ankle targets in place while turning the body
         // about the hips. Each leg then solves from its new socket.
         var rotations: [4]shared.Quat = undefined;
@@ -683,6 +711,16 @@ pub const Rig = struct {
                 c.release = limit(.{ gap[0], 0, gap[2] }, 0.38 * height);
             }
             var goal = at;
+            // Settle onto the widened rest stance. Breathing and shifting
+            // weight move the body over the feet while the pads stay put.
+            if (p.striding < 1 and !p.swim) {
+                const side: f32 = if (k % 2 == 1) 1 else -1;
+                const offset = @as(f32, @floatCast(self.hip)) * self.profile.gait[1] * side;
+                const planted = geo.local(pos, yaw, geo.mul(.{ leg.rest[0] + offset, 0, leg.rest[2] }, size));
+                const hold: f32 = @floatCast((1 - p.striding) * p.awake);
+                goal[0] += hold * (planted[0] - goal[0]);
+                goal[2] += hold * (planted[2] - goal[2]);
+            }
             if (c.step) |stance| {
                 const progress = cycles - stance;
                 const beyond = @max(-progress, progress - duty);
@@ -693,7 +731,7 @@ pub const Rig = struct {
             // The reach limit is relative to this leg's share of the
             // climb. A single limit above the pelvis buries the uphill toes.
             const incline = if (amount > 0) (joints[leg.thigh].position[1] + drop - thigh_y[k]) * size else 0;
-            const rise = std.math.clamp(in.floor(goal[0], goal[2]) - pos[1], incline - 0.28 * height, incline + 0.28 * height * (1 + bank));
+            const rise = std.math.clamp(in.floor(goal[0], goal[2]) - pos[1], incline - 0.39 * height, incline + 0.39 * height * (1 + bank));
 
             // A steep bank can rise under the long hind toes. Tilt to
             // the local ground and keep the pad's thickness perpendicular
@@ -735,7 +773,7 @@ pub const Rig = struct {
                 foot_tilt = math.slerp(tilt, math.fromTo(.{ 0, 1, 0 }, up), fit);
             }
             const sole = pos[1] + leg.sole * size;
-            const lift = @max(0, at[1] + drop * size - sole - leg.clearance * size) * (1 - p.striding * contact);
+            const lift = @max(0, at[1] + drop * size - sole - leg.clearance * size) * p.striding * (1 - p.striding * contact);
             goal[1] = @floatCast(sole + rise + lift + extra);
             goal = geo.add(at, geo.mul(geo.sub(goal, at), @floatCast(fade)));
             goals[k] = geo.local(@splat(0), -yaw, geo.mul(geo.sub(goal, pos), 1 / size));

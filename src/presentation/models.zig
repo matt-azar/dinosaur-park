@@ -115,7 +115,67 @@ const Stock = struct {
     head: f64,
     lie: f64,
     last: f64,
+    stride: ?f32 = null,
+    fall: f64 = 0,
+
+    fn start(row: *const park.animals.Stock, now: f64) Stock {
+        return .{
+            .id = row.number,
+            .head = row.head,
+            .lie = row.lie,
+            .last = now,
+            // A carcass first seen after loading has already settled.
+            .fall = if (row.has(park.animals.SF.SF_DEAD)) 1 else 0,
+        };
+    }
+
+    fn advance(self: *Stock, target: f32, dead: bool, now: f64) void {
+        const dt = @max(0, now - self.last);
+        self.last = now;
+        const stride = self.stride orelse target;
+        self.stride = std.math.lerp(stride, target, @as(f32, @floatCast(1 - @exp(-14 * dt))));
+        if (dead) self.fall = @min(1, self.fall + dt / 0.82);
+    }
+
+    // Preserve the yaw and bone lengths while seating the hoof plane
+    // against the bank. This also keeps the flank down after a fall.
+    fn alignToBank(transform: *Mat, scale: f32, dx: f32, dz: f32) void {
+        const up = geo.unit(.{ -dx, 1, -dz });
+        const right = geo.unit(geo.cross(up, transform[8..11].*));
+        transform[0..3].* = geo.mul(right, scale);
+        transform[4..7].* = geo.mul(up, scale);
+        transform[8..11].* = geo.mul(geo.cross(right, up), scale);
+    }
 };
+
+test "livestock hoof plane follows a cross-slope at any yaw without stretching" {
+    const origin = Vec{ 2, 4, 6 };
+    for ([_]f32{ 0, 1.1, -2.7 }) |yaw| {
+        var matrix = bounds.world(origin, yaw, @splat(0.45));
+        Stock.alignToBank(&matrix, 0.45, -0.2, 0.34);
+        const toe = Vec{ -0.1, 0, 0.3 };
+        const delta = geo.sub(bounds.point(matrix, toe), origin);
+        try std.testing.expectApproxEqAbs(-0.2 * delta[0] + 0.34 * delta[2], delta[1], 1e-6);
+        try std.testing.expectApproxEqAbs(0.45 * 0.45 * geo.dot(toe, toe), geo.dot(delta, delta), 1e-6);
+    }
+}
+
+test "livestock finish the current step into a fall, hold still on pause and load settled" {
+    const t = std.testing;
+    var row = park.animals.defaultStock();
+    var motion = Stock.start(&row, 12);
+    motion.advance(1, false, 12);
+    motion.advance(0, true, 12.12);
+    try t.expect(motion.stride.? > 0 and motion.stride.? < 1);
+    try t.expect(motion.fall > 0 and motion.fall < 1);
+    const paused = motion;
+    motion.advance(0, true, 12.12);
+    try t.expectEqual(paused, motion);
+    motion.advance(0, true, 13);
+    try t.expectEqual(1, motion.fall);
+    row.put(park.animals.SF.SF_DEAD, true);
+    try t.expectEqual(1, Stock.start(&row, 13).fall);
+}
 
 pub const Library = struct {
     a: Allocator,
@@ -843,7 +903,17 @@ pub const Library = struct {
         rig.sample(&a.state, input, skin);
         if (input.near and sim.catalog != null) try @import("wild_splash.zig").animal(mesh, sim, i, base, yaw, a.state.jaw, self.seconds);
         a.last = self.seconds;
-        if (input.near and !input.afloat and a.state.planted > 0 and a.state.fall == 0) {
+        if (input.near and !input.afloat and a.state.fall > 0.45) {
+            // The flank and shoulders take over from the feet. Follow
+            // the posed body so the contact slides with the collapse.
+            const flank_radius: f32 = @floatCast(size * rig.hip * 0.74);
+            for ([_]f32{ 0, 0.75 * rig.neck[0] }) |along| {
+                const spine = geo.add(rig.local[0].position, .{ 0, 0, along });
+                var at = bounds.point(transform, bounds.point(skin[0], spine));
+                at[1] -= @floatCast(size * rig.fallen.local[0].position[1]);
+                try self.groundContact(at, flank_radius, @floatCast(0.91 * (a.state.fall - 0.45)));
+            }
+        } else if (input.near and !input.afloat and a.state.planted > 0) {
             const scale: f32 = @floatCast(size);
             const pad_radius = std.math.clamp(@as(f32, @floatCast(rig.hip)) * scale * 0.23, 0.13, 0.75);
             for (rig.legs) |leg| {
@@ -868,25 +938,49 @@ pub const Library = struct {
         self.residents[3] += 1;
         const entry = try self.stock.getOrPut(self.a, i);
         const prev = entry.value_ptr;
-        if (!entry.found_existing or prev.id != row.number)
-            prev.* = .{ .id = row.number, .head = row.head, .lie = row.lie, .last = self.seconds };
+        if (!entry.found_existing or prev.id != row.number or self.seconds < prev.last)
+            prev.* = Stock.start(row, self.seconds);
         var copy = row.*;
-        if (!copy.has(park.animals.SF.SF_CONTROLLED)) copy.head = prev.head;
+        const dead = row.has(park.animals.SF.SF_DEAD);
+        if (dead or !copy.has(park.animals.SF.SF_CONTROLLED)) copy.head = prev.head;
         copy.lie = prev.lie;
         copy.phase = stockPhase(row, sim.population.?.herd.kernel.tune.Stock_YOUNG_SIZE, alpha);
+        // Keep the upright basis and ground height. The vertex shader
+        // folds each leg and rolls around the rib cage in both passes.
+        if (dead) copy.put(park.animals.SF.SF_DEAD, false);
         var o: [park.animals.Animals.INSTANCE]f32 = undefined;
-        sim.population.?.herd.kernel.stockPose(&copy, alpha, @max(0, self.seconds - prev.last), &o);
-        prev.* = .{ .id = row.number, .head = copy.head, .lie = copy.lie, .last = self.seconds };
+        sim.population.?.herd.kernel.stockPose(&copy, alpha, if (dead) 0 else self.seconds - prev.last, &o);
+        prev.head = copy.head;
+        prev.lie = copy.lie;
+        prev.advance(if (dead) 0 else o[17], dead, self.seconds);
+        o[17] = prev.stride.?;
         const sphere = bounds.Sphere{ .center = .{ o[3], o[7], o[11] }, .radius = 2 };
         if (!self.view.sees(sphere)) return true;
         const scale = std.math.hypot(o[0], o[2]);
-        if (scale > 0) try self.groundContact(sphere.center, 0.5 * scale, 0.39);
+        const fall: f32 = @floatCast(prev.fall);
+        if (scale > 0) try self.groundContact(sphere.center, (0.5 + 0.16 * fall) * scale, 0.39 + 0.25 * fall);
         // Convert Godot's row-major Transform3D to a column-major mat4.
+        var transform: Mat = .{ o[0], o[4], o[8], 0, o[1], o[5], o[9], 0, o[2], o[6], o[10], 0, o[3], o[7], o[11], 1 };
+        const distance2 = self.view.distance2(sphere.center);
+        if (scale > 0 and distance2 < 60 * 60) {
+            const m = &park.world.get().map;
+            const x, const y, const z = sphere.center;
+            // A captured animal can be in flight or swimming.
+            if (@abs(m.roadY(x, z) - y) < 0.12) {
+                const r = scale * 0.36;
+                const fade = std.math.clamp((60 * 60 - distance2) / (60 * 60 - 40 * 40), 0, 1);
+                const adjust = 0.5 * fade / r;
+                const dx = (m.roadY(x + r, z) - m.roadY(x - r, z)) * adjust;
+                const dz = (m.roadY(x, z + r) - m.roadY(x, z - r)) * adjust;
+                Stock.alignToBank(&transform, scale, @floatCast(std.math.clamp(dx, -0.65, 0.65)), @floatCast(std.math.clamp(dz, -0.65, 0.65)));
+            }
+        }
         try self.batch.place(asset.group, .{
-            .world = .{ o[0], o[4], o[8], 0, o[1], o[5], o[9], 0, o[2], o[6], o[10], 0, o[3], o[7], o[11], 1 },
+            .world = transform,
             .kind = .livestock,
             .gait = o[16..20].*,
-            .look = if (goat) .{ 0.3501, 0.5951, 0.2468, 0 } else .{ 0.4082, 0.6123, 0.3623, 0 },
+            .look = if (goat) .{ 0.3501, 0.5951, 0.2468, fall } else .{ 0.4082, 0.6123, 0.3623, fall },
+            .spare = .{ @intFromFloat(row.number), 0 },
         }, sphere, false);
         return true;
     }

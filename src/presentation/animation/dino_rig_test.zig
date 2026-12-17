@@ -74,6 +74,58 @@ fn freeStride(rig: *const Rig, sp: Species, palette: []data.Mat4) !void {
     }
 }
 
+// Sample exactly one walk cycle, including its wrap. Test the actual hip
+// trajectory at a fixed phase spacing so size and cadence do not skew it.
+fn motion(rig: *const Rig, sp: Species, palette: []data.Mat4) !void {
+    const count = 96;
+    const height = sp.scale * rig.hip;
+    var input: dino.Input = .{
+        .size = sp.scale,
+        .scale = sp.scale,
+        .walk = sp.walk_speed,
+        .speed = sp.walk_speed,
+        .dt = rig.walk_stride * sp.scale / sp.walk_speed / count,
+    };
+    var state: dino.State = .{ .clock = .{ .stride = 1, .pace = 1 } };
+    var prev: f64 = 0;
+    var dy: f64 = 0;
+    var left: f64 = 0;
+    var right: f64 = 0;
+    var high: f64 = -std.math.inf(f64);
+    var low: f64 = std.math.inf(f64);
+    for (0..count + 2) |i| {
+        rig.sample(&state, input, palette);
+        const hip = point(rig, palette, input, 0);
+        const y = hip[1] / height;
+        // The old absolute sine abruptly reversed velocity on touchdown.
+        if (i >= 2) try t.expect(@abs((y - prev) - dy) < 0.001);
+        dy = y - prev;
+        prev = y;
+        high = @max(high, y);
+        low = @min(low, y);
+        left = @max(left, hip[0] / height);
+        right = @min(right, hip[0] / height);
+    }
+    try t.expect(left > 0.025 and right < -0.025);
+    try t.expect(high - low > 0.018 and high - low < 0.065);
+
+    // At rest, shifting weight and breathing cannot carry the feet along.
+    state = .{};
+    input.near = true;
+    input.speed = 0;
+    input.dt = 1.0 / 60.0;
+    var feet: [4]data.Vec = undefined;
+    for (0..180) |i| {
+        rig.sample(&state, input, palette);
+        if (i < 30) continue;
+        for (rig.legs, 0..) |leg, k| {
+            const at = point(rig, palette, input, leg.foot);
+            if (i == 30) feet[k] = at;
+            try t.expect(math.length(geo.sub(at, feet[k])) < 0.001 * height);
+        }
+    }
+}
+
 const Report = struct {
     cases: usize = 0,
     horizontal: f64 = 0,
@@ -279,6 +331,61 @@ fn soles(rig: *const Rig, model: *const data.Model, palette: []data.Mat4) !void 
     }
 }
 
+// Follow a running animal through the collapse. On the final skin, knees
+// and elbows must keep their bend, both sides fold and all motion stops.
+fn collapse(rig: *const Rig, model: *const data.Model, sp: Species, palette: []data.Mat4) !void {
+    var map: park.map.Map = undefined;
+    map.init();
+    defer map.deinit();
+    const height = rig.hip * sp.scale;
+    for ([_]f32{ 0, 1, -1 }) |grade| {
+        const h = grade * 8;
+        map.field = .{ .n = 1, .cell = 64, .heights = &.{ -h, 0, 0, h } };
+        var input: dino.Input = .{ .position = .{ 32, 0, 32 }, .near = true, .dt = 1.0 / 60.0, .walk = sp.walk_speed, .speed = sp.run_speed, .size = sp.scale, .scale = sp.scale, .map = &map };
+        var state: dino.State = .{};
+        for (0..64) |_| rig.sample(&state, input, palette);
+        input.action = .dead;
+        var last = point(rig, palette, input, 0);
+        for (0..55) |_| {
+            rig.sample(&state, input, palette);
+            try checkBends(rig, palette, input);
+            const hip = point(rig, palette, input, 0);
+            try t.expect(math.length(geo.sub(last, hip)) < height * 0.14);
+            last = hip;
+        }
+        try t.expectEqual(1, state.fall);
+        try t.expectEqual(0, state.planted);
+        for (rig.legs) |leg| {
+            const hip = point(rig, palette, input, leg.thigh);
+            const knee = point(rig, palette, input, leg.shin);
+            const ankle = point(rig, palette, input, leg.foot);
+            const length = math.length(geo.sub(hip, knee)) + math.length(geo.sub(knee, ankle));
+            try t.expect(math.length(geo.sub(hip, ankle)) < 0.85 * length);
+        }
+        const ribs = clearance(model, input, palette, 0, 0) / height;
+        const cheek = clearance(model, input, palette, rig.tracks.bones[3], rig.tracks.bones[4]) / height;
+        const tail = clearance(model, input, palette, rig.tracks.bones[8], rig.tracks.bones[8]) / height;
+        // On broad shoulders the lower arm supports the rib cage.
+        // Check the contact on the skinned mesh, including the snout.
+        try t.expect(ribs > -0.04 and ribs < 0.24);
+        try t.expect(@abs(cheek) < 0.06 and @abs(tail) < 0.03);
+        var paused: [data.max_bones]data.Mat4 = undefined;
+        input.dt = 1;
+        rig.sample(&state, input, &paused);
+        try t.expectEqualSlices(data.Mat4, palette, paused[0..palette.len]);
+        // First seen after loading or culling. A carcass cannot keep
+        // breathing or change its rest pose with the previous gait.
+        var row = park.animals.defaultDino();
+        row.walk = sp.walk_speed;
+        row.flags = park.spatial.DEAD;
+        input.dino = &row;
+        input.dt = 0;
+        state = .{};
+        rig.sample(&state, input, &paused);
+        try t.expectEqualSlices(data.Mat4, palette, paused[0..palette.len]);
+    }
+}
+
 fn actions(rig: *const Rig, sp: Species, palette: []data.Mat4) !void {
     var state: dino.State = .{};
     var input: dino.Input = .{ .dt = 1.0 / 60.0, .size = sp.scale, .scale = sp.scale, .walk = sp.walk_speed };
@@ -389,7 +496,9 @@ test "dinosaur rigs keep their footing on level ground and 10 and 35 percent gra
                 try soles(&rig, &model, palette);
         }
         try actions(&rig, sp, palette);
+        try collapse(&rig, &model, sp, palette);
         try freeStride(&rig, sp, palette);
+        try motion(&rig, sp, palette);
         if (std.mem.eql(u8, sp.model, "raptor")) try bank(&rig, &model, palette);
 
         const walk = sp.walk_speed;
