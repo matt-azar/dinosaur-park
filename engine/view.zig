@@ -2616,7 +2616,10 @@ pub const Scene = struct {
             if (mode == .window_test) {
                 frames += 1;
                 switch (frames) {
-                    1 => if (!sdl.SDL_SetWindowSize(window, 736, 464)) return error.ResizeFailed,
+                    1 => {
+                        if (!sdl.SDL_SetWindowSize(window, 736, 464)) return error.ResizeFailed;
+                        _ = sdl.SDL_SyncWindow(window);
+                    },
                     2 => _ = try self.key(sdl.SDLK_TAB),
                     3 => _ = try self.key(sdl.SDLK_PERIOD),
                     4 => _ = try self.key(sdl.SDLK_4),
@@ -2627,7 +2630,16 @@ pub const Scene = struct {
             }
         }
         if (mode == .window_test) {
-            if (self.renderer.width != 736 or self.renderer.height != 464 or self.world.time.speed != 4 or self.world.time.paused) return error.WindowCheckFailed;
+            var w: c_int = 0;
+            var h: c_int = 0;
+            var px: c_int = 0;
+            var py: c_int = 0;
+            if (!sdl.SDL_GetWindowSize(window, &w, &h) or !sdl.SDL_GetWindowSizeInPixels(window, &px, &py)) return error.NoWindowSize;
+            std.debug.print("WINDOW logical={d}x{d} pixels={d}x{d} renderer={d}x{d} speed={d} paused={}\n", .{
+                w, h, px, py, self.renderer.width, self.renderer.height, self.world.time.speed, self.world.time.paused,
+            });
+            if (frames != 6 or w != 736 or h != 464 or px <= 0 or py <= 0 or self.renderer.width != px or self.renderer.height != py or
+                self.world.time.speed != 4 or self.world.time.paused) return error.WindowCheckFailed;
             std.debug.print("PASS window frames={d} resized={d}x{d}\n", .{ frames, self.width, self.height });
         }
     }
@@ -3701,7 +3713,9 @@ fn run(init: std.process.Init) !void {
         else => 450,
     };
     const flags = platform.window_flag | sdl.SDL_WINDOW_RESIZABLE | sdl.SDL_WINDOW_HIGH_PIXEL_DENSITY;
-    const window = if (opts.mode != .interactive and opts.mode != .benchmark and opts.mode != .window_test) null else sdl.SDL_CreateWindow("Dinosaur Park", @intCast(width), @intCast(height), flags | @as(u64, if (opts.mode == .window_test) sdl.SDL_WINDOW_HIDDEN else 0)) orelse return error.WindowFailed;
+    // A hidden window can have no swapchain images. The window exercise
+    // needs real presentation to verify a resize, even on a virtual display.
+    const window = if (opts.mode != .interactive and opts.mode != .benchmark and opts.mode != .window_test) null else sdl.SDL_CreateWindow("Dinosaur Park", @intCast(width), @intCast(height), flags) orelse return error.WindowFailed;
     defer if (window) |w| sdl.SDL_DestroyWindow(w);
     var renderer = try gpu.Renderer.init(window, width, height);
     defer renderer.deinit();
