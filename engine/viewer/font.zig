@@ -65,7 +65,8 @@ pub const office_x = max_cells;
 pub const office_y = map_y + 8;
 pub const cards_y = office_y + 64 + 8;
 pub const ranks_y = cards_y + 128 + 8;
-pub const office_h = ranks_y + 64 - office_y;
+pub const pinball_y = ranks_y + 64 + 8;
+pub const office_h = pinball_y + 728 - office_y;
 
 comptime {
     if (office_x + 1024 > atlas.width or office_y + office_h > texture_height) @compileError("Office art no longer fits beside the map");

@@ -69,11 +69,15 @@ def png(image):
 
 
 def office():
-    canvas = Image.new("RGBA", (1024, 272))
+    canvas = Image.new("RGBA", (1024, 1008))
     for name, top, height in (("icons", 0, 64), ("cards", 72, 128), ("ranks", 208, 64)):
         size = (1024, height)
         layer = svg(VIEWER / f"office_{name}.svg", size)
         canvas.paste(premultiplied(layer, size), (0, top))
+    # Use the remaining space beside the live map. Keep the earlier
+    # shortcuts, court cards and ranks at their original pixel addresses.
+    board = svg(VIEWER / "pinball.svg", (2048, 1456))
+    canvas.paste(premultiplied(board, (1024, 728)), (0, 280))
     return png(canvas)
 
 
