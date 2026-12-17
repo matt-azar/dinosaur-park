@@ -56,13 +56,13 @@ fn card(c: hud.Canvas, x: f32, y: f32, label: Text, value: i64, primary: bool) !
     const color: u32 = if (value < 0) rust else teal;
     try c.box(x, y, 191, 68, 7, if (primary) color else sheet);
     try c.text(x + 13, y + 11, label, 12, if (primary) sheet else ink);
-    try c.centered(x + 7, y + 33, 177, hud.dollars(&buf, value, 170), 21, if (primary) sheet else color);
+    try c.centered(x + 7, y + 33, 177, hud.dollars(&buf, value), 21, if (primary) sheet else color);
 }
 
 fn row(c: hud.Canvas, x: f32, y: f32, w: f32, name: Text, value: i64) !void {
     var buf: [28]u8 = undefined;
     const room = w - font.measure(name, 12, .sans) - 8;
-    const amount = hud.dollars(&buf, value, room);
+    const amount = hud.dollars(&buf, value);
     const size = @min(12, 12 * room / font.measure(amount, 12, .sans));
     try c.text(x, y, name, 12, ink);
     try c.text(x + w - font.measure(amount, size, .sans), y, amount, size, if (value < 0) rust else teal);
@@ -113,7 +113,7 @@ fn controls(c: hud.Canvas, x: f32, y: f32, r: finance.Report) !void {
     try c.box(x, y + 182, 376, 47, 6, teal);
     try c.centered(x + 5, y + 198, 230, q.name, 15, sheet);
     try c.rect(x + 240, y + 192, 1, 27, sand);
-    const price = hud.dollars(&amount, q.price, 120);
+    const price = hud.dollars(&amount, q.price);
     const current = if (q.share) |share|
         try print(&buf, "{d}%  •  {s}", .{ @as(u8, @intFromFloat(@round(share * 100))), price })
     else
@@ -125,9 +125,9 @@ fn controls(c: hud.Canvas, x: f32, y: f32, r: finance.Report) !void {
     try c.rect(x, y + 289, 376, 1, sand);
     try c.title(x, y + 303, "Bank", 16, teal);
     try row(c, x, y + 331, 376, "Available credit", book.credit_limit -| r.debt);
-    const loan = try print(&buf, "Borrow {s}", .{hud.dollars(&amount, finance.installment, 130)});
+    const loan = try print(&buf, "Borrow {s}", .{hud.dollars(&amount, finance.installment)});
     try c.button(x, y + 357, 182, 36, loan, .{ .key = 'l' }, false);
-    const repay = if (r.debt == 0) "Repay loan" else try print(&buf, "Repay {s}", .{hud.dollars(&amount, @min(r.debt, finance.installment), 130)});
+    const repay = if (r.debt == 0) "Repay loan" else try print(&buf, "Repay {s}", .{hud.dollars(&amount, @min(r.debt, finance.installment))});
     try c.button(x + 194, y + 357, 182, 36, repay, .{ .key = 'p' }, false);
     const message = switch (r.feedback) {
         .ready => if (q.share != null) "Percentage of the adult ticket price." else "Price changes take effect immediately.",
@@ -255,8 +255,8 @@ const Metric = enum {
         };
     }
 
-    fn formatValue(self: Metric, buf: *[28]u8, n: i64, room: f32) Text {
-        return if (self == .guests) print(buf, "{d}", .{n}) catch unreachable else hud.dollars(buf, n, room);
+    fn formatValue(self: Metric, buf: *[28]u8, n: i64) Text {
+        return if (self == .guests) print(buf, "{d}", .{n}) catch unreachable else hud.dollars(buf, n);
     }
 };
 
@@ -283,11 +283,11 @@ fn series(c: hud.Canvas, x: f32, y: f32, days: []const book.Day, metric: Metric,
     }
     var buf: [28]u8 = undefined;
     try c.centered(x - 178, y, 160, metric.name(), 12, ink);
-    try c.centered(x - 178, y + 20, 160, metric.formatValue(&buf, metric.value(&days[selected]), 154), 18, color);
+    try c.centered(x - 178, y + 20, 160, metric.formatValue(&buf, metric.value(&days[selected])), 18, color);
     try c.centered(x - 175, y + 48, 58, "High", 10, ink);
-    try c.centered(x - 117, y + 48, 99, metric.formatValue(&buf, high, 117), 10, ink);
+    try c.centered(x - 117, y + 48, 99, metric.formatValue(&buf, high), 10, ink);
     try c.centered(x - 175, y + 65, 58, "Low", 10, ink);
-    try c.centered(x - 117, y + 65, 99, metric.formatValue(&buf, low, 117), 10, ink);
+    try c.centered(x - 117, y + 65, 99, metric.formatValue(&buf, low), 10, ink);
     for ([_]f32{ 0, height / 2, height }) |dy| try c.rect(x, y + dy, span, 1, 0xe5d9ba);
     var prev: Point = undefined;
     for (days, 0..) |*day, i| {
@@ -354,7 +354,7 @@ fn rowOnDark(c: hud.Canvas, x: f32, y: f32, label: Text, value: i64) !void {
     var buf: [28]u8 = undefined;
     try c.rect(x - 6, y + 12, 1, 44, 0x648e79);
     try c.centered(x, y + 12, 188, label, 11, sand);
-    try c.centered(x, y + 34, 188, hud.dollars(&buf, value, 180), 17, sheet);
+    try c.centered(x, y + 34, 188, hud.dollars(&buf, value), 17, sheet);
 }
 
 test "accounts chart handles empty, single-day, flat and full history at minimum size" {
@@ -441,7 +441,7 @@ fn right(c: Canvas, x: f32, y: f32, w: f32, text: Text, size: f32, color: u32) !
 fn signed(c: Canvas, x: f32, y: f32, w: f32, n: i64) !void {
     var buf: [28]u8 = undefined;
     var sign: [32]u8 = undefined;
-    const amount = hud.dollars(&buf, n, w * 1.5);
+    const amount = hud.dollars(&buf, n);
     const text = if (n > 0) try print(&sign, "+{s}", .{amount}) else if (n < 0) amount else "-";
     try right(c, x, y, w, text, 10, if (n > 0) good else if (n < 0) rust else dim);
 }
@@ -470,13 +470,13 @@ fn operatingBar(c: Canvas, y: f32, w: f32, totals: *const book.Totals, categorie
     }
     try dev.line(c, 24, y + 8, 110, if (hover) |key| categoryName(key) else label, 10, ink);
     const amount = if (hover) |key| @as(i64, @intCast(totals.get(key))) else sum;
-    try right(c, 24 + w, y + 8, 90, hud.dollars(&buf, amount, 130), 10, dim);
+    try right(c, 24 + w, y + 8, 90, hud.dollars(&buf, amount), 10, dim);
 }
 
 fn operating(c: Canvas, b: *dev.Sheet, t: *const book.Totals) !void {
     var buf: [28]u8 = undefined;
     if (b.take(23)) |y| try c.text(24, y + 5, "YESTERDAY'S OPERATING PROFIT", 8, teal);
-    if (b.take(34)) |y| try c.text(24, y + 6, hud.dollars(&buf, t.profit(), 430), 16, if (t.profit() < 0) rust else good);
+    if (b.take(34)) |y| try c.text(24, y + 6, hud.dollars(&buf, t.profit()), 16, if (t.profit() < 0) rust else good);
     const most = @max(t.income(), t.expenses());
     if (b.take(26)) |y| try operatingBar(c, y, b.w, t, &.{ .tickets, .food, .souvenirs, .tours, .museum, .resort, .staff_rent }, "Income", t.income(), most);
     if (b.take(26)) |y| try operatingBar(c, y, b.w, t, &.{ .upkeep, .salaries, .staff_work, .staff_transport, .compensation, .marketing }, "Running costs", t.expenses(), most);
@@ -496,8 +496,8 @@ fn trend(c: Canvas, x: f32, y: f32, w: f32, days: []const book.Day, m: Metric, c
     if (high == low) high += 1;
     var buf: [28]u8 = undefined;
     const axis = if (second) x + w + 4 else x - 57;
-    try c.centered(axis, y - 4, 53, m.formatValue(&buf, high, 62), 8, color);
-    try c.centered(axis, y + 66, 53, m.formatValue(&buf, low, 62), 8, color);
+    try c.centered(axis, y - 4, 53, m.formatValue(&buf, high), 8, color);
+    try c.centered(axis, y + 66, 53, m.formatValue(&buf, low), 8, color);
     var prev: Point = undefined;
     for (days, 0..) |*day, i| {
         const t = if (days.len == 1) @as(f32, 0.5) else f(i) / f(days.len - 1);
@@ -544,7 +544,7 @@ fn chart(c: Canvas, y: f32, w: f32, days: []const book.Day, pair: Action) !void 
     var buf: [170]u8 = undefined;
     var a: [28]u8 = undefined;
     var b: [28]u8 = undefined;
-    try c.centered(24, top + 98, w, try print(&buf, "Day {d}    {s} {s}    {s} {s}", .{ d.day, metrics[0].name(), metrics[0].formatValue(&a, metrics[0].value(d), 130), metrics[1].name(), metrics[1].formatValue(&b, metrics[1].value(d), 130) }), 9, ink);
+    try c.centered(24, top + 98, w, try print(&buf, "Day {d}    {s} {s}    {s} {s}", .{ d.day, metrics[0].name(), metrics[0].formatValue(&a, metrics[0].value(d)), metrics[1].name(), metrics[1].formatValue(&b, metrics[1].value(d)) }), 9, ink);
 }
 
 fn siteTable(c: Canvas, b: *dev.Sheet, sites: []const Site) !void {
@@ -577,7 +577,7 @@ fn siteTable(c: Canvas, b: *dev.Sheet, sites: []const Site) !void {
             sum += value.total.income;
             n += 1;
         }
-        try right(c, end - 112, y + 10, 95, hud.dollars(&money, @intCast((sum + n / 2) / n), 135), 10, dim);
+        try right(c, end - 112, y + 10, 95, hud.dollars(&money, @intCast((sum + n / 2) / n)), 10, dim);
         try right(c, end - 66, y + 10, 41, try print(&buf, "{d}", .{d.total.customers}), 10, ink);
         const refused = d.total.refused;
         try right(c, end - 4, y + 10, 56, if (refused == 0) "-" else try print(&buf, "{d}", .{refused}), 10, if (refused > 2 and refused > d.total.customers / 3) 0x986419 else dim);
@@ -628,7 +628,7 @@ fn summary(c: Canvas, s: *const Simulation, r: finance.Report) !void {
             var buf: [130]u8 = undefined;
             var m: [28]u8 = undefined;
             _ = c.area(24, y, b.w, 26, .report);
-            try c.text(24, y + 6, try print(&buf, "{s}  {s}", .{ r.quote.name, hud.dollars(&m, r.quote.price, 140) }), 10, teal);
+            try c.text(24, y + 6, try print(&buf, "{s}  {s}", .{ r.quote.name, hud.dollars(&m, r.quote.price) }), 10, teal);
         }
     }
     if (showProfit) try operating(c, &b, previous);
@@ -665,7 +665,7 @@ fn detailCash(c: Canvas, b: *dev.Sheet, name: Text, amount: i64) !void {
     const y = b.take(24) orelse return;
     var buf: [28]u8 = undefined;
     try c.text(24, y + 6, name, 10, dim);
-    try right(c, 24 + b.w, y + 6, 200, hud.dollars(&buf, amount, 190), 10, if (amount < 0) rust else teal);
+    try right(c, 24 + b.w, y + 6, 200, hud.dollars(&buf, amount), 10, if (amount < 0) rust else teal);
 }
 
 // The report itself stays a single scroll. Select a category for the bank,
@@ -703,13 +703,13 @@ fn details(c: Canvas, s: *const Simulation, r: finance.Report, page: Action) !vo
     var money: [28]u8 = undefined;
     if (b.take(24)) |y| try c.text(24, y + 6, "BANK", 8, teal);
     if (b.take(34)) |y| {
-        try c.text(24, y + 10, try print(&buf, "Loan balance   {s}", .{hud.dollars(&money, r.debt, 175)}), 10, ink);
-        try c.button(24 + b.w - 246, y, 121, 30, try print(&buf, "Borrow {s}", .{hud.dollars(&money, finance.installment, 132)}), .{ .key = 'l' }, false);
-        const repay = if (r.debt == 0) "Repay loan" else try print(&buf, "Repay {s}", .{hud.dollars(&money, @min(r.debt, finance.installment), 132)});
+        try c.text(24, y + 10, try print(&buf, "Loan balance   {s}", .{hud.dollars(&money, r.debt)}), 10, ink);
+        try c.button(24 + b.w - 246, y, 121, 30, try print(&buf, "Borrow {s}", .{hud.dollars(&money, finance.installment)}), .{ .key = 'l' }, false);
+        const repay = if (r.debt == 0) "Repay loan" else try print(&buf, "Repay {s}", .{hud.dollars(&money, @min(r.debt, finance.installment))});
         try c.button(24 + b.w - 121, y, 121, 30, repay, .{ .key = 'p' }, false);
     }
     if (b.take(26)) |y| {
-        if (r.feedback == .rejected) try c.text(24, y + 5, rejection(r.feedback.rejected), 9, rust) else try c.text(24, y + 5, try print(&buf, "Available credit {s}. The bank charges 1% interest daily.", .{hud.dollars(&money, book.credit_limit -| r.debt, 160)}), 9, dim);
+        if (r.feedback == .rejected) try c.text(24, y + 5, rejection(r.feedback.rejected), 9, rust) else try c.text(24, y + 5, try print(&buf, "Available credit {s}. The bank charges 1% interest daily.", .{hud.dollars(&money, book.credit_limit -| r.debt)}), 9, dim);
     }
     const bill = economy.projected(s);
     const interest = book.interest(r.debt);

@@ -111,7 +111,7 @@ pub fn show(b: *Body, s: *const Sim, forecast: *const Forecast) !void {
             var cost: [28]u8 = undefined;
             var upkeep: [28]u8 = undefined;
             const rate = &data.settings;
-            try note(b, try print(&buf, "A second entrance doubles the arrival stream. It costs {s} to build and {s} per day.", .{ hud.dollars(&cost, rate.second_entrance_cost, 145), hud.dollars(&upkeep, rate.second_entrance_upkeep, 145) }), dim);
+            try note(b, try print(&buf, "A second entrance doubles the arrival stream. It costs {s} to build and {s} per day.", .{ hud.dollars(&cost, rate.second_entrance_cost), hud.dollars(&upkeep, rate.second_entrance_upkeep) }), dim);
             if (b.visible(b.y, 30)) {
                 const idx = try @import("../../game/buildings/building_records.zig").typeIndex(data, "entrance");
                 if (std.math.cast(u8, idx)) |id| try b.c.?.button(b.x, b.y, 195, 30, "Entrance in Operations", .{ .dev = .{ .show = id } }, false);

@@ -356,7 +356,7 @@ fn card(c: Canvas, b: frame.Body, y: f32, def: *const levels.Definition, practic
         var tmp: [48]u8 = undefined;
         const ticks = c.ui.awards.record(def.id);
         const size: Text = if (def.size <= 128) "Small" else if (def.size <= 192) "Medium" else if (def.size <= 256) "Large" else "Huge";
-        const data = if (variant != null) try print(&buf, "{s} island   Practice", .{size}) else if (def.id.mission()) try print(&buf, "{s} island   Best time: {s}", .{ size, if (ticks == 0) "none yet" else levels.timeText(&tmp, ticks) }) else try print(&buf, "{s} island, {s} to start", .{ size, hud.dollars(tmp[0..28], def.money, 140) });
+        const data = if (variant != null) try print(&buf, "{s} island   Practice", .{size}) else if (def.id.mission()) try print(&buf, "{s} island   Best time: {s}", .{ size, if (ticks == 0) "none yet" else levels.timeText(&tmp, ticks) }) else try print(&buf, "{s} island, {s} to start", .{ size, hud.dollars(tmp[0..28], def.money) });
         const bw: f32 = if (!edition.playable(def.size)) 153 else if (variant != null) 73 else 49;
         const bx = b.x + 600 - bw;
         try c.text(bx - 10 - c.bodyWidth(data, 10), bottom - 28, data, 10, frame.dim);
@@ -413,7 +413,7 @@ fn lossConditions(buf: []u8, def: levels.Definition) !Text {
         n += 1;
     }
     if (def.debt != 0) {
-        items[n] = try print(&loss, "cash falls below {s}", .{hud.dollars(&cash, -def.debt, 300)});
+        items[n] = try print(&loss, "cash falls below {s}", .{hud.dollars(&cash, -def.debt)});
         n += 1;
     }
     if (n == 0) return "";
@@ -438,11 +438,11 @@ fn exerciseProgress(c: Canvas, w: *const Sim, x: f32, y: f32, width: f32) !void 
     const progress: Text = switch (st.id) {
         .turnaround => if (p.day == 1)
             try print(&buf, "Today's operating profit so far    {s}    •    Target at close    {s}", .{
-                hud.dollars(&cash, w.economy.?.today.profit(), 300), hud.dollars(&target, def.profit, 300),
+                hud.dollars(&cash, w.economy.?.today.profit()), hud.dollars(&target, def.profit),
             })
         else
             try print(&buf, "Yesterday's operating profit    {s}    •    Target    {s}", .{
-                hud.dollars(&cash, p.profit, 300), hud.dollars(&target, def.profit, 300),
+                hud.dollars(&cash, p.profit), hud.dollars(&target, def.profit),
             }),
         .breakout => try print(&buf, "Loose    {d}     In transit    {d}     Fence gaps    {d}", .{ p.loose, p.carried, p.gaps }),
         .transit => try print(&buf, "Distinct guests who rode the bus    {d} of {d}", .{ st.riders, def.riders }),
@@ -509,7 +509,7 @@ pub fn dialog(c: Canvas, w: *const Sim) !void {
         if (exercise) {
             var money: [28]u8 = undefined;
             const e = &w.economy.?;
-            const date = try print(&buf, "Day {d} of {d}     Cash   {s}", .{ e.day, def.days, hud.dollars(&money, e.cash, 220) });
+            const date = try print(&buf, "Day {d} of {d}     Cash   {s}", .{ e.day, def.days, hud.dollars(&money, e.cash) });
             try design_ui.fit(c, x + 310, y + 20, width - 332, date, 13, green, .sans);
             if (custom) {
                 try @import("scenario_goals.zig").draw(c, w, x + 22, y + 267, width - 44);

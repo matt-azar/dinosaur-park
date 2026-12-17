@@ -97,7 +97,7 @@ pub fn population(buffer: []u8, row: *const slots.Info) ![]const u8 {
         if (info.reserve) return std.fmt.bufPrint(buffer, "Nature reserve, day {d}, {d} {s}", .{ info.day, row.animals, animals });
         var cash: [28]u8 = undefined;
         return std.fmt.bufPrint(buffer, "Day {d}, {s}, {d} {s}, {d} {s}", .{
-            info.day, hud.cashBadge(&cash, info.cash), row.animals, animals, row.guests, guests,
+            info.day, hud.dollars(&cash, info.cash), row.animals, animals, row.guests, guests,
         });
     }
     return std.fmt.bufPrint(buffer, "{d} {s}, {d} {s}", .{ row.animals, animals, row.guests, guests });

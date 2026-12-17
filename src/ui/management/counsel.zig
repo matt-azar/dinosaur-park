@@ -397,7 +397,7 @@ fn campaigns(b: *Body, s: *const Sim) !void {
         const power = m.strength(a.id, now, day);
         const running = m.running(a.id, now);
         try b.label(0, b.y + 5, a.name, 10, ink);
-        try b.label(114, b.y + 5, try print(&buf, "{s} a day", .{hud.dollars(&money, a.cost, 100)}), 10, ink);
+        try b.label(114, b.y + 5, try print(&buf, "{s} a day", .{hud.dollars(&money, a.cost)}), 10, ink);
         if (narrow) b.y += 27;
         const offset: f32 = if (narrow) 0 else 218;
         if (running) {
@@ -420,7 +420,7 @@ fn campaigns(b: *Body, s: *const Sim) !void {
         }
         b.y += 34;
     }
-    try b.text(try print(&buf, "Running now for {s} a day.", .{hud.dollars(&money, m.cost(now), 130)}), dim);
+    try b.text(try print(&buf, "Running now for {s} a day.", .{hud.dollars(&money, m.cost(now))}), dim);
     const mix = info.mix(s);
     if (mix.visitors > 0) try b.text(try print(&buf, "Among today's guests, {d}% are children, {d}% seniors and {d}% wealthy.", .{ mix.share(mix.kids), mix.share(mix.seniors), mix.share(mix.wealthy) }), dim);
 }
@@ -472,7 +472,7 @@ fn mascot(b: *Body, s: *const Sim) !void {
     try b.text(try print(&buf, "{d} billboard{s} bring {d:.0}% more guests. Each one adds less. Build them from Operations.", .{ n, if (n == 1) @as(Text, "") else "s", market.billboardDraw(n) * 100 }), dim);
     if (@import("../../game/buildings/building_records.zig").typeIndex(data, "billboard")) |kind| {
         const cost = @import("../../game/economy/economy.zig").buildCost(data, &s.buildings, kind);
-        try b.button(0, b.y, 200, try print(&buf, "Build a billboard ({s})", .{hud.dollars(&money, @intCast(cost), 110)}), .{ .build = kind }, false);
+        try b.button(0, b.y, 200, try print(&buf, "Build a billboard ({s})", .{hud.dollars(&money, @intCast(cost))}), .{ .build = kind }, false);
         b.y += 36;
     } else |_| {}
     if (m.mascot) |sp| {

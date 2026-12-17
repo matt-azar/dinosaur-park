@@ -22,8 +22,8 @@ fn line(w: *const Sim, p: *const exercise.Progress, goal: Condition, buf: []u8) 
     const sp = if (goal.species == .other) null else w.catalog.?.data().speciesById(@tagName(goal.species));
     const name: Text = if (sp) |v| v.name else "Dinosaur";
     return switch (goal.kind) {
-        .money => print(buf, "Cash    {s} of {s}", .{ hud.dollars(&a, p.cash, 220), hud.dollars(&b, goal.amount, 220) }),
-        .profit => if (p.day == 1) print(buf, "A day's operating profit of {s}    •    First result at closing", .{hud.dollars(&a, goal.amount, 220)}) else print(buf, "Yesterday's operating profit    {s} of {s}", .{ hud.dollars(&a, p.profit, 220), hud.dollars(&b, goal.amount, 220) }),
+        .money => print(buf, "Cash    {s} of {s}", .{ hud.dollars(&a, p.cash), hud.dollars(&b, goal.amount) }),
+        .profit => if (p.day == 1) print(buf, "A day's operating profit of {s}    •    First result at closing", .{hud.dollars(&a, goal.amount)}) else print(buf, "Yesterday's operating profit    {s} of {s}", .{ hud.dollars(&a, p.profit), hud.dollars(&b, goal.amount) }),
         .rating => print(buf, "{d:.1} of {d:.1} stars    •    {d} reviews, minimum {d}", .{ p.stars, goal.stars, p.reviews, goal.amount }),
         .day => print(buf, "Reach day {d}    •    Now day {d}", .{ goal.amount, p.day }),
         .contained => print(buf, "Contain all animals    •    {d} loose and {d} in transit", .{ p.loose, p.carried }),
@@ -38,7 +38,7 @@ fn line(w: *const Sim, p: *const exercise.Progress, goal: Condition, buf: []u8) 
         } }),
         .species_loose => print(buf, "{s} escapes", .{name}),
         .deaths => print(buf, "{d} guest deaths    •    {d} so far", .{ goal.amount, p.deaths }),
-        .debt => print(buf, "Cash falls below {s}    •    Now {s}", .{ hud.dollars(&a, -@as(i64, goal.amount), 220), hud.dollars(&b, p.cash, 220) }),
+        .debt => print(buf, "Cash falls below {s}    •    Now {s}", .{ hud.dollars(&a, -@as(i64, goal.amount)), hud.dollars(&b, p.cash) }),
         .loose_time => print(buf, "A dinosaur stays loose over {d} s    •    {d} s so far", .{ goal.amount, st.loose / hz }),
     };
 }

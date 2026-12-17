@@ -547,8 +547,8 @@ fn caption(buf: []u8, name: []const u8, room: f32) []const u8 {
 }
 
 // Whole dollars. A signed 64-bit balance takes at most 27 characters
-// including separators. Abbreviate only if the full amount won't fit.
-pub fn dollars(buf: *[28]u8, value: i64, room: f32) []const u8 {
+// including separators. The canvas fits each figure to its available space.
+pub fn dollars(buf: *[28]u8, value: i64) []const u8 {
     var n = @abs(value);
     var pos = buf.len;
     var digits: usize = 0;
@@ -569,45 +569,12 @@ pub fn dollars(buf: *[28]u8, value: i64, room: f32) []const u8 {
         pos -= 1;
         buf[pos] = '-';
     }
-    if (font.width(buf[pos..]) <= room) return buf[pos..];
-    return compactDollars(buf, value, room);
-}
-
-// Preserve whole dollars in the ledger. The cash badge always switches
-// at a million, independent of font metrics, window size or sign.
-pub fn cashBadge(buf: *[28]u8, value: i64) Text {
-    if (@abs(value) < 1_000_000) return dollars(buf, value, 87);
-    return compactDollars(buf, value, 87);
-}
-
-fn compactDollars(buf: *[28]u8, value: i64, room: f32) Text {
-    const magnitude = @abs(value);
-    const sign: Text = if (value < 0) "-" else "";
-    var divisor: u64 = 1000;
-    for ("KMBT") |unit| {
-        // Integer tenths avoid precision loss on large negative balances.
-        const tenths = (magnitude + divisor / 20) / (divisor / 10);
-        if (unit != 'T' and tenths >= 10_000) {
-            divisor *= 1000;
-            continue;
-        }
-        if (tenths % 10 != 0) {
-            const decimal = print(buf, "{s}${d}.{d} {c}", .{ sign, tenths / 10, tenths % 10, unit }) catch unreachable;
-            if (font.width(decimal) <= room) return decimal;
-        }
-        const rounded = (magnitude + divisor / 2) / divisor;
-        if (unit != 'T' and rounded >= 1000) {
-            divisor *= 1000;
-            continue;
-        }
-        return print(buf, "{s}${d} {c}", .{ sign, rounded, unit }) catch unreachable;
-    }
-    unreachable;
+    return buf[pos..];
 }
 
 fn figure(c: Canvas, x: f32, y: f32, w: f32, label: []const u8, value: i64) !void {
     var buf: [28]u8 = undefined;
-    const amount = dollars(&buf, value, w - font.width(label) - 10);
+    const amount = dollars(&buf, value);
     try c.label(x, y, label, ink);
     try c.label(x + w - font.width(amount), y, amount, if (value < 0) madder else teal);
 }
@@ -808,24 +775,24 @@ test "construction labels fit small screens, long names and unsupported catalog 
     }
 }
 
-test "cash badge chooses its scale by amount, keeping the ledger exact" {
+test "cash badge and ledger always show whole dollars" {
     const check = std.testing.expectEqualStrings;
     var buf: [28]u8 = undefined;
-    try check("$999,999", cashBadge(&buf, 999_999));
-    try check("$1 M", cashBadge(&buf, 1_000_000));
-    try check("$1.1 M", cashBadge(&buf, 1_100_000));
-    try check("-$1.2 M", cashBadge(&buf, -1_150_000));
-    try check("$1 B", cashBadge(&buf, 999_950_000));
-    try check("$2.5 B", dollars(&buf, 2_532_000_000, 70));
-    try check("$1,100,000", dollars(&buf, 1_100_000, 300));
+    try check("$999,999", dollars(&buf, 999_999));
+    try check("$1,000,000", dollars(&buf, 1_000_000));
+    try check("$1,100,000", dollars(&buf, 1_100_000));
+    try check("-$1,150,000", dollars(&buf, -1_150_000));
+    try check("$999,950,000", dollars(&buf, 999_950_000));
+    try check("$2,532,000,000", dollars(&buf, 2_532_000_000));
+    try check("$1,100,000", dollars(&buf, 1_100_000));
 }
 
 test "finance panel and cash badge handle negative and large balances on narrow windows" {
     const t = std.testing;
     var buf: [28]u8 = undefined;
-    try t.expectEqualStrings("$0", dollars(&buf, 0, 250));
-    try t.expectEqualStrings("-$1,200", dollars(&buf, -1200, 250));
-    try t.expectEqualStrings("-$9,223,372,036,854,775,808", dollars(&buf, std.math.minInt(i64), 640));
+    try t.expectEqualStrings("$0", dollars(&buf, 0));
+    try t.expectEqualStrings("-$1,200", dollars(&buf, -1200));
+    try t.expectEqualStrings("-$9,223,372,036,854,775,808", dollars(&buf, std.math.minInt(i64)));
     var mesh = geo.Mesh.init(t.allocator);
     defer mesh.deinit();
     var info = Info{

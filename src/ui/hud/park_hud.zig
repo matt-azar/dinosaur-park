@@ -179,7 +179,7 @@ pub fn status(c: Canvas, info: hud.Info, world: ?*Simulation) !void {
         try c.button(256, 18, 89, 32, try print(&buf, "Dinosaurs {d}", .{n.dinosaurs}), .census, c.ui.panel == .reserve);
     } else if (info.can_build) {
         const cash = info.cash orelse 0;
-        try c.button(56, 18, 91, 32, hud.cashBadge(&money, cash), .{ .key = 'f' }, false);
+        try c.button(56, 18, 91, 32, hud.dollars(&money, cash), .{ .key = 'f' }, false);
         if (world) |w| {
             try @import("../management/report.zig").clock(c, w, 149, 21, 197);
             const rating = w.visits.rating();

@@ -110,8 +110,8 @@ fn stats(b: *Body, s: *const Sim, o: Selection) !void {
         var buf: [40]u8 = undefined;
         var money: [28]u8 = undefined;
         try stat(c, b.x, b.y, w, "Stars", try print(&buf, "{d:.1}", .{o.opinion.rating * 5}), review.color(o.opinion.rating));
-        try stat(c, b.x + step, b.y, w, "Cash", hud.dollars(&money, o.party.purse, w), ink);
-        try stat(c, b.x + 2 * step, b.y, w, "Spent", hud.dollars(&money, @as(i64, o.person.ticket) + o.person.spent, w), ink);
+        try stat(c, b.x + step, b.y, w, "Cash", hud.dollars(&money, o.party.purse), ink);
+        try stat(c, b.x + 2 * step, b.y, w, "Spent", hud.dollars(&money, @as(i64, o.person.ticket) + o.person.spent), ink);
         try stat(c, b.x + 3 * step, b.y, w, "Leaves in", try duration(s, o.party, &buf), ink);
     }
     b.y += 50;

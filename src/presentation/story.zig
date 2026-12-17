@@ -144,7 +144,7 @@ fn objectiveRows(b: *Body, s: *const Sim, report: pg.Report) !void {
                 var money: [28]u8 = undefined;
                 try c.box(b.x + b.w - 90, mid - 12, 84, 24, 9, 0xa89b76);
                 try c.box(b.x + b.w - 89, mid - 11, 82, 22, 8, if (done) 0xb3c8a8 else 0xdad4b9);
-                try c.text(b.x + b.w - 83, mid - 5, hud.dollars(&money, o.reward, 82), 9, teal);
+                try c.text(b.x + b.w - 83, mid - 5, hud.dollars(&money, o.reward), 9, teal);
             }
         }
         b.y += 3;
@@ -266,7 +266,7 @@ fn flightAdvice(b: *Body, s: *const Sim) !void {
     }
     var buf: [256]u8 = undefined;
     var cost: [28]u8 = undefined;
-    const price = hud.dollars(&cost, pad.cost, 90);
+    const price = hud.dollars(&cost, pad.cost);
     const project = if (s.research) |*research| research.required(data, pad.id) else null;
     const message = if (exists)
         if (broken) @as(Text, "Repair the Helipad before flying The Chase.") else "Your Helipad is under construction. You will need a helicopter for The Chase."

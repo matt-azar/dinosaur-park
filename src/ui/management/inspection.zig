@@ -54,19 +54,18 @@ fn stats(b: *Body, s: *const Sim, e: Entry, v: *const books.Venue, bill: *const 
     const daily = books.dailyCost(s, e, bill);
     if (priced) {
         const n: usize = if (v.days[0] != null) 4 else 3;
-        const width = if (live(b)) @as(f32, 130) else b.w / f(n) - 10;
         try chip(b, 0, n, "Sold today", try print(&buf, "{d}", .{today.customers}), ink);
-        try chip(b, 1, n, "Taken today", hud.dollars(&cash, @intCast(today.income), width), ink);
-        try chip(b, 2, n, "Cost a day", hud.dollars(&cash, @intCast(daily), width), ink);
+        try chip(b, 1, n, "Taken today", hud.dollars(&cash, @intCast(today.income)), ink);
+        try chip(b, 2, n, "Cost a day", hud.dollars(&cash, @intCast(daily)), ink);
         if (v.days[0]) |d| {
             const profit = d.profit();
-            const value = hud.dollars(&cash, profit, width);
+            const value = hud.dollars(&cash, profit);
             try chip(b, 3, n, "Yesterday", if (live(b) and profit > 0) try print(&buf, "+{s}", .{value}) else value, if (profit < 0) rust else teal);
         }
     } else if (payroll.Role.fromKind(def.kind)) |role| {
-        try chip(b, 0, 2, "Upkeep a day", hud.dollars(&cash, books.upkeep(s, e), b.w / 2 - 10), ink);
+        try chip(b, 0, 2, "Upkeep a day", hud.dollars(&cash, books.upkeep(s, e)), ink);
         try chip(b, 1, 2, if (live(b)) "Staff" else "Staff employed", try print(&buf, "{d} of {d}", .{ bill.filled.get(role), bill.capacity.get(role) }), ink);
-    } else try chip(b, 0, 1, "Upkeep a day", hud.dollars(&cash, @intCast(daily), b.w - 12), ink);
+    } else try chip(b, 0, 1, "Upkeep a day", hud.dollars(&cash, @intCast(daily)), ink);
     if (live(b) and b.visible(b.y, 44)) {
         const c = b.c.?;
         if (priced) {
@@ -276,12 +275,12 @@ fn removal(b: *Body, s: *const Sim, e: Entry, footer: ?*Body) !void {
         const c = bar.c.?;
         var cash: [28]u8 = undefined;
         const verb: Text = if (entrance) "Move entrance" else "Move";
-        const moveLabel = if (reserve) verb else try print(&buf, "{s}  {s}", .{ verb, hud.dollars(&cash, @intCast(cost), 160) });
+        const moveLabel = if (reserve) verb else try print(&buf, "{s}  {s}", .{ verb, hud.dollars(&cash, @intCast(cost)) });
         const moveW = @min(bar.w, c.bodyWidth(moveLabel, 10) + 18);
         if (affordable) try c.button(bar.x, bar.y, moveW, 30, moveLabel, .move, false) else try dev.disabled(c, bar.x, bar.y, moveW, moveLabel, "Not enough money to move this building.");
         if (!entrance and !required) {
             const refund = money.refund(data, &s.buildings, e.id);
-            const label: Text = if (reserve or refund == 0) "Remove..." else try print(&buf, "Remove  +{s}...", .{hud.dollars(&cash, @intCast(refund), 155)});
+            const label: Text = if (reserve or refund == 0) "Remove..." else try print(&buf, "Remove  +{s}...", .{hud.dollars(&cash, @intCast(refund))});
             const w = @min(bar.w - moveW - 6, c.bodyWidth(label, 10) + 18);
             try c.button(bar.x + moveW + 6, bar.y, w, 30, label, .remove, false);
         }

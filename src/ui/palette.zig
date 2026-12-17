@@ -101,7 +101,7 @@ fn tile(c: anytype, x: f32, y: f32, w: f32, i: Choice, it: Item, cost: u64, acti
     try c.centered(x, y + 70, w, it.name, 9.25, fg);
     if (cost != 0) {
         var money: [28]u8 = undefined;
-        try c.centered(x, y + 87, w, @import("hud/hud.zig").dollars(&money, @intCast(cost), w - 4), 9.25, fg);
+        try c.centered(x, y + 87, w, @import("hud/hud.zig").dollars(&money, @intCast(cost)), 9.25, fg);
     }
     return hot;
 }

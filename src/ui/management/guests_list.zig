@@ -57,7 +57,7 @@ fn item(b: *Body, s: *Sim, p: *const records.Party, m: *const records.Person, od
     try label(c, arrived, y + 20, available, try print(&buf, "{s}   •   Party {d}", .{ labels.party(p), p.id }), sub);
     if (!compact) {
         var dollars: [28]u8 = undefined;
-        try label(c, x + w - 123, y + 12, 65, hud.dollars(&dollars, @as(i64, m.ticket) + m.spent, 65), fg);
+        try label(c, x + w - 123, y + 12, 65, hud.dollars(&dollars, @as(i64, m.ticket) + m.spent), fg);
     }
     // The party's last assessment can be minutes old. Use the same
     // read-only snapshot as the visitor card, even while paused.

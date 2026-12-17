@@ -226,7 +226,7 @@ pub fn tipFor(c: Canvas, data: *const Data, id: Text, x: f32, y: f32, w: f32, ca
 
 pub fn costLabel(buf: []u8, verb: Text, cost: u64) !Text {
     var money: [28]u8 = undefined;
-    return print(buf, "{s} {s}", .{ verb, hud.dollars(&money, @intCast(cost), 184) });
+    return print(buf, "{s} {s}", .{ verb, hud.dollars(&money, @intCast(cost)) });
 }
 
 pub fn order(c: Canvas, s: *const Simulation, kind: research.Action, i: usize, id: Text, verb: Text, amount: u32, x: f32, y: f32, w: f32) !?anyerror {
@@ -338,7 +338,7 @@ pub fn goals(c: Canvas, s: *const Simulation) !void {
         try c.text(36, y + 7, o.text, 13, ink);
         try progress(c, 36, y + 30, 232, 7, if (done) 1 else m.value / m.target, teal);
         try c.text(287, y + 25, if (done) "Completed" else if (m.raters_missing > 0) try print(&buf, "{d} more reviews", .{m.raters_missing}) else if (m.target == 1) "In progress" else try print(&buf, "{d:.1} / {d:.1}", .{ m.value, m.target }), 12, teal);
-        try c.centered(469, y + 16, 104, hud.dollars(&money, o.reward, 100), 14, jade);
+        try c.centered(469, y + 16, 104, hud.dollars(&money, o.reward), 14, jade);
     }
 }
 
@@ -451,7 +451,7 @@ fn engineering(c: Canvas, s: *const Simulation) !void {
         if (nameOf(data.buildings, "rd_workshop")) |i| {
             const b = data.buildings[i];
             var money: [28]u8 = undefined;
-            var text: Text = try print(&buf, "An {s} (Operations, {s}) adds a second team, so two projects can run at once.", .{ b.name, hud.dollars(&money, b.cost, 184) });
+            var text: Text = try print(&buf, "An {s} (Operations, {s}) adds a second team, so two projects can run at once.", .{ b.name, hud.dollars(&money, b.cost) });
             const hot = c.area(24, y, sheet.w, 50, .{ .dev = .{ .show = i } });
             const first = wrap(c, &text, sheet.w, 10);
             try line(c, 24, y + 5, sheet.w, first, 10, if (hot) teal else dim);

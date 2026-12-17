@@ -169,8 +169,8 @@ fn overview(c: Canvas, s: *Simulation) !void {
     for ([_]f32{ 73, 127 }) |offset| try c.rect(x + 11, y + offset, w - 22, 27, 0xe9f2ff);
     const book = &s.economy.?;
     var buf: [28]u8 = undefined;
-    try row(c, x + 19, y + 53, "Cash", hud.dollars(&buf, book.cash, 122), if (book.cash < 0) 0xb13124 else 0x147432);
-    try row(c, x + 19, y + 80, "Yesterday’s profit", hud.dollars(&buf, book.lastProfit(), 122), if (book.lastProfit() < 0) 0xb13124 else ink);
+    try row(c, x + 19, y + 53, "Cash", hud.dollars(&buf, book.cash), if (book.cash < 0) 0xb13124 else 0x147432);
+    try row(c, x + 19, y + 80, "Yesterday’s profit", hud.dollars(&buf, book.lastProfit()), if (book.lastProfit() < 0) 0xb13124 else ink);
     try row(c, x + 19, y + 107, "Guests in park", try print(&buf, "{d}", .{s.visits.count()}), ink);
     const rating = if (s.visits.rating()) |r| try print(&buf, "{d:.1} / 5", .{5 * r}) else "Unrated";
     try row(c, x + 19, y + 134, "Guest rating", rating, ink);

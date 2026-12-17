@@ -39,7 +39,7 @@ fn apply(ui: *hud.Ui, s: *Sim, a: Action) !void {
             try fences.upgrade(s, quote);
             var buf: [96]u8 = undefined;
             var dollars: [28]u8 = undefined;
-            ui.message(try print(&buf, "Upgraded to high-security fence for {s}.", .{hud.dollars(&dollars, @intCast(quote.cost), 150)}));
+            ui.message(try print(&buf, "Upgraded to high-security fence for {s}.", .{hud.dollars(&dollars, @intCast(quote.cost))}));
         },
     }
     ui.park_control.fence = .{};
@@ -170,7 +170,7 @@ fn options(b: *Body, s: *const Sim, pic: *const fences.Snapshot, v: fences.Surve
     const price = v.price(s);
     const quote: fences.Quote = .{ .edge = pic.edge.?, .region = region, .stamp = pic.stamp, .cost = price };
     var dollars: [28]u8 = undefined;
-    const amount = hud.dollars(&dollars, @intCast(price), 140);
+    const amount = hud.dollars(&dollars, @intCast(price));
     if (live(b)) {
         const afford = s.economy.?.cash >= price;
         const label = if (region == fences.one_section)

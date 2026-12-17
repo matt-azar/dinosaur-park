@@ -62,7 +62,7 @@ pub fn draw(c: hud.Canvas, r: staff.Report, world: ?*Simulation) !void {
     } else {
         var money: [28]u8 = undefined;
         try c.text(x + 11, y + 63, if (r.role) |role| title(role) else "Emergency crews", 13, ink);
-        try c.centered(x + 405, y + 63, 144, hud.dollars(&money, @intCast(r.bill.salaries), 138), 13, teal);
+        try c.centered(x + 405, y + 63, 144, hud.dollars(&money, @intCast(r.bill.salaries)), 13, teal);
     }
 }
 
@@ -92,7 +92,7 @@ pub fn cell(b: Body, x: f32, y: f32, width: f32, text: Text, size: f32, rgb: u32
 }
 pub fn cash(b: Body, right: f32, y: f32, w: f32, value: u64, rgb: u32) !void {
     var tmp: [28]u8 = undefined;
-    const text = hud.dollars(&tmp, @intCast(value), w);
+    const text = hud.dollars(&tmp, @intCast(value));
     const size = @min(11.5, 11.5 * w / @max(1, font.measure(text, 11.5, .sans)));
     const x = right - font.measure(text, size, .sans);
     try b.c.?.text(b.x + x, y + (11.5 - size) * 0.5, text, size, rgb);
@@ -147,9 +147,9 @@ fn housing(b: *Body, bill: payroll.Bill) !void {
     var buf: [180]u8 = undefined;
     var rent: [28]u8 = undefined;
     var fare: [28]u8 = undefined;
-    if (bill.lodged > 0) try note(b, try print(&buf, "{d} in employee lodges, paying {s} in rent each day.", .{ bill.lodged, hud.dollars(&rent, @intCast(bill.rent), 100) }));
+    if (bill.lodged > 0) try note(b, try print(&buf, "{d} in employee lodges, paying {s} in rent each day.", .{ bill.lodged, hud.dollars(&rent, @intCast(bill.rent)) }));
     if (bill.hotel > 0) try note(b, try print(&buf, "{d} in {d} free hotel room{s}.", .{ bill.hotel, bill.rooms, if (bill.rooms == 1) "" else "s" }));
-    if (bill.commuters > 0) try note(b, try print(&buf, "{d} commuting from the mainland for {s} a day.", .{ bill.commuters, hud.dollars(&fare, @intCast(bill.transport), 100) }));
+    if (bill.commuters > 0) try note(b, try print(&buf, "{d} commuting from the mainland for {s} a day.", .{ bill.commuters, hud.dollars(&fare, @intCast(bill.transport)) }));
     try note(b, "Two people take turns at each shift post, 06:00 to 14:00 and 14:00 to 22:00. They share a bed.");
     if (bill.lodged < people) try note(b, try print(&buf, "An Employee Lodge houses 12. Each pays ${d} a day in rent. Staff without beds take unused hotel rooms, {d} to a room. Each remaining commuter costs ${d} a day.", .{ payroll.lodge_rent, payroll.staff_per_room, payroll.commute_cost }));
 }
@@ -266,7 +266,7 @@ fn payText(b: *Body, text: Text, size: f32, color: u32) !void {
 
 fn payRight(c: hud.Canvas, right: f32, y: f32, w: f32, dollars: u64, color: u32) !void {
     var buf: [28]u8 = undefined;
-    const label = hud.dollars(&buf, @intCast(dollars), w);
+    const label = hud.dollars(&buf, @intCast(dollars));
     try dev.line(c, right - @min(w, c.bodyWidth(label, 10)), y, w, label, 10, color);
 }
 
@@ -292,7 +292,7 @@ fn payHousing(b: *Body, bill: payroll.Bill) !void {
     if (bill.hotel > 0) try out.print("{s}{d} in {d} free hotel room{s}", .{ if (out.end == 0) @as(Text, "") else ", ", bill.hotel, bill.rooms, if (bill.rooms == 1) @as(Text, "") else "s" });
     if (bill.commuters > 0) {
         var cashBuf: [28]u8 = undefined;
-        try out.print("{s}{d} coming over from the mainland each day ({s} a day in transport)", .{ if (out.end == 0) @as(Text, "") else ", ", bill.commuters, hud.dollars(&cashBuf, @intCast(bill.transport), 120) });
+        try out.print("{s}{d} coming over from the mainland each day ({s} a day in transport)", .{ if (out.end == 0) @as(Text, "") else ", ", bill.commuters, hud.dollars(&cashBuf, @intCast(bill.transport)) });
     }
     var text: [440]u8 = undefined;
     try payText(b, try print(&text, "Housing: {s}.", .{out.buffered()}), 10, if (bill.rooms > 0 or bill.commuters > 0) warn else ink);

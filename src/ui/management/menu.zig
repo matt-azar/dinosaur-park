@@ -293,7 +293,7 @@ fn sandbox(c: Canvas, w: *const Sim, x: f32, y: f32) !void {
     }
     try c.text(x, y + 5, "Grants appear in Finances and do not count as profit.", 10, dim);
     var buf: [28]u8 = undefined;
-    const money = hud.dollars(&buf, w.economy.?.cash, 160);
+    const money = hud.dollars(&buf, w.economy.?.cash);
     try c.text(x + 620 - c.bodyWidth(money, 10), y + 5, money, 10, ink);
     for ([_]u32{ 10000, 100000, 1000000 }, [_]Text{ "+$10,000", "+$100,000", "+$1,000,000" }, 0..) |amount, label, i| {
         try c.button(x + 208 * f(i), y + 30, 204, 30, label, .{ .grant = amount }, false);

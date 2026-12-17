@@ -34,7 +34,7 @@ pub fn draw(c: Canvas, w: *const Simulation) !void {
     try c.picture(x + 8, y + 46, 112, "dave");
     const text = x + 134;
     try c.text(text, y + 51, "Dave, park manager", 8.75, dim);
-    const greeting = try std.fmt.bufPrint(&buf, "Morning, boss. I'm Dave. I'll run the park with you and tell you what I'd do next, from today until the place runs itself. The investors have already paid for the bare essentials: the Park Headquarters and the Park Entrance cost you nothing. The rest comes out of the {s} they have put in the bank.", .{hud.dollars(&money, w.economy.?.cash, 220)});
+    const greeting = try std.fmt.bufPrint(&buf, "Morning, boss. I'm Dave. I'll run the park with you and tell you what I'd do next, from today until the place runs itself. The investors have already paid for the bare essentials: the Park Headquarters and the Park Entrance cost you nothing. The rest comes out of the {s} they have put in the bank.", .{hud.dollars(&money, w.economy.?.cash)});
     var next = try lines(c, text, y + 75, greeting);
     const opening = try std.fmt.bufPrint(&buf, "They have one condition. The gates stay shut until there is something to see, so the entrance can't be built before we have an office and at least one dinosaur in an exhibit. Start with the Park Headquarters (Operations). I'll take you through it a step at a time, and you can ask me anything in the Manager window ({s}).", .{key});
     next = try lines(c, text, next + 25, opening);
