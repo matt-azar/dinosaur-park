@@ -282,7 +282,7 @@ Suits: Codex
 Goal: every mission and exercise in `docs/concepts/game-modes.md` plays in the engine, the animal missions (playing as the rex and the pig) included.
 
 ### item-95 · engine: achievements and records
-State: waiting on item-87, item-82, item-81, item-94
+State: claimed 2026-12-16 · Codex@dellpc
 
 Port achievement predicates, unlock notices and profile storage from scripts to the menu. Check first unlock, duplicate suppression and isolation of scenarios and sandbox saves. Record in engine-achievements.md. See [the feature inventory](../engine-parity.md).
 
