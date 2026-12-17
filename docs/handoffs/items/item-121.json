@@ -18,5 +18,10 @@
     "docs/zig-engine.md",
     "docs/handoffs/gameplay-parity.md"
   ],
-  "risk": "saves"
+  "risk": "saves",
+  "next": "Verify rollback and independent review.",
+  "checkpoint": {
+    "revision": "e0e183a7d3cf40057943ef2c358ace9891016375",
+    "checks": "Injected disk-full and rename faults. Two digs resumed exactly once. Stale sessions and older quick saves kept newer progress."
+  }
 }

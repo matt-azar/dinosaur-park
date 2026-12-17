@@ -42,6 +42,12 @@ tools/run.sh verify "$out/four.save"
 
 Use the same seed, game mode, commands and number of ticks before and after a refactor. Compare event output and checkpoint bytes. For changed rules document the first expected difference.
 
+## Interrupted saves and rollback
+
+Run `zig build test` for the [slot checks](../src/saves/slot_test.zig). The paid research case uses a disposable directory. It fails the sync and the final rename independently, checks the previous bytes, damages the primary and resumes the backup through both expedition returns. The [generation tests](../src/saves/slots.zig) cover two visits and upgrading an old slot.
+
+For a downgrade rehearsal, work on copies. Keep the older executable and its compatible checkpoint together. Advance 300 ticks with the new build and record the result's hash. Run the previous build on its own copy of the original checkpoint. Confirm the new file's hash, resume it in the new build for 300 more ticks and compare with 600 uninterrupted ticks. Compare the same inputs and preserve both profile directories. See [the Linux results](handoffs/save-reliability.md).
+
 ## Viewer
 
 Use the same isolated environment. `./play` opens the title. To exercise a saved park and take a repeatable picture, run

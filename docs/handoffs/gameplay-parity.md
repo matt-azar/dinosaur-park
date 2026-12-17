@@ -16,6 +16,8 @@ Status: done
 - Same fully stocked 1500-animal start at seed 1002, 1800 ticks, one worker. Wall time was 2.42 s before and 2.24 s after both changes. A short check for regressions under concurrent CPU load, not a performance qualification.
 - At `0fc5bd3f` with revised hunting, normal seed 1002 at day 21 had 643 herbivores, 209 carnivores, 55 livestock and 125 eggs. Both sexes of all 14 species were alive. Of 23 Thescelosaurus 12 were male and 11 female, with 22 eggs. Normal seed 701 at 192 cells after 108000 ticks had 231 herbivores, 71 carnivores, 100 livestock and 48 eggs. Both sexes of each species survived there too. These runs check reproduction and scarcity. They cannot establish permanent stability.
 
+- Final `33888b7a` ReleaseSafe rerun on the same seeds, including the review fixes. Day 21 on 1002 ended with 625 herbivores, 242 carnivores, 25 stock and 91 eggs. Day 10 on 701 ended with 246, 62, 90 and 56. All 14 species retained both sexes on both islands. Seed 987 matched across both nights with the 8117-tick split.
+
 ## Choices made
 
 - Compute the daily offset from the hatch number and world seed. Limit the search to 96 nearby entries, up to 12 same-species beds, and reserve bandmates. A rejected site is replaced. Keep ECO1–3 readable. ECO4 adds two signed cell indices per dinosaur when needed. No kernel or RNG interface change.

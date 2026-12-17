@@ -28,6 +28,8 @@ pub const Info = struct {
     // A copy is never a target for a new save. Its file has the same
     // portable header as the original and a separate directory entry.
     backup: bool = false,
+    // Retained generations keep their original reader compatibility.
+    original_format: bool = false,
 
     // The extra precision orders multiple saves in one second.
     nanos: u32 = 0,
@@ -76,14 +78,22 @@ fn slotId(file: Text) ?Id {
     return id;
 }
 
-// DPSLOT01 is little endian. The last two fields are the checkpoint's
+// DPSLOT02 tells older builds to skip checkpoints that can contain ECO4
+// animal plans. The layout is still little endian, identical to DPSLOT01.
+// The last two fields are the checkpoint's
 // own digest and a SHA-256 of everything preceding the header checksum.
 const Header = [264]u8;
+const original_magic = "DPSLOT01";
+const current_magic = "DPSLOT02";
+
+fn supported(prefix: []const u8) bool {
+    return std.mem.eql(u8, prefix, original_magic) or std.mem.eql(u8, prefix, current_magic);
+}
 
 fn encode(info: Info) !Header {
     var bytes: Header = @splat(0);
     var w = Io.Writer.fixed(&bytes);
-    try w.writeAll("DPSLOT01");
+    try w.writeAll(if (info.original_format) original_magic else current_magic);
     inline for (.{ info.id, info.park, info.current, info.tick, info.seed, info.saved_at, info.nanos, info.cells, info.guests, info.animals, info.length }) |field|
         try w.writeInt(@TypeOf(field), field, .little);
     try w.writeByte(@backingInt(info.kind));
@@ -99,9 +109,9 @@ fn encode(info: Info) !Header {
 fn decode(bytes: *const Header, id: Id) !Info {
     var checksum: [32]u8 = undefined;
     Sha.hash(bytes[0..232], &checksum, .{});
-    if (!std.mem.eql(u8, &checksum, bytes[232..]) or !std.mem.eql(u8, bytes[0..8], "DPSLOT01")) return error.DamagedSlot;
+    if (!std.mem.eql(u8, &checksum, bytes[232..]) or !supported(bytes[0..8])) return error.DamagedSlot;
     var r = Io.Reader.fixed(bytes[8..232]);
-    var info: Info = .{ .id = id };
+    var info: Info = .{ .id = id, .original_format = std.mem.eql(u8, bytes[0..8], original_magic) };
     inline for (.{ "id", "park", "current", "tick", "seed", "saved_at", "nanos", "cells", "guests", "animals", "length" }) |field|
         @field(info, field) = try r.takeInt(@FieldType(Info, field), .little);
     info.kind = std.enums.fromInt(Kind, try r.takeByte()) orelse return error.DamagedSlot;
@@ -187,7 +197,7 @@ pub const Store = struct {
         // Never offer deletion or replacement of another version's slots.
         // Check the prefix even when its directory record has a different size.
         if (size >= 8 and std.mem.eql(u8, header[0..6], "DPSLOT") and
-            !std.mem.eql(u8, header[6..8], "01")) return error.UnsupportedSlotVersion;
+            !supported(header[0..8])) return error.UnsupportedSlotVersion;
         var row = if (size == header.len) decode(&header, id) catch null else null;
         if (row) |*info| {
             info.damaged = try file.length(self.io) != header.len + info.length;
@@ -368,7 +378,11 @@ pub const Store = struct {
             .auto => "Autosave",
             .exit => "Last visit",
         };
-        const title = if (separate and kind == .manual) "Recovered visit" else if (expected != null and kind == .manual and parent.len != 0) parent else if (name.len == 0 and kind != .manual and parent.len != 0)
+        const title = if (separate and kind == .manual)
+            "Recovered visit"
+        else if (expected != null and kind == .manual and parent.len != 0)
+            parent
+        else if (name.len == 0 and kind != .manual and parent.len != 0)
             try std.fmt.bufPrint(&label, "{s} • {s}", .{ automatic, parent })
         else
             name;
@@ -492,7 +506,7 @@ test "slot names survive UTF-8 truncation and protected or stale slots cannot be
     try t.expect((try store.head(auto.id)).damaged);
     const again = try store.put(park, changed.id, .auto, null, "", summary, &bytes);
     try t.expectEqual(fresh.id, again.id);
-    try tmp.dir.writeFile(t.io, .{ .sub_path = &filename(again.id), .data = "DPSLOT02future" });
+    try tmp.dir.writeFile(t.io, .{ .sub_path = &filename(again.id), .data = "DPSLOT03future" });
     try t.expectError(error.UnsupportedSlotVersion, store.delete(again));
     const alternate = try store.put(park, changed.id, .auto, null, "", summary, &bytes);
     try t.expect(alternate.id != auto.id and alternate.id != again.id);
@@ -608,4 +622,38 @@ test "saving from a stale visit preserves the other visit and its automatic save
     const previous = try store.read((try store.prior(next.id)).?);
     defer t.allocator.free(previous);
     try t.expectEqualSlices(u8, &fixture(1), previous);
+}
+
+test "upgrading a profile keeps the previous generation readable by the older build" {
+    const t = std.testing;
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    const store = Store{ .alloc = t.allocator, .io = t.io, .dir = tmp.dir };
+    const summary = Summary{ .cells = 128, .guests = 0, .animals = 0 };
+    var old = try store.put(store.newId(), 0, .manual, null, "North shore", summary, &fixture(1));
+    old.original_format = true;
+    const original = try encode(old);
+    {
+        const file = try tmp.dir.openFile(t.io, &filename(old.id), .{ .mode = .write_only });
+        defer file.close(t.io);
+        try file.writePositionalAll(t.io, &original, 0);
+    }
+    const bytes = try store.read(old);
+    defer t.allocator.free(bytes);
+    try t.expectEqualSlices(u8, &fixture(1), bytes);
+    const upgraded = try store.saveVisit(old.park, old.id, old.digest, .manual, summary, &fixture(2));
+    try t.expectEqual(old.id, upgraded.id);
+    try t.expect(!(try store.head(old.id)).original_format);
+    const backup = (try store.prior(old.id)).?;
+    try t.expect(backup.original_format);
+    const retained = try store.read(backup);
+    defer t.allocator.free(retained);
+    try t.expectEqualSlices(u8, bytes, retained);
+    for ([_]bool{ false, true }) |previous| {
+        const file = try store.open(old.id, previous);
+        defer file.close(t.io);
+        var magic: [8]u8 = undefined;
+        try t.expectEqual(magic.len, try file.readPositionalAll(t.io, &magic, 0));
+        try t.expectEqualStrings(if (previous) "DPSLOT01" else "DPSLOT02", &magic);
+    }
 }

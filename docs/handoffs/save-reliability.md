@@ -6,10 +6,14 @@ Status: open
 - Compared Godot 0.3.1 SaveSystem's manual slot, autosave, temporary write and backup path. Kept one-click saving and the independent park and slot identities. A visit remembers which manual checkpoint it opened. Saving after another visit replaces that checkpoint now branches automatically, including for quick, automatic and exit saves.
 - Loading a quick, daily or exit save older than its changed manual parent no longer targets the later manual generation. Backups still open independently.
 
+- `e0e183a7` preserves visits and covers interrupted writes. The follow-up adds DPSLOT02 so the older slot reader skips newer progress. DPSLOT01 remains readable and the first backup retains its original header.
+
 ## Measured
 
 - Isolated Linux profile on dellpc. At tick 1100, two paid digs were in flight in the seed 12345 research plan. Simulated a full drive at sync and denied the final primary rename at 1350. The previous generation remained byte-identical. Truncated the test primary, restarted from backup and resumed to tick 2999. Exactly two expeditions had returned. The digest matched uninterrupted play.
 - Exercised separate progress folders with the pre-routines `5cf6f870` CLI and `33888b7a`. Loaded a day-21 reserve in the new game, advanced 300 ticks, kept the new file apart and continued the original with the older binary. The new file's hash was unchanged. Another 300 ticks on the new version matched a continuous 600 ticks with four workers. The older reader rejected the new ECO4 records.
+
+- Rehearsed a downgrade in one disposable profile using the slot code from `5cf6f870` and the revised writer. Started with an old auto slot, upgraded that same ID, then reopened with the old reader. It skipped the upgraded primary, loaded the byte-identical previous generation and wrote to a separate ID. SHA-256 of the newer slot was unchanged.
 
 ## Choices made
 
@@ -22,4 +26,4 @@ Status: open
 
 ## Left
 
-- Protect newer slots from older builds. Complete viewer and independent review. Full installer rollback and native Windows, macOS and browser exchange still need release qualification.
+- Complete viewer and independent review. Full installer rollback and native Windows, macOS and browser exchange still need release qualification.

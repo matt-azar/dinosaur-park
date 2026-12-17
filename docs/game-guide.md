@@ -294,6 +294,8 @@ Opening a standalone file starts a separate visit with a fresh park ID. `--conti
 
 Use **Load → Export** to make a portable `.save` copy under the profile's `exports/` folder. Import a trusted Zig checkpoint with **Import a save** or drop it into the Load window. This creates a new park without changing the original. The CLI accepts the exported file. **Backups** shows earlier versions. Opening one creates a separate park. Files in an unsupported format stay untouched.
 
+**Returning to an older build** · Keep a copy of the whole profile before switching versions. Older builds can skip saves made with newer animal routines. Use a separate profile and the last compatible save for the older build. Reopen your newer progress with the build that saved it.
+
 ### Use the game's models
 
 The [model builder](../assets/standalone/README.md) combines original dinosaur rigs and neutral scene art directly. Use the same pack with any number of parks. In a normal checkout, start with the following commands after creating `showcase.save`.
