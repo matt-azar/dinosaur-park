@@ -29,6 +29,93 @@ const styles = std.StaticStringMap(Style).initComptime(.{
     .{ "tyrannosaur", Style{ .rise = 0.019, .transfer = 0.045, .twist = 0.052, .nod = 0.021, .tail = 0.84 } },
 });
 
+/// Drive the tail and paddles from simulation time. A camera cut, a
+/// skipped distant frame or a reloaded park never restarts the stroke.
+/// Depth, sink and lateral motion are fractions of hip height.
+pub const Swim = struct {
+    weight: f64 = 0,
+    phase: f64 = 0,
+    drive: f64 = 0,
+    sink: f64 = 0,
+    sway: f64 = 0,
+    yaw: f64 = 0,
+    roll: f64 = 0,
+    pitch: f64 = 0,
+    tail: [4]f64 = @splat(0),
+
+    fn ease(lo: f64, hi: f64, x: f64) f64 {
+        const k = std.math.clamp((x - lo) / (hi - lo), 0, 1);
+        return k * k * (3 - 2 * k);
+    }
+
+    pub fn init(depth: f64, speed: f64, seconds: f64, number: f64, biped: bool, aquatic: bool) Swim {
+        // The two river hunters can settle low and push off the bottom.
+        // A stranded land animal keeps walking until the water is deep.
+        const weight = if (aquatic) ease(0.06, 0.52, depth) else ease(0.44, 0.78, depth);
+        if (weight == 0) return .{};
+        const drive = ease(0, 2.1, @abs(speed));
+        const rate: f64 = if (biped) 3.35 else 2.95;
+        const phase = seconds * rate + number * 2.4;
+        const strength = if (aquatic) 0.23 + 0.77 * drive else 0.12 + 0.25 * drive;
+        const yaw = (if (biped) @as(f64, 0.093) else 0.12) * strength * @sin(phase + 0.86);
+        // Set the direction of each segment, then convert to joint angles.
+        // This keeps the tip from winding up as the wave grows toward it.
+        var tail: [4]f64 = undefined;
+        var parent = yaw;
+        for (&tail, 0..) |*joint, k| {
+            const n: f64 = @floatFromInt(k);
+            const angle = strength * (0.26 + 0.19 * n) * @sin(phase - n * 0.88);
+            joint.* = angle - parent;
+            parent = angle;
+        }
+        const waterline = if (biped) depth else 0.94 * depth;
+        const lower = if (aquatic) std.math.clamp(1 - waterline, 0, 0.39) else 0.08;
+        const trim: f64 = if (!aquatic) -0.032 else if (biped) 0.05 else -0.028;
+        return .{
+            .weight = weight,
+            .phase = phase,
+            .drive = drive,
+            .sink = lower - 0.016 * @sin(2 * phase - 0.4) * strength - 0.012 * @sin(phase * 0.47),
+            .sway = -0.075 * strength * @sin(phase + 0.32),
+            .yaw = yaw,
+            .roll = 0.058 * strength * @cos(phase + 0.5),
+            .pitch = trim + 0.012 * strength * @cos(2 * phase),
+            .tail = tail,
+        };
+    }
+
+    // Leave the steering, bite and fishing targets active while bracing
+    // the neck against the hips. Bring the sail low over the water and
+    // level out the distal tail that normally hangs down toward the ground.
+    pub fn apply(self: Swim, rig: *const dino.Rig, clock: *const pose.State, p: *pose.Pose, weights: [2]f32) void {
+        const k = self.weight;
+        const biped = rig.legs.len == 2;
+        const aquatic = rig.profile.aquatic;
+        p.striding *= 1 - k;
+        p.body_y = std.math.lerp(p.body_y, -rig.hip * self.sink, k);
+        p.sway = std.math.lerp(p.sway, rig.hip * self.sway, k);
+        p.body[0] = std.math.lerp(p.body[0], self.pitch, k);
+        p.body[1] = std.math.lerp(p.body[1], self.yaw, k);
+        p.body[2] = std.math.lerp(p.body[2], self.roll + 0.45 * clock.bank, k);
+        p.body_pitch = p.body[0];
+        const reach = if (biped and aquatic) std.math.clamp(1 - clock.head_pitch * 2, 0, 1) else 0;
+        p.neck1[0] = std.math.lerp(p.neck1[0], clock.head_pitch * 0.45 + reach * 0.23, k);
+        p.neck2[0] = std.math.lerp(p.neck2[0], clock.head_pitch * 0.35 + reach * 0.08, k);
+        p.head[0] = std.math.lerp(p.head[0], clock.head_pitch * 0.2 - reach * 0.18, k);
+        p.neck1[1] = std.math.lerp(p.neck1[1], clock.neck_yaw * 0.4 - self.yaw * 0.72, k);
+        p.neck2[1] = std.math.lerp(p.neck2[1], clock.neck_yaw * 0.35 - self.yaw * 0.28, k);
+        p.head[2] = std.math.lerp(p.head[2], -p.body[2] * 0.87, k);
+        p.neck_at = p.body[1] + p.neck1[1] + p.neck2[1] * weights[0] + p.head[1] * weights[1];
+        p.tail_at = p.body[1];
+        const lift: [4]f64 = if (!aquatic) @splat(0) else if (biped) .{ 0.042, 0.09, 0.07, 0.12 } else .{ 0.06, 0.06, 0.05, 0.03 };
+        for (&p.tail, self.tail, lift, 0..) |*bone, yaw, pitch, i| {
+            bone[0] = std.math.lerp(bone[0], pitch, k);
+            bone[1] = std.math.lerp(bone[1], yaw, k);
+            p.tail_at += bone[1] * (p.tail.len - @as(f64, @floatFromInt(i))) / p.tail.len;
+        }
+    }
+};
+
 pub fn articulate(rig: *const dino.Rig, clock: *const pose.State, p: *pose.Pose, factor: f64, weights: [2]f32) void {
     const style = styles.get(rig.profile.name) orelse return;
     const biped = rig.legs.len == 2;
@@ -60,15 +147,8 @@ pub fn articulate(rig: *const dino.Rig, clock: *const pose.State, p: *pose.Pose,
     const twist = if (biped) -drive else (swing - drive) * 0.71;
     const weight = (if (biped) @as(f64, 0.037) else 0.031) * support;
     const lead = -clock.neck_lag_y * p.awake;
-    var yaw = style.twist * twist * step - p.body[1] + lead * 0.24;
-    var roll = weight - swing * 0.04 * pace - lead * 0.22 * idle;
-    if (p.swim) {
-        // Continue the tail's wave through the trunk.
-        const beat = p.time * 2.7 + 0.7;
-        yaw += 0.070 * @sin(beat);
-        roll += 0.035 * @cos(beat);
-        p.sway += 0.050 * rig.hip * @cos(beat);
-    }
+    const yaw = style.twist * twist * step - p.body[1] + lead * 0.24;
+    const roll = weight - swing * 0.04 * pace - lead * 0.22 * idle;
     const pitch = (if (biped) @as(f64, -0.010) else -0.011) * load * step + 0.23 * clock.neck_lag_x;
     p.body[0] += pitch;
     p.body_pitch = p.body[0];

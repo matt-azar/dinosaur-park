@@ -141,13 +141,43 @@ fn fish(mesh: *Mesh, center: Vec, yaw: f32, growth: f32, age: f32) !void {
     }
 }
 
+// A short crest peels away from each shoulder. Reverse the wake
+// when backing out of a channel and break it at the edge of the water.
+fn bowWake(mesh: *Mesh, base: Vec, yaw: f32, size: f32, speed: f32, seconds: f64) !void {
+    const m = &park.world.get().map;
+    if (base[1] >= m.water_level or @abs(speed) < 0.25 or size <= 0) return;
+    const drive = std.math.clamp((@abs(speed) - 0.25) * 0.6, 0, 1);
+    const travel = if (speed < 0) yaw + std.math.pi else yaw;
+    const at: Vec = .{ base[0], f(m.water_level) + 0.026, base[2] };
+    const phase = f(@mod(seconds * 5.4, tau));
+    for ([_]f32{ -1, 1 }) |side| {
+        var prev: ?[2]Vec = null;
+        for (0..13) |i| {
+            const t = @as(f32, @floatFromInt(i)) / 12;
+            const ripple = @sin(phase - t * 16 + side * 1.1);
+            const x = side * size * (0.28 + 1.28 * t + 0.33 * t * (1 - t) + 0.032 * ripple);
+            const z = size * (1.96 - t * (3.3 + drive));
+            const edge = geo.local(at, travel, .{ x, 0, z });
+            if (terrain.depth(m, .{ .x = edge[0], .z = edge[2] }) <= 0) {
+                prev = null;
+                continue;
+            }
+            const width = size * drive * (0.025 + 0.022 * ripple) * 4 * t * (1 - t);
+            const crest = geo.local(at, travel, .{ x + side * width, 0.24 * width, z + width * 0.5 });
+            if (prev) |a| {
+                const tint: u32 = if (ripple > 0.26) 0xc1dfd5 else 0x86b7b2;
+                if (side > 0) try mesh.quad(a[0], a[1], crest, edge, tint) else try mesh.quad(a[1], a[0], edge, crest, tint);
+            }
+            prev = .{ edge, crest };
+        }
+    }
+}
+
 pub fn swimmer(mesh: *Mesh, s: *const Sim, a: *const park.animals.Stock) !void {
     if (a.speed < 0.2 or !@import("../game/dinosaurs/animal_control.zig").swimming(a)) return;
     const at = geo.between(.{ a.px, a.py, a.pz }, .{ a.x, a.y, a.z }, s.time.alpha());
     const seconds = (@as(f64, @floatFromInt(s.time.tick)) + s.time.alpha()) / 15;
-    const age = f(@mod(seconds, 0.65));
-    const p = geo.local(at, f(a.heading), .{ 0, 0, -age * f(a.speed) });
-    try wave(mesh, .{ p[0], f(park.world.get().map.water_level) + 0.035, p[2] }, age / 0.65, 0.81, 0xbcdfdc);
+    try bowWake(mesh, at, f(a.heading), 0.32, f(a.speed), seconds);
 }
 
 pub fn animal(mesh: *Mesh, s: *const Sim, i: usize, base: Vec, yaw: f32, muzzle: ?Vec, seconds: f64) !void {
@@ -192,8 +222,9 @@ pub fn animal(mesh: *Mesh, s: *const Sim, i: usize, base: Vec, yaw: f32, muzzle:
     } else if (wet and @abs(d.speed) > 0.3) {
         const age = f(@mod(seconds + offset, 0.55));
         const pos = geo.local(base, yaw, .{ 0, 0, -age * @min(3.5, f(d.speed)) });
-        if (state == .swim or state == .return_bank) {
-            try wave(mesh, .{ pos[0], f(m.water_level) + 0.033, pos[2] }, age / 0.55, bulk * 1.2, 0x93c0bc);
+        if (@import("wild_pose.zig").afloat(d, w.water.wading, m.water_level - base[1])) {
+            const along = f(d.x - d.px) * @sin(yaw) + f(d.z - d.pz) * @cos(yaw);
+            try bowWake(mesh, base, yaw, bulk, if (along < 0) -f(@abs(d.speed)) else f(@abs(d.speed)), seconds + offset);
         } else {
             try spray(mesh, pos, age, bulk * 0.6, false);
         }
@@ -262,4 +293,36 @@ test "garden fountain spray follows the rotated bowl and repeats on pause" {
         try fountain(&mesh, frame, eye, grand, 0.08, 23, 2);
         try t.expectEqualSlices(@import("rendering/types.zig").Vertex, mesh.vertices.items[0..count], mesh.vertices.items[count..]);
     }
+}
+
+test "a swimmer leaves the same wake on pause and sheds it on the bank" {
+    const t = std.testing;
+    const m = &park.world.get().map;
+    defer park.world.shutdown();
+    var heights = park.storage.host.PackedFloat32Array.fromSlice(&@as([81]f32, @splat(-1)));
+    defer heights.deinit();
+    try t.expect(m.setHeights(&heights, 8, 2));
+    const empty: [64]u8 = @splat(0);
+    const water: [64]u8 = @splat(1);
+    const deck: [64]f32 = @splat(0);
+    try t.expect(m.setCells(8, &water, &empty, &empty, &empty, &empty, &empty, &empty, &empty, &empty, &deck));
+    var mesh = Mesh.init(t.allocator);
+    defer mesh.deinit();
+    const at: Vec = .{ 8, -0.5, 8 };
+    try bowWake(&mesh, at, 0, 1, 2, 12.5);
+    const n = mesh.vertices.items.len;
+    try t.expect(n > 0 and n <= 144);
+    try bowWake(&mesh, at, 0, 1, 2, 12.5);
+    try t.expectEqualSlices(@import("rendering/types.zig").Vertex, mesh.vertices.items[0..n], mesh.vertices.items[n..]);
+    try bowWake(&mesh, at, 0, 1, -2, 12.5);
+    for (mesh.vertices.items[0..n], mesh.vertices.items[2 * n ..]) |a, b| {
+        try t.expectApproxEqAbs(16, a.pos[2] + b.pos[2], 0.0001);
+        try t.expect(a.normal[1] >= 0);
+    }
+    mesh.clear();
+    try bowWake(&mesh, at, 0, 1, 0, 12.5);
+    try bowWake(&mesh, .{ 8, 0.1, 8 }, 0, 1, 2, 12.5);
+    @memset(m.bridge[0..64], park.map.BRIDGE_FOOT);
+    try bowWake(&mesh, at, 0, 1, 2, 12.5);
+    try t.expectEqual(0, mesh.vertices.items.len);
 }

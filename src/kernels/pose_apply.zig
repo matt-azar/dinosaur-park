@@ -48,11 +48,11 @@ pub const Rig = struct {
         const run_s = p.cycle * self.lengths[1];
         const unlean = Host.pitch(-p.body_pitch);
         // Remove the body's lean at the thigh to keep a runner's leading
-        // foot above ground. Swimming overrides the entire leg rotation.
+        // foot above ground. Paddling legs solve directly from the rest lengths.
         for (self.legs) |leg| {
             var q: Quat = undefined;
-            if (p.swim) {
-                q = Host.pitch(leg[3] * 0.22 + @sin(p.time * 2.2 + leg[0]) * 0.09);
+            if (p.striding == 0 and p.crouch == 0) {
+                q = identity;
             } else {
                 q = Host.sample(Quat, walk, leg[1], walk_s);
                 if (p.running > 0) q = Host.slerp(q, Host.sample(Quat, run, leg[2], run_s), p.running);

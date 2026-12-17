@@ -12,6 +12,7 @@ const Entity = @import("../game/simulation/entities.zig").Entity;
 const Duty = @import("../game/staff/operation_records.zig").Duty;
 const tick = @import("../integration/clock.zig").TICK;
 const pi = std.math.pi;
+const Swim = @import("animation/dino_motion.zig").Swim;
 const sides = [_]f32{ -1, 1 };
 const cream = 0xe9dcc0;
 const horn = 0xd9c9a4;
@@ -217,16 +218,20 @@ fn hide(p: Pose, ribs: []const Rib, color: u32) !void {
     }
 }
 
-fn leg(p: Pose, form: Form, body: Shape, side: f32, front: bool, z: f32, y: f32, phase: f32, stride: f32) !void {
+fn leg(p: Pose, form: Form, body: Shape, side: f32, front: bool, z: f32, y: f32, phase: f32, stride: f32, swim: Swim) !void {
     const direction: f32 = if (front) -1 else 1;
     const swing = @sin(phase) * stride;
     const lift = @max(0, @cos(phase)) * stride * 0.38;
     const foot_x = body.width * side * (if (form == .crocodilian) @as(f32, 1.5) else 0.83);
-    const ankle = p.ground(foot_x, z + swing) + lift + 0.07;
+    const k = f(swim.weight);
+    const cycle = f(@mod(swim.phase, 2 * pi)) + (if (front) @as(f32, 2.4) else 0);
+    const pull = side * @sin(cycle) * (0.08 + 0.12 * f(swim.drive));
+    const tuck = 0.58 + 0.13 * side * @cos(cycle);
+    const ankle = mix(if (k == 1) 0 else p.ground(foot_x, z + swing) + lift + 0.07, y - 1 + tuck, k);
     const hip: Vec = .{ foot_x * 0.76, y, z };
-    const knee: Vec = .{ foot_x, y * 0.62 + lift, z + 0.14 * direction + swing * 0.46 };
-    const hock: Vec = .{ foot_x, mix(ankle, y, 0.23), z - direction * 0.1 + swing * 0.83 };
-    const toe: Vec = .{ foot_x, ankle, z + swing };
+    const knee: Vec = .{ foot_x, mix(y * 0.62 + lift, y - 0.18, k), z + 0.14 * direction + mix(swing * 0.46, -0.19 + pull * 0.5, k) };
+    const hock: Vec = .{ foot_x, mix(ankle, y, 0.23), z - direction * 0.1 + mix(swing * 0.83, -0.48 + pull, k) };
+    const toe: Vec = .{ foot_x, ankle, z + mix(swing, -0.67 + pull, k) };
     const r = std.math.clamp(body.width * 0.48, 0.10, 0.22);
     const paint = tint(body.hide, if (side < 0) 0.90 else 1);
     try p.limb(hip, knee, r * 1.12, r * 0.74, 6, paint);
@@ -331,7 +336,7 @@ test "a returning animal wades over the bed, floats in deep water and keeps reco
     }
 }
 
-fn dinosaur(pose: Pose, frame: Frame, d: *const park.animals.Dino, nose: f64, white: bool) !void {
+fn dinosaur(pose: Pose, frame: Frame, d: *const park.animals.Dino, nose: f64, white: bool, submerged: f64) !void {
     if (d.has(sp.GONE)) return;
     const form = Form.of(nose, d.has(sp.CARNIVORE));
     var shape = form.shape();
@@ -346,8 +351,13 @@ fn dinosaur(pose: Pose, frame: Frame, d: *const park.animals.Dino, nose: f64, wh
     const moving = if (down) 0 else unit(f(@abs(d.speed) / @max(0.5, d.walk)));
     const phase = if (down) 0 else frame.phase(4.6 * @sqrt(2 / @as(f64, hip)), d.number);
     const idle = if (d.has(sp.DEAD)) 0 else frame.phase(1.52, d.number);
-    const stride = moving * 0.24;
-    const center = if (down) shape.depth else 1 + 0.016 * @sin(idle) - 0.025 * moving * @cos(2 * phase);
+    const swim = if (submerged > 0 and !down) Swim.init(submerged / @max(0.1, d.girth / 0.55), d.speed, frame.seconds, d.number, form.biped(), form == .crocodilian or form == .spinosaur) else Swim{};
+    const k = f(swim.weight);
+    const stride = moving * 0.24 * (1 - k);
+    const trim = if (form == .crocodilian) @max(1.0, f(submerged) / hip - 0.13) else 1 - f(swim.sink);
+    const center = if (down) shape.depth else mix(1 + 0.016 * @sin(idle) - 0.025 * moving * @cos(2 * phase), trim, k);
+    p.base = geo.local(p.base, p.yaw, .{ f(swim.sway) * k * hip, 0, 0 });
+    p.yaw += f(swim.yaw) * k;
     const shoulder_rise: f32 = if (form == .sauropod) 1.22 else if (form == .stegosaur) 0.81 else 0.98;
     const shoulder = center * shoulder_rise;
     const width = shape.width;
@@ -372,15 +382,15 @@ fn dinosaur(pose: Pose, frame: Frame, d: *const park.animals.Dino, nose: f64, wh
         .tyrannosaur => 0.19,
         else => 0.135,
     };
-    const head_y = if (down) jaw + 0.05 else if (eating) jaw + 0.13 + @sin(idle * 2) * 0.044 else shape.head + @sin(idle) * 0.035;
+    const head_y = if (down) jaw + 0.05 else if (eating) jaw + 0.13 + @sin(idle * 2) * 0.044 else mix(shape.head + @sin(idle) * 0.035, if (form == .crocodilian) center + 0.17 else @max(f(submerged) / hip + 0.14, shape.head - 0.18), k);
     const head_z = reach - head_len * 0.72;
-    const head_yaw = f(d.neck_bend) + 0.039 * @sin(idle);
+    const head_yaw = f(d.neck_bend) + 0.039 * @sin(idle) - f(swim.yaw) * k;
     const tail_yaw = f(d.tail_bend) + (0.04 + 0.06 * moving) * @sin(phase - 0.6);
     const tail_y = if (down) 0.11 else center * (if (form.biped()) @as(f32, 1.02) else 0.54);
     const point = Rib.make(-back, tail_y, 0, 0).bend(-tail, tail_yaw);
     const snout = if (beak) 0.025 else jaw * 0.61;
     const neck_radius = @min(width * 0.65, 0.22);
-    const ribs = [_]Rib{
+    var ribs = [_]Rib{
         point,
         Rib.make(-mix(tail, back, 0.77), mix(center, tail_y, 0.87), width * 0.13, depth * 0.17).bend(-tail, tail_yaw),
         Rib.make(-mix(tail, back, 0.48), mix(center, tail_y, 0.54), width * 0.29, depth * 0.27).bend(-tail, tail_yaw),
@@ -398,8 +408,27 @@ fn dinosaur(pose: Pose, frame: Frame, d: *const park.animals.Dino, nose: f64, wh
         Rib.make(reach - head_len * 0.11, head_y - jaw * 0.26, snout, snout * 0.96).bend(neck, head_yaw),
         Rib.make(reach, head_y - jaw * 0.3, 0, 0).bend(neck, head_yaw),
     };
+    if (k > 0) {
+        // Follow the same four joints as the skinned model. Bend each
+        // segment around its predecessor to keep its length in a turn.
+        var turn: f32 = 0;
+        var prev = ribs[4].center;
+        var at = -tail;
+        for (swim.tail, 0..) |angle, i| {
+            const rib = &ribs[3 - i];
+            turn += f(angle);
+            const len = at - rib.center[2];
+            at = rib.center[2];
+            const next = geo.local(prev, turn, .{ 0, 0, -len });
+            rib.center[0] = mix(rib.center[0], next[0], k);
+            rib.center[1] = mix(rib.center[1], center - 0.1, k);
+            rib.center[2] = mix(rib.center[2], next[2], k);
+            rib.yaw = mix(rib.yaw, turn, k);
+            prev = next;
+        }
+    }
     try hide(p, &ribs, color);
-    try dorsal(p, form, shape, center, neck, tail, point);
+    try dorsal(p, form, shape, center, neck, tail, ribs[0]);
 
     const skull = Pose{ .mesh = p.mesh, .base = p.at(ribs[12].center), .yaw = p.yaw + head_yaw, .scale = hip };
     for (sides) |s| {
@@ -412,7 +441,7 @@ fn dinosaur(pose: Pose, frame: Frame, d: *const park.animals.Dino, nose: f64, wh
         }
         if (down) continue;
         const offset = phase + (if (s < 0) @as(f32, pi) else 0);
-        try leg(p, form, shape, s, false, -tail * 0.31, center, offset, stride);
+        try leg(p, form, shape, s, false, -tail * 0.31, center, offset, stride, swim);
         if (form.biped()) {
             const short: f32 = if (form == .tyrannosaur) 0.6 else 1;
             const elbow: Vec = .{ s * width, shoulder - 0.32 * short, neck * 0.78 };
@@ -422,7 +451,7 @@ fn dinosaur(pose: Pose, frame: Frame, d: *const park.animals.Dino, nose: f64, wh
             try p.limb(wrist, geo.add(wrist, .{ 0, -0.12 * short, 0.025 }), 0.037 * short, 0, 4, 0x695649);
             if (form == .raptor) try p.tri(elbow, wrist, geo.add(elbow, .{ s * 0.18, -0.24, -0.27 }), 0xad8350);
         } else {
-            try leg(p, form, shape, s, true, neck * 0.77, shoulder, offset + pi * 0.81, stride * 0.9);
+            try leg(p, form, shape, s, true, neck * 0.77, shoulder, offset + pi * 0.81, stride * 0.9, swim);
         }
         if (beak) {
             const wrist: Vec = .{ s * 0.56, shoulder * 0.86, neck * 0.78 };
@@ -445,6 +474,41 @@ fn dinosaur(pose: Pose, frame: Frame, d: *const park.animals.Dino, nose: f64, wh
     }
 }
 
+// Only played stock can enter open water. Keep the ground animation
+// at the edge and blend into a paddle over the 0.4 m flotation depth.
+pub fn stockSwim(a: *const park.animals.Stock, at: Vec) f32 {
+    const sf = park.animals.SF;
+    if (!a.has(sf.SF_CONTROLLED) or a.has(sf.SF_DEAD | sf.SF_GONE)) return 0;
+    const m = &park.world.get().map;
+    const cell = m.cellOf(at[0], at[2]);
+    if (!m.inBounds(cell.x, cell.z) or !m.isWater(cell.x, cell.z) or m.isBridge(cell.x, cell.z)) return 0;
+    const t = unit((f(m.water_level) - at[1] - 0.08) / 0.30);
+    return t * t * (3 - 2 * t);
+}
+
+test "a controlled pig paddles at swimming depth and lands before the dry bank" {
+    const t = std.testing;
+    const m = &park.world.get().map;
+    defer park.world.shutdown();
+    const empty: [4]u8 = @splat(0);
+    const wet: [4]u8 = @splat(1);
+    const heights: [4]f32 = @splat(0);
+    try t.expect(m.setCells(2, &wet, &empty, &empty, &empty, &empty, &empty, &empty, &empty, &empty, &heights));
+    m.water_level = 0;
+    var a = park.animals.defaultStock();
+    const at: Vec = .{ 0.5, -0.4, 0.5 };
+    try t.expectEqual(0, stockSwim(&a, at));
+    a.put(park.animals.SF.SF_CONTROLLED, true);
+    try t.expectEqual(1, stockSwim(&a, at));
+    try t.expectApproxEqAbs(0.5, stockSwim(&a, .{ 0.5, -0.23, 0.5 }), 1e-5);
+    try t.expectEqual(0, stockSwim(&a, .{ 0.5, 0, 0.5 }));
+    a.put(park.animals.SF.SF_DEAD, true);
+    try t.expectEqual(0, stockSwim(&a, at));
+    a.put(park.animals.SF.SF_DEAD, false);
+    m.bridge[0] = park.map.BRIDGE_FOOT;
+    try t.expectEqual(0, stockSwim(&a, at));
+}
+
 fn livestock(mesh: *Mesh, frame: Frame, a: *const park.animals.Stock, young: f64) !void {
     const sf = park.animals.SF;
     if (a.has(sf.SF_GONE)) return;
@@ -454,8 +518,10 @@ fn livestock(mesh: *Mesh, frame: Frame, a: *const park.animals.Stock, young: f64
     const p = frame.animal(mesh, a, base, mix(std.math.clamp(f(young), 0.25, 1), 1, unit(f(a.growth))));
     const low = resting or a.has(sf.SF_HEAD_DOWN);
     const color: u32 = if (goat) (if (@mod(a.number, 3) == 1) 0x9b7955 else 0xd2c098) else 0x925f4d;
-    const y: f32 = if (resting) 0.22 else if (goat) 0.58 else 0.41;
-    const h: f32 = if (low) 0.23 else if (goat) 0.84 else 0.43;
+    const swim = stockSwim(a, base);
+    const beat = frame.phase(6.48, a.number) + f(a.phase) * pi;
+    const y = mix(if (resting) 0.22 else if (goat) 0.58 else 0.41, 0.39 + 0.018 * @cos(beat * 2), swim);
+    const h = mix(if (low) 0.23 else if (goat) 0.84 else 0.43, 0.59, swim);
     const z: f32 = if (goat) 0.51 else 0.57;
     try p.oval(.{ 0, y, 0 }, if (goat) .{ 0.34, 0.41, 0.84 } else .{ 0.53, 0.56, 1.1 }, 7, 4, color);
     try p.limb(.{ 0, y, 0.27 }, .{ 0, h, z }, 0.16, 0.11, 5, color);
@@ -469,8 +535,9 @@ fn livestock(mesh: *Mesh, frame: Frame, a: *const park.animals.Stock, young: f64
         for (sides) |end| {
             const angle = f(a.phase) * 2 * pi + (if (s == end) @as(f32, pi) else 0);
             const pace = unit(f(@abs(a.speed)));
-            const lift = @max(0, @cos(angle)) * 0.09 * pace;
-            const step = 0.28 * end + 0.13 * @sin(angle) * pace;
+            const stroke = beat + (if (s == end) @as(f32, pi) else 0) + 0.45 * end;
+            const lift = mix(@max(0, @cos(angle)) * 0.09 * pace, 0.16 + 0.07 * @cos(stroke), swim);
+            const step = 0.28 * end + mix(0.13 * @sin(angle) * pace, -0.07 + 0.14 * @sin(stroke), swim);
             try p.limb(.{ s * 0.12, y, end * 0.26 }, .{ s * 0.14, lift, step }, 0.066, 0.035, 4, tint(color, 0.78));
         }
     }
@@ -765,7 +832,7 @@ fn giant(mesh: *Mesh, frame: Frame, m: *const @import("../game/missions/moby.zig
         if (!std.mem.eql(u8, profile.model, "tyrannosaur")) continue;
         const growth = @import("../game/dinosaurs/dinos.zig").Growth{ .scale = 10.2 / 4.315084, .girth = 0.55 * profile.hip, .body = profile.body };
         growth.resize(&d);
-        try dinosaur(frame.animal(mesh, &d, base, 1), frame, &d, profile.body[3], true);
+        try dinosaur(frame.animal(mesh, &d, base, 1), frame, &d, profile.body[3], true, 0);
         return;
     }
 }
@@ -853,7 +920,9 @@ pub fn addWithModels(mesh: *Mesh, sim: anytype, models: anytype) !void {
         if (models != null) {
             if (try models.?.dinosaur(mesh, sim, i, @tagName(Form.of(nose, d.has(sp.CARNIVORE))), p.base, p.yaw, alpha)) continue;
         }
-        try dinosaur(p, frame, d, nose, false);
+        const depth = park.world.get().map.water_level - p.base[1];
+        const wet = @import("wild_pose.zig").afloat(d, plan.wild.water.wading, depth);
+        try dinosaur(p, frame, d, nose, false, if (wet) depth else 0);
         if (sim.catalog != null) try @import("wild_splash.zig").animal(mesh, sim, i, p.base, p.yaw, null, frame.seconds);
     }
     for (animals.s_live, 0..) |live, i| {

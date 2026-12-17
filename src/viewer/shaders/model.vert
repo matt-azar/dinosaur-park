@@ -55,7 +55,7 @@ layout(location = 8) flat out uint kind;
 // The stock meshes encode diagonal pairs in the sign of UV2.x. Recover
 // height from the exporter's pow(height, 0.8). Exclude the soft underside
 // between the legs so a lifted wrist cannot pull the belly into a point.
-void poseLivestock(inout vec3 p, inout vec3 n, vec4 motion, vec4 frame, uint number) {
+void poseLivestock(inout vec3 p, inout vec3 n, vec4 motion, vec4 frame, uint number, float swim) {
     float hip = frame.x;
     float t = pow(abs(rig.x),1.25) * smoothstep(0.08,0.19,abs(p.z));
     float front = sign(p.z);
@@ -83,6 +83,8 @@ void poseLivestock(inout vec3 p, inout vec3 n, vec4 motion, vec4 frame, uint num
     n.xz = yaw * n.xz;
     float down = rig.y * mix(motion.z * 0.95 + 0.09 * stepSize * sin(2.0*a - 0.6)
                            + 0.035 * breath,0.58,smoothstep(0.04,0.74,fall));
+    // Lift the snout clear. Ease out of the grazing and walking nod.
+    down = mix(down, -0.37 * rig.y, swim);
     mat2 nod = mat2(cos(down),sin(down),-sin(down),cos(down));
     p.yz = frame.yz + nod * (p.yz - frame.yz);
     n.yz = nod * n.yz;
@@ -108,7 +110,7 @@ void poseLivestock(inout vec3 p, inout vec3 n, vec4 motion, vec4 frame, uint num
     reach -= front * 0.84 * max(0.0,front*reach - 0.26);
     float root = smoothstep(0.09,0.23,abs(position.z)) * (1.0-smoothstep(0.33,0.43,abs(position.z)));
     root *= smoothstep(0.015,0.07,abs(position.x)) * (1.0-smoothstep(hip,hip*1.6,position.y));
-    p.z += 0.22*root*(1.0-t)*reach;
+    p.z += 0.22*root*(1.0-t)*reach*(1.0-swim);
     float lift = hip * mix(0.25,0.41,run) * stepSize * arc;
     float chest = smoothstep(-0.25,0.25,position.z);
     float load = cos(2.0*a + mix(1.1,-1.1,chest)*(1.0-run));
@@ -122,6 +124,18 @@ void poseLivestock(inout vec3 p, inout vec3 n, vec4 motion, vec4 frame, uint num
     float bend = front * hip * (0.21*stepSize*arc + 0.37*lie + 0.06*upper*settle);
     reach -= front * hip * (0.32*lie + (0.36*upper-0.10)*settle);
     lift += hip * (0.08 + 0.14*upper) * settle;
+    if (swim > 0.0) {
+        // Keep paddling while treading. Opposing diagonals pull down
+        // and back before recovering with the hoof tucked under the body.
+        float stroke = a + clock*4221.0 + seed + (diagonal ? 3.141593 : 0.0) + 0.45*front;
+        float pull = sin(stroke);
+        float recovery = 0.5 + 0.5*cos(stroke);
+        float drive = 0.45 + 0.55*stepSize;
+        reach = mix(reach, hip*(0.45*pull*drive - 0.18), swim);
+        lift = mix(lift, hip*(0.23 + 0.33*recovery), swim);
+        bend = mix(bend, front*hip*(0.16 + 0.18*recovery), swim);
+        bob = mix(bob, hip*(-0.22 + 0.057*breath + 0.047*cos(2.0*stroke)), swim);
+    }
     // Keep the hoof's width as the lower leg swings over the toes.
     float hoof = smoothstep(0.78,0.92,t);
     p.z += mix(t*reach + 4.0*t*(1.0-t)*bend,reach,hoof);
@@ -178,7 +192,7 @@ void main() {
         mask = vec3(color.rg, float(rig.y < 0.0));
         posePerson(p, n, rig, color, item.gait, item.look, drawInfo.seconds);
     } else if (kind == 4u) {
-        poseLivestock(p, n, item.gait, item.look, item.info.z);
+        poseLivestock(p, n, item.gait, item.look, item.info.z, uintBitsToFloat(item.info.w));
     } else if (kind == 6u) {
         poseFish(p, n, paint.rgb, item.gait, camera.details.x);
     }

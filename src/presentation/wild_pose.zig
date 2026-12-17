@@ -155,6 +155,35 @@ fn focus(s: *const Sim, i: usize, base: art.Vec, near: bool) ?art.Vec {
     return interest(&pop.registry, base, player, seed);
 }
 
+// A captured swimmer's return route uses the ordinary waypoints. It
+// clears the original fishing bank, even when the animal is still afloat.
+// The pose and the shot target must agree as the feet meet the bottom.
+pub fn afloat(d: *const park.animals.Dino, wading: bool, depth: f64) bool {
+    if (wading or depth <= 0 or d.has(park.spatial.DEAD | park.spatial.CARRIED)) return false;
+    return switch (@import("../game/dinosaurs/behavior.zig").state(d)) {
+        .swim, .return_bank, .fish, .ambush => true,
+        else => false,
+    };
+}
+
+test "a return stroke survives losing the fishing bank and stops on land" {
+    const ai = @import("../game/dinosaurs/behavior.zig");
+    const t = std.testing;
+    var plan: @import("../game/dinosaurs/dinos.zig").Plan = .{};
+    var d = park.animals.defaultDino();
+    plan.wild.water.bank = 8;
+    ai.pause(&plan, &d, .return_bank, 0);
+    try t.expectEqual(-1, plan.wild.water.bank);
+    try t.expect(afloat(&d, plan.wild.water.wading, 1.1));
+    try t.expect(!afloat(&d, true, 1.1));
+    try t.expect(!afloat(&d, false, 0));
+    d.state = @backingInt(ai.State.wade);
+    try t.expect(!afloat(&d, false, 0.2));
+    d.state = @backingInt(ai.State.swim);
+    d.flags = park.spatial.DEAD;
+    try t.expect(!afloat(&d, false, 1.1));
+}
+
 pub fn inputs(s: *const Sim, i: usize, base: art.Vec, yaw: f32, elapsed: f64, near: bool) rig.Input {
     const b = &s.population.?.herd;
     const p = &b.plans[i];
@@ -170,7 +199,9 @@ pub fn inputs(s: *const Sim, i: usize, base: art.Vec, yaw: f32, elapsed: f64, ne
         .plan = p,
         .tick = s.time.tick,
         .map = map,
-        .afloat = p.wild.water.bank >= 0 and !p.wild.water.wading and base[1] < map.water_level,
+        .afloat = afloat(d, p.wild.water.wading, map.water_level - base[1]),
+        // The render path substitutes the fractional time between poses.
+        .swim_seconds = (@as(f64, @floatFromInt(s.time.tick)) + 1) * dt,
         .near = near,
         .focus = focus(s, i, base, near),
     };

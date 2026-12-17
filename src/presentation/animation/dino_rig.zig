@@ -11,6 +11,7 @@ const bounds = @import("../rendering/bounds.zig");
 const data = @import("../../core/assets/model_data.zig");
 const geo = @import("../rendering/mesh.zig");
 const math = @import("dino_math.zig");
+const motion = @import("dino_motion.zig");
 const Vec = data.Vec;
 const Joint = math.Joint;
 const tau = 2.0 * std.math.pi;
@@ -24,6 +25,7 @@ const Profile = struct {
     gait: Vec,
     hunt: [4]f32 = @splat(0),
     grip: f64 = 0,
+    aquatic: bool = false,
     feet: enum { standard, broad, rear_toes, splayed_toes } = .standard,
 };
 
@@ -31,14 +33,14 @@ const profiles = [_]Profile{
     .{ .name = "hadrosaur", .feet = .broad, .graze = 0.6, .gait = .{ 0.88, 0.012, 0.014 } },
     .{ .name = "raptor", .feet = .splayed_toes, .graze = 0.75, .gait = .{ 1.01, 0, 0.012 }, .hunt = .{ Bite.raptor, 0.15, 0.18, 0.22 } },
     .{ .name = "thescelosaur", .graze = 0.65, .gait = .{ 0.98, 0.005, 0.016 } },
-    .{ .name = "crocodilian", .graze = 0.12, .gait = .{ 0.84, 0.025, 0.025 }, .hunt = .{ Bite.crocodilian, 0.12, 0.28, 0.035 } },
+    .{ .name = "crocodilian", .aquatic = true, .graze = 0.12, .gait = .{ 0.84, 0.025, 0.025 }, .hunt = .{ Bite.crocodilian, 0.12, 0.28, 0.035 } },
     .{ .name = "stegosaur", .graze = 0.25, .gait = .{ 0.78, 0.018, 0.016 } },
     .{ .name = "theropod", .graze = 0.75, .gait = .{ 0.99, 0.010, 0.018 }, .hunt = .{ Bite.theropod, 0.16, 0.15, 0.19 } },
     .{ .name = "ankylosaur", .graze = 0.2, .gait = .{ 0.86, 0.022, 0.018 } },
     .{ .name = "ceratopsian", .graze = 0.3, .gait = .{ 0.90, 0.016, 0.013 } },
     .{ .name = "pterosaur", .feet = .rear_toes, .graze = 0.7, .gait = .{ 0.92, 0.008, 0.014 }, .hunt = .{ Bite.pterosaur, 0.09, 0.07, 0.26 } },
     .{ .name = "sauropod", .graze = 0.25, .gait = .{ 0.87, 0.014, 0.012 } },
-    .{ .name = "spinosaur", .graze = 0.6, .gait = .{ 0.98, 0.012, 0.021 }, .hunt = .{ Bite.spinosaur, 0.31, 0.15, 0.14 }, .grip = -0.18 },
+    .{ .name = "spinosaur", .aquatic = true, .graze = 0.6, .gait = .{ 0.98, 0.012, 0.021 }, .hunt = .{ Bite.spinosaur, 0.31, 0.15, 0.14 }, .grip = -0.18 },
     .{ .name = "tyrannosaur", .graze = 0.7, .gait = .{ 1, 0.015, 0.023 }, .hunt = .{ Bite.tyrannosaur, 0.44, 0.12, 0.17 }, .grip = -0.18 },
 };
 
@@ -62,6 +64,7 @@ pub const Input = struct {
     near: bool = false,
     distant: bool = false, // beyond the full pose range (160 m)
     afloat: bool = false,
+    swim_seconds: ?f64 = null, // interpolated frame or fixed-step end for the shot mesh
     focus: ?Vec = null, // world-space point of interest, never kept across frames
     // For model inspection without a simulation row. Travel is signed m/s.
     speed: f64 = 0,
@@ -167,7 +170,7 @@ const Leg = struct {
     fn extension(self: Leg, joints: []const Joint, p: *const pose.Pose) f32 {
         var hinge = joints[self.shin];
         const lower = joints[self.foot].position;
-        if (p.swim or p.striding == 0 or hinge.rotation[0] <= 0 or geo.cross(hinge.position, lower)[0] >= 0) return 1;
+        if (p.striding == 0 or hinge.rotation[0] <= 0 or geo.cross(hinge.position, lower)[0] >= 0) return 1;
         const reach = math.length(hinge.point(lower));
         hinge.rotation[0] *= -1;
         const folded = math.length(hinge.point(lower));
@@ -435,9 +438,9 @@ pub const Rig = struct {
         const sleep = action == .sleep;
         const fishing = if (in.dino) |d| d.state == @backingInt(Behavior.fish) else false;
         const carried = if (in.dino) |d| d.has(park.spatial.CARRIED) else false;
-        const floor = in.near and action != .swim and action != .dead and !carried;
+        const floor = in.near and action != .dead and !carried;
         const dt = if (action == .dead) 0 else in.dt;
-        const speed = if (sleep or action == .swim or action == .dead) 0 else in.travel();
+        const speed = if (sleep or action == .dead) 0 else in.travel();
         const walk = if (in.dino) |d| d.walk else in.walk;
         const factor = if (action == .dead) state.clock.pace else speed * in.scale / (walk * in.size);
 
@@ -533,13 +536,33 @@ pub const Rig = struct {
             .neck_w_y = weights[0],
             .neck_w_z = weights[1],
         });
-        if (action != .dead) @import("dino_motion.zig").articulate(self, &state.clock, &p, factor, weights);
+        var swim: motion.Swim = .{};
+        if (action == .swim) {
+            const depth = if (in.map) |m| (m.water_level - in.position[1]) / (in.size * self.hip) else 1;
+            // The distance clock continues through the shallows. Its
+            // filtered pace smooths the last short step at each waypoint.
+            const pace = state.clock.pace * walk * in.size / in.scale;
+            const number = if (in.dino) |d| d.number else 0;
+            swim = .init(depth, pace, in.swim_seconds orelse p.time, number, self.legs.len == 2, self.profile.aquatic);
+        }
+        if (action != .dead and swim.weight < 1) motion.articulate(self, &state.clock, &p, factor, weights);
+        if (swim.weight > 0) swim.apply(self, &state.clock, &p, weights);
         bend(state, in, &p, dt + settle);
 
         @memcpy(joints, self.local);
         const walk_frame = math.Frame.at(self.walk, p.cycle);
         const run_frame = math.Frame.at(self.run, p.cycle);
         self.tracks.apply(math, joints, walk_frame, run_frame, &p, state.fence[0], state.fence[1]);
+        if (swim.weight > 0) {
+            // Fold the forearms toward the ribs, with a short alternating
+            // steering stroke rather than letting them follow the walk.
+            for (self.tracks.arms) |arm| {
+                const id: usize = @intFromFloat(arm[0]);
+                const beat = arm[1] * @sin(swim.phase + 0.5) * (0.045 + 0.12 * swim.drive);
+                const pitch = if (self.bones[id].parent == 0) 0.56 + beat else -0.21 - 0.5 * beat;
+                joints[id].rotation = math.slerp(joints[id].rotation, math.pitch(pitch), swim.weight);
+            }
+        }
         if (action == .dead) {
             self.fallen.collapse(self, in, joints, state.fall);
             for (self.legs, 0..) |leg, k| {
@@ -564,32 +587,11 @@ pub const Rig = struct {
         for (self.legs, 0..) |leg, k| {
             goals[k] = joints[leg.foot].position;
             goals[k][1] += (leg.sole - goals[k][1]) * tuck;
-            if (p.swim) {
-                // A deep power stroke and a tucked recovery. Opposite
-                // feet alternate with the tail wave. Slow to a small
-                // scull at rest and release the bank before paddling.
-                const beat = p.time * 2.7 + tau * leg.offset;
-                const push = @sin(beat);
-                const drive = @min(1, @abs(in.travel()) / 2);
-                const reach = self.hip * (0.05 + 0.14 * drive);
-                // A bind pose can be mid-step (notably the theropod).
-                // Scull about a common centre for each pair.
-                const center = (leg.rest[2] + self.legs[k ^ 1].rest[2]) * 0.5;
-                const target = Vec{
-                    leg.rest[0],
-                    @floatCast(leg.rest[1] + self.hip * 0.20 - reach * 0.55 * push),
-                    @floatCast(center - self.hip * 0.24 + reach * @cos(beat)),
-                };
-                const mix: f32 = @floatCast(p.awake * (1 - state.planted));
-                goals[k] = geo.add(goals[k], geo.mul(geo.sub(target, goals[k]), mix));
-                const foot = &joints[leg.foot];
-                foot.rotation = math.mul(math.pitch(mix * (0.35 + 0.22 * push)), foot.rotation);
-            }
         }
 
         // Fade through the near-range boundary, retaining the terrain
         // query during release. No scene or map pointer survives a frame.
-        const contact: f64 = if (floor) 1 else 0;
+        const contact: f64 = if (floor) 1 - swim.weight else 0;
         const fade = (dt + settle) / 0.4;
         state.planted += std.math.clamp(contact - state.planted, -fade, fade);
         if (state.planted > 0) {
@@ -600,9 +602,37 @@ pub const Rig = struct {
             state.bank = 0;
         }
         for (self.legs, 0..) |leg, k| {
+            if (swim.weight > 0) self.paddle(swim, joints, k, &goals[k]);
             math.reachLimb(&joints[leg.thigh], &joints[leg.shin], &joints[leg.foot], goals[k], joints[0].rotation, k >= 2, extension[k]);
         }
         self.finish(state, in, joints, out);
+    }
+
+    /// Sweep back and down on the power stroke, then fold up and
+    /// feather the toes on recovery. A crocodilian trails its hind legs
+    /// alongside the tail, using the shorter front strokes to steer.
+    fn paddle(self: *const Rig, swim: motion.Swim, joints: []Joint, k: usize, goal: *Vec) void {
+        const leg = self.legs[k];
+        const socket = joints[leg.thigh].position;
+        const foot = &joints[leg.foot];
+        const side: f64 = if (k % 2 == 0) -1 else 1;
+        const front = k >= 2;
+        const croc = self.profile.aquatic and self.legs.len == 4;
+        const beat = swim.phase + tau * leg.offset;
+        const push = @sin(beat);
+        const reach = (0.075 + 0.17 * swim.drive) * (if (croc and front) @as(f64, 0.5) else 1);
+        const trail: f64 = if (!self.profile.aquatic) 0.16 else if (front) 0.18 else 0.52;
+        const outward: f64 = if (croc) 0.18 else 0.055;
+        const drop: f64 = if (!self.profile.aquatic) 0.47 else if (croc and front) 0.41 else 0.32;
+        const target = Vec{
+            @floatCast(socket[0] + side * self.hip * (outward + 0.22 * reach * push)),
+            @floatCast(@max(leg.sole, socket[1] - self.hip * (drop + 0.55 * reach * push))),
+            @floatCast(socket[2] + self.hip * (reach * @cos(beat) - trail)),
+        };
+        goal.* = geo.add(goal.*, geo.mul(geo.sub(target, goal.*), @floatCast(swim.weight)));
+        const pitch = 0.85 + (0.15 + 0.21 * swim.drive) * @sin(beat - 0.5);
+        const rotation = math.mul(joints[0].rotation, math.pitch(pitch));
+        foot.rotation = math.slerp(foot.rotation, rotation, swim.weight);
     }
 
     fn finish(self: *const Rig, state: *State, in: Input, joints: []const Joint, out: []data.Mat4) void {
@@ -761,7 +791,7 @@ pub const Rig = struct {
             var pivot_lift: f32 = 0;
             // Settle onto the widened rest stance. Breathing and shifting
             // weight move the body over the feet while the pads stay put.
-            if (p.striding < 1 and !p.swim) {
+            if (p.striding < 1) {
                 const side: f32 = if (k % 2 == 1) 1 else -1;
                 const offset = @as(f32, @floatCast(self.hip)) * self.profile.gait[1] * side;
                 const hold: f32 = @floatCast((1 - p.striding) * p.awake);

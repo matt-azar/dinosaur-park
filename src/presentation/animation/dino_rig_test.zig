@@ -13,7 +13,7 @@ const tau = std.math.tau;
 const dt = 1.0 / 120.0;
 
 // Retain the game's f64 speed thresholds when counting 0.1-walk increments.
-const Species = struct { model: []const u8, walk_speed: f64, run_speed: f64, scale: f64 };
+const Species = struct { model: []const u8, walk_speed: f64, run_speed: f64, scale: f64, float: f64 = 1.5 };
 const Roster = struct { species: []const Species };
 
 fn point(rig: *const Rig, palette: []const data.Mat4, input: dino.Input, bone: usize) data.Vec {
@@ -466,6 +466,75 @@ fn attention(rig: *const Rig, sp: Species, palette: []data.Mat4) !void {
     try t.expectApproxEqAbs(ahead[0], ahead[1], 0.01 * hip);
 }
 
+// Exercise the skinned waterline, including a return with no fishing bank.
+// Sample at rest, at cruising speed, and during the transition onto land.
+fn swimming(rig: *const Rig, sp: Species, palette: []data.Mat4) !void {
+    var map: park.map.Map = undefined;
+    map.init();
+    defer map.deinit();
+    map.field = .{ .n = 1, .cell = 64, .heights = &.{ 0, 0, 0, 0 } };
+    map.water_level = sp.float * sp.scale;
+    var row = park.animals.defaultDino();
+    row.walk = sp.walk_speed;
+    row.number = 9;
+    row.state = park.animals.DS.DS_RETURN_BANK;
+    var input: dino.Input = .{ .dino = &row, .dt = dt, .afloat = true, .map = &map, .near = true, .size = sp.scale, .scale = sp.scale };
+    var state: dino.State = .{};
+    const tip: usize = @intCast(rig.tracks.bones[8]);
+    const hip = sp.scale * rig.hip;
+    for ([_]f64{ 0, 2.4 }, 0..) |speed, take| {
+        row.speed = speed;
+        var sweep: f64 = 0;
+        var low: f64 = std.math.inf(f64);
+        var high: f64 = -low;
+        for (0..480) |frame| {
+            input.swim_seconds = @as(f64, @floatFromInt(take * 480 + frame)) * dt;
+            rig.sample(&state, input, palette);
+            try checkBends(rig, palette, input);
+            try t.expectEqual(0, state.planted);
+            const tail = point(rig, palette, input, tip);
+            const body = point(rig, palette, input, 0);
+            const head = point(rig, palette, input, @intCast(rig.tracks.bones[3]));
+            sweep = @max(sweep, @abs(tail[0]));
+            high = @max(high, body[1]);
+            low = @min(low, body[1]);
+            try t.expect(@abs(body[1] - map.water_level) < 0.12 * hip);
+            try t.expect(head[1] > map.water_level - 0.10 * hip);
+            for (rig.legs, 0..) |leg, k| {
+                const ankle = point(rig, palette, input, leg.foot);
+                try t.expect(ankle[1] > leg.sole * sp.scale + 0.02 * hip and ankle[1] < map.water_level);
+                if (k < 2) {
+                    try t.expect(ankle[2] < body[2] - 0.12 * hip);
+                } else {
+                    const elbow = point(rig, palette, input, leg.shin);
+                    try t.expect(elbow[1] < map.water_level);
+                }
+            }
+        }
+        try t.expect(if (speed == 0) sweep > 0.1 * hip and sweep < 0.35 * hip else sweep > 0.65 * hip);
+        try t.expect(high - low > 0.01 * hip);
+        var paused: [data.max_bones]data.Mat4 = undefined;
+        input.dt = 0;
+        rig.sample(&state, input, &paused);
+        try t.expectEqualSlices(data.Mat4, palette, paused[0..palette.len]);
+        input.dt = dt;
+    }
+    const deep = map.water_level;
+    var old: data.Vec = point(rig, palette, input, 0);
+    for (0..240) |frame| {
+        const now = @as(f64, @floatFromInt(frame + 1)) / 240;
+        map.water_level = deep * (1 - now);
+        input.swim_seconds = 8 + 2 * now;
+        input.afloat = map.water_level > 0;
+        rig.sample(&state, input, palette);
+        try checkBends(rig, palette, input);
+        const next = point(rig, palette, input, 0);
+        try t.expect(math.length(geo.sub(next, old)) < 0.04 * hip);
+        old = next;
+    }
+    try t.expectEqual(1, state.planted);
+}
+
 fn actions(rig: *const Rig, sp: Species, palette: []data.Mat4) !void {
     var state: dino.State = .{};
     var input: dino.Input = .{ .dt = 1.0 / 60.0, .size = sp.scale, .scale = sp.scale, .walk = sp.walk_speed };
@@ -577,6 +646,7 @@ test "dinosaur rigs keep their footing on level ground and 10 and 35 percent gra
         }
         try actions(&rig, sp, palette);
         try attention(&rig, sp, palette);
+        if (rig.profile.aquatic) try swimming(&rig, sp, palette);
         try collapse(&rig, &model, sp, palette);
         try freeStride(&rig, sp, palette);
         try motion(&rig, sp, palette);

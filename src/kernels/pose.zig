@@ -77,7 +77,6 @@ pub const Pose = struct {
     jaw_open: f64,
     neck_at: f64,
     tail_at: f64,
-    swim: bool,
     body: [3]f64,
     neck1: [3]f64,
     neck2: [3]f64,
@@ -308,7 +307,6 @@ pub fn animate(s: *State, i: Input) Pose {
         const delay = k * 0.7;
         var yaw = @sin(s.time * 1.3 - delay) * wag * (0.6 + 0.25 * k) * (1 - 0.6 * clamp(speed, 0, 1));
         yaw += -@cos(s.phase - delay * 0.6) * tail_turn * pace * (0.7 + 0.3 * k);
-        if (attention == .swim) yaw += @sin(s.time * 2.7 - delay) * (0.12 + k * 0.035);
         const lift: f64 = if (index == 0) 0.6 else 0.15;
         var bend = 0.09 * s.crouch - 0.05 * roaring - s.lean * lift;
         bend += @sin(s.phase * 2 - delay) * 0.015 * sf + breath * 0.006 * idle;
@@ -331,7 +329,6 @@ pub fn animate(s: *State, i: Input) Pose {
         .jaw_open = s.jaw_open,
         .neck_at = hips_yaw + y1 + y2 * i.neck_w_y + y3 * i.neck_w_z,
         .tail_at = tail_at,
-        .swim = attention == .swim,
         .body = .{ pitch, hips_yaw, roll },
         .neck1 = .{ s.head_pitch * 0.45 + s.curl + s.neck_lag_x, y1, 0 },
         .neck2 = .{ s.head_pitch * 0.35, y2, 0 },

@@ -1062,6 +1062,7 @@ pub const Library = struct {
         const range2 = self.view.distance2(base);
         const near = shared != null or (range2 < 70 * 70 and !(self.view.quality < 1 and diameter < 0.1));
         var input = @import("wild_pose.zig").inputs(sim, i, base, yaw, elapsed, near);
+        input.swim_seconds = self.seconds;
         input.distant = !near and range2 > 160 * 160;
         var palette: [data.max_bones]Mat = undefined;
         const due = if (input.distant and population.herd.plans[i].impact.flinch == 0)
@@ -1137,11 +1138,12 @@ pub const Library = struct {
         if (!self.view.sees(sphere)) return true;
         const scale = std.math.hypot(o[0], o[2]);
         const fall: f32 = @floatCast(prev.fall);
-        if (scale > 0) try self.groundContact(sphere.center, (0.5 + 0.16 * fall) * scale, 0.39 + 0.25 * fall);
+        const swim = @import("residents.zig").stockSwim(row, sphere.center);
+        if (scale > 0 and swim < 1) try self.groundContact(sphere.center, (0.5 + 0.16 * fall) * scale, (0.39 + 0.25 * fall) * (1 - swim));
         // Convert Godot's row-major Transform3D to a column-major mat4.
         var transform: Mat = .{ o[0], o[4], o[8], 0, o[1], o[5], o[9], 0, o[2], o[6], o[10], 0, o[3], o[7], o[11], 1 };
         const distance2 = self.view.distance2(sphere.center);
-        if (scale > 0 and (dead or distance2 < 60 * 60)) {
+        if (scale > 0 and swim < 1 and (dead or distance2 < 60 * 60)) {
             const m = &park.world.get().map;
             const x, const y, const z = sphere.center;
             // A captured animal can be in flight or swimming.
@@ -1149,7 +1151,7 @@ pub const Library = struct {
                 const r = scale * 0.36;
                 // A settled carcass must stay put as the camera retreats.
                 const fade: f32 = if (dead) 1 else std.math.clamp((60 * 60 - distance2) / (60 * 60 - 40 * 40), 0, 1);
-                const adjust = 0.5 * fade / r;
+                const adjust = 0.5 * fade * (1 - swim) / r;
                 const dx = (m.roadY(x + r, z) - m.roadY(x - r, z)) * adjust;
                 const dz = (m.roadY(x, z + r) - m.roadY(x, z - r)) * adjust;
                 Stock.alignToBank(&transform, scale, @floatCast(std.math.clamp(dx, -0.65, 0.65)), @floatCast(std.math.clamp(dz, -0.65, 0.65)));
@@ -1160,7 +1162,7 @@ pub const Library = struct {
             .kind = .livestock,
             .gait = o[16..20].*,
             .look = if (goat) .{ 0.3501, 0.5951, 0.2468, fall } else .{ 0.4082, 0.6123, 0.3623, fall },
-            .spare = .{ @intFromFloat(row.number), 0 },
+            .spare = .{ @intFromFloat(row.number), @bitCast(swim) },
         }, sphere, false);
         return true;
     }
