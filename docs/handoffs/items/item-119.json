@@ -1,0 +1,10 @@
+{
+  "title": "browser: fix what the 2026-12-17 browser test found",
+  "goal": "A cloud test of the web package at 2b92fcf0 (Chromium, software WebGL, showcase and starter included) found: 1) tools/web.sh check --play fails at the second visit in both runs (no .dps.bak after Continue and F5), while the same clicks and keys by hand pass, so the check presses F5 before Continue has opened or loses the click; 2) on Low the showcase overview shows a dark ragged rim along the far edge of the land at the render distance; 3) in a stocked Medium reserve seen from the south a pale straight seam crosses the whole sea; 4) in a reserve the Esc menu dims a park build bar (Paths, Roads, Amenities...) instead of the reserve's own; 5) models.dpk is 180.7 MB, 19 MB under the 200 MB per-file browser cap and near the 190 MB warning, before the new art lands; 6) opening the showcase awards the Breaking Ground achievement; 7) tools/setup.sh in a cloud thread puts the zig cache on /mnt/project-files, where the configure step cannot run (AccessDenied). Check whether 2 and 3 also happen in the desktop viewer.",
+  "accept": "The --play check passes on a package with the showcase twice in a row. Low and reserve views have no rim or seam in browser and desktop shots. The reserve menu keeps the reserve build bar. The model pack has a plan or margin for the new art under 190 MB. The showcase achievement is either intended and recorded or removed. Cloud setup runs from a clean container.",
+  "rank": 65,
+  "state": "open",
+  "needs": [],
+  "handoff": "docs/handoffs/item-119.md",
+  "suits": "Codex"
+}
