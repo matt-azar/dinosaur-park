@@ -47,14 +47,18 @@ package() {
         echo "$sum  $work/download" | sha256sum -c - >&2
         mv "$work/download" "$cache"
     fi
-    dpkg-deb -x "$cache" "$work"
+    if command -v dpkg-deb >/dev/null; then
+        dpkg-deb -x "$cache" "$work"
+    else
+        bsdtar -xOf "$cache" 'data.tar.*' | bsdtar -xf - -C "$work"
+    fi
 }
 if [[ $mode = system ]]; then
     ln -s "$(pkg-config --variable=libdir sdl3)" "$work/lib"
     include=$(pkg-config --variable=includedir sdl3)
 else
-    if [[ $(uname -sm) != "Linux x86_64" ]] || ! command -v dpkg-deb >/dev/null; then
-        echo 'Install SDL3 development headers, glslc and pkg-config. The cached Debian SDK requires x86-64 Linux with dpkg-deb.' >&2
+    if [[ $(uname -sm) != "Linux x86_64" ]] || { ! command -v dpkg-deb >/dev/null && ! command -v bsdtar >/dev/null; }; then
+        echo 'Install SDL3 development headers, glslc and pkg-config. The cached Debian SDK requires x86-64 Linux with dpkg-deb or bsdtar.' >&2
         exit 1
     fi
     package libs/libsdl3/libsdl3-dev_3.2.10+ds-1_amd64.deb 3d56d1d11760173b067a2868a3ec7805e55beabc6d49f77d007bfbf2c8b1c6fb
@@ -68,6 +72,13 @@ else
     export LD_LIBRARY_PATH="$work/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
     if [[ $mode = software ]]; then
         package m/mesa/mesa-vulkan-drivers_25.0.7-2+deb13u1_amd64.deb caf2f7d296b7522efe74e40a74bce762a3ce84c33b53b5e54e1248ac2e0a13a5
+        # Lavapipe is linked to a particular LLVM ABI. Keep that runtime
+        # private too so a developer's newer LLVM cannot affect the check.
+        package l/llvm-toolchain-19/libllvm19_19.1.7-3+b1_amd64.deb db0d614d61345ca710fb73e75105f1ec6e38898fa7b3aa99fa7eb7d8b0a11d57
+        package libe/libedit/libedit2_3.1-20250104-1_amd64.deb b002ea172b9c1e34a67bc497c523c67bb74c3f0a4e98113cb083990a1f1d3bfe
+        package libx/libxml2/libxml2_2.12.7+dfsg+really2.9.14-2.1+deb13u3_amd64.deb e0c6b63ce4602a036a526f60fe5e6c1586710688058d98fc1001b9b3147b7efd
+        package z/z3/libz3-4_4.13.3-1_amd64.deb 71383373523ef62d47eccf660cf6535c3febcbb3f88e54cb7a43124014b57359
+        package v/vulkan-loader/libvulkan1_1.4.309.0-1_amd64.deb f47da79cd140264fe21cceb08bc87a71bc7fec05819e4a421f3f518d21101a37
         cat > "$work/software.sh" <<'SOFTWARE'
 # Source this in the test process only. The driver loads libvulkan_lvp.so by name.
 viewer_sdk=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
