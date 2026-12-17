@@ -247,6 +247,7 @@ pub const GuestKernel = struct {
     /// now and a tick ago, so nothing is drawn of a walk between the two.
     pub fn place(self: *GuestKernel, id: i64, v: *const gd.Vector3) void {
         const r = self.rowOf(id) orelse return;
+        r[g.FLAGS] = @floatFromInt(g.int(r[g.FLAGS]) & ~g.ASIDE);
         r[g.SX] = v.x;
         r[g.SY] = v.y;
         r[g.SZ] = v.z;

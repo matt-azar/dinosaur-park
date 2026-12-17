@@ -14,7 +14,9 @@
 //! historical capture values by around 1e-12.
 const std = @import("std");
 const spatial = @import("spatial.zig");
-const Map = @import("map.zig").Map;
+const terrain = @import("map.zig");
+const Map = terrain.Map;
+const Cell = terrain.Cell;
 
 /// A guest's numbers, in row order.
 pub const F = enum(usize) {
@@ -162,6 +164,15 @@ pub const PACING: i64 = 8192; // _follow_moving: walking to keep up with the lea
 pub const FROZEN: i64 = 16384; // left alone by the tick and the frame (a test's `set_process(false)`)
 pub const STAYING: i64 = 32768; // staying: a resort guest, not one of the day's guests
 
+// A guest who stepped one cell aside still belongs to the original
+// path, including while replanning or saving. Record the way back.
+const back_east: i64 = 1 << 16;
+const back_west: i64 = 2 << 16;
+const back_south: i64 = 3 << 16;
+const back_north: i64 = 4 << 16;
+pub const ASIDE: i64 = 7 << 16;
+pub const max_flags = back_north | 0xffff;
+
 // Visitor.S.
 pub const S_WALK: i64 = 0;
 pub const S_PAUSE: i64 = 1;
@@ -247,30 +258,59 @@ const YIELD_ROLL = 1.0; // m/s
 const YIELD_LIMIT = 3.5; // seconds
 const YIELD_HURRY = 1.45;
 
-/// Built once before the guest jobs. Only moving vehicles enter the grid.
-/// Direction follows signed velocity, including when backing up.
+/// The crossing check uses signed velocities. Drivers on shared paths can
+/// also ask the crowd for room even when their wheels have stopped.
 pub const Traffic = struct {
-    const Vehicle = struct { dir_x: f64, dir_z: f64, half: f64 };
+    const Vehicle = struct {
+        dir_x: f64,
+        dir_z: f64,
+        half: f64,
+        front: f64 = 0,
+        rear: f64 = 0,
+    };
+    const Request = struct { x: f64, z: f64, lane: Vehicle };
+    pending: spatial.List(Request) = .{},
+    active: bool = false,
     grid: spatial.SpatialIndex = .{},
     vehicles: spatial.List(Vehicle) = .{},
 
     pub fn deinit(self: *Traffic) void {
         self.grid.deinit();
         self.vehicles.deinit();
+        self.pending.deinit();
+    }
+
+    /// For this tick only, before set(). The driver supplies the unit
+    /// direction of travel, including when reversing off the apron.
+    pub fn makeWay(self: *Traffic, x: f64, z: f64, dir_x: f64, dir_z: f64, half: f64, nose: f64, speed: f64) void {
+        self.pending.push(.{ .x = x, .z = z, .lane = .{
+            .dir_x = dir_x,
+            .dir_z = dir_z,
+            .half = half,
+            .front = nose + 2 + @min(11, @abs(speed)),
+            .rear = nose + 0.5,
+        } });
+    }
+
+    fn add(self: *Traffic, x: f64, z: f64, v: Vehicle) void {
+        const row = self.vehicles.len;
+        self.vehicles.push(v);
+        if (self.vehicles.len > row) self.grid.add(x, z, 0, row, 0);
     }
 
     pub fn set(self: *Traffic, data: []const f64, extent: f64) void {
         std.debug.assert(data.len % 5 == 0);
         self.grid.begin();
         self.vehicles.clear();
+        self.active = self.pending.len != 0;
+        for (self.pending.slice()) |request| self.add(request.x, request.z, request.lane);
+        self.pending.clear();
         for (0..data.len / 5) |i| {
             const v = data[i * 5 ..][0..5];
             const speed2 = v[2] * v[2] + v[3] * v[3];
             if (speed2 < YIELD_ROLL * YIELD_ROLL) continue;
             const speed = @sqrt(speed2);
-            const row = self.vehicles.len;
-            self.vehicles.push(.{ .dir_x = v[2] / speed, .dir_z = v[3] / speed, .half = v[4] });
-            if (self.vehicles.len > row) self.grid.add(v[0], v[1], 0, row, 0);
+            self.add(v[0], v[1], .{ .dir_x = v[2] / speed, .dir_z = v[3] / speed, .half = v[4] });
         }
         if (self.vehicles.len == 0) {
             self.grid.count = 0;
@@ -286,6 +326,7 @@ pub const Traffic = struct {
         while (near.next()) |e| {
             if (near.dist2(e) > YIELD_NEAR * YIELD_NEAR) continue;
             const v = self.vehicles.items[e.row()];
+            if (v.front != 0) continue;
             const dx = x - e.x;
             const dz = z - e.z;
             if (v.dir_x * dx + v.dir_z * dz <= 0) continue;
@@ -402,6 +443,116 @@ pub fn needs(st: []f64, dt: f64, every: f64) u16 {
     return code;
 }
 
+/// While a guest is giving a driver room, keep the route on the original
+/// path tile. A newly placed fence or a removed path severs this link.
+pub fn pathCell(st: []const f64, map: *const Map) Cell {
+    const here = map.cellOf(st[SX], st[SZ]);
+    var path = here;
+    switch (int(st[FLAGS]) & ASIDE) {
+        back_east => path.x += 1,
+        back_west => path.x -= 1,
+        back_south => path.z += 1,
+        back_north => path.z -= 1,
+        else => return here,
+    }
+    if (!map.isVisitorCell(path.x, path.z) or map.fenceBetween(here.x, here.z, path.x, path.z) != terrain.FENCE_NONE) return here;
+    return path;
+}
+
+fn shoulder(map: *const Map, path: Cell, c: Cell) bool {
+    if (path.eql(c)) return true;
+    if (@abs(c.x - path.x) + @abs(c.z - path.z) != 1 or map.fenceBetween(path.x, path.z, c.x, c.z) != terrain.FENCE_NONE) return false;
+    if (map.isRoad(c.x, c.z) or map.isTrack(c.x, c.z) or map.isBridge(c.x, c.z)) return false;
+    return map.isVisitorCell(c.x, c.z) or (map.isWalkable(c.x, c.z) and !map.isPath(c.x, c.z) and
+        !map.isWater(c.x, c.z) and !map.isBuilt(c.x, c.z) and map.treeAt(c.x, c.z) == 0);
+}
+
+/// A single lateral stride. Only move along one map axis, so a person
+/// never cuts through a corner or wanders beyond the adjoining verge.
+fn strideAside(st: []f64, map: *const Map, path: Cell, z_axis: bool, amount: f64, dt: f64) void {
+    const speed = std.math.clamp(st[SPEED] * 1.65, 2.1, RUN_SPEED);
+    const stride = std.math.clamp(amount, -speed * dt, speed * dt);
+    if (@abs(stride) < 0.0001) return;
+    const dx = if (z_axis) 0 else stride;
+    const dz = if (z_axis) stride else 0;
+    st[SX] += dx;
+    st[SZ] += dz;
+    st[SY] = map.groundY(st[SX], st[SZ]);
+    st[SYAW] = std.math.atan2(dx, dz);
+    const dest = map.cellOf(st[SX], st[SZ]);
+    const back = if (dest.x != path.x)
+        (if (dest.x < path.x) back_east else back_west)
+    else if (dest.z != path.z)
+        (if (dest.z < path.z) back_south else back_north)
+    else
+        0;
+    st[FLAGS] = @floatFromInt(int(st[FLAGS]) & ~ASIDE | back);
+}
+
+/// Walk to the nearer edge of a shared path before the bumper arrives.
+/// Stay clear through the rear bumper, then rejoin the saved route.
+fn stepAside(st: []f64, map: *const Map, t: *const Tick) bool {
+    const flags = int(st[FLAGS]);
+    if (flags & ASIDE == 0 and (!t.traffic.active or st[STATE] == S_FLEE)) return false;
+    if (flags & (DEAD | HIDDEN | DOWN | FROZEN | BUS_WALK | SPECIAL) != 0 or st[STATE] == S_RIDE or st[STATE] == S_DOWN) return false;
+    const here = map.cellOf(st[SX], st[SZ]);
+    const path = if (flags & ASIDE != 0) pathCell(st, map) else here;
+    if (flags & ASIDE != 0 and path.eql(here)) st[FLAGS] = @floatFromInt(flags & ~ASIDE);
+    if (!map.isVisitorCell(path.x, path.z) or map.isRoad(path.x, path.z) or map.isBridge(path.x, path.z) or map.isTrack(path.x, path.z)) return false;
+
+    const center_x = (@as(f64, @floatFromInt(path.x)) + 0.5) * map.cellSize();
+    const center_z = (@as(f64, @floatFromInt(path.z)) + 0.5) * map.cellSize();
+    var nearest: f64 = std.math.inf(f64);
+    var z_axis = false;
+    var amount: f64 = 0;
+    var near = t.traffic.grid.near(st[SX], st[SZ], YIELD_NEAR);
+    while (near.next()) |e| {
+        const v = t.traffic.vehicles.items[e.row()];
+        if (v.front == 0) continue;
+        const dx = st[SX] - e.x;
+        const dz = st[SZ] - e.z;
+        const ahead = dx * v.dir_x + dz * v.dir_z;
+        if (ahead > v.front or ahead < -v.rear) continue;
+        const side = dz * v.dir_x - dx * v.dir_z;
+        const clear = v.half + 0.7;
+        if (@abs(side) > clear + 0.15) continue;
+        const distance = dx * dx + dz * dz;
+        if (distance >= nearest) continue;
+        nearest = distance;
+        z_axis = @abs(v.dir_x) >= @abs(v.dir_z);
+        const axis = if (z_axis) v.dir_x else -v.dir_z;
+        const offset = side / axis;
+        const sign: f64 = if (offset < 0 or (offset == 0 and st[SLOTX] < 0)) -1 else 1;
+        const goal = sign * std.math.copysign(clear, axis);
+        const coord = if (z_axis) st[SZ] else st[SX];
+        const center = if (z_axis) center_z else center_x;
+        // Between two walls, leave the maximum space on the pavement.
+        amount = if (here.eql(path)) center + sign * (map.cellSize() * 0.5 - 0.15) - coord else 0;
+        // A diagonal approach can leave room on just one map axis.
+        // Try both before considering the other side of the vehicle.
+        sides: for ([_]f64{ goal, -goal }, 0..) |target, i| {
+            if (i == 1 and (ahead <= v.rear or !here.eql(path))) break;
+            for ([_]bool{ z_axis, !z_axis }) |along_z| {
+                const across = if (along_z) v.dir_x else -v.dir_z;
+                if (@abs(across) < 0.4) continue;
+                const shift = (target - side) / across;
+                const dest = if (along_z) map.cellOf(st[SX], st[SZ] + shift) else map.cellOf(st[SX] + shift, st[SZ]);
+                if (!shoulder(map, path, dest)) continue;
+                z_axis = along_z;
+                amount = shift;
+                break :sides;
+            }
+        }
+    }
+    if (!std.math.isFinite(nearest)) {
+        if (here.eql(path)) return false;
+        z_axis = here.z != path.z;
+        amount = if (z_axis) center_z - st[SZ] else center_x - st[SX];
+    }
+    strideAside(st, map, path, z_axis, amount, t.dt);
+    return true;
+}
+
 /// Look one cell along the current leg, even if it ends beyond the road.
 /// Test the lane the guest will enter, since the curb can be outside the
 /// vehicle's width. A guest already in the road must never stop there.
@@ -433,6 +584,7 @@ fn crossingSpeed(st: []f64, map: *const Map, route: *const Route, t: *const Tick
 /// the route was planned and ARRIVED once there is no route left to walk.
 pub fn move(st: []f64, map: *const Map, route: *Route, t: *const Tick) u16 {
     if (route.at < route.n and st[ROUTE_VER] != t.version) return REROUTE;
+    if (stepAside(st, map, t)) return 0;
     if (route.at >= route.n) return ARRIVED;
     const flags = int(st[FLAGS]);
     const state = int(st[STATE]);
@@ -491,6 +643,7 @@ pub fn stepSolo(st: []f64, map: *const Map, route: *Route, t: *const Tick) u16 {
     }
     switch (state) {
         S_PAUSE, S_USE, S_QUEUE, S_WAIT_BUS => {
+            _ = stepAside(st, map, t);
             st[WAIT] -= t.dt;
             return if (st[WAIT] <= 0.0) WAITED else 0;
         },
@@ -502,6 +655,7 @@ pub fn stepSolo(st: []f64, map: *const Map, route: *Route, t: *const Tick) u16 {
 /// `Visitor._stand_by`'s walking: a leader stays within a step of the one of
 /// the party who is down (`down`: that guest's row).
 pub fn standBy(st: []f64, down: []const f64, map: *const Map, t: *const Tick) void {
+    if (stepAside(st, map, t)) return;
     const dx = down[SX] - st[SX];
     const dz = down[SZ] - st[SZ];
     const dist = @sqrt(dx * dx + dz * dz);
@@ -550,11 +704,15 @@ pub fn follow(st: []f64, map: *const Map, dt: f64, lead_x: f64, lead_z: f64, slo
 /// `Visitor._follow` after it has copied what the leader is doing (the
 /// script's, when that changes): beside the leader, whose row is `lead`.
 pub fn followRow(st: []f64, lead: []const f64, map: *const Map, t: *const Tick) void {
+    const aside = stepAside(st, map, t);
     var flags = int(st[FLAGS]) & ~PACING;
     if (flags & HIDDEN != 0) {
         st[SX] = lead[SX];
         st[SY] = lead[SY];
         st[SZ] = lead[SZ];
+        flags = flags & ~ASIDE | (int(lead[FLAGS]) & ASIDE);
+    } else if (aside) {
+        if (st[SX] != st[PX] or st[SZ] != st[PZ]) flags |= PACING;
     } else {
         const top = if (int(st[STATE]) == S_FLEE) RUN_SPEED else @max(st[SPEED], lead[SPEED]) * 1.45;
         if (follow(st, map, t.dt, lead[SX], lead[SZ], st[SLOTX], st[SLOTZ], lead[HEAD], top, lead[SYAW]) & MOVING != 0) flags |= PACING;

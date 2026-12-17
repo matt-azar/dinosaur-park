@@ -191,14 +191,14 @@ pub fn canLeave(s: *Simulation, a: *const Actor) bool {
     return motion.clearanceAt(reg, d.person, &start);
 }
 
-pub fn launch(s: *Simulation, a: *Actor, to: i32) !?bool {
+pub fn launch(s: *Simulation, a: *Actor, to: i32, pen: ?i32) !?bool {
     const d = &a.duty;
     if (d.phase != .idle) return null;
     const e = s.population.?.registry.get(d.person).?;
     const bay = parked(s, d, e) orelse return null;
     var start = e.*;
     walk.place(&start, bay.apron);
-    if (!try @import("vehicle_route.zig").planFrom(s, a, &start, to)) return false;
+    if (!try @import("vehicle_route.zig").planFrom(s, a, &start, to, pen)) return false;
     const origin = Pose.at(bay.spot, bay.heading);
     a.garage = .{ .stage = .reversing, .origin = origin };
     a.garage.pieces[0].meters = -origin.gap(Pose.at(bay.apron, bay.heading));
@@ -245,6 +245,7 @@ pub fn advance(s: *Simulation, a: *Actor) Result {
     const old = drive.next(drive.through);
     const pos = drive.next(next);
     if (!old.clear(pos, m, motion.body(e.role), bay, leaving or next > total - drive.pieces[4].meters)) return .blocked;
+    @import("vehicle_travel.zig").requestRoom(s, e, pos.yaw, if (backing) -speed else speed);
     if (!motion.apronClear(reg, d.person, pos.x, pos.z, &d.motor)) {
         if (d.blocked_since == 0) d.blocked_since = s.time.tick;
         walk.halt(e);

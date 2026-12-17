@@ -88,7 +88,9 @@ pub const Survey = struct {
                 s.exhibited += @intFromBool(@import("../../game/buildings/construction.zig").exhibited(world, i));
                 s.hungry += @intFromBool(d.hunger >= 0.8);
                 s.thirsty += @intFromBool(d.thirst >= 0.8);
-                s.sick += @intFromBool(d.health < 0.6);
+                const h = p.registry.handle(.dinosaur, i) orelse continue;
+                const ranger = @import("../../game/staff/dispatch_ranger.zig");
+                s.sick += @intFromBool(ranger.recommendCare(world, h, d));
             }
         }
         return s;
@@ -448,7 +450,10 @@ pub fn entryText(entry: *const Entry, data: ?*const Data, buf: []u8) !Text {
         .requested => try print(buf, "Help requested    •    {s}. Request {d}.", .{ task(raw), n }),
         .dispatched => try print(buf, "Staff assigned    •    {s}. Request {d}.", .{ task(raw), n }),
         .work_done => try print(buf, "Staff finished the job    •    {s}. Request {d}.", .{ task(raw), n }),
-        .expired => try print(buf, "Call expired    •    {s}. Staff could not finish request {d}. Check staffing and access.", .{ task(raw), n }),
+        .expired => if (entry.history_only)
+            try print(buf, "The patient was unavailable for ranger visit {d}.", .{n})
+        else
+            try print(buf, "Call expired    •    {s}. Staff could not finish request {d}. Check staffing and access.", .{ task(raw), n }),
         .staff_changed => try print(buf, "{s} staffing changed. Employees  {d}.", .{ label, n }),
         .theft => try print(buf, "Theft reported at {s}. Check guard coverage near lot {d}.", .{ label, n }),
         .theft_prevented => try print(buf, "A guard prevented a theft at {s}. Lot {d}.", .{ label, n }),
@@ -457,7 +462,10 @@ pub fn entryText(entry: *const Entry, data: ?*const Data, buf: []u8) !Text {
         .escorted => try print(buf, "A group needed an escort to the gate. Guests  {d}. Check that paths lead all the way back.", .{n}),
         .story => try storyNotice(raw, n, buf),
         .death => try deathNotice(entry, buf),
-        .trip_blocked => try print(buf, "A staff route is blocked. Check the paths and roads at lot {d}.", .{n}),
+        .trip_blocked => if (entry.history_only)
+            try print(buf, "Traffic delayed a vehicle from lot {d}.", .{n})
+        else
+            try print(buf, "A staff route is blocked. Check the paths and roads at lot {d}.", .{n}),
         .tour_refunded => try print(buf, "An interrupted tour was refunded. Guests received ${d}.", .{n}),
         .storm_warning => try print(buf, "Storm warning. {s} weather is approaching. Check shelters and fences.", .{label}),
         .storm_started => try print(buf, "The storm has arrived. Conditions are now {s}.", .{raw}),
@@ -630,6 +638,7 @@ pub fn draw(c: anytype, world: anytype) !void {
 fn present(s: *const Sim, entry: *const Entry) bool {
     if (entry.display().minor) return false;
     if (entry.kind == .death and entry.subject == null and s.isReserve()) return false;
+    if (entry.kind == .animal_sick) return @import("../../game/staff/dispatch_ranger.zig").needsAttention(s, entry.subject orelse return false);
     // A modal dialog can hide the feed long enough for crews to arrive.
     // Keep the history, but do not ask the player to rescue a resolved case.
     if (entry.kind == .emergency or entry.kind == .urgent) {
@@ -647,12 +656,17 @@ fn post(ui: *hud.Ui, s: *const Sim, entry: *const Entry) void {
     var buf: [1024]u8 = undefined;
     const data = if (s.catalog) |*cat| cat.data() else null;
     ui.news.post(entryText(entry, data, &buf) catch return, entry.display().level);
+    if (entry.kind == .animal_sick) ui.news.lines[ui.news.lines.len - 1].patient = entry.subject;
 }
 
 /// Start at the end of loaded history. Defer new messages behind modal
 /// dialogs, then deliver the whole unread batch to the park HUD. Only
 /// single-line displays need to choose one alert behind a click response.
 pub fn notify(ui: *hud.Ui, s: *const Sim) void {
+    for (&ui.news.lines) |*line| {
+        const patient = line.patient orelse continue;
+        if (line.life > 0 and !@import("../../game/staff/dispatch_ranger.zig").needsAttention(s, patient)) line.life = 0;
+    }
     const log = &s.events.log;
     const state = &ui.notice_ui;
     const before = state.observed orelse log.total;
@@ -812,4 +826,63 @@ test "covered medical incidents and automatic work stay in history, untreated ca
     try t.expectEqual(1, log.unread);
     notify(&ui, &s);
     try t.expect(ui.news.lines[6].level == .alert and ui.news.lines[6].life > 0);
+}
+
+test "rangers enter a wooded exhibit and handle illness without a page or a second call from Dave" {
+    const t = std.testing;
+    const wildlife = @import("../../game/wildlife/wildlife.zig");
+    const ranger = @import("../../game/staff/dispatch_ranger.zig");
+    const walk = @import("../../game/staff/staff_walk.zig");
+    const advice = @import("../../game/advisers/advisers.zig");
+    var catalog = try @import("../../integration/catalog.zig").Catalog.defaults(t.allocator);
+    defer catalog.deinit();
+    defer park.world.shutdown();
+    const bytes = (try @import("../../world/island.zig").create(t.allocator, &catalog, 12345, 128)).bytes;
+    defer t.allocator.free(bytes);
+    var s = try Sim.init(try @import("../../saves/format.zig").Capture.parse(bytes), t.allocator);
+    defer s.deinit();
+    try @import("../../game/simulation/command.zig").load(&s, @import("content").file("examples/operations.json"));
+    while (s.time.tick < 1100) try s.step();
+    const m = &park.world.get().map;
+    const trees = try t.allocator.dupe(u8, m.tree);
+    defer t.allocator.free(trees);
+    for (30..48) |z| trees[z * 128 + 74] = park.map.TREE_GIANT;
+    try t.expect(m.setTrees(trees));
+    const h = s.population.?.registry.handle(.dinosaur, 0).?;
+    const log = &s.events.log;
+    log.clear();
+    var ui = hud.Ui{};
+    notify(&ui, &s);
+    wildlife.startIllness(&s, h);
+    notify(&ui, &s);
+    try t.expect(log.find(1).?.history_only);
+    try t.expectEqual(0, log.unread);
+    try t.expectEqual(0, ui.news.lines[6].life);
+    const cards = advice.list(&s, .dave);
+    for (cards.items()) |item| try t.expect(item.issue != .illness);
+    const animal = s.population.?.registry.get(h).?;
+    const exhibit = ranger.exhibit(walk.cell(m, animal)) orelse return error.MissingExhibit;
+    var entered = false;
+    while (s.time.tick < 2600 and s.ops.stats.care == 0) {
+        try s.step();
+        for (s.ops.actors.items) |*a| {
+            if (a.duty.job.task != .care or a.duty.phase != .working) continue;
+            const jeep = s.population.?.registry.get(a.duty.person).?;
+            try t.expectEqual(exhibit, ranger.exhibit(walk.cell(m, jeep)).?);
+            if (@abs(jeep.x - s.population.?.registry.get(h).?.x) > 9) entered = true;
+        }
+    }
+    try t.expect(entered);
+    try t.expectEqual(1, s.ops.stats.care);
+    try s.submit(.{ .edit = &.{.{ .tool = .ungate, .x = 79, .z = 43, .axis = .z, .length = 2 }} });
+    notify(&ui, &s);
+    ui.news.advance(11);
+    log.read();
+    wildlife.startIllness(&s, h);
+    notify(&ui, &s);
+    try t.expectEqual(1, log.unread);
+    try t.expect(ui.news.lines[6].life > 0);
+    try s.submit(.{ .edit = &.{.{ .tool = .gate, .x = 79, .z = 43, .axis = .z, .length = 2 }} });
+    notify(&ui, &s);
+    try t.expectEqual(0, ui.news.lines[6].life);
 }

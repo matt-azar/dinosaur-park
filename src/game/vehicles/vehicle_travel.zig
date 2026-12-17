@@ -13,6 +13,17 @@ const Simulation = sim.Simulation;
 const Actor = records.Actor;
 const passenger = @import("vehicle_passenger.zig");
 
+/// Keep the lane visible to pedestrians while a crew brakes to a stop.
+/// The driver supplies the travel direction even when reversing out of a bay.
+pub fn requestRoom(s: *Simulation, e: *const @import("../simulation/entities.zig").Entity, yaw: f64, speed: f64) void {
+    switch (e.role) {
+        .maintenance, .ranger, .medic, .security => {},
+        else => return,
+    }
+    const sign: f64 = if (speed < 0) -1 else 1;
+    s.visitors.kernel.traffic.makeWay(e.x, e.z, sign * @sin(yaw), sign * @cos(yaw), motor.halfWidth(e.role), motor.bodyLength(e.role) * 0.5, speed);
+}
+
 pub fn drive(s: *Simulation, a: *Actor) motor.Outcome {
     const reg = &s.population.?.registry;
     const d = &a.duty;
@@ -27,18 +38,43 @@ pub fn drive(s: *Simulation, a: *Actor) motor.Outcome {
         return .waiting;
     }
     const status = d.motor.advancePath(&park.world.get().map, reg, d.person, a.path.cells.items, d.post.role, @import("../staff/staff_effort.zig").tick(s, d.person), d.phase == .returning);
+    if (status == .moving or status == .waiting) {
+        const heading = d.motor.travelHeading(&park.world.get().map, e, a.path.cells.items);
+        requestRoom(s, e, heading, d.motor.speed);
+    }
     const dx = e.x - x;
     const dz = e.z - z;
     const distance = @sqrt(dx * dx + dz * dz);
     d.distance += distance;
-    if (distance > 0.00001 or status == .arrived) {
+    if (status != .blocked and (distance > 0.00001 or status == .arrived)) {
         d.blocked_since = 0;
         return status;
     }
+    if (status == .blocked and d.blocked_since == 0 and a.path.cells.items.len != 0) {
+        // A shoulder maneuver can leave the old bend too tight. Reacquire
+        // the route from here once before giving the job back to dispatch.
+        const routes = @import("vehicle_route.zig");
+        const target = if (d.phase == .returning) d.base else d.job.cell;
+        const pen = if (d.job.task == .care) @import("../staff/dispatch_ranger.zig").exhibit(target) else null;
+        const planned = if (e.role == .bus and d.phase == .returning)
+            routes.reconnect(s, a, a.path.cells.items[a.path.cells.items.len - 1])
+        else
+            routes.planFrom(s, a, e, target, pen);
+        if (planned catch false) {
+            d.motor = .{};
+            d.blocked_since = s.time.tick;
+            s.ops.stats.reroutes += 1;
+            return .waiting;
+        }
+    }
     if (d.blocked_since == 0) d.blocked_since = s.time.tick;
+    if (status != .blocked and s.time.tick - d.blocked_since == (3 + d.person.index % 2) * clock.HZ and
+        @import("vehicle_route.zig").detour(s, a)) return .waiting;
     if (status == .blocked or s.time.tick - d.blocked_since >= 12 * clock.HZ) {
         s.ops.stats.blocked += 1;
-        s.events.emit(.{ .kind = .trip_blocked, .tick = s.time.tick, .subject = d.person, .value = d.post.lot, .detail = @tagName(d.post.role) });
+        // A traffic timeout triggers the crew's own retry. Only a failed
+        // route check calls for the player to change the park.
+        s.events.emit(.{ .kind = .trip_blocked, .tick = s.time.tick, .subject = d.person, .value = d.post.lot, .detail = @tagName(d.post.role), .history_only = status != .blocked });
         return .blocked;
     }
     return status;
@@ -54,6 +90,7 @@ pub fn place(s: *Simulation, p: *Party, point: park.map.Point, vehicle: ?records
         }
         e.vehicle = vehicle;
         const r = m.row(&s.visitors);
+        r[g.FLAGS] = @floatFromInt(g.int(r[g.FLAGS]) & ~g.ASIDE);
         r[g.SX] = point.x;
         r[g.SY] = point.y;
         r[g.SZ] = point.z;

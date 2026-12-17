@@ -205,6 +205,7 @@ fn center(m: *const Map, id: i32, kind: Role) ?Vec {
 
 const Aim = struct {
     at: Vec,
+    axis: ?Vec = null,
     // Finish the cell here, or continue around the corner to another sample.
     last: bool = true,
 };
@@ -233,6 +234,101 @@ fn approach(room: f64, v: f64, brake: f64, dt: f64) f64 {
     return @max(0, @sqrt(@max(0, half * half + 2 * brake * room - 2 * half * v)) - half);
 }
 
+// The route is a centerline. Drive._scan pulls over on a single lane
+// when there is oncoming traffic. Measure the current offset from the
+// segment itself, so even a stopped pair can resume after a reload.
+const Passing = struct {
+    offset: f64 = 0,
+    want: f64 = 0,
+    hold: bool = false,
+    left: f64 = -std.math.inf(f64),
+    right: f64 = std.math.inf(f64),
+
+    // Small enough for a pair of maintenance trucks to clear the
+    // mirrors on two adjacent paths while staying inside their cells.
+    const nudge = 0.18;
+    const crawl = 1.5;
+
+    fn consider(self: *Passing, ahead: f64, side: f64, clearance: f64, width: f64, follow: f64, speed: f64, other: Role, half: f64, bus: bool) void {
+        // Hold the lane until both tails have cleared. Keep a neighbor
+        // already abreast of us out of the swept strip when merging.
+        if (@abs(ahead) < clearance) {
+            if (side > 0) self.right = @min(self.right, self.offset + @max(0, side - width));
+            if (side < 0) self.left = @max(self.left, self.offset + @min(0, side + width));
+        }
+        if (ahead < -clearance or follow > 0.1 or (speed > crawl and follow > -0.4 * speed)) return;
+        const across = self.offset + side;
+        if (@abs(across) > width + 0.3) return;
+        // Buses can ease over within a wide road. They still queue
+        // behind a vehicle on their own line.
+        if (bus and @abs(across) <= 1) return;
+
+        // Both drivers keep right on a shared centerline. Adjacent
+        // routes may be only two meters apart, so move away from the
+        // other lane. Give a bus or a stopped driver extra room.
+        const sign: f64 = if (across > 0.5) -1 else 1;
+        const needed = @max(0, width + 0.25 + sign * across);
+        const stalled = speed < 0.1 and ahead <= clearance + 0.3;
+        const share = if (other == .bus or stalled) needed else @min(half + 0.3, needed);
+        const shift = @max(self.offset * sign, share);
+        if (shift > @abs(self.want)) {
+            self.want = sign * shift;
+            self.hold = !bus and other == .bus and ahead < clearance + 0.2;
+        }
+    }
+
+    // Reserve room to merge before reaching the next fence or wall.
+    // The shoulder can end, even if it is wide enough here.
+    fn clear(self: Passing, m: *const Map, e: *const Entity, right: Vec, lane: f64, pull_over: bool) bool {
+        const at = Vec.here(e).add(right.scale(lane - self.offset));
+        const dir = Vec{ .x = right.z, .z = -right.x };
+        const c = m.cellOf(at.x, at.z);
+        if (e.role == .bus) {
+            const outside = at.add(right.scale(std.math.copysign(halfWidth(.bus), lane)));
+            const road = m.cellOf(outside.x, outside.z);
+            if (!m.isRoad(road.x, road.z)) return false;
+        }
+        if (m.isBridge(c.x, c.z) or !edge(m, m.cellOf(e.x, e.z), c, e.role)) return false;
+        const yaw = std.math.atan2(dir.x, dir.z);
+        const mode = park.map.BODY_ALL | park.map.BODY_WALLS;
+        if (pull_over) return m.bodyFits(at.x, at.z, yaw, &.{fullBody(e.role)}, mode);
+        const end = at.add(dir.scale(3 * m.cellSize()));
+        for (1..4) |i| {
+            const q = at.add(dir.scale(@as(f64, @floatFromInt(i)) * m.cellSize()));
+            const tile_at = m.cellOf(q.x, q.z);
+            if (!drivable(m, tile_at, e.role) or m.isBridge(tile_at.x, tile_at.z)) return false;
+        }
+        const shape = if (@abs(lane) <= nudge) body(e.role) else fullBody(e.role);
+        var fences = park.map.Fences{};
+        m.gatherFences(at.x, at.z, end.x, end.z, shape.reach(), mode, &fences);
+        return m.fitAmong(&fences, at.x, at.z, yaw, &.{shape}, null) and m.sweepAmong(&fences, at.x, at.z, yaw, end.x, end.z, yaw, &.{shape}, null) >= 1;
+    }
+
+    fn choose(self: *Passing, m: *const Map, e: *const Entity, right: Vec) bool {
+        const lane = std.math.clamp(self.want, self.left, self.right);
+        if (@abs(lane) < tiny or self.clear(m, e, right, lane, false)) return true;
+        // Hold off the road for a bus turning past our nose, even when
+        // a building ahead prevents driving on along that shoulder.
+        if (self.hold and self.clear(m, e, right, lane, true)) return false;
+        self.want = std.math.clamp(lane, -nudge, nudge);
+        if (!self.clear(m, e, right, self.want, false)) self.want = 0;
+        return true;
+    }
+
+    fn steering(self: Passing) bool {
+        // Straighten the wheels for small corrections and when merging
+        // back near a wall, where a swinging tail can strike the corner.
+        return @abs(self.want) > nudge and @abs(self.offset) < @abs(self.want);
+    }
+
+    fn move(self: Passing, step: f64, time: f64) f64 {
+        const lane = std.math.clamp(self.want, self.left, self.right);
+        if (@abs(lane - self.offset) < tiny) return 0;
+        const cap = @min(2 * time, @max(time, step * 0.36));
+        return std.math.clamp(lane - self.offset, -cap, cap);
+    }
+};
+
 // Project each visible body into this lane. A vehicle moving the same way
 // retains its own speed in the following limit. A stopped one never grants
 // permission to creep through it. Pedestrians have a brief grace period,
@@ -241,9 +337,10 @@ const Traffic = struct {
     speed: f64,
     gap: f64 = std.math.inf(f64),
     crowd: bool = false,
+    passing: Passing = .{},
 
-    fn scan(e: *const Entity, registry: *Registry, h: Handle, dir: Vec, p: Profile, limit: f64, wait: f64, goal: Vec, speed: f64, time: f64) Traffic {
-        var result: Traffic = .{ .speed = limit };
+    fn scan(e: *const Entity, registry: *Registry, h: Handle, dir: Vec, p: Profile, limit: f64, wait: f64, goal: Vec, speed: f64, time: f64, offset: ?f64) Traffic {
+        var result: Traffic = .{ .speed = limit, .passing = .{ .offset = offset orelse 0 } };
         const half = if (e.half_width > 0) e.half_width else p.width * 0.5;
         const nose = p.length * 0.5;
         const far = nose + 5 + p.top * p.top / (2 * p.brake) + 2;
@@ -254,18 +351,24 @@ const Traffic = struct {
                 if (!other.visible or other.role == .helicopter or other.vehicle != null or @abs(other.x - e.x) > far or @abs(other.z - e.z) > far or @abs(other.y - e.y) > 2.5) continue;
                 const d = Vec.here(other).delta(Vec.here(e));
                 const ahead = d.dot(dir);
-                if (ahead <= tiny) continue;
-                const side = @abs(d.x * dir.z - d.z * dir.x);
+                if (ahead <= tiny and (kind != .vehicle or offset == null)) continue;
+                const lateral = d.z * dir.x - d.x * dir.z;
+                const side = @abs(lateral);
                 if (kind == .vehicle) {
                     const op = Profile.of(other.role);
                     const width = if (other.half_width > 0) other.half_width else op.width * 0.5;
                     const velocity = Vec{ .x = other.vx, .z = other.vz };
                     const v = velocity.len();
                     const follow = velocity.dot(dir);
-                    const forward = if (v > tiny) @min(1, @abs(follow) / v) else 1;
+                    // At a crawl a vehicle taking up lateral clearance
+                    // can have little forward speed. Keep its full length
+                    // in the bumper test until the wheels are rolling.
+                    const forward = if (v > Passing.crawl) @min(1, @abs(follow) / v) else 1;
                     const across = @sqrt(1 - forward * forward);
                     const radius = op.length * 0.5;
-                    if (side > half + width * forward + radius * across + 0.1) continue;
+                    if (offset != null)
+                        result.passing.consider(ahead, lateral, nose + radius + 0.5, half + width + 0.1, follow, v, other.role, half, e.role == .bus);
+                    if (ahead <= tiny or side > half + width * forward + radius * across + 0.1) continue;
                     const clearance = ahead - nose - radius * forward - width * across - 0.5;
                     result.gap = @min(result.gap, @max(0, clearance));
                     const leader = @max(0, follow);
@@ -298,7 +401,7 @@ pub fn apronClear(reg: *Registry, h: Handle, x: f64, z: f64, driver: *Motor) boo
     const distance = travel.len();
     if (distance < tiny) return true;
     const dt = @import("../../integration/clock.zig").TICK;
-    const scan = Traffic.scan(e, reg, h, travel.scale(1 / distance), Profile.of(e.role), 3, driver.crowd_wait, goal, driver.speed, dt);
+    const scan = Traffic.scan(e, reg, h, travel.scale(1 / distance), Profile.of(e.role), 3, driver.crowd_wait, goal, driver.speed, dt, null);
     driver.crowd_wait = if (scan.crowd) @min(4, driver.crowd_wait + dt) else 0;
     return scan.gap >= distance;
 }
@@ -333,9 +436,26 @@ pub const Motor = struct {
         } else if (mid.delta(prev).len() > m.cellSize() * 3) return null;
         if (i + 1 < cells.len) {
             const next = center(m, cells[i + 1], kind) orelse return null;
-            return curve(m, prev, mid, next, self.stage);
+            var point = curve(m, prev, mid, next, self.stage);
+            if (kind == .maintenance or kind == .ranger or cart(kind) or (kind == .bus and point.last and self.stage == 0)) {
+                const from = if (self.stage == 0) prev else curve(m, prev, mid, next, self.stage - 1).at;
+                const travel = point.at.delta(from);
+                const distance = travel.len();
+                if (distance > tiny) point.axis = travel.scale(1 / distance);
+            }
+            return point;
         }
         return .{ .at = mid };
+    }
+
+    /// The nose can still face the previous segment when a driver
+    /// stops on a bend. Pedestrians need the intended line of travel.
+    pub fn travelHeading(self: *const Motor, m: *const Map, e: *const Entity, cells: []const i32) f64 {
+        if (self.index >= cells.len) return self.yaw;
+        const point = self.aim(m, cells, e.role) orelse return self.yaw;
+        const dir = point.axis orelse point.at.delta(Vec.here(e));
+        if (dir.dot(dir) < tiny * tiny) return self.yaw;
+        return std.math.atan2(dir.x, dir.z);
     }
 
     // Enough cells to anticipate the stopping distance of the bus, the
@@ -447,18 +567,24 @@ pub const Motor = struct {
             if (self.index == cells.len) break;
             const target = self.aim(m, cells, route_kind) orelse return self.stopped(e, .blocked);
             const delta = target.at.delta(Vec.here(e));
-            const length = delta.len();
+            const basis = if (kind == .tour) null else target.axis;
+            const length = if (basis) |axis| delta.dot(axis) else delta.len();
             var reached = length < tiny;
             if (!reached) {
-                const dir = delta.scale(1 / length);
-                const facing = std.math.atan2(dir.x, dir.z);
+                const dir = basis orelse delta.scale(1 / length);
+                const right = Vec{ .x = -dir.z, .z = dir.x };
+                const offset = if (basis != null) -delta.dot(right) else null;
+                var facing = std.math.atan2(dir.x, dir.z);
                 if (!self.oriented) {
                     self.yaw = facing;
                     self.oriented = true;
                 }
                 const time = @min(left, 1.0 / 15.0);
                 const limit_speed = self.limit(m, e, cells, p, route_kind, time) orelse return self.stopped(e, .blocked);
-                const traffic = Traffic.scan(e, registry, handle, dir, p, limit_speed, self.crowd_wait, goal, self.speed, time);
+                var traffic = Traffic.scan(e, registry, handle, dir, p, limit_speed, self.crowd_wait, goal, self.speed, time, offset);
+                if (offset != null and !traffic.passing.choose(m, e, right)) traffic.gap = 0;
+                if (@abs(traffic.passing.want) > tiny or @abs(traffic.passing.offset) > tiny)
+                    traffic.speed = @min(traffic.speed, 5);
                 const speed = std.math.clamp(traffic.speed, @max(0, self.speed - p.brake * time), self.speed + p.accel * time);
                 const distance = @min(length, traffic.gap, (self.speed + speed) * time * 0.5);
                 // Carry the unused part of a tick into the next chord. The
@@ -467,8 +593,12 @@ pub const Motor = struct {
                 const end = @sqrt(@max(0, self.speed * self.speed + 2 * acceleration * distance));
                 const spent = if (distance == length and self.speed + end > tiny) @min(time, 2 * distance / (self.speed + end)) else time;
                 self.crowd_wait = if (traffic.crowd) @min(4, self.crowd_wait + spent) else 0;
-                if (distance == 0) return self.stopped(e, .waiting);
-                const pos = Vec.here(e).add(dir.scale(distance));
+                const shift = if (offset != null) traffic.passing.move(distance, spent) else 0;
+                if (distance == 0 and shift == 0) return self.stopped(e, .waiting);
+                const step = dir.scale(distance).add(right.scale(shift));
+                if (@abs(shift) > tiny and distance > @abs(shift) * 2 and traffic.passing.steering())
+                    facing = std.math.atan2(step.x, step.z);
+                const pos = Vec.here(e).add(step);
                 const turn = 3.0 * spent;
                 const from = m.cellOf(e.x, e.z);
                 const dest = m.cellOf(pos.x, pos.z);
@@ -478,7 +608,7 @@ pub const Motor = struct {
                     return self.stopped(e, .blocked);
                 };
                 self.yaw = yaw;
-                self.speed = std.math.clamp(speed, @max(0, self.speed - p.brake * spent), self.speed + p.accel * spent);
+                self.speed = if (distance < tiny) 0 else std.math.clamp(speed, @max(0, self.speed - p.brake * spent), self.speed + p.accel * spent);
                 e.x = pos.x;
                 e.z = pos.z;
                 e.y = if (cart(kind) and m.isStaffCell(dest.x, dest.z)) m.groundY(e.x, e.z) else m.roadY(e.x, e.z);
@@ -827,4 +957,76 @@ test "a departing service truck waits for an approaching bus in its lane" {
     bus.vz = -3;
     bus.x += 6;
     try t.expect(canPullOut(&reg, truck));
+}
+
+// Two maintenance vehicles from the same workshop can meet on the same
+// path, or one cell apart on a wider one. The latter is still 20 cm too
+// close at full body width. Check both bumpers every tick of the pass.
+test "maintenance drivers pass on a shared path and rejoin their routes" {
+    defer park.world.shutdown();
+    const m = try fixture();
+    const Case = struct { start: i32 = 3, row: i32 = 12, role: Role = .maintenance };
+    for ([_]Case{ .{}, .{ .row = 11 }, .{ .start = 14 }, .{ .role = .ranger }, .{ .role = .medic }, .{ .role = .bus, .row = 11 }, .{ .role = .bus } }) |case| {
+        const end = 31 - case.start;
+        var reg = Registry.init(t.allocator);
+        defer reg.deinit();
+        const a = try spawn(&reg, m, tile(case.start, 12), .maintenance);
+        const b = try spawn(&reg, m, tile(end, case.row), case.role);
+        const east = reg.get(a).?;
+        const west = reg.get(b).?;
+        var outbound: [25]i32 = undefined;
+        var home: [25]i32 = undefined;
+        const n: usize = @intCast(28 - case.start);
+        for (outbound[0..n], home[0..n], 0..) |*x, *z, i| {
+            x.* = tile(case.start + 1 + @as(i32, @intCast(i)), 12);
+            z.* = tile(end - 1 - @as(i32, @intCast(i)), case.row);
+        }
+        var left = Motor{};
+        var right = Motor{};
+        const bumper = (bodyLength(.maintenance) + bodyLength(case.role)) * 0.5;
+        var side_by_side = false;
+        for (0..300) |_| {
+            const one = left.advance(m, &reg, a, outbound[0..n], .maintenance, tick);
+            const two = right.advance(m, &reg, b, home[0..n], case.role, tick);
+            try t.expect(one != .blocked and two != .blocked);
+            if (@abs(east.x - west.x) < bumper) {
+                side_by_side = true;
+                const half = halfWidth(.maintenance) + halfWidth(case.role);
+                try t.expect(east.z - west.z > half);
+            }
+            if (one == .arrived and two == .arrived) break;
+        } else return error.Stalled;
+        try t.expect(side_by_side);
+        try t.expectApproxEqAbs(57, east.x, tiny);
+        try t.expectApproxEqAbs(7, west.x, tiny);
+        try t.expectApproxEqAbs(25, east.z, tiny);
+        try t.expectApproxEqAbs(@as(f64, @floatFromInt(case.row * 2 + 1)), west.z, tiny);
+    }
+}
+
+// A narrow bridge has no verge. A truck already waiting at a bumper
+// must stay on the deck until the obstruction clears or it can reroute.
+test "a shared path with no safe shoulder keeps a real obstruction" {
+    defer park.world.shutdown();
+    const m = try fixture();
+    var reg = Registry.init(t.allocator);
+    defer reg.deinit();
+    var cells: [16]i32 = undefined;
+    for (&cells, 0..) |*id, i| {
+        id.* = tile(@intCast(i + 6), 12);
+        _ = m.setCell(id.*, park.map.ROAD | park.map.WATER, park.map.BRIDGE_ROAD, 0, 1, false);
+        for ([_]i32{ -size, size }) |off| _ = m.setCell(id.* + off, park.map.WATER, 0, 0, 0, false);
+    }
+    const a = try spawn(&reg, m, cells[0], .maintenance);
+    const b = try spawn(&reg, m, cells[6], .maintenance);
+    var motor = Motor{};
+    for (0..200) |_| {
+        _ = motor.advance(m, &reg, a, cells[1..], .maintenance, tick);
+        try t.expectEqual(25, reg.get(a).?.z);
+        try t.expect(reg.get(a).?.x + bodyLength(.maintenance) < reg.get(b).?.x);
+    }
+    try t.expectEqual(0, motor.speed);
+    try t.expectApproxEqAbs(pi / 2.0, motor.travelHeading(m, reg.get(a).?, cells[1..]), tiny);
+    reg.get(b).?.visible = false;
+    try t.expectEqual(.arrived, try finish(m, &reg, a, cells[1..], &motor));
 }

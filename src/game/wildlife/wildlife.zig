@@ -456,19 +456,21 @@ pub fn apply(s: *Simulation, req: Action, command: u64, event: *events.Event) !v
     }
 }
 
-// Match the dispatcher's drive-zone check. A busy jeep can take the
-// animal next, while an isolated station cannot treat it through a fence.
-fn rangerCoverage(s: *const Simulation, d: *const an.Dino) bool {
-    const map = &park.world.get().map;
-    const c = map.cellOf(d.x, d.z);
-    if (!map.inBounds(c.x, c.z) or d.has(sp.CARRIED)) return false;
-    const tile: i32 = @intCast(map.index(c.x, c.z));
-    for (s.ops.actors.items) |*a| {
-        const duty = &a.duty;
-        if (duty.post.role != .ranger or duty.base < 0 or @import("../vehicles/vehicle_manual.zig").active(s, duty.person)) continue;
-        if (@import("../staff/dispatch_ranger.zig").reachable(duty.base, tile)) return true;
-    }
-    return false;
+/// Record the incident once. Both the manager and the live alert use the
+/// dispatcher's coverage rule, including the bank of a swimming animal.
+pub fn startIllness(s: *Simulation, h: Handle) void {
+    const d = available(s, h) orelse return;
+    const bits: u32 = @intFromFloat(d.dflags);
+    if (bits & an.DF.DF_SICK != 0) return;
+    d.dflags = @floatFromInt(bits | an.DF.DF_SICK);
+    const b = &s.population.?.herd;
+    s.events.emit(.{
+        .kind = .animal_sick,
+        .history_only = @import("../staff/dispatch_ranger.zig").careCovered(s, h),
+        .tick = s.time.tick,
+        .subject = h,
+        .detail = b.ecology.species[b.plans[h.index].wild.species].id,
+    });
 }
 
 fn illness(s: *Simulation) void {
@@ -486,8 +488,7 @@ fn illness(s: *Simulation) void {
         const w = &b.plans[i].wild;
         var rng = park.rng.at(park.world.get().seed, @intFromFloat(d.number), s.time.tick, 0x7369636b);
         if (rng.float() >= rate * (2 - w.genome) * (1.6 - w.comfort)) continue;
-        d.dflags = @floatFromInt(bits | an.DF.DF_SICK);
-        s.events.emit(.{ .kind = .animal_sick, .history_only = !w.airborne and rangerCoverage(s, d), .tick = s.time.tick, .subject = p.registry.handle(.dinosaur, i), .detail = b.ecology.species[w.species].id });
+        startIllness(s, p.registry.handle(.dinosaur, i) orelse continue);
     }
 }
 

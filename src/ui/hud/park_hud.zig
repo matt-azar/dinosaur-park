@@ -53,6 +53,7 @@ pub const Feed = struct {
         level: Severity = .info,
         len: usize = 0,
         life: f32 = 0,
+        patient: ?@import("../../game/simulation/entities.zig").Handle = null,
     };
     lines: [7]Entry = @splat(.{}),
     medal: ?Text = null,

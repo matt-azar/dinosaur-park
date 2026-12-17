@@ -211,7 +211,7 @@ pub const Graph = struct {
         const forbidden = g.DEAD | g.DOWN | g.FROZEN | g.BUS_WALK | g.HIDDEN;
         if (g.int(r[g.FLAGS]) & (g.IN_PARK | forbidden) != g.IN_PARK or
             r[g.LEADER] >= 0 or r[g.STANDBY] >= 0 or r[g.SPEED] <= 0) return false;
-        const c = m.cellOf(r[g.SX], r[g.SZ]);
+        const c = g.pathCell(r, m);
         if (!m.inBounds(c.x, c.z) or m.index(c.x, c.z) != self.origin) return false;
         const route = self.path(target) orelse return false;
         self.cells.buffer.items.len = route.len;

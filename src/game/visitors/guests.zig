@@ -65,7 +65,7 @@ fn checkRow(row: *const Row, points: u32) !void {
     if (row[g.ROUTE_N] != @as(f64, @floatFromInt(points))) return error.InvalidGuestRoute;
     for ([_]usize{ g.FLAGS, g.STATE, g.LEADER, g.STANDBY }) |field|
         if (@trunc(row[field]) != row[field]) return error.InvalidGuestField;
-    if (row[g.FLAGS] < 0 or row[g.FLAGS] > 65535 or g.int(row[g.FLAGS]) & g.USED == 0 or
+    if (row[g.FLAGS] < 0 or row[g.FLAGS] > g.max_flags or g.int(row[g.FLAGS]) & g.USED == 0 or
         row[g.STATE] < 0 or row[g.STATE] > g.S_DOWN or row[g.SPEED] < 0 or
         row[g.LEADER] < -1 or row[g.LEADER] >= max_slots or row[g.STANDBY] < -1 or row[g.STANDBY] >= max_slots)
         return error.InvalidGuestField;

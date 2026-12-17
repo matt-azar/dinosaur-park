@@ -123,7 +123,7 @@ fn animals(s: *const Simulation, l: *List, table: *const exhibits.State) void {
     const pop = &s.population.?;
     const herd = &pop.herd;
     const data = s.catalog.?.data();
-    const vet = building(s, "ranger_station");
+    const vet = building(s, "ranger_station") orelse building(s, "ranger_station_small");
     const ranger = @import("../staff/dispatch_ranger.zig");
     const staffed = for (s.ops.actors.items) |crew| {
         if (crew.duty.post.role == .ranger) break true;
@@ -152,8 +152,16 @@ fn animals(s: *const Simulation, l: *List, table: *const exhibits.State) void {
             continue;
         }
         const sick = @as(u32, @intFromFloat(d.dflags)) & park.animals.DF.DF_SICK != 0;
-        if (sick or d.health < 0.6) {
-            if (vet == null and !s.isReserve()) suggest(s, l, .illness, "ranger_station", 3, "An animal needs treatment.") else l.add(.illness, serial, 3, target, .{ .dispatch = .{ .task = .care, .subject = animal } }, 0, "{s} #{d} needs care. Send a ranger to check the animal.", .{ species.name, serial });
+        if (ranger.recommendCare(s, animal, d)) {
+            if (vet == null and !s.isReserve()) {
+                suggest(s, l, .illness, "ranger_station", 3, "An animal needs treatment.");
+            } else if (sick and !s.isReserve()) {
+                if (!staffed) {
+                    l.add(.illness, serial, 3, target, .{ .panel = .staff }, 0, "{s} #{d} is sick. Hire a ranger to treat it.", .{ species.name, serial });
+                } else {
+                    l.add(.illness, serial, 3, target, .{ .panel = .staff }, 0, "{s} #{d} is sick. Check the ranger shift and the route through the enclosure gate.", .{ species.name, serial });
+                }
+            } else l.add(.illness, serial, 3, target, .{ .dispatch = .{ .task = .care, .subject = animal } }, 0, "{s} #{d} needs care. Send a ranger to check the animal.", .{ species.name, serial });
         }
         if (d.hunger > 0.8 or d.thirst > 0.8) {
             const thirsty = d.thirst >= d.hunger;

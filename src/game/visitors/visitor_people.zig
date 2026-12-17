@@ -151,7 +151,7 @@ pub fn arrivals(s: *Simulation) !void {
 pub fn cell(s: *Simulation, p: *const Party) i32 {
     const m = &park.world.get().map;
     const row = p.members[0].row(&s.visitors);
-    const c = m.cellOf(row[g.SX], row[g.SZ]);
+    const c = g.pathCell(row, m);
     return if (m.inBounds(c.x, c.z)) @intCast(m.index(c.x, c.z)) else -1;
 }
 

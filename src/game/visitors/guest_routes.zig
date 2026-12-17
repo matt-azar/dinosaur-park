@@ -47,7 +47,7 @@ const Window = struct {
 fn plan(batch: *GuestBatch, id: usize, row: []f64, cells: *Cells) bool {
     const world = park.world.get();
     const m = &world.map;
-    const c = m.cellOf(row[g.SX], row[g.SZ]);
+    const c = g.pathCell(row, m);
     if (!m.isVisitorCell(c.x, c.z)) return false;
     var w = Window{
         .n = @intCast(m.n),

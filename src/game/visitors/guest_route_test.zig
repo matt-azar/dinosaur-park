@@ -200,3 +200,102 @@ test "a restart partway through a walk preserves future choices without saving s
     try copy.writeState(&resumed.writer);
     try t.expectEqualSlices(u8, straight.written(), resumed.written());
 }
+
+test "a family and a queue step aside for a stopped truck and resume after a checkpoint" {
+    defer park.world.shutdown();
+    var b = try setup(4);
+    defer b.deinit();
+    const m = &park.world.get().map;
+    for (1..6) |x| _ = m.setCell(@intCast(2 * n + x), map.PATH, 0, 0, 0, false);
+    const k = &b.kernel;
+    k.setF(0, g.STATE, g.S_WALK);
+    k.setF(0, g.ROUTE_VER, b.version);
+    var route = park.storage.host.PackedVector3Array.fromSlice(&.{.{ .x = 7, .z = 5 }});
+    defer route.deinit();
+    k.setRoute(0, &route);
+    k.setF(1, g.LEADER, 0);
+    k.setF(1, g.SLOTX, -0.55);
+    k.setF(2, g.STATE, g.S_QUEUE);
+    k.setF(2, g.WAIT, 20);
+    k.setFlag(2, g.FIRM, 1);
+    k.setF(3, g.STATE, g.S_DOWN);
+    k.setFlag(3, g.DOWN, 1);
+    b.traffic = .fromSlice(&.{ 0, 5, 0, 0, 1.1 });
+    for (0..9) |_| {
+        k.traffic.makeWay(0, 5, 1, 0, 1.1, 2.45, 0);
+        b.step(dt);
+        for (0..3) |i| {
+            const r = k.d[g.ROW * i ..][0..g.ROW];
+            try t.expect(@abs(r[g.SZ] - r[g.PZ]) <= dt * g.RUN_SPEED);
+            try t.expectEqual(2, g.pathCell(r, m).z);
+        }
+    }
+    try t.expect(k.getF(0, g.SZ) > 6 and k.getF(1, g.SZ) < 4 and k.getF(2, g.SZ) > 6);
+    try t.expectEqual(5, k.getF(3, g.SZ));
+    try t.expectEqual(1, k.routes[0].left());
+    try t.expectApproxEqAbs(20 - dt * 9, k.getF(2, g.WAIT), 1e-10);
+
+    var state = std.Io.Writer.Allocating.init(t.allocator);
+    defer state.deinit();
+    try b.writeState(&state.writer);
+    var copy = try GuestBatch.restore(state.written());
+    defer copy.deinit();
+    try t.expectEqualSlices(f64, b.traffic.items(), copy.traffic.items());
+    // Advance the bumper and tail through the family, then park. A
+    // stopped vehicle without a fresh request must not hold the path.
+    for ([_]*GuestBatch{ &b, &copy }) |run| {
+        for (0..30) |i| {
+            const x = @as(f64, @floatFromInt(i)) * 0.2;
+            run.kernel.traffic.makeWay(x, 5, 1, 0, 1.1, 2.45, 3);
+            run.step(dt);
+            if (i > 3) {
+                for (0..3) |id| try t.expect(@abs(run.kernel.getF(@intCast(id), g.SZ) - 5) > 1.5);
+            }
+        }
+        for (0..70) |_| run.step(dt);
+        try t.expectEqual(0, run.kernel.routes[0].left());
+        try t.expectEqual(7, run.kernel.getF(0, g.SX));
+        try t.expectEqual(5, run.kernel.getF(0, g.SZ));
+        try t.expectEqual(0, run.kernel.getF(1, g.LEADER));
+        for (0..3) |id| try t.expectEqual(0, run.kernel.flagOf(@intCast(id), g.ASIDE));
+    }
+    var direct = std.Io.Writer.Allocating.init(t.allocator);
+    defer direct.deinit();
+    var resumed = std.Io.Writer.Allocating.init(t.allocator);
+    defer resumed.deinit();
+    try b.writeState(&direct.writer);
+    try copy.writeState(&resumed.writer);
+    try t.expectEqualSlices(u8, direct.written(), resumed.written());
+}
+
+test "guests on a shared path respect fences, bollards, wet shoulders and edits while yielding" {
+    defer park.world.shutdown();
+    var b = try setup(1);
+    defer b.deinit();
+    const m = &park.world.get().map;
+    const k = &b.kernel;
+    _ = m.setCell(2 * n + 1, map.PATH, 0, 0, 0, false);
+    try t.expect(m.setEdge(0, 3 * n + 1, map.FENCE_BASIC));
+    for ([_]u8{ map.WATER, map.BUILT, map.PATH | map.BOLLARD, map.ROAD, map.TRACK, map.PATH | map.ROAD }) |blocked| {
+        _ = m.setCell(n + 1, blocked, 0, 0, 0, false);
+        k.place(0, &.{ .x = 3, .y = 1, .z = 5 });
+        for (0..20) |_| {
+            k.traffic.makeWay(6.3, 5, -1, 0, 1.1, 2.45, 0);
+            b.step(dt);
+            try t.expectEqual(2, m.cellOf(k.getF(0, g.SX), k.getF(0, g.SZ)).z);
+        }
+        try t.expect(k.getF(0, g.SZ) > 5.5);
+    }
+    _ = m.setCell(n + 1, map.PATH, 0, 0, 0, false);
+    for (0..24) |_| {
+        k.traffic.makeWay(6.3, 5, -1, 0, 1.1, 2.45, 0);
+        b.step(dt);
+    }
+    try t.expect(k.getF(0, g.SZ) < 3.5);
+    try t.expectEqual(2, g.pathCell(k.d[0..g.ROW], m).z);
+    try t.expect(m.setEdge(0, 2 * n + 1, map.FENCE_BASIC));
+    try t.expectEqual(1, g.pathCell(k.d[0..g.ROW], m).z);
+    for (0..15) |_| b.step(dt);
+    try t.expect(k.getF(0, g.SZ) < 3.5);
+    try t.expectEqual(0, k.flagOf(0, g.ASIDE));
+}

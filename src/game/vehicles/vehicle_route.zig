@@ -161,7 +161,103 @@ fn clearOfGaps(m: *const Map, p: Point, radius: f64, gaps: []const u32) bool {
     return true;
 }
 
+// An enclosure's only gate can be on the far side, with the direct
+// approach leading into a dead end. After a long search, count cardinal
+// steps back through gates to guide the remaining headings. Prefer a
+// cell of clearance beside buildings so a narrow alley does not dominate
+// the estimate. This is a hint only. The body sweep still decides every
+// step and can use a narrow passage or an unvisited cell.
+const Guide = struct {
+    storage: []u32 = &.{},
+    const unknown = std.math.maxInt(u32);
+    const limit = 65536;
+    // Favor progress even if the next cell costs a diagonal off-road
+    // step (21) and the other option is a cheap, dead-end road.
+    const weight = 28;
+
+    fn build(a: Allocator, m: *const Map, from: i32, to: i32) !Guide {
+        const n: usize = @intCast(m.n);
+        const count = n * n;
+        const storage = try a.alloc(u32, count + @min(limit, count));
+        const dist = storage[0..count];
+        @memset(dist, unknown);
+        const queue = storage[count..];
+        var head: usize = 0;
+        var tail: usize = 1;
+        queue[0] = @intCast(to);
+        dist[@intCast(to)] = 0;
+        search: while (head < tail) : (head += 1) {
+            const at: usize = queue[head];
+            const steps = park.route.vehicleSteps(m, at % n, at / n);
+            for (0..4) |k| {
+                if (steps & (@as(u8, 1) << @intCast(k)) == 0) continue;
+                const j: usize = @intCast(@as(i64, @intCast(at)) + park.route.STEP_X[k] + m.n * park.route.STEP_Z[k]);
+                if (dist[j] != unknown) continue;
+                const c = cell(m, @intCast(j));
+                if (j != from and (m.isBuilt(c.x - 1, c.z) or m.isBuilt(c.x + 1, c.z) or m.isBuilt(c.x, c.z - 1) or m.isBuilt(c.x, c.z + 1))) continue;
+                dist[j] = dist[at] + 1;
+                if (j == from) return .{ .storage = storage };
+                if (tail == queue.len) break :search;
+                queue[tail] = @intCast(j);
+                tail += 1;
+            }
+        }
+        a.free(storage);
+        return .{};
+    }
+
+    fn priority(self: Guide, id: i32, next: Cell, goal: Cell) u32 {
+        if (self.storage.len == 0) return estimate(next, goal);
+        const steps = self.storage[@intCast(id)];
+        return if (steps == unknown) limit * weight + estimate(next, goal) else steps * weight;
+    }
+};
+
 fn solve(a: Allocator, m: *const Map, e: *const entities.Entity, to: i32, home: bool, path: *walk.Path, budget: usize, gaps: []const u32) !bool {
+    return solveAround(a, m, e, to, home, path, budget, gaps, null, null);
+}
+
+/// When a narrow stretch has no shoulder, one driver can take another
+/// street. Try once per standstill. A stagger allows the first driver to clear.
+pub fn detour(s: *Simulation, actor: *Actor) bool {
+    const duty = &actor.duty;
+    switch (duty.post.role) {
+        .maintenance, .ranger, .medic, .security => {},
+        else => return false,
+    }
+    const reg = &s.population.?.registry;
+    const e = reg.read(duty.person) orelse return false;
+    const m = &park.world.get().map;
+    const yaw = duty.motor.travelHeading(m, e, actor.path.cells.items);
+    const ux = @sin(yaw);
+    const uz = @cos(yaw);
+    var nearest: f64 = 9;
+    var obstruction: ?*const entities.Entity = null;
+    for (0..reg.slots(.vehicle)) |i| {
+        if (i == duty.person.index) continue;
+        const other = reg.read(reg.handle(.vehicle, i) orelse continue) orelse continue;
+        if (!other.visible or other.role == .helicopter or @abs(e.y - other.y) > 2.5 or
+            other.vx * other.vx + other.vz * other.vz > 0.25) continue;
+        const dx = other.x - e.x;
+        const dz = other.z - e.z;
+        const ahead = ux * dx + uz * dz;
+        if (ahead <= 0 or ahead >= nearest or
+            @abs(uz * dx - ux * dz) > motion.halfWidth(e.role) + motion.halfWidth(other.role) + 0.25) continue;
+        nearest = ahead;
+        obstruction = other;
+    }
+    const obstacle = obstruction orelse return false;
+    const home = duty.phase == .returning;
+    const goal = if (home) duty.base else duty.job.cell;
+    const pen = if (duty.job.task == .care) @import("../staff/dispatch_ranger.zig").exhibit(goal) else null;
+    if (!(solveAround(s.allocator, m, e, goal, home, &actor.path, max_expansions, s.ops.fences.gaps.items, obstacle, pen) catch return false)) return false;
+    duty.motor = .{};
+    duty.blocked_since = 0;
+    s.ops.stats.reroutes += 1;
+    return true;
+}
+
+fn solveAround(a: Allocator, m: *const Map, e: *const entities.Entity, to: i32, home: bool, path: *walk.Path, budget: usize, gaps: []const u32, obstacle: ?*const entities.Entity, pen: ?i32) !bool {
     const from = walk.cell(m, e);
     if (from < 0 or to < 0 or to >= m.n * m.n or !m.hasCells()) return false;
     const goal = cell(m, to);
@@ -180,19 +276,35 @@ fn solve(a: Allocator, m: *const Map, e: *const entities.Entity, to: i32, home: 
     try frontier.push(a, .{ .id = origin, .cost = 0, .estimate = 0 });
     try seen.put(a, origin, .{ .parent = origin, .cost = 0 });
     var expanded: usize = 0;
+    var guide = Guide{};
+    defer a.free(guide.storage);
     while (frontier.pop()) |here| {
         const entry = seen.getPtr(here.id).?;
         if (entry.closed or entry.cost != here.cost) continue;
         if (expanded >= budget) return false;
         expanded += 1;
         entry.closed = true;
+        if (expanded == max_expansions / 4 and expanded < budget) {
+            guide = try Guide.build(a, m, from, to);
+            if (guide.storage.len != 0) {
+                // Reorder in place. A push can only sift toward an earlier
+                // slot and the queue already has room for all these entries.
+                const pending = frontier.items;
+                frontier.clearRetainingCapacity();
+                for (pending) |item| {
+                    const pos = tile(item.id);
+                    try frontier.push(a, .{ .id = item.id, .cost = item.cost, .estimate = item.cost + guide.priority(pos, cell(m, pos), goal) });
+                }
+            }
+        }
         const id = tile(here.id);
         const c = cell(m, id);
         const prev: u8 = @truncate(here.id & 15);
         const p = if (here.id == origin) Point{ .x = e.x, .y = e.y, .z = e.z } else walk.center(m, id);
         const dx = target.x - p.x;
         const dz = target.z - p.z;
-        if (if (home) id == to else dx * dx + dz * dz <= reach * reach and atJob(m, c, goal) and clearOfGaps(m, p, shape.reach() + 0.25, gaps)) {
+        const at_site = if (pen) |region| m.regionAt(c.x, c.z) == region else dx * dx + dz * dz <= reach * reach and atJob(m, c, goal);
+        if (if (home) id == to else at_site and clearOfGaps(m, p, shape.reach() + 0.25, gaps)) {
             try rebuild(a, &seen, origin, here.id, path);
             return true;
         }
@@ -219,9 +331,15 @@ fn solve(a: Allocator, m: *const Map, e: *const entities.Entity, to: i32, home: 
                 if (prior.closed or prior.cost <= cost) continue;
             }
             const q = walk.center(m, dest);
+            if (obstacle) |other| {
+                const gap = 0.5 * (motion.bodyLength(e.role) + motion.bodyLength(other.role)) + 0.5;
+                const ox = q.x - other.x;
+                const oz = q.z - other.z;
+                if (ox * ox + oz * oz < gap * gap) continue;
+            }
             if (!clear(m, &near, p, q, prev, dir, shape)) continue;
             try seen.put(a, arrival, .{ .parent = here.id, .cost = cost });
-            try frontier.push(a, .{ .id = arrival, .cost = cost, .estimate = cost + estimate(next, goal) });
+            try frontier.push(a, .{ .id = arrival, .cost = cost, .estimate = cost + guide.priority(dest, next, goal) });
         }
     }
     return false;
@@ -229,16 +347,16 @@ fn solve(a: Allocator, m: *const Map, e: *const entities.Entity, to: i32, home: 
 
 pub fn plan(s: *Simulation, a: *Actor, to: i32) !bool {
     const e = s.population.?.registry.get(a.duty.person) orelse return false;
-    return planFrom(s, a, e, to);
+    return planFrom(s, a, e, to, null);
 }
 
 // A vehicle backing out must have a viable route from the end of its
 // maneuver before the dispatcher reserves a case.
-pub fn planFrom(s: *Simulation, a: *Actor, e: *const entities.Entity, to: i32) !bool {
+pub fn planFrom(s: *Simulation, a: *Actor, e: *const entities.Entity, to: i32, pen: ?i32) !bool {
     const d = &a.duty;
     if (d.post.role != .ranger and d.post.role != .maintenance and d.post.role != .medic and d.post.role != .security) return false;
     try s.ops.fences.refresh(s);
-    return solve(s.allocator, &park.world.get().map, e, to, to == d.base, &a.path, max_expansions, s.ops.fences.gaps.items);
+    return solveAround(s.allocator, &park.world.get().map, e, to, to == d.base, &a.path, max_expansions, s.ops.fences.gaps.items, null, pen);
 }
 
 const t = std.testing;
@@ -298,14 +416,14 @@ test "repair, inspection and care crews drive both ways in the operations exampl
 }
 
 const side = 20;
-fn fixture() !*Map {
+fn emptyMap(comptime n: usize) !*Map {
     const m = &park.world.get().map;
-    const blank: [side * side]u8 = @splat(0);
-    const deck: [side * side]f32 = @splat(0);
-    var h = park.storage.host.PackedFloat32Array.fromSlice(&@as([(side + 1) * (side + 1)]f32, @splat(1)));
+    const blank: [n * n]u8 = @splat(0);
+    const deck: [n * n]f32 = @splat(0);
+    var h = park.storage.host.PackedFloat32Array.fromSlice(&@as([(n + 1) * (n + 1)]f32, @splat(1)));
     defer h.deinit();
-    try t.expect(m.setHeights(&h, side, 2));
-    try t.expect(m.setCells(side, &blank, &blank, &blank, &blank, &blank, &blank, &blank, &blank, &blank, &deck));
+    try t.expect(m.setHeights(&h, n, 2));
+    try t.expect(m.setCells(n, &blank, &blank, &blank, &blank, &blank, &blank, &blank, &blank, &blank, &deck));
     return m;
 }
 
@@ -314,9 +432,35 @@ fn driver(m: *const Map, from: i32) entities.Entity {
     return .{ .role = .ranger, .x = p.x, .y = p.y, .z = p.z, .half_width = motion.halfWidth(.ranger) };
 }
 
+test "a distant gate guides the jeep around a long fence in both directions" {
+    defer park.world.shutdown();
+    const n = 80;
+    const m = try emptyMap(n);
+    const x = n / 2;
+    const z = n - 8;
+    for (0..n) |row| _ = m.setEdge(1, @intCast(row * (n + 1) + x), park.map.FENCE_BASIC);
+    m.setGates(&.{x | (z << 12) | (1 << 24)});
+    const base = 8 * n + x - 5;
+    const patient = 8 * n + x + 5;
+    var path = walk.Path{};
+    defer path.deinit(t.allocator);
+    const e = driver(m, base);
+    try t.expect(try solve(t.allocator, m, &e, patient, false, &path, max_expansions, &.{}));
+    const gate = std.mem.findScalar(i32, path.cells.items, z * n + x) orelse return error.MissingGate;
+    try t.expect(gate > 0);
+    try t.expectEqual(z * n + x - 1, path.cells.items[gate - 1]);
+    const end = path.cells.items[path.cells.items.len - 1];
+    try t.expect(atJob(m, cell(m, end), cell(m, patient)));
+    const returning = driver(m, end);
+    try t.expect(try solve(t.allocator, m, &returning, base, true, &path, max_expansions, &.{}));
+    try t.expectEqual(base, path.cells.items[path.cells.items.len - 1]);
+    m.setGates(&.{});
+    try t.expect(!try solve(t.allocator, m, &e, patient, false, &path, max_expansions, &.{}));
+}
+
 test "a nearby job behind a fence needs a real gate and a straight crossing" {
     defer park.world.shutdown();
-    const m = try fixture();
+    const m = try emptyMap(side);
     for (0..side) |z| _ = m.setEdge(1, @intCast(z * (side + 1) + 10), park.map.FENCE_BASIC);
     const from = 4 * side + 8;
     const goal = 4 * side + 11;
@@ -348,7 +492,7 @@ test "a nearby job behind a fence needs a real gate and a straight crossing" {
 
 test "an exhausted budget, a stale target and an impassable building leave the old leg alone" {
     defer park.world.shutdown();
-    const m = try fixture();
+    const m = try emptyMap(side);
     const e = driver(m, 4 * side + 8);
     var path = walk.Path{};
     defer path.deinit(t.allocator);
@@ -373,7 +517,7 @@ fn allocate(a: Allocator, m: *const Map) !void {
 
 test "planning and path publication release all storage on allocation failure" {
     defer park.world.shutdown();
-    try t.checkAllAllocationFailures(t.allocator, allocate, .{try fixture()});
+    try t.checkAllAllocationFailures(t.allocator, allocate, .{try emptyMap(side)});
 }
 
 /// The owner can leave the road or the safari track. Only this short

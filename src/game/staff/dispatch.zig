@@ -77,13 +77,18 @@ fn target(s: *Simulation, o: *const Order) ?i32 {
 }
 
 fn path(s: *Simulation, a: *Actor, to: i32) !bool {
-    if (try garage.launch(s, a, to)) |ready| return ready;
+    return route(s, a, to, a.duty.job.task == .care);
+}
+
+fn route(s: *Simulation, a: *Actor, to: i32, treatment: bool) !bool {
+    const pen = if (treatment) ranger.exhibit(to) else null;
+    if (try garage.launch(s, a, to, pen)) |ready| return ready;
     const d = &a.duty;
     const e = s.population.?.registry.get(d.person).?;
     const m = &park.world.get().map;
     const from = walk.cell(m, e);
     if (from < 0 or to < 0 or to >= m.n * m.n) return false;
-    if (!try @import("../vehicles/vehicle_route.zig").plan(s, a, to)) {
+    if (!try @import("../vehicles/vehicle_route.zig").planFrom(s, a, e, to, pen)) {
         // The buggy can also follow a narrow staff path or footbridge.
         if (d.post.role != .medic and d.post.role != .security) return false;
         const graph = &s.visits.graph;
@@ -140,7 +145,7 @@ fn send(s: *Simulation, o: *Order) !void {
     }
     const a = nearest orelse return;
     const d = &a.duty;
-    if (!try path(s, a, tile)) {
+    if (!try route(s, a, tile, o.work.task == .care)) {
         if (role == .medic) {
             assign(s, o, a, tile);
             stabilize(s, a, o, true);
@@ -259,7 +264,10 @@ fn concludeAs(s: *Simulation, id: u32, success: bool, guard: ?records.Handle) !v
             }
             try medical.release(s, o, success);
         }
-        s.events.emit(.{ .kind = if (success) .work_done else .expired, .tick = s.time.tick, .subject = guard orelse o.worker, .value = o.id, .detail = @tagName(o.work.task) });
+        // A flight or pickup can cancel a visit. The ranger checks again
+        // after landing. A missed deadline with a patient still matters.
+        const lost_patient = !success and o.work.task == .care and !ranger.ready(s, o.work.subject.?);
+        s.events.emit(.{ .kind = if (success) .work_done else .expired, .tick = s.time.tick, .subject = guard orelse o.worker, .value = o.id, .detail = @tagName(o.work.task), .history_only = lost_patient });
         const h = o.worker;
         _ = s.ops.orders.orderedRemove(i);
         if (h) |worker| {
@@ -422,7 +430,8 @@ fn arrive(s: *Simulation, a: *Actor) !void {
             const animal = @import("../dinosaurs/animal_control.zig").stockAt(s, o.work.lot) orelse return conclude(s, o.id, false);
             break :blk separation(e.x, e.z, animal.x, animal.z);
         } else separation(e.x, e.z, live.x, live.z);
-        if (distance > (if (o.work.task == .collect) @as(f64, 7) else 9.01)) {
+        const pen = if (o.work.task == .care) ranger.exhibit(tile) else null;
+        if (if (pen != null) ranger.exhibit(at) != pen else distance > (if (o.work.task == .collect) @as(f64, 7) else 9.01)) {
             if (!try path(s, a, tile)) return retry(s, a);
             d.job.cell = tile;
             return;

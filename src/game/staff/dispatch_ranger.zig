@@ -29,6 +29,65 @@ pub fn reachable(from: i32, to: i32) bool {
     return zone >= 0 and zone == park.route.zoneOf(m, to);
 }
 
+fn careSite(s: *const Simulation, h: Handle) i32 {
+    const p = &s.population.?;
+    const d = p.herd.kernel.dinoRow(h.index);
+    const m = &park.world.get().map;
+    const c = m.cellOf(d.x, d.z);
+    const plan = &p.herd.plans[h.index];
+    return if (d.has(park.spatial.CARRIED) or plan.wild.airborne or plan.wild.foray >= 0)
+        plan.home
+    else if (m.isWater(c.x, c.z))
+        (if (plan.wild.water.bank >= 0) plan.wild.water.bank else plan.home)
+    else if (m.inBounds(c.x, c.z))
+        @intCast(m.index(c.x, c.z))
+    else
+        -1;
+}
+
+/// A crew can finish treatment on foot inside the patient's enclosure.
+/// Public land still requires the jeep to approach the patient directly.
+pub fn exhibit(tile: i32) ?i32 {
+    const m = &park.world.get().map;
+    if (tile < 0 or tile >= m.n * m.n) return null;
+    const r = m.regionOf(@mod(tile, m.n), @divTrunc(tile, m.n));
+    return if (m.isExhibit(r)) r else null;
+}
+
+/// A busy crew can take the next patient. Wait for a swimmer's return to
+/// its bank or a flyer's landing, but never infer access to an ungated pen
+/// from a different exhibit or from the mere presence of a station.
+pub fn careCovered(s: *const Simulation, h: Handle) bool {
+    const p = if (s.population) |*pop| pop else return false;
+    if (h.kind != .dinosaur or !p.registry.contains(h)) return false;
+    const d = p.herd.kernel.dinoRow(h.index);
+    if (d.has(park.spatial.DEAD | park.spatial.GONE)) return false;
+    for (s.ops.orders.items) |*o| {
+        if (o.work.task == .care and o.worker != null and o.work.subject != null and o.work.subject.?.eql(h)) return true;
+    }
+    const tile = careSite(s, h);
+    for (s.ops.actors.items) |*a| {
+        const duty = &a.duty;
+        if (duty.post.role != .ranger or duty.base < 0 or @import("../vehicles/vehicle_manual.zig").active(s, duty.person)) continue;
+        if (reachable(duty.base, tile)) return true;
+    }
+    return false;
+}
+
+pub fn needsAttention(s: *const Simulation, h: Handle) bool {
+    const p = if (s.population) |*pop| pop else return false;
+    if (h.kind != .dinosaur or !p.registry.contains(h)) return false;
+    const d = p.herd.kernel.dinoRow(h.index);
+    return !d.has(park.spatial.DEAD | park.spatial.GONE) and
+        @as(u32, @intFromFloat(d.dflags)) & park.animals.DF.DF_SICK != 0 and !careCovered(s, h);
+}
+
+/// Injuries without illness can still benefit from a manual care order.
+pub fn recommendCare(s: *const Simulation, h: Handle, d: *const park.animals.Dino) bool {
+    if (@as(u32, @intFromFloat(d.dflags)) & park.animals.DF.DF_SICK != 0) return !careCovered(s, h);
+    return d.health < 0.6 and !reserved(s, h);
+}
+
 pub fn reserved(s: *const Simulation, h: Handle) bool {
     for (s.ops.orders.items) |o| {
         if (o.work.subject) |subject| if (subject.eql(h)) return true;
@@ -70,7 +129,7 @@ pub fn next(s: *Simulation, a: *Actor) !?u32 {
         const d = b.kernel.dinoRow(i);
         const cell = m.cellOf(d.x, d.z);
         if (!m.inBounds(cell.x, cell.z)) continue;
-        const tile: i32 = @intCast(m.index(cell.x, cell.z));
+        const tile: i32 = if (rank == .sick) careSite(s, h) else @intCast(m.index(cell.x, cell.z));
         if (!air and !reachable(from, tile)) continue;
         const dx = d.x - e.x;
         const dz = d.z - e.z;
@@ -112,7 +171,7 @@ pub fn targetCell(s: *Simulation, work: records.Assignment) ?i32 {
     if (work.task == .settle and s.population.?.herd.kernel.dinoRow(h.index).state == park.animals.DS.DS_SLEEP) return null;
     if (work.task == .spay and !wildlife.canSpay(s, h)) return null;
     if (work.task == .rescue and !wildlife.escaped(s, h)) return null;
-    const at = walk.cell(&park.world.get().map, s.population.?.registry.get(h).?);
+    const at = if (work.task == .care) careSite(s, h) else walk.cell(&park.world.get().map, s.population.?.registry.get(h).?);
     return if (at >= 0) at else null;
 }
 
