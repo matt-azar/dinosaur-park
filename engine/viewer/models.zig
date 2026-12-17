@@ -388,7 +388,7 @@ pub const Library = struct {
         }
     }
 
-    pub fn begin(self: *Library, cam: gpu.Camera, focus: Vec, distance: f32, seconds: f64) !void {
+    pub fn begin(self: *Library, cam: gpu.Camera, focus: Vec, distance: f32, seconds: f64, tracking: bool) !void {
         const quality = cam.details[1];
         const direction = cam.sunlight[0..3].*;
         self.batch.light = @import("sun.zig").Light.directed(cam.eye, focus, distance, direction, cam.graphics[0]);
@@ -425,7 +425,7 @@ pub const Library = struct {
                 try group.offscreen.append(self.a, instance);
                 continue;
             }
-            if (obj.foliage) |fo| instance.look[3] = fo.fade(cam.eye, focus, distance);
+            if (obj.foliage) |fo| instance.look[3] = fo.fadeTo(cam.eye, focus, distance, tracking);
             try self.batch.place(group, instance, obj.sphere, false);
         }
         self.actor_start = self.batch.triangles;
@@ -869,7 +869,7 @@ pub const Exhibit = struct {
         cam.graphics[0] = @floatFromInt(shadow);
         cam.sunlight = .{ -0.48, 0.64, 0.60, 1 };
         // The stage only needs shadows within a few meters of the animal.
-        try lib.begin(cam, focus, 5, seconds);
+        try lib.begin(cam, focus, 5, seconds, false);
         const rig = asset.rig orelse return null;
         var palette: [data.max_bones]Mat = undefined;
         const skin = palette[0..rig.bones.len];

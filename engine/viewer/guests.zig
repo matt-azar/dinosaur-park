@@ -40,6 +40,8 @@ pub fn click(ui: *hud.Ui, s: *const Sim, inspector: *visits.Inspector, a: Action
             for (s.visits.parties.items) |*p| {
                 if (p.id != target.party) continue;
                 if (p.idAt(target.person) == null) return;
+                if (ui.guests.page == .list) inspector.in_place = false;
+                inspector.following = false;
                 inspector.party_id = p.id;
                 inspector.handle = target.person;
                 ui.guests.page = .guest;

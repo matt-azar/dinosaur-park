@@ -34,6 +34,7 @@ pub fn title(r: Role) Text {
     };
 }
 pub fn draw(c: hud.Canvas, r: staff.Report, world: ?*Simulation) !void {
+    if (c.window == null and world != null and r.on_map) return @import("roster_people.zig").onMap(c, world.?, r);
     if (c.window == null and world != null and r.page == .staff) return payrollWindow(c.besideDock(), world.?, r);
     const x: f32 = if (c.ui.settings.labels) 168 else 66;
     const w: f32 = 576;

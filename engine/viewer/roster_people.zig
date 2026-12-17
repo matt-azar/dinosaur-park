@@ -95,6 +95,44 @@ fn commutePhase(s: *const Sim, h: rec.Handle) ?Text {
     return null;
 }
 
+// Direct selections use the compact card in Hud._fill_info. The shift
+// roster and dispatch tables stay in the Staff window.
+pub fn onMap(c: @import("hud.zig").Canvas, s: *const Sim, r: staff.Report) !void {
+    const h = r.selected orelse return;
+    const a = s.ops.find(h) orelse return;
+    const d = &a.duty;
+    const subject = r.commuter orelse h;
+    const vehicle = subject.kind == .vehicle;
+    const take = vehicle and manual.canTake(s, subject);
+    const boost = @import("../staff_effort.zig").remaining(s, subject);
+    var buf: [224]u8 = undefined;
+    const overlay = @import("overlay.zig");
+    const layout = overlay.bounds(c, false);
+    const height: f32 = 121 + @as(f32, if (boost > 0) 23 else 0) + @as(f32, if (take) 35 else 0);
+    const right = if (c.ui.settings.minimap and layout.top < height + 108) layout.left else c.width;
+    const x = right - 346;
+    const dev = @import("development.zig");
+    const name = if (r.commuter != null) relief(a) else role(d.post.role);
+    try @import("guests.zig").frame(c, x, 64, 336, height, name);
+    const source = if (r.commuter != null)
+        try print(&buf, "{s}, off duty. {s}", .{ role(d.post.role), if (d.post.home == 0) "Lives on the mainland" else site(s, d.post.home) })
+    else if (d.post.lot != 0) try print(&buf, "From the {s}", .{site(s, d.post.lot)}) else "Park staff";
+    try dev.line(c, x + 8, 114, 320, source, 10, ro.dim);
+    const phase = if (r.commuter != null) (commutePhase(s, subject) orelse if (a.outing.until > s.time.tick) "Inside" else "Walking") else activity(s, a);
+    try dev.line(c, x + 8, 138, 320, phase, 11, if (d.blocked_since != 0) ro.bad else ro.ink);
+    const progress = if (r.commuter != null)
+        try print(&buf, "Assigned to the {s}", .{site(s, d.post.lot)})
+    else if (vehicle and (d.post.role == .bus or d.post.role == .tour))
+        try print(&buf, "{d} / {d} aboard    •    {d} trips", .{ d.seats, @as(u8, if (d.post.role == .bus) 22 else 6), d.trips })
+    else if (d.job.order != 0)
+        try print(&buf, "{s}    •    Order #{d}", .{ task(d.job.task), d.job.order })
+    else
+        try print(&buf, "Tasks finished   {d}", .{d.finished});
+    try dev.line(c, x + 8, 161, 320, progress, 10, ro.ink);
+    if (boost > 0) try dev.line(c, x + 8, 184, 320, try print(&buf, "Working 30% faster for {d}:{d:0>2}", .{ boost / 60, boost % 60 }), 10, ro.good);
+    if (take) try c.button(x + 8, 64 + height - 37, 156, 29, if (d.post.role == .helicopter) "Fly it yourself" else "Drive it yourself", .{ .take_vehicle = subject }, true);
+}
+
 fn detail(b: *Body, s: *const Sim, r: staff.Report, a: *const rec.Actor) !void {
     const d = &a.duty;
     const h = r.commuter orelse d.person;

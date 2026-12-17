@@ -23,7 +23,7 @@ fn f(n: anytype) f32 {
 fn match(s: *const Sim, p: *const records.Party, m: *const records.Person, filter: guest.Filter) bool {
     return switch (filter) {
         .all => true,
-        .unhappy => m.rating < 0.4,
+        .unhappy => @import("../visitor_people.zig").opinion(s, p, m).rating < 0.4,
         .tourists => p.tourist or s.visits.feedback.note(m.handle.index).wealthy,
         .staying => p.lodging != 0,
         .leaving => p.exiting(),
@@ -59,8 +59,11 @@ fn item(b: *Body, s: *Sim, p: *const records.Party, m: *const records.Person, od
         var dollars: [28]u8 = undefined;
         try label(c, x + w - 123, y + 12, 65, hud.dollars(&dollars, @as(i64, m.ticket) + m.spent, 65), fg);
     }
-    const n = 5 * m.rating;
-    const col = feedback.color(m.rating);
+    // The party's last assessment can be minutes old. Use the same
+    // read-only snapshot as the visitor card, even while paused.
+    const opinion = @import("../visitor_people.zig").opinion(s, p, m);
+    const n = 5 * opinion.rating;
+    const col = feedback.color(opinion.rating);
     try c.box(x + w - 49, y + 5, 43, 25, 7, if (hot) paper else col);
     try c.centered(x + w - 49, y + 11, 43, try print(&buf, "{d:.1}", .{n}), 11, if (hot) teal else paper);
 }

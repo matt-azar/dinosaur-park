@@ -69,6 +69,7 @@ pub const Inspector = struct {
     party_id: u32 = 0,
     handle: ?Handle = null,
     following: bool = false,
+    in_place: bool = false,
 
     pub fn init(orbit: *Orbit) Inspector {
         const previous = orbit.*;
@@ -102,6 +103,8 @@ pub const Inspector = struct {
     pub fn cycle(self: *Inspector, parties: []const Party, backwards: bool) void {
         const focus = self.sync(parties) orelse return;
         const i = (focus.index + if (backwards) parties.len - 1 else 1) % parties.len;
+        self.in_place = false;
+        self.following = false;
         self.party_id = parties[i].id;
         self.handle = parties[i].leader();
     }
@@ -151,9 +154,11 @@ pub const Inspector = struct {
     }
 
     pub fn track(self: *Inspector, orbit: *Orbit, guest: Guest) void {
+        if (self.in_place) return;
         if (!self.following) {
-            orbit.distance = 10;
-            orbit.pitch = 0.65;
+            orbit.distance = @min(orbit.distance, 32);
+            orbit.pitch = @max(orbit.pitch, 0.82);
+            orbit.frame_subject = true;
             self.following = true;
         }
         orbit.target = geo.add(guest.position, .{ 0, 0.95, 0 });

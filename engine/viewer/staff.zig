@@ -50,6 +50,7 @@ pub const Worker = struct {
 };
 
 pub const Report = struct {
+    on_map: bool = false,
     page: Page = .staff,
     selected: ?entities.Handle = null,
     commuter: ?entities.Handle = null,
@@ -91,6 +92,7 @@ const Focus = struct {
 };
 
 pub const Panel = struct {
+    on_map: bool = false,
     return_to: Orbit,
     page: Page = .staff,
     // Only an explicit inspection should pull the view away from the park.
@@ -130,10 +132,13 @@ pub const Panel = struct {
         errdefer orbit.* = before;
         var panel = init(orbit, w.ops.actors.items);
         try panel.choose(h, w);
+        panel.on_map = true;
+        panel.following = false;
         return panel;
     }
     pub fn click(self: *Panel, ui: *hud.Ui, w: *Simulation, action: Action) !void {
         self.feedback = .ready;
+        self.on_map = false;
         self.commuter = null;
         switch (action) {
             .page => |p| {
@@ -240,6 +245,7 @@ pub const Panel = struct {
         const bill = economy.projected(world);
         const roster = self.focus(world.ops.actors.items, false);
         var result = Report{
+            .on_map = self.on_map,
             .page = self.page,
             .selected = self.selected,
             .role = self.role,
@@ -286,8 +292,9 @@ pub const Panel = struct {
         if (!self.following) return;
         const base = worker.position orelse return;
         if (self.vehicle_camera != worker.vehicle) {
-            orbit.distance = if (worker.vehicle) 22 else 11;
-            orbit.pitch = 0.65;
+            orbit.distance = @min(orbit.distance, if (worker.vehicle) @as(f32, 40) else 32);
+            orbit.pitch = @max(orbit.pitch, 0.82);
+            orbit.frame_subject = true;
             self.vehicle_camera = worker.vehicle;
         }
         orbit.target = geo.add(base, .{ 0, if (worker.vehicle) 1.3 else 0.95, 0 });

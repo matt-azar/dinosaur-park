@@ -411,7 +411,7 @@ pub const Scene = struct {
     pub fn enter(self: *Scene, init: std.process.Init, opts: Options) !void {
         const request = self.lobby.pending.?;
         self.lobby.pending = null;
-        const staged = self.ui.at_title;
+        const staged = self.ui.at_title or opts.mode == .interactive;
         if (staged) try title.loading(self, 0.16, if (request == .fresh) "Surveying land and water" else "Reading park records");
         var identity = Browser{};
         var result: LoadResult = .current;
@@ -450,7 +450,10 @@ pub const Scene = struct {
         // landing. Leave room below it for the construction palette.
         if (starting or (self.world.catalog != null and self.world.progress.mode == .park and self.world.population.?.registry.count(.dinosaur) == 0)) {
             self.editor.landing(m, &self.orbit);
-            self.orbit.target[2] = @floatCast(m.cellSize() * @as(f64, @floatFromInt(@min(16, m.n - 1))));
+            // CameraRig starts sixteen cells inland from the landing.
+            const shore = @import("island.zig").landingCell(@intCast(m.n));
+            const target = m.cellCenter(@mod(shore, m.n), @min(m.n - 1, @divTrunc(shore, m.n) + 16));
+            self.orbit.target = .{ @floatCast(target.x), @floatCast(target.y), @floatCast(target.z) };
             self.orbit.distance = 70;
             self.orbit.pitch = std.math.degreesToRadians(48.0);
             self.editor.aim(m, &self.orbit);
@@ -645,6 +648,7 @@ pub const Scene = struct {
                 if (self.ui.guests.page != .list) self.inspector.?.track(&self.orbit, guest);
             }
         }
+        self.orbit.frame(&park.world.get().map, self.world);
         const aspect = @as(f32, @floatFromInt(self.width)) / @as(f32, @floatFromInt(self.height));
         if (self.freePointer()) self.ui.survival.aiming = false;
         self.walk.aim = camp_ui.ready(&self.ui, self.world);
@@ -697,7 +701,10 @@ pub const Scene = struct {
             const time = &self.world.time;
             models.roomTime(indoors != null, self.room_elapsed);
             self.room_elapsed = 0;
-            try models.begin(camera, self.orbit.target, self.orbit.distance, (@as(f64, @floatFromInt(time.tick)) + time.alpha()) / 15);
+            const following = (self.orbit.follow != null and self.orbit.tracking) or self.ui.range.following or
+                (self.inspector != null and self.inspector.?.following and self.ui.guests.page != .list) or
+                (self.roster != null and self.roster.?.following);
+            try models.begin(camera, self.orbit.target, self.orbit.distance, (@as(f64, @floatFromInt(time.tick)) + time.alpha()) / 15, following);
         }
         if (actors) {
             if (indoors) |frame| try walking.interior(&self.mesh, self.models, self.world, frame) else try residents.addWithModels(&self.mesh, self.world, self.models);
@@ -1034,6 +1041,16 @@ pub const Scene = struct {
         } else if (self.editor.active) {
             self.toggleEditor(self.tools != null);
         } else if (ui.panel != .none) ui.panel = .none else self.orbit.follow = null;
+    }
+
+    // A click in the world or on the map should start from the place
+    // under the pointer, even when a roster was following someone.
+    fn leaveInspection(self: *Scene) void {
+        if (self.roster == null and self.inspector == null) return;
+        const here = self.orbit;
+        self.dismiss();
+        self.orbit = here;
+        self.orbit.follow = null;
     }
 
     fn managementOpen(self: *const Scene) bool {
@@ -1848,6 +1865,7 @@ pub const Scene = struct {
                 self.orbit.follow = i;
                 self.orbit.generation = handle.generation;
                 self.orbit.tracking = true;
+                self.orbit.frame_subject = true;
                 self.orbit.distance = @min(self.orbit.distance, 60);
                 self.orbit.track(w);
             },
@@ -2308,6 +2326,7 @@ pub const Scene = struct {
                         if (self.inspector == null) self.inspector = visits.Inspector.init(&self.orbit);
                         self.ui.guests.page = .guest;
                         self.ui.scroll = 0;
+                        self.inspector.?.in_place = true;
                         self.inspector.?.party_id = party.id;
                         self.inspector.?.handle = member.handle;
                     }
@@ -2392,6 +2411,8 @@ pub const Scene = struct {
             if (button != sdl.SDL_BUTTON_LEFT) return true;
             if (hit.action == .jump) {
                 if (self.world.owner.active() and !self.issueOwner(.map)) return true;
+                self.leaveInspection();
+                ui.range.tracking = null;
                 const r = hit.rect;
                 const target = &self.orbit.target;
                 self.orbit.follow = null;
@@ -2408,7 +2429,13 @@ pub const Scene = struct {
             ui.used = 0;
             return keep_playing;
         }
-        if (ui.at_title or self.world.owner.active() or ui.pressed != null or ui.menu != null or self.finances != null or self.roster != null or self.inspector != null) return true;
+        if (ui.at_title or self.world.owner.active() or ui.pressed != null or ui.menu != null or self.finances != null) return true;
+        if (self.roster != null or self.inspector != null) {
+            if (button != sdl.SDL_BUTTON_LEFT or self.rotating) return true;
+            if (self.roster) |r| if (!r.on_map) return true;
+            if (self.inspector != null and ui.guests.page == .list) return true;
+            self.leaveInspection();
+        }
         const pos = self.terrainPoint() orelse return true;
         if (ui.relocating) |which| {
             if (button != sdl.SDL_BUTTON_RIGHT) return true;
@@ -2459,7 +2486,7 @@ pub const Scene = struct {
                 const editor = self.editor;
                 const tools = self.tools;
                 self.inspect(pos);
-                if (ui.panel == .none and self.orbit.follow == null and self.inspector == null) {
+                if (ui.panel == .none and self.orbit.follow == null and self.inspector == null and self.roster == null) {
                     self.editor = editor;
                     self.tools = tools;
                     self.cursor = pos;
@@ -4031,12 +4058,13 @@ fn run(init: std.process.Init) !void {
             break :blk .{};
         };
     }
-    if (opts.file.len == 0) {
-        scene.ui.at_title = true;
+    scene.ui.at_title = opts.file.len == 0;
+    if (scene.ui.at_title or opts.mode == .interactive) {
         if (window) |w| _ = try scene.fitWindow(w);
         try title.stage(&renderer, &scene.mesh);
         try title.loading(&scene, 0.08, "Preparing the collection");
-    } else scene.lobby.pending = .{ .path = opts.file };
+    }
+    if (!scene.ui.at_title) scene.lobby.pending = .{ .path = opts.file };
     const source = opts.models orelse init.environ_map.get("PARK_MODELS") orelse "none";
     const models = if (std.mem.eql(u8, source, "none")) null else Library.open(init.gpa, init.io, source, &renderer) catch |err| blk: {
         std.log.warn("model pack {s} ({s}), using stand-ins", .{ source, @errorName(err) });

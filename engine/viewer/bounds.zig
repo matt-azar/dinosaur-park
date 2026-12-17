@@ -151,16 +151,24 @@ pub const Foliage = struct {
     }
 
     pub fn fade(self: Foliage, eye: Vec, target: Vec, distance: f32) f32 {
-        if (distance >= 36) return 0;
+        return self.fadeTo(eye, target, distance, false);
+    }
+
+    // A followed animal may be across a whole exhibit. Let just the
+    // obstructing trees yield, even beyond the normal walk camera range.
+    pub fn fadeTo(self: Foliage, eye: Vec, target: Vec, distance: f32, tracking: bool) f32 {
+        const limit: f32 = if (tracking) 76 else 36;
+        if (distance >= limit) return 0;
+        const last: f32 = if (tracking) 0.985 else 0.84;
         const margin = std.math.clamp(0.15 * distance, 0.55, 1.9);
-        const crown = self.intersection(eye, target, 0.64, self.radius + margin, 0.42 * self.height + margin);
-        const trunk = self.intersection(eye, target, 0.36, 0.12 * self.radius + margin, 0.44 * self.height + 0.1);
-        return @max(crown, trunk) * (1 - smooth(24, 36, distance));
+        const crown = self.intersection(eye, target, 0.64, self.radius + margin, 0.42 * self.height + margin, last);
+        const trunk = self.intersection(eye, target, 0.36, 0.12 * self.radius + margin, 0.44 * self.height + 0.1, last);
+        return @max(crown, trunk) * (1 - smooth(limit - 12, limit, distance));
     }
 
     // Transform the ellipsoid into a unit sphere. Only test the segment
     // before the subject, leaving the trees behind it in view.
-    fn intersection(self: Foliage, eye: Vec, target: Vec, h: f32, w: f32, y: f32) f32 {
+    fn intersection(self: Foliage, eye: Vec, target: Vec, h: f32, w: f32, y: f32, last: f32) f32 {
         const center = geo.add(self.base, .{ 0, h * self.height, 0 });
         var origin = geo.sub(eye, center);
         var ray = geo.sub(target, eye);
@@ -168,7 +176,7 @@ pub const Foliage = struct {
             p.* /= k;
             d.* /= k;
         }
-        const t = std.math.clamp(-geo.dot(ray, origin) / @max(1e-6, geo.dot(ray, ray)), 0, 0.84);
+        const t = std.math.clamp(-geo.dot(ray, origin) / @max(1e-6, geo.dot(ray, ray)), 0, last);
         const delta = geo.add(origin, geo.mul(ray, t));
         return 1 - smooth(0.8, 1.15, @sqrt(geo.dot(delta, delta)));
     }

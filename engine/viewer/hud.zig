@@ -969,7 +969,7 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
     if (width < 160 or height < 90) return;
     ui.scale = @min(ui.settings.scale, f(width) / 900, f(height) / 580);
     const c = Canvas{ .mesh = mesh, .width = f(width) / ui.scale, .height = f(height) / ui.scale, .ui = ui };
-    ui.map.layers.following = orbit.follow != null or ui.range.tracking != null or
+    ui.map.layers.following = orbit.follow != null or ui.range.tracking != null or (info.roster != null and info.roster.?.on_map) or
         (info.visitors != null and info.visitors.?.guest != null and ui.guests.page != .list);
     if (ui.at_desk and ui.menu == null and world != null and world.?.owner.mode == .room and !ui.modal(world.?) and world.?.story.talk == null)
         return workstation.draw(c, world.?, info, orbit);

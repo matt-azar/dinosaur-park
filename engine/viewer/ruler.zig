@@ -73,7 +73,11 @@ pub fn selection(c: Canvas, orbit: Orbit, w: *@import("../simulation.zig").Simul
         return selected(c, orbit, .{ x, @floatCast(m.groundY(x, z)), z }, radius);
     }
     if (ui.panel != .none) return;
-    if (info.visitors) |report| {
+    if (info.roster) |r| {
+        if (r.on_map) if (r.worker) |worker| if (!worker.parked) {
+            if (worker.position) |pos| try selected(c, orbit, pos, if (worker.vehicle) 2.6 else 1);
+        };
+    } else if (info.visitors) |report| {
         if (report.guest) |guest| if (guest.visible and ui.guests.page != .list) return selected(c, orbit, guest.position, 1);
     } else if (orbit.follow) |i| {
         const herd = &w.population.?.herd;

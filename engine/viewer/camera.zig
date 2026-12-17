@@ -15,6 +15,7 @@ pub const Orbit = struct {
     generation: u32 = 0,
     // Selection keeps the inspector open. Only Follow moves the camera.
     tracking: bool = false,
+    frame_subject: bool = false,
     vertical_fov: f32 = 48,
 
     pub fn home(sim: anytype, extent: f32) Orbit {
@@ -56,6 +57,7 @@ pub const Orbit = struct {
             self.follow = i;
             self.generation = handle.generation;
             self.tracking = true;
+            self.frame_subject = true;
             self.pitch = 0.45;
             const body = p.herd.kernel.dinoRow(i);
             self.distance = std.math.clamp(@as(f32, @floatCast(body.trunk_front + body.trunk_back)) * 3 + 9, 12, 34);
@@ -97,6 +99,37 @@ pub const Orbit = struct {
     }
     pub fn zoom(self: *Orbit, delta: f32) void {
         self.distance = std.math.clamp(self.distance * @exp(-delta), 3.5, @max(20, self.extent * 2.0));
+    }
+
+    /// When focusing on a new subject, clear the line of sight over roofs.
+    /// Do this once, so a manual turn or zoom is always the player's choice.
+    pub fn frame(self: *Orbit, m: anytype, w: anytype) void {
+        if (!self.frame_subject) return;
+        self.frame_subject = false;
+        const data = if (w.catalog) |*catalog| catalog.data() else return;
+        const x = @sin(self.yaw);
+        const z = @cos(self.yaw);
+        const start = m.cellOf(self.target[0], self.target[2]);
+        var distance: f32 = 0.5;
+        while (distance < @min(30, self.distance * @cos(self.pitch))) : (distance += 0.4) {
+            const px = self.target[0] + x * distance;
+            const pz = self.target[2] + z * distance;
+            const cell = m.cellOf(px, pz);
+            if (!m.inBounds(cell.x, cell.z) or (cell.x == start.x and cell.z == start.z)) continue;
+            var height: f32 = @floatCast(m.groundY(px, pz));
+            if (m.isBuilt(cell.x, cell.z)) {
+                const id = w.buildings.at(data, @intCast(cell.x), @intCast(cell.z)) orelse continue;
+                const b = w.buildings.get(id) orelse continue;
+                const key = b.definition(data).id;
+                const roof = if (b.food_theme != .juniper and @import("../venue_design.zig").themed(key))
+                    b.food_theme.height(key)
+                else
+                    @import("../data/roof_heights.zig").juniper.get(key) orelse 3.6;
+                height += if (b.ready > w.time.tick) 2.5 else roof;
+            }
+            const above = height + 0.25 - self.target[1];
+            if (above > 0) self.pitch = @max(self.pitch, @min(1.42, std.math.atan2(above, distance)));
+        }
     }
 
     pub fn camera(self: Orbit, aspect: f32) Camera {
