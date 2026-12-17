@@ -3,38 +3,21 @@
   "goal": "Compare Living Paleoart against Godot 0.3.1. Improve terrain, water, lighting, shadows, foliage, models and animation.",
   "accept": "Review matched player and strategy views. Measure High and Ultra on dellpc and check lower presets.",
   "rank": 30,
-  "state": "claimed",
+  "state": "done",
   "handoff": "docs/handoffs/graphics-pass.md",
   "suits": "Codex",
   "needs": [
     "gpu"
   ],
-  "owner": "Codex@dellpc",
-  "mode": "manual",
-  "paths": [
-    "src/presentation/",
-    "src/viewer/shaders/",
-    "src/web/gpu.zig",
-    "src/view.zig",
-    "src/model_contacts.zig",
-    "src/tests/view_test.zig",
-    "tools/view.sh",
-    "tools/standalone/art/review.py",
-    "src/core/assets/glb.zig",
-    "src/core/assets/glb_test.zig",
-    "src/core/assets/model_data.zig",
-    "docs/art-direction.md",
-    "docs/engine-changes.md"
-  ],
   "risk": "graphics",
-  "next": "Verify the updated desktop and web packages, compare both grades of the full reserve, and complete the graphics handoff.",
   "checkpoint": {
     "revision": "29deff62a5bbddee84353e6a44322d3ae3879ed5",
-    "checks": "All 12 rigs kept their bend through the live stride and the entire collapse. Nine focused model checks passed after the camera reentry fix. The live cohort recorded 142 planted contacts over 10 cm out of 34,112."
+    "checks": "512 Zig tests and full ENGINE PASS. All 12 rigs, 38 chains, live collapse and settled camera return checked. Linux and browser playthroughs passed. All 17 pairs and 22 stride frames verified. No dropped ticks or frames over 33 ms across 12 routes. The 4x reserve overview measured 59.4 fps on High and 42.3 on Ultra at 932x1005."
   },
   "review": {
     "by": "Codex@dellpc-final-review",
     "summary": "Reviewed the integrated artwork, motion and Godot reference. The risk of replaying a death after camera reentry and the change in livestock bank tilt are both fixed at 29deff62. No blocking regression found. The largest live foot gap on a steep bank was 23.69 cm.",
     "revision": "29deff62a5bbddee84353e6a44322d3ae3879ed5"
-  }
+  },
+  "completed_by": "Codex@dellpc"
 }
