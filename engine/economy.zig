@@ -197,7 +197,7 @@ pub fn inspect(s: *const Simulation, w: *Writer) !void {
     try e.today.inspect(w);
     try w.writeAll("LIFETIME");
     try e.lifetime.inspect(w);
-    for (e.history.rows()) |*row| try row.inspect(w);
+    for (e.history.rows()) |*row| try row.inspect(w, s.visits.books.rating(row.day));
 }
 
 test {

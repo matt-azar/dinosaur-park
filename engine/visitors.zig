@@ -142,6 +142,7 @@ fn tickParty(s: *Simulation, p: *Party, i: usize, code: u16) !bool {
 }
 
 pub fn step(s: *Simulation, events: *Events) !usize {
+    if (!s.isReserve()) s.visits.books.sample(s.visits.rating());
     try s.visits.exhibits.update(s);
     try people.litter(s, events.needs.items());
     const v = &s.visits;

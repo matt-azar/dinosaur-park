@@ -95,6 +95,8 @@ pub const State = struct {
     // 0 means no reviews yet. Each slot names the same day as its
     // corresponding row in the existing 60-day treasury history.
     ratings: [history_days]u16 = @splat(0),
+    rated_ticks: u64 = 0,
+    rating_sum: f64 = 0,
     items: std.ArrayList(Item) = .empty,
 
     pub fn deinit(self: *State, a: Allocator) void {
@@ -104,6 +106,19 @@ pub const State = struct {
     pub fn rating(self: *const State, day: u64) ?f64 {
         const n = self.ratings[day % history_days];
         return if (n == 0) null else @as(f64, @floatFromInt(n - 1)) / 10_000;
+    }
+
+    // Game.sim_tick samples the public rating before guests leave. All
+    // ticks have the same duration, including at 2x and 4x speed.
+    pub fn sample(self: *State, current: ?f64) void {
+        self.rating_sum += current orelse return;
+        self.rated_ticks += 1;
+    }
+
+    fn finishDay(self: *State, day: u64) void {
+        self.ratings[day % history_days] = if (self.rated_ticks == 0) 0 else 1 + @as(u16, @intFromFloat(@round(self.rating_sum * 10_000 / @as(f64, @floatFromInt(self.rated_ticks)))));
+        self.rating_sum = 0;
+        self.rated_ticks = 0;
     }
 
     fn index(self: *const State, key: Item) usize {
@@ -148,13 +163,26 @@ pub const State = struct {
     }
 
     pub fn write(self: *const State, w: *std.Io.Writer) !void {
+        if (self.rated_ticks != 0) {
+            try w.writeAll("AVG1");
+            try codec.put(w, self.rated_ticks);
+            try codec.put(w, self.rating_sum);
+        }
         if (self.items.items.len == 0 and std.mem.allEqual(u16, &self.ratings, 0)) return;
         try w.writeAll("DAY1");
         try codec.put(w, self.ratings);
         try codec.put(w, @as(u32, @intCast(self.items.items.len)));
         for (self.items.items) |row| try codec.put(w, row);
     }
-    pub fn read(self: *State, a: Allocator, r: *std.Io.Reader, venues: []const Venue, table: *const records.Table, data: *const Data) !void {
+    pub fn read(self: *State, a: Allocator, r: *std.Io.Reader, venues: []const Venue, table: *const records.Table, data: *const Data, now: u64) !void {
+        if (r.bufferedLen() >= 4 and std.mem.eql(u8, try r.peek(4), "AVG1")) {
+            r.toss(4);
+            self.rated_ticks = try codec.take(u64, r);
+            self.rating_sum = try codec.take(f64, r);
+            const elapsed = now % @import("economy.zig").dayTicks(data);
+            if (self.rated_ticks == 0 or self.rated_ticks > elapsed or self.rating_sum < 0 or
+                self.rating_sum > @as(f64, @floatFromInt(self.rated_ticks))) return error.InvalidVenueTotals;
+        }
         var count: u32 = 0;
         if (r.bufferedLen() >= 4 and std.mem.eql(u8, try r.peek(4), "DAY1")) {
             r.toss(4);
@@ -240,7 +268,7 @@ pub fn dailyCost(s: *const Sim, e: records.Entry, bill: *const payroll.Bill) u64
 pub fn close(s: *Sim) !void {
     const v = &s.visits;
     const day = s.economy.?.day - 1;
-    v.books.ratings[day % history_days] = if (v.rating()) |value| 1 + @as(u16, @intFromFloat(@round(value * 10_000))) else 0;
+    v.books.finishDay(day);
     const bill = @import("economy.zig").projected(s);
     for (s.buildings.rows.items) |lot| {
         if (lot.ready > s.time.tick) continue;
@@ -254,4 +282,18 @@ pub fn close(s: *Sim) !void {
     gun.rebate = kitchen(s, 0).rebate;
     if (gun.shot_today > 0) s.events.emit(.{ .kind = .story, .tick = s.time.tick, .detail = "kitchen_rebate", .value = @intCast(gun.rebate) });
     gun.shot_today = 0;
+}
+
+test "park history weights each reviewed tick and leaves unrated days blank" {
+    var state = State{};
+    state.sample(null);
+    for (0..3) |_| state.sample(0.2);
+    state.sample(0.8);
+    state.finishDay(1);
+    try std.testing.expectEqual(@as(?f64, 0.35), state.rating(1));
+    state.finishDay(2);
+    try std.testing.expectEqual(null, state.rating(2));
+    state.sample(0);
+    state.finishDay(1 + history_days);
+    try std.testing.expectEqual(@as(?f64, 0), state.rating(1 + history_days));
 }

@@ -182,8 +182,9 @@ pub const Day = struct {
     peak: u32,
     totals: Totals,
 
-    pub fn inspect(self: *const Day, w: *Writer) !void {
+    pub fn inspect(self: *const Day, w: *Writer, rating: ?f64) !void {
         try w.print("DAY day={d} cash={d} debt={d} fee={d} peak={d}", .{ self.day, self.cash, self.debt, self.fee, self.peak });
+        if (rating) |r| try w.print(" stars={d:.4}", .{5 * r});
         try self.totals.inspect(w);
     }
 };

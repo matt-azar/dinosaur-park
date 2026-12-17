@@ -365,7 +365,8 @@ pub const Visits = struct {
             if (result.stats.recent_count != result.feedback.count or result.stats.recent_rating != recent) return error.InvalidFeedback;
         }
         try result.exhibits.read(a, &r, now, revision);
-        try result.books.read(a, &r, result.venues.items, table, data);
+        try result.books.read(a, &r, result.venues.items, table, data, now);
+        if (result.books.rated_ticks != 0 and result.rating() == null) return error.InvalidFeedback;
         try result.exposure.read(a, &r, used);
         return result;
     }
