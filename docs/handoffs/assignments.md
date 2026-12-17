@@ -327,7 +327,7 @@ State: done 2026-12-17 (last work commit edaa46d1) · Codex@dellpc
 Check the shipping developer tools against Zig, restore missing fields and runtime support for user exercises, validate designs, and confirm editing, saving and reopening through the native editor. Keep official scenarios intact.
 
 ### item-111 · standalone bus doors at unscheduled stops
-State: claimed 2026-12-17 · Codex@dellpc
+State: done 2026-12-17 (last work commit 87271abe) · Codex@dellpc
 
 The shipping owner command lets riders off beside a path. The Zig command currently drops all riders in one tick. Reuse the existing boarding and alighting paths, including shift commuters, safe interruption, handover and recovery from a save. Use scripts/entities/vehicle.gd and owner_jobs.gd as the behavioral references.
 
