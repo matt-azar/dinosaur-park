@@ -34,8 +34,13 @@ pub const Browser = struct {
 
     park: slots.Id = 0,
     armed: ?Action = null,
-    buffer: [64]u8 = undefined,
+    buffer: [slots.name_limit]u8 = undefined,
+    suggestion: slots.Info = .{ .id = 0 },
     len: usize = 0,
+
+    pub fn parentName(self: *const Browser, rows: []const slots.Info) []const u8 {
+        return manualName(rows, self.park, self.current) orelse slots.default_name;
+    }
 
     pub fn select(self: *Browser, row: ?*const slots.Info) void {
         self.current = if (row) |r| r.id else 0;
@@ -90,6 +95,14 @@ pub fn population(buffer: []u8, row: *const slots.Info) ![]const u8 {
     });
 }
 
+fn manualName(rows: []const slots.Info, park: slots.Id, current: slots.Id) ?[]const u8 {
+    if (current == 0) return null;
+    for (rows) |*row| {
+        if (row.id == current and row.park == park and row.kind == .manual and !row.backup and !row.damaged) return row.name();
+    }
+    return null;
+}
+
 fn timestamp(buffer: []u8, seconds: i64) ![]const u8 {
     // Keep corrupt dates out of the calendar's year loop.
     if (seconds <= 0 or seconds > 253402300799) return "Date unavailable";
@@ -102,7 +115,7 @@ fn timestamp(buffer: []u8, seconds: i64) ![]const u8 {
     });
 }
 
-fn input(c: hud.Canvas, x: f32, y: f32, text: []const u8) !void {
+fn input(c: hud.Canvas, x: f32, y: f32, text: []const u8, suggestion: []const u8) !void {
     try c.box(x, y, 474, 30, 4, teal);
     try c.box(x + 1, y + 1, 472, 28, 3, 0xfff7e6);
     var shown = text;
@@ -110,7 +123,11 @@ fn input(c: hud.Canvas, x: f32, y: f32, text: []const u8) !void {
         shown = shown[1..];
         while (shown.len != 0 and shown[0] & 0xc0 == 0x80) shown = shown[1..];
     }
-    if (shown.len == 0) try c.text(x + 12, y + 10, "Type a name for this save", 10, frame.dim);
+    if (shown.len == 0) {
+        var buf: [slots.name_limit + 32]u8 = undefined;
+        const hint = try std.fmt.bufPrint(&buf, "Name for a new save ({s})", .{suggestion});
+        try c.text(x + 12, y + 10, hint, @min(10, 451 / c.bodyWidth(hint, 1)), frame.dim);
+    }
     try c.text(x + 8, y + 10, shown, 10, frame.ink);
     try c.rect(x + 9 + c.bodyWidth(shown, 10), y + 7, 1, 16, teal);
     try c.button(x + 480, y, 100, 30, "New Save", .{ .file = .create }, false);
@@ -146,8 +163,9 @@ fn entry(c: hud.Canvas, b: *const Browser, row: *const slots.Info, i: usize, x: 
     }
 
     const room = right - x - 16;
-    var buf: [180]u8 = undefined;
-    const name = try std.fmt.bufPrint(&buf, "{s}{s}", .{ row.name(), if (current and !c.ui.at_title) @as([]const u8, "  (this park)") else "" });
+    var buf: [slots.name_limit + 128]u8 = undefined;
+    var display: [slots.name_limit + 32]u8 = undefined;
+    const name = try std.fmt.bufPrint(&buf, "{s}{s}", .{ try row.displayName(&display), if (current and !c.ui.at_title) @as([]const u8, "  (this park)") else "" });
     const cap = @min(11, room / @max(1, font.measure(name, 1, .heading)));
     try c.title(x + 8, y + 11, name, cap, teal);
     if (row.damaged) {
@@ -155,8 +173,11 @@ fn entry(c: hud.Canvas, b: *const Browser, row: *const slots.Info, i: usize, x: 
     } else {
         var stamp: [48]u8 = undefined;
         var counts: [48]u8 = undefined;
-        const summary = try std.fmt.bufPrint(&buf, "{s}, {d} cells  -  {s}", .{
-            try population(&counts, row), row.cells, try timestamp(&stamp, row.saved_at),
+        // Quick saves are per park here. Keep the short title and show
+        // the park in the summary when more than one slot has that title.
+        const park_name = if (row.kind == .quick) manualName(b.rows, row.park, row.current) orelse "" else "";
+        const summary = try std.fmt.bufPrint(&buf, "{s}{s}{s}, {d} cells  -  {s}", .{
+            park_name, if (park_name.len > 0) @as([]const u8, "  -  ") else "", try population(&counts, row), row.cells, try timestamp(&stamp, row.saved_at),
         });
         try c.text(x + 8, y + 33, summary, @min(9, room / c.bodyWidth(summary, 1)), frame.dim);
     }
@@ -191,7 +212,7 @@ pub fn draw(c: hud.Canvas) !void {
         try c.title(x + (w - font.measure(label, 15, .heading)) / 2, top + 15, label, 15, teal);
         y = top + 46;
         if (save) {
-            try input(c, x, y, b.buffer[0..b.len]);
+            try input(c, x, y, b.buffer[0..b.len], b.suggestion.name());
             y += 38;
         }
         const bottom = top + h - 38;

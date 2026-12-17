@@ -44,7 +44,11 @@
     "src/ui/management/menu.zig",
     "src/ui/management/browser.zig",
     "src/ui/management/title.zig",
-    "src/ui/management/preferences.zig"
+    "src/ui/management/preferences.zig",
+    "docs/parity-recovery.md",
+    "docs/engine-parity.md",
+    "tools/standalone/parity.py",
+    "tests/fixtures/parity.json"
   ],
   "risk": "graphics"
 }

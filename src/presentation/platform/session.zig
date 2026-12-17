@@ -65,29 +65,25 @@ pub const Session = struct {
         var candidate = try Session.init(store.alloc, bytes);
         defer candidate.world.deinit();
         if (candidate.world.scenario.mission() or candidate.world.scenario.status == .editing) return error.ScenarioSaveDisabled;
-        return store.put(store.newId(), 0, .manual, null, std.fs.path.stem(path), candidate.summary(), bytes);
+        var name: [slots.name_limit]u8 = undefined;
+        return store.put(store.newId(), 0, .manual, null, importTitle(path, &name), candidate.summary(), bytes);
     }
 
-    pub fn exportSave(store: slots.Store, row: slots.Info) !void {
+    pub fn exportSave(store: slots.Store, row: slots.Info, path: []u8) ![]const u8 {
         const bytes = try store.read(row);
         defer store.alloc.free(bytes);
         var directory = try store.dir.createDirPathOpen(store.io, "exports", .{});
         defer directory.close(store.io);
-        var path: [160]u8 = undefined;
-        // The label is only a suggestion. Never accept a directory component
-        // from a slot, even if its header was made outside this application.
-        var name = row.label;
-        for (name[0..row.used]) |*c| {
-            if (std.mem.indexOfScalar(u8, "/\\:*?\"<>|", c.*) != null or c.* == '.') c.* = '_';
-        }
-        var index: usize = 1;
+        var buf: [32]u8 = undefined;
+        const base = exportStem(row, &buf);
+        var index: usize = if (row.kind == .manual and reserved(base)) 2 else 1;
         while (true) : (index += 1) {
-            const file = if (index == 1) try std.fmt.bufPrint(&path, "{s}.save", .{name[0..row.used]}) else try std.fmt.bufPrint(&path, "{s} ({d}).save", .{ name[0..row.used], index });
+            const file = if (index == 1) try std.fmt.bufPrint(path, "{s}.dinopark.save", .{base}) else try std.fmt.bufPrint(path, "{s}-{d}.dinopark.save", .{ base, index });
             @import("../../saves/save.zig").create(directory, store.io, file, bytes) catch |err| switch (err) {
                 error.PathAlreadyExists => continue,
                 else => return err,
             };
-            return;
+            return file;
         }
     }
 
@@ -108,3 +104,53 @@ pub const Session = struct {
         alloc.destroy(held);
     }
 };
+
+// Export the portable checkpoint untouched. Only this suggested filename
+// uses the old lowercase, hyphenated convention. The private slots retain
+// their stable identities and their original manual titles.
+fn exportStem(row: slots.Info, buf: *[32]u8) []const u8 {
+    switch (row.kind) {
+        .auto => return "autosave",
+        .quick => return "quick",
+        .exit => return "last-visit",
+        .manual => {},
+    }
+    var n: usize = 0;
+    for (row.name()) |ch| {
+        if (std.ascii.isAlphanumeric(ch)) {
+            buf[n] = std.ascii.toLower(ch);
+        } else if (n > 0 and buf[n - 1] != '-') {
+            buf[n] = '-';
+        } else continue;
+        n += 1;
+        if (n == buf.len) break;
+    }
+    if (n > 0 and buf[n - 1] == '-') n -= 1;
+    return if (n == 0) "save" else buf[0..n];
+}
+
+fn reserved(stem: []const u8) bool {
+    for ([_][]const u8{ "quick", "autosave", "auto1", "auto2", "auto3", "last-visit", "con", "prn", "aux", "nul" }) |name| {
+        if (std.mem.eql(u8, stem, name)) return true;
+    }
+    return stem.len == 4 and std.ascii.isDigit(stem[3]) and (std.mem.eql(u8, stem[0..3], "com") or std.mem.eql(u8, stem[0..3], "lpt"));
+}
+
+// A raw checkpoint has no directory record. Keep names of existing .save
+// files and turn a .dinopark.save slug back into readable words.
+fn importTitle(path: []const u8, buf: *[slots.name_limit]u8) []const u8 {
+    const stem = std.fs.path.stem(path);
+    const suffix = ".dinopark";
+    if (!std.ascii.endsWithIgnoreCase(stem, suffix)) return stem;
+    const base = stem[0 .. stem.len - suffix.len];
+    if (std.mem.eql(u8, base, "quick")) return "Quick save";
+    if (std.mem.eql(u8, base, "autosave") or std.mem.eql(u8, base, "last-visit")) return slots.default_name;
+    if (base.len > buf.len) return base;
+    var first = true;
+    for (base, 0..) |c, i| {
+        buf[i] = if (c == '-') ' ' else if (first) std.ascii.toUpper(c) else c;
+        first = c == '-';
+    }
+    if (std.mem.startsWith(u8, base, "my-park") and (base.len == 7 or base[7] == '-')) buf[3] = 'p';
+    return buf[0..base.len];
+}

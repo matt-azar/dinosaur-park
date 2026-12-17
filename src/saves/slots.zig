@@ -11,7 +11,13 @@ pub const Id = u128;
 pub const Versions = enum { current, backups, both };
 pub const Kind = enum(u8) { manual, quick, auto, exit };
 pub const Summary = struct { cells: u32, guests: u32, animals: u32 };
+// Unchanged slot header capacity in bytes. New titles use the original
+// 40-character convention, leaving any generated number outside that limit.
 pub const name_limit = 96;
+pub const title_chars = 40;
+pub const default_name = "My park";
+const quick_name = "Quick save";
+const unsaved = "unsaved park";
 
 pub const Info = struct {
     id: Id,
@@ -42,12 +48,39 @@ pub const Info = struct {
         return if (self.used == 0) "Damaged save" else self.label[0..self.used];
     }
 
+    /// Older Zig slots used a bullet and sometimes a numeric suffix for
+    /// automatic saves. Render those without changing their checked headers.
+    pub fn displayName(self: *const Info, buf: []u8) !Text {
+        if (self.damaged or self.kind == .manual) return self.name();
+        if (self.kind == .quick) return quick_name;
+        const prefix: Text = if (self.kind == .auto) "Autosave" else "Last visit";
+        var park_name: Text = unsaved;
+        if (self.current != 0) {
+            const stored = self.name();
+            if (std.mem.startsWith(u8, stored, prefix)) {
+                const rest = stored[prefix.len..];
+                if (std.mem.startsWith(u8, rest, ": ")) return stored;
+                if (std.mem.startsWith(u8, rest, " • ")) park_name = rest[" • ".len..];
+            } else park_name = stored;
+        }
+        return std.fmt.bufPrint(buf, "{s}: {s}", .{ prefix, park_name });
+    }
+
+    // Recovery labels never consume a player's chosen park name.
+    fn nameKey(self: *const Info) Text {
+        return switch (self.kind) {
+            .manual => self.name(),
+            .quick => quick_name,
+            .auto, .exit => "",
+        };
+    }
+
     fn byName(_: void, a: Info, b: Info) bool {
-        return std.ascii.lessThanIgnoreCase(a.name(), b.name());
+        return std.ascii.lessThanIgnoreCase(a.nameKey(), b.nameKey());
     }
 
     fn compareName(key: Text, row: Info) std.math.Order {
-        return std.ascii.orderIgnoreCase(key, row.name());
+        return std.ascii.orderIgnoreCase(key, row.nameKey());
     }
 
     pub fn newerThan(a: Info, b: Info) bool {
@@ -132,6 +165,7 @@ fn makeName(info: *Info, raw: Text, rows: []const Info) !void {
     var buf: [name_limit]u8 = undefined;
     var n: usize = 0;
     var space = false;
+    var chars: usize = 0;
     var it = (try std.unicode.Utf8View.init(raw)).iterator();
     while (it.nextCodepointSlice()) |part| {
         const ch = part[0];
@@ -139,7 +173,9 @@ fn makeName(info: *Info, raw: Text, rows: []const Info) !void {
             space = n != 0;
             continue;
         }
-        if (n + @as(usize, @intFromBool(space)) + part.len > buf.len) break;
+        const gap: usize = @intFromBool(space);
+        if (n + gap + part.len > buf.len or chars + gap + 1 > title_chars) break;
+        chars += gap + 1;
         if (space) {
             buf[n] = ' ';
             n += 1;
@@ -148,18 +184,13 @@ fn makeName(info: *Info, raw: Text, rows: []const Info) !void {
         @memcpy(buf[n..][0..part.len], part);
         n += part.len;
     }
-    const base: Text = if (n != 0) buf[0..n] else switch (info.kind) {
-        .manual => "Untitled park",
-        .quick => "Quick save",
-        .auto => "Autosave",
-        .exit => "Last visit",
-    };
+    const base: Text = if (n != 0) buf[0..n] else default_name;
     var serial: usize = 1;
-    // The original name may itself end in " (2)" at the byte limit.
+    // The original name may itself end in " 2" at the byte limit.
     // Try one more numbered suffix than there are rows.
     while (serial <= rows.len + 2) : (serial += 1) {
         var suffix: [32]u8 = undefined;
-        const tail: Text = if (serial == 1) "" else try std.fmt.bufPrint(&suffix, " ({d})", .{serial});
+        const tail: Text = if (serial == 1) "" else try std.fmt.bufPrint(&suffix, " {d}", .{serial});
         var end = @min(name_limit - tail.len, base.len);
         while (end < base.len and base[end] & 0xc0 == 0x80) end -= 1;
         info.used = @intCast((try std.fmt.bufPrint(&info.label, "{s}{s}", .{ base[0..end], tail })).len);
@@ -167,6 +198,30 @@ fn makeName(info: *Info, raw: Text, rows: []const Info) !void {
         if (rows[match].id == info.id) return;
     }
     unreachable; // More distinct labels were tried than there are files.
+}
+
+/// Sort a temporary copy once when opening Save As. Keep the visible list
+/// in date order and repeat name selection under the writer lock on save.
+pub fn suggest(alloc: std.mem.Allocator, rows: []const Info, base: Text) !Info {
+    const sorted = try alloc.dupe(Info, rows);
+    defer alloc.free(sorted);
+    std.mem.sort(Info, sorted, {}, Info.byName);
+    var suggestion = Info{ .id = 0 };
+    try makeName(&suggestion, base, sorted);
+    return suggestion;
+}
+
+fn automaticName(info: *Info, parent: Text) !void {
+    const prefix: Text = switch (info.kind) {
+        .auto => "Autosave: ",
+        .exit => "Last visit: ",
+        .quick => "",
+        .manual => unreachable,
+    };
+    const title: Text = if (info.kind == .quick) quick_name else if (parent.len == 0) unsaved else parent;
+    var end = @min(title.len, name_limit - prefix.len);
+    while (end < title.len and title[end] & 0xc0 == 0x80) end -= 1;
+    info.used = @intCast((try std.fmt.bufPrint(&info.label, "{s}{s}", .{ prefix, title[0..end] })).len);
 }
 
 fn validate(data: Text) !format.Capture {
@@ -322,7 +377,7 @@ pub const Store = struct {
     /// Compare the selected manual and the destination under the same
     /// writer lock as the two renames, even for parks with no manual save.
     pub fn saveVisit(self: Store, park: Id, current: Id, known: *const Generations, kind: Kind, summary: Summary, data: Text) !Info {
-        return self.write(park, current, kind, null, known, if (kind == .manual) "My park" else "", summary, data);
+        return self.write(park, current, kind, null, known, "", summary, data);
     }
 
     fn write(self: Store, park: Id, current: Id, kind: Kind, overwrite: ?Info, expected: ?*const Generations, name: Text, summary: Summary, data: Text) !Info {
@@ -397,22 +452,16 @@ pub const Store = struct {
             .length = @intCast(data.len),
             .digest = data[data.len - 32 ..][0..32].*,
         };
-        var label: [name_limit + 32]u8 = undefined;
-        const automatic: Text = switch (kind) {
-            .manual => "",
-            .quick => "Quick save",
-            .auto => "Autosave",
-            .exit => "Last visit",
-        };
-        const title = if (separate and kind == .manual)
-            "Recovered visit"
-        else if (expected != null and kind == .manual and parent.len != 0)
-            parent
-        else if (name.len == 0 and kind != .manual and parent.len != 0)
-            try std.fmt.bufPrint(&label, "{s} • {s}", .{ automatic, parent })
-        else
-            name;
-        try makeName(&info, title, rows);
+        if (kind != .manual) {
+            try automaticName(&info, parent);
+        } else if (replace != null and (expected != null or name.len == 0 or std.mem.eql(u8, replace.?.name(), name))) {
+            // A one-click save must keep the original title, including
+            // names from older builds longer than the current input limit.
+            info.label = replace.?.label;
+            info.used = replace.?.used;
+        } else {
+            try makeName(&info, if (separate) "Recovered visit" else name, rows);
+        }
         const header = try encode(info);
         const path = filename(id);
         var file = try self.dir.createFileAtomic(self.io, &path, .{ .replace = replace != null });
@@ -493,17 +542,18 @@ test "slot names survive UTF-8 truncation and protected or stale slots cannot be
     const bytes = fixture(0);
     const summary = Summary{ .cells = 128, .guests = 20, .animals = 3 };
     const park = store.newId();
-    const title = "  Isla/\t Verde " ++ @as([80]u8, @splat('x')) ++ "éabc";
+    const herd = "🦕🦕🦕🦕🦕🦕🦕";
+    const title = "  Isla/\t Verde " ++ herd ++ herd ++ herd ++ "éabc";
     const first = try store.put(park, 0, .manual, null, title, summary, &bytes);
     const second = try store.put(park, 0, .manual, null, title, summary, &bytes);
     try t.expect(std.mem.startsWith(u8, first.name(), "Isla Verde "));
-    try t.expectEqual(name_limit, first.name().len);
+    try t.expectEqual(name_limit - 1, first.name().len);
     try t.expect(std.unicode.utf8ValidateSlice(second.name()));
-    try t.expect(std.mem.endsWith(u8, second.name(), " (2)"));
-    const suffix = @as([92]u8, @splat('a')) ++ " (2)";
+    try t.expect(std.mem.endsWith(u8, second.name(), " 2"));
+    const suffix = herd ++ herd ++ herd ++ "🦕🦕aa 2";
     const long = try store.put(park, 0, .manual, null, suffix, summary, &bytes);
     const copy = try store.put(park, 0, .manual, null, suffix, summary, &bytes);
-    try t.expect(std.mem.endsWith(u8, copy.name(), " (3)"));
+    try t.expect(std.mem.endsWith(u8, copy.name(), " 3"));
     try store.delete(copy);
     try store.delete(long);
     const auto = try store.put(park, first.id, .auto, null, "", summary, &bytes);
@@ -701,4 +751,52 @@ test "two visits without a manual save cannot rotate away each other's autosaves
     const saved = try store.read(a);
     defer t.allocator.free(saved);
     try t.expectEqualSlices(u8, &fixture(10), saved);
+}
+
+test "suggestions and save titles use My park, the first free number and stable recovery names" {
+    const t = std.testing;
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    const store = Store{ .alloc = t.allocator, .io = t.io, .dir = tmp.dir };
+    const park = store.newId();
+    const stats = Summary{ .cells = 128, .guests = 0, .animals = 0 };
+    const first = try store.put(park, 0, .manual, null, "  ", stats, &fixture(1));
+    const second = try store.put(park, first.id, .manual, null, "MY PARK", stats, &fixture(2));
+    const third = try store.put(park, first.id, .manual, null, first.name(), stats, &fixture(3));
+    try t.expectEqualStrings("My park", first.name());
+    try t.expectEqualStrings("MY PARK 2", second.name());
+    try t.expectEqualStrings("My park 3", third.name());
+    try store.delete(second);
+    const autosave = try store.put(park, first.id, .auto, null, "", stats, &fixture(4));
+    const unsaved_auto = try store.put(store.newId(), 0, .auto, null, "", stats, &fixture(5));
+    const quick = try store.put(park, first.id, .quick, null, "", stats, &fixture(6));
+    const another = try store.put(store.newId(), 0, .quick, null, "", stats, &fixture(7));
+    try t.expectEqualStrings("Quick save", quick.name());
+    try t.expectEqualStrings("Quick save", another.name());
+    try t.expectEqualStrings("Autosave: My park", autosave.name());
+    try t.expectEqualStrings("Autosave: unsaved park", unsaved_auto.name());
+    try t.expectEqual(first.id, quick.current);
+    const rows = try store.list();
+    defer t.allocator.free(rows);
+    const next = try suggest(t.allocator, rows, first.name());
+    try t.expectEqualStrings("My park 2", next.name());
+    const saved = try store.put(park, first.id, .manual, null, first.name(), stats, &fixture(8));
+    try t.expectEqualStrings(next.name(), saved.name());
+    try t.expectEqualStrings("My park", (try store.head(first.id)).name());
+    var long: Info = .{ .id = 0 };
+    try makeName(&long, &@as([50]u8, @splat('a')), &.{});
+    try t.expectEqual(title_chars, long.name().len);
+}
+
+test "legacy recovery labels are displayed without changing the stored record" {
+    const t = std.testing;
+    var old = Info{ .id = 9, .current = 2, .kind = .auto };
+    const label = "Autosave • Moonwater";
+    @memcpy(old.label[0..label.len], label);
+    old.used = label.len;
+    var text: [name_limit + 32]u8 = undefined;
+    try t.expectEqualStrings("Autosave: Moonwater", try old.displayName(&text));
+    try t.expectEqualStrings(label, old.name());
+    old.kind = .quick;
+    try t.expectEqualStrings("Quick save", try old.displayName(&text));
 }

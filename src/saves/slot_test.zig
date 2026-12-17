@@ -203,3 +203,34 @@ test "an older quick save cannot silently adopt a newer manual save" {
     visit.resumePark(store, quick, &.{parent});
     try t.expect(visit.park != parent.park and visit.current == 0);
 }
+
+test "player save exports use unique portable park names and import without changing checkpoint bytes" {
+    const Session = @import("../presentation/platform/session.zig").Session;
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    const store = slots.Store{ .alloc = t.allocator, .io = t.io, .dir = tmp.dir };
+    var data = try @import("../integration/catalog.zig").Catalog.defaults(t.allocator);
+    defer data.deinit();
+    defer park.world.shutdown();
+    const island = try @import("../world/island.zig").create(t.allocator, &data, 12345, 128);
+    defer t.allocator.free(island.bytes);
+    const summary = slots.Summary{ .cells = 128, .guests = 0, .animals = 0 };
+    const row = try store.put(store.newId(), 0, .manual, null, "Fern Bay", summary, island.bytes);
+    var buf: [80]u8 = undefined;
+    try t.expectEqualStrings("fern-bay.dinopark.save", try Session.exportSave(store, row, &buf));
+    try t.expectEqualStrings("fern-bay-2.dinopark.save", try Session.exportSave(store, row, &buf));
+    const path = try tmp.dir.realPathFileAlloc(t.io, "exports/fern-bay.dinopark.save", t.allocator);
+    defer t.allocator.free(path);
+    const imported = try Session.importSave(store, path);
+    try t.expectEqualStrings("Fern Bay 2", imported.name());
+    try t.expect(imported.id != row.id and imported.park != row.park);
+    const restored = try store.read(imported);
+    defer t.allocator.free(restored);
+    try t.expectEqualSlices(u8, island.bytes, restored);
+    const quick = try store.put(row.park, row.id, .quick, null, "", summary, island.bytes);
+    const auto = try store.put(row.park, row.id, .auto, null, "", summary, island.bytes);
+    try t.expectEqualStrings("quick.dinopark.save", try Session.exportSave(store, quick, &buf));
+    try t.expectEqualStrings("autosave.dinopark.save", try Session.exportSave(store, auto, &buf));
+    const unsafe = try store.put(row.park, row.id, .manual, null, "../Quick", summary, island.bytes);
+    try t.expectEqualStrings("quick-2.dinopark.save", try Session.exportSave(store, unsafe, &buf));
+}

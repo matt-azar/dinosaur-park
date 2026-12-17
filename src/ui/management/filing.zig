@@ -22,7 +22,20 @@ pub fn close(scene: anytype) void {
 fn refresh(scene: anytype, backups: bool) !void {
     const store = try getStore(scene);
     const b = &scene.ui.browser;
-    const rows = try store.browse(if (backups) .backups else .current, &b.unsupported);
+    var rows = try store.browse(if (backups) .backups else .current, &b.unsupported);
+    errdefer store.alloc.free(rows);
+    if (b.mode == .save) {
+        // Automatic and exit checkpoints can be loaded or exported, never
+        // overwritten by hand. Keep them out of the Save As choices.
+        var kept: usize = 0;
+        for (rows) |row| {
+            if (row.kind == .auto or row.kind == .exit) continue;
+            rows[kept] = row;
+            kept += 1;
+        }
+        rows = try store.alloc.realloc(rows, kept);
+        b.suggestion = try slots.suggest(store.alloc, rows, b.parentName(rows));
+    }
     b.backups = backups;
     store.alloc.free(b.rows);
     b.rows = rows;
@@ -50,10 +63,12 @@ pub fn save(scene: anytype, kind: slots.Kind, replace: ?slots.Info, name: []cons
     b.known.remember(row);
     if (kind == .manual) b.select(&row) else if (row.current == 0) b.select(null);
     if (b.mode != .closed) close(scene);
+    var note: [slots.name_limit + 32]u8 = undefined;
     scene.ui.message(if (separate) "The original save changed. Saved as a separate park." else switch (kind) {
         .auto => "Park autosaved",
         .quick => "Quick save complete",
-        .manual, .exit => "Park saved",
+        .manual => try std.fmt.bufPrint(&note, "Park saved as \"{s}\".", .{row.name()}),
+        .exit => "Park saved",
     });
 }
 
@@ -136,8 +151,10 @@ pub fn act(scene: anytype, action: Action) !void {
         },
         .save => return save(scene, .manual, null, ""),
         .save_as, .open => {
-            try refresh(scene, false);
+            const previous = b.mode;
             b.mode = if (action == .open) .open else .save;
+            errdefer b.mode = previous;
+            try refresh(scene, false);
             b.first = 0;
             b.len = 0;
             scene.ui.menu = .game;
@@ -145,8 +162,9 @@ pub fn act(scene: anytype, action: Action) !void {
         },
         .create => {
             const name = std.mem.trim(u8, b.buffer[0..b.len], " ");
-            if (name.len == 0) return scene.ui.message("Enter a name for your park.");
-            try save(scene, .manual, null, name);
+            // Pass the base rather than the numbered preview. The store
+            // checks for conflicts again under the cross-process lock.
+            try save(scene, .manual, null, if (name.len == 0) b.parentName(b.rows) else name);
         },
         .delete, .load, .overwrite, .export_save => |i| {
             if (i >= b.rows.len) return error.UnknownSlot;
@@ -166,8 +184,11 @@ pub fn act(scene: anytype, action: Action) !void {
                 },
                 .overwrite => try save(scene, .manual, row, row.name()),
                 .export_save => {
-                    try Session.exportSave(store, row);
-                    scene.ui.message(if (@import("../../web/edition.zig").browser) "Downloading a copy of this park." else "Saved a copy in the exports folder.");
+                    var path: [80]u8 = undefined;
+                    var note: [128]u8 = undefined;
+                    const file = try Session.exportSave(store, row, &path);
+                    const message = if (@import("../../web/edition.zig").browser) "Downloading {s}" else "Saved to exports/{s}";
+                    scene.ui.message(try std.fmt.bufPrint(&note, message, .{file}));
                 },
                 else => unreachable,
             }
@@ -177,11 +198,13 @@ pub fn act(scene: anytype, action: Action) !void {
 }
 
 pub fn importSave(scene: anytype, path: []const u8) !void {
-    if (scene.ui.browser.mode != .open) return;
-    _ = try Session.importSave(try getStore(scene), path);
+    if (scene.ui.browser.mode == .closed) return;
+    const imported = try Session.importSave(try getStore(scene), path);
     try refresh(scene, false);
     scene.ui.browser.first = 0;
-    scene.ui.message("Park imported. Choose Load to visit.");
+    var note: [slots.name_limit + 48]u8 = undefined;
+    const hint: []const u8 = if (scene.ui.browser.mode == .open) " Choose Load to visit." else "";
+    scene.ui.message(try std.fmt.bufPrint(&note, "Imported as \"{s}\".{s}", .{ imported.name(), hint }));
 }
 
 pub fn report(scene: anytype, err: anyerror) void {
@@ -208,9 +231,11 @@ pub fn typeName(b: *browser.Browser, text: []const u8) void {
     b.armed = null;
     const view = std.unicode.Utf8View.init(text) catch return;
     var chars = view.iterator();
+    var count = std.unicode.utf8CountCodepoints(b.buffer[0..b.len]) catch return;
     while (chars.nextCodepointSlice()) |bytes| {
         if (bytes[0] < 32 or bytes[0] == 127) continue;
-        if (b.len + bytes.len > b.buffer.len) break;
+        if (count >= slots.title_chars or b.len + bytes.len > b.buffer.len) break;
+        count += 1;
         @memcpy(b.buffer[b.len..][0..bytes.len], bytes);
         b.len += bytes.len;
     }
@@ -277,4 +302,24 @@ pub fn sandboxCopy(scene: anytype) !void {
     scene.ui.scroll = 0;
     scene.ui.notice_ui = .{};
     scene.audio.hush();
+}
+
+test "Save As suggests the active manual park and edits whole UTF-8 characters" {
+    const t = std.testing;
+    var b: browser.Browser = .{ .mode = .save, .park = 3 };
+    var parent: slots.Info = .{ .id = 7, .park = b.park, .used = 8 };
+    @memcpy(parent.label[0..parent.used], "Fern Bay");
+    const rows = [_]slots.Info{parent};
+    try t.expectEqualStrings("My park", b.parentName(&rows));
+    b.select(&parent);
+    try t.expectEqualStrings("Fern Bay", b.parentName(&rows));
+    const preview = try slots.suggest(t.allocator, &rows, b.parentName(&rows));
+    try t.expectEqualStrings("Fern Bay 2", preview.name());
+    const lead = @as([38]u8, @splat('e')) ++ "é".*;
+    typeName(&b, &lead);
+    typeName(&b, "🦕!");
+    try t.expectEqualStrings(&(lead ++ "🦕".*), b.buffer[0..b.len]);
+    backspace(&b);
+    typeName(&b, "!");
+    try t.expectEqualStrings(&(lead ++ "!".*), b.buffer[0..b.len]);
 }

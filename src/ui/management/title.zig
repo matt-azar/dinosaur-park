@@ -48,15 +48,6 @@ pub const State = struct {
         defer store.alloc.free(rows);
         for (rows) |entry| if (!entry.damaged) {
             self.latest = entry;
-            // Recovery points have generic labels. Prefer their manual park name.
-            if (entry.current != 0 and entry.kind != .manual) {
-                for (rows) |parent| {
-                    if (parent.backup or parent.id != entry.current or parent.park != entry.park or parent.damaged) continue;
-                    self.latest.?.label = parent.label;
-                    self.latest.?.used = parent.used;
-                    break;
-                }
-            }
             break;
         };
     }
@@ -175,14 +166,7 @@ pub const State = struct {
         if (self.latest) |save| {
             try row(c, x, y, width, "Continue", .{ .title = .resume_park });
             var buf: [slots.name_limit + 32]u8 = undefined;
-            const prefix: Text = switch (save.kind) {
-                .manual => "",
-                .auto => "Autosave: ",
-                .quick => "Quick save: ",
-                .exit => "Last visit: ",
-            };
-            const name = if (save.kind != .manual and save.current == 0) "unsaved park" else save.name();
-            try about(c, x + width - 14, y + 9, try std.fmt.bufPrint(&buf, "{s}{s}", .{ prefix, name }));
+            try about(c, x + width - 14, y + 9, try save.displayName(&buf));
             try about(c, x + width - 14, y + 28, try @import("browser.zig").population(&buf, &save));
             y += stride;
         }
