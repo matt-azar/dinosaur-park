@@ -256,7 +256,7 @@ fn message(info: anytype, buf: []u8) !Text {
         .hatch => "Right-click clear ground in an exhibit.",
         .move => "Right-click the new site to move here.",
         .demolish => "Confirm removal of the marked building.",
-        .build => if (p.door != null) "Now place the viewing dome." else "Right-click to build. The arrow marks the front.",
+        .build => if (p.door != null) "Now place the viewing dome." else if (p.kitchen_kind != null) "Right-click to build. Wheel changes style. Ctrl + wheel zooms." else "Right-click to build. The arrow marks the front.",
     };
     if (sel.plants) |*p| return print(buf, "{d} {s} marked. Hold to plant. Wheel changes size.", .{ p.count, if (p.count == 1) @as(Text, "tree") else "trees" });
     if (sel.round) |st| return if (st.mode == .level) try print(buf, "Hold to flatten to {d:.2} m. Wheel changes size.", .{st.target}) else "Hold right button to paint. Wheel changes size.";
@@ -433,6 +433,17 @@ fn tabs(c: anytype, active: Group, can_build: bool) !void {
     }
 }
 
+fn kitchens(c: anytype, left: f32, top: f32, active: @import("../venue_design.zig").Style) !void {
+    const venue = @import("../venue_design.zig");
+    try c.plate(left, top, 522, 42);
+    try c.centered(left + 6, top + 15, 70, "Kitchen", 12, teal);
+    for ([_]venue.Style{ .juniper, .tidewater, .orchard }, 0..) |style, i| {
+        const x = left + 78 + 147 * @as(f32, @floatFromInt(i));
+        try c.button(x, top + 6, 142, 30, style.name(), .{ .venue_style = style }, active == style);
+        try c.box(x + 6, top + 15, 5, 12, 2, if (active == style) sand else style.accent());
+    }
+}
+
 pub fn draw(c: anytype, info: anytype, world: anytype, tools: ?*const Tools) !void {
     const data = if (world.catalog) |*cat| cat.data() else null;
     const choice = current(info.editing, tools) orelse return tabs(c, .inspect, info.can_build);
@@ -515,6 +526,7 @@ pub fn draw(c: anytype, info: anytype, world: anytype, tools: ?*const Tools) !vo
         const pact = if (!warn and preview != null) @import("story_pact.zig").warning(world, info, tools) else null;
         if (pact) |warning| hint = warning;
         const left_edge = x + (width - 522) / 2;
+        if (tools) |t| if (t.themed(data.?)) try kitchens(c, left_edge, y - 79, t.food_theme);
         try c.box(left_edge, y - 34, 522, 31, 6, if (warn) madder else if (pact != null) 0x87521e else teal);
         var offset: f32 = 0;
         if (preview) |quote| {

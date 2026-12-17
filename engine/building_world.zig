@@ -105,7 +105,7 @@ pub fn project(grid: *Grid, table: *const Table, data: *const Data, tick: u64) !
                 taken[i] = true;
             }
         }
-        row.* = visual.row(b, e.site.x, e.site.z, e.site.rotation, grid.h.cell, h, e.ready <= tick);
+        row.* = visual.styled(b, e.site.x, e.site.z, e.site.rotation, grid.h.cell, h, e.ready <= tick, e.food_theme);
     }
     for (grid.built, taken) |built, claimed| if (built != 0 and !claimed) return error.UnclaimedBuilding;
     return rows;

@@ -650,6 +650,7 @@ const Scene = struct {
                 if (sel.feedback == .ready or sel.drag != null) shown.feedback = .{ .rejected = @errorName(why) };
             };
             if (info.building) |preview| {
+                if (self.models) |models| try preview.kitchen(models, self.world, shown.feedback == .rejected);
                 try preview.draw(&self.mesh, map, shown.feedback == .rejected);
             } else try shown.draw(&self.mesh, map);
         }
@@ -682,7 +683,10 @@ const Scene = struct {
         self.editor.active = !self.editor.active or construction != (self.tools != null);
         self.tools = null;
         if (self.editor.active) {
-            if (construction) self.tools = Tools.init(self.world.catalog.?.data());
+            if (construction) {
+                self.tools = Tools.init(self.world.catalog.?.data());
+                self.tools.?.food_theme = self.ui.food_theme;
+            }
             self.overlay = true;
             self.orbit.distance = std.math.clamp(self.orbit.distance, 48, 68);
             self.orbit.pitch = @max(1.12, self.orbit.pitch);
@@ -1382,6 +1386,11 @@ const Scene = struct {
                 self.editor.settings.rectangular = !self.editor.settings.rectangular;
                 self.editor.feedback = .ready;
                 self.anchor = null;
+            },
+            .venue_style => |style| {
+                ui.food_theme = style;
+                if (self.tools) |*tools| tools.food_theme = style;
+                self.editor.feedback = .ready;
             },
             .variant => |by| self.editor.variant(by),
             .dev => |action| {
@@ -2091,7 +2100,9 @@ const Scene = struct {
                                 continue;
                             }
                         }
-                        if (self.underMouse() != null and self.editor.active) {
+                        if (self.editor.active and self.tools != null and self.tools.?.themed(self.world.catalog.?.data()) and sdl.SDL_GetModState() & sdl.SDL_KMOD_CTRL == 0) {
+                            _ = try self.activate(.{ .venue_style = ui.food_theme.cycle(y > 0) });
+                        } else if (self.underMouse() != null and self.editor.active) {
                             _ = try self.activate(if (y > 0) .previous else .next);
                         } else if (self.underMouse() == null) {
                             if (self.editor.active and self.tools == null and

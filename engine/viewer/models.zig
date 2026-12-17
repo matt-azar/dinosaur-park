@@ -277,6 +277,11 @@ pub const Library = struct {
         try self.permanent(asset, .{ .world = transform }, null);
     }
 
+    pub fn previewLot(self: *Library, row: scenery.Row) !void {
+        const key = places.key(&self.index, row) orelse return;
+        _ = try self.furnishing(key, bounds.world(.{ row.x, row.y, row.z }, row.yaw, @splat(1)));
+    }
+
     fn landmark(self: *Library, row: scenery.Row, live: bool) !bool {
         const key = places.key(&self.index, row) orelse return false;
         const asset = (try self.get(key)) orelse return false;

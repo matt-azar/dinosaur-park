@@ -4,6 +4,7 @@ const std = @import("std");
 const Building = @import("data/building.zig").Building;
 const scenery = @import("viewer/scenery.zig");
 const landmarks = @import("viewer/landmarks.zig");
+const design = @import("venue_design.zig");
 
 const Shape = struct { kind: scenery.Kind, height: f32 };
 
@@ -79,7 +80,12 @@ fn plaster(accent: [3]f32) u32 {
 }
 
 pub fn row(b: *const Building, x: u16, z: u16, rotation: u8, cell: f64, y: f64, complete: bool) scenery.Row {
+    return styled(b, x, z, rotation, cell, y, complete, .juniper);
+}
+
+pub fn styled(b: *const Building, x: u16, z: u16, rotation: u8, cell: f64, y: f64, complete: bool, style: design.Style) scenery.Row {
     std.debug.assert(rotation < 4);
+    const special = complete and style != .juniper and design.themed(b.id);
     const shape = shapes.get(b.id) orelse Shape{ .kind = .building, .height = 3.6 };
     const width = @as(f64, @floatFromInt(b.size[0])) * cell;
     const depth = @as(f64, @floatFromInt(b.size[1])) * cell;
@@ -90,11 +96,11 @@ pub fn row(b: *const Building, x: u16, z: u16, rotation: u8, cell: f64, y: f64, 
         .y = @floatCast(y),
         .width = @floatCast(width),
         .depth = @floatCast(depth),
-        .height = if (complete) shape.height else 2.5,
+        .height = if (special) style.height(b.id) else if (complete) shape.height else 2.5,
         .yaw = @floatCast(@as(f64, @floatFromInt(rotation)) * (std.math.pi / 2.0)),
         .kind = if (complete) shape.kind else .pad,
         .variant = if (complete) landmarks.variantId(b.id) else landmarks.construction,
-        .rgb = plaster(b.color),
+        .rgb = if (special) style.accent() else plaster(b.color),
     };
 }
 

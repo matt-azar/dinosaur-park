@@ -197,6 +197,10 @@ fn removal(b: *Body, s: *const Sim, e: Entry) !void {
 fn content(b: *Body, s: *Sim, e: Entry, v: *const books.Venue, bill: *const payroll.Bill, expanded: bool) !void {
     const data = s.catalog.?.data();
     const def = e.definition(data);
+    if (@import("../venue_design.zig").themed(def.id)) {
+        var menu: [96]u8 = undefined;
+        try b.paragraph(0, b.w, try print(&menu, "{s}   •   {s}", .{ e.food_theme.menu(), e.food_theme.special() }), 11, 21, e.food_theme.accent());
+    }
     const priced = def.price != 0 or def.meal_price != 0 or def.items.len != 0;
     const desc = if (std.mem.find(u8, def.desc, ". ")) |at| def.desc[0 .. at + 1] else def.desc;
     try b.paragraph(0, b.w, desc, 10, 20, dim);
@@ -232,7 +236,10 @@ pub fn draw(c: Canvas, s: *Sim) !void {
     var measure = Body{ .w = width - 32 };
     try content(&measure, s, e, v, &bill, expanded);
     const h = @min(@import("overlay.zig").inspectorHeight(c), measure.y + 54);
-    try @import("guests.zig").frame(c, x, 64, width, h, e.definition(s.catalog.?.data()).name);
+    const def = e.definition(s.catalog.?.data());
+    var buf: [160]u8 = undefined;
+    const title = if (@import("../venue_design.zig").themed(def.id)) try print(&buf, "{s} ({s})", .{ e.food_theme.name(), def.name }) else def.name;
+    try @import("guests.zig").frame(c, x, 64, width, h, title);
     var body = try Body.scroll(c, x + 8, 108, width - 16, h - 52, measure.y);
     try content(&body, s, e, v, &bill, expanded);
 }

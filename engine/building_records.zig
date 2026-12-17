@@ -5,6 +5,7 @@ const catalog = @import("catalog.zig");
 const Data = catalog.Data;
 const Building = catalog.Building;
 const Kind = @import("data/building.zig").Kind;
+const venue = @import("venue_design.zig");
 const Allocator = std.mem.Allocator;
 const HZ = @import("clock.zig").HZ;
 
@@ -26,6 +27,7 @@ pub const Entry = struct {
     eggs: [incubators]?Egg = @splat(null),
     broken: bool = false,
     feeding: bool = true,
+    food_theme: venue.Style = .juniper,
     // Events._roll_breakdowns reaches its maximum at 100 customers since
     // the last repair. Wear belongs to the lot even when no crew is hired.
     wear: u8 = 0,
@@ -211,6 +213,16 @@ pub const Table = struct {
                 try w.writeInt(u32, e.id, .little);
             };
         }
+        var kitchens: u16 = 0;
+        for (self.rows.items) |e| kitchens += @intFromBool(e.food_theme != .juniper);
+        if (kitchens != 0) {
+            try w.writeAll("FOOD");
+            try w.writeInt(u16, kitchens, .little);
+            for (self.rows.items) |e| if (e.food_theme != .juniper) {
+                try w.writeInt(u32, e.id, .little);
+                try w.writeByte(@backingInt(e.food_theme));
+            };
+        }
         // Sparse and ordered so old parks and unused lots keep their bytes.
         var first = true;
         for (self.rows.items) |e| {
@@ -315,6 +327,20 @@ pub const Table = struct {
                 const e = &result.rows.items[result.index(id) orelse return error.InvalidBuilding];
                 if (id <= last or e.definition(data).diet != .carnivore) return error.InvalidFeederBuilding;
                 e.feeding = false;
+                last = id;
+            }
+        }
+        if (in.bufferedLen() >= 4 and std.mem.eql(u8, try in.peek(4), "FOOD")) {
+            in.toss(4);
+            const kitchens = try in.takeInt(u16, .little);
+            if (kitchens == 0 or kitchens > len) return error.InvalidBuildingTable;
+            last = 0;
+            for (0..kitchens) |_| {
+                const id = try in.takeInt(u32, .little);
+                const e = &result.rows.items[result.index(id) orelse return error.InvalidBuilding];
+                const style = std.enums.fromInt(venue.Style, try in.takeByte()) orelse return error.InvalidFoodTheme;
+                if (id <= last or style == .juniper or !venue.themed(e.definition(data).id)) return error.InvalidFoodTheme;
+                e.food_theme = style;
                 last = id;
             }
         }

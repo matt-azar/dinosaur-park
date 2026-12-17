@@ -7,6 +7,7 @@ const records = @import("building_records.zig");
 const site = @import("building_site.zig");
 const hatch = @import("hatch.zig");
 const feed = @import("building_feed.zig");
+const venue = @import("venue_design.zig");
 const Simulation = @import("simulation.zig").Simulation;
 const Draft = @import("edit.zig").Draft;
 const Table = records.Table;
@@ -19,6 +20,7 @@ pub const Build = struct {
     z: u16,
     rotation: u8 = 0,
     door: ?Site = null, // the other end of a viewing dome tunnel
+    food_theme: venue.Style = .juniper,
 };
 pub const Move = struct { id: u32, x: u16, z: u16, rotation: u8 = 0 };
 
@@ -92,12 +94,14 @@ pub fn planBuild(s: *Simulation, req: Build, submit: bool) !u32 {
     const data = try definitions(s);
     const index = try records.typeIndex(data, req.type);
     const b = &data.buildings[index];
+    if (req.food_theme != .juniper and !venue.themed(b.id)) return error.InvalidFoodTheme;
     try available(s, index);
     if (b.kind == .dome_entrance or (b.kind == .dome) != (req.door != null)) return error.InvalidDomePair;
     var next = try s.buildings.copy(s.allocator);
     defer next.deinit(s.allocator);
     const loc = Site{ .x = req.x, .z = req.z, .rotation = req.rotation };
     const id = try next.add(s.allocator, data, index, loc, s.time.tick);
+    next.rows.items[next.index(id).?].food_theme = req.food_theme;
     var draft = try Draft.init(s);
     defer draft.deinit();
     if (b.kind == .dome) {

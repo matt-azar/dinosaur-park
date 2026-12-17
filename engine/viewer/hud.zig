@@ -113,6 +113,7 @@ pub const Action = union(enum) {
     account: finance.Action,
     brush_size: i8,
     brush_shape,
+    venue_style: @import("../venue_design.zig").Style,
     variant: i8,
     report,
     advice,
@@ -166,6 +167,7 @@ pub const Rect = struct {
 
 pub const Hit = struct { action: Action, rect: Rect };
 pub const Ui = struct {
+    food_theme: @import("../venue_design.zig").Style = .juniper,
     quote: @import("estimate.zig").Cache = .{},
     at_title: bool = false,
     seed: ?u64 = null,

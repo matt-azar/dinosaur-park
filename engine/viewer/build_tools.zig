@@ -5,6 +5,7 @@ const park = @import("park");
 const catalog = @import("../catalog.zig");
 const economy = @import("../economy.zig");
 const records = @import("../building_records.zig");
+const venue = @import("../venue_design.zig");
 const dimensions = @import("../building_site.zig").dimensions;
 const geo = @import("mesh.zig");
 const Data = catalog.Data;
@@ -25,6 +26,28 @@ pub const Preview = struct {
     door_size: [2]u16 = .{ 0, 0 },
     due: ?u64 = null,
     open: bool,
+    kitchen_kind: ?u16 = null,
+    food_theme: venue.Style = .juniper,
+
+    /// Show the selected design on the proposed foundation without adding
+    /// a permanent draw instance or changing the park under the cursor.
+    pub fn kitchen(p: Preview, models: anytype, world: anytype, rejected: bool) !void {
+        const kind = p.kitchen_kind orelse return;
+        if (rejected or p.mode == .demolish) return;
+        const m = &park.world.get().map;
+        const x = p.site.x;
+        const z = p.site.z;
+        const w = p.size[0];
+        const d = p.size[1];
+        if (x + w > m.n or z + d > m.n) return;
+        var h: f64 = 0;
+        for (z..z + d) |k| for (x..x + w) |i| {
+            h += m.cellHeight(@intCast(i), @intCast(k));
+        };
+        const b = &world.catalog.?.data().buildings[kind];
+        const row = @import("../building_visual.zig").styled(b, x, z, p.site.rotation, m.cellSize(), h / @as(f64, @floatFromInt(w * d)), true, p.food_theme);
+        try models.previewLot(row);
+    }
 
     pub fn draw(p: Preview, mesh: *geo.Mesh, map: *const Map, rejected: bool) !void {
         const color: u32 = if (rejected or p.mode == .demolish or p.site.x + p.size[0] > map.n or
@@ -88,6 +111,7 @@ pub const Tools = struct {
     species: usize = 0,
     release_only: bool = false,
     turn: u8 = 0,
+    food_theme: venue.Style = .juniper,
     mode: Mode = .build,
     selected: ?records.Entry = null,
     door: ?Site = null,
@@ -138,6 +162,10 @@ pub const Tools = struct {
         i.* = (i.* + if (backwards) n - 1 else 1) % n;
     }
 
+    pub fn themed(self: *const Tools, data: *const Data) bool {
+        return self.mode == .build and self.index < self.count and venue.themed(data.buildings[self.choices[self.index]].id);
+    }
+
     pub fn rotate(self: *Tools) void {
         if (self.mode != .demolish and self.mode != .hatch)
             self.turn = (self.turn + 1) % 4;
@@ -172,6 +200,8 @@ pub const Tools = struct {
             .size = size,
             .id = if (self.selected) |e| e.id else 0,
             .name = placing.name,
+            .kitchen_kind = if (!venue.themed(placing.id)) null else if (self.selected) |held| held.kind else self.choices[self.index],
+            .food_theme = if (self.selected) |held| held.food_theme else if (venue.themed(placing.id)) self.food_theme else .juniper,
             .cost = switch (self.mode) {
                 .move => economy.moveCost(data, self.selected.?.kind),
                 .demolish => economy.refund(data, table, self.selected.?.id),
@@ -208,7 +238,7 @@ pub const Tools = struct {
             },
             .build => {
                 const b = &data.buildings[self.choices[self.index]];
-                try world.submit(.{ .build = .{ .type = b.id, .x = site.x, .z = site.z, .rotation = site.rotation, .door = self.door } });
+                try world.submit(.{ .build = .{ .type = b.id, .x = site.x, .z = site.z, .rotation = site.rotation, .door = self.door, .food_theme = p.food_theme } });
                 self.door = null;
                 const id = world.buildings.at(data, site.x, site.z).?;
                 self.due = world.buildings.get(id).?.ready;

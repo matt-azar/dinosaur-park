@@ -27,6 +27,7 @@ const Key = struct {
     lot: u16 = 0,
     site: Site = .{ .x = 0, .z = 0 },
     door: ?Site = null,
+    food_theme: @import("../venue_design.zig").Style = .juniper,
     cost: u64 = 0,
 };
 
@@ -60,6 +61,7 @@ pub const Cache = struct {
             k.lot = if (b.mode == .hatch) @intCast(tools.?.species) else tools.?.choices[tools.?.index];
             k.site = b.site;
             k.door = b.door;
+            k.food_theme = b.food_theme;
             k.cost = b.cost;
             if (b.mode == .hatch) k.period = s.time.tick;
         }
@@ -86,7 +88,7 @@ fn estimate(s: *Sim, k: Key, selection: *const Selection) !Estimate {
             },
             .build => {
                 const b = &data.buildings[k.lot];
-                _ = try construction.planBuild(s, .{ .type = b.id, .x = k.site.x, .z = k.site.z, .rotation = k.site.rotation, .door = k.door }, false);
+                _ = try construction.planBuild(s, .{ .type = b.id, .x = k.site.x, .z = k.site.z, .rotation = k.site.rotation, .door = k.door, .food_theme = k.food_theme }, false);
                 if (!@import("../vehicle_garage.zig").siteClear(&park.world.get().map, b, k.site)) return error.GarageBlocked;
             },
             .move => try construction.planMove(s, .{ .id = k.id, .x = k.site.x, .z = k.site.z, .rotation = k.site.rotation }, false),
