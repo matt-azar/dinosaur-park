@@ -1,14 +1,17 @@
-# Standalone visual comparisons
+# Dinosaur Park visual comparisons
 
 ## Reference views
 
 Use the [art direction](../art-direction.md) and the five views from the [shipping capture recipe](../../tools/store/art_direction.json). The archived art review on dellpc repeats each view at trading-day fractions 0.30 and 0.79, with 350 visitors, extra crowds near the street and exhibit, and two staged dinosaurs. The [standalone showcase](../../data/examples/showcase/README.md) starts with 215 paying visitors, 30 animals and 161 buildings at tick 90,226. No one is moved to fit the pictures. Compare the position of the eaves, shadow direction, materials, silhouettes and horizon. Expect different subjects in the foreground.
 
-Generate the park with `engine/run.sh showcase --save "$work/showcase.save"` or use the installed Showcase starting file. Use the [full model pack and an isolated profile](standalone.md#reproduce-a-run). This example captures one still using the software launcher. Use the installed `park-view` with the same flags for hardware comparisons. The output directory must exist. Choose a fresh filename each time. Use the [GPU lock](../handoffs/assignments.md) when sharing hardware.
+Start with the [isolated profile](../testing-flags.md). On dellpc take the High image first. Repeat with Ultra and a fresh output name. Keep the camera, light, tick and size fixed. For a historical comparison use the exact preset from the dated run.
 
 ```sh
-engine/view.sh --shot "$work/showcase.save" --models "$work/models.dp" \
-    --threads 4 --quality medium --frames 2 --size 932x1005 --ticks 0 \
+work=$(mktemp -d)
+tools/run.sh showcase --save "$work/showcase.save"
+tools/models.sh "$work/models.dp"
+timeout 20m flock "$HOME/.cache/dinopark-agents/gpu.lock" ./play --shot "$work/showcase.save" --models "$work/models.dp" \
+    --threads 4 --quality high --frames 2 --size 932x1005 --ticks 0 \
     --camera 194,4.55602,81,34.015107,-3.112189,-0.004876 \
     --fov 70 --light-time 0.30 --output "$work/fp-street.png"
 ```
@@ -51,7 +54,7 @@ The following median RGB8 samples in `fp_street` describe only the selected patc
 | Left paving, 0.79 | 140, 804, 74, 70 | 67/73/98 | 202/190/154 | 78/80/95 |
 | Right paving, 0.30 | 772, 804, 74, 70 | 221/202/175 | 237/220/176 | 226/205/177 |
 
-For live weather run `engine/run.sh run "$work/showcase.save" 19560 --save "$work/storm.save"`. Use the same first-person camera without `--light-time`. At tick 109,786 the seed 3 forecast gave full cloud and 0.79 rain. Compare `audit-storm.png` with `sun-storm.png`. The revised cloud layer eliminated dark inclusions and the street receded into violet rain. Faces and the crossing remained legible.
+For live weather run `tools/run.sh run "$work/showcase.save" 19560 --save "$work/storm.save"`. Use the same first-person camera without `--light-time`. At tick 109,786 the seed 3 forecast gave full cloud and 0.79 rain. Compare `audit-storm.png` with `sun-storm.png`. The revised cloud layer eliminated dark inclusions and the street receded into violet rain. Faces and the crossing remained legible.
 
 [41df90fb](https://github.com/matt-azar/dinosaur-park/commit/41df90fb) added soft pedestrian contacts on Low. The street drew 136 contacts in one extra draw call. In two close-up forest cameras, leaf cover yielded to the camera inside a crown, while trunks remained. Recheck using the [full reserve](standalone.md#live-populations) at tick zero, Low, 932 × 1005, and cameras `257.2,5.793,109,0.2,-1.570796,0` and `257,4.9354,68.2,0.2,3.141593,0`. The original `audit-canopy-low.png` and revised `contact-canopy-low.png` differ at 4,603 pixels. The second pair, `canopy68`, differs at 789.
 
@@ -73,7 +76,7 @@ To compare directional shadows use `bridge-street-medium-gold.png` and `span2-st
 
 ## Packaged scenes at 20d6307b
 
-Use the Linux build at 1280 × 720 and Medium. Supply `--frames 2 --ticks 0 --fov 46 --light-time 0.30` for the two fixed views below. The vehicle, dining room and night saves are isolated examples in the local standalone preview on dellpc. The [candidate's local visual review](../handoffs/engine-rendering.md) includes the comparison frames.
+The historical comparison used the Linux build at 1280 × 720 and Medium. Supply `--frames 2 --ticks 0 --fov 46 --light-time 0.30` for the two fixed views below. The vehicle, dining room and night saves are isolated examples in the local standalone preview on dellpc. The [candidate's local visual review](../handoffs/engine-rendering.md) includes the comparison frames.
 
 | Scene | Starting point | Observed |
 | --- | --- | --- |
@@ -87,7 +90,7 @@ For the shuttle and helicopter, an interactive import in Chromium and the Linux 
 
 ## Remaining qualification
 
-These checks qualify the listed cameras on one Linux GPU. The scene differs from the art plates in the detail of the painted tree crowns, the distant mountain color, some building and fence materials, foreground staging and cloud shapes. Check those again alongside close-up crowds and overlapping riders when reviewing the next packaged build. Retain the bright hall and dark reserve scenes in the [room and owner pass](../handoffs/engine-owner.md).
+These checks qualify the listed cameras on one Linux GPU. The scene differs from the art plates in the detail of the painted tree crowns, the distant mountain color, some building and fence materials, foreground staging and cloud shapes. Check those again alongside close-up crowds and overlapping riders when reviewing the next packaged build. Retain the bright hall and dark reserve scenes in the [room and owner pass](https://github.com/matt-azar/dinosaur-park/blob/93ae749e1835c9d57ad621c0739e02d06dc22a46/docs/handoffs/engine-owner.md).
 
 The 1280 × 720 Day 13 view on Linux and in the packaged Chromium game shows the same shoreline, central balloon, shops, enclosure fences and long road bridge. The two visits loaded the same 192-cell park and ran to different ticks. At 150% device scale, the 960 × 540 browser view drew to 1440 × 810. The title, showcase and enlarged pause screen reported zero WebGL errors.
 

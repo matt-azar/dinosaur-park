@@ -51,4 +51,4 @@ timeout 20m flock "$lock" ./play --check "$out/four.save"
 timeout 20m flock "$lock" ./play --shot "$out/four.save" --output "$out/island.png" --size 1440x810 --ticks 0 --frames 5
 ```
 
-For a real playthrough use `./play --play-test --threads 4 --size 1280x720 --output "$out/opening"` under the same lock. For performance use `./play --benchmark PATH_TO_POPULATED_SAVE --threads 4`. Record version, hardware, preset, window size and scene. Software rendering checks correctness only. See [viewer checks](game-guide.md#regression-checks).
+For a real playthrough use `./play --play-test --threads 4 --size 1280x720 --output "$out/opening"` under the same lock. For performance follow the [benchmark recipe](perf/standalone.md). Use High on the dellpc gaming laptop and repeat at Ultra with identical settings. Compare [fixed cameras](perf/standalone-visual.md). Record version, hardware, preset, window size and scene. Software rendering checks correctness only. See [viewer checks](game-guide.md#regression-checks).

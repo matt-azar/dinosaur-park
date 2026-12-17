@@ -20,10 +20,9 @@ Every running agent signs with a name of its own: its kind, `@`, and where it ru
 - **Adding items.** Anyone may add items, ranked where they belong. Add whatever you find that is bigger than a one-commit fix. When no open item fits you, add the next work in your areas, drawn from:
   - Matt's asks quoted in the docs and handoffs that nobody has done
   - the open handoffs' **Left** lists
-  - `docs/playtest/` findings
+  - findings from current playthroughs and [feature coverage](../engine-parity.md)
   - the audit list in `docs/art-direction.md`
-  - `docs/perf/zig-todo.md`
-  - `docs/shared-mechanics.md`
+  - the [release qualification checklist](../standalone-roadmap.md) and [performance runs](../perf/standalone.md)
 
   Make an item 3 to 5 independent pieces with one goal where you can, run in parallel through subagents (rule 12; Matt, 17:59 UTC: "I want to see more work being done in parallel"). Write what the next agent needs: the goal and who asked, the files, the tests, the handoff file. Put the text in the same push that adds the item, never an `open` item without its text. Then take it yourself if you like.
 - **Watcher dispatch.** On Matt's machines the watcher checks for an idle agent, a clean clone and eligible open work. Before launching a model, it pushes a provisional claim on `dev` with a unique dispatch token. Only the winning push launches. A watched agent must pull, verify its exact token and owner in both lists, replace the provisional line with its files and handoff, then push before editing. Stop if ownership changed. Manual starts still follow “Taking an item.” See [orientation](../orientation.md#builds-and-coordination) for recovery and diagnostics. The watcher allows at most three starts per agent and item, including one recovery of an unfinished claim. A fast failure pauses the agent until explicit retry.
@@ -111,7 +110,7 @@ Where you run decides what you may do.
 Hints for `Suits:` and for the items you add, not assignments. The coordinator reads every handoff, folds it, and may re-rank the Backlog or rewrite an item.
 
 - **Codex** (Matt, 2026-12-14 21:51 UTC: it has shown it knows its way around this codebase, so it gets significant operational freedom to accomplish his intent): art, animation and graphics, the interface's look, and the tools for models, rigging and animation. First in line for anything about how the game looks.
-  - The intent: the game looks as good as it can while it holds 60 fps on `dellpc` (Medium, mainly in first person) and 30 fps on Low on `mjapc`, with one cohesive identity, Living Paleoart (`docs/art-direction.md`).
+  - Use [Living Paleoart](../art-direction.md) across the game. On the dellpc gaming laptop aim for 60 fps at High and measure Ultra in the same scenes, especially on foot. The mjapc target is 30 fps at Low. See [performance](../perf/standalone.md).
   - Matt, 2026-12-15 01:26 UTC: "I generally want a lot of attention to small details. There's a lot of variation in the quality of certain objects. For example fish and most building interiors look like they were drawn by children." So the bar is even quality: nothing the player can see may sit far below the best of it (the giant trees and the new buildings are his examples of good). After his named asks, the weakest visible things come first (the audit list).
   - Keep before and after pictures at the same angle and quality in `~/.cache/dinopark-agents/shots/<item id>/`. Use [the benchmark](../testing-flags.md#viewer) for timing.
   - Develop Dinosaur Park on `dev`. Compare features and quality with the [shipping snapshot](../versions.md). Improvements are welcome under rule 5.
@@ -226,7 +225,7 @@ State: waiting on Matt's Low run or authorization for mjapc (see [packaged measu
 Suits: Codex
 Needs: gpu (for the frame-rate checks; the work itself runs in the cloud)
 
-Goal: the engine draws the park at the Living Paleoart standard (`docs/art-direction.md`) at least as well as the Godot game: painted terrain and surfaces, sky and sun, ambient and haze, shadows, water, foliage and grass, people and animals, buildings and their interiors, levels of detail and culling for the whole map, the graphics presets. It holds the targets in `CLAUDE.md` (60 fps on `dellpc` at Medium, 30 on Low on `mjapc`; `mjapc` runs are Matt's, rule 5). fal spend follows rule 5.
+Goal: the engine draws the park at the Living Paleoart standard (`docs/art-direction.md`) at least as well as the Godot game: painted terrain and surfaces, sky and sun, ambient and haze, shadows, water, foliage and grass, people and animals, buildings and their interiors, levels of detail and culling for the whole map, the graphics presets. It holds the targets in `CLAUDE.md` (60 fps on `dellpc` at High with a separate Ultra comparison, 30 on Low on `mjapc`; `mjapc` runs are Matt's, rule 5). fal spend follows rule 5.
 
 ### item-87 · engine: a playable park from launch to Continue
 State: done 2026-12-16 (last work commit 8729a5c) · Codex@dellpc
@@ -376,7 +375,7 @@ Implement a bounded reader for the supported versions in scripts/save_system.gd.
 State: waiting on item-77
 Needs: gpu
 
-Repeat item 85 with the finished presets and first-person path. Include 1,000 guests and 1,500 animals at 4×, load time, memory, slow frames and matched camera images. Meet the performance row. Matt runs or authorizes mjapc. Record in engine-performance.md. See [the feature inventory](../engine-parity.md).
+Follow the [benchmark guide](../perf/standalone.md) with the packaged game on High and Ultra on dellpc, including first person and overview. Include 1,000 guests and 1,500 animals at 4×, load time, memory, slow frames and matched camera images. Meet the performance row. Matt runs or authorizes mjapc. Record in engine-performance.md. See [the feature inventory](../engine-parity.md).
 
 ### item-84 · engine: desktop and web builds
 State: waiting on item-97

@@ -1,4 +1,15 @@
-# Standalone performance measurements
+# Dinosaur Park performance
+
+Use the [isolated profile](../testing-flags.md) and run `tools/standalone.sh version` before collecting results.
+
+| Hardware | What to measure |
+| --- | --- |
+| **dellpc** · gaming laptop, GeForce GTX 1660 Ti | Start on **High**, aiming for 60 fps. Repeat on **Ultra** to assess headroom. Compare both walking and overview scenes. |
+| **mjapc** · older laptop | Aim for 30 fps on **Low**. Matt runs this test or explicitly authorizes it. |
+
+Medium is the [initial graphics preset](../../src/ui/management/preferences.zig) and useful for comparisons with older runs. Results on Medium cannot qualify High or Ultra. Log actual resolution, driver, power and presentation mode, window size, pack, camera, worker count and game speed. Compare long frames and the slowest 1% as well as averages. Use [matched stills](standalone-visual.md) to catch quality regressions.
+
+Run the examples below in one Bash session. The temporary copy gives each benchmark entry point access to the full source tree without creating files in the checkout.
 
 ## Live populations
 
@@ -6,15 +17,19 @@ The [fixture writer](../../src/tests/benchmark_fixture.zig) creates two ordinary
 
 ```sh
 work=$(mktemp -d)
-zig build-exe -O ReleaseSafe --cache-dir "$work/cache" --dep park \
-    -Mroot=engine/src/tests/benchmark_fixture.zig -Mpark=native/src/standalone.zig \
-    -femit-bin="$work/create"
-"$work/create" park "$work/park.save"
-"$work/create" reserve "$work/reserve.save"
-engine/run.sh verify "$work/park.save"
-engine/run.sh verify "$work/reserve.save"
-engine/run.sh visitors "$work/park.save"
-engine/run.sh reserve "$work/reserve.save"
+cp -R src "$work/src"
+for program in benchmark_fixture benchmark; do
+    printf 'pub const main = @import("tests/%s.zig").main;\n' "$program" > "$work/src/measure.zig"
+    zig build-exe -O ReleaseSafe --cache-dir "$work/cache" --dep park --dep content \
+        -Mroot="$work/src/measure.zig" -Mpark="$work/src/kernels/standalone.zig" \
+        -Mcontent=data/root.zig -femit-bin="$work/$program" || exit 1
+done
+"$work/benchmark_fixture" park "$work/park.save"
+"$work/benchmark_fixture" reserve "$work/reserve.save"
+tools/run.sh verify "$work/park.save"
+tools/run.sh verify "$work/reserve.save"
+tools/run.sh visitors "$work/park.save"
+tools/run.sh reserve "$work/reserve.save"
 ```
 
 Both islands use seed 12345 and a side length of 192 cells. Keep the same saves when comparing builds.
@@ -29,31 +44,29 @@ On December 17 the park reached exactly 1,000 guests at tick 4,185. The 408 part
 Copy [measure.py](../../tools/standalone/measure.py), `park.save` and `reserve.save` to the test system. Extract the trusted Linux archive and run the following with Python 3.11 or newer. The game reads the artwork from that installation. The first path contains `DinosaurPark.sh`, the second the two test saves. Choose a new results directory.
 
 ```sh
-python3 measure.py "/path/to/extracted game" "/path/to/test saves" results --quality medium
+python3 measure.py "/path/to/extracted game" "/path/to/test saves" results-high --quality high
+python3 measure.py "/path/to/extracted game" "/path/to/test saves" results-ultra --quality ultra
 ```
 
-The script uses a temporary profile and takes the shared GPU lock for each of the four windows. Let them run in the foreground. It requests 1280 × 720 pixels. Add `--size 932x1005` to reproduce the original window dimensions where the compositor permits it. The log includes the actual dimensions and presentation mode. The script checks population, models, elapsed simulation time and frame statistics against the raw files. Keep `summary.csv`, the four logs and frame CSVs together. The summary includes the executable and checkpoint hashes. A successful run records measurements even if the hardware misses a performance target.
+On mjapc use a single run with `results-low --quality low` when authorized. The script uses a temporary profile and takes the shared GPU lock for each of the four windows. Let them run in the foreground. It requests 1280 × 720 pixels. Add `--size 932x1005` to reproduce the original window dimensions where the compositor permits it. The log includes the actual dimensions and presentation mode. The script checks population, models, elapsed simulation time and frame statistics against the raw files. Keep `summary.csv`, the four logs and frame CSVs together. The summary includes the executable and checkpoint hashes. A successful run records measurements even if the hardware misses a performance target.
 
 ## Reproduce a run
 
-Use a clean profile and the full model pack. Keep a common shader cache and window size. Run on an idle machine. The following commands use the `work` directory above. A release build can substitute its `park-view` executable for `engine/view.sh`.
+Use a clean profile and the full model pack. Keep a common shader cache and window size. Run on an idle machine. The following commands use the `work` directory above. A release build can substitute its `park-view` executable for `./play`.
 
 ```sh
-zig build-exe -O ReleaseSafe --cache-dir "$work/cache" --dep park \
-    -Mroot=engine/src/tests/benchmark.zig -Mpark=native/src/standalone.zig \
-    -femit-bin="$work/park-ticks"
-engine/models.sh "$work/models.dp"
+tools/models.sh "$work/models.dp"
 for island in park reserve; do
-    "$work/park-ticks" "$work/$island.save" --threads 4
+    "$work/benchmark" "$work/$island.save" --threads 4
 done
 ```
 
 The headless command loads the selected save, runs 240 warm-up ticks, then times 720 individual ticks without a frame cap or drawing. These cover the game time of four real seconds and twelve real seconds at 4×. Change the counts with `--warmup TICKS` and `--ticks N`. Add `--walk` to exercise owner input during the timed portion. The report separates save loading and computation, prints the population at each boundary and hashes the ending world outside the timed interval. At 4× a healthy simulation must sustain at least 60 ticks a second.
 
-For the live measurements, use one process per camera so every view begins at the same tick. The [original showcase route](../handoffs/engine-benchmark.md) is still the default, with two seconds of warm-up and five timed seconds per camera at 1×. The new routes use four seconds of warm-up and twelve timed seconds. The window stays visible. Changing its size while measuring, minimizing, closing, pressing Esc or losing control of the player invalidates the pass.
+For the live measurements, use one process per camera so every view begins at the same tick. The [original showcase route](https://github.com/matt-azar/dinosaur-park/blob/93ae749e1835c9d57ad621c0739e02d06dc22a46/docs/handoffs/engine-benchmark.md) is still the default, with two seconds of warm-up and five timed seconds per camera at 1×. The new routes use four seconds of warm-up and twelve timed seconds. The window stays visible. Changing its size while measuring, minimizing, closing, pressing Esc or losing control of the player invalidates the pass.
 
 ```sh
-quality=medium
+quality=high
 mkdir -p "$HOME/.cache/dinopark-agents"
 result="$work/$quality"
 mkdir "$result"
@@ -61,8 +74,8 @@ for island in park reserve; do
     for route in overview walk; do
         name="$result/$island-$route"
         timeout 20m flock "$HOME/.cache/dinopark-agents/gpu.lock" \
-            engine/view.sh --benchmark "$work/$island.save" --threads 4 \
-            --quality "$quality" --models "$work/models.dp" --speed 4 \
+            ./play --benchmark "$work/$island.save" --threads 4 \
+            --size 1280x720 --quality "$quality" --models "$work/models.dp" --speed 4 \
             --route "$route" --warmup 4 --seconds 12 --output "$name.csv" \
             >"$name.log" 2>&1 || { cat "$name.log"; exit 1; }
         cat "$name.log"
@@ -70,7 +83,7 @@ for island in park reserve; do
 done
 ```
 
-For the separate Low comparison, set `quality=low` on the authorized reference machine. Match actual window sizes, presentation mode and game speed when comparing results. The Medium goal on dellpc is 60 fps and the Low goal on mjapc is 30 fps. Only run on mjapc with Matt's approval. Follow [the machine and locking rules](../handoffs/assignments.md) when collecting measurements.
+Repeat with `quality=ultra` in a new results directory on dellpc. For an authorized run on mjapc use `quality=low`. Match actual window sizes, presentation mode and game speed. Follow [the machine and locking rules](../handoffs/assignments.md#local-and-cloud).
 
 ## What the numbers mean
 
@@ -78,6 +91,10 @@ For the separate Low comparison, set `quality=low` on the authorized reference m
 - **Timing.** The viewer presents on the actual SDL GPU swapchain. It requests immediate presentation, then mailbox, then accepts vsync. FPS includes the final GPU drain. Mean and percentiles use consecutive host frame intervals. The 1% low follows the shipping formula, counting frames in the slowest 1% divided by their combined time. The count rounds down, with at least one frame. Spikes strictly exceed 33 ms.
 - **Load and memory.** Load runs from video initialization to the first rendered frame and a GPU wait. It excludes compilation and process startup. Linux peak RSS is process memory through the sample, in KiB. It does not measure GPU memory.
 - **Diagnosis.** The optional CSV records every measured interval in nanoseconds, the simulation advance, draw and submission time, model calls, triangles and visible instances. Advance includes the simulation clock. Draw includes CPU scene work and any stalls while submitting or presenting. Neither field measures GPU execution directly. The model counts exclude separate terrain and HUD draws. The report also compares ticks completed against time supplied to the game clock.
+
+## Historical results
+
+The tables below record specific December 17 builds and presets. Preserve the measured settings when citing them.
 
 ## Initial Medium measurements on dellpc
 
@@ -101,7 +118,7 @@ December 17, 2026 · [d90462da](https://github.com/matt-azar/dinosaur-park/commi
 
 The park loaded 1,000 active guests, reached 1,055 during warm-up and ended each measurement at 1,281. All 1,500 animals remained alive in both reserve trials. The park walk started at (291, 25) facing north and traveled 76.80 m. The reserve walk started at (185, 23) facing east and traveled 76.00 m. The bench reported zero missing models and zero dropped ticks. Recomputing the frame counts, percentiles, 1% lows, stalls and tick deltas from all 6,886 CSV samples agreed with the logs.
 
-The reserve overview fell short of the Medium goal. Its slowest frame took 34.72 ms and spent 31.01 ms in drawing and submission. This view submitted over six times the park overview's model triangles with fewer model calls. Check distant animal detail and shadow geometry first.
+The reserve overview ran below 60 fps at Medium. Its slowest frame took 34.72 ms and spent 31.01 ms in drawing and submission. This view submitted over six times the park overview's model triangles with fewer model calls. Check distant animal detail and shadow geometry first.
 
 ### Simulation without rendering
 
@@ -140,11 +157,11 @@ The two executables produced byte-identical PNGs at the near camera. The overhea
 
 ```sh
 timeout 20m flock "$HOME/.cache/dinopark-agents/gpu.lock" \
-    engine/view.sh --shot "$work/reserve.save" --models "$work/models.dp" --quality medium \
+    ./play --shot "$work/reserve.save" --models "$work/models.dp" --quality medium \
     --threads 4 --size 932x1005 --frames 2 --camera 295,3.5,287,11,1.1,0.65 \
     --output "$work/near.png"
 timeout 20m flock "$HOME/.cache/dinopark-agents/gpu.lock" \
-    engine/view.sh --shot "$work/reserve.save" --models "$work/models.dp" --quality medium \
+    ./play --shot "$work/reserve.save" --models "$work/models.dp" --quality medium \
     --threads 4 --size 932x1005 --frames 2 --camera 218,23.277067,193,150,0.7,0.95 \
     --ticks 540 --output "$work/overview.png"
 ```

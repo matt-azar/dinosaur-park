@@ -1,4 +1,4 @@
-# Dinosaur Park in standalone Zig
+# Dinosaur Park play and command guide
 
 A headless park simulator and an optional SDL3 GPU viewer share one world, one 15 Hz clock and one save format. Both build with Zig 0.17.1. Run `tools/standalone.sh version` to identify the [Dinosaur Park revision](versions.md). Use the [offline importer](handoffs/engine-import.md) to convert copies of DP-Godot saves. See [what runs in Zig](zig-engine.md) and the [clean build and packaging guide](standalone-build.md).
 
@@ -275,7 +275,7 @@ Exercises can be saved. Missions restart from the briefing and do not create par
 
 ### Graphics
 
-Choose Low, Medium, High or Ultra under **Menu → Graphics**. Medium is the default. The settings adjust distant dinosaur detail, shadow coverage, haze distance, ground strokes and ripples. Adjust render scale (50% to 125%), antialiasing, model detail, shadows, ground cover, viewing distance, surface detail or glow separately for a Custom preset. The interface stays at the window resolution. High requests 2× MSAA and Ultra requests 4×. If a device lacks that level, the viewer tries a lower sample count or filters edges in the shader. Night brightness and the frame rate counter stay independent. Low renders at 75% scale and disables dynamic shadows and ground cover. Use `--quality low`, `--quality medium`, `--quality high` or `--quality ultra` to choose a preset for a picture or benchmark.
+Choose Low, Medium, High or Ultra under **Menu → Graphics**. Medium is the default. On a gaming laptop like dellpc, start at High and try Ultra. The settings adjust distant dinosaur detail, shadow coverage, haze distance, ground strokes and ripples. Adjust render scale (50% to 125%), antialiasing, model detail, shadows, ground cover, viewing distance, surface detail or glow separately for a Custom preset. The interface stays at the window resolution. High requests 2× MSAA and Ultra requests 4×. If a device lacks that level, the viewer tries a lower sample count or filters edges in the shader. Night brightness and the frame rate counter stay independent. Low renders at 75% scale and disables dynamic shadows and ground cover. Use `--quality low`, `--quality medium`, `--quality high` or `--quality ultra` to choose a preset for a picture or benchmark.
 
 On generated islands the trading day changes the sunlight from cool twilight through gold into daylight and back. The sun, water and cloud movement pause with the park. Captures keep the original daylight for comparisons.
 
@@ -314,7 +314,7 @@ The headless `--footing` check follows the current dinosaurs for eight seconds a
 
 ### Measure live frame rates
 
-Run `tools/view.sh --benchmark showcase.park --threads 4 --models models.dp` with a fresh showcase capture and the model pack above. This opens a real Vulkan window. Leave the window visible and at the same size throughout. Esc cancels. The two close cameras are specific to the showcase layout.
+Create a fresh showcase with `tools/run.sh showcase --save showcase.save`, then run `./play --benchmark showcase.save --threads 4 --quality high` from the repository root. See the [performance guide](perf/standalone.md) for 4× tests with a busy park and a full reserve. This opens a real Vulkan window. Leave the window visible and at the same size throughout. Esc cancels. The two close cameras are specific to the showcase layout.
 
 Each of three views warms for two seconds, then pans through 0.6 radians for five seconds at 1× simulation speed. The HUD, residents, model animation and shadows stay on. The report prints the actual pixel size, presentation mode, tick count, frames per second including the final GPU drain, frame interval percentiles and worst interval in microseconds, and count over 33 ms. Intervals are measured between submissions, not GPU-only timings. Compare like sizes and presentation modes. Vsync can cap the result if neither immediate nor mailbox presentation is available.
 
