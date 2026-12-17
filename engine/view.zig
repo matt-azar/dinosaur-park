@@ -43,6 +43,7 @@ const Options = struct {
     save: ?[]const u8 = null,
     models: ?[]const u8 = null,
     shot: Shot = .{},
+    benchmark: @import("viewer/benchmark.zig").Options = .{},
     mute: bool = false,
     challenges: bool = false,
     play_test: bool = false,
@@ -117,6 +118,8 @@ const Options = struct {
                 opts.models = args[i + 1];
             } else if (std.mem.eql(u8, args[i], "--save") and opts.save == null) {
                 opts.save = args[i + 1];
+            } else if (opts.mode == .benchmark) {
+                try opts.benchmark.option(args[i], args[i + 1]);
             } else if (opts.mode == .shot or opts.mode == .ui_test or opts.mode == .title_test) {
                 try opts.shot.option(args[i], args[i + 1]);
             } else return error.InvalidArguments;
@@ -2483,85 +2486,6 @@ pub const Scene = struct {
         return true;
     }
 
-    // Use identical camera paths across runs. Keep the real clock, HUD,
-    // simulation, swapchain and animation, but ignore camera input.
-    fn benchmark(self: *Scene, window: *sdl.SDL_Window) !void {
-        const device = self.renderer.device;
-        if (self.models == null) return error.ModelsRequired;
-        if (@hasDecl(sdl, "SDL_PROP_GPU_DEVICE_NAME_STRING")) {
-            const name = sdl.SDL_GetStringProperty(sdl.SDL_GetGPUDeviceProperties(device), sdl.SDL_PROP_GPU_DEVICE_NAME_STRING, "unknown");
-            std.debug.print("GPU {s}\n", .{name});
-        }
-        var presentation: []const u8 = "vsync";
-        for ([_]sdl.SDL_GPUPresentMode{ sdl.SDL_GPU_PRESENTMODE_IMMEDIATE, sdl.SDL_GPU_PRESENTMODE_MAILBOX }) |mode| {
-            if (!sdl.SDL_WindowSupportsGPUPresentMode(device, window, mode)) continue;
-            if (!sdl.SDL_SetGPUSwapchainParameters(device, window, sdl.SDL_GPU_SWAPCHAINCOMPOSITION_SDR, mode)) return error.PresentModeFailed;
-            presentation = if (mode == sdl.SDL_GPU_PRESENTMODE_IMMEDIATE) "immediate" else "mailbox";
-            break;
-        }
-        try self.world.time.setSpeed(1);
-        // The first present maps the window. Its model uploads can outlast
-        // warm-up, leaving the compositor's configure event pending.
-        try self.draw(true);
-        if (!sdl.SDL_WaitForGPUIdle(device)) return error.FrameWaitFailed;
-        const home = self.orbit;
-        const views = [_][]const u8{ "overview", "lakeside", "shops" };
-        var times: [16384]u64 = undefined;
-        for (views, 0..) |label, index| {
-            self.orbit = home;
-            switch (index) {
-                0 => {},
-                1 => (Shot{ .camera = .{ 234, 4.19, 260, 19.8, 1.02, 0.18 } }).apply(&self.orbit),
-                else => (Shot{ .camera = .{ 193, 4.4, 53, 27, -0.84, 0.52 } }).apply(&self.orbit),
-            }
-            const yaw = self.orbit.yaw;
-            for ([_]u64{ 2, 5 }, 0..) |duration, phase| {
-                const begin = sdl.SDL_GetTicksNS();
-                var previous = begin;
-                var count: usize = 0;
-                var spikes: usize = 0;
-                var dt: u64 = 0;
-                const tick = self.world.time.tick;
-                while (previous - begin < duration * std.time.ns_per_s) {
-                    var event: sdl.SDL_Event = undefined;
-                    while (sdl.SDL_PollEvent(&event)) {
-                        if (event.type == sdl.SDL_EVENT_QUIT or (event.type == sdl.SDL_EVENT_KEY_DOWN and event.key.key == sdl.SDLK_ESCAPE)) return error.BenchmarkCanceled;
-                    }
-                    var w: c_int = 0;
-                    var h: c_int = 0;
-                    if (!sdl.SDL_GetWindowSizeInPixels(window, &w, &h) or w <= 0 or h <= 0 or sdl.SDL_GetWindowFlags(window) & sdl.SDL_WINDOW_MINIMIZED != 0) return error.NoWindowSize;
-                    if (phase == 1 and (self.width != w or self.height != h)) {
-                        std.debug.print("Window changed from {d}x{d} to {d}x{d}\n", .{ self.width, self.height, w, h });
-                        return error.BenchmarkResized;
-                    }
-                    self.width = @intCast(w);
-                    self.height = @intCast(h);
-                    const t = @as(f32, @floatFromInt(previous - begin)) / @as(f32, @floatFromInt(duration * std.time.ns_per_s));
-                    self.orbit.yaw = yaw + (if (phase == 0) @as(f32, -0.5) else t - 0.5) * 0.6;
-                    try self.world.frame(dt);
-                    try self.draw(true);
-                    const now = sdl.SDL_GetTicksNS();
-                    dt = now - previous;
-                    previous = now;
-                    if (count == times.len) return error.TooManyFrames;
-                    times[count] = dt;
-                    count += 1;
-                    if (dt > 33_000_000) spikes += 1;
-                }
-                if (!sdl.SDL_WaitForGPUIdle(device)) return error.FrameWaitFailed;
-                if (phase == 0) continue;
-                const elapsed = sdl.SDL_GetTicksNS() - begin;
-                std.mem.sort(u64, times[0..count], {}, std.sort.asc(u64));
-                const fps = @as(f64, @floatFromInt(count)) * 1e9 / @as(f64, @floatFromInt(elapsed));
-                std.debug.print("BENCH {s} {d}x{d} {s} frames={d} ticks={d} fps={d:.1} p95_us={d} p99_us={d} worst_us={d} over33ms={d}\n", .{
-                    label,                                self.width,                           self.height,             presentation, count, self.world.time.tick - tick, fps,
-                    times[(count * 95 - 1) / 100] / 1000, times[(count * 99 - 1) / 100] / 1000, times[count - 1] / 1000, spikes,
-                });
-                self.models.?.counts();
-            }
-        }
-    }
-
     /// Shared by the desktop loop and the browser frame callback. Reset
     /// the host clock after a load to skip time spent rebuilding the scene.
     pub fn advance(self: *Scene, dt: f32, elapsed: u64, mode: Mode, frames: usize) !bool {
@@ -3816,7 +3740,7 @@ fn run(init: std.process.Init) !void {
                     break;
                 }
             },
-            .benchmark => try scene.benchmark(window.?),
+            .benchmark => try @import("viewer/benchmark.zig").run(&scene, window.?, opts.benchmark, start),
             .check => try scene.check(init.gpa),
             .ui_test => try scene.uiTest(init.gpa, opts.shot),
             .shot => try scene.photograph(init.gpa, init.io, opts.shot, start),
@@ -3838,7 +3762,7 @@ pub fn main(init: std.process.Init) u8 {
     run(init) catch |err| {
         std.debug.print("park-view: {s}\n", .{@errorName(err)});
         if (err == error.InvalidArguments)
-            std.debug.print("park-view [--title | --title-test | --play-test | --challenge-test] or [--benchmark | --ui-test | --shot | --check | --edit-test | --build-test | --finance-test | --visitors-test | --staff-test | --window-test] FILE|--continue [--save-on-exit] [--threads N] [--save NEW_FILE] [--models PACK|none] [--quality low|medium|high|ultra]\n  --shot requires --output NEW.png [--hud] [--camera X,Y,Z,DIST,YAW,PITCH] [--ticks N] [--size WxH] [--frames N]\n", .{});
+            std.debug.print("park-view [--title | --title-test | --play-test | --challenge-test] or [--benchmark | --ui-test | --shot | --check | --edit-test | --build-test | --finance-test | --visitors-test | --staff-test | --window-test] FILE|--continue [--save-on-exit] [--threads N] [--save NEW_FILE] [--models PACK|none] [--quality low|medium|high|ultra]\n  --benchmark accepts [--route showcase|overview|walk] [--speed 1|2|4] [--warmup S] [--seconds S] [--output NEW.csv]\n  --shot requires --output NEW.png [--hud] [--camera X,Y,Z,DIST,YAW,PITCH] [--ticks N] [--size WxH] [--frames N]\n", .{});
         if (err == error.VideoFailed or err == error.WindowFailed) std.debug.print("{s}\n", .{sdl.SDL_GetError()});
         return 1;
     };
