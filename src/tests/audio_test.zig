@@ -65,12 +65,14 @@ test "sound: priorities, reach, stereo, phase continuity and independent speech"
     try t.expectEqual(.msg_alert, mixer.clicks[0].cue.?);
     try t.expectEqual(1, mixer.next_ui);
     try t.expectEqual(6, mixer.engines[5].owner.?);
+    const start = mixer.engines[0].index;
+    try t.expect(start != mixer.engines[1].index);
     var out: [6]f32 = undefined;
     mixer.render(&bank, &out);
     try t.expect(out[1] > out[0]);
-    try t.expectEqual(1.0, out[1]);
+    try t.expectApproxEqAbs(mix.ceiling, out[1], 1e-6);
     mixer.apply(&bank, frame, &.{});
-    try t.expectEqual(3.0, mixer.engines[0].index);
+    try t.expectApproxEqAbs(@mod(start + 3, @as(f64, noise.len)), mixer.engines[0].index, 1e-6);
     mixer.say(.remark, bank.cues[0], null, 1);
     mixer.say(.conversation, bank.cues[0], null, 1);
     try t.expect(mixer.speaking(.conversation) and mixer.speaking(.remark));

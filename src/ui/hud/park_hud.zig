@@ -152,7 +152,7 @@ pub fn status(c: Canvas, info: hud.Info, world: ?*Simulation) !void {
         try c.button(256, 18, 89, 32, try print(&buf, "Dinosaurs {d}", .{n.dinosaurs}), .census, c.ui.panel == .reserve);
     } else if (info.can_build) {
         const cash = info.cash orelse 0;
-        try c.button(56, 18, 91, 32, hud.dollars(&money, cash, 87), .{ .key = 'f' }, false);
+        try c.button(56, 18, 91, 32, hud.cashBadge(&money, cash), .{ .key = 'f' }, false);
         if (world) |w| {
             try @import("../management/report.zig").clock(c, w, 149, 21, 197);
             const rating = w.visits.rating();
@@ -170,6 +170,13 @@ pub fn status(c: Canvas, info: hud.Info, world: ?*Simulation) !void {
         try c.centered(54, 28, 101, "Field study", 12, ink);
         try c.button(158, 18, 91, 32, try print(&buf, "Animals {d}", .{info.dinos}), .animals, false);
         try c.centered(252, 28, 85, try print(&buf, "Guests {d}", .{info.guests}), 12, ink);
+    }
+    if (c.ui.settings.stats and c.ui.fps != 0) {
+        const fps = try print(&buf, "{d} FPS", .{c.ui.fps});
+        const left = x - 13 - c.bodyWidth(fps, 14);
+        for ([_]Point{ .{ -1, -1 }, .{ 1, -1 }, .{ -1, 1 }, .{ 1, 1 }, .{ 0, 1.5 } }) |d|
+            try c.text(left + d[0], 27 + d[1], fps, 14, 0x131817);
+        try c.text(left, 27, fps, 14, paper);
     }
     try c.plate(x, 10, 156, 48);
     for ([_]u8{ 0, 1, 2, 4 }, [_]Text{ "ui_pause", "ui_play", "ui_fast", "ui_faster" }, 0..) |speed, id, i| {

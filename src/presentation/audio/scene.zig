@@ -62,11 +62,25 @@ const Resident = struct {
     roar: f64 = -1,
 };
 
-const Motor = struct { generation: u32 = 0, parked: u64 = 0, speed: f32 = 0 };
+const Motor = struct {
+    generation: u32 = 0,
+    speed: f32 = 0,
+    idle_until: u64 = 0,
+
+    // A parked vehicle is scenery until it moves. In particular, loading
+    // a park must not turn on the whole motor pool for the first few seconds.
+    fn running(self: *Motor, generation: u32, tick: u64, speed: f32, dt: f32) bool {
+        if (self.generation != generation) self.* = .{ .generation = generation };
+        if (speed > 0.15) self.idle_until = tick +| 2 * HZ;
+        self.speed += (speed - self.speed) * @min(1, dt * 4);
+        return tick < self.idle_until;
+    }
+};
 const Walk = struct {
     feet: Vec,
     yaw: f32,
     running: bool,
+    flooring: bool,
     walking: bool,
     wet: bool,
     step: bool,
@@ -78,7 +92,8 @@ const Walk = struct {
             .feet = point(o),
             .yaw = @floatCast(o.yaw),
             .running = o.running,
-            .walking = o.exposed() and o.speed > 0.1 and o.until_morning == 0,
+            .flooring = o.mode == .room or o.mode == .deck,
+            .walking = !s.time.paused and (o.exposed() or o.mode == .room or o.mode == .deck) and o.speed > 0.1 and o.jump <= 0 and o.until_morning == 0,
             .wet = o.swimming,
             .step = o.stride >= std.math.pi,
         };
@@ -150,21 +165,31 @@ const Terrain = struct {
             const reg = &pop.registry;
             for (0..reg.slots(.guest)) |i| {
                 const person = reg.get(reg.handle(.guest, i) orelse continue).?;
-                if (@abs(person.x - p[0]) < near and @abs(person.z - p[2]) < near) guests += 1;
+                if (!person.visible or person.vehicle != null) continue;
+                const dx: f32 = @floatCast(person.x - p[0]);
+                const dz: f32 = @floatCast(person.z - p[2]);
+                const weight = @max(0, 1 - (dx * dx + dz * dz) / (near * near));
+                guests += weight * weight;
             }
         }
-        const crowd = @min(1, @sqrt(guests / 30));
+        // The crowd bed already contains fourteen simultaneous voices.
+        // Save it for actual groups and leave space for individual remarks.
+        const crowd = smooth(0.5, 20, guests);
         const forest = (1 - 0.9 * storm) * (1 - 0.6 * alt) * close;
-        var out = Terrain{ .gains = .{
-            @min(1.2, 0.3 + 0.45 * alt + 0.25 * cloud + 0.6 * storm),
-            (1 - dusk) * (0.25 + 0.75 * wooded) * forest,
-            (0.25 + 0.75 * dusk) * (0.3 + 0.7 * wooded) * forest * (0.6 + 0.4 * dusk),
-            (0.4 + 0.6 * wooded) * (1 - 0.8 * storm) * (1 - 0.4 * alt),
-            shore * (1 + 0.4 * storm) * (1 - 0.3 * alt),
-            @min(storm * 1.4, 1.2) * @as(f32, if (sample.walk != null) 1.15 else 1),
-            crowd * (1 - 0.5 * alt) * close * (1 - 0.5 * storm),
-            0,
-        } };
+        var out = Terrain{
+            .gains = .{
+                // A little air survives in a sheltered clearing. Height opens
+                // the canopy, but only bad weather should sound like a gale.
+                (0.18 + 0.13 * alt + 0.10 * cloud + 0.54 * storm) * (1 - 0.32 * wooded * (1 - alt)),
+                (1 - dusk) * (0.13 + 0.55 * wooded) * forest,
+                dusk * (0.14 + 0.32 * wooded) * forest,
+                (0.10 + 0.54 * wooded) * (1 - 0.8 * storm) * (1 - 0.6 * alt),
+                shore * (0.68 + 0.3 * storm) * (1 - 0.5 * alt),
+                @min(storm * 1.05, 1),
+                crowd * (1 - 0.65 * alt) * (1 - 0.5 * storm),
+                0,
+            },
+        };
         var best: f32 = 45 * 45;
         for (s.buildings.rows.items) |lot| {
             const id = lot.definition(data).id;
@@ -179,6 +204,11 @@ const Terrain = struct {
             out.fountain = center;
             out.gains[7] = 1 - 0.5 * storm;
         }
+        // Keep the park audible through the walls without drowning out a
+        // conversation at the desk. Speech and indoor footsteps stay dry.
+        if (s.owner.mode == .room) for (&out.gains) |*level| {
+            level.* *= 0.16;
+        };
         return out;
     }
 };
@@ -188,6 +218,8 @@ pub const Observer = struct {
     now: f64 = 0,
     park_id: ?u64 = null,
     tick: u64 = 0,
+    last_motion: f64 = 0,
+    riding: ?Handle = null,
     cash: ?i64 = null,
     coins_in: f64 = 0,
     coins_out: f64 = 0,
@@ -272,16 +304,21 @@ pub const Observer = struct {
     }
 
     fn engines(self: *Observer, s: *Simulation, f: *mix.Frame, dt: f32) void {
+        // Some modal overlays halt simulation ticks without changing the
+        // pause flag. Do not sustain the last throttle input behind them.
+        if (s.time.paused or self.now - self.last_motion > 0.3) return;
         const pop = if (s.population) |*p| p else return;
         const reg = &pop.registry;
         for (0..reg.slots(.vehicle)) |i| {
             const h = reg.handle(.vehicle, i) orelse continue;
             const v = reg.get(h).?;
-            if (!v.visible) continue;
+            const motor = &self.motors[i];
+            if (!v.visible) {
+                motor.* = .{};
+                continue;
+            }
             const rotor = v.role == .helicopter;
             const cart = v.role == .medic or v.role == .security;
-            const motor = &self.motors[i];
-            if (motor.generation != h.generation) motor.* = .{ .generation = h.generation, .parked = s.time.tick };
             const speed: f32 = @floatCast(@sqrt(v.vx * v.vx + v.vz * v.vz));
             const manual = s.owner.vehicle != null and s.owner.vehicle.?.eql(h) and (s.owner.mode == .fly or s.owner.mode == .drive);
             if (rotor and !manual) {
@@ -289,13 +326,11 @@ pub const Observer = struct {
                 if (actor.duty.phase == .idle) continue;
             }
             if (cart and speed <= 0.15) continue;
-            if (speed > 0.15 or rotor) motor.parked = s.time.tick;
-            if (s.time.tick -| motor.parked > 4 * HZ) continue;
-            motor.speed += (speed - motor.speed) * @min(1, dt * 4);
+            if (!rotor and !motor.running(h.generation, s.time.tick, speed, dt)) continue;
             const k = @min(1.2, motor.speed / 11);
             const pitch: f32 = if (v.role == .bus) 0.85 else 1;
             const key = @as(u64, h.generation) << 32 | h.index;
-            if (rotor and manual and s.story.gun.firing and !s.time.paused) {
+            if (rotor and manual and s.story.gun.firing) {
                 const heading = s.owner.driver_yaw;
                 f.engines.add(f.listener, .{
                     .key = key,
@@ -309,11 +344,11 @@ pub const Observer = struct {
                 .key = key,
                 .cue = switch (v.role) {
                     .helicopter => .rotor,
-                    .bus, .maintenance => .engine_truck,
+                    .bus, .maintenance, .old_truck => .engine_truck,
                     else => .engine_jeep,
                 },
                 .pos = pos,
-                .volume = if (rotor) 1 else if (cart) sound.db(-3) else sound.db(-7 + 7 * @min(1, k * 1.5)),
+                .volume = if (rotor) 1 else if (cart) sound.db(-5) else sound.db(-11 + 11 * @min(1, k * 1.5)),
                 .pitch = if (rotor) 1 else if (cart) 1.15 else pitch * (0.75 + k * 0.75),
             });
         }
@@ -468,11 +503,11 @@ pub const Observer = struct {
         const c = map.cellOf(w.feet[0], w.feet[2]);
         // Player.water_depth measures the bed even during a leap. A
         // bridge across the same water is still a dry walking surface.
-        if (map.isWater(c.x, c.z) and !map.isBridge(c.x, c.z) and
+        if (!w.flooring and map.isWater(c.x, c.z) and !map.isBridge(c.x, c.z) and
             map.water_level - map.heightAt(w.feet[0], w.feet[2]) > 0.3) return;
         q.add(.{
             .pos = w.feet,
-            .cue = if (map.isPath(c.x, c.z) or map.isRoad(c.x, c.z)) .step_path else .step_grass,
+            .cue = if (w.flooring or map.isPath(c.x, c.z) or map.isRoad(c.x, c.z)) .step_path else .step_grass,
             .db = if (w.running) 2 else 0,
             .pitch = self.varying(0.9, 1.1),
         });
@@ -493,6 +528,7 @@ pub const Observer = struct {
         if (self.park_id != s.input.seed or self.tick > s.time.tick) {
             if (self.park_id != null) self.equipment = .{};
             self.park_id = s.input.seed;
+            self.last_motion = self.now;
             self.scan = 0;
             self.voices = 0;
             self.cash = null;
@@ -503,11 +539,14 @@ pub const Observer = struct {
             @memset(&self.animals, .{});
             @memset(&self.motors, .{});
         }
+        if (self.tick != s.time.tick or !std.meta.eql(self.riding, s.owner.vehicle)) self.last_motion = self.now;
+        self.riding = s.owner.vehicle;
         self.tick = s.time.tick;
         const sample = Sample.at(s, orbit);
         self.on_foot = s.owner.exposed() and s.owner.until_morning == 0 and s.story.talk == null;
         f.listener = sample.listener;
         f.menu = false;
+        f.indoors = s.owner.mode == .room;
         self.money(s, q);
         if (settings.mute) {
             self.thunder = 0;
@@ -542,3 +581,39 @@ pub const Observer = struct {
         return f;
     }
 };
+
+test "sound: empty landing, daytime, parking and pausing a moving truck" {
+    const t = std.testing;
+    var data = try @import("../../integration/catalog.zig").Catalog.defaults(t.allocator);
+    defer data.deinit();
+    defer park.world.shutdown();
+    const island = try @import("../../world/island.zig").create(t.allocator, &data, 12345, 128);
+    defer t.allocator.free(island.bytes);
+    var s = try Simulation.init(try @import("../../saves/format.zig").Capture.parse(island.bytes), t.allocator);
+    defer s.deinit();
+    const reg = &s.population.?.registry;
+    const h = try reg.create(.vehicle, .{ .role = .maintenance, .x = 130, .z = 60, .y = 1 });
+    const o = try t.allocator.create(Observer);
+    defer t.allocator.destroy(o);
+    o.* = .{};
+    const orbit = .{ .target = Vec{ 130, 1, 60 }, .distance = @as(f32, 5), .yaw = @as(f32, 0), .pitch = @as(f32, 0.2) };
+    var queue: mix.Queue = .{};
+    s.time.tick = @import("../../game/economy/economy.zig").dayTicks(data.data()) / 2;
+    const landing = o.observe(&queue, .{}, &s, orbit, 0);
+    try t.expectEqual(0, landing.ambient[2]);
+    try t.expectEqual(0, landing.ambient[6]);
+    try t.expectEqual(0, landing.engines.count);
+    reg.get(h).?.vx = 3;
+    const moving = o.observe(&queue, .{}, &s, orbit, 0.05);
+    try t.expectEqual(1, moving.engines.count);
+    try t.expectEqual(Cue.engine_truck, moving.engines.rows[0].cue);
+    s.time.pause();
+    try t.expectEqual(0, o.observe(&queue, .{}, &s, orbit, 0.05).engines.count);
+    s.time.unpause();
+    try t.expectEqual(0, o.observe(&queue, .{}, &s, orbit, 0.5).engines.count);
+    reg.get(h).?.vx = 0;
+    s.time.tick += 1;
+    try t.expectEqual(1, o.observe(&queue, .{}, &s, orbit, 0.05).engines.count);
+    s.time.tick += 2 * HZ;
+    try t.expectEqual(0, o.observe(&queue, .{}, &s, orbit, 0.05).engines.count);
+}

@@ -75,7 +75,8 @@ pub const Spec = struct {
     loop: bool = false,
 };
 
-// Audio.SOUNDS. The names are the asset stems produced by tools/sound.
+// Audio.SOUNDS with the continuous beds and motors trimmed for the
+// standalone stereo mix. The names are the asset stems from tools/sound.
 pub const Cue = enum {
     ui_click,
     ui_select,
@@ -159,9 +160,9 @@ pub const Cue = enum {
             .step_heavy2 => .{ .bus = .effects, .level = -3.0, .priority = 1, .reach = 50 },
             .step_grass => .{ .bus = .effects, .level = -6.0, .priority = 2, .reach = 20.0 },
             .step_path => .{ .bus = .effects, .level = -6.0, .priority = 2, .reach = 20.0 },
-            .engine_jeep => .{ .bus = .effects, .level = -5.0, .reach = 70, .loop = true },
-            .engine_truck => .{ .bus = .effects, .level = -5.0, .reach = 70, .loop = true },
-            .rotor => .{ .bus = .effects, .level = -2.0, .reach = 160.0, .loop = true },
+            .engine_jeep => .{ .bus = .effects, .level = -9.0, .reach = 70, .loop = true },
+            .engine_truck => .{ .bus = .effects, .level = -9.0, .reach = 70, .loop = true },
+            .rotor => .{ .bus = .effects, .level = -8.0, .reach = 160.0, .loop = true },
             .minigun => .{ .bus = .effects, .level = 0, .priority = 2, .reach = 220, .loop = true },
             .rifle => .{ .bus = .effects, .level = 0, .priority = 3, .reach = 400 },
             .rifle_bolt => .{ .bus = .effects, .level = -4, .priority = 2, .reach = 15 },
@@ -179,8 +180,8 @@ pub const Cue = enum {
             .amb_jungle => .{ .bus = .ambience, .level = 0.0, .loop = true },
             .amb_surf => .{ .bus = .ambience, .level = -2.0, .loop = true },
             .amb_rain => .{ .bus = .ambience, .level = 0.0, .loop = true },
-            .amb_crowd => .{ .bus = .ambience, .level = -1.0, .loop = true },
-            .amb_fountain => .{ .bus = .ambience, .level = 0.0, .reach = 45.0, .loop = true },
+            .amb_crowd => .{ .bus = .ambience, .level = -9.0, .loop = true },
+            .amb_fountain => .{ .bus = .ambience, .level = -3.0, .reach = 45.0, .loop = true },
             .thunder_near => .{ .bus = .ambience, .level = 4.0, .priority = 6 },
             .thunder_far => .{ .bus = .ambience, .level = 0.0, .priority = 6 },
             .music_loop => .{ .bus = .music, .level = -4.0, .loop = true },

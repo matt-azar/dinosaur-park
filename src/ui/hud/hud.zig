@@ -561,11 +561,37 @@ pub fn dollars(buf: *[28]u8, value: i64, room: f32) []const u8 {
         buf[pos] = '-';
     }
     if (font.width(buf[pos..]) <= room) return buf[pos..];
-    var divisor: i64 = 1000;
+    return compactDollars(buf, value, room);
+}
+
+// Preserve whole dollars in the ledger. The cash badge always switches
+// at a million, independent of font metrics, window size or sign.
+pub fn cashBadge(buf: *[28]u8, value: i64) Text {
+    if (@abs(value) < 1_000_000) return dollars(buf, value, 87);
+    return compactDollars(buf, value, 87);
+}
+
+fn compactDollars(buf: *[28]u8, value: i64, room: f32) Text {
+    const magnitude = @abs(value);
+    const sign: Text = if (value < 0) "-" else "";
+    var divisor: u64 = 1000;
     for ("KMBT") |unit| {
-        const short = std.fmt.bufPrint(buf, "{s}${d}{c}", .{ if (value < 0) "-" else "", @abs(@divTrunc(value, divisor)), unit }) catch unreachable;
-        if (unit == 'T' or @abs(value) < @as(u64, @intCast(divisor * 1000)) or font.width(short) <= room) return short;
-        divisor *= 1000;
+        // Integer tenths avoid precision loss on large negative balances.
+        const tenths = (magnitude + divisor / 20) / (divisor / 10);
+        if (unit != 'T' and tenths >= 10_000) {
+            divisor *= 1000;
+            continue;
+        }
+        if (tenths % 10 != 0) {
+            const decimal = print(buf, "{s}${d}.{d} {c}", .{ sign, tenths / 10, tenths % 10, unit }) catch unreachable;
+            if (font.width(decimal) <= room) return decimal;
+        }
+        const rounded = (magnitude + divisor / 2) / divisor;
+        if (unit != 'T' and rounded >= 1000) {
+            divisor *= 1000;
+            continue;
+        }
+        return print(buf, "{s}${d} {c}", .{ sign, rounded, unit }) catch unreachable;
     }
     unreachable;
 }
@@ -771,6 +797,18 @@ test "construction labels fit small screens, long names and unsupported catalog 
             for (mesh.vertices.items) |v| try t.expect(@abs(v.pos[0]) <= 1 and @abs(v.pos[1]) <= 1);
         }
     }
+}
+
+test "cash badge chooses its scale by amount, keeping the ledger exact" {
+    const check = std.testing.expectEqualStrings;
+    var buf: [28]u8 = undefined;
+    try check("$999,999", cashBadge(&buf, 999_999));
+    try check("$1 M", cashBadge(&buf, 1_000_000));
+    try check("$1.1 M", cashBadge(&buf, 1_100_000));
+    try check("-$1.2 M", cashBadge(&buf, -1_150_000));
+    try check("$1 B", cashBadge(&buf, 999_950_000));
+    try check("$2.5 B", dollars(&buf, 2_532_000_000, 70));
+    try check("$1,100,000", dollars(&buf, 1_100_000, 300));
 }
 
 test "finance panel and cash badge handle negative and large balances on narrow windows" {
@@ -1015,12 +1053,6 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
         try park_hud.status(c, info, world);
         if (world) |w| if (info.finances == null and info.roster == null and info.visitors == null) try @import("../management/scenario.zig").objective(c, w);
         if (world) |w| if (w.scenario.status == .editing and ui.panel == .none and info.visitors == null and info.roster == null and info.finances == null) try @import("../management/mission_editor.zig").draw(c, w, orbit);
-        if (ui.settings.stats and ui.fps != 0) {
-            const x = c.width - 121;
-            var buf: [32]u8 = undefined;
-            try c.box(x, 79, 105, 28, 7, teal);
-            try c.centered(x, 87, 105, try print(&buf, "{d} FPS", .{ui.fps}), 12, paper);
-        }
         try park_hud.dock(c, info, world);
         if (world) |w| {
             try park_hud.navigation(c, w, orbit, info.editing != null);
