@@ -3378,6 +3378,38 @@ pub const Scene = struct {
         if (!std.mem.eql(u8, &wild, &try self.world.digest(init.gpa))) return error.ReserveRestore;
         if (!std.meta.eql(medals, self.ui.awards)) return error.ReserveAwards;
         std.debug.print("PASS reserve {d} dinosaurs and {d} livestock, before=continue {x}\n", .{ census.dinosaurs, census.stock, &wild });
+
+        // This check runs only in the title test's private profile. Exercise
+        // a damaged payload with a valid header, including the visible list.
+        const original_id = self.ui.browser.park;
+        try self.world.step();
+        try files.save(self, .exit, null, "");
+        try self.leave();
+        const last = l.latest orelse return error.MissingExitSlot;
+        if (last.park != original_id or last.backup) return error.WrongExitSlot;
+        {
+            const f = try self.profile.?.openFile(self.io, &slots.filename(last.id), .{ .mode = .write_only });
+            defer f.close(self.io);
+            try f.writePositionalAll(self.io, &.{last.digest[31] ^ 1}, try f.length(self.io) - 1);
+        }
+        try l.draw(self, 0);
+        try self.pressButton(.{ .title = .resume_park });
+        try self.enter(init, opts);
+        if (self.ui.browser.park == original_id or self.ui.browser.current != 0 or
+            !std.mem.eql(u8, &wild, &try self.world.digest(init.gpa))) return error.WrongRecovery;
+        try self.leave();
+        try l.draw(self, 0);
+        try self.pressButton(.{ .file = .open });
+        try l.draw(self, 0);
+        try self.pressButton(.{ .file = .backups });
+        try l.draw(self, 0);
+        try self.screen(shot, "backups");
+        const row = self.ui.browser.rows[0];
+        if (!row.backup or row.id != last.id) return error.MissingBackup;
+        try self.pressButton(.{ .file = .{ .load = 0 } });
+        try self.enter(init, opts);
+        if (self.ui.browser.park == original_id or !std.mem.eql(u8, &wild, &try self.world.digest(init.gpa))) return error.BackupLost;
+        std.debug.print("PASS damaged Last visit recovered through Continue and Load as independent parks\n", .{});
     }
 
     pub fn pressButton(self: *Scene, action: hud.Action) !void {
