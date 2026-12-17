@@ -18,5 +18,9 @@
     "README.md",
     ".github/workflows/tests.yml"
   ],
-  "next": "Check documentation and the integration on dev. Keep the service disabled."
+  "next": "Verify the final review and scope checks against dev",
+  "checkpoint": {
+    "revision": "80e6122919fffc0717a39949c8e3e2fdfd5e9716",
+    "checks": "Migrated board and two-clone handoff verified"
+  }
 }

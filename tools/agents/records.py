@@ -147,7 +147,8 @@ def validate_record(r):
     else:
         require("completed_by" not in r, "only completed work has completed_by")
     if "review" in r:
-        require(r["review"]["by"] not in (r.get("owner"), r.get("completed_by")),
+        require(r["review"]["by"].casefold() not in
+                {r.get("owner", "").casefold(), r.get("completed_by", "").casefold()},
                 "reviewer must be independent")
 
 

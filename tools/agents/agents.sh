@@ -34,8 +34,6 @@ on_host() {
 		echo "  $agent: ${title:-$item} ($item), $time"
 	done
 	[ -n "$any" ] || echo "  nothing running"
-	# For `claims`, not shown: the agents the watcher starts here.
-	echo "#watched $1 $(. "${DINOPARK_AGENTS_CONF:-$HOME/.config/dinopark/agents.env}" >/dev/null 2>&1; echo "${DINOPARK_AGENTS_ONLY:-codex grok}")"
 	for f in "$state"/*.paused; do
 		[ -f "$f" ] && echo "  $(basename "$f" .paused): paused, its last run failed at once"
 	done

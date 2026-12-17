@@ -55,7 +55,7 @@ tools/agents/work.py progress item-123 --owner "$agent" --revision HEAD \
   --checks "Research scenario passed after restarting at tick 450" --next "Review the charge on cancellation"
 ```
 
-For consequential simulation, save, architecture or graphics work set `--risk simulation`, `saves`, `architecture` or `graphics` at creation, claim or scope expansion. Ask an independent reviewer to challenge the specific failure mode at a committed revision. A fresh subagent can review the integrated result. Have the reviewer inspect the diff and evidence, then resolve findings and recheck. Record the actual reviewer and outcome. Routine work needs proportionate checks by the parent.
+For consequential simulation, save, architecture or graphics work set `--risk simulation`, `saves`, `architecture` or `graphics` at creation, claim or scope expansion. Generate a read-only brief with `tools/agents/work.py brief <id> --revision HEAD`. Give it to an independent reviewer to challenge the specific failure mode at that commit. A fresh subagent can review the integrated result. Have the reviewer inspect the diff and evidence, then resolve findings and recheck. Record the actual reviewer and outcome. Routine work needs proportionate checks by the parent.
 
 ```sh
 tools/agents/work.py review item-123 --owner "$agent" --by "independent-reviewer" \
@@ -64,7 +64,7 @@ tools/agents/work.py finish item-123 --owner "$agent" --revision HEAD \
   --checks "Restart and cancellation cases passed"
 ```
 
-Use the **same verified commit** for review and completion. You can stage both commands together. If only coordination files have changed since review, pass the original commit explicitly. The command rejects self-review and mismatched revisions on flagged work. Confirm that the claimed implementation is committed. Set the handoff to done, commit the evidence and record, then push. Closing clears the claim. Dependent items become available automatically when their prerequisite reaches done.
+Use the **same verified commit** for review and completion. You can stage both commands together. If only coordination files have changed since review, pass the original commit explicitly. The command rejects self-review and mismatched revisions on flagged work. Commit the implementation first. Outstanding changes in the claimed paths, including untracked files, block completion. Set the handoff to done, commit the evidence and record, then push. Closing clears the claim. Dependent items become available automatically when their prerequisite reaches done.
 
 ### Pause or recover
 

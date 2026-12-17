@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import shlex
 import tempfile
 
 from records import LIVE, NEEDS, RISKS, activity, encode, filename, git, read, require, state, validate
@@ -38,7 +39,7 @@ def display(tasks, active=False, all_items=False):
             details.append("needs " + ", ".join(r["needs"]))
         print(" · ".join(details))
         if active:
-            print("  " + ", ".join([*r.get("paths", []), r["handoff"]]))
+            print("  " + ", ".join(dict.fromkeys([*r.get("paths", []), r["handoff"]])))
         if activity(r):
             print("  " + activity(r))
 
@@ -61,11 +62,39 @@ def recovery(repo, item):
     print("Confirm the owner and preserve local work before resuming. No files changed.")
 
 
+def review_brief(repo, item, record, ref):
+    require(record["state"] == "claimed", "review an active assignment")
+    target = revision(repo, ref)
+    prompts = {
+        "simulation": "Compare identical inputs through restart and worker-count changes. Check ordering, time and RNG.",
+        "saves": "Check interrupted writes, version handling, corrupt slots and preservation of player progress.",
+        "architecture": "Inspect dependency direction, target builds, licenses and the local provider boundary.",
+        "graphics": "Compare matched player views with the shipping reference, frame delivery and the actual device.",
+    }
+    print(f"Independently review {item} at {target}. Read only. No edits or pushes.")
+    print(record["goal"])
+    print("Acceptance:", record["accept"])
+    print("Handoff:", record["handoff"])
+    print(prompts.get(record.get("risk"), "Challenge the acceptance case and identify concrete regressions."))
+    print("Inspect the integrated changes and supporting evidence. Report reproduction steps, severity,")
+    print("file locations and any unverified cases. The parent owns fixes and verification.")
+    print("Scope:", shlex.join(record["paths"]))
+
+
+def check_scope(repo, paths, sha):
+    # Check all three states. Opposite changes in the index and working tree
+    # must not cancel each other out. Untracked work must not disappear either.
+    files = git(repo, "--literal-pathspecs", "status", "--porcelain", "--", *paths)
+    require(not files, "commit or reconcile outstanding changes in the claimed paths first")
+    changed = git(repo, "--literal-pathspecs", "diff", "--name-only", sha, "HEAD", "--", *paths)
+    require(not changed, "the claimed files changed after verification, recheck the new revision")
+
+
 def parser():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--repo", default=Path(__file__).resolve().parents[2], type=Path)
     commands = cli.add_subparsers(dest="command", required=True)
-    for name in ("list", "active", "show", "recover", "new", "claim", "scope", "progress",
+    for name in ("list", "active", "show", "recover", "brief", "new", "claim", "scope", "progress",
                  "review", "finish", "pause", "reopen"):
         p = commands.add_parser(name)
         if name == "list":
@@ -91,7 +120,7 @@ def parser():
             p.add_argument("--token", help="adopt only this watcher's reservation")
         if name in ("new", "claim", "scope", "progress", "finish", "pause", "review"):
             p.add_argument("--owner", required=name != "new", help="parent agent name")
-        if name in ("progress", "finish", "review"):
+        if name in ("progress", "finish", "review", "brief"):
             p.add_argument("--revision", default="HEAD", help="commit checked or reviewed")
         if name in ("progress", "finish"):
             p.add_argument("--checks", required=True)
@@ -160,7 +189,7 @@ def edit(tasks, args):
             sha = revision(repo, args.revision)
             if command == "finish":
                 # A later documentation commit need not invalidate tested game code.
-                git(repo, "--literal-pathspecs", "diff", "--exit-code", "--quiet", sha, "--", *r["paths"])
+                check_scope(repo, r["paths"], sha)
             r["checkpoint"] = dict(revision=sha, checks=args.checks)
         if command in ("finish", "pause"):
             for key in ("owner", "mode", "paths", "run"):
@@ -189,8 +218,10 @@ def main():
     tasks = read(repo, revision_for_read(repo, ref) if ref else "")
     if args.command in ("list", "active"):
         return display(tasks, args.command == "active", getattr(args, "all", False))
-    if args.command == "show":
+    if args.command in ("show", "brief"):
         require(args.item in tasks, "unknown item")
+        if args.command == "brief":
+            return review_brief(repo, args.item, tasks[args.item], args.revision)
         print(json.dumps(tasks[args.item], ensure_ascii=False, indent=2))
         return
     item = edit(tasks, args)
@@ -204,6 +235,7 @@ def main():
                 f"unstaged changes to {path}, stage or reconcile first")
     with tempfile.NamedTemporaryFile(dir=dest.parent, delete=False) as temp:
         temp.write(encode(tasks[item]))
+    os.chmod(temp.name, 0o644)
     os.replace(temp.name, dest)
     git(repo, "add", "--", path)
     print(f"Staged {path} · {tasks[item]['state']}. Check, commit and push on dev.")

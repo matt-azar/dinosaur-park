@@ -91,6 +91,61 @@ class AssignmentTests(unittest.TestCase):
         self.work("reopen", "item-1", "--next", "new regression")
         self.assertNotIn("review", read(self.repo)["item-1"])
 
+    def test_finish_rejects_untracked_or_stale_implementation(self):
+        self.operate("claim", "--path", "src", "--risk", "graphics")
+        self.git("commit", "-qm", "Claim")
+        (self.repo / "src").mkdir()
+        (self.repo / "src/scene.zig").write_text("new code")
+        brief = self.work("brief", "item-1")
+        self.assertIn("matched player views", brief)
+        self.assertIn(self.git("rev-parse", "HEAD").strip(), brief)
+        self.operate("review", "--by", "peer", "--summary", "checked")
+        self.assertIn("outstanding changes", self.operate("finish", "--checks", "OK", fail=True))
+        self.git("add", "src")
+        self.git("commit", "-qm", "Changed scene")
+        result = self.operate("finish", "--revision", "HEAD^", "--checks", "OK", fail=True)
+        self.assertIn("changed after verification", result)
+
+    def test_two_clones_detect_overlap_after_clean_rebase(self):
+        self.work("new", "--title", "second", "--goal", "test", "--accept", "ok")
+        self.git("commit", "-qm", "Queue")
+        with tempfile.TemporaryDirectory() as tmp:
+            remote, other = Path(tmp) / "bare", Path(tmp) / "clone"
+            self.git("clone", "-q", "--bare", ".", str(remote))
+            self.git("clone", "-q", str(remote), str(other))
+            self.git("remote", "set-url", "origin", str(remote))
+            self.git("-C", str(other), "config", "user.name", "Peer")
+            self.git("-C", str(other), "config", "user.email", "peer@example.org")
+
+            def peer(*args, fail=False):
+                result = subprocess.run([WORK, "--repo", other, *args], capture_output=True, text=True)
+                self.assertEqual(result.returncode == 0, not fail, result.stderr)
+                return result.stdout + result.stderr
+
+            self.operate("claim", "--path", "src/core/", "--risk", "architecture")
+            self.git("commit", "-qm", "First")
+            self.git("push", "-q", "origin", "dev")
+            peer("claim", "item-2", "--owner", "Peer@host", "--path", "src/core/world.zig")
+            self.git("-C", str(other), "commit", "-qm", "Second")
+            self.git("-C", str(other), "pull", "-q", "--rebase", "origin", "dev")
+            self.assertIn("claimed by", peer("active", fail=True))
+            # Restore just the unpublished record, then retry with disjoint work.
+            self.git("-C", str(other), "restore", "--source=origin/dev", "--staged", "--worktree",
+                     filename("item-2"))
+            peer("claim", "item-2", "--owner", "Peer@host", "--path", "src/ui/")
+            self.git("-C", str(other), "commit", "--amend", "-qm", "Separate")
+            self.git("-C", str(other), "push", "-q", "origin", "dev")
+            self.git("pull", "-q", "--ff-only", "origin", "dev")
+            self.operate("review", "--by", "independent", "--summary", "isolated")
+            self.operate("finish", "--checks", "passed")
+            self.git("commit", "-qm", "Done")
+            self.git("push", "-q", "origin", "dev")
+            self.git("-C", str(other), "fetch", "-q", "origin")
+            result = peer("active", "--rev", "origin/dev")
+            self.assertNotIn("item-1", result)
+            self.assertIn("item-2", result)
+            self.assertIn("independent", peer("show", "item-1", "--rev", "origin/dev"))
+
     def test_bad_schema_cycles_and_duplicate_keys(self):
         for change in [dict(needs=["macos"]), dict(state="claimed", owner=OWNER, mode="manual", paths=[]),
                        dict(owner=OWNER), dict(after="item-2", state="waiting", next="build"),

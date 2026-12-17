@@ -55,10 +55,9 @@
 #                                     end a pause after a quick failure)
 #   tools/agents/watch.sh             look every DINOPARK_AGENTS_EVERY seconds
 #
-# To install or update it without touching a checkout's working tree (dellpc;
-# on another machine set its name, and which agents run there, the first time):
-#   git -C ~/Projects/dinosaur-park fetch -q origin dev && git -C ~/Projects/dinosaur-park show origin/dev:tools/agents/watch.sh > /tmp/dinopark-watch.sh && DINOPARK_AGENTS_HOST=dellpc bash /tmp/dinopark-watch.sh --install
-#   ... && DINOPARK_AGENTS_HOST=mjapc DINOPARK_AGENTS_ONLY=codex bash /tmp/dinopark-watch.sh --install
+# Keep watch.sh, records.py, dispatch.py and work.py together when installing.
+# Run tools/agents/watch.sh --install from a trusted checkout only when
+# installation has been requested. It does not start a disabled watcher.
 # --install writes DINOPARK_AGENTS_HOST and DINOPARK_AGENTS_ONLY given this way
 # into the settings file, and makes each agent's clone if it is missing
 # (~/Projects/dinosaur-park-codex, -grok, -codex-2: one clone per agent). The
@@ -68,7 +67,7 @@
 # <agent>.pid, <agent>.current = "item log start-time", <agent>.started, <agent>.tab,
 # <agent>.paused after a run failed within minutes, <agent>.resume for a
 # pending or attempted recovery of an unfinished claim, <agent>.dispatch for
-# the original state and dispatch token, dispatch.tsv for the dispatch events), where
+# the item and dispatch token, dispatch.tsv for the dispatch events), where
 # <agent> is the entry in DINOPARK_AGENTS_ONLY (codex, grok, codex-2). Stop the
 # watcher with `systemctl --user stop dinopark-agents`: a run already going
 # carries on (stop it with `kill $(cat ~/.local/state/dinopark-agents/codex.pid)`).
