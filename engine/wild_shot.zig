@@ -96,7 +96,7 @@ pub const Shot = struct {
                     const h = s.population.?.registry.handle(.dinosaur, hit.row) orelse return;
                     g.current.hits +|= 1;
                     @import("survival_gear.zig").dartHit(s, h, b.from, &e);
-                }
+                } else e.value = @intFromFloat(s.population.?.herd.kernel.stockRow(hit.row).kind);
             } else {
                 g.current.hits +|= 1;
                 wild.apply(s, hit, .rifle, b.from, &e);

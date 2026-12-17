@@ -54,7 +54,7 @@ Focused checks covered tree depletion and material credits, shared gate edges, c
 
 The equipment check threw and recovered a crafted spear, reloaded a checkpoint during its flight and a partial rifle reload, and verified that a wild goat became a harvestable carcass. The station check filled a pack to its limit and collected only the balance after restoring the checkpoint. The focus is game state, including the current and previous life and personal best. See `fd3f5a8`, `8c04c0c`, `cdd84b2` and `ff6e4f8`.
 
-The game uses scaled hit volumes from the same bodies used for fences. This is an approximation of the shipping animated hit shapes. The rifle and darts resolve on the command tick. The thrown spear travels through the simulation and its position persists. `engine/data/camp.dpz` contains the project’s own equipment and snare art and opens in `engine/data/models.py`. No change to native RNG, Zig, module imports or dependencies.
+Rifle rounds and darts now fly through the simulation. Launch and impact are separate events. A thrown spear also travels through the simulation and its position persists. `engine/data/camp.dpz` contains the project’s own equipment and snare art and opens in `engine/data/models.py`. No change to native RNG, Zig, module imports or dependencies.
 
 An isolated viewer run exercised the walking toggles, crouch, standing before a jump, pack-only building shortcuts, mouse buttons, fractional wheel input and tool swapping. See `keyshort.png` at 930 by 600 and `keyproject.png` at 1280 by 720 in `~/.cache/dinopark-agents/shots/item-92/`.
 ## Camp safety and tracks
@@ -66,3 +66,9 @@ At night a Deinonychus pack that notices the owner will circle a nearby lit fire
 Tracks appear on dry ground in parks, reserves and human missions. The nearest print within 1.8 m identifies its species, freshness and heading. In a reserve, injuries during natural animal combat can also leave a visual trail. Tracks have no effect on damage or future animal decisions. They fade over 360 simulated seconds and disappear on reload, matching the temporary marks in `scripts/world/tracks.gd`. The engine samples nearby animals every five fixed ticks and retains at most 900 marks. Two triangles per mark carry the shape, opacity and local coordinates for `viewer/shaders/tracks.glsl`.
 
 The focused camp check verifies the fence conversion and duplicate gate refusal. The night check covers a circling raptor, a legible track, pursuit when the fire expires and cleanup of old tracks. `~/.cache/dinopark-agents/shots/item-92/trackring3.png` shows two of the five raptors circling a camp in a test reserve at tick 7,294.
+
+### Equipment presentation
+
+The rifle uses the supplied `camp/rifle_iron` model. Its brass bead and rear notch line up as the owner raises it to the eye. Recoil, bolt travel, reload tilt and the jolt for each round follow `scripts/entities/rifle.gd`. The first-person camera uses the same sway as the simulation. The held model narrows the view to 1.35× over about 0.22 seconds. The helicopter and handheld kit share the white contact mark, larger red kill mark and head-shot emphasis from `scripts/ui/hit_marker.gd`. Directional bites, dust and splashes are temporary visual effects.
+
+A focused audio check exercised a rejected second shot, the 38-tick dart chamber, delayed contact sounds and bolt and reload cues. A temporary viewer check on reserve seed 12345 used the supplied models and captured ready, aim, launch, cycling and reload states. A separate synthetic head-shot event tested the larger red confirmation. Drawing through the raised sights left the simulation digest unchanged.

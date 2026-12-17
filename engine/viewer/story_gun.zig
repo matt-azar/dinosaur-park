@@ -15,8 +15,6 @@ const HZ = @import("../clock.zig").HZ;
 const Text = []const u8;
 const print = std.fmt.bufPrint;
 const paper = 0xfff3d8;
-const ink = 0x1a1c19;
-const red = 0xc53221;
 const pi: f32 = std.math.pi;
 
 fn vector(v: aim.Vec) Vec {
@@ -86,7 +84,6 @@ fn marker(c: Canvas, s: *const Sim) !void {
     const x = c.width * 0.5;
     // Helicopter.gun_ray raises the view by 0.2 rad in chase view.
     const y = c.height * 0.5 * if (s.owner.first or g.boom < 0.64) @as(f32, 1) else @as(f32, 1 - @tan(0.2) / @tan(@as(f32, 58) * pi / 360));
-    const marked = g.marked > s.time.tick;
     for ([_]f32{ 2, 1 }, 0..) |w, layer| {
         const color: u32 = if (layer == 0) 0x171612 else 0xff5537;
         for (0..40) |i| {
@@ -97,10 +94,10 @@ fn marker(c: Canvas, s: *const Sim) !void {
         for (0..4) |i| {
             const theta = pi * @as(f32, @floatFromInt(i)) * 0.5;
             try stroke(c, x, y, 9, 24, theta, w, color);
-            if (marked) try stroke(c, x, y, if (g.heavy_mark) 30 else 27, if (g.heavy_mark) 46 else 38, theta + pi / 4, w + 0.5, if (layer == 0) ink else if (g.heavy_mark) red else paper);
         }
         try c.box(x - w - 0.6, y - w - 0.6, 2 * w + 1.2, 2 * w + 1.2, w, color);
     }
+    try c.ui.survival.fx.mounted.draw(c, x, y, true);
 }
 
 pub fn pilot(c: Canvas, s: *const Sim) !void {

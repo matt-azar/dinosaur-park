@@ -27,10 +27,7 @@ pub const Tool = enum { rifle, timber, spear, darts, build };
 pub const Ui = struct {
     held: Tool = .rifle,
     aiming: bool = false,
-    mark_end: u64 = 0,
-    mark_color: u32 = 0,
-    danger_end: u64 = 0,
-    danger_yaw: f64 = 0,
+    fx: @import("aim_fx.zig").State = .{},
     previous: Tool = .timber,
     build: play.Build = .fence,
     locker: bool = false,
@@ -235,8 +232,8 @@ pub fn use(ui: *hud.Ui, s: *const Sim, right: bool) ?play.Action {
         return null;
     }
     return switch (q.held) {
-        .rifle => .{ .fire = q.aiming },
-        .darts => .{ .dart = q.aiming },
+        .rifle => .{ .fire = q.aiming and q.fx.raised > 0.85 },
+        .darts => .{ .dart = q.aiming and q.fx.raised > 0.85 },
         .timber => if (right) null else .harvest,
         .spear => if (right) .throw_spear else .thrust,
         .build => if (right) .{ .build = q.build } else null,
@@ -256,21 +253,46 @@ pub fn ready(ui: *hud.Ui, s: *const Sim) bool {
         q.held = if (s.survival.gear.dart_mode) .darts else .rifle;
     }
     if (!inHand(ui, s) or (q.held != .rifle and q.held != .darts) or s.owner.swimming or (s.owner.mode != .foot and !play.gear.lookout(s))) q.aiming = false;
-    return q.aiming;
+    return q.aiming and s.survival.gear.reload == 0;
+}
+
+pub fn frame(ui: *hud.Ui, s: *const Sim, seconds: f32) void {
+    const q = &ui.survival;
+    q.fx.step(seconds, q.aiming and s.survival.gear.reload == 0);
+}
+
+pub fn sight(ui: *hud.Ui, s: *const Sim, orbit: *@import("camera.zig").Orbit) void {
+    const fx = &ui.survival.fx;
+    if (s.owner.mode == .fly) {
+        fx.helicopter(s);
+    } else if (s.isReserve() and !s.scenario.playingAnimal() and (s.owner.mode == .foot or play.gear.lookout(s))) {
+        fx.sight(orbit);
+    }
 }
 
 pub fn notify(ui: *hud.Ui, s: *const Sim, e: @import("../events.zig").Event) void {
-    if (!s.isReserve() or s.scenario.playingAnimal()) return;
-    const q = &ui.survival;
-    if (e.kind == .survival_hurt) {
-        const h = e.subject orelse return;
-        if (h.kind != .dinosaur or !s.population.?.registry.contains(h)) return;
-        const d = s.population.?.herd.kernel.dinoRow(h.index);
-        q.danger_yaw = std.math.atan2(d.x - s.owner.x, d.z - s.owner.z);
-        q.danger_end = e.tick + 20;
-    } else if (e.kind == .survival_action) {
-        q.mark_color = if (std.mem.eql(u8, e.detail, "game_hit")) warm else if (std.mem.eql(u8, e.detail, "game_down")) orange else if (std.mem.eql(u8, e.detail, "darted")) 0x90ef9d else return;
-        q.mark_end = e.tick + 7;
+    if (!s.isReserve()) return;
+    ui.survival.fx.onEvent(s, e);
+    if (s.scenario.playingAnimal() or e.kind != .survival_action) return;
+    const eq = std.mem.eql;
+    const head = eq(u8, e.detail, "game_head");
+    const down = head or eq(u8, e.detail, "game_down");
+    const darted = eq(u8, e.detail, "darted");
+    var note: [160]u8 = undefined;
+    if (e.subject) |h| {
+        if ((!down and !darted) or h.kind != .dinosaur or !s.population.?.registry.contains(h)) return;
+        const animal = &s.population.?.herd.plans[h.index].wild;
+        const data = s.catalog.?.data();
+        if (animal.species >= data.species.len) return;
+        const name = if (animal.name_len != 0) animal.label() else data.species[animal.species].name;
+        ui.message(print(&note, "{s} {s}{s}.", .{ if (darted) @as(Text, "Darted") else "Killed", name, if (head) @as(Text, " with a head shot") else "" }) catch return);
+    } else if (down or eq(u8, e.detail, "shot_ground")) {
+        const stock: Text = switch (e.value) {
+            park.spatial.GOAT => "goat",
+            park.spatial.PIG => "pig",
+            else => return,
+        };
+        ui.message(print(&note, "{s} {s}.", .{ if (down) @as(Text, "Killed the") else "The dart hit a", stock }) catch return);
     }
 }
 
@@ -278,23 +300,10 @@ fn feedback(c: Canvas, s: *const Sim) !void {
     const q = &c.ui.survival;
     const x = c.width * 0.5;
     const y = c.height * 0.5;
-    if (q.mark_end > s.time.tick) {
-        for ([_]f32{ -1, 1 }) |dx| for ([_]f32{ -1, 1 }) |dy| {
-            for (0..7) |i| {
-                const z = f(i) + 6;
-                try c.rect(x + dx * z - 1, y + dy * z - 1, 2, 2, q.mark_color);
-            }
-        };
-    }
-    if (q.danger_end > s.time.tick) {
-        const yaw: f32 = @floatCast(s.owner.yaw - q.danger_yaw);
-        for (0..19) |i| {
-            const a = yaw + (f(i) - 9) * 0.043;
-            try c.box(x + @sin(a) * 59 - 2, y - @cos(a) * 59 - 2, 4, 4, 2, 0xf06449);
-        }
-    }
-    if (!q.aiming) return;
+    try q.fx.contact.draw(c, x, y, false);
+    try @import("hit_marker.zig").bite(c, @floatCast(s.owner.yaw - q.fx.source), q.fx.danger);
     const g = &s.survival.gear;
+    if (!q.aiming or q.fx.raised <= 0.85 or g.reload > 0) return;
     var buf: [64]u8 = undefined;
     const label: Text = if (g.gasp > 0) "Catching your breath" else if (play.gear.holding(g)) "Holding your breath" else try print(&buf, "Hold {s} to steady", .{c.ui.settings.label(sdl.SDLK_LCTRL)});
     const yy = @min(c.height - 208, y + c.height * 0.22);
@@ -463,11 +472,14 @@ pub fn tools(c: Canvas, s: *const Sim) !void {
                 const prompt = forage.target(s).prompt();
                 if (prompt.len != 0) break :blk prompt;
                 if (s.owner.swimming) break :blk "";
-                if (s.survival.gear.loaded == 0 and s.survival.gear.spare == 0) break :blk if (s.scenario.mission()) "Out of rounds. Make a spear in the inventory." else "Out of rounds. Search the outposts.";
+                const gear = &s.survival.gear;
+                if (gear.reload > 0) break :blk "Reloading";
+                if (gear.cycle > 0) break :blk "Working the bolt";
+                if (gear.loaded == 0 and gear.spare == 0) break :blk if (s.scenario.mission()) "Out of rounds. Make a spear in the inventory." else "Out of rounds. Search the outposts.";
                 break :blk if (control.aiming) "Click to fire" else try print(&buf, "Hold right mouse to aim    {s}  Reload", .{keys.label('r')});
             },
             .darts => switch (s.scenario.phase) {
-                .find => if (s.scenario.attempts == 0) "No darts left" else "Aim with right mouse    Click to dart Jessica",
+                .find => if (s.scenario.attempts == 0) "No darts left" else if (s.survival.gear.dart_cycle > 0) "Loading a dart" else "Aim with right mouse    Click to dart Jessica",
                 .settling => "Jessica is settling",
                 .waiting => "Protect Jessica until the rangers arrive",
             },
@@ -584,6 +596,6 @@ pub fn draw(c: Canvas, s: *Sim) !void {
     } else {
         try tools(c, s);
         try station.draw(c, s);
-        if ((s.owner.first or c.ui.survival.aiming) and s.survival.outpost.card == null) try c.box(c.width * 0.5 - 2, c.height * 0.5 - 2, 4, 4, 2, warm);
+        if (s.owner.first and c.ui.survival.fx.raised < 0.85 and s.survival.outpost.card == null) try c.box(c.width * 0.5 - 2, c.height * 0.5 - 2, 4, 4, 2, warm);
     }
 }

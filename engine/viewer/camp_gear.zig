@@ -4,7 +4,7 @@ const std = @import("std");
 const Sim = @import("../simulation.zig").Simulation;
 const kit = @import("../survival_gear.zig");
 const gear = @import("survival.zig");
-const Owner = @import("../owner.zig").State;
+const model = @import("gear_model.zig");
 const Library = @import("models.zig").Library;
 const geo = @import("mesh.zig");
 const Mat = @import("model_data.zig").Mat4;
@@ -32,25 +32,13 @@ fn rod(mesh: *Mesh, models: ?*Library, at: Vec, dir: Vec) !void {
     try mesh.tube(add(at, mul(dir, 0.8)), add(at, dir), 0.065, 0.003, 5, 0xe4d6bb);
 }
 
-fn gun(mesh: *Mesh, models: ?*Library, at: Vec, forward: Vec, top: Vec, kick: bool) !void {
-    const x = geo.unit(cross(top, forward));
-    const y = cross(forward, x);
-    const tip = add(at, mul(forward, 1.12));
-    const loaded = if (models) |lib| try lib.furnishing("camp/rifle_iron", frame(x, y, forward, at)) else false;
-    if (!loaded) {
-        try mesh.tube(add(at, mul(y, -0.09)), add(at, mul(forward, 0.63)), 0.05, 0.034, 7, 0x8e5131);
-        try mesh.tube(add(at, mul(forward, 0.57)), tip, 0.025, 0.013, 7, 0x474342);
-    }
-    if (kick) try mesh.tube(tip, add(tip, mul(forward, 0.16)), 0.04, 0.005, 6, 0xffdf94);
-}
-
 pub fn runner(mesh: *Mesh, models: ?*Library, s: *const Sim, at: Vec, yaw: f32) !void {
     const r = &s.scenario.runner;
     const carry = r.speed > 0;
     const pos = geo.local(at, yaw, .{ -0.14, if (carry) 1 else 0.88, 0.16 });
     const angle: f32 = if (carry) -0.5 else 0.10;
     const dir = geo.local(.{ 0, 0, 0 }, yaw, .{ 0, @sin(angle), @cos(angle) });
-    try gun(mesh, models, pos, dir, up, s.survival.gear.cycle >= kit.cycle_ticks - 1);
+    try model.draw(mesh, models, pos, dir, up, model.Work.at(&s.survival.gear, s.time.alpha()), s.survival.gear.cycle >= kit.cycle_ticks - 1);
 }
 
 fn fraction(left: u8, total: u8, alpha: f64) f32 {
@@ -69,7 +57,8 @@ pub fn draw(mesh: *Mesh, models: ?*Library, ui: *const @import("hud.zig").Ui, s:
         const here: Vec = .{ @floatCast(a.x), @floatCast(a.y), @floatCast(a.z) };
         try rod(mesh, models, if (g.spear == .flying) add(here, mul(v, @floatCast((alpha - 1) / 15))) else here, dir);
     }
-    if (p.mode != .foot or p.dead or p.swimming or s.survival.life.asleep) return;
+    try ui.survival.fx.draw(mesh);
+    if ((p.mode != .foot and !kit.lookout(s)) or p.dead or p.swimming or s.survival.life.asleep) return;
     const first = orbit.distance < 0.64;
     const yaw: f32 = if (first) orbit.yaw - std.math.pi else @floatCast(p.yaw);
     const pitch: f32 = if (first) -orbit.pitch else 0;
@@ -85,18 +74,28 @@ pub fn draw(mesh: *Mesh, models: ?*Library, ui: *const @import("hud.zig").Ui, s:
         .prone => -0.66,
     };
     const sight = q.held == .rifle or q.held == .darts;
-    if (!first and (p.stance != .prone or !sight)) {
+    const hands = sight and (p.stance == .prone or q.fx.raised > 0.02);
+    if (!first and !hands) {
         const along = geo.unit(geo.local(.{ 0, 0, 0 }, yaw, .{ 0.4, 0.9, -0.04 }));
-        try gun(mesh, models, geo.local(base, yaw, .{ -0.2, 0.78 + low, -0.20 }), along, mul(dir, -1), false);
+        try model.draw(mesh, models, geo.local(base, yaw, .{ -0.2, 0.78 + low, -0.20 }), along, mul(dir, -1), .{}, false);
     }
     switch (q.held) {
         .rifle, .darts => {
-            if (!first and p.stance != .prone) return;
-            const kick = if (q.held == .rifle) g.cycle >= kit.cycle_ticks - 1 else g.dart_cycle >= 37;
-            const reload = @sin(fraction(g.reload, kit.refill_ticks, alpha) * std.math.pi);
-            const angle: f32 = (if (kick) @as(f32, 0.08) else if (q.aiming) @as(f32, 0) else 0.04) - reload * 0.32;
-            const pos = if (!first) geo.local(base, yaw, .{ -0.17, 0.21, 0.64 }) else add(add(add(orbit.target, mul(left, if (q.aiming) 0 else -0.16)), mul(top, if (q.aiming) -0.034 else -0.2)), mul(dir, -0.04 - if (kick) @as(f32, 0.042) else 0));
-            try gun(mesh, models, pos, add(mul(dir, @cos(angle)), mul(top, @sin(angle))), top, kick);
+            if (!first and !hands) return;
+            const work = model.Work.at(g, alpha);
+            const flash = q.fx.flash > 0 and q.held == .rifle;
+            if (first) {
+                const k = q.fx.raised;
+                const angle = 0.04 * (1 - k) + 4 * q.fx.recoil;
+                const at = add(add(add(orbit.target, mul(left, -0.16 * (1 - k))), mul(top, -0.2 + 0.166 * k)), mul(dir, -0.05 + 0.01 * k));
+                try model.draw(mesh, models, at, add(mul(dir, @cos(angle)), mul(top, @sin(angle))), top, work, flash);
+            } else if (p.stance == .prone) {
+                try model.draw(mesh, models, geo.local(base, yaw, .{ 0.15, 0.18, 0.6 }), dir, top, work, flash);
+            } else {
+                const along = geo.unit(geo.local(.{ 0, 0, 0 }, yaw, .{ 0.42, 0.8, 0.28 }));
+                const hip: f32 = if (p.stance == .crouch) 0.45 else 0.92;
+                try model.draw(mesh, models, geo.local(base, yaw, .{ -0.18, hip, 0.2 }), along, dir, work, flash);
+            }
         },
         .spear => {
             if (g.spear != .carried) return;

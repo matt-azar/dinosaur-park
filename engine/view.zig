@@ -602,6 +602,7 @@ const Scene = struct {
         if (self.freePointer()) self.ui.survival.aiming = false;
         self.walk.aim = camp_ui.ready(&self.ui, self.world);
         self.walk.orient(self.world, &self.orbit);
+        camp_ui.sight(&self.ui, self.world, &self.orbit);
         if (self.world.scenario.playingAnimal()) mission.camera(&self.orbit, self.world);
         const indoors = @import("rooms.zig").current(self.world);
         var camera = self.orbit.camera(aspect);
@@ -2077,6 +2078,7 @@ const Scene = struct {
     fn events(self: *Scene, window: *sdl.SDL_Window, seconds: f32) !bool {
         const ui = &self.ui;
         ui.remaining -= seconds;
+        camp_ui.frame(ui, self.world, seconds);
         if (self.asking() or self.naming() or ui.browser.mode == .save or (ui.at_title and self.lobby.page == .challenge and ui.challenge.typing()) or (ui.at_title and self.lobby.page == .islands and self.lobby.picker.editing)) {
             if (!sdl.SDL_TextInputActive(window)) _ = sdl.SDL_StartTextInput(window);
         } else if (sdl.SDL_TextInputActive(window)) _ = sdl.SDL_StopTextInput(window);

@@ -139,6 +139,7 @@ pub fn apply(s: *Sim, p: Pick, tool: Tool, from: [3]f64, e: *Event) void {
     const b = &s.population.?.herd;
     const record = &s.survival.gear.current;
     if (zone == .stock) {
+        e.value = @intFromFloat(b.kernel.stockRow(i).kind);
         @import("hunting.zig").perish(b, i, b.kernel.stockRow(i), false);
         record.stock +|= 1;
         e.detail = "game_down";
@@ -176,7 +177,7 @@ pub fn apply(s: *Sim, p: Pick, tool: Tool, from: [3]f64, e: *Event) void {
             if (tool == .rifle) @import("wild_impact.zig").hit(s, i, share, from, zone == .limb);
         }
     }
-    e.value = record.total();
+    if (zone != .stock) e.value = record.total();
 }
 
 pub const Flight = struct {
