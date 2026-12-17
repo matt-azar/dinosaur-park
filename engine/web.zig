@@ -1,7 +1,7 @@
 //! One browser instance is one game. The WASI preopen at descriptor 3 is
 //! a private tree assembled from read-only assets and this site's saves.
 const std = @import("std");
-const park = @import("park");
+const edition = @import("web/edition.zig");
 const sdl = @import("sdl");
 const Scene = @import("view.zig").Scene;
 const Session = @import("viewer/session.zig").Session;
@@ -25,12 +25,18 @@ fn fail(err: anyerror) bool {
     return false;
 }
 
-export fn boot(width: u32, height: u32) bool {
-    initialize(width, height) catch |err| return fail(err);
+export fn boot(width: u32, height: u32, starter: bool, showcase: bool) bool {
+    initialize(width, height, starter, showcase) catch |err| return fail(err);
     return true;
 }
-fn initialize(width: u32, height: u32) !void {
+fn initialize(width: u32, height: u32, starter: bool, showcase: bool) !void {
     const io = std.Io.Threaded.global_single_threaded.io();
+    var staff = try std.Io.Dir.cwd().openDir(io, "assets/staff", .{});
+    defer staff.close(io);
+    try @import("story.zig").load(alloc, io, staff);
+    var advice = try std.Io.Dir.cwd().openDir(io, "assets/dave", .{});
+    defer advice.close(io);
+    try @import("advisers.zig").load(alloc, io, advice);
     scene = .{
         .world = &session.world,
         .session = &session,
@@ -45,8 +51,14 @@ fn initialize(width: u32, height: u32) !void {
     };
     resize(width, height);
     scene.ui.at_title = true;
+    if (starter) scene.lobby.starter = "starter.save";
+    if (showcase) scene.lobby.showcase = "showcase.save";
     scene.ui.settings = @import("viewer/preferences.zig").Preferences.load(io, directory) catch .{};
-    scene.ui.settings.island_size = @min(192, scene.ui.settings.island_size);
+    scene.ui.settings.island_size = edition.selected(scene.ui.settings.island_size);
+    // Keep conversations and guest replies while omitting voice audio.
+    scene.ui.settings.audio.vol_speech = 0;
+    scene.ui.settings.audio.manager_voice = false;
+    scene.ui.settings.audio.guest_remarks = false;
     scene.records_active = true;
     scene.ui.awards = @import("achievements.zig").State.load(alloc, io, directory) catch blk: {
         scene.records_active = false;
@@ -54,6 +66,7 @@ fn initialize(width: u32, height: u32) !void {
         break :blk .{};
     };
     scene.audio.init(alloc, io, "assets");
+    try gpu.uploadAtlas();
     try title.stage(&renderer, &scene.mesh);
     scene.models = try models.Library.open(alloc, io, "models.dpk", &renderer);
     try scene.lobby.refresh(.{ .dir = directory, .alloc = alloc, .io = io });
@@ -108,7 +121,18 @@ fn advance(now: f64) !void {
             resetClock();
         }
     }
-    if (scene.lobby.pending != null) {
+    if (scene.lobby.pending) |request| {
+        const cells: u32 = switch (request) {
+            .challenge => |level| level.id.definition().size,
+            .fresh => |plan| plan.size,
+            else => 0,
+        };
+        // Protect the launch boundary too, including edited islands.
+        if (!edition.playable(cells)) {
+            scene.ui.message("Large and Huge parks need the desktop version.");
+            scene.lobby.pending = null;
+            return;
+        }
         var init: std.process.Init = undefined;
         init.io = scene.io;
         init.gpa = alloc;

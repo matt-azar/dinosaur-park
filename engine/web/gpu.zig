@@ -12,12 +12,13 @@ const types = @import("../viewer/model_data.zig");
 const sun = @import("../viewer/sun.zig");
 const alloc = std.heap.wasm_allocator;
 
+extern "browser" fn atlasImage(width: u32, height: u32, pixels: [*]const u8, rows: u32, office: [*]const u8, ox: u32, oy: u32, oh: u32) void;
 extern "browser" fn createTexture(w: u32, h: u32, rgba: [*]const u8) ?*gpu.Texture;
 extern "browser" fn createMesh(vertices: [*]const types.Vertex, count: usize, indices: [*]const u32, n: usize) ?*sdl.SDL_GPUBuffer;
 extern "browser" fn minimap(y: u32, size: u32, pixels: [*]const u8) void;
 extern "browser" fn terrain(vertices: [*]const Vertex, count: usize) bool;
 extern "browser" fn graze(size: u32, pixels: [*]const u8) void;
-extern "browser" fn startFrame(camera: *const Camera, grazing: f32, level: u32, scale: f32, glow: bool, fxaa: bool) void;
+extern "browser" fn startFrame(camera: *const Camera, grazing: f32, msaa: u32, scale: f32, glow: bool) void;
 extern "browser" fn prepareModels(light: *const sun.Light, side: u32, seconds: f32, instances: [*]const gpu.Instance, count: usize, poses: [*]const types.Mat4, pose_count: usize) void;
 extern "browser" fn modelPass(kind: u32) void;
 extern "browser" fn drawModel(mesh: *sdl.SDL_GPUBuffer, first: u32, count: u32, start: u32, instances: u32, params: *const anyopaque, albedo: *gpu.Texture, normal: *gpu.Texture, orm: *gpu.Texture, clamp: bool) void;
@@ -31,6 +32,18 @@ comptime {
     std.debug.assert(@sizeOf(Vertex) == 40 and @sizeOf(types.Vertex) == 80);
     std.debug.assert(@offsetOf(types.Vertex, "joints") == 56);
     std.debug.assert(@sizeOf(Camera) == 448 and @sizeOf(gpu.Instance) == 128);
+}
+
+pub fn uploadAtlas() !void {
+    const font = @import("../viewer/font.zig");
+    const atlas = @import("../viewer/atlas.zig");
+    const png = @import("../viewer/png.zig");
+    var ui = try png.decode(alloc, @embedFile("../viewer/atlas.rgba"));
+    defer ui.deinit(alloc);
+    var office = try png.decode(alloc, @embedFile("../viewer/office.rgba"));
+    defer office.deinit(alloc);
+    if (ui.width != atlas.width or ui.height != atlas.height or office.width != 1024 or office.height != font.office_h) return error.InvalidAtlas;
+    atlasImage(ui.width, font.texture_height, ui.pixels.ptr, ui.height, office.pixels.ptr, font.office_x, font.office_y, office.height);
 }
 
 pub fn batchInit(a: std.mem.Allocator) !gpu.Batch {
@@ -118,7 +131,7 @@ pub const Renderer = struct {
             graze(p.side, p.pixels.ptr);
             p.pending = false;
         }
-        startFrame(&camera, p.uv_scale, @intFromFloat(camera.graphics[0]), 1, settings.glow, false);
+        startFrame(&camera, p.uv_scale, settings.msaa, @as(f32, @floatFromInt(settings.render_scale + 2)) / 4, settings.glow);
         if (self.models) |b| {
             try b.collect();
             b.shadow_size = sun.mapSize(camera.graphics[0]);
