@@ -472,7 +472,8 @@ pub const Editor = struct {
         orbit.target[0] = (@as(f32, @floatFromInt(@divFloor(map.n, 2))) + 0.5) * cell;
         orbit.target[2] = (@as(f32, @floatFromInt(@min(7, map.n - 1))) + 0.5) * cell;
         orbit.pitch = 1.12;
-        orbit.yaw = 0;
+        // The landing is on the south shore. Face inland, as on the minimap.
+        orbit.yaw = std.math.pi;
         orbit.distance = cell * 9;
         self.aim(map, orbit);
     }
@@ -543,6 +544,7 @@ test "jump to the landing stops following and puts the cursor above the selected
     editor.landing(&map, &orbit);
     try t.expectEqual(null, orbit.follow);
     try t.expectEqual(geo.Vec{ 17, 2.5, 15 }, orbit.target);
+    try t.expectEqual(@as(f32, std.math.pi), orbit.yaw);
     var mesh = geo.Mesh.init(t.allocator);
     defer mesh.deinit();
     for (brushes) |_| {

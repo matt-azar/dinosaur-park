@@ -178,12 +178,23 @@ pub fn activate(scene: anytype, action: Action) !void {
 
 pub fn frame(c: Canvas, name: Text, width: f32, height: f32) !void {
     try c.plate(16, 64, width, height);
+    if (c.window == null) {
+        try c.title(24, 79, name, 15, teal);
+        try c.button(width - 26, 72, 34, 30, "", .close, false);
+        const hot = c.ui.hits[c.ui.used - 1].rect.contains(c.ui.mouse[0], c.ui.mouse[1]);
+        return @import("font.zig").symbol(c.mesh, c.width, c.height, c.inset + width - 18, 78, 18, "ui_close", if (hot) teal else ink);
+    }
     try c.title(27, 77, name, 20, teal);
     try c.button(width - 33, 72, 38, 29, "", .close, false);
     try @import("font.zig").symbol(c.mesh, c.width, c.height, c.inset + width - 23, 77, 18, "ui_close", if (c.ui.hits[c.ui.used - 1].rect.contains(c.ui.mouse[0], c.ui.mouse[1])) bone else teal);
 }
 
 pub fn stat(c: Canvas, x: f32, y: f32, w: f32, title: Text, value: Text) !void {
+    if (c.window == null) {
+        try c.shade(x, y, w, 42, 4, ink, 0.05);
+        try c.text(x + 6, y + 6, title, 8, teal);
+        return c.text(x + 6, y + 23, value, 10, ink);
+    }
     try c.box(x, y, w, 39, 4, tan);
     try c.text(x + 6, y + 6, title, 10, teal);
     try c.text(x + 6, y + 20, value, 13, ink);
@@ -221,16 +232,21 @@ pub fn order(c: Canvas, s: *const Simulation, kind: research.Action, i: usize, i
     var buf: [100]u8 = undefined;
     const label = try costLabel(&buf, verb, amount);
     _ = research.quote(s, kind, id) catch |err| {
+        if (c.window == null) {
+            try disabled(c, x, y, w, if (err == error.ProjectInProgress) "Under way" else label, reason(err));
+            return @as(?anyerror, err);
+        }
         try c.box(x, y, w, 28, 4, sand);
         try c.centered(x, y + 7, w, label, 13, 0x62553a);
         return @as(?anyerror, err);
     };
-    try c.button(x, y, w, 28, label, .{ .dev = .{ .order = .{ .kind = kind, .index = @intCast(i) } } }, true);
+    try c.button(x, y, w, if (c.window == null) 30 else 28, label, .{ .dev = .{ .order = .{ .kind = kind, .index = @intCast(i) } } }, c.window != null);
     return null;
 }
 
 pub fn jobs(c: Canvas, s: *const Simulation, comptime kind: research.Action) !void {
     const data = s.catalog.?.data();
+    if (kind == .project and c.window == null) return engineering(c, s);
     const rows = if (kind == .project) data.tech else data.paleo;
     const top: f32 = if (kind == .project) 108 else 144;
     if (kind == .project) try frame(c, "Engineering", 576, 448);
@@ -323,4 +339,147 @@ pub fn goals(c: Canvas, s: *const Simulation) !void {
         try c.text(287, y + 25, if (done) "Completed" else if (m.raters_missing > 0) try print(&buf, "{d} more reviews", .{m.raters_missing}) else if (m.target == 1) "In progress" else try print(&buf, "{d:.1} / {d:.1}", .{ m.value, m.target }), 12, teal);
         try c.centered(469, y + 16, 104, hud.dollars(&money, o.reward, 100), 14, jade);
     }
+}
+
+pub const dim = 0x534b40;
+
+/// Natural content height for short reports. The list scrolls below the title
+/// and tabs. One thumb serves every section, including variable-height rows.
+pub const Sheet = struct {
+    y: f32,
+    top: f32,
+    bottom: f32,
+    w: f32,
+
+    pub fn init(c: Canvas, title: Text, width: f32, top: f32, content: f32) !Sheet {
+        const visible = @min(content, @max(145, @min(490, c.height - 130) - (top - 64) - 8));
+        try frame(c, title, width, top - 64 + visible + 8);
+        const page: usize = @intFromFloat(@ceil(visible / 26));
+        const extra: usize = @intFromFloat(@ceil((content - visible) / 26));
+        const offset = try c.scrollbar(width - 4, 108, top + visible - 108, page, page + extra);
+        return .{ .top = top, .bottom = top + visible, .y = top - @min(content - visible, f(offset) * 26), .w = width - 16 - @as(f32, if (extra == 0) 0 else 12) };
+    }
+
+    pub fn take(sheet: *Sheet, h: f32) ?f32 {
+        defer sheet.y += h;
+        if (sheet.y < sheet.top or sheet.y + h > sheet.bottom + 0.1) return null;
+        return sheet.y;
+    }
+};
+
+pub fn disabled(c: Canvas, x: f32, y: f32, w: f32, label: Text, why: Text) !void {
+    const hot = c.area(x, y, w, 30, .block);
+    try c.shade(x, y, w, 30, 3, ink, 0.09);
+    try c.centered(x, y + 10, w, label, 10, dim);
+    if (hot and why.len != 0) c.ui.message(why);
+}
+
+pub fn duration(buf: []u8, days: f64) !Text {
+    const hours = 16 * days;
+    if (hours < 1) return print(buf, "{d:.0} min", .{@max(5, @round(hours * 12) * 5)});
+    if (days >= 1) return print(buf, "{d:.1} days", .{days});
+    return print(buf, "{d:.0} h", .{@round(hours)});
+}
+
+pub fn line(c: Canvas, x: f32, y: f32, w: f32, s: Text, size: f32, rgb: u32) !void {
+    const scale = @min(1, w / @max(1, c.bodyWidth(s, size)));
+    try c.text(x, y + size * (1 - scale) / 2, s, size * scale, rgb);
+}
+
+pub fn wrap(c: Canvas, rest: *Text, w: f32, size: f32) Text {
+    var n: usize = 0;
+    var it = std.mem.tokenizeScalar(u8, rest.*, ' ');
+    while (it.next()) |word| {
+        const end = @intFromPtr(word.ptr) - @intFromPtr(rest.ptr) + word.len;
+        if (n != 0 and c.bodyWidth(rest.*[0..end], size) > w) break;
+        n = end;
+    }
+    const row = rest.*[0..n];
+    rest.* = std.mem.trimStart(u8, rest.*[n..], " ");
+    return row;
+}
+
+fn projectDescription(buf: []u8, data: *const Data, project: anytype) !Text {
+    var out = std.Io.Writer.fixed(buf);
+    try out.print("{s}: {s} Unlocks ", .{ project.name, project.desc });
+    for (project.unlocks, 0..) |id, i| {
+        if (i > 0) try out.writeAll(", ");
+        for (data.buildings) |building| {
+            if (eq(u8, building.id, id)) {
+                try out.writeAll(building.name);
+                break;
+            }
+        } else try out.writeAll(id);
+    }
+    try out.writeByte('.');
+    return out.buffered();
+}
+
+fn engineering(c: Canvas, s: *const Simulation) !void {
+    const data = s.catalog.?.data();
+    const r = if (s.research) |*state| &state.r else null;
+    const two = research.workshop(s);
+    var buf: [1024]u8 = undefined;
+    var heights: [256]f32 = @splat(0);
+    var total: f32 = if (two) 26 else 78;
+    var count: usize = 0;
+    if (r) |rec| {
+        for (rec.projects) |project| {
+            if (project != null) total += 26;
+        }
+        for (data.tech, rec.unlocked, 0..) |project, unlocked, i| {
+            if (unlocked) continue;
+            count += 1;
+            var text = projectDescription(&buf, data, project) catch project.desc;
+            var height: f32 = 0;
+            while (text.len != 0) {
+                _ = wrap(c, &text, 412, 10);
+                height += 22;
+            }
+            heights[i] = @max(30, height) + 4;
+            total += heights[i];
+        }
+    }
+    if (count == 0) total += 20;
+    var sheet = try Sheet.init(c, "Engineering", 576, 106, total);
+    if (sheet.take(26)) |y| try c.text(24, y + 5, if (two) "Park development (two projects at a time)" else "Park development (one project at a time)", 10, teal);
+    if (!two) if (sheet.take(52)) |y| {
+        if (nameOf(data.buildings, "rd_workshop")) |i| {
+            const b = data.buildings[i];
+            var money: [28]u8 = undefined;
+            var text: Text = try print(&buf, "An {s} (Operations, {s}) adds a second team, so two projects can run at once.", .{ b.name, hud.dollars(&money, b.cost, 184) });
+            const hot = c.area(24, y, sheet.w, 50, .{ .dev = .{ .show = i } });
+            const first = wrap(c, &text, sheet.w, 10);
+            try line(c, 24, y + 5, sheet.w, first, 10, if (hot) teal else dim);
+            if (text.len > 0) try line(c, 24, y + 30, sheet.w, text, 10, if (hot) teal else dim);
+        }
+    };
+    if (count == 0) return c.text(24, sheet.y + 5, "Everything has been developed.", 10, teal);
+    for (r.?.projects, 0..) |maybe, n| {
+        const job = maybe orelse continue;
+        const project = data.tech[job.index];
+        const y = sheet.take(26) orelse continue;
+        const left = job.left / data.settings.day_length;
+        try line(c, 24, y + 5, 155, project.name, 10, ink);
+        try progress(c, 184, y + 6, 200, 9, 1 - left / project.days, teal);
+        try line(c, 392, y + 5, 178, if (n == 1 and !two) "waiting for an R&D Workshop" else try duration(&buf, left), 10, dim);
+    }
+    for (data.tech, 0..) |project, i| {
+        const height = heights[i];
+        if (height == 0) continue;
+        const y = sheet.take(height) orelse continue;
+        const problem = try order(c, s, .project, i, project.id, "Develop ", project.cost, 24, y + (height - 34) / 2, 130);
+        var text = projectDescription(&buf, data, project) catch project.desc;
+        var offset: f32 = 5;
+        while (text.len != 0) : (offset += 22) {
+            const row = wrap(c, &text, 412, 10);
+            try line(c, 158, y + offset, sheet.w - 134, row, 10, if (problem != null and problem.? == error.ResearchPrerequisite) dim else ink);
+        }
+    }
+}
+
+pub fn chip(c: Canvas, x: f32, y: f32, w: f32, label: Text, col: u32) !void {
+    try c.shade(x, y, w, 24, 11, col, 0.24);
+    try c.shade(x + 1, y + 1, w - 2, 22, 10, bone, 0.73);
+    try line(c, x + 7, y + 7, w - 14, label, 9, col);
 }

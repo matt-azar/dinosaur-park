@@ -58,8 +58,7 @@ pub fn status(c: Canvas, info: hud.Info, world: ?*Simulation) !void {
             const rating = w.visits.rating();
             try c.button(432, 18, 80, 32, if (rating) |v| try print(&buf, "Rating {d:.1}", .{5 * v}) else "Rating -", .feedback, false);
         }
-        const closed = world != null and !world.?.buildings.open;
-        const guests = if (closed) try print(&buf, "Guests {d} (closed)", .{info.guests}) else try print(&buf, "Guests {d}", .{info.guests});
+        const guests = try print(&buf, "Guests {d}", .{info.guests});
         try c.button(348, 18, 80, 32, guests, .report, false);
         if (world) |s| if (c.ui.panel == .none and info.roster == null and info.visitors == null and info.finances == null and info.editing == null) {
             const mouse = c.ui.mouse;
@@ -185,20 +184,15 @@ pub fn navigation(c: Canvas, w: *Simulation, orbit: Orbit, editing: bool) !void 
     _ = try icon(c, x + 44, y + 8, 33, 30, "ui_ruler", "", .ruler, c.ui.measuring);
     _ = try icon(c, x + 80, y + 8, 33, 30, "ui_map", "", .minimap, c.ui.settings.minimap);
     if (try icon(c, x + 116, y + 8, 33, 30, "ui_walk", "", .walk, c.ui.placing_owner)) try tip(c, x, y - 32, "Walk the park");
-    try map(c, w, orbit, editing);
+    if (!w.isReserve() or !w.owner.active()) try map(c, w, orbit, editing);
 }
 
 pub fn map(c: Canvas, w: *Simulation, orbit: Orbit, editing: bool) !void {
     if (!c.ui.settings.minimap) return;
     const layer = @import("overlay.zig");
     c.ui.map.layers.following = orbit.follow != null or c.ui.range.tracking != null;
-    var box = layer.bounds(c, editing);
-    if (w.owner.active()) {
-        // Leave room below for the walk meters and the interaction prompt.
-        box.side = @min(box.side, c.height - 270 - box.footer);
-        box.left = c.width - box.side - 26;
-        box.top = c.height - 161 - box.side - box.footer;
-    }
+    const box = layer.bounds(c, editing);
+
     const width = box.side + 16;
     try c.plate(box.left, box.top, width, width + box.footer);
     try c.ui.map.parkView(c, box.left + 8, box.top + 8, box.side, orbit, w);

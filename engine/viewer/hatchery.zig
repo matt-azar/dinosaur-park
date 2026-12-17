@@ -167,6 +167,7 @@ pub fn draw(c: Canvas, s: *Simulation) !void {
     const reg = &pop.registry;
     const herd = &pop.herd;
     if (try @import("animal.zig").nests(c, s)) return;
+    if (c.window == null) return roster(c, s);
     try dev.frame(c, "Dinosaurs", width, 448);
     try @import("animal.zig").nestButton(c, s);
     var count: usize = 0;
@@ -222,4 +223,295 @@ pub fn draw(c: Canvas, s: *Simulation) !void {
         if (economy.sale(s, h)) |amount| try sale(c, target, amount, 569, y + 4, 86) else |_| try c.centered(567, y + 11, 90, "Off exhibit", 11, dev.red);
     }
     if (count <= rows) try c.centered(29, 481, 622, try print(&buf, "{d} living   •   Select a name to follow the animal.", .{count}), 12, teal);
+}
+
+const Entry = struct {
+    region: i32,
+    index: usize,
+    nest: bool,
+
+    const loose = -2;
+    const dead = -3;
+    const island = -4;
+
+    fn less(_: void, a: Entry, b: Entry) bool {
+        if (a.region != b.region) return a.region < b.region;
+        if (a.nest != b.nest) return b.nest;
+        return a.index < b.index;
+    }
+};
+
+const Section = struct {
+    rows: []const Entry,
+    name: [256]u8 = undefined,
+    len: usize = 0,
+    living: usize = 0,
+    eggs: usize = 0,
+
+    fn less(_: void, a: Section, b: Section) bool {
+        const ar = a.rows[0].region;
+        const br = b.rows[0].region;
+        if (ar == Entry.loose or br == Entry.dead) return true;
+        if (ar == Entry.dead or br == Entry.loose) return false;
+        return std.mem.lessThan(u8, a.name[0..a.len], b.name[0..b.len]);
+    }
+
+    fn label(group: *Section, s: *const Simulation) !void {
+        const herd = &s.population.?.herd;
+        const data = s.catalog.?.data();
+        var kinds: [256]u8 = undefined;
+        var count: usize = 0;
+        for (group.rows) |entry| {
+            if (entry.nest) {
+                group.eggs += herd.ecology.nests.items[entry.index].count;
+                continue;
+            }
+            group.living += 1;
+            const id = herd.plans[entry.index].wild.species;
+            if (std.mem.indexOfScalar(u8, kinds[0..count], id) == null) {
+                kinds[count] = @intCast(id);
+                count += 1;
+            }
+        }
+        var out = std.Io.Writer.fixed(&group.name);
+        switch (group.rows[0].region) {
+            Entry.loose => try out.writeAll("Loose"),
+            Entry.dead => try out.writeAll("Dead"),
+            Entry.island => try out.writeAll("On the island"),
+            -1 => try out.writeAll("Elsewhere"),
+            else => {
+                if (count == 0) try out.writeAll("Empty");
+                if (count > 2) try out.writeAll("Mixed exhibit (");
+                for (kinds[0..count], 0..) |id, i| {
+                    const title = data.species[id].name;
+                    if (out.end + title.len > 240) {
+                        try out.writeAll("...");
+                        break;
+                    }
+                    if (i > 0) try out.writeAll(if (count == 2) " and " else ", ");
+                    try out.writeAll(title);
+                }
+                try out.writeAll(if (count > 2) ")" else " exhibit");
+            },
+        }
+        group.len = out.end;
+        for (group.name[0..group.len]) |*ch| ch.* = std.ascii.toUpper(ch.*);
+    }
+};
+
+fn roster(c: Canvas, s: *const Simulation) !void {
+    const pop = &s.population.?;
+    const herd = &pop.herd;
+    const reserve = s.isReserve();
+    const data = s.catalog.?.data();
+    const nests = herd.ecology.nests.items;
+    const storage = try s.allocator.alloc(Entry, pop.registry.count(.dinosaur) + nests.len);
+    defer s.allocator.free(storage);
+    var count: usize = 0;
+    var counts: [256]usize = @splat(0);
+    for (herd.kernel.d_live, 0..) |live, i| {
+        if (live == 0 or pop.registry.handle(.dinosaur, i) == null) continue;
+        const d = herd.kernel.dinoRow(i);
+        const bio = &herd.plans[i].wild;
+        if (d.has(park.spatial.GONE)) continue;
+        const dead = d.has(park.spatial.DEAD);
+        const region = if (dead) Entry.dead else if (bio.loose) Entry.loose else if (reserve) Entry.island else @import("../exhibits.zig").regionOf(herd, i);
+        if (!dead) counts[bio.species] += 1;
+        storage[count] = .{ .region = region, .index = i, .nest = false };
+        count += 1;
+    }
+    c.ui.animal_count = count;
+    const map = &park.world.get().map;
+    const n: u32 = @intCast(map.n);
+    for (nests, 0..) |nest, i| {
+        const region = map.regionOf(nest.cell % n, nest.cell / n);
+        storage[count] = .{ .region = if (map.isExhibit(region)) @intCast(region) else -1, .index = i, .nest = true };
+        count += 1;
+    }
+    const rows = storage[0..count];
+    std.mem.sort(Entry, rows, {}, Entry.less);
+    var groups: std.ArrayList(Section) = .empty;
+    defer groups.deinit(s.allocator);
+    var first: usize = 0;
+    while (first < count) {
+        var end = first + 1;
+        while (end < count and rows[first].region == rows[end].region) end += 1;
+        const group = try groups.addOne(s.allocator);
+        group.* = .{ .rows = rows[first..end] };
+        try group.label(s);
+        first = end;
+    }
+    std.mem.sort(Section, groups.items, {}, Section.less);
+    var have: [256]u8 = undefined;
+    var available: usize = 0;
+    var incubating: usize = 0;
+    var total: f32 = if (count == 0) 49 else 35 * f(count) + 52 * f(groups.items.len) - 10;
+    if (!reserve) {
+        for (data.species, 0..) |_, i| {
+            if (s.buildings.waiting[i] == 0 and s.research != null and s.research.?.r.species[i].genome < data.settings.hatch_genome) continue;
+            have[available] = @intCast(i);
+            available += 1;
+        }
+        for (s.buildings.rows.items) |*b| {
+            if (b.definition(data).kind == .hatchery) for (b.eggs) |egg| {
+                incubating += @intFromBool(egg != null);
+            };
+        }
+        total += 76 + 35 * f(available);
+        if (incubating > 0) total += 24 + f(incubating) * 26;
+    }
+    var sheet = try dev.Sheet.init(c, "Dinosaurs", width, 106, total);
+    if (!reserve) try hatchRows(c, s, &sheet, have[0..available], &counts, incubating);
+    if (count == 0) {
+        if (sheet.take(49)) |y| {
+            try c.text(24, y + 6, if (reserve) "ON THE ISLAND" else "IN THE PARK", 8, teal);
+            try c.text(24, y + 30, "No dinosaurs yet.", 10, dev.dim);
+        }
+        return;
+    }
+    var buf: [320]u8 = undefined;
+    const shift = 642 - sheet.w;
+    for (groups.items) |*group| {
+        if (sheet.take(23)) |y| {
+            const title = group.name[0..group.len];
+            const text = if (group.eggs == 0) try print(&buf, "{s}  ({d})", .{ title, group.living }) else try print(&buf, "{s}  ({d}, {d} EGG{s})", .{ title, group.living, group.eggs, if (group.eggs == 1) @as(Text, "") else "S" });
+            try dev.line(c, 24, y + 6, sheet.w, text, 8, if (group.rows[0].region == Entry.loose) dev.red else teal);
+        }
+        if (sheet.take(19)) |y| {
+            try c.text(33, y + 5, "ANIMAL", 8, teal);
+            for ([_]Text{ "HEALTH", "FOOD", "WATER", "MOOD" }, 0..) |key, i| try c.centered(183 + 56 * f(i) - shift, y + 5, 50, key, 8, teal);
+            try c.text(407 - shift, y + 5, "DOING", 8, teal);
+        }
+        for (group.rows, 0..) |row, j| {
+            const y = sheet.take(35) orelse continue;
+            if (j % 2 == 0) try c.shade(24, y, sheet.w, 34, 4, ink, 0.05);
+            if (row.nest) try nestRow(c, s, row.index, y, shift) else try animalRow(c, s, row.index, y, shift);
+        }
+        sheet.y += 10;
+    }
+}
+
+fn hatchRows(c: Canvas, s: *const Simulation, sheet: *dev.Sheet, available: []const u8, counts: []const usize, incubating: usize) !void {
+    const data = s.catalog.?.data();
+    var buf: [128]u8 = undefined;
+    const shift = 642 - sheet.w;
+    if (sheet.take(22)) |y| try c.text(24, y + 5, "HATCHERY", 8, teal);
+    if (sheet.take(19)) |y| {
+        if (available.len == 0) {
+            _ = c.area(24, y, sheet.w, 20, .paleo);
+            try c.text(24, y + 5, "No species can be hatched yet. Paleontology shows how far each genome has come.", 10, dev.dim);
+        } else {
+            try c.text(33, y + 5, "SPECIES", 8, teal);
+            try c.text(143 - shift, y + 5, "DIET", 8, teal);
+            try c.centered(241 - shift, y + 5, 40, "HERE", 8, teal);
+        }
+    }
+    for (available, 0..) |i, j| {
+        const y = sheet.take(35) orelse continue;
+        const sp = data.species[i];
+        const ready = s.buildings.waiting[i];
+        if (j % 2 == 0) try c.shade(24, y, sheet.w, 34, 4, ink, 0.05);
+        const hot = c.area(24, y, 115 - shift, 34, .{ .dev = .{ .select = i } });
+        try dev.line(c, 36, y + 12, 102 - shift, sp.name, 10, if (hot) teal else ink);
+        try dev.chip(c, 143 - shift, y + 5, 92, @tagName(sp.diet), if (sp.diet == .carnivore) dev.red else teal);
+        try c.centered(241 - shift, y + 12, 40, try print(&buf, "{d}", .{counts[i]}), 10, dev.dim);
+        try hatch(c, s, i, 287 - shift, y + 2, 132, true);
+        if (ready == 0) continue;
+        const target = dev.Sale{ .baby = i };
+        if (!confirming(c, target)) try c.button(425 - shift, y + 2, 104, 30, try print(&buf, "Release ({d})", .{ready}), .{ .dev = .{ .place = i } }, true);
+        try sell(c, target, economy.salePrice(data, sp.cost), 535 - shift, y + 2, 124);
+    }
+    if (incubating > 0) {
+        if (sheet.take(24)) |y| try c.text(24, y + 7, "INCUBATING", 8, teal);
+        for (s.buildings.rows.items) |*b| {
+            if (b.definition(data).kind != .hatchery) continue;
+            for (b.eggs) |maybe| {
+                const egg = maybe orelse continue;
+                const y = sheet.take(26) orelse continue;
+                const left = @as(f64, @floatFromInt(egg.due -| s.time.tick));
+                const full = @as(f64, @floatFromInt(@import("../building_records.zig").incubation(data)));
+                try c.text(24, y + 6, try print(&buf, "{s} egg", .{data.species[egg.species].name}), 10, ink);
+                try dev.progress(c, 200, y + 7, 200, 8, 1 - left / full, teal);
+                try c.text(408, y + 6, try dev.duration(&buf, left / (15 * data.settings.day_length)), 10, dev.dim);
+            }
+        }
+    }
+    sheet.y += 35;
+}
+
+pub fn hatch(c: Canvas, s: *const Simulation, i: u8, x: f32, y: f32, w: f32, primary: bool) !void {
+    const data = s.catalog.?.data();
+    const sp = data.species[i];
+    var buf: [64]u8 = undefined;
+    const label = try dev.costLabel(&buf, "Hatch ", sp.cost);
+    _ = cons.incubator(s, sp.id) catch |err| {
+        if (err == error.HatcheryRequired) {
+            if (dev.nameOf(data.buildings, "hatchery")) |b| _ = c.area(x, y, w, 30, .{ .dev = .{ .show = b } });
+        }
+        return dev.disabled(c, x, y, w, label, dev.reason(err));
+    };
+    try c.button(x, y, w, 30, label, .{ .dev = .{ .incubate = i } }, primary);
+}
+
+fn confirming(c: Canvas, target: dev.Sale) bool {
+    return c.ui.dev.sale != null and std.meta.eql(c.ui.dev.sale.?, target);
+}
+
+fn sell(c: Canvas, target: dev.Sale, price: u64, x: f32, y: f32, w: f32) !void {
+    var buf: [64]u8 = undefined;
+    const sure = confirming(c, target);
+    const expand: f32 = if (sure and w < 100) 70 else 0;
+    if (sure) try c.button(x - expand - 65, y, 60, 30, "Cancel", .{ .dev = .cancel }, false);
+    const text = if (sure) try dev.costLabel(&buf, "Confirm", price) else if (target == .baby) try dev.costLabel(&buf, "Sell", price) else "Sell";
+    try c.button(x - expand, y, w + expand, 30, text, .{ .dev = .{ .sell = target } }, sure);
+}
+
+fn animalRow(c: Canvas, s: *const Simulation, i: usize, y: f32, shift: f32) !void {
+    const herd = &s.population.?.herd;
+    const d = herd.kernel.dinoRow(i);
+    const bio = &herd.plans[i].wild;
+    const h = s.population.?.registry.handle(.dinosaur, i) orelse return;
+    const dead = d.has(park.spatial.DEAD);
+    const target = dev.Sale{ .animal = h };
+    const confirm = confirming(c, target);
+    const hot = c.area(24, y, if (confirm) 437 - shift else 500 - shift, 34, .{ .animal = i });
+    if (hot) try c.shade(24, y, 642 - shift, 34, 4, teal, 0.09);
+    const problem = if (dead or s.isReserve()) null else trouble(s, i);
+    const color: u32 = if (dead or bio.loose) dev.red else if (problem != null) 0x986419 else ink;
+    if (color != ink) try c.rect(24, y + 3, 3, 28, color);
+    var buf: [160]u8 = undefined;
+    var name_buf: [128]u8 = undefined;
+    const name = if (bio.label().len > 0) bio.label() else try print(&name_buf, "{s} #{d:.0}", .{ s.catalog.?.data().species[bio.species].name, d.number });
+    try dev.line(c, 36, y + 12, 141 - shift, if (!dead and d.growth < 1) try print(&buf, "{s}  (young)", .{name}) else name, 10, color);
+    if (dead) return c.text(407 - shift, y + 12, "Dead", 10, dev.dim);
+    for ([_]f64{ d.health, 1 - d.hunger, 1 - d.thirst, bio.comfort }, 0..) |v, j| try dev.progress(c, 183 - shift + 56 * f(j), y + 13, 50, 8, v, if (v < 0.25) dev.red else if (j == 0) 0x3f7f6d else 0x2f685f);
+    if (!confirm) try dev.line(c, 407 - shift, y + 12, 116, if (hot and problem != null) problem.? else activity(d), 10, dev.dim);
+    if (s.isReserve()) return dev.line(c, 529 - shift, y + 12, 128, try print(&buf, "Group of {d}   •   {d} kills", .{ bio.group_size, bio.kills }), 10, teal);
+    if (!confirm) {
+        const male = d.has(park.spatial.MALE);
+        if (bio.sterile or bio.spay_wanted) {
+            const text: Text = if (bio.sterile) (if (male) "Neutered" else "Spayed") else if (male) "Neutering" else "Spaying";
+            try c.text(529 - shift, y + 12, text, 10, dev.dim);
+        } else try c.button(529 - shift, y + 2, if (male) 62 else 50, 30, if (male) "Neuter" else "Spay", .{ .dev = .{ .spay = h } }, false);
+    }
+    if (economy.sale(s, h)) |price| try sell(c, target, price, 607 - shift, y + 2, 42) else |_| try c.text(607 - shift, y + 12, "Held", 9, dev.dim);
+}
+
+fn nestRow(c: Canvas, s: *const Simulation, i: usize, y: f32, shift: f32) !void {
+    const nest = s.population.?.herd.ecology.nests.items[i];
+    const data = s.catalog.?.data();
+    const sp = data.species[nest.species];
+    var buf: [120]u8 = undefined;
+    const hot = c.area(24, y, 486 - shift, 34, .{ .animal_action = .{ .open_nests = nest.id } });
+    try c.text(36, y + 12, try print(&buf, "{s}, {d} egg{s}", .{ sp.name, nest.count, if (nest.count == 1) @as(Text, "") else "s" }), 10, if (hot) teal else ink);
+    const when = if (nest.days < 1) @as(Text, "Hatches today") else try print(&buf, "{d:.0} days to hatch", .{@round(nest.days)});
+    try dev.line(c, 407 - shift, y + 12, 104, when, 10, dev.dim);
+    if (s.isReserve()) return;
+    const target = @import("animal.zig").Sale{ .nest = nest.id };
+    const sure = c.ui.animal.confirming(target);
+    if (sure) {
+        try c.button(512 - shift, y + 2, 56, 30, "Cancel", .{ .animal_action = .cancel }, false);
+    } else try c.button(529 - shift, y + 2, 58, 30, "Move", .{ .animal_action = .{ .move = .{ .move_nest = nest.id } } }, false);
+    const label = if (sure) try dev.costLabel(&buf, "Sell", economy.salePrice(data, sp.cost) * nest.count) else "Sell";
+    try c.button(if (sure) 572 - shift else 607 - shift, y + 2, if (sure) 85 else 42, 30, label, .{ .animal_action = .{ .sell = target } }, sure);
 }

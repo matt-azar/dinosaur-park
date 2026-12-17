@@ -101,6 +101,7 @@ pub const Action = union(enum) {
     survival: @import("survival.zig").Action,
     story: @import("../story.zig").Request,
     challenge: @import("scenario.zig").Action,
+    menu_action: @import("menu_frame.zig").Action,
     take_vehicle: @import("../entities.zig").Handle,
     map_control: @import("overlay.zig").Action,
     fence_control: @import("inspection.zig").FenceAction,
@@ -218,6 +219,7 @@ pub const Ui = struct {
 
     topic: u8 = 0,
     menu: ?Page = null,
+    menu_nav: @import("menu_frame.zig").Navigation = .{},
     control_group: bindings.Section = .park_view,
     rebinding: ?bindings.Id = null,
     scroll: usize = 0,
@@ -965,6 +967,16 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
     const c = Canvas{ .mesh = mesh, .width = f(width) / ui.scale, .height = f(height) / ui.scale, .ui = ui };
     if (ui.at_desk and ui.menu == null and world != null and world.?.owner.mode == .room and !ui.modal(world.?) and world.?.story.talk == null)
         return workstation.draw(c, world.?, info, orbit);
+    if ((ui.show_awards or ui.menu != null) and world != null and !world.?.owner.active() and !world.?.scenario.mission()) {
+        try park_hud.status(c, info, world);
+        try park_hud.dock(c, info, world);
+        try park_hud.navigation(c, world.?, orbit, info.editing != null);
+        try @import("palette.zig").draw(c, info, world.?, tools);
+        ui.used = 0;
+        ui.max_scroll = null;
+        ui.scroll_area = null;
+        ui.scroll_travel = 0;
+    }
     if (ui.show_awards) {
         try @import("scenario.zig").browse(c);
     } else if (ui.menu != null) {
@@ -976,8 +988,9 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
         try @import("mission.zig").draw(c, world.?);
     } else if (world != null and world.?.owner.active()) {
         const w = world.?;
-        if (!w.isReserve() and ui.panel == .none and info.finances == null and info.visitors == null and info.roster == null and w.story.talk == null)
-            try park_hud.map(c, w, orbit, false);
+        try park_hud.status(c, info, world);
+        if (ui.panel == .none and info.finances == null and info.visitors == null and info.roster == null and w.story.talk == null)
+            try park_hud.navigation(c, w, orbit, false);
         try @import("walk.zig").panel(c, w);
         try management(c, w, info);
     } else {
@@ -991,6 +1004,8 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
             try c.centered(x, 87, 105, try print(&buf, "{d} FPS", .{ui.fps}), 12, paper);
         }
         if (info.finances) |r| {
+            try park_hud.dock(c, info, world);
+            if (world) |w| try park_hud.navigation(c, w, orbit, false);
             try @import("accounts.zig").draw(c, r, world);
         } else if (info.visitors) |v| {
             if (world) |w| try @import("guests.zig").draw(c, w, v) else try visitorCards(c, v, info.paused);

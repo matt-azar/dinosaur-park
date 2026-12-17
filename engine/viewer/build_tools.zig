@@ -34,6 +34,7 @@ pub const Preview = struct {
     open: bool,
     model_kind: ?u16 = null,
     garden: bool = false,
+    themed: bool = false,
     food_theme: venue.Style = .juniper,
 
     /// Show the selected design on the proposed foundation without adding
@@ -122,6 +123,7 @@ pub const Tools = struct {
     index: usize = 0,
     species: usize = 0,
     release_only: bool = false,
+    second: bool = false,
     turn: u8 = 0,
     food_theme: venue.Style = .juniper,
     mode: Mode = .build,
@@ -154,6 +156,7 @@ pub const Tools = struct {
         self.mode = if (self.count == 0) .hatch else .build;
         self.selected = null;
         self.release_only = false;
+        self.second = false;
         self.door = null;
         self.turn = 0;
         self.due = null;
@@ -253,7 +256,8 @@ pub const Tools = struct {
             .id = if (self.selected) |e| e.id else 0,
             .name = placing.name,
             .garden = fountain(placing.id),
-            .model_kind = if (!venue.themed(placing.id) and !fountain(placing.id)) null else if (self.selected) |held| held.kind else self.choices[self.index],
+            .themed = venue.themed(placing.id),
+            .model_kind = if (self.selected) |held| held.kind else if (placing == choice) self.choices[self.index] else records.typeIndex(data, placing.id) catch null,
             .food_theme = if (self.selected) |held| held.food_theme else if (venue.themed(placing.id)) self.food_theme else .juniper,
             .cost = switch (self.mode) {
                 .move => economy.moveCost(data, self.selected.?.kind),
@@ -328,6 +332,8 @@ test "startup buildings, all visible catalog choices, and all species cycle both
     var tools = Tools.init(data);
     const first = tools.preview(data, 64, 7, &.{});
     try t.expectEqualStrings("Park Headquarters", first.name);
+    try t.expectEqual(tools.choices[tools.index], first.model_kind.?);
+    try t.expect(!first.themed);
     try t.expectEqual(Site{ .x = 63, .z = 6 }, first.site);
     var seen = std.StaticBitSet(512).empty;
     for (0..tools.count) |_| {
@@ -360,6 +366,7 @@ test "a move selects the building by its interior and demolition holds the origi
     tools.rotate();
     const move = tools.preview(data, 31, 40, &table);
     try t.expectEqual(.move, move.mode);
+    try t.expectEqual(table.get(id).?.kind, move.model_kind.?);
     try t.expectEqual(1750, move.cost);
     try t.expectEqual([2]u16{ 2, 3 }, move.size);
     try t.expectEqual(Site{ .x = 31, .z = 39, .rotation = 1 }, move.site);

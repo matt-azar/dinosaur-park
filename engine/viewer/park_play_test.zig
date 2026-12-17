@@ -28,16 +28,9 @@ fn choose(s: anytype, choice: palette.Choice) !void {
         try press(s, .{ .category = group });
         if (!s.editor.active) try press(s, .{ .category = group });
     }
-    // Paginated rows use the first item on the next page as their action.
-    if (!visible(s, .{ .select = choice })) {
-        var list = palette.List{};
-        list.collect(data, &tools, group);
-        var next: usize = 0;
-        for (list.items[0..list.len], 0..) |it, i| {
-            if (std.meta.eql(it, choice)) break;
-            if (visible(s, .{ .select = it })) next = i;
-        }
-        try press(s, .{ .select = list.items[next] });
+    while (!visible(s, .{ .select = choice }) and s.ui.scroll < (s.ui.max_scroll orelse 0)) {
+        s.ui.scrollBy(1);
+        try s.draw(true);
     }
     try press(s, .{ .select = choice });
 }
@@ -91,7 +84,8 @@ fn place(s: anytype, id: []const u8, x: u16, z: u16, turn: u2) !void {
         try choose(s, .{ .kind = .building, .index = i });
         for (0..4) |_| {
             if (s.tools.?.turn == turn) break;
-            try press(s, .rotate);
+            _ = try s.keyboard(sdl.SDLK_R);
+            try s.draw(true);
         }
         const size = @import("../building_site.zig").dimensions(&data.buildings[index], turn);
         try stroke(s, .{ x + (size[0] - 1) / 2, z + (size[1] - 1) / 2 }, null);
@@ -120,11 +114,12 @@ pub fn run(s: anytype, init: std.process.Init, opts: anytype) !void {
     try s.screen(shot, "needs");
     try press(s, .close);
     try choose(s, palette.findTool(.level));
-    try press(s, .brush_shape);
+    _ = try s.activate(.brush_shape);
+    try s.draw(true);
     const land = park.world.get().map.cellHeight(64, 10);
     print("Landing grade {d:.2}\n", .{land});
     for ([_]Cell{ .{ 44, 5 }, .{ 83, 5 }, .{ 44, 53 }, .{ 83, 53 } }) |corner| try stroke(s, .{ 64, 10 }, corner);
-    try choose(s, palette.findTool(.clear));
+    try choose(s, palette.extraChoice(.bulldoze));
     try stroke(s, .{ 49, 30 }, .{ 78, 51 });
     try choose(s, palette.findTool(.path));
     for ([_][4]u16{ .{ 64, 12, 64, 27 }, .{ 49, 28, 78, 28 }, .{ 54, 12, 63, 12 }, .{ 58, 16, 58, 17 }, .{ 49, 18, 77, 27 }, .{ 49, 19, 49, 27 }, .{ 65, 13, 67, 13 } }) |p| try stroke(s, p[0..2].*, p[2..4].*);
@@ -142,7 +137,7 @@ pub fn run(s: anytype, init: std.process.Init, opts: anytype) !void {
     try place(s, "rd_workshop", 65, 14, 2);
     try place(s, "guest_office", 59, 10, 0);
     try tick(s, 60);
-    try press(s, .close);
+    try press(s, .{ .category = .inspect });
     try press(s, .dinosaurs);
     const id = dev.nameOf(w.catalog.?.data().species, "edmontosaurus").?;
     try press(s, .{ .dev = .{ .incubate = id } });
@@ -153,16 +148,16 @@ pub fn run(s: anytype, init: std.process.Init, opts: anytype) !void {
     try place(s, "restroom", 68, 26, 0);
     try place(s, "picnic_area", 71, 26, 0);
     try tick(s, 452);
-    try press(s, .close);
+    try press(s, .{ .category = .inspect });
     try press(s, .dinosaurs);
     try press(s, .{ .dev = .{ .place = id } });
     try stroke(s, .{ 60, 37 }, null);
     if (w.population.?.registry.count(.dinosaur) != 1) return error.NoRelease;
     try s.draw(true);
-    try press(s, .close);
+    try press(s, .{ .category = .inspect });
     try place(s, "entrance", 62, 6, 0);
     try tick(s, 135);
-    try press(s, .close);
+    try press(s, .{ .category = .inspect });
     if (!w.buildings.open) {
         try press(s, .report);
         try press(s, .gate);
@@ -172,9 +167,8 @@ pub fn run(s: anytype, init: std.process.Init, opts: anytype) !void {
     const data = w.catalog.?.data();
     try press(s, .{ .dev = .{ .order = .{ .kind = .project, .index = dev.nameOf(data.tech, "engineering").? } } });
     try press(s, .paleo);
-    try press(s, .{ .dev = .{ .tab = .studies } });
-    try press(s, .{ .dev = .{ .order = .{ .kind = .study, .index = dev.nameOf(data.paleo, "survey_kestrel").? } } });
     try press(s, .{ .dev = .{ .tab = .sites } });
+    try press(s, .{ .dev = .{ .order = .{ .kind = .study, .index = dev.nameOf(data.paleo, "survey_kestrel").? } } });
     try press(s, .{ .dev = .{ .order = .{ .kind = .expedition, .index = dev.nameOf(data.dig_sites, "ashfall").? } } });
     try s.screen(shot, "fieldwork");
     if (w.research.?.r.digs[0] == null) return error.NoDig;
@@ -230,7 +224,10 @@ pub fn run(s: anytype, init: std.process.Init, opts: anytype) !void {
     if (opts.save) |path| try s.world.saveTo(init.gpa, init.io, path);
     try management(s, shot);
     try choose(s, palette.findTool(.raise));
-    if (s.editor.settings.rectangular) try press(s, .brush_shape);
+    if (s.editor.settings.rectangular) {
+        _ = try s.activate(.brush_shape);
+        try s.draw(true);
+    }
     try aim(s, .{ 81, 48 });
     s.down = sdl.SDL_BUTTON_RIGHT;
     s.beginStroke();
@@ -249,7 +246,8 @@ pub fn run(s: anytype, init: std.process.Init, opts: anytype) !void {
     if (cash - s.world.economy.?.cash != 2 * step) return error.TerrainRepeat;
 }
 
-// Follow the blocker from Dinosaurs back through Paleontology. This starts
+// Only available species appear in the hatchery. Research the next one
+// from its Paleontology card and track the dig teams at Dig sites. This starts
 // with the first visitor's save, after returning to the title and continuing.
 fn secondSpecies(s: anytype, shot: anytype) !void {
     const w = s.world;
@@ -261,36 +259,39 @@ fn secondSpecies(s: anytype, shot: anytype) !void {
     const day = @import("../economy.zig").dayTicks(data);
     const send = Action{ .dev = .{ .order = .{ .kind = .expedition, .index = site } } };
     try press(s, .dinosaurs);
-    try press(s, .{ .dev = .{ .hatchery = id } });
     if (visible(s, .{ .dev = .{ .incubate = id } })) return error.LockIgnored;
     try s.screen(shot, "locked");
+    try press(s, .paleo);
+    try press(s, .{ .dev = .{ .tab = .species } });
     try press(s, .{ .dev = .{ .select = id } });
     try s.screen(shot, "finds");
-    for (0..3) |_| {
+    for (0..6) |_| {
         if (r.species[id].genome >= data.settings.hatch_genome) break;
+        // The species card tracks active decoding. While it is busy, the
+        // Dig sites tab can dispatch the next expedition.
+        if (!visible(s, send)) try press(s, .{ .dev = .{ .tab = .sites } });
         try press(s, send);
-        try press(s, send);
+        try press(s, .{ .dev = .{ .tab = .sites } });
         if (visible(s, send)) return error.ExcessDigTeam;
         try press(s, .close);
         try tick(s, @intCast(day * 3 / 5));
         try press(s, .paleo);
+        try press(s, .{ .dev = .{ .tab = .species } });
         try press(s, .{ .dev = .{ .select = id } });
     }
     if (r.species[id].genome < data.settings.hatch_genome) return error.MissingGenome;
     try s.screen(shot, "decoded");
-    try press(s, .{ .dev = .{ .study = embryo } });
     if (r.study != null) try tick(s, @intCast(day / 2));
     try press(s, .{ .dev = .{ .order = .{ .kind = .study, .index = embryo } } });
     try s.screen(shot, "studying");
     try press(s, .close);
     try place(s, "carnivore_feeder", 74, 36, 0);
-    try press(s, .close);
+    try press(s, .{ .category = .inspect });
     try tick(s, @intCast(day));
     if (!r.studied[embryo]) return error.MissingStudy;
     try press(s, .paleo);
     try press(s, .{ .dev = .{ .tab = .species } });
     try press(s, .{ .dev = .{ .select = id } });
-    try press(s, .{ .dev = .{ .hatchery = id } });
     try press(s, .{ .dev = .{ .incubate = id } });
     try tick(s, @intCast(@import("../building_records.zig").incubation(data) + 1));
     try s.screen(shot, "ready");
@@ -299,7 +300,7 @@ fn secondSpecies(s: anytype, shot: anytype) !void {
     if (w.population.?.registry.count(.dinosaur) != 2 or w.buildings.waiting[id] != 0) return error.NoRaptor;
     try s.draw(true);
     try s.screen(shot, "raptor");
-    try press(s, .close);
+    try press(s, .{ .category = .inspect });
     print("PASS genome {d:.2}%, paid embryology, two species at tick {d}, cash {d}\n", .{ 100 * r.species[id].genome, w.time.tick, w.economy.?.cash });
 }
 
@@ -332,7 +333,8 @@ fn management(s: anytype, shot: anytype) !void {
 
     const settings = w.catalog.?.data().settings;
     try choose(s, palette.findTool(.tree));
-    for (0..3) |_| try press(s, .{ .brush_size = 1 });
+    for (0..3) |_| _ = try s.activate(.{ .brush_size = 1 });
+    try s.draw(true);
     const cash = book.cash;
     try aim(s, .{ 54, 36 });
     try s.draw(true);

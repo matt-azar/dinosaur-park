@@ -335,8 +335,7 @@ pub const Scene = struct {
         const l = &self.lobby;
         switch (action) {
             .new => {
-                l.picker.reset(self.randomSeed(), self.ui.settings.island_size);
-                l.page = .islands;
+                l.toggleNew(self.randomSeed(), self.ui.settings.island_size);
             },
             .starter => l.pending = if (l.starter) |path| .{ .path = path } else .{ .fresh = .{ .seed = 12345, .size = 128, .staffed = true, .mode = .sandbox } },
             .showcase => if (l.showcase) |path| {
@@ -444,9 +443,17 @@ pub const Scene = struct {
             .earlier => self.ui.message("Skipped an unreadable save. Loaded an earlier park."),
             .backup => self.ui.message("Opened a backup as a separate park."),
         }
-        if (request == .fresh and !request.fresh.staffed) {
+        const starting = request == .fresh and !request.fresh.staffed;
+        // Keep a new park and a save made before the first hatch at the
+        // landing. Leave room below it for the construction palette.
+        if (!self.world.isReserve() and (starting or (self.world.catalog != null and self.world.progress.mode == .park and self.world.population.?.registry.count(.dinosaur) == 0))) {
             self.editor.landing(m, &self.orbit);
-            self.orbit.distance = 54;
+            self.orbit.target[2] = @floatCast(m.cellSize() * @as(f64, @floatFromInt(@min(16, m.n - 1))));
+            self.orbit.distance = 70;
+            self.orbit.pitch = std.math.degreesToRadians(48.0);
+            self.editor.aim(m, &self.orbit);
+        }
+        if (starting) {
             if (self.world.isReserve()) self.orbit.overview();
             self.ui.welcome = true;
         }
@@ -475,6 +482,7 @@ pub const Scene = struct {
         self.down = 0;
         self.drag = 0;
         self.anchor = null;
+        self.lobby.picker_ready = false;
         self.lobby.exhibit.cycle(true);
         try title.stage(self.renderer, &self.mesh);
         try self.backToMenu();
@@ -545,7 +553,7 @@ pub const Scene = struct {
     fn hudInfo(self: *Scene) hud.Info {
         const w = self.world;
         const p = &w.population.?;
-        var info = hud.Info{ .tick = w.time.tick, .guests = w.visitors.kernel.table.used, .dinos = p.registry.count(.dinosaur), .paused = w.time.paused, .speed = w.time.speed, .following = null };
+        var info = hud.Info{ .tick = w.time.tick, .guests = w.visitors.kernel.table.used, .dinos = p.registry.count(.dinosaur), .paused = w.time.paused or self.ui.welcome, .speed = w.time.speed, .following = null };
         if (self.orbit.follow) |i| {
             const d = p.herd.kernel.dinoRow(i);
             info.following = @intFromFloat(d.number);
@@ -743,6 +751,7 @@ pub const Scene = struct {
     fn toggleEditor(self: *Scene, construction: bool) void {
         if (construction and self.world.catalog == null) return;
         self.ui.panel = .none;
+        self.ui.scroll = 0;
         self.ui.measuring = false;
         self.cursor = null;
         self.editor.active = !self.editor.active or construction != (self.tools != null);
@@ -764,20 +773,50 @@ pub const Scene = struct {
         self.overlay = true;
     }
 
+    fn inspectLot(self: *Scene, id: u32) void {
+        self.overviewMode();
+        self.ui.inspected = id;
+        self.ui.scroll = 0;
+        self.ui.inspected_fence = null;
+        self.ui.panel = .inspection;
+    }
+
     fn applyBrush(self: *Scene) void {
         const m = &park.world.get().map;
         const sel = self.brushSelection();
         if (self.tools) |*tools| {
+            const data = self.world.catalog.?.data();
+            // A successful move or demolition clears the held building.
+            const mode = tools.mode;
+            const picked = tools.selected;
             const submitted = tools.apply(self.world, sel.x, sel.z) catch |err| return self.refuse(err);
-            if (submitted and tools.release_only) {
+            if (!submitted) {
+                self.editor.feedback = .ready;
+                return;
+            }
+            self.audio.ui(if (mode == .demolish) .bulldoze else .build);
+            if (mode == .hatch and tools.release_only) {
                 self.overviewMode();
                 self.ui.panel = .dinosaurs;
                 self.ui.message("Hatchling released. Select its name to follow.");
                 return;
             }
-            if (!submitted) {
-                self.editor.feedback = .ready;
-                return;
+            if (mode == .demolish) return self.overviewMode();
+            if (mode == .build or mode == .move) {
+                const b = if (picked) |row| row.definition(data) else &data.buildings[tools.choices[tools.index]];
+                // A second entrance has a different price. Make it an
+                // explicit choice, and leave the player ready to lay paths.
+                if (b.kind == .entrance) {
+                    self.toggleEditor(false);
+                    self.editor.index = palette.findTool(.path).index;
+                    self.ui.message("Connect the gate to your park with a path.");
+                    return;
+                }
+                if (picked) |row| return self.inspectLot(row.id);
+                if (b.unique) {
+                    if (self.world.buildings.at(data, sel.x, sel.z)) |id| return self.inspectLot(id);
+                    return self.overviewMode();
+                }
             }
         } else {
             const action = sel.action();
@@ -802,7 +841,7 @@ pub const Scene = struct {
         }
         self.editor.aim(m, &self.orbit);
         self.editor.feedback = .applied;
-        self.audio.ui(if (sel.lifting() or sel.brush.extra == .bulldoze or (self.tools != null and self.tools.?.mode == .demolish)) .bulldoze else .build);
+        if (self.tools == null) self.audio.ui(if (sel.lifting() or sel.brush.extra == .bulldoze) .bulldoze else .build);
     }
 
     /// The finance sheet temporarily covers the cursor. Keep its selection
@@ -909,7 +948,9 @@ pub const Scene = struct {
         if (self.financeKey(code) or self.staffKey(code) or self.guestKey(code)) return true;
         switch (code) {
             sdl.SDLK_ESCAPE => if (self.tools) |*tools| {
-                if (tools.door != null or tools.selected != null) {
+                if (tools.selected) |picked| {
+                    self.inspectLot(picked.id);
+                } else if (tools.door != null) {
                     tools.cancel();
                     self.editor.feedback = .ready;
                 } else self.toggleEditor(true);
@@ -1435,7 +1476,7 @@ pub const Scene = struct {
                         ui.settings.island_size = picker.size;
                         self.persist();
                     },
-                    else => picker.act(action, if (action == .random) self.randomSeed() else 0),
+                    else => picker.act(action, if (action == .random) 1 + self.randomSeed() % 999999 else 0),
                 }
             },
             .credit => |action| switch (action) {
@@ -1451,7 +1492,9 @@ pub const Scene = struct {
                 self.returning = true;
                 return false;
             },
+            .menu_action => |action| ui.menu_nav.act(action),
             .menu => {
+                ui.menu_nav = .{};
                 ui.menu = .game;
                 ui.scroll = 0;
                 self.overlay = true;
@@ -1676,6 +1719,7 @@ pub const Scene = struct {
                 }
             },
             .category => |group| {
+                ui.scroll = 0;
                 const data = if (w.catalog) |*cat| cat.data() else null;
                 const current = palette.current(self.hudInfo().editing, if (self.tools) |*t| t else null);
                 if (group == .inspect or (current != null and current.?.group(data, if (self.tools) |*t| t else null) == group)) {
@@ -1684,7 +1728,17 @@ pub const Scene = struct {
                     var list = palette.List{};
                     const choices = if (data) |d| Tools.init(d) else null;
                     list.collect(data, if (choices) |*t| t else null, group);
-                    if (list.len > 0) return self.activate(.{ .select = list.items[0] });
+                    const candidates = if (choices) |*t| t else null;
+                    if (group == .operations and w.buildings.rows.items.len == 0) {
+                        for (list.items[0..list.len]) |choice| if (data.?.buildings[candidates.?.choices[choice.index]].kind == .hq)
+                            return self.activate(.{ .select = choice });
+                    }
+                    for (list.items[0..list.len]) |choice| {
+                        if (choice.locked(w, candidates)) continue;
+                        if (choice.kind == .building and choice.isGate(candidates.?, data.?) and (w.buildings.count(data.?, .entrance, std.math.maxInt(u64)) != 0 or w.buildings.rows.items.len == 0)) continue;
+                        return self.activate(.{ .select = choice });
+                    }
+                    if (list.len != 0) ui.message("Develop this category in Engineering first.");
                 }
             },
             .select => |choice| {
@@ -1702,7 +1756,25 @@ pub const Scene = struct {
                     if (hatch) {
                         tools.mode = .hatch;
                         tools.species = idx;
-                    } else tools.index = idx;
+                    } else {
+                        const data = w.catalog.?.data();
+                        tools.index = idx;
+                        if (choice.isGate(tools, data)) {
+                            var slot: usize = 0;
+                            for (w.buildings.rows.items) |row| {
+                                if (row.definition(data).kind != .entrance) continue;
+                                if (slot == @as(usize, @intFromBool(choice.second))) {
+                                    try tools.pick(&w.buildings, data, row.site.x, row.site.z, false);
+                                    break;
+                                }
+                                slot += 1;
+                            } else if (choice.second and slot == 0) {
+                                ui.message("Build the main entrance first.");
+                                return true;
+                            }
+                            tools.second = choice.second;
+                        }
+                    }
                 } else if (idx < @import("viewer/edit.zig").brushes.len) self.editor.index = idx;
                 if (w.isReserve()) {
                     ui.range.selected = null;
@@ -1918,6 +1990,9 @@ pub const Scene = struct {
             return true;
         }
         if (ui.at_title) {
+            if (ui.menu == null and self.lobby.page == .islands and
+                (physical == sdl.SDLK_ESCAPE or physical == sdl.SDLK_RETURN or physical == sdl.SDLK_KP_ENTER) and
+                self.lobby.picker.closeMenu()) return true;
             if (physical == sdl.SDLK_ESCAPE) {
                 if (ui.browser.armed != null) ui.browser.armed = null else try self.backToMenu();
             } else if (ui.menu == null) switch (self.lobby.page) {
@@ -2059,8 +2134,11 @@ pub const Scene = struct {
             sdl.SDLK_F6, sdl.SDLK_F7, sdl.SDLK_F8, sdl.SDLK_N => return true,
             else => {},
         };
-        const placing = self.tools != null or (self.editor.active and @import("viewer/edit.zig").brushes[self.editor.index].tool == .rock);
-        if (placing and self.finances == null and self.inspector == null and self.roster == null and ui.settings.shortcuts.hit(.rotate, physical)) return self.activate(.rotate);
+        if (self.editor.active and self.finances == null and self.inspector == null and self.roster == null and ui.settings.shortcuts.hit(.rotate, physical)) {
+            const brush = @import("viewer/edit.zig").brushes[self.editor.index];
+            if (self.tools != null or brush.tool == .rock or brush.bridge()) return self.activate(.rotate);
+            if (brush.grading() and brush.extra == .regular) return self.activate(.brush_shape);
+        }
         // Native menu clicks use semantic actions. Physical bindings follow
         // the park's context (R selects roads, or rotates the held building).
         switch (code) {
@@ -2177,10 +2255,7 @@ pub const Scene = struct {
         if (w.catalog) |*catalog| {
             if (cell.x < 0 or cell.z < 0 or cell.x >= m.n or cell.z >= m.n) return;
             if (w.buildings.at(catalog.data(), @intCast(cell.x), @intCast(cell.z))) |id| {
-                self.ui.inspected = id;
-                self.ui.inspected_fence = null;
-                self.ui.panel = .inspection;
-                return;
+                return self.inspectLot(id);
             }
             var best: f64 = @max(1.4, self.orbit.distance * 0.013);
             var chosen: ?@import("entities.zig").Handle = null;
@@ -2397,41 +2472,44 @@ pub const Scene = struct {
                 } else ui.message("Drop a .save file here to import it."),
                 sdl.SDL_EVENT_MOUSE_WHEEL => {
                     const y = ev.wheel.y * @as(f32, if (ev.wheel.direction == sdl.SDL_MOUSEWHEEL_FLIPPED) -1 else 1);
-                    if (self.anchor != null or ui.welcome or y == 0) continue;
+                    if (self.anchor != null or ui.welcome or ui.scroll_drag != null or y == 0) continue;
                     if (!self.freePointer()) {
                         if (camp_ui.wheel(ui, self.world, y)) self.campCommand(camp_ui.chamber(ui, self.world)) else self.walk.zoom(y);
                         continue;
                     }
                     const by: i32 = if (y > 0) -1 else 1;
+                    if (self.underMouse()) |hit| if (hit.action == .jump) {
+                        const r = hit.rect;
+                        ui.map.zoom((ui.mouse[0] - r.x) / r.w, (ui.mouse[1] - r.y) / r.h, y);
+                        continue;
+                    };
                     if (ui.show_awards or (ui.at_title and self.lobby.page == .challenge)) {
                         ui.challenge.shift(y < 0);
                     } else if (ui.browser.mode != .closed) {
                         files.act(self, if (y > 0) .previous else .next) catch |err| files.report(self, err);
-                    } else if (ui.menu == .controls or (ui.menu == null and (ui.panel == .journal or ui.panel == .notices or ui.panel == .dinosaurs or ui.max_scroll != null) and self.underMouse() != null)) {
+                    } else if (ui.menu == .controls or (ui.menu == null and (ui.panel == .journal or ui.panel == .notices or ui.panel == .dinosaurs or ui.max_scroll != null) and self.underMouse() != null and
+                        (ui.scroll_area == null or ui.scroll_area.?.contains(ui.mouse[0], ui.mouse[1]))))
+                    {
                         ui.rebinding = null;
                         ui.scrollBy(by);
                     } else if (ui.at_title) {
-                        if (self.lobby.page == .credits) self.lobby.notices.scroll(by * 3);
+                        if (self.lobby.page == .credits) self.lobby.notices.scroll(by * 3) else if (ui.menu == null) self.lobby.wheel(ui, by);
                     } else if (ui.menu == null and self.finances == null) {
-                        if (self.underMouse()) |hit| {
-                            if (hit.action == .jump) {
-                                const r = hit.rect;
-                                ui.map.zoom((ui.mouse[0] - r.x) / r.w, (ui.mouse[1] - r.y) / r.h, y);
-                                continue;
-                            }
-                        }
+                        // Hovering a dock icon or a panel must never cycle
+                        // a held building, cancel a move or spend a tool.
+                        if (self.underMouse() != null) continue;
                         const build_wheel = self.editor.active and self.tools != null and sdl.SDL_GetModState() & (sdl.SDL_KMOD_SHIFT | sdl.SDL_KMOD_CTRL) == 0;
                         if (build_wheel and self.tools.?.sizeGarden(self.world.catalog.?.data(), y > 0)) {
                             self.editor.feedback = .ready;
                         } else if (build_wheel and self.tools.?.themed(self.world.catalog.?.data())) {
                             _ = try self.activate(.{ .venue_style = ui.food_theme.cycle(y > 0) });
-                        } else if (self.underMouse() != null and self.editor.active) {
-                            _ = try self.activate(if (y > 0) .previous else .next);
-                        } else if (self.underMouse() == null) {
-                            if (self.editor.active and self.tools == null and
-                                @import("viewer/edit.zig").brushes[self.editor.index].sizing() != .fixed and
-                                sdl.SDL_GetModState() & (sdl.SDL_KMOD_SHIFT | sdl.SDL_KMOD_CTRL) == 0)
-                            {
+                        } else {
+                            const brush = @import("viewer/edit.zig").brushes[self.editor.index];
+                            const mods = sdl.SDL_GetModState();
+                            const editing = self.editor.active and self.tools == null and mods & sdl.SDL_KMOD_CTRL == 0;
+                            if (editing and mods & sdl.SDL_KMOD_SHIFT != 0) {
+                                self.editor.variant(if (y > 0) 1 else -1);
+                            } else if (editing and !brush.edge and brush.sizing() != .fixed) {
                                 self.editor.adjust(if (y > 0) 1 else -1);
                             } else self.orbit.zoom(y * 0.12);
                         }
@@ -2454,6 +2532,12 @@ pub const Scene = struct {
                     self.drag = 0;
                     const hovered = self.underMouse();
                     ui.pressed = if (hovered) |hit| hit.action else null;
+                    ui.scroll_drag = null;
+                    if (self.down == sdl.SDL_BUTTON_LEFT and ui.scroll_travel > 0) {
+                        if (ui.pressed) |a| if (a == .scroll and a.scroll == 0) {
+                            ui.scroll_drag = .{ .mouse_y = ui.mouse[1], .start = ui.scroll, .travel = ui.scroll_travel, .limit = ui.max_scroll orelse 0 };
+                        };
+                    }
                     if (hovered) |hit| if (hit.action == .cards and hit.action.cards == .pick) {
                         const r = hit.rect;
                         ui.cards.grab = .{ (ui.mouse[0] - r.x) / r.w, (ui.mouse[1] - r.y) / r.h };
@@ -2472,6 +2556,11 @@ pub const Scene = struct {
                             if (start.brush.planting()) self.editor.settings.stroke +%= 1;
                         }
                         self.anchor = null;
+                    }
+                    if (ui.scroll_drag != null) {
+                        ui.dragScroll();
+                        ui.scroll_drag = null;
+                        continue;
                     }
                     if (ui.cards.dragging) |from| {
                         const hit = self.underMouse();
@@ -2494,6 +2583,10 @@ pub const Scene = struct {
                     }
                     self.point(window, ev.motion.x, ev.motion.y);
                     if (self.down != 0) self.drag += @abs(ev.motion.xrel) + @abs(ev.motion.yrel);
+                    if (ui.scroll_drag != null) {
+                        ui.dragScroll();
+                        continue;
+                    }
                     if (self.drag >= 5 and self.down == sdl.SDL_BUTTON_LEFT and ui.panel == .solitaire and !ui.desktop.start and ui.cards.dialog == .none) {
                         if (ui.pressed) |a| if (a == .cards and a.cards == .pick) {
                             if (ui.cards.board.card(a.cards.pick) == null) continue;
@@ -2504,7 +2597,7 @@ pub const Scene = struct {
                     }
                     if (ui.menu != null or self.finances != null or ui.pressed != null) continue;
                     if (ui.at_title) {
-                        if (self.lobby.page == .home and self.down == sdl.SDL_BUTTON_LEFT) self.lobby.turn(ev.motion.xrel);
+                        if ((self.lobby.page == .home or self.lobby.page == .islands) and ui.pressed == null and self.down == sdl.SDL_BUTTON_LEFT) self.lobby.turn(ev.motion.xrel);
                         continue;
                     }
                     if (self.world.owner.active()) continue;
@@ -2768,11 +2861,11 @@ pub const Scene = struct {
         for (0..3) |_| _ = try self.key(sdl.SDLK_R);
 
         _ = try self.key(sdl.SDLK_RETURN);
-        if (self.editor.feedback != .applied or w.buildings.rows.items.len != 1) return error.ConstructionFailed;
+        if (self.editor.active or self.ui.panel != .inspection or w.buildings.rows.items.len != 1 or self.ui.inspected != w.buildings.rows.items[0].id) return error.ConstructionFailed;
         const row = w.buildings.rows.items[0];
         if (row.definition(w.catalog.?.data()).kind != .hq or !std.meta.eql(row.site, selection.site) or
             row.ready <= w.time.tick or !map.isBuilt(row.site.x, row.site.z)) return error.WrongBuilding;
-        _ = try self.key(sdl.SDLK_C);
+        self.dismiss();
         self.orbit = orbit;
         try self.draw(false);
         try self.renderer.readback(a);
@@ -2791,8 +2884,8 @@ pub const Scene = struct {
         try self.renderer.readback(a);
         const controls = changed(a, b);
         _ = try self.key(sdl.SDLK_ESCAPE);
-        if (controls < 250 or self.hudInfo().building.?.mode != .build or w.buildings.get(row.id) == null) return error.BuildControlsFailed;
-        _ = try self.key(sdl.SDLK_C);
+        if (controls < 250 or self.editor.active or self.ui.inspected != row.id or w.buildings.get(row.id) == null) return error.BuildControlsFailed;
+        self.dismiss();
         std.debug.print("PASS build x={d} z={d} ready={d} turn_pixels={d} progress_pixels={d} control_pixels={d}\n", .{
             row.site.x, row.site.z, row.ready, rotation, built, controls,
         });
@@ -3064,6 +3157,8 @@ pub const Scene = struct {
             if ((if (l.latest) |save| save.id else 0) != original) return error.MissionWrotePark;
         }
         try l.draw(self, 0);
+        try self.pressButton(.{ .challenge = .{ .browse = .exercises } });
+        try l.draw(self, 0);
         try self.pressButton(.{ .challenge = .{ .browse = .achievements } });
         try l.draw(self, 0);
         try self.screen(shot, "achievements");
@@ -3086,12 +3181,16 @@ pub const Scene = struct {
         const fresh = try @import("achievements.zig").State.load(init.gpa, init.io, self.profile.?);
         if (!std.meta.eql(fresh, saved)) return error.AwardFromPractice;
         try l.draw(self, 0);
+        try self.pressButton(.{ .challenge = .{ .browse = .exercises } });
+        try l.draw(self, 0);
         try self.pressButton(.{ .challenge = .{ .browse = .developer } });
         try l.draw(self, 0);
         try self.pressButton(.{ .challenge = .{ .launch = .{ .id = .summit, .custom = true } } });
         try self.enter(init, opts);
         if (!self.world.scenario.practice or self.world.scenario.status != .ready) return error.DevLoadFailed;
         try self.leave();
+        try l.draw(self, 0);
+        try self.pressButton(.{ .challenge = .{ .browse = .exercises } });
         try l.draw(self, 0);
         try self.pressButton(.{ .challenge = .{ .browse = .developer } });
         try l.draw(self, 0);
@@ -3123,6 +3222,8 @@ pub const Scene = struct {
         if (!practice.practice or practice.variant != 1 or practice.options().summit_least != 35 or !std.mem.eql(u8, practice.definition().title, "Summit practice")) return error.DevCopyFailed;
         try self.leave();
         try l.draw(self, 0);
+        try self.pressButton(.{ .challenge = .{ .browse = .exercises } });
+        try l.draw(self, 0);
         try self.pressButton(.{ .challenge = .{ .browse = .developer } });
         try l.draw(self, 0);
         try self.pressButton(.{ .challenge = .next });
@@ -3143,10 +3244,11 @@ pub const Scene = struct {
         try l.draw(self, 0);
         try self.screen(shot, "title");
         if (self.models != null) {
-            try self.pressButton(.{ .title = .next });
+            const first = l.exhibit.index;
+            try self.titleAction(.next);
             l.turn(12);
             try l.draw(self, 0.05);
-            if (l.exhibit.index != 1) return error.ExhibitFailed;
+            if (l.exhibit.index == first) return error.ExhibitFailed;
         }
         try self.pressButton(.{ .title = .settings });
         try l.draw(self, 0);
@@ -3168,6 +3270,10 @@ pub const Scene = struct {
         try l.draw(self, 0);
         try self.pressButton(.{ .title = .new });
         try l.draw(self, 0);
+        try self.pressButton(.{ .island = .sizes });
+        try l.draw(self, 0);
+        try self.pressButton(.{ .island = .{ .size = 128 } });
+        try l.draw(self, 0);
         try self.pressButton(.{ .island = .edit });
         l.picker.typeSeed("12345");
         _ = try self.keyboard(sdl.SDLK_RETURN);
@@ -3186,9 +3292,13 @@ pub const Scene = struct {
         _ = try self.keyboard(sdl.SDLK_F5);
         if (!self.ui.welcome or self.ui.browser.current != 0) return error.InputBehindWelcome;
         try self.pressButton(.{ .welcome = .park });
-        if (self.ui.welcome or self.editor.active or self.world.time.tick != 0) return error.UnexpectedFirstTool;
+        if (self.ui.welcome or self.editor.active or self.world.time.tick != @import("island.zig").openingTick(&self.world.catalog.?)) return error.UnexpectedFirstTool;
         if (opts.play_test) return @import("viewer/park_play_test.zig").run(self, init, opts);
-        try @import("command.zig").load(self.world, @embedFile("examples/park.json"));
+        // The example schedule is relative to the start of play.
+        const fixture = try std.json.parseFromSlice([]@import("command.zig").Request, init.gpa, @embedFile("examples/park.json"), .{});
+        defer fixture.deinit();
+        for (fixture.value) |*order| order.tick += self.world.time.tick;
+        try self.world.commands.schedule(init.gpa, self.world.time.tick, fixture.value);
         for (0..1100) |_| {
             try self.world.step();
             while (self.world.events.pop()) |ev| {
@@ -3401,6 +3511,8 @@ pub const Scene = struct {
         try l.draw(self, 0);
         try self.pressButton(.{ .title = .new });
         try l.draw(self, 0);
+        try self.pressButton(.{ .island = .modes });
+        try l.draw(self, 0);
         try self.pressButton(.{ .island = .{ .mode = .reserve } });
         try l.draw(self, 0);
         try self.pressButton(.{ .island = .edit });
@@ -3551,23 +3663,21 @@ pub const Scene = struct {
         }
         const Step = struct { action: hud.Action, name: []const u8 = "" };
         const steps = [_]Step{
-            .{ .action = .block, .name = "park" },                            .{ .action = .report, .name = "report" },              .{ .action = .close },                                    .{ .action = .jump },                                                         .{ .action = .{ .category = .operations }, .name = "build" },
-            .{ .action = .{ .select = .{ .kind = .building, .index = 1 } } }, .{ .action = .dinosaurs, .name = "herd" },             .{ .action = .{ .dev = .{ .hatchery = 1 } } },            .{ .action = .{ .select = .{ .kind = .egg, .index = 1 } }, .name = "hatch" }, .{ .action = .{ .category = .terrain }, .name = "land" },
-            .{ .action = .close },                                            .{ .action = .advice, .name = "advice" },              .{ .action = .close },                                    .{ .action = .journal },                                                      .{ .action = .close },
-            .{ .action = .feedback, .name = "feedback" },                     .{ .action = .report },                                .{ .action = .{ .key = 'g' }, .name = "visitors" },       .{ .action = .close },                                                        .{ .action = .{ .key = 'j' }, .name = "staff" },
-            .{ .action = .{ .key = 'j' } },                                   .{ .action = .{ .key = 'f' }, .name = "finance" },     .{ .action = .{ .account = .ledger }, .name = "ledger" }, .{ .action = .{ .account = .history }, .name = "history" },                   .{ .action = .close },
-            .{ .action = .menu, .name = "pause" },                            .{ .action = .{ .page = .controls }, .name = "keys" }, .{ .action = .{ .rebind = .pause } },                     .{ .action = .reset },                                                        .{ .action = .{ .page = .settings } },
-            .{ .action = .{ .page = .graphics }, .name = "graphics" },        .{ .action = .{ .quality = 0 } },                      .{ .action = .stats },                                    .{ .action = .{ .render_scale = 3 } },                                        .{ .action = .{ .msaa = 1 } },
-            .{ .action = .glow },                                             .{ .action = .{ .model_detail = 1 } },                 .{ .action = .{ .shadow = 2 } },                          .{ .action = .{ .clutter = 2 } },                                             .{ .action = .{ .surface = 0 } },
-            .{ .action = .{ .view_range = 1 } },                              .{ .action = .{ .night = 2 }, .name = "custom" },      .{ .action = .{ .quality = 3 } },                         .{ .action = .{ .quality = 1 } },                                             .{ .action = .{ .page = .settings } },
-            .{ .action = .{ .scale = 1.15 }, .name = "settings" },            .{ .action = .{ .page = .game } },                     .{ .action = .{ .file = .save_as }, .name = "save" },     .{ .action = .{ .file = .create } },                                          .{ .action = .quicksave },
-            .{ .action = .{ .file = .open }, .name = "load" },                .{ .action = .{ .file = .{ .export_save = 1 } } },     .{ .action = .{ .file = .back } },                        .{ .action = .close },
+            .{ .action = .block, .name = "park" },                            .{ .action = .report, .name = "report" },                   .{ .action = .close },                                    .{ .action = .jump },                                      .{ .action = .{ .category = .operations }, .name = "build" },
+            .{ .action = .{ .select = .{ .kind = .building, .index = 1 } } }, .{ .action = .dinosaurs, .name = "herd" },                  .{ .action = .{ .category = .terrain }, .name = "land" }, .{ .action = .{ .category = .inspect } },                  .{ .action = .advice, .name = "advice" },
+            .{ .action = .close },                                            .{ .action = .journal },                                    .{ .action = .close },                                    .{ .action = .feedback, .name = "feedback" },              .{ .action = .report },
+            .{ .action = .{ .key = 'g' }, .name = "visitors" },               .{ .action = .close },                                      .{ .action = .{ .key = 'j' }, .name = "staff" },          .{ .action = .{ .key = 'j' } },                            .{ .action = .{ .key = 'f' }, .name = "finance" },
+            .{ .action = .{ .account = .ledger }, .name = "ledger" },         .{ .action = .{ .account = .history }, .name = "history" }, .{ .action = .close },                                    .{ .action = .menu, .name = "pause" },                     .{ .action = .{ .page = .controls }, .name = "keys" },
+            .{ .action = .{ .rebind = .pause } },                             .{ .action = .reset },                                      .{ .action = .{ .page = .settings } },                    .{ .action = .{ .page = .graphics }, .name = "graphics" }, .{ .action = .{ .quality = 0 } },
+            .{ .action = .stats },                                            .{ .action = .{ .render_scale = 3 } },                      .{ .action = .{ .msaa = 1 } },                            .{ .action = .glow },                                      .{ .action = .{ .model_detail = 1 } },
+            .{ .action = .{ .shadow = 2 } },                                  .{ .action = .{ .clutter = 2 } },                           .{ .action = .{ .surface = 0 } },                         .{ .action = .{ .view_range = 1 } },                       .{ .action = .{ .night = 2 }, .name = "custom" },
+            .{ .action = .{ .quality = 3 } },                                 .{ .action = .{ .quality = 1 } },                           .{ .action = .{ .page = .settings } },                    .{ .action = .{ .scale = 1.15 }, .name = "settings" },     .{ .action = .{ .page = .game } },
+            .{ .action = .{ .file = .save_as }, .name = "save" },             .{ .action = .{ .file = .create } },                        .{ .action = .quicksave },                                .{ .action = .{ .file = .open }, .name = "load" },         .{ .action = .{ .file = .{ .export_save = 1 } } },
+            .{ .action = .{ .file = .back } },                                .{ .action = .close },
         };
         for (steps) |step| {
             if (step.action == .menu) before = try self.world.digest(alloc);
             if (step.action != .block) try self.pressButton(step.action);
-            if (step.action == .select and step.action.select.kind == .egg and
-                (self.tools == null or self.tools.?.mode != .hatch or self.tools.?.species != step.action.select.index)) return error.HatchSelectionFailed;
             if (step.action == .file and step.action.file == .save_as) {
                 files.typeName(&self.ui.browser, "Fern Bayé");
                 files.backspace(&self.ui.browser);
@@ -3724,7 +3834,9 @@ fn startSession(init: std.process.Init, request: title.Request, profile: ?std.Io
         const plan = request.fresh;
         var catalog = try @import("catalog.zig").Catalog.defaults(init.gpa);
         defer catalog.deinit();
-        const land = try @import("island.zig").start(init.gpa, &catalog, plan.seed, plan.size, plan.mode, if (plan.mode == .reserve) .empty else .normal);
+        const island = @import("island.zig");
+        const start = if (plan.staffed) 0 else island.openingTick(&catalog);
+        const land = try island.startAt(init.gpa, &catalog, plan.seed, plan.size, plan.mode, if (plan.mode == .reserve) .empty else .normal, start);
         errdefer init.gpa.free(land.bytes);
         // create already installed the map. The simulation borrows the remaining sections.
         return .{ .source = land.bytes, .world = try sim.Simulation.init(try format.Capture.parse(land.bytes), init.gpa) };

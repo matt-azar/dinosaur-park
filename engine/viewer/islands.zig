@@ -4,21 +4,33 @@ const std = @import("std");
 const terrain = @import("../generation/terrain.zig");
 const edition = @import("../web/edition.zig");
 const Catalog = @import("../catalog.zig").Catalog;
-const tint = @import("mesh.zig").tint;
+const Mode = @import("../island.zig").Mode;
+const modes = [_]Mode{ .park, .reserve, .sandbox };
 const Allocator = std.mem.Allocator;
 const print = std.fmt.bufPrint;
 const teal = 0x1e4a48;
 const ink = 0x2b231d;
 const paper = 0xf3e7cb;
-const sand = 0xd8c49a;
-const madder = 0xa8432f;
+pub const width = 437;
+pub const height = 212;
 
-pub const Action = union(enum) { back, start, edit, previous, next, random, size: u32, mode: @import("../island.zig").Mode };
+pub const Action = union(enum) { back, start, edit, previous, next, random, dismiss, sizes, modes, preview, size: u32, mode: Mode };
 
 const Profile = struct {
     sizes: [4]u16,
     cell: f64,
     water: f64,
+
+    fn index(self: *const Profile, size: u32) usize {
+        return std.mem.findScalar(u16, &self.sizes, @intCast(size)) orelse 2;
+    }
+
+    fn sizeName(self: *const Profile, buf: []u8, i: usize) ![]const u8 {
+        const labels = [_][]const u8{ "Small", "Medium", "Large", "Huge" };
+        const meters = @as(f64, @floatFromInt(self.sizes[i])) * self.cell;
+        const suffix = if (edition.playable(self.sizes[i])) "" else " - " ++ edition.label;
+        return print(buf, "{s} ({d:.0} m){s}", .{ labels[i], meters, suffix });
+    }
 
     fn load(a: Allocator) !Profile {
         var game = try Catalog.defaults(a);
@@ -29,9 +41,9 @@ const Profile = struct {
     }
 };
 
-const side = 384;
+const side = 196;
 const samples = 128;
-const step = side / samples;
+const step: f32 = @as(f32, side) / samples;
 const Survey = struct {
     seed: u64,
     size: u32,
@@ -75,19 +87,33 @@ const Survey = struct {
                 const i = z * w + x;
                 const h = (heights[i] + heights[i + 1] + heights[i + w] + heights[i + w + 1]) * 0.25 - @as(f32, @floatCast(self.level));
                 const slope = @max(@abs(heights[i + 1] - heights[i]), @abs(heights[i + w] - heights[i]));
-                pixel.* = shade(h, slope, heights[i + w + 1] - heights[i]);
+                pixel.* = shade(h, slope, heights[i + w + 1] - heights[i], @floatCast(self.level));
             }
         }
     }
 
-    // Relief in broad bands, with light coming from the northwest.
-    fn shade(h: f32, slope: f32, rise: f32) u32 {
-        if (h < -3.4) return 0x235358;
-        if (h < -2.1) return 0x2b686c;
-        if (h < -1) return 0x408384;
-        if (h < 0) return 0x6aa994;
-        const base: u32 = if (h < 0.65) 0xe1c995 else if (h > 35) 0xc6b9a7 else if (h > 23 or slope > 1.6) 0xa39a88 else if (h > 15) 0xb8a469 else if (h > 8) 0x9eaa5c else if (h > 4) 0x79954e else 0x62854c;
-        return tint(base, 1 + 0.09 * @round(std.math.clamp(rise * 2.4, -4, 3)));
+    // Use the shipping minimap's depth, beach, slope and hill lighting.
+    fn shade(h: f32, slope: f32, rise: f32, level: f32) u32 {
+        if (h < 0) {
+            const d = @min(-h / 4, 1);
+            return rgb(0.2 - 0.12 * d, 0.5 - 0.2 * d, 0.62 - 0.12 * d);
+        }
+        const light = std.math.clamp(1 + rise * 0.22, 0.6, 1.4);
+        if (h < 0.5) return rgb(0.8 * light, 0.75 * light, 0.55 * light);
+        const t = std.math.clamp((h + level) / 14, 0, 1);
+        const steep = std.math.clamp(slope + @max(0, h + level - 24) * 0.07 - 1.2, 0, 1);
+        const rock = steep * steep * (3 - 2 * steep);
+        return rgb(
+            ((0.3 + 0.32 * t) * (1 - rock) + 0.52 * rock) * light,
+            ((0.5 + 0.06 * t) * (1 - rock) + 0.49 * rock) * light,
+            ((0.22 + 0.24 * t) * (1 - rock) + 0.46 * rock) * light,
+        );
+    }
+
+    fn rgb(r: f32, g: f32, b: f32) u32 {
+        var result: u32 = 0;
+        for ([_]f32{ r, g, b }) |v| result = result << 8 | @as(u32, @intFromFloat(255 * std.math.clamp(v, 0, 1)));
+        return result;
     }
 
     fn draw(self: *const Survey, c: anytype, x: f32, y: f32) !void {
@@ -97,21 +123,24 @@ const Survey = struct {
             while (first < samples) {
                 var end = first + 1;
                 while (end < samples and row[end] == row[first]) end += 1;
-                try c.rect(x + f(first * step), y + f(r * step), f((end - first) * step), step, row[first]);
+                try c.rect(x + f(first) * step, y + f(r) * step, f(end - first) * step, step, row[first]);
                 first = end;
             }
         }
         const landing = @import("../island.zig").landingCell(self.size);
         const dx = side - (f(landing % self.size) + 0.5) * side / f(self.size);
         const dy = side - (f(landing / self.size) + 0.5) * side / f(self.size);
-        try marker(c, x + dx, y + dy);
-        try c.text(x + side - 26, y + 11, "N", 11, paper);
-        try c.tri(.{ x + side - 21, y + 27 }, .{ x + side - 21, y + 40 }, .{ x + side - 28, y + 44 }, paper);
-        try c.tri(.{ x + side - 21, y + 27 }, .{ x + side - 21, y + 40 }, .{ x + side - 14, y + 44 }, sand);
+        const mark = 5 * side / f(self.size);
+        try c.rect(x + dx - mark / 2, y + dy - mark / 2, mark, mark, 0xeb3c2d);
+    }
+
+    fn tooltip(self: *const Survey, c: anytype, x: f32, y: f32) !void {
         var buf: [80]u8 = undefined;
         const land = (self.land * 100 + self.size * self.size / 2) / (self.size * self.size);
         const summary = try print(&buf, "{d}% land   •   Peak {d:.0} m", .{ land, self.peak });
-        try c.centered(x + 136, y + 18 + side, 248, summary, 12, teal);
+        try c.box(x, y, 295, 56, 4, teal);
+        try c.text(x + 10, y + 12, "North is up. Red marks the landing.", 10, paper);
+        try c.text(x + 10, y + 34, summary, 10, paper);
     }
 };
 
@@ -119,14 +148,12 @@ fn f(value: anytype) f32 {
     return @floatFromInt(value);
 }
 
-fn marker(c: anytype, x: f32, y: f32) !void {
-    try c.box(x - 7, y - 7, 14, 14, 7, paper);
-    try c.box(x - 5, y - 5, 10, 10, 5, madder);
-}
-
 pub const Picker = struct {
     seed: u64 = 7,
-    mode: @import("../island.zig").Mode = .park,
+    mode: Mode = .park,
+    menu: enum { none, modes, sizes } = .none,
+    hint: enum { none, preview, mode, seed } = .none,
+    hovering_since: f32 = 0,
     size: u32 = 256,
     editing: bool = false,
     selected: bool = false,
@@ -138,6 +165,8 @@ pub const Picker = struct {
     pub fn reset(self: *Picker, seed: u64, size: u32) void {
         self.seed = seed;
         self.mode = .park;
+        self.menu = .none;
+        self.hint = .none;
         self.size = edition.selected(size);
         self.editing = false;
         self.selected = false;
@@ -150,10 +179,21 @@ pub const Picker = struct {
         self.* = .{};
     }
 
+    pub fn closeMenu(self: *Picker) bool {
+        const open = self.menu != .none;
+        self.menu = .none;
+        return open;
+    }
+
     pub fn act(self: *Picker, action: Action, random: u64) void {
         self.editing = action == .edit;
         self.selected = self.editing;
         self.overflow = false;
+        self.menu = switch (action) {
+            .sizes => if (self.menu == .sizes) .none else .sizes,
+            .modes => if (self.menu == .modes) .none else .modes,
+            else => .none,
+        };
         switch (action) {
             .random => self.seed = random,
             .previous => self.seed -|= 1,
@@ -162,7 +202,24 @@ pub const Picker = struct {
                 self.size = size;
             },
             .mode => |mode| self.mode = mode,
-            .edit, .back, .start => {},
+            .sizes, .modes, .dismiss, .preview, .edit, .back, .start => {},
+        }
+    }
+
+    pub fn wheel(self: *Picker, action: Action, by: i32) void {
+        const p = self.profile orelse return;
+        switch (action) {
+            .sizes, .size => {
+                const n = p.index(self.size);
+                const i = @min(p.sizes.len - 1, if (by < 0) n -| 1 else n + 1);
+                if (edition.playable(p.sizes[i])) self.size = p.sizes[i];
+            },
+            .modes, .mode => {
+                const n = std.mem.findScalar(Mode, &modes, self.mode) orelse return;
+                self.mode = modes[@min(modes.len - 1, if (by < 0) n -| 1 else n + 1)];
+            },
+            .previous, .next, .random, .edit, .preview => self.act(if (by < 0) .previous else .next, 0),
+            else => {},
         }
     }
 
@@ -213,77 +270,112 @@ pub const Picker = struct {
         return null;
     }
 
-    pub fn draw(self: *Picker, c: anytype) !void {
+    pub fn draw(self: *Picker, c: anytype, x: f32, y: f32, now: f32) !void {
         const alloc = c.mesh.allocator;
         if (self.profile == null) self.profile = try Profile.load(alloc);
         const p = self.profile.?;
         if (std.mem.findScalar(u16, &p.sizes, std.math.cast(u16, self.size) orelse 0) == null) self.size = edition.selected(p.sizes[2]);
-        const x = @round((c.width - 812) / 2);
-        const y = @round((c.height - 528) / 2);
-        const left = x + 446;
+
+        try c.plate(x, y, width, height);
+        const left = x + 8;
+        const top = y + 8;
         var buf: [80]u8 = undefined;
+        _ = try selectBox(c, left, top, try p.sizeName(&buf, p.index(self.size)), .sizes, self.menu == .sizes);
+        const over_mode = try selectBox(c, left, top + 36, modeName(self.mode), .modes, self.menu == .modes);
 
-        try c.plate(x, y, 812, 528);
-        try c.picture(x + 23, y + 10, 58, "dino_brachiosaurus");
-        try c.title(x + 91, y + 27, "New park", 24, teal);
-        try c.button(x + 676, y + 20, 106, 37, "Back", .{ .island = .back }, false);
-        try c.rect(x + 28, y + 72, 756, 1, sand);
-
-        try c.rect(x + 28, y + 87, 390, 390, teal);
-        try c.rect(x + 30, y + 89, 386, 386, sand);
-        if (try self.preview(alloc)) |survey| {
-            try survey.draw(c, x + 31, y + 90);
-        } else {
-            try c.rect(x + 31, y + 90, side, side, teal);
-            try c.centered(x + 31, y + 277, side, "Surveying the island…", 14, paper);
-        }
-        try marker(c, x + 41, y + 498);
-        try c.text(x + 56, y + 492, "Landing", 12, ink);
-
-        try c.title(left, y + 93, "Island size", 17, teal);
-        for (p.sizes, [_][]const u8{ "Small", "Medium", "Large", "Huge" }, 0..) |n, label, i| {
-            if (!edition.playable(n)) {
-                const bx = left + f(i % 2) * 173;
-                const by = y + 126 + f(i / 2) * 48;
-                try c.box(bx, by, 163, 39, 5, sand);
-                try c.centered(bx, by + 5, 163, label, 12, ink);
-                try c.centered(bx, by + 23, 163, edition.label, 10, ink);
-                continue;
-            }
-            const meters = @as(f64, @floatFromInt(n)) * p.cell;
-            const text = try print(&buf, "{s}   {d:.0} m", .{ label, meters });
-            try c.button(left + f(i % 2) * 173, y + 126 + f(i / 2) * 48, 163, 39, text, .{ .island = .{ .size = n } }, self.size == n);
-        }
-        try c.rect(left, y + 234, 336, 1, sand);
-        try c.title(left, y + 255, "Island seed", 17, teal);
-        const hot = c.area(left, y + 287, 336, 43, .{ .island = .edit });
-        try c.box(left, y + 287, 336, 43, 6, if (hot or self.editing) 0xc68a2e else teal);
-        try c.box(left + 2, y + 289, 332, 39, 5, if (self.selected) teal else 0xfff6df);
+        try c.text(left, top + 82, "Seed", 10, ink);
+        const field = left + 38;
+        const hot = c.area(field, top + 72, 177, 30, .{ .island = .edit });
+        try c.box(field, top + 72, 177, 30, 4, if (hot or self.editing) 0xc68a2e else teal);
+        try c.box(field + 1, top + 73, 175, 28, 3, if (self.selected) teal else 0xf8edd3);
         const number = try print(&buf, "{d}", .{self.seed});
-        try c.text(left + 13, y + 301, number, 15, if (self.selected) paper else ink);
-        if (self.editing and !self.selected) {
-            const w = @import("font.zig").measure(number, 15, .sans);
-            try c.rect(left + 16 + w, y + 298, 2, 21, teal);
+        const cap = @min(10, 158 / c.bodyWidth(number, 1));
+        try c.text(field + 7, top + 87 - cap / 2, number, cap, if (self.selected) paper else ink);
+        if (self.editing and !self.selected) try c.rect(field + 9 + c.bodyWidth(number, cap), top + 79, 1.5, 16, teal);
+        try c.button(left, top + 108, 74, 30, "Previous", .{ .island = .previous }, false);
+        try c.button(left + 80, top + 108, 57, 30, "Next", .{ .island = .next }, false);
+        try c.button(left + 143, top + 108, 72, 30, "Random", .{ .island = .random }, false);
+        try c.button(left, top + 144, 215, 30, "Start", .{ .island = .start }, false);
+        if (self.overflow) try c.centered(left, top + 182, 215, "Maximum seed is 18446744073709551615.", 10, 0xa8432f);
+
+        const map = left + 225;
+        const over_map = c.area(map, top, side, side, .{ .island = .preview });
+        const target: @TypeOf(self.hint) = if (self.menu != .none) .none else if (over_map) .preview else if (over_mode) .mode else if (hot and !self.editing) .seed else .none;
+        if (target != self.hint) {
+            self.hint = target;
+            self.hovering_since = now;
         }
-        for ([_][]const u8{ "Previous", "Next", "Random" }, [_]Action{ .previous, .next, .random }, 0..) |label, a, i| {
-            try c.button(left + f(i) * 115, y + 341, 106, 37, label, .{ .island = a }, false);
-        }
-        if (self.overflow) {
-            try c.text(left, y + 398, "Maximum seed is 18446744073709551615.", 11, madder);
+        const show_hint = now - self.hovering_since >= 0.5;
+        if (try self.preview(alloc)) |survey| {
+            try survey.draw(c, map, top);
+            if (show_hint and self.hint == .preview) try survey.tooltip(c, x + width + 8, top);
         } else {
-            for ([_][]const u8{ "Park", "Sandbox", "Reserve" }, [_]@import("../island.zig").Mode{ .park, .sandbox, .reserve }, 0..) |label, mode, i|
-                try c.button(left + 114 * f(i), y + 389, 108, 31, label, .{ .island = .{ .mode = mode } }, self.mode == mode);
-            const hint: []const u8 = switch (self.mode) {
-                .reserve => "Choose wild groups, an empty island or 1,500 animals on arrival.",
-                .park => "Earn money, research species and develop your park.",
+            try c.rect(map, top, side, side, 0x144d7f);
+            try c.centered(map, top + 93, side, "Surveying the island…", 10, paper);
+        }
+
+        if (show_hint and (self.hint == .mode or self.hint == .seed)) {
+            const hint: []const u8 = if (self.hint == .seed)
+                "The same seed and size always make the same island."
+            else switch (self.mode) {
+                .park => "Build and run a dinosaur park.",
+                .reserve => "Watch dinosaurs in the wild, with no guests or money.",
                 .sandbox => "All species and buildings available. Grants enabled.",
                 else => unreachable,
             };
-            try c.centered(left, y + 432, 336, hint, 12, ink);
+            const ty = top + @as(f32, if (self.hint == .mode) 68 else 104);
+            try c.box(left, ty, c.bodyWidth(hint, 10) + 20, 32, 4, teal);
+            try c.text(left + 10, ty + 10, hint, 10, paper);
         }
-        try c.button(left, y + 463, 336, 41, if (self.mode == .reserve) "Start reserve" else "Start park", .{ .island = .start }, true);
+        if (self.menu == .none) return;
+        // Opening a list temporarily takes clicks from the controls behind it.
+        // A click outside closes the list without launching anything.
+        _ = c.area(0, 0, c.width, c.height, .{ .island = .dismiss });
+        const sy = top + @as(f32, if (self.menu == .sizes) 30 else 66);
+        const sw: f32 = if (edition.browser and self.menu == .sizes) 275 else 215;
+        try c.box(left, sy, sw, 122, 4, teal);
+        try c.box(left + 1, sy + 1, sw - 2, 120, 3, paper);
+        if (self.menu == .sizes) {
+            for (p.sizes, 0..) |n, i| {
+                const label = try p.sizeName(&buf, i);
+                const py = sy + 1 + f(i) * 30;
+                if (edition.playable(n)) {
+                    try option(c, left, py, sw, label, .{ .island = .{ .size = n } }, self.size == n);
+                } else {
+                    try c.text(left + 8, py + 10, label, 10, 0x756c5a);
+                }
+            }
+        } else {
+            for (modes, 0..) |mode, i| try option(c, left, sy + 1 + f(i) * 30, sw, modeName(mode), .{ .island = .{ .mode = mode } }, self.mode == mode);
+            try option(c, left, sy + 91, sw, "Open staffed park", .{ .title = .starter }, false);
+        }
     }
 };
+
+fn modeName(mode: Mode) []const u8 {
+    return switch (mode) {
+        .park => "Park",
+        .reserve => "Nature reserve",
+        .sandbox => "Sandbox",
+        else => unreachable,
+    };
+}
+
+fn selectBox(c: anytype, x: f32, y: f32, text: []const u8, action: Action, open: bool) !bool {
+    const hot = c.area(x, y, 215, 30, .{ .island = action });
+    try c.box(x, y, 215, 30, 4, teal);
+    try c.box(x + 1, y + 1, 213, 28, 3, if (hot or open) 0xe6d6b2 else paper);
+    try c.text(x + 8, y + 10, text, 10, teal);
+    try c.quad(.{ x + 200, y + 12 }, .{ x + 205, y + 16 }, .{ x + 205, y + 19 }, .{ x + 200, y + 15 }, teal);
+    try c.quad(.{ x + 205, y + 16 }, .{ x + 210, y + 12 }, .{ x + 210, y + 15 }, .{ x + 205, y + 19 }, teal);
+    return hot;
+}
+
+fn option(c: anytype, x: f32, y: f32, w: f32, label: []const u8, action: @import("hud.zig").Action, selected: bool) !void {
+    const hot = c.area(x + 1, y, w - 2, 30, action);
+    if (hot or selected) try c.rect(x + 1, y, w - 2, 30, if (hot) teal else 0xe6d6b2);
+    try c.text(x + 8, y + 10, label, 10, if (hot) paper else teal);
+}
 
 test "new park edits the whole seed and reuses the matching survey" {
     const t = std.testing;
@@ -304,16 +396,28 @@ test "new park edits the whole seed and reuses the matching survey" {
     try t.expectEqual(std.math.maxInt(u64) / 10, picker.seed);
     picker.act(.random, 77);
     picker.act(.previous, 0);
-    try picker.draw(c);
+    try picker.draw(c, 110, 144, 0);
     if (picker.worker) |thread| {
         thread.join();
         picker.worker = null;
     }
     ui.used = 0;
     mesh.clear();
-    try picker.draw(c);
+    try picker.draw(c, 110, 144, 0);
     try t.expect(picker.worker == null);
     const s = picker.survey.?;
     try t.expectEqual(76, s.seed);
     try t.expect(s.land > 0 and s.land < 128 * 128 and s.peak > 0);
+    picker.act(.modes, 0);
+    ui.used = 0;
+    mesh.clear();
+    try picker.draw(c, 110, 144, 0);
+    const reserve = ui.hit(140, 258).?.action.island;
+    try t.expectEqual(Mode.reserve, reserve.mode);
+    picker.act(reserve, 0);
+    try t.expect(picker.menu == .none and picker.mode == .reserve);
+    picker.wheel(.modes, -1);
+    try t.expectEqual(Mode.park, picker.mode);
+    picker.wheel(.sizes, 1);
+    try t.expectEqual(192, picker.size);
 }

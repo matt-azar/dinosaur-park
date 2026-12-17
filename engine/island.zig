@@ -58,8 +58,18 @@ pub const Stock = enum { normal, empty, full };
 /// A new game's founders are part of its very first save. Loading a game
 /// never re-enters the new-game path or duplicates the founding herd.
 pub fn start(alloc: std.mem.Allocator, catalog: *const Catalog, seed: u64, size: u32, mode: Mode, stock: Stock) !Island {
+    return startAt(alloc, catalog, seed, size, mode, stock, 0);
+}
+
+// Game.reset opens a new island 30% of the way through its daylight.
+// Scheduled scenarios and CLI replays keep their own time origin.
+pub fn openingTick(catalog: *const Catalog) u64 {
+    return @import("economy.zig").dayTicks(catalog.data()) * 3 / 10;
+}
+
+pub fn startAt(alloc: std.mem.Allocator, catalog: *const Catalog, seed: u64, size: u32, mode: Mode, stock: Stock, tick: u64) !Island {
     if (stock != .normal and mode != .reserve) return error.ReserveRequired;
-    var land = try createMode(alloc, catalog, seed, size, mode);
+    var land = try createAt(alloc, catalog, seed, size, mode, tick);
     if (mode == .reserve or mode == .survival) {
         const bytes = land.bytes;
         defer alloc.free(bytes);
@@ -76,6 +86,10 @@ pub fn start(alloc: std.mem.Allocator, catalog: *const Catalog, seed: u64, size:
 }
 
 pub fn createMode(alloc: std.mem.Allocator, catalog: *const Catalog, seed: u64, size: u32, mode: Mode) !Island {
+    return createAt(alloc, catalog, seed, size, mode, 0);
+}
+
+fn createAt(alloc: std.mem.Allocator, catalog: *const Catalog, seed: u64, size: u32, mode: Mode, tick: u64) !Island {
     const settings = &catalog.data().settings;
     if (!settings.supportsSize(size)) return error.UnsupportedIslandSize;
     const world = park.world.get();
@@ -115,17 +129,17 @@ pub fn createMode(alloc: std.mem.Allocator, catalog: *const Catalog, seed: u64, 
         .research = research.written(),
         .kind = .save,
         .seed = seed,
-        .tick = 0,
+        .tick = tick,
         .graph_version = 1,
         .map = map,
         .routes = &.{},
         .guests = &.{},
         .scenery = scenery,
         .catalog = catalog.document,
-        .time = .{},
+        .time = .{ .tick = tick },
     };
     world.seed = seed;
-    world.tick = 0;
+    world.tick = tick;
     var visitors = try GuestBatch.empty(input.graph_version);
     defer visitors.deinit();
     var population = try Population.empty(alloc);
