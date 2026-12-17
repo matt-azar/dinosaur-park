@@ -5,6 +5,39 @@ const Vertex = @import("types.zig").Vertex;
 pub const Vec = [3]f32;
 const pi: f32 = std.math.pi;
 
+const Direction = struct { cos: f32, sin: f32 };
+const Arc = enum {
+    longitude,
+    latitude,
+
+    fn sample(comptime arc: Arc, count: usize, i: usize) Direction {
+        // Close the seam exactly and keep the north pole at zero radius.
+        if (arc == .longitude and i == count) return .{ .cos = 1, .sin = 0 };
+        const span = if (arc == .longitude) 2 * pi else pi;
+        const step = span / @as(f32, @floatFromInt(count));
+        const angle = step * @as(f32, @floatFromInt(i)) - (if (arc == .latitude) pi / 2 else 0);
+        return .{ .cos = if (arc == .latitude and i == count) 0 else @cos(angle), .sin = @sin(angle) };
+    }
+
+    // Cache the subdivisions used by the park and residents. Other counts
+    // still work without generating a separate mesh builder for each one.
+    fn table(comptime arc: Arc, count: usize) ?[]const Direction {
+        const sizes = switch (arc) {
+            .longitude => &[_]usize{ 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 24 },
+            .latitude => &[_]usize{ 2, 3, 4, 5, 6, 9 },
+        };
+        inline for (sizes) |n| if (count == n) {
+            const directions = comptime blk: {
+                var result: [n]Direction = undefined;
+                for (&result, 1..) |*d, i| d.* = arc.sample(n, i);
+                break :blk result;
+            };
+            return &directions;
+        };
+        return null;
+    }
+};
+
 /// Draw and track a resident at the same fractional tick. A teleport, such
 /// as leaving a bus or changing pens, has no intermediate path to render.
 pub fn between(prev: [3]f64, now: [3]f64, alpha: f64) Vec {
@@ -107,10 +140,10 @@ pub const Mesh = struct {
         const w = cross(u, axis);
         var lower = add(a, mul(u, ra));
         var upper = add(b, mul(u, rb));
-        const angle = 2 * pi / @as(f32, @floatFromInt(sides));
+        const ring = Arc.longitude.table(sides);
         for (1..sides + 1) |i| {
-            const theta = angle * @as(f32, @floatFromInt(i));
-            const radial = if (i == sides) u else add(mul(u, @cos(theta)), mul(w, @sin(theta)));
+            const dir = if (ring) |dirs| dirs[i - 1] else Arc.longitude.sample(sides, i);
+            const radial = if (i == sides) u else add(mul(u, dir.cos), mul(w, dir.sin));
             const next_l = add(a, mul(radial, ra));
             const next_u = add(b, mul(radial, rb));
             if (ra > 0) {
@@ -129,20 +162,19 @@ pub const Mesh = struct {
     pub fn ellipsoid(self: *Mesh, center: Vec, size: Vec, yaw: f32, sides: usize, rings: usize, rgb: u32) !void {
         if (sides < 3 or rings < 2) return;
         const h = mul(size, 0.5);
-        const angle = 2 * pi / @as(f32, @floatFromInt(sides));
-        const lat = pi / @as(f32, @floatFromInt(rings));
+        const ring = Arc.longitude.table(sides);
+        const arc = Arc.latitude.table(rings);
         var sx = local(.{ 0, 0, 0 }, yaw, .{ h[0], 0, 0 });
         for (1..sides + 1) |i| {
-            const theta = if (i == sides) 0 else angle * @as(f32, @floatFromInt(i));
-            const tx = local(.{ 0, 0, 0 }, yaw, .{ h[0] * @cos(theta), 0, h[2] * @sin(theta) });
+            const dir = if (ring) |dirs| dirs[i - 1] else Arc.longitude.sample(sides, i);
+            const tx = local(.{ 0, 0, 0 }, yaw, .{ h[0] * dir.cos, 0, h[2] * dir.sin });
             var a = add(center, .{ 0, -h[1], 0 });
             var b = a;
             for (1..rings + 1) |r| {
-                const phi = lat * @as(f32, @floatFromInt(r)) - pi / 2;
-                const y = add(center, .{ 0, h[1] * @sin(phi), 0 });
-                const radius = if (r == rings) 0 else @cos(phi);
-                const c = add(y, mul(sx, radius));
-                const d = add(y, mul(tx, radius));
+                const lat = if (arc) |dirs| dirs[r - 1] else Arc.latitude.sample(rings, r);
+                const y = add(center, .{ 0, h[1] * lat.sin, 0 });
+                const c = add(y, mul(sx, lat.cos));
+                const d = add(y, mul(tx, lat.cos));
                 if (r < rings) try self.tri(a, c, d, rgb);
                 if (r > 1) try self.tri(a, d, b, rgb);
                 a = c;
@@ -168,6 +200,20 @@ test "closed solids have unit outward normals, no zero-area poles, and rotate ar
     }
     try t.expectApproxEqAbs(@as(f32, 3), local(at, pi / 2, .{ 0, 0, 1 })[0], 1e-5);
     try t.expectEqual(@as(u32, 0xff8000), tint(0xf04000, 2));
+}
+
+test "cached directions close the seam and arbitrary subdivisions still build" {
+    const t = std.testing;
+    const ring = Arc.longitude.table(24).?;
+    try t.expectEqual(Direction{ .cos = 1, .sin = 0 }, ring[23]);
+    try t.expectApproxEqAbs(@as(f32, 1), ring[5].sin, 1e-6);
+    try t.expectEqual(0, Arc.latitude.table(9).?[8].cos);
+    var mesh = Mesh.init(t.allocator);
+    defer mesh.deinit();
+    const at: Vec = .{ 0, 0, 0 };
+    try mesh.ellipsoid(at, .{ 1, 1, 1 }, 0, 11, 7, 0xffffff);
+    try mesh.tube(at, .{ 0, 1, 0 }, 1, 0, 11, 0xffffff);
+    try t.expectEqual(3 * (11 * 12 + 11 * 2), mesh.vertices.items.len);
 }
 
 test "camera and model move continuously through fractional ticks and snap together on transport" {

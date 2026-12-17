@@ -26,17 +26,25 @@ const Field = struct {
 
 // Sample a periodic height field and its analytic slope. Vary the two
 // axes between layers so the troughs aren't aligned to the texel grid.
-fn layer(x: u32, z: u32, nx: u32, nz: u32, salt: u32) Field {
+fn layer(x: u32, z: u32, comptime nx: u32, comptime nz: u32, comptime salt: u32) Field {
+    const grid = comptime blk: {
+        @setEvalBranchQuota(20_000);
+        var heights: [nz][nx]f32 = undefined;
+        for (&heights, 0..) |*row, gz| for (row, 0..) |*cell, gx| {
+            cell.* = value(hash(gx, gz, salt));
+        };
+        break :blk heights;
+    };
     const px = x * nx + (salt & 255);
     const pz = z * nz + ((salt >> 8) & 255);
     const u = px / side % nx;
     const v = pz / side % nz;
     const i = (u + 1) % nx;
     const j = (v + 1) % nz;
-    const a = value(hash(u, v, salt));
-    const b = value(hash(i, v, salt));
-    const c = value(hash(u, j, salt));
-    const d = value(hash(i, j, salt));
+    const a = grid[v][u];
+    const b = grid[v][i];
+    const c = grid[j][u];
+    const d = grid[j][i];
     const tx = @as(f32, @floatFromInt(px % side)) / side;
     const tz = @as(f32, @floatFromInt(pz % side)) / side;
     const sx = tx * tx * (3 - 2 * tx);
@@ -48,8 +56,39 @@ fn layer(x: u32, z: u32, nx: u32, nz: u32, salt: u32) Field {
     };
 }
 
+// Neighboring texels sample the same scattered stone and brush centers.
+const span = 32;
+const Dab = struct {
+    x: f32,
+    z: f32,
+    face: f32,
+    ax: f32,
+    az: f32,
+    length: f32,
+    tone: f32,
+};
+const dabs = blk: {
+    @setEvalBranchQuota(20_000);
+    var grid: [span][span]Dab = undefined;
+    for (&grid, 0..) |*row, z| for (row, 0..) |*dab, x| {
+        const key = hash(x, z, 15);
+        const seed = key *% 0xd8163841;
+        const ax = value(seed);
+        const az = value(seed >> 16);
+        dab.* = .{
+            .x = 0.84 * value(key),
+            .z = 0.84 * value(key >> 16),
+            .face = value(key >> 8),
+            .ax = ax,
+            .az = az,
+            .length = @sqrt(ax * ax + az * az + 0.0001),
+            .tone = 0.80 * value(seed >> 8),
+        };
+    };
+    break :blk grid;
+};
+
 fn details(x: u32, z: u32) [2]f32 {
-    const span = 32;
     const scale = side / span;
     const u = @as(f32, @floatFromInt(x % scale)) / scale;
     const v = @as(f32, @floatFromInt(z % scale)) / scale;
@@ -58,27 +97,24 @@ fn details(x: u32, z: u32) [2]f32 {
     var face: f32 = 0;
     var brush: f32 = 0;
     for (0..3) |j| {
+        const row = &dabs[(z / scale + span - 1 + j) % span];
         for (0..3) |i| {
-            const key = hash((x / scale + span - 1 + @as(u32, @intCast(i))) % span, (z / scale + span - 1 + @as(u32, @intCast(j))) % span, 15);
-            const dx = @as(f32, @floatFromInt(i)) - 0.5 + 0.84 * value(key) - u;
-            const dz = @as(f32, @floatFromInt(j)) - 0.5 + 0.84 * value(key >> 16) - v;
+            const dab = row[(x / scale + span - 1 + i) % span];
+            const dx = @as(f32, @floatFromInt(i)) - 0.5 + dab.x - u;
+            const dz = @as(f32, @floatFromInt(j)) - 0.5 + dab.z - v;
             const d = dx * dx + dz * dz;
             if (d < first) {
                 second = first;
                 first = d;
-                face = value(key >> 8);
+                face = dab.face;
             } else second = @min(second, d);
             // Rotate a tapered dab around each scattered center. Keep the
             // pale ends and dark roots irregular even on a broad flat lawn.
             if (d < 0.58) {
-                const seed = key *% 0xd8163841;
-                const ax = value(seed);
-                const az = value(seed >> 16);
-                const length = @sqrt(ax * ax + az * az + 0.0001);
-                const along = (dx * ax + dz * az) / length;
-                const across = (dz * ax - dx * az) / length;
+                const along = (dx * dab.ax + dz * dab.az) / dab.length;
+                const across = (dz * dab.ax - dx * dab.az) / dab.length;
                 const strength = @max(0, 1 - 1.8 * along * along - (18 + 9 * along) * across * across);
-                brush += strength * (0.80 * value(seed >> 8) + 0.90 * along);
+                brush += strength * (dab.tone + 0.90 * along);
             }
         }
     }
