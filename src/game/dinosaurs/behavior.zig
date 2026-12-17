@@ -309,6 +309,7 @@ pub const Routine = struct {
         if (dry and !first and try self.goDrink()) return;
         if (try @import("../wildlife/wild_fence.zig").testFence(self)) return;
         if (state(d) != .idle) return;
+        if (d.has(sp.CARNIVORE) and try @import("hunting_select.zig").prowl(self)) return;
         if (habits.timeToRest(self)) return habits.seekBed(self);
         if (try water.idle(self) or try social.leisure(self)) return;
         const trait = self.plan.wild.temperament(d.number);

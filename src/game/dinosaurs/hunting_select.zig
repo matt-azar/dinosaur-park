@@ -13,12 +13,14 @@ const DS = an.DS;
 pub fn count(b: *Batch) void {
     const k = b.kernel;
     b.ecology.totals = @splat(0);
-    b.ecology.stock_total = 0;
+    b.ecology.stock_counts = @splat(0);
     for (k.d_live, 0..) |live, i| {
         if (live != 0 and !k.dinoRow(i).has(sp.DEAD | sp.CARRIED)) b.ecology.totals[b.plans[i].wild.species] += 1;
     }
     for (k.s_live, 0..) |live, i| {
-        if (live != 0 and !k.stockRow(i).has(an.SF.SF_DEAD | an.SF.SF_GONE)) b.ecology.stock_total += 1;
+        if (live == 0) continue;
+        const a = k.stockRow(i);
+        if (!a.has(an.SF.SF_DEAD | an.SF.SF_GONE)) b.ecology.stock_counts[@intFromBool(a.kind == sp.PIG)] += 1;
     }
 }
 
@@ -114,6 +116,62 @@ fn claimed(b: *Batch, p: *const dinos.Plan, t: Target) bool {
     return false;
 }
 
+fn stockAvailable(b: *const Batch, a: *const an.Stock, desperate: bool) bool {
+    if (desperate or a.has(an.SF.SF_CONTROLLED)) return true;
+    // The original ten-animal respite pools both kinds. Also protect the
+    // last few of either kind when the other herd is still plentiful.
+    const counts = b.ecology.stock_counts;
+    return counts[0] + counts[1] >= 10 and counts[@intFromBool(a.kind == sp.PIG)] >= 5;
+}
+
+fn quarryHunter(b: *const Batch, p: *const dinos.Plan, small: bool) bool {
+    const def = &b.ecology.species[p.wild.species];
+    return small and !def.aquatic and !def.fisher;
+}
+
+// Scent gives a destination, never a lock on distant prey. At the next
+// decision nearby meat, water or danger can interrupt the approach. Sample
+// evenly from the stable slots, rotating the sample as the hunter moves.
+pub fn prowl(actor: *@import("behavior.zig").Routine) !bool {
+    const b = actor.turn.batch;
+    const d = actor.d;
+    const p = actor.plan;
+    if (!b.kernel.env.reserve or b.ecology.species.len == 0 or d.growth <= 0.3 or d.hunger <= 0.25 or p.attack <= 0) return false;
+    const small = p.food_kg * (0.25 + 0.75 * d.growth) * d.meal < 60;
+    const quarry = quarryHunter(b, p, small) and d.hunt_rest <= 0;
+    if (!quarry and d.hunger <= 0.65) return false;
+    const pack = gather(b, d, p, actor.region);
+    var best: ?i32 = null;
+    var nearest: f64 = 2000;
+    var preferred = false;
+    for ([_]bool{ false, true }) |stock| {
+        if (stock and (preferred or d.hunger <= 0.65)) break;
+        const slots = if (stock) b.stock.slots else b.slots;
+        const samples = @min(slots, if (stock) @as(usize, 24) else 64);
+        const offset = dinos.firstDue(park.world.get().tick +% actor.id, slots);
+        for (0..samples) |i| {
+            const row = (offset + i * slots / samples) % slots;
+            const target = hunting.lookup(b, row, stock, actor.region) orelse continue;
+            if (!target.living() or actor.refuses(target.cell)) continue;
+            const distance = target.distance(d);
+            const natural = !stock and quarry and b.plans[row].wild.kind.profile().quarry and distance < 300;
+            if (!natural and (d.hunger <= 0.65 or preferred)) continue;
+            if (preferred == natural and distance >= nearest) continue;
+            if (stock) {
+                if (!stockAvailable(b, b.kernel.stockRow(row), d.hunger >= 0.85)) continue;
+            } else if (b.kernel.dinoRow(row).has(sp.CARNIVORE) or !takes(b, d, p, row, pack)) continue;
+            // A failed close approach shouldn't become a perpetual patrol.
+            if (distance < 3) continue;
+            nearest = distance;
+            preferred = natural;
+            best = target.cell;
+        }
+    }
+    if (!try actor.routeTo(best orelse return false, .patrol)) return false;
+    if (d.hunger > 0.8) p.patrol_post = -1;
+    return true;
+}
+
 pub fn pick(b: *Batch, d: *const an.Dino, p: *const dinos.Plan, r: i32) ?Target {
     if (r < 0) return null;
     const k = b.kernel;
@@ -152,23 +210,28 @@ pub fn pick(b: *Batch, d: *const an.Dino, p: *const dinos.Plan, r: i32) ?Target 
             if (!desperate and claimed(b, p, t)) continue;
             rank = if (t.kind == .dinosaur) 0 else 1;
         } else {
-            if (reserve and d.hunger <= 0.5 and dist > 30) continue;
+            const easy = reserve and d.hunger <= 0.5;
             if (t.kind == .quarry) {
                 if (!allow_dinos or !takes(b, d, p, t.row, pack)) continue;
                 if (reserve) {
                     const victim = k.dinoRow(t.row);
                     const vw = &b.plans[t.row].wild;
-                    if (d.hunger <= 0.5 and victim.growth >= 0.7 and victim.health >= 0.6 and victim.state != DS.DS_SLEEP) continue;
-                    if (victim.growth < 0.7) score *= 0.6 else score *= 1 + @as(f64, b.ecology.species[vw.species].defense) / 25;
-                    if (victim.health < 0.6) score *= 0.7;
-                    if (vw.kind.profile().quarry) score *= @as(f64, if (small) 0.45 else 0.8);
-                    score *= std.math.clamp(16 / @as(f64, @floatFromInt(@max(1, b.ecology.totals[vw.species]))), 1, 3);
+                    const natural = vw.kind.profile().quarry;
+                    if (natural) score *= @as(f64, if (quarryHunter(b, p, small)) 0.45 else 0.8);
+                    if (easy) {
+                        if (score >= 30 or (!natural and victim.growth >= 0.7 and victim.health >= 0.6 and victim.state != DS.DS_SLEEP)) continue;
+                    } else {
+                        if (victim.growth < 0.7) score *= 0.6 else score *= 1 + @as(f64, b.ecology.species[vw.species].defense) / 25;
+                        if (victim.health < 0.6) score *= 0.7;
+                        score *= std.math.clamp(16 / @as(f64, @floatFromInt(@max(1, b.ecology.totals[vw.species]))), 1, 3);
+                    }
                 } else rank = 3;
             } else if (reserve) {
-                // Protect small breeding herds. The pig mission's lone
-                // player is deliberately among 32 hungry carnivores.
-                if (!desperate and b.ecology.stock_total < 10 and !k.stockRow(t.row).has(an.SF.SF_CONTROLLED)) continue;
-                score *= @as(f64, if (small) 0.6 else 1.6);
+                if (!stockAvailable(b, k.stockRow(t.row), desperate)) continue;
+                if (easy) {
+                    if (dist >= 30) continue;
+                    rank = 3;
+                } else score *= @as(f64, if (small) 0.6 else 1.6);
             }
             if (pack.assisting) |ally| {
                 if (ally.kind == t.kind and ally.row == t.row) score = -1;

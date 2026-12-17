@@ -15,5 +15,10 @@
     "docs/engine-changes.md",
     "docs/engine-parity.md"
   ],
-  "risk": "simulation"
+  "risk": "simulation",
+  "next": "Measure revised predation and restore ordinary park rules.",
+  "checkpoint": {
+    "revision": "0d13b371a44dfdc7818d2a88c64ded4fd3c9abb7",
+    "checks": "Herd and patrol test passed. Two-night restart byte-identical. All 14 species survived 21 reserve days on seed 1002."
+  }
 }

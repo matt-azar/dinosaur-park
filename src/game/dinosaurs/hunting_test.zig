@@ -327,3 +327,56 @@ test "the livestock ceiling counts living rows and is shared by all open feeders
     try equal(1001, batch.kernel.stock.used);
     try equal(1001, batch.stock.counter);
 }
+
+test "reserve hunters seek natural quarry, pass up scarce pigs, and still scavenge" {
+    const select = @import("hunting_select.zig");
+    const Species = @import("ecology.zig").SpeciesId;
+    defer park.world.shutdown();
+    var data = try @import("../../integration/catalog.zig").Catalog.defaults(testing.allocator);
+    defer data.deinit();
+    var b = try paddock();
+    defer b.deinit();
+    const k = b.kernel;
+    k.env.reserve = true;
+    b.ecology.species = data.data().species;
+    const id = try hunter(&b, 2, 4);
+    var quarry: u8 = undefined;
+    for (b.ecology.species, 0..) |species, i| switch (Species.of(species.id)) {
+        .deinonychus => b.plans[id].wild = .{ .kind = .deinonychus, .species = @intCast(i) },
+        .thescelosaurus => quarry = @intCast(i),
+        else => {},
+    };
+    b.plans[id].food_kg = 15;
+    for (0..10) |i| {
+        var d = fixture.at(11, @intCast(i + 2));
+        d.number = @floatFromInt(i + 2);
+        _ = try b.add(d, .{ .wild = .{ .species = quarry, .kind = .thescelosaurus } });
+    }
+    for (0..11) |i| {
+        var stock = goat(4, 4);
+        stock.kind = if (i == 0) sp.PIG else sp.GOAT;
+        stock.number = @floatFromInt(100 + i);
+        _ = try b.stock.add(stock, .{});
+    }
+    b.begin(1, @import("../../integration/clock.zig").TICK);
+    select.count(&b);
+    var turn = ai.Turn{ .batch = &b };
+    var r = ai.Routine.init(&turn, id, k.dino_region.items[id], 1);
+    r.d.hunger = 0.35;
+    try expect(try select.prowl(&r));
+    try equal(ai.State.patrol, ai.state(r.d));
+    try equal(4 * side + 11, r.plan.goal);
+    try equal(.quarry, select.pick(&b, r.d, r.plan, r.region).?.kind);
+    // With no eligible dinosaur in reach a common goat can still be taken.
+    b.ecology.totals[quarry] = 9;
+    try expect(!try select.prowl(&r));
+    try expect(select.pick(&b, r.d, r.plan, r.region).?.row != 0);
+    b.ecology.stock_counts = .{ 4, 1 };
+    try expect(select.pick(&b, r.d, r.plan, r.region) == null);
+    r.d.hunger = 0.9;
+    try expect(select.pick(&b, r.d, r.plan, r.region) != null);
+    r.d.hunger = 0.35;
+    k.stockRow(0).put(an.SF.SF_DEAD, true);
+    b.stock.extra[0].meat_kg = 10;
+    try equal(.livestock, select.pick(&b, r.d, r.plan, r.region).?.kind);
+}

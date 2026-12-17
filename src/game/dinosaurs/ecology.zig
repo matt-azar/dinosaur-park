@@ -322,7 +322,7 @@ pub const State = struct {
     /// before each tick. Captured oracle scenes have no catalog.
     species: []const Species = &.{},
     totals: [256]u16 = @splat(0),
-    stock_total: u16 = 0,
+    stock_counts: [2]u16 = @splat(0),
     deaths: u64 = 0,
     kills: u64 = 0,
     traveler: @import("hunting_owner.zig").Traveler = .{},
