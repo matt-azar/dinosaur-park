@@ -128,7 +128,7 @@ Ranked, top first (coordinator, 2026-12-15 19:00 UTC). Ids `item-N` and the olde
 **Current development** uses DP-Zig on `dev`. [DP-Godot v0.3.1+g0ac406c5](../versions.md) is the preserved reference. Descriptions of earlier work below retain the paths, tests and versions used at the time. Apply the current [rules](../../CLAUDE.md) and [test guide](../testing-flags.md) to new work.
 
 ### item-115 · name the final Godot and first Zig releases
-State: claimed 2026-12-17 · Codex@dellpc
+State: done 2026-12-17 (last work commit d77c23bf) · Codex@dellpc
 Suits: Codex
 
 Apply Matt’s release numbers to the package, build reports and docs. See [versions](../versions.md).
