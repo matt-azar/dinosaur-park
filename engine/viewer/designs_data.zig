@@ -5,6 +5,7 @@ const list = @import("../scenarios/list.zig");
 const criteria = @import("../scenarios/criteria.zig");
 const settings = @import("../scenarios/settings.zig");
 const plan = @import("../scenarios/plan.zig");
+const expedition = @import("../scenarios/expedition.zig");
 const custom = @import("../scenarios/custom.zig");
 const Draft = @import("designs.zig").Draft;
 const Json = std.json.Value;
@@ -23,9 +24,12 @@ pub const Section = enum {
     layout,
     objectives,
     storms,
+    mission,
+    herd,
 
     pub fn listFor(id: Id) []const Section {
-        if (id.mission()) return &.{.island};
+        if (id == .summit or id == .stray) return &.{ .island, .mission };
+        if (id.mission()) return &.{ .island, .mission, .herd };
         return &.{ .island, .opening, .layout, .objectives, .storms };
     }
 
@@ -36,6 +40,8 @@ pub const Section = enum {
             .layout => "Layout",
             .objectives => "Goals",
             .storms => "Storms",
+            .mission => "Mission",
+            .herd => "Herd",
         };
     }
 
@@ -46,6 +52,14 @@ pub const Section = enum {
             .layout => "X from the centre, Z from the landing. Each step is an array.",
             .objectives => "Meet every win condition for the hold time. Any loss ends play.",
             .storms => "Each storm uses [day, fraction of day, intensity 0 to 1, seconds].",
+            .mission => switch (id) {
+                .summit => "Use summit or generated terrain. Empty cells choose a start or peak.",
+                .stray => "Choose a species, name, collar range, darts (0 to 32) and cells.",
+                .pig => "Play as pig or goat. Hunger sets the predators' minimum, 0 to 1.",
+                .cull => "Spare rounds (0 to 255) beyond the five loaded. Hunger is 0 to 1.",
+                else => "Set the animal species and start cell. Use [] for the landing.",
+            },
+            .herd => "Use species IDs and counts up to 1,500 total. Leave room to space them.",
         };
     }
 
@@ -57,6 +71,8 @@ pub const Section = enum {
             .layout => d.layout[0] != 0,
             .objectives => v.win != null or v.lose != null or v.hold != null,
             .storms => v.storms != null,
+            .mission => v.options != null,
+            .herd => v.herd != null,
         };
     }
 
@@ -76,6 +92,8 @@ pub const Section = enum {
                 v.hold = null;
             },
             .storms => v.storms = null,
+            .mission => v.options = null,
+            .herd => v.herd = null,
         }
     }
 };
@@ -111,6 +129,8 @@ fn parse(a: Allocator, d: *Draft, id: Id, sec: Section, node: Json) !void {
             if (node.object.get("guests")) |n| v.guests = try criteria.integer(u16, n);
         },
         .opening => v.opening = try settings.Opening.parse(node),
+        .mission => v.options = try expedition.Options.parse(node, base),
+        .herd => v.herd = try expedition.Herd.parse(node),
         .objectives => {
             try keys(node, .{ "win", "lose", "hold" });
             if (node.object.get("win")) |seq| {
@@ -200,6 +220,11 @@ fn value(a: Allocator, d: *const Draft, id: Id, sec: Section, defaults: bool) !J
             }
             return seq;
         },
+        .herd => return asValue(a, v.herd orelse expedition.Herd.init(id)),
+        .mission => {
+            const cfg = v.options orelse expedition.Options.init(def);
+            return asValue(a, cfg.fields(id));
+        },
         .layout => return asValue(a, plan.Layout{ .rows = try steps(a, d, id) orelse def.layout }),
     }
 }
@@ -231,6 +256,8 @@ pub const Sections = struct {
     layout: ?Json = null,
     objectives: ?Json = null,
     storms: ?Json = null,
+    mission: ?Json = null,
+    herd: ?Json = null,
 
     pub fn read(self: *const Sections, a: Allocator, d: *Draft, id: Id) !void {
         inline for (std.enums.values(Section)) |sec| {

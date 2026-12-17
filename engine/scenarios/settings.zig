@@ -6,6 +6,7 @@ const check = @import("criteria.zig");
 const Json = std.json.Value;
 const Text = []const u8;
 const Id = list.Id;
+const mission = @import("expedition.zig");
 
 pub const Storms = struct {
     count: u8 = 0,
@@ -106,12 +107,19 @@ pub const Extras = struct {
     lose: ?check.Conditions = null,
     storms: ?Storms = null,
     hold: ?u16 = null,
+    options: ?mission.Options = null,
+    herd: ?mission.Herd = null,
 
     pub fn validate(self: *const Extras, id: Id) !void {
         if (self.cells) |n| switch (n) {
             128, 192, 256, 384 => {},
             else => return error.UnsupportedIslandSize,
         };
+        if (self.options) |*cfg| try cfg.validate(id, self.cells orelse id.definition().size);
+        if (self.herd) |*groups| {
+            if (id != .rex and id != .pig and id != .cull) return error.InvalidScenario;
+            try groups.validate();
+        }
         if (self.guests) |n| if (n > 1500) return error.TooManyGuests;
         if (self.hold) |n| if (n > 3600) return error.InvalidHold;
         if (self.win) |*v| try v.validate(false);

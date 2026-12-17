@@ -52,7 +52,7 @@ pub fn prepare(s: *Simulation) !void {
     const hero: usize = if (st.subject != null or st.stock != 0) 1 else 0;
     if (st.id == .rex) st.runner = try layout.hide(s, st.spawn);
     if (n.dinosaurs + n.stock > hero) return;
-    if (st.id.definition().stock) return stock(s);
+    if (st.options().stock) return stock(s);
     const region = m.regionOf(@rem(st.spawn, m.n), @divTrunc(st.spawn, m.n));
     try layout.herd(s, m.regionInfo(region) orelse return error.FindOpenGround);
     try s.population.?.sync(&s.visitors);

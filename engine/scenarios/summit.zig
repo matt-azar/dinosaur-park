@@ -48,7 +48,7 @@ const Stock = struct {
 };
 const Roster = struct { dinosaurs: []const DraftAnimal, livestock: []const Stock, counter: u32 };
 
-fn ground(s: *Simulation) !void {
+pub fn ground(s: *Simulation) !void {
     const bytes = @embedFile("summit.land");
     var draft = try Draft.init(s);
     defer draft.deinit();

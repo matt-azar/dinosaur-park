@@ -392,3 +392,89 @@ test "custom exercise keeps its roster, opening prices, sponsor and compound goa
     try t.expectError(error.InvalidConditionList, criteria.Conditions.parse(try json(alloc, "[[\"deaths\",1]]"), false));
     try t.expectError(error.InvalidStorm, settings.Storms.parse(try json(alloc, "[[1,1.5,0.9,10]]")));
 }
+
+test "developer missions use the selected herd, subject, supplies and cells" {
+    const edit = @import("scenarios/expedition.zig");
+    const editor = @import("mission_editor.zig");
+    var c = try Catalog.defaults(t.allocator);
+    defer c.deinit();
+    const cases = [_]struct { id: scene.Id, options: []const u8, herd: ?[]const u8 = null }{
+        .{ .id = .stray, .options =
+        \\{"stray":"edmontosaurus","name":"Fern","stock":false,"stray_from":40,"stray_to":80,"darts":11}
+        },
+        .{ .id = .cull, .options =
+        \\{"spare_rounds":0,"hunger":0.8}
+        , .herd =
+        \\{"deinonychus":33}
+        },
+        .{ .id = .rex, .options =
+        \\{"animal":"allosaurus","start_cell":[64,32]}
+        , .herd =
+        \\{"triceratops":2}
+        },
+        .{ .id = .pig, .options =
+        \\{"animal":"goat","hunger":0.7}
+        , .herd =
+        \\{"allosaurus":1}
+        },
+        .{ .id = .summit, .options =
+        \\{"island":"generated","stock":false,"start_cell":[],"goal_cell":[],"summit_least":10}
+        },
+    };
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    for (cases) |case| {
+        defer park.world.shutdown();
+        const id = case.id;
+        const a = arena.allocator();
+        var spec = scene.custom.Spec.init(id);
+        if (id == .summit) {
+            spec.extra.cells = 128;
+            spec.extra.seed = 8;
+        }
+        spec.extra.options = try edit.Options.parse(try std.json.parseFromSliceLeaky(std.json.Value, a, case.options, .{}), spec.definition(id));
+        if (case.herd) |h| spec.extra.herd = try edit.Herd.parse(try std.json.parseFromSliceLeaky(std.json.Value, a, h, .{}));
+        const island = try scene.startVariant(t.allocator, &c, id, true, 1, spec);
+        defer t.allocator.free(island.bytes);
+        var s = try Simulation.init(try Capture.parse(island.bytes), t.allocator);
+        defer s.deinit();
+        const st = &s.scenario;
+        if (id == .pig) try editor.clear(&s);
+        try s.submit(.{ .scenario = .playtest });
+        try s.submit(.{ .scenario = .begin });
+        const n = @import("stock_birth.zig").census(&s.population.?.herd);
+        switch (id) {
+            .stray => {
+                try t.expectEqual(11, st.attempts);
+                try t.expectEqual(1, n.dinosaurs);
+                try t.expectEqualStrings("Fern", st.strayName());
+                const bio = &s.population.?.herd.plans[st.subject.?.index].wild;
+                try t.expectEqualStrings("Fern", bio.label());
+                try t.expectEqualStrings("edmontosaurus", s.catalog.?.data().species[bio.species].id);
+            },
+            .cull => {
+                try t.expectEqual(0, s.survival.gear.spare);
+                try t.expectEqual(33, mission.hunters(&s).count);
+                try t.expect(s.population.?.herd.kernel.dinoRow(0).hunger >= 0.8);
+            },
+            .rex => {
+                try t.expectEqual(3, n.dinosaurs);
+                const bio = &s.population.?.herd.plans[st.subject.?.index].wild;
+                try t.expectEqualStrings("allosaurus", s.catalog.?.data().species[bio.species].id);
+                try t.expectEqual(64 + 32 * 128, st.spawn);
+            },
+            .pig => {
+                try t.expectEqual(1, n.dinosaurs);
+                try t.expectEqual(@as(f64, park.spatial.GOAT), @import("wildlife.zig").stockAt(&s, st.stock).?.kind);
+            },
+            .summit => {
+                try t.expectEqual(0, n.dinosaurs);
+                try t.expect(st.goal != st.spawn);
+                try t.expect(scene.marker(&s).?.meters > 0);
+            },
+            else => unreachable,
+        }
+        try s.step();
+        try scene.validate(&s);
+    }
+}

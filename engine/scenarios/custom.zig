@@ -57,7 +57,7 @@ pub const Rule = enum {
             .deaths => .{ .max = 255 },
             .deadline, .survive => .{ .max = 86400, .step = 30 },
             .radius => .{ .min = 1, .max = 50 },
-            .pickup => .{ .min = 1, .max = 120, .step = 5 },
+            .pickup => .{ .max = 240, .step = 5 },
         };
     }
 

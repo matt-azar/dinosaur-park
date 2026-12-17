@@ -14,6 +14,7 @@ const clock = @import("clock.zig");
 const HZ = clock.HZ;
 const exercise = @import("exercise.zig");
 const missions = @import("mission.zig");
+const expedition = @import("scenarios/expedition.zig");
 const editor = @import("mission_editor.zig");
 const Conditions = @import("scenarios/criteria.zig").Conditions;
 const Text = []const u8;
@@ -96,6 +97,9 @@ pub const State = struct {
     phase: enum { find, settling, waiting } = .find,
     remaining: u32 = 0,
     attempts: u8 = 4,
+    // The ordinary loadout fits in Gear. Additional dose records only
+    // exist when the author supplied more than those four darts.
+    more_doses: ?[expedition.dart_limit - 4]@import("survival_gear.zig").Dart = null,
     fix_x: f64 = 0,
     fix_z: f64 = 0,
     radius: f64 = 0,
@@ -133,6 +137,23 @@ pub const State = struct {
         return self.definition().riders;
     }
 
+    pub fn options(self: *const State) expedition.Options {
+        if (self.spec) |*spec| if (spec.extra.options) |cfg| return cfg;
+        return expedition.Options.init(self.definition());
+    }
+    pub fn herd(self: *const State) expedition.Herd {
+        if (self.spec) |*spec| if (spec.extra.herd) |v| return v;
+        return expedition.Herd.init(self.id);
+    }
+    pub fn strayName(self: *const State) Text {
+        if (self.spec) |*spec| if (spec.extra.options) |*cfg| return cfg.label();
+        return "Jessica";
+    }
+    pub fn darts(self: *const State) u8 {
+        if (self.id != .stray) return 0;
+        if (self.spec) |*spec| if (spec.extra.options) |*cfg| return cfg.darts;
+        return 4;
+    }
     pub fn rules(self: *const State) custom.Rules {
         return if (self.spec) |*spec| spec.rules else custom.Rules.init(self.id);
     }
@@ -177,8 +198,8 @@ pub const State = struct {
         var reader = std.Io.Reader.fixed(bytes);
         const state = try codec.take(State, &reader);
         if (reader.bufferedLen() != 0 or state.id == .none or state.riders > state.seen.len or
-            state.hold > state.elapsed or state.loose > state.elapsed or state.attempts > 4 or
-            state.remaining > 120 * HZ or state.radius < 0 or state.radius > 90 or !state.input.valid() or
+            state.hold > state.elapsed or state.loose > state.elapsed or (state.id == .stray and state.attempts > state.darts()) or
+            state.remaining > 240 * HZ or state.radius < 0 or state.radius > 90 or !state.input.valid() or
             (state.status == .lost) != (state.reason != .none)) return error.InvalidScenario;
         try state.validateSpec();
         if (state.riders > state.riderGoal()) return error.InvalidScenario;
@@ -218,13 +239,14 @@ pub fn validate(s: *Simulation) !void {
             const p = &s.population.?;
             if (!p.registry.contains(h)) return error.MissingMissionAnimal;
             const i = p.herd.plans[h.index].wild.species;
-            const wanted: Text = if (st.id == .stray) "quetzalcoatlus" else "tyrannosaurus";
+            const cfg = st.options();
+            const wanted: Text = @tagName(if (st.id == .stray) cfg.stray else cfg.animal);
             if (!std.mem.eql(u8, wanted, s.catalog.?.data().species[i].id)) return error.MissingMissionAnimal;
         }
     }
     if (st.id == .pig and st.status != .lost) {
         const row = @import("wildlife.zig").stockAt(s, st.stock) orelse return error.MissingMissionAnimal;
-        if (row.kind != park.spatial.PIG) return error.MissingMissionAnimal;
+        if (row.kind != (if (st.options().livestock == .goat) @as(f64, park.spatial.GOAT) else @as(f64, park.spatial.PIG))) return error.MissingMissionAnimal;
     }
     const extent = @as(f64, @floatFromInt(map.n)) * map.cellSize();
     if (st.id == .rex) {
@@ -233,6 +255,8 @@ pub fn validate(s: *Simulation) !void {
             r.speed < 0 or r.speed > @import("owner_terrain.zig").run_speed or r.pressure < 0 or r.pressure > 2.5 or st.next > st.elapsed +| 6) return error.InvalidScenario;
     }
     if (st.id != .stray and (st.phase != .find or st.remaining != 0 or st.radius != 0 or st.attempts != 4 or (st.id != .rex and st.next != 0))) return error.InvalidScenario;
+    if (st.id == .stray and st.attempts > st.darts()) return error.InvalidScenario;
+    if (st.more_doses != null and st.darts() <= 4) return error.InvalidScenario;
     if (st.phase == .find and st.remaining != 0 or st.phase == .settling and st.remaining > 6 * HZ or
         st.phase == .waiting and st.radius != 0 or st.next > st.elapsed +| 6 * HZ or
         @abs(st.fix_x) > extent + 90 or @abs(st.fix_z) > extent + 90) return error.InvalidScenario;

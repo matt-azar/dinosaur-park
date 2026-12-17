@@ -30,7 +30,7 @@ pub const Count = struct {
     }
 };
 
-const Dart = struct {
+pub const Dart = struct {
     target: ?Handle = null,
     dose: f64 = 0,
     wait: u8 = 0,
@@ -68,12 +68,12 @@ pub const State = struct {
         }
         const fx = g.impact;
         if (fx.tick > s.time.tick or @abs(fx.x) > 8192 or @abs(fx.z) > 8192 or @abs(fx.y) > 1800) return error.InvalidImpact;
-        for (g.darts) |dart| {
-            if (dart.target) |h| {
-                if (s.scenario.id != .stray or h.kind != .dinosaur or dart.wait > 90 or dart.dose <= 0 or dart.dose > 1) return error.InvalidDart;
-            } else if (dart.wait != 0 or dart.dose != 0) return error.InvalidDart;
+        try checkDoses(&g.darts, s.scenario.id == .stray);
+        if (s.scenario.more_doses) |*more| {
+            if (s.scenario.darts() <= 4) return error.InvalidDart;
+            try checkDoses(more, true);
         }
-        const max_spare: u8 = if (s.scenario.id == .cull) 55 else capacity;
+        const max_spare: u8 = if (s.scenario.id == .cull) @max(10, s.scenario.options().spare_rounds) else capacity;
         if (g.loaded > full or g.spare > max_spare or g.cycle > cycle_ticks or g.reload > refill_ticks or g.jab > swing_ticks or g.axe > axe_ticks or
             (g.reload > 0 and (g.cycle != 0 or g.spare == 0 or g.loaded == full)) or g.current.hits > g.current.shots or g.previous.hits > g.previous.shots or g.previous.total() > g.best) return error.InvalidGear;
         const st = &s.survival.outpost;
@@ -151,7 +151,7 @@ pub fn use(s: *Sim, action: @import("survival.zig").Action, e: *Event) !void {
             g.collect();
         },
         .chamber => |dart| {
-            if (s.scenario.id != .stray) return error.NoDarts;
+            if (s.scenario.darts() == 0) return error.NoDarts;
             if (dart == g.dart_mode) return;
             g.dart_mode = dart;
             if (g.reload == 0) {
@@ -284,7 +284,6 @@ fn sendDart(s: *Sim, aimed: bool, e: *Event) !void {
 
 pub fn dartHit(s: *Sim, h: Handle, from: [3]f64, e: *Event) void {
     const st = &s.scenario;
-    const g = &s.survival.gear;
     e.subject = h;
     e.detail = "darted";
     if (@import("wild_impact.zig").dart(s, h, from, 240)) {
@@ -295,11 +294,9 @@ pub fn dartHit(s: *Sim, h: Handle, from: [3]f64, e: *Event) void {
         return;
     }
     const dose = 1000 / @max(1, @import("dino_damage.zig").bodyMass(&s.population.?.herd, h.index));
-    // The four available darts can affect at most four different animals.
-    // A miss or a dart into another animal still uses a charge.
-    const slot = for (&g.darts) |*v| {
-        if (v.target != null and v.target.?.eql(h)) break v;
-    } else &g.darts[st.attempts];
+    // Only the same target receives accumulated doses. A miss or a
+    // dart into another animal still uses a charge.
+    const slot = doseFor(s, h) orelse return;
     slot.target = h;
     slot.dose = @min(1, slot.dose + dose);
     if (slot.wait != 0 or slot.dose < 1) return;
@@ -312,10 +309,38 @@ pub fn dartHit(s: *Sim, h: Handle, from: [3]f64, e: *Event) void {
     } else slot.wait = 6 * @import("clock.zig").HZ;
 }
 
+fn checkDoses(rows: []const Dart, available: bool) !void {
+    for (rows) |dart| {
+        if (dart.target) |h| {
+            if (!available or h.kind != .dinosaur or dart.wait > 90 or dart.dose <= 0 or dart.dose > 1) return error.InvalidDart;
+        } else if (dart.wait != 0 or dart.dose != 0) return error.InvalidDart;
+    }
+}
+
+fn doseFor(s: *Sim, h: Handle) ?*Dart {
+    var empty: ?*Dart = null;
+    const st = &s.scenario;
+    for ([_][]Dart{ &s.survival.gear.darts, if (st.more_doses) |*v| v else &.{} }) |rows| {
+        for (rows) |*v| {
+            if (v.target) |target| {
+                if (target.eql(h)) return v;
+            } else if (empty == null) empty = v;
+        }
+    }
+    if (empty != null or st.darts() <= 4 or st.more_doses != null) return empty;
+    st.more_doses = @splat(.{});
+    return &st.more_doses.?[0];
+}
+
 fn advanceDarts(s: *Sim) void {
     const g = &s.survival.gear;
     g.dart_cycle -|= 1;
-    for (&g.darts) |*v| {
+    advanceDoses(s, &g.darts);
+    if (s.scenario.more_doses) |*v| advanceDoses(s, v);
+}
+
+fn advanceDoses(s: *Sim, rows: []Dart) void {
+    for (rows) |*v| {
         if (v.wait == 0) continue;
         v.wait -= 1;
         if (v.wait != 0) continue;

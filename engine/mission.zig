@@ -49,11 +49,6 @@ pub fn hunters(s: *const Simulation) Census {
 }
 
 pub fn setup(s: *Simulation) !void {
-    const st = &s.scenario;
-    const def = st.id.definition();
-    const m = &park.world.get().map;
-    if (def.spawn) |p| st.spawn = @intCast(m.index(p[0], p[1]));
-    if (def.goal_cell) |p| st.goal = @intCast(m.index(p[0], p[1]));
     wildlife.prepare(s);
     try @import("mission_layout.zig").install(s);
     try prepare(s);
@@ -73,7 +68,8 @@ pub fn prepare(s: *Simulation) !void {
     st.remaining = 0;
     st.phase = .find;
     st.next = 0;
-    st.attempts = 4;
+    st.attempts = if (st.id == .stray) st.darts() else 4;
+    st.more_doses = null;
 }
 
 pub fn enter(s: *Simulation) !void {
@@ -82,7 +78,7 @@ pub fn enter(s: *Simulation) !void {
         const animal = body(s) orelse return error.MissingMissionAnimal;
         return move(s, .{ .ticks = 0, .yaw = if (st.id == .rex) std.math.atan2(st.runner.x - animal.x, st.runner.z - animal.z) else animal.heading });
     }
-    if (st.id == .cull) s.survival.gear.spare = 55;
+    if (st.id == .cull) s.survival.gear.spare = st.options().spare_rounds;
     const start = center(st.spawn);
     const map = &park.world.get().map;
     const mid = @divTrunc(map.n, 2);
@@ -362,7 +358,7 @@ pub fn marker(s: *const Simulation) ?Mark {
         .stray => {
             if (st.status == .won) return null;
             const d = subject(s, st.subject orelse return null) orelse return null;
-            if (st.phase == .waiting) return Mark.at(s, "Jessica", d);
+            if (st.phase == .waiting) return Mark.at(s, st.strayName(), d);
             var mark = Mark.at(s, "Collar", d);
             if (st.radius > 0) {
                 mark.radius = st.radius;
@@ -399,7 +395,7 @@ pub fn line(s: *const Simulation, buf: []u8) []const u8 {
         .pig => return std.fmt.bufPrint(buf, "{s} left", .{timeText(&tmp, st.survivalTicks(s) -| st.elapsed)}) catch "",
         .rex => if (st.status == .won) return "Caught",
         .stray => {
-            if (st.status == .won) return "Jessica is home";
+            if (st.status == .won) return std.fmt.bufPrint(buf, "{s} is home", .{st.strayName()}) catch "The stray is home";
             if (st.phase == .waiting) return std.fmt.bufPrint(buf, "Rangers in {s}", .{timeText(&tmp, st.remaining)}) catch "";
             if (st.phase == .settling) return std.fmt.bufPrint(buf, "Settling in {s}", .{timeText(&tmp, st.remaining)}) catch "";
         },
