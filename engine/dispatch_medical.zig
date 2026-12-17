@@ -230,7 +230,7 @@ pub fn monitor(s: *Simulation) !void {
                     n += 1;
                 }
             }
-            if (try emergency(s, member.handle, kinds[draw.below(n)])) break;
+            if (try emergency(s, member.handle, kinds[@intCast(draw.below(n))])) break;
         }
     }
 }

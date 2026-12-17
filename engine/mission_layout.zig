@@ -87,7 +87,7 @@ pub fn herd(s: *Simulation, land: park.map.Region) !void {
             const shore = if (species.shore) land.fresh else &.{};
             const cell = for ([_][]const i32{ shore, land.cells }) |choices| {
                 if (choices.len == 0) continue;
-                const start = rng.below(choices.len);
+                const start: usize = @intCast(rng.below(choices.len));
                 const picked = for (0..choices.len) |off| {
                     const i = choices[(start + off) % choices.len];
                     if (!site(i) or distance2(i, st.spawn) < 24 * 24) continue;

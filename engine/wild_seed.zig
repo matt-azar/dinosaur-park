@@ -54,7 +54,7 @@ const Land = struct {
         var best: i32 = candidates[0];
         var score: f64 = -1e6;
         for (0..60) |_| {
-            const c = candidates[self.rng.below(candidates.len)];
+            const c = candidates[@intCast(self.rng.below(candidates.len))];
             const x = @rem(c, self.n);
             const z = @divTrunc(c, self.n);
             if (x < 4 or z < 4 or x >= self.n - 4 or z >= self.n - 4 or !m.isWalkable(x, z)) continue;

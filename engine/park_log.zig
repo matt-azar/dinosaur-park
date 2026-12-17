@@ -112,7 +112,7 @@ pub const Log = struct {
     /// pointer-down and pointer-up. Zero never names a real message.
     pub fn find(self: *const Log, serial: u64) ?*const Entry {
         if (serial == 0 or serial > self.total or self.total - serial >= capacity) return null;
-        return &self.rows[(serial - 1) % capacity];
+        return &self.rows[@intCast((serial - 1) % capacity)];
     }
 
     pub fn record(self: *Log, event: Event) void {
@@ -120,7 +120,7 @@ pub const Log = struct {
         if (event.kind == .urgent and same(event.detail, "medical")) {
             if (self.find(self.total)) |last| if (last.kind == .emergency and last.value == event.value and last.tick == event.tick) return;
         }
-        const slot = &self.rows[self.total % capacity];
+        const slot = &self.rows[@intCast(self.total % capacity)];
         if (self.total - self.read_at >= capacity and !slot.display().minor) self.unread -= 1;
         slot.* = Entry.copy(event);
         self.total += 1;
@@ -144,7 +144,7 @@ pub const Log = struct {
         var last: u64 = 0;
         for (0..log.count()) |i| {
             const row = try Entry.take(&r, last, now);
-            log.rows[(offset + i) % capacity] = row;
+            log.rows[@intCast((offset + i) % capacity)] = row;
             if (offset + i >= log.read_at and !row.display().minor) log.unread += 1;
             last = row.tick;
         }

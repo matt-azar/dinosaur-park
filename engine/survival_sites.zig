@@ -166,8 +166,8 @@ const Layout = struct {
             if (distance(origin, self.landing) < 900 or self.crowded(origin, if (attempt < 3000) spacing else 9)) continue;
             if (!try self.put(mains[placed % mains.len], origin, true)) continue;
             placed += 1;
-            for (0..self.rng.below(3)) |_| {
-                const kind = extras[self.rng.below(extras.len)];
+            for (0..@as(usize, @intCast(self.rng.below(3)))) |_| {
+                const kind = extras[@intCast(self.rng.below(extras.len))];
                 for (0..12) |_| {
                     const dx = @as(i32, self.random(0, 20)) - 10;
                     const dz = @as(i32, self.random(0, 20)) - 10;
@@ -309,7 +309,7 @@ const Layout = struct {
         for (station.parts, 0..) |part, k| {
             const lo = k * count / station.parts.len;
             const hi = (k + 1) * count / station.parts.len;
-            const pick = lo + self.rng.below(hi - lo);
+            const pick: usize = @intCast(lo + self.rng.below(hi - lo));
             self.station.sites[order[pick]].part = part;
         }
         return true;

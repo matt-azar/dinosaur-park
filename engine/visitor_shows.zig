@@ -160,7 +160,7 @@ pub fn destination(s: *Simulation, p: *Party, rng: *park.rng.Rng) ?records.Plan 
     var best: ?i32 = null;
     const data = s.catalog.?.data();
     for (0..picks + @min(2, shows.len)) |i| {
-        const slot = if (i < picks) rng.below(herd.slots) else shows[rng.below(shows.len)];
+        const slot: usize = if (i < picks) @intCast(rng.below(herd.slots)) else shows[@intCast(rng.below(shows.len))];
         if (!exhibits.onDisplay(s, slot)) continue;
         const species = arrivals.speciesIndex(data, herd.plans[slot].growth) orelse continue;
         const d = herd.kernel.dinoRow(slot);

@@ -68,7 +68,7 @@ fn choose(s: *Simulation, a: *const Actor, from: i32) ?Outing {
             nearest[i] = .{ .distance = square, .outing = .{ .goal = door, .venue = lot.id } };
             count = @min(count + 1, nearest.len);
         }
-        if (count > 0) return nearest[draw.below(count)].outing;
+        if (count > 0) return nearest[@intCast(draw.below(count))].outing;
     }
     const dx: i64 = @intCast(draw.below(81));
     const dz: i64 = @intCast(draw.below(81));

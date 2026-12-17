@@ -127,7 +127,7 @@ pub fn plant(s: *const Sim, r: i32) Plan {
         std.mem.copyBackwards(u64, scores[at + 1 .. count], scores[at .. count - 1]);
         scores[at] = score;
     }
-    for (scores[0..count]) |value| plan.add(m, value & 0xffffffff, .tree);
+    for (scores[0..count]) |value| plan.add(m, @intCast(value & 0xffffffff), .tree);
     return plan;
 }
 

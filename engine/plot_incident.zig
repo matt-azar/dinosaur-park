@@ -128,7 +128,7 @@ pub fn flatten(s: *Sim, rng: *Rng) !bool {
     var seen: usize = 0;
     var border = Border{ .region = region };
     while (border.next()) |e| {
-        const j = if (seen < sample.len) seen else rng.below(seen + 1);
+        const j: usize = if (seen < sample.len) seen else @intCast(rng.below(seen + 1));
         if (j < sample.len) sample[j] = e;
         seen += 1;
     }

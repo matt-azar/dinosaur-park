@@ -88,9 +88,9 @@ pub fn name(s: *Sim, p: *const records.Party, m: *const records.Person) Name {
     const id = if (s.population.?.registry.get(m.handle)) |e| e.number else m.handle.index;
     const surname = if (p.kind == .friends or p.kind == .alone) id else p.id;
     var rng = park.rng.at(s.input.seed, surname, 0, 0x66616d);
-    const last = families[rng.below(families.len)];
+    const last = families[@intCast(rng.below(families.len))];
     // Adjacent admission numbers cannot give siblings duplicate names.
-    const first = choices[(rng.below(choices.len) + id) % choices.len];
+    const first = choices[@intCast((rng.below(choices.len) + id) % choices.len)];
     return .{ .first = first, .last = last };
 }
 pub fn taste(t: Taste) Text {

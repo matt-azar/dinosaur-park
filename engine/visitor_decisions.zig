@@ -377,7 +377,7 @@ pub fn choose(s: *Simulation, p: *Party) ?Plan {
     var best: ?Plan = null;
     var high: f64 = -std.math.inf(f64);
     for (0..@min(cells.len, 16)) |_| {
-        const at = cells[rng.below(cells.len)];
+        const at = cells[@intCast(rng.below(cells.len))];
         if (at == start) continue;
         const distance = distanceTo(s, at) orelse continue;
         const metres = @as(f64, @floatFromInt(distance)) * park.world.get().map.cellSize();

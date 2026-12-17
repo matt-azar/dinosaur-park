@@ -104,7 +104,7 @@ pub const State = struct {
         self.* = .{};
     }
     pub fn rating(self: *const State, day: u64) ?f64 {
-        const n = self.ratings[day % history_days];
+        const n = self.ratings[@intCast(day % history_days)];
         return if (n == 0) null else @as(f64, @floatFromInt(n - 1)) / 10_000;
     }
 
@@ -116,7 +116,7 @@ pub const State = struct {
     }
 
     fn finishDay(self: *State, day: u64) void {
-        self.ratings[day % history_days] = if (self.rated_ticks == 0) 0 else 1 + @as(u16, @intFromFloat(@round(self.rating_sum * 10_000 / @as(f64, @floatFromInt(self.rated_ticks)))));
+        self.ratings[@intCast(day % history_days)] = if (self.rated_ticks == 0) 0 else 1 + @as(u16, @intFromFloat(@round(self.rating_sum * 10_000 / @as(f64, @floatFromInt(self.rated_ticks)))));
         self.rating_sum = 0;
         self.rated_ticks = 0;
     }

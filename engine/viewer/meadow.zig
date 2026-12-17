@@ -93,7 +93,7 @@ pub fn build(mesh: *geo.Mesh, m: *const cells.Map, seed: u64) !void {
         var patch = park.rng.at(seed, bx, bz, 0x6d6561646f77);
         const start: usize = @intCast(patch.below(64));
         const step: usize = @intCast(patch.below(64) | 1);
-        const color = flowers[patch.below(flowers.len)];
+        const color = flowers[@intCast(patch.below(flowers.len))];
         const density = patch.range(0.46, 0.96);
         const limit = mesh.vertices.items.len + budget;
         for (0..64) |j| {

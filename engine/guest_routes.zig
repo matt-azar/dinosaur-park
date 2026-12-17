@@ -65,7 +65,7 @@ fn plan(batch: *GuestBatch, id: usize, row: []f64, cells: *Cells) bool {
     var goal = start;
     var length: usize = 0;
     var rng = world.random(id, 0x67756573745f676f); // guest_go
-    const depth = rng.below(9) + 8;
+    const depth: usize = @intCast(rng.below(9) + 8);
     for (1..depth + 1) |distance| {
         const end = tail;
         var fewest: i64 = std.math.maxInt(i64);

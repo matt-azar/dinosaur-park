@@ -148,12 +148,12 @@ fn choose(s: *Sim, rng: *park.rng.Rng) Goal {
         }
     }
     if (m.guests < 8 and s.visits.parties.items.len > 0) {
-        const party = s.visits.parties.items[rng.below(s.visits.parties.items.len)];
+        const party = s.visits.parties.items[@intCast(rng.below(s.visits.parties.items.len))];
         const row = party.members[0].row(&s.visitors);
         choices[n] = .{ .kind = .guests, .x = row[park.guests.SX], .z = row[park.guests.SZ] };
         n += 1;
     }
-    const index = rng.below(n + 1);
+    const index: usize = @intCast(rng.below(n + 1));
     if (index < n) return choices[index];
     var border = incident.Border{ .region = -1 };
     var target: ?Edge = null;

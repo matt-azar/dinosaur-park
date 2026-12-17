@@ -90,7 +90,7 @@ fn rounds(s: *Simulation, d: *const Duty) ?Job {
     if (survey) taken.collect(s, .survey);
     const m = &park.world.get().map;
     var random = park.world.get().random(d.key(), 0x726f756e64);
-    const first = random.below(parties.len);
+    const first: usize = @intCast(random.below(parties.len));
     var score: f64 = std.math.inf(f64);
     var best: ?Job = null;
     // A bounded sample of party leaders is valid even before this
