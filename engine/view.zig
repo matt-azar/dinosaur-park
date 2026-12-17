@@ -1116,13 +1116,6 @@ const Scene = struct {
             self.leaveDesk();
             return true;
         }
-        if (ui.panel == .solitaire) {
-            const keys = @import("viewer/card_table.zig");
-            if (code == sdl.SDLK_TAB) return self.activate(.walk);
-            if (code == sdl.SDLK_ESCAPE and ui.cards.dialog == .none and ui.cards.selected == null and ui.cards.dragging == null) return self.activate(.close);
-            if (keys.key(code, ui.cards.dialog != .none)) |a| return self.activate(.{ .cards = a });
-            return true;
-        }
         if (code == sdl.SDLK_M and !self.world.scenario.mission()) return self.activate(.minimap);
         if (!self.world.isReserve()) {
             if (code >= sdl.SDLK_1 and code <= sdl.SDLK_3)
@@ -1917,6 +1910,16 @@ const Scene = struct {
         if (code == sdl.SDLK_F5) return self.activate(.quicksave);
         if (ui.menu != null) {
             if (physical == sdl.SDLK_ESCAPE) self.dismiss();
+            return true;
+        }
+        // The desk app has its own shortcuts, including F2 and Enter
+        // which aren't necessarily bound to a park action. Keep the
+        // player's controls for walking away and returning to the map.
+        if (ui.panel == .solitaire and !walking.moveKey(code) and code != sdl.SDLK_TAB) {
+            if (physical == sdl.SDLK_ESCAPE and ui.cards.dialog == .none and ui.cards.selected == null and ui.cards.dragging == null)
+                return self.activate(.close);
+            if (@import("viewer/card_table.zig").key(physical, ui.cards.dialog != .none)) |a|
+                return self.activate(.{ .cards = a });
             return true;
         }
         if (st.mission() and st.status == .running) return self.missionKey(code);
